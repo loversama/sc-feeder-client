@@ -68,7 +68,7 @@ const HOLD_MS = 6000;
 /** A gap this long and we no longer know how the jump began. */
 const GAP_MS = 10_000;
 const ARRIVED_SHARE = 0.03;
-const ARRIVED_ETA_S = 1;
+const ARRIVED_ETA_S = 2.5;
 
 const clamp01 = (n: number) => Math.max(0, Math.min(1, n));
 const same = (a: TripPlace | null, b: TripPlace | null) => !!a && !!b && a.id === b.id;
@@ -85,8 +85,8 @@ export function stepTrip(prev: TripState | null, r: TripReading): TripState {
 
   if (r.phase === 'travelling') {
     const going = p?.stage === 'travelling';
-    // More to go than a moment ago: another jump began between two readings.
-    const another = going && distance !== null && p._last !== null && distance > p._last.m * 1.05;
+    // Another goal, or clearly more to go than a moment ago: a new trip, and we did not see it begin.
+    const another = going && ((!!r.target && !!p.target && !same(r.target, p.target)) || (distance !== null && p.distance !== null && distance > p.distance * 1.02 + 1000));
     const fresh = !going || another;
     const joined = fresh ? !p || another || p._phase === 'travelling' : p.joined;
     const start = joined ? null : Math.max(fresh ? 0 : (p!._start ?? 0), distance ?? 0) || null;
@@ -100,7 +100,7 @@ export function stepTrip(prev: TripState | null, r: TripReading): TripState {
     return stage('travelling', {
       joined,
       origin: fresh ? (joined ? null : (p?.origin ?? r.here)) : p!.origin,
-      target: r.target ?? (fresh && p?.stage !== 'aligning' ? null : (p?.target ?? null)),
+      target: r.target ?? (another || (fresh && p?.stage !== 'aligning') ? null : (p?.target ?? null)),
       progress,
       charge: 1,
       speed: sample && last ? Math.max(0, (last.m - distance!) / dt) : fresh ? null : p!.speed,

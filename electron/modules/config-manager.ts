@@ -1,4 +1,4 @@
-import Store from 'electron-store';
+import Store from './settings-store';
 import path from 'node:path';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';

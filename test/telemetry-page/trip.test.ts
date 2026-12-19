@@ -97,3 +97,9 @@ test('before the jump: the line charges, then is ready; out of NAV there is no t
   assert.deepEqual(s.map((x) => [x.stage, x.charge]), [['charging', 0.25], ['charging', 0.75], ['ready', 1], ['idle', 0.5], ['none', 0]]);
   assert.equal(tripText(s[3], 100, 0).title, 'No destination set');
 });
+
+test('another goal in mid-jump is a new trip: no origin or share is claimed for it', () => {
+  const C = { id: 'C', name: 'Gamma' };
+  const s = run([R(0, { phase: 'aligning', target: B }), R(500, { phase: 'travelling', target: B, distance: 1e9 }), R(900, { phase: 'travelling', target: B, distance: 9e8 }), R(1300, { phase: 'travelling', target: C, distance: 8e8 }), R(1700, { phase: 'travelling', target: C, distance: 7e8 })]);
+  assert.deepEqual(s.slice(2).map((x) => [x.target?.name, x.joined, x.progress !== null]), [['Beta', false, true], ['Gamma', true, false], ['Gamma', true, false]]);
+});
