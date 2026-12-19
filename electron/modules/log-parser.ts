@@ -188,7 +188,10 @@ const missionPhaseMarkerRegex = /CLocalMissionPhaseMarker::CreateMarker.*?missio
 const hangarRequestRegex = /Added notification "Hangar Request Completed/;
 const refuelRequestRegex = /Added notification "Refuel Request Accepted/;
 
-// Notification dedup — tracks which notification IDs we've already processed
+const NIL_UUID = /^0{8}-0{4}-/;
+
+// Notification dedup: number + time (the number restarts with every game session, so alone it would
+// drop the second session's events when the client stays open)
 const processedNotificationIds = new Set<string>();
 
 // Mission lifecycle tracking — maps mission name → accept timestamp for duration calculation
@@ -1164,14 +1167,14 @@ export async function parseLogContent(content: string, silentMode = false) {
             const missionAcceptMatch = line.match(missionAcceptedRegex);
             if (missionAcceptMatch?.groups) {
                 const { missionName, notifId, missionId, objectiveId } = missionAcceptMatch.groups;
-                if (!processedNotificationIds.has(notifId)) {
-                    processedNotificationIds.add(notifId);
+                if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
+                    processedNotificationIds.add(`${notifId}_${lineTs}`);
                     const cleaned = cleanMissionName(missionName);
                     const category = classifyMission(cleaned);
                     activeMissions.set(cleaned, { acceptTime: lineTs, category });
                     logger.info(MODULE_NAME, 'Mission accepted:', { mission: cleaned, category });
                     const locationData = processLocationDataEnhanced(undefined, undefined, 'mission_accepted');
-                    const eventId = `mission_accept_${missionId || notifId}`;
+                    const eventId = `mission_accept_${missionId && !NIL_UUID.test(missionId) ? missionId : `${notifId}_${lineTs}`}`;
                     const partialEvent: Partial<KillEvent> = {
                         id: eventId,
                         timestamp: lineTs,
@@ -1204,8 +1207,8 @@ export async function parseLogContent(content: string, silentMode = false) {
             const missionCompleteMatch = line.match(missionCompleteRegex);
             if (missionCompleteMatch?.groups) {
                 const { missionName, notifId, missionId, objectiveId } = missionCompleteMatch.groups;
-                if (!processedNotificationIds.has(notifId)) {
-                    processedNotificationIds.add(notifId);
+                if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
+                    processedNotificationIds.add(`${notifId}_${lineTs}`);
                     const cleaned = cleanMissionName(missionName);
                     const active = activeMissions.get(cleaned);
                     let duration: number | undefined;
@@ -1218,7 +1221,7 @@ export async function parseLogContent(content: string, silentMode = false) {
                     const durationStr = duration ? ` (${Math.floor(duration / 60)}m ${duration % 60}s)` : '';
                     logger.info(MODULE_NAME, 'Mission complete:', { mission: cleaned, duration, category });
                     const locationData = processLocationDataEnhanced(undefined, undefined, 'mission_complete');
-                    const eventId = `mission_complete_${missionId || notifId}`;
+                    const eventId = `mission_complete_${missionId && !NIL_UUID.test(missionId) ? missionId : `${notifId}_${lineTs}`}`;
                     const partialEvent: Partial<KillEvent> = {
                         id: eventId,
                         timestamp: lineTs,
@@ -1252,11 +1255,11 @@ export async function parseLogContent(content: string, silentMode = false) {
             const missionSharedMatch = line.match(missionSharedRegex);
             if (missionSharedMatch?.groups) {
                 const { missionName, notifId, missionId, objectiveId } = missionSharedMatch.groups;
-                if (!processedNotificationIds.has(notifId)) {
-                    processedNotificationIds.add(notifId);
+                if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
+                    processedNotificationIds.add(`${notifId}_${lineTs}`);
                     const cleaned = cleanMissionName(missionName);
                     logger.info(MODULE_NAME, 'Mission shared:', { mission: cleaned });
-                    const eventId = `mission_shared_${missionId || notifId}`;
+                    const eventId = `mission_shared_${missionId && !NIL_UUID.test(missionId) ? missionId : `${notifId}_${lineTs}`}`;
                     const partialEvent: Partial<KillEvent> = {
                         id: eventId,
                         timestamp: lineTs,
@@ -1288,8 +1291,8 @@ export async function parseLogContent(content: string, silentMode = false) {
             const missionFailedMatch = line.match(missionFailedRegex);
             if (missionFailedMatch?.groups) {
                 const { missionName, notifId, missionId, objectiveId } = missionFailedMatch.groups;
-                if (!processedNotificationIds.has(notifId)) {
-                    processedNotificationIds.add(notifId);
+                if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
+                    processedNotificationIds.add(`${notifId}_${lineTs}`);
                     const cleaned = cleanMissionName(missionName);
                     const active = activeMissions.get(cleaned);
                     let duration: number | undefined;
@@ -1302,7 +1305,7 @@ export async function parseLogContent(content: string, silentMode = false) {
                     const durationStr = duration ? ` (${Math.floor(duration / 60)}m ${duration % 60}s)` : '';
                     logger.info(MODULE_NAME, 'Mission failed:', { mission: cleaned, duration, category });
                     const locationData = processLocationDataEnhanced(undefined, undefined, 'mission_failed');
-                    const eventId = `mission_failed_${missionId || notifId}`;
+                    const eventId = `mission_failed_${missionId && !NIL_UUID.test(missionId) ? missionId : `${notifId}_${lineTs}`}`;
                     const partialEvent: Partial<KillEvent> = {
                         id: eventId,
                         timestamp: lineTs,
@@ -1337,10 +1340,10 @@ export async function parseLogContent(content: string, silentMode = false) {
             const objectiveMatch = line.match(missionObjectiveRegex);
             if (objectiveMatch?.groups) {
                 const { objectiveText, notifId, missionId, objectiveId } = objectiveMatch.groups;
-                if (!processedNotificationIds.has(`obj_${notifId}`)) {
-                    processedNotificationIds.add(`obj_${notifId}`);
+                if (!processedNotificationIds.has(`obj_${notifId}_${lineTs}`)) {
+                    processedNotificationIds.add(`obj_${notifId}_${lineTs}`);
                     logger.info(MODULE_NAME, 'New objective:', { objective: objectiveText.trim() });
-                    const eventId = `objective_new_${missionId || notifId}`;
+                    const eventId = `objective_new_${missionId || notifId}_${objectiveId || notifId}_${lineTs}`; // a contract has several objectives
                     const partialEvent: Partial<KillEvent> = {
                         id: eventId,
                         timestamp: lineTs,
@@ -1535,7 +1538,7 @@ export async function parseLogContent(content: string, silentMode = false) {
             if (partyConnectMatch?.groups) {
                 const { playerName } = partyConnectMatch.groups;
                 logger.info(MODULE_NAME, 'Party member connected:', { player: playerName });
-                const eventId = `party_join_${playerName}_${Date.now()}`;
+                const eventId = `party_join_${playerName}_${lineTs}`;
                 const partialEvent: Partial<KillEvent> = {
                     id: eventId,
                     timestamp: lineTs,
@@ -1560,7 +1563,7 @@ export async function parseLogContent(content: string, silentMode = false) {
             if (partyLeaveMatch?.groups) {
                 const { playerName } = partyLeaveMatch.groups;
                 logger.info(MODULE_NAME, 'Party member left:', { player: playerName });
-                const eventId = `party_leave_${playerName}_${Date.now()}`;
+                const eventId = `party_leave_${playerName}_${lineTs}`;
                 const partialEvent: Partial<KillEvent> = {
                     id: eventId,
                     timestamp: lineTs,
@@ -1583,7 +1586,7 @@ export async function parseLogContent(content: string, silentMode = false) {
 
             if (line.match(partyDisbandedRegex) && line.includes('Added notification')) {
                 logger.info(MODULE_NAME, 'Party disbanded');
-                const eventId = `party_disband_${Date.now()}`;
+                const eventId = `party_disband_${lineTs}`;
                 const partialEvent: Partial<KillEvent> = {
                     id: eventId,
                     timestamp: lineTs,
@@ -1635,12 +1638,12 @@ export async function parseLogContent(content: string, silentMode = false) {
             const jurisdictionMatch = line.match(jurisdictionEnteredRegex);
             if (jurisdictionMatch?.groups) {
                 const { jurisdiction, notifId } = jurisdictionMatch.groups;
-                if (!processedNotificationIds.has(`loc_${notifId}`)) {
-                    processedNotificationIds.add(`loc_${notifId}`);
+                if (!processedNotificationIds.has(`loc_${notifId}_${lineTs}`)) {
+                    processedNotificationIds.add(`loc_${notifId}_${lineTs}`);
                     const locationName = jurisdiction.trim();
                     logger.info(MODULE_NAME, 'Jurisdiction entered:', { location: locationName });
                     const locationData = processLocationDataEnhanced(locationName, undefined, 'jurisdiction_change');
-                    const eventId = `location_${notifId}`;
+                    const eventId = `location_${lineTs}_${notifId}`; // notification numbers restart with every game session
                     const partialEvent: Partial<KillEvent> = {
                         id: eventId,
                         timestamp: lineTs,
@@ -1650,6 +1653,8 @@ export async function parseLogContent(content: string, silentMode = false) {
                         eventType: 'location_change' as GameEventType,
                         visibility: EVENT_VISIBILITY_MAP['location_change'],
                         location: locationData.location,
+                        destination: locationName,
+                        eventData: { zoneType: 'jurisdiction', action: 'enter' },
                         gameMode: stableGameMode,
                         gameVersion: currentGameVersion,
                         playerShip: currentPlayerShip,

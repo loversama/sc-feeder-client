@@ -11,6 +11,7 @@ import { getEntityName } from './definitionsService'; // Import for readable nam
 import { getEventStore as getEventStoreInstance, type EventStore } from './event-store';
 import { getOrInitializeEventStore, getInitializedEventStore } from './event-store-manager';
 import { pushDebugEvent } from './telemetry/debug-bus';
+import { deathLabel, isCombatEvent } from '../../shared/feed-events';
 
 const MODULE_NAME = 'EventProcessor'; // Define module name for logger
 
@@ -80,14 +81,14 @@ export async function initializeEventProcessor(): Promise<void> {
 }
 
 // Helper to add/update an event using the new EventStore
-export async function addOrUpdateEvent(event: KillEvent, source: 'local' | 'server' | 'merged' = 'local'): Promise<{ isNew: boolean, wasPlayerInvolved: boolean }> {
+export async function addOrUpdateEvent(event: KillEvent, source: 'local' | 'server' | 'merged' = 'local', options: { silent?: boolean } = {}): Promise<{ isNew: boolean, wasPlayerInvolved: boolean, event?: KillEvent }> {
     if (!eventStore) {
         logger.warn(MODULE_NAME, 'EventStore not initialized, using legacy behavior');
         return addOrUpdateEventLegacy(event);
     }
 
     try {
-        const result = await eventStore.addEvent(event, source);
+        const result = await eventStore.addEvent(event, source, options);
         if (result.isNew && source === 'local') {
             pushDebugEvent({ source: 'log', type: String(event.eventType ?? event.deathType ?? 'event'), summary: event.eventDescription || `${event.killers.join(', ')} → ${event.victims.join(', ')}` });
         }
@@ -96,7 +97,8 @@ export async function addOrUpdateEvent(event: KillEvent, source: 'local' | 'serv
         // Just return compatibility info for existing code
         return { 
             isNew: result.isNew, 
-            wasPlayerInvolved: false // EventStore doesn't track this legacy state
+            wasPlayerInvolved: false, // EventStore doesn't track this legacy state
+            event: result.event
         };
     } catch (error) {
         logger.error(MODULE_NAME, 'Failed to add event to EventStore:', error);
@@ -158,8 +160,9 @@ function addOrUpdateEventLegacy(event: KillEvent): { isNew: boolean, wasPlayerIn
 
 // --- Core Event Processing Logic ---
 
-// Receives partial event data, fetches RSI data, formats, adds/updates, and triggers side effects
-export async function processKillEvent(partialEvent: Partial<KillEvent>, silentMode: boolean, destructionLevel: number = 0) {
+// Receives partial event data, fetches RSI data, formats, adds/updates, and triggers side effects.
+// `source` = who is telling us: our own Game.log parser, or the server (its copy of a moment we usually have).
+export async function processKillEvent(partialEvent: Partial<KillEvent>, silentMode: boolean, destructionLevel: number = 0, source: 'local' | 'server' = 'local') {
     const win = getMainWindow();
     const currentUsername = getCurrentUsername();
 
@@ -170,6 +173,7 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
 
     // 1. Fetch RSI Data (if enabled)
     let profileDataMap: Record<string, ProfileData> = {};
+    const isCombat = isCombatEvent({ eventType: partialEvent.eventType, killers: partialEvent.killers ?? [], victims: partialEvent.victims ?? [] });
     // Combine killers and victims, filter out 'Environment' and 'unknown'/'placeholder' names
     const playersToFetch = [
         ...(partialEvent.killers || []),
@@ -199,7 +203,7 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
 
 
     // Debug logging for death type determination
-    if (!partialEvent.deathType || partialEvent.deathType === 'Unknown') {
+    if (isCombat && (!partialEvent.deathType || partialEvent.deathType === 'Unknown')) {
         logger.warn(MODULE_NAME, 'Event with Unknown or missing death type:', {
             id: partialEvent.id,
             deathType: partialEvent.deathType,
@@ -222,8 +226,8 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
         // Base required fields
         id: partialEvent.id,
         timestamp: partialEvent.timestamp,
-        killers: partialEvent.killers || ['Unknown'],
-        victims: partialEvent.victims || ['Unknown'],
+        killers: partialEvent.killers || (isCombat ? ['Unknown'] : []),
+        victims: partialEvent.victims || (isCombat ? ['Unknown'] : []),
         deathType: partialEvent.deathType || 'Unknown',
         eventDescription: '', // Will be formatted below
         isPlayerInvolved: partialEvent.isPlayerInvolved ?? false, // Default to false if not provided
@@ -267,7 +271,15 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
         channelName: partialEvent.channelName,
         visibility: partialEvent.visibility,
         missionOrganization: partialEvent.missionOrganization,
+        missionId: partialEvent.missionId,
+        objectiveId: partialEvent.objectiveId,
+        contractName: partialEvent.contractName,
+        contractDefinitionId: partialEvent.contractDefinitionId,
+        generatorName: partialEvent.generatorName,
+        playerHandle: partialEvent.playerHandle,
         eventData: partialEvent.eventData,
+        data: partialEvent.data,
+        metadata: partialEvent.metadata?.source ? { source: partialEvent.metadata.source } : undefined,
     };
 
     // 3. FIXED: Preserve raw entity IDs for consistent frontend resolution
@@ -311,12 +323,13 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
     }
 
     // 5. Add/Update Event in Lists & Send to Renderer
-    const { isNew } = await addOrUpdateEvent(fullEvent, 'local'); // This also sends 'kill-feed-event' IPC
+    const { isNew, event: stored } = await addOrUpdateEvent(fullEvent, source, { silent: silentMode }); // This also sends 'kill-feed-event' IPC
 
     // 6. Trigger Side Effects (Notifications, API, CSV)
     // Only trigger for significant events (e.g., hard death, collision, combat kill)
     // and potentially only for new events or significant updates?
-    const isSignificantEvent = ['Hard', 'Combat', 'Collision', 'Crash', 'BleedOut', 'Suffocation'].includes(fullEvent.deathType);
+    // Once per moment: the server's copy of a death we already have is not a second death.
+    const isSignificantEvent = isNew && isCombat && ['Hard', 'Combat', 'Collision', 'Crash', 'BleedOut', 'Suffocation'].includes(fullEvent.deathType);
 
     if (isSignificantEvent) {
         // Log to CSV directly (API call removed)
@@ -324,9 +337,9 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
             .catch((err: any) => logger.error(MODULE_NAME, 'Error logging event to CSV', { id: fullEvent.id }, ':', err));
 
         // Show Notification (if not silent mode and player involved)
-        if (!silentMode && fullEvent.isPlayerInvolved) {
+        if (!silentMode && (stored ?? fullEvent).isPlayerInvolved) {
             showNotification(
-                `${fullEvent.deathType} Event`, // More specific title
+                deathLabel(fullEvent.deathType),
                 fullEvent.eventDescription
             );
         }
@@ -569,6 +582,7 @@ export function formatKillEventDescription(
                  : `${killerName} destroyed ${victimName}${craftName ? `'s ${craftName}` : ''}`;
         default: // Unknown or other types
             if (killers.includes('Environment')) return `${victimName} succumbed to environmental factors`;
+            if (!validKillers.some(k => k !== 'Unknown')) return `${victimName} died`;
             return `${killerName} defeated ${victimName}`;
     }
 }
@@ -623,9 +637,7 @@ export async function getGlobalKillEvents(limit = MAX_KILL_EVENTS): Promise<Kill
     
     if (eventStore) {
         // Get events from EventStore
-        const memoryEvents = eventStore.getMemoryEvents();
-        logger.debug(MODULE_NAME, `EventStore available, returning ${memoryEvents.length} memory events`);
-        return memoryEvents.slice(0, Math.min(limit, memoryEvents.length));
+        return eventStore.getRecentEvents(limit);
     }
     
     // Fallback to legacy array
@@ -703,4 +715,4 @@ export function getEventStoreStats() {
         return null;
     }
     return eventStore.getStats();
-}
+}

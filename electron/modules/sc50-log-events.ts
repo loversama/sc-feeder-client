@@ -328,7 +328,7 @@ export class Sc50LogTracker {
           eventType: 'loadout',
           id: `loadout_${l.first}`,
           timestamp: l.first,
-          description: `Loadout equipped (${l.count} items)`,
+          description: `Loadout equipped (${l.count} ${l.count === 1 ? 'item' : 'items'})`,
           eventData: { items: l.count, armorPieces: armor, weapons },
         },
       },

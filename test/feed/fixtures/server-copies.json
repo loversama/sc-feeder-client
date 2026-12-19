@@ -1,0 +1,682 @@
+[
+ {
+  "id": "5eed0000-0000-4000-8000-000000000001",
+  "type": "voip_event",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:00:33.121Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "voip_self_x",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:00:33.121Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "joined",
+   "self": true,
+   "channelName": "Gatac Syulen : TestPilot",
+   "partyMember": "TestPilot",
+   "shipName": "Gatac Syulen",
+   "shipOwner": "TestPilot"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000002",
+  "type": "hangar_event",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:00:55.444Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "hangar_done_x",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:00:55.444Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "atc_request_completed"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000003",
+  "type": "location_change",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:01:14.633Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "zone_armistice_20261219100114633",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:01:14.633Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "zoneType": "armistice",
+   "action": "enter",
+   "destination": "Armistice Zone"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000004",
+  "type": "location_change",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:02:01.969Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "zone_armistice_20261219100201969",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:02:01.969Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "zoneType": "armistice",
+   "action": "leave",
+   "destination": "Armistice Zone"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000008",
+  "type": "quantum_travel",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:02:12.670Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "qtplan_x",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:02:12.670Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "phase": "route_planned",
+   "self": true,
+   "vehicle": "GAMA_Syulen",
+   "vehicleId": "900000000001",
+   "from": "MicroTech",
+   "destinationId": "990905318651",
+   "fuelEstimate": 21718.931641
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000009",
+  "type": "location_change",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:02:32.331Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "location_20261219100232331",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:02:32.331Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "zoneType": "jurisdiction",
+   "action": "enter",
+   "destination": "UEE Jurisdiction",
+   "notifId": "6"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000005",
+  "type": "location_change",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:03:00.201Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "zone_armistice_20261219100300201",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:03:00.201Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "zoneType": "armistice",
+   "action": "enter",
+   "destination": "Armistice Zone"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000006",
+  "type": "location_change",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:03:43.263Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "zone_armistice_20261219100343263",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:03:43.263Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "zoneType": "armistice",
+   "action": "leave",
+   "destination": "Armistice Zone"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000011",
+  "type": "vehicle_destruction",
+  "status": "verified",
+  "visibility": "public",
+  "timestamp": "2026-12-19T10:05:17.452Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "vd410_900000000001_2",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:05:17.452Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "public",
+   "vehicle": "GAMA_Syulen",
+   "vehicleClass": "GAMA_Syulen",
+   "vehicleId": "900000000001",
+   "reason": "Collision",
+   "destroyLevelFrom": 0,
+   "destroyLevelTo": 2,
+   "isNpcTarget": false,
+   "ownLoss": true,
+   "pilotDied": true,
+   "ownerGeid": "200000000001",
+   "killerGeid": "200000000001",
+   "collision": {
+    "zone": "OOC_Stanton4_L1",
+    "position": {
+     "x": -7481,
+     "y": -34181,
+     "z": -14252
+    }
+   },
+   "killers": [
+    {
+     "handle": "Environment",
+     "is_ship": false,
+     "is_npc": true
+    }
+   ],
+   "victims": [
+    {
+     "handle": "TestPilot",
+     "is_ship": true,
+     "is_npc": false
+    }
+   ],
+   "specificDeathType": "Collision"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000012",
+  "type": "location_change",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:06:07.701Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "zone_monitored_x",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:06:07.701Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "zoneType": "monitored_space",
+   "action": "enter",
+   "destination": "Monitored Space"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000007",
+  "type": "location_change",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:06:08.416Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "zone_armistice_20261219100608416",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:06:08.416Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "zoneType": "armistice",
+   "action": "enter",
+   "destination": "Armistice Zone"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000010",
+  "type": "location_change",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:06:08.646Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "location_20261219100608646",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:06:08.646Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "zoneType": "jurisdiction",
+   "action": "enter",
+   "destination": "microTech Jurisdiction",
+   "notifId": "6"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000013",
+  "type": "shop_transaction",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:07:19.524Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "shop_00000000-0000-4000-8000-0000000000c1_20261219100719524_991534542499",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:07:19.524Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "buy",
+   "shopName": "SCShop_Hospital_Pharmacy_NewBab_01",
+   "shopDisplayName": "Hospital Pharmacy New Bab 01",
+   "item": "crlf_medgun_vial_01",
+   "quantity": 15,
+   "price": 3750.0,
+   "currency": "UEC",
+   "result": "Success"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000014",
+  "type": "shop_transaction",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:07:32.218Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "shop_00000000-0000-4000-8000-0000000000c1_20261219100732218_991534542499",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:07:32.218Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "buy",
+   "shopName": "SCShop_Hospital_Pharmacy_NewBab_01",
+   "shopDisplayName": "Hospital Pharmacy New Bab 01",
+   "item": "crlf_medgun_vial_01",
+   "quantity": 5,
+   "price": 1250.0,
+   "currency": "UEC",
+   "result": "Success"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000015",
+  "type": "shop_transaction",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:07:45.153Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "shop_00000000-0000-4000-8000-0000000000c1_20261219100745153_991534542499",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:07:45.153Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "buy",
+   "shopName": "SCShop_Hospital_Pharmacy_NewBab_01",
+   "shopDisplayName": "Hospital Pharmacy New Bab 01",
+   "item": "crlf_consumable_healing_01",
+   "quantity": 10,
+   "price": 2650.0,
+   "currency": "UEC",
+   "result": "Success"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000022",
+  "type": "mission_accepted",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:09:09.248Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "mission_accepted_x",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:09:09.248Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "missionName": "Red Wind Seeking New Couriers",
+   "missionId": "11111111-2222-4333-8444-555555555555",
+   "notifId": "12"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000023",
+  "type": "mission_objective",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:09:09.248Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "obj_x_new",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:09:09.248Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "text": "Go to Caterpillar wreck site",
+   "state": "new"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000016",
+  "type": "shop_transaction",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:11:47.043Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "shop_00000000-0000-4000-8000-0000000000c1_20261219101147043_991535021520",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:11:47.043Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "buy",
+   "shopName": "SCShop_Centermass_NewBabbage",
+   "shopDisplayName": "Centermass New Babbage",
+   "item": "behr_lmg_ballistic_01_mag",
+   "quantity": 30,
+   "price": 15600.0,
+   "currency": "UEC",
+   "result": "Success"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000017",
+  "type": "shop_transaction",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:12:09.373Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "shop_00000000-0000-4000-8000-0000000000c1_20261219101209373_991535021520",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:12:09.373Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "buy",
+   "shopName": "SCShop_Centermass_NewBabbage",
+   "shopDisplayName": "Centermass New Babbage",
+   "item": "behr_sniper_ballistic_01_mag",
+   "quantity": 50,
+   "price": 22300.0,
+   "currency": "UEC",
+   "result": "Success"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000018",
+  "type": "shop_transaction",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:12:19.595Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "shop_00000000-0000-4000-8000-0000000000c1_20261219101219595_991535021520",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:12:19.595Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "buy",
+   "shopName": "SCShop_Centermass_NewBabbage",
+   "shopDisplayName": "Centermass New Babbage",
+   "item": "behr_sniper_ballistic_01_mag",
+   "quantity": 20,
+   "price": 8920.0,
+   "currency": "UEC",
+   "result": "Success"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000019",
+  "type": "shop_transaction",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:12:51.014Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "shop_00000000-0000-4000-8000-0000000000c1_20261219101251014_991535021520",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:12:51.014Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "buy",
+   "shopName": "SCShop_Centermass_NewBabbage",
+   "shopDisplayName": "Centermass New Babbage",
+   "item": "volt_sniper_energy_01_mag",
+   "quantity": 20,
+   "price": 6940.0,
+   "currency": "UEC",
+   "result": "Success"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000020",
+  "type": "shop_transaction",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:13:13.873Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "shop_00000000-0000-4000-8000-0000000000c1_20261219101313873_991535021520",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:13:13.873Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "buy",
+   "shopName": "SCShop_Centermass_NewBabbage",
+   "shopDisplayName": "Centermass New Babbage",
+   "item": "klwe_rifle_energy_01_mag",
+   "quantity": 30,
+   "price": 7440.0,
+   "currency": "UEC",
+   "result": "Success"
+  }
+ },
+ {
+  "id": "5eed0000-0000-4000-8000-000000000021",
+  "type": "shop_transaction",
+  "status": "verified",
+  "visibility": "private",
+  "timestamp": "2026-12-19T10:13:32.781Z",
+  "clientId": "00000000-0000-4000-8000-0000000000c1",
+  "correlationId": "shop_00000000-0000-4000-8000-0000000000c1_20261219101332781_991535021520",
+  "reporters": [
+   {
+    "clientId": "00000000-0000-4000-8000-0000000000c1",
+    "timestamp": "2026-12-19T10:13:32.781Z"
+   }
+  ],
+  "data": {
+   "gameMode": "Unknown",
+   "gameVersion": "500205-14000000",
+   "gameChannel": "LIVE",
+   "location": "Stanton4 NewBabbage",
+   "playerHandle": "TestPilot",
+   "visibility": "private",
+   "action": "buy",
+   "shopName": "SCShop_Centermass_NewBabbage",
+   "shopDisplayName": "Centermass New Babbage",
+   "item": "klwe_rifle_energy_01_mag",
+   "quantity": 60,
+   "price": 14880.0,
+   "currency": "UEC",
+   "result": "Success"
+  }
+ }
+]

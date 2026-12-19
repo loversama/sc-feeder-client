@@ -135,3 +135,5 @@ test/overlay/.out/
 # bodycam test build output
 test/bodycam/.out/
 test/settings-inputs/.out/
+test/feed/.out/
+scripts/feed-preview/.out/

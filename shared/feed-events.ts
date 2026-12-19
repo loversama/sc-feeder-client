@@ -1,0 +1,375 @@
+/**
+ * What a feed event IS, in one place: the server → client mapping, when two events are the same moment,
+ * and which sound (if any) it makes. Pure (no Electron, no Vue), used by the main process and the feed UI.
+ *
+ * Why: the client reads Game.log itself, and the server sends its own copy of the same moment back under
+ * a UUID. Both must end up as ONE row, and an event that is not a death must never take a death's shape.
+ */
+import type { GameEventType, KillEvent, SoundPreferences } from './types';
+
+export const DEATH_TYPES = ['Soft', 'Hard', 'Combat', 'Collision', 'Crash', 'BleedOut', 'Suffocation', 'Unknown'] as const;
+
+/** Event types that are a death / kill / ship loss. Everything else is an activity row. */
+const COMBAT_TYPES = new Set<string>(['kill', 'vehicle_destruction', 'death']);
+
+const known = (names: readonly string[] | undefined) =>
+  (names ?? []).filter((n) => n && n.toLowerCase() !== 'unknown').map((n) => n.toLowerCase());
+
+/** A row without an eventType is a kill / destruction from the parser, provided somebody is named in it. */
+export function isCombatEvent(e: Pick<KillEvent, 'eventType' | 'killers' | 'victims'>): boolean {
+  if (e.eventType) return COMBAT_TYPES.has(e.eventType);
+  return known(e.victims).length > 0 || known(e.killers).length > 0;
+}
+
+/** "Collision Death", and simply "Death" when the game gives no cause. */
+export function deathLabel(deathType: string | undefined): string {
+  return deathType && deathType !== 'Unknown' ? `${deathType} Death` : 'Death';
+}
+
+// ------------------------------------------------------------------------------------------------
+// Server event → client event
+// ------------------------------------------------------------------------------------------------
+type Data = Record<string, any>;
+const str = (v: unknown): string | undefined => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+const num = (v: unknown): number | undefined => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
+const sameName = (a?: string | null, b?: string | null) => !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+const humanize = (s: string) => {
+  const t = s.replace(/[_.]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim();
+  return t ? t[0].toUpperCase() + t.slice(1) : t;
+};
+
+function handles(list: unknown): string[] {
+  if (!Array.isArray(list)) return [];
+  return list.map((p) => (typeof p === 'string' ? p : p?.handle)).filter((h): h is string => typeof h === 'string' && !!h);
+}
+
+type Activity = { eventType: GameEventType; description: string; fields?: Partial<KillEvent>; eventData?: Data };
+
+/** Text and typed fields for a server event that is not a death. null = not a feed row for this client. */
+function mapActivity(type: string, d: Data): Activity | null {
+  const place = str(d.destination) ?? str(d.location);
+  switch (type) {
+    case 'shop_transaction': {
+      const item = str(d.itemDisplayName) ?? str(d.item) ?? 'an item';
+      const qty = (num(d.quantity) ?? 1) > 1 ? ` x${d.quantity}` : '';
+      const shop = str(d.shopDisplayName) ?? str(d.shopName);
+      const price = num(d.price);
+      return {
+        eventType: 'shop_transaction',
+        description: `${d.action === 'rent' ? 'Rented' : 'Bought'} ${item}${qty}${shop ? ` at ${shop}` : ''}${price !== undefined ? ` for ${Math.round(price).toLocaleString('en-US')} ${str(d.currency) ?? 'UEC'}` : ''}`,
+      };
+    }
+    case 'location_change': {
+      const leave = d.action === 'leave';
+      const zone = d.zoneType === 'monitored_space' ? 'monitored space' : place;
+      return { eventType: 'location_change', description: `${leave ? 'Left' : 'Entered'} ${zone ?? 'a new area'}`, fields: { destination: str(d.destination) } };
+    }
+    case 'quantum_travel': {
+      // Arrivals of other ships streamed nearby are sightings, not the player's travel.
+      if (d.nearby === true || d.self === false) return null;
+      const to = str(d.destination) && !/^\d+$/.test(String(d.destination)) ? ` to ${d.destination}` : '';
+      const from = str(d.from) ? ` from ${d.from}` : '';
+      const text =
+        d.phase === 'arrived' ? `Quantum travel complete${from}${to}`
+        : d.phase === 'obstructed' ? `Quantum travel blocked${to}: destination obstructed`
+        : `Quantum route${from}${to}${from || to ? '' : ' planned'}`;
+      return { eventType: 'quantum_travel', description: text, fields: { destination: to ? String(d.destination) : undefined } };
+    }
+    case 'mission_accepted':
+    case 'mission_complete':
+    case 'mission_failed':
+    case 'mission_shared': {
+      const verb = { mission_accepted: 'Accepted', mission_complete: 'Complete', mission_failed: 'Failed', mission_shared: 'Shared' }[type];
+      const name = cleanTemplate(str(d.missionName) ?? '');
+      return {
+        eventType: type,
+        description: name ? `Contract ${verb}: ${name}` : `Contract ${verb}`,
+        fields: { missionName: name || undefined, missionId: str(d.missionId), missionOrganization: str(d.missionOrganization), missionType: str(d.missionType), missionDuration: num(d.duration) },
+      };
+    }
+    case 'mission_ended':
+      return null; // the low-level end marker of a contract that already has its own complete / failed row
+    case 'mission_objective': {
+      const text = cleanTemplate(str(d.text) ?? '');
+      const label = { new: 'New Objective', complete: 'Objective Complete', withdrawn: 'Objective Withdrawn' }[String(d.state)] ?? 'Objective';
+      if (!text) return null;
+      return {
+        eventType: 'objective_update',
+        description: `${label}: ${text}`,
+        fields: { objectiveText: text, objectiveId: str(d.objectiveId), missionId: str(d.missionId) },
+        eventData: { ...d, progress: d.state === 'active' || undefined, completed: d.state === 'complete' || undefined, withdrawn: d.state === 'withdrawn' || undefined },
+      };
+    }
+    case 'party_event': {
+      const who = str(d.partyMember);
+      const fields = { partyMember: who };
+      switch (d.action) {
+        case 'invite': return { eventType: 'party_invite', description: `Party invite${who ? ` from ${who}` : ''}`, fields };
+        case 'leave': return { eventType: 'party_leave', description: `${who ?? 'A member'} left the party`, fields };
+        case 'disband': return { eventType: 'party_disband', description: 'Party disbanded' };
+        case 'join': return { eventType: 'party_join', description: `${who ?? 'A member'} connected to party`, fields };
+        default: return { eventType: 'session_event', description: d.action === 'created' ? 'Party created' : d.action === 'launch' ? 'Party launch' : 'Party update' };
+      }
+    }
+    case 'voip_event': {
+      const who = d.self === true ? 'You' : str(d.partyMember) ?? 'Someone';
+      const ch = str(d.channelName);
+      return { eventType: 'voip_channel', description: `${who} ${d.action === 'joined' ? 'joined' : 'left'} VOIP channel${ch ? ` "${ch}"` : ''}`, fields: { partyMember: str(d.partyMember), channelName: ch } };
+    }
+    case 'respawn': return { eventType: 'respawn', description: 'Respawned' };
+    case 'player_login': return { eventType: 'session_event', description: 'Logged in' };
+    case 'player_logout': return { eventType: 'session_event', description: 'Logged out' };
+    case 'status_effect': return { eventType: 'status_effect', description: `Status effect: ${str(d.effect) ?? 'unknown'}` };
+    case 'reward_earned': return { eventType: 'reward_earned', description: `Earned: ${str(d.reward) ?? 'a reward'}` };
+    case 'emergency_services': return { eventType: 'emergency_services', description: 'Local Emergency Services are en route' };
+    case 'hangar_event': {
+      const text = d.action === 'ship_retrieved' ? `Ship delivered${str(d.hangar) ? ` to ${d.hangar}` : ''}` : d.action === 'queued' ? 'Joined the hangar queue' : 'ATC request completed';
+      return { eventType: 'hangar', description: text };
+    }
+    case 'health_event': return { eventType: 'medical', description: 'Healed at a medical bed' };
+    case 'telemetry_event': {
+      if (d.telemetryType === 'player_downed') return { eventType: 'incapacitated', description: 'You were incapacitated' };
+      const text = str(d.summary) ?? (str(d.telemetryType) ? humanize(d.telemetryType) : undefined);
+      return text ? { eventType: 'activity', description: text } : null;
+    }
+    default:
+      // A type added to the server after this client shipped: say what it is, never guess a death.
+      return { eventType: 'activity', description: str(d.summary) ?? str(d.message) ?? (type ? humanize(type) : 'Activity') };
+  }
+}
+
+function cleanTemplate(s: string): string {
+  return s.replace(/~mission\([^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim();
+}
+
+/**
+ * A server GameEvent as a feed event, or null when it has no row of its own. `username` is the signed-in
+ * player: activity reported by somebody else (an org mate) names them.
+ */
+export function serverEventToClient(se: any, username: string | null): KillEvent | null {
+  if (!se || typeof se !== 'object') return null;
+  const d: Data = se.data && typeof se.data === 'object' ? se.data : {};
+  const type = String(se.type ?? '').toLowerCase();
+  const ts = se.timestamp ? new Date(se.timestamp) : new Date();
+  const owner = str(d.playerHandle);
+  const gameMode = d.gameMode === 'PU' || d.gameMode === 'AC' ? d.gameMode : 'Unknown';
+  const base = {
+    id: String(se.id || se.correlationId || `server_${Date.now()}`),
+    timestamp: (Number.isNaN(ts.getTime()) ? new Date() : ts).toISOString(),
+    location: str(d.location) ?? '',
+    gameMode: gameMode as KillEvent['gameMode'],
+    gameVersion: str(d.gameVersion),
+    playerShip: str(d.playerShip),
+    playerHandle: owner,
+    isPlayerInvolved: false,
+    data: d,
+    metadata: se.category
+      ? { category: { id: se.category.id || 'unknown', name: se.category.name || 'Unknown Category', icon: se.category.icon, color: se.category.color, priority: se.category.priority } }
+      : {},
+  };
+
+  const isDeath = ['player_kill', 'vehicle_destruction', 'environmental_death', 'death'].includes(type);
+  if (isDeath) {
+    const killers = handles(d.killers);
+    const victims = handles(d.victims);
+    if (!known(killers).length && !known(victims).length) return null; // a death of nobody by nobody says nothing
+    const specific = d.specificDeathType;
+    const deathType = (DEATH_TYPES as readonly string[]).includes(specific)
+      ? (specific as KillEvent['deathType'])
+      : specific ? 'Unknown' : type === 'player_kill' ? 'Combat' : type === 'vehicle_destruction' ? 'Hard' : 'Unknown';
+    const vehicle = str(d.vehicle);
+    return {
+      ...base,
+      killers: killers.length ? killers : ['Unknown'],
+      victims: victims.length ? victims : ['Unknown'],
+      deathType,
+      eventType: type === 'vehicle_destruction' ? 'vehicle_destruction' : type === 'player_kill' ? 'kill' : 'death',
+      vehicleType: vehicle ?? 'Player',
+      vehicleModel: vehicle ?? 'Player',
+      weapon: str(d.weapon) ?? str(d.reason) ?? '',
+      damageType: str(d.damageType) ?? str(d.reason) ?? '',
+      eventDescription: '', // formatted by the event processor from the participants
+      eventData: { correlationId: str(se.correlationId), vehicleId: str(d.vehicleId), reason: str(d.reason) },
+    };
+  }
+
+  const a = mapActivity(type, d);
+  if (!a) return null;
+  const mine = !owner || !username || sameName(owner, username);
+  return {
+    ...base,
+    killers: [],
+    victims: [],
+    deathType: 'Unknown',
+    eventType: a.eventType,
+    visibility: d.visibility === 'public' ? 'public' : 'private',
+    eventDescription: mine ? a.description : `${owner}: ${a.description}`,
+    ...a.fields,
+    eventData: { ...(a.eventData ?? d), correlationId: str(se.correlationId) },
+  };
+}
+
+// ------------------------------------------------------------------------------------------------
+// Same moment?
+// ------------------------------------------------------------------------------------------------
+/** How far apart two records of one moment may be. The server keeps the Game.log time, so this is small. */
+export const MATCH_WINDOW_MS = 10_000;
+
+const norm = (v: unknown) => String(v ?? '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+const actorOf = (e: KillEvent) => e.playerHandle || e.playerName;
+
+/** Equal, or one side does not know. */
+const agree = (a: unknown, b: unknown) => !norm(a) || !norm(b) || norm(a) === norm(b);
+
+function objectiveState(e: KillEvent): string {
+  const x = e.eventData ?? {};
+  if (x.completed) return 'complete';
+  if (x.withdrawn) return 'withdrawn';
+  return 'open';
+}
+
+/** Same words. On the very same log line one side may have dropped a template ("Go to" / "Go to Location"). */
+function sameObjectiveText(a: KillEvent, b: KillEvent, dt: number): boolean {
+  if (norm(a.objectiveText) === norm(b.objectiveText)) return true;
+  if (dt > 5) return false;
+  const words = (e: KillEvent) => (e.objectiveText ?? '').toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
+  const [short, long] = [words(a), words(b)].sort((p, q) => p.length - q.length);
+  return short.length > 0 && short.every((w) => long.includes(w));
+}
+
+const qtPhase = (e: KillEvent) => {
+  const p = String(e.eventData?.phase ?? '');
+  return p === 'arrived' || p === 'obstructed' ? p : 'plan';
+};
+
+const hangarAction = (e: KillEvent) => String(e.eventData?.action ?? '').replace('ship_retrieved', 'retrieved');
+
+const correlationIds = (e: KillEvent) => [e.id, e.eventData?.correlationId].filter((v): v is string => typeof v === 'string' && !!v);
+
+/**
+ * True when `a` and `b` describe the same moment of the same player. Two different things that happen in
+ * the same second (an armistice zone and monitored space, two purchases) are NOT the same.
+ */
+export function isSameMoment(a: KillEvent, b: KillEvent): boolean {
+  const idsB = correlationIds(b);
+  if (correlationIds(a).some((id) => idsB.includes(id))) return true;
+
+  const dt = Math.abs(Date.parse(a.timestamp) - Date.parse(b.timestamp));
+  if (!(dt <= MATCH_WINDOW_MS)) return false;
+
+  const combatA = isCombatEvent(a);
+  if (combatA !== isCombatEvent(b)) return false;
+  if (combatA) {
+    const va = a.eventData?.vehicleId ?? a.data?.vehicleId;
+    const vb = b.eventData?.vehicleId ?? b.data?.vehicleId;
+    if (va && vb) return String(va) === String(vb);
+    const victims = (e: KillEvent) => known(e.victims).sort().join('|');
+    const killers = (e: KillEvent) => known(e.killers).filter((k) => k !== 'environment').sort().join('|');
+    return victims(a) !== '' && victims(a) === victims(b) && agree(killers(a), killers(b))
+      && (a.deathType === b.deathType || a.deathType === 'Unknown' || b.deathType === 'Unknown');
+  }
+
+  if (!a.eventType || a.eventType !== b.eventType) return false;
+  if (!agree(actorOf(a), actorOf(b))) return false;
+  const x = a.eventData ?? {};
+  const y = b.eventData ?? {};
+  switch (a.eventType) {
+    case 'shop_transaction': // the request line's own time: buying the same thing twice stays two rows
+      return dt <= 50 && norm(x.item) === norm(y.item) && Number(x.price) === Number(y.price) && agree(x.quantity, y.quantity);
+    case 'location_change':
+      return dt <= 1000 && agree(x.zoneType, y.zoneType) && agree(x.action, y.action) && agree(a.destination, b.destination);
+    case 'quantum_travel':
+      return qtPhase(a) === qtPhase(b) && dt <= (qtPhase(a) === 'plan' ? 2500 : 1000) && agree(qtTarget(a), qtTarget(b));
+    case 'mission_accepted':
+    case 'mission_complete':
+    case 'mission_failed':
+    case 'mission_shared':
+      return dt <= 2000 && (a.missionId && b.missionId && !isNilUuid(a.missionId) ? a.missionId === b.missionId : agree(a.missionName, b.missionName));
+    case 'objective_update':
+      // "New Objective: X" and the tracker's "Objective: X" a moment later are one objective appearing.
+      return objectiveState(a) === objectiveState(b) && dt <= 2000 && sameObjectiveText(a, b, dt);
+    case 'party_join':
+    case 'party_leave':
+    case 'party_invite':
+    case 'party_disband':
+      return dt <= 2000 && agree(a.partyMember, b.partyMember);
+    case 'voip_channel':
+      return dt <= 2000 && agree(x.action, y.action) && agree(a.channelName, b.channelName) && agree(a.partyMember, b.partyMember);
+    case 'hangar':
+      return dt <= 1000 && hangarAction(a) === hangarAction(b) && agree(x.vehicleId, y.vehicleId);
+    case 'status_effect': return dt <= 1000 && agree(x.effect, y.effect);
+    case 'reward_earned': return dt <= 1000 && agree(x.reward, y.reward);
+    case 'incapacitated': return dt <= 5000; // the server may keep the telemetry copy, a moment apart
+    case 'medical':
+    case 'emergency_services':
+    case 'respawn':
+      return dt <= 1000;
+    default:
+      return dt <= 1000 && a.eventDescription === b.eventDescription;
+  }
+}
+
+const isNilUuid = (s: string) => /^0{8}-0{4}-/.test(s);
+const qtTarget = (e: KillEvent) => e.eventData?.destinationId ?? e.eventData?.destinationRaw;
+
+/** The feed event with everything both copies know. The row keeps `existing.id`, so the UI updates in place. */
+export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillEvent {
+  const isLocal = (e: KillEvent) => !!e.metadata?.source?.local;
+  // The local parse is the richer record of the player's own moment; the server's location can be stale.
+  const [main, other] = isLocal(incoming) && !isLocal(existing) ? [incoming, existing] : [existing, incoming];
+  const out: any = { ...other };
+  for (const [k, v] of Object.entries(main)) if (v !== undefined && v !== '' && v !== '-') out[k] = v;
+  const people = (a: string[] = [], b: string[] = []) => {
+    const all = [...new Set([...a, ...b])];
+    return all.some((n) => n !== 'Unknown') ? all.filter((n) => n !== 'Unknown') : all;
+  };
+  if (isCombatEvent(main)) {
+    out.killers = people(main.killers, other.killers);
+    out.victims = people(main.victims, other.victims);
+  }
+  const s1 = existing.metadata?.source;
+  const s2 = incoming.metadata?.source;
+  out.id = existing.id;
+  out.eventData = { ...(other.eventData ?? {}), ...(main.eventData ?? {}) };
+  // Selecting a quantum target and the route that follows it are one plan: keep the fuller wording.
+  if (main.eventType === 'quantum_travel' && qtPhase(main) === 'plan') {
+    const fuller = incoming.eventDescription.length > existing.eventDescription.length ? incoming : existing;
+    out.eventDescription = fuller.eventDescription;
+    out.destination = fuller.destination ?? out.destination;
+    if (fuller.eventData) out.eventData = { ...out.eventData, ...fuller.eventData };
+  }
+  out.metadata = {
+    ...(other.metadata ?? {}), ...(main.metadata ?? {}),
+    source: { server: !!(s1?.server || s2?.server), local: !!(s1?.local || s2?.local), external: !!(s1?.external || s2?.external) && !(s1?.local || s2?.local) },
+    ...(existing.id !== incoming.id || existing.metadata?.mergedFrom
+      ? { mergedFrom: [...new Set([...(existing.metadata?.mergedFrom ?? []), ...(existing.id !== incoming.id ? [incoming.id] : [])])] }
+      : {}),
+  };
+  return out as KillEvent;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Sound
+// ------------------------------------------------------------------------------------------------
+export type SoundKey = keyof SoundPreferences['eventSounds'];
+
+/**
+ * Which sound setting an event uses; null = this event never makes a sound. Only a real kill, death or ship
+ * loss falls through to the combat sounds, so a new kind of row can never ring as a kill.
+ */
+export function soundKeyFor(e: KillEvent, ctx: { username: string | null; hasNpc: boolean }): SoundKey | null {
+  switch (e.eventType) {
+    case 'mission_complete': return 'missionComplete';
+    case 'mission_accepted': return 'missionAccepted';
+    case 'party_join': return 'partyJoin';
+    case 'party_leave':
+    case 'party_disband': return 'partyLeave';
+  }
+  if (!isCombatEvent(e)) return null;
+  const has = (list: string[] | undefined) => (list ?? []).some((n) => sameName(n, ctx.username));
+  if (e.deathType === 'Crash' || e.damageType === 'Crash') return 'crash';
+  if (has(e.victims)) return 'playerDeath';
+  if (e.vehicleType && e.vehicleType !== 'Player') return 'vehicleDestruction';
+  if (has(e.killers)) return ctx.hasNpc ? 'npcKill' : 'playerKill';
+  return e.isPlayerInvolved ? 'playerKill' : null;
+}

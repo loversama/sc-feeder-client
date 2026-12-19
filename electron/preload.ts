@@ -385,7 +385,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
     ipcRenderer.on('log-path-updated', callback)
     return () => ipcRenderer.removeListener('log-path-updated', callback)
   },
-  onKillFeedEvent: (callback: (event: IpcRendererEvent, data: { event: KillEvent, source: 'player' | 'global' | 'server' | 'local' } | null) => void): (() => void) => {
+  onKillFeedEvent: (callback: (event: IpcRendererEvent, data: { event: KillEvent, source: 'player' | 'global' | 'server' | 'local', isNew?: boolean, announce?: boolean } | null) => void): (() => void) => {
     ipcRenderer.on('kill-feed-event', callback)
     return () => ipcRenderer.removeListener('kill-feed-event', callback)
   },

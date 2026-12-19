@@ -1,0 +1,148 @@
+/**
+ * The feed path end to end: Game.log lines → parser → processor → store → SQLite, plus the server's copies of
+ * the same moments through the socket handler. Run with:  npm run test:feed
+ * fixtures/session-5.0.205.txt: real 5.0.205 lines, names and ids replaced. server-copies.json: what the
+ * server sends back for them.
+ */
+import { test, before } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import Database from 'better-sqlite3';
+import { parseLogContent, resetParserState } from '../../electron/modules/log-parser';
+import { initializeEventProcessor, getGlobalKillEvents, getCurrentEventStore, loadMoreEvents } from '../../electron/modules/event-processor';
+import '../../electron/modules/server-connection';
+import { seen } from './stubs/app-modules';
+import { deathLabel, isCombatEvent, isSameMoment, serverEventToClient, soundKeyFor } from '../../shared/feed-events';
+
+const fx = (n: string) => fs.readFileSync(path.join(process.env.FEED_FIXTURES!, n), 'utf8');
+const LOG = fx('session-5.0.205.txt');
+const COPIES: any[] = JSON.parse(fx('server-copies.json'));
+const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'voidlog-feed-'));
+process.env.FEED_TEST_DIR = dir;
+
+const fromServer = async (e: any) => { seen.serverHandlers.get('processed_event')!(structuredClone(e)); await new Promise((r) => setTimeout(r, 12)); };
+const rows = async () => (await getGlobalKillEvents(500)) as any[];
+const saved = () => {
+  const db = new Database(path.join(dir, 'data', 'events.db'), { readonly: true });
+  const list = db.prepare('SELECT id, source, event_data FROM events').all() as any[];
+  db.close();
+  return list.map((r) => ({ id: r.id, source: r.source, ...JSON.parse(r.event_data) }));
+};
+
+before(async () => {
+  await initializeEventProcessor();
+  await parseLogContent(LOG, false);
+  for (const c of COPIES) await fromServer(c);
+  // one more line, so the last loadout burst is closed
+  await parseLogContent('<2026-12-19T10:14:30.000Z> [Notice] <Idle> nothing\n', false);
+});
+
+test('each moment is one row, whoever reported it', async () => {
+  const list = await rows();
+  const describe = list.map((e) => `${e.timestamp} ${e.eventType ?? e.deathType} ${e.eventDescription}`).sort();
+  const count = (t: string) => list.filter((e) => e.eventType === t).length;
+  assert.equal(count('shop_transaction'), 9, describe.join('\n'));
+  assert.equal(count('location_change'), 9, describe.join('\n')); // 5 armistice, 2 jurisdiction, monitored space, New Babbage inventory
+  assert.equal(count('mission_accepted'), 1);
+  assert.equal(count('objective_update'), 1);
+  assert.equal(count('quantum_travel'), 1, describe.join('\n'));
+  assert.equal(count('voip_channel'), 1);
+  assert.equal(count('hangar'), 1);
+  assert.equal(count('loadout'), 3);
+  assert.equal(list.filter(isCombatEvent).length, 1);
+  assert.equal(list.length, 27, describe.join('\n'));
+});
+
+test('nothing that is not a death looks like one', async () => {
+  for (const e of await rows()) {
+    assert.ok(!/unknown/i.test(e.eventDescription), e.eventDescription);
+    assert.ok(e.eventDescription.trim(), e.id);
+    if (isCombatEvent(e)) continue;
+    assert.ok(e.eventType, e.id);
+    assert.deepEqual([e.killers, e.victims], [[], []], e.id);
+  }
+  assert.equal(deathLabel('Unknown'), 'Death');
+  assert.equal(deathLabel('Collision'), 'Collision Death');
+});
+
+test('the collision death: one row, one CSV line, one notification, confirmed by the server', async () => {
+  const [death, ...more] = (await rows()).filter(isCombatEvent);
+  assert.equal(more.length, 0);
+  assert.equal(death.deathType, 'Collision');
+  assert.deepEqual(death.victims, ['TestPilot']);
+  assert.deepEqual([death.metadata.source.local, death.metadata.source.server], [true, true]);
+  assert.notEqual(death.location, 'Stanton4 NewBabbage', "the server's stale location must not win");
+  assert.equal(seen.csv.length, 1);
+  assert.equal(seen.notifications.filter((n) => /Collision/.test(n)).length, 1);
+});
+
+test('every row is in the local history, and no save is reported as failed', async () => {
+  const stored = saved();
+  assert.deepEqual(stored.map((r) => r.id).sort(), (await rows()).map((e) => e.id).sort());
+  assert.deepEqual(seen.errors.filter((e) => /EventDatabase|EventStore/.test(e)), []);
+  assert.equal(stored.filter((r) => r.source === 'both').length, COPIES.length);
+});
+
+test('sounds: only the contract and the death ring', async () => {
+  const keys = (await rows()).map((e) => [isCombatEvent(e) ? 'death' : e.eventType, soundKeyFor(e, { username: 'TestPilot', hasNpc: false })]).filter(([, k]) => k);
+  assert.deepEqual(keys.sort(), [['death', 'playerDeath'], ['mission_accepted', 'missionAccepted']]);
+});
+
+test('reading the same Game.log again after a restart adds nothing and announces nothing', async () => {
+  const before = (await rows()).map((e) => e.id).sort();
+  const sent = seen.renderer.length;
+  const csv = seen.csv.length;
+  resetParserState();
+  await parseLogContent(LOG + '<2026-12-19T10:14:30.000Z> [Notice] <Idle> nothing\n', true);
+  for (const c of COPIES) await fromServer(c);
+  assert.deepEqual((await rows()).map((e) => e.id).sort(), before);
+  assert.ok(seen.renderer.slice(sent).every((d) => d.isNew === false && d.announce === false));
+  assert.equal(seen.csv.length, csv);
+});
+
+test('the server copy may come first', async () => {
+  const at = new Date().toISOString();
+  const copy = structuredClone(COPIES.find((c) => c.type === 'shop_transaction'));
+  Object.assign(copy, { id: '5eed0000-0000-4000-8000-0000000000aa', timestamp: at, correlationId: 'shop_first' });
+  await fromServer(copy);
+  const line = LOG.split('\n').filter((l) => /ShopUIProvider/.test(l)).slice(0, 2).map((l) => l.replace(/^<[^>]+>/, `<${at}>`));
+  await parseLogContent(line.join('\n') + '\n', false);
+  const mine = (await rows()).filter((e) => e.timestamp === at);
+  assert.equal(mine.length, 1);
+  assert.equal(mine[0].id, copy.id, 'the row on screen is updated, not replaced by a second one');
+  const sent = seen.renderer.filter((d) => d.event.timestamp === at);
+  assert.deepEqual(sent.map((d) => d.announce), [true, false]);
+});
+
+test('two different things in one second stay two rows; buying the same thing twice is two purchases', () => {
+  const zone = (zoneType: string, ms: number) => ({ id: zoneType, timestamp: new Date(1e12 + ms).toISOString(), killers: [], victims: [], deathType: 'Unknown', eventType: 'location_change', eventDescription: zoneType, isPlayerInvolved: true, eventData: { zoneType, action: 'enter' } }) as any;
+  assert.ok(!isSameMoment(zone('monitored_space', 0), zone('armistice', 715)));
+  const buy = (id: string, ms: number) => ({ ...zone('x', ms), id, eventType: 'shop_transaction', eventData: { item: 'a', price: 5, quantity: 1 } }) as any;
+  assert.ok(!isSameMoment(buy('1', 0), buy('2', 400)));
+  assert.ok(isSameMoment(buy('1', 0), buy('2', 0)));
+  const other = { ...buy('2', 0), playerHandle: 'SomeoneElse' };
+  assert.ok(!isSameMoment({ ...buy('1', 0), playerHandle: 'TestPilot' }, other), 'another player buying the same thing is not me');
+});
+
+test('every server event type gets a typed row or none; an unknown type is never a death', () => {
+  const types = ['vehicle_destruction', 'player_kill', 'environmental_death', 'player_login', 'player_logout', 'death', 'mission_complete', 'mission_accepted', 'mission_failed', 'mission_shared', 'mission_ended', 'party_event', 'location_change', 'quantum_travel', 'voip_event', 'respawn', 'shop_transaction', 'mission_objective', 'status_effect', 'reward_earned', 'emergency_services', 'telemetry_event', 'hangar_event', 'health_event', 'something_from_2027'];
+  for (const type of types) {
+    const e = serverEventToClient({ id: type, type, timestamp: '2026-12-19T10:00:00Z', data: {} }, 'TestPilot');
+    if (!e) continue;
+    assert.ok(!isCombatEvent(e), type);
+    assert.ok(e.eventDescription && !/unknown defeated/i.test(e.eventDescription), type);
+    if (!['mission_complete', 'mission_accepted', 'party_event'].includes(type)) assert.equal(soundKeyFor(e, { username: 'TestPilot', hasNpc: false }), null, type);
+  }
+  assert.equal(serverEventToClient({ id: 'n', type: 'quantum_travel', data: { phase: 'arrived', nearby: true, self: false } }, 'TestPilot'), null);
+  const mate = serverEventToClient({ id: 'm', type: 'mission_complete', data: { playerHandle: 'Org_Mate', missionName: 'Cargo run' } }, 'TestPilot')!;
+  assert.equal(mate.eventDescription, 'Org_Mate: Contract Complete: Cargo run');
+});
+
+test('"load more" continues where the list ends', async () => {
+  const all = (await rows()).map((e) => e.id);
+  const next = await loadMoreEvents(5, 10);
+  assert.deepEqual(next.events.map((e: any) => e.id), all.slice(10, 15));
+  assert.ok(getCurrentEventStore());
+});

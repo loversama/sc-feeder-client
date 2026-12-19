@@ -4,11 +4,29 @@ import path from 'path';
 import fs from 'fs';
 import type { KillEvent } from '../../shared/types';
 import * as logger from './logger';
+import { MATCH_WINDOW_MS, isSameMoment } from '../../shared/feed-events';
 
 const MODULE_NAME = 'EventDatabase';
 
 // Database schema version for migrations
-const DB_VERSION = 1;
+// 2: search index rebuilt (the old one broke every UPDATE and DELETE), `hidden` column, fake rows hidden
+const DB_VERSION = 2;
+
+/** What search looks at. Plain text fields, plus the structured extras (item, shop, contract, ...). */
+const searchText = (row: string) => `
+  coalesce(json_extract(${row}.event_data, '$.eventDescription'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.killers'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.victims'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.eventType'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.deathType'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.vehicleType'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.vehicleModel'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.location'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.destination'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.weapon'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.victimOrg'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.partyMember'), '') || ' ' ||
+  coalesce(json_extract(${row}.event_data, '$.eventData'), '')`;
 
 // Interface for database operations
 export interface EventQuery {
@@ -40,7 +58,7 @@ interface EventRow {
 
 /**
  * EventDatabase handles persistent storage of events using SQLite with full-text search.
- * Supports up to 10,000 local events with automatic cleanup.
+ * Keeps the newest 50,000 events.
  */
 export class EventDatabase {
   private db: Database.Database;
@@ -58,9 +76,14 @@ export class EventDatabase {
   private getEventCountStmt!: Database.Statement;
   private deleteEventByIdStmt!: Database.Statement;
 
-  private readonly MAX_LOCAL_EVENTS = 10000;
+  /**
+   * The old limit of 10,000 was never enforced (its DELETE always failed), so players have more history
+   * than that. Enforcing it now would delete it: the limit is higher instead.
+   */
+  private readonly MAX_LOCAL_EVENTS: number;
 
-  constructor() {
+  constructor(options: { maxEvents?: number } = {}) {
+    this.MAX_LOCAL_EVENTS = options.maxEvents ?? 50_000;
     // Create database in app's userData directory
     const userDataPath = app.getPath('userData');
     const dbDir = path.join(userDataPath, 'data');
@@ -104,14 +127,9 @@ export class EventDatabase {
     try {
       logger.database(MODULE_NAME, 'Initializing SQLite database with FTS5 search capabilities...');
 
-      // Check and perform migrations if needed
-      logger.debug(MODULE_NAME, 'Starting database migration check...');
-      await this.checkAndMigrate();
-      logger.debug(MODULE_NAME, 'Database migration check completed');
-
-      // Create schema if not exists
       logger.debug(MODULE_NAME, 'Creating/verifying database schema...');
-      this.createSchema();
+      this.createTables();
+      this.migrate();
       logger.database(MODULE_NAME, 'Database schema created/verified successfully');
 
       // Prepare statements for better performance
@@ -137,13 +155,8 @@ export class EventDatabase {
     }
   }
 
-  /**
-   * Create database schema with indexes and FTS
-   */
-  private createSchema(): void {
-    logger.debug(MODULE_NAME, 'Creating database schema...');
-
-    // Main events table
+  /** Tables and indexes every version has. The search index is created by migrate(). */
+  private createTables(): void {
     this.db.exec(`
       CREATE TABLE IF NOT EXISTS events (
         id TEXT PRIMARY KEY,
@@ -152,107 +165,105 @@ export class EventDatabase {
         is_player_involved INTEGER NOT NULL,
         source TEXT NOT NULL,
         created_at INTEGER NOT NULL,
-        fingerprint TEXT NOT NULL
+        fingerprint TEXT NOT NULL,
+        hidden INTEGER NOT NULL DEFAULT 0
       );
-    `);
-
-    // Create indexes for performance
-    this.db.exec(`
       CREATE INDEX IF NOT EXISTS idx_events_timestamp ON events(timestamp DESC);
       CREATE INDEX IF NOT EXISTS idx_events_player ON events(is_player_involved, timestamp DESC);
       CREATE INDEX IF NOT EXISTS idx_events_source ON events(source, timestamp DESC);
       CREATE INDEX IF NOT EXISTS idx_events_fingerprint ON events(fingerprint);
       CREATE INDEX IF NOT EXISTS idx_events_created_at ON events(created_at DESC);
-    `);
-
-    // Full-text search virtual table
-    try {
-      this.db.exec(`
-        CREATE VIRTUAL TABLE IF NOT EXISTS events_fts USING fts5(
-          id UNINDEXED,
-          content,
-          content=events,
-          content_rowid=rowid
-        );
-      `);
-      logger.debug(MODULE_NAME, 'FTS5 virtual table created successfully');
-    } catch (error) {
-      logger.error(MODULE_NAME, 'Failed to create FTS5 virtual table:', error);
-      logger.warn(MODULE_NAME, 'Search functionality may be limited without FTS5 support');
-      // Don't throw - continue without FTS5
-    }
-
-    // Triggers to keep FTS table in sync (only if FTS5 is available)
-    try {
-      this.db.exec(`
-      CREATE TRIGGER IF NOT EXISTS events_fts_insert AFTER INSERT ON events
-      BEGIN
-        INSERT INTO events_fts(rowid, content) VALUES (new.rowid, 
-          new.event_data || ' ' || 
-          CASE WHEN json_extract(new.event_data, '$.killers') IS NOT NULL 
-               THEN json_extract(new.event_data, '$.killers') 
-               ELSE '' END || ' ' ||
-          CASE WHEN json_extract(new.event_data, '$.victims') IS NOT NULL 
-               THEN json_extract(new.event_data, '$.victims') 
-               ELSE '' END || ' ' ||
-          CASE WHEN json_extract(new.event_data, '$.eventDescription') IS NOT NULL 
-               THEN json_extract(new.event_data, '$.eventDescription') 
-               ELSE '' END || ' ' ||
-          CASE WHEN json_extract(new.event_data, '$.location') IS NOT NULL 
-               THEN json_extract(new.event_data, '$.location') 
-               ELSE '' END || ' ' ||
-          CASE WHEN json_extract(new.event_data, '$.weapon') IS NOT NULL 
-               THEN json_extract(new.event_data, '$.weapon') 
-               ELSE '' END
-        );
-      END;
-    `);
-
-    this.db.exec(`
-      CREATE TRIGGER IF NOT EXISTS events_fts_delete AFTER DELETE ON events
-      BEGIN
-        DELETE FROM events_fts WHERE rowid = old.rowid;
-      END;
-    `);
-
-    this.db.exec(`
-      CREATE TRIGGER IF NOT EXISTS events_fts_update AFTER UPDATE ON events
-      BEGIN
-        UPDATE events_fts SET content = 
-          new.event_data || ' ' || 
-          CASE WHEN json_extract(new.event_data, '$.killers') IS NOT NULL 
-               THEN json_extract(new.event_data, '$.killers') 
-               ELSE '' END || ' ' ||
-          CASE WHEN json_extract(new.event_data, '$.victims') IS NOT NULL 
-               THEN json_extract(new.event_data, '$.victims') 
-               ELSE '' END || ' ' ||
-          CASE WHEN json_extract(new.event_data, '$.eventDescription') IS NOT NULL 
-               THEN json_extract(new.event_data, '$.eventDescription') 
-               ELSE '' END || ' ' ||
-          CASE WHEN json_extract(new.event_data, '$.location') IS NOT NULL 
-               THEN json_extract(new.event_data, '$.location') 
-               ELSE '' END || ' ' ||
-          CASE WHEN json_extract(new.event_data, '$.weapon') IS NOT NULL 
-               THEN json_extract(new.event_data, '$.weapon') 
-               ELSE '' END
-        WHERE rowid = new.rowid;
-      END;
-    `);
-      logger.debug(MODULE_NAME, 'FTS5 triggers created successfully');
-    } catch (error) {
-      logger.warn(MODULE_NAME, 'Failed to create FTS5 triggers:', error);
-      // Continue without triggers
-    }
-
-    // Version table for migrations
-    this.db.exec(`
       CREATE TABLE IF NOT EXISTS db_version (
         version INTEGER PRIMARY KEY,
         applied_at INTEGER NOT NULL
       );
     `);
+  }
 
-    logger.debug(MODULE_NAME, 'Schema created successfully');
+  private schemaVersion(): number {
+    const row = this.db.prepare('SELECT MAX(version) AS version FROM db_version').get() as { version: number | null };
+    return row.version ?? 0;
+  }
+
+  /**
+   * Version 2. The version 1 search index declared `content=events`, which makes FTS5 read a column named
+   * "content" from the events table. There is none, so every statement that had to read the old text
+   * (each UPDATE and DELETE, through the triggers) failed with "no such column: T.content": history was
+   * never trimmed, and once over the limit every insert was reported as failed although it was stored.
+   */
+  private migrate(): void {
+    const from = this.schemaVersion();
+    if (from >= DB_VERSION) return;
+    const started = Date.now();
+    this.db.transaction(() => {
+      const columns = (this.db.prepare('PRAGMA table_info(events)').all() as { name: string }[]).map((c) => c.name);
+      if (!columns.includes('hidden')) this.db.exec('ALTER TABLE events ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0');
+      this.db.exec(`
+        DROP TRIGGER IF EXISTS events_fts_insert;
+        DROP TRIGGER IF EXISTS events_fts_delete;
+        DROP TRIGGER IF EXISTS events_fts_update;
+        DROP TABLE IF EXISTS events_fts;
+      `);
+      const hidden = this.hideFakeRows();
+      this.createSearchIndex();
+      this.db.prepare('INSERT OR REPLACE INTO db_version (version, applied_at) VALUES (?, ?)').run(DB_VERSION, Date.now());
+      logger.info(MODULE_NAME, `Database migrated from version ${from} to ${DB_VERSION} in ${Date.now() - started} ms (${hidden.placeholders} non-death rows and ${hidden.twins} duplicate rows hidden)`);
+    })();
+  }
+
+  /**
+   * Earlier clients stored the server's copy of an event as a second row: "Unknown defeated Unknown" when
+   * it was not a death, or a twin of the local row when it was. Those rows hold nothing of their own, so
+   * they leave the feed. They are hidden, not deleted.
+   */
+  private hideFakeRows(): { placeholders: number; twins: number } {
+    const uuid = "id GLOB '[0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f][0-9a-f]-[0-9a-f][0-9a-f][0-9a-f][0-9a-f]-*'";
+    const placeholders = this.db.prepare(`
+      UPDATE events SET hidden = 1
+      WHERE ${uuid}
+        AND json_extract(event_data, '$.eventType') IS NULL
+        AND json_extract(event_data, '$.deathType') = 'Unknown'
+        AND json_extract(event_data, '$.killers') = '["Unknown"]'
+        AND json_extract(event_data, '$.victims') = '["Unknown"]'
+    `).run().changes;
+    const twins = this.db.prepare(`
+      UPDATE events SET hidden = 1
+      WHERE hidden = 0 AND ${uuid}
+        AND json_extract(event_data, '$.eventType') IS NULL
+        AND EXISTS (
+          SELECT 1 FROM events AS mine
+          WHERE mine.timestamp BETWEEN events.timestamp - 2000 AND events.timestamp + 2000
+            AND mine.id <> events.id AND NOT (mine.${uuid})
+            AND json_extract(mine.event_data, '$.eventType') IS NULL
+            AND json_extract(mine.event_data, '$.victims') = json_extract(events.event_data, '$.victims')
+            AND json_extract(mine.event_data, '$.deathType') = json_extract(events.event_data, '$.deathType')
+        )
+    `).run().changes;
+    return { placeholders, twins };
+  }
+
+  /** Search index that keeps no copy of the text and is maintained by triggers. */
+  private createSearchIndex(): void {
+    try {
+      this.db.exec(`
+        CREATE VIRTUAL TABLE events_fts USING fts5(content, content='', contentless_delete=1);
+        INSERT INTO events_fts(rowid, content) SELECT rowid, ${searchText('events')} FROM events WHERE hidden = 0;
+        CREATE TRIGGER events_fts_insert AFTER INSERT ON events BEGIN
+          INSERT INTO events_fts(rowid, content) VALUES (new.rowid, ${searchText('new')});
+        END;
+        CREATE TRIGGER events_fts_delete AFTER DELETE ON events BEGIN
+          DELETE FROM events_fts WHERE rowid = old.rowid;
+        END;
+        CREATE TRIGGER events_fts_update AFTER UPDATE ON events BEGIN
+          DELETE FROM events_fts WHERE rowid = old.rowid;
+          INSERT INTO events_fts(rowid, content) VALUES (new.rowid, ${searchText('new')});
+        END;
+      `);
+    } catch (error) {
+      // Search falls back to LIKE; saving must never depend on the index.
+      logger.error(MODULE_NAME, 'Failed to create the search index:', error);
+      this.db.exec('DROP TRIGGER IF EXISTS events_fts_insert; DROP TRIGGER IF EXISTS events_fts_delete; DROP TRIGGER IF EXISTS events_fts_update;');
+    }
   }
 
   /**
@@ -262,8 +273,11 @@ export class EventDatabase {
     logger.debug(MODULE_NAME, 'Preparing SQL statements...');
 
     this.insertEventStmt = this.db.prepare(`
-      INSERT OR REPLACE INTO events (id, timestamp, event_data, is_player_involved, source, created_at, fingerprint)
+      INSERT INTO events (id, timestamp, event_data, is_player_involved, source, created_at, fingerprint)
       VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(id) DO UPDATE SET
+        timestamp = excluded.timestamp, event_data = excluded.event_data, is_player_involved = excluded.is_player_involved,
+        source = excluded.source, fingerprint = excluded.fingerprint, hidden = 0
     `);
 
     this.updateEventStmt = this.db.prepare(`
@@ -278,13 +292,14 @@ export class EventDatabase {
 
     this.getEventsStmt = this.db.prepare(`
       SELECT * FROM events 
+      WHERE hidden = 0
       ORDER BY timestamp DESC 
       LIMIT ? OFFSET ?
     `);
 
     this.getPlayerEventsStmt = this.db.prepare(`
       SELECT * FROM events 
-      WHERE is_player_involved = 1 
+      WHERE is_player_involved = 1 AND hidden = 0
       ORDER BY timestamp DESC 
       LIMIT ? OFFSET ?
     `);
@@ -294,7 +309,7 @@ export class EventDatabase {
       this.searchEventsStmt = this.db.prepare(`
         SELECT events.* FROM events
         JOIN events_fts ON events.rowid = events_fts.rowid
-        WHERE events_fts MATCH ?
+        WHERE events_fts MATCH ? AND events.hidden = 0
         ORDER BY timestamp DESC
         LIMIT ? OFFSET ?
       `);
@@ -311,13 +326,13 @@ export class EventDatabase {
       DELETE FROM events 
       WHERE rowid NOT IN (
         SELECT rowid FROM events 
-        ORDER BY timestamp DESC 
+        ORDER BY hidden ASC, timestamp DESC 
         LIMIT ?
       )
     `);
 
     this.getEventCountStmt = this.db.prepare(`
-      SELECT COUNT(*) as count FROM events
+      SELECT COUNT(*) as count FROM events WHERE hidden = 0
     `);
 
     this.deleteEventByIdStmt = this.db.prepare(`
@@ -325,31 +340,6 @@ export class EventDatabase {
     `);
 
     logger.debug(MODULE_NAME, 'SQL statements prepared successfully');
-  }
-
-  /**
-   * Check database version and perform migrations if needed
-   */
-  private async checkAndMigrate(): Promise<void> {
-    try {
-      // Check current version
-      const versionResult = this.db.prepare('SELECT version FROM db_version ORDER BY version DESC LIMIT 1').get() as { version: number } | undefined;
-      const currentVersion = versionResult?.version || 0;
-
-      if (currentVersion < DB_VERSION) {
-        logger.info(MODULE_NAME, `Migrating database from version ${currentVersion} to ${DB_VERSION}`);
-        
-        // Perform migrations here if needed in the future
-        // For now, we're at version 1 so no migrations needed
-        
-        // Update version
-        this.db.prepare('INSERT OR REPLACE INTO db_version (version, applied_at) VALUES (?, ?)').run(DB_VERSION, Date.now());
-        
-        logger.info(MODULE_NAME, 'Database migration completed');
-      }
-    } catch (error) {
-      logger.warn(MODULE_NAME, 'Version check failed, assuming new database:', error);
-    }
   }
 
   /**
@@ -364,14 +354,6 @@ export class EventDatabase {
         logger.info(MODULE_NAME, `Cleaned up ${deleted.changes} old events (keeping ${this.MAX_LOCAL_EVENTS})`);
       }
 
-      // Rebuild FTS index for better search performance (if FTS5 is available)
-      try {
-        this.db.exec('INSERT INTO events_fts(events_fts) VALUES("rebuild");');
-        logger.debug(MODULE_NAME, 'FTS5 index rebuilt successfully');
-      } catch (error) {
-        logger.debug(MODULE_NAME, 'Skipping FTS5 index rebuild:', error instanceof Error ? error.message : 'Unknown error');
-      }
-      
       logger.debug(MODULE_NAME, 'Database maintenance completed');
     } catch (error) {
       logger.warn(MODULE_NAME, 'Database maintenance failed:', error);
@@ -408,13 +390,16 @@ export class EventDatabase {
       if (result.changes > 0) {
         logger.debug(MODULE_NAME, `Inserted event: ${event.id} (source: ${source})`);
         
-        // Check if we need to clean up old events
-        const count = this.getEventCount();
-        if (count > this.MAX_LOCAL_EVENTS) {
-          const deleted = this.deleteOldEventsStmt.run(this.MAX_LOCAL_EVENTS);
-          logger.debug(MODULE_NAME, `Auto-cleanup: removed ${deleted.changes} old events`);
+        // The event is stored: a failing cleanup is its own problem, never a failed save.
+        try {
+          if (this.getEventCount() > this.MAX_LOCAL_EVENTS) {
+            const deleted = this.deleteOldEventsStmt.run(this.MAX_LOCAL_EVENTS);
+            logger.debug(MODULE_NAME, `Auto-cleanup: removed ${deleted.changes} old events`);
+          }
+        } catch (error) {
+          logger.error(MODULE_NAME, 'Could not remove old events:', error);
         }
-        
+
         return true;
       }
       return false;
@@ -475,7 +460,7 @@ export class EventDatabase {
           const countResult = this.db.prepare(`
             SELECT COUNT(*) as count FROM events
             JOIN events_fts ON events.rowid = events_fts.rowid
-            WHERE events_fts MATCH ?
+            WHERE events_fts MATCH ? AND events.hidden = 0
           `).get(searchTerm) as { count: number };
           totalCount = countResult.count;
         } catch (error) {
@@ -485,14 +470,14 @@ export class EventDatabase {
           
           rows = this.db.prepare(`
             SELECT * FROM events 
-            WHERE event_data LIKE ? 
+            WHERE event_data LIKE ? AND hidden = 0 
             ORDER BY timestamp DESC 
             LIMIT ? OFFSET ?
           `).all(likePattern, limit, offset) as EventRow[];
           
           const countResult = this.db.prepare(`
             SELECT COUNT(*) as count FROM events 
-            WHERE event_data LIKE ?
+            WHERE event_data LIKE ? AND hidden = 0
           `).get(likePattern) as { count: number };
           totalCount = countResult.count;
         }
@@ -500,7 +485,7 @@ export class EventDatabase {
         // Player-involved events only
         rows = this.getPlayerEventsStmt.all(limit, offset) as EventRow[];
         
-        const countResult = this.db.prepare('SELECT COUNT(*) as count FROM events WHERE is_player_involved = 1').get() as { count: number };
+        const countResult = this.db.prepare('SELECT COUNT(*) as count FROM events WHERE is_player_involved = 1 AND hidden = 0').get() as { count: number };
         totalCount = countResult.count;
       } else {
         // All events
@@ -571,30 +556,27 @@ export class EventDatabase {
     }
   }
 
-  /**
-   * Check if an event with the same fingerprint exists
-   */
+  /** The stored event that is the same moment as `event` (see isSameMoment), closest in time first. */
   findSimilarEvent(event: KillEvent): KillEvent | null {
     if (!this.isInitialized) {
       return null;
     }
 
     try {
-      const fingerprint = this.createEventFingerprint(event);
-      const timestamp = new Date(event.timestamp).getTime();
-      
-      // Look for events with same fingerprint within 10 second window
-      const timeWindow = 10000; // 10 seconds
-      const row = this.db.prepare(`
-        SELECT * FROM events 
-        WHERE fingerprint = ? 
-        AND ABS(timestamp - ?) <= ?
-        ORDER BY timestamp DESC 
-        LIMIT 1
-      `).get(fingerprint, timestamp, timeWindow) as EventRow | undefined;
-
-      if (row) {
-        return this.parseEventRow(row);
+      const correlationId = event.eventData?.correlationId;
+      if (typeof correlationId === 'string') {
+        const byId = this.getEventById(correlationId);
+        if (byId) return byId;
+      }
+      const at = new Date(event.timestamp).getTime();
+      const rows = this.db.prepare(`
+        SELECT * FROM events
+        WHERE timestamp BETWEEN ? AND ? AND hidden = 0
+        ORDER BY ABS(timestamp - ?) LIMIT 100
+      `).all(at - MATCH_WINDOW_MS, at + MATCH_WINDOW_MS, at) as EventRow[];
+      for (const row of rows) {
+        const candidate = this.parseEventRow(row);
+        if (isSameMoment(candidate, event)) return candidate;
       }
       return null;
     } catch (error) {
@@ -620,16 +602,16 @@ export class EventDatabase {
     try {
       const totalEvents = this.getEventCount();
       
-      const playerResult = this.db.prepare('SELECT COUNT(*) as count FROM events WHERE is_player_involved = 1').get() as { count: number };
+      const playerResult = this.db.prepare('SELECT COUNT(*) as count FROM events WHERE is_player_involved = 1 AND hidden = 0').get() as { count: number };
       const playerEvents = playerResult.count;
 
-      const sourcesResult = this.db.prepare('SELECT source, COUNT(*) as count FROM events GROUP BY source').all() as { source: string; count: number }[];
+      const sourcesResult = this.db.prepare('SELECT source, COUNT(*) as count FROM events WHERE hidden = 0 GROUP BY source').all() as { source: string; count: number }[];
       const sources: Record<string, number> = {};
       sourcesResult.forEach(row => {
         sources[row.source] = row.count;
       });
 
-      const timestampResult = this.db.prepare('SELECT MIN(timestamp) as oldest, MAX(timestamp) as newest FROM events').get() as { oldest: number | null; newest: number | null };
+      const timestampResult = this.db.prepare('SELECT MIN(timestamp) as oldest, MAX(timestamp) as newest FROM events WHERE hidden = 0').get() as { oldest: number | null; newest: number | null };
       
       return {
         totalEvents,
@@ -660,7 +642,6 @@ export class EventDatabase {
 
     try {
       this.db.exec('DELETE FROM events');
-      this.db.exec('DELETE FROM events_fts');
       logger.info(MODULE_NAME, 'Cleared all events from database');
       return true;
     } catch (error) {

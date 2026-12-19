@@ -113,6 +113,11 @@ const keywordColors: { [key: string]: ChalkInstance } = {
 // Helper to process arguments for specific coloring
 function processArgsForColoring(args: any[]): string[] {
     return args.map(arg => {
+        if (arg instanceof Error) {
+            // JSON.stringify drops an Error's message (it logged {"code":"SQLITE_ERROR"} and nothing else)
+            const code = (arg as any).code;
+            return `${arg.name}${code ? ` [${code}]` : ''}: ${arg.message}`;
+        }
         if (typeof arg === 'object' && arg !== null) {
             // Check for specific entity keys
             for (const key in entityColors) {
@@ -223,4 +228,4 @@ export function database(moduleName: string, ...args: any[]) {
 // No extra closing brace needed
 
 // You can also export chalk directly if needed elsewhere, though maybe unnecessary now
-// export { chalk }; // Keep chalk export commented unless needed
+// export { chalk }; // Keep chalk export commented unless needed
