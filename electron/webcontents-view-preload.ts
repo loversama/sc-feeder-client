@@ -98,6 +98,25 @@ contextBridge.exposeInMainWorld('electronAPI', {
     }
 });
 
+/**
+ * The site renews a login by asking the server with its refresh cookie. In the app there is none: the app renews, and
+ * answers here. Runs before the site's own scripts. Anything the app has no answer for goes to the server as usual.
+ */
+contextBridge.executeInMainWorld({
+    func: (answer: () => Promise<{ status: number; body: unknown } | null>) => {
+        const real = window.fetch;
+        window.fetch = async function (this: unknown, input: RequestInfo | URL, init?: RequestInit) {
+            const url = input instanceof Request ? input.url : String(input);
+            if (/\/api\/auth\/refresh$/.test(url.split('?')[0])) {
+                const a = await answer().catch(() => null);
+                if (a) return new Response(JSON.stringify(a.body), { status: a.status, headers: { 'content-type': 'application/json' } });
+            }
+            return real.call(window, input, init);
+        };
+    },
+    args: [() => ipcRenderer.invoke('site-login:renew')],
+});
+
 // Enhanced fetch with automatic token injection (like external windows)
 const originalFetch = window.fetch;
 window.fetch = async function(input: RequestInfo | URL, init?: RequestInit) {

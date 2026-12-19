@@ -8,7 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
-import { getAccessToken, getAuthStatus } from '../auth-manager';
+import { getFreshAccessToken, getAuthStatus } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { openMainView, openOwnPlace } from '../main-view';
@@ -78,7 +78,7 @@ function getPeople(): TelemetryPeople {
     isSignedIn: () => getAuthStatus().isAuthenticated,
     selfId: () => getAuthStatus().userId,
     get: async (p) => {
-      const token = getAccessToken();
+      const token = await getFreshAccessToken();
       if (!token) return { status: 401, body: null };
       try {
         const res = await fetch(`${SERVER_API_URL}${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });

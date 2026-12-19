@@ -536,13 +536,6 @@ class WindowManager {
                 }).then(() => logger.info(MODULE_NAME, 'Successfully set access_token cookie')),
                 session.cookies.set({
                     ...cookieOptions,
-                    name: 'refresh_token',
-                    value: tokens.refreshToken || '',
-                    httpOnly: true,
-                    expirationDate: Date.now() / 1000 + (7 * 24 * 60 * 60) // 7 days
-                }).then(() => logger.info(MODULE_NAME, 'Successfully set refresh_token cookie')),
-                session.cookies.set({
-                    ...cookieOptions,
                     name: 'user_data',
                     value: JSON.stringify(tokens.user || {}),
                     expirationDate: Date.now() / 1000 + (24 * 60 * 60) // 24 hours

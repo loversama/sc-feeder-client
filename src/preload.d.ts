@@ -187,11 +187,12 @@ export interface LogMonitorApi {
   // Auth Actions
   authLogin: (identifier: string, password: string) => Promise<{ success: boolean; error?: string }>;
   authLogout: () => Promise<boolean>;
-  authGetStatus: () => Promise<{ isAuthenticated: boolean; username: string | null; userId: string | null }>;
+  authGetStatus: () => Promise<{ isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean }>;
   authGetAccessToken: () => Promise<string | null>; // May deprecate in favor of authGetTokens
   authGetTokens: () => Promise<{ accessToken: string | null; refreshToken: string | null; user: UserProfile | null }>; // New
   authStoreTokens: (tokens: { accessToken: string; refreshToken: string; user?: UserProfile }) => Promise<{ success: boolean; error?: string }>; // New
   authRefreshToken: () => Promise<UserProfile | null>; // Renamed from ipc-handler's 'auth:refreshToken'
+  authDismissLost: () => Promise<void>;
   authShowLogin: () => Promise<void>;
   
   // Authentication Actions for Login Popup
@@ -261,7 +262,7 @@ export interface LogMonitorApi {
   onLogPathUpdated: (callback: (event: IpcRendererEvent, newPath: string) => void) => () => void;
   onKillFeedEvent: (callback: (event: IpcRendererEvent, data: { event: KillEvent, source: 'server' | 'local', isNew?: boolean, announce?: boolean } | null) => void) => () => void;
   onIpcMessage: (channel: string, callback: (...args: any[]) => void) => () => void;
-  onAuthStatusChanged: (callback: (event: IpcRendererEvent, status: { isAuthenticated: boolean; username: string | null; userId: string | null }) => void) => () => void;
+  onAuthStatusChanged: (callback: (event: IpcRendererEvent, status: { isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean }) => void) => () => void;
   onWebContentWindowStatus: (callback: (event: IpcRendererEvent, status: {
     isOpen: boolean;
     activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | '/' | null;
