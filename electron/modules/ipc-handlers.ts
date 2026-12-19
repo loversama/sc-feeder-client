@@ -48,6 +48,7 @@ import * as RsiScraper from './rsi-scraper.ts'; // Added .ts
 import * as CsvLogger from './csv-logger.ts'; // Added .ts
 import { getSpending } from './spending';
 import { getSharing, setSharing, stopSharing } from './sharing';
+import { registerUpdateStatus } from './update-status';
 import { getOrInitializeEventStore } from './event-store-manager';
 import { getCurrentUsername, getCurrentLocation, getLocationHistory, getLocationState, getZoneServiceState, getZoneStatistics, getCurrentZoneInfo, getZoneHistory, addZoneToHistory, isZoneSystemAvailable, clearZoneHistory } from './log-parser.ts'; // Needed for event details window and enhanced zone data - Added .ts
 import { scanLogBackups, checkLogBackupsAvailable, getBackupScanStatus, clearScannedBackupsRecord, isScanInProgress } from './log-backup-scanner.ts';
@@ -825,6 +826,7 @@ ipcMain.handle('auth:show-login', () => {
     });
 
     // --- Update Handlers ---
+    registerUpdateStatus();
     ipcMain.on('check-for-update', () => {
         logger.info(MODULE_NAME, 'Manual update check requested');
         const mainWindow = getMainWindow();
