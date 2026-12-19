@@ -40,6 +40,8 @@ const fixtures: Record<string, unknown> = {
     partyOverlayOrgTag: 'VOID',
     partyOverlayHotkey: 'CommandOrControl+Alt+P',
     partyOverlayCompact: false,
+    partyOverlayShowEmptyOrgs: false,
+    partyOverlayOrgsUnticked: [],
     partyOverlayScale: 1,
     partyOverlayOffsetY: 18,
     partyOverlayDisplayId: 0,

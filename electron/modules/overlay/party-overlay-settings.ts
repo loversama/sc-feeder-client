@@ -13,6 +13,11 @@ export type PartyOverlaySettings = {
    * is shown, so orgs joined later appear automatically.
    */
   partyOverlayOrgsUnticked: string[];
+  /**
+   * Off (default): the main org always, another ticked org only while another member of it is online.
+   * On: every ticked org, also with nobody online.
+   */
+  partyOverlayShowEmptyOrgs: boolean;
   partyOverlayHotkey: string;
   /** Local override: denser rows, smaller dials. */
   partyOverlayCompact: boolean;
@@ -31,6 +36,7 @@ export const PARTY_OVERLAY_DEFAULTS: PartyOverlaySettings = {
   partyOverlaySource: 'org',
   partyOverlayOrgTag: '',
   partyOverlayOrgsUnticked: [],
+  partyOverlayShowEmptyOrgs: false,
   partyOverlayHotkey: 'CommandOrControl+Alt+P',
   partyOverlayCompact: false,
   partyOverlayScale: 1,
@@ -51,6 +57,7 @@ export function sanitizePartyOverlaySetting<K extends keyof PartyOverlaySettings
   switch (key) {
     case 'partyOverlayEnabled':
     case 'partyOverlayCompact':
+    case 'partyOverlayShowEmptyOrgs':
       return (typeof value === 'boolean' ? value : undefined) as PartyOverlaySettings[K] | undefined;
     case 'partyOverlaySource':
       return (value === 'org' || value === 'party' ? value : undefined) as PartyOverlaySettings[K] | undefined;

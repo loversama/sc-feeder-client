@@ -21,6 +21,7 @@ type PartySettings = {
   partyOverlaySource: 'org' | 'party';
   partyOverlayOrgTag: string;
   partyOverlayOrgsUnticked: string[];
+  partyOverlayShowEmptyOrgs: boolean;
   partyOverlayHotkey: string;
   partyOverlayCompact: boolean;
   partyOverlayScale: number;
@@ -361,7 +362,14 @@ onUnmounted(() => clearInterval(timer));
             >
               {{ o.name ? `[${o.tag}] ${o.name}` : `[${o.tag}]` }}<span v-if="o.primary" class="text-gray-400">&nbsp;· main org</span>
             </el-checkbox>
-            <p class="text-gray-500 text-xs">Each ticked org gets its own section in the overlay, main org first (up to {{ MAX_OVERLAY_ORGS }}). Orgs you join later are shown until you untick them.</p>
+            <p class="text-gray-500 text-xs">
+              Your main org (or the first ticked one, if you untick it) is always shown, with you in it, even when nobody else is online. Another ticked org appears only while at least one of its other members is online, and goes again a little after the last one leaves. Someone in several of your orgs is listed once, under the first. Up to {{ MAX_OVERLAY_ORGS }} orgs; orgs you join later are ticked until you untick them.
+            </p>
+            <div class="flex items-center justify-between gap-4 pt-1">
+              <span class="text-theme-text-white">Show orgs with nobody online</span>
+              <el-switch :model-value="party.partyOverlayShowEmptyOrgs" data-test="show-empty-orgs" @change="(v: boolean) => saveParty({ partyOverlayShowEmptyOrgs: v })" />
+            </div>
+            <p class="text-gray-500 text-xs">{{ party.partyOverlayShowEmptyOrgs ? 'On: every ticked org has a section, also when nobody in it is online.' : 'Off: orgs where nobody else is online stay hidden until someone comes on.' }}</p>
           </template>
         </div>
         <div v-else class="space-y-3">
