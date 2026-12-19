@@ -25,7 +25,7 @@ const hits = [];
 /** Everything a request says, to prove what it does not say. */
 const raw = [];
 const page = (p) => `<!doctype html><html><head><title>${p}</title></head><body style="margin:0;background:#20242c;color:#fff;font:20px sans-serif"><div class="modern-navbar" style="background:red;height:60px">SITE NAV</div><div id="__nuxt" style="padding:40px"><h1 id="h">${p}</h1><p>Fake website page</p></div>
-<script>const r={push:async p=>{await new Promise(r=>setTimeout(r,400));history.pushState({},'',p);fetch('/asset.js');h.textContent=p}};document.querySelector('#__nuxt').__vue_app__={config:{globalProperties:{$router:r}}}</script></body></html>`;
+<script>const r={push:async p=>{await new Promise(r=>setTimeout(r,400));history.pushState({},'',p);fetch('/asset.js');h.textContent=p}};document.querySelector('#__nuxt').__vue_app__={config:{globalProperties:{$router:r}}};window.got=[];window.voidlogMap?.onFrame(f=>got.push(f))</script></body></html>`;
 const site = http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
   raw.push(`${req.url} ${JSON.stringify(req.headers)}`);
@@ -234,6 +234,20 @@ for (const [id, when] of [['Stanton4_NewBabbage', 'map not loaded yet'], ['RR_MI
   check(`your place opens on the map (${when})`, there.includes('location='), there);
   await sleep(900);
 }
+const onMap = await site1();
+await onMap.eval(`got.length = 0`);
+const mine = await until('own position', () => onMap.eval(`got.length && got.at(-1)`), 8000).catch(() => null);
+check('the Map page gets your own position', mine?.v === 1 && mine.place.length > 0 && !!mine.quantum?.state, JSON.stringify(mine));
+check('and nothing else about you', Object.keys(mine ?? {}).sort().join() === 'at,place,quantum,v' && Object.keys(mine.quantum).every((k) => ['state', 'destination', 'etaSeconds', 'remainingM'].includes(k)), JSON.stringify(mine));
+check('a frame inside the page has no way to ask', (await onMap.eval(`new Promise(r => { const f = document.createElement('iframe'); f.onload = () => r(String(f.contentWindow.voidlogMap) + (f.contentWindow.got?.length ?? 0)); f.src = '/map'; document.body.append(f); })`)) === 'undefined0');
+/** How many frames the page gets in 6.5 s: a still player is reported every 5. */
+const count = async () => { await onMap.eval(`got.length = 0`); await sleep(6500); return onMap.eval(`got.length`); };
+check('another page of the site gets none', (await onMap.eval(`history.pushState({}, '', '/events')`), await sleep(200), await count()) === 0);
+check('nor one whose address only looks like it', (await onMap.eval(`history.pushState({}, '', '/map/x?/map')`), await sleep(200), await count()) === 0);
+await onMap.eval(`history.pushState({}, '', '/map')`);
+check('back on the map they come again', (await sleep(200), await count()) > 0);
+await click('Telemetry');
+check('none while the map is not on screen', (await sleep(200), await count()) === 0);
 check('the requests do not name it', raw.length > 1 && !raw.some((r) => /location=|babbage|mic[-_]l1/i.test(r)), raw.find((r) => /location=|babbage|mic[-_]l1/i.test(r)));
 check('nor does a file', !/location=|babbage|mic[-_]l1/i.test(fs.readdirSync(profile).filter((f) => f.endsWith('.json')).map((f) => fs.readFileSync(path.join(profile, f), 'utf8')).join()) && fs.existsSync(places));
 

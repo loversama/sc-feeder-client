@@ -268,9 +268,14 @@ export class TelemetryService extends EventEmitter {
     this.#stream = handle;
   }
 
+  /** Told after every frame while the app's Map page listens (own-map.ts). Not an event: nothing else may hook in. */
+  onLocal: ((now: number) => void) | null = null;
+
   #readLocal(raw: Uint8Array, nav: boolean): void {
     try {
-      this.local.apply(decodeLocal(raw), this.#opts.now(), { nav });
+      const now = this.#opts.now();
+      this.local.apply(decodeLocal(raw), now, { nav });
+      this.onLocal?.(now);
     } catch {
       /* a frame we cannot read this way still goes through the normal path */
     }
