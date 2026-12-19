@@ -101,5 +101,9 @@ function guard(wc: WebContents): void {
 
 /** Call once, before the first window. */
 export function installSiteGuard(): void {
-  app.on('web-contents-created', (_e, wc) => guard(wc));
+  app.on('web-contents-created', (_e, wc) => {
+    guard(wc);
+    // A preload that does not load leaves a page that looks fine and does nothing.
+    wc.on('preload-error', (_ev, file, err) => logger.error(MODULE_NAME, `Preload ${path.basename(file)} failed: ${err?.message ?? err}`));
+  });
 }

@@ -260,7 +260,7 @@ code { color: #f2c14e; }
 .sh { color: #6fe39a; }
 .grid { display: grid; grid-template-columns: 1fr auto 1fr auto; column-gap: 6px; }
 .grid .k { color: #8796a6; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.grid .v { text-align: right; white-space: nowrap; transition: color 0.6s; }
+.grid .v { text-align: right; white-space: nowrap; }
 .grid .v.chg { color: #ffe27a; }
 .more { font-size: 9.5px; }
 .sig { color: #9fb3c6; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 9.5px; }
