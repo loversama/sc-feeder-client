@@ -1,3 +1,4 @@
+import { pageMayHaveSignIn, signInAllowedFor } from './site-guard';
 import { BaseWindow, WebContentsView, session, Rectangle, app } from 'electron';
 import path from 'node:path';
 import Store from 'electron-store';
@@ -35,14 +36,6 @@ export class WebContentsViewManager {
     private sessionPartition: string = 'persist:enhanced-webcontent';
     private webAppBaseUrl: string;
     
-    // Trusted domains for authentication (same as external windows)
-    private trustedDomains = [
-        'killfeed.sinfulshadows.com',
-        'server-killfeed.sinfulshadows.com',
-        'voidlog.gg',
-        'localhost'
-    ];
-
     constructor() {
         // Determine base URL based on environment - default to production
         const isDevelopment = process.env.NODE_ENV === 'development';
@@ -285,8 +278,7 @@ export class WebContentsViewManager {
                 
                 if (currentTokens?.accessToken) {
                     const url = details.url;
-                    const isApiRequest = url.includes('/api/') || 
-                                        this.trustedDomains.some(domain => url.includes(domain));
+                    const isApiRequest = signInAllowedFor(url);
 
                     if (isApiRequest && !details.requestHeaders['Authorization']) {
                         details.requestHeaders['Authorization'] = `Bearer ${currentTokens.accessToken}`;
@@ -329,9 +321,7 @@ export class WebContentsViewManager {
             const domain = urlObj.hostname;
 
             // Same trusted domain check as external windows
-            const isTrustedDomain = this.trustedDomains.some(trusted => 
-                domain === trusted || domain.endsWith(`.${trusted}`)
-            );
+            const isTrustedDomain = signInAllowedFor(urlObj.href);
 
             if (!isTrustedDomain) {
                 logger.debug(MODULE_NAME, `Skipping cookie injection for untrusted domain: ${domain}`);
@@ -507,7 +497,7 @@ export class WebContentsViewManager {
     }
 
     private async sendAuthenticationData(): Promise<void> {
-        if (!this.authenticationEnabled || !this.webContentView) return;
+        if (!this.authenticationEnabled || !this.webContentView || !pageMayHaveSignIn(this.webContentView.webContents)) return;
 
         try {
             const currentTokens = getCurrentAuthTokens();
