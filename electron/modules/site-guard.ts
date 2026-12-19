@@ -2,7 +2,7 @@
  * Keeps every window and view of the app on our own pages (shared/site-scope.ts), whichever module made it:
  * other links open in the player's browser. Also answers "may this page have the sign-in?" for IPC.
  */
-import { app, shell, type IpcMainEvent, type IpcMainInvokeEvent, type WebContents } from 'electron';
+import { app, shell, type IpcMainEvent, type IpcMainInvokeEvent, type Session, type WebContents } from 'electron';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import * as logger from './logger';
@@ -26,9 +26,14 @@ const origin = (url: string) => {
   }
 };
 
+let lastOpened = { url: '', at: 0 };
+
 /** Open in the player's browser; anything that is not a web link is ignored. */
 export function openInBrowser(url: string): void {
   if (!isWebLink(url)) return;
+  // The site's checkout tries a pop-up and, when refused, goes to the same address itself: one tab is enough.
+  if (url === lastOpened.url && Date.now() - lastOpened.at < 2000) return;
+  lastOpened = { url, at: Date.now() };
   shell.openExternal(url).catch((err) => logger.warn(MODULE_NAME, `Could not open the browser: ${err}`));
 }
 
@@ -53,6 +58,20 @@ export function senderIsOwnPage(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
   return !!f && f.parent === null && isOwnPage(f.url);
 }
 
+/**
+ * The website view gets no camera, microphone, location, notifications and so on. Copy buttons and full
+ * screen keep working, for the website itself only.
+ */
+export function limitPermissions(ses: Session): void {
+  const allowed = new Set(['clipboard-sanitized-write', 'fullscreen']);
+  ses.setPermissionRequestHandler((_wc, permission, done, details) => done(allowed.has(permission) && isSite(details.requestingUrl)));
+  ses.setPermissionCheckHandler((_wc, permission, from) => allowed.has(permission) && isSite(from));
+}
+
+/**
+ * Frames of other sites may load inside a page (the checkout is one): they have no preload, so no way to
+ * ask for the sign-in, and a frame that tries to move the whole page is stopped like any link.
+ */
 function guard(wc: WebContents): void {
   const stop = (e: Electron.Event, url: string) => {
     if (isSite(url) || isOwnPage(url)) return;

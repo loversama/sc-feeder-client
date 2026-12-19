@@ -26,7 +26,7 @@ const siteHits = [];
 const site = http.createServer((q, r) => {
   siteHits.push({ url: q.url, auth: q.headers.authorization ?? '' });
   if (q.url.startsWith('/leave')) return r.writeHead(302, { location: `${FOREIGN}/redirected` }).end();
-  r.writeHead(200, { 'content-type': 'text/html' }).end(`<h1>site ${q.url}</h1><a id="out" href="${FOREIGN}/clicked">out</a><a id="leave" href="/leave">leave</a><a id="in" href="/ships">in</a>`);
+  r.writeHead(200, { 'content-type': 'text/html' }).end(`<h1>site ${q.url}</h1><a id="out" href="${FOREIGN}/clicked">out</a><a id="leave" href="/leave">leave</a><a id="in" href="/ships">in</a><a id="blank" target="_blank" href="${FOREIGN}/blank">blank</a><a id="odd" href="ms-settings:about">odd</a>`);
 });
 await new Promise((r, no) => site.once('error', no).listen(3001, '127.0.0.1', r));
 
@@ -57,6 +57,7 @@ const until = async (what, fn, ms = 45_000) => {
 };
 const port = await until('devtools', () => log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)?.[1]);
 const pages = async () => (await fetch(`http://127.0.0.1:${port}/json`).then((r) => r.json())).filter((t) => /^(page|webview)$/.test(t.type) && !t.url.startsWith('devtools'));
+let viewCall;
 const attach = async (re) => {
   const t = await until(String(re), async () => (await pages()).find((p) => re.test(p.url)));
   const ws = new WebSocket(t.webSocketDebuggerUrl);
@@ -64,6 +65,7 @@ const attach = async (re) => {
   let id = 0;
   const wait = new Map();
   ws.on('message', (m) => { const d = JSON.parse(m); wait.get(d.id)?.(d); });
+  viewCall = (method, params) => new Promise((ok) => (wait.set(++id, ok), ws.send(JSON.stringify({ id, method, params }))));
   return (expression) => new Promise((ok, no) => (wait.set(++id, (d) => (d.result?.exceptionDetails ? no(new Error(d.result.exceptionDetails.exception?.description)) : ok(d.result?.result?.value))), ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, userGesture: true } }))));
 };
 const browser = () => fs.readFileSync(opened, 'utf8');
@@ -91,12 +93,33 @@ check('a redirect elsewhere goes to the browser too', (await view(`location.host
 await view(`void window.open('${FOREIGN}/popup')`);
 await until('browser', () => browser().includes('/popup'), 8000);
 check('so does a new window', !(await pages()).some((p) => p.url.startsWith(FOREIGN)));
+await view(`document.querySelector('#blank').click()`);
+await until('browser', () => browser().includes('/blank'), 8000);
+check('and a target=_blank link', !(await pages()).some((p) => p.url.startsWith(FOREIGN)));
+await view(`document.querySelector('#odd').click()`);
+// the site's checkout: a pop-up first, then the same address in the page
+await view(`void (window.open('${FOREIGN}/checkout', 'c', 'width=690') || (location.href = '${FOREIGN}/checkout'))`);
+await until('browser', () => browser().includes('/checkout'), 8000);
+await sleep(600);
+check('the checkout opens in the browser, once', browser().split('/checkout').length === 2 && (await view(`location.host`)) === 'localhost:3001', browser());
+check('camera, location and notifications are refused', (await view(`Promise.all([navigator.mediaDevices.getUserMedia({ video: true }).then(() => 'got', () => 'no'), new Promise(r => navigator.geolocation.getCurrentPosition(() => r('got'), () => r('no'))), Notification.requestPermission().then(p => p === 'granted' ? 'got' : 'no')]).then(a => a.join())`)) === 'no,no,no');
 check('none of that reached the foreign site from the app', foreignHits.length === 0, JSON.stringify(foreignHits));
 
 await view(`fetch('${FOREIGN}/api/data').then(() => 1)`);
 await view(`new Promise(r => { const x = new XMLHttpRequest(); x.onloadend = r; x.open('GET', '${FOREIGN}/api/xhr?voidlog.gg'); x.send(); }).then(() => 1)`);
 await view(`new Promise(r => { const f = document.createElement('iframe'); f.onload = r; f.src = '${FOREIGN}/frame'; document.body.append(f); }).then(() => 1)`);
 check('requests and frames elsewhere carry no sign-in', foreignHits.length >= 3 && foreignHits.every((h) => !h.auth && !/access_token|refresh_token/.test(h.cookie)), JSON.stringify(foreignHits));
-check('nothing but web links is handed over', !/file:|javascript:/.test(browser()));
+check('nothing but web links is handed over', !/file:|javascript:|ms-settings/.test(browser()), browser());
+
+// Second line of defence: force a foreign page into the view, past the navigation rules.
+const before = foreignHits.length;
+await until('foreign page', async () => { await viewCall('Page.navigate', { url: `${FOREIGN}/forced` }); return (await view(`location.pathname`)) === '/forced'; }, 8000);
+await sleep(300);
+check('forced page: reading the sign-in gives nothing', (await view(`window.electronAPI.getAuthData().then(a => JSON.stringify(a), () => 'refused')`)).includes(TOKEN) === false);
+await view(`window.electronAPI.updateTokens({ accessToken: 'planted', refreshToken: 'planted', user: { userId: 'x', username: 'x' } }).catch(() => 0)`);
+await view(`window.electronAPI.refreshTokens().catch(() => 0)`);
+check('forced page: the sign-in cannot be replaced', (await feed(`window.logMonitorApi.authGetTokens().then(t => t.accessToken)`)) === TOKEN);
+check('forced page: requests carry no sign-in', foreignHits.slice(before).every((h) => !h.auth && !/_token/.test(h.cookie)));
+check('forced page: nothing is pushed to it', await view(`new Promise(r => { window.electronAPI.onAuthUpdate(() => r(false)); setTimeout(() => r(true), 1500); })`));
 check('the log holds no sign-in', !log.includes(TOKEN) && !log.includes('made-up-refresh'));
 await finish();
