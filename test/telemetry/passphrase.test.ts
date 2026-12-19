@@ -2,6 +2,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import http from 'node:http';
+import type { AddressInfo } from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import * as grpc from '@grpc/grpc-js';
@@ -150,6 +152,29 @@ test('passphrase: refused, then picked up from the profile; a regenerated one re
   } finally {
     svc.stop();
     game.close();
+  }
+});
+
+test('passphrase: http_proxy variables never reroute the local call', async () => {
+  const proxied: string[] = [];
+  const proxy = http.createServer();
+  proxy.on('connect', (req, socket) => (proxied.push(req.url ?? ''), socket.destroy()));
+  await new Promise<void>((r) => proxy.listen(0, '127.0.0.1', r));
+  const url = `http://127.0.0.1:${(proxy.address() as AddressInfo).port}`;
+  const names = ['grpc_proxy', 'https_proxy', 'http_proxy', 'no_proxy', 'no_grpc_proxy', 'NO_PROXY'];
+  const saved = names.map((n) => [n, process.env[n]] as const);
+  const game = await protectedGame({ pass: 'right words' });
+  for (const n of names) delete process.env[n];
+  for (const n of ['grpc_proxy', 'https_proxy', 'http_proxy']) process.env[n] = url;
+  const client = new TelemetryClient(game.address, root, () => 'right words');
+  try {
+    assert.equal((await client.listActions()).length, 1);
+    assert.deepEqual(proxied, []);
+  } finally {
+    for (const [n, v] of saved) v === undefined ? delete process.env[n] : (process.env[n] = v);
+    client.close();
+    game.close();
+    proxy.close();
   }
 });
 

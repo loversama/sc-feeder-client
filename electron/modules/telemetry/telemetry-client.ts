@@ -57,6 +57,8 @@ export class TelemetryClient {
     this.#client = new grpc.Client(address, grpc.credentials.createInsecure(), {
       'grpc.initial_reconnect_backoff_ms': 1000,
       'grpc.max_reconnect_backoff_ms': 5000,
+      // grpc-js has no loopback exemption: with http_proxy set it would send this call, passphrase included, via the proxy.
+      'grpc.enable_http_proxy': 0,
     });
   }
 
