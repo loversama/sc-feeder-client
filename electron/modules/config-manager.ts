@@ -1,6 +1,7 @@
 import Store from 'electron-store';
 import path from 'node:path';
 import { app } from 'electron';
+import { withAllSounds } from '../../shared/feed-events';
 import { StoreSchema, ProfileData, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 import { markOverlaySwitchTouched, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
@@ -398,86 +399,12 @@ export function getSoundPreferences(): SoundPreferences {
     // Handle migration from old playSoundEffects boolean
     if (!prefs) {
         const oldPlaySounds = store.get('playSoundEffects');
-        prefs = {
-            enabled: oldPlaySounds ?? true,
-            eventSounds: {
-                vehicleDestruction: {
-                    type: 'default',
-                    path: 'clean_pop',
-                    volume: 0.6
-                },
-                crash: {
-                    type: 'default',
-                    path: 'kill-event-high',
-                    volume: 0.7
-                },
-                playerKill: {
-                    type: 'default',
-                    path: 'metallic_din_1',
-                    volume: 0.5
-                },
-                npcKill: {
-                    type: 'default',
-                    path: 'metallic_din_npc',
-                    volume: 0.4
-                },
-                playerDeath: {
-                    type: 'default',
-                    path: 'kill-event-high',
-                    volume: 0.8
-                },
-                missionComplete: {
-                    type: 'default',
-                    path: 'crispy_ping_1',
-                    volume: 0.5
-                },
-                missionAccepted: {
-                    type: 'default',
-                    path: 'crispy_ping_2',
-                    volume: 0.3
-                },
-                partyJoin: {
-                    type: 'default',
-                    path: 'arcade_pop',
-                    volume: 0.3
-                },
-                partyLeave: {
-                    type: 'default',
-                    path: 'arcade_pop',
-                    volume: 0.2
-                }
-            }
-        };
+        prefs = withAllSounds({ enabled: oldPlaySounds ?? true, eventSounds: {} as SoundPreferences['eventSounds'] });
         store.set('soundPreferences', prefs);
         logger.info(MODULE_NAME, 'Migrated sound settings from playSoundEffects to soundPreferences');
     }
 
-    // Ensure new sound types exist for existing users who already have preferences
-    if (prefs && prefs.eventSounds) {
-        let updated = false;
-        if (!prefs.eventSounds.missionComplete) {
-            prefs.eventSounds.missionComplete = { type: 'default', path: 'crispy_ping_1', volume: 0.5 };
-            updated = true;
-        }
-        if (!prefs.eventSounds.missionAccepted) {
-            prefs.eventSounds.missionAccepted = { type: 'default', path: 'crispy_ping_2', volume: 0.3 };
-            updated = true;
-        }
-        if (!prefs.eventSounds.partyJoin) {
-            prefs.eventSounds.partyJoin = { type: 'default', path: 'arcade_pop', volume: 0.3 };
-            updated = true;
-        }
-        if (!prefs.eventSounds.partyLeave) {
-            prefs.eventSounds.partyLeave = { type: 'default', path: 'arcade_pop', volume: 0.2 };
-            updated = true;
-        }
-        if (updated) {
-            store.set('soundPreferences', prefs);
-            logger.info(MODULE_NAME, 'Added missing sound preference types for new event types');
-        }
-    }
-
-    return prefs;
+    return withAllSounds(prefs);
 }
 
 export function setSoundPreferences(preferences: SoundPreferences): void {

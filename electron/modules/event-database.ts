@@ -5,6 +5,7 @@ import fs from 'fs';
 import type { KillEvent } from '../../shared/types';
 import * as logger from './logger';
 import { MATCH_WINDOW_MS, isSameMoment } from '../../shared/feed-events';
+import { withItemName } from './item-names';
 
 const MODULE_NAME = 'EventDatabase';
 
@@ -173,6 +174,7 @@ export class EventDatabase {
       CREATE INDEX IF NOT EXISTS idx_events_source ON events(source, timestamp DESC);
       CREATE INDEX IF NOT EXISTS idx_events_fingerprint ON events(fingerprint);
       CREATE INDEX IF NOT EXISTS idx_events_created_at ON events(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_events_type ON events(json_extract(event_data, '$.eventType'), timestamp DESC);
       CREATE TABLE IF NOT EXISTS db_version (
         version INTEGER PRIMARY KEY,
         applied_at INTEGER NOT NULL
@@ -511,6 +513,15 @@ export class EventDatabase {
     }
   }
 
+  /** Every event of one type, newest first. */
+  getEventsOfType(type: string): KillEvent[] {
+    if (!this.isInitialized) return [];
+    const rows = this.db.prepare(`
+      SELECT * FROM events WHERE json_extract(event_data, '$.eventType') = ? AND hidden = 0 ORDER BY timestamp DESC
+    `).all(type) as EventRow[];
+    return rows.map((row) => this.parseEventRow(row));
+  }
+
   /**
    * Search events using full-text search
    */
@@ -698,7 +709,7 @@ export class EventDatabase {
    */
   private parseEventRow(row: EventRow): KillEvent {
     try {
-      const event = JSON.parse(row.event_data) as KillEvent;
+      const event = withItemName(JSON.parse(row.event_data) as KillEvent);
       
       // Ensure metadata exists and add database info
       if (!event.metadata) {

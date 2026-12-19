@@ -200,6 +200,12 @@ export interface SoundPreferences {
     missionAccepted: SoundConfig;
     partyJoin: SoundConfig;
     partyLeave: SoundConfig;
+    // Silent unless the player picks a sound
+    purchase: SoundConfig;
+    location: SoundConfig;          // places, zones, jurisdictions
+    quantum: SoundConfig;
+    objective: SoundConfig;
+    other: SoundConfig;             // hangar, medical, gear, voice, rewards, ...
   };
 }
 

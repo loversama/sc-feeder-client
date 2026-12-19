@@ -14,7 +14,9 @@ import { parseLogContent, resetParserState } from '../../electron/modules/log-pa
 import { initializeEventProcessor, getGlobalKillEvents, getCurrentEventStore, loadMoreEvents } from '../../electron/modules/event-processor';
 import '../../electron/modules/server-connection';
 import { seen } from './stubs/app-modules';
-import { deathLabel, isCombatEvent, isSameMoment, serverEventToClient, soundKeyFor } from '../../shared/feed-events';
+import { placeLabel } from '../../shared/place-label';
+import { getSpending } from '../../electron/modules/spending';
+import { SOUND_SETTINGS, deathLabel, isCombatEvent, isSameMoment, serverEventToClient, soundKeyFor } from '../../shared/feed-events';
 
 const fx = (n: string) => fs.readFileSync(path.join(process.env.FEED_FIXTURES!, n), 'utf8');
 const LOG = fx('session-5.0.205.txt');
@@ -73,7 +75,7 @@ test('the collision death: one row, one CSV line, one notification, confirmed by
   assert.equal(death.deathType, 'Collision');
   assert.deepEqual(death.victims, ['TestPilot']);
   assert.deepEqual([death.metadata.source.local, death.metadata.source.server], [true, true]);
-  assert.notEqual(death.location, 'Stanton4 NewBabbage', "the server's stale location must not win");
+  assert.equal(placeLabel(death.location)?.text, 'Near MIC-L1 Shallow Frontier Station', 'where the ship broke up, not the last zone or the stale server location');
   assert.equal(seen.csv.length, 1);
   assert.equal(seen.notifications.filter((n) => /Collision/.test(n)).length, 1);
 });
@@ -86,7 +88,8 @@ test('every row is in the local history, and no save is reported as failed', asy
 });
 
 test('sounds: only the contract and the death ring', async () => {
-  const keys = (await rows()).map((e) => [isCombatEvent(e) ? 'death' : e.eventType, soundKeyFor(e, { username: 'TestPilot', hasNpc: false })]).filter(([, k]) => k);
+  const audible = (k: any) => k && SOUND_SETTINGS[k as keyof typeof SOUND_SETTINGS].default.type !== 'none';
+  const keys = (await rows()).map((e) => [isCombatEvent(e) ? 'death' : e.eventType, soundKeyFor(e, { username: 'TestPilot', hasNpc: false })]).filter(([, k]) => audible(k));
   assert.deepEqual(keys.sort(), [['death', 'playerDeath'], ['mission_accepted', 'missionAccepted']]);
 });
 
@@ -133,11 +136,20 @@ test('every server event type gets a typed row or none; an unknown type is never
     if (!e) continue;
     assert.ok(!isCombatEvent(e), type);
     assert.ok(e.eventDescription && !/unknown defeated/i.test(e.eventDescription), type);
-    if (!['mission_complete', 'mission_accepted', 'party_event'].includes(type)) assert.equal(soundKeyFor(e, { username: 'TestPilot', hasNpc: false }), null, type);
+    if (!['mission_complete', 'mission_accepted', 'party_event'].includes(type)) assert.equal(SOUND_SETTINGS[soundKeyFor(e, { username: 'TestPilot', hasNpc: false })!].default.type, 'none', type);
   }
   assert.equal(serverEventToClient({ id: 'n', type: 'quantum_travel', data: { phase: 'arrived', nearby: true, self: false } }, 'TestPilot'), null);
   const mate = serverEventToClient({ id: 'm', type: 'mission_complete', data: { playerHandle: 'Org_Mate', missionName: 'Cargo run' } }, 'TestPilot')!;
   assert.equal(mate.eventDescription, 'Org_Mate: Contract Complete: Cargo run');
+});
+
+test('spending adds up the session once, server copies included', () => {
+  const { summary, recent } = getSpending(new Date('2026-12-19T12:00:00Z'));
+  const session = recent.filter((e) => e.timestamp < '2026-12-19T10:14');
+  assert.equal(session.length, 9);
+  assert.equal(session.reduce((n, e) => n + (e.eventData!.price as number), 0), 83_730);
+  assert.ok(summary.all >= 83_730);
+  assert.equal(session[0].eventData!.itemName, 'Gallant Rifle Battery (45 cap)');
 });
 
 test('"load more" continues where the list ends', async () => {

@@ -9,6 +9,8 @@
  * taken from real 5.0.202 PTU logs (test/parser/fixtures/*-50.txt).
  */
 
+import { placeLabel } from '../../shared/place-label';
+
 export type Sc50LocalEvent = {
   eventType: 'location_change' | 'quantum_travel' | 'incapacitated' | 'hangar' | 'medical' | 'loadout';
   id: string;
@@ -89,6 +91,7 @@ export class Sc50LogTracker {
   #spawn: { vehicleId: string; area: string; at: string } | null = null;
   #fleetSize: number | undefined;
   #location: string | undefined;
+  #locationRaw: string | undefined;
   #loadout: { first: string; last: string; count: number; ports: Set<string> } | null = null;
   #seen = new Set<string>();
 
@@ -99,9 +102,16 @@ export class Sc50LogTracker {
     this.#spawn = null;
     this.#fleetSize = undefined;
     this.#location = undefined;
+    this.#locationRaw = undefined;
     this.#loadout = null;
     this.#seen.clear();
     this.#pending = [];
+  }
+
+  /** The player died or restarted the game: where they turn up next says nothing about a journey. */
+  locationLost(): void {
+    this.#location = undefined;
+    this.#locationRaw = undefined;
   }
 
   get location(): string | undefined {
@@ -288,11 +298,13 @@ export class Sc50LogTracker {
       if (!sameHandle(m.groups!.player, username)) return out;
       const loc = prettyPlace(m.groups!.loc);
       if (!loc || loc === this.#location) return out;
+      const from = this.#location; // the last place we know of, unless the player died or restarted since
       this.#location = loc;
       out.push({
         location: loc,
-        local: { eventType: 'location_change', id: `inv_location_${ts}`, timestamp: ts, description: `At ${loc}`, location: loc, destination: loc, eventData: { zoneType: 'inventory_location', action: 'enter', raw: m.groups!.loc } },
+        local: { eventType: 'location_change', id: `inv_location_${ts}`, timestamp: ts, description: `${from ? 'Arrived at' : 'At'} ${placeLabel(m.groups!.loc)?.text ?? loc}`, location: loc, destination: loc, eventData: { zoneType: 'inventory_location', action: 'enter', raw: m.groups!.loc, ...(from ? { from: this.#locationRaw ?? from } : {}) } },
       });
+      this.#locationRaw = m.groups!.loc;
       return out;
     }
 

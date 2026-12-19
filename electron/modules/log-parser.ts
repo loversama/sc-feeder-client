@@ -8,6 +8,8 @@ import { resolveEntityName, getEntityName, isNpcEntity } from './definitionsServ
 import { KillEvent, PlayerDeath, GameEventType, EVENT_VISIBILITY_MAP, classifyMission } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 import { Sc50LogTracker } from './sc50-log-events';
+import { nameOfItem } from './item-names';
+import { placeLabel, shopLabel } from '../../shared/place-label';
 
 // Enhanced zone hierarchy imports
 import { ZoneHistoryManager } from './zone-history-manager';
@@ -36,6 +38,8 @@ let previousNotificationTitle: string | null = null;
 // Shop requests waiting for their RmShopFlowResponse. Module-level because log content arrives in chunks.
 interface PendingShopRequest { ms: number; ts: string; playerId: string; action: 'buy' | 'rent'; shopName: string; item: string; quantity?: number; offering?: number; price: number; currency: string; }
 const pendingShopRequests: PendingShopRequest[] = [];
+let lastFatalCollision: { ms: number; vehicle: string; zone: string } | null = null;
+let lastOwnLoss: { ms: number; event: Partial<KillEvent>; level: number; placed: boolean } | null = null; // waits for the pilot's death line, which names the zone
 const seenObjectiveProgress = new Set<string>(); // "<objectiveId>|<raw text>" already emitted
 const missionCommsCache = new Map<string, { organization?: string; type?: string }>(); // missionId -> comms tags
 let stableGameMode: 'PU' | 'AC' | 'Unknown' = "Unknown"; // The mode we report and use for events
@@ -214,6 +218,9 @@ const shopBuyRequestRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentShop(?:U
 const shopRentalRequestRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentShop(?:UI|ping)Provider::SendRentalRequest> Sending SShopRentalRequest - playerId\[(?<playerId>\d+)\] shopId\[(?<shopId>\d+)\] shopName\[(?<shopName>[^\]]+)\] kioskId\[\d+\] client_price\[(?<price>[\d.]+)\] itemClassGUID\[[^\]]+\] itemName\[(?<item>[^\]]+)\] offering\[(?<offering>\d+)\](?: currencyType\[(?<currency>\w+)\])?/;
 const shopFlowResponseRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentShop(?:UI|ping)Provider::RmShopFlowResponse> (?:Received ShopFlowResponse|Shop Flow Response) - playerId\[(?<playerId>\d+)\].*?result\[(?<result>\w+)\](?: type\[(?<type>\w+)\])?/;
 const SHOP_PAIRING_WINDOW_MS = 3000;
+// Where a ship broke up. <Vehicle Destroyed> has no place, and the last zone we heard of can be a system away.
+const fatalCollisionZoneRegex = /<FatalCollision> Fatal Collision occured for vehicle (?<vehicle>\S+)\s+\[Part: [^,]+, Pos: [^\]]*?Zone: (?<zone>[^,\]]+)/;
+const OWN_LOSS_DEATH_WINDOW_MS = 3000;
 // Mission comms tags: +Missions.Organization.<org>,Missions.MissionType.<type>,Missions.CommsNotifications.<step>
 const commsNotificationRegex = /<CommsNotifications> SendCommsNotification \+(?<tags>[^ ]+) - \[[^\]]+\] - Mission: \[(?<missionId>[^\]]+)\], Player: (?<player>[^\[]+)\[/;
 // Objective progress (chatty: de-duplicated by id + text)
@@ -582,6 +589,8 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
 
     const resolution = resolveEntityName(vehicleClass);
     const vehicleType = resolution.category === 'npc' ? 'NPC' : resolution.displayName;
+    const collision = lastFatalCollision;
+    const crashZone = collision && collision.vehicle === vehicle && Math.abs(Date.parse(ts) - collision.ms) < 5000 && placeLabel(collision.zone) ? collision.zone : undefined;
     const locationData = processLocationDataEnhanced(undefined, undefined, 'vehicle_destroyed_4_10', ts);
     const level = parseInt(levelTo) || 2;
 
@@ -596,7 +605,7 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
         vehicleType,
         vehicleModel: vehicleClass,
         vehicleId: vehicle,
-        location: locationData.location,
+        location: crashZone ?? locationData.location,
         weapon: reason,
         damageType: reason,
         gameMode: stableGameMode,
@@ -618,6 +627,7 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
             ...(collisionWith ? { collisionWith } : {}),
         },
     };
+    if (isOwnShip) lastOwnLoss = { ms: Date.parse(ts), event: partialEvent, level, placed: !!crashZone };
     await processKillEvent(partialEvent, silentMode, level);
 }
 
@@ -669,7 +679,10 @@ export async function parseLogContent(content: string, silentMode = false) {
         try { // Add try-catch around line processing
             // --- Login Detection ---
             const geidMatch = line.match(loginGeidRegex);
-            if (geidMatch?.groups) currentGeid = geidMatch.groups.geid;
+            if (geidMatch?.groups) {
+                currentGeid = geidMatch.groups.geid;
+                sc50.locationLost(); // a new game session
+            }
             const loginMatch = line.match(loginRegex) || line.match(legacyLoginRegex);
             if (loginMatch && loginMatch[1]) {
                 const username = loginMatch[1];
@@ -734,6 +747,11 @@ export async function parseLogContent(content: string, silentMode = false) {
                     showNotification('Kill Feed', `New game session started at ${new Date(timestamp).toLocaleTimeString()}`);
                 }
                 continue; // Session line processed
+            }
+
+            const collisionZoneMatch = line.match(fatalCollisionZoneRegex);
+            if (collisionZoneMatch?.groups) {
+                lastFatalCollision = { ms: Date.parse(extractLineTimestamp(line)), vehicle: collisionZoneMatch.groups.vehicle, zone: collisionZoneMatch.groups.zone.trim() };
             }
 
             // --- Vehicle Destroyed (SC 4.10) ---
@@ -938,6 +956,13 @@ export async function parseLogContent(content: string, silentMode = false) {
                     victimName = newActorDeadMatch.groups.actor;
                     deathTimestamp = newActorDeadMatch.groups.timestamp;
                     deathDetected = true;
+                    sc50.locationLost(); // the next place is a respawn, not a journey
+                    const loss = lastOwnLoss;
+                    lastOwnLoss = null;
+                    const zone = newActorDeadMatch.groups.to_zone;
+                    if (loss && !loss.placed && Math.abs(Date.parse(deathTimestamp) - loss.ms) <= OWN_LOSS_DEATH_WINDOW_MS && placeLabel(zone)) {
+                        await processKillEvent({ ...loss.event, location: zone }, true, loss.level);
+                    }
 
                     logger.info(MODULE_NAME, 'NEW FORMAT ActorState Dead detected:', {
                         victim: victimName,
@@ -1412,13 +1437,14 @@ export async function parseLogContent(content: string, silentMode = false) {
                     const req = pendingShopRequests.splice(idx, 1)[0];
                     if (result === 'Success' && isLocalPlayerId(req.playerId)) {
                         const shopDisplayName = prettifyShopName(req.shopName);
+                        const itemName = nameOfItem(req.item);
                         const verb = req.action === 'buy' ? 'Bought' : 'Rented';
                         const qty = req.action === 'buy' && (req.quantity ?? 1) > 1 ? ` x${req.quantity}` : '';
                         await emitActivityEvent('shop_transaction', `shop_${req.ts}_${req.playerId}_${req.item}`, req.ts,
-                            `${verb} ${req.item}${qty} at ${shopDisplayName} for ${Math.round(req.price).toLocaleString('en-US')} ${req.currency}`,
+                            `${verb} ${itemName}${qty} at ${shopLabel(req.shopName).text} for ${Math.round(req.price).toLocaleString('en-US')} ${req.currency}`,
                             {
                                 eventData: {
-                                    action: req.action, shopName: req.shopName, shopDisplayName, item: req.item,
+                                    action: req.action, shopName: req.shopName, shopDisplayName, item: req.item, itemName,
                                     ...(req.action === 'buy' ? { quantity: req.quantity } : { offering: req.offering }),
                                     price: req.price, currency: req.currency, result: 'Success',
                                 },
@@ -1698,6 +1724,8 @@ export function resetParserState() {
     currentGeid = null;
     previousNotificationTitle = null;
     pendingShopRequests.length = 0;
+    lastFatalCollision = null;
+    lastOwnLoss = null;
     seenObjectiveProgress.clear();
     sc50.reset();
     missionCommsCache.clear();
