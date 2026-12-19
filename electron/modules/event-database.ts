@@ -5,12 +5,16 @@ import fs from 'fs';
 import type { KillEvent } from '../../shared/types';
 import * as logger from './logger';
 import { MATCH_WINDOW_MS, isSameMoment } from '../../shared/feed-events';
+import { withItemName } from './item-names';
 
 const MODULE_NAME = 'EventDatabase';
 
 // Database schema version for migrations
 // 2: search index rebuilt (the old one broke every UPDATE and DELETE), `hidden` column, fake rows hidden
 const DB_VERSION = 2;
+
+/** An event's type; the same expression in the index and the query. NULL for a damaged row. */
+const EVENT_TYPE = `CASE WHEN json_valid(event_data) THEN json_extract(event_data, '$.eventType') END`;
 
 /** What search looks at. Plain text fields, plus the structured extras (item, shop, contract, ...). */
 const searchText = (row: string) => `CASE WHEN NOT json_valid(${row}.event_data) THEN '' ELSE
@@ -192,6 +196,7 @@ export class EventDatabase {
       CREATE INDEX IF NOT EXISTS idx_events_source ON events(source, timestamp DESC);
       CREATE INDEX IF NOT EXISTS idx_events_fingerprint ON events(fingerprint);
       CREATE INDEX IF NOT EXISTS idx_events_created_at ON events(created_at DESC);
+      CREATE INDEX IF NOT EXISTS idx_events_type ON events(${EVENT_TYPE}, timestamp DESC);
       CREATE TABLE IF NOT EXISTS db_version (
         version INTEGER PRIMARY KEY,
         applied_at INTEGER NOT NULL
@@ -534,6 +539,15 @@ export class EventDatabase {
     }
   }
 
+  /** Every event of one type, newest first. */
+  getEventsOfType(type: string): KillEvent[] {
+    if (!this.isInitialized) return [];
+    const rows = this.db.prepare(`
+      SELECT * FROM events WHERE ${EVENT_TYPE} = ? AND hidden = 0 ORDER BY timestamp DESC
+    `).all(type) as EventRow[];
+    return rows.map((row) => this.parseEventRow(row));
+  }
+
   /**
    * Search events using full-text search
    */
@@ -731,7 +745,7 @@ export class EventDatabase {
    */
   private parseEventRow(row: EventRow): KillEvent {
     try {
-      const event = JSON.parse(row.event_data) as KillEvent;
+      const event = withItemName(JSON.parse(row.event_data) as KillEvent);
       
       // Ensure metadata exists and add database info
       if (!event.metadata) {

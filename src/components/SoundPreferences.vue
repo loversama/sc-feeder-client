@@ -12,7 +12,7 @@
     <!-- Sound Customization (shown when enabled) -->
     <transition name="fade">
       <div v-if="soundPreferences.enabled" class="mt-6 space-y-4">
-        <p class="text-gray-400 text-sm mb-4">Customize sounds for different event types:</p>
+        <p class="text-gray-400 text-sm mb-4">Choose a sound for each kind of event. Purchases, places, travel and objectives are silent until you pick one.</p>
         
         <!-- Event Type Sound Settings -->
         <div v-for="(config, eventType) in eventTypes" :key="eventType" 
@@ -94,6 +94,7 @@ import { ref, onMounted, watch, nextTick } from 'vue';
 import { ElMessage } from 'element-plus';
 import { CaretRight, Folder } from '@element-plus/icons-vue';
 import type { SoundPreferences, SoundConfig } from '../../shared/types';
+import { SOUND_SETTINGS, withAllSounds } from '../../shared/feed-events';
 
 // Debounce helper
 function debounce<T extends (...args: any[]) => any>(func: T, wait: number): T {
@@ -115,34 +116,11 @@ const emit = defineEmits<{
   'preferences-updated': [preferences: SoundPreferences];
 }>();
 
-// Event type configuration
-const eventTypes = {
-  vehicleDestruction: { label: 'Vehicle Destruction', icon: 'explosion' },
-  crash: { label: 'Vehicle Crash', icon: 'car-crash' },
-  playerKill: { label: 'Player Kill', icon: 'crosshairs' },
-  npcKill: { label: 'NPC Kill', icon: 'robot' },
-  playerDeath: { label: 'Your Death', icon: 'skull' },
-  missionComplete: { label: 'Mission Complete', icon: 'check-circle' },
-  missionAccepted: { label: 'Mission Accepted', icon: 'clipboard' },
-  partyJoin: { label: 'Party Join', icon: 'user-plus' },
-  partyLeave: { label: 'Party Leave', icon: 'user-minus' },
-} as const;
+// Every sound setting (labels and defaults live with the sound rules)
+const eventTypes = SOUND_SETTINGS;
 
 // State
-const soundPreferences = ref<SoundPreferences>({
-  enabled: true,
-  eventSounds: {
-    vehicleDestruction: { type: 'default', path: 'clean_pop', volume: 0.6 },
-    crash: { type: 'default', path: 'metallic_din_2', volume: 0.7 },
-    playerKill: { type: 'default', path: 'metallic_din_1', volume: 0.5 },
-    npcKill: { type: 'default', path: 'metallic_din_npc', volume: 0.4 },
-    playerDeath: { type: 'default', path: 'cranial_snap', volume: 0.8 },
-    missionComplete: { type: 'default', path: 'crispy_ping_1', volume: 0.5 },
-    missionAccepted: { type: 'default', path: 'crispy_ping_2', volume: 0.3 },
-    partyJoin: { type: 'default', path: 'arcade_pop', volume: 0.3 },
-    partyLeave: { type: 'default', path: 'arcade_pop', volume: 0.2 },
-  }
-});
+const soundPreferences = ref<SoundPreferences>(withAllSounds({ enabled: true, eventSounds: {} as SoundPreferences['eventSounds'] }));
 
 // Load sound preferences on mount
 onMounted(async () => {
@@ -150,14 +128,7 @@ onMounted(async () => {
     if (window.logMonitorApi?.getSoundPreferences) {
       const prefs = await window.logMonitorApi.getSoundPreferences();
       
-      // Ensure all volumes have valid values
-      for (const eventType of Object.keys(prefs.eventSounds) as Array<keyof typeof eventTypes>) {
-        if (prefs.eventSounds[eventType].volume === undefined || prefs.eventSounds[eventType].volume === null) {
-          prefs.eventSounds[eventType].volume = soundPreferences.value.eventSounds[eventType].volume;
-        }
-      }
-      
-      soundPreferences.value = prefs;
+      soundPreferences.value = withAllSounds(prefs);
       
       // Emit the enabled state for backward compatibility
       emit('update:modelValue', prefs.enabled);
@@ -188,53 +159,12 @@ const updatePreferencesImmediate = async () => {
       
       const prefsToSave = {
         enabled: Boolean(soundPreferences.value.enabled),
-        eventSounds: {
-          vehicleDestruction: {
-            type: soundPreferences.value.eventSounds.vehicleDestruction.type || 'default',
-            path: soundPreferences.value.eventSounds.vehicleDestruction.path || 'clean_pop',
-            volume: ensureValidVolume(soundPreferences.value.eventSounds.vehicleDestruction.volume)
-          },
-          crash: {
-            type: soundPreferences.value.eventSounds.crash.type || 'default',
-            path: soundPreferences.value.eventSounds.crash.path || 'metallic_din_2',
-            volume: ensureValidVolume(soundPreferences.value.eventSounds.crash.volume)
-          },
-          playerKill: {
-            type: soundPreferences.value.eventSounds.playerKill.type || 'default',
-            path: soundPreferences.value.eventSounds.playerKill.path || 'metallic_din_1',
-            volume: ensureValidVolume(soundPreferences.value.eventSounds.playerKill.volume)
-          },
-          npcKill: {
-            type: soundPreferences.value.eventSounds.npcKill.type || 'default',
-            path: soundPreferences.value.eventSounds.npcKill.path || 'metallic_din_npc',
-            volume: ensureValidVolume(soundPreferences.value.eventSounds.npcKill.volume)
-          },
-          playerDeath: {
-            type: soundPreferences.value.eventSounds.playerDeath.type || 'default',
-            path: soundPreferences.value.eventSounds.playerDeath.path || 'cranial_snap',
-            volume: ensureValidVolume(soundPreferences.value.eventSounds.playerDeath.volume)
-          },
-          missionComplete: {
-            type: soundPreferences.value.eventSounds.missionComplete?.type || 'default',
-            path: soundPreferences.value.eventSounds.missionComplete?.path || 'crispy_ping_1',
-            volume: ensureValidVolume(soundPreferences.value.eventSounds.missionComplete?.volume)
-          },
-          missionAccepted: {
-            type: soundPreferences.value.eventSounds.missionAccepted?.type || 'default',
-            path: soundPreferences.value.eventSounds.missionAccepted?.path || 'crispy_ping_2',
-            volume: ensureValidVolume(soundPreferences.value.eventSounds.missionAccepted?.volume)
-          },
-          partyJoin: {
-            type: soundPreferences.value.eventSounds.partyJoin?.type || 'default',
-            path: soundPreferences.value.eventSounds.partyJoin?.path || 'arcade_pop',
-            volume: ensureValidVolume(soundPreferences.value.eventSounds.partyJoin?.volume)
-          },
-          partyLeave: {
-            type: soundPreferences.value.eventSounds.partyLeave?.type || 'default',
-            path: soundPreferences.value.eventSounds.partyLeave?.path || 'arcade_pop',
-            volume: ensureValidVolume(soundPreferences.value.eventSounds.partyLeave?.volume)
-          }
-        }
+        eventSounds: Object.fromEntries(
+          (Object.keys(eventTypes) as Array<keyof typeof eventTypes>).map((k) => {
+            const c = soundPreferences.value.eventSounds[k];
+            return [k, { type: c.type || 'default', path: c.path || eventTypes[k].default.path, volume: ensureValidVolume(c.volume) }];
+          }),
+        ) as SoundPreferences['eventSounds'],
       };
       
       console.log('Saving sound preferences:', prefsToSave);
@@ -283,18 +213,7 @@ const handleTypeChange = async (eventType: keyof typeof eventTypes) => {
 
 // Helper to get default path for event type
 const getDefaultPathForEventType = (eventType: keyof typeof eventTypes): string => {
-  const defaults: Record<string, string> = {
-    vehicleDestruction: 'clean_pop',
-    crash: 'metallic_din_2',
-    playerKill: 'metallic_din_1',
-    npcKill: 'metallic_din_npc',
-    playerDeath: 'cranial_snap',
-    missionComplete: 'crispy_ping_1',
-    missionAccepted: 'crispy_ping_2',
-    partyJoin: 'arcade_pop',
-    partyLeave: 'arcade_pop',
-  };
-  return defaults[eventType] || 'metallic_din_1';
+  return eventTypes[eventType].default.path;
 };
 
 

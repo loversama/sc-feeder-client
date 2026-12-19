@@ -41,6 +41,9 @@ export function sectionPath(section: WebSection, user: string | null): string {
   }
 }
 
+/** The map at a place (an id of shared/places), or null for anything that is not one. */
+export const placePath = (id: unknown): string | null => (typeof id === 'string' && /^[\w .'()-]{1,100}$/.test(id) ? `/map?location=${encodeURIComponent(id)}` : null);
+
 /** Which tab a page of the site belongs to; null = none in particular (keep the current one). */
 export function sectionOfUrl(url: string): WebSection | null {
   let path: string;

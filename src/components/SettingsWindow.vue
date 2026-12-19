@@ -8,6 +8,7 @@ import DebugActions from './DebugActions.vue';
 import SoundPreferences from './SoundPreferences.vue';
 import TelemetrySettings from './TelemetrySettings.vue';
 import BodycamSettings from './BodycamSettings.vue';
+import SharingSettings from './SharingSettings.vue';
 import GameChannels from './GameChannels.vue';
 import { useUserState } from '../composables/useUserState';
 import type { SoundPreferences as SoundPreferencesType } from '../../shared/types';
@@ -25,6 +26,7 @@ const categories = ref([
   { id: 'notifications', name: 'Notifications', icon: 'bell' },
   { id: 'data_api', name: 'Data & API', icon: 'database' },
   { id: 'telemetry', name: 'Telemetry & Overlay', icon: 'pulse' },
+  { id: 'sharing', name: 'Sharing', icon: 'share' },
   { id: 'account', name: 'Account', icon: 'user' },
   { id: 'debug', name: 'Debug', icon: 'bug' },
   { id: 'about', name: 'About', icon: 'info' },
@@ -188,7 +190,8 @@ const getIcon = (iconName: string) => {
     user: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
     bug: 'M12 2l3.09 6.26L22 9l-5.09 0.74L12 16l-4.91-6.26L2 9l6.91-0.74L12 2z',
     info: 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
-    pulse: 'M3 12h4l3-8 4 16 3-8h4'
+    pulse: 'M3 12h4l3-8 4 16 3-8h4',
+    share: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4'
   };
   return icons[iconName as keyof typeof icons] || icons.settings;
 };
@@ -673,6 +676,12 @@ const toggleLaunchOnStartup = async () => {
         <section v-if="activeCategory === 'telemetry'" class="space-y-6">
           <TelemetrySettings />
           <BodycamSettings />
+          <p class="text-gray-400 text-sm">Who gets your live telemetry and body-cam is set under <button class="underline" @click="activeCategory = 'sharing'">Sharing</button>.</p>
+        </section>
+
+        <!-- Sharing -->
+        <section v-if="activeCategory === 'sharing'" class="space-y-6">
+          <SharingSettings />
         </section>
 
         <!-- Notifications Settings -->
