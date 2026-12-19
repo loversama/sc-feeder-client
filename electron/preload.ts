@@ -431,6 +431,11 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   checkForUpdate: () => {
     ipcRenderer.send('check-for-update');
   },
+  onUpdateStatus: (callback: (status: any) => void): (() => void) => {
+    const fn = (_e: IpcRendererEvent, status: any) => callback(status);
+    ipcRenderer.on('updates:status', fn);
+    return () => ipcRenderer.removeListener('updates:status', fn);
+  },
   downloadUpdate: () => {
     ipcRenderer.send('download-update');
   },

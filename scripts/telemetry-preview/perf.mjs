@@ -29,7 +29,7 @@ const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: t
 const cdp = (m, p) => send(m, p, sessionId);
 await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
 await cdp('Performance.enable');
-await cdp('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?scene=flight&play=20` });
+await cdp('Page.navigate', { url: `http://127.0.0.1:${server.address().port}/?scene=${process.argv[4] ?? 'flight'}&play=20` });
 await new Promise((r) => setTimeout(r, 4000));
 console.log('animations:', (await cdp('Runtime.evaluate', { expression: "document.getAnimations().map(a => (a.animationName || a.transitionProperty) + ' ' + (a.effect.target.className.baseVal ?? a.effect.target.className)).join('; ') || 'none'", returnByValue: true })).result.value);
 const metrics = async () => Object.fromEntries((await cdp('Performance.getMetrics')).metrics.map((m) => [m.name, m.value]));

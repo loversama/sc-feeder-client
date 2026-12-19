@@ -117,6 +117,22 @@ contextBridge.executeInMainWorld({
     args: [() => ipcRenderer.invoke('site-login:renew')],
 });
 
+/**
+ * Your own position and jump, for the Map page in the app only. The main process decides on every send whether
+ * this page may have it (electron/modules/telemetry/own-map.ts); elsewhere nothing ever arrives.
+ */
+contextBridge.exposeInMainWorld('voidlogMap', {
+    onFrame: (callback: (frame: unknown) => void): (() => void) => {
+        const listener = (_: unknown, frame: unknown) => callback(frame);
+        ipcRenderer.on('voidlog-map:frame', listener);
+        ipcRenderer.send('voidlog-map:listen', true);
+        return () => {
+            ipcRenderer.removeListener('voidlog-map:frame', listener);
+            if (ipcRenderer.listenerCount('voidlog-map:frame') === 0) ipcRenderer.send('voidlog-map:listen', false);
+        };
+    }
+});
+
 // Enhanced fetch with automatic token injection (like external windows)
 const originalFetch = window.fetch;
 window.fetch = async function(input: RequestInfo | URL, init?: RequestInit) {

@@ -94,8 +94,8 @@ const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 const headingText = computed(() => (headingDeg.value === null ? '' : `${headingDeg.value}° ${POINTS[Math.round(headingDeg.value / 45) % 8]}`));
 
 /**
- * Bezel rotation in degrees. It accumulates instead of jumping back to the 0..360 range, so the
- * CSS transition always turns the short way (heading 359 -> 0 moves the bezel by 1 degree).
+ * Bezel rotation in degrees. It moves with the data, five times a second, and has no CSS transition on
+ * purpose: one that runs all the time makes the window redraw at the monitor's full rate (144 a second).
  */
 const rot = ref(hasHeading.value ? -(props.heading as number) : 0);
 watch(
@@ -228,7 +228,7 @@ const ariaLabel = computed(() => {
 .scope.critical { --holo: var(--tl-bad); --holo-hi: color-mix(in srgb, var(--tl-bad) 50%, #fff); }
 .layer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .still { will-change: transform; }
-.compass { will-change: transform; transition: transform 0.2s steps(3, end); }
+.compass { will-change: transform; }
 .f-body { flood-color: var(--holo); }
 .f-line { flood-color: var(--holo-hi); }
 
@@ -243,8 +243,8 @@ const ariaLabel = computed(() => {
 .lubber { fill: var(--tl-strong); stroke: var(--tl-bg); stroke-width: 1.4; paint-order: stroke; }
 
 /* Compass letters: each sits on an arm turned about the centre and is turned back to stay upright. */
-.arm { position: absolute; left: 50%; top: 0; width: 0; height: 100%; will-change: transform; transition: transform 0.2s steps(3, end); pointer-events: none; }
-.arm b { position: absolute; left: -1em; top: 0.1cqw; width: 2em; height: 2em; display: grid; place-items: center; font-size: max(10px, 4.2cqw); line-height: 1; font-weight: 800; color: var(--tl-dim); transition: transform 0.2s steps(3, end); }
+.arm { position: absolute; left: 50%; top: 0; width: 0; height: 100%; will-change: transform; pointer-events: none; }
+.arm b { position: absolute; left: -1em; top: 0.1cqw; width: 2em; height: 2em; display: grid; place-items: center; font-size: max(10px, 4.2cqw); line-height: 1; font-weight: 800; color: var(--tl-dim); }
 .arm b.north { color: var(--tl-strong); }
 .compact .arm b { font-size: 7cqw; top: -1cqw; }
 

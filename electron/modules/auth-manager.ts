@@ -1,5 +1,5 @@
 import { pageMayHaveSignIn, senderMayHaveSignIn } from './site-guard';
-import Store from 'electron-store';
+import Store from './settings-store';
 import * as logger from './logger';
 import { ipcMain, BrowserWindow, webContents, safeStorage, session, powerMonitor } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
 import os from 'node:os'; // Import os module for hostname

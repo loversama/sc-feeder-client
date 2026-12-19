@@ -49,6 +49,11 @@ export const getMainViewState = (): MainViewState => state;
 /** The website's WebContents while it exists (auth updates). */
 export const getSiteContents = () => (view && !view.webContents.isDestroyed() ? view.webContents : null);
 
+/** The website's top frame; its `url` is the page that is really there, not one still loading. */
+export const siteFrame = () => getSiteContents()?.mainFrame ?? null;
+/** The player is looking at the Map section. */
+export const mapOnScreen = () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && state.section === 'map' && state.web.phase === 'ready' && !covered;
+
 const username = () => getCurrentAuthTokens()?.user?.username ?? (getLastLoggedInUser() || null);
 
 function setState(patch: { section?: MainSection; opened?: number; web?: Partial<MainViewState['web']> }): void {
