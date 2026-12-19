@@ -169,11 +169,14 @@ export function registerTelemetryPageIpc(): void {
     return p;
   });
   // Another account sees other people: forget the list and stop watching.
-  let account = getAuthStatus().userId;
+  // The sign-in is not read yet here: the first report is not a change of account.
+  let account: string | null | undefined;
   ipcMain.on('auth-status-changed-internal', () => {
     const now = getAuthStatus().userId;
+    const first = account === undefined;
     if (now === account) return;
     account = now;
+    if (first) return;
     people?.reset();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });

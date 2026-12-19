@@ -139,3 +139,5 @@ test/telemetry-page/.out/
 scripts/telemetry-preview/.out/
 test/site-scope/.out/
 test/window-places/.out/
+test/feed/.out/
+scripts/feed-preview/.out/

@@ -303,7 +303,7 @@ test('5.0 bug 1: "Entered Monitored Space" is not a jurisdiction; Entered/Exited
   assert.ok(!loc.some(e => /Monitored Space/.test(e.location ?? '')), 'never sets location "Monitored Space"');
   const ms = loc.filter(e => e.eventData?.zoneType === 'monitored_space');
   assert.deepEqual(ms.map(e => e.eventData.action), ['enter', 'leave']);
-  const jur = loc.filter(e => !e.eventData);
+  const jur = loc.filter(e => e.eventData?.zoneType === 'jurisdiction');
   assert.deepEqual(jur.map(e => e.eventDescription), ['Entered Ungoverned Jurisdiction', "Entered People's Alliance Jurisdiction"]);
   assert.ok(!PARSER_PATTERNS.jurisdictionEntered.test(lines50('monitored-space-50.txt')[0]));
 });

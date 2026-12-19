@@ -254,7 +254,7 @@ export interface LogMonitorApi {
   onLogReset: (callback: (event: IpcRendererEvent) => void) => () => void;
   onLogStatus: (callback: (event: IpcRendererEvent, status: string) => void) => () => void;
   onLogPathUpdated: (callback: (event: IpcRendererEvent, newPath: string) => void) => () => void;
-  onKillFeedEvent: (callback: (event: IpcRendererEvent, data: { event: KillEvent, source: 'server' | 'local' } | null) => void) => () => void;
+  onKillFeedEvent: (callback: (event: IpcRendererEvent, data: { event: KillEvent, source: 'server' | 'local', isNew?: boolean, announce?: boolean } | null) => void) => () => void;
   onIpcMessage: (channel: string, callback: (...args: any[]) => void) => () => void;
   onAuthStatusChanged: (callback: (event: IpcRendererEvent, status: { isAuthenticated: boolean; username: string | null; userId: string | null }) => void) => () => void;
   onWebContentWindowStatus: (callback: (event: IpcRendererEvent, status: {
@@ -373,4 +373,4 @@ declare global {
       };
     };
   }
-}
+}

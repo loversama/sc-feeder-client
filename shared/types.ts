@@ -26,7 +26,8 @@ export type GameEventType =
   | 'incapacitated'      // Own "Incapacitated" HUD notification (SC 5.0)
   | 'hangar'             // Ship delivered / hangar queue / refuel (SC 5.0)
   | 'medical'            // Healed at a medical bed (SC 5.0)
-  | 'loadout';           // Loadout equipped after a (re)spawn (AttachmentReceived burst)
+  | 'loadout'            // Loadout equipped after a (re)spawn (AttachmentReceived burst)
+  | 'activity';          // Anything else the server reports (a type this client does not know yet)
 
 // Event visibility — controls who can see an event on the global feed
 export type EventVisibility = 'public' | 'private';
@@ -58,6 +59,7 @@ export const EVENT_VISIBILITY_MAP: Record<GameEventType, EventVisibility> = {
   hangar: 'private',
   medical: 'private',
   loadout: 'private',
+  activity: 'private',
 };
 
 // Mission category classification
@@ -179,6 +181,8 @@ export interface StoreSchema {
   // Sound preferences (replaces playSoundEffects)
   soundPreferences?: SoundPreferences;
   // Tracks which LogBackups files have already been scanned
+  // How much of each Game.log the server already has (see log-upload.ts)
+  logUploads?: Record<string, { id: string; sent: number; at: number }>;
   scannedLogBackups?: Record<string, { size: number; mtime: number; scannedAt: string }>;
 }
 
@@ -335,4 +339,4 @@ export interface PlayerDeath {
   timestamp: number;
   playerName: string;
   processed: boolean;
-}
+}
