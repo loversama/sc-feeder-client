@@ -10,6 +10,7 @@ import TelemetrySettings from './TelemetrySettings.vue';
 import BodycamSettings from './BodycamSettings.vue';
 import SharingSettings from './SharingSettings.vue';
 import GameChannels from './GameChannels.vue';
+import UpdateCheck from './UpdateCheck.vue';
 import { useUserState } from '../composables/useUserState';
 import type { SoundPreferences as SoundPreferencesType } from '../../shared/types';
 
@@ -1098,10 +1099,7 @@ const toggleLaunchOnStartup = async () => {
             <p class="text-gray-400">Application information and version details</p>
           </div>
 
-          <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-            <h4 class="text-lg font-semibold text-theme-text-white mb-2">Application Version</h4>
-            <p class="text-theme-text-light font-mono">{{ version }}</p>
-          </div>
+          <UpdateCheck :version="version" />
         </section>
       </div>
     </main>
