@@ -1,0 +1,324 @@
+/**
+ * The content area of the main window: which section is open, and the one WebContentsView that holds
+ * voidlog.gg. Single owner of both; every other navigation path (feed icons, tray, search) ends here.
+ *
+ * The view is kept alive behind Telemetry and search, so going back to the website is instant. Moving
+ * between website sections uses the site's own router: the old page stays until the new one is there.
+ */
+import { app, BrowserWindow, ipcMain, net, session, WebContentsView } from 'electron';
+import * as logger from './logger';
+import { getCurrentAuthTokens } from './auth-manager';
+import { getLastLoggedInUser } from './config-manager';
+import { createWebContentWindow, getPreloadPath, getWebContentWindow } from './window-manager';
+import { isMainSection, isWebSection, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath, type MainSection, type MainViewState, type WebProblem, type WebSection } from '../../shared/main-view';
+
+const MODULE_NAME = 'MainView';
+const SLOW_MS = 8000;
+const TIMEOUT_MS = 35_000;
+const PARTITION = 'persist:attached-webcontent';
+
+/** Development only: point the window at a local site (also used to try slow and dead servers). */
+const siteUrl = (): string => {
+  if (!app.isPackaged && process.env.VOIDLOG_WEB_URL) return process.env.VOIDLOG_WEB_URL.replace(/\/$/, '');
+  return process.env.NODE_ENV === 'development' ? 'http://localhost:3001' : 'https://voidlog.gg';
+};
+
+let win: BrowserWindow | null = null;
+let view: WebContentsView | null = null;
+let sessionReady = false;
+let state: MainViewState = { section: 'profile', web: { phase: 'idle', problem: null, busy: false } };
+/** Search (drawn by the window) is open over the page. */
+let covered = false;
+/** Distance from the top of the window to the content area, as the window reports it. */
+let top = 56;
+/** The page to show, kept so Retry goes where the player was heading. */
+let targetPath: string | null = null;
+let attempts = 0;
+let loadSeq = 0;
+/** The navigation in the view ended in an error page: its dom-ready must not show it. */
+let navFailed = false;
+const timers: { slow?: NodeJS.Timeout; dead?: NodeJS.Timeout; retry?: NodeJS.Timeout } = {};
+
+export const getMainViewState = (): MainViewState => state;
+/** The website's WebContents while it exists (auth updates). */
+export const getSiteContents = () => (view && !view.webContents.isDestroyed() ? view.webContents : null);
+
+const username = () => getCurrentAuthTokens()?.user?.username ?? (getLastLoggedInUser() || null);
+
+function setState(patch: { section?: MainSection; web?: Partial<MainViewState['web']> }): void {
+  const before = state.section;
+  state = { section: patch.section ?? state.section, web: { ...state.web, ...patch.web } };
+  layout();
+  if (win && !win.isDestroyed()) win.webContents.send('main-view:state', state);
+  if (before !== state.section) broadcastStatus();
+}
+
+/** The feed window lights the icon of the open section. */
+function broadcastStatus(): void {
+  const status = { isOpen: !!win, activeSection: win ? state.section : null, architecture: 'webcontentsview' };
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('web-content-window-status', status);
+}
+
+function layout(): void {
+  if (!win || win.isDestroyed() || !view) return;
+  const { width, height } = win.getContentBounds();
+  view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
+  view.setVisible(isWebSection(state.section) && state.web.phase === 'ready' && !covered);
+}
+
+// --- loading ------------------------------------------------------------------------------------
+
+function clearTimers(): void {
+  for (const k of ['slow', 'dead', 'retry'] as const) {
+    clearTimeout(timers[k]);
+    delete timers[k];
+  }
+}
+
+function fail(problem: WebProblem): void {
+  clearTimers();
+  loadSeq++;
+  navFailed = true;
+  setState({ web: { phase: 'error', problem, busy: false } });
+  // Quietly try again while someone is looking at it; Retry and coming back online do it at once.
+  timers.retry = setTimeout(() => isWebSection(state.section) && state.web.phase === 'error' && load(true), retryDelay(attempts++));
+}
+
+/**
+ * Full load of the target page. The window shows a skeleton until the page has painted; a `quiet` try
+ * leaves the error message up (marked busy) instead of flickering between the two.
+ */
+function load(quiet = false): void {
+  if (!win || win.isDestroyed()) return;
+  clearTimers();
+  const v = ensureView(win);
+  const seq = ++loadSeq;
+  navFailed = false;
+  setState({ web: quiet ? { busy: true } : { phase: 'loading', problem: null, busy: false } });
+  timers.slow = setTimeout(() => seq === loadSeq && state.web.phase === 'loading' && setState({ web: { phase: 'slow' } }), SLOW_MS);
+  timers.dead = setTimeout(() => {
+    if (seq !== loadSeq || state.web.phase === 'ready') return;
+    v.webContents.stop();
+    fail(net.isOnline() ? 'timeout' : 'offline');
+  }, TIMEOUT_MS);
+  const path = targetPath ?? sectionPath('profile', username());
+  const url = `${siteUrl()}${path}${path.includes('?') ? '&' : '?'}source=electron&embedded=true${getCurrentAuthTokens()?.accessToken ? '&auth=true' : ''}`;
+  void setCookies().then(() => {
+    // Failures arrive as did-fail-load / did-navigate; the promise rejection says nothing more.
+    if (seq === loadSeq && !v.webContents.isDestroyed()) v.webContents.loadURL(url).catch(() => {});
+  });
+}
+
+/** Move inside the site with its own router. False when the site is not up or refuses. */
+async function routeTo(path: string): Promise<boolean> {
+  const wc = getSiteContents();
+  if (!wc || state.web.phase !== 'ready') return false;
+  if (!net.isOnline()) return false;
+  const seq = ++loadSeq;
+  setState({ web: { busy: true } });
+  const js = `(async () => {
+    const r = document.querySelector('#__nuxt')?.__vue_app__?.config?.globalProperties?.$router;
+    if (!r) return false;
+    const bad = await r.push(${JSON.stringify(path)});
+    return !bad || location.pathname === ${JSON.stringify(path.split('?')[0])};
+  })()`;
+  const ok = await Promise.race([wc.executeJavaScript(js).catch(() => false), new Promise<false>((r) => setTimeout(() => r(false), SLOW_MS))]);
+  if (seq !== loadSeq) return true; // a newer click took over
+  setState({ web: { busy: false } });
+  return ok === true;
+}
+
+async function show(path: string): Promise<void> {
+  targetPath = path;
+  const cur = getSiteContents()?.getURL();
+  if (cur && state.web.phase === 'ready' && new URL(cur).pathname === path) return;
+  if (state.web.phase === 'ready' && (await routeTo(path))) return;
+  if (targetPath === path) load();
+}
+
+// --- the view ------------------------------------------------------------------------------------
+
+function ensureView(w: BrowserWindow): WebContentsView {
+  if (view && !view.webContents.isDestroyed()) return view;
+  prepareSession();
+  const v = new WebContentsView({
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+      webSecurity: true,
+      allowRunningInsecureContent: false,
+      session: session.fromPartition(PARTITION),
+      devTools: !app.isPackaged,
+      preload: getPreloadPath('webcontents-view-preload.mjs'),
+    },
+  });
+  view = v;
+  v.setBackgroundColor('#171717');
+  v.setVisible(false);
+  w.contentView.addChildView(v);
+  const wc = v.webContents;
+
+  wc.on('did-navigate', (_e, url, status) => {
+    if (!url.startsWith('http')) return;
+    const problem = problemFromStatus(status);
+    if (problem) return fail(problem);
+    noteUrl(url);
+    void setCookies();
+  });
+  wc.on('did-navigate-in-page', (_e, url, isMain) => isMain && noteUrl(url));
+  wc.on('dom-ready', async () => {
+    const seq = loadSeq;
+    await wc.insertCSS(SITE_CSS).catch(() => {});
+    sendAuth();
+    if (seq !== loadSeq || navFailed || !wc.getURL().startsWith('http')) return;
+    clearTimers();
+    attempts = 0;
+    setState({ web: { phase: 'ready', problem: null, busy: false } });
+  });
+  wc.on('did-fail-load', (_e, code, desc, _url, isMain) => {
+    if (!isMain) return;
+    const problem = problemFromError(code, net.isOnline());
+    if (!problem) return;
+    logger.warn(MODULE_NAME, `Website did not load: ${desc} (${code})`);
+    fail(problem);
+  });
+  wc.on('render-process-gone', (_e, d) => {
+    if (d.reason === 'clean-exit') return;
+    logger.warn(MODULE_NAME, `Website process ended: ${d.reason}`);
+    fail('server');
+  });
+  return v;
+}
+
+/** The site moved by itself (a link in the page): light the right tab. */
+function noteUrl(url: string): void {
+  try {
+    const u = new URL(url);
+    targetPath = u.pathname;
+  } catch {
+    return;
+  }
+  const s = sectionOfUrl(url);
+  if (s && isWebSection(state.section) && s !== state.section) setState({ section: s });
+}
+
+/** The window has its own navigation bar: hide the site's, and the spacer under it. */
+const SITE_CSS = `
+  .modern-navbar, .h-16:first-of-type { display: none !important; }
+  .sticky-header-container { top: -1px !important; }
+  ::-webkit-scrollbar, ::-webkit-scrollbar-thumb, ::-webkit-scrollbar-track { border-radius: 0 !important; }
+`;
+
+function prepareSession(): void {
+  if (sessionReady) return;
+  sessionReady = true;
+  const ours = new Set(['killfeed.sinfulshadows.com', 'server-killfeed.sinfulshadows.com', 'voidlog.gg', 'localhost']);
+  session.fromPartition(PARTITION).webRequest.onBeforeSendHeaders((d, cb) => {
+    const token = getCurrentAuthTokens()?.accessToken;
+    if (token && !d.requestHeaders['Authorization'] && !d.url.includes('/_nuxt/')) {
+      try {
+        const host = new URL(d.url).hostname;
+        if ([...ours].some((o) => host === o || host.endsWith(`.${o}`))) d.requestHeaders['Authorization'] = `Bearer ${token}`;
+      } catch {
+        /* not a URL we know */
+      }
+    }
+    cb({ requestHeaders: d.requestHeaders });
+  });
+}
+
+async function setCookies(): Promise<void> {
+  const t = getCurrentAuthTokens();
+  if (!t?.accessToken) return;
+  const { origin, protocol } = new URL(siteUrl());
+  const jar = session.fromPartition(PARTITION).cookies;
+  const put = (name: string, value: string, seconds: number) => jar.set({ url: origin, name, value, expirationDate: Date.now() / 1000 + seconds, httpOnly: false, secure: protocol === 'https:' });
+  try {
+    await put('access_token', t.accessToken, 15 * 60);
+    if (t.refreshToken) await put('refresh_token', t.refreshToken, 7 * 24 * 3600);
+    if (t.user) await put('user_data', JSON.stringify(t.user), 24 * 3600);
+  } catch (err) {
+    logger.warn(MODULE_NAME, `Could not hand the sign-in to the website view: ${err}`);
+  }
+}
+
+function sendAuth(): void {
+  const t = getCurrentAuthTokens();
+  if (t) getSiteContents()?.send('auth-data-updated', { accessToken: t.accessToken, refreshToken: t.refreshToken, user: t.user, isAuthenticated: !!t.accessToken });
+}
+
+// --- window --------------------------------------------------------------------------------------
+
+function attach(w: BrowserWindow): void {
+  if (win === w) return;
+  win = w;
+  covered = false;
+  w.on('resize', layout);
+  w.once('closed', () => {
+    if (win !== w) return;
+    clearTimers();
+    loadSeq++;
+    if (view && !view.webContents.isDestroyed()) view.webContents.close();
+    view = null;
+    win = null;
+    attempts = 0;
+    state = { ...state, web: { phase: 'idle', problem: null, busy: false } };
+    broadcastStatus();
+  });
+}
+
+/** Open a section in the main window, creating or focusing the window. */
+export function openMainView(section: MainSection, opts: { path?: string } = {}): boolean {
+  let w = getWebContentWindow();
+  if (!w || w.isDestroyed()) w = createWebContentWindow(section);
+  if (!w) return false;
+  attach(w);
+  if (w.isMinimized()) w.restore();
+  if (w.isVisible()) w.focus();
+  goTo(section, opts.path);
+  return true;
+}
+
+function goTo(section: MainSection, path?: string): void {
+  covered = false;
+  setState({ section });
+  broadcastStatus();
+  if (isWebSection(section)) void show(path ?? sectionPath(section as WebSection, username()));
+}
+
+export function registerMainViewIpc(): void {
+  const fromWindow = (e: { sender: Electron.WebContents }) => {
+    const w = getWebContentWindow();
+    return !!w && !w.isDestroyed() && e.sender.id === w.webContents.id;
+  };
+  /** The window's page is up (first load or reload). */
+  ipcMain.handle('main-view:ready', (e, headerHeight: unknown) => {
+    if (!fromWindow(e)) return null;
+    if (typeof headerHeight === 'number' && headerHeight >= 0 && headerHeight < 400) top = Math.round(headerHeight);
+    const w = getWebContentWindow()!;
+    const fresh = win !== w;
+    attach(w);
+    covered = false;
+    if (fresh || (isWebSection(state.section) && state.web.phase === 'idle')) goTo(state.section);
+    else layout();
+    return state;
+  });
+  ipcMain.on('main-view:header', (e, h: unknown) => {
+    if (!fromWindow(e) || typeof h !== 'number' || h < 0 || h > 400) return;
+    top = Math.round(h);
+    layout();
+  });
+  ipcMain.handle('main-view:open', (e, section: unknown, path?: unknown) => {
+    if (!fromWindow(e)) return false;
+    if (isMainSection(section)) return openMainView(section, { path: path === undefined ? undefined : (safeSitePath(path) ?? undefined) });
+    const p = safeSitePath(path);
+    return p ? openMainView(sectionOfUrl(p) ?? (isWebSection(state.section) ? state.section : 'profile'), { path: p }) : false;
+  });
+  /** Search opened or closed over the page. */
+  ipcMain.on('main-view:cover', (e, on: unknown) => {
+    if (!fromWindow(e)) return;
+    covered = on === true;
+    layout();
+  });
+  ipcMain.on('main-view:retry', (e) => fromWindow(e) && state.web.phase !== 'ready' && ((attempts = 0), load()));
+}

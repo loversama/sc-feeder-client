@@ -51,6 +51,35 @@ After a patch that changes the API, regenerate it from a new `.desc`:
 | `telemetry/debug-bus.ts` | ring buffer of every event passing through the client + upload counters |
 | `telemetry/game-control*.ts` | local game control: action catalog, trigger/confirm/rate limit, hotkeys, IPC sender check (see below) |
 
+### The Telemetry page
+
+A section of the main window (`src/pages/WebContentPage.vue`) and, with the pop-out button, its own window
+(`telemetry.html`). It is drawn by the client from the local stream, so it needs no internet and no sign-in.
+
+```
+game ─▶ TelemetryService ─▶ page-feed.ts (≤ 5 updates/s, only while a window shows it) ─▶ useTelemetry.ts ─▶ widgets
+VOIDLOG.GG org boards ─▶ page-people.ts (only for a player you opened) ─▶ same widgets
+```
+
+| file | role |
+|---|---|
+| `shared/telemetry/live-model.ts` | snapshot + events → what the widgets show (port of the website's model) |
+| `telemetry/page-feed.ts`, `page-people.ts`, `page-ipc.ts` | feed, other players, IPC + pop-out window |
+| `src/telemetry/layout/` | grid maths and the built-in views, drawn as text per window size |
+| `src/telemetry/widgets/` | one component per widget; each lays itself out for its own box (container queries) |
+| `src/telemetry/theme.css` | all colours, as `--tl-*` tokens |
+
+Check it without the game: `npx vite build --config scripts/telemetry-preview/vite.config.ts`, then
+`node scripts/telemetry-preview/shoot.mjs scripts/telemetry-preview/.out <dir> flight@1920x1080 foot@420x900`
+(also reports cut-off text), `perf.mjs` for render cost, and `app-check.mjs` for the real app against a fake
+game and a fake website. The test data is an anonymised recording (`scripts/telemetry-fixture.mjs`).
+
+### Main window sections
+
+`electron/modules/main-view.ts` owns the open section and the one WebContentsView holding voidlog.gg. The view
+paints above the page, so it is shown only once it has content; the skeleton, "slow" note and error state are
+the window's own. Every way to open a section must go through `openMainView()`.
+
 ### Sharing with VOIDLOG.GG
 
 When *Share telemetry* is on and the client is signed in, the socket emits `submit_telemetry`:

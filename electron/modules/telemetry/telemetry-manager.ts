@@ -102,6 +102,8 @@ export function initTelemetry(): void {
   const settings = getTelemetrySettings();
 
   service = new TelemetryService({
+    // Development only: a fake game (test/telemetry/fake-game.ts) on another port.
+    ...(!app.isPackaged && process.env.VOIDLOG_TELEMETRY_ADDRESS ? { address: process.env.VOIDLOG_TELEMETRY_ADDRESS } : {}),
     isSharingEnabled: () => getTelemetrySettings().telemetryShare,
     includeBalance: () => getTelemetrySettings().telemetryShareBalance,
     upload: (payload) => sendTelemetry(payload, channelNow()),

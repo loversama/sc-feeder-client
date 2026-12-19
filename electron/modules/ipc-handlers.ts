@@ -27,6 +27,7 @@ import {
     webContentBaseWindow // Add direct access to the webContentBaseWindow
 } from './window-manager.ts'; // Added close functions and status getters
 
+import { getMainViewState } from './main-view';
 // Import enhanced WebContentsView functions
 import {
     createUnifiedWebContentWindow,
@@ -620,7 +621,7 @@ try {
           // Return the status from window-manager which handles both BaseWindow and BrowserWindow
           const status = getWebContentStatus();
           logger.debug(MODULE_NAME, 'Returning web content status:', status);
-          return { ...status, architecture: 'basewindow' };
+          return { isOpen: status.isOpen, activeSection: status.isOpen ? getMainViewState().section : null, architecture: 'webcontentsview' };
         } catch (error) {
           logger.error(MODULE_NAME, 'Error getting web content window status:', error);
           return {

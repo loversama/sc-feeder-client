@@ -10,6 +10,7 @@ import {
   Volume2, RotateCcw, Link, ShoppingCart, Gift, HeartPulse, Siren, Mail,
   Swords, Wrench, Flame, Car, AlertTriangle, Droplets, Skull, HelpCircle,
 } from 'lucide-vue-next';
+import TelemetryName from './TelemetryName.vue';
 import type { Component } from 'vue';
 import { useEntityResolver, type ResolvedEntity } from '../composables/useEntityResolver';
 import { useNavigationState } from '../composables/useNavigationState';
@@ -2523,7 +2524,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               <div class="victims">
                 <template v-for="(victim, index) in event.victims" :key="victim">
                   <span class="victim">
-                    {{ getEntityDisplayName(victim) }}
+                    <TelemetryName :id="victim">{{ getEntityDisplayName(victim) }}</TelemetryName>
                   </span>
                   <span v-if="isEntityNpc(victim)" class="npc-pip">NPC</span>
                   <span v-if="index < event.victims.length - 1" class="operator"> + </span>
@@ -2540,7 +2541,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               <div class="attackers player-info">
                 <span v-for="(attacker, index) in event.killers" :key="attacker" class="player-entry">
                   <span class="player-name">
-                    {{ getEntityDisplayName(attacker) }}
+                    <TelemetryName :id="attacker">{{ getEntityDisplayName(attacker) }}</TelemetryName>
                   </span>
                   <span v-if="isEntityNpc(attacker)" class="npc-pip">NPC</span>
                   <span v-if="index < event.killers.length - 1" class="operator"> + </span>
@@ -2552,7 +2553,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   <span class="player-entry">
                     <!-- Display entity name directly for NPCs, use vehicle logic for ships -->
                     <span class="player-name">
-                      {{ isEntityNpc(victim) ? getEntityDisplayName(victim) : (victim.includes('_') ? getEntityDisplayName(event.vehicleType || victim) : getEntityDisplayName(victim)) }}
+                      <TelemetryName :id="victim">{{ isEntityNpc(victim) ? getEntityDisplayName(victim) : (victim.includes('_') ? getEntityDisplayName(event.vehicleType || victim) : getEntityDisplayName(victim)) }}</TelemetryName>
                     </span>
                     <span v-if="isEntityNpc(victim)" class="npc-pip">NPC</span>
                   </span>

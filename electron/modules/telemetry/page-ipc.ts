@@ -12,6 +12,7 @@ import * as logger from '../logger';
 import { getAccessToken, getAuthStatus } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
+import { openMainView } from '../main-view';
 import { getActiveChannelName } from '../channel-manager';
 import { isGameRunning, unwatchGame, watchGame } from '../game-state';
 import { getTelemetryService, getUserCfgStatus } from './telemetry-manager';
@@ -29,6 +30,8 @@ let people: TelemetryPeople | null = null;
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
 const wired = new Set<number>();
+/** Player to open as soon as the main window's page asks (it may still be loading). null = nobody, or your own. */
+let pending: TelemetryPerson | null = null;
 
 function trusted(e: IpcMainInvokeEvent | IpcMainEvent, withFeed = false): boolean {
   const windows = [getWebContentWindow(), popout, withFeed ? getMainWindow() : null];
@@ -61,6 +64,7 @@ async function refreshCfg(): Promise<void> {
 function getFeed(): TelemetryPageFeed | null {
   const service = getTelemetryService();
   if (!service) return null;
+  if (!feed) service.on('status', tellFeed);
   return (feed ??= new TelemetryPageFeed({
     source: service as unknown as FeedSource,
     channel: () => getActiveChannelName(),
@@ -83,6 +87,18 @@ function getPeople(): TelemetryPeople {
       }
     },
   }));
+}
+
+function asPerson(x: unknown): TelemetryPerson | null {
+  const p = x as Partial<TelemetryPerson> | null;
+  if (!p || typeof p.userId !== 'string' || typeof p.org !== 'string') return null;
+  return { userId: p.userId.slice(0, 64), org: p.org.slice(0, 32), username: String(p.username ?? '').slice(0, 64), ship: '', receivedAt: '' };
+}
+
+/** The feed window shows a live dot on its Telemetry button. */
+function tellFeed(status: string): void {
+  const w = getMainWindow();
+  if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:live-changed', status === 'streaming');
 }
 
 /** Drop everything held for a window when it closes or reloads. */
@@ -126,11 +142,26 @@ export function registerTelemetryPageIpc(): void {
   });
 
   handle('telemetry-page:people', () => getPeople().list(), true);
+  /** From the feed: your own telemetry (null) or a player's. */
+  handle('telemetry-page:open', (_e, p: unknown) => {
+    pending = asPerson(p);
+    const ok = openMainView('telemetry');
+    const w = getWebContentWindow();
+    if (ok && w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', pending);
+    return ok;
+  }, true);
+  handle('telemetry-page:take-pending', () => {
+    const p = pending;
+    pending = null;
+    return p;
+  });
+  handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
+
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {
     const wc = e.sender;
     const id = wire(e);
-    if (!p || typeof p.userId !== 'string' || typeof p.org !== 'string') return getPeople().unwatch(id);
-    const person: TelemetryPerson = { userId: p.userId.slice(0, 64), org: p.org.slice(0, 32), username: String(p.username ?? '').slice(0, 64), ship: '', receivedAt: '' };
+    const person = asPerson(p);
+    if (!person) return getPeople().unwatch(id);
     getPeople().watch(id, person, (f) => !wc.isDestroyed() && wc.send('telemetry-page:person', f));
   });
 
@@ -142,6 +173,9 @@ export function registerTelemetryPageIpc(): void {
     return popout?.isAlwaysOnTop() ?? false;
   });
 }
+
+/** After the service exists: trends are sampled from the first frame, not from the first visit. */
+export const startTelemetryPageFeed = (): void => void getFeed();
 
 /** The page in its own window (second monitor). Remembers size and position; one at a time. */
 export function openTelemetryPopout(): boolean {

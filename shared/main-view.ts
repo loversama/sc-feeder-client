@@ -1,0 +1,81 @@
+/**
+ * The main window's sections and what its content area is doing (pure; shared by main and renderer).
+ *
+ * Telemetry is drawn by the client. Every other section is a page of voidlog.gg in one WebContentsView
+ * that stays alive while you are elsewhere. That view always paints above the window's own page, so it is
+ * shown only when there is really something in it; loading and error states are the window's own.
+ */
+export const WEB_SECTIONS = ['profile', 'leaderboard', 'map', 'events', 'stats', 'profile-settings'] as const;
+export type WebSection = (typeof WEB_SECTIONS)[number];
+export type MainSection = 'telemetry' | WebSection;
+
+export const isWebSection = (s: unknown): s is WebSection => (WEB_SECTIONS as readonly unknown[]).includes(s);
+export const isMainSection = (s: unknown): s is MainSection => s === 'telemetry' || isWebSection(s);
+
+/** `offline` = this PC has no connection; `server` = the website failed; `timeout` = no answer in time. */
+export type WebProblem = 'offline' | 'server' | 'timeout';
+export type WebPhase =
+  | 'idle' // nothing loaded yet
+  | 'loading' // first load: the window shows a skeleton
+  | 'slow' // still loading after a while: say so
+  | 'ready'
+  | 'error';
+
+export type MainViewState = {
+  section: MainSection;
+  web: { phase: WebPhase; problem: WebProblem | null; /** moving to another page while the last one stays on screen */ busy: boolean };
+};
+
+/** Site path of a section. `user` is the signed-in (or last known) name. */
+export function sectionPath(section: WebSection, user: string | null): string {
+  switch (section) {
+    case 'profile':
+      return user ? `/user/${encodeURIComponent(user)}` : '/profile';
+    case 'profile-settings':
+      return '/settings';
+    default:
+      return `/${section}`;
+  }
+}
+
+/** Which tab a page of the site belongs to; null = none in particular (keep the current one). */
+export function sectionOfUrl(url: string): WebSection | null {
+  let path: string;
+  try {
+    path = new URL(url, 'https://voidlog.gg').pathname;
+  } catch {
+    return null;
+  }
+  const first = path.split('/')[1] ?? '';
+  if (first === '' || first === 'user' || first === 'profile') return 'profile';
+  if (first === 'settings') return 'profile-settings';
+  if (first === 'event') return 'events';
+  return isWebSection(first) ? first : null;
+}
+
+/** Only a path on our own site may be opened in the view. */
+export function safeSitePath(p: unknown): string | null {
+  if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || p.includes('\\') || p.length > 500) return null;
+  try {
+    const u = new URL(p, 'https://voidlog.gg');
+    return u.origin === 'https://voidlog.gg' ? u.pathname + u.search : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Chromium net errors that mean "this PC is not connected" rather than "the site is down". */
+const OFFLINE_ERRORS = new Set([-21 /* network changed */, -105 /* name not resolved */, -106 /* disconnected */, -109 /* unreachable */, -137 /* dns */]);
+const ABORTED = -3;
+
+export function problemFromError(code: number, online: boolean): WebProblem | null {
+  if (code === ABORTED || code === 0) return null;
+  if (!online || OFFLINE_ERRORS.has(code)) return 'offline';
+  return code === -7 || code === -118 ? 'timeout' : 'server';
+}
+
+/** A page that did arrive: 5xx means the site (or the proxy in front of it) is down. 4xx is the site's own page. */
+export const problemFromStatus = (status: number): WebProblem | null => (status >= 500 ? 'server' : null);
+
+/** Wait before trying again by itself: 10 s, 20 s, 40 s, then every minute. */
+export const retryDelay = (attempt: number) => Math.min(60_000, 10_000 * 2 ** Math.min(attempt, 5));

@@ -6,6 +6,11 @@ export interface VoidlogTelemetryApi {
   subscribe(visible: boolean): void;
   unsubscribe(): void;
   onFrame(cb: (f: TelemetryPageFrame) => void): () => void;
+  open(person: TelemetryPerson | null): Promise<boolean>;
+  takePending(): Promise<TelemetryPerson | null>;
+  onShow(cb: (person: TelemetryPerson | null) => void): () => void;
+  live(): Promise<boolean>;
+  onLive(cb: (live: boolean) => void): () => void;
   people(): Promise<TelemetryPerson[]>;
   watch(person: TelemetryPerson | null): Promise<void>;
   onPerson(cb: (f: PersonFrame) => void): () => void;

@@ -26,6 +26,7 @@ import { initTelemetry, shutdownTelemetry } from './telemetry/telemetry-manager'
 import { initOverlay, destroyOverlay } from './telemetry/overlay-window';
 import { initPartyOverlay, destroyPartyOverlay } from './overlay/party-overlay-window';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
+import { startTelemetryPageFeed } from './telemetry/page-ipc';
 import { initBodycam, registerBodycamIpc, shutdownBodycam } from './bodycam-manager';
 import { initGameControl, shutdownGameControl } from './telemetry/game-control-manager';
 import {
@@ -386,6 +387,7 @@ async function onReady() {
   try {
     registerTelemetryIpc();
     initTelemetry();
+    startTelemetryPageFeed();
   } catch (error) {
     logger.error(MODULE_NAME, 'Failed to initialise telemetry (continuing without it):', error);
   }

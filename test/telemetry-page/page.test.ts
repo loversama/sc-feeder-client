@@ -1,0 +1,212 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import session from '../telemetry/fixtures/session.json';
+import { TelemetryState } from '../../electron/modules/telemetry/telemetry-state';
+import { TelemetryPageFeed, TREND_MAX, type FeedSource } from '../../electron/modules/telemetry/page-feed';
+import { TelemetryPeople } from '../../electron/modules/telemetry/page-people';
+import { clampToDisplays } from '../../electron/modules/telemetry/page-bounds';
+import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
+import { buildRow, foldEvents, eventView, seatName, shieldFaceColor } from '../../shared/telemetry/live-model';
+import { topViewUrl } from '../../shared/overlay/overlay-format';
+import { pageScale, parseLayout, rowCount, rowHeight, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
+import { autoView, builtInLayout, LEGEND, VIEW_IDS } from '../../src/telemetry/layout/views';
+import type { PersonFrame, TelemetryPageFrame } from '../../shared/telemetry/page-types';
+
+const frames = expandSession(session as unknown as SessionFixture);
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+function fakeService() {
+  const em = new EventEmitter();
+  const state = new TelemetryState();
+  const src = Object.assign(em, { status: 'streaming', state, recentEvents: [] as any[] }) as unknown as FeedSource & EventEmitter;
+  return { src, state, frame: (f: any, now: number) => { for (const e of state.applyFrame(f, now)) { (src.recentEvents as any[]).unshift(e); em.emit('event', e); } em.emit('frame', f); } };
+}
+
+test('fixture: plays back, holds no real name, id or clock', () => {
+  assert.ok(frames.length > 200);
+  const all = JSON.stringify(session);
+  assert.ok(!/player_name|contract|shard/i.test(all));
+  assert.ok(!/_\d{6,}/.test(all.replace(/_7000000000\d\d\b/g, '')), 'entity ids are replaced');
+  assert.ok(!/\b1[67]\d{11}\b/.test(all), 'no epoch clock');
+  const flying = frames.find((f) => f.frame.vehicle?.state?.flight?.instruments?.speed > 100)!;
+  const row = buildRow({ userId: 'me', clientId: '', snapshot: flying.frame, capturedAt: '', receivedAt: new Date().toISOString() }, { now: Date.now(), events: [] });
+  assert.equal(row.ship?.name, 'Syulen');
+  assert.ok(row.ship!.speed! > 100);
+});
+
+test('feed: nothing runs while nobody is looking, a visible window gets everything at once', async () => {
+  const s = fakeService();
+  const feed = new TelemetryPageFeed({ source: s.src, intervalMs: 20 });
+  s.frame(frames.at(-1)!.frame, Date.now());
+  assert.equal(feed.running, false);
+  const got: TelemetryPageFrame[] = [];
+  feed.subscribe(1, (f) => got.push(f), false);
+  assert.equal(feed.running, false, 'a hidden window starts no timer');
+  await sleep(60);
+  assert.equal(got.length, 0);
+  feed.subscribe(1, (f) => got.push(f), true);
+  assert.equal(got.length, 1, 'sent immediately');
+  assert.ok(got[0].snapshot.actor && got[0].events && got[0].trend);
+  feed.subscribe(1, (f) => got.push(f), false);
+  assert.equal(feed.running, false);
+  feed.stop();
+});
+
+test('feed: 20 game frames a second become at most one update per interval; events only when they change', async () => {
+  const s = fakeService();
+  const feed = new TelemetryPageFeed({ source: s.src, intervalMs: 50 });
+  const got: TelemetryPageFrame[] = [];
+  s.frame(frames.at(-1)!.frame, Date.now());
+  feed.subscribe(1, (f) => got.push(f), true);
+  const end = Date.now() + 500;
+  while (Date.now() < end) {
+    s.frame(frames.at(-1)!.frame, Date.now());
+    await sleep(5);
+  }
+  assert.ok(got.length >= 5 && got.length <= 12, `${got.length} updates`);
+  assert.ok(got.slice(1).every((f) => !f.events), 'unchanged events are not sent again');
+  const n = got.length;
+  await sleep(200);
+  assert.ok(got.length - n <= 1, 'quiet game, quiet page');
+  feed.stop();
+});
+
+test('feed: only known sections reach the page', () => {
+  const s = fakeService();
+  const feed = new TelemetryPageFeed({ source: s.src });
+  s.frame({ ...frames.at(-1)!.frame, force_feedback: { gunfire: 1 }, something_new: { secret: 1 } }, Date.now());
+  assert.deepEqual(Object.keys(feed.snapshot().snapshot).filter((k) => !['actor', 'vehicle', 'weapons'].includes(k)), []);
+  feed.stop();
+});
+
+test('feed: a stale ship drops out instead of freezing on screen', () => {
+  const s = fakeService();
+  let now = 1_000_000;
+  const feed = new TelemetryPageFeed({ source: s.src, now: () => now });
+  s.frame(frames.find((f) => f.frame.vehicle)!.frame, now);
+  assert.ok(feed.snapshot().snapshot.vehicle);
+  now += 3500;
+  assert.equal(feed.snapshot().snapshot.vehicle, undefined);
+  feed.stop();
+});
+
+test('trends: capped, peaks exact', () => {
+  const s = fakeService();
+  const feed = new TelemetryPageFeed({ source: s.src });
+  const f = structuredClone(frames.find((x) => x.frame.vehicle?.state?.flight)!.frame);
+  for (let i = 0; i < TREND_MAX + 50; i++) {
+    f.vehicle.state.flight.instruments.speed = i === TREND_MAX ? 9999 : 10;
+    s.frame(f, i * 1000 + 1);
+    feed.sample(i * 1000 + 1);
+  }
+  assert.equal(feed.trend.length, TREND_MAX);
+  assert.equal(Math.max(...feed.trend.map((t) => t[1] ?? 0)), 9999);
+  feed.stop();
+});
+
+// --- other players -------------------------------------------------------------------------------------
+const live = (userId: string, username: string) => ({ userId, username, clientId: 'c', snapshot: { vehicle: { state: { class_name: 'DRAK_Cutlass_Black' } } }, capturedAt: new Date().toISOString(), receivedAt: new Date().toISOString() });
+
+test('people: only who the server returns, never yourself, cached; nothing is asked when signed out', async () => {
+  const asked: string[] = [];
+  let signedIn = true;
+  const p = new TelemetryPeople({
+    isSignedIn: () => signedIn,
+    selfId: () => 'me',
+    get: async (path) => {
+      asked.push(path);
+      if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: [{ tag: 'AAA' }, { tag: 'BBB' }] } };
+      if (path.endsWith('/AAA')) return { status: 200, body: { players: [live('me', 'Self'), live('u1', 'PilotOne')] } };
+      return { status: 403, body: null };
+    },
+  });
+  const list = await p.list();
+  assert.deepEqual(list.map((x) => [x.userId, x.org, x.ship]), [['u1', 'AAA', 'Cutlass Black']]);
+  const n = asked.length;
+  await p.list();
+  assert.equal(asked.length, n, 'cached');
+  signedIn = false;
+  assert.deepEqual(await p.list(), []);
+  assert.equal(asked.length, n);
+});
+
+test('people: watching reports why there is nothing to see, and stops when told', async () => {
+  let res: any = { status: 403, body: null };
+  let calls = 0;
+  const p = new TelemetryPeople({ isSignedIn: () => true, selfId: () => 'me', get: async () => (calls++, res) });
+  const who = { userId: 'u1', username: 'PilotOne', org: 'AAA', ship: '', receivedAt: '' };
+  const first = () => new Promise<PersonFrame>((r) => p.watch(1, who, r));
+  assert.deepEqual([(await first()) as any].map((f) => f.reason), ['no-access']);
+  res = null;
+  assert.equal(((await first()) as any).reason, 'offline');
+  res = { status: 200, body: { players: [] } };
+  assert.equal(((await first()) as any).reason, 'not-live');
+  res = { status: 200, body: { players: [live('u1', 'PilotOne'), live('u2', 'Other')], timeline: [{ userId: 'u2', id: 'x', type: 't', at: '', summary: '' }] } };
+  const ok = (await first()) as any;
+  assert.equal(ok.live.userId, 'u1');
+  assert.deepEqual(ok.events, [], "someone else's events are not mixed in");
+  p.unwatch(1);
+  const n = calls;
+  await sleep(30);
+  assert.equal(calls, n);
+});
+
+// --- layout ---------------------------------------------------------------------------------------------
+test('built-in layouts: every view at every size has known widgets, fits its columns and leaves no hole', () => {
+  for (const v of VIEW_IDS)
+    for (const s of SIZE_ORDER) {
+      const items = builtInLayout(v, s);
+      const cells = new Set<string>();
+      for (const i of items) {
+        assert.ok(Object.values(LEGEND).includes(i.id));
+        assert.ok(i.x >= 0 && i.x + i.w <= SIZES[s].cols, `${v}/${s}/${i.id} fits`);
+        for (let x = i.x; x < i.x + i.w; x++) for (let y = i.y; y < i.y + i.h; y++) {
+          assert.ok(!cells.has(`${x},${y}`), `${v}/${s} overlap at ${x},${y}`);
+          cells.add(`${x},${y}`);
+        }
+      }
+      assert.equal(cells.size, SIZES[s].cols * rowCount(items), `${v}/${s} has a hole`);
+    }
+});
+test('parseLayout refuses shapes that are not rectangles and unknown letters', () => {
+  assert.throws(() => parseLayout(['AA', 'AB'], { A: 'a', B: 'b' }));
+  assert.throws(() => parseLayout(['Z'], { A: 'a' }));
+});
+test('rows fill the window, and stop shrinking where they would get unreadable', () => {
+  assert.equal(rowHeight(10, 1000 + 9 * 8, 8, 25), 100);
+  assert.equal(rowHeight(10, 100, 8, 25), 25);
+  assert.deepEqual([420, 700, 1280, 1920, 2560, 3440].map(sizeClass), ['narrow', 'small', 'medium', 'large', 'large', 'ultra']);
+  assert.deepEqual([pageScale(1920, 1080), pageScale(2560, 1440), pageScale(3440, 1440), pageScale(2560, 1080), pageScale(3840, 2160)], [1, 1.2, 1.2, 1, 1.6]);
+});
+test('Auto follows the player', () => {
+  assert.equal(autoView({ inShip: false, role: '' }), 'foot');
+  assert.equal(autoView({ inShip: true, role: 'Pilot' }), 'pilot');
+  assert.equal(autoView({ inShip: true, role: 'Gunner' }), 'crew');
+});
+
+// --- wording and small maths -------------------------------------------------------------------------------
+test('timeline: repeats fold, game constants do not show', () => {
+  const ev = (type: string, summary: string, data?: any, i = Math.random()) => eventView({ id: String(i), type, at: new Date().toISOString(), summary, userId: 'me', data });
+  const folded = foldEvents([ev('annunciator_warning', 'Warning light: THR'), ev('annunciator_warning', 'Warning light: THR'), ev('landed', 'Landed')]);
+  assert.deepEqual(folded.map((f) => f.times), [2, 1]);
+  assert.equal(ev('master_mode_changed', 'Master mode NAVIGATION', { to: 'NAVIGATION' }).text, 'Switched to NAV');
+  assert.equal(ev('crew_role_changed', 'Crew role PILOT → CREW', { to: 'CREW' }).text, 'Now crew');
+  assert.equal(seatName('AEGS_Idris_Seat_Engineer_700000000009', 'AEGS_Idris_P'), 'Engineer');
+});
+test('shield colours step through the fixed warning colours', () => {
+  assert.equal(shieldFaceColor(90), 'var(--tl-acc)');
+  assert.equal(shieldFaceColor(50), 'var(--tl-warn)');
+  assert.equal(shieldFaceColor(5), 'var(--tl-bad)');
+});
+test('ship picture found for ships FleetYards lists as reworked', () => {
+  assert.ok(topViewUrl('RSI_Constellation_Andromeda'));
+  assert.equal(topViewUrl('NOPE_Nothing'), null);
+});
+test('pop-out position: kept when reachable, dropped when its monitor is gone', () => {
+  const one = [{ x: 0, y: 0, width: 1920, height: 1040 }];
+  const saved = { x: 2000, y: 100, width: 900, height: 700 };
+  assert.equal(clampToDisplays(saved, one), undefined);
+  assert.deepEqual(clampToDisplays(saved, [...one, { x: 1920, y: 0, width: 2560, height: 1400 }]), saved);
+  assert.equal(clampToDisplays(undefined, one), undefined);
+});

@@ -52,7 +52,7 @@ const showPctSign = computed(() => props.value === undefined && props.pct !== nu
 svg { display: block; width: 100%; height: 100%; }
 .trk { fill: none; stroke: var(--tl-track); stroke-width: 6; }
 .t-na .trk { stroke-dasharray: 2 4; }
-.lit { fill: none; stroke: var(--r-col); stroke-width: 6; transition: stroke-dasharray 0.3s linear; }
+.lit { fill: none; stroke: var(--r-col); stroke-width: 6; }
 .mid { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1; }
 .mid b { font-size: max(13px, 27cqw); font-weight: 700; color: var(--tl-strong); letter-spacing: -0.01em; }
 .t-bad .mid b { color: var(--tl-bad); }

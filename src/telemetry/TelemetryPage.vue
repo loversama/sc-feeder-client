@@ -156,6 +156,9 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 </template>
 
 <style scoped>
+/* Own window: the bar is the title bar, with room for the window buttons. */
+.standalone .bar { margin-right: 146px; -webkit-app-region: drag; }
+.standalone .right > * { -webkit-app-region: no-drag; }
 .tl-frame { height: 100%; min-height: 0; overflow: hidden; }
 .tlp { container: page / inline-size; height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .bar, .mid, .tick { margin-inline: 8px; }

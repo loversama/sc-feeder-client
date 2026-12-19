@@ -228,7 +228,7 @@ const ariaLabel = computed(() => {
 .scope.critical { --holo: var(--tl-bad); --holo-hi: color-mix(in srgb, var(--tl-bad) 50%, #fff); }
 .layer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .still { will-change: transform; }
-.compass { will-change: transform; transition: transform 0.22s linear; }
+.compass { will-change: transform; transition: transform 0.2s steps(3, end); }
 .f-body { flood-color: var(--holo); }
 .f-line { flood-color: var(--holo-hi); }
 
@@ -243,8 +243,8 @@ const ariaLabel = computed(() => {
 .lubber { fill: var(--tl-strong); stroke: var(--tl-bg); stroke-width: 1.4; paint-order: stroke; }
 
 /* Compass letters: each sits on an arm turned about the centre and is turned back to stay upright. */
-.arm { position: absolute; left: 50%; top: 0; width: 0; height: 100%; will-change: transform; transition: transform 0.22s linear; pointer-events: none; }
-.arm b { position: absolute; left: -1em; top: 0.1cqw; width: 2em; height: 2em; display: grid; place-items: center; font-size: max(10px, 4.2cqw); line-height: 1; font-weight: 800; color: var(--tl-dim); transition: transform 0.22s linear; }
+.arm { position: absolute; left: 50%; top: 0; width: 0; height: 100%; will-change: transform; transition: transform 0.2s steps(3, end); pointer-events: none; }
+.arm b { position: absolute; left: -1em; top: 0.1cqw; width: 2em; height: 2em; display: grid; place-items: center; font-size: max(10px, 4.2cqw); line-height: 1; font-weight: 800; color: var(--tl-dim); transition: transform 0.2s steps(3, end); }
 .arm b.north { color: var(--tl-strong); }
 .compact .arm b { font-size: 7cqw; top: -1cqw; }
 
@@ -253,7 +253,7 @@ const ariaLabel = computed(() => {
 /* too small to read: the flight widget has the number */
 @container (max-width: 250px) { .hdg, .labels { display: none; } }
 
-.face { fill: none; stroke-width: 6; stroke-linecap: butt; transition: stroke 0.3s; }
+.face { fill: none; stroke-width: 6; stroke-linecap: butt; }
 .compact .face { stroke-width: 9; }
 .compact .bezel { stroke-width: 1.6; }
 

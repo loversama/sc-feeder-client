@@ -51,7 +51,7 @@
 
 /* segmented bar */
 .tl-bar { --bar: var(--tl-acc); position: relative; height: 7px; min-width: 0; background: var(--tl-track); -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
-.tl-bar i { display: block; height: 100%; width: 100%; background: var(--bar); transform-origin: 0 50%; transition: transform 0.3s linear, background-color 0.3s; }
+.tl-bar i { display: block; height: 100%; width: 100%; background: var(--bar); transform-origin: 0 50%;  }
 .tl-bar.warn { --bar: var(--tl-warn); }
 .tl-bar.bad { --bar: var(--tl-bad); background: color-mix(in srgb, var(--tl-bad) 22%, transparent); }
 
