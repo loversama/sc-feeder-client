@@ -124,6 +124,7 @@ const second = await inUse('second run');
 if (process.env.END_LOGINS) {
   await new Promise((r) => spawn('bash', ['-c', process.env.END_LOGINS], { stdio: 'inherit' }).once('exit', r));
   await until('the app notices', async () => (await second.feed.run(`window.logMonitorApi.authGetStatus()`)).loginLost, LIFE_S * 3000);
+  if (process.env.SHOT) fs.writeFileSync(process.env.SHOT, Buffer.from((await second.feed.send('Page.captureScreenshot')).data, 'base64'));
   check('a login the server has ended is said out loud', /You're signed out/.test(await second.feed.run(`document.body.innerText`)));
 }
 await quit();
