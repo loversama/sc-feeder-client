@@ -706,6 +706,8 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   },
   /** Open the page in the main window: yours (null) or a player's. */
   open: (person: unknown) => ipcRenderer.invoke('telemetry-page:open', person ?? null),
+  /** Show a place of your own telemetry on the map. */
+  openPlace: (id: string) => ipcRenderer.invoke('telemetry-page:place', id),
   takePending: () => ipcRenderer.invoke('telemetry-page:take-pending'),
   onShow: (cb: (person: unknown) => void) => {
     const l = (_e: IpcRendererEvent, p: unknown) => cb(p);

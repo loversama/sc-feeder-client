@@ -11,7 +11,8 @@ import * as logger from '../logger';
 import { getAccessToken, getAuthStatus } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
-import { openMainView } from '../main-view';
+import { openMainView, openOwnPlace } from '../main-view';
+import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
 import { isGameRunning, unwatchGame, watchGame } from '../game-state';
@@ -161,6 +162,11 @@ export function registerTelemetryPageIpc(): void {
   handle('telemetry-page:open', (_e, p: unknown) => {
     return openTelemetry(asPerson(p));
   }, true);
+  /** A place name on the page was clicked: its id, never an address. */
+  handle('telemetry-page:place', (_e, id: unknown) => {
+    const link = placeLink(id);
+    return link ? openOwnPlace(link) : false;
+  });
   handle('telemetry-page:take-pending', (e) => {
     if (popout && e.sender.id === popout.webContents.id) return savedPerson('telemetry');
     listening.add(wire(e));

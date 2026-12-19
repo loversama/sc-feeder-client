@@ -51,10 +51,10 @@ export function tripText(t: Trip, spool: number, calibration: number): { title: 
 }
 
 /** The place you are at, and the trail leading to it. */
-export function placeText(w: Where): { here: string; trail: string[] } {
+export function placeText(w: Where): { here: string; trail: string[]; id?: string } {
   // "Stanton System > Stanton" says the same thing twice.
   const names = w.path.map((p) => p.name);
   const path = names.filter((p, i) => !(i > 0 && names[i - 1] === `${p} System`));
   if (path.length <= 1) return { here: path.length ? 'Open space' : 'Unknown place', trail: path };
-  return { here: path[path.length - 1], trail: path.slice(0, -1) };
+  return { here: path[path.length - 1], trail: path.slice(0, -1), id: w.path[w.path.length - 1].id };
 }

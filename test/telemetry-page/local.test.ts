@@ -65,7 +65,7 @@ test('wording', () => {
   assert.deepEqual(farText(4_343_552_217), ['4.34', 'million km']);
   assert.deepEqual([etaText(31.7), etaText(3725), etaText(null), etaText(-2)], ['0:32', '1:02:05', '—', '0:00']);
   assert.equal(lightText(2.7e8), '0.90 c');
-  assert.deepEqual(placeText({ path: ['Stanton System', 'Stanton', 'microTech', 'New Babbage'].map((name) => ({ id: name, name })), law: '', armistice: false }), { here: 'New Babbage', trail: ['Stanton System', 'microTech'] });
+  assert.deepEqual(placeText({ path: ['Stanton System', 'Stanton', 'microTech', 'New Babbage'].map((name) => ({ id: name, name })), law: '', armistice: false }), { id: 'New Babbage', here: 'New Babbage', trail: ['Stanton System', 'microTech'] });
   assert.equal(placeText({ path: [{ id: 's', name: 'Stanton System' }], law: '', armistice: false }).here, 'Open space');
 });
 

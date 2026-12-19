@@ -7,6 +7,7 @@
 import { computed } from 'vue';
 import { clockTime } from '../../../shared/telemetry/live-model';
 import type { Trip } from '../../../shared/telemetry/trip';
+import PlaceName from './PlaceName.vue';
 import { etaText, farText, lightText, tripText } from '../widgets/local-format';
 
 const props = defineProps<{ trip: Trip; now: number; spool: number; calibration: number; big?: boolean }>();
@@ -35,9 +36,9 @@ const arrives = computed(() => (props.trip.eta !== null ? clockTime(props.now + 
     <div v-else-if="big" class="say"><b class="tl-v">{{ text.title }}</b><span v-if="text.hint">{{ text.hint }}</span></div>
 
     <div class="row">
-      <span class="from">{{ trip.joined ? '' : (trip.origin?.name ?? '') }}</span>
+      <span class="from"><PlaceName v-if="!trip.joined && trip.origin" :id="trip.origin.id" :name="trip.origin.name" /></span>
       <span v-if="!big" class="mid">{{ moving ? `${etaText(trip.eta)}${trip.distance ? `, ${far.join(' ')}` : ''}` : text.short }}</span>
-      <span class="to">{{ text.to }}</span>
+      <span class="to"><PlaceName v-if="trip.target && text.to" :id="trip.target.id" :name="text.to" /><template v-else>{{ text.to }}</template></span>
     </div>
     <div class="way" role="img" :aria-label="text.spoken">
       <div class="track"><i /></div>

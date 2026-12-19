@@ -2,6 +2,7 @@
 /** Where you are, whose law applies, and whether weapons are locked there. */
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
+import PlaceName from '../parts/PlaceName.vue';
 import NeedsOwnGame from '../parts/NeedsOwnGame.vue';
 import { placeText } from './local-format';
 import { useTelemetry } from '../useTelemetry';
@@ -17,7 +18,7 @@ const crime = computed(() => local.value?.crime ?? 0);
     <div v-if="where && place" class="lw">
       <div class="here">
         <span v-if="place.trail.length" class="trail">{{ place.trail.join(' / ') }}</span>
-        <b class="tl-v">{{ place.here }}</b>
+        <b class="tl-v"><PlaceName :id="place.id" :name="place.here" /></b>
       </div>
       <div class="facts">
         <div><span class="tl-k">Law</span><b class="tl-v" :title="where.law">{{ where.law || 'None' }}</b></div>
