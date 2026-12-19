@@ -69,7 +69,7 @@ function describe(e: KillEvent): FeedRow {
       const to = named(x.to) ?? named(e.destination) ?? named(x.destination);
       const from = named(x.from);
       const took = formatDuration(num(x.durationSec) ?? num(x.tripDurationSec));
-      if (x.phase === 'arrived') return row('quantum', to ? `Arrived at ${to}` : 'Quantum travel complete', join(from && `From ${from}`, took && `${took} trip`) || 'You have arrived');
+      if (x.phase === 'arrived') return row('quantum', to ? `Arrived at ${to}` : 'Quantum travel complete', join(from && `From ${from}`, took && `${took} trip`) || 'Arrived');
       if (x.phase === 'obstructed') return row('quantum', to ? `Route to ${to} blocked` : 'Quantum route blocked', 'Something is in the way', { tone: 'bad' });
       const fuel = num(x.fuel) ?? num(x.fuelEstimate);
       return row('quantum', to ? `Course set for ${to}` : 'Quantum course set', join(from && `From ${from}`, fuel ? `${Math.round(fuel).toLocaleString('en-US')} fuel` : undefined) || 'Route planned');
@@ -95,13 +95,13 @@ function describe(e: KillEvent): FeedRow {
     }
     case 'hangar': {
       if (x.action === 'queued') return row('hangar', 'Hangar queue', 'Waiting for a hangar');
-      if (x.action === 'retrieved' || x.action === 'ship_retrieved') return row('hangar', 'Ship delivered', str(x.hangar) ? `To your ${x.hangar}` : 'To your hangar');
+      if (x.action === 'retrieved' || x.action === 'ship_retrieved') return row('hangar', 'Ship delivered', str(x.hangar) ? `To the ${x.hangar}` : 'To the hangar');
       if (x.action === 'refuel_accepted') return row('hangar', 'Refuel', 'Request accepted');
       return row('hangar', 'Hangar doors', 'Air traffic control cleared your request');
     }
     case 'medical': return row('medical', 'Medical bed', 'Healed', { tone: 'good' });
     case 'incapacitated': return row('downed', 'You are down', 'Incapacitated, waiting for a medic', { tone: 'bad' });
-    case 'emergency_services': return row('rescue', 'Emergency services', 'On their way to you');
+    case 'emergency_services': return row('rescue', 'Emergency services', 'On the way');
     case 'loadout': {
       const n = num(x.items) ?? 0;
       return row('loadout', 'Gear changed', n ? `${n} ${n === 1 ? 'item' : 'items'} attached` : '');
