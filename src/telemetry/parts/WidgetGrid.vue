@@ -2,11 +2,12 @@
 /** Places widgets on the grid and stretches the rows so the layout fills the space it is given. */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { WIDGETS } from '../widgets/registry';
-import { rowCount, rowHeight, SIZES, sizeClass, type LayoutItem, type SizeClass } from '../layout/grid';
+import { rowCount, rowHeight, shrinkEmpty, SIZES, sizeClass, type LayoutItem, type SizeClass } from '../layout/grid';
 
-const props = defineProps<{ layout: (size: SizeClass) => LayoutItem[] }>();
+const props = defineProps<{ layout: (size: SizeClass) => LayoutItem[]; empty?: ReadonlySet<string> }>();
 
 const GAP = 8;
+const NONE: ReadonlySet<string> = new Set();
 const host = ref<HTMLElement | null>(null);
 const box = ref({ w: 0, h: 0 });
 let ro: ResizeObserver | undefined;
@@ -18,8 +19,8 @@ onMounted(() => {
 });
 onBeforeUnmount(() => ro?.disconnect());
 
-const size = computed(() => sizeClass(box.value.w));
-const items = computed(() => (box.value.w ? props.layout(size.value).filter((i) => WIDGETS[i.id]) : []));
+const size = computed(() => sizeClass(box.value.w, box.value.h));
+const items = computed(() => (box.value.w ? shrinkEmpty(props.layout(size.value).filter((i) => WIDGETS[i.id]), props.empty ?? NONE, SIZES[size.value].cols) : []));
 const row = computed(() => rowHeight(rowCount(items.value), box.value.h, GAP, SIZES[size.value].minRow));
 const style = computed(() => ({ gridTemplateColumns: `repeat(${SIZES[size.value].cols}, minmax(0, 1fr))`, gridAutoRows: `${row.value}px`, gap: `${GAP}px` }));
 const place = (i: LayoutItem) => ({ gridColumn: `${i.x + 1} / span ${i.w}`, gridRow: `${i.y + 1} / span ${i.h}` });

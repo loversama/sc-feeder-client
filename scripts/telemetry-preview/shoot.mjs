@@ -2,7 +2,7 @@
  * Screenshots of the preview build, one at a time, CPU only:
  *   node scripts/telemetry-preview/shoot.mjs <previewDir> <outDir> scene[:view]@WxH ...
  * Needs a Chromium: CHROME_PATH, or google-chrome on the PATH.
- * Also reports anything clipped or overflowing inside a widget.
+ * Also reports anything clipped, overflowing or wasting a lot of height inside a widget.
  */
 import { createServer } from 'node:http';
 import { spawn } from 'node:child_process';
@@ -48,7 +48,7 @@ await cdp('Runtime.enable');
 await cdp('Page.enable');
 fs.mkdirSync(out, { recursive: true });
 
-/** Text cut off, or content past its panel (scrolling lists excepted). */
+/** Text cut off, large empty bands, or content past its panel (scrolling lists excepted). */
 const CHECK = `(() => { const bad = [];
   for (const p of document.querySelectorAll('.tl-panel')) { const name = p.getAttribute('aria-label'); const box = p.getBoundingClientRect();
     for (const e of p.querySelectorAll('.w *')) { const s = getComputedStyle(e); if (s.display === 'none' || !e.getClientRects().length || e.closest('svg')) continue;
@@ -58,6 +58,11 @@ const CHECK = `(() => { const bad = [];
       const pr = e.parentElement.getBoundingClientRect();
       if (s.whiteSpace === 'nowrap' && (r.right > pr.right + 3 || e.scrollWidth > e.clientWidth + 3 && s.display !== 'inline') && s.overflow === 'visible' && e.textContent.trim()) bad.push(name + ': spills "' + e.textContent.trim().slice(0, 24) + '"');
       if (e.children.length === 0 && e.scrollWidth > e.clientWidth + 1 && s.overflow !== 'visible' && e.clientWidth) bad.push(name + ': cut "' + e.textContent.trim().slice(0, 30) + '"'); } }
+  /* wasted space: the tallest band of a panel with nothing in it */
+  for (const p of document.querySelectorAll('.tl-panel')) { const w = p.querySelector('.w'); if (!w) continue; const box = w.getBoundingClientRect(); if (box.height < 60 || box.top > innerHeight) continue;
+    const spans = [...w.querySelectorAll('*')].filter((e) => { const s = getComputedStyle(e); return e.getClientRects().length && s.visibility !== 'hidden' && (e.tagName === 'svg' || e.classList.contains('tl-bar') || (e.children.length === 0 && e.textContent.trim()) || e.classList.contains('lamp') || e.classList.contains('gun')); }).map((e) => { const r = e.getBoundingClientRect(); return [Math.max(r.top, box.top), Math.min(r.bottom, box.bottom)]; }).filter(([a, b]) => b > a).sort((a, b) => a[0] - b[0]);
+    let at = box.top, gap = 0; for (const [a, b] of spans) { gap = Math.max(gap, a - at); at = Math.max(at, b); } gap = Math.max(gap, box.bottom - at);
+    if (gap > 110 && gap / box.height > 0.34) bad.push(p.getAttribute('aria-label') + ': ' + Math.round(gap) + ' px (' + Math.round(gap / box.height * 100) + '%) empty'); }
   return [...new Set(bad)].slice(0, 14); })()`;
 
 for (const shot of shots) {

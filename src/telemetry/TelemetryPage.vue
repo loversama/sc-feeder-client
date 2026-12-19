@@ -9,7 +9,7 @@ import { agoText, clockTime, duration, eventView, foldEvents, IC, isNoiseEvent }
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import { provideTelemetry } from './useTelemetry';
 import { autoView, builtInLayout, VIEW_IDS, VIEWS, type ViewId } from './layout/views';
-import { pageScale, type SizeClass } from './layout/grid';
+import { isPortrait, pageScale, type SizeClass } from './layout/grid';
 import WidgetGrid from './parts/WidgetGrid.vue';
 import StandbyPanel from './parts/StandbyPanel.vue';
 import DownBanner from './parts/DownBanner.vue';
@@ -80,13 +80,26 @@ const link = computed(() => {
   if (s === 'warn') return { cls: 'warn', label: 'Weak signal' };
   return { cls: 'ok', label: own.value ? 'Live' : 'Live, shared' };
 });
+/** Widgets with nothing to show: they give their room to the others where they can. */
+const empty = computed(() => {
+  const out = new Set<string>();
+  if (!ticker.value.length) out.add('timeline');
+  if (ship.value && !ship.value.weapons.length) out.add('weapons');
+  return out;
+});
 const ticker = computed(() => foldEvents(events.value.filter((e) => !isNoiseEvent(e)).slice(0, 30).map(eventView)).slice(0, 12));
 
 // --- scale on big monitors ----------------------------------------------------------------------------
 const frameEl = ref<HTMLElement | null>(null);
 const zoom = ref(1);
+const portrait = ref(false);
 let ro: ResizeObserver | undefined;
-const rescale = () => frameEl.value && (zoom.value = pageScale(frameEl.value.clientWidth, frameEl.value.clientHeight));
+const rescale = () => {
+  if (!frameEl.value?.clientWidth) return; // hidden: keep the shape it had
+  const { clientWidth: w, clientHeight: h } = frameEl.value;
+  zoom.value = pageScale(w, h);
+  portrait.value = isPortrait(w, h);
+};
 onMounted(() => {
   rescale();
   ro = new ResizeObserver(rescale);
@@ -117,7 +130,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
 <template>
   <div ref="frameEl" class="tl-frame">
-  <div class="tl tlp" :class="{ standalone }" :style="zoom === 1 ? undefined : { zoom }">
+  <div class="tl tlp" :class="{ standalone, portrait }" :style="zoom === 1 ? undefined : { zoom }">
     <header class="bar">
       <div class="chip" :class="chip.cls"><svg class="tl-ic" viewBox="0 0 24 24"><path :d="chip.icon" /></svg><span>{{ chip.label }}</span></div>
       <div class="id"><b>{{ title }}</b><span v-if="sub">{{ sub }}</span></div>
@@ -139,7 +152,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
       <main class="main">
         <template v-if="state === 'live'">
           <DownBanner v-if="row.condition !== 'ok'" />
-          <WidgetGrid :layout="layout" />
+          <WidgetGrid :layout="layout" :empty="empty" />
         </template>
         <StandbyPanel v-else />
       </main>
@@ -202,7 +215,13 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
 @container page (max-width: 1099px) { .cell.opt { display: none; } }
 @container page (max-width: 820px) { .cells { display: none; } }
+/* Tall window: width is what is scarce, so the views run along the top. */
+.portrait .mid { flex-direction: column; }
+.portrait .rail { width: auto; flex-direction: row; padding: 3px; }
+.portrait .rail button { flex: 1 0 auto; flex-direction: row; justify-content: center; gap: 8px; padding: 8px 6px; font-size: 13px; }
+.portrait .rail button.now { box-shadow: inset 0 -2px 0 var(--tl-acc); }
 @container page (max-width: 639px) {
+  .portrait .rail button { flex-direction: column; gap: 2px; padding: 6px 6px 5px; font-size: 11px; }
   .mid { flex-direction: column; }
   .rail { width: auto; flex-direction: row; padding: 3px; }
   .rail button { flex: 1 0 auto; flex-direction: column; padding: 6px 6px 5px; gap: 2px; }

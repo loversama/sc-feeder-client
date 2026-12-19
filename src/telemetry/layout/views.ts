@@ -27,6 +27,8 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
     small: [...r('SSSSSFFFFFFF', 4), ...r('HHHHHYYYYYYY', 2), ...r('UUUUUVVVVVVV', 2), ...r('WWWWWTTTTTTT', 3)],
     medium: [...r('SSSSFFFFFTTT', 3), 'SSSSYYYYYTTT', 'SSSSYYYYYWWW', ...r('HHHHUUUUUWWW', 2), ...r('VVVVVVVVPPPP', 2)],
     large: [...r('SSSSSSFFFFFFTTTT', 3), 'SSSSSSYYYYYYTTTT', 'SSSSSSYYYYYYWWWW', ...r('HHHHHHUUUUUUWWWW', 2), ...r('VVVVVVRRRRRRPPPP', 2)],
+    tall: [...r('SSSSSSSSSSSS', 4), ...r('FFFFFFFFFFFF', 3), ...r('YYYYYYYYYYYY', 2), ...r('UUUUUUVVVVVV', 2), ...r('WWWWWWPPPPPP', 2), ...r('TTTTTTTTTTTT', 3)],
+    tower: [...r('SSSSSSSSSSSS', 5), ...r('FFFFFFFFFFFF', 3), ...r('YYYYYYYYYYYY', 2), ...r('UUUUUUVVVVVV', 2), ...r('WWWWWWPPPPPP', 2), ...r('AAAAAARRRRRR', 3), ...r('TTTTTTTTTTTT', 4)],
     ultra: [...r('SSSSSSSFFFFFFFFWWWWTTTTT', 2), ...r('SSSSSSSFFFFFFFFPPPPTTTTT', 2), 'SSSSSSSYYYYYYYYPPPPTTTTT', 'HHHHHHHYYYYYYYYAAAARRRRR', 'HHHHHHHUUUUUUUUAAAARRRRR', 'VVVVVVVVVVVVVVVAAAARRRRR'],
   },
   crew: {
@@ -34,6 +36,8 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
     small: [...r('SSSSSPPPPPPP', 3), 'SSSSSYYYYYYY', 'HHHHHYYYYYYY', 'HHHHHVVVVVVV', 'CCCCCVVVVVVV', ...r('CCCCCTTTTTTT', 2), ...r('WWWWWTTTTTTT', 2)],
     medium: [...r('SSSSPPPPPTTT', 3), ...r('SSSSYYYYYTTT', 2), ...r('HHHHWWWWWCCC', 2), ...r('VVVVVVVVVCCC', 2)],
     large: [...r('SSSSSSPPPPPPTTTT', 3), ...r('SSSSSSYYYYYYTTTT', 2), ...r('HHHHHHWWWWWWCCCC', 2), ...r('VVVVVVVVVVVVCCCC', 2)],
+    tall: [...r('SSSSSSSSSSSS', 4), ...r('PPPPPPPPPPPP', 2), ...r('YYYYYYYYYYYY', 2), ...r('CCCCCCVVVVVV', 3), ...r('WWWWWWWWWWWW', 2), ...r('TTTTTTTTTTTT', 3)],
+    tower: [...r('SSSSSSSSSSSS', 5), ...r('PPPPPPPPPPPP', 2), ...r('YYYYYYYYYYYY', 2), ...r('CCCCCCVVVVVV', 4), ...r('WWWWWWRRRRRR', 3), ...r('TTTTTTTTTTTT', 5)],
     ultra: [...r('SSSSSSSPPPPPPPPWWWWTTTTT', 3), ...r('SSSSSSSYYYYYYYYCCCCTTTTT', 2), 'HHHHHHHUUUUUUUUCCCCRRRRR', 'HHHHHHHVVVVVVVVVVVVRRRRR', 'HHHHHHHVVVVVVVVVVVVRRRRR'],
   },
   foot: {
@@ -41,6 +45,8 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
     small: [...r('VVVVVVVEEEEE', 4), ...r('TTTTTTTRRRRR', 4), ...r('TTTTTTTNNNNN', 2)],
     medium: [...r('VVVVVEEETTTT', 5), ...r('RRRRRRRRTTTT', 2), ...r('NNNNNNNNTTTT', 2)],
     large: [...r('VVVVVVVEEEETTTTT', 5), ...r('RRRRRRRRRRRTTTTT', 2), ...r('NNNNNNNNNNNTTTTT', 2)],
+    tall: [...r('VVVVVVVVVVVV', 5), ...r('EEEEEERRRRRR', 3), ...r('NNNNNNNNNNNN', 2), ...r('TTTTTTTTTTTT', 5)],
+    tower: [...r('VVVVVVVVVVVV', 5), ...r('EEEEEERRRRRR', 3), ...r('NNNNNNNNNNNN', 2), ...r('TTTTTTTTTTTT', 8)],
     ultra: [...r('VVVVVVVVVEEEEERRRRTTTTTT', 5), ...r('NNNNNNNNNNNNNNRRRRTTTTTT', 3)],
   },
   minimal: {
@@ -48,6 +54,8 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
     small: [...r('SSSSSSFFFFFF', 5), ...r('VVVVVVVVVVVV', 2)],
     medium: [...r('SSSSSSFFFFFF', 6), ...r('VVVVVVVVVVVV', 2)],
     large: [...r('SSSSSSSSFFFFFFFF', 6), ...r('VVVVVVVVVVVVVVVV', 2)],
+    tall: [...r('SSSSSSSSSSSS', 7), ...r('FFFFFFFFFFFF', 4), ...r('VVVVVVVVVVVV', 4)],
+    tower: [...r('SSSSSSSSSSSS', 8), ...r('FFFFFFFFFFFF', 4), ...r('VVVVVVVVVVVV', 4)],
     ultra: [...r('SSSSSSSSFFFFFFFFFFVVVVVV', 8)],
   },
   log: {
@@ -55,6 +63,8 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
     small: [...r('TTTTTTTNNNNN', 4), ...r('TTTTTTTRRRRR', 6)],
     medium: [...r('TTTTTTTNNNNN', 4), ...r('TTTTTTTRRRRR', 5)],
     large: [...r('TTTTTTTTTNNNNNNN', 4), ...r('TTTTTTTTTRRRRRRR', 5)],
+    tall: [...r('NNNNNNNNNNNN', 2), ...r('RRRRRRRRRRRR', 3), ...r('TTTTTTTTTTTT', 10)],
+    tower: [...r('NNNNNNNNNNNN', 2), ...r('RRRRRRRRRRRR', 3), ...r('TTTTTTTTTTTT', 11)],
     ultra: [...r('TTTTTTTTTTNNNNNNRRRRRRRR', 8)],
   },
 };

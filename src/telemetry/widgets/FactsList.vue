@@ -17,7 +17,7 @@ defineProps<{ items: { label: string; value: string; level?: string }[]; empty: 
 dt { color: var(--tl-dim); font-size: 12.5px; white-space: nowrap; }
 dd { margin: 0; font-weight: 600; color: var(--tl-strong); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(13px, 6cqh, 17px); }
 /* a tall box reads better as one list */
-@container w (max-aspect-ratio: 11/10) { .kv { grid-template-columns: minmax(0, 1fr); } dt { font-size: clamp(12.5px, 3.2cqh, 16px); } dd { font-size: clamp(13px, 5cqh, 26px); } }
+@container w (max-aspect-ratio: 8/5) and (min-height: 150px) { .kv { grid-template-columns: minmax(0, 1fr); } dt { font-size: clamp(12.5px, 3.2cqh, 16px); } dd { font-size: clamp(13px, 5cqh, 26px); } }
 dd.warn { color: var(--tl-warn); }
 dd.bad { color: var(--tl-bad); }
 </style>

@@ -51,6 +51,12 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 .f .tl-v { font-size: clamp(18px, 10cqh, 54px); line-height: 1.1; }
 .sp { position: absolute; inset: 30% 0 0; height: 70%; opacity: 0.5; }
 
+/* room for a real chart: the number moves to its corner */
+@container w (min-height: 400px) {
+  .facts { grid-template-columns: 2fr 1fr; }
+  .f { justify-content: flex-start; padding: 14px 16px; }
+  .sp { opacity: 0.85; }
+}
 /* tall and narrow: rings two by two */
 @container w (max-aspect-ratio: 1/1) and (min-height: 260px) {
   .rings { --ring: min(40cqw, calc(43cqh - 52px)); row-gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
