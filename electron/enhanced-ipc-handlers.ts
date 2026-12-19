@@ -8,7 +8,7 @@ import {
 } from './modules/embedded-webcontents-manager';
 import { getMainWindow, getPreloadPath, createWebContentWindow } from './modules/window-manager';
 import { getLastLoggedInUser } from './modules/config-manager';
-import { pageMayHaveSignIn, senderIsOwnPage, senderMayHaveSignIn, signInAllowedFor } from './modules/site-guard';
+import { limitPermissions, pageMayHaveSignIn, senderIsOwnPage, senderMayHaveSignIn, signInAllowedFor } from './modules/site-guard';
 
 const MODULE_NAME = 'EnhancedIPCHandlers';
 
@@ -1348,6 +1348,8 @@ async function createWebContentsViewForWindow(targetWindow: BrowserWindow, secti
 async function setupAuthenticationForSession(webContentSession: Electron.Session): Promise<void> {
     try {
         
+        limitPermissions(webContentSession);
+
         // Set up request interception
         webContentSession.webRequest.onBeforeSendHeaders((details, callback) => {
             const currentTokens = getCurrentAuthTokens();

@@ -208,6 +208,7 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
     
     // 3. Clear all WebContentsView session partitions
     const sessionPartitions = [
+        'persist:attached-webcontent',
         'persist:webcontents-auth',
         'persist:enhanced-webcontent', 
         'persist:embedded-webcontent'
