@@ -8,7 +8,7 @@
 import { app, BrowserWindow, ipcMain, net, session, WebContentsView } from 'electron';
 import * as logger from './logger';
 import { getAuthStatus, getCurrentAuthTokens } from './auth-manager';
-import { getLastLoggedInUser } from './config-manager';
+import { getLastLoggedInUser, store } from './config-manager';
 import { isSite, limitPermissions, pageMayHaveSignIn, signInAllowedFor, siteUrl } from './site-guard';
 import { noteShowing, shownIn } from './window-places';
 import { createWebContentWindow, getPreloadPath, getWebContentWindow } from './window-manager';
@@ -257,19 +257,36 @@ function sendAuth(): void {
 
 // --- sign-in -------------------------------------------------------------------------------------
 
-/** Whose pages the view holds; '' = signed out. undefined until the first check. */
+/**
+ * Whose pages and site data (cookies, saved filters) the view holds; '' = signed out, undefined = not known.
+ * Kept between runs: at start the sign-in arrives a little later, and the same player again is no change.
+ */
 let shownFor: string | undefined;
+function setShownFor(who: string): void {
+  shownFor = who;
+  if (store.get('siteOwner') !== who) store.set('siteOwner', who);
+}
+
+/** The player signed in on the website itself: its page and data are already the new account's. */
+export function noteSiteSignIn(): void {
+  const who = getAuthStatus().userId ?? '';
+  if (shownFor === who) return;
+  setShownFor(who);
+  // The rest of the app (people lists, tray) learns of it the usual way.
+  ipcMain.emit('auth-status-changed-internal');
+}
 
 /** Signed in, out, or switched account: nothing of the previous account may stay on screen or on disk. */
 async function onSignInChange(): Promise<void> {
   const who = getAuthStatus().userId ?? '';
   if (shownFor === undefined || shownFor === who) {
-    shownFor = who;
+    setShownFor(who);
     // Same player, new token: pass it on quietly.
     if (view && who) void setCookies().then(sendAuth);
     return;
   }
-  shownFor = who;
+  const before = shownFor;
+  setShownFor(who);
   clearTimers();
   loadSeq++;
   targetPath = null;
@@ -281,7 +298,8 @@ async function onSignInChange(): Promise<void> {
   view = null;
   if (!who && state.section === 'profile-settings') setState({ section: 'profile' });
   setState({ web: { phase: 'idle', problem: null, busy: false } });
-  await session.fromPartition(PARTITION).clearStorageData({ storages: ['cookies', 'localstorage'] }).catch((err) => logger.warn(MODULE_NAME, `Could not clear the website data: ${err}`));
+  // Signing in from signed out: there is nothing of another account, so saved filters and language stay.
+  if (before) await session.fromPartition(PARTITION).clearStorageData({ storages: ['cookies', 'localstorage'] }).catch((err) => logger.warn(MODULE_NAME, `Could not clear the website data: ${err}`));
   if (win && isWebSection(state.section) && shownFor === who) void show(sectionPath(state.section, username()));
 }
 
@@ -325,7 +343,8 @@ function goTo(section: MainSection, path?: string): void {
 }
 
 export function registerMainViewIpc(): void {
-  shownFor = getAuthStatus().isAuthenticated ? (getAuthStatus().userId ?? '') : '';
+  // The sign-in is not read yet when this runs: never take "nobody" from it.
+  shownFor = store.get('siteOwner');
   ipcMain.on('auth-status-changed-internal', () => void onSignInChange());
   const fromWindow = (e: { sender: Electron.WebContents }) => {
     const w = getWebContentWindow();

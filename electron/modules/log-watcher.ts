@@ -6,6 +6,9 @@ import { getMainWindow } from './window-manager';
 import { endCurrentSession, startNewSession } from './session-manager.ts'; // Add .ts extension
 import * as logger from './logger';
 import { ensureConnectedAndSendLogChunk, isConnected as isServerConnected } from './server-connection'; // Import new function
+import { logIdentity, recordSent, toUpload } from './log-upload';
+import { getLogUploads, setLogUploads } from './config-manager';
+import { getPersistedClientId } from './auth-manager';
 import { noteLogBegin, noteLogChunk } from './telemetry/telemetry-manager';
 import { channelsReady, getActiveChannelName, initChannels, onActiveChannelChange } from './channel-manager';
 import type { ChannelInfo } from './game-channels';
@@ -23,6 +26,10 @@ let watchPath = '';
 let watchChannel = '';
 /** Bumped on every (re)start; a read that started before it is discarded. */
 let generation = 0;
+/** The log being read, as the server knows it (this client + this log). Empty until the log is long enough to tell. */
+let uploadId = '';
+/** Chunks were lost while offline: stop moving the position, so the next start sends from before the gap. */
+let uploadGap = false;
 let readChain: Promise<void> = Promise.resolve();
 let switchChain: Promise<void> = Promise.resolve();
 let switchHooked = false;
@@ -69,16 +76,11 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
 
         if (currentSize > lastReadSize) {
             logger.debug(MODULE_NAME, `Log file changed. Reading from ${lastReadSize} to ${currentSize}`);
-            const stream = (await fs.open(logPath)).createReadStream({
-                start: lastReadSize,
-                end: currentSize - 1,
-                encoding: 'utf-8',
-            });
-
-            let newContent = '';
-            for await (const chunk of stream) {
-                newContent += chunk;
-            }
+            const stream = (await fs.open(logPath)).createReadStream({ start: lastReadSize, end: currentSize - 1 });
+            const parts: Buffer[] = [];
+            for await (const part of stream) parts.push(part as Buffer);
+            const bytes = Buffer.concat(parts);
+            const newContent = bytes.toString('utf8');
 
             if (gen !== generation) return; // a restart / channel switch happened while reading
             if (newContent) {
@@ -95,7 +97,20 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
 
                 // Send the raw chunk to the server if connected
                 // Attempt to send log chunk, ensuring connection is attempted if needed
-                ensureConnectedAndSendLogChunk(newContent, channel);
+                // After a restart only the part the server does not have yet.
+                if (isReadingInitialContent) {
+                    uploadId = uploadIdOf(bytes);
+                    uploadGap = false;
+                } else if (!uploadId) {
+                    uploadId = uploadIdOf(await readHead(logPath));
+                }
+                const upload = isReadingInitialContent ? toUpload(bytes, getLogUploads()[logPath], uploadId) : newContent;
+                const id = uploadId;
+                const sentTo = currentSize;
+                const onSent = () => {
+                    if (id && id === uploadId && !uploadGap) setLogUploads(recordSent(getLogUploads(), logPath, id, sentTo));
+                };
+                if (upload) ensureConnectedAndSendLogChunk(upload, channel, { onSent, onDropped: () => { uploadGap = true; } });
 
                 if (isReadingInitialContent) {
                     win?.webContents.send('log-status', `Monitoring started. Loaded initial content (${currentSize} bytes).`);
@@ -142,6 +157,22 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
     }
 }
 
+
+/** This client's copy of this log: another account or another log starts from the beginning. */
+function uploadIdOf(head: Buffer): string {
+    const log = logIdentity(head);
+    return log ? `${getPersistedClientId() ?? ''}:${log}` : '';
+}
+
+async function readHead(logPath: string): Promise<Buffer> {
+    const fh = await fs.open(logPath, 'r');
+    try {
+        const { buffer, bytesRead } = await fh.read(Buffer.alloc(1024), 0, 1024, 0);
+        return buffer.subarray(0, bytesRead);
+    } finally {
+        await fh.close();
+    }
+}
 
 // --- Public Functions ---
 

@@ -7,7 +7,7 @@ import {
     closeEmbeddedWebContentManager 
 } from './modules/embedded-webcontents-manager';
 import { getMainWindow, getWebContentWindow } from './modules/window-manager';
-import { getMainViewState, getSiteContents, openMainView, registerMainViewIpc } from './modules/main-view';
+import { getMainViewState, getSiteContents, noteSiteSignIn, openMainView, registerMainViewIpc } from './modules/main-view';
 import { isMainSection, type MainSection } from '../shared/main-view';
 import { pageMayHaveSignIn, senderIsOwnPage, senderMayHaveSignIn } from './modules/site-guard';
 
@@ -63,6 +63,7 @@ export function registerEnhancedIPCHandlers(): void {
             const result = await storeTokens(tokens);
             
             if (result.success) {
+                noteSiteSignIn();
                 // Broadcast to all WebContentsView windows
                 await broadcastAuthUpdate({
                     accessToken: tokens.accessToken,

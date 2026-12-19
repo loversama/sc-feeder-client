@@ -15,13 +15,12 @@ const MODULE_NAME = 'WindowPlaces';
 export type WindowKey = 'feed' | 'main' | 'telemetry' | 'settings' | 'eventDetails';
 type Saved = { place?: Place; open?: boolean; showing?: Record<string, string> };
 
-const store = new Store<{ version: number; restore: boolean; windows: Partial<Record<WindowKey, Saved>> }>({ name: 'window-places', defaults: { version: 1, restore: true, windows: {} } });
+// A damaged file (power cut while saving) must never keep the app from starting: begin with the defaults.
+const store = new Store<{ version: number; restore: boolean; windows: Partial<Record<WindowKey, Saved>> }>({ name: 'window-places', clearInvalidConfig: true, defaults: { version: 1, restore: true, windows: {} } });
 
 const SAVE_MS = 400;
 /** Windows moves windows about by itself right after a monitor comes or goes. */
 const SETTLE_MS = 2500;
-/** A window closed this shortly before the app ends was closed by the app ending. */
-const ENDING_MS = 2000;
 
 type Tracked = { win: BrowserWindow; key: WindowKey; min: { width: number; height: number }; displaced: boolean; placed: Rect | null; byUser: boolean; timer: NodeJS.Timeout | null };
 const tracked = new Map<number, Tracked>();
@@ -48,6 +47,8 @@ export function setRestore(on: boolean): boolean {
   store.set('restore', on === true);
   return isRestoreOn();
 }
+/** What it showed no longer exists: do not try again at the next start. */
+export const forgetOpen = (key: WindowKey): void => write(key, { open: false });
 export const wasOpen = (key: WindowKey): boolean => isRestoreOn() && read(key).open === true;
 export const shownIn = (key: WindowKey): Record<string, string> => read(key).showing ?? {};
 /** What the window shows (section, player, event id). Never content: ids and names of places in the app only. */
@@ -98,12 +99,18 @@ export function trackWindow(win: BrowserWindow, key: WindowKey, o: { min?: { wid
   win.on('will-resize', user);
   for (const e of ['move', 'resize', 'maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'always-on-top-changed'] as const) win.on(e as 'move', changed);
   // Windows is shutting down or signing out: the windows are about to be closed for us.
-  win.on('session-end' as any, () => (ending = true));
+  for (const e of ['query-session-end', 'session-end']) win.on(e as 'move', () => void (ending = true));
+  // Moved and closed at once: save now, while the window can still be asked.
+  win.on('close', () => {
+    if (!t.timer) return;
+    clearTimeout(t.timer);
+    save(t);
+  });
   win.on('closed', () => {
     if (t.timer) clearTimeout(t.timer);
     tracked.delete(id);
-    if (ending || [...tracked.values()].some((x) => x.key === key)) return;
-    setTimeout(() => !ending && ![...tracked.values()].some((x) => x.key === key) && write(key, { open: false }), ENDING_MS);
+    // Every way the app ends announces itself first (before-quit, update, Windows signing out).
+    if (!ending && ![...tracked.values()].some((x) => x.key === key)) write(key, { open: false });
   });
 
   return () => {

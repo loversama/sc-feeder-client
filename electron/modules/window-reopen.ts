@@ -5,7 +5,7 @@ import { openMainView } from './main-view';
 import { openTelemetry, openTelemetryPopout, savedPerson } from './telemetry/page-ipc';
 import { createEventDetailsWindow, createSettingsWindow } from './window-manager';
 import { getCurrentUsername } from './log-parser';
-import { shownIn, wasOpen } from './window-places';
+import { forgetOpen, shownIn, wasOpen } from './window-places';
 import { isMainSection, safeSitePath } from '../../shared/main-view';
 
 const MODULE_NAME = 'WindowReopen';
@@ -27,7 +27,10 @@ export function reopenWindows(): void {
         const event = id ? store?.getEventById(id) : null;
         if (event) createEventDetailsWindow(event, getCurrentUsername());
         else if (tries > 0) setTimeout(() => look(tries - 1), 1000);
-        else logger.info(MODULE_NAME, 'eventDetails: that event is no longer stored');
+        else {
+          logger.info(MODULE_NAME, 'eventDetails: that event is no longer stored');
+          forgetOpen('eventDetails');
+        }
       };
       look(15);
     }],

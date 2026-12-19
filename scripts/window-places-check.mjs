@@ -85,14 +85,19 @@ check('pop-out still on top', (await on(POP, `window.voidlogTelemetry.popoutStat
 check('main window shows what it showed', await until('map', () => isOpen(/\/map\?location=Stanton4/), 8000).then(() => true, () => false), JSON.stringify(saved().main.showing));
 check('decisions are logged', /WindowPlaces\] main: 1210x777 at 333,144 on/.test(log));
 
+// Moved, then closed or quit at once: nothing to wait for.
+await on(POP, `window.moveTo(1400, 500)`);
+await sleep(60);
+const popMoved = await box(POP);
 await on(SET, `void window.logMonitorApi.closeSettingsWindow()`);
-await sleep(3000);
+await sleep(60);
 await end('quit');
 await start();
 await until('back', async () => (await isOpen(MAIN)) && (await isOpen(POP)));
 await sleep(1500);
 check('after a normal quit the open windows are back', true);
-check('the one that was closed stays closed', !(await isOpen(SET)));
+check('a move just before quitting is kept', (await box(POP)) === popMoved && popMoved !== popBox, `${popMoved} -> ${await box(POP)}`);
+check('the one closed just before quitting stays closed', !(await isOpen(SET)));
 
 await on(FEED, `window.logMonitorApi.invoke('window-places:reset')`);
 await sleep(1200);
@@ -104,6 +109,23 @@ await until('feed', () => isOpen(FEED));
 await sleep(3000);
 check('switched off: only the feed opens', !(await isOpen(MAIN)) && !(await isOpen(POP)));
 await end('quit');
+
+// An event that is gone: tried once, not at every start.
+const file = path.join(dir, 'window-places.json');
+const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+fs.writeFileSync(file, JSON.stringify({ ...data, restore: true, windows: { eventDetails: { open: true, showing: { eventId: 'gone' } } } }));
+await start();
+await until('given up', () => /eventDetails: that event is no longer stored/.test(log), 40_000);
+check('a missing event is not tried again', saved().eventDetails.open === false);
+await end('quit');
+
+for (const [name, text] of [['cut off', '{"version":1,"windows":{"main":{"op'], ['empty', ''], ['wrong types', '{"version":"x","restore":7,"windows":{"main":3,"feed":{"place":{"x":"a"}}}}']]) {
+  fs.writeFileSync(file, text);
+  await start();
+  check(`a damaged file (${name}) does not stop the app`, await until('feed', () => isOpen(FEED), 20_000).then(() => true, () => false));
+  await sleep(1000);
+  await end('quit');
+}
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
