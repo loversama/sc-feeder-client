@@ -1,4 +1,3 @@
-import { mapPlaceParam } from './map-target';
 import { pageMayHaveSignIn, signInAllowedFor } from './site-guard';
 import { BaseWindow, WebContentsView, session, Rectangle, app } from 'electron';
 import path from 'node:path';
@@ -485,7 +484,7 @@ export class WebContentsViewManager {
                 break;
         }
         
-        url += '?source=electron' + mapPlaceParam(section);
+        url += '?source=electron';
         if (currentTokens?.accessToken) {
             url += '&auth=true';
         }

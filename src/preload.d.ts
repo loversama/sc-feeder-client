@@ -107,7 +107,7 @@ export interface LogMonitorApi {
   }) => Promise<{ success: boolean; windowId?: number; error?: string }>;
 
   // Enhanced WebContentsView window operations
-  openEnhancedWebContentWindow: (section?: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings') => Promise<{
+  openEnhancedWebContentWindow: (section?: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings') => Promise<{
     success: boolean;
     architecture?: string;
     section?: string;
@@ -117,7 +117,7 @@ export interface LogMonitorApi {
   closeEnhancedWebContentWindow: () => Promise<boolean>;
   getEnhancedWebContentStatus: () => Promise<{
     isOpen: boolean;
-    activeSection: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | null;
     architecture: string;
     authenticationEnabled: boolean;
   }>;
@@ -170,7 +170,7 @@ export interface LogMonitorApi {
   getSettingsWindowStatus: () => Promise<{ isOpen: boolean }>;
   getWebContentWindowStatus: () => Promise<{
     isOpen: boolean;
-    activeSection: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | '/' | null;
     architecture: 'webcontentsview' | 'browserwindow' | 'unknown';
     error?: string;
   }>; // Enhanced with architecture info
@@ -264,12 +264,12 @@ export interface LogMonitorApi {
   onAuthStatusChanged: (callback: (event: IpcRendererEvent, status: { isAuthenticated: boolean; username: string | null; userId: string | null }) => void) => () => void;
   onWebContentWindowStatus: (callback: (event: IpcRendererEvent, status: {
     isOpen: boolean;
-    activeSection: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | '/' | null;
     architecture?: 'webcontentsview' | 'browserwindow' | 'unknown';
   }) => void) => () => void;
   onWebContentWindowStatusChanged: (callback: (event: IpcRendererEvent, status: {
     isOpen: boolean;
-    activeSection: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | '/' | null;
     architecture?: 'webcontentsview' | 'browserwindow' | 'unknown';
   }) => void) => () => void;
   onNavigateToSection: (callback: (event: IpcRendererEvent, section: string) => void) => () => void;
@@ -339,6 +339,17 @@ declare global {
     logMonitorApi: LogMonitorApi;
     /** Local game control bridge (electron/preload.ts). */
     voidlogControl?: import('./types/game-control').VoidlogControlApi;
+    /** Main window sections (electron/modules/main-view.ts). */
+    voidlogMainView?: {
+      ready(headerHeight: number): Promise<import('../shared/main-view').MainViewState | null>;
+      header(height: number): void;
+      open(section: import('../shared/main-view').MainSection | null, path?: string): Promise<boolean>;
+      cover(on: boolean): void;
+      retry(): void;
+      onState(cb: (s: import('../shared/main-view').MainViewState) => void): () => void;
+    };
+    /** Native Telemetry page bridge (electron/preload.ts). */
+    voidlogTelemetry?: import('./types/telemetry-page').VoidlogTelemetryApi;
     // For webview preload to communicate back to Electron host (WebContentPage.vue)
     electronAuthBridge: { // Changed to required as it's always exposed
       getStoredAuthData: () => Promise<AuthData>; // Added

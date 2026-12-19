@@ -1,0 +1,59 @@
+<script setup lang="ts">
+/** What happened, newest first. Filter chips appear when the box has room for them. */
+import { computed, ref } from 'vue';
+import TlPanel from '../parts/TlPanel.vue';
+import { agoText, clockTime, eventView, foldEvents, isNoiseEvent } from '../../../shared/telemetry/live-model';
+import { useTelemetry } from '../useTelemetry';
+
+const { events, now } = useTelemetry();
+const FILTERS = [
+  { key: 'all', label: 'All' },
+  { key: 'alerts', label: 'Alerts' },
+  { key: 'ship', label: 'Ship' },
+  { key: 'you', label: 'Character' },
+] as const;
+const filter = ref<(typeof FILTERS)[number]['key']>('all');
+const views = computed(() => events.value.filter((e) => !isNoiseEvent(e)).map(eventView));
+const shown = computed(() =>
+  foldEvents(views.value.filter((e) =>
+    filter.value === 'all' ? true : filter.value === 'alerts' ? e.severity !== 'info' : filter.value === 'ship' ? ['ship', 'flight', 'combat', 'power', 'warn'].includes(e.kind) : ['vitals', 'crew'].includes(e.kind),
+  )),
+);
+const LEVEL = { info: '', warn: 'Caution', alert: 'Alert' } as const;
+</script>
+
+<template>
+  <TlPanel title="Timeline" :tag="views.length ? `${shown.length}` : ''" flush>
+    <div class="tw">
+      <div v-if="views.length" class="seg" role="group" aria-label="Filter events">
+        <button v-for="f in FILTERS" :key="f.key" type="button" :aria-pressed="filter === f.key" :class="{ on: filter === f.key }" @click="filter = f.key">{{ f.label }}</button>
+      </div>
+      <ol v-if="shown.length" class="list">
+        <li v-for="e in shown" :key="e.key" :class="e.severity">
+          <time :title="clockTime(e.at)">{{ clockTime(e.at) }}</time><span class="tg">{{ e.tag }}</span><span class="tx">{{ e.text }}<b v-if="e.times > 1">×{{ e.times }}</b></span><span class="ag">{{ LEVEL[e.severity] || agoText(now, e.at) }}</span>
+        </li>
+      </ol>
+      <p v-else class="tl-empty">{{ views.length ? 'Nothing in this filter.' : 'Nothing has happened yet.' }}</p>
+    </div>
+  </TlPanel>
+</template>
+
+<style scoped>
+.tw { height: 100%; display: flex; flex-direction: column; }
+.seg { flex: none; display: none; gap: 1px; margin: 8px 12px 4px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); align-self: flex-start; }
+.seg button { padding: 4px 12px; background: var(--tl-panel); font-size: 12px; font-weight: 600; color: var(--tl-dim); }
+.seg button:hover { color: var(--tl-strong); }
+.seg button.on { background: var(--tl-acc); color: var(--tl-on-acc); }
+.list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
+li { display: grid; grid-template-columns: 40px 66px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--tl-line-soft); font-size: 12.5px; }
+time, .ag { color: var(--tl-faint); font-size: 11.5px; white-space: nowrap; }
+.tg { font-weight: 700; font-size: 12px; color: var(--tl-acc-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tx { min-width: 0; overflow-wrap: anywhere; }
+.tx b { margin-left: 6px; font-weight: 700; color: var(--tl-dim); }
+li.warn .tg, li.warn .ag { color: var(--tl-warn); }
+li.alert .tg, li.alert .ag { color: var(--tl-bad); }
+li.alert { background: color-mix(in srgb, var(--tl-bad) 8%, transparent); }
+li.alert .tx { font-weight: 600; color: var(--tl-strong); }
+@container w (min-height: 260px) and (min-width: 290px) { .seg { display: inline-flex; } }
+@container w (max-width: 330px) { li { grid-template-columns: 40px minmax(0, 1fr) auto; } .tg { display: none; } }
+</style>

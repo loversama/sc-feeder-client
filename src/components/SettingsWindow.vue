@@ -1,5 +1,6 @@
 <script setup lang="ts">
 console.log('[SettingsWindow.vue] <script setup> executing...');
+import WindowPlacesSetting from './WindowPlacesSetting.vue';
 import { ref, onMounted, onUnmounted, computed } from 'vue';
 import { ElMessage, ElNotification } from 'element-plus';
 import { User, Tools } from '@element-plus/icons-vue';
@@ -632,6 +633,8 @@ const toggleLaunchOnStartup = async () => {
               </div>
               <p class="text-gray-400 text-sm">Launch the application automatically when you log in. Will start minimized to tray.</p>
             </div>
+
+            <WindowPlacesSetting />
 
             <!-- Last Logged In User -->
             <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">

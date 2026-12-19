@@ -291,7 +291,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   // --- Enhanced WebContentsView API ---
 
   // Open enhanced WebContentsView window (new architecture)
-  openEnhancedWebContentWindow: (section?: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings'): Promise<{
+  openEnhancedWebContentWindow: (section?: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings'): Promise<{
     success: boolean;
     architecture?: string;
     section?: string;
@@ -324,7 +324,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
     ipcRenderer.invoke('get-settings-window-status'),
   getWebContentWindowStatus: (): Promise<{
     isOpen: boolean;
-    activeSection: 'profile' | 'leaderboard' | 'map' | 'stats' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'stats' | '/' | null;
     architecture: 'webcontentsview' | 'browserwindow' | 'unknown';
     error?: string;
   }> => ipcRenderer.invoke('get-web-content-window-status'),
@@ -413,7 +413,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   },
   onWebContentWindowStatus: (callback: (event: IpcRendererEvent, status: {
     isOpen: boolean;
-    activeSection: 'profile' | 'leaderboard' | 'map' | 'stats' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'stats' | '/' | null;
     architecture?: 'webcontentsview' | 'browserwindow' | 'unknown';
   }) => void): (() => void) => {
     ipcRenderer.on('web-content-window-status', callback);
@@ -681,5 +681,61 @@ contextBridge.exposeInMainWorld('voidlogControl', {
     const listener = (_e: IpcRendererEvent, payload: unknown) => cb(payload);
     ipcRenderer.on('game-control:event', listener);
     return () => ipcRenderer.removeListener('game-control:event', listener);
+  },
+});
+
+// --- Main window sections (modules/main-view.ts) ---
+contextBridge.exposeInMainWorld('voidlogMainView', {
+  ready: (headerHeight: number) => ipcRenderer.invoke('main-view:ready', headerHeight),
+  header: (height: number) => ipcRenderer.send('main-view:header', height),
+  open: (section: string | null, path?: string) => ipcRenderer.invoke('main-view:open', section, path),
+  cover: (on: boolean) => ipcRenderer.send('main-view:cover', on === true),
+  retry: () => ipcRenderer.send('main-view:retry'),
+  onState: (cb: (s: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, s: unknown) => cb(s);
+    ipcRenderer.on('main-view:state', l);
+    return () => ipcRenderer.removeListener('main-view:state', l);
+  },
+});
+
+// --- Native Telemetry page (main content window + its pop-out). The main process checks the sender. ---
+contextBridge.exposeInMainWorld('voidlogTelemetry', {
+  get: () => ipcRenderer.invoke('telemetry-page:get'),
+  /** visible=false pauses the updates; they resume with a full one. */
+  subscribe: (visible: boolean) => ipcRenderer.send('telemetry-page:subscribe', visible === true),
+  unsubscribe: () => ipcRenderer.send('telemetry-page:unsubscribe'),
+  onFrame: (cb: (f: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, f: unknown) => cb(f);
+    ipcRenderer.on('telemetry-page:frame', l);
+    return () => ipcRenderer.removeListener('telemetry-page:frame', l);
+  },
+  /** Open the page in the main window: yours (null) or a player's. */
+  open: (person: unknown) => ipcRenderer.invoke('telemetry-page:open', person ?? null),
+  takePending: () => ipcRenderer.invoke('telemetry-page:take-pending'),
+  onShow: (cb: (person: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, p: unknown) => cb(p);
+    ipcRenderer.on('telemetry-page:show', l);
+    return () => ipcRenderer.removeListener('telemetry-page:show', l);
+  },
+  live: () => ipcRenderer.invoke('telemetry-page:live'),
+  onLive: (cb: (live: boolean) => void) => {
+    const l = (_e: IpcRendererEvent, live: boolean) => cb(live);
+    ipcRenderer.on('telemetry-page:live-changed', l);
+    return () => ipcRenderer.removeListener('telemetry-page:live-changed', l);
+  },
+  people: () => ipcRenderer.invoke('telemetry-page:people'),
+  watch: (person: unknown) => ipcRenderer.invoke('telemetry-page:watch', person),
+  onPerson: (cb: (f: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, f: unknown) => cb(f);
+    ipcRenderer.on('telemetry-page:person', l);
+    return () => ipcRenderer.removeListener('telemetry-page:person', l);
+  },
+  popout: () => ipcRenderer.invoke('telemetry-page:popout'),
+  popoutState: () => ipcRenderer.invoke('telemetry-page:popout-state'),
+  setOnTop: (on: boolean) => ipcRenderer.invoke('telemetry-page:on-top', on === true),
+  onPopoutChanged: (cb: (open: boolean) => void) => {
+    const l = (_e: IpcRendererEvent, open: boolean) => cb(open);
+    ipcRenderer.on('telemetry-page:popout-changed', l);
+    return () => ipcRenderer.removeListener('telemetry-page:popout-changed', l);
   },
 });

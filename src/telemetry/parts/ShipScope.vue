@@ -1,0 +1,265 @@
+<script setup lang="ts">
+/**
+ * Top-down ship scope (port of the website's ShipScope): the ship as a hologram in a circle, its shield
+ * faces as ring segments around it, and a compass bezel around that.
+ *
+ *  - Ship: the FleetYards top view of the actual model, nose up, through an SVG filter in the theme's
+ *    accent. Until the picture has loaded, or without internet, a generic outline of the size class.
+ *  - Shields: one arc per face, clockwise from the nose (order assumed until verified in game). A live
+ *    face is always full length; its colour shows the level. A face at 0 is a gap. One face = a bubble.
+ *  - Compass: the ship stays nose-up and the bezel turns, always the short way round. The letters stay
+ *    upright. No heading: the bezel rests with N up.
+ *  - Hull: the hologram turns red when integrity is critical.
+ *
+ * Three stacked layers, so the heading (which changes all the time) never repaints the filtered ship.
+ * Levels are 0..100, null = no data. `compact` is the small card version.
+ */
+import { computed, ref, useId, watch } from 'vue';
+import { resolveShipOutline } from '../../../shared/telemetry/ship-outline';
+import { faceLabel, shieldFaceColor } from '../../../shared/telemetry/live-model';
+import { topViewUrl } from '../../../shared/overlay/overlay-format';
+
+const FLEETYARDS_ATTRIBUTION = 'Ship image: FleetYards';
+
+const props = withDefaults(
+  defineProps<{
+    className?: string | null;
+    name?: string | null;
+    typeHint?: string | null;
+    hull: number | null;
+    shields: number | null;
+    faces?: number[];
+    /** Heading in degrees (0 = north, clockwise). null = not reported. */
+    heading?: number | null;
+    /** Small card version. */
+    compact?: boolean;
+  }>(),
+  { className: null, name: null, typeHint: null, faces: () => [], heading: null, compact: false },
+);
+const uid = useId();
+const ids = { holo: `sc-holo-${uid}`, clip: `sc-clip-${uid}`, bg: `sc-bg-${uid}` };
+
+const C = 100;
+const RING_R = 84;
+const GAP_DEG = 5;
+
+const clamp = (n: number) => Math.max(0, Math.min(100, n));
+const hullPct = computed(() => (props.hull === null ? null : clamp(props.hull)));
+const shieldPct = computed(() => (props.shields === null ? null : clamp(props.shields)));
+/** Faces to draw: the reported faces, or the overall level as one bubble when none are reported. */
+const faceList = computed(() => {
+  const f = (props.faces ?? []).map(clamp);
+  if (f.length) return f;
+  return shieldPct.value === null ? [] : [shieldPct.value];
+});
+
+/** Theme accent when healthy, amber, orange, then alert red as the face empties. */
+const faceColor = shieldFaceColor;
+
+const pt = (deg: number, r: number) => {
+  const a = (deg * Math.PI) / 180;
+  return { x: C + r * Math.sin(a), y: C - r * Math.cos(a) };
+};
+const arc = (from: number, to: number, r: number) => {
+  const a = pt(from, r);
+  const b = pt(to, r);
+  return `M ${a.x.toFixed(2)} ${a.y.toFixed(2)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
+};
+
+const segments = computed(() => {
+  const n = faceList.value.length;
+  const span = n ? 360 / n : 0;
+  return faceList.value.map((level, i) => {
+    const centre = i * span;
+    const lp = pt(centre, 73.5);
+    return {
+      i,
+      level,
+      label: faceLabel(n, i),
+      color: faceColor(level),
+      // n === 1 is drawn as a full circle instead of an arc.
+      d: n > 1 && level > 0 ? arc(centre - span / 2 + GAP_DEG / 2, centre + span / 2 - GAP_DEG / 2, RING_R) : null,
+      lx: lp.x,
+      ly: lp.y,
+    };
+  });
+});
+const bubble = computed(() => (faceList.value.length === 1 ? segments.value[0] : null));
+const showFaceLabels = computed(() => !props.compact && (faceList.value.length === 2 || faceList.value.length === 4));
+
+// --- compass ---------------------------------------------------------------------
+const hasHeading = computed(() => typeof props.heading === 'number' && Number.isFinite(props.heading));
+const headingDeg = computed(() => (hasHeading.value ? ((Math.round(props.heading as number) % 360) + 360) % 360 : null));
+const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+const headingText = computed(() => (headingDeg.value === null ? '' : `${headingDeg.value}° ${POINTS[Math.round(headingDeg.value / 45) % 8]}`));
+
+/**
+ * Bezel rotation in degrees. It accumulates instead of jumping back to the 0..360 range, so the
+ * CSS transition always turns the short way (heading 359 -> 0 moves the bezel by 1 degree).
+ */
+const rot = ref(hasHeading.value ? -(props.heading as number) : 0);
+watch(
+  () => props.heading,
+  (h) => {
+    const target = typeof h === 'number' && Number.isFinite(h) ? -h : 0;
+    const delta = ((((target - rot.value) % 360) + 540) % 360) - 180;
+    rot.value += delta;
+  },
+);
+
+const CARDINALS = ['N', 'E', 'S', 'W'];
+const chevrons = CARDINALS.map((l, i) => {
+  const tip = pt(i * 90, 92.4);
+  const a = pt(i * 90 - 2.1, 88.2);
+  const b = pt(i * 90 + 2.1, 88.2);
+  return { l, d: `M ${tip.x.toFixed(2)} ${tip.y.toFixed(2)} L ${a.x.toFixed(2)} ${a.y.toFixed(2)} L ${b.x.toFixed(2)} ${b.y.toFixed(2)} Z` };
+});
+/** Longer ticks every 30 degrees (the cardinal points carry a chevron instead). */
+const majorTicks = [30, 60, 120, 150, 210, 240, 300, 330]
+  .map((deg) => {
+    const a = pt(deg, 91);
+    const b = pt(deg, 97.5);
+    return `M ${a.x.toFixed(2)} ${a.y.toFixed(2)} L ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
+  })
+  .join(' ');
+
+// --- ship ------------------------------------------------------------------------
+const resolved = computed(() => resolveShipOutline(props.className, props.typeHint, props.name));
+const outline = computed(() => resolved.value.outline);
+// The outline shows until the picture has really loaded (slow line) and stays when it cannot (offline).
+const url = computed(() => topViewUrl(props.className));
+const loaded = ref<string | null>(null);
+watch(
+  url,
+  (u) => {
+    loaded.value = null;
+    if (!u) return;
+    const img = new Image();
+    img.onload = () => url.value === u && (loaded.value = u);
+    img.src = u;
+  },
+  { immediate: true },
+);
+const image = computed(() => loaded.value);
+
+const critical = computed(() => hullPct.value !== null && hullPct.value < 30);
+
+const fmtPct = (p: number | null) => (p === null ? 'no data' : `${Math.round(p)}%`);
+const ariaLabel = computed(() => {
+  const faces = faceList.value.length > 1 ? ` (${segments.value.map((s) => `${s.label} ${Math.round(s.level)}%`).join(', ')})` : '';
+  const hdg = headingText.value ? `, heading ${headingText.value}` : '';
+  return `${props.name || 'Vehicle'}: hull ${fmtPct(hullPct.value)}, shields ${shieldPct.value === 0 ? 'down' : fmtPct(shieldPct.value)}${faces}${hdg}`;
+});
+</script>
+
+<template>
+  <span class="scope" :class="{ compact, critical }" role="img" :aria-label="ariaLabel">
+    <!-- 1. Still layer: face, grid and the ship. The hologram filter is the costly part, so it is only
+            painted when the ship, its hull state or the theme changes. -->
+    <svg class="layer still" viewBox="-17 -17 234 234">
+      <defs>
+        <filter :id="ids.holo" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+          <feConvolveMatrix in="SourceGraphic" order="3" kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" preserveAlpha="true" result="lap" />
+          <feColorMatrix in="lap" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 1.6 1.6 0 -0.12" result="linesA" />
+          <feComposite in="linesA" in2="SourceAlpha" operator="in" result="linesIn" />
+          <feFlood class="f-line" result="lineFill" />
+          <feComposite in="lineFill" in2="linesIn" operator="in" result="lines" />
+          <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.22 0.22 0.22 0 0.02" result="bodyA" />
+          <feComposite in="bodyA" in2="SourceAlpha" operator="in" result="bodyIn" />
+          <feFlood class="f-body" result="bodyFill" />
+          <feComposite in="bodyFill" in2="bodyIn" operator="in" result="body" />
+          <feMorphology in="SourceAlpha" operator="dilate" radius="0.9" result="grown" />
+          <feComposite in="grown" in2="SourceAlpha" operator="out" result="rim" />
+          <feComposite in="lineFill" in2="rim" operator="in" result="edge" />
+          <feMerge><feMergeNode in="body" /><feMergeNode in="lines" /><feMergeNode in="edge" /></feMerge>
+        </filter>
+        <clipPath :id="ids.clip"><circle :cx="C" :cy="C" r="76" /></clipPath>
+        <radialGradient :id="ids.bg">
+          <stop offset="0" class="bg-stop" stop-opacity="0.14" />
+          <stop offset="1" class="bg-stop" stop-opacity="0" />
+        </radialGradient>
+      </defs>
+      <circle :cx="C" :cy="C" r="98.5" class="bezel" />
+      <template v-if="!compact">
+        <circle :cx="C" :cy="C" r="76" :fill="`url(#${ids.bg})`" class="inner" />
+        <circle :cx="C" :cy="C" r="52" class="grid" />
+        <circle :cx="C" :cy="C" r="27" class="grid" />
+      </template>
+      <g v-if="className || name" :clip-path="`url(#${ids.clip})`">
+        <image v-if="image" :href="image" x="38" y="38" width="124" height="124" preserveAspectRatio="xMidYMid meet" transform="rotate(90 100 100)" :filter="`url(#${ids.holo})`">
+          <title>{{ FLEETYARDS_ATTRIBUTION }}</title>
+        </image>
+        <g v-else transform="translate(38 38) scale(1.24)">
+          <path :d="outline.hull" class="o-fill" />
+          <path v-for="(d, i) in outline.details ?? []" :key="i" :d="d" class="o-detail" />
+          <path :d="outline.hull" class="o-edge" />
+        </g>
+      </g>
+      </svg>
+
+    <!-- 2. Compass: one composited layer turned by CSS, so a heading change repaints nothing. -->
+    <svg v-if="!compact" class="layer compass" viewBox="-17 -17 234 234" :style="{ transform: `rotate(${rot}deg)` }">
+      <circle :cx="C" :cy="C" r="94.5" class="ticks" />
+      <path :d="majorTicks" class="tick-major" />
+      <path v-for="c in chevrons" :key="c.l" :d="c.d" class="chevron" :class="{ north: c.l === 'N' }" />
+    </svg>
+    <span v-for="(l, i) in CARDINALS" :key="l" class="arm" :style="{ transform: `rotate(${rot + i * 90}deg)` }">
+      <b :class="{ north: l === 'N' }" :style="{ transform: `rotate(${-rot - i * 90}deg)` }">{{ l }}</b>
+    </span>
+
+    <!-- 3. Nose mark, shield ring and read-outs. -->
+    <svg class="layer" viewBox="-17 -17 234 234">
+      <path d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
+      <circle v-if="bubble && bubble.level > 0" :cx="C" :cy="C" :r="RING_R" class="face" :style="{ stroke: bubble.color }" />
+      <template v-for="s in segments" :key="s.i"><path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color }" /></template>
+      <g v-if="showFaceLabels" class="labels">
+        <text v-for="s in segments" :key="s.i" :x="s.lx" :y="s.ly + 2.2" :class="{ down: s.level <= 0 }" :style="s.level > 0 ? { fill: s.color } : undefined">{{ s.level > 0 ? Math.round(s.level) : 'OFF' }}</text>
+      </g>
+      <g v-if="!compact && headingText" class="hdg">
+        <text x="-15" y="-8.5" class="hdg-k">HDG</text>
+        <text x="-15" y="3" class="hdg-v">{{ headingText }}</text>
+      </g>
+    </svg>
+  </span>
+</template>
+
+<style scoped>
+.scope { --holo: var(--tl-acc); --holo-hi: color-mix(in srgb, var(--tl-acc) 45%, #fff); position: relative; display: block; width: 100%; aspect-ratio: 1 / 1; color: var(--holo); container-type: inline-size; }
+.scope.critical { --holo: var(--tl-bad); --holo-hi: color-mix(in srgb, var(--tl-bad) 50%, #fff); }
+.layer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
+.still { will-change: transform; }
+.compass { will-change: transform; transition: transform 0.2s steps(3, end); }
+.f-body { flood-color: var(--holo); }
+.f-line { flood-color: var(--holo-hi); }
+
+.bezel { fill: var(--tl-bg); stroke: var(--tl-line); stroke-width: 1; }
+.ticks { fill: none; stroke: color-mix(in srgb, var(--tl-strong) 22%, transparent); stroke-width: 3; stroke-dasharray: 0.7 7.547; }
+.tick-major { fill: none; stroke: color-mix(in srgb, var(--tl-strong) 36%, transparent); stroke-width: 0.9; }
+.inner { stroke: var(--tl-line-soft); stroke-width: 0.6; }
+.bg-stop { stop-color: currentColor; }
+.grid { fill: none; stroke: var(--tl-line); stroke-width: 0.6; stroke-dasharray: 1 4; }
+.chevron { fill: color-mix(in srgb, var(--tl-strong) 50%, transparent); }
+.chevron.north { fill: var(--tl-acc); }
+.lubber { fill: var(--tl-strong); stroke: var(--tl-bg); stroke-width: 1.4; paint-order: stroke; }
+
+/* Compass letters: each sits on an arm turned about the centre and is turned back to stay upright. */
+.arm { position: absolute; left: 50%; top: 0; width: 0; height: 100%; will-change: transform; transition: transform 0.2s steps(3, end); pointer-events: none; }
+.arm b { position: absolute; left: -1em; top: 0.1cqw; width: 2em; height: 2em; display: grid; place-items: center; font-size: max(10px, 4.2cqw); line-height: 1; font-weight: 800; color: var(--tl-dim); transition: transform 0.2s steps(3, end); }
+.arm b.north { color: var(--tl-strong); }
+.compact .arm b { font-size: 7cqw; top: -1cqw; }
+
+.hdg-k { font-size: 6.6px; font-weight: 800; letter-spacing: 0.14em; fill: var(--tl-faint); }
+.hdg-v { font-size: 9.8px; font-weight: 700; fill: var(--tl-strong); font-variant-numeric: tabular-nums; }
+/* too small to read: the flight widget has the number */
+@container (max-width: 250px) { .hdg, .labels { display: none; } }
+
+.face { fill: none; stroke-width: 6; stroke-linecap: butt; }
+.compact .face { stroke-width: 9; }
+.compact .bezel { stroke-width: 1.6; }
+
+.o-fill { fill: currentColor; fill-opacity: 0.14; }
+.o-detail { fill: none; stroke: currentColor; stroke-opacity: 0.55; stroke-width: 0.7; stroke-linecap: round; stroke-linejoin: round; }
+.o-edge { fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linejoin: round; }
+.labels text { font-size: 6.6px; font-weight: 700; letter-spacing: 0.04em; text-anchor: middle; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--tl-bg); stroke-width: 2.2px; stroke-linejoin: round; }
+.labels text.down { fill: var(--tl-bad); }
+</style>

@@ -1,4 +1,9 @@
-/** Dev tool: fake Star Citizen telemetry server on 127.0.0.1:2942 (or argv[2]) streaming a looping flight. */
+/**
+ * Dev tool: fake Star Citizen telemetry server on 127.0.0.1:2942 (or argv[2]) streaming a looping flight.
+ * `argv[3] = session` replays the recorded flight (fixtures/session.json) at the game's 20 frames a second.
+ */
+import session from './fixtures/session.json';
+import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
 import * as grpc from '@grpc/grpc-js';
 import { loadTelemetryRoot, TELEMETRY_PACKAGE, TELEMETRY_SERVICE } from '../../electron/modules/telemetry/telemetry-client';
 const root = loadTelemetryRoot();
@@ -27,6 +32,14 @@ function frame(): any {
   if (tick % 60 === 1) f.events = { events: [{ type: inShip ? 'GAME_EVENT_TYPE_ACTOR_ENTER_SEAT' : 'GAME_EVENT_TYPE_ACTOR_LEAVE_SEAT' }] };
   return f;
 }
+const recorded = process.argv[3] === 'session' ? expandSession(session as unknown as SessionFixture).filter((f) => f.t > 457_000 && f.t < 716_000) : null;
+/** Each recorded frame (1.5 s apart) is held, with the fast instruments moving in between. */
+function replay(): any {
+  const n = tick++;
+  const f: any = recorded![Math.floor(n / 30) % recorded!.length].frame;
+  const ins = f.vehicle.state.flight.instruments;
+  return { ...f, events: undefined, vehicle: { state: { ...f.vehicle.state, flight: { ...f.vehicle.state.flight, instruments: { ...ins, heading: (n * 0.4) % 360, speed: Math.abs((ins.speed ?? 0) + 8 * Math.sin(n / 12)) } } } } };
+}
 const server = new grpc.Server();
 server.addService(
   { TelemetryStream: { path: `/${TELEMETRY_SERVICE}/TelemetryStream`, requestStream: false, responseStream: true,
@@ -34,7 +47,7 @@ server.addService(
       responseSerialize: (o: any) => Buffer.from(res.encode(res.fromObject(o)).finish()), responseDeserialize: (b: Buffer) => res.toObject(res.decode(b)) } } as any,
   { TelemetryStream: (call: grpc.ServerWritableStream<any, any>) => {
       console.log('client connected');
-      const t = setInterval(() => call.write(frame()), 59);
+      const t = setInterval(() => call.write(recorded ? replay() : frame()), recorded ? 50 : 59);
       call.on('cancelled', () => { clearInterval(t); console.log('client disconnected'); });
     } },
 );

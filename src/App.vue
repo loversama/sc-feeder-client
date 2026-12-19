@@ -4,6 +4,7 @@ import Navigation from './components/Navigation.vue'
 import KillFeedPage from './pages/KillFeedPage.vue'
 import ControlsPage from './pages/ControlsPage.vue'
 import SpendingPage from './pages/SpendingPage.vue'
+import TelemetryButton from './components/TelemetryButton.vue'
 
 const MAIN_TABS = [
   { id: 'kill-feed', label: 'Feed' },
@@ -95,6 +96,7 @@ onUnmounted(() => {
         :class="{ active: activePage === t.id || (t.id === 'kill-feed' && !MAIN_TABS.some((m) => m.id === activePage)) }"
         @click="changePage(t.id)"
       >{{ t.label }}</button>
+      <TelemetryButton />
     </div>
 
     <!-- Page content -->

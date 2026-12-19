@@ -1,0 +1,50 @@
+/** What the main process sends to the native Telemetry page (pure types, shared with the renderer). */
+import type { Obj } from './live-model';
+
+export type TelemetryPageStatus = 'disabled' | 'waiting_for_game' | 'passphrase_needed' | 'connected' | 'streaming';
+
+export type PageEvent = {
+  id: string;
+  type: string;
+  at: string;
+  severity?: string;
+  summary: string;
+  data?: Obj;
+  context?: Obj;
+  vehicle?: { name?: string; className?: string };
+  category?: string;
+};
+
+/** One sample per second while the game streams: [epoch s, speed, hull %, shields %, health %, heart rate, altitude]. */
+export type TrendSample = [number, number | null, number | null, number | null, number | null, number | null, number | null];
+
+/** Why there is nothing to show, in the order the player can fix it. */
+export type PageSetup = {
+  gameRunning: boolean;
+  /** Telemetry switched on in user.cfg of the channel being played; null = not known yet. */
+  cfgEnabled: boolean | null;
+  error: string | null;
+};
+
+export type TelemetryPageFrame = {
+  /** PC clock, epoch ms */
+  at: number;
+  status: TelemetryPageStatus;
+  channel: string;
+  fps: number;
+  /** Fresh sections only (actor / vehicle / weapons). */
+  snapshot: Obj;
+  /** Epoch ms of the last game frame; 0 = none this session. */
+  lastFrameAt: number;
+  setup: PageSetup;
+  /** Present only when they changed since the last frame sent to this window. */
+  events?: PageEvent[];
+  trend?: TrendSample[];
+};
+
+/** Another player whose telemetry the server already lets this user see (org live board). */
+export type TelemetryPerson = { userId: string; username: string; org: string; ship: string; receivedAt: string };
+
+export type PersonFrame =
+  | { ok: true; person: TelemetryPerson; live: { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string }; events: PageEvent[] }
+  | { ok: false; reason: 'offline' | 'signed-out' | 'no-access' | 'not-live'; person: TelemetryPerson | null };

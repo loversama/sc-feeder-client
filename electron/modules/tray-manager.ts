@@ -2,8 +2,12 @@ import { app, Menu, Tray, nativeImage } from 'electron'; // Removed ipcMain impo
 import path from 'node:path';
 import fsSync from 'node:fs';
 import { fileURLToPath } from 'node:url';
-// Import necessary window functions, including createWebContentWindow
-import { createMainWindow, createSettingsWindow, getMainWindow, getIconPath, createWebContentWindow, createLoginWindow } from './window-manager';
+// Import necessary window functions
+import { createMainWindow, createSettingsWindow, getMainWindow, getIconPath, createLoginWindow } from './window-manager';
+import { openMainView } from './main-view';
+import { resetWindowPlaces } from './window-places';
+import { openTelemetry } from './telemetry/page-ipc';
+import type { MainSection } from '../../shared/main-view';
 import { setIsQuitting } from './app-lifecycle';
 import { hasActiveAuthSession, getAuthStatus } from './auth-manager';
 import * as logger from './logger';
@@ -60,34 +64,9 @@ export function setBodycamTrayState(banner: { text: string; onStop: () => void; 
     }
 }
 
-// Helper function to open/focus the web content window and navigate to a specific tab
-function navigateWebContentWindow(tabName: string) {
-    logger.info(MODULE_NAME, `Tray: Attempting to open/navigate web content window to: ${tabName}`);
-    const webWindow = createWebContentWindow(); // This handles creation or focusing
-
-    if (webWindow) {
-        const navigate = () => {
-            logger.info(MODULE_NAME, `Navigating web content window to hash: /${tabName}`);
-            const currentURL = webWindow.webContents.getURL();
-            const baseURL = currentURL.split('#')[0]; // Get URL before any existing hash
-            // Ensure the base URL ends with .html before appending the hash
-            const finalBaseURL = baseURL.endsWith('.html') ? baseURL : (baseURL.endsWith('/') ? baseURL + 'web-content.html' : baseURL + '/web-content.html');
-            webWindow.loadURL(`${finalBaseURL}#/${tabName}`); // Use hash navigation
-        };
-
-        // Ensure the window is ready before navigating
-        if (webWindow.webContents.isLoading()) {
-            webWindow.webContents.once('did-finish-load', navigate);
-        } else {
-            navigate();
-        }
-
-        // Ensure window is visible and focused
-        if (webWindow.isMinimized()) webWindow.restore();
-        webWindow.focus();
-    } else {
-        logger.error(MODULE_NAME, `Failed to create or find web content window for navigation to ${tabName}.`);
-    }
+/** Open the main window on a section. */
+function navigateWebContentWindow(section: MainSection) {
+    if (!openMainView(section)) logger.error(MODULE_NAME, `Could not open the main window for ${section}.`);
 }
 
 
@@ -247,6 +226,10 @@ function buildTrayMenuTemplate() {
         },
         { type: 'separator' },
         {
+            label: 'Telemetry',
+            click: () => openTelemetry(null),
+        },
+        {
             label: 'Profile',
             icon: createSVGIcon('profile'),
             click: () => {
@@ -301,6 +284,8 @@ function buildTrayMenuTemplate() {
         });
         menuItems.push({ type: 'separator' });
     }
+
+    menuItems.push({ label: 'Reset window positions', icon: undefined, click: () => resetWindowPlaces() });
 
     // Add Quit option
     menuItems.push({

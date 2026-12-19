@@ -70,6 +70,15 @@ test('purchases at one shop fold into a total; another shop or a rental does not
   assert.deepEqual(items.map((i) => (i.type === 'group' ? [i.title, i.amount, i.items.length] : i.row!.title)), [['2 purchases at Centermass, New Babbage', '150 aUEC', 2], 'Bought 2 × x', 'Rented 2 × x']);
 });
 
+test("somebody else's folded rows still say whose they are", () => {
+  const theirs = (type: string, ms: number, eventData: any) => ev(type, { timestamp: new Date(1e12 + ms).toISOString(), playerHandle: 'Org_Mate', metadata: { sharedVia: 'TESTORG' }, eventData, ...(type === 'location_change' ? { destination: 'Armistice Zone' } : {}) });
+  const one = (events: any[]) => { const [g] = feedItems(events, 'TestPilot'); return g.type === 'group' ? [g.title, g.detail] : []; };
+  const buy = { action: 'buy', item: 'x', price: 5, shopName: 'SCShop_Centermass_NewBabbage' };
+  assert.deepEqual(one([theirs('shop_transaction', 2, buy), theirs('shop_transaction', 1, buy)]), ['2 purchases at Centermass, New Babbage', 'Org_Mate (TESTORG)']);
+  const zone = (action: string) => ({ zoneType: 'armistice', action });
+  assert.deepEqual(one([theirs('location_change', 2, zone('leave')), theirs('location_change', 1, zone('enter'))]), ['Armistice zone left', 'Org_Mate (TESTORG) · After Armistice zone']);
+});
+
 test('only places we know are links; a jurisdiction links to its planet', () => {
   const j = (destination: string) => feedRow(ev('location_change', { destination, eventData: { zoneType: 'jurisdiction', action: 'enter' } }))!;
   assert.deepEqual(j('microTech Jurisdiction').places, [{ text: 'microTech', id: 'microtech' }]);

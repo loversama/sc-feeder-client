@@ -12,9 +12,9 @@ export type FeedKind =
   | 'death' | 'hangar' | 'medical' | 'downed' | 'loadout' | 'reward' | 'status' | 'rescue' | 'session' | 'activity';
 
 export type RowTone = 'neutral' | 'good' | 'bad';
-/** `places`: names inside title / detail that are places, with their map id, so the feed can link them. */
+/** `places`: names inside title / detail that are places, with their map id, so the feed can link them. `by`: whose event it is, when not the user's own (already in `detail`). */
 export type PlaceRef = { text: string; id: string };
-export type FeedRow = { kind: FeedKind; title: string; detail: string; amount?: string; tone: RowTone; places?: PlaceRef[] };
+export type FeedRow = { kind: FeedKind; title: string; detail: string; amount?: string; tone: RowTone; places?: PlaceRef[]; by?: string };
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
@@ -41,7 +41,9 @@ export function feedRow(e: KillEvent, me?: string | null): FeedRow | null {
   const row = describe(e);
   const owner = e.playerHandle;
   const mine = e.metadata?.source?.local || !owner || !me || owner.toLowerCase() === me.toLowerCase();
-  return mine ? row : { ...row, detail: join(e.metadata?.sharedVia ? `${owner} (${e.metadata.sharedVia})` : owner, row.detail) };
+  if (mine) return row;
+  const by = e.metadata?.sharedVia ? `${owner} (${e.metadata.sharedVia})` : owner;
+  return { ...row, by, detail: join(by, row.detail) };
 }
 
 /** Links the given texts where they name a place we know. */
@@ -179,15 +181,15 @@ function group(items: Array<{ event: KillEvent; row: FeedRow }>): FeedItem {
     const total = items.reduce((sum, i) => sum + (num(i.event.eventData?.price) ?? 0), 0);
     // The fold already says what and where: inside it, the item is what matters.
     const inside = items.map((i) => ({ ...i, row: { ...i.row, title: i.row.title.replace(/^(Bought|Rented) /, ''), detail: '', places: undefined } }));
-    return { ...base, items: inside, title: `${items.length} ${x.action === 'rent' ? 'rentals' : 'purchases'} at ${shop.text}`, detail: '', amount: formatMoney(total, str(x.currency)) };
+    return { ...base, items: inside, title: `${items.length} ${x.action === 'rent' ? 'rentals' : 'purchases'} at ${shop.text}`, detail: newest.row.by ?? '', amount: formatMoney(total, str(x.currency)) };
   }
   if (newest.row.kind === 'loadout') {
     const n = items.reduce((sum, i) => sum + (num(i.event.eventData?.items) ?? 0), 0);
-    return { ...base, title: 'Gear changed', detail: `${items.length} times · ${n} items attached` };
+    return { ...base, title: 'Gear changed', detail: join(newest.row.by, `${items.length} times`, `${n} items attached`) };
   }
   if (newest.row.kind === 'objective') return { ...base, title: newest.row.title, detail: `${newest.row.detail} · ${items.length} objective updates` };
   // The way there, oldest first: "After Monitored space → Armistice zone"
   const before = items.slice(1).reverse().map((i) => i.row.title).filter((t, i, all) => t !== all[i - 1]);
   const trail = before.length > 3 ? ['…', ...before.slice(-3)] : before;
-  return { ...base, title: `${newest.row.title} ${/^Left/.test(newest.row.detail) ? 'left' : 'entered'}`, detail: `After ${trail.join(' → ')}` };
+  return { ...base, title: `${newest.row.title} ${/(^|· )Left/.test(newest.row.detail) ? 'left' : 'entered'}`, detail: join(newest.row.by, `After ${trail.join(' → ')}`) };
 }

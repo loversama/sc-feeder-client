@@ -13,7 +13,8 @@ export function topViewUrl(className: string | null | undefined): string | null 
   if (!key) return null;
   const parts = key.split('_');
   for (let n = parts.length; n >= 2; n--) {
-    const hit = SHIPS[parts.slice(0, n).join('_')];
+    const k = parts.slice(0, n).join('_');
+    const hit = SHIPS[k] ?? SHIPS[`${k}_gs`]; // reworked ships are listed as `..._gs`, the game leaves that off
     if (hit) return hit;
   }
   return null;
