@@ -8,7 +8,8 @@ import {
   CheckCircle2, ClipboardList, XCircle, Share2, Target,
   UserPlus, UserMinus, UsersRound, MapPin, Zap,
   Volume2, RotateCcw, Link, ShoppingCart, Gift, HeartPulse, Siren, Mail,
-  Swords, Wrench, Flame, Car, AlertTriangle, Droplets, Skull, HelpCircle,
+  Swords, Wrench, Flame, Car, AlertTriangle, Droplets, Skull,
+  Activity, BedDouble, Shirt, Warehouse, HeartCrack,
 } from 'lucide-vue-next';
 import type { Component } from 'vue';
 import { useEntityResolver, type ResolvedEntity } from '../composables/useEntityResolver';
@@ -18,6 +19,7 @@ import { navigationEventBus } from '../utils/navigation-event-bus';
 // Using the interface from the main process instead
 // Importing type only, no runtime dependency
 import type { KillEvent, EventCategory } from '../../shared/types'; // Import from the new shared types file
+import { deathLabel, isCombatEvent, plainPlace, quietDeathLine, soundKeyFor } from '../../shared/feed-events';
 
 // --- State Refs ---
 const MAX_EVENTS_DISPLAY = 100; // Local constant for display limit
@@ -703,29 +705,24 @@ const newEventTypeStyles: Record<string, { cssClass: string; icon: Component; la
   reward_earned:     { cssClass: 'reward-earned-event',     icon: Gift,          label: 'Reward' },
   emergency_services:{ cssClass: 'emergency-services-event',icon: Siren,         label: 'Emergency Services' },
   party_invite:      { cssClass: 'party-invite-event',      icon: Mail,          label: 'Party Invite' },
+  incapacitated:     { cssClass: 'incapacitated-event',     icon: HeartCrack,    label: 'Incapacitated' },
+  hangar:            { cssClass: 'hangar-event',            icon: Warehouse,     label: 'Hangar' },
+  medical:           { cssClass: 'medical-event',           icon: BedDouble,     label: 'Medical' },
+  loadout:           { cssClass: 'loadout-event',           icon: Shirt,         label: 'Loadout' },
+  activity:          { cssClass: 'activity-event',          icon: Activity,      label: 'Activity' },
 };
 
-// Check if an event uses the new eventType system (non-combat SC 4.8+ events)
-const isNewEventType = (event: KillEvent): boolean => {
-  return !!event.eventType && event.eventType in newEventTypeStyles;
-};
+// A row that is not a kill or a death is always an activity row, also for a type this version does not know.
+const activityType = (event: Pick<KillEvent, 'eventType' | 'killers' | 'victims'>): string | null =>
+  isCombatEvent(event) ? null : event.eventType && event.eventType in newEventTypeStyles ? event.eventType : 'activity';
 
-// Get display label for new event types (e.g. "Mission Complete")
-const getNewEventTypeLabel = (event: KillEvent): string => {
-  if (event.eventType && event.eventType in newEventTypeStyles) {
-    return newEventTypeStyles[event.eventType].label;
-  }
-  return '';
-};
+const getNewEventTypeLabel = (event: KillEvent): string => newEventTypeStyles[activityType(event) ?? 'activity'].label;
 
-// Get CSS class based on eventType (new) or deathType (legacy)
-const getEventClass = (deathType: KillEvent['deathType'], eventType?: KillEvent['eventType']): string => {
-  // Check new event types first
-  if (eventType && eventType in newEventTypeStyles) {
-    return newEventTypeStyles[eventType].cssClass;
-  }
-  // Fall back to legacy deathType styling
-  switch (deathType) {
+// Get CSS class: activity rows by kind, kills and deaths by cause
+const getEventClass = (event: KillEvent): string => {
+  const activity = activityType(event);
+  if (activity) return newEventTypeStyles[activity].cssClass;
+  switch (event.deathType) {
     case 'Combat': return 'combat-event';
     case 'Soft': return 'soft-death-event';
     case 'Hard': return 'hard-death-event';
@@ -733,39 +730,47 @@ const getEventClass = (deathType: KillEvent['deathType'], eventType?: KillEvent[
     case 'Crash': return 'crash-event';
     case 'BleedOut': return 'bleedout-event';
     case 'Suffocation': return 'suffocation-event';
-    case 'Unknown':
-    default: return 'unknown-event';
+    default: return quietDeathLine(event) ? 'quiet-event' : 'unknown-event';
   }
 };
 
-// Get Lucide icon component based on eventType (new) or deathType (legacy)
-const getEventIcon = (deathType: KillEvent['deathType'], eventType?: KillEvent['eventType']): Component => {
-  if (eventType && eventType in newEventTypeStyles) {
-    return newEventTypeStyles[eventType].icon;
-  }
-  switch (deathType) {
+const getEventIcon = (event: KillEvent): Component => {
+  const activity = activityType(event);
+  if (activity) return newEventTypeStyles[activity].icon;
+  switch (event.deathType) {
     case 'Combat': return Swords;
     case 'Soft': return Wrench;
     case 'Hard': return Flame;
     case 'Collision': return Car;
     case 'Crash': return AlertTriangle;
     case 'BleedOut': return Droplets;
-    case 'Suffocation': return Skull;
-    case 'Unknown':
-    default: return HelpCircle;
+    default: return Skull;
   }
 };
 
-// Get separator between attacker and victim
-const getSeparator = (deathType: KillEvent['deathType'], eventType?: KillEvent['eventType']): string => {
-  if (eventType && eventType in newEventTypeStyles) {
-    return '';
-  }
-  return ' → ';
+const COMPACT_TYPES = new Set(['location_change', 'party_join', 'party_leave', 'party_disband', 'quantum_travel', 'voip_channel', 'shop_transaction', 'status_effect', 'reward_earned', 'emergency_services', 'party_invite', 'hangar', 'medical', 'loadout', 'session_event', 'respawn', 'incapacitated', 'activity']);
+const isCompact = (event: KillEvent): boolean => !!quietDeathLine(event) || COMPACT_TYPES.has(activityType(event) ?? '');
+const isNamed = (name: string | undefined): boolean => !!name && !/^unknown/i.test(name);
+
+/** One line. A purchase keeps its price apart, so a narrow window shortens the item and shop, never the amount. */
+const compactLine = (event: KillEvent): { text: string; amount?: string } => {
+  const quiet = quietDeathLine(event);
+  if (quiet) return { text: quiet };
+  const price = Number(event.eventData?.price);
+  if (event.eventType !== 'shop_transaction' || !Number.isFinite(price)) return { text: event.eventDescription };
+  return { text: event.eventDescription.replace(/ for [\d,]+ \S+$/, ''), amount: `${Math.round(price).toLocaleString('en-US')} ${event.eventData?.currency || 'UEC'}` };
 };
 
 // Function to play sound effect for new kill events
-const playKillSound = async (killEvent?: KillEvent) => {
+const playKillSound = async (killEvent: KillEvent) => {
+  const username = (await window.logMonitorApi?.getLastLoggedInUser?.()) || '';
+  let hasNpc = false;
+  if (isCombatEvent(killEvent) && window.logMonitorApi?.filterNpcs) {
+    hasNpc = (await window.logMonitorApi.filterNpcs([...killEvent.killers, ...killEvent.victims])).length > 0;
+  }
+  const soundKey = soundKeyFor(killEvent, { username, hasNpc });
+  if (!soundKey) return; // most rows are silent
+
   // Get sound preferences
   let soundPrefs: any;
   try {
@@ -793,56 +798,8 @@ const playKillSound = async (killEvent?: KillEvent) => {
   
   if (!soundPrefs.enabled) return;
   
-  // Determine event type
-  let eventType: keyof typeof soundPrefs.eventSounds = 'playerKill'; // default
-  
-  if (killEvent) {
-    // Silent event types — no sound at all
-    const silentEventTypes = ['location_change', 'quantum_travel', 'voip_channel', 'objective_update', 'session_event', 'respawn', 'shop_transaction', 'status_effect', 'reward_earned'];
-    if (killEvent.eventType && silentEventTypes.includes(killEvent.eventType)) {
-      return;
-    }
-
-    // New SC 4.8+ event type sound routing
-    if (killEvent.eventType === 'mission_complete') {
-      eventType = 'missionComplete';
-    } else if (killEvent.eventType === 'mission_accepted') {
-      eventType = 'missionAccepted';
-    } else if (killEvent.eventType === 'party_join') {
-      eventType = 'partyJoin';
-    } else if (killEvent.eventType === 'party_leave' || killEvent.eventType === 'party_disband') {
-      eventType = 'partyLeave';
-    } else {
-      // Legacy combat/destruction sound routing
-      const currentUser = await window.logMonitorApi?.getLastLoggedInUser() || '';
-      const isPlayerDeath = killEvent.victims?.includes(currentUser);
-      const isPlayerKill = killEvent.killers?.includes(currentUser);
-
-      let hasNpc = false;
-      if (window.logMonitorApi?.filterNpcs) {
-        const allEntities = [...(killEvent.killers || []), ...(killEvent.victims || [])];
-        const npcs = await window.logMonitorApi.filterNpcs(allEntities);
-        hasNpc = npcs.length > 0;
-      }
-
-      if (killEvent.deathType === 'Crash' || killEvent.damageType === 'Crash') {
-        eventType = 'crash';
-      } else if (isPlayerDeath) {
-        eventType = 'playerDeath';
-      } else if (killEvent.vehicleType && killEvent.vehicleType !== 'Player') {
-        eventType = 'vehicleDestruction';
-      } else if (hasNpc && isPlayerKill) {
-        eventType = 'npcKill';
-      } else if (isPlayerKill) {
-        eventType = 'playerKill';
-      } else if (killEvent.isPlayerInvolved) {
-        eventType = 'playerKill';
-      }
-    }
-  }
-  
   // Get sound configuration for this event type
-  const soundConfig = soundPrefs.eventSounds[eventType];
+  const soundConfig = soundPrefs.eventSounds[soundKey];
   if (!soundConfig || soundConfig.type === 'none') return;
   
   try {
@@ -1971,7 +1928,7 @@ onMounted(async () => { // Make onMounted async
 
  // Listen for events from local parsing and server filtering
  cleanupFunctions.push(
-    window.logMonitorApi.onKillFeedEvent(async (_event, data: { event: KillEvent, source: 'server' | 'local' } | null) => {
+    window.logMonitorApi.onKillFeedEvent(async (_event, data: { event: KillEvent, source: 'server' | 'local', isNew?: boolean, announce?: boolean } | null) => {
       if (data === null) {
         // Handle signal to clear events
         console.log("Received signal to clear kill events.");
@@ -1991,7 +1948,6 @@ onMounted(async () => { // Make onMounted async
         }
 
         killEvent = data.event;
-        const source = data.source;
 
         // Validate the event object itself
         if (!killEvent || !killEvent.id || !killEvent.timestamp) {
@@ -1999,42 +1955,10 @@ onMounted(async () => { // Make onMounted async
           return;
         }
 
-        // Enhanced logging for server events
-        if (source === 'server') {
-          console.log('\n🟢 ═══════════════════════════════════════════════════════════════');
-          console.log('📥 RENDERER: SERVER EVENT RECEIVED VIA IPC');
-          console.log(`   Event ID: ${killEvent.id}`);
-          console.log(`   Event Type: ${killEvent.deathType}`);
-          console.log(`   Killers: ${killEvent.killers.join(', ')}`);
-          console.log(`   Victims: ${killEvent.victims.join(', ')}`);
-          console.log(`   VehicleType: "${killEvent.vehicleType}"`);
-          console.log(`   VehicleModel: "${killEvent.vehicleModel}"`);
-          console.log(`   Description: ${killEvent.eventDescription}`);
-          console.log(`   Player Involved: ${killEvent.isPlayerInvolved}`);
-          console.log(`   Metadata: ${JSON.stringify(killEvent.metadata)}`);
-          console.log('🔄 Adding to unified event array...');
-        } else {
-          console.log(`Received ${source} event - VehicleType: "${killEvent.vehicleType}", Killers: [${killEvent.killers.join(', ')}], Victims: [${killEvent.victims.join(', ')}]`);
-        }
-
         // Update current player's ship if included
         if (killEvent.playerShip) {
           currentPlayerShip.value = killEvent.playerShip;
         }
-
-        // Add event source metadata for visual indicators
-        if (!killEvent.metadata) {
-          killEvent.metadata = {};
-        }
-        // Determine source type for metadata
-        const isServerSource = source === 'server';
-        const isLocalSource = source === 'local';
-        
-        killEvent.metadata.source = {
-          server: isServerSource,
-          local: isLocalSource,
-          external: isServerSource // Server/global events are external
-        };
 
         // Find existing event by ID in unified event array
         const existingIndex = allEvents.value.findIndex((ev: KillEvent) => ev.id === killEvent!.id);
@@ -2055,28 +1979,19 @@ onMounted(async () => { // Make onMounted async
           recentlyUpdatedIds.value.add(eventId);
           setTimeout(() => recentlyUpdatedIds.value.delete(eventId), 1000);
         } else {
-          // New event - add to unified array
-          if (source === 'server') {
-            console.log(`✅ RENDERER: Added new SERVER event: ${killEvent.id}`);
-            console.log(`   Total events in array: ${allEvents.value.length + 1}`);
-            console.log('═══════════════════════════════════════════════════════════════\n');
-          } else {
-            console.log(`Added new ${source} event: ${killEvent.id}`);
-          }
-          
+          // A re-read Game.log repeats old events: one further back than the rows on screen is not news.
+          const oldestShown = Math.min(...allEvents.value.map((ev) => Date.parse(ev.timestamp)));
+          if (data.isNew === false && allEvents.value.length > 0 && Date.parse(killEvent.timestamp) < oldestShown) return;
+
           // Eager resolve entities for the new event BEFORE adding to display
           await eagerResolveEventEntities([killEvent]);
           
-          const newEvents = [killEvent, ...allEvents.value];
-          allEvents.value = newEvents;
+          // (the same event may have arrived again while its names were being resolved)
+          allEvents.value = [killEvent, ...allEvents.value.filter((ev) => ev.id !== killEvent!.id)];
           wasNewEvent = true;
 
-          // Play sound effect for new events
-          playKillSound(killEvent);
-        }
-
-        if (source !== 'server') {
-          console.log(`Total events: ${allEvents.value.length}`);
+          // Sound only for what just happened, not for history
+          if (data.announce) playKillSound(killEvent).catch((e) => console.error('[KillFeed] Sound failed:', e));
         }
 
       } catch (error) {
@@ -2392,7 +2307,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
     <!-- Event List Area -->
     <!-- Check for no events first (using currentEvents based on mode) -->
     <div v-if="!currentEvents.length" class="no-events">
-      No kill events recorded yet
+      No events recorded yet
     </div>
     <!-- Then check for no matching search results -->
     <div v-else-if="!sortedFilteredEvents.length" class="no-events">
@@ -2420,28 +2335,28 @@ const getServerSourceTooltip = (event: KillEvent): string => {
           :key="event.id"
           class="kill-event-item clickable"
           :class="[
-          getEventClass(event.deathType, event.eventType),
+          getEventClass(event),
           // Highlight player events when viewing global feed (if authenticated)
-          { 'player-involved': event.isPlayerInvolved && isAuthenticated },
+          { 'player-involved': event.isPlayerInvolved && isAuthenticated && !activityType(event) },
+            { 'compact-item': isCompact(event) },
             { 'updated': recentlyUpdatedIds.has(event.id) } // Add class if ID is recently updated
           ]"
           @click="openEventDetails(event)"
-          @mousedown="console.log('KillFeed: mousedown on event', event.id)"
-          @mouseup="console.log('KillFeed: mouseup on event', event.id)"
         >
           <!-- Compact single-line rendering for low-priority events -->
-          <template v-if="event.eventType === 'location_change' || event.eventType === 'party_join' || event.eventType === 'party_leave' || event.eventType === 'party_disband' || event.eventType === 'quantum_travel' || event.eventType === 'voip_channel' || event.eventType === 'shop_transaction' || event.eventType === 'status_effect' || event.eventType === 'reward_earned' || event.eventType === 'emergency_services' || event.eventType === 'party_invite'">
+          <template v-if="isCompact(event)">
             <div class="compact-event-row">
-              <component :is="getEventIcon(event.deathType, event.eventType)" :size="12" class="compact-event-icon" />
-              <span class="compact-event-text">{{ event.eventDescription }}</span>
+              <component :is="getEventIcon(event)" :size="12" class="compact-event-icon" />
+              <span class="compact-event-text" :title="event.eventDescription">{{ compactLine(event).text }}</span>
+              <span v-if="compactLine(event).amount" class="compact-event-amount">{{ compactLine(event).amount }}</span>
               <span class="compact-event-time">{{ formatTime(event.timestamp) }}</span>
             </div>
           </template>
 
           <!-- Mid-size rendering for objective updates -->
-          <template v-else-if="event.eventType === 'objective_update'">
+          <template v-else-if="activityType(event) === 'objective_update'">
             <div class="midsize-event-row">
-              <component :is="getEventIcon(event.deathType, event.eventType)" :size="14" class="midsize-event-icon" />
+              <component :is="getEventIcon(event)" :size="14" class="midsize-event-icon" />
               <div class="midsize-event-body">
                 <span class="midsize-event-label">{{ getNewEventTypeLabel(event) }}</span>
                 <span class="midsize-event-text">{{ event.eventDescription }}</span>
@@ -2467,15 +2382,15 @@ const getServerSourceTooltip = (event: KillEvent): string => {
           <span v-if="event.visibility === 'private'" class="privacy-indicator" title="Private — only visible to you">🔒</span>
 
           <div class="event-header">
-          <!-- <span class="event-icon">{{ getEventIcon(event.deathType, event.eventType) }}</span> -->
+          <!-- <span class="event-icon">{{ getEventIcon(event) }}</span> -->
           <span class="event-icon-blank"></span>
           <span class="event-death-type">
             <!-- New event types show their label; legacy events show deathType -->
-            <template v-if="isNewEventType(event)">
+            <template v-if="activityType(event)">
               {{ getNewEventTypeLabel(event) }}
             </template>
             <template v-else>
-              {{ event.deathType }} Death
+              {{ deathLabel(event.deathType) }}
               <!-- Display secondary death type if merged -->
               <span v-if="event.data?.secondaryDeathType" class="secondary-death-type">
                 + {{ event.data?.secondaryDeathType }}
@@ -2489,7 +2404,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   'mode-pu': event.gameMode === 'PU',
                   'mode-ac': event.gameMode === 'AC'
                 }">{{ event.gameMode }}</span>
-          <span class="event-location" v-if="event.location">{{ getEntityDisplayName(event.location) }}</span>
+          <span class="event-location" v-if="plainPlace(event.location)">{{ plainPlace(getEntityDisplayName(event.location)) }}</span>
           <div class="event-time-container">
             <span class="event-time">{{ formatTime(event.timestamp) }}</span>
           </div>
@@ -2497,9 +2412,9 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 
         <div class="event-content">
           <!-- New event type rendering (no attacker/victim layout) -->
-          <template v-if="isNewEventType(event) && event.killers.length === 0 && event.victims.length === 0">
+          <template v-if="activityType(event)">
             <div class="new-event-description">
-              <component :is="getEventIcon(event.deathType, event.eventType)" :size="15" class="new-event-icon" />
+              <component :is="getEventIcon(event)" :size="15" class="new-event-icon" />
               <span class="new-event-text">{{ event.eventDescription }}</span>
             </div>
             <!-- Show party member if present -->
@@ -2529,7 +2444,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   <span v-if="index < event.victims.length - 1" class="operator"> + </span>
                 </template>
               </div>
-              <span class="separator">{{ getSeparator(event.deathType, event.eventType) }}</span>
+              <span class="separator">&rarr;</span>
               <!-- Show death type for environment/crash -->
               <div class="env-cause">
                 <span>{{ event.deathType }}</span>
@@ -2537,7 +2452,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
             </template>
             <!-- Standard layout for events with distinct attackers -->
             <template v-else>
-              <div class="attackers player-info">
+              <div v-if="event.killers.some(isNamed)" class="attackers player-info">
                 <span v-for="(attacker, index) in event.killers" :key="attacker" class="player-entry">
                   <span class="player-name">
                     {{ getEntityDisplayName(attacker) }}
@@ -2546,8 +2461,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   <span v-if="index < event.killers.length - 1" class="operator"> + </span>
                 </span>
               </div>
-              <span class="separator">{{ getSeparator(event.deathType, event.eventType) }}</span>
-              <div class="victims player-info">
+              <span v-if="event.killers.some(isNamed) && event.victims.some(isNamed)" class="separator">&rarr;</span>
+              <div v-if="event.victims.some(isNamed)" class="victims player-info">
                 <template v-for="(victim, index) in event.victims" :key="victim">
                   <span class="player-entry">
                     <!-- Display entity name directly for NPCs, use vehicle logic for ships -->
@@ -2561,7 +2476,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               </div>
             </template>
             <!-- Show vehicle info only if victim is NOT a ship ID and vehicleType exists and is NOT an NPC -->
-            <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !event.victims[0]?.includes('_') && !isEntityNpc(event.vehicleType)">
+            <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !event.victims[0]?.includes('_') && !isEntityNpc(event.vehicleType) && isNamed(event.vehicleType)">
               ({{ getEntityDisplayName(event.vehicleType) }})
             </div>
           </div>
@@ -3251,19 +3166,19 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 .party-join-event { border-left-color: #16a085; } /* Teal */
 .party-leave-event { border-left-color: #95a5a6; } /* Gray */
 .party-disband-event { border-left-color: #7f8c8d; } /* Dark Gray */
-.location-change-event {
-  border-left-color: #8e44ad;
-  border-left-width: 2px;
-  min-height: auto !important;
-  padding: 0 !important;
-  margin-bottom: 2px !important;
-}
+.location-change-event { border-left-color: #8e44ad; }
+.shop-transaction-event { border-left-color: #d4a72c; } /* Gold */
+.reward-earned-event { border-left-color: #d4a72c; }
+.status-effect-event { border-left-color: #e67e22; }
+.emergency-services-event { border-left-color: #e74c3c; }
+.incapacitated-event { border-left-color: #e74c3c; }
+.medical-event { border-left-color: #2ecc71; }
+.hangar-event { border-left-color: #5d8aa8; }
+.loadout-event { border-left-color: #5f6b73; }
+.party-invite-event { border-left-color: #16a085; }
+.activity-event { border-left-color: #5f6b73; }
 
-.party-join-event,
-.party-leave-event,
-.party-disband-event,
-.quantum-travel-event,
-.voip-channel-event {
+.compact-item {
   border-left-width: 2px;
   min-height: auto !important;
   padding: 0 !important;
@@ -3315,12 +3230,18 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   opacity: 0.6;
 }
 
-.location-change-event .compact-event-icon { color: #8e44ad; }
-.party-join-event .compact-event-icon { color: #16a085; }
+.location-change-event .compact-event-icon { color: #a569bd; }
+.party-join-event .compact-event-icon,
+.party-invite-event .compact-event-icon { color: #16a085; }
 .party-leave-event .compact-event-icon { color: #95a5a6; }
 .party-disband-event .compact-event-icon { color: #7f8c8d; }
-.quantum-travel-event .compact-event-icon { color: #2980b9; }
-.voip-channel-event .compact-event-icon { color: #34495e; }
+.quantum-travel-event .compact-event-icon { color: #3498db; }
+.voip-channel-event .compact-event-icon { color: #7f8c9b; }
+.shop-transaction-event .compact-event-icon,
+.reward-earned-event .compact-event-icon { color: #d4a72c; }
+.incapacitated-event .compact-event-icon,
+.emergency-services-event .compact-event-icon { color: #e74c3c; }
+.medical-event .compact-event-icon { color: #2ecc71; }
 
 .compact-event-text {
   color: #888;
@@ -3330,6 +3251,15 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   text-overflow: ellipsis;
   flex: 1;
 }
+
+.compact-event-amount {
+  color: #d4a72c;
+  font-size: 0.75em;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.quiet-event { border-left-color: #4b5157; }
 
 .compact-event-time {
   color: #555;
@@ -3790,4 +3720,4 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   color: #bbb;
 }
 
-</style>
+</style>
