@@ -17,6 +17,7 @@ import { buildSignatureSet, diffSignatureSets, lineSignature, extractBuildInfo }
 import './server-link.test';
 import './telemetry-events.test';
 import './game-control.test';
+import './passphrase.test';
 
 const root = loadTelemetryRoot();
 const T = (n: string) => root.lookupType(`${TELEMETRY_PACKAGE}.${n}`);

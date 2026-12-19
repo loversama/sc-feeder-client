@@ -48,6 +48,7 @@ const statusLabel = computed(() => {
   if (s === 'streaming') return 'Game connected';
   if (s === 'connected') return 'Game connected (idle)';
   if (s === 'disabled') return 'Telemetry off';
+  if (s === 'passphrase_needed') return 'Passphrase refused';
   return 'Game not running';
 });
 

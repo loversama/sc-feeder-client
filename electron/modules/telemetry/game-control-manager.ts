@@ -22,8 +22,8 @@ import { randomBytes } from 'node:crypto';
 import { HotkeyBinder } from './game-control-hotkeys';
 import { dangerInfo } from './game-control-catalog';
 import { isTrustedControlSender } from './game-control-security';
-import { TelemetryClient } from './telemetry-client';
-import { getTelemetryService, getUserCfgStatus, enableKeyInCfgFiles, readUserCfgStatus, TRIGGER_CFG_KEY } from './telemetry-manager';
+import { TelemetryClient, loadTelemetryRoot } from './telemetry-client';
+import { getGamePassphrase, getTelemetryService, getUserCfgStatus, enableKeyInCfgFiles, readUserCfgStatus, TRIGGER_CFG_KEY } from './telemetry-manager';
 
 const MODULE_NAME = 'GameControl';
 const EVENT_CHANNEL = 'game-control:event';
@@ -60,7 +60,7 @@ function getClient(): ControlClient {
   const address = loopbackControlAddress(getTelemetryService()?.address);
   if (!client || client.address !== address) {
     client?.close();
-    client = new TelemetryClient(address);
+    client = new TelemetryClient(address, loadTelemetryRoot(), getGamePassphrase);
   }
   return client;
 }

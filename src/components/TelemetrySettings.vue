@@ -235,6 +235,7 @@ onUnmounted(() => clearInterval(timer));
         <h4 class="text-lg font-semibold text-theme-text-white mb-2">Status</h4>
         <div v-if="live" class="text-sm text-gray-300 space-y-1 font-mono">
           <div>Telemetry: <b>{{ live.telemetry.status.replace(/_/g, ' ') }}</b> · {{ live.telemetry.address }} · {{ live.telemetry.fps }} fps · {{ live.telemetry.frames }} frames</div>
+          <div v-if="live.telemetry.status === 'passphrase_needed'" class="text-amber-400">{{ live.telemetry.lastError }}</div>
           <div v-if="cfg?.channels?.length">Channels: <template v-for="(c, i) in cfg.channels" :key="c.channel"><span :class="c.active ? 'text-green-400' : ''">{{ c.channel }}{{ c.active ? ' (active)' : '' }}</span>{{ i < cfg.channels.length - 1 ? ', ' : '' }}</template></div>
           <div>Game: {{ live.gameRunning ? `StarCitizen running (via ${live.gameDetection?.via ?? 'process check'})` : 'not detected' }}<template v-if="live.gameDetection?.message"> - {{ live.gameDetection.message }}</template> · user.cfg seen in Game.log: {{ live.telemetry.logHints.cfgEnabled === null ? '—' : live.telemetry.logHints.cfgEnabled }}</div>
           <div>Shared: {{ live.sharing.counters.telemetrySnapshots }} snapshots, {{ live.sharing.counters.telemetryEvents }} events · server {{ live.sharing.serverConnected ? 'connected' : 'offline' }}</div>

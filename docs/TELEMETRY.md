@@ -3,7 +3,7 @@
 ## Game telemetry (SC 5.0+)
 
 Star Citizen 5.0 (PTU first) ships a local gRPC server, `sc.game.telemetry.v1.GameTelemetryService`
-on `127.0.0.1:2942` (plaintext, no auth, localhost only). It is **off by default**; enable it in the
+on `127.0.0.1:2942` (plaintext, localhost only; from 5.0.205 every call needs the player's telemetry passphrase, see below). It is **off by default**; enable it in the
 channel's `user.cfg` (same folder as `Game.log`):
 
 ```ini
@@ -152,3 +152,11 @@ The **Controls** tab in the main window triggers actions on the player's own gam
 - Fixture preview without Electron: `npx vite build --config scripts/controls-preview.vite.config.ts`, then
   serve `test/telemetry/.out/controls-preview/` (uses our sample list in `test/telemetry/fixtures/sample-actions.ts`;
   the app itself always shows the list the game returns).
+
+## Telemetry passphrase (5.0.205+)
+
+The game rejects calls without `authorization: Bearer <passphrase>` (`UNAUTHENTICATED`). The passphrase is
+shown in-game under Options > Comms and saved in `user/client/0/Profiles/<profile>/attributes.xml`
+(`GameTelemetryPassphrase`). The client reads it from there for every call (`passphrase.ts`), so a regenerated
+one is picked up on the next connection attempt. It is only sent to a loopback address, and is never logged,
+stored, shown or uploaded. Status `passphrase_needed` means the game is running but refused it.
