@@ -20,7 +20,7 @@ import { registerTelemetryPageIpc } from './page-ipc';
 import { syncOverlayFeature, toggleOverlay, isGameRunning } from './overlay-window';
 import { gameDetectionSummary } from '../game-state';
 import { getPartyOverlaySettings } from '../config-manager';
-import { applyPartyOverlaySettings, getPartyOverlayFeed, listPartyOverlayDisplays, togglePartyOverlay } from '../overlay/party-overlay-window';
+import { applyPartyOverlaySettings, getPartyOverlayFeed, listPartyOverlayDisplays, testPartyOverlay, togglePartyOverlay } from '../overlay/party-overlay-window';
 import { renderMarkdown } from '../log-diff/log-diff-tracker';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -92,6 +92,7 @@ export function registerTelemetryIpc(): void {
     if (!action) return { ok: false, error: 'bad action' };
     return feed.party(action, { code: typeof req.code === 'string' ? req.code.slice(0, 16) : undefined, name: typeof req.name === 'string' ? req.name.slice(0, 40) : undefined, userId: typeof (req as any).userId === 'string' ? (req as any).userId.slice(0, 64) : undefined });
   });
+  ipcMain.handle('party-overlay:test', () => testPartyOverlay());
   ipcMain.handle('telemetry:user-cfg-status', () => getUserCfgStatus());
   ipcMain.handle('telemetry:enable-user-cfg', async (_e, channel?: string) => {
     try {

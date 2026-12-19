@@ -108,6 +108,16 @@ function blurTarget(e: Event) {
 }
 
 /** The checklist stores the orgs switched OFF, so orgs joined later are on by default. */
+/** "Show test overlay": made-up players for a moment, and whether they were really drawn. */
+const overlayTest = ref<{ ok: boolean; text: string } | null>(null);
+const testingOverlay = ref(false);
+async function testOverlay() {
+  testingOverlay.value = true;
+  overlayTest.value = null;
+  overlayTest.value = await api.invoke('party-overlay:test').catch(() => ({ ok: false, text: 'The test could not run.' }));
+  testingOverlay.value = false;
+}
+
 const unticked = computed(() => new Set(party.value?.partyOverlayOrgsUnticked ?? []));
 async function setOrg(tag: string, on: boolean) {
   await saveParty({ partyOverlayOrgsUnticked: toggleOrg(party.value?.partyOverlayOrgsUnticked ?? [], tag, on) });
@@ -313,6 +323,11 @@ onUnmounted(() => clearInterval(timer));
           <el-switch :model-value="party.partyOverlayEnabled" data-test="party-overlay-switch" @change="(v: boolean) => saveParty({ partyOverlayEnabled: v })" />
         </div>
         <p class="text-gray-400 text-sm">MMO-style party list on the right side of the game: names, health and status, with members in the same ship grouped under a ship dial. The order and grouping follow the layout your org (or party owner) sets on voidlog.gg. Click-through; Borderless or Windowed mode only.</p>
+        <div class="flex items-center gap-4">
+          <el-button size="small" data-test="overlay-test" :loading="testingOverlay" @click="testOverlay">Show test overlay</el-button>
+          <span v-if="overlayTest" class="text-sm" :class="overlayTest.ok ? 'text-green-400' : 'text-amber-400'">{{ overlayTest.text }} {{ overlayTest.ok ? 'If you cannot see it over the game, set the game to Borderless.' : '' }}</span>
+          <span v-else class="text-gray-400 text-sm">Two made-up players for 15 seconds, also without the game.</span>
+        </div>
         <div v-if="party.partyOverlayEnabled && live && !live.gameRunning" class="text-sm text-amber-400">Waiting for Star Citizen to start<template v-if="live.gameDetection?.message"> ({{ live.gameDetection.message }})</template></div>
         <div v-if="party.partyOverlayEnabled && partyStatus" class="text-sm" :class="partyStatus.status === 'live' ? 'text-green-400' : 'text-amber-400'">
           {{ partyStatus.status === 'live' ? `Live: ${liveSummary}` : (partyStatus.message || partyStatus.status) }}
