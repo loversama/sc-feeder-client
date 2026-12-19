@@ -11,7 +11,7 @@ import { navigationEventBus } from '../utils/navigation-event-bus';
 // Using the interface from the main process instead
 // Importing type only, no runtime dependency
 import type { KillEvent, EventCategory } from '../../shared/types'; // Import from the new shared types file
-import { deathLabel, isCombatEvent, soundKeyFor, withAllSounds } from '../../shared/feed-events';
+import { deathLabel, isCombatEvent, plainPlace, soundKeyFor, withAllSounds } from '../../shared/feed-events';
 import { feedItems } from '../../shared/feed-view';
 import { placeLabel } from '../../shared/place-label';
 import FeedRow from './feed/FeedRow.vue';
@@ -699,9 +699,11 @@ const getEventClass = (event: KillEvent): string => {
     case 'Crash': return 'crash-event';
     case 'BleedOut': return 'bleedout-event';
     case 'Suffocation': return 'suffocation-event';
-    default: return 'unknown-event';
+    default: return quietDeathLine(event) ? 'quiet-event' : 'unknown-event';
   }
 };
+
+const isNamed = (name: string | undefined): boolean => !!name && !/^unknown/i.test(name);
 
 // Function to play sound effect for new kill events
 const playKillSound = async (killEvent: KillEvent) => {
@@ -2321,7 +2323,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   'mode-pu': event.gameMode === 'PU',
                   'mode-ac': event.gameMode === 'AC'
                 }">{{ event.gameMode }}</span>
-          <span class="event-location" v-if="event.location">{{ placeLabel(event.location)?.text ?? getEntityDisplayName(event.location) }}</span>
+          <span class="event-location" v-if="placeLabel(event.location) || plainPlace(event.location)">{{ placeLabel(event.location)?.text ?? plainPlace(getEntityDisplayName(event.location)) }}</span>
           <div class="event-time-container">
             <span class="event-time">{{ formatTime(event.timestamp) }}</span>
           </div>
@@ -2348,7 +2350,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
             </template>
             <!-- Standard layout for events with distinct attackers -->
             <template v-else>
-              <div class="attackers player-info">
+              <div v-if="event.killers.some(isNamed)" class="attackers player-info">
                 <span v-for="(attacker, index) in event.killers" :key="attacker" class="player-entry">
                   <span class="player-name">
                     {{ getEntityDisplayName(attacker) }}
@@ -2357,8 +2359,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   <span v-if="index < event.killers.length - 1" class="operator"> + </span>
                 </span>
               </div>
-              <span class="separator">&rarr;</span>
-              <div class="victims player-info">
+              <span v-if="event.killers.some(isNamed) && event.victims.some(isNamed)" class="separator">&rarr;</span>
+              <div v-if="event.victims.some(isNamed)" class="victims player-info">
                 <template v-for="(victim, index) in event.victims" :key="victim">
                   <span class="player-entry">
                     <!-- Display entity name directly for NPCs, use vehicle logic for ships -->
@@ -2372,7 +2374,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               </div>
             </template>
             <!-- Show vehicle info only if victim is NOT a ship ID and vehicleType exists and is NOT an NPC -->
-            <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !event.victims[0]?.includes('_') && !isEntityNpc(event.vehicleType)">
+            <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !event.victims[0]?.includes('_') && !isEntityNpc(event.vehicleType) && isNamed(event.vehicleType)">
               ({{ getEntityDisplayName(event.vehicleType) }})
             </div>
           </div>

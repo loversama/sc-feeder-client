@@ -2,6 +2,7 @@ import Store from 'electron-store';
 import path from 'node:path';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
+import type { UploadRecords } from './log-upload';
 import { StoreSchema, ProfileData, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 import { markOverlaySwitchTouched, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
@@ -178,6 +179,7 @@ const schema = {
   gameControlFavourites: { type: 'array', default: [] as string[] },
   /** action name → accelerator */
   gameControlHotkeys: { type: 'object', default: {} as Record<string, string> },
+  logUploads: { type: 'object', default: {} as UploadRecords }, // how much of each Game.log the server has
   scannedLogBackups: {
     type: 'object',
     default: {} as Record<string, { size: number; mtime: number; scannedAt: string }>
@@ -406,6 +408,9 @@ export function getSoundPreferences(): SoundPreferences {
 
     return withAllSounds(prefs);
 }
+
+export const getLogUploads = (): UploadRecords => store.get('logUploads') ?? {};
+export const setLogUploads = (records: UploadRecords): void => store.set('logUploads', records);
 
 export function setSoundPreferences(preferences: SoundPreferences): void {
     store.set('soundPreferences', preferences);

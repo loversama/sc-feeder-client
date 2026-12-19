@@ -11,7 +11,7 @@ import { getEntityName } from './definitionsService'; // Import for readable nam
 import { getEventStore as getEventStoreInstance, type EventStore } from './event-store';
 import { getOrInitializeEventStore, getInitializedEventStore } from './event-store-manager';
 import { pushDebugEvent } from './telemetry/debug-bus';
-import { deathLabel, isCombatEvent } from '../../shared/feed-events';
+import { deathLabel, isCombatEvent, justHappened } from '../../shared/feed-events';
 
 const MODULE_NAME = 'EventProcessor'; // Define module name for logger
 
@@ -329,7 +329,9 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
     // Only trigger for significant events (e.g., hard death, collision, combat kill)
     // and potentially only for new events or significant updates?
     // Once per moment: the server's copy of a death we already have is not a second death.
-    const isSignificantEvent = isNew && isCombat && ['Hard', 'Combat', 'Collision', 'Crash', 'BleedOut', 'Suffocation'].includes(fullEvent.deathType);
+    // A server copy with no local row can be hours old (it was queued, or VOIDLOG was closed): history, not news.
+    const recent = justHappened(fullEvent);
+    const isSignificantEvent = isNew && isCombat && (source === 'local' || recent) && ['Hard', 'Combat', 'Collision', 'Crash', 'BleedOut', 'Suffocation'].includes(fullEvent.deathType);
 
     if (isSignificantEvent) {
         // Log to CSV directly (API call removed)
@@ -337,7 +339,7 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
             .catch((err: any) => logger.error(MODULE_NAME, 'Error logging event to CSV', { id: fullEvent.id }, ':', err));
 
         // Show Notification (if not silent mode and player involved)
-        if (!silentMode && (stored ?? fullEvent).isPlayerInvolved) {
+        if (!silentMode && recent && (stored ?? fullEvent).isPlayerInvolved) {
             showNotification(
                 deathLabel(fullEvent.deathType),
                 fullEvent.eventDescription
@@ -554,10 +556,11 @@ export function formatKillEventDescription(
     destructionLevel: number = 0
 ): string {
     const isVictimShipPlaceholder = victims.length === 1 && victims[0] === vehicleType; // Check if victim is placeholder
-    const victimName = isVictimShipPlaceholder ? vehicleType.replace(/_/g, ' ') : (victims.join(' + ') || 'Unknown');
+    const victimName = isVictimShipPlaceholder ? vehicleType.replace(/_/g, ' ') : (victims.filter(v => !/^unknown$/i.test(v)).join(' + ') || 'Someone');
     const validKillers = killers.filter(k => k && k !== 'unknown' && k !== 'Environment');
     const killerName = validKillers.join(' + ') || (killers.includes('Environment') ? 'Environment' : 'Unknown');
-    const craftName = vehicleModel !== 'Player' ? vehicleModel.replace(/_/g, ' ') : '';
+    const someoneDidIt = validKillers.some(k => k !== 'Unknown'); // never "Unknown destroyed ..."
+    const craftName = vehicleModel !== 'Player' && vehicleModel !== 'Unknown' ? vehicleModel.replace(/_/g, ' ') : '';
 
     switch (deathType) {
         case 'Suffocation': return `${victimName} suffocated`;
@@ -572,17 +575,19 @@ export function formatKillEventDescription(
                 return `A collision occurred involving ${victimName}${craftName ? ` (${craftName})` : ''}`; // Collision with unknown cause
             }
         case 'Soft':
+            if (!someoneDidIt) return `${victimName}${craftName && !isVictimShipPlaceholder ? `'s ${craftName}` : ''} was disabled`;
             return isVictimShipPlaceholder
                 ? `${killerName} disabled ${victimName}`
                 : `${killerName} disabled ${victimName}${craftName ? `'s ${craftName}` : ''}`;
         case 'Hard':
         case 'Combat': // Treat Combat similar to Hard for description
+             if (!someoneDidIt) return `${victimName}${craftName && !isVictimShipPlaceholder ? `'s ${craftName}` : ''} was destroyed`;
              return isVictimShipPlaceholder
                  ? `${killerName} destroyed ${victimName}`
                  : `${killerName} destroyed ${victimName}${craftName ? `'s ${craftName}` : ''}`;
         default: // Unknown or other types
             if (killers.includes('Environment')) return `${victimName} succumbed to environmental factors`;
-            if (!validKillers.some(k => k !== 'Unknown')) return `${victimName} died`;
+            if (!someoneDidIt) return `${victimName} died`;
             return `${killerName} defeated ${victimName}`;
     }
 }

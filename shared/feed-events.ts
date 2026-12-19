@@ -6,6 +6,7 @@
  * a UUID. Both must end up as ONE row, and an event that is not a death must never take a death's shape.
  */
 import type { GameEventType, KillEvent, SoundPreferences } from './types';
+import { tidyItemCode } from './item-names';
 
 export const DEATH_TYPES = ['Soft', 'Hard', 'Combat', 'Collision', 'Crash', 'BleedOut', 'Suffocation', 'Unknown'] as const;
 
@@ -20,6 +21,31 @@ export function isCombatEvent(e: Pick<KillEvent, 'eventType' | 'killers' | 'vict
   if (e.eventType) return COMBAT_TYPES.has(e.eventType);
   return known(e.victims).length > 0 || known(e.killers).length > 0;
 }
+
+/** News or history: anything older than this (a re-read Game.log, a late server copy) makes no sound and no notification. */
+export const NEWS_MAX_AGE_MS = 5 * 60_000;
+export const justHappened = (e: Pick<KillEvent, 'timestamp'>, now = Date.now()): boolean => now - Date.parse(e.timestamp) < NEWS_MAX_AGE_MS;
+
+const isKnown = (v: string | undefined | null): v is string => !!v && !/^unknown/i.test(v);
+
+/** "Stanton4 NewBabbage" -> "New Babbage". Nothing for a missing or unknown place. */
+export function plainPlace(raw: string | undefined | null): string | undefined {
+  const s = (raw ?? '').replace(/^OOC_/i, '').replace(/_/g, ' ').replace(/^(?:Stanton|Pyro|Nyx) ?\d[a-f]? +(?=\S)/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\bmicro Tech\b/g, 'microTech').trim();
+  return isKnown(s) && !/^\d+$/.test(s) && !/^RR /.test(s) ? s : undefined; // "RR MIC LEO" is a code, not a name
+}
+
+/**
+ * The one quiet line for somebody else's death we know next to nothing about: "<name> died", "Death near New
+ * Babbage". undefined = it has enough to be worth a card (the player's own deaths always do).
+ */
+export function quietDeathLine(e: KillEvent): string | undefined {
+  if (e.isPlayerInvolved || !isDeathType(e) || e.killers.some(isKnown)) return undefined;
+  if (e.deathType !== 'Unknown') return undefined;
+  const who = e.victims.filter(isKnown).join(', ');
+  const where = plainPlace(e.location);
+  return who ? `${who} died${where ? ` near ${where}` : ''}` : where ? `Death near ${where}` : undefined;
+}
+const isDeathType = (e: KillEvent) => !e.eventType || COMBAT_TYPES.has(e.eventType);
 
 /** "Collision Death", and simply "Death" when the game gives no cause. */
 export function deathLabel(deathType: string | undefined): string {
@@ -50,13 +76,13 @@ function mapActivity(type: string, d: Data): Activity | null {
   const place = str(d.destination) ?? str(d.location);
   switch (type) {
     case 'shop_transaction': {
-      const item = str(d.itemDisplayName) ?? str(d.item) ?? 'an item';
-      const qty = (num(d.quantity) ?? 1) > 1 ? ` x${d.quantity}` : '';
+      const item = str(d.itemDisplayName) ?? (str(d.item) ? tidyItemCode(String(d.item)) : 'an item');
+      const qty = (num(d.quantity) ?? 1) > 1 ? `${d.quantity} × ` : '';
       const shop = str(d.shopDisplayName) ?? str(d.shopName);
       const price = num(d.price);
       return {
         eventType: 'shop_transaction',
-        description: `${d.action === 'rent' ? 'Rented' : 'Bought'} ${item}${qty}${shop ? ` at ${shop}` : ''}${price !== undefined ? ` for ${Math.round(price).toLocaleString('en-US')} ${str(d.currency) ?? 'UEC'}` : ''}`,
+        description: `${d.action === 'rent' ? 'Rented' : 'Bought'} ${qty}${item}${shop ? ` at ${shop}` : ''}${price !== undefined ? ` for ${Math.round(price).toLocaleString('en-US')} ${str(d.currency) ?? 'UEC'}` : ''}`,
       };
     }
     case 'location_change': {
@@ -172,7 +198,7 @@ export function serverEventToClient(se: any, username: string | null): KillEvent
   if (isDeath) {
     const killers = handles(d.killers);
     const victims = handles(d.victims);
-    if (!known(killers).length && !known(victims).length) return null; // a death of nobody by nobody says nothing
+    if (!known(killers).length && !known(victims).length && !plainPlace(d.location)) return null; // nobody, nowhere: nothing to say
     const specific = d.specificDeathType;
     const deathType = (DEATH_TYPES as readonly string[]).includes(specific)
       ? (specific as KillEvent['deathType'])
@@ -388,6 +414,9 @@ export function withAllSounds(p: SoundPreferences): SoundPreferences {
  * falls through to the combat sounds, so a new kind of row can never ring as a kill.
  */
 export function soundKeyFor(e: KillEvent, ctx: { username: string | null; hasNpc: boolean }): SoundKey | null {
+  // Somebody else's contract or party is not the player's news.
+  if (!isCombatEvent(e) && !e.isPlayerInvolved) return null;
+  if (quietDeathLine(e)) return null;
   switch (e.eventType) {
     case 'mission_complete': return 'missionComplete';
     case 'mission_accepted': return 'missionAccepted';
@@ -406,5 +435,5 @@ export function soundKeyFor(e: KillEvent, ctx: { username: string | null; hasNpc
   if (has(e.victims)) return 'playerDeath';
   if (e.vehicleType && e.vehicleType !== 'Player') return 'vehicleDestruction';
   if (has(e.killers)) return ctx.hasNpc ? 'npcKill' : 'playerKill';
-  return e.isPlayerInvolved ? 'playerKill' : null;
+  return 'playerKill'; // somebody else's kill, as before; "None" in the sound settings turns it off
 }

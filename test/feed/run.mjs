@@ -32,7 +32,7 @@ let failed = 0;
 for (const f of tests) {
   const r = spawnSync(electron, [path.join(outdir, f.replace(/\.ts$/, '.mjs'))], {
     stdio: 'inherit',
-    env: { ...process.env, ELECTRON_RUN_AS_NODE: '1', FEED_FIXTURES: path.join(here, 'fixtures') },
+    env: { ...process.env, FEED_TEST_DIR: '', ELECTRON_RUN_AS_NODE: '1', FEED_FIXTURES: path.join(here, 'fixtures') },
   });
   failed ||= r.status ?? 1;
 }

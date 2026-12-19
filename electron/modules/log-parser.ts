@@ -1439,9 +1439,9 @@ export async function parseLogContent(content: string, silentMode = false) {
                         const shopDisplayName = prettifyShopName(req.shopName);
                         const itemName = nameOfItem(req.item);
                         const verb = req.action === 'buy' ? 'Bought' : 'Rented';
-                        const qty = req.action === 'buy' && (req.quantity ?? 1) > 1 ? ` x${req.quantity}` : '';
+                        const qty = req.action === 'buy' && (req.quantity ?? 1) > 1 ? `${req.quantity} × ` : '';
                         await emitActivityEvent('shop_transaction', `shop_${req.ts}_${req.playerId}_${req.item}`, req.ts,
-                            `${verb} ${itemName}${qty} at ${shopLabel(req.shopName).text} for ${Math.round(req.price).toLocaleString('en-US')} ${req.currency}`,
+                            `${verb} ${qty}${itemName} at ${shopLabel(req.shopName).text} for ${Math.round(req.price).toLocaleString('en-US')} ${req.currency}`,
                             {
                                 eventData: {
                                     action: req.action, shopName: req.shopName, shopDisplayName, item: req.item, itemName,
