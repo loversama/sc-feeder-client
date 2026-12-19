@@ -29,6 +29,12 @@ let covered = false;
 let top = 56;
 /** The page to show, kept so Retry goes where the player was heading. */
 let targetPath: string | null = null;
+/**
+ * A place from this player's own telemetry, shown on the website's map. Where they are stays on this PC: the
+ * map is loaded without it and then told inside the page, so it is in no request, and it is not saved.
+ */
+let ownPlace: string | null = null;
+const bare = (path: string) => (path === ownPlace ? path.split('?')[0] : path);
 let attempts = 0;
 let loadSeq = 0;
 /** The navigation in the view ended in an error page: its dom-ready must not show it. */
@@ -49,7 +55,7 @@ function setState(patch: { section?: MainSection; opened?: number; web?: Partial
   layout();
   if (win && !win.isDestroyed()) win.webContents.send('main-view:state', state);
   if (before !== state.section) broadcastStatus();
-  if (win) noteShowing('main', { ...shownIn('main'), section: state.section, path: isWebSection(state.section) ? (targetPath ?? '') : '' });
+  if (win) noteShowing('main', { ...shownIn('main'), section: state.section, path: isWebSection(state.section) ? bare(targetPath ?? '') : '' });
 }
 
 /** The feed window lights the icon of the open section. */
@@ -106,11 +112,14 @@ function load(quiet = false): void {
     v.webContents.stop();
     fail(net.isOnline() ? 'timeout' : 'offline');
   }, TIMEOUT_MS);
-  const path = targetPath ?? sectionPath('profile', username());
+  const wanted = targetPath ?? sectionPath('profile', username());
+  const path = bare(wanted);
   const url = `${siteUrl()}${path}${path.includes('?') ? '&' : '?'}source=electron&embedded=true${getCurrentAuthTokens()?.accessToken ? '&auth=true' : ''}`;
   void setCookies().then(() => {
     // Failures arrive as did-fail-load / did-navigate; the promise rejection says nothing more.
-    if (seq === loadSeq && !v.webContents.isDestroyed()) v.webContents.loadURL(url).catch(() => {});
+    if (seq !== loadSeq || v.webContents.isDestroyed()) return;
+    if (path !== wanted) v.webContents.once('dom-ready', () => void tellPlace(wanted));
+    v.webContents.loadURL(url).catch(() => {});
   });
 }
 
@@ -131,6 +140,17 @@ async function routeTo(path: string): Promise<boolean> {
   if (seq !== loadSeq) return true; // a newer click took over
   setState({ web: { busy: false } });
   return ok === true;
+}
+
+/** The map is up: go to the player's own place with the site's router, once that has started. */
+async function tellPlace(path: string): Promise<void> {
+  for (let i = 0; i < 40 && ownPlace === path; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    const cur = getSiteContents()?.getURL();
+    // Moved on meanwhile.
+    if (!cur || !samePage(cur, bare(path)) || state.section !== 'map') return;
+    if (state.web.phase === 'ready' && (await routeTo(path))) return;
+  }
 }
 
 /** Same page, query included: `/map?location=x` is another place on the map than `/map`. Ours is not counted. */
@@ -230,6 +250,8 @@ function prepareSession(): void {
   ses.webRequest.onBeforeSendHeaders((d, cb) => {
     const token = getCurrentAuthTokens()?.accessToken;
     if (token && !d.requestHeaders['Authorization'] && !d.url.includes('/_nuxt/') && signInAllowedFor(d.url)) d.requestHeaders['Authorization'] = `Bearer ${token}`;
+    // The address may name the player's own place: no request says which page it came from in detail.
+    for (const k of Object.keys(d.requestHeaders)) if (k.toLowerCase() === 'referer') d.requestHeaders[k] = d.requestHeaders[k].split('?')[0];
     cb({ requestHeaders: d.requestHeaders });
   });
 }
@@ -333,6 +355,12 @@ export function openMainView(section: MainSection, opts: { path?: string } = {})
   if (w.isVisible()) w.focus();
   goTo(section, opts.path);
   return true;
+}
+
+/** Show a place from the player's own telemetry on the map. */
+export function openOwnPlace(link: string): boolean {
+  ownPlace = link;
+  return openMainView('map', { path: link });
 }
 
 function goTo(section: MainSection, path?: string): void {

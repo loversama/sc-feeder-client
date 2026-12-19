@@ -1,5 +1,6 @@
 /** Synthetic game sessions for the page preview: the anonymised recording plus a few made-up states. */
 import { TelemetryState } from '../../electron/modules/telemetry/telemetry-state';
+import { LocalTelemetry } from '../../electron/modules/telemetry/local-telemetry';
 import { TelemetryPageFeed, type FeedSource } from '../../electron/modules/telemetry/page-feed';
 import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
 import type { Obj } from '../../shared/telemetry/live-model';
@@ -7,9 +8,9 @@ import type { PageSetup } from '../../shared/telemetry/page-types';
 import session from '../../test/telemetry/fixtures/session.json';
 
 export const frames = expandSession(session as unknown as SessionFixture);
-const at = (s: number) => frames.reduce((m, f) => (f.t <= s * 1000 ? f : m), frames[0]).frame;
+const at = (s: number) => frames.reduce((m, f) => (f.t <= s * 1000 ? f : m), frames[0]);
 
-type Scene = { status?: string; setup?: Partial<PageSetup>; until?: number; edit?: (f: Obj) => Obj; extra?: Obj[] };
+type Scene = { status?: string; setup?: Partial<PageSetup>; until?: number; edit?: (f: Obj) => Obj; local?: Obj; extra?: Obj[] };
 const N = 'ANNUNCIATOR_STATE_NOMINAL';
 const damaged = (f: Obj): Obj => ({
   ...f,
@@ -37,6 +38,11 @@ export const SCENES: Record<string, Scene> = {
   foot: { until: 430 },
   damaged: { until: 690, edit: damaged },
   crew: { until: 690, edit: idris },
+  calibrating: { until: 518 },
+  arrived: { until: 525 },
+  navidle: { until: 505 },
+  contract: { until: 960 },
+  wanted: { until: 960, local: { actor: { state: { operator: 3, crime: 4, whereabouts: { path: [{ label: 'Stanton System' }, { label: 'Stanton' }, { label: 'Hurston' }, { label: 'Lorville' }], law: { label: 'Hurston Dynamics' } }, contract: { revision: 9, details: { title: 'Clear the bunker', from: 'Sample Security', step: { text: 'Neutralise the hostiles on the lower level' }, done: 2, total: 5, ends: Date.now() + 240_000 } } } } } },
   downed: { until: 716, edit: (f) => ({ ...f, actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { max: 100 } } }, vehicle: undefined, weapons: undefined, events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DOWNED' }] } }) },
   dead: { until: 716, edit: (f) => ({ ...f, actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { max: 100 } } }, events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DEAD' }] } }) },
   nogame: { status: 'waiting_for_game', until: 740 },
@@ -50,12 +56,14 @@ export const SCENES: Record<string, Scene> = {
 export function startScene(name: string, o: { play?: number } = {}) {
   const scene = SCENES[name] ?? SCENES.flight;
   const state = new TelemetryState();
+  const local = new LocalTelemetry();
   const listeners = new Map<string, Set<(...a: any[]) => void>>();
   const emit = (e: string, ...a: any[]) => listeners.get(e)?.forEach((f) => f(...a));
   const source: FeedSource & { status: string } = {
     status: scene.status ?? 'streaming',
     state,
     recentEvents: [],
+    local,
     on: (e, f) => (listeners.get(e) ?? listeners.set(e, new Set()).get(e)!).add(f),
     off: (e, f) => listeners.get(e)?.delete(f),
   };
@@ -66,7 +74,8 @@ export function startScene(name: string, o: { play?: number } = {}) {
     channel: () => 'LIVE',
     setup: () => ({ gameRunning: source.status === 'streaming', cfgEnabled: true, error: null, ...scene.setup }),
   });
-  const apply = (f: Obj, now: number) => {
+  const apply = (f: Obj, now: number, l?: Obj) => {
+    if (l) local.apply({ ...l, ...scene.local }, now, { nav: f.vehicle?.state?.master_mode?.mode === 'VEHICLE_MASTER_MODE_NAVIGATION' });
     for (const e of state.applyFrame(f, now)) {
       source.recentEvents.unshift(e);
       emit('event', e);
@@ -78,20 +87,22 @@ export function startScene(name: string, o: { play?: number } = {}) {
   if (scene.until) {
     const t0 = Date.now() - until;
     let lastSample = 0;
-    let prev: Obj | null = null;
-    for (const { t, frame } of frames) {
+    let prev: { frame: Obj; local: Obj } | null = null;
+    let prevT = 0;
+    for (const { t, frame, local: l } of frames) {
       if (t > until) break;
       // The fixture is thinned; hold each frame so sections do not go stale in between.
-      if (prev) for (let h = lastSample + 1000; h < t; h += 1000) apply({ ...prev, events: undefined }, (clock = t0 + h)), feed.sample(clock), (lastSample = h);
-      apply(frame, (clock = t0 + t));
-      prev = frame;
+      if (prev) for (let h = Math.max(lastSample, prevT) + 1000; h < t; h += 1000) apply({ ...prev.frame, events: undefined }, (clock = t0 + h), prev.local), feed.sample(clock), (lastSample = h);
+      apply(frame, (clock = t0 + t), l);
+      prev = { frame, local: l };
+      prevT = t;
     }
     clock = Date.now();
     if (source.status === 'streaming') {
-      const last = at(scene.until);
-      apply(scene.edit ? scene.edit(last) : { ...last, events: undefined }, clock);
+      const { frame: last, local: l } = at(scene.until);
+      apply(scene.edit ? scene.edit(last) : { ...last, events: undefined }, clock, l);
       feed.sample(clock);
-      if (scene.edit) apply({ ...scene.edit(last), events: undefined }, clock);
+      if (scene.edit) apply({ ...scene.edit(last), events: undefined }, clock, l);
     } else state.reset();
   }
   if (o.play) {
@@ -100,10 +111,10 @@ export function startScene(name: string, o: { play?: number } = {}) {
     let i = 0;
     let n = 0;
     setInterval(() => {
-      const f = loop[i % loop.length].frame;
+      const { frame: f, local: l } = loop[i % loop.length];
       const ins = f.vehicle.state.flight.instruments;
       n++;
-      apply({ ...f, events: undefined, actor: { ...f.actor, vitals: { ...f.actor.vitals, heart_rate: 64 + 4 * Math.sin(n / 30) } }, vehicle: { state: { ...f.vehicle.state, flight: { ...f.vehicle.state.flight, instruments: { ...ins, speed: (ins.speed ?? 0) + Math.sin(n / 9) * 12, heading: (n * 0.6) % 360, vertical_speed_indicator: 20 * Math.sin(n / 40) } } } } }, Date.now());
+      apply({ ...f, events: undefined, actor: { ...f.actor, vitals: { ...f.actor.vitals, heart_rate: 64 + 4 * Math.sin(n / 30) } }, vehicle: { state: { ...f.vehicle.state, flight: { ...f.vehicle.state.flight, instruments: { ...ins, speed: (ins.speed ?? 0) + Math.sin(n / 9) * 12, heading: (n * 0.6) % 360, vertical_speed_indicator: 20 * Math.sin(n / 40) } } } } }, Date.now(), l);
       if (n % 12 === 0) i++;
     }, 1000 / o.play);
   }

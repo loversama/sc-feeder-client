@@ -22,11 +22,14 @@ const check = (name, ok, extra = '') => (console.log(`${ok ? 'ok  ' : 'FAIL'} ${
 // --- fake website: an "app" with the same router hook as the real one ---------------------------------
 let mode = 'ok';
 const hits = [];
+/** Everything a request says, to prove what it does not say. */
+const raw = [];
 const page = (p) => `<!doctype html><html><head><title>${p}</title></head><body style="margin:0;background:#20242c;color:#fff;font:20px sans-serif"><div class="modern-navbar" style="background:red;height:60px">SITE NAV</div><div id="__nuxt" style="padding:40px"><h1 id="h">${p}</h1><p>Fake website page</p></div>
-<script>const r={push:async p=>{await new Promise(r=>setTimeout(r,400));history.pushState({},'',p);h.textContent=p}};document.querySelector('#__nuxt').__vue_app__={config:{globalProperties:{$router:r}}}</script></body></html>`;
+<script>const r={push:async p=>{await new Promise(r=>setTimeout(r,400));history.pushState({},'',p);fetch('/asset.js');h.textContent=p}};document.querySelector('#__nuxt').__vue_app__={config:{globalProperties:{$router:r}}}</script></body></html>`;
 const site = http.createServer((req, res) => {
   const p = new URL(req.url, 'http://x').pathname;
-  if (p.includes('favicon')) return res.writeHead(404).end();
+  raw.push(`${req.url} ${JSON.stringify(req.headers)}`);
+  if (p.includes('favicon') || p.includes('asset')) return res.writeHead(404).end();
   hits.push(p);
   if (mode === '503') return res.writeHead(503, { 'content-type': 'text/html' }).end('<h1>503 Service Temporarily Unavailable</h1>');
   setTimeout(() => res.writeHead(200, { 'content-type': 'text/html' }).end(page(p)), mode === 'slow' ? 10_000 : 50);
@@ -219,6 +222,20 @@ check('nothing stored by the first account is left', (await (await site1()).eval
 await feed.eval(`window.logMonitorApi.authLogout()`);
 await sleep(1500);
 check('signed out: no sign-in left in the view', !/tok-/.test(await (await site1()).eval(`document.cookie`)), await (await site1()).eval(`document.cookie + location.href`));
+
+// a place from your own telemetry: shown on the map, in no request and in no file
+raw.length = 0;
+const places = path.join(profile, 'window-places.json');
+check('an unknown place is refused', (await main.eval(`window.voidlogTelemetry.openPlace('123456')`)) === false);
+for (const [id, when] of [['Stanton4_NewBabbage', 'map not loaded yet'], ['RR_MIC_L1', 'map open']]) {
+  await click('Telemetry');
+  await main.eval(`window.voidlogTelemetry.openPlace('${id}')`);
+  const there = await until('place', async () => { const u = await (await site1()).eval(`location.pathname + location.search`); return u.startsWith('/map') && u.includes('location=') && u; }, 12_000).catch(() => '');
+  check(`your place opens on the map (${when})`, there.includes('location='), there);
+  await sleep(900);
+}
+check('the requests do not name it', raw.length > 1 && !raw.some((r) => /location=|babbage|mic[-_]l1/i.test(r)), raw.find((r) => /location=|babbage|mic[-_]l1/i.test(r)));
+check('nor does a file', !/location=|babbage|mic[-_]l1/i.test(fs.readdirSync(profile).filter((f) => f.endsWith('.json')).map((f) => fs.readFileSync(path.join(profile, f), 'utf8')).join()) && fs.existsSync(places));
 
 // pop-out
 await click('Telemetry');

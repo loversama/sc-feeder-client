@@ -48,7 +48,7 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 .facts { display: grid; grid-template-columns: 1.3fr 1fr; gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); }
 .f { position: relative; display: flex; flex-direction: column; justify-content: center; padding: 6px 12px; background: var(--tl-panel); min-width: 0; min-height: 0; }
 .f > :not(.sp) { position: relative; }
-.f .tl-v { font-size: clamp(18px, 10cqh, 54px); line-height: 1.1; }
+.f .tl-v { font-size: clamp(18px, min(10cqh, 7.6cqw), 54px); line-height: 1.1; }
 .sp { position: absolute; inset: 30% 0 0; height: 70%; opacity: 0.5; }
 
 /* room for a real chart: the number moves to its corner */

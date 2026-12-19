@@ -12,7 +12,7 @@ defineProps<{ items: { label: string; value: string; level?: string }[]; empty: 
 
 <style scoped>
 .none { height: 100%; display: grid; }
-.kv { margin: 0; height: 100%; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); grid-auto-rows: minmax(26px, 1fr); gap: 0 24px; }
+.kv { margin: 0; height: 100%; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); grid-auto-rows: minmax(26px, 76px); align-content: space-evenly; gap: 0 24px; }
 .kv > div { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; border-bottom: 1px solid var(--tl-line-soft); }
 dt { color: var(--tl-dim); font-size: 12.5px; white-space: nowrap; }
 dd { margin: 0; font-weight: 600; color: var(--tl-strong); text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(13px, 6cqh, 17px); }

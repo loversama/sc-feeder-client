@@ -15,8 +15,12 @@ function patch(base: any, d: any): any {
   return out;
 }
 
-/** Full frames with their time (ms since the start of the recording). */
-export function expandSession(f: SessionFixture): Array<{ t: number; frame: Obj }> {
+/** Full frames with their time (ms since the start of the recording); `local` = the fields that stay on this PC. */
+export function expandSession(f: SessionFixture): Array<{ t: number; frame: Obj; local: Obj }> {
   let cur: Obj = {};
-  return f.frames.map(({ t, d }) => ({ t, frame: (cur = patch(cur, d)) }));
+  return f.frames.map(({ t, d }) => {
+    cur = patch(cur, d);
+    const { local = {}, ...frame } = cur;
+    return { t, frame, local };
+  });
 }

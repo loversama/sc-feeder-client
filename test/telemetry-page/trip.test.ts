@@ -1,0 +1,99 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import session from '../telemetry/fixtures/session.json';
+import { encodeFull } from '../telemetry/full-frame';
+import { decodeLocal } from '../../electron/modules/telemetry/local-schema';
+import { LocalTelemetry } from '../../electron/modules/telemetry/local-telemetry';
+import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
+import { stepTrip, type Trip, type TripReading, type TripState } from '../../shared/telemetry/trip';
+import { tripText } from '../../src/telemetry/widgets/local-format';
+
+const frames = expandSession(session as unknown as SessionFixture);
+const T0 = 1_800_000_000_000;
+const replay = (from: number, to: number) => {
+  const l = new LocalTelemetry();
+  const seen: Array<{ t: number; trip: Trip }> = [];
+  for (const f of frames.filter((x) => x.t >= from * 1000 && x.t <= to * 1000)) {
+    l.apply(decodeLocal(encodeFull(f.frame, f.local)), T0 + f.t, { nav: f.frame.vehicle?.state?.master_mode?.mode === 'VEHICLE_MASTER_MODE_NAVIGATION' });
+    const trip = l.snapshot(T0 + f.t).trip;
+    if (trip) seen.push({ t: f.t / 1000, trip });
+  }
+  return { l, seen, stages: seen.map((s) => s.trip.stage).filter((s, i, a) => s !== a[i - 1]) };
+};
+const forward = (trips: Trip[]) => trips.every((t, i) => !i || (t.progress ?? 0) >= (trips[i - 1].progress ?? 0));
+
+test('recording, the jump of a third of a second to Port Tressler: reads calmly', () => {
+  const { l, seen, stages } = replay(485, 530);
+  assert.deepEqual(stages, ['none', 'charging', 'idle', 'charging', 'ready', 'aligning', 'travelling', 'arrived', 'charging'], stages.join());
+  const jump = seen.filter((s) => s.trip.stage === 'travelling').map((s) => s.trip);
+  assert.ok(jump.length >= 3 && forward(jump));
+  assert.ok(jump.every((t) => t.target?.name === 'Port Tressler' && t.origin?.name === 'microTech' && !t.joined));
+  const arrived = seen.filter((s) => s.trip.stage === 'arrived');
+  assert.ok(arrived.at(-1)!.t - arrived[0].t > 4, 'shown long enough to read, though the drive went idle, cooldown, idle');
+  assert.ok(arrived.every((s) => s.trip.progress === 1 && s.trip.target?.name === 'Port Tressler'));
+  assert.deepEqual(l.events.filter((e) => e.type === 'local_quantum').map((e) => e.summary), ['Arrived at Port Tressler', 'Jumping to Port Tressler']);
+});
+
+test('recording, the 32 second jump without a destination: forward only, never named, reaches the end', () => {
+  const { l, seen, stages } = replay(530, 600);
+  assert.deepEqual(stages.slice(-5), ['aligning', 'travelling', 'arrived', 'cooldown', 'idle'], stages.join());
+  const jump = seen.filter((s) => s.trip.stage === 'travelling').map((s) => s.trip);
+  assert.ok(jump.length > 50 && forward(jump));
+  assert.ok(jump[0].progress! < 0.01 && jump.at(-1)!.progress! > 0.99, `${jump[0].progress} .. ${jump.at(-1)!.progress}`);
+  assert.ok(jump.every((t) => t.target === null && t.origin?.name === 'microTech'), 'no name, and the origin is where it began');
+  assert.ok(jump.slice(10, 40).every((t) => t.speed! > 1e7 && t.speed! < 3e8), 'a believable speed');
+  assert.equal(tripText(jump[5], 100, 100).to, 'Quantum travel');
+  const arrived = seen.filter((s) => s.trip.stage === 'arrived').map((s) => s.trip);
+  assert.equal(arrived[0].target, null);
+  assert.equal(arrived.at(-1)!.target?.id, 'RR_MIC_L1', 'named once the game says where we are');
+  assert.ok(arrived.every((t) => t.target?.id !== 'StantonStar'), 'the region flown through is not the destination');
+  assert.equal(l.events.filter((e) => e.type === 'local_quantum').length, 2);
+});
+
+test('VOIDLOG started in mid-jump: time and distance, no made-up start', () => {
+  const { seen } = replay(560, 600);
+  assert.equal(seen[0].trip.stage, 'travelling');
+  for (const { trip } of seen.filter((s) => s.trip.stage === 'travelling')) assert.deepEqual([trip.joined, trip.origin, trip.progress, trip.eta! > 0], [true, null, null, true]);
+  assert.ok(seen.some((s) => s.trip.stage === 'arrived'), 'it still knows when it got there');
+});
+
+// --- made-up sequences ------------------------------------------------------------------------------------------
+const R = (at: number, o: Partial<TripReading> = {}): TripReading => ({ at, nav: true, phase: 'idle', spool: 100, calibration: 0, target: null, eta: null, distance: null, here: { id: 'A', name: 'Alpha' }, ...o });
+const B = { id: 'B', name: 'Beta' };
+const run = (rs: TripReading[]) => rs.reduce<TripState[]>((a, r) => [...a, stepTrip(a.at(-1) ?? null, r)], []);
+
+test('interrupted half way: says so, stays where it was, does not run to the end', () => {
+  const s = run([R(0, { phase: 'aligning', target: B }), R(1000, { phase: 'travelling', target: B, eta: 20, distance: 1000e6 }), R(6000, { phase: 'travelling', eta: 10, distance: 500e6 }), R(7000), R(12_000), R(13_500)]);
+  assert.deepEqual(s.map((x) => x.stage), ['aligning', 'travelling', 'travelling', 'interrupted', 'interrupted', 'idle']);
+  assert.equal(s[3].progress, 0.5);
+  assert.equal(s[2].target?.name, 'Beta', 'the last name seen for this jump');
+  assert.match(tripText(s[3], 100, 0).hint, /500,000 km short of Beta/);
+});
+
+test('rounding and odd frames never move it back; a missing distance holds it', () => {
+  const s = run([R(0, { phase: 'aligning' }), R(100, { phase: 'travelling', distance: 100 }), R(200, { phase: 'travelling', distance: 60 }), R(300, { phase: 'travelling', distance: 62 }), R(400, { phase: 'travelling', distance: null }), R(500, { phase: 'travelling', distance: 40 })]);
+  assert.deepEqual(s.slice(1).map((x) => Math.round(x.progress! * 100)), [0, 40, 40, 40, 60]);
+});
+
+test('a stutter (the same distance over and over) is not a standstill', () => {
+  const s = run([R(0, { phase: 'aligning' }), R(100, { phase: 'travelling', distance: 1000e6 }), R(400, { phase: 'travelling', distance: 970e6 }), R(800, { phase: 'travelling', distance: 970e6 }), R(1200, { phase: 'travelling', distance: 970e6 })]);
+  assert.equal(Math.round(s.at(-1)!.speed! / 1e6), 100);
+});
+
+test('the next jump starts from nothing: old name, origin and progress are gone', () => {
+  const s = run([R(0, { phase: 'aligning', target: B }), R(1000, { phase: 'travelling', target: B, eta: 0.5, distance: 100 }), R(1300), R(1500, { phase: 'aligning', here: B }), R(2000, { phase: 'travelling', here: B, eta: 9, distance: 5000 })]);
+  assert.equal(s[2].stage, 'arrived');
+  assert.deepEqual([s[3].stage, s[3].target], ['aligning', null]);
+  assert.deepEqual([s[4].target, s[4].origin?.name, s[4].progress], [null, 'Beta', 0]);
+});
+
+test('a long gap in mid-jump: the start is no longer claimed', () => {
+  const s = run([R(0, { phase: 'aligning' }), R(500, { phase: 'travelling', distance: 1000 }), R(60_000, { phase: 'travelling', distance: 300 })]);
+  assert.deepEqual([s[2].joined, s[2].progress], [true, null]);
+});
+
+test('before the jump: the line charges, then is ready; out of NAV there is no trip', () => {
+  const s = run([R(0, { spool: 50 }), R(1, { calibration: 50 }), R(2, { calibration: 100 }), R(3), R(4, { nav: false, phase: 'off', spool: 0 })]);
+  assert.deepEqual(s.map((x) => [x.stage, x.charge]), [['charging', 0.25], ['charging', 0.75], ['ready', 1], ['idle', 0.5], ['none', 0]]);
+  assert.equal(tripText(s[3], 100, 0).title, 'No destination set');
+});

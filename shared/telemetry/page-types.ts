@@ -1,5 +1,6 @@
 /** What the main process sends to the native Telemetry page (pure types, shared with the renderer). */
 import type { Obj } from './live-model';
+import type { Trip, TripPlace } from './trip';
 
 export type TelemetryPageStatus = 'disabled' | 'waiting_for_game' | 'passphrase_needed' | 'connected' | 'streaming';
 
@@ -26,6 +27,25 @@ export type PageSetup = {
   error: string | null;
 };
 
+/** New in 5.0.205. Shown on this PC only (electron/modules/telemetry/local-telemetry.ts). */
+export type LocalPageData = {
+  quantum: {
+    phase: 'unknown' | 'off' | 'idle' | 'aligning' | 'travelling' | 'cooldown';
+    /** 0..100 */
+    spool: number;
+    calibration: number;
+  } | null;
+  trip: Trip | null;
+  /** Widest place first (system, star, planet, city). */
+  where: { path: TripPlace[]; law: string; armistice: boolean } | null;
+  operator: string;
+  /** null = not known. */
+  crime: number | null;
+  /** Title '' = a contract is tracked but its details were sent before the client was listening. */
+  contract: { title: string; from: string; step: string; done: number; total: number; endsAt: number | null } | null;
+  game: { stage: string; menu: boolean; mode: string } | null;
+};
+
 export type TelemetryPageFrame = {
   /** PC clock, epoch ms */
   at: number;
@@ -34,6 +54,8 @@ export type TelemetryPageFrame = {
   fps: number;
   /** Fresh sections only (actor / vehicle / weapons). */
   snapshot: Obj;
+  /** Only on your own page; another player's telemetry never has it. */
+  local: LocalPageData | null;
   /** Epoch ms of the last game frame; 0 = none this session. */
   lastFrameAt: number;
   setup: PageSetup;

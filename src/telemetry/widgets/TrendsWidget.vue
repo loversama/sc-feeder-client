@@ -52,5 +52,6 @@ const span = computed(() => {
 @container w (min-aspect-ratio: 5/2) { .tr { grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 18px; } }
 /* five narrow columns: label above its number */
 @container w (min-aspect-ratio: 5/2) and (max-width: 1150px) { .h { display: grid; grid-template-columns: auto 1fr; gap: 0 6px; } .h .tl-k { grid-column: 1 / -1; } }
+@container w (min-aspect-ratio: 5/2) and (max-width: 560px) { .t:nth-child(n + 4), .h em { display: none; } }
 @container w (max-height: 150px) and (max-aspect-ratio: 5/2) { .t:nth-child(n + 4) { display: none; } }
 </style>

@@ -4,7 +4,7 @@
  */
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import { buildRow, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
-import type { PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
+import type { LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
 
 export const SELF = 'self';
 
@@ -28,6 +28,10 @@ export type TelemetryCtx = {
   ship: ComputedRef<Ship | null>;
   events: ComputedRef<BoardEvent[]>;
   trend: Ref<TrendSample[]>;
+  /** 5.0.205 fields; null on another player's page. */
+  local: ComputedRef<LocalPageData | null>;
+  /** Your game sends them, so layouts may give them room. Stays true through gaps. */
+  hasLocal: ComputedRef<boolean>;
   /** Ticks with the data, at least once a second. */
   now: Ref<number>;
   own: ComputedRef<boolean>;
@@ -61,6 +65,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const take = (f: TelemetryPageFrame | null) => {
     if (!f) return;
     frame.value = f;
+    if (f.local?.where || f.local?.quantum || f.local?.game) localSeen.value = true;
     if (f.events) ownEvents.value = f.events.map((e) => ({ ...e, userId: SELF }));
     if (f.trend) ownTrend.value = f.trend;
     now.value = f.at;
@@ -68,6 +73,8 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
 
   const broken = ref(false);
   const own = computed(() => !person.value);
+  const local = computed(() => (person.value ? null : (frame.value?.local ?? null)));
+  const localSeen = ref(false);
 
   const row = computed<Row>(() => {
     const pf = personFrame.value;
@@ -150,7 +157,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   });
 
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
-  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, now, own, state, frame, person, openPerson, looking };
+  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, hasLocal: computed(() => own.value && localSeen.value), now, own, state, frame, person, openPerson, looking };
   provide(KEY, ctx);
   return ctx;
 }

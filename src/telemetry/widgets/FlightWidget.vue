@@ -3,13 +3,20 @@
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import TlSpark from '../parts/TlSpark.vue';
+import TripLine from '../parts/TripLine.vue';
 import { fmt } from '../../../shared/telemetry/live-model';
+import { lightText } from './local-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { ship, trend } = useTelemetry();
+const { ship, trend, local, now } = useTelemetry();
+const trip = computed(() => local.value?.trip ?? null);
+/** In NAV the mode area turns into the trip. */
+const showTrip = computed(() => !!trip.value && trip.value.stage !== 'none');
+/** The game reports 0 m/s during a quantum jump; the trip has the real speed. */
+const jumping = computed(() => trip.value?.stage === 'travelling');
 const speed = computed(() => (ship.value?.speed == null ? null : Math.abs(ship.value.speed) < 0.5 ? 0 : ship.value.speed));
 /** Quantum speeds run to eight figures: switch to km/s. */
-const speedText = computed(() => (speed.value === null ? ['—', ''] : speed.value >= 10_000 ? [fmt(speed.value / 1000), 'km/s'] : [fmt(speed.value), 'm/s']));
+const speedText = computed(() => (jumping.value ? (trip.value!.speed ? [lightText(trip.value!.speed).replace(' c', ''), 'c'] : ['—', '']) : speed.value === null ? ['—', ''] : speed.value >= 10_000 ? [fmt(speed.value / 1000), 'km/s'] : [fmt(speed.value), 'm/s']));
 /** Always the same four, so nothing jumps when the game drops a reading (no altitude in deep space). */
 const cells = computed(() => {
   const got = new Map((ship.value?.readouts ?? []).map((r) => [r.label, r]));
@@ -30,15 +37,18 @@ const points = computed(() => trend.value.slice(-180).map((t) => t[1]));
 </script>
 
 <template>
-  <TlPanel title="Flight" :tag="ship?.flight?.label ?? ''">
+  <TlPanel title="Flight" :tag="jumping ? 'In quantum' : (ship?.flight?.label ?? '')">
     <div v-if="ship?.flight" class="fw">
-      <div class="top">
+      <div class="top" :class="{ trip: showTrip }">
         <div v-if="ship.mode" class="modes" role="img" :aria-label="`Master mode ${ship.modeLabel}`">
-          <span :class="{ on: ship.mode === 'scm' }">SCM</span>
+          <span class="scm" :class="{ on: ship.mode === 'scm' }">SCM</span>
           <span :class="{ on: ship.mode === 'navigation' }">NAV</span>
           <span v-if="ship.mode !== 'scm' && ship.mode !== 'navigation'" class="on">{{ ship.modeLabel }}</span>
         </div>
-        <div v-for="g in gear" :key="g.k" class="gear" :class="{ on: g.on }"><i /><span>{{ g.k }}</span> {{ g.v }}</div>
+        <Transition name="swap" mode="out-in">
+          <TripLine v-if="showTrip && trip" class="line" :trip="trip" :now="now" :spool="local?.quantum?.spool ?? 0" :calibration="local?.quantum?.calibration ?? 0" />
+          <div v-else class="gears"><div v-for="g in gear" :key="g.k" class="gear" :class="{ on: g.on }"><i /><span>{{ g.k }}</span> {{ g.v }}</div></div>
+        </Transition>
       </div>
       <div class="hero">
         <TlSpark class="bg" :points="points" />
@@ -58,7 +68,11 @@ const points = computed(() => trend.value.slice(-180).map((t) => t[1]));
 <style scoped>
 .none { height: 100%; display: grid; }
 .fw { height: 100%; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; }
-.top { display: flex; gap: 8px 14px; align-items: center; min-width: 0; overflow: hidden; }
+.top { height: 38px; display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; min-width: 0; }
+.gears { display: flex; gap: 14px; min-width: 0; overflow: hidden; }
+/* Same height either way: switching modes moves nothing else. */
+.swap-enter-active, .swap-leave-active { transition: opacity 0.16s ease; }
+.swap-enter-from, .swap-leave-to { opacity: 0; }
 .modes { display: flex; gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); }
 .modes span { padding: 3px 13px; background: var(--tl-panel); font-size: 12px; font-weight: 800; letter-spacing: 0.12em; color: var(--tl-faint); }
 .modes span.on { color: var(--tl-on-acc); background: var(--tl-acc); }
@@ -77,6 +91,8 @@ const points = computed(() => trend.value.slice(-180).map((t) => t[1]));
 .c .tl-v { font-size: clamp(16px, min(9cqh, 5.6cqw), 38px); line-height: 1.1; }
 
 @container w (max-width: 400px) {
+  .trip .scm { display: none; }
+  .top { gap: 12px; }
   .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .c { padding: 3px 8px; }
   .c .tl-v { font-size: clamp(15px, 7cqw, 24px); }
@@ -91,5 +107,5 @@ const points = computed(() => trend.value.slice(-180).map((t) => t[1]));
   .c { justify-content: center; padding-inline: 8px; }
   .c .tl-k { letter-spacing: 0.04em; }
 }
-@container w (max-height: 130px) { .top { display: none; } .fw { grid-template-rows: minmax(0, 1fr); } }
+@container w (max-height: 130px) { .top:not(.trip) { display: none; } .fw:not(:has(.trip)) { grid-template-rows: minmax(0, 1fr); } .fw:has(.trip) { gap: 4px; } .fw:has(.trip) .tl-k { display: none; } }
 </style>
