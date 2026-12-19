@@ -137,6 +137,8 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   setSoundEffects: (value: boolean): Promise<boolean> => ipcRenderer.invoke('set-sound-effects', value),
   
   // New Sound Preferences API
+  getSharing: (): Promise<any> => ipcRenderer.invoke('get-sharing'),
+  setSharing: (patch: any): Promise<any> => ipcRenderer.invoke('set-sharing', patch),
   getSpending: (): Promise<any> => ipcRenderer.invoke('get-spending'),
   getSoundPreferences: (): Promise<any> => ipcRenderer.invoke('get-sound-preferences'),
   setSoundPreferences: (preferences: any): Promise<boolean> => ipcRenderer.invoke('set-sound-preferences', preferences),

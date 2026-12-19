@@ -91,7 +91,7 @@ const when = (iso: string) => {
         <FeedRow v-for="e in recent.slice(0, shown)" :key="e.id" v-bind="feedRow(e)!" :time="when(e.timestamp)" />
         <button v-if="recent.length > shown" class="link more" @click="shown += PAGE">Show more</button>
       </section>
-      <p class="note">Counted on this PC from your Game.log. Only you can see it.</p>
+      <p class="note">Counted on this PC from your Game.log. Only you can see it, unless you share spending in Settings.</p>
     </template>
   </div>
 </template>

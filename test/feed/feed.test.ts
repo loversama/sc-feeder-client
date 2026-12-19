@@ -14,6 +14,7 @@ import { parseLogContent, resetParserState } from '../../electron/modules/log-pa
 import { initializeEventProcessor, getGlobalKillEvents, getCurrentEventStore, loadMoreEvents } from '../../electron/modules/event-processor';
 import '../../electron/modules/server-connection';
 import { seen } from './stubs/app-modules';
+import { feedRow } from '../../shared/feed-view';
 import { placeLabel } from '../../shared/place-label';
 import { getSpending } from '../../electron/modules/spending';
 import { SOUND_SETTINGS, deathLabel, isCombatEvent, isSameMoment, serverEventToClient, soundKeyFor } from '../../shared/feed-events';
@@ -117,6 +118,18 @@ test('the server copy may come first', async () => {
   assert.equal(mine[0].id, copy.id, 'the row on screen is updated, not replaced by a second one');
   const sent = seen.renderer.filter((d) => d.event.timestamp === at);
   assert.deepEqual(sent.map((d) => d.announce), [true, false]);
+});
+
+test('an event an org mate shares is their row: named, silent, and not my spending', async () => {
+  const before = getSpending().summary.all;
+  const at = new Date(Date.now() - 1000).toISOString();
+  seen.serverHandlers.get('shared_event')!({ via: { type: 'org', tag: 'TESTORG' }, event: { id: '5eed0000-0000-4000-8000-0000000000bb', type: 'shop_transaction', timestamp: at, visibility: 'private', data: { playerHandle: 'Org_Mate', action: 'buy', item: 'crlf_medgun_vial_01', itemDisplayName: 'ParaMed Refill', quantity: 2, price: 500, currency: 'UEC', shopName: 'SCShop_H_Pharmacy_Levski' } } });
+  await new Promise((r) => setTimeout(r, 20));
+  const row = (await rows()).find((e) => e.timestamp === at);
+  assert.deepEqual([feedRow(row, 'TestPilot')!.title, feedRow(row, 'TestPilot')!.detail], ['ParaMed Refill ×2', 'Org_Mate (TESTORG) · Bought at Pharmacy, Levski · 250 each']);
+  assert.equal(seen.renderer.at(-1).announce, false);
+  assert.equal(row.isPlayerInvolved, false);
+  assert.equal(getSpending().summary.all, before);
 });
 
 test('two different things in one second stay two rows; buying the same thing twice is two purchases', () => {

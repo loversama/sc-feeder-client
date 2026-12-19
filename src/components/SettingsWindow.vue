@@ -7,6 +7,7 @@ import DebugActions from './DebugActions.vue';
 import SoundPreferences from './SoundPreferences.vue';
 import TelemetrySettings from './TelemetrySettings.vue';
 import BodycamSettings from './BodycamSettings.vue';
+import SharingSettings from './SharingSettings.vue';
 import GameChannels from './GameChannels.vue';
 import { useUserState } from '../composables/useUserState';
 import type { SoundPreferences as SoundPreferencesType } from '../../shared/types';
@@ -670,6 +671,7 @@ const toggleLaunchOnStartup = async () => {
         <section v-if="activeCategory === 'telemetry'" class="space-y-6">
           <TelemetrySettings />
           <BodycamSettings />
+          <SharingSettings />
         </section>
 
         <!-- Notifications Settings -->

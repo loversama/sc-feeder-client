@@ -198,6 +198,19 @@ link.onServer('processed_event', (event: any) => {
   handleProcessedServerEvent(event);
 });
 
+/** An org or party member shares this with us: { event, via: { type: 'org', tag } | { type: 'party' } }. */
+link.onServer('shared_event', async (payload: any) => {
+  try {
+    const event = serverEventToClient(payload?.event, getCurrentUsername());
+    if (!event) return;
+    const via = payload.via?.type === 'org' && typeof payload.via.tag === 'string' ? payload.via.tag : 'party';
+    event.metadata = { ...(event.metadata ?? {}), source: { server: true, local: false, external: true }, sharedVia: via };
+    await processKillEvent(event, true, 0, 'server'); // silent: somebody else's contract is not our sound
+  } catch (error) {
+    logger.error(MODULE_NAME, 'Could not process shared event:', error);
+  }
+});
+
 /**
  * The server's processed events: mostly its copy of a moment this client already read from Game.log, which
  * the event store folds into the existing row; the rest are events of other players the server shares with us.

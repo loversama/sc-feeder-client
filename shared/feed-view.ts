@@ -36,7 +36,7 @@ export function feedRow(e: KillEvent, me?: string | null): FeedRow | null {
   const row = describe(e);
   const owner = e.playerHandle;
   const mine = e.metadata?.source?.local || !owner || !me || owner.toLowerCase() === me.toLowerCase();
-  return mine ? row : { ...row, detail: join(owner, row.detail) };
+  return mine ? row : { ...row, detail: join(e.metadata?.sharedVia ? `${owner} (${e.metadata.sharedVia})` : owner, row.detail) };
 }
 
 function describe(e: KillEvent): FeedRow {

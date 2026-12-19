@@ -25,7 +25,10 @@ async function spending() {
   return { summary: summarizeSpending(purchases, now), recent: all };
 }
 
+let sharing: any = { location: { orgs: ['TESTORG'], party: true }, contracts: { orgs: ['TESTORG'], party: false }, status: { orgs: [], party: false }, spending: { orgs: [], party: false }, availableOrgs: ['TESTORG', 'WINGS'] };
 const api: Record<string, unknown> = {
+  getSharing: async () => ({ ok: true, sharing }),
+  setSharing: async (p: any) => ({ ok: true, sharing: (sharing = { ...sharing, ...p }) }),
   getSpending: spending,
   getGlobalKillEvents: async () => events,
   loadMoreEvents: async () => ({ events: [], hasMore: false, totalLoaded: 0 }),
@@ -53,7 +56,7 @@ const anything = new Proxy(api, {
 Object.assign(window, { logMonitorApi: anything, ipcRenderer: { on() {}, off() {}, removeListener() {}, invoke: async () => null, send() {} } });
 
 const view = new URLSearchParams(location.search).get('view');
-const { default: Root } = view === 'spending' ? await import('../../src/pages/SpendingPage.vue') : view === 'sounds' ? await import('../../src/components/SoundPreferences.vue') : await import('../../src/pages/KillFeedPage.vue');
+const { default: Root } = view === 'sharing' ? await import('../../src/components/SharingSettings.vue') : view === 'spending' ? await import('../../src/pages/SpendingPage.vue') : view === 'sounds' ? await import('../../src/components/SoundPreferences.vue') : await import('../../src/pages/KillFeedPage.vue');
 const app = createApp(Root);
 for (const [k, c] of Object.entries(Icons)) app.component(k, c as any);
 app.use(createPinia()).use(ElementPlus).mount('#app');
