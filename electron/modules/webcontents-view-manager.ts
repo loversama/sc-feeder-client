@@ -1,7 +1,7 @@
 import { pageMayHaveSignIn, signInAllowedFor } from './site-guard';
 import { BaseWindow, WebContentsView, session, Rectangle, app } from 'electron';
 import path from 'node:path';
-import Store from 'electron-store';
+import Store from './settings-store';
 import * as logger from './logger';
 import { getCurrentAuthTokens } from './auth-manager';
 import { getPreloadPath, getIconPath } from './window-manager';

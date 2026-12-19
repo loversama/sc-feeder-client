@@ -60,11 +60,11 @@ const arrives = computed(() => (props.trip.eta !== null ? clockTime(props.now + 
 
 .way { position: relative; height: 14px; margin-right: 20px; container-type: inline-size; }
 .track { position: absolute; inset: 6px 0 auto; height: 3px; overflow: hidden; background: var(--tl-track); }
-.track i { display: block; height: 100%; background: var(--c); transform: scaleX(var(--f)); transform-origin: 0 50%; transition: transform 0.22s linear; }
+.track i { display: block; height: 100%; background: var(--c); transform: scaleX(var(--f)); transform-origin: 0 50%; }
 /* Charging: the same line, not yet travelled. */
 .s-charging .track i, .s-ready .track i, .s-aligning .track i, .s-cooldown .track i { background: repeating-linear-gradient(90deg, var(--c) 0 5px, transparent 5px 8px); opacity: 0.75; }
 .s-idle .track i { transform: scaleX(0); }
-.mover { position: absolute; left: 0; top: 2.5px; transform: translateX(calc(var(--d) * 100cqw)); transition: transform 0.22s linear; }
+.mover { position: absolute; left: 0; top: 2.5px; transform: translateX(calc(var(--d) * 100cqw)); }
 .mover i { display: block; width: 10px; height: 10px; margin-left: -5px; border-radius: 50%; background: var(--tl-strong); border: 2px solid var(--c); }
 .s-idle .mover i, .s-charging .mover i, .s-cooldown .mover i { background: var(--tl-panel); }
 .s-idle .mover i { border-color: var(--tl-faint); }
