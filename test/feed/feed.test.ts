@@ -126,7 +126,7 @@ test('an event an org mate shares is their row: named, silent, and not my spendi
   seen.serverHandlers.get('shared_event')!({ via: { type: 'org', tag: 'TESTORG' }, event: { id: '5eed0000-0000-4000-8000-0000000000bb', type: 'shop_transaction', timestamp: at, visibility: 'private', data: { playerHandle: 'Org_Mate', action: 'buy', item: 'crlf_medgun_vial_01', itemDisplayName: 'ParaMed Refill', quantity: 2, price: 500, currency: 'UEC', shopName: 'SCShop_H_Pharmacy_Levski' } } });
   await new Promise((r) => setTimeout(r, 20));
   const row = (await rows()).find((e) => e.timestamp === at);
-  assert.deepEqual([feedRow(row, 'TestPilot')!.title, feedRow(row, 'TestPilot')!.detail], ['ParaMed Refill ×2', 'Org_Mate (TESTORG) · Bought at Pharmacy, Levski · 250 each']);
+  assert.deepEqual([feedRow(row, 'TestPilot')!.title, feedRow(row, 'TestPilot')!.detail], ['Bought 2 × ParaMed Refill', 'Org_Mate (TESTORG) · Pharmacy, Levski · 250 each']);
   assert.equal(seen.renderer.at(-1).announce, false);
   assert.equal(row.isPlayerInvolved, false);
   assert.equal(getSpending().summary.all, before);
@@ -149,7 +149,8 @@ test('every server event type gets a typed row or none; an unknown type is never
     if (!e) continue;
     assert.ok(!isCombatEvent(e), type);
     assert.ok(e.eventDescription && !/unknown defeated/i.test(e.eventDescription), type);
-    if (!['mission_complete', 'mission_accepted', 'party_event'].includes(type)) assert.equal(SOUND_SETTINGS[soundKeyFor(e, { username: 'TestPilot', hasNpc: false })!].default.type, 'none', type);
+    const key = soundKeyFor({ ...e, isPlayerInvolved: true }, { username: 'TestPilot', hasNpc: false })!;
+    if (!['mission_complete', 'mission_accepted', 'party_event'].includes(type)) assert.equal(SOUND_SETTINGS[key].default.type, 'none', type);
   }
   assert.equal(serverEventToClient({ id: 'n', type: 'quantum_travel', data: { phase: 'arrived', nearby: true, self: false } }, 'TestPilot'), null);
   const mate = serverEventToClient({ id: 'm', type: 'mission_complete', data: { playerHandle: 'Org_Mate', missionName: 'Cargo run' } }, 'TestPilot')!;

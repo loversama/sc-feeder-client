@@ -137,6 +137,8 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   setSoundEffects: (value: boolean): Promise<boolean> => ipcRenderer.invoke('set-sound-effects', value),
   
   // New Sound Preferences API
+  openMapAt: (placeId: string): Promise<any> => ipcRenderer.invoke('open-map-at', placeId),
+  stopSharing: (): Promise<any> => ipcRenderer.invoke('stop-sharing'),
   getSharing: (): Promise<any> => ipcRenderer.invoke('get-sharing'),
   setSharing: (patch: any): Promise<any> => ipcRenderer.invoke('set-sharing', patch),
   getSpending: (): Promise<any> => ipcRenderer.invoke('get-spending'),

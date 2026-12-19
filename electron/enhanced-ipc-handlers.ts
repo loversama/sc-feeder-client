@@ -1,3 +1,4 @@
+import { mapPlaceParam } from './modules/map-target';
 import { ipcMain, BrowserWindow, WebContentsView, session, app } from 'electron';
 import * as logger from './modules/logger';
 import { getCurrentAuthTokens, getAuthStatus, storeTokens, refreshToken } from './modules/auth-manager';
@@ -1601,7 +1602,7 @@ async function navigateWebContentsViewToSection(webContentView: WebContentsView,
         const expectedDomain = isDevelopment ? 'localhost' : 'voidlog.gg';
         
         // Check if we're already on the web app
-        if (currentUrl && currentUrl.includes(expectedDomain)) {
+        if (currentUrl && currentUrl.includes(expectedDomain) && !mapPlaceParam(section)) {
             logger.info(MODULE_NAME, `Already on web app, checking for fast navigation capability`);
             
             // For voidlog.gg, we need to navigate by URL since it's an external site
@@ -1714,7 +1715,7 @@ async function navigateWebContentsViewToSection(webContentView: WebContentsView,
                 break;
         }
         
-        url += '?source=electron&embedded=true';
+        url += '?source=electron&embedded=true' + mapPlaceParam(section);
         if (currentTokens?.accessToken) {
             url += '&auth=true';
         }

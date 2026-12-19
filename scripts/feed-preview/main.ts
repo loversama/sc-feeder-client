@@ -25,8 +25,9 @@ async function spending() {
   return { summary: summarizeSpending(purchases, now), recent: all };
 }
 
-let sharing: any = { location: { orgs: ['TESTORG'], party: true }, contracts: { orgs: ['TESTORG'], party: false }, status: { orgs: [], party: false }, spending: { orgs: [], party: false }, availableOrgs: ['TESTORG', 'WINGS'] };
+let sharing: any = { telemetry: { orgs: ['TESTORG'], party: true, all: false }, bodycam: { enabled: true, orgs: [], allowLive: false }, location: { orgs: ['TESTORG'], party: true }, contracts: { orgs: ['TESTORG'], party: false }, status: { orgs: [], party: false }, spending: { orgs: [], party: false }, availableOrgs: ['TESTORG', 'WINGS'] };
 const api: Record<string, unknown> = {
+  invoke: async (c: string) => (c === 'bodycam:get' ? { settings: { enabled: true, orgs: ['TESTORG'] } } : c === 'telemetry:get-settings' ? { telemetryShare: true, telemetryEnabled: true } : null),
   getSharing: async () => ({ ok: true, sharing }),
   setSharing: async (p: any) => ({ ok: true, sharing: (sharing = { ...sharing, ...p }) }),
   getSpending: spending,

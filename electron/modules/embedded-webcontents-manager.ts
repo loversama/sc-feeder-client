@@ -1,3 +1,4 @@
+import { mapPlaceParam } from './map-target';
 import { pageMayHaveSignIn, signInAllowedFor } from './site-guard';
 import { WebContentsView, session, BrowserWindow, app } from 'electron';
 import path from 'node:path';
@@ -430,7 +431,7 @@ export class EmbeddedWebContentsManager {
         const isDevelopment = process.env.NODE_ENV === 'development';
         const expectedDomain = isDevelopment ? 'localhost' : 'voidlog.gg';
         
-        if (currentUrl && currentUrl.includes(expectedDomain)) {
+        if (currentUrl && currentUrl.includes(expectedDomain) && !mapPlaceParam(section)) {
             logger.info(MODULE_NAME, `Already on web app, attempting fast internal navigation to ${section}`);
             
             // Send a custom event to trigger internal navigation
@@ -492,7 +493,7 @@ export class EmbeddedWebContentsManager {
                 break;
         }
         
-        url += '?source=electron&embedded=true';
+        url += '?source=electron&embedded=true' + mapPlaceParam(section);
         if (currentTokens?.accessToken) {
             url += '&auth=true';
         }

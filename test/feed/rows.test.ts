@@ -31,7 +31,7 @@ test('an item nobody knows yet is tidied, never blank and never a raw code', () 
 
 test('a purchase row: item, quantity, shop, price, price each', () => {
   const e = withItemName(ev('shop_transaction', { eventData: { action: 'buy', item: 'klwe_rifle_energy_01_mag', quantity: 60, price: 14880, currency: 'UEC', shopName: 'SCShop_Centermass_NewBabbage' } }));
-  assert.deepEqual(feedRow(e), { kind: 'purchase', title: 'Gallant Rifle Battery (45 cap) ×60', detail: 'Bought at Centermass, New Babbage · 248 each', amount: '14,880 UEC', tone: 'neutral' });
+  assert.deepEqual(feedRow(e), { kind: 'purchase', title: 'Bought 60 × Gallant Rifle Battery (45 cap)', detail: 'Centermass, New Babbage · 248 each', amount: '14,880 aUEC', tone: 'neutral', places: [{ text: 'New Babbage', id: 'new-babbage' }] });
 });
 
 test('shops and places read as names', () => {
@@ -49,18 +49,39 @@ test('shops and places read as names', () => {
 
 test('a journey names where you came from; the first place does not invent one', () => {
   const at = (raw: string, from?: string) => feedRow(ev('location_change', { location: raw, eventData: { zoneType: 'inventory_location', action: 'enter', raw, from } }))!;
-  assert.equal(at('RR_MIC_LEO', 'Stanton4_NewBabbage').title, 'Port Tressler, microTech');
-  assert.equal(at('RR_MIC_LEO', 'Stanton4_NewBabbage').detail, 'Arrived from New Babbage, microTech');
-  assert.equal(at('Stanton4_NewBabbage').detail, 'You are here');
+  const trip = at('RR_MIC_LEO', 'Stanton4_NewBabbage');
+  assert.deepEqual([trip.title, trip.detail], ['Arrived at Port Tressler, microTech', 'From New Babbage, microTech']);
+  assert.deepEqual(trip.places!.map((p) => p.id), ['port-tressler', 'new-babbage']);
+  assert.deepEqual([at('Stanton4_NewBabbage').title, at('Stanton4_NewBabbage').detail], ['At New Babbage, microTech', '']);
 });
 
 test('a run of zone changes is one row; other rows and long gaps end it', () => {
   const min = 60_000;
   const buy = ev('shop_transaction', { timestamp: new Date(1e12 + 5 * min).toISOString(), eventData: { item: 'x', price: 1 } });
   const items = feedItems([zone('armistice', 'enter', 9 * min), zone('jurisdiction', 'enter', 8 * min, { destination: 'UEE Jurisdiction' }), zone('armistice', 'leave', 7 * min), buy, zone('armistice', 'enter', 4 * min), zone('armistice', 'leave', -30 * min)]);
-  assert.deepEqual(items.map((i) => (i.type === 'group' ? `group of ${i.items.length}` : i.row!.title)), ['group of 3', 'x', 'Armistice zone', 'Armistice zone']);
+  assert.deepEqual(items.map((i) => (i.type === 'group' ? `group of ${i.items.length}` : i.row!.title)), ['group of 3', 'Bought x', 'Armistice zone', 'Armistice zone']);
   assert.equal((items[0] as any).title, 'Armistice zone entered');
   assert.equal((items[0] as any).detail, 'After Armistice zone → UEE jurisdiction');
+});
+
+test('purchases at one shop fold into a total; another shop or a rental does not join', () => {
+  const at = (shopName: string, price: number, ms: number, action = 'buy') => ev('shop_transaction', { timestamp: new Date(1e12 + ms).toISOString(), eventData: { action, item: 'x', price, quantity: 2, currency: 'UEC', shopName } });
+  const items = feedItems([at('SCShop_Centermass_NewBabbage', 100, 3000), at('SCShop_Centermass_NewBabbage', 50, 2000), at('SCShop_KelTo_Orison', 7, 1000), at('SCShop_KelTo_Orison', 9, 500, 'rent')]);
+  assert.deepEqual(items.map((i) => (i.type === 'group' ? [i.title, i.amount, i.items.length] : i.row!.title)), [['2 purchases at Centermass, New Babbage', '150 aUEC', 2], 'Bought 2 × x', 'Rented 2 × x']);
+});
+
+test('only places we know are links; a jurisdiction links to its planet', () => {
+  const j = (destination: string) => feedRow(ev('location_change', { destination, eventData: { zoneType: 'jurisdiction', action: 'enter' } }))!;
+  assert.deepEqual(j('microTech Jurisdiction').places, [{ text: 'microTech', id: 'microtech' }]);
+  assert.deepEqual(j('Hurston Dynamics Jurisdiction').places, [{ text: 'Hurston', id: 'hurston' }]);
+  assert.equal(j('UEE Jurisdiction').places, undefined);
+  const qt = feedRow(ev('quantum_travel', { eventData: { phase: 'arrived', from: 'Nyx_Kaboos', to: '990905318651' } }))!;
+  assert.equal(qt.places, undefined);
+});
+
+test("somebody else's death without details is one quiet row", () => {
+  const e = ev('death', { victims: ['Somebody_Else'], killers: ['Unknown'], isPlayerInvolved: false, location: 'Stanton4 NewBabbage' });
+  assert.deepEqual(feedRow(e, 'TestPilot'), { kind: 'death', title: 'Somebody_Else died near New Babbage', detail: '', tone: 'neutral', places: [{ text: 'New Babbage', id: 'new-babbage' }] });
 });
 
 test('kills and deaths keep their own card', () => {

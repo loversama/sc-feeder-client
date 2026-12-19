@@ -58,6 +58,8 @@ export interface LogMonitorApi {
   setSoundEffects: (value: boolean) => Promise<boolean>;
   
   // New Sound Preferences API
+  openMapAt: (placeId: string) => Promise<{ success: boolean; error?: string }>;
+  stopSharing: () => Promise<any>;
   getSharing: () => Promise<any>;
   setSharing: (patch: Record<string, { orgs: string[]; party: boolean }>) => Promise<any>;
   getSpending: () => Promise<{ summary: import('../shared/spending').SpendingSummary; recent: KillEvent[] }>;

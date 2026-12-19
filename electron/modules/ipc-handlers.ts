@@ -44,7 +44,7 @@ import * as LogWatcher from './log-watcher.ts'; // Added .ts
 import * as RsiScraper from './rsi-scraper.ts'; // Added .ts
 import * as CsvLogger from './csv-logger.ts'; // Added .ts
 import { getSpending } from './spending';
-import { getSharing, setSharing } from './sharing';
+import { getSharing, setSharing, stopSharing } from './sharing';
 import { getOrInitializeEventStore } from './event-store-manager';
 import { getCurrentUsername, getCurrentLocation, getLocationHistory, getLocationState, getZoneServiceState, getZoneStatistics, getCurrentZoneInfo, getZoneHistory, addZoneToHistory, isZoneSystemAvailable, clearZoneHistory } from './log-parser.ts'; // Needed for event details window and enhanced zone data - Added .ts
 import { scanLogBackups, checkLogBackupsAvailable, getBackupScanStatus, clearScannedBackupsRecord, isScanInProgress } from './log-backup-scanner.ts';
@@ -169,6 +169,7 @@ export function registerIpcHandlers() {
     });
 
     ipcMain.handle('get-sharing', () => getSharing());
+    ipcMain.handle('stop-sharing', () => stopSharing());
     ipcMain.handle('set-sharing', (_event, patch) => setSharing(patch ?? {}));
 
     ipcMain.handle('get-event-store-stats', () => {

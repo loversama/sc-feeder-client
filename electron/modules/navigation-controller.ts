@@ -1,3 +1,4 @@
+import { setMapTarget } from './map-target';
 import { ipcMain, BrowserWindow } from 'electron';
 import * as logger from './logger';
 import { 
@@ -490,6 +491,17 @@ export async function requestNavigation(
 // Initialize the navigation controller
 export function initializeNavigationController(): void {
   logger.info(MODULE_NAME, 'Initializing navigation controller...');
+
+  // A place name in the feed: show the Map section at that place, also when it is already open
+  ipcMain.handle('open-map-at', async (_event, placeId: unknown) => {
+    if (!setMapTarget(placeId)) return { success: false, error: 'Not a place id' };
+    try {
+      return await queueNavigationRequest('switch', 'map');
+    } catch (error) {
+      logger.error(MODULE_NAME, 'Could not open the map:', error);
+      return { success: false, error: (error as Error).message };
+    }
+  });
 
   // Set up IPC handlers
   ipcMain.handle('navigation:request', async (event, section: string) => {

@@ -15,6 +15,7 @@ import { deathLabel, isCombatEvent, plainPlace, soundKeyFor, withAllSounds } fro
 import { feedItems } from '../../shared/feed-view';
 import { placeLabel } from '../../shared/place-label';
 import FeedRow from './feed/FeedRow.vue';
+import LinkedText from './feed/LinkedText.vue';
 
 // --- State Refs ---
 const MAX_EVENTS_DISPLAY = 100; // Local constant for display limit
@@ -699,10 +700,14 @@ const getEventClass = (event: KillEvent): string => {
     case 'Crash': return 'crash-event';
     case 'BleedOut': return 'bleedout-event';
     case 'Suffocation': return 'suffocation-event';
-    default: return quietDeathLine(event) ? 'quiet-event' : 'unknown-event';
+    default: return 'unknown-event';
   }
 };
 
+const placeRefs = (raw: string | undefined) => {
+  const p = placeLabel(raw);
+  return p?.id ? [{ text: p.text.replace(/^Near /, '').split(',')[0], id: p.id }] : [];
+};
 const isNamed = (name: string | undefined): boolean => !!name && !/^unknown/i.test(name);
 
 // Function to play sound effect for new kill events
@@ -2270,7 +2275,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         <!-- Small events that came in a run: one row that opens -->
         <div v-if="item.type === 'group'" class="activity-item">
           <button class="row-button" :aria-expanded="openGroups.has(item.id)" @click="toggleGroup(item.id)">
-            <FeedRow :kind="item.kind" :title="item.title" :detail="item.detail" :time="formatTime(item.timestamp)" :count="item.items.length" :open="openGroups.has(item.id)" />
+            <FeedRow :kind="item.kind" :title="item.title" :detail="item.detail" :amount="item.amount" :time="formatTime(item.timestamp)" :count="item.items.length" :open="openGroups.has(item.id)" />
           </button>
           <template v-if="openGroups.has(item.id)">
             <FeedRow v-for="i in item.items" :key="i.event.id" nested v-bind="i.row" :time="formatTime(i.event.timestamp)" />
@@ -2323,7 +2328,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   'mode-pu': event.gameMode === 'PU',
                   'mode-ac': event.gameMode === 'AC'
                 }">{{ event.gameMode }}</span>
-          <span class="event-location" v-if="placeLabel(event.location) || plainPlace(event.location)">{{ placeLabel(event.location)?.text ?? plainPlace(getEntityDisplayName(event.location)) }}</span>
+          <span class="event-location" v-if="placeLabel(event.location) || plainPlace(event.location)"><LinkedText v-if="placeLabel(event.location)" :text="placeLabel(event.location)!.text" :places="placeRefs(event.location)" /><template v-else>{{ plainPlace(getEntityDisplayName(event.location)) }}</template></span>
           <div class="event-time-container">
             <span class="event-time">{{ formatTime(event.timestamp) }}</span>
           </div>
@@ -3104,8 +3109,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   display: flex;
   align-items: center;
   margin-bottom: 6px; /* Increased spacing */
-  flex-wrap: wrap; /* Allow wrapping */
-  gap: 5px 8px; /* Row and column gap */
+  gap: 8px; /* One line: a long place is shortened, the time stays */
+  padding-right: 2px;
 }
 
 .event-icon {
@@ -3168,9 +3173,12 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   border-color: #777;
 }
 
+.event-death-type { white-space: nowrap; flex-shrink: 0; }
+
 .event-location {
   color: #88a;
   font-size: 0.85em;
+  min-width: 0;
   /* Removed max-width to allow wrapping */
   overflow: hidden;
   text-overflow: ellipsis;

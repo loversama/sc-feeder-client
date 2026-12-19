@@ -3,23 +3,26 @@
  * tested, and the feed only has to draw it. Kills and deaths keep their own card (see KillFeed.vue).
  */
 import type { KillEvent } from './types';
-import { isCombatEvent } from './feed-events';
+import { isCombatEvent, plainPlace, quietDeathLine } from './feed-events';
 import { placeLabel, shopLabel } from './place-label';
 import { tidyItemCode } from './item-names';
 
 export type FeedKind =
   | 'purchase' | 'place' | 'zone' | 'jurisdiction' | 'quantum' | 'contract' | 'objective' | 'party' | 'voice'
-  | 'hangar' | 'medical' | 'downed' | 'loadout' | 'reward' | 'status' | 'rescue' | 'session' | 'activity';
+  | 'death' | 'hangar' | 'medical' | 'downed' | 'loadout' | 'reward' | 'status' | 'rescue' | 'session' | 'activity';
 
 export type RowTone = 'neutral' | 'good' | 'bad';
-export type FeedRow = { kind: FeedKind; title: string; detail: string; amount?: string; tone: RowTone; place?: string };
+/** `places`: names inside title / detail that are places, with their map id, so the feed can link them. */
+export type PlaceRef = { text: string; id: string };
+export type FeedRow = { kind: FeedKind; title: string; detail: string; amount?: string; tone: RowTone; places?: PlaceRef[] };
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const named = (v: unknown) => { const s = str(v); return s && !/^\d+$/.test(s) ? placeLabel(s)?.text ?? s : undefined; };
 const join = (...parts: Array<string | undefined>) => parts.filter(Boolean).join(' · ');
 
-export const formatMoney = (n: number, currency = 'UEC') => `${Math.round(n).toLocaleString('en-US')} ${currency}`;
+/** The game logs "UEC"; players know it as aUEC. */
+export const formatMoney = (n: number, currency = 'UEC') => `${Math.round(n).toLocaleString('en-US')} ${/^uec$/i.test(currency) ? 'aUEC' : currency}`;
 
 export function formatDuration(sec: number | undefined): string | undefined {
   if (sec === undefined || sec < 0) return undefined;
@@ -32,11 +35,23 @@ const MISSION_VERB: Record<string, string> = { mission_accepted: 'Contract accep
 
 /** The row for an event, or null for a kill / death. `who` is prefixed when the event is another player's. */
 export function feedRow(e: KillEvent, me?: string | null): FeedRow | null {
+  const quiet = quietDeathLine(e);
+  if (quiet) return withPlaces({ kind: 'death', title: quiet, detail: '', tone: 'neutral' }, [plainPlace(e.location)]);
   if (isCombatEvent(e)) return null;
   const row = describe(e);
   const owner = e.playerHandle;
   const mine = e.metadata?.source?.local || !owner || !me || owner.toLowerCase() === me.toLowerCase();
   return mine ? row : { ...row, detail: join(e.metadata?.sharedVia ? `${owner} (${e.metadata.sharedVia})` : owner, row.detail) };
+}
+
+/** Links the given texts where they name a place we know. */
+function withPlaces(row: FeedRow, texts: Array<string | undefined>): FeedRow {
+  const places = texts.flatMap((text) => {
+    const shown = text?.replace(/^Near /, '').split(',')[0]; // "New Babbage, microTech" links as New Babbage
+    const id = placeLabel(shown)?.id;
+    return id && shown && (row.title.includes(shown) || row.detail.includes(shown)) ? [{ text: shown, id }] : [];
+  });
+  return places.length ? { ...row, places } : row;
 }
 
 function describe(e: KillEvent): FeedRow {
@@ -48,31 +63,33 @@ function describe(e: KillEvent): FeedRow {
       const qty = num(x.quantity) ?? 1;
       const price = num(x.price);
       const each = price !== undefined && qty > 1 ? `${formatMoney(price / qty, '').trim()} each` : undefined;
-      return row('purchase', qty > 1 ? `${name} ×${qty}` : name, join(`${x.action === 'rent' ? 'Rented at' : 'Bought at'} ${shopLabel(x.shopName ?? x.shopDisplayName).text}`, each), {
-        amount: price !== undefined ? formatMoney(price, str(x.currency)) : undefined,
-      });
+      const shop = shopLabel(x.shopName ?? x.shopDisplayName);
+      const title = `${x.action === 'rent' ? 'Rented' : 'Bought'} ${qty > 1 ? `${qty} × ` : ''}${name}`;
+      return withPlaces(row('purchase', title, join(shop.text, each), { amount: price !== undefined ? formatMoney(price, str(x.currency)) : undefined }), [shop.at]);
     }
     case 'location_change': {
       const leave = x.action === 'leave';
       if (x.zoneType === 'inventory_location') {
         const here = placeLabel(x.raw) ?? placeLabel(e.location);
         const from = named(x.from);
-        return row('place', here?.text ?? e.location ?? 'Somewhere new', from ? `Arrived from ${from}` : 'You are here', { place: here?.id });
+        const there = here?.text ?? plainPlace(e.location) ?? 'Somewhere new';
+        return withPlaces(row('place', from ? `Arrived at ${there}` : `At ${there}`, from ? `From ${from}` : ''), [here?.text, from]);
       }
       if (x.zoneType === 'armistice') return row('zone', 'Armistice zone', leave ? 'Left: weapons are live' : 'Entered: no combat');
       if (x.zoneType === 'monitored_space') return row('zone', 'Monitored space', leave ? 'Left: crimes go unreported' : 'Entered: crimes are reported');
       if (x.zoneType === 'private_property') return row('zone', 'Private property', leave ? 'Left' : 'Entered');
       const name = (str(e.destination) ?? e.eventDescription.replace(/^(Entered|Left)\s+/, '')).replace(/\s+Jurisdiction$/i, '');
-      return row('jurisdiction', `${name || 'New'} jurisdiction`, leave ? 'Left' : 'Entered');
+      return withPlaces(row('jurisdiction', `${name || 'New'} jurisdiction`, leave ? 'Left' : 'Entered'), [name.replace(/ (Dynamics|Industries)$/, '')]);
     }
     case 'quantum_travel': {
       const to = named(x.to) ?? named(e.destination) ?? named(x.destination);
       const from = named(x.from);
       const took = formatDuration(num(x.durationSec) ?? num(x.tripDurationSec));
-      if (x.phase === 'arrived') return row('quantum', to ? `Arrived at ${to}` : 'Quantum travel complete', join(from && `From ${from}`, took && `${took} trip`) || 'Arrived');
-      if (x.phase === 'obstructed') return row('quantum', to ? `Route to ${to} blocked` : 'Quantum route blocked', 'Something is in the way', { tone: 'bad' });
+      const linked = (r: FeedRow) => withPlaces(r, [to, from]);
+      if (x.phase === 'arrived') return linked(row('quantum', to ? `Arrived at ${to}` : 'Quantum travel complete', join(from && `From ${from}`, took && `${took} trip`) || 'Arrived'));
+      if (x.phase === 'obstructed') return linked(row('quantum', to ? `Route to ${to} blocked` : 'Quantum route blocked', 'Something is in the way', { tone: 'bad' }));
       const fuel = num(x.fuel) ?? num(x.fuelEstimate);
-      return row('quantum', to ? `Course set for ${to}` : 'Quantum course set', join(from && `From ${from}`, fuel ? `${Math.round(fuel).toLocaleString('en-US')} fuel` : undefined) || 'Route planned');
+      return linked(row('quantum', to ? `Course set for ${to}` : 'Quantum course set', join(from && `From ${from}`, fuel ? `${Math.round(fuel).toLocaleString('en-US')} fuel` : undefined) || 'Route planned'));
     }
     case 'mission_accepted':
     case 'mission_complete':
@@ -118,13 +135,15 @@ function describe(e: KillEvent): FeedRow {
 // Runs of small events
 // ------------------------------------------------------------------------------------------------
 /** Kinds that come in bursts and mean little one by one. */
-const GROUPED = new Set<FeedKind>(['zone', 'jurisdiction', 'loadout', 'objective']);
+const GROUPED = new Set<FeedKind>(['zone', 'jurisdiction', 'loadout', 'objective', 'purchase']);
 const groupKey = (k: FeedKind) => (k === 'jurisdiction' ? 'zone' : k);
 const GROUP_GAP_MS = 10 * 60_000;
+/** Purchases fold when they are from one shop in one currency. */
+const basket = (e: KillEvent) => `${e.eventData?.shopName ?? e.eventData?.shopDisplayName}|${e.eventData?.currency ?? 'UEC'}|${e.eventData?.action ?? 'buy'}`;
 
 export type FeedItem =
   | { type: 'event'; event: KillEvent; row: FeedRow | null }
-  | { type: 'group'; id: string; kind: FeedKind; title: string; detail: string; timestamp: string; items: Array<{ event: KillEvent; row: FeedRow }> };
+  | { type: 'group'; id: string; kind: FeedKind; title: string; detail: string; amount?: string; timestamp: string; items: Array<{ event: KillEvent; row: FeedRow }> };
 
 /** Newest-first events → feed items; two or more neighbouring small rows of a kind fold into one that opens. */
 export function feedItems(events: KillEvent[], me?: string | null): FeedItem[] {
@@ -144,7 +163,7 @@ export function feedItems(events: KillEvent[], me?: string | null): FeedItem[] {
     }
     const last = run[run.length - 1];
     const sameOwner = (last?.event.playerHandle ?? '') === (event.playerHandle ?? '');
-    if (last && (groupKey(last.row.kind) !== groupKey(row.kind) || !sameOwner || Date.parse(last.event.timestamp) - Date.parse(event.timestamp) > GROUP_GAP_MS)) flush();
+    if (last && (groupKey(last.row.kind) !== groupKey(row.kind) || (row.kind === 'purchase' && basket(last.event) !== basket(event)) || !sameOwner || Date.parse(last.event.timestamp) - Date.parse(event.timestamp) > GROUP_GAP_MS)) flush();
     run.push({ event, row });
   }
   flush();
@@ -154,6 +173,14 @@ export function feedItems(events: KillEvent[], me?: string | null): FeedItem[] {
 function group(items: Array<{ event: KillEvent; row: FeedRow }>): FeedItem {
   const newest = items[0];
   const base = { type: 'group' as const, id: `group_${items[items.length - 1].event.id}`, kind: newest.row.kind, timestamp: newest.event.timestamp, items };
+  if (newest.row.kind === 'purchase') {
+    const x = (newest.event.eventData ?? {}) as Record<string, any>;
+    const shop = shopLabel(x.shopName ?? x.shopDisplayName);
+    const total = items.reduce((sum, i) => sum + (num(i.event.eventData?.price) ?? 0), 0);
+    // The fold already says what and where: inside it, the item is what matters.
+    const inside = items.map((i) => ({ ...i, row: { ...i.row, title: i.row.title.replace(/^(Bought|Rented) /, ''), detail: '', places: undefined } }));
+    return { ...base, items: inside, title: `${items.length} ${x.action === 'rent' ? 'rentals' : 'purchases'} at ${shop.text}`, detail: '', amount: formatMoney(total, str(x.currency)) };
+  }
   if (newest.row.kind === 'loadout') {
     const n = items.reduce((sum, i) => sum + (num(i.event.eventData?.items) ?? 0), 0);
     return { ...base, title: 'Gear changed', detail: `${items.length} times · ${n} items attached` };

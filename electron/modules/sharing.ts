@@ -2,11 +2,12 @@ import { getAccessToken } from './auth-manager';
 import { SERVER_API_URL } from './server-config';
 
 export type ShareSide = { orgs: string[]; party: boolean };
-export type Sharing = { location: ShareSide; contracts: ShareSide; status: ShareSide; spending: ShareSide; availableOrgs: string[] };
+/** Body-cam is shown here, but this PC's own setting decides (bodycam-manager). */
+export type Sharing = { telemetry: ShareSide & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean }; location: ShareSide; contracts: ShareSide; status: ShareSide; spending: ShareSide; availableOrgs: string[] };
 export type SharingResult = { ok: true; sharing: Sharing } | { ok: false; reason: 'signed-out' | 'unsupported' | 'failed' };
 
 /** The player's sharing settings live on the server, which is also where they are enforced. */
-async function call(init?: { method: 'PUT'; body: string }): Promise<SharingResult> {
+async function call(init?: { method: 'PUT'; body: string } | { method: 'DELETE' }): Promise<SharingResult> {
   const token = getAccessToken();
   if (!token) return { ok: false, reason: 'signed-out' };
   try {
@@ -20,4 +21,5 @@ async function call(init?: { method: 'PUT'; body: string }): Promise<SharingResu
 }
 
 export const getSharing = () => call();
-export const setSharing = (patch: Partial<Omit<Sharing, 'availableOrgs'>>) => call({ method: 'PUT', body: JSON.stringify(patch) });
+export const stopSharing = () => call({ method: 'DELETE' });
+export const setSharing = (patch: Partial<Record<'telemetry' | 'location' | 'contracts' | 'status' | 'spending', ShareSide>>) => call({ method: 'PUT', body: JSON.stringify(patch) });

@@ -1,75 +1,130 @@
 <script setup lang="ts">
-/** Settings: what the player shares of their own Game.log activity, with which org or party. Off by default. */
-import { onMounted, ref } from 'vue';
+/** Settings > Sharing: everything the player shares, in one grid. Who down the side, what across the top. */
+import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 
-type Kind = 'location' | 'contracts' | 'status' | 'spending';
+type Kind = 'telemetry' | 'location' | 'contracts' | 'status' | 'spending';
 type Side = { orgs: string[]; party: boolean };
-type Sharing = Record<Kind, Side> & { availableOrgs: string[] };
+type Sharing = Record<Kind, Side> & { availableOrgs: string[]; telemetry: Side & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean } };
 
-const KINDS: Array<{ id: Kind; label: string; hint: string }> = [
-  { id: 'location', label: 'Location', hint: 'Zones you enter and quantum trips' },
+const COLUMNS: Array<{ id: Kind | 'bodycam'; label: string; hint: string }> = [
+  { id: 'telemetry', label: 'Live telemetry', hint: 'Health, ship and flight data while you play' },
+  { id: 'bodycam', label: 'Body-cam', hint: 'Pictures of your game window. Not available for parties' },
+  { id: 'location', label: 'Location and travel', hint: 'Zones and quantum trips. Shows you live on the star map' },
   { id: 'contracts', label: 'Contracts', hint: 'Contracts, objectives and rewards' },
   { id: 'status', label: 'Ships and health', hint: 'Ship deliveries, medical beds, rescue calls' },
   { id: 'spending', label: 'Spending', hint: 'What you buy, where and for how much' },
 ];
 const REASONS: Record<string, string> = {
   'signed-out': 'Sign in to choose what you share.',
-  unsupported: 'The server does not support sharing yet.',
+  unsupported: 'The server does not support this page yet. Live telemetry and body-cam are under Telemetry & Overlay.',
   failed: 'Your sharing settings could not be loaded.',
 };
+const PARTY = '\u0000party';
 
+const api = (window as any).logMonitorApi;
 const sharing = ref<Sharing | null>(null);
+const cam = ref<{ enabled: boolean; orgs: string[] }>({ enabled: false, orgs: [] });
+const sendsTelemetry = ref(true);
 const problem = ref('');
 const busy = ref(false);
 
 async function load() {
-  const r = await window.logMonitorApi.getSharing();
-  if (r.ok) { sharing.value = r.sharing; problem.value = ''; } else problem.value = REASONS[r.reason] ?? REASONS.failed;
+  const [r, camInfo, tele] = await Promise.all([api.getSharing(), api.invoke('bodycam:get').catch(() => null), api.invoke('telemetry:get-settings').catch(() => null)]);
+  cam.value = { enabled: !!camInfo?.settings?.enabled, orgs: camInfo?.settings?.orgs ?? [] };
+  sendsTelemetry.value = tele?.telemetryShare !== false && tele?.telemetryEnabled !== false;
+  if (r.ok && r.sharing?.telemetry) { sharing.value = r.sharing; problem.value = ''; } else problem.value = r.ok ? REASONS.unsupported : REASONS[r.reason] ?? REASONS.failed;
 }
 onMounted(load);
 
-async function save(kind: Kind, side: Partial<Side>) {
-  if (!sharing.value) return;
-  busy.value = true;
-  const r = await window.logMonitorApi.setSharing({ [kind]: { ...sharing.value[kind], ...side } });
-  if (r.ok) sharing.value = r.sharing;
-  else ElMessage.error('Not saved. Your sharing is unchanged.');
-  busy.value = false;
-}
-const toggleOrg = (kind: Kind, tag: string, on: boolean) => {
-  const now = sharing.value?.[kind].orgs ?? [];
-  return save(kind, { orgs: on ? [...now, tag] : now.filter((t) => t !== tag) });
+const rows = computed(() => [...(sharing.value?.availableOrgs ?? []).map((tag) => ({ id: tag, label: tag })), { id: PARTY, label: 'My party' }]);
+const isOn = (kind: Kind | 'bodycam', who: string): boolean => {
+  if (!sharing.value) return false;
+  if (kind === 'bodycam') return cam.value.enabled && cam.value.orgs.includes(who);
+  return who === PARTY ? sharing.value[kind].party : sharing.value[kind].orgs.includes(who);
 };
+
+async function toggle(kind: Kind | 'bodycam', who: string, on: boolean) {
+  if (!sharing.value || busy.value) return;
+  busy.value = true;
+  try {
+    const flip = (list: string[]) => (on ? [...list.filter((t) => t !== who), who] : list.filter((t) => t !== who));
+    if (kind === 'bodycam') {
+      const orgs = flip(cam.value.enabled ? cam.value.orgs : []);
+      const r = await api.invoke('bodycam:set-settings', { orgs, enabled: orgs.length > 0 });
+      cam.value = { enabled: r.settings.enabled, orgs: r.settings.orgs };
+    } else {
+      const { orgs, party } = sharing.value[kind];
+      const r = await api.setSharing({ [kind]: who === PARTY ? { orgs, party: on } : { orgs: flip(orgs), party } });
+      if (!r.ok) throw new Error(r.reason);
+      sharing.value = r.sharing;
+    }
+  } catch {
+    ElMessage.error('Not saved. Your sharing is unchanged.');
+  } finally {
+    busy.value = false;
+  }
+}
+
+const sharesAnything = computed(() => rows.value.some((r) => COLUMNS.some((c) => isOn(c.id, r.id))));
+async function stopAll() {
+  busy.value = true;
+  try {
+    const r = await api.stopSharing();
+    const c = await api.invoke('bodycam:set-settings', { orgs: [], enabled: false });
+    if (!r.ok) throw new Error(r.reason);
+    sharing.value = r.sharing;
+    cam.value = { enabled: c.settings.enabled, orgs: c.settings.orgs };
+    ElMessage.success('You no longer share anything.');
+  } catch {
+    ElMessage.error('Sharing could not be stopped completely. Check the grid and try again.');
+    await load();
+  } finally {
+    busy.value = false;
+  }
+}
 </script>
 
 <template>
   <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-    <h4 class="text-lg font-semibold text-theme-text-white">Share your activity</h4>
-    <p class="text-gray-400 text-sm mt-1">Everything is private until you tick it. Only what happens from then on is shared, and you can stop at any time.</p>
+    <h3 class="text-lg font-semibold text-theme-text-white">Sharing</h3>
+    <p class="text-gray-400 text-sm mt-1">Only you and VOIDLOG admins can see these, unless you share them with an org or your party. Sharing starts when you tick a box, not with what happened before.</p>
     <p v-if="problem" class="text-sm mt-4 text-gray-300">{{ problem }} <button class="underline" @click="load">Try again</button></p>
-    <table v-else-if="sharing" class="mt-4 w-full text-sm">
-      <thead>
-        <tr class="text-gray-400 text-left">
-          <th class="font-medium pb-2">Who can see it</th>
-          <th v-for="tag in sharing.availableOrgs" :key="tag" class="font-medium pb-2 px-2 text-center" scope="col">{{ tag }}</th>
-          <th class="font-medium pb-2 px-2 text-center" scope="col">My party</th>
-        </tr>
-      </thead>
-      <tbody>
-        <tr v-for="k in KINDS" :key="k.id" class="border-t border-theme-border/60">
-          <th scope="row" class="py-3 text-left font-normal">
-            <span class="text-theme-text-white">{{ k.label }}</span><br><span class="text-gray-400 text-xs">{{ k.hint }}</span>
-          </th>
-          <td v-for="tag in sharing.availableOrgs" :key="tag" class="text-center px-2">
-            <el-checkbox :model-value="sharing[k.id].orgs.includes(tag)" :disabled="busy" :aria-label="`Share ${k.label} with ${tag}`" @change="(on: any) => toggleOrg(k.id, tag, !!on)" />
-          </td>
-          <td class="text-center px-2">
-            <el-checkbox :model-value="sharing[k.id].party" :disabled="busy" :aria-label="`Share ${k.label} with my party`" @change="(on: any) => save(k.id, { party: !!on })" />
-          </td>
-        </tr>
-      </tbody>
-    </table>
-    <p v-if="sharing && !sharing.availableOrgs.length" class="text-gray-400 text-xs mt-3">To share with an org, verify your RSI handle on voidlog.gg and be a member of the org.</p>
+    <template v-else-if="sharing">
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr><th scope="col" class="who">Shared with</th><th v-for="c in COLUMNS" :key="c.id" scope="col"><span class="name">{{ c.label }}</span><span class="hint">{{ c.hint }}</span></th></tr>
+          </thead>
+          <tbody>
+            <tr v-for="r in rows" :key="r.id">
+              <th scope="row" class="who">{{ r.label }}</th>
+              <td v-for="c in COLUMNS" :key="c.id">
+                <span v-if="c.id === 'bodycam' && (r.id === PARTY || !sharing.bodycam.enabled)" class="none" title="Not available">–</span>
+                <el-checkbox v-else :model-value="isOn(c.id, r.id)" :disabled="busy" :aria-label="`Share ${c.label} with ${r.label}`" @change="(on: any) => toggle(c.id, r.id, !!on)" />
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+      <p v-if="!sendsTelemetry" class="note">Live telemetry is turned off under Telemetry & Overlay, so nobody receives it from this PC whatever is ticked here.</p>
+      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later.' : 'Orgs you join later get nothing until you tick them.' }} Only verified members see what you share.</p>
+      <p v-if="!sharing.availableOrgs.length" class="note">To share with an org, verify your RSI handle on voidlog.gg and be a member of the org.</p>
+      <el-button class="mt-4" size="small" :disabled="busy || !sharesAnything" @click="stopAll">Stop sharing everything</el-button>
+    </template>
   </div>
 </template>
+
+<style scoped>
+.scroll { overflow-x: auto; margin-top: 16px; }
+table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 8px; text-align: center; vertical-align: top; }
+td, tbody th { vertical-align: middle; }
+thead th { font-weight: 500; color: #e5e7eb; width: 15%; }
+.who { text-align: left; padding-left: 0; white-space: nowrap; color: #e5e7eb; font-weight: 500; }
+.name { display: block; }
+.hint { display: block; color: #9aa0a8; font-size: 11px; font-weight: 400; line-height: 1.35; margin-top: 3px; }
+tbody tr { border-top: 1px solid #3a3a3a; }
+.none { color: #7d848c; }
+.note { color: #9aa0a8; font-size: 12px; margin: 10px 0 0; }
+</style>
