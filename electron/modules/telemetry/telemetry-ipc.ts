@@ -15,6 +15,7 @@ import {
   getUserCfgStatus,
 } from './telemetry-manager';
 import { getTelemetrySettings } from '../config-manager';
+import { registerOwnMap } from './own-map';
 import { registerTelemetryPageIpc } from './page-ipc';
 import { syncOverlayFeature, toggleOverlay, isGameRunning } from './overlay-window';
 import { gameDetectionSummary } from '../game-state';
@@ -28,6 +29,7 @@ const MODULE_NAME = 'TelemetryIPC';
 
 export function registerTelemetryIpc(): void {
   registerTelemetryPageIpc();
+  registerOwnMap();
   ipcMain.handle('telemetry:get-settings', () => getTelemetrySettings());
   ipcMain.handle('telemetry:set-settings', (_e, patch: Partial<TelemetrySettings>) => {
     const s = applyTelemetrySettings(patch ?? {});

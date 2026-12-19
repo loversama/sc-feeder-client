@@ -10,6 +10,7 @@
  */
 import { GAME_STAGES, OPERATOR_MODES, QUANTUM_PHASES, type LocalFrame, type Place } from './local-schema';
 import type { LocalPageData, PageEvent } from '../../../shared/telemetry/page-types';
+import { STATE_NAMES, type MapFrame } from '../../../shared/telemetry/map-frames';
 import { stepTrip, tripOf, type TripPlace, type TripState } from '../../../shared/telemetry/trip';
 
 const STALE_MS = 3000;
@@ -29,6 +30,7 @@ export class LocalTelemetry {
   #contract: Contract | null = null;
   #details: { revision: number; contract: Contract } | null = null;
   #trip: TripState | null = null;
+  #jump: { at: number; q: MapFrame['quantum'] } | null = null;
   #nav = false;
   #lastFrameAt = 0;
   #seq = 0;
@@ -45,7 +47,15 @@ export class LocalTelemetry {
     const q = f.vehicle?.state?.quantum;
     if (f.vehicle) this.#nav = opts.nav === true;
     if (q) this.#quantum(q, now);
-    else if (f.vehicle) this.#q = this.#trip = null;
+    else if (f.vehicle) this.#q = this.#trip = this.#jump = null;
+  }
+
+  /** For the website's Map page in the app (own-map.ts). null when the game does not say where the player is. */
+  mapFrame(now: number): MapFrame | null {
+    const where = this.#actor && now - this.#actor.at < STALE_MS ? this.#actor.where : null;
+    const jump = this.#jump && now - this.#jump.at < STALE_MS ? this.#jump.q : null;
+    if (!where && !jump) return null;
+    return { v: 1, at: now, place: where?.path ?? [], quantum: jump };
   }
 
   snapshot(now: number): LocalPageData {
@@ -74,6 +84,8 @@ export class LocalTelemetry {
       distance: typeof q.distance === 'number' && q.distance > 0 ? q.distance : null,
       here: this.#actor && now - this.#actor.at < STALE_MS ? (this.#actor.where?.path.slice(-1)[0] ?? null) : null,
     };
+    const { target, eta, distance } = reading;
+    this.#jump = { at: now, q: { state: STATE_NAMES[phase], ...(target ? { destination: target } : {}), ...(eta !== null ? { etaSeconds: eta } : {}), ...(distance !== null ? { remainingM: distance } : {}) } };
     const before = this.#trip;
     const t = (this.#trip = stepTrip(before, reading));
     if (t.stage !== before?.stage) {
