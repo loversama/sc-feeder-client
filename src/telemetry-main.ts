@@ -6,4 +6,5 @@ import './telemetry/window.css';
 import TelemetryPage from './telemetry/TelemetryPage.vue';
 
 quietFirstFocus();
-createApp({ render: () => h('div', { style: 'height:100vh;background:#0b0b0e' }, [h(TelemetryPage, { active: true, standalone: true })]) }).mount('#app');
+const player = (await window.voidlogTelemetry?.takePending().catch(() => null)) ?? null;
+createApp({ render: () => h('div', { style: 'height:100vh;background:#0b0b0e' }, [h(TelemetryPage, { active: true, standalone: true, openPlayer: player })]) }).mount('#app');

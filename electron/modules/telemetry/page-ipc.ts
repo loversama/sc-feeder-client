@@ -3,8 +3,7 @@
  * The page lives in the main content window (web-content.html) and in the pop-out (telemetry.html);
  * only those two, showing our own files, are answered.
  */
-import { app, BrowserWindow, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent, type Rectangle } from 'electron';
-import Store from 'electron-store';
+import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
@@ -13,18 +12,17 @@ import { getAccessToken, getAuthStatus } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { openMainView } from '../main-view';
+import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
 import { isGameRunning, unwatchGame, watchGame } from '../game-state';
 import { getTelemetryService, getUserCfgStatus } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
 import { TelemetryPageFeed, type FeedSource } from './page-feed';
 import { TelemetryPeople } from './page-people';
-import { clampToDisplays } from './page-bounds';
 import type { TelemetryPerson } from '../../../shared/telemetry/page-types';
 
 const MODULE_NAME = 'TelemetryPage';
 
-const store = new Store<{ popout?: Rectangle; popoutOnTop?: boolean }>({ name: 'telemetry-page' });
 let feed: TelemetryPageFeed | null = null;
 let people: TelemetryPeople | null = null;
 let popout: BrowserWindow | null = null;
@@ -108,6 +106,9 @@ export function openTelemetry(person: TelemetryPerson | null): boolean {
   return true;
 }
 
+/** Whose telemetry a window showed when it was last open; null = your own. */
+export const savedPerson = (key: WindowKey): TelemetryPerson | null => asPerson({ ...shownIn(key) });
+
 /** The feed window shows a live dot on its Telemetry button. */
 function tellFeed(status: string): void {
   const w = getMainWindow();
@@ -161,6 +162,7 @@ export function registerTelemetryPageIpc(): void {
     return openTelemetry(asPerson(p));
   }, true);
   handle('telemetry-page:take-pending', (e) => {
+    if (popout && e.sender.id === popout.webContents.id) return savedPerson('telemetry');
     listening.add(wire(e));
     const p = pending;
     pending = null;
@@ -181,6 +183,9 @@ export function registerTelemetryPageIpc(): void {
     const wc = e.sender;
     const id = wire(e);
     const person = asPerson(p);
+    const key: WindowKey = popout && wc.id === popout.webContents.id ? 'telemetry' : 'main';
+    const { userId: _u, org: _o, username: _n, ...rest } = shownIn(key);
+    noteShowing(key, person ? { ...rest, userId: person.userId, org: person.org, username: person.username } : rest);
     if (!person) return getPeople().unwatch(id);
     getPeople().watch(id, person, (f) => !wc.isDestroyed() && wc.send('telemetry-page:person', f));
   });
@@ -189,7 +194,6 @@ export function registerTelemetryPageIpc(): void {
   handle('telemetry-page:popout-state', () => ({ open: !!popout, onTop: popout?.isAlwaysOnTop() ?? false }));
   handle('telemetry-page:on-top', (_e, on: unknown) => {
     popout?.setAlwaysOnTop(on === true);
-    store.set('popoutOnTop', on === true);
     return popout?.isAlwaysOnTop() ?? false;
   });
 }
@@ -204,11 +208,9 @@ export function openTelemetryPopout(): boolean {
     popout.focus();
     return true;
   }
-  const bounds = clampToDisplays(store.get('popout'), screen.getAllDisplays().map((d) => d.workArea));
   const win = new BrowserWindow({
     width: 1280,
     height: 800,
-    ...(bounds ?? {}),
     minWidth: 380,
     minHeight: 420,
     title: 'VOIDLOG.GG Telemetry',
@@ -218,28 +220,20 @@ export function openTelemetryPopout(): boolean {
     autoHideMenuBar: true,
     show: false,
     backgroundColor: '#0b0b0e',
-    alwaysOnTop: store.get('popoutOnTop') === true,
     webPreferences: { preload: getPreloadPath('preload.mjs'), contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false },
   });
   popout = win;
+  const show = trackWindow(win, 'telemetry', { min: { width: 380, height: 420 } });
   attachTitlebarToWindow(win);
   const dev = process.env['VITE_DEV_SERVER_URL'];
   const load = dev ? win.loadURL(`${dev}/telemetry.html`) : win.loadFile(path.join(app.getAppPath(), 'dist', 'telemetry.html'));
   load.catch((err) => logger.error(MODULE_NAME, `Could not open the telemetry window: ${err}`));
-  win.once('ready-to-show', () => win.show());
-  let timer: NodeJS.Timeout | null = null;
-  const save = () => {
-    if (timer) clearTimeout(timer);
-    timer = setTimeout(() => !win.isDestroyed() && !win.isMinimized() && !win.isMaximized() && store.set('popout', win.getBounds()), 400);
-  };
-  win.on('resize', save);
-  win.on('move', save);
+  win.once('ready-to-show', show);
   const tell = (open: boolean) => {
     const w = getWebContentWindow();
     if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:popout-changed', open);
   };
   win.on('closed', () => {
-    if (timer) clearTimeout(timer);
     popout = null;
     tell(false);
   });

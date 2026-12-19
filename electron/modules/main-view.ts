@@ -10,6 +10,7 @@ import * as logger from './logger';
 import { getAuthStatus, getCurrentAuthTokens } from './auth-manager';
 import { getLastLoggedInUser } from './config-manager';
 import { isSite, limitPermissions, pageMayHaveSignIn, signInAllowedFor, siteUrl } from './site-guard';
+import { noteShowing, shownIn } from './window-places';
 import { createWebContentWindow, getPreloadPath, getWebContentWindow } from './window-manager';
 import { isMainSection, isWebSection, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath, STALE_PAGE_MS, type MainSection, type MainViewState, type WebProblem, type WebSection } from '../../shared/main-view';
 
@@ -48,6 +49,7 @@ function setState(patch: { section?: MainSection; opened?: number; web?: Partial
   layout();
   if (win && !win.isDestroyed()) win.webContents.send('main-view:state', state);
   if (before !== state.section) broadcastStatus();
+  if (win) noteShowing('main', { ...shownIn('main'), section: state.section, path: isWebSection(state.section) ? (targetPath ?? '') : '' });
 }
 
 /** The feed window lights the icon of the open section. */

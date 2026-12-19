@@ -29,6 +29,8 @@ import {
 } from './window-manager.ts'; // Added close functions and status getters
 
 import { getMainViewState } from './main-view';
+import { senderIsOwnPage } from './site-guard';
+import { isRestoreOn, noteEnding, resetWindowPlaces, setRestore } from './window-places';
 // Import enhanced WebContentsView functions
 import {
     createUnifiedWebContentWindow,
@@ -577,6 +579,11 @@ try {
 
     // NOTE: Legacy web-content handlers removed to avoid conflict with navigation controller
 
+    // Settings > windows reopen where they were
+    ipcMain.handle('window-places:get', () => isRestoreOn());
+    ipcMain.handle('window-places:set', (event, on: unknown) => (senderIsOwnPage(event) ? setRestore(on === true) : isRestoreOn()));
+    ipcMain.handle('window-places:reset', (event) => senderIsOwnPage(event) && (resetWindowPlaces(), true));
+
     ipcMain.handle('get-passed-event-data', () => {
         return getActiveEventDataForWindow();
     });
@@ -867,6 +874,7 @@ ipcMain.handle('auth:show-login', () => {
             // Install the update - electron-updater handles internal ready state
             // First parameter: isSilent (false to show installation progress)
             // Second parameter: isForceRunAfter (true to restart app after installation)
+            noteEnding(); // the windows closed for the update come back after it
             logger.info(MODULE_NAME, 'Executing quitAndInstall...');
             
             // Add a timeout wrapper in case quitAndInstall hangs

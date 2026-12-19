@@ -5,7 +5,6 @@ import session from '../telemetry/fixtures/session.json';
 import { TelemetryState } from '../../electron/modules/telemetry/telemetry-state';
 import { TelemetryPageFeed, TREND_MAX, type FeedSource } from '../../electron/modules/telemetry/page-feed';
 import { TelemetryPeople } from '../../electron/modules/telemetry/page-people';
-import { clampToDisplays } from '../../electron/modules/telemetry/page-bounds';
 import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
 import { buildRow, foldEvents, eventView, seatName, shieldFaceColor } from '../../shared/telemetry/live-model';
 import { topViewUrl } from '../../shared/overlay/overlay-format';
@@ -213,11 +212,4 @@ test('shield colours step through the fixed warning colours', () => {
 test('ship picture found for ships FleetYards lists as reworked', () => {
   assert.ok(topViewUrl('RSI_Constellation_Andromeda'));
   assert.equal(topViewUrl('NOPE_Nothing'), null);
-});
-test('pop-out position: kept when reachable, dropped when its monitor is gone', () => {
-  const one = [{ x: 0, y: 0, width: 1920, height: 1040 }];
-  const saved = { x: 2000, y: 100, width: 900, height: 700 };
-  assert.equal(clampToDisplays(saved, one), undefined);
-  assert.deepEqual(clampToDisplays(saved, [...one, { x: 1920, y: 0, width: 2560, height: 1400 }]), saved);
-  assert.equal(clampToDisplays(undefined, one), undefined);
 });
