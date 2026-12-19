@@ -325,9 +325,10 @@ export function loopbackControlAddress(address: string | null | undefined, defau
   return `127.0.0.1:${port >= 1 && port <= 65535 ? port : defaultPort}`;
 }
 
-/** gRPC error → result code. 14 UNAVAILABLE, 4 DEADLINE_EXCEEDED. */
+/** gRPC error → result code. 14 UNAVAILABLE, 4 DEADLINE_EXCEEDED, 16 UNAUTHENTICATED. */
 export function describeTransportError(err: unknown): { code: 'GAME_UNREACHABLE' | 'TIMEOUT' | 'ERROR'; detail?: string } {
   const e = err as { code?: number; details?: string; message?: string } | undefined;
+  if (e?.code === 16) return { code: 'ERROR', detail: 'Star Citizen refused the telemetry passphrase. Check Options > Comms in the game, then try again.' };
   const detail = e?.details || e?.message || undefined;
   if (e?.code === 14) return { code: 'GAME_UNREACHABLE', detail };
   if (e?.code === 4) return { code: 'TIMEOUT', detail };

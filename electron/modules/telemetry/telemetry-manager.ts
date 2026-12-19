@@ -23,6 +23,7 @@ import { LogDiffTracker, type LogDiffReport } from '../log-diff/log-diff-tracker
 import { extractBuildInfo, type LogBuildInfo } from '../log-diff/log-signature';
 import { TelemetryRecorder, computeFieldUniverse, computeGameEventTypes } from './telemetry-recorder';
 import { loadTelemetryRoot } from './telemetry-client';
+import { readGamePassphrase } from './passphrase';
 import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY, cfgFlag, enableCfgFlag, readCfgForEdit } from './user-cfg';
 
 const MODULE_NAME = 'Telemetry';
@@ -72,6 +73,14 @@ function trackerFor(channel: string): LogDiffTracker {
   return t;
 }
 
+/**
+ * Telemetry passphrase of the channel being played (from the game's own profile, next to Game.log).
+ * Read on demand and handed straight to the gRPC call: never log, store or send it to a renderer.
+ */
+export function getGamePassphrase(): string | null {
+  return readGamePassphrase(path.dirname(getCurrentLogPath()));
+}
+
 export function getTelemetryRecorder(): TelemetryRecorder | null {
   return recorder;
 }
@@ -97,6 +106,7 @@ export function initTelemetry(): void {
     includeBalance: () => getTelemetrySettings().telemetryShareBalance,
     upload: (payload) => sendTelemetry(payload, channelNow()),
     clientId: () => getPersistedClientId(),
+    passphrase: getGamePassphrase,
     log: (lvl, msg) => logger[lvl === 'debug' ? 'debug' : lvl](MODULE_NAME, msg),
   });
   service.on('status', (status: string, prev: string) => {

@@ -5,13 +5,15 @@
  * Electron-free on purpose (deps are injected) so it can be driven by a fake gRPC server in tests.
  */
 import { EventEmitter } from 'node:events';
-import { TelemetryClient, DEFAULT_TELEMETRY_ADDRESS, type StreamHandle } from './telemetry-client';
+import { TelemetryClient, DEFAULT_TELEMETRY_ADDRESS, isPassphraseRejected, loadTelemetryRoot, type PassphraseProvider, type StreamHandle } from './telemetry-client';
 import { TelemetryState, obj, type TelemetryEvent, type Obj } from './telemetry-state';
 
 export type TelemetryStatus =
   | 'disabled'
   /** no stream; trying to reach 127.0.0.1:2942 (game closed, telemetry off, or LIVE without the API) */
   | 'waiting_for_game'
+  /** the game is running but refused the telemetry passphrase (missing, wrong or just regenerated) */
+  | 'passphrase_needed'
   /** stream accepted but no frame yet (character not spawned) */
   | 'connected'
   /** frames arriving */
@@ -39,6 +41,8 @@ export type TelemetryServiceOptions = {
   /** Client id for event ids (`tm_<clientId>_<type>_<ms>`). */
   clientId?: () => string;
   log?: (level: 'info' | 'warn' | 'debug', msg: string) => void;
+  /** Current telemetry passphrase (read for every connection; never kept or logged here). */
+  passphrase?: PassphraseProvider;
   /** Override for tests */
   clientFactory?: (address: string) => Pick<TelemetryClient, 'openStream' | 'close'>;
   retryMs?: number[];
@@ -48,6 +52,9 @@ export type TelemetryServiceOptions = {
   eventFlushMs?: number;
   now?: () => number;
 };
+
+export const PASSPHRASE_HELP =
+  'Star Citizen refused the telemetry passphrase. In the game, open Options > Comms and check that a telemetry passphrase is shown; VOIDLOG.GG picks it up automatically.';
 
 const MAX_RECENT_EVENTS = 100;
 const MAX_SNAPSHOT_BYTES = 16 * 1024;
@@ -78,7 +85,7 @@ export class TelemetryService extends EventEmitter {
   recentEvents: Array<TelemetryEvent & { shared?: boolean }> = [];
   lastSharedSnapshot: { at: string; bytes: number; snapshot: Obj } | null = null;
 
-  #opts: Required<Omit<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'address' | 'clientId'>> & Pick<TelemetryServiceOptions, 'upload' | 'clientFactory'>;
+  #opts: Required<Omit<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'address' | 'clientId' | 'passphrase'>> & Pick<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'passphrase'>;
   #address: string;
   #client: Pick<TelemetryClient, 'openStream' | 'close'> | null = null;
   #stream: StreamHandle | null = null;
@@ -103,6 +110,7 @@ export class TelemetryService extends EventEmitter {
     this.#opts = {
       upload: opts.upload,
       clientFactory: opts.clientFactory,
+      passphrase: opts.passphrase,
       isSharingEnabled: opts.isSharingEnabled ?? (() => false),
       includeBalance: opts.includeBalance ?? (() => false),
       log: opts.log ?? (() => {}),
@@ -227,7 +235,7 @@ export class TelemetryService extends EventEmitter {
 
   #getClient(): Pick<TelemetryClient, 'openStream' | 'close'> {
     if (!this.#client) {
-      this.#client = this.#opts.clientFactory ? this.#opts.clientFactory(this.#address) : new TelemetryClient(this.#address);
+      this.#client = this.#opts.clientFactory ? this.#opts.clientFactory(this.#address) : new TelemetryClient(this.#address, loadTelemetryRoot(), this.#opts.passphrase);
     }
     return this.#client;
   }
@@ -272,8 +280,9 @@ export class TelemetryService extends EventEmitter {
   #onEnd(err: Error | undefined, handle: StreamHandle): void {
     if (handle !== this.#stream) return;
     this.#stream = null;
+    const rejected = isPassphraseRejected(err);
     if (err) {
-      const msg = err.message || String(err);
+      const msg = rejected ? PASSPHRASE_HELP : err.message || String(err);
       // UNAVAILABLE / ECONNREFUSED is the normal "game not running" case: keep it quiet.
       if (msg !== this.lastError) this.#opts.log(/UNAVAILABLE|ECONNREFUSED|No connection established/i.test(msg) ? 'debug' : 'warn', `Telemetry stream ended: ${msg}`);
       this.lastError = msg;
@@ -282,7 +291,7 @@ export class TelemetryService extends EventEmitter {
       for (const e of this.state.tick(this.#opts.now() + this.state.staleMs)) this.#recordEvent(e);
       this.state.reset();
     }
-    this.#setStatus('waiting_for_game');
+    this.#setStatus(rejected ? 'passphrase_needed' : 'waiting_for_game');
     this.#scheduleRetry();
   }
 

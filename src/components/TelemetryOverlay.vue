@@ -135,7 +135,7 @@ const statusClass = computed(() => `st-${state.value?.telemetry.status ?? 'disab
             · server {{ state.telemetry.logHints.serverAddress ?? '—' }}
             · player {{ state.telemetry.logHints.componentInitialized ? 'spawned' : '—' }}</div>
           <div v-if="state.telemetry.logHints.cfgEnabled !== true" class="muted">Needs SC 5.0+ and <code>server.game.telemetry.enabled=1</code> in user.cfg (Settings → Telemetry).</div>
-          <div v-if="state.telemetry.lastError" class="muted err">{{ state.telemetry.lastError.slice(0, 120) }}</div>
+          <div v-if="state.telemetry.lastError" class="muted err">{{ state.telemetry.lastError.slice(0, 200) }}</div>
         </template>
       </div>
 
@@ -234,6 +234,7 @@ const statusClass = computed(() => `st-${state.value?.telemetry.status ?? 'disab
 .st-streaming { background: #1f7a3d; }
 .st-connected { background: #8a6d12; }
 .st-waiting_for_game { background: #5a3b12; }
+.st-passphrase_needed { background: #7a2e1d; }
 .st-disabled { background: #444; }
 .line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .muted { color: #8796a6; }

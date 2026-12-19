@@ -165,7 +165,7 @@ export class TelemetryRecorder {
     if (status === 'streaming') this.#ensureSession();
     if (!this.#session) return;
     this.#write({ kind: 'status', status, prev });
-    if (status === 'waiting_for_game' || status === 'disabled') this.endSession(`status:${status}`);
+    if (status === 'waiting_for_game' || status === 'passphrase_needed' || status === 'disabled') this.endSession(`status:${status}`);
   }
 
   #onFrame(frame?: Obj): void {

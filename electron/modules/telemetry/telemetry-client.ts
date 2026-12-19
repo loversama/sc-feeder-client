@@ -1,9 +1,11 @@
 /**
  * Minimal client for Star Citizen's local game telemetry API.
  *
- *   service sc.game.telemetry.v1.GameTelemetryService @ 127.0.0.1:2942 (plaintext gRPC, no auth)
+ *   service sc.game.telemetry.v1.GameTelemetryService @ 127.0.0.1:2942 (plaintext gRPC)
  *     rpc TelemetryStream(TelemetryStreamRequest) returns (stream TelemetryStreamResponse)
  *     rpc ListTriggerableActions(...)  / rpc TriggerGameAction(...)
+ *
+ * From 5.0.205 every call needs `authorization: Bearer <passphrase>` (see passphrase.ts); older builds ignore it.
  *
  * Enabled in-game with `server.game.telemetry.enabled=1` in the channel's user.cfg (5.0 PTU+).
  * The server doesn't support reflection, so messages are encoded/decoded with the embedded
@@ -13,6 +15,7 @@ import * as grpc from '@grpc/grpc-js';
 import protobuf from 'protobufjs';
 import 'protobufjs/ext/descriptor/index.js'; // adds Root.fromDescriptor
 import { SCHEMA_DESC_BASE64 } from './schema-desc';
+import { isLoopbackAddress } from './passphrase';
 
 export const TELEMETRY_PACKAGE = 'sc.game.telemetry.v1';
 export const TELEMETRY_SERVICE = `${TELEMETRY_PACKAGE}.GameTelemetryService`;
@@ -21,6 +24,14 @@ export const DEFAULT_TELEMETRY_ADDRESS = '127.0.0.1:2942';
 export type DecodedFrame = Record<string, any>;
 export type StreamHandle = { cancel(): void };
 export type GameAction = { name: string; category: string; holdable: boolean };
+
+/** Returns the current passphrase, or null when the game has none. Called for every RPC, so a new one is picked up. */
+export type PassphraseProvider = () => string | null;
+
+/** The game refused the call: passphrase missing, wrong or just regenerated. */
+export function isPassphraseRejected(err: unknown): boolean {
+  return (err as { code?: unknown } | null | undefined)?.code === grpc.status.UNAUTHENTICATED;
+}
 
 let cachedRoot: protobuf.Root | null = null;
 
@@ -36,15 +47,24 @@ export class TelemetryClient {
   readonly address: string;
   #client: grpc.Client;
   #root: protobuf.Root;
+  #passphrase: PassphraseProvider;
 
-  constructor(address = DEFAULT_TELEMETRY_ADDRESS, root: protobuf.Root = loadTelemetryRoot()) {
+  constructor(address = DEFAULT_TELEMETRY_ADDRESS, root: protobuf.Root = loadTelemetryRoot(), passphrase: PassphraseProvider = () => null) {
     this.address = address;
     this.#root = root;
+    this.#passphrase = passphrase;
     // Local-only server: cap gRPC's internal reconnect backoff so a game restart is picked up quickly.
     this.#client = new grpc.Client(address, grpc.credentials.createInsecure(), {
       'grpc.initial_reconnect_backoff_ms': 1000,
       'grpc.max_reconnect_backoff_ms': 5000,
     });
+  }
+
+  #metadata(): grpc.Metadata {
+    const md = new grpc.Metadata();
+    const pass = isLoopbackAddress(this.address) ? this.#passphrase() : null;
+    if (pass) md.set('authorization', `Bearer ${pass}`);
+    return md;
   }
 
   type(name: string): protobuf.Type {
@@ -73,6 +93,7 @@ export class TelemetryClient {
         return res.toObject(res.decode(b), { enums: String, longs: String }) as DecodedFrame;
       },
       {},
+      this.#metadata(),
     );
     call.on('data', (frame: DecodedFrame) => {
       if (!finished) onFrame(frame, lastBytes);
@@ -116,6 +137,7 @@ export class TelemetryClient {
         (o: object) => Buffer.from(req.encode(req.fromObject(o)).finish()),
         (b: Buffer) => res.toObject(res.decode(b), { enums: String, defaults: true }),
         request,
+        this.#metadata(),
         { deadline: Date.now() + timeoutMs },
         (err, value) => (err ? reject(err) : resolve(value as Record<string, any>)),
       );

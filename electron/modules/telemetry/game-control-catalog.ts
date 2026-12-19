@@ -35,13 +35,14 @@ export type ControlAction = {
 /** Explicit dangerous actions with the reason shown to the player. */
 const DANGEROUS: Record<string, string> = {
   v_self_destruct: 'Destroys your ship',
+  v_jettison_volatile_cargo: 'Throws your volatile cargo overboard',
   v_eject: 'Ejects you from the seat',
   v_emergency_exit: 'Leaves the seat immediately (even in flight)',
   v_power_set_off: 'Powers the whole ship off',
   v_power_toggle: 'Can power the whole ship off',
 };
 /** Fail-safe: anything that looks like these is dangerous even if a patch renames it. */
-const DANGEROUS_RE = /self_?destruct|eject|emergency_exit|^v_power_(set_off|toggle)$|power_(all_)?off/i;
+const DANGEROUS_RE = /self_?destruct|eject|jettison|emergency_exit|^v_power_(set_off|toggle)$|power_(all_)?off/i;
 
 export function dangerInfo(name: string): { dangerous: boolean; reason?: string } {
   if (DANGEROUS[name]) return { dangerous: true, reason: DANGEROUS[name] };
