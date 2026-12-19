@@ -8,6 +8,7 @@ import { resolveEntityName, getEntityName, isNpcEntity } from './definitionsServ
 import { KillEvent, PlayerDeath, GameEventType, EVENT_VISIBILITY_MAP, classifyMission } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 import { Sc50LogTracker } from './sc50-log-events';
+import { tidyItemCode } from '../../shared/item-names';
 
 // Enhanced zone hierarchy imports
 import { ZoneHistoryManager } from './zone-history-manager';
@@ -1413,9 +1414,9 @@ export async function parseLogContent(content: string, silentMode = false) {
                     if (result === 'Success' && isLocalPlayerId(req.playerId)) {
                         const shopDisplayName = prettifyShopName(req.shopName);
                         const verb = req.action === 'buy' ? 'Bought' : 'Rented';
-                        const qty = req.action === 'buy' && (req.quantity ?? 1) > 1 ? ` x${req.quantity}` : '';
+                        const qty = req.action === 'buy' && (req.quantity ?? 1) > 1 ? `${req.quantity} × ` : '';
                         await emitActivityEvent('shop_transaction', `shop_${req.ts}_${req.playerId}_${req.item}`, req.ts,
-                            `${verb} ${req.item}${qty} at ${shopDisplayName} for ${Math.round(req.price).toLocaleString('en-US')} ${req.currency}`,
+                            `${verb} ${qty}${tidyItemCode(req.item)} at ${shopDisplayName} for ${Math.round(req.price).toLocaleString('en-US')} ${req.currency}`,
                             {
                                 eventData: {
                                     action: req.action, shopName: req.shopName, shopDisplayName, item: req.item,

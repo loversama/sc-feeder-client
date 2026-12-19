@@ -14,7 +14,7 @@ import { parseLogContent, resetParserState } from '../../electron/modules/log-pa
 import { initializeEventProcessor, getGlobalKillEvents, getCurrentEventStore, loadMoreEvents } from '../../electron/modules/event-processor';
 import '../../electron/modules/server-connection';
 import { seen } from './stubs/app-modules';
-import { deathLabel, isCombatEvent, isSameMoment, serverEventToClient, soundKeyFor } from '../../shared/feed-events';
+import { deathLabel, isCombatEvent, plainPlace, quietDeathLine, isSameMoment, serverEventToClient, soundKeyFor } from '../../shared/feed-events';
 
 const fx = (n: string) => fs.readFileSync(path.join(process.env.FEED_FIXTURES!, n), 'utf8');
 const LOG = fx('session-5.0.205.txt');
@@ -67,7 +67,7 @@ test('nothing that is not a death looks like one', async () => {
   assert.equal(deathLabel('Collision'), 'Collision Death');
 });
 
-test('the collision death: one row, one CSV line, one notification, confirmed by the server', async () => {
+test('the collision death: one row, one CSV line, confirmed by the server', async () => {
   const [death, ...more] = (await rows()).filter(isCombatEvent);
   assert.equal(more.length, 0);
   assert.equal(death.deathType, 'Collision');
@@ -75,7 +75,7 @@ test('the collision death: one row, one CSV line, one notification, confirmed by
   assert.deepEqual([death.metadata.source.local, death.metadata.source.server], [true, true]);
   assert.notEqual(death.location, 'Stanton4 NewBabbage', "the server's stale location must not win");
   assert.equal(seen.csv.length, 1);
-  assert.equal(seen.notifications.filter((n) => /Collision/.test(n)).length, 1);
+  assert.equal(seen.notifications.filter((n) => /Collision/.test(n)).length, 0, 'hours old: no desktop notification (a live one: restart.test.ts)');
 });
 
 test('every row is in the local history, and no save is reported as failed', async () => {
@@ -138,6 +138,48 @@ test('every server event type gets a typed row or none; an unknown type is never
   assert.equal(serverEventToClient({ id: 'n', type: 'quantum_travel', data: { phase: 'arrived', nearby: true, self: false } }, 'TestPilot'), null);
   const mate = serverEventToClient({ id: 'm', type: 'mission_complete', data: { playerHandle: 'Org_Mate', missionName: 'Cargo run' } }, 'TestPilot')!;
   assert.equal(mate.eventDescription, 'Org_Mate: Contract Complete: Cargo run');
+});
+
+test('places without codes', () => {
+  assert.equal(plainPlace('Stanton4 NewBabbage'), 'New Babbage');
+  assert.equal(plainPlace('Stanton4_NewBabbage'), 'New Babbage');
+  assert.equal(plainPlace('microTech Jurisdiction'), 'microTech Jurisdiction');
+  assert.equal(plainPlace('RR_MIC_LEO'), undefined);
+  for (const none of ['Unknown', '', undefined, '990905318651']) assert.equal(plainPlace(none), undefined);
+});
+
+test('what we do not know is left out, never named', async () => {
+  const death = (data: any, id: string) => ({ id, type: 'death', timestamp: new Date().toISOString(), data });
+  const show = async (data: any, id: string) => { await fromServer(death(data, id)); return (await rows()).find((e) => e.id === id); };
+  const nobody = { killers: [{ handle: 'Unknown' }], victims: [{ handle: 'Unknown' }], specificDeathType: 'Unknown' };
+  const a = await show({ ...nobody, location: 'Stanton4 NewBabbage' }, 'd1');
+  assert.equal(quietDeathLine(a), 'Death near New Babbage');
+  const b = await show({ killers: [{ handle: 'Unknown' }], victims: [{ handle: 'Somebody_Else' }], specificDeathType: 'Unknown', location: 'Unknown' }, 'd2');
+  assert.equal(quietDeathLine(b), 'Somebody_Else died');
+  for (const e of [a, b]) assert.equal(soundKeyFor(e, { username: 'TestPilot', hasNpc: false }), null);
+  assert.equal(await show(nobody, 'd3'), undefined, 'nobody, nowhere: no row');
+  const mine = await show({ killers: [{ handle: 'Unknown' }], victims: [{ handle: 'TestPilot' }], specificDeathType: 'Unknown' }, 'd4');
+  assert.equal(quietDeathLine(mine), undefined, "the player's own death keeps its card");
+  assert.equal(mine.eventDescription, 'TestPilot died');
+  const partly = await show({ killers: [], victims: [{ handle: 'Third_Pilot' }], specificDeathType: 'Combat', vehicle: 'AEGS_Gladius' }, 'd5');
+  assert.equal(partly.eventDescription, "Third_Pilot's AEGS Gladius was destroyed");
+  for (const e of await rows()) assert.doesNotMatch(e.eventDescription, /unknown/i);
+});
+
+test("an org mate's contract or party does not ring; a row the upgrade hid stays hidden", async () => {
+  for (const type of ['mission_complete', 'mission_accepted', 'party_event']) {
+    const id = `mate-${type}`;
+    await fromServer({ id, type, timestamp: new Date().toISOString(), data: { playerHandle: 'Org_Mate', action: 'join', partyMember: 'X', missionName: 'Y' } });
+    const e = (await rows()).find((r) => r.id === id);
+    assert.equal(soundKeyFor(e, { username: 'TestPilot', hasNpc: false }), null, type);
+  }
+  const id = '5eed0000-0000-4000-8000-0000000000ee';
+  const copy = { id, type: 'reward_earned', timestamp: new Date().toISOString(), data: { reward: 'Scrip', playerHandle: 'TestPilot' } };
+  const db = new Database(path.join(dir, 'data', 'events.db'));
+  db.prepare("INSERT INTO events (id, timestamp, event_data, is_player_involved, source, created_at, fingerprint, hidden) VALUES (?, 0, '{}', 0, 'local', 0, '', 1)").run(id);
+  db.close();
+  await fromServer(copy);
+  assert.ok(!(await rows()).some((e) => e.id === id));
 });
 
 test('"load more" continues where the list ends', async () => {

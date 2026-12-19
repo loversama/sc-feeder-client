@@ -73,6 +73,67 @@ test('fake and doubled rows from earlier versions leave the feed but stay in the
   raw.close();
 });
 
+const raw = (dir = process.env.FEED_TEST_DIR!) => new Database(path.join(dir, 'data', 'events.db'));
+
+/** What client 0.3.8 runs on every start and every save, copied from its event-database.ts. */
+const V038_SCHEMA = [
+  `CREATE VIRTUAL TABLE IF NOT EXISTS events_fts USING fts5(id UNINDEXED, content, content=events, content_rowid=rowid)`,
+  `CREATE TRIGGER IF NOT EXISTS events_fts_insert AFTER INSERT ON events BEGIN INSERT INTO events_fts(rowid, content) VALUES (new.rowid, new.event_data); END`,
+  `CREATE TRIGGER IF NOT EXISTS events_fts_delete AFTER DELETE ON events BEGIN DELETE FROM events_fts WHERE rowid = old.rowid; END`,
+  `CREATE TRIGGER IF NOT EXISTS events_fts_update AFTER UPDATE ON events BEGIN UPDATE events_fts SET content = new.event_data WHERE rowid = new.rowid; END`,
+];
+const V038_INSERT = 'INSERT OR REPLACE INTO events (id, timestamp, event_data, is_player_involved, source, created_at, fingerprint) VALUES (?, ?, ?, ?, ?, ?, ?)';
+const V038_TRIM = 'DELETE FROM events WHERE rowid NOT IN (SELECT rowid FROM events ORDER BY timestamp DESC LIMIT ?)';
+
+test('going back to client 0.3.8 deletes nothing, and coming forward again repairs what it left', async () => {
+  v1(Array.from({ length: 60 }, (_, i) => event(`old_${i}`, i * 60_000)));
+  (await open()).close(); // upgraded
+
+  const old = raw();
+  for (const sql of V038_SCHEMA) old.exec(sql);
+  const save = (e: any) => old.prepare(V038_INSERT).run(e.id, Date.parse(e.timestamp), JSON.stringify(e), 1, 'local', Date.now(), 'f');
+  assert.throws(() => old.prepare(V038_TRIM).run(10), /T\.content/, 'its clean-up still fails');
+  save(event('from_old', 70 * 60_000, { location: 'Levski' }));
+  save(event('from_old', 70 * 60_000, { location: 'Orison' })); // saved twice: its REPLACE must not trip over our index
+  save(event(uuid(9), 70 * 60_000, { location: 'Orison' })); // and a doubled server copy
+  assert.equal((old.prepare('SELECT COUNT(*) n FROM events').get() as any).n, 62);
+  old.close();
+
+  const db = await open();
+  assert.equal(db.getEventCount(), 61);
+  assert.deepEqual(db.searchEvents('orison').events.map((e) => e.id), ['from_old']);
+  assert.equal(db.searchEvents('levski').total, 0);
+  assert.equal(db.deleteEvent('from_old'), true);
+  db.close();
+  const file = raw();
+  assert.deepEqual(file.prepare("SELECT name FROM sqlite_master WHERE name LIKE 'events_fts%'").all(), []);
+  file.close();
+});
+
+test('the limit never deletes an event saved since this start, however old, nor a hidden row', async () => {
+  v1([event(uuid(1), 0, { killers: ['Unknown'], victims: ['Unknown'], deathType: 'Unknown' }), ...Array.from({ length: 10 }, (_, i) => event(`old_${i}`, (i + 1) * 60_000))]);
+  const db = await open(10);
+  db.insertEvent(event('imported', -86_400_000) as any); // older than everything
+  assert.ok(db.getEventById('imported'));
+  assert.equal(db.getEventById('old_0'), null);
+  assert.equal(db.getEventCount(), 10);
+  assert.ok(db.isHidden(uuid(1)));
+  db.close();
+});
+
+test('a damaged row does not stop the upgrade, the list or search', async () => {
+  v1([event('good', 0, { location: 'Levski' }), event('bad', 1000)]);
+  const broken = raw();
+  broken.exec('DROP TRIGGER events_fts_update');
+  broken.prepare("UPDATE events SET event_data = '{\"id\": \"bad\", \"kil' WHERE id = 'bad'").run();
+  broken.close();
+  const db = await open();
+  assert.deepEqual(db.getEvents({ limit: 10 }).events.map((e) => e.id), ['good']);
+  assert.equal(db.searchEvents('levski').total, 1);
+  assert.equal(db.insertEvent(event('next', 2000) as any), true);
+  db.close();
+});
+
 test('search follows inserts, updates and deletes', async () => {
   v1([event('a', 0, { location: 'Levski' })]);
   const db = await open();

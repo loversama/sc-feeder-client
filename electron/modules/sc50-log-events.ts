@@ -9,6 +9,8 @@
  * taken from real 5.0.202 PTU logs (test/parser/fixtures/*-50.txt).
  */
 
+import { plainPlace } from '../../shared/feed-events';
+
 export type Sc50LocalEvent = {
   eventType: 'location_change' | 'quantum_travel' | 'incapacitated' | 'hangar' | 'medical' | 'loadout';
   id: string;
@@ -291,7 +293,7 @@ export class Sc50LogTracker {
       this.#location = loc;
       out.push({
         location: loc,
-        local: { eventType: 'location_change', id: `inv_location_${ts}`, timestamp: ts, description: `At ${loc}`, location: loc, destination: loc, eventData: { zoneType: 'inventory_location', action: 'enter', raw: m.groups!.loc } },
+        local: { eventType: 'location_change', id: `inv_location_${ts}`, timestamp: ts, description: `At ${plainPlace(m.groups!.loc) ?? loc}`, location: loc, destination: loc, eventData: { zoneType: 'inventory_location', action: 'enter', raw: m.groups!.loc } },
       });
       return out;
     }

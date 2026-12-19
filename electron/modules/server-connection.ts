@@ -77,7 +77,8 @@ link.on('authenticated', () => {
 });
 link.on('unauthenticated', () => connectionEvents.emit('unauthenticated'));
 
-let logChunkBuffer: Array<{ chunk: string; channel?: string }> = []; // chunks waiting for an authenticated socket (tagged with their game channel)
+type UploadHooks = { onSent?: () => void; onDropped?: () => void };
+let logChunkBuffer: Array<{ chunk: string; channel?: string } & UploadHooks> = []; // chunks waiting for an authenticated socket (tagged with their game channel)
 let flushing = false;
 
 export function connectToServer(): void {
@@ -174,21 +175,26 @@ function flushLogBuffer(): void {
       return;
     }
     const next = logChunkBuffer.shift()!;
-    sendLogChunk(next.chunk, next.channel);
+    if (sendLogChunk(next.chunk, next.channel)) next.onSent?.();
+    else logChunkBuffer.unshift(next); // the link dropped in between: keep it for the next flush
     setTimeout(sendNext, 50);
   };
   sendNext();
 }
 
 /** Send now when the server has authenticated this client; otherwise buffer and make sure we are (re)connecting. */
-export function ensureConnectedAndSendLogChunk(chunk: string, channel?: string): void {
+export function ensureConnectedAndSendLogChunk(chunk: string, channel?: string, hooks: UploadHooks = {}): void {
   if (link.authenticated && !flushing && logChunkBuffer.length === 0) {
-    sendLogChunk(chunk, channel);
-    return;
+    if (sendLogChunk(chunk, channel)) {
+      hooks.onSent?.();
+      return;
+    }
   }
   // Keep order: queue behind chunks still waiting / being flushed.
-  logChunkBuffer.push({ chunk, channel });
-  if (logChunkBuffer.length > MAX_BUFFERED_CHUNKS) logChunkBuffer.splice(0, logChunkBuffer.length - MAX_BUFFERED_CHUNKS);
+  logChunkBuffer.push({ chunk, channel, ...hooks });
+  if (logChunkBuffer.length > MAX_BUFFERED_CHUNKS) {
+    for (const lost of logChunkBuffer.splice(0, logChunkBuffer.length - MAX_BUFFERED_CHUNKS)) lost.onDropped?.();
+  }
   if (link.authenticated) flushLogBuffer();
   else connectToServer();
 }

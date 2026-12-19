@@ -181,6 +181,8 @@ export interface StoreSchema {
   // Sound preferences (replaces playSoundEffects)
   soundPreferences?: SoundPreferences;
   // Tracks which LogBackups files have already been scanned
+  // How much of each Game.log the server already has (see log-upload.ts)
+  logUploads?: Record<string, { id: string; sent: number; at: number }>;
   scannedLogBackups?: Record<string, { size: number; mtime: number; scannedAt: string }>;
 }
 

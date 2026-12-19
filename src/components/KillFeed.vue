@@ -19,7 +19,7 @@ import { navigationEventBus } from '../utils/navigation-event-bus';
 // Using the interface from the main process instead
 // Importing type only, no runtime dependency
 import type { KillEvent, EventCategory } from '../../shared/types'; // Import from the new shared types file
-import { deathLabel, isCombatEvent, soundKeyFor } from '../../shared/feed-events';
+import { deathLabel, isCombatEvent, plainPlace, quietDeathLine, soundKeyFor } from '../../shared/feed-events';
 
 // --- State Refs ---
 const MAX_EVENTS_DISPLAY = 100; // Local constant for display limit
@@ -730,7 +730,7 @@ const getEventClass = (event: KillEvent): string => {
     case 'Crash': return 'crash-event';
     case 'BleedOut': return 'bleedout-event';
     case 'Suffocation': return 'suffocation-event';
-    default: return 'unknown-event';
+    default: return quietDeathLine(event) ? 'quiet-event' : 'unknown-event';
   }
 };
 
@@ -749,7 +749,17 @@ const getEventIcon = (event: KillEvent): Component => {
 };
 
 const COMPACT_TYPES = new Set(['location_change', 'party_join', 'party_leave', 'party_disband', 'quantum_travel', 'voip_channel', 'shop_transaction', 'status_effect', 'reward_earned', 'emergency_services', 'party_invite', 'hangar', 'medical', 'loadout', 'session_event', 'respawn', 'incapacitated', 'activity']);
-const isCompact = (event: KillEvent): boolean => COMPACT_TYPES.has(activityType(event) ?? '');
+const isCompact = (event: KillEvent): boolean => !!quietDeathLine(event) || COMPACT_TYPES.has(activityType(event) ?? '');
+const isNamed = (name: string | undefined): boolean => !!name && !/^unknown/i.test(name);
+
+/** One line. A purchase keeps its price apart, so a narrow window shortens the item and shop, never the amount. */
+const compactLine = (event: KillEvent): { text: string; amount?: string } => {
+  const quiet = quietDeathLine(event);
+  if (quiet) return { text: quiet };
+  const price = Number(event.eventData?.price);
+  if (event.eventType !== 'shop_transaction' || !Number.isFinite(price)) return { text: event.eventDescription };
+  return { text: event.eventDescription.replace(/ for [\d,]+ \S+$/, ''), amount: `${Math.round(price).toLocaleString('en-US')} ${event.eventData?.currency || 'UEC'}` };
+};
 
 // Function to play sound effect for new kill events
 const playKillSound = async (killEvent: KillEvent) => {
@@ -2337,7 +2347,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
           <template v-if="isCompact(event)">
             <div class="compact-event-row">
               <component :is="getEventIcon(event)" :size="12" class="compact-event-icon" />
-              <span class="compact-event-text">{{ event.eventDescription }}</span>
+              <span class="compact-event-text" :title="event.eventDescription">{{ compactLine(event).text }}</span>
+              <span v-if="compactLine(event).amount" class="compact-event-amount">{{ compactLine(event).amount }}</span>
               <span class="compact-event-time">{{ formatTime(event.timestamp) }}</span>
             </div>
           </template>
@@ -2393,7 +2404,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   'mode-pu': event.gameMode === 'PU',
                   'mode-ac': event.gameMode === 'AC'
                 }">{{ event.gameMode }}</span>
-          <span class="event-location" v-if="event.location">{{ getEntityDisplayName(event.location) }}</span>
+          <span class="event-location" v-if="plainPlace(event.location)">{{ plainPlace(getEntityDisplayName(event.location)) }}</span>
           <div class="event-time-container">
             <span class="event-time">{{ formatTime(event.timestamp) }}</span>
           </div>
@@ -2441,7 +2452,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
             </template>
             <!-- Standard layout for events with distinct attackers -->
             <template v-else>
-              <div class="attackers player-info">
+              <div v-if="event.killers.some(isNamed)" class="attackers player-info">
                 <span v-for="(attacker, index) in event.killers" :key="attacker" class="player-entry">
                   <span class="player-name">
                     {{ getEntityDisplayName(attacker) }}
@@ -2450,8 +2461,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   <span v-if="index < event.killers.length - 1" class="operator"> + </span>
                 </span>
               </div>
-              <span class="separator">&rarr;</span>
-              <div class="victims player-info">
+              <span v-if="event.killers.some(isNamed) && event.victims.some(isNamed)" class="separator">&rarr;</span>
+              <div v-if="event.victims.some(isNamed)" class="victims player-info">
                 <template v-for="(victim, index) in event.victims" :key="victim">
                   <span class="player-entry">
                     <!-- Display entity name directly for NPCs, use vehicle logic for ships -->
@@ -2465,7 +2476,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               </div>
             </template>
             <!-- Show vehicle info only if victim is NOT a ship ID and vehicleType exists and is NOT an NPC -->
-            <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !event.victims[0]?.includes('_') && !isEntityNpc(event.vehicleType)">
+            <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !event.victims[0]?.includes('_') && !isEntityNpc(event.vehicleType) && isNamed(event.vehicleType)">
               ({{ getEntityDisplayName(event.vehicleType) }})
             </div>
           </div>
@@ -3240,6 +3251,15 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   text-overflow: ellipsis;
   flex: 1;
 }
+
+.compact-event-amount {
+  color: #d4a72c;
+  font-size: 0.75em;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.quiet-event { border-left-color: #4b5157; }
 
 .compact-event-time {
   color: #555;

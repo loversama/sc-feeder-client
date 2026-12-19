@@ -4,12 +4,10 @@ import { getEventDatabase, type EventDatabase, type EventQuery, type EventSearch
 import { getMainWindow } from './window-manager';
 import { getCurrentUsername } from './log-parser';
 import * as logger from './logger';
-import { isCombatEvent, isSameMoment, mergeSameMoment } from '../../shared/feed-events';
+import { isCombatEvent, isSameMoment, justHappened, mergeSameMoment } from '../../shared/feed-events';
 
 const MODULE_NAME = 'EventStore';
 
-/** An event older than this (a re-read Game.log, a late server copy) never makes a sound. */
-const ANNOUNCE_MAX_AGE_MS = 5 * 60_000;
 
 // Events emitted by the store
 export interface EventStoreEvents {
@@ -110,7 +108,7 @@ export class EventStore extends EventEmitter {
     if (!this.isInitialized) return null;
     return (
       this.memoryCache.find((e) => e.id === event.id) ??
-      this.database.getEventById(event.id) ??
+      (this.database.isHidden(event.id) ? null : this.database.getEventById(event.id)) ??
       this.memoryCache.find((e) => isSameMoment(e, event)) ??
       this.database.findSimilarEvent(event)
     );
@@ -138,6 +136,9 @@ export class EventStore extends EventEmitter {
         },
       };
       const existing = this.findExisting(incoming);
+      if (!existing && this.database.isHidden(incoming.id)) {
+        return { isNew: false, event: incoming }; // a row the upgrade took out of the feed, sent again
+      }
       const isNew = !existing;
       const targetEvent = existing ? mergeSameMoment(existing, incoming) : incoming;
       if (existing && existing.id !== incoming.id) {
@@ -171,8 +172,7 @@ export class EventStore extends EventEmitter {
 
       // Send to renderer (skip during backup scanning)
       if (!this._suppressRendererUpdates) {
-        const justHappened = Date.now() - Date.parse(targetEvent.timestamp) < ANNOUNCE_MAX_AGE_MS;
-        this.sendEventToRenderer(targetEvent, source, isNew, isNew && !options.silent && justHappened);
+        this.sendEventToRenderer(targetEvent, source, isNew, isNew && !options.silent && justHappened(targetEvent));
       }
 
       return { isNew, event: targetEvent };
