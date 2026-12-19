@@ -167,6 +167,7 @@ const schema = {
   partyOverlaySource: { type: 'string', default: PARTY_OVERLAY_DEFAULTS.partyOverlaySource },
   partyOverlayOrgTag: { type: 'string', default: PARTY_OVERLAY_DEFAULTS.partyOverlayOrgTag },
   partyOverlayOrgsUnticked: { type: 'array', items: { type: 'string' }, default: PARTY_OVERLAY_DEFAULTS.partyOverlayOrgsUnticked },
+  partyOverlayShowEmptyOrgs: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayShowEmptyOrgs },
   partyOverlayHotkey: { type: 'string', default: PARTY_OVERLAY_DEFAULTS.partyOverlayHotkey },
   partyOverlayCompact: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayCompact },
   partyOverlayScale: { type: 'number', default: PARTY_OVERLAY_DEFAULTS.partyOverlayScale },

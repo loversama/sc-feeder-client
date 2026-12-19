@@ -10,7 +10,7 @@ import { healthTone, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } fr
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
 import { markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { PartyOverlayFeed, type FeedLink, type PartyOverlayState } from '../../electron/modules/overlay/party-overlay-feed';
-import { fitPlans, isCollapsed, mergeSections, overlayCard, planFit, selectedOrgTags, toggleOrg, WAITING_CARD_MS } from '../../shared/overlay/overlay-sections';
+import { EMPTY_ORG_GRACE_MS, fitPlans, isCollapsed, mergeSections, overlayCard, planFit, selectedOrgTags, toggleOrg, visibleSections, WAITING_CARD_MS, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
 const vectors = JSON.parse(readFileSync('shared/overlay/overlay-vectors.json', 'utf8'));
 const roster = vectors.roster as OverlayRoster;
@@ -479,4 +479,89 @@ test('default-on migration: upgrade switches on once; a later "off" sticks; user
   // touched but not yet migrated (switch used in 0.3.7 before the migration ran): the choice wins
   assert.deepEqual(partyOverlayDefaultOnMigration({ migrated: undefined, touched: true }), { migrated: true });
   assert.equal(partyOverlayDefaultOnMigration({ migrated: true, touched: undefined }), null);
+});
+
+// ---- Which org sections are drawn: main org always, others only with someone else online ----
+type Who = [roomId: string, name: string, vid: string, status: string];
+const room = (id: string, people: Who[]): OverlaySectionState => ({
+  source: { scope: 'org', id, label: `[${id}]` },
+  selfId: `${id}-me`, // the player has a different member id in every room, and the same vid
+  layout: null,
+  vids: Object.fromEntries(people.map(([uid, , vid]) => [uid, vid])),
+  roster: { scope: 'org', id, generatedAt: 'x', ships: [], members: people.map(([userId, name, , status]) => ({ userId, name, status: status as any, health: 100, o2: null, shipKey: null })) },
+});
+const me = (id: string, status = 'foot'): Who => [`${id}-me`, 'Me', 'v-me', status];
+const shown = (secs: Array<{ source: { id: string }; roster: any }>) => secs.map((x) => `${x.source.id}:${x.roster.members.map((m: any) => m.name).join(',')}`);
+const three = (trdr = 'offline', wingShared = 'offline', meStatus = 'foot') => [
+  room('MAIN', [me('MAIN', meStatus), ['MAIN-a', 'Ava', 'v-ava', wingShared], ['MAIN-b', 'Bo', 'v-bo', 'offline']]),
+  room('TRDR', [me('TRDR', meStatus), ['TRDR-m', 'Mo', 'v-mo', trdr]]),
+  room('WING', [me('WING', meStatus), ['WING-a', 'Ava', 'v-ava', wingShared], ['WING-r', 'Rex', 'v-rex', 'offline']]),
+];
+
+test('org visibility: main org only when nobody else is online (the player is in it, also while offline)', () => {
+  const v = visibleSections(three(), { showEmpty: false, now: 1000, seen: {} });
+  assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo']);
+  assert.equal(v.nextCheckAt, null);
+  const offline = visibleSections(three('offline', 'offline', 'offline'), { showEmpty: false, now: 1000, seen: {} });
+  assert.deepEqual(shown(offline.sections), ['MAIN:Me,Ava,Bo'], 'the main org stays even before the game sends anything');
+});
+
+test('org visibility: another org appears as soon as one of its other members comes online', () => {
+  let seen: OrgSeenMap = {};
+  let v = visibleSections(three(), { showEmpty: false, now: 1000, seen });
+  seen = v.seen;
+  assert.deepEqual(v.sections.map((x) => x.source.id), ['MAIN']);
+  v = visibleSections(three('foot'), { showEmpty: false, now: 2000, seen });
+  assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Mo'], 'the player is listed once, under the main org');
+  assert.equal(v.sections[1].online, 2, 'header count is still the org\'s real online total (incl. the player)');
+});
+
+test('org visibility: it goes again after the grace period once they all left, without flickering on short drops', () => {
+  let v = visibleSections(three('foot'), { showEmpty: false, now: 0, seen: {} });
+  const t0 = 10_000;
+  v = visibleSections(three('foot'), { showEmpty: false, now: t0, seen: v.seen });
+  // Mo logs off: TRDR stays for the grace period, and says when to look again
+  v = visibleSections(three('offline'), { showEmpty: false, now: t0 + 1000, seen: v.seen });
+  assert.deepEqual(v.sections.map((x) => x.source.id), ['MAIN', 'TRDR']);
+  assert.equal(v.nextCheckAt, t0 + EMPTY_ORG_GRACE_MS);
+  // a relog inside the grace: still there, and the grace starts again from now
+  v = visibleSections(three('foot'), { showEmpty: false, now: t0 + 30_000, seen: v.seen });
+  v = visibleSections(three('offline'), { showEmpty: false, now: t0 + 31_000, seen: v.seen });
+  assert.deepEqual(v.sections.map((x) => x.source.id), ['MAIN', 'TRDR']);
+  assert.equal(v.nextCheckAt, t0 + 30_000 + EMPTY_ORG_GRACE_MS);
+  // nobody back: gone after the grace, and forgotten (no grace the next time it is empty)
+  v = visibleSections(three('offline'), { showEmpty: false, now: t0 + 30_000 + EMPTY_ORG_GRACE_MS, seen: v.seen });
+  assert.deepEqual(v.sections.map((x) => x.source.id), ['MAIN']);
+  assert.equal(v.nextCheckAt, null);
+  assert.deepEqual(v.seen, {});
+});
+
+test('org visibility: "Show orgs with nobody online" keeps every ticked org', () => {
+  const v = visibleSections(three(), { showEmpty: true, now: 1000, seen: {} });
+  assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Mo', 'WING:Rex'], 'shared members (the player, Ava) stay listed once, under MAIN');
+  assert.equal(v.nextCheckAt, null);
+});
+
+test('org visibility: a member in several orgs is listed once; an org whose only online member is shown above stays hidden', () => {
+  const v = visibleSections(three('offline', 'foot'), { showEmpty: false, now: 1000, seen: {} });
+  assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo'], 'Ava (online) is in MAIN and WING: listed under MAIN, WING has nobody new');
+  const both = visibleSections(three('foot', 'foot'), { showEmpty: false, now: 1000, seen: {} });
+  assert.deepEqual(shown(both.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Mo']);
+  // Rex (online) is in TRDR and WING: TRDR shows him, WING has nobody new and stays hidden
+  const rexBoth = [three()[0], room('TRDR', [me('TRDR'), ['TRDR-r', 'Rex', 'v-rex', 'foot']]), room('WING', [me('WING'), ['WING-r', 'Rex', 'v-rex', 'foot']])];
+  assert.deepEqual(shown(visibleSections(rexBoth, { showEmpty: false, now: 1, seen: {} }).sections), ['MAIN:Me,Ava,Bo', 'TRDR:Rex']);
+  const rexWingOnly = [three()[0], room('TRDR', [me('TRDR'), ['TRDR-m', 'Mo', 'v-mo', 'offline']]), room('WING', [me('WING'), ['WING-m', 'Mo', 'v-mo', 'offline'], ['WING-r', 'Rex', 'v-rex', 'foot']])];
+  assert.deepEqual(shown(visibleSections(rexWingOnly, { showEmpty: false, now: 1, seen: {} }).sections), ['MAIN:Me,Ava,Bo', 'WING:Mo,Rex'], 'hidden TRDR does not claim offline Mo: he is listed under WING');
+});
+
+test('org visibility: party mode and a single section pass through unchanged', () => {
+  const party: OverlaySectionState = { ...room('P1', [me('P1'), ['P1-x', 'X', 'v-x', 'offline']]), source: { scope: 'party', id: 'P1', label: 'party' } };
+  assert.deepEqual(shown(visibleSections([party], { showEmpty: false, now: 1, seen: {} }).sections), ['P1:Me,X']);
+  assert.deepEqual(shown(visibleSections([three()[1]], { showEmpty: false, now: 1, seen: {} }).sections), ['TRDR:Me,Mo']);
+});
+
+test('settings: "Show orgs with nobody online" is off by default and only takes booleans', () => {
+  assert.equal(PARTY_OVERLAY_DEFAULTS.partyOverlayShowEmptyOrgs, false);
+  assert.equal(sanitizePartyOverlaySetting('partyOverlayShowEmptyOrgs', true), true);
+  assert.equal(sanitizePartyOverlaySetting('partyOverlayShowEmptyOrgs', 'yes'), undefined);
 });

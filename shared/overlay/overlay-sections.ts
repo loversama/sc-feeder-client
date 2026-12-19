@@ -63,6 +63,58 @@ export function mergeSections(sections: OverlaySectionState[]): Array<OverlaySec
   });
 }
 
+/** How long another org stays on screen after its last other member went offline (no flicker on relogs). */
+export const EMPTY_ORG_GRACE_MS = 90_000;
+
+/** Per org section key (`org:<tag>`): when another member was last seen online there (ms). */
+export type OrgSeenMap = Record<string, number>;
+
+const sectionKey = (s: OverlaySectionState) => `${s.source.scope}:${s.source.id}`;
+
+/**
+ * Which org sections to draw (multi-org mode), then `mergeSections` over the kept ones:
+ * - the first section (the main org, or the first ticked org when the main one is unticked) always, with
+ *   the player in it, even when nobody else is online;
+ * - another org only while at least one OTHER member of it is online and not already listed in a section
+ *   above (a shared member is listed once, so an org whose only online member is shown above stays hidden);
+ * - once its last other member goes offline it stays for `graceMs` (relogs and short drops do not flicker),
+ *   but an org that was never on screen gets no grace;
+ * - `showEmpty` (Settings: "Show orgs with nobody online") keeps every ticked org.
+ * Party mode and single sections pass through unchanged. Pure: `seen` is the caller's memory, returned
+ * updated; `nextCheckAt` is when a hidden-by-grace decision changes without any new data (null = never).
+ */
+export function visibleSections(
+  sections: OverlaySectionState[],
+  opts: { showEmpty: boolean; now: number; seen: OrgSeenMap; graceMs?: number },
+): { sections: ReturnType<typeof mergeSections>; seen: OrgSeenMap; nextCheckAt: number | null } {
+  const grace = opts.graceMs ?? EMPTY_ORG_GRACE_MS;
+  const seen: OrgSeenMap = {};
+  if (sections.length < 2 || sections.some((s) => s.source.scope !== 'org') || opts.showEmpty) {
+    return { sections: mergeSections(sections), seen: { ...opts.seen }, nextCheckAt: null };
+  }
+  const listed = new Set<string>();
+  const kept: OverlaySectionState[] = [];
+  let nextCheckAt: number | null = null;
+  sections.forEach((s, i) => {
+    const key = sectionKey(s);
+    const members = s.roster?.members ?? [];
+    const vid = (id: string) => s.vids?.[id];
+    const others = members.filter((m) => m.status !== 'offline' && m.userId !== s.selfId && !(vid(m.userId) && listed.has(vid(m.userId)!))).length;
+    const last = opts.seen[key];
+    if (others > 0) seen[key] = opts.now;
+    else if (last !== undefined && opts.now - last < grace) seen[key] = last;
+    const show = i === 0 || others > 0 || seen[key] !== undefined;
+    if (!show) return;
+    if (i > 0 && others === 0) nextCheckAt = Math.min(nextCheckAt ?? Infinity, seen[key] + grace);
+    for (const m of members) {
+      const v = vid(m.userId);
+      if (v) listed.add(v);
+    }
+    kept.push(s);
+  });
+  return { sections: mergeSections(kept), seen, nextCheckAt };
+}
+
 /**
  * How the overlay fits the height it has (screen minus the top offset): `compact` rows, and the lowest
  * `collapsed` sections shown as their header row only ("+N more online"). The first (main org) section is

@@ -142,6 +142,7 @@ export interface StoreSchema {
   partyOverlaySource: 'org' | 'party';
   partyOverlayOrgTag: string;
   partyOverlayOrgsUnticked: string[];
+  partyOverlayShowEmptyOrgs: boolean;
   partyOverlayHotkey: string;
   partyOverlayCompact: boolean;
   partyOverlayScale: number;
@@ -346,4 +347,4 @@ export interface PlayerDeath {
   timestamp: number;
   playerName: string;
   processed: boolean;
-}
+}
