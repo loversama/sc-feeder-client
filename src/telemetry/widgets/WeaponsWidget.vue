@@ -37,7 +37,7 @@ const tag = computed(() => (ship.value?.gimbalsLocked == null ? (ship.value?.pre
 .gun span { font-size: clamp(12.5px, 20cqh, 17px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
 .gun em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--tl-acc-hi); }
 /* narrow tile: the solid bar already says it is ready */
-@container (max-width: 250px) { .gun em { display: none; } .gun span { font-size: 13px; line-height: 1.2; -webkit-line-clamp: 2; } }
+@container (max-width: 250px) { .gun em { display: none; } .gun span { font-size: 13px; line-height: 1.2; -webkit-line-clamp: 3; } }
 .gun.off em, .gun.off span { color: var(--tl-dim); }
 .cms { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; padding: 1px; }
 .cm { display: flex; flex-direction: column; padding: 4px 10px; box-shadow: 0 0 0 1px var(--tl-line-soft); }

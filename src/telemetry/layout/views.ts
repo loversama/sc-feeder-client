@@ -94,8 +94,8 @@ const LOCAL_MAPS: Partial<Record<ViewId, Record<SizeClass, string[]>>> = {
   foot: {
     narrow: [...r('LLLLLL', 3), ...r('VVVVVV', 4), ...r('KKKKKK', 3), ...r('OOOOOO', 2), ...r('EEEEEE', 3), ...r('TTTTTT', 5), ...r('RRRRRR', 4)],
     small: [...r('VVVVVVVLLLLL', 3), 'VVVVVVVKKKKK', ...r('EEEEEEEKKKKK', 2), ...r('TTTTTTTOOOOO', 2), ...r('TTTTTTTRRRRR', 3)],
-    medium: [...r('VVVVVLLLLTTT', 3), ...r('VVVVVKKKKTTT', 2), 'EEEEEKKKKTTT', ...r('EEEEERRRROOO', 2)],
-    large: [...r('VVVVVVVLLLLLTTTT', 3), ...r('VVVVVVVKKKKKTTTT', 2), 'EEEEEEEKKKKKTTTT', ...r('EEEEEEERRRRROOOO', 2)],
+    medium: [...r('VVVVVLLLLTTT', 3), ...r('VVVVVKKKKTTT', 2), 'VVVVVKKKKTTT', ...r('EEEEERRRROOO', 2)],
+    large: [...r('VVVVVVVLLLLLTTTT', 3), ...r('VVVVVVVKKKKKTTTT', 2), 'VVVVVVVKKKKKTTTT', ...r('EEEEEEERRRRROOOO', 2)],
     tall: [...r('LLLLLLLLLLLL', 2), ...r('VVVVVVVVVVVV', 4), ...r('KKKKKKKKKKKK', 2), ...r('EEEEEEOOOOOO', 3), ...r('TTTTTTTTTTTT', 5)],
     tower: [...r('LLLLLLLLLLLL', 3), ...r('VVVVVVVVVVVV', 5), ...r('KKKKKKOOOOOO', 2), ...r('EEEEEERRRRRR', 3), ...r('TTTTTTTTTTTT', 6)],
     ultra: [...r('VVVVVVVVVLLLLLLEEEETTTTT', 4), 'VVVVVVVVVKKKKKKEEEETTTTT', ...r('RRRRRRRRRKKKKKKOOOOTTTTT', 3)],

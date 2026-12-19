@@ -35,10 +35,10 @@ const crime = computed(() => local.value?.crime ?? 0);
 .here { display: flex; flex-direction: column; justify-content: center; min-width: 0; min-height: 0; }
 .trail { font-size: clamp(12px, 8cqh, 15px); color: var(--tl-dim); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .here .tl-v { font-size: clamp(18px, min(20cqh, 9cqw), 44px); line-height: 1.12; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1px; padding: 1px; }
+.facts { display: grid; grid-template-columns: minmax(0, 1.45fr) repeat(2, minmax(0, 1fr)); gap: 1px; padding: 1px; }
 .facts > div { display: flex; flex-direction: column; padding: clamp(2px, 3cqh, 8px) 10px; min-width: 0; box-shadow: 0 0 0 1px var(--tl-line-soft); }
-.facts .tl-v { font-size: clamp(13px, min(9cqh, 4.8cqw), 20px); line-height: 1.2; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
+.facts .tl-v { font-size: clamp(13px, min(9cqh, 3.6cqw), 19px); line-height: 1.2; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 @container w (max-height: 88px) { .here .tl-v { -webkit-line-clamp: 1; } .trail { display: none; } }
-@container w (max-width: 340px) { .facts .tl-k { letter-spacing: 0; } .facts > div { padding-inline: 8px; } }
+@container w (max-width: 340px) { .facts { grid-template-columns: repeat(3, auto); } .facts .tl-k { letter-spacing: 0; } .facts > div { padding-inline: 8px; } }
 @container w (max-width: 250px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .facts > div:nth-child(2) { display: none; } }
 </style>
