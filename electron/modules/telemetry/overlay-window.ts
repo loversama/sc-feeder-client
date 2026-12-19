@@ -25,7 +25,8 @@ const MODULE_NAME = 'Overlay';
 const WIDTH = 460;
 const HEIGHT = 820;
 const MARGIN = 12;
-const PUSH_MS = 250;
+/** Text to glance at: twice a second is enough, each update redraws the panel over the game. */
+const PUSH_MS = 500;
 
 let overlay: BrowserWindow | null = null;
 let pushTimer: NodeJS.Timeout | null = null;
