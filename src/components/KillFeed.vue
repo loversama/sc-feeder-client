@@ -4,15 +4,7 @@ import UpdateBanner from './UpdateBanner.vue'; // Import the new UpdateBanner co
 import ConnectionBanner from './ConnectionBanner.vue'; // Import the connection status banner
 import type { IpcRendererEvent } from 'electron'; // Import IpcRendererEvent
 import { Setting, Tickets, User, MapLocation, Connection, Monitor, Filter, QuestionFilled } from '@element-plus/icons-vue'; // Import icons
-import {
-  CheckCircle2, ClipboardList, XCircle, Share2, Target,
-  UserPlus, UserMinus, UsersRound, MapPin, Zap,
-  Volume2, RotateCcw, Link, ShoppingCart, Gift, HeartPulse, Siren, Mail,
-  Swords, Wrench, Flame, Car, AlertTriangle, Droplets, Skull,
-  Activity, BedDouble, Shirt, Warehouse, HeartCrack,
-} from 'lucide-vue-next';
 import TelemetryName from './TelemetryName.vue';
-import type { Component } from 'vue';
 import { useEntityResolver, type ResolvedEntity } from '../composables/useEntityResolver';
 import { useNavigationState } from '../composables/useNavigationState';
 import { navigationEventBus } from '../utils/navigation-event-bus';
@@ -20,7 +12,11 @@ import { navigationEventBus } from '../utils/navigation-event-bus';
 // Using the interface from the main process instead
 // Importing type only, no runtime dependency
 import type { KillEvent, EventCategory } from '../../shared/types'; // Import from the new shared types file
-import { deathLabel, isCombatEvent, plainPlace, quietDeathLine, soundKeyFor } from '../../shared/feed-events';
+import { deathLabel, isCombatEvent, plainPlace, soundKeyFor, withAllSounds } from '../../shared/feed-events';
+import { feedItems } from '../../shared/feed-view';
+import { placeLabel } from '../../shared/place-label';
+import FeedRow from './feed/FeedRow.vue';
+import LinkedText from './feed/LinkedText.vue';
 
 // --- State Refs ---
 const MAX_EVENTS_DISPLAY = 100; // Local constant for display limit
@@ -407,6 +403,16 @@ const sortedFilteredEvents = computed(() => {
   });
 });
 
+// What is on screen: activity rows, runs of small events folded together, kills and deaths
+const myHandle = ref<string>('');
+const items = computed(() => feedItems(sortedFilteredEvents.value, myHandle.value));
+const openGroups = ref<Set<string>>(new Set());
+const toggleGroup = (id: string) => {
+  const next = new Set(openGroups.value);
+  if (!next.delete(id)) next.add(id);
+  openGroups.value = next;
+};
+
 // Watch for filter changes and reload events to ensure pagination consistency
 watch(eventFilter, async (newFilter, oldFilter) => {
   if (newFilter !== oldFilter) {
@@ -685,44 +691,8 @@ const loadKillEvents = async () => {
   }
 };
 
-// --- New Event Type Styling Maps (SC 4.8+) ---
-// Maps eventType to CSS class, Lucide icon component, and display label
-const newEventTypeStyles: Record<string, { cssClass: string; icon: Component; label: string }> = {
-  mission_complete:  { cssClass: 'mission-complete-event',  icon: CheckCircle2,  label: 'Mission Complete' },
-  mission_accepted:  { cssClass: 'mission-accepted-event',  icon: ClipboardList, label: 'Mission Accepted' },
-  mission_failed:    { cssClass: 'mission-failed-event',    icon: XCircle,       label: 'Mission Failed' },
-  mission_shared:    { cssClass: 'mission-shared-event',    icon: Share2,        label: 'Mission Shared' },
-  objective_update:  { cssClass: 'objective-update-event',  icon: Target,        label: 'Objective Update' },
-  party_join:        { cssClass: 'party-join-event',        icon: UserPlus,      label: 'Party Join' },
-  party_leave:       { cssClass: 'party-leave-event',       icon: UserMinus,     label: 'Party Leave' },
-  party_disband:     { cssClass: 'party-disband-event',     icon: UsersRound,    label: 'Party Disband' },
-  location_change:   { cssClass: 'location-change-event',   icon: MapPin,        label: 'Location' },
-  quantum_travel:    { cssClass: 'quantum-travel-event',    icon: Zap,           label: 'Quantum Travel' },
-  voip_channel:      { cssClass: 'voip-channel-event',      icon: Volume2,       label: 'VOIP Channel' },
-  respawn:           { cssClass: 'respawn-event',           icon: RotateCcw,     label: 'Respawn' },
-  session_event:     { cssClass: 'session-event',           icon: Link,          label: 'Session' },
-  shop_transaction:  { cssClass: 'shop-transaction-event',  icon: ShoppingCart,  label: 'Shop' },
-  status_effect:     { cssClass: 'status-effect-event',     icon: HeartPulse,    label: 'Status Effect' },
-  reward_earned:     { cssClass: 'reward-earned-event',     icon: Gift,          label: 'Reward' },
-  emergency_services:{ cssClass: 'emergency-services-event',icon: Siren,         label: 'Emergency Services' },
-  party_invite:      { cssClass: 'party-invite-event',      icon: Mail,          label: 'Party Invite' },
-  incapacitated:     { cssClass: 'incapacitated-event',     icon: HeartCrack,    label: 'Incapacitated' },
-  hangar:            { cssClass: 'hangar-event',            icon: Warehouse,     label: 'Hangar' },
-  medical:           { cssClass: 'medical-event',           icon: BedDouble,     label: 'Medical' },
-  loadout:           { cssClass: 'loadout-event',           icon: Shirt,         label: 'Loadout' },
-  activity:          { cssClass: 'activity-event',          icon: Activity,      label: 'Activity' },
-};
-
-// A row that is not a kill or a death is always an activity row, also for a type this version does not know.
-const activityType = (event: Pick<KillEvent, 'eventType' | 'killers' | 'victims'>): string | null =>
-  isCombatEvent(event) ? null : event.eventType && event.eventType in newEventTypeStyles ? event.eventType : 'activity';
-
-const getNewEventTypeLabel = (event: KillEvent): string => newEventTypeStyles[activityType(event) ?? 'activity'].label;
-
-// Get CSS class: activity rows by kind, kills and deaths by cause
+// --- Kills and deaths: card colour by cause (activity rows are drawn by FeedRow) ---
 const getEventClass = (event: KillEvent): string => {
-  const activity = activityType(event);
-  if (activity) return newEventTypeStyles[activity].cssClass;
   switch (event.deathType) {
     case 'Combat': return 'combat-event';
     case 'Soft': return 'soft-death-event';
@@ -731,36 +701,15 @@ const getEventClass = (event: KillEvent): string => {
     case 'Crash': return 'crash-event';
     case 'BleedOut': return 'bleedout-event';
     case 'Suffocation': return 'suffocation-event';
-    default: return quietDeathLine(event) ? 'quiet-event' : 'unknown-event';
+    default: return 'unknown-event';
   }
 };
 
-const getEventIcon = (event: KillEvent): Component => {
-  const activity = activityType(event);
-  if (activity) return newEventTypeStyles[activity].icon;
-  switch (event.deathType) {
-    case 'Combat': return Swords;
-    case 'Soft': return Wrench;
-    case 'Hard': return Flame;
-    case 'Collision': return Car;
-    case 'Crash': return AlertTriangle;
-    case 'BleedOut': return Droplets;
-    default: return Skull;
-  }
+const placeRefs = (raw: string | undefined) => {
+  const p = placeLabel(raw);
+  return p?.id ? [{ text: p.text.replace(/^Near /, '').split(',')[0], id: p.id }] : [];
 };
-
-const COMPACT_TYPES = new Set(['location_change', 'party_join', 'party_leave', 'party_disband', 'quantum_travel', 'voip_channel', 'shop_transaction', 'status_effect', 'reward_earned', 'emergency_services', 'party_invite', 'hangar', 'medical', 'loadout', 'session_event', 'respawn', 'incapacitated', 'activity']);
-const isCompact = (event: KillEvent): boolean => !!quietDeathLine(event) || COMPACT_TYPES.has(activityType(event) ?? '');
 const isNamed = (name: string | undefined): boolean => !!name && !/^unknown/i.test(name);
-
-/** One line. A purchase keeps its price apart, so a narrow window shortens the item and shop, never the amount. */
-const compactLine = (event: KillEvent): { text: string; amount?: string } => {
-  const quiet = quietDeathLine(event);
-  if (quiet) return { text: quiet };
-  const price = Number(event.eventData?.price);
-  if (event.eventType !== 'shop_transaction' || !Number.isFinite(price)) return { text: event.eventDescription };
-  return { text: event.eventDescription.replace(/ for [\d,]+ \S+$/, ''), amount: `${Math.round(price).toLocaleString('en-US')} ${event.eventData?.currency || 'UEC'}` };
-};
 
 // Function to play sound effect for new kill events
 const playKillSound = async (killEvent: KillEvent) => {
@@ -785,16 +734,7 @@ const playKillSound = async (killEvent: KillEvent) => {
   // Fall back to old system if no preferences
   if (!soundPrefs) {
     if (!playSoundEffects.value) return;
-    soundPrefs = {
-      enabled: playSoundEffects.value,
-      eventSounds: {
-        vehicleDestruction: { type: 'default', path: 'clean_pop', volume: 0.5 },
-        crash: { type: 'default', path: 'metallic_din_2', volume: 0.5 },
-        playerKill: { type: 'default', path: 'metallic_din_1', volume: 0.5 },
-        npcKill: { type: 'default', path: 'metallic_din_npc', volume: 0.3 },
-        playerDeath: { type: 'default', path: 'cranial_snap', volume: 0.6 }
-      }
-    };
+    soundPrefs = withAllSounds({ enabled: true, eventSounds: {} as any });
   }
   
   if (!soundPrefs.enabled) return;
@@ -1824,6 +1764,7 @@ onMounted(async () => { // Make onMounted async
         }
     })(),
     loadSoundEffectsSetting(),
+    (async () => { myHandle.value = (await window.logMonitorApi?.getLastLoggedInUser?.()) || ''; })(),
     // Add listener for auth status changes
     (() => {
       if (window.logMonitorApi?.onAuthStatusChanged) {
@@ -2331,43 +2272,32 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         </div>
         <!-- Apply flex layout and gap to the transition-group's rendered div -->
         <transition-group name="feed-anim" tag="div" class="feed-items-container">
+        <div v-for="item in items" :key="item.type === 'group' ? item.id : item.event.id" class="feed-item">
+        <!-- Small events that came in a run: one row that opens -->
+        <div v-if="item.type === 'group'" class="activity-item">
+          <button class="row-button" :aria-expanded="openGroups.has(item.id)" @click="toggleGroup(item.id)">
+            <FeedRow :kind="item.kind" :title="item.title" :detail="item.detail" :amount="item.amount" :time="formatTime(item.timestamp)" :count="item.items.length" :open="openGroups.has(item.id)" />
+          </button>
+          <template v-if="openGroups.has(item.id)">
+            <FeedRow v-for="i in item.items" :key="i.event.id" nested v-bind="i.row" :time="formatTime(i.event.timestamp)" />
+          </template>
+        </div>
+        <!-- One activity row -->
+        <div v-else-if="item.row" class="activity-item" :class="{ updated: recentlyUpdatedIds.has(item.event.id) }">
+          <FeedRow v-bind="item.row" :time="formatTime(item.event.timestamp)" />
+        </div>
+        <!-- A kill, death or ship loss -->
+        <template v-else v-for="event in [item.event]" :key="event.id">
         <div
-          v-for="event in sortedFilteredEvents"
-          :key="event.id"
           class="kill-event-item clickable"
           :class="[
           getEventClass(event),
           // Highlight player events when viewing global feed (if authenticated)
-          { 'player-involved': event.isPlayerInvolved && isAuthenticated && !activityType(event) },
-            { 'compact-item': isCompact(event) },
+          { 'player-involved': event.isPlayerInvolved && isAuthenticated },
             { 'updated': recentlyUpdatedIds.has(event.id) } // Add class if ID is recently updated
           ]"
           @click="openEventDetails(event)"
         >
-          <!-- Compact single-line rendering for low-priority events -->
-          <template v-if="isCompact(event)">
-            <div class="compact-event-row">
-              <component :is="getEventIcon(event)" :size="12" class="compact-event-icon" />
-              <span class="compact-event-text" :title="event.eventDescription">{{ compactLine(event).text }}</span>
-              <span v-if="compactLine(event).amount" class="compact-event-amount">{{ compactLine(event).amount }}</span>
-              <span class="compact-event-time">{{ formatTime(event.timestamp) }}</span>
-            </div>
-          </template>
-
-          <!-- Mid-size rendering for objective updates -->
-          <template v-else-if="activityType(event) === 'objective_update'">
-            <div class="midsize-event-row">
-              <component :is="getEventIcon(event)" :size="14" class="midsize-event-icon" />
-              <div class="midsize-event-body">
-                <span class="midsize-event-label">{{ getNewEventTypeLabel(event) }}</span>
-                <span class="midsize-event-text">{{ event.eventDescription }}</span>
-              </div>
-              <span class="midsize-event-time">{{ formatTime(event.timestamp) }}</span>
-            </div>
-          </template>
-
-          <!-- Full event rendering for all other event types -->
-          <template v-else>
           <!-- Server Source Indicator (positioned at mid-height of event item) -->
           <div v-if="(event.metadata?.source?.server || event.metadata?.source?.external) || (event.isPlayerInvolved && isAuthenticated)"
                class="server-source-pip-container">
@@ -2386,17 +2316,11 @@ const getServerSourceTooltip = (event: KillEvent): string => {
           <!-- <span class="event-icon">{{ getEventIcon(event) }}</span> -->
           <span class="event-icon-blank"></span>
           <span class="event-death-type">
-            <!-- New event types show their label; legacy events show deathType -->
-            <template v-if="activityType(event)">
-              {{ getNewEventTypeLabel(event) }}
-            </template>
-            <template v-else>
               {{ deathLabel(event.deathType) }}
               <!-- Display secondary death type if merged -->
               <span v-if="event.data?.secondaryDeathType" class="secondary-death-type">
                 + {{ event.data?.secondaryDeathType }}
               </span>
-            </template>
           </span>
           <!-- Game Mode Pill -->
           <span v-if="event.gameMode && event.gameMode !== 'Unknown'"
@@ -2405,34 +2329,13 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   'mode-pu': event.gameMode === 'PU',
                   'mode-ac': event.gameMode === 'AC'
                 }">{{ event.gameMode }}</span>
-          <span class="event-location" v-if="plainPlace(event.location)">{{ plainPlace(getEntityDisplayName(event.location)) }}</span>
+          <span class="event-location" v-if="placeLabel(event.location) || plainPlace(event.location)"><LinkedText v-if="placeLabel(event.location)" :text="placeLabel(event.location)!.text" :places="placeRefs(event.location)" /><template v-else>{{ plainPlace(getEntityDisplayName(event.location)) }}</template></span>
           <div class="event-time-container">
             <span class="event-time">{{ formatTime(event.timestamp) }}</span>
           </div>
         </div>
 
         <div class="event-content">
-          <!-- New event type rendering (no attacker/victim layout) -->
-          <template v-if="activityType(event)">
-            <div class="new-event-description">
-              <component :is="getEventIcon(event)" :size="15" class="new-event-icon" />
-              <span class="new-event-text">{{ event.eventDescription }}</span>
-            </div>
-            <!-- Show party member if present -->
-            <div class="event-details" v-if="event.partyMember">
-              <span class="detail-label">Player:</span> {{ event.partyMember }}
-            </div>
-            <!-- Show destination for quantum travel / location events -->
-            <div class="event-details" v-if="event.destination">
-              <span class="detail-label">Destination:</span> {{ getEntityDisplayName(event.destination) }}
-            </div>
-            <!-- Show VOIP channel name -->
-            <div class="event-details" v-if="event.channelName">
-              <span class="detail-label">Channel:</span> {{ event.channelName }}
-            </div>
-          </template>
-          <!-- Legacy combat/destruction event rendering -->
-          <template v-else>
           <div class="player-names">
             <!-- Special layout for environmental deaths or crashes -->
             <template v-if="event.killers[0] === 'Environment' || event.deathType === 'Crash'">
@@ -2491,9 +2394,9 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               <span v-if="event.victimOrg && event.victimOrg !== '-'">[ {{ event.victimOrg }} ]</span>
               <span v-if="event.victimRsiRecord && event.victimRsiRecord !== '-'">{{ event.victimRsiRecord }}</span>
            </div>
-          </template>
          </div>
-          </template> <!-- End of v-else (full event rendering) -->
+        </div>
+        </template>
        </div> <!-- End of v-for element -->
        </transition-group> <!-- Close transition-group here -->
        
@@ -3047,7 +2950,6 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   line-height: 1.4;
   margin-bottom: 5px; /* Reduced spacing between items from 8px to 5px */
   position: relative; /* For positioning the player-involved indicator */
-  min-height: 92px; /* Minimum height to match typical event item windows */
   display: flex;
   flex-direction: column;
 }
@@ -3158,160 +3060,12 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 .suffocation-event { border-left-color: #31708f; } /* Dark Blue/Teal */
 .unknown-event { border-left-color: #7f8c8d; } /* Gray */
 
-/* New SC 4.8+ Event Type Styling */
-.mission-complete-event { border-left-color: #27ae60; } /* Green */
-.mission-accepted-event { border-left-color: #3498db; } /* Blue */
-.mission-failed-event { border-left-color: #e74c3c; } /* Red */
-.mission-shared-event { border-left-color: #1abc9c; } /* Cyan */
-.objective-update-event { border-left-color: #2ecc71; } /* Light Green */
-.party-join-event { border-left-color: #16a085; } /* Teal */
-.party-leave-event { border-left-color: #95a5a6; } /* Gray */
-.party-disband-event { border-left-color: #7f8c8d; } /* Dark Gray */
-.location-change-event { border-left-color: #8e44ad; }
-.shop-transaction-event { border-left-color: #d4a72c; } /* Gold */
-.reward-earned-event { border-left-color: #d4a72c; }
-.status-effect-event { border-left-color: #e67e22; }
-.emergency-services-event { border-left-color: #e74c3c; }
-.incapacitated-event { border-left-color: #e74c3c; }
-.medical-event { border-left-color: #2ecc71; }
-.hangar-event { border-left-color: #5d8aa8; }
-.loadout-event { border-left-color: #5f6b73; }
-.party-invite-event { border-left-color: #16a085; }
-.activity-event { border-left-color: #5f6b73; }
-
-.compact-item {
-  border-left-width: 2px;
-  min-height: auto !important;
-  padding: 0 !important;
-  margin-bottom: 2px !important;
-}
-
-.objective-update-event {
-  min-height: auto !important;
-  padding: 6px 12px !important;
-  margin-bottom: 3px !important;
-}
-.quantum-travel-event { border-left-color: #2980b9; } /* Electric Blue */
-.voip-channel-event { border-left-color: #34495e; } /* Slate */
-.respawn-event { border-left-color: #27ae60; } /* Green */
-.session-event { border-left-color: #34495e; } /* Slate */
-
-/* New event type description layout */
-.new-event-description {
-  display: flex;
-  align-items: flex-start;
-  gap: 8px;
-  margin-bottom: 4px;
-}
-
-.new-event-icon {
-  flex-shrink: 0;
-  color: #999;
-  margin-top: 2px;
-}
-
-.new-event-text {
-  color: #ccc;
-  font-size: 0.95em;
-  line-height: 1.4;
-  word-break: break-word;
-}
-
-/* Compact single-line event row (location changes, party events) */
-.compact-event-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 12px;
-  width: 100%;
-}
-
-.compact-event-icon {
-  flex-shrink: 0;
-  opacity: 0.6;
-}
-
-.location-change-event .compact-event-icon { color: #a569bd; }
-.party-join-event .compact-event-icon,
-.party-invite-event .compact-event-icon { color: #16a085; }
-.party-leave-event .compact-event-icon { color: #95a5a6; }
-.party-disband-event .compact-event-icon { color: #7f8c8d; }
-.quantum-travel-event .compact-event-icon { color: #3498db; }
-.voip-channel-event .compact-event-icon { color: #7f8c9b; }
-.shop-transaction-event .compact-event-icon,
-.reward-earned-event .compact-event-icon { color: #d4a72c; }
-.incapacitated-event .compact-event-icon,
-.emergency-services-event .compact-event-icon { color: #e74c3c; }
-.medical-event .compact-event-icon { color: #2ecc71; }
-
-.compact-event-text {
-  color: #888;
-  font-size: 0.75em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  flex: 1;
-}
-
-.compact-event-amount {
-  color: #d4a72c;
-  font-size: 0.75em;
-  flex-shrink: 0;
-  font-variant-numeric: tabular-nums;
-}
-
-.quiet-event { border-left-color: #4b5157; }
-
-.compact-event-time {
-  color: #555;
-  font-size: 0.7em;
-  flex-shrink: 0;
-  margin-left: auto;
-}
-
-/* Mid-size event row (objective updates) */
-.midsize-event-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-}
-
-.midsize-event-icon {
-  flex-shrink: 0;
-  color: #2ecc71;
-  opacity: 0.8;
-}
-
-.midsize-event-body {
-  display: flex;
-  flex-direction: column;
-  flex: 1;
-  min-width: 0;
-}
-
-.midsize-event-label {
-  color: #888;
-  font-size: 0.65em;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-  font-weight: 600;
-}
-
-.midsize-event-text {
-  color: #bbb;
-  font-size: 0.85em;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.midsize-event-time {
-  color: #555;
-  font-size: 0.75em;
-  flex-shrink: 0;
-  margin-left: auto;
-}
+.feed-item { min-width: 0; }
+.activity-item { background: #222; border-radius: 3px; overflow: hidden; }
+.activity-item.updated { animation: highlight 1s ease-out; }
+.row-button { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.row-button:hover { background: #2a2a2a; }
+.row-button:focus-visible { outline: 2px solid rgb(99, 99, 247); outline-offset: -2px; }
 
 /* Combat data unavailability banner */
 .combat-unavailable-banner {
@@ -3356,8 +3110,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   display: flex;
   align-items: center;
   margin-bottom: 6px; /* Increased spacing */
-  flex-wrap: wrap; /* Allow wrapping */
-  gap: 5px 8px; /* Row and column gap */
+  gap: 8px; /* One line: a long place is shortened, the time stays */
+  padding-right: 2px;
 }
 
 .event-icon {
@@ -3420,9 +3174,12 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   border-color: #777;
 }
 
+.event-death-type { white-space: nowrap; flex-shrink: 0; }
+
 .event-location {
   color: #88a;
   font-size: 0.85em;
+  min-width: 0;
   /* Removed max-width to allow wrapping */
   overflow: hidden;
   text-overflow: ellipsis;

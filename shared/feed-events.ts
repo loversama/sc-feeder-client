@@ -342,7 +342,9 @@ const qtTarget = (e: KillEvent) => e.eventData?.destinationId ?? e.eventData?.de
 export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillEvent {
   const isLocal = (e: KillEvent) => !!e.metadata?.source?.local;
   // The local parse is the richer record of the player's own moment; the server's location can be stale.
-  const [main, other] = isLocal(incoming) && !isLocal(existing) ? [incoming, existing] : [existing, incoming];
+  // The parser reporting the same event again knows more than it did the first time (where the pilot died).
+  const newer = isLocal(incoming) && (!isLocal(existing) || existing.id === incoming.id);
+  const [main, other] = newer ? [incoming, existing] : [existing, incoming];
   const out: any = { ...other };
   for (const [k, v] of Object.entries(main)) if (v !== undefined && v !== '' && v !== '-') out[k] = v;
   const people = (a: string[] = [], b: string[] = []) => {
@@ -379,9 +381,37 @@ export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillE
 // ------------------------------------------------------------------------------------------------
 export type SoundKey = keyof SoundPreferences['eventSounds'];
 
+const sound = (path: string, volume: number, type: 'default' | 'none' = 'default') => ({ type, path, volume });
+
+/** One place for every sound setting: label, and what it is until the player changes it. */
+export const SOUND_SETTINGS: Record<SoundKey, { label: string; default: ReturnType<typeof sound> }> = {
+  vehicleDestruction: { label: 'Vehicle Destruction', default: sound('clean_pop', 0.6) },
+  crash: { label: 'Vehicle Crash', default: sound('metallic_din_2', 0.7) },
+  playerKill: { label: 'Player Kill', default: sound('metallic_din_1', 0.5) },
+  npcKill: { label: 'NPC Kill', default: sound('metallic_din_npc', 0.4) },
+  playerDeath: { label: 'Your Death', default: sound('cranial_snap', 0.8) },
+  missionComplete: { label: 'Mission Complete', default: sound('crispy_ping_1', 0.5) },
+  missionAccepted: { label: 'Mission Accepted', default: sound('crispy_ping_2', 0.3) },
+  partyJoin: { label: 'Party Join, Invite', default: sound('arcade_pop', 0.3) },
+  partyLeave: { label: 'Party Leave', default: sound('arcade_pop', 0.2) },
+  purchase: { label: 'Purchases', default: sound('arcade_pop', 0.2, 'none') },
+  location: { label: 'Places and Zones', default: sound('arcade_pop', 0.2, 'none') },
+  quantum: { label: 'Quantum Travel', default: sound('arcade_pop', 0.2, 'none') },
+  objective: { label: 'Objectives', default: sound('crispy_ping_2', 0.2, 'none') },
+  other: { label: 'Everything Else', default: sound('arcade_pop', 0.2, 'none') },
+};
+
+/** The player's settings with anything missing (a sound added by an update) filled in. Their choices stay. */
+export function withAllSounds(p: SoundPreferences): SoundPreferences {
+  const eventSounds = Object.fromEntries(
+    Object.entries(SOUND_SETTINGS).map(([k, s]) => [k, { ...s.default, ...((p.eventSounds as any)?.[k] ?? {}) }]),
+  ) as SoundPreferences['eventSounds'];
+  return { ...p, eventSounds };
+}
+
 /**
- * Which sound setting an event uses; null = this event never makes a sound. Only a real kill, death or ship
- * loss falls through to the combat sounds, so a new kind of row can never ring as a kill.
+ * Which sound setting an event uses; null = it never makes a sound. Only a real kill, death or ship loss
+ * falls through to the combat sounds, so a new kind of row can never ring as a kill.
  */
 export function soundKeyFor(e: KillEvent, ctx: { username: string | null; hasNpc: boolean }): SoundKey | null {
   // Somebody else's contract or party is not the player's news.
@@ -390,11 +420,16 @@ export function soundKeyFor(e: KillEvent, ctx: { username: string | null; hasNpc
   switch (e.eventType) {
     case 'mission_complete': return 'missionComplete';
     case 'mission_accepted': return 'missionAccepted';
-    case 'party_join': return 'partyJoin';
+    case 'party_join':
+    case 'party_invite': return 'partyJoin';
     case 'party_leave':
     case 'party_disband': return 'partyLeave';
+    case 'shop_transaction': return 'purchase';
+    case 'location_change': return 'location';
+    case 'quantum_travel': return 'quantum';
+    case 'objective_update': return 'objective';
   }
-  if (!isCombatEvent(e)) return null;
+  if (!isCombatEvent(e)) return 'other';
   const has = (list: string[] | undefined) => (list ?? []).some((n) => sameName(n, ctx.username));
   if (e.deathType === 'Crash' || e.damageType === 'Crash') return 'crash';
   if (has(e.victims)) return 'playerDeath';

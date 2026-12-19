@@ -279,7 +279,7 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
         playerHandle: partialEvent.playerHandle,
         eventData: partialEvent.eventData,
         data: partialEvent.data,
-        metadata: partialEvent.metadata?.source ? { source: partialEvent.metadata.source } : undefined,
+        metadata: partialEvent.metadata?.source ? { source: partialEvent.metadata.source, ...(partialEvent.metadata.sharedVia ? { sharedVia: partialEvent.metadata.sharedVia } : {}) } : undefined,
     };
 
     // 3. FIXED: Preserve raw entity IDs for consistent frontend resolution

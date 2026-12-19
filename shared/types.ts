@@ -202,6 +202,12 @@ export interface SoundPreferences {
     missionAccepted: SoundConfig;
     partyJoin: SoundConfig;
     partyLeave: SoundConfig;
+    // Silent unless the player picks a sound
+    purchase: SoundConfig;
+    location: SoundConfig;          // places, zones, jurisdictions
+    quantum: SoundConfig;
+    objective: SoundConfig;
+    other: SoundConfig;             // hangar, medical, gear, voice, rewards, ...
   };
 }
 
@@ -282,6 +288,7 @@ export interface KillEvent {
       local: boolean;    // Event came from local parsing
       external: boolean; // Event has been received from external source (server)
     };
+    sharedVia?: string; // Org tag or 'party': another member shares this event with us
     mergedFrom?: string[]; // Array of event IDs that were merged into this event
     // Location processing metadata for debugging
     locationSource?: 'event' | 'fallback' | 'unknown'; // How location was determined

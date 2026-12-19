@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath } from '../../shared/main-view';
+import { placePath, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath } from '../../shared/main-view';
 import { mapResults } from '../../src/main-window/useSearch';
 
 test('sections and paths', () => {
@@ -31,4 +31,11 @@ test('search: real results only, odd ones skipped', () => {
   assert.equal(r.organizations[0].path, '/orgs/ORG');
   assert.equal(r.events.length, 1);
   assert.deepEqual(mapResults(undefined), { events: [], users: [], organizations: [] });
+});
+
+test('a place in the feed opens the map at that place, and nothing else', () => {
+  assert.equal(placePath('new-babbage'), '/map?location=new-babbage');
+  assert.equal(safeSitePath(placePath('new-babbage')), '/map?location=new-babbage');
+  assert.equal(sectionOfUrl('https://voidlog.gg' + placePath('new-babbage')), 'map');
+  for (const bad of [undefined, '', '../x?y', '//evil.example', { a: 1 }, 'x'.repeat(200)]) assert.equal(placePath(bad), null);
 });

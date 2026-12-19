@@ -3,10 +3,12 @@ import { ref, onMounted, onUnmounted } from 'vue'
 import Navigation from './components/Navigation.vue'
 import KillFeedPage from './pages/KillFeedPage.vue'
 import ControlsPage from './pages/ControlsPage.vue'
+import SpendingPage from './pages/SpendingPage.vue'
 import TelemetryButton from './components/TelemetryButton.vue'
 
 const MAIN_TABS = [
   { id: 'kill-feed', label: 'Feed' },
+  { id: 'spending', label: 'Spending' },
   { id: 'controls', label: 'Controls' },
 ]
 
@@ -91,7 +93,7 @@ onUnmounted(() => {
         :key="t.id"
         role="tab"
         class="main-tab"
-        :class="{ active: activePage === t.id || (t.id === 'kill-feed' && activePage !== 'controls') }"
+        :class="{ active: activePage === t.id || (t.id === 'kill-feed' && !MAIN_TABS.some((m) => m.id === activePage)) }"
         @click="changePage(t.id)"
       >{{ t.label }}</button>
       <TelemetryButton />
@@ -99,9 +101,10 @@ onUnmounted(() => {
 
     <!-- Page content -->
     <main class="flex-1 min-h-0">
-      <!-- The feed stays mounted (keeps its listeners and scroll position) while Controls is open -->
+      <!-- The feed stays mounted (keeps its listeners and scroll position) while another tab is open -->
       <ControlsPage v-if="activePage === 'controls'" />
-      <KillFeedPage v-show="activePage !== 'controls'" />
+      <SpendingPage v-else-if="activePage === 'spending'" />
+      <KillFeedPage v-show="activePage !== 'controls' && activePage !== 'spending'" />
     </main>
   </div>
 </template>
