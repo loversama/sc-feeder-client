@@ -35,7 +35,8 @@ const tone = computed(() => (ship.value?.warnings.some((w) => w.level === 'bad')
 .lamp.nominal { color: var(--tl-acc-hi); border-color: color-mix(in srgb, var(--tl-acc) 42%, transparent); }
 .lamp.warn { color: var(--tl-on-warn); background: var(--tl-warn); border-color: var(--tl-warn); }
 .lamp.bad { color: var(--tl-on-bad); background: var(--tl-bad); border-color: var(--tl-bad); }
-.lamp.blink { animation: tl-blink 1s steps(2, start) infinite; }
+/* Eight blinks, then steady: an endless one redraws the window at the monitor's full rate. */
+.lamp.blink { animation: tl-blink 1s steps(2, start) 8; }
 @keyframes tl-blink { 50% { opacity: 0.35; } }
 @container w (max-height: 88px) { .lamp em { display: none; } }
 @container w (min-width: 520px) and (min-height: 130px) { .lamp .name { display: block; } }

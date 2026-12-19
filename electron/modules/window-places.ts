@@ -7,7 +7,7 @@
  * closed stays closed; one that was closed because the app is ending comes back.
  */
 import { app, screen, type BrowserWindow } from 'electron';
-import Store from 'electron-store';
+import Store from './settings-store';
 import * as logger from './logger';
 import { monitorOf, readPlace, resolvePlace, takePlace, type Monitor, type Place, type Rect } from '../../shared/window-places';
 

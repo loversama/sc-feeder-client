@@ -3,7 +3,7 @@ import path from 'node:path';
 import url from 'node:url'; // Import the url module
 import fsSync from 'node:fs';
 import { fileURLToPath } from 'node:url'; // Added for ESM __dirname
-import Store from 'electron-store'; // Import electron-store
+import Store from './settings-store'; // Import electron-store
 import { isQuitting } from './app-lifecycle'; // Import the flag
 import { KillEvent } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
