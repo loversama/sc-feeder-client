@@ -4,6 +4,7 @@
  * Importing this module has no app-level side effects; startApp() starts everything.
  */
 // Import polyfills first to ensure __filename and __dirname are available
+import { installSiteGuard } from './modules/site-guard';
 import './polyfills.ts';
 import { app, dialog, Menu } from 'electron'; // Keep app and dialog from electron, add Menu
 import { autoUpdater } from 'electron-updater'; // Import autoUpdater specifically from electron-updater
@@ -131,6 +132,9 @@ export function startApp(): void {
         mainWindow.focus();
       }
     });
+
+    // Before any window: the app only ever shows its own pages and voidlog.gg
+    installSiteGuard();
 
     // Setup the titlebar main process
     setupTitlebar();

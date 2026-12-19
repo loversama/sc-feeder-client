@@ -1,5 +1,6 @@
 
 import { ipcRenderer, contextBridge } from 'electron';
+import { mayCarrySignIn } from '../shared/site-scope';
 import { Titlebar, TitlebarColor } from 'custom-electron-titlebar';
 
 const MODULE_NAME = 'WebViewPreload';
@@ -62,7 +63,7 @@ window.fetch = function(input: RequestInfo | URL, init?: RequestInit) {
   
   // Only add auth headers for same-origin requests or API requests
   const url = request.url;
-  const isApiRequest = url.includes('/api/') || url.includes('localhost') || url.includes('voidlog.gg') || url.includes('killfeed.sinfulshadows.com');
+  const isApiRequest = mayCarrySignIn(url);
   
   if (isApiRequest) {
     const accessToken = localStorage.getItem('auth.accessToken');

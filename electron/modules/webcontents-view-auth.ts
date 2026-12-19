@@ -1,3 +1,4 @@
+import { isSite, pageMayHaveSignIn, senderIsOwnPage, signInAllowedFor } from './site-guard';
 import { WebContentsView, session, BrowserWindow, ipcMain, app } from 'electron';
 import path from 'node:path';
 import fsSync from 'node:fs';
@@ -68,13 +69,6 @@ function getPreloadPath(filename: string): string {
 
 export class WebContentsViewAuth {
     private webAppUrl: string = '';
-    private trustedDomains: string[] = [
-        'killfeed.sinfulshadows.com',
-        'server-killfeed.sinfulshadows.com', 
-        'voidlog.gg',
-        'localhost' // For development
-    ];
-
     constructor() {
         // Initialize webAppUrl from environment
         const isDevelopment = process.env.NODE_ENV === 'development';
@@ -134,9 +128,7 @@ export class WebContentsViewAuth {
             const domain = urlObj.hostname;
 
             // Only set up authentication for trusted domains
-            const isTrustedDomain = this.trustedDomains.some(trusted => 
-                domain === trusted || domain.endsWith(`.${trusted}`)
-            );
+            const isTrustedDomain = signInAllowedFor(urlObj.href);
 
             if (!isTrustedDomain) {
                 logger.debug(MODULE_NAME, `Skipping authentication setup for untrusted domain: ${domain}`);
@@ -159,7 +151,7 @@ export class WebContentsViewAuth {
             // Send tokens via IPC once DOM is ready
             webContentsView.webContents.once('dom-ready', () => {
                 logger.info(MODULE_NAME, 'WebContentsView DOM ready, sending auth tokens via IPC');
-                if (currentTokens) {
+                if (currentTokens && pageMayHaveSignIn(webContentsView.webContents)) {
                     webContentsView.webContents.send('auth-tokens-updated', {
                         accessToken: currentTokens.accessToken,
                         refreshToken: currentTokens.refreshToken,
@@ -174,13 +166,7 @@ export class WebContentsViewAuth {
             webContentsView.webContents.on('did-navigate', (event, navigationUrl) => {
                 logger.info(MODULE_NAME, `WebContentsView navigated to: ${navigationUrl}`);
                 // Re-setup authentication for new URL if needed
-                const newUrlObj = new URL(navigationUrl);
-                const newDomain = newUrlObj.hostname;
-                const isNewTrustedDomain = this.trustedDomains.some(trusted => 
-                    newDomain === trusted || newDomain.endsWith(`.${trusted}`)
-                );
-                
-                if (isNewTrustedDomain && currentTokens) {
+                if (signInAllowedFor(navigationUrl) && currentTokens) {
                     this._setAuthCookies(viewSession, navigationUrl, currentTokens);
                 }
             });
@@ -265,8 +251,7 @@ export class WebContentsViewAuth {
         // Set up request interception
         viewSession.webRequest.onBeforeSendHeaders((details, callback) => {
             const url = details.url;
-            const isApiRequest = url.includes('/api/') || 
-                                this.trustedDomains.some(domain => url.includes(domain));
+            const isApiRequest = signInAllowedFor(url);
 
             if (isApiRequest && tokens.accessToken) {
                 // Add Authorization header if not already present
@@ -298,9 +283,7 @@ export class WebContentsViewAuth {
             const domain = urlObj.hostname;
             
             // Only update for trusted domains
-            const isTrustedDomain = this.trustedDomains.some(trusted => 
-                domain === trusted || domain.endsWith(`.${trusted}`)
-            );
+            const isTrustedDomain = signInAllowedFor(urlObj.href);
 
             if (!isTrustedDomain) {
                 logger.debug(MODULE_NAME, `Skipping auth token update for untrusted domain: ${domain}`);
@@ -378,29 +361,18 @@ export class WebContentsViewAuth {
         }
     }
 
-    // Get trusted domains
-    public getTrustedDomains(): string[] {
-        return [...this.trustedDomains];
-    }
-
-    // Add trusted domain
-    public addTrustedDomain(domain: string): void {
-        if (!this.trustedDomains.includes(domain)) {
-            this.trustedDomains.push(domain);
-            logger.info(MODULE_NAME, `Added trusted domain: ${domain}`);
-        }
-    }
 }
 
 // Create singleton instance
 export const webContentsViewAuth = new WebContentsViewAuth();
 
 // Register IPC handlers for WebContentsView authentication
-ipcMain.handle('webcontents-view:create-authenticated', async (_event, options: {
+ipcMain.handle('webcontents-view:create-authenticated', async (event, options: {
     url: string;
     partition?: string;
     enableAuth?: boolean;
 }) => {
+    if (!senderIsOwnPage(event) || !isSite(options?.url ?? '')) return { success: false, error: 'Not allowed' };
     try {
         logger.info(MODULE_NAME, `IPC request to create authenticated WebContentsView: ${options.url}`);
         // Return configuration that can be used by renderer to create WebContentsView
