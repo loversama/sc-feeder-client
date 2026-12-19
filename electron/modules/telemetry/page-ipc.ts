@@ -1,0 +1,194 @@
+/**
+ * Electron side of the native Telemetry page: IPC, the pop-out window and the player list.
+ * The page lives in the main content window (web-content.html) and in the pop-out (telemetry.html);
+ * only those two, showing our own files, are answered.
+ */
+import { app, BrowserWindow, ipcMain, screen, type IpcMainEvent, type IpcMainInvokeEvent, type Rectangle } from 'electron';
+import Store from 'electron-store';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
+import * as logger from '../logger';
+import { getAccessToken, getAuthStatus } from '../auth-manager';
+import { SERVER_API_URL } from '../server-config';
+import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
+import { getActiveChannelName } from '../channel-manager';
+import { isGameRunning, unwatchGame, watchGame } from '../game-state';
+import { getTelemetryService, getUserCfgStatus } from './telemetry-manager';
+import { isTrustedControlSender } from './game-control-security';
+import { TelemetryPageFeed, type FeedSource } from './page-feed';
+import { TelemetryPeople } from './page-people';
+import { clampToDisplays } from './page-bounds';
+import type { TelemetryPerson } from '../../../shared/telemetry/page-types';
+
+const MODULE_NAME = 'TelemetryPage';
+
+const store = new Store<{ popout?: Rectangle; popoutOnTop?: boolean }>({ name: 'telemetry-page' });
+let feed: TelemetryPageFeed | null = null;
+let people: TelemetryPeople | null = null;
+let popout: BrowserWindow | null = null;
+let cfgEnabled: boolean | null = null;
+const wired = new Set<number>();
+
+function trusted(e: IpcMainInvokeEvent | IpcMainEvent, withFeed = false): boolean {
+  const windows = [getWebContentWindow(), popout, withFeed ? getMainWindow() : null];
+  const frame = e.senderFrame;
+  return isTrustedControlSender(
+    { webContentsId: e.sender.id, frameUrl: frame?.url, isMainFrame: !!frame && frame.parent === null },
+    {
+      trustedWebContentsIds: windows.filter((w) => w && !w.isDestroyed()).map((w) => w!.webContents.id),
+      appFileRoot: pathToFileURL(path.join(app.getAppPath(), 'dist')).href + '/',
+      devServerUrl: process.env['VITE_DEV_SERVER_URL'] || null,
+    },
+  );
+}
+
+function handle(channel: string, fn: (e: IpcMainInvokeEvent, ...args: any[]) => unknown, withFeed = false): void {
+  ipcMain.handle(channel, (e, ...args) => {
+    if (!trusted(e, withFeed)) throw new Error('Not available here');
+    return fn(e, ...args);
+  });
+}
+
+async function refreshCfg(): Promise<void> {
+  try {
+    cfgEnabled = (await getUserCfgStatus()).enabled;
+  } catch {
+    cfgEnabled = null;
+  }
+}
+
+function getFeed(): TelemetryPageFeed | null {
+  const service = getTelemetryService();
+  if (!service) return null;
+  return (feed ??= new TelemetryPageFeed({
+    source: service as unknown as FeedSource,
+    channel: () => getActiveChannelName(),
+    setup: () => ({ gameRunning: isGameRunning(), cfgEnabled, error: service.status === 'passphrase_needed' ? service.lastError : null }),
+  }));
+}
+
+function getPeople(): TelemetryPeople {
+  return (people ??= new TelemetryPeople({
+    isSignedIn: () => getAuthStatus().isAuthenticated,
+    selfId: () => getAuthStatus().userId,
+    get: async (p) => {
+      const token = getAccessToken();
+      if (!token) return { status: 401, body: null };
+      try {
+        const res = await fetch(`${SERVER_API_URL}${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+        return { status: res.status, body: res.ok ? await res.json() : null };
+      } catch {
+        return null;
+      }
+    },
+  }));
+}
+
+/** Drop everything held for a window when it closes or reloads. */
+function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
+  const wc = e.sender;
+  const id = wc.id;
+  if (!wired.has(id)) {
+    wired.add(id);
+    const drop = () => {
+      feed?.unsubscribe(id);
+      people?.unwatch(id);
+      if (!feed?.running) unwatchGame('telemetry-page');
+    };
+    wc.on('did-start-navigation', (d: any) => d?.isMainFrame !== false && d?.isSameDocument !== true && drop());
+    wc.once('destroyed', () => {
+      drop();
+      wired.delete(id);
+    });
+  }
+  return id;
+}
+
+export function registerTelemetryPageIpc(): void {
+  handle('telemetry-page:get', async () => {
+    await refreshCfg();
+    return getFeed()?.snapshot() ?? null;
+  });
+  ipcMain.on('telemetry-page:subscribe', (e, visible: unknown) => {
+    const f = getFeed();
+    if (!f || !trusted(e)) return;
+    const wc = e.sender;
+    const id = wire(e);
+    f.subscribe(id, (frame) => !wc.isDestroyed() && wc.send('telemetry-page:frame', frame), visible === true);
+    if (f.running) watchGame('telemetry-page');
+    else unwatchGame('telemetry-page');
+    if (visible === true) void refreshCfg();
+  });
+  ipcMain.on('telemetry-page:unsubscribe', (e) => {
+    feed?.unsubscribe(e.sender.id);
+    if (!feed?.running) unwatchGame('telemetry-page');
+  });
+
+  handle('telemetry-page:people', () => getPeople().list(), true);
+  handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {
+    const wc = e.sender;
+    const id = wire(e);
+    if (!p || typeof p.userId !== 'string' || typeof p.org !== 'string') return getPeople().unwatch(id);
+    const person: TelemetryPerson = { userId: p.userId.slice(0, 64), org: p.org.slice(0, 32), username: String(p.username ?? '').slice(0, 64), ship: '', receivedAt: '' };
+    getPeople().watch(id, person, (f) => !wc.isDestroyed() && wc.send('telemetry-page:person', f));
+  });
+
+  handle('telemetry-page:popout', () => openTelemetryPopout());
+  handle('telemetry-page:popout-state', () => ({ open: !!popout, onTop: popout?.isAlwaysOnTop() ?? false }));
+  handle('telemetry-page:on-top', (_e, on: unknown) => {
+    popout?.setAlwaysOnTop(on === true);
+    store.set('popoutOnTop', on === true);
+    return popout?.isAlwaysOnTop() ?? false;
+  });
+}
+
+/** The page in its own window (second monitor). Remembers size and position; one at a time. */
+export function openTelemetryPopout(): boolean {
+  if (popout && !popout.isDestroyed()) {
+    if (popout.isMinimized()) popout.restore();
+    popout.focus();
+    return true;
+  }
+  const bounds = clampToDisplays(store.get('popout'), screen.getAllDisplays().map((d) => d.workArea));
+  const win = new BrowserWindow({
+    width: 1280,
+    height: 800,
+    ...(bounds ?? {}),
+    minWidth: 380,
+    minHeight: 420,
+    title: 'VOIDLOG.GG Telemetry',
+    icon: getIconPath() || undefined,
+    frame: false,
+    titleBarStyle: 'hidden',
+    autoHideMenuBar: true,
+    show: false,
+    backgroundColor: '#0b0b0e',
+    alwaysOnTop: store.get('popoutOnTop') === true,
+    webPreferences: { preload: getPreloadPath('preload.mjs'), contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false },
+  });
+  popout = win;
+  attachTitlebarToWindow(win);
+  const dev = process.env['VITE_DEV_SERVER_URL'];
+  const load = dev ? win.loadURL(`${dev}/telemetry.html`) : win.loadFile(path.join(app.getAppPath(), 'dist', 'telemetry.html'));
+  load.catch((err) => logger.error(MODULE_NAME, `Could not open the telemetry window: ${err}`));
+  win.once('ready-to-show', () => win.show());
+  let timer: NodeJS.Timeout | null = null;
+  const save = () => {
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => !win.isDestroyed() && !win.isMinimized() && !win.isMaximized() && store.set('popout', win.getBounds()), 400);
+  };
+  win.on('resize', save);
+  win.on('move', save);
+  const tell = (open: boolean) => {
+    const w = getWebContentWindow();
+    if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:popout-changed', open);
+  };
+  win.on('closed', () => {
+    if (timer) clearTimeout(timer);
+    popout = null;
+    tell(false);
+  });
+  tell(true);
+  return true;
+}

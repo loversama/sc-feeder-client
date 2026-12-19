@@ -1,0 +1,32 @@
+import type { Component } from 'vue';
+import ShipWidget from './ShipWidget.vue';
+import HullWidget from './HullWidget.vue';
+import FlightWidget from './FlightWidget.vue';
+import FuelWidget from './FuelWidget.vue';
+import SystemsWidget from './SystemsWidget.vue';
+import PowerWidget from './PowerWidget.vue';
+import AssistsWidget from './AssistsWidget.vue';
+import WeaponsWidget from './WeaponsWidget.vue';
+import CabinWidget from './CabinWidget.vue';
+import VitalsWidget from './VitalsWidget.vue';
+import EnvironmentWidget from './EnvironmentWidget.vue';
+import TimelineWidget from './TimelineWidget.vue';
+import TrendsWidget from './TrendsWidget.vue';
+import SessionWidget from './SessionWidget.vue';
+
+export const WIDGETS: Record<string, Component> = {
+  ship: ShipWidget,
+  hull: HullWidget,
+  flight: FlightWidget,
+  fuel: FuelWidget,
+  systems: SystemsWidget,
+  power: PowerWidget,
+  assists: AssistsWidget,
+  weapons: WeaponsWidget,
+  cabin: CabinWidget,
+  vitals: VitalsWidget,
+  environment: EnvironmentWidget,
+  timeline: TimelineWidget,
+  trends: TrendsWidget,
+  session: SessionWidget,
+};

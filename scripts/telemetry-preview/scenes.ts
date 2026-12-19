@@ -1,0 +1,111 @@
+/** Synthetic game sessions for the page preview: the anonymised recording plus a few made-up states. */
+import { TelemetryState } from '../../electron/modules/telemetry/telemetry-state';
+import { TelemetryPageFeed, type FeedSource } from '../../electron/modules/telemetry/page-feed';
+import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
+import type { Obj } from '../../shared/telemetry/live-model';
+import type { PageSetup } from '../../shared/telemetry/page-types';
+import session from '../../test/telemetry/fixtures/session.json';
+
+export const frames = expandSession(session as unknown as SessionFixture);
+const at = (s: number) => frames.reduce((m, f) => (f.t <= s * 1000 ? f : m), frames[0]).frame;
+
+type Scene = { status?: string; setup?: Partial<PageSetup>; until?: number; edit?: (f: Obj) => Obj; extra?: Obj[] };
+const N = 'ANNUNCIATOR_STATE_NOMINAL';
+const damaged = (f: Obj): Obj => ({
+  ...f,
+  actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { current: 46, max: 100 }, heart_rate: 131, hunger: { current: 31, max: 100 }, thirst: { current: 12, max: 100 } } },
+  vehicle: {
+    state: {
+      ...f.vehicle.state,
+      class_name: 'RSI_Constellation_Andromeda',
+      manufacturer: 'Roberts Space Industries',
+      health: 0.27,
+      shields: { level: 0.38, faces: [0.82, 0.41, 0, 0.18] },
+      power: { ...f.vehicle.state.power, shield_emitters: undefined, coolers: undefined },
+      annunciators: { pwr: N, wpn: N, thr: 'ANNUNCIATOR_STATE_MINOR_ON', shld: 'ANNUNCIATOR_STATE_MAJOR_ON', cool: 'ANNUNCIATOR_STATE_MINOR_ON', qdrv: 'ANNUNCIATOR_STATE_OFF', radr: N, prox: N, hit: 'ANNUNCIATOR_STATE_MAJOR_FLASHING', misl: 'ANNUNCIATOR_STATE_MAJOR_ON' },
+      flight: { ...f.vehicle.state.flight, instruments: { ...f.vehicle.state.flight.instruments, speed: 412, heading: 47, radar_altitude: 2380, vertical_speed_indicator: -38, g_meter: { current: 6.2, max: 9.1 }, hydrogen_fuel: 0.22, quantum_fuel: 0.07, boost: { engaged: true, reserves: 0.34, output: 1 } } },
+    },
+  },
+  weapons: { ...f.weapons, countermeasures: [{ type: 'COUNTERMEASURE_TYPE_DECOY', amount: 4 }, { type: 'COUNTERMEASURE_TYPE_NOISE' }] },
+});
+const idris = (f: Obj): Obj => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, crew_role: 'ACTOR_CREW_ROLE_CREW', seat_name: 'AEGS_Idris_Seat_Engineer_700000000009' } }, vehicle: { state: { ...f.vehicle.state, class_name: 'AEGS_Idris_P', manufacturer: 'Aegis Dynamics', shields: { level: 0.91, faces: [1, 0.86, 0.78, 1] }, flight: undefined } } });
+
+export const SCENES: Record<string, Scene> = {
+  flight: { until: 690 },
+  quantum: { until: 566 },
+  landed: { until: 470 },
+  foot: { until: 430 },
+  damaged: { until: 690, edit: damaged },
+  crew: { until: 690, edit: idris },
+  downed: { until: 716, edit: (f) => ({ ...f, actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { max: 100 } } }, vehicle: undefined, weapons: undefined, events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DOWNED' }] } }) },
+  dead: { until: 716, edit: (f) => ({ ...f, actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { max: 100 } } }, events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DEAD' }] } }) },
+  nogame: { status: 'waiting_for_game', until: 740 },
+  nogamefresh: { status: 'waiting_for_game' },
+  cfgoff: { status: 'waiting_for_game', setup: { cfgEnabled: false } },
+  passphrase: { status: 'passphrase_needed', setup: { gameRunning: true, error: 'Star Citizen refused the telemetry passphrase. In the game, open Options > Comms and check that a telemetry passphrase is shown; VOIDLOG.GG picks it up automatically.' } },
+  spawning: { status: 'connected', setup: { gameRunning: true } },
+};
+
+/** The real state and feed classes, driven by a scene instead of a game. */
+export function startScene(name: string, o: { play?: number } = {}) {
+  const scene = SCENES[name] ?? SCENES.flight;
+  const state = new TelemetryState();
+  const listeners = new Map<string, Set<(...a: any[]) => void>>();
+  const emit = (e: string, ...a: any[]) => listeners.get(e)?.forEach((f) => f(...a));
+  const source: FeedSource & { status: string } = {
+    status: scene.status ?? 'streaming',
+    state,
+    recentEvents: [],
+    on: (e, f) => (listeners.get(e) ?? listeners.set(e, new Set()).get(e)!).add(f),
+    off: (e, f) => listeners.get(e)?.delete(f),
+  };
+  let clock = Date.now();
+  const feed = new TelemetryPageFeed({
+    source,
+    now: () => (o.play ? Date.now() : clock),
+    channel: () => 'LIVE',
+    setup: () => ({ gameRunning: source.status === 'streaming', cfgEnabled: true, error: null, ...scene.setup }),
+  });
+  const apply = (f: Obj, now: number) => {
+    for (const e of state.applyFrame(f, now)) {
+      source.recentEvents.unshift(e);
+      emit('event', e);
+    }
+    emit('frame', f);
+  };
+  // Run the recording up to the moment of the scene on a made-up clock that ends now.
+  const until = (scene.until ?? 0) * 1000;
+  if (scene.until) {
+    const t0 = Date.now() - until;
+    let lastSample = 0;
+    let prev: Obj | null = null;
+    for (const { t, frame } of frames) {
+      if (t > until) break;
+      // The fixture is thinned; hold each frame so sections do not go stale in between.
+      if (prev) for (let h = lastSample + 1000; h < t; h += 1000) apply({ ...prev, events: undefined }, (clock = t0 + h)), feed.sample(clock), (lastSample = h);
+      apply(frame, (clock = t0 + t));
+      prev = frame;
+    }
+    clock = Date.now();
+    if (source.status === 'streaming') {
+      const last = at(scene.until);
+      apply(scene.edit ? scene.edit(last) : { ...last, events: undefined }, clock);
+      feed.sample(clock);
+      if (scene.edit) apply({ ...scene.edit(last), events: undefined }, clock);
+    } else state.reset();
+  }
+  if (o.play) {
+    // Continuous playback at the game's rate, for the CPU measurement: the flight part, over and over.
+    const loop = frames.filter((f) => f.t > 457_000 && f.t < 716_000);
+    let i = 0;
+    let n = 0;
+    setInterval(() => {
+      const f = loop[i % loop.length].frame;
+      const ins = f.vehicle.state.flight.instruments;
+      n++;
+      apply({ ...f, events: undefined, actor: { ...f.actor, vitals: { ...f.actor.vitals, heart_rate: 64 + 4 * Math.sin(n / 30) } }, vehicle: { state: { ...f.vehicle.state, flight: { ...f.vehicle.state.flight, instruments: { ...ins, speed: (ins.speed ?? 0) + Math.sin(n / 9) * 12, heading: (n * 0.6) % 360, vertical_speed_indicator: 20 * Math.sin(n / 40) } } } } }, Date.now());
+      if (n % 12 === 0) i++;
+    }, 1000 / o.play);
+  }
+  return { feed, source };
+}

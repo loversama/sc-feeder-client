@@ -1,0 +1,42 @@
+<script setup lang="ts">
+/** Places widgets on the grid and stretches the rows so the layout fills the space it is given. */
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { WIDGETS } from '../widgets/registry';
+import { rowCount, rowHeight, SIZES, sizeClass, type LayoutItem, type SizeClass } from '../layout/grid';
+
+const props = defineProps<{ layout: (size: SizeClass) => LayoutItem[] }>();
+
+const GAP = 8;
+const host = ref<HTMLElement | null>(null);
+const box = ref({ w: 0, h: 0 });
+let ro: ResizeObserver | undefined;
+const measure = () => host.value && (box.value = { w: host.value.clientWidth, h: host.value.clientHeight });
+onMounted(() => {
+  measure();
+  ro = new ResizeObserver(measure);
+  if (host.value) ro.observe(host.value);
+});
+onBeforeUnmount(() => ro?.disconnect());
+
+const size = computed(() => sizeClass(box.value.w));
+const items = computed(() => (box.value.w ? props.layout(size.value).filter((i) => WIDGETS[i.id]) : []));
+const row = computed(() => rowHeight(rowCount(items.value), box.value.h, GAP, SIZES[size.value].minRow));
+const style = computed(() => ({ gridTemplateColumns: `repeat(${SIZES[size.value].cols}, minmax(0, 1fr))`, gridAutoRows: `${row.value}px`, gap: `${GAP}px` }));
+const place = (i: LayoutItem) => ({ gridColumn: `${i.x + 1} / span ${i.w}`, gridRow: `${i.y + 1} / span ${i.h}` });
+</script>
+
+<template>
+  <div ref="host" class="wg-host">
+    <div class="wg" :style="style">
+      <div v-for="i in items" :key="i.id" class="wg-i" :style="place(i)"><component :is="WIDGETS[i.id]" /></div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+/* scrollbar-gutter would waste space when the layout fits, which is the normal case */
+.wg-host { flex: 1; min-height: 0; min-width: 0; overflow: hidden auto; }
+.wg { display: grid; }
+/* Each widget paints on its own: a change in one never repaints the others. */
+.wg-i { min-width: 0; min-height: 0; contain: layout paint style; }
+</style>

@@ -678,3 +678,31 @@ contextBridge.exposeInMainWorld('voidlogControl', {
     return () => ipcRenderer.removeListener('game-control:event', listener);
   },
 });
+
+// --- Native Telemetry page (main content window + its pop-out). The main process checks the sender. ---
+contextBridge.exposeInMainWorld('voidlogTelemetry', {
+  get: () => ipcRenderer.invoke('telemetry-page:get'),
+  /** visible=false pauses the updates; they resume with a full one. */
+  subscribe: (visible: boolean) => ipcRenderer.send('telemetry-page:subscribe', visible === true),
+  unsubscribe: () => ipcRenderer.send('telemetry-page:unsubscribe'),
+  onFrame: (cb: (f: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, f: unknown) => cb(f);
+    ipcRenderer.on('telemetry-page:frame', l);
+    return () => ipcRenderer.removeListener('telemetry-page:frame', l);
+  },
+  people: () => ipcRenderer.invoke('telemetry-page:people'),
+  watch: (person: unknown) => ipcRenderer.invoke('telemetry-page:watch', person),
+  onPerson: (cb: (f: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, f: unknown) => cb(f);
+    ipcRenderer.on('telemetry-page:person', l);
+    return () => ipcRenderer.removeListener('telemetry-page:person', l);
+  },
+  popout: () => ipcRenderer.invoke('telemetry-page:popout'),
+  popoutState: () => ipcRenderer.invoke('telemetry-page:popout-state'),
+  setOnTop: (on: boolean) => ipcRenderer.invoke('telemetry-page:on-top', on === true),
+  onPopoutChanged: (cb: (open: boolean) => void) => {
+    const l = (_e: IpcRendererEvent, open: boolean) => cb(open);
+    ipcRenderer.on('telemetry-page:popout-changed', l);
+    return () => ipcRenderer.removeListener('telemetry-page:popout-changed', l);
+  },
+});

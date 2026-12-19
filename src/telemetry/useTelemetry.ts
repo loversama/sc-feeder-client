@@ -1,0 +1,150 @@
+/**
+ * Data behind the Telemetry page: the local stream over IPC, or another player's board from the server.
+ * Widgets read it with `useTelemetry()`; they never talk to IPC themselves.
+ */
+import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
+import { buildRow, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
+import type { PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
+
+export const SELF = 'self';
+
+/** What the page as a whole should show. */
+export type PageState =
+  | 'loading' // first answer not in yet (a few ms)
+  | 'live'
+  | 'off' // telemetry switched off in our settings
+  | 'no-game' // Star Citizen is not running
+  | 'game-off' // running, but its telemetry server does not answer
+  | 'passphrase'
+  | 'spawning' // connected, character not in the world yet
+  | 'person-waiting'
+  | 'person-gone'
+  | 'person-denied'
+  | 'person-offline';
+
+export type TelemetryCtx = {
+  row: ComputedRef<Row>;
+  ship: ComputedRef<Ship | null>;
+  events: ComputedRef<BoardEvent[]>;
+  trend: Ref<TrendSample[]>;
+  /** Ticks with the data, at least once a second. */
+  now: Ref<number>;
+  own: ComputedRef<boolean>;
+  state: ComputedRef<PageState>;
+  frame: ShallowRef<TelemetryPageFrame | null>;
+  person: Ref<TelemetryPerson | null>;
+  openPerson: (p: TelemetryPerson | null) => void;
+};
+
+const KEY: InjectionKey<TelemetryCtx> = Symbol('telemetry');
+
+export const useTelemetry = (): TelemetryCtx => {
+  const ctx = inject(KEY);
+  if (!ctx) throw new Error('useTelemetry() needs a Telemetry page around it');
+  return ctx;
+};
+
+/** `active`: the page is the section on screen. Updates stop while it is not, or while the window is hidden. */
+export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
+  const api = window.voidlogTelemetry;
+  const frame = shallowRef<TelemetryPageFrame | null>(null);
+  const ownEvents = shallowRef<BoardEvent[]>([]);
+  const ownTrend = shallowRef<TrendSample[]>([]);
+  const person = shallowRef<TelemetryPerson | null>(null);
+  const personFrame = shallowRef<PersonFrame | null>(null);
+  const personTrend = shallowRef<TrendSample[]>([]);
+  const now = ref(Date.now());
+
+  const take = (f: TelemetryPageFrame | null) => {
+    if (!f) return;
+    frame.value = f;
+    if (f.events) ownEvents.value = f.events.map((e) => ({ ...e, userId: SELF }));
+    if (f.trend) ownTrend.value = f.trend;
+    now.value = f.at;
+  };
+
+  const own = computed(() => !person.value);
+
+  const row = computed<Row>(() => {
+    const pf = personFrame.value;
+    if (person.value) {
+      const live = pf?.ok ? pf.live : { userId: person.value.userId, username: person.value.username, clientId: '', snapshot: {}, capturedAt: '', receivedAt: person.value.receivedAt || new Date(0).toISOString() };
+      return buildRow(live, { now: now.value, events: events.value });
+    }
+    const f = frame.value;
+    const at = new Date(f?.lastFrameAt || 0).toISOString();
+    return buildRow(
+      { userId: SELF, username: 'You', clientId: '', snapshot: f?.snapshot ?? {}, capturedAt: at, receivedAt: at, fps: f?.fps, channel: f?.channel },
+      { now: now.value, events: ownEvents.value, showBalance: true },
+    );
+  });
+  const events = computed<BoardEvent[]>(() => {
+    if (!person.value) return ownEvents.value;
+    const pf = personFrame.value;
+    return pf?.ok ? pf.events.map((e) => ({ ...e, userId: person.value!.userId })) : [];
+  });
+
+  const state = computed<PageState>(() => {
+    if (person.value) {
+      const pf = personFrame.value;
+      if (!pf) return 'person-waiting';
+      if (pf.ok) return 'live';
+      return pf.reason === 'not-live' ? 'person-gone' : pf.reason === 'offline' ? 'person-offline' : 'person-denied';
+    }
+    const f = frame.value;
+    if (!f) return 'loading';
+    if (f.status === 'disabled') return 'off';
+    if (f.status === 'passphrase_needed') return 'passphrase';
+    if (f.status === 'streaming' && Object.keys(f.snapshot).length) return 'live';
+    if (f.status === 'streaming' || f.status === 'connected') return 'spawning';
+    return f.setup.gameRunning ? 'game-off' : 'no-game';
+  });
+
+  const openPerson = (p: TelemetryPerson | null) => {
+    if (p?.userId === person.value?.userId && p?.org === person.value?.org) return;
+    person.value = p;
+    personFrame.value = null;
+    personTrend.value = [];
+    void api?.watch(p ? { ...p } : null);
+  };
+
+  const takePerson = (f: PersonFrame) => {
+    if (!person.value || f.person?.userId !== person.value.userId) return;
+    // A missed poll keeps the last picture; the header shows its age.
+    if (!f.ok && f.reason === 'offline' && personFrame.value?.ok) return;
+    personFrame.value = f;
+    now.value = Date.now();
+    if (!f.ok) return;
+    const r = buildRow(f.live, { now: now.value, events: [] });
+    personTrend.value = [...personTrend.value.slice(-299), [Math.round(now.value / 1000), r.ship?.speed ?? null, r.ship?.hull ?? null, r.ship?.shields ?? null, r.health, r.heartRate || null, r.ship?.altitude ?? null]];
+  };
+
+  // --- only while someone is looking ---------------------------------------------------------------
+  const shown = ref(document.visibilityState === 'visible');
+  const onVisible = () => (shown.value = document.visibilityState === 'visible');
+  const looking = computed(() => active.value && shown.value);
+  watch(looking, (on) => api?.subscribe(on), { immediate: true });
+  watch(looking, (on) => person.value && void api?.watch(on ? { ...person.value } : null));
+
+  const offs: Array<(() => void) | undefined> = [];
+  let clock: ReturnType<typeof setInterval> | undefined;
+  onMounted(() => {
+    document.addEventListener('visibilitychange', onVisible);
+    offs.push(api?.onFrame(take), api?.onPerson(takePerson));
+    void api?.get().then(take).catch(() => {});
+    // Ages ("12s ago") keep moving between updates.
+    clock = setInterval(() => looking.value && Date.now() - now.value >= 900 && (now.value = Date.now()), 1000);
+  });
+  onBeforeUnmount(() => {
+    document.removeEventListener('visibilitychange', onVisible);
+    offs.forEach((f) => f?.());
+    clearInterval(clock);
+    api?.unsubscribe();
+    if (person.value) void api?.watch(null);
+  });
+
+  const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
+  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, now, own, state, frame, person, openPerson };
+  provide(KEY, ctx);
+  return ctx;
+}
