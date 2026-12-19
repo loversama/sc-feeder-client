@@ -32,6 +32,8 @@ let cfgEnabled: boolean | null = null;
 const wired = new Set<number>();
 /** Player to open as soon as the main window's page asks (it may still be loading). null = nobody, or your own. */
 let pending: TelemetryPerson | null = null;
+/** Pages that have asked: from then on they are told directly. */
+const listening = new Set<number>();
 
 function trusted(e: IpcMainInvokeEvent | IpcMainEvent, withFeed = false): boolean {
   const windows = [getWebContentWindow(), popout, withFeed ? getMainWindow() : null];
@@ -95,6 +97,17 @@ function asPerson(x: unknown): TelemetryPerson | null {
   return { userId: p.userId.slice(0, 64), org: p.org.slice(0, 32), username: String(p.username ?? '').slice(0, 64), ship: '', receivedAt: '' };
 }
 
+/** Open the page in the main window on your own telemetry (null) or a player's. */
+export function openTelemetry(person: TelemetryPerson | null): boolean {
+  pending = null;
+  const ok = openMainView('telemetry');
+  const w = getWebContentWindow();
+  if (!ok || !w || w.isDestroyed()) return false;
+  if (listening.has(w.webContents.id)) w.webContents.send('telemetry-page:show', person);
+  else pending = person;
+  return true;
+}
+
 /** The feed window shows a live dot on its Telemetry button. */
 function tellFeed(status: string): void {
   const w = getMainWindow();
@@ -110,6 +123,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
     const drop = () => {
       feed?.unsubscribe(id);
       people?.unwatch(id);
+      listening.delete(id);
       if (!feed?.running) unwatchGame('telemetry-page');
     };
     wc.on('did-start-navigation', (d: any) => d?.isMainFrame !== false && d?.isSameDocument !== true && drop());
@@ -144,16 +158,22 @@ export function registerTelemetryPageIpc(): void {
   handle('telemetry-page:people', () => getPeople().list(), true);
   /** From the feed: your own telemetry (null) or a player's. */
   handle('telemetry-page:open', (_e, p: unknown) => {
-    pending = asPerson(p);
-    const ok = openMainView('telemetry');
-    const w = getWebContentWindow();
-    if (ok && w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', pending);
-    return ok;
+    return openTelemetry(asPerson(p));
   }, true);
-  handle('telemetry-page:take-pending', () => {
+  handle('telemetry-page:take-pending', (e) => {
+    listening.add(wire(e));
     const p = pending;
     pending = null;
     return p;
+  });
+  // Another account sees other people: forget the list and stop watching.
+  let account = getAuthStatus().userId;
+  ipcMain.on('auth-status-changed-internal', () => {
+    const now = getAuthStatus().userId;
+    if (now === account) return;
+    account = now;
+    people?.reset();
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
 

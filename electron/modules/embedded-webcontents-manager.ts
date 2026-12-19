@@ -1,3 +1,4 @@
+import { pageMayHaveSignIn, signInAllowedFor } from './site-guard';
 import { WebContentsView, session, BrowserWindow, app } from 'electron';
 import path from 'node:path';
 import * as logger from './logger';
@@ -22,14 +23,6 @@ export class EmbeddedWebContentsManager {
     private sessionPartition: string = 'persist:embedded-webcontent';
     private webAppBaseUrl: string;
     
-    // Trusted domains for authentication (same as external windows)
-    private trustedDomains = [
-        'killfeed.sinfulshadows.com',
-        'server-killfeed.sinfulshadows.com',
-        'voidlog.gg',
-        'localhost'
-    ];
-
     constructor() {
         
         // Determine base URL based on environment - default to production
@@ -241,8 +234,7 @@ export class EmbeddedWebContentsManager {
                 
                 if (currentTokens?.accessToken) {
                     const url = details.url;
-                    const isApiRequest = url.includes('/api/') || 
-                                        this.trustedDomains.some(domain => url.includes(domain));
+                    const isApiRequest = signInAllowedFor(url);
 
                     if (isApiRequest && !details.requestHeaders['Authorization']) {
                         details.requestHeaders['Authorization'] = `Bearer ${currentTokens.accessToken}`;
@@ -311,7 +303,7 @@ export class EmbeddedWebContentsManager {
 
     private sendAuthenticationData(): void {
         const currentTokens = getCurrentAuthTokens();
-        if (this.webContentView && currentTokens) {
+        if (this.webContentView && currentTokens && pageMayHaveSignIn(this.webContentView.webContents)) {
             this.webContentView.webContents.send('auth-data-updated', {
                 accessToken: currentTokens.accessToken,
                 refreshToken: currentTokens.refreshToken,

@@ -9,6 +9,7 @@ import {
 import { getMainWindow, getWebContentWindow } from './modules/window-manager';
 import { getMainViewState, getSiteContents, openMainView, registerMainViewIpc } from './modules/main-view';
 import { isMainSection, type MainSection } from '../shared/main-view';
+import { pageMayHaveSignIn, senderIsOwnPage, senderMayHaveSignIn } from './modules/site-guard';
 
 const MODULE_NAME = 'EnhancedIPCHandlers';
 
@@ -18,7 +19,8 @@ export function registerEnhancedIPCHandlers(): void {
     // --- Authentication Handlers ---
 
     // Get authentication data (simplified from complex webview chain)
-    ipcMain.handle('enhanced-auth:get-data', async () => {
+    ipcMain.handle('enhanced-auth:get-data', async (event) => {
+        if (!senderMayHaveSignIn(event)) return { accessToken: null, refreshToken: null, user: null, isAuthenticated: false };
         try {
             const currentTokens = getCurrentAuthTokens();
             const authStatus = getAuthStatus();
@@ -49,11 +51,12 @@ export function registerEnhancedIPCHandlers(): void {
     });
 
     // Update tokens from web content (simplified)
-    ipcMain.handle('enhanced-auth:update-tokens', async (_, tokens: {
+    ipcMain.handle('enhanced-auth:update-tokens', async (event, tokens: {
         accessToken: string;
         refreshToken: string;
         user?: any;
     }) => {
+        if (!senderMayHaveSignIn(event)) return false;
         try {
             logger.info(MODULE_NAME, 'Updating tokens from web content');
             
@@ -85,7 +88,8 @@ export function registerEnhancedIPCHandlers(): void {
     });
 
     // Token refresh
-    ipcMain.handle('enhanced-auth:refresh', async () => {
+    ipcMain.handle('enhanced-auth:refresh', async (event) => {
+        if (!senderMayHaveSignIn(event)) return false;
         try {
             logger.info(MODULE_NAME, 'Refreshing authentication tokens');
             
@@ -230,6 +234,7 @@ export function registerEnhancedIPCHandlers(): void {
 
     // Update authentication tokens in WebContentsView
     ipcMain.handle('web-content:update-auth-tokens', async (event, tokens: { accessToken?: string; refreshToken?: string; user?: any }) => {
+        if (!senderMayHaveSignIn(event)) return { success: false, error: 'Not allowed from this page' };
         try {
             logger.info(MODULE_NAME, 'Updating auth tokens in WebContentsView');
             
@@ -459,6 +464,7 @@ export function registerEnhancedIPCHandlers(): void {
 
     // Execute JavaScript in WebContentsView
     ipcMain.handle('enhanced-webcontents:execute-js', async (event, jsCode: string) => {
+        if (!senderIsOwnPage(event)) return { success: false, error: 'Not allowed from this page' };
         try {
             const contents = getSiteContents();
             if (contents) {
@@ -571,7 +577,7 @@ async function broadcastAuthUpdate(authData: {
     try {
         // Broadcast to all BrowserWindows
         BrowserWindow.getAllWindows().forEach(window => {
-            if (window.webContents && !window.webContents.isDestroyed()) {
+            if (window.webContents && pageMayHaveSignIn(window.webContents)) {
                 window.webContents.send('auth-data-updated', authData);
             }
         });

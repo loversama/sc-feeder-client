@@ -7,7 +7,8 @@ let users = 0;
 let timer: ReturnType<typeof setInterval> | undefined;
 
 async function refresh(): Promise<void> {
-  if (document.visibilityState !== 'visible') return;
+  // Only while names are really on screen: not minimised, and not behind the Controls tab.
+  if (document.visibilityState !== 'visible' || !document.querySelector<HTMLElement>('.kill-feed-container')?.offsetParent) return;
   const list = (await window.voidlogTelemetry?.people().catch(() => [])) ?? [];
   byName.value = new Map(list.map((p) => [p.username.toLowerCase(), p]));
 }

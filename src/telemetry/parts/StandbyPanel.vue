@@ -36,6 +36,8 @@ const info = computed<Info>(() => {
   switch (state.value) {
     case 'loading':
       return { title: '', text: '' };
+    case 'broken':
+      return { title: 'Telemetry did not start', text: 'Restart VOIDLOG.GG. If it happens again, the log file in Settings says why.' };
     case 'off':
       return { title: 'Telemetry is switched off', text: 'Turn it on and this page fills in as soon as you are in the game.', action: { label: 'Turn it on', run: turnOn } };
     case 'no-game':

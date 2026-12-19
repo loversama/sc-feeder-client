@@ -8,6 +8,7 @@ import { isQuitting } from './app-lifecycle'; // Import the flag
 import { KillEvent } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 import { attachTitlebarToWindow } from "custom-electron-titlebar/main"; // Import for custom title bar
+import { isSite, openInBrowser, pageMayHaveSignIn, signInAllowedFor } from './site-guard';
 import { webContentsViewAuth } from './webcontents-view-auth'; // Import WebContentsView authentication
 import * as AuthManager from './auth-manager'; // Import AuthManager
 const MODULE_NAME = 'WindowManager'; // Define module name for logger
@@ -215,7 +216,7 @@ class WindowManager {
         const isDevelopment = process.env.NODE_ENV === 'development';
         this.webAppUrl = isDevelopment
             ? 'http://localhost:3001'
-            : 'https://killfeed.sinfulshadows.com';
+            : 'https://voidlog.gg';
     }
 
     // Method to send auth tokens to web content window
@@ -373,6 +374,11 @@ class WindowManager {
         title?: string,
         enableAuth?: boolean 
     } = {}): Promise<BrowserWindow | null> {
+        // Only the website gets a window of ours; any other address belongs in the player's browser.
+        if (!isSite(url)) {
+            openInBrowser(url);
+            return null;
+        }
         try {
             const { width = 1200, height = 800, title = 'External Website', enableAuth = true } = options;
             
@@ -421,6 +427,7 @@ class WindowManager {
                     
                     // Send tokens to the webview via IPC once loaded
                     externalWindow.webContents.once('dom-ready', () => {
+                        if (!pageMayHaveSignIn(externalWindow.webContents)) return;
                         logger.info(MODULE_NAME, 'DOM ready, sending auth tokens via IPC');
                         externalWindow.webContents.send('auth-tokens-updated', {
                             accessToken: currentTokens.accessToken,
@@ -500,17 +507,8 @@ class WindowManager {
             const urlObj = new URL(url);
             const domain = urlObj.hostname;
             
-            // Only set cookies for trusted domains (our server domains)
-            const trustedDomains = [
-                'killfeed.sinfulshadows.com',
-                'server-killfeed.sinfulshadows.com',
-                'voidlog.gg',
-                'localhost' // For development
-            ];
-            
-            const isTrustedDomain = trustedDomains.some(trusted => 
-                domain === trusted || domain.endsWith(`.${trusted}`)
-            );
+            // Only our own website and API
+            const isTrustedDomain = signInAllowedFor(urlObj.href);
             
             if (!isTrustedDomain) {
                 logger.debug(MODULE_NAME, `Skipping cookie injection for untrusted domain: ${domain}`);

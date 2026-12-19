@@ -1,4 +1,5 @@
 import { ipcRenderer, contextBridge } from 'electron';
+import { mayCarrySignIn } from '../shared/site-scope';
 
 const MODULE_NAME = 'WebContentsViewPreload';
 console.log(`${MODULE_NAME}: Enhanced WebContentsView preload script loaded`);
@@ -87,7 +88,7 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // Listen for auth updates from main process
     onAuthUpdate: (callback: (authData: any) => void): (() => void) => {
         const listener = (_: any, authData: any) => {
-            console.log(`${MODULE_NAME}: Received auth update:`, authData);
+            console.log(`${MODULE_NAME}: Received auth update`);
             callback(authData);
         };
         ipcRenderer.on('auth-data-updated', listener);
@@ -104,10 +105,7 @@ window.fetch = async function(input: RequestInfo | URL, init?: RequestInit) {
     const url = request.url;
     
     // Check if this is an API request that needs authentication
-    const isApiRequest = url.includes('/api/') || 
-                        url.includes('localhost') || 
-                        url.includes('voidlog.gg') || 
-                        url.includes('killfeed.sinfulshadows.com');
+    const isApiRequest = mayCarrySignIn(new URL(url, window.location.href).href);
 
     if (isApiRequest) {
         try {
@@ -130,10 +128,7 @@ const originalXHROpen = XMLHttpRequest.prototype.open;
 XMLHttpRequest.prototype.open = function(method: string, url: string | URL, ...args: any[]) {
     this.addEventListener('loadstart', async () => {
         const urlStr = url.toString();
-        const isApiRequest = urlStr.includes('/api/') || 
-                            urlStr.includes('localhost') || 
-                            urlStr.includes('voidlog.gg') || 
-                            urlStr.includes('killfeed.sinfulshadows.com');
+        const isApiRequest = mayCarrySignIn(new URL(urlStr, window.location.href).href);
 
         if (isApiRequest) {
             try {
@@ -185,7 +180,7 @@ document.addEventListener('DOMContentLoaded', async () => {
 
 // Listen for auth updates from main process
 (window as any).electronAPI.onAuthUpdate((authData: any) => {
-    console.log(`${MODULE_NAME}: Received auth update:`, authData);
+    console.log(`${MODULE_NAME}: Received auth update`);
     
     if (authData.isAuthenticated) {
         // Store user data (non-sensitive) for web app compatibility

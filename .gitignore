@@ -137,3 +137,4 @@ test/bodycam/.out/
 test/settings-inputs/.out/
 test/telemetry-page/.out/
 scripts/telemetry-preview/.out/
+test/site-scope/.out/

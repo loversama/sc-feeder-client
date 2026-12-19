@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 // Import necessary window functions
 import { createMainWindow, createSettingsWindow, getMainWindow, getIconPath, createLoginWindow } from './window-manager';
 import { openMainView } from './main-view';
+import { openTelemetry } from './telemetry/page-ipc';
 import type { MainSection } from '../../shared/main-view';
 import { setIsQuitting } from './app-lifecycle';
 import { hasActiveAuthSession, getAuthStatus } from './auth-manager';
@@ -225,7 +226,7 @@ function buildTrayMenuTemplate() {
         { type: 'separator' },
         {
             label: 'Telemetry',
-            click: () => navigateWebContentWindow('telemetry'),
+            click: () => openTelemetry(null),
         },
         {
             label: 'Profile',
