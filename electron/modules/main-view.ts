@@ -288,6 +288,8 @@ async function dropOurRefreshCookie(): Promise<void> {
 }
 
 async function setCookies(): Promise<void> {
+  // First, and also with no access token yet: an old cookie must be gone before the site's first request.
+  await dropOurRefreshCookie().catch(() => {});
   const t = getCurrentAuthTokens();
   if (!t?.accessToken) return;
   const { origin, protocol } = new URL(siteUrl());
@@ -295,7 +297,6 @@ async function setCookies(): Promise<void> {
   const put = (name: string, value: string, seconds: number) => jar.set({ url: origin, name, value, expirationDate: Date.now() / 1000 + seconds, httpOnly: false, secure: protocol === 'https:' });
   try {
     await put('access_token', t.accessToken, 15 * 60);
-    await dropOurRefreshCookie();
     if (t.user) await put('user_data', JSON.stringify(t.user), 24 * 3600);
   } catch (err) {
     logger.warn(MODULE_NAME, `Could not hand the sign-in to the website view: ${err}`);
