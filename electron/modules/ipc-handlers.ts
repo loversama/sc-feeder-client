@@ -1,3 +1,4 @@
+import { isWebLink } from '../../shared/site-scope';
 import { ipcMain, dialog, BrowserWindow, app, shell } from 'electron'; // Import app and shell
 import path from 'node:path';
 import fs from 'node:fs';
@@ -760,6 +761,7 @@ ipcMain.handle('auth:show-login', () => {
     ipcMain.handle('open-external', async (_event, url: string) => {
       logger.info(MODULE_NAME, `Received 'open-external' request for URL: ${url}`);
       try {
+        if (!isWebLink(url)) throw new Error('Only web links can be opened');
         await shell.openExternal(url);
         logger.info(MODULE_NAME, `Successfully opened external URL: ${url}`);
       } catch (error) {

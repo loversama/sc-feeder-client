@@ -8,6 +8,7 @@ import {
 } from './modules/embedded-webcontents-manager';
 import { getMainWindow, getPreloadPath, createWebContentWindow } from './modules/window-manager';
 import { getLastLoggedInUser } from './modules/config-manager';
+import { limitPermissions, pageMayHaveSignIn, senderIsOwnPage, senderMayHaveSignIn, signInAllowedFor } from './modules/site-guard';
 
 const MODULE_NAME = 'EnhancedIPCHandlers';
 
@@ -17,7 +18,8 @@ export function registerEnhancedIPCHandlers(): void {
     // --- Authentication Handlers ---
 
     // Get authentication data (simplified from complex webview chain)
-    ipcMain.handle('enhanced-auth:get-data', async () => {
+    ipcMain.handle('enhanced-auth:get-data', async (event) => {
+        if (!senderMayHaveSignIn(event)) return { accessToken: null, refreshToken: null, user: null, isAuthenticated: false };
         try {
             const currentTokens = getCurrentAuthTokens();
             const authStatus = getAuthStatus();
@@ -48,11 +50,12 @@ export function registerEnhancedIPCHandlers(): void {
     });
 
     // Update tokens from web content (simplified)
-    ipcMain.handle('enhanced-auth:update-tokens', async (_, tokens: {
+    ipcMain.handle('enhanced-auth:update-tokens', async (event, tokens: {
         accessToken: string;
         refreshToken: string;
         user?: any;
     }) => {
+        if (!senderMayHaveSignIn(event)) return false;
         try {
             logger.info(MODULE_NAME, 'Updating tokens from web content');
             
@@ -84,7 +87,8 @@ export function registerEnhancedIPCHandlers(): void {
     });
 
     // Token refresh
-    ipcMain.handle('enhanced-auth:refresh', async () => {
+    ipcMain.handle('enhanced-auth:refresh', async (event) => {
+        if (!senderMayHaveSignIn(event)) return false;
         try {
             logger.info(MODULE_NAME, 'Refreshing authentication tokens');
             
@@ -585,6 +589,7 @@ export function registerEnhancedIPCHandlers(): void {
 
     // Update authentication tokens in WebContentsView
     ipcMain.handle('web-content:update-auth-tokens', async (event, tokens: { accessToken?: string; refreshToken?: string; user?: any }) => {
+        if (!senderMayHaveSignIn(event)) return { success: false, error: 'Not allowed from this page' };
         try {
             logger.info(MODULE_NAME, 'Updating auth tokens in WebContentsView');
             
@@ -605,7 +610,7 @@ export function registerEnhancedIPCHandlers(): void {
             
             // Update any existing WebContentsViews
             windowWebContentsViews.forEach((view, windowId) => {
-                if (view && view.webContents && !view.webContents.isDestroyed()) {
+                if (view && view.webContents && pageMayHaveSignIn(view.webContents)) {
                     view.webContents.send('auth-data-updated', tokens);
                 }
             });
@@ -818,6 +823,7 @@ export function registerEnhancedIPCHandlers(): void {
 
     // Execute JavaScript in WebContentsView
     ipcMain.handle('enhanced-webcontents:execute-js', async (event, jsCode: string) => {
+        if (!senderIsOwnPage(event)) return { success: false, error: 'Not allowed from this page' };
         try {
             const senderWindow = BrowserWindow.fromWebContents(event.sender);
             if (!senderWindow) {
@@ -1057,7 +1063,7 @@ async function broadcastAuthUpdate(authData: {
     try {
         // Broadcast to all BrowserWindows
         BrowserWindow.getAllWindows().forEach(window => {
-            if (window.webContents && !window.webContents.isDestroyed()) {
+            if (window.webContents && pageMayHaveSignIn(window.webContents)) {
                 window.webContents.send('auth-data-updated', authData);
             }
         });
@@ -1341,13 +1347,9 @@ async function createWebContentsViewForWindow(targetWindow: BrowserWindow, secti
 // Helper function to setup authentication for a WebContentsView session
 async function setupAuthenticationForSession(webContentSession: Electron.Session): Promise<void> {
     try {
-        const trustedDomains = [
-            'killfeed.sinfulshadows.com',
-            'server-killfeed.sinfulshadows.com',
-            'voidlog.gg',
-            'localhost'
-        ];
         
+        limitPermissions(webContentSession);
+
         // Set up request interception
         webContentSession.webRequest.onBeforeSendHeaders((details, callback) => {
             const currentTokens = getCurrentAuthTokens();
@@ -1355,20 +1357,8 @@ async function setupAuthenticationForSession(webContentSession: Electron.Session
             if (currentTokens?.accessToken) {
                 const url = details.url;
                 
-                // Only add auth headers to API requests, not static assets
-                const isApiRequest = url.includes('/api/') && !url.includes('/_nuxt/');
-                
-                // Also add auth for specific trusted domain requests (but not static assets)
-                const isTrustedDomainRequest = trustedDomains.some(domain => {
-                    try {
-                        const urlObj = new URL(url);
-                        return urlObj.hostname === domain || urlObj.hostname.endsWith('.' + domain);
-                    } catch {
-                        return false;
-                    }
-                }) && !url.includes('/_nuxt/') && !url.includes('/node_modules/');
-
-                if ((isApiRequest || isTrustedDomainRequest) && !details.requestHeaders['Authorization']) {
+                // Only to our own website and API, and not for static assets
+                if (signInAllowedFor(url) && !url.includes('/_nuxt/') && !details.requestHeaders['Authorization']) {
                     details.requestHeaders['Authorization'] = `Bearer ${currentTokens.accessToken}`;
                     logger.debug(MODULE_NAME, `Added Authorization header to: ${url}`);
                 }
@@ -1440,7 +1430,7 @@ async function injectAuthenticationCookies(webContentSession: Electron.Session):
 function injectNavbarHidingCSS(webContentView: WebContentsView): void {
     // Send authentication data
     const currentTokens = getCurrentAuthTokens();
-    if (currentTokens) {
+    if (currentTokens && pageMayHaveSignIn(webContentView.webContents)) {
         webContentView.webContents.send('auth-data-updated', {
             accessToken: currentTokens.accessToken,
             refreshToken: currentTokens.refreshToken,
