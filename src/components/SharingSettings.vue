@@ -88,7 +88,7 @@ async function stopAll() {
 <template>
   <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
     <h3 class="text-lg font-semibold text-theme-text-white">Sharing</h3>
-    <p class="text-gray-400 text-sm mt-1">Only you and VOIDLOG admins can see these, unless you share them with an org or your party. Sharing starts when you tick a box, not with what happened before.</p>
+    <p class="text-gray-400 text-sm mt-1">Only you and VOIDLOG admins can see these, unless you share them with an org or your party. Sharing starts when you tick a box, not with what happened before. If you leave an org, sharing with it ends, and stays off if you come back.</p>
     <p v-if="problem" class="text-sm mt-4 text-gray-300">{{ problem }} <button class="underline" @click="load">Try again</button></p>
     <template v-else-if="sharing">
       <div class="scroll">
@@ -108,7 +108,7 @@ async function stopAll() {
         </table>
       </div>
       <p v-if="!sendsTelemetry" class="note">Live telemetry is turned off under Telemetry & Overlay, so nobody receives it from this PC whatever is ticked here.</p>
-      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later.' : 'Orgs you join later get nothing until you tick them.' }} Only verified members see what you share.</p>
+      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later.' : 'Orgs you join later get nothing until you tick them.' }} Only verified members of an org see what you share with it. “My party” means anyone in the party you are in, and anyone with the invite code can join it.</p>
       <p v-if="!sharing.availableOrgs.length" class="note">To share with an org, verify your RSI handle on voidlog.gg and be a member of the org.</p>
       <el-button class="mt-4" size="small" :disabled="busy || !sharesAnything" @click="stopAll">Stop sharing everything</el-button>
     </template>
