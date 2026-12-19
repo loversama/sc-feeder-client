@@ -18,6 +18,7 @@ import { getAuthStatus } from '../auth-manager';
 import { getServerLink } from '../server-connection';
 import { isGameRunning, onGamePoll, syncOverlayFeature } from '../telemetry/overlay-window';
 import { PartyOverlayFeed, type PartyOverlayState } from './party-overlay-feed';
+import { checkOverlay, checkSoon, type OverlayCheck } from './overlay-check';
 import { partyOverlayBounds, pickDisplay, type PartyOverlaySettings } from './party-overlay-settings';
 import { WAITING_CARD_MS } from '../../../shared/overlay/overlay-sections';
 
@@ -32,6 +33,11 @@ let registeredSwitchHotkey: string | null = null;
 let contentHeight = 0;
 let lastState: PartyOverlayState | null = null;
 let displayListener = false;
+/** "Show test overlay" is on until then; real data waits meanwhile. */
+let testUntil = 0;
+let testTimer: NodeJS.Timeout | null = null;
+const TEST_MS = 15_000;
+const testing = () => Date.now() < testUntil;
 /** When the game was last seen starting (for the overlay's "Waiting for Star Citizen" card). */
 let gameSeenAt: number | null = null;
 
@@ -66,7 +72,7 @@ function createWindow(): BrowserWindow {
       preload: getPreloadPath('party-overlay-preload.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true, // the built preload is CommonJS: unsandboxed, Electron loads an .mjs as a module and it fails
       backgroundThrottling: false,
     },
   });
@@ -76,11 +82,48 @@ function createWindow(): BrowserWindow {
   const devServerUrl = process.env['VITE_DEV_SERVER_URL'];
   const load = devServerUrl ? w.loadURL(`${devServerUrl}/party-overlay.html`) : w.loadFile(path.join(app.getAppPath(), 'dist', 'party-overlay.html'));
   load.catch((err) => logger.error(MODULE_NAME, `Failed to load party-overlay.html: ${err}`));
-  w.webContents.on('did-finish-load', () => lastState && send(lastState));
+  w.webContents.on('did-finish-load', () => sendCurrent());
   w.on('closed', () => {
     win = null;
   });
   return w;
+}
+
+/** Made-up players for the test button. */
+function testState(): PartyOverlayState {
+  const source = { scope: 'org' as const, id: 'TEST', label: 'Test overlay' };
+  const roster = {
+    scope: 'org' as const,
+    id: 'TEST',
+    generatedAt: new Date().toISOString(),
+    ships: [{ key: '1', className: 'ANVL_Arrow', name: 'ANVL_Arrow_1', hull: 92, shields: 61, faces: [100, 22] }],
+    members: [
+      { userId: 't1', name: 'Test pilot', status: 'ship' as const, health: 100, o2: 100, shipKey: '1', crewRole: 'PILOT' },
+      { userId: 't2', name: 'Test on foot', status: 'foot' as const, health: 55, o2: 80, shipKey: null },
+    ],
+  };
+  return { status: 'live', sections: [{ source, roster, layout: null, selfId: null }], orgs: null, source, roster, layout: null, party: null, selfId: null, compact: false } as PartyOverlayState;
+}
+
+function sendCurrent(): void {
+  const s = testing() ? testState() : lastState;
+  if (s) send(s);
+}
+
+/** Show made-up players for a few seconds, with or without the game, and say whether they can be seen. */
+export async function testPartyOverlay(): Promise<OverlayCheck> {
+  testUntil = Date.now() + TEST_MS;
+  if (testTimer) clearTimeout(testTimer);
+  testTimer = setTimeout(() => {
+    testTimer = null;
+    testUntil = 0;
+    refreshPartyOverlay();
+    sendCurrent();
+  }, TEST_MS);
+  refreshPartyOverlay();
+  sendCurrent();
+  await new Promise((r) => setTimeout(r, 2500));
+  return checkOverlay(win, 'Test overlay');
 }
 
 function send(state: PartyOverlayState): void {
@@ -104,16 +147,17 @@ export function refreshPartyOverlay(): void {
   if (running && gameSeenAt === null) {
     gameSeenAt = Date.now();
     // re-send after the waiting window so the card goes away even when nothing else changes
-    setTimeout(() => lastState && send(lastState), WAITING_CARD_MS + 500).unref?.();
+    setTimeout(() => sendCurrent(), WAITING_CARD_MS + 500).unref?.();
   } else if (!running) gameSeenAt = null;
-  const shouldShow = s.partyOverlayEnabled && !hiddenByHotkey && (running || alwaysShow);
+  const shouldShow = testing() || (s.partyOverlayEnabled && !hiddenByHotkey && (running || alwaysShow));
   if (shouldShow) {
     if (!win || win.isDestroyed()) win = createWindow();
     win.setBounds(bounds());
     if (!win.isVisible()) {
       win.showInactive();
       win.setAlwaysOnTop(true, 'screen-saver');
-      if (lastState) send(lastState);
+      sendCurrent();
+      checkSoon(() => win, 'Party overlay');
     }
   } else if (win && !win.isDestroyed() && win.isVisible()) {
     win.hide();
@@ -189,7 +233,7 @@ export function initPartyOverlay(): void {
       isSignedIn: () => getAuthStatus().isAuthenticated,
       push: (state) => {
         lastState = state;
-        send(state);
+        if (!testing()) send(state);
       },
       log: (level, msg) => logger[level](MODULE_NAME, msg),
     });
@@ -207,7 +251,7 @@ export function initPartyOverlay(): void {
     const rebound = () => {
       if (!win || win.isDestroyed()) return;
       win.setBounds(bounds());
-      if (lastState) send(lastState); // new screen height: the renderer re-fits
+      sendCurrent(); // new screen height: the renderer re-fits
     };
     screen.on('display-metrics-changed', rebound);
     screen.on('display-added', rebound);

@@ -18,6 +18,7 @@ import { getPreloadPath } from '../window-manager';
 import { getTelemetrySettings, getPartyOverlaySettings } from '../config-manager';
 import { getOverlayState } from './telemetry-manager';
 import { pushDebugEvent } from './debug-bus';
+import { checkSoon } from '../overlay/overlay-check';
 import { watchGame, unwatchGame, isGameRunning, onGamePoll } from '../game-state';
 
 const MODULE_NAME = 'Overlay';
@@ -73,7 +74,7 @@ function createOverlay(): BrowserWindow {
       preload: getPreloadPath('overlay-preload.mjs'),
       contextIsolation: true,
       nodeIntegration: false,
-      sandbox: false,
+      sandbox: true, // the built preload is CommonJS: unsandboxed, Electron loads an .mjs as a module and it fails
       backgroundThrottling: false,
     },
   });
@@ -119,6 +120,7 @@ export function refreshOverlay(): void {
     if (!overlay.isVisible()) {
       overlay.showInactive();
       overlay.setAlwaysOnTop(true, 'screen-saver');
+      checkSoon(() => overlay, 'Debug overlay');
     }
     startPush();
   } else if (overlay && !overlay.isDestroyed() && overlay.isVisible()) {
