@@ -12,7 +12,7 @@ import { getLastLoggedInUser, store } from './config-manager';
 import { isSite, limitPermissions, pageMayHaveSignIn, signInAllowedFor, siteUrl } from './site-guard';
 import { noteShowing, shownIn } from './window-places';
 import { createWebContentWindow, getPreloadPath, getWebContentWindow } from './window-manager';
-import { isMainSection, isWebSection, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath, STALE_PAGE_MS, type MainSection, type MainViewState, type WebProblem, type WebSection } from '../../shared/main-view';
+import { isMainSection, isWebSection, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, placePath, sectionPath, STALE_PAGE_MS, type MainSection, type MainViewState, type WebProblem, type WebSection } from '../../shared/main-view';
 
 const MODULE_NAME = 'MainView';
 const SLOW_MS = 8000;
@@ -405,6 +405,11 @@ export function registerMainViewIpc(): void {
     if (isMainSection(section)) return openMainView(section, { path: path === undefined ? undefined : (safeSitePath(path) ?? undefined) });
     const p = safeSitePath(path);
     return p ? openMainView(sectionOfUrl(p) ?? (isWebSection(state.section) ? state.section : 'profile'), { path: p }) : false;
+  });
+  /** A place name in the feed: the map, at that place. From the feed window, so not limited to the main window. */
+  ipcMain.handle('open-map-at', (_e, placeId: unknown) => {
+    const path = placePath(placeId);
+    return { success: !!path && openMainView('map', { path }) };
   });
   /** Search opened or closed over the page. */
   ipcMain.on('main-view:cover', (e, on: unknown) => {
