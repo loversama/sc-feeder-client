@@ -51,3 +51,7 @@ jobs:
       - name: Settings inputs (typing in a real window)
         if: matrix.os == 'ubuntu-latest'
         run: xvfb-run -a npm run test:settings-inputs
+
+      - name: Website view preload loads to its last line
+        if: matrix.os == 'ubuntu-latest'
+        run: xvfb-run -a npm run test:preload
