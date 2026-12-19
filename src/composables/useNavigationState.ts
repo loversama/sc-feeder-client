@@ -2,7 +2,7 @@ import { ref, computed, watch } from 'vue';
 import type { IpcRendererEvent } from 'electron';
 import { navigationEventBus } from '../utils/navigation-event-bus';
 
-export type NavigationSection = 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings';
+export type NavigationSection = 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings';
 
 // Global state - OUTSIDE of the function to ensure singleton behavior
 const currentSection = ref<NavigationSection | null>(null);
@@ -21,6 +21,7 @@ webContentWindowOpen.value = busState.isWindowOpen;
 
 export function useNavigationState() {
   // Computed states for each section
+  const isTelemetryActive = computed(() => currentSection.value === 'telemetry');
   const isProfileActive = computed(() => currentSection.value === 'profile');
   const isLeaderboardActive = computed(() => currentSection.value === 'leaderboard');
   const isMapActive = computed(() => currentSection.value === 'map');
@@ -226,7 +227,7 @@ export function useNavigationState() {
           if (status.activeSection === '/') {
             currentSection.value = 'profile';
             console.log('[NavigationState] Set initial section to profile (from /)');
-          } else if (['profile', 'leaderboard', 'map', 'events', 'stats', 'profile-settings'].includes(status.activeSection)) {
+          } else if (['telemetry', 'profile', 'leaderboard', 'map', 'events', 'stats', 'profile-settings'].includes(status.activeSection)) {
             currentSection.value = status.activeSection as NavigationSection;
             console.log('[NavigationState] Set initial section to:', status.activeSection);
           }
@@ -249,7 +250,7 @@ export function useNavigationState() {
             // Map '/' to 'profile'
             if (status.activeSection === '/') {
               currentSection.value = 'profile';
-            } else if (['profile', 'leaderboard', 'map', 'events', 'stats', 'profile-settings'].includes(status.activeSection)) {
+            } else if (['telemetry', 'profile', 'leaderboard', 'map', 'events', 'stats', 'profile-settings'].includes(status.activeSection)) {
               currentSection.value = status.activeSection as NavigationSection;
             }
           }
@@ -278,6 +279,7 @@ export function useNavigationState() {
     webContentWindowOpen,
     
     // Computed states
+    isTelemetryActive,
     isProfileActive,
     isLeaderboardActive,
     isMapActive,

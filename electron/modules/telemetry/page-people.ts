@@ -1,0 +1,119 @@
+/**
+ * Other players on the Telemetry page: the org live boards the server already lets this user read
+ * (GET /telemetry/board/org/:tag, verified members only). Read-only, nothing new is asked of the server.
+ *
+ * Boards are polled only for the player being watched; the "who can I open" list behind the feed's names
+ * is refreshed on demand and cached. Pure: fetch and auth are injected.
+ */
+import type { PageEvent, PersonFrame, TelemetryPerson } from '../../../shared/telemetry/page-types';
+import { shipNames, type Live } from '../../../shared/telemetry/live-model';
+
+type Board = { players?: Live[]; timeline?: Array<PageEvent & { userId: string }> };
+
+export type PeopleDeps = {
+  /** GET an API path as the signed-in user. `null` = the request never got an answer. */
+  get: (path: string) => Promise<{ status: number; body: any } | null>;
+  isSignedIn: () => boolean;
+  selfId: () => string | null;
+  now?: () => number;
+};
+
+const ORGS_MS = 5 * 60_000;
+const LIST_MS = 30_000;
+const POLL_MS = 5000;
+const BACKOFF_MS = 60_000;
+
+export class TelemetryPeople {
+  #d: PeopleDeps;
+  #now: () => number;
+  #orgs: { at: number; tags: string[] } | null = null;
+  #list: { at: number; people: TelemetryPerson[] } | null = null;
+  #listing: Promise<TelemetryPerson[]> | null = null;
+  #watches = new Map<number, { person: TelemetryPerson; timer: NodeJS.Timeout | null; stopped: boolean }>();
+
+  constructor(d: PeopleDeps) {
+    this.#d = d;
+    this.#now = d.now ?? Date.now;
+  }
+
+  /** Signed out or switched account: forget who was visible. */
+  reset(): void {
+    this.#orgs = null;
+    this.#list = null;
+    for (const id of [...this.#watches.keys()]) this.unwatch(id);
+  }
+
+  /** Players live right now that this user may open (self excluded). Never throws; [] when offline. */
+  list(): Promise<TelemetryPerson[]> {
+    if (!this.#d.isSignedIn()) {
+      this.#orgs = this.#list = null;
+      return Promise.resolve([]);
+    }
+    if (this.#list && this.#now() - this.#list.at < LIST_MS) return Promise.resolve(this.#list.people);
+    return (this.#listing ??= this.#fetchList().finally(() => (this.#listing = null)));
+  }
+
+  async #fetchList(): Promise<TelemetryPerson[]> {
+    const self = this.#d.selfId();
+    const seen = new Map<string, TelemetryPerson>();
+    for (const tag of await this.#tags()) {
+      const board = await this.#board(tag);
+      for (const p of board.ok ? board.body.players ?? [] : []) {
+        if (p.userId !== self && !seen.has(p.userId)) seen.set(p.userId, this.#person(p, tag));
+      }
+    }
+    const people = [...seen.values()].sort((a, b) => a.username.localeCompare(b.username));
+    this.#list = { at: this.#now(), people };
+    return people;
+  }
+
+  /** Follow one player for a window; `send` gets a frame at once and then every few seconds. */
+  watch(id: number, person: TelemetryPerson, send: (f: PersonFrame) => void): void {
+    this.unwatch(id);
+    const w = { person, timer: null as NodeJS.Timeout | null, stopped: false };
+    this.#watches.set(id, w);
+    const poll = async () => {
+      const r = await this.#board(person.org);
+      if (w.stopped) return;
+      let wait = POLL_MS;
+      if (!this.#d.isSignedIn()) send({ ok: false, reason: 'signed-out', person });
+      else if (!r.ok) {
+        if (r.status === 429) wait = BACKOFF_MS;
+        else send({ ok: false, reason: r.status === 403 ? 'no-access' : r.status === 401 ? 'signed-out' : 'offline', person });
+      } else {
+        const live = (r.body.players ?? []).find((p) => p.userId === person.userId);
+        if (live) send({ ok: true, person: this.#person(live, person.org), live, events: (r.body.timeline ?? []).filter((e) => e.userId === person.userId) });
+        else send({ ok: false, reason: 'not-live', person });
+      }
+      w.timer = setTimeout(poll, wait);
+    };
+    void poll();
+  }
+
+  unwatch(id: number): void {
+    const w = this.#watches.get(id);
+    if (!w) return;
+    w.stopped = true;
+    if (w.timer) clearTimeout(w.timer);
+    this.#watches.delete(id);
+  }
+
+  #person(p: Live, org: string): TelemetryPerson {
+    const v = p.snapshot?.vehicle?.state;
+    return { userId: p.userId, username: p.username ?? 'Unknown player', org, ship: v?.class_name || v?.name ? shipNames(v.class_name ?? '', v.name ?? '').model : '', receivedAt: p.receivedAt };
+  }
+
+  async #tags(): Promise<string[]> {
+    if (this.#orgs && this.#now() - this.#orgs.at < ORGS_MS) return this.#orgs.tags;
+    const r = await this.#d.get('/overlay/my-orgs');
+    if (r?.status !== 200 || !Array.isArray(r.body?.orgs)) return this.#orgs?.tags ?? [];
+    const tags = r.body.orgs.map((o: any) => o?.tag).filter((t: unknown): t is string => typeof t === 'string' && !!t);
+    this.#orgs = { at: this.#now(), tags };
+    return tags;
+  }
+
+  async #board(tag: string): Promise<{ ok: true; body: Board } | { ok: false; status: number }> {
+    const r = await this.#d.get(`/telemetry/board/org/${encodeURIComponent(tag)}`);
+    return r?.status === 200 && r.body ? { ok: true, body: r.body } : { ok: false, status: r?.status ?? 0 };
+  }
+}

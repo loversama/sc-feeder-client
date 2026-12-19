@@ -9,6 +9,7 @@ import { KillEvent } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 import { attachTitlebarToWindow } from "custom-electron-titlebar/main"; // Import for custom title bar
 import { isSite, openInBrowser, pageMayHaveSignIn, signInAllowedFor } from './site-guard';
+import { noteShowing, trackWindow } from './window-places';
 import { webContentsViewAuth } from './webcontents-view-auth'; // Import WebContentsView authentication
 import * as AuthManager from './auth-manager'; // Import AuthManager
 const MODULE_NAME = 'WindowManager'; // Define module name for logger
@@ -46,7 +47,7 @@ let webContentWindow: BrowserWindow | null = null; // Added for Web Content Wind
 let webContentBaseWindow: BaseWindow | null = null; // New BaseWindow for web content
 let webContentView: WebContentsView | null = null; // Web content view for BaseWindow
 let loginWindow: BrowserWindow | null = null;
-let currentWebContentSection: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings' | null = null; // Track active section
+let currentWebContentSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings' | null = null; // Track active section
 // Store data for the event details window temporarily
 let activeEventDataForWindow: KillEvent | null = null;
 
@@ -746,9 +747,6 @@ export function createMainWindow(onFinishLoad?: () => void): BrowserWindow {
     const { height: screenHeight } = primaryDisplay.workAreaSize;
     const defaultHeight = Math.floor(screenHeight * 0.9); // 90% of screen height
 
-    // Get saved bounds or use defaults
-    const savedBounds = store.get('windowBounds');
-
     // Get the application icon path
     const appIconPath = getIconPath();
 
@@ -778,37 +776,9 @@ export function createMainWindow(onFinishLoad?: () => void): BrowserWindow {
         minHeight: 600 // Set a reasonable minimum height
     };
 
-    // Apply saved bounds if they exist and are valid
-    if (savedBounds) {
-        // Basic validation: Ensure the window is at least partially visible
-        const displays = screen.getAllDisplays();
-        const isVisible = displays.some(display => {
-            const displayBounds = display.workArea;
-            // Check for overlap
-            return (
-                savedBounds.x < displayBounds.x + displayBounds.width &&
-                savedBounds.x + savedBounds.width > displayBounds.x &&
-                savedBounds.y < displayBounds.y + displayBounds.height &&
-                savedBounds.y + savedBounds.height > displayBounds.y
-            );
-        });
-
-        if (isVisible) {
-            logger.info(MODULE_NAME, 'Applying saved window bounds:', savedBounds);
-            windowOptions.x = savedBounds.x;
-            windowOptions.y = savedBounds.y;
-            windowOptions.width = savedBounds.width;
-            windowOptions.height = savedBounds.height;
-        } else {
-            logger.warn(MODULE_NAME, 'Saved window bounds are outside visible screen area. Using defaults.');
-            store.delete('windowBounds'); // Clear invalid bounds
-        }
-    } else {
-         logger.info(MODULE_NAME, `No saved bounds found. Using default size: ${defaultWidth}x${defaultHeight}`);
-    }
-
     // Create the window with calculated/saved options
     mainWindow = new BrowserWindow(windowOptions);
+    const showFeed = trackWindow(mainWindow, 'feed', { min: { width: 400, height: 600 }, oldBounds: store.get('windowBounds') });
     attachTitlebarToWindow(mainWindow); // Attach the custom title bar
 
     mainWindow.setTitle('SC Kill Feed');
@@ -818,7 +788,7 @@ export function createMainWindow(onFinishLoad?: () => void): BrowserWindow {
     setupDevToolsSecurity(mainWindow, 'main window');
 
     mainWindow.on('ready-to-show', () => {
-        mainWindow?.show();
+        showFeed();
         if (mainWindow) {
             injectTitlebarCSS(mainWindow);
         }
@@ -967,11 +937,6 @@ export function createMainWindow(onFinishLoad?: () => void): BrowserWindow {
         mainWindow = null; // Dereference
     });
 
-    // --- Save Window Bounds on Resize/Move ---
-    const saveMainWindowBounds = createSaveBoundsHandler(mainWindow, 'windowBounds');
-    mainWindow.on('resize', saveMainWindowBounds);
-    mainWindow.on('move', saveMainWindowBounds);
-
     return mainWindow;
 }
 
@@ -995,7 +960,6 @@ export function createSettingsWindow(): BrowserWindow | null {
     // }
 
     // --- Settings Window Bounds ---
-    const savedSettingsBounds = store.get('settingsWindowBounds');
     const primaryDisplay = screen.getPrimaryDisplay();
     const screenWidth = primaryDisplay.workAreaSize.width;
     const defaultSettingsWidth = Math.floor(screenWidth * 0.38); // Calculate 38% of screen width
@@ -1024,34 +988,8 @@ export function createSettingsWindow(): BrowserWindow | null {
         minHeight: 400
     };
 
-    // Validate and apply saved bounds
-    if (savedSettingsBounds) {
-        const displays = screen.getAllDisplays();
-        const isVisible = displays.some(display => {
-            const displayBounds = display.workArea;
-            return (
-                savedSettingsBounds.x < displayBounds.x + displayBounds.width &&
-                savedSettingsBounds.x + savedSettingsBounds.width > displayBounds.x &&
-                savedSettingsBounds.y < displayBounds.y + displayBounds.height &&
-                savedSettingsBounds.y + savedSettingsBounds.height > displayBounds.y
-            );
-        });
-
-        if (isVisible) {
-            logger.info(MODULE_NAME, 'Applying saved settings window bounds:', savedSettingsBounds);
-            settingsWindowOptions.x = savedSettingsBounds.x;
-            settingsWindowOptions.y = savedSettingsBounds.y;
-            settingsWindowOptions.width = savedSettingsBounds.width;
-            settingsWindowOptions.height = savedSettingsBounds.height;
-        } else {
-            logger.warn(MODULE_NAME, 'Saved settings window bounds are outside visible screen area. Using defaults.');
-            store.delete('settingsWindowBounds'); // Clear invalid bounds
-        }
-    } else {
-         logger.info(MODULE_NAME, `No saved settings bounds found. Using default size: ${settingsWindowOptions.width}x${settingsWindowOptions.height}`);
-    }
-
     settingsWindow = new BrowserWindow(settingsWindowOptions);
+    const showSettings = trackWindow(settingsWindow, 'settings', { min: { width: 500, height: 400 }, oldBounds: store.get('settingsWindowBounds') });
 
     // Force DevTools open for settings window in development
     setupDevToolsSecurity(settingsWindow, 'settings window');
@@ -1104,7 +1042,7 @@ export function createSettingsWindow(): BrowserWindow | null {
     });
 
     settingsWindow.once('ready-to-show', () => {
-        settingsWindow?.show();
+        showSettings();
         if (settingsWindow) {
             injectTitlebarCSS(settingsWindow);
         }
@@ -1122,11 +1060,6 @@ export function createSettingsWindow(): BrowserWindow | null {
         getMainWindow()?.webContents.send('settings-window-status', { isOpen: false });
         logger.info(MODULE_NAME, 'Sent settings-window-status { isOpen: false }');
     });
-
-    // --- Save Settings Window Bounds ---
-    const saveSettingsBounds = createSaveBoundsHandler(settingsWindow, 'settingsWindowBounds');
-    settingsWindow.on('resize', saveSettingsBounds);
-    settingsWindow.on('move', saveSettingsBounds);
 
     // Handle external links in settings window
     settingsWindow.webContents.setWindowOpenHandler(({ url }) => {
@@ -1148,9 +1081,9 @@ export function createEventDetailsWindow(eventData: KillEvent, currentUsername: 
 
     // Store the event data for retrieval by the renderer process
     activeEventDataForWindow = eventData;
+    noteShowing('eventDetails', { eventId: String(eventData?.id ?? '') });
 
     // --- Event Details Window Bounds ---
-    const savedDetailsBounds = store.get('eventDetailsWindowBounds');
     const primaryDisplay = screen.getPrimaryDisplay();
     const screenWidth = primaryDisplay.workAreaSize.width;
     const defaultDetailsWidth = Math.floor(screenWidth * 0.45); // Calculate 45% of screen width
@@ -1178,34 +1111,8 @@ export function createEventDetailsWindow(eventData: KillEvent, currentUsername: 
         minHeight: 500
     };
 
-    // Validate and apply saved bounds
-    if (savedDetailsBounds) {
-        const displays = screen.getAllDisplays();
-        const isVisible = displays.some(display => {
-            const displayBounds = display.workArea;
-            return (
-                savedDetailsBounds.x < displayBounds.x + displayBounds.width &&
-                savedDetailsBounds.x + savedDetailsBounds.width > displayBounds.x &&
-                savedDetailsBounds.y < displayBounds.y + displayBounds.height &&
-                savedDetailsBounds.y + savedDetailsBounds.height > displayBounds.y
-            );
-        });
-
-        if (isVisible) {
-            logger.info(MODULE_NAME, 'Applying saved event details window bounds:', savedDetailsBounds);
-            detailsWindowOptions.x = savedDetailsBounds.x;
-            detailsWindowOptions.y = savedDetailsBounds.y;
-            detailsWindowOptions.width = savedDetailsBounds.width;
-            detailsWindowOptions.height = savedDetailsBounds.height;
-        } else {
-            logger.warn(MODULE_NAME, 'Saved event details window bounds are outside visible screen area. Using defaults.');
-            store.delete('eventDetailsWindowBounds'); // Clear invalid bounds
-        }
-    } else {
-         logger.info(MODULE_NAME, `No saved event details bounds found. Using default size: ${detailsWindowOptions.width}x${detailsWindowOptions.height}`);
-    }
-
     const detailsWindow = new BrowserWindow(detailsWindowOptions);
+    const showEventDetails = trackWindow(detailsWindow, 'eventDetails', { min: { width: 600, height: 500 }, oldBounds: store.get('eventDetailsWindowBounds') });
     
     // Force DevTools open for event details window in development
     setupDevToolsSecurity(detailsWindow, 'event details window');
@@ -1244,7 +1151,7 @@ export function createEventDetailsWindow(eventData: KillEvent, currentUsername: 
     }
 
     detailsWindow.once('ready-to-show', () => {
-        detailsWindow?.show();
+        showEventDetails();
         if (detailsWindow) {
             injectTitlebarCSS(detailsWindow);
         }
@@ -1257,11 +1164,6 @@ export function createEventDetailsWindow(eventData: KillEvent, currentUsername: 
         activeEventDataForWindow = null; // Clear the stored data
         logger.info(MODULE_NAME, 'Event details window closed. Cleared active event data.');
     });
-
-    // --- Save Event Details Window Bounds ---
-    const saveDetailsBounds = createSaveBoundsHandler(detailsWindow, 'eventDetailsWindowBounds');
-    detailsWindow.on('resize', saveDetailsBounds);
-    detailsWindow.on('move', saveDetailsBounds);
 
     return detailsWindow;
 }
@@ -1747,7 +1649,7 @@ export function createWebContentBaseWindow(section?: 'profile' | 'leaderboard' |
     return webContentBaseWindow;
 }
 
-export function createWebContentWindow(section?: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings'): BrowserWindow | null {
+export function createWebContentWindow(section?: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings'): BrowserWindow | null {
     if (webContentWindow) {
         if (webContentWindow.isMinimized()) {
             webContentWindow.restore(); // Restore if minimized
@@ -1776,9 +1678,10 @@ export function createWebContentWindow(section?: 'profile' | 'leaderboard' | 'ma
     currentWebContentSection = section || null; // Set initial section *before* loading
 
     // --- Web Content Window Bounds ---
-    const savedBounds = store.get('webContentWindowBounds');
-    const defaultWidth = 1024;
-    const defaultHeight = 768;
+    // Room for the Telemetry page without scrolling, within the screen it opens on.
+    const area = screen.getPrimaryDisplay().workAreaSize;
+    const defaultWidth = Math.min(1440, area.width - 80);
+    const defaultHeight = Math.min(900, area.height - 80);
 
     const webContentWindowOptions: Electron.BrowserWindowConstructorOptions = {
         width: defaultWidth,
@@ -1799,39 +1702,13 @@ export function createWebContentWindow(section?: 'profile' | 'leaderboard' | 'ma
         autoHideMenuBar: true,
         show: false, // Don't show until ready
         icon: getIconPath() || undefined,
-        minWidth: 800, // Set reasonable minimum dimensions
-        minHeight: 600,
+        minWidth: 420, // Set reasonable minimum dimensions
+        minHeight: 480,
         backgroundColor: '#1a1a1a' // Match other windows if desired
     };
 
-    // Validate and apply saved bounds
-    if (savedBounds) {
-        const displays = screen.getAllDisplays();
-        const isVisible = displays.some(display => {
-            const displayBounds = display.workArea;
-            return (
-                savedBounds.x < displayBounds.x + displayBounds.width &&
-                savedBounds.x + savedBounds.width > displayBounds.x &&
-                savedBounds.y < displayBounds.y + displayBounds.height &&
-                savedBounds.y + savedBounds.height > displayBounds.y
-            );
-        });
-
-        if (isVisible) {
-            logger.info(MODULE_NAME, 'Applying saved web content window bounds:', savedBounds);
-            webContentWindowOptions.x = savedBounds.x;
-            webContentWindowOptions.y = savedBounds.y;
-            webContentWindowOptions.width = savedBounds.width;
-            webContentWindowOptions.height = savedBounds.height;
-        } else {
-            logger.warn(MODULE_NAME, 'Saved web content window bounds are outside visible screen area. Using defaults.');
-            store.delete('webContentWindowBounds'); // Clear invalid bounds
-        }
-    } else {
-        logger.info(MODULE_NAME, `No saved web content bounds found. Using default size: ${defaultWidth}x${defaultHeight}`);
-    }
-
     webContentWindow = new BrowserWindow(webContentWindowOptions);
+    const showMain = trackWindow(webContentWindow, 'main', { min: { width: 420, height: 480 }, oldBounds: store.get('webContentWindowBounds') });
 
     // Force DevTools open for web content window in development
     setupDevToolsSecurity(webContentWindow, 'web content window');
@@ -1864,7 +1741,7 @@ export function createWebContentWindow(section?: 'profile' | 'leaderboard' | 'ma
     }
 
     webContentWindow.once('ready-to-show', () => {
-        webContentWindow?.show();
+        showMain();
         if (webContentWindow) {
             injectTitlebarCSS(webContentWindow);
         }
@@ -1880,11 +1757,6 @@ export function createWebContentWindow(section?: 'profile' | 'leaderboard' | 'ma
         getMainWindow()?.webContents.send('web-content-window-status', { isOpen: false, activeSection: null });
         logger.info(MODULE_NAME, 'Web content window closed. Cleared active section and sent status update.');
     });
-
-    // --- Save Web Content Window Bounds ---
-    const saveWebContentBounds = createSaveBoundsHandler(webContentWindow, 'webContentWindowBounds');
-    webContentWindow.on('resize', saveWebContentBounds);
-    webContentWindow.on('move', saveWebContentBounds);
 
     return webContentWindow;
 }
@@ -2364,7 +2236,7 @@ export function getSettingsStatus(): { isOpen: boolean } {
     return { isOpen: settingsWindow !== null };
 }
 
-export function getWebContentStatus(): { isOpen: boolean, activeSection: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings' | null } {
+export function getWebContentStatus(): { isOpen: boolean, activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings' | null } {
     return { isOpen: webContentWindow !== null || webContentBaseWindow !== null, activeSection: currentWebContentSection };
 }
 

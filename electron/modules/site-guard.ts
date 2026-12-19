@@ -15,16 +15,23 @@ const dev = () => !app.isPackaged && process.env.NODE_ENV === 'development';
 const appRoot = () => pathToFileURL(path.join(app.getAppPath(), 'dist')).href;
 const devServer = () => (app.isPackaged ? null : process.env['VITE_DEV_SERVER_URL'] || null);
 
-export const isSite = (url: string) => isSiteUrl(url, dev());
-export const signInAllowedFor = (url: string) => mayCarrySignIn(url, dev());
+/** The site the app opens. An unpackaged run may point it at a stand-in (VOIDLOG_WEB_URL). */
+export const siteUrl = (): string => {
+  if (!app.isPackaged && process.env.VOIDLOG_WEB_URL) return process.env.VOIDLOG_WEB_URL.replace(/\/$/, '');
+  return dev() ? 'http://localhost:3001' : 'https://voidlog.gg';
+};
+const isStandIn = (url: string) => !app.isPackaged && !!process.env.VOIDLOG_WEB_URL && origin(url) === origin(siteUrl());
+
+export const isSite = (url: string) => isSiteUrl(url, dev()) || isStandIn(url);
+export const signInAllowedFor = (url: string) => mayCarrySignIn(url, dev()) || isStandIn(url);
 const isOwnPage = (url: string) => isAppPage(url, appRoot(), devServer());
-const origin = (url: string) => {
+function origin(url: string): string {
   try {
     return new URL(url).origin;
   } catch {
     return 'an unreadable address';
   }
-};
+}
 
 let lastOpened = { url: '', at: 0 };
 

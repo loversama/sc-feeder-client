@@ -26,6 +26,8 @@ import { initTelemetry, shutdownTelemetry } from './telemetry/telemetry-manager'
 import { initOverlay, destroyOverlay } from './telemetry/overlay-window';
 import { initPartyOverlay, destroyPartyOverlay } from './overlay/party-overlay-window';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
+import { startTelemetryPageFeed } from './telemetry/page-ipc';
+import { reopenWindows } from './window-reopen';
 import { initBodycam, registerBodycamIpc, shutdownBodycam } from './bodycam-manager';
 import { initGameControl, shutdownGameControl } from './telemetry/game-control-manager';
 import {
@@ -386,6 +388,7 @@ async function onReady() {
   try {
     registerTelemetryIpc();
     initTelemetry();
+    startTelemetryPageFeed();
   } catch (error) {
     logger.error(MODULE_NAME, 'Failed to initialise telemetry (continuing without it):', error);
   }
@@ -485,6 +488,10 @@ async function onReady() {
   // Check if app should start minimized (launched at startup)
   const startMinimized = shouldStartMinimized();
   const mainWindow = createMainWindow();
+
+  // The windows that were open last time. Started hidden with Windows: wait until the player opens the app.
+  if (!startMinimized) mainWindow?.once('show', () => reopenWindows());
+  else setTimeout(() => mainWindow?.once('show', () => reopenWindows()), 1500);
 
   // In-game debug overlay (hidden unless enabled; follows StarCitizen.exe)
   try {

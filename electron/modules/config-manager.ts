@@ -25,6 +25,10 @@ const schema = {
     type: 'array',
     default: [] as SessionInfo[] // Will store session objects
   },
+  /** User id whose sign-in the website view's stored data belongs to; '' = nobody's. */
+  siteOwner: {
+    type: 'string',
+  },
   lastLoggedInUser: {
     type: 'string',
     default: ''

@@ -1,0 +1,109 @@
+<script setup lang="ts">
+/** What the page shows when there is nothing live: why, and the one thing to do about it. */
+import { computed, ref } from 'vue';
+import ShipScope from './ShipScope.vue';
+import { agoText, clockTime, eventView, IC, isNoiseEvent } from '../../../shared/telemetry/live-model';
+import { useTelemetry } from '../useTelemetry';
+
+const { state, frame, events, now, person, openPerson } = useTelemetry();
+
+type Info = { title: string; text: string; action?: { label: string; run: () => unknown } };
+const busy = ref(false);
+const note = ref('');
+const run = async (fn: () => unknown) => {
+  busy.value = true;
+  note.value = '';
+  try {
+    await fn();
+  } finally {
+    busy.value = false;
+  }
+};
+const invoke = (ch: string, ...a: unknown[]) => window.logMonitorApi.invoke(ch, ...a) as Promise<any>;
+const enableCfg = () =>
+  run(async () => {
+    const r = await invoke('telemetry:enable-user-cfg');
+    note.value = r?.ok ? 'Done. Restart Star Citizen for it to take effect.' : `Could not write the game's settings file: ${r?.error ?? 'unknown error'}`;
+  });
+const turnOn = () => run(() => invoke('telemetry:set-settings', { telemetryEnabled: true }));
+const settings = { label: 'Open settings', run: () => window.logMonitorApi.openSettingsWindow?.() };
+
+const info = computed<Info>(() => {
+  const name = person.value?.username ?? '';
+  const back = { label: 'Back to your telemetry', run: () => openPerson(null) };
+  const cfgOff = frame.value?.setup.cfgEnabled === false;
+  const enable = { label: 'Turn it on', run: enableCfg };
+  switch (state.value) {
+    case 'loading':
+      return { title: '', text: '' };
+    case 'broken':
+      return { title: 'Telemetry did not start', text: 'Restart VOIDLOG.GG. If it happens again, the log file in Settings says why.' };
+    case 'off':
+      return { title: 'Telemetry is switched off', text: 'Turn it on and this page fills in as soon as you are in the game.', action: { label: 'Turn it on', run: turnOn } };
+    case 'no-game':
+      return cfgOff
+        ? { title: 'One switch before you fly', text: "Star Citizen's telemetry is off in its settings file. Turn it on here, then start the game.", action: enable }
+        : { title: 'Star Citizen is not running', text: 'This page comes alive on its own once you are in the game.' };
+    case 'game-off':
+      return cfgOff
+        ? { title: 'The game is not sending telemetry', text: "It is off in Star Citizen's settings file. Turn it on here, then restart the game.", action: enable }
+        : { title: 'Waiting for the game', text: 'Star Citizen is running. Telemetry starts when your character is in the world.' };
+    case 'passphrase':
+      return { title: 'The game refused the connection', text: frame.value?.setup.error ?? 'In the game, open Options > Comms and check that a telemetry passphrase is shown.', action: settings };
+    case 'spawning':
+      return { title: 'Connected to the game', text: 'Your instruments show here when your character is in the world.' };
+    case 'person-waiting':
+      return { title: `Opening ${name}`, text: 'Getting the latest from VOIDLOG.GG.' };
+    case 'person-gone':
+      return { title: `${name} is not live`, text: 'They left the game or stopped sharing. Their instruments come back on their own.', action: back };
+    case 'person-denied':
+      return { title: `You cannot see ${name}`, text: 'Telemetry is shared inside an organization. Sign in with an account that belongs to theirs.', action: back };
+    case 'person-offline':
+      return { title: 'VOIDLOG.GG does not answer', text: `${name}'s telemetry comes from the website. Trying again every few seconds.`, action: back };
+    default:
+      return { title: '', text: '' };
+  }
+});
+const recent = computed(() => events.value.filter((e) => !isNoiseEvent(e) && !/telemetry_(lost|started)/.test(e.type)).slice(0, 6).map(eventView));
+</script>
+
+<template>
+  <div class="sb" :class="{ quiet: state === 'loading' }">
+    <div class="c">
+      <div class="dial"><ShipScope :hull="null" :shields="null" /><svg class="tl-ic" viewBox="0 0 24 24"><path :d="person ? IC.user : IC.ship" /></svg></div>
+      <div class="t">
+        <h2>{{ info.title }}</h2>
+        <p>{{ info.text }}</p>
+        <p v-if="note" class="note" role="status">{{ note }}</p>
+        <button v-if="info.action" type="button" class="go" :disabled="busy" @click="info.action.run()">{{ info.action.label }}</button>
+        <div v-if="!person && recent.length" class="last">
+          <span class="tl-k">Last session</span>
+          <div v-for="e in recent" :key="e.key" :class="e.severity"><time>{{ clockTime(e.at) }}</time><span>{{ e.text }}</span><em>{{ agoText(now, e.at) }} ago</em></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.sb { flex: 1; min-height: 0; container: sb / size; overflow: auto; background: radial-gradient(60% 70% at 50% 50%, color-mix(in srgb, var(--tl-acc) 7%, transparent), transparent), var(--tl-panel); border: 1px solid var(--tl-line); }
+.quiet .t { visibility: hidden; }
+.c { min-height: 100%; display: grid; grid-template-columns: auto minmax(0, 46ch); align-items: center; justify-content: center; gap: clamp(24px, 6cqw, 110px); padding: 24px; }
+.dial { position: relative; width: clamp(170px, min(56cqh, 34cqw), 620px); opacity: 0.75; }
+.dial .tl-ic { position: absolute; inset: 0; margin: auto; width: 26%; height: 26%; stroke-width: 0.9; color: var(--tl-acc); }
+h2 { margin: 0; font-size: clamp(20px, 2.4cqw, 38px); line-height: 1.15; font-weight: 700; color: var(--tl-strong); text-wrap: balance; }
+p { margin-top: 8px !important; color: var(--tl-dim); font-size: clamp(13.5px, 1.1cqw, 18px); }
+.note { color: var(--tl-strong); }
+.go { display: inline-block; margin-top: 18px !important; padding: 9px 20px !important; background: var(--tl-acc) !important; color: var(--tl-on-acc) !important; font-weight: 700 !important; font-size: 14px !important; }
+.go:hover { background: var(--tl-acc-hi) !important; }
+.go:disabled { opacity: 0.5; cursor: default; }
+.last { margin-top: 28px; border-top: 1px solid var(--tl-line); padding-top: 12px; font-size: 12.5px; }
+.last > div { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 8px; padding: 4px 0; color: var(--tl-text); }
+.last time, .last em { font-style: normal; color: var(--tl-faint); }
+.last .alert span { color: var(--tl-bad); }
+@container sb (max-width: 620px) or (max-aspect-ratio: 1/1) {
+  .c { grid-template-columns: minmax(0, 46ch); justify-items: center; text-align: center; align-content: center; }
+  .dial { width: min(64cqw, 44cqh); }
+  .last { text-align: left; }
+}
+</style>

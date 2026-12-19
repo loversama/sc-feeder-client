@@ -9,7 +9,6 @@ import {
   NavigationState 
 } from './navigation-state-manager';
 import { 
-  createWebContentWindow, 
   createSettingsWindow, 
   getMainWindow,
   closeWebContentWindow,
@@ -17,8 +16,6 @@ import {
   getWebContentWindow,
   getSettingsWindow 
 } from './window-manager';
-import { getCurrentAuthTokens } from './auth-manager';
-import { getLastLoggedInUser } from './config-manager';
 
 const MODULE_NAME = 'NavigationController';
 
@@ -166,111 +163,12 @@ async function handleSwitchRequest(
     }
     return await handleSettingsOpen(getNavigationState());
   } else {
-    // For web content sections, try to navigate existing window instead of closing
-    if (currentState.webContentWindow.isOpen && currentState.webContentWindow.architecture === 'webcontentsview') {
-      logger.info(MODULE_NAME, `🔄 Switching WebContentsView from ${currentState.webContentWindow.currentSection} to ${section} (keeping window open)`);
-      
-      // Navigate the existing WebContentsView to the new section
-      try {
-        const webContentWindow = getWebContentWindow();
-        if (webContentWindow && !webContentWindow.isDestroyed()) {
-          // Add a guard to prevent crashes from destroyed windows
-          try {
-            if (webContentWindow.isDestroyed()) {
-              logger.warn(MODULE_NAME, `Window was destroyed during navigation check, aborting switch to ${section}`);
-              return { success: false, error: 'Window was destroyed' };
-            }
-            
-            // Update state to show we're loading the new section
-            updateWebContentWindow({
-              isLoading: true,
-              currentSection: section,
-            });
-          } catch (destroyedError) {
-            logger.error(MODULE_NAME, `Window check failed, likely destroyed:`, destroyedError);
-            return { success: false, error: 'Window no longer available' };
-          }
-
-          // Load the new URL in the existing window using WebContentsView URL pattern
-          const isDevelopment = process.env.NODE_ENV === 'development';
-          const webAppBaseUrl = isDevelopment ? 'http://localhost:3001' : 'https://voidlog.gg';
-          
-          const currentTokens = getCurrentAuthTokens();
-          let url = webAppBaseUrl;
-          
-          switch (section) {
-            case 'profile':
-              if (currentTokens?.user?.username) {
-                url += `/user/${currentTokens.user.username}`;
-              } else {
-                // Use last known username when not authenticated
-                const lastKnownUser = getLastLoggedInUser();
-                if (lastKnownUser) {
-                  url += `/user/${lastKnownUser}`;
-                } else {
-                  url += '/profile';
-                }
-              }
-              break;
-            case 'leaderboard':
-              url += '/leaderboard';
-              break;
-            case 'map':
-              url += '/map';
-              break;
-            case 'events':
-              url += '/events';
-              break;
-            case 'stats':
-              url += '/stats';
-              break;
-          }
-          
-          url += '?source=electron&embedded=true';
-          if (currentTokens?.accessToken) {
-            url += '&auth=true';
-          }
-
-          // For switching, we need to tell the enhanced system to navigate the WebContentsView
-          // Instead of navigating the main window, trigger the WebContentsView navigation
-          logger.info(MODULE_NAME, `🔄 Delegating WebContentsView switch to enhanced system`);
-          
-          // First try the embedded manager
-          const { getEmbeddedWebContentManager } = await import('./embedded-webcontents-manager');
-          const manager = getEmbeddedWebContentManager();
-          
-          if (manager && manager.isOverlayVisible()) {
-            // Use the embedded manager if available and visible
-            logger.info(MODULE_NAME, `🔄 Using embedded WebContentsView manager for section: ${section}`);
-            await manager.navigateToSection(section);
-          } else {
-            // Fallback: Use the WebContentsView attached to the window
-            logger.info(MODULE_NAME, `🔄 Using attached WebContentsView for section: ${section}`);
-            
-            // Import the navigation function from enhanced handlers
-            const { navigateWebContentsViewForWindow } = await import('../enhanced-ipc-handlers');
-            
-            // Navigate the WebContentsView attached to this window
-            const success = await navigateWebContentsViewForWindow(webContentWindow.id, section);
-            
-            if (!success) {
-              logger.warn(MODULE_NAME, `Failed to navigate WebContentsView for window ${webContentWindow.id}, section may not be attached properly`);
-            }
-          }
-          
-          // Update state to reflect the new section
-          updateWebContentWindow({
-            isLoading: false,
-            currentSection: section as 'profile' | 'leaderboard' | 'map' | 'events' | 'stats',
-            // Keep the main window URL the same, only the WebContentsView URL changes
-          });
-
-          logger.info(MODULE_NAME, `✅ Successfully delegated WebContentsView switch to ${section}`);
-          return { success: true, section, state: getNavigationState() };
-        }
-      } catch (error) {
-        logger.error(MODULE_NAME, `Failed to switch WebContentsView to ${section}:`, error);
-        // Fall back to close/open approach
+    // For web content sections, move the open window instead of closing it
+    if (currentState.webContentWindow.isOpen) {
+      const { openMainView } = await import('./main-view');
+      if (openMainView(section)) {
+        updateWebContentWindow({ isLoading: false, currentSection: section });
+        return { success: true, section, state: getNavigationState() };
       }
     }
 
@@ -364,7 +262,9 @@ async function handleWebContentOpen(
     updateWebContentWindow({ isLoading: true });
 
     // Create or navigate web content window
-    const window = await createWebContentWindow(section);
+    const { openMainView } = await import('./main-view');
+    openMainView(section);
+    const window = getWebContentWindow();
     if (window) {
       updateWebContentWindow({
         isOpen: true,

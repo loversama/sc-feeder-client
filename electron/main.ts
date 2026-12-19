@@ -25,6 +25,7 @@ const REQUIRED_APP_FILES = [
   'dist/login.html',
   'dist/event-details.html',
   'dist/web-content.html',
+  'dist/telemetry.html',
   'dist/overlay.html',
   'dist/party-overlay.html',
   'dist/bodycam-live.html',
