@@ -31,7 +31,7 @@ for (const c of vectors.cases as Array<{ name: string; roster?: OverlayRoster; l
 }
 
 test('format helpers', () => {
-  assert.match(topViewUrl('RSI_Galaxy') ?? '', /^https:\/\/(api\.)?fleetyards\.net\//);
+  assert.match(topViewUrl('RSI_Galaxy') ?? '', /^https:\/\/api\.fleetyards\.net\//);
   assert.equal(topViewUrl('RSI_Galaxy_Extra_Token'), topViewUrl('RSI_Galaxy'));
   assert.equal(topViewUrl('NOPE_Unknown'), null);
   assert.equal(topViewUrl(''), null);
