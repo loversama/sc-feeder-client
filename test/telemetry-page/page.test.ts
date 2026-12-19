@@ -26,7 +26,7 @@ function fakeService() {
 test('fixture: plays back, holds no real name, id or clock', () => {
   assert.ok(frames.length > 200);
   const all = JSON.stringify(session);
-  assert.ok(!/player_name|contract|shard/i.test(all));
+  assert.ok(!/player_name|contract_id|shard/i.test(all));
   assert.ok(!/_\d{6,}/.test(all.replace(/_7000000000\d\d\b/g, '')), 'entity ids are replaced');
   assert.ok(!/\b1[67]\d{11}\b/.test(all), 'no epoch clock');
   const flying = frames.find((f) => f.frame.vehicle?.state?.flight?.instruments?.speed > 100)!;
@@ -155,8 +155,9 @@ test('people: watching reports why there is nothing to see, and stops when told'
 // --- layout ---------------------------------------------------------------------------------------------
 test('built-in layouts: every view at every size has known widgets, fits its columns and leaves no hole', () => {
   for (const v of VIEW_IDS)
-    for (const s of SIZE_ORDER) {
-      const items = builtInLayout(v, s);
+    for (const [s, local] of SIZE_ORDER.flatMap((x) => [[x, false], [x, true]] as const)) {
+      const items = builtInLayout(v, s, local);
+      if (!local) assert.ok(!items.some((i) => ['quantum', 'location', 'contract', 'status'].includes(i.id)), 'nothing empty on another player’s page');
       const cells = new Set<string>();
       for (const i of items) {
         assert.ok(Object.values(LEGEND).includes(i.id));

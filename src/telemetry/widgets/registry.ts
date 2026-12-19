@@ -13,6 +13,10 @@ import EnvironmentWidget from './EnvironmentWidget.vue';
 import TimelineWidget from './TimelineWidget.vue';
 import TrendsWidget from './TrendsWidget.vue';
 import SessionWidget from './SessionWidget.vue';
+import QuantumWidget from './QuantumWidget.vue';
+import LocationWidget from './LocationWidget.vue';
+import ContractWidget from './ContractWidget.vue';
+import StatusWidget from './StatusWidget.vue';
 
 export const WIDGETS: Record<string, Component> = {
   ship: ShipWidget,
@@ -29,4 +33,8 @@ export const WIDGETS: Record<string, Component> = {
   timeline: TimelineWidget,
   trends: TrendsWidget,
   session: SessionWidget,
+  quantum: QuantumWidget,
+  location: LocationWidget,
+  contract: ContractWidget,
+  status: StatusWidget,
 };

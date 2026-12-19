@@ -10,6 +10,7 @@ import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import { provideTelemetry } from './useTelemetry';
 import { autoView, builtInLayout, VIEW_IDS, VIEWS, type ViewId } from './layout/views';
 import { pageScale, type SizeClass } from './layout/grid';
+import { placeText } from './widgets/local-format';
 import WidgetGrid from './parts/WidgetGrid.vue';
 import StandbyPanel from './parts/StandbyPanel.vue';
 import DownBanner from './parts/DownBanner.vue';
@@ -42,7 +43,7 @@ watch([wanted, state], ([v, s]) => {
   } else settle = setTimeout(() => (auto.value = v), 600);
 });
 const view = computed<ViewId>(() => (pinned.value === 'auto' ? auto.value : pinned.value));
-const layout = (size: SizeClass) => builtInLayout(view.value, size);
+const layout = (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
 
 // --- header ------------------------------------------------------------------------------------------
 const chip = computed(() => {
@@ -69,6 +70,9 @@ const cells = computed(() => {
   const out: { k: string; v: string; cls?: string }[] = [];
   if (ship.value && r.role) out.push({ k: 'Role', v: r.role });
   if (ship.value?.flight) out.push({ k: 'Flight', v: ship.value.flight.label });
+  const l = t.local.value;
+  if (l?.crime) out.push({ k: 'CrimeStat', v: String(l.crime), cls: l.crime >= 3 ? 'bad' : 'warn' });
+  if (l?.where) out.push({ k: l.where.armistice ? 'Armistice zone' : 'Location', v: placeText(l.where).here });
   if (r.balance) out.push({ k: 'Wallet', v: r.balance, cls: 'opt' });
   if (r.live.channel) out.push({ k: 'Channel', v: r.live.channel, cls: 'opt' });
   return out;
@@ -172,6 +176,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 .cells { display: flex; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .cell { display: flex; flex-direction: column; justify-content: center; padding: 4px 14px; border-left: 1px solid var(--tl-line-soft); flex: none; }
 .cell span { font-size: 11px; color: var(--tl-faint); white-space: nowrap; }
+.cell.warn b { color: var(--tl-warn) !important; }
+.cell.bad b { color: var(--tl-bad) !important; }
 .cell b { font-size: 12.5px; font-weight: 600; color: var(--tl-strong); white-space: nowrap; }
 .right { margin-left: auto; flex: none; display: flex; align-items: stretch; }
 .link { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-left: 1px solid var(--tl-line-soft); font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--tl-dim); }

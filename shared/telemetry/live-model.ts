@@ -481,7 +481,7 @@ export const eventView = (e: BoardEvent): EventView => ({
   key: `${e.userId}:${e.id}:${e.at}`,
   type: e.type,
   kind: EVENT_KIND[e.type] ?? (e.type.startsWith('game_actor') ? 'crew' : 'info'),
-  tag: EVENT_TAG[e.type] ?? titleCase(e.type.replace(/^game_/, '').replace(/_/g, ' ')),
+  tag: (e.type.startsWith('local_') && String(e.data?.tag ?? '')) || EVENT_TAG[e.type] || titleCase(e.type.replace(/^game_/, '').replace(/_/g, ' ')),
   text: upperFirst(roleOrMode(e) ?? ((/^Game event:/i.test(e.summary) && EVENT_TEXT[e.type]) || evText(e.summary).replace(/^Power: /, ''))),
   at: e.at,
   severity: e.severity === 'alert' ? 'alert' : e.severity === 'warn' ? 'warn' : 'info',

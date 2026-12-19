@@ -74,14 +74,15 @@ export class TelemetryClient {
   }
 
   /**
-   * Open TelemetryStream. `onEnd` fires exactly once (server end, error, unreachable) and never
+   * Open TelemetryStream. `raw` is the undecoded message, for local-schema.ts. `onEnd` fires exactly once (server end, error, unreachable) and never
    * after `cancel()`.
    */
-  openStream(onFrame: (frame: DecodedFrame, bytes: number) => void, onEnd: (err?: Error) => void): StreamHandle {
+  openStream(onFrame: (frame: DecodedFrame, bytes: number, raw?: Uint8Array) => void, onEnd: (err?: Error) => void): StreamHandle {
     const req = this.type('TelemetryStreamRequest');
     const res = this.type('TelemetryStreamResponse');
     let finished = false;
     let lastBytes = 0;
+    let raw: Uint8Array | undefined;
     const finish = (err?: Error) => {
       if (finished) return;
       finished = true;
@@ -92,13 +93,14 @@ export class TelemetryClient {
       (o: object) => Buffer.from(req.encode(req.fromObject(o)).finish()),
       (b: Buffer) => {
         lastBytes = b.length;
+        raw = b;
         return res.toObject(res.decode(b), { enums: String, longs: String }) as DecodedFrame;
       },
       {},
       this.#metadata(),
     );
     call.on('data', (frame: DecodedFrame) => {
-      if (!finished) onFrame(frame, lastBytes);
+      if (!finished) onFrame(frame, lastBytes, raw);
     });
     call.on('error', (err: Error) => finish(err));
     call.on('end', () => finish());

@@ -17,10 +17,12 @@ export const VIEW_IDS = Object.keys(VIEWS) as ViewId[];
 export const LEGEND: Record<string, string> = {
   S: 'ship', H: 'hull', F: 'flight', U: 'fuel', Y: 'systems', P: 'power', A: 'assists', W: 'weapons',
   C: 'cabin', V: 'vitals', E: 'environment', T: 'timeline', R: 'trends', N: 'session',
+  Q: 'quantum', L: 'location', K: 'contract', O: 'status',
 };
 
 const r = (line: string, n: number) => Array<string>(n).fill(line);
 
+/** Without the 5.0.205 fields: another player's page, or an older game. */
 const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
   pilot: {
     narrow: [...r('SSSSSS', 4), ...r('FFFFFF', 4), ...r('HHHUUU', 3), ...r('YYYYYY', 2), ...r('VVVVVV', 2), ...r('WWWWWW', 3), ...r('TTTTTT', 4)],
@@ -59,12 +61,44 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
   },
 };
 
+/** With them. A view left out here looks the same either way. */
+const LOCAL_MAPS: Partial<Record<ViewId, Record<SizeClass, string[]>>> = {
+  pilot: {
+    narrow: [...r('SSSSSS', 4), ...r('FFFFFF', 4), ...r('QQQQQQ', 3), ...r('LLLLLL', 3), ...r('HHHUUU', 3), ...r('YYYYYY', 2), ...r('VVVVVV', 2), ...r('KKKKKK', 3), ...r('WWWWWW', 3), ...r('TTTTTT', 4)],
+    small: [...r('SSSSSFFFFFFF', 4), ...r('LLLLLQQQQQQQ', 3), ...r('HHHHHYYYYYYY', 2), ...r('UUUUUVVVVVVV', 2), ...r('WWWWWKKKKKKK', 3), ...r('TTTTTTTTTTTT', 3)],
+    medium: [...r('SSSSFFFFFLLL', 2), 'SSSSFFFFFTTT', ...r('SSSSQQQQQTTT', 2), ...r('HHHHYYYYYTTT', 2), ...r('VVVVVVUUUWWW', 2)],
+    large: [...r('SSSSSSFFFFFFLLLL', 2), 'SSSSSSFFFFFFKKKK', 'SSSSSSQQQQQQKKKK', 'SSSSSSQQQQQQTTTT', ...r('HHHHHHYYYYYYTTTT', 2), ...r('VVVVVVUUUUUUWWWW', 2)],
+    ultra: [...r('SSSSSSSFFFFFFFFLLLLTTTTT', 2), 'SSSSSSSFFFFFFFFKKKKTTTTT', 'SSSSSSSQQQQQQQQKKKKTTTTT', 'SSSSSSSQQQQQQQQWWWWPPPPP', 'HHHHHHHYYYYYYYYWWWWPPPPP', 'HHHHHHHYYYYYYYYRRRRRRRRR', 'VVVVVVVUUUUUUUURRRRRRRRR'],
+  },
+  crew: {
+    narrow: [...r('SSSSSS', 4), ...r('LLLLLL', 3), ...r('HHHHHH', 2), ...r('PPPPPP', 3), ...r('YYYYYY', 2), ...r('QQQQQQ', 3), ...r('VVVVVV', 2), ...r('CCCCCC', 3), ...r('KKKKKK', 3), ...r('TTTTTT', 4)],
+    small: [...r('SSSSSPPPPPPP', 3), 'SSSSSYYYYYYY', 'HHHHHYYYYYYY', 'HHHHHQQQQQQQ', ...r('LLLLLQQQQQQQ', 2), 'LLLLLVVVVVVV', 'CCCCCVVVVVVV', ...r('CCCCCTTTTTTT', 2), ...r('KKKKKTTTTTTT', 2)],
+    medium: [...r('SSSSPPPPPLLL', 2), 'SSSSPPPPPTTT', ...r('SSSSYYYYYTTT', 2), ...r('HHHHQQQQQTTT', 2), ...r('VVVVVVVVVCCC', 2)],
+    large: [...r('SSSSSSPPPPPPLLLL', 2), 'SSSSSSPPPPPPKKKK', 'SSSSSSYYYYYYKKKK', 'SSSSSSYYYYYYTTTT', ...r('HHHHHHQQQQQQTTTT', 2), ...r('VVVVVVVVVVVVCCCC', 2)],
+    ultra: [...r('SSSSSSSPPPPPPPPLLLLTTTTT', 2), 'SSSSSSSPPPPPPPPKKKKTTTTT', 'SSSSSSSYYYYYYYYKKKKTTTTT', 'SSSSSSSYYYYYYYYCCCCTTTTT', ...r('HHHHHHHQQQQQQQQCCCCRRRRR', 2), 'VVVVVVVVVVVVVVVWWWWRRRRR'],
+  },
+  foot: {
+    narrow: [...r('LLLLLL', 3), ...r('VVVVVV', 4), ...r('KKKKKK', 3), ...r('OOOOOO', 2), ...r('EEEEEE', 3), ...r('TTTTTT', 5), ...r('RRRRRR', 4)],
+    small: [...r('VVVVVVVLLLLL', 3), 'VVVVVVVKKKKK', ...r('EEEEEEEKKKKK', 2), ...r('TTTTTTTOOOOO', 2), ...r('TTTTTTTRRRRR', 3)],
+    medium: [...r('VVVVVLLLLTTT', 3), ...r('VVVVVKKKKTTT', 2), 'EEEEEKKKKTTT', ...r('EEEEERRRROOO', 2)],
+    large: [...r('VVVVVVVLLLLLTTTT', 3), ...r('VVVVVVVKKKKKTTTT', 2), 'EEEEEEEKKKKKTTTT', ...r('EEEEEEERRRRROOOO', 2)],
+    ultra: [...r('VVVVVVVVVLLLLLLEEEETTTTT', 4), 'VVVVVVVVVKKKKKKEEEETTTTT', ...r('RRRRRRRRRKKKKKKOOOOTTTTT', 3)],
+  },
+  minimal: {
+    narrow: [...r('SSSSSS', 5), ...r('FFFFFF', 3), ...r('QQQQQQ', 3), ...r('LLLLLL', 2)],
+    small: [...r('SSSSSSFFFFFF', 4), ...r('LLLLLLQQQQQQ', 3)],
+    medium: [...r('SSSSSSFFFFFF', 5), ...r('LLLLLLQQQQQQ', 3)],
+    large: [...r('SSSSSSSSFFFFFFFF', 5), ...r('LLLLLLLLQQQQQQQQ', 3)],
+    ultra: [...r('SSSSSSSSFFFFFFFFFFLLLLLL', 4), ...r('SSSSSSSSQQQQQQQQQQVVVVVV', 4)],
+  },
+};
+
 const cache = new Map<string, LayoutItem[]>();
 /** The built-in layout of a view at a window size. A fresh copy: callers may change it. */
-export function builtInLayout(view: ViewId, size: SizeClass): LayoutItem[] {
-  const key = `${view}/${size}`;
+export function builtInLayout(view: ViewId, size: SizeClass, local = false): LayoutItem[] {
+  const key = `${view}/${size}/${local}`;
   let l = cache.get(key);
-  if (!l) cache.set(key, (l = parseLayout(MAPS[view][size], LEGEND)));
+  if (!l) cache.set(key, (l = parseLayout(((local && LOCAL_MAPS[view]) || MAPS[view])[size], LEGEND)));
   return l.map((i) => ({ ...i }));
 }
 

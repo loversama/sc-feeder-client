@@ -6,6 +6,8 @@
  */
 import { EventEmitter } from 'node:events';
 import { TelemetryClient, DEFAULT_TELEMETRY_ADDRESS, isPassphraseRejected, loadTelemetryRoot, type PassphraseProvider, type StreamHandle } from './telemetry-client';
+import { decodeLocal } from './local-schema';
+import { LocalTelemetry } from './local-telemetry';
 import { TelemetryState, obj, type TelemetryEvent, type Obj } from './telemetry-state';
 
 export type TelemetryStatus =
@@ -76,6 +78,8 @@ const JITTER_FIELDS: Array<{ path: string[]; step: number; maxAgeMs: number }> =
 
 export class TelemetryService extends EventEmitter {
   readonly state: TelemetryState;
+  /** Fields that never leave this PC; read by the Telemetry page only. Nothing in this class passes them on. */
+  readonly local = new LocalTelemetry();
   status: TelemetryStatus = 'disabled';
   lastError: string | null = null;
   connectAttempts = 0;
@@ -255,10 +259,21 @@ export class TelemetryService extends EventEmitter {
       return;
     }
     const handle = client.openStream(
-      (frame, bytes) => this.#onFrame(frame, bytes, handle),
+      (frame, bytes, raw) => {
+        if (raw && handle === this.#stream) this.#readLocal(raw);
+        this.#onFrame(frame, bytes, handle);
+      },
       (err) => this.#onEnd(err, handle),
     );
     this.#stream = handle;
+  }
+
+  #readLocal(raw: Uint8Array): void {
+    try {
+      this.local.apply(decodeLocal(raw), this.#opts.now());
+    } catch {
+      /* a frame we cannot read this way still goes through the normal path */
+    }
   }
 
   #onFrame(frame: Obj, bytes: number, handle: StreamHandle): void {

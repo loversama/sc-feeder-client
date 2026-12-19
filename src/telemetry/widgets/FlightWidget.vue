@@ -4,12 +4,15 @@ import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import TlSpark from '../parts/TlSpark.vue';
 import { fmt } from '../../../shared/telemetry/live-model';
+import { lightText } from './local-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { ship, trend } = useTelemetry();
+const { ship, trend, local } = useTelemetry();
+/** The game reports 0 m/s during a quantum jump; the local data has the real speed. */
+const jump = computed(() => (local.value?.quantum?.phase === 'travelling' ? local.value.quantum.speed : null));
 const speed = computed(() => (ship.value?.speed == null ? null : Math.abs(ship.value.speed) < 0.5 ? 0 : ship.value.speed));
 /** Quantum speeds run to eight figures: switch to km/s. */
-const speedText = computed(() => (speed.value === null ? ['—', ''] : speed.value >= 10_000 ? [fmt(speed.value / 1000), 'km/s'] : [fmt(speed.value), 'm/s']));
+const speedText = computed(() => (jump.value ? [lightText(jump.value).replace(' c', ''), 'c'] : speed.value === null ? ['—', ''] : speed.value >= 10_000 ? [fmt(speed.value / 1000), 'km/s'] : [fmt(speed.value), 'm/s']));
 /** Always the same four, so nothing jumps when the game drops a reading (no altitude in deep space). */
 const cells = computed(() => {
   const got = new Map((ship.value?.readouts ?? []).map((r) => [r.label, r]));
@@ -30,7 +33,7 @@ const points = computed(() => trend.value.slice(-180).map((t) => t[1]));
 </script>
 
 <template>
-  <TlPanel title="Flight" :tag="ship?.flight?.label ?? ''">
+  <TlPanel title="Flight" :tag="jump ? 'In quantum' : (ship?.flight?.label ?? '')">
     <div v-if="ship?.flight" class="fw">
       <div class="top">
         <div v-if="ship.mode" class="modes" role="img" :aria-label="`Master mode ${ship.modeLabel}`">

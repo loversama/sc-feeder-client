@@ -43,6 +43,29 @@ function anonymise(f) {
   return o;
 }
 
+/** The 5.0.205 fields, under the names of electron/modules/telemetry/local-schema.ts; contract wording is made up. */
+const PHASES = ['UNSPECIFIED', 'OFF', 'IDLE', 'ALIGNING', 'TRAVELING', 'COOLDOWN'];
+const OPERATOR = { FLIGHT: 2, COMBAT: 3, TURRET: 4, MISSILE: 5, SCANNING: 6, MINING: 7, QUANTUM_NAVIGATION: 8, REFUEL: 9, SALVAGE: 11 };
+const place = (p) => p && { id: p.id, label: p.display_name };
+const after = (s, prefix) => String(s ?? '').replace(prefix, '');
+function localPart(f) {
+  const o = {};
+  const q = f.vehicle?.state?.quantum_travel;
+  if (f.vehicle) o.vehicle = { state: q ? { quantum: { phase: PHASES.indexOf(after(q.state, 'QUANTUM_TRAVEL_STATE_')), spool: q.spool_ratio, calibration: q.calibration_ratio, target: place(q.destination), eta: q.eta_seconds, distance: q.remaining_distance_m && Math.round(q.remaining_distance_m) } } : {} };
+  const s = f.actor?.state;
+  if (s) {
+    const c = s.tracked_contract;
+    o.actor = { state: {
+      operator: OPERATOR[after(s.operator_mode, 'ACTOR_OPERATOR_MODE_')],
+      crime: s.crime_stat,
+      whereabouts: s.location && { path: s.location.hierarchy?.map(place), law: place(s.location.jurisdiction), armistice: s.location.armistice_zone },
+      contract: c && { revision: c.revision, details: c.details && { title: 'Trial Delivery Run', from: 'Sample Freight', step: { text: 'Go to the wreck site' }, done: c.details.objectives_completed, total: c.details.objectives_total } },
+    } };
+  }
+  if (f.game) o.game = { stage: ['UNSPECIFIED', 'FRONT_END', 'LOADING', 'IN_GAME'].indexOf(after(f.game.state, 'GAME_STATE_')), menu: f.game.menu_open, mode: f.game.game_mode };
+  return clean(JSON.parse(JSON.stringify(o)));
+}
+
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 function diff(prev, next) {
   if (same(prev, next)) return undefined;
@@ -67,12 +90,14 @@ for await (const line of readline.createInterface({ input: fs.createReadStream(s
   t0 ||= t;
   const at = t - t0;
   const v = f.vehicle?.state;
-  const key = [f.actor?.state?.locomotion, f.actor?.state?.crew_role, v?.class_name, v?.master_mode?.mode, v?.health, !!f.events, v?.flight?.state?.is_landed].join();
+  const q = v?.quantum_travel;
+  const loc = f.actor?.state?.location;
+  const key = [q?.state, !!q?.destination, loc?.armistice_zone, loc?.hierarchy?.length, f.actor?.state?.operator_mode, !!f.actor?.state?.tracked_contract?.details, f.actor?.state?.locomotion, f.actor?.state?.crew_role, v?.class_name, v?.master_mode?.mode, v?.health, !!f.events, v?.flight?.state?.is_landed].join();
   const every = v ? 1500 : 15_000;
   if (key === lastKey && at - lastT < every) continue;
   lastKey = key;
   lastT = at;
-  const next = anonymise(f);
+  const next = { ...anonymise(f), local: localPart(f) };
   frames.push({ t: at, d: diff(prev, next) ?? {} });
   prev = next;
 }

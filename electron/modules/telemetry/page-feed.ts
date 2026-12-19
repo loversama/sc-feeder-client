@@ -8,7 +8,7 @@
  *
  * Pure (no Electron import): windows are plain `send` callbacks, so it is tested with plain Node.
  */
-import type { PageEvent, PageSetup, TelemetryPageFrame, TelemetryPageStatus, TrendSample } from '../../../shared/telemetry/page-types';
+import type { LocalPageData, PageEvent, PageSetup, TelemetryPageFrame, TelemetryPageStatus, TrendSample } from '../../../shared/telemetry/page-types';
 import { num, obj, type Obj } from './telemetry-state';
 
 /** Sections the page draws. An allowlist: a new section from the game never reaches a window by accident. */
@@ -25,6 +25,7 @@ export type FeedSource = {
   status: string;
   state: { section(name: string, now?: number): Obj | undefined; fps(): number; lastFrameAt: number };
   recentEvents: PageEvent[];
+  local?: { snapshot(now: number): LocalPageData; events: PageEvent[]; eventsRev: number };
   on(event: string, cb: (...args: any[]) => void): unknown;
   off(event: string, cb: (...args: any[]) => void): unknown;
 };
@@ -37,7 +38,7 @@ export type PageFeedOptions = {
   now?: () => number;
 };
 
-type Subscriber = { send: (f: TelemetryPageFrame) => void; visible: boolean; eventsRev: number; trendAt: number; lastSentAt: number };
+type Subscriber = { send: (f: TelemetryPageFrame) => void; visible: boolean; eventsRev: string; trendAt: number; lastSentAt: number };
 
 export class TelemetryPageFeed {
   #o: Required<PageFeedOptions>;
@@ -85,7 +86,7 @@ export class TelemetryPageFeed {
   /** A window opened the page (or changed visibility). A visible one gets a full update at once. */
   subscribe(id: number, send: Subscriber['send'], visible: boolean): void {
     const cur = this.#subs.get(id);
-    const sub: Subscriber = { send, visible, eventsRev: 0, trendAt: 0, lastSentAt: 0 };
+    const sub: Subscriber = { send, visible, eventsRev: '', trendAt: 0, lastSentAt: 0 };
     this.#subs.set(id, sub);
     if (visible && !cur?.visible) this.#push(sub, this.#o.now());
     this.#sync();
@@ -132,9 +133,10 @@ export class TelemetryPageFeed {
 
   #push(s: Subscriber, now: number): void {
     const f: TelemetryPageFrame = this.#base(now);
-    if (s.eventsRev !== this.#eventsRev) {
+    const rev = `${this.#eventsRev}/${this.#o.source.local?.eventsRev ?? 0}`;
+    if (s.eventsRev !== rev) {
       f.events = this.#events();
-      s.eventsRev = this.#eventsRev;
+      s.eventsRev = rev;
     }
     if (!s.trendAt || (now - s.trendAt >= TREND_SEND_MS && this.#trendRev)) {
       f.trend = this.#trend.slice();
@@ -158,13 +160,16 @@ export class TelemetryPageFeed {
       channel: this.#o.channel(),
       fps: Math.round(src.state.fps() * 10) / 10,
       snapshot,
+      local: src.status === 'streaming' ? (src.local?.snapshot(now) ?? null) : null,
       lastFrameAt: src.state.lastFrameAt,
       setup: this.#o.setup(),
     };
   }
 
   #events(): PageEvent[] {
-    return this.#o.source.recentEvents.map(({ id, type, at, severity, summary, data, context, vehicle, category }) => ({ id, type, at, severity, summary, data, context, vehicle, category }));
+    const mine = this.#o.source.local?.events ?? [];
+    const all = mine.length ? [...this.#o.source.recentEvents, ...mine].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : this.#o.source.recentEvents;
+    return all.map(({ id, type, at, severity, summary, data, context, vehicle, category }) => ({ id, type, at, severity, summary, data, context, vehicle, category }));
   }
 
   // --- trends -----------------------------------------------------------------------------------
