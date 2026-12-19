@@ -1,5 +1,6 @@
 /** What the main process sends to the native Telemetry page (pure types, shared with the renderer). */
 import type { Obj } from './live-model';
+import type { Trip, TripPlace } from './trip';
 
 export type TelemetryPageStatus = 'disabled' | 'waiting_for_game' | 'passphrase_needed' | 'connected' | 'streaming';
 
@@ -33,19 +34,10 @@ export type LocalPageData = {
     /** 0..100 */
     spool: number;
     calibration: number;
-    /** '' = the game did not say. */
-    target: string;
-    /** seconds */
-    eta: number | null;
-    /** metres */
-    distance: number | null;
-    /** 0..100 of the jump; null outside one. */
-    progress: number | null;
-    /** m/s, worked out from the distance; null outside a jump. */
-    speed: number | null;
   } | null;
+  trip: Trip | null;
   /** Widest place first (system, star, planet, city). */
-  where: { path: string[]; law: string; armistice: boolean } | null;
+  where: { path: TripPlace[]; law: string; armistice: boolean } | null;
   operator: string;
   /** null = not known. */
   crime: number | null;

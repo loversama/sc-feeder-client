@@ -23,7 +23,7 @@ const SECTIONS: { key: MainSection; label: string }[] = [
   { key: 'stats', label: 'Stats' },
 ];
 
-const view = shallowRef<MainViewState>({ section: 'telemetry', web: { phase: 'idle', problem: null, busy: false } });
+const view = shallowRef<MainViewState>({ section: 'telemetry', opened: 0, web: { phase: 'idle', problem: null, busy: false } });
 const ready = ref(false);
 const section = computed(() => view.value.section);
 const web = computed(() => view.value.web);
@@ -39,11 +39,14 @@ const open = (s: MainSection) => {
 };
 const search = useSearch((path) => void api?.open(null, path));
 watch(search.open, (on) => api?.cover(on));
+// The tray or the feed opened something: show it, not the search.
+watch(() => view.value.opened, () => search.clear());
 
 const PROBLEM = {
   offline: { title: 'You are offline', text: 'This section comes from VOIDLOG.GG. It opens by itself once your connection is back. Telemetry keeps working without it.' },
   server: { title: 'VOIDLOG.GG is not available', text: 'The website is down or restarting. Trying again by itself. Telemetry keeps working without it.' },
   timeout: { title: 'VOIDLOG.GG is taking too long', text: 'No answer after half a minute. Trying again by itself. Telemetry keeps working without it.' },
+  internal: { title: 'This section could not be opened', text: 'Try again. If it keeps happening, restart VOIDLOG.GG. Telemetry keeps working without it.' },
 } as const;
 const problem = computed(() => (web.value.phase === 'error' ? PROBLEM[web.value.problem ?? 'server'] : null));
 const busy = computed(() => isWebSection(section.value) && (web.value.busy || web.value.phase === 'loading' || web.value.phase === 'slow'));

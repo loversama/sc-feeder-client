@@ -20,8 +20,8 @@ const crime = computed(() => local.value?.crime ?? 0);
         <b class="tl-v">{{ place.here }}</b>
       </div>
       <div class="facts">
-        <div><span class="tl-k">Law</span><b class="tl-v">{{ where.law || 'None' }}</b></div>
-        <div><span class="tl-k">Weapons</span><b class="tl-v">{{ where.armistice ? 'Locked here' : 'Allowed' }}</b></div>
+        <div><span class="tl-k">Law</span><b class="tl-v" :title="where.law">{{ where.law || 'None' }}</b></div>
+        <div><span class="tl-k">Weapons</span><b class="tl-v">{{ where.armistice ? 'Locked' : 'Allowed' }}</b></div>
         <div><span class="tl-k">CrimeStat</span><b class="tl-v" :class="crime >= 3 ? 'bad' : crime ? 'warn' : ''">{{ crime || 'Clean' }}</b></div>
       </div>
     </div>
@@ -38,5 +38,6 @@ const crime = computed(() => local.value?.crime ?? 0);
 .facts > div { display: flex; flex-direction: column; padding: clamp(2px, 3cqh, 8px) 10px; min-width: 0; box-shadow: 0 0 0 1px var(--tl-line-soft); }
 .facts .tl-v { font-size: clamp(13px, min(9cqh, 4.8cqw), 20px); line-height: 1.2; font-weight: 600; overflow: hidden; text-overflow: ellipsis; }
 @container w (max-height: 88px) { .here .tl-v { -webkit-line-clamp: 1; } .trail { display: none; } }
+@container w (max-width: 340px) { .facts .tl-k { letter-spacing: 0; } .facts > div { padding-inline: 8px; } }
 @container w (max-width: 250px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .facts > div:nth-child(2) { display: none; } }
 </style>

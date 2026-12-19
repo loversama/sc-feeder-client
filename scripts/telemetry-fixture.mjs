@@ -84,6 +84,7 @@ let t0 = 0;
 let prev = {};
 let lastT = -1e9;
 let lastKey = '';
+let lastEta;
 for await (const line of readline.createInterface({ input: fs.createReadStream(src) })) {
   const f = JSON.parse(line);
   const t = Number(f.header.game_time_unix_ms);
@@ -93,7 +94,10 @@ for await (const line of readline.createInterface({ input: fs.createReadStream(s
   const q = v?.quantum_travel;
   const loc = f.actor?.state?.location;
   const key = [q?.state, !!q?.destination, loc?.armistice_zone, loc?.hierarchy?.length, f.actor?.state?.operator_mode, !!f.actor?.state?.tracked_contract?.details, f.actor?.state?.locomotion, f.actor?.state?.crew_role, v?.class_name, v?.master_mode?.mode, v?.health, !!f.events, v?.flight?.state?.is_landed].join();
-  const every = v ? 1500 : 15_000;
+  // Jumps last from a third of a second to minutes: keep the first and last moments in full.
+  const eta = q?.eta_seconds;
+  const every = eta !== undefined ? (eta < 1.5 || !lastEta ? 35 : 500) : v ? 1500 : 15_000;
+  lastEta = eta;
   if (key === lastKey && at - lastT < every) continue;
   lastKey = key;
   lastT = at;

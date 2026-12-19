@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /** Whose telemetry: yours, or an org mate who is live and shares it. Hidden until there is a choice. */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { IC } from '../../../shared/telemetry/live-model';
 import type { TelemetryPerson } from '../../../shared/telemetry/page-types';
 import { useTelemetry } from '../useTelemetry';
 
-const { person, openPerson } = useTelemetry();
+const { person, openPerson, looking } = useTelemetry();
 const people = ref<TelemetryPerson[]>([]);
 const open = ref(false);
 const root = ref<HTMLElement | null>(null);
@@ -23,10 +23,10 @@ const toggle = () => {
 };
 const outside = (e: Event) => root.value && !root.value.contains(e.target as Node) && (open.value = false);
 const esc = (e: KeyboardEvent) => e.key === 'Escape' && (open.value = false);
+watch(looking, (on) => on && void load(), { immediate: true });
 let timer: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
-  void load();
-  timer = setInterval(() => document.visibilityState === 'visible' && void load(), 60_000);
+  timer = setInterval(() => looking.value && void load(), 60_000);
   document.addEventListener('pointerdown', outside);
 });
 onBeforeUnmount(() => {

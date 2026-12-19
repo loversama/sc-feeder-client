@@ -13,7 +13,8 @@ export const isWebSection = (s: unknown): s is WebSection => (WEB_SECTIONS as re
 export const isMainSection = (s: unknown): s is MainSection => s === 'telemetry' || isWebSection(s);
 
 /** `offline` = this PC has no connection; `server` = the website failed; `timeout` = no answer in time. */
-export type WebProblem = 'offline' | 'server' | 'timeout';
+/** `internal` = the view itself could not be made. */
+export type WebProblem = 'offline' | 'server' | 'timeout' | 'internal';
 export type WebPhase =
   | 'idle' // nothing loaded yet
   | 'loading' // first load: the window shows a skeleton
@@ -23,6 +24,8 @@ export type WebPhase =
 
 export type MainViewState = {
   section: MainSection;
+  /** Goes up each time a section is opened from anywhere, also when it is the same one: search closes. */
+  opened: number;
   web: { phase: WebPhase; problem: WebProblem | null; /** moving to another page while the last one stays on screen */ busy: boolean };
 };
 
@@ -76,6 +79,9 @@ export function problemFromError(code: number, online: boolean): WebProblem | nu
 
 /** A page that did arrive: 5xx means the site (or the proxy in front of it) is down. 4xx is the site's own page. */
 export const problemFromStatus = (status: number): WebProblem | null => (status >= 500 ? 'server' : null);
+
+/** A page kept in the background this long is loaded afresh when it is shown again. */
+export const STALE_PAGE_MS = 30 * 60_000;
 
 /** Wait before trying again by itself: 10 s, 20 s, 40 s, then every minute. */
 export const retryDelay = (attempt: number) => Math.min(60_000, 10_000 * 2 ** Math.min(attempt, 5));

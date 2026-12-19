@@ -4,22 +4,42 @@
  */
 
 export type LayoutItem = { id: string; x: number; y: number; w: number; h: number };
-export type SizeClass = 'narrow' | 'small' | 'medium' | 'large' | 'ultra';
+export type SizeClass = 'narrow' | 'small' | 'medium' | 'large' | 'ultra' | 'tall' | 'tower';
 
-/** `from`: smallest page width (px) of the class. `minRow`: rows never get lower than this. */
+/** `from`: smallest width (px) of the class; `tall` and `tower` are the portrait shapes. `minRow`: rows never get lower than this. */
 export const SIZES: Record<SizeClass, { from: number; cols: number; minRow: number; label: string }> = {
   narrow: { from: 0, cols: 12, minRow: 27, label: 'Narrow' },
   small: { from: 640, cols: 24, minRow: 26, label: 'Small' },
   medium: { from: 1100, cols: 24, minRow: 23, label: 'Medium' },
   large: { from: 1900, cols: 32, minRow: 25, label: 'Large' },
   ultra: { from: 2600, cols: 48, minRow: 25, label: 'Ultrawide' },
+  tall: { from: 600, cols: 24, minRow: 26, label: 'Portrait' },
+  tower: { from: 900, cols: 24, minRow: 26, label: 'Tall portrait' },
 };
 export const SIZE_ORDER = Object.keys(SIZES) as SizeClass[];
 
-export function sizeClass(width: number): SizeClass {
+/** Clearly taller than wide. A near-square window is read left to right like any other. */
+export const isPortrait = (width: number, height: number) => height > width * 1.15;
+
+/** The layout for a box: its shape first, then its width. */
+export function sizeClass(width: number, height = 0): SizeClass {
+  if (width >= SIZES.tall.from && isPortrait(width, height)) return width >= SIZES.tower.from && height >= 1300 ? 'tower' : 'tall';
   let hit: SizeClass = 'narrow';
-  for (const s of SIZE_ORDER) if (width >= SIZES[s].from) hit = s;
+  for (const s of ['narrow', 'small', 'medium', 'large', 'ultra'] as const) if (width >= SIZES[s].from) hit = s;
   return hit;
+}
+
+/**
+ * Widgets with nothing in them give up their room: one that has rows to itself shrinks to `rows`, and what is
+ * below moves up. The rest then stretches over the height that came free.
+ */
+export function shrinkEmpty(items: LayoutItem[], empty: ReadonlySet<string>, cols: number, rows = 2): LayoutItem[] {
+  let out = items;
+  for (const e of items.filter((i) => empty.has(i.id) && i.w === cols && i.h > rows)) {
+    const cut = e.h - rows;
+    out = out.map((i) => (i.id === e.id ? { ...i, h: rows } : i.y >= e.y + e.h ? { ...i, y: i.y - cut } : i));
+  }
+  return out;
 }
 
 /**
@@ -49,6 +69,8 @@ export function parseLayout(lines: string[], legend: Record<string, string>): La
  * big boxes. 1 below 1440p.
  */
 export function pageScale(width: number, height: number): number {
+  // Portrait: every size from 1080 up shows the same picture, only larger.
+  if (isPortrait(width, height)) return width < 1300 ? 1 : Math.round((width / 1200) * 20) / 20;
   if (width < 2100 || height < 1150) return 1;
   return width >= 3800 && height >= 1900 ? 1.6 : 1.2;
 }

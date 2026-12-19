@@ -187,7 +187,38 @@ await until('search answer', () => main.eval(`document.querySelector('.sr .msg b
 check('search says when it cannot answer', /not answering/.test(await main.eval(`document.querySelector('.sr .msg b').textContent`)));
 await sleep(200);
 shot('search');
-await main.eval(`document.querySelector('.find .x').click()`);
+// opening a section from the feed closes the search
+await feed.eval(`document.querySelector('.tb').click()`);
+await sleep(300);
+check('opening a section elsewhere closes the search', !(await main.eval(`!!document.querySelector('.sr')`)) && (await state()).s === 'Telemetry');
+
+// a place on the map, also while the map is already open
+await main.eval(`window.voidlogMainView.open('map', '/map?location=Stanton4')`);
+const at = async (p) => until(p, async () => (await (await site1()).eval(`location.pathname + location.search.replace(/[?&](source|embedded|auth)=[^&]*/g, '')`)) === p, 6000).then(() => true, () => false);
+check('opens the map at a place', await at('/map?location=Stanton4'));
+await main.eval(`window.voidlogMainView.open('map', '/map?location=RR_MIC_L1')`);
+check('and moves to another while open', await at('/map?location=RR_MIC_L1'));
+check('not outside the site', (await main.eval(`window.voidlogMainView.open(null, '//example.com/x')`)) === false);
+
+// another player opened from the feed must not come back later
+await feed.eval(`window.voidlogTelemetry.open({ userId: 'u9', org: 'AAA', username: 'TestPilot' })`);
+await until('player', () => main.eval(`/TestPilot/.test(document.querySelector('.tlp .id')?.innerText ?? '')`), 6000);
+await main.call('Page.reload');
+await sleep(2500);
+check('after a reload it is your own telemetry again', !(await main.eval(`/TestPilot/.test(document.querySelector('.tlp')?.innerText ?? '')`)));
+
+// signing in and out: nothing of the old account stays in the website view
+const signIn = (id) => feed.eval(`window.logMonitorApi.authStoreTokens({ accessToken: 'tok-${id}', refreshToken: 'ref-${id}', user: { userId: '${id}', username: 'Pilot${id}', roles: ['user'] } })`);
+await signIn('A');
+await click('Profile');
+check('profile of the signed-in player', await at('/user/PilotA'));
+await (await site1()).eval(`localStorage.setItem('left-behind', 'A')`);
+await signIn('B');
+check('another account: its own profile', await at('/user/PilotB'));
+check('nothing stored by the first account is left', (await (await site1()).eval(`localStorage.getItem('left-behind') + (document.cookie.includes('tok-A') ? 'cookie' : '')`)) === 'null');
+await feed.eval(`window.logMonitorApi.authLogout()`);
+await sleep(1500);
+check('signed out: no sign-in left in the view', !/tok-/.test(await (await site1()).eval(`document.cookie`)), await (await site1()).eval(`document.cookie + location.href`));
 
 // pop-out
 await click('Telemetry');

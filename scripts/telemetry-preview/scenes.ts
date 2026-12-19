@@ -39,6 +39,8 @@ export const SCENES: Record<string, Scene> = {
   damaged: { until: 690, edit: damaged },
   crew: { until: 690, edit: idris },
   calibrating: { until: 518 },
+  arrived: { until: 525 },
+  navidle: { until: 505 },
   contract: { until: 960 },
   wanted: { until: 960, local: { actor: { state: { operator: 3, crime: 4, whereabouts: { path: [{ label: 'Stanton System' }, { label: 'Stanton' }, { label: 'Hurston' }, { label: 'Lorville' }], law: { label: 'Hurston Dynamics' } }, contract: { revision: 9, details: { title: 'Clear the bunker', from: 'Sample Security', step: { text: 'Neutralise the hostiles on the lower level' }, done: 2, total: 5, ends: Date.now() + 240_000 } } } } } },
   downed: { until: 716, edit: (f) => ({ ...f, actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { max: 100 } } }, vehicle: undefined, weapons: undefined, events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DOWNED' }] } }) },
@@ -73,7 +75,7 @@ export function startScene(name: string, o: { play?: number } = {}) {
     setup: () => ({ gameRunning: source.status === 'streaming', cfgEnabled: true, error: null, ...scene.setup }),
   });
   const apply = (f: Obj, now: number, l?: Obj) => {
-    if (l) local.apply({ ...l, ...scene.local }, now);
+    if (l) local.apply({ ...l, ...scene.local }, now, { nav: f.vehicle?.state?.master_mode?.mode === 'VEHICLE_MASTER_MODE_NAVIGATION' });
     for (const e of state.applyFrame(f, now)) {
       source.recentEvents.unshift(e);
       emit('event', e);
@@ -86,12 +88,14 @@ export function startScene(name: string, o: { play?: number } = {}) {
     const t0 = Date.now() - until;
     let lastSample = 0;
     let prev: { frame: Obj; local: Obj } | null = null;
+    let prevT = 0;
     for (const { t, frame, local: l } of frames) {
       if (t > until) break;
       // The fixture is thinned; hold each frame so sections do not go stale in between.
-      if (prev) for (let h = lastSample + 1000; h < t; h += 1000) apply({ ...prev.frame, events: undefined }, (clock = t0 + h), prev.local), feed.sample(clock), (lastSample = h);
+      if (prev) for (let h = Math.max(lastSample, prevT) + 1000; h < t; h += 1000) apply({ ...prev.frame, events: undefined }, (clock = t0 + h), prev.local), feed.sample(clock), (lastSample = h);
       apply(frame, (clock = t0 + t), l);
       prev = { frame, local: l };
+      prevT = t;
     }
     clock = Date.now();
     if (source.status === 'streaming') {

@@ -1,7 +1,7 @@
 /** Wording and units for the 5.0.205 widgets (pure, tested). */
 import type { LocalPageData } from '../../../shared/telemetry/page-types';
+import type { Trip } from '../../../shared/telemetry/trip';
 
-type Quantum = NonNullable<LocalPageData['quantum']>;
 type Where = NonNullable<LocalPageData['where']>;
 
 /** 4343552217 -> ['4.34', 'million km'] */
@@ -22,31 +22,39 @@ export const etaText = (s: number | null) => {
 /** Speed in a jump as a share of light speed. */
 export const lightText = (v: number | null) => (v === null || v <= 0 ? '—' : `${(v / 299_792_458).toFixed(2)} c`);
 
-/** One plain line for what the drive is doing. `nav` = the ship is in NAV mode. */
-export function driveText(q: Quantum): { title: string; hint: string } {
-  switch (q.phase) {
-    case 'travelling':
-      return { title: q.target ? `To ${q.target}` : 'In quantum', hint: '' };
+/** What a trip is doing in plain words: a title, a hint, the right end of the line, and it all in one sentence. */
+export function tripText(t: Trip, spool: number, calibration: number): { title: string; short: string; hint: string; to: string; spoken: string } {
+  const goal = t.target?.name ?? '';
+  const say = (title: string, hint = '', to = goal, short = title) => ({ title, short, hint, to, spoken: [title, hint].filter(Boolean).join('. ') });
+  switch (t.stage) {
+    case 'travelling': {
+      const way = t.progress !== null ? `${Math.round(t.progress * 100)} percent of the way` : 'already under way';
+      return { ...say(goal ? `To ${goal}` : 'Quantum travel', '', goal || 'Quantum travel'), spoken: `${goal ? `To ${goal}` : 'Quantum travel'}, ${way}, ${etaText(t.eta)} left` };
+    }
+    case 'arrived':
+      return say(goal ? `Arrived at ${goal}` : 'Arrived', '', goal, 'Arrived');
+    case 'interrupted':
+      return say('Jump interrupted', t.distance ? `${farText(t.distance).join(' ')} short of ${goal || 'the destination'}` : '');
     case 'aligning':
-      return { title: q.target ? `Lining up with ${q.target}` : 'Lining up', hint: '' };
+      return say(goal ? `Lining up with ${goal}` : 'Lining up', '', goal, 'Lining up');
     case 'cooldown':
-      return { title: 'Cooling down', hint: q.spool < 100 ? 'The drive is spooling again' : 'Ready again in a moment' };
+      return say('Cooling down', 'Ready again in a moment', '');
+    case 'ready':
+      return say('Ready to jump', 'Spooled and calibrated');
+    case 'charging':
+      return spool < 100 ? say('Spooling', `${Math.round(spool)}%`) : say('Calibrating', `${Math.round(calibration)}%, hold the nose on the marker`);
     case 'idle':
-      if (q.spool < 100) return { title: 'Spooling', hint: '' };
-      if (q.calibration >= 100) return { title: 'Ready to jump', hint: 'Spooled and calibrated' };
-      if (q.calibration > 0) return { title: 'Calibrating', hint: 'Hold the nose on the marker' };
-      return { title: 'Spooled', hint: 'Point at a destination to calibrate' };
-    case 'off':
-      return { title: 'Drive off', hint: 'It spools in NAV mode' };
+      return say('No destination set', 'Point at one to calibrate', '');
     default:
-      return { title: 'No reading', hint: '' };
+      return say('', '', '');
   }
 }
 
 /** The place you are at, and the trail leading to it. */
 export function placeText(w: Where): { here: string; trail: string[] } {
   // "Stanton System > Stanton" says the same thing twice.
-  const path = w.path.filter((p, i) => !(i > 0 && w.path[i - 1] === `${p} System`));
+  const names = w.path.map((p) => p.name);
+  const path = names.filter((p, i) => !(i > 0 && names[i - 1] === `${p} System`));
   if (path.length <= 1) return { here: path.length ? 'Open space' : 'Unknown place', trail: path };
   return { here: path[path.length - 1], trail: path.slice(0, -1) };
 }

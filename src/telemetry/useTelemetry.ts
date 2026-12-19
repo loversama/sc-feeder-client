@@ -12,6 +12,7 @@ export const SELF = 'self';
 export type PageState =
   | 'loading' // first answer not in yet (a few ms)
   | 'live'
+  | 'broken' // the telemetry part of the client did not start
   | 'off' // telemetry switched off in our settings
   | 'no-game' // Star Citizen is not running
   | 'game-off' // running, but its telemetry server does not answer
@@ -38,6 +39,8 @@ export type TelemetryCtx = {
   frame: ShallowRef<TelemetryPageFrame | null>;
   person: Ref<TelemetryPerson | null>;
   openPerson: (p: TelemetryPerson | null) => void;
+  /** Someone can see the page right now. Anything that asks the server waits for it. */
+  looking: ComputedRef<boolean>;
 };
 
 const KEY: InjectionKey<TelemetryCtx> = Symbol('telemetry');
@@ -68,6 +71,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     now.value = f.at;
   };
 
+  const broken = ref(false);
   const own = computed(() => !person.value);
   const local = computed(() => (person.value ? null : (frame.value?.local ?? null)));
   const localSeen = ref(false);
@@ -99,7 +103,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
       return pf.reason === 'not-live' ? 'person-gone' : pf.reason === 'offline' ? 'person-offline' : 'person-denied';
     }
     const f = frame.value;
-    if (!f) return 'loading';
+    if (!f) return broken.value ? 'broken' : 'loading';
     if (f.status === 'disabled') return 'off';
     if (f.status === 'passphrase_needed') return 'passphrase';
     if (f.status === 'streaming' && Object.keys(f.snapshot).length) return 'live';
@@ -138,7 +142,9 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   onMounted(() => {
     document.addEventListener('visibilitychange', onVisible);
     offs.push(api?.onFrame(take), api?.onPerson(takePerson));
-    void api?.get().then(take).catch(() => {});
+    const failed = () => !frame.value && (broken.value = true);
+    if (api) void api.get().then((f) => (f ? take(f) : failed())).catch(failed);
+    else failed();
     // Ages ("12s ago") keep moving between updates.
     clock = setInterval(() => looking.value && Date.now() - now.value >= 900 && (now.value = Date.now()), 1000);
   });
@@ -151,7 +157,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   });
 
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
-  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, hasLocal: computed(() => own.value && localSeen.value), now, own, state, frame, person, openPerson };
+  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, hasLocal: computed(() => own.value && localSeen.value), now, own, state, frame, person, openPerson, looking };
   provide(KEY, ctx);
   return ctx;
 }

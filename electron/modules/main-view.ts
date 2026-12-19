@@ -7,26 +7,22 @@
  */
 import { app, BrowserWindow, ipcMain, net, session, WebContentsView } from 'electron';
 import * as logger from './logger';
-import { getCurrentAuthTokens } from './auth-manager';
+import { getAuthStatus, getCurrentAuthTokens } from './auth-manager';
 import { getLastLoggedInUser } from './config-manager';
+import { isSite, limitPermissions, pageMayHaveSignIn, signInAllowedFor, siteUrl } from './site-guard';
+import { noteShowing, shownIn } from './window-places';
 import { createWebContentWindow, getPreloadPath, getWebContentWindow } from './window-manager';
-import { isMainSection, isWebSection, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath, type MainSection, type MainViewState, type WebProblem, type WebSection } from '../../shared/main-view';
+import { isMainSection, isWebSection, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath, STALE_PAGE_MS, type MainSection, type MainViewState, type WebProblem, type WebSection } from '../../shared/main-view';
 
 const MODULE_NAME = 'MainView';
 const SLOW_MS = 8000;
 const TIMEOUT_MS = 35_000;
 const PARTITION = 'persist:attached-webcontent';
 
-/** Development only: point the window at a local site (also used to try slow and dead servers). */
-const siteUrl = (): string => {
-  if (!app.isPackaged && process.env.VOIDLOG_WEB_URL) return process.env.VOIDLOG_WEB_URL.replace(/\/$/, '');
-  return process.env.NODE_ENV === 'development' ? 'http://localhost:3001' : 'https://voidlog.gg';
-};
-
 let win: BrowserWindow | null = null;
 let view: WebContentsView | null = null;
 let sessionReady = false;
-let state: MainViewState = { section: 'profile', web: { phase: 'idle', problem: null, busy: false } };
+let state: MainViewState = { section: 'profile', opened: 0, web: { phase: 'idle', problem: null, busy: false } };
 /** Search (drawn by the window) is open over the page. */
 let covered = false;
 /** Distance from the top of the window to the content area, as the window reports it. */
@@ -37,6 +33,8 @@ let attempts = 0;
 let loadSeq = 0;
 /** The navigation in the view ended in an error page: its dom-ready must not show it. */
 let navFailed = false;
+/** When the page in the view was last loaded in full. */
+let loadedAt = 0;
 const timers: { slow?: NodeJS.Timeout; dead?: NodeJS.Timeout; retry?: NodeJS.Timeout } = {};
 
 export const getMainViewState = (): MainViewState => state;
@@ -45,12 +43,13 @@ export const getSiteContents = () => (view && !view.webContents.isDestroyed() ? 
 
 const username = () => getCurrentAuthTokens()?.user?.username ?? (getLastLoggedInUser() || null);
 
-function setState(patch: { section?: MainSection; web?: Partial<MainViewState['web']> }): void {
+function setState(patch: { section?: MainSection; opened?: number; web?: Partial<MainViewState['web']> }): void {
   const before = state.section;
-  state = { section: patch.section ?? state.section, web: { ...state.web, ...patch.web } };
+  state = { opened: patch.opened ?? state.opened, section: patch.section ?? state.section, web: { ...state.web, ...patch.web } };
   layout();
   if (win && !win.isDestroyed()) win.webContents.send('main-view:state', state);
   if (before !== state.section) broadcastStatus();
+  if (win) noteShowing('main', { ...shownIn('main'), section: state.section, path: isWebSection(state.section) ? (targetPath ?? '') : '' });
 }
 
 /** The feed window lights the icon of the open section. */
@@ -85,19 +84,25 @@ function fail(problem: WebProblem): void {
 }
 
 /**
- * Full load of the target page. The window shows a skeleton until the page has painted; a `quiet` try
- * leaves the error message up (marked busy) instead of flickering between the two.
+ * Full load of the target page. The window shows a skeleton until the page has painted; a `quiet` load
+ * leaves what is there (the error message, or the old page) marked busy instead.
  */
 function load(quiet = false): void {
   if (!win || win.isDestroyed()) return;
   clearTimers();
-  const v = ensureView(win);
+  let v: WebContentsView;
+  try {
+    v = ensureView(win);
+  } catch (err) {
+    logger.error(MODULE_NAME, 'The website view could not be created:', err);
+    return fail('internal');
+  }
   const seq = ++loadSeq;
   navFailed = false;
   setState({ web: quiet ? { busy: true } : { phase: 'loading', problem: null, busy: false } });
   timers.slow = setTimeout(() => seq === loadSeq && state.web.phase === 'loading' && setState({ web: { phase: 'slow' } }), SLOW_MS);
   timers.dead = setTimeout(() => {
-    if (seq !== loadSeq || state.web.phase === 'ready') return;
+    if (seq !== loadSeq) return;
     v.webContents.stop();
     fail(net.isOnline() ? 'timeout' : 'offline');
   }, TIMEOUT_MS);
@@ -128,10 +133,19 @@ async function routeTo(path: string): Promise<boolean> {
   return ok === true;
 }
 
+/** Same page, query included: `/map?location=x` is another place on the map than `/map`. Ours is not counted. */
+function samePage(url: string, path: string): boolean {
+  const a = new URL(url);
+  const b = new URL(path, a.origin);
+  for (const k of ['source', 'embedded', 'auth']) a.searchParams.delete(k);
+  return a.pathname === b.pathname && a.search === b.search;
+}
+
 async function show(path: string): Promise<void> {
   targetPath = path;
   const cur = getSiteContents()?.getURL();
-  if (cur && state.web.phase === 'ready' && new URL(cur).pathname === path) return;
+  if (cur && state.web.phase === 'ready' && Date.now() - loadedAt > STALE_PAGE_MS) return load(true);
+  if (cur && state.web.phase === 'ready' && samePage(cur, path)) return;
   if (state.web.phase === 'ready' && (await routeTo(path))) return;
   if (targetPath === path) load();
 }
@@ -159,7 +173,7 @@ function ensureView(w: BrowserWindow): WebContentsView {
   const wc = v.webContents;
 
   wc.on('did-navigate', (_e, url, status) => {
-    if (!url.startsWith('http')) return;
+    if (!isSite(url)) return;
     const problem = problemFromStatus(status);
     if (problem) return fail(problem);
     noteUrl(url);
@@ -170,9 +184,10 @@ function ensureView(w: BrowserWindow): WebContentsView {
     const seq = loadSeq;
     await wc.insertCSS(SITE_CSS).catch(() => {});
     sendAuth();
-    if (seq !== loadSeq || navFailed || !wc.getURL().startsWith('http')) return;
+    if (seq !== loadSeq || navFailed || !isSite(wc.getURL())) return;
     clearTimers();
     attempts = 0;
+    loadedAt = Date.now();
     setState({ web: { phase: 'ready', problem: null, busy: false } });
   });
   wc.on('did-fail-load', (_e, code, desc, _url, isMain) => {
@@ -192,12 +207,10 @@ function ensureView(w: BrowserWindow): WebContentsView {
 
 /** The site moved by itself (a link in the page): light the right tab. */
 function noteUrl(url: string): void {
-  try {
-    const u = new URL(url);
-    targetPath = u.pathname;
-  } catch {
-    return;
-  }
+  if (!isSite(url)) return;
+  const u = new URL(url);
+  for (const k of ['source', 'embedded', 'auth']) u.searchParams.delete(k);
+  targetPath = u.pathname + u.search;
   const s = sectionOfUrl(url);
   if (s && isWebSection(state.section) && s !== state.section) setState({ section: s });
 }
@@ -212,17 +225,11 @@ const SITE_CSS = `
 function prepareSession(): void {
   if (sessionReady) return;
   sessionReady = true;
-  const ours = new Set(['killfeed.sinfulshadows.com', 'server-killfeed.sinfulshadows.com', 'voidlog.gg', 'localhost']);
-  session.fromPartition(PARTITION).webRequest.onBeforeSendHeaders((d, cb) => {
+  const ses = session.fromPartition(PARTITION);
+  limitPermissions(ses);
+  ses.webRequest.onBeforeSendHeaders((d, cb) => {
     const token = getCurrentAuthTokens()?.accessToken;
-    if (token && !d.requestHeaders['Authorization'] && !d.url.includes('/_nuxt/')) {
-      try {
-        const host = new URL(d.url).hostname;
-        if ([...ours].some((o) => host === o || host.endsWith(`.${o}`))) d.requestHeaders['Authorization'] = `Bearer ${token}`;
-      } catch {
-        /* not a URL we know */
-      }
-    }
+    if (token && !d.requestHeaders['Authorization'] && !d.url.includes('/_nuxt/') && signInAllowedFor(d.url)) d.requestHeaders['Authorization'] = `Bearer ${token}`;
     cb({ requestHeaders: d.requestHeaders });
   });
 }
@@ -244,7 +251,38 @@ async function setCookies(): Promise<void> {
 
 function sendAuth(): void {
   const t = getCurrentAuthTokens();
-  if (t) getSiteContents()?.send('auth-data-updated', { accessToken: t.accessToken, refreshToken: t.refreshToken, user: t.user, isAuthenticated: !!t.accessToken });
+  const wc = getSiteContents();
+  if (t && wc && pageMayHaveSignIn(wc)) wc.send('auth-data-updated', { accessToken: t.accessToken, refreshToken: t.refreshToken, user: t.user, isAuthenticated: !!t.accessToken });
+}
+
+// --- sign-in -------------------------------------------------------------------------------------
+
+/** Whose pages the view holds; '' = signed out. undefined until the first check. */
+let shownFor: string | undefined;
+
+/** Signed in, out, or switched account: nothing of the previous account may stay on screen or on disk. */
+async function onSignInChange(): Promise<void> {
+  const who = getAuthStatus().userId ?? '';
+  if (shownFor === undefined || shownFor === who) {
+    shownFor = who;
+    // Same player, new token: pass it on quietly.
+    if (view && who) void setCookies().then(sendAuth);
+    return;
+  }
+  shownFor = who;
+  clearTimers();
+  loadSeq++;
+  targetPath = null;
+  attempts = 0;
+  if (view && !view.webContents.isDestroyed()) {
+    win?.contentView.removeChildView(view);
+    view.webContents.close();
+  }
+  view = null;
+  if (!who && state.section === 'profile-settings') setState({ section: 'profile' });
+  setState({ web: { phase: 'idle', problem: null, busy: false } });
+  await session.fromPartition(PARTITION).clearStorageData({ storages: ['cookies', 'localstorage'] }).catch((err) => logger.warn(MODULE_NAME, `Could not clear the website data: ${err}`));
+  if (win && isWebSection(state.section) && shownFor === who) void show(sectionPath(state.section, username()));
 }
 
 // --- window --------------------------------------------------------------------------------------
@@ -281,12 +319,14 @@ export function openMainView(section: MainSection, opts: { path?: string } = {})
 
 function goTo(section: MainSection, path?: string): void {
   covered = false;
-  setState({ section });
+  setState({ section, opened: state.opened + 1 });
   broadcastStatus();
   if (isWebSection(section)) void show(path ?? sectionPath(section as WebSection, username()));
 }
 
 export function registerMainViewIpc(): void {
+  shownFor = getAuthStatus().isAuthenticated ? (getAuthStatus().userId ?? '') : '';
+  ipcMain.on('auth-status-changed-internal', () => void onSignInChange());
   const fromWindow = (e: { sender: Electron.WebContents }) => {
     const w = getWebContentWindow();
     return !!w && !w.isDestroyed() && e.sender.id === w.webContents.id;

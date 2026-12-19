@@ -260,7 +260,7 @@ export class TelemetryService extends EventEmitter {
     }
     const handle = client.openStream(
       (frame, bytes, raw) => {
-        if (raw && handle === this.#stream) this.#readLocal(raw);
+        if (raw && handle === this.#stream) this.#readLocal(raw, obj(obj(obj(frame.vehicle).state).master_mode).mode === 'VEHICLE_MASTER_MODE_NAVIGATION');
         this.#onFrame(frame, bytes, handle);
       },
       (err) => this.#onEnd(err, handle),
@@ -268,9 +268,9 @@ export class TelemetryService extends EventEmitter {
     this.#stream = handle;
   }
 
-  #readLocal(raw: Uint8Array): void {
+  #readLocal(raw: Uint8Array, nav: boolean): void {
     try {
-      this.local.apply(decodeLocal(raw), this.#opts.now());
+      this.local.apply(decodeLocal(raw), this.#opts.now(), { nav });
     } catch {
       /* a frame we cannot read this way still goes through the normal path */
     }

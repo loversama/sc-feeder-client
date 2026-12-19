@@ -6,22 +6,20 @@
  *  - zero values are left out: no `crime` in a fresh actor section means CrimeStat 0;
  *  - contract details come once per revision, so they are remembered; a revision whose details were missed
  *    (client started later) is shown as tracked, without a title;
- *  - the quantum destination is often missing. When one was named while aligning it is kept for that jump;
- *  - flight speed reads 0 during a jump, so the real one is worked out from the distance left.
+ *  - the quantum destination is often missing, and flight speed reads 0 during a jump: see shared/telemetry/trip.ts.
  */
 import { GAME_STAGES, OPERATOR_MODES, QUANTUM_PHASES, type LocalFrame, type Place } from './local-schema';
 import type { LocalPageData, PageEvent } from '../../../shared/telemetry/page-types';
+import { stepTrip, tripOf, type TripPlace, type TripState } from '../../../shared/telemetry/trip';
 
 const STALE_MS = 3000;
 /** After a longer gap a contract revision may belong to another session. */
 const SESSION_GAP_MS = 2 * 60_000;
 const MAX_EVENTS = 40;
-/** A jump shorter than this was cancelled, not flown. */
-const MIN_JUMP_MS = 4000;
-
 type Contract = NonNullable<LocalPageData['contract']>;
 
 const label = (p: Place | undefined) => p?.label || p?.id || '';
+const place = (p: Place | undefined): TripPlace | null => (p && (p.id || p.label) ? { id: p.id ?? '', name: label(p) } : null);
 const ratio = (x: number | undefined) => Math.max(0, Math.min(100, Math.round((x ?? 0) * 100)));
 
 export class LocalTelemetry {
@@ -30,28 +28,31 @@ export class LocalTelemetry {
   #game: LocalPageData['game'] = null;
   #contract: Contract | null = null;
   #details: { revision: number; contract: Contract } | null = null;
-  #jump: { startedAt: number; start: number | null; target: string } | null = null;
-  #lastDistance: { at: number; m: number; speed: number } | null = null;
+  #trip: TripState | null = null;
+  #nav = false;
   #lastFrameAt = 0;
   #seq = 0;
   events: PageEvent[] = [];
   /** Goes up with every new event. */
   eventsRev = 0;
 
-  apply(f: LocalFrame, now: number): void {
+  /** `nav`: the ship is in NAV mode (known from the normal frame). */
+  apply(f: LocalFrame, now: number, opts: { nav?: boolean } = {}): void {
     if (this.#lastFrameAt && now - this.#lastFrameAt > SESSION_GAP_MS) this.#details = null;
     this.#lastFrameAt = now;
     if (f.game) this.#game = { stage: GAME_STAGES[f.game.stage ?? 0] ?? '', menu: f.game.menu === true, mode: f.game.mode ?? '' };
-    const q = f.vehicle?.state?.quantum;
-    if (q) this.#quantum(q, now);
-    else if (f.vehicle) this.#q = null;
     if (f.actor?.state) this.#person(f.actor.state, now);
+    const q = f.vehicle?.state?.quantum;
+    if (f.vehicle) this.#nav = opts.nav === true;
+    if (q) this.#quantum(q, now);
+    else if (f.vehicle) this.#q = this.#trip = null;
   }
 
   snapshot(now: number): LocalPageData {
     const a = this.#actor && now - this.#actor.at < STALE_MS ? this.#actor : null;
     return {
       quantum: this.#q && now - this.#q.at < STALE_MS ? this.#q.data : null,
+      trip: this.#q && this.#trip && now - this.#q.at < STALE_MS ? tripOf(this.#trip) : null,
       where: a?.where ?? null,
       operator: a?.operator ?? '',
       crime: a ? a.crime : null,
@@ -62,48 +63,30 @@ export class LocalTelemetry {
 
   #quantum(q: NonNullable<NonNullable<NonNullable<LocalFrame['vehicle']>['state']>['quantum']>, now: number): void {
     const phase = QUANTUM_PHASES[q.phase ?? 0] ?? 'unknown';
-    const was = this.#q?.data.phase;
-    const target = label(q.target);
-    const distance = typeof q.distance === 'number' && q.distance > 0 ? q.distance : null;
-
-    if (phase === 'travelling') {
-      if (!this.#jump || (was !== 'travelling' && was !== 'aligning')) this.#jump = { startedAt: now, start: distance, target };
-      if (was === 'aligning') this.#jump.startedAt = now;
-      this.#jump.start = Math.max(this.#jump.start ?? 0, distance ?? 0) || null;
-      if (target) this.#jump.target = target;
-      const d = this.#lastDistance;
-      if (distance !== null && (!d || now - d.at >= 250)) {
-        const v = d && now - d.at < 2000 ? (d.m - distance) / ((now - d.at) / 1000) : 0;
-        this.#lastDistance = { at: now, m: distance, speed: Math.max(0, v) };
-      }
-    } else if (phase === 'aligning') {
-      if (was !== 'aligning') this.#jump = { startedAt: now, start: null, target };
-      else if (target && this.#jump) this.#jump.target = target;
-    } else {
-      if (was === 'travelling' && this.#jump && now - this.#jump.startedAt >= MIN_JUMP_MS) this.#event('local_quantum', 'Quantum', this.#jump.target ? `Arrived at ${this.#jump.target}` : 'Arrived', now);
-      this.#jump = null;
-      this.#lastDistance = null;
-    }
-    const j = this.#jump;
-    const moving = phase === 'travelling';
-    this.#q = {
+    const reading = {
       at: now,
-      data: {
-        phase,
-        spool: ratio(q.spool),
-        calibration: ratio(q.calibration),
-        target: target || j?.target || '',
-        eta: typeof q.eta === 'number' ? q.eta : null,
-        distance,
-        progress: moving && j?.start && distance !== null ? Math.max(0, Math.min(100, (1 - distance / j.start) * 100)) : null,
-        speed: moving ? (this.#lastDistance?.speed ?? 0) : null,
-      },
+      nav: this.#nav,
+      phase,
+      spool: ratio(q.spool),
+      calibration: ratio(q.calibration),
+      target: place(q.target),
+      eta: typeof q.eta === 'number' ? q.eta : null,
+      distance: typeof q.distance === 'number' && q.distance > 0 ? q.distance : null,
+      here: this.#actor && now - this.#actor.at < STALE_MS ? (this.#actor.where?.path.slice(-1)[0] ?? null) : null,
     };
+    const before = this.#trip;
+    const t = (this.#trip = stepTrip(before, reading));
+    if (t.stage !== before?.stage) {
+      if (t.stage === 'arrived') this.#event('local_quantum', 'Quantum', t.target ? `Arrived at ${t.target.name}` : 'Arrived', now);
+      else if (t.stage === 'interrupted') this.#event('local_quantum', 'Quantum', t.target ? `Jump to ${t.target.name} interrupted` : 'Jump interrupted', now, 'warn');
+      else if (t.stage === 'travelling' && !t.joined) this.#event('local_quantum', 'Quantum', t.target ? `Jumping to ${t.target.name}` : 'Jump started', now);
+    }
+    this.#q = { at: now, data: { phase, spool: reading.spool, calibration: reading.calibration } };
   }
 
   #person(s: NonNullable<NonNullable<LocalFrame['actor']>['state']>, now: number): void {
     const w = s.whereabouts;
-    const path = (w?.path ?? []).map(label).filter(Boolean);
+    const path = (w?.path ?? []).map(place).filter((p): p is TripPlace => p !== null);
     const where = w ? { path, law: label(w.law), armistice: w.armistice === true } : null;
     const crime = s.crime ?? 0;
     const prev = this.#actor;

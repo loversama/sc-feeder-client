@@ -9,7 +9,7 @@ import session from '../telemetry/fixtures/session.json';
 import { encodeFull } from '../telemetry/full-frame';
 import { decodeLocal } from '../../electron/modules/telemetry/local-schema';
 import { LocalTelemetry } from '../../electron/modules/telemetry/local-telemetry';
-import { driveText, etaText, farText, lightText, placeText } from '../../src/telemetry/widgets/local-format';
+import { etaText, farText, lightText, placeText } from '../../src/telemetry/widgets/local-format';
 import { TelemetryPageFeed, type FeedSource } from '../../electron/modules/telemetry/page-feed';
 import { TelemetryService, type TelemetryUploadPayload } from '../../electron/modules/telemetry/telemetry-service';
 import { TelemetryRecorder } from '../../electron/modules/telemetry/telemetry-recorder';
@@ -24,35 +24,6 @@ const T0 = 1_800_000_000_000;
 const play = (l: LocalTelemetry, from: number, to: number) => {
   for (const f of frames) if (f.t >= from * 1000 && f.t <= to * 1000) l.apply(decodeLocal(encodeFull(f.frame, f.local)), T0 + f.t);
 };
-
-test('recorded jump: calibrating, travelling with ETA, distance and speed, then arrived', () => {
-  const l = new LocalTelemetry();
-  play(l, 457, 546);
-  assert.equal(l.snapshot(T0 + 546_000).quantum?.phase, 'idle');
-  assert.ok(l.snapshot(T0 + 546_000).quantum!.calibration > 20);
-  play(l, 546, 566);
-  const q = l.snapshot(T0 + 566_000).quantum!;
-  assert.equal(q.phase, 'travelling');
-  assert.ok(q.eta! > 10 && q.eta! < 20, `eta ${q.eta}`);
-  assert.ok(q.progress! > 40 && q.progress! < 65, `progress ${q.progress}`);
-  assert.ok(q.speed! > 1e8, 'moving at a good part of light speed');
-  assert.equal(q.target, '', 'the game named no destination for this jump, and neither do we');
-  play(l, 566, 600);
-  assert.ok(l.events.some((e) => e.summary === 'Arrived'));
-  assert.equal(l.snapshot(T0 + 600_000).quantum!.progress, null);
-  assert.equal(l.events.filter((e) => e.type === 'local_quantum').length, 1, 'the cancelled hop before it is not an arrival');
-});
-
-test('a destination named while aligning is kept for the jump', () => {
-  const l = new LocalTelemetry();
-  const q = (quantum: any, at: number) => l.apply({ vehicle: { state: { quantum } } }, T0 + at);
-  q({ phase: 3, spool: 1, calibration: 1, target: { id: 'X', label: 'Port Tressler' } }, 0);
-  q({ phase: 4, spool: 1, calibration: 1, eta: 20, distance: 4e9 }, 1000);
-  assert.equal(l.snapshot(T0 + 1000).quantum?.target, 'Port Tressler');
-  q({ phase: 4, eta: 2, distance: 4e8 }, 19_000);
-  q({ phase: 5 }, 21_000);
-  assert.equal(l.events[0].summary, 'Arrived at Port Tressler');
-});
 
 test('contract: details come once and are remembered; another revision or a missed one shows no stale text', () => {
   const l = new LocalTelemetry();
@@ -94,9 +65,8 @@ test('wording', () => {
   assert.deepEqual(farText(4_343_552_217), ['4.34', 'million km']);
   assert.deepEqual([etaText(31.7), etaText(3725), etaText(null), etaText(-2)], ['0:32', '1:02:05', '—', '0:00']);
   assert.equal(lightText(2.7e8), '0.90 c');
-  assert.deepEqual(placeText({ path: ['Stanton System', 'Stanton', 'microTech', 'New Babbage'], law: '', armistice: false }), { here: 'New Babbage', trail: ['Stanton System', 'microTech'] });
-  assert.equal(placeText({ path: ['Stanton System'], law: '', armistice: false }).here, 'Open space');
-  assert.equal(driveText({ phase: 'idle', spool: 100, calibration: 100, target: '', eta: null, distance: null, progress: null, speed: null }).title, 'Ready to jump');
+  assert.deepEqual(placeText({ path: ['Stanton System', 'Stanton', 'microTech', 'New Babbage'].map((name) => ({ id: name, name })), law: '', armistice: false }), { here: 'New Babbage', trail: ['Stanton System', 'microTech'] });
+  assert.equal(placeText({ path: [{ id: 's', name: 'Stanton System' }], law: '', armistice: false }).here, 'Open space');
 });
 
 // --- the limit -----------------------------------------------------------------------------------------------

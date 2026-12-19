@@ -1,3 +1,4 @@
+import { pageMayHaveSignIn, senderMayHaveSignIn } from './site-guard';
 import Store from 'electron-store';
 import * as logger from './logger';
 import { ipcMain, BrowserWindow, webContents, safeStorage, session } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
@@ -207,6 +208,7 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
     
     // 3. Clear all WebContentsView session partitions
     const sessionPartitions = [
+        'persist:attached-webcontent',
         'persist:webcontents-auth',
         'persist:enhanced-webcontent', 
         'persist:embedded-webcontent'
@@ -412,7 +414,7 @@ function broadcastAuthStatusChange(): void {
       window.webContents.send('auth-status-changed', status);
 
       webContents.getAllWebContents().forEach(wc => {
-        if (wc.getType() === 'webview' && !wc.isDestroyed()) {
+        if (wc.getType() === 'webview' && pageMayHaveSignIn(wc)) {
           const ownerWindow = BrowserWindow.fromWebContents(wc.hostWebContents || wc);
           if (ownerWindow) {
             logger.info(MODULE_NAME, `Sending auth-tokens-updated to webview (ID: ${wc.id}) due to auth status change.`);
@@ -430,7 +432,7 @@ function broadcastAuthStatusChange(): void {
 
   // Also send to WebContentsView instances
   webContents.getAllWebContents().forEach(wc => {
-    if (wc.getType() !== 'webview' && wc.getType() !== 'window' && !wc.isDestroyed()) {
+    if (wc.getType() !== 'webview' && wc.getType() !== 'window' && pageMayHaveSignIn(wc)) {
       // Check if this WebContents belongs to a WebContentsView
       try {
         // Send auth tokens to WebContentsView content
@@ -843,18 +845,21 @@ export function registerAuthIpcHandlers(): void {
         return getAuthStatus();
     });
 
-    ipcMain.handle('auth:getAccessToken', () => { // Kept for compatibility if some parts only need access token
+    ipcMain.handle('auth:getAccessToken', (event) => { // Kept for compatibility if some parts only need access token
+         if (!senderMayHaveSignIn(event)) return null;
          return getAccessToken();
     });
 
-    ipcMain.handle('auth:get-tokens', () => { // New handler for both tokens
+    ipcMain.handle('auth:get-tokens', (event) => { // New handler for both tokens
+        if (!senderMayHaveSignIn(event)) return { accessToken: null, refreshToken: null };
         return {
             accessToken: getAccessToken(),
             refreshToken: getRefreshTokenFromStore()
         };
     });
 
-    ipcMain.handle('auth:store-tokens', async (_event, tokens: { accessToken: string; refreshToken: string; user?: any }) => {
+    ipcMain.handle('auth:store-tokens', async (event, tokens: { accessToken: string; refreshToken: string; user?: any }) => {
+        if (!senderMayHaveSignIn(event)) return { success: false, error: 'Not allowed from this page' };
         logger.info(MODULE_NAME, 'Received tokens from renderer/webview to store.');
         if (tokens && tokens.accessToken && tokens.refreshToken) {
             // If user profile is also sent (e.g., from webview login), use it.
@@ -885,7 +890,8 @@ export function registerAuthIpcHandlers(): void {
         }
     });
 
-    ipcMain.handle('auth:refreshToken', async () => {
+    ipcMain.handle('auth:refreshToken', async (event) => {
+         if (!senderMayHaveSignIn(event)) return null;
          return await refreshToken();
      });
 
@@ -893,6 +899,7 @@ export function registerAuthIpcHandlers(): void {
 
     // Handle webview readiness to receive auth token (now sends both tokens)
     ipcMain.on('webview-ready-for-token', (event) => {
+      if (!senderMayHaveSignIn(event)) return;
       const accessToken = getAccessToken();
       const refreshToken = getRefreshTokenFromStore();
       const user = getLoggedInUser();

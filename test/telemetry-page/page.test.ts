@@ -5,11 +5,10 @@ import session from '../telemetry/fixtures/session.json';
 import { TelemetryState } from '../../electron/modules/telemetry/telemetry-state';
 import { TelemetryPageFeed, TREND_MAX, type FeedSource } from '../../electron/modules/telemetry/page-feed';
 import { TelemetryPeople } from '../../electron/modules/telemetry/page-people';
-import { clampToDisplays } from '../../electron/modules/telemetry/page-bounds';
 import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
 import { buildRow, foldEvents, eventView, seatName, shieldFaceColor } from '../../shared/telemetry/live-model';
 import { topViewUrl } from '../../shared/overlay/overlay-format';
-import { pageScale, parseLayout, rowCount, rowHeight, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
+import { pageScale, parseLayout, rowCount, rowHeight, shrinkEmpty, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
 import { autoView, builtInLayout, LEGEND, VIEW_IDS } from '../../src/telemetry/layout/views';
 import type { PersonFrame, TelemetryPageFrame } from '../../shared/telemetry/page-types';
 
@@ -177,8 +176,19 @@ test('parseLayout refuses shapes that are not rectangles and unknown letters', (
 test('rows fill the window, and stop shrinking where they would get unreadable', () => {
   assert.equal(rowHeight(10, 1000 + 9 * 8, 8, 25), 100);
   assert.equal(rowHeight(10, 100, 8, 25), 25);
-  assert.deepEqual([420, 700, 1280, 1920, 2560, 3440].map(sizeClass), ['narrow', 'small', 'medium', 'large', 'large', 'ultra']);
+  assert.deepEqual([420, 700, 1280, 1920, 2560, 3440].map((w) => sizeClass(w)), ['narrow', 'small', 'medium', 'large', 'large', 'ultra']);
   assert.deepEqual([pageScale(1920, 1080), pageScale(2560, 1440), pageScale(3440, 1440), pageScale(2560, 1080), pageScale(3840, 2160)], [1, 1.2, 1.2, 1, 1.6]);
+});
+test('shape decides before width: portrait windows get portrait layouts, all large ones the same picture', () => {
+  const at = (w: number, h: number) => { const z = pageScale(w, h); return sizeClass((w - 16) / z, (h - 160) / z); };
+  assert.deepEqual([[768, 1366], [900, 1500], [1080, 1920], [1200, 1920], [1440, 2560], [1600, 2560], [2160, 3840]].map(([w, h]) => at(w, h)), ['tall', 'tall', 'tower', 'tower', 'tower', 'tower', 'tower']);
+  assert.equal(at(420, 900), 'narrow');
+  assert.equal(at(1280, 1200), 'medium', 'nearly square is not portrait');
+});
+test('an empty widget with rows of its own shrinks and the rest moves up', () => {
+  const items = [{ id: 'a', x: 0, y: 0, w: 24, h: 10 }, { id: 't', x: 0, y: 10, w: 24, h: 14 }, { id: 'b', x: 0, y: 24, w: 12, h: 4 }];
+  assert.deepEqual(shrinkEmpty(items, new Set(['t', 'b']), 24).map((i) => [i.y, i.h]), [[0, 10], [10, 2], [12, 4]]);
+  assert.equal(shrinkEmpty(items, new Set(), 24), items);
 });
 test('Auto follows the player', () => {
   assert.equal(autoView({ inShip: false, role: '' }), 'foot');
@@ -203,11 +213,4 @@ test('shield colours step through the fixed warning colours', () => {
 test('ship picture found for ships FleetYards lists as reworked', () => {
   assert.ok(topViewUrl('RSI_Constellation_Andromeda'));
   assert.equal(topViewUrl('NOPE_Nothing'), null);
-});
-test('pop-out position: kept when reachable, dropped when its monitor is gone', () => {
-  const one = [{ x: 0, y: 0, width: 1920, height: 1040 }];
-  const saved = { x: 2000, y: 100, width: 900, height: 700 };
-  assert.equal(clampToDisplays(saved, one), undefined);
-  assert.deepEqual(clampToDisplays(saved, [...one, { x: 1920, y: 0, width: 2560, height: 1400 }]), saved);
-  assert.equal(clampToDisplays(undefined, one), undefined);
 });

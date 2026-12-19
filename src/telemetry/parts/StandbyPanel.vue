@@ -36,6 +36,8 @@ const info = computed<Info>(() => {
   switch (state.value) {
     case 'loading':
       return { title: '', text: '' };
+    case 'broken':
+      return { title: 'Telemetry did not start', text: 'Restart VOIDLOG.GG. If it happens again, the log file in Settings says why.' };
     case 'off':
       return { title: 'Telemetry is switched off', text: 'Turn it on and this page fills in as soon as you are in the game.', action: { label: 'Turn it on', run: turnOn } };
     case 'no-game':
@@ -99,9 +101,9 @@ p { margin-top: 8px !important; color: var(--tl-dim); font-size: clamp(13.5px, 1
 .last > div { display: grid; grid-template-columns: 42px minmax(0, 1fr) auto; gap: 8px; padding: 4px 0; color: var(--tl-text); }
 .last time, .last em { font-style: normal; color: var(--tl-faint); }
 .last .alert span { color: var(--tl-bad); }
-@container sb (max-width: 620px) {
+@container sb (max-width: 620px) or (max-aspect-ratio: 1/1) {
   .c { grid-template-columns: minmax(0, 46ch); justify-items: center; text-align: center; align-content: center; }
-  .dial { width: min(62cqw, 40cqh); }
+  .dial { width: min(64cqw, 44cqh); }
   .last { text-align: left; }
 }
 </style>
