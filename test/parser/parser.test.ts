@@ -499,3 +499,24 @@ test('insurance claim: a successful claim is one hangar row; a failed one is non
   assert.equal(h[0].eventData.expedited, false);
   assert.equal(h[0].timestamp, '2026-12-19T23:12:33.996Z');
 });
+
+test('5.0.205 quantum calibration by a crew member: one row, updated when it completes; your own says "You"', () => {
+  const { local } = track(['qt-calibration-50.txt']);
+  const cal = local.filter(e => e.eventData.phase === 'calibration');
+  assert.equal(new Set(cal.map(e => e.id)).size, 2, 'Started + Complete share a row; the later own calibration is its own');
+  assert.equal(cal[0].description, 'Crew_Mate is calibrating the quantum jump');
+  assert.equal(cal[1].id, cal[0].id);
+  assert.equal(cal[1].description, 'Crew_Mate calibrated the quantum jump');
+  assert.equal(cal[1].timestamp, cal[0].timestamp);
+  assert.equal(cal[2].description, 'You are calibrating the quantum jump');
+  assert.equal(cal[2].eventData.self, true);
+});
+
+test('quantum cancel: a new target soon after is a change of plan; with none for a minute the route was cancelled', () => {
+  const { local } = track(['qt-cancel-50.txt']);
+  const cancelled = local.filter(e => e.eventData.phase === 'cancelled');
+  assert.equal(cancelled.length, 1);
+  assert.equal(cancelled[0].timestamp, '2026-11-30T16:05:00.000Z');
+  assert.match(cancelled[0].description, /^Quantum route( to .+)? cancelled$/);
+  assert.equal(local.filter(e => e.eventData.phase === 'selected').length, 2);
+});

@@ -1,0 +1,6 @@
+<2026-11-30T16:00:00.000Z> [Notice] <Player Selected Quantum Target - Local> [ItemNavigation][CL][138460] | NOT AUTH | RSI_Galaxy_877604806898[877604806898]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point 877562123546 as their destination, routing locally [Team_CGP4][QuantumTravel]
+<2026-11-30T16:00:20.000Z> [Notice] <CMapDisplayStarMap::CancelQuantumRoute> We are requesting a cancellation of the quantum route [Team_CGP5][UI]
+<2026-11-30T16:00:40.000Z> [Notice] <Player Selected Quantum Target - Local> [ItemNavigation][CL][138460] | NOT AUTH | RSI_Galaxy_877604806898[877604806898]|CSCItemNavigation::OnPlayerSelectedQuantumTarget|Player has selected point 877562123546 as their destination, routing locally [Team_CGP4][QuantumTravel]
+<2026-11-30T16:05:00.000Z> [Notice] <CMapDisplayStarMap::CancelQuantumRoute> We are requesting a cancellation of the quantum route [Team_CGP5][UI]
+<2026-11-30T16:05:30.000Z> [Notice] <Something> unrelated [Team_X]
+<2026-11-30T16:06:30.000Z> [Notice] <Something> unrelated [Team_X]

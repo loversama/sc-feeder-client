@@ -125,3 +125,10 @@ test('sounds: purchases, places, zones, travel and objectives are silent by defa
   assert.equal(SOUND_SETTINGS.playerDeath.default.type, 'default');
   assert.equal(withAllSounds({ enabled: true, eventSounds: { purchase: { type: 'default', path: 'clean_pop', volume: 1 } } as any }).eventSounds.purchase.path, 'clean_pop');
 });
+
+test('quantum calibration and a cancelled route read plainly', async () => {
+  const { feedRow } = await import('../../shared/feed-view');
+  const base = { id: 'q', timestamp: '2026-11-30T15:10:00.000Z', killers: [], victims: [], deathType: 'Unknown', eventDescription: '', isPlayerInvolved: true, eventType: 'quantum_travel' } as any;
+  assert.deepEqual([feedRow({ ...base, eventData: { phase: 'calibration', by: 'Crew_Mate', done: true } })!.title, feedRow({ ...base, eventData: { phase: 'calibration', by: 'Crew_Mate', done: true } })!.detail], ['Quantum calibration', 'Crew_Mate calibrated the jump']);
+  assert.equal(feedRow({ ...base, eventData: { phase: 'cancelled' } })!.title, 'Quantum route cancelled');
+});

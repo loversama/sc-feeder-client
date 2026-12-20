@@ -269,7 +269,7 @@ function sameObjectiveText(a: KillEvent, b: KillEvent, dt: number): boolean {
 
 const qtPhase = (e: KillEvent) => {
   const p = String(e.eventData?.phase ?? '');
-  return p === 'arrived' || p === 'obstructed' ? p : 'plan';
+  return p === 'arrived' || p === 'obstructed' || p === 'calibration' || p === 'cancelled' ? p : 'plan';
 };
 
 const hangarAction = (e: KillEvent) => String(e.eventData?.action ?? '').replace('ship_retrieved', 'retrieved');
