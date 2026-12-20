@@ -1,6 +1,7 @@
 /**
  * The Map pop-out in the built app: opens from the main window's Map section, shows the website's /map with
- * the same session, keeps only map addresses and remembers its place.
+ * the same session, keeps only map addresses, remembers its place, and (with window-reopen) comes back at start,
+ * on the main monitor when its own monitor is gone.
  *   npm run build
  *   xvfb-run -a -s "-screen 0 2560x1440x24" node scripts/map-window-check.mjs [shots dir]
  * Hidden from the player's screens (virtual display, --disable-gpu). Signed out; the public website
@@ -100,6 +101,23 @@ await sleep(1500);
 check('one pop-out at a time', (await pages()).filter((p) => BAR.test(p.url)).length === 1);
 await end();
 
+// Reopened at start (window-reopen.ts), at its place.
+await start();
+check('reopened at start', await until('pop-out back', async () => (await pages()).some((p) => BAR.test(p.url)), 30_000).then(() => true, () => false));
+await end();
+
+// Its monitor is gone: back on the main monitor, fully visible.
+const data = JSON.parse(fs.readFileSync(placesFile, 'utf8'));
+const place = data.windows.map.place;
+data.windows.map.place = { ...place, monitor: { ...place.monitor, id: 987654, label: 'GONE 27', x: 5000, y: 0 } };
+fs.writeFileSync(placesFile, JSON.stringify(data));
+await start();
+await until('pop-out back', async () => (await pages()).some((p) => BAR.test(p.url)), 30_000);
+await sleep(2500);
+const box = await on(BAR, `[screenX, screenY, innerWidth, innerHeight]`);
+check('monitor gone: on the main monitor, fully visible', box && box[0] >= 0 && box[1] >= 0 && box[0] + box[2] <= 2560 && box[1] + box[3] <= 1440, JSON.stringify(box));
+check('the decision is logged', /WindowPlaces\] map: .*on "/.test(log));
+await end();
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);

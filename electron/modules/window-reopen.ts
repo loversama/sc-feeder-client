@@ -6,6 +6,7 @@ import { openTelemetry, openTelemetryPopout, savedPerson } from './telemetry/pag
 import { createEventDetailsWindow, createSettingsWindow } from './window-manager';
 import { getCurrentUsername } from './log-parser';
 import { forgetOpen, shownIn, wasOpen } from './window-places';
+import { openMapWindow } from './map-window';
 import { isMainSection, safeSitePath } from '../../shared/main-view';
 
 const MODULE_NAME = 'WindowReopen';
@@ -18,6 +19,8 @@ export function reopenWindows(): void {
       return openMainView(isMainSection(s.section) ? s.section : 'profile', { path: safeSitePath(s.path) ?? undefined });
     }],
     ['telemetry', () => openTelemetryPopout()],
+    // The Map pop-out, at the map address it showed (only /map addresses are kept).
+    ['map', () => openMapWindow(shownIn('map').path ?? '/map')],
     ['settings', () => createSettingsWindow()],
     ['eventDetails', () => {
       const id = shownIn('eventDetails').eventId;
