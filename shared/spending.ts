@@ -36,11 +36,31 @@ export type ClaimFiled = { timestamp: string };
 
 export type SpendGroup = { name: string; total: number; count: number };
 export type PeriodTotals = { today: number; week: number; month: number; all: number; count: number };
+/** Where a ledger line comes from: what the "Where it came from" / "Where it went" panels group by. */
+export type MoneyKind = 'shop' | 'cargo-buy' | 'transfer' | 'claim' | 'other-out' | 'contract' | 'cargo-sale' | 'other-in';
+export const KIND_LABEL: Record<MoneyKind, string> = {
+  shop: 'Shops',
+  'cargo-buy': 'Cargo bought',
+  transfer: 'Sent to players',
+  claim: 'Insurance claims',
+  'other-out': 'Not in the game data',
+  contract: 'Contract rewards',
+  'cargo-sale': 'Cargo sold',
+  'other-in': 'Not in the game data',
+};
 export type MoneyEntry = {
   id: string;
   timestamp: string;
   label: string;
+  /** Always positive; `dir` says which way. */
   amount: number;
+  dir?: 'in' | 'out';
+  kind?: MoneyKind;
+  /** Shop purchases: for "Where it went" / "What cost the most" in a period. */
+  shop?: string;
+  item?: string;
+  /** Unexplained wallet changes grouped per day: how many changes this line stands for. */
+  changes?: number;
   /** Exact amount from the wallet; the reason matched from a log row a few seconds before ("matched from balance"). */
   likely?: boolean;
   /** Not confirmed by the wallet: an estimate, never in the totals. */
@@ -75,6 +95,8 @@ export type SpendingSummary = {
   topPurchases: MoneyEntry[];
   /** Ids of cargo trades the wallet confirmed (the feed row can drop its "not confirmed"). */
   confirmedIds: string[];
+  /** Every line in and out (estimates included, flagged), newest first: what the totals are made of. */
+  ledger: MoneyEntry[];
 };
 
 export type MoneyData = {
@@ -138,12 +160,13 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   // Spending that is known.
   const spent: Array<MoneyEntry & { purchase?: Purchase }> = [
     ...uec.filter((p) => !p.commodity || buyOk.has(cargoBuys.indexOf(p))).map((p) => ({
-      id: p.id, timestamp: p.timestamp, amount: p.price, purchase: p,
+      id: p.id, timestamp: p.timestamp, amount: p.price, purchase: p, kind: (p.commodity ? 'cargo-buy' : 'shop') as MoneyKind,
+      shop: shopLabel(p.shopName).text, item: p.itemName,
       label: `${p.action === 'rent' ? 'Rented' : 'Bought'} ${p.quantity > 1 && !p.commodity ? `${p.quantity} × ` : ''}${p.itemName}`,
     })),
-    ...(money.transfers ?? []).filter((x) => x.amount > 0).map((x) => ({ id: x.id, timestamp: x.timestamp, amount: x.amount, label: 'Sent to a player' })),
+    ...(money.transfers ?? []).filter((x) => x.amount > 0).map((x) => ({ id: x.id, timestamp: x.timestamp, amount: x.amount, label: 'Sent to a player', kind: 'transfer' as MoneyKind })),
   ];
-  const spendEst: MoneyEntry[] = cargoBuys.filter((_, i) => !buyOk.has(i)).map((p) => ({ id: p.id, timestamp: p.timestamp, amount: p.price, label: `Bought ${p.itemName}`, estimate: true }));
+  const spendEst: MoneyEntry[] = cargoBuys.filter((_, i) => !buyOk.has(i)).map((p) => ({ id: p.id, timestamp: p.timestamp, amount: p.price, label: `Bought ${p.itemName}`, estimate: true, kind: 'cargo-buy' as MoneyKind }));
 
   // Income: every wallet increase (exact), with the reason when it can be told.
   const contracts = (money.contracts ?? []).filter((c) => Number.isFinite(ms(c.timestamp))).sort((a, b) => ms(b.timestamp) - ms(a.timestamp));
@@ -151,19 +174,31 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   const usedContracts = new Set<ContractDone>();
   sales.forEach((s, i) => {
     if (!saleOk.has(i)) return;
-    earned.push({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopLabel(s.shopName).text}` : ''}` });
+    earned.push({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopLabel(s.shopName).text}` : ''}`, kind: 'cargo-sale' });
   });
   // Confirmed sales replaced their wallet change above; the rest of the increases are income of their own.
+  // Increases without a reason are one line per day (like "Other money out"), not a wall of identical rows.
+  const otherIn = new Map<string, { amount: number; changes: number; last: string }>();
   for (const c of changes) {
     if (c.delta <= 0 || (c as { used?: boolean }).used) continue;
     const at = ms(c.t);
     const contract = contracts.find((k) => !usedContracts.has(k) && at >= ms(k.timestamp) - 5000 && at - ms(k.timestamp) <= REWARD_MATCH_MS);
-    if (contract) usedContracts.add(contract);
-    earned.push(contract
-      ? { id: `w_${c.t}`, timestamp: c.t, amount: c.delta, label: `Contract reward${contract.name ? `: ${contract.name}` : ''}`, likely: true }
-      : { id: `w_${c.t}`, timestamp: c.t, amount: c.delta, label: 'Money in (reason not in the game data)' });
+    if (contract) {
+      usedContracts.add(contract);
+      earned.push({ id: `w_${c.t}`, timestamp: c.t, amount: c.delta, label: `Contract reward${contract.name ? `: ${contract.name}` : ''}`, likely: true, kind: 'contract' });
+      continue;
+    }
+    const k = localDay(new Date(c.t));
+    const d = otherIn.get(k) ?? { amount: 0, changes: 0, last: c.t };
+    d.amount += c.delta;
+    d.changes += 1;
+    if (c.t > d.last) d.last = c.t;
+    otherIn.set(k, d);
   }
-  const incomeEst: MoneyEntry[] = sales.filter((_, i) => !saleOk.has(i)).map((s) => ({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopLabel(s.shopName).text}` : ''}`, estimate: true }));
+  for (const [day, d] of otherIn) {
+    earned.push({ id: `win_${day}`, timestamp: d.last, amount: d.amount, changes: d.changes, kind: 'other-in', label: `Other money in${d.changes > 1 ? ` (${d.changes} changes)` : ''}, reason not in the game data` });
+  }
+  const incomeEst: MoneyEntry[] = sales.filter((_, i) => !saleOk.has(i)).map((s) => ({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopLabel(s.shopName).text}` : ''}`, estimate: true, kind: 'cargo-sale' as MoneyKind }));
 
   // Insurance claims: only the ones with a wallet decrease right after them cost money.
   const claims = (money.claims ?? []).filter((c) => Number.isFinite(ms(c.timestamp))).sort((a, b) => ms(a.timestamp) - ms(b.timestamp));
@@ -172,7 +207,7 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
     const hit = changes.find((c) => !(c as { used?: boolean }).used && c.delta < 0 && ms(c.t) >= t0 - 2000 && ms(c.t) - t0 <= REWARD_MATCH_MS);
     if (!hit) continue;
     (hit as { used?: boolean }).used = true;
-    spent.push({ id: `claim_${k.timestamp}`, timestamp: hit.t, amount: -hit.delta, label: 'Insurance claim', likely: true });
+    spent.push({ id: `claim_${k.timestamp}`, timestamp: hit.t, amount: -hit.delta, label: 'Insurance claim', likely: true, kind: 'claim' });
   }
 
   // Money that left the wallet without a line in Game.log (repairs, fines, claims, ...): per day, what the
@@ -195,7 +230,7 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
     }
     for (const [day, d] of perDay) {
       const extra = d.down - d.logged;
-      if (extra >= 1) spent.push({ id: `wout_${day}`, timestamp: d.last, amount: extra, label: 'Other money out (reason not in the game data)' });
+      if (extra >= 1) spent.push({ id: `wout_${day}`, timestamp: d.last, amount: extra, label: 'Other money out, reason not in the game data', kind: 'other-out' });
     }
   }
 
@@ -240,6 +275,14 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   const others = new Map<string, number>();
   for (const p of purchases) if (!isUec(p)) others.set(p.currency, (others.get(p.currency) ?? 0) + p.price);
   const top = (list: MoneyEntry[]) => [...list].sort((a, b) => b.amount - a.amount).slice(0, TOP).map(({ id, timestamp, label, amount, likely, estimate }) => ({ id, timestamp, label, amount, ...(likely ? { likely } : {}), ...(estimate ? { estimate } : {}) }));
+  const line = (e: MoneyEntry & { purchase?: Purchase }, dir: 'in' | 'out'): MoneyEntry => {
+    const { purchase: _p, ...rest } = e;
+    return { ...rest, dir };
+  };
+  const ledger = [
+    ...earned.map((e) => line(e, 'in')), ...incomeEst.map((e) => line(e, 'in')),
+    ...spent.map((e) => line(e, 'out')), ...spendEst.map((e) => line(e, 'out')),
+  ].sort((a, b) => ms(b.timestamp) - ms(a.timestamp) || a.id.localeCompare(b.id));
   return {
     currency, today: spend.today, week: spend.week, month: spend.month, all: spend.all, count: spend.count, days,
     shops: groupBy((p) => shopLabel(p.shopName).text).slice(0, 5), items: groupBy((p) => p.itemName).slice(0, 5),
@@ -249,5 +292,71 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
     incomeEstimate: totals(incomeEst), spendEstimate: totals(spendEst),
     topEarnings: top(earned), topPurchases: top(spent),
     confirmedIds: [...cargoBuys.filter((_, i) => buyOk.has(i)).map((p) => p.id), ...sales.filter((_, i) => saleOk.has(i)).map((x) => x.id)],
+    ledger,
   };
+}
+
+export type Period = 'today' | 'week' | 'month' | 'all';
+export const PERIOD_LABEL: Record<Period, string> = { today: 'Today', week: 'Last 7 days', month: 'Last 30 days', all: 'All time' };
+/** Start of a period in ms (same rule as the tiles: today from local midnight, then 7 / 30 days back). */
+export function periodStart(period: Period, now = new Date()): number {
+  if (period === 'today') return new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  if (period === 'week') return now.getTime() - 7 * DAY;
+  if (period === 'month') return now.getTime() - 30 * DAY;
+  return -Infinity;
+}
+
+export type PeriodView = {
+  /** The period's ledger lines, newest first (estimates included, flagged). */
+  entries: MoneyEntry[];
+  topEarnings: MoneyEntry[];
+  topPurchases: MoneyEntry[];
+  /** Income by kind (estimates left out): "Where it came from". */
+  sources: SpendGroup[];
+  /** Shop purchases by shop / by item in the period: "Where it went", "What cost the most". */
+  shops: SpendGroup[];
+  items: SpendGroup[];
+};
+
+/** The lists of the Spending page for one period, from the ledger. Estimates are listed, never counted. */
+export function periodView(ledger: MoneyEntry[], period: Period, now = new Date()): PeriodView {
+  const from = periodStart(period, now);
+  const entries = ledger.filter((e) => ms(e.timestamp) >= from);
+  const counted = entries.filter((e) => !e.estimate);
+  const group = (list: MoneyEntry[], key: (e: MoneyEntry) => string | undefined): SpendGroup[] => {
+    const m = new Map<string, SpendGroup>();
+    for (const e of list) {
+      const name = key(e);
+      if (!name) continue;
+      const g = m.get(name) ?? { name, total: 0, count: 0 };
+      g.total += e.amount;
+      g.count += e.changes ?? 1;
+      m.set(name, g);
+    }
+    return [...m.values()].sort((a, b) => b.total - a.total);
+  };
+  const byAmount = (list: MoneyEntry[]) => [...list].sort((a, b) => b.amount - a.amount).slice(0, TOP);
+  const ins = counted.filter((e) => e.dir === 'in');
+  const shopBuys = counted.filter((e) => e.dir === 'out' && (e.kind === 'shop' || e.kind === 'cargo-buy'));
+  return {
+    entries,
+    topEarnings: byAmount(ins),
+    topPurchases: byAmount(counted.filter((e) => e.dir === 'out')),
+    sources: group(ins, (e) => (e.kind ? KIND_LABEL[e.kind] : undefined)),
+    shops: group(shopBuys, (e) => e.shop).slice(0, TOP),
+    items: group(shopBuys, (e) => e.item).slice(0, TOP),
+  };
+}
+
+const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v);
+/**
+ * The ledger as CSV for the player's own records (saved to a file on this PC, never uploaded).
+ * Columns: date (ISO, UTC), what, in, out, source (log / wallet / estimate).
+ */
+export function ledgerCsv(entries: MoneyEntry[]): string {
+  const source = (e: MoneyEntry) => (e.estimate ? 'estimate' : e.kind === 'contract' || e.kind === 'other-in' || e.kind === 'other-out' || e.kind === 'claim' ? 'wallet' : 'log');
+  const rows = [...entries]
+    .sort((a, b) => ms(a.timestamp) - ms(b.timestamp))
+    .map((e) => [new Date(e.timestamp).toISOString(), e.label, e.dir === 'in' ? String(Math.round(e.amount)) : '', e.dir === 'out' ? String(Math.round(e.amount)) : '', source(e)].map(csvCell).join(','));
+  return ['date,what,in_uec,out_uec,source', ...rows].join('\r\n') + '\r\n';
 }
