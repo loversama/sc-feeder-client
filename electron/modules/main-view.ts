@@ -13,6 +13,7 @@ import { answerRenewal, withLogin, type SiteLoginDeps } from './site-login';
 import { getLastLoggedInUser, store } from './config-manager';
 import { isSite, limitPermissions, pageMayHaveSignIn, senderMayHaveSignIn, signInAllowedFor, siteUrl } from './site-guard';
 import { noteShowing, shownIn } from './window-places';
+import { BACKGROUND_CSS, tellBackgroundNow, watchBackground } from './site-background';
 import { createWebContentWindow, getPreloadPath, getWebContentWindow } from './window-manager';
 import { isMainSection, isWebSection, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, placePath, sectionPath, STALE_PAGE_MS, type MainSection, type MainViewState, type WebProblem, type WebSection } from '../../shared/main-view';
 
@@ -239,7 +240,8 @@ function ensureView(w: BrowserWindow): WebContentsView {
   wc.on('did-navigate-in-page', (_e, url, isMain) => isMain && noteUrl(url));
   wc.on('dom-ready', async () => {
     const seq = loadSeq;
-    await wc.insertCSS(SITE_CSS).catch(() => {});
+    await wc.insertCSS(SITE_CSS + BACKGROUND_CSS).catch(() => {});
+    tellBackgroundNow(win);
     sendAuth();
     if (seq !== loadSeq || navFailed || !isSite(wc.getURL())) return;
     clearTimers();
@@ -401,6 +403,8 @@ async function onSignInChange(): Promise<void> {
 function attach(w: BrowserWindow): void {
   if (win === w) return;
   win = w;
+  // Behind the game or not focused: the page's animations pause (site-background.ts).
+  watchBackground(w, getSiteContents);
   covered = false;
   w.on('resize', layout);
   w.once('closed', () => {
