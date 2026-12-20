@@ -11,7 +11,7 @@
  * a still is downloaded only when it changed, and a live view runs only while that page watches it.
  * Pure: HTTP, the socket and timers are injected (tests use fakes).
  */
-import { CAM_STALE_MS, LIVE_ENDED, liveError, type CamLive, type CamPerson, type CamWall, type SelfCam } from '../../../shared/telemetry/bodycam-types';
+import { CAM_STALE_MS, LIVE_ENDED, liveError, type CamLive, type CamPerson, type CamVitals, type CamWall, type SelfCam } from '../../../shared/telemetry/bodycam-types';
 
 export type CamSocket = {
   connected: boolean;
@@ -29,8 +29,8 @@ export type BodycamDeps = {
   selfId: () => string | null;
   /** The /frontend socket (live view); null = not connected. */
   socket: () => CamSocket | null;
-  /** Ship model per user id, from the live boards the player can already see (optional). */
-  ships?: () => Promise<Map<string, string>>;
+  /** Vitals per user id from the org live boards the player can already read (GET /telemetry/board/org/:tag). */
+  vitals?: (tags: string[]) => Promise<Map<string, CamVitals>>;
   selfCam?: () => SelfCam | null;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
@@ -46,7 +46,7 @@ type Viewer = { send: (w: CamWall) => void; sendLive: (l: CamLive | null) => voi
 const jpeg = (b: Uint8Array) => `data:image/jpeg;base64,${Buffer.from(b).toString('base64')}`;
 
 export class BodycamWall {
-  #d: Required<Omit<BodycamDeps, 'ships' | 'selfCam'>> & Pick<BodycamDeps, 'ships' | 'selfCam'>;
+  #d: Required<Omit<BodycamDeps, 'vitals' | 'selfCam'>> & Pick<BodycamDeps, 'vitals' | 'selfCam'>;
   #viewers = new Map<number, Viewer>();
   #wall: CamWall = { status: 'loading', people: [], self: null, stale: false };
   /** userId -> capture time (ms, local clock) of the still held in `#wall`. */
@@ -148,7 +148,7 @@ export class BodycamWall {
 
     const me = this.#d.selfId();
     const now = this.#d.now();
-    const found = new Map<string, Omit<CamPerson, 'image' | 'ship'>>();
+    const found = new Map<string, Omit<CamPerson, 'image' | 'ship' | 'vitals'>>();
     let failed = false;
     for (const tag of tags) {
       const r = await this.#d.get(`/telemetry/bodycam/org/${encodeURIComponent(tag)}`);
@@ -167,7 +167,8 @@ export class BodycamWall {
     }
     if (failed && !found.size && this.#wall.people.length) return this.#set(run, { ...this.#wall, status: 'ready', stale: true, self });
 
-    const ships = (await this.#d.ships?.().catch(() => null)) ?? new Map<string, string>();
+    // Vitals only for people already listed (sharing their cam with you), and only from boards you may read.
+    const vitals = found.size ? ((await this.#d.vitals?.([...new Set([...found.values()].map((p) => p.org))]).catch(() => null)) ?? new Map<string, CamVitals>()) : new Map<string, CamVitals>();
     if (run !== this.#run) return;
     const old = new Map(this.#wall.people.map((p) => [p.userId, p]));
     const people: CamPerson[] = [];
@@ -183,7 +184,8 @@ export class BodycamWall {
           this.#shotAt.set(p.userId, at);
         } else if (b && (b.status === 404 || b.status === 403)) continue; // stopped or no longer allowed between the two calls
       }
-      people.push({ ...p, ship: ships.get(p.userId) ?? '', image });
+      const v = vitals.get(p.userId) ?? null;
+      people.push({ ...p, ship: v?.ship ?? '', image, vitals: v });
     }
     people.sort((a, b) => a.username.localeCompare(b.username));
     for (const id of [...this.#shotAt.keys()]) if (!found.has(id)) this.#shotAt.delete(id);

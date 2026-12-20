@@ -3,6 +3,45 @@
  * Pictures travel as data URLs: the access token never leaves the main process.
  */
 
+import type { Row } from './live-model';
+
+/**
+ * Vitals under a cam card: only from the live telemetry the player already shares with you (the org boards).
+ * Null on a card = they share the cam but not their telemetry ("vitals not shared").
+ */
+export type CamVitals = {
+  condition: 'ok' | 'downed' | 'dead';
+  /** When downed / dead started (ISO), if known. */
+  conditionAt: string | null;
+  health: number | null;
+  oxygen: number | null;
+  /** BPM; null when the game sends none. */
+  heartRate: number | null;
+  /** 'In ship' | 'On foot' | 'EVA' | 'Seated' | 'Unknown' */
+  status: string;
+  /** Ship or vehicle model when aboard. */
+  ship: string;
+  /** Seat role, e.g. Pilot. */
+  role: string;
+  /** Telemetry freshness. */
+  signal: 'ok' | 'warn' | 'lost';
+};
+
+/** A board row -> what a cam card shows. */
+export function camVitals(r: Row): CamVitals {
+  return {
+    condition: r.condition,
+    conditionAt: r.conditionAt,
+    health: r.health,
+    oxygen: r.oxygen,
+    heartRate: r.heartRate > 0 ? Math.round(r.heartRate) : null,
+    status: r.status,
+    ship: r.ship?.name || r.vehicle?.name || '',
+    role: r.role,
+    signal: r.signal,
+  };
+}
+
 /** One org mate who shares their body cam with this player (the server decides who is listed). */
 export type CamPerson = {
   /** Opaque user id from the server's listing. */
@@ -19,6 +58,8 @@ export type CamPerson = {
   image: string | null;
   /** The player allows live view. */
   canLive: boolean;
+  /** From their shared live telemetry; null = not shared with you. */
+  vitals: CamVitals | null;
 };
 
 export type CamWallStatus =
@@ -102,4 +143,28 @@ export function liveSplit(n: number, w: number, h: number, opts: { bar?: number;
   const liveH = Math.max(120, Math.min((w * 9) / 16, h - bar - (n ? gap + stripMin : 0)));
   const rest = h - liveH - bar - gap;
   return { liveH: Math.floor(liveH), grid: fitTiles(n, w, Math.max(stripMin, rest)) };
+}
+
+/**
+ * Portrait cam cards (16:9 picture over a vitals block `vitalsH` high): the column count that makes `n` cards as
+ * wide as possible in `w` x `h`. A portrait window gets more columns of narrower cards, a landscape one rows.
+ * `fixedW` (the size slider) wins when set: as many columns as fit, the rest scrolls.
+ */
+export function fitCards(n: number, w: number, h: number, vitalsH: number, gap = 8, fixedW = 0): { cols: number; cardW: number } {
+  if (n <= 0 || w <= 0) return { cols: 1, cardW: Math.max(0, w) };
+  if (fixedW > 0) {
+    const cardW = Math.min(fixedW, w);
+    return { cols: Math.max(1, Math.min(n, Math.floor((w + gap) / (cardW + gap)))), cardW };
+  }
+  let best = { cols: 1, cardW: 0 };
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const byW = (w - gap * (cols - 1)) / cols;
+    const byH = (((h - gap * (rows - 1)) / rows - vitalsH) * 16) / 9;
+    const cardW = Math.floor(Math.min(byW, byH, 760));
+    if (cardW > best.cardW) best = { cols, cardW };
+  }
+  // never so small that the card is unreadable: then scroll instead
+  if (best.cardW < 150) return { cols: Math.max(1, Math.floor((w + gap) / (150 + gap))), cardW: 150 };
+  return best;
 }

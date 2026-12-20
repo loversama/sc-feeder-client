@@ -1,13 +1,16 @@
 <script setup lang="ts">
 /**
- * Body cams: a still per org mate who shares their camera with you, with name, ship and the still's age.
- * Click one to watch live (if they allow it), click the live picture for a larger view, Stop ends it.
+ * Body cams as marine head-cam cards: per org mate who shares their camera with you, the cam (still, or live
+ * on a click) with the body-cam look, and their vitals from the telemetry they share with you underneath.
+ * Cards fill the space (auto) or take the size from the slider (remembered); the watched card expands with
+ * its vitals beside it, the others become a strip.
  * Pictures are only fetched while this widget is on screen and the window is visible; the live view runs
  * only while it is shown here (electron/modules/telemetry/page-bodycams.ts).
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
-import { CAM_STALL_MS, fitTiles, liveSplit, type CamLive, type CamWall } from '../../../shared/telemetry/bodycam-types';
+import { CAM_STALL_MS, fitCards, type CamLive, type CamWall } from '../../../shared/telemetry/bodycam-types';
+import CamCard from './CamCard.vue';
 
 const api = window.voidlogTelemetry;
 /** Own clock (the page's only ticks with your own game frames): runs only while the widget is shown. */
@@ -59,28 +62,58 @@ onUnmounted(() => {
 });
 
 const people = computed(() => wall.value?.people ?? []);
-/** As big as fits: 1-4 cams become a row or 2x2 of large tiles; with live open, live stays big and the rest fill what is left. */
-const layout = computed(() => {
-  const { w, h } = box.value;
-  const n = people.value.length;
-  const note = wall.value?.stale ? 22 : 0;
-  if (live.value && !big.value) {
-    const s = liveSplit(n, w, h - note);
-    return { liveH: s.liveH, ...s.grid };
-  }
-  return { liveH: 0, ...fitTiles(n, w, h - note) };
-});
-const gridStyle = computed(() => ({ gridTemplateColumns: `repeat(${layout.value.cols}, ${layout.value.tileW}px)` }));
 const watched = computed(() => (live.value ? people.value.find((p) => p.userId === live.value!.userId) ?? null : null));
+const others = computed(() => (watched.value ? people.value.filter((p) => p !== watched.value) : people.value));
 const stalled = computed(() => live.value?.status === 'live' && !!live.value.lastFrameAt && now.value - live.value.lastFrameAt > CAM_STALL_MS);
 watch(live, (l) => {
   if (!l) big.value = false;
 });
 
-const age = (p: { ageMs: number; listedAt: number }) => {
-  const s = Math.max(0, Math.round((p.ageMs + now.value - p.listedAt) / 1000));
-  return s < 60 ? `${s} s ago` : `${Math.round(s / 60)} min ago`;
-};
+/** Card size: 0 = auto (fill the space), else the card width in px. Remembered on this PC. */
+const SIZE_KEY = 'telemetry.camCardW';
+const cardSize = ref(Math.max(0, Math.min(640, Number(localStorage.getItem(SIZE_KEY)) || 0)));
+watch(cardSize, (v) => localStorage.setItem(SIZE_KEY, String(v)));
+const VITALS_H = 104;
+const TOP = 30;
+const landscape = computed(() => box.value.w >= box.value.h);
+
+const layout = computed(() => {
+  const w = box.value.w;
+  const h = box.value.h - TOP - (wall.value?.stale ? 22 : 0);
+  if (!watched.value) return { live: null, grid: fitCards(people.value.length, w, h, VITALS_H, 8, cardSize.value) };
+  // The watched card expands (vitals beside it in a landscape window, under it in a portrait one); the others
+  // become a strip below.
+  const n = others.value.length;
+  if (big.value) return { live: { w, h, side: landscape.value }, grid: { cols: 1, cardW: 0 } };
+  if (landscape.value) {
+    const strip = n ? Math.max(140, Math.min(250, h * 0.3)) : 0;
+    const liveH = h - strip - (n ? 8 : 0);
+    const grid = fitCards(n, w, strip, VITALS_H, 8, cardSize.value ? Math.min(cardSize.value, 280) : 0);
+    return { live: { w, h: liveH, side: true }, grid };
+  }
+  // portrait: the expanded card takes what the others leave (they get at least a third of the height)
+  const gridH = n ? Math.max(h / 3, Math.min(h - (w * 9) / 16 - VITALS_H - 8, h * 0.45)) : 0;
+  const grid = fitCards(n, w, gridH, VITALS_H, 8, cardSize.value);
+  const rows = n ? Math.ceil(n / grid.cols) : 0;
+  const used = rows ? rows * ((grid.cardW * 9) / 16 + VITALS_H) + (rows - 1) * 8 : 0;
+  return { live: { w, h: Math.round(h - used - (n ? 8 : 0)), side: false }, grid };
+});
+const gridStyle = computed(() => ({ gridTemplateColumns: `repeat(${layout.value.grid.cols}, ${layout.value.grid.cardW}px)` }));
+/**
+ * In a tall window the cards are limited by the width: their pictures then grow taller (up to 4:3, cropped at
+ * the sides) so the cards fill the height instead of leaving it empty.
+ */
+const camH = computed(() => {
+  if (watched.value || cardSize.value) return undefined;
+  const { cols, cardW } = layout.value.grid;
+  const n = people.value.length;
+  if (!n || !cardW) return undefined;
+  const rows = Math.ceil(n / cols);
+  const h = box.value.h - TOP - (wall.value?.stale ? 22 : 0);
+  const room = (h - 8 * (rows - 1)) / rows - VITALS_H;
+  return Math.round(Math.max((cardW * 9) / 16, Math.min(room - 2, (cardW * 3) / 4)));
+});
+
 const EMPTY: Record<string, string> = {
   'signed-out': 'Sign in to see the body cams your org mates share with you.',
   loading: 'Looking for body cams…',
@@ -103,8 +136,8 @@ const selfTag = computed(() => {
 });
 
 function open(userId: string, canLive: boolean) {
-  if (!canLive) return;
   if (live.value?.userId === userId && (live.value.status === 'live' || live.value.status === 'connecting')) return void (big.value = !big.value);
+  if (!canLive) return;
   big.value = false;
   void api?.camWatch?.(userId);
 }
@@ -116,39 +149,27 @@ function stop() {
 
 <template>
   <TlPanel title="Body cams" :tag="selfTag" :tone="wall?.self?.live ? 'warn' : 'acc'">
-    <div ref="root" class="bc" :class="{ 'has-live': !!live }" data-test="bodycams">
+    <div ref="root" class="bc" :class="{ 'has-live': !!watched, big }" data-test="bodycams">
       <p v-if="empty" class="tl-empty msg" data-test="bodycams-empty">{{ empty }}</p>
       <template v-else>
-        <div v-if="live" class="live" :class="{ big }" :style="big ? undefined : { height: `${layout.liveH + 30}px` }" data-test="bodycams-live">
-          <button v-if="live.image && !stalled" class="pic" :title="big ? 'Smaller' : 'Larger'" @click="big = !big"><img :src="live.image" alt="" /></button>
-          <div v-else class="pic none">
-            <span>{{
-              live.status === 'connecting' ? 'Connecting…' : stalled ? 'No signal: the picture stopped. It comes back when their game sends again.' : live.message || 'No signal'
-            }}</span>
-          </div>
-          <div class="bar">
-            <span v-if="live.status === 'live' && !stalled" class="badge">LIVE</span>
-            <b>{{ watched?.username ?? 'Live view' }}</b>
-            <span v-if="watched?.ship" class="dim">{{ watched.ship }}</span>
-            <span class="sp" />
-            <button class="btn" data-test="bodycams-stop" @click="stop">{{ live.status === 'ended' || live.status === 'error' ? 'Back' : 'Stop' }}</button>
-          </div>
+        <div class="top">
+          <span class="count">{{ people.length }} {{ people.length === 1 ? 'cam' : 'cams' }}</span>
+          <template v-if="watched">
+            <span v-if="live?.status === 'live' && !stalled" class="badge">LIVE</span>
+            <b class="name">{{ watched.username }}</b>
+            <button class="btn" data-test="bodycams-stop" @click="stop">{{ live?.status === 'ended' || live?.status === 'error' ? 'Back to all' : 'Stop' }}</button>
+          </template>
+          <span class="sp" />
+          <label class="size" title="Card size (Auto fills the space)">
+            <span>{{ cardSize ? 'Size' : 'Size: auto' }}</span>
+            <input v-model.number="cardSize" type="range" min="0" max="640" step="40" data-test="bodycams-size" />
+          </label>
         </div>
-        <div class="grid" :style="gridStyle">
-          <button
-            v-for="p in people"
-            :key="p.userId"
-            class="cam"
-            :class="{ on: live?.userId === p.userId, nolive: !p.canLive }"
-            :title="p.canLive ? `Watch ${p.username} live` : `${p.username} shares stills only`"
-            data-test="bodycams-cam"
-            @click="open(p.userId, p.canLive)"
-          >
-            <img v-if="p.image" :src="p.image" alt="" />
-            <span v-else class="ph">No picture yet</span>
-            <span class="who"><b>{{ p.username }}</b><span v-if="p.ship" class="dim">{{ p.ship }}</span></span>
-            <span class="meta"><span>{{ age(p) }}</span><span v-if="p.canLive" class="can">Live</span></span>
-          </button>
+        <div v-if="watched && layout.live" class="expanded" :style="{ height: `${layout.live.h}px` }" data-test="bodycams-live">
+          <CamCard :person="watched" :live="live" :stalled="stalled" :side="layout.live.side" expanded :now="now" @open="open(watched.userId, watched.canLive)" />
+        </div>
+        <div v-if="!big" class="grid" :style="gridStyle">
+          <CamCard v-for="p in others" :key="p.userId" :person="p" :cam-h="camH" :now="now" @open="open(p.userId, p.canLive)" />
         </div>
         <p v-if="wall?.stale" class="tl-empty note">Connection trouble: these pictures may be out of date.</p>
       </template>
@@ -159,33 +180,19 @@ function stop() {
 <style scoped>
 .bc { height: 100%; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; }
 .msg { margin: auto; text-align: center; max-width: 36ch; }
-.grid { display: grid; gap: 6px; justify-content: center; align-content: center; flex: 1; min-height: 0; }
-/* With live open, the live picture and the strip stay together; any height left over goes above and below both. */
-.bc.has-live { justify-content: center; }
-.bc.has-live .grid { flex: none; }
-.cam { position: relative; display: block; padding: 0; border: 1px solid var(--tl-line, #333); background: var(--tl-track, #1a1a1f); aspect-ratio: 16 / 9; overflow: hidden; cursor: default; color: inherit; font: inherit; text-align: left; }
-.cam:not(.nolive) { cursor: pointer; }
-.cam:not(.nolive):hover, .cam.on { border-color: var(--tl-acc); }
-.cam img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11.5px; color: var(--tl-dim); }
-.who, .meta { position: absolute; left: 0; right: 0; display: flex; gap: 6px; padding: 5px 8px 14px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; background: linear-gradient(rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0)); }
-.who { top: 0; }
-.who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meta { bottom: 0; padding: 14px 8px 5px; justify-content: space-between; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.85)); color: #e5e7eb; }
-.who .dim { color: #d1d5db; }
-.dim { color: var(--tl-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.can { color: #c7c7ff; font-weight: 700; }
-.live { display: flex; flex-direction: column; gap: 4px; flex: none; }
-.live .pic { display: block; padding: 0; border: 1px solid var(--tl-acc); background: #000; flex: 1; min-height: 0; width: 100%; cursor: zoom-in; }
-.live .pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
-.live .pic.none { display: grid; place-items: center; padding: 12px; text-align: center; color: var(--tl-dim); font-size: 12.5px; cursor: default; }
-.live.big { position: fixed; inset: 24px; z-index: 50; background: rgba(5, 5, 8, 0.96); padding: 10px; border: 1px solid var(--tl-acc); }
-.live.big .pic { flex: 1; max-height: none; aspect-ratio: auto; cursor: zoom-out; }
-.bar { display: flex; align-items: center; gap: 8px; font-size: 12.5px; min-width: 0; }
-.bar b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top { height: 22px; flex: none; display: flex; align-items: center; gap: 10px; font-size: 12px; min-width: 0; }
+.count { color: var(--tl-dim); }
+.name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .sp { flex: 1; }
+.size { display: flex; align-items: center; gap: 8px; color: var(--tl-dim); white-space: nowrap; }
+.size input { width: 120px; accent-color: var(--tl-acc); }
 .badge { background: #d33; color: #fff; font-size: 10px; font-weight: 700; letter-spacing: 0.08em; padding: 1px 5px; }
-.btn { background: none; border: 1px solid var(--tl-line, #444); color: var(--tl-text); padding: 2px 10px; cursor: pointer; font: inherit; }
+.btn { background: none; border: 1px solid var(--tl-line, #444); color: var(--tl-text); padding: 1px 10px; cursor: pointer; font: inherit; }
 .btn:hover { border-color: var(--tl-acc); }
-.note { font-size: 11.5px; }
+.expanded { flex: none; display: flex; min-height: 0; }
+.expanded > * { flex: 1; min-width: 0; }
+.bc.big .expanded { flex: 1; height: auto !important; }
+.grid { display: grid; gap: 8px; justify-content: center; align-content: center; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.bc.has-live .grid { align-content: start; }
+.note { font-size: 11.5px; flex: none; }
 </style>

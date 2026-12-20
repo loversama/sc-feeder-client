@@ -20,6 +20,7 @@ function setup(o: { orgs?: string[]; signedIn?: boolean } = {}) {
   let signedIn = o.signedIn ?? true;
   const handlers = new Map<string, Set<(...a: any[]) => void>>();
   const emitted: Array<{ event: string; payload: any }> = [];
+  const vitalsAsked: string[][] = [];
   let watchAck: any = { ok: true, fps: 5, width: 480, height: 270 };
   const socket: CamSocket = {
     connected: true,
@@ -36,7 +37,10 @@ function setup(o: { orgs?: string[]; signedIn?: boolean } = {}) {
     isSignedIn: () => signedIn,
     selfId: () => 'me',
     socket: () => socket,
-    ships: async () => new Map([['u-ava', 'Cutlass Black']]),
+    vitals: async (tags) => {
+      vitalsAsked.push(tags);
+      return new Map([['u-ava', { condition: 'ok', conditionAt: null, health: 90, oxygen: 100, heartRate: 72, status: 'In ship', ship: 'Cutlass Black', role: 'Pilot', signal: 'ok' } as const]]);
+    },
     selfCam: () => ({ sharing: true, live: false, viewers: 0, stoppedOnWebsite: false }),
     now: () => now,
     setTimer: (fn, ms) => (timers.push({ fn, at: now + ms, id: ++tid }), tid),
@@ -78,7 +82,7 @@ function setup(o: { orgs?: string[]; signedIn?: boolean } = {}) {
     wall.show(id, (w) => walls.push(w), (l) => lives.push(l));
     for (let i = 0; i < 10; i++) await flush();
   };
-  return { wall, listings, calls, frames, emitted, fire, advance, show, walls, lives, setSignedIn: (v: boolean) => (signedIn = v), setWatchAck: (a: any) => (watchAck = a), last: () => walls.at(-1)!, timers };
+  return { vitalsAsked, wall, listings, calls, frames, emitted, fire, advance, show, walls, lives, setSignedIn: (v: boolean) => (signedIn = v), setWatchAck: (a: any) => (watchAck = a), last: () => walls.at(-1)!, timers };
 }
 
 const sharer = (userId: string, username: string, x: any = {}) => ({ userId, username, ageMs: 2000, live: true, ...x });
@@ -90,10 +94,11 @@ test('only people the server lists as sharing appear; someone who does not share
   await t.show();
   const w = t.last();
   assert.equal(w.status, 'ready');
-  assert.deepEqual(w.people.map((p) => [p.username, p.org, p.ship, p.canLive, !!p.image]), [
-    ['Test_Ava', 'WING', 'Cutlass Black', true, true],
-    ['Test_Bo', 'TEST', '', false, true],
+  assert.deepEqual(w.people.map((p) => [p.username, p.org, p.ship, p.canLive, !!p.image, p.vitals?.heartRate ?? null]), [
+    ['Test_Ava', 'WING', 'Cutlass Black', true, true, 72],
+    ['Test_Bo', 'TEST', '', false, true, null], // shares the cam, not telemetry: vitals not shared
   ]);
+  assert.deepEqual(t.vitalsAsked.at(-1)?.sort(), ['TEST', 'WING'], 'vitals only from the orgs the listed cams come from');
   // u-cy is on the ship list (shares telemetry) but not on any body-cam listing: never shown
   assert.ok(!w.people.some((p) => p.userId === 'u-cy' || p.userId === 'me'), 'not sharing / yourself: not listed');
   // a still older than a minute is not shown
@@ -211,4 +216,24 @@ test('layout: tiles fill the space (large 16:9 tiles for a few cams, more per ro
   const q = liveSplit(4, 680, 1180);
   assert.equal(q.liveH, Math.floor(680 * 9 / 16));
   assert.ok(q.grid.tileW >= 300);
+});
+
+test('vitals map from a board row; nobody listed = no board asked', async () => {
+  const { camVitals } = await import('../../shared/telemetry/bodycam-types');
+  const row: any = { condition: 'dead', conditionAt: '2026-12-20T01:00:00Z', health: 0, oxygen: 40, heartRate: 0, status: 'On foot', ship: null, vehicle: null, role: '', signal: 'ok' };
+  assert.deepEqual(camVitals(row), { condition: 'dead', conditionAt: '2026-12-20T01:00:00Z', health: 0, oxygen: 40, heartRate: null, status: 'On foot', ship: '', role: '', signal: 'ok' });
+  const t = setup({ orgs: ['WING'] });
+  await t.show();
+  assert.equal(t.vitalsAsked.length, 0);
+});
+
+test('card layout: auto-size for many cams, more columns in a portrait window, the size slider wins', async () => {
+  const { fitCards } = await import('../../shared/telemetry/bodycam-types');
+  const one = fitCards(1, 1490, 790, 96);
+  assert.ok(one.cardW >= 600, JSON.stringify(one));
+  const ten = fitCards(10, 1490, 790, 96);
+  assert.ok(ten.cols >= 4 && ten.cardW >= 200, JSON.stringify(ten));
+  const tenPortrait = fitCards(10, 680, 1180, 96);
+  assert.ok(tenPortrait.cols >= 2, JSON.stringify(tenPortrait));
+  assert.deepEqual(fitCards(10, 1490, 790, 96, 8, 300), { cols: 4, cardW: 300 });
 });
