@@ -117,7 +117,7 @@ async function stopAll() {
 </template>
 
 <style scoped>
-.problem { margin: 0; color: #d4d4d8; }
+.problem { color: #d4d4d8; }
 /* The grid scrolls sideways in a narrow window; the "Shared with" column stays put. */
 .scroll { overflow-x: auto; border: 1px solid #34343a; border-radius: 8px; background: #17171a; }
 table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; }
@@ -130,5 +130,5 @@ thead th { font-weight: 600; color: #fff; width: 14%; border-bottom: 1px solid #
 tbody tr + tr { border-top: 1px solid #26262b; }
 tbody tr:hover td, tbody tr:hover th { background: #1c1c20; }
 .none { color: #6b6b75; }
-.note { color: #a1a1aa; font-size: 12.5px; margin: 0; }
+.note { color: #a1a1aa; font-size: 12.5px; }
 </style>
