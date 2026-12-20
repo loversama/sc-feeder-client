@@ -107,6 +107,21 @@ test('TelemetryState: derives vehicle, gear, oxygen, shield, balance events', ()
   assert.ok(e4.some((e) => e.type === 'vehicle_exited'));
 });
 
+test('TelemetryState: a frame without the wallet balance is not an empty wallet (no fake income)', () => {
+  const s = new TelemetryState();
+  const deltas = (evs: Array<{ type: string; data?: any }>) => evs.filter((e) => e.type === 'balance_changed').map((e) => e.data.delta);
+  s.applyFrame(actorFrame(100, { uec_balance: 5000 }), 0);
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: undefined }), 100)), [], 'balance missing: no -5000');
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: undefined }), 200)), []);
+  // back with a reward paid during the gap: counted once, against the last real reading
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 7500 }), 300)), [2500]);
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 7000 }), 400)), [-500]);
+  // a new character session (actor gone) starts over: the first reading is not a change
+  s.applyFrame(vehicleFrame(), 5000);
+  s.applyFrame({}, 9000);
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 9000 }), 9100)), []);
+});
+
 test('TelemetryState: shared snapshot drops force feedback and balance', () => {
   const s = new TelemetryState();
   s.applyFrame({ ...actorFrame(), force_feedback: { gunfire: 1 } }, 0);

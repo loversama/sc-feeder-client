@@ -460,6 +460,53 @@ test('5.0 tracker compares handles case-insensitively', () => {
   assert.equal(out[0].local!.eventData.to, 'Hub');
 });
 
+// ---- Money: cargo trades and aUEC sent (made-up values) ----
+test('cargo sale: recorded once no error came back within 30 s of later log lines, marked not confirmed', async () => {
+  await login();
+  await parse(fx('commodity-sell-50.txt'));
+  assert.equal(events().filter(e => e.eventType === 'shop_transaction').length, 0, 'held while an error could still come');
+  await parse(fx('later-line.txt'));
+  const sale = events().filter(e => e.eventType === 'shop_transaction');
+  assert.equal(sale.length, 1);
+  const d = sale[0].eventData;
+  assert.deepEqual([d.action, d.commodity, d.confirmed, d.price, d.quantity, d.currency], ['sell', true, false, 48200, 16, 'UEC']);
+  assert.equal(sale[0].timestamp, '2026-12-18T20:10:00.100Z', "the request line's time");
+});
+
+test('cargo sale: an error response (other than WaitingForPendingResult) means no sale', async () => {
+  await login();
+  await parse(fx('commodity-sell-error-50.txt') + fx('later-line.txt'));
+  assert.equal(events().filter(e => e.eventType === 'shop_transaction').length, 0);
+  // WaitingForPendingResult is not a failure
+  clearEmitted();
+  resetParserState();
+  await login();
+  await parse(fx('commodity-sell-error-50.txt').replace('CargoRemovalFailed', 'WaitingForPendingResult') + fx('later-line.txt'));
+  assert.equal(events().filter(e => e.eventType === 'shop_transaction').length, 1);
+});
+
+test('cargo buy: price and SCU (logged in cSCU), unconfirmed, not mixed up with a sale error', async () => {
+  await login();
+  await parse(fx('commodity-buy-50.txt') + fx('commodity-sell-error-50.txt') + fx('later-line.txt'));
+  const buys = events().filter(e => e.eventType === 'shop_transaction' && e.eventData?.action === 'buy');
+  assert.equal(buys.length, 1, 'the Selling error cancels the sale, not the buy');
+  assert.deepEqual([buys[0].eventData.price, buys[0].eventData.quantity, buys[0].eventData.confirmed], [31500, 16, false]);
+});
+
+test('aUEC sent to another player: amount from the body line under "You sent <player>:"', async () => {
+  await login();
+  await parse(fx('funds-sent-50.txt'));
+  const sent = events().filter(e => e.eventType === 'funds_transfer');
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].eventData.amount, sent[0].eventData.to, sent[0].eventData.direction], [25000, 'Test_Friend', 'sent']);
+});
+
+test('cargo trades of another player id are not recorded', async () => {
+  await login();
+  await parse(fx('commodity-sell-50.txt').replace('playerId[200000000001]', 'playerId[200000000999]') + fx('later-line.txt'));
+  assert.equal(events().filter(e => e.eventType === 'shop_transaction').length, 0);
+});
+
 test('5.0.205 contract completion: <EndMission> + the title-only banner make one titled mission_complete', async () => {
   await login();
   await parse(fx('mission-end-50.txt'));
