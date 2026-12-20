@@ -55,3 +55,39 @@ jobs:
       - name: Website view preload loads to its last line
         if: matrix.os == 'ubuntu-latest'
         run: xvfb-run -a npm run test:preload
+
+  # Minimise, maximise and close in every window, as the operating system delivers a click, at 100, 125 and 150 %.
+  # Linux: a real pointer on a virtual display. Windows: what the system finds at each button (WM_NCHITTEST).
+  window-buttons:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Build
+        run: npx vite build
+
+      - name: Window manager and pointer input
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xfwm4 libxtst6 xvfb dbus-x11
+
+      - name: Window buttons
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a -s "-screen 0 2560x1440x24" dbus-launch --exit-with-session sh -c 'xfwm4 --compositor=off --sm-client-disable >/dev/null 2>&1 & sleep 3; npm run test:window-buttons'
+          else
+            npm run test:window-buttons
+          fi

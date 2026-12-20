@@ -17,7 +17,12 @@ import { MapFrames } from '../../../shared/telemetry/map-frames';
 /** One stream per page that asked (the main window's map, the pop-out's); a reload or another page asks again. */
 const asked = new Map<string, MapFrames>();
 
-const mapFrameOf = (now: number) => getTelemetryService()?.local.mapFrame(now) ?? null;
+/** Where he is and his jump, plus his own ship or vitals (only here: the star map upload never gets these). */
+const mapFrameOf = (now: number) => {
+  const s = getTelemetryService();
+  const f = s?.local.mapFrame(now) ?? null;
+  return f && s ? { ...f, ...s.state.self(now) } : f;
+};
 const idOf = (f: Electron.WebFrameMain) => `${f.processId}:${f.routingId}`;
 /** The frames that may have the data at this moment. */
 function readers(): Electron.WebFrameMain[] {

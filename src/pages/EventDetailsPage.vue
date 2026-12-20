@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref, onMounted, computed } from 'vue';
+import '../window-bar.css';
 // Use the globally defined KillEvent from vite-env.d.ts
 // No direct import needed if using global declaration
 
@@ -173,6 +174,7 @@ onMounted(async () => {
   <div class="ed-window">
     <!-- The window's bar, as in the other windows: the window is dragged by it, the window buttons sit on its right. -->
     <header class="ed-bar">
+      <i class="window-drag" aria-hidden="true" />
       <img :src="logo" alt="" />
       <span class="ed-label">VOIDLOG.GG</span>
       <span class="ed-title">Event details</span>
@@ -354,10 +356,6 @@ onMounted(async () => {
 
 <style>
 
-.cet-title.cet-title-center {
-display: none !important;
-}
-
 .cet-container {
   position: relative !important;
   top: 0px !important;
@@ -381,24 +379,14 @@ display: none !important;
     display: none !important;
 }
 
-.title-bar {
-  -webkit-app-region: drag;
-  user-select: none; /* Prevent text selection */
-}
-
 /* Styles copied from event-details.html <style> tag */
 .ed-window { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #0a0d12; }
-/* 142 px on the right belong to the window buttons. */
-.ed-bar { flex: none; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 142px 0 16px; box-sizing: border-box; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); color: #ececf1; font-family: Inter, 'Segoe UI', system-ui, sans-serif; -webkit-app-region: drag; user-select: none; }
+/* 142 px on the right belong to the window buttons (window-bar.css). */
+.ed-bar { position: relative; flex: none; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 142px 0 16px; box-sizing: border-box; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); color: #ececf1; font-family: Inter, 'Segoe UI', system-ui, sans-serif; user-select: none; }
 .ed-bar img { width: 22px; height: 22px; }
 .ed-label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.16em; color: #a1a1ae; }
 .ed-title { font-size: 14px; font-weight: 600; color: #fff; }
 .ed-body { flex: 1; min-height: 0; position: relative; }
-/* custom-electron-titlebar: only its window buttons catch the mouse, centred in the 56 px bar. */
-.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; height: 56px !important; background: transparent !important; border: 0 !important; }
-.cet-titlebar .cet-drag-region { display: none !important; }
-.cet-titlebar .cet-window-controls { pointer-events: auto; height: 56px; }
-.cet-titlebar .cet-control-icon { height: 56px; }
 .event-details-container { /* Renamed root element */
   width: 100%;
   height: 100%;

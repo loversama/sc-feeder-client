@@ -6,10 +6,10 @@ import names from '../../shared/data/item-names.json';
 import { itemName, type ItemNames } from '../../shared/item-names';
 import { nameOfItem } from '../../electron/modules/item-names';
 
-test('the table is pinned to one commit and game version of scunpacked-data', () => {
-  assert.equal(source.repo, 'https://github.com/StarCitizenWiki/scunpacked-data');
+test('the table is pinned to one commit and game version of the game data', () => {
+  assert.equal(source.repo, 'https://github.com/Azharran/sc-unpacked-data');
   assert.match(source.commit, /^[0-9a-f]{40}$/);
-  assert.match(source.version, /^\d+\.\d+(\.\d+)?-[A-Z]+\.\d+$/);
+  assert.match(source.version, /^\d+(\.\d+){3}$/);
   assert.match(source.credit, /Star Citizen Wiki/);
 });
 

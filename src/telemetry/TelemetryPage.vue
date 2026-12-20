@@ -138,6 +138,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
 <template>
   <div ref="frameEl" class="tl-frame">
+  <i v-if="standalone" class="window-drag" aria-hidden="true" />
   <div class="tl tlp" :class="{ standalone, portrait }" :style="zoom === 1 ? undefined : { zoom }">
     <header class="bar">
       <div class="chip" :class="chip.cls"><svg class="tl-ic" viewBox="0 0 24 24"><path :d="chip.icon" /></svg><span>{{ chip.label }}</span></div>
@@ -179,9 +180,10 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
 <style scoped>
 /* Own window: the bar is the title bar, with room for the window buttons. */
-.standalone .bar { margin-right: 146px; -webkit-app-region: drag; }
+.standalone .bar { margin-right: 146px; }
+.window-drag { bottom: auto; height: 52px; }
 .standalone .right > * { -webkit-app-region: no-drag; }
-.tl-frame { height: 100%; min-height: 0; overflow: hidden; }
+.tl-frame { position: relative; height: 100%; min-height: 0; overflow: hidden; }
 .tlp { container: page / inline-size; height: 100%; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .bar, .mid, .tick { margin-inline: 8px; }
 .bar { flex: none; margin-top: 8px; display: flex; align-items: stretch; min-height: 44px; background: var(--tl-panel); border: 1px solid var(--tl-line); }
