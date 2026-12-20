@@ -4,7 +4,7 @@
  * What is known, and how:
  * - Purchases and rentals at shops: the game confirms them (RmShopFlowResponse Success) and logs the price.
  * - aUEC sent to other players: the game's "You sent <player>: <n> aUEC" notification.
- * - Money in: the wallet balance in the game's telemetry. Every increase is exact; WHY it went up is not in
+ * - Money in, and money out the log does not explain: the wallet balance in the game's telemetry. Every increase is exact; WHY it went up is not in
  *   the data, so the reason is a guess (a sale or a contract finished just before) and labelled as one.
  *   Before `wallet.since` (or with telemetry off) income is unknown, so there is no net for that time.
  * - Cargo (commodity) trades: the game logs the request, and only failures. A trade is counted once the
@@ -72,6 +72,8 @@ export type SpendingSummary = {
   spendEstimate: PeriodTotals;
   topEarnings: MoneyEntry[];
   topPurchases: MoneyEntry[];
+  /** Ids of cargo trades the wallet confirmed (the feed row can drop its "not confirmed"). */
+  confirmedIds: string[];
 };
 
 export type MoneyData = {
@@ -118,7 +120,7 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   const t = now.getTime();
   const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
   const wallet = money.wallet?.since ? money.wallet : null;
-  const changes = (wallet?.changes ?? []).filter((c) => Number.isFinite(c.delta) && c.delta !== 0 && Number.isFinite(ms(c.t))).map((c) => ({ ...c }));
+  const changes = (wallet?.changes ?? []).filter((c) => Number.isFinite(c.delta) && c.delta !== 0 && Number.isFinite(ms(c.t))).map((c) => ({ ...c })).sort((a, b) => ms(a.t) - ms(b.t));
 
   // Cargo trades: confirmed by a matching wallet change, else estimates.
   const uec = purchases.filter(isUec);
@@ -140,6 +142,7 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   // Income: every wallet increase (exact), with the reason when it can be told.
   const contracts = (money.contracts ?? []).filter((c) => Number.isFinite(ms(c.timestamp))).sort((a, b) => ms(b.timestamp) - ms(a.timestamp));
   const earned: MoneyEntry[] = [];
+  const usedContracts = new Set<ContractDone>();
   sales.forEach((s, i) => {
     if (!saleOk.has(i)) return;
     earned.push({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopLabel(s.shopName).text}` : ''}` });
@@ -148,12 +151,37 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   for (const c of changes) {
     if (c.delta <= 0 || (c as { used?: boolean }).used) continue;
     const at = ms(c.t);
-    const contract = contracts.find((k) => at >= ms(k.timestamp) - 5000 && at - ms(k.timestamp) <= REWARD_MATCH_MS);
+    const contract = contracts.find((k) => !usedContracts.has(k) && at >= ms(k.timestamp) - 5000 && at - ms(k.timestamp) <= REWARD_MATCH_MS);
+    if (contract) usedContracts.add(contract);
     earned.push(contract
       ? { id: `w_${c.t}`, timestamp: c.t, amount: c.delta, label: `Contract reward${contract.name ? `: ${contract.name}` : ''}`, likely: true }
       : { id: `w_${c.t}`, timestamp: c.t, amount: c.delta, label: 'Money in (reason not in the game data)' });
   }
   const incomeEst: MoneyEntry[] = sales.filter((_, i) => !saleOk.has(i)).map((s) => ({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopLabel(s.shopName).text}` : ''}`, estimate: true }));
+
+  // Money that left the wallet without a line in Game.log (repairs, fines, claims, ...): per day, what the
+  // wallet lost beyond the spending the log explains. Not paired one by one: two purchases between telemetry
+  // frames arrive as one change. Only from `since`, and only days the wallet was read.
+  if (wallet) {
+    const from = ms(wallet.since!);
+    const perDay = new Map<string, { down: number; logged: number; last: string }>();
+    for (const c of changes) {
+      if (c.delta >= 0 || ms(c.t) < from) continue;
+      const k = localDay(new Date(c.t));
+      const d = perDay.get(k) ?? { down: 0, logged: 0, last: c.t };
+      d.down += -c.delta;
+      if (c.t > d.last) d.last = c.t;
+      perDay.set(k, d);
+    }
+    for (const e of spent) {
+      const d = ms(e.timestamp) >= from ? perDay.get(localDay(new Date(e.timestamp))) : undefined;
+      if (d) d.logged += e.amount;
+    }
+    for (const [day, d] of perDay) {
+      const extra = d.down - d.logged;
+      if (extra >= 1) spent.push({ id: `wout_${day}`, timestamp: d.last, amount: extra, label: 'Other money out (reason not in the game data)' });
+    }
+  }
 
   const totals = (list: Dated[], from = -Infinity): PeriodTotals => {
     const sum = (start: number) => list.filter((e) => ms(e.timestamp) >= Math.max(start, from)).reduce((n, e) => n + e.amount, 0);
@@ -204,5 +232,6 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
     income, net, incomeSince: wallet?.since ?? null,
     incomeEstimate: totals(incomeEst), spendEstimate: totals(spendEst),
     topEarnings: top(earned), topPurchases: top(spent),
+    confirmedIds: [...cargoBuys.filter((_, i) => buyOk.has(i)).map((p) => p.id), ...sales.filter((_, i) => saleOk.has(i)).map((x) => x.id)],
   };
 }

@@ -156,6 +156,7 @@ test('income: a cargo sale is counted once, when the wallet confirms it; otherwi
   const s = summarizeSpending([cargoBuy], now, { sales, wallet });
   assert.deepEqual([s.income.today, s.income.count], [48200, 1], 'the confirmed sale; its wallet change is not a second income');
   assert.equal(s.topEarnings[0].label.startsWith('Sold cargo'), true);
+  assert.deepEqual(s.confirmedIds.sort(), ['b1', 's1']);
   assert.deepEqual([s.today, s.count], [31500, 1], 'the cargo buy is confirmed by the -31500 change');
   assert.deepEqual([s.incomeEstimate.today, s.incomeEstimate.count], [9000, 1], 's2: no matching wallet change');
   assert.equal(s.spendEstimate.count, 0);
@@ -196,4 +197,25 @@ test('wallet history: kept on disk, starts when telemetry first streams, ignores
   const again = new WalletHistory(file);
   assert.deepEqual(again.get(), { since: '2026-12-19T10:00:00.000Z', changes: [{ t: '2026-12-19T10:05:00Z', delta: 1500 }] });
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('money out the log does not explain: wallet decreases beyond logged spending, per day, from when the wallet was read', () => {
+  const now = new Date(2026, 11, 19, 12);
+  const at = (minAgo: number) => new Date(now.getTime() - minAgo * 60_000).toISOString();
+  const buy = { id: 'p1', timestamp: at(30), item: 'a', itemName: 'Med Pen', quantity: 1, price: 2000, currency: 'UEC', action: 'buy' as const };
+  // the purchase has its own -2000 change; a -700 with no log line (a repair, a fine...) lowers net by 700
+  const s = summarizeSpending([buy], now, { wallet: { since: at(600), changes: [{ t: at(29.9), delta: -2000 }, { t: at(10), delta: -700 }, { t: at(5), delta: 5000 }] } });
+  assert.deepEqual([s.today, s.count], [2700, 2], 'the purchase counts once, plus 700 other');
+  assert.equal(s.net!.today, 5000 - 2700);
+  assert.ok(s.topPurchases.some((e) => e.label.startsWith('Other money out') && e.amount === 700));
+  // two purchases between frames arrive as one change: nothing extra
+  const two = summarizeSpending([buy, { ...buy, id: 'p2', price: 500 }], now, { wallet: { since: at(600), changes: [{ t: at(29.9), delta: -2500 }] } });
+  assert.deepEqual([two.today, two.count], [2500, 2]);
+});
+
+test('a contract reward is attributed once: a second increase after the same contract has no reason', () => {
+  const now = new Date(2026, 11, 19, 12);
+  const at = (minAgo: number) => new Date(now.getTime() - minAgo * 60_000).toISOString();
+  const s = summarizeSpending([], now, { contracts: [{ timestamp: at(10), name: 'Test Delivery' }], wallet: { since: at(60), changes: [{ t: at(9.5), delta: 15000 }, { t: at(8), delta: 3000 }] } });
+  assert.deepEqual(s.topEarnings.map((e) => [e.amount, !!e.likely]), [[15000, true], [3000, false]]);
 });

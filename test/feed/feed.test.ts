@@ -214,3 +214,21 @@ test('"load more" continues where the list ends', async () => {
   assert.deepEqual(next.events.map((e: any) => e.id), all.slice(10, 15));
   assert.ok(getCurrentEventStore());
 });
+
+test('cargo sales and aUEC sent go through the history into Spending (no wallet data: the sale is an estimate)', async () => {
+  const before = getSpending(new Date('2026-12-19T12:00:00Z')).summary;
+  await parseLogContent([
+    '<2026-12-19T11:00:00.000Z> [Notice] <CEntityComponentCommodityUIProvider::SendCommoditySellRequest> Sending SShopCommoditySellRequest - playerId[200000000001] shopId[1] shopName[SCShop_Cargo_Office] kioskId[2] amount[48200] resourceGUID[00000000-0000-0000-0000-00000000c0de] autoLoading[1] quantity[16] transactionMode[CargoGrid] Cargo Box Data:  [boxSize[1] | unitAmount[16]] [Team_NAPU][Shops][UI]',
+    '<2026-12-19T11:01:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "You sent Test_Friend: ',
+    '<2026-12-19T11:01:00.000Z> 25000 aUEC',
+    '<2026-12-19T11:01:00.000Z>  : " [12] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]',
+  ].join('\n') + '\n', true);
+  const { summary, recent } = getSpending(new Date('2026-12-19T12:00:00Z'));
+  assert.equal(summary.incomeEstimate.all - before.incomeEstimate.all, 48200);
+  assert.equal(summary.income.all, before.income.all, 'not confirmed by a wallet: not income');
+  assert.equal(summary.all - before.all, 25000, 'aUEC sent is spending');
+  const sale = recent.find((e) => e.eventData?.action === 'sell');
+  assert.equal(feedRow(sale!)!.title, 'Sold cargo (16 SCU)');
+  assert.match(feedRow(sale!)!.detail, /not confirmed/);
+  assert.ok(recent.some((e) => e.eventType === 'funds_transfer'));
+});

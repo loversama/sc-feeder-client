@@ -36,6 +36,12 @@ export function getSpending(now = new Date()): { summary: SpendingSummary; recen
   const contracts: ContractDone[] = db.getEventsOfType('mission_complete').filter(mine)
     .map((e) => ({ timestamp: e.timestamp, name: e.missionName || undefined }));
   const wallet = getWalletHistory()?.get() ?? null;
-  const recent = [...shop, ...db.getEventsOfType('funds_transfer').filter(mine)].sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, RECENT);
-  return { summary: summarizeSpending(purchases, now, { sales, transfers, contracts, wallet }), recent };
+  const summary = summarizeSpending(purchases, now, { sales, transfers, contracts, wallet });
+  // Cargo trades the wallet confirmed lose their "not confirmed" on the row.
+  const ok = new Set(summary.confirmedIds);
+  const recent = [...shop, ...db.getEventsOfType('funds_transfer').filter(mine)]
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+    .slice(0, RECENT)
+    .map((e) => (ok.has(e.id) ? { ...e, eventData: { ...e.eventData, confirmed: true } } : e));
+  return { summary, recent };
 }
