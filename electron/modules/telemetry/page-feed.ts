@@ -75,6 +75,7 @@ export class TelemetryPageFeed {
     };
     o.source.on('frame', this.#onFrame);
     o.source.on('event', this.#onEvent);
+    o.source.on('service-answered', this.#onEvent);
     o.source.on('status', this.#onStatus);
     this.#setSampling(o.source.status === 'streaming');
   }
@@ -114,6 +115,7 @@ export class TelemetryPageFeed {
   stop(): void {
     this.#o.source.off('frame', this.#onFrame);
     this.#o.source.off('event', this.#onEvent);
+    this.#o.source.off('service-answered', this.#onEvent);
     this.#o.source.off('status', this.#onStatus);
     this.#subs.clear();
     this.#sync();
