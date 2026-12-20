@@ -11,7 +11,7 @@ import { app, BrowserWindow, ipcMain, WebContentsView } from 'electron';
 import nodePath from 'node:path';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from './logger';
-import { addSiteView, mainViewPath, sendAuthTo, siteAddress, siteViewPreferences, SITE_CSS } from './main-view';
+import { addSiteView, getSiteContents, mainViewPath, sendAuthTo, siteAddress, siteViewPreferences, SITE_CSS } from './main-view';
 import { isMapPage, isSite, senderIsOwnPage } from './site-guard';
 import { noteShowing, shownIn, trackWindow } from './window-places';
 import { getIconPath, getPreloadPath, getWebContentWindow } from './window-manager';
@@ -130,9 +130,24 @@ export function openMapWindow(path?: string): boolean {
   return true;
 }
 
+/** The sender is the main window's own website view, top frame, on the VOIDLOG.GG site. */
+function mayPopOut(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
+  const site = getSiteContents();
+  const f = e.senderFrame;
+  return !!site && e.sender === site && !!f && f.parent === null && isSite(f.url);
+}
+
 export function registerMapWindowIpc(): void {
   /** From the main window's Map section: pop the map out. */
   ipcMain.handle('map-window:open', (e) => (senderIsOwnPage(e) ? openMapWindow() : false));
+  /**
+   * The website's own pop-out button (window.voidlogMap.popOut, webcontents-view-preload.ts). Only the main window's
+   * embedded voidlog.gg view, on the Map page, may ask; the pop-out itself, other pages and other sites never can.
+   */
+  ipcMain.on('voidlog-map:pop-out-offered', (e) => {
+    e.returnValue = mayPopOut(e);
+  });
+  ipcMain.handle('voidlog-map:pop-out', (e) => (mayPopOut(e) && isMapPage(e.senderFrame?.url ?? '') ? openMapWindow() : false));
   ipcMain.handle('map-window:state', () => ({ open: !!win && !win.isDestroyed(), onTop: !!win && !win.isDestroyed() && win.isAlwaysOnTop() }));
   /** From the pop-out's own bar: keep it above other windows (remembered by window-places). */
   ipcMain.handle('map-window:on-top', (e, on: unknown) => {
