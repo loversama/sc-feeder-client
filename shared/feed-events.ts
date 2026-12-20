@@ -424,7 +424,8 @@ export function soundKeyFor(e: KillEvent, ctx: { username: string | null; hasNpc
     case 'party_invite': return 'partyJoin';
     case 'party_leave':
     case 'party_disband': return 'partyLeave';
-    case 'shop_transaction': return 'purchase';
+    case 'shop_transaction':
+    case 'funds_transfer': return 'purchase';
     case 'location_change': return 'location';
     case 'quantum_travel': return 'quantum';
     case 'objective_update': return 'objective';

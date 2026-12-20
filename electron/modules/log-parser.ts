@@ -38,6 +38,11 @@ let previousNotificationTitle: string | null = null;
 // Shop requests waiting for their RmShopFlowResponse. Module-level because log content arrives in chunks.
 interface PendingShopRequest { ms: number; ts: string; playerId: string; action: 'buy' | 'rent'; shopName: string; item: string; quantity?: number; offering?: number; price: number; currency: string; }
 const pendingShopRequests: PendingShopRequest[] = [];
+// Cargo (commodity) trades: the game logs the request and only failures. Held until COMMODITY_ERROR_WINDOW_MS
+// of later log lines passed without an error for that player, then recorded as unconfirmed (the Spending tab
+// confirms it against the wallet).
+interface PendingCommodity { ms: number; ts: string; playerId: string; kind: 'sell' | 'buy'; shopName: string; amount: number; scu?: number; }
+const pendingCommodity: PendingCommodity[] = [];
 let lastFatalCollision: { ms: number; vehicle: string; zone: string } | null = null;
 let lastOwnLoss: { ms: number; event: Partial<KillEvent>; level: number; placed: boolean } | null = null; // waits for the pilot's death line, which names the zone
 const seenObjectiveProgress = new Set<string>(); // "<objectiveId>|<raw text>" already emitted
@@ -218,6 +223,14 @@ const shopBuyRequestRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentShop(?:U
 const shopRentalRequestRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentShop(?:UI|ping)Provider::SendRentalRequest> Sending SShopRentalRequest - playerId\[(?<playerId>\d+)\] shopId\[(?<shopId>\d+)\] shopName\[(?<shopName>[^\]]+)\] kioskId\[\d+\] client_price\[(?<price>[\d.]+)\] itemClassGUID\[[^\]]+\] itemName\[(?<item>[^\]]+)\] offering\[(?<offering>\d+)\](?: currencyType\[(?<currency>\w+)\])?/;
 const shopFlowResponseRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentShop(?:UI|ping)Provider::RmShopFlowResponse> (?:Received ShopFlowResponse|Shop Flow Response) - playerId\[(?<playerId>\d+)\].*?result\[(?<result>\w+)\](?: type\[(?<type>\w+)\])?/;
 const SHOP_PAIRING_WINDOW_MS = 3000;
+// Cargo kiosk (4.x / 5.0): request lines; the response is only logged as "... Response Error" (type[Selling|Buying]).
+const commoditySellRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentCommodityUIProvider::SendCommoditySellRequest> Sending SShopCommoditySellRequest - playerId\[(?<playerId>\d+)\] shopId\[\d+\] shopName\[(?<shopName>[^\]]+)\] kioskId\[\d+\] amount\[(?<amount>[\d.]+)\].*?quantity\[(?<qty>[\d.]+)\]/;
+const commodityBuyRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentCommodityUIProvider::SendCommodityBuyRequest> Sending SShopCommodityBuyRequest - playerId\[(?<playerId>\d+)\] shopId\[\d+\] shopName\[(?<shopName>[^\]]+)\] kioskId\[\d+\] price\[(?<amount>[\d.]+)\].*?quantity\[(?<cscu>[\d.]+) cSCU\]/;
+const commodityErrorRegex = /<(?<ts>[^>]+)> \[\w+\] <CEntityComponentCommodityUIProvider::RmToken_CommodityTransactionResponse> Commodity Transaction Response Error - playerId\[(?<playerId>\d+)\] result\[(?<result>\w+)\](?: type\[(?<type>\w+)\])?/;
+const COMMODITY_ERROR_WINDOW_MS = 30_000;
+// "You sent <player>: " (title line), then "<ts> <n> aUEC" (body line), then " : " [id] to queue": money sent to a player.
+const fundsSentTitleRegex = /^You sent (?<to>.+?):?\s*$/;
+const fundsSentBodyRegex = /^(?:<[^>]+>)?\s*(?<amount>\d[\d,]*(?:\.\d+)?) aUEC\s*"?\s*$/;
 // Where a ship broke up. <Vehicle Destroyed> has no place, and the last zone we heard of can be a system away.
 const fatalCollisionZoneRegex = /<FatalCollision> Fatal Collision occured for vehicle (?<vehicle>\S+)\s+\[Part: [^,]+, Pos: [^\]]*?Zone: (?<zone>[^,\]]+)/;
 const OWN_LOSS_DEATH_WINDOW_MS = 3000;
@@ -632,6 +645,25 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
 }
 
 // Builds + emits a self-only activity event (no killers/victims) in the same shape as the other 4.8+ events.
+/** Record held cargo trades whose error window has passed (`nowMs` = the current log line's time). */
+async function flushCommodity(nowMs: number, silentMode: boolean): Promise<void> {
+    if (!pendingCommodity.length || !Number.isFinite(nowMs)) return;
+    while (pendingCommodity.length && nowMs - pendingCommodity[0].ms > COMMODITY_ERROR_WINDOW_MS) {
+        const c = pendingCommodity.shift()!;
+        if (!isLocalPlayerId(c.playerId) || !(c.amount > 0)) continue;
+        const scu = c.scu && Number.isFinite(c.scu) ? Math.round(c.scu * 100) / 100 : undefined;
+        const verb = c.kind === 'sell' ? 'Sold' : 'Bought';
+        await emitActivityEvent('shop_transaction', `cargo_${c.kind}_${c.ts}_${c.playerId}`, c.ts,
+            `${verb} cargo${scu ? ` (${scu} SCU)` : ''} at ${shopLabel(c.shopName).text} for ${Math.round(c.amount).toLocaleString('en-US')} UEC (not confirmed by the game)`,
+            {
+                eventData: {
+                    action: c.kind, commodity: true, confirmed: false, shopName: c.shopName, shopDisplayName: prettifyShopName(c.shopName),
+                    item: 'cargo', itemName: 'Cargo', quantity: scu, unit: 'SCU', price: c.amount, currency: 'UEC',
+                },
+            }, silentMode);
+    }
+}
+
 async function emitActivityEvent(
     eventType: GameEventType,
     id: string,
@@ -1161,6 +1193,7 @@ export async function parseLogContent(content: string, silentMode = false) {
 
             // === SC 4.8+ GAMEPLAY EVENT DETECTION ===
             const lineTs = extractLineTimestamp(line);
+            await flushCommodity(Date.parse(lineTs), silentMode);
 
             if (attachmentReceivedRegex.test(line)) detectionStats.attachment_received++;
             const sc50Result = sc50.handle(line, currentUsername);
@@ -1401,6 +1434,40 @@ export async function parseLogContent(content: string, silentMode = false) {
                 if (parsedTags.organization || parsedTags.type) {
                     missionCommsCache.set(missionId, { organization: parsedTags.organization, type: parsedTags.type });
                 }
+                continue;
+            }
+
+            // Cargo kiosk: hold the request until an error says it failed (or the window passes)
+            const commodityReq = line.match(commoditySellRegex) || line.match(commodityBuyRegex);
+            if (commodityReq?.groups) {
+                const g = commodityReq.groups;
+                pendingCommodity.push({
+                    ms: Date.parse(g.ts), ts: g.ts, playerId: g.playerId, kind: g.cscu !== undefined ? 'buy' : 'sell', shopName: g.shopName,
+                    amount: parseFloat(g.amount), scu: g.cscu !== undefined ? parseFloat(g.cscu) / 100 : parseFloat(g.qty),
+                });
+                continue;
+            }
+            const commodityErr = line.match(commodityErrorRegex);
+            if (commodityErr?.groups) {
+                const { ts, playerId, result, type } = commodityErr.groups;
+                // "WaitingForPendingResult" is not a failure; anything else is (no money moved).
+                if (result !== 'WaitingForPendingResult') {
+                    const kind = type === 'Buying' ? 'buy' : type === 'Selling' ? 'sell' : undefined;
+                    const at = Date.parse(ts);
+                    const i = pendingCommodity.findIndex(p => p.playerId === playerId && (!kind || p.kind === kind) && at >= p.ms && at - p.ms <= COMMODITY_ERROR_WINDOW_MS);
+                    if (i >= 0) pendingCommodity.splice(i, 1);
+                }
+                continue;
+            }
+
+            // Money sent to another player: amount on the body line under the "You sent <player>:" title
+            const sentTitle = priorNotificationTitle?.match(fundsSentTitleRegex);
+            const sentBody = sentTitle ? line.match(fundsSentBodyRegex) : null;
+            if (sentTitle?.groups && sentBody?.groups) {
+                const amount = parseFloat(sentBody.groups.amount.replace(/,/g, ''));
+                const to = sentTitle.groups.to.trim();
+                await emitActivityEvent('funds_transfer', `funds_sent_${lineTs}_${amount}`, lineTs, `Sent ${Math.round(amount).toLocaleString('en-US')} aUEC to ${to}`,
+                    { eventData: { direction: 'sent', to, amount, currency: 'UEC' } }, silentMode);
                 continue;
             }
 
@@ -1724,6 +1791,7 @@ export function resetParserState() {
     currentGeid = null;
     previousNotificationTitle = null;
     pendingShopRequests.length = 0;
+    pendingCommodity.length = 0;
     lastFatalCollision = null;
     lastOwnLoss = null;
     seenObjectiveProgress.clear();
@@ -1951,6 +2019,9 @@ export const PARSER_PATTERNS: Readonly<Record<string, RegExp>> = Object.freeze({
     shopBuyRequest: shopBuyRequestRegex,
     shopRentalRequest: shopRentalRequestRegex,
     shopFlowResponse: shopFlowResponseRegex,
+    commoditySell: commoditySellRegex,
+    commodityBuy: commodityBuyRegex,
+    commodityError: commodityErrorRegex,
     commsNotification: commsNotificationRegex,
     objectiveProgress: objectiveProgressRegex,
     statusEffect: statusEffectRegex,
@@ -2016,6 +2087,9 @@ export const PARSER_PATTERN_META: Record<string, { status: ParserPatternStatus; 
     shopBuyRequest: { status: 'active', lastSeen: '4.10.200' },
     shopRentalRequest: { status: 'active', lastSeen: '4.10.200' },
     shopFlowResponse: { status: 'active', lastSeen: '4.10.200', note: 'Request counts only when paired with result[Success]' },
+    commoditySell: { status: 'active', lastSeen: '5.0.205', note: 'No success line: recorded unconfirmed unless an error follows within 30 s' },
+    commodityBuy: { status: 'active', lastSeen: '5.0.205', note: 'quantity in cSCU; no success line, see commoditySell' },
+    commodityError: { status: 'active', lastSeen: '5.0.205' },
     commsNotification: { status: 'active', lastSeen: '4.10.200' },
     objectiveProgress: { status: 'active', lastSeen: '4.10.200', note: 'Chatty; de-duplicated by id + text' },
     statusEffect: { status: 'active', lastSeen: '4.10.200' },
