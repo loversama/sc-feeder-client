@@ -468,7 +468,8 @@ const EVENT_TEXT: Record<string, string> = {
   game_actor_downed: 'Incapacitated', player_downed: 'Incapacitated', game_actor_dead: 'Died', player_dead: 'Died',
   game_actor_enter_seat: 'Took a seat', game_actor_leave_seat: 'Left the seat', game_actor_respawn: 'Respawned', game_actor_spawn: 'Spawned',
 };
-const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Capitalised, except the game's own currency name (aUEC). */
+const upperFirst = (s: string) => (s.startsWith('aUEC') ? s : s.charAt(0).toUpperCase() + s.slice(1));
 /** Plain wording where the client's summary shows the game's own constants. */
 const roleOrMode = (e: BoardEvent): string | undefined => {
   const to = typeof e.data?.to === 'string' ? e.data.to.replace(/_/g, ' ').toLowerCase() : '';
@@ -481,7 +482,7 @@ export const eventView = (e: BoardEvent): EventView => ({
   key: `${e.userId}:${e.id}:${e.at}`,
   type: e.type,
   kind: EVENT_KIND[e.type] ?? (e.type.startsWith('game_actor') ? 'crew' : 'info'),
-  tag: (e.type.startsWith('local_') && String(e.data?.tag ?? '')) || EVENT_TAG[e.type] || titleCase(e.type.replace(/^game_/, '').replace(/_/g, ' ')),
+  tag: ((e.type.startsWith('local_') || e.type.startsWith('log_')) && String(e.data?.tag ?? '')) || EVENT_TAG[e.type] || titleCase(e.type.replace(/^game_/, '').replace(/_/g, ' ')),
   text: upperFirst(roleOrMode(e) ?? ((/^Game event:/i.test(e.summary) && EVENT_TEXT[e.type]) || evText(e.summary).replace(/^Power: /, ''))),
   at: e.at,
   severity: e.severity === 'alert' ? 'alert' : e.severity === 'warn' ? 'warn' : 'info',
