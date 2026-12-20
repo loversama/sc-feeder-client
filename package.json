@@ -4,7 +4,7 @@
   "description": "VOIDLOG.GG Client - Star Citizen Kill Feed Monitor",
   "author": "VOIDLOG.GG Team",
   "private": true,
-  "version": "0.3.22-alpha",
+  "version": "0.3.23-alpha",
   "type": "module",
   "scripts": {
     "dev": "cross-env NODE_ENV=development FORCE_COLOR=1 vite",
@@ -16,7 +16,7 @@
     "test:updates": "esbuild test/updates/updates.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/updates/.out/updates.test.mjs --log-level=warning && node --test test/updates/.out/updates.test.mjs",
     "test:site-scope": "esbuild test/site-scope/site-scope.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/site-scope/.out/site-scope.test.mjs --log-level=warning && node --test test/site-scope/.out/site-scope.test.mjs",
     "test:settings-store": "esbuild test/settings-store/settings-store.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/settings-store/.out/settings-store.test.mjs --log-level=warning && node --test test/settings-store/.out/settings-store.test.mjs",
-    "test:window-places": "esbuild test/window-places/window-places.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/window-places/.out/window-places.test.mjs --log-level=warning && node --test test/window-places/.out/window-places.test.mjs",
+    "test:window-places": "esbuild test/window-places/window-places.test.ts test/window-places/map-window.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/window-places/.out --out-extension:.js=.mjs --log-level=warning && node --test test/window-places/.out/window-places.test.mjs test/window-places/.out/map-window.test.mjs",
     "test:bodycam": "esbuild test/bodycam/bodycam.test.ts test/bodycam/bodycam-window.test.ts test/bodycam/bodycam-live.test.ts test/bodycam/game-detect.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/bodycam/.out --out-extension:.js=.mjs && node --test test/bodycam/.out/bodycam.test.mjs test/bodycam/.out/bodycam-window.test.mjs test/bodycam/.out/bodycam-live.test.mjs test/bodycam/.out/game-detect.test.mjs",
     "test:parser": "node test/parser/run.mjs",
     "test:login": "esbuild test/login/login.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/login/.out/login.test.mjs --log-level=warning && node --test test/login/.out/login.test.mjs",

@@ -8,6 +8,7 @@ import {
 } from './modules/embedded-webcontents-manager';
 import { getMainWindow, getWebContentWindow } from './modules/window-manager';
 import { getMainViewState, getSiteContents, noteSiteSignIn, openMainView, registerMainViewIpc } from './modules/main-view';
+import { registerMapWindowIpc } from './modules/map-window';
 import { isMainSection, type MainSection } from '../shared/main-view';
 import { pageMayHaveSignIn, senderIsOwnPage, senderMayHaveSignIn } from './modules/site-guard';
 
@@ -564,6 +565,7 @@ export function registerEnhancedIPCHandlers(): void {
     });
 
     registerMainViewIpc();
+    registerMapWindowIpc();
 
     logger.info(MODULE_NAME, 'Enhanced IPC handlers registered successfully');
 }
