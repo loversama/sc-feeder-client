@@ -5,6 +5,7 @@
  * (electron/modules/main-view.ts). What shows underneath it (skeleton, error) is this page's.
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import '../window-bar.css';
 import type { MainSection, MainViewState } from '../../shared/main-view';
 import { isWebSection } from '../../shared/main-view';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
@@ -98,6 +99,7 @@ onBeforeUnmount(() => {
 <template>
   <div class="mw">
     <header ref="bar" class="mw-bar">
+      <i class="window-drag" aria-hidden="true" />
       <div class="brand"><img src="/voidlog-icon-colour.png" alt="" /><span>VOIDLOG<i>.GG</i></span></div>
       <nav class="nav" aria-label="Sections">
         <button v-for="s in SECTIONS" :key="s.key" type="button" :class="{ on: section === s.key && ready }" :aria-current="section === s.key && ready ? 'page' : undefined" @click="open(s.key)">{{ s.label }}</button>
@@ -142,8 +144,8 @@ button:focus { outline: none; }
 button:focus-visible { outline: 2px solid #a5a5ff; outline-offset: -2px; }
 svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
-/* 142 px on the right belong to the window buttons. Dragging works anywhere between the controls. */
-.mw-bar { position: relative; flex: none; display: flex; align-items: center; gap: 4px 18px; height: 56px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); -webkit-app-region: drag; }
+/* 142 px on the right belong to the window buttons (window-bar.css). Dragging works anywhere between the controls. */
+.mw-bar { position: relative; flex: none; display: flex; align-items: center; gap: 4px 18px; height: 56px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
 .nav, .find, .set { -webkit-app-region: no-drag; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; color: #fff; }
 .brand img { width: 24px; height: 24px; }
@@ -201,12 +203,5 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 </style>
 
 <style>
-/* custom-electron-titlebar: only its window buttons should catch the mouse; our own bar is the title bar. */
-.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; height: 56px !important; background: transparent !important; }
-.cet-titlebar .cet-drag-region { display: none !important; }
-/* The window buttons sit in the middle of the 56 px bar, as in the feed and Settings windows. */
-.cet-titlebar .cet-window-controls { pointer-events: auto; height: 56px; }
-.cet-titlebar .cet-control-icon { height: 56px; }
-.cet-title, .cet-icon, .cet-menubar { display: none !important; }
 .cet-container { position: relative !important; top: 0 !important; bottom: 0; overflow: hidden !important; z-index: 1; }
 </style>

@@ -1,0 +1,224 @@
+/**
+ * Minimise, maximise / restore and close in every window of the built app, the way the operating system delivers
+ * a click. Where a window's drag area (-webkit-app-region: drag) covers a button, the system takes the click as
+ * one on the title bar and the page never hears of it. sendInputEvent and DOM clicks skip that step, so they
+ * cannot find it. Also: the bar still drags the window, and a double click on it still maximises.
+ *
+ *   npm run build
+ *   xvfb-run -a -s "-screen 0 2560x1440x24" sh -c 'xfwm4 --compositor=off & sleep 3; node scripts/window-buttons-check.mjs'
+ *   node scripts/window-buttons-check.mjs --scale=1.25        (default: 1, 1.25 and 1.5, one app start each)
+ *
+ * Linux: real pointer input (x11-pointer.py), only on a virtual display. Windows: asks each window what is at a
+ * point (WM_NCHITTEST, the question Windows asks before every click): HTCLIENT on a button, HTCAPTION on the bar;
+ * the mouse is not touched. Own profile, signed out, a stand-in website on this PC.
+ */
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { WebSocket } from 'ws';
+
+const root = path.resolve(import.meta.dirname, '..');
+const win32 = process.platform === 'win32';
+if (process.platform === 'linux' && !/^:(9\d|[1-9]\d\d)/.test(process.env.DISPLAY ?? '')) {
+  console.error('This moves the mouse: run it on a virtual display (xvfb-run), see the top of this file.');
+  process.exit(2);
+}
+const arg = process.argv.find((a) => a.startsWith('--scale='))?.slice(8);
+const scales = arg ? arg.split(',').map(Number) : [1, 1.25, 1.5];
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const until = async (what, fn, ms = 40_000) => {
+  let last = '';
+  for (const end = Date.now() + ms; ; await sleep(150)) {
+    const v = await Promise.resolve().then(fn).catch((err) => void (last = `: ${err?.message ?? err}`));
+    if (v) return v;
+    if (Date.now() > end) throw new Error(`timed out: ${what}${last}`);
+  }
+};
+const site = http.createServer((_q, r) => r.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>stand-in</title><div id="__nuxt">map</div>')).listen(0, '127.0.0.1');
+await new Promise((r) => site.once('listening', r));
+
+/** A helper process that answers one line per line. */
+function helper(cmd, args) {
+  const p = spawn(cmd, args, { stdio: ['pipe', 'pipe', 'inherit'] });
+  const waiting = [];
+  let buf = '';
+  p.stdout.on('data', (d) => { buf += d; for (let i; (i = buf.indexOf('\n')) >= 0; buf = buf.slice(i + 1)) waiting.shift()?.(buf.slice(0, i).trim()); });
+  p.on('exit', () => waiting.splice(0).forEach((r) => r('gone')));
+  return { ask: (line) => new Promise((r) => (waiting.push(r), p.stdin.write(`${line}\n`))), stop: () => p.kill() };
+}
+const PS = `
+Add-Type -TypeDefinition 'using System; using System.Runtime.InteropServices; public static class N {
+  [DllImport("user32.dll")] public static extern IntPtr SendMessage(IntPtr h, uint m, IntPtr w, IntPtr l);
+  [DllImport("user32.dll")] public static extern bool SetProcessDpiAwarenessContext(IntPtr c); }'
+[void][N]::SetProcessDpiAwarenessContext([IntPtr](-4))
+while ($null -ne ($l = [Console]::In.ReadLine())) { $p = $l.Split(' '); $xy = (([int]$p[2] -band 0xffff) -shl 16) -bor ([int]$p[1] -band 0xffff); [Console]::Out.WriteLine([N]::SendMessage([IntPtr][long]$p[0], 0x84, [IntPtr]::Zero, [IntPtr]$xy).ToInt64()); [Console]::Out.Flush() }`;
+const device = win32 ? helper('powershell', ['-NoProfile', '-EncodedCommand', Buffer.from(PS, 'utf16le').toString('base64')]) : helper('python3', [path.join(root, 'scripts/x11-pointer.py')]);
+const move = (x, y) => device.ask(`move ${Math.round(x)} ${Math.round(y)}`);
+const click = async (x, y, times = 1) => {
+  await move(x, y);
+  await sleep(60);
+  for (let i = 0; i < times; i++) { await device.ask('down'); await sleep(30); await device.ask('up'); await sleep(50); }
+};
+const HIT = { 1: 'HTCLIENT', 2: 'HTCAPTION' };
+
+/** Each window: how to open it, and a free spot of its bar (from the left, from the top, in page pixels). */
+const FEED = 'dist/index.html', MAIN = 'web-content.html';
+const WINDOWS = [
+  { name: 'Settings', url: 'settings.html', from: FEED, open: `void window.logMonitorApi.openSettingsWindow()`, bar: [8, 28] },
+  { name: 'Event details', url: 'event-details.html', from: FEED, open: `void window.logMonitorApi.openEventDetailsWindow({ id: 'check-1', timestamp: new Date().toISOString(), killers: ['TestPilot'], victims: ['Collision'], deathType: 'Collision', eventType: 'player_death', eventDescription: 'Test', isPlayerInvolved: true, location: 'Stanton' })`, bar: [400, 28] },
+  { name: 'Map pop-out', url: 'map-window.html', from: MAIN, open: `void window.logMonitorApi.invoke('map-window:open')`, bar: [400, 28] },
+  { name: 'Telemetry pop-out', url: 'telemetry.html', from: MAIN, open: `void window.voidlogTelemetry.popout()`, bar: [400, 30] },
+  { name: 'Main (website)', url: MAIN, from: FEED, open: `void window.voidlogTelemetry.open(null)`, then: `void window.voidlogMainView.open('map')`, bar: [12, 28] },
+  { name: 'Login', url: 'login.html', from: FEED, open: `void window.logMonitorApi.authShowLogin()`, bar: [120, 12] },
+  { name: 'Feed', url: FEED, from: null, bar: [250, 12] },
+];
+
+const results = [];
+async function run(scale) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-buttons-'));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false }));
+  fs.writeFileSync(path.join(dir, 'window-places.json'), JSON.stringify({ version: 1, restore: false, windows: {} }));
+  let log = '';
+  const app = spawn(createRequire(import.meta.url)('electron'), ['--inspect=0', '.', '--no-sandbox', '--disable-gpu', `--force-device-scale-factor=${scale}`, `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: root, env: { ...process.env, NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: `http://127.0.0.1:${site.address().port}` }, stdio: ['ignore', 'pipe', 'pipe'], detached: !win32 });
+  for (const s of [app.stdout, app.stderr]) s.on('data', (d) => (log += d));
+  const stop = async () => {
+    try { if (win32) app.kill(); else process.kill(-app.pid, 'SIGKILL'); } catch {}
+    await sleep(800);
+    try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 5 }); } catch {}
+  };
+  try {
+    const ws = new WebSocket(await until('main inspector', () => log.match(/Debugger listening on (ws:\S+)/)?.[1]));
+    await new Promise((r) => ws.on('open', r));
+    let id = 0;
+    const waiting = new Map();
+    ws.on('message', (m) => { const d = JSON.parse(m); waiting.get(d.id)?.(d.result); waiting.delete(d.id); });
+    const main = async (expression) => {
+      const r = await new Promise((done) => { waiting.set(++id, done); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, includeCommandLineAPI: true, returnByValue: true, awaitPromise: true } })); });
+      if (r?.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'main process error');
+      return r?.result?.value;
+    };
+    const W = (url) => `require('electron').BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(${JSON.stringify(url)}))`;
+    const page = (url, js) => main(`${W(url)}.webContents.executeJavaScript(${JSON.stringify(js)}, true)`);
+    const state = (url) => main(`(() => { const w = ${W(url)}; if (!w) return { gone: true, closes: globalThis.__closes ?? 0 }; return { b: w.getContentBounds(), min: w.isMinimized(), max: w.isMaximized(), visible: w.isVisible(), closes: globalThis.__closes ?? 0, hwnd: process.platform === 'win32' ? String(w.getNativeWindowHandle().readBigInt64LE()) : '' }; })()`);
+    const settled = async (url, want) => { for (let i = 0; i < 25; i++) { const s = await state(url); if (want(s)) return true; await sleep(100); } return false; };
+    await until('feed', () => main(`!!${W(FEED)}?.isVisible()`));
+    await sleep(3000);
+    await main(`${W(FEED)}.webContents.closeDevTools()`);
+
+    const openWindow = async (w) => {
+      if (w.from && !(await main(`!!${W(w.url)}`))) {
+        if (w.from === MAIN) await openWindow(WINDOWS.find((x) => x.url === MAIN));
+        await page(w.from, w.open);
+      }
+      await until(w.name, () => main(`!!${W(w.url)}?.isVisible()`));
+      await until(`${w.name}: window buttons`, () => page(w.url, `!!document.querySelector('.cet-window-controls .cet-control-close')`));
+      if (w.then) await page(w.url, w.then);
+      await sleep(1500);
+    };
+
+    for (const w of WINDOWS) {
+      const row = { scale, window: w.name };
+      results.push(row);
+      try {
+        await openWindow(w);
+        // Alone on top at a known place.
+        await main(`(() => { const { BrowserWindow } = require('electron'); const w = ${W(w.url)}; w.webContents.closeDevTools(); for (const o of BrowserWindow.getAllWindows()) if (o !== w) o.setAlwaysOnTop(false); w.setAlwaysOnTop(true); w.setBounds({ x: 60, y: 60, width: Math.min(1100, w.getBounds().width), height: 640 }); w.moveTop(); w.focus(); })()`);
+        await sleep(700);
+        const rects = await page(w.url, `Object.fromEntries(['minimize', 'maximize', 'close'].map((k) => { const r = document.querySelector('.cet-control-' + k).getBoundingClientRect(); return [k, { x: r.x, y: r.y, w: r.width, h: r.height }]; }))`);
+        // A point of the page, in screen pixels: Windows converts with the monitor's own origin and scale.
+        const at = async (x, y) => {
+          const s = await state(w.url);
+          if (!win32) return [(s.b.x + x) * scale, (s.b.y + y) * scale, s.hwnd];
+          const p = await main(`require('electron').screen.dipToScreenPoint({ x: ${s.b.x + x}, y: ${s.b.y + y} })`);
+          return [p.x, p.y, s.hwnd];
+        };
+        // Centre, and 8 px in from each edge (the outer 5 px of a window resize it).
+        const points = (r) => [[0.5, 0.5], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]].map(([fx, fy]) => [r.x + 8 + (r.w - 16) * fx, r.y + 8 + (r.h - 16) * fy]);
+
+        if (win32) {
+          for (const [k, r] of Object.entries(rects)) {
+            const hits = [];
+            for (const p of points(r)) { const [x, y, h] = await at(...p); hits.push(await device.ask(`${h} ${Math.round(x)} ${Math.round(y)}`)); }
+            row[k] = hits.every((h) => h === '1') ? 'pass' : `FAIL ${HIT[hits[0]] ?? hits[0]} at its centre, ${hits.filter((h) => h === '1').length}/5 points`;
+          }
+          const [x, y, h] = await at(...w.bar);
+          const hit = await device.ask(`${h} ${Math.round(x)} ${Math.round(y)}`);
+          row.drag = hit === '2' ? 'pass' : `FAIL ${HIT[hit] ?? hit}`;
+        } else {
+          // 1. Does each point of each button reach the page? The page only notes these clicks, nothing happens yet.
+          await page(w.url, `(() => { window.__hits = []; window.__note = (e) => { const b = e.target.closest?.('.cet-control-icon'); window.__hits.push(b ? b.className : ''); e.stopImmediatePropagation(); e.preventDefault(); }; window.addEventListener('click', window.__note, true); })()`);
+          const reach = {};
+          for (const [k, r] of Object.entries(rects)) {
+            reach[k] = 0;
+            for (const p of points(r)) {
+              await page(w.url, `void (window.__hits = [])`);
+              const [x, y] = await at(...p);
+              await click(x, y);
+              await sleep(120);
+              if ((await page(w.url, `window.__hits`)).some((c) => c.includes(`cet-control-${k}`))) reach[k]++;
+            }
+          }
+          await page(w.url, `void window.removeEventListener('click', window.__note, true)`);
+          const press = async (k) => { const r = (await page(w.url, `(() => { const r = document.querySelector('.cet-control-${k}').getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`)); await sleep(600); const [x, y] = await at(r.x, r.y); await click(x, y); };
+          const verdict = (k, did) => (did && reach[k] === 5 ? 'pass' : `FAIL ${did ? 'works' : 'does nothing'}, ${reach[k]}/5 points`);
+          // 2. And do they do their work?
+          await press('maximize');
+          const up = await settled(w.url, (s) => s.max);
+          let down = false;
+          if (up) { await sleep(500); await press('maximize'); down = await settled(w.url, (s) => !s.max); }
+          row.maximize = up && !down ? 'FAIL does not restore' : verdict('maximize', up && down);
+          await sleep(500);
+          await press('minimize');
+          row.minimize = verdict('minimize', await settled(w.url, (s) => s.min || s.visible === false));
+          await main(`(() => { const w = ${W(w.url)}; w.restore(); w.show(); w.setAlwaysOnTop(true); w.moveTop(); w.focus(); })()`);
+          await settled(w.url, (s) => !s.min && s.visible);
+          await sleep(700);
+          // 3. The bar: drag, double click.
+          const before = (await state(w.url)).b;
+          const [bx, by] = await at(...w.bar);
+          await move(bx, by);
+          await device.ask('down');
+          for (let i = 1; i <= 8; i++) { await move(bx + i * 10, by + i * 8); await sleep(40); }
+          await device.ask('up');
+          row.drag = (await settled(w.url, (s) => Math.abs(s.b.x - before.x) > 20)) ? 'pass' : 'FAIL does not move';
+          await sleep(900);
+          await click(...(await at(...w.bar)).slice(0, 2), 2);
+          const big = await settled(w.url, (s) => s.max);
+          await sleep(900);
+          if (big) await click(...(await at(...w.bar)).slice(0, 2), 2);
+          row.double = big ? ((await settled(w.url, (s) => !s.max)) ? 'pass' : 'FAIL does not restore') : 'FAIL does not maximise';
+          await sleep(600);
+          // 4. Close, last. The feed may go to the tray instead: what counts is that it was asked to close.
+          await main(`(() => { globalThis.__closes = 0; ${W(w.url)}.once('close', () => globalThis.__closes++); })()`);
+          await press('close');
+          row.close = verdict('close', await settled(w.url, (s) => s.gone || s.closes > 0).catch(() => true));
+        }
+      } catch (err) {
+        row.error = String(err?.message ?? err);
+      }
+      // Out of the way for the next one (the main window is needed to open the pop-outs).
+      if (w.url !== FEED && w.url !== MAIN) await main(`${W(w.url)}?.destroy()`).catch(() => {});
+      else if (w.url === MAIN) await main(`${W(w.url)}?.close()`).catch(() => {});
+      await sleep(500);
+    }
+    ws.close();
+  } catch (err) {
+    console.error(err, log.slice(-1500));
+    results.push({ scale, window: '(app)', error: String(err) });
+  } finally {
+    await stop();
+  }
+}
+
+for (const s of scales) await run(s);
+device.stop();
+site.close();
+const cols = ['minimize', 'maximize', 'close', 'drag', ...(win32 ? [] : ['double'])];
+console.log(`| scale | window | ${cols.map((c) => (c === 'double' ? 'double click' : c)).join(' | ')} |\n|${'---|'.repeat(cols.length + 2)}`);
+for (const r of results) console.log(`| ${r.scale * 100} % | ${r.window} | ${cols.map((c) => r[c] ?? (r.error ? `ERROR ${r.error}` : '-')).join(' | ')} |`);
+const bad = results.filter((r) => r.error || cols.some((c) => r[c] !== 'pass')).length;
+console.log(bad ? `# fail: ${bad} of ${results.length} windows` : `# pass: ${results.length} windows`);
+process.exit(bad ? 1 : 0);
