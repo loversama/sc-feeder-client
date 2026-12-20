@@ -1,6 +1,6 @@
 {
-  "repo": "https://github.com/StarCitizenWiki/scunpacked-data",
-  "commit": "997c6a2e221c432ab8dfd43cbbca640b4e2e8494",
-  "version": "4.10.3-LIVE.13165946",
-  "credit": "Game data: Star Citizen Wiki (scunpacked-data), from Star Citizen by Cloud Imperium Games"
+  "repo": "https://github.com/Azharran/sc-unpacked-data",
+  "commit": "750275fd10fb473512c837bbe1783cf625e0b70f",
+  "version": "5.0.205.33738",
+  "credit": "Game data: sc-unpacked-data, made with the Star Citizen Wiki's tools, from Star Citizen by Cloud Imperium Games"
 }
