@@ -1,7 +1,7 @@
 /** Who renews the login, when, and what the website in the app gets. Run with: npm run test:login */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { LoginKeeper, ownerOf, readRenewal, type Renewal } from '../../electron/modules/login-keeper';
+import { LoginKeeper, ownerOf, playersRefreshCookies, readRenewal, type Renewal } from '../../electron/modules/login-keeper';
 import { answerRenewal, withLogin, type SiteLoginDeps } from '../../electron/modules/site-login';
 
 const b64 = (o: object) => Buffer.from(JSON.stringify(o)).toString('base64url');
@@ -134,4 +134,13 @@ test("the website's own renewal is answered by the app", async () => {
 test('whose token it is', () => {
   assert.equal(ownerOf(jwt('me')), 'me');
   for (const t of [null, '', 'session-valid', 'a.b.c']) assert.equal(ownerOf(t), null);
+});
+
+test("the player's own refresh_token cookies are the ones removed from web sessions", () => {
+  const mine = { name: 'refresh_token', value: jwt('me') };
+  const theirs = { name: 'refresh_token', value: jwt('someone-else') };
+  const other = { name: 'access_token', value: jwt('me') };
+  const junk = { name: 'refresh_token', value: 'not-a-token' };
+  assert.deepEqual(playersRefreshCookies([mine, theirs, other, junk], 'me'), [mine]);
+  assert.deepEqual(playersRefreshCookies([mine], null), []);
 });

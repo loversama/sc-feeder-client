@@ -14,7 +14,8 @@ import {
 } from './config-manager';
 import { updateTrayMenu } from './tray-manager';
 import { getSecureClientId } from './secure-client-id-manager';
-import { LoginKeeper, readRenewal, type LoginUser } from './login-keeper';
+import { LoginKeeper, ownerOf, readRenewal, type LoginUser } from './login-keeper';
+import { sweepRefreshCookies } from './refresh-cookies';
 
 const MODULE_NAME = 'AuthManager';
 import { SERVER_API_URL } from './server-config';
@@ -173,6 +174,7 @@ async function storeTokensAndUser(
     loggedInUser = user;
     refreshInMemory = refresh;
     setLoginLost(false);
+    void sweepRefreshCookies(ownerOf(refresh)); // the app alone holds it
     try {
         secureStoreRefreshToken(refresh);
         logger.info(MODULE_NAME, 'Access and Refresh tokens stored. User profile updated.');
@@ -896,6 +898,7 @@ export async function initializeAuth(): Promise<boolean> {
     
     let connectionReady = false;
     const existingRefreshToken = getRefreshTokenFromStore();
+    void sweepRefreshCookies(ownerOf(existingRefreshToken)); // the app alone holds it
 
     if (existingRefreshToken) {
         logger.info(MODULE_NAME, 'Existing refresh token found. Attempting refresh...');
