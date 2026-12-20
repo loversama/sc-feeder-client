@@ -8,6 +8,8 @@ import SettingRow from './settings/SettingRow.vue';
 defineProps<{ version: string }>();
 const api = (window as any).logMonitorApi;
 const s = ref<UpdateStatus>({ state: 'idle' });
+/** Linux only: X11 / XWayland / native Wayland, and the GNOME tray note. */
+const display = ref<{ mode: string | null; summary: string; trayNote: string | null } | null>(null);
 const restarting = ref(false);
 let off: (() => void) | undefined;
 
@@ -20,7 +22,7 @@ const text = computed(() => {
     case 'downloading': return `${v} is downloading: ${s.value.percent ?? 0}%`;
     case 'ready': return `${v} is ready. It installs when VOIDLOG restarts.`;
     case 'failed': return 'The update check did not work. Check your internet connection and try again.';
-    case 'unsupported': return 'Updates are only available in the installed app.';
+    case 'unsupported': return 'Updates are only available in the installed app (on Linux, the AppImage).';
     default: return 'VOIDLOG checks by itself every hour.';
   }
 });
@@ -33,6 +35,7 @@ const install = () => { restarting.value = true; api.installUpdate(); };
 onMounted(async () => {
   off = api.onUpdateStatus((n: UpdateStatus) => { s.value = n; });
   s.value = (await api.invoke('updates:get')) ?? s.value;
+  display.value = (await api.invoke('app:display-info').catch(() => null)) ?? null;
 });
 onUnmounted(() => off?.());
 </script>
@@ -47,6 +50,12 @@ onUnmounted(() => off?.());
       <el-button v-else type="primary" :loading="busy" @click="check">{{ busy ? (s.state === 'checking' ? 'Checking' : 'Downloading') : 'Check for updates' }}</el-button>
     </SettingRow>
     <el-progress v-if="s.state === 'downloading'" :percentage="s.percent ?? 0" :stroke-width="6" :show-text="false" color="#6363f7" />
+  </SettingsCard>
+  <SettingsCard v-if="display?.mode" title="Linux desktop" anchor="linux-display">
+    <dl class="s-kv">
+      <dt>Display</dt><dd data-test="display-mode"><b>{{ display.mode === 'xwayland' ? 'XWayland' : display.mode === 'wayland' ? 'Native Wayland' : 'X11' }}</b> · {{ display.summary }}</dd>
+      <dt>Tray icon</dt><dd>{{ display.trayNote }}</dd>
+    </dl>
   </SettingsCard>
 </template>
 

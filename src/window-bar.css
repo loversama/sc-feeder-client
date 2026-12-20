@@ -1,0 +1,18 @@
+/*
+ * The title bar every window shares: the window is dragged by .window-drag, and the minimise, maximise and close
+ * buttons (custom-electron-titlebar) sit on the right, over the page's own bar.
+ *
+ * Never put -webkit-app-region: drag on the bar itself. Electron adds up the drag areas in document order, and the
+ * buttons come first in the document: a drag area that reaches under them takes their clicks, whatever the z-index,
+ * and the buttons do nothing. .window-drag ends before them. Put it first inside the bar, so the bar's own controls
+ * (-webkit-app-region: no-drag) come after it. Checked with real clicks by scripts/window-buttons-check.mjs.
+ */
+:root { --window-bar: 56px; --window-buttons: 142px; }
+
+.window-drag { position: absolute; inset: 0 var(--window-buttons) 0 0; pointer-events: none; -webkit-app-region: drag; }
+
+.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; height: var(--window-bar) !important; background: transparent !important; border: 0 !important; }
+.cet-titlebar .cet-drag-region { display: none !important; }
+.cet-titlebar .cet-window-controls { pointer-events: auto; height: var(--window-bar); }
+.cet-titlebar .cet-control-icon { height: var(--window-bar); }
+.cet-title, .cet-icon, .cet-menubar { display: none !important; }

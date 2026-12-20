@@ -17,6 +17,7 @@ import { setupTitlebar } from "custom-electron-titlebar/main"; // Import for cus
 import { URL } from 'node:url'; // Import URL for parsing deep links
 import { SERVER_API_URL } from './modules/server-config.ts'; // Import API_BASE_URL
 import { initializeDefinitions } from './modules/definitionsService.ts';
+import { updatesSupported } from './modules/update-status.ts';
 import { getDetailedUserAgent } from './modules/app-lifecycle.ts';
 import { initializeNavigationStateManager } from './modules/navigation-state-manager.ts';
 import { initializeNavigationController } from './modules/navigation-controller.ts';
@@ -164,6 +165,10 @@ export function startApp(): void {
 
     // Check for updates on startup (after a brief delay to let the app fully initialize)
     setTimeout(() => {
+      if (!updatesSupported()) {
+        logger.info(MODULE_NAME, 'Automatic updates are off: not running from the installed app (on Linux, the AppImage)');
+        return;
+      }
       logger.info(MODULE_NAME, 'Performing initial update check on startup');
       autoUpdater.checkForUpdates();
     }, 5000); // 5 second delay
@@ -255,7 +260,7 @@ export function startApp(): void {
       }, 5000);
     }
 
-    // Always check for updates in background
-    autoUpdater.checkForUpdates();
+    // Always check for updates in background (where the app can update itself)
+    if (updatesSupported()) autoUpdater.checkForUpdates();
   }, 3600000); // 1 hour = 3600000 milliseconds
 }

@@ -1,5 +1,7 @@
 import Store from './settings-store';
 import path from 'node:path';
+import os from 'node:os';
+import { linuxDefaultLogPath } from './linux-game-paths';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
 import type { UploadRecords } from './log-upload';
@@ -8,7 +10,7 @@ import * as logger from './logger'; // Import the logger utility
 import { markOverlaySwitchTouched, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
 
 /** Built-in Game.log location, used only until the player's own install is detected or chosen. */
-export const DEFAULT_LOG_FILE_PATH = 'C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log';
+export const DEFAULT_LOG_FILE_PATH = process.platform === 'linux' ? linuxDefaultLogPath(os.homedir()) : 'C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log';
 
 const MODULE_NAME = 'ConfigManager'; // Define module name for logger
 

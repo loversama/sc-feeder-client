@@ -17,6 +17,7 @@
  * name); matched case-insensitively. Launcher processes are recognised only to give a better hint.
  */
 import { execFile } from 'node:child_process';
+import fsp from 'node:fs/promises';
 import path from 'node:path';
 
 export const GAME_EXE_LOWER = 'starcitizen.exe';
@@ -33,7 +34,7 @@ export const POSITIVE_CACHE_MS = 60_000;
 export const WATCH_TICK_MS = 5_000;
 
 export type DetectStep = { step: string; ok: boolean; found: boolean; detail: string; durationMs?: number };
-export type DetectVia = 'telemetry' | 'game-log' | 'tasklist' | 'powershell' | 'cached';
+export type DetectVia = 'telemetry' | 'game-log' | 'tasklist' | 'powershell' | 'proc' | 'cached';
 export type GameDetection = {
   running: boolean;
   /** which signal said yes (null = not running / unknown) */
@@ -60,7 +61,58 @@ export type DetectDeps = {
   telemetryStatus?: () => string | null | undefined;
   /** mtime (ms) of the current Game.log, or null when it cannot be read. */
   gameLogMtimeMs?: () => Promise<number | null>;
+  /** Linux: every process's command line (default: /proc/<pid>/cmdline). */
+  listProcesses?: () => Promise<ProcEntry[]>;
 };
+
+export type ProcEntry = { pid: string; cmdline: string };
+
+/** Where the process list comes from on Linux; tests point it at a fake folder. */
+export async function readProcCmdlines(procRoot = '/proc'): Promise<ProcEntry[]> {
+  const pids = (await fsp.readdir(procRoot)).filter((n) => /^\d+$/.test(n));
+  const out: ProcEntry[] = [];
+  await Promise.all(
+    pids.map(async (pid) => {
+      try {
+        out.push({ pid, cmdline: await fsp.readFile(path.posix.join(procRoot, pid, 'cmdline'), 'latin1') });
+      } catch {
+        /* the process ended, or belongs to another user */
+      }
+    }),
+  );
+  return out;
+}
+
+/**
+ * Windows program names in a Linux command line. Under Wine (and Proton) the game shows up as
+ * `C:\...\StarCitizen.exe` (or a wine preloader followed by it), NUL-separated. Only the first three
+ * arguments count, so a path merely passed as an argument further on is not mistaken for the program.
+ */
+export function wineImageNames(cmdline: string): string[] {
+  return cmdline
+    .split('\0')
+    .filter(Boolean)
+    .slice(0, 3)
+    .map((a) => path.win32.basename(a).toLowerCase());
+}
+
+async function checkProc(deps: DetectDeps): Promise<ProcResult> {
+  const now = deps.now ?? Date.now;
+  const t0 = now();
+  let list: ProcEntry[];
+  try {
+    list = await (deps.listProcesses ?? (() => readProcCmdlines()))();
+  } catch (err) {
+    return { step: { step: 'proc', ok: false, found: false, detail: `could not read /proc: ${(err as Error).message}`, durationMs: now() - t0 }, found: false, launcher: false };
+  }
+  const game = list.find((p) => wineImageNames(p.cmdline).includes(GAME_EXE_LOWER));
+  const launcher = list.find((p) => wineImageNames(p.cmdline).some((n) => LAUNCHER_EXES_LOWER.includes(n)));
+  let detail = game ? `StarCitizen.exe is running under Wine (pid ${game.pid}, ${list.length} processes listed)` : `StarCitizen.exe is not running (${list.length} processes listed)`;
+  if (!game && launcher) detail += '; the RSI Launcher is running (launcher only)';
+  return { step: { step: 'proc', ok: true, found: !!game, detail, durationMs: Math.max(0, now() - t0) }, found: !!game, launcher: !game && !!launcher };
+}
+
+const NOT_SUPPORTED = 'game detection is only available on Windows and Linux';
 
 export function systemExe(env: NodeJS.ProcessEnv, ...rel: string[]): string {
   const root = env.SystemRoot || env.SYSTEMROOT || env.windir || 'C:\\Windows';
@@ -195,8 +247,19 @@ export async function detectGame(deps: DetectDeps = {}): Promise<GameDetection> 
   const platform = deps.platform ?? process.platform;
   const now = deps.now ?? Date.now;
   const out = emptyDetection(now());
+  if (platform === 'linux') {
+    const sig = await checkSignals(deps);
+    const pr = await checkProc(deps);
+    out.steps.push(...sig.steps, pr.step);
+    out.launcherOnly = pr.launcher;
+    if (sig.via || pr.found) {
+      out.running = true;
+      out.via = sig.via ?? 'proc';
+    } else if (!pr.step.ok) out.error = `proc: ${pr.step.detail}`;
+    return out;
+  }
   if (platform !== 'win32') {
-    out.steps.push({ step: 'platform', ok: true, found: false, detail: 'game detection is only available on Windows' });
+    out.steps.push({ step: 'platform', ok: true, found: false, detail: NOT_SUPPORTED });
     return out;
   }
   const sig = await checkSignals(deps);
@@ -227,6 +290,7 @@ export function detectionMessage(d: GameDetection | null | undefined): string | 
   if (!d) return undefined;
   if (d.error) return `Could not check for the game: ${d.error}`;
   if (!d.running && d.launcherOnly) return 'Only the launcher is running; start the game itself (StarCitizen.exe)';
+  if (!d.running && d.steps.some((s) => s.step === 'platform')) return 'Game detection is not available on this system';
   return undefined;
 }
 
@@ -293,8 +357,27 @@ export class GameWatcher {
       const t = now();
       const platform = this.#d.platform ?? process.platform;
       let next: GameDetection = { ...emptyDetection(t), durations: this.detection.durations };
-      if (platform !== 'win32') {
-        next.steps.push({ step: 'platform', ok: true, found: false, detail: 'game detection is only available on Windows' });
+      if (platform === 'linux') {
+        // Reading /proc is cheap (no child process), so it runs every tick when the signals say nothing.
+        const sig = await checkSignals(this.#d);
+        next.steps.push(...sig.steps);
+        const pr = sig.via ? null : await checkProc(this.#d);
+        if (pr) {
+          next.steps.push(pr.step);
+          next.launcherOnly = pr.launcher;
+          if (!pr.step.ok) next.error = `proc: ${pr.step.detail}`;
+        }
+        if (sig.via || pr?.found) {
+          next.running = true;
+          next.via = sig.via ?? 'proc';
+          this.#lastPositiveAt = t;
+        } else if (t - this.#lastPositiveAt < POSITIVE_CACHE_MS) {
+          next.running = true;
+          next.via = 'cached';
+          next.error = null;
+        }
+      } else if (platform !== 'win32') {
+        next.steps.push({ step: 'platform', ok: true, found: false, detail: NOT_SUPPORTED });
       } else {
         const sig = await checkSignals(this.#d);
         next.steps.push(...sig.steps);

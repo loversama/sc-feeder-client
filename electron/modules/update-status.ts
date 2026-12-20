@@ -27,7 +27,7 @@ export function registerUpdateStatus(): void {
   ipcMain.handle('updates:get', (e) => (senderIsOwnPage(e) ? status : null));
   ipcMain.handle('updates:check', async (e) => {
     if (!senderIsOwnPage(e)) return null;
-    if (!app.isPackaged) return signal({ kind: 'unsupported' });
+    if (!updatesSupported()) return signal({ kind: 'unsupported' });
     if (status.state === 'checking' || status.state === 'downloading' || status.state === 'ready') return status;
     signal({ kind: 'check' });
     try {
@@ -38,6 +38,11 @@ export function registerUpdateStatus(): void {
     }
     return status;
   });
+}
+
+/** Self-update works in the installed app; on Linux only when running from the AppImage (it replaces that file). */
+export function updatesSupported(): boolean {
+  return app.isPackaged && !(process.platform === 'linux' && !process.env.APPIMAGE);
 }
 
 let installing = false;

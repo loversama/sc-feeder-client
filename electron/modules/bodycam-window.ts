@@ -8,7 +8,9 @@
  * started from its absolute path under %SystemRoot% (never resolved through PATH).
  */
 import { execFile } from 'node:child_process';
+import fs from 'node:fs/promises';
 import path from 'node:path';
+import { wineImageNames } from './game-detect';
 
 export const GAME_PROCESS_NAME = 'StarCitizen';
 
@@ -78,4 +80,72 @@ export function makeProcessChecker(check: (hwnd: string) => Promise<WindowCheck>
     if (cache.size > 50) cache.delete(cache.keys().next().value as string);
     return v;
   };
+}
+
+// --- Linux (X11 / XWayland) ------------------------------------------------------------------------
+
+/** xprop from a fixed system folder (never resolved through PATH). */
+export const XPROP_PATHS = ['/usr/bin/xprop', '/bin/xprop', '/usr/local/bin/xprop'];
+
+/** `_NET_WM_PID(CARDINAL) = 1234` -> '1234'. */
+export function parseNetWmPid(stdout: string): string | null {
+  const m = /_NET_WM_PID\(CARDINAL\) = (\d{1,10})\s*$/m.exec(String(stdout));
+  return m ? m[1] : null;
+}
+
+export type LinuxWindowDeps = {
+  exec?: ExecFn;
+  /** First existing xprop, or null. */
+  xprop?: () => Promise<string | null>;
+  /** /proc/<pid>/cmdline of one process. */
+  readCmdline?: (pid: string) => Promise<string>;
+};
+
+async function firstExisting(paths: string[]): Promise<string | null> {
+  for (const p of paths) {
+    try {
+      await fs.access(p);
+      return p;
+    } catch {
+      /* next */
+    }
+  }
+  return null;
+}
+
+/**
+ * Linux: the window id from the capture source is an X11 window. Its _NET_WM_PID (set by Wine) must be a process
+ * whose program is StarCitizen.exe. Without X11 or xprop the answer is 'unknown', so nothing is captured.
+ */
+export async function checkGameWindowLinux(xid: string, deps: LinuxWindowDeps = {}): Promise<WindowCheck> {
+  if (!/^\d{1,20}$/.test(xid)) return 'unknown';
+  const xprop = await (deps.xprop ?? (() => firstExisting(XPROP_PATHS)))();
+  if (!xprop) return 'unknown';
+  const exec = deps.exec ?? (execFile as unknown as ExecFn);
+  const stdout = await new Promise<string | null>((resolve) => {
+    exec(xprop, ['-id', xid, '_NET_WM_PID'], { windowsHide: true, timeout: 5000 }, (err, out) => resolve(err ? null : String(out)));
+  });
+  if (stdout === null) return 'unknown';
+  const pid = parseNetWmPid(stdout);
+  if (!pid) return 'no';
+  try {
+    const cmd = await (deps.readCmdline ?? ((p: string) => fs.readFile(`/proc/${p}/cmdline`, 'latin1')))(pid);
+    return wineImageNames(cmd).includes('starcitizen.exe') ? 'yes' : 'no';
+  } catch {
+    return 'unknown';
+  }
+}
+
+/** Why the body cam cannot confirm the game window on this system, or null when it can try. */
+export async function linuxWindowCheckBlocker(env: Record<string, string | undefined> = process.env, xprop: () => Promise<string | null> = () => firstExisting(XPROP_PATHS)): Promise<string | null> {
+  if (!env.DISPLAY) return 'The body cam on Linux needs an X11 or XWayland session (no DISPLAY is set).';
+  if (!(await xprop())) return 'The body cam on Linux needs xprop to confirm the game window. Install it (package x11-utils or xorg-xprop).';
+  return null;
+}
+
+/** The window check for this platform. */
+export function checkGameWindowForPlatform(hwnd: string, platform: NodeJS.Platform = process.platform): Promise<WindowCheck> {
+  if (platform === 'linux') return checkGameWindowLinux(hwnd);
+  if (platform === 'win32') return checkGameWindow(hwnd);
+  return Promise.resolve('unknown');
 }

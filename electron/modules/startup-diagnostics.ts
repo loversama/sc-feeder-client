@@ -4,6 +4,11 @@ import * as path from 'node:path';
 import * as logger from './logger';
 import { getLaunchOnStartup } from './config-manager';
 
+import os from 'node:os';
+import { isLinuxAutostartSync, setLinuxAutostart } from './linux-autostart';
+
+const linuxAutostartDeps = () => ({ home: os.homedir(), env: process.env, execPath: process.execPath });
+
 const MODULE_NAME = 'StartupDiagnostics';
 
 export interface StartupDiagnosticResult {
@@ -48,7 +53,7 @@ export async function diagnoseStartupSystem(): Promise<StartupDiagnosticResult> 
 
     // Get current OS registration status
     const loginItemSettings = app.getLoginItemSettings();
-    result.osRegistered = loginItemSettings.openAtLogin;
+    result.osRegistered = process.platform === 'linux' ? isLinuxAutostartSync(linuxAutostartDeps()) : loginItemSettings.openAtLogin;
     
     logger.info(MODULE_NAME, 'Current login item settings:', {
       openAtLogin: loginItemSettings.openAtLogin,
@@ -223,6 +228,8 @@ export async function applyStartupFixes(diagnosticResult: StartupDiagnosticResul
             '--process-start-args', '"--hidden"'
           ]
         });
+      } else if (process.platform === 'linux') {
+        await setLinuxAutostart(shouldEnable, linuxAutostartDeps());
       } else {
         app.setLoginItemSettings({
           openAtLogin: shouldEnable,

@@ -9,7 +9,9 @@ import { TelemetryClient, DEFAULT_TELEMETRY_ADDRESS, isPassphraseRejected, loadT
 import { decodeLocal } from './local-schema';
 import { LocalTelemetry } from './local-telemetry';
 import { MapFrames, type MapFrame } from '../../../shared/telemetry/map-frames';
-import { TelemetryState, obj, type TelemetryEvent, type Obj } from './telemetry-state';
+import { TelemetryState, obj, vehicleLabel, vehicleRef, type TelemetryEvent, type Obj } from './telemetry-state';
+import { ShipServiceDetector, type ShipService } from './ship-service';
+import { serviceChanges, serviceTitle } from '../../../shared/ship-service-text';
 
 export type TelemetryStatus =
   | 'disabled'
@@ -38,6 +40,8 @@ export type TelemetryUploadPayload =
   | { kind: 'map'; place: MapFrame['place']; quantum: MapFrame['quantum'] };
 
 export type TelemetryServiceOptions = {
+  /** Did Game.log already explain this payment (purchase, transfer, claim, trade)? Then it is no ship service. */
+  paymentExplained?: (amount: number, at: string) => boolean;
   address?: string;
   /** Upload hook (returns true when actually sent). Called only while sharing is enabled. */
   upload?: (payload: TelemetryUploadPayload) => boolean;
@@ -88,6 +92,7 @@ export class TelemetryService extends EventEmitter {
   readonly state: TelemetryState;
   /** Fields that never leave this PC; read by the Telemetry page only. Nothing in this class passes them on. */
   readonly local = new LocalTelemetry();
+  #services = new ShipServiceDetector();
   status: TelemetryStatus = 'disabled';
   lastError: string | null = null;
   connectAttempts = 0;
@@ -125,6 +130,7 @@ export class TelemetryService extends EventEmitter {
       passphrase: opts.passphrase,
       isSharingEnabled: opts.isSharingEnabled ?? (() => false),
       includeBalance: opts.includeBalance ?? (() => false),
+      paymentExplained: opts.paymentExplained ?? (() => false),
       shareMap: opts.shareMap ?? (() => false),
       log: opts.log ?? (() => {}),
       retryMs: opts.retryMs ?? [1000, 2000, 5000, 10000],
@@ -164,6 +170,7 @@ export class TelemetryService extends EventEmitter {
     this.#retryTimer = this.#tickTimer = this.#uploadTimer = this.#eventTimer = null;
     this.#client?.close();
     this.#client = null;
+    this.#serviceDone(this.#services.end());
     this.state.reset();
     this.#setStatus('disabled');
   }
@@ -321,6 +328,7 @@ export class TelemetryService extends EventEmitter {
     }
     const events = this.state.applyFrame(frame, now);
     for (const e of events) this.#recordEvent(e);
+    this.#watchServices(events, now);
     this.emit('frame', frame);
   }
 
@@ -336,6 +344,7 @@ export class TelemetryService extends EventEmitter {
     }
     if (this.status === 'streaming' || this.status === 'connected') {
       for (const e of this.state.tick(this.#opts.now() + this.state.staleMs)) this.#recordEvent(e);
+      this.#serviceDone(this.#services.end());
       this.state.reset();
     }
     this.#setStatus(rejected ? 'passphrase_needed' : 'waiting_for_game');
@@ -366,8 +375,30 @@ export class TelemetryService extends EventEmitter {
       this.#scheduleRetry();
     }
     if (this.status === 'streaming') {
-      for (const e of this.state.tick(now)) this.#recordEvent(e);
+      const events = this.state.tick(now);
+      for (const e of events) this.#recordEvent(e);
+      this.#watchServices(events, now);
     }
+  }
+
+  #watchServices(events: TelemetryEvent[], now: number): void {
+    this.#serviceDone(this.#services.read(this.state.serviceReading(now), now));
+    for (const e of events) if (e.type === 'balance_changed' && Number(e.data?.delta) < 0) this.#services.paid(-Number(e.data!.delta), now);
+  }
+
+  /**
+   * A visit to ship services ended. The event says what went up and never an amount: that goes out through
+   * 'ship-service' to the wallet history on this PC only. A possible one (nothing visible rose) is local as a whole.
+   */
+  #serviceDone(s: ShipService | null): void {
+    if (!s) return;
+    const payments = s.payments.filter((p) => !this.#opts.paymentExplained(p.amount, p.at));
+    if (!payments.length) return;
+    const sure = Object.keys(s.rose).length > 0;
+    const name = vehicleLabel(s.ship.name, s.ship.className);
+    const summary = sure ? `${serviceTitle(s.rose)}: ${serviceChanges(s.rose)}` : `Possible ship service: ${name}`;
+    this.#recordEvent(this.state.makeEvent(sure ? 'ship_serviced' : 'ship_service_possible', Date.parse(s.at), summary, sure ? { rose: s.rose } : { localOnly: true }, vehicleRef(s.ship.name, s.ship.className)));
+    this.emit('ship-service', { ...s, payments });
   }
 
   #setStatus(s: TelemetryStatus): void {

@@ -7,6 +7,8 @@ import { test, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import os from 'node:os';
+import { linuxSettingsFix } from '../../electron/modules/linux-game-paths.ts';
 import { fileURLToPath } from 'node:url';
 import { parseLogContent, resetParserState, PARSER_PATTERNS, PARSER_PATTERN_META } from '../../electron/modules/log-parser.ts';
 import { emitted, clearEmitted } from './stubs/stubs';
@@ -125,6 +127,23 @@ test('SelfDestruct with another killer named is a kill by that killer (security 
     assert.equal(ev.deathType, 'Hard');
     assert.equal(ev.weapon, 'SelfDestruct');
   }
+});
+
+test('Linux: Star Citizen in a fake Wine prefix is found, and a line from its Game.log is parsed', async () => {
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-wine-'));
+  const live = path.join(home, 'Games', 'star-citizen', 'drive_c', 'Program Files', 'Roberts Space Industries', 'StarCitizen', 'LIVE');
+  fs.mkdirSync(path.join(live, 'Bin64'), { recursive: true });
+  const kill = `<2026-01-02T03:04:05.000Z> [Notice] <Vehicle Destroyed> Vehicle 'ANVL_Gladiator_PU_AI_9000000000001' [9000000000001] class 'ANVL_Gladiator_PU_AI' (owner player [0], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [2022] killer '<player>' [${GEID}] authority [0] [Team_CGP4][Vehicle]\n`;
+  fs.writeFileSync(path.join(live, 'Game.log'), fx('login.txt') + kill);
+  // what an older version saved on Linux: the Windows default
+  const fix = await linuxSettingsFix({ gameRoot: 'C:\\Program Files\\Roberts Space Industries\\StarCitizen', migrated: true, logFilePath: 'C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log' }, { home, env: {} });
+  assert.ok(fix && fix.found);
+  assert.equal(fix.logPath, path.join(live, 'Game.log'));
+  await parse(fs.readFileSync(fix.logPath, 'utf8'));
+  const k = events().find(e => e.eventData?.reason === 'Combat');
+  assert.ok(k, 'the kill from the Wine Game.log was parsed');
+  assert.deepEqual(k.killers, ['<player>']);
+  assert.equal(k.eventData.vehicleClass, 'ANVL_Gladiator_PU_AI');
 });
 
 test('shop: request + Success in one parse call pairs into one purchase', async () => {

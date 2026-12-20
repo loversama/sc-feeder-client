@@ -142,6 +142,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   getSharing: (): Promise<any> => ipcRenderer.invoke('get-sharing'),
   setSharing: (patch: any): Promise<any> => ipcRenderer.invoke('set-sharing', patch),
   getSpending: (): Promise<any> => ipcRenderer.invoke('get-spending'),
+  answerShipService: (id: string, answer: 'yes' | 'no' | null): Promise<boolean> => ipcRenderer.invoke('answer-ship-service', id, answer),
   exportSpendingCsv: (period: string): Promise<{ path?: string | null; error?: string }> => ipcRenderer.invoke('export-spending-csv', period),
   getSoundPreferences: (): Promise<any> => ipcRenderer.invoke('get-sound-preferences'),
   setSoundPreferences: (preferences: any): Promise<boolean> => ipcRenderer.invoke('set-sound-preferences', preferences),

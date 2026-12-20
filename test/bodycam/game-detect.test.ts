@@ -117,11 +117,11 @@ test('a launcher alone is not the game, and look-alike names do not count', asyn
   assert.equal((await detectGame({ ...win, exec: g.exec, now: g.now })).running, false);
 });
 
-test('non-Windows reports why instead of failing silently', async () => {
-  const d = await detectGame({ platform: 'linux' });
+test('macOS reports why instead of failing silently (Linux has its own check: test/linux)', async () => {
+  const d = await detectGame({ platform: 'darwin' });
   assert.equal(d.running, false);
   assert.equal(d.error, null);
-  assert.match(d.steps[0].detail, /only available on Windows/);
+  assert.match(d.steps[0].detail, /only available on Windows and Linux/);
 });
 
 // ---- GameWatcher -----------------------------------------------------------------------------------

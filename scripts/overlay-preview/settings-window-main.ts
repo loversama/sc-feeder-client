@@ -12,10 +12,14 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue';
 import './settings-window.css';
 import SettingsWindow from '../../src/components/SettingsWindow.vue';
 import { PARTY_OVERLAY_DEFAULTS } from '../../electron/modules/overlay/party-overlay-settings';
+import { displayInfo } from '../../electron/modules/linux-display';
 
 const q = new URLSearchParams(location.search);
 const guest = q.get('guest') === '1';
 const bodycamOn = q.get('bodycam') === '1';
+/** ?linux=xwayland | wayland (native, VOIDLOG_WAYLAND=1) | notfound (the game was not found under Wine) */
+const linux = q.get('linux');
+const linuxRoot = '/home/player/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen';
 const minutesAgo = (m: number) => Date.now() - m * 60_000;
 
 const invokeFixtures: Record<string, unknown> = {
@@ -30,6 +34,7 @@ const invokeFixtures: Record<string, unknown> = {
       { name: 'TECH-PREVIEW', dir: '', logPath: '', hasLog: false, mtimeMs: 0, size: 0, active: false },
     ],
   },
+  ...(linux === 'notfound' ? { 'channels:get': { mode: 'single', root: '', logPath: `${linuxRoot}/LIVE/Game.log`, active: null, channels: [], notFound: true } } : {}),
   'telemetry:get-settings': { telemetryEnabled: true, telemetryShare: true, telemetryShareBalance: false, overlayEnabled: false, overlayAlwaysShow: false, overlayHotkey: 'CommandOrControl+Alt+O', logDiffEnabled: true, telemetryRecord: true },
   'telemetry:user-cfg-status': {
     path: 'C:/Games/StarCitizen/LIVE/user.cfg', exists: true, enabled: true,
@@ -62,6 +67,9 @@ const invokeFixtures: Record<string, unknown> = {
     ? { settings: { enabled: true, orgs: ['VOID'], intervalSec: 5, allowLive: true }, online: true, server: { ok: true, enabled: true, availableOrgs: ['VOID', 'WING'] }, status: { state: 'sharing', lastSentAt: Date.now() - 4000, framesSent: 212, lastBytes: 48000 }, live: { state: 'idle', viewers: 0, framesSent: 0 }, gameRunning: true }
     : { settings: { enabled: false, orgs: [], intervalSec: 5, allowLive: false }, server: { ok: true, enabled: true, availableOrgs: ['VOID', 'WING'] } },
   'updates:get': { state: 'latest', checkedAt: Date.now() - 10 * 60_000 },
+  'app:display-info': linux
+    ? displayInfo('linux', { WAYLAND_DISPLAY: 'wayland-0', DISPLAY: ':0', ...(linux === 'wayland' ? { VOIDLOG_WAYLAND: '1' } : {}) }, linux === 'wayland' ? ['voidlog'] : ['voidlog', '--ozone-platform=x11'])
+    : displayInfo('win32', {}, []),
   'get-startup-status': { enabled: true },
   'window-places:get': true,
   'window-places:set': true,

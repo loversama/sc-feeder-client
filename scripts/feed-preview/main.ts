@@ -33,6 +33,8 @@ async function spending() {
     changes: [
       { t: later(contracts[0].timestamp, 1.5), delta: 62500 }, { t: later(contracts[1].timestamp, 1.4), delta: 41000 }, { t: later(contracts[2].timestamp, 2), delta: 18750 },
       { t: later(sales[0].timestamp, 4), delta: 186000 }, { t: at(3, 5), delta: 9500 }, { t: at(3, 6), delta: 4200 }, { t: at(7), delta: 120000 },
+      { t: at(0, 2), delta: -6400, service: { id: 'v1', ship: 'RSI Constellation', rose: { hull: { from: 0.72, to: 1 }, hydrogen: { from: 0.34, to: 1 }, decoy: { from: 36, to: 48 } } } },
+      { t: at(1, 1), delta: -3100, service: { id: 'v2', ship: 'RSI Constellation', rose: {} } },
     ],
   };
   const moneyRows = [
@@ -51,6 +53,7 @@ const api: Record<string, unknown> = {
   getSharing: async () => ({ ok: true, sharing }),
   setSharing: async (p: any) => ({ ok: true, sharing: (sharing = { ...sharing, ...p }) }),
   getSpending: spending,
+  answerShipService: async () => true,
   exportSpendingCsv: async (period: string) => ({ path: `C:\\Users\\you\\Documents\\voidlog-money-${period}-2026-12-19.csv` }),
   getGlobalKillEvents: async () => events,
   loadMoreEvents: async () => ({ events: [], hasMore: false, totalLoaded: 0 }),
