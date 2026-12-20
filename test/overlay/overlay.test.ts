@@ -512,7 +512,7 @@ test('org visibility: another org appears as soon as one of its other members co
   seen = v.seen;
   assert.deepEqual(v.sections.map((x) => x.source.id), ['MAIN']);
   v = visibleSections(three('foot'), { showEmpty: false, now: 2000, seen });
-  assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Mo'], 'the player is listed once, under the main org');
+  assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Me,Mo'], 'the player is in every shown org, marked as you; others once');
   assert.equal(v.sections[1].online, 2, 'header count is still the org\'s real online total (incl. the player)');
 });
 
@@ -548,7 +548,7 @@ test('org visibility: the grace runs from when the org is first seen empty, not 
 
 test('org visibility: "Show orgs with nobody online" keeps every ticked org', () => {
   const v = visibleSections(three(), { showEmpty: true, now: 1000, seen: {} });
-  assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Mo', 'WING:Rex'], 'shared members (the player, Ava) stay listed once, under MAIN');
+  assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Me,Mo', 'WING:Me,Rex'], 'Ava stays listed once, under MAIN; the player is in each org');
   assert.equal(v.nextCheckAt, null);
 });
 
@@ -556,12 +556,12 @@ test('org visibility: a member in several orgs is listed once; an org whose only
   const v = visibleSections(three('offline', 'foot'), { showEmpty: false, now: 1000, seen: {} });
   assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo'], 'Ava (online) is in MAIN and WING: listed under MAIN, WING has nobody new');
   const both = visibleSections(three('foot', 'foot'), { showEmpty: false, now: 1000, seen: {} });
-  assert.deepEqual(shown(both.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Mo']);
+  assert.deepEqual(shown(both.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Me,Mo']);
   // Rex (online) is in TRDR and WING: TRDR shows him, WING has nobody new and stays hidden
   const rexBoth = [three()[0], room('TRDR', [me('TRDR'), ['TRDR-r', 'Rex', 'v-rex', 'foot']]), room('WING', [me('WING'), ['WING-r', 'Rex', 'v-rex', 'foot']])];
-  assert.deepEqual(shown(visibleSections(rexBoth, { showEmpty: false, now: 1, seen: {} }).sections), ['MAIN:Me,Ava,Bo', 'TRDR:Rex']);
+  assert.deepEqual(shown(visibleSections(rexBoth, { showEmpty: false, now: 1, seen: {} }).sections), ['MAIN:Me,Ava,Bo', 'TRDR:Me,Rex']);
   const rexWingOnly = [three()[0], room('TRDR', [me('TRDR'), ['TRDR-m', 'Mo', 'v-mo', 'offline']]), room('WING', [me('WING'), ['WING-m', 'Mo', 'v-mo', 'offline'], ['WING-r', 'Rex', 'v-rex', 'foot']])];
-  assert.deepEqual(shown(visibleSections(rexWingOnly, { showEmpty: false, now: 1, seen: {} }).sections), ['MAIN:Me,Ava,Bo', 'WING:Mo,Rex'], 'hidden TRDR does not claim offline Mo: he is listed under WING');
+  assert.deepEqual(shown(visibleSections(rexWingOnly, { showEmpty: false, now: 1, seen: {} }).sections), ['MAIN:Me,Ava,Bo', 'WING:Me,Mo,Rex'], 'hidden TRDR does not claim offline Mo: he is listed under WING');
 });
 
 test('org visibility: party mode and a single section pass through unchanged', () => {
@@ -574,4 +574,11 @@ test('settings: "Show orgs with nobody online" is off by default and only takes 
   assert.equal(PARTY_OVERLAY_DEFAULTS.partyOverlayShowEmptyOrgs, false);
   assert.equal(sanitizePartyOverlaySetting('partyOverlayShowEmptyOrgs', true), true);
   assert.equal(sanitizePartyOverlaySetting('partyOverlayShowEmptyOrgs', 'yes'), undefined);
+});
+
+test('org sections: the player is listed in every shown org (as you), other shared members once; counts are of others', () => {
+  const v = visibleSections(three('foot', 'foot'), { showEmpty: true, now: 1, seen: {} });
+  assert.deepEqual(v.sections.map((x) => x.roster!.members.filter((m) => m.userId === x.selfId).map((m) => m.name)), [['Me'], ['Me'], ['Me']]);
+  assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Me,Mo', 'WING:Me,Rex']);
+  assert.deepEqual(v.sections.map((x) => x.shownOnline), [1, 1, 0], '"+N more online" counts other members only');
 });
