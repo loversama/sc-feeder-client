@@ -272,18 +272,7 @@ class WindowManager {
                 logger.info(MODULE_NAME, '[WindowManager CookieDebug] Successfully set access token cookie');
             }
 
-            if (tokens.refreshToken) {
-                logger.info(MODULE_NAME, '[WindowManager CookieDebug] Setting refresh token cookie');
-                await this.webContentWindow.webContents.session.cookies.set({
-                    url: cookieUrl,
-                    name: 'refresh_token',
-                    value: tokens.refreshToken,
-                    httpOnly: false,
-                    secure: cookieUrl.startsWith('https'),
-                    sameSite: 'lax'
-                });
-                logger.info(MODULE_NAME, '[WindowManager CookieDebug] Successfully set refresh token cookie');
-            }
+            // The app alone holds its refresh token: no page or cookie ever gets it (login-keeper.ts).
 
             if (tokens.user) {
                 logger.info(MODULE_NAME, '[WindowManager CookieDebug] Setting user data cookie');
@@ -337,18 +326,7 @@ class WindowManager {
                 logger.info(MODULE_NAME, '[WindowManager BaseWindowCookieDebug] Successfully set access token cookie');
             }
 
-            if (tokens.refreshToken) {
-                logger.info(MODULE_NAME, '[WindowManager BaseWindowCookieDebug] Setting refresh token cookie');
-                await webContentView.webContents.session.cookies.set({
-                    url: cookieUrl,
-                    name: 'refresh_token',
-                    value: tokens.refreshToken,
-                    httpOnly: false,
-                    secure: cookieUrl.startsWith('https'),
-                    sameSite: 'lax'
-                });
-                logger.info(MODULE_NAME, '[WindowManager BaseWindowCookieDebug] Successfully set refresh token cookie');
-            }
+            // The app alone holds its refresh token: no page or cookie ever gets it (login-keeper.ts).
 
             if (tokens.user) {
                 logger.info(MODULE_NAME, '[WindowManager BaseWindowCookieDebug] Setting user data cookie');
@@ -433,7 +411,7 @@ class WindowManager {
                         logger.info(MODULE_NAME, 'DOM ready, sending auth tokens via IPC');
                         externalWindow.webContents.send('auth-tokens-updated', {
                             accessToken: currentTokens.accessToken,
-                            refreshToken: currentTokens.refreshToken,
+                            refreshToken: null,
                             user: currentTokens.user
                         });
                     });
@@ -535,13 +513,6 @@ class WindowManager {
                     value: tokens.accessToken || '',
                     expirationDate: Date.now() / 1000 + (15 * 60) // 15 minutes
                 }).then(() => logger.info(MODULE_NAME, 'Successfully set access_token cookie')),
-                session.cookies.set({
-                    ...cookieOptions,
-                    name: 'refresh_token',
-                    value: tokens.refreshToken || '',
-                    httpOnly: true,
-                    expirationDate: Date.now() / 1000 + (7 * 24 * 60 * 60) // 7 days
-                }).then(() => logger.info(MODULE_NAME, 'Successfully set refresh_token cookie')),
                 session.cookies.set({
                     ...cookieOptions,
                     name: 'user_data',
@@ -961,9 +932,11 @@ export function createSettingsWindow(): BrowserWindow | null {
     // }
 
     // --- Settings Window Bounds ---
-    // First opening: centred on the main window's monitor (or the one with the mouse). A saved place wins (trackWindow).
-    const anchor = getMainWindow();
-    const display = anchor && !anchor.isDestroyed()
+    // First opening: centred on the monitor of the window it was opened from (else the main window, the feed,
+    // or the mouse). A saved place wins (trackWindow).
+    const usable = (w: BrowserWindow | null | undefined): w is BrowserWindow => !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized();
+    const anchor = [BrowserWindow.getFocusedWindow(), getWebContentWindow(), getMainWindow()].find(usable);
+    const display = anchor
         ? screen.getDisplayMatching(anchor.getBounds())
         : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
     const firstPlace = settingsDefaultBounds(display.workArea);
@@ -2304,7 +2277,7 @@ export async function sendAuthTokensToWebContentBaseWindow(tokens: AuthTokens | 
             // Send tokens via IPC
             webContentView.webContents.send('auth-tokens-updated', {
                 accessToken: tokens?.accessToken || null,
-                refreshToken: tokens?.refreshToken || null,
+                refreshToken: null,
                 user: tokens?.user || null
             });
             

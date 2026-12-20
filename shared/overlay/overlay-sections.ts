@@ -44,30 +44,36 @@ export function toggleOrg(unticked: string[], tag: string, on: boolean): string[
 const onlineCount = (members: { status: string }[]) => members.filter((m) => m.status !== 'offline').length;
 
 /**
- * Sections as drawn: a member who is in several shown orgs appears once, in the first section. Member ids
- * differ per room, so the match uses the server's viewer-scoped `vids` (no vid = never merged).
- * `online` is the org's real online total; `shownOnline` counts the members left in that section.
+ * Sections as drawn: a member who is in several shown orgs appears once, in the first section. The player
+ * (each section's `selfId`) is the exception: listed in every shown org they belong to, marked as you.
+ * Member ids differ per room, so the match uses the server's viewer-scoped `vids` (no vid = never merged).
+ * `online` is the org's real online total; `shownOnline` counts the OTHER members left in that section.
  */
 export function mergeSections(sections: OverlaySectionState[]): Array<OverlaySectionState & { online: number; shownOnline: number }> {
   const seen = new Set<string>();
   return sections.map((s) => {
     if (!s.roster) return { ...s, online: 0, shownOnline: 0 };
     const members = s.roster.members.filter((m) => {
+      if (s.selfId && m.userId === s.selfId) return true; // the player: in every shown org, marked as you
       const vid = s.vids?.[m.userId];
       if (!vid) return true;
       if (seen.has(vid)) return false;
       seen.add(vid);
       return true;
     });
-    return { ...s, roster: { ...s.roster, members }, online: onlineCount(s.roster.members), shownOnline: onlineCount(members) };
+    const others = members.filter((m) => !s.selfId || m.userId !== s.selfId);
+    return { ...s, roster: { ...s.roster, members }, online: onlineCount(s.roster.members), shownOnline: onlineCount(others) };
   });
 }
 
 /** How long another org stays on screen after its last other member went offline (no flicker on relogs). */
 export const EMPTY_ORG_GRACE_MS = 90_000;
 
-/** Per org section key (`org:<tag>`): when another member was last seen online there (ms). */
-export type OrgSeenMap = Record<string, number>;
+/**
+ * Per org section key (`org:<tag>`): 'on' while another member is online there, else the time (ms) the
+ * section was first found empty again (the grace runs from then). Orgs never shown are absent.
+ */
+export type OrgSeenMap = Record<string, number | 'on'>;
 
 const sectionKey = (s: OverlaySectionState) => `${s.source.scope}:${s.source.id}`;
 
@@ -94,18 +100,21 @@ export function visibleSections(
   }
   const listed = new Set<string>();
   const kept: OverlaySectionState[] = [];
-  let nextCheckAt: number | null = null;
+  let nextCheckAt = null as number | null;
   sections.forEach((s, i) => {
     const key = sectionKey(s);
     const members = s.roster?.members ?? [];
     const vid = (id: string) => s.vids?.[id];
     const others = members.filter((m) => m.status !== 'offline' && m.userId !== s.selfId && !(vid(m.userId) && listed.has(vid(m.userId)!))).length;
-    const last = opts.seen[key];
-    if (others > 0) seen[key] = opts.now;
-    else if (last !== undefined && opts.now - last < grace) seen[key] = last;
-    const show = i === 0 || others > 0 || seen[key] !== undefined;
+    const prev = opts.seen[key];
+    // The grace starts when we first see the org empty, however long ago the last push with someone was.
+    const emptySince = prev === 'on' ? opts.now : prev;
+    if (others > 0) seen[key] = 'on';
+    else if (emptySince !== undefined && opts.now - emptySince < grace) seen[key] = emptySince;
+    const mark = seen[key];
+    const show = i === 0 || mark !== undefined;
     if (!show) return;
-    if (i > 0 && others === 0) nextCheckAt = Math.min(nextCheckAt ?? Infinity, seen[key] + grace);
+    if (i > 0 && typeof mark === 'number') nextCheckAt = Math.min(nextCheckAt ?? Infinity, mark + grace);
     for (const m of members) {
       const v = vid(m.userId);
       if (v) listed.add(v);

@@ -66,8 +66,19 @@ function describe(e: KillEvent): FeedRow {
       const price = num(x.price);
       const each = price !== undefined && qty > 1 ? `${formatMoney(price / qty, '').trim()} each` : undefined;
       const shop = shopLabel(x.shopName ?? x.shopDisplayName);
+      if (x.commodity) {
+        // Cargo kiosk: the game logs no success line, so these say so.
+        const scu = num(x.quantity);
+        const sold = x.action === 'sell';
+        const title = `${sold ? 'Sold' : 'Bought'} cargo${scu ? ` (${scu} SCU)` : ''}`;
+        return withPlaces(row('purchase', title, join(shop.text, x.confirmed === false ? 'not confirmed by the game' : undefined), { amount: price !== undefined ? `${sold ? '+' : ''}${formatMoney(price, str(x.currency))}` : undefined, tone: sold ? 'good' : 'neutral' }), [shop.at]);
+      }
       const title = `${x.action === 'rent' ? 'Rented' : 'Bought'} ${qty > 1 ? `${qty} × ` : ''}${name}`;
       return withPlaces(row('purchase', title, join(shop.text, each), { amount: price !== undefined ? formatMoney(price, str(x.currency)) : undefined }), [shop.at]);
+    }
+    case 'funds_transfer': {
+      const amount = num(x.amount);
+      return row('purchase', `Sent aUEC${str(x.to) ? ` to ${x.to}` : ''}`, 'Transfer', { amount: amount !== undefined ? formatMoney(amount, str(x.currency)) : undefined });
     }
     case 'location_change': {
       const leave = x.action === 'leave';
@@ -89,6 +100,8 @@ function describe(e: KillEvent): FeedRow {
       const took = formatDuration(num(x.durationSec) ?? num(x.tripDurationSec));
       const linked = (r: FeedRow) => withPlaces(r, [to, from]);
       if (x.phase === 'arrived') return linked(row('quantum', to ? `Arrived at ${to}` : 'Quantum travel complete', join(from && `From ${from}`, took && `${took} trip`) || 'Arrived'));
+      if (x.phase === 'calibration') return row('quantum', 'Quantum calibration', x.done ? `${str(x.by) ?? 'Crew'} calibrated the jump` : `${str(x.by) ?? 'Crew'} ${x.self ? 'are' : 'is'} calibrating`);
+      if (x.phase === 'cancelled') return linked(row('quantum', to ? `Route to ${to} cancelled` : 'Quantum route cancelled', 'No new destination set'));
       if (x.phase === 'obstructed') return linked(row('quantum', to ? `Route to ${to} blocked` : 'Quantum route blocked', 'Something is in the way', { tone: 'bad' }));
       const fuel = num(x.fuel) ?? num(x.fuelEstimate);
       return linked(row('quantum', to ? `Course set for ${to}` : 'Quantum course set', join(from && `From ${from}`, fuel ? `${Math.round(fuel).toLocaleString('en-US')} fuel` : undefined) || 'Route planned'));
@@ -116,6 +129,7 @@ function describe(e: KillEvent): FeedRow {
       if (x.action === 'queued') return row('hangar', 'Hangar queue', 'Waiting for a hangar');
       if (x.action === 'retrieved' || x.action === 'ship_retrieved') return row('hangar', 'Ship delivered', str(x.hangar) ? `To the ${x.hangar}` : 'To the hangar');
       if (x.action === 'refuel_accepted') return row('hangar', 'Refuel', 'Request accepted');
+      if (x.action === 'insurance_claim') return row('hangar', 'Insurance claim', x.expedited ? 'Filed, expedited' : 'Filed');
       return row('hangar', 'Hangar doors', 'Air traffic control cleared your request');
     }
     case 'medical': return row('medical', 'Medical bed', 'Healed', { tone: 'good' });
@@ -125,7 +139,7 @@ function describe(e: KillEvent): FeedRow {
       const n = num(x.items) ?? 0;
       return row('loadout', 'Gear changed', n ? `${n} ${n === 1 ? 'item' : 'items'} attached` : '');
     }
-    case 'reward_earned': return row('reward', str(x.reward) ?? 'Reward', 'Earned', { tone: 'good' });
+    case 'reward_earned': return row('reward', str(x.reward) ?? 'Reward', x.kind === 'blueprint' ? 'Blueprint received' : 'Earned', { tone: 'good' });
     case 'status_effect': return row('status', str(x.effect) ?? 'Status effect', 'You are affected', { tone: 'bad' });
     case 'respawn': return row('medical', 'Respawned', named(e.location) ?? '');
     case 'session_event': return row('session', e.eventDescription || 'Session');
@@ -137,7 +151,7 @@ function describe(e: KillEvent): FeedRow {
 // Runs of small events
 // ------------------------------------------------------------------------------------------------
 /** Kinds that come in bursts and mean little one by one. */
-const GROUPED = new Set<FeedKind>(['zone', 'jurisdiction', 'loadout', 'objective', 'purchase']);
+const GROUPED = new Set<FeedKind>(['zone', 'jurisdiction', 'loadout', 'objective', 'purchase', 'voice']);
 const groupKey = (k: FeedKind) => (k === 'jurisdiction' ? 'zone' : k);
 const GROUP_GAP_MS = 10 * 60_000;
 /** Purchases fold when they are from one shop in one currency. */
@@ -186,6 +200,12 @@ function group(items: Array<{ event: KillEvent; row: FeedRow }>): FeedItem {
   if (newest.row.kind === 'loadout') {
     const n = items.reduce((sum, i) => sum + (num(i.event.eventData?.items) ?? 0), 0);
     return { ...base, title: 'Gear changed', detail: join(newest.row.by, `${items.length} times`, `${n} items attached`) };
+  }
+  if (newest.row.kind === 'voice') {
+    // Boarding ships joins and leaves their crew channels: one row for the run, the ships in order.
+    const ships = items.slice().reverse().map((i) => i.row.title.replace(/ channel$/, '')).filter((t, i, all) => t !== all[i - 1]);
+    const shown = ships.length > 3 ? ['…', ...ships.slice(-3)] : ships;
+    return { ...base, title: newest.row.title, detail: join(newest.row.by, newest.row.detail, `${items.length} channel changes`, shown.length > 1 ? shown.join(' → ') : undefined) };
   }
   if (newest.row.kind === 'objective') return { ...base, title: newest.row.title, detail: `${newest.row.detail} · ${items.length} objective updates` };
   // The way there, oldest first: "After Monitored space → Armistice zone"

@@ -19,29 +19,56 @@ async function load() {
     recent.value = data.recent;
     failed.value = false;
   } catch (e) {
-    console.error('[Spending] Could not load purchases:', e);
+    console.error('[Spending] Could not load money in and out:', e);
     failed.value = true;
   }
 }
 
 let off: (() => void) | undefined;
+let poll: ReturnType<typeof setInterval> | undefined;
 onMounted(() => {
   load();
   off = window.logMonitorApi.onKillFeedEvent((_e, d) => {
-    if (d === null || d.event?.eventType === 'shop_transaction') load();
+    if (d === null || d.event?.eventType === 'shop_transaction' || d.event?.eventType === 'funds_transfer') load();
   });
+  poll = setInterval(load, 30_000); // wallet changes come from telemetry, not the feed
 });
-onUnmounted(() => off?.());
+onUnmounted(() => {
+  off?.();
+  if (poll) clearInterval(poll);
+});
 
-const uec = (n: number) => formatMoney(n, '').trim();
-const tiles = computed(() => summary.value ? [
-  { label: 'Today', value: summary.value.today },
-  { label: 'Last 7 days', value: summary.value.week },
-  { label: 'Last 30 days', value: summary.value.month },
-  { label: 'All time', value: summary.value.all },
-] : []);
-const max = computed(() => Math.max(1, ...(summary.value?.days.map((d) => d.total) ?? [])));
-const spentLately = computed(() => !!summary.value?.days.some((d) => d.total > 0));
+const uec = (n: number) => formatMoney(Math.abs(n), '').trim();
+const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${uec(n)}`;
+const DAY = 86_400_000;
+const PERIODS = [
+  { key: 'today', label: 'Today', start: () => new Date(new Date().toDateString()).getTime() },
+  { key: 'week', label: 'Last 7 days', start: () => Date.now() - 7 * DAY },
+  { key: 'month', label: 'Last 30 days', start: () => Date.now() - 30 * DAY },
+  { key: 'all', label: 'All time', start: () => -Infinity },
+] as const;
+const tiles = computed(() => {
+  const s = summary.value;
+  if (!s) return [];
+  const since = s.incomeSince ? Date.parse(s.incomeSince) : null;
+  return PERIODS.map(({ key, label, start }) => ({
+    label,
+    /** Income was not known for the whole period: net covers only the part since then. */
+    partial: since !== null && since > start(),
+    income: s.income[key],
+    spend: s[key],
+    net: s.net ? s.net[key] : null,
+    estIn: s.incomeEstimate[key],
+    estOut: s.spendEstimate[key],
+  }));
+});
+const tracking = computed(() => !!summary.value?.incomeSince);
+const sinceText = computed(() => (summary.value?.incomeSince ? new Date(summary.value.incomeSince).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) : ''));
+const sinceShort = computed(() => (summary.value?.incomeSince ? new Date(summary.value.incomeSince).toLocaleDateString([], { day: 'numeric', month: 'short' }) : ''));
+const hasEstimates = computed(() => !!summary.value && (summary.value.incomeEstimate.count > 0 || summary.value.spendEstimate.count > 0));
+const max = computed(() => Math.max(1, ...(summary.value?.days.flatMap((d) => [d.total, d.income]) ?? [])));
+const activeLately = computed(() => !!summary.value?.days.some((d) => d.total > 0 || d.income > 0));
+const nothing = computed(() => !!summary.value && !summary.value.count && !summary.value.income.count && !summary.value.incomeEstimate.count && !summary.value.spendEstimate.count && !recent.value.length);
 const dayName = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -52,31 +79,64 @@ const when = (iso: string) => {
 
 <template>
   <div class="spending">
-    <p v-if="failed" class="empty">Your purchases could not be loaded. <button class="link" @click="load">Try again</button></p>
-    <p v-else-if="summary && !summary.count && !recent.length" class="empty">No purchases yet. What you buy or rent in game shows up here.</p>
+    <p v-if="failed" class="empty">Your money in and out could not be loaded. <button class="link" @click="load">Try again</button></p>
+    <p v-else-if="nothing" class="empty">Nothing yet. What you buy, rent, sell or earn in game shows up here.</p>
     <template v-else-if="summary">
+      <p v-if="!tracking" class="note banner" data-test="no-income">
+        Income is read from your wallet in the game's telemetry, which this PC has not received yet. Until then only spending is shown.
+        Switch on "Read game telemetry" in Settings, Telemetry &amp; Overlay.
+      </p>
+      <p class="note scope">Totals on this PC: what this app read from your Game.log and wallet here. They can differ from the spending shown on voidlog.gg or shared with your org, which counts shop purchases only.</p>
       <div class="tiles">
-        <div v-for="t in tiles" :key="t.label" class="tile">
+        <div v-for="t in tiles" :key="t.label" class="tile" data-test="tile">
           <span class="label">{{ t.label }}</span>
-          <span class="value">{{ uec(t.value) }}</span>
-          <span class="unit">UEC</span>
+          <span class="value" :class="{ good: (t.net ?? 0) > 0, bad: (t.net ?? 0) < 0 }">{{ t.net === null ? '—' : signed(t.net) }}</span>
+          <span class="unit">{{ t.net === null ? 'net unknown' : t.partial ? `UEC net since ${sinceShort}` : 'UEC net' }}</span>
+          <div class="io">
+            <span class="in">In {{ tracking ? uec(t.income) : '—' }}</span>
+            <span class="out">Out {{ uec(t.spend) }}</span>
+          </div>
+          <span v-if="t.estIn || t.estOut" class="est" title="Cargo trades the game did not confirm: not in the totals">
+            <template v-if="t.estIn">≈ +{{ uec(t.estIn) }}</template><template v-if="t.estIn && t.estOut"> / </template><template v-if="t.estOut">≈ −{{ uec(t.estOut) }}</template> not confirmed
+          </span>
         </div>
       </div>
+      <p v-if="tracking" class="note">Income is known from {{ sinceText }}, when this PC first read your wallet, and only while the game's telemetry was on; net counts from then. In and Out cover the whole period.</p>
 
-      <section v-if="spentLately" class="panel">
-        <h3>Per day, last 14 days</h3>
-        <div class="chart" role="img" :aria-label="`Spending per day. Highest day: ${uec(max)} UEC.`" @mouseleave="hovered = null">
+      <section v-if="activeLately" class="panel">
+        <div class="chart-head">
+          <h3>Per day, last 14 days (this PC)</h3>
+          <span class="legend"><i class="sw in" /> In <i class="sw out" /> Out</span>
+        </div>
+        <div class="chart" role="img" :aria-label="`Money in and out per day. Highest: ${uec(max)} UEC.`" @mouseleave="hovered = null">
           <div v-for="(d, i) in summary.days" :key="d.date" class="day" @mouseenter="hovered = i">
             <span v-if="hovered === i" class="tip" :class="{ left: i < 3, right: i > 10 }">
-              <b>{{ uec(d.total) }} UEC</b>{{ dayName(d.date) }} · {{ d.count }} {{ d.count === 1 ? 'purchase' : 'purchases' }}
+              <b>{{ dayName(d.date) }}</b>
+              In {{ tracking ? `${uec(d.income)} UEC` : 'unknown' }} · Out {{ uec(d.total) }} UEC<br />
+              {{ d.count }} {{ d.count === 1 ? 'payment' : 'payments' }}<template v-if="d.incomeCount">, {{ d.incomeCount }} in</template>
             </span>
-            <span class="bar" :class="{ on: hovered === i }" :style="{ height: d.total ? `max(3px, ${(d.total / max) * 100}%)` : '0' }" />
+            <span class="bar in" :class="{ on: hovered === i }" :style="{ height: d.income ? `max(3px, ${(d.income / max) * 100}%)` : '0' }" />
+            <span class="bar out" :class="{ on: hovered === i }" :style="{ height: d.total ? `max(3px, ${(d.total / max) * 100}%)` : '0' }" />
           </div>
         </div>
         <div class="axis"><span>{{ dayName(summary.days[0].date) }}</span><span>Today</span></div>
       </section>
 
       <div class="lists">
+        <section class="panel" data-test="top-earnings">
+          <h3>Biggest earnings</h3>
+          <div v-for="r in summary.topEarnings" :key="r.id" class="line">
+            <span class="name" :title="r.label">{{ r.label }}</span><em v-if="r.likely" class="tag" title="Exact amount from your wallet, matched to the contract that ended seconds before">from balance</em><span class="num good">+{{ uec(r.amount) }}</span>
+          </div>
+          <p v-if="!summary.topEarnings.length" class="none">{{ tracking ? 'No income seen yet.' : 'Unknown until telemetry is on.' }}</p>
+        </section>
+        <section class="panel" data-test="top-purchases">
+          <h3>Biggest purchases</h3>
+          <div v-for="r in summary.topPurchases" :key="r.id" class="line">
+            <span class="name" :title="r.label">{{ r.label }}</span><em v-if="r.likely" class="tag" title="Exact amount from your wallet, matched to the claim filed seconds before">from balance</em><span class="num">−{{ uec(r.amount) }}</span>
+          </div>
+          <p v-if="!summary.topPurchases.length" class="none">No purchases yet.</p>
+        </section>
         <section v-for="g in [{ title: 'Where it went', rows: summary.shops }, { title: 'What cost the most', rows: summary.items }]" :key="g.title" class="panel">
           <h3>{{ g.title }}</h3>
           <div v-for="r in g.rows" :key="r.name" class="line">
@@ -87,11 +147,15 @@ const when = (iso: string) => {
       <p v-if="summary.other.length" class="note">Not included: {{ summary.other.map((o) => formatMoney(o.total, o.currency)).join(', ') }}</p>
 
       <section class="recent">
-        <h3>Recent purchases</h3>
+        <h3>Recent</h3>
         <FeedRow v-for="e in recent.slice(0, shown)" :key="e.id" v-bind="feedRow(e)!" :time="when(e.timestamp)" />
         <button v-if="recent.length > shown" class="link more" @click="shown += PAGE">Show more</button>
       </section>
-      <p class="note">Counted on this PC from your Game.log. Only you can see it, unless you share spending in Settings.</p>
+      <p class="note">
+        Spending is counted from your Game.log, income from the wallet balance in the game's telemetry. Amounts marked "from balance" are exact wallet changes matched to the contract or claim seconds before them.
+        <template v-if="hasEstimates">Cargo trades the game did not confirm are estimates and are not counted.</template>
+        Income stays on this PC and is never uploaded. Only you can see your spending, unless you share it in Settings; what is shared is shop purchases only.
+      </p>
     </template>
   </div>
 </template>
@@ -106,8 +170,12 @@ const when = (iso: string) => {
 .unit { color: #858b93; font-size: 11px; }
 .chart { display: flex; align-items: stretch; height: 92px; margin-top: 12px; border-bottom: 1px solid #3a3a3a; }
 .day { flex: 1; position: relative; display: flex; align-items: flex-end; justify-content: center; }
-.bar { width: min(22px, calc(100% - 4px)); border-radius: 4px 4px 0 0; background: #b98d1f; }
-.bar.on { background: #f0c75e; }
+.day { gap: 2px; }
+.bar { width: min(10px, calc(50% - 2px)); border-radius: 3px 3px 0 0; }
+.bar.out { background: #b98d1f; }
+.bar.out.on { background: #f0c75e; }
+.bar.in { background: #3f9e6b; }
+.bar.in.on { background: #6fd39a; }
 .tip { position: absolute; bottom: calc(100% - 6px); z-index: 2; white-space: nowrap; background: #111; border: 1px solid #3a3a3a; border-radius: 4px; padding: 5px 8px; font-size: 11px; color: #b8bdc4; pointer-events: none; }
 .tip b { display: block; color: #fff; font-weight: 600; }
 .tip.left { left: 0; } .tip.right { right: 0; }
@@ -123,4 +191,16 @@ const when = (iso: string) => {
 .note { color: #858b93; font-size: 11.5px; margin: 0; }
 .link { background: none; border: 0; color: #a5a5ff; cursor: pointer; font-size: 12.5px; padding: 4px; }
 .link:hover { text-decoration: underline; }
+.value.good, .num.good { color: #6fd39a; }
+.value.bad { color: #f08a7e; }
+.io { display: flex; gap: 10px; font-size: 11.5px; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.io .in { color: #6fd39a; } .io .out { color: #d9b04f; }
+.est { color: #858b93; font-size: 11px; margin-top: 3px; font-style: italic; }
+.banner { background: #2a2415; border: 1px solid #5a4a20; color: #d8c79a; border-radius: 4px; padding: 8px 10px; }
+.chart-head { display: flex; justify-content: space-between; align-items: center; }
+.legend { color: #858b93; font-size: 11px; display: flex; align-items: center; gap: 4px; }
+.sw { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-left: 6px; }
+.sw.in { background: #3f9e6b; } .sw.out { background: #b98d1f; }
+.tag { font-style: normal; font-size: 10px; color: #9aa0a8; border: 1px solid #444; border-radius: 3px; padding: 0 4px; flex: none; margin-left: -6px; align-self: center; }
+.none { color: #858b93; font-size: 12px; margin: 6px 0 0; }
 </style>

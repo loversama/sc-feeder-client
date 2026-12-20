@@ -22,6 +22,14 @@ import type { SoundPreferences as SoundPreferencesType } from '../../shared/type
 // State for the active category
 const activeCategory = ref<CategoryId>('general');
 const active = computed(() => CATEGORIES.find((c) => c.id === activeCategory.value) ?? CATEGORIES[0]);
+/** Another window asked to open a category, optionally with one column of the Sharing grid highlighted. */
+const highlight = ref<string>('');
+const onShow = (_e: unknown, a: { category?: unknown; highlight?: unknown }) => {
+  if (typeof a?.category === 'string' && CATEGORIES.some((c) => c.id === a.category)) activeCategory.value = a.category as CategoryId;
+  highlight.value = typeof a?.highlight === 'string' ? a.highlight : '';
+};
+(window as any).ipcRenderer?.on('settings:show', onShow);
+onUnmounted(() => (window as any).ipcRenderer?.off?.('settings:show', onShow));
 
 // State for debug tabs
 const activeDebugTab = ref<string>('state');
@@ -788,7 +796,7 @@ const toggleLaunchOnStartup = async () => {
 
           <!-- Sharing -->
           <template v-if="activeCategory === 'sharing'">
-            <SharingSettings />
+            <SharingSettings :highlight="highlight" />
           </template>
 
           <!-- Account -->
@@ -949,7 +957,7 @@ html body #app { height: 100vh !important; overflow: hidden !important; }
 .s-page-head > *, .s-page { max-width: 860px; margin-inline: auto; }
 .s-page { padding: 20px 32px 40px; }
 .s-page > :deep(* + *) { margin-top: 16px; }
-.s-page-note { margin: 0; color: #a1a1aa; font-size: 13px; }
+.s-page-note { color: #a1a1aa; font-size: 13px; }
 
 /* Debug tabs */
 .s-tabs { display: inline-flex; gap: 2px; padding: 3px; background: #1e1e21; border: 1px solid #34343a; border-radius: 8px; }

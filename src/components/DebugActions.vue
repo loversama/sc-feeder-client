@@ -124,24 +124,24 @@ const handleTestSound = async () => {
         // Try to play the sound
         await audio.play();
         console.debug(`[Sound Test] Successfully played: kill-event.${format}`);
-        statusMessage.value = `✅ Sound test successful! Playing: kill-event.${format}`;
+        statusMessage.value = `Sound test successful! Playing: kill-event.${format}`;
         audioPlayed = true;
       } catch (error: any) {
         console.debug(`[Sound Test] Failed to play ${format}:`, error.message);
         
         if (error.name === 'NotAllowedError') {
-          statusMessage.value = '⚠️ Sound blocked by browser. Click anywhere then try again.';
+          statusMessage.value = 'Sound blocked by browser. Click anywhere then try again.';
           audioPlayed = true; // Don't try other formats
         }
       }
     }
     
     if (!audioPlayed) {
-      statusMessage.value = '❌ No sound file found. Add kill-event.mp3/m4a/wav to /public/sounds/';
+      statusMessage.value = 'No sound file found. Add kill-event.mp3/m4a/wav to /public/sounds/';
     }
   } catch (err: any) {
     console.error('[Sound Test] Error:', err);
-    statusMessage.value = `❌ Sound test error: ${err.message}`;
+    statusMessage.value = `Sound test error: ${err.message}`;
   } finally {
     setTimeout(() => { statusMessage.value = ''; }, 5000);
   }
@@ -226,13 +226,13 @@ const handleStartupDiagnostic = async () => {
     startupDiagnosticResults.value = result;
     
     if (result.errors.length === 0 && result.warnings.length === 0) {
-      statusMessage.value = '✅ Startup system diagnostics: ALL PASSED';
+      statusMessage.value = 'Startup system diagnostics: ALL PASSED';
     } else {
-      statusMessage.value = `⚠️ Startup diagnostics: ${result.errors.length} errors, ${result.warnings.length} warnings found`;
+      statusMessage.value = `Startup diagnostics: ${result.errors.length} errors, ${result.warnings.length} warnings found`;
     }
   } catch (error: any) {
     console.error('Error running startup diagnostics:', error);
-    statusMessage.value = `❌ Startup diagnostic failed: ${error.message}`;
+    statusMessage.value = `Startup diagnostic failed: ${error.message}`;
   } finally {
     isRunningDiagnostic.value = false;
     setTimeout(() => { statusMessage.value = ''; }, 8000);
@@ -246,13 +246,13 @@ const handleStartupTest = async () => {
     const result = await window.logMonitorApi.invoke('startup-test');
     
     if (result.success) {
-      statusMessage.value = '✅ Startup functionality test completed successfully';
+      statusMessage.value = 'Startup functionality test completed successfully';
     } else {
-      statusMessage.value = `❌ Startup test failed: ${result.error}`;
+      statusMessage.value = `Startup test failed: ${result.error}`;
     }
   } catch (error: any) {
     console.error('Error running startup test:', error);
-    statusMessage.value = `❌ Startup test failed: ${error.message}`;
+    statusMessage.value = `Startup test failed: ${error.message}`;
   } finally {
     isRunningDiagnostic.value = false;
     setTimeout(() => { statusMessage.value = ''; }, 8000);
@@ -268,13 +268,13 @@ const handleGetStartupStatus = async () => {
     console.log('Startup Status:', status);
     
     if (status.inSync) {
-      statusMessage.value = `✅ Startup status: Configured (${status.configStored}), OS Registered (${status.osRegistered}) - IN SYNC`;
+      statusMessage.value = `Startup status: Configured (${status.configStored}), OS Registered (${status.osRegistered}) - IN SYNC`;
     } else {
-      statusMessage.value = `⚠️ Startup status: Config (${status.configStored}) ≠ OS (${status.osRegistered}) - OUT OF SYNC`;
+      statusMessage.value = `Startup status: Config (${status.configStored}) ≠ OS (${status.osRegistered}) - OUT OF SYNC`;
     }
   } catch (error: any) {
     console.error('Error getting startup status:', error);
-    statusMessage.value = `❌ Failed to get startup status: ${error.message}`;
+    statusMessage.value = `Failed to get startup status: ${error.message}`;
   } finally {
     isRunningDiagnostic.value = false;
     setTimeout(() => { statusMessage.value = ''; }, 5000);
@@ -290,13 +290,13 @@ const handleAutoUpdateDiagnostic = async () => {
     diagnosticResults.value = result;
     
     if (result.criticalIssues.length === 0 && result.errors.length === 0) {
-      statusMessage.value = '✅ Auto-update diagnostics: ALL PASSED';
+      statusMessage.value = 'Auto-update diagnostics: ALL PASSED';
     } else {
-      statusMessage.value = `⚠️ Auto-update diagnostics: ${result.criticalIssues.length} critical, ${result.errors.length} errors, ${result.warnings.length} warnings`;
+      statusMessage.value = `Auto-update diagnostics: ${result.criticalIssues.length} critical, ${result.errors.length} errors, ${result.warnings.length} warnings`;
     }
   } catch (error: any) {
     console.error('Error running auto-update diagnostics:', error);
-    statusMessage.value = `❌ Auto-update diagnostic failed: ${error.message}`;
+    statusMessage.value = `Auto-update diagnostic failed: ${error.message}`;
   } finally {
     isRunningDiagnostic.value = false;
     setTimeout(() => { statusMessage.value = ''; }, 8000);
@@ -310,13 +310,13 @@ const handleAutoUpdateTest = async () => {
     const result = await window.logMonitorApi.invoke('autoupdate-test');
     
     if (result.success) {
-      statusMessage.value = '✅ Auto-update workflow test completed successfully - Check logs for detailed results';
+      statusMessage.value = 'Auto-update workflow test completed successfully - Check logs for detailed results';
     } else {
-      statusMessage.value = `❌ Auto-update test failed: ${result.error}`;
+      statusMessage.value = `Auto-update test failed: ${result.error}`;
     }
   } catch (error: any) {
     console.error('Error running auto-update test:', error);
-    statusMessage.value = `❌ Auto-update test failed: ${error.message}`;
+    statusMessage.value = `Auto-update test failed: ${error.message}`;
   } finally {
     isRunningDiagnostic.value = false;
     setTimeout(() => { statusMessage.value = ''; }, 8000);
@@ -330,19 +330,19 @@ const handleApplyAutoUpdateFixes = async () => {
     const result = await window.logMonitorApi.invoke('autoupdate-fix');
     
     if (result.success) {
-      statusMessage.value = `✅ Auto-update fixes applied: ${result.applied.length} fixes successful`;
+      statusMessage.value = `Auto-update fixes applied: ${result.applied.length} fixes successful`;
       if (result.applied.length > 0) {
         console.log('Applied fixes:', result.applied);
       }
     } else {
-      statusMessage.value = `⚠️ Auto-update fixes: ${result.applied.length} applied, ${result.failed.length} failed`;
+      statusMessage.value = `Auto-update fixes: ${result.applied.length} applied, ${result.failed.length} failed`;
       if (result.failed.length > 0) {
         console.error('Failed fixes:', result.failed);
       }
     }
   } catch (error: any) {
     console.error('Error applying auto-update fixes:', error);
-    statusMessage.value = `❌ Auto-update fix failed: ${error.message}`;
+    statusMessage.value = `Auto-update fix failed: ${error.message}`;
   } finally {
     isRunningDiagnostic.value = false;
     setTimeout(() => { statusMessage.value = ''; }, 8000);
@@ -366,9 +366,9 @@ const handleRunAllDiagnostics = async () => {
                        updateResult.criticalIssues.length + updateResult.errors.length + updateResult.warnings.length;
     
     if (totalIssues === 0) {
-      statusMessage.value = '✅ ALL DIAGNOSTICS PASSED: Startup ✅ Auto-Update ✅';
+      statusMessage.value = 'ALL DIAGNOSTICS PASSED: Startup Auto-Update ';
     } else {
-      statusMessage.value = `⚠️ System diagnostics completed with ${totalIssues} total issues found`;
+      statusMessage.value = `System diagnostics completed with ${totalIssues} total issues found`;
     }
     
     console.log('Startup Diagnostic Results:', startupResult);
@@ -376,7 +376,7 @@ const handleRunAllDiagnostics = async () => {
     
   } catch (error: any) {
     console.error('Error running all diagnostics:', error);
-    statusMessage.value = `❌ Comprehensive diagnostic failed: ${error.message}`;
+    statusMessage.value = `Comprehensive diagnostic failed: ${error.message}`;
   } finally {
     isRunningDiagnostic.value = false;
     setTimeout(() => { statusMessage.value = ''; }, 10000);

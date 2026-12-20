@@ -1,7 +1,7 @@
 /**
  * Browser preview of the whole Settings window with a fake IPC bridge, so every category can be
  * screenshotted and tested without the main process. Not shipped.
- *   ?guest=1   signed out
+ *   ?guest=1   signed out      ?bodycam=1   body-cam on, shared with an org, live view allowed
  * The bridge records every call in window.__calls; saves merge like the real IPC.
  */
 import { createApp } from 'vue';
@@ -15,6 +15,7 @@ import { PARTY_OVERLAY_DEFAULTS } from '../../electron/modules/overlay/party-ove
 
 const q = new URLSearchParams(location.search);
 const guest = q.get('guest') === '1';
+const bodycamOn = q.get('bodycam') === '1';
 const minutesAgo = (m: number) => Date.now() - m * 60_000;
 
 const invokeFixtures: Record<string, unknown> = {
@@ -57,7 +58,9 @@ const invokeFixtures: Record<string, unknown> = {
     { tag: 'VOID', name: 'Voidrunners', primary: true },
     { tag: 'WING', name: 'Wingmen', primary: false },
   ],
-  'bodycam:get': { settings: { enabled: false, orgs: [], intervalSec: 5, allowLive: false }, server: { ok: true, enabled: true, availableOrgs: ['VOID', 'WING'] } },
+  'bodycam:get': bodycamOn
+    ? { settings: { enabled: true, orgs: ['VOID'], intervalSec: 5, allowLive: true }, online: true, server: { ok: true, enabled: true, availableOrgs: ['VOID', 'WING'] }, status: { state: 'sharing', lastSentAt: Date.now() - 4000, framesSent: 212, lastBytes: 48000 }, live: { state: 'idle', viewers: 0, framesSent: 0 }, gameRunning: true }
+    : { settings: { enabled: false, orgs: [], intervalSec: 5, allowLive: false }, server: { ok: true, enabled: true, availableOrgs: ['VOID', 'WING'] } },
   'updates:get': { state: 'latest', checkedAt: Date.now() - 10 * 60_000 },
   'get-startup-status': { enabled: true },
   'window-places:get': true,

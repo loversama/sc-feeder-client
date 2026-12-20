@@ -1,6 +1,9 @@
 <script setup lang="ts">
 /** Settings > Sharing: everything the player shares, in one grid. Who down the side, what across the top. */
-import { computed, onMounted, ref } from 'vue';
+import { computed, nextTick, onMounted, ref, watch } from 'vue';
+
+/** A column to point out (e.g. 'location' when the map question sent the player here). */
+const props = defineProps<{ highlight?: string }>();
 import { ElMessage } from 'element-plus';
 import SettingsCard from './settings/SettingsCard.vue';
 
@@ -11,7 +14,7 @@ type Sharing = Record<Kind, Side> & { availableOrgs: string[]; telemetry: Side &
 const COLUMNS: Array<{ id: Kind | 'bodycam'; label: string; hint: string }> = [
   { id: 'telemetry', label: 'Live telemetry', hint: 'Health, ship and flight data while you play' },
   { id: 'bodycam', label: 'Body-cam', hint: 'Pictures of your game window. Not available for parties' },
-  { id: 'location', label: 'Location and travel', hint: 'Zones and quantum trips. Shows you live on the star map' },
+  { id: 'location', label: 'Location and travel', hint: 'Where you are and your quantum trips, live on the star map. Exact, with distance left, where live telemetry is ticked too' },
   { id: 'contracts', label: 'Contracts', hint: 'Contracts, objectives and rewards' },
   { id: 'status', label: 'Ships and health', hint: 'Ship deliveries, medical beds, rescue calls' },
   { id: 'spending', label: 'Spending', hint: 'What you buy, where and for how much' },
@@ -37,6 +40,12 @@ async function load() {
   if (r.ok && r.sharing?.telemetry) { sharing.value = r.sharing; problem.value = ''; } else problem.value = r.ok ? REASONS.unsupported : REASONS[r.reason] ?? REASONS.failed;
 }
 onMounted(load);
+// Bring the highlighted column into view once the grid is there.
+watch([() => props.highlight, sharing], async ([h]) => {
+  if (!h) return;
+  await nextTick();
+  document.querySelector(`th[data-col="${h}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+});
 
 const rows = computed(() => [...(sharing.value?.availableOrgs ?? []).map((tag) => ({ id: tag, label: tag })), { id: PARTY, label: 'My party' }]);
 const isOn = (kind: Kind | 'bodycam', who: string): boolean => {
@@ -93,12 +102,12 @@ async function stopAll() {
       <div class="scroll">
         <table>
           <thead>
-            <tr><th scope="col" class="who">Shared with</th><th v-for="c in COLUMNS" :key="c.id" scope="col"><span class="name">{{ c.label }}</span><span class="hint">{{ c.hint }}</span></th></tr>
+            <tr><th scope="col" class="who">Shared with</th><th v-for="c in COLUMNS" :key="c.id" scope="col" :class="{ hl: props.highlight === c.id }" :data-col="c.id"><span class="name">{{ c.label }}</span><span class="hint">{{ c.hint }}</span></th></tr>
           </thead>
           <tbody>
             <tr v-for="r in rows" :key="r.id">
               <th scope="row" class="who">{{ r.label }}</th>
-              <td v-for="c in COLUMNS" :key="c.id">
+              <td v-for="c in COLUMNS" :key="c.id" :class="{ hl: props.highlight === c.id }">
                 <span v-if="c.id === 'bodycam' && (r.id === PARTY || !sharing.bodycam.enabled)" class="none" title="Not available">–</span>
                 <el-checkbox v-else :model-value="isOn(c.id, r.id)" :disabled="busy" :aria-label="`Share ${c.label} with ${r.label}`" @change="(on: any) => toggle(c.id, r.id, !!on)" />
               </td>
@@ -107,7 +116,7 @@ async function stopAll() {
         </table>
       </div>
       <p v-if="!sendsTelemetry" class="note">Live telemetry is turned off under Telemetry & Overlay, so nobody receives it from this PC whatever is ticked here.</p>
-      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later.' : 'Orgs you join later get nothing until you tick them.' }} Only verified members of an org see what you share with it. “My party” means anyone in the party you are in, and anyone with the invite code can join it.</p>
+      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later.' : 'Orgs you join later get nothing until you tick them.' }} Your location and quantum trips only go where you tick Location and travel. Only verified members of an org see what you share with it. “My party” means anyone in the party you are in, and anyone with the invite code can join it.</p>
       <p v-if="!sharing.availableOrgs.length" class="note">To share with an org, verify your RSI handle on voidlog.gg and be a member of the org.</p>
       <div class="s-actions">
         <el-button type="danger" size="small" :disabled="busy || !sharesAnything" @click="stopAll">Stop sharing everything</el-button>
@@ -130,5 +139,7 @@ thead th { font-weight: 600; color: #fff; width: 14%; border-bottom: 1px solid #
 tbody tr + tr { border-top: 1px solid #26262b; }
 tbody tr:hover td, tbody tr:hover th { background: #1c1c20; }
 .none { color: #6b6b75; }
+.hl, tbody tr:hover .hl { background: rgba(99, 99, 247, 0.16); }
+th.hl .name { color: rgb(165, 180, 252); }
 .note { color: #a1a1aa; font-size: 12.5px; }
 </style>

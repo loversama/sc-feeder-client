@@ -107,6 +107,21 @@ test('TelemetryState: derives vehicle, gear, oxygen, shield, balance events', ()
   assert.ok(e4.some((e) => e.type === 'vehicle_exited'));
 });
 
+test('TelemetryState: a frame without the wallet balance is not an empty wallet (no fake income)', () => {
+  const s = new TelemetryState();
+  const deltas = (evs: Array<{ type: string; data?: any }>) => evs.filter((e) => e.type === 'balance_changed').map((e) => e.data.delta);
+  s.applyFrame(actorFrame(100, { uec_balance: 5000 }), 0);
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: undefined }), 100)), [], 'balance missing: no -5000');
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: undefined }), 200)), []);
+  // back with a reward paid during the gap: counted once, against the last real reading
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 7500 }), 300)), [2500]);
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 7000 }), 400)), [-500]);
+  // a new character session (actor gone) starts over: the first reading is not a change
+  s.applyFrame(vehicleFrame(), 5000);
+  s.applyFrame({}, 9000);
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 9000 }), 9100)), []);
+});
+
 test('TelemetryState: shared snapshot drops force feedback and balance', () => {
   const s = new TelemetryState();
   s.applyFrame({ ...actorFrame(), force_feedback: { gunfire: 1 } }, 0);
@@ -538,6 +553,18 @@ test('recorder: raw game events with enum names, gameEventCounts incl. zeros, lo
   assert.equal(end.gameEventCounts.GAME_EVENT_TYPE_ACTOR_DOWNED, 2);
   assert.equal(end.gameEventCounts.GAME_EVENT_TYPE_ACTOR_DEAD, 0);
   assert.equal(Object.keys(end.gameEventCounts).length, types.length);
+});
+
+test('recorder: a log line from before the recording (the app restarted and re-read the log) is no marker', async () => {
+  const r = await recorderRig();
+  r.status('streaming');
+  r.rec.noteLogMarker('vehicle_destroyed', '<2026-11-21T16:37:09.414Z> [Notice] <Vehicle Destroyed> old line read again');
+  r.rec.noteLogMarker('vehicle_destroyed', '<2026-11-21T19:04:30.000Z> [Notice] <Vehicle Destroyed> just before the stream started');
+  r.rec.noteLogMarker('actor_dead', '<2026-11-21T19:05:10.000Z> [Notice] <[ActorState] Dead> now');
+  r.status('waiting_for_game');
+  const m = (await r.lines())[0].rows.filter((x: any) => x.kind === 'log_marker');
+  assert.deepEqual(m.map((x: any) => x.marker), ['vehicle_destroyed', 'actor_dead']);
+  assert.match(m[0].line, /just before/);
 });
 
 test('recorder: version learned after the session started -> one file named with it; same-channel new log does not rotate an unnamed session', async () => {

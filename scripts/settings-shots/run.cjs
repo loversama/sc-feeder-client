@@ -75,6 +75,35 @@ async function main() {
     }
     win.destroy();
   }
+  // States the category tour does not reach, at the default size: signed out, search open, other tabs, party source, body-cam on.
+  const EXTRA = [
+    ['guest-account', { guest: '1' }, [`cat-account`]],
+    ['search-open', {}, [], `(() => { const i = document.querySelector('[data-test=settings-search]'); i.focus(); i.value = 'overlay'; i.dispatchEvent(new Event('input')); })()`],
+    ['debug-data-actions', {}, ['cat-debug'], `(() => { [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'System Actions').click(); setTimeout(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Data Actions').click(), 100); })()`],
+    ['debug-update-testing', {}, ['cat-debug'], `(() => { [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'System Actions').click(); setTimeout(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Update Testing').click(), 100); })()`],
+    ['debug-advanced', {}, ['cat-debug'], `(() => { [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'System Actions').click(); setTimeout(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Advanced').click(), 100); })()`],
+    ['party-source', {}, ['cat-telemetry'], `(() => { document.querySelector('[data-anchor=party-overlay]').scrollIntoView(); [...document.querySelectorAll('.el-radio-button')].find((b) => b.innerText.trim() === 'Party').querySelector('input').click(); })()`],
+    ['bodycam-on', { bodycam: '1' }, ['cat-telemetry'], `document.querySelector('[data-anchor=bodycam]').scrollIntoView()`],
+  ];
+  const [dw, dh] = SIZES.default ?? SIZES.real;
+  for (const [name, query, clicks, code] of EXTRA) {
+    const win = new BrowserWindow({ show: false, width: dw, height: dh, useContentSize: true, frame: false, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: false, contextIsolation: true, backgroundThrottling: false } });
+    attachTitlebarToWindow(win);
+    await win.loadFile(PAGE, { query });
+    await win.webContents.insertCSS(INJECTED);
+    await win.webContents.insertCSS('*, *::before, *::after { transition: none !important; animation: none !important; }');
+    const js = (c) => win.webContents.executeJavaScript(c);
+    for (let i = 0; i < 100 && !(await js(`!!document.querySelector('nav button')`)); i++) await sleep(50);
+    await sleep(800);
+    for (const c of clicks) { await js(`document.querySelector('[data-test=${c}]').click()`); await sleep(700); }
+    if (code) { await js(code); await sleep(900); }
+    await js(`document.querySelectorAll('.el-notification, .el-message').forEach((e) => e.remove())`);
+    await js('new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))');
+    await sleep(250);
+    fs.writeFileSync(path.join(OUT, `state-${name}.png`), (await win.webContents.capturePage()).toPNG());
+    console.log(`state-${name}`);
+    win.destroy();
+  }
   app.exit(0);
 }
 

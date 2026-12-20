@@ -1,7 +1,7 @@
 import { app, globalShortcut, BrowserWindow, session } from 'electron'; // Keep base electron imports, add session
 import * as os from 'os'; // Import os for hostname
 import fs from 'node:fs';
-import { autoUpdater, UpdateCheckResult } from 'electron-updater'; // Import autoUpdater and types from electron-updater
+import { autoUpdater } from 'electron-updater';
 import {
   createMainWindow,
   getMainWindow,
@@ -27,6 +27,7 @@ import { initOverlay, destroyOverlay } from './telemetry/overlay-window';
 import { initPartyOverlay, destroyPartyOverlay } from './overlay/party-overlay-window';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
+import { registerMapSharePrompt } from './map-share-prompt';
 import { reopenWindows } from './window-reopen';
 import { initBodycam, registerBodycamIpc, shutdownBodycam } from './bodycam-manager';
 import { initGameControl, shutdownGameControl } from './telemetry/game-control-manager';
@@ -378,6 +379,7 @@ async function onReady() {
   // Register IPC handlers first
   try {
     registerIpcHandlers();
+    registerMapSharePrompt();
     logger.success(MODULE_NAME, 'IPC handlers registered successfully');
   } catch (error) {
     logger.error(MODULE_NAME, 'Failed to register IPC handlers:', error);
@@ -525,18 +527,7 @@ async function onReady() {
     registerGlobalShortcuts(mainWindow);
   }
 
-  // Check for updates after window is loaded (with a delay)
-  logger.info(MODULE_NAME, "Scheduling update check...");
-  setTimeout(() => {
-      logger.info(MODULE_NAME, "Checking for updates...");
-      autoUpdater.checkForUpdatesAndNotify()
-        .then((result: UpdateCheckResult | null) => {
-          logger.info(MODULE_NAME, `Update check promise resolved. Update available: ${result?.updateInfo?.version ?? 'No'}`);
-        })
-        .catch((err: Error) => {
-          logger.error(MODULE_NAME, `Error invoking checkForUpdatesAndNotify: ${err.message}`);
-        });
-  }, 10000); // 10-second delay
+  // Updates are checked in app-main.ts (once at start, then hourly): one checker, one download.
 
   // Clear initialization flag now that main window is created
   isInitializing = false;

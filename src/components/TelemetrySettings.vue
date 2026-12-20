@@ -359,7 +359,7 @@ onUnmounted(() => clearInterval(timer));
             </el-checkbox>
           </div>
           <p class="s-note">
-            Your main org (or the first ticked one, if you untick it) is always shown, with you in it, even when nobody else is online. Another ticked org appears only while at least one of its other members is online, and goes again a little after the last one leaves. Someone in several of your orgs is listed once, under the first. Up to {{ MAX_OVERLAY_ORGS }} orgs; orgs you join later are ticked until you untick them.
+            Your main org (or the first ticked one, if you untick it) is always shown, with you in it, even when nobody else is online. Another ticked org appears only while at least one of its other members is online, and goes again a little after the last one leaves. You are listed in every org shown; anyone else in several of your orgs is listed once, under the first. Up to {{ MAX_OVERLAY_ORGS }} orgs; orgs you join later are ticked until you untick them.
           </p>
           <SettingRow label="Show orgs with nobody online" :help="party.partyOverlayShowEmptyOrgs ? 'On: every ticked org has a section, also when nobody in it is online.' : 'Off: orgs where nobody else is online stay hidden until someone comes on.'">
             <el-switch :model-value="party.partyOverlayShowEmptyOrgs" data-test="show-empty-orgs" aria-label="Show orgs with nobody online" @change="(v: boolean) => saveParty({ partyOverlayShowEmptyOrgs: v })" />

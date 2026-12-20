@@ -90,6 +90,20 @@ export const shipNames = (className: string, rawName: string, manufacturer?: str
   const model = (code ? m![2] : cls).replace(/_/g, ' ').trim();
   return { maker: manufacturer || (code ? MAKERS[code] : ''), code, model: model || 'Vehicle' };
 };
+/**
+ * The vehicle a seat belongs to, from the seat's own name: `TMBL_Nova_SCItem_Seat_CoDriver_<id>` -> Tumbril Nova.
+ * For ground vehicles, which send no vehicle section at all (5.0.205). null for chairs and unknown makers.
+ */
+export const seatVehicle = (raw: unknown): { name: string; maker: string; className: string } | null => {
+  const s = stripEntityId(typeof raw === 'string' ? raw : '');
+  const m = /^([A-Z]{3,5})_(.+?)(?:_SCItem)?_Seat/.exec(s);
+  if (!m || !MAKERS[m[1]]) return null;
+  const model = m[2].replace(/_(?:Co)?(?:Pilot|Driver|Gunner)$/i, '');
+  if (!model) return null;
+  const className = `${m[1]}_${model}`;
+  const n = shipNames(className, '');
+  return { name: n.model, maker: n.maker, className };
+};
 /** `KLWE_LaserRepeater_S5_877609015626` -> `Laser Repeater S5`. */
 export const weaponName = (raw: unknown) => {
   const s = stripEntityId(typeof raw === 'string' ? raw : '');
@@ -103,7 +117,7 @@ export const seatName = (raw: unknown, className = '') => {
   if (cls && s.toLowerCase().startsWith(cls.toLowerCase())) s = s.slice(cls.length);
   // A variant's seat carries the base model's name (AEGS_Idris_... aboard an AEGS_Idris_P).
   else s = s.replace(/^[A-Z]{3,5}_[A-Za-z0-9]+_(?=.)/, '');
-  s = s.replace(/^_+/, '').replace(/^Seat_?/i, '').replace(/SeatDashboard|Seat(?=_|$)/gi, '').replace(/_+/g, ' ').trim();
+  s = s.replace(/^_+/, '').replace(/^SCItem_?/i, '').replace(/^Seat_?/i, '').replace(/SeatDashboard|Seat(?=_|$)/gi, '').replace(/_+/g, ' ').trim();
   return titleCase(s.replace(/([a-z])([A-Z])/g, '$1 $2'));
 };
 /** Event summaries carry raw ids (`Entered RSI_Galaxy_877609015558`); make them readable. */
@@ -327,6 +341,8 @@ export type Row = {
   flagged: boolean;
   flagCls: '' | 'f-warn' | 'f-bad';
   ship: Ship | null;
+  /** Seated in a vehicle that sends no telemetry of its own (ground vehicles): what the seat name says. */
+  vehicle: { name: string; maker: string } | null;
   /** ISO time the current vehicle was boarded, if the timeline still has that event. */
   boardedAt: string | null;
 };
@@ -371,6 +387,7 @@ export function buildRow(p: Live, opts: { now: number; events: BoardEvent[]; ale
   const v = p.snapshot?.vehicle?.state;
   const ship = v && (v.name || v.class_name) ? buildShip(v, p.snapshot?.weapons) : null;
   const loco = enumShort(a.state?.locomotion);
+  const bySeat = !ship && loco === 'seated' ? seatVehicle(a.state?.seat_name) : null;
   const status: Row['status'] = ship ? 'In ship' : loco === 'eva' ? 'EVA' : loco === 'seated' ? 'Seated' : loco === 'on foot' ? 'On foot' : 'Unknown';
   const health = gaugePct(a.vitals?.health);
   const oxygen = gaugePct(a.vitals?.oxygen);
@@ -421,7 +438,7 @@ export function buildRow(p: Live, opts: { now: number; events: BoardEvent[]; ale
     condition,
     conditionAt,
     context: condition !== 'ok' ? condition : ship ? 'ship' : 'foot',
-    seat: seatName(a.state?.seat_name, ship?.className),
+    seat: seatName(a.state?.seat_name, ship?.className ?? bySeat?.className),
     role: titleCase(enumShort(a.state?.crew_role)),
     health,
     oxygen,
@@ -437,6 +454,7 @@ export function buildRow(p: Live, opts: { now: number; events: BoardEvent[]; ale
     flagged: flags.length > 0,
     flagCls: flags.some((f) => f.level === 'bad') ? 'f-bad' : flags.length ? 'f-warn' : '',
     ship,
+    vehicle: bySeat ? { name: bySeat.name, maker: bySeat.maker } : null,
     boardedAt,
   };
 }
@@ -468,7 +486,8 @@ const EVENT_TEXT: Record<string, string> = {
   game_actor_downed: 'Incapacitated', player_downed: 'Incapacitated', game_actor_dead: 'Died', player_dead: 'Died',
   game_actor_enter_seat: 'Took a seat', game_actor_leave_seat: 'Left the seat', game_actor_respawn: 'Respawned', game_actor_spawn: 'Spawned',
 };
-const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+/** Capitalised, except the game's own currency name (aUEC). */
+const upperFirst = (s: string) => (s.startsWith('aUEC') ? s : s.charAt(0).toUpperCase() + s.slice(1));
 /** Plain wording where the client's summary shows the game's own constants. */
 const roleOrMode = (e: BoardEvent): string | undefined => {
   const to = typeof e.data?.to === 'string' ? e.data.to.replace(/_/g, ' ').toLowerCase() : '';
@@ -481,7 +500,7 @@ export const eventView = (e: BoardEvent): EventView => ({
   key: `${e.userId}:${e.id}:${e.at}`,
   type: e.type,
   kind: EVENT_KIND[e.type] ?? (e.type.startsWith('game_actor') ? 'crew' : 'info'),
-  tag: (e.type.startsWith('local_') && String(e.data?.tag ?? '')) || EVENT_TAG[e.type] || titleCase(e.type.replace(/^game_/, '').replace(/_/g, ' ')),
+  tag: ((e.type.startsWith('local_') || e.type.startsWith('log_')) && String(e.data?.tag ?? '')) || EVENT_TAG[e.type] || titleCase(e.type.replace(/^game_/, '').replace(/_/g, ' ')),
   text: upperFirst(roleOrMode(e) ?? ((/^Game event:/i.test(e.summary) && EVENT_TEXT[e.type]) || evText(e.summary).replace(/^Power: /, ''))),
   at: e.at,
   severity: e.severity === 'alert' ? 'alert' : e.severity === 'warn' ? 'warn' : 'info',
@@ -514,7 +533,8 @@ export function sessionStats(events: BoardEvent[]): SessionStats {
     .filter((e) => e.type === 'vehicle_entered')
     .map((e) => ({ name: shipNames(String(e.vehicle?.className ?? e.data?.className ?? ''), String(e.data?.name ?? '')).model, at: e.at }));
   return {
-    since: events.length ? events[events.length - 1].at : null,
+    // Game.log moments on your own page can be older than the telemetry stream: the session starts with the stream.
+    since: ((tele) => (tele.length ? tele[tele.length - 1].at : null))(events.filter((e) => !e.type.startsWith('log_'))),
     counts: [
       { label: 'Ships boarded', value: ships.length, tone: 'acc' },
       { label: 'Take-offs', value: n('took_off'), tone: 'acc' },
@@ -544,6 +564,7 @@ export const IC: Record<string, string> = {
   auto: 'M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM6 6l1.8 1.8M16.2 16.2 18 18M18 6l-1.8 1.8M7.8 16.2 6 18',
   ship: 'M12 2.5 19 20l-7-4-7 4 7-17.5z',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c0-3.6 3.3-5.5 7.5-5.5s7.5 1.9 7.5 5.5',
+  cam: 'M3.5 7.5h11v9h-11zM14.5 10.5l6-3v9l-6-3z',
   eva: 'M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM3 12c0-2.2 4-4 9-4s9 1.8 9 4-4 4-9 4-9-1.8-9-4z',
   alert: 'M12 3.5 2.5 20h19L12 3.5zM12 10v4.5M12 17.2v.3',
   heart: 'M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z',

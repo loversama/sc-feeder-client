@@ -141,5 +141,6 @@ test/site-scope/.out/
 test/settings-store/.out/
 test/window-places/.out/
 test/feed/.out/
+test/login/.out/
 scripts/feed-preview/.out/
 scripts/settings-shots/.out/

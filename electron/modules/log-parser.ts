@@ -38,6 +38,11 @@ let previousNotificationTitle: string | null = null;
 // Shop requests waiting for their RmShopFlowResponse. Module-level because log content arrives in chunks.
 interface PendingShopRequest { ms: number; ts: string; playerId: string; action: 'buy' | 'rent'; shopName: string; item: string; quantity?: number; offering?: number; price: number; currency: string; }
 const pendingShopRequests: PendingShopRequest[] = [];
+// Cargo (commodity) trades: the game logs the request and only failures. Held until COMMODITY_ERROR_WINDOW_MS
+// of later log lines passed without an error for that player, then recorded as unconfirmed (the Spending tab
+// confirms it against the wallet).
+interface PendingCommodity { ms: number; ts: string; playerId: string; kind: 'sell' | 'buy'; shopName: string; amount: number; scu?: number; }
+const pendingCommodity: PendingCommodity[] = [];
 let lastFatalCollision: { ms: number; vehicle: string; zone: string } | null = null;
 let lastOwnLoss: { ms: number; event: Partial<KillEvent>; level: number; placed: boolean } | null = null; // waits for the pilot's death line, which names the zone
 const seenObjectiveProgress = new Set<string>(); // "<objectiveId>|<raw text>" already emitted
@@ -204,6 +209,12 @@ const activeMissions = new Map<string, { acceptTime: string; category: string }>
 // Mission metadata cache — maps missionId to enriched data from CLocalMissionPhaseMarker
 const missionMetadataCache = new Map<string, { generatorName: string; contractName: string; contractDefinitionId: string }>();
 
+// Contract titles by MissionId (accepted / shared banners), and contracts that just ended, waiting for their title banner
+const missionTitles = new Map<string, string>();
+const endedMissions = new Map<string, { ts: string; ms: number; titled: boolean }>();
+// Insurance claims waiting for the server's answer: request id -> expedited
+const pendingClaims = new Map<string, boolean>();
+
 // SC 5.0 moments (quantum trips with names, monitored space, incapacitated, hangar, inventory location, medical bed, loadout)
 const sc50 = new Sc50LogTracker();
 // === END SC 4.8+ GAMEPLAY EVENT PATTERNS ===
@@ -218,6 +229,14 @@ const shopBuyRequestRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentShop(?:U
 const shopRentalRequestRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentShop(?:UI|ping)Provider::SendRentalRequest> Sending SShopRentalRequest - playerId\[(?<playerId>\d+)\] shopId\[(?<shopId>\d+)\] shopName\[(?<shopName>[^\]]+)\] kioskId\[\d+\] client_price\[(?<price>[\d.]+)\] itemClassGUID\[[^\]]+\] itemName\[(?<item>[^\]]+)\] offering\[(?<offering>\d+)\](?: currencyType\[(?<currency>\w+)\])?/;
 const shopFlowResponseRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentShop(?:UI|ping)Provider::RmShopFlowResponse> (?:Received ShopFlowResponse|Shop Flow Response) - playerId\[(?<playerId>\d+)\].*?result\[(?<result>\w+)\](?: type\[(?<type>\w+)\])?/;
 const SHOP_PAIRING_WINDOW_MS = 3000;
+// Cargo kiosk (4.x / 5.0): request lines; the response is only logged as "... Response Error" (type[Selling|Buying]).
+const commoditySellRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentCommodityUIProvider::SendCommoditySellRequest> Sending SShopCommoditySellRequest - playerId\[(?<playerId>\d+)\] shopId\[\d+\] shopName\[(?<shopName>[^\]]+)\] kioskId\[\d+\] amount\[(?<amount>[\d.]+)\].*?quantity\[(?<qty>[\d.]+)\]/;
+const commodityBuyRegex = /<(?<ts>[^>]+)> \[Notice\] <CEntityComponentCommodityUIProvider::SendCommodityBuyRequest> Sending SShopCommodityBuyRequest - playerId\[(?<playerId>\d+)\] shopId\[\d+\] shopName\[(?<shopName>[^\]]+)\] kioskId\[\d+\] price\[(?<amount>[\d.]+)\].*?quantity\[(?<cscu>[\d.]+) cSCU\]/;
+const commodityErrorRegex = /<(?<ts>[^>]+)> \[\w+\] <CEntityComponentCommodityUIProvider::RmToken_CommodityTransactionResponse> Commodity Transaction Response Error - playerId\[(?<playerId>\d+)\] result\[(?<result>\w+)\](?: type\[(?<type>\w+)\])?/;
+const COMMODITY_ERROR_WINDOW_MS = 30_000;
+// "You sent <player>: " (title line), then "<ts> <n> aUEC" (body line), then " : " [id] to queue": money sent to a player.
+const fundsSentTitleRegex = /^You sent (?<to>.+?):?\s*$/;
+const fundsSentBodyRegex = /^(?:<[^>]+>)?\s*(?<amount>\d[\d,]*(?:\.\d+)?) aUEC\s*"?\s*$/;
 // Where a ship broke up. <Vehicle Destroyed> has no place, and the last zone we heard of can be a system away.
 const fatalCollisionZoneRegex = /<FatalCollision> Fatal Collision occured for vehicle (?<vehicle>\S+)\s+\[Part: [^,]+, Pos: [^\]]*?Zone: (?<zone>[^,\]]+)/;
 const OWN_LOSS_DEATH_WINDOW_MS = 3000;
@@ -227,6 +246,14 @@ const commsNotificationRegex = /<CommsNotifications> SendCommsNotification \+(?<
 const objectiveProgressRegex = /<CMissionLogEntry::UpdateActiveObjective> Objective updated id=(?<objectiveId>[^,]+), flags=(?<flags>[^,]*), hidden=(?<hidden>\d).*?uiDisplay\[Priority=\d+\]\[Text=(?<text>[^\]]*)\]/;
 const statusEffectRegex = /<(?<ts>[^>]+)> Logged a start of a status effect! nickname: (?<player>[^,]+), status effect: (?<effect>\w+)/;
 const rewardEarnedRegex = /Added notification "You've Earned: (?<reward>[^\r\n"]+)/;
+// SC 5.0.205 writes no "Contract Complete:" banner. A contract ends with <EndMission> (the result) and a banner
+// that carries only the contract's title and its MissionId.
+const endMissionRegex = /<EndMission> Ending mission for player\. MissionId\[(?<missionId>[0-9a-fA-F-]{36})\] Player\[(?<player>[^\]]+)\] PlayerId\[\d+\] CompletionType\[(?<completion>\w+)\]/;
+const missionTitleRegex = /Added notification "(?<title>[^":\r\n]+?):\s*"\s*\[\d+\] to queue\..*?MissionId:\s*\[(?<missionId>[0-9a-fA-F-]{36})\]/;
+const blueprintRegex = /Added notification "Received Blueprint: (?<item>[^"\r\n]+?):\s*"\s*\[\d+\]/;
+// Insurance claim: the request names no ship; the response says whether it went through.
+const claimRequestRegex = /<Claim request sent> Sending claim request \[(?<requestId>[^\]]+)\].*?Expedited: (?<expedited>\d)/;
+const claimResponseRegex = /<RmTokenResponseClaim> Received claim response \[(?<requestId>[^\]]+)\] from server, result: (?<result>\w+)/;
 const emergencyServicesRegex = /Added notification "Standby, Local Emergency Services Are En Route/;
 const zoneNoticeRegex = /Added notification "(?<action>Entering|Leaving) (?<zone>Armistice Zone|Private Property)/;
 const qtSelectedRegex = /<Player Selected Quantum Target - Local>.*?\| (?<vehicle>[A-Za-z0-9_]+)\[\d+\]\|.*?selected point (?<destination>\S+) as their destination/;
@@ -632,6 +659,25 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
 }
 
 // Builds + emits a self-only activity event (no killers/victims) in the same shape as the other 4.8+ events.
+/** Record held cargo trades whose error window has passed (`nowMs` = the current log line's time). */
+async function flushCommodity(nowMs: number, silentMode: boolean): Promise<void> {
+    if (!pendingCommodity.length || !Number.isFinite(nowMs)) return;
+    while (pendingCommodity.length && nowMs - pendingCommodity[0].ms > COMMODITY_ERROR_WINDOW_MS) {
+        const c = pendingCommodity.shift()!;
+        if (!isLocalPlayerId(c.playerId) || !(c.amount > 0)) continue;
+        const scu = c.scu && Number.isFinite(c.scu) ? Math.round(c.scu * 100) / 100 : undefined;
+        const verb = c.kind === 'sell' ? 'Sold' : 'Bought';
+        await emitActivityEvent('shop_transaction', `cargo_${c.kind}_${c.ts}_${c.playerId}`, c.ts,
+            `${verb} cargo${scu ? ` (${scu} SCU)` : ''} at ${shopLabel(c.shopName).text} for ${Math.round(c.amount).toLocaleString('en-US')} UEC (not confirmed by the game)`,
+            {
+                eventData: {
+                    action: c.kind, commodity: true, confirmed: false, shopName: c.shopName, shopDisplayName: prettifyShopName(c.shopName),
+                    item: 'cargo', itemName: 'Cargo', quantity: scu, unit: 'SCU', price: c.amount, currency: 'UEC',
+                },
+            }, silentMode);
+    }
+}
+
 async function emitActivityEvent(
     eventType: GameEventType,
     id: string,
@@ -657,6 +703,26 @@ async function emitActivityEvent(
         ...extra,
     };
     await processKillEvent(partialEvent, silentMode, 0);
+}
+
+/** A contract that ended as Complete. Called again with the same id once the title banner is read: the row updates. */
+async function emitMissionComplete(missionId: string, timestamp: string, name: string | undefined, silentMode: boolean): Promise<void> {
+    const active = name ? activeMissions.get(name) : undefined;
+    const duration = active ? Math.round((Date.parse(timestamp) - Date.parse(active.acceptTime)) / 1000) : undefined;
+    const category = (active?.category as any) || (name ? classifyMission(name) : undefined);
+    const durationStr = duration && duration > 0 ? ` (${Math.floor(duration / 60)}m ${duration % 60}s)` : '';
+    const meta = missionMetadataCache.get(missionId);
+    await emitActivityEvent('mission_complete', `mission_complete_${missionId}`, timestamp, name ? `Contract Complete: ${name}${durationStr}` : 'Contract Complete', {
+        missionName: name,
+        missionCategory: category,
+        missionDuration: duration && duration > 0 ? duration : undefined,
+        missionId,
+        ...commsMeta(missionId),
+        contractName: meta?.contractName,
+        contractDefinitionId: meta?.contractDefinitionId,
+        generatorName: meta?.generatorName,
+        eventData: { detectionMethod: 'end_mission_5_0' },
+    }, silentMode);
 }
 
 // --- Main Parsing Function ---
@@ -1161,6 +1227,7 @@ export async function parseLogContent(content: string, silentMode = false) {
 
             // === SC 4.8+ GAMEPLAY EVENT DETECTION ===
             const lineTs = extractLineTimestamp(line);
+            await flushCommodity(Date.parse(lineTs), silentMode);
 
             if (attachmentReceivedRegex.test(line)) detectionStats.attachment_received++;
             const sc50Result = sc50.handle(line, currentUsername);
@@ -1197,6 +1264,7 @@ export async function parseLogContent(content: string, silentMode = false) {
                     const cleaned = cleanMissionName(missionName);
                     const category = classifyMission(cleaned);
                     activeMissions.set(cleaned, { acceptTime: lineTs, category });
+                    if (missionId && !NIL_UUID.test(missionId)) missionTitles.set(missionId, cleaned);
                     logger.info(MODULE_NAME, 'Mission accepted:', { mission: cleaned, category });
                     const locationData = processLocationDataEnhanced(undefined, undefined, 'mission_accepted');
                     const eventId = `mission_accept_${missionId && !NIL_UUID.test(missionId) ? missionId : `${notifId}_${lineTs}`}`;
@@ -1284,6 +1352,7 @@ export async function parseLogContent(content: string, silentMode = false) {
                     processedNotificationIds.add(`${notifId}_${lineTs}`);
                     const cleaned = cleanMissionName(missionName);
                     logger.info(MODULE_NAME, 'Mission shared:', { mission: cleaned });
+                    if (missionId && !NIL_UUID.test(missionId)) missionTitles.set(missionId, cleaned);
                     const eventId = `mission_shared_${missionId && !NIL_UUID.test(missionId) ? missionId : `${notifId}_${lineTs}`}`;
                     const partialEvent: Partial<KillEvent> = {
                         id: eventId,
@@ -1404,6 +1473,40 @@ export async function parseLogContent(content: string, silentMode = false) {
                 continue;
             }
 
+            // Cargo kiosk: hold the request until an error says it failed (or the window passes)
+            const commodityReq = line.match(commoditySellRegex) || line.match(commodityBuyRegex);
+            if (commodityReq?.groups) {
+                const g = commodityReq.groups;
+                pendingCommodity.push({
+                    ms: Date.parse(g.ts), ts: g.ts, playerId: g.playerId, kind: g.cscu !== undefined ? 'buy' : 'sell', shopName: g.shopName,
+                    amount: parseFloat(g.amount), scu: g.cscu !== undefined ? parseFloat(g.cscu) / 100 : parseFloat(g.qty),
+                });
+                continue;
+            }
+            const commodityErr = line.match(commodityErrorRegex);
+            if (commodityErr?.groups) {
+                const { ts, playerId, result, type } = commodityErr.groups;
+                // "WaitingForPendingResult" is not a failure; anything else is (no money moved).
+                if (result !== 'WaitingForPendingResult') {
+                    const kind = type === 'Buying' ? 'buy' : type === 'Selling' ? 'sell' : undefined;
+                    const at = Date.parse(ts);
+                    const i = pendingCommodity.findIndex(p => p.playerId === playerId && (!kind || p.kind === kind) && at >= p.ms && at - p.ms <= COMMODITY_ERROR_WINDOW_MS);
+                    if (i >= 0) pendingCommodity.splice(i, 1);
+                }
+                continue;
+            }
+
+            // Money sent to another player: amount on the body line under the "You sent <player>:" title
+            const sentTitle = priorNotificationTitle?.match(fundsSentTitleRegex);
+            const sentBody = sentTitle ? line.match(fundsSentBodyRegex) : null;
+            if (sentTitle?.groups && sentBody?.groups) {
+                const amount = parseFloat(sentBody.groups.amount.replace(/,/g, ''));
+                const to = sentTitle.groups.to.trim();
+                await emitActivityEvent('funds_transfer', `funds_sent_${lineTs}_${amount}`, lineTs, `Sent ${Math.round(amount).toLocaleString('en-US')} aUEC to ${to}`,
+                    { eventData: { direction: 'sent', to, amount, currency: 'UEC' } }, silentMode);
+                continue;
+            }
+
             // Shop request: remember it until the matching RmShopFlowResponse arrives (may be in a later chunk)
             const shopReqMatch = line.match(shopBuyRequestRegex) || line.match(shopRentalRequestRegex);
             if (shopReqMatch?.groups) {
@@ -1511,6 +1614,55 @@ export async function parseLogContent(content: string, silentMode = false) {
                 const { ts, player, effect } = statusMatch.groups;
                 if (currentUsername && player.trim() === currentUsername) {
                     await emitActivityEvent('status_effect', `status_${ts}_${effect}`, ts, `Status effect: ${effect}`, { eventData: { effect } }, silentMode);
+                }
+                continue;
+            }
+
+            // --- SC 5.0.205 contract end: <EndMission>, then the title banner with the same MissionId ---
+            const endMissionMatch = line.match(endMissionRegex);
+            if (endMissionMatch?.groups) {
+                const { missionId, player, completion } = endMissionMatch.groups;
+                const own = !currentUsername || player.trim().toLowerCase() === currentUsername.trim().toLowerCase();
+                // Only results seen in real logs are mapped; anything else stays out rather than guessed.
+                if (own && completion === 'Complete' && !NIL_UUID.test(missionId)) {
+                    const name = missionTitles.get(missionId);
+                    endedMissions.set(missionId, { ts: lineTs, ms: Date.parse(lineTs), titled: !!name });
+                    await emitMissionComplete(missionId, lineTs, name, silentMode);
+                }
+                continue;
+            }
+            const missionTitleMatch = line.match(missionTitleRegex);
+            if (missionTitleMatch?.groups) {
+                const ended = endedMissions.get(missionTitleMatch.groups.missionId);
+                if (ended && !ended.titled && Date.parse(lineTs) - ended.ms <= 10_000) {
+                    ended.titled = true;
+                    await emitMissionComplete(missionTitleMatch.groups.missionId, ended.ts, cleanMissionName(missionTitleMatch.groups.title), silentMode);
+                    continue;
+                }
+            }
+
+            const blueprintMatch = line.match(blueprintRegex);
+            if (blueprintMatch?.groups) {
+                const item = blueprintMatch.groups.item.trim();
+                await emitActivityEvent('reward_earned', `blueprint_${lineTs}_${item.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
+                    `Blueprint received: ${item}`, { eventData: { reward: item, kind: 'blueprint' } }, silentMode);
+                continue;
+            }
+
+            const claimRequestMatch = line.match(claimRequestRegex);
+            if (claimRequestMatch?.groups) {
+                pendingClaims.set(claimRequestMatch.groups.requestId, claimRequestMatch.groups.expedited === '1');
+                if (pendingClaims.size > 20) pendingClaims.delete(pendingClaims.keys().next().value!);
+                continue;
+            }
+            const claimResponseMatch = line.match(claimResponseRegex);
+            if (claimResponseMatch?.groups) {
+                const { requestId, result } = claimResponseMatch.groups;
+                const expedited = pendingClaims.get(requestId);
+                pendingClaims.delete(requestId);
+                if (expedited !== undefined && result === 'Success') {
+                    await emitActivityEvent('hangar', `claim_${lineTs}`, lineTs, expedited ? 'Insurance claim filed (expedited)' : 'Insurance claim filed',
+                        { eventData: { action: 'insurance_claim', expedited } }, silentMode);
                 }
                 continue;
             }
@@ -1724,6 +1876,7 @@ export function resetParserState() {
     currentGeid = null;
     previousNotificationTitle = null;
     pendingShopRequests.length = 0;
+    pendingCommodity.length = 0;
     lastFatalCollision = null;
     lastOwnLoss = null;
     seenObjectiveProgress.clear();
@@ -1753,6 +1906,9 @@ export function resetParserState() {
     processedNotificationIds.clear();
     activeMissions.clear();
     missionMetadataCache.clear();
+    missionTitles.clear();
+    endedMissions.clear();
+    pendingClaims.clear();
     detectionStats = {
         old_corpse_log: 0,
         actor_state_dead_new: 0,
@@ -1926,6 +2082,11 @@ export const PARSER_PATTERNS: Readonly<Record<string, RegExp>> = Object.freeze({
     missionObjectiveComplete: missionObjectiveCompleteRegex,
     missionObjectiveWithdrawn: missionObjectiveWithdrawnRegex,
     missionEnded: missionEndedRegex,
+    endMission: endMissionRegex,
+    missionTitle: missionTitleRegex,
+    blueprint: blueprintRegex,
+    claimRequest: claimRequestRegex,
+    claimResponse: claimResponseRegex,
     missionPhaseMarker: missionPhaseMarkerRegex,
     partyMemberConnected: partyMemberConnectedRegex,
     partyMemberLeft: partyMemberLeftRegex,
@@ -1951,6 +2112,9 @@ export const PARSER_PATTERNS: Readonly<Record<string, RegExp>> = Object.freeze({
     shopBuyRequest: shopBuyRequestRegex,
     shopRentalRequest: shopRentalRequestRegex,
     shopFlowResponse: shopFlowResponseRegex,
+    commoditySell: commoditySellRegex,
+    commodityBuy: commodityBuyRegex,
+    commodityError: commodityErrorRegex,
     commsNotification: commsNotificationRegex,
     objectiveProgress: objectiveProgressRegex,
     statusEffect: statusEffectRegex,
@@ -1992,6 +2156,11 @@ export const PARSER_PATTERN_META: Record<string, { status: ParserPatternStatus; 
     missionObjectiveComplete: { status: 'active', lastSeen: '4.10.200', note: 'Fixed for the title wrapping onto the next line' },
     missionObjectiveWithdrawn: { status: 'unverified', lastSeen: '4.10.196', note: 'Emits objective_update (withdrawn); 0 matches in 5.0.202 logs' },
     missionEnded: { status: 'unverified', lastSeen: '4.10.200', note: 'No handler (correlation only, never emitted); 0 matches in 5.0.202 logs' },
+    endMission: { status: 'active', since: '5.0.205', lastSeen: '5.0.205', note: 'Own contract result; Complete -> mission_complete (5.0.205 has no "Contract Complete:" banner)' },
+    missionTitle: { status: 'active', since: '5.0.205', lastSeen: '5.0.205', note: 'Title-only banner with a MissionId: names a contract that just ended' },
+    blueprint: { status: 'active', since: '5.0.205', lastSeen: '5.0.205', note: 'reward_earned, kind blueprint' },
+    claimRequest: { status: 'active', lastSeen: '5.0.205', note: 'Insurance claim; emitted only with a Success response' },
+    claimResponse: { status: 'active', lastSeen: '5.0.205' },
     missionPhaseMarker: { status: 'active', lastSeen: '4.10.200' },
     partyMemberConnected: { status: 'unverified', note: '0 matches in any 4.10 sample log; anchored after the timestamp' },
     partyMemberLeft: { status: 'active', lastSeen: '4.10.196', note: 'Anchored after the timestamp (hyphen/space names)' },
@@ -2016,6 +2185,9 @@ export const PARSER_PATTERN_META: Record<string, { status: ParserPatternStatus; 
     shopBuyRequest: { status: 'active', lastSeen: '4.10.200' },
     shopRentalRequest: { status: 'active', lastSeen: '4.10.200' },
     shopFlowResponse: { status: 'active', lastSeen: '4.10.200', note: 'Request counts only when paired with result[Success]' },
+    commoditySell: { status: 'active', lastSeen: '5.0.205', note: 'No success line: recorded unconfirmed unless an error follows within 30 s' },
+    commodityBuy: { status: 'active', lastSeen: '5.0.205', note: 'quantity in cSCU; no success line, see commoditySell' },
+    commodityError: { status: 'active', lastSeen: '5.0.205' },
     commsNotification: { status: 'active', lastSeen: '4.10.200' },
     objectiveProgress: { status: 'active', lastSeen: '4.10.200', note: 'Chatty; de-duplicated by id + text' },
     statusEffect: { status: 'active', lastSeen: '4.10.200' },

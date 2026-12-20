@@ -10,6 +10,8 @@ type Live = { state: string; viewers: number; framesSent: number; detail?: strin
 type Status = { state: string; detail?: string; lastSentAt: number | null; framesSent: number; lastBytes: number | null };
 type Info = {
   settings: Settings;
+  /** The player used "Stop sharing everything" on voidlog.gg (this app switched itself off). */
+  stoppedOnWebsite?: boolean;
   status: Status;
   live?: Live;
   gameRunning: boolean;
@@ -119,6 +121,9 @@ onUnmounted(() => {
       Nothing is injected into or read from the game. Turn it off at any time and the picture is removed immediately.
     </template>
 
+    <p v-if="info?.stoppedOnWebsite && !settings.enabled" class="s-warn" data-test="bodycam-stopped-on-website">
+      You stopped sharing on voidlog.gg, so it is off here too. Switch it on above to share again.
+    </p>
     <p v-if="serverOff" class="s-warn">Body-cam is not enabled on the VOIDLOG.GG server yet.</p>
 
     <template v-if="settings.enabled || available.length">

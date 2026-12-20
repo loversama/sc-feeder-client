@@ -113,8 +113,12 @@ function mapActivity(type: string, d: Data): Activity | null {
         fields: { missionName: name || undefined, missionId: str(d.missionId), missionOrganization: str(d.missionOrganization), missionType: str(d.missionType), missionDuration: num(d.duration) },
       };
     }
-    case 'mission_ended':
-      return null; // the low-level end marker of a contract that already has its own complete / failed row
+    case 'mission_ended': {
+      // Since 5.0.205 this is the only record of a contract's end (the game dropped the "Contract Complete:" banner).
+      // Where a complete / failed row exists too, the two share the MissionId and become one row (isSameMoment).
+      const ended = d.missionState === 'completed' ? 'mission_complete' : d.missionState === 'failed' ? 'mission_failed' : null;
+      return ended ? mapActivity(ended, d) : null;
+    }
     case 'mission_objective': {
       const text = cleanTemplate(str(d.text) ?? '');
       const label = { new: 'New Objective', complete: 'Objective Complete', withdrawn: 'Objective Withdrawn' }[String(d.state)] ?? 'Objective';
@@ -265,7 +269,7 @@ function sameObjectiveText(a: KillEvent, b: KillEvent, dt: number): boolean {
 
 const qtPhase = (e: KillEvent) => {
   const p = String(e.eventData?.phase ?? '');
-  return p === 'arrived' || p === 'obstructed' ? p : 'plan';
+  return p === 'arrived' || p === 'obstructed' || p === 'calibration' || p === 'cancelled' ? p : 'plan';
 };
 
 const hangarAction = (e: KillEvent) => String(e.eventData?.action ?? '').replace('ship_retrieved', 'retrieved');
@@ -424,7 +428,8 @@ export function soundKeyFor(e: KillEvent, ctx: { username: string | null; hasNpc
     case 'party_invite': return 'partyJoin';
     case 'party_leave':
     case 'party_disband': return 'partyLeave';
-    case 'shop_transaction': return 'purchase';
+    case 'shop_transaction':
+    case 'funds_transfer': return 'purchase';
     case 'location_change': return 'location';
     case 'quantum_travel': return 'quantum';
     case 'objective_update': return 'objective';

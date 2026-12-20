@@ -2,6 +2,8 @@
 import { TelemetryState } from '../../electron/modules/telemetry/telemetry-state';
 import { LocalTelemetry } from '../../electron/modules/telemetry/local-telemetry';
 import { TelemetryPageFeed, type FeedSource } from '../../electron/modules/telemetry/page-feed';
+import { LogMoments } from '../../electron/modules/telemetry/log-moments';
+import type { KillEvent } from '../../shared/types';
 import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
 import type { Obj } from '../../shared/telemetry/live-model';
 import type { PageSetup } from '../../shared/telemetry/page-types';
@@ -43,6 +45,7 @@ export const SCENES: Record<string, Scene> = {
   navidle: { until: 505 },
   contract: { until: 960 },
   wanted: { until: 960, local: { actor: { state: { operator: 3, crime: 4, whereabouts: { path: [{ label: 'Stanton System' }, { label: 'Stanton' }, { label: 'Hurston' }, { label: 'Lorville' }], law: { label: 'Hurston Dynamics' } }, contract: { revision: 9, details: { title: 'Clear the bunker', from: 'Sample Security', step: { text: 'Neutralise the hostiles on the lower level' }, done: 2, total: 5, ends: Date.now() + 240_000 } } } } } },
+  rover: { until: 430, edit: (f) => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', seat_name: 'TMBL_Nova_SCItem_Seat_CoDriver_700000000011' } }, vehicle: undefined }) },
   downed: { until: 716, edit: (f) => ({ ...f, actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { max: 100 } } }, vehicle: undefined, weapons: undefined, events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DOWNED' }] } }) },
   dead: { until: 716, edit: (f) => ({ ...f, actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { max: 100 } } }, events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DEAD' }] } }) },
   nogame: { status: 'waiting_for_game', until: 740 },
@@ -51,6 +54,20 @@ export const SCENES: Record<string, Scene> = {
   passphrase: { status: 'passphrase_needed', setup: { gameRunning: true, error: 'Star Citizen refused the telemetry passphrase. In the game, open Options > Comms and check that a telemetry passphrase is shown; VOIDLOG.GG picks it up automatically.' } },
   spawning: { status: 'connected', setup: { gameRunning: true } },
 };
+
+/** Made-up Game.log moments a few minutes back, and the payout the telemetry saw a second after the contract. */
+function addLogMoments(source: FeedSource, now: number): void {
+  const iso = (ms: number) => new Date(now - ms).toISOString();
+  const row = (id: string, ms: number, over: Partial<KillEvent>) => ({ id, timestamp: iso(ms), killers: [], victims: [], deathType: 'Unknown', eventDescription: '', isPlayerInvolved: true, metadata: { source: { local: true, server: false, external: false } }, ...over }) as KillEvent;
+  const log = source.log as LogMoments;
+  log.add(row('a', 900_000, { eventType: 'mission_accepted', missionName: 'Sample Cargo Run' }));
+  log.add(row('q', 600_000, { eventType: 'quantum_travel', eventData: { phase: 'arrived', from: 'Sample Station', durationSec: 228 } }));
+  log.add(row('o', 400_000, { eventType: 'objective_update', objectiveText: 'Deliver the crates', eventData: { completed: true } }));
+  log.add(row('c', 300_000, { eventType: 'mission_complete', missionName: 'Sample Cargo Run', missionDuration: 600 }));
+  log.add(row('r', 298_000, { eventType: 'reward_earned', eventData: { reward: 'Sample Rifle Battery', kind: 'blueprint' } }));
+  source.recentEvents.unshift({ id: 'bal', type: 'balance_changed', at: iso(299_000), severity: 'info', summary: 'aUEC +12,000', data: { delta: 12000, localOnly: true } });
+  source.recentEvents.sort((a, b) => Date.parse(b.at) - Date.parse(a.at));
+}
 
 /** The real state and feed classes, driven by a scene instead of a game. */
 export function startScene(name: string, o: { play?: number } = {}) {
@@ -64,6 +81,7 @@ export function startScene(name: string, o: { play?: number } = {}) {
     state,
     recentEvents: [],
     local,
+    log: new LogMoments(),
     on: (e, f) => (listeners.get(e) ?? listeners.set(e, new Set()).get(e)!).add(f),
     off: (e, f) => listeners.get(e)?.delete(f),
   };
@@ -103,6 +121,7 @@ export function startScene(name: string, o: { play?: number } = {}) {
       apply(scene.edit ? scene.edit(last) : { ...last, events: undefined }, clock, l);
       feed.sample(clock);
       if (scene.edit) apply({ ...scene.edit(last), events: undefined }, clock, l);
+      addLogMoments(source, clock);
     } else state.reset();
   }
   if (o.play) {

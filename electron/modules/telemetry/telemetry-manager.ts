@@ -5,6 +5,7 @@
  *   127.0.0.1:2942 ──gRPC──▶ TelemetryService ──▶ server-connection.sendTelemetry ('submit_telemetry')
  *                                         └────▶ debug-bus ──▶ overlay window (bottom-right, click-through)
  */
+import { initWalletHistory } from '../wallet-history';
 import { app } from 'electron';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -14,6 +15,9 @@ import { getCurrentLogPath, getTelemetrySettings, setTelemetrySettings, type Tel
 import { getActiveChannelName, getChannelTracker, legacyChannelName } from '../channel-manager';
 import { PARSER_PATTERNS, PARSER_PATTERN_META, getCurrentUsername } from '../log-parser';
 import { sendTelemetry, isServerAuthenticated, connectionEvents } from '../server-connection';
+import { noteShipFromTelemetry } from '../event-processor';
+import { knownSharing, sharesLocationTelemetry, getSharing } from '../sharing';
+import { maybeOfferMapShare } from '../map-share-prompt';
 import { getPersistedClientId } from '../auth-manager';
 import { TelemetryService } from './telemetry-service';
 import { flatten, type TelemetryEvent } from './telemetry-state';
@@ -106,11 +110,39 @@ export function initTelemetry(): void {
     ...(!app.isPackaged && process.env.VOIDLOG_TELEMETRY_ADDRESS ? { address: process.env.VOIDLOG_TELEMETRY_ADDRESS } : {}),
     isSharingEnabled: () => getTelemetrySettings().telemetryShare,
     includeBalance: () => getTelemetrySettings().telemetryShareBalance,
-    upload: (payload) => sendTelemetry(payload, channelNow()),
+    upload: (payload) => sendTelemetry(payload, channelNow(), payload.kind === 'map' ? () => service?.pauseMap() : undefined),
+    // Position and quantum trips go to the star map only for players who chose orgs or a party for live telemetry.
+    shareMap: () => sharesLocationTelemetry(knownSharing()),
     clientId: () => getPersistedClientId(),
     passphrase: getGamePassphrase,
     log: (lvl, msg) => logger[lvl === 'debug' ? 'debug' : lvl](MODULE_NAME, msg),
   });
+  // Wallet changes stay on this PC (Spending tab); amounts are never logged.
+  const wallet = initWalletHistory(app.getPath('userData'));
+  service.on('status', (status: string) => {
+    if (status === 'streaming') wallet.markReading();
+  });
+  service.on('event', (e: TelemetryEvent) => {
+    // The ship of the player's own feed rows (5.0 logs never name it); stays on this PC.
+    if (e.type === 'vehicle_entered') noteShipFromTelemetry(String(e.data?.className ?? e.vehicle?.className ?? '') || null, Date.parse(e.at));
+    if (e.type === 'vehicle_exited') noteShipFromTelemetry(null, Date.parse(e.at));
+    if (e.type === 'balance_changed' && typeof e.data?.delta === 'number') wallet.add(e.data.delta, e.at);
+  });
+  // The sharing settings decide whether the star map gets this player's position: read them when the game streams,
+  // and again every ten minutes (a change on the website applies without a restart).
+  let sharingReadAt = 0;
+  service.on('status', (status: string) => {
+    if (status !== 'streaming' || Date.now() - sharingReadAt < 10 * 60_000) return;
+    sharingReadAt = Date.now();
+    void getSharing().then((r) => maybeOfferMapShare(r.ok ? r.sharing : null));
+  });
+  const sharingTimer = setInterval(() => {
+    if (service?.status === 'streaming' && Date.now() - sharingReadAt >= 10 * 60_000) {
+      sharingReadAt = Date.now();
+      void getSharing();
+    }
+  }, 60_000);
+  sharingTimer.unref?.();
   service.on('status', (status: string, prev: string) => {
     logger.info(MODULE_NAME, `Telemetry status ${prev} → ${status}`);
     pushDebugEvent({ source: 'system', type: 'telemetry_status', summary: `Telemetry ${status.replace(/_/g, ' ')}`, severity: status === 'streaming' ? 'info' : 'warn' });

@@ -8,7 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
-import { getAccessToken, getAuthStatus } from '../auth-manager';
+import { getFreshAccessToken, getAuthStatus } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { openMainView, openOwnPlace } from '../main-view';
@@ -19,13 +19,26 @@ import { isGameRunning, unwatchGame, watchGame } from '../game-state';
 import { getTelemetryService, getUserCfgStatus } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
 import { TelemetryPageFeed, type FeedSource } from './page-feed';
+import { LogMoments } from './log-moments';
+import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
+import type { KillEvent } from '../../../shared/types';
 import { TelemetryPeople } from './page-people';
+import { BodycamWall } from './page-bodycams';
+import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
+import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
+import { getFrontendSocket } from '../frontend-connection';
+import { getOwnCamStatus } from '../bodycam-manager';
 import type { TelemetryPerson } from '../../../shared/telemetry/page-types';
 
 const MODULE_NAME = 'TelemetryPage';
 
 let feed: TelemetryPageFeed | null = null;
+/** The player's own Game.log moments for the page's timeline (this PC only). */
+const logMoments = new LogMoments();
+let logAttached = false;
 let people: TelemetryPeople | null = null;
+/** Body-cam stills and live view for the page's Body cams widget (only while a page shows it). */
+let cams: BodycamWall | null = null;
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
 const wired = new Set<number>();
@@ -62,31 +75,103 @@ async function refreshCfg(): Promise<void> {
   }
 }
 
+/** Follow the event store once it exists (it starts after the page feed). Cheap to call again. */
+function attachLog(): void {
+  if (logAttached) return;
+  const store = getCurrentEventStore();
+  if (!store) return;
+  logAttached = true;
+  const onRow = (e: KillEvent) => {
+    if (logMoments.add(e)) feed?.logChanged();
+  };
+  store.on('event-added', onRow);
+  store.on('event-updated', onRow);
+  void getGlobalKillEvents(200)
+    .then((rows) => {
+      let changed = false;
+      for (const e of rows) if (logMoments.add(e)) changed = true; // add() leaves out other sessions' rows
+      if (changed) feed?.logChanged();
+    })
+    .catch((err) => logger.warn(MODULE_NAME, 'Could not read the recent feed rows for the timeline', err));
+}
+
 function getFeed(): TelemetryPageFeed | null {
   const service = getTelemetryService();
   if (!service) return null;
+  attachLog();
   if (!feed) service.on('status', tellFeed);
+  const source: FeedSource = {
+    get status() { return service.status; },
+    get state() { return service.state as unknown as FeedSource['state']; },
+    get recentEvents() { return service.recentEvents; },
+    get local() { return service.local as unknown as FeedSource['local']; },
+    log: logMoments,
+    on: (event, cb) => service.on(event, cb),
+    off: (event, cb) => service.off(event, cb),
+  };
   return (feed ??= new TelemetryPageFeed({
-    source: service as unknown as FeedSource,
+    source,
     channel: () => getActiveChannelName(),
     setup: () => ({ gameRunning: isGameRunning(), cfgEnabled, error: service.status === 'passphrase_needed' ? service.lastError : null }),
   }));
+}
+
+/** GET an API path as the signed-in user (the token stays in this process). `null` = no answer. */
+async function apiGet(p: string): Promise<{ status: number; body: any } | null> {
+  const token = await getFreshAccessToken();
+  if (!token) return { status: 401, body: null };
+  try {
+    const res = await fetch(`${SERVER_API_URL}${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+    return { status: res.status, body: res.ok ? await res.json() : null };
+  } catch {
+    return null;
+  }
 }
 
 function getPeople(): TelemetryPeople {
   return (people ??= new TelemetryPeople({
     isSignedIn: () => getAuthStatus().isAuthenticated,
     selfId: () => getAuthStatus().userId,
-    get: async (p) => {
-      const token = getAccessToken();
-      if (!token) return { status: 401, body: null };
+    get: apiGet,
+  }));
+}
+
+function getCams(): BodycamWall {
+  return (cams ??= new BodycamWall({
+    isSignedIn: () => getAuthStatus().isAuthenticated,
+    selfId: () => getAuthStatus().userId,
+    get: apiGet,
+    getBytes: async (p) => {
+      const token = await getFreshAccessToken();
+      if (!token) return { status: 401, bytes: null };
       try {
         const res = await fetch(`${SERVER_API_URL}${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
-        return { status: res.status, body: res.ok ? await res.json() : null };
+        return { status: res.status, bytes: res.ok ? new Uint8Array(await res.arrayBuffer()) : null };
       } catch {
         return null;
       }
     },
+    socket: () => getFrontendSocket() as any,
+    // Vitals from the org live boards the player can already read (only their own shared telemetry reaches them).
+    vitals: async (tags) => {
+      const out = new Map<string, CamVitals>();
+      const now = Date.now();
+      for (const tag of tags) {
+        const r = await apiGet(`/telemetry/board/org/${encodeURIComponent(tag)}`);
+        if (r?.status !== 200) continue;
+        const timeline: Array<BoardEvent & { userId: string }> = Array.isArray(r.body?.timeline) ? r.body.timeline : [];
+        for (const p of Array.isArray(r.body?.players) ? (r.body.players as Live[]) : []) {
+          if (!p?.userId || out.has(p.userId)) continue;
+          try {
+            out.set(p.userId, camVitals(buildRow(p, { now, events: timeline.filter((e) => e.userId === p.userId) })));
+          } catch {
+            /* a row we cannot read: no vitals for it */
+          }
+        }
+      }
+      return out;
+    },
+    selfCam: getOwnCamStatus,
   }));
 }
 
@@ -125,6 +210,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
     const drop = () => {
       feed?.unsubscribe(id);
       people?.unwatch(id);
+      cams?.hide(id);
       listening.delete(id);
       if (!feed?.running) unwatchGame('telemetry-page');
     };
@@ -184,6 +270,7 @@ export function registerTelemetryPageIpc(): void {
     account = now;
     if (first) return;
     people?.reset();
+    cams?.reset();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
@@ -198,6 +285,19 @@ export function registerTelemetryPageIpc(): void {
     if (!person) return getPeople().unwatch(id);
     getPeople().watch(id, person, (f) => !wc.isDestroyed() && wc.send('telemetry-page:person', f));
   });
+
+  // Body cams widget: stills only while a page shows it; live only while that page watches someone.
+  ipcMain.on('telemetry-page:cams', (e, visible: unknown) => {
+    if (!trusted(e)) return;
+    const wc = e.sender;
+    const id = wire(e);
+    if (visible === true) getCams().show(id, (w) => !wc.isDestroyed() && wc.send('telemetry-page:cams', w), (l) => !wc.isDestroyed() && wc.send('telemetry-page:cam-live', l));
+    else cams?.hide(id);
+  });
+  handle('telemetry-page:cam-watch', (e, userId: unknown) => {
+    if (typeof userId === 'string' && userId.length <= 64) getCams().watch(e.sender.id, userId);
+  });
+  handle('telemetry-page:cam-unwatch', (e) => cams?.unwatch(e.sender.id));
 
   handle('telemetry-page:popout', () => openTelemetryPopout());
   handle('telemetry-page:popout-state', () => ({ open: !!popout, onTop: popout?.isAlwaysOnTop() ?? false }));

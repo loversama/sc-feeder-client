@@ -52,15 +52,19 @@ const chip = computed(() => {
   if (r.condition === 'dead') return { label: 'Dead', icon: IC.skull, cls: 'bad' };
   if (r.condition === 'downed') return { label: 'Downed', icon: IC.alert, cls: 'bad' };
   if (r.ship) return { label: 'In ship', icon: IC.ship, cls: '' };
+  if (r.vehicle) return { label: 'In vehicle', icon: IC.ship, cls: '' };
   return { label: r.status === 'Unknown' ? 'Online' : r.status, icon: r.status === 'EVA' ? IC.eva : IC.user, cls: '' };
 });
 const title = computed(() => {
   if (state.value !== 'live') return person.value?.username ?? 'Telemetry';
   if (ship.value) return ship.value.name;
+  if (row.value.vehicle) return row.value.vehicle.name;
   return own.value ? 'Your character' : row.value.name;
 });
 const sub = computed(() => {
   if (state.value !== 'live') return '';
+  const v = row.value.vehicle;
+  if (!ship.value && v) return [own.value ? '' : row.value.name, v.maker, row.value.seat].filter(Boolean).join(' · ');
   const parts = [own.value || !ship.value ? '' : row.value.name, ship.value?.maker ?? '', row.value.boardedAt && now.value - Date.parse(row.value.boardedAt) >= 60_000 ? `aboard ${duration(now.value - Date.parse(row.value.boardedAt))}` : ''];
   return parts.filter(Boolean).join(' · ');
 });
@@ -154,8 +158,9 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
         </button>
       </nav>
       <main class="main">
-        <template v-if="state === 'live'">
-          <DownBanner v-if="row.condition !== 'ok'" />
+        <!-- Body cams are other players' cameras: they show without your own game running. -->
+        <template v-if="state === 'live' || view === 'cams'">
+          <DownBanner v-if="state === 'live' && row.condition !== 'ok'" />
           <WidgetGrid :layout="layout" :empty="empty" />
         </template>
         <StandbyPanel v-else />
