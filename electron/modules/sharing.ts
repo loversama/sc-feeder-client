@@ -1,4 +1,4 @@
-import { getAccessToken } from './auth-manager';
+import { getFreshAccessToken } from './auth-manager';
 import { SERVER_API_URL } from './server-config';
 
 export type ShareSide = { orgs: string[]; party: boolean };
@@ -18,7 +18,7 @@ export const knownSharing = (): Sharing | null => known;
 
 /** The player's sharing settings live on the server, which is also where they are enforced. */
 async function call(init?: { method: 'PUT'; body: string } | { method: 'DELETE' }): Promise<SharingResult> {
-  const token = getAccessToken();
+  const token = await getFreshAccessToken();
   if (!token) {
     known = null;
     return { ok: false, reason: 'signed-out' };

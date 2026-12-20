@@ -46,8 +46,12 @@ jobs:
 
       - name: Parser + telemetry tests
         if: matrix.os == 'ubuntu-latest'
-        run: npm run test:updates && npm run test:parser && npm run test:feed && npm run test:telemetry && npm run test:site-scope && npm run test:settings-store && npm run test:window-places && npm run test:telemetry-page && npm run test:overlay
+        run: npm run test:updates && npm run test:parser && npm run test:feed && npm run test:login && npm run test:telemetry && npm run test:site-scope && npm run test:settings-store && npm run test:window-places && npm run test:telemetry-page && npm run test:overlay
 
       - name: Settings inputs (typing in a real window)
         if: matrix.os == 'ubuntu-latest'
         run: xvfb-run -a npm run test:settings-inputs
+
+      - name: Website view preload loads to its last line
+        if: matrix.os == 'ubuntu-latest'
+        run: xvfb-run -a npm run test:preload

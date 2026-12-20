@@ -7,9 +7,11 @@
  */
 import { app, BrowserWindow, ipcMain, net, session, WebContentsView } from 'electron';
 import * as logger from './logger';
-import { getAuthStatus, getCurrentAuthTokens } from './auth-manager';
+import { getAuthStatus, getCurrentAuthTokens, getFreshAccessToken, getRefreshToken } from './auth-manager';
+import { ownerOf } from './login-keeper';
+import { answerRenewal, withLogin, type SiteLoginDeps } from './site-login';
 import { getLastLoggedInUser, store } from './config-manager';
-import { isSite, limitPermissions, pageMayHaveSignIn, signInAllowedFor, siteUrl } from './site-guard';
+import { isSite, limitPermissions, pageMayHaveSignIn, senderMayHaveSignIn, signInAllowedFor, siteUrl } from './site-guard';
 import { noteShowing, shownIn } from './window-places';
 import { createWebContentWindow, getPreloadPath, getWebContentWindow } from './window-manager';
 import { isMainSection, isWebSection, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, placePath, sectionPath, STALE_PAGE_MS, type MainSection, type MainViewState, type WebProblem, type WebSection } from '../../shared/main-view';
@@ -253,15 +255,43 @@ function prepareSession(): void {
   const ses = session.fromPartition(PARTITION);
   limitPermissions(ses);
   ses.webRequest.onBeforeSendHeaders((d, cb) => {
-    const token = getCurrentAuthTokens()?.accessToken;
-    if (token && !d.requestHeaders['Authorization'] && !d.url.includes('/_nuxt/') && signInAllowedFor(d.url)) d.requestHeaders['Authorization'] = `Bearer ${token}`;
     // The address may name the player's own place: no request says which page it came from in detail.
     for (const k of Object.keys(d.requestHeaders)) if (k.toLowerCase() === 'referer') d.requestHeaders[k] = d.requestHeaders[k].split('?')[0];
-    cb({ requestHeaders: d.requestHeaders });
+    if (!signInAllowedFor(d.url)) return cb({ requestHeaders: d.requestHeaders });
+    withLogin(d.url, d.requestHeaders, siteLogin).then(
+      (requestHeaders) => cb({ requestHeaders }),
+      () => cb({ requestHeaders: d.requestHeaders }),
+    );
   });
 }
 
+/** The app's login, as the website view may use it (site-login.ts). */
+const siteLogin: SiteLoginDeps = {
+  user: () => (getRefreshToken() ? (getAuthStatus().userId ?? null) : null),
+  refreshToken: getRefreshToken,
+  fresh: () => getFreshAccessToken(5000),
+};
+const siteRefreshCookies = async () => {
+  const all = await session.fromPartition(PARTITION).cookies.get({ name: 'refresh_token' });
+  const site = new URL(siteUrl()).hostname;
+  return all.filter((c) => (c.domain ?? '').replace(/^\./, '') === site);
+};
+
+/** Versions up to 0.3.13 gave the website the app's own refresh token. Take it back, or the website would spend it. */
+async function dropOurRefreshCookie(): Promise<void> {
+  const me = siteLogin.user();
+  if (!me) return;
+  let dropped = 0;
+  for (const c of await siteRefreshCookies()) {
+    if (ownerOf(c.value) !== me) continue;
+    await session.fromPartition(PARTITION).cookies.remove(`${c.secure ? 'https' : 'http'}://${c.domain?.replace(/^\./, '')}${c.path ?? '/'}`, c.name).then(() => dropped++, () => {});
+  }
+  if (dropped) logger.info(MODULE_NAME, `Removed ${dropped} old sign-in cookie(s) from the website view`);
+}
+
 async function setCookies(): Promise<void> {
+  // First, and also with no access token yet: an old cookie must be gone before the site's first request.
+  await dropOurRefreshCookie().catch(() => {});
   const t = getCurrentAuthTokens();
   if (!t?.accessToken) return;
   const { origin, protocol } = new URL(siteUrl());
@@ -269,7 +299,6 @@ async function setCookies(): Promise<void> {
   const put = (name: string, value: string, seconds: number) => jar.set({ url: origin, name, value, expirationDate: Date.now() / 1000 + seconds, httpOnly: false, secure: protocol === 'https:' });
   try {
     await put('access_token', t.accessToken, 15 * 60);
-    if (t.refreshToken) await put('refresh_token', t.refreshToken, 7 * 24 * 3600);
     if (t.user) await put('user_data', JSON.stringify(t.user), 24 * 3600);
   } catch (err) {
     logger.warn(MODULE_NAME, `Could not hand the sign-in to the website view: ${err}`);
@@ -279,7 +308,7 @@ async function setCookies(): Promise<void> {
 function sendAuth(): void {
   const t = getCurrentAuthTokens();
   const wc = getSiteContents();
-  if (t && wc && pageMayHaveSignIn(wc)) wc.send('auth-data-updated', { accessToken: t.accessToken, refreshToken: t.refreshToken, user: t.user, isAuthenticated: !!t.accessToken });
+  if (t && wc && pageMayHaveSignIn(wc)) wc.send('auth-data-updated', { accessToken: t.accessToken, refreshToken: null, user: t.user, isAuthenticated: !!t.accessToken });
 }
 
 // --- sign-in -------------------------------------------------------------------------------------
@@ -410,6 +439,11 @@ export function registerMainViewIpc(): void {
   ipcMain.handle('open-map-at', (_e, placeId: unknown) => {
     const path = placePath(placeId);
     return { success: !!path && openMainView('map', { path }) };
+  });
+  /** The website wants to renew its login (webcontents-view-preload.ts). */
+  ipcMain.handle('site-login:renew', async (e) => {
+    if (e.sender !== getSiteContents() || !senderMayHaveSignIn(e)) return null;
+    return answerRenewal((await siteRefreshCookies()).map((c) => c.value), siteLogin);
   });
   /** Search opened or closed over the page. */
   ipcMain.on('main-view:cover', (e, on: unknown) => {

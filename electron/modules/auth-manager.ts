@@ -1,7 +1,7 @@
 import { pageMayHaveSignIn, senderMayHaveSignIn } from './site-guard';
 import Store from './settings-store';
 import * as logger from './logger';
-import { ipcMain, BrowserWindow, webContents, safeStorage, session } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
+import { ipcMain, BrowserWindow, webContents, safeStorage, session, powerMonitor } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
 import os from 'node:os'; // Import os module for hostname
 import { v4 as uuidv4 } from 'uuid';
 import { connectToServer, disconnectFromServer } from './server-connection'; // Import connection functions
@@ -14,6 +14,7 @@ import {
 } from './config-manager';
 import { updateTrayMenu } from './tray-manager';
 import { getSecureClientId } from './secure-client-id-manager';
+import { LoginKeeper, readRenewal, type LoginUser } from './login-keeper';
 
 const MODULE_NAME = 'AuthManager';
 import { SERVER_API_URL } from './server-config';
@@ -111,8 +112,7 @@ function secureGetRefreshToken(): string | null {
                     message: decryptError?.message || 'Unknown error',
                     stack: decryptError?.stack || 'No stack trace',
                     storedType: typeof stored,
-                    isBuffer: Buffer.isBuffer(stored),
-                    storedValue: stored
+                    isBuffer: Buffer.isBuffer(stored)
                 });
                 store.delete('refreshToken');
                 return null;
@@ -135,6 +135,15 @@ let loggedInUser: { userId: string; username: string; rsiHandle: string | null; 
 let guestToken: string | null = null; // In-memory storage for guest token
 // Track if user has an active authenticated session (not just stored tokens)
 let hasActiveSession: boolean = false;
+/** The login was refused by the server, not ended by the player: say so until they sign in or choose to be a guest. */
+let loginLost = store.get('loginLost') === true;
+function setLoginLost(on: boolean): void {
+  loginLost = on;
+  if (on) store.set('loginLost', true);
+  else store.delete('loginLost');
+}
+/** The refresh token as last stored or read (undefined = not read yet), so a storage hiccup cannot sign the player out. */
+let refreshInMemory: string | null | undefined;
 
 // Exported function to set guest token
 export function setGuestToken(token: string): void {
@@ -162,24 +171,28 @@ async function storeTokensAndUser(
 ): Promise<void> {
     accessToken = access;
     loggedInUser = user;
+    refreshInMemory = refresh;
+    setLoginLost(false);
     try {
         secureStoreRefreshToken(refresh);
         logger.info(MODULE_NAME, 'Access and Refresh tokens stored. User profile updated.');
     } catch (error) {
-        logger.error(MODULE_NAME, 'Failed to store refresh token:', error);
-        accessToken = null; // Clear access token if refresh token storage fails
-        loggedInUser = null;
+        logger.error(MODULE_NAME, 'Failed to store refresh token; signed in until the app closes:', error);
     }
+    keeper.plan();
 }
 
 export function getRefreshTokenFromStore(): string | null {
-    return secureGetRefreshToken();
+    if (refreshInMemory === undefined) refreshInMemory = secureGetRefreshToken();
+    return refreshInMemory;
 }
 
 async function clearAllTokensAndUser(): Promise<void> {
     accessToken = null;
     loggedInUser = null;
     guestToken = null;
+    refreshInMemory = null;
+    keeper.stop();
     try {
         store.delete('refreshToken');
         logger.info(MODULE_NAME, 'All tokens and user data cleared.');
@@ -406,7 +419,6 @@ function broadcastAuthStatusChange(): void {
   const status = getAuthStatus();
   logger.info(MODULE_NAME, `Broadcasting auth status change: isAuthenticated=${status.isAuthenticated}`);
   const currentAccessToken = getAccessToken();
-  const currentRefreshToken = getRefreshTokenFromStore(); // Get refresh token for webviews
   const currentUser = getLoggedInUser();
 
   BrowserWindow.getAllWindows().forEach(window => {
@@ -421,7 +433,7 @@ function broadcastAuthStatusChange(): void {
             // Send both tokens and user profile
             wc.send('auth-tokens-updated', {
               accessToken: currentAccessToken,
-              refreshToken: currentRefreshToken,
+              refreshToken: null, // the app alone renews the login
               user: currentUser
             });
           }
@@ -439,7 +451,7 @@ function broadcastAuthStatusChange(): void {
         logger.info(MODULE_NAME, `Sending auth-tokens-updated to WebContentsView (ID: ${wc.id}) due to auth status change.`);
         wc.send('auth-tokens-updated', {
           accessToken: currentAccessToken,
-          refreshToken: currentRefreshToken,
+          refreshToken: null, // the app alone renews the login
           user: currentUser
         });
       } catch (error) {
@@ -474,7 +486,7 @@ export function getGuestToken(): string | null {
     return guestToken;
 }
 
-export function getAuthStatus(): { isAuthenticated: boolean; username: string | null; userId: string | null } {
+export function getAuthStatus(): { isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean } {
     // Consider user authenticated if they have an active session
     // This handles cases where server is offline but user has valid refresh token
     const isAuthenticated = hasActiveSession && !!loggedInUser;
@@ -483,6 +495,7 @@ export function getAuthStatus(): { isAuthenticated: boolean; username: string | 
         isAuthenticated,
         username: loggedInUser?.username ?? null,
         userId: loggedInUser?.userId ?? null,
+        loginLost: loginLost && !isAuthenticated,
     };
 }
 
@@ -490,13 +503,13 @@ export function getLoggedInUser(): typeof loggedInUser {
     return loggedInUser;
 }
 
-export function getCurrentAuthTokens(): { accessToken?: string; refreshToken?: string; user?: typeof loggedInUser } | null {
+/** For windows and the website. The refresh token is never part of it: only this module renews the login. */
+export function getCurrentAuthTokens(): { accessToken?: string; refreshToken?: undefined; user?: typeof loggedInUser } | null {
     if (!accessToken) {
         return null;
     }
     return {
         accessToken: accessToken || undefined,
-        refreshToken: getRefreshToken() || undefined,
         user: loggedInUser || undefined
     };
 }
@@ -504,7 +517,7 @@ export function getCurrentAuthTokens(): { accessToken?: string; refreshToken?: s
 export async function login(identifier: string, password: string): Promise<{ success: boolean; error?: string }> {
     const hostname = os.hostname();
     const currentClientId = await getPersistedClientIdSecure();
-    logger.info(MODULE_NAME, `Attempting login for identifier: ${identifier} from hostname: ${hostname}, clientId: ${currentClientId}`);
+    logger.info(MODULE_NAME, 'Attempting login.');
     
     // Add small delay to ensure all modules are properly initialized
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -591,6 +604,7 @@ export async function login(identifier: string, password: string): Promise<{ suc
 export async function logout(): Promise<boolean> {
     logger.info(MODULE_NAME, 'Attempting logout.');
     const currentRefreshToken = getRefreshTokenFromStore();
+    setLoginLost(false);
     
     // Use comprehensive auth clearing instead of just clearAllTokensAndUser
     await clearAllAuthDataComprehensive();
@@ -630,127 +644,41 @@ export async function logout(): Promise<boolean> {
     return true;
 }
 
-type RefreshedUser = { userId: string; username: string; rsiHandle: string | null; rsiMoniker: string | null; avatar: string | null; roles: string[] };
-let refreshInFlight: Promise<RefreshedUser | null> | null = null;
+const keeper: LoginKeeper = new LoginKeeper({
+    accessToken: () => accessToken,
+    refreshToken: () => getRefreshTokenFromStore(),
+    request: async (token) => readRenewal(await fetch(`${SERVER_API_URL}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'User-Agent': getDetailedUserAgent() },
+        body: JSON.stringify({ refreshToken: token }),
+        // A server that accepts the connection but never answers must not stall every reconnect.
+        signal: AbortSignal.timeout(15000),
+    })),
+    renewed: async (r) => {
+        const same = hasActiveSession && loggedInUser?.userId === r.user.userId;
+        await storeTokensAndUser(r.access, r.refresh, r.user);
+        guestToken = null;
+        hasActiveSession = true; // also when the server was away at start
+        logger.info(MODULE_NAME, 'Login renewed');
+        // The same player with a new token is no news for the windows, only for what holds a token.
+        if (same) ipcMain.emit('auth-status-changed-internal');
+        else broadcastAuthStatusChange();
+    },
+    lost: async () => {
+        await clearAllTokensAndUser();
+        setLoginLost(true);
+        broadcastAuthStatusChange();
+    },
+    log: (level, msg) => logger[level](MODULE_NAME, msg),
+});
 
-/**
- * Exchange the refresh token for a new access token. Single-flight: concurrent callers (socket
- * reconnect, embedded web views, IPC) share one request instead of racing each other.
- */
-export function refreshToken(): Promise<RefreshedUser | null> {
-    if (!refreshInFlight) {
-        refreshInFlight = doRefreshToken().finally(() => {
-            refreshInFlight = null;
-        });
-    }
-    return refreshInFlight;
+/** Renew the login now (the server refused the token we had, or there is none yet). Null when that did not work. */
+export async function refreshToken(): Promise<LoginUser | null> {
+    return (await keeper.renew()) === 'ok' ? loggedInUser : null;
 }
 
-async function doRefreshToken(): Promise<RefreshedUser | null> {
-     logger.info(MODULE_NAME, 'Attempting token refresh.');
-     const currentRefreshToken = getRefreshTokenFromStore();
-     if (!currentRefreshToken) {
-         logger.warn(MODULE_NAME, 'No refresh token available for refresh attempt.');
-         await clearAllTokensAndUser();
-         return null;
-     }
-
-     try {
-         const response = await fetch(`${SERVER_API_URL}/api/auth/refresh`, {
-             method: 'POST',
-             headers: {
-                 'Content-Type': 'application/json',
-                 'User-Agent': getDetailedUserAgent(),
-             },
-             body: JSON.stringify({ refreshToken: currentRefreshToken }),
-             // A server that accepts the connection but never answers must not stall every reconnect.
-             signal: AbortSignal.timeout(15000),
-         });
-
-         if (!response.ok) {
-             const errorData = await response.json().catch(() => ({ message: 'Refresh failed with status: ' + response.status }));
-             logger.error(MODULE_NAME, `Token refresh API request failed (${response.status}):`, errorData.message || response.statusText);
-             
-             // Only clear tokens for auth errors (401, 403), not server errors (500+)
-             if (response.status === 401 || response.status === 403) {
-                 logger.info(MODULE_NAME, 'Auth error - clearing tokens');
-                 await clearAllTokensAndUser();
-                 broadcastAuthStatusChange(); // Broadcast after clearing tokens on failed refresh
-             } else {
-                 logger.warn(MODULE_NAME, `Server error ${response.status} - preserving tokens`);
-                 // Don't clear tokens for server errors - user remains logged in
-             }
-             return null;
-         }
-
-         const data = await response.json();
-         logger.info(MODULE_NAME, 'Received token refresh response data with the following structure:');
-         logger.info(MODULE_NAME, `- access_token: ${data.access_token ? 'present' : 'missing'}`);
-         logger.info(MODULE_NAME, `- refresh_token: ${data.refresh_token ? 'present' : 'missing'}`);
-         logger.info(MODULE_NAME, `- user object: ${data.user ? 'present' : 'missing'}`);
-         if (data.user) {
-             logger.info(MODULE_NAME, `- user.id: ${data.user.id || 'missing'}`);
-             logger.info(MODULE_NAME, `- user.username: ${data.user.username || 'missing'}`);
-             logger.info(MODULE_NAME, `- user.rsiHandle: ${data.user.rsiHandle || 'null'}`);
-             logger.info(MODULE_NAME, `- user.rsiMoniker: ${data.user.rsiMoniker || 'null'}`);
-             logger.info(MODULE_NAME, `- user.avatar: ${data.user.avatar ? 'present' : 'null'}`);
-             logger.info(MODULE_NAME, `- user.roles: [${data.user.roles ? data.user.roles.join(', ') : 'missing'}]`);
-         }
-         
-         // Expecting new access_token, new refresh_token, and full user object from refresh
-         if (data.access_token && data.refresh_token && data.user && data.user.id && data.user.username) {
-             const userProfile = {
-                 userId: data.user.id,
-                 username: data.user.username,
-                 rsiHandle: data.user.rsiHandle || null,
-                 rsiMoniker: data.user.rsiMoniker || null,
-                 avatar: data.user.avatar || null,
-                 roles: data.user.roles || ['user'], // Default to 'user' role if not provided
-             };
-             await storeTokensAndUser(data.access_token, data.refresh_token, userProfile);
-             guestToken = null;
-             logger.info(MODULE_NAME, `Tokens refreshed successfully for ${userProfile.username}`);
-             broadcastAuthStatusChange();
-             // Reconnect WebSocket if it was disconnected due to token expiry
-             // connectToServer(); // Consider if this is always needed or if server-connection handles it
-             return userProfile;
-         } else {
-             logger.error(MODULE_NAME, 'Refresh response missing tokens or user info.');
-             await clearAllTokensAndUser();
-             broadcastAuthStatusChange();
-             return null;
-         }
-
-     } catch (error: any) {
-         // Check if this is a network error (server offline) vs an actual authentication error
-         // Network trouble, timeouts and non-JSON bodies (proxy error pages) are not a verdict on the
-         // refresh token: keep the user signed in and let the caller retry.
-         const isNetworkError = error?.name === 'TimeoutError' ||
-                               error?.name === 'AbortError' ||
-                               error instanceof SyntaxError ||
-                               error.message?.includes('fetch failed') || 
-                               error.message?.includes('ECONNREFUSED') ||
-                               error.message?.includes('ENOTFOUND') ||
-                               error.message?.includes('ETIMEDOUT') ||
-                               error.code === 'ECONNREFUSED' ||
-                               error.code === 'ENOTFOUND' ||
-                               error.code === 'ETIMEDOUT' ||
-                               error.code === 'ENETUNREACH';
-                               
-         if (isNetworkError) {
-             logger.warn(MODULE_NAME, 'Network error during token refresh (server may be offline):', error.message);
-             // Don't clear tokens on network errors - user remains logged in
-             // Return null to indicate refresh failed, but tokens are preserved
-             return null;
-         } else {
-             logger.error(MODULE_NAME, 'Error during token refresh API call:', error);
-             // Only clear tokens for non-network errors
-             await clearAllTokensAndUser();
-             broadcastAuthStatusChange();
-             return null;
-         }
-     }
-}
+/** An access token that will not run out on the way; renews first when needed. Null when signed out or out of reach. */
+export const getFreshAccessToken = (waitMs?: number): Promise<string | null> => keeper.fresh(waitMs);
 
 export async function requestAndStoreGuestToken(): Promise<boolean> {
     const currentClientId = await getPersistedClientIdSecure();
@@ -796,6 +724,7 @@ export async function setGuestMode(): Promise<void> {
   
   // Clear all auth data to ensure clean guest mode state
   await clearAllAuthDataComprehensive();
+  setLoginLost(false); // the player chose this
   
   // NOTE: Do NOT set guestModePreference(true) - this is temporary guest mode
   setHasShownInitialLogin(true);
@@ -823,6 +752,9 @@ export async function setGuestModeAndRemember(): Promise<void> {
 // --- IPC Handlers ---
 
 export function registerAuthIpcHandlers(): void {
+    // The PC woke up: the token may have run out meanwhile.
+    powerMonitor.on('resume', () => keeper.plan());
+
     ipcMain.handle('auth:login', async (_event, identifier, password) => {
         try {
             return await login(identifier, password);
@@ -841,6 +773,12 @@ export function registerAuthIpcHandlers(): void {
         return await logout();
     });
 
+    /** "Later" on the signed-out notice. */
+    ipcMain.handle('auth:dismiss-lost', () => {
+        setLoginLost(false);
+        broadcastAuthStatusChange();
+    });
+
     ipcMain.handle('auth:getStatus', () => {
         return getAuthStatus();
     });
@@ -854,7 +792,7 @@ export function registerAuthIpcHandlers(): void {
         if (!senderMayHaveSignIn(event)) return { accessToken: null, refreshToken: null };
         return {
             accessToken: getAccessToken(),
-            refreshToken: getRefreshTokenFromStore()
+            refreshToken: null
         };
     });
 
@@ -901,10 +839,8 @@ export function registerAuthIpcHandlers(): void {
     ipcMain.on('webview-ready-for-token', (event) => {
       if (!senderMayHaveSignIn(event)) return;
       const accessToken = getAccessToken();
-      const refreshToken = getRefreshTokenFromStore();
       const user = getLoggedInUser();
-      logger.info(MODULE_NAME, `Webview ready. Sending tokens (Access: ${!!accessToken}, Refresh: ${!!refreshToken}) and user to webview (ID: ${event.sender.id})`);
-      event.sender.send('auth-tokens-updated', { accessToken, refreshToken, user }); // Use the same event 'auth-tokens-updated'
+      event.sender.send('auth-tokens-updated', { accessToken, refreshToken: null, user }); // Use the same event 'auth-tokens-updated'
     });
 }
 
@@ -970,13 +906,10 @@ export async function initializeAuth(): Promise<boolean> {
             connectionReady = true;
         } else {
             // Check if we still have tokens (network error case)
-            const currentRefreshToken = getRefreshTokenFromStore();
-            const currentUser = getLoggedInUser();
-            
-            if (currentRefreshToken && currentUser) {
+            if (getRefreshTokenFromStore()) {
                 // Network error - maintain logged-in state
-                logger.info(MODULE_NAME, `Token refresh failed but user ${currentUser.username} remains logged in (server may be offline)`);
-                hasActiveSession = true; // Maintain active session
+                logger.info(MODULE_NAME, 'Login not renewed yet, but still signed in (server may be offline)');
+                hasActiveSession = !!loggedInUser; // the first renewal that works completes it
                 connectionReady = false; // Can't connect to server right now
                 // Don't request guest token - keep user logged in
             } else {
