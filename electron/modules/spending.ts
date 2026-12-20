@@ -35,8 +35,10 @@ export function getSpending(now = new Date()): { summary: SpendingSummary; recen
     .map((e) => ({ id: e.id, timestamp: e.timestamp, amount: Number((e.eventData as any)?.amount) || 0 }));
   const contracts: ContractDone[] = db.getEventsOfType('mission_complete').filter(mine)
     .map((e) => ({ timestamp: e.timestamp, name: e.missionName || undefined }));
+  // Insurance claims (vl-tele2's hangar rows): money only when the wallet dropped right after one.
+  const claims = db.getEventsOfType('hangar').filter(mine).filter((e) => (e.eventData as any)?.action === 'insurance_claim').map((e) => ({ timestamp: e.timestamp }));
   const wallet = getWalletHistory()?.get() ?? null;
-  const summary = summarizeSpending(purchases, now, { sales, transfers, contracts, wallet });
+  const summary = summarizeSpending(purchases, now, { sales, transfers, contracts, claims, wallet });
   // Cargo trades the wallet confirmed lose their "not confirmed" on the row.
   const ok = new Set(summary.confirmedIds);
   const recent = [...shop, ...db.getEventsOfType('funds_transfer').filter(mine)]

@@ -136,7 +136,7 @@ test('income: wallet increases are exact income; the reason is a guess (contract
     now,
     {
       wallet: { since: at(60 * 24 * 3), changes: [{ t: at(30), delta: -2000 }, { t: at(20), delta: 15000 }, { t: at(10), delta: 4000 }] },
-      contracts: [{ timestamp: at(21), name: 'Test Delivery' }],
+      contracts: [{ timestamp: at(20 + 1.5 / 60), name: 'Test Delivery' }], // reward lands ~1.5 s after the contract ends
     },
   );
   assert.deepEqual([s.income.today, s.income.count], [19000, 2]);
@@ -216,6 +216,19 @@ test('money out the log does not explain: wallet decreases beyond logged spendin
 test('a contract reward is attributed once: a second increase after the same contract has no reason', () => {
   const now = new Date(2026, 11, 19, 12);
   const at = (minAgo: number) => new Date(now.getTime() - minAgo * 60_000).toISOString();
-  const s = summarizeSpending([], now, { contracts: [{ timestamp: at(10), name: 'Test Delivery' }], wallet: { since: at(60), changes: [{ t: at(9.5), delta: 15000 }, { t: at(8), delta: 3000 }] } });
-  assert.deepEqual(s.topEarnings.map((e) => [e.amount, !!e.likely]), [[15000, true], [3000, false]]);
+  const s = summarizeSpending([], now, { contracts: [{ timestamp: at(10), name: 'Test Delivery' }], wallet: { since: at(60), changes: [{ t: at(10 - 2 / 60), delta: 15000 }, { t: at(10 - 5 / 60), delta: 3000 }, { t: at(8), delta: 700 }] } });
+  assert.deepEqual(s.topEarnings.map((e) => [e.amount, !!e.likely]), [[15000, true], [3000, false], [700, false]]);
+  // too long after the contract: not its reward
+  const late = summarizeSpending([], now, { contracts: [{ timestamp: at(10), name: 'Test Delivery' }], wallet: { since: at(60), changes: [{ t: at(9), delta: 15000 }] } });
+  assert.equal(late.topEarnings[0].likely, undefined);
+});
+
+test('insurance claims cost money only when the wallet dropped right after one', () => {
+  const now = new Date(2026, 11, 19, 12);
+  const at = (minAgo: number) => new Date(now.getTime() - minAgo * 60_000).toISOString();
+  const claims = [{ timestamp: at(40) }, { timestamp: at(30) }, { timestamp: at(20) }];
+  const s = summarizeSpending([], now, { claims, wallet: { since: at(600), changes: [{ t: at(30), delta: -18000 }] } });
+  assert.deepEqual([s.today, s.count], [18000, 1], 'one claim of three moved money');
+  assert.deepEqual(s.topPurchases.map((e) => [e.label, e.amount, !!e.likely]), [['Insurance claim', 18000, true]]);
+  assert.equal(summarizeSpending([], now, { claims }).count, 0, 'no wallet data: a claim is not spending');
 });

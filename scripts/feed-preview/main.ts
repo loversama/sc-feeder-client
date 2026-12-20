@@ -31,7 +31,7 @@ async function spending() {
   const wallet = new URLSearchParams(location.search).get('income') === 'off' ? null : {
     since: at(12),
     changes: [
-      { t: later(contracts[0].timestamp, 20), delta: 62500 }, { t: later(contracts[1].timestamp, 15), delta: 41000 }, { t: later(contracts[2].timestamp, 30), delta: 18750 },
+      { t: later(contracts[0].timestamp, 1.5), delta: 62500 }, { t: later(contracts[1].timestamp, 1.4), delta: 41000 }, { t: later(contracts[2].timestamp, 2), delta: 18750 },
       { t: later(sales[0].timestamp, 4), delta: 186000 }, { t: at(3, 5), delta: 9500 }, { t: at(7), delta: 120000 },
     ],
   };

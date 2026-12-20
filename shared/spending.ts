@@ -32,6 +32,7 @@ export type Transfer = { id: string; timestamp: string; amount: number };
 /** One wallet balance change from the game's telemetry (+ = money in). */
 export type WalletChange = { t: string; delta: number };
 export type ContractDone = { timestamp: string; name?: string };
+export type ClaimFiled = { timestamp: string };
 
 export type SpendGroup = { name: string; total: number; count: number };
 export type PeriodTotals = { today: number; week: number; month: number; all: number; count: number };
@@ -40,7 +41,7 @@ export type MoneyEntry = {
   timestamp: string;
   label: string;
   amount: number;
-  /** Amount known, reason guessed (shown as "likely"). */
+  /** Exact amount from the wallet; the reason matched from a log row a few seconds before ("matched from balance"). */
   likely?: boolean;
   /** Not confirmed by the wallet: an estimate, never in the totals. */
   estimate?: boolean;
@@ -81,14 +82,19 @@ export type MoneyData = {
   transfers?: Transfer[];
   wallet?: { since: string | null; changes: WalletChange[] } | null;
   contracts?: ContractDone[];
+  claims?: ClaimFiled[];
 };
 
 const DAY = 86_400_000;
 export const CHART_DAYS = 14;
 /** A wallet change confirms a trade made at most this long before it (kiosk round trip). */
 export const TRADE_MATCH_MS = 3 * 60_000;
-/** A wallet increase this soon after a finished contract is probably its reward. */
-export const REWARD_MATCH_MS = 5 * 60_000;
+/**
+ * A wallet change this soon after a contract completion (mission_complete) or an insurance claim (hangar,
+ * action insurance_claim) is matched to it. On 5.0.205 the reward lands about 1.5 s after <EndMission>.
+ * A claim without a change next to it moved no money (most claims cost nothing) and is not counted.
+ */
+export const REWARD_MATCH_MS = 10_000;
 const TOP = 5;
 
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -158,6 +164,16 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
       : { id: `w_${c.t}`, timestamp: c.t, amount: c.delta, label: 'Money in (reason not in the game data)' });
   }
   const incomeEst: MoneyEntry[] = sales.filter((_, i) => !saleOk.has(i)).map((s) => ({ id: s.id, timestamp: s.timestamp, amount: s.amount, label: `Sold cargo${s.shopName ? ` at ${shopLabel(s.shopName).text}` : ''}`, estimate: true }));
+
+  // Insurance claims: only the ones with a wallet decrease right after them cost money.
+  const claims = (money.claims ?? []).filter((c) => Number.isFinite(ms(c.timestamp))).sort((a, b) => ms(a.timestamp) - ms(b.timestamp));
+  for (const k of claims) {
+    const t0 = ms(k.timestamp);
+    const hit = changes.find((c) => !(c as { used?: boolean }).used && c.delta < 0 && ms(c.t) >= t0 - 2000 && ms(c.t) - t0 <= REWARD_MATCH_MS);
+    if (!hit) continue;
+    (hit as { used?: boolean }).used = true;
+    spent.push({ id: `claim_${k.timestamp}`, timestamp: hit.t, amount: -hit.delta, label: 'Insurance claim', likely: true });
+  }
 
   // Money that left the wallet without a line in Game.log (repairs, fines, claims, ...): per day, what the
   // wallet lost beyond the spending the log explains. Not paired one by one: two purchases between telemetry

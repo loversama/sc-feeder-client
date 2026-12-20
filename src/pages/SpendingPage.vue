@@ -125,14 +125,14 @@ const when = (iso: string) => {
         <section class="panel" data-test="top-earnings">
           <h3>Biggest earnings</h3>
           <div v-for="r in summary.topEarnings" :key="r.id" class="line">
-            <span class="name" :title="r.label">{{ r.label }}</span><em v-if="r.likely" class="tag" title="The amount is exact; the reason is a guess">likely</em><span class="num good">+{{ uec(r.amount) }}</span>
+            <span class="name" :title="r.label">{{ r.label }}</span><em v-if="r.likely" class="tag" title="Exact amount from your wallet, matched to the contract that ended seconds before">from balance</em><span class="num good">+{{ uec(r.amount) }}</span>
           </div>
           <p v-if="!summary.topEarnings.length" class="none">{{ tracking ? 'No income seen yet.' : 'Unknown until telemetry is on.' }}</p>
         </section>
         <section class="panel" data-test="top-purchases">
           <h3>Biggest purchases</h3>
           <div v-for="r in summary.topPurchases" :key="r.id" class="line">
-            <span class="name" :title="r.label">{{ r.label }}</span><span class="num">−{{ uec(r.amount) }}</span>
+            <span class="name" :title="r.label">{{ r.label }}</span><em v-if="r.likely" class="tag" title="Exact amount from your wallet, matched to the claim filed seconds before">from balance</em><span class="num">−{{ uec(r.amount) }}</span>
           </div>
           <p v-if="!summary.topPurchases.length" class="none">No purchases yet.</p>
         </section>
@@ -151,7 +151,7 @@ const when = (iso: string) => {
         <button v-if="recent.length > shown" class="link more" @click="shown += PAGE">Show more</button>
       </section>
       <p class="note">
-        Spending is counted from your Game.log, income from the wallet balance in the game's telemetry: amounts are exact, a reason marked "likely" is a guess.
+        Spending is counted from your Game.log, income from the wallet balance in the game's telemetry. Amounts marked "from balance" are exact wallet changes matched to the contract or claim seconds before them.
         <template v-if="hasEstimates">Cargo trades the game did not confirm are estimates and are not counted.</template>
         Only you can see this, unless you share spending in Settings.
       </p>
