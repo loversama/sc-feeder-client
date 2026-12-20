@@ -10,12 +10,10 @@
  */
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { resolveOverlay } from '../../../shared/overlay/overlay-resolve';
-import { shipLabel } from '../../../shared/overlay/overlay-format';
 import { isCollapsed, overlayCard, planFit, visibleSections, type FitPlan, type OrgSeenMap, type OverlaySectionState } from '../../../shared/overlay/overlay-sections';
 import MemberRow from './MemberRow.vue';
 import type { PartyOverlayState } from './types';
-import ShipDial from './ShipDial.vue';
-
+import ShipHead from './ShipHead.vue';
 
 const props = defineProps<{ state: PartyOverlayState }>();
 
@@ -66,8 +64,6 @@ watch(() => [sections.value, props.state.maxHeight, props.state.compact, card.va
 
 const compact = computed(() => props.state.compact || plan.value.compact);
 const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.length);
-const dialSize = computed(() => (compact.value ? 40 : 64));
-const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n)}%`);
 </script>
 
 <template>
@@ -89,21 +85,7 @@ const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n)}%`);
     <div v-else class="list">
       <template v-for="row in sec.rows" :key="row.key">
         <section v-if="row.kind === 'ship'" class="ship" :class="{ collapsed: !row.expanded }">
-          <div class="ship-head">
-            <ShipDial :class-name="row.ship.className" :faces="row.ship.faces" :shields="row.ship.shields" :hull="row.ship.hull" :size="dialSize" />
-            <div class="ship-info">
-              <div class="ship-name">
-                <span class="model">{{ shipLabel(row.ship.className).model }}</span>
-                <span class="maker">{{ shipLabel(row.ship.className).maker }}</span>
-                <span class="crew-count">{{ row.crew.length }} crew</span>
-              </div>
-              <div class="ship-stats">
-                <span><b>Hull</b> <em :class="{ bad: row.ship.hull !== null && row.ship.hull < 25 }">{{ pct(row.ship.hull) }}</em></span>
-                <span><b>Shld</b> <em :class="{ bad: row.ship.shields !== null && row.ship.shields <= 0 }">{{ pct(row.ship.shields) }}</em></span>
-              </div>
-              <div v-if="!row.expanded" class="crew-inline">{{ row.crew.map((m) => m.name).join(' · ') }}</div>
-            </div>
-          </div>
+          <ShipHead :ship="row.ship" :crew="row.crew.length" :names="row.expanded ? '' : row.crew.map((m) => m.name).join(' · ')" :compact="compact" />
           <div v-if="row.expanded" class="crew">
             <MemberRow v-for="m in row.crew" :key="m.userId" :member="m" :compact="compact" :self="m.userId === sec.selfId" nested />
           </div>
@@ -133,10 +115,7 @@ const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n)}%`);
   border-top: 2px solid rgb(132, 132, 252);
 }
 .label,
-.count,
-.ship-stats b,
-.maker,
-.crew-count {
+.count {
   font-size: 9.5px;
   font-weight: 700;
   letter-spacing: 0.16em;
@@ -225,72 +204,6 @@ const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n)}%`);
 .ship {
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(11, 11, 14, 0.9);
-}
-.ship-head {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  padding: 6px 10px 6px 6px;
-}
-.compact .ship-head {
-  padding: 3px 8px 3px 4px;
-  gap: 8px;
-}
-.ship-info {
-  flex: 1;
-  min-width: 0;
-}
-.ship-name {
-  display: flex;
-  align-items: baseline;
-  gap: 6px;
-}
-.model {
-  font-size: 13px;
-  font-weight: 700;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.maker {
-  color: #6c6c7a;
-}
-.crew-count {
-  margin-left: auto;
-  color: #a1a1ae;
-  white-space: nowrap;
-}
-.ship-stats {
-  display: flex;
-  gap: 10px;
-  margin-top: 3px;
-}
-.ship-stats span {
-  white-space: nowrap;
-}
-.ship-stats b {
-  color: #6c6c7a;
-  margin-right: 2px;
-}
-.ship-stats em {
-  font-style: normal;
-  font-size: 12px;
-  font-weight: 600;
-  color: #ececf1;
-}
-.ship-stats em.bad {
-  color: #f87171;
-}
-.compact .ship-stats {
-  margin-top: 1px;
-}
-.crew-inline {
-  margin-top: 3px;
-  font-size: 11px;
-  color: #a1a1ae;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 .crew {
   display: flex;
