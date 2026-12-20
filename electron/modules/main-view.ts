@@ -281,10 +281,12 @@ const siteRefreshCookies = async () => {
 async function dropOurRefreshCookie(): Promise<void> {
   const me = siteLogin.user();
   if (!me) return;
+  let dropped = 0;
   for (const c of await siteRefreshCookies()) {
     if (ownerOf(c.value) !== me) continue;
-    await session.fromPartition(PARTITION).cookies.remove(`${c.secure ? 'https' : 'http'}://${c.domain?.replace(/^\./, '')}${c.path ?? '/'}`, c.name).catch(() => {});
+    await session.fromPartition(PARTITION).cookies.remove(`${c.secure ? 'https' : 'http'}://${c.domain?.replace(/^\./, '')}${c.path ?? '/'}`, c.name).then(() => dropped++, () => {});
   }
+  if (dropped) logger.info(MODULE_NAME, `Removed ${dropped} old sign-in cookie(s) from the website view`);
 }
 
 async function setCookies(): Promise<void> {

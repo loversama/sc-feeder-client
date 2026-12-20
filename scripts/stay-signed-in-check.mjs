@@ -86,7 +86,12 @@ const attach = async (re, { net = false } = {}) => {
     if (d.method === 'Network.loadingFinished') req(p.requestId).done = true;
     if (d.method === 'Network.loadingFailed') Object.assign(req(p.requestId), { error: p.errorText, canceled: !!p.canceled, blocked: p.blockedReason });
   });
-  const send = (method, params = {}) => new Promise((r) => (waiting.set(++id, r), ws.send(JSON.stringify({ id, method, params }))));
+  const send = (method, params = {}) => new Promise((r, no) => {
+    const n = ++id;
+    const t = setTimeout(() => (waiting.delete(n), no(new Error(`no answer to ${method}`))), 45_000);
+    waiting.set(n, (v) => (clearTimeout(t), r(v)));
+    ws.send(JSON.stringify({ id: n, method, params }));
+  });
   const run = async (expression) => {
     const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true });
     if (r?.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'page error');
@@ -98,6 +103,8 @@ const attach = async (re, { net = false } = {}) => {
 const FEED = /dist\/index\.html/, MAIN = /web-content\.html/, SITE = /localhost:3001/;
 const NUXT = `document.querySelector('#__nuxt')?.__vue_app__`;
 const STORE = `${NUXT}?.config?.globalProperties?.$pinia?.state?.value?.auth`;
+/** On the Map page the sign-in prompt is in the People tab: open it. */
+const PEOPLE_TAB = `(() => { const t = [...document.querySelectorAll('[role=tab], button')].find((e) => /^People\\b|^People\\d*$/.test(e.textContent.trim())); t?.click(); return !!t; })()`;
 const API_CALL = `(${NUXT}.config.globalProperties.$apiFetch ?? ${NUXT}.$nuxt.$apiFetch)`;
 
 /**
@@ -138,6 +145,8 @@ async function pages(label, main, site) {
     await until(`${section} loaded`, () => site.run(`location.pathname.startsWith('${want}') && document.readyState === 'complete' && !!${NUXT}`), 60_000).catch(() => null);
     const signedIn = await until(`${label} ${section} signed in`, () => site.run(`(${STORE})?.user?.username === ${JSON.stringify(user.username)}`), 30_000).catch(() => false);
     await sleep(section === 'map' ? 4000 : 1500); // let the page make its calls
+    if (section === 'map' && !(await until('People tab', () => site.run(PEOPLE_TAB), 20_000).catch(() => false))) console.log(`  note: ${label}: the Map page's People tab was not found, so its sign-in prompt was not looked at`);
+    if (section === 'map') await sleep(1500);
     const page = await site.run(`({ path: location.pathname, text: document.body.innerText })`);
     const prompt = /\bLog ?in\b|\bSign ?in\b/i.test(page.text) || page.path.startsWith('/login');
     const me = await site.run(`${API_CALL}('/auth/profile').then((p) => p?.username ?? p?.user?.username ?? null, (e) => 'error ' + (e?.status ?? e?.response?.status ?? e))`);
@@ -168,7 +177,7 @@ async function noRefreshHeld(label, feed, site) {
   // The live connection (/socket.io/) is signed in by the app on the way out with its current token (site-login.ts):
   // that one is expected, and not visible here anyway. Every other request must go without the cookie.
   const sent = all.filter((r) => r.sentRefreshCookie && !r.url?.includes('/socket.io/'));
-  check(`${label}: the website never sent a refresh_token cookie`, !sent.length, sent.map((r) => where(r.url)).join(', '));
+  check(`${label}: the website never sent a refresh_token cookie`, !sent.length, `${sent.length} requests, e.g. ${[...new Set(sent.map((r) => where(r.url)))].slice(0, 3).join(', ')}`);
   const renewals = all.filter((r) => /\/api\/auth\/refresh$/.test(where(r.url)));
   check(`${label}: the website never renewed with the server itself`, !renewals.length, renewals.length);
   check(`${label}: no request was refused`, !all.some((r) => r.status === 401), all.filter((r) => r.status === 401).map((r) => where(r.url)).join(', '));
@@ -179,6 +188,8 @@ async function noRefreshHeld(label, feed, site) {
 const serverLog = () => (process.env.SERVER_LOG ? fs.readFileSync(process.env.SERVER_LOG, 'utf8') : '');
 const liveSince = (from) => (serverLog().slice(from).match(/FRONTEND connection SUCCESS - User authenticated/g) ?? []).length;
 /** Live connections of the website the server refused (it names the reason, never the token beyond 10 characters). */
+/** Renewals the server got from the website view (a browser user agent) rather than from the app itself. */
+const siteRenewals = (from) => (serverLog().slice(from).match(/API Call: POST \/api\/auth\/refresh[^\n]*User-Agent: Mozilla[^\n]*/g) ?? []).length;
 const refusedSockets = (from) => (serverLog().slice(from).match(/\[WsGuard\] Token verification failed[^\n]*/g) ?? []).map((l) => l.replace(/\x1b\[[0-9;]*m/g, ''));
 const preloadErrors = () => (log.match(/Preload \S+ failed: .*/g) ?? []);
 
@@ -196,8 +207,10 @@ await noRefreshHeld('first open', feed, site);
 check('first open: the website view preload loaded', !preloadErrors().length, preloadErrors().join(' | '));
 
 // 2. What an earlier version left behind: the player's own refresh token as a cookie of the website view.
-const set = await site.send('Network.setCookie', { name: 'refresh_token', value: oldCookie, domain: 'localhost', path: '/', httpOnly: false });
-check('the old refresh_token cookie is put back for the next run', set?.success === true);
+// Like the old app wrote it: a 7-day cookie, so it outlives a restart unless the app removes it.
+const set = await site.send('Network.setCookie', { name: 'refresh_token', value: oldCookie, domain: 'localhost', path: '/', httpOnly: false, expires: Date.now() / 1000 + 7 * 24 * 3600 });
+const seeded = ((await site.send('Network.getAllCookies'))?.cookies ?? []).some((c) => c.name === 'refresh_token' && !c.session);
+check('the old refresh_token cookie is put back for the next run, as a lasting cookie', set?.success === true && seeded);
 await quit();
 
 // 3. Restart: the cookie goes before the website asks for anything, and the pages are signed in.
@@ -205,6 +218,8 @@ const logFrom = serverLog().length;
 await start();
 await until('signed in again', async () => (await (await attach(FEED)).run(`window.logMonitorApi.authGetStatus()`)).isAuthenticated);
 check('after a restart the app is signed in', true);
+await until('the app removes the old cookie', () => /Removed 1 old sign-in cookie/.test(log), 30_000).catch(() => null);
+check('after restart: the app removed the old refresh_token cookie', /Removed 1 old sign-in cookie/.test(log));
 feed = await attach(FEED);
 await feed.run(`window.voidlogTelemetry.open(null)`);
 main = await attach(MAIN);
@@ -220,6 +235,7 @@ await pages('after two token lives', main, site);
 await noRefreshHeld('after two token lives', feed, site);
 if (process.env.SERVER_LOG) {
   check(`the website's live connection is signed in`, liveSince(logFrom) > 0);
+  check('the server got no renewal from the website view since the restart (its log)', siteRenewals(logFrom) === 0, siteRenewals(logFrom));
   const refused = refusedSockets(logFrom);
   console.log(`  note: live connections the server refused since the restart: ${refused.length}${refused.length ? ` (${[...new Set(refused)].join(' | ')})` : ''}`);
 }
@@ -231,6 +247,21 @@ if (process.env.END_LOGINS) {
   if (process.env.SHOT) fs.writeFileSync(process.env.SHOT, Buffer.from((await feed.send('Page.captureScreenshot')).data, 'base64'));
   check('a login the server has ended is said out loud', /You're signed out/.test(await feed.run(`document.body.innerText`)));
 }
+
+// 6. Signed out, the Map page does show its sign-in prompt: the prompt check above can see one.
+if (!process.env.END_LOGINS) await Promise.race([feed.run(`window.logMonitorApi.authLogout()`).catch(() => null), sleep(8000)]);
+await sleep(1500);
+main = await attach(MAIN);
+await main.run(`window.voidlogMainView.open('map')`);
+site = await attach(SITE);
+await sleep(1000);
+await until('map loaded signed out', () => site.run(`location.pathname.startsWith('/map') && document.readyState === 'complete'`), 60_000).catch(() => null);
+await until('People tab', () => site.run(PEOPLE_TAB), 20_000).catch(() => false);
+await sleep(1000);
+const shown = await until('the prompt', () => site.run(`/\\bLog ?in\\b|\\bSign ?in\\b/i.test(document.body.innerText)`), 20_000).catch(() => false);
+const after = await site.run(`({ path: location.pathname, user: (${STORE})?.user?.username ?? null, token: !!(${STORE})?.accessToken, text: document.body.innerText.replace(/\\s+/g, ' ').slice(0, 300) })`).catch((e) => String(e));
+const appNow = await feed.run(`window.logMonitorApi.authGetStatus()`).catch((e) => String(e));
+check('signed out: the Map page shows its sign-in prompt (so the prompt check works)', shown === true, JSON.stringify({ after, app: appNow }));
 await quit();
 if (process.env.KEEP_LOG) console.log(`app log: ${keepLog()}`);
 fs.rmSync(dir, { recursive: true, force: true });
