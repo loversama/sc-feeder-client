@@ -18,7 +18,6 @@ interface DefinitionsData {
   npcs?: Record<string, string>;
   locations?: Record<string, any>;
   npcNamePatterns?: Array<{ regex: string; template: string; }>;
-  contracts?: Record<string, string>; // contractDefinitionId → display title
 }
 
 interface ServerDefinitionsResponse {
@@ -88,7 +87,7 @@ function updateDefinitionsCache(): void {
         for (const [key, value] of Object.entries(items)) {
           if (key !== '_patterns') {
             if (typeof value === 'string') {
-              // Direct string mapping (ships, weapons, objects, npcs, contracts)
+              // Direct string mapping (ships, weapons, objects, npcs)
               definitionsMap.set(key, value);
             } else if (value && typeof value === 'object' && (value as any).friendlyName) {
               // Location object with friendlyName property
@@ -277,32 +276,6 @@ async function fetchDefinitions(
     return data;
   } catch (error) {
     logger.error('[DefinitionsService] Network or parsing error fetching definitions:', error);
-    return null;
-  }
-}
-
-/**
- * Fetches contract definitions from the server.
- */
-async function fetchContractDefinitions(serverBaseUrl: string): Promise<Record<string, string> | null> {
-  try {
-    const url = `${serverBaseUrl}/api/contracts/definitions`;
-    logger.info('DefinitionsService', `Fetching contract definitions from: ${url}`);
-
-    const response = await fetch(url, {
-      headers: { 'User-Agent': getDetailedUserAgent() },
-    });
-
-    if (!response.ok) {
-      logger.warn('DefinitionsService', `Failed to fetch contract definitions: ${response.status} ${response.statusText}`);
-      return null;
-    }
-
-    const data = await response.json();
-    logger.success('DefinitionsService', `Successfully fetched ${Object.keys(data).length} contract definitions`);
-    return data;
-  } catch (error) {
-    logger.warn('DefinitionsService', 'Failed to fetch contract definitions:', error);
     return null;
   }
 }
@@ -522,17 +495,6 @@ async function updateAndSaveDefinitions(serverBaseUrl: string): Promise<boolean>
 
         logger.info('[DefinitionsService] Cached definitions object created successfully');
 
-        // Fetch contract definitions separately and merge them
-        try {
-          const contractDefs = await fetchContractDefinitions(serverBaseUrl);
-          if (contractDefs && cachedDefinitions) {
-            cachedDefinitions.definitions.contracts = contractDefs;
-            logger.info('[DefinitionsService] Contract definitions merged successfully');
-          }
-        } catch (error) {
-          logger.warn('[DefinitionsService] Failed to fetch contract definitions (continuing):', error);
-        }
-
         // Update definitions cache (compile patterns, etc.)
         try {
           updateDefinitionsCache();
@@ -628,32 +590,6 @@ function startPeriodicSync(serverBaseUrl: string): void {
     } catch (error) {
       logger.warn('[DefinitionsService] Error during periodic NPC ignore list sync:', error);
     }
-
-    // Also periodically check for contract definitions updates
-    try {
-      logger.info('[DefinitionsService] Periodic contract definitions sync...');
-      const contractDefs = await fetchContractDefinitions(serverBaseUrl);
-      if (contractDefs && cachedDefinitions) {
-        const currentContractCount = Object.keys(cachedDefinitions.definitions.contracts || {}).length;
-        const newContractCount = Object.keys(contractDefs).length;
-
-        if (newContractCount !== currentContractCount) {
-          logger.info(`[DefinitionsService] Contract definitions updated: ${currentContractCount} -> ${newContractCount}`);
-          cachedDefinitions.definitions.contracts = contractDefs;
-          updateDefinitionsCache();
-
-          // Save updated definitions
-          const mockServerResponse = {
-            version: cachedDefinitions.version,
-            timestamp: cachedDefinitions.timestamp,
-            data: cachedDefinitions.definitions
-          };
-          await saveDefinitions(mockServerResponse);
-        }
-      }
-    } catch (error) {
-      logger.warn('[DefinitionsService] Error during periodic contract definitions sync:', error);
-    }
   }, SYNC_INTERVAL_MS);
   
   logger.info(`[DefinitionsService] Periodic sync started (${SYNC_INTERVAL_MS / 1000}s interval)`);
@@ -685,18 +621,8 @@ export async function initializeDefinitions(serverBaseUrl: string): Promise<void
       cachedDefinitions = await loadCachedDefinitions();
       
       if (cachedDefinitions) {
-        // Try to fetch contract definitions if they're missing from cache
-        if (!cachedDefinitions.definitions.contracts) {
-          try {
-            const contractDefs = await fetchContractDefinitions(serverBaseUrl);
-            if (contractDefs) {
-              cachedDefinitions.definitions.contracts = contractDefs;
-              logger.info('[DefinitionsService] Added contract definitions to cached data');
-            }
-          } catch (error) {
-            logger.warn('[DefinitionsService] Failed to fetch contract definitions for cached data:', error);
-          }
-        }
+        // Saved by versions up to 0.3.25, never used: do not keep it in memory or write it back
+        delete (cachedDefinitions.definitions as { contracts?: unknown }).contracts;
 
         updateDefinitionsCache();
         lastSuccessfulUpdateTimestamp = new Date(cachedDefinitions.lastUpdated);
@@ -778,13 +704,6 @@ export function getDefinitionById(entityId: string): string | undefined {
 }
 
 /**
- * Gets the currently loaded contract definitions.
- */
-export function getContractDefinitions(): Record<string, string> {
-  return cachedDefinitions?.definitions?.contracts || {};
-}
-
-/**
  * Checks if an entity is an NPC based on ignore patterns.
  */
 export function isNpcEntity(entityId: string): boolean {
@@ -820,7 +739,7 @@ export function isNpcEntity(entityId: string): boolean {
 export function resolveEntityName(entityId: string): {
   displayName: string;
   isNpc: boolean;
-  category: 'ship' | 'weapon' | 'object' | 'npc' | 'location' | 'contract' | 'unknown';
+  category: 'ship' | 'weapon' | 'object' | 'npc' | 'location' | 'unknown';
   matchMethod: 'exact' | 'pattern' | 'fallback';
 } {
   if (!entityId) {
@@ -883,7 +802,7 @@ export function resolveEntityName(entityId: string): {
 /**
  * Determines entity category based on ID patterns and definitions structure.
  */
-function determineEntityCategory(entityId: string): 'ship' | 'weapon' | 'object' | 'npc' | 'location' | 'contract' | 'unknown' {
+function determineEntityCategory(entityId: string): 'ship' | 'weapon' | 'object' | 'npc' | 'location' | 'unknown' {
   if (!cachedDefinitions) return 'unknown';
 
   const { definitions } = cachedDefinitions;
@@ -893,7 +812,6 @@ function determineEntityCategory(entityId: string): 'ship' | 'weapon' | 'object'
   if (definitions.objects?.[entityId]) return 'object';
   if (definitions.npcs?.[entityId]) return 'npc';
   if (definitions.locations?.[entityId]) return 'location';
-  if (definitions.contracts?.[entityId]) return 'contract';
 
   return 'unknown';
 }

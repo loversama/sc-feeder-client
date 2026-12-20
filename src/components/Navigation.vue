@@ -577,6 +577,9 @@ const closeMenu = () => {
   z-index: -1;
   -webkit-app-region: drag;
 }
+/* The header's drag strip ends before the window buttons: it comes after them in the document, so where it
+   reached under them it took the clicks on their upper part (see window-bar.css). */
+.nav-draggable.cet-drag-region { width: calc(100% - 142px); }
 
 /* Full Page Menu Overlay */
 .full-menu-overlay {
