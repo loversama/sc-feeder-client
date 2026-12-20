@@ -142,3 +142,4 @@ test/settings-store/.out/
 test/window-places/.out/
 test/feed/.out/
 scripts/feed-preview/.out/
+scripts/settings-shots/.out/
