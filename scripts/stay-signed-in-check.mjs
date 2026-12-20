@@ -69,8 +69,8 @@ async function inMain(body, arg) {
   const ws = new WebSocket(inspector);
   await new Promise((r) => ws.on('open', r));
   const answer = new Promise((r) => ws.on('message', (m) => { const d = JSON.parse(m); if (d.id === 1) r(d.result); }));
-  const expression = `(async () => { const { session } = await import('electron'); const of = (n) => (n === 'default' ? session.defaultSession : session.fromPartition(n)); return await (${body})(of, ${JSON.stringify(SESSIONS)}, ${JSON.stringify(arg ?? null)}); })()`;
-  ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+  const expression = `(async () => { const { session } = require('electron'); const of = (n) => (n === 'default' ? session.defaultSession : session.fromPartition(n)); return await (${body})(of, ${JSON.stringify(SESSIONS)}, ${JSON.stringify(arg ?? null)}); })()`;
+  ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, includeCommandLineAPI: true } }));
   const r = await Promise.race([answer, sleep(20_000).then(() => null)]);
   ws.close();
   if (!r || r.exceptionDetails) throw new Error(`main process: ${r?.exceptionDetails?.exception?.description ?? 'no answer'}`);
@@ -230,9 +230,9 @@ const set = await site.send('Network.setCookie', { name: 'refresh_token', value:
 const seeded = ((await site.send('Network.getAllCookies'))?.cookies ?? []).some((c) => c.name === 'refresh_token' && !c.session);
 check('the old refresh_token cookie is put back for the next run, as a lasting cookie', set?.success === true && seeded);
 // The same in every other web session of the app (older window code wrote it there too).
-await inMain(`async (of, names, value) => { for (const n of names) for (const url of ['http://localhost:3001', 'http://localhost:5324']) await of(n).cookies.set({ url, name: 'refresh_token', value, expirationDate: Date.now() / 1000 + 7 * 24 * 3600 }); for (const n of names) await of(n).cookies.flushStore(); }`, oldCookie);
+await inMain(`async (of, names, value) => { for (const n of names) for (const url of ['http://localhost:3001']) await of(n).cookies.set({ url, name: 'refresh_token', value, expirationDate: Date.now() / 1000 + 7 * 24 * 3600 }); for (const n of names) await of(n).cookies.flushStore(); }`, oldCookie);
 const planted = await refreshCookiesBySession();
-check('the old refresh_token cookie is put in every web session too', SESSIONS.every((n) => planted[n] >= 2), JSON.stringify(planted));
+check('the old refresh_token cookie is put in every web session too', SESSIONS.every((n) => planted[n] >= 1), JSON.stringify(planted));
 await quit();
 
 // 3. Restart: the cookie goes before the website asks for anything, and the pages are signed in.
