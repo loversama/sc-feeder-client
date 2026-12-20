@@ -19,7 +19,7 @@ import { resolveShipOutline } from '../../../shared/telemetry/ship-outline';
 import { faceLabel, shieldFaceColor } from '../../../shared/telemetry/live-model';
 import { topViewUrl } from '../../../shared/overlay/overlay-format';
 
-const FLEETYARDS_ATTRIBUTION = 'Ship image: FleetYards';
+const FLEETYARDS_ATTRIBUTION = 'Ship image: Star Citizen © Cloud Imperium Games';
 
 const props = withDefaults(
   defineProps<{
