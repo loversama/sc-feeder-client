@@ -15,6 +15,7 @@ import { getCurrentLogPath, getTelemetrySettings, setTelemetrySettings, type Tel
 import { getActiveChannelName, getChannelTracker, legacyChannelName } from '../channel-manager';
 import { PARSER_PATTERNS, PARSER_PATTERN_META, getCurrentUsername } from '../log-parser';
 import { sendTelemetry, isServerAuthenticated, connectionEvents } from '../server-connection';
+import { noteShipFromTelemetry } from '../event-processor';
 import { getPersistedClientId } from '../auth-manager';
 import { TelemetryService } from './telemetry-service';
 import { flatten, type TelemetryEvent } from './telemetry-state';
@@ -118,6 +119,9 @@ export function initTelemetry(): void {
     if (status === 'streaming') wallet.markReading();
   });
   service.on('event', (e: TelemetryEvent) => {
+    // The ship of the player's own feed rows (5.0 logs never name it); stays on this PC.
+    if (e.type === 'vehicle_entered') noteShipFromTelemetry(String(e.data?.className ?? e.vehicle?.className ?? '') || null, Date.parse(e.at));
+    if (e.type === 'vehicle_exited') noteShipFromTelemetry(null, Date.parse(e.at));
     if (e.type === 'balance_changed' && typeof e.data?.delta === 'number') wallet.add(e.data.delta, e.at);
   });
   service.on('status', (status: string, prev: string) => {
