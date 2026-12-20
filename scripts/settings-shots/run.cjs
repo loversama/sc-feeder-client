@@ -34,7 +34,9 @@ async function main() {
   fs.mkdirSync(OUT, { recursive: true });
   Menu.setApplicationMenu(null); // as app-main.ts does
   setupTitlebar();
-  for (const [name, [width, height]] of Object.entries(SIZES)) {
+  // SHOTS_ONLY=<prefix>: only the extra states whose name starts with it (skips the category tour).
+  const ONLY = process.env.SHOTS_ONLY || '';
+  for (const [name, [width, height]] of ONLY ? [] : Object.entries(SIZES)) {
     const win = new BrowserWindow({
       show: false, width, height, useContentSize: true, frame: false, titleBarStyle: 'hidden',
       webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: false, contextIsolation: true, backgroundThrottling: false },
@@ -90,10 +92,17 @@ async function main() {
     ['min-bodycam-select', { bodycam: '1' }, ['cat-telemetry'], `(() => { const r = document.querySelector('[data-anchor=bodycam] .el-select'); r.scrollIntoView({ block: 'end' }); setTimeout(() => r.querySelector('.el-select__wrapper').click(), 200); })()`, [640, 480]],
     ['sharing-highlight', { show: 'sharing', highlight: 'location' }, [], ''],
     ['overlay-party-card', {}, ['cat-telemetry'], `document.querySelector('[data-anchor=party-overlay]').scrollIntoView()`],
+    // Linux: Settings > About on XWayland, overlay cards on native Wayland, the game not found.
+    ['linux-before-about', {}, ['cat-about'], ''],
+    ['linux-before-overlay', {}, ['cat-telemetry'], `document.querySelector('[data-anchor=debug-overlay]').scrollIntoView()`],
+    ['linux-before-folder', {}, [], `document.querySelector('[data-anchor=game-folder]').scrollIntoView()`],
+    ['linux-about-xwayland', { linux: 'xwayland' }, ['cat-about'], ''],
+    ['linux-overlay-wayland', { linux: 'wayland' }, ['cat-telemetry'], `document.querySelector('[data-anchor=debug-overlay]').scrollIntoView()`],
+    ['linux-not-found', { linux: 'notfound' }, [], `document.querySelector('[data-anchor=game-folder]').scrollIntoView()`],
     ['min-search-open', {}, [], `(() => { const i = document.querySelector('[data-test=settings-search]'); i.focus(); i.value = 'o'; i.dispatchEvent(new Event('input')); })()`, [640, 480]],
   ];
   const [dw, dh] = SIZES.default ?? SIZES.real;
-  for (const [name, query, clicks, code, size] of EXTRA) {
+  for (const [name, query, clicks, code, size] of EXTRA.filter(([n]) => n.startsWith(ONLY))) {
     const win = new BrowserWindow({ show: false, width: size ? size[0] : dw, height: size ? size[1] : dh, useContentSize: true, frame: false, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: false, contextIsolation: true, backgroundThrottling: false } });
     attachTitlebarToWindow(win);
     await win.loadFile(PAGE, { query });

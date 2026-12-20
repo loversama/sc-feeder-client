@@ -5,7 +5,7 @@
  *   127.0.0.1:2942 ──gRPC──▶ TelemetryService ──▶ server-connection.sendTelemetry ('submit_telemetry')
  *                                         └────▶ debug-bus ──▶ overlay window (bottom-right, click-through)
  */
-import { initWalletHistory } from '../wallet-history';
+import { getWalletHistory, initWalletHistory } from '../wallet-history';
 import { isPaymentInLog } from '../spending';
 import type { ShipService } from './ship-service';
 import { app } from 'electron';
@@ -85,6 +85,13 @@ function trackerFor(channel: string): LogDiffTracker {
  */
 export function getGamePassphrase(): string | null {
   return readGamePassphrase(path.dirname(getCurrentLogPath()));
+}
+
+/** Was this payment ship services? Stored on this PC (wallet history) and shown on the Timeline. null clears it. */
+export function answerShipService(id: string, answer: 'yes' | 'no' | null): boolean {
+  const ok = getWalletHistory()?.answerService(id, answer) ?? false;
+  service?.answerService(id, answer);
+  return ok;
 }
 
 export function getTelemetryRecorder(): TelemetryRecorder | null {

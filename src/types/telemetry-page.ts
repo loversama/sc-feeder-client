@@ -8,6 +8,8 @@ export interface VoidlogTelemetryApi {
   onFrame(cb: (f: TelemetryPageFrame) => void): () => void;
   open(person: TelemetryPerson | null): Promise<boolean>;
   takePending(): Promise<TelemetryPerson | null>;
+  /** A possible ship service: yes / no / undo (null). Stays on this PC. */
+  answerService?(id: string, answer: 'yes' | 'no' | null): Promise<boolean>;
   onShow(cb: (person: TelemetryPerson | null) => void): () => void;
   live(): Promise<boolean>;
   onLive(cb: (live: boolean) => void): () => void;

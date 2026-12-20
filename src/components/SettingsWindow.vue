@@ -687,7 +687,7 @@ const toggleLaunchOnStartup = async () => {
             </SettingsCard>
 
             <SettingsCard anchor="startup">
-              <SettingRow label="Launch on startup" help="Start VOIDLOG when you sign in to Windows, minimised to the tray.">
+              <SettingRow label="Launch on startup" help="Start VOIDLOG when you sign in to your computer, minimised to the tray.">
                 <el-switch v-model="launchOnStartup" aria-label="Launch on startup" @change="toggleLaunchOnStartup" />
               </SettingRow>
               <SettingRow label="Theme" help="A light theme is coming later." data-anchor="theme">

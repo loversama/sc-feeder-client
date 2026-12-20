@@ -5,6 +5,9 @@ import 'element-plus/dist/index.css'
 import * as ElementPlusIconsVue from '@element-plus/icons-vue' // Import all icons
 import './style.css'
 import App from './App.vue'
+import { loadLearnedPlaces } from './utils/learned-places'
+
+await loadLearnedPlaces()
 
 const app = createApp(App) // Create app instance
 const pinia = createPinia()

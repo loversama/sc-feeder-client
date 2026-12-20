@@ -131,6 +131,7 @@ build/
 .git_disabled/
 test/telemetry/.out/
 test/overlay/.out/
+test/places/.out/
 
 # bodycam test build output
 test/bodycam/.out/
@@ -142,5 +143,6 @@ test/settings-store/.out/
 test/window-places/.out/
 test/feed/.out/
 test/login/.out/
+test/linux/.out/
 scripts/feed-preview/.out/
 scripts/settings-shots/.out/

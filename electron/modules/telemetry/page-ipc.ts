@@ -16,7 +16,7 @@ import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
 import { isGameRunning, unwatchGame, watchGame } from '../game-state';
-import { getTelemetryService, getUserCfgStatus } from './telemetry-manager';
+import { answerShipService, getTelemetryService, getUserCfgStatus } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
 import { TelemetryPageFeed, type FeedSource } from './page-feed';
 import { LogMoments } from './log-moments';
@@ -253,6 +253,8 @@ export function registerTelemetryPageIpc(): void {
     const link = placeLink(id);
     return link ? openOwnPlace(link) : false;
   });
+  handle('telemetry-page:service-answer', (_e, id: unknown, answer: unknown) =>
+    typeof id === 'string' && id.length <= 64 ? answerShipService(id, answer === 'yes' || answer === 'no' ? answer : null) : false);
   handle('telemetry-page:take-pending', (e) => {
     if (popout && e.sender.id === popout.webContents.id) return savedPerson('telemetry');
     listening.add(wire(e));

@@ -46,6 +46,8 @@ type PartyStatus = {
 type CfgRow = { channel: string; active: boolean; path: string; exists: boolean; enabled: boolean };
 
 const api = (window as any).logMonitorApi;
+/** Linux on native Wayland: why in-game overlays and hotkeys will probably not work (null when they work). */
+const displayBlock = ref<string | null>(null);
 /** A long path as its last folder and file (…\\LIVE\\user.cfg); the whole path is on hover. */
 const shortPath = (p: string) => {
   const parts = String(p ?? '').split(/[\\/]+/).filter(Boolean);
@@ -233,6 +235,7 @@ async function compareFiles(pickCurrent: boolean) {
 }
 
 onMounted(async () => {
+  api.invoke('app:display-info').then((d: { overlaysWork?: boolean; reason?: string | null } | null) => { displayBlock.value = d && d.overlaysWork === false ? d.reason ?? null : null; }).catch(() => {});
   await load();
   await refreshLive();
   timer = setInterval(refreshLive, 1000);
@@ -313,6 +316,7 @@ onUnmounted(() => clearInterval(timer));
       <template #action>
         <el-switch :model-value="settings.overlayEnabled" aria-label="In-game debug overlay" @change="(v: boolean) => save({ overlayEnabled: v })" />
       </template>
+      <p v-if="displayBlock" class="s-warn" data-test="overlay-wayland-reason">{{ displayBlock }}</p>
       <p v-if="settings.overlayEnabled && live && !live.gameRunning && !settings.overlayAlwaysShow" class="s-warn">Waiting for Star Citizen to start<template v-if="live.gameDetection?.message"> ({{ live.gameDetection.message }})</template></p>
       <SettingRow label="Show even when the game isn't running">
         <el-switch :model-value="settings.overlayAlwaysShow" aria-label="Show even when the game isn't running" @change="(v: boolean) => save({ overlayAlwaysShow: v })" />
@@ -327,6 +331,7 @@ onUnmounted(() => clearInterval(timer));
       <template #action>
         <el-switch :model-value="party.partyOverlayEnabled" data-test="party-overlay-switch" aria-label="In-game party / org overlay" @change="(v: boolean) => saveParty({ partyOverlayEnabled: v })" />
       </template>
+      <p v-if="displayBlock" class="s-warn">{{ displayBlock }}</p>
       <div class="s-actions">
         <el-button size="small" data-test="overlay-test" :loading="testingOverlay" @click="testOverlay">Show test overlay</el-button>
         <span v-if="overlayTest" class="s-note" :class="overlayTest.ok ? 's-ok' : 's-warn'">{{ overlayTest.text }} {{ overlayTest.ok ? 'If you cannot see it over the game, set the game to Borderless.' : '' }}</span>
