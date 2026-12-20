@@ -27,6 +27,7 @@ import { initOverlay, destroyOverlay } from './telemetry/overlay-window';
 import { initPartyOverlay, destroyPartyOverlay } from './overlay/party-overlay-window';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
+import { registerMapSharePrompt } from './map-share-prompt';
 import { reopenWindows } from './window-reopen';
 import { initBodycam, registerBodycamIpc, shutdownBodycam } from './bodycam-manager';
 import { initGameControl, shutdownGameControl } from './telemetry/game-control-manager';
@@ -378,6 +379,7 @@ async function onReady() {
   // Register IPC handlers first
   try {
     registerIpcHandlers();
+    registerMapSharePrompt();
     logger.success(MODULE_NAME, 'IPC handlers registered successfully');
   } catch (error) {
     logger.error(MODULE_NAME, 'Failed to register IPC handlers:', error);
