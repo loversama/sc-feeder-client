@@ -154,3 +154,9 @@ const claims = (token: string | null | undefined): any => {
 const lifeOf = (token: string | null): number => Math.max(0, (Number(claims(token)?.exp) - Number(claims(token)?.iat)) * 1000) || 0;
 /** Whose token this is; null when it is not one of the server's. */
 export const ownerOf = (token: string | null | undefined): string | null => (typeof claims(token)?.sub === 'string' ? claims(token).sub : null);
+
+/** The refresh_token cookies among `cookies` that hold the login of `me` (refresh-cookies.ts). */
+export function playersRefreshCookies<C extends { name: string; value: string }>(cookies: C[], me: string | null): C[] {
+  if (!me) return [];
+  return cookies.filter((c) => c.name === 'refresh_token' && ownerOf(c.value) === me);
+}

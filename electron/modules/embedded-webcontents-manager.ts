@@ -271,17 +271,7 @@ export class EmbeddedWebContentsManager {
                 secure: urlObj.protocol === 'https:'
             });
 
-            // Set refresh token cookie if available
-            if (currentTokens.refreshToken) {
-                await webContentSession.cookies.set({
-                    url: urlObj.origin,
-                    name: 'refresh_token',
-                    value: currentTokens.refreshToken,
-                    expirationDate: Date.now() / 1000 + (7 * 24 * 60 * 60), // 7 days
-                    httpOnly: false,
-                    secure: urlObj.protocol === 'https:'
-                });
-            }
+            // No refresh_token cookie: the app alone holds and renews the login (main-view.ts, refresh-cookies.ts).
 
             // Set user data cookie if available
             if (currentTokens.user) {

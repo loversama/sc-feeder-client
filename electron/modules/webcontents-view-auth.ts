@@ -207,17 +207,7 @@ export class WebContentsViewAuth {
                 );
             }
 
-            if (tokens.refreshToken) {
-                cookiePromises.push(
-                    viewSession.cookies.set({
-                        ...cookieOptions,
-                        name: 'refresh_token',
-                        value: tokens.refreshToken,
-                        httpOnly: true,
-                        expirationDate: Date.now() / 1000 + (7 * 24 * 60 * 60) // 7 days
-                    }).then(() => logger.info(MODULE_NAME, 'Successfully set refresh_token cookie'))
-                );
-            }
+            // No refresh_token cookie: the app alone holds and renews the login (main-view.ts, refresh-cookies.ts).
 
             if (tokens.user) {
                 cookiePromises.push(

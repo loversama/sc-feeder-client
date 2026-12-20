@@ -271,18 +271,7 @@ class WindowManager {
                 logger.info(MODULE_NAME, '[WindowManager CookieDebug] Successfully set access token cookie');
             }
 
-            if (tokens.refreshToken) {
-                logger.info(MODULE_NAME, '[WindowManager CookieDebug] Setting refresh token cookie');
-                await this.webContentWindow.webContents.session.cookies.set({
-                    url: cookieUrl,
-                    name: 'refresh_token',
-                    value: tokens.refreshToken,
-                    httpOnly: false,
-                    secure: cookieUrl.startsWith('https'),
-                    sameSite: 'lax'
-                });
-                logger.info(MODULE_NAME, '[WindowManager CookieDebug] Successfully set refresh token cookie');
-            }
+            // No refresh_token cookie: the app alone holds and renews the login (main-view.ts, refresh-cookies.ts).
 
             if (tokens.user) {
                 logger.info(MODULE_NAME, '[WindowManager CookieDebug] Setting user data cookie');
@@ -336,18 +325,7 @@ class WindowManager {
                 logger.info(MODULE_NAME, '[WindowManager BaseWindowCookieDebug] Successfully set access token cookie');
             }
 
-            if (tokens.refreshToken) {
-                logger.info(MODULE_NAME, '[WindowManager BaseWindowCookieDebug] Setting refresh token cookie');
-                await webContentView.webContents.session.cookies.set({
-                    url: cookieUrl,
-                    name: 'refresh_token',
-                    value: tokens.refreshToken,
-                    httpOnly: false,
-                    secure: cookieUrl.startsWith('https'),
-                    sameSite: 'lax'
-                });
-                logger.info(MODULE_NAME, '[WindowManager BaseWindowCookieDebug] Successfully set refresh token cookie');
-            }
+            // No refresh_token cookie: the app alone holds and renews the login (main-view.ts, refresh-cookies.ts).
 
             if (tokens.user) {
                 logger.info(MODULE_NAME, '[WindowManager BaseWindowCookieDebug] Setting user data cookie');
