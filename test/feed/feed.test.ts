@@ -232,3 +232,26 @@ test('cargo sales and aUEC sent go through the history into Spending (no wallet 
   assert.match(feedRow(sale!)!.detail, /not confirmed/);
   assert.ok(recent.some((e) => e.eventType === 'funds_transfer'));
 });
+
+test('5.0.205 contract end: the log result and the server copy are one titled row; the server copy alone still shows', async () => {
+  const M = 'aaaaaaaa-0000-4000-8000-00000000c0de';
+  const at = new Date(Date.now() - 60_000);
+  const ts = (ms: number) => `<${new Date(at.getTime() + ms).toISOString()}>`;
+  await parseLogContent([
+    `${ts(0)} [Notice] <EndMission> Ending mission for player. MissionId[${M}] Player[TestPilot] PlayerId[200000000001] CompletionType[Complete] Reason[Mission Ended] [Team_MissionFeatures][Missions]`,
+    `${ts(7)} [Notice] <SHUDEvent_OnNotification> Added notification "Remove Hostile Forces: " [50] to queue. New queue size: 1, MissionId: [${M}], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]`,
+    '',
+  ].join('\n'), false);
+  await fromServer({ id: '5eed0000-0000-4000-8000-0000000000e1', type: 'mission_ended', timestamp: at.toISOString(), data: { playerHandle: 'TestPilot', missionId: M, missionState: 'completed', contractName: 'CB_Internal_Name' } });
+  const done = (await rows()).filter((e) => e.missionId === M);
+  assert.equal(done.length, 1, JSON.stringify(done.map((e) => e.eventDescription)));
+  assert.equal(done[0].eventType, 'mission_complete');
+  assert.equal(done[0].eventDescription, 'Contract Complete: Remove Hostile Forces');
+  assert.deepEqual([done[0].metadata.source.local, done[0].metadata.source.server], [true, true]);
+  assert.equal(feedRow(done[0]).title, 'Remove Hostile Forces');
+
+  const alone = serverEventToClient({ id: 'm2', type: 'mission_ended', timestamp: at.toISOString(), data: { playerHandle: 'TestPilot', missionId: 'x', missionState: 'completed' } }, 'TestPilot')!;
+  assert.equal(alone.eventType, 'mission_complete');
+  assert.equal(alone.eventDescription, 'Contract Complete');
+  assert.equal(serverEventToClient({ id: 'm3', type: 'mission_ended', data: { missionState: 'MISSION_STATE_ABANDONED' } }, 'TestPilot'), null);
+});

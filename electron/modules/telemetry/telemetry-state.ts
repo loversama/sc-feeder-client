@@ -205,6 +205,8 @@ export class TelemetryState {
   #lastDamageAt = 0;
   #downedAt = 0;
   #lastBalance: number | null = null;
+  /** When the character last died: a DOWNED after it is the same death (the game sends DEAD + DOWNED in one frame). */
+  #deadAt = 0;
   #lastHealth: number | null = null;
   #shieldPowerSeen = false;
   #landedReported: boolean | null = null;
@@ -228,7 +230,7 @@ export class TelemetryState {
     this.#sections.clear();
     this.#facts = null;
     this.#lastGameEventAt.clear();
-    this.#lastLeaveSeatAt = this.#lastDamageAt = this.#downedAt = 0;
+    this.#lastLeaveSeatAt = this.#lastDamageAt = this.#downedAt = this.#deadAt = 0;
     this.#lastHealth = null;
     this.#lastBalance = null;
     this.#shieldPowerSeen = false;
@@ -358,6 +360,8 @@ export class TelemetryState {
     const lastHealth = this.#lastHealth !== null ? Math.round(this.#lastHealth) : undefined;
     switch (type) {
       case 'ACTOR_DOWNED':
+        // Already dead: the game repeats DOWNED with or just after DEAD. One death, not "Died" then "Downed".
+        if (this.#deadAt && now - this.#deadAt < DEAD_HOLD_MS) return null;
         this.#downedAt = now;
         return this.#event('player_downed', now, 'alert', `Downed${where}`, { gameEventType: type }, {
           vehicle,
@@ -366,13 +370,14 @@ export class TelemetryState {
       case 'ACTOR_DEAD': {
         const downedAt = this.#downedAt && now - this.#downedAt < 10 * 60_000 ? new Date(this.#downedAt).toISOString() : undefined;
         this.#downedAt = 0;
+        this.#deadAt = now;
         return this.#event('player_dead', now, 'alert', `Died${where}`, { gameEventType: type }, {
           vehicle,
           context: { ...(downedAt ? { downedAt } : {}), ...(lastHealth !== undefined && !downedAt ? { lastHealth } : {}), inVehicle: !!vehicle },
         });
       }
       case 'ACTOR_RESPAWN':
-        this.#downedAt = 0;
+        this.#downedAt = this.#deadAt = 0;
         return this.#event('player_respawn', now, 'info', 'Respawned', { gameEventType: type }, { category: 'status' });
       case 'ACTOR_LEAVE_SEAT':
         this.#lastLeaveSeatAt = now;
@@ -461,6 +466,7 @@ export class TelemetryState {
       ev.push(this.#event(type, at, severity, summary, data, { vehicle: veh, ...extra }));
 
     // Actor presence
+    if (!prev.hasActor && cur.hasActor) this.#deadAt = 0; // a new character (respawned)
     if (!prev.hasActor && cur.hasActor) push('actor_telemetry_started', 'info', 'Character telemetry started (spawned)');
     if (prev.hasActor && !cur.hasActor) push('actor_telemetry_lost', 'warn', 'Character telemetry lost (despawned / game closed)');
 
@@ -577,6 +583,9 @@ export class TelemetryState {
     push(p.value ? 'landed' : 'took_off', 'info', p.value ? 'Landed' : 'Took off', undefined, {}, p.since);
   }
 }
+
+/** How long after a death a DOWNED still belongs to it (a respawn or new character ends it sooner). */
+const DEAD_HOLD_MS = 60_000;
 
 const POWER_KEYS = ['powerplants', 'engines', 'weapons', 'coolers', 'life_support', 'gravity_generators', 'sensors', 'shield_generators', 'shield_emitters'];
 

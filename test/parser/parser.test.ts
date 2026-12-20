@@ -506,3 +506,43 @@ test('cargo trades of another player id are not recorded', async () => {
   await parse(fx('commodity-sell-50.txt').replace('playerId[200000000001]', 'playerId[200000000999]') + fx('later-line.txt'));
   assert.equal(events().filter(e => e.eventType === 'shop_transaction').length, 0);
 });
+
+test('5.0.205 contract completion: <EndMission> + the title-only banner make one titled mission_complete', async () => {
+  await login();
+  await parse(fx('mission-end-50.txt'));
+  const done = events().filter(e => e.eventType === 'mission_complete');
+  assert.ok(done.length >= 1);
+  const ids = new Set(done.map(e => e.id));
+  assert.equal(ids.size, 1, 'one row (the banner only updates it)');
+  const last = done[done.length - 1];
+  assert.equal(last.id, 'mission_complete_11111111-2222-4333-8444-555555555555');
+  assert.equal(last.missionName, 'Remove Hostile Forces');
+  assert.match(last.eventDescription, /^Contract Complete: Remove Hostile Forces \(12m 47s\)$/);
+  assert.equal(last.missionDuration, 767);
+  assert.equal(last.timestamp, '2026-12-19T21:06:10.891Z', 'the time of the result, not of the banner');
+  assert.equal(last.eventData.detectionMethod, 'end_mission_5_0');
+  const bp = events().filter(e => e.eventType === 'reward_earned');
+  assert.equal(bp.length, 1);
+  assert.equal(bp[0].eventData.reward, 'Demeco LMG Battery (100 cap)');
+  assert.equal(bp[0].eventData.kind, 'blueprint');
+});
+
+test('5.0.205 contract completion: title from the banner when the contract was never seen; other players and unknown results are ignored', async () => {
+  await login();
+  await parse(fx('mission-end-untitled-50.txt'));
+  const done = events().filter(e => e.eventType === 'mission_complete');
+  assert.deepEqual(done.map(e => e.eventDescription), ['Contract Complete', 'Contract Complete: Break Outlaw Supply Chain']);
+  assert.ok(done.every(e => e.id === 'mission_complete_66666666-7777-4888-9999-aaaaaaaaaaaa'));
+  assert.ok(!events().some(e => /Some Other Banner/.test(e.eventDescription ?? '')), 'an Abandon result is not a completion');
+  assert.ok(!events().some(e => e.eventType === 'mission_failed'), 'results never seen in a real log are not guessed');
+});
+
+test('insurance claim: a successful claim is one hangar row; a failed one is none', async () => {
+  await login();
+  await parse(fx('insurance-claim-50.txt'));
+  const h = events().filter(e => e.eventType === 'hangar');
+  assert.equal(h.length, 1);
+  assert.equal(h[0].eventData.action, 'insurance_claim');
+  assert.equal(h[0].eventData.expedited, false);
+  assert.equal(h[0].timestamp, '2026-12-19T23:12:33.996Z');
+});

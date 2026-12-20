@@ -209,6 +209,12 @@ const activeMissions = new Map<string, { acceptTime: string; category: string }>
 // Mission metadata cache — maps missionId to enriched data from CLocalMissionPhaseMarker
 const missionMetadataCache = new Map<string, { generatorName: string; contractName: string; contractDefinitionId: string }>();
 
+// Contract titles by MissionId (accepted / shared banners), and contracts that just ended, waiting for their title banner
+const missionTitles = new Map<string, string>();
+const endedMissions = new Map<string, { ts: string; ms: number; titled: boolean }>();
+// Insurance claims waiting for the server's answer: request id -> expedited
+const pendingClaims = new Map<string, boolean>();
+
 // SC 5.0 moments (quantum trips with names, monitored space, incapacitated, hangar, inventory location, medical bed, loadout)
 const sc50 = new Sc50LogTracker();
 // === END SC 4.8+ GAMEPLAY EVENT PATTERNS ===
@@ -240,6 +246,14 @@ const commsNotificationRegex = /<CommsNotifications> SendCommsNotification \+(?<
 const objectiveProgressRegex = /<CMissionLogEntry::UpdateActiveObjective> Objective updated id=(?<objectiveId>[^,]+), flags=(?<flags>[^,]*), hidden=(?<hidden>\d).*?uiDisplay\[Priority=\d+\]\[Text=(?<text>[^\]]*)\]/;
 const statusEffectRegex = /<(?<ts>[^>]+)> Logged a start of a status effect! nickname: (?<player>[^,]+), status effect: (?<effect>\w+)/;
 const rewardEarnedRegex = /Added notification "You've Earned: (?<reward>[^\r\n"]+)/;
+// SC 5.0.205 writes no "Contract Complete:" banner. A contract ends with <EndMission> (the result) and a banner
+// that carries only the contract's title and its MissionId.
+const endMissionRegex = /<EndMission> Ending mission for player\. MissionId\[(?<missionId>[0-9a-fA-F-]{36})\] Player\[(?<player>[^\]]+)\] PlayerId\[\d+\] CompletionType\[(?<completion>\w+)\]/;
+const missionTitleRegex = /Added notification "(?<title>[^":\r\n]+?):\s*"\s*\[\d+\] to queue\..*?MissionId:\s*\[(?<missionId>[0-9a-fA-F-]{36})\]/;
+const blueprintRegex = /Added notification "Received Blueprint: (?<item>[^"\r\n]+?):\s*"\s*\[\d+\]/;
+// Insurance claim: the request names no ship; the response says whether it went through.
+const claimRequestRegex = /<Claim request sent> Sending claim request \[(?<requestId>[^\]]+)\].*?Expedited: (?<expedited>\d)/;
+const claimResponseRegex = /<RmTokenResponseClaim> Received claim response \[(?<requestId>[^\]]+)\] from server, result: (?<result>\w+)/;
 const emergencyServicesRegex = /Added notification "Standby, Local Emergency Services Are En Route/;
 const zoneNoticeRegex = /Added notification "(?<action>Entering|Leaving) (?<zone>Armistice Zone|Private Property)/;
 const qtSelectedRegex = /<Player Selected Quantum Target - Local>.*?\| (?<vehicle>[A-Za-z0-9_]+)\[\d+\]\|.*?selected point (?<destination>\S+) as their destination/;
@@ -689,6 +703,26 @@ async function emitActivityEvent(
         ...extra,
     };
     await processKillEvent(partialEvent, silentMode, 0);
+}
+
+/** A contract that ended as Complete. Called again with the same id once the title banner is read: the row updates. */
+async function emitMissionComplete(missionId: string, timestamp: string, name: string | undefined, silentMode: boolean): Promise<void> {
+    const active = name ? activeMissions.get(name) : undefined;
+    const duration = active ? Math.round((Date.parse(timestamp) - Date.parse(active.acceptTime)) / 1000) : undefined;
+    const category = (active?.category as any) || (name ? classifyMission(name) : undefined);
+    const durationStr = duration && duration > 0 ? ` (${Math.floor(duration / 60)}m ${duration % 60}s)` : '';
+    const meta = missionMetadataCache.get(missionId);
+    await emitActivityEvent('mission_complete', `mission_complete_${missionId}`, timestamp, name ? `Contract Complete: ${name}${durationStr}` : 'Contract Complete', {
+        missionName: name,
+        missionCategory: category,
+        missionDuration: duration && duration > 0 ? duration : undefined,
+        missionId,
+        ...commsMeta(missionId),
+        contractName: meta?.contractName,
+        contractDefinitionId: meta?.contractDefinitionId,
+        generatorName: meta?.generatorName,
+        eventData: { detectionMethod: 'end_mission_5_0' },
+    }, silentMode);
 }
 
 // --- Main Parsing Function ---
@@ -1230,6 +1264,7 @@ export async function parseLogContent(content: string, silentMode = false) {
                     const cleaned = cleanMissionName(missionName);
                     const category = classifyMission(cleaned);
                     activeMissions.set(cleaned, { acceptTime: lineTs, category });
+                    if (missionId && !NIL_UUID.test(missionId)) missionTitles.set(missionId, cleaned);
                     logger.info(MODULE_NAME, 'Mission accepted:', { mission: cleaned, category });
                     const locationData = processLocationDataEnhanced(undefined, undefined, 'mission_accepted');
                     const eventId = `mission_accept_${missionId && !NIL_UUID.test(missionId) ? missionId : `${notifId}_${lineTs}`}`;
@@ -1317,6 +1352,7 @@ export async function parseLogContent(content: string, silentMode = false) {
                     processedNotificationIds.add(`${notifId}_${lineTs}`);
                     const cleaned = cleanMissionName(missionName);
                     logger.info(MODULE_NAME, 'Mission shared:', { mission: cleaned });
+                    if (missionId && !NIL_UUID.test(missionId)) missionTitles.set(missionId, cleaned);
                     const eventId = `mission_shared_${missionId && !NIL_UUID.test(missionId) ? missionId : `${notifId}_${lineTs}`}`;
                     const partialEvent: Partial<KillEvent> = {
                         id: eventId,
@@ -1582,6 +1618,55 @@ export async function parseLogContent(content: string, silentMode = false) {
                 continue;
             }
 
+            // --- SC 5.0.205 contract end: <EndMission>, then the title banner with the same MissionId ---
+            const endMissionMatch = line.match(endMissionRegex);
+            if (endMissionMatch?.groups) {
+                const { missionId, player, completion } = endMissionMatch.groups;
+                const own = !currentUsername || player.trim().toLowerCase() === currentUsername.trim().toLowerCase();
+                // Only results seen in real logs are mapped; anything else stays out rather than guessed.
+                if (own && completion === 'Complete' && !NIL_UUID.test(missionId)) {
+                    const name = missionTitles.get(missionId);
+                    endedMissions.set(missionId, { ts: lineTs, ms: Date.parse(lineTs), titled: !!name });
+                    await emitMissionComplete(missionId, lineTs, name, silentMode);
+                }
+                continue;
+            }
+            const missionTitleMatch = line.match(missionTitleRegex);
+            if (missionTitleMatch?.groups) {
+                const ended = endedMissions.get(missionTitleMatch.groups.missionId);
+                if (ended && !ended.titled && Date.parse(lineTs) - ended.ms <= 10_000) {
+                    ended.titled = true;
+                    await emitMissionComplete(missionTitleMatch.groups.missionId, ended.ts, cleanMissionName(missionTitleMatch.groups.title), silentMode);
+                    continue;
+                }
+            }
+
+            const blueprintMatch = line.match(blueprintRegex);
+            if (blueprintMatch?.groups) {
+                const item = blueprintMatch.groups.item.trim();
+                await emitActivityEvent('reward_earned', `blueprint_${lineTs}_${item.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
+                    `Blueprint received: ${item}`, { eventData: { reward: item, kind: 'blueprint' } }, silentMode);
+                continue;
+            }
+
+            const claimRequestMatch = line.match(claimRequestRegex);
+            if (claimRequestMatch?.groups) {
+                pendingClaims.set(claimRequestMatch.groups.requestId, claimRequestMatch.groups.expedited === '1');
+                if (pendingClaims.size > 20) pendingClaims.delete(pendingClaims.keys().next().value!);
+                continue;
+            }
+            const claimResponseMatch = line.match(claimResponseRegex);
+            if (claimResponseMatch?.groups) {
+                const { requestId, result } = claimResponseMatch.groups;
+                const expedited = pendingClaims.get(requestId);
+                pendingClaims.delete(requestId);
+                if (expedited !== undefined && result === 'Success') {
+                    await emitActivityEvent('hangar', `claim_${lineTs}`, lineTs, expedited ? 'Insurance claim filed (expedited)' : 'Insurance claim filed',
+                        { eventData: { action: 'insurance_claim', expedited } }, silentMode);
+                }
+                continue;
+            }
+
             const rewardMatch = line.match(rewardEarnedRegex);
             if (rewardMatch?.groups) {
                 const reward = rewardMatch.groups.reward.trim();
@@ -1821,6 +1906,9 @@ export function resetParserState() {
     processedNotificationIds.clear();
     activeMissions.clear();
     missionMetadataCache.clear();
+    missionTitles.clear();
+    endedMissions.clear();
+    pendingClaims.clear();
     detectionStats = {
         old_corpse_log: 0,
         actor_state_dead_new: 0,
@@ -1994,6 +2082,11 @@ export const PARSER_PATTERNS: Readonly<Record<string, RegExp>> = Object.freeze({
     missionObjectiveComplete: missionObjectiveCompleteRegex,
     missionObjectiveWithdrawn: missionObjectiveWithdrawnRegex,
     missionEnded: missionEndedRegex,
+    endMission: endMissionRegex,
+    missionTitle: missionTitleRegex,
+    blueprint: blueprintRegex,
+    claimRequest: claimRequestRegex,
+    claimResponse: claimResponseRegex,
     missionPhaseMarker: missionPhaseMarkerRegex,
     partyMemberConnected: partyMemberConnectedRegex,
     partyMemberLeft: partyMemberLeftRegex,
@@ -2063,6 +2156,11 @@ export const PARSER_PATTERN_META: Record<string, { status: ParserPatternStatus; 
     missionObjectiveComplete: { status: 'active', lastSeen: '4.10.200', note: 'Fixed for the title wrapping onto the next line' },
     missionObjectiveWithdrawn: { status: 'unverified', lastSeen: '4.10.196', note: 'Emits objective_update (withdrawn); 0 matches in 5.0.202 logs' },
     missionEnded: { status: 'unverified', lastSeen: '4.10.200', note: 'No handler (correlation only, never emitted); 0 matches in 5.0.202 logs' },
+    endMission: { status: 'active', since: '5.0.205', lastSeen: '5.0.205', note: 'Own contract result; Complete -> mission_complete (5.0.205 has no "Contract Complete:" banner)' },
+    missionTitle: { status: 'active', since: '5.0.205', lastSeen: '5.0.205', note: 'Title-only banner with a MissionId: names a contract that just ended' },
+    blueprint: { status: 'active', since: '5.0.205', lastSeen: '5.0.205', note: 'reward_earned, kind blueprint' },
+    claimRequest: { status: 'active', lastSeen: '5.0.205', note: 'Insurance claim; emitted only with a Success response' },
+    claimResponse: { status: 'active', lastSeen: '5.0.205' },
     missionPhaseMarker: { status: 'active', lastSeen: '4.10.200' },
     partyMemberConnected: { status: 'unverified', note: '0 matches in any 4.10 sample log; anchored after the timestamp' },
     partyMemberLeft: { status: 'active', lastSeen: '4.10.196', note: 'Anchored after the timestamp (hyphen/space names)' },

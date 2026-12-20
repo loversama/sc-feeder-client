@@ -127,6 +127,7 @@ function describe(e: KillEvent): FeedRow {
       if (x.action === 'queued') return row('hangar', 'Hangar queue', 'Waiting for a hangar');
       if (x.action === 'retrieved' || x.action === 'ship_retrieved') return row('hangar', 'Ship delivered', str(x.hangar) ? `To the ${x.hangar}` : 'To the hangar');
       if (x.action === 'refuel_accepted') return row('hangar', 'Refuel', 'Request accepted');
+      if (x.action === 'insurance_claim') return row('hangar', 'Insurance claim', x.expedited ? 'Filed, expedited' : 'Filed');
       return row('hangar', 'Hangar doors', 'Air traffic control cleared your request');
     }
     case 'medical': return row('medical', 'Medical bed', 'Healed', { tone: 'good' });
@@ -136,7 +137,7 @@ function describe(e: KillEvent): FeedRow {
       const n = num(x.items) ?? 0;
       return row('loadout', 'Gear changed', n ? `${n} ${n === 1 ? 'item' : 'items'} attached` : '');
     }
-    case 'reward_earned': return row('reward', str(x.reward) ?? 'Reward', 'Earned', { tone: 'good' });
+    case 'reward_earned': return row('reward', str(x.reward) ?? 'Reward', x.kind === 'blueprint' ? 'Blueprint received' : 'Earned', { tone: 'good' });
     case 'status_effect': return row('status', str(x.effect) ?? 'Status effect', 'You are affected', { tone: 'bad' });
     case 'respawn': return row('medical', 'Respawned', named(e.location) ?? '');
     case 'session_event': return row('session', e.eventDescription || 'Session');

@@ -519,21 +519,31 @@ test('org visibility: another org appears as soon as one of its other members co
 test('org visibility: it goes again after the grace period once they all left, without flickering on short drops', () => {
   let v = visibleSections(three('foot'), { showEmpty: false, now: 0, seen: {} });
   const t0 = 10_000;
-  v = visibleSections(three('foot'), { showEmpty: false, now: t0, seen: v.seen });
-  // Mo logs off: TRDR stays for the grace period, and says when to look again
-  v = visibleSections(three('offline'), { showEmpty: false, now: t0 + 1000, seen: v.seen });
+  // Mo logs off: TRDR stays for the grace period from now, and says when to look again
+  v = visibleSections(three('offline'), { showEmpty: false, now: t0, seen: v.seen });
   assert.deepEqual(v.sections.map((x) => x.source.id), ['MAIN', 'TRDR']);
   assert.equal(v.nextCheckAt, t0 + EMPTY_ORG_GRACE_MS);
-  // a relog inside the grace: still there, and the grace starts again from now
+  v = visibleSections(three('offline'), { showEmpty: false, now: t0 + 1000, seen: v.seen });
+  assert.equal(v.nextCheckAt, t0 + EMPTY_ORG_GRACE_MS, 'the grace is not restarted by later empty pushes');
+  // a relog inside the grace: still there, and the next drop starts a new grace
   v = visibleSections(three('foot'), { showEmpty: false, now: t0 + 30_000, seen: v.seen });
+  assert.equal(v.nextCheckAt, null);
   v = visibleSections(three('offline'), { showEmpty: false, now: t0 + 31_000, seen: v.seen });
   assert.deepEqual(v.sections.map((x) => x.source.id), ['MAIN', 'TRDR']);
-  assert.equal(v.nextCheckAt, t0 + 30_000 + EMPTY_ORG_GRACE_MS);
+  assert.equal(v.nextCheckAt, t0 + 31_000 + EMPTY_ORG_GRACE_MS);
   // nobody back: gone after the grace, and forgotten (no grace the next time it is empty)
-  v = visibleSections(three('offline'), { showEmpty: false, now: t0 + 30_000 + EMPTY_ORG_GRACE_MS, seen: v.seen });
+  v = visibleSections(three('offline'), { showEmpty: false, now: t0 + 31_000 + EMPTY_ORG_GRACE_MS, seen: v.seen });
   assert.deepEqual(v.sections.map((x) => x.source.id), ['MAIN']);
   assert.equal(v.nextCheckAt, null);
   assert.deepEqual(v.seen, {});
+});
+
+test('org visibility: the grace runs from when the org is first seen empty, not from the last push with someone online', () => {
+  let v = visibleSections(three('foot'), { showEmpty: false, now: 0, seen: {} });
+  // no roster push for 10 minutes while Mo idles online, then the push that says he left
+  v = visibleSections(three('offline'), { showEmpty: false, now: 600_000, seen: v.seen });
+  assert.deepEqual(v.sections.map((x) => x.source.id), ['MAIN', 'TRDR']);
+  assert.equal(v.nextCheckAt, 600_000 + EMPTY_ORG_GRACE_MS);
 });
 
 test('org visibility: "Show orgs with nobody online" keeps every ticked org', () => {
