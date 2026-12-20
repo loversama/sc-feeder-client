@@ -1,5 +1,7 @@
 <script setup lang="ts">
 /** Settings -> Body-cam: optional, opt-in screenshots of the Star Citizen window shared with chosen orgs. */
+import SettingsCard from './settings/SettingsCard.vue';
+import SettingRow from './settings/SettingRow.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 
@@ -107,89 +109,86 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <div v-if="settings" class="mt-6 bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border space-y-4">
-    <div class="flex items-center justify-between">
-      <h4 class="text-lg font-semibold text-theme-text-white">Share game screenshots with my org</h4>
-      <el-switch :model-value="settings.enabled" :disabled="busy || serverOff" @change="toggle" />
-    </div>
-    <p v-if="info?.stoppedOnWebsite && !settings.enabled" class="text-amber-400 text-sm" data-test="bodycam-stopped-on-website">
-      You stopped sharing on voidlog.gg, so it is off here too. Switch it on above to share again.
-    </p>
-
-    <p class="text-gray-400 text-sm">
+  <SettingsCard v-if="settings" title="Share game screenshots with my org" anchor="bodycam">
+    <template #action>
+      <el-switch :model-value="settings.enabled" :disabled="busy || serverOff" aria-label="Share game screenshots with my org" @change="toggle" />
+    </template>
+    <template #description>
       Optional and off by default. While Star Citizen is running, VOIDLOG takes a small picture of the
       <b>Star Citizen window only</b> (never your screen or any other window) every few seconds and shows it to the members of the org(s) you
       choose, on their live page next to your character vitals. Only the newest picture is kept, for about two minutes; nothing is stored or
       recorded. The pictures are produced by this app on your PC; the server only checks their format and size and passes them on (live view is not re-encoded or inspected).
       Nothing is injected into or read from the game. Turn it off at any time and the picture is removed immediately.
-    </p>
-    <p v-if="serverOff" class="text-orange-400 text-sm">Body-cam is not enabled on the VOIDLOG.GG server yet.</p>
+    </template>
 
-    <div v-if="settings.enabled || available.length" class="space-y-3">
-      <div>
-        <div class="text-theme-text-white text-sm mb-1">Share with</div>
+    <p v-if="info?.stoppedOnWebsite && !settings.enabled" class="s-warn" data-test="bodycam-stopped-on-website">
+      You stopped sharing on voidlog.gg, so it is off here too. Switch it on above to share again.
+    </p>
+    <p v-if="serverOff" class="s-warn">Body-cam is not enabled on the VOIDLOG.GG server yet.</p>
+
+    <template v-if="settings.enabled || available.length">
+      <SettingRow label="Share with" stack>
+        <template v-if="info?.online && !available.length" #help>You are not a verified member of any org on VOIDLOG.GG.</template>
+        <template v-else-if="!info?.online" #help>Sign in and connect to VOIDLOG.GG to choose orgs.</template>
         <el-select
           :model-value="settings.orgs"
           multiple
           placeholder="Choose org(s)"
-          style="width: 100%"
           :disabled="busy || serverOff || !available.length"
           @change="(v: string[]) => save({ orgs: v })"
         >
           <el-option v-for="o in available" :key="o" :label="o" :value="o" />
         </el-select>
-        <p v-if="info?.online && !available.length" class="text-gray-500 text-xs mt-1">You are not a verified member of any org on VOIDLOG.GG.</p>
-        <p v-if="!info?.online" class="text-gray-500 text-xs mt-1">Sign in and connect to VOIDLOG.GG to choose orgs.</p>
-      </div>
+      </SettingRow>
+      <SettingRow :label="`A picture every ${intervalDraft} s`">
+        <el-slider v-model="intervalDraft" :min="5" :max="60" :step="5" :disabled="busy" @change="(v: number) => save({ intervalSec: v })" />
+      </SettingRow>
+    </template>
 
-      <div class="flex items-center gap-4">
-        <span class="text-theme-text-white text-sm w-28 shrink-0">Every {{ intervalDraft }} s</span>
-        <el-slider v-model="intervalDraft" :min="5" :max="60" :step="5" :disabled="busy" style="flex: 1" @change="(v: number) => save({ intervalSec: v })" />
+    <template v-if="settings.enabled && settings.orgs.length">
+      <SettingRow label="Allow live view" help="Lets verified members of the same org(s) open a low-frame-rate live view (about 5 pictures a second, nothing recorded or stored). Your game is only captured while someone is actually watching, and stops the moment they leave or you switch this off.">
+        <el-switch :model-value="settings.allowLive" :disabled="busy || serverOff" aria-label="Allow live view" @change="(v: boolean) => save({ allowLive: v })" />
+      </SettingRow>
+      <div v-if="settings.allowLive" class="bc-line">
+        <span class="bc-dot" :class="info?.live?.state === 'live' ? 'live' : ''" />
+        <span>{{ info?.live?.state === 'live' ? `LIVE - being watched by ${info.live.viewers}` : info?.live?.detail ? `Not live: ${info.live.detail}` : 'Not live: nobody is watching' }}</span>
       </div>
-    </div>
-
-    <div v-if="settings.enabled && settings.orgs.length" class="space-y-2 border-t border-theme-border pt-4">
-      <div class="flex items-center justify-between">
-        <h5 class="text-theme-text-white font-semibold">Allow live view</h5>
-        <el-switch :model-value="settings.allowLive" :disabled="busy || serverOff" @change="(v: boolean) => save({ allowLive: v })" />
-      </div>
-      <p class="text-gray-400 text-sm">
-        Lets verified members of the same org(s) open a low-frame-rate live view (about 5 pictures a second, nothing recorded or stored). Your game is only
-        captured while someone is actually watching, and stops the moment they leave or you switch this off.
-      </p>
-      <div v-if="settings.allowLive" class="flex items-center gap-2 text-sm">
-        <span class="inline-block w-2.5 h-2.5 rounded-full" :class="info?.live?.state === 'live' ? 'bg-red-500 animate-pulse' : 'bg-gray-500'" />
-        <span class="text-theme-text-white">
-          {{ info?.live?.state === 'live' ? `LIVE - being watched by ${info.live.viewers}` : info?.live?.detail ? `Not live: ${info.live.detail}` : 'Not live: nobody is watching' }}
-        </span>
-      </div>
-    </div>
-
-    <div v-if="settings.enabled && settings.orgs.length" class="flex items-center gap-3 text-sm border border-theme-border rounded p-3">
-      <span class="inline-block w-2.5 h-2.5 rounded-full" :class="info?.status.state === 'sharing' ? 'bg-green-400 animate-pulse' : 'bg-gray-500'" />
-      <div class="flex-1">
-        <div class="text-theme-text-white">
-          {{ info?.status.state === 'sharing' ? `Sharing with ${settings.orgs.join(', ')}` : statusText }}
-        </div>
-        <div class="text-gray-500 text-xs">
-          Last frame: {{ lastSent }}<template v-if="info?.status.lastBytes"> · {{ Math.round(info.status.lastBytes / 1024) }} KB</template>
-          · {{ info?.status.framesSent ?? 0 }} sent this session
+      <div class="s-inset bc-line">
+        <span class="bc-dot" :class="info?.status.state === 'sharing' ? 'on' : ''" />
+        <div>
+          <div class="bc-strong">{{ info?.status.state === 'sharing' ? `Sharing with ${settings.orgs.join(', ')}` : statusText }}</div>
+          <div class="s-note">
+            Last frame: {{ lastSent }}<template v-if="info?.status.lastBytes"> · {{ Math.round(info.status.lastBytes / 1024) }} KB</template>
+            · {{ info?.status.framesSent ?? 0 }} sent this session
+          </div>
         </div>
       </div>
-    </div>
+    </template>
 
-    <div v-if="settings.enabled" class="space-y-2">
-      <el-button size="small" :loading="diagBusy" @click="diagnose">Diagnose</el-button>
-      <span class="text-gray-500 text-xs ml-2">Checks, once, whether VOIDLOG can see the game and its window.</span>
-      <div v-if="diag" class="border border-theme-border rounded p-3 text-xs space-y-1">
-        <div class="text-theme-text-white">{{ diag.summary }}</div>
-        <div v-for="st in diag.steps" :key="st.step" class="flex gap-2">
-          <span :class="!st.ok ? 'text-red-400' : st.found ? 'text-green-400' : 'text-orange-400'">{{ !st.ok ? 'ERROR' : st.found ? 'OK' : 'NO' }}</span>
-          <span class="text-gray-400 w-28 shrink-0">{{ st.step }}</span>
-          <span class="text-gray-300">{{ st.detail }}<template v-if="st.durationMs !== undefined"> ({{ st.durationMs }} ms)</template></span>
+    <template v-if="settings.enabled">
+      <div class="s-actions">
+        <el-button size="small" :loading="diagBusy" @click="diagnose">Diagnose</el-button>
+        <span class="s-note">Checks, once, whether VOIDLOG can see the game and its window.</span>
+      </div>
+      <div v-if="diag" class="s-inset bc-diag">
+        <div class="bc-strong">{{ diag.summary }}</div>
+        <div v-for="st in diag.steps" :key="st.step" class="bc-step">
+          <span :class="!st.ok ? 's-bad' : st.found ? 's-ok' : 's-warn'">{{ !st.ok ? 'ERROR' : st.found ? 'OK' : 'NO' }}</span>
+          <span class="s-muted">{{ st.step }}</span>
+          <span>{{ st.detail }}<template v-if="st.durationMs !== undefined"> ({{ st.durationMs }} ms)</template></span>
         </div>
       </div>
-    </div>
-
-  </div>
+    </template>
+  </SettingsCard>
 </template>
+
+<style scoped>
+.bc-line { display: flex; align-items: center; gap: 10px; font-size: 13px; }
+.bc-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: #6b6b75; }
+.bc-dot.on { background: #4ade80; animation: bc-pulse 1.6s ease-in-out infinite; }
+.bc-dot.live { background: #ef4444; animation: bc-pulse 1.6s ease-in-out infinite; }
+@keyframes bc-pulse { 50% { opacity: 0.45; } }
+.bc-strong { color: #fff; }
+.bc-diag { font-size: 12px; }
+.bc-step { display: grid; grid-template-columns: 44px 110px minmax(0, 1fr); gap: 8px; margin-top: 4px; }
+</style>

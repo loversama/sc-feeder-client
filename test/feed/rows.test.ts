@@ -76,7 +76,27 @@ test("somebody else's folded rows still say whose they are", () => {
   const buy = { action: 'buy', item: 'x', price: 5, shopName: 'SCShop_Centermass_NewBabbage' };
   assert.deepEqual(one([theirs('shop_transaction', 2, buy), theirs('shop_transaction', 1, buy)]), ['2 purchases at Centermass, New Babbage', 'Org_Mate (TESTORG)']);
   const zone = (action: string) => ({ zoneType: 'armistice', action });
-  assert.deepEqual(one([theirs('location_change', 2, zone('leave')), theirs('location_change', 1, zone('enter'))]), ['Armistice zone left', 'Org_Mate (TESTORG) · After Armistice zone']);
+  assert.deepEqual(one([theirs('location_change', 2, zone('leave')), theirs('location_change', 1, zone('enter'))]), ['Armistice zone', 'Org_Mate (TESTORG) · In and out ×2 · now outside']);
+});
+
+test("walking along one zone's edge is one line: in and out, and where you are now", () => {
+  const min = 60_000;
+  // newest first, as the feed has them: 12 changes in 12 minutes at one station
+  const flap = Array.from({ length: 12 }, (_, i) => zone('armistice', i % 2 ? 'leave' : 'enter', (12 - i) * min));
+  const [g, ...rest] = feedItems(flap);
+  assert.equal(rest.length, 0);
+  assert.ok(g.type === 'group');
+  assert.deepEqual([g.title, g.detail, g.items.length], ['Armistice zone', 'In and out ×12 · now inside', 12]);
+  const out = feedItems([zone('armistice', 'leave', 2 * min), zone('armistice', 'enter', min)])[0] as any;
+  assert.equal(out.detail, 'In and out ×2 · now outside');
+});
+
+test('the same objective several times at once reads "×4"; different objectives keep their count', () => {
+  const obj = (text: string, i: number) => ev('objective_update', { id: `o${i}`, timestamp: new Date(1e12 - i).toISOString(), objectiveText: text, eventData: { objectiveId: `sample_obj_${i}`, missionId: 'sample_mission' } });
+  const same = feedItems([0, 1, 2, 3].map((i) => obj('Collect Shipment from Sample Depot', i)))[0] as any;
+  assert.deepEqual([same.title, same.detail, same.items.length], ['Collect Shipment from Sample Depot', 'New objective ×4', 4]);
+  const mixed = feedItems([obj('Deliver Shipment to Sample Port', 0), obj('Collect Shipment from Sample Depot', 1)])[0] as any;
+  assert.deepEqual([mixed.title, mixed.detail], ['Deliver Shipment to Sample Port', 'New objective · 2 objective updates']);
 });
 
 test('only places we know are links; a jurisdiction links to its planet', () => {

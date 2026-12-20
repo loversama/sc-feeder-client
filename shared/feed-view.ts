@@ -207,7 +207,16 @@ function group(items: Array<{ event: KillEvent; row: FeedRow }>): FeedItem {
     const shown = ships.length > 3 ? ['…', ...ships.slice(-3)] : ships;
     return { ...base, title: newest.row.title, detail: join(newest.row.by, newest.row.detail, `${items.length} channel changes`, shown.length > 1 ? shown.join(' → ') : undefined) };
   }
-  if (newest.row.kind === 'objective') return { ...base, title: newest.row.title, detail: `${newest.row.detail} · ${items.length} objective updates` };
+  if (newest.row.kind === 'objective') {
+    // The same objective several times at once (one per cargo box, one per target): "New objective ×4".
+    if (items.every((i) => i.row.title === newest.row.title && i.row.detail === newest.row.detail)) return { ...base, title: newest.row.title, detail: join(newest.row.by, `${newest.row.detail} ×${items.length}`) };
+    return { ...base, title: newest.row.title, detail: join(newest.row.by, `${newest.row.detail} · ${items.length} objective updates`) };
+  }
+  // Walking along one zone's edge: in, out, in ... at the same zone reads as one line with where you are now.
+  if (newest.row.kind === 'zone' && items.every((i) => i.row.kind === 'zone' && i.row.title === newest.row.title)) {
+    const inside = newest.event.eventData?.action !== 'leave';
+    return { ...base, title: newest.row.title, detail: join(newest.row.by, `In and out ×${items.length}`, inside ? 'now inside' : 'now outside') };
+  }
   // The way there, oldest first: "After Monitored space → Armistice zone"
   const before = items.slice(1).reverse().map((i) => i.row.title).filter((t, i, all) => t !== all[i - 1]);
   const trail = before.length > 3 ? ['…', ...before.slice(-3)] : before;

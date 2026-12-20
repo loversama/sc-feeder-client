@@ -11,6 +11,7 @@
  *  - enum values are long strings (`VEHICLE_MASTER_MODE_SCM`); some numbers may arrive as strings;
  *  - `altitude` is FLT_MAX (3.4e38) when the game has no reading.
  */
+import { crewRoleText } from './crew-role';
 
 export type Obj = Record<string, any>;
 export type Live = { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string };
@@ -491,7 +492,7 @@ const upperFirst = (s: string) => (s.startsWith('aUEC') ? s : s.charAt(0).toUppe
 /** Plain wording where the client's summary shows the game's own constants. */
 const roleOrMode = (e: BoardEvent): string | undefined => {
   const to = typeof e.data?.to === 'string' ? e.data.to.replace(/_/g, ' ').toLowerCase() : '';
-  if (e.type === 'crew_role_changed' && to) return to === 'unspecified' || to === 'none' ? 'Off duty' : `Now ${to === 'crew' ? 'crew' : `the ${to}`}`;
+  if (e.type === 'crew_role_changed' && to) return crewRoleText(to);
   if (e.type === 'master_mode_changed' && to) return `Switched to ${MODE_SHORT[to] ?? to}`;
   return undefined;
 };
@@ -506,15 +507,33 @@ export const eventView = (e: BoardEvent): EventView => ({
   severity: e.severity === 'alert' ? 'alert' : e.severity === 'warn' ? 'warn' : 'info',
   user: e.username ?? '',
 });
-/** Newest-first views with runs of the same line folded into one (a flickering warning light fills a timeline). */
+/**
+ * Back-and-forth state that means little one change at a time: hopping on a pad (take-off / landing a few seconds
+ * apart) and walking along an armistice zone's edge. `gapMs`: the most between two changes that still fold.
+ */
+const TOGGLES: Record<string, { group: string; gapMs: number; tag: string; text: (newest: EventView) => string }> = {
+  took_off: { group: 'pad', gapMs: 30_000, tag: 'Pad', text: (v) => `Took off and landed · now ${v.type === 'landed' ? 'landed' : 'flying'}` },
+  landed: { group: 'pad', gapMs: 30_000, tag: 'Pad', text: (v) => `Took off and landed · now ${v.type === 'landed' ? 'landed' : 'flying'}` },
+  local_armistice: { group: 'armistice', gapMs: 5 * 60_000, tag: 'Armistice', text: (v) => `In and out of an armistice zone · now ${/^Entered/i.test(v.text) ? 'inside' : 'outside'}` },
+};
+/**
+ * Newest-first views with runs folded into one: the same line again (a flickering warning light), and back-and-forth
+ * runs (pad hops, an armistice zone's edge), which read "Took off and landed · now landed ×3".
+ */
 export function foldEvents(views: EventView[]): Array<EventView & { times: number }> {
-  const out: Array<EventView & { times: number }> = [];
+  const out: Array<EventView & { times: number; toggleAt?: string }> = [];
   for (const v of views) {
     const last = out[out.length - 1];
-    if (last && last.type === v.type && last.text === v.text) last.times++;
-    else out.push({ ...v, times: 1 });
+    const tl = last && TOGGLES[last.type], tv = TOGGLES[v.type];
+    if (last && last.type === v.type && last.text === v.text && !(tv && last.times > 1 && last.toggleAt)) last.times++;
+    else if (last && tl && tv && tl.group === tv.group && last.user === v.user && Date.parse(last.toggleAt ?? last.at) - Date.parse(v.at) <= tv.gapMs) {
+      // Folded: keep the newest change's time, wording from the newest state; count every change.
+      if (last.times === 1 && !last.toggleAt) Object.assign(last, { tag: tl.tag, text: tl.text(last) });
+      last.times++;
+      last.toggleAt = v.at;
+    } else out.push({ ...v, times: 1 });
   }
-  return out;
+  return out.map(({ toggleAt: _t, ...v }) => v);
 }
 /** Raw game events duplicate a derived event that says the same thing better; keep them out of tickers. */
 export const isNoiseEvent = (e: BoardEvent) => e.type === 'game_actor_enter_seat' || e.type === 'game_actor_leave_seat' || e.type === 'locomotion_changed' || e.type === 'seat_changed' || (e.type === 'crew_role_changed' && /UNSPEC|NONE/.test(String(e.data?.to)));

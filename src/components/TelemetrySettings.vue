@@ -4,6 +4,8 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import type { OrgChoice } from '../../shared/overlay/org-tag';
 import { MAX_OVERLAY_ORGS, toggleOrg } from '../../shared/overlay/overlay-sections';
 import { ElMessage } from 'element-plus';
+import SettingsCard from './settings/SettingsCard.vue';
+import SettingRow from './settings/SettingRow.vue';
 
 type Settings = {
   telemetryEnabled: boolean;
@@ -44,6 +46,11 @@ type PartyStatus = {
 type CfgRow = { channel: string; active: boolean; path: string; exists: boolean; enabled: boolean };
 
 const api = (window as any).logMonitorApi;
+/** A long path as its last folder and file (…\\LIVE\\user.cfg); the whole path is on hover. */
+const shortPath = (p: string) => {
+  const parts = String(p ?? '').split(/[\\/]+/).filter(Boolean);
+  return parts.length > 2 ? `…\\${parts.slice(-2).join('\\')}` : String(p ?? '');
+};
 const settings = ref<Settings | null>(null);
 const cfg = ref<{ path: string; exists: boolean; enabled: boolean; channels: CfgRow[] } | null>(null);
 const live = ref<any>(null);
@@ -234,124 +241,120 @@ onUnmounted(() => clearInterval(timer));
 </script>
 
 <template>
-  <div>
-    <div class="mb-8">
-      <h3 class="text-2xl font-bold text-theme-text-white mb-2">Telemetry & Overlay</h3>
-      <p class="text-gray-400">Live data from Star Citizen's local telemetry API (5.0+), the in-game debug overlay, and Game.log change tracking.</p>
-    </div>
+  <div v-if="settings" class="tele">
+    <!-- Status -->
+    <SettingsCard title="Status" anchor="telemetry-status">
+      <dl v-if="live" class="s-kv s-mono">
+        <dt>Telemetry</dt>
+        <dd>
+          <b>{{ live.telemetry.status.replace(/_/g, ' ') }}</b> · {{ live.telemetry.address }} · {{ live.telemetry.fps }} fps · {{ live.telemetry.frames }} frames
+          <div v-if="live.telemetry.status === 'passphrase_needed'" class="s-warn">{{ live.telemetry.lastError }}</div>
+        </dd>
+        <template v-if="cfg?.channels?.length">
+          <dt>Channels</dt>
+          <dd><template v-for="(c, i) in cfg.channels" :key="c.channel"><span :class="c.active ? 's-ok' : ''">{{ c.channel }}{{ c.active ? ' (active)' : '' }}</span>{{ i < cfg.channels.length - 1 ? ', ' : '' }}</template></dd>
+        </template>
+        <dt>Game</dt>
+        <dd>{{ live.gameRunning ? `StarCitizen running (via ${live.gameDetection?.via ?? 'process check'})` : 'not detected' }}<template v-if="live.gameDetection?.message"> - {{ live.gameDetection.message }}</template> · user.cfg seen in Game.log: {{ live.telemetry.logHints.cfgEnabled === null ? '—' : live.telemetry.logHints.cfgEnabled }}</dd>
+        <dt>Shared</dt>
+        <dd>{{ live.sharing.counters.telemetrySnapshots }} snapshots, {{ live.sharing.counters.telemetryEvents }} events · server {{ live.sharing.serverConnected ? 'connected' : 'offline' }}</dd>
+        <dt>Schema</dt>
+        <dd class="s-muted">{{ live.telemetry.schemaBuild }}</dd>
+      </dl>
+      <p v-else class="s-note">Waiting for the first reading…</p>
+    </SettingsCard>
 
-    <div v-if="settings" class="space-y-6">
-      <!-- Status -->
-      <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-        <h4 class="text-lg font-semibold text-theme-text-white mb-2">Status</h4>
-        <div v-if="live" class="text-sm text-gray-300 space-y-1 font-mono">
-          <div>Telemetry: <b>{{ live.telemetry.status.replace(/_/g, ' ') }}</b> · {{ live.telemetry.address }} · {{ live.telemetry.fps }} fps · {{ live.telemetry.frames }} frames</div>
-          <div v-if="live.telemetry.status === 'passphrase_needed'" class="text-amber-400">{{ live.telemetry.lastError }}</div>
-          <div v-if="cfg?.channels?.length">Channels: <template v-for="(c, i) in cfg.channels" :key="c.channel"><span :class="c.active ? 'text-green-400' : ''">{{ c.channel }}{{ c.active ? ' (active)' : '' }}</span>{{ i < cfg.channels.length - 1 ? ', ' : '' }}</template></div>
-          <div>Game: {{ live.gameRunning ? `StarCitizen running (via ${live.gameDetection?.via ?? 'process check'})` : 'not detected' }}<template v-if="live.gameDetection?.message"> - {{ live.gameDetection.message }}</template> · user.cfg seen in Game.log: {{ live.telemetry.logHints.cfgEnabled === null ? '—' : live.telemetry.logHints.cfgEnabled }}</div>
-          <div>Shared: {{ live.sharing.counters.telemetrySnapshots }} snapshots, {{ live.sharing.counters.telemetryEvents }} events · server {{ live.sharing.serverConnected ? 'connected' : 'offline' }}</div>
-          <div class="text-gray-500">Schema: {{ live.telemetry.schemaBuild }}</div>
-        </div>
-      </div>
-
-      <!-- Telemetry -->
-      <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border space-y-4">
-        <div class="flex items-center justify-between">
-          <h4 class="text-lg font-semibold text-theme-text-white">Read game telemetry</h4>
-          <el-switch :model-value="settings.telemetryEnabled" @change="(v: boolean) => save({ telemetryEnabled: v })" />
-        </div>
-        <p class="text-gray-400 text-sm">Connects to the game's local API on 127.0.0.1:2942 (no game modification, no memory reading). Star Citizen must have it switched on in user.cfg.</p>
-        <div v-for="c in cfg?.channels ?? []" :key="c.channel" class="flex items-center gap-3 text-sm">
-          <span class="w-28 shrink-0 font-semibold" :class="c.active ? 'text-green-400' : 'text-gray-300'">{{ c.channel }}</span>
-          <span class="text-gray-400 font-mono truncate flex-1">{{ c.path }}</span>
-          <span :class="c.enabled ? 'text-green-400' : 'text-orange-400'">{{ c.enabled ? 'enabled' : c.exists ? 'not enabled' : 'no user.cfg' }}</span>
-          <el-button size="small" type="primary" :disabled="c.enabled || busy" @click="enableCfg(c.channel)">Enable</el-button>
-        </div>
-        <div v-if="(cfg?.channels?.length ?? 0) > 1" class="flex justify-end">
-          <el-button size="small" :disabled="cfg?.channels.every((c) => c.enabled) || busy" @click="enableCfg('all')">Enable in all channels</el-button>
-        </div>
-        <p class="text-gray-500 text-xs">Adds <code>server.game.telemetry.enabled=1</code> to each channel's user.cfg, next to its Game.log (a timestamped .bak copy is kept). Channels are detected from your Star Citizen folder (General settings).</p>
-      </div>
-
-      <!-- Sharing -->
-      <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border space-y-4">
-        <div class="flex items-center justify-between">
-          <h4 class="text-lg font-semibold text-theme-text-white">Share telemetry with VOIDLOG.GG</h4>
-          <el-switch :model-value="settings.telemetryShare" @change="(v: boolean) => save({ telemetryShare: v })" />
-        </div>
-        <p class="text-gray-400 text-sm">Sends a snapshot about once a second (character vitals and state, ship, weapons) plus events such as entering a ship, landing gear, shields down or countermeasures. Force feedback is never sent.</p>
-        <div class="flex items-center justify-between">
-          <span class="text-theme-text-white">Include aUEC wallet balance</span>
-          <el-switch :model-value="settings.telemetryShareBalance" @change="(v: boolean) => save({ telemetryShareBalance: v })" />
-        </div>
-      </div>
-
-      <!-- Recording -->
-      <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border space-y-4">
-        <div class="flex items-center justify-between">
-          <h4 class="text-lg font-semibold text-theme-text-white">Record telemetry to files</h4>
-          <el-switch :model-value="settings.telemetryRecord" @change="(v: boolean) => save({ telemetryRecord: v })" />
-        </div>
-        <p class="text-gray-400 text-sm">Writes what the game's telemetry reports (every change, events, and which fields never carried data) to a <code>.log</code> file per game session, on this PC only, to review accuracy and what a patch changed. The newest 30 files are kept; each is capped at 50 MB. Force feedback is not recorded.</p>
-        <div class="flex items-center gap-3 text-sm">
-          <span class="text-gray-300 font-mono truncate flex-1">{{ live?.recording?.active ? live.recording.file : 'not recording' }}</span>
-          <el-button size="small" @click="openRecordings">Open recordings folder</el-button>
-        </div>
-      </div>
-
-      <!-- Overlay -->
-      <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border space-y-4">
-        <div class="flex items-center justify-between">
-          <h4 class="text-lg font-semibold text-theme-text-white">In-game debug overlay</h4>
-          <el-switch :model-value="settings.overlayEnabled" @change="(v: boolean) => save({ overlayEnabled: v })" />
-        </div>
-        <p class="text-gray-400 text-sm">Bottom-right panel over the game showing all telemetry, what is shared and every event. Click-through. Needs the game in Borderless or Windowed mode (it can't draw over exclusive Fullscreen).</p>
-        <div v-if="settings.overlayEnabled && live && !live.gameRunning && !settings.overlayAlwaysShow" class="text-sm text-amber-400">Waiting for Star Citizen to start<template v-if="live.gameDetection?.message"> ({{ live.gameDetection.message }})</template></div>
-        <div class="flex items-center justify-between">
-          <span class="text-theme-text-white">Show even when the game isn't running</span>
-          <el-switch :model-value="settings.overlayAlwaysShow" @change="(v: boolean) => save({ overlayAlwaysShow: v })" />
-        </div>
-        <div class="flex items-center justify-between gap-4">
-          <span class="text-theme-text-white">Hide/show hotkey (while enabled)</span>
-          <el-input v-model="drafts.overlayHotkey" class="max-w-xs" data-test="overlay-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+O" @change="(v: string) => save({ overlayHotkey: v.trim() })" />
-        </div>
-      </div>
-
-      <!-- Party / org overlay -->
-      <div v-if="party" class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border space-y-4">
-        <div class="flex items-center justify-between">
-          <h4 class="text-lg font-semibold text-theme-text-white">In-game party / org overlay</h4>
-          <el-switch :model-value="party.partyOverlayEnabled" data-test="party-overlay-switch" @change="(v: boolean) => saveParty({ partyOverlayEnabled: v })" />
-        </div>
-        <p class="text-gray-400 text-sm">MMO-style party list on the right side of the game: names, health and status, with members in the same ship grouped under a ship dial. The order and grouping follow the layout your org (or party owner) sets on voidlog.gg. Click-through; Borderless or Windowed mode only.</p>
-        <div class="flex items-center gap-4">
-          <el-button size="small" data-test="overlay-test" :loading="testingOverlay" @click="testOverlay">Show test overlay</el-button>
-          <span v-if="overlayTest" class="text-sm" :class="overlayTest.ok ? 'text-green-400' : 'text-amber-400'">{{ overlayTest.text }} {{ overlayTest.ok ? 'If you cannot see it over the game, set the game to Borderless.' : '' }}</span>
-          <span v-else class="text-gray-400 text-sm">Two made-up players for 15 seconds, also without the game.</span>
-        </div>
-        <div v-if="party.partyOverlayEnabled && live && !live.gameRunning" class="text-sm text-amber-400">Waiting for Star Citizen to start<template v-if="live.gameDetection?.message"> ({{ live.gameDetection.message }})</template></div>
-        <div v-if="party.partyOverlayEnabled && partyStatus" class="text-sm" :class="partyStatus.status === 'live' ? 'text-green-400' : 'text-amber-400'">
-          {{ partyStatus.status === 'live' ? `Live: ${liveSummary}` : (partyStatus.message || partyStatus.status) }}
-        </div>
-        <div class="flex items-center justify-between gap-4">
-          <span class="text-theme-text-white">Show</span>
-          <el-radio-group :model-value="party.partyOverlaySource" size="small" @change="(v: any) => saveParty({ partyOverlaySource: v })">
-            <el-radio-button value="org">Org</el-radio-button>
-            <el-radio-button value="party">Party</el-radio-button>
-          </el-radio-group>
-        </div>
-        <div v-if="party.partyOverlaySource === 'org'" class="space-y-2" data-test="org-list">
-          <div class="flex items-center justify-between gap-4">
-            <span class="text-theme-text-white">Orgs to show</span>
-            <div v-if="orgs && orgs.length" class="flex gap-2">
-              <el-button size="small" data-test="orgs-all" @click="setAllOrgs(true)">All</el-button>
-              <el-button size="small" data-test="orgs-none" @click="setAllOrgs(false)">None</el-button>
-            </div>
-          </div>
-          <div v-if="orgs === null" class="text-gray-400 text-sm">Loading your orgs…</div>
-          <div v-else-if="orgsError" class="text-amber-400 text-sm">Could not load your orgs. <el-button link size="small" @click="loadOrgs">Retry</el-button></div>
-          <div v-else-if="!orgs.length" class="text-gray-400 text-sm" data-test="orgs-empty">No verified org membership yet. Verify your RSI profile on voidlog.gg and your orgs appear here.</div>
+    <!-- Telemetry -->
+    <SettingsCard title="Read game telemetry" anchor="telemetry-read" description="Connects to the game's local API on 127.0.0.1:2942 (no game modification, no memory reading). Star Citizen must have it switched on in user.cfg.">
+      <template #action>
+        <el-switch :model-value="settings.telemetryEnabled" aria-label="Read game telemetry" @change="(v: boolean) => save({ telemetryEnabled: v })" />
+      </template>
+      <div v-if="cfg?.channels?.length" class="cfg-list">
+        <div v-for="c in cfg?.channels ?? []" :key="c.channel" class="cfg-row">
+          <span class="cfg-name" :class="c.active ? 's-ok' : ''">{{ c.channel }}</span>
+          <span class="cfg-path s-mono" :title="c.path">{{ shortPath(c.path) }}</span>
+          <span v-if="c.enabled" class="cfg-state s-ok" data-test="cfg-enabled"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7" /></svg>Enabled</span>
           <template v-else>
+            <span class="cfg-state s-warn">{{ c.exists ? 'Not enabled' : 'No user.cfg yet' }}</span>
+            <el-button size="small" type="primary" :disabled="busy" @click="enableCfg(c.channel)">Enable</el-button>
+          </template>
+        </div>
+      </div>
+      <div v-if="(cfg?.channels?.length ?? 0) > 1" class="s-actions">
+        <el-button size="small" :disabled="cfg?.channels.every((c) => c.enabled) || busy" @click="enableCfg('all')">Enable in all channels</el-button>
+      </div>
+      <p class="s-note">Adds <code>server.game.telemetry.enabled=1</code> to each channel's user.cfg, next to its Game.log (a timestamped .bak copy is kept). Channels are detected from your Star Citizen folder (General settings).</p>
+    </SettingsCard>
+
+    <!-- Sharing -->
+    <SettingsCard title="Share telemetry with VOIDLOG.GG" anchor="telemetry-share" description="Sends a snapshot about once a second (character vitals and state, ship, weapons) plus events such as entering a ship, landing gear, shields down or countermeasures. Force feedback is never sent.">
+      <template #action>
+        <el-switch :model-value="settings.telemetryShare" aria-label="Share telemetry with VOIDLOG.GG" @change="(v: boolean) => save({ telemetryShare: v })" />
+      </template>
+      <SettingRow label="Include aUEC wallet balance">
+        <el-switch :model-value="settings.telemetryShareBalance" aria-label="Include aUEC wallet balance" @change="(v: boolean) => save({ telemetryShareBalance: v })" />
+      </SettingRow>
+    </SettingsCard>
+
+    <!-- Recording -->
+    <SettingsCard title="Record telemetry to files" anchor="telemetry-record">
+      <template #action>
+        <el-switch :model-value="settings.telemetryRecord" aria-label="Record telemetry to files" @change="(v: boolean) => save({ telemetryRecord: v })" />
+      </template>
+      <template #description>Writes what the game's telemetry reports (every change, events, and which fields never carried data) to a <code>.log</code> file per game session, on this PC only, to review accuracy and what a patch changed. The newest 30 files are kept; each is capped at 50 MB. Force feedback is not recorded.</template>
+      <SettingRow>
+        <template #label><span class="s-mono rec-file" :title="live?.recording?.active ? live.recording.file : ''">{{ live?.recording?.active ? shortPath(live.recording.file) : 'not recording' }}</span></template>
+        <el-button size="small" @click="openRecordings">Open recordings folder</el-button>
+      </SettingRow>
+    </SettingsCard>
+
+    <!-- Overlay -->
+    <SettingsCard title="In-game debug overlay" anchor="debug-overlay" description="Bottom-right panel over the game showing all telemetry, what is shared and every event. Click-through. Needs the game in Borderless or Windowed mode (it can't draw over exclusive Fullscreen).">
+      <template #action>
+        <el-switch :model-value="settings.overlayEnabled" aria-label="In-game debug overlay" @change="(v: boolean) => save({ overlayEnabled: v })" />
+      </template>
+      <p v-if="settings.overlayEnabled && live && !live.gameRunning && !settings.overlayAlwaysShow" class="s-warn">Waiting for Star Citizen to start<template v-if="live.gameDetection?.message"> ({{ live.gameDetection.message }})</template></p>
+      <SettingRow label="Show even when the game isn't running">
+        <el-switch :model-value="settings.overlayAlwaysShow" aria-label="Show even when the game isn't running" @change="(v: boolean) => save({ overlayAlwaysShow: v })" />
+      </SettingRow>
+      <SettingRow label="Hide/show hotkey" help="While the overlay is enabled.">
+        <el-input v-model="drafts.overlayHotkey" class="hotkey" data-test="overlay-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+O" @change="(v: string) => save({ overlayHotkey: v.trim() })" />
+      </SettingRow>
+    </SettingsCard>
+
+    <!-- Party / org overlay -->
+    <SettingsCard v-if="party" title="In-game party / org overlay" anchor="party-overlay" description="MMO-style party list on the right side of the game: names, health and status, with members in the same ship grouped under a ship dial. The order and grouping follow the layout your org (or party owner) sets on voidlog.gg. Click-through; Borderless or Windowed mode only.">
+      <template #action>
+        <el-switch :model-value="party.partyOverlayEnabled" data-test="party-overlay-switch" aria-label="In-game party / org overlay" @change="(v: boolean) => saveParty({ partyOverlayEnabled: v })" />
+      </template>
+      <div class="s-actions">
+        <el-button size="small" data-test="overlay-test" :loading="testingOverlay" @click="testOverlay">Show test overlay</el-button>
+        <span v-if="overlayTest" class="s-note" :class="overlayTest.ok ? 's-ok' : 's-warn'">{{ overlayTest.text }} {{ overlayTest.ok ? 'If you cannot see it over the game, set the game to Borderless.' : '' }}</span>
+        <span v-else class="s-note">Two made-up players for 15 seconds, also without the game.</span>
+      </div>
+      <p v-if="party.partyOverlayEnabled && live && !live.gameRunning" class="s-warn">Waiting for Star Citizen to start<template v-if="live.gameDetection?.message"> ({{ live.gameDetection.message }})</template></p>
+      <p v-if="party.partyOverlayEnabled && partyStatus" :class="partyStatus.status === 'live' ? 's-ok' : 's-warn'">
+        {{ partyStatus.status === 'live' ? `Live: ${liveSummary}` : (partyStatus.message || partyStatus.status) }}
+      </p>
+      <SettingRow label="Show">
+        <el-radio-group :model-value="party.partyOverlaySource" size="small" @change="(v: any) => saveParty({ partyOverlaySource: v })">
+          <el-radio-button value="org">Org</el-radio-button>
+          <el-radio-button value="party">Party</el-radio-button>
+        </el-radio-group>
+      </SettingRow>
+      <div v-if="party.partyOverlaySource === 'org'" class="s-group" data-test="org-list">
+        <div class="org-head">
+          <span class="s-row__label">Orgs to show</span>
+          <div v-if="orgs && orgs.length" class="s-actions">
+            <el-button size="small" data-test="orgs-all" @click="setAllOrgs(true)">All</el-button>
+            <el-button size="small" data-test="orgs-none" @click="setAllOrgs(false)">None</el-button>
+          </div>
+        </div>
+        <div v-if="orgs === null" class="s-note">Loading your orgs…</div>
+        <div v-else-if="orgsError" class="s-warn">Could not load your orgs. <el-button link size="small" @click="loadOrgs">Retry</el-button></div>
+        <div v-else-if="!orgs.length" class="s-note" data-test="orgs-empty">No verified org membership yet. Verify your RSI profile on voidlog.gg and your orgs appear here.</div>
+        <template v-else>
+          <div class="org-list">
             <el-checkbox
               v-for="o in orgs"
               :key="o.tag"
@@ -360,110 +363,130 @@ onUnmounted(() => clearInterval(timer));
               :model-value="!unticked.has(o.tag)"
               @change="(v: any) => setOrg(o.tag, !!v)"
             >
-              {{ o.name ? `[${o.tag}] ${o.name}` : `[${o.tag}]` }}<span v-if="o.primary" class="text-gray-400">&nbsp;· main org</span>
+              {{ o.name ? `[${o.tag}] ${o.name}` : `[${o.tag}]` }}<span v-if="o.primary" class="s-muted">&nbsp;· main org</span>
             </el-checkbox>
-            <p class="text-gray-500 text-xs">
-              Your main org (or the first ticked one, if you untick it) is always shown, with you in it, even when nobody else is online. Another ticked org appears only while at least one of its other members is online, and goes again a little after the last one leaves. You are listed in every org shown; anyone else in several of your orgs is listed once, under the first. Up to {{ MAX_OVERLAY_ORGS }} orgs; orgs you join later are ticked until you untick them.
-            </p>
-            <div class="flex items-center justify-between gap-4 pt-1">
-              <span class="text-theme-text-white">Show orgs with nobody online</span>
-              <el-switch :model-value="party.partyOverlayShowEmptyOrgs" data-test="show-empty-orgs" @change="(v: boolean) => saveParty({ partyOverlayShowEmptyOrgs: v })" />
-            </div>
-            <p class="text-gray-500 text-xs">{{ party.partyOverlayShowEmptyOrgs ? 'On: every ticked org has a section, also when nobody in it is online.' : 'Off: orgs where nobody else is online stay hidden until someone comes on.' }}</p>
-          </template>
-        </div>
-        <div v-else class="space-y-3">
-          <div v-if="partyStatus?.party" class="party-box rounded border border-theme-border p-3 space-y-2">
-            <div class="flex items-center justify-between gap-4">
-              <span class="text-theme-text-white font-semibold">{{ partyStatus.party.name }} · {{ partyStatus.party.members.length }}/10</span>
-              <div class="flex gap-2">
-                <template v-if="isOwner && partyStatus.party.code">
-                  <el-button size="small" @click="copyCode(partyStatus.party.code)">Copy invite code {{ partyStatus.party.code }}</el-button>
-                  <el-button size="small" :disabled="partyBusy" title="Make a new code; the old one stops working" @click="rotateCode">New code</el-button>
-                </template>
-                <span v-else-if="!isOwner" class="text-gray-400 text-sm self-center">Ask the owner for the invite code</span>
-                <el-button size="small" :loading="partyBusy" @click="partyAction('leave')">Leave</el-button>
-              </div>
-            </div>
-            <ul class="space-y-1">
-              <li v-for="m in partyStatus.party.members" :key="m.userId" class="flex items-center justify-between gap-2 text-sm">
-                <span class="text-theme-text-white">
-                  {{ m.name }}
-                  <span v-if="m.userId === partyStatus.party.ownerId" class="party-tag">Owner</span>
-                  <span v-if="m.userId === partyStatus.selfId" class="party-tag you">You</span>
-                </span>
-                <span v-if="isOwner && m.userId !== partyStatus.selfId" class="flex gap-1">
-                  <el-button size="small" text :disabled="partyBusy" @click="memberAction('transfer', m.userId, m.name)">Make owner</el-button>
-                  <el-button size="small" text type="danger" :disabled="partyBusy" @click="memberAction('kick', m.userId, m.name)">Remove</el-button>
-                </span>
-              </li>
-            </ul>
-            <div class="flex items-center justify-between gap-2 text-sm text-gray-400">
-              <span>{{ isOwner ? 'You set the order and which ships are expanded for everyone in the party.' : 'The party owner sets the order.' }}</span>
-              <el-button v-if="isOwner" size="small" @click="openPartyPage">Edit order on voidlog.gg</el-button>
+          </div>
+          <p class="s-note">
+            Your main org (or the first ticked one, if you untick it) is always shown, with you in it, even when nobody else is online. Another ticked org appears only while at least one of its other members is online, and goes again a little after the last one leaves. You are listed in every org shown; anyone else in several of your orgs is listed once, under the first. Up to {{ MAX_OVERLAY_ORGS }} orgs; orgs you join later are ticked until you untick them.
+          </p>
+          <SettingRow label="Show orgs with nobody online" :help="party.partyOverlayShowEmptyOrgs ? 'On: every ticked org has a section, also when nobody in it is online.' : 'Off: orgs where nobody else is online stay hidden until someone comes on.'">
+            <el-switch :model-value="party.partyOverlayShowEmptyOrgs" data-test="show-empty-orgs" aria-label="Show orgs with nobody online" @change="(v: boolean) => saveParty({ partyOverlayShowEmptyOrgs: v })" />
+          </SettingRow>
+        </template>
+      </div>
+      <div v-else class="s-group">
+        <div v-if="partyStatus?.party" class="s-inset party-box">
+          <div class="party-head">
+            <span class="party-name">{{ partyStatus.party.name }} · {{ partyStatus.party.members.length }}/10</span>
+            <div class="s-actions">
+              <template v-if="isOwner && partyStatus.party.code">
+                <el-button size="small" @click="copyCode(partyStatus.party.code)">Copy invite code {{ partyStatus.party.code }}</el-button>
+                <el-button size="small" :disabled="partyBusy" title="Make a new code; the old one stops working" @click="rotateCode">New code</el-button>
+              </template>
+              <span v-else-if="!isOwner" class="s-note">Ask the owner for the invite code</span>
+              <el-button size="small" :loading="partyBusy" @click="partyAction('leave')">Leave</el-button>
             </div>
           </div>
-          <div v-if="!partyStatus?.party" class="flex items-center justify-between gap-4">
-            <el-button size="small" :loading="partyBusy" @click="partyAction('create')">Create a party</el-button>
-            <div class="flex gap-2">
-              <el-input :model-value="joinCode" class="w-36 join-code" data-test="join-code" size="small" placeholder="e.g. K7QX4M" maxlength="8" @update:model-value="(v: string) => (joinCode = v.toUpperCase())" />
-              <el-button size="small" :loading="partyBusy" :disabled="!joinCode.trim()" @click="partyAction('join')">Join</el-button>
-            </div>
+          <ul class="party-members">
+            <li v-for="m in partyStatus.party.members" :key="m.userId">
+              <span class="party-member">
+                {{ m.name }}
+                <span v-if="m.userId === partyStatus.party.ownerId" class="party-tag">Owner</span>
+                <span v-if="m.userId === partyStatus.selfId" class="party-tag you">You</span>
+              </span>
+              <span v-if="isOwner && m.userId !== partyStatus.selfId" class="party-member-actions">
+                <el-button size="small" text :disabled="partyBusy" @click="memberAction('transfer', m.userId, m.name)">Make owner</el-button>
+                <el-button size="small" text type="danger" :disabled="partyBusy" @click="memberAction('kick', m.userId, m.name)">Remove</el-button>
+              </span>
+            </li>
+          </ul>
+          <div class="party-foot">
+            <span class="s-note">{{ isOwner ? 'You set the order and which ships are expanded for everyone in the party.' : 'The party owner sets the order.' }}</span>
+            <el-button v-if="isOwner" size="small" @click="openPartyPage">Edit order on voidlog.gg</el-button>
           </div>
         </div>
-        <div class="flex items-center justify-between">
-          <span class="text-theme-text-white">Compact (just for me)</span>
-          <el-switch :model-value="party.partyOverlayCompact" @change="(v: boolean) => saveParty({ partyOverlayCompact: v })" />
-        </div>
-        <div class="flex items-center justify-between gap-4">
-          <span class="text-theme-text-white">Size</span>
-          <el-slider v-model="drafts.scale" class="max-w-xs" :min="0.75" :max="1.5" :step="0.05" @change="(v: any) => saveParty({ partyOverlayScale: Number(v) })" />
-        </div>
-        <div class="flex items-center justify-between gap-4">
-          <span class="text-theme-text-white">Distance from top (% of screen)</span>
-          <el-slider v-model="drafts.offsetY" class="max-w-xs" :min="0" :max="60" :step="1" @change="(v: any) => saveParty({ partyOverlayOffsetY: Number(v) })" />
-        </div>
-        <div class="flex items-center justify-between gap-4">
-          <span class="text-theme-text-white">Display</span>
-          <el-select class="max-w-xs" :model-value="party.partyOverlayDisplayId" @change="(v: number) => saveParty({ partyOverlayDisplayId: v })">
-            <el-option :value="0" label="Primary display" />
-            <el-option v-for="d in displays" :key="d.id" :value="d.id" :label="`${d.label} (${d.width}×${d.height})${d.primary ? ' · primary' : ''}`" />
-          </el-select>
-        </div>
-        <div class="flex items-center justify-between gap-4">
-          <span class="text-theme-text-white">Party / Org switch hotkey</span>
-          <el-input v-model="drafts.switchHotkey" class="max-w-xs" data-test="switch-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+Shift+P" @change="(v: string) => saveParty({ partyOverlaySwitchHotkey: v.trim() })" />
-        </div>
-        <div class="flex items-center justify-between gap-4">
-          <span class="text-theme-text-white">Hide/show hotkey (while enabled)</span>
-          <el-input v-model="drafts.partyHotkey" class="max-w-xs" data-test="party-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+P" @change="(v: string) => saveParty({ partyOverlayHotkey: v.trim() })" />
+        <div v-if="!partyStatus?.party" class="party-join">
+          <el-button size="small" :loading="partyBusy" @click="partyAction('create')">Create a party</el-button>
+          <div class="s-actions">
+            <el-input :model-value="joinCode" class="join-code" data-test="join-code" size="small" placeholder="e.g. K7QX4M" maxlength="8" aria-label="Party invite code" @update:model-value="(v: string) => (joinCode = v.toUpperCase())" />
+            <el-button size="small" :loading="partyBusy" :disabled="!joinCode.trim()" @click="partyAction('join')">Join</el-button>
+          </div>
         </div>
       </div>
+      <SettingRow label="Compact" help="Only for you.">
+        <el-switch :model-value="party.partyOverlayCompact" aria-label="Compact" @change="(v: boolean) => saveParty({ partyOverlayCompact: v })" />
+      </SettingRow>
+      <SettingRow label="Size">
+        <el-slider v-model="drafts.scale" :min="0.75" :max="1.5" :step="0.05" aria-label="Size" @change="(v: any) => saveParty({ partyOverlayScale: Number(v) })" />
+      </SettingRow>
+      <SettingRow label="Distance from top" help="Percent of the screen height.">
+        <el-slider v-model="drafts.offsetY" :min="0" :max="60" :step="1" aria-label="Distance from top" @change="(v: any) => saveParty({ partyOverlayOffsetY: Number(v) })" />
+      </SettingRow>
+      <SettingRow label="Display">
+        <el-select :model-value="party.partyOverlayDisplayId" aria-label="Display" @change="(v: number) => saveParty({ partyOverlayDisplayId: v })">
+          <el-option :value="0" label="Primary display" />
+          <el-option v-for="d in displays" :key="d.id" :value="d.id" :label="`${d.label} (${d.width}×${d.height})${d.primary ? ' · primary' : ''}`" />
+        </el-select>
+      </SettingRow>
+      <SettingRow label="Party / Org switch hotkey">
+        <el-input v-model="drafts.switchHotkey" class="hotkey" data-test="switch-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+Shift+P" @change="(v: string) => saveParty({ partyOverlaySwitchHotkey: v.trim() })" />
+      </SettingRow>
+      <SettingRow label="Hide/show hotkey" help="While the overlay is enabled.">
+        <el-input v-model="drafts.partyHotkey" class="hotkey" data-test="party-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+P" @change="(v: string) => saveParty({ partyOverlayHotkey: v.trim() })" />
+      </SettingRow>
+    </SettingsCard>
 
-      <!-- Game.log diff -->
-      <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border space-y-4">
-        <div class="flex items-center justify-between">
-          <h4 class="text-lg font-semibold text-theme-text-white">Game.log change tracking</h4>
-          <el-switch :model-value="settings.logDiffEnabled" @change="(v: boolean) => save({ logDiffEnabled: v })" />
-        </div>
-        <p class="text-gray-400 text-sm">Compares the kinds of lines in the current Game.log with the previous one we parsed, and flags parser patterns that stopped matching (useful right after a patch).</p>
-        <div v-if="live?.logDiff" class="text-sm text-gray-300 font-mono space-y-1">
-          <div>Current: {{ live.logDiff.current.build.fileVersion ?? '?' }} ({{ live.logDiff.current.lines }} lines, {{ live.logDiff.current.signatures }} kinds)</div>
-          <div>Previous: <template v-if="live.logDiff.baseline">{{ live.logDiff.baseline.build.fileVersion ?? '?' }} ({{ live.logDiff.baseline.source }})</template><template v-else>none yet</template></div>
-          <div v-if="live.logDiff.baseline">+{{ live.logDiff.counts.added }} new · {{ live.logDiff.counts.notSeen }} not seen · {{ live.logDiff.counts.common }} same</div>
-          <div v-if="live.logDiff.lostPatterns.length" class="text-red-400">Parser patterns lost: {{ live.logDiff.lostPatterns.map((p: any) => p.name).join(', ') }}</div>
-        </div>
-        <div class="flex gap-2">
-          <el-button size="small" @click="exportDiff">Export full report</el-button>
-          <el-button size="small" @click="compareFiles(false)">Compare a log with current…</el-button>
-          <el-button size="small" @click="compareFiles(true)">Compare two logs…</el-button>
-        </div>
+    <!-- Game.log diff -->
+    <SettingsCard title="Game.log change tracking" anchor="log-diff" description="Compares the kinds of lines in the current Game.log with the previous one we parsed, and flags parser patterns that stopped matching (useful right after a patch).">
+      <template #action>
+        <el-switch :model-value="settings.logDiffEnabled" aria-label="Game.log change tracking" @change="(v: boolean) => save({ logDiffEnabled: v })" />
+      </template>
+      <dl v-if="live?.logDiff" class="s-kv s-mono">
+        <dt>Current</dt><dd>{{ live.logDiff.current.build.fileVersion ?? '?' }} ({{ live.logDiff.current.lines }} lines, {{ live.logDiff.current.signatures }} kinds)</dd>
+        <dt>Previous</dt><dd><template v-if="live.logDiff.baseline">{{ live.logDiff.baseline.build.fileVersion ?? '?' }} ({{ live.logDiff.baseline.source }})</template><template v-else>none yet</template></dd>
+        <template v-if="live.logDiff.baseline"><dt>Changes</dt><dd>+{{ live.logDiff.counts.added }} new · {{ live.logDiff.counts.notSeen }} not seen · {{ live.logDiff.counts.common }} same</dd></template>
+        <template v-if="live.logDiff.lostPatterns.length"><dt>Lost</dt><dd class="s-bad">Parser patterns lost: {{ live.logDiff.lostPatterns.map((p: any) => p.name).join(', ') }}</dd></template>
+      </dl>
+      <div class="s-actions">
+        <el-button size="small" @click="exportDiff">Export full report</el-button>
+        <el-button size="small" @click="compareFiles(false)">Compare a log with current…</el-button>
+        <el-button size="small" @click="compareFiles(true)">Compare two logs…</el-button>
       </div>
-    </div>
+    </SettingsCard>
   </div>
 </template>
 
 <style scoped>
+.tele > * + * { margin-top: 16px; }
+.cfg-list { border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
+.cfg-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto auto; min-height: 44px; align-items: center; gap: 12px; padding: 8px 12px; font-size: 13px; }
+.cfg-row + .cfg-row { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.cfg-name { font-weight: 600; color: #fff; }
+.cfg-name.s-ok { color: #4ade80; }
+.cfg-path, .rec-file { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #a1a1ae; cursor: default; }
+.rec-file { display: block; }
+.cfg-state { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.cfg-state svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.cfg-row > .cfg-state.s-ok { grid-column: 3 / 5; justify-self: end; }
+@container (max-width: 480px) {
+  .cfg-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .cfg-path { grid-column: 1 / -1; grid-row: 2; }
+}
+.hotkey { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; }
+.hotkey :deep(input) { font-family: inherit; font-size: 12.5px; }
+.org-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.s-group > * + * { margin-top: 8px; }
+.org-list { display: flex; flex-direction: column; align-items: flex-start; }
+.org-list .el-checkbox { height: 28px; margin-right: 0; }
+.party-box > * + * { margin-top: 10px; }
+.party-head, .party-foot, .party-join { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.party-name { color: #fff; font-weight: 600; }
+.party-members { margin: 0; padding: 0; list-style: none; }
+.party-members li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 13px; }
+.party-member { color: #fff; }
+.party-member-actions { display: flex; gap: 4px; }
+.party-member-actions .el-button + .el-button { margin-left: 0; }
+.join-code { width: 130px; }
 .join-code :deep(input) {
   font-family: ui-monospace, monospace;
   letter-spacing: 0.1em;

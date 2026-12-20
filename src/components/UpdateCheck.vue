@@ -2,6 +2,8 @@
 /** Settings > About: the version, and a check for a newer one. */
 import { computed, onMounted, onUnmounted, ref } from 'vue';
 import type { UpdateStatus } from '../../shared/update-state';
+import SettingsCard from './settings/SettingsCard.vue';
+import SettingRow from './settings/SettingRow.vue';
 
 defineProps<{ version: string }>();
 const api = (window as any).logMonitorApi;
@@ -36,18 +38,18 @@ onUnmounted(() => off?.());
 </script>
 
 <template>
-  <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-    <h4 class="text-lg font-semibold text-theme-text-white mb-2">Application Version</h4>
-    <div class="flex flex-wrap items-center justify-between gap-4">
-      <div class="min-w-0">
-        <p class="text-theme-text-light font-mono">{{ version }}</p>
-        <p class="text-gray-400 text-sm mt-2" role="status">{{ text }}</p>
-        <p v-if="checked" class="text-gray-500 text-xs mt-1">Last checked at {{ checked }}</p>
-      </div>
+  <SettingsCard title="VOIDLOG.GG desktop app" anchor="version">
+    <SettingRow>
+      <template #label><span class="s-mono version">{{ version }}</span></template>
+      <template #help><span role="status">{{ text }}</span><template v-if="checked"> Last checked at {{ checked }}.</template></template>
       <el-button v-if="s.state === 'ready'" type="success" :loading="restarting" @click="install">Restart and update</el-button>
       <el-button v-else-if="s.state === 'available'" type="primary" @click="api.downloadUpdate()">Download update</el-button>
       <el-button v-else type="primary" :loading="busy" @click="check">{{ busy ? (s.state === 'checking' ? 'Checking' : 'Downloading') : 'Check for updates' }}</el-button>
-    </div>
-    <el-progress v-if="s.state === 'downloading'" class="mt-4" :percentage="s.percent ?? 0" :stroke-width="6" :show-text="false" color="#6363f7" />
-  </div>
+    </SettingRow>
+    <el-progress v-if="s.state === 'downloading'" :percentage="s.percent ?? 0" :stroke-width="6" :show-text="false" color="#6363f7" />
+  </SettingsCard>
 </template>
+
+<style scoped>
+.version { font-size: 15px; font-weight: 600; color: #fff; }
+</style>

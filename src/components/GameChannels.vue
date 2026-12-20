@@ -50,30 +50,38 @@ onUnmounted(() => clearInterval(timer));
 </script>
 
 <template>
-  <div v-if="state" class="space-y-3">
-    <div class="flex items-center gap-4">
-      <code class="flex-1 bg-theme-bg-dark px-4 py-3 rounded border border-theme-border font-mono text-sm text-theme-text-light overflow-hidden">
-        {{ state.mode === 'root' ? state.root : state.logPath }}
-      </code>
-      <el-button type="primary" class="px-6" :disabled="busy" @click="pickRoot">Change</el-button>
+  <div v-if="state" class="gc">
+    <div class="gc-path">
+      <code class="s-inset s-mono" :title="state.mode === 'root' ? state.root : state.logPath"><bdi>{{ state.mode === 'root' ? state.root : state.logPath }}</bdi></code>
+      <el-button type="primary" :disabled="busy" @click="pickRoot">Change</el-button>
     </div>
-    <p class="text-gray-500 text-xs">
+    <p class="s-note">
       {{ state.mode === 'root'
         ? 'The Star Citizen folder (contains LIVE, PTU, ...). Every channel is watched; the one the game last wrote to is read and shared.'
         : 'Single Game.log mode (custom layout). Pick the Star Citizen folder to watch every channel.' }}
-      <a v-if="state.mode === 'root'" class="text-[rgb(99,99,247)] cursor-pointer" @click="emit('single-file')">Use a single Game.log folder instead</a>
+      <button v-if="state.mode === 'root'" type="button" class="s-link" @click="emit('single-file')">Use a single Game.log folder instead</button>
     </p>
-    <div class="flex flex-wrap gap-2">
-      <div
-        v-for="c in state.channels"
-        :key="c.name"
-        class="px-3 py-2 rounded border text-sm"
-        :class="c.active ? 'border-green-500/70 bg-green-500/10 text-theme-text-white' : 'border-theme-border text-gray-400'"
-      >
-        <div class="font-semibold">{{ c.name }}<span v-if="c.active" class="ml-2 text-green-400 text-xs">active</span></div>
-        <div class="text-xs text-gray-500">{{ ago(c.mtimeMs) }}</div>
+    <div class="gc-channels">
+      <div v-for="c in state.channels" :key="c.name" class="gc-chip" :class="{ on: c.active }">
+        <div class="gc-name">{{ c.name }}<span v-if="c.active" class="gc-active">active</span></div>
+        <div class="gc-when">{{ ago(c.mtimeMs) }}</div>
       </div>
-      <div v-if="!state.channels.length" class="text-orange-400 text-sm">No channel found in this folder.</div>
+      <div v-if="!state.channels.length" class="s-warn">No channel found in this folder.</div>
     </div>
   </div>
 </template>
+
+<style scoped>
+.gc > * + * { margin-top: 10px; }
+.gc-path { display: flex; align-items: stretch; gap: 8px; }
+/* One line; a long path keeps its end (the folder name) visible. */
+.gc-path code { flex: 1; min-width: 0; display: block; line-height: 20px; padding: 6px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.gc-path .el-button { height: auto; min-height: 32px; }
+.gc-channels { display: flex; flex-wrap: wrap; gap: 8px; }
+.gc-chip { min-width: 120px; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
+.gc-chip.on { border-color: rgba(74, 222, 128, 0.55); background: rgba(74, 222, 128, 0.08); }
+.gc-name { color: #fff; font-size: 13px; font-weight: 600; }
+.gc-chip:not(.on) .gc-name { color: #c4c4cc; }
+.gc-active { margin-left: 8px; color: #4ade80; font-size: 11.5px; font-weight: 600; }
+.gc-when { color: #a1a1aa; font-size: 11.5px; }
+</style>

@@ -92,11 +92,14 @@ const lvl = (n: number | null) => (n === null ? 'na' : n < 25 ? 'bad' : n < 50 ?
       </div>
       <template v-if="v">
         <div class="ecg" :class="{ flat: cond === 'dead' }">
-          <svg class="trace" viewBox="0 0 200 30" preserveAspectRatio="none" aria-hidden="true">
-            <path v-if="cond !== 'dead'" d="M0 15h30l4-3 4 3h8l3-12 4 24 3-12h6l5-4 5 4h28l4-3 4 3h8l3-12 4 24 3-12h6l5-4 5 4h25" />
-            <path v-else d="M0 15H200" />
-          </svg>
-          <span v-if="cond === 'dead'" class="blip" aria-hidden="true" />
+          <!-- the trace has its own clipped box, so it never runs under or above the number -->
+          <span class="lane" aria-hidden="true">
+            <svg class="trace" viewBox="0 0 200 30" preserveAspectRatio="none">
+              <path v-if="cond !== 'dead'" d="M0 15h30l4-3 4 3h8l3-11 4 22 3-11h6l5-4 5 4h28h30l4-3 4 3h8l3-11 4 22 3-11h6l5-4 5 4h28" />
+              <path v-else d="M0 15H200" />
+            </svg>
+            <span v-if="cond === 'dead'" class="blip" />
+          </span>
           <span class="bpm" :class="{ na: !v.heartRate }">{{ cond === 'dead' ? '0' : v.heartRate ?? '—' }}<small>BPM</small></span>
         </div>
         <div class="bars">
@@ -151,12 +154,14 @@ const lvl = (n: number | null) => (n === null ? 'na' : n < 25 ? 'bad' : n < 50 ?
 .dim { color: var(--tl-dim, #9aa0a8); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .c-dead .who .dim { color: var(--bad); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
 .c-downed .who .dim { color: var(--warn); font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
-.ecg { position: relative; height: 28px; overflow: hidden; display: flex; align-items: center; }
-.trace { position: absolute; left: 0; top: 0; width: 200%; height: 100%; fill: none; stroke: var(--ok); stroke-width: 1.6; vector-effect: non-scaling-stroke; will-change: transform; animation: ecg var(--beat) linear infinite; }
+.ecg { height: 28px; display: flex; align-items: center; gap: 8px; }
+.lane { position: relative; flex: 1; min-width: 0; height: 100%; overflow: hidden; contain: paint; }
+.trace { position: absolute; left: 0; top: 2px; width: 200%; height: calc(100% - 4px); overflow: hidden; fill: none; stroke: var(--ok); stroke-width: 1.6; vector-effect: non-scaling-stroke; will-change: transform; animation: ecg var(--beat) linear infinite; }
 .c-downed .trace { stroke: var(--warn); }
 .ecg.flat .trace { stroke: var(--bad); animation: none; width: 100%; }
-.blip { position: absolute; left: 0; top: 50%; width: 22%; height: 2px; margin-top: -1px; background: linear-gradient(90deg, transparent, #fff); will-change: transform; animation: flat 2.6s linear infinite; }
-.bpm { position: relative; margin-left: auto; padding-left: 8px; background: linear-gradient(90deg, transparent, #0b0b0f 30%); font: 700 18px/1 ui-monospace, Consolas, monospace; color: var(--ok); }
+.blip { position: absolute; left: 0; top: 50%; z-index: 1; width: 22%; height: 2px; margin-top: -1px; background: linear-gradient(90deg, transparent, #fff); will-change: transform; animation: flat 2.6s linear infinite; }
+/* the number keeps its own room (3 digits + unit), the trace stops before it */
+.bpm { flex: none; min-width: 4.6em; text-align: right; font: 700 18px/1 ui-monospace, Consolas, monospace; color: var(--ok); }
 .c-downed .bpm { color: var(--warn); }
 .c-dead .bpm { color: var(--bad); }
 .bpm small { font-size: 9px; letter-spacing: 0.12em; margin-left: 3px; color: var(--tl-dim, #9aa0a8); }

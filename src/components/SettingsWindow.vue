@@ -1,9 +1,11 @@
 <script setup lang="ts">
-console.log('[SettingsWindow.vue] <script setup> executing...');
+/**
+ * The Settings window: its own title bar (with search), a sidebar of categories and one scrolling page per
+ * category built from SettingsCard and SettingRow. Esc closes it.
+ */
 import WindowPlacesSetting from './WindowPlacesSetting.vue';
-import { ref, onMounted, onUnmounted, computed } from 'vue';
-import { ElMessage, ElNotification } from 'element-plus';
-import { User, Tools } from '@element-plus/icons-vue';
+import { ref, onMounted, onUnmounted, computed, nextTick, watch } from 'vue';
+import { ElNotification } from 'element-plus';
 import DebugActions from './DebugActions.vue';
 import SoundPreferences from './SoundPreferences.vue';
 import TelemetrySettings from './TelemetrySettings.vue';
@@ -11,15 +13,19 @@ import BodycamSettings from './BodycamSettings.vue';
 import SharingSettings from './SharingSettings.vue';
 import GameChannels from './GameChannels.vue';
 import UpdateCheck from './UpdateCheck.vue';
+import SettingsCard from './settings/SettingsCard.vue';
+import SettingRow from './settings/SettingRow.vue';
+import { CATEGORIES, searchSettings, type CategoryId, type SearchItem } from './settings/settings-index';
 import { useUserState } from '../composables/useUserState';
 import type { SoundPreferences as SoundPreferencesType } from '../../shared/types';
 
 // State for the active category
-const activeCategory = ref<string>('general');
+const activeCategory = ref<CategoryId>('general');
+const active = computed(() => CATEGORIES.find((c) => c.id === activeCategory.value) ?? CATEGORIES[0]);
 /** Another window asked to open a category, optionally with one column of the Sharing grid highlighted. */
 const highlight = ref<string>('');
 const onShow = (_e: unknown, a: { category?: unknown; highlight?: unknown }) => {
-  if (typeof a?.category === 'string' && categories.value.some((c: any) => c.id === a.category)) activeCategory.value = a.category;
+  if (typeof a?.category === 'string' && CATEGORIES.some((c) => c.id === a.category)) activeCategory.value = a.category as CategoryId;
   highlight.value = typeof a?.highlight === 'string' ? a.highlight : '';
 };
 (window as any).ipcRenderer?.on('settings:show', onShow);
@@ -28,25 +34,79 @@ onUnmounted(() => (window as any).ipcRenderer?.off?.('settings:show', onShow));
 // State for debug tabs
 const activeDebugTab = ref<string>('state');
 
-// Define categories for the sidebar
-const categories = ref([
-  { id: 'general', name: 'General', icon: 'settings' },
-  { id: 'killfeed', name: 'Kill Feed', icon: 'crosshairs' },
-  { id: 'notifications', name: 'Notifications', icon: 'bell' },
-  { id: 'data_api', name: 'Data & API', icon: 'database' },
-  { id: 'telemetry', name: 'Telemetry & Overlay', icon: 'pulse' },
-  { id: 'sharing', name: 'Sharing', icon: 'share' },
-  { id: 'account', name: 'Account', icon: 'user' },
-  { id: 'debug', name: 'Debug', icon: 'bug' },
-  { id: 'about', name: 'About', icon: 'info' },
-]);
+// Sidebar categories
+const categories = CATEGORIES;
+// The app's public files sit next to settings.html (dist/ when installed, the dev server root in development).
+const logoUrl = new URL('voidlog-icon-colour.png', document.baseURI).href;
+
+// The page scrolls inside .s-main only; a new category starts at the top.
+const mainEl = ref<HTMLElement | null>(null);
+watch(activeCategory, () => mainEl.value?.scrollTo({ top: 0 }));
+
+// --- Search over every card (see settings-index.ts) ---
+const query = ref('');
+const searchEl = ref<HTMLInputElement | null>(null);
+const results = computed(() => searchSettings(query.value));
+const picked = ref(0);
+watch(query, () => (picked.value = 0));
+const categoryName = (id: CategoryId) => CATEGORIES.find((c) => c.id === id)?.name ?? '';
+async function goTo(item: SearchItem | undefined) {
+  if (!item) return;
+  query.value = '';
+  searchEl.value?.blur();
+  if (item.category === 'debug' && item.anchor === 'debug-actions') activeDebugTab.value = 'actions';
+  else if (item.category === 'debug') activeDebugTab.value = 'state';
+  activeCategory.value = item.category;
+  // Cards that load their data first appear a moment later.
+  for (let i = 0; i < 40; i++) {
+    await nextTick();
+    const card = document.querySelector<HTMLElement>(`[data-anchor="${item.anchor}"]`);
+    if (card) {
+      card.scrollIntoView({ block: 'start' });
+      card.classList.remove('is-flash');
+      void card.offsetWidth;
+      card.classList.add('is-flash');
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 50));
+  }
+}
+function onSearchKey(e: KeyboardEvent) {
+  if (e.key === 'ArrowDown') { picked.value = Math.min(picked.value + 1, results.value.length - 1); e.preventDefault(); }
+  else if (e.key === 'ArrowUp') { picked.value = Math.max(picked.value - 1, 0); e.preventDefault(); }
+  else if (e.key === 'Enter') goTo(results.value[picked.value]);
+}
+
+// --- Keys: Esc closes the window (after closing whatever is open), Ctrl+F searches ---
+const popupOpen = () =>
+  [...document.querySelectorAll<HTMLElement>('.el-select__popper, .el-picker__popper, .el-overlay, .el-message-box__wrapper')].some((p) => {
+    if (/-leave-active\b/.test(p.className)) return false; // already closing
+    const s = getComputedStyle(p);
+    return s.display !== 'none' && s.visibility !== 'hidden' && p.getBoundingClientRect().width > 0;
+  });
+function onKey(e: KeyboardEvent) {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'f') {
+    e.preventDefault();
+    searchEl.value?.focus();
+    searchEl.value?.select();
+    return;
+  }
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  if (popupOpen()) return; // the dropdown or dialog closes itself
+  if (query.value) { query.value = ''; return; }
+  const el = document.activeElement as HTMLElement | null;
+  if (el && el !== document.body && el.matches('input, textarea')) { el.blur(); return; }
+  window.close();
+}
+// Capture phase: see an open dropdown before it closes itself on the same key.
+onMounted(() => window.addEventListener('keydown', onKey, true));
+onUnmounted(() => window.removeEventListener('keydown', onKey, true));
 
 // Existing state variables
 const currentPath = ref<string>('Loading...');
 const lastLoggedInUser = ref<string>('None');
 const showNotifications = ref<boolean>(true);
 const playSoundEffects = ref<boolean>(true);
-const statusMessage = ref<string>('');
 const offlineMode = ref<boolean>(false);
 const csvLogPath = ref<string>('');
 const fetchProfileData = ref<boolean>(true);
@@ -125,7 +185,8 @@ const currentLocationDisplayName = ref<string>('Unknown');
 const locationHistoryDisplayNames = ref<Map<string, string>>(new Map());
 
 // Location methods
-const refreshLocationState = async () => {
+/** `quiet`: the read-out filling in when Settings opens is not news, so no toast then. */
+const refreshLocationState = async (quiet = false) => {
   try {
     if (window.logMonitorApi?.getLocationState) {
       const state = await window.logMonitorApi.getLocationState();
@@ -148,7 +209,7 @@ const refreshLocationState = async () => {
         ...newDisplayNames
       ]);
       
-      setStatus('Location state refreshed successfully.');
+      if (!quiet) setStatus('Location state refreshed successfully.');
     } else {
       setStatus('Location API not available.');
     }
@@ -189,21 +250,19 @@ const formatTimestamp = (timestamp: string): string => {
   }
 };
 
-// Icon mapping
-const getIcon = (iconName: string) => {
-  const icons = {
-    settings: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z',
-    crosshairs: 'M12 1v2m0 16v2m11-9h-2M4 12H2m15.364-6.364l-1.414 1.414M6.05 6.05L4.636 4.636m12.728 12.728l-1.414-1.414M6.05 17.95l-1.414 1.414M16 8a4 4 0 11-8 0 4 4 0 018 0z',
-    bell: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
-    database: 'M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4',
-    user: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
-    bug: 'M12 2l3.09 6.26L22 9l-5.09 0.74L12 16l-4.91-6.26L2 9l6.91-0.74L12 2z',
-    info: 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
-    pulse: 'M3 12h4l3-8 4 16 3-8h4',
-    share: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4'
-  };
-  return icons[iconName as keyof typeof icons] || icons.settings;
+// Sidebar icons (24x24 stroke paths)
+const ICONS: Record<string, string> = {
+  settings: 'M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z M15 12a3 3 0 11-6 0 3 3 0 016 0z',
+  crosshairs: 'M19 12a7 7 0 11-14 0 7 7 0 0114 0z M12 2v5 M12 17v5 M2 12h5 M17 12h5',
+  bell: 'M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9',
+  database: 'M4 7v10c0 2.21 3.582 4 8 4s8-1.79 8-4V7M4 7c0 2.21 3.582 4 8 4s8-1.79 8-4M4 7c0-2.21 3.582-4 8-4s8 1.79 8 4m0 5c0 2.21-3.582 4-8 4s-8-1.79-8-4',
+  pulse: 'M3 12h4l3-8 4 16 3-8h4',
+  share: 'M18 8a3 3 0 100-6 3 3 0 000 6zM6 15a3 3 0 100-6 3 3 0 000 6zM18 22a3 3 0 100-6 3 3 0 000 6zM8.6 13.5l6.8 4M15.4 6.5l-6.8 4',
+  user: 'M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z',
+  bug: 'M9 7V6a3 3 0 016 0v1 M7 9h10v5a5 5 0 01-10 0V9z M12 10v9 M3 13h4 M17 13h4 M4 7l3 2 M20 7l-3 2 M4 20l3-3 M20 20l-3-3',
+  info: 'M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z',
 };
+const getIcon = (name: string) => ICONS[name] ?? ICONS.settings;
 
 // Fetch the current log path
 const updateLogPath = async () => {
@@ -215,7 +274,7 @@ const updateLogPath = async () => {
     }
   } catch (error) {
     console.error('Failed to get log path:', error)
-    statusMessage.value = 'Error: Could not fetch log path.'
+    setStatus('Error: Could not fetch log path.')
   }
 }
 
@@ -343,7 +402,7 @@ onMounted(async () => {
   }
 
   // Load initial location state
-  await refreshLocationState();
+  await refreshLocationState(true);
 
   // Load backup scan info and listen for progress
   await refreshBackupInfo();
@@ -520,22 +579,16 @@ const formatBytes = (bytes: number): string => {
   return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
 };
 
-// Helper to set status message and clear after delay
+// Feedback after an action: a toast in the corner (the page itself does not move).
 const setStatus = (msg: string, duration = 3000) => {
   ElNotification({
     title: 'Status',
     message: msg,
     type: 'info',
     duration: duration,
-    position: 'bottom-right'
+    position: 'bottom-right',
+    customClass: 's-toast',
   });
-  
-  statusMessage.value = msg;
-  setTimeout(() => {
-    if (statusMessage.value === msg) {
-      statusMessage.value = '';
-    }
-  }, duration);
 };
 
 // Toggle launch on startup setting
@@ -572,687 +625,387 @@ const toggleLaunchOnStartup = async () => {
 </script>
 
 <template>
-  <div class="flex h-screen bg-theme-bg-dark text-theme-text-light font-sans overflow-hidden">
-    <!-- Sidebar Navigation -->
-    <aside class="w-64 bg-theme-bg-panel border-r border-theme-border flex flex-col">
-      <div class="p-6 border-b border-theme-border">
-        <h2 class="text-xs font-bold text-gray-400 uppercase tracking-wider">Settings</h2>
+  <div class="s-app">
+    <!-- Title bar: the window is dragged by it; the window buttons sit on its right (custom-electron-titlebar). -->
+    <header class="s-bar">
+      <div class="s-brand"><img :src="logoUrl" alt="" /><span>Settings</span></div>
+      <div class="s-find" role="search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" /></svg>
+        <input
+          ref="searchEl"
+          v-model="query"
+          type="search"
+          placeholder="Search settings"
+          aria-label="Search settings"
+          data-test="settings-search"
+          spellcheck="false"
+          @keydown="onSearchKey"
+        />
+        <ul v-if="query" class="s-results" role="listbox" data-test="settings-results">
+          <li v-for="(r, i) in results" :key="r.anchor" role="option" :aria-selected="i === picked" :class="{ on: i === picked }" @mousedown.prevent="goTo(r)" @mouseenter="picked = i">
+            <span>{{ r.title }}</span><small>{{ categoryName(r.category) }}</small>
+          </li>
+          <li v-if="!results.length" class="none">Nothing matches "{{ query }}"</li>
+        </ul>
       </div>
-      
-      <nav class="flex-1 p-4 space-y-2">
-        <button
-          v-for="category in categories"
-          :key="category.id"
-          @click="activeCategory = category.id"
-          class="w-full flex items-center gap-3 px-4 py-3 text-left rounded-lg transition-all duration-200 group"
-          :class="activeCategory === category.id 
-            ? 'bg-[rgb(99,99,247)]/20 text-[rgb(99,99,247)] border-l-4 border-[rgb(99,99,247)]' 
-            : 'text-theme-text-light hover:bg-white/5 hover:text-theme-text-white border-l-4 border-transparent'"
-        >
-          <svg class="w-5 h-5 transition-colors duration-200" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" :d="getIcon(category.icon)"></path>
-          </svg>
-          <span class="font-medium">{{ category.name }}</span>
-        </button>
+    </header>
+
+    <div class="s-body">
+      <!-- Sidebar: icons only in a narrow window -->
+      <nav class="s-nav" aria-label="Settings categories">
+        <template v-for="(category, i) in categories" :key="category.id">
+          <h3 v-if="i === 0 || categories[i - 1].group !== category.group" class="s-label s-nav__group">{{ category.group }}</h3>
+          <button
+            type="button"
+            class="s-nav__item"
+            :class="{ on: activeCategory === category.id }"
+            :aria-current="activeCategory === category.id ? 'page' : undefined"
+            :title="category.name"
+            :data-test="`cat-${category.id}`"
+            @click="activeCategory = category.id"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="getIcon(category.icon)" /></svg>
+            <span>{{ category.name }}</span>
+          </button>
+        </template>
       </nav>
-    </aside>
 
-    <!-- Main Content -->
-    <main class="flex-1 overflow-y-auto">
-      <div class="p-8 max-w-4xl">
-        <!-- Status Message -->
-        <div 
-          v-if="statusMessage" 
-          class="mb-6 p-4 bg-[rgb(99,99,247)]/20 border border-[rgb(99,99,247)]/30 rounded-lg text-[rgb(99,99,247)] text-sm"
-        >
-          {{ statusMessage }}
-        </div>
+      <main ref="mainEl" class="s-main">
+        <header class="s-page-head">
+          <span class="s-label">Settings · {{ active.group }}</span>
+          <h2>{{ active.name }}</h2>
+          <p>{{ active.description }}</p>
+        </header>
 
-        <!-- General Settings -->
-        <section v-if="activeCategory === 'general'" class="space-y-6">
-          <div class="mb-8">
-            <h3 class="text-2xl font-bold text-theme-text-white mb-2">General Settings</h3>
-            <p class="text-gray-400">Configure basic application preferences</p>
-          </div>
-
-          <div class="space-y-6">
-            <!-- Log File Location -->
-            <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-              <h4 class="text-lg font-semibold text-theme-text-white mb-4">Star Citizen Folder</h4>
+        <div class="s-page">
+          <!-- General -->
+          <template v-if="activeCategory === 'general'">
+            <SettingsCard title="Star Citizen folder" anchor="game-folder">
               <GameChannels @single-file="handleSelectLogDirectory" />
-            </div>
+            </SettingsCard>
 
-            <!-- Theme -->
-            <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-              <h4 class="text-lg font-semibold text-theme-text-white mb-4">Theme</h4>
-              <el-radio-group v-model="themeSelection" class="flex gap-4">
-                <el-radio value="dark" class="text-theme-text-white">Dark Theme</el-radio>
-                <el-radio value="light" disabled class="text-gray-500">Light Theme (Coming Soon)</el-radio>
-              </el-radio-group>
-            </div>
-
-            <!-- Launch on Startup -->
-            <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-              <div class="flex items-center justify-between mb-2">
-                <h4 class="text-lg font-semibold text-theme-text-white">Launch on Startup</h4>
-                <el-switch
-                  v-model="launchOnStartup"
-                  @change="toggleLaunchOnStartup"
-                />
-              </div>
-              <p class="text-gray-400 text-sm">Launch the application automatically when you log in. Will start minimized to tray.</p>
-            </div>
+            <SettingsCard anchor="startup">
+              <SettingRow label="Launch on startup" help="Start VOIDLOG when you sign in to Windows, minimised to the tray.">
+                <el-switch v-model="launchOnStartup" aria-label="Launch on startup" @change="toggleLaunchOnStartup" />
+              </SettingRow>
+              <SettingRow label="Theme" help="A light theme is coming later." data-anchor="theme">
+                <el-radio-group v-model="themeSelection">
+                  <el-radio value="dark">Dark</el-radio>
+                  <el-radio value="light" disabled>Light</el-radio>
+                </el-radio-group>
+              </SettingRow>
+              <SettingRow label="Last signed-in user" data-anchor="last-user">
+                <span class="s-mono">{{ lastLoggedInUser || 'None detected' }}</span>
+              </SettingRow>
+            </SettingsCard>
 
             <WindowPlacesSetting />
+          </template>
 
-            <!-- Last Logged In User -->
-            <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-              <h4 class="text-lg font-semibold text-theme-text-white mb-2">Last Logged In User</h4>
-              <p class="text-theme-text-light">{{ lastLoggedInUser || 'None Detected' }}</p>
-            </div>
-          </div>
-        </section>
+          <!-- Kill Feed -->
+          <template v-if="activeCategory === 'killfeed'">
+            <SettingsCard anchor="profile-data">
+              <SettingRow label="Fetch profile data" help="Looks up a player's enlistment date and organisation on the RSI website. Needs an internet connection.">
+                <el-switch v-model="fetchProfileData" aria-label="Fetch profile data" @change="toggleFetchProfileData" />
+              </SettingRow>
+            </SettingsCard>
+            <SoundPreferences v-model="playSoundEffects" @preferences-updated="handleSoundPreferencesUpdate" />
+          </template>
 
-        <!-- Kill Feed Settings -->
-        <section v-if="activeCategory === 'killfeed'" class="space-y-6">
-          <div class="mb-8">
-            <h3 class="text-2xl font-bold text-theme-text-white mb-2">Kill Feed Settings</h3>
-            <p class="text-gray-400">Configure how kill events are processed and displayed</p>
-          </div>
+          <!-- Notifications -->
+          <template v-if="activeCategory === 'notifications'">
+            <SettingsCard anchor="kill-notifications">
+              <SettingRow label="Show kill notifications" help="Windows notifications for kills and deaths involving your character.">
+                <el-switch v-model="showNotifications" aria-label="Show kill notifications" @change="toggleNotifications" />
+              </SettingRow>
+            </SettingsCard>
+          </template>
 
-          <div class="space-y-6">
-            <!-- Fetch Profile Data -->
-            <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-              <div class="flex items-center justify-between mb-2">
-                <h4 class="text-lg font-semibold text-theme-text-white">Fetch Profile Data</h4>
-                <el-switch
-                  v-model="fetchProfileData"
-                  @change="toggleFetchProfileData"
-                />
-              </div>
-              <p class="text-gray-400 text-sm">Retrieves player enlistment dates, organization, etc., from the RSI website. Requires internet connection.</p>
-            </div>
+          <!-- Data & API -->
+          <template v-if="activeCategory === 'data_api'">
+            <SettingsCard anchor="offline">
+              <SettingRow label="Offline mode" help="No sign-in and no connection to the VOIDLOG.GG server.">
+                <el-switch v-model="offlineMode" aria-label="Offline mode" @change="saveApiSettings" />
+              </SettingRow>
+              <SettingRow label="CSV export path" help="Where Kill-Log.csv is written." stack data-anchor="csv">
+                <div class="s-field-with-button">
+                  <el-input v-model="csvLogPath" placeholder="Path for Kill-Log.csv" data-test="csv-path" />
+                  <el-button type="primary" data-test="csv-save" @click="saveCsvPath">Save</el-button>
+                </div>
+              </SettingRow>
+            </SettingsCard>
 
-            <!-- Sound Preferences -->
-            <SoundPreferences 
-              v-model="playSoundEffects"
-              @preferences-updated="handleSoundPreferencesUpdate"
-            />
-          </div>
-        </section>
+            <SettingsCard title="Historical log import" anchor="log-backups">
+              <template #description>
+                Imports events from older game logs in your Star Citizen <code>logbackups</code> folder. New backup files are scanned
+                automatically at start-up.
+              </template>
 
-        <!-- Telemetry & Overlay -->
-        <section v-if="activeCategory === 'telemetry'" class="space-y-6">
-          <TelemetrySettings />
-          <BodycamSettings />
-          <p class="text-gray-400 text-sm">Who gets your live telemetry and body-cam is set under <button class="underline" @click="activeCategory = 'sharing'">Sharing</button>.</p>
-        </section>
-
-        <!-- Sharing -->
-        <section v-if="activeCategory === 'sharing'" class="space-y-6">
-          <SharingSettings :highlight="highlight" />
-        </section>
-
-        <!-- Notifications Settings -->
-        <section v-if="activeCategory === 'notifications'" class="space-y-6">
-          <div class="mb-8">
-            <h3 class="text-2xl font-bold text-theme-text-white mb-2">Notifications</h3>
-            <p class="text-gray-400">Configure desktop notification preferences</p>
-          </div>
-
-          <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-            <div class="flex items-center justify-between mb-2">
-              <h4 class="text-lg font-semibold text-theme-text-white">Show Kill Notifications</h4>
-              <el-switch
-                v-model="showNotifications"
-                @change="toggleNotifications"
-              />
-            </div>
-            <p class="text-gray-400 text-sm">Display system notifications for kills/deaths involving your player character.</p>
-          </div>
-        </section>
-
-        <!-- Data & API Settings -->
-        <section v-if="activeCategory === 'data_api'" class="space-y-6">
-          <div class="mb-8">
-            <h3 class="text-2xl font-bold text-theme-text-white mb-2">Data & API</h3>
-            <p class="text-gray-400">Configure data storage and API connectivity</p>
-          </div>
-
-          <div class="space-y-6">
-            <!-- Offline Mode -->
-            <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-              <div class="flex items-center justify-between mb-2">
-                <h4 class="text-lg font-semibold text-theme-text-white">Offline Mode</h4>
-                <el-switch
-                  v-model="offlineMode"
-                  @change="saveApiSettings"
-                />
-              </div>
-              <p class="text-gray-400 text-sm">Disables authentication and connection to the backend server.</p>
-            </div>
-
-            <!-- CSV Log Path -->
-            <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-              <h4 class="text-lg font-semibold text-theme-text-white mb-4">CSV Export Path</h4>
-              <div class="space-y-4">
-                <el-input
-                  v-model="csvLogPath"
-                  placeholder="Path for Kill-Log.csv"
-                  class="w-full"
-                />
-                <el-button @click="saveCsvPath" type="primary" class="px-6">
-                  Save CSV Path
-                </el-button>
-              </div>
-            </div>
-
-            <!-- Historical Log Import -->
-            <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-              <h4 class="text-lg font-semibold text-theme-text-white mb-2">Historical Log Import</h4>
-              <p class="text-gray-400 text-sm mb-4">
-                Import events from older game logs in your Star Citizen <code class="text-xs bg-theme-bg-dark px-1.5 py-0.5 rounded">logbackups</code> folder.
-                New backup files are automatically scanned on startup.
-              </p>
-
-              <!-- Status: No LogBackups folder -->
-              <div v-if="!backupInfo.available" class="flex items-center gap-3 p-4 bg-theme-bg-dark/50 rounded-lg border border-theme-border/50">
-                <svg class="w-5 h-5 text-gray-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                  <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-                </svg>
-                <span class="text-gray-400 text-sm">No <code class="text-xs bg-theme-bg-dark px-1 py-0.5 rounded">logbackups</code> folder found next to your Game.log</span>
+              <div v-if="!backupInfo.available" class="s-inset s-backup">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" /></svg>
+                <span class="s-muted">No <code>logbackups</code> folder next to your Game.log.</span>
               </div>
 
-              <!-- Status: Folder found -->
-              <div v-else class="space-y-4">
-                <!-- File summary -->
-                <div class="flex items-center justify-between p-4 bg-theme-bg-dark/50 rounded-lg border border-theme-border/50">
-                  <div class="flex items-center gap-3">
-                    <svg class="w-5 h-5 text-[rgb(99,99,247)] flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" />
-                    </svg>
-                    <div>
-                      <span class="text-theme-text-light text-sm">
-                        {{ backupInfo.fileCount }} log file{{ backupInfo.fileCount !== 1 ? 's' : '' }} found
-                      </span>
-                      <span v-if="backupInfo.newFileCount > 0" class="ml-2 text-xs text-[rgb(99,99,247)] font-medium">
-                        ({{ backupInfo.newFileCount }} new)
-                      </span>
-                      <span v-else class="ml-2 text-xs text-green-400 font-medium">
-                        (all scanned)
-                      </span>
-                    </div>
-                  </div>
-
-                  <div class="flex items-center gap-2">
+              <template v-else>
+                <div class="s-inset s-backup">
+                  <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" /></svg>
+                  <span class="s-backup__count">
+                    {{ backupInfo.fileCount }} log file{{ backupInfo.fileCount !== 1 ? 's' : '' }} found
+                    <b v-if="backupInfo.newFileCount > 0" class="s-accent">{{ backupInfo.newFileCount }} new</b>
+                    <b v-else class="s-ok">all scanned</b>
+                  </span>
+                  <span class="s-actions">
                     <el-button
-                      @click="startBackupScan"
                       type="primary"
                       size="small"
                       :disabled="backupScanProgress.status === 'scanning' || backupScanProgress.status === 'discovering' || backupInfo.newFileCount === 0"
-                    >
-                      {{ backupInfo.newFileCount === 0 ? 'Up to Date' : 'Scan Now' }}
-                    </el-button>
+                      @click="startBackupScan"
+                    >{{ backupInfo.newFileCount === 0 ? 'Up to date' : 'Scan now' }}</el-button>
                     <el-button
-                      @click="clearBackupRecords"
                       size="small"
                       :disabled="backupScanProgress.status === 'scanning' || backupScanProgress.status === 'discovering'"
                       title="Clear scan history to re-process all files"
-                    >
-                      Reset
-                    </el-button>
-                  </div>
+                      @click="clearBackupRecords"
+                    >Reset</el-button>
+                  </span>
                 </div>
 
-                <!-- Scan Progress -->
-                <div
-                  v-if="backupScanProgress.status === 'scanning' || backupScanProgress.status === 'discovering'"
-                  class="p-4 bg-[rgb(99,99,247)]/10 border border-[rgb(99,99,247)]/20 rounded-lg space-y-3"
-                >
-                  <div class="flex items-center justify-between text-sm">
-                    <span class="text-[rgb(99,99,247)] font-medium">
-                      {{ backupScanProgress.status === 'discovering' ? 'Discovering files...' : `Scanning file ${backupScanProgress.currentFileIndex} of ${backupScanProgress.totalFiles}` }}
-                    </span>
-                    <span class="text-gray-400">{{ backupProgressPercent }}%</span>
+                <div v-if="backupScanProgress.status === 'scanning' || backupScanProgress.status === 'discovering'" class="s-inset s-progress">
+                  <div class="s-progress__line">
+                    <span class="s-accent">{{ backupScanProgress.status === 'discovering' ? 'Discovering files…' : `Scanning file ${backupScanProgress.currentFileIndex} of ${backupScanProgress.totalFiles}` }}</span>
+                    <span class="s-muted">{{ backupProgressPercent }}%</span>
                   </div>
-
-                  <!-- Progress bar -->
-                  <div class="w-full bg-theme-bg-dark rounded-full h-2 overflow-hidden">
-                    <div
-                      class="bg-[rgb(99,99,247)] h-2 rounded-full transition-all duration-300 ease-out"
-                      :style="{ width: backupProgressPercent + '%' }"
-                    ></div>
-                  </div>
-
-                  <div class="flex items-center justify-between text-xs text-gray-400">
-                    <span class="truncate max-w-[60%]" :title="backupScanProgress.currentFile">
-                      {{ backupScanProgress.currentFile }}
-                    </span>
+                  <div class="s-progress__bar"><div :style="{ width: backupProgressPercent + '%' }"></div></div>
+                  <div class="s-progress__line s-note">
+                    <span class="s-truncate" :title="backupScanProgress.currentFile">{{ backupScanProgress.currentFile }}</span>
                     <span>{{ formatBytes(backupScanProgress.bytesProcessed) }} / {{ formatBytes(backupScanProgress.totalBytes) }}</span>
                   </div>
                 </div>
+                <p v-else-if="backupScanProgress.status === 'complete' && backupScanProgress.totalFiles > 0" class="s-ok">
+                  Scan complete: {{ backupScanProgress.totalFiles }} file{{ backupScanProgress.totalFiles !== 1 ? 's' : '' }} ({{ formatBytes(backupScanProgress.bytesProcessed) }}).
+                </p>
+                <p v-else-if="backupScanProgress.status === 'error'" class="s-bad">Scan failed: {{ backupScanProgress.errorMessage || 'Unknown error' }}</p>
+              </template>
+            </SettingsCard>
+          </template>
 
-                <!-- Scan Complete -->
-                <div
-                  v-else-if="backupScanProgress.status === 'complete' && backupScanProgress.totalFiles > 0"
-                  class="p-4 bg-green-900/20 border border-green-500/20 rounded-lg"
-                >
-                  <div class="flex items-center gap-2 text-sm text-green-400">
-                    <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7" />
-                    </svg>
-                    <span>
-                      Scan complete — processed {{ backupScanProgress.totalFiles }} file{{ backupScanProgress.totalFiles !== 1 ? 's' : '' }}
-                      ({{ formatBytes(backupScanProgress.bytesProcessed) }})
-                    </span>
-                  </div>
-                </div>
+          <!-- Telemetry & Overlay -->
+          <template v-if="activeCategory === 'telemetry'">
+            <TelemetrySettings />
+            <BodycamSettings />
+            <p class="s-page-note">Who gets your live telemetry and body-cam is set under <button type="button" class="s-link" @click="activeCategory = 'sharing'">Sharing</button>.</p>
+          </template>
 
-                <!-- Scan Error -->
-                <div
-                  v-else-if="backupScanProgress.status === 'error'"
-                  class="p-4 bg-red-900/20 border border-red-500/20 rounded-lg"
-                >
-                  <div class="flex items-center gap-2 text-sm text-red-400">
-                    <svg class="w-4 h-4 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                      <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-                    </svg>
-                    <span>Scan failed: {{ backupScanProgress.errorMessage || 'Unknown error' }}</span>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
-        </section>
+          <!-- Sharing -->
+          <template v-if="activeCategory === 'sharing'">
+            <SharingSettings :highlight="highlight" />
+          </template>
 
-        <!-- Account Settings -->
-        <section v-if="activeCategory === 'account'" class="space-y-6">
-          <div class="mb-8">
-            <h3 class="text-2xl font-bold text-theme-text-white mb-2">Account</h3>
-            <p class="text-gray-400">Manage your account and authentication</p>
-          </div>
+          <!-- Account -->
+          <template v-if="activeCategory === 'account'">
+            <SettingsCard v-if="userState.isAuthLoading" anchor="account">
+              <p class="s-muted s-loading"><span class="s-spinner" aria-hidden="true"></span>Loading account status…</p>
+            </SettingsCard>
 
-          <div v-if="userState.isAuthLoading" class="bg-theme-bg-panel/80 rounded-lg p-8 border border-theme-border text-center">
-            <div class="animate-spin rounded-full h-8 w-8 border-b-2 border-[rgb(99,99,247)] mx-auto mb-4"></div>
-            <p class="text-gray-400">Loading account status...</p>
-          </div>
+            <SettingsCard v-else-if="userState.isAuthenticated" title="Signed in" tone="success" anchor="account">
+              <template #description>Signed in as <b class="s-strong">{{ userState.username || 'Unknown' }}</b>. Every VOIDLOG window shares this sign-in.</template>
+              <SettingRow label="Guest mode" help="Whether the app is running without an account.">
+                <el-tag :type="isGuestMode ? 'warning' : 'success'" disable-transitions>{{ isGuestMode ? 'Active' : 'Inactive' }}</el-tag>
+              </SettingRow>
+              <SettingRow label="Sign out" help="Signs out of VOIDLOG.GG in every window.">
+                <el-button type="danger" @click="handleLogout">Log out</el-button>
+              </SettingRow>
+            </SettingsCard>
 
-          <!-- Logged In View -->
-          <div v-else-if="userState.isAuthenticated" class="space-y-6">
-            <div class="bg-green-900/20 border border-green-500/30 rounded-lg p-6">
-              <h4 class="text-lg font-semibold text-green-400 mb-2">Authenticated</h4>
-              <p class="text-green-300">Logged in as: <strong>{{ userState.username || 'Unknown' }}</strong></p>
-              <p class="text-green-200 text-sm mt-2">Authentication is managed globally across the application.</p>
-            </div>
+            <SettingsCard v-else title="Guest mode" tone="warning" description="You are using VOIDLOG without an account. Sign in to share with your org and see your stats on voidlog.gg." anchor="account">
+              <template #action>
+                <el-button type="primary" @click="handleLoginRedirect">Sign in</el-button>
+              </template>
+              <SettingRow label="Last known user">
+                <span class="s-mono">{{ userState.lastLoggedInUser || 'None' }}</span>
+              </SettingRow>
+            </SettingsCard>
+          </template>
 
-            <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-              <div class="flex items-center justify-between mb-2">
-                <h4 class="text-lg font-semibold text-theme-text-white">Guest Mode Status</h4>
-                <el-tag :type="isGuestMode ? 'warning' : 'success'">
-                  {{ isGuestMode ? 'Active' : 'Inactive' }}
-                </el-tag>
-              </div>
-              <p class="text-gray-400 text-sm">Shows whether the application is currently running in guest mode.</p>
+          <!-- Debug -->
+          <template v-if="activeCategory === 'debug'">
+            <div class="s-tabs" role="tablist">
+              <button type="button" role="tab" :aria-selected="activeDebugTab === 'state'" :class="{ on: activeDebugTab === 'state' }" @click="activeDebugTab = 'state'">State &amp; Location</button>
+              <button type="button" role="tab" :aria-selected="activeDebugTab === 'actions'" :class="{ on: activeDebugTab === 'actions' }" @click="activeDebugTab = 'actions'">System Actions</button>
             </div>
 
+            <template v-if="activeDebugTab === 'state'">
+              <SettingsCard title="User state" anchor="debug-user">
+                <dl class="s-kv s-mono">
+                  <dt>Username</dt><dd>{{ userState.username || 'null' }}</dd>
+                  <dt>RSI handle</dt><dd>{{ userState.rsiHandle || 'null' }}</dd>
+                  <dt>RSI moniker</dt><dd>{{ userState.rsiMoniker || 'null' }}</dd>
+                  <dt>Authenticated</dt><dd>{{ userState.isAuthenticated }}</dd>
+                  <dt>Roles</dt><dd>{{ userState.roles?.join(', ') || 'none' }}</dd>
+                  <dt>Avatar URL</dt>
+                  <dd>
+                    {{ userState.avatar || 'null' }}
+                    <img
+                      v-if="userState.avatar"
+                      :src="userState.avatar"
+                      alt="Avatar"
+                      class="s-avatar"
+                      @error="(e: Event) => {
+                        console.error('Settings avatar preview FAILED to load:', userState.avatar);
+                        console.error('Error event:', e);
+                        console.error('Image element:', e.target);
+                      }"
+                      @load="() => console.log('Settings avatar preview loaded successfully:', userState.avatar)"
+                    />
+                  </dd>
+                </dl>
+              </SettingsCard>
 
-            <el-button @click="handleLogout" type="danger" class="px-6">
-              Logout
-            </el-button>
-          </div>
-
-          <!-- Guest Mode View -->
-          <div v-else class="space-y-6">
-            <div class="bg-orange-900/20 border border-orange-500/30 rounded-lg p-6">
-              <h4 class="text-lg font-semibold text-orange-400 mb-2">Guest Mode</h4>
-              <p class="text-orange-300 mb-4">Currently running in guest mode.</p>
-              <p class="text-gray-300 text-sm mb-4">To login and access authenticated features, please use the main application window.</p>
-              
-              <el-button 
-                @click="handleLoginRedirect" 
-                type="primary" 
-                class="px-6"
-              >
-                Login in Main App
-              </el-button>
-            </div>
-
-            <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-              <h4 class="text-lg font-semibold text-theme-text-white mb-2">Authentication Info</h4>
-              <p class="text-gray-400 text-sm">
-                Authentication is now managed globally across all application windows. 
-                This eliminates the need to login separately in different parts of the app.
-              </p>
-              <p class="text-gray-400 text-sm mt-2">
-                Last known user: <strong>{{ userState.lastLoggedInUser || 'None' }}</strong>
-              </p>
-            </div>
-          </div>
-        </section>
-
-        <!-- Debug Section -->
-        <section v-if="activeCategory === 'debug'" class="space-y-6">
-          <div class="mb-8">
-            <h3 class="text-2xl font-bold text-theme-text-white mb-2">Debug Tools</h3>
-            <p class="text-gray-400">Development and testing utilities</p>
-          </div>
-
-          <!-- Debug Tab Navigation -->
-          <div class="debug-tab-navigation mb-6">
-            <div class="flex space-x-1 p-1 bg-theme-bg-panel/50 rounded-lg">
-              <button 
-                @click="activeDebugTab = 'state'"
-                :class="['tab-button', { 'tab-active': activeDebugTab === 'state' }]"
-              >
-                <el-icon><User /></el-icon>
-                <span>State & Location</span>
-              </button>
-              <button 
-                @click="activeDebugTab = 'actions'"
-                :class="['tab-button', { 'tab-active': activeDebugTab === 'actions' }]"
-              >
-                <el-icon><Tools /></el-icon>
-                <span>System Actions</span>
-              </button>
-            </div>
-          </div>
-
-          <!-- Tab Content -->
-          <div class="debug-tab-content">
-            <!-- State & Location Tab -->
-            <div v-show="activeDebugTab === 'state'" class="space-y-6">
-              <!-- User State Debug Section -->
-              <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-            <h4 class="text-lg font-semibold text-theme-text-white mb-4">User State Debug</h4>
-            <div class="space-y-3 text-sm font-mono">
-              <div class="grid grid-cols-1 gap-2">
-                <div class="flex">
-                  <span class="text-gray-400 w-32">Username:</span>
-                  <span class="text-theme-text-light">{{ userState.username || 'null' }}</span>
+              <SettingsCard title="Location" anchor="debug-location">
+                <template #action>
+                  <el-button size="small" @click="refreshLocationState()">Refresh</el-button>
+                  <el-button size="small" type="danger" @click="clearLocationHistory">Clear history</el-button>
+                </template>
+                <dl class="s-kv s-mono">
+                  <dt>Current</dt><dd>{{ currentLocationDisplayName || 'Loading...' }}</dd>
+                  <dt>Raw id</dt><dd>{{ locationState.currentLocation || 'Unknown' }}</dd>
+                  <dt>Changes</dt><dd>{{ locationState.historyCount || 0 }}</dd>
+                </dl>
+                <div v-if="locationState.locationHistory?.length > 0">
+                  <div class="s-row__label">Recent changes</div>
+                  <ul class="s-history">
+                    <li v-for="(entry, index) in locationState.locationHistory.slice(-10).reverse()" :key="index">
+                      <span class="s-history__name">{{ locationHistoryDisplayNames.get(entry.location) || entry.location }}</span>
+                      <span class="s-history__source">{{ entry.source }}</span>
+                      <span class="s-history__time s-mono">{{ formatTimestamp(entry.timestamp) }}</span>
+                      <span class="s-history__raw s-mono">{{ entry.location }}</span>
+                    </li>
+                  </ul>
                 </div>
-                <div class="flex">
-                  <span class="text-gray-400 w-32">RSI Handle:</span>
-                  <span class="text-theme-text-light">{{ userState.rsiHandle || 'null' }}</span>
-                </div>
-                <div class="flex">
-                  <span class="text-gray-400 w-32">RSI Moniker:</span>
-                  <span class="text-theme-text-light">{{ userState.rsiMoniker || 'null' }}</span>
-                </div>
-                <div class="flex">
-                  <span class="text-gray-400 w-32">Authenticated:</span>
-                  <span class="text-theme-text-light">{{ userState.isAuthenticated }}</span>
-                </div>
-                <div class="flex">
-                  <span class="text-gray-400 w-32">Roles:</span>
-                  <span class="text-theme-text-light">{{ userState.roles?.join(', ') || 'none' }}</span>
-                </div>
-                <div class="flex flex-col">
-                  <span class="text-gray-400 w-32 mb-1">Avatar URL:</span>
-                  <div class="pl-4">
-                    <div class="break-all text-xs text-theme-text-light bg-theme-bg-dark p-2 rounded border">
-                      {{ userState.avatar || 'null' }}
-                    </div>
-                    <div v-if="userState.avatar" class="mt-2">
-                      <span class="text-gray-400 text-xs">Avatar Preview:</span>
-                      <div class="mt-1">
-                        <img 
-                          :src="userState.avatar" 
-                          alt="Avatar" 
-                          class="w-12 h-12 rounded border-2 border-theme-border"
-                          @error="(e: Event) => { 
-                            console.error('Settings avatar preview FAILED to load:', userState.avatar); 
-                            console.error('Error event:', e);
-                            console.error('Image element:', e.target);
-                          }"
-                          @load="() => console.log('Settings avatar preview loaded successfully:', userState.avatar)"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            </div>
-          </div>
+              </SettingsCard>
+            </template>
 
-          <!-- Location Debug Section -->
-          <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border mb-6">
-            <h4 class="text-lg font-semibold text-theme-text-white mb-4">Location Debug</h4>
-            <div class="space-y-3 text-sm font-mono">
-              <div class="grid grid-cols-1 gap-2">
-                <div class="flex">
-                  <span class="text-gray-400 w-32">Current Location:</span>
-                  <span class="text-theme-text-light">{{ currentLocationDisplayName || 'Loading...' }}</span>
-                </div>
-                <div class="flex">
-                  <span class="text-gray-400 w-32">Raw Location ID:</span>
-                  <span class="text-theme-text-light text-xs opacity-75">{{ locationState.currentLocation || 'Unknown' }}</span>
-                </div>
-                <div class="flex">
-                  <span class="text-gray-400 w-32">History Count:</span>
-                  <span class="text-theme-text-light">{{ locationState.historyCount || 0 }} changes</span>
-                </div>
-              </div>
-              
-              <!-- Recent Location History -->
-              <div v-if="locationState.locationHistory?.length > 0" class="mt-6">
-                <h5 class="text-theme-text-white font-semibold text-sm mb-3">Recent Location Changes</h5>
-                <div class="max-h-64 overflow-y-auto bg-theme-bg-dark/50 rounded-lg border border-theme-border/50">
-                  <div 
-                    v-for="(entry, index) in locationState.locationHistory.slice(-10).reverse()" 
-                    :key="index"
-                    class="group hover:bg-white/5 transition-colors duration-150"
-                  >
-                    <div class="px-4 py-3 border-b border-theme-border/20 last:border-b-0">
-                      <div class="flex justify-between items-center mb-1">
-                        <span class="text-sm font-medium text-theme-text-white">
-                          {{ locationHistoryDisplayNames.get(entry.location) || entry.location }}
-                        </span>
-                        <span class="text-xs text-theme-text-light/70 px-2 py-1 bg-theme-bg-panel/50 rounded">
-                          {{ entry.source }}
-                        </span>
-                      </div>
-                      <div class="flex justify-between items-center">
-                        <div class="text-xs text-theme-text-light/50 flex items-center gap-1">
-                          <svg class="w-3 h-3" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z" />
-                          </svg>
-                          {{ formatTimestamp(entry.timestamp) }}
-                        </div>
-                        <div class="text-xs text-theme-text-light/30 font-mono">{{ entry.location }}</div>
-                      </div>
-                    </div>
-                  </div>
-                  <div v-if="locationState.locationHistory.length === 0" class="px-4 py-8 text-center text-theme-text-light/50 text-sm">
-                    No location changes recorded
-                  </div>
-                </div>
-              </div>
-              
-              <div class="flex gap-3 mt-4">
-                <button 
-                  @click="refreshLocationState" 
-                  class="px-4 py-2 bg-theme-accent text-white rounded-md hover:bg-theme-accent/80 transition-colors duration-150 text-sm font-medium flex items-center gap-2"
-                >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
-                  </svg>
-                  Refresh
-                </button>
-                <button 
-                  @click="clearLocationHistory" 
-                  class="px-4 py-2 bg-yellow-600/80 text-white rounded-md hover:bg-yellow-600 transition-colors duration-150 text-sm font-medium flex items-center gap-2"
-                >
-                  <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" />
-                  </svg>
-                  Clear History
-                </button>
-              </div>
-            </div>
-          </div>
+            <DebugActions v-show="activeDebugTab === 'actions'" />
+          </template>
 
-            </div>
-
-            <!-- System Actions Tab -->
-            <div v-show="activeDebugTab === 'actions'">
-              <DebugActions />
-            </div>
-          </div>
-        </section>
-
-        <!-- About Section -->
-        <section v-if="activeCategory === 'about'" class="space-y-6">
-          <div class="mb-8">
-            <h3 class="text-2xl font-bold text-theme-text-white mb-2">About</h3>
-            <p class="text-gray-400">Application information and version details</p>
-          </div>
-
-          <UpdateCheck :version="version" />
-        </section>
-      </div>
-    </main>
+          <!-- About -->
+          <template v-if="activeCategory === 'about'">
+            <UpdateCheck :version="version" />
+          </template>
+        </div>
+      </main>
+    </div>
   </div>
 </template>
 
 <style>
-/* Element Plus overrides to match application theme */
-:deep(.el-switch.is-checked .el-switch__core) {
-  background-color: rgb(99, 99, 247) !important;
-  border-color: rgb(99, 99, 247) !important;
-}
+/* custom-electron-titlebar: only its window buttons catch the mouse; .s-bar is the title bar. */
+.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; background: transparent !important; border: 0 !important; height: 48px !important; }
+.cet-titlebar .cet-drag-region { display: none !important; }
+.cet-titlebar .cet-window-controls { pointer-events: auto; height: 48px; }
+.cet-titlebar .cet-control-icon { height: 48px; }
+.cet-title, .cet-icon, .cet-menubar { display: none !important; }
+/* One scroll area (.s-main): nothing around the page scrolls. */
+.cet-container { top: 0 !important; overflow: hidden !important; }
+html body #app { height: 100vh !important; overflow: hidden !important; }
 
-:deep(.el-switch__core) {
-  background-color: var(--color-theme-border) !important;
-  border-color: var(--color-theme-border) !important;
-}
-
-:deep(.el-radio__input.is-checked .el-radio__inner) {
-  background-color: rgb(99, 99, 247) !important;
-  border-color: rgb(99, 99, 247) !important;
-}
-
-:deep(.el-radio__inner) {
-  background-color: transparent !important;
-  border-color: var(--color-theme-border) !important;
-}
-
-:deep(.el-radio__label) {
-  color: currentColor !important;
-}
-
-:deep(.el-input__wrapper) {
-  background-color: var(--color-theme-bg-dark) !important;
-  border-color: var(--color-theme-border) !important;
-  box-shadow: 0 0 0 1px var(--color-theme-border) inset !important;
-}
-
-:deep(.el-input.is-focus .el-input__wrapper) {
-  border-color: rgb(99, 99, 247) !important;
-  box-shadow: 0 0 0 1px rgb(99, 99, 247) inset !important;
-}
-
-:deep(.el-input__inner) {
-  color: var(--color-theme-text-light) !important;
-}
-
-:deep(.el-input__inner::placeholder) {
-  color: #6b7280 !important;
-}
-
-:deep(.el-button--primary) {
-  background-color: rgb(99, 99, 247) !important;
-  border-color: rgb(99, 99, 247) !important;
-}
-
-:deep(.el-button--primary:hover) {
-  background-color: rgb(77, 77, 234) !important;
-  border-color: rgb(77, 77, 234) !important;
-}
-
-:deep(.el-button--danger) {
-  background-color: #dc2626 !important;
-  border-color: #dc2626 !important;
-}
-
-:deep(.el-button--danger:hover) {
-  background-color: #b91c1c !important;
-  border-color: #b91c1c !important;
-}
-
-:deep(.el-tag--warning) {
-  background-color: rgba(251, 191, 36, 0.2) !important;
-  color: #fbbf24 !important;
-  border-color: rgba(251, 191, 36, 0.3) !important;
-}
-
-:deep(.el-tag--success) {
-  background-color: rgba(34, 197, 94, 0.2) !important;
-  color: #22c55e !important;
-  border-color: rgba(34, 197, 94, 0.3) !important;
-}
-
-/* Hide default Element Plus notification styles that conflict */
-:deep(.el-notification) {
-  background-color: var(--color-theme-bg-panel) !important;
-  border-color: var(--color-theme-border) !important;
-  color: var(--color-theme-text-light) !important;
-}
-
-:deep(.el-notification .el-notification__title) {
-  color: var(--color-theme-text-white) !important;
-}
-
-:deep(.el-notification .el-notification__content) {
-  color: var(--color-theme-text-light) !important;
-}
+/* Toasts and dropdowns are drawn outside the page. */
+.el-notification.s-toast { background: #131317; border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.el-notification.s-toast .el-notification__title { color: #fff; font-size: 14px; }
+.el-notification.s-toast .el-notification__content { color: #c4c4cc; }
+.el-notification.s-toast .el-notification__icon { color: rgb(132, 132, 252); }
+.el-select__popper.el-popper { background: #131317; border-color: rgba(255, 255, 255, 0.1); }
+.el-select-dropdown__item.is-hovering { background: #1b1b21; }
+.el-select-dropdown__item.is-selected { color: rgb(132, 132, 252); }
 </style>
 
 <style scoped>
-/* Debug Tab Styles */
-.debug-tab-navigation .tab-button {
-  flex: 1;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 10px 16px;
-  border: none;
-  background: transparent;
-  color: #9ca3af;
-  font-size: 14px;
-  font-weight: 500;
-  border-radius: 6px;
-  cursor: pointer;
-  transition: all 0.2s ease;
-}
+.s-app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #0b0b0e; color: #ececf1; font-family: Inter, 'Segoe UI', system-ui, sans-serif; }
 
-.debug-tab-navigation .tab-button:hover {
-  background-color: rgba(99, 102, 241, 0.1);
-  color: #e5e7eb;
-}
+/* Title bar, as the main window's: 142 px on the right belong to the window buttons. */
+.s-bar { position: relative; z-index: 20; flex: none; display: flex; align-items: center; gap: 16px; height: 48px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); -webkit-app-region: drag; user-select: none; }
+.s-brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: #fff; white-space: nowrap; }
+.s-brand img { width: 22px; height: 22px; }
+.s-find { position: relative; flex: 1; max-width: 380px; min-width: 120px; margin-left: auto; -webkit-app-region: no-drag; color: #8a8a96; }
+.s-find > svg { position: absolute; left: 10px; top: 8px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.s-find input { width: 100%; height: 32px; padding: 0 10px 0 34px; background: #1b1b21; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; color: #fff; font: inherit; font-size: 13px; outline: none; }
+.s-find input:focus { border-color: rgb(132, 132, 252); }
+.s-find input::placeholder { color: #8a8a96; }
+.s-find input::-webkit-search-cancel-button { filter: invert(0.6); }
+.s-results { position: absolute; top: 38px; left: 0; right: 0; margin: 0; padding: 4px; list-style: none; background: #131317; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); max-height: 320px; overflow-y: auto; }
+.s-results li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 10px; color: #ececf1; font-size: 13.5px; cursor: pointer; }
+.s-results li small { flex: none; color: #a1a1ae; font-size: 12px; }
+.s-results li.on { background: #1b1b21; color: #fff; box-shadow: inset 2px 0 0 rgb(132, 132, 252); }
+.s-results li.none { color: #8a8a96; cursor: default; }
 
-.debug-tab-navigation .tab-button.tab-active {
-  background-color: rgba(99, 102, 241, 0.2);
-  color: rgb(99, 102, 241);
-  font-weight: 600;
-}
+.s-body { flex: 1; min-height: 0; display: flex; }
 
-.debug-tab-navigation .el-icon {
-  font-size: 16px;
-}
+/* Sidebar, as the map's: small uppercase group labels, plain rows, the raised row with an accent edge is the one open. */
+.s-label { display: block; font-size: 10.5px; line-height: 1.2; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #6c6c7a; }
+.s-nav { flex: none; width: 232px; display: flex; flex-direction: column; padding: 4px 0 16px; overflow-y: auto; background: #131317; border-right: 1px solid rgba(255, 255, 255, 0.1); }
+.s-nav__group { margin: 18px 16px 6px; color: #a1a1ae; }
+.s-nav__item { position: relative; flex: none; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 16px; border: 0; background: transparent; color: #ececf1; font: inherit; font-size: 13.5px; font-weight: 500; text-align: left; cursor: pointer; }
+.s-nav__item svg { flex: none; width: 16px; height: 16px; fill: none; stroke: #a1a1ae; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.s-nav__item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-nav__item:hover { background: #1b1b21; }
+.s-nav__item.on { background: #1b1b21; color: #fff; font-weight: 600; box-shadow: inset 2px 0 0 rgb(132, 132, 252); }
+.s-nav__item.on svg { stroke: rgb(165, 165, 255); }
+.s-nav__item:focus-visible { outline: 2px solid rgb(165, 165, 255); outline-offset: -2px; }
 
-.debug-tab-content {
-  animation: fadeIn 0.3s ease-in-out;
-}
+/* The page: the only scroll area. The category header stays at the top. */
+.s-main { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 104px; }
+.s-page-head { position: sticky; top: 0; z-index: 10; padding: 18px 32px 14px; background: #0b0b0e; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.s-page-head h2 { margin: 4px auto 0; font-size: 24px; font-weight: 700; line-height: 1.2; color: #fff; }
+.s-page-head p { margin: 6px auto 0; color: #a1a1ae; font-size: 13.5px; }
+.s-page-head > *, .s-page { max-width: 860px; margin-inline: auto; }
+.s-page { padding: 20px 32px 40px; }
+.s-page > :deep(* + *) { margin-top: 16px; }
+.s-page-note { color: #a1a1ae; font-size: 13px; }
 
-@keyframes fadeIn {
-  from {
-    opacity: 0;
-    transform: translateY(4px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
+/* Debug tabs, as the map's Places / People tabs: an accent underline on the open one. */
+.s-tabs { display: flex; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.s-tabs button { min-height: 40px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #a1a1ae; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+.s-tabs button:hover { color: #fff; }
+.s-tabs button.on { color: #fff; border-bottom-color: rgb(132, 132, 252); }
+
+/* Bits used on this page */
+.s-field-with-button { display: flex; gap: 8px; width: 100%; }
+.s-field-with-button .el-input { flex: 1; min-width: 0; }
+.s-backup { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.s-backup > svg { flex: none; width: 18px; height: 18px; fill: none; stroke: rgb(132, 132, 252); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.s-backup__count { flex: 1; min-width: 140px; }
+.s-backup__count b { margin-left: 6px; font-size: 12px; font-weight: 600; }
+.s-accent { color: rgb(132, 132, 252); }
+.s-strong { color: #fff; }
+.s-progress { display: flex; flex-direction: column; gap: 8px; }
+.s-progress__line { display: flex; justify-content: space-between; gap: 12px; }
+.s-progress__bar { height: 6px; border-radius: 3px; background: #1b1b21; overflow: hidden; }
+.s-progress__bar > div { height: 100%; background: rgb(99, 99, 247); transition: width 0.3s ease-out; }
+.s-truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.s-loading { display: flex; align-items: center; gap: 10px; margin: 0; }
+.s-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #3f3f46; border-top-color: rgb(132, 132, 252); animation: s-spin 0.8s linear infinite; }
+@keyframes s-spin { to { transform: rotate(360deg); } }
+.s-avatar { display: block; width: 48px; height: 48px; margin-top: 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.1); }
+.s-history { margin: 8px 0 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
+.s-history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 12px; }
+.s-history li + li { border-top: 1px solid rgba(255, 255, 255, 0.06); }
+.s-history__name { color: #fff; font-weight: 500; overflow-wrap: anywhere; }
+.s-history__source { justify-self: end; padding: 0 8px; border-radius: 999px; background: #1b1b21; color: #c4c4cc; font-size: 11.5px; line-height: 20px; }
+.s-history__time { color: #a1a1aa; font-size: 11.5px; }
+.s-history__raw { justify-self: end; color: #8b8b96; font-size: 11.5px; overflow-wrap: anywhere; text-align: right; }
+
+/* Narrow window: icon sidebar, tighter page */
+@media (max-width: 760px) {
+  .s-nav { width: 56px; padding: 8px 0; }
+  .s-nav__group { display: none; }
+  .s-nav__group + .s-nav__item { margin-top: 6px; }
+  .s-nav__item { justify-content: center; padding: 0; }
+  .s-nav__item span { display: none; }
+  .s-page-head { padding: 16px 20px 12px; }
+  .s-page { padding: 16px 20px 32px; }
+}
+@media (max-width: 560px) {
+  .s-brand span { display: none; }
+  .s-bar { gap: 10px; padding-left: 12px; }
 }
 </style>
