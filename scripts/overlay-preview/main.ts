@@ -61,6 +61,7 @@ const mineSection = { source: { scope: 'org' as const, id: 'MINE', label: '[MINE
 //   alone:  nobody else online anywhere -> only VOID, with the player
 //   trdr:   a TRDR member online -> VOID + TRDR (WING still hidden)
 //   shared: WING's only online member is also in VOID -> listed once under VOID, WING stays hidden
+// The player (KitVance) is listed in every org shown.
 const scene = q.get('scene') ?? 'alone';
 const roomOf = (id: string, label: string, list: Array<[string, string, string, 'foot' | 'ship' | 'offline']>) => ({
   source: { scope: 'org' as const, id, label },
