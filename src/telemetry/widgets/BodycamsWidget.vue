@@ -7,7 +7,7 @@
  */
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
-import { CAM_STALL_MS, type CamLive, type CamWall } from '../../../shared/telemetry/bodycam-types';
+import { CAM_STALL_MS, fitTiles, liveSplit, type CamLive, type CamWall } from '../../../shared/telemetry/bodycam-types';
 
 const api = window.voidlogTelemetry;
 /** Own clock (the page's only ticks with your own game frames): runs only while the widget is shown. */
@@ -30,6 +30,9 @@ const sync = () => {
   if (!want) big.value = false;
 };
 let io: IntersectionObserver | null = null;
+/** The widget's inner size: tiles are laid out to fill it. */
+const box = ref({ w: 0, h: 0 });
+let ro: ResizeObserver | null = null;
 const offs: Array<() => void> = [];
 onMounted(() => {
   offs.push(api?.onCams?.((w) => (wall.value = w)) ?? (() => {}));
@@ -39,10 +42,16 @@ onMounted(() => {
     sync();
   });
   if (root.value) io.observe(root.value);
+  ro = new ResizeObserver((e) => {
+    const r = e[0]?.contentRect;
+    if (r) box.value = { w: Math.floor(r.width), h: Math.floor(r.height) };
+  });
+  if (root.value) ro.observe(root.value);
   document.addEventListener('visibilitychange', sync);
 });
 onUnmounted(() => {
   io?.disconnect();
+  ro?.disconnect();
   document.removeEventListener('visibilitychange', sync);
   offs.forEach((f) => f());
   if (tick) clearInterval(tick);
@@ -50,6 +59,18 @@ onUnmounted(() => {
 });
 
 const people = computed(() => wall.value?.people ?? []);
+/** As big as fits: 1-4 cams become a row or 2x2 of large tiles; with live open, live stays big and the rest fill what is left. */
+const layout = computed(() => {
+  const { w, h } = box.value;
+  const n = people.value.length;
+  const note = wall.value?.stale ? 22 : 0;
+  if (live.value && !big.value) {
+    const s = liveSplit(n, w, h - note);
+    return { liveH: s.liveH, ...s.grid };
+  }
+  return { liveH: 0, ...fitTiles(n, w, h - note) };
+});
+const gridStyle = computed(() => ({ gridTemplateColumns: `repeat(${layout.value.cols}, ${layout.value.tileW}px)` }));
 const watched = computed(() => (live.value ? people.value.find((p) => p.userId === live.value!.userId) ?? null : null));
 const stalled = computed(() => live.value?.status === 'live' && !!live.value.lastFrameAt && now.value - live.value.lastFrameAt > CAM_STALL_MS);
 watch(live, (l) => {
@@ -98,7 +119,7 @@ function stop() {
     <div ref="root" class="bc" :class="{ 'has-live': !!live }" data-test="bodycams">
       <p v-if="empty" class="tl-empty msg" data-test="bodycams-empty">{{ empty }}</p>
       <template v-else>
-        <div v-if="live" class="live" :class="{ big }" data-test="bodycams-live">
+        <div v-if="live" class="live" :class="{ big }" :style="big ? undefined : { height: `${layout.liveH + 30}px` }" data-test="bodycams-live">
           <button v-if="live.image && !stalled" class="pic" :title="big ? 'Smaller' : 'Larger'" @click="big = !big"><img :src="live.image" alt="" /></button>
           <div v-else class="pic none">
             <span>{{
@@ -113,7 +134,7 @@ function stop() {
             <button class="btn" data-test="bodycams-stop" @click="stop">{{ live.status === 'ended' || live.status === 'error' ? 'Back' : 'Stop' }}</button>
           </div>
         </div>
-        <div class="grid">
+        <div class="grid" :style="gridStyle">
           <button
             v-for="p in people"
             :key="p.userId"
@@ -136,22 +157,26 @@ function stop() {
 </template>
 
 <style scoped>
-.bc { height: 100%; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: auto; }
+.bc { height: 100%; display: flex; flex-direction: column; gap: 8px; min-height: 0; overflow: hidden; }
 .msg { margin: auto; text-align: center; max-width: 36ch; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.grid { display: grid; gap: 6px; justify-content: center; align-content: center; flex: 1; min-height: 0; }
+/* With live open, the live picture and the strip stay together; any height left over goes above and below both. */
+.bc.has-live { justify-content: center; }
+.bc.has-live .grid { flex: none; }
 .cam { position: relative; display: block; padding: 0; border: 1px solid var(--tl-line, #333); background: var(--tl-track, #1a1a1f); aspect-ratio: 16 / 9; overflow: hidden; cursor: default; color: inherit; font: inherit; text-align: left; }
 .cam:not(.nolive) { cursor: pointer; }
 .cam:not(.nolive):hover, .cam.on { border-color: var(--tl-acc); }
 .cam img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .ph { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11.5px; color: var(--tl-dim); }
-.who, .meta { position: absolute; left: 0; right: 0; display: flex; gap: 6px; padding: 3px 6px; font-size: 11.5px; background: linear-gradient(rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0)); }
+.who, .meta { position: absolute; left: 0; right: 0; display: flex; gap: 6px; padding: 5px 8px 14px; font-size: 12px; color: #fff; text-shadow: 0 1px 2px #000; background: linear-gradient(rgba(0, 0, 0, 0.85), rgba(0, 0, 0, 0)); }
 .who { top: 0; }
 .who b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.meta { bottom: 0; justify-content: space-between; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.75)); color: var(--tl-dim); }
+.meta { bottom: 0; padding: 14px 8px 5px; justify-content: space-between; background: linear-gradient(rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.85)); color: #e5e7eb; }
+.who .dim { color: #d1d5db; }
 .dim { color: var(--tl-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.can { color: var(--tl-acc); font-weight: 600; }
+.can { color: #c7c7ff; font-weight: 700; }
 .live { display: flex; flex-direction: column; gap: 4px; flex: none; }
-.live .pic { display: block; padding: 0; border: 1px solid var(--tl-acc); background: #000; aspect-ratio: 16 / 9; max-height: 60cqh; width: 100%; cursor: zoom-in; }
+.live .pic { display: block; padding: 0; border: 1px solid var(--tl-acc); background: #000; flex: 1; min-height: 0; width: 100%; cursor: zoom-in; }
 .live .pic img { width: 100%; height: 100%; object-fit: contain; display: block; }
 .live .pic.none { display: grid; place-items: center; padding: 12px; text-align: center; color: var(--tl-dim); font-size: 12.5px; cursor: default; }
 .live.big { position: fixed; inset: 24px; z-index: 50; background: rgba(5, 5, 8, 0.96); padding: 10px; border: 1px solid var(--tl-acc); }

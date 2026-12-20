@@ -191,3 +191,24 @@ test('connection lost while watching: live ends, the frozen picture is not kept'
   t.fire('disconnect');
   assert.deepEqual([t.lives.at(-1)!.status, t.lives.at(-1)!.image], ['ended', null]);
 });
+
+test('layout: tiles fill the space (large 16:9 tiles for a few cams, more per row when wide or many)', async () => {
+  const { fitTiles, liveSplit } = await import('../../shared/telemetry/bodycam-types');
+  // 1600x900 page, widget about 1490x790: four cams become a 2x2 of big tiles, not a row of tiny ones
+  assert.deepEqual(fitTiles(4, 1490, 790).cols, 2);
+  assert.ok(fitTiles(4, 1490, 790).tileW > 650);
+  assert.equal(fitTiles(1, 1490, 790).tileW, Math.floor(790 * 16 / 9));
+  assert.equal(fitTiles(3, 2400, 600).cols, 3, 'wide: one row of large tiles');
+  assert.ok(fitTiles(12, 1490, 790).cols >= 4, 'many: more per row');
+  // portrait 680x1180: a column, no big empty area below
+  const p = fitTiles(4, 680, 1180);
+  assert.ok(p.tileW >= 500 && p.cols === 1, JSON.stringify(p));
+  // live open at 1600x900: live stays big, the others become a strip
+  const s = liveSplit(4, 1490, 790);
+  assert.ok(s.liveH > 500, `live height ${s.liveH}`);
+  assert.equal(s.grid.cols, 4);
+  // live open in portrait: live across the width, the others fill what is left below
+  const q = liveSplit(4, 680, 1180);
+  assert.equal(q.liveH, Math.floor(680 * 9 / 16));
+  assert.ok(q.grid.tileW >= 300);
+});

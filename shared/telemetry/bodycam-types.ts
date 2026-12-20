@@ -76,3 +76,30 @@ export const LIVE_ENDED: Record<string, string> = {
 };
 export const liveError = (e: unknown): string =>
   typeof e === 'string' && /^too many (live views|watches)/.test(e) ? LIVE_ERRORS['too many watches'] : LIVE_ERRORS[String(e ?? '')] ?? 'The live view could not be started.';
+
+/**
+ * How the Body cams widget fills its box: the column count that makes `n` 16:9 tiles as large as possible in
+ * `w` x `h` (gap between tiles). With live open, the live picture takes what it can (16:9, leaving at least
+ * `stripMin` for the others) and the tiles fill the rest: a strip in landscape, a grid below it in portrait.
+ */
+export function fitTiles(n: number, w: number, h: number, gap = 6): { cols: number; tileW: number } {
+  if (n <= 0 || w <= 0 || h <= 0) return { cols: 1, tileW: Math.max(0, w) };
+  let best = { cols: 1, tileW: 0 };
+  for (let cols = 1; cols <= n; cols++) {
+    const rows = Math.ceil(n / cols);
+    const byW = (w - gap * (cols - 1)) / cols;
+    const byH = ((h - gap * (rows - 1)) / rows) * (16 / 9);
+    const tileW = Math.floor(Math.min(byW, byH));
+    if (tileW > best.tileW) best = { cols, tileW };
+  }
+  return best;
+}
+
+export function liveSplit(n: number, w: number, h: number, opts: { bar?: number; gap?: number; stripMin?: number } = {}): { liveH: number; grid: { cols: number; tileW: number } } {
+  const bar = opts.bar ?? 30;
+  const gap = opts.gap ?? 8;
+  const stripMin = n ? (opts.stripMin ?? Math.max(80, Math.min(160, h * 0.18))) : 0;
+  const liveH = Math.max(120, Math.min((w * 9) / 16, h - bar - (n ? gap + stripMin : 0)));
+  const rest = h - liveH - bar - gap;
+  return { liveH: Math.floor(liveH), grid: fitTiles(n, w, Math.max(stripMin, rest)) };
+}
