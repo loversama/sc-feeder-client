@@ -209,12 +209,27 @@ function emitAck<T = any>(event: string, payload?: unknown): Promise<T | undefin
   });
 }
 
-/** Tell the server which orgs may see the frames (or stop). The server stores it; this re-syncs after reconnects. */
-async function syncServer(): Promise<void> {
+/** The player used "Stop sharing everything" on voidlog.gg: the server refuses this app's saved opt-in until they turn it on again. */
+let stoppedOnWebsite = false;
+
+/**
+ * Tell the server which orgs may see the frames (or stop). The server stores it; this re-syncs after reconnects.
+ * `explicit` = the player just turned sharing on here; only that may lift a stop made on the website.
+ */
+async function syncServer(explicit = false): Promise<void> {
   if (!isOnline()) return;
   const s = getBodycamSettings();
   if (s.enabled && s.orgs.length) {
-    const ack = await emitAck<{ ok?: boolean; live?: LiveParams | null }>('bodycam_config', { orgs: s.orgs, allowLive: s.allowLive });
+    const ack = await emitAck<{ ok?: boolean; live?: LiveParams | null; stoppedOnWebsite?: boolean }>('bodycam_config', { orgs: s.orgs, allowLive: s.allowLive, ...(explicit ? { explicit: true } : {}) });
+    if (ack?.ok && ack.stoppedOnWebsite) {
+      // Stopped on the website: switch off here too, so nothing is captured or uploaded, and say why.
+      stoppedOnWebsite = true;
+      logger.info(MODULE_NAME, 'Body cam was stopped on voidlog.gg; switched off here until turned on again');
+      saveBodycamSettings({ enabled: false });
+      applyRunState();
+      return;
+    }
+    if (ack?.ok) stoppedOnWebsite = false;
     // A viewer may already be watching (e.g. after a reconnect): the server includes the live params.
     if (ack?.ok && ack.live) live?.start(ack.live);
   } else {
@@ -367,11 +382,18 @@ export async function shutdownBodycam(): Promise<void> {
   // Deliberately keep the opt-in; the frame expires on the server within 120 s.
 }
 
+/** The player's own camera, for the Telemetry page's body-cam widget (read-only). */
+export function getOwnCamStatus(): { sharing: boolean; live: boolean; viewers: number; stoppedOnWebsite: boolean } {
+  const s = getBodycamSettings();
+  const isLive = liveStatus.state === 'live' || (!!live?.active && liveStatus.viewers > 0);
+  return { sharing: s.enabled && s.orgs.length > 0, live: isLive, viewers: isLive ? liveStatus.viewers : 0, stoppedOnWebsite };
+}
+
 export function registerBodycamIpc(): void {
   ipcMain.handle('bodycam:get', async (e) => {
     assertSettingsSender(e);
     const server = isOnline() ? await emitAck('bodycam_get') : undefined;
-    return { settings: publicSettings(), status: lastStatus, live: liveStatus, verifyProblem: lastStatus.detail === VERIFY_FAILED_MESSAGE, gameRunning: isGameRunning(), gameDetection: gameDetectionSummary(), online: isOnline(), server: server ?? null };
+    return { settings: publicSettings(), stoppedOnWebsite, status: lastStatus, live: liveStatus, verifyProblem: lastStatus.detail === VERIFY_FAILED_MESSAGE, gameRunning: isGameRunning(), gameDetection: gameDetectionSummary(), online: isOnline(), server: server ?? null };
   });
   ipcMain.handle('bodycam:diagnose', async (e) => {
     assertSettingsSender(e);
@@ -379,9 +401,12 @@ export function registerBodycamIpc(): void {
   });
   ipcMain.handle('bodycam:set-settings', async (e, patch: Partial<BodycamSettings>) => {
     assertSettingsSender(e);
+    const before = getBodycamSettings();
     const next = saveBodycamSettings(patch ?? {});
     applyRunState();
-    await syncServer();
+    // The player's own switch: turning sharing on here is explicit (it may lift a stop made on the website).
+    const turnedOn = next.enabled && next.orgs.length > 0 && !(before.enabled && before.orgs.length > 0);
+    await syncServer(turnedOn);
     return { settings: next, status: lastStatus };
   });
 }

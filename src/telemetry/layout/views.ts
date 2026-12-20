@@ -4,20 +4,21 @@
  */
 import { parseLayout, type LayoutItem, type SizeClass } from './grid';
 
-export type ViewId = 'pilot' | 'crew' | 'foot' | 'minimal' | 'log';
+export type ViewId = 'pilot' | 'crew' | 'foot' | 'minimal' | 'log' | 'cams';
 export const VIEWS: Record<ViewId, { label: string; hint: string; icon: string }> = {
   pilot: { label: 'Pilot', hint: 'Flight, shields, fuel and weapons', icon: 'ship' },
   crew: { label: 'Crew', hint: 'Ship state for everyone not flying', icon: 'user' },
   foot: { label: 'On foot', hint: 'Vitals and surroundings', icon: 'pulse' },
   minimal: { label: 'Minimal', hint: 'The dial, speed and vitals', icon: 'target' },
   log: { label: 'Log', hint: 'Timeline, trends and session counts', icon: 'list' },
+  cams: { label: 'Cams', hint: "Body cams: your org mates' shared cameras, live on a click", icon: 'cam' },
 };
 export const VIEW_IDS = Object.keys(VIEWS) as ViewId[];
 
 export const LEGEND: Record<string, string> = {
   S: 'ship', H: 'hull', F: 'flight', U: 'fuel', Y: 'systems', P: 'power', A: 'assists', W: 'weapons',
   C: 'cabin', V: 'vitals', E: 'environment', T: 'timeline', R: 'trends', N: 'session',
-  Q: 'quantum', L: 'location', K: 'contract', O: 'status',
+  Q: 'quantum', L: 'location', K: 'contract', O: 'status', B: 'bodycams',
 };
 
 const r = (line: string, n: number) => Array<string>(n).fill(line);
@@ -68,6 +69,16 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
     tall: [...r('NNNNNNNNNNNN', 2), ...r('RRRRRRRRRRRR', 3), ...r('TTTTTTTTTTTT', 10)],
     tower: [...r('NNNNNNNNNNNN', 2), ...r('RRRRRRRRRRRR', 3), ...r('TTTTTTTTTTTT', 11)],
     ultra: [...r('TTTTTTTTTTNNNNNNRRRRRRRR', 8)],
+  },
+  // The whole page: body cams do not need your own game running (see TelemetryPage: shown in standby too).
+  cams: {
+    narrow: r('BBBBBB', 14),
+    small: r('BBBBBBBBBBBB', 11),
+    medium: r('BBBBBBBBBBBB', 9),
+    large: r('BBBBBBBBBBBBBBBB', 9),
+    tall: r('BBBBBBBBBBBB', 16),
+    tower: r('BBBBBBBBBBBB', 19),
+    ultra: r('BBBBBBBBBBBBBBBBBBBBBBBB', 8),
   },
 };
 

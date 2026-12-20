@@ -23,6 +23,9 @@ import { LogMoments } from './log-moments';
 import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
 import type { KillEvent } from '../../../shared/types';
 import { TelemetryPeople } from './page-people';
+import { BodycamWall } from './page-bodycams';
+import { getFrontendSocket } from '../frontend-connection';
+import { getOwnCamStatus } from '../bodycam-manager';
 import type { TelemetryPerson } from '../../../shared/telemetry/page-types';
 
 const MODULE_NAME = 'TelemetryPage';
@@ -32,6 +35,8 @@ let feed: TelemetryPageFeed | null = null;
 const logMoments = new LogMoments();
 let logAttached = false;
 let people: TelemetryPeople | null = null;
+/** Body-cam stills and live view for the page's Body cams widget (only while a page shows it). */
+let cams: BodycamWall | null = null;
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
 const wired = new Set<number>();
@@ -109,20 +114,45 @@ function getFeed(): TelemetryPageFeed | null {
   }));
 }
 
+/** GET an API path as the signed-in user (the token stays in this process). `null` = no answer. */
+async function apiGet(p: string): Promise<{ status: number; body: any } | null> {
+  const token = getAccessToken();
+  if (!token) return { status: 401, body: null };
+  try {
+    const res = await fetch(`${SERVER_API_URL}${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
+    return { status: res.status, body: res.ok ? await res.json() : null };
+  } catch {
+    return null;
+  }
+}
+
 function getPeople(): TelemetryPeople {
   return (people ??= new TelemetryPeople({
     isSignedIn: () => getAuthStatus().isAuthenticated,
     selfId: () => getAuthStatus().userId,
-    get: async (p) => {
+    get: apiGet,
+  }));
+}
+
+function getCams(): BodycamWall {
+  return (cams ??= new BodycamWall({
+    isSignedIn: () => getAuthStatus().isAuthenticated,
+    selfId: () => getAuthStatus().userId,
+    get: apiGet,
+    getBytes: async (p) => {
       const token = getAccessToken();
-      if (!token) return { status: 401, body: null };
+      if (!token) return { status: 401, bytes: null };
       try {
         const res = await fetch(`${SERVER_API_URL}${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
-        return { status: res.status, body: res.ok ? await res.json() : null };
+        return { status: res.status, bytes: res.ok ? new Uint8Array(await res.arrayBuffer()) : null };
       } catch {
         return null;
       }
     },
+    socket: () => getFrontendSocket() as any,
+    // Ship names from the live boards the player can already open (cached there for 30 s).
+    ships: async () => new Map((await getPeople().list()).filter((p) => p.ship).map((p) => [p.userId, p.ship])),
+    selfCam: getOwnCamStatus,
   }));
 }
 
@@ -161,6 +191,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
     const drop = () => {
       feed?.unsubscribe(id);
       people?.unwatch(id);
+      cams?.hide(id);
       listening.delete(id);
       if (!feed?.running) unwatchGame('telemetry-page');
     };
@@ -220,6 +251,7 @@ export function registerTelemetryPageIpc(): void {
     account = now;
     if (first) return;
     people?.reset();
+    cams?.reset();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
@@ -234,6 +266,19 @@ export function registerTelemetryPageIpc(): void {
     if (!person) return getPeople().unwatch(id);
     getPeople().watch(id, person, (f) => !wc.isDestroyed() && wc.send('telemetry-page:person', f));
   });
+
+  // Body cams widget: stills only while a page shows it; live only while that page watches someone.
+  ipcMain.on('telemetry-page:cams', (e, visible: unknown) => {
+    if (!trusted(e)) return;
+    const wc = e.sender;
+    const id = wire(e);
+    if (visible === true) getCams().show(id, (w) => !wc.isDestroyed() && wc.send('telemetry-page:cams', w), (l) => !wc.isDestroyed() && wc.send('telemetry-page:cam-live', l));
+    else cams?.hide(id);
+  });
+  handle('telemetry-page:cam-watch', (e, userId: unknown) => {
+    if (typeof userId === 'string' && userId.length <= 64) getCams().watch(e.sender.id, userId);
+  });
+  handle('telemetry-page:cam-unwatch', (e) => cams?.unwatch(e.sender.id));
 
   handle('telemetry-page:popout', () => openTelemetryPopout());
   handle('telemetry-page:popout-state', () => ({ open: !!popout, onTop: popout?.isAlwaysOnTop() ?? false }));
