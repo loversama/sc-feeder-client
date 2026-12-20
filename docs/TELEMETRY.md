@@ -137,6 +137,15 @@ The *active* channel is the one whose Game.log was written most recently (stat-p
 user.cfg is handled per channel (Settings → Telemetry), the Game.log diff keeps a baseline per channel
 (`log-diff/<CHANNEL>/`; the pre-channel baseline is copied to the old channel's folder).
 
+## Ship services (repair, refuel, restock)
+
+`telemetry/ship-service.ts`. Game.log has no line for them, so an event needs both: the wallet went down while the
+player sat in a landed ship, and fuel, hull or countermeasures of that same seat went up around it. Several steps within
+a few minutes are one `ship_serviced` event. Money without a visible rise is `ship_service_possible` (local only): the
+schema has no missile or gun ammo count. A rise without money is no event. The event never holds an amount; amounts go to
+`wallet-history.json` on this PC, for the Spending tab. The timing in `SERVICE_TIMING` was measured on one real refuel;
+a paid repair and a decoy restock have not been recorded yet.
+
 ## Local recordings
 
 `<userData>/telemetry-recordings/<time>_<channel>_<version>.log`, JSON Lines, one file per game session

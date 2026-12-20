@@ -11,6 +11,7 @@
  *   wallet confirms the same amount; otherwise it is an estimate, shown apart and never in the totals.
  */
 import { shopLabel } from './place-label';
+import { serviceChanges, serviceTitle, type ServiceRose } from './ship-service-text';
 
 export type Purchase = {
   id: string;
@@ -30,19 +31,24 @@ export type Sale = { id: string; timestamp: string; amount: number; quantity?: n
 /** aUEC sent to another player. */
 export type Transfer = { id: string; timestamp: string; amount: number };
 /** One wallet balance change from the game's telemetry (+ = money in). */
-export type WalletChange = { t: string; delta: number };
+export type WalletChange = { t: string; delta: number; service?: WalletService };
+/** A visit to ship services this change paid for (`id` joins its payments). `rose` empty: only possible. */
+export type WalletService = { id: string; ship: string; rose: ServiceRose; answer?: ServiceAnswer };
+/** The player's own word on it: 'yes' counts a possible one as ship services, 'no' takes a payment out of them. */
+export type ServiceAnswer = 'yes' | 'no';
 export type ContractDone = { timestamp: string; name?: string };
 export type ClaimFiled = { timestamp: string };
 
 export type SpendGroup = { name: string; total: number; count: number };
 export type PeriodTotals = { today: number; week: number; month: number; all: number; count: number };
 /** Where a ledger line comes from: what the "Where it came from" / "Where it went" panels group by. */
-export type MoneyKind = 'shop' | 'cargo-buy' | 'transfer' | 'claim' | 'other-out' | 'contract' | 'cargo-sale' | 'other-in';
+export type MoneyKind = 'shop' | 'cargo-buy' | 'transfer' | 'claim' | 'service' | 'other-out' | 'contract' | 'cargo-sale' | 'other-in';
 export const KIND_LABEL: Record<MoneyKind, string> = {
   shop: 'Shops',
   'cargo-buy': 'Cargo bought',
   transfer: 'Sent to players',
   claim: 'Insurance claims',
+  service: 'Ship services',
   'other-out': 'Not in the game data',
   contract: 'Contract rewards',
   'cargo-sale': 'Cargo sold',
@@ -59,6 +65,11 @@ export type MoneyEntry = {
   /** Shop purchases: for "Where it went" / "What cost the most" in a period. */
   shop?: string;
   item?: string;
+  /** Ship services: the visit (to answer for it) and how it was decided. */
+  serviceId?: string;
+  service?: 'detected' | 'possible' | 'confirmed';
+  /** A second line: what changed at ship services. */
+  detail?: string;
   /** Unexplained wallet changes grouped per day: how many changes this line stands for. */
   changes?: number;
   /** Exact amount from the wallet; the reason matched from a log row a few seconds before ("matched from balance"). */
@@ -121,9 +132,22 @@ const TOP = 5;
 
 const localDay = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 const ms = (iso: string) => Date.parse(iso);
+/** A payment this close to a logged purchase or transfer of the same amount is that one. */
+export const PAYMENT_MATCH_MS = 15_000;
 const sameAmount = (a: number, b: number) => Math.abs(a - b) <= Math.max(1, Math.abs(b) * 0.01);
 
 type Dated = { timestamp: string; amount: number };
+
+/** Does a line in Game.log explain this payment (same amount next to it, or a claim seconds before)? */
+export function paymentInLog(amount: number, at: string, log: { purchases: Purchase[]; transfers?: Transfer[]; claims?: ClaimFiled[] }): boolean {
+  const t = ms(at);
+  const near = (iso: string, before: number, after: number) => t >= ms(iso) - before && t <= ms(iso) + after;
+  return (
+    log.purchases.some((p) => /^a?uec$/i.test(p.currency) && sameAmount(p.price, amount) && near(p.timestamp, PAYMENT_MATCH_MS, p.commodity ? TRADE_MATCH_MS : PAYMENT_MATCH_MS)) ||
+    !!log.transfers?.some((x) => sameAmount(x.amount, amount) && near(x.timestamp, PAYMENT_MATCH_MS, PAYMENT_MATCH_MS)) ||
+    !!log.claims?.some((c) => near(c.timestamp, 2000, REWARD_MATCH_MS))
+  );
+}
 
 /**
  * Pair log trades with wallet changes of the same size made within TRADE_MATCH_MS after them (each change
@@ -209,6 +233,28 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
     (hit as { used?: boolean }).used = true;
     spent.push({ id: `claim_${k.timestamp}`, timestamp: hit.t, amount: -hit.delta, label: 'Insurance claim', likely: true, kind: 'claim' });
   }
+
+  // Ship services: telemetry noted on the wallet change what it paid for. One line per visit (and per day, so the
+  // per-day sums below stay right). Only "possible" when nothing visible rose: it keeps the "not in the data" group.
+  const visits = new Map<string, MoneyEntry>();
+  for (const c of changes) {
+    if (!c.service || c.service.answer === 'no' || c.delta >= 0 || (c as { used?: boolean }).used) continue;
+    if (paymentInLog(-c.delta, c.t, { purchases, transfers: money.transfers, claims: money.claims })) continue;
+    const id = `service_${c.service.id}_${localDay(new Date(c.t))}`;
+    const had = visits.get(id);
+    if (had) {
+      had.amount -= c.delta;
+      continue;
+    }
+    const sure = Object.keys(c.service.rose).length > 0;
+    const base = { id, timestamp: c.t, amount: -c.delta, serviceId: c.service.id };
+    visits.set(id, sure
+      ? { ...base, kind: 'service', service: 'detected', shop: KIND_LABEL.service, likely: true, label: `${serviceTitle(c.service.rose)}, ${c.service.ship}`, detail: serviceChanges(c.service.rose) }
+      : c.service.answer === 'yes'
+        ? { ...base, kind: 'service', service: 'confirmed', shop: KIND_LABEL.service, label: `Ship services, ${c.service.ship}`, detail: 'You said it was' }
+        : { ...base, kind: 'other-out', service: 'possible', label: `Possible ship service, ${c.service.ship}` });
+  }
+  spent.push(...visits.values());
 
   // Money that left the wallet without a line in Game.log (repairs, fines, claims, ...): per day, what the
   // wallet lost beyond the spending the log explains. Not paired one by one: two purchases between telemetry
@@ -337,7 +383,7 @@ export function periodView(ledger: MoneyEntry[], period: Period, now = new Date(
   };
   const byAmount = (list: MoneyEntry[]) => [...list].sort((a, b) => b.amount - a.amount).slice(0, TOP);
   const ins = counted.filter((e) => e.dir === 'in');
-  const shopBuys = counted.filter((e) => e.dir === 'out' && (e.kind === 'shop' || e.kind === 'cargo-buy'));
+  const shopBuys = counted.filter((e) => e.dir === 'out' && (e.kind === 'shop' || e.kind === 'cargo-buy' || e.kind === 'service'));
   return {
     entries,
     topEarnings: byAmount(ins),
@@ -354,9 +400,9 @@ const csvCell = (v: string) => (/[",\n\r]/.test(v) ? `"${v.replace(/"/g, '""')}"
  * Columns: date (ISO, UTC), what, in, out, source (log / wallet / estimate).
  */
 export function ledgerCsv(entries: MoneyEntry[]): string {
-  const source = (e: MoneyEntry) => (e.estimate ? 'estimate' : e.kind === 'contract' || e.kind === 'other-in' || e.kind === 'other-out' || e.kind === 'claim' ? 'wallet' : 'log');
+  const source = (e: MoneyEntry) => (e.estimate ? 'estimate' : e.kind === 'contract' || e.kind === 'other-in' || e.kind === 'other-out' || e.kind === 'claim' || e.kind === 'service' ? 'wallet' : 'log');
   const rows = [...entries]
     .sort((a, b) => ms(a.timestamp) - ms(b.timestamp))
-    .map((e) => [new Date(e.timestamp).toISOString(), e.label, e.dir === 'in' ? String(Math.round(e.amount)) : '', e.dir === 'out' ? String(Math.round(e.amount)) : '', source(e)].map(csvCell).join(','));
+    .map((e) => [new Date(e.timestamp).toISOString(), e.detail ? `${e.label}: ${e.detail}` : e.label, e.dir === 'in' ? String(Math.round(e.amount)) : '', e.dir === 'out' ? String(Math.round(e.amount)) : '', source(e)].map(csvCell).join(','));
   return ['date,what,in_uec,out_uec,source', ...rows].join('\r\n') + '\r\n';
 }

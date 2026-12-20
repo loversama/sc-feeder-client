@@ -84,8 +84,23 @@ function pickDir(d: 'all' | 'in' | 'out') {
 const tagOf = (e: MoneyEntry) => (e.estimate ? 'not confirmed' : e.likely ? 'from balance' : '');
 const tagTitle = (e: MoneyEntry) =>
   e.estimate ? 'A cargo trade the game did not confirm: not in the totals'
-    : e.likely ? 'Exact amount from your wallet, matched to the contract or claim seconds before'
+    : e.likely ? 'Exact amount from your wallet, matched to what happened around it (contract, claim or ship services)'
       : e.changes ? 'Wallet changes the game data does not explain, added up for the day' : '';
+/** His word on a ship service, with one Undo for the last answer. */
+const undo = ref<{ id: string; text: string } | null>(null);
+async function answer(e: MoneyEntry, a: 'yes' | 'no') {
+  if (!e.serviceId) return;
+  await window.logMonitorApi.answerShipService(e.serviceId, a);
+  undo.value = { id: e.serviceId, text: a === 'yes' ? 'Counted as ship services.' : 'Moved to other money out.' };
+  await load();
+}
+async function undoAnswer() {
+  const u = undo.value;
+  if (!u) return;
+  undo.value = null;
+  await window.logMonitorApi.answerShipService(u.id, null);
+  await load();
+}
 async function saveCsv() {
   saving.value = true;
   saved.value = null;
@@ -200,17 +215,19 @@ const when = (iso: string) => {
           <button class="link save" :disabled="saving || !view?.entries.length" title="Save this period as a CSV file on this PC" @click="saveCsv">{{ saving ? 'Saving…' : 'Save as CSV' }}</button>
         </div>
         <p v-if="saved" class="note">{{ saved }}</p>
+        <p v-if="undo" class="note">{{ undo.text }} <button class="link" @click="undoAnswer">Undo</button></p>
         <div v-for="e in lines.slice(0, shown)" :key="e.id" class="row" :class="{ estimate: e.estimate }">
           <span class="when">{{ when(e.timestamp) }}</span>
-          <span class="what"><span class="label-text" :title="e.label">{{ e.label }}</span><span v-if="e.shop && e.kind === 'shop'" class="sub">{{ e.shop }}</span></span>
+          <span class="what"><span class="label-text" :title="e.label">{{ e.label }}</span><span v-if="e.service === 'possible'" class="sub ask" title="The game does not say what this was for (missiles and ammo are never in its data)">Ship services? <button class="link" @click="answer(e, 'yes')">Yes, it was</button><button class="link" @click="answer(e, 'no')">No</button></span><span v-else-if="e.detail || (e.shop && e.kind === 'shop')" class="sub" :title="e.detail">{{ e.detail || e.shop }}</span></span>
           <em v-if="tagOf(e)" class="tag" :title="tagTitle(e)">{{ tagOf(e) }}</em>
+          <button v-if="e.service && e.service !== 'possible'" class="link not" title="Take this payment out of ship services" @click="answer(e, 'no')">Not this</button>
           <span class="num" :class="{ good: e.dir === 'in' && !e.estimate }">{{ e.dir === 'in' ? '+' : '−' }}{{ uec(e.amount) }}</span>
         </div>
         <p v-if="!lines.length" class="none">Nothing in this period.</p>
         <button v-if="lines.length > shown" class="link more" @click="shown += PAGE">Show more</button>
       </section>
       <p class="note">
-        Spending is counted from your Game.log, income from the wallet balance in the game's telemetry. Amounts marked "from balance" are exact wallet changes matched to the contract or claim seconds before them; wallet changes the game data does not explain are added up per day. The CSV is saved on this PC only.
+        Spending is counted from your Game.log, income from the wallet balance in the game's telemetry. Amounts marked "from balance" are exact wallet changes matched to the contract, claim or ship services around them; wallet changes the game data does not explain are added up per day. The CSV is saved on this PC only.
         <template v-if="hasEstimates">Cargo trades the game did not confirm are estimates and are not counted.</template>
         Income stays on this PC and is never uploaded. Only you can see your spending, unless you share it in Settings; what is shared is shop purchases only.
       </p>
@@ -253,6 +270,9 @@ const when = (iso: string) => {
 .link:disabled { color: #666; cursor: default; text-decoration: none; }
 .row { display: flex; align-items: center; gap: 10px; background: #222; border-radius: 3px; padding: 6px 10px; font-size: 12.5px; min-width: 0; }
 .row.estimate { opacity: 0.7; }
+.row .ask { display: flex; align-items: center; gap: 2px; flex-wrap: wrap; }
+.row .ask .link, .row .not { font-size: 11.5px; padding: 2px 4px; }
+.row .not { flex: none; color: #858b93; }
 .row .when { color: #858b93; font-size: 11.5px; flex: none; min-width: 72px; font-variant-numeric: tabular-nums; }
 .row .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
 .row .label-text { color: #e5e7eb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
