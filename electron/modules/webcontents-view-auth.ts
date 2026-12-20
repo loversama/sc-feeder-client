@@ -154,7 +154,7 @@ export class WebContentsViewAuth {
                 if (currentTokens && pageMayHaveSignIn(webContentsView.webContents)) {
                     webContentsView.webContents.send('auth-tokens-updated', {
                         accessToken: currentTokens.accessToken,
-                        refreshToken: currentTokens.refreshToken,
+                        refreshToken: null,
                         user: currentTokens.user
                     });
                 } else {
@@ -207,17 +207,7 @@ export class WebContentsViewAuth {
                 );
             }
 
-            if (tokens.refreshToken) {
-                cookiePromises.push(
-                    viewSession.cookies.set({
-                        ...cookieOptions,
-                        name: 'refresh_token',
-                        value: tokens.refreshToken,
-                        httpOnly: true,
-                        expirationDate: Date.now() / 1000 + (7 * 24 * 60 * 60) // 7 days
-                    }).then(() => logger.info(MODULE_NAME, 'Successfully set refresh_token cookie'))
-                );
-            }
+            // The app alone holds its refresh token: no page or cookie ever gets it (login-keeper.ts).
 
             if (tokens.user) {
                 cookiePromises.push(
