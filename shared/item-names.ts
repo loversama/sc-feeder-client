@@ -1,6 +1,11 @@
 /**
  * Readable names for what the game sells. Pure; the table itself (shared/data/item-names.json) is passed in,
  * so only the side that resolves names has to load it.
+ *
+ * The table is the game's own names (lower-cased class name -> display name), written per patch by the server
+ * repo's scripts/import-game-data.mjs from a pinned commit of github.com/StarCitizenWiki/scunpacked-data;
+ * shared/data/item-names.source.json says which commit and game version. The dump can be a patch behind the
+ * game, so anything newer falls back to tidyItemCode. Game data: Star Citizen Wiki, from Star Citizen (CIG).
  */
 export type ItemNames = Record<string, string>;
 

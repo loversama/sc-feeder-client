@@ -35,6 +35,7 @@ const ICONS: Record<FeedKind, Component> = {
 .title { color: #b9bec5; flex: 0 1 auto; min-width: 0; }
 .detail { color: #868d96; flex: 1 50 0; min-width: 0; }
 .amount { flex: none; color: #c9a545; font-variant-numeric: tabular-nums; }
+.t-good .amount { color: #6fd39a; }
 .time { flex: none; color: #7d848c; font-size: 11px; font-variant-numeric: tabular-nums; }
 .count { flex: none; display: inline-flex; align-items: center; gap: 1px; color: #a9afb7; font-size: 10.5px; line-height: 1.5; padding: 0 3px 0 6px; border-radius: 999px; background: #303030; }
 .count svg { transition: transform .15s; }

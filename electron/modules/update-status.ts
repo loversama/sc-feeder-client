@@ -39,3 +39,33 @@ export function registerUpdateStatus(): void {
     return status;
   });
 }
+
+let installing = false;
+/**
+ * "Restart and update". electron-updater quits the app itself and runs the installer, which starts VOIDLOG
+ * again afterwards. We must not close the windows first: that starts an ordinary quit, which installs
+ * silently without the restart, and the explicit install is then ignored ("quitAndInstallCalled is set").
+ */
+export async function installUpdateNow(): Promise<void> {
+  if (installing) return;
+  installing = true;
+  try {
+    const { setIsQuitting } = await import('./app-lifecycle');
+    const { noteEnding } = await import('./window-places');
+    setIsQuitting(true); // windows that hide to the tray on close now really close
+    noteEnding(); // the windows that are open now come back after the update
+    logger.info(MODULE_NAME, 'Installing the update and restarting');
+    autoUpdater.quitAndInstall(false, true);
+  } catch (err) {
+    installing = false;
+    logger.error(MODULE_NAME, `Could not install the update: ${err instanceof Error ? err.message : err}`);
+    signal({ kind: 'error' });
+  }
+  // If nothing happened within 20 s, say so instead of leaving the player waiting.
+  setTimeout(() => {
+    if (!installing) return;
+    installing = false;
+    logger.error(MODULE_NAME, 'The update did not start within 20 s');
+    signal({ kind: 'error' });
+  }, 20_000).unref?.();
+}

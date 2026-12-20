@@ -22,7 +22,27 @@ async function spending() {
     ...extra.map(([d, itemName, quantity, price, shopName], i) => ({ id: `x${i}`, timestamp: new Date(now.getTime() - d * 86_400_000).toISOString(), killers: [], victims: [], deathType: 'Unknown', eventType: 'shop_transaction', eventDescription: '', isPlayerInvolved: true, eventData: { action: i === 1 ? 'rent' : 'buy', itemName, item: itemName, quantity, price, currency: 'UEC', shopName } })),
   ].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
   const purchases = all.map((e) => ({ id: e.id, timestamp: e.timestamp, ...e.eventData }) as Purchase);
-  return { summary: summarizeSpending(purchases, now), recent: all };
+  // Money in (made up): wallet increases from telemetry, contracts finished just before some, cargo sales.
+  // ?income=off: telemetry never streamed (no wallet data).
+  const at = (d: number, h = 0) => new Date(now.getTime() - d * 86_400_000 - h * 3_600_000).toISOString();
+  const later = (iso: string, s: number) => new Date(Date.parse(iso) + s * 1000).toISOString();
+  const contracts = [{ timestamp: at(0, 1), name: 'Hauling: Stanton to Pyro' }, { timestamp: at(2), name: 'Bounty: Medium Threat' }, { timestamp: at(5, 3), name: 'Salvage Rights' }];
+  const sales = [{ id: 's1', timestamp: at(1, 2), amount: 186000, quantity: 32, shopName: 'SCShop_Cargo_Office' }, { id: 's2', timestamp: at(0, 3), amount: 22400, quantity: 4, shopName: 'SCShop_Cargo_Office' }];
+  const wallet = new URLSearchParams(location.search).get('income') === 'off' ? null : {
+    since: at(12),
+    changes: [
+      { t: later(contracts[0].timestamp, 1.5), delta: 62500 }, { t: later(contracts[1].timestamp, 1.4), delta: 41000 }, { t: later(contracts[2].timestamp, 2), delta: 18750 },
+      { t: later(sales[0].timestamp, 4), delta: 186000 }, { t: at(3, 5), delta: 9500 }, { t: at(7), delta: 120000 },
+    ],
+  };
+  const moneyRows = [
+    { id: 's1', timestamp: sales[0].timestamp, killers: [], victims: [], deathType: 'Unknown', eventType: 'shop_transaction', eventDescription: '', isPlayerInvolved: true, eventData: { action: 'sell', commodity: true, confirmed: false, item: 'cargo', itemName: 'Cargo', quantity: 32, unit: 'SCU', price: 186000, currency: 'UEC', shopName: 'SCShop_Cargo_Office' } },
+    { id: 't1', timestamp: at(4), killers: [], victims: [], deathType: 'Unknown', eventType: 'funds_transfer', eventDescription: '', isPlayerInvolved: true, eventData: { direction: 'sent', to: 'Test_Friend', amount: 25000, currency: 'UEC' } },
+  ];
+  const recent = [...all, ...moneyRows].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  const summary = summarizeSpending(purchases, now, { sales, wallet, contracts, transfers: [{ id: 't1', timestamp: at(4), amount: 25000 }] });
+  const ok = new Set(summary.confirmedIds); // as electron/modules/spending.ts does
+  return { summary, recent: recent.map((e) => (ok.has(e.id) ? { ...e, eventData: { ...e.eventData, confirmed: true } } : e)) };
 }
 
 let sharing: any = { telemetry: { orgs: ['TESTORG'], party: true, all: false }, bodycam: { enabled: true, orgs: [], allowLive: false }, location: { orgs: ['TESTORG'], party: true }, contracts: { orgs: ['TESTORG'], party: false }, status: { orgs: [], party: false }, spending: { orgs: [], party: false }, availableOrgs: ['TESTORG', 'WINGS'] };
