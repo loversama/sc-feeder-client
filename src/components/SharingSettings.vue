@@ -127,19 +127,25 @@ async function stopAll() {
 
 <style scoped>
 .problem { color: #d4d4d8; }
-/* The grid scrolls sideways in a narrow window; the "Shared with" column stays put. */
+/* The grid in the map's look: uppercase column labels, plain rows that rise under the pointer.
+   It scrolls sideways in a narrow window; the "Shared with" column stays put. */
 .scroll { overflow-x: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; }
+table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13.5px; }
 th, td { padding: 10px 8px; text-align: center; vertical-align: top; }
 td, tbody th { vertical-align: middle; }
-thead th { font-weight: 600; color: #fff; width: 14%; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
-.who { position: sticky; left: 0; z-index: 1; text-align: left; padding-left: 14px; white-space: nowrap; color: #fff; font-weight: 600; background: #0f0f13; box-shadow: 1px 0 0 rgba(255, 255, 255, 0.1); }
+thead th { width: 14%; padding-top: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: #131317; }
+thead .name { font-size: 10.5px; font-weight: 700; line-height: 1.3; letter-spacing: 0.14em; text-transform: uppercase; color: #a1a1ae; }
+thead th.who { font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6c6c7a; }
+.who { position: sticky; left: 0; z-index: 1; text-align: left; padding-left: 14px; white-space: nowrap; color: #ececf1; font-weight: 500; background: #0f0f13; box-shadow: 1px 0 0 rgba(255, 255, 255, 0.1); }
+thead .who { background: #131317; }
 .name { display: block; }
-.hint { display: block; color: #a1a1aa; font-size: 11.5px; font-weight: 400; line-height: 1.35; margin-top: 3px; }
+.hint { display: block; color: #8b8b96; font-size: 11.5px; font-weight: 400; line-height: 1.35; margin-top: 4px; }
 tbody tr + tr { border-top: 1px solid rgba(255, 255, 255, 0.06); }
-tbody tr:hover td, tbody tr:hover th { background: #1c1c20; }
-.none { color: #6b6b75; }
-.hl, tbody tr:hover .hl { background: rgba(99, 99, 247, 0.16); }
-th.hl .name { color: rgb(165, 180, 252); }
-.note { color: #a1a1aa; font-size: 12.5px; }
+tbody tr:hover td, tbody tr:hover th { background: #1b1b21; }
+.none { color: #6c6c7a; }
+/* The column another window pointed at (the map's question): an accent edge on top, a light tint below. */
+.hl, tbody tr:hover .hl { background: rgba(99, 99, 247, 0.12); }
+thead th.hl { box-shadow: inset 0 2px 0 rgb(132, 132, 252); }
+th.hl .name { color: #fff; }
+.note { color: #a1a1ae; font-size: 12.5px; }
 </style>

@@ -900,10 +900,10 @@ const toggleLaunchOnStartup = async () => {
 
 <style>
 /* custom-electron-titlebar: only its window buttons catch the mouse; .s-bar is the title bar. */
-.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; background: transparent !important; border: 0 !important; height: 48px !important; }
+.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; background: transparent !important; border: 0 !important; height: 56px !important; }
 .cet-titlebar .cet-drag-region { display: none !important; }
-.cet-titlebar .cet-window-controls { pointer-events: auto; height: 48px; }
-.cet-titlebar .cet-control-icon { height: 48px; }
+.cet-titlebar .cet-window-controls { pointer-events: auto; height: 56px; }
+.cet-titlebar .cet-control-icon { height: 56px; }
 .cet-title, .cet-icon, .cet-menubar { display: none !important; }
 /* One scroll area (.s-main): nothing around the page scrolls. */
 .cet-container { top: 0 !important; overflow: hidden !important; }
@@ -923,16 +923,16 @@ html body #app { height: 100vh !important; overflow: hidden !important; }
 .s-app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #0b0b0e; color: #ececf1; font-family: Inter, 'Segoe UI', system-ui, sans-serif; }
 
 /* Title bar, as the main window's: 142 px on the right belong to the window buttons. */
-.s-bar { position: relative; z-index: 20; flex: none; display: flex; align-items: center; gap: 16px; height: 48px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); -webkit-app-region: drag; user-select: none; }
+.s-bar { position: relative; z-index: 20; flex: none; display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); -webkit-app-region: drag; user-select: none; }
 .s-brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: #fff; white-space: nowrap; }
 .s-brand img { width: 22px; height: 22px; }
 .s-find { position: relative; flex: 1; max-width: 380px; min-width: 120px; margin-left: auto; -webkit-app-region: no-drag; color: #8a8a96; }
-.s-find > svg { position: absolute; left: 10px; top: 8px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
-.s-find input { width: 100%; height: 32px; padding: 0 10px 0 34px; background: #1b1b21; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; color: #fff; font: inherit; font-size: 13px; outline: none; }
+.s-find > svg { position: absolute; left: 11px; top: 9px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
+.s-find input { width: 100%; height: 34px; padding: 0 10px 0 34px; background: #1b1b21; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; color: #fff; font: inherit; font-size: 13px; outline: none; }
 .s-find input:focus { border-color: rgb(132, 132, 252); }
 .s-find input::placeholder { color: #8a8a96; }
 .s-find input::-webkit-search-cancel-button { filter: invert(0.6); }
-.s-results { position: absolute; top: 38px; left: 0; right: 0; margin: 0; padding: 4px; list-style: none; background: #131317; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); max-height: 320px; overflow-y: auto; }
+.s-results { position: absolute; top: 40px; left: 0; right: 0; margin: 0; padding: 4px; list-style: none; background: #131317; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); max-height: 320px; overflow-y: auto; }
 .s-results li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 10px; color: #ececf1; font-size: 13.5px; cursor: pointer; }
 .s-results li small { flex: none; color: #a1a1ae; font-size: 12px; }
 .s-results li.on { background: #1b1b21; color: #fff; box-shadow: inset 2px 0 0 rgb(132, 132, 252); }

@@ -77,6 +77,7 @@ export default defineConfig({
         settings: path.resolve(__dirname, 'settings.html'),
         webContent: path.resolve(__dirname, 'web-content.html'),
         telemetry: path.resolve(__dirname, 'telemetry.html'),
+        'map-window': path.resolve(__dirname, 'map-window.html'),
         login: path.resolve(__dirname, 'login.html'),
         overlay: path.resolve(__dirname, 'overlay.html'),
         partyOverlay: path.resolve(__dirname, 'party-overlay.html'),

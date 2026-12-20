@@ -336,6 +336,7 @@ onUnmounted(() => clearInterval(timer));
       <p v-if="party.partyOverlayEnabled && partyStatus" :class="partyStatus.status === 'live' ? 's-ok' : 's-warn'">
         {{ partyStatus.status === 'live' ? `Live: ${liveSummary}` : (partyStatus.message || partyStatus.status) }}
       </p>
+      <h4 class="s-sublabel">Who is shown</h4>
       <SettingRow label="Show">
         <el-radio-group :model-value="party.partyOverlaySource" size="small" @change="(v: any) => saveParty({ partyOverlaySource: v })">
           <el-radio-button value="org">Org</el-radio-button>
@@ -413,6 +414,7 @@ onUnmounted(() => clearInterval(timer));
           </div>
         </div>
       </div>
+      <h4 class="s-sublabel">Look</h4>
       <SettingRow label="Compact" help="Only for you.">
         <el-switch :model-value="party.partyOverlayCompact" aria-label="Compact" @change="(v: boolean) => saveParty({ partyOverlayCompact: v })" />
       </SettingRow>
@@ -428,6 +430,7 @@ onUnmounted(() => clearInterval(timer));
           <el-option v-for="d in displays" :key="d.id" :value="d.id" :label="`${d.label} (${d.width}×${d.height})${d.primary ? ' · primary' : ''}`" />
         </el-select>
       </SettingRow>
+      <h4 class="s-sublabel">Hotkeys</h4>
       <SettingRow label="Party / Org switch hotkey">
         <el-input v-model="drafts.switchHotkey" class="hotkey" data-test="switch-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+Shift+P" @change="(v: string) => saveParty({ partyOverlaySwitchHotkey: v.trim() })" />
       </SettingRow>
