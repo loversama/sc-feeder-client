@@ -232,3 +232,10 @@ test('insurance claims cost money only when the wallet dropped right after one',
   assert.deepEqual(s.topPurchases.map((e) => [e.label, e.amount, !!e.likely]), [['Insurance claim', 18000, true]]);
   assert.equal(summarizeSpending([], now, { claims }).count, 0, 'no wallet data: a claim is not spending');
 });
+
+test('quantum calibration and a cancelled route read plainly', async () => {
+  const { feedRow } = await import('../../shared/feed-view');
+  const base = { id: 'q', timestamp: '2026-11-30T15:10:00.000Z', killers: [], victims: [], deathType: 'Unknown', eventDescription: '', isPlayerInvolved: true, eventType: 'quantum_travel' } as any;
+  assert.deepEqual([feedRow({ ...base, eventData: { phase: 'calibration', by: 'Crew_Mate', done: true } })!.title, feedRow({ ...base, eventData: { phase: 'calibration', by: 'Crew_Mate', done: true } })!.detail], ['Quantum calibration', 'Crew_Mate calibrated the jump']);
+  assert.equal(feedRow({ ...base, eventData: { phase: 'cancelled' } })!.title, 'Quantum route cancelled');
+});

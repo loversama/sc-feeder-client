@@ -1,0 +1,4 @@
+<2026-11-30T15:10:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Quantum Travel Calibration Started By Crew_Mate: " [41] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-11-30T15:10:00.000Z>    "Quantum Travel Calibration Started By Crew_Mate: " [41]
+<2026-11-30T15:10:02.500Z> [Notice] <SHUDEvent_OnNotification> Added notification "Quantum Travel Calibration Complete By Crew_Mate: " [42] to queue. New queue size: 2, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]
+<2026-11-30T15:20:00.000Z> [Notice] <SHUDEvent_OnNotification> Added notification "Quantum Travel Calibration Started By <player>: " [43] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]

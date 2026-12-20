@@ -100,6 +100,8 @@ function describe(e: KillEvent): FeedRow {
       const took = formatDuration(num(x.durationSec) ?? num(x.tripDurationSec));
       const linked = (r: FeedRow) => withPlaces(r, [to, from]);
       if (x.phase === 'arrived') return linked(row('quantum', to ? `Arrived at ${to}` : 'Quantum travel complete', join(from && `From ${from}`, took && `${took} trip`) || 'Arrived'));
+      if (x.phase === 'calibration') return row('quantum', 'Quantum calibration', x.done ? `${str(x.by) ?? 'Crew'} calibrated the jump` : `${str(x.by) ?? 'Crew'} ${x.self ? 'are' : 'is'} calibrating`);
+      if (x.phase === 'cancelled') return linked(row('quantum', to ? `Route to ${to} cancelled` : 'Quantum route cancelled', 'No new destination set'));
       if (x.phase === 'obstructed') return linked(row('quantum', to ? `Route to ${to} blocked` : 'Quantum route blocked', 'Something is in the way', { tone: 'bad' }));
       const fuel = num(x.fuel) ?? num(x.fuelEstimate);
       return linked(row('quantum', to ? `Course set for ${to}` : 'Quantum course set', join(from && `From ${from}`, fuel ? `${Math.round(fuel).toLocaleString('en-US')} fuel` : undefined) || 'Route planned'));
