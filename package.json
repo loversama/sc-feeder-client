@@ -19,6 +19,7 @@
     "test:window-places": "esbuild test/window-places/window-places.test.ts test/window-places/map-window.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/window-places/.out --out-extension:.js=.mjs --log-level=warning && node --test test/window-places/.out/window-places.test.mjs test/window-places/.out/map-window.test.mjs",
     "test:bodycam": "esbuild test/bodycam/bodycam.test.ts test/bodycam/bodycam-window.test.ts test/bodycam/bodycam-live.test.ts test/bodycam/game-detect.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/bodycam/.out --out-extension:.js=.mjs && node --test test/bodycam/.out/bodycam.test.mjs test/bodycam/.out/bodycam-window.test.mjs test/bodycam/.out/bodycam-live.test.mjs test/bodycam/.out/game-detect.test.mjs",
     "test:parser": "node test/parser/run.mjs",
+    "test:linux": "esbuild test/linux/linux.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/linux/.out/linux.test.mjs --log-level=warning && node --test test/linux/.out/linux.test.mjs",
     "test:login": "esbuild test/login/login.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/login/.out/login.test.mjs --log-level=warning && node --test test/login/.out/login.test.mjs",
     "test:preload": "electron test/preload/run.cjs --no-sandbox --disable-gpu",
     "test:feed": "node test/feed/run.mjs",

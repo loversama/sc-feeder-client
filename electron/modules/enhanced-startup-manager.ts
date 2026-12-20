@@ -3,6 +3,8 @@ import * as fs from 'node:fs';
 import * as path from 'node:path';
 import * as logger from './logger';
 import { getLaunchOnStartup, setLaunchOnStartup } from './config-manager';
+import os from 'node:os';
+import { isLinuxAutostart, isLinuxAutostartSync, setLinuxAutostart, autostartPath, autostartTarget } from './linux-autostart';
 
 const MODULE_NAME = 'EnhancedStartupManager';
 
@@ -148,6 +150,8 @@ export async function initializeStartupSystem(): Promise<StartupConfiguration> {
     // Platform-specific setup
     if (process.platform === 'win32' && app.isPackaged) {
       return await setupWindowsStartup(storedSetting);
+    } else if (process.platform === 'linux') {
+      return await setupLinuxStartup(storedSetting);
     } else {
       return await setupStandardStartup(storedSetting);
     }
@@ -315,8 +319,33 @@ async function setupWindowsStartup(enabled: boolean): Promise<StartupConfigurati
   }
 }
 
+const linuxDeps = () => ({ home: os.homedir(), env: process.env, execPath: process.execPath });
+
+/** Linux: an XDG autostart entry (setLoginItemSettings does nothing on Linux). */
+async function setupLinuxStartup(enabled: boolean): Promise<StartupConfiguration> {
+  const deps = linuxDeps();
+  const warnings: string[] = [];
+  try {
+    await setLinuxAutostart(enabled, deps);
+    const on = await isLinuxAutostart(deps);
+    if (on !== enabled) warnings.push(`Verification failed: expected ${enabled}, got ${on}`);
+    if (enabled && !deps.env.APPIMAGE) warnings.push('Not running from the AppImage: the entry starts this executable directly');
+    logger.info(MODULE_NAME, `Linux autostart ${enabled ? 'on' : 'off'}: ${autostartPath(deps)}`);
+    return { success: on === enabled, enabled: on, method: 'standard', path: autostartTarget(deps), args: ['--hidden'], errors: [], warnings };
+  } catch (error) {
+    const msg = `Could not ${enabled ? 'write' : 'remove'} ${autostartPath(deps)}: ${error}`;
+    logger.error(MODULE_NAME, msg);
+    return { success: false, enabled: false, method: 'disabled', errors: [msg], warnings };
+  }
+}
+
+/** Is the app registered to start with the computer (per OS)? */
+async function osStartupEnabled(): Promise<boolean> {
+  return process.platform === 'linux' ? isLinuxAutostart(linuxDeps()) : app.getLoginItemSettings().openAtLogin;
+}
+
 /**
- * Standard startup setup for macOS and Linux
+ * Standard startup setup for macOS
  */
 async function setupStandardStartup(enabled: boolean): Promise<StartupConfiguration> {
   const errors: string[] = [];
@@ -396,9 +425,9 @@ export async function updateStartupSetting(enabled: boolean): Promise<StartupCon
   const result = await initializeStartupSystem();
   
   // Verify configuration was applied correctly
-  const finalVerification = app.getLoginItemSettings();
-  if (finalVerification.openAtLogin !== enabled) {
-    result.warnings.push(`Final verification mismatch: requested ${enabled}, actual ${finalVerification.openAtLogin}`);
+  const finalEnabled = await osStartupEnabled();
+  if (finalEnabled !== enabled) {
+    result.warnings.push(`Final verification mismatch: requested ${enabled}, actual ${finalEnabled}`);
   }
 
   return result;
@@ -442,7 +471,7 @@ export function getStartupStatus(): {
 } {
   const configStored = getLaunchOnStartup();
   const loginItemSettings = app.getLoginItemSettings();
-  const osRegistered = loginItemSettings.openAtLogin;
+  const osRegistered = process.platform === 'linux' ? isLinuxAutostartSync(linuxDeps()) : loginItemSettings.openAtLogin;
   const inSync = configStored === osRegistered;
   
   return {

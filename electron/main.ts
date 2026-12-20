@@ -13,7 +13,7 @@ import { app, dialog } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isMissingModuleError, preloadBundleProblems } from './startup-guard';
+import { isMissingModuleError, preloadBundleProblems, xwaylandRelaunch } from './startup-guard';
 
 const SMOKE_TEST = process.argv.includes('--smoke-test');
 
@@ -120,6 +120,12 @@ async function runSmokeTest(): Promise<void> {
 
 async function boot(): Promise<void> {
   if (SMOKE_TEST) return runSmokeTest();
+  const relaunch = xwaylandRelaunch(process.platform, process.env, process.argv, process.execPath);
+  if (relaunch) {
+    app.relaunch(relaunch);
+    app.exit(0);
+    return;
+  }
   try {
     const { startApp } = await import('./app-main');
     startApp();

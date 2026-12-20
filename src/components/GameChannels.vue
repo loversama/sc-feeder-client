@@ -4,7 +4,7 @@ import { onMounted, onUnmounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
 
 type Channel = { name: string; dir: string; logPath: string; hasLog: boolean; mtimeMs: number; size: number; active: boolean };
-type State = { mode: 'root' | 'single'; root: string; logPath: string; active: string | null; channels: Channel[] };
+type State = { mode: 'root' | 'single'; root: string; logPath: string; active: string | null; channels: Channel[]; notFound?: boolean };
 
 const emit = defineEmits<{ (e: 'single-file'): void }>();
 const api = (window as any).logMonitorApi;
@@ -51,6 +51,10 @@ onUnmounted(() => clearInterval(timer));
 
 <template>
   <div v-if="state" class="gc">
+    <div v-if="state.notFound" class="s-warn gc-missing" data-test="game-not-found">
+      Star Citizen was not found in the usual places. Choose your Star Citizen folder (the one that contains LIVE, PTU, ...).
+      <el-button size="small" type="primary" :disabled="busy" @click="pickRoot">Choose your Star Citizen folder</el-button>
+    </div>
     <div class="gc-path">
       <code class="s-inset s-mono" :title="state.mode === 'root' ? state.root : state.logPath"><bdi>{{ state.mode === 'root' ? state.root : state.logPath }}</bdi></code>
       <el-button type="primary" :disabled="busy" @click="pickRoot">Change</el-button>

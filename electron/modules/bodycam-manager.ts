@@ -11,7 +11,7 @@ import { store } from './config-manager';
 import { getServerLink } from './server-connection';
 import { getSettingsWindow, createSettingsWindow } from './window-manager';
 import { setBodycamTrayState } from './tray-manager';
-import { makeProcessChecker, checkGameWindow, hwndFromSourceId } from './bodycam-window';
+import { makeProcessChecker, checkGameWindowForPlatform, hwndFromSourceId, linuxWindowCheckBlocker } from './bodycam-window';
 import { LiveSharer, type LiveParams, type LiveStatus } from './bodycam-live';
 import { getAuthStatus, getPersistedClientId } from './auth-manager';
 import type { DetectStep } from './game-detect';
@@ -71,7 +71,7 @@ let sharer: BodycamSharer | null = null;
 let live: LiveSharer | null = null;
 let liveStatus: LiveStatus = { state: 'idle', viewers: 0, framesSent: 0 };
 /** 'yes' / 'no' / 'unknown' (the check could not run). Cached 3 s; pass { fresh: true } to bypass. */
-const isGameWindow = makeProcessChecker((hwnd) => checkGameWindow(hwnd));
+const isGameWindow = makeProcessChecker((hwnd) => checkGameWindowForPlatform(hwnd));
 
 // ---- live capture adapter -------------------------------------------------------------------
 // Primary: ONE window captured through getUserMedia(chromeMediaSourceId) in a hidden, sandboxed
@@ -175,7 +175,10 @@ let lastStatus: BodycamStatus = { state: 'off', lastSentAt: null, framesSent: 0,
 async function diagnose(): Promise<{ steps: DetectStep[]; summary: string }> {
   const d = await diagnoseGame();
   const steps: DetectStep[] = [...d.steps];
-  if (process.platform === 'win32') {
+  const blocker = process.platform === 'linux' ? await linuxWindowCheckBlocker() : null;
+  if (blocker) steps.push({ step: 'window check', ok: false, found: false, detail: blocker });
+  else if (process.platform !== 'win32' && process.platform !== 'linux') steps.push({ step: 'window check', ok: false, found: false, detail: 'the body cam is only available on Windows and Linux' });
+  if ((process.platform === 'win32' || process.platform === 'linux') && !blocker) {
     try {
       const sources = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false })) as unknown as CamSource[];
       steps.push({ step: 'windows', ok: true, found: sources.length > 0, detail: `${sources.length} capturable windows listed (titles are not shown)` });
@@ -187,7 +190,7 @@ async function diagnose(): Promise<{ steps: DetectStep[]; summary: string }> {
         if (!hwnd) steps.push({ step: 'window handle', ok: false, found: false, detail: 'could not read the window handle from the capture source id' });
         else {
           const v = await isGameWindow(hwnd, { fresh: true });
-          steps.push({ step: 'window owner', ok: v !== 'unknown', found: v === 'yes', detail: v === 'yes' ? 'the window belongs to StarCitizen.exe' : v === 'no' ? 'the window is NOT owned by StarCitizen.exe (capturing nothing)' : 'the ownership check could not run (PowerShell failed or timed out)' });
+          steps.push({ step: 'window owner', ok: v !== 'unknown', found: v === 'yes', detail: v === 'yes' ? 'the window belongs to StarCitizen.exe' : v === 'no' ? 'the window is NOT owned by StarCitizen.exe (capturing nothing)' : `the ownership check could not run (${process.platform === 'linux' ? 'xprop' : 'PowerShell'} failed or timed out)` });
         }
       }
     } catch (err) {

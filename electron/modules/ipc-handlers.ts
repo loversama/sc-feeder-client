@@ -58,6 +58,7 @@ import * as AuthManager from './auth-manager'; // Import AuthManager
 import { resolveEntityName, isNpcEntity, getDefinitions, getDefinitionsVersion, getCacheStats, forceRefreshDefinitions, forceRefreshNpcList } from './definitionsService.ts'; // Import entity resolution functions
 import { SERVER_API_URL } from './server-config.ts'; // Import server config
 import { registerEnhancedIPCHandlers } from '../enhanced-ipc-handlers'; // Import enhanced handlers
+import { displayInfo } from './linux-display';
 
 const MODULE_NAME = 'IPCHandlers'; // Define module name for logger
 
@@ -582,6 +583,9 @@ try {
      logger.error(MODULE_NAME, `FATAL: Failed to register handler for 'get-resource-path': ${error.message}`, error.stack);
      // Decide if the app should quit or continue without this functionality
 } // End of try...catch
+
+// --- Display mode (Linux: X11 / XWayland / native Wayland) for Settings > About and the overlay settings ---
+ipcMain.handle('app:display-info', () => displayInfo(process.platform, process.env, process.argv));
 
 // --- App Version Handler ---
 logger.debug(MODULE_NAME, "Attempting to register handler for 'get-app-version'...");

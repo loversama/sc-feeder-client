@@ -16,6 +16,10 @@ import {
   type ChannelInfo,
 } from './game-channels';
 
+import os from 'node:os';
+import { existsSync } from 'node:fs';
+import { linuxSettingsFix } from './linux-game-paths';
+
 const MODULE_NAME = 'Channels';
 
 let tracker: ChannelTracker | null = null;
@@ -58,6 +62,21 @@ async function discover(): Promise<ChannelInfo[]> {
 
 /** One-time migration of the old single-path setting to a game root. */
 export async function migrateChannelSettings(): Promise<void> {
+  if (process.platform === 'linux') {
+    const fix = await linuxSettingsFix({ gameRoot: getGameRoot(), migrated: isGameRootMigrated(), logFilePath: getStoredLogPath() }, { home: os.homedir(), env: process.env });
+    if (fix?.found) {
+      setGameRoot(fix.root);
+      setLogPath(fix.logPath);
+      logger.info(MODULE_NAME, `Star Citizen found under Wine (${fix.source}): ${fix.root}`);
+      return;
+    }
+    if (fix) {
+      setGameRoot('');
+      setLogPath(fix.logPath);
+      logger.warn(MODULE_NAME, 'Star Citizen was not found in the usual Wine, Lutris, Steam (Proton), Bottles or Heroic folders. Choose your Star Citizen folder in Settings.');
+      return;
+    }
+  }
   if (isGameRootMigrated()) return;
   const root = await migrateGameRoot(getStoredLogPath());
   setGameRoot(root ?? '');
@@ -101,15 +120,19 @@ export type ChannelsState = {
   logPath: string;
   active: string | null;
   channels: Array<Pick<ChannelInfo, 'name' | 'dir' | 'logPath' | 'hasLog' | 'mtimeMs' | 'size'> & { active: boolean }>;
+  /** No game folder chosen and the Game.log path does not exist: the game was not found (ask for its folder). */
+  notFound: boolean;
 };
 
 export function getChannelsState(): ChannelsState {
   const root = getGameRoot();
   const active = tracker?.active ?? null;
+  const logPath = tracker?.activeChannel?.logPath ?? getStoredLogPath();
   return {
     mode: root ? 'root' : 'single',
     root,
-    logPath: tracker?.activeChannel?.logPath ?? getStoredLogPath(),
+    logPath,
+    notFound: !root && !existsSync(logPath),
     active,
     channels: (tracker?.channels ?? []).map((c) => ({ name: c.name, dir: c.dir, logPath: c.logPath, hasLog: c.hasLog, mtimeMs: c.mtimeMs, size: c.size, active: c.name === active })),
   };
