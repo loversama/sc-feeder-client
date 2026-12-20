@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { feedItems, feedRow } from '../../shared/feed-view';
 import { placeLabel, shopLabel } from '../../shared/place-label';
-import { summarizeSpending } from '../../shared/spending';
+import { ledgerCsv, periodView, summarizeSpending } from '../../shared/spending';
 import { tidyItemCode } from '../../shared/item-names';
 import { nameOfItem, withItemName } from '../../electron/modules/item-names';
 import { SOUND_SETTINGS, soundKeyFor, withAllSounds } from '../../shared/feed-events';
@@ -162,7 +162,7 @@ test('income: wallet increases are exact income; the reason is a guess (contract
   assert.deepEqual([s.income.today, s.income.count], [19000, 2]);
   assert.equal(s.today, 2000, 'the -2000 wallet change is the purchase, not counted twice');
   assert.equal(s.net!.today, 17000);
-  assert.deepEqual(s.topEarnings.map((e) => [e.label, e.amount, !!e.likely]), [['Contract reward: Test Delivery', 15000, true], ['Money in (reason not in the game data)', 4000, false]]);
+  assert.deepEqual(s.topEarnings.map((e) => [e.label, e.amount, !!e.likely]), [['Contract reward: Test Delivery', 15000, true], ['Other money in, reason not in the game data', 4000, false]]);
   assert.deepEqual(s.topPurchases.map((e) => [e.label, e.amount]), [['Bought Med Pen', 2000]]);
   assert.deepEqual(s.days.at(-1), { date: '2026-12-19', total: 2000, count: 1, income: 19000, incomeCount: 2 });
 });
@@ -237,7 +237,9 @@ test('a contract reward is attributed once: a second increase after the same con
   const now = new Date(2026, 11, 19, 12);
   const at = (minAgo: number) => new Date(now.getTime() - minAgo * 60_000).toISOString();
   const s = summarizeSpending([], now, { contracts: [{ timestamp: at(10), name: 'Test Delivery' }], wallet: { since: at(60), changes: [{ t: at(10 - 2 / 60), delta: 15000 }, { t: at(10 - 5 / 60), delta: 3000 }, { t: at(8), delta: 700 }] } });
-  assert.deepEqual(s.topEarnings.map((e) => [e.amount, !!e.likely]), [[15000, true], [3000, false], [700, false]]);
+  // the two increases without a reason on the same day are one 'Other money in' line (3000 + 700, 2 changes)
+  assert.deepEqual(s.topEarnings.map((e) => [e.amount, !!e.likely]), [[15000, true], [3700, false]]);
+  assert.equal(s.ledger.find((e) => e.kind === 'other-in')?.changes, 2);
   // too long after the contract: not its reward
   const late = summarizeSpending([], now, { contracts: [{ timestamp: at(10), name: 'Test Delivery' }], wallet: { since: at(60), changes: [{ t: at(9), delta: 15000 }] } });
   assert.equal(late.topEarnings[0].likely, undefined);
@@ -271,4 +273,67 @@ test('boarding ships one after another: their crew channels fold into one row th
   assert.equal(g.title, 'Argo MPUV channel');
   assert.equal(g.detail, 'You left · 5 channel changes · Anvil Pisces → Esperia Talon → Argo MPUV');
   assert.equal(feedItems([ch('Argo MPUV', 'joined', 0)])[0].type, 'event', 'a single channel change stays a row');
+});
+
+test('spending ledger: every line in and out, newest first; the totals are made of it', () => {
+  const now = new Date(2026, 11, 19, 12);
+  const at = (minAgo: number) => new Date(now.getTime() - minAgo * 60_000).toISOString();
+  const buy = { id: 'b1', timestamp: at(30), item: 'a', itemName: 'Test Armor', quantity: 1, price: 2000, currency: 'UEC', action: 'buy' as const, shopName: 'SCShop_Centermass_NewBabbage' };
+  const s = summarizeSpending([buy], now, {
+    transfers: [{ id: 't1', timestamp: at(20), amount: 500 }],
+    contracts: [{ timestamp: at(10), name: 'Test Delivery' }],
+    sales: [{ id: 's1', timestamp: at(50), amount: 900 }],
+    wallet: { since: at(600), changes: [{ t: at(30 - 1 / 60), delta: -2000 }, { t: at(10 - 2 / 60), delta: 15000 }, { t: at(5), delta: 300 }] },
+  });
+  assert.deepEqual(s.ledger.map((e) => [e.dir, e.kind, e.amount, !!e.estimate]), [
+    ['in', 'other-in', 300, false],
+    ['in', 'contract', 15000, false],
+    ['out', 'transfer', 500, false],
+    ['out', 'shop', 2000, false],
+    ['in', 'cargo-sale', 900, true],
+  ]);
+  const counted = (dir: 'in' | 'out') => s.ledger.filter((e) => e.dir === dir && !e.estimate).reduce((n, e) => n + e.amount, 0);
+  assert.equal(counted('in'), s.income.all);
+  assert.equal(counted('out'), s.all);
+  assert.equal(s.ledger.find((e) => e.kind === 'shop')?.shop, 'Centermass, New Babbage');
+});
+
+test('spending period view: lists, income sources and shop groups for the chosen period only', () => {
+  const now = new Date(2026, 11, 19, 12);
+  const day = (d: number, h = 0) => new Date(now.getTime() - d * 86_400_000 - h * 3_600_000).toISOString();
+  const ledger: any[] = [
+    { id: 'a', timestamp: day(0, 1), label: 'Contract reward', amount: 10000, dir: 'in', kind: 'contract', likely: true },
+    { id: 'b', timestamp: day(0, 2), label: 'Other money in', amount: 700, dir: 'in', kind: 'other-in', changes: 3 },
+    { id: 'c', timestamp: day(3), label: 'Sold cargo', amount: 4000, dir: 'in', kind: 'cargo-sale' },
+    { id: 'd', timestamp: day(3), label: 'Sold cargo', amount: 999, dir: 'in', kind: 'cargo-sale', estimate: true },
+    { id: 'e', timestamp: day(0, 3), label: 'Bought A', amount: 300, dir: 'out', kind: 'shop', shop: 'Shop One', item: 'A' },
+    { id: 'f', timestamp: day(20), label: 'Bought B', amount: 5000, dir: 'out', kind: 'shop', shop: 'Shop Two', item: 'B' },
+    { id: 'g', timestamp: day(1), label: 'Sent to a player', amount: 200, dir: 'out', kind: 'transfer' },
+  ];
+  const today = periodView(ledger, 'today', now);
+  assert.deepEqual(today.entries.map((e) => e.id), ['a', 'b', 'e']);
+  assert.deepEqual(today.sources, [{ name: 'Contract rewards', total: 10000, count: 1 }, { name: 'Not in the game data', total: 700, count: 3 }]);
+  assert.deepEqual(today.shops, [{ name: 'Shop One', total: 300, count: 1 }]);
+  const week = periodView(ledger, 'week', now);
+  assert.deepEqual(week.sources.map((g) => [g.name, g.total]), [['Contract rewards', 10000], ['Cargo sold', 4000], ['Not in the game data', 700]], 'estimates are listed, never counted');
+  assert.ok(week.entries.some((e) => e.id === 'd' && e.estimate));
+  assert.deepEqual(week.topPurchases.map((e) => e.id), ['e', 'g']);
+  const all = periodView(ledger, 'all', now);
+  assert.deepEqual(all.items.map((g) => g.name), ['B', 'A']);
+  assert.deepEqual(all.topEarnings.map((e) => e.id), ['a', 'c', 'b']);
+});
+
+test('spending CSV: oldest first, in / out columns, source, quoted labels', () => {
+  const csv = ledgerCsv([
+    { id: '2', timestamp: '2026-12-19T11:00:00.000Z', label: 'Bought 2 × Test, "Large"', amount: 1234.4, dir: 'out', kind: 'shop' },
+    { id: '1', timestamp: '2026-12-19T10:00:00.000Z', label: 'Contract reward: Test Delivery', amount: 15000, dir: 'in', kind: 'contract', likely: true },
+    { id: '3', timestamp: '2026-12-19T12:00:00.000Z', label: 'Sold cargo', amount: 900, dir: 'in', kind: 'cargo-sale', estimate: true },
+  ]);
+  assert.equal(csv, [
+    'date,what,in_uec,out_uec,source',
+    '2026-12-19T10:00:00.000Z,Contract reward: Test Delivery,15000,,wallet',
+    '2026-12-19T11:00:00.000Z,"Bought 2 × Test, ""Large""",,1234,log',
+    '2026-12-19T12:00:00.000Z,Sold cargo,900,,estimate',
+    '',
+  ].join('\r\n'));
 });

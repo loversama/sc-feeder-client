@@ -46,7 +46,7 @@ import * as EventProcessor from './event-processor.ts'; // Added .ts
 import * as LogWatcher from './log-watcher.ts'; // Added .ts
 import * as RsiScraper from './rsi-scraper.ts'; // Added .ts
 import * as CsvLogger from './csv-logger.ts'; // Added .ts
-import { getSpending } from './spending';
+import { exportSpendingCsv, getSpending } from './spending';
 import { getSharing, setSharing, stopSharing } from './sharing';
 import { registerUpdateStatus, installUpdateNow } from './update-status';
 import { getOrInitializeEventStore } from './event-store-manager';
@@ -170,6 +170,16 @@ export function registerIpcHandlers() {
     ipcMain.handle('get-spending', async () => {
         await getOrInitializeEventStore();
         return getSpending();
+    });
+
+    ipcMain.handle('export-spending-csv', async (event, period) => {
+        await getOrInitializeEventStore();
+        try {
+            return { path: await exportSpendingCsv(BrowserWindow.fromWebContents(event.sender), String(period ?? 'all') as any) };
+        } catch (error) {
+            logger.error(MODULE_NAME, 'Failed to save the money CSV:', error);
+            return { error: error instanceof Error ? error.message : String(error) };
+        }
     });
 
     ipcMain.handle('get-sharing', () => getSharing());
