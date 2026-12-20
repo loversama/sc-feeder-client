@@ -1,22 +1,23 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue';
-import FeedRow from '../components/feed/FeedRow.vue';
-import { feedRow, formatMoney } from '../../shared/feed-view';
-import type { SpendingSummary } from '../../shared/spending';
-import type { KillEvent } from '../../shared/types';
+import { formatMoney } from '../../shared/feed-view';
+import { periodView, PERIOD_LABEL, type MoneyEntry, type Period, type SpendingSummary } from '../../shared/spending';
 
 const PAGE = 25;
 const summary = ref<SpendingSummary | null>(null);
-const recent = ref<KillEvent[]>([]);
 const shown = ref(PAGE);
 const failed = ref(false);
 const hovered = ref<number | null>(null);
+/** The lists and the ledger below the tiles show this period (the tiles always show all four). */
+const period = ref<Period>('all');
+const dir = ref<'all' | 'in' | 'out'>('all');
+const saving = ref(false);
+const saved = ref<string | null>(null);
 
 async function load() {
   try {
     const data = await window.logMonitorApi.getSpending();
     summary.value = data.summary;
-    recent.value = data.recent;
     failed.value = false;
   } catch (e) {
     console.error('[Spending] Could not load money in and out:', e);
@@ -68,7 +69,36 @@ const sinceShort = computed(() => (summary.value?.incomeSince ? new Date(summary
 const hasEstimates = computed(() => !!summary.value && (summary.value.incomeEstimate.count > 0 || summary.value.spendEstimate.count > 0));
 const max = computed(() => Math.max(1, ...(summary.value?.days.flatMap((d) => [d.total, d.income]) ?? [])));
 const activeLately = computed(() => !!summary.value?.days.some((d) => d.total > 0 || d.income > 0));
-const nothing = computed(() => !!summary.value && !summary.value.count && !summary.value.income.count && !summary.value.incomeEstimate.count && !summary.value.spendEstimate.count && !recent.value.length);
+const nothing = computed(() => !!summary.value && !summary.value.ledger.length);
+const view = computed(() => (summary.value ? periodView(summary.value.ledger, period.value) : null));
+const lines = computed(() => (view.value?.entries ?? []).filter((e) => dir.value === 'all' || e.dir === dir.value));
+const periods = Object.entries(PERIOD_LABEL) as Array<[Period, string]>;
+function pick(p: Period) {
+  period.value = p;
+  shown.value = PAGE;
+}
+function pickDir(d: 'all' | 'in' | 'out') {
+  dir.value = d;
+  shown.value = PAGE;
+}
+const tagOf = (e: MoneyEntry) => (e.estimate ? 'not confirmed' : e.likely ? 'from balance' : '');
+const tagTitle = (e: MoneyEntry) =>
+  e.estimate ? 'A cargo trade the game did not confirm: not in the totals'
+    : e.likely ? 'Exact amount from your wallet, matched to the contract or claim seconds before'
+      : e.changes ? 'Wallet changes the game data does not explain, added up for the day' : '';
+async function saveCsv() {
+  saving.value = true;
+  saved.value = null;
+  try {
+    const r = await window.logMonitorApi.exportSpendingCsv(period.value);
+    saved.value = r.error ? `Could not save: ${r.error}` : r.path ? `Saved to ${r.path}` : null;
+  } catch (e) {
+    saved.value = 'Could not save the file.';
+    console.error('[Spending] CSV export failed:', e);
+  } finally {
+    saving.value = false;
+  }
+}
 const dayName = (date: string) => new Date(`${date}T12:00:00`).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
 const when = (iso: string) => {
   const d = new Date(iso);
@@ -122,37 +152,65 @@ const when = (iso: string) => {
         <div class="axis"><span>{{ dayName(summary.days[0].date) }}</span><span>Today</span></div>
       </section>
 
-      <div class="lists">
-        <section class="panel" data-test="top-earnings">
-          <h3>Biggest earnings</h3>
-          <div v-for="r in summary.topEarnings" :key="r.id" class="line">
-            <span class="name" :title="r.label">{{ r.label }}</span><em v-if="r.likely" class="tag" title="Exact amount from your wallet, matched to the contract that ended seconds before">from balance</em><span class="num good">+{{ uec(r.amount) }}</span>
-          </div>
-          <p v-if="!summary.topEarnings.length" class="none">{{ tracking ? 'No income seen yet.' : 'Unknown until telemetry is on.' }}</p>
-        </section>
-        <section class="panel" data-test="top-purchases">
-          <h3>Biggest purchases</h3>
-          <div v-for="r in summary.topPurchases" :key="r.id" class="line">
-            <span class="name" :title="r.label">{{ r.label }}</span><em v-if="r.likely" class="tag" title="Exact amount from your wallet, matched to the claim filed seconds before">from balance</em><span class="num">−{{ uec(r.amount) }}</span>
-          </div>
-          <p v-if="!summary.topPurchases.length" class="none">No purchases yet.</p>
-        </section>
-        <section v-for="g in [{ title: 'Where it went', rows: summary.shops }, { title: 'What cost the most', rows: summary.items }]" :key="g.title" class="panel">
-          <h3>{{ g.title }}</h3>
-          <div v-for="r in g.rows" :key="r.name" class="line">
-            <span class="name" :title="r.name">{{ r.name }}</span><span class="num">{{ uec(r.total) }}</span>
-          </div>
-        </section>
+      <div class="chips" role="tablist" aria-label="Period for the lists below">
+        <button v-for="[k, label] in periods" :key="k" class="chip" :class="{ on: period === k }" role="tab" :aria-selected="period === k" @click="pick(k)">{{ label }}</button>
       </div>
+      <template v-if="view">
+        <div class="lists">
+          <section class="panel" data-test="top-earnings">
+            <h3>Biggest earnings</h3>
+            <div v-for="r in view.topEarnings" :key="r.id" class="line">
+              <span class="name" :title="tagOf(r) ? `${r.label} (${tagOf(r)})` : r.label">{{ r.label }}</span><span class="num good">+{{ uec(r.amount) }}</span>
+            </div>
+            <p v-if="!view.topEarnings.length" class="none">{{ tracking ? 'No income in this period.' : 'Unknown until telemetry is on.' }}</p>
+          </section>
+          <section class="panel" data-test="sources">
+            <h3>Where it came from</h3>
+            <div v-for="g in view.sources" :key="g.name" class="line">
+              <span class="name" :title="g.name">{{ g.name }}</span><span class="num good">+{{ uec(g.total) }}</span>
+            </div>
+            <p v-if="!view.sources.length" class="none">{{ tracking ? 'No income in this period.' : 'Unknown until telemetry is on.' }}</p>
+          </section>
+        </div>
+        <div class="lists">
+          <section class="panel" data-test="top-purchases">
+            <h3>Biggest purchases</h3>
+            <div v-for="r in view.topPurchases" :key="r.id" class="line">
+              <span class="name" :title="tagOf(r) ? `${r.label} (${tagOf(r)})` : r.label">{{ r.label }}</span><span class="num">−{{ uec(r.amount) }}</span>
+            </div>
+            <p v-if="!view.topPurchases.length" class="none">No purchases in this period.</p>
+          </section>
+          <section v-for="g in [{ title: 'Where it went', rows: view.shops }, { title: 'What cost the most', rows: view.items }]" :key="g.title" class="panel">
+            <h3>{{ g.title }}</h3>
+            <div v-for="r in g.rows" :key="r.name" class="line">
+              <span class="name" :title="r.name">{{ r.name }}</span><span class="num">{{ uec(r.total) }}</span>
+            </div>
+            <p v-if="!g.rows.length" class="none">No shop purchases in this period.</p>
+          </section>
+        </div>
+      </template>
       <p v-if="summary.other.length" class="note">Not included: {{ summary.other.map((o) => formatMoney(o.total, o.currency)).join(', ') }}</p>
 
-      <section class="recent">
-        <h3>Recent</h3>
-        <FeedRow v-for="e in recent.slice(0, shown)" :key="e.id" v-bind="feedRow(e)!" :time="when(e.timestamp)" />
-        <button v-if="recent.length > shown" class="link more" @click="shown += PAGE">Show more</button>
+      <section class="ledger" data-test="ledger">
+        <div class="ledger-head">
+          <h3>Money in and out, {{ PERIOD_LABEL[period].toLowerCase() }}</h3>
+          <div class="chips small">
+            <button v-for="d in (['all', 'in', 'out'] as const)" :key="d" class="chip" :class="{ on: dir === d }" @click="pickDir(d)">{{ d === 'all' ? 'All' : d === 'in' ? 'In' : 'Out' }}</button>
+          </div>
+          <button class="link save" :disabled="saving || !view?.entries.length" title="Save this period as a CSV file on this PC" @click="saveCsv">{{ saving ? 'Saving…' : 'Save as CSV' }}</button>
+        </div>
+        <p v-if="saved" class="note">{{ saved }}</p>
+        <div v-for="e in lines.slice(0, shown)" :key="e.id" class="row" :class="{ estimate: e.estimate }">
+          <span class="when">{{ when(e.timestamp) }}</span>
+          <span class="what"><span class="label-text" :title="e.label">{{ e.label }}</span><span v-if="e.shop && e.kind === 'shop'" class="sub">{{ e.shop }}</span></span>
+          <em v-if="tagOf(e)" class="tag" :title="tagTitle(e)">{{ tagOf(e) }}</em>
+          <span class="num" :class="{ good: e.dir === 'in' && !e.estimate }">{{ e.dir === 'in' ? '+' : '−' }}{{ uec(e.amount) }}</span>
+        </div>
+        <p v-if="!lines.length" class="none">Nothing in this period.</p>
+        <button v-if="lines.length > shown" class="link more" @click="shown += PAGE">Show more</button>
       </section>
       <p class="note">
-        Spending is counted from your Game.log, income from the wallet balance in the game's telemetry. Amounts marked "from balance" are exact wallet changes matched to the contract or claim seconds before them.
+        Spending is counted from your Game.log, income from the wallet balance in the game's telemetry. Amounts marked "from balance" are exact wallet changes matched to the contract or claim seconds before them; wallet changes the game data does not explain are added up per day. The CSV is saved on this PC only.
         <template v-if="hasEstimates">Cargo trades the game did not confirm are estimates and are not counted.</template>
         Income stays on this PC and is never uploaded. Only you can see your spending, unless you share it in Settings; what is shared is shop purchases only.
       </p>
@@ -180,13 +238,26 @@ const when = (iso: string) => {
 .tip b { display: block; color: #fff; font-weight: 600; }
 .tip.left { left: 0; } .tip.right { right: 0; }
 .axis { display: flex; justify-content: space-between; color: #858b93; font-size: 11px; margin-top: 4px; }
-.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 8px; }
+.lists { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 8px; }
 .line { display: flex; gap: 12px; justify-content: space-between; font-size: 12.5px; padding-top: 6px; }
 .name { color: #e5e7eb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .num { color: #b8bdc4; font-variant-numeric: tabular-nums; flex: none; }
-.recent { display: flex; flex-direction: column; gap: 4px; }
-.recent h3 { margin: 4px 0 2px; }
-.recent :deep(.row) { background: #222; border-radius: 3px; }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; }
+.chip { background: #222; border: 1px solid #333; color: #b8bdc4; border-radius: 999px; padding: 3px 10px; font-size: 12px; cursor: pointer; }
+.chip:hover { border-color: #555; color: #e5e7eb; }
+.chip.on { background: #2e2e5a; border-color: #6366f1; color: #fff; }
+.chips.small .chip { padding: 1px 8px; font-size: 11.5px; }
+.ledger { display: flex; flex-direction: column; gap: 3px; }
+.ledger-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 4px 0 2px; }
+.ledger-head .save { margin-left: auto; }
+.link:disabled { color: #666; cursor: default; text-decoration: none; }
+.row { display: flex; align-items: center; gap: 10px; background: #222; border-radius: 3px; padding: 6px 10px; font-size: 12.5px; min-width: 0; }
+.row.estimate { opacity: 0.7; }
+.row .when { color: #858b93; font-size: 11.5px; flex: none; min-width: 72px; font-variant-numeric: tabular-nums; }
+.row .what { display: flex; flex-direction: column; min-width: 0; flex: 1; }
+.row .label-text { color: #e5e7eb; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .sub { color: #858b93; font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row .tag { margin-left: 0; }
 .empty { color: #9aa0a8; text-align: center; margin: 40px 20px; font-size: 13px; }
 .note { color: #858b93; font-size: 11.5px; margin: 0; }
 .link { background: none; border: 0; color: #a5a5ff; cursor: pointer; font-size: 12.5px; padding: 4px; }

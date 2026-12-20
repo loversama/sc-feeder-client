@@ -32,7 +32,7 @@ async function spending() {
     since: at(12),
     changes: [
       { t: later(contracts[0].timestamp, 1.5), delta: 62500 }, { t: later(contracts[1].timestamp, 1.4), delta: 41000 }, { t: later(contracts[2].timestamp, 2), delta: 18750 },
-      { t: later(sales[0].timestamp, 4), delta: 186000 }, { t: at(3, 5), delta: 9500 }, { t: at(7), delta: 120000 },
+      { t: later(sales[0].timestamp, 4), delta: 186000 }, { t: at(3, 5), delta: 9500 }, { t: at(3, 6), delta: 4200 }, { t: at(7), delta: 120000 },
     ],
   };
   const moneyRows = [
@@ -51,6 +51,7 @@ const api: Record<string, unknown> = {
   getSharing: async () => ({ ok: true, sharing }),
   setSharing: async (p: any) => ({ ok: true, sharing: (sharing = { ...sharing, ...p }) }),
   getSpending: spending,
+  exportSpendingCsv: async (period: string) => ({ path: `C:\\Users\\you\\Documents\\voidlog-money-${period}-2026-12-19.csv` }),
   getGlobalKillEvents: async () => events,
   loadMoreEvents: async () => ({ events: [], hasMore: false, totalLoaded: 0 }),
   searchEvents: async () => ({ events: [], total: 0, hasMore: false }),

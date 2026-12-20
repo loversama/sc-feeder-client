@@ -90,6 +90,15 @@ test('TelemetryState: partial frames keep other sections; absent fields are defa
   assert.equal(s.section('actor', 4500), undefined, 'actor stale after 3 s');
 });
 
+test('TelemetryState: a crew role change says it plainly, not as game constants', () => {
+  const s = new TelemetryState();
+  s.applyFrame({ actor: { state: { crew_role: 'ACTOR_CREW_ROLE_UNSPECIFIED' } } }, 100);
+  const ev = s.applyFrame({ actor: { state: { crew_role: 'ACTOR_CREW_ROLE_PILOT' } } }, 200).find((e) => e.type === 'crew_role_changed');
+  assert.ok(ev);
+  assert.equal(ev!.summary, 'Now the pilot');
+  assert.deepEqual([ev!.data?.from, ev!.data?.to], ['UNSPECIFIED', 'PILOT']);
+});
+
 test('TelemetryState: derives vehicle, gear, oxygen, shield, balance events', () => {
   const s = new TelemetryState();
   s.applyFrame(actorFrame(), 0);
@@ -553,6 +562,18 @@ test('recorder: raw game events with enum names, gameEventCounts incl. zeros, lo
   assert.equal(end.gameEventCounts.GAME_EVENT_TYPE_ACTOR_DOWNED, 2);
   assert.equal(end.gameEventCounts.GAME_EVENT_TYPE_ACTOR_DEAD, 0);
   assert.equal(Object.keys(end.gameEventCounts).length, types.length);
+});
+
+test('recorder: a log line from before the recording (the app restarted and re-read the log) is no marker', async () => {
+  const r = await recorderRig();
+  r.status('streaming');
+  r.rec.noteLogMarker('vehicle_destroyed', '<2026-11-21T16:37:09.414Z> [Notice] <Vehicle Destroyed> old line read again');
+  r.rec.noteLogMarker('vehicle_destroyed', '<2026-11-21T19:04:30.000Z> [Notice] <Vehicle Destroyed> just before the stream started');
+  r.rec.noteLogMarker('actor_dead', '<2026-11-21T19:05:10.000Z> [Notice] <[ActorState] Dead> now');
+  r.status('waiting_for_game');
+  const m = (await r.lines())[0].rows.filter((x: any) => x.kind === 'log_marker');
+  assert.deepEqual(m.map((x: any) => x.marker), ['vehicle_destroyed', 'actor_dead']);
+  assert.match(m[0].line, /just before/);
 });
 
 test('recorder: version learned after the session started -> one file named with it; same-channel new log does not rotate an unnamed session', async () => {

@@ -41,7 +41,7 @@ export function logMoment(e: KillEvent): PageEvent | null {
   const x = (e.eventData ?? {}) as Record<string, any>;
   if (type === 'location_change' && x.zoneType !== 'inventory_location') return null; // zone flapping is noise here
   if (type === 'objective_update' && x.progress) return null;
-  if (type === 'quantum_travel' && x.phase !== 'arrived' && x.phase !== 'obstructed' && !(x.to ?? e.destination)) return null; // an unnamed plan says nothing
+  if (type === 'quantum_travel' && !['arrived', 'obstructed', 'calibration', 'cancelled'].includes(x.phase) && !(x.to ?? e.destination)) return null; // an unnamed plan says nothing
   const row = feedRow(e);
   if (!row) return null;
   const summary = [row.title, row.detail].filter(Boolean).join(': ') + (row.amount ? ` (${row.amount})` : '');

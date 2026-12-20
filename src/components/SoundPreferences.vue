@@ -1,98 +1,77 @@
 <template>
-  <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-    <!-- Master Toggle -->
-    <div class="flex items-center justify-between mb-4">
-      <h4 class="text-lg font-semibold text-theme-text-white">Play Event Sounds</h4>
-      <el-switch
-        v-model="soundPreferences.enabled"
-        @change="updatePreferences"
-      />
-    </div>
-    
-    <!-- Sound Customization (shown when enabled) -->
+  <SettingsCard title="Play event sounds" anchor="sounds">
+    <template #action>
+      <el-switch v-model="soundPreferences.enabled" aria-label="Play event sounds" @change="updatePreferences" />
+    </template>
+    <template #description>
+      {{ soundPreferences.enabled ? 'Choose a sound for each kind of event. Purchases, places, travel and objectives are silent until you pick one.' : 'No sounds are played.' }}
+    </template>
+
     <transition name="fade">
-      <div v-if="soundPreferences.enabled" class="mt-6 space-y-4">
-        <p class="text-gray-400 text-sm mb-4">Choose a sound for each kind of event. Purchases, places, travel and objectives are silent until you pick one.</p>
-        
-        <!-- Event Type Sound Settings -->
-        <div v-for="(config, eventType) in eventTypes" :key="eventType" 
-             class="flex items-center gap-2 py-3 border-b border-theme-border/50 last:border-0">
-          <!-- Event Label -->
-          <span class="text-theme-text-light min-w-[140px]">{{ config.label }}</span>
-          
-          <!-- Sound Type Selector - Balanced size -->
-          <el-select 
+      <div v-if="soundPreferences.enabled" class="snd-list">
+        <div v-for="(config, eventType) in eventTypes" :key="eventType" class="snd-row">
+          <span class="snd-label">{{ config.label }}</span>
+
+          <el-select
             v-model="soundPreferences.eventSounds[eventType].type"
-            @change="handleTypeChange(eventType)"
             size="small"
-            class="w-24 sound-select"
+            class="snd-type"
+            :aria-label="`${config.label} sound`"
+            @change="handleTypeChange(eventType)"
           >
             <el-option value="default" label="Default" />
             <el-option value="custom" label="Custom..." />
             <el-option value="none" label="None" />
           </el-select>
-          
-          <!-- Custom File Display/Selector -->
+
           <el-button
             v-if="soundPreferences.eventSounds[eventType].type === 'custom'"
-            @click="selectCustomSound(eventType)"
             size="small"
-            type="info"
-            plain
-            class="custom-file-button"
+            class="snd-file"
+            :title="soundPreferences.eventSounds[eventType].path || 'Choose a sound file'"
+            @click="selectCustomSound(eventType)"
           >
-            <el-icon>
-              <Folder />
-            </el-icon>
-            <span class="ml-1 file-name">
-              {{ getTruncatedFileName(soundPreferences.eventSounds[eventType].path) || 'Choose File' }}
-            </span>
+            <el-icon><Folder /></el-icon>
+            <span class="snd-file__name">{{ getTruncatedFileName(soundPreferences.eventSounds[eventType].path) || 'Choose File' }}</span>
           </el-button>
-          
-          <!-- Volume Slider - Takes up more space -->
-          <div class="flex items-center gap-2 flex-1 mr-3">
-            <el-icon class="text-theme-text-light">
-              <span class="i-tabler-volume text-sm" />
-            </el-icon>
+
+          <div class="snd-vol">
             <el-slider
               v-model="soundPreferences.eventSounds[eventType].volume"
               :min="0"
               :max="1"
               :step="0.1"
               :show-tooltip="false"
-              @change="updatePreferences"
               size="small"
-              class="flex-1"
-              style="min-width: 120px;"
+              :aria-label="`${config.label} volume`"
               :disabled="soundPreferences.eventSounds[eventType].type === 'none'"
+              @change="updatePreferences"
             />
-            <span class="text-xs text-theme-text-light min-w-[35px] text-right">
-              {{ Math.round((soundPreferences.eventSounds[eventType].volume || 0.5) * 100) }}%
-            </span>
+            <span class="snd-pct">{{ Math.round((soundPreferences.eventSounds[eventType].volume || 0.5) * 100) }}%</span>
           </div>
-          
-          <!-- Test Button -->
+
           <el-button
-            @click="testSound(eventType)"
-            :disabled="soundPreferences.eventSounds[eventType].type === 'none'"
+            class="snd-play"
             size="small"
             circle
-            class="test-sound-btn"
+            :title="`Play ${config.label}`"
+            :aria-label="`Play ${config.label}`"
+            :disabled="soundPreferences.eventSounds[eventType].type === 'none'"
+            @click="testSound(eventType)"
           >
-            <el-icon class="play-icon">
-              <CaretRight />
-            </el-icon>
+            <el-icon><CaretRight /></el-icon>
           </el-button>
         </div>
       </div>
     </transition>
-  </div>
+  </SettingsCard>
 </template>
 
 <script setup lang="ts">
 import { ref, onMounted, watch, nextTick } from 'vue';
 import { ElMessage } from 'element-plus';
 import { CaretRight, Folder } from '@element-plus/icons-vue';
+import SettingsCard from './settings/SettingsCard.vue';
 import type { SoundPreferences, SoundConfig } from '../../shared/types';
 import { SOUND_SETTINGS, withAllSounds } from '../../shared/feed-events';
 
@@ -363,147 +342,35 @@ const getTruncatedFileName = (path: string): string => {
 </script>
 
 <style scoped>
-.fade-enter-active, .fade-leave-active {
-  transition: opacity 0.3s, transform 0.3s;
-}
+.fade-enter-active, .fade-leave-active { transition: opacity 0.2s; }
+.fade-enter-from, .fade-leave-to { opacity: 0; }
 
-.fade-enter-from, .fade-leave-to {
-  opacity: 0;
-  transform: translateY(-10px);
-}
-
-/* Test sound button - dark theme styling */
-.test-sound-btn {
-  background-color: rgba(99, 99, 247, 0.1) !important;
-  border-color: rgba(99, 99, 247, 0.3) !important;
-  color: white !important;
-}
-
-.test-sound-btn .play-icon {
-  color: rgba(255, 255, 255, 0.7) !important;
-  font-size: 14px;
-}
-
-.test-sound-btn:hover:not(:disabled) {
-  background-color: rgba(99, 99, 247, 0.2) !important;
-  border-color: rgb(99, 99, 247) !important;
-  color: white !important;
-}
-
-.test-sound-btn:hover:not(:disabled) .play-icon {
-  color: rgba(255, 255, 255, 0.9) !important;
-}
-
-.test-sound-btn:active:not(:disabled) {
-  background-color: rgba(99, 99, 247, 0.3) !important;
-}
-
-.test-sound-btn:disabled {
-  opacity: 0.3;
-  background-color: transparent !important;
-  border-color: #6b7280 !important;
-  color: #6b7280 !important;
-}
-
-.test-sound-btn:disabled .play-icon {
-  color: #6b7280 !important;
-}
-
-/* Custom Element Plus overrides for dark theme */
-:deep(.el-select) {
-  --el-select-input-focus-border-color: var(--color-theme-primary);
-}
-
-:deep(.sound-select .el-input__inner) {
-  background-color: var(--color-theme-bg-secondary);
-  border-color: var(--color-theme-border);
-  color: var(--color-theme-text-white);
-}
-
-:deep(.sound-select .el-input__inner:hover) {
-  border-color: var(--color-theme-primary);
-}
-
-:deep(.el-select-dropdown) {
-  background-color: var(--color-theme-bg-secondary);
-  border-color: var(--color-theme-border);
-}
-
-:deep(.el-select-dropdown__item) {
-  color: var(--color-theme-text-light);
-}
-
-:deep(.el-select-dropdown__item:hover) {
-  background-color: var(--color-theme-bg-panel);
-  color: var(--color-theme-text-white);
-}
-
-:deep(.el-select-dropdown__item.selected) {
-  color: var(--color-theme-primary);
-}
-
-:deep(.el-slider__runway) {
-  background-color: rgba(99, 99, 247, 0.2) !important;
-  height: 6px;
-}
-
-:deep(.el-slider__bar) {
-  background-color: rgb(99, 99, 247) !important;
-  height: 6px;
-}
-
-:deep(.el-slider__button-wrapper) {
-  top: -15px;
-}
-
-:deep(.el-slider__button) {
-  border: 2px solid rgb(99, 99, 247) !important;
-  background-color: #1f2937 !important;
-  width: 16px;
-  height: 16px;
-}
-
-/* Style for disabled state */
-:deep(.el-slider.is-disabled .el-slider__runway) {
-  background-color: #374151 !important;
-  opacity: 0.5;
-}
-
-:deep(.el-slider.is-disabled .el-slider__bar) {
-  background-color: #6b7280 !important;
-}
-
-:deep(.el-slider.is-disabled .el-slider__button) {
-  border-color: #6b7280 !important;
-  background-color: #374151 !important;
-}
-
-:deep(.el-button.is-plain) {
-  background-color: var(--color-theme-bg-secondary);
-  border-color: var(--color-theme-border);
-  color: var(--color-theme-text-light);
-}
-
-:deep(.el-button.is-plain:hover) {
-  background-color: var(--color-theme-bg-panel);
-  border-color: var(--color-theme-primary);
-  color: var(--color-theme-text-white);
-}
-
-/* Custom file button styling */
-.custom-file-button {
-  width: 140px !important;
-  min-width: 140px !important;
-  display: inline-flex !important;
+/* One line per event: name | sound | volume | play. In a narrow card: name and play, then sound, then volume. */
+.snd-row {
+  display: grid;
+  grid-template-columns: minmax(120px, 1fr) 124px minmax(150px, 1.2fr) 28px;
+  grid-template-areas: 'label type vol play' '. file file .';
   align-items: center;
-  overflow: hidden;
+  gap: 6px 14px;
+  padding: 8px 0;
 }
+.snd-row + .snd-row { border-top: 1px solid #1b1b21; }
+.snd-row:not(:has(.snd-file)) { grid-template-areas: 'label type vol play'; }
+.snd-label { grid-area: label; min-width: 0; color: #fff; font-size: 13px; font-weight: 500; }
+.snd-type { grid-area: type; width: 100%; }
+.snd-file { grid-area: file; justify-self: start; max-width: 100%; }
+.snd-file__name { margin-left: 6px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.snd-vol { grid-area: vol; display: flex; align-items: center; gap: 10px; min-width: 0; }
+.snd-vol .el-slider { flex: 1; min-width: 0; }
+.snd-pct { flex: none; width: 36px; text-align: right; color: #a1a1aa; font-size: 12px; font-variant-numeric: tabular-nums; }
+.snd-play { grid-area: play; margin: 0; }
 
-.file-name {
-  display: inline-block;
-  max-width: 100px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+@container (max-width: 520px) {
+  .snd-row, .snd-row:not(:has(.snd-file)) {
+    grid-template-columns: minmax(0, 1fr) 28px;
+    grid-template-areas: 'label play' 'type type' 'file file' 'vol vol';
+  }
+  .snd-row:not(:has(.snd-file)) { grid-template-areas: 'label play' 'type type' 'vol vol'; }
+  .snd-type { width: 160px; }
 }
 </style>

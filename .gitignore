@@ -143,3 +143,4 @@ test/window-places/.out/
 test/feed/.out/
 test/login/.out/
 scripts/feed-preview/.out/
+scripts/settings-shots/.out/

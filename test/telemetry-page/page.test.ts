@@ -6,7 +6,10 @@ import { TelemetryState } from '../../electron/modules/telemetry/telemetry-state
 import { TelemetryPageFeed, TREND_MAX, type FeedSource } from '../../electron/modules/telemetry/page-feed';
 import { TelemetryPeople } from '../../electron/modules/telemetry/page-people';
 import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
-import { buildRow, foldEvents, eventView, seatName, shieldFaceColor } from '../../shared/telemetry/live-model';
+import { buildRow, foldEvents, eventView, seatName, shieldFaceColor, FACE_LABELS } from '../../shared/telemetry/live-model';
+import { crewRoleText } from '../../shared/telemetry/crew-role';
+import { flatten } from '../../electron/modules/telemetry/telemetry-state';
+import { bubblePaths, bubbleShip, quadrantPaths, quadrantShip, QUADRANT_ORDER_VERIFIED } from './fixtures/shield-faces';
 import { topViewUrl } from '../../shared/overlay/overlay-format';
 import { pageScale, parseLayout, rowCount, rowHeight, shrinkEmpty, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
 import { autoView, builtInLayout, LEGEND, VIEW_IDS } from '../../src/telemetry/layout/views';
@@ -204,6 +207,44 @@ test('timeline: repeats fold, game constants do not show', () => {
   assert.equal(ev('master_mode_changed', 'Master mode NAVIGATION', { to: 'NAVIGATION' }).text, 'Switched to NAV');
   assert.equal(ev('crew_role_changed', 'Crew role PILOT → CREW', { to: 'CREW' }).text, 'Now crew');
   assert.equal(seatName('AEGS_Idris_Seat_Engineer_700000000009', 'AEGS_Idris_P'), 'Engineer');
+});
+test('timeline: pad hops and an armistice edge fold into one line with the state now', () => {
+  const T = Date.parse('2030-01-01T12:00:00Z');
+  const ev = (type: string, summary: string, sec: number, user = 'me', data?: any) => eventView({ id: `${type}${sec}${user}`, type, at: new Date(T + sec * 1000).toISOString(), summary, userId: user, username: user, data } as any);
+  // newest first: take-off, landing, take-off, landing within 20 s on a pad
+  const hops = foldEvents([ev('landed', 'Landed', 20), ev('took_off', 'Took off', 14), ev('landed', 'Landed', 8), ev('took_off', 'Took off', 0)]);
+  assert.deepEqual(hops.map((f) => [f.tag, f.text, f.times]), [['Pad', 'Took off and landed · now landed', 4]]);
+  assert.equal(hops[0].at, new Date(T + 20_000).toISOString());
+  // A real flight: landed two minutes after take-off stays two lines.
+  assert.deepEqual(foldEvents([ev('landed', 'Landed', 120), ev('took_off', 'Took off', 0)]).map((f) => f.times), [1, 1]);
+  // Another player's hop does not join yours.
+  assert.equal(foldEvents([ev('landed', 'Landed', 10), ev('took_off', 'Took off', 5, 'mate')]).length, 2);
+  const edge = foldEvents([
+    ev('local_armistice', 'Left the armistice zone', 240, 'me', { tag: 'Armistice' }),
+    ev('local_armistice', 'Entered an armistice zone', 120, 'me', { tag: 'Armistice' }),
+    ev('local_armistice', 'Left the armistice zone', 60, 'me', { tag: 'Armistice' }),
+  ]);
+  assert.deepEqual(edge.map((f) => [f.tag, f.text, f.times]), [['Armistice', 'In and out of an armistice zone · now outside', 3]]);
+  // Each step must be close to the one before: a gap over 5 min starts a new line.
+  assert.equal(foldEvents([ev('local_armistice', 'Left the armistice zone', 400, 'me', { tag: 'Armistice' }), ev('local_armistice', 'Entered an armistice zone', 0, 'me', { tag: 'Armistice' })]).length, 2);
+});
+test('crew role wording is made with the event, for every consumer', () => {
+  assert.deepEqual(['PILOT', 'CREW', 'TURRET', 'UNSPECIFIED', 'NONE', 'ACTOR_CREW_ROLE_COPILOT', ''].map(crewRoleText), ['Now the pilot', 'Now crew', 'Now the turret', 'Off duty', 'Off duty', 'Now the copilot', undefined]);
+});
+test('shield faces and hull: the shape 5.0 telemetry sends (fixtures/shield-faces.ts)', () => {
+  const pick = (snap: any) => flatten(snap).filter(([k]) => /^vehicle\.state\.(health|shields\.)/.test(k)).sort();
+  // The recorder writes exactly these paths: numbered faces, one overall hull value.
+  assert.deepEqual(pick(bubbleShip), bubblePaths.slice().sort());
+  assert.deepEqual(pick(quadrantShip), quadrantPaths.slice().sort());
+  const row = (snap: any) => buildRow({ userId: 'me', clientId: '', snapshot: snap, capturedAt: '', receivedAt: new Date().toISOString() }, { now: Date.now(), events: [] }).ship!;
+  const bubble = row(bubbleShip), quad = row(quadrantShip);
+  // faces.length is the face count; faces keep the game's index order.
+  assert.deepEqual([bubble.faces, bubble.shields, bubble.hull], [[60], 60, 85]);
+  assert.deepEqual([quad.faces, quad.shields, quad.hull], [[90, 60, 30, 40], 55, 70]);
+  assert.equal(FACE_LABELS[1].length, 1);
+  assert.equal(FACE_LABELS[4].length, 4);
+  // The quadrant order is unverified until someone records hits on one side; once known, pin it here.
+  if (QUADRANT_ORDER_VERIFIED) assert.deepEqual(FACE_LABELS[4], QUADRANT_ORDER_VERIFIED);
 });
 test('shield colours step through the fixed warning colours', () => {
   assert.equal(shieldFaceColor(90), 'var(--tl-acc)');

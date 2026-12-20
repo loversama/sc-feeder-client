@@ -100,6 +100,8 @@ function describe(e: KillEvent): FeedRow {
       const took = formatDuration(num(x.durationSec) ?? num(x.tripDurationSec));
       const linked = (r: FeedRow) => withPlaces(r, [to, from]);
       if (x.phase === 'arrived') return linked(row('quantum', to ? `Arrived at ${to}` : 'Quantum travel complete', join(from && `From ${from}`, took && `${took} trip`) || 'Arrived'));
+      if (x.phase === 'calibration') return row('quantum', 'Quantum calibration', x.done ? `${str(x.by) ?? 'Crew'} calibrated the jump` : `${str(x.by) ?? 'Crew'} ${x.self ? 'are' : 'is'} calibrating`);
+      if (x.phase === 'cancelled') return linked(row('quantum', to ? `Route to ${to} cancelled` : 'Quantum route cancelled', 'No new destination set'));
       if (x.phase === 'obstructed') return linked(row('quantum', to ? `Route to ${to} blocked` : 'Quantum route blocked', 'Something is in the way', { tone: 'bad' }));
       const fuel = num(x.fuel) ?? num(x.fuelEstimate);
       return linked(row('quantum', to ? `Course set for ${to}` : 'Quantum course set', join(from && `From ${from}`, fuel ? `${Math.round(fuel).toLocaleString('en-US')} fuel` : undefined) || 'Route planned'));
@@ -149,7 +151,7 @@ function describe(e: KillEvent): FeedRow {
 // Runs of small events
 // ------------------------------------------------------------------------------------------------
 /** Kinds that come in bursts and mean little one by one. */
-const GROUPED = new Set<FeedKind>(['zone', 'jurisdiction', 'loadout', 'objective', 'purchase']);
+const GROUPED = new Set<FeedKind>(['zone', 'jurisdiction', 'loadout', 'objective', 'purchase', 'voice']);
 const groupKey = (k: FeedKind) => (k === 'jurisdiction' ? 'zone' : k);
 const GROUP_GAP_MS = 10 * 60_000;
 /** Purchases fold when they are from one shop in one currency. */
@@ -199,7 +201,22 @@ function group(items: Array<{ event: KillEvent; row: FeedRow }>): FeedItem {
     const n = items.reduce((sum, i) => sum + (num(i.event.eventData?.items) ?? 0), 0);
     return { ...base, title: 'Gear changed', detail: join(newest.row.by, `${items.length} times`, `${n} items attached`) };
   }
-  if (newest.row.kind === 'objective') return { ...base, title: newest.row.title, detail: `${newest.row.detail} · ${items.length} objective updates` };
+  if (newest.row.kind === 'voice') {
+    // Boarding ships joins and leaves their crew channels: one row for the run, the ships in order.
+    const ships = items.slice().reverse().map((i) => i.row.title.replace(/ channel$/, '')).filter((t, i, all) => t !== all[i - 1]);
+    const shown = ships.length > 3 ? ['…', ...ships.slice(-3)] : ships;
+    return { ...base, title: newest.row.title, detail: join(newest.row.by, newest.row.detail, `${items.length} channel changes`, shown.length > 1 ? shown.join(' → ') : undefined) };
+  }
+  if (newest.row.kind === 'objective') {
+    // The same objective several times at once (one per cargo box, one per target): "New objective ×4".
+    if (items.every((i) => i.row.title === newest.row.title && i.row.detail === newest.row.detail)) return { ...base, title: newest.row.title, detail: join(newest.row.by, `${newest.row.detail} ×${items.length}`) };
+    return { ...base, title: newest.row.title, detail: join(newest.row.by, `${newest.row.detail} · ${items.length} objective updates`) };
+  }
+  // Walking along one zone's edge: in, out, in ... at the same zone reads as one line with where you are now.
+  if (newest.row.kind === 'zone' && items.every((i) => i.row.kind === 'zone' && i.row.title === newest.row.title)) {
+    const inside = newest.event.eventData?.action !== 'leave';
+    return { ...base, title: newest.row.title, detail: join(newest.row.by, `In and out ×${items.length}`, inside ? 'now inside' : 'now outside') };
+  }
   // The way there, oldest first: "After Monitored space → Armistice zone"
   const before = items.slice(1).reverse().map((i) => i.row.title).filter((t, i, all) => t !== all[i - 1]);
   const trail = before.length > 3 ? ['…', ...before.slice(-3)] : before;

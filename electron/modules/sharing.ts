@@ -6,15 +6,30 @@ export type ShareSide = { orgs: string[]; party: boolean };
 export type Sharing = { telemetry: ShareSide & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean }; location: ShareSide; contracts: ShareSide; status: ShareSide; spending: ShareSide; availableOrgs: string[] };
 export type SharingResult = { ok: true; sharing: Sharing } | { ok: false; reason: 'signed-out' | 'unsupported' | 'failed' };
 
+/** Whether this player's position and quantum trips go to the star map (rule: shared/map-share-prompt.ts). */
+export { sharesLocationTelemetry } from '../../shared/map-share-prompt';
+
+/** The last sharing settings read or saved (null: unknown or signed out). */
+let known: Sharing | null = null;
+export const knownSharing = (): Sharing | null => known;
+
 /** The player's sharing settings live on the server, which is also where they are enforced. */
 async function call(init?: { method: 'PUT'; body: string } | { method: 'DELETE' }): Promise<SharingResult> {
   const token = await getFreshAccessToken();
-  if (!token) return { ok: false, reason: 'signed-out' };
+  if (!token) {
+    known = null;
+    return { ok: false, reason: 'signed-out' };
+  }
   try {
     const res = await fetch(`${SERVER_API_URL}/api/activity/me/sharing`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10_000) });
     if (res.status === 404) return { ok: false, reason: 'unsupported' }; // a server from before sharing existed
-    if (res.status === 401) return { ok: false, reason: 'signed-out' };
-    return res.ok ? { ok: true, sharing: (await res.json()) as Sharing } : { ok: false, reason: 'failed' };
+    if (res.status === 401) {
+      known = null;
+      return { ok: false, reason: 'signed-out' };
+    }
+    if (!res.ok) return { ok: false, reason: 'failed' };
+    known = (await res.json()) as Sharing;
+    return { ok: true, sharing: known };
   } catch {
     return { ok: false, reason: 'failed' };
   }

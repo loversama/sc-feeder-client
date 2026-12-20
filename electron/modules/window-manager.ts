@@ -10,6 +10,7 @@ import * as logger from './logger'; // Import the logger utility
 import { attachTitlebarToWindow } from "custom-electron-titlebar/main"; // Import for custom title bar
 import { isSite, openInBrowser, pageMayHaveSignIn, signInAllowedFor } from './site-guard';
 import { noteShowing, trackWindow } from './window-places';
+import { SETTINGS_MIN, settingsDefaultBounds } from '../../shared/settings-window';
 import { webContentsViewAuth } from './webcontents-view-auth'; // Import WebContentsView authentication
 import * as AuthManager from './auth-manager'; // Import AuthManager
 const MODULE_NAME = 'WindowManager'; // Define module name for logger
@@ -931,16 +932,18 @@ export function createSettingsWindow(): BrowserWindow | null {
     // }
 
     // --- Settings Window Bounds ---
-    const primaryDisplay = screen.getPrimaryDisplay();
-    const screenWidth = primaryDisplay.workAreaSize.width;
-    const defaultSettingsWidth = Math.floor(screenWidth * 0.38); // Calculate 38% of screen width
+    // First opening: centred on the monitor of the window it was opened from (else the main window, the feed,
+    // or the mouse). A saved place wins (trackWindow).
+    const usable = (w: BrowserWindow | null | undefined): w is BrowserWindow => !!w && !w.isDestroyed() && w.isVisible() && !w.isMinimized();
+    const anchor = [BrowserWindow.getFocusedWindow(), getWebContentWindow(), getMainWindow()].find(usable);
+    const display = anchor
+        ? screen.getDisplayMatching(anchor.getBounds())
+        : screen.getDisplayNearestPoint(screen.getCursorScreenPoint());
+    const firstPlace = settingsDefaultBounds(display.workArea);
 
     const settingsWindowOptions: Electron.BrowserWindowConstructorOptions = {
-        width: defaultSettingsWidth, // Use calculated width
-        height: 650,
-        x: undefined,
-        y: undefined,
-        title: 'SC KillFeeder - Settings',
+        ...firstPlace,
+        title: 'VOIDLOG.GG - Settings',
         modal: false,
         webPreferences: {
             preload: getPreloadPath('preload.mjs'),
@@ -954,13 +957,15 @@ export function createSettingsWindow(): BrowserWindow | null {
         titleBarStyle: 'hidden',
         autoHideMenuBar: true,
         show: false,
+        resizable: true,
+        backgroundColor: '#171717', // the page's own colour, so no white flash before it draws
         icon: getIconPath() || undefined, // Use centralized function
-        minWidth: 500, // Add reasonable min dimensions
-        minHeight: 400
+        minWidth: SETTINGS_MIN.width,
+        minHeight: SETTINGS_MIN.height
     };
 
     settingsWindow = new BrowserWindow(settingsWindowOptions);
-    const showSettings = trackWindow(settingsWindow, 'settings', { min: { width: 500, height: 400 }, oldBounds: store.get('settingsWindowBounds') });
+    const showSettings = trackWindow(settingsWindow, 'settings', { min: { ...SETTINGS_MIN }, oldBounds: store.get('settingsWindowBounds') });
 
     // Force DevTools open for settings window in development
     setupDevToolsSecurity(settingsWindow, 'settings window');

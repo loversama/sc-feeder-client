@@ -1,6 +1,8 @@
 <script setup lang="ts">
 /** Settings card: windows reopen where they were, and a way back when that goes wrong. */
 import { onMounted, ref } from 'vue';
+import SettingsCard from './settings/SettingsCard.vue';
+import SettingRow from './settings/SettingRow.vue';
 
 const on = ref(true);
 const done = ref(false);
@@ -13,13 +15,13 @@ const reset = async () => {
 </script>
 
 <template>
-  <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-    <div class="flex items-center justify-between mb-2">
-      <h4 class="text-lg font-semibold text-theme-text-white">Reopen Windows Where They Were</h4>
+  <SettingsCard anchor="window-places">
+    <SettingRow label="Reopen windows where they were" help="Every window comes back on its own monitor, at the same size, and the ones you had open are opened again. The in-game overlays keep their own settings.">
       <el-switch v-model="on" aria-label="Reopen windows where they were" @change="save" />
-    </div>
-    <p class="text-gray-400 text-sm mb-4">Every window comes back on its own monitor, at the same size, and the ones you had open are opened again. The in-game overlays keep their own settings.</p>
-    <el-button @click="reset">Reset window positions</el-button>
-    <span v-if="done" class="ml-3 text-sm text-gray-400" role="status">Done. Open windows are on your main monitor.</span>
-  </div>
+    </SettingRow>
+    <SettingRow label="Window positions" help="Something off screen? Bring every open window back to your main monitor.">
+      <span v-if="done" class="s-note" role="status">Done. Open windows are on your main monitor.</span>
+      <el-button @click="reset">Reset window positions</el-button>
+    </SettingRow>
+  </SettingsCard>
 </template>

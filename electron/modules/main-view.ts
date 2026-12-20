@@ -13,6 +13,7 @@ import { answerRenewal, withLogin, type SiteLoginDeps } from './site-login';
 import { getLastLoggedInUser, store } from './config-manager';
 import { isSite, limitPermissions, pageMayHaveSignIn, senderMayHaveSignIn, signInAllowedFor, siteUrl } from './site-guard';
 import { noteShowing, shownIn } from './window-places';
+import { BACKGROUND_CSS, tellBackgroundNow, watchBackground } from './site-background';
 import { createWebContentWindow, getPreloadPath, getWebContentWindow } from './window-manager';
 import { isMainSection, isWebSection, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, placePath, sectionPath, STALE_PAGE_MS, type MainSection, type MainViewState, type WebProblem, type WebSection } from '../../shared/main-view';
 
@@ -46,6 +47,36 @@ let loadedAt = 0;
 const timers: { slow?: NodeJS.Timeout; dead?: NodeJS.Timeout; retry?: NodeJS.Timeout } = {};
 
 export const getMainViewState = (): MainViewState => state;
+
+/**
+ * Other views of the website (the Map pop-out window). They share this view's session, so the same sign-in
+ * rules hold for them: the same cookies, the same renewal answer, the same sign-in updates, cleared together.
+ */
+const extraViews = new Set<Electron.WebContents>();
+export function addSiteView(wc: Electron.WebContents): void {
+  extraViews.add(wc);
+  wc.once('destroyed', () => extraViews.delete(wc));
+}
+/** webPreferences for another view of the website (the session is prepared first). */
+export function siteViewPreferences(): Electron.WebPreferences {
+  prepareSession();
+  return {
+    nodeIntegration: false,
+    contextIsolation: true,
+    webSecurity: true,
+    allowRunningInsecureContent: false,
+    session: session.fromPartition(PARTITION),
+    devTools: !app.isPackaged,
+    preload: getPreloadPath('webcontents-view-preload.mjs'),
+  };
+}
+/** The address to load a website page at in the app, with the sign-in cookies set first. */
+export async function siteAddress(path: string): Promise<string> {
+  await setCookies();
+  return `${siteUrl()}${path}${path.includes('?') ? '&' : '?'}source=electron&embedded=true${getCurrentAuthTokens()?.accessToken ? '&auth=true' : ''}`;
+}
+/** The website page the main window shows or is heading to, without the player's own place. */
+export const mainViewPath = (): string | null => (targetPath ? bare(targetPath) : null);
 /** The website's WebContents while it exists (auth updates). */
 export const getSiteContents = () => (view && !view.webContents.isDestroyed() ? view.webContents : null);
 
@@ -209,7 +240,8 @@ function ensureView(w: BrowserWindow): WebContentsView {
   wc.on('did-navigate-in-page', (_e, url, isMain) => isMain && noteUrl(url));
   wc.on('dom-ready', async () => {
     const seq = loadSeq;
-    await wc.insertCSS(SITE_CSS).catch(() => {});
+    await wc.insertCSS(SITE_CSS + BACKGROUND_CSS).catch(() => {});
+    tellBackgroundNow(win);
     sendAuth();
     if (seq !== loadSeq || navFailed || !isSite(wc.getURL())) return;
     clearTimers();
@@ -243,7 +275,7 @@ function noteUrl(url: string): void {
 }
 
 /** The window has its own navigation bar: hide the site's, and the spacer under it. */
-const SITE_CSS = `
+export const SITE_CSS = `
   .modern-navbar, .h-16:first-of-type { display: none !important; }
   .sticky-header-container { top: -1px !important; }
   ::-webkit-scrollbar, ::-webkit-scrollbar-thumb, ::-webkit-scrollbar-track { border-radius: 0 !important; }
@@ -307,8 +339,12 @@ async function setCookies(): Promise<void> {
 
 function sendAuth(): void {
   const t = getCurrentAuthTokens();
-  const wc = getSiteContents();
-  if (t && wc && pageMayHaveSignIn(wc)) wc.send('auth-data-updated', { accessToken: t.accessToken, refreshToken: null, user: t.user, isAuthenticated: !!t.accessToken });
+  if (!t) return;
+  for (const wc of [getSiteContents(), ...extraViews]) if (wc && pageMayHaveSignIn(wc)) sendAuthTo(wc);
+}
+export function sendAuthTo(wc: Electron.WebContents): void {
+  const t = getCurrentAuthTokens();
+  if (t && !wc.isDestroyed() && pageMayHaveSignIn(wc)) wc.send('auth-data-updated', { accessToken: t.accessToken, refreshToken: null, user: t.user, isAuthenticated: !!t.accessToken });
 }
 
 // --- sign-in -------------------------------------------------------------------------------------
@@ -338,7 +374,7 @@ async function onSignInChange(): Promise<void> {
   if (shownFor === undefined || shownFor === who) {
     setShownFor(who);
     // Same player, new token: pass it on quietly.
-    if (view && who) void setCookies().then(sendAuth);
+    if ((view || extraViews.size) && who) void setCookies().then(sendAuth);
     return;
   }
   const before = shownFor;
@@ -356,6 +392,9 @@ async function onSignInChange(): Promise<void> {
   setState({ web: { phase: 'idle', problem: null, busy: false } });
   // Signing in from signed out: there is nothing of another account, so saved filters and language stay.
   if (before) await session.fromPartition(PARTITION).clearStorageData({ storages: ['cookies', 'localstorage'] }).catch((err) => logger.warn(MODULE_NAME, `Could not clear the website data: ${err}`));
+  // The other views showed the previous account's pages: load them again for this one (or signed out).
+  if (extraViews.size) await setCookies().catch(() => {});
+  for (const wc of extraViews) if (!wc.isDestroyed() && shownFor === who) wc.reload();
   if (win && isWebSection(state.section) && shownFor === who) void show(sectionPath(state.section, username()));
 }
 
@@ -364,6 +403,8 @@ async function onSignInChange(): Promise<void> {
 function attach(w: BrowserWindow): void {
   if (win === w) return;
   win = w;
+  // Behind the game or not focused: the page's animations pause (site-background.ts).
+  watchBackground(w, getSiteContents);
   covered = false;
   w.on('resize', layout);
   w.once('closed', () => {
@@ -442,7 +483,7 @@ export function registerMainViewIpc(): void {
   });
   /** The website wants to renew its login (webcontents-view-preload.ts). */
   ipcMain.handle('site-login:renew', async (e) => {
-    if (e.sender !== getSiteContents() || !senderMayHaveSignIn(e)) return null;
+    if ((e.sender !== getSiteContents() && !extraViews.has(e.sender)) || !senderMayHaveSignIn(e)) return null;
     return answerRenewal((await siteRefreshCookies()).map((c) => c.value), siteLogin);
   });
   /** Search opened or closed over the page. */

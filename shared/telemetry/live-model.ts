@@ -11,6 +11,7 @@
  *  - enum values are long strings (`VEHICLE_MASTER_MODE_SCM`); some numbers may arrive as strings;
  *  - `altitude` is FLT_MAX (3.4e38) when the game has no reading.
  */
+import { crewRoleText } from './crew-role';
 
 export type Obj = Record<string, any>;
 export type Live = { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string };
@@ -491,7 +492,7 @@ const upperFirst = (s: string) => (s.startsWith('aUEC') ? s : s.charAt(0).toUppe
 /** Plain wording where the client's summary shows the game's own constants. */
 const roleOrMode = (e: BoardEvent): string | undefined => {
   const to = typeof e.data?.to === 'string' ? e.data.to.replace(/_/g, ' ').toLowerCase() : '';
-  if (e.type === 'crew_role_changed' && to) return to === 'unspecified' || to === 'none' ? 'Off duty' : `Now ${to === 'crew' ? 'crew' : `the ${to}`}`;
+  if (e.type === 'crew_role_changed' && to) return crewRoleText(to);
   if (e.type === 'master_mode_changed' && to) return `Switched to ${MODE_SHORT[to] ?? to}`;
   return undefined;
 };
@@ -506,15 +507,33 @@ export const eventView = (e: BoardEvent): EventView => ({
   severity: e.severity === 'alert' ? 'alert' : e.severity === 'warn' ? 'warn' : 'info',
   user: e.username ?? '',
 });
-/** Newest-first views with runs of the same line folded into one (a flickering warning light fills a timeline). */
+/**
+ * Back-and-forth state that means little one change at a time: hopping on a pad (take-off / landing a few seconds
+ * apart) and walking along an armistice zone's edge. `gapMs`: the most between two changes that still fold.
+ */
+const TOGGLES: Record<string, { group: string; gapMs: number; tag: string; text: (newest: EventView) => string }> = {
+  took_off: { group: 'pad', gapMs: 30_000, tag: 'Pad', text: (v) => `Took off and landed · now ${v.type === 'landed' ? 'landed' : 'flying'}` },
+  landed: { group: 'pad', gapMs: 30_000, tag: 'Pad', text: (v) => `Took off and landed · now ${v.type === 'landed' ? 'landed' : 'flying'}` },
+  local_armistice: { group: 'armistice', gapMs: 5 * 60_000, tag: 'Armistice', text: (v) => `In and out of an armistice zone · now ${/^Entered/i.test(v.text) ? 'inside' : 'outside'}` },
+};
+/**
+ * Newest-first views with runs folded into one: the same line again (a flickering warning light), and back-and-forth
+ * runs (pad hops, an armistice zone's edge), which read "Took off and landed · now landed ×3".
+ */
 export function foldEvents(views: EventView[]): Array<EventView & { times: number }> {
-  const out: Array<EventView & { times: number }> = [];
+  const out: Array<EventView & { times: number; toggleAt?: string }> = [];
   for (const v of views) {
     const last = out[out.length - 1];
-    if (last && last.type === v.type && last.text === v.text) last.times++;
-    else out.push({ ...v, times: 1 });
+    const tl = last && TOGGLES[last.type], tv = TOGGLES[v.type];
+    if (last && last.type === v.type && last.text === v.text && !(tv && last.times > 1 && last.toggleAt)) last.times++;
+    else if (last && tl && tv && tl.group === tv.group && last.user === v.user && Date.parse(last.toggleAt ?? last.at) - Date.parse(v.at) <= tv.gapMs) {
+      // Folded: keep the newest change's time, wording from the newest state; count every change.
+      if (last.times === 1 && !last.toggleAt) Object.assign(last, { tag: tl.tag, text: tl.text(last) });
+      last.times++;
+      last.toggleAt = v.at;
+    } else out.push({ ...v, times: 1 });
   }
-  return out;
+  return out.map(({ toggleAt: _t, ...v }) => v);
 }
 /** Raw game events duplicate a derived event that says the same thing better; keep them out of tickers. */
 export const isNoiseEvent = (e: BoardEvent) => e.type === 'game_actor_enter_seat' || e.type === 'game_actor_leave_seat' || e.type === 'locomotion_changed' || e.type === 'seat_changed' || (e.type === 'crew_role_changed' && /UNSPEC|NONE/.test(String(e.data?.to)));
@@ -564,6 +583,7 @@ export const IC: Record<string, string> = {
   auto: 'M12 3.5v3M12 17.5v3M3.5 12h3M17.5 12h3M12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7zM6 6l1.8 1.8M16.2 16.2 18 18M18 6l-1.8 1.8M7.8 16.2 6 18',
   ship: 'M12 2.5 19 20l-7-4-7 4 7-17.5z',
   user: 'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4.5 20.5c0-3.6 3.3-5.5 7.5-5.5s7.5 1.9 7.5 5.5',
+  cam: 'M3.5 7.5h11v9h-11zM14.5 10.5l6-3v9l-6-3z',
   eva: 'M12 9.5a2.5 2.5 0 1 0 0 5 2.5 2.5 0 0 0 0-5zM3 12c0-2.2 4-4 9-4s9 1.8 9 4-4 4-9 4-9-1.8-9-4z',
   alert: 'M12 3.5 2.5 20h19L12 3.5zM12 10v4.5M12 17.2v.3',
   heart: 'M12 20s-7.5-4.6-7.5-10.2A4.2 4.2 0 0 1 12 7.2a4.2 4.2 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z',

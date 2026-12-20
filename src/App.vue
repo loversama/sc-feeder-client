@@ -5,6 +5,7 @@ import KillFeedPage from './pages/KillFeedPage.vue'
 import ControlsPage from './pages/ControlsPage.vue'
 import SpendingPage from './pages/SpendingPage.vue'
 import TelemetryButton from './components/TelemetryButton.vue'
+import MapSharePrompt from './components/MapSharePrompt.vue'
 
 const MAIN_TABS = [
   { id: 'kill-feed', label: 'Feed' },
@@ -99,6 +100,8 @@ onUnmounted(() => {
       <TelemetryButton />
     </div>
 
+    <MapSharePrompt />
+
     <!-- Page content -->
     <main class="flex-1 min-h-0">
       <!-- The feed stays mounted (keeps its listeners and scroll position) while another tab is open -->
@@ -166,6 +169,10 @@ onUnmounted(() => {
   z-index: 1 !important;
 }
     
+/* The window buttons centred in the 84 px header, as every window centres them in its bar. */
+.cet-titlebar { height: 84px !important; pointer-events: none; }
+.cet-titlebar .cet-window-controls { pointer-events: auto; height: 84px; }
+.cet-titlebar .cet-control-icon { height: 84px; }
 .cet-menubar {
   display: none !important;
 }

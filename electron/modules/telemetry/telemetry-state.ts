@@ -28,6 +28,7 @@
  *  - hunger / thirst drain by ~0.01 per second; heart_rate jitters every frame (see the upload
  *    throttle in telemetry-service.ts).
  */
+import { crewRoleText } from '../../../shared/telemetry/crew-role';
 
 export type Obj = Record<string, any>;
 
@@ -477,7 +478,7 @@ export class TelemetryState {
 
     if (cur.hasActor && prev.hasActor) {
       if (cur.locomotion !== prev.locomotion) push('locomotion_changed', 'info', `Locomotion ${prev.locomotion} → ${cur.locomotion}`, { from: prev.locomotion, to: cur.locomotion });
-      if (cur.crewRole !== prev.crewRole) push('crew_role_changed', 'info', `Crew role ${prev.crewRole} → ${cur.crewRole}`, { from: prev.crewRole, to: cur.crewRole, seat: cur.seat });
+      if (cur.crewRole !== prev.crewRole) push('crew_role_changed', 'info', crewRoleText(cur.crewRole) ?? `Crew role ${cur.crewRole}`, { from: prev.crewRole, to: cur.crewRole, seat: cur.seat });
       if (cur.seat !== prev.seat && cur.seat) push('seat_changed', 'info', `Seat: ${cur.seat}`, { seat: cur.seat });
       // Only real readings count (an absent value is unknown, not 0 %).
       crossing(prev.health, cur.health, 25, () => push('low_health', 'alert', `Health low (${Math.round(cur.health!)}%)`, { health: cur.health }));

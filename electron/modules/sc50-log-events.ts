@@ -35,6 +35,10 @@ const RE = {
   qtRouteSuccess: /<Calculate Route>.*?Successfully calculated route to (?<dest>\S+) fuel estimate (?<fuel>[\d.]+)/,
   qtObstructed: /Added notification "Quantum Travel: Your destination is obstructed[^"]*"\s*\[(?<notifId>\d+)\]/,
   qtArrived: /<Quantum Drive Arrived - Arrived at Final Destination>/,
+  // The own starmap's "cancel route" (UI or key binding). Usually the start of a change of plan.
+  qtCancel: /<CMapDisplayStarMap::CancelQuantumRoute>/,
+  // 5.0.205: a crew member (or you) calibrates the ship's jump.
+  qtCalibration: /Added notification "Quantum Travel Calibration (?<state>Started|Complete) By (?<by>[^":\r\n]+?):\s*"\s*\[(?<notifId>\d+)\]/,
   qtAligned: /User: (?<user>[^,]+), Client: [^,]*,.*?Aligned Target: (?<target>[^,\s]+)/,
   qtSplineTo: /spline QT to (?<dest>\S+) on the surface of (?<body>[^\s,]+)/,
   fleet: /<VehicleListQuery> Fetching vehicle list for player \d+ completed\. Retrieved (?<n>\d+) entitlements out of (?<total>\d+)/,
@@ -45,6 +49,9 @@ const RE = {
   medicalBed: /Added notification "Medical Bed:[^"\r\n]*"?\s*\[(?<notifId>\d+)\]/,
   attachment: /<AttachmentReceived> Player\[(?<player>[^\]]+)\] Attachment\[[^,]+, (?<cls>[^,]+), \d+\] Status\[\w+\] Port\[(?<port>[^\]]+)\]/,
 };
+
+/** A new target within this long after a cancel is a change of plan. */
+const CANCEL_SETTLE_MS = 60_000;
 
 const ROMAN = ['', 'I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII', 'IX', 'X', 'XI', 'XII'];
 const SYSTEMS = new Set(['stanton', 'pyro', 'nyx', 'castra', 'terra']);
@@ -94,8 +101,14 @@ export class Sc50LogTracker {
   #locationRaw: string | undefined;
   #loadout: { first: string; last: string; count: number; ports: Set<string> } | null = null;
   #seen = new Set<string>();
+  /** A cancelled route waits: a new target soon after is a change of plan, not a cancelled trip. */
+  #cancel: { ts: string; trip: Trip | null } | null = null;
+  /** The calibration row in progress (Started, then Complete updates the same row). */
+  #calibration: { id: string; ts: string; by: string } | null = null;
 
   reset(): void {
+    this.#cancel = null;
+    this.#calibration = null;
     this.#entityNames.clear();
     this.#trip = null;
     this.#ownVehicleIds.clear();
@@ -151,6 +164,9 @@ export class Sc50LogTracker {
     // Loadout burst ends at the first line more than 2 s after its last attachment.
     if (this.#loadout && tsMs(ts) - tsMs(this.#loadout.last) > 2000) this.#pending.push(...this.flushLoadout());
 
+    // A cancelled route with no new target within a minute was really given up.
+    if (this.#cancel && tsMs(ts) - tsMs(this.#cancel.ts) > CANCEL_SETTLE_MS) this.#pending.push(...this.#flushCancel());
+
     let m: RegExpMatchArray | null;
     if ((m = line.match(RE.planet))) {
       this.#entityNames.set(m.groups!.id, m.groups!.name);
@@ -183,9 +199,35 @@ export class Sc50LogTracker {
     }
 
     // --- quantum trip ---
+    if (RE.qtCancel.test(line)) {
+      if (this.#trip || this.#cancel) this.#cancel = { ts, trip: this.#trip ?? this.#cancel?.trip ?? null };
+      return out;
+    }
+    if ((m = line.match(RE.qtCalibration))) {
+      const { state, by } = m.groups!;
+      if (!this.#once(`qtcal_${m.groups!.notifId}_${ts}`)) return out;
+      const mine = sameHandle(by, username);
+      const c = state === 'Complete' && this.#calibration && sameHandle(this.#calibration.by, by) && tsMs(ts) - tsMs(this.#calibration.ts) <= 5 * 60_000 ? this.#calibration : null;
+      const id = c?.id ?? `qt_calibration_${ts}`;
+      const at = c?.ts ?? ts;
+      this.#calibration = state === 'Started' ? { id, ts: at, by } : null;
+      const who = mine ? 'You' : by.trim();
+      const done = state === 'Complete';
+      out.push({
+        local: {
+          eventType: 'quantum_travel',
+          id,
+          timestamp: at,
+          description: done ? `${who} calibrated the quantum jump` : `${who} ${mine ? 'are' : 'is'} calibrating the quantum jump`,
+          eventData: { phase: 'calibration', by: who, self: mine, done },
+        },
+      });
+      return out;
+    }
     if ((m = line.match(RE.qtFuelRequest))) {
       const veh = line.match(RE.navVehicle)?.groups;
       if (veh) this.#ownVehicleIds.add(veh.id);
+      if (veh) this.#cancel = null; // a new plan
       if (veh && (!this.#trip || this.#trip.destId !== m.groups!.dest || this.#trip.planned)) {
         this.#trip = { vehicle: veh.vehicle, vehicleId: veh.id, destId: m.groups!.dest, selectedAt: ts, planned: false };
       }
@@ -196,6 +238,7 @@ export class Sc50LogTracker {
       const dest = m.groups!.dest;
       if (!veh) return out;
       this.#ownVehicleIds.add(veh.id);
+      this.#cancel = null; // a new plan, not a cancelled trip
       if (!this.#trip || this.#trip.destId !== dest || this.#trip.vehicleId !== veh.id || this.#trip.planned) {
         this.#trip = { vehicle: veh.vehicle, vehicleId: veh.id, destId: dest, selectedAt: ts, planned: false };
       }
@@ -252,6 +295,7 @@ export class Sc50LogTracker {
       if (!veh || !this.#ownVehicleIds.has(veh.id)) return out;
       const t = this.#trip && this.#trip.vehicleId === veh.id && tsMs(ts) - tsMs(this.#trip.selectedAt) <= 60 * 60_000 ? this.#trip : null;
       if (this.#trip?.vehicleId === veh.id) this.#trip = null;
+      this.#cancel = null;
       const to = t ? this.#destName(t) : undefined;
       const from = t?.from;
       const durationSec = t ? Math.max(0, Math.round((tsMs(ts) - tsMs(t.selectedAt)) / 1000)) : undefined;
@@ -325,6 +369,27 @@ export class Sc50LogTracker {
       return out;
     }
     return null;
+  }
+
+  #flushCancel(): Sc50Output[] {
+    const c = this.#cancel;
+    this.#cancel = null;
+    if (!c) return [];
+    const t = c.trip;
+    if (t) this.#trip = this.#trip === t ? null : this.#trip;
+    const to = t ? this.#destName(t) : undefined;
+    return [
+      {
+        local: {
+          eventType: 'quantum_travel',
+          id: `qt_cancelled_${c.ts}`,
+          timestamp: c.ts,
+          description: `Quantum route${to ? ` to ${to}` : ''} cancelled`,
+          destination: to,
+          eventData: { phase: 'cancelled', to, vehicle: t?.vehicle },
+        },
+      },
+    ];
   }
 
   /** Close a pending loadout burst (call at the end of a log or on a long pause). */

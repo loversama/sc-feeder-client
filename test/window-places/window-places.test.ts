@@ -94,3 +94,23 @@ test('a damaged file is ignored', () => {
   const p = takePlace(R(0, 0, 900, 700), { ...none, onTop: true }, SET);
   assert.deepEqual(readPlace(JSON.parse(JSON.stringify(p))), p);
 });
+
+test('settings window: first place is centred on the given monitor, sized to it, never below the minimum', async () => {
+  const { settingsDefaultBounds, SETTINGS_MIN } = await import('../../shared/settings-window');
+  const big = settingsDefaultBounds(MAIN.workArea);
+  assert.ok(inside(big, MAIN), 'on the main window monitor');
+  assert.deepEqual([big.width, big.height], [1040, 780], '2560x1400 work area: the largest default');
+  assert.equal(big.x + big.width / 2, MAIN.workArea.x + MAIN.workArea.width / 2, 'centred');
+  const left = settingsDefaultBounds(LEFT.workArea);
+  assert.ok(inside(left, LEFT), 'a monitor left of zero: placed on it');
+  assert.deepEqual([left.width, left.height], [1040, 780]);
+  const small = settingsDefaultBounds(R(0, 0, 800, 560));
+  assert.deepEqual([small.width, small.height], [760, 520], 'a small work area: fits it with a margin');
+  const tiny = settingsDefaultBounds(R(0, 0, 600, 400));
+  assert.deepEqual([tiny.width, tiny.height], [SETTINGS_MIN.width, SETTINGS_MIN.height], 'never below the minimum');
+});
+
+test('settings window: a saved place smaller than the minimum grows to it', () => {
+  const r = resolvePlace(takePlace(R(100, 100, 500, 400), none, SET), SET, { width: 640, height: 480 });
+  assert.deepEqual([r.bounds.width, r.bounds.height], [640, 480]);
+});

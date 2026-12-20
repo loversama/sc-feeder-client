@@ -142,6 +142,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   getSharing: (): Promise<any> => ipcRenderer.invoke('get-sharing'),
   setSharing: (patch: any): Promise<any> => ipcRenderer.invoke('set-sharing', patch),
   getSpending: (): Promise<any> => ipcRenderer.invoke('get-spending'),
+  exportSpendingCsv: (period: string): Promise<{ path?: string | null; error?: string }> => ipcRenderer.invoke('export-spending-csv', period),
   getSoundPreferences: (): Promise<any> => ipcRenderer.invoke('get-sound-preferences'),
   setSoundPreferences: (preferences: any): Promise<boolean> => ipcRenderer.invoke('set-sound-preferences', preferences),
   selectSoundFile: (): Promise<string | null> => ipcRenderer.invoke('select-sound-file'),
@@ -738,6 +739,20 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
     ipcRenderer.on('telemetry-page:person', l);
     return () => ipcRenderer.removeListener('telemetry-page:person', l);
   },
+  /** Body cams widget: shown / hidden (stills are only fetched while shown). */
+  cams: (visible: boolean) => ipcRenderer.send('telemetry-page:cams', visible === true),
+  onCams: (cb: (w: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, w: unknown) => cb(w);
+    ipcRenderer.on('telemetry-page:cams', l);
+    return () => ipcRenderer.removeListener('telemetry-page:cams', l);
+  },
+  onCamLive: (cb: (l: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, v: unknown) => cb(v);
+    ipcRenderer.on('telemetry-page:cam-live', l);
+    return () => ipcRenderer.removeListener('telemetry-page:cam-live', l);
+  },
+  camWatch: (userId: string) => ipcRenderer.invoke('telemetry-page:cam-watch', String(userId)),
+  camUnwatch: () => ipcRenderer.invoke('telemetry-page:cam-unwatch'),
   popout: () => ipcRenderer.invoke('telemetry-page:popout'),
   popoutState: () => ipcRenderer.invoke('telemetry-page:popout-state'),
   setOnTop: (on: boolean) => ipcRenderer.invoke('telemetry-page:on-top', on === true),
