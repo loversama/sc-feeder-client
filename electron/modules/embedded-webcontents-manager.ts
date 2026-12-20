@@ -272,16 +272,7 @@ export class EmbeddedWebContentsManager {
             });
 
             // Set refresh token cookie if available
-            if (currentTokens.refreshToken) {
-                await webContentSession.cookies.set({
-                    url: urlObj.origin,
-                    name: 'refresh_token',
-                    value: currentTokens.refreshToken,
-                    expirationDate: Date.now() / 1000 + (7 * 24 * 60 * 60), // 7 days
-                    httpOnly: false,
-                    secure: urlObj.protocol === 'https:'
-                });
-            }
+            // The app alone holds its refresh token: no page or cookie ever gets it (login-keeper.ts).
 
             // Set user data cookie if available
             if (currentTokens.user) {
@@ -306,7 +297,7 @@ export class EmbeddedWebContentsManager {
         if (this.webContentView && currentTokens && pageMayHaveSignIn(this.webContentView.webContents)) {
             this.webContentView.webContents.send('auth-data-updated', {
                 accessToken: currentTokens.accessToken,
-                refreshToken: currentTokens.refreshToken,
+                refreshToken: null,
                 user: currentTokens.user,
                 isAuthenticated: !!currentTokens.accessToken
             });

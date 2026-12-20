@@ -1,4 +1,4 @@
-import { getAccessToken } from './auth-manager';
+import { getFreshAccessToken } from './auth-manager';
 import { SERVER_API_URL } from './server-config';
 
 export type ShareSide = { orgs: string[]; party: boolean };
@@ -8,7 +8,7 @@ export type SharingResult = { ok: true; sharing: Sharing } | { ok: false; reason
 
 /** The player's sharing settings live on the server, which is also where they are enforced. */
 async function call(init?: { method: 'PUT'; body: string } | { method: 'DELETE' }): Promise<SharingResult> {
-  const token = getAccessToken();
+  const token = await getFreshAccessToken();
   if (!token) return { ok: false, reason: 'signed-out' };
   try {
     const res = await fetch(`${SERVER_API_URL}/api/activity/me/sharing`, { ...init, headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(10_000) });

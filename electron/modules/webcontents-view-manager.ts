@@ -352,17 +352,7 @@ export class WebContentsViewManager {
                 );
             }
 
-            if (currentTokens.refreshToken) {
-                cookiePromises.push(
-                    webContentSession.cookies.set({
-                        ...cookieOptions,
-                        name: 'refresh_token',
-                        value: currentTokens.refreshToken,
-                        httpOnly: true,
-                        expirationDate: Date.now() / 1000 + (7 * 24 * 60 * 60) // 7 days
-                    }).then(() => logger.info(MODULE_NAME, 'Successfully set refresh_token cookie'))
-                );
-            }
+            // The app alone holds its refresh token: no page or cookie ever gets it (login-keeper.ts).
 
             if (currentTokens.user) {
                 cookiePromises.push(
@@ -505,7 +495,7 @@ export class WebContentsViewManager {
             // Direct IPC send - much simpler than webview guest chain
             this.webContentView.webContents.send('auth-data-updated', {
                 accessToken: currentTokens?.accessToken || null,
-                refreshToken: currentTokens?.refreshToken || null,
+                refreshToken: null,
                 user: currentTokens?.user || null,
                 isAuthenticated: !!currentTokens?.accessToken
             });

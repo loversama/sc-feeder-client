@@ -1,6 +1,6 @@
 import { ipcMain, BrowserWindow } from 'electron';
 import * as logger from './modules/logger';
-import { getCurrentAuthTokens, getAuthStatus, storeTokens, refreshToken } from './modules/auth-manager';
+import { getCurrentAuthTokens, getAuthStatus, storeTokens, refreshToken, getFreshAccessToken } from './modules/auth-manager';
 import { 
     createEmbeddedWebContentManager, 
     getEmbeddedWebContentManager, 
@@ -27,14 +27,13 @@ export function registerEnhancedIPCHandlers(): void {
             
             const authData = {
                 accessToken: currentTokens?.accessToken || null,
-                refreshToken: currentTokens?.refreshToken || null,
+                refreshToken: null, // the app alone renews the login
                 user: currentTokens?.user || null,
                 isAuthenticated: authStatus.isAuthenticated
             };
 
             logger.debug(MODULE_NAME, 'Returning auth data:', { 
                 hasAccessToken: !!authData.accessToken, 
-                hasRefreshToken: !!authData.refreshToken,
                 isAuthenticated: authData.isAuthenticated 
             });
 
@@ -67,7 +66,7 @@ export function registerEnhancedIPCHandlers(): void {
                 // Broadcast to all WebContentsView windows
                 await broadcastAuthUpdate({
                     accessToken: tokens.accessToken,
-                    refreshToken: tokens.refreshToken,
+                    refreshToken: null,
                     user: tokens.user,
                     isAuthenticated: true
                 });
@@ -94,7 +93,8 @@ export function registerEnhancedIPCHandlers(): void {
         try {
             logger.info(MODULE_NAME, 'Refreshing authentication tokens');
             
-            const refreshResult = await refreshToken();
+            // One of our own windows may insist; the website gets a renewal only when the token is about to run out.
+            const refreshResult = senderIsOwnPage(event) ? await refreshToken() : await getFreshAccessToken();
             
             if (refreshResult) {
                 const currentTokens = getCurrentAuthTokens();
@@ -102,7 +102,7 @@ export function registerEnhancedIPCHandlers(): void {
                 // Broadcast updated tokens
                 await broadcastAuthUpdate({
                     accessToken: currentTokens?.accessToken || null,
-                    refreshToken: currentTokens?.refreshToken || null,
+                    refreshToken: null, // the app alone renews the login
                     user: currentTokens?.user || null,
                     isAuthenticated: !!currentTokens?.accessToken
                 });
@@ -255,14 +255,14 @@ export function registerEnhancedIPCHandlers(): void {
             }
             
             // Update any existing WebContentsViews
-            getSiteContents()?.send('auth-data-updated', tokens);
+            getSiteContents()?.send('auth-data-updated', { ...tokens, refreshToken: null });
             
             // Broadcast to all windows
             const currentAuth = await getCurrentAuthTokens();
             if (currentAuth) {
                 await broadcastAuthUpdate({
                     accessToken: currentAuth.accessToken || null,
-                    refreshToken: currentAuth.refreshToken || null,
+                    refreshToken: null,
                     user: currentAuth.user || null,
                     isAuthenticated: !!(currentAuth.accessToken && currentAuth.user)
                 });
