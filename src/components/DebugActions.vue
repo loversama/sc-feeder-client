@@ -980,7 +980,7 @@ const handleRunAllDiagnostics = async () => {
 .guide-box { padding: 10px 12px; border: 1px solid #34343a; border-radius: 8px; background: #17171a; font-size: 12.5px; color: #a1a1aa; }
 .guide-title { margin: 0 0 4px; color: #e5e7eb; font-size: 12.5px; font-weight: 600; }
 .guide-note { margin: 0; }
-.guide-list { margin: 0; padding-left: 18px; }
+.guide-list { margin: 0; padding-left: 18px; list-style: disc; }
 .guide-list li + li { margin-top: 2px; }
 .warning-guide { border-color: rgba(251, 191, 36, 0.35); }
 .warning-guide .guide-title { color: #fbbf24; }
@@ -1002,10 +1002,10 @@ const handleRunAllDiagnostics = async () => {
 .critical-title, .error-title, .warning-title { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; }
 .critical-title, .error-title { color: #f87171; }
 .warning-title { color: #fbbf24; }
-.critical-list, .error-list, .warning-list { margin: 0; padding-left: 18px; color: #d4d4d8; }
+.critical-list, .error-list, .warning-list { margin: 0; padding-left: 18px; list-style: disc; color: #d4d4d8; }
 
 .placeholder-section { padding: 12px; border: 1px dashed #3f3f46; border-radius: 8px; color: #a1a1aa; font-size: 12.5px; }
 .placeholder-title { margin: 0 0 4px; color: #e5e7eb; font-weight: 600; }
 .placeholder-text { margin: 0 0 6px; }
-.placeholder-list { margin: 0; padding-left: 18px; }
+.placeholder-list { margin: 0; padding-left: 18px; list-style: disc; }
 </style>

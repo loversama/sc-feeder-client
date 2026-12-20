@@ -951,7 +951,7 @@ html body #app { height: 100vh !important; overflow: hidden !important; }
 
 /* The page: the only scroll area. The category header stays at the top. */
 .s-main { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 88px; }
-.s-page-head { position: sticky; top: 0; z-index: 10; padding: 20px 32px 14px; background: rgba(23, 23, 23, 0.94); backdrop-filter: blur(6px); border-bottom: 1px solid #26262b; }
+.s-page-head { position: sticky; top: 0; z-index: 10; padding: 20px 32px 14px; background: #171717; border-bottom: 1px solid #26262b; }
 .s-page-head h2 { margin: 0 auto; font-size: 20px; font-weight: 700; line-height: 1.3; color: #fff; }
 .s-page-head p { margin: 2px auto 0; color: #a1a1aa; font-size: 13px; }
 .s-page-head > *, .s-page { max-width: 860px; margin-inline: auto; }
