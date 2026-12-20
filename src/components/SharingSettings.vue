@@ -2,6 +2,7 @@
 /** Settings > Sharing: everything the player shares, in one grid. Who down the side, what across the top. */
 import { computed, onMounted, ref } from 'vue';
 import { ElMessage } from 'element-plus';
+import SettingsCard from './settings/SettingsCard.vue';
 
 type Kind = 'telemetry' | 'location' | 'contracts' | 'status' | 'spending';
 type Side = { orgs: string[]; party: boolean };
@@ -86,10 +87,8 @@ async function stopAll() {
 </script>
 
 <template>
-  <div class="bg-theme-bg-panel/80 rounded-lg p-6 border border-theme-border">
-    <h3 class="text-lg font-semibold text-theme-text-white">Sharing</h3>
-    <p class="text-gray-400 text-sm mt-1">Only you and VOIDLOG admins can see these, unless you share them with an org or your party. Sharing starts when you tick a box, not with what happened before. If you leave an org, sharing with it ends, and stays off if you come back.</p>
-    <p v-if="problem" class="text-sm mt-4 text-gray-300">{{ problem }} <button class="underline" @click="load">Try again</button></p>
+  <SettingsCard title="What you share, and with whom" anchor="sharing" description="Only you and VOIDLOG admins can see these, unless you share them with an org or your party. Sharing starts when you tick a box, not with what happened before. If you leave an org, sharing with it ends, and stays off if you come back.">
+    <p v-if="problem" class="problem">{{ problem }} <button type="button" class="s-link" @click="load">Try again</button></p>
     <template v-else-if="sharing">
       <div class="scroll">
         <table>
@@ -110,21 +109,26 @@ async function stopAll() {
       <p v-if="!sendsTelemetry" class="note">Live telemetry is turned off under Telemetry & Overlay, so nobody receives it from this PC whatever is ticked here.</p>
       <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later.' : 'Orgs you join later get nothing until you tick them.' }} Only verified members of an org see what you share with it. “My party” means anyone in the party you are in, and anyone with the invite code can join it.</p>
       <p v-if="!sharing.availableOrgs.length" class="note">To share with an org, verify your RSI handle on voidlog.gg and be a member of the org.</p>
-      <el-button class="mt-4" size="small" :disabled="busy || !sharesAnything" @click="stopAll">Stop sharing everything</el-button>
+      <div class="s-actions">
+        <el-button type="danger" size="small" :disabled="busy || !sharesAnything" @click="stopAll">Stop sharing everything</el-button>
+      </div>
     </template>
-  </div>
+  </SettingsCard>
 </template>
 
 <style scoped>
-.scroll { overflow-x: auto; margin-top: 16px; }
-table { width: 100%; min-width: 620px; border-collapse: collapse; font-size: 13px; }
-th, td { padding: 8px; text-align: center; vertical-align: top; }
+.problem { margin: 0; color: #d4d4d8; }
+/* The grid scrolls sideways in a narrow window; the "Shared with" column stays put. */
+.scroll { overflow-x: auto; border: 1px solid #34343a; border-radius: 8px; background: #17171a; }
+table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; }
+th, td { padding: 10px 8px; text-align: center; vertical-align: top; }
 td, tbody th { vertical-align: middle; }
-thead th { font-weight: 500; color: #e5e7eb; width: 15%; }
-.who { text-align: left; padding-left: 0; white-space: nowrap; color: #e5e7eb; font-weight: 500; }
+thead th { font-weight: 600; color: #fff; width: 14%; border-bottom: 1px solid #34343a; }
+.who { position: sticky; left: 0; z-index: 1; text-align: left; padding-left: 14px; white-space: nowrap; color: #fff; font-weight: 600; background: #17171a; box-shadow: 1px 0 0 #34343a; }
 .name { display: block; }
-.hint { display: block; color: #9aa0a8; font-size: 11px; font-weight: 400; line-height: 1.35; margin-top: 3px; }
-tbody tr { border-top: 1px solid #3a3a3a; }
-.none { color: #7d848c; }
-.note { color: #9aa0a8; font-size: 12px; margin: 10px 0 0; }
+.hint { display: block; color: #a1a1aa; font-size: 11.5px; font-weight: 400; line-height: 1.35; margin-top: 3px; }
+tbody tr + tr { border-top: 1px solid #26262b; }
+tbody tr:hover td, tbody tr:hover th { background: #1c1c20; }
+.none { color: #6b6b75; }
+.note { color: #a1a1aa; font-size: 12.5px; margin: 0; }
 </style>

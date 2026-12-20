@@ -1,0 +1,159 @@
+/*
+ * Settings look: cards, rows and the Element Plus controls inside them, in the app's dark theme with the
+ * purple accent. Loaded by SettingsCard, so a card looks the same wherever it is shown.
+ */
+.s-card {
+  --s-accent: rgb(99, 99, 247);
+  --s-accent-hover: rgb(132, 132, 252);
+  --s-text: #e5e7eb;
+  --s-strong: #ffffff;
+  --s-muted: #a1a1aa;
+  --s-faint: #8b8b96;
+  --s-line: #34343a;
+  --s-field: #17171a;
+  --s-field-line: #3f3f46;
+  --s-ok: #4ade80;
+  --s-warn: #fbbf24;
+  --s-bad: #f87171;
+
+  /* Element Plus, inside a card */
+  --el-color-primary: var(--s-accent);
+  --el-color-primary-light-3: rgba(99, 99, 247, 0.8);
+  --el-color-primary-light-5: rgba(99, 99, 247, 0.6);
+  --el-color-primary-light-7: rgba(99, 99, 247, 0.4);
+  --el-color-primary-light-8: rgba(99, 99, 247, 0.3);
+  --el-color-primary-light-9: rgba(99, 99, 247, 0.16);
+  --el-color-primary-dark-2: rgb(77, 77, 234);
+  --el-color-success: #22c55e;
+  --el-color-success-light-3: rgba(34, 197, 94, 0.8);
+  --el-color-success-light-5: rgba(34, 197, 94, 0.6);
+  --el-color-success-light-7: rgba(34, 197, 94, 0.4);
+  --el-color-success-light-8: rgba(34, 197, 94, 0.32);
+  --el-color-success-light-9: rgba(34, 197, 94, 0.14);
+  --el-color-success-dark-2: #16a34a;
+  --el-color-warning: #f59e0b;
+  --el-color-warning-light-8: rgba(245, 158, 11, 0.32);
+  --el-color-warning-light-9: rgba(245, 158, 11, 0.14);
+  --el-color-danger: #ef4444;
+  --el-color-danger-light-3: rgba(239, 68, 68, 0.8);
+  --el-color-danger-light-5: rgba(239, 68, 68, 0.6);
+  --el-color-danger-light-7: rgba(239, 68, 68, 0.4);
+  --el-color-danger-light-8: rgba(239, 68, 68, 0.3);
+  --el-color-danger-light-9: rgba(239, 68, 68, 0.14);
+  --el-color-danger-dark-2: #dc2626;
+  --el-text-color-primary: var(--s-text);
+  --el-text-color-regular: var(--s-text);
+  --el-text-color-placeholder: #71717a;
+  --el-text-color-secondary: var(--s-muted);
+  --el-fill-color-blank: var(--s-field);
+  --el-fill-color-light: #26262b;
+  --el-fill-color: #2a2a30;
+  --el-border-color: var(--s-field-line);
+  --el-border-color-light: var(--s-line);
+  --el-border-color-lighter: var(--s-line);
+  --el-border-color-hover: #5b5b66;
+  --el-disabled-bg-color: #1c1c20;
+  --el-disabled-text-color: #6b6b75;
+  --el-disabled-border-color: #2e2e34;
+  --el-border-radius-base: 6px;
+  --el-font-size-base: 13px;
+
+  container-type: inline-size;
+  background: #1e1e21;
+  border: 1px solid var(--s-line);
+  border-radius: 10px;
+  color: var(--s-text);
+  font-size: 13.5px;
+  line-height: 1.5;
+}
+.s-card + .s-card { margin-top: 16px; }
+.s-card.is-success { border-color: rgba(74, 222, 128, 0.35); background: linear-gradient(rgba(74, 222, 128, 0.06), rgba(74, 222, 128, 0.06)), #1e1e21; }
+.s-card.is-warning { border-color: rgba(251, 191, 36, 0.35); background: linear-gradient(rgba(251, 191, 36, 0.06), rgba(251, 191, 36, 0.06)), #1e1e21; }
+.s-card.is-danger { border-color: rgba(248, 113, 113, 0.35); }
+[data-anchor].is-flash { animation: s-flash 1.6s ease-out; border-radius: 10px; }
+@keyframes s-flash { from { box-shadow: 0 0 0 2px var(--s-accent); } to { box-shadow: 0 0 0 2px transparent; } }
+
+.s-card__head { display: flex; align-items: flex-start; gap: 16px; padding: 16px 20px; }
+.s-card__head + .s-card__body { padding-top: 0; }
+.s-card__titles { flex: 1; min-width: 0; }
+.s-card__title { margin: 0; font-size: 15px; font-weight: 600; line-height: 1.35; color: var(--s-strong); }
+.s-card__desc { margin: 4px 0 0; color: var(--s-muted); font-size: 13px; line-height: 1.5; }
+.s-card__action { flex: none; display: flex; align-items: center; gap: 8px; min-height: 20px; }
+.s-card.is-success .s-card__title { color: var(--s-ok); }
+.s-card.is-warning .s-card__title { color: var(--s-warn); }
+.s-card__body { padding: 4px 20px 16px; }
+.s-card .s-card__body > * + * { margin-top: 12px; }
+.s-card .s-card__body > .s-row + .s-row,
+.s-card .s-card__body > .s-row + .s-group,
+.s-card .s-card__body > .s-group + .s-row { margin-top: 0; }
+
+/* A row: text on the left, the control on the right. Rows after the first get a divider. */
+.s-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 24px; padding: 12px 0; }
+.s-card__body > .s-row:first-child, .s-group > .s-row:first-child { padding-top: 8px; }
+.s-row + .s-row, .s-group + .s-row, .s-row + .s-group { border-top: 1px solid var(--s-line); }
+.s-card__body > .s-row:last-child { padding-bottom: 0; }
+.s-row__text { min-width: 0; }
+.s-row__label { color: var(--s-strong); font-size: 13.5px; font-weight: 500; line-height: 1.4; }
+.s-row__help { margin: 2px 0 0; color: var(--s-muted); font-size: 12.5px; line-height: 1.45; }
+.s-row__control { display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
+.s-row__control > .el-input, .s-row__control > .el-select { width: 260px; max-width: 100%; }
+.s-row__control > .el-slider { width: 220px; max-width: 100%; }
+.s-row.is-stacked { grid-template-columns: minmax(0, 1fr); }
+.s-row.is-stacked > .s-row__control { justify-content: flex-start; flex-wrap: wrap; }
+.s-row.is-stacked > .s-row__control > .el-input, .s-row.is-stacked > .s-row__control > .el-select { width: 100%; }
+.s-group { padding: 12px 0; }
+
+@container (max-width: 480px) {
+  .s-card__head { padding: 14px 16px; }
+  .s-card__body { padding: 4px 16px 14px; }
+  .s-row { grid-template-columns: minmax(0, 1fr); }
+  .s-row__control { justify-content: flex-start; flex-wrap: wrap; }
+  .s-row__control > .el-input, .s-row__control > .el-select, .s-row__control > .el-slider { width: 100%; }
+}
+
+/* Text helpers */
+.s-note { margin: 0; color: var(--s-muted); font-size: 12.5px; line-height: 1.5; }
+.s-note code, .s-row__help code, .s-card__desc code { padding: 1px 5px; border-radius: 4px; background: #2a2a30; color: var(--s-text); font-size: 11.5px; }
+.s-mono { font-family: ui-monospace, 'Cascadia Mono', Consolas, monospace; font-size: 12.5px; color: var(--s-text); }
+.s-ok { color: var(--s-ok); }
+.s-warn { color: var(--s-warn); }
+.s-bad { color: var(--s-bad); }
+.s-muted { color: var(--s-muted); }
+.s-link { color: rgb(132, 132, 252); background: none; border: 0; padding: 0; font: inherit; cursor: pointer; }
+.s-link:hover { text-decoration: underline; }
+/* A box inside a card: a path, a status read-out, a list. */
+.s-inset { padding: 10px 12px; border: 1px solid var(--s-line); border-radius: 8px; background: #17171a; }
+.s-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.s-actions > .el-button + .el-button { margin-left: 0; }
+.s-kv { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 16px; margin: 0; }
+.s-kv dt { color: var(--s-muted); }
+.s-kv dd { margin: 0; min-width: 0; overflow-wrap: anywhere; color: var(--s-text); }
+
+/* Element Plus controls */
+.s-card .el-switch { --el-switch-on-color: var(--s-accent); --el-switch-off-color: #3f3f46; height: 24px; }
+.s-card .el-input__wrapper, .s-card .el-select__wrapper { background-color: var(--s-field); box-shadow: 0 0 0 1px var(--s-field-line) inset; }
+.s-card .el-input__wrapper:hover, .s-card .el-select__wrapper:hover { box-shadow: 0 0 0 1px #5b5b66 inset; }
+.s-card .el-input__wrapper.is-focus, .s-card .el-select__wrapper.is-focused { box-shadow: 0 0 0 1px var(--s-accent) inset; }
+.s-card .el-input__inner { color: var(--s-strong); }
+.s-card .el-button { --el-button-bg-color: #26262b; --el-button-border-color: #3f3f46; --el-button-text-color: var(--s-text); --el-button-hover-bg-color: #303036; --el-button-hover-border-color: #5b5b66; --el-button-hover-text-color: #fff; --el-button-active-bg-color: #2a2a30; --el-button-active-border-color: var(--s-accent); --el-button-disabled-bg-color: #1c1c20; --el-button-disabled-border-color: #2e2e34; --el-button-disabled-text-color: #6b6b75; font-weight: 500; }
+.s-card .el-button--primary { --el-button-bg-color: var(--s-accent); --el-button-border-color: var(--s-accent); --el-button-text-color: #fff; --el-button-hover-bg-color: var(--s-accent-hover); --el-button-hover-border-color: var(--s-accent-hover); --el-button-active-bg-color: rgb(77, 77, 234); --el-button-disabled-bg-color: rgba(99, 99, 247, 0.35); --el-button-disabled-border-color: transparent; --el-button-disabled-text-color: rgba(255, 255, 255, 0.6); }
+.s-card .el-button--success { --el-button-bg-color: #16a34a; --el-button-border-color: #16a34a; --el-button-text-color: #fff; --el-button-hover-bg-color: #22c55e; --el-button-hover-border-color: #22c55e; }
+.s-card .el-button--danger:not(.is-text):not(.is-link) { --el-button-bg-color: transparent; --el-button-border-color: rgba(239, 68, 68, 0.55); --el-button-text-color: #fca5a5; --el-button-hover-bg-color: #dc2626; --el-button-hover-border-color: #dc2626; --el-button-hover-text-color: #fff; }
+.s-card .el-button.is-text, .s-card .el-button.is-link { --el-button-bg-color: transparent; --el-button-border-color: transparent; --el-button-hover-bg-color: rgba(255, 255, 255, 0.06); --el-button-hover-border-color: transparent; }
+.s-card .el-button--danger.is-text { --el-button-text-color: var(--s-bad); --el-button-hover-text-color: #fecaca; }
+.s-card .el-button.is-link { --el-button-text-color: var(--s-accent-hover); }
+.s-card .el-tag { border-radius: 999px; padding: 0 10px; font-weight: 600; }
+.s-card .el-radio { --el-radio-input-bg-color: transparent; --el-radio-input-border-color: #52525b; --el-radio-text-color: var(--s-text); margin-right: 20px; height: 28px; }
+.s-card .el-radio-button__inner { background: var(--s-field); border-color: var(--s-field-line); color: var(--s-text); }
+.s-card .el-radio-button:first-child .el-radio-button__inner { border-left-color: var(--s-field-line); }
+.s-card .el-radio-button.is-active .el-radio-button__inner { background: var(--s-accent); border-color: var(--s-accent); color: #fff; box-shadow: -1px 0 0 0 var(--s-accent); }
+.s-card .el-checkbox { --el-checkbox-input-border-color: #52525b; --el-checkbox-bg-color: transparent; --el-checkbox-text-color: var(--s-text); --el-checkbox-checked-text-color: var(--s-text); }
+.s-card .el-slider { --el-slider-main-bg-color: var(--s-accent); --el-slider-runway-bg-color: #34343a; --el-slider-button-size: 16px; --el-slider-height: 4px; --el-slider-stop-bg-color: #3f3f46; }
+.s-card .el-slider__button { border-width: 2px; background: #fff; }
+.s-card .el-progress-bar__outer { background-color: #2a2a30; }
+
+/* Thin scrollbars inside cards (tables, lists) */
+.s-card ::-webkit-scrollbar { width: 8px; height: 8px; }
+.s-card ::-webkit-scrollbar-track { background: transparent; }
+.s-card ::-webkit-scrollbar-thumb { background: #3f3f46; border: 2px solid #1e1e21; border-radius: 6px; }
+.s-card ::-webkit-scrollbar-thumb:hover { background: #52525b; }

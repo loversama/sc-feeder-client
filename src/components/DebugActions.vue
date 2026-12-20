@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { ref } from 'vue'
+import SettingsCard from './settings/SettingsCard.vue'
 
 const isLoading = ref<boolean>(false)
 const statusMessage = ref<string>('')
@@ -384,6 +385,7 @@ const handleRunAllDiagnostics = async () => {
 </script>
 
 <template>
+  <SettingsCard title="System actions" anchor="debug-actions" description="Diagnostics and data tools for testing. Some of them reset or clear data on this PC.">
   <div class="debug-container">
     <!-- Status Message -->
     <div 
@@ -403,25 +405,25 @@ const handleRunAllDiagnostics = async () => {
           @click="activeTab = 'system'"
           :class="['tab-button', { 'tab-active': activeTab === 'system' }]"
         >
-          🔧 System Tests
+          System Tests
         </button>
         <button 
           @click="activeTab = 'data'"
           :class="['tab-button', { 'tab-active': activeTab === 'data' }]"
         >
-          📊 Data Actions
+          Data Actions
         </button>
         <button 
           @click="activeTab = 'updates'"
           :class="['tab-button', { 'tab-active': activeTab === 'updates' }]"
         >
-          🔄 Update Testing
+          Update Testing
         </button>
         <button 
           @click="activeTab = 'advanced'"
           :class="['tab-button', { 'tab-active': activeTab === 'advanced' }]"
         >
-          ⚙️ Advanced
+          Advanced
         </button>
       </div>
     </div>
@@ -451,19 +453,19 @@ const handleRunAllDiagnostics = async () => {
                   <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path>
                 </svg>
               </template>
-              🚀 RUN ALL DIAGNOSTICS (Startup + Auto-Update)
+              RUN ALL DIAGNOSTICS (Startup + Auto-Update)
             </el-button>
           </div>
           
           <div class="guide-box mega-guide">
-            <h5 class="guide-title">🎯 Before Production Deployment:</h5>
+            <h5 class="guide-title">Before Production Deployment:</h5>
             <p class="guide-note">
               This comprehensive test verifies both startup and auto-update systems are ready for production.
               Results appear below and are logged to console for detailed analysis.
             </p>
             <div class="status-indicators">
               <div class="status-indicator" v-if="isRunningDiagnostic">
-                <span class="status-spinner">⏳</span>
+                <span class="status-spinner"></span>
                 <span>Running comprehensive diagnostics...</span>
               </div>
             </div>
@@ -523,34 +525,34 @@ const handleRunAllDiagnostics = async () => {
 
           <!-- Startup Diagnostic Results Display -->
           <div v-if="startupDiagnosticResults" class="diagnostic-results">
-            <h5 class="results-title">🔧 Startup Results:</h5>
+            <h5 class="results-title">Startup Results:</h5>
             
             <div class="results-grid">
               <div class="result-section" :class="startupDiagnosticResults.isConfigured ? 'result-success' : 'result-error'">
                 <span class="result-label">Configuration:</span>
-                <span class="result-value">{{ startupDiagnosticResults.isConfigured ? '✅ Configured' : '❌ Not Configured' }}</span>
+                <span class="result-value">{{ startupDiagnosticResults.isConfigured ? 'Configured' : 'Not Configured' }}</span>
               </div>
               
               <div class="result-section" :class="startupDiagnosticResults.osRegistered ? 'result-success' : 'result-error'">
                 <span class="result-label">OS Registration:</span>
-                <span class="result-value">{{ startupDiagnosticResults.osRegistered ? '✅ Registered' : '❌ Not Registered' }}</span>
+                <span class="result-value">{{ startupDiagnosticResults.osRegistered ? 'Registered' : 'Not Registered' }}</span>
               </div>
               
               <div class="result-section" :class="startupDiagnosticResults.pathExists ? 'result-success' : 'result-error'">
                 <span class="result-label">Path Valid:</span>
-                <span class="result-value">{{ startupDiagnosticResults.pathExists ? '✅ Valid' : '❌ Invalid' }}</span>
+                <span class="result-value">{{ startupDiagnosticResults.pathExists ? 'Valid' : 'Invalid' }}</span>
               </div>
             </div>
             
             <div v-if="startupDiagnosticResults.errors.length > 0" class="result-errors">
-              <h6 class="error-title">❌ Errors:</h6>
+              <h6 class="error-title">Errors:</h6>
               <ul class="error-list">
                 <li v-for="error in startupDiagnosticResults.errors.slice(0, 3)" :key="error" class="error-item">{{ error }}</li>
               </ul>
             </div>
             
             <div v-if="startupDiagnosticResults.warnings.length > 0" class="result-warnings">
-              <h6 class="warning-title">⚠️ Warnings:</h6>
+              <h6 class="warning-title">Warnings:</h6>
               <ul class="warning-list">
                 <li v-for="warning in startupDiagnosticResults.warnings.slice(0, 2)" :key="warning" class="warning-item">{{ warning }}</li>
               </ul>
@@ -611,12 +613,12 @@ const handleRunAllDiagnostics = async () => {
 
           <!-- Auto-Update Diagnostic Results Display -->
           <div v-if="diagnosticResults" class="diagnostic-results">
-            <h5 class="results-title">🔄 Auto-Update Results:</h5>
+            <h5 class="results-title">Auto-Update Results:</h5>
             
             <div class="results-grid">
               <div class="result-section" :class="diagnosticResults.updateSystemHealth.canCheckUpdates ? 'result-success' : 'result-error'">
                 <span class="result-label">Update Checks:</span>
-                <span class="result-value">{{ diagnosticResults.updateSystemHealth.canCheckUpdates ? '✅ Working' : '❌ Failed' }}</span>
+                <span class="result-value">{{ diagnosticResults.updateSystemHealth.canCheckUpdates ? 'Working' : 'Failed' }}</span>
               </div>
               
               <div class="result-section" :class="diagnosticResults.buildConfiguration.installer === 'unknown' ? 'result-warning' : 'result-success'">
@@ -626,12 +628,12 @@ const handleRunAllDiagnostics = async () => {
               
               <div class="result-section" :class="diagnosticResults.startupCompatibility.pathMismatch ? 'result-error' : 'result-success'">
                 <span class="result-label">Startup Compat:</span>
-                <span class="result-value">{{ diagnosticResults.startupCompatibility.pathMismatch ? '❌ Mismatch' : '✅ Compatible' }}</span>
+                <span class="result-value">{{ diagnosticResults.startupCompatibility.pathMismatch ? 'Mismatch' : 'Compatible' }}</span>
               </div>
             </div>
             
             <div v-if="diagnosticResults.criticalIssues.length > 0" class="result-critical">
-              <h6 class="critical-title">🚨 Critical Issues:</h6>
+              <h6 class="critical-title">Critical Issues:</h6>
               <ul class="critical-list">
                 <li v-for="issue in diagnosticResults.criticalIssues.slice(0, 2)" :key="issue" class="critical-item">{{ issue }}</li>
               </ul>
@@ -882,7 +884,7 @@ const handleRunAllDiagnostics = async () => {
           </h4>
           
           <div class="guide-box warning-guide">
-            <h5 class="guide-title">⚠️ Advanced Debug Features</h5>
+            <h5 class="guide-title">Advanced Debug Features</h5>
             <p class="guide-note">
               These tools are designed for development and advanced debugging. 
               Use with caution in production environments.
@@ -909,7 +911,7 @@ const handleRunAllDiagnostics = async () => {
                     <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15.536 8.464a5 5 0 010 7.072m2.828-9.9a9 9 0 010 12.728M5.586 15H4a1 1 0 01-1-1v-4a1 1 0 011-1h1.586l4.707-4.707C10.923 3.663 12 4.109 12 5v14c0 .891-1.077 1.337-1.707.707L5.586 15z"></path>
                   </svg>
                 </template>
-                🔊 Test Kill Event Sound
+                Test Kill Event Sound
               </el-button>
             </div>
             
@@ -929,7 +931,7 @@ const handleRunAllDiagnostics = async () => {
           
           <!-- Reserved for future advanced features -->
           <div class="placeholder-section">
-            <h5 class="placeholder-title">🚧 More Coming Soon</h5>
+            <h5 class="placeholder-title">More Coming Soon</h5>
             <p class="placeholder-text">
               Additional debugging features will be added here:
             </p>
@@ -946,493 +948,64 @@ const handleRunAllDiagnostics = async () => {
 
     </div>
   </div>
+  </SettingsCard>
 </template>
 
 <style scoped>
-.debug-container {
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-}
-
-.status-message {
-  padding: 1rem;
-  border-radius: 0.5rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-  transition: all 0.3s ease;
-  border: 1px solid;
-}
-
-.status-info {
-  background-color: rgba(30, 58, 138, 0.3);
-  color: rgb(96, 165, 250);
-  border-color: rgba(59, 130, 246, 0.3);
-}
-
-.status-error {
-  background-color: rgba(127, 29, 29, 0.3);
-  color: rgb(248, 113, 113);
-  border-color: rgba(239, 68, 68, 0.3);
-}
-
-.section {
-  display: flex;
-  flex-direction: column;
-  gap: 1rem;
-}
-
-.section-title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: white;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-}
-
-.section-indicator {
-  width: 0.25rem;
-  height: 1.5rem;
-  background-color: rgb(249, 115, 22);
-  border-radius: 9999px;
-}
-
-.section-indicator.blue {
-  background-color: rgb(59, 130, 246);
-}
-
-.section-indicator.green {
-  background-color: rgb(34, 197, 94);
-}
-
-.section-indicator.purple {
-  background-color: rgb(147, 51, 234);
-}
-
-.section-indicator.cyan {
-  background-color: rgb(6, 182, 212);
-}
-
-.section-indicator.gold {
-  background-color: rgb(245, 158, 11);
-}
-
-.section-indicator.red {
-  background-color: rgb(239, 68, 68);
-}
-
-.section-indicator.orange {
-  background-color: rgb(249, 115, 22);
-}
-
-.button-grid {
-  display: grid;
-  gap: 1rem;
-  grid-template-columns: 1fr;
-}
-
-.button-grid-3 {
-  grid-template-columns: repeat(3, 1fr);
-}
-
-.button-grid-1 {
-  grid-template-columns: 1fr;
-}
-
-@media (max-width: 1024px) {
-  .button-grid-3 {
-    grid-template-columns: repeat(2, 1fr);
-  }
-}
-
-@media (max-width: 640px) {
-  .button-grid-3 {
-    grid-template-columns: 1fr;
-  }
-}
-
-.guide-box {
-  background-color: rgba(30, 58, 138, 0.2);
-  border: 1px solid rgba(59, 130, 246, 0.3);
-  border-radius: 0.5rem;
-  padding: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-}
-
-.guide-title {
-  font-weight: 600;
-  color: rgb(147, 197, 253);
-}
-
-.guide-list {
-  font-size: 0.875rem;
-  color: rgb(191, 219, 254);
-  margin-left: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.guide-note {
-  font-size: 0.75rem;
-  color: rgb(147, 197, 253);
-  margin-top: 0.5rem;
-}
-
-.debug-button {
-  min-height: 44px;
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  transition: all 0.2s ease;
-}
-
-.debug-button:hover {
-  transform: scale(1.05);
-}
-
-.debug-button:disabled {
-  opacity: 0.5;
-  cursor: not-allowed;
-}
-
-/* Element Plus button overrides for dark theme */
-:deep(.el-button) {
-  border: none;
-  font-weight: 500;
-  font-size: 0.875rem;
-}
-
-:deep(.el-button--primary) {
-  background-color: rgb(37, 99, 235);
-  color: white;
-}
-
-:deep(.el-button--primary:hover) {
-  background-color: rgb(59, 130, 246);
-}
-
-:deep(.el-button--success) {
-  background-color: rgb(22, 163, 74);
-  color: white;
-}
-
-:deep(.el-button--success:hover) {
-  background-color: rgb(34, 197, 94);
-}
-
-:deep(.el-button--warning) {
-  background-color: rgb(234, 88, 12);
-  color: white;
-}
-
-:deep(.el-button--warning:hover) {
-  background-color: rgb(249, 115, 22);
-}
-
-:deep(.el-button--danger) {
-  background-color: rgb(220, 38, 38);
-  color: white;
-}
-
-:deep(.el-button--danger:hover) {
-  background-color: rgb(239, 68, 68);
-}
-
-:deep(.el-button--info) {
-  background-color: rgb(75, 85, 99);
-  color: white;
-}
-
-:deep(.el-button--info:hover) {
-  background-color: rgb(107, 114, 128);
-}
-
-:deep(.el-button.is-disabled) {
-  background-color: rgb(55, 65, 81);
-  color: rgb(156, 163, 175);
-  cursor: not-allowed;
-}
-
-/* Diagnostic Results Styling */
-.diagnostic-results {
-  background-color: rgba(31, 41, 55, 0.6);
-  border: 1px solid rgba(75, 85, 99, 0.5);
-  border-radius: 0.75rem;
-  padding: 1.5rem;
-  margin-top: 1rem;
-}
-
-.results-title {
-  font-size: 1rem;
-  font-weight: 600;
-  color: rgb(209, 213, 219);
-  margin-bottom: 1rem;
-}
-
-.results-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
-  gap: 1rem;
-  margin-bottom: 1rem;
-}
-
-.result-section {
-  background-color: rgba(17, 24, 39, 0.6);
-  border-radius: 0.5rem;
-  padding: 0.75rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-  border: 1px solid rgba(75, 85, 99, 0.3);
-}
-
-.result-section.result-success {
-  border-color: rgba(34, 197, 94, 0.4);
-  background-color: rgba(34, 197, 94, 0.1);
-}
-
-.result-section.result-error {
-  border-color: rgba(239, 68, 68, 0.4);
-  background-color: rgba(239, 68, 68, 0.1);
-}
-
-.result-section.result-warning {
-  border-color: rgba(245, 158, 11, 0.4);
-  background-color: rgba(245, 158, 11, 0.1);
-}
-
-.result-label {
-  font-size: 0.75rem;
-  font-weight: 500;
-  color: rgb(156, 163, 175);
-  text-transform: uppercase;
-  letter-spacing: 0.025em;
-}
-
-.result-value {
-  font-size: 0.875rem;
-  font-weight: 600;
-  color: rgb(243, 244, 246);
-  font-family: ui-monospace, monospace;
-}
-
-.result-errors, .result-warnings, .result-critical {
-  margin-top: 1rem;
-  padding: 1rem;
-  border-radius: 0.5rem;
-}
-
-.result-critical {
-  background-color: rgba(127, 29, 29, 0.3);
-  border: 1px solid rgba(239, 68, 68, 0.3);
-}
-
-.result-errors {
-  background-color: rgba(127, 29, 29, 0.2);
-  border: 1px solid rgba(239, 68, 68, 0.2);
-}
-
-.result-warnings {
-  background-color: rgba(146, 64, 14, 0.2);
-  border: 1px solid rgba(245, 158, 11, 0.2);
-}
-
-.critical-title, .error-title, .warning-title {
-  font-size: 0.875rem;
-  font-weight: 600;
-  margin-bottom: 0.5rem;
-}
-
-.critical-title {
-  color: rgb(248, 113, 113);
-}
-
-.error-title {
-  color: rgb(248, 113, 113);
-}
-
-.warning-title {
-  color: rgb(251, 146, 60);
-}
-
-.critical-list, .error-list, .warning-list {
-  font-size: 0.75rem;
-  margin-left: 1rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.25rem;
-}
-
-.critical-item {
-  color: rgb(252, 165, 165);
-}
-
-.error-item {
-  color: rgb(252, 165, 165);
-}
-
-.warning-item {
-  color: rgb(253, 186, 116);
-}
-
-/* Mega Button Styling */
-.mega-button {
-  min-height: 60px !important;
-  font-size: 1rem !important;
-  font-weight: 700 !important;
-  background: linear-gradient(135deg, rgb(37, 99, 235) 0%, rgb(147, 51, 234) 100%) !important;
-  border: none !important;
-  transition: all 0.3s ease !important;
-}
-
-.mega-button:hover {
-  transform: scale(1.02) !important;
-  background: linear-gradient(135deg, rgb(59, 130, 246) 0%, rgb(168, 85, 247) 100%) !important;
-}
-
-.mega-guide {
-  background: linear-gradient(135deg, rgba(37, 99, 235, 0.1) 0%, rgba(147, 51, 234, 0.1) 100%);
-  border-color: rgba(99, 102, 241, 0.3);
-}
-
-.status-indicators {
-  margin-top: 1rem;
-}
-
-.status-indicator {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  font-size: 0.875rem;
-  color: rgb(96, 165, 250);
-}
-
-.status-spinner {
-  animation: spin 2s linear infinite;
-}
-
-@keyframes spin {
-  from {
-    transform: rotate(0deg);
-  }
-  to {
-    transform: rotate(360deg);
-  }
-}
-
-/* Tab Navigation Styling */
-.tab-navigation {
-  border-bottom: 1px solid rgba(75, 85, 99, 0.3);
-  margin-bottom: 2rem;
-}
-
-.tab-buttons {
-  display: flex;
-  gap: 1rem;
-  margin-bottom: -1px;
-  flex-wrap: wrap;
-}
-
-.tab-button {
-  background: none;
-  border: none;
-  padding: 0.75rem 1.5rem;
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: rgb(156, 163, 175);
-  cursor: pointer;
-  border-bottom: 2px solid transparent;
-  transition: all 0.3s ease;
-  white-space: nowrap;
-}
-
-.tab-button:hover {
-  color: rgb(209, 213, 219);
-  background-color: rgba(55, 65, 81, 0.5);
-  border-radius: 0.5rem 0.5rem 0 0;
-}
-
-.tab-button.tab-active {
-  color: rgb(96, 165, 250);
-  border-bottom-color: rgb(96, 165, 250);
-  background-color: rgba(30, 58, 138, 0.2);
-  border-radius: 0.5rem 0.5rem 0 0;
-}
-
-.tab-panel {
-  display: flex;
-  flex-direction: column;
-  gap: 2rem;
-}
-
-/* Warning Guide Box */
-.warning-guide {
-  background-color: rgba(146, 64, 14, 0.2);
-  border-color: rgba(245, 158, 11, 0.3);
-}
-
-.warning-guide .guide-title {
-  color: rgb(251, 146, 60);
-}
-
-.warning-guide .guide-note {
-  color: rgb(253, 186, 116);
-}
-
-/* Placeholder Section */
-.placeholder-section {
-  background-color: rgba(55, 65, 81, 0.3);
-  border: 1px dashed rgba(107, 114, 128, 0.5);
-  border-radius: 0.75rem;
-  padding: 2rem;
-  text-align: center;
-}
-
-.placeholder-title {
-  font-size: 1.125rem;
-  font-weight: 600;
-  color: rgb(156, 163, 175);
-  margin-bottom: 1rem;
-}
-
-.placeholder-text {
-  font-size: 0.875rem;
-  color: rgb(107, 114, 128);
-  margin-bottom: 1.5rem;
-}
-
-.placeholder-list {
-  list-style: none;
-  display: flex;
-  flex-direction: column;
-  gap: 0.5rem;
-  font-size: 0.75rem;
-  color: rgb(75, 85, 99);
-  text-align: left;
-  max-width: 300px;
-  margin: 0 auto;
-}
-
-.placeholder-list li::before {
-  content: '• ';
-  color: rgb(107, 114, 128);
-}
-
-/* Responsive tab navigation */
-@media (max-width: 768px) {
-  .tab-buttons {
-    justify-content: center;
-  }
-  
-  .tab-button {
-    flex: 1;
-    min-width: 120px;
-    font-size: 0.75rem;
-    padding: 0.5rem 1rem;
-  }
-}
+/* Inside a SettingsCard: neutral buttons, the purple accent for the main action, red outline for resets. */
+.debug-container > * + * { margin-top: 14px; }
+.status-message { padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.status-info { background: rgba(99, 99, 247, 0.14); border: 1px solid rgba(99, 99, 247, 0.35); color: #c7c7ff; }
+.status-error { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; }
+
+.tab-buttons { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: #17171a; border: 1px solid #34343a; border-radius: 8px; }
+.tab-button { flex: 1 1 auto; padding: 6px 12px; border: 0; border-radius: 6px; background: transparent; color: #b4b4bf; font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.tab-button:hover { color: #fff; }
+.tab-button.tab-active { background: rgba(99, 99, 247, 0.22); color: #fff; }
+.tab-panel > * + * { margin-top: 18px; }
+
+.section > * + * { margin-top: 10px; }
+.section-title { display: flex; align-items: center; gap: 8px; margin: 0; color: #fff; font-size: 13.5px; font-weight: 600; }
+.section-indicator { width: 3px; height: 14px; border-radius: 2px; background: rgb(132, 132, 252); }
+.section-indicator.red, .section-indicator.orange { background: #f87171; }
+
+.button-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+.button-grid :deep(.el-button + .el-button) { margin-left: 0; }
+.debug-button { --el-button-bg-color: #26262b; --el-button-border-color: #3f3f46; --el-button-text-color: #e5e7eb; --el-button-hover-bg-color: #303036; --el-button-hover-border-color: #5b5b66; --el-button-hover-text-color: #fff; }
+.debug-button.el-button--warning, .debug-button.el-button--danger { --el-button-bg-color: transparent; --el-button-border-color: rgba(239, 68, 68, 0.55); --el-button-text-color: #fca5a5; --el-button-hover-bg-color: #dc2626; --el-button-hover-border-color: #dc2626; }
+.debug-button.is-disabled { opacity: 0.55; }
+.debug-button :deep(svg) { width: 16px; height: 16px; }
+.debug-button.mega-button { --el-button-bg-color: rgb(99, 99, 247); --el-button-border-color: rgb(99, 99, 247); --el-button-text-color: #fff; --el-button-hover-bg-color: rgb(132, 132, 252); --el-button-hover-border-color: rgb(132, 132, 252); max-width: 100%; height: auto; min-height: 36px; white-space: normal; text-align: left; }
+
+.guide-box { padding: 10px 12px; border: 1px solid #34343a; border-radius: 8px; background: #17171a; font-size: 12.5px; color: #a1a1aa; }
+.guide-title { margin: 0 0 4px; color: #e5e7eb; font-size: 12.5px; font-weight: 600; }
+.guide-note { margin: 0; }
+.guide-list { margin: 0; padding-left: 18px; }
+.guide-list li + li { margin-top: 2px; }
+.warning-guide { border-color: rgba(251, 191, 36, 0.35); }
+.warning-guide .guide-title { color: #fbbf24; }
+.status-indicators:empty { display: none; }
+.status-indicator { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: #c7c7ff; }
+.status-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #3f3f46; border-top-color: rgb(132, 132, 252); animation: spin 0.8s linear infinite; }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+.diagnostic-results { padding: 10px 12px; border: 1px solid #34343a; border-radius: 8px; background: #17171a; font-size: 12.5px; }
+.diagnostic-results > * + * { margin-top: 8px; }
+.results-title { margin: 0; color: #fff; font-size: 12.5px; font-weight: 600; }
+.results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
+.result-section { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; background: #1e1e21; border-left: 3px solid #52525b; }
+.result-section.result-success { border-left-color: #4ade80; }
+.result-section.result-error { border-left-color: #f87171; }
+.result-section.result-warning { border-left-color: #fbbf24; }
+.result-label { color: #a1a1aa; }
+.result-value { color: #fff; font-weight: 500; }
+.critical-title, .error-title, .warning-title { margin: 0 0 4px; font-size: 12.5px; font-weight: 600; }
+.critical-title, .error-title { color: #f87171; }
+.warning-title { color: #fbbf24; }
+.critical-list, .error-list, .warning-list { margin: 0; padding-left: 18px; color: #d4d4d8; }
+
+.placeholder-section { padding: 12px; border: 1px dashed #3f3f46; border-radius: 8px; color: #a1a1aa; font-size: 12.5px; }
+.placeholder-title { margin: 0 0 4px; color: #e5e7eb; font-weight: 600; }
+.placeholder-text { margin: 0 0 6px; }
+.placeholder-list { margin: 0; padding-left: 18px; }
 </style>

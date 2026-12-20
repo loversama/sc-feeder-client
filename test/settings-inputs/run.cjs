@@ -9,6 +9,8 @@ const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 
 const OUT = path.join(__dirname, '.out', 'settings.html');
+// The whole Settings window (sidebar, title bar, every category) with the same kind of fake bridge.
+const WINDOW = path.join(__dirname, '.out', 'settings-window.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
 const check = (cond, msg, extra) => {
@@ -16,12 +18,12 @@ const check = (cond, msg, extra) => {
   if (!cond) failures++;
 };
 
-async function open(query) {
-  const win = new BrowserWindow({ show: false, width: 1280, height: 1600, webPreferences: { backgroundThrottling: false } });
+async function open(query, { page = OUT, ready = 'h3', width = 1280, height = 1600 } = {}) {
+  const win = new BrowserWindow({ show: false, width, height, webPreferences: { backgroundThrottling: false } });
   // A fresh window right after another was destroyed can abort its first navigation (ERR_FAILED): retry.
   for (let attempt = 0; ; attempt++) {
     try {
-      await win.loadFile(OUT, { query });
+      await win.loadFile(page, { query });
       break;
     } catch (err) {
       if (attempt >= 3) throw err;
@@ -29,7 +31,7 @@ async function open(query) {
     }
   }
   const js = (code) => win.webContents.executeJavaScript(code);
-  for (let i = 0; i < 100 && !(await js(`!!document.querySelector('h3')`)); i++) await sleep(50);
+  for (let i = 0; i < 100 && !(await js(`!!document.querySelector('${ready}')`)); i++) await sleep(50);
   await sleep(300);
   const field = (sel) => `(() => { const el = document.querySelector('${sel}'); return el && (el.matches('input') ? el : el.querySelector('input')); })()`;
   return {
@@ -48,8 +50,11 @@ async function open(query) {
       await sleep(150);
     },
     async enter() {
-      win.webContents.sendInputEvent({ type: 'keyDown', keyCode: 'Enter' });
-      win.webContents.sendInputEvent({ type: 'keyUp', keyCode: 'Enter' });
+      await this.key('Enter');
+    },
+    async key(keyCode) {
+      win.webContents.sendInputEvent({ type: 'keyDown', keyCode });
+      win.webContents.sendInputEvent({ type: 'keyUp', keyCode });
       await sleep(300);
     },
   };
@@ -113,6 +118,58 @@ async function main() {
   await p.type('[data-test=join-code]', 'k7qx4m');
   check((await p.value('[data-test=join-code]')) === 'K7QX4M', 'join code typing stays in the field, upper-cased', await p.value('[data-test=join-code]'));
   p.win.destroy();
+
+  // 5. The whole window: every category opens with its own heading and cards.
+  const W = { page: WINDOW, ready: 'nav button', width: 1040, height: 780 };
+  p = await open({}, W);
+  const cats = await p.js(`[...document.querySelectorAll('nav button')].map((b) => b.getAttribute('data-test'))`);
+  check(cats.length === 9, 'window: nine categories in the sidebar', cats);
+  for (const id of cats) {
+    await p.js(`document.querySelector('[data-test=${id}]').click()`);
+    await sleep(400);
+    const state = await p.js(`({ on: document.querySelector('nav button.on')?.getAttribute('data-test'), head: document.querySelector('.s-page-head h2')?.innerText, cards: document.querySelectorAll('.s-page .s-card').length })`);
+    check(state.on === id && !!state.head && state.cards > 0, `window: ${id} is marked active and shows its cards`, state);
+  }
+  // One scroll area: the page body never scrolls, only .s-main.
+  check(await p.js(`document.scrollingElement.scrollHeight <= innerHeight && getComputedStyle(document.querySelector('.s-main')).overflowY === 'auto'`), 'window: one scroll area');
+
+  // 6. CSV path: typing stays in the field, Save sends what was typed.
+  await p.js(`document.querySelector('[data-test=cat-data_api]').click()`);
+  await sleep(400);
+  await p.type('[data-test=csv-path]', 'D:/Logs/kills.csv', { clear: true });
+  check((await p.value('[data-test=csv-path]')) === 'D:/Logs/kills.csv', 'csv path: typing stays in the field', await p.value('[data-test=csv-path]'));
+  await p.js(`document.querySelector('[data-test=csv-save]').click()`);
+  await sleep(300);
+  check((await p.calls()).some((c) => c.channel === 'setCsvLogPath' && c.arg === 'D:/Logs/kills.csv'), 'csv path: Save sends the typed path');
+
+  // 7. Search: finds a card in another category, Enter goes there.
+  await p.type('[data-test=settings-search]', 'hotkey');
+  const found = await p.js(`[...document.querySelectorAll('[data-test=settings-results] li')].map((l) => l.innerText.replace(/\s+/g, ' ').trim())`);
+  check(found.length > 0 && found.every((t) => /Telemetry & Overlay/.test(t)), 'search: "hotkey" lists the overlay cards', found);
+  await p.enter();
+  await sleep(600);
+  check(await p.js(`document.querySelector('nav button.on')?.getAttribute('data-test') === 'cat-telemetry' && !!document.querySelector('[data-anchor=debug-overlay], [data-anchor=party-overlay]')`), 'search: Enter opens the category with the card');
+  check((await p.value('[data-test=settings-search]')) === '', 'search: the box is cleared after going there');
+
+  // 8. Esc: clears the search first, then closes the window (not while a dropdown is open).
+  await p.type('[data-test=settings-search]', 'sound');
+  await p.key('Escape');
+  check((await p.value('[data-test=settings-search]')) === '' && !p.win.isDestroyed(), 'Esc with text in the search box clears it and keeps the window');
+  await p.js(`document.activeElement.blur()`);
+  await p.js(`document.querySelector('[data-test=cat-telemetry]').click()`);
+  await sleep(400);
+  await p.js(`document.querySelector('[data-anchor=party-overlay] .el-select .el-select__wrapper').click()`);
+  await sleep(400);
+  const dropdownOpen = await p.js(`[...document.querySelectorAll('.el-select__popper')].some((e) => getComputedStyle(e).display !== 'none')`);
+  await p.key('Escape');
+  check(dropdownOpen && !p.win.isDestroyed(), 'Esc with a dropdown open closes the dropdown, not the window');
+  await sleep(300);
+  await p.js(`document.activeElement && document.activeElement.blur()`);
+  const openNow = await p.js(`[...document.querySelectorAll('.el-select__popper, .el-select-dropdown, .el-overlay')].filter((e) => getComputedStyle(e).display !== 'none' && e.getBoundingClientRect().width > 0).map((e) => e.className + ' ' + e.getAttribute('style')).concat([document.activeElement?.tagName + '.' + document.activeElement?.className])`);
+  const closed = new Promise((r) => p.win.once('closed', () => r(true)));
+  await p.key('Escape');
+  check(await Promise.race([closed, sleep(1500).then(() => false)]), 'Esc closes the window', openNow);
+  if (!p.win.isDestroyed()) p.win.destroy();
 
   console.log(failures ? `# fail ${failures}` : '# pass');
   app.exit(failures ? 1 : 0);
