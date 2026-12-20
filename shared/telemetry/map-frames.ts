@@ -8,11 +8,25 @@
  */
 import type { DrivePhase, TripPlace } from './trip';
 
+/**
+ * The player's own ship, in the units of the server's people[].live.vessel (0..100 whole numbers), so the map draws
+ * him like anyone else. `facesKnown` false: the game sent no face array (draw a plain ring).
+ */
+export type MapShip = { className: string; name: string; hull: number | null; shields: number | null; faces: number[]; facesKnown: boolean };
+/** The player on foot. `health` null = unknown (the game drops it while downed), never 0. */
+export type MapFoot = { health: number | null; heartRate: number | null; downed: boolean; dead: boolean };
+
 export type MapFrame = {
   v: 1;
   at: number;
   place: TripPlace[];
   quantum: { state: string; destination?: TripPlace; etaSeconds?: number; remainingM?: number } | null;
+  /**
+   * Only in the app, for its own Map page (own-map.ts): never uploaded (the star map upload sends place and quantum
+   * only). At most one of them; neither when the game sends no fresh actor or ship.
+   */
+  ship?: MapShip;
+  foot?: MapFoot;
 };
 
 export const STATE_NAMES: Record<DrivePhase, string> = {
@@ -26,6 +40,8 @@ export const STATE_NAMES: Record<DrivePhase, string> = {
 
 const MOVING_MS = 250;
 const STILL_MS = 5000;
+/** A ship or vitals change alone (shields recharging, heart rate) is sent at most this often. */
+const SELF_MS = 1000;
 
 export class MapFrames {
   #sent: MapFrame | null = null;
@@ -35,7 +51,8 @@ export class MapFrames {
   push(f: MapFrame): MapFrame[] {
     const last = this.#sent;
     if (last && this.#key(last) === this.#key(f)) {
-      if (f.at - last.at < (f.quantum?.state === STATE_NAMES.travelling ? MOVING_MS : STILL_MS)) {
+      const wait = f.quantum?.state === STATE_NAMES.travelling ? MOVING_MS : this.#self(last) !== this.#self(f) ? SELF_MS : STILL_MS;
+      if (f.at - last.at < wait) {
         this.#held = f;
         return [];
       }
@@ -55,5 +72,6 @@ export class MapFrames {
     this.#held = null;
     return [f];
   }
-  #key = (f: MapFrame) => JSON.stringify([f.place.map((p) => p.id || p.name), f.quantum?.state, f.quantum?.destination?.id]);
+  #key = (f: MapFrame) => JSON.stringify([f.place.map((p) => p.id || p.name), f.quantum?.state, f.quantum?.destination?.id, f.ship?.className ?? '', f.foot ? 1 : 0, f.foot?.downed, f.foot?.dead]);
+  #self = (f: MapFrame) => JSON.stringify([f.ship ?? null, f.foot ?? null]);
 }
