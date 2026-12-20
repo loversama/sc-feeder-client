@@ -46,6 +46,11 @@ type PartyStatus = {
 type CfgRow = { channel: string; active: boolean; path: string; exists: boolean; enabled: boolean };
 
 const api = (window as any).logMonitorApi;
+/** A long path as its last folder and file (…\\LIVE\\user.cfg); the whole path is on hover. */
+const shortPath = (p: string) => {
+  const parts = String(p ?? '').split(/[\\/]+/).filter(Boolean);
+  return parts.length > 2 ? `…\\${parts.slice(-2).join('\\')}` : String(p ?? '');
+};
 const settings = ref<Settings | null>(null);
 const cfg = ref<{ path: string; exists: boolean; enabled: boolean; channels: CfgRow[] } | null>(null);
 const live = ref<any>(null);
@@ -267,9 +272,12 @@ onUnmounted(() => clearInterval(timer));
       <div v-if="cfg?.channels?.length" class="cfg-list">
         <div v-for="c in cfg?.channels ?? []" :key="c.channel" class="cfg-row">
           <span class="cfg-name" :class="c.active ? 's-ok' : ''">{{ c.channel }}</span>
-          <span class="cfg-path s-mono" :title="c.path"><bdi>{{ c.path }}</bdi></span>
-          <span class="cfg-state" :class="c.enabled ? 's-ok' : 's-warn'">{{ c.enabled ? 'enabled' : c.exists ? 'not enabled' : 'no user.cfg' }}</span>
-          <el-button size="small" type="primary" :disabled="c.enabled || busy" @click="enableCfg(c.channel)">Enable</el-button>
+          <span class="cfg-path s-mono" :title="c.path">{{ shortPath(c.path) }}</span>
+          <span v-if="c.enabled" class="cfg-state s-ok" data-test="cfg-enabled"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 13l4 4L19 7" /></svg>Enabled</span>
+          <template v-else>
+            <span class="cfg-state s-warn">{{ c.exists ? 'Not enabled' : 'No user.cfg yet' }}</span>
+            <el-button size="small" type="primary" :disabled="busy" @click="enableCfg(c.channel)">Enable</el-button>
+          </template>
         </div>
       </div>
       <div v-if="(cfg?.channels?.length ?? 0) > 1" class="s-actions">
@@ -295,7 +303,7 @@ onUnmounted(() => clearInterval(timer));
       </template>
       <template #description>Writes what the game's telemetry reports (every change, events, and which fields never carried data) to a <code>.log</code> file per game session, on this PC only, to review accuracy and what a patch changed. The newest 30 files are kept; each is capped at 50 MB. Force feedback is not recorded.</template>
       <SettingRow>
-        <template #label><span class="s-mono rec-file" :title="live?.recording?.active ? live.recording.file : ''"><bdi>{{ live?.recording?.active ? live.recording.file : 'not recording' }}</bdi></span></template>
+        <template #label><span class="s-mono rec-file" :title="live?.recording?.active ? live.recording.file : ''">{{ live?.recording?.active ? shortPath(live.recording.file) : 'not recording' }}</span></template>
         <el-button size="small" @click="openRecordings">Open recordings folder</el-button>
       </SettingRow>
     </SettingsCard>
@@ -450,14 +458,16 @@ onUnmounted(() => clearInterval(timer));
 
 <style scoped>
 .tele > * + * { margin-top: 16px; }
-.cfg-list { border: 1px solid #34343a; border-radius: 8px; background: #17171a; }
-.cfg-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto auto; align-items: center; gap: 12px; padding: 8px 12px; font-size: 13px; }
-.cfg-row + .cfg-row { border-top: 1px solid #26262b; }
+.cfg-list { border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
+.cfg-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto auto; min-height: 44px; align-items: center; gap: 12px; padding: 8px 12px; font-size: 13px; }
+.cfg-row + .cfg-row { border-top: 1px solid rgba(255, 255, 255, 0.06); }
 .cfg-name { font-weight: 600; color: #fff; }
 .cfg-name.s-ok { color: #4ade80; }
-.cfg-path, .rec-file { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; color: #a1a1aa; }
+.cfg-path, .rec-file { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #a1a1ae; cursor: default; }
 .rec-file { display: block; }
-.cfg-state { font-size: 12px; white-space: nowrap; }
+.cfg-state { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+.cfg-state svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
+.cfg-row > .cfg-state.s-ok { grid-column: 3 / 5; justify-self: end; }
 @container (max-width: 480px) {
   .cfg-row { grid-template-columns: minmax(0, 1fr) auto; }
   .cfg-path { grid-column: 1 / -1; grid-row: 2; }

@@ -78,7 +78,7 @@ onUnmounted(() => clearInterval(timer));
 .gc-path code { flex: 1; min-width: 0; display: block; line-height: 20px; padding: 6px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
 .gc-path .el-button { height: auto; min-height: 32px; }
 .gc-channels { display: flex; flex-wrap: wrap; gap: 8px; }
-.gc-chip { min-width: 120px; padding: 6px 12px; border: 1px solid #34343a; border-radius: 8px; background: #17171a; }
+.gc-chip { min-width: 120px; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
 .gc-chip.on { border-color: rgba(74, 222, 128, 0.55); background: rgba(74, 222, 128, 0.08); }
 .gc-name { color: #fff; font-size: 13px; font-weight: 600; }
 .gc-chip:not(.on) .gc-name { color: #c4c4cc; }

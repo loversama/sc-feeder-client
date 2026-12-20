@@ -128,15 +128,15 @@ async function stopAll() {
 <style scoped>
 .problem { color: #d4d4d8; }
 /* The grid scrolls sideways in a narrow window; the "Shared with" column stays put. */
-.scroll { overflow-x: auto; border: 1px solid #34343a; border-radius: 8px; background: #17171a; }
+.scroll { overflow-x: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
 table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px; }
 th, td { padding: 10px 8px; text-align: center; vertical-align: top; }
 td, tbody th { vertical-align: middle; }
-thead th { font-weight: 600; color: #fff; width: 14%; border-bottom: 1px solid #34343a; }
-.who { position: sticky; left: 0; z-index: 1; text-align: left; padding-left: 14px; white-space: nowrap; color: #fff; font-weight: 600; background: #17171a; box-shadow: 1px 0 0 #34343a; }
+thead th { font-weight: 600; color: #fff; width: 14%; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.who { position: sticky; left: 0; z-index: 1; text-align: left; padding-left: 14px; white-space: nowrap; color: #fff; font-weight: 600; background: #0f0f13; box-shadow: 1px 0 0 rgba(255, 255, 255, 0.1); }
 .name { display: block; }
 .hint { display: block; color: #a1a1aa; font-size: 11.5px; font-weight: 400; line-height: 1.35; margin-top: 3px; }
-tbody tr + tr { border-top: 1px solid #26262b; }
+tbody tr + tr { border-top: 1px solid rgba(255, 255, 255, 0.06); }
 tbody tr:hover td, tbody tr:hover th { background: #1c1c20; }
 .none { color: #6b6b75; }
 .hl, tbody tr:hover .hl { background: rgba(99, 99, 247, 0.16); }

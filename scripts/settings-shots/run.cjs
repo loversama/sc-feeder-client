@@ -84,10 +84,15 @@ async function main() {
     ['debug-advanced', {}, ['cat-debug'], `(() => { [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'System Actions').click(); setTimeout(() => [...document.querySelectorAll('button')].find((b) => b.innerText.trim() === 'Advanced').click(), 100); })()`],
     ['party-source', {}, ['cat-telemetry'], `(() => { document.querySelector('[data-anchor=party-overlay]').scrollIntoView(); [...document.querySelectorAll('.el-radio-button')].find((b) => b.innerText.trim() === 'Party').querySelector('input').click(); })()`],
     ['bodycam-on', { bodycam: '1' }, ['cat-telemetry'], `document.querySelector('[data-anchor=bodycam]').scrollIntoView()`],
+    // Dropdowns opened near the bottom edge of the smallest window: they must flip or fit.
+    ['min-display-select', {}, ['cat-telemetry'], `(() => { const r = document.querySelector('[aria-label=Display]').closest('.s-row'); const m = document.querySelector('.s-main'); m.scrollTop += r.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom + 4; setTimeout(() => r.querySelector('.el-select__wrapper').click(), 200); })()`, [640, 480]],
+    ['min-sound-select', {}, ['cat-killfeed'], `(() => { const rows = document.querySelectorAll('.snd-row'); const r = rows[rows.length - 1]; const m = document.querySelector('.s-main'); m.scrollTop += r.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom + 4; setTimeout(() => r.querySelector('.el-select__wrapper').click(), 200); })()`, [640, 480]],
+    ['min-bodycam-select', { bodycam: '1' }, ['cat-telemetry'], `(() => { const r = document.querySelector('[data-anchor=bodycam] .el-select'); r.scrollIntoView({ block: 'end' }); setTimeout(() => r.querySelector('.el-select__wrapper').click(), 200); })()`, [640, 480]],
+    ['min-search-open', {}, [], `(() => { const i = document.querySelector('[data-test=settings-search]'); i.focus(); i.value = 'o'; i.dispatchEvent(new Event('input')); })()`, [640, 480]],
   ];
   const [dw, dh] = SIZES.default ?? SIZES.real;
-  for (const [name, query, clicks, code] of EXTRA) {
-    const win = new BrowserWindow({ show: false, width: dw, height: dh, useContentSize: true, frame: false, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: false, contextIsolation: true, backgroundThrottling: false } });
+  for (const [name, query, clicks, code, size] of EXTRA) {
+    const win = new BrowserWindow({ show: false, width: size ? size[0] : dw, height: size ? size[1] : dh, useContentSize: true, frame: false, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), sandbox: false, contextIsolation: true, backgroundThrottling: false } });
     attachTitlebarToWindow(win);
     await win.loadFile(PAGE, { query });
     await win.webContents.insertCSS(INJECTED);

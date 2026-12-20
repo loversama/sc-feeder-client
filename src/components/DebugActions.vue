@@ -954,14 +954,14 @@ const handleRunAllDiagnostics = async () => {
 <style scoped>
 /* Inside a SettingsCard: neutral buttons, the purple accent for the main action, red outline for resets. */
 .debug-container > * + * { margin-top: 14px; }
-.status-message { padding: 8px 12px; border-radius: 8px; font-size: 13px; }
+.status-message { padding: 8px 12px; border-radius: 2px; font-size: 13px; }
 .status-info { background: rgba(99, 99, 247, 0.14); border: 1px solid rgba(99, 99, 247, 0.35); color: #c7c7ff; }
 .status-error { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; }
 
-.tab-buttons { display: flex; flex-wrap: wrap; gap: 2px; padding: 3px; background: #17171a; border: 1px solid #34343a; border-radius: 8px; }
-.tab-button { flex: 1 1 auto; padding: 6px 12px; border: 0; border-radius: 6px; background: transparent; color: #b4b4bf; font: inherit; font-size: 12.5px; font-weight: 500; white-space: nowrap; cursor: pointer; }
+.tab-buttons { display: flex; flex-wrap: wrap; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.tab-button { min-height: 36px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #a1a1ae; font: inherit; font-size: 12.5px; font-weight: 600; white-space: nowrap; cursor: pointer; }
 .tab-button:hover { color: #fff; }
-.tab-button.tab-active { background: rgba(99, 99, 247, 0.22); color: #fff; }
+.tab-button.tab-active { color: #fff; border-bottom-color: rgb(132, 132, 252); }
 .tab-panel > * + * { margin-top: 18px; }
 
 .section > * + * { margin-top: 10px; }
@@ -971,13 +971,13 @@ const handleRunAllDiagnostics = async () => {
 
 .button-grid { display: flex; flex-wrap: wrap; gap: 8px; }
 .button-grid :deep(.el-button + .el-button) { margin-left: 0; }
-.debug-button { --el-button-bg-color: #26262b; --el-button-border-color: #3f3f46; --el-button-text-color: #e5e7eb; --el-button-hover-bg-color: #303036; --el-button-hover-border-color: #5b5b66; --el-button-hover-text-color: #fff; }
+.debug-button { --el-button-bg-color: transparent; --el-button-border-color: rgba(255, 255, 255, 0.1); --el-button-text-color: #ececf1; --el-button-hover-bg-color: #1b1b21; --el-button-hover-border-color: rgb(132, 132, 252); --el-button-hover-text-color: #fff; }
 .debug-button.el-button--warning, .debug-button.el-button--danger { --el-button-bg-color: transparent; --el-button-border-color: rgba(239, 68, 68, 0.55); --el-button-text-color: #fca5a5; --el-button-hover-bg-color: #dc2626; --el-button-hover-border-color: #dc2626; }
 .debug-button.is-disabled { opacity: 0.55; }
 .debug-button :deep(svg) { width: 16px; height: 16px; }
 .debug-button.mega-button { --el-button-bg-color: rgb(99, 99, 247); --el-button-border-color: rgb(99, 99, 247); --el-button-text-color: #fff; --el-button-hover-bg-color: rgb(132, 132, 252); --el-button-hover-border-color: rgb(132, 132, 252); max-width: 100%; height: auto; min-height: 36px; white-space: normal; text-align: left; }
 
-.guide-box { padding: 10px 12px; border: 1px solid #34343a; border-radius: 8px; background: #17171a; font-size: 12.5px; color: #a1a1aa; }
+.guide-box { padding: 10px 12px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; font-size: 12.5px; color: #a1a1aa; }
 .guide-title { margin: 0 0 4px; color: #e5e7eb; font-size: 12.5px; font-weight: 600; }
 .guide-note { margin: 0; }
 .guide-list { margin: 0; padding-left: 18px; list-style: disc; }
@@ -989,11 +989,11 @@ const handleRunAllDiagnostics = async () => {
 .status-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #3f3f46; border-top-color: rgb(132, 132, 252); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 
-.diagnostic-results { padding: 10px 12px; border: 1px solid #34343a; border-radius: 8px; background: #17171a; font-size: 12.5px; }
+.diagnostic-results { padding: 10px 12px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; font-size: 12.5px; }
 .diagnostic-results > * + * { margin-top: 8px; }
 .results-title { margin: 0; color: #fff; font-size: 12.5px; font-weight: 600; }
 .results-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 6px; }
-.result-section { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; background: #1e1e21; border-left: 3px solid #52525b; }
+.result-section { display: flex; justify-content: space-between; gap: 8px; padding: 6px 8px; border-radius: 6px; background: #131317; border-left: 3px solid #52525b; }
 .result-section.result-success { border-left-color: #4ade80; }
 .result-section.result-error { border-left-color: #f87171; }
 .result-section.result-warning { border-left-color: #fbbf24; }
@@ -1004,7 +1004,7 @@ const handleRunAllDiagnostics = async () => {
 .warning-title { color: #fbbf24; }
 .critical-list, .error-list, .warning-list { margin: 0; padding-left: 18px; list-style: disc; color: #d4d4d8; }
 
-.placeholder-section { padding: 12px; border: 1px dashed #3f3f46; border-radius: 8px; color: #a1a1aa; font-size: 12.5px; }
+.placeholder-section { padding: 12px; border: 1px dashed #3f3f46; border-radius: 2px; color: #a1a1aa; font-size: 12.5px; }
 .placeholder-title { margin: 0 0 4px; color: #e5e7eb; font-weight: 600; }
 .placeholder-text { margin: 0 0 6px; }
 .placeholder-list { margin: 0; padding-left: 18px; list-style: disc; }

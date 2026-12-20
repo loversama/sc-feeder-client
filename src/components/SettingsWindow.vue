@@ -653,24 +653,26 @@ const toggleLaunchOnStartup = async () => {
     <div class="s-body">
       <!-- Sidebar: icons only in a narrow window -->
       <nav class="s-nav" aria-label="Settings categories">
-        <button
-          v-for="category in categories"
-          :key="category.id"
-          type="button"
-          class="s-nav__item"
-          :class="{ on: activeCategory === category.id }"
-          :aria-current="activeCategory === category.id ? 'page' : undefined"
-          :title="category.name"
-          :data-test="`cat-${category.id}`"
-          @click="activeCategory = category.id"
-        >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="getIcon(category.icon)" /></svg>
-          <span>{{ category.name }}</span>
-        </button>
+        <template v-for="(category, i) in categories" :key="category.id">
+          <h3 v-if="i === 0 || categories[i - 1].group !== category.group" class="s-label s-nav__group">{{ category.group }}</h3>
+          <button
+            type="button"
+            class="s-nav__item"
+            :class="{ on: activeCategory === category.id }"
+            :aria-current="activeCategory === category.id ? 'page' : undefined"
+            :title="category.name"
+            :data-test="`cat-${category.id}`"
+            @click="activeCategory = category.id"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path :d="getIcon(category.icon)" /></svg>
+            <span>{{ category.name }}</span>
+          </button>
+        </template>
       </nav>
 
       <main ref="mainEl" class="s-main">
         <header class="s-page-head">
+          <span class="s-label">Settings · {{ active.group }}</span>
           <h2>{{ active.name }}</h2>
           <p>{{ active.description }}</p>
         </header>
@@ -908,62 +910,63 @@ const toggleLaunchOnStartup = async () => {
 html body #app { height: 100vh !important; overflow: hidden !important; }
 
 /* Toasts and dropdowns are drawn outside the page. */
-.el-notification.s-toast { background: #1e1e21; border: 1px solid #34343a; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
+.el-notification.s-toast { background: #131317; border: 1px solid rgba(255, 255, 255, 0.1); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45); }
 .el-notification.s-toast .el-notification__title { color: #fff; font-size: 14px; }
 .el-notification.s-toast .el-notification__content { color: #c4c4cc; }
 .el-notification.s-toast .el-notification__icon { color: rgb(132, 132, 252); }
-.el-select__popper.el-popper { background: #1e1e21; border-color: #34343a; }
-.el-select-dropdown__item.is-hovering { background: #2a2a30; }
+.el-select__popper.el-popper { background: #131317; border-color: rgba(255, 255, 255, 0.1); }
+.el-select-dropdown__item.is-hovering { background: #1b1b21; }
 .el-select-dropdown__item.is-selected { color: rgb(132, 132, 252); }
 </style>
 
 <style scoped>
-.s-app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #171717; color: #e5e7eb; font-family: Inter, 'Segoe UI', system-ui, sans-serif; }
+.s-app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #0b0b0e; color: #ececf1; font-family: Inter, 'Segoe UI', system-ui, sans-serif; }
 
 /* Title bar, as the main window's: 142 px on the right belong to the window buttons. */
-.s-bar { position: relative; z-index: 20; flex: none; display: flex; align-items: center; gap: 16px; height: 48px; padding: 0 142px 0 16px; background: #141417; border-bottom: 1px solid #26262b; -webkit-app-region: drag; user-select: none; }
+.s-bar { position: relative; z-index: 20; flex: none; display: flex; align-items: center; gap: 16px; height: 48px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); -webkit-app-region: drag; user-select: none; }
 .s-brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: #fff; white-space: nowrap; }
 .s-brand img { width: 22px; height: 22px; }
 .s-find { position: relative; flex: 1; max-width: 380px; min-width: 120px; margin-left: auto; -webkit-app-region: no-drag; color: #8a8a96; }
 .s-find > svg { position: absolute; left: 10px; top: 8px; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; pointer-events: none; }
-.s-find input { width: 100%; height: 32px; padding: 0 10px 0 34px; background: #1d1d21; border: 1px solid #303036; border-radius: 6px; color: #fff; font: inherit; font-size: 13px; outline: none; }
+.s-find input { width: 100%; height: 32px; padding: 0 10px 0 34px; background: #1b1b21; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; color: #fff; font: inherit; font-size: 13px; outline: none; }
 .s-find input:focus { border-color: rgb(132, 132, 252); }
 .s-find input::placeholder { color: #8a8a96; }
 .s-find input::-webkit-search-cancel-button { filter: invert(0.6); }
-.s-results { position: absolute; top: 38px; left: 0; right: 0; margin: 0; padding: 4px; list-style: none; background: #1e1e21; border: 1px solid #34343a; border-radius: 8px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); max-height: 320px; overflow-y: auto; }
-.s-results li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 10px; border-radius: 5px; color: #e5e7eb; font-size: 13px; cursor: pointer; }
-.s-results li small { flex: none; color: #8a8a96; font-size: 11.5px; }
-.s-results li.on { background: rgba(99, 99, 247, 0.2); color: #fff; }
+.s-results { position: absolute; top: 38px; left: 0; right: 0; margin: 0; padding: 4px; list-style: none; background: #131317; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); max-height: 320px; overflow-y: auto; }
+.s-results li { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 7px 10px; color: #ececf1; font-size: 13.5px; cursor: pointer; }
+.s-results li small { flex: none; color: #a1a1ae; font-size: 12px; }
+.s-results li.on { background: #1b1b21; color: #fff; box-shadow: inset 2px 0 0 rgb(132, 132, 252); }
 .s-results li.none { color: #8a8a96; cursor: default; }
 
 .s-body { flex: 1; min-height: 0; display: flex; }
 
-/* Sidebar */
-.s-nav { flex: none; width: 232px; display: flex; flex-direction: column; gap: 2px; padding: 12px 10px; overflow-y: auto; background: #1b1b1e; border-right: 1px solid #26262b; }
-.s-nav__item { position: relative; flex: none; display: flex; align-items: center; gap: 12px; min-height: 38px; padding: 0 12px; border: 0; border-radius: 6px; background: transparent; color: #b4b4bf; font: inherit; font-size: 13.5px; font-weight: 500; text-align: left; cursor: pointer; }
-.s-nav__item svg { flex: none; width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+/* Sidebar, as the map's: small uppercase group labels, plain rows, the raised row with an accent edge is the one open. */
+.s-label { display: block; font-size: 10.5px; line-height: 1.2; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #6c6c7a; }
+.s-nav { flex: none; width: 232px; display: flex; flex-direction: column; padding: 4px 0 16px; overflow-y: auto; background: #131317; border-right: 1px solid rgba(255, 255, 255, 0.1); }
+.s-nav__group { margin: 18px 16px 6px; color: #a1a1ae; }
+.s-nav__item { position: relative; flex: none; display: flex; align-items: center; gap: 10px; min-height: 36px; padding: 0 16px; border: 0; background: transparent; color: #ececf1; font: inherit; font-size: 13.5px; font-weight: 500; text-align: left; cursor: pointer; }
+.s-nav__item svg { flex: none; width: 16px; height: 16px; fill: none; stroke: #a1a1ae; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .s-nav__item span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.s-nav__item:hover { background: rgba(255, 255, 255, 0.05); color: #fff; }
-.s-nav__item.on { background: rgba(99, 99, 247, 0.18); color: #fff; font-weight: 600; }
-.s-nav__item.on::before { content: ''; position: absolute; left: -10px; top: 8px; bottom: 8px; width: 3px; border-radius: 0 3px 3px 0; background: rgb(132, 132, 252); }
-.s-nav__item.on svg { color: rgb(132, 132, 252); }
-.s-nav__item:focus-visible { outline: 2px solid rgb(132, 132, 252); outline-offset: -2px; }
+.s-nav__item:hover { background: #1b1b21; }
+.s-nav__item.on { background: #1b1b21; color: #fff; font-weight: 600; box-shadow: inset 2px 0 0 rgb(132, 132, 252); }
+.s-nav__item.on svg { stroke: rgb(165, 165, 255); }
+.s-nav__item:focus-visible { outline: 2px solid rgb(165, 165, 255); outline-offset: -2px; }
 
 /* The page: the only scroll area. The category header stays at the top. */
-.s-main { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 88px; }
-.s-page-head { position: sticky; top: 0; z-index: 10; padding: 20px 32px 14px; background: #171717; border-bottom: 1px solid #26262b; }
-.s-page-head h2 { margin: 0 auto; font-size: 20px; font-weight: 700; line-height: 1.3; color: #fff; }
-.s-page-head p { margin: 2px auto 0; color: #a1a1aa; font-size: 13px; }
+.s-main { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; scroll-padding-top: 104px; }
+.s-page-head { position: sticky; top: 0; z-index: 10; padding: 18px 32px 14px; background: #0b0b0e; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.s-page-head h2 { margin: 4px auto 0; font-size: 24px; font-weight: 700; line-height: 1.2; color: #fff; }
+.s-page-head p { margin: 6px auto 0; color: #a1a1ae; font-size: 13.5px; }
 .s-page-head > *, .s-page { max-width: 860px; margin-inline: auto; }
 .s-page { padding: 20px 32px 40px; }
 .s-page > :deep(* + *) { margin-top: 16px; }
-.s-page-note { color: #a1a1aa; font-size: 13px; }
+.s-page-note { color: #a1a1ae; font-size: 13px; }
 
-/* Debug tabs */
-.s-tabs { display: inline-flex; gap: 2px; padding: 3px; background: #1e1e21; border: 1px solid #34343a; border-radius: 8px; }
-.s-tabs button { padding: 6px 14px; border: 0; border-radius: 6px; background: transparent; color: #b4b4bf; font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; }
+/* Debug tabs, as the map's Places / People tabs: an accent underline on the open one. */
+.s-tabs { display: flex; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
+.s-tabs button { min-height: 40px; padding: 0 16px; border: 0; border-bottom: 2px solid transparent; background: transparent; color: #a1a1ae; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
 .s-tabs button:hover { color: #fff; }
-.s-tabs button.on { background: rgba(99, 99, 247, 0.22); color: #fff; }
+.s-tabs button.on { color: #fff; border-bottom-color: rgb(132, 132, 252); }
 
 /* Bits used on this page */
 .s-field-with-button { display: flex; gap: 8px; width: 100%; }
@@ -976,27 +979,28 @@ html body #app { height: 100vh !important; overflow: hidden !important; }
 .s-strong { color: #fff; }
 .s-progress { display: flex; flex-direction: column; gap: 8px; }
 .s-progress__line { display: flex; justify-content: space-between; gap: 12px; }
-.s-progress__bar { height: 6px; border-radius: 3px; background: #2a2a30; overflow: hidden; }
+.s-progress__bar { height: 6px; border-radius: 3px; background: #1b1b21; overflow: hidden; }
 .s-progress__bar > div { height: 100%; background: rgb(99, 99, 247); transition: width 0.3s ease-out; }
 .s-truncate { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .s-loading { display: flex; align-items: center; gap: 10px; margin: 0; }
 .s-spinner { width: 16px; height: 16px; border-radius: 50%; border: 2px solid #3f3f46; border-top-color: rgb(132, 132, 252); animation: s-spin 0.8s linear infinite; }
 @keyframes s-spin { to { transform: rotate(360deg); } }
-.s-avatar { display: block; width: 48px; height: 48px; margin-top: 8px; border-radius: 6px; border: 1px solid #34343a; }
-.s-history { margin: 8px 0 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; border: 1px solid #34343a; border-radius: 8px; background: #17171a; }
+.s-avatar { display: block; width: 48px; height: 48px; margin-top: 8px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, 0.1); }
+.s-history { margin: 8px 0 0; padding: 0; list-style: none; max-height: 260px; overflow-y: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
 .s-history li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 2px 12px; padding: 8px 12px; }
-.s-history li + li { border-top: 1px solid #26262b; }
+.s-history li + li { border-top: 1px solid rgba(255, 255, 255, 0.06); }
 .s-history__name { color: #fff; font-weight: 500; overflow-wrap: anywhere; }
-.s-history__source { justify-self: end; padding: 0 8px; border-radius: 999px; background: #2a2a30; color: #c4c4cc; font-size: 11.5px; line-height: 20px; }
+.s-history__source { justify-self: end; padding: 0 8px; border-radius: 999px; background: #1b1b21; color: #c4c4cc; font-size: 11.5px; line-height: 20px; }
 .s-history__time { color: #a1a1aa; font-size: 11.5px; }
 .s-history__raw { justify-self: end; color: #8b8b96; font-size: 11.5px; overflow-wrap: anywhere; text-align: right; }
 
 /* Narrow window: icon sidebar, tighter page */
 @media (max-width: 760px) {
-  .s-nav { width: 56px; padding: 12px 8px; }
+  .s-nav { width: 56px; padding: 8px 0; }
+  .s-nav__group { display: none; }
+  .s-nav__group + .s-nav__item { margin-top: 6px; }
   .s-nav__item { justify-content: center; padding: 0; }
   .s-nav__item span { display: none; }
-  .s-nav__item.on::before { left: -8px; }
   .s-page-head { padding: 16px 20px 12px; }
   .s-page { padding: 16px 20px 32px; }
 }

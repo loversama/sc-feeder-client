@@ -354,7 +354,7 @@ const getTruncatedFileName = (path: string): string => {
   gap: 6px 14px;
   padding: 8px 0;
 }
-.snd-row + .snd-row { border-top: 1px solid #2a2a30; }
+.snd-row + .snd-row { border-top: 1px solid #1b1b21; }
 .snd-row:not(:has(.snd-file)) { grid-template-areas: 'label type vol play'; }
 .snd-label { grid-area: label; min-width: 0; color: #fff; font-size: 13px; font-weight: 500; }
 .snd-type { grid-area: type; width: 100%; }

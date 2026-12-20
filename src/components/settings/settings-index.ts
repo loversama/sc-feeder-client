@@ -5,16 +5,17 @@
  */
 export type CategoryId = 'general' | 'killfeed' | 'notifications' | 'data_api' | 'telemetry' | 'sharing' | 'account' | 'debug' | 'about';
 
-export const CATEGORIES: Array<{ id: CategoryId; name: string; description: string; icon: string }> = [
-  { id: 'general', name: 'General', description: 'Game folder, start-up and windows', icon: 'settings' },
-  { id: 'killfeed', name: 'Kill Feed', description: 'Player lookups and event sounds', icon: 'crosshairs' },
-  { id: 'notifications', name: 'Notifications', description: 'Desktop notifications', icon: 'bell' },
-  { id: 'data_api', name: 'Data & API', description: 'Server connection, CSV export and old logs', icon: 'database' },
-  { id: 'telemetry', name: 'Telemetry & Overlay', description: "Star Citizen's local telemetry, the in-game overlays and Game.log change tracking", icon: 'pulse' },
-  { id: 'sharing', name: 'Sharing', description: 'Who sees what you share', icon: 'share' },
-  { id: 'account', name: 'Account', description: 'Your VOIDLOG.GG sign-in', icon: 'user' },
-  { id: 'debug', name: 'Debug', description: 'State read-outs and test tools', icon: 'bug' },
-  { id: 'about', name: 'About', description: 'Version and updates', icon: 'info' },
+/** `group`: the small uppercase label the sidebar shows above a run of categories (as the map's sidebar does). */
+export const CATEGORIES: Array<{ id: CategoryId; name: string; description: string; icon: string; group: string }> = [
+  { id: 'general', group: 'App', name: 'General', description: 'Game folder, start-up and windows', icon: 'settings' },
+  { id: 'killfeed', group: 'App', name: 'Kill Feed', description: 'Player lookups and event sounds', icon: 'crosshairs' },
+  { id: 'notifications', group: 'App', name: 'Notifications', description: 'Desktop notifications', icon: 'bell' },
+  { id: 'data_api', group: 'App', name: 'Data & API', description: 'Server connection, CSV export and old logs', icon: 'database' },
+  { id: 'telemetry', group: 'Game', name: 'Telemetry & Overlay', description: "Star Citizen's local telemetry, the in-game overlays and Game.log change tracking", icon: 'pulse' },
+  { id: 'sharing', group: 'Game', name: 'Sharing', description: 'Who sees what you share', icon: 'share' },
+  { id: 'account', group: 'Account', name: 'Account', description: 'Your VOIDLOG.GG sign-in', icon: 'user' },
+  { id: 'debug', group: 'Help', name: 'Debug', description: 'State read-outs and test tools', icon: 'bug' },
+  { id: 'about', group: 'Help', name: 'About', description: 'Version and updates', icon: 'info' },
 ];
 
 export type SearchItem = { category: CategoryId; title: string; anchor: string; words?: string };
