@@ -52,6 +52,9 @@ export type RecorderOptions = {
   log?: (level: 'info' | 'warn' | 'debug', msg: string) => void;
 };
 
+/** A Game.log line this much older than the recording's start is a re-read, not a moment of the recording. */
+const MARKER_SLACK_MS = 60_000;
+
 /** The file is named (and session_start written) once the game version is known, or after this long. */
 const NAME_WAIT_MS = 10_000;
 
@@ -311,6 +314,10 @@ export class TelemetryRecorder {
   /** A Game.log line that telemetry should line up with (death, vehicle destroyed...). Only while a session is open. */
   noteLogMarker(marker: string, line: string): void {
     if (!this.#session || !this.#enabled()) return;
+    // After a restart the app reads the running game's log from the start: lines from before this
+    // recording are not moments of it (they were written again on every restart before).
+    const at = Date.parse(line.match(/^<([^>]+)>/)?.[1] ?? '');
+    if (Number.isFinite(at) && at < this.#session.startedAt - MARKER_SLACK_MS) return;
     this.#write({ kind: 'log_marker', marker, line: line.replace(/\r?\n$/, '').slice(0, 200) });
   }
 
