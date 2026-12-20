@@ -214,3 +214,17 @@ test('ship picture found for ships FleetYards lists as reworked', () => {
   assert.ok(topViewUrl('RSI_Constellation_Andromeda'));
   assert.equal(topViewUrl('NOPE_Nothing'), null);
 });
+
+test('ground vehicles: no vehicle section, so the seat name tells which one', async () => {
+  const { seatVehicle } = await import('../../shared/telemetry/live-model');
+  assert.deepEqual(seatVehicle('TMBL_Nova_SCItem_Seat_CoDriver_700000000001'), { name: 'Nova', maker: 'Tumbril Land Systems', className: 'TMBL_Nova' });
+  assert.equal(seatVehicle('RSI_Ursa_Rover_SCItem_Seat_Pilot_700000000002')?.name, 'Ursa Rover');
+  assert.equal(seatVehicle('RSI_Polaris_CoPilot_SCItem_SeatDashboard_700000000003')?.name, 'Polaris');
+  for (const none of ['Chair_Bar_01_700000000004', '', undefined, 'ABCD_Thing_Seat_1']) assert.equal(seatVehicle(none), null, String(none));
+  const seated = (seat: string, vehicle?: any) => buildRow({ userId: 'me', clientId: '', snapshot: { actor: { state: { locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', seat_name: seat } }, ...(vehicle ? { vehicle } : {}) }, capturedAt: '', receivedAt: new Date().toISOString() }, { now: Date.now(), events: [] });
+  const r = seated('TMBL_Nova_SCItem_Seat_CoDriver_700000000001');
+  assert.deepEqual(r.vehicle, { name: 'Nova', maker: 'Tumbril Land Systems' });
+  assert.equal(r.seat, 'Co Driver');
+  assert.equal(seatName('ANVL_Pisces_SCItem_Seat_Pilot_700000000005', 'ANVL_Pisces_C8X'), 'Pilot', 'ship seats lose the SCItem code too');
+  assert.equal(seated('TMBL_Nova_SCItem_Seat_CoDriver_700000000001', { state: { class_name: 'TMBL_Nova' } }).vehicle, null, 'a real vehicle section wins');
+});

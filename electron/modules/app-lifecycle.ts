@@ -1,7 +1,7 @@
 import { app, globalShortcut, BrowserWindow, session } from 'electron'; // Keep base electron imports, add session
 import * as os from 'os'; // Import os for hostname
 import fs from 'node:fs';
-import { autoUpdater, UpdateCheckResult } from 'electron-updater'; // Import autoUpdater and types from electron-updater
+import { autoUpdater } from 'electron-updater';
 import {
   createMainWindow,
   getMainWindow,
@@ -525,18 +525,7 @@ async function onReady() {
     registerGlobalShortcuts(mainWindow);
   }
 
-  // Check for updates after window is loaded (with a delay)
-  logger.info(MODULE_NAME, "Scheduling update check...");
-  setTimeout(() => {
-      logger.info(MODULE_NAME, "Checking for updates...");
-      autoUpdater.checkForUpdatesAndNotify()
-        .then((result: UpdateCheckResult | null) => {
-          logger.info(MODULE_NAME, `Update check promise resolved. Update available: ${result?.updateInfo?.version ?? 'No'}`);
-        })
-        .catch((err: Error) => {
-          logger.error(MODULE_NAME, `Error invoking checkForUpdatesAndNotify: ${err.message}`);
-        });
-  }, 10000); // 10-second delay
+  // Updates are checked in app-main.ts (once at start, then hourly): one checker, one download.
 
   // Clear initialization flag now that main window is created
   isInitializing = false;

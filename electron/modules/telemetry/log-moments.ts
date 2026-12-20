@@ -1,7 +1,7 @@
 /**
  * The player's own Game.log moments (contracts, objectives, quantum trips, hangar, rewards, purchases) for the
- * Telemetry page timeline, next to the telemetry events. Also names the cause of a balance change ("+9,450 aUEC"
- * a second after a contract ended is that contract's payout).
+ * Telemetry page timeline, next to the telemetry events. Also names the cause of a balance change (money that
+ * moves a second after a contract ended is that contract's payout).
  *
  * STAYS ON THIS PC: it only feeds the page's own windows (page-feed.ts). Nothing here is uploaded or recorded.
  * Pure (no Electron import): fed with KillEvent rows from the event store, so it is tested with plain Node.
@@ -57,7 +57,14 @@ export function logMoment(e: KillEvent): PageEvent | null {
   };
 }
 
+/** Moments older than this belong to another session (a backup scan or a restart re-reads old logs). */
+export const LOG_MAX_AGE_MS = 6 * 60 * 60_000;
+
 export class LogMoments {
+  #now: () => number;
+  constructor(o: { now?: () => number } = {}) {
+    this.#now = o.now ?? Date.now;
+  }
   #byId = new Map<string, PageEvent>();
   #list: PageEvent[] = [];
   /** Bumps on every change, so the page feed re-sends events only then. */
@@ -72,6 +79,7 @@ export class LogMoments {
   add(e: KillEvent): boolean {
     const m = logMoment(e);
     if (!m) return false;
+    if (!(this.#now() - Date.parse(m.at) < LOG_MAX_AGE_MS)) return false;
     const prev = this.#byId.get(m.id);
     if (prev && prev.summary === m.summary && prev.at === m.at) return false;
     this.#byId.set(m.id, m);
@@ -89,8 +97,7 @@ export class LogMoments {
 }
 
 /**
- * Copies of the balance changes with their cause in the line ("aUEC +9,450 · contract reward: Remove Hostile
- * Forces"). The originals are not touched (they are the telemetry service's own records).
+ * Copies of the balance changes with their cause in the line ("aUEC +1,000 · contract reward: <title>"). The originals are not touched (they are the telemetry service's own records).
  */
 export function withBalanceCauses(events: PageEvent[], moments: PageEvent[]): PageEvent[] {
   if (!moments.length) return events;

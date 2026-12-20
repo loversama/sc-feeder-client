@@ -52,15 +52,19 @@ const chip = computed(() => {
   if (r.condition === 'dead') return { label: 'Dead', icon: IC.skull, cls: 'bad' };
   if (r.condition === 'downed') return { label: 'Downed', icon: IC.alert, cls: 'bad' };
   if (r.ship) return { label: 'In ship', icon: IC.ship, cls: '' };
+  if (r.vehicle) return { label: 'In vehicle', icon: IC.ship, cls: '' };
   return { label: r.status === 'Unknown' ? 'Online' : r.status, icon: r.status === 'EVA' ? IC.eva : IC.user, cls: '' };
 });
 const title = computed(() => {
   if (state.value !== 'live') return person.value?.username ?? 'Telemetry';
   if (ship.value) return ship.value.name;
+  if (row.value.vehicle) return row.value.vehicle.name;
   return own.value ? 'Your character' : row.value.name;
 });
 const sub = computed(() => {
   if (state.value !== 'live') return '';
+  const v = row.value.vehicle;
+  if (!ship.value && v) return [own.value ? '' : row.value.name, v.maker, row.value.seat].filter(Boolean).join(' · ');
   const parts = [own.value || !ship.value ? '' : row.value.name, ship.value?.maker ?? '', row.value.boardedAt && now.value - Date.parse(row.value.boardedAt) >= 60_000 ? `aboard ${duration(now.value - Date.parse(row.value.boardedAt))}` : ''];
   return parts.filter(Boolean).join(' · ');
 });
