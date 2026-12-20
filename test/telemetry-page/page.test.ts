@@ -6,7 +6,9 @@ import { TelemetryState } from '../../electron/modules/telemetry/telemetry-state
 import { TelemetryPageFeed, TREND_MAX, type FeedSource } from '../../electron/modules/telemetry/page-feed';
 import { TelemetryPeople } from '../../electron/modules/telemetry/page-people';
 import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
-import { buildRow, foldEvents, eventView, seatName, shieldFaceColor } from '../../shared/telemetry/live-model';
+import { buildRow, foldEvents, eventView, seatName, shieldFaceColor, FACE_LABELS } from '../../shared/telemetry/live-model';
+import { flatten } from '../../electron/modules/telemetry/telemetry-state';
+import { bubblePaths, bubbleShip, quadrantPaths, quadrantShip, QUADRANT_ORDER_VERIFIED } from './fixtures/shield-faces';
 import { topViewUrl } from '../../shared/overlay/overlay-format';
 import { pageScale, parseLayout, rowCount, rowHeight, shrinkEmpty, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
 import { autoView, builtInLayout, LEGEND, VIEW_IDS } from '../../src/telemetry/layout/views';
@@ -204,6 +206,21 @@ test('timeline: repeats fold, game constants do not show', () => {
   assert.equal(ev('master_mode_changed', 'Master mode NAVIGATION', { to: 'NAVIGATION' }).text, 'Switched to NAV');
   assert.equal(ev('crew_role_changed', 'Crew role PILOT → CREW', { to: 'CREW' }).text, 'Now crew');
   assert.equal(seatName('AEGS_Idris_Seat_Engineer_700000000009', 'AEGS_Idris_P'), 'Engineer');
+});
+test('shield faces and hull: the shape 5.0 telemetry sends (fixtures/shield-faces.ts)', () => {
+  const pick = (snap: any) => flatten(snap).filter(([k]) => /^vehicle\.state\.(health|shields\.)/.test(k)).sort();
+  // The recorder writes exactly these paths: numbered faces, one overall hull value.
+  assert.deepEqual(pick(bubbleShip), bubblePaths.slice().sort());
+  assert.deepEqual(pick(quadrantShip), quadrantPaths.slice().sort());
+  const row = (snap: any) => buildRow({ userId: 'me', clientId: '', snapshot: snap, capturedAt: '', receivedAt: new Date().toISOString() }, { now: Date.now(), events: [] }).ship!;
+  const bubble = row(bubbleShip), quad = row(quadrantShip);
+  // faces.length is the face count; faces keep the game's index order.
+  assert.deepEqual([bubble.faces, bubble.shields, bubble.hull], [[60], 60, 85]);
+  assert.deepEqual([quad.faces, quad.shields, quad.hull], [[90, 60, 30, 40], 55, 70]);
+  assert.equal(FACE_LABELS[1].length, 1);
+  assert.equal(FACE_LABELS[4].length, 4);
+  // The quadrant order is unverified until someone records hits on one side; once known, pin it here.
+  if (QUADRANT_ORDER_VERIFIED) assert.deepEqual(FACE_LABELS[4], QUADRANT_ORDER_VERIFIED);
 });
 test('shield colours step through the fixed warning colours', () => {
   assert.equal(shieldFaceColor(90), 'var(--tl-acc)');
