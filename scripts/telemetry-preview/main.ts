@@ -2,6 +2,7 @@
  * ?scene=flight|quantum|foot|damaged|dead|nogame|…  &view=pilot|crew|…  &play=20 (frames a second)
  * Body cams (view=cams): &cams=ready|empty|signed-out|disabled|no-orgs|offline &n=1|4|10 &dead=1 &downed=1
  *   &camlive=live|stall|ended|connecting
+ * Org / Party (view=org|party): &roster=ready|empty|signed-out|no-orgs|no-access|no-party|offline|server-error|stale &orgs=1
  * (made-up players; the pictures are drawn here, never real ones)
  */
 import { createApp, h } from 'vue';
@@ -73,6 +74,20 @@ const startLive = (userId: string) => {
   push();
   if (camLiveMode !== 'stall') liveTimer = setInterval(push, 500);
 };
+// ---- org / party (made-up) ----
+const rosterMode = q.get('roster') ?? 'ready';
+let onRoster: (r: any) => void = () => {};
+const rosterOf = (kind: 'org' | 'party', tag: string) => {
+  const shown = rosterMode === 'ready' || rosterMode === 'stale';
+  const card = (i: number, x: object = {}) => ({ id: `${kind}${i}`, name: NAMES[i], canOpen: kind === 'org', live: true, condition: 'ok', status: SHIPS[i] ? 'In ship' : 'On foot', ship: SHIPS[i], role: SHIPS[i] ? (i % 2 ? 'Turret' : 'Pilot') : '', health: 100 - i * 9, oxygen: 100 - i * 4, heartRate: kind === 'org' ? 70 + i * 5 : null, hull: SHIPS[i] ? 96 - i * 8 : null, shields: SHIPS[i] ? 88 - i * 11 : null, signal: 'ok', ...x });
+  const people = kind === 'org'
+    ? [card(0), card(1, { condition: 'downed', health: null, heartRate: 148 }), card(2), card(3, { signal: 'warn' }), card(4), card(5, { condition: 'dead', health: 0 }), card(6)]
+    : [card(0), card(2), card(1), card(8, { live: false, status: '', health: null, oxygen: null })];
+  const orgs = kind === 'org' ? [{ tag: 'TESTORG', name: 'Test Organization' }, { tag: 'WINGS', name: 'Made-up Wings' }].slice(0, Number(q.get('orgs')) || 2) : [];
+  const bare = ['signed-out', 'no-orgs', 'no-party'].includes(rosterMode);
+  const org = orgs.find((o) => o.tag === tag) ?? orgs[0];
+  return { kind, status: rosterMode === 'empty' || rosterMode === 'ready' ? 'ready' : rosterMode === 'stale' ? 'offline' : rosterMode, httpStatus: rosterMode === 'server-error' ? 503 : undefined, orgs: bare ? [] : orgs, tag: bare ? '' : (org?.tag ?? ''), title: bare ? '' : (org?.name ?? 'Test party'), people: shown ? people : [], stale: rosterMode === 'stale' };
+};
 (window as any).__camCalls = [] as string[];
 
 window.voidlogTelemetry = {
@@ -81,6 +96,8 @@ window.voidlogTelemetry = {
     if (v) setTimeout(() => onCams(camWall as any), 50);
     if (v && camLiveMode) setTimeout(() => startLive('c1'), 80);
   },
+  roster: (kind, tag) => void (kind && setTimeout(() => onRoster(rosterOf(kind, tag)), 30)),
+  onRoster: (cb: any) => ((onRoster = cb), () => {}),
   onCams: (cb: any) => ((onCams = cb), () => {}),
   onCamLive: (cb: any) => ((sendLive = cb), () => {}),
   camWatch: async (userId: string) => startLive(userId),

@@ -21,7 +21,8 @@ export type PageState =
   | 'person-waiting'
   | 'person-gone'
   | 'person-denied'
-  | 'person-offline';
+  | 'person-offline' // no answer at all
+  | 'person-error'; // the server answered with an error
 
 export type TelemetryCtx = {
   row: ComputedRef<Row>;
@@ -35,6 +36,8 @@ export type TelemetryCtx = {
   /** Ticks with the data, at least once a second. */
   now: Ref<number>;
   own: ComputedRef<boolean>;
+  /** HTTP status behind 'person-error'. */
+  personStatus: ComputedRef<number | null>;
   state: ComputedRef<PageState>;
   frame: ShallowRef<TelemetryPageFrame | null>;
   person: Ref<TelemetryPerson | null>;
@@ -100,7 +103,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
       const pf = personFrame.value;
       if (!pf) return 'person-waiting';
       if (pf.ok) return 'live';
-      return pf.reason === 'not-live' ? 'person-gone' : pf.reason === 'offline' ? 'person-offline' : 'person-denied';
+      return pf.reason === 'not-live' ? 'person-gone' : pf.reason === 'offline' ? 'person-offline' : pf.reason === 'server-error' ? 'person-error' : 'person-denied';
     }
     const f = frame.value;
     if (!f) return broken.value ? 'broken' : 'loading';
@@ -122,7 +125,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const takePerson = (f: PersonFrame) => {
     if (!person.value || f.person?.userId !== person.value.userId) return;
     // A missed poll keeps the last picture; the header shows its age.
-    if (!f.ok && f.reason === 'offline' && personFrame.value?.ok) return;
+    if (!f.ok && (f.reason === 'offline' || f.reason === 'server-error') && personFrame.value?.ok) return;
     personFrame.value = f;
     now.value = Date.now();
     if (!f.ok) return;
@@ -157,7 +160,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   });
 
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
-  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, hasLocal: computed(() => own.value && localSeen.value), now, own, state, frame, person, openPerson, looking };
+  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
   provide(KEY, ctx);
   return ctx;
 }

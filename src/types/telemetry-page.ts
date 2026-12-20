@@ -22,6 +22,9 @@ export interface VoidlogTelemetryApi {
   onCamLive?(cb: (l: import('../../shared/telemetry/bodycam-types').CamLive | null) => void): () => void;
   camWatch?(userId: string): Promise<void>;
   camUnwatch?(): Promise<void>;
+  /** Org / Party view on screen (null = neither); `tag` = the org picked, '' = the main one. */
+  roster?(kind: import('../../shared/telemetry/roster-types').RosterKind | null, tag: string): void;
+  onRoster?(cb: (r: import('../../shared/telemetry/roster-types').Roster) => void): () => void;
   popout(): Promise<boolean>;
   popoutState(): Promise<{ open: boolean; onTop: boolean }>;
   setOnTop(on: boolean): Promise<boolean>;

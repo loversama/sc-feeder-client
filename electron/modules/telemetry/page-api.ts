@@ -1,0 +1,74 @@
+/**
+ * The Telemetry page's requests to VOIDLOG.GG as the signed-in player. One place builds the address: every server
+ * route lives under /api (a path without it is a 404). The token stays in this process.
+ *
+ * `null` = no answer at all (offline, refused, timed out, or the login could not be renewed). Callers check
+ * "signed in" themselves before asking. Any HTTP answer, also an error, comes back with its status.
+ * Failures are logged with the status and the route only: never a token, a player id or an org tag, and once per
+ * change, because boards are asked for every few seconds.
+ */
+export type PageApiDeps = {
+  /** SERVER_API_URL: scheme and host, without /api. */
+  base: string;
+  /** A token that still works. null while signed in = it could not be renewed, so nothing was asked. */
+  token: () => Promise<string | null>;
+  warn: (msg: string) => void;
+  fetch?: typeof fetch;
+  timeoutMs?: number;
+};
+
+export const apiUrl = (base: string, path: string): string => `${base.replace(/\/+$/, '')}/api${path}`;
+
+/** The route without what it names: /api/telemetry/board/org/:tag */
+export const routeOf = (path: string): string =>
+  `/api${path.split('?')[0]}`.replace(/\/org\/[^/]+(\/[^/]+)?/, (_m, user?: string) => `/org/:tag${user ? '/:player' : ''}`);
+
+export function createPageApi(d: PageApiDeps) {
+  const last = new Map<string, string>();
+  const note = (path: string, outcome: string) => {
+    const route = routeOf(path);
+    const before = last.get(route) ?? 'ok';
+    if (before === outcome) return;
+    last.set(route, outcome);
+    d.warn(outcome === 'ok' ? `GET ${route} works again` : `GET ${route} failed: ${outcome}`);
+  };
+
+  async function request<T>(path: string, read: (r: Response) => Promise<T>): Promise<{ status: number; data: T | null } | null> {
+    const token = await d.token();
+    if (!token) {
+      note(path, 'not asked, the login could not be renewed');
+      return null;
+    }
+    let res: Response;
+    try {
+      res = await (d.fetch ?? fetch)(apiUrl(d.base, path), { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(d.timeoutMs ?? 10_000) });
+    } catch {
+      note(path, 'no answer');
+      return null;
+    }
+    if (!res.ok) {
+      note(path, `HTTP ${res.status}`);
+      void res.body?.cancel().catch(() => undefined);
+      return { status: res.status, data: null };
+    }
+    try {
+      const data = await read(res);
+      note(path, 'ok');
+      return { status: res.status, data };
+    } catch {
+      note(path, `HTTP ${res.status}, unreadable answer`);
+      return { status: res.status, data: null };
+    }
+  }
+
+  return {
+    get: async (path: string): Promise<{ status: number; body: any } | null> => {
+      const r = await request(path, (res) => res.json());
+      return r && { status: r.status, body: r.data };
+    },
+    getBytes: async (path: string): Promise<{ status: number; bytes: Uint8Array | null } | null> => {
+      const r = await request(path, async (res) => new Uint8Array(await res.arrayBuffer()));
+      return r && { status: r.status, bytes: r.data };
+    },
+  };
+}

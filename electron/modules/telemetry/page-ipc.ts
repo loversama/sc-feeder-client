@@ -22,7 +22,9 @@ import { TelemetryPageFeed, type FeedSource } from './page-feed';
 import { LogMoments } from './log-moments';
 import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
 import type { KillEvent } from '../../../shared/types';
+import { createPageApi } from './page-api';
 import { TelemetryPeople } from './page-people';
+import { TelemetryRoster } from './page-roster';
 import { BodycamWall } from './page-bodycams';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
@@ -37,6 +39,8 @@ let feed: TelemetryPageFeed | null = null;
 const logMoments = new LogMoments();
 let logAttached = false;
 let people: TelemetryPeople | null = null;
+/** Org and Party views (only while a page shows one). */
+let roster: TelemetryRoster | null = null;
 /** Body-cam stills and live view for the page's Body cams widget (only while a page shows it). */
 let cams: BodycamWall | null = null;
 let popout: BrowserWindow | null = null;
@@ -116,23 +120,22 @@ function getFeed(): TelemetryPageFeed | null {
   }));
 }
 
-/** GET an API path as the signed-in user (the token stays in this process). `null` = no answer. */
-async function apiGet(p: string): Promise<{ status: number; body: any } | null> {
-  const token = await getFreshAccessToken();
-  if (!token) return { status: 401, body: null };
-  try {
-    const res = await fetch(`${SERVER_API_URL}${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
-    return { status: res.status, body: res.ok ? await res.json() : null };
-  } catch {
-    return null;
-  }
-}
+/** Requests as the signed-in player, all under /api (page-api.ts; the token stays in this process). */
+const pageApi = createPageApi({ base: SERVER_API_URL, token: () => getFreshAccessToken(), warn: (m) => logger.warn(MODULE_NAME, m) });
 
 function getPeople(): TelemetryPeople {
   return (people ??= new TelemetryPeople({
     isSignedIn: () => getAuthStatus().isAuthenticated,
     selfId: () => getAuthStatus().userId,
-    get: apiGet,
+    get: pageApi.get,
+  }));
+}
+
+function getRoster(): TelemetryRoster {
+  return (roster ??= new TelemetryRoster({
+    isSignedIn: () => getAuthStatus().isAuthenticated,
+    selfId: () => getAuthStatus().userId,
+    get: pageApi.get,
   }));
 }
 
@@ -140,24 +143,15 @@ function getCams(): BodycamWall {
   return (cams ??= new BodycamWall({
     isSignedIn: () => getAuthStatus().isAuthenticated,
     selfId: () => getAuthStatus().userId,
-    get: apiGet,
-    getBytes: async (p) => {
-      const token = await getFreshAccessToken();
-      if (!token) return { status: 401, bytes: null };
-      try {
-        const res = await fetch(`${SERVER_API_URL}${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
-        return { status: res.status, bytes: res.ok ? new Uint8Array(await res.arrayBuffer()) : null };
-      } catch {
-        return null;
-      }
-    },
+    get: pageApi.get,
+    getBytes: pageApi.getBytes,
     socket: () => getFrontendSocket() as any,
     // Vitals from the org live boards the player can already read (only their own shared telemetry reaches them).
     vitals: async (tags) => {
       const out = new Map<string, CamVitals>();
       const now = Date.now();
       for (const tag of tags) {
-        const r = await apiGet(`/telemetry/board/org/${encodeURIComponent(tag)}`);
+        const r = await pageApi.get(`/telemetry/board/org/${encodeURIComponent(tag)}`);
         if (r?.status !== 200) continue;
         const timeline: Array<BoardEvent & { userId: string }> = Array.isArray(r.body?.timeline) ? r.body.timeline : [];
         for (const p of Array.isArray(r.body?.players) ? (r.body.players as Live[]) : []) {
@@ -210,6 +204,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
     const drop = () => {
       feed?.unsubscribe(id);
       people?.unwatch(id);
+      roster?.hide(id);
       cams?.hide(id);
       listening.delete(id);
       if (!feed?.running) unwatchGame('telemetry-page');
@@ -272,6 +267,7 @@ export function registerTelemetryPageIpc(): void {
     account = now;
     if (first) return;
     people?.reset();
+    roster?.reset();
     cams?.reset();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
@@ -286,6 +282,14 @@ export function registerTelemetryPageIpc(): void {
     noteShowing(key, person ? { ...rest, userId: person.userId, org: person.org, username: person.username } : rest);
     if (!person) return getPeople().unwatch(id);
     getPeople().watch(id, person, (f) => !wc.isDestroyed() && wc.send('telemetry-page:person', f));
+  });
+
+  // Org / Party view: who is live, only while a page shows it.
+  ipcMain.on('telemetry-page:roster', (e, kind: unknown, tag: unknown) => {
+    if (!trusted(e)) return;
+    const wc = e.sender;
+    if (kind !== 'org' && kind !== 'party') return roster?.hide(wc.id);
+    getRoster().show(wire(e), kind, typeof tag === 'string' ? tag.slice(0, 32) : '', (r) => !wc.isDestroyed() && wc.send('telemetry-page:roster', r));
   });
 
   // Body cams widget: stills only while a page shows it; live only while that page watches someone.

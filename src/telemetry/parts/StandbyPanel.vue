@@ -5,7 +5,7 @@ import ShipScope from './ShipScope.vue';
 import { agoText, clockTime, eventView, IC, isNoiseEvent } from '../../../shared/telemetry/live-model';
 import { useTelemetry } from '../useTelemetry';
 
-const { state, frame, events, now, person, openPerson } = useTelemetry();
+const { state, frame, events, now, person, personStatus, openPerson } = useTelemetry();
 
 type Info = { title: string; text: string; action?: { label: string; run: () => unknown } };
 const busy = ref(false);
@@ -60,6 +60,8 @@ const info = computed<Info>(() => {
       return { title: `You cannot see ${name}`, text: 'Telemetry is shared inside an organization. Sign in with an account that belongs to theirs.', action: back };
     case 'person-offline':
       return { title: 'VOIDLOG.GG does not answer', text: `${name}'s telemetry comes from the website. Trying again every few seconds.`, action: back };
+    case 'person-error':
+      return { title: 'VOIDLOG.GG answered with an error', text: `${name}'s telemetry could not be read${(personStatus.value ?? 0) >= 400 ? ` (error ${personStatus.value})` : ''}. Trying again every few seconds.`, action: back };
     default:
       return { title: '', text: '' };
   }

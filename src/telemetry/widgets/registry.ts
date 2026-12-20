@@ -18,6 +18,8 @@ import LocationWidget from './LocationWidget.vue';
 import ContractWidget from './ContractWidget.vue';
 import StatusWidget from './StatusWidget.vue';
 import BodycamsWidget from './BodycamsWidget.vue';
+import OrgWidget from './OrgWidget.vue';
+import PartyWidget from './PartyWidget.vue';
 
 export const WIDGETS: Record<string, Component> = {
   ship: ShipWidget,
@@ -39,4 +41,6 @@ export const WIDGETS: Record<string, Component> = {
   contract: ContractWidget,
   status: StatusWidget,
   bodycams: BodycamsWidget,
+  org: OrgWidget,
+  party: PartyWidget,
 };

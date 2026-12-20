@@ -8,7 +8,7 @@ import './theme.css';
 import { agoText, clockTime, duration, eventView, foldEvents, IC, isNoiseEvent } from '../../shared/telemetry/live-model';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import { provideTelemetry } from './useTelemetry';
-import { autoView, builtInLayout, VIEW_IDS, VIEWS, type ViewId } from './layout/views';
+import { autoView, builtInLayout, PEOPLE_VIEWS, VIEW_IDS, VIEWS, type ViewId } from './layout/views';
 import { isPortrait, pageScale, type SizeClass } from './layout/grid';
 import { placeText } from './widgets/local-format';
 import WidgetGrid from './parts/WidgetGrid.vue';
@@ -26,7 +26,10 @@ watch(() => props.openPlayer, (p) => openPerson(p), { immediate: true });
 const PIN = props.standalone ? 'telemetry.view.window' : 'telemetry.view';
 const saved = localStorage.getItem(PIN);
 const pinned = ref<ViewId | 'auto'>(saved && saved in VIEWS ? (saved as ViewId) : 'auto');
+const roster = (v: ViewId | 'auto') => v === 'org' || v === 'party';
 const pin = (v: ViewId | 'auto') => {
+  // The Org or Party tab again, with someone opened from it: back to the list.
+  if (person.value && roster(v)) openPerson(null);
   pinned.value = v;
   localStorage.setItem(PIN, v);
 };
@@ -42,7 +45,8 @@ watch([wanted, state], ([v, s]) => {
     auto.value = v;
   } else settle = setTimeout(() => (auto.value = v), 600);
 });
-const view = computed<ViewId>(() => (pinned.value === 'auto' ? auto.value : pinned.value));
+// Someone opened from the Org list shows the instruments that fit them; the tab stays, and brings the list back.
+const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && roster(pinned.value)) ? auto.value : pinned.value));
 const layout = (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
 
 // --- header ------------------------------------------------------------------------------------------
@@ -159,8 +163,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
         </button>
       </nav>
       <main class="main">
-        <!-- Body cams are other players' cameras: they show without your own game running. -->
-        <template v-if="state === 'live' || view === 'cams'">
+        <!-- Org, party and body cams are about other players: they show without your own game running. -->
+        <template v-if="state === 'live' || PEOPLE_VIEWS.has(view)">
           <DownBanner v-if="state === 'live' && row.condition !== 'ok'" />
           <WidgetGrid :layout="layout" :empty="empty" />
         </template>

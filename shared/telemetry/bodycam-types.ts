@@ -72,13 +72,15 @@ export type CamWallStatus =
   | 'disabled'
   /** Signed in but not a verified member of any org. */
   | 'no-orgs'
-  /** The server could not be reached; the last people stay listed (see `stale`). */
-  | 'offline';
+  /** No answer from the server; the last people stay listed (see `stale`). */
+  | 'offline'
+  /** The server answered with an error (`httpStatus`); the last people stay listed. */
+  | 'server-error';
 
 /** The player's own camera, from this app. */
 export type SelfCam = { sharing: boolean; live: boolean; viewers: number; stoppedOnWebsite: boolean };
 
-export type CamWall = { status: CamWallStatus; people: CamPerson[]; self: SelfCam | null; stale: boolean };
+export type CamWall = { status: CamWallStatus; people: CamPerson[]; self: SelfCam | null; stale: boolean; httpStatus?: number };
 
 export type CamLiveStatus = 'connecting' | 'live' | 'ended' | 'error';
 export type CamLive = {

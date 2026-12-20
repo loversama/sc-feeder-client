@@ -1,0 +1,24 @@
+// Bundles page-api.test.ts with the real page-ipc.ts; Electron and the app modules around it come from stubs.cjs.
+import { build } from 'esbuild';
+import { spawnSync } from 'node:child_process';
+import net from 'node:net';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const here = path.dirname(fileURLToPath(import.meta.url));
+const stubs = path.join(here, 'stubs.cjs');
+const STUBBED = new Set(['logger', 'auth-manager', 'server-config', 'window-manager', 'main-view', 'window-places', 'channel-manager', 'game-state', 'telemetry-manager', 'event-processor', 'frontend-connection', 'bodycam-manager']);
+const out = path.join(here, '.out', 'page-api.test.mjs');
+await build({
+  entryPoints: [path.join(here, 'page-api.test.ts')],
+  bundle: true, platform: 'node', format: 'esm', packages: 'external', outfile: out, logLevel: 'warning',
+  plugins: [{
+    name: 'app-stubs',
+    setup(b) {
+      b.onResolve({ filter: /^(electron|custom-electron-titlebar\/main)$/ }, () => ({ path: stubs }));
+      b.onResolve({ filter: /^\./ }, (a) => (a.importer.includes(`${path.sep}electron${path.sep}`) && STUBBED.has(path.basename(a.path).replace(/\.ts$/, '')) ? { path: stubs } : undefined));
+    },
+  }],
+});
+const port = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
+process.exit(spawnSync(process.execPath, ['--test', out], { stdio: 'inherit', env: { ...process.env, PAGE_API_PORT: String(port) } }).status ?? 1);
