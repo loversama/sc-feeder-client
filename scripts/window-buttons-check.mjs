@@ -95,8 +95,14 @@ async function run(scale) {
     let id = 0;
     const waiting = new Map();
     ws.on('message', (m) => { const d = JSON.parse(m); waiting.get(d.id)?.(d.result); waiting.delete(d.id); });
-    const main = async (expression) => {
-      const r = await new Promise((done) => { waiting.set(++id, done); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, includeCommandLineAPI: true, returnByValue: true, awaitPromise: true } })); });
+    /**
+     * In the app's main process. `require` is made from Node's own module loader (always there; Electron answers
+     * 'electron' through it): the debugger's command-line require is missing in some contexts, which failed the
+     * check at random ("require is not defined").
+     */
+    const main = async (code) => {
+      const expression = `((require) => (${code}))(process.getBuiltinModule('module').createRequire(process.execPath))`;
+      const r = await new Promise((done) => { waiting.set(++id, done); ws.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, returnByValue: true, awaitPromise: true } })); });
       if (r?.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'main process error');
       return r?.result?.value;
     };
