@@ -231,6 +231,7 @@ test('insurance claims cost money only when the wallet dropped right after one',
   assert.deepEqual([s.today, s.count], [18000, 1], 'one claim of three moved money');
   assert.deepEqual(s.topPurchases.map((e) => [e.label, e.amount, !!e.likely]), [['Insurance claim', 18000, true]]);
   assert.equal(summarizeSpending([], now, { claims }).count, 0, 'no wallet data: a claim is not spending');
+});
 
 test('boarding ships one after another: their crew channels fold into one row that lists the ships', () => {
   const min = 60_000;

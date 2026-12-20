@@ -316,7 +316,7 @@ export class TelemetryRecorder {
     if (!this.#session || !this.#enabled()) return;
     // After a restart the app reads the running game's log from the start: lines from before this
     // recording are not moments of it (they were written again on every restart before).
-    const at = Date.parse(line.match(/^<([^>]+)>/)?.[1] ?? '');
+    const at = Date.parse(line.match(/^<(\d{4}-\d{2}-\d{2}T[\d:.]+Z)>/)?.[1] ?? '');
     if (Number.isFinite(at) && at < this.#session.startedAt - MARKER_SLACK_MS) return;
     this.#write({ kind: 'log_marker', marker, line: line.replace(/\r?\n$/, '').slice(0, 200) });
   }
