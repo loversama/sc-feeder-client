@@ -185,6 +185,8 @@ const schema = {
   /** action name → accelerator */
   gameControlHotkeys: { type: 'object', default: {} as Record<string, string> },
   logUploads: { type: 'object', default: {} as UploadRecords }, // how much of each Game.log the server has
+  /** The one-time question about showing the player on the map (shared/map-share-prompt.ts). */
+  mapSharePrompt: { type: 'object', default: { notNow: 0, nextAt: 0, chosen: false } },
   scannedLogBackups: {
     type: 'object',
     default: {} as Record<string, { size: number; mtime: number; scannedAt: string }>

@@ -16,6 +16,7 @@ import { getActiveChannelName, getChannelTracker, legacyChannelName } from '../c
 import { PARSER_PATTERNS, PARSER_PATTERN_META, getCurrentUsername } from '../log-parser';
 import { sendTelemetry, isServerAuthenticated, connectionEvents } from '../server-connection';
 import { knownSharing, sharesLocationTelemetry, getSharing } from '../sharing';
+import { maybeOfferMapShare } from '../map-share-prompt';
 import { getPersistedClientId } from '../auth-manager';
 import { TelemetryService } from './telemetry-service';
 import { flatten, type TelemetryEvent } from './telemetry-state';
@@ -129,7 +130,7 @@ export function initTelemetry(): void {
   service.on('status', (status: string) => {
     if (status !== 'streaming' || Date.now() - sharingReadAt < 10 * 60_000) return;
     sharingReadAt = Date.now();
-    void getSharing();
+    void getSharing().then((r) => maybeOfferMapShare(r.ok ? r.sharing : null));
   });
   const sharingTimer = setInterval(() => {
     if (service?.status === 'streaming' && Date.now() - sharingReadAt >= 10 * 60_000) {

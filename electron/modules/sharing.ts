@@ -6,11 +6,8 @@ export type ShareSide = { orgs: string[]; party: boolean };
 export type Sharing = { telemetry: ShareSide & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean }; location: ShareSide; contracts: ShareSide; status: ShareSide; spending: ShareSide; availableOrgs: string[] };
 export type SharingResult = { ok: true; sharing: Sharing } | { ok: false; reason: 'signed-out' | 'unsupported' | 'failed' };
 
-/**
- * Whether this player's live telemetry goes to an org or party they CHOSE (not the old default "all"): only then do
- * their position and quantum trips go to the server for the star map. The server checks the same rule.
- */
-export const sharesLocationTelemetry = (s: Sharing | null | undefined): boolean => !!s && !s.telemetry.all && (s.telemetry.orgs.length > 0 || s.telemetry.party);
+/** Whether this player's position and quantum trips go to the star map (rule: shared/map-share-prompt.ts). */
+export { sharesLocationTelemetry } from '../../shared/map-share-prompt';
 
 /** The last sharing settings read or saved (null: unknown or signed out). */
 let known: Sharing | null = null;
