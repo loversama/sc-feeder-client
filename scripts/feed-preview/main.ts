@@ -40,7 +40,9 @@ async function spending() {
     { id: 't1', timestamp: at(4), killers: [], victims: [], deathType: 'Unknown', eventType: 'funds_transfer', eventDescription: '', isPlayerInvolved: true, eventData: { direction: 'sent', to: 'Test_Friend', amount: 25000, currency: 'UEC' } },
   ];
   const recent = [...all, ...moneyRows].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
-  return { summary: summarizeSpending(purchases, now, { sales, wallet, contracts, transfers: [{ id: 't1', timestamp: at(4), amount: 25000 }] }), recent };
+  const summary = summarizeSpending(purchases, now, { sales, wallet, contracts, transfers: [{ id: 't1', timestamp: at(4), amount: 25000 }] });
+  const ok = new Set(summary.confirmedIds); // as electron/modules/spending.ts does
+  return { summary, recent: recent.map((e) => (ok.has(e.id) ? { ...e, eventData: { ...e.eventData, confirmed: true } } : e)) };
 }
 
 let sharing: any = { telemetry: { orgs: ['TESTORG'], party: true, all: false }, bodycam: { enabled: true, orgs: [], allowLive: false }, location: { orgs: ['TESTORG'], party: true }, contracts: { orgs: ['TESTORG'], party: false }, status: { orgs: [], party: false }, spending: { orgs: [], party: false }, availableOrgs: ['TESTORG', 'WINGS'] };
