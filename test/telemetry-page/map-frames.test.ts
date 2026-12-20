@@ -51,3 +51,15 @@ test('standing still: one every five seconds, a new place at once', () => {
   m.reset();
   assert.equal(m.push(f(5150, 'B')).length, 1, 'the page came back');
 });
+
+test('own ship and vitals: a change alone goes out at most once a second; boarding or getting up at once', () => {
+  const m = new MapFrames();
+  const ship = (hull: number, shields: number, className = 'TEST_Ship') => ({ className, name: 'Test Ship', hull, shields, faces: [shields, shields, shields, shields], facesKnown: true });
+  const f = (at: number, x: Partial<MapFrame> = {}): MapFrame => ({ v: 1, at, place: [{ id: 'A', name: 'A' }], quantum: null, ...x });
+  const sent = [f(0, { ship: ship(100, 80) }), f(300, { ship: ship(100, 82) }), f(900, { ship: ship(100, 84) }), f(1000, { ship: ship(100, 85) }), f(1400, { ship: ship(100, 85) }), f(1500, { ship: ship(100, 85, 'TEST_Other') }), f(1600, { foot: { health: 100, heartRate: 70, downed: false, dead: false } })]
+    .flatMap((x) => m.push(x)).map((x) => x.at);
+  assert.deepEqual(sent, [0, 1000, 1500, 1600]);
+  // unchanged: still the five-second heartbeat, so the map's idle cost stays where it was
+  const n = new MapFrames();
+  assert.deepEqual([0, 1000, 2000, 4999, 5000].flatMap((t) => n.push(f(t, { ship: ship(100, 85) }))).map((x) => x.at), [0, 5000]);
+});

@@ -29,6 +29,7 @@
  *    throttle in telemetry-service.ts).
  */
 import { crewRoleText } from '../../../shared/telemetry/crew-role';
+import type { MapFoot, MapShip } from '../../../shared/telemetry/map-frames';
 
 export type Obj = Record<string, any>;
 
@@ -385,6 +386,29 @@ export class TelemetryState {
         break;
     }
     return this.#event(`game_${type.toLowerCase()}`, now, 'info', `Game event: ${type.replace(/_/g, ' ').toLowerCase()}`, { gameEventType: type }, { vehicle });
+  }
+
+  /**
+   * The player's own ship, or himself on foot, for the app's own Map page (map-frames.ts). Same units as the server's
+   * vessel. Nothing when the game sends no fresh actor (menu, loading, closed).
+   */
+  self(now = Date.now()): { ship?: MapShip; foot?: MapFoot } {
+    const actor = this.section('actor', now);
+    const v = obj(this.section('vehicle', now)?.state);
+    const name = str(v.name);
+    const className = str(v.class_name);
+    const level = (x: unknown) => Math.max(0, Math.min(100, Math.round(num(x) * 100)));
+    if (name || className) {
+      const shields = v.shields === undefined ? null : obj(v.shields);
+      const faces = Array.isArray(shields?.faces) ? shields!.faces.slice(0, 8).map(level) : [];
+      return { ship: { className: (className || name.replace(/_\d{6,}$/, '')).slice(0, 64), name: name.slice(0, 96), hull: level(v.health), shields: shields ? level(shields.level) : null, faces, facesKnown: Array.isArray(shields?.faces) } };
+    }
+    if (!actor) return {};
+    const health = pct(obj(actor.vitals).health);
+    const hr = Number(obj(actor.vitals).heart_rate);
+    const dead = !!this.#deadAt && now - this.#deadAt < DEAD_HOLD_MS && !(health && health > 0);
+    const downed = !dead && !!this.#downedAt && now - this.#downedAt < 10 * 60_000 && !(health && health > 0);
+    return { foot: { health: health === null ? null : Math.round(health), heartRate: Number.isFinite(hr) && hr > 0 ? Math.round(hr) : null, downed, dead } };
   }
 
   #readFacts(now: number): Facts {
