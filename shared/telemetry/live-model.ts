@@ -515,7 +515,8 @@ export function sessionStats(events: BoardEvent[]): SessionStats {
     .filter((e) => e.type === 'vehicle_entered')
     .map((e) => ({ name: shipNames(String(e.vehicle?.className ?? e.data?.className ?? ''), String(e.data?.name ?? '')).model, at: e.at }));
   return {
-    since: events.length ? events[events.length - 1].at : null,
+    // Game.log moments on your own page can be older than the telemetry stream: the session starts with the stream.
+    since: ((tele) => (tele.length ? tele[tele.length - 1].at : null))(events.filter((e) => !e.type.startsWith('log_'))),
     counts: [
       { label: 'Ships boarded', value: ships.length, tone: 'acc' },
       { label: 'Take-offs', value: n('took_off'), tone: 'acc' },
