@@ -1,7 +1,7 @@
 /**
  * Browser preview of the whole Settings window with a fake IPC bridge, so every category can be
  * screenshotted and tested without the main process. Not shipped.
- *   ?guest=1   signed out      ?bodycam=1   body-cam on, shared with an org, live view allowed
+ *   ?guest=1   signed out      ?show=sharing&highlight=location   as another window asking (settings:show)      ?bodycam=1   body-cam on, shared with an org, live view allowed
  * The bridge records every call in window.__calls; saves merge like the real IPC.
  */
 import { createApp } from 'vue';
@@ -140,6 +140,14 @@ const target: Record<string, unknown> = {
     };
   },
 });
+
+// settings:show from another window (the map's question): ?show=<category>&highlight=<column>.
+(window as any).ipcRenderer = {
+  on: (channel: string, fn: (e: unknown, a: unknown) => void) => {
+    if (channel === 'settings:show' && q.get('show')) setTimeout(() => fn(null, { category: q.get('show'), highlight: q.get('highlight') ?? '' }), 300);
+  },
+  off: () => undefined,
+};
 
 const app = createApp(SettingsWindow);
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) app.component(key, component);

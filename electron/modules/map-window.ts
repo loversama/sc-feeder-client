@@ -8,27 +8,23 @@
  * (telemetry/own-map.ts asks `mapWindowFrame`).
  */
 import { app, BrowserWindow, ipcMain, WebContentsView } from 'electron';
+import nodePath from 'node:path';
+import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from './logger';
 import { addSiteView, mainViewPath, sendAuthTo, siteAddress, siteViewPreferences, SITE_CSS } from './main-view';
 import { isMapPage, isSite, senderIsOwnPage } from './site-guard';
 import { noteShowing, shownIn, trackWindow } from './window-places';
-import { getIconPath, getWebContentWindow } from './window-manager';
+import { getIconPath, getPreloadPath, getWebContentWindow } from './window-manager';
 import { mapPathOrDefault } from '../../shared/map-window';
 
 const MODULE_NAME = 'MapWindow';
-/** Height of the window's own bar (drag area and the window buttons). */
-const BAR = 36;
+/** Height of the window's own bar (map-window.html: drag area, keep on top, the window buttons), as the main window's. */
+const BAR = 56;
 const MIN = { width: 480, height: 360 };
 
 let win: BrowserWindow | null = null;
 let view: WebContentsView | null = null;
 let retry: NodeJS.Timeout | undefined;
-
-const BAR_PAGE = `<!doctype html><html><head><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'"><style>
-html,body{margin:0;height:100%;background:#131317;color:#ececf1;font:600 13px Inter,'Segoe UI',system-ui,sans-serif;overflow:hidden}
-div{height:${BAR}px;display:flex;align-items:center;gap:8px;padding:0 14px;box-sizing:border-box;border-bottom:1px solid rgba(255,255,255,.1);-webkit-app-region:drag;user-select:none}
-b{font-size:10.5px;letter-spacing:.16em;text-transform:uppercase;color:#a1a1ae}
-</style></head><body><div><b>VOIDLOG.GG</b><span>Map</span></div></body></html>`;
 
 /** The pop-out's website frame, when the player's own position may go to it: on screen and at exactly /map. */
 export function mapWindowFrame(): Electron.WebFrameMain | null {
@@ -71,13 +67,17 @@ export function openMapWindow(path?: string): boolean {
     show: false,
     backgroundColor: '#0b0b0e',
     autoHideMenuBar: true,
+    frame: false,
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#131317', symbolColor: '#ececf1', height: BAR },
-    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, devTools: !app.isPackaged, spellcheck: false },
+    webPreferences: { preload: getPreloadPath('preload.mjs'), contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false },
   });
   win = w;
   const show = trackWindow(w, 'map', { min: MIN });
-  void w.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(BAR_PAGE)}`);
+  // The bar is the app's own page, with the same window buttons as every other window (custom-electron-titlebar).
+  attachTitlebarToWindow(w);
+  const dev = process.env['VITE_DEV_SERVER_URL'];
+  const bar = dev ? w.loadURL(`${dev}/map-window.html`) : w.loadFile(nodePath.join(app.getAppPath(), 'dist', 'map-window.html'));
+  bar.catch((err) => logger.error(MODULE_NAME, `Could not load the map window's bar: ${err}`));
 
   const v = new WebContentsView({ webPreferences: siteViewPreferences() });
   view = v;
@@ -129,5 +129,11 @@ export function openMapWindow(path?: string): boolean {
 export function registerMapWindowIpc(): void {
   /** From the main window's Map section: pop the map out. */
   ipcMain.handle('map-window:open', (e) => (senderIsOwnPage(e) ? openMapWindow() : false));
-  ipcMain.handle('map-window:state', () => ({ open: !!win && !win.isDestroyed() }));
+  ipcMain.handle('map-window:state', () => ({ open: !!win && !win.isDestroyed(), onTop: !!win && !win.isDestroyed() && win.isAlwaysOnTop() }));
+  /** From the pop-out's own bar: keep it above other windows (remembered by window-places). */
+  ipcMain.handle('map-window:on-top', (e, on: unknown) => {
+    if (!win || win.isDestroyed() || e.sender !== win.webContents || !senderIsOwnPage(e)) return false;
+    win.setAlwaysOnTop(on === true);
+    return win.isAlwaysOnTop();
+  });
 }

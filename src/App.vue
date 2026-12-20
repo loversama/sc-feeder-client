@@ -169,6 +169,10 @@ onUnmounted(() => {
   z-index: 1 !important;
 }
     
+/* The window buttons centred in the 84 px header, as every window centres them in its bar. */
+.cet-titlebar { height: 84px !important; pointer-events: none; }
+.cet-titlebar .cet-window-controls { pointer-events: auto; height: 84px; }
+.cet-titlebar .cet-control-icon { height: 84px; }
 .cet-menubar {
   display: none !important;
 }
