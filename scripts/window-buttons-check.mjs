@@ -67,7 +67,7 @@ const HIT = { 1: 'HTCLIENT', 2: 'HTCAPTION' };
 /** Each window: how to open it, and a free spot of its bar (from the left, from the top, in page pixels). */
 const FEED = 'dist/index.html', MAIN = 'web-content.html';
 const WINDOWS = [
-  { name: 'Settings', url: 'settings.html', from: FEED, open: `void window.logMonitorApi.openSettingsWindow()`, bar: [250, 28] },
+  { name: 'Settings', url: 'settings.html', from: FEED, open: `void window.logMonitorApi.openSettingsWindow()`, bar: [8, 28] },
   { name: 'Event details', url: 'event-details.html', from: FEED, open: `void window.logMonitorApi.openEventDetailsWindow({ id: 'check-1', timestamp: new Date().toISOString(), killers: ['TestPilot'], victims: ['Collision'], deathType: 'Collision', eventType: 'player_death', eventDescription: 'Test', isPlayerInvolved: true, location: 'Stanton' })`, bar: [400, 28] },
   { name: 'Map pop-out', url: 'map-window.html', from: MAIN, open: `void window.logMonitorApi.invoke('map-window:open')`, bar: [400, 28] },
   { name: 'Telemetry pop-out', url: 'telemetry.html', from: MAIN, open: `void window.voidlogTelemetry.popout()`, bar: [400, 30] },
