@@ -151,7 +151,7 @@ function describe(e: KillEvent): FeedRow {
 // Runs of small events
 // ------------------------------------------------------------------------------------------------
 /** Kinds that come in bursts and mean little one by one. */
-const GROUPED = new Set<FeedKind>(['zone', 'jurisdiction', 'loadout', 'objective', 'purchase']);
+const GROUPED = new Set<FeedKind>(['zone', 'jurisdiction', 'loadout', 'objective', 'purchase', 'voice']);
 const groupKey = (k: FeedKind) => (k === 'jurisdiction' ? 'zone' : k);
 const GROUP_GAP_MS = 10 * 60_000;
 /** Purchases fold when they are from one shop in one currency. */
@@ -200,6 +200,12 @@ function group(items: Array<{ event: KillEvent; row: FeedRow }>): FeedItem {
   if (newest.row.kind === 'loadout') {
     const n = items.reduce((sum, i) => sum + (num(i.event.eventData?.items) ?? 0), 0);
     return { ...base, title: 'Gear changed', detail: join(newest.row.by, `${items.length} times`, `${n} items attached`) };
+  }
+  if (newest.row.kind === 'voice') {
+    // Boarding ships joins and leaves their crew channels: one row for the run, the ships in order.
+    const ships = items.slice().reverse().map((i) => i.row.title.replace(/ channel$/, '')).filter((t, i, all) => t !== all[i - 1]);
+    const shown = ships.length > 3 ? ['…', ...ships.slice(-3)] : ships;
+    return { ...base, title: newest.row.title, detail: join(newest.row.by, newest.row.detail, `${items.length} channel changes`, shown.length > 1 ? shown.join(' → ') : undefined) };
   }
   if (newest.row.kind === 'objective') return { ...base, title: newest.row.title, detail: `${newest.row.detail} · ${items.length} objective updates` };
   // The way there, oldest first: "After Monitored space → Armistice zone"

@@ -239,3 +239,16 @@ test('quantum calibration and a cancelled route read plainly', async () => {
   assert.deepEqual([feedRow({ ...base, eventData: { phase: 'calibration', by: 'Crew_Mate', done: true } })!.title, feedRow({ ...base, eventData: { phase: 'calibration', by: 'Crew_Mate', done: true } })!.detail], ['Quantum calibration', 'Crew_Mate calibrated the jump']);
   assert.equal(feedRow({ ...base, eventData: { phase: 'cancelled' } })!.title, 'Quantum route cancelled');
 });
+
+test('boarding ships one after another: their crew channels fold into one row that lists the ships', () => {
+  const min = 60_000;
+  const ch = (ship: string, action: 'joined' | 'left', at: number) =>
+    ev('voip_channel', { timestamp: new Date(1e12 + at).toISOString(), channelName: `${ship} : TestPilot`, eventData: { action, self: true, shipName: ship } });
+  const items = feedItems([ch('Argo MPUV', 'left', 6 * min), ch('Argo MPUV', 'joined', 5 * min), ch('Esperia Talon', 'left', 4 * min), ch('Esperia Talon', 'joined', 3 * min), ch('Anvil Pisces', 'left', 2 * min)]);
+  assert.equal(items.length, 1);
+  const g = items[0] as any;
+  assert.equal(g.type, 'group');
+  assert.equal(g.title, 'Argo MPUV channel');
+  assert.equal(g.detail, 'You left · 5 channel changes · Anvil Pisces → Esperia Talon → Argo MPUV');
+  assert.equal(feedItems([ch('Argo MPUV', 'joined', 0)])[0].type, 'event', 'a single channel change stays a row');
+});
