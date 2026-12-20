@@ -80,14 +80,21 @@ function list(readings: Reading[]): Listed {
   return { people: shown.map((r) => r.person).sort(byName), ships: [...ships.values()].map((r) => r.ship!) };
 }
 
+/** Two readings of one person this close together, in the same kind of ship, are the same ship. */
+const SAME_SHIP_MS = 30_000;
+
 /**
  * Boards -> who to list. In several of them: once, with the newest reading, every tag they share through, and opened
  * through the first board that lists them (the caller puts those that answered first).
+ * Ship keys come from each board, and two boards can key one crew differently (each sees part of it), so keys that
+ * share a person are joined: one crew, one panel.
  */
 export function orgPeople(boards: { tag: string; body: unknown }[], self: string | null, now: number): Listed {
   const out = new Map<string, Reading>();
+  const seen: Reading[] = [];
   for (const b of boards)
     for (const r of readBoard(b.body, b.tag, self, now)) {
+      seen.push(r);
       const had = out.get(r.person.id);
       if (!had) out.set(r.person.id, r);
       else if (!had.person.orgs.includes(b.tag)) {
@@ -95,7 +102,28 @@ export function orgPeople(boards: { tag: string; body: unknown }[], self: string
         out.set(r.person.id, { ...best, person: { ...best.person, orgs: [...had.person.orgs, b.tag], via: had.person.via } });
       }
     }
-  return list([...out.values()]);
+  const root = new Map<string, string>();
+  const find = (k: string): string => {
+    const up = root.get(k) ?? k;
+    if (up === k) return k;
+    const top = find(up);
+    root.set(k, top);
+    return top;
+  };
+  const join = (a: string, b: string) => {
+    const [x, y] = [find(a), find(b)].sort();
+    if (x !== y) root.set(y, x);
+  };
+  const byPerson = new Map<string, Reading[]>();
+  for (const r of seen) if (r.ship) byPerson.set(r.person.id, [...(byPerson.get(r.person.id) ?? []), r]);
+  for (const list of byPerson.values())
+    for (const a of list) for (const b of list) if (a !== b && a.ship!.className === b.ship!.className && Math.abs(a.at - b.at) <= SAME_SHIP_MS) join(a.ship!.key, b.ship!.key);
+  const keyed = [...out.values()].map((r) => {
+    if (!r.ship) return r;
+    const key = find(r.ship.key);
+    return { ...r, ship: { ...r.ship, key }, person: { ...r.person, shipKey: key } };
+  });
+  return list(keyed);
 }
 
 /** GET /overlay/party/me -> cards. Live members first. */

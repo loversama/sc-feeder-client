@@ -249,3 +249,19 @@ test('dead: out of the ship, on their own card; downed: still among the crew', (
   const rows = rosterRows(r);
   assert.deepEqual(rows.map((x) => (x.ship ? x.crew.map((p) => [p.name, p.condition]) : [x.person.name, x.person.condition])), [[['B_Test', 'downed']], ['A_Test', 'dead']]);
 });
+
+test('two boards that key one crew differently still show one ship; a different ship or an old reading is not joined', () => {
+  const at = (late: number) => ({ late });
+  // WING sees Ava + Gus (key a1); TEST sees Gus + Cy (key b7): Gus is in both, so it is one crew.
+  const wing = { tag: 'WING', body: { players: [aboard('u-ava', 'Ava_Test', 'a1', 'PILOT'), aboard('u-gus', 'Gus_Test', 'a1', 'TURRET')] } };
+  const test = { tag: 'TEST', body: { players: [aboard('u-gus', 'Gus_Test', 'b7', 'TURRET'), aboard('u-cy', 'Cy_Test', 'b7', 'COPILOT')] } };
+  const crews = (boards: any[]) => rosterRows(orgPeople(boards, 'me', NOW)).flatMap((x) => (x.ship ? [x.crew.map((p) => p.name)] : []));
+  assert.deepEqual(crews([wing, test]), [['Ava_Test', 'Cy_Test', 'Gus_Test']]);
+  // Gus seen a minute earlier on TEST: that reading may be another ship, so nothing is joined.
+  const old = { tag: 'TEST', body: { players: [aboard('u-gus', 'Gus_Test', 'b7', 'TURRET', at(60_000)), aboard('u-cy', 'Cy_Test', 'b7', 'COPILOT')] } };
+  assert.deepEqual(crews([wing, old]), [['Ava_Test', 'Gus_Test'], ['Cy_Test']]);
+  // Gus in another class of ship on TEST: not joined either.
+  const other = structuredClone(test);
+  other.body.players[0].snapshot.vehicle.state.class_name = 'AEGS_Gladius';
+  assert.deepEqual(crews([wing, other]), [['Ava_Test', 'Gus_Test'], ['Cy_Test']]);
+});
