@@ -56,8 +56,9 @@ onUnmounted(() => clearInterval(timer));
       <el-button type="primary" :disabled="busy" @click="pickRoot">Choose your Star Citizen folder</el-button>
     </div>
     <div class="gc-path">
-      <code class="s-inset s-mono" :title="state.mode === 'root' ? state.root : state.logPath"><bdi>{{ state.mode === 'root' ? state.root : state.logPath }}</bdi></code>
-      <el-button type="primary" :disabled="busy" @click="pickRoot">Change</el-button>
+      <code v-if="state.notFound" class="s-inset s-mono gc-unset" data-test="game-folder-unset">Not set</code>
+      <code v-else class="s-inset s-mono" :title="state.mode === 'root' ? state.root : state.logPath"><bdi>{{ state.mode === 'root' ? state.root : state.logPath }}</bdi></code>
+      <el-button v-if="!state.notFound" type="primary" :disabled="busy" @click="pickRoot">Change</el-button>
     </div>
     <p v-if="!state.notFound" class="s-note">
       {{ state.mode === 'root'
@@ -82,6 +83,7 @@ onUnmounted(() => clearInterval(timer));
 .gc-path { display: flex; align-items: stretch; gap: 8px; }
 /* One line; a long path keeps its end (the folder name) visible. */
 .gc-path code { flex: 1; min-width: 0; display: block; line-height: 20px; padding: 6px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
+.gc-path code.gc-unset { direction: ltr; color: rgba(255, 255, 255, 0.5); }
 .gc-path .el-button { height: auto; min-height: 32px; }
 .gc-channels { display: flex; flex-wrap: wrap; gap: 8px; }
 .gc-chip { min-width: 120px; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
