@@ -66,8 +66,19 @@ function describe(e: KillEvent): FeedRow {
       const price = num(x.price);
       const each = price !== undefined && qty > 1 ? `${formatMoney(price / qty, '').trim()} each` : undefined;
       const shop = shopLabel(x.shopName ?? x.shopDisplayName);
+      if (x.commodity) {
+        // Cargo kiosk: the game logs no success line, so these say so.
+        const scu = num(x.quantity);
+        const sold = x.action === 'sell';
+        const title = `${sold ? 'Sold' : 'Bought'} cargo${scu ? ` (${scu} SCU)` : ''}`;
+        return withPlaces(row('purchase', title, join(shop.text, x.confirmed === false ? 'not confirmed by the game' : undefined), { amount: price !== undefined ? `${sold ? '+' : ''}${formatMoney(price, str(x.currency))}` : undefined, tone: sold ? 'good' : 'neutral' }), [shop.at]);
+      }
       const title = `${x.action === 'rent' ? 'Rented' : 'Bought'} ${qty > 1 ? `${qty} × ` : ''}${name}`;
       return withPlaces(row('purchase', title, join(shop.text, each), { amount: price !== undefined ? formatMoney(price, str(x.currency)) : undefined }), [shop.at]);
+    }
+    case 'funds_transfer': {
+      const amount = num(x.amount);
+      return row('purchase', `Sent aUEC${str(x.to) ? ` to ${x.to}` : ''}`, 'Transfer', { amount: amount !== undefined ? formatMoney(amount, str(x.currency)) : undefined });
     }
     case 'location_change': {
       const leave = x.action === 'leave';

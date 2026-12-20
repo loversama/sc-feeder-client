@@ -5,6 +5,7 @@
  *   127.0.0.1:2942 ──gRPC──▶ TelemetryService ──▶ server-connection.sendTelemetry ('submit_telemetry')
  *                                         └────▶ debug-bus ──▶ overlay window (bottom-right, click-through)
  */
+import { initWalletHistory } from '../wallet-history';
 import { app } from 'electron';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -110,6 +111,14 @@ export function initTelemetry(): void {
     clientId: () => getPersistedClientId(),
     passphrase: getGamePassphrase,
     log: (lvl, msg) => logger[lvl === 'debug' ? 'debug' : lvl](MODULE_NAME, msg),
+  });
+  // Wallet changes stay on this PC (Spending tab); amounts are never logged.
+  const wallet = initWalletHistory(app.getPath('userData'));
+  service.on('status', (status: string) => {
+    if (status === 'streaming') wallet.markReading();
+  });
+  service.on('event', (e: TelemetryEvent) => {
+    if (e.type === 'balance_changed' && typeof e.data?.delta === 'number') wallet.add(e.data.delta, e.at);
   });
   service.on('status', (status: string, prev: string) => {
     logger.info(MODULE_NAME, `Telemetry status ${prev} → ${status}`);

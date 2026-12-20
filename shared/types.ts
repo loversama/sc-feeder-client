@@ -18,7 +18,8 @@ export type GameEventType =
   | 'voip_channel'       // Player joined/left ship VOIP channel
   | 'respawn'            // Player respawned (AttachmentReceived body)
   | 'session_event'      // Login / logout / quit
-  | 'shop_transaction'   // Shop buy / rental confirmed by RmShopFlowResponse Success (SC 4.10)
+  | 'shop_transaction'   // Shop buy / rental confirmed by RmShopFlowResponse Success (SC 4.10); cargo buy / sell (commodity: true, unconfirmed)
+  | 'funds_transfer'     // aUEC sent to another player ("You sent <player>:" notification)
   | 'status_effect'      // Own status effect started (Dehydrated / Starved ...)
   | 'reward_earned'      // "You've Earned: <reward>" notification
   | 'emergency_services' // "Local Emergency Services Are En Route" (after own death)
@@ -51,6 +52,7 @@ export const EVENT_VISIBILITY_MAP: Record<GameEventType, EventVisibility> = {
   respawn: 'public',
   session_event: 'private',
   shop_transaction: 'private',
+  funds_transfer: 'private',
   status_effect: 'private',
   reward_earned: 'private',
   emergency_services: 'private',

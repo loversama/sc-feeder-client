@@ -204,6 +204,7 @@ export class TelemetryState {
   #lastLeaveSeatAt = 0;
   #lastDamageAt = 0;
   #downedAt = 0;
+  #lastBalance: number | null = null;
   /** When the character last died: a DOWNED after it is the same death (the game sends DEAD + DOWNED in one frame). */
   #deadAt = 0;
   #lastHealth: number | null = null;
@@ -231,6 +232,7 @@ export class TelemetryState {
     this.#lastGameEventAt.clear();
     this.#lastLeaveSeatAt = this.#lastDamageAt = this.#downedAt = this.#deadAt = 0;
     this.#lastHealth = null;
+    this.#lastBalance = null;
     this.#shieldPowerSeen = false;
     this.#landedReported = null;
     this.#landedPending = null;
@@ -410,7 +412,8 @@ export class TelemetryState {
       hunger: actor ? pct(vitals.hunger) : null,
       thirst: actor ? pct(vitals.thirst) : null,
       breathable: bool(env.breathable_atmosphere),
-      balance: astate.uec_balance != null ? String(astate.uec_balance) : '0',
+      // '' = not in this frame (unknown): never read as an empty wallet, or a dropped field looks like income.
+      balance: actor && astate.uec_balance != null && Number.isFinite(Number(astate.uec_balance)) ? String(astate.uec_balance) : '',
       hasVehicle,
       vehicleName: str(vstate.name),
       vehicleClass: str(vstate.class_name),
@@ -448,6 +451,11 @@ export class TelemetryState {
     const prev = this.#facts;
     this.#facts = cur;
     if (cur.health !== null) this.#lastHealth = cur.health;
+    // Wallet: compare real readings only. A frame without the balance keeps the last one, so a change
+    // across a gap is still counted once; a new character session starts over.
+    const prevBalance = this.#lastBalance;
+    if (!cur.hasActor) this.#lastBalance = null;
+    else if (cur.balance !== '') this.#lastBalance = num(cur.balance);
     if (!prev) {
       if (cur.hasVehicle) this.#enterVehicle(cur);
       return [];
@@ -472,8 +480,8 @@ export class TelemetryState {
       this.#low('low_hunger', prev.hunger, cur.hunger, 25, 35, (v) => push('low_hunger', 'info', `Hungry (${Math.round(v)}%)`, { hunger: Math.round(v) }));
       this.#low('low_thirst', prev.thirst, cur.thirst, 25, 35, (v) => push('low_thirst', 'info', `Thirsty (${Math.round(v)}%)`, { thirst: Math.round(v) }));
       if (cur.breathable !== prev.breathable) push('atmosphere_changed', 'info', cur.breathable ? 'Breathable atmosphere' : 'Non-breathable atmosphere', { breathable: cur.breathable });
-      if (cur.balance !== prev.balance) {
-        const delta = num(cur.balance) - num(prev.balance);
+      if (cur.balance !== '' && prevBalance !== null && num(cur.balance) !== prevBalance) {
+        const delta = num(cur.balance) - prevBalance;
         push('balance_changed', 'info', `aUEC ${delta >= 0 ? '+' : ''}${delta.toLocaleString('en-US')}`, { delta, localOnly: true });
       }
     }
