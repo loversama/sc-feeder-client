@@ -208,7 +208,12 @@ await until('pop-out', async () => (await targets()).some((p) => /map-window\.ht
 await sleep(10_000);
 await on(MAIN, `window.voidlogMainView.open('telemetry')`);
 await sleep(4000);
-await scene('E. Map pop-out open, main window on Telemetry');
+console.log(`  focus: ${await focusWindow('map-window.html')}`);
+await sleep(1500);
+await scene('E. Map pop-out open and focused, main window on Telemetry');
+console.log(`  focus: ${await focusWindow('index.html')}`);
+await sleep(1500);
+await scene('E2. Map pop-out open, another window focused (the game in front)');
 
 await on(/map-window\.html/, `window.close()`);
 await on(MAIN, `window.close()`);
