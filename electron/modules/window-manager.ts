@@ -271,7 +271,7 @@ class WindowManager {
                 logger.info(MODULE_NAME, '[WindowManager CookieDebug] Successfully set access token cookie');
             }
 
-            // No refresh_token cookie: the app alone holds and renews the login (main-view.ts, refresh-cookies.ts).
+            // The app alone holds its refresh token: no page or cookie ever gets it (login-keeper.ts).
 
             if (tokens.user) {
                 logger.info(MODULE_NAME, '[WindowManager CookieDebug] Setting user data cookie');
@@ -325,7 +325,7 @@ class WindowManager {
                 logger.info(MODULE_NAME, '[WindowManager BaseWindowCookieDebug] Successfully set access token cookie');
             }
 
-            // No refresh_token cookie: the app alone holds and renews the login (main-view.ts, refresh-cookies.ts).
+            // The app alone holds its refresh token: no page or cookie ever gets it (login-keeper.ts).
 
             if (tokens.user) {
                 logger.info(MODULE_NAME, '[WindowManager BaseWindowCookieDebug] Setting user data cookie');
@@ -410,7 +410,7 @@ class WindowManager {
                         logger.info(MODULE_NAME, 'DOM ready, sending auth tokens via IPC');
                         externalWindow.webContents.send('auth-tokens-updated', {
                             accessToken: currentTokens.accessToken,
-                            refreshToken: currentTokens.refreshToken,
+                            refreshToken: null,
                             user: currentTokens.user
                         });
                     });
@@ -2272,7 +2272,7 @@ export async function sendAuthTokensToWebContentBaseWindow(tokens: AuthTokens | 
             // Send tokens via IPC
             webContentView.webContents.send('auth-tokens-updated', {
                 accessToken: tokens?.accessToken || null,
-                refreshToken: tokens?.refreshToken || null,
+                refreshToken: null,
                 user: tokens?.user || null
             });
             

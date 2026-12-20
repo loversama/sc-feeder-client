@@ -44,22 +44,25 @@ export function toggleOrg(unticked: string[], tag: string, on: boolean): string[
 const onlineCount = (members: { status: string }[]) => members.filter((m) => m.status !== 'offline').length;
 
 /**
- * Sections as drawn: a member who is in several shown orgs appears once, in the first section. Member ids
- * differ per room, so the match uses the server's viewer-scoped `vids` (no vid = never merged).
- * `online` is the org's real online total; `shownOnline` counts the members left in that section.
+ * Sections as drawn: a member who is in several shown orgs appears once, in the first section. The player
+ * (each section's `selfId`) is the exception: listed in every shown org they belong to, marked as you.
+ * Member ids differ per room, so the match uses the server's viewer-scoped `vids` (no vid = never merged).
+ * `online` is the org's real online total; `shownOnline` counts the OTHER members left in that section.
  */
 export function mergeSections(sections: OverlaySectionState[]): Array<OverlaySectionState & { online: number; shownOnline: number }> {
   const seen = new Set<string>();
   return sections.map((s) => {
     if (!s.roster) return { ...s, online: 0, shownOnline: 0 };
     const members = s.roster.members.filter((m) => {
+      if (s.selfId && m.userId === s.selfId) return true; // the player: in every shown org, marked as you
       const vid = s.vids?.[m.userId];
       if (!vid) return true;
       if (seen.has(vid)) return false;
       seen.add(vid);
       return true;
     });
-    return { ...s, roster: { ...s.roster, members }, online: onlineCount(s.roster.members), shownOnline: onlineCount(members) };
+    const others = members.filter((m) => !s.selfId || m.userId !== s.selfId);
+    return { ...s, roster: { ...s.roster, members }, online: onlineCount(s.roster.members), shownOnline: onlineCount(others) };
   });
 }
 

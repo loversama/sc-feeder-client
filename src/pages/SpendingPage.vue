@@ -86,6 +86,7 @@ const when = (iso: string) => {
         Income is read from your wallet in the game's telemetry, which this PC has not received yet. Until then only spending is shown.
         Switch on "Read game telemetry" in Settings, Telemetry &amp; Overlay.
       </p>
+      <p class="note scope">Totals on this PC: what this app read from your Game.log and wallet here. They can differ from the spending shown on voidlog.gg or shared with your org, which counts shop purchases only.</p>
       <div class="tiles">
         <div v-for="t in tiles" :key="t.label" class="tile" data-test="tile">
           <span class="label">{{ t.label }}</span>
@@ -104,7 +105,7 @@ const when = (iso: string) => {
 
       <section v-if="activeLately" class="panel">
         <div class="chart-head">
-          <h3>Per day, last 14 days</h3>
+          <h3>Per day, last 14 days (this PC)</h3>
           <span class="legend"><i class="sw in" /> In <i class="sw out" /> Out</span>
         </div>
         <div class="chart" role="img" :aria-label="`Money in and out per day. Highest: ${uec(max)} UEC.`" @mouseleave="hovered = null">
@@ -153,7 +154,7 @@ const when = (iso: string) => {
       <p class="note">
         Spending is counted from your Game.log, income from the wallet balance in the game's telemetry. Amounts marked "from balance" are exact wallet changes matched to the contract or claim seconds before them.
         <template v-if="hasEstimates">Cargo trades the game did not confirm are estimates and are not counted.</template>
-        Only you can see this, unless you share spending in Settings.
+        Income stays on this PC and is never uploaded. Only you can see your spending, unless you share it in Settings; what is shared is shop purchases only.
       </p>
     </template>
   </div>

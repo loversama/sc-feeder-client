@@ -352,7 +352,7 @@ export class WebContentsViewManager {
                 );
             }
 
-            // No refresh_token cookie: the app alone holds and renews the login (main-view.ts, refresh-cookies.ts).
+            // The app alone holds its refresh token: no page or cookie ever gets it (login-keeper.ts).
 
             if (currentTokens.user) {
                 cookiePromises.push(
@@ -495,7 +495,7 @@ export class WebContentsViewManager {
             // Direct IPC send - much simpler than webview guest chain
             this.webContentView.webContents.send('auth-data-updated', {
                 accessToken: currentTokens?.accessToken || null,
-                refreshToken: currentTokens?.refreshToken || null,
+                refreshToken: null,
                 user: currentTokens?.user || null,
                 isAuthenticated: !!currentTokens?.accessToken
             });

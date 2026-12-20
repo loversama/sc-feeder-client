@@ -154,7 +154,7 @@ export class WebContentsViewAuth {
                 if (currentTokens && pageMayHaveSignIn(webContentsView.webContents)) {
                     webContentsView.webContents.send('auth-tokens-updated', {
                         accessToken: currentTokens.accessToken,
-                        refreshToken: currentTokens.refreshToken,
+                        refreshToken: null,
                         user: currentTokens.user
                     });
                 } else {
@@ -207,7 +207,7 @@ export class WebContentsViewAuth {
                 );
             }
 
-            // No refresh_token cookie: the app alone holds and renews the login (main-view.ts, refresh-cookies.ts).
+            // The app alone holds its refresh token: no page or cookie ever gets it (login-keeper.ts).
 
             if (tokens.user) {
                 cookiePromises.push(
