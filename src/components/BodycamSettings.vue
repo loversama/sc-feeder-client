@@ -153,7 +153,7 @@ onUnmounted(() => {
       </SettingRow>
       <div v-if="settings.allowLive" class="bc-line">
         <span class="bc-dot" :class="info?.live?.state === 'live' ? 'live' : ''" />
-        <span>{{ info?.live?.state === 'live' ? `LIVE - being watched by ${info.live.viewers}` : info?.live?.detail ? `Not live: ${info.live.detail}` : 'Not live: nobody is watching' }}</span>
+        <span>{{ info?.live?.state === 'live' ? `LIVE - being watched by ${info.live.viewers}` : info?.live?.detail && info.live.detail !== info?.status?.detail ? `Not live: ${info.live.detail}` : info?.status?.state === 'unavailable' ? 'Not live' : 'Not live: nobody is watching' }}</span>
       </div>
       <div class="s-inset bc-line">
         <span class="bc-dot" :class="info?.status.state === 'sharing' ? 'on' : ''" />
