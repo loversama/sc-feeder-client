@@ -234,3 +234,21 @@ test('spending: a purchase Game.log knows is that purchase, also when telemetry 
   assert.equal(s.all, 700);
   assert.deepEqual(s.ledger.map((e) => e.kind), ['shop']);
 });
+
+test('timeline: a possible ship service can be answered, the answer shows and survives rebuilding the view; never folded away', async () => {
+  const { eventView, foldEvents } = await import('../../shared/telemetry/live-model');
+  const ev = (id: string, answer?: string) => ({ id: `tm_${id}`, type: 'ship_service_possible', at: '2026-12-01T12:00:00.000Z', summary: 'Possible ship service: TEST Ship', userId: 'me', data: { localOnly: true, serviceId: id, ...(answer ? { answer } : {}) } });
+  assert.deepEqual(eventView(ev('v1') as any).service, { id: 'v1' });
+  assert.deepEqual(eventView(ev('v1', 'yes') as any).service, { id: 'v1', answer: 'yes' });
+  assert.equal(eventView({ ...ev('v1'), type: 'ship_serviced' } as any).service, undefined, 'only the possible ones ask');
+  assert.equal(foldEvents([ev('v1'), ev('v2')].map((e) => eventView(e as any))).length, 2);
+  // the service notes the answer on its own record, which the page sends again
+  const s = new TelemetryService({});
+  s.recentEvents.push(ev('v1') as any, ev('v2') as any);
+  let told = 0;
+  s.on('service-answered', () => told++);
+  s.answerService('v1', 'no');
+  assert.deepEqual(s.recentEvents.map((e) => e.data?.answer), ['no', undefined]);
+  s.answerService('v1', null);
+  assert.deepEqual([s.recentEvents[0].data?.answer, told], [undefined, 2]);
+});

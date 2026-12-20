@@ -20,6 +20,9 @@ const shown = computed(() =>
   )),
 );
 const LEVEL = { info: '', warn: 'Caution', alert: 'Alert' } as const;
+/** A possible ship service: his one-click answer (stored on this PC; Spending follows it). */
+const answer = (id: string, a: 'yes' | 'no' | null) => window.voidlogTelemetry?.answerService?.(id, a).catch(() => false);
+const ANSWERED = { yes: 'Counted as ship services.', no: 'Not ship services.' } as const;
 </script>
 
 <template>
@@ -30,7 +33,7 @@ const LEVEL = { info: '', warn: 'Caution', alert: 'Alert' } as const;
       </div>
       <ol v-if="shown.length" class="list">
         <li v-for="e in shown" :key="e.key" :class="e.severity">
-          <time :title="clockTime(e.at)">{{ clockTime(e.at) }}</time><span class="tg">{{ e.tag }}</span><span class="tx">{{ e.text }}<b v-if="e.times > 1">×{{ e.times }}</b></span><span class="ag">{{ LEVEL[e.severity] || agoText(now, e.at) }}</span>
+          <time :title="clockTime(e.at)">{{ clockTime(e.at) }}</time><span class="tg">{{ e.tag }}</span><span class="tx">{{ e.text }}<b v-if="e.times > 1">×{{ e.times }}</b><span v-if="e.service" class="svc"><template v-if="e.service.answer">{{ ANSWERED[e.service.answer] }} <button type="button" @click="answer(e.service.id, null)">Undo</button></template><template v-else>Ship services? <button type="button" @click="answer(e.service.id, 'yes')">Yes, it was</button><button type="button" @click="answer(e.service.id, 'no')">No</button></template></span></span><span class="ag">{{ LEVEL[e.severity] || agoText(now, e.at) }}</span>
         </li>
       </ol>
       <p v-else class="tl-empty">{{ views.length ? 'Nothing in this filter.' : 'Nothing has happened yet.' }}</p>
@@ -50,6 +53,9 @@ time, .ag { color: var(--tl-faint); font-size: 11.5px; white-space: nowrap; }
 .tg { font-weight: 700; font-size: 12px; color: var(--tl-acc-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tx { min-width: 0; overflow-wrap: anywhere; }
 .tx b { margin-left: 6px; font-weight: 700; color: var(--tl-dim); }
+.svc { display: block; margin-top: 2px; font-size: 11.5px; color: var(--tl-dim); }
+.svc button { margin-left: 6px; padding: 0; background: none; color: var(--tl-acc-hi); font-size: 11.5px; font-weight: 600; cursor: pointer; }
+.svc button:hover { text-decoration: underline; }
 li.warn .tg, li.warn .ag { color: var(--tl-warn); }
 li.alert .tg, li.alert .ag { color: var(--tl-bad); }
 li.alert { background: color-mix(in srgb, var(--tl-bad) 8%, transparent); }

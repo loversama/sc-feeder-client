@@ -47,7 +47,7 @@ import * as LogWatcher from './log-watcher.ts'; // Added .ts
 import * as RsiScraper from './rsi-scraper.ts'; // Added .ts
 import * as CsvLogger from './csv-logger.ts'; // Added .ts
 import { exportSpendingCsv, getSpending } from './spending';
-import { getWalletHistory } from './wallet-history';
+import { answerShipService } from './telemetry/telemetry-manager';
 import { getSharing, setSharing, stopSharing } from './sharing';
 import { registerUpdateStatus, installUpdateNow } from './update-status';
 import { getOrInitializeEventStore } from './event-store-manager';
@@ -175,7 +175,7 @@ export function registerIpcHandlers() {
 
     ipcMain.handle('answer-ship-service', (_event, id: unknown, answer: unknown) => {
         const a = answer === 'yes' || answer === 'no' ? answer : null;
-        return typeof id === 'string' && id.length <= 64 ? (getWalletHistory()?.answerService(id, a) ?? false) : false;
+        return typeof id === 'string' && id.length <= 64 ? answerShipService(id, a) : false;
     });
 
     ipcMain.handle('export-spending-csv', async (event, period) => {

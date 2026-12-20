@@ -390,6 +390,16 @@ export class TelemetryService extends EventEmitter {
    * A visit to ship services ended. The event says what went up and never an amount: that goes out through
    * 'ship-service' to the wallet history on this PC only. A possible one (nothing visible rose) is local as a whole.
    */
+  /** His answer on a possible ship service: noted on its event (the Timeline shows it); 'service-answered' tells the page. */
+  answerService(id: string, answer: 'yes' | 'no' | null): void {
+    for (const e of this.recentEvents) {
+      if (e.type !== 'ship_service_possible' || e.data?.serviceId !== id) continue;
+      if (answer) e.data.answer = answer;
+      else delete e.data!.answer;
+    }
+    this.emit('service-answered', id);
+  }
+
   #serviceDone(s: ShipService | null): void {
     if (!s) return;
     const payments = s.payments.filter((p) => !this.#opts.paymentExplained(p.amount, p.at));
@@ -397,7 +407,7 @@ export class TelemetryService extends EventEmitter {
     const sure = Object.keys(s.rose).length > 0;
     const name = vehicleLabel(s.ship.name, s.ship.className);
     const summary = sure ? `${serviceTitle(s.rose)}: ${serviceChanges(s.rose)}` : `Possible ship service: ${name}`;
-    this.#recordEvent(this.state.makeEvent(sure ? 'ship_serviced' : 'ship_service_possible', Date.parse(s.at), summary, sure ? { rose: s.rose } : { localOnly: true }, vehicleRef(s.ship.name, s.ship.className)));
+    this.#recordEvent(this.state.makeEvent(sure ? 'ship_serviced' : 'ship_service_possible', Date.parse(s.at), summary, sure ? { rose: s.rose } : { localOnly: true, serviceId: s.at }, vehicleRef(s.ship.name, s.ship.className)));
     this.emit('ship-service', { ...s, payments });
   }
 

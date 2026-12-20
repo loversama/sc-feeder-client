@@ -496,7 +496,11 @@ const roleOrMode = (e: BoardEvent): string | undefined => {
   if (e.type === 'master_mode_changed' && to) return `Switched to ${MODE_SHORT[to] ?? to}`;
   return undefined;
 };
-export type EventView = { key: string; type: string; kind: EventKind; tag: string; text: string; at: string; severity: 'info' | 'warn' | 'alert'; user: string };
+export type EventView = {
+  key: string; type: string; kind: EventKind; tag: string; text: string; at: string; severity: 'info' | 'warn' | 'alert'; user: string;
+  /** A possible ship service he can answer (own events only). */
+  service?: { id: string; answer?: 'yes' | 'no' };
+};
 export const eventView = (e: BoardEvent): EventView => ({
   key: `${e.userId}:${e.id}:${e.at}`,
   type: e.type,
@@ -506,6 +510,9 @@ export const eventView = (e: BoardEvent): EventView => ({
   at: e.at,
   severity: e.severity === 'alert' ? 'alert' : e.severity === 'warn' ? 'warn' : 'info',
   user: e.username ?? '',
+  ...(e.type === 'ship_service_possible' && typeof e.data?.serviceId === 'string'
+    ? { service: { id: e.data.serviceId, ...(e.data.answer === 'yes' || e.data.answer === 'no' ? { answer: e.data.answer } : {}) } }
+    : {}),
 });
 /**
  * Back-and-forth state that means little one change at a time: hopping on a pad (take-off / landing a few seconds
@@ -525,7 +532,7 @@ export function foldEvents(views: EventView[]): Array<EventView & { times: numbe
   for (const v of views) {
     const last = out[out.length - 1];
     const tl = last && TOGGLES[last.type], tv = TOGGLES[v.type];
-    if (last && last.type === v.type && last.text === v.text && !(tv && last.times > 1 && last.toggleAt)) last.times++;
+    if (last && last.type === v.type && last.text === v.text && !v.service && !(tv && last.times > 1 && last.toggleAt)) last.times++;
     else if (last && tl && tv && tl.group === tv.group && last.user === v.user && Date.parse(last.toggleAt ?? last.at) - Date.parse(v.at) <= tv.gapMs) {
       // Folded: keep the newest change's time, wording from the newest state; count every change.
       if (last.times === 1 && !last.toggleAt) Object.assign(last, { tag: tl.tag, text: tl.text(last) });
