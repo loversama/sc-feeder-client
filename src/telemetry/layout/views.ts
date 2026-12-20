@@ -4,13 +4,17 @@
  */
 import { parseLayout, type LayoutItem, type SizeClass } from './grid';
 
-export type ViewId = 'pilot' | 'crew' | 'foot' | 'minimal' | 'log' | 'cams';
+export type ViewId = 'pilot' | 'crew' | 'foot' | 'minimal' | 'log' | 'org' | 'party' | 'cams';
+/** About other people: shown without your own game running. */
+export const PEOPLE_VIEWS: ReadonlySet<ViewId> = new Set<ViewId>(['org', 'party', 'cams']);
 export const VIEWS: Record<ViewId, { label: string; hint: string; icon: string }> = {
   pilot: { label: 'Pilot', hint: 'Flight, shields, fuel and weapons', icon: 'ship' },
   crew: { label: 'Crew', hint: 'Ship state for everyone not flying', icon: 'user' },
   foot: { label: 'On foot', hint: 'Vitals and surroundings', icon: 'pulse' },
   minimal: { label: 'Minimal', hint: 'The dial, speed and vitals', icon: 'target' },
   log: { label: 'Log', hint: 'Timeline, trends and session counts', icon: 'list' },
+  org: { label: 'Org', hint: 'Org mates who are live and share their telemetry', icon: 'org' },
+  party: { label: 'Party', hint: 'The members of your party, live', icon: 'party' },
   cams: { label: 'Cams', hint: "Body cams: your org mates' shared cameras, live on a click", icon: 'cam' },
 };
 export const VIEW_IDS = Object.keys(VIEWS) as ViewId[];
@@ -18,10 +22,14 @@ export const VIEW_IDS = Object.keys(VIEWS) as ViewId[];
 export const LEGEND: Record<string, string> = {
   S: 'ship', H: 'hull', F: 'flight', U: 'fuel', Y: 'systems', P: 'power', A: 'assists', W: 'weapons',
   C: 'cabin', V: 'vitals', E: 'environment', T: 'timeline', R: 'trends', N: 'session',
-  Q: 'quantum', L: 'location', K: 'contract', O: 'status', B: 'bodycams',
+  Q: 'quantum', L: 'location', K: 'contract', O: 'status', B: 'bodycams', G: 'org', Z: 'party',
 };
 
 const r = (line: string, n: number) => Array<string>(n).fill(line);
+/** One widget over the whole page. */
+const whole = (c: string): Record<SizeClass, string[]> => ({
+  narrow: r(c.repeat(6), 14), small: r(c.repeat(12), 11), medium: r(c.repeat(12), 9), large: r(c.repeat(16), 9), tall: r(c.repeat(12), 16), tower: r(c.repeat(12), 19), ultra: r(c.repeat(24), 8),
+});
 
 /** Without the 5.0.205 fields: another player's page, or an older game. */
 const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
@@ -70,16 +78,10 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
     tower: [...r('NNNNNNNNNNNN', 2), ...r('RRRRRRRRRRRR', 3), ...r('TTTTTTTTTTTT', 11)],
     ultra: [...r('TTTTTTTTTTNNNNNNRRRRRRRR', 8)],
   },
-  // The whole page: body cams do not need your own game running (see TelemetryPage: shown in standby too).
-  cams: {
-    narrow: r('BBBBBB', 14),
-    small: r('BBBBBBBBBBBB', 11),
-    medium: r('BBBBBBBBBBBB', 9),
-    large: r('BBBBBBBBBBBBBBBB', 9),
-    tall: r('BBBBBBBBBBBB', 16),
-    tower: r('BBBBBBBBBBBB', 19),
-    ultra: r('BBBBBBBBBBBBBBBBBBBBBBBB', 8),
-  },
+  // The whole page: other people do not need your own game running (see TelemetryPage: shown in standby too).
+  org: whole('G'),
+  party: whole('Z'),
+  cams: whole('B'),
 };
 
 /** With them. A view left out here looks the same either way. */

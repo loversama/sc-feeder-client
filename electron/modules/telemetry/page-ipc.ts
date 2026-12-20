@@ -24,6 +24,7 @@ import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
 import type { KillEvent } from '../../../shared/types';
 import { createPageApi } from './page-api';
 import { TelemetryPeople } from './page-people';
+import { TelemetryRoster } from './page-roster';
 import { BodycamWall } from './page-bodycams';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
@@ -38,6 +39,8 @@ let feed: TelemetryPageFeed | null = null;
 const logMoments = new LogMoments();
 let logAttached = false;
 let people: TelemetryPeople | null = null;
+/** Org and Party views (only while a page shows one). */
+let roster: TelemetryRoster | null = null;
 /** Body-cam stills and live view for the page's Body cams widget (only while a page shows it). */
 let cams: BodycamWall | null = null;
 let popout: BrowserWindow | null = null;
@@ -128,6 +131,14 @@ function getPeople(): TelemetryPeople {
   }));
 }
 
+function getRoster(): TelemetryRoster {
+  return (roster ??= new TelemetryRoster({
+    isSignedIn: () => getAuthStatus().isAuthenticated,
+    selfId: () => getAuthStatus().userId,
+    get: pageApi.get,
+  }));
+}
+
 function getCams(): BodycamWall {
   return (cams ??= new BodycamWall({
     isSignedIn: () => getAuthStatus().isAuthenticated,
@@ -193,6 +204,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
     const drop = () => {
       feed?.unsubscribe(id);
       people?.unwatch(id);
+      roster?.hide(id);
       cams?.hide(id);
       listening.delete(id);
       if (!feed?.running) unwatchGame('telemetry-page');
@@ -255,6 +267,7 @@ export function registerTelemetryPageIpc(): void {
     account = now;
     if (first) return;
     people?.reset();
+    roster?.reset();
     cams?.reset();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
@@ -269,6 +282,14 @@ export function registerTelemetryPageIpc(): void {
     noteShowing(key, person ? { ...rest, userId: person.userId, org: person.org, username: person.username } : rest);
     if (!person) return getPeople().unwatch(id);
     getPeople().watch(id, person, (f) => !wc.isDestroyed() && wc.send('telemetry-page:person', f));
+  });
+
+  // Org / Party view: who is live, only while a page shows it.
+  ipcMain.on('telemetry-page:roster', (e, kind: unknown, tag: unknown) => {
+    if (!trusted(e)) return;
+    const wc = e.sender;
+    if (kind !== 'org' && kind !== 'party') return roster?.hide(wc.id);
+    getRoster().show(wire(e), kind, typeof tag === 'string' ? tag.slice(0, 32) : '', (r) => !wc.isDestroyed() && wc.send('telemetry-page:roster', r));
   });
 
   // Body cams widget: stills only while a page shows it; live only while that page watches someone.

@@ -61,7 +61,7 @@ const info = computed<Info>(() => {
     case 'person-offline':
       return { title: 'VOIDLOG.GG does not answer', text: `${name}'s telemetry comes from the website. Trying again every few seconds.`, action: back };
     case 'person-error':
-      return { title: 'VOIDLOG.GG answered with an error', text: `${name}'s telemetry could not be read${personStatus.value ? ` (error ${personStatus.value})` : ''}. Trying again every few seconds.`, action: back };
+      return { title: 'VOIDLOG.GG answered with an error', text: `${name}'s telemetry could not be read${(personStatus.value ?? 0) >= 400 ? ` (error ${personStatus.value})` : ''}. Trying again every few seconds.`, action: back };
     default:
       return { title: '', text: '' };
   }

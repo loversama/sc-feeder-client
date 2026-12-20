@@ -124,7 +124,7 @@ const EMPTY: Record<string, string> = {
 const empty = computed(() => {
   const w = wall.value;
   if (!w) return EMPTY.loading;
-  if (w.status === 'server-error') return `VOIDLOG.GG answered with an error${w.httpStatus ? ` (${w.httpStatus})` : ''}. Trying again every few seconds.`;
+  if (w.status === 'server-error') return `VOIDLOG.GG answered with an error${(w.httpStatus ?? 0) >= 400 ? ` (${w.httpStatus})` : ''}. Trying again every few seconds.`;
   if (w.status !== 'ready') return EMPTY[w.status] ?? EMPTY.loading;
   return w.people.length ? '' : 'Nobody in your orgs is sharing their camera with you right now.';
 });

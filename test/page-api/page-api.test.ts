@@ -19,6 +19,7 @@ const routes: Record<string, () => unknown> = {
   '/api/telemetry/bodycam/status': () => ({ enabled: true }),
   '/api/telemetry/bodycam/org/WING': () => ({ tag: 'WING', frames: [{ userId: 'u-ava', username: 'Ava_Test', ageMs: 500, allowLive: true }] }),
   '/api/telemetry/bodycam/org/WING/u-ava/frame': () => JPEG,
+  '/api/overlay/party/me': () => ({ selfId: 'x-me', party: { id: 'p1', name: 'Test party', selfId: 'x-me' }, roster: { members: [{ userId: 'x-me', name: 'Me_Test', status: 'foot' }, { userId: 'x-cy', name: 'Cy_Test', status: 'foot', health: 80, o2: 90, shipKey: null }], ships: [] } }),
   '/api/telemetry/board/org/WING': () => ({ players: [{ userId: 'u-ava', username: 'Ava_Test', clientId: '', snapshot: {}, capturedAt: iso(), receivedAt: iso() }], timeline: [] }),
 };
 const server = http.createServer((req, res) => {
@@ -92,6 +93,18 @@ test('an HTTP error is not "no connection": its own status with the code, for bo
   await call('telemetry-page:watch', { userId: 'u-ava', org: 'WING', username: 'Ava_Test' });
   const f = await until('person frame', () => sent.find(([c]) => c === 'telemetry-page:person')?.[1]);
   assert.deepEqual([f.ok, f.reason, f.status], [false, 'server-error', 503]);
+});
+
+const roster = (...a: unknown[]) => listeners.get('telemetry-page:roster')!.forEach((f: any) => f(event, ...a));
+test('Org and Party views: asked under /api only while shown', async () => {
+  for (const [kind, name] of [['org', 'Ava_Test'], ['party', 'Cy_Test']] as const) {
+    sent.length = 0;
+    roster(kind, '');
+    const r = await until(kind, () => sent.filter(([c]) => c === 'telemetry-page:roster').map(([, x]) => x).find((x) => x.status !== 'loading'));
+    assert.deepEqual([r.kind, r.status, r.people.map((p: any) => p.name)], [kind, 'ready', [name]]);
+    roster(null, '');
+  }
+  assert.deepEqual(seen, ['/api/overlay/my-orgs', '/api/telemetry/board/org/WING', '/api/overlay/party/me']);
 });
 
 test('failures are logged once per change, with status and route only', async () => {

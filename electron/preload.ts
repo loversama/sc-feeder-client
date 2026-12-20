@@ -742,6 +742,13 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
     ipcRenderer.on('telemetry-page:person', l);
     return () => ipcRenderer.removeListener('telemetry-page:person', l);
   },
+  /** Org / Party view: shown (which, and which org) or hidden (null). Asked for only while shown. */
+  roster: (kind: 'org' | 'party' | null, tag: string) => ipcRenderer.send('telemetry-page:roster', kind, String(tag ?? '')),
+  onRoster: (cb: (r: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, r: unknown) => cb(r);
+    ipcRenderer.on('telemetry-page:roster', l);
+    return () => ipcRenderer.removeListener('telemetry-page:roster', l);
+  },
   /** Body cams widget: shown / hidden (stills are only fetched while shown). */
   cams: (visible: boolean) => ipcRenderer.send('telemetry-page:cams', visible === true),
   onCams: (cb: (w: unknown) => void) => {
