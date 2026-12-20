@@ -90,6 +90,15 @@ test('TelemetryState: partial frames keep other sections; absent fields are defa
   assert.equal(s.section('actor', 4500), undefined, 'actor stale after 3 s');
 });
 
+test('TelemetryState: a crew role change says it plainly, not as game constants', () => {
+  const s = new TelemetryState();
+  s.applyFrame({ actor: { state: { crew_role: 'ACTOR_CREW_ROLE_UNSPECIFIED' } } }, 100);
+  const ev = s.applyFrame({ actor: { state: { crew_role: 'ACTOR_CREW_ROLE_PILOT' } } }, 200).find((e) => e.type === 'crew_role_changed');
+  assert.ok(ev);
+  assert.equal(ev!.summary, 'Now the pilot');
+  assert.deepEqual([ev!.data?.from, ev!.data?.to], ['UNSPECIFIED', 'PILOT']);
+});
+
 test('TelemetryState: derives vehicle, gear, oxygen, shield, balance events', () => {
   const s = new TelemetryState();
   s.applyFrame(actorFrame(), 0);
