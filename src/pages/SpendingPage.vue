@@ -100,7 +100,7 @@ const when = (iso: string) => {
           </span>
         </div>
       </div>
-      <p v-if="tracking" class="note">Income is known from {{ sinceText }}, when this PC first read your wallet; net counts from then. In and Out cover the whole period.</p>
+      <p v-if="tracking" class="note">Income is known from {{ sinceText }}, when this PC first read your wallet, and only while the game's telemetry was on; net counts from then. In and Out cover the whole period.</p>
 
       <section v-if="activeLately" class="panel">
         <div class="chart-head">
