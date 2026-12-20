@@ -56,7 +56,34 @@ const trdrSection = { source: { scope: 'org' as const, id: 'TRDR', label: '[TRDR
 voidSection.vids = voidVids;
 const mineSection = { source: { scope: 'org' as const, id: 'MINE', label: '[MINE] Deep Core Mining' }, roster: status === 'live' ? mine : null, layout: null, selfId: null, vids: {} };
 
-const state: PartyOverlayState = party
+// ?mode=orgs: three ticked orgs with the player in each (main org VOID, then TRDR, then WING), for the
+// "main org always, other orgs only with someone online" rule. ?scene=alone|trdr|shared  ?showEmpty=1
+//   alone:  nobody else online anywhere -> only VOID, with the player
+//   trdr:   a TRDR member online -> VOID + TRDR (WING still hidden)
+//   shared: WING's only online member is also in VOID -> listed once under VOID, WING stays hidden
+const scene = q.get('scene') ?? 'alone';
+const roomOf = (id: string, label: string, list: Array<[string, string, string, 'foot' | 'ship' | 'offline']>) => ({
+  source: { scope: 'org' as const, id, label },
+  selfId: `${id}-me`,
+  layout: null,
+  vids: Object.fromEntries(list.map(([uid, , vid]) => [uid, vid])),
+  roster: {
+    scope: 'org' as const,
+    id,
+    generatedAt: previewRoster.generatedAt,
+    ships: [],
+    members: list.map(([userId, name, , st]) => ({ userId, name, status: st, health: st === 'offline' ? null : 90, o2: st === 'offline' ? null : 100, shipKey: null })),
+  } as PartyOverlayState['roster'],
+});
+const orgsSections = [
+  roomOf('VOID', '[VOID] Voidrunners', [['VOID-me', 'KitVance', 'v-me', 'foot'], ['VOID-ava', 'AvaNightjar', 'v-ava', scene === 'shared' ? 'foot' : 'offline'], ['VOID-bo', 'Bo_Kestrel', 'v-bo', 'offline']]),
+  roomOf('TRDR', '[TRDR] Night Traders', [['TRDR-me', 'KitVance', 'v-me', 'foot'], ['TRDR-mo', 'MoTrader', 'v-mo', scene === 'trdr' ? 'foot' : 'offline'], ['TRDR-sol', 'SolBarter', 'v-sol', 'offline']]),
+  roomOf('WING', '[WING] Wingmen', [['WING-me', 'KitVance', 'v-me', 'foot'], ['WING-ava', 'AvaNightjar', 'v-ava', scene === 'shared' ? 'foot' : 'offline'], ['WING-rex', 'RexHauler', 'v-rex', 'offline']]),
+];
+
+const state: PartyOverlayState = q.get('mode') === 'orgs'
+  ? { status, message, gameSinceMs, maxHeight, ...orgsSections[0], sections: orgsSections, compact, showEmptyOrgs: q.get('showEmpty') === '1' }
+  : party
   ? { status, message, gameSinceMs, source: { scope: 'party', id: 'p1', label: "Bo_Kestrel's party" }, roster: previewParty, layout: null, compact, selfId: 'u-bo' }
   : { status, message, gameSinceMs, maxHeight, ...voidSection, sections: q.get('mode') === 'big' ? [voidSection, trdrSection, mineSection] : multi ? [voidSection, trdrSection] : [voidSection], compact };
 

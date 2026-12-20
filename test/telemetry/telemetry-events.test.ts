@@ -106,6 +106,35 @@ test('downed: health disappears from the frame → player_downed (feed), never "
   assert.ok(!ev.some((e) => e.type.startsWith('game_actor_d')), 'no duplicate raw game_actor_downed/dead');
 });
 
+test('a ship crash: DEAD and DOWNED in one frame (5.0.205) is one death, never "Died" then "Downed"', () => {
+  // Sequence from a real 5.0.205 recording: both types in one frame, the pair again 49 ms later, then DOWNED twice.
+  const both = { events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DEAD' }, { type: 'GAME_EVENT_TYPE_ACTOR_DOWNED' }] } };
+  const ev = run([
+    [0, { ...actor(100), ...ship() }],
+    [1000, { ...actor(100), ...ship(), ...both }],
+    [1049, { ...actor(100), ...ship(), ...both }],
+    [1621, { ...actor(null), ...gameEvent('ACTOR_DOWNED') }],
+    [1673, { ...actor(null), ...gameEvent('ACTOR_DOWNED') }],
+    [3500, { ...actor(null), ...gameEvent('ACTOR_DOWNED') }],
+  ]);
+  assert.equal(ofType(ev, 'player_dead').length, 1);
+  assert.equal(ofType(ev, 'player_dead')[0].summary, 'Died in RSI Galaxy');
+  assert.deepEqual(ofType(ev, 'player_downed'), []);
+  assert.ok(!ev.some((e) => e.type.startsWith('game_actor_d')));
+});
+
+test('after a respawn, being downed counts again', () => {
+  const ev = run([
+    [0, actor(100)],
+    [1000, { ...actor(100), ...gameEvent('ACTOR_DEAD') }],
+    [2000, {}], [2000, 'tick'], [9000, 'tick'], // character gone (respawn screen)
+    [20000, actor(100)],
+    [30000, { ...actor(null), ...gameEvent('ACTOR_DOWNED') }],
+  ]);
+  assert.equal(ofType(ev, 'player_downed').length, 1);
+  assert.equal(ofType(ev, 'player_downed')[0].at, new Date(30000).toISOString());
+});
+
 test('low_health still fires for real readings crossing 25 %', () => {
   const ev = run([[0, actor(60)], [100, actor(20)]]);
   assert.equal(ofType(ev, 'low_health').length, 1);

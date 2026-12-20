@@ -48,7 +48,7 @@ import * as RsiScraper from './rsi-scraper.ts'; // Added .ts
 import * as CsvLogger from './csv-logger.ts'; // Added .ts
 import { getSpending } from './spending';
 import { getSharing, setSharing, stopSharing } from './sharing';
-import { registerUpdateStatus } from './update-status';
+import { registerUpdateStatus, installUpdateNow } from './update-status';
 import { getOrInitializeEventStore } from './event-store-manager';
 import { getCurrentUsername, getCurrentLocation, getLocationHistory, getLocationState, getZoneServiceState, getZoneStatistics, getCurrentZoneInfo, getZoneHistory, addZoneToHistory, isZoneSystemAvailable, clearZoneHistory } from './log-parser.ts'; // Needed for event details window and enhanced zone data - Added .ts
 import { scanLogBackups, checkLogBackupsAvailable, getBackupScanStatus, clearScannedBackupsRecord, isScanInProgress } from './log-backup-scanner.ts';
@@ -841,80 +841,11 @@ ipcMain.handle('auth:show-login', () => {
         autoUpdater.downloadUpdate();
     });
 
-    ipcMain.on('install-update', async () => {
+    ipcMain.on('install-update', () => {
         logger.info(MODULE_NAME, 'Update install requested');
-        
-        try {
-            
-            // Note: Removed unreliable downloadedUpdateHelper check
-            // The UI manages update state properly - if this IPC is called, an update is ready
-            
-            // Verify critical DLLs are present before update
-            const appDir = path.dirname(process.execPath);
-            const requiredFiles = ['ffmpeg.dll', 'libEGL.dll', 'libGLESv2.dll'];
-            const missingFiles: string[] = [];
-            
-            for (const file of requiredFiles) {
-                const filePath = path.join(appDir, file);
-                if (!fs.existsSync(filePath)) {
-                    missingFiles.push(file);
-                    logger.warn(MODULE_NAME, `Critical file missing before update: ${file} at ${filePath}`);
-                }
-            }
-            
-            if (missingFiles.length > 0) {
-                logger.warn(MODULE_NAME, `Missing DLLs detected: ${missingFiles.join(', ')}. Proceeding with update anyway.`);
-            }
-            
-            logger.info(MODULE_NAME, 'Preparing to quit and install update...');
-            
-            // Give a brief moment for any pending operations to complete
-            await new Promise(resolve => setTimeout(resolve, 500));
-            
-            // Force close all windows gracefully before installing
-            const windows = BrowserWindow.getAllWindows();
-            logger.info(MODULE_NAME, `Closing ${windows.length} windows before update installation`);
-            
-            for (const window of windows) {
-                if (!window.isDestroyed()) {
-                    window.removeAllListeners('close');
-                    window.close();
-                }
-            }
-            
-            // Wait for windows to close properly
-            await new Promise(resolve => setTimeout(resolve, 1000));
-            
-            // Install the update - electron-updater handles internal ready state
-            // First parameter: isSilent (false to show installation progress)
-            // Second parameter: isForceRunAfter (true to restart app after installation)
-            noteEnding(); // the windows closed for the update come back after it
-            logger.info(MODULE_NAME, 'Executing quitAndInstall...');
-            
-            // Add a timeout wrapper in case quitAndInstall hangs
-            const installTimeout = setTimeout(() => {
-                logger.error(MODULE_NAME, 'Installation timeout - forcing app quit');
-                app.quit();
-            }, 30000); // 30 second timeout
-            
-            try {
-                autoUpdater.quitAndInstall(false, true);
-                clearTimeout(installTimeout);
-            } catch (installError) {
-                clearTimeout(installTimeout);
-                throw installError; // Re-throw to be caught by outer catch
-            }
-            
-        } catch (error) {
-            logger.error(MODULE_NAME, 'Failed to install update:', error);
-            const mainWindow = getMainWindow();
-            if (mainWindow && !mainWindow.isDestroyed()) {
-                mainWindow.webContents.send('update-error', `Installation failed: ${error instanceof Error ? error.message : 'Unknown error'}`);
-            }
-        }
+        void installUpdateNow();
     });
 
-    // --- Update Simulation Handlers (Debug) ---
     ipcMain.on('debug:simulate-update-available', () => {
         logger.info(MODULE_NAME, 'Debug: Simulating update available');
         const mainWindow = getMainWindow();

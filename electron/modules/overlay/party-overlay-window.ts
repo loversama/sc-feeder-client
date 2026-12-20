@@ -133,7 +133,7 @@ function send(state: PartyOverlayState): void {
     // Room the panel may use (screen minus top offset), in CSS px before scaling: the renderer auto-fits to it.
     const display = pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), s.partyOverlayDisplayId);
     const maxHeight = Math.floor(partyOverlayBounds(display.bounds, s).height / s.partyOverlayScale) - 2;
-    win.webContents.send('party-overlay-state', { ...state, compact: s.partyOverlayCompact, scale: s.partyOverlayScale, maxHeight, gameSinceMs: gameSeenAt === null ? null : Date.now() - gameSeenAt });
+    win.webContents.send('party-overlay-state', { ...state, compact: s.partyOverlayCompact, showEmptyOrgs: s.partyOverlayShowEmptyOrgs, scale: s.partyOverlayScale, maxHeight, gameSinceMs: gameSeenAt === null ? null : Date.now() - gameSeenAt });
   } catch (err) {
     logger.debug(MODULE_NAME, `push failed: ${err}`);
   }

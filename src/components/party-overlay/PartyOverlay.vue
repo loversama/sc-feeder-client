@@ -4,13 +4,14 @@
  * MMO-style list: members with health bars and status; members seated in the same ship are grouped
  * under a mini ship dial (top view + shield ring). Order and expanded/collapsed come from the central
  * layout edited on the website; the only local override is "compact".
- * Org mode shows one section per selected org (the user's org order); a member in several of them is
- * listed once, in the first. Without a live roster a small status card says why.
+ * Org mode: the main org always; another ticked org only while another member of it is online (kept for a
+ * short grace after they leave), unless "Show orgs with nobody online" is on. A member in several of them
+ * is listed once, in the first. Without a live roster a small status card says why.
  */
-import { computed, nextTick, ref, watch } from 'vue';
+import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { resolveOverlay } from '../../../shared/overlay/overlay-resolve';
 import { shipLabel } from '../../../shared/overlay/overlay-format';
-import { isCollapsed, mergeSections, overlayCard, planFit, type FitPlan, type OverlaySectionState } from '../../../shared/overlay/overlay-sections';
+import { isCollapsed, overlayCard, planFit, visibleSections, type FitPlan, type OrgSeenMap, type OverlaySectionState } from '../../../shared/overlay/overlay-sections';
 import MemberRow from './MemberRow.vue';
 import type { PartyOverlayState } from './types';
 import ShipDial from './ShipDial.vue';
@@ -23,11 +24,22 @@ const rawSections = computed<OverlaySectionState[]>(() => {
   if (st.sections?.length) return st.sections;
   return st.source ? [{ source: st.source, roster: st.roster, layout: st.layout, selfId: st.selfId ?? null }] : [];
 });
-const sections = computed(() =>
-  props.state.status === 'live'
-    ? mergeSections(rawSections.value).map((s) => ({ ...s, key: `${s.source.scope}:${s.source.id}`, rows: s.roster ? resolveOverlay(s.roster, s.layout) : [] }))
-    : [],
-);
+/** When each org last had another member online (survives pushes and resubscribes: keyed by org). */
+let seen: OrgSeenMap = {};
+/** Bumped when a grace period runs out, so the section goes without waiting for new data. */
+const tick = ref(0);
+let graceTimer: ReturnType<typeof setTimeout> | null = null;
+const sections = computed(() => {
+  void tick.value;
+  if (props.state.status !== 'live') return [];
+  const now = Date.now();
+  const v = visibleSections(rawSections.value, { showEmpty: !!props.state.showEmptyOrgs, now, seen });
+  seen = v.seen;
+  if (graceTimer) clearTimeout(graceTimer);
+  graceTimer = v.nextCheckAt === null ? null : setTimeout(() => tick.value++, Math.max(0, v.nextCheckAt - now) + 50);
+  return v.sections.map((s) => ({ ...s, key: `${s.source.scope}:${s.source.id}`, rows: s.roster ? resolveOverlay(s.roster, s.layout) : [] }));
+});
+onUnmounted(() => graceTimer && clearTimeout(graceTimer));
 const card = computed(() => overlayCard({ status: props.state.status, message: props.state.message, sections: rawSections.value }, props.state.gameSinceMs ?? null));
 /** Which orgs / party a status card is about (not shown once live: the section headers say it). */
 const cardLabel = computed(() => (props.state.status === 'live' || props.state.status === 'no-source' ? null : rawSections.value.map((s) => s.source.label).join(' · ') || null));
@@ -151,6 +163,13 @@ const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n)}%`);
 }
 .sec + .sec {
   margin-top: 8px;
+  /* another org appearing (someone came online) fades in instead of popping */
+  animation: sec-in 0.6s ease-out;
+}
+@keyframes sec-in {
+  from {
+    opacity: 0;
+  }
 }
 .compact .sec + .sec {
   margin-top: 4px;

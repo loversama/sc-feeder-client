@@ -19,12 +19,18 @@ import { isGameRunning, unwatchGame, watchGame } from '../game-state';
 import { getTelemetryService, getUserCfgStatus } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
 import { TelemetryPageFeed, type FeedSource } from './page-feed';
+import { LogMoments } from './log-moments';
+import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
+import type { KillEvent } from '../../../shared/types';
 import { TelemetryPeople } from './page-people';
 import type { TelemetryPerson } from '../../../shared/telemetry/page-types';
 
 const MODULE_NAME = 'TelemetryPage';
 
 let feed: TelemetryPageFeed | null = null;
+/** The player's own Game.log moments for the page's timeline (this PC only). */
+const logMoments = new LogMoments();
+let logAttached = false;
 let people: TelemetryPeople | null = null;
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
@@ -62,12 +68,42 @@ async function refreshCfg(): Promise<void> {
   }
 }
 
+/** Follow the event store once it exists (it starts after the page feed). Cheap to call again. */
+function attachLog(): void {
+  if (logAttached) return;
+  const store = getCurrentEventStore();
+  if (!store) return;
+  logAttached = true;
+  const onRow = (e: KillEvent) => {
+    if (logMoments.add(e)) feed?.logChanged();
+  };
+  store.on('event-added', onRow);
+  store.on('event-updated', onRow);
+  void getGlobalKillEvents(200)
+    .then((rows) => {
+      let changed = false;
+      for (const e of rows) if (logMoments.add(e)) changed = true; // add() leaves out other sessions' rows
+      if (changed) feed?.logChanged();
+    })
+    .catch((err) => logger.warn(MODULE_NAME, 'Could not read the recent feed rows for the timeline', err));
+}
+
 function getFeed(): TelemetryPageFeed | null {
   const service = getTelemetryService();
   if (!service) return null;
+  attachLog();
   if (!feed) service.on('status', tellFeed);
+  const source: FeedSource = {
+    get status() { return service.status; },
+    get state() { return service.state as unknown as FeedSource['state']; },
+    get recentEvents() { return service.recentEvents; },
+    get local() { return service.local as unknown as FeedSource['local']; },
+    log: logMoments,
+    on: (event, cb) => service.on(event, cb),
+    off: (event, cb) => service.off(event, cb),
+  };
   return (feed ??= new TelemetryPageFeed({
-    source: service as unknown as FeedSource,
+    source,
     channel: () => getActiveChannelName(),
     setup: () => ({ gameRunning: isGameRunning(), cfgEnabled, error: service.status === 'passphrase_needed' ? service.lastError : null }),
   }));

@@ -459,3 +459,90 @@ test('5.0 tracker compares handles case-insensitively', () => {
   const out = t.handle(lines50('qt-trip-arrived-50.txt').find(l => /Quantum Drive Arrived/.test(l))!, '<PLAYER>').out;
   assert.equal(out[0].local!.eventData.to, 'Hub');
 });
+
+// ---- Money: cargo trades and aUEC sent (made-up values) ----
+test('cargo sale: recorded once no error came back within 30 s of later log lines, marked not confirmed', async () => {
+  await login();
+  await parse(fx('commodity-sell-50.txt'));
+  assert.equal(events().filter(e => e.eventType === 'shop_transaction').length, 0, 'held while an error could still come');
+  await parse(fx('later-line.txt'));
+  const sale = events().filter(e => e.eventType === 'shop_transaction');
+  assert.equal(sale.length, 1);
+  const d = sale[0].eventData;
+  assert.deepEqual([d.action, d.commodity, d.confirmed, d.price, d.quantity, d.currency], ['sell', true, false, 48200, 16, 'UEC']);
+  assert.equal(sale[0].timestamp, '2026-12-18T20:10:00.100Z', "the request line's time");
+});
+
+test('cargo sale: an error response (other than WaitingForPendingResult) means no sale', async () => {
+  await login();
+  await parse(fx('commodity-sell-error-50.txt') + fx('later-line.txt'));
+  assert.equal(events().filter(e => e.eventType === 'shop_transaction').length, 0);
+  // WaitingForPendingResult is not a failure
+  clearEmitted();
+  resetParserState();
+  await login();
+  await parse(fx('commodity-sell-error-50.txt').replace('CargoRemovalFailed', 'WaitingForPendingResult') + fx('later-line.txt'));
+  assert.equal(events().filter(e => e.eventType === 'shop_transaction').length, 1);
+});
+
+test('cargo buy: price and SCU (logged in cSCU), unconfirmed, not mixed up with a sale error', async () => {
+  await login();
+  await parse(fx('commodity-buy-50.txt') + fx('commodity-sell-error-50.txt') + fx('later-line.txt'));
+  const buys = events().filter(e => e.eventType === 'shop_transaction' && e.eventData?.action === 'buy');
+  assert.equal(buys.length, 1, 'the Selling error cancels the sale, not the buy');
+  assert.deepEqual([buys[0].eventData.price, buys[0].eventData.quantity, buys[0].eventData.confirmed], [31500, 16, false]);
+});
+
+test('aUEC sent to another player: amount from the body line under "You sent <player>:"', async () => {
+  await login();
+  await parse(fx('funds-sent-50.txt'));
+  const sent = events().filter(e => e.eventType === 'funds_transfer');
+  assert.equal(sent.length, 1);
+  assert.deepEqual([sent[0].eventData.amount, sent[0].eventData.to, sent[0].eventData.direction], [25000, 'Test_Friend', 'sent']);
+});
+
+test('cargo trades of another player id are not recorded', async () => {
+  await login();
+  await parse(fx('commodity-sell-50.txt').replace('playerId[200000000001]', 'playerId[200000000999]') + fx('later-line.txt'));
+  assert.equal(events().filter(e => e.eventType === 'shop_transaction').length, 0);
+});
+
+test('5.0.205 contract completion: <EndMission> + the title-only banner make one titled mission_complete', async () => {
+  await login();
+  await parse(fx('mission-end-50.txt'));
+  const done = events().filter(e => e.eventType === 'mission_complete');
+  assert.ok(done.length >= 1);
+  const ids = new Set(done.map(e => e.id));
+  assert.equal(ids.size, 1, 'one row (the banner only updates it)');
+  const last = done[done.length - 1];
+  assert.equal(last.id, 'mission_complete_11111111-2222-4333-8444-555555555555');
+  assert.equal(last.missionName, 'Sample Bounty Sweep');
+  assert.match(last.eventDescription, /^Contract Complete: Sample Bounty Sweep \(12m 30s\)$/);
+  assert.equal(last.missionDuration, 750);
+  assert.equal(last.timestamp, '2026-11-30T14:12:35.000Z', 'the time of the result, not of the banner');
+  assert.equal(last.eventData.detectionMethod, 'end_mission_5_0');
+  const bp = events().filter(e => e.eventType === 'reward_earned');
+  assert.equal(bp.length, 1);
+  assert.equal(bp[0].eventData.reward, 'Sample Rifle Battery (40 cap)');
+  assert.equal(bp[0].eventData.kind, 'blueprint');
+});
+
+test('5.0.205 contract completion: title from the banner when the contract was never seen; other players and unknown results are ignored', async () => {
+  await login();
+  await parse(fx('mission-end-untitled-50.txt'));
+  const done = events().filter(e => e.eventType === 'mission_complete');
+  assert.deepEqual(done.map(e => e.eventDescription), ['Contract Complete', 'Contract Complete: Sample Supply Raid']);
+  assert.ok(done.every(e => e.id === 'mission_complete_66666666-7777-4888-9999-aaaaaaaaaaaa'));
+  assert.ok(!events().some(e => /Some Other Banner/.test(e.eventDescription ?? '')), 'an Abandon result is not a completion');
+  assert.ok(!events().some(e => e.eventType === 'mission_failed'), 'results never seen in a real log are not guessed');
+});
+
+test('insurance claim: a successful claim is one hangar row; a failed one is none', async () => {
+  await login();
+  await parse(fx('insurance-claim-50.txt'));
+  const h = events().filter(e => e.eventType === 'hangar');
+  assert.equal(h.length, 1);
+  assert.equal(h[0].eventData.action, 'insurance_claim');
+  assert.equal(h[0].eventData.expedited, false);
+  assert.equal(h[0].timestamp, '2026-11-30T16:00:01.500Z');
+});
