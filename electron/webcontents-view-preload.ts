@@ -157,4 +157,19 @@ ipcRenderer.on('auth-data-updated', (_e, auth) => {
     keepUser(auth);
 });
 
+/*
+ * The app says when this page's window is in the background (not the focused window, or minimised), for example
+ * while the game is in front. Marked on <html data-voidlog-background> (the app's own CSS pauses CSS animations
+ * then) and told as a 'voidlog:background' event ({ detail: { background } }) for the page's own code.
+ */
+ipcRenderer.on('voidlog:background', (_e, background: unknown) => {
+    const on = background === true;
+    try {
+        document.documentElement?.toggleAttribute('data-voidlog-background', on);
+        window.dispatchEvent(new CustomEvent('voidlog:background', { detail: { background: on } }));
+    } catch (error) {
+        console.warn(`${MODULE_NAME}: Could not mark the background state:`, error);
+    }
+});
+
 console.log(`${MODULE_NAME}: ready`);

@@ -16,6 +16,7 @@ import { isMapPage, isSite, senderIsOwnPage } from './site-guard';
 import { noteShowing, shownIn, trackWindow } from './window-places';
 import { getIconPath, getPreloadPath, getWebContentWindow } from './window-manager';
 import { mapPathOrDefault } from '../../shared/map-window';
+import { BACKGROUND_CSS, tellBackgroundNow, watchBackground } from './site-background';
 
 const MODULE_NAME = 'MapWindow';
 /** Height of the window's own bar (map-window.html: drag area, keep on top, the window buttons), as the main window's. */
@@ -86,10 +87,13 @@ export function openMapWindow(path?: string): boolean {
   addSiteView(v.webContents);
   layout();
   w.on('resize', layout);
+  // On a second monitor while the game is in front: the map's animations pause (site-background.ts).
+  watchBackground(w, mapWindowContents);
 
   const wc = v.webContents;
   wc.on('dom-ready', () => {
-    void wc.insertCSS(SITE_CSS).catch(() => {});
+    void wc.insertCSS(SITE_CSS + BACKGROUND_CSS).catch(() => {});
+    tellBackgroundNow(win);
     sendAuthTo(wc);
   });
   const note = (url: string) => {
