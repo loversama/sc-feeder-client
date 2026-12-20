@@ -51,15 +51,15 @@ onUnmounted(() => clearInterval(timer));
 
 <template>
   <div v-if="state" class="gc">
-    <div v-if="state.notFound" class="s-warn gc-missing" data-test="game-not-found">
-      Star Citizen was not found in the usual places. Choose your Star Citizen folder (the one that contains LIVE, PTU, ...).
-      <el-button size="small" type="primary" :disabled="busy" @click="pickRoot">Choose your Star Citizen folder</el-button>
+    <div v-if="state.notFound" class="gc-missing" data-test="game-not-found">
+      <p class="s-warn">Star Citizen was not found in the usual places. Choose the Star Citizen folder, the one that contains LIVE, PTU, ...</p>
+      <el-button type="primary" :disabled="busy" @click="pickRoot">Choose your Star Citizen folder</el-button>
     </div>
     <div class="gc-path">
       <code class="s-inset s-mono" :title="state.mode === 'root' ? state.root : state.logPath"><bdi>{{ state.mode === 'root' ? state.root : state.logPath }}</bdi></code>
       <el-button type="primary" :disabled="busy" @click="pickRoot">Change</el-button>
     </div>
-    <p class="s-note">
+    <p v-if="!state.notFound" class="s-note">
       {{ state.mode === 'root'
         ? 'The Star Citizen folder (contains LIVE, PTU, ...). Every channel is watched; the one the game last wrote to is read and shared.'
         : 'Single Game.log mode (custom layout). Pick the Star Citizen folder to watch every channel.' }}
@@ -70,13 +70,15 @@ onUnmounted(() => clearInterval(timer));
         <div class="gc-name">{{ c.name }}<span v-if="c.active" class="gc-active">active</span></div>
         <div class="gc-when">{{ ago(c.mtimeMs) }}</div>
       </div>
-      <div v-if="!state.channels.length" class="s-warn">No channel found in this folder.</div>
+      <div v-if="!state.channels.length && !state.notFound" class="s-warn">No channel found in this folder.</div>
     </div>
   </div>
 </template>
 
 <style scoped>
 .gc > * + * { margin-top: 10px; }
+.gc-missing { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; }
+.gc-missing .s-warn { margin: 0; }
 .gc-path { display: flex; align-items: stretch; gap: 8px; }
 /* One line; a long path keeps its end (the folder name) visible. */
 .gc-path code { flex: 1; min-width: 0; display: block; line-height: 20px; padding: 6px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
