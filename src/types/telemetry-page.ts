@@ -14,6 +14,12 @@ export interface VoidlogTelemetryApi {
   people(): Promise<TelemetryPerson[]>;
   watch(person: TelemetryPerson | null): Promise<void>;
   onPerson(cb: (f: PersonFrame) => void): () => void;
+  /** Body cams widget shown / hidden: stills are only fetched while shown. */
+  cams?(visible: boolean): void;
+  onCams?(cb: (w: import('../../shared/telemetry/bodycam-types').CamWall) => void): () => void;
+  onCamLive?(cb: (l: import('../../shared/telemetry/bodycam-types').CamLive | null) => void): () => void;
+  camWatch?(userId: string): Promise<void>;
+  camUnwatch?(): Promise<void>;
   popout(): Promise<boolean>;
   popoutState(): Promise<{ open: boolean; onTop: boolean }>;
   setOnTop(on: boolean): Promise<boolean>;

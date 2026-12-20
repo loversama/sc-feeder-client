@@ -232,3 +232,23 @@ test('insurance claims cost money only when the wallet dropped right after one',
   assert.deepEqual(s.topPurchases.map((e) => [e.label, e.amount, !!e.likely]), [['Insurance claim', 18000, true]]);
   assert.equal(summarizeSpending([], now, { claims }).count, 0, 'no wallet data: a claim is not spending');
 });
+
+test('quantum calibration and a cancelled route read plainly', async () => {
+  const { feedRow } = await import('../../shared/feed-view');
+  const base = { id: 'q', timestamp: '2026-11-30T15:10:00.000Z', killers: [], victims: [], deathType: 'Unknown', eventDescription: '', isPlayerInvolved: true, eventType: 'quantum_travel' } as any;
+  assert.deepEqual([feedRow({ ...base, eventData: { phase: 'calibration', by: 'Crew_Mate', done: true } })!.title, feedRow({ ...base, eventData: { phase: 'calibration', by: 'Crew_Mate', done: true } })!.detail], ['Quantum calibration', 'Crew_Mate calibrated the jump']);
+  assert.equal(feedRow({ ...base, eventData: { phase: 'cancelled' } })!.title, 'Quantum route cancelled');
+});
+
+test('boarding ships one after another: their crew channels fold into one row that lists the ships', () => {
+  const min = 60_000;
+  const ch = (ship: string, action: 'joined' | 'left', at: number) =>
+    ev('voip_channel', { timestamp: new Date(1e12 + at).toISOString(), channelName: `${ship} : TestPilot`, eventData: { action, self: true, shipName: ship } });
+  const items = feedItems([ch('Argo MPUV', 'left', 6 * min), ch('Argo MPUV', 'joined', 5 * min), ch('Esperia Talon', 'left', 4 * min), ch('Esperia Talon', 'joined', 3 * min), ch('Anvil Pisces', 'left', 2 * min)]);
+  assert.equal(items.length, 1);
+  const g = items[0] as any;
+  assert.equal(g.type, 'group');
+  assert.equal(g.title, 'Argo MPUV channel');
+  assert.equal(g.detail, 'You left · 5 channel changes · Anvil Pisces → Esperia Talon → Argo MPUV');
+  assert.equal(feedItems([ch('Argo MPUV', 'joined', 0)])[0].type, 'event', 'a single channel change stays a row');
+});

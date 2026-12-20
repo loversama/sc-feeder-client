@@ -11,6 +11,7 @@ import { getEntityName } from './definitionsService'; // Import for readable nam
 import { getEventStore as getEventStoreInstance, type EventStore } from './event-store';
 import { getOrInitializeEventStore, getInitializedEventStore } from './event-store-manager';
 import { pushDebugEvent } from './telemetry/debug-bus';
+import { ShipHistory } from './telemetry/ship-history';
 import { deathLabel, isCombatEvent, justHappened } from '../../shared/feed-events';
 
 const MODULE_NAME = 'EventProcessor'; // Define module name for logger
@@ -158,6 +159,14 @@ function addOrUpdateEventLegacy(event: KillEvent): { isNew: boolean, wasPlayerIn
 }
 
 
+// Telemetry's boarding history: the ship of the player's own Game.log rows. Never leaves the PC.
+const shipHistory = new ShipHistory();
+/** Telemetry: the player boarded a ship (className) or left it (null). */
+export function noteShipFromTelemetry(className: string | null, at: number): void {
+    if (className) shipHistory.entered(className, at);
+    else shipHistory.exited(at);
+}
+
 // --- Core Event Processing Logic ---
 
 // Receives partial event data, fetches RSI data, formats, adds/updates, and triggers side effects.
@@ -188,6 +197,12 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
         } catch (err) {
             logger.error(MODULE_NAME, 'Error fetching RSI data for event', { id: partialEvent.id }, ':', err);
         }
+    }
+
+    // 1b. 5.0 logs never name the player's ship: take it from telemetry, by the row's own time (this PC only)
+    if (source === 'local' && (!partialEvent.playerShip || partialEvent.playerShip === 'Unknown')) {
+        const ship = shipHistory.at(Date.parse(partialEvent.timestamp));
+        if (ship) partialEvent.playerShip = ship;
     }
 
     // 2. Construct Full Event Object

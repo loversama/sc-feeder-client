@@ -123,3 +123,51 @@ test('LIMIT: the new fields reach the page, and nothing that leaves or is writte
   for (const u of uploads) if (u.kind === 'snapshot') assert.ok(Object.keys(u.snapshot).every((k) => ['actor', 'vehicle', 'weapons', 'turret'].includes(k)), Object.keys(u.snapshot).join());
   fs.rmSync(dir, { recursive: true, force: true });
 });
+
+test('SHARED: with orgs or a party chosen, only the place and the quantum trip go up, four a second in a jump; nothing else does', async () => {
+  const server = new grpc.Server();
+  const req = loadTelemetryRoot().lookupType(`${TELEMETRY_PACKAGE}.TelemetryStreamRequest`);
+  const base = frames.find((f) => f.frame.vehicle?.state?.flight?.instruments?.speed > 100)!.frame;
+  // Always mid-jump (phase 4 = travelling), the distance shrinking: one state, so only the pacing decides.
+  const jumping = (n: number) => { const m = marked(n); m.vehicle.state.quantum.phase = 4; m.vehicle.state.quantum.distance = 76543217654 - n * 1000; return m; };
+  server.addService(
+    { TelemetryStream: { path: `/${TELEMETRY_SERVICE}/TelemetryStream`, requestStream: false, responseStream: true, requestSerialize: (o: any) => Buffer.from(req.encode(o).finish()), requestDeserialize: (b: Buffer) => req.decode(b), responseSerialize: (b: any) => Buffer.from(b), responseDeserialize: (b: Buffer) => b } } as any,
+    { TelemetryStream: (call: any) => { let n = 0; const t = setInterval(() => { n++; call.write(encodeFull({ ...base, vehicle: { state: { ...base.vehicle.state, master_mode: { mode: 'VEHICLE_MASTER_MODE_NAVIGATION' } } } }, jumping(n))); }, 10); call.on('cancelled', () => clearInterval(t)); } },
+  );
+  const port = await new Promise<number>((r) => server.bindAsync('127.0.0.1:0', grpc.ServerCredentials.createInsecure(), (_e, p) => r(p)));
+  const uploads: TelemetryUploadPayload[] = [];
+  let shared = true;
+  const service = new TelemetryService({ address: `127.0.0.1:${port}`, clientId: () => 'c1', isSharingEnabled: () => true, shareMap: () => shared, upload: (p) => (uploads.push(structuredClone(p)), true), snapshotIntervalMs: 50, eventFlushMs: 50 });
+  service.start();
+  try {
+  for (let i = 0; i < 100 && !uploads.some((u) => u.kind === 'map'); i++) await sleep(30);
+  assert.ok(uploads.some((u) => u.kind === 'map'), `a map frame went up (${uploads.map((u) => u.kind).join()})`);
+  const first = uploads.length;
+  await sleep(1000);
+  const maps = uploads.slice(first).filter((u) => u.kind === 'map');
+  assert.ok(maps.length >= 3 && maps.length <= 6, `${maps.length} map frames in a second of jump`);
+  for (const u of maps) {
+    assert.deepEqual(Object.keys(u).sort(), ['kind', 'place', 'quantum']);
+    const text = JSON.stringify(u);
+    assert.ok(text.includes(`${MARK}_path`) && text.includes(`${MARK}_target`), 'place and destination are there');
+    for (const part of ['_title', '_from', '_step', '_law', '_mode']) assert.ok(!text.includes(MARK + part), `no ${part}`);
+    assert.ok(!/crime|operator|contract|spool|calibration/.test(text), text);
+  }
+  // Everything else still has none of it.
+  for (const u of uploads.filter((x) => x.kind !== 'map')) assert.ok(!JSON.stringify(u).includes(MARK), u.kind);
+
+  shared = false;
+  await sleep(100);
+  const stop = uploads.length;
+  await sleep(500);
+  assert.equal(uploads.slice(stop).filter((u) => u.kind === 'map').length, 0, 'not shared: nothing');
+  shared = true;
+  service.pauseMap(60_000);
+  const paused = uploads.length;
+  await sleep(500);
+  assert.equal(uploads.slice(paused).filter((u) => u.kind === 'map').length, 0, 'refused by the server: paused');
+  } finally {
+    service.stop();
+    server.forceShutdown();
+  }
+});

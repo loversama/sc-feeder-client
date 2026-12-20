@@ -103,3 +103,25 @@ test('another goal in mid-jump is a new trip: no origin or share is claimed for 
   const s = run([R(0, { phase: 'aligning', target: B }), R(500, { phase: 'travelling', target: B, distance: 1e9 }), R(900, { phase: 'travelling', target: B, distance: 9e8 }), R(1300, { phase: 'travelling', target: C, distance: 8e8 }), R(1700, { phase: 'travelling', target: C, distance: 7e8 })]);
   assert.deepEqual(s.slice(2).map((x) => [x.target?.name, x.joined, x.progress !== null]), [['Beta', false, true], ['Gamma', true, false], ['Gamma', true, false]]);
 });
+
+test('the dot follows the distance left, not the clock: accelerate, cruise, decelerate', () => {
+  // A 60 s jump over 1,000,000 km: 15 s speeding up, 30 s at speed, 15 s slowing down (made-up profile).
+  const D = 1000e6;
+  const v = D / 45; // area under the speed curve: 7.5 v + 30 v + 7.5 v
+  const covered = (t: number) =>
+    t <= 15 ? 0.5 * (v / 15) * t * t : t <= 45 ? 7.5 * v + v * (t - 15) : D - 0.5 * (v / 15) * (60 - t) ** 2;
+  const times = Array.from({ length: 12 }, (_, i) => i * 5); // a reading every 5 s until just before the end
+  const s = run([R(-1000, { phase: 'aligning', target: B }), ...times.map((t) => R(t * 1000, { phase: 'travelling', target: B, eta: 60 - t, distance: D - covered(t) })), R(61_000, { phase: 'idle' })]);
+  const trip = s.slice(1, -1);
+  for (const [i, t] of times.entries()) {
+    assert.ok(Math.abs(trip[i].progress! - covered(t) / D) < 1e-9, `t=${t}: ${trip[i].progress} vs ${covered(t) / D}`);
+    assert.equal(trip[i].eta, 60 - t, 'the ETA is only the label');
+  }
+  // After 10 s a sixth of the time has passed (17 %) but only 7.4 % of the way: the dot stays near the start.
+  assert.ok(Math.abs(trip[2].progress! - 1 / 13.5) < 1e-9 && trip[2].progress! < 10 / 60 / 2);
+  // Half the time is half the way here (the profile is symmetric), and slowing down still moves it forward.
+  assert.ok(Math.abs(trip[6].progress! - 0.5) < 1e-9);
+  assert.ok(trip.every((x, i) => !i || x.progress! >= trip[i - 1].progress!));
+  assert.ok(trip.at(-1)!.progress! > 0.98, '98 % of the way 5 s before the end, while slowing down');
+  assert.deepEqual([s.at(-1)!.stage, s.at(-1)!.progress], ['arrived', 1]);
+});

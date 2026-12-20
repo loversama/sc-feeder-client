@@ -31,7 +31,7 @@ const tmp = process.env.CHECK_TMP ?? os.tmpdir();
 
 const dir = fs.mkdtempSync(path.join(tmp, 'vl-stay-'));
 fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false }));
-let app, log = '', port;
+let app, log = '', port, inspector;
 const until = async (what, fn, ms = 90_000) => {
   for (const end = Date.now() + ms; ; await sleep(200)) {
     const v = await Promise.resolve(fn()).catch(() => null);
@@ -43,9 +43,10 @@ const start = async () => {
   log = '';
   const env = { ...process.env, NODE_ENV: 'development', CI: '1' };
   delete env.VOIDLOG_WEB_URL;
-  app = spawn(createRequire(import.meta.url)('electron'), ['.', '--no-sandbox', '--disable-gpu', `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  app = spawn(createRequire(import.meta.url)('electron'), ['.', '--no-sandbox', '--disable-gpu', `--user-data-dir=${dir}`, '--remote-debugging-port=0', '--inspect=0'], { cwd: root, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   for (const s of [app.stdout, app.stderr]) s.on('data', (d) => (log += d));
   port = await until('devtools', () => log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)?.[1]);
+  inspector = await until('main-process inspector', () => log.match(/Debugger listening on (ws:\/\/127\.0\.0\.1:\d+\/[\w-]+)/)?.[1]);
 };
 const quit = async () => {
   const gone = new Promise((r) => app.once('exit', r));
@@ -60,6 +61,23 @@ const keepLog = () => {
   return file;
 };
 process.on('uncaughtException', (e) => { console.error(e.message); console.error(`app log: ${keepLog()}`); try { process.kill(-app.pid, 'SIGKILL'); } catch {} process.exit(1); });
+
+/** Every web session of the app (electron/modules/refresh-cookies.ts) and the default one. */
+const SESSIONS = ['default', 'persist:attached-webcontent', 'persist:logmonitorweb', 'persist:authenticated-webcontent', 'persist:webcontents-auth', 'persist:enhanced-webcontent', 'persist:embedded-webcontent'];
+/** Run `body` (an async function of electron's `session` and the session names) in the app's main process. */
+async function inMain(body, arg) {
+  const ws = new WebSocket(inspector);
+  await new Promise((r) => ws.on('open', r));
+  const answer = new Promise((r) => ws.on('message', (m) => { const d = JSON.parse(m); if (d.id === 1) r(d.result); }));
+  const expression = `(async () => { const { session } = require('electron'); const of = (n) => (n === 'default' ? session.defaultSession : session.fromPartition(n)); return await (${body})(of, ${JSON.stringify(SESSIONS)}, ${JSON.stringify(arg ?? null)}); })()`;
+  ws.send(JSON.stringify({ id: 1, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true, includeCommandLineAPI: true } }));
+  const r = await Promise.race([answer, sleep(20_000).then(() => null)]);
+  ws.close();
+  if (!r || r.exceptionDetails) throw new Error(`main process: ${r?.exceptionDetails?.exception?.description ?? 'no answer'}`);
+  return r.result.value;
+}
+/** In each session, how many refresh_token cookies there are (values never leave the app). */
+const refreshCookiesBySession = () => inMain(`async (of, names) => Object.fromEntries(await Promise.all(names.map(async (n) => [n, (await of(n).cookies.get({ name: 'refresh_token' })).length])))`);
 
 /** Address without query (a query may name a place). */
 const where = (url) => { try { const u = new URL(url); return `${u.host}${u.pathname}`; } catch { return 'unreadable'; } };
@@ -211,6 +229,10 @@ check('first open: the website view preload loaded', !preloadErrors().length, pr
 const set = await site.send('Network.setCookie', { name: 'refresh_token', value: oldCookie, domain: 'localhost', path: '/', httpOnly: false, expires: Date.now() / 1000 + 7 * 24 * 3600 });
 const seeded = ((await site.send('Network.getAllCookies'))?.cookies ?? []).some((c) => c.name === 'refresh_token' && !c.session);
 check('the old refresh_token cookie is put back for the next run, as a lasting cookie', set?.success === true && seeded);
+// The same in every other web session of the app (older window code wrote it there too).
+await inMain(`async (of, names, value) => { for (const n of names) for (const url of ['http://localhost:3001']) await of(n).cookies.set({ url, name: 'refresh_token', value, expirationDate: Date.now() / 1000 + 7 * 24 * 3600 }); for (const n of names) await of(n).cookies.flushStore(); }`, oldCookie);
+const planted = await refreshCookiesBySession();
+check('the old refresh_token cookie is put in every web session too', SESSIONS.every((n) => planted[n] >= 1), JSON.stringify(planted));
 await quit();
 
 // 3. Restart: the cookie goes before the website asks for anything, and the pages are signed in.
@@ -219,7 +241,10 @@ await start();
 await until('signed in again', async () => (await (await attach(FEED)).run(`window.logMonitorApi.authGetStatus()`)).isAuthenticated);
 check('after a restart the app is signed in', true);
 await until('the app removes the old cookie', () => /Removed 1 old sign-in cookie/.test(log), 30_000).catch(() => null);
-check('after restart: the app removed the old refresh_token cookie', /Removed 1 old sign-in cookie/.test(log));
+check('after restart: the app removed the old refresh_token cookie', /Removed \d+ old sign-in cookie/.test(log));
+const left = await refreshCookiesBySession();
+check('after restart: no refresh_token cookie in any web session of the app', SESSIONS.every((n) => left[n] === 0), JSON.stringify(left));
+for (const n of SESSIONS.filter((n) => n !== 'persist:attached-webcontent')) check(`after restart: the app says it removed the cookie from ${n}`, log.includes(`old sign-in cookie(s) from ${n}`));
 feed = await attach(FEED);
 await feed.run(`window.voidlogTelemetry.open(null)`);
 main = await attach(MAIN);
@@ -233,6 +258,8 @@ check('after restart: the website view preload loaded', !preloadErrors().length,
 await inUse('in use', site);
 await pages('after two token lives', main, site);
 await noRefreshHeld('after two token lives', feed, site);
+const later = await refreshCookiesBySession();
+check('after two token lives: still no refresh_token cookie in any web session', SESSIONS.every((n) => later[n] === 0), JSON.stringify(later));
 if (process.env.SERVER_LOG) {
   check(`the website's live connection is signed in`, liveSince(logFrom) > 0);
   check('the server got no renewal from the website view since the restart (its log)', siteRenewals(logFrom) === 0, siteRenewals(logFrom));

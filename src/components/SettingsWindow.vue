@@ -16,6 +16,14 @@ import type { SoundPreferences as SoundPreferencesType } from '../../shared/type
 
 // State for the active category
 const activeCategory = ref<string>('general');
+/** Another window asked to open a category, optionally with one column of the Sharing grid highlighted. */
+const highlight = ref<string>('');
+const onShow = (_e: unknown, a: { category?: unknown; highlight?: unknown }) => {
+  if (typeof a?.category === 'string' && categories.value.some((c: any) => c.id === a.category)) activeCategory.value = a.category;
+  highlight.value = typeof a?.highlight === 'string' ? a.highlight : '';
+};
+(window as any).ipcRenderer?.on('settings:show', onShow);
+onUnmounted(() => (window as any).ipcRenderer?.off?.('settings:show', onShow));
 
 // State for debug tabs
 const activeDebugTab = ref<string>('state');
@@ -682,7 +690,7 @@ const toggleLaunchOnStartup = async () => {
 
         <!-- Sharing -->
         <section v-if="activeCategory === 'sharing'" class="space-y-6">
-          <SharingSettings />
+          <SharingSettings :highlight="highlight" />
         </section>
 
         <!-- Notifications Settings -->

@@ -5,6 +5,7 @@ import KillFeedPage from './pages/KillFeedPage.vue'
 import ControlsPage from './pages/ControlsPage.vue'
 import SpendingPage from './pages/SpendingPage.vue'
 import TelemetryButton from './components/TelemetryButton.vue'
+import MapSharePrompt from './components/MapSharePrompt.vue'
 
 const MAIN_TABS = [
   { id: 'kill-feed', label: 'Feed' },
@@ -98,6 +99,8 @@ onUnmounted(() => {
       >{{ t.label }}</button>
       <TelemetryButton />
     </div>
+
+    <MapSharePrompt />
 
     <!-- Page content -->
     <main class="flex-1 min-h-0">

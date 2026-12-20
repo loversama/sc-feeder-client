@@ -4,7 +4,7 @@
   "description": "VOIDLOG.GG Client - Star Citizen Kill Feed Monitor",
   "author": "VOIDLOG.GG Team",
   "private": true,
-  "version": "0.3.20-alpha",
+  "version": "0.3.21-alpha",
   "type": "module",
   "scripts": {
     "dev": "cross-env NODE_ENV=development FORCE_COLOR=1 vite",
@@ -12,7 +12,7 @@
     "preview": "vite preview",
     "log-diff": "esbuild scripts/log-diff.ts --bundle --platform=node --format=esm --packages=external --outfile=test/telemetry/.out/log-diff.mjs --log-level=warning && node test/telemetry/.out/log-diff.mjs",
     "test:telemetry": "esbuild test/telemetry/telemetry.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/telemetry/.out/telemetry.test.mjs && node --test test/telemetry/.out/telemetry.test.mjs",
-    "test:telemetry-page": "esbuild test/telemetry-page/page.test.ts test/telemetry-page/main-window.test.ts test/telemetry-page/local.test.ts test/telemetry-page/trip.test.ts test/telemetry-page/map-frames.test.ts test/telemetry-page/log-moments.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/telemetry-page/.out --out-extension:.js=.mjs --log-level=warning && node --test test/telemetry-page/.out/page.test.mjs test/telemetry-page/.out/main-window.test.mjs test/telemetry-page/.out/local.test.mjs test/telemetry-page/.out/trip.test.mjs test/telemetry-page/.out/map-frames.test.mjs test/telemetry-page/.out/log-moments.test.mjs",
+    "test:telemetry-page": "esbuild test/telemetry-page/page.test.ts test/telemetry-page/main-window.test.ts test/telemetry-page/local.test.ts test/telemetry-page/trip.test.ts test/telemetry-page/map-frames.test.ts test/telemetry-page/log-moments.test.ts test/telemetry-page/bodycams.test.ts test/telemetry-page/map-share.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/telemetry-page/.out --out-extension:.js=.mjs --log-level=warning && node --test test/telemetry-page/.out/page.test.mjs test/telemetry-page/.out/main-window.test.mjs test/telemetry-page/.out/local.test.mjs test/telemetry-page/.out/trip.test.mjs test/telemetry-page/.out/map-frames.test.mjs test/telemetry-page/.out/log-moments.test.mjs test/telemetry-page/.out/bodycams.test.mjs test/telemetry-page/.out/map-share.test.mjs",
     "test:updates": "esbuild test/updates/updates.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/updates/.out/updates.test.mjs --log-level=warning && node --test test/updates/.out/updates.test.mjs",
     "test:site-scope": "esbuild test/site-scope/site-scope.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/site-scope/.out/site-scope.test.mjs --log-level=warning && node --test test/site-scope/.out/site-scope.test.mjs",
     "test:settings-store": "esbuild test/settings-store/settings-store.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/settings-store/.out/settings-store.test.mjs --log-level=warning && node --test test/settings-store/.out/settings-store.test.mjs",

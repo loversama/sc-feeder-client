@@ -8,6 +8,8 @@ type Live = { state: string; viewers: number; framesSent: number; detail?: strin
 type Status = { state: string; detail?: string; lastSentAt: number | null; framesSent: number; lastBytes: number | null };
 type Info = {
   settings: Settings;
+  /** The player used "Stop sharing everything" on voidlog.gg (this app switched itself off). */
+  stoppedOnWebsite?: boolean;
   status: Status;
   live?: Live;
   gameRunning: boolean;
@@ -110,6 +112,9 @@ onUnmounted(() => {
       <h4 class="text-lg font-semibold text-theme-text-white">Share game screenshots with my org</h4>
       <el-switch :model-value="settings.enabled" :disabled="busy || serverOff" @change="toggle" />
     </div>
+    <p v-if="info?.stoppedOnWebsite && !settings.enabled" class="text-amber-400 text-sm" data-test="bodycam-stopped-on-website">
+      You stopped sharing on voidlog.gg, so it is off here too. Switch it on above to share again.
+    </p>
 
     <p class="text-gray-400 text-sm">
       Optional and off by default. While Star Citizen is running, VOIDLOG takes a small picture of the
