@@ -46,7 +46,7 @@ type PartyStatus = {
 type CfgRow = { channel: string; active: boolean; path: string; exists: boolean; enabled: boolean };
 
 const api = (window as any).logMonitorApi;
-/** Linux on native Wayland: why in-game overlays and hotkeys are off (null when they work). */
+/** Linux on native Wayland: why in-game overlays and hotkeys will probably not work (null when they work). */
 const displayBlock = ref<string | null>(null);
 /** A long path as its last folder and file (…\\LIVE\\user.cfg); the whole path is on hover. */
 const shortPath = (p: string) => {

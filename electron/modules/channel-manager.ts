@@ -120,7 +120,7 @@ export type ChannelsState = {
   logPath: string;
   active: string | null;
   channels: Array<Pick<ChannelInfo, 'name' | 'dir' | 'logPath' | 'hasLog' | 'mtimeMs' | 'size'> & { active: boolean }>;
-  /** No game folder chosen and the Game.log path does not exist: the game was not found (ask for its folder). */
+  /** Linux: no game folder chosen and the Game.log path does not exist, so the game was not found under Wine (ask for its folder). */
   notFound: boolean;
 };
 
@@ -132,7 +132,7 @@ export function getChannelsState(): ChannelsState {
     mode: root ? 'root' : 'single',
     root,
     logPath,
-    notFound: !root && !existsSync(logPath),
+    notFound: process.platform === 'linux' && !root && !existsSync(logPath),
     active,
     channels: (tracker?.channels ?? []).map((c) => ({ name: c.name, dir: c.dir, logPath: c.logPath, hasLog: c.hasLog, mtimeMs: c.mtimeMs, size: c.size, active: c.name === active })),
   };

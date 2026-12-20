@@ -16,7 +16,7 @@ export type DisplayInfo = {
   overlaysWork: boolean;
   /** One line for Settings > About. */
   summary: string;
-  /** Why overlays and hotkeys are off (null when they work). */
+  /** Why overlays and hotkeys will probably not work (null when they work). They stay switchable: some compositors allow them. */
   reason: string | null;
   /** The GNOME tray caveat (null off Linux). */
   trayNote: string | null;
@@ -49,6 +49,6 @@ export function displayInfo(platform: string, env: Record<string, string | undef
       : !env.DISPLAY
         ? 'VOIDLOG runs as a native Wayland app because XWayland is not available on this desktop'
         : `VOIDLOG runs as a native Wayland app because it was started with --ozone-platform=${flag || '?'}`;
-  const reason = `${why}. Wayland does not let apps keep a window above the game, register global hotkeys or place their windows, so in-game overlays and hotkeys are off.`;
+  const reason = `${why}. Wayland does not let apps keep a window above the game, register global hotkeys or place their windows, so in-game overlays and hotkeys will probably not work. Unset VOIDLOG_WAYLAND (with XWayland installed) to use them.`;
   return { ...base, mode: 'wayland', overlaysWork: false, summary: `${why}.`, reason };
 }

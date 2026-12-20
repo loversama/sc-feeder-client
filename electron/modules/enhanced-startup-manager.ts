@@ -150,7 +150,7 @@ export async function initializeStartupSystem(): Promise<StartupConfiguration> {
     // Platform-specific setup
     if (process.platform === 'win32' && app.isPackaged) {
       return await setupWindowsStartup(storedSetting);
-    } else if (process.platform === 'linux') {
+    } else if (process.platform === 'linux' && app.isPackaged) {
       return await setupLinuxStartup(storedSetting);
     } else {
       return await setupStandardStartup(storedSetting);

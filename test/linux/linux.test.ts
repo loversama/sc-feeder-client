@@ -226,7 +226,7 @@ test('Wayland with XWayland: relaunch once under X11 (the AppImage, not its temp
   assert.equal(xwaylandRelaunch('win32', wl, ['/x'], '/x'), null);
 });
 
-test('Settings > About shows the display mode; native Wayland says why overlays and hotkeys are off', () => {
+test('Settings > About shows the display mode; native Wayland says why overlays and hotkeys will probably not work', () => {
   const wl = { WAYLAND_DISPLAY: 'wayland-0', DISPLAY: ':0' };
   const xw = displayInfo('linux', wl, ['/x', '--hidden', '--ozone-platform=x11']);
   assert.equal(xw.mode, 'xwayland');
@@ -236,7 +236,7 @@ test('Settings > About shows the display mode; native Wayland says why overlays 
   const own = displayInfo('linux', { ...wl, VOIDLOG_WAYLAND: '1' }, ['/x']);
   assert.equal(own.mode, 'wayland');
   assert.equal(own.overlaysWork, false);
-  assert.match(own.reason ?? '', /VOIDLOG_WAYLAND=1.*overlays and hotkeys are off/);
+  assert.match(own.reason ?? '', /VOIDLOG_WAYLAND=1.*overlays and hotkeys will probably not work/);
   assert.match(displayInfo('linux', { WAYLAND_DISPLAY: 'wayland-0' }, ['/x']).reason ?? '', /XWayland is not available/);
   assert.equal(displayInfo('linux', { DISPLAY: ':0', XDG_SESSION_TYPE: 'x11' }, ['/x']).mode, 'x11');
   assert.equal(displayInfo('win32', wl, ['/x']).mode, null);
