@@ -6,6 +6,8 @@
  *                                         └────▶ debug-bus ──▶ overlay window (bottom-right, click-through)
  */
 import { initWalletHistory } from '../wallet-history';
+import { isPaymentInLog } from '../spending';
+import type { ShipService } from './ship-service';
 import { app } from 'electron';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -20,7 +22,7 @@ import { knownSharing, sharesLocationTelemetry, getSharing } from '../sharing';
 import { maybeOfferMapShare } from '../map-share-prompt';
 import { getPersistedClientId } from '../auth-manager';
 import { TelemetryService } from './telemetry-service';
-import { flatten, type TelemetryEvent } from './telemetry-state';
+import { flatten, vehicleLabel, type TelemetryEvent } from './telemetry-state';
 import { SCHEMA_GAME_BUILD } from './schema-desc';
 import { getDebugEvents, getUploadCounters, pushDebugEvent, markDebugEventShared } from './debug-bus';
 import { LogDiffTracker, type LogDiffReport } from '../log-diff/log-diff-tracker';
@@ -113,6 +115,14 @@ export function initTelemetry(): void {
     upload: (payload) => sendTelemetry(payload, channelNow(), payload.kind === 'map' ? () => service?.pauseMap() : undefined),
     // Position and quantum trips go to the star map only for players who chose orgs or a party for live telemetry.
     shareMap: () => sharesLocationTelemetry(knownSharing()),
+    paymentExplained: (amount, at) => {
+      try {
+        return isPaymentInLog(amount, at);
+      } catch (err) {
+        logger.warn(MODULE_NAME, `Could not check a payment against the local history: ${err}`); // no amounts in logs
+        return false;
+      }
+    },
     clientId: () => getPersistedClientId(),
     passphrase: getGamePassphrase,
     log: (lvl, msg) => logger[lvl === 'debug' ? 'debug' : lvl](MODULE_NAME, msg),
@@ -127,6 +137,10 @@ export function initTelemetry(): void {
     if (e.type === 'vehicle_entered') noteShipFromTelemetry(String(e.data?.className ?? e.vehicle?.className ?? '') || null, Date.parse(e.at));
     if (e.type === 'vehicle_exited') noteShipFromTelemetry(null, Date.parse(e.at));
     if (e.type === 'balance_changed' && typeof e.data?.delta === 'number') wallet.add(e.data.delta, e.at);
+  });
+  // What a payment was for (ship services): a note on the wallet change, on this PC only, for the Spending tab.
+  service.on('ship-service', (s: ShipService) => {
+    wallet.markService(s.payments.map((p) => p.at), { id: s.at, ship: vehicleLabel(s.ship.name, s.ship.className), rose: s.rose });
   });
   // The sharing settings decide whether the star map gets this player's position: read them when the game streams,
   // and again every ten minutes (a change on the website applies without a restart).

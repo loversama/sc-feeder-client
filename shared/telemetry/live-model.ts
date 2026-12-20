@@ -463,7 +463,7 @@ export function buildRow(p: Live, opts: { now: number; events: BoardEvent[]; ale
 // --- events --------------------------------------------------------------------
 export type EventKind = 'ship' | 'flight' | 'combat' | 'vitals' | 'power' | 'warn' | 'crew' | 'info';
 const EVENT_KIND: Record<string, EventKind> = {
-  vehicle_entered: 'ship', vehicle_exited: 'ship', landed: 'flight', took_off: 'flight', landing_gear: 'flight',
+  vehicle_entered: 'ship', vehicle_exited: 'ship', ship_serviced: 'ship', ship_service_possible: 'ship', landed: 'flight', took_off: 'flight', landing_gear: 'flight',
   master_mode_changed: 'flight', quantum_spool: 'flight', quantum_jump: 'flight', quantum_arrived: 'flight',
   shields_down: 'combat', shields_up: 'combat', vehicle_damaged: 'combat', countermeasure_used: 'combat',
   power_changed: 'power', annunciator_warning: 'warn', low_health: 'vitals', low_oxygen: 'vitals', health_zero: 'vitals',
@@ -471,7 +471,7 @@ const EVENT_KIND: Record<string, EventKind> = {
   game_actor_downed: 'vitals', player_downed: 'vitals', game_actor_dead: 'vitals', player_dead: 'vitals', player_respawn: 'vitals',
 };
 const EVENT_TAG: Record<string, string> = {
-  vehicle_entered: 'Boarded', vehicle_exited: 'Left ship', landed: 'Landed', took_off: 'Take-off', landing_gear: 'Gear',
+  vehicle_entered: 'Boarded', vehicle_exited: 'Left ship', ship_serviced: 'Services', ship_service_possible: 'Services', landed: 'Landed', took_off: 'Take-off', landing_gear: 'Gear',
   master_mode_changed: 'Mode', quantum_spool: 'Quantum', quantum_jump: 'Quantum', quantum_arrived: 'Quantum',
   shields_down: 'Shields', shields_up: 'Shields', vehicle_damaged: 'Damage', countermeasure_used: 'Counter',
   power_changed: 'Power', annunciator_warning: 'Warning', low_health: 'Health', low_oxygen: 'Oxygen', health_zero: 'Health',

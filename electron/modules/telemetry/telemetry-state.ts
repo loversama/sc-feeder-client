@@ -22,13 +22,14 @@
  *    unknown) and only damage / unknown are alerts worth a feed entry.
  *  - The vehicle section goes stale ~3 s after leaving the seat; `vehicle_exited` is dated at the
  *    game's ACTOR_LEAVE_SEAT when there was one.
- *  - The schema has no quantum drive state (only quantum_fuel, never sent). `annunciators.qdrv` goes
+ *  - The schema has no quantum drive state (only quantum_fuel, sent since 5.0.205). `annunciators.qdrv` goes
  *    OFF → NOMINAL when the drive is ready (NAV mode) and briefly MAJOR_ON on a drive warning; it does
  *    not show spooling or the jump itself (quantum trips come from Game.log, derived by the server).
  *  - hunger / thirst drain by ~0.01 per second; heart_rate jitters every frame (see the upload
  *    throttle in telemetry-service.ts).
  */
 import { crewRoleText } from '../../../shared/telemetry/crew-role';
+import type { ServiceReading } from './ship-service';
 
 export type Obj = Record<string, any>;
 
@@ -104,6 +105,8 @@ const CATEGORY: Record<string, TelemetryEventCategory> = {
   low_hunger: 'vitals',
   low_thirst: 'vitals',
   low_fuel: 'ship',
+  ship_serviced: 'ship',
+  ship_service_possible: 'ship',
   quantum_drive_ready: 'travel',
   quantum_drive_warning: 'travel',
   atmosphere_entered: 'travel',
@@ -147,7 +150,7 @@ export function vehicleRef(name: string, className: string): TelemetryVehicleRef
   return { name: name || className, className: className || (m ? name.slice(0, -m[0].length) : name), ...(m ? { entityId: m[1] } : {}) };
 }
 
-const vehicleLabel = (name: string, className: string) => (className || name).replace(/_/g, ' ');
+export const vehicleLabel = (name: string, className: string) => (className || name).replace(/_/g, ' ');
 
 /** The facts we diff between frames to derive events. */
 type Facts = {
@@ -385,6 +388,35 @@ export class TelemetryState {
         break;
     }
     return this.#event(`game_${type.toLowerCase()}`, now, 'info', `Game event: ${type.replace(/_/g, ' ').toLowerCase()}`, { gameEventType: type }, { vehicle });
+  }
+
+  /** What ship-service.ts watches. A value the game did not send stays missing (a parked ship with its systems off sends no fuel). */
+  serviceReading(now = Date.now()): ServiceReading {
+    const v = obj(this.section('vehicle', now)?.state);
+    const seat = str(obj(this.section('actor', now)?.state).seat_name);
+    const ship = { name: str(v.name), className: str(v.class_name) };
+    if (!seat || !(ship.name || ship.className)) return { seat: '', ship, landed: false, values: {} };
+    const flight = obj(v.flight);
+    const values: ServiceReading['values'] = {};
+    const set = (k: keyof ServiceReading['values'], x: unknown) => {
+      if (x !== undefined && x !== null && Number.isFinite(Number(x))) values[k] = Number(x);
+    };
+    set('hydrogen', obj(flight.instruments).hydrogen_fuel);
+    set('quantum', obj(flight.instruments).quantum_fuel);
+    set('hull', v.health);
+    const list = this.section('weapons', now)?.countermeasures;
+    for (const c of Array.isArray(list) ? list : []) {
+      const type = enumShort(obj(c).type, 'COUNTERMEASURE_TYPE_');
+      // An empty launcher keeps its entry and loses the amount: that is a real 0.
+      if (type === 'DECOY') set('decoy', num(obj(c).amount));
+      if (type === 'NOISE') set('noise', num(obj(c).amount));
+    }
+    return { seat, ship, landed: bool(obj(flight.state).is_landed), values };
+  }
+
+  /** An event of our own making (ship services), with an id like every other. */
+  makeEvent(type: string, at: number, summary: string, data: Obj, vehicle?: TelemetryVehicleRef): TelemetryEvent {
+    return this.#event(type, at, 'info', summary, data, { vehicle });
   }
 
   #readFacts(now: number): Facts {

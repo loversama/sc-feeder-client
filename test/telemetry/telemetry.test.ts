@@ -18,6 +18,7 @@ import './server-link.test';
 import './telemetry-events.test';
 import './game-control.test';
 import './passphrase.test';
+import './ship-service.test';
 
 const root = loadTelemetryRoot();
 const T = (n: string) => root.lookupType(`${TELEMETRY_PACKAGE}.${n}`);

@@ -2,18 +2,21 @@ import { getEventDatabase } from './event-database';
 import { nameOfItem } from './item-names';
 import * as fs from 'fs';
 import { dialog, type BrowserWindow } from 'electron';
-import { ledgerCsv, periodStart, PERIOD_LABEL, summarizeSpending, type ContractDone, type Period, type Purchase, type Sale, type SpendingSummary, type Transfer } from '../../shared/spending';
+import { ledgerCsv, paymentInLog, periodStart, PERIOD_LABEL, summarizeSpending, type ContractDone, type Period, type Purchase, type Sale, type SpendingSummary, type Transfer } from '../../shared/spending';
 import { getCurrentUsername } from './log-parser';
 import { getWalletHistory } from './wallet-history';
 import type { KillEvent } from '../../shared/types';
 
 const RECENT = 200;
 
-/**
- * The player's own money in and out from the local history (an event an org mate shared is not theirs),
- * plus the wallet changes this PC read from the game's telemetry. Everything stays on this PC.
- */
-export function getSpending(now = new Date()): { summary: SpendingSummary; recent: KillEvent[] } {
+/** Is this payment already a purchase, transfer, claim or trade in the local history? (telemetry asks before calling it a ship service) */
+export function isPaymentInLog(amount: number, at: string): boolean {
+  const { purchases, transfers, claims } = loggedMoney();
+  return paymentInLog(amount, at, { purchases, transfers, claims });
+}
+
+/** What Game.log says about the player's money (an event an org mate shared is not theirs). */
+function loggedMoney() {
   const me = getCurrentUsername()?.toLowerCase();
   const db = getEventDatabase();
   const mine = (e: KillEvent) => e.metadata?.source?.local !== false || (!!me && e.playerHandle?.toLowerCase() === me);
@@ -39,6 +42,15 @@ export function getSpending(now = new Date()): { summary: SpendingSummary; recen
     .map((e) => ({ timestamp: e.timestamp, name: e.missionName || undefined }));
   // Insurance claims (vl-tele2's hangar rows): money only when the wallet dropped right after one.
   const claims = db.getEventsOfType('hangar').filter(mine).filter((e) => (e.eventData as any)?.action === 'insurance_claim').map((e) => ({ timestamp: e.timestamp }));
+  return { db, mine, shop, purchases, sales, transfers, contracts, claims };
+}
+
+/**
+ * The player's own money in and out from the local history (an event an org mate shared is not theirs),
+ * plus the wallet changes this PC read from the game's telemetry. Everything stays on this PC.
+ */
+export function getSpending(now = new Date()): { summary: SpendingSummary; recent: KillEvent[] } {
+  const { db, mine, shop, purchases, sales, transfers, contracts, claims } = loggedMoney();
   const wallet = getWalletHistory()?.get() ?? null;
   const summary = summarizeSpending(purchases, now, { sales, transfers, contracts, claims, wallet });
   // Cargo trades the wallet confirmed lose their "not confirmed" on the row.

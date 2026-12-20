@@ -8,7 +8,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
-import type { WalletChange } from '../../shared/spending';
+import type { WalletChange, WalletService } from '../../shared/spending';
 
 /** `since`: when the game's telemetry first streamed to this app (null: never, so income is unknown). */
 export type WalletHistoryData = { since: string | null; changes: WalletChange[] };
@@ -50,6 +50,18 @@ export class WalletHistory {
     d.changes.push({ t: at, delta });
     if (d.changes.length > this.max) d.changes.splice(0, d.changes.length - this.max);
     this.#save();
+  }
+
+  /** Note on changes already kept that they paid for a ship service (amounts and times are not touched). */
+  markService(times: string[], service: WalletService): void {
+    const at = new Set(times);
+    let hit = false;
+    for (const c of this.get().changes) {
+      if (c.delta >= 0 || !at.has(c.t)) continue;
+      c.service = service;
+      hit = true;
+    }
+    if (hit) this.#save();
   }
 
   #save(): void {

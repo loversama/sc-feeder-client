@@ -84,7 +84,7 @@ function pickDir(d: 'all' | 'in' | 'out') {
 const tagOf = (e: MoneyEntry) => (e.estimate ? 'not confirmed' : e.likely ? 'from balance' : '');
 const tagTitle = (e: MoneyEntry) =>
   e.estimate ? 'A cargo trade the game did not confirm: not in the totals'
-    : e.likely ? 'Exact amount from your wallet, matched to the contract or claim seconds before'
+    : e.likely ? 'Exact amount from your wallet, matched to what happened around it (contract, claim or ship services)'
       : e.changes ? 'Wallet changes the game data does not explain, added up for the day' : '';
 async function saveCsv() {
   saving.value = true;
@@ -202,7 +202,7 @@ const when = (iso: string) => {
         <p v-if="saved" class="note">{{ saved }}</p>
         <div v-for="e in lines.slice(0, shown)" :key="e.id" class="row" :class="{ estimate: e.estimate }">
           <span class="when">{{ when(e.timestamp) }}</span>
-          <span class="what"><span class="label-text" :title="e.label">{{ e.label }}</span><span v-if="e.shop && e.kind === 'shop'" class="sub">{{ e.shop }}</span></span>
+          <span class="what"><span class="label-text" :title="e.label">{{ e.label }}</span><span v-if="e.detail || (e.shop && e.kind === 'shop')" class="sub" :title="e.detail">{{ e.detail || e.shop }}</span></span>
           <em v-if="tagOf(e)" class="tag" :title="tagTitle(e)">{{ tagOf(e) }}</em>
           <span class="num" :class="{ good: e.dir === 'in' && !e.estimate }">{{ e.dir === 'in' ? '+' : '−' }}{{ uec(e.amount) }}</span>
         </div>
@@ -210,7 +210,7 @@ const when = (iso: string) => {
         <button v-if="lines.length > shown" class="link more" @click="shown += PAGE">Show more</button>
       </section>
       <p class="note">
-        Spending is counted from your Game.log, income from the wallet balance in the game's telemetry. Amounts marked "from balance" are exact wallet changes matched to the contract or claim seconds before them; wallet changes the game data does not explain are added up per day. The CSV is saved on this PC only.
+        Spending is counted from your Game.log, income from the wallet balance in the game's telemetry. Amounts marked "from balance" are exact wallet changes matched to the contract, claim or ship services around them; wallet changes the game data does not explain are added up per day. The CSV is saved on this PC only.
         <template v-if="hasEstimates">Cargo trades the game did not confirm are estimates and are not counted.</template>
         Income stays on this PC and is never uploaded. Only you can see your spending, unless you share it in Settings; what is shared is shop purchases only.
       </p>
