@@ -13,6 +13,7 @@ import BodycamSettings from './BodycamSettings.vue';
 import SharingSettings from './SharingSettings.vue';
 import GameChannels from './GameChannels.vue';
 import UpdateCheck from './UpdateCheck.vue';
+import '../window-bar.css';
 import SettingsCard from './settings/SettingsCard.vue';
 import SettingRow from './settings/SettingRow.vue';
 import { CATEGORIES, searchSettings, type CategoryId, type SearchItem } from './settings/settings-index';
@@ -628,6 +629,7 @@ const toggleLaunchOnStartup = async () => {
   <div class="s-app">
     <!-- Title bar: the window is dragged by it; the window buttons sit on its right (custom-electron-titlebar). -->
     <header class="s-bar">
+      <i class="window-drag" aria-hidden="true" />
       <div class="s-brand"><img :src="logoUrl" alt="" /><span>Settings</span></div>
       <div class="s-find" role="search">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 21l-4.35-4.35M17 11a6 6 0 11-12 0 6 6 0 0112 0z" /></svg>
@@ -899,12 +901,6 @@ const toggleLaunchOnStartup = async () => {
 </template>
 
 <style>
-/* custom-electron-titlebar: only its window buttons catch the mouse; .s-bar is the title bar. */
-.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; background: transparent !important; border: 0 !important; height: 56px !important; }
-.cet-titlebar .cet-drag-region { display: none !important; }
-.cet-titlebar .cet-window-controls { pointer-events: auto; height: 56px; }
-.cet-titlebar .cet-control-icon { height: 56px; }
-.cet-title, .cet-icon, .cet-menubar { display: none !important; }
 /* One scroll area (.s-main): nothing around the page scrolls. */
 .cet-container { top: 0 !important; overflow: hidden !important; }
 html body #app { height: 100vh !important; overflow: hidden !important; }
@@ -922,8 +918,8 @@ html body #app { height: 100vh !important; overflow: hidden !important; }
 <style scoped>
 .s-app { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #0b0b0e; color: #ececf1; font-family: Inter, 'Segoe UI', system-ui, sans-serif; }
 
-/* Title bar, as the main window's: 142 px on the right belong to the window buttons. */
-.s-bar { position: relative; z-index: 20; flex: none; display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); -webkit-app-region: drag; user-select: none; }
+/* Title bar, as the main window's: 142 px on the right belong to the window buttons (window-bar.css). */
+.s-bar { position: relative; z-index: 20; flex: none; display: flex; align-items: center; gap: 16px; height: 56px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); user-select: none; }
 .s-brand { display: flex; align-items: center; gap: 10px; font-size: 14px; font-weight: 600; color: #fff; white-space: nowrap; }
 .s-brand img { width: 22px; height: 22px; }
 .s-find { position: relative; flex: 1; max-width: 380px; min-width: 120px; margin-left: auto; -webkit-app-region: no-drag; color: #8a8a96; }

@@ -1,6 +1,4 @@
-/* custom-electron-titlebar in the pop-out: only its buttons catch the mouse, the page's own bar drags. */
-.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; background: transparent !important; border: 0 !important; }
-.cet-titlebar .cet-drag-region { display: none !important; }
-.cet-titlebar .cet-window-controls { pointer-events: auto; height: 52px; padding-top: 12px; }
-.cet-title, .cet-icon, .cet-menubar { display: none !important; }
+/* The pop-out: the page's own bar (44 px, 8 px from the top) is the title bar; its buttons are centred on it. */
+@import '../window-bar.css';
+:root { --window-bar: 60px; }
 .cet-container { position: relative !important; top: 0 !important; overflow: hidden !important; }
