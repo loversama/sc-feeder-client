@@ -100,8 +100,8 @@ const layout = computed(() => {
 });
 const gridStyle = computed(() => ({ gridTemplateColumns: `repeat(${layout.value.grid.cols}, ${layout.value.grid.cardW}px)` }));
 /**
- * In a tall window the cards are limited by the width: their pictures then grow taller (up to 4:3, cropped at
- * the sides) so the cards fill the height instead of leaving it empty.
+ * When the cards are limited by the width, their pictures grow taller (up to square, cropped at the sides) so
+ * the cards fill the height instead of leaving an empty band; what is still left is split above and below.
  */
 const camH = computed(() => {
   if (watched.value || cardSize.value) return undefined;
@@ -111,7 +111,7 @@ const camH = computed(() => {
   const rows = Math.ceil(n / cols);
   const h = box.value.h - TOP - (wall.value?.stale ? 22 : 0);
   const room = (h - 8 * (rows - 1)) / rows - VITALS_H;
-  return Math.round(Math.max((cardW * 9) / 16, Math.min(room - 2, (cardW * 3) / 4)));
+  return Math.round(Math.max((cardW * 9) / 16, Math.min(room - 2, cardW)));
 });
 
 const EMPTY: Record<string, string> = {
