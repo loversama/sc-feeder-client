@@ -8,6 +8,7 @@ import { EventEmitter } from 'node:events';
 import { TelemetryClient, DEFAULT_TELEMETRY_ADDRESS, isPassphraseRejected, loadTelemetryRoot, type PassphraseProvider, type StreamHandle } from './telemetry-client';
 import { decodeLocal } from './local-schema';
 import { LocalTelemetry } from './local-telemetry';
+import { MapFrames, type MapFrame } from '../../../shared/telemetry/map-frames';
 import { TelemetryState, obj, type TelemetryEvent, type Obj } from './telemetry-state';
 
 export type TelemetryStatus =
@@ -32,12 +33,19 @@ export type TelemetryLogHints = {
 
 export type TelemetryUploadPayload =
   | { kind: 'snapshot'; snapshot: Obj; capturedAt: string; fps: number }
-  | { kind: 'events'; events: TelemetryEvent[] };
+  | { kind: 'events'; events: TelemetryEvent[] }
+  /** The player's place and quantum trip for the star map: only what MapFrame holds, never contract, CrimeStat or mode. */
+  | { kind: 'map'; place: MapFrame['place']; quantum: MapFrame['quantum'] };
 
 export type TelemetryServiceOptions = {
   address?: string;
   /** Upload hook (returns true when actually sent). Called only while sharing is enabled. */
   upload?: (payload: TelemetryUploadPayload) => boolean;
+  /**
+   * The player's place and quantum trip go to the server for the star map only while this says yes (they share
+   * live telemetry with an org or party they chose) and isSharingEnabled() does. Off when absent.
+   */
+  shareMap?: () => boolean;
   isSharingEnabled?: () => boolean;
   includeBalance?: () => boolean;
   /** Client id for event ids (`tm_<clientId>_<type>_<ms>`). */
@@ -117,6 +125,7 @@ export class TelemetryService extends EventEmitter {
       passphrase: opts.passphrase,
       isSharingEnabled: opts.isSharingEnabled ?? (() => false),
       includeBalance: opts.includeBalance ?? (() => false),
+      shareMap: opts.shareMap ?? (() => false),
       log: opts.log ?? (() => {}),
       retryMs: opts.retryMs ?? [1000, 2000, 5000, 10000],
       silenceMs: opts.silenceMs ?? 15000,
@@ -271,11 +280,29 @@ export class TelemetryService extends EventEmitter {
   /** Told after every frame while the app's Map page listens (own-map.ts). Not an event: nothing else may hook in. */
   onLocal: ((now: number) => void) | null = null;
 
+  /** Its own pacing (four a second during a jump, else on change), apart from the app's Map page. */
+  #mapFrames = new MapFrames();
+  #mapPausedUntil = 0;
+
+  /** The server refused a map frame (switch off, not shared, an older server): try again in a while. */
+  pauseMap(ms = 5 * 60_000): void {
+    this.#mapPausedUntil = this.#opts.now() + ms;
+    this.#mapFrames.reset();
+  }
+
+  #shareMap(now: number): void {
+    if (!this.#opts.upload || !this.#opts.shareMap?.() || !this.#opts.isSharingEnabled() || now < this.#mapPausedUntil) return this.#mapFrames.reset();
+    const frame = this.local.mapFrame(now);
+    if (!frame) return;
+    for (const f of this.#mapFrames.push(frame)) this.#opts.upload({ kind: 'map', place: f.place, quantum: f.quantum });
+  }
+
   #readLocal(raw: Uint8Array, nav: boolean): void {
     try {
       const now = this.#opts.now();
       this.local.apply(decodeLocal(raw), now, { nav });
       this.onLocal?.(now);
+      this.#shareMap(now);
     } catch {
       /* a frame we cannot read this way still goes through the normal path */
     }

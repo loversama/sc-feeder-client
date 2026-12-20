@@ -8,7 +8,7 @@ type Side = { orgs: string[]; party: boolean };
 type Sharing = Record<Kind, Side> & { availableOrgs: string[]; telemetry: Side & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean } };
 
 const COLUMNS: Array<{ id: Kind | 'bodycam'; label: string; hint: string }> = [
-  { id: 'telemetry', label: 'Live telemetry', hint: 'Health, ship and flight data while you play' },
+  { id: 'telemetry', label: 'Live telemetry', hint: 'Health, ship and flight data while you play. For orgs or a party you tick, also where you are and your quantum trips, on their star map' },
   { id: 'bodycam', label: 'Body-cam', hint: 'Pictures of your game window. Not available for parties' },
   { id: 'location', label: 'Location and travel', hint: 'Zones and quantum trips. Shows you live on the star map' },
   { id: 'contracts', label: 'Contracts', hint: 'Contracts, objectives and rewards' },
@@ -108,7 +108,7 @@ async function stopAll() {
         </table>
       </div>
       <p v-if="!sendsTelemetry" class="note">Live telemetry is turned off under Telemetry & Overlay, so nobody receives it from this PC whatever is ticked here.</p>
-      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later.' : 'Orgs you join later get nothing until you tick them.' }} Only verified members of an org see what you share with it. “My party” means anyone in the party you are in, and anyone with the invite code can join it.</p>
+      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later. Your location and quantum trips are not: they only go to orgs or a party you tick yourself.' : 'Orgs you join later get nothing until you tick them. The orgs and party you tick also see your location and quantum trips on their star map.' }} Only verified members of an org see what you share with it. “My party” means anyone in the party you are in, and anyone with the invite code can join it.</p>
       <p v-if="!sharing.availableOrgs.length" class="note">To share with an org, verify your RSI handle on voidlog.gg and be a member of the org.</p>
       <el-button class="mt-4" size="small" :disabled="busy || !sharesAnything" @click="stopAll">Stop sharing everything</el-button>
     </template>

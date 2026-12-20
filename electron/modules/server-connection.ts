@@ -132,7 +132,7 @@ export function sendLogChunk(chunk: string, channel?: string): boolean {
  * Only while the server has authenticated this client as a signed-in user. Returns true when emitted.
  * The server acks every submit_telemetry; missing acks make the link re-authenticate.
  */
-export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string): boolean {
+export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string, onRefused?: (error: string) => void): boolean {
   const count = payload.kind === 'events' ? payload.events.length : 1;
   // The server only accepts telemetry from signed-in users (guests are rejected).
   if (!getAuthStatus().isAuthenticated) {
@@ -149,13 +149,14 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string)
     if (!ack || ack.ok === false) {
       countDropped(count);
       if (ack) logger.warn(MODULE_NAME, `Server rejected telemetry ${payload.kind}: ${ack.error ?? 'unknown'}`);
+      onRefused?.(ack?.error ?? 'no answer');
     }
   });
   if (!sent) {
     countDropped(count);
     return false;
   }
-  countTelemetryUpload(payload.kind === 'snapshot' ? 'snapshot' : 'events', bytes, payload.kind === 'events' ? payload.events.length : 0);
+  if (payload.kind !== 'map') countTelemetryUpload(payload.kind === 'snapshot' ? 'snapshot' : 'events', bytes, payload.kind === 'events' ? payload.events.length : 0);
   return true;
 }
 

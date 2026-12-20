@@ -2,9 +2,11 @@
  * Second, separate reading of each game frame for the fields Star Citizen added in 5.0.205: quantum travel,
  * location, tracked contract, CrimeStat, operator mode and game state.
  *
- * THESE STAY ON THIS PC. The main schema (schema-desc.ts) deliberately does not know them, so the normal
- * frame - the one that feeds the shared snapshot, events, recordings and the debug overlay - cannot hold
- * them: protobuf drops unknown fields on decoding. Only LocalTelemetry gets what is read here.
+ * The main schema (schema-desc.ts) deliberately does not know them, so the normal frame - the one that feeds
+ * the shared snapshot, events, recordings and the debug overlay - cannot hold them: protobuf drops unknown fields
+ * on decoding. Only LocalTelemetry gets what is read here. From there, only the place and the quantum trip
+ * (MapFrame) leave this PC, and only for players who chose orgs or a party for their live telemetry
+ * (telemetry-service.ts #shareMap). Contract, CrimeStat, operator mode and game stage never do.
  *
  * Written by hand from the wire facts (field number and type per message); names are ours. Enum values are
  * read as plain numbers and worded below. Fields we have no use for, such as the player's name and the
