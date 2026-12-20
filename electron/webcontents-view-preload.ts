@@ -120,7 +120,16 @@ contextBridge.executeInMainWorld({
  * Your own position and jump, for the Map page in the app only. The main process decides on every send whether
  * this page may have it (electron/modules/telemetry/own-map.ts); elsewhere nothing ever arrives.
  */
+// popOut: only in the main window's website view (asked once, here). The Map pop-out, browsers and older apps
+// have no such function, so the site's button shows only where it works.
+let popOutOffered = false;
+try {
+    popOutOffered = ipcRenderer.sendSync('voidlog-map:pop-out-offered') === true;
+} catch {
+    /* an app without it */
+}
 contextBridge.exposeInMainWorld('voidlogMap', {
+    ...(popOutOffered ? { popOut: (): Promise<boolean> => ipcRenderer.invoke('voidlog-map:pop-out') } : {}),
     onFrame: (callback: (frame: unknown) => void): (() => void) => {
         const listener = (_: unknown, frame: unknown) => callback(frame);
         ipcRenderer.on('voidlog-map:frame', listener);

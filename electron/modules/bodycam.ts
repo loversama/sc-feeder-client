@@ -34,6 +34,7 @@ export const VERIFY_FAILED_MESSAGE = "Couldn't verify the game window — screen
 export type BodycamState =
   | 'off' // sharing disabled / no orgs chosen
   | 'sharing' // last frame sent
+  | 'unavailable' // this setup cannot capture the game window, or a request failed: nothing is asked
   | 'game-not-running'
   | 'window-not-found' // not found, minimised, or no thumbnail
   | 'blank-frame' // black frame (exclusive fullscreen)
@@ -128,6 +129,8 @@ export type BodycamDeps = {
   isGameWindow: (hwnd: string) => Promise<boolean | 'unknown'>;
   /** Re-send the opt-in to the server (after a 'not sharing' reply). */
   resync?: () => Promise<void>;
+  /** Why nothing may be captured on this system right now (capture-gate.ts); null = go ahead. */
+  unavailable?: () => string | null;
   isGameRunning: () => boolean;
   /** Why the game is not detected (e.g. "Could not check for the game: ..."); shown next to game-not-running. */
   gameDetail?: () => string | undefined;
@@ -213,6 +216,8 @@ export class BodycamSharer {
       const now = (this.#d.now ?? Date.now)();
       if (!s.enabled || !s.orgs.length) {
         this.#set({ state: 'off' });
+      } else if (this.#d.unavailable?.()) {
+        this.#set({ state: 'unavailable', detail: this.#d.unavailable() ?? undefined });
       } else if (!this.#d.isGameRunning()) {
         this.#set({ state: 'game-not-running', detail: this.#d.gameDetail?.() });
       } else if (!this.#d.isOnline()) {
@@ -275,7 +280,7 @@ export class BodycamSharer {
         }
       }
     } catch (err) {
-      this.#set({ state: 'error', detail: (err as Error).message });
+      this.#set({ state: this.#d.unavailable?.() ? 'unavailable' : 'error', detail: (err as Error).message });
       this.#d.log?.('warn', `Body-cam capture failed: ${(err as Error).message}`);
     } finally {
       this.#busy = false;

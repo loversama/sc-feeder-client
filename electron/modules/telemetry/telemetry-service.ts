@@ -12,6 +12,8 @@ import { MapFrames, type MapFrame } from '../../../shared/telemetry/map-frames';
 import { TelemetryState, obj, vehicleLabel, vehicleRef, type TelemetryEvent, type Obj } from './telemetry-state';
 import { ShipServiceDetector, type ShipService } from './ship-service';
 import { serviceChanges, serviceTitle } from '../../../shared/ship-service-text';
+import { gaugePct } from '../../../shared/telemetry/live-model';
+import { ownHealth } from '../medical-bed';
 
 export type TelemetryStatus =
   | 'disabled'
@@ -327,6 +329,9 @@ export class TelemetryService extends EventEmitter {
       this.#setStatus('streaming');
     }
     const events = this.state.applyFrame(frame, now);
+    // The player's own health, for the medical bed hint (medical-bed.ts). A gauge with only a max reads 0.
+    const health = frame?.actor?.vitals?.health;
+    if (health && typeof health === 'object') ownHealth.record(now, gaugePct(health));
     for (const e of events) this.#recordEvent(e);
     this.#watchServices(events, now);
     this.emit('frame', frame);

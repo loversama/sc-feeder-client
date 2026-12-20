@@ -25,6 +25,27 @@ export function preloadBundleProblems(code: string): string[] {
   return [...new Set(problems)];
 }
 
+/** Set for our own process once XDG_SESSION_TYPE no longer says what the desktop is (x11CaptureEnv). */
+export const XWAYLAND_MARK = 'VOIDLOG_XWAYLAND';
+
+/** The desktop is Wayland, also after x11CaptureEnv changed what our process says about it. */
+export function waylandDesktop(env: Record<string, string | undefined>): boolean {
+  return !!env.WAYLAND_DISPLAY || env.XDG_SESSION_TYPE === 'wayland' || env[XWAYLAND_MARK] === '1';
+}
+
+/**
+ * Under XWayland, the environment that makes Chromium's window capturer use X11 too. It goes by XDG_SESSION_TYPE and
+ * WAYLAND_DISPLAY, not by --ozone-platform, and would open the desktop's screen-share dialog on every request.
+ * Only XDG_SESSION_TYPE changes: WAYLAND_DISPLAY stays for programs we start (a browser opened by a link).
+ * null = leave the environment alone (not Linux, an X11 desktop, or a native Wayland run).
+ */
+export function x11CaptureEnv(platform: string, env: Record<string, string | undefined>, argv: string[]): Record<string, string> | null {
+  if (platform !== 'linux' || !env.DISPLAY || !waylandDesktop(env)) return null;
+  const i = argv.findIndex((a) => /^--ozone-platform(-hint)?(=|$)/.test(a));
+  if (i < 0 || (argv[i].split('=')[1] ?? argv[i + 1] ?? '').toLowerCase() !== 'x11') return null;
+  return { XDG_SESSION_TYPE: 'x11', [XWAYLAND_MARK]: '1' };
+}
+
 /**
  * Linux on a Wayland desktop: Electron would run as a native Wayland client, where always-on-top overlays are not
  * kept above the game, global hotkeys do not register and window positions are ignored. The game itself runs under
@@ -34,7 +55,7 @@ export function preloadBundleProblems(code: string): string[] {
  */
 export function xwaylandRelaunch(platform: string, env: Record<string, string | undefined>, argv: string[], execPath: string): { execPath: string; args: string[] } | null {
   if (platform !== 'linux') return null;
-  if (!env.WAYLAND_DISPLAY && env.XDG_SESSION_TYPE !== 'wayland') return null;
+  if (!waylandDesktop(env)) return null;
   if (!env.DISPLAY) return null; // no XWayland: stay on Wayland (overlays and hotkeys explain themselves)
   if (env.VOIDLOG_WAYLAND === '1') return null;
   if (argv.some((a) => /^--ozone-platform(-hint)?(=|$)/.test(a))) return null;
