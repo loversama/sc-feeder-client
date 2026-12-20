@@ -201,6 +201,30 @@ test('spending: ship services are one line with the total, counted once; possibl
   assert.ok(ledgerCsv(s.ledger).includes('"Repair and refuel, TEST Ship: Hull 72% to 100%, fuel 34% to 100%",,800,wallet'));
 });
 
+test('spending: his answer: Yes counts a possible one as ship services, No takes any out of them, none undoes it', () => {
+  const now = new Date(2026, 11, 1, 18);
+  const at = (min: number) => new Date(now.getTime() - min * 60_000).toISOString();
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'svc-')), 'wallet-history.json');
+  const w = new WalletHistory(file);
+  w.add(-1000, at(30));
+  w.add(-800, at(60));
+  w.markService([at(30)], { id: 'v2', ship: 'TEST Ship', rose: {} });
+  w.markService([at(60)], { id: 'v1', ship: 'TEST Ship', rose: { hull: { from: 0.5, to: 1 } } });
+  const view = () => {
+    const d = new WalletHistory(file).get();
+    return summarizeSpending([], now, { wallet: { since: at(600), changes: d.changes } }).ledger.map((e) => [e.service ?? '', e.kind, e.amount]).sort();
+  };
+  assert.deepEqual(view(), [['detected', 'service', 800], ['possible', 'other-out', 1000]]);
+  assert.equal(new WalletHistory(file).answerService('v2', 'yes'), true);
+  assert.deepEqual(view(), [['confirmed', 'service', 1000], ['detected', 'service', 800]]);
+  new WalletHistory(file).answerService('v1', 'no');
+  assert.deepEqual(view(), [['', 'other-out', 800], ['confirmed', 'service', 1000]]);
+  new WalletHistory(file).answerService('v1', null);
+  assert.deepEqual(view(), [['confirmed', 'service', 1000], ['detected', 'service', 800]]);
+  assert.equal(new WalletHistory(file).answerService('nope', 'yes'), false);
+  assert.deepEqual(new WalletHistory(file).get().changes.map((c) => c.delta), [-1000, -800], 'amounts untouched');
+});
+
 test('spending: a purchase Game.log knows is that purchase, also when telemetry thought of services', () => {
   const now = new Date(2026, 11, 1, 18);
   const at = (min: number) => new Date(now.getTime() - min * 60_000).toISOString();

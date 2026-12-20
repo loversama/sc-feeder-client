@@ -33,7 +33,9 @@ export type Transfer = { id: string; timestamp: string; amount: number };
 /** One wallet balance change from the game's telemetry (+ = money in). */
 export type WalletChange = { t: string; delta: number; service?: WalletService };
 /** A visit to ship services this change paid for (`id` joins its payments). `rose` empty: only possible. */
-export type WalletService = { id: string; ship: string; rose: ServiceRose };
+export type WalletService = { id: string; ship: string; rose: ServiceRose; answer?: ServiceAnswer };
+/** The player's own word on it: 'yes' counts a possible one as ship services, 'no' takes a payment out of them. */
+export type ServiceAnswer = 'yes' | 'no';
 export type ContractDone = { timestamp: string; name?: string };
 export type ClaimFiled = { timestamp: string };
 
@@ -63,6 +65,9 @@ export type MoneyEntry = {
   /** Shop purchases: for "Where it went" / "What cost the most" in a period. */
   shop?: string;
   item?: string;
+  /** Ship services: the visit (to answer for it) and how it was decided. */
+  serviceId?: string;
+  service?: 'detected' | 'possible' | 'confirmed';
   /** A second line: what changed at ship services. */
   detail?: string;
   /** Unexplained wallet changes grouped per day: how many changes this line stands for. */
@@ -233,7 +238,7 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
   // per-day sums below stay right). Only "possible" when nothing visible rose: it keeps the "not in the data" group.
   const visits = new Map<string, MoneyEntry>();
   for (const c of changes) {
-    if (!c.service || c.delta >= 0 || (c as { used?: boolean }).used) continue;
+    if (!c.service || c.service.answer === 'no' || c.delta >= 0 || (c as { used?: boolean }).used) continue;
     if (paymentInLog(-c.delta, c.t, { purchases, transfers: money.transfers, claims: money.claims })) continue;
     const id = `service_${c.service.id}_${localDay(new Date(c.t))}`;
     const had = visits.get(id);
@@ -242,9 +247,12 @@ export function summarizeSpending(purchases: Purchase[], now = new Date(), money
       continue;
     }
     const sure = Object.keys(c.service.rose).length > 0;
+    const base = { id, timestamp: c.t, amount: -c.delta, serviceId: c.service.id };
     visits.set(id, sure
-      ? { id, timestamp: c.t, amount: -c.delta, kind: 'service', shop: KIND_LABEL.service, likely: true, label: `${serviceTitle(c.service.rose)}, ${c.service.ship}`, detail: serviceChanges(c.service.rose) }
-      : { id, timestamp: c.t, amount: -c.delta, kind: 'other-out', label: `Possible ship service, ${c.service.ship}` });
+      ? { ...base, kind: 'service', service: 'detected', shop: KIND_LABEL.service, likely: true, label: `${serviceTitle(c.service.rose)}, ${c.service.ship}`, detail: serviceChanges(c.service.rose) }
+      : c.service.answer === 'yes'
+        ? { ...base, kind: 'service', service: 'confirmed', shop: KIND_LABEL.service, label: `Ship services, ${c.service.ship}`, detail: 'You said it was' }
+        : { ...base, kind: 'other-out', service: 'possible', label: `Possible ship service, ${c.service.ship}` });
   }
   spent.push(...visits.values());
 
