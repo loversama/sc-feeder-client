@@ -98,6 +98,35 @@ test('Collision blamed on another player is not credited; SelfDestruct and unkno
   assert.deepEqual(ev.victims, ['<player>']);
 });
 
+test('SelfDestruct with another killer named is a kill by that killer (security turrets); the death that follows keeps it', async () => {
+  await login();
+  const line = (killer: string, killerId: string) =>
+    `<2026-01-02T03:04:05.000Z> [Notice] <Vehicle Destroyed> Vehicle 'RSI_Scorpius_9000000000001' [9000000000001] class 'RSI_Scorpius' (owner player [${GEID}], driver [0]) destroyed: reason [SelfDestruct] level [0] -> [2] flags [2022] killer '${killer}' [${killerId}] authority [0] [Team_CGP4][Vehicle]\n`;
+  const death = `<2026-01-02T03:04:05.080Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor '<player>' [${GEID}] ejected from zone 'RSI_Scorpius_9000000000001' [9000000000001] to zone 'Stanton2_Orison' [9000000000003] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]\n`;
+
+  await parse(line('AIModule_Unmanned_PU_SecurityNetwork_9000000000002', '9000000000002'));
+  let ev = events().at(-1);
+  assert.deepEqual(ev.killers, ['AIModule_Unmanned_PU_SecurityNetwork_9000000000002']);
+  assert.deepEqual(ev.victims, ['<player>']);
+  assert.equal(ev.deathType, 'Combat');
+  assert.equal(ev.weapon, 'Combat');
+  assert.equal(ev.eventData.reason, 'SelfDestruct', 'the game\'s own word is kept');
+  await parse(death);
+  assert.equal(events().length, 2, 'the death names the place and re-sends the same loss');
+  for (const e of events()) assert.deepEqual(e.killers, ['AIModule_Unmanned_PU_SecurityNetwork_9000000000002']);
+  assert.ok(!events().some(e => e.killers.includes('Self-Destruct')));
+
+  // Real self-destructs: no killer, the ship itself, its owner, or the local player by name
+  for (const [killer, id] of [['unknown', '0'], ['none', '0'], ['', '0'], ['RSI_Scorpius_9000000000001', '9000000000001'], ['<player>', GEID], ['<player>', '9000000000009']]) {
+    resetParserState(); clearEmitted(); await login();
+    await parse(line(killer, id));
+    ev = events().at(-1);
+    assert.deepEqual(ev.killers, ['Self-Destruct'], `killer '${killer}' [${id}]`);
+    assert.equal(ev.deathType, 'Hard');
+    assert.equal(ev.weapon, 'SelfDestruct');
+  }
+});
+
 test('shop: request + Success in one parse call pairs into one purchase', async () => {
   await login();
   await parse(fx('shop-buy-success-req.txt') + fx('shop-buy-success-resp.txt'));
