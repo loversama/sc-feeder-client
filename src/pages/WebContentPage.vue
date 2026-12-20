@@ -135,19 +135,20 @@ button:focus-visible { outline: 2px solid #a5a5ff; outline-offset: -2px; }
 svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* 142 px on the right belong to the window buttons. Dragging works anywhere between the controls. */
-.mw-bar { position: relative; flex: none; display: flex; align-items: center; gap: 4px 18px; height: 56px; padding: 0 142px 0 16px; background: #141417; border-bottom: 1px solid #26262b; -webkit-app-region: drag; }
+.mw-bar { position: relative; flex: none; display: flex; align-items: center; gap: 4px 18px; height: 56px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); -webkit-app-region: drag; }
 .nav, .find, .set { -webkit-app-region: no-drag; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; color: #fff; }
 .brand img { width: 24px; height: 24px; }
 .brand i { font-style: normal; color: #8484fc; }
 .nav { display: flex; align-self: stretch; }
-.nav button { position: relative; padding: 0 13px; font-size: 14px; font-weight: 500; color: #b4b4bf; white-space: nowrap; }
+/* The sections as the feed window's tabs: small capitals, the open one white with an accent underline. */
+.nav button { position: relative; padding: 0 13px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #a1a1ae; white-space: nowrap; }
 .nav button:hover { color: #fff; }
-.nav button.on { color: #fff; font-weight: 600; }
-.nav button.on::after { content: ''; position: absolute; inset: auto 13px 0; height: 2px; background: #8484fc; }
+.nav button.on { color: #fff; }
+.nav button.on::after { content: ''; position: absolute; inset: auto 13px 0; height: 2px; background: rgb(99, 99, 247); }
 .find { position: relative; flex: 1; max-width: 460px; margin-left: auto; min-width: 0; color: #8a8a96; }
 .find > svg { position: absolute; left: 11px; top: 8.5px; pointer-events: none; }
-.find input { width: 100%; height: 34px; padding: 0 34px 0 36px; background: #1d1d21; border: 1px solid #303036; border-radius: 0; color: #fff; font: inherit; font-size: 13.5px; outline: none; }
+.find input { width: 100%; height: 34px; padding: 0 34px 0 36px; background: #1b1b21; border: 1px solid rgba(255, 255, 255, 0.12); border-radius: 4px; color: #fff; font: inherit; font-size: 13.5px; outline: none; }
 .find input:focus { border-color: #8484fc; }
 .find input::placeholder { color: #8a8a96; }
 .find input::-webkit-search-cancel-button { display: none; }
@@ -185,7 +186,7 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
   .find:last-of-type { margin-right: 130px; }
   .set ~ .load { order: 4; }
   .nav { order: 3; width: 100%; height: 36px; overflow-x: auto; scrollbar-width: none; }
-  .nav button { padding: 0 10px; font-size: 13.5px; }
+  .nav button { padding: 0 10px; font-size: 12px; }
   .nav button.on::after { inset-inline: 10px; }
 }
 @media (prefers-reduced-motion: reduce) { .load.busy::after { animation: none; width: 100%; } }
@@ -193,9 +194,11 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 
 <style>
 /* custom-electron-titlebar: only its window buttons should catch the mouse; our own bar is the title bar. */
-.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; }
+.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; height: 56px !important; background: transparent !important; }
 .cet-titlebar .cet-drag-region { display: none !important; }
-.cet-titlebar .cet-window-controls { pointer-events: auto; }
+/* The window buttons sit in the middle of the 56 px bar, as in the feed and Settings windows. */
+.cet-titlebar .cet-window-controls { pointer-events: auto; height: 56px; }
+.cet-titlebar .cet-control-icon { height: 56px; }
 .cet-title, .cet-icon, .cet-menubar { display: none !important; }
 .cet-container { position: relative !important; top: 0 !important; bottom: 0; overflow: hidden !important; z-index: 1; }
 </style>
