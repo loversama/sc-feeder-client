@@ -31,8 +31,6 @@ let feed: TelemetryPageFeed | null = null;
 /** The player's own Game.log moments for the page's timeline (this PC only). */
 const logMoments = new LogMoments();
 let logAttached = false;
-/** Moments older than this are another session's, not this timeline's. */
-const LOG_SEED_MS = 6 * 60 * 60_000;
 let people: TelemetryPeople | null = null;
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
@@ -84,7 +82,7 @@ function attachLog(): void {
   void getGlobalKillEvents(200)
     .then((rows) => {
       let changed = false;
-      for (const e of rows) if (Date.now() - Date.parse(e.timestamp) < LOG_SEED_MS && logMoments.add(e)) changed = true;
+      for (const e of rows) if (logMoments.add(e)) changed = true; // add() leaves out other sessions' rows
       if (changed) feed?.logChanged();
     })
     .catch((err) => logger.warn(MODULE_NAME, 'Could not read the recent feed rows for the timeline', err));
