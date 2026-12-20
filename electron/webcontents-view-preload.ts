@@ -132,6 +132,15 @@ contextBridge.exposeInMainWorld('voidlogMap', {
     }
 });
 
+/**
+ * Ship 3D models from the cache on this PC (checked against voidlog.gg's manifest): `get('AEGS_Gladius', 'view')`
+ * resolves to { key, lod, bytes (Uint8Array, .glb), sha256, length, beam, height, credit } or null.
+ * Ship models: FleetYards (fleetyards.net), Star Citizen © Cloud Imperium Games.
+ */
+contextBridge.exposeInMainWorld('voidlogShipModels', {
+    get: (className: string, lod: 'map' | 'view' = 'view') => ipcRenderer.invoke('ship-models:get', String(className), lod === 'map' ? 'map' : 'view'),
+});
+
 /*
  * Everything below runs in the preload's own world, where the page's globals (window.electronAPI and so on) do not
  * exist: use ipcRenderer directly. A throw here stops the rest of this file (test/preload/run.cjs).
