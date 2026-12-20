@@ -52,6 +52,9 @@ const problem = computed(() => (web.value.phase === 'error' ? PROBLEM[web.value.
 const busy = computed(() => isWebSection(section.value) && (web.value.busy || web.value.phase === 'loading' || web.value.phase === 'slow'));
 
 const signedIn = ref(false);
+/** The Map has its own window (map-window.ts). */
+const mapOut = ref(false);
+const popMap = () => void window.logMonitorApi.invoke('map-window:open');
 const auth = async () => (signedIn.value = !!(await window.logMonitorApi.authGetStatus?.().catch(() => null))?.isAuthenticated);
 
 const bar = ref<HTMLElement | null>(null);
@@ -74,6 +77,8 @@ onMounted(async () => {
   window.addEventListener('online', online);
   window.addEventListener('keydown', shortcut);
   void auth();
+  (window as any).ipcRenderer?.on('map-window:changed', (_e: unknown, open: unknown) => (mapOut.value = open === true));
+  mapOut.value = !!((await window.logMonitorApi.invoke('map-window:state').catch(() => null)) as { open?: boolean } | null)?.open;
   player.value = (await window.voidlogTelemetry?.takePending().catch(() => null)) ?? null;
   const height = () => bar.value?.offsetHeight ?? 56;
   const s = await api?.ready(height()).catch(() => null);
@@ -102,6 +107,9 @@ onBeforeUnmount(() => {
         <input ref="box" v-model="search.query.value" type="search" placeholder="Search players, organizations, events" aria-label="Search" spellcheck="false" @input="search.input" @keydown="search.key" @focus="search.input" />
         <button v-if="search.query.value" type="button" class="x" aria-label="Clear search" @click="search.clear"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
       </div>
+      <button v-if="ready && section === 'map'" type="button" class="set" :class="{ on: mapOut }" data-test="map-popout" :title="mapOut ? 'Show the Map window' : 'Open the map in its own window'" :aria-label="mapOut ? 'Show the Map window' : 'Open the map in its own window'" @click="popMap">
+        <svg viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5.5H4.5V6H10" /></svg>
+      </button>
       <button v-if="signedIn" type="button" class="set" :class="{ on: section === 'profile-settings' }" title="Account settings" aria-label="Account settings" @click="open('profile-settings')">
         <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg>
       </button>
