@@ -721,6 +721,8 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   open: (person: unknown) => ipcRenderer.invoke('telemetry-page:open', person ?? null),
   /** Show a place of your own telemetry on the map. */
   openPlace: (id: string) => ipcRenderer.invoke('telemetry-page:place', id),
+  /** Was this payment ship services? (Timeline) */
+  answerService: (id: string, answer: 'yes' | 'no' | null) => ipcRenderer.invoke('telemetry-page:service-answer', String(id), answer),
   takePending: () => ipcRenderer.invoke('telemetry-page:take-pending'),
   onShow: (cb: (person: unknown) => void) => {
     const l = (_e: IpcRendererEvent, p: unknown) => cb(p);
