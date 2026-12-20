@@ -104,7 +104,8 @@ async function run(scale) {
     const page = (url, js) => main(`${W(url)}.webContents.executeJavaScript(${JSON.stringify(js)}, true)`);
     const state = (url) => main(`(() => { const w = ${W(url)}; if (!w) return { gone: true, closes: globalThis.__closes ?? 0 }; return { b: w.getContentBounds(), min: w.isMinimized(), max: w.isMaximized(), visible: w.isVisible(), closes: globalThis.__closes ?? 0, hwnd: process.platform === 'win32' ? String(w.getNativeWindowHandle().readBigInt64LE()) : '' }; })()`);
     const settled = async (url, want) => { for (let i = 0; i < 25; i++) { const s = await state(url); if (want(s)) return true; await sleep(100); } return false; };
-    await until('feed', () => main(`!!${W(FEED)}?.isVisible()`));
+    // The app's main-process context (and with it require) can take a while on a busy machine.
+    await until('feed', () => main(`!!${W(FEED)}?.isVisible()`), 150_000);
     await sleep(3000);
     await main(`${W(FEED)}.webContents.closeDevTools()`);
 
@@ -213,7 +214,16 @@ async function run(scale) {
   }
 }
 
-for (const s of scales) await run(s);
+for (const s of scales) {
+  const before = results.length;
+  await run(s);
+  // The app did not come up for the check (seen on the first start on a busy machine): one more start.
+  if (results.length === before + 1 && results[before].window === '(app)') {
+    console.log(`${s * 100} %: the app did not start for the check, starting it again`);
+    results.length = before;
+    await run(s);
+  }
+}
 device.stop();
 site.close();
 const cols = ['minimize', 'maximize', 'close', 'drag', ...(win32 ? [] : ['double'])];
