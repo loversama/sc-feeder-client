@@ -17,6 +17,7 @@ import QuantumWidget from './QuantumWidget.vue';
 import LocationWidget from './LocationWidget.vue';
 import ContractWidget from './ContractWidget.vue';
 import StatusWidget from './StatusWidget.vue';
+import BodycamsWidget from './BodycamsWidget.vue';
 
 export const WIDGETS: Record<string, Component> = {
   ship: ShipWidget,
@@ -37,4 +38,5 @@ export const WIDGETS: Record<string, Component> = {
   location: LocationWidget,
   contract: ContractWidget,
   status: StatusWidget,
+  bodycams: BodycamsWidget,
 };

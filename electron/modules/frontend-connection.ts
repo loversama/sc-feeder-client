@@ -210,4 +210,9 @@ export function getFrontendConnectionStatus(): FrontendConnectionStatus {
   return currentFrontendStatus;
 }
 
+/** The /frontend socket while it is connected (the Telemetry page's body-cam live view uses it). Read-only use. */
+export function getFrontendSocket(): Socket | null {
+  return frontendSocket?.connected ? frontendSocket : null;
+}
+
 export { frontendEvents };

@@ -158,8 +158,9 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
         </button>
       </nav>
       <main class="main">
-        <template v-if="state === 'live'">
-          <DownBanner v-if="row.condition !== 'ok'" />
+        <!-- Body cams are other players' cameras: they show without your own game running. -->
+        <template v-if="state === 'live' || view === 'cams'">
+          <DownBanner v-if="state === 'live' && row.condition !== 'ok'" />
           <WidgetGrid :layout="layout" :empty="empty" />
         </template>
         <StandbyPanel v-else />
