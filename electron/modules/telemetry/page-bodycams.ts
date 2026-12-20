@@ -138,26 +138,37 @@ export class BodycamWall {
     }
     const st = await this.#d.get('/telemetry/bodycam/status');
     if (run !== this.#run) return;
-    if (!st) return this.#set(run, { ...this.#wall, status: this.#wall.people.length ? 'ready' : 'offline', stale: true, self });
+    if (!st) return this.#fail(run, 0, self);
     if (st.status === 401) return this.#set(run, { status: 'signed-out', people: [], self, stale: false });
     if (st.status === 200 && st.body?.enabled === false) return this.#set(run, { status: 'disabled', people: [], self, stale: false });
     const tags = await this.#tags();
     if (run !== this.#run) return;
-    if (tags === null) return this.#set(run, { ...this.#wall, status: this.#wall.people.length ? 'ready' : 'offline', stale: true, self });
+    if (tags === 401) return this.#set(run, { status: 'signed-out', people: [], self, stale: false });
+    if (typeof tags === 'number') return this.#fail(run, tags, self);
     if (!tags.length) return this.#set(run, { status: 'no-orgs', people: [], self, stale: false });
 
     const me = this.#d.selfId();
     const now = this.#d.now();
     const found = new Map<string, Omit<CamPerson, 'image' | 'ship' | 'vitals'>>();
-    let failed = false;
+    /** Orgs whose listing did not come: the HTTP status, 0 = no answer. */
+    let failed: number | null = null;
+    /** Orgs that refused: nobody from them may stay on screen. */
+    const refused = new Set<string>();
     for (const tag of tags) {
       const r = await this.#d.get(`/telemetry/bodycam/org/${encodeURIComponent(tag)}`);
       if (run !== this.#run) return;
       if (!r) {
-        failed = true;
+        failed ??= 0;
         continue;
       }
-      if (r.status !== 200) continue; // 403: not a verified member of this org (any more): nothing from it
+      if (r.status === 403) {
+        refused.add(tag); // not a verified member of this org (any more): nothing from it
+        continue;
+      }
+      if (r.status !== 200 || !r.body) {
+        failed = r.status;
+        continue;
+      }
       for (const f of Array.isArray(r.body?.frames) ? r.body.frames : []) {
         const userId = typeof f?.userId === 'string' ? f.userId : null;
         const ageMs = Math.max(0, Number(f?.ageMs) || 0);
@@ -165,7 +176,8 @@ export class BodycamWall {
         found.set(userId, { userId, org: tag, username: String(f.username || 'Unknown player').slice(0, 64), ageMs, listedAt: now, canLive: f.live === true || f.allowLive === true });
       }
     }
-    if (failed && !found.size && this.#wall.people.length) return this.#set(run, { ...this.#wall, status: 'ready', stale: true, self });
+    // Not "nobody is sharing": we could not find out.
+    if (failed !== null && !found.size) return this.#fail(run, failed, self, refused);
 
     // Vitals only for people already listed (sharing their cam with you), and only from boards you may read.
     const vitals = found.size ? ((await this.#d.vitals?.([...new Set([...found.values()].map((p) => p.org))]).catch(() => null)) ?? new Map<string, CamVitals>()) : new Map<string, CamVitals>();
@@ -189,9 +201,17 @@ export class BodycamWall {
     }
     people.sort((a, b) => a.username.localeCompare(b.username));
     for (const id of [...this.#shotAt.keys()]) if (!found.has(id)) this.#shotAt.delete(id);
-    this.#set(run, { status: 'ready', people, self, stale: failed });
+    this.#set(run, { status: 'ready', people, self, stale: failed !== null });
     // Someone no longer listed (stopped sharing, left the org, or the player left it): their live view ends too.
     for (const [id, v] of this.#viewers) if (v.live && !people.some((p) => p.userId === v.live!.userId && p.org === v.org)) this.#end(id, 'not-shared');
+  }
+
+  /** A listing that did not come (status 0 = no answer): the last people stay, marked stale. */
+  #fail(run: number, status: number, self: SelfCam | null, refused: ReadonlySet<string> = new Set()): void {
+    if (run !== this.#run) return;
+    const had = this.#wall.people.filter((p) => !refused.has(p.org));
+    for (const [id, v] of this.#viewers) if (v.live && v.org && refused.has(v.org)) this.#end(id, 'not-shared');
+    this.#set(run, { status: had.length ? 'ready' : status ? 'server-error' : 'offline', people: had, self, stale: true, ...(status ? { httpStatus: status } : {}) });
   }
 
   #set(run: number, w: CamWall): void {
@@ -200,12 +220,13 @@ export class BodycamWall {
     this.#broadcast();
   }
 
-  async #tags(): Promise<string[] | null> {
+  /** The player's orgs, or why not: the HTTP status, 0 = no answer. */
+  async #tags(): Promise<string[] | number> {
     const now = this.#d.now();
     if (this.#orgs && now - this.#orgs.at < ORGS_MS) return this.#orgs.tags;
     const r = await this.#d.get('/overlay/my-orgs');
-    if (!r) return this.#orgs?.tags ?? null;
-    if (r.status !== 200 || !Array.isArray(r.body?.orgs)) return this.#orgs?.tags ?? (r.status === 401 ? [] : null);
+    if (!r) return this.#orgs?.tags ?? 0;
+    if (r.status !== 200 || !Array.isArray(r.body?.orgs)) return this.#orgs?.tags ?? r.status;
     const tags = [...new Set(r.body.orgs.map((o: any) => o?.tag).filter((t: unknown): t is string => typeof t === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(t)))] as string[];
     this.#orgs = { at: now, tags };
     return tags;

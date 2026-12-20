@@ -79,7 +79,7 @@ export class TelemetryPeople {
       if (!this.#d.isSignedIn()) send({ ok: false, reason: 'signed-out', person });
       else if (!r.ok) {
         if (r.status === 429) wait = BACKOFF_MS;
-        else send({ ok: false, reason: r.status === 403 ? 'no-access' : r.status === 401 ? 'signed-out' : 'offline', person });
+        else send({ ok: false, reason: r.status === 403 ? 'no-access' : r.status === 401 ? 'signed-out' : r.status ? 'server-error' : 'offline', ...(r.status ? { status: r.status } : {}), person });
       } else {
         const live = (r.body.players ?? []).find((p) => p.userId === person.userId);
         if (live) send({ ok: true, person: this.#person(live, person.org), live, events: (r.body.timeline ?? []).filter((e) => e.userId === person.userId) });
@@ -112,6 +112,7 @@ export class TelemetryPeople {
     return tags;
   }
 
+  /** `status` 0 = no answer at all. */
   async #board(tag: string): Promise<{ ok: true; body: Board } | { ok: false; status: number }> {
     const r = await this.#d.get(`/telemetry/board/org/${encodeURIComponent(tag)}`);
     return r?.status === 200 && r.body ? { ok: true, body: r.body } : { ok: false, status: r?.status ?? 0 };

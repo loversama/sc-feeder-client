@@ -1,0 +1,25 @@
+// Stand-ins for Electron and the parts of the app page-ipc.ts talks to. One file for all: run.mjs points each module here.
+const handlers = new Map();
+const listeners = new Map();
+const world = { port: Number(process.env.PAGE_API_PORT), token: '', signedIn: true, userId: 'me', log: [] };
+const page = { isDestroyed: () => false, webContents: { id: 1, send() {}, isDestroyed: () => false } };
+module.exports = {
+  handlers, listeners, world,
+  app: { getAppPath: () => '/app', isPackaged: true },
+  BrowserWindow: class {},
+  ipcMain: { handle: (c, f) => handlers.set(c, f), on: (c, f) => listeners.set(c, [...(listeners.get(c) ?? []), f]) },
+  attachTitlebarToWindow() {},
+  info() {}, debug() {}, error() {}, warn: (_m, msg) => world.log.push(String(msg)),
+  getFreshAccessToken: async () => (world.signedIn ? world.token : null),
+  getAuthStatus: () => ({ isAuthenticated: world.signedIn, userId: world.userId }),
+  SERVER_API_URL: `http://127.0.0.1:${process.env.PAGE_API_PORT}`,
+  getIconPath: () => null, getMainWindow: () => null, getPreloadPath: () => '', getWebContentWindow: () => page,
+  openMainView: () => true, openOwnPlace: () => true,
+  noteShowing() {}, shownIn: () => ({}), trackWindow: () => () => {},
+  getActiveChannelName: () => 'LIVE',
+  isGameRunning: () => false, unwatchGame() {}, watchGame() {},
+  answerShipService: () => false, getTelemetryService: () => null, getUserCfgStatus: async () => ({ enabled: true }),
+  getCurrentEventStore: () => null, getGlobalKillEvents: async () => [],
+  getFrontendSocket: () => null,
+  getOwnCamStatus: () => null,
+};

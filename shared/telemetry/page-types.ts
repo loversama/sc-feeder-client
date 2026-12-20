@@ -69,4 +69,5 @@ export type TelemetryPerson = { userId: string; username: string; org: string; s
 
 export type PersonFrame =
   | { ok: true; person: TelemetryPerson; live: { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string }; events: PageEvent[] }
-  | { ok: false; reason: 'offline' | 'signed-out' | 'no-access' | 'not-live'; person: TelemetryPerson | null };
+  /** offline = no answer at all; server-error = it answered with an HTTP error (`status`). */
+  | { ok: false; reason: 'offline' | 'server-error' | 'signed-out' | 'no-access' | 'not-live'; status?: number; person: TelemetryPerson | null };
