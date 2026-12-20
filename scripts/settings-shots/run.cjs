@@ -88,6 +88,8 @@ async function main() {
     ['min-display-select', {}, ['cat-telemetry'], `(() => { const r = document.querySelector('[aria-label=Display]').closest('.s-row'); const m = document.querySelector('.s-main'); m.scrollTop += r.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom + 4; setTimeout(() => r.querySelector('.el-select__wrapper').click(), 200); })()`, [640, 480]],
     ['min-sound-select', {}, ['cat-killfeed'], `(() => { const rows = document.querySelectorAll('.snd-row'); const r = rows[rows.length - 1]; const m = document.querySelector('.s-main'); m.scrollTop += r.getBoundingClientRect().bottom - m.getBoundingClientRect().bottom + 4; setTimeout(() => r.querySelector('.el-select__wrapper').click(), 200); })()`, [640, 480]],
     ['min-bodycam-select', { bodycam: '1' }, ['cat-telemetry'], `(() => { const r = document.querySelector('[data-anchor=bodycam] .el-select'); r.scrollIntoView({ block: 'end' }); setTimeout(() => r.querySelector('.el-select__wrapper').click(), 200); })()`, [640, 480]],
+    ['sharing-highlight', { show: 'sharing', highlight: 'location' }, [], ''],
+    ['overlay-party-card', {}, ['cat-telemetry'], `document.querySelector('[data-anchor=party-overlay]').scrollIntoView()`],
     ['min-search-open', {}, [], `(() => { const i = document.querySelector('[data-test=settings-search]'); i.focus(); i.value = 'o'; i.dispatchEvent(new Event('input')); })()`, [640, 480]],
   ];
   const [dw, dh] = SIZES.default ?? SIZES.real;

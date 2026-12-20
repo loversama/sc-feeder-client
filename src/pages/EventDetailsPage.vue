@@ -134,6 +134,9 @@ const isPlayerVictim = computed(() => eventData.value?.isPlayerInvolved && event
 const showVs = computed(() => hasAttacker.value && hasVictim.value);
 
 // --- Methods ---
+/** The app's public files sit next to this page (dist/ when installed, the dev server root in development). */
+const logo = new URL('voidlog-icon-colour.png', document.baseURI).href;
+
 const closeWindow = () => {
   if (window.logMonitorApi && window.logMonitorApi.closeCurrentWindow) {
     window.logMonitorApi.closeCurrentWindow().catch(err => console.error('Error closing window:', err));
@@ -167,174 +170,184 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div v-if="isLoading" class="fallback">Loading event details...</div>
-  <div v-else-if="errorMessage" class="fallback error">
-    <h2>Error Displaying Event Details</h2>
-    <p>{{ errorMessage }}</p>
-    <button @click="closeWindow" class="action-button">Close Window</button>
-  </div>
-  <div v-else-if="eventData" class="event-details-container">
-     <div class="hero-banner">
-        <div class="hero-image" :style="{ backgroundImage: `url('${getHeroBannerImage(eventData)}')` }"></div>
-        <div class="hero-content-alignment">
-            <div :class="['event-type-badge', getDeathTypeClass(eventData.deathType)]">
-            {{ eventData.deathType || 'Unknown' }} Death Event
+  <div class="ed-window">
+    <!-- The window's bar, as in the other windows: the window is dragged by it, the window buttons sit on its right. -->
+    <header class="ed-bar">
+      <img :src="logo" alt="" />
+      <span class="ed-label">VOIDLOG.GG</span>
+      <span class="ed-title">Event details</span>
+    </header>
+    <div class="ed-body">
+      <div v-if="isLoading" class="fallback">Loading event details...</div>
+      <div v-else-if="errorMessage" class="fallback error">
+        <h2>Error Displaying Event Details</h2>
+        <p>{{ errorMessage }}</p>
+        <button @click="closeWindow" class="action-button">Close Window</button>
+      </div>
+      <div v-else-if="eventData" class="event-details-container">
+         <div class="hero-banner">
+            <div class="hero-image" :style="{ backgroundImage: `url('${getHeroBannerImage(eventData)}')` }"></div>
+            <div class="hero-content-alignment">
+                <div :class="['event-type-badge', getDeathTypeClass(eventData.deathType)]">
+                {{ eventData.deathType || 'Unknown' }} Death Event
+                </div>
             </div>
+            <div class="hero-title">
+                {{ getHeroTitle(eventData) }}
+                <div class="event-title">{{ eventData.eventDescription }}</div>
+            </div>
+            <div class="hero-overlay"></div>
         </div>
-        <div class="hero-title">
-            {{ getHeroTitle(eventData) }}
-            <div class="event-title">{{ eventData.eventDescription }}</div>
-        </div>
-        <div class="hero-overlay"></div>
-    </div>
 
-    <!-- Use 'showVs' computed property for single-player class -->
-    <div :class="['players-container', { 'single-player': !showVs }]">
-        <!-- Show VS only if showVs is true -->
-        <div v-if="showVs" class="vs-container">VS</div>
+        <!-- Use 'showVs' computed property for single-player class -->
+        <div :class="['players-container', { 'single-player': !showVs }]">
+            <!-- Show VS only if showVs is true -->
+            <div v-if="showVs" class="vs-container">VS</div>
 
-        <!-- Attacker Card (Show if hasAttacker is true) -->
-        <div v-if="hasAttacker" class="player-card-wrapper attacker-wrapper">
-             <!-- Environmental card logic remains the same, but outer v-if handles attacker presence -->
-             <div v-if="isEnvironmentalEvent" class="player-card environment-card">
-                 <div class="player-header environment-header">Environmental Cause</div>
-                 <div class="player-content environment-content">
-                     <div class="player-info">
-                         <div class="player-name">{{ eventData.deathType }}</div>
-                         <div class="player-detail">Source: Environment</div>
-                         <div class="player-detail">Damage Type: {{ eventData.damageType || 'N/A' }}</div>
-                         <div v-if="eventData.weapon" class="player-detail">Cause: {{ eventData.weapon }}</div>
-                     </div>
-                 </div>
-             </div>
-             <div v-else class="player-card">
-                 <div class="player-header attacker-header">
-                     Attacker <span v-if="isPlayerAttacker" class="tag attacker-tag">YOU</span>
-                 </div>
-                 <div class="player-content">
-                     <img class="player-avatar attacker-avatar" :src="eventData.attackerPfpUrl || 'https://robertsspaceindustries.com/rsi/static/images/account/avatar_default_big.jpg'" alt="Attacker">
-                     <div class="player-info">
-                         <div class="player-name">{{ eventData.killers?.[0] || 'Unknown Attacker' }}</div>
-                         <!-- Org Badge -->
-                         <div v-if="eventData.attackerOrg && eventData.attackerOrg !== '-'" class="org-badge">
-                             <img v-if="eventData.attackerOrgLogoUrl" :src="eventData.attackerOrgLogoUrl" alt="Org Logo" class="org-logo" title="Organization Logo">
-                             <span class="org-name">{{ eventData.attackerOrg }}</span>
-                             <span v-if="eventData.attackerOrgSid && eventData.attackerOrgSid !== '-'" class="org-sid">[{{ eventData.attackerOrgSid }}]</span>
+            <!-- Attacker Card (Show if hasAttacker is true) -->
+            <div v-if="hasAttacker" class="player-card-wrapper attacker-wrapper">
+                 <!-- Environmental card logic remains the same, but outer v-if handles attacker presence -->
+                 <div v-if="isEnvironmentalEvent" class="player-card environment-card">
+                     <div class="player-header environment-header">Environmental Cause</div>
+                     <div class="player-content environment-content">
+                         <div class="player-info">
+                             <div class="player-name">{{ eventData.deathType }}</div>
+                             <div class="player-detail">Source: Environment</div>
+                             <div class="player-detail">Damage Type: {{ eventData.damageType || 'N/A' }}</div>
+                             <div v-if="eventData.weapon" class="player-detail">Cause: {{ eventData.weapon }}</div>
                          </div>
-                         <!-- End Org Badge -->
-                         <div class="player-detail">Ship: {{ eventData.attackerShip || eventData.playerShip || 'Unknown' }}</div>
-                         <div class="player-detail">Weapon: {{ eventData.weapon || 'Unknown' }}</div>
-                         <div class="player-detail">Damage Type: {{ eventData.damageType || 'Unknown' }}</div>
-                         <div v-if="eventData.attackerEnlisted && eventData.attackerEnlisted !== '-'" class="player-detail">Enlisted: {{ eventData.attackerEnlisted }}</div>
-                         <div v-if="eventData.attackerRsiRecord && eventData.attackerRsiRecord !== '-'" class="player-detail">Record: {{ eventData.attackerRsiRecord }}</div>
+                     </div>
+                 </div>
+                 <div v-else class="player-card">
+                     <div class="player-header attacker-header">
+                         Attacker <span v-if="isPlayerAttacker" class="tag attacker-tag">YOU</span>
+                     </div>
+                     <div class="player-content">
+                         <img class="player-avatar attacker-avatar" :src="eventData.attackerPfpUrl || 'https://robertsspaceindustries.com/rsi/static/images/account/avatar_default_big.jpg'" alt="Attacker">
+                         <div class="player-info">
+                             <div class="player-name">{{ eventData.killers?.[0] || 'Unknown Attacker' }}</div>
+                             <!-- Org Badge -->
+                             <div v-if="eventData.attackerOrg && eventData.attackerOrg !== '-'" class="org-badge">
+                                 <img v-if="eventData.attackerOrgLogoUrl" :src="eventData.attackerOrgLogoUrl" alt="Org Logo" class="org-logo" title="Organization Logo">
+                                 <span class="org-name">{{ eventData.attackerOrg }}</span>
+                                 <span v-if="eventData.attackerOrgSid && eventData.attackerOrgSid !== '-'" class="org-sid">[{{ eventData.attackerOrgSid }}]</span>
+                             </div>
+                             <!-- End Org Badge -->
+                             <div class="player-detail">Ship: {{ eventData.attackerShip || eventData.playerShip || 'Unknown' }}</div>
+                             <div class="player-detail">Weapon: {{ eventData.weapon || 'Unknown' }}</div>
+                             <div class="player-detail">Damage Type: {{ eventData.damageType || 'Unknown' }}</div>
+                             <div v-if="eventData.attackerEnlisted && eventData.attackerEnlisted !== '-'" class="player-detail">Enlisted: {{ eventData.attackerEnlisted }}</div>
+                             <div v-if="eventData.attackerRsiRecord && eventData.attackerRsiRecord !== '-'" class="player-detail">Record: {{ eventData.attackerRsiRecord }}</div>
+                         </div>
+                     </div>
+                 </div>
+            </div>
+
+            <!-- Victim Card -->
+             <div v-if="hasVictim" class="player-card-wrapper victim-wrapper">
+                 <div class="player-card">
+                     <div class="player-header victim-header">
+                         Victim <!-- Always use Victim -->
+                         <span v-if="isPlayerVictim" class="tag victim-tag">YOU</span>
+                         <a v-if="eventData.victims?.[0] && !eventData.victims[0].includes('_')" :href="`https://robertsspaceindustries.com/citizens/${eventData.victims?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗️</a>
+                     </div>
+                     <div class="player-content">
+                          <img v-if="eventData.victimPfpUrl && !eventData.victims[0].includes('_')" class="player-avatar victim-avatar" :src="eventData.victimPfpUrl" alt="Victim">
+                          <div v-else class="ship-icon">{{ eventData.vehicleType ? cleanShipName(eventData.vehicleType).charAt(0) : '?' }}</div>
+                         <div class="player-info">
+                             <div class="player-name">
+                                 {{ eventData.victims[0].includes('_') ? cleanShipName(eventData.vehicleType || eventData.victims[0]) : eventData.victims[0] }}
+                             </div>
+                             <!-- Org Badge -->
+                             <div v-if="eventData.victimOrg && eventData.victimOrg !== '-' && !eventData.victims[0].includes('_')" class="org-badge">
+                                 <img v-if="eventData.victimOrgLogoUrl" :src="eventData.victimOrgLogoUrl" alt="Org Logo" class="org-logo" title="Organization Logo">
+                                 <span class="org-name">{{ eventData.victimOrg }}</span>
+                                 <span v-if="eventData.victimOrgSid && eventData.victimOrgSid !== '-'" class="org-sid">[{{ eventData.victimOrgSid }}]</span>
+                             </div>
+                             <!-- End Org Badge -->
+                             <div v-if="eventData.vehicleType && !eventData.victims[0].includes('_')" class="player-detail">Ship: {{ cleanShipName(eventData.vehicleType) }}</div>
+                             <div v-if="eventData.victims[0].includes('_')" class="player-detail">ID: {{ eventData.victims[0] }}</div>
+                             <template v-else>
+                                <div class="player-detail">Enlisted: {{ eventData.victimEnlisted || 'Unknown' }}</div>
+                             </template>
+                         </div>
                      </div>
                  </div>
              </div>
         </div>
 
-        <!-- Victim Card -->
-         <div v-if="hasVictim" class="player-card-wrapper victim-wrapper">
-             <div class="player-card">
-                 <div class="player-header victim-header">
-                     Victim <!-- Always use Victim -->
-                     <span v-if="isPlayerVictim" class="tag victim-tag">YOU</span>
+        <div class="event-information">
+            <!-- Event Details Section -->
+            <div class="section">
+                <div class="section-header">Event Details</div>
+                <div class="section-content">
+                    <div class="detail-card"><div class="detail-title">Timestamp</div><div class="detail-value">{{ formatTimestamp(eventData.timestamp) }}</div></div>
+                    <div class="detail-card"><div class="detail-title">Location</div><div class="detail-value">{{ eventData.location || 'Unknown' }}</div></div>
+                    <div class="detail-card"><div class="detail-title">Game Mode</div><div class="detail-value">{{ eventData.gameMode || 'Unknown' }}</div></div>
+                </div>
+            </div>
+
+            <!-- Vehicle Info Section -->
+             <div class="section" v-if="eventData.vehicleType && eventData.vehicleType !== 'Player'">
+                <div class="section-header">Vehicle Information</div>
+                <div class="section-content">
+                    <div class="detail-card"><div class="detail-title">Vehicle Type</div><div class="detail-value">{{ eventData.vehicleType || 'Unknown' }}</div></div>
+                    <div class="detail-card"><div class="detail-title">Model</div><div class="detail-value">{{ eventData.vehicleModel || 'Unknown' }}</div></div>
+                </div>
+            </div>
+
+            <!-- Attacker Details Section (Show only if hasAttacker) -->
+            <div class="section" v-if="hasAttacker">
+                 <div class="section-header">
+                     Attacker Details
+                     <a :href="`https://robertsspaceindustries.com/citizens/${eventData.killers?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗️</a>
+                 </div>
+                 <div class="section-content">
+                     <div class="detail-card"><div class="detail-title">RSI Handle</div><div class="detail-value">{{ eventData.killers?.[0] || 'Unknown' }}</div></div>
+                     <div class="detail-card"><div class="detail-title">Enlisted Date</div><div class="detail-value">{{ eventData.attackerEnlisted || 'Unknown' }}</div></div>
+                     <div class="detail-card"><div class="detail-title">Citizen Record</div><div class="detail-value">{{ eventData.attackerRsiRecord || 'Unknown' }}</div></div>
+                     <div class="detail-card"><div class="detail-title">Organization</div><div class="detail-value">{{ eventData.attackerOrg && eventData.attackerOrg !== '-' ? `${eventData.attackerOrg} [${eventData.attackerOrgSid || 'N/A'}]` : 'None' }}</div></div>
+                     <!-- Optionally add affiliated orgs here -->
+                     <div v-if="eventData.attackerAffiliatedOrgs && eventData.attackerAffiliatedOrgs.length > 0" class="detail-card full-width"><div class="detail-title">Affiliated Orgs</div><div class="detail-value">{{ eventData.attackerAffiliatedOrgs.join(', ') }}</div></div>
+                 </div>
+             </div>
+             <!-- Environmental Cause Section (Show only if isEnvironmentalEvent) -->
+             <div class="section" v-else-if="isEnvironmentalEvent">
+                 <div class="section-header">Environmental Cause</div>
+                 <div class="section-content">
+                     <div class="detail-card"><div class="detail-title">Type</div><div class="detail-value">{{ eventData.deathType || 'Unknown' }}</div></div>
+                     <div class="detail-card"><div class="detail-title">Source</div><div class="detail-value">Environment</div></div>
+                     <div class="detail-card"><div class="detail-title">Damage Type</div><div class="detail-value">{{ eventData.damageType || 'Unknown' }}</div></div>
+                 </div>
+             </div>
+
+            <!-- Victim Details Section (Show only if hasVictim) -->
+            <div class="section" v-if="hasVictim">
+                <div class="section-header">
+                    Victim Details
                      <a v-if="eventData.victims?.[0] && !eventData.victims[0].includes('_')" :href="`https://robertsspaceindustries.com/citizens/${eventData.victims?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗️</a>
                  </div>
-                 <div class="player-content">
-                      <img v-if="eventData.victimPfpUrl && !eventData.victims[0].includes('_')" class="player-avatar victim-avatar" :src="eventData.victimPfpUrl" alt="Victim">
-                      <div v-else class="ship-icon">{{ eventData.vehicleType ? cleanShipName(eventData.vehicleType).charAt(0) : '?' }}</div>
-                     <div class="player-info">
-                         <div class="player-name">
-                             {{ eventData.victims[0].includes('_') ? cleanShipName(eventData.vehicleType || eventData.victims[0]) : eventData.victims[0] }}
-                         </div>
-                         <!-- Org Badge -->
-                         <div v-if="eventData.victimOrg && eventData.victimOrg !== '-' && !eventData.victims[0].includes('_')" class="org-badge">
-                             <img v-if="eventData.victimOrgLogoUrl" :src="eventData.victimOrgLogoUrl" alt="Org Logo" class="org-logo" title="Organization Logo">
-                             <span class="org-name">{{ eventData.victimOrg }}</span>
-                             <span v-if="eventData.victimOrgSid && eventData.victimOrgSid !== '-'" class="org-sid">[{{ eventData.victimOrgSid }}]</span>
-                         </div>
-                         <!-- End Org Badge -->
-                         <div v-if="eventData.vehicleType && !eventData.victims[0].includes('_')" class="player-detail">Ship: {{ cleanShipName(eventData.vehicleType) }}</div>
-                         <div v-if="eventData.victims[0].includes('_')" class="player-detail">ID: {{ eventData.victims[0] }}</div>
-                         <template v-else>
-                            <div class="player-detail">Enlisted: {{ eventData.victimEnlisted || 'Unknown' }}</div>
-                         </template>
-                     </div>
+                 <div class="section-content">
+                     <div class="detail-card"><div class="detail-title">RSI Handle</div><div class="detail-value">{{ eventData.victims?.[0] || 'Unknown' }}</div></div>
+                     <div class="detail-card"><div class="detail-title">Enlisted Date</div><div class="detail-value">{{ eventData.victimEnlisted || 'Unknown' }}</div></div>
+                     <div class="detail-card"><div class="detail-title">Citizen Record</div><div class="detail-value">{{ eventData.victimRsiRecord || 'Unknown' }}</div></div>
+                     <div class="detail-card"><div class="detail-title">Organization</div><div class="detail-value">{{ eventData.victimOrg && eventData.victimOrg !== '-' ? `${eventData.victimOrg} [${eventData.victimOrgSid || 'N/A'}]` : 'None' }}</div></div>
+                     <!-- Optionally add affiliated orgs here -->
+                     <div v-if="eventData.victimAffiliatedOrgs && eventData.victimAffiliatedOrgs.length > 0" class="detail-card full-width"><div class="detail-title">Affiliated Orgs</div><div class="detail-value">{{ eventData.victimAffiliatedOrgs.join(', ') }}</div></div>
                  </div>
              </div>
-         </div>
-    </div>
 
-    <div class="event-information">
-        <!-- Event Details Section -->
-        <div class="section">
-            <div class="section-header">Event Details</div>
-            <div class="section-content">
-                <div class="detail-card"><div class="detail-title">Timestamp</div><div class="detail-value">{{ formatTimestamp(eventData.timestamp) }}</div></div>
-                <div class="detail-card"><div class="detail-title">Location</div><div class="detail-value">{{ eventData.location || 'Unknown' }}</div></div>
-                <div class="detail-card"><div class="detail-title">Game Mode</div><div class="detail-value">{{ eventData.gameMode || 'Unknown' }}</div></div>
+            <div class="event-description">
+                "{{ eventData.eventDescription || 'No description available' }}"
+            </div>
+
+            <button @click="closeWindow" class="action-button">Close Window</button>
+
+            <div class="meta-info">
+                Event ID: {{ eventData.id || 'Unknown' }} | {{ eventData.gameMode || 'Unknown' }} Mode
             </div>
         </div>
-
-        <!-- Vehicle Info Section -->
-         <div class="section" v-if="eventData.vehicleType && eventData.vehicleType !== 'Player'">
-            <div class="section-header">Vehicle Information</div>
-            <div class="section-content">
-                <div class="detail-card"><div class="detail-title">Vehicle Type</div><div class="detail-value">{{ eventData.vehicleType || 'Unknown' }}</div></div>
-                <div class="detail-card"><div class="detail-title">Model</div><div class="detail-value">{{ eventData.vehicleModel || 'Unknown' }}</div></div>
-            </div>
-        </div>
-
-        <!-- Attacker Details Section (Show only if hasAttacker) -->
-        <div class="section" v-if="hasAttacker">
-             <div class="section-header">
-                 Attacker Details
-                 <a :href="`https://robertsspaceindustries.com/citizens/${eventData.killers?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗️</a>
-             </div>
-             <div class="section-content">
-                 <div class="detail-card"><div class="detail-title">RSI Handle</div><div class="detail-value">{{ eventData.killers?.[0] || 'Unknown' }}</div></div>
-                 <div class="detail-card"><div class="detail-title">Enlisted Date</div><div class="detail-value">{{ eventData.attackerEnlisted || 'Unknown' }}</div></div>
-                 <div class="detail-card"><div class="detail-title">Citizen Record</div><div class="detail-value">{{ eventData.attackerRsiRecord || 'Unknown' }}</div></div>
-                 <div class="detail-card"><div class="detail-title">Organization</div><div class="detail-value">{{ eventData.attackerOrg && eventData.attackerOrg !== '-' ? `${eventData.attackerOrg} [${eventData.attackerOrgSid || 'N/A'}]` : 'None' }}</div></div>
-                 <!-- Optionally add affiliated orgs here -->
-                 <div v-if="eventData.attackerAffiliatedOrgs && eventData.attackerAffiliatedOrgs.length > 0" class="detail-card full-width"><div class="detail-title">Affiliated Orgs</div><div class="detail-value">{{ eventData.attackerAffiliatedOrgs.join(', ') }}</div></div>
-             </div>
-         </div>
-         <!-- Environmental Cause Section (Show only if isEnvironmentalEvent) -->
-         <div class="section" v-else-if="isEnvironmentalEvent">
-             <div class="section-header">Environmental Cause</div>
-             <div class="section-content">
-                 <div class="detail-card"><div class="detail-title">Type</div><div class="detail-value">{{ eventData.deathType || 'Unknown' }}</div></div>
-                 <div class="detail-card"><div class="detail-title">Source</div><div class="detail-value">Environment</div></div>
-                 <div class="detail-card"><div class="detail-title">Damage Type</div><div class="detail-value">{{ eventData.damageType || 'Unknown' }}</div></div>
-             </div>
-         </div>
-
-        <!-- Victim Details Section (Show only if hasVictim) -->
-        <div class="section" v-if="hasVictim">
-            <div class="section-header">
-                Victim Details
-                 <a v-if="eventData.victims?.[0] && !eventData.victims[0].includes('_')" :href="`https://robertsspaceindustries.com/citizens/${eventData.victims?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗️</a>
-             </div>
-             <div class="section-content">
-                 <div class="detail-card"><div class="detail-title">RSI Handle</div><div class="detail-value">{{ eventData.victims?.[0] || 'Unknown' }}</div></div>
-                 <div class="detail-card"><div class="detail-title">Enlisted Date</div><div class="detail-value">{{ eventData.victimEnlisted || 'Unknown' }}</div></div>
-                 <div class="detail-card"><div class="detail-title">Citizen Record</div><div class="detail-value">{{ eventData.victimRsiRecord || 'Unknown' }}</div></div>
-                 <div class="detail-card"><div class="detail-title">Organization</div><div class="detail-value">{{ eventData.victimOrg && eventData.victimOrg !== '-' ? `${eventData.victimOrg} [${eventData.victimOrgSid || 'N/A'}]` : 'None' }}</div></div>
-                 <!-- Optionally add affiliated orgs here -->
-                 <div v-if="eventData.victimAffiliatedOrgs && eventData.victimAffiliatedOrgs.length > 0" class="detail-card full-width"><div class="detail-title">Affiliated Orgs</div><div class="detail-value">{{ eventData.victimAffiliatedOrgs.join(', ') }}</div></div>
-             </div>
-         </div>
-
-        <div class="event-description">
-            "{{ eventData.eventDescription || 'No description available' }}"
-        </div>
-
-        <button @click="closeWindow" class="action-button">Close Window</button>
-
-        <div class="meta-info">
-            Event ID: {{ eventData.id || 'Unknown' }} | {{ eventData.gameMode || 'Unknown' }} Mode
-        </div>
+      </div>
     </div>
   </div>
 </template>
@@ -374,9 +387,21 @@ display: none !important;
 }
 
 /* Styles copied from event-details.html <style> tag */
+.ed-window { height: 100vh; display: flex; flex-direction: column; overflow: hidden; background: #0a0d12; }
+/* 142 px on the right belong to the window buttons. */
+.ed-bar { flex: none; display: flex; align-items: center; gap: 10px; height: 56px; padding: 0 142px 0 16px; box-sizing: border-box; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); color: #ececf1; font-family: Inter, 'Segoe UI', system-ui, sans-serif; -webkit-app-region: drag; user-select: none; }
+.ed-bar img { width: 22px; height: 22px; }
+.ed-label { font-size: 10.5px; font-weight: 700; letter-spacing: 0.16em; color: #a1a1ae; }
+.ed-title { font-size: 14px; font-weight: 600; color: #fff; }
+.ed-body { flex: 1; min-height: 0; position: relative; }
+/* custom-electron-titlebar: only its window buttons catch the mouse, centred in the 56 px bar. */
+.cet-titlebar { pointer-events: none; -webkit-app-region: no-drag !important; height: 56px !important; background: transparent !important; border: 0 !important; }
+.cet-titlebar .cet-drag-region { display: none !important; }
+.cet-titlebar .cet-window-controls { pointer-events: auto; height: 56px; }
+.cet-titlebar .cet-control-icon { height: 56px; }
 .event-details-container { /* Renamed root element */
   width: 100%;
-  height: 100vh; /* Use height instead of min-height */
+  height: 100%;
   background-color: #0a0d12;
   color: #e0e0e0;
   overflow-x: hidden;
@@ -519,7 +544,7 @@ display: none !important;
 .tag { display: inline-block; margin-left: 5px; padding: 2px 6px; border-radius: 3px; font-size: 0.8em; background: #2c3e50; color: white; }
 .attacker-tag { background: #c0392b; }
 .victim-tag { background: #2980b9; }
-.fallback { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 100vh; text-align: center; padding: 20px; font-size: 16px; }
+.fallback { display: flex; flex-direction: column; justify-content: center; align-items: center; min-height: 100%; text-align: center; padding: 20px; font-size: 16px; }
 .org-badge { display: flex; align-items: center; gap: 5px; margin-top: 3px; margin-bottom: 5px; }
 .org-logo { height: 18px; width: auto; vertical-align: middle; border-radius: 2px; background-color: rgba(255,255,255,0.1); /* Slight background for visibility */ object-fit: contain; /* Prevent stretching */ }
 .org-name { font-size: 0.9em; font-weight: 500; } /* Org name style */

@@ -63,6 +63,8 @@ export interface LogMonitorApi {
   getSharing: () => Promise<any>;
   setSharing: (patch: Record<string, { orgs: string[]; party: boolean }>) => Promise<any>;
   getSpending: () => Promise<{ summary: import('../shared/spending').SpendingSummary; recent: KillEvent[] }>;
+  /** Save the period's money ledger as CSV (save dialog). path null: cancelled. */
+  exportSpendingCsv: (period: import('../shared/spending').Period) => Promise<{ path?: string | null; error?: string }>;
   getSoundPreferences: () => Promise<import('../shared/types').SoundPreferences>;
   setSoundPreferences: (preferences: import('../shared/types').SoundPreferences) => Promise<boolean>;
   selectSoundFile: () => Promise<string | null>;

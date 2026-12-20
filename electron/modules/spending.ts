@@ -1,6 +1,8 @@
 import { getEventDatabase } from './event-database';
 import { nameOfItem } from './item-names';
-import { summarizeSpending, type ContractDone, type Purchase, type Sale, type SpendingSummary, type Transfer } from '../../shared/spending';
+import * as fs from 'fs';
+import { dialog, type BrowserWindow } from 'electron';
+import { ledgerCsv, periodStart, PERIOD_LABEL, summarizeSpending, type ContractDone, type Period, type Purchase, type Sale, type SpendingSummary, type Transfer } from '../../shared/spending';
 import { getCurrentUsername } from './log-parser';
 import { getWalletHistory } from './wallet-history';
 import type { KillEvent } from '../../shared/types';
@@ -46,4 +48,25 @@ export function getSpending(now = new Date()): { summary: SpendingSummary; recen
     .slice(0, RECENT)
     .map((e) => (ok.has(e.id) ? { ...e, eventData: { ...e.eventData, confirmed: true } } : e));
   return { summary, recent };
+}
+
+/**
+ * Save the money ledger of a period as CSV, to a file the player picks (save dialog). Nothing is uploaded.
+ * Resolves with the path written, or null when the player cancelled.
+ */
+export async function exportSpendingCsv(win: BrowserWindow | null, period: Period, now = new Date()): Promise<string | null> {
+  const p: Period = (['today', 'week', 'month', 'all'] as const).includes(period) ? period : 'all';
+  const from = periodStart(p, now);
+  const entries = getSpending(now).summary.ledger.filter((e) => Date.parse(e.timestamp) >= from);
+  const day = now.toISOString().slice(0, 10);
+  const opts = {
+    title: `Save money in and out (${PERIOD_LABEL[p]})`,
+    defaultPath: `voidlog-money-${p}-${day}.csv`,
+    filters: [{ name: 'CSV', extensions: ['csv'] }],
+  };
+  const r = win ? await dialog.showSaveDialog(win, opts) : await dialog.showSaveDialog(opts);
+  if (r.canceled || !r.filePath) return null;
+  // A BOM so spreadsheet apps read the × and accents right.
+  await fs.promises.writeFile(r.filePath, '\uFEFF' + ledgerCsv(entries), 'utf8');
+  return r.filePath;
 }

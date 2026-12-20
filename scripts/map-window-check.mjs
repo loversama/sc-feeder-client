@@ -63,7 +63,7 @@ async function cdp(target, calls) {
 const find = (re) => until(String(re), async () => (await pages()).find((p) => re.test(p.url)));
 const on = async (re, expression) => cdp(await find(re), async (send) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }))?.result?.value);
 const shot = async (target, name) => shots && cdp(target, async (send) => fs.writeFileSync(path.join(shots, name), Buffer.from((await send('Page.captureScreenshot', { format: 'png' })).data, 'base64')));
-const FEED = /dist\/index\.html/, MAIN = /web-content\.html/, BAR = /^data:text\/html/;
+const FEED = /dist\/index\.html/, MAIN = /web-content\.html/, BAR = /map-window\.html/;
 /** The website views showing /map: the main window's and the pop-out's. */
 const maps = async () => (await pages()).filter((p) => /^https:\/\/voidlog\.gg\/map/.test(p.url));
 
