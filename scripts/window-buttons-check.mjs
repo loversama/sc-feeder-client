@@ -100,7 +100,12 @@ async function run(scale) {
       if (r?.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'main process error');
       return r?.result?.value;
     };
-    const W = (url) => `require('electron').BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(${JSON.stringify(url)}))`;
+    // The electron module, without the inspector's own `require`: that one is not always defined (CI, 0.3.26 and
+    // 0.3.27: "ReferenceError: require is not defined" for a whole app start). A require made from node:module
+    // resolves 'electron' in the main process every time.
+    const E = `(globalThis.__vlElectron ??= process.getBuiltinModule('node:module').createRequire(process.execPath)('electron'))`;
+    await until('electron module', () => main(`!!${E}.BrowserWindow`));
+    const W = (url) => `${E}.BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(${JSON.stringify(url)}))`;
     const page = (url, js) => main(`${W(url)}.webContents.executeJavaScript(${JSON.stringify(js)}, true)`);
     const state = (url) => main(`(() => { const w = ${W(url)}; if (!w) return { gone: true, closes: globalThis.__closes ?? 0 }; return { b: w.getContentBounds(), min: w.isMinimized(), max: w.isMaximized(), visible: w.isVisible(), closes: globalThis.__closes ?? 0, hwnd: process.platform === 'win32' ? String(w.getNativeWindowHandle().readBigInt64LE()) : '' }; })()`);
     const settled = async (url, want) => { for (let i = 0; i < 25; i++) { const s = await state(url); if (want(s)) return true; await sleep(100); } return false; };
@@ -125,14 +130,14 @@ async function run(scale) {
       try {
         await openWindow(w);
         // Alone on top at a known place.
-        await main(`(() => { const { BrowserWindow } = require('electron'); const w = ${W(w.url)}; w.webContents.closeDevTools(); for (const o of BrowserWindow.getAllWindows()) if (o !== w) o.setAlwaysOnTop(false); w.setAlwaysOnTop(true); w.setBounds({ x: 60, y: 60, width: Math.min(1100, w.getBounds().width), height: 640 }); w.moveTop(); w.focus(); })()`);
+        await main(`(() => { const { BrowserWindow } = ${E}; const w = ${W(w.url)}; w.webContents.closeDevTools(); for (const o of BrowserWindow.getAllWindows()) if (o !== w) o.setAlwaysOnTop(false); w.setAlwaysOnTop(true); w.setBounds({ x: 60, y: 60, width: Math.min(1100, w.getBounds().width), height: 640 }); w.moveTop(); w.focus(); })()`);
         await sleep(700);
         const rects = await page(w.url, `Object.fromEntries(['minimize', 'maximize', 'close'].map((k) => { const r = document.querySelector('.cet-control-' + k).getBoundingClientRect(); return [k, { x: r.x, y: r.y, w: r.width, h: r.height }]; }))`);
         // A point of the page, in screen pixels: Windows converts with the monitor's own origin and scale.
         const at = async (x, y) => {
           const s = await state(w.url);
           if (!win32) return [(s.b.x + x) * scale, (s.b.y + y) * scale, s.hwnd];
-          const p = await main(`require('electron').screen.dipToScreenPoint({ x: ${s.b.x + x}, y: ${s.b.y + y} })`);
+          const p = await main(`${E}.screen.dipToScreenPoint({ x: ${s.b.x + x}, y: ${s.b.y + y} })`);
           return [p.x, p.y, s.hwnd];
         };
         // Centre, and 8 px in from each edge (the outer 5 px of a window resize it).
