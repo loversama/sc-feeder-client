@@ -584,8 +584,22 @@ function isLocalPlayerId(id: string): boolean {
 }
 
 /**
+ * reason [SelfDestruct] names a real killer when someone else destroyed the ship (seen with security turrets:
+ * killer 'AIModule_Unmanned_PU_SecurityNetwork_<n>'). Returns that killer, or undefined for a real self-destruct:
+ * killer empty/'none'/'unknown', id 0, the ship itself, its owner, its driver, or the local player.
+ */
+export function selfDestructKiller(g: Record<string, string>): string | undefined {
+    const { killer, killerId, vehicle, vehicleId, ownerId, driverId } = g;
+    if (!killer || /^(none|unknown)$/i.test(killer) || !killerId || killerId === '0') return undefined;
+    if (killer === vehicle || killerId === vehicleId || killerId === ownerId || killerId === driverId) return undefined;
+    if ((!!currentGeid && killerId === currentGeid) || (!!currentUsername && killer === currentUsername)) return undefined;
+    return killer;
+}
+
+/**
  * <Vehicle Destroyed> (SC 4.10): killer/victim rules mirror the server contract.
- * Only reason=Combat credits a killer; Collision -> Environment; SelfDestruct -> Self-Destruct.
+ * Only reason=Combat credits a killer; Collision -> Environment; SelfDestruct -> Self-Destruct unless
+ * another killer is named (selfDestructKiller), which makes it a kill by that killer.
  * Only events where the local player is the killer or the ship owner are emitted.
  */
 async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boolean): Promise<void> {
@@ -599,10 +613,14 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
         return;
     }
 
+    const namedKiller = selfDestructKiller(g);
     let killers: string[];
     let deathType: KillEvent['deathType'];
     if (reason === 'Combat') {
         killers = [killer && killer !== 'none' ? killer : 'Unknown'];
+        deathType = 'Combat';
+    } else if (reason === 'SelfDestruct' && namedKiller) {
+        killers = [namedKiller]; // the game logs some kills (e.g. security turrets) as SelfDestruct with the real killer named
         deathType = 'Combat';
     } else if (reason === 'SelfDestruct') {
         killers = ['Self-Destruct'];
@@ -633,8 +651,8 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
         vehicleModel: vehicleClass,
         vehicleId: vehicle,
         location: crashZone ?? locationData.location,
-        weapon: reason,
-        damageType: reason,
+        weapon: namedKiller && reason === 'SelfDestruct' ? 'Combat' : reason, // eventData.reason keeps the game's word
+        damageType: namedKiller && reason === 'SelfDestruct' ? 'Combat' : reason,
         gameMode: stableGameMode,
         gameVersion: currentGameVersion,
         playerShip: currentPlayerShip,
