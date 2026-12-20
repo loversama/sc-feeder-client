@@ -725,7 +725,7 @@ export function createMainWindow(onFinishLoad?: () => void): BrowserWindow {
     // Define base window options
     const windowOptions: Electron.BrowserWindowConstructorOptions = {
         icon: appIconPath || undefined, // Use found path or let Electron default
-        title: 'SC Kill Feed',
+        title: 'VOIDLOG.GG',
         width: defaultWidth,
         height: defaultHeight,
         x: undefined, // Default position (centered)
@@ -753,7 +753,7 @@ export function createMainWindow(onFinishLoad?: () => void): BrowserWindow {
     const showFeed = trackWindow(mainWindow, 'feed', { min: { width: 400, height: 600 }, oldBounds: store.get('windowBounds') });
     attachTitlebarToWindow(mainWindow); // Attach the custom title bar
 
-    mainWindow.setTitle('SC Kill Feed');
+    mainWindow.setTitle('VOIDLOG.GG');
     // mainWindow.setMenu(null); // Removed: Let custom-electron-titlebar handle menu visibility
 
     // Force DevTools open for main window in development
@@ -2006,7 +2006,7 @@ export function createLoginWindow(): BrowserWindow | null {
     modal: false, // Changed from true - no longer modal
     parent: undefined, // No parent window required
     icon: appIconPath || undefined,
-    title: 'SC Kill Feed - Login',
+    title: 'VOIDLOG.GG - Login',
     webPreferences: {
       preload: preloadPath,
       nodeIntegration: false,

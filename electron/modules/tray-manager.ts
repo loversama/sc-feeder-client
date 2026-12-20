@@ -42,7 +42,7 @@ function withRedDot(icon: Electron.NativeImage): Electron.NativeImage {
     }
     return nativeImage.createFromBitmap(buf, { width, height });
 }
-const BASE_TOOLTIP = 'SC Kill Feed';
+const BASE_TOOLTIP = 'VOIDLOG.GG';
 const tooltipText = () => (bodycamBanner ? `${BASE_TOOLTIP}\n${bodycamBanner.text}` : BASE_TOOLTIP);
 
 export function setBodycamTrayState(banner: { text: string; onStop: () => void; live?: boolean } | null): void {
