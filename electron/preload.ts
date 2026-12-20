@@ -766,7 +766,7 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
 /**
  * Ship 3D models from the cache on this PC (checked against voidlog.gg's manifest): `get('AEGS_Gladius', 'view')`
  * resolves to { key, lod, bytes (Uint8Array, .glb), sha256, length, beam, height, credit } or null.
- * Ship models: FleetYards (fleetyards.net), Star Citizen © Cloud Imperium Games.
+ * Ship models: Star Citizen © Cloud Imperium Games (FleetYards only hosts them).
  */
 contextBridge.exposeInMainWorld('voidlogShipModels', {
     get: (className: string, lod: 'map' | 'view' = 'view') => ipcRenderer.invoke('ship-models:get', String(className), lod === 'map' ? 'map' : 'view'),

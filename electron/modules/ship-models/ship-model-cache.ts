@@ -4,7 +4,7 @@
  * first). Only models something asked for are fetched: the ships the map or the Telemetry page shows, and your own.
  * Never a bulk download.
  *
- * Ship models: FleetYards (fleetyards.net), Star Citizen © Cloud Imperium Games.
+ * Ship models: Star Citizen © Cloud Imperium Games (FleetYards only hosts them).
  * No Electron imports here, so it can be tested under plain Node (test/ship-models).
  */
 import { createHash } from 'node:crypto';
