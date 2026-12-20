@@ -43,7 +43,7 @@ export const SCENES: Record<string, Scene> = {
   navidle: { until: 505 },
   contract: { until: 960 },
   wanted: { until: 960, local: { actor: { state: { operator: 3, crime: 4, whereabouts: { path: [{ label: 'Stanton System' }, { label: 'Stanton' }, { label: 'Hurston' }, { label: 'Lorville' }], law: { label: 'Hurston Dynamics' } }, contract: { revision: 9, details: { title: 'Clear the bunker', from: 'Sample Security', step: { text: 'Neutralise the hostiles on the lower level' }, done: 2, total: 5, ends: Date.now() + 240_000 } } } } } },
-  rover: { until: 430, edit: (f) => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', crew_role: 'ACTOR_CREW_ROLE_CREW', seat_name: 'TMBL_Nova_SCItem_Seat_CoDriver_700000000011' } }, vehicle: undefined }) },
+  rover: { until: 430, edit: (f) => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', seat_name: 'TMBL_Nova_SCItem_Seat_CoDriver_700000000011' } }, vehicle: undefined }) },
   downed: { until: 716, edit: (f) => ({ ...f, actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { max: 100 } } }, vehicle: undefined, weapons: undefined, events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DOWNED' }] } }) },
   dead: { until: 716, edit: (f) => ({ ...f, actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { max: 100 } } }, events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DEAD' }] } }) },
   nogame: { status: 'waiting_for_game', until: 740 },
