@@ -10,6 +10,7 @@
  */
 import type { LocalPageData, PageEvent, PageSetup, TelemetryPageFrame, TelemetryPageStatus, TrendSample } from '../../../shared/telemetry/page-types';
 import { num, obj, type Obj } from './telemetry-state';
+import { withBalanceCauses } from './log-moments';
 
 /** Sections the page draws. An allowlist: a new section from the game never reaches a window by accident. */
 const PAGE_SECTIONS = ['actor', 'vehicle', 'weapons'] as const;
@@ -26,6 +27,8 @@ export type FeedSource = {
   state: { section(name: string, now?: number): Obj | undefined; fps(): number; lastFrameAt: number };
   recentEvents: PageEvent[];
   local?: { snapshot(now: number): LocalPageData; events: PageEvent[]; eventsRev: number };
+  /** The player's own Game.log moments (contracts, quantum, hangar ...), this PC only. Call `logChanged()` when it changes. */
+  log?: { events: PageEvent[]; eventsRev: number };
   on(event: string, cb: (...args: any[]) => void): unknown;
   off(event: string, cb: (...args: any[]) => void): unknown;
 };
@@ -97,6 +100,11 @@ export class TelemetryPageFeed {
     this.#sync();
   }
 
+  /** The Game.log moments changed: the next update carries the events (no timer of its own). */
+  logChanged(): void {
+    this.#dirty = true;
+  }
+
   /** Full current state (first paint of the page). */
   snapshot(): TelemetryPageFrame {
     const now = this.#o.now();
@@ -133,7 +141,7 @@ export class TelemetryPageFeed {
 
   #push(s: Subscriber, now: number): void {
     const f: TelemetryPageFrame = this.#base(now);
-    const rev = `${this.#eventsRev}/${this.#o.source.local?.eventsRev ?? 0}`;
+    const rev = `${this.#eventsRev}/${this.#o.source.local?.eventsRev ?? 0}/${this.#o.source.log?.eventsRev ?? 0}`;
     if (s.eventsRev !== rev) {
       f.events = this.#events();
       s.eventsRev = rev;
@@ -168,7 +176,9 @@ export class TelemetryPageFeed {
 
   #events(): PageEvent[] {
     const mine = this.#o.source.local?.events ?? [];
-    const all = mine.length ? [...this.#o.source.recentEvents, ...mine].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : this.#o.source.recentEvents;
+    const log = this.#o.source.log?.events ?? [];
+    const own = withBalanceCauses(this.#o.source.recentEvents, log);
+    const all = mine.length || log.length ? [...own, ...mine, ...log].sort((a, b) => Date.parse(b.at) - Date.parse(a.at)) : own;
     return all.map(({ id, type, at, severity, summary, data, context, vehicle, category }) => ({ id, type, at, severity, summary, data, context, vehicle, category }));
   }
 

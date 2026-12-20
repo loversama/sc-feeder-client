@@ -113,8 +113,12 @@ function mapActivity(type: string, d: Data): Activity | null {
         fields: { missionName: name || undefined, missionId: str(d.missionId), missionOrganization: str(d.missionOrganization), missionType: str(d.missionType), missionDuration: num(d.duration) },
       };
     }
-    case 'mission_ended':
-      return null; // the low-level end marker of a contract that already has its own complete / failed row
+    case 'mission_ended': {
+      // Since 5.0.205 this is the only record of a contract's end (the game dropped the "Contract Complete:" banner).
+      // Where a complete / failed row exists too, the two share the MissionId and become one row (isSameMoment).
+      const ended = d.missionState === 'completed' ? 'mission_complete' : d.missionState === 'failed' ? 'mission_failed' : null;
+      return ended ? mapActivity(ended, d) : null;
+    }
     case 'mission_objective': {
       const text = cleanTemplate(str(d.text) ?? '');
       const label = { new: 'New Objective', complete: 'Objective Complete', withdrawn: 'Objective Withdrawn' }[String(d.state)] ?? 'Objective';
