@@ -31,6 +31,26 @@ for (const p of PLACES) if (p.parent) childrenOf.set(p.parent, [...(childrenOf.g
 // A star shares its name with its system: the name means the system, the star only answers to its own id and alias.
 for (const p of PLACES) for (const a of [p.id, ...(p.kind === 'star' ? [] : [p.name]), ...(p.aliases ?? [])]) add(key(a), p);
 
+/**
+ * Places and names the server learned after this list was built (shared/places/learned.ts, from the server's
+ * /api/places/learned). Same as the website's registerPlaces. Never changes what an existing key means: a new place is
+ * only added under ids and names no place has yet.
+ */
+export function registerPlaces(places: readonly Place[], names: Readonly<Record<string, string>> = {}): void {
+  const setIfFree = (k: string, p: Place) => { if (k && !index.has(k)) index.set(k, p); };
+  for (const p of places) {
+    if (byId.has(p.id)) continue;
+    byId.set(p.id, p);
+    PLACES.push(p);
+    if (p.parent) childrenOf.set(p.parent, [...(childrenOf.get(p.parent) ?? []), p]);
+    for (const a of [p.id, p.name, ...(p.aliases ?? [])]) setIfFree(key(a), p);
+  }
+  for (const [name, id] of Object.entries(names)) {
+    const p = byId.get(id);
+    if (p) setIfFree(key(name), p);
+  }
+}
+
 export const getPlace = (id: string | null | undefined): Place | null => (id ? byId.get(id) ?? null : null);
 export const childPlaces = (id: string): Place[] => childrenOf.get(id) ?? [];
 

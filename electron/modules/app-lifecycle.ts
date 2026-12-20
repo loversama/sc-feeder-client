@@ -16,6 +16,7 @@ import { startWatchingLogFile, stopWatchingLogFile } from './log-watcher.ts'; //
 import { endCurrentSession } from './session-manager.ts'; // Added .ts
 import { loadHistoricKillTally } from './csv-logger.ts'; // Added .ts
 import { registerIpcHandlers } from './ipc-handlers.ts'; // Added .ts
+import { startLearnedPlaces } from './learned-places';
 import { resetParserState } from './log-parser.ts'; // Import reset function - Added .ts
 import { checkLogBackupsAvailable, scanLogBackups } from './log-backup-scanner.ts';
 import * as logger from './logger'; // Import the logger utility
@@ -386,6 +387,13 @@ async function onReady() {
     throw error; // Re-throw to prevent app from starting with broken handlers
   }
   
+  // Places the server learned since this build (never blocks startup)
+  try {
+    startLearnedPlaces();
+  } catch (error) {
+    logger.error(MODULE_NAME, 'Learned places not started (continuing without them):', error);
+  }
+
   // Star Citizen game telemetry (local gRPC API) + Game.log diff tracker
   try {
     registerTelemetryIpc();
