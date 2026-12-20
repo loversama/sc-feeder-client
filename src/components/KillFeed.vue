@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, nextTick, watch, shallowRef, watchEffect } from 'vue';
 import UpdateBanner from './UpdateBanner.vue'; // Import the new UpdateBanner component
+import SignedOutNotice from './SignedOutNotice.vue';
 import ConnectionBanner from './ConnectionBanner.vue'; // Import the connection status banner
 import type { IpcRendererEvent } from 'electron'; // Import IpcRendererEvent
 import { Setting, Tickets, User, MapLocation, Connection, Monitor, Filter, QuestionFilled } from '@element-plus/icons-vue'; // Import icons
@@ -2080,6 +2081,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
       <UpdateBanner />
     </div>
     
+    <SignedOutNotice />
+
     <!-- Connection Status Banner -->
     <div class="connection-banner-container">
       <ConnectionBanner 

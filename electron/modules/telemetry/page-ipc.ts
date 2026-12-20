@@ -8,7 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
-import { getAccessToken, getAuthStatus } from '../auth-manager';
+import { getFreshAccessToken, getAuthStatus } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { openMainView, openOwnPlace } from '../main-view';
@@ -116,7 +116,7 @@ function getFeed(): TelemetryPageFeed | null {
 
 /** GET an API path as the signed-in user (the token stays in this process). `null` = no answer. */
 async function apiGet(p: string): Promise<{ status: number; body: any } | null> {
-  const token = getAccessToken();
+  const token = await getFreshAccessToken();
   if (!token) return { status: 401, body: null };
   try {
     const res = await fetch(`${SERVER_API_URL}${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });
@@ -140,7 +140,7 @@ function getCams(): BodycamWall {
     selfId: () => getAuthStatus().userId,
     get: apiGet,
     getBytes: async (p) => {
-      const token = getAccessToken();
+      const token = await getFreshAccessToken();
       if (!token) return { status: 401, bytes: null };
       try {
         const res = await fetch(`${SERVER_API_URL}${p}`, { headers: { Authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(10_000) });

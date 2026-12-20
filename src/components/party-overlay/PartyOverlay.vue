@@ -5,8 +5,8 @@
  * under a mini ship dial (top view + shield ring). Order and expanded/collapsed come from the central
  * layout edited on the website; the only local override is "compact".
  * Org mode: the main org always; another ticked org only while another member of it is online (kept for a
- * short grace after they leave), unless "Show orgs with nobody online" is on. A member in several of them
- * is listed once, in the first. Without a live roster a small status card says why.
+ * short grace after they leave), unless "Show orgs with nobody online" is on. The player is in every shown
+ * org (marked as you); another member in several of them is listed once, in the first. Without a live roster a small status card says why.
  */
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue';
 import { resolveOverlay } from '../../../shared/overlay/overlay-resolve';

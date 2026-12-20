@@ -213,11 +213,12 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   // Auth Actions
   authLogin: (identifier: string, password: string): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('auth:login', identifier, password),
   authLogout: (): Promise<boolean> => ipcRenderer.invoke('auth:logout'),
-  authGetStatus: (): Promise<{ isAuthenticated: boolean; username: string | null; userId: string | null }> => ipcRenderer.invoke('auth:getStatus'),
+  authGetStatus: (): Promise<{ isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean }> => ipcRenderer.invoke('auth:getStatus'),
   authGetAccessToken: (): Promise<string | null> => ipcRenderer.invoke('auth:getAccessToken'),
   authGetTokens: (): Promise<{ accessToken: string | null; refreshToken: string | null; user: UserProfile | null }> => ipcRenderer.invoke('auth:get-tokens'),
   authStoreTokens: (tokens: { accessToken: string; refreshToken: string; user?: UserProfile }): Promise<{ success: boolean; error?: string }> => ipcRenderer.invoke('auth:store-tokens', tokens),
   authRefreshToken: (): Promise<UserProfile | null> => ipcRenderer.invoke('auth:refreshToken'),
+  authDismissLost: (): Promise<void> => ipcRenderer.invoke('auth:dismiss-lost'),
   authShowLogin: (): Promise<void> => ipcRenderer.invoke('auth:show-login'),
   
   // Config Management API
@@ -394,7 +395,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
     ipcRenderer.on('kill-feed-event', callback)
     return () => ipcRenderer.removeListener('kill-feed-event', callback)
   },
-  onAuthStatusChanged: (callback: (event: IpcRendererEvent, status: { isAuthenticated: boolean; username: string | null; userId: string | null }) => void): (() => void) => {
+  onAuthStatusChanged: (callback: (event: IpcRendererEvent, status: { isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean }) => void): (() => void) => {
     ipcRenderer.on('auth-status-changed', callback);
     return () => ipcRenderer.removeListener('auth-status-changed', callback);
   },
