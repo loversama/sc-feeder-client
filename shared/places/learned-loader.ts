@@ -8,7 +8,7 @@ import { isLearnedView, type LearnedPlacesView } from './learned';
 export interface LearnedCache { etag: string | null; view: LearnedPlacesView }
 export interface LearnedLoaderIo {
   url: string;
-  fetch: (url: string, init: { headers: Record<string, string>; signal: AbortSignal }) => Promise<{ status: number; ok: boolean; headers: { get(n: string): string | null }; json(): Promise<unknown> }>;
+  fetch: (url: string, init: { headers: Record<string, string>; signal: AbortSignal; cache: 'force-cache' }) => Promise<{ status: number; ok: boolean; headers: { get(n: string): string | null }; json(): Promise<unknown> }>;
   read: () => Promise<string | null>;
   write: (text: string) => Promise<void>;
   /** called with every new copy (from disk or the server) */
@@ -36,6 +36,9 @@ export function createLearnedLoader(io: LearnedLoaderIo) {
       const res = await io.fetch(io.url, {
         headers: cache?.etag ? { 'If-None-Match': cache.etag } : {},
         signal: AbortSignal.timeout(io.timeoutMs ?? 8000),
+        // Node's fetch has no HTTP cache; with any other mode it turns our If-None-Match into a no-store request
+        // (Cache-Control: no-cache) and the server answers 200 every time instead of 304
+        cache: 'force-cache',
       });
       if (res.status === 304) return 'same';
       if (!res.ok) return 'failed';

@@ -42,10 +42,11 @@ test('the loader starts from the saved copy, revalidates with the ETag, and keep
   let saved: string | null = JSON.stringify({ etag: 'W/"1"', view: { places: [], names: { a: 'lorville' } } });
   const applied: LearnedPlacesView[] = [];
   const sent: Array<Record<string, string>> = [];
+  const modes: string[] = [];
   const answers: Array<Res | Error> = [res(304), res(200, view, 'W/"2"'), res(500), new Error('offline'), res(200, { nope: true }), res(304)];
   const loader = createLearnedLoader({
     url: 'https://api.example/api/places/learned',
-    fetch: async (_url, init) => { sent.push(init.headers); const a = answers.shift()!; if (a instanceof Error) throw a; return a; },
+    fetch: async (_url, init) => { sent.push(init.headers); modes.push(init.cache); const a = answers.shift()!; if (a instanceof Error) throw a; return a; },
     read: async () => saved,
     write: async (t) => { saved = t; },
     apply: (v) => applied.push(v),
@@ -65,6 +66,20 @@ test('the loader starts from the saved copy, revalidates with the ETag, and keep
   assert.equal(await loader.refresh(), 'same');
   assert.equal(sent.at(-1)!['If-None-Match'], 'W/"2"');
   assert.equal(applied.length, 2);
+  assert.ok(modes.every((m) => m === 'force-cache')); // else Node's fetch adds Cache-Control: no-cache and never gets a 304
+});
+
+test("Node's fetch keeps our If-None-Match conditional only with cache: 'force-cache'", async () => {
+  const http = await import('node:http');
+  const seen: Array<string | undefined> = [];
+  const server = http.createServer((q, r) => { seen.push(q.headers['cache-control']); r.writeHead(q.headers['if-none-match'] === 'W/"1"' && !q.headers['cache-control'] ? 304 : 200).end(); });
+  await new Promise<void>((r) => server.listen(0, '127.0.0.1', () => r()));
+  const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
+  const plain = await fetch(url, { headers: { 'If-None-Match': 'W/"1"' } });
+  const forced = await fetch(url, { headers: { 'If-None-Match': 'W/"1"' }, cache: 'force-cache' });
+  server.close();
+  assert.deepEqual([plain.status, forced.status], [200, 304]);
+  assert.deepEqual(seen, ['no-cache', undefined]);
 });
 
 test('a broken saved file starts empty', async () => {

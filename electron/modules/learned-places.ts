@@ -32,9 +32,16 @@ export function startLearnedPlaces(): void {
     const view = loader.current();
     for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('learned-places', view);
   };
-  const saved = loader.loadSaved();
+  const saved = loader.loadSaved().then(() => {
+    const v = loader.current();
+    logger.info(MODULE_NAME, v ? `Learned places: saved copy (${v.places.length} places, ${Object.keys(v.names).length} names)` : 'Learned places: no saved copy');
+  });
   // a window that asks before the saved copy is read waits for it (a local file: milliseconds)
-  ipcMain.handle('get-learned-places', async () => { await saved; return loader.current(); });
+  ipcMain.handle('get-learned-places', async (event) => {
+    await saved;
+    logger.info(MODULE_NAME, `Learned places sent to a window (${event.sender.getURL().split(/[?#]/)[0].split('/').pop() || 'window'})`);
+    return loader.current();
+  });
   const run = () =>
     loader.refresh().then((r) => {
       logger.info(MODULE_NAME, `Learned places: ${r} (${loader.current()?.places.length ?? 0} places)`);
