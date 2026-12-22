@@ -1,0 +1,53 @@
+<script setup lang="ts">
+/** Settings > About: what changed in each version, as published with the releases. */
+import { onMounted, ref } from 'vue';
+import type { ReleaseNotes } from '../../shared/release-notes';
+import SettingsCard from './settings/SettingsCard.vue';
+
+defineProps<{ version: string }>();
+const api = (window as any).logMonitorApi;
+const releases = ref<ReleaseNotes[] | null>(null);
+const loading = ref(true);
+const day = (iso: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
+
+async function load() {
+  loading.value = true;
+  releases.value = (await api.invoke('updates:releases').catch(() => null)) ?? null;
+  loading.value = false;
+}
+onMounted(load);
+</script>
+
+<template>
+  <SettingsCard title="What's new" anchor="changelog">
+    <p v-if="loading" class="note" role="status">Loading the release notes…</p>
+    <div v-else-if="!releases?.length" class="note" role="status">
+      <p>The release notes could not be loaded. Check your internet connection.</p>
+      <el-button @click="load">Try again</el-button>
+    </div>
+    <div v-else class="log" tabindex="0" role="region" aria-label="Release notes" data-test="changelog">
+      <section v-for="r in releases" :key="r.version">
+        <h4><span class="s-mono">{{ r.version }}</span><span v-if="r.version === version" class="here">Installed</span><time :datetime="r.publishedAt">{{ day(r.publishedAt) }}</time></h4>
+        <template v-for="(l, i) in r.lines" :key="i">
+          <h5 v-if="l.kind === 'heading'">{{ l.text }}</h5>
+          <p v-else :class="{ item: l.kind === 'item' }">{{ l.text }}</p>
+        </template>
+      </section>
+    </div>
+  </SettingsCard>
+</template>
+
+<style scoped>
+.note { margin: 0; color: #a3a3a3; font-size: 13px; }
+.note p { margin: 0 0 10px; }
+.log { max-height: 320px; overflow-y: auto; padding-right: 10px; font-size: 13px; line-height: 1.5; color: #c9c9c9; }
+.log:focus-visible { outline: 2px solid rgb(99, 99, 247); outline-offset: 2px; }
+section + section { margin-top: 16px; padding-top: 14px; border-top: 1px solid #2e2e2e; }
+h4 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font-size: 14px; color: #fff; }
+h4 time { margin-left: auto; font-size: 12px; font-weight: 400; color: #8a8a8a; }
+.here { font-size: 11px; font-weight: 600; color: rgb(140, 140, 250); }
+h5 { margin: 10px 0 4px; font-size: 13px; color: #e5e5e5; }
+p { margin: 0 0 4px; overflow-wrap: anywhere; }
+p.item { position: relative; padding-left: 14px; }
+p.item::before { content: ''; position: absolute; left: 2px; top: 0.65em; width: 4px; height: 4px; background: #737373; }
+</style>
