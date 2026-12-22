@@ -118,6 +118,7 @@ onUnmounted(() => {
 /* Main tabs (Feed / Controls) */
 .main-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 6px 12px 0;
   border-bottom: 1px solid #272727;
