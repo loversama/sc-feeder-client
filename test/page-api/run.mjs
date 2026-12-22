@@ -21,4 +21,20 @@ await build({
   }],
 });
 const port = await new Promise((r) => { const s = net.createServer().listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => r(p)); }); });
-process.exit(spawnSync(process.execPath, ['--test', out], { stdio: 'inherit', env: { ...process.env, PAGE_API_PORT: String(port) } }).status ?? 1);
+const first = spawnSync(process.execPath, ['--test', out], { stdio: 'inherit', env: { ...process.env, PAGE_API_PORT: String(port) } }).status ?? 1;
+
+
+// The connection module itself, with the socket library stubbed.
+const linkStubs = path.join(here, 'link-stubs.cjs');
+const link = path.join(here, '.out', 'link.test.mjs');
+await build({
+  entryPoints: [path.join(here, 'link.test.ts')],
+  bundle: true, platform: 'node', format: 'esm', packages: 'external', outfile: link, logLevel: 'warning',
+  plugins: [{
+    name: 'link-stubs',
+    setup(b) {
+      b.onResolve({ filter: /^socket\.io-client$|^\.\/(logger|auth-manager|window-manager|server-config|link-stubs\.cjs)$/ }, () => ({ path: linkStubs }));
+    },
+  }],
+});
+process.exit(first || (spawnSync(process.execPath, ['--test', link], { stdio: 'inherit' }).status ?? 1));

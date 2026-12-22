@@ -16,6 +16,8 @@ export type WallBridgeDeps = {
   getBytes: (path: string) => Promise<{ status: number; bytes: Uint8Array | null } | null>;
   /** The /frontend socket while it is connected. */
   socket: () => CamSocket | null;
+  /** The connection is opened while a window shows a wall, and closed with the last. */
+  need?: (needed: boolean) => void;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (t: unknown) => void;
 };
@@ -108,6 +110,7 @@ export function createWallBridge(d: WallBridgeDeps) {
       const had = viewers.get(viewer.id);
       if (had) had.send = viewer.send;
       else viewers.set(viewer.id, { ...viewer, rooms: new Set(), watches: new Set(), visible: true });
+      d.need?.(true);
       if (timer === null) timer = setTimer(look, LOOK_MS);
       look();
       return { connected: !!bound, selfId: d.selfId?.() ?? null };
@@ -124,6 +127,7 @@ export function createWallBridge(d: WallBridgeDeps) {
       timer = null;
       if (bound) for (const [ev, fn] of listeners) bound.off(ev, fn);
       bound = null;
+      d.need?.(false);
     },
 
     /** Another account: nothing of the last one stays. */

@@ -36,7 +36,7 @@ import { shareParty } from './page-party-board';
 import { createWallBridge } from './page-wall-bridge';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
-import { getFrontendSocket } from '../frontend-connection';
+import { getFrontendSocket, needFrontend, renewFrontend } from '../frontend-connection';
 import { getOwnCamStatus } from '../bodycam-manager';
 import type { TelemetryPerson } from '../../../shared/telemetry/page-types';
 
@@ -163,6 +163,7 @@ const getWall = () =>
     get: getBoards(),
     getBytes: pageApi.getBytes,
     socket: () => getFrontendSocket() as any,
+    need: (on) => needFrontend('wall', on),
   }));
 
 function getPeople(): TelemetryPeople {
@@ -192,6 +193,7 @@ function getCams(): BodycamWall {
     get: pageApi.get,
     getBytes: pageApi.getBytes,
     socket: () => getFrontendSocket() as any,
+    need: (on) => needFrontend('cams', on),
     // Vitals from the org live boards the player can already read (only their own shared telemetry reaches them).
     vitals: async (tags) => {
       const out = new Map<string, CamVitals>();
@@ -320,6 +322,7 @@ export function registerTelemetryPageIpc(): void {
     lastShipLive?.reset();
     cams?.reset();
     wall?.reset();
+    renewFrontend(getAuthStatus().isAuthenticated);
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
