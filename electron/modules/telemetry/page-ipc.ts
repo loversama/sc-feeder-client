@@ -16,6 +16,7 @@ import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
 import { isGameRunning, unwatchGame, watchGame } from '../game-state';
+import { kitStore } from '../kit-live';
 import { answerShipService, getTelemetryService, getUserCfgStatus } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
 import { TelemetryPageFeed, type FeedSource } from './page-feed';
@@ -272,6 +273,12 @@ export function registerTelemetryPageIpc(): void {
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
+
+  /** The player's own gear from the Game.log: this PC only, to our own page. */
+  handle('telemetry-page:kit', () => kitStore.kit);
+  kitStore.onChange((kit) => {
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kit);
+  });
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {
     const wc = e.sender;
