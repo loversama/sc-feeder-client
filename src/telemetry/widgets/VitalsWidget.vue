@@ -80,6 +80,8 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 .graph { height: clamp(7px, 12cqh, 24px); min-width: 0; }
 @container w (max-width: 399px) {
   .vw { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 4px 12px; }
+  /* two columns: health, oxygen / water, food / heart, temperature */
+  .water { order: 3; } .food { order: 4; } .heart { order: 5; }
   .long { display: none; }
   .c .tl-k { letter-spacing: 0.04em; gap: 3px; }
 }
