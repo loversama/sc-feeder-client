@@ -34,7 +34,7 @@ const renderer = createRenderer<N, N>({
   parentNode: (n) => n.up,
   nextSibling: (n) => n.up?.kids[n.up.kids.indexOf(n) + 1] ?? null,
   // clicks are all a test needs of the properties
-  patchProp: (el, key, _was, value) => void (key === 'onClick' && (el.onClick = value)),
+  patchProp: (el, key, _was, value) => void ((key === 'onClick' || key === 'aria-selected') && (el[key] = value)),
   querySelector: () => g.document.body,
   insertStaticContent: (html, parent, anchor) => {
     const n = node('#static', html.replace(/<[^>]*>/g, ' '));
@@ -60,7 +60,7 @@ const mine = {
   },
   setup: {},
 };
-const answers = { frame: mine as unknown, worn: null as unknown, drawn: 0 };
+const answers = { api: null as unknown, frame: mine as unknown, worn: null as unknown, drawn: 0 };
 let onKit: (k: unknown) => void = () => {};
 const g = globalThis as any;
 g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
@@ -85,7 +85,7 @@ g.window = {
       popoutState: async () => ({ open: false, onTop: false }),
       // the body cam wall's way to the server: nobody there
       sitePage: async () => true,
-      wall: { open: async () => ({ connected: false, selfId: null }), close() {}, get: async () => null, bytes: async () => null, emit: async () => null, self: async () => null, onEvent: () => () => {} },
+      wall: { open: async () => ({ connected: false, selfId: null }), close() {}, get: async () => answers.api, bytes: async () => null, emit: async () => null, self: async () => null, onEvent: () => () => {} },
     } as Record<string, unknown>,
     // whatever else the page calls: nothing to answer
     { get: (t, k: string) => t[k] ?? (k.startsWith('on') ? () => () => {} : async () => null) },
@@ -176,6 +176,38 @@ test('a person picked with a tab about everybody pinned is shown, and Back retur
     } finally {
       p.done();
     }
+  }
+});
+
+const tab = (p: { root: N }, label: string) => find(p.root, (n) => n.tag === 'button' && textOf(n).trim() === label)!;
+const click = async (p: { root: N }, label: string) => ((tab(p, label).onClick as () => void)(), await settle());
+const selected = (p: { root: N }) => ['Auto', 'Pilot', 'Crew', 'On foot', 'Org', 'Party'].filter((l) => tab(p, l)['aria-selected'] === true);
+
+test('with someone opened the tabs switch their view, and Back returns to the list, not to your own page', async () => {
+  const p = await mount('org', true, frame(ship));
+  try {
+    // Auto to begin with, and the rail says what is being shown
+    assert.deepEqual(selected(p), ['Auto']);
+    await click(p, 'Crew');
+    await click(p, 'On foot');
+    assert.deepEqual(selected(p), ['On foot']);
+    assert.match(textOf(p.root), /Test_Ava/);
+    await click(p, 'Back');
+    assert.deepEqual(selected(p), ['Org']);
+    assert.equal(store.get('telemetry.view'), 'org');
+    assert.doesNotMatch(textOf(p.root), /Test_Ava/);
+    assert.match(textOf(p.root), /Needs help/);
+  } finally {
+    p.done();
+  }
+});
+
+test('signed out, the Party page asks you to sign in', async () => {
+  answers.api = { status: 401, body: null };
+  try {
+    assert.match(await page('party', false), /Sign in to see your party/);
+  } finally {
+    answers.api = null;
   }
 });
 
