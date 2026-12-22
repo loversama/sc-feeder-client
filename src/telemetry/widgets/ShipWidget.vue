@@ -1,10 +1,9 @@
 <script setup lang="ts">
 /**
- * The ship: hull, shields and compass. The shield sides always stay with the ship: beside it with bars in a panel from
- * 470 px wide (one short row when the box is low), on the ring below that. Readable from 200 x 190; smaller than that only
- * the ring's colours and the totals.
- * Seats are circles on the ship. Those we cannot place for sure are counted by type: beside the ship under the sides,
- * or under the totals where the box is tall enough.
+ * The ship: ring, hull, shields and every shield side, per DESIGN-0332 section 4.
+ * From 440 px wide the ring stands left and the figures right. In an upright box the ring takes the full width with
+ * the figures below; a low narrow box has the two totals beside the ring. The ring is always as large as its place
+ * allows. Seats are circles on the ship; those we cannot place are counted by type under the figures.
  */
 import { computed, onBeforeUnmount } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
@@ -19,108 +18,165 @@ import { useTelemetry } from '../useTelemetry';
 const { ship, row, situation, aboard, hovered, watchCrew } = useTelemetry();
 // who fills the other seats
 onBeforeUnmount(watchCrew());
-const tag = computed(() => ship.value?.makerCode || ship.value?.maker || '');
 const states = computed(() => (situation.value?.faces.length ? situation.value.faces : situation.value ? [situation.value.shields] : []));
 const seats = computed(() => shipSeats(ship.value?.className)?.placed ?? []);
 const counts = computed(() => seatCounts(ship.value?.className, aboard.value.map((p) => p.seat)));
 const shields = computed(() => shieldLevels(ship.value, situation.value));
+/** The header: the maker; in red only a hull at 30 % or less, or a lost ship. A shield that is down stands in Ship systems. */
+const trouble = computed(() => {
+  const s = ship.value;
+  if (!s || s.hull === null || s.hull > 30) return '';
+  return s.hull <= 0 ? 'Ship lost' : `Hull ${s.hull}%`;
+});
+// the maker's name, never the game's short code
+const tag = computed(() => trouble.value || ship.value?.maker || '');
+// four sides speak for themselves; a bubble is said
+const how = computed(() => (!shields.value.sides.length && ship.value?.shields != null ? 'Bubble' : ''));
+/** Seats we cannot place, as dots: more than eight of a kind are said as a number. */
+const DOTS = 8;
 </script>
 
 <template>
-  <TlPanel :title="ship?.name ?? 'Ship'" :tag="ship ? tag : ''" :tone="ship?.hull != null && ship.hull < 30 ? 'bad' : 'acc'">
+  <TlPanel :title="ship?.name ?? 'Ship'" :class="{ trouble }" :tag="tag" :tone="trouble ? 'bad' : 'acc'">
     <div class="sw" :class="{ idle: !ship }">
-      <div class="dial">
-        <ShipScope :class-name="ship?.className" :name="ship?.name" :type-hint="ship?.typeHint" :hull="ship?.hull ?? null" :shields="ship?.shields ?? null" :faces="ship?.faces" :face-states="states" :heading="ship?.heading ?? null" />
-        <SeatMarks v-if="seats.length" class="marks" :seats="seats" :people="aboard" :hot="hovered" @hover="hovered = $event" />
+      <div class="ring">
+        <div class="dial">
+          <ShipScope :class-name="ship?.className" :name="ship?.name" :type-hint="ship?.typeHint" :hull="ship?.hull ?? null" :shields="ship?.shields ?? null" :faces="ship?.faces" :face-states="states" :heading="ship?.heading ?? null" />
+          <SeatMarks v-if="seats.length" class="marks" :seats="seats" :people="aboard" :hot="hovered" @hover="hovered = $event" />
+        </div>
       </div>
       <div v-if="ship" class="info">
-        <div class="total">
-          <span class="tl-k">Hull</span>
-          <b class="tl-v" :class="lvlHull(ship.hull)">{{ ship.hull ?? '—' }}<small v-if="ship.hull !== null">%</small></b>
-          <TlBar :pct="ship.hull" :tone="lvlHull(ship.hull)" />
-        </div>
-        <div class="total">
-          <span class="tl-k"><span class="word">Shields</span><svg class="sign" viewBox="0 0 24 24" role="img" aria-label="Shields"><path :d="IC.shield" /></svg></span>
-          <b class="tl-v" :style="{ color: shields.total?.color }">{{ shields.total?.text.replace('%', '') ?? '—' }}<small v-if="shields.total?.text.endsWith('%')">%</small></b>
-          <TlBar :pct="shields.total?.pct ?? null" :color="shields.total?.color" :tone="shields.total?.down ? 'bad' : ''" />
+        <div class="totals">
+          <div class="total">
+            <span class="tl-k"><span>Hull<span class="full"> integrity</span></span></span>
+            <b class="tl-v v-total" :class="lvlHull(ship.hull)">{{ ship.hull ?? '—' }}<small v-if="ship.hull !== null">%</small></b>
+            <TlBar :pct="ship.hull" :tone="lvlHull(ship.hull)" />
+          </div>
+          <div class="total">
+            <span class="tl-k"><span class="word">Shields</span><svg class="sign" viewBox="0 0 24 24" role="img" aria-label="Shields"><path :d="IC.shield" /></svg><span v-if="how" class="how">{{ how }}</span></span>
+            <b class="tl-v v-total" :style="{ color: shields.total?.color }">{{ shields.total?.text.replace('%', '') ?? '—' }}<small v-if="shields.total?.text.endsWith('%')">%</small></b>
+            <TlBar :pct="shields.total?.pct ?? null" :color="shields.total?.color" :tone="shields.total?.down ? 'bad' : ''" />
+          </div>
         </div>
         <div v-if="shields.sides.length" class="sides">
-          <div v-for="f in shields.sides" :key="f.name"><span>{{ f.name }}</span><TlBar :pct="f.pct" :color="f.color" :tone="f.down ? 'bad' : ''" /><b class="tl-v" :style="{ color: f.color }">{{ f.text }}</b></div>
+          <div v-for="f in shields.sides" :key="f.name"><span class="tl-k">{{ f.name }}</span><TlBar :pct="f.pct" :color="f.color" :tone="f.down ? 'bad' : ''" /><b class="tl-v" :style="{ color: f.color }">{{ f.text }}</b></div>
         </div>
         <ul v-if="counts.length" class="counts" :class="{ alone: !shields.sides.length }" aria-label="Seats">
-          <li v-for="c in counts" :key="c.kind" :title="`${c.taken} of ${c.of} taken`">{{ c.kind }}<span><i v-for="i in c.of" :key="i" :class="{ on: i <= c.taken }" /></span></li>
+          <li v-for="c in counts" :key="c.kind" :title="`${c.taken} of ${c.of} taken`"><b class="tl-k">{{ c.kind }}</b><span><i v-for="i in Math.min(c.of, DOTS)" :key="i" :class="{ on: i <= c.taken }" /><em v-if="c.of > DOTS">+{{ c.of - DOTS }}</em></span></li>
         </ul>
       </div>
-      <p v-else class="hint">{{ row.status === 'EVA' ? 'Floating free' : 'Not in a ship' }}</p>
+      <p v-else class="tl-empty hint">{{ row.status === 'EVA' ? 'Floating free' : 'No ship' }}</p>
     </div>
   </TlPanel>
 </template>
 
 <style scoped>
-.sign { display: none; width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
-/* --d: the dial, as large as the box allows next to or above the figures */
-.sw { --d: min(100cqw, calc(100cqh - 50px)); height: 100%; display: grid; place-content: center; justify-items: center; gap: 8px; }
-.dial { width: var(--d); }
+/*
+ * Base: a narrow box. Ring over the two totals; from 300 px high the four sides under them. The ring has its own
+ * size container, so it is always exactly as large as what the figures leave.
+ */
+.trouble :deep(header .tag) { display: block; }
+/* the maker is left out where it would be cut; the trouble never is */
+@container p (max-width: 479px) { .tl-panel:not(.trouble) :deep(header .tag) { display: none; } }
+/* in the narrowest panels the trouble says more than the name of the ship */
+@container p (max-width: 259px) { .trouble :deep(header h3) { display: none; } }
+.sw { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
+.ring { container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0; }
+.dial { width: min(100cqw, 100cqh); container: dial / inline-size; position: relative; }
+/* a dial too small for circles you can tell apart */
+@container dial (max-width: 140px) { .marks { display: none; } }
 .idle .dial { opacity: 0.6; }
-.hint { color: var(--tl-dim); font-size: 14px; }
-.info { width: min(100cqw, 440px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 18px; }
-.total { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 3px 6px; }
-.total .tl-v { font-size: clamp(19px, 5.4cqmin, 30px); line-height: 1; }
-.total .tl-bar { grid-column: 1 / -1; }
-.sides { display: none; }
-.sides > div { display: grid; grid-template-columns: 40px minmax(0, 1fr) 42px; gap: 8px; align-items: center; font-size: 13px; color: var(--tl-dim); }
-.sides .tl-v { text-align: right; font-size: 13px; }
+.hint { justify-self: center; }
+.info { display: flex; flex-direction: column; gap: 10px; min-width: 0; min-height: 0; }
+.totals { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
+.total { display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 3px; min-width: 0; }
+.total .tl-k { display: flex; gap: 8px; }
+.full, .how, .sign { display: none; }
+.how { margin-left: auto; letter-spacing: 0.1em; color: var(--tl-dim); }
+.sign { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round; }
+.sides { display: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 16px; }
+.sides > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 3px 6px; min-width: 0; }
+.sides .tl-bar { grid-row: 2; grid-column: 1 / -1; }
+.sides .tl-v { font-size: 12px; text-align: right; }
 /* the seats we cannot place */
-.counts { grid-column: 1 / -1; display: none; flex-wrap: wrap; gap: 3px 16px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--tl-dim); }
-.counts li { display: flex; align-items: center; gap: 7px; }
-.counts span { display: flex; gap: 3px; }
+.counts { display: none; flex-wrap: wrap; justify-content: center; gap: 3px 16px; margin: 0; padding: 0; list-style: none; }
+.counts li { display: flex; align-items: center; gap: 8px; }
+.counts span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; max-width: 100%; }
+.counts em { font-style: normal; font-size: 10px; font-weight: 800; color: var(--tl-dim); }
 .counts i { width: 9px; height: 9px; border: 1.5px solid var(--tl-strong); border-radius: 50%; }
 .counts .on { background: var(--tl-strong); }
-@container w (min-height: 210px) and (min-width: 440px) { .counts { display: flex; } }
-/* without shield sides there is room in a lower box */
-@container w (min-height: 170px) and (min-width: 440px) { .counts.alone { display: flex; } }
-@container w (max-width: 439px) and (max-aspect-ratio: 1/1) and (min-height: 300px) { .counts { display: flex; margin-top: 8px; } }
-/* a dial too small for circles you can tell apart */
-.dial { container: dial / inline-size; position: relative; }
-@container dial (max-width: 140px) { .marks { display: none; } }
-
-/* wide: everything the ring says stands beside the ship, with bars */
-@container w (min-width: 440px) and (min-height: 150px) {
-  .sw { --d: min(100cqh, 66cqw); grid-template-columns: auto minmax(0, 1fr); place-content: center stretch; justify-items: stretch; align-items: center; gap: clamp(12px, 3cqw, 40px); }
-  .info { width: 100%; grid-template-columns: minmax(0, 1fr); gap: clamp(6px, 4cqh, 24px); }
-  .sides { display: grid; gap: clamp(3px, 2cqh, 12px); }
+@container w (min-height: 300px) { .sides { display: grid; } .counts { display: flex; } }
+/* name, bar and percent on one line where each column has room for them */
+@container w (min-width: 330px) {
+  .sides > div { grid-template-columns: 3.6em minmax(0, 1fr) 3.4em; }
+  .sides .tl-bar { grid-area: auto; }
 }
-@container w (min-width: 560px) and (min-height: 150px) { .sw { --d: min(100cqh, 71cqw); } }
-/* across the top of a tall page */
-@container w (min-width: 440px) and (min-height: 150px) and (min-aspect-ratio: 2/1) {
-  .info { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(6px, 6cqh, 26px) clamp(20px, 4cqw, 48px); }
-  .total .tl-v { font-size: clamp(20px, min(15cqh, 4.6cqw), 48px); }
-  .sides { grid-column: 1 / -1; gap: clamp(2px, 3cqh, 14px); }
+/* a low box: the ring as high as the box, a narrow column of figures beside it; with room the four sides under them */
+@container w ((min-width: 230px) and (max-width: 439px) and (max-height: 189px)) or ((min-width: 330px) and (max-width: 439px) and (max-height: 299px)) {
+  .sw { grid-template-columns: minmax(0, 1fr) clamp(72px, 26cqw, 100px); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 10px; }
+  .info { justify-content: center; gap: 8px; }
+  .totals { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .how, .counts { display: none; }
 }
-/* low and wide: the figures beside the dial */
-@container w (max-height: 189px) and (min-width: 230px) and (max-width: 439px) {
-  .sw { --d: min(100cqh, 60cqw); grid-template-columns: auto minmax(0, 1fr); place-content: center stretch; align-items: center; gap: 12px; }
-  .info { width: 100%; grid-template-columns: minmax(0, 1fr); gap: 10px; }
-}
-/* very low and wide: the totals over one row with the sides */
-@container w (max-height: 149px) and (min-width: 440px) {
-  .sw { --d: min(100cqh, 40cqw); grid-template-columns: auto minmax(0, 1fr); place-content: center stretch; justify-items: stretch; align-items: center; gap: clamp(12px, 3cqw, 32px); }
-  .info { width: 100%; gap: clamp(6px, 9cqh, 14px) clamp(14px, 3cqw, 36px); }
-  .total .tl-v { font-size: clamp(16px, 22cqh, 26px); }
-  .sides { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: clamp(10px, 2.4cqw, 28px); }
+@container w (min-width: 330px) and (max-width: 439px) and (min-height: 250px) and (max-height: 299px) {
+  .sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .sides > div { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; }
-  .sides .tl-bar { grid-area: 2 / 1 / auto / -1; }
+  .sides .tl-bar { grid-row: 2; grid-column: 1 / -1; }
 }
-/* a narrow column beside the dial: smaller figures, so that the names stay whole */
-@container w (max-height: 189px) and (min-width: 230px) and (max-width: 299px) { .total .tl-v { font-size: 16px; } .sw { gap: 8px; } .word { display: none; } .sign { display: block; } }
+
+/* from 440 wide: ring left, figures right */
+@container w (min-width: 440px) {
+  .sw { grid-template-columns: minmax(0, 2.35fr) minmax(150px, 1fr); grid-template-rows: minmax(0, 1fr); gap: 12px; }
+  .info { justify-content: center; gap: clamp(8px, 3cqh, 16px); }
+  .totals { grid-template-columns: minmax(0, 1fr); gap: clamp(8px, 3cqh, 16px); }
+  .full, .how { display: inline; }
+  .sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(3px, 2cqh, 9px); border-top: 1px solid var(--tl-line); padding-top: clamp(6px, 3cqh, 14px); }
+  .sides > div { grid-template-columns: 3.6em minmax(0, 1fr) 3.4em; }
+  .sides .tl-bar { grid-area: auto; }
+  .counts { justify-content: flex-start; border-top: 1px solid var(--tl-line); padding-top: 10px; }
+}
+@container w (min-width: 600px) { .sw { grid-template-columns: minmax(0, 2.8fr) minmax(150px, 1fr); } }
+@container w (min-width: 440px) and (min-height: 210px) { .counts { display: flex; } }
+/* a figure column too narrow for the long words */
+@container w (min-width: 440px) and (max-width: 640px) { .full { display: none; } .how { display: none; } }
+@container w (min-width: 440px) and (max-height: 219px) {
+  .info { gap: 6px; }
+  .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 12px; }
+  .sides { padding-top: 6px; }
+}
+/* very low: no line of figures may be cut */
+@container w (min-width: 440px) and (max-height: 149px) {
+  .sw { grid-template-columns: minmax(0, 1fr) minmax(0, 2.4fr); }
+  .totals { gap: 0 24px; }
+  .sides { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 14px; border: 0; padding: 0; }
+  .sides > div { grid-template-columns: minmax(0, 1fr) auto; }
+  .sides .tl-bar { grid-row: 2; grid-column: 1 / -1; }
+}
+
+/* tall: stacked wherever that gives a ring at least a tenth larger (the figures need about 190 px under it) */
+@container w ((min-width: 440px) and (max-width: 519px) and (min-height: 600px)) or ((min-width: 520px) and (max-width: 639px) and (min-height: 695px)) or ((min-width: 640px) and (max-width: 759px) and (min-height: 790px)) or ((min-width: 760px) and (max-width: 899px) and (min-height: 885px)) or ((min-width: 900px) and (min-height: 960px) and (max-aspect-ratio: 11/10)) {
+  .sw { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
+  .info { justify-content: flex-start; gap: 14px; }
+  .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }
+  .full, .how { display: inline; }
+  .sides { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px 24px; padding-top: 12px; }
+  .counts { justify-content: center; }
+}
+/* so tall that the width limits the ring: the figures spread over what is left, no empty band */
+@container w (min-width: 260px) and (max-aspect-ratio: 2/3) and (min-height: 450px) {
+  .sw { grid-template-rows: minmax(0, 100cqw) minmax(0, 1fr); }
+  .info { justify-content: space-evenly; }
+}
+@container w (min-width: 260px) and (max-aspect-ratio: 5/9) and (min-height: 640px) {
+  .sides { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+}
+
 /* very small: ring colours and the two totals */
 @container w (max-height: 189px) and (max-width: 229px) {
-  .sw { --d: min(100cqw, calc(100cqh - 24px)); gap: 4px; }
+  .sw { gap: 4px; }
   .total .tl-bar { display: none; }
-  .total .tl-v { font-size: 15px; }
-  /* each total as wide as its words: no name is ever cut */
-  .info { grid-template-columns: auto auto; justify-content: center; gap: 0 14px; }
 }
+@container w (max-height: 239px) and (max-width: 439px) { .total .tl-v { font-size: 18px; } }
 @container w (max-width: 190px) { .word { display: none; } .sign { display: block; } }
-@container w (max-width: 170px) { .total .tl-v small { display: none; } .total .tl-k { font-size: 8.5px; letter-spacing: 0; } .total { column-gap: 3px; } .info { grid-template-columns: auto auto; justify-content: space-between; gap: 0 8px; } }
+@container w (max-width: 170px) { .total .tl-v small { display: none; } .total .tl-k { font-size: 8.5px; letter-spacing: 0; } .totals { grid-template-columns: auto auto; justify-content: space-between; gap: 0 8px; } }
 </style>

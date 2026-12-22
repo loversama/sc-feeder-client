@@ -38,15 +38,15 @@ export function lampRows(ship: Pick<Ship, 'lamps' | 'hasLamps'> | null): LampRow
 }
 
 export type Headline = { text: string; level: 'ok' | 'warn' | 'bad' };
-/** The most urgent thing in a few words: what is so, never what to do about it. null = the game says nothing. */
-export function headline(rows: LampRow[], problems: Pick<Problem, 'title' | 'level'>[]): Headline | null {
-  for (const level of ['bad', 'warn'] as const) {
-    const problem = problems.find((p) => p.level === level);
-    if (problem) return { text: problem.title, level };
-    // a missile and hits speak before whatever else is lit
-    const lit = ['misl', 'hit'].map((k) => rows.find((r) => r.key === k && r.level === level)).find(Boolean) ?? rows.find((r) => r.level === level);
-    if (lit) return { text: lit.key === 'hit' ? 'Taking hits' : `${lit.name} ${level === 'bad' ? 'warning' : 'caution'}`, level };
-  }
+/**
+ * The header of the Warning lights: the lit lamps only, the worst in words (the ship's words where it has them) and how
+ * many others there are. "All clear" while none is lit. null = the game says nothing.
+ */
+export function headline(rows: LampRow[], problems: Pick<Problem, 'key' | 'title' | 'level'>[]): Headline | null {
+  const lit = (key: string) => rows.some((r) => r.key === key && (r.level === 'warn' || r.level === 'bad'));
+  const lamped = problems.filter((p) => (p.key === 'missile' && lit('misl')) || ((p.key === 'shields' || p.key === 'face') && lit('shld')));
+  const all = warningWords(rows, lamped);
+  if (all.length) return { text: all.length > 1 ? `${all[0].text} +${all.length - 1}` : all[0].text, level: all[0].level };
   return rows.some((r) => r.level !== 'unknown') ? { text: 'All clear', level: 'ok' } : null;
 }
 
@@ -98,25 +98,26 @@ export function cabinRows(ship: Pick<Ship, 'gear' | 'chips' | 'power'> | null): 
   ];
 }
 
-export type GunRow = { name: string; count: number; icon: string; text: string; state: 'ready' | 'powered' | 'off' | 'part' };
+export type GunRow = { name: string; count: number; icon: string; text: string; state: 'ready' | 'powered' | 'off' };
 const GUN_WORD = { ready: 'Ready', powered: 'Powered', off: 'No power' } as const;
-/** One row per gun type, in the order the game lists them; guns of one type that differ are counted. */
+/** One row per gun type and state, types in the order the game lists them: a powered and an unpowered gun stay told apart. */
 export function gunRows(ship: Pick<Ship, 'weapons'> | null): GunRow[] {
-  const names = [...new Set((ship?.weapons ?? []).map((g) => g.name))];
-  return names.map((name) => {
-    const same = ship!.weapons.filter((g) => g.name === name);
-    const count = same.reduce((n, g) => n + g.count, 0);
-    if (same.length === 1) return { name, count, icon: IC.target, text: GUN_WORD[same[0].state], state: same[0].state };
-    const ready = same.find((g) => g.state === 'ready')?.count ?? 0;
-    return { name, count, icon: IC.target, text: ready ? `${ready} of ${count} ready` : 'Not ready', state: 'part' };
-  });
+  const all = ship?.weapons ?? [];
+  return [...new Set(all.map((g) => g.name))].flatMap((name) =>
+    (['ready', 'powered', 'off'] as const).flatMap((state): GunRow[] => {
+      const count = all.filter((g) => g.name === name && g.state === state).reduce((n, g) => n + g.count, 0);
+      return count ? [{ name, count, icon: IC.target, text: GUN_WORD[state], state }] : [];
+    }));
 }
 
-export type CmRow = { key: 'decoy' | 'noise'; name: string; icon: string; value: string; level: '' | 'warn' | 'bad' };
-/** Decoys and noise as plain counts. A kind the ship does not report reads "—". */
+export type CmRow = { key: string; name: string; icon: string; value: string; level: '' | 'warn' | 'bad' };
+/** Decoys and noise first, then every other countermeasure the ship reports, as plain counts. Not reported reads "—". */
 export function cmRows(ship: Pick<Ship, 'cms'> | null): CmRow[] {
-  return ([['decoy', 'Decoys', ICON.burst], ['noise', 'Noise', IC.pulse]] as const).map(([key, name, icon]) => {
-    const amount = ship?.cms.find((c) => c.label.toLowerCase() === key)?.amount;
+  const sent = ship?.cms ?? [];
+  const known: [string, string, string][] = [['decoy', 'Decoy', ICON.burst], ['noise', 'Noise', IC.pulse]];
+  const rest = sent.map((c) => c.label).filter((l) => !known.some(([k]) => k === l.toLowerCase()));
+  return [...known, ...[...new Set(rest)].map((l): [string, string, string] => [l.toLowerCase(), l, ICON.burst])].map(([key, name, icon]) => {
+    const amount = sent.find((c) => c.label.toLowerCase() === key)?.amount;
     return {
       key,
       name,
