@@ -5,7 +5,7 @@ const world = { port: Number(process.env.PAGE_API_PORT), token: '', signedIn: tr
 const page = { isDestroyed: () => false, webContents: { id: 1, send() {}, isDestroyed: () => false } };
 module.exports = {
   handlers, listeners, world,
-  app: { getAppPath: () => '/app', isPackaged: true },
+  app: { getAppPath: () => '/app', getPath: () => require('node:os').tmpdir() + '/voidlog-page-api-' + process.pid, isPackaged: true },
   BrowserWindow: class {},
   ipcMain: { handle: (c, f) => handlers.set(c, f), on: (c, f) => listeners.set(c, [...(listeners.get(c) ?? []), f]) },
   attachTitlebarToWindow() {},
