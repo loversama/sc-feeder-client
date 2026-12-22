@@ -68,8 +68,8 @@ function shieldState(s: Ship, before: ShieldState, trip: TripStage | null): Shie
   const gen = powered(s, 'Shield gen');
   if (gen === false) return 'off';
   if (s.shields > 0) return 'up';
-  // the quantum drive takes them down: that is not being shot down
-  if (trip === 'travelling' || trip === 'arrived' || trip === 'interrupted') return 'off';
+  // NAV mode and the quantum drive take them down: that is not being shot down
+  if (s.mode === 'navigation' || (trip && JUMP.has(trip))) return 'off';
   return gen && (before === 'up' || before === 'down') ? 'down' : 'empty';
 }
 

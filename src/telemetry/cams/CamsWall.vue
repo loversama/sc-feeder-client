@@ -254,7 +254,7 @@ nav button { flex: none; min-width: 44px; padding: 0 14px; font-size: 13px; font
 .rows { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
 .row:not(.vessel):not(.stretch) > .cell { max-width: calc((100% - (var(--across) - 1) * 8px) / var(--across)); }
 /* A panel is never lower than it can be read: with many, the wall scrolls. */
-.row { flex: 1 0 240px; min-height: 0; display: flex; gap: 8px; } .row > .cell { flex: 1 1 0; min-width: 0; transition: opacity 0.5s; }
+.row { flex: 1 0 268px; min-height: 0; display: flex; gap: 8px; } .row > .cell { flex: 1 1 0; min-width: 0; transition: opacity 0.5s; }
 .row.vessel { flex-basis: 300px; }
 .hush .calm { opacity: 0.55; }
 .low { flex: none; max-height: 45%; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); grid-auto-rows: 104px; gap: 8px; }
