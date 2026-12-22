@@ -169,3 +169,16 @@ export class KitReader {
     }
   }
 }
+
+/** What the Telemetry page is given: names instead of the game's entity ids, which stay with the reader. */
+export type KitViewItem = { cls: string; name: string; lost: boolean };
+export type KitView = Omit<Kit, 'slots'> & { slots: Partial<Record<KitSlot, KitViewItem | null>> };
+
+export function kitView(kit: Kit, nameOf: (cls: string) => string): KitView {
+  const slots: KitView['slots'] = {};
+  for (const slot of KIT_SLOTS) {
+    const item = kit.slots[slot];
+    if (item !== undefined) slots[slot] = item && { cls: item.cls, name: nameOf(item.cls), lost: item.lost };
+  }
+  return { ...kit, slots };
+}
