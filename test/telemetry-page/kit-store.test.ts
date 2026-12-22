@@ -90,3 +90,22 @@ test('a change arrives within a second while the game keeps writing', async () =
     m.done();
   }
 });
+
+test('injuries come with the kit, clear on the player’s death and run out without new lines', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2031-03-04T10:00:10.000Z') });
+  const m = setup();
+  const hurt = `${at(5)} [Notice] <SHUDEvent_OnNotification> Added notification "Minor Injury Detected - Head - Tier 3 Treatment Required : " [7] to queue.\n`;
+  fs.writeFileSync(m.log, started(0) + mode + wear(2, 'test_body', 9, 'Body_ItemPort') + hurt);
+  await m.store.follow(m.log);
+  assert.equal(m.store.kit.injuries.head?.tier, 3);
+  t.mock.timers.setTime(Date.parse('2031-03-04T11:06:00.000Z'));
+  await m.store.poll();
+  assert.deepEqual(m.store.kit.injuries, {});
+  t.mock.timers.setTime(Date.parse('2031-03-04T10:00:10.000Z'));
+  await m.store.poll();
+  assert.equal(m.store.kit.injuries.head?.tier, 3);
+  fs.appendFileSync(m.log, `${at(6)} [Notice] <Adding non kept item [CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement]> Item 'test_body_9 - Class(test_body) - x', Recorded data is: Port Name 'Body_ItemPort', x\n`);
+  await m.store.poll();
+  assert.deepEqual(m.store.kit.injuries, {});
+  m.done();
+});
