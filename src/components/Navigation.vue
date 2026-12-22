@@ -322,7 +322,7 @@ const closeMenu = () => {
             class="text-[11px] font-medium tracking-widest uppercase leading-none"
             :class="isAuthenticated ? 'text-[rgb(99,99,247)]' : (isAuthLoading ? 'text-[#999]' : 'text-[#737373]')"
           >
-            {{ isAuthLoading ? 'LOADING...' : (isAuthenticated ? `@${rsiMoniker || rsiHandle || 'Unknown'}` : 'GUEST MODE') }}
+            {{ isAuthLoading ? 'LOADING...' : (isAuthenticated ? (rsiMoniker || rsiHandle ? `@${rsiMoniker || rsiHandle}` : 'SIGNED IN') : 'GUEST MODE') }}
           </span>
         </div>
         <!-- Chevron indicator -->
