@@ -11,5 +11,6 @@ export const happened = (events: BoardEvent[], most = 8): Happened[] =>
     .map((e) => {
       const v = eventView(e);
       return { key: String(v.key), text: v.text, tag: v.tag, severity: v.severity, at: e.at };
-    });
+    })
+    .filter((e) => e.text);
 export const lastText = (last: Happened, now: number) => `${last.text}, ${agoText(now, last.at)}`;

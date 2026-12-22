@@ -529,6 +529,7 @@ const closeMenu = () => {
   width: fit-content;
   max-width: 100%; /* of the header left of the window buttons; a long name is cut, nothing else gives way */
   position: relative;
+  -webkit-app-region: no-drag; /* it lies on the header's drag area, which would take the clicks on its upper part */
 }
 
 .avatar-button .el-avatar {
@@ -599,7 +600,8 @@ const closeMenu = () => {
 }
 /* The header's drag strip ends before the window buttons: it comes after them in the document, so where it
    reached under them it took the clicks on their upper part (see window-bar.css). */
-.nav-draggable.cet-drag-region { width: calc(100% - 142px); }
+/* It is the whole header's height: with a long name the button leaves only the edges above and below it to drag by. */
+.nav-draggable.cet-drag-region { width: calc(100% - 142px); height: 100% !important; }
 
 /* Full Page Menu Overlay */
 .full-menu-overlay {

@@ -30,7 +30,7 @@ header { flex: none; display: flex; align-items: center; gap: 9px; height: 28px;
 .mk { flex: none; width: 5px; height: 5px; background: var(--p); transform: rotate(45deg); }
 h3 { margin: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; line-height: 1; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: var(--tl-strong); white-space: nowrap; }
 .hatch { flex: 1; min-width: 8px; height: 9px; background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--p) 55%, transparent) 0 1.5px, transparent 1.5px 6px); opacity: 0.65; -webkit-mask-image: linear-gradient(90deg, #000, transparent 85%); mask-image: linear-gradient(90deg, #000, transparent 85%); }
-.tag { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: color-mix(in srgb, var(--p) 60%, var(--tl-strong)); white-space: nowrap; }
+.tag { flex: none; max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: color-mix(in srgb, var(--p) 60%, var(--tl-strong)); white-space: nowrap; }
 .body { --tl-block: 14px; flex: 1; min-width: 0; min-height: 0; padding: 14px; }
 .body.flush { padding: 0 0 2px; }
 .w { container: w / size; width: 100%; height: 100%; min-width: 0; min-height: 0; }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** What happened, newest first. Filter chips appear when the box has room for them. */
+/** What happened, newest first. The filters stand in the header, in a narrow panel in a row under it. */
 import { computed, ref } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import { agoText, clockTime, eventView, foldEvents, isNoiseEvent } from '../../../shared/telemetry/live-model';
@@ -27,8 +27,13 @@ const ANSWERED = { yes: 'Counted as ship services.', no: 'Not ship services.' } 
 
 <template>
   <TlPanel title="Timeline" :tag="views.length ? `${shown.length}` : ''" flush>
+    <template #actions>
+      <div v-if="views.length" class="seg head" role="group" aria-label="Filter events">
+        <button v-for="f in FILTERS" :key="f.key" type="button" :aria-pressed="filter === f.key" :class="{ on: filter === f.key }" @click="filter = f.key">{{ f.label }}</button>
+      </div>
+    </template>
     <div class="tw">
-      <div v-if="views.length" class="seg" role="group" aria-label="Filter events">
+      <div v-if="views.length" class="seg row" role="group" aria-label="Filter events">
         <button v-for="f in FILTERS" :key="f.key" type="button" :aria-pressed="filter === f.key" :class="{ on: filter === f.key }" @click="filter = f.key">{{ f.label }}</button>
       </div>
       <ol v-if="shown.length" class="list">
@@ -43,10 +48,15 @@ const ANSWERED = { yes: 'Counted as ship services.', no: 'Not ship services.' } 
 
 <style scoped>
 .tw { height: 100%; display: flex; flex-direction: column; }
-.seg { flex: none; display: none; gap: 1px; margin: 8px 12px 4px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); align-self: flex-start; }
-.seg button { padding: 4px 12px; background: var(--tl-panel); font-size: 12px; font-weight: 600; color: var(--tl-dim); }
+.seg { flex: none; display: flex; align-items: stretch; gap: 2px; }
+.seg button { padding: 0 8px; background: none; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-faint); cursor: pointer; }
 .seg button:hover { color: var(--tl-strong); }
-.seg button.on { background: var(--tl-acc); color: var(--tl-on-acc); }
+.seg button.on { color: var(--tl-strong); box-shadow: inset 0 -2px 0 var(--tl-acc); }
+.seg.head { align-self: stretch; }
+.seg.row { display: none; min-height: 26px; padding: 0 6px; border-bottom: 1px solid var(--tl-line-soft); }
+@container p (max-width: 399px) { .seg.head { display: none; } .seg.row { display: flex; } }
+/* by touch: 44 px to hit, the header grows with it */
+@media (pointer: coarse) { .seg button { min-height: 44px; min-width: 44px; } }
 .list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
 li { display: grid; grid-template-columns: 40px 82px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; min-height: 29px; padding: 6px 12px; border-bottom: 1px solid var(--tl-line-soft); font-size: 12.5px; }
 time, .ag { color: var(--tl-faint); font-size: 11.5px; white-space: nowrap; }
@@ -60,6 +70,6 @@ li.warn .tg, li.warn .ag { color: var(--tl-warn); }
 li.alert .tg, li.alert .ag { color: var(--tl-bad); }
 li.alert { background: color-mix(in srgb, var(--tl-bad) 8%, transparent); }
 li.alert .tx { font-weight: 600; color: var(--tl-strong); }
-@container w (min-height: 260px) and (min-width: 290px) { .seg { display: inline-flex; } }
+@container w (max-height: 110px) { .seg.row { display: none; } }
 @container w (max-width: 330px) { li { grid-template-columns: 40px minmax(0, 1fr) auto; } .tg { display: none; } }
 </style>

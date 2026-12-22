@@ -18,6 +18,7 @@ export function outfit(
   grip?: boolean,
 ): { list: Piece[]; pose: Pose };
 export function fromInjuries(injuries: Injuries | undefined): Hurt[];
+export type Turntable = { frame(angle?: number): HTMLCanvasElement; done(): void };
 export class Figure {
   constructor(canvas: HTMLCanvasElement, set: GearSet, opts: { read: (file: string, again?: boolean) => Promise<Uint8Array | null>; ratio?: number; live?: boolean });
   man: GearSet;
@@ -28,7 +29,7 @@ export class Figure {
   resize(width: number, height: number, wide?: number): void;
   draw(): void;
   render(): void;
-  side(entry: GearFile, paint: string[] | undefined, width: number, height: number): Promise<HTMLCanvasElement>;
+  turntable(entry: GearFile, paint: string[] | undefined, width: number, height: number): Promise<Turntable | null>;
   anchor(key: string, zone?: number): [number, number] | null;
   injuryPoint(zone: Zone): [number, number] | null | undefined;
   picture(width: number, height: number, wide?: number, type?: string, quality?: number): Promise<Blob | null>;
