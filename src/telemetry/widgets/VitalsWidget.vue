@@ -43,10 +43,10 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 .vw { height: 100%; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 6px 18px; }
 .c { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 4px; min-width: 0; min-height: 0; }
 .c.health { order: 1; } .c.oxygen { order: 2; } .c.heart { order: 3; } .c.water { order: 4; } .c.food { order: 5; } .c.temp { order: 6; }
-.line { --vm-size: 13px; --vm-font: 15px; column-gap: 5px; }
+.line { --vm-size: 13px; --vm-font: 15px; column-gap: 6px; }
 .ring { display: none; }
 .graph { height: clamp(7px, 12cqh, 24px); min-width: 0; }
-.temp { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 5px; }
+.c.temp { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 6px; }
 .temp .tl-ic { width: 13px; height: 13px; }
 @container w (max-width: 399px) {
   .vw { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 4px 12px; }
@@ -55,11 +55,13 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
   .c :deep(.w), .tl-k { letter-spacing: 0.04em; }
 }
 @container w (max-width: 639px) { .long { display: none; } .c :deep(.w), .tl-k { letter-spacing: 0.08em; } }
-@container w (max-width: 419px) { .c :deep(.w), .tl-k { letter-spacing: 0.02em; } .line, .temp { column-gap: 3px; } .vw { column-gap: 10px; } }
+@container w (max-width: 419px) { .c :deep(.w), .tl-k { letter-spacing: 0.02em; } .vw { column-gap: 10px; } }
 /* no room for the word: the icon alone */
 @container w (max-width: 279px) { .line :deep(.w), .temp .tl-k { display: none; } .temp b { grid-column: 3; } }
-/* low: thinner bars, tighter lines */
-@container w (max-height: 99px) { .vw { row-gap: 2px; } .c { gap: 1px; } .line { row-gap: 1px; --vm-font: 14px; } .line :deep(.tl-bar), .line :deep(.bar) { height: 3px; } .graph { height: 5px; } }
+/* low: tighter lines */
+@container w (max-height: 99px) { .vw { row-gap: 2px; } .c { gap: 1px; } .line { row-gap: 1px; --vm-font: 14px; } .graph { height: 5px; } }
+/* three rows in a low box: a little thinner, so that they fit */
+@container w (max-width: 399px) and (max-height: 99px) { .line :deep(.bar) { height: 5px; } }
 /* a tall box: four rings, heart rate with its line and body temperature under them */
 @container w (min-height: 145px) {
   .vw { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) auto; gap: 14px 12px; }
@@ -74,7 +76,7 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 }
 /* narrow as well: temperature takes its own half */
 @container w (min-height: 145px) and (max-width: 399px) {
-  .c.heart { grid-column: 1 / span 3; grid-template-columns: 112px minmax(0, 1fr); column-gap: 6px; }
+  .c.heart { grid-column: 1 / span 3; grid-template-columns: 130px minmax(0, 1fr); column-gap: 6px; }
   .c.temp { grid-column: 4; grid-template-columns: auto auto; justify-content: end; }
   .c.temp .tl-k { display: none; }
   .c.temp b { grid-column: 2; }

@@ -5,7 +5,7 @@
  * the figures below; a low narrow box has the two totals beside the ring. The ring is always as large as its place
  * allows. Seats are circles on the ship; those we cannot place are counted by type under the figures.
  */
-import { computed, onBeforeUnmount } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import TlBar from '../parts/TlBar.vue';
 import ShipScope from '../parts/ShipScope.vue';
@@ -34,11 +34,45 @@ const tag = computed(() => trouble.value || ship.value?.maker || '');
 const how = computed(() => (!shields.value.sides.length && ship.value?.shields != null ? 'Bubble' : ''));
 /** Seats we cannot place, as dots: more than eight of a kind are said as a number. */
 const DOTS = 8;
+const seatSum = computed(() => counts.value.reduce((n, c) => ({ taken: n.taken + c.taken, of: n.of + c.of }), { taken: 0, of: 0 }));
+const seatTitle = computed(() => counts.value.map((c) => `${c.kind}: ${c.taken} of ${c.of} taken`).join('\n'));
+
+/**
+ * The figures never leave their box. Where they would, the seats shrink to one line (1), then the sides are left to
+ * the ring (2).
+ */
+const box = ref<HTMLElement | null>(null);
+const tight = ref(0);
+let run = 0;
+function spills(): boolean {
+  const info = box.value?.querySelector('.info');
+  if (!box.value || !info) return false;
+  const a = info.getBoundingClientRect(), b = box.value.getBoundingClientRect();
+  // a kind's name that would be cut counts too
+  if ([...info.querySelectorAll('ul.counts b')].some((e) => e.getBoundingClientRect().height > 0 && e.scrollWidth > e.clientWidth)) return true;
+  return [...info.querySelectorAll('.totals, .sides, .counts')].some((e) => {
+    const r = e.getBoundingClientRect();
+    return r.height > 0 && (r.top < Math.max(a.top, b.top) - 1 || r.bottom > Math.min(a.bottom, b.bottom) + 1);
+  });
+}
+async function fit(): Promise<void> {
+  const mine = ++run;
+  tight.value = 0;
+  await nextTick();
+  while (mine === run && tight.value < 2 && spills()) {
+    tight.value++;
+    await nextTick();
+  }
+}
+const watcher = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => void fit());
+watch(box, (el) => { watcher?.disconnect(); if (el) watcher?.observe(el); });
+watch(() => [ship.value?.className, counts.value.length, shields.value.sides.length], () => void fit(), { flush: 'post' });
+onBeforeUnmount(() => watcher?.disconnect());
 </script>
 
 <template>
   <TlPanel :title="ship?.name ?? 'Ship'" :class="{ trouble }" :tag="tag" :tone="trouble ? 'bad' : 'acc'">
-    <div class="sw" :class="{ idle: !ship }">
+    <div ref="box" class="sw" :class="{ idle: !ship, nosides: tight > 1 }">
       <div class="ring">
         <div class="dial">
           <ShipScope :class-name="ship?.className" :name="ship?.name" :type-hint="ship?.typeHint" :hull="ship?.hull ?? null" :shields="ship?.shields ?? null" :faces="ship?.faces" :face-states="states" :heading="ship?.heading ?? null" />
@@ -61,7 +95,8 @@ const DOTS = 8;
         <div v-if="shields.sides.length" class="sides">
           <div v-for="f in shields.sides" :key="f.name"><span class="tl-k">{{ f.name }}</span><TlBar :pct="f.pct" :color="f.color" :tone="f.down ? 'bad' : ''" /><b class="tl-v" :style="{ color: f.color }">{{ f.text }}</b></div>
         </div>
-        <ul v-if="counts.length" class="counts" :class="{ alone: !shields.sides.length }" aria-label="Seats">
+        <p v-if="counts.length && tight" class="counts seatline" :class="{ alone: !shields.sides.length }" :title="seatTitle"><b class="tl-k">Seats</b><span>{{ seatSum.taken }} / {{ seatSum.of }}</span></p>
+        <ul v-else-if="counts.length" class="counts" :class="{ alone: !shields.sides.length }" aria-label="Seats">
           <li v-for="c in counts" :key="c.kind" :title="`${c.kind}: ${c.taken} of ${c.of} taken`"><b class="tl-k">{{ c.kind === 'Air traffic control' ? 'ATC' : c.kind }}</b><span><i v-for="i in Math.min(c.of, DOTS)" :key="i" :class="{ on: i <= c.taken }" /><em v-if="c.of > DOTS">+{{ c.of - DOTS }}</em></span></li>
         </ul>
       </div>
@@ -101,6 +136,9 @@ const DOTS = 8;
 /* the seats we cannot place */
 .counts { display: none; flex-wrap: wrap; justify-content: center; gap: 3px 16px; margin: 0; padding: 0; list-style: none; }
 .counts li { display: flex; align-items: center; gap: 8px; }
+.seatline { align-items: center; gap: 8px; }
+.seatline span { font-size: 12px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sw.nosides .info .sides { display: none; }
 .counts span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; max-width: 100%; }
 .counts em { font-style: normal; font-size: 10px; font-weight: 800; color: var(--tl-dim); }
 .counts i { width: 9px; height: 9px; border: 1.5px solid var(--tl-strong); border-radius: 50%; }
