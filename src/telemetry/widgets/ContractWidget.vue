@@ -41,6 +41,13 @@ const left = computed(() => (c.value?.endsAt ? (c.value.endsAt - now.value) / 10
 .steps i { flex: 1; height: 7px; background: var(--tl-track); }
 .steps i.on { background: var(--tl-strong); }
 @container w (max-height: 138px) { .main .tl-k { display: none; } .step { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } }
+/* not high enough for a title of two lines: one, and the step under it whole */
+@container w (max-height: 110px) {
+  .cw { padding-block: 8px; }
+  .main .tl-v { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .step { flex: none; line-height: 16px; }
+  .time .tl-k { display: none; }
+}
 /* low: the title and the next step, a line each */
 @container w (max-height: 74px) {
   .cw { justify-content: center; gap: 2px; padding-block: 0; }
@@ -55,7 +62,8 @@ const left = computed(() => (c.value?.endsAt ? (c.value.endsAt - now.value) / 10
 @container w (max-height: 40px) {
   .cw { flex-direction: row; align-items: center; justify-content: flex-start; gap: 10px; }
   .top { display: contents; }
-  .main { flex: 0 1 auto; max-width: 60%; }
+  /* a long title gives way first: the step has at least half */
+  .main { flex: 0 1 auto; max-width: 45%; }
   .step { flex: 1 1 0; min-width: 0; }
   .time { order: 1; }
 }
