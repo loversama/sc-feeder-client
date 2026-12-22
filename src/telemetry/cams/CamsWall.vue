@@ -228,6 +228,8 @@ nav button { flex: none; min-width: 44px; padding: 0 14px; font-size: 13px; font
 .hush .calm { opacity: 0.55; }
 .low, .strip { flex: none; max-height: 45%; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); grid-auto-rows: 104px; gap: 8px; } .strip { max-height: 118px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(168px, 1fr); overflow: auto hidden; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
 .focus { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; container: focus / inline-size; }
+/* above phone size the box has its own height, so the opened view can follow its shape */
+@media (min-width: 768px) { .focus { container-type: size; } }
 
 .left { flex: 1; display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--tl-panel); border: 1px solid var(--tl-line); font-size: 18px; } .left div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } .left button { min-height: 44px; padding: 0 18px; font: 700 14px Inter, 'Segoe UI', system-ui, sans-serif; color: #0b0b0e; background: var(--tl-acc); border: 0; cursor: pointer; } .left button:hover { color: #0b0b0e; background: var(--tl-acc-hi); }
 @media (max-width: 767px) {
