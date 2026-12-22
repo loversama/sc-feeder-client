@@ -81,13 +81,17 @@ const dest = computed(() => {
   const [far, unit] = farText(t.distance);
   return { to: words.value!.to, id: t.target.id, far: t.distance ? `${far} ${short(unit)}` : '' };
 });
-/** The dim line under the switch row: where from (while the drive charges) and what to do. */
+/** What to do: while the drive charges on a dim line under the switch row (with where from), else at its right. */
 const from = computed(() => (charging.value && !ended.value ? (shown.value?.origin ?? null) : null));
-const hint = computed(() => (ended.value ? '' : (state.value?.hint ?? '')));
+const hint = computed(() => (ended.value || s.value?.landed ? '' : (state.value?.hint ?? '')));
 
 const speed = computed(() => speedText(s.value?.speed ?? null));
 const height = computed(() => heightText(s.value?.altitude ?? null));
-const line = computed(() => trend.value.slice(-180).map((t) => t[1]));
+// no graph before there are ten seconds to draw
+const line = computed(() => {
+  const t = trend.value.slice(-180);
+  return t.length && t[t.length - 1][0] - t[0][0] >= 10 ? t.map((p) => p[1]) : [];
+});
 const cells = computed(() => (s.value ? flightCells(s.value, { split: split.value }) : []));
 
 const jump = computed(() => {
@@ -137,7 +141,7 @@ const jump = computed(() => {
         <span :class="{ on: master === 'scm' }" :aria-current="master === 'scm' || undefined">SCM</span>
         <span :class="{ on: master === 'navigation' }" :aria-current="master === 'navigation' || undefined">NAV</span>
         <span v-if="other" class="on">{{ other }}</span>
-        <em v-if="state" :class="{ lit: state.lit, warn: interrupted }"><i />{{ interrupted ? 'Jump interrupted' : state.word }}</em>
+        <em v-if="state" :class="{ lit: state.lit, warn: interrupted }" :title="hint || undefined"><i />{{ interrupted ? 'Jump interrupted' : state.word }}<q v-if="hint && !charging && !dest">{{ hint }}</q></em>
         <b v-if="dest" class="dest"><PlaceName v-if="dest.to" :id="dest.id" :name="dest.to" /><template v-if="dest.to && dest.far"> · </template>{{ dest.far }}</b>
       </div>
       <div v-if="ended" class="ended" :class="{ warn: interrupted }">
@@ -145,13 +149,13 @@ const jump = computed(() => {
         <div class="way" :class="{ unknown: ended.way === null }" :style="{ '--p': ended.way ?? 0 }"><i /><u v-if="ended.way !== null" /></div>
       </div>
       <div class="main">
-      <p v-if="hint || from || dest" class="sub" :class="{ to: dest }" :title="[from ? `from ${from.name}` : '', hint].filter(Boolean).join(' · ')">
+      <p v-if="(charging && (hint || from)) || dest" class="sub" :data-idle="!charging || undefined" :class="{ to: dest }" :title="[from ? `from ${from.name}` : '', hint].filter(Boolean).join(' · ')">
         <span class="h"><template v-if="from">from <PlaceName :id="from.id" :name="from.name" /><template v-if="hint"> · </template></template>{{ hint }}</span>
         <span v-if="dest" class="d"><PlaceName v-if="dest.to" :id="dest.id" :name="dest.to" /><template v-if="dest.to && dest.far"> · </template>{{ dest.far }}</span>
       </p>
       <div class="heroes" :class="{ split }">
         <div class="hero" data-cell="speed">
-          <TlSpark class="bg" :points="line" />
+          <TlSpark v-if="line.length" class="bg" :points="line" />
           <span class="tl-k">Speed</span>
           <b class="tl-v">{{ speed[0] }}<small>{{ speed[1] }}</small></b>
         </div>
@@ -168,7 +172,7 @@ const jump = computed(() => {
         <div class="g"><span>Calibration</span><TlBar :pct="quantum.calibration" /><b>{{ Math.round(quantum.calibration) }}%</b></div>
       </div>
       <div class="bars flying">
-        <div class="g"><span>G-force</span><TlBar :pct="s.g !== null && s.gPeak ? (100 * s.g) / s.gPeak : null" /><b>{{ s.g === null ? '—' : s.g.toFixed(1) }}</b></div>
+        <div class="g"><span>G-force</span><TlBar :pct="s.g === null ? null : Math.min(100, (Math.abs(s.g) / 9) * 100)" /><b>{{ s.g === null ? '—' : s.g.toFixed(1) }}</b></div>
         <div class="g"><span>{{ s.boosting ? 'Boosting' : 'Boost' }}</span><TlBar :pct="s.boost" :tone="s.boost !== null && s.boost < 10 ? 'warn' : ''" /><b>{{ s.boost === null ? '—' : `${s.boost}%` }}</b></div>
       </div>
       <dl class="cells">
@@ -202,6 +206,7 @@ dl, dd { margin: 0; }
 .modes em.lit i { background: var(--tl-acc); }
 .modes em.warn { color: var(--tl-warn); }
 .modes em.warn i { background: var(--tl-warn); }
+.modes q { quotes: none; display: none; margin-left: auto; text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 400; color: var(--tl-dim); }
 .modes .dest { flex: none; max-width: 55%; margin-left: -1px; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; box-shadow: none; font-weight: 600; color: var(--tl-strong); }
 
 /* the dim line lies over the top of the reading, so the speed never moves for it */
@@ -209,6 +214,10 @@ dl, dd { margin: 0; }
 .sub { position: absolute; inset: -4px 0 auto; z-index: 1; margin: 0; font-size: 12.5px; color: var(--tl-dim); white-space: nowrap; }
 .sub span { display: block; overflow: hidden; text-overflow: ellipsis; }
 .sub .d { display: none; color: var(--tl-strong); }
+/* not charging, the line is only there for a narrow box to say where to */
+.sub[data-idle] { display: none; }
+/* the hint stands in the row only where it fits whole */
+@container w (min-width: 600px) { .modes q { display: inline; } }
 .sub + .heroes .bg { top: 16px; height: calc(100% - 16px); }
 
 .flag { flex: none; width: 9px; height: 11px; background: var(--tl-acc); clip-path: polygon(0 0, 100% 0, 70% 32%, 100% 64%, 18% 64%, 18% 100%, 0 100%); }
@@ -218,7 +227,8 @@ dl, dd { margin: 0; }
 .heroes.split, .heroes.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .hero { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
 .hero > * { position: relative; }
-.hero .bg { position: absolute; inset: 0 0 0 auto; width: 66%; height: 100%; opacity: 0.6; }
+.hero .bg { position: absolute; inset: 0 0 0 auto; margin: auto 0; width: 66%; height: 100%; max-height: 260px; opacity: 0.6; }
+.heroes.split .tl-v { font-size: clamp(34px, min(24cqh, 11cqw), 72px); }
 .hero .bg :deep(.area) { display: none; }
 /* one size in every state: switching never moves or resizes the speed */
 .hero .tl-v { font-size: var(--big); line-height: 1; letter-spacing: -0.02em; }
@@ -266,6 +276,7 @@ dl, dd { margin: 0; }
   .cells dt { font-size: 9.5px; letter-spacing: 0.02em; }
   .cells dd { font-size: 15px; }
   .modes .dest, .sub.to .h { display: none; }
+  .sub[data-idle].to { display: block; }
   .sub .d { display: block; }
 }
 /* narrower than drawn: smaller, and the cells and bars take more rows; nothing goes */
