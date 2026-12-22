@@ -122,6 +122,9 @@ export const evText = (s: string) =>
     .replace(/\bSeat_/g, '')
     .replace(/SeatDashboard/g, '')
     .replace(/^Game event: actor /i, ''))
+    // the panels call these Food and Water
+    .replace(/^Hungry(?= \(\d)/, 'Food low')
+    .replace(/^Thirsty(?= \(\d)/, 'Water low')
     .replace(/_/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -481,7 +484,7 @@ const EVENT_TAG: Record<string, string> = {
   game_actor_enter_seat: 'Seat', game_actor_leave_seat: 'Seat', actor_telemetry_lost: 'Signal',
   actor_telemetry_started: 'Signal', atmosphere_entered: 'Atmo', atmosphere_exited: 'Atmo', quantum_drive_ready: 'Quantum', quantum_drive_warning: 'Quantum',
   doors_changed: 'Doors', doors_lock_changed: 'Doors', lights_toggled: 'Lights', weapon_preset_changed: 'Weapons', balance_changed: 'Wallet',
-  low_hunger: 'Hunger', low_thirst: 'Thirst', low_fuel: 'Fuel',
+  low_hunger: 'Food', low_thirst: 'Water', low_fuel: 'Fuel',
 };
 /** Plain wording for raw game events whose client summary is only the enum name. */
 const EVENT_TEXT: Record<string, string> = {

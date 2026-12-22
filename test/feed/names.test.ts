@@ -35,3 +35,9 @@ test('a quantum target id is named by its kind, or left out', () => {
 test('expo booths read as makers, not codes', () => {
   assert.equal(shopLabel('SCShop_CRUS_TMBL_IAE').text, 'Crusader Tumbril, IAE');
 });
+
+test('food and water read like the panels', () => {
+  const line = (type: string, summary: string) => eventView({ id: '1', userId: 'u', username: 'x', type, at: '2026-12-19T10:00:00.000Z', severity: 'info', summary } as any);
+  assert.deepEqual([line('low_thirst', 'Thirsty (12%)').tag, line('low_thirst', 'Thirsty (12%)').text], ['Water', 'Water low (12%)']);
+  assert.deepEqual([line('low_hunger', 'Hungry (31%)').tag, line('low_hunger', 'Hungry (31%)').text], ['Food', 'Food low (31%)']);
+});
