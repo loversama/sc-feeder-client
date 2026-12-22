@@ -8,7 +8,7 @@ import type { BodyPart } from '../../../shared/telemetry/injuries';
 import { injuryRows, TIER_COLOURS } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { kit, now, body, setBody, figureMissing } = useTelemetry();
+const { kit, now, body, setBody, realColours, setRealColours, figureMissing } = useTelemetry();
 const ZONE: Record<BodyPart, Zone> = { head: 'head', torso: 'torso', armL: 'leftArm', armR: 'rightArm', legL: 'leftLeg', legR: 'rightLeg' };
 
 const box = ref<HTMLElement>();
@@ -42,12 +42,15 @@ const labels = computed(() => {
 <template>
   <TlPanel title="Kit" flush>
     <template #actions>
+      <div class="sw" role="group" aria-label="Figure colours">
+        <button v-for="c in [false, true]" :key="String(c)" type="button" :class="{ on: realColours === c }" :aria-pressed="realColours === c" :title="c ? 'The armour in its own colours' : 'The VOIDLOG look'" @click="setRealColours(c)">{{ c ? 'Real colours' : 'Violet' }}</button>
+      </div>
       <div class="sw" role="group" aria-label="Body">
         <button v-for="b in (['m', 'f'] as const)" :key="b" type="button" :class="{ on: body === b }" :aria-pressed="body === b" @click="setBody(b)">{{ b === 'm' ? 'Male' : 'Female' }}</button>
       </div>
     </template>
     <div ref="box" class="fw">
-      <FigureView v-if="kit" :kit="kit" :body="body" :injuries="kit.injuries" @points="take" @available="(yes) => (figureMissing = !yes)" />
+      <FigureView v-if="kit" :kit="kit" :body="body" :injuries="kit.injuries" :real="realColours" @points="take" @available="(yes) => (figureMissing = !yes)" />
       <svg class="lines" aria-hidden="true">
         <g v-for="l in labels" :key="l.part" :style="{ color: TIER_COLOURS[l.tier] }">
           <path :d="`M${l.x} ${l.y}L${l.left ? 96 : size.w - 96} ${l.top}H${l.left ? 82 : size.w - 82}`" />

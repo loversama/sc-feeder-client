@@ -41,9 +41,9 @@ test('on foot: without telemetry the figure takes the free room; without models 
   assert.equal(footLayout('medium', { vitals: false, location: false, contract: false, events: false, figure: false })[0].w, SIZES.medium.cols);
 });
 
-test('on foot, narrow: figure first, then vitals, then the list', () => {
+test('on foot, narrow: figure first, then vitals, then the list, then where you are', () => {
   const order = footLayout('narrow', { vitals: true, location: true, contract: true, events: true, figure: true }).sort((a, b) => a.y - b.y).map((i) => i.id);
-  assert.deepEqual(order, ['figure', 'footvitals', 'location', 'contract', 'gear']);
+  assert.deepEqual(order, ['figure', 'footvitals', 'gear', 'location', 'contract']);
 });
 
 test('gear list: unknown is not empty, a lost piece says so, and a helmet says where it is', () => {
@@ -62,4 +62,16 @@ test('injuries: worst first, with the age of the report; none means nothing', ()
   const rows = injuryRows({ legL: { tier: 3, at: '2030-01-01T11:59:40Z' }, armR: { tier: 1, at: '2030-01-01T11:48:00Z' } }, now);
   assert.deepEqual(rows.map((r) => [r.name, r.tier, r.when]), [['Right arm', 1, 'Reported 12 min ago'], ['Left leg', 3, 'Reported just now']]);
   assert.deepEqual(injuryRows(undefined, now), []);
+});
+
+test('on foot: the ship you left stands under the location, only when there is one', () => {
+  const known = { vitals: true, location: true, contract: true, events: true, figure: true };
+  for (const size of ['narrow', 'small', 'medium', 'large', 'ultra', 'tall', 'tower'] as const) {
+    assert.equal(footLayout(size, known).some((i) => i.id === 'lastship'), false, size);
+    const items = footLayout(size, { ...known, lastship: true });
+    const ship = items.find((i) => i.id === 'lastship')!;
+    assert.ok(ship, size);
+    // nothing lies on top of anything else
+    for (const a of items) for (const b of items) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${size}: ${a.id} over ${b.id}`);
+  }
 });

@@ -11,6 +11,8 @@ export interface VoidlogTelemetryApi {
   /** The figure's models for these item classes (main fetches and keeps them), then one of their files. */
   gear(classes: string[]): Promise<GearSet>;
   gearFile(name: string, again?: boolean): Promise<Uint8Array | null>;
+  wikiPaths(classes: string[]): Promise<Record<string, string>>;
+  openWiki(page: string): Promise<boolean>;
   subscribe(visible: boolean): void;
   unsubscribe(): void;
   onFrame(cb: (f: TelemetryPageFrame) => void): () => void;

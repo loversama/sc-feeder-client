@@ -26,6 +26,8 @@ export type MainViewState = {
   section: MainSection;
   /** Goes up each time a section is opened from anywhere, also when it is the same one: search closes. */
   opened: number;
+  /** The page was opened from Telemetry (a gear row): the bar offers the way back. */
+  back?: boolean;
   web: { phase: WebPhase; problem: WebProblem | null; /** moving to another page while the last one stays on screen */ busy: boolean };
 };
 
