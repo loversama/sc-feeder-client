@@ -113,6 +113,8 @@ export const SCENES: Record<string, Scene> = {
   // in the left co-pilot seat of a Constellation
   seated: { until: 690, edit: (f) => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, seat_name: 'RSI_Constellation_GS_Copilot_Left_SCItem_SeatDashboard_700000000001' } }, vehicle: { state: { ...f.vehicle.state, class_name: 'RSI_Constellation_Andromeda', manufacturer: 'Roberts Space Industries' } } }) },
   crew: { until: 690, edit: idris },
+  // alone in a ship whose other seats are not known
+  syulen: { until: 690, edit: (f) => ({ ...f, vehicle: { state: { ...f.vehicle.state, class_name: 'GAMA_Syulen', manufacturer: 'Gatac Manufacture' } } }) },
   calibrating: { until: 518 },
   arrived: { until: 525 },
   navidle: { until: 505 },
