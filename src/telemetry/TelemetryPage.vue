@@ -60,7 +60,8 @@ const layout = computed(() => {
     vitals: state.value === 'live',
     location: state.value === 'live' && !!t.local.value?.where,
     contract: state.value === 'live' && !!t.local.value?.contract,
-    events: state.value === 'live' && ticker.value.length > 0,
+    // on another player's page their events stand under the vitals even before the first one: there is nothing else for that room
+    events: state.value === 'live' && (!own.value || ticker.value.length > 0),
     figure: !t.figureMissing.value,
     lastship: state.value === 'live' && !!t.local.value?.lastShip,
   };

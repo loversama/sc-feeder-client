@@ -181,6 +181,7 @@ test('their On foot page has their gear when they share it, and never yours', as
   const shared = await page('foot', true, { ...frame(), kit: theirs });
   assert.match(shared, /Gear/);
   assert.match(shared, /THEIR-CORE/);
+  assert.match(shared, /Timeline/);
   assert.doesNotMatch(shared, /MINE-|Last worn/);
   const not = await page('foot', true, frame());
   assert.doesNotMatch(not, /THEIR-|MINE-|Gear/);
