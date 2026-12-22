@@ -38,7 +38,8 @@ test('a party member is read from the party board, and ends within one poll when
   answer = { status: 403, body: null };
   const left = await next();
   assert.deepEqual([left.ok, !left.ok && left.reason], [false, 'not-live']);
-  assert.deepEqual([...new Set(asked)], [PARTY_BOARD]);
+  // the board, and the party's list for their place and jump: nothing else
+  assert.deepEqual([...new Set(asked)], [PARTY_BOARD, '/starmap/people?scope=party']);
   people.unwatch(1);
 });
 

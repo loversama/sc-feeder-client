@@ -63,11 +63,13 @@ const lit = (s: Ship, key: string) => s.lamps.some((l) => l.key === key && l.lev
 const LOW_M = 100;
 const grounded = (s: Ship) => s.landed || s.gear === 'deployed' || s.gear === 'deploying';
 
-function shieldState(s: Ship, before: ShieldState): ShieldState {
+function shieldState(s: Ship, before: ShieldState, trip: TripStage | null): ShieldState {
   if (s.shields === null) return 'unknown';
   const gen = powered(s, 'Shield gen');
   if (gen === false) return 'off';
   if (s.shields > 0) return 'up';
+  // the quantum drive takes them down: that is not being shot down
+  if (trip === 'travelling' || trip === 'arrived' || trip === 'interrupted') return 'off';
   return gen && (before === 'up' || before === 'down') ? 'down' : 'empty';
 }
 
@@ -99,7 +101,7 @@ export function stepSituation(prev: SituationState | null, r: SituationReading):
   const gap = prev ? r.at - prev._at : Infinity;
   const p = prev && prev._ship === s.vehicleKey && gap >= 0 && gap < GAP_MS ? prev : null;
 
-  const shields = shieldState(s, p?.shields ?? 'unknown');
+  const shields = shieldState(s, p?.shields ?? 'unknown', r.trip);
   const facesUp = s.faces.map((f, i) => shields === 'up' && (f > 0 || (p?._facesUp[i] ?? false)));
 
   const since: SituationState['_since'] = {};

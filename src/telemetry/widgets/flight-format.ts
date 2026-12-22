@@ -2,25 +2,24 @@
  * What the Flight panel says in each mode (pure, tested). The panel keeps its size and its places; only the
  * readings change. What the game does not send reads "—".
  */
-import { clockTime, fmt, IC, lvlTank, type Level, type Ship } from '../../../shared/telemetry/live-model';
-import type { LocalPageData } from '../../../shared/telemetry/page-types';
+import { fmt, IC, lvlTank, type Level, type Ship } from '../../../shared/telemetry/live-model';
 import type { SituationState } from '../../../shared/telemetry/situation';
 import type { TripStage } from '../../../shared/telemetry/trip';
-import { farText, lightText, placeText } from './local-format';
 
 export type FlightMode = 'scm' | 'nav' | 'quantum' | 'landing';
 const JUMP: ReadonlySet<TripStage> = new Set<TripStage>(['travelling', 'arrived', 'interrupted']);
 
 export function flightMode(ship: Pick<Ship, 'mode' | 'landed'>, stage: TripStage | null, st: Pick<SituationState, 'now'> | null): FlightMode {
   if (stage && JUMP.has(stage)) return 'quantum';
-  if (ship.landed || st?.now === 'landing') return 'landing';
+  // on the ground it flies as it would fly (SCM or NAV); 'landing' is coming in, gear out
+  if (!ship.landed && st?.now === 'landing') return 'landing';
   return ship.mode === 'navigation' ? 'nav' : 'scm';
 }
 
 /** The mode in the panel's title. */
-export function modeTitle(mode: FlightMode, ship: Pick<Ship, 'mode' | 'modeLabel' | 'landed'>, stage: TripStage | null): string {
-  if (mode === 'quantum') return stage === 'arrived' ? 'Arrived' : stage === 'interrupted' ? 'Interrupted' : 'Quantum jump';
-  if (mode === 'landing') return ship.landed ? 'Landed' : 'Landing';
+export function modeTitle(mode: FlightMode, ship: Pick<Ship, 'mode' | 'modeLabel'>, stage: TripStage | null): string {
+  if (mode === 'quantum') return stage === 'arrived' ? 'Arrived' : stage === 'interrupted' ? 'Interrupted' : 'In quantum';
+  if (mode === 'landing') return 'Landing';
   return ship.modeLabel;
 }
 
@@ -49,9 +48,6 @@ const ICONS = {
   gimbal: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM4 8V4h4M20 8V4h-4M4 16v4h4M20 16v4h-4',
   hydrogen: 'M12 3s-6.5 7.2-6.5 11.5a6.5 6.5 0 0 0 13 0C18.5 10.2 12 3 12 3z',
   quantum: 'M12 9.8a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4zM3 12c0-2.4 4-4.3 9-4.3s9 1.9 9 4.3-4 4.3-9 4.3S3 14.4 3 12zM12 2.5v3M12 18.5v3',
-  time: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17zM12 7.500V12l3 2',
-  far: 'M3 12h18M6.5 8.5 3 12l3.5 3.5M17.5 8.5 21 12l-3.500 3.5',
-  place: 'M12 21s-6.5-6-6.5-11a6.5 6.5 0 0 1 13 0c0 5-6.500 11-6.500 11zM12 8a2 2 0 1 0 0 4 2 2 0 0 0 0-4z',
 };
 
 export type FlightCell = { key: string; name: string; icon: string; value: string; unit: string; level?: Level | 'acc' };
@@ -62,8 +58,8 @@ export const heightText = (m: number | null): [string, string] => (m === null ? 
 /** The ship's own speed; the game reports 0 during a jump, which the trip covers. */
 export const speedText = (v: number | null): [string, string] => (v === null ? ['—', ''] : Math.abs(v) < 0.5 ? ['0', 'm/s'] : Math.abs(v) >= 10_000 ? [fmt(v / 1000), 'km/s'] : [fmt(v), 'm/s']);
 
-/** Eight readings; the first four are the ones that stay when the panel is low. */
-export function flightCells(mode: FlightMode, s: Ship, local: Pick<LocalPageData, 'trip' | 'where'> | null, now: number, fuelFrom: number | null): FlightCell[] {
+/** Eight readings (during a jump only what the trip above does not say); the first four are the ones that stay when the panel is low. */
+export function flightCells(mode: FlightMode, s: Ship, fuelFrom: number | null): FlightCell[] {
   const cell = (key: string, name: string, icon: string, value: string | null, unit = '', level?: FlightCell['level']): FlightCell => ({ key, name, icon, value: value ?? '—', unit: value === null ? '' : unit, level });
   const pct = (key: string, name: string, icon: string, p: number | null, level?: FlightCell['level']) => cell(key, name, icon, p === null ? null : `${p}`, '%', level);
   const climb = s.climb === null ? null : Math.round(s.climb);
@@ -72,19 +68,13 @@ export function flightCells(mode: FlightMode, s: Ship, local: Pick<LocalPageData
   const guns = s.weapons.reduce((n, w) => n + w.count, 0);
   const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
   const cm = (label: string) => s.cms.find((c) => c.label === label)?.amount;
-  const trip = local?.trip ?? null;
-  const [far, farUnit] = farText(trip?.distance ?? null);
-  const light = lightText(trip?.speed ?? null).replace(' c', '');
-  const place = local?.where ? placeText(local.where) : null;
   const used = fuelFrom !== null && s.qt !== null && fuelFrom >= s.qt ? fuelFrom - s.qt : null;
-  const speed = speedText(s.speed);
 
   const C = {
     alt: () => cell('alt', 'Altitude', ICONS.ground, height[1] ? height[0] : null, height[1]),
     climb: () => cell('climb', climb !== null && climb < 0 ? 'Sinking' : 'Climbing', ICONS.climb, climb === null ? null : fmt(Math.abs(climb)), 'm/s'),
     hdg: () => cell('hdg', 'Heading', ICONS.compass, heading?.value ?? null, heading?.unit),
     g: () => cell('g', 'G-force', ICONS.g, s.g === null ? null : s.g.toFixed(1), 'g'),
-    speed: () => cell('speed', 'Speed', ICONS.speed, speed[1] ? speed[0] : null, speed[1]),
     boost: () => pct('boost', s.boosting ? 'Boosting' : 'Boost', ICONS.boost, s.boost, s.boosting ? 'acc' : undefined),
     guns: () => cell('guns', 'Guns ready', IC.target, guns ? `${ready}` : null, `/ ${guns}`),
     decoy: () => cell('decoy', 'Decoys', ICONS.decoy, cm('Decoy') === undefined ? null : `${cm('Decoy')}`),
@@ -95,19 +85,17 @@ export function flightCells(mode: FlightMode, s: Ship, local: Pick<LocalPageData
     lights: () => cell('lights', 'Lights', ICONS.light, s.lights === null ? null : s.lights ? 'On' : 'Off'),
     h2: () => pct('h2', 'Hydrogen', ICONS.hydrogen, s.h2, lvlTank(s.h2)),
     qt: () => pct('qt', 'QT fuel', ICONS.quantum, s.qt, lvlTank(s.qt)),
-    far: () => cell('far', trip?.stage === 'interrupted' ? 'Short by' : 'To go', ICONS.far, trip?.stage === 'arrived' ? '0' : farUnit ? far : null, trip?.stage === 'arrived' ? 'm' : farUnit.replace('million', 'M')),
-    light: () => cell('light', 'Speed', ICONS.speed, light === '—' ? null : light, 'c'),
-    at: () => cell('at', 'There at', ICONS.time, trip?.eta == null ? null : clockTime(now + trip.eta * 1000)),
-    here: () => cell('here', 'You are in', ICONS.place, place ? (place.trail[0] ?? place.here).replace(/ System$/, '') : null),
     used: () => pct('used', 'Fuel used', ICONS.quantum, used),
   };
   const ORDER: Record<FlightMode, (keyof typeof C)[]> = {
     scm: ['alt', 'climb', 'hdg', 'gear', 'guns', 'decoy', 'noise', 'gimbal'],
     nav: ['alt', 'climb', 'hdg', 'qt', 'g', 'boost', 'h2', 'gear'],
-    quantum: ['far', 'light', 'at', 'qt', 'hdg', 'here', 'h2', 'used'],
-    landing: ['speed', 'climb', 'gear', 'vtol', 'hdg', 'g', 'lights', 'h2'],
+    quantum: ['hdg', 'qt', 'used', 'h2'],
+    landing: ['gear', 'climb', 'vtol', 'hdg', 'g', 'boost', 'lights', 'h2'],
   };
-  return ORDER[mode].map((k) => C[k]());
+  const out = ORDER[mode].map((k) => C[k]());
+  // under the jump: only what is known and not said above
+  return mode === 'quantum' ? out.filter((c) => c.value !== '—') : out;
 }
 
 const SHORT: Record<string, string> = {
