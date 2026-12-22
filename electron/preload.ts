@@ -712,6 +712,7 @@ contextBridge.exposeInMainWorld('voidlogMainView', {
 contextBridge.exposeInMainWorld('voidlogTelemetry', {
   get: () => ipcRenderer.invoke('telemetry-page:get'),
   kit: () => ipcRenderer.invoke('telemetry-page:kit'),
+  lastWorn: () => ipcRenderer.invoke('telemetry-page:last-worn'),
   gear: (classes: string[]) => ipcRenderer.invoke('telemetry-page:gear', classes),
   gearFile: (name: string, again?: boolean) => ipcRenderer.invoke('telemetry-page:gear-file', name, again),
   /** The "Figure colours" setting, and hearing of its change. */

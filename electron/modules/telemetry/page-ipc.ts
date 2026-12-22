@@ -28,6 +28,7 @@ import { LogMoments } from './log-moments';
 import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
 import type { KillEvent } from '../../../shared/types';
 import { createPageApi } from './page-api';
+import { LastWornStore } from '../last-worn';
 import { createGearModels, localGearModels, type GearModels } from '../gear-models';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
@@ -55,6 +56,7 @@ let cams: BodycamWall | null = null;
 /** The ship you left, live while a friend is in it (only while a page shows the ship). */
 let lastShipLive: LastShipLive | null = null;
 let gear: GearModels | null = null;
+let forgetWorn = () => {};
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
 const wired = new Set<number>();
@@ -316,13 +318,25 @@ export function registerTelemetryPageIpc(): void {
     crew?.reset();
     lastShipLive?.reset();
     cams?.reset();
+    forgetWorn();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
 
   /** The player's own gear from the Game.log: this PC only, to our own page. */
   handle('telemetry-page:kit', () => kitStore.kit);
+  let worn: LastWornStore | null = null;
+  const lastWorn = () => (worn ??= new LastWornStore(path.join(app.getPath('userData'), 'last-worn.json')));
+  const keepWorn = () => lastWorn().save(getAuthStatus().userId, kitStore.kit, kitStore.seenAt);
+  // the time of the last look counts too, not only the last change of gear
+  setInterval(keepWorn, 60_000).unref?.();
+  forgetWorn = () => {
+    lastWorn().clear();
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kitStore.kit);
+  };
+  handle('telemetry-page:last-worn', () => (keepWorn(), lastWorn().get(getAuthStatus().userId)));
   kitStore.onChange((kit) => {
+    keepWorn();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kit);
   });
 

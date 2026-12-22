@@ -9,6 +9,10 @@
  *   &vit=hr:110,o2:12,water:8,food:30,hp:20,temp:41  &vit=dead  &vit=hr:0 (no reading); window.__vitals changes them live
  * (made-up players; the pictures are drawn here, never real ones)
  */
+import itemNames from '../../shared/data/item-names.json';
+import { itemName, type ItemNames } from '../../shared/item-names';
+import { kitFromGear, type LiveGear } from '../../shared/telemetry/live-gear';
+import { gearSet, wantedClasses } from '../../shared/telemetry/gear-set';
 import { createApp, h } from 'vue';
 import '../../src/style.css';
 import type { VoidlogTelemetryApi } from '../../src/types/telemetry-page';
@@ -33,6 +37,13 @@ const withVitals = <T extends { snapshot?: any; events?: any[] } | null>(f: T): 
   const snapshot = { ...f.snapshot, actor: { ...f.snapshot?.actor, vitals: { health: gauge(v.dead ? 0 : v.hp), oxygen: gauge(v.o2), thirst: gauge(v.water), hunger: gauge(v.food), heart_rate: v.hr ?? 60, body_temperature: { current: v.temp ?? 36.5 }, gravity: 1, pressure: 1 } }, vehicle: undefined, weapons: undefined };
   // stamped fresh: the preview does not stream, and an old frame reads as a lost signal
   return { ...f, lastFrameAt: Date.now(), snapshot, ...(v.dead ? { events: [{ id: 'dead', type: 'player_dead', at: diedAt, severity: 'alert', summary: 'Died' }] } : {}) };
+};
+const previewName = (c: string) => itemName(c, itemNames as ItemNames);
+const PREVIEW_GEAR: LiveGear = {
+  slots: {
+    helmet: 'cds_combat_medium_helmet_01_02_01', core: 'cds_combat_medium_core_01_02_01', arms: 'ccc_medium_armor_arms_01_01_shrike', legs: 'ccc_medium_armor_legs_01_01_shrike',
+    undersuit: 'cds_undersuit_01_02_02', backpack: 'cds_combat_medium_backpack_02_01_01', primary1: 'behr_rifle_ballistic_01', sidearm: 'klwe_pistol_energy_01',
+  },
 };
 // &lastship: a ship you left, on the On foot page (with &kit); &mate: a friend is still in it and shares it
 const LEFT = { class_name: 'RSI_Constellation_Andromeda', name: 'Constellation', health: 0.82, shields: { level: 0.6, faces: [1, 0.7, 0.15, 0.55] }, flight: { state: { is_landed: true }, instruments: {} } };
@@ -233,13 +244,20 @@ window.voidlogTelemetry = {
   watch: async (p) => {
     if (!p) return;
     const live = board(0).players.find((x) => x.userId === p.userId) ?? board(1).players.find((x) => x.userId === p.userId);
-    setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '' }, events: [] } : { ok: false, reason: 'not-live', person: p }), 50);
+    setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '' }, events: [], kit: q.has('gear') ? kitFromGear({ ...PREVIEW_GEAR, injuries: { armL: 2 } }, previewName) : undefined } : { ok: false, reason: 'not-live', person: p }), 50);
     if (q.has('gone')) setTimeout(() => onPerson({ ok: false, reason: 'not-live', person: p }), 1000);
   },
   onPerson: (cb) => ((onPerson = cb), () => {}),
   // ?kit: made-up gear, so that the On foot page takes its own layout
   kit: async () => (q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
-  gear: async () => ({ items: {}, bodies: {} }),
+  lastWorn: async () => (q.has('lastworn') ? { at: Date.now() - 3 * 3600_000, kit: kitFromGear(PREVIEW_GEAR, previewName)! } : null),
+  gear: async (classes: string[]) => {
+    const models = q.get('models');
+    if (!models) return { items: {}, bodies: {} };
+    const r = await fetch(`${models}/api/gear-models?classes=${wantedClasses(classes).join(',')}`);
+    return gearSet(new Map(Object.entries((await r.json()).items)) as Parameters<typeof gearSet>[0]);
+  },
+  gearFile: async (name: string) => new Uint8Array(await (await fetch(`${q.get('models')}/api/gear-models/f/${name}`)).arrayBuffer()),
   popout: async () => true,
   popoutState: async () => ({ open: false, onTop: false }),
   setOnTop: async (on) => on,
