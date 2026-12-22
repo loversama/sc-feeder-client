@@ -195,6 +195,7 @@ small { color: var(--tl-dim); font-size: 12px; } .ok { color: var(--tl-acc-hi); 
   .open { flex: none; flex-direction: column; } .col { display: contents; } .col > * { flex: none !important; }
   .col > * { order: 5; } .lead { height: 400px; } .big { aspect-ratio: 16 / 9; }
   .col > .big { order: 0; } .col > .trouble { order: 1; } .col > .crew { order: 2; } .col > .vessel { order: 3; } .col > .lead { order: 4; }
+  .col > .vitals { order: 1; }
   .dial { height: 270px; flex: none; container-type: inline-size; } .dial > * { width: min(100cqw, 270px); } .body { height: 340px; }
 }
 </style>
