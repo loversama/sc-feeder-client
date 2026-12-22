@@ -3,7 +3,8 @@ import { SERVER_API_URL } from './server-config';
 
 export type ShareSide = { orgs: string[]; party: boolean };
 /** Body-cam is shown here, but this PC's own setting decides (bodycam-manager). */
-export type Sharing = { telemetry: ShareSide & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean }; location: ShareSide; contracts: ShareSide; status: ShareSide; spending: ShareSide; availableOrgs: string[] };
+/** `gameParty`: use the player's in-game party (absent: a server from before it). */
+export type Sharing = { gameParty?: boolean; telemetry: ShareSide & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean }; location: ShareSide; contracts: ShareSide; status: ShareSide; spending: ShareSide; availableOrgs: string[] };
 export type SharingResult = { ok: true; sharing: Sharing } | { ok: false; reason: 'signed-out' | 'unsupported' | 'failed' };
 
 /** Whether this player's position and quantum trips go to the star map (rule: shared/map-share-prompt.ts). */
@@ -37,4 +38,4 @@ async function call(init?: { method: 'PUT'; body: string } | { method: 'DELETE' 
 
 export const getSharing = () => call();
 export const stopSharing = () => call({ method: 'DELETE' });
-export const setSharing = (patch: Partial<Record<'telemetry' | 'location' | 'contracts' | 'status' | 'spending', ShareSide>>) => call({ method: 'PUT', body: JSON.stringify(patch) });
+export const setSharing = (patch: Partial<Record<'telemetry' | 'location' | 'contracts' | 'status' | 'spending', ShareSide>> & { gameParty?: boolean }) => call({ method: 'PUT', body: JSON.stringify(patch) });
