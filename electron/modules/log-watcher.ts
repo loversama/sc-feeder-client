@@ -5,6 +5,7 @@ import { parseLogContent, resetParserState } from './log-parser.ts'; // Ensure .
 import { getMainWindow } from './window-manager';
 import { endCurrentSession, startNewSession } from './session-manager.ts'; // Add .ts extension
 import * as logger from './logger';
+import { paced, wholeLines } from './log-pace';
 import { ensureConnectedAndSendLogChunk, isConnected as isServerConnected } from './server-connection'; // Import new function
 import { logIdentity, recordSent, toUpload } from './log-upload';
 import { getLogUploads, setLogUploads } from './config-manager';
@@ -31,6 +32,8 @@ let uploadId = '';
 /** Chunks were lost while offline: stop moving the position, so the next start sends from before the gap. */
 let uploadGap = false;
 let readChain: Promise<void> = Promise.resolve();
+/** Reads asked for by file changes, at most one a second. */
+const changes = paced(() => void _readNewLogContent(false));
 let switchChain: Promise<void> = Promise.resolve();
 let switchHooked = false;
 
@@ -79,8 +82,10 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
             const stream = (await fs.open(logPath)).createReadStream({ start: lastReadSize, end: currentSize - 1 });
             const parts: Buffer[] = [];
             for await (const part of stream) parts.push(part as Buffer);
-            const bytes = Buffer.concat(parts);
+            const bytes = wholeLines(Buffer.concat(parts)); // a line still being written waits for the next read
+            if (!bytes.length) return;
             const newContent = bytes.toString('utf8');
+            const readTo = lastReadSize + bytes.length;
 
             if (gen !== generation) return; // a restart / channel switch happened while reading
             if (newContent) {
@@ -106,27 +111,22 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
                 }
                 const upload = isReadingInitialContent ? toUpload(bytes, getLogUploads()[logPath], uploadId) : newContent;
                 const id = uploadId;
-                const sentTo = currentSize;
+                const sentTo = readTo;
                 const onSent = () => {
                     if (id && id === uploadId && !uploadGap) setLogUploads(recordSent(getLogUploads(), logPath, id, sentTo));
                 };
                 if (upload) ensureConnectedAndSendLogChunk(upload, channel, { onSent, onDropped: () => { uploadGap = true; } });
 
                 if (isReadingInitialContent) {
-                    win?.webContents.send('log-status', `Monitoring started. Loaded initial content (${currentSize} bytes).`);
+                    win?.webContents.send('log-status', `Monitoring started. Loaded initial content (${readTo} bytes).`);
                     isInitialReadComplete = true; // Mark initial read as complete *after* parsing
                     logger.info(MODULE_NAME, "Initial read complete.");
                 } else {
                      // Optional: Send status for incremental updates?
                      // win?.webContents.send('log-status', `Log updated (+${newContent.length} bytes).`);
                 }
-            } else if (isReadingInitialContent) {
-                // File has size but reading the delta yielded nothing (unlikely but possible)
-                win?.webContents.send('log-status', `Monitoring started. File has content (${currentSize} bytes), but initial read was empty.`);
-                isInitialReadComplete = true; // Still mark as complete
-                 logger.info(MODULE_NAME, "Initial read complete (empty content).");
             }
-            lastReadSize = currentSize; // Update read position *after* successful read/parse
+            lastReadSize = readTo; // Update read position *after* successful read/parse
 
         } else if (currentSize < lastReadSize) {
             // File size decreased (truncated or replaced)
@@ -200,6 +200,7 @@ export async function startWatchingLogFile() {
         await watcher.close();
         watcher = null;
     }
+    changes.stop();
 
     lastReadSize = 0; // Reset read position
     isInitialReadComplete = false; // Reset initial read flag
@@ -221,10 +222,6 @@ export async function startWatchingLogFile() {
     watcher = chokidar.watch(logPath, {
         persistent: true,
         ignoreInitial: true, // We handle the initial read manually
-        awaitWriteFinish: {
-            stabilityThreshold: 500, // Wait 500ms after last write
-            pollInterval: 100
-        },
         // Polling is often necessary on Windows for network drives or certain scenarios
         usePolling: process.platform === 'win32',
         interval: 300, // Base polling interval
@@ -241,7 +238,7 @@ export async function startWatchingLogFile() {
 
     watcher.on('change', async (path) => {
         // console.log(`[LogWatcher] Log file changed: ${path}`); // Can be noisy
-        await _readNewLogContent(false); // Subsequent changes are not initial scan
+        changes.poke(); // Subsequent changes are not initial scan
     });
 
     watcher.on('error', (error) => {
@@ -268,6 +265,7 @@ export async function stopWatchingLogFile() {
         watcher = null;
         logger.info(MODULE_NAME, 'File watcher stopped.');
     }
+    changes.stop();
     // Also end the session when explicitly stopping the watcher
     generation++;
     await endCurrentSession();
@@ -303,22 +301,19 @@ export async function rescanLogFile() {
      try {
          const fileExists = await fs.access(logPath).then(() => true).catch(() => false);
          if (fileExists) {
-             const stats = await fs.stat(logPath);
-             const stream = (await fs.open(logPath)).createReadStream({ encoding: 'utf-8' });
-             let content = '';
-             for await (const chunk of stream) {
-                 content += chunk;
-             }
+             // A half-written last line is left for the next read.
+             const bytes = wholeLines(await fs.readFile(logPath));
+             const content = bytes.toString('utf8');
              if (content) {
                  noteLogBegin(logPath, watchChannel || getActiveChannelName());
                  noteLogChunk(content);
                  // Parse with silentMode = false to process all events from the full file
                  await parseLogContent(content, false);
-                 lastReadSize = stats.size; // Update size after full read
+                 lastReadSize = bytes.length;
              } else {
                   lastReadSize = 0; // File exists but is empty
              }
-             win?.webContents.send('log-status', `Rescan complete. Processed ${stats.size} bytes.`);
+             win?.webContents.send('log-status', `Rescan complete. Processed ${lastReadSize} bytes.`);
          } else {
              lastReadSize = 0;
              win?.webContents.send('log-status', 'Rescan complete. Log file not found.');
