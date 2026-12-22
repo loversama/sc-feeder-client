@@ -1,12 +1,11 @@
 <script setup lang="ts">
 /**
- * The Cams, Org and Party tabs: the website's body cam wall (src/telemetry/cams), for your party or your orgs. Its requests and
+ * The Cams tab: the website's body cam wall (src/telemetry/cams), for your party or your orgs. Its requests and
  * its socket go through the main process. It asks only while it is shown: leaving the tab closes it.
  */
 import { onBeforeUnmount, ref } from 'vue';
 import CamsRoom from './CamsRoom.vue';
 
-defineProps<{ only?: 'org' | 'party' }>();
 const api = window.voidlogTelemetry?.wall;
 /** Another account: a new wall, nothing of the last one stays. */
 const account = ref(0);
@@ -15,8 +14,8 @@ onBeforeUnmount(() => stop?.());
 </script>
 
 <template>
-  <div class="bc" :data-test="only ? `wall-${only}` : 'bodycams'">
-    <CamsRoom v-if="api" :key="account" :api="api" :only="only" />
+  <div class="bc" data-test="bodycams">
+    <CamsRoom v-if="api" :key="account" :api="api" />
   </div>
 </template>
 

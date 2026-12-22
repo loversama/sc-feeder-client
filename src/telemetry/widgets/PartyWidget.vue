@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** Party view: your party, on the same wall as the Cams tab. */
-import BodycamsWidget from './BodycamsWidget.vue';
+/** Party view: the members of your party, live. */
+import RosterPanel from '../parts/RosterPanel.vue';
 </script>
 
-<template><BodycamsWidget only="party" /></template>
+<template><RosterPanel kind="party" /></template>
