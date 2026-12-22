@@ -7,6 +7,7 @@
  */
 import type { GameEventType, KillEvent, SoundPreferences } from './types';
 import { tidyItemCode } from './item-names';
+import { shownPlace } from './game-names';
 
 export const DEATH_TYPES = ['Soft', 'Hard', 'Combat', 'Collision', 'Crash', 'BleedOut', 'Suffocation', 'Unknown'] as const;
 
@@ -30,7 +31,7 @@ const isKnown = (v: string | undefined | null): v is string => !!v && !/^unknown
 
 /** "Stanton4 NewBabbage" -> "New Babbage". Nothing for a missing or unknown place. */
 export function plainPlace(raw: string | undefined | null): string | undefined {
-  const s = (raw ?? '').replace(/^OOC_/i, '').replace(/_/g, ' ').replace(/^(?:Stanton|Pyro|Nyx) ?\d[a-f]? +(?=\S)/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\bmicro Tech\b/g, 'microTech').trim();
+  const s = (shownPlace((raw ?? '').replace(/^OOC_/i, '')) ?? '').replace(/^(?:Stanton|Pyro|Nyx) ?\d[a-f]? +(?=\S)/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\bmicro Tech\b/g, 'microTech').trim();
   return isKnown(s) && !/^\d+$/.test(s) && !/^RR /.test(s) ? s : undefined; // "RR MIC LEO" is a code, not a name
 }
 
