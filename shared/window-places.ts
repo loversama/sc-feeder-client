@@ -76,16 +76,22 @@ export function takePlace(bounds: Rect, flags: { maximized: boolean; fullScreen:
 export type Resolved = { bounds: Rect; monitor: Monitor; /** its own monitor is not there: shown elsewhere for now */ displaced: boolean; why: string };
 
 /** Where to put a window now. Never off screen. */
+/** A window's smallest size, never more than the screen it is on can show. */
+export const minimumFor = (min: { width: number; height: number }, area: { width: number; height: number }) => ({ width: Math.min(min.width, area.width), height: Math.min(min.height, area.height) });
+
 export function resolvePlace(p: Place, monitors: Monitor[], min: { width: number; height: number } = { width: 200, height: 150 }): Resolved {
   const own = findMonitor(p.monitor, monitors);
   const m = own ?? monitors.find((x) => x.primary) ?? monitors[0];
-  const size = { width: Math.max(min.width, p.width), height: Math.max(min.height, p.height) };
+  const least = minimumFor(min, m.workArea);
+  const size = { width: Math.max(least.width, p.width), height: Math.max(least.height, p.height) };
+  const grown = size.width > p.width || size.height > p.height;
   const wanted: Rect = { x: m.workArea.x + p.x, y: m.workArea.y + p.y, ...size };
   if (!own) return { bounds: fitInto(wanted, m.workArea), monitor: m, displaced: true, why: 'its monitor is not connected' };
   const unchanged = p.monitor.width === m.bounds.width && p.monitor.height === m.bounds.height;
   // Exactly where it was, even when it hangs over an edge on purpose, as long as it can be grabbed.
-  if (unchanged && isReachable(wanted, monitors)) return { bounds: wanted, monitor: m, displaced: false, why: 'same monitor' };
-  return { bounds: fitInto(wanted, m.workArea), monitor: m, displaced: false, why: unchanged ? 'it would have been out of reach' : 'the monitor changed size or rotation' };
+  // One that had to grow may now hang over an edge it never did.
+  if (unchanged && !grown && isReachable(wanted, monitors)) return { bounds: wanted, monitor: m, displaced: false, why: 'same monitor' };
+  return { bounds: fitInto(wanted, m.workArea), monitor: m, displaced: false, why: unchanged ? (grown ? 'it was smaller than the smallest size' : 'it would have been out of reach') : 'the monitor changed size or rotation' };
 }
 
 const isNum = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x);

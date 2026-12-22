@@ -55,13 +55,13 @@ export const OPACITY = [1, 0.75, 0.55, 0.38] as const;
  * own colour `bg`, so the panel behind must be that one flat colour. The far right end repeats the tail, so the tail
  * carries on round the end of the sweep.
  */
-export function coverGradient(bg: string): string {
+export function coverGradient(bg: string, gap: number = GAP, tailStep: number = TAIL): string {
   const hide = (opacity: number) => `color-mix(in srgb, ${bg} ${Math.round((1 - opacity) * 100)}%, transparent)`;
   const [bright, near, far, old] = OPACITY.map(hide);
   // Up to `end`, where the head is: older, two steps of tail, bright.
   const tail = (end: string) =>
-    `${old} 0 calc(${end} - ${3 * TAIL}px), ${far} 0 calc(${end} - ${2 * TAIL}px), ${near} 0 calc(${end} - ${TAIL}px), ${bright} 0 ${end}`;
-  return `linear-gradient(90deg, ${tail('50%')}, ${bg} 0 calc(50% + ${GAP}px), ${tail('100%')})`;
+    `${old} 0 calc(${end} - ${3 * tailStep}px), ${far} 0 calc(${end} - ${2 * tailStep}px), ${near} 0 calc(${end} - ${tailStep}px), ${bright} 0 ${end}`;
+  return `linear-gradient(90deg, ${tail('50%')}, ${bg} 0 calc(50% + ${gap}px), ${tail('100%')})`;
 }
 
 /** The heart icon's size `since` seconds after an R spike: three steps, then still until the next one. */
@@ -133,8 +133,9 @@ export function heartTrace(host: HTMLElement) {
       else if (!animate) line(tracePath(points));
       else {
         line(tracePath(points));
-        cover = add('div', `top:-2px;bottom:-2px;left:0;width:${2 * w}px;background:${coverGradient('var(--trace-bg, var(--tl-panel, #131317))')}`);
-        head = add('i', 'left:-4px;top:-4px;width:8px;height:8px;border-radius:50%;background:#fff;box-shadow:0 0 0 2px currentColor');
+        cover = add('div', `top:-2px;bottom:-2px;left:0;width:${2 * w}px;background:${coverGradient('var(--trace-bg, var(--tl-panel, #131317))', Math.min(GAP, Math.round(w * 0.12)), Math.min(TAIL, Math.round(w * 0.16)))}`);
+        const dot = h < 30 ? 6 : 8;
+        head = add('i', `left:${-dot / 2}px;top:${-dot / 2}px;width:${dot}px;height:${dot}px;border-radius:50%;background:#fff;box-shadow:0 0 0 ${dot / 4}px currentColor`);
         draw();
       }
     },

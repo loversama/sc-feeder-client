@@ -1,8 +1,6 @@
 import { createApp } from 'vue'
-import EventDetailsPage from './pages/EventDetailsPage.vue' // Use the new component
+import EventDetailsPage from './pages/EventDetailsPage.vue'
+import { loadLearnedPlaces } from './utils/learned-places'
 
-// Create and mount the Event Details Vue app
-const app = createApp(EventDetailsPage)
-app.mount('#app')
-
-console.log('Event Details window Vue app mounted.')
+await loadLearnedPlaces()
+createApp(EventDetailsPage).mount('#app')
