@@ -73,16 +73,18 @@ export class KitStore {
   private async read(): Promise<void> {
     const path = this.path;
     if (!path) return;
+    // Most looks find nothing new: one stat, nothing opened.
     let file: fs.FileHandle;
+    let size: number;
     try {
+      size = (await fs.stat(path)).size;
+      if (size === this.offset) return;
       file = await fs.open(path, 'r');
     } catch {
       if (this.offset) { this.restart(); this.publish(); }
       return;
     }
     try {
-      const { size } = await file.stat();
-      if (size === this.offset) return;
       const head = Buffer.alloc(Math.min(HEAD, size));
       await file.read(head, 0, head.length, 0);
       if (path !== this.path) return;
