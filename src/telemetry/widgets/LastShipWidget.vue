@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The ship you got out of, as it was then. Not live: calm, a little dimmed, with its age. */
+/** The ship you got out of, as it was then. Not live: calm, a little dimmed, with its age. Readable from 220 x 150 px. */
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import ShipScope from '../parts/ShipScope.vue';

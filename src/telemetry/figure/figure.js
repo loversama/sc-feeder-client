@@ -36,7 +36,7 @@ const FS = `uniform vec3 tint; uniform int kind; uniform float real; uniform flo
 void main(){ vec3 N=normalize(n); if(!gl_FrontFacing) N=-N; vec3 V=normalize(v); vec3 K=normalize(vec3(-.5,.7,.62));
  float d=dot(N,K), key=smoothstep(-.35,1.,d), sky=.5+.5*N.y, rim=pow(1.-max(dot(N,V),0.),2.6), spec=pow(max(dot(reflect(-V,N),K),0.),18.), ao=mix(.42,1.,vA);
  vec3 h=tint*vT*ao*(.2+.72*key+.16*sky)+tint*rim*.24+vec3(.8,.8,1.)*spec*.14*vT;
- vec3 B=max(vP,vec3(.085,.088,.1)), r=(B*ao*(.36+.95*key+.22*sky))+(B+.06)*spec*.4+vec3(.5,.5,.62)*rim*.2;
+ vec3 B=max(vP,vec3(.085,.088,.1)); B*=min(1.,(.42+.28*dot(B,vec3(.3,.59,.11)))/max(dot(B,vec3(.3,.59,.11)),.001)); vec3 r=(B*ao*(.36+.95*key+.22*sky))+(B+.06)*spec*.4+vec3(.5,.5,.62)*rim*.2;
  if(kind==1){ h=vec3(.07,.07,.115)+tint*(rim*.42+spec*.55+.07*key); r=vec3(.03,.032,.04)+vec3(.6,.65,.75)*(rim*.3+spec*.6); }
  if(kind==2){ h=mix(tint,vec3(1.),.35)*(.72+.28*key); r=mix(vP,vec3(1.),.25)*(.8+.3*key); }
  vec3 c=mix(h,r,real); float l=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(.52,.52,.99)*(.35+1.5*l)+vec3(.52,.52,1.)*rim*.5,lit*.78);
@@ -352,7 +352,8 @@ export class Figure {
                 uniforms: {
                   tint: { value: tint },
                   kind: { value: { glass: 1, light: 2 }[p.kind] || 0 },
-                  real: this.real,
+                  // our own stand-ins have no colours of their own: violet either way
+                  real: e.tint ? { value: 0 } : this.real,
                   lit: { value: e.lit ? 1 : 0 },
                   zones: e.port ? this.none : this.zones,
                 },

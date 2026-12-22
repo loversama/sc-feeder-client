@@ -8,7 +8,7 @@ import type { BodyPart } from '../../../shared/telemetry/injuries';
 import { injuryRows, TIER_COLOURS } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { kit, now, body, setBody, realColours, setRealColours, figureMissing } = useTelemetry();
+const { kit, now, body, setBody, realColours, figureMissing } = useTelemetry();
 const ZONE: Record<BodyPart, Zone> = { head: 'head', torso: 'torso', armL: 'leftArm', armR: 'rightArm', legL: 'leftLeg', legR: 'rightLeg' };
 
 const box = ref<HTMLElement>();
@@ -42,9 +42,6 @@ const labels = computed(() => {
 <template>
   <TlPanel title="Kit" flush>
     <template #actions>
-      <div class="sw" role="group" aria-label="Figure colours">
-        <button v-for="c in [false, true]" :key="String(c)" type="button" :class="{ on: realColours === c }" :aria-pressed="realColours === c" :title="c ? 'The armour in its own colours' : 'The VOIDLOG look'" @click="setRealColours(c)">{{ c ? 'Real colours' : 'Violet' }}</button>
-      </div>
       <div class="sw" role="group" aria-label="Body">
         <button v-for="b in (['m', 'f'] as const)" :key="b" type="button" :class="{ on: body === b }" :aria-pressed="body === b" @click="setBody(b)">{{ b === 'm' ? 'Male' : 'Female' }}</button>
       </div>
@@ -74,5 +71,6 @@ const labels = computed(() => {
 .lb span { font-size: 11px; color: var(--tl-dim); }
 .sw { flex: none; display: flex; border: 1px solid var(--tl-line-soft); }
 .sw button { border: 0; background: none; padding: 1px 9px; font: inherit; font-size: 11px; font-weight: 700; color: var(--tl-dim); cursor: pointer; }
+@media (pointer: coarse) { .sw button { min-height: 44px; min-width: 56px; } }
 .sw button.on { background: var(--tl-acc); color: var(--tl-panel); }
 </style>

@@ -109,6 +109,8 @@ const schema = {
   telemetryShare: { type: 'boolean', default: true },
   /** Include the aUEC wallet balance in what is shared (off by default) */
   telemetryShareBalance: { type: 'boolean', default: false },
+  /** How the armour figure is painted: ours (violet) or the armour's own colours */
+  figureColours: { type: 'string', default: 'voidlog' },
   /** In-game debug overlay (bottom-right, click-through) */
   overlayEnabled: { type: 'boolean', default: false },
   /** Show the overlay even when StarCitizen.exe isn't detected (for testing) */
@@ -426,10 +428,11 @@ export type TelemetrySettings = {
   overlayHotkey: string;
   logDiffEnabled: boolean;
   telemetryRecord: boolean;
+  figureColours: 'voidlog' | 'real';
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {
@@ -470,7 +473,8 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
   for (const k of TELEMETRY_SETTING_KEYS) {
     if (patch[k] === undefined) continue;
     const v = patch[k];
-    if (k === 'overlayHotkey' ? typeof v === 'string' : typeof v === 'boolean') (store as any).set(k, v);
+    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : typeof v === 'boolean';
+    if (ok) (store as any).set(k, v);
   }
   return getTelemetrySettings();
 }

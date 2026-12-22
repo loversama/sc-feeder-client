@@ -16,6 +16,7 @@ type Settings = {
   overlayHotkey: string;
   logDiffEnabled: boolean;
   telemetryRecord: boolean;
+  figureColours: 'voidlog' | 'real';
 };
 
 type PartySettings = {
@@ -253,6 +254,15 @@ onUnmounted(() => clearInterval(timer));
       <SettingRow label="Include aUEC wallet balance">
         <el-switch :model-value="settings.telemetryShareBalance" aria-label="Include aUEC wallet balance" @change="(v: boolean) => save({ telemetryShareBalance: v })" />
       </SettingRow>
+    </SettingsCard>
+
+    <SettingsCard title="Figure colours" anchor="figure-colours">
+      <template #action>
+        <el-radio-group :model-value="settings.figureColours" size="small" aria-label="Figure colours" @change="(v: any) => save({ figureColours: v })">
+          <el-radio-button value="voidlog">VOIDLOG</el-radio-button>
+          <el-radio-button value="real">Real colours</el-radio-button>
+        </el-radio-group>
+      </template>
     </SettingsCard>
 
     <!-- Recording -->

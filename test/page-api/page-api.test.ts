@@ -129,3 +129,10 @@ test('no answer at all is the only "no connection"', async () => {
     await new Promise<void>((r) => server.listen(world.port, '127.0.0.1', r));
   }
 });
+
+test('figure colours: the page is told the setting', () => {
+  assert.equal(call('telemetry-page:figure-colours'), 'voidlog');
+  world.figureColours = 'real';
+  assert.equal(call('telemetry-page:figure-colours'), 'real');
+  delete world.figureColours;
+});

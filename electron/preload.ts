@@ -712,6 +712,13 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   kit: () => ipcRenderer.invoke('telemetry-page:kit'),
   gear: (classes: string[]) => ipcRenderer.invoke('telemetry-page:gear', classes),
   gearFile: (name: string, again?: boolean) => ipcRenderer.invoke('telemetry-page:gear-file', name, again),
+  /** The "Figure colours" setting, and hearing of its change. */
+  figureColours: () => ipcRenderer.invoke('telemetry-page:figure-colours'),
+  onFigureColours: (cb: (c: 'voidlog' | 'real') => void) => {
+    const l = (_e: IpcRendererEvent, c: 'voidlog' | 'real') => cb(c);
+    ipcRenderer.on('telemetry-page:figure-colours-changed', l);
+    return () => ipcRenderer.removeListener('telemetry-page:figure-colours-changed', l);
+  },
   /** Which of these classes have a page on the website, and opening one in the main window. */
   wikiPaths: (classes: string[]) => ipcRenderer.invoke('telemetry-page:wiki-paths', classes),
   openWiki: (page: string) => ipcRenderer.invoke('telemetry-page:wiki-open', page),
