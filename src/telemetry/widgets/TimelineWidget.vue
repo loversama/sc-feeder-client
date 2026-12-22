@@ -48,9 +48,9 @@ const ANSWERED = { yes: 'Counted as ship services.', no: 'Not ship services.' } 
 .seg button:hover { color: var(--tl-strong); }
 .seg button.on { background: var(--tl-acc); color: var(--tl-on-acc); }
 .list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
-li { display: grid; grid-template-columns: 40px 66px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--tl-line-soft); font-size: 12.5px; }
+li { display: grid; grid-template-columns: 40px 82px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; min-height: 29px; padding: 6px 12px; border-bottom: 1px solid var(--tl-line-soft); font-size: 12.5px; }
 time, .ag { color: var(--tl-faint); font-size: 11.5px; white-space: nowrap; }
-.tg { font-weight: 700; font-size: 12px; color: var(--tl-acc-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tg { font-weight: 800; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-acc-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .tx { min-width: 0; overflow-wrap: anywhere; }
 .tx b { margin-left: 6px; font-weight: 700; color: var(--tl-dim); }
 .svc { display: block; margin-top: 2px; font-size: 11.5px; color: var(--tl-dim); }
