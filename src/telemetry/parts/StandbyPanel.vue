@@ -56,9 +56,9 @@ const info = computed<Info>(() => {
     case 'person-waiting':
       return { title: `Opening ${name}`, text: 'Getting the latest from VOIDLOG.GG.' };
     case 'person-gone':
-      return { title: `${name} is not live`, text: party ? 'They left the game or your party, or stopped sharing.' : 'They left the game or stopped sharing. Their instruments come back on their own.', action: back };
+      return { title: `${name} is not live`, text: party ? 'They left the game or the party, or stopped sharing.' : 'They left the game or stopped sharing. Their instruments come back on their own.', action: back };
     case 'person-denied':
-      return { title: `You cannot see ${name}`, text: 'Telemetry is shared inside an organization. Sign in with an account that belongs to theirs.', action: back };
+      return { title: `No access to ${name}`, text: 'Telemetry is shared inside an organization. Sign in with an account that belongs to theirs.', action: back };
     case 'person-offline':
       return { title: 'VOIDLOG.GG does not answer', text: `${name}'s telemetry comes from the website. Trying again every few seconds.`, action: back };
     case 'person-error':

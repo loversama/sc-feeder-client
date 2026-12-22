@@ -176,7 +176,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
     <div class="mid">
       <nav class="rail" role="tablist" aria-label="Views">
-        <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="pinned === b.key" :class="{ on: pinned === b.key, now: pinned === 'auto' && b.key === view && state === 'live' }" :title="b.hint" @click="pin(b.key)">
+        <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="pinned === b.key" :class="{ on: pinned === b.key, now: pinned === 'auto' && b.key === view && state === 'live' }" :title="b.key === 'auto' && !own ? 'Follows what they are doing' : b.hint" @click="pin(b.key)">
           <svg class="tl-ic" viewBox="0 0 24 24"><path :d="IC[b.icon]" /></svg><span>{{ b.label }}</span>
         </button>
       </nav>
@@ -193,7 +193,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
     <footer v-if="state === 'live' && view !== 'log'" class="tick">
       <div class="run">
         <span v-for="e in ticker" :key="e.key" :class="e.severity"><b>{{ e.tag }}</b>{{ e.text }}<template v-if="e.times > 1"> ×{{ e.times }}</template><time :title="clockTime(e.at)">{{ agoText(now, e.at) }}</time></span>
-        <span v-if="!ticker.length" class="none">Events from your session run along here.</span>
+        <span v-if="!ticker.length" class="none">{{ own ? 'Events from your session run along here.' : 'Their events run along here.' }}</span>
       </div>
     </footer>
   </div>
