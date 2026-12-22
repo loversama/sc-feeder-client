@@ -101,9 +101,11 @@ async function run(scale) {
       return r?.result?.value;
     };
     // The electron module, without the inspector's own `require`: that one is not always defined (CI, 0.3.26 and
-    // 0.3.27: "ReferenceError: require is not defined" for a whole app start). A require made from node:module
-    // resolves 'electron' in the main process every time.
-    const E = `(globalThis.__vlElectron ??= process.getBuiltinModule('node:module').createRequire(process.execPath)('electron'))`;
+    // 0.3.27: "ReferenceError: require is not defined" for a whole app start). Asked very early, before Electron
+    // answers for 'electron' itself, a require made from node:module finds the npm package instead, which is the
+    // path of the binary, a string. So only the real module is kept, and each try asks from a new folder name:
+    // Node remembers what a folder resolved to.
+    const E = `(globalThis.__vlElectron ?? ((m) => (m?.BrowserWindow ? (globalThis.__vlElectron = m) : m))(process.getBuiltinModule('node:module').createRequire(process.execPath + '.' + Math.random() + '/x.js')('electron')))`;
     await until('electron module', () => main(`!!${E}.BrowserWindow`));
     const W = (url) => `${E}.BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(${JSON.stringify(url)}))`;
     const page = (url, js) => main(`${W(url)}.webContents.executeJavaScript(${JSON.stringify(js)}, true)`);
