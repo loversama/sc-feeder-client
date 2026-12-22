@@ -8,6 +8,7 @@
 import { getWalletHistory, initWalletHistory } from '../wallet-history';
 import { isPaymentInLog } from '../spending';
 import type { ShipService } from './ship-service';
+import { shipChannel } from './ship-channel';
 import { app } from 'electron';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -239,6 +240,7 @@ export function applyTelemetrySettings(patch: Partial<TelemetrySettings>): Telem
  * previous channel's diff session and ends the recording; hints from the old log are dropped.
  */
 export function noteLogBegin(logPath: string, channel: string = channelNow()): void {
+  shipChannel.begin();
   if (!initialized) return;
   if (activeChannel && activeChannel !== channel) {
     trackers.get(activeChannel)?.finalize().catch(() => {});
@@ -277,6 +279,7 @@ function markLogLines(chunk: string): void {
 /** New Game.log content (initial scan and live) of the active channel. */
 export function noteLogChunk(chunk: string): void {
   try {
+    shipChannel.noteChunk(chunk);
     service?.noteLogChunk(chunk);
     if (recorder?.active) markLogLines(chunk);
     const ch = channelNow();
