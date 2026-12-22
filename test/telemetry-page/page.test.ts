@@ -11,7 +11,7 @@ import { crewRoleText } from '../../shared/telemetry/crew-role';
 import { flatten } from '../../electron/modules/telemetry/telemetry-state';
 import { bubblePaths, bubbleShip, quadrantPaths, quadrantShip, QUADRANT_ORDER_VERIFIED } from './fixtures/shield-faces';
 import { topViewUrl } from '../../shared/overlay/overlay-format';
-import { pageScale, parseLayout, rowCount, rowFloor, rowHeight, shrinkEmpty, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
+import { pageScale, parseLayout, rowCount, rowHeight, rowRules, shrinkEmpty, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
 import { autoView, builtInLayout, LEGEND, VIEW_IDS } from '../../src/telemetry/layout/views';
 import type { PersonFrame, TelemetryPageFrame } from '../../shared/telemetry/page-types';
 
@@ -276,7 +276,8 @@ test('Org, Party and Cams are never taller than the page: their one line of text
       for (const height of [180, 320, 480, 800]) {
         const items = builtInLayout(view, size);
         const rows = rowCount(items);
-        const row = rowHeight(rows, height, 8, rowFloor(items.length, SIZES[size].minRow));
-        assert.ok(rows * row + (rows - 1) * 8 <= height + 0.01, `${view} ${size} ${height}`);
+        const { gap, minRow } = rowRules(items.length, 8, SIZES[size].minRow);
+        const row = rowHeight(rows, height, gap, minRow);
+        assert.ok(rows * row + (rows - 1) * gap <= height + 0.01, `${view} ${size} ${height}`);
       }
 });
