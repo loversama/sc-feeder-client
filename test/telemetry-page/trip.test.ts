@@ -125,3 +125,12 @@ test('the dot follows the distance left, not the clock: accelerate, cruise, dece
   assert.ok(trip.at(-1)!.progress! > 0.98, '98 % of the way 5 s before the end, while slowing down');
   assert.deepEqual([s.at(-1)!.stage, s.at(-1)!.progress], ['arrived', 1]);
 });
+
+test('a destination only known as near a place reads "near", never "to near"', () => {
+  const trip = { stage: 'travelling' as const, origin: null, target: { id: 'port-tressler', name: 'Port Tressler' }, charge: 1, progress: 0.5, eta: 60, distance: 1e9, speed: null, joined: false, since: 0 };
+  assert.equal(tripText(trip, 100, 100).title, 'To Port Tressler');
+  assert.equal(tripText({ ...trip, near: true }, 100, 100).title, 'Near Port Tressler');
+  assert.equal(tripText({ ...trip, near: true }, 100, 100).to, 'near Port Tressler');
+  assert.equal(tripText({ ...trip, stage: 'arrived', near: true }, 100, 100).title, 'Arrived near Port Tressler');
+  assert.equal(tripText({ ...trip, target: null, near: true }, 100, 100).title, 'Quantum travel');
+});

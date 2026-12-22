@@ -59,6 +59,8 @@ export type Trip = {
   joined: boolean;
   /** When this stage began (clock of the readings). */
   since: number;
+  /** Another player's jump only: the server knows the destination as "near" this place, not the place itself. */
+  near?: true;
 };
 
 /** Internal memory; keep it, do not read it. */
