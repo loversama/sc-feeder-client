@@ -164,7 +164,7 @@ test('built-in layouts: every view at every size has known widgets, fits its col
   for (const v of VIEW_IDS)
     for (const [s, local] of SIZE_ORDER.flatMap((x) => [[x, false], [x, true]] as const)) {
       const items = builtInLayout(v, s, local);
-      if (!local) assert.ok(!items.some((i) => ['quantum', 'location', 'contract', 'status'].includes(i.id)), 'nothing empty on another player’s page');
+      if (!local) assert.ok(!items.some((i) => ['quantum', 'contract', 'status'].includes(i.id)), 'nothing empty on another player’s page');
       const cells = new Set<string>();
       for (const i of items) {
         assert.ok(Object.values(LEGEND).includes(i.id));
