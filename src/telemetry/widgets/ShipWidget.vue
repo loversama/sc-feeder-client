@@ -29,7 +29,7 @@ const shields = computed(() => shieldLevels(ship.value, situation.value));
     <div class="sw" :class="{ idle: !ship }">
       <div class="dial">
         <ShipScope :class-name="ship?.className" :name="ship?.name" :type-hint="ship?.typeHint" :hull="ship?.hull ?? null" :shields="ship?.shields ?? null" :faces="ship?.faces" :face-states="states" :heading="ship?.heading ?? null" />
-        <SeatMarks v-if="seats.length" class="marks" :seats="seats" :people="aboard" :hot="hovered" @hover="hovered = $event" />
+        <SeatMarks v-if="seats.length" class="marks" :class="{ many: seats.length > 9 }" :seats="seats" :people="aboard" :hot="hovered" @hover="hovered = $event" />
       </div>
       <div v-if="ship" class="info">
         <div class="total">
@@ -79,6 +79,7 @@ const shields = computed(() => shieldLevels(ship.value, situation.value));
 /* a dial too small for circles you can tell apart */
 .dial { container: dial / inline-size; position: relative; }
 @container dial (max-width: 140px) { .marks { display: none; } }
+@container dial (max-width: 220px) { .marks.many { display: none; } }
 
 /* wide: everything the ring says stands beside the ship, with bars */
 @container w (min-width: 440px) and (min-height: 150px) {
