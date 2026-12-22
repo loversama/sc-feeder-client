@@ -5,7 +5,7 @@
  * Org / Party (view=org|party): &roster=ready|empty|signed-out|no-orgs|no-access|no-party|offline|server-error|stale|one-down
  *   &orgs=1..3 &n=1..20 people &org=WINGS one org picked &nokey=1 the server does not say who shares a ship
  *   The real TelemetryRoster runs here against made-up answers.
- *   &tap=<css selector> one click after the start, e.g. to open a party member; &gone: they stop sharing a second later
+ *   &tap=<css selector[|selector...]> clicks after the start, one after the other, e.g. to open a party member; &gone: they stop sharing a second later
  *   &vit=hr:110,o2:12,water:8,food:30,hp:20,temp:41  &vit=dead  &vit=hr:0 (no reading); window.__vitals changes them live
  * (made-up players; the pictures are drawn here, never real ones)
  */
@@ -43,7 +43,7 @@ const MATE = {
   crew: [{ name: 'Test_Ava', seat: 'Pilot seat', role: 'Pilot' }, { name: 'Test_Cy', seat: '', role: 'Turret' }],
   person: { userId: 'Test_Ava', username: 'Test_Ava', org: 'TESTORG', ship: '', receivedAt: new Date().toISOString() },
 };
-const people = q.get('people') ? [{ userId: 'u1', username: 'TestPilot', org: 'TESTORG', ship: 'Cutlass Black', receivedAt: new Date().toISOString() }] : [];
+const people = q.get('people') ? [{ userId: 'Test_Ava', username: 'Test_Ava', org: 'TESTORG', ship: 'Cutlass Black', receivedAt: new Date().toISOString() }] : [];
 // ---- body cams (made-up) ----
 const shot = (label: string, hue: number) => {
   const c = document.createElement('canvas');
@@ -263,4 +263,4 @@ if (tile) {
 // &open=2: the second card of the crew panel is clicked
 if (q.get('open')) setTimeout(() => (document.querySelectorAll('[data-test=crew-mate]')[Number(q.get('open')) - 1] as HTMLElement | undefined)?.click(), 700);
 document.documentElement.dataset.ready = '1';
-if (q.get('tap')) setTimeout(() => (document.querySelector(q.get('tap')!) as HTMLElement | null)?.click(), 800);
+q.get('tap')?.split('|').forEach((s, i) => setTimeout(() => (document.querySelector(s) as HTMLElement | null)?.click(), 800 * (i + 1)));

@@ -40,7 +40,7 @@ export function liveShipOf(body: any, tag: string, now: number): LiveShip | null
   if (!key || !Array.isArray(body?.players)) return null;
   const timeline: Array<BoardEvent & { userId: string }> = Array.isArray(body.timeline) ? body.timeline : [];
   const aboard = (body.players as Array<Live & { shipKey?: unknown; you?: boolean }>)
-    .filter((p) => p?.shipKey === key && !p.you && (p.snapshot as any)?.vehicle)
+    .filter((p) => p?.shipKey === key && !p.you && (p.snapshot as any)?.vehicle?.state)
     // the newest reading of the ship first
     .sort((a, b) => (Date.parse(b.receivedAt) || 0) - (Date.parse(a.receivedAt) || 0));
   if (!aboard.length) return null;
@@ -55,7 +55,7 @@ export function liveShipOf(body: any, tag: string, now: number): LiveShip | null
   }
   const first = aboard[0];
   return {
-    vehicle: (first.snapshot as any).vehicle,
+    vehicle: (first.snapshot as any).vehicle.state,
     crew,
     // their telemetry can be opened on the board that named the ship (tag '' = the party's)
     person: first.userId ? { userId: first.userId, username: text(first.username), org: tag, ship: '', receivedAt: text(first.receivedAt) } : null,
