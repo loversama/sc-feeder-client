@@ -67,5 +67,5 @@ li.off em { color: var(--tl-faint); }
   li b, .few li b { font-size: 17px; }
   .name { font-size: 11.5px; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
 }
-@container w (max-width: 249px) { li.ready em { display: none; } .cms > div { padding-inline: 6px; } .cms dt { letter-spacing: 0.08em; } }
+@container w (max-width: 249px) { li.ready em { display: none; } .cms > div { padding-inline: 6px; } .cms dt { letter-spacing: 0.02em; } .cms dd { font-size: 13px; } }
 </style>

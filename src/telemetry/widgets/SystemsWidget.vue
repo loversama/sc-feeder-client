@@ -57,7 +57,7 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 .id .tl-ic { width: 15px; height: 15px; }
 .lamp b { font-weight: 800; letter-spacing: 0.04em; }
 .lamp em { display: none; font-style: normal; font-size: 10px; line-height: 1.1; font-weight: 600; opacity: 0.9; }
-@container lamp (min-height: 58px) { .lamp em { display: block; } }
+@container lamp (min-height: 58px) and (min-width: 52px) { .lamp em { display: block; } }
 .lamp.nominal { color: var(--tl-acc-hi); border-color: color-mix(in srgb, var(--tl-acc) 42%, transparent); }
 .lamp.warn { color: var(--tl-on-warn); background: var(--tl-warn); border-color: var(--tl-warn); }
 .lamp.bad { color: var(--tl-on-bad); background: var(--tl-bad); border-color: var(--tl-bad); }

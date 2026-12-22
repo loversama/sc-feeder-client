@@ -35,7 +35,7 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
 </script>
 
 <template>
-  <TlPanel :title="ship?.name ?? 'Ship'" :tag="tag" :tone="trouble ? 'bad' : 'acc'">
+  <TlPanel :title="ship?.name ?? 'Ship'" :class="{ trouble }" :tag="tag" :tone="trouble ? 'bad' : 'acc'">
     <div class="sw" :class="{ idle: !ship }">
       <div class="ring">
         <div class="dial">
@@ -73,6 +73,9 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
  * Base: a narrow box. Ring over the two totals; from 300 px high the four sides under them. The ring has its own
  * size container, so it is always exactly as large as what the figures leave.
  */
+.trouble :deep(header .tag) { flex: none; display: block; }
+/* in the narrowest panels the trouble says more than the name of the ship */
+@container p (max-width: 259px) { .trouble :deep(header h3) { display: none; } }
 .sw { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
 .ring { container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0; }
 .dial { width: min(100cqw, 100cqh); container: dial / inline-size; position: relative; }
@@ -104,8 +107,8 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
   .sides .tl-bar { grid-area: auto; }
 }
 /* a low box: the two totals beside the ring, so that what follows shows in the first screen */
-@container w (min-width: 230px) and (max-width: 439px) and (max-height: 189px), (min-width: 330px) and (max-width: 439px) and (max-height: 299px) {
-  .sw { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 12px; }
+@container w ((min-width: 230px) and (max-width: 439px) and (max-height: 189px)) or ((min-width: 330px) and (max-width: 439px) and (max-height: 299px)) {
+  .sw { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 12px; }
   .info { justify-content: center; }
   .totals { grid-template-columns: minmax(0, 1fr); gap: 12px; }
 }

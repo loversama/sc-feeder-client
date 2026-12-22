@@ -37,5 +37,6 @@ li.bad .tl-k { color: var(--tl-bad); }
 @container w (max-width: 259px) { .long { display: none; } }
 /* two blocks */
 @container w (min-height: 120px) { .rows { grid-template-columns: minmax(0, 1fr); align-content: space-evenly; gap: var(--tl-block); } }
-@container w (max-height: 54px) { li { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 6px; } li .tl-bar, .nobar { grid-column: 1 / -1; } .long { display: none; } }
+@container w (max-width: 199px) { .rows { gap: 0 10px; } .rows .tl-k { font-size: 9px; letter-spacing: 0; } }
+@container w (max-height: 54px) and (min-width: 260px) { li { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 6px; } li .tl-bar, .nobar { grid-column: 1 / -1; } .long { display: none; } }
 </style>
