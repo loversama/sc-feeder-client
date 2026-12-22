@@ -106,6 +106,8 @@ export const SCENES: Record<string, Scene> = {
   foot: { until: 430 },
   damaged: { until: 690, edit: damaged },
   much: { until: 690, edit: much },
+  // the ships with the most seats
+  ...Object.fromEntries(['AEGS_Idris_P', 'AEGS_Idris_M', 'VNCL_Mauler', 'AEGS_Javelin', 'ANVL_Carrack'].map((c) => [`seats-${c.split('_')[1].toLowerCase()}${c.endsWith('_M') ? 'm' : ''}`, { until: 690, edit: (f: Obj): Obj => ({ ...damaged(f), vehicle: { state: { ...damaged(f).vehicle.state, class_name: c, manufacturer: c.startsWith('AEGS') ? 'Aegis Dynamics' : c.startsWith('ANVL') ? 'Anvil Aerospace' : 'Vanduul' } } }) }])),
   // countermeasures, no guns
   noguns: { until: 690, edit: (f) => ({ ...damaged(f), weapons: { ...damaged(f).weapons, weapons: [] } }) },
   bare: { until: 690, edit: bare, local: { vehicle: {} } },

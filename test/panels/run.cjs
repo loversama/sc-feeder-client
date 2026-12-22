@@ -113,6 +113,23 @@ app.whenReady().then(async () => {
       win.destroy();
     }
   }
+  // Ship with very many seats: the figures stay inside their box.
+  for (const scene of ['seats-idris', 'seats-idrism', 'seats-mauler', 'seats-javelin', 'seats-carrack']) {
+    for (const size of ['490x368', '490x300', '685x539', '486x352', '396x202']) {
+      const [width, height] = size.split('x').map(Number);
+      const win = new BrowserWindow({ show: false, width: width + 16, height: height + 16, useContentSize: true, webPreferences: { backgroundThrottling: false } });
+      await win.loadFile(PAGE, { query: { scene, panel: 'ship', tile: size } });
+      for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.tl-panel .info')`)); i++) await sleep(50);
+      await sleep(700);
+      const out = await win.webContents.executeJavaScript(`(() => {
+        const box = document.querySelector('.tl-panel .sw').getBoundingClientRect();
+        const cut = [...document.querySelectorAll('.counts b')].filter((e) => e.getBoundingClientRect().height && e.scrollWidth > e.clientWidth).map((e) => e.textContent);
+        return cut.concat([...document.querySelectorAll('.totals, .sides, .counts, .counts li')].filter((e) => { const r = e.getBoundingClientRect(); return r.height > 0 && (r.top < box.top - 1 || r.bottom > box.bottom + 1 || r.right > box.right + 1); }).map((e) => e.className || e.textContent));
+      })()`);
+      check(!out.length, `${scene} at ${size}: the figures stay in their box`, out);
+      win.destroy();
+    }
+  }
   console.log(failures ? `${failures} failed` : 'all passed');
   app.exit(failures ? 1 : 0);
 });
