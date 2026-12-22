@@ -78,8 +78,9 @@ const labels = computed(() => {
 .lb span { font-size: 11px; color: var(--tl-dim); pointer-events: auto; }
 /* no room for it beside the title and the switch */
 @container p (max-width: 479px) { .weight { display: none; } }
-.sw { flex: none; display: flex; border: 1px solid var(--tl-line-soft); }
-.sw button { border: 0; background: none; padding: 1px 9px; font: inherit; font-size: 11px; font-weight: 700; color: var(--tl-dim); cursor: pointer; }
+.sw { flex: none; display: flex; align-self: stretch; gap: 2px; }
+.sw button { border: 0; background: none; padding: 0 8px; font: inherit; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-faint); cursor: pointer; }
+.sw button:hover { color: var(--tl-strong); }
+.sw button.on { color: var(--tl-strong); box-shadow: inset 0 -2px 0 var(--tl-acc); }
 @media (pointer: coarse) { .sw button { min-height: 44px; min-width: 56px; } }
-.sw button.on { background: var(--tl-acc); color: var(--tl-panel); }
 </style>

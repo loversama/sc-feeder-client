@@ -40,13 +40,28 @@ test('on foot: your own page as drawn', () => {
   assert.deepEqual([tall.footvitals.slice(0, 3), tall.figure.slice(0, 3), tall.gear.slice(0, 3)], [[0, 0, 12], [12, 0, 12], [12, 14, 12]]);
 });
 
-test('on foot: without a figure the timeline takes its place, without a last ship the location takes its room', () => {
+test('on foot: without a last ship the trends take its place and the location does not grow', () => {
   const by = (k: FootKnown) => Object.fromEntries(footLayout('large', k).map((i) => [i.id, i]));
   const whole = by(ALL);
-  const no = by({ ...ALL, figure: false });
-  assert.deepEqual([no.timeline.x, no.timeline.y], [whole.figure.x, whole.figure.y]);
   const shipless = by({ ...ALL, lastship: false });
-  assert.equal(shipless.location.h, whole.location.h + whole.lastship.h);
+  assert.deepEqual([shipless.foottrends.x, shipless.foottrends.y], [whole.lastship.x, whole.lastship.y]);
+  assert.equal(shipless.location.h, whole.location.h);
+  assert.equal(shipless.figure.h, whole.figure.h + whole.foottrends.h);
+});
+
+test('on foot: without a figure the timeline takes the middle and the contract stays one row', () => {
+  const at = Object.fromEntries(footLayout('large', { ...ALL, figure: false }).map((i) => [i.id, [i.x, i.y, i.w, i.h]]));
+  assert.deepEqual([at.timeline, at.contract], [[10, 0, 12, 16], [10, 16, 12, 2]]);
+  assert.deepEqual(at.foottrends, [22, 10, 10, 8]);
+});
+
+test('on foot: no location is ever stretched and the vitals only a little', () => {
+  for (const size of SIZE_ORDER)
+    for (const k of EVERY) {
+      const items = Object.fromEntries(footLayout(size, k).map((i) => [i.id, i]));
+      const where = `${size} ${JSON.stringify(k)}`;
+      if (items.location && items.timeline) assert.ok(items.location.h <= 6, `${where}: location ${items.location.h}`);
+    }
 });
 
 test("on foot: of somebody who shares little, the timeline stands under the vitals and nothing is left empty", () => {
@@ -60,7 +75,7 @@ test("on foot: of somebody who shares little, the timeline stands under the vita
 
 test('on foot: in a narrow window what you wear comes first', () => {
   const order = footLayout('narrow', ALL).sort((a, b) => a.y - b.y).map((i) => i.id);
-  assert.deepEqual(order.slice(0, 3), ['figure', 'footvitals', 'gear']);
+  assert.deepEqual(order.slice(0, 3), ['footvitals', 'figure', 'gear']);
 });
 
 test('gear list: unknown is not empty, a lost piece says so, and a helmet says where it is', () => {

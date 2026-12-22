@@ -235,7 +235,9 @@ const ariaLabel = computed(() => {
 .arm { position: absolute; left: 50%; top: 0; width: 0; height: 100%; will-change: transform; pointer-events: none; }
 .arm b { position: absolute; left: -1em; top: 0.1cqw; width: 2em; height: 2em; display: grid; place-items: center; font-size: max(10px, 4.2cqw); line-height: 1; font-weight: 800; color: var(--tl-dim); }
 .arm b.north { color: var(--tl-strong); }
-.compact .arm b { font-size: 7cqw; top: -1cqw; }
+.compact .arm b { font-size: min(7cqw, 14px); top: -1cqw; }
+/* too small to read */
+@container (max-width: 89px) { .arm { display: none; } }
 
 .hdg-k { font-size: 6.6px; font-weight: 800; letter-spacing: 0.14em; fill: var(--tl-faint); }
 .hdg-v { font-size: 9.8px; font-weight: 700; fill: var(--tl-strong); font-variant-numeric: tabular-nums; }

@@ -9,6 +9,7 @@ import { turnWeapon, weaponShot } from './weapon-shot';
 import { useTelemetry } from '../useTelemetry';
 
 const props = defineProps<{ cls: string; turning?: boolean }>();
+const emit = defineEmits<{ (e: 'none'): void }>();
 const canvas = ref<HTMLCanvasElement>();
 const drawn = ref(false);
 const { gearSource } = useTelemetry();
@@ -22,7 +23,8 @@ watch(
     still();
     drawn.value = false;
     const shot = await weaponShot(cls, gearSource);
-    if (!shot || cls !== props.cls) return;
+    if (cls !== props.cls) return;
+    if (!shot) return emit('none');
     el.width = shot.width;
     el.height = shot.height;
     el.getContext('2d')!.drawImage(shot, 0, 0);

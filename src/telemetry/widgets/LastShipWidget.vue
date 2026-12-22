@@ -76,7 +76,8 @@ const fuels = computed(() => [{ k: 'Hydrogen', v: ship.value?.h2 ?? null }, { k:
       </div>
       <div class="info">
         <p class="head"><b class="name">{{ ship.name }}</b><span class="tl-k">{{ age }}</span></p>
-        <strong v-if="stood && !gone" class="state">{{ stood }}<template v-if="speed"> · {{ speed }}</template></strong>
+        <strong v-if="stood && !gone" class="state">{{ stood }}<template v-if="speed"> · {{ speed }}</template><span v-if="!live && last.place" class="at">, <PlaceName :id="'placeId' in last ? last.placeId : undefined" :name="last.place" /></span></strong>
+        <strong v-else-if="!live && last.place" class="state only">{{ gone ? 'Lost at' : 'Left at' }} <PlaceName :id="'placeId' in last ? last.placeId : undefined" :name="last.place" /></strong>
         <span v-if="live" class="crew" :title="aboard">{{ aboard }}</span>
         <span v-if="warnings.length" class="warns" :title="warnings.map((w) => w.text).join(', ')"><span v-for="w in warnings" :key="w.text" class="warn" :class="w.level">{{ w.text }}</span></span>
         <div class="bars">
@@ -94,8 +95,12 @@ const fuels = computed(() => [{ k: 'Hydrogen', v: ship.value?.h2 ?? null }, { k:
 
 <style scoped>
 .ls { height: 100%; display: grid; grid-template-columns: minmax(0, 2fr) minmax(150px, 3fr); align-items: center; gap: 12px; overflow: hidden; }
-.dial { width: min(100%, calc(100cqh - 4px)); justify-self: center; opacity: 0.55; }
-.live .dial { opacity: 1; }
+.dial { width: min(100%, calc(100cqh - 4px)); justify-self: center; }
+/* as it was left: grey, only what was damaged keeps its colour; live in full colour */
+.ls:not(.live) .dial { --tl-acc: #77758a; }
+.ls:not(.live) .info { --tl-acc: var(--tl-faint); --tl-strong: var(--tl-dim); }
+.ls:not(.live) .bars :deep(.tl-bar) { --bar: var(--tl-faint); }
+.at, .only { display: none; }
 button.ls { width: 100%; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .info { min-width: 0; display: flex; flex-direction: column; gap: 6px; }
 p { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 0; min-width: 0; }
@@ -104,7 +109,7 @@ p { display: flex; justify-content: space-between; align-items: baseline; gap: 8
 .warns { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .warn { font-size: 12px; font-weight: 700; color: var(--tl-warn); margin-right: 10px; }
 .warn.bad { color: var(--tl-bad); }
-.state { font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tl-acc); }
+.state { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tl-acc); }
 .bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .bars > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .fuels { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -113,7 +118,11 @@ p { display: flex; justify-content: space-between; align-items: baseline; gap: 8
 .gone .dial { opacity: 0.35; filter: grayscale(1); }
 /* less room: the fuels go first, then where it was left, then the ring */
 @container w (max-height: 165px) { .fuels { display: none; } }
-@container w (max-height: 120px) { .where, .state { display: none; } .info { gap: 4px; } }
+/* low: where it stands and was left in one line */
+@container w (max-height: 150px) { .where { display: none; } .at, .only { display: inline; } .info { gap: 4px; } .ls { grid-template-columns: minmax(80px, 2fr) minmax(150px, 5fr); } }
+@container w (max-height: 70px) { .state { display: none; } }
+/* higher than wide: the ring on top, large, the readings under it */
+@container w (max-aspect-ratio: 1/1) and (min-height: 260px) { .ls { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; } .dial { width: min(100%, calc(100cqh - 170px)); } }
 @container w (max-height: 46px) { .bars :deep(.tl-bar) { display: none; } }
 @container w (max-width: 300px) { .ls { grid-template-columns: 72px minmax(0, 1fr); gap: 8px; } .bars { gap: 8px; } .bars .tl-k { letter-spacing: 0; } }
 </style>
