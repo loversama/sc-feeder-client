@@ -49,8 +49,9 @@ const tone = computed(() => panelTone(row.value, heart.value, vitals.value));
 </template>
 
 <style scoped>
-.fv { height: 100%; display: flex; flex-direction: column; gap: clamp(6px, 3cqh, 18px); min-width: 0; }
-.hb { flex: 1; }
+.fv { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, 3cqh, 18px); min-width: 0; }
+/* what is spare goes above and below the block, not between the pulse and the rows */
+.hb { flex: 0 1 auto; }
 .body { flex: none; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
 ul { list-style: none; margin: 0; padding: 0; min-width: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
@@ -105,13 +106,14 @@ ul { list-style: none; margin: 0; padding: 0; min-width: 0; }
 /* low and wide: monitor beside the rows */
 @container w (max-height: 240px) and (min-width: 460px) {
   .fv { flex-direction: row; gap: 18px; }
+  .hb { flex: 1; }
   .body { flex: 0 1 46%; justify-content: center; }
 }
 /* small widget: number, a thin trace, icons with values */
 @container w (max-height: 190px) and (max-width: 459px) {
   .fv.alarm .hb :deep(.strip) { min-height: 0; }
   .fv { gap: 6px; }
-  .hb { flex-direction: row; align-items: center; gap: 12px; }
+  .hb { flex: 1; flex-direction: row; align-items: center; gap: 12px; }
   .hb :deep(.strip) { flex: 1; align-self: stretch; height: auto; min-height: 28px; max-height: 90px; }
   .fine { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 10px; }
   .fine .tl-bar { display: none; }
