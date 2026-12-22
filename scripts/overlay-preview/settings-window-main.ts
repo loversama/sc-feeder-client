@@ -1,6 +1,7 @@
 /**
  * Browser preview of the whole Settings window with a fake IPC bridge, so every category can be
  * screenshotted and tested without the main process. Not shipped.
+ *   ?gameparty=on|off   a server with the in-game party switch (absent: an older server)
  *   ?guest=1   signed out      ?show=sharing&highlight=location   as another window asking (settings:show)      ?bodycam=1   body-cam on, shared with an org, live view allowed
  * The bridge records every call in window.__calls; saves merge like the real IPC.
  */
@@ -76,6 +77,7 @@ const invokeFixtures: Record<string, unknown> = {
 };
 
 const sharing = {
+  ...(q.get('gameparty') ? { gameParty: q.get('gameparty') === 'on' } : {}),
   availableOrgs: ['VOID', 'WING'],
   telemetry: { orgs: ['VOID'], party: true, all: false },
   location: { orgs: ['VOID'], party: false },
@@ -120,6 +122,17 @@ const direct: Record<string, unknown> = {
 const calls: Array<{ channel: string; arg: unknown }> = [];
 (window as any).__calls = calls;
 const target: Record<string, unknown> = {
+  // As the app's handler: answers with what it saved.
+  setNotificationSettings: async (value: boolean) => {
+    calls.push({ channel: 'setNotificationSettings', arg: value });
+    return value;
+  },
+  // Saves merge like the server does, so a switch stays where it was put.
+  setSharing: async (patch: Record<string, unknown>) => {
+    calls.push({ channel: 'setSharing', arg: patch });
+    Object.assign(sharing, patch);
+    return { ok: true, sharing: { ...sharing } };
+  },
   invoke: async (channel: string, arg?: unknown) => {
     calls.push({ channel, arg });
     if (channel === 'party-overlay:set-settings' || channel === 'telemetry:set-settings') {

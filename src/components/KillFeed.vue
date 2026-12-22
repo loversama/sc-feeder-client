@@ -2216,6 +2216,11 @@ const getServerSourceTooltip = (event: KillEvent): string => {
       <div class="status-icons-container" :key="navButtonsKey">
         <div
           @click="openMap"
+          @keydown.enter.prevent="openMap"
+          @keydown.space.prevent="openMap"
+          role="button"
+          tabindex="0"
+          aria-label="Map"
           class="status-icon-button"
           :class="{ active: isMapActive }"
           title="Map"
@@ -2224,6 +2229,11 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         </div>
         <div
           @click="openLeaderboard"
+          @keydown.enter.prevent="openLeaderboard"
+          @keydown.space.prevent="openLeaderboard"
+          role="button"
+          tabindex="0"
+          aria-label="Leaderboard"
           class="status-icon-button"
           :class="{ active: isLeaderboardActive }"
           title="Leaderboard"
@@ -2232,6 +2242,11 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         </div>
         <div
           @click="openProfile"
+          @keydown.enter.prevent="openProfile"
+          @keydown.space.prevent="openProfile"
+          role="button"
+          tabindex="0"
+          aria-label="Profile"
           class="status-icon-button"
           :class="{ active: isProfileActive }"
           title="Profile"
@@ -2240,6 +2255,11 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         </div>
         <div
           @click="openSettingsWindow"
+          @keydown.enter.prevent="openSettingsWindow"
+          @keydown.space.prevent="openSettingsWindow"
+          role="button"
+          tabindex="0"
+          aria-label="Settings"
           class="status-icon-button"
           :class="{ active: isSettingsActive }"
           title="Settings"
@@ -2727,6 +2747,11 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   transition: color 0.2s ease;
   display: flex;
   align-items: center;
+}
+
+.status-icon-button:focus-visible {
+  outline: 2px solid rgb(99, 99, 247);
+  outline-offset: 2px;
 }
 
 .status-icon-button:hover {

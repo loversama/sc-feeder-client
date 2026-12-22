@@ -18,6 +18,8 @@ import './server-link.test';
 import './telemetry-events.test';
 import './game-control.test';
 import './passphrase.test';
+import './own-vehicle.test';
+import './ship-channel.test';
 import './ship-service.test';
 
 const root = loadTelemetryRoot();
