@@ -534,8 +534,8 @@ export class TelemetryState {
       // Only real readings count (an absent value is unknown, not 0 %).
       crossing(prev.health, cur.health, 25, () => push('low_health', 'alert', `Health low (${Math.round(cur.health!)}%)`, { health: cur.health }));
       crossing(prev.oxygen, cur.oxygen, 25, () => push('low_oxygen', 'alert', `Oxygen low (${Math.round(cur.oxygen!)}%)`, { oxygen: cur.oxygen }));
-      this.#low('low_hunger', prev.hunger, cur.hunger, 25, 35, (v) => push('low_hunger', 'info', `Hungry (${Math.round(v)}%)`, { hunger: Math.round(v) }));
-      this.#low('low_thirst', prev.thirst, cur.thirst, 25, 35, (v) => push('low_thirst', 'info', `Thirsty (${Math.round(v)}%)`, { thirst: Math.round(v) }));
+      this.#low('low_hunger', prev.hunger, cur.hunger, 25, 35, (v) => push('low_hunger', 'info', `Food low (${Math.round(v)}%)`, { hunger: Math.round(v) }));
+      this.#low('low_thirst', prev.thirst, cur.thirst, 25, 35, (v) => push('low_thirst', 'info', `Water low (${Math.round(v)}%)`, { thirst: Math.round(v) }));
       if (cur.breathable !== prev.breathable) push('atmosphere_changed', 'info', cur.breathable ? 'Breathable atmosphere' : 'Non-breathable atmosphere', { breathable: cur.breathable });
       if (cur.balance !== '' && prevBalance !== null && num(cur.balance) !== prevBalance) {
         const delta = num(cur.balance) - prevBalance;

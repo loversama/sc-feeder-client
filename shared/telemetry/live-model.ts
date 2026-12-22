@@ -11,6 +11,7 @@
  *  - enum values are long strings (`VEHICLE_MASTER_MODE_SCM`); some numbers may arrive as strings;
  *  - `altitude` is FLT_MAX (3.4e38) when the game has no reading.
  */
+import { withoutMakerCodes } from '../game-names';
 import { crewRoleText } from './crew-role';
 import { seatId, seatName } from './seats';
 export { seatName };
@@ -116,11 +117,14 @@ export const weaponName = (raw: unknown) => {
 };
 /** Event summaries carry raw ids (`Entered RSI_Galaxy_877609015558`); make them readable. */
 export const evText = (s: string) =>
-  s
+  withoutMakerCodes(s
     .replace(/\b([A-Z]{3,5})_([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*?)_\d{5,}\b/g, (_m, _mk: string, rest: string) => rest.replace(/_/g, ' '))
     .replace(/\bSeat_/g, '')
     .replace(/SeatDashboard/g, '')
-    .replace(/^Game event: actor /i, '')
+    .replace(/^Game event: actor /i, ''))
+    // lines stored or sent by older versions; the panels call these Food and Water
+    .replace(/^Hungry(?= \(\d)/, 'Food low')
+    .replace(/^Thirsty(?= \(\d)/, 'Water low')
     .replace(/_/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -480,7 +484,7 @@ const EVENT_TAG: Record<string, string> = {
   game_actor_enter_seat: 'Seat', game_actor_leave_seat: 'Seat', actor_telemetry_lost: 'Signal',
   actor_telemetry_started: 'Signal', atmosphere_entered: 'Atmo', atmosphere_exited: 'Atmo', quantum_drive_ready: 'Quantum', quantum_drive_warning: 'Quantum',
   doors_changed: 'Doors', doors_lock_changed: 'Doors', lights_toggled: 'Lights', weapon_preset_changed: 'Weapons', balance_changed: 'Wallet',
-  low_hunger: 'Hunger', low_thirst: 'Thirst', low_fuel: 'Fuel',
+  low_hunger: 'Food', low_thirst: 'Water', low_fuel: 'Fuel',
 };
 /** Plain wording for raw game events whose client summary is only the enum name. */
 const EVENT_TEXT: Record<string, string> = {
@@ -496,6 +500,11 @@ const roleOrMode = (e: BoardEvent): string | undefined => {
   if (e.type === 'master_mode_changed' && to) return `Switched to ${MODE_SHORT[to] ?? to}`;
   return undefined;
 };
+/**
+ * An event's line as people read it, wherever it is shown. A Game.log line is already in shown names
+ * (feed-view.ts), and its underscores belong to people's names, so it stays as it is.
+ */
+export const eventText = (e: { type: string; summary: string }): string => (e.type.startsWith('log_') ? e.summary : evText(e.summary));
 export type EventView = {
   key: string; type: string; kind: EventKind; tag: string; text: string; at: string; severity: 'info' | 'warn' | 'alert'; user: string;
   /** A possible ship service he can answer (own events only). */
@@ -506,7 +515,7 @@ export const eventView = (e: BoardEvent): EventView => ({
   type: e.type,
   kind: EVENT_KIND[e.type] ?? (e.type.startsWith('game_actor') ? 'crew' : 'info'),
   tag: ((e.type.startsWith('local_') || e.type.startsWith('log_')) && String(e.data?.tag ?? '')) || EVENT_TAG[e.type] || titleCase(e.type.replace(/^game_/, '').replace(/_/g, ' ')),
-  text: upperFirst(roleOrMode(e) ?? ((/^Game event:/i.test(e.summary) && EVENT_TEXT[e.type]) || evText(e.summary).replace(/^Power: /, ''))),
+  text: upperFirst(roleOrMode(e) ?? ((/^Game event:/i.test(e.summary) && EVENT_TEXT[e.type]) || eventText(e).replace(/^Power: /, ''))),
   at: e.at,
   severity: e.severity === 'alert' ? 'alert' : e.severity === 'warn' ? 'warn' : 'info',
   user: e.username ?? '',

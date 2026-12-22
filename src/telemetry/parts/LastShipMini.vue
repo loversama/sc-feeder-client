@@ -19,7 +19,7 @@ const state = computed(() => (s.value?.lost ? 'Lost' : props.live ? 'Live' : sho
     <div class="ring"><ShipScope :class-name="s.className" :name="s.name" :hull="s.hull" :shields="s.shields" :faces="s.faces" compact /></div>
     <b>{{ s.name }}</b>
     <span class="tl-k">Hull</span><b class="tl-v v-row" :class="lvlHull(s.hull)">{{ s.hull ?? '—' }}<small v-if="s.hull !== null">%</small></b>
-    <span class="tl-k">Shields</span><b class="tl-v v-row">{{ s.shields ?? '—' }}<small v-if="s.shields !== null">%</small></b>
+    <span class="tl-k">Shields</span><b class="tl-v v-row"><template v-if="s.shields === 0">{{ s.lost ? 'Down' : 'Off' }}</template><template v-else>{{ s.shields ?? '—' }}<small v-if="s.shields !== null">%</small></template></b>
     <em class="tl-state">{{ state }}</em>
   </div>
 </template>

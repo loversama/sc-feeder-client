@@ -90,6 +90,8 @@ onBeforeUnmount(() => stop?.());
 .vm.na { --vm-col: var(--tl-faint); }
 .ic { flex: none; width: var(--vm-size, 18px); height: var(--vm-size, 18px); fill: none; stroke: var(--vm-col); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 .heart .ic { fill: var(--vm-col); }
+/* a calm heart is purple, its number stays white */
+.heart.ok .ic { stroke: var(--tl-acc); fill: var(--tl-acc); }
 .w { font-size: 10.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tl-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 b { font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; line-height: 1.1; }
 .warn b, .bad b { color: var(--vm-col); }

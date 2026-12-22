@@ -6,6 +6,7 @@ import type { KillEvent } from './types';
 import { isCombatEvent, plainPlace, quietDeathLine } from './feed-events';
 import { placeLabel, shopLabel } from './place-label';
 import { tidyItemCode } from './item-names';
+import { shownPlace } from './game-names';
 
 export type FeedKind =
   | 'purchase' | 'place' | 'zone' | 'jurisdiction' | 'quantum' | 'contract' | 'objective' | 'party' | 'voice'
@@ -18,7 +19,7 @@ export type FeedRow = { kind: FeedKind; title: string; detail: string; amount?: 
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
-const named = (v: unknown) => { const s = str(v); return s && !/^\d+$/.test(s) ? placeLabel(s)?.text ?? s : undefined; };
+const named = (v: unknown) => { const s = str(v); return s && !/^\d+$/.test(s) ? placeLabel(s)?.text ?? shownPlace(s) : undefined; };
 const join = (...parts: Array<string | undefined>) => parts.filter(Boolean).join(' · ');
 
 /** The game logs "UEC"; players know it as aUEC. */

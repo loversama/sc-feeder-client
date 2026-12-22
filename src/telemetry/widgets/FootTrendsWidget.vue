@@ -6,12 +6,14 @@ import TlSpark from '../parts/TlSpark.vue';
 import { duration, fmt } from '../../../shared/telemetry/live-model';
 import { useTelemetry } from '../useTelemetry';
 
-const { trend } = useTelemetry();
+const { trend, row, own, state } = useTelemetry();
 const all = computed(() => {
   const of = (i: number) => trend.value.map((t) => t[i]);
   const known = (i: number) => of(i).filter((v): v is number => v !== null);
-  const health = known(4);
-  const heart = known(5);
+  // the record is taken now and then: what is shown this moment counts too, unless your game is closed
+  const live = !own.value || state.value === 'live';
+  const health = [...known(4), ...(live && row.value.health !== null ? [row.value.health] : [])];
+  const heart = [...known(5), ...(live && row.value.heartRate > 0 ? [row.value.heartRate] : [])];
   return [
     { k: 'Health', p: of(4), v: health.length ? `${Math.round(Math.min(...health))}%` : '—', n: 'lowest', max: 100, min: 0 },
     { k: 'Heart rate', p: of(5), v: heart.length ? fmt(Math.max(...heart)) : '—', n: 'peak', max: 120, min: 40 },

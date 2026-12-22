@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { stillOf } from '../../src/telemetry/figure/still';
+import { nextTick, reactive } from 'vue';
+import { stillOf, useStill } from '../../src/telemetry/figure/still';
 import type { GearSource } from '../../src/telemetry/figure/weapon-shot';
 import type { GearSet } from '../../shared/telemetry/gear-set';
 
@@ -41,4 +42,42 @@ test('still figure: the same gear is asked for once at a time, and again after t
   assert.equal(s.asked.length, 1);
   await stillOf(gear, s.from, 'm', false);
   assert.equal(s.asked.length, 2);
+});
+
+test('still figure on a card: shown with the gear, taken away when the gear goes, none without models', async () => {
+  const s = source([]);
+  const card = reactive({ gear: null as unknown });
+  const said: boolean[] = [];
+  const drawn: unknown[] = [];
+  const settled = async () => (await nextTick(), await new Promise((done) => setImmediate(done)));
+  const src = useStill(() => [card.gear, 'm', false], s.from, (yes) => said.push(yes), async (gear) => (drawn.push(gear), 'data:made-up'));
+  await settled();
+  assert.deepEqual([src.value, said], [null, [false]]);
+  card.gear = { slots: { core: 'made_up_core' } };
+  await settled();
+  assert.deepEqual([src.value, said], ['data:made-up', [false, true]]);
+  // the same board again asks nothing
+  card.gear = { slots: { core: 'made_up_core' } };
+  await settled();
+  assert.equal(drawn.length, 1);
+  card.gear = undefined;
+  await settled();
+  assert.deepEqual([src.value, said], [null, [false, true, false]]);
+  // the real drawing, with a source that has no model of it
+  const none = useStill(() => [{ slots: { core: 'made_up_core' } }, 'm', false], s.from, (yes) => said.push(yes));
+  await settled();
+  await settled();
+  assert.deepEqual([none.value, said.at(-1)], [null, false]);
+});
+
+test('still figure on a card: a slow picture of gear that is gone never appears', async () => {
+  const s = source([]);
+  const card = reactive({ gear: { slots: { core: 'made_up_core' } } as unknown });
+  let finish!: (v: string) => void;
+  const src = useStill(() => [card.gear, 'm', false], s.from, () => {}, () => new Promise((done) => (finish = done)));
+  card.gear = null;
+  await nextTick();
+  finish('data:late');
+  await new Promise((done) => setImmediate(done));
+  assert.equal(src.value, null);
 });
