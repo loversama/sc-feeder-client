@@ -30,7 +30,8 @@ const settings = { label: 'Open settings', run: () => window.logMonitorApi.openS
 
 const info = computed<Info>(() => {
   const name = person.value?.username ?? '';
-  const back = { label: 'Back to your telemetry', run: () => openPerson(null) };
+  const back = { label: 'Back', run: () => openPerson(null) };
+  const party = !person.value?.org;
   const cfgOff = frame.value?.setup.cfgEnabled === false;
   const enable = { label: 'Turn it on', run: enableCfg };
   switch (state.value) {
@@ -55,7 +56,7 @@ const info = computed<Info>(() => {
     case 'person-waiting':
       return { title: `Opening ${name}`, text: 'Getting the latest from VOIDLOG.GG.' };
     case 'person-gone':
-      return { title: `${name} is not live`, text: 'They left the game or stopped sharing. Their instruments come back on their own.', action: back };
+      return { title: `${name} is not live`, text: party ? 'They left the game or your party, or stopped sharing.' : 'They left the game or stopped sharing. Their instruments come back on their own.', action: back };
     case 'person-denied':
       return { title: `You cannot see ${name}`, text: 'Telemetry is shared inside an organization. Sign in with an account that belongs to theirs.', action: back };
     case 'person-offline':
