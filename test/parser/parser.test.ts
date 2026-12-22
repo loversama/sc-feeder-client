@@ -696,6 +696,12 @@ test('somebody else’s body list is not a death', async () => {
   assert.deepEqual(deaths, []);
 });
 
+test('an item the player had earlier, on somebody else’s body: not their death', async () => {
+  await feed(signIn, wear(1, 9000001), wear(1, 9000002, 'test_rifle_01', 'wep_stocked_2'));
+  await feed(shipLost(60), bodyItem(65, 5550001), bodyItem(65.001, 9000002, 'test_rifle_01', 'wep_stocked_2'));
+  assert.deepEqual(deaths, []);
+});
+
 test('somebody else’s body within 15 s of a ship loss: nothing is there to put the name on it', async () => {
   await feed(signIn, wear(1, 9000001));
   await feed(shipLost(60), bodyItem(65, 5550001));
