@@ -6,6 +6,8 @@
  * Pure (no Electron), so it is tested without a desktop.
  */
 
+import { waylandDesktop } from '../startup-guard';
+
 export type DisplayMode = 'x11' | 'xwayland' | 'wayland';
 
 export type DisplayInfo = {
@@ -37,8 +39,7 @@ export function ozoneFlag(argv: string[]): string | null {
 export function displayInfo(platform: string, env: Record<string, string | undefined>, argv: string[]): DisplayInfo {
   if (platform !== 'linux') return { platform, mode: null, overlaysWork: true, summary: '', reason: null, trayNote: null };
   const base = { platform, trayNote: TRAY_NOTE };
-  const waylandSession = !!env.WAYLAND_DISPLAY || env.XDG_SESSION_TYPE === 'wayland';
-  if (!waylandSession) return { ...base, mode: 'x11', overlaysWork: true, summary: 'X11 desktop: overlays, hotkeys and window places work.', reason: null };
+  if (!waylandDesktop(env)) return { ...base, mode: 'x11', overlaysWork: true, summary: 'X11 desktop: overlays, hotkeys and window places work.', reason: null };
   const flag = ozoneFlag(argv);
   if (flag === 'x11' && env.DISPLAY) {
     return { ...base, mode: 'xwayland', overlaysWork: true, summary: 'Wayland desktop, VOIDLOG runs under XWayland so overlays, hotkeys and window places work. Set VOIDLOG_WAYLAND=1 to run it as a native Wayland app instead.', reason: null };

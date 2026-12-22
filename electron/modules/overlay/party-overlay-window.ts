@@ -159,8 +159,11 @@ export function refreshPartyOverlay(): void {
       sendCurrent();
       checkSoon(() => win, 'Party overlay');
     }
-  } else if (win && !win.isDestroyed() && win.isVisible()) {
-    win.hide();
+  } else if (win && !win.isDestroyed()) {
+    if (!s.partyOverlayEnabled) {
+      win.destroy(); // switched off: no hidden window stays behind
+      win = null;
+    } else if (win.isVisible()) win.hide();
   }
 }
 

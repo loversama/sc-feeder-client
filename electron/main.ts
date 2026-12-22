@@ -13,7 +13,7 @@ import { app, dialog } from 'electron';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isMissingModuleError, preloadBundleProblems, xwaylandRelaunch } from './startup-guard';
+import { isMissingModuleError, preloadBundleProblems, x11CaptureEnv, xwaylandRelaunch } from './startup-guard';
 
 const SMOKE_TEST = process.argv.includes('--smoke-test');
 
@@ -122,10 +122,14 @@ async function boot(): Promise<void> {
   if (SMOKE_TEST) return runSmokeTest();
   const relaunch = xwaylandRelaunch(process.platform, process.env, process.argv, process.execPath);
   if (relaunch) {
+    // The new process inherits this: its window capturer must use X11 from the start, never the screen-share dialog.
+    Object.assign(process.env, x11CaptureEnv(process.platform, process.env, relaunch.args));
     app.relaunch(relaunch);
     app.exit(0);
     return;
   }
+  // The same for a start with the player's own --ozone-platform=x11 (read at each capture, so this is early enough).
+  Object.assign(process.env, x11CaptureEnv(process.platform, process.env, process.argv));
   try {
     const { startApp } = await import('./app-main');
     startApp();
