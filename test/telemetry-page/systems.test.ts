@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildShip, type Obj } from '../../shared/telemetry/live-model';
-import { cabinRows, headline, lampRows, systemRows } from '../../shared/telemetry/systems';
+import { cabinRows, cmRows, gunRows, headline, lampRows, systemRows, tankRows } from '../../shared/telemetry/systems';
 
 const OK = 'ANNUNCIATOR_STATE_NOMINAL';
 const ALL = Object.fromEntries(['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'].map((k) => [k, OK]));
@@ -50,4 +50,27 @@ test('gear, lights and doors', () => {
   }), ['Up', 'On', 'Closed, unlocked']);
   assert.deepEqual(values({ power: { powerplants: true }, doors: { open_state: 'DOOR_OPEN_STATE_OPENED' } }), ['—', 'Off', 'Open']);
   assert.equal(cabinRows(null).map((c) => c.value).join(''), '———');
+});
+
+test('one row per gun type; mixed states are counted', () => {
+  const s = buildShip({}, { weapons: [
+    { name: 'KLWE_LaserRepeater_S3', ready_to_fire: true }, { name: 'KLWE_LaserRepeater_S3', ready_to_fire: true }, { name: 'KLWE_LaserRepeater_S3' },
+    { name: 'BEHR_LaserCannon_S2', is_powered: true },
+  ] });
+  const rows = gunRows(s);
+  assert.deepEqual(rows.map((r) => [r.count, r.text, r.state]), [[3, '2 of 3 ready', 'part'], [1, 'Powered', 'powered']]);
+  assert.deepEqual(gunRows(null), []);
+});
+
+test('countermeasures: not reported is a dash, none left says so', () => {
+  assert.deepEqual(cmRows(ship()).map((c) => c.value), ['—', '—']);
+  const s = buildShip({}, { countermeasures: [{ type: 'COUNTERMEASURE_TYPE_DECOY', amount: 4 }, { type: 'COUNTERMEASURE_TYPE_NOISE' }] });
+  assert.deepEqual(cmRows(s).map((c) => [c.value, c.level]), [['4', 'warn'], ['Empty', 'bad']]);
+});
+
+test('a tank the game does not report is not an empty one', () => {
+  assert.deepEqual(tankRows(ship()).map((t) => [t.pct, t.level]), [[null, ''], [null, ''], [null, '']]);
+  const s = ship({ flight: { instruments: { hydrogen_fuel: 0.05, quantum_fuel: 0.9, boost: { reserves: 0.05 } } } });
+  assert.deepEqual(tankRows(s).map((t) => t.pct), [5, 90, 5]);
+  assert.deepEqual(tankRows(s).map((t) => t.level), ['bad', '', 'warn']);
 });

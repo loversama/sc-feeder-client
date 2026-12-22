@@ -1,48 +1,55 @@
 <script setup lang="ts">
-/** Hydrogen, quantum fuel and boost. A tank the game does not report says so; it never reads 0%. */
+/**
+ * Hydrogen, quantum fuel and boost: icon, bar and value. A tank the game does not report reads "—", never 0%.
+ * Readable from 160 x 100; with names from 240 px wide.
+ */
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import TlBar from '../parts/TlBar.vue';
-import { lvlTank } from '../../../shared/telemetry/live-model';
+import { tankRows } from '../../../shared/telemetry/systems';
 import { useTelemetry } from '../useTelemetry';
 
 const { ship } = useTelemetry();
-const tanks = computed(() => {
-  const s = ship.value;
-  return [
-    { k: 'Hydrogen', p: s?.h2 ?? null },
-    { k: 'Quantum', p: s?.qt ?? null },
-    { k: 'Boost', p: s?.boost ?? null },
-  ].map((t) => ({ ...t, lvl: t.k === 'Boost' ? (t.p !== null && t.p < 10 ? 'warn' : '') : lvlTank(t.p) })); // boost refills by itself
-});
+const tanks = computed(() => tankRows(ship.value));
 </script>
 
 <template>
   <TlPanel title="Fuel &amp; boost" :tag="ship?.boosting ? 'Boosting' : ''">
-    <div class="rows">
-      <div v-for="t in tanks" :key="t.k" class="r">
-        <span class="tl-k">{{ t.k }}</span>
-        <TlBar :pct="t.p" :tone="t.lvl" />
-        <b class="tl-v" :class="t.lvl">{{ t.p === null ? '—' : `${t.p}%` }}</b>
-      </div>
-    </div>
+    <ul class="rows">
+      <li v-for="t in tanks" :key="t.key" :class="[t.level, { unknown: t.pct === null }]" :data-tank="t.key" :title="t.name">
+        <svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="t.icon" /></svg>
+        <span class="name">{{ t.name }}</span>
+        <TlBar v-if="t.pct !== null" :pct="t.pct" :tone="t.level" />
+        <i v-else class="nobar" aria-hidden="true" />
+        <b class="tl-v" :class="t.level">{{ t.pct === null ? '—' : `${t.pct}%` }}</b>
+      </li>
+    </ul>
   </TlPanel>
 </template>
 
 <style scoped>
-.rows { height: 100%; display: grid; align-content: space-evenly; gap: 4px; }
-.r { display: grid; grid-template-columns: 78px minmax(0, 1fr) auto; align-items: center; gap: 10px; }
-.r .tl-v { text-align: right; min-width: 4.1ch; font-size: clamp(13px, 14cqh, 22px); line-height: 1.15; }
-.r :deep(.tl-bar) { height: clamp(6px, 10cqh, 16px); }
+.rows { height: 100%; margin: 0; padding: 0; list-style: none; display: grid; align-content: space-evenly; gap: 4px; }
+li { display: grid; grid-template-columns: 16px 66px minmax(0, 1fr) 4.4ch; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+li .tl-ic { width: 15px; height: 15px; color: var(--tl-faint); }
+li.warn .tl-ic { color: var(--tl-warn); }
+li.bad .tl-ic { color: var(--tl-bad); }
+.name { color: var(--tl-dim); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tl-v { text-align: right; font-size: clamp(13px, 14cqh, 22px); line-height: 1.15; }
+li :deep(.tl-bar) { height: clamp(6px, 10cqh, 16px); }
+/* not reported: a dashed line, not an empty bar */
+.nobar { border-top: 1px dashed var(--tl-line); }
+.unknown .tl-v { color: var(--tl-faint); }
+
+@container w (max-width: 239px) {
+  li { grid-template-columns: 16px minmax(0, 1fr) 4.4ch; gap: 6px; }
+  .name { display: none; }
+}
 /* too low for three rows: three columns */
 @container w (max-height: 66px) and (min-width: 300px) {
   .rows { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
-  .r { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
-  .r :deep(.tl-bar) { grid-column: 1 / -1; grid-row: 2; height: 7px; }
-  .r .tl-v { font-size: clamp(14px, 36cqh, 22px); }
-}
-@container w (max-width: 210px) {
-  .r { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 8px; }
-  .r :deep(.tl-bar) { grid-column: 1 / -1; grid-row: 2; }
+  li { grid-template-columns: 16px minmax(0, 1fr); gap: 2px 6px; }
+  .name { display: none; }
+  .tl-v { font-size: clamp(14px, 36cqh, 22px); }
+  li :deep(.tl-bar), .nobar { grid-column: 1 / -1; grid-row: 2; height: 7px; }
 }
 </style>

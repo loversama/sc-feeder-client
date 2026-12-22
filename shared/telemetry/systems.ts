@@ -1,14 +1,15 @@
 /**
- * The Warning lights and Power panels: what each rectangle and cell says. Pure.
+ * The Warning lights, Power, Weapons and Fuel panels: what each rectangle, cell and row says. Pure.
  * Every place is fixed, so a light or a system is always where it was. What the game does not send reads "—",
  * never "OK" or "Off".
  */
-import { ANNUNCIATORS, ANN_TITLE, IC, titleCase, type Lamp, type Ship } from './live-model';
+import { ANNUNCIATORS, ANN_TITLE, IC, lvlTank, titleCase, type Lamp, type Ship } from './live-model';
 import type { Problem } from './situation';
 
 const ICON = {
   snow: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5',
-  jump: 'M5 6l6 6-6 6M13 6l6 6-6 6',
+  atom: 'M12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM12 3c2.5 0 3.5 4 3.5 9s-1 9-3.500 9-3.500-4-3.500-9 1-9 3.500-9zM3 12c0-2.200 4-3.500 9-3.500s9 1.300 9 3.500-4 3.500-9 3.500-9-1.300-9-3.500z',
+  chevrons: 'M5 6l6 6-6 6M13 6l6 6-6 6',
   thruster: 'M8 3.5h8l-1 5H9zM7 13l2-4.5h6L17 13zM9 16v3M12 16v4.5M15 16v3',
   prox: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4',
   burst: 'M12 3l2 5.5 5-2.5-2.5 5 4.5 2.5-5.5 1 .5 5.5-4-4-4 4 .5-5.5-5.5-1L7.500 11 5 6l5 2.500z',
@@ -20,9 +21,9 @@ const ICON = {
   door: 'M6.500 21V3h11v18M3.500 21h17M14 12h.5',
 };
 
-export type LampRow = { key: string; short: string; name: string; icon: string; level: Lamp['level']; word: string; blink: boolean };
+export type LampRow = { key: string; short: string; name: string; icon: string; level: Lamp['level'] | 'unknown'; word: string; blink: boolean };
 const LAMP_ICON: Record<string, string> = {
-  pwr: IC.bolt, wpn: IC.target, thr: ICON.thruster, shld: IC.shield, cool: ICON.snow, qdrv: ICON.jump,
+  pwr: IC.bolt, wpn: IC.target, thr: ICON.thruster, shld: IC.shield, cool: ICON.snow, qdrv: ICON.atom,
   radr: IC.radar, prox: ICON.prox, hit: ICON.burst, misl: ICON.missile,
 };
 const WORD: Record<LampRow['level'], string> = { off: 'Off', nominal: 'OK', warn: 'Caution', bad: 'Warning', unknown: '—' };
@@ -70,15 +71,60 @@ export function systemRows(ship: Pick<Ship, 'power'> | null): SystemRow[] {
 
 export type CabinRow = { key: 'gear' | 'lights' | 'doors'; name: string; icon: string; value: string };
 const GEAR: Record<string, string> = { deployed: 'Down', retracted: 'Up', deploying: 'Lowering', retracting: 'Raising' };
-/** Gear, lights and doors. */
-export function cabinRows(ship: Pick<Ship, 'gear' | 'chips' | 'lights'> | null): CabinRow[] {
+/** Gear, lights and doors. The game sends lights only while they are on, so "Off" needs a ship that reports power. */
+export function cabinRows(ship: Pick<Ship, 'gear' | 'chips' | 'power'> | null): CabinRow[] {
   const chips = ship?.chips ?? [];
   const door = chips.find((c) => c.startsWith('Doors '))?.slice(6);
   const lock = chips.find((c) => /locked$/i.test(c))?.toLowerCase();
   const doors = [door === 'opened' ? 'open' : door, lock].filter(Boolean).join(', ');
   return [
     { key: 'gear', name: 'Gear', icon: ICON.gear, value: (ship && (GEAR[ship.gear] ?? titleCase(ship.gear))) || '—' },
-    { key: 'lights', name: 'Lights', icon: ICON.bulb, value: ship?.lights == null ? '—' : ship.lights ? 'On' : 'Off' },
+    { key: 'lights', name: 'Lights', icon: ICON.bulb, value: chips.includes('Lights on') ? 'On' : ship?.power.length ? 'Off' : '—' },
     { key: 'doors', name: 'Doors', icon: ICON.door, value: doors ? doors[0].toUpperCase() + doors.slice(1) : '—' },
+  ];
+}
+
+export type GunRow = { name: string; count: number; icon: string; text: string; state: 'ready' | 'powered' | 'off' | 'part' };
+const GUN_WORD = { ready: 'Ready', powered: 'Powered', off: 'No power' } as const;
+/** One row per gun type, in the order the game lists them; guns of one type that differ are counted. */
+export function gunRows(ship: Pick<Ship, 'weapons'> | null): GunRow[] {
+  const names = [...new Set((ship?.weapons ?? []).map((g) => g.name))];
+  return names.map((name) => {
+    const same = ship!.weapons.filter((g) => g.name === name);
+    const count = same.reduce((n, g) => n + g.count, 0);
+    if (same.length === 1) return { name, count, icon: IC.target, text: GUN_WORD[same[0].state], state: same[0].state };
+    const ready = same.find((g) => g.state === 'ready')?.count ?? 0;
+    return { name, count, icon: IC.target, text: ready ? `${ready} of ${count} ready` : 'Not ready', state: 'part' };
+  });
+}
+
+export type CmRow = { key: 'decoy' | 'noise'; name: string; icon: string; value: string; level: '' | 'warn' | 'bad' };
+/** Decoys and noise as plain counts. A kind the ship does not report reads "—". */
+export function cmRows(ship: Pick<Ship, 'cms'> | null): CmRow[] {
+  return ([['decoy', 'Decoys', ICON.burst], ['noise', 'Noise', IC.pulse]] as const).map(([key, name, icon]) => {
+    const amount = ship?.cms.find((c) => c.label.toLowerCase() === key)?.amount;
+    return {
+      key,
+      name,
+      icon,
+      value: amount === undefined ? '—' : amount ? `${amount}` : 'Empty',
+      level: amount === undefined ? '' : amount === 0 ? 'bad' : amount <= 5 ? 'warn' : '',
+    };
+  });
+}
+
+export type TankRow = { key: 'h2' | 'qt' | 'boost'; name: string; icon: string; pct: number | null; level: '' | 'warn' | 'bad' };
+/** Hydrogen, quantum fuel and boost. null = not reported: never drawn as an empty tank. */
+export function tankRows(ship: Pick<Ship, 'h2' | 'qt' | 'boost'> | null): TankRow[] {
+  const tank = (p: number | null) => {
+    const l = lvlTank(p);
+    return l === 'warn' || l === 'bad' ? l : '';
+  };
+  const boost = ship?.boost ?? null;
+  return [
+    { key: 'h2', name: 'Hydrogen', icon: IC.drop, pct: ship?.h2 ?? null, level: tank(ship?.h2 ?? null) },
+    { key: 'qt', name: 'Quantum', icon: ICON.atom, pct: ship?.qt ?? null, level: tank(ship?.qt ?? null) },
+    // boost refills by itself
+    { key: 'boost', name: 'Boost', icon: ICON.chevrons, pct: boost, level: boost !== null && boost < 10 ? 'warn' : '' },
   ];
 }

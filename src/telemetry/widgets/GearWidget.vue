@@ -1,12 +1,12 @@
 <script setup lang="ts">
-/** What you wear and carry, and the injuries the game reported. From this PC's Game.log. */
+/** What you wear and carry, and the injuries the game reported. From this PC's Game.log. Readable from 220 x 160 px. */
 import { computed, ref, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import WeaponShot from '../figure/WeaponShot.vue';
 import { gearRows, injuryRows, PICTURED, TIER_COLOURS } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { kit, now } = useTelemetry();
+const { kit, now, wikiPaths, openWiki } = useTelemetry();
 const rows = computed(() => (kit.value ? gearRows(kit.value) : []));
 const hurt = computed(() => injuryRows(kit.value?.injuries, now.value));
 
@@ -15,14 +15,14 @@ const pages = ref<Record<string, string>>({});
 watch(
   () => rows.value.flatMap((r) => (r.cls ? [r.cls] : [])).join(),
   async (classes) => {
-    pages.value = classes ? ((await window.voidlogTelemetry?.wikiPaths(classes.split(',')).catch(() => ({}))) ?? {}) : {};
+    pages.value = classes ? (await wikiPaths(classes.split(','))) : {};
   },
   { immediate: true },
 );
 const pageOf = (cls?: string) => (cls ? pages.value[cls] : undefined);
 function open(cls?: string): void {
   const page = pageOf(cls);
-  if (page) void window.voidlogTelemetry?.openWiki(page);
+  if (page) openWiki(page);
 }
 </script>
 
@@ -71,6 +71,7 @@ dt, dd { margin: 0; }
 .link:focus-visible { outline: 2px solid var(--tl-acc); outline-offset: -2px; }
 .link dd span:first-child::after { content: '›'; margin-left: 6px; color: var(--tl-acc); }
 .pic { flex-basis: 100%; }
+@media (pointer: coarse) { .link { min-height: 44px; } }
 dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--tl-strong); }
 dd span { min-width: 0; overflow-wrap: anywhere; }
 dd small { font-size: 11.5px; font-weight: 500; color: var(--tl-dim); }
