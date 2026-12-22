@@ -41,7 +41,7 @@ export function seenClock(now: () => number = Date.now) {
 export const PARTY_DECLINE = { location: { party: false }, contracts: { party: false }, status: { party: false }, telemetry: { party: false }, gear: { party: false } };
 export const PARTY_DECLINED_TEXT = 'Sharing with your party is off.';
 export const GEAR_DECLINE = { gear: { party: false } };
-export const GEAR_DECLINED_TEXT = 'Sharing your gear and injuries with your party is off.';
+export const GEAR_DECLINED_TEXT = 'Your party does not see your gear and injuries.';
 export const declineFor = (line: PartyLine) => (line === 'gear' ? { patch: GEAR_DECLINE, text: GEAR_DECLINED_TEXT } : { patch: PARTY_DECLINE, text: PARTY_DECLINED_TEXT });
 
 /** The overlay shows the party while in one, otherwise the org, unless the player picked one. */

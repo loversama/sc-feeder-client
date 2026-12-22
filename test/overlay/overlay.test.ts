@@ -269,7 +269,7 @@ for (const line of ['all', 'gear', 'old'] as const)
     const { patch, text } = declineFor(line);
     if (line === 'gear') {
       assert.deepEqual(patch, { gear: { party: false } });
-      assert.equal(text, 'Sharing your gear and injuries with your party is off.');
+      assert.equal(text, 'Your party does not see your gear and injuries.');
     } else {
       assert.deepEqual(Object.keys(patch).sort(), ['contracts', 'gear', 'location', 'status', 'telemetry']);
       assert.equal(text, 'Sharing with your party is off.');
