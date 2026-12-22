@@ -45,7 +45,7 @@ const aria = (k: SortKey | null) => (k && props.sort === k ? (props.down ? 'desc
       <template v-for="i in items" :key="i.id">
         <tr v-if="i.ship" class="shipline" :class="i.tone" tabindex="0" @click="emit('open', i.tile.mates[0].row.id)" @keydown.enter="emit('open', i.tile.mates[0].row.id)">
           <td class="thumb"><span class="ring"><ShipScope compact :class-name="i.tile.ship!.className" :name="i.tile.ship!.name" :type-hint="i.tile.ship!.typeHint" :hull="i.tile.ship!.hull" :shields="i.tile.ship!.shields" :faces="i.tile.ship!.faces" :heading="i.tile.ship!.heading" /></span></td>
-          <td class="name"><b>{{ i.title }}</b></td><td class="state">{{ i.tag }}</td><td class="place">{{ place(i) || '—' }}</td><td class="heart" /><td class="health" /><td class="oxygen" />
+          <td class="name"><b>{{ i.title }}</b></td><td class="state" :class="i.tone">{{ i.tag }}</td><td class="place">{{ place(i) || '—' }}</td><td class="heart" /><td class="health" /><td class="oxygen" />
           <td class="hull"><template v-if="i.tile.ship!.hull !== null && i.tile.state !== 'lost'"><i :class="lvlHull(i.tile.ship!.hull)"><s :style="{ width: `${i.tile.ship!.hull}%` }" /></i><b :class="lvlHull(i.tile.ship!.hull)">{{ i.tile.ship!.hull }}%</b></template></td>
           <td class="shields"><template v-if="i.tile.ship!.shields !== null && i.tile.state !== 'lost'"><i><s :style="{ width: `${i.tile.ship!.shields}%`, background: shieldFaceColor(i.tile.ship!.shields) }" /></i><b :style="i.tile.ship!.shields ? { color: shieldFaceColor(i.tile.ship!.shields) } : undefined">{{ i.tile.ship!.shields }}%</b></template></td>
           <td class="last">{{ doing.get(i.id)?.problems[0]?.title }}</td>
@@ -69,20 +69,22 @@ const aria = (k: SortKey | null) => (k && props.sort === k ? (props.down ? 'desc
 <style scoped>
 table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 12.5px; font-variant-numeric: tabular-nums; }
 th { position: sticky; top: 0; z-index: 1; height: 30px; padding: 0 8px; text-align: left; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); background: var(--tl-panel); border-bottom: 1px solid var(--tl-line); }
-th svg { width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 2.4; }
+th svg { display: inline-block; width: 11px; height: 11px; margin-right: 4px; vertical-align: -1px; fill: none; stroke: currentColor; stroke-width: 2.4; }
 td.heart { --vm-size: 11px; } td.heart > * { margin-right: 4px; vertical-align: -1px; }
 th button { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; } th[aria-sort] button { color: #fff; }
+.ring :deep(.arm), .ring :deep(.labels), .ring :deep(.hdg), .ring :deep(.compass), .ring :deep(.lubber) { display: none; }
+td.heart :deep(.vm.heart.ok) { --vm-col: var(--tl-acc); }
 tr { cursor: pointer; } tbody tr:hover { background: var(--tl-raise); } tbody tr:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }
 td em { display: none; margin-left: 8px; font-style: normal; } td em.warn { color: var(--tl-warn); } td em.bad { color: var(--tl-bad); }
 td { height: 44px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-bottom: 1px solid var(--tl-line-soft); }
 @media (pointer: coarse) { td { height: 44px; } }
 .shipline { background: color-mix(in srgb, var(--tl-acc) 8%, transparent); } .shipline.warn { background: color-mix(in srgb, var(--tl-warn) 10%, transparent); } .shipline.bad { background: color-mix(in srgb, var(--tl-bad) 12%, transparent); }
-.thumb { width: 80px; } .name { width: 17%; } .state { width: 13%; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-dim); } th.state { font-weight: 700; } td.heart, th.heart { width: 64px; }
+.thumb { width: 80px; } .name { width: 22%; } .state { width: 18%; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-dim); } th.state { font-weight: 700; } td.heart, th.heart { width: 64px; }
 .name b { color: #fff; font-weight: 600; } .crewline .name { padding-left: 26px; } .shipline .name b { font-weight: 800; }
 .thumb > span, .thumb > img { display: block; margin: 0 auto; } .thumb > .pic { width: 60px; height: 34px; display: grid; } .pic > * { width: 60px; height: 34px; } .pic :deep(.stamp) { display: none; } .thumb > .ring { width: 36px; height: 36px; } .thumb > .fig { width: 30px; height: 40px; } .leftship { margin-left: 10px; color: var(--tl-faint); }
 i { display: inline-block; vertical-align: middle; width: calc(100% - 46px); max-width: 96px; height: 7px; margin-right: 8px; background: rgba(255, 255, 255, 0.09); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
 s { display: block; height: 100%; background: var(--tl-data, #ececf1); } i.warn s { background: var(--tl-warn); } i.bad s { background: var(--tl-bad); } b.warn, .state.warn { color: var(--tl-warn); } b.bad, .state.bad { color: var(--tl-bad); }
-@container ov (max-width: 1199px) { .oxygen, .last { display: none; } td em { display: inline; } td.heart, th.heart { width: 56px; } }
+@container ov (max-width: 1199px) { .oxygen, .last { display: none; } td em { display: inline; } .place { width: 11%; } td.heart, th.heart { width: 56px; } }
 @container ov (max-width: 799px) { .place { display: none; } }
 @container ov (max-width: 639px) { i { display: none; } .thumb { width: 66px; } .name { width: 28%; } .state { width: 18%; } .health { width: 62px; } .hull, .shields { width: 58px; } }
 /* the smallest window: the readings of a person; the ship's numbers are on its card */

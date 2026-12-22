@@ -147,8 +147,8 @@ const board = (i: number) => {
     players: here.map((w) => ({
       userId: w.name, username: w.name, clientId: '', ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
       snapshot: {
-        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78 }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
-        ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } } } } : {}),
+        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78, thirst: { max: 100, current: 71 }, hunger: { max: 100, current: 64 } }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
+        ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces }, master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, flight: { state: {}, instruments: { speed: 214, heading: 72, altitude: 5184 } } } } } : {}),
       },
     })),
     timeline: here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name })),
@@ -246,6 +246,7 @@ const wallFake = {
   get: async (path: string) => {
     if (wallMode === 'offline') return null;
     if (wallMode === 'signed-out') return { status: 401, body: null };
+    if (path.startsWith('/starmap/people') && q.get('rich')) return { status: 200, body: { generatedAt: new Date().toISOString(), people: everyone.map((w) => ({ id: w.name, name: w.name, via: [], position: { seenAt: new Date().toISOString(), place: { id: 'Daymar', name: 'Daymar' } } })) } };
     if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: ORGS } };
     if (path.startsWith('/telemetry/bodycam/') && q.get('rich') && !path.includes('party')) return { status: 200, body: { frames: ['Test_Ava', 'Test_Dee', 'Test_Ivy'].map((n) => ({ userId: n, username: n, ageMs: 3000, live: true })) } };
     if (path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: WALL.filter((_, i) => i !== 3).map((p) => ({ userId: p.userId, username: p.username, ageMs: 3000, live: true })) } };
