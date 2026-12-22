@@ -54,3 +54,23 @@ export const isWebLink = (url: unknown): boolean => {
   const u = parse(url);
   return !!u && (u.protocol === 'https:' || u.protocol === 'http:');
 };
+
+/** What the app hands the website on purpose: the sign-in, the section to show, the map bridge and its background. */
+export const SITE_CHANNELS: ReadonlySet<string> = new Set([
+  'auth-tokens-updated', 'auth-data-updated', 'auth-logout', 'navigation-state-changed', 'navigate-to-section',
+  'voidlog-map:frame', 'voidlog:background',
+]);
+
+type Sender = { getURL(): string; send(channel: string, ...args: any[]): void };
+
+/**
+ * Any window can be moved on to the website and keeps its preload there. While it shows a web page that is not
+ * one of ours, only the website's own channels get through: names, places, log lines and telemetry do not.
+ */
+export function guardSends(wc: Sender, isOwn: (url: string) => boolean): void {
+  const send = wc.send.bind(wc);
+  wc.send = (channel, ...args) => {
+    const url = SITE_CHANNELS.has(channel) ? '' : wc.getURL();
+    if (!/^https?:/i.test(url) || isOwn(url)) send(channel, ...args);
+  };
+}

@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { isAppPage, isSiteUrl, isWebLink, mayCarrySignIn } from '../../shared/site-scope';
+import { guardSends, isAppPage, isSiteUrl, isWebLink, mayCarrySignIn } from '../../shared/site-scope';
 
 const ELSEWHERE = [
   'https://example.com/', 'https://example.com/api/x', 'https://example.com/?u=voidlog.gg', 'https://example.com/voidlog.gg/api/',
@@ -39,4 +39,22 @@ test("the app's own pages", () => {
 test('only web links go to the browser', () => {
   assert.equal(isWebLink('https://example.com'), true);
   for (const u of ['file:///etc/passwd', 'ms-settings:x', 'javascript:1', 'steam://run/1', '']) assert.equal(isWebLink(u), false, u);
+});
+
+test('a window moved on to the website is sent nothing about the player', () => {
+  const got: string[] = [];
+  let url = '';
+  const wc = { getURL: () => url, send: (channel: string, ..._a: unknown[]) => void got.push(channel) };
+  guardSends(wc, (u) => isAppPage(u, 'file:///app/dist', 'http://localhost:5173'));
+  const channels = ['telemetry-page:show', 'telemetry-page:frame', 'log-update', 'kill-feed-event', 'auth-status-changed', 'auth-data-updated', 'voidlog-map:frame'];
+  const through = (at: string) => {
+    url = at;
+    got.length = 0;
+    channels.forEach((c) => wc.send(c, {}));
+    return [...got];
+  };
+  assert.deepEqual(through('file:///app/dist/web-content.html'), channels);
+  assert.deepEqual(through('http://localhost:5173/telemetry.html'), channels, 'the dev server is ours');
+  assert.deepEqual(through(''), channels, 'nothing loaded yet');
+  for (const at of ['https://voidlog.gg/map', 'https://example.com/', 'HTTPS://VOIDLOG.GG/']) assert.deepEqual(through(at), ['auth-data-updated', 'voidlog-map:frame'], at);
 });

@@ -6,7 +6,7 @@ import { app, shell, type IpcMainEvent, type IpcMainInvokeEvent, type Session, t
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import * as logger from './logger';
-import { isAppPage, isSiteUrl, isWebLink, mayCarrySignIn } from '../../shared/site-scope';
+import { guardSends, isAppPage, isSiteUrl, isWebLink, mayCarrySignIn } from '../../shared/site-scope';
 
 const MODULE_NAME = 'SiteGuard';
 
@@ -61,9 +61,6 @@ export function pageMayHaveSignIn(wc: WebContents): boolean {
   return isOwnPage(url) || isSite(url);
 }
 
-/** Is this window showing one of the app's own pages? Asked before pushing something meant for them alone. */
-export const showsOwnPage = (wc: WebContents): boolean => !wc.isDestroyed() && isOwnPage(wc.getURL());
-
 /** Is the caller one of the app's own pages (not the website)? */
 export function senderIsOwnPage(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
   const f = e.senderFrame;
@@ -106,6 +103,7 @@ function guard(wc: WebContents): void {
 export function installSiteGuard(): void {
   app.on('web-contents-created', (_e, wc) => {
     guard(wc);
+    guardSends(wc, isOwnPage);
     // A preload that does not load leaves a page that looks fine and does nothing.
     wc.on('preload-error', (_ev, file, err) => logger.error(MODULE_NAME, `Preload ${path.basename(file)} failed: ${err?.message ?? err}`));
   });

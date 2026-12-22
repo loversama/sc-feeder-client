@@ -12,7 +12,6 @@ import { getFreshAccessToken, getAuthStatus } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { openMainView, openOwnPlace } from '../main-view';
-import { showsOwnPage } from '../site-guard';
 import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
@@ -183,7 +182,7 @@ export function openTelemetry(person: TelemetryPerson | null): boolean {
   const ok = openMainView('telemetry');
   const w = getWebContentWindow();
   if (!ok || !w || w.isDestroyed()) return false;
-  if (listening.has(w.webContents.id) && showsOwnPage(w.webContents)) w.webContents.send('telemetry-page:show', person);
+  if (listening.has(w.webContents.id)) w.webContents.send('telemetry-page:show', person);
   else pending = person;
   return true;
 }
@@ -271,15 +270,14 @@ export function registerTelemetryPageIpc(): void {
     people?.reset();
     roster?.reset();
     cams?.reset();
-    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed() && showsOwnPage(w.webContents)) w.webContents.send('telemetry-page:show', null);
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
 
   /** The player's own gear from the Game.log: this PC only, to our own page. */
   handle('telemetry-page:kit', () => kitStore.kit);
   kitStore.onChange((kit) => {
-    // Both windows may move on to the website and keep their preload there: gear goes to our own pages only.
-    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed() && showsOwnPage(w.webContents)) w.webContents.send('telemetry-page:kit-changed', kit);
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kit);
   });
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {

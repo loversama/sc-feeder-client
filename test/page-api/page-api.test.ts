@@ -69,19 +69,6 @@ beforeEach(() => {
   sent.length = 0;
 });
 
-test('a window that has moved on to the website is not told whose telemetry to show', () => {
-  const told = (url: string) => {
-    world.url = url;
-    world.pushed.length = 0;
-    world.userId = `other-${Math.random()}`;
-    listeners.get('auth-status-changed-internal')!.forEach((f: any) => f());
-    return world.pushed.filter((c: string) => c === 'telemetry-page:show').length;
-  };
-  assert.equal(told('file:///app/dist/web-content.html'), 1);
-  assert.equal(told('https://voidlog.gg/map'), 0);
-  world.url = 'file:///app/dist/web-content.html';
-});
-
 test('org people: my-orgs and the org board are asked under /api and the org mate shows', async () => {
   const people: any = await call('telemetry-page:people');
   assert.deepEqual(people.map((p: any) => [p.username, p.org]), [['Ava_Test', 'WING']]);
