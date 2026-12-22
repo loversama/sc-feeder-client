@@ -12,6 +12,7 @@
 import { createApp, h } from 'vue';
 import '../../src/style.css';
 import type { VoidlogTelemetryApi } from '../../src/types/telemetry-page';
+import { PageCrew } from '../../electron/modules/telemetry/page-crew';
 import { TelemetryRoster } from '../../electron/modules/telemetry/page-roster';
 import { startScene } from './scenes';
 
@@ -87,6 +88,8 @@ const camPeople =
         image: i === 3 && camN === 4 ? null : shot(`TEST CAM ${i + 1}`, (i * 47) % 360), canLive: i !== 1, vitals: vit(i),
       }))
     : [];
+// the crew's cams: the pilot's shares a picture, the gunner's has none
+if (q.get('aboard')) camPeople.push(...['Test_Ava', 'Test_Cy'].map((n, i) => ({ userId: n, org: 'TESTORG', username: n, ship: '', ageMs: 3000, listedAt: at, image: i ? null : shot('CREW', 210), canLive: !i, vitals: null })));
 const camWall = { status: (camMode === 'empty' ? 'ready' : camMode) as any, people: camPeople, self: { sharing: true, live: q.get('selflive') === '1', viewers: 2, stoppedOnWebsite: false }, stale: false };
 const camLiveMode = q.get('camlive');
 let sendLive: (l: any) => void = () => {};
@@ -104,11 +107,11 @@ const startLive = (userId: string) => {
 const rosterMode = q.get('roster') ?? 'ready';
 if (q.get('org')) localStorage.setItem('telemetry.orgShown', q.get('org')!);
 const ORGS = [{ tag: 'TESTORG', name: 'Test Organization' }, { tag: 'WINGS', name: 'Made-up Wings' }, { tag: 'HAULERS', name: 'Invented Haulers' }].slice(0, Number(q.get('orgs')) || 2);
-type Who = { name: string; ship?: string; key?: string; role?: string; hp?: number | null; o2?: number; hull?: number; faces?: number[]; state?: 'downed' | 'dead'; late?: number; orgs?: number[] };
+type Who = { seat?: string; name: string; ship?: string; key?: string; role?: string; hp?: number | null; o2?: number; hull?: number; faces?: number[]; state?: 'downed' | 'dead'; late?: number; orgs?: number[] };
 const CREW: Who[] = [
-  { name: 'Test_Ava', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'PILOT', hp: 100, o2: 98, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0, 1] },
+  { name: 'Test_Ava', seat: 'RSI_Constellation_GS_Pilot_SCItem_SeatDashboard', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'PILOT', hp: 100, o2: 98, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0, 1] },
   { name: 'Test_Bo', hp: null, o2: 61, state: 'downed', orgs: [0] },
-  { name: 'Test_Cy', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'TURRET', hp: 46, o2: 90, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [1] },
+  { name: 'Test_Cy', seat: 'RSI_Constellation_GS_SCItem_Turret_Upper', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'TURRET', hp: 46, o2: 90, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [1] },
   { name: 'Test_Dee', hp: 88, o2: 84, late: 15_000, orgs: [1] },
   { name: 'Test_Eli', ship: 'AEGS_Gladius', key: 'b', role: 'PILOT', hp: 21, o2: 77, hull: 0.19, faces: [0], orgs: [0] },
   { name: 'Test_Fen', hp: 0, o2: 0, state: 'dead', orgs: [2] },
@@ -125,7 +128,7 @@ const board = (i: number) => {
     players: here.map((w) => ({
       userId: w.name, username: w.name, clientId: '', capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
       snapshot: {
-        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78 }, state: { crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
+        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78 }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
         ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } } } } : {}),
       },
     })),
@@ -143,7 +146,7 @@ const partyBody = () => {
   };
 };
 let asked = 0;
-const roster = new TelemetryRoster({
+const rosterDeps: ConstructorParameters<typeof TelemetryRoster>[0] = {
   isSignedIn: () => rosterMode !== 'signed-out',
   selfId: () => me.name,
   setTimer: (fn) => setTimeout(fn, rosterMode === 'stale' ? 200 : 5000),
@@ -157,7 +160,11 @@ const roster = new TelemetryRoster({
     const i = ORGS.findIndex((o) => path.endsWith(`/${o.tag}`));
     return rosterMode === 'one-down' && i === 1 ? { status: 503, body: null } : { status: 200, body: board(i) };
   },
-});
+};
+const roster = new TelemetryRoster(rosterDeps);
+// ?aboard=1: the made-up people in ship 'a' share it with you
+const crewSource = new PageCrew({ isSignedIn: rosterDeps.isSignedIn, selfId: rosterDeps.selfId, get: rosterDeps.get });
+let onCrew: (c: any) => void = () => {};
 let onRoster: (r: any) => void = () => {};
 (window as any).__camCalls = [] as string[];
 
@@ -193,6 +200,8 @@ window.voidlogTelemetry = {
     if (v && camLiveMode) setTimeout(() => startLive('c1'), 80);
   },
   roster: (kind, tag) => (kind ? roster.show(1, kind, tag, (r) => onRoster(structuredClone(r))) : roster.hide(1)),
+  crew: (on: boolean) => (on && q.get('aboard') ? crewSource.show(1, (c) => onCrew(structuredClone(c))) : crewSource.hide(1)),
+  onCrew: (cb: any) => ((onCrew = cb), () => {}),
   onRoster: (cb: any) => ((onRoster = cb), () => {}),
   onCams: (cb: any) => ((onCams = cb), () => {}),
   onCamLive: (cb: any) => ((sendLive = cb), () => {}),
@@ -243,5 +252,7 @@ if (tile) {
   const { ref } = await import('vue');
   createApp({ setup: () => (provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
 } else createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true })]) }).mount('#app');
+// &open=2: the second card of the crew panel is clicked
+if (q.get('open')) setTimeout(() => (document.querySelectorAll('[data-test=crew-mate]')[Number(q.get('open')) - 1] as HTMLElement | undefined)?.click(), 700);
 document.documentElement.dataset.ready = '1';
 if (q.get('tap')) setTimeout(() => (document.querySelector(q.get('tap')!) as HTMLElement | null)?.click(), 800);

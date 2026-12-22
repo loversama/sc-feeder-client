@@ -8,7 +8,7 @@ export type CrewMate = {
   /** List key. From an org board also the id of their body cam. */
   id: string;
   name: string;
-  /** The org their telemetry opens through; '' = the party only, nothing to open. */
+  /** The org their telemetry opens through; '' = through the party. */
   org: string;
   /** Their row: seat, role, vitals. */
   row: Row;
