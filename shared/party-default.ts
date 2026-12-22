@@ -13,17 +13,17 @@ export const PARTY_LINE_TEXT: Record<PartyLine, string> = {
   gear: 'Your party and orgs can now see your gear and injuries.',
   old: PARTY_NOTICE_TEXT,
 };
-export function partyLine(s: { partyNoticeDue?: boolean; gearNoticeDue?: boolean }): PartyLine | null {
-  if (s.gearNoticeDue === true) return s.partyNoticeDue === true ? 'all' : 'gear';
+export function partyLine(s: { partyNoticeDue?: boolean; gearNoticeDue?: boolean; gearOrgNoticeDue?: boolean }): PartyLine | null {
+  if (s.gearNoticeDue === true || s.gearOrgNoticeDue === true) return s.partyNoticeDue === true ? 'all' : 'gear';
   return s.partyNoticeDue === true ? 'old' : null;
 }
 /**
  * The line to put up now, or null. The party's starts with being in one; gear also goes to the orgs that get live
  * telemetry, so its line is due there without a party too.
  */
-export function noticeToOffer(s: { partyNoticeDue?: boolean; gearNoticeDue?: boolean; telemetry?: { orgs: string[] } }, inParty: boolean): PartyLine | null {
+export function noticeToOffer(s: { partyNoticeDue?: boolean; gearNoticeDue?: boolean; gearOrgNoticeDue?: boolean; telemetry?: { orgs: string[] } }, inParty: boolean): PartyLine | null {
   const line = partyLine(s);
-  return line && (inParty || (line !== 'old' && !!s.telemetry?.orgs.length)) ? line : null;
+  return line && (inParty || (s.gearOrgNoticeDue === true && !!s.telemetry?.orgs.length)) ? line : null;
 }
 /** How long the line has to be on a visible window, in total, before it counts as seen. Closing it counts too. */
 export const PARTY_NOTICE_SEEN_MS = 5000;

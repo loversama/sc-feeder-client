@@ -281,11 +281,12 @@ test("party line: Don't share takes everything from the party, and of the orgs o
 });
 
 test('gear line: offered without a party to somebody whose org gets telemetry', () => {
-  const due = { gearNoticeDue: true, telemetry: { orgs: ['AAA'] } };
+  const due = { gearOrgNoticeDue: true, telemetry: { orgs: ['AAA'] } };
   assert.equal(noticeToOffer(due, false), 'gear');
   assert.equal(noticeToOffer({ ...due, partyNoticeDue: true }, false), 'all');
   assert.equal(noticeToOffer({ ...due, telemetry: { orgs: [] } }, false), null);
   assert.equal(noticeToOffer({ ...due, telemetry: { orgs: [] } }, true), 'gear');
+  assert.equal(noticeToOffer({ gearNoticeDue: true, telemetry: { orgs: ['AAA'] } }, false), null, 'gear for the party alone waits for a party');
   assert.equal(noticeToOffer({ partyNoticeDue: true, telemetry: { orgs: ['AAA'] } }, false), null, 'the party line waits for a party');
 });
 
