@@ -67,7 +67,8 @@ li.off em { color: var(--tl-faint); }
   .guns { min-width: 0; }
   .cms { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 92px; }
   .lots .cms { grid-template-rows: repeat(2, minmax(0, 1fr)); grid-auto-columns: 78px; }
-  .cms > div { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 11px; }
+  .cms > div { display: flex; flex-direction: column; justify-content: center; align-items: flex-start; gap: 4px; padding: 6px 11px; }
+  .cms dd { font-size: 21px; }
 }
 /* four kinds or more: two columns, then they scroll */
 /* a second column only where each still has room for a name */

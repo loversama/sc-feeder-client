@@ -51,7 +51,7 @@ const much = (f: Obj): Obj => ({
 const bare = (f: Obj): Obj => {
   const d = damaged(f);
   const { quantum_fuel: _q, ...instruments } = d.vehicle.state.flight.instruments;
-  return { ...d, weapons: undefined, vehicle: { state: { ...d.vehicle.state, flight: { ...d.vehicle.state.flight, instruments } } } };
+  return { ...d, weapons: { weapons: [], countermeasures: [] }, vehicle: { state: { ...d.vehicle.state, flight: { ...d.vehicle.state.flight, instruments } } } };
 };
 /** Some readings of the body not sent. */
 const unknown = (f: Obj): Obj => ({ ...damaged(f), actor: { ...damaged(f).actor, vitals: { health: { current: 46, max: 100 } } } });
@@ -69,6 +69,8 @@ export const SCENES: Record<string, Scene> = {
   foot: { until: 430 },
   damaged: { until: 690, edit: damaged },
   much: { until: 690, edit: much },
+  // countermeasures, no guns
+  noguns: { until: 690, edit: (f) => ({ ...damaged(f), weapons: { ...damaged(f).weapons, weapons: [] } }) },
   bare: { until: 690, edit: bare, local: { vehicle: {} } },
   unknown: { until: 690, edit: unknown },
   // in the left co-pilot seat of a Constellation
