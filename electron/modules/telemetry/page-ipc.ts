@@ -13,6 +13,7 @@ import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { getTelemetrySettings } from '../config-manager';
 import { openFromTelemetry, openMainView, openOwnPlace } from '../main-view';
+import { isPeoplePage } from '../../../shared/main-view';
 import { siteUrl } from '../site-guard';
 import { createWikiIndex, isGearPage } from '../wiki-index';
 import { placeLink } from '../../../shared/places';
@@ -331,6 +332,7 @@ export function registerTelemetryPageIpc(): void {
   handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => getGear().file(name, again));
   handle('telemetry-page:wiki-paths', (_e, classes: unknown) => getWiki().paths(Array.isArray(classes) ? classes : []));
   handle('telemetry-page:wiki-open', (_e, page: unknown) => isGearPage(page) && openFromTelemetry(page));
+  handle('telemetry-page:site-open', (_e, page: unknown) => isPeoplePage(page) && openFromTelemetry(page));
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {
     const wc = e.sender;

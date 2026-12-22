@@ -722,6 +722,7 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   /** Which of these classes have a page on the website, and opening one in the main window. */
   wikiPaths: (classes: string[]) => ipcRenderer.invoke('telemetry-page:wiki-paths', classes),
   openWiki: (page: string) => ipcRenderer.invoke('telemetry-page:wiki-open', page),
+  sitePage: (page: string) => ipcRenderer.invoke('telemetry-page:site-open', page),
   onKit: (cb: (k: unknown) => void) => {
     const l = (_e: IpcRendererEvent, k: unknown) => cb(k);
     ipcRenderer.on('telemetry-page:kit-changed', l);
