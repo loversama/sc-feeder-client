@@ -80,13 +80,3 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 }
 @container w (max-height: 110px) and (max-width: 639px) { .facts { display: none; } .vw { grid-template-rows: minmax(0, 1fr); } }
 </style>
-
-<!-- not scoped: the rule looks at the page around the widget -->
-<style>
-/* your own On foot page in one column has a low vitals panel: small rings there, not bars */
-@container w (min-height: 130px) and (max-height: 190px) and (max-width: 639px) {
-  .tlp.onfoot .vw { grid-template-rows: auto minmax(58px, 1fr); }
-  .tlp.onfoot .vw .rings { display: grid; --ring: calc(100cqh - 78px); }
-  .tlp.onfoot .vw .bars { display: none; }
-}
-</style>

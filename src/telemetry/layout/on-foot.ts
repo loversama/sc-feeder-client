@@ -5,7 +5,7 @@
  */
 import { parseLayout, SIZES, type LayoutItem, type SizeClass } from './grid';
 
-const LEGEND = { V: 'vitals', L: 'location', K: 'contract', M: 'figure', I: 'gear' };
+const LEGEND = { V: 'footvitals', L: 'location', K: 'contract', M: 'figure', I: 'gear' };
 
 const r = (line: string, n: number) => Array<string>(n).fill(line);
 const beside = (v: number, m: number, i: number) => {
@@ -41,7 +41,7 @@ export function footLayout(size: SizeClass, known: FootKnown): LayoutItem[] {
   }
   // no contract: the last events stand where it would
   if (!known.contract && known.events) items = items.map((i) => (i.id === 'contract' ? { ...i, id: 'timeline' } : i));
-  items = items.filter((i) => known[i.id as keyof FootKnown] !== false);
+  items = items.filter((i) => known[(i.id === 'footvitals' ? 'vitals' : i.id) as keyof FootKnown] !== false);
   // Nothing at all to the left of the figure (no telemetry): it takes that room.
   const first = items.find((i) => i.id === (known.figure ? 'figure' : 'gear'))!;
   if (!items.some((i) => i !== first && i.x < first.x && i.y < first.y + first.h && i.y + i.h > first.y)) {
