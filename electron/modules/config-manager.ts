@@ -88,56 +88,7 @@ const schema = {
   },
   soundPreferences: {
     type: 'object',
-    default: {
-      enabled: true,
-      eventSounds: {
-        vehicleDestruction: {
-          type: 'default',
-          path: 'clean_pop',  // Clean pop sound for vehicle destruction
-          volume: 0.6
-        },
-        crash: {
-          type: 'default',
-          path: 'kill-event-high',  // Intense sound for crashes
-          volume: 0.7
-        },
-        playerKill: {
-          type: 'default',
-          path: 'metallic_din_1',  // Metallic ding for player kills
-          volume: 0.5
-        },
-        npcKill: {
-          type: 'default',
-          path: 'metallic_din_npc',  // Best metallic ding for NPC kills
-          volume: 0.4
-        },
-        playerDeath: {
-          type: 'default',
-          path: 'kill-event-high',  // Intense sound for player death
-          volume: 0.8
-        },
-        missionComplete: {
-          type: 'default',
-          path: 'crispy_ping_1',
-          volume: 0.5
-        },
-        missionAccepted: {
-          type: 'default',
-          path: 'crispy_ping_2',
-          volume: 0.3
-        },
-        partyJoin: {
-          type: 'default',
-          path: 'arcade_pop',
-          volume: 0.3
-        },
-        partyLeave: {
-          type: 'default',
-          path: 'arcade_pop',
-          volume: 0.2
-        }
-      }
-    } as SoundPreferences
+    default: withAllSounds({ enabled: true, eventSounds: {} as SoundPreferences['eventSounds'] }),
   },
   feedMode: {
     type: 'string', // Storing as string, validation in getter/setter
