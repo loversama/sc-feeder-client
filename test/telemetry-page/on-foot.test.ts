@@ -41,9 +41,9 @@ test('on foot: without telemetry the figure takes the free room; without models 
   assert.equal(footLayout('medium', { vitals: false, location: false, contract: false, events: false, figure: false })[0].w, SIZES.medium.cols);
 });
 
-test('on foot, narrow: figure first, then vitals, then the list', () => {
+test('on foot, narrow: figure first, then vitals, then the list, then where you are', () => {
   const order = footLayout('narrow', { vitals: true, location: true, contract: true, events: true, figure: true }).sort((a, b) => a.y - b.y).map((i) => i.id);
-  assert.deepEqual(order, ['figure', 'vitals', 'location', 'contract', 'gear']);
+  assert.deepEqual(order, ['figure', 'vitals', 'gear', 'location', 'contract']);
 });
 
 test('gear list: unknown is not empty, a lost piece says so, and a helmet says where it is', () => {

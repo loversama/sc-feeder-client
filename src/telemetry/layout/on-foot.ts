@@ -14,7 +14,8 @@ const beside = (v: number, m: number, i: number) => {
 };
 const portrait = [...r('VVVVVVLLLLLL', 2), ...r('VVVVVVKKKKKK', 2), ...r('MMMMMMMIIIII', 9)];
 const MAPS: Record<SizeClass, string[]> = {
-  narrow: [...r('MMMMMM', 9), ...r('VVVVVV', 4), ...r('LLLLLL', 2), ...r('KKKKKK', 2), ...r('IIIIII', 8)],
+  // one column: what you wear comes before where you are, and the vitals get less height so their rings stay small
+  narrow: [...r('MMMMMM', 9), ...r('VVVVVV', 3), ...r('IIIIII', 8), ...r('LLLLLL', 2), ...r('KKKKKK', 2)],
   small: beside(4, 4, 4),
   medium: beside(3, 6, 3),
   large: beside(5, 6, 5),

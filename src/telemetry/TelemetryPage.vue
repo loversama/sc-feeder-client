@@ -159,7 +159,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 <template>
   <div ref="frameEl" class="tl-frame">
   <i v-if="standalone" class="window-drag" aria-hidden="true" />
-  <div class="tl tlp" :class="{ standalone, portrait }" :style="zoom === 1 ? undefined : { zoom }">
+  <div class="tl tlp" :class="{ standalone, portrait, onfoot: footKit }" :style="zoom === 1 ? undefined : { zoom }">
     <header class="bar">
       <div class="chip" :class="chip.cls"><svg class="tl-ic" viewBox="0 0 24 24"><path :d="chip.icon" /></svg><span>{{ chip.label }}</span></div>
       <div class="id"><b>{{ title }}</b><span v-if="sub">{{ sub }}</span></div>
