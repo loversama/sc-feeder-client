@@ -9,6 +9,7 @@ import type { GearSource } from './figure/weapon-shot';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import { buildRow, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
 import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
+import type { Trip } from '../../shared/telemetry/trip';
 import type { LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
 
 export const SELF = 'self';
@@ -44,6 +45,10 @@ export type TelemetryCtx = {
   trend: Ref<TrendSample[]>;
   /** 5.0.205 fields; null on another player's page. */
   local: ComputedRef<LocalPageData | null>;
+  /** The quantum jump of whoever is shown: your own, or what they share. */
+  trip: ComputedRef<Trip | null>;
+  /** Another player's place, when they share it; null on your own page (that is in `local.where`). */
+  personPlace: ComputedRef<{ id: string; name: string; near?: true } | null>;
   /** Your game sends them, so layouts may give them room. Stays true through gaps. */
   hasLocal: ComputedRef<boolean>;
   /** Ticks with the data, at least once a second. */
@@ -150,6 +155,14 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const broken = ref(false);
   const own = computed(() => !person.value);
   const local = computed(() => (person.value ? null : (frame.value?.local ?? null)));
+  // Another player's jump and place arrive every few seconds; the time left counts down in between.
+  let jumpGot = 0;
+  const trip = computed<Trip | null>(() => {
+    if (!person.value) return local.value?.trip ?? null;
+    const t = personFrame.value?.ok ? (personFrame.value.trip ?? null) : null;
+    return t && t.eta !== null ? { ...t, eta: Math.max(0, t.eta - Math.max(0, now.value - jumpGot) / 1000) } : t;
+  });
+  const personPlace = computed(() => (person.value && personFrame.value?.ok ? (personFrame.value.place ?? null) : null));
   const localSeen = ref(false);
 
   const row = computed<Row>(() => {
@@ -203,7 +216,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     // A missed poll keeps the last picture; the header shows its age.
     if (!f.ok && (f.reason === 'offline' || f.reason === 'server-error') && personFrame.value?.ok) return;
     personFrame.value = f;
-    now.value = Date.now();
+    now.value = jumpGot = Date.now();
     // gone: nothing of theirs is kept
     if (!f.ok) return void (personTrend.value = []);
     const r = buildRow(f.live, { now: now.value, events: [] });
@@ -241,12 +254,12 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   // Needs a memory ("shield down" is a shield that was up), so every reading goes in, on a clock that only goes forward:
   // a frame's own stamp can be older than the page's last tick.
   const situation = shallowRef<SituationState | null>(null);
-  watch([ship, now], () => (situation.value = ship.value ? stepSituation(situation.value, { at: performance.now(), ship: ship.value, trip: local.value?.trip?.stage ?? null }) : null), { immediate: true });
+  watch([ship, now], () => (situation.value = ship.value ? stepSituation(situation.value, { at: performance.now(), ship: ship.value, trip: trip.value?.stage ?? null }) : null), { immediate: true });
 
   const aboard = computed((): Aboard[] => (ship.value ? [{ id: person.value?.userId ?? SELF, name: own.value ? 'You' : row.value.name, seat: row.value.seatId, self: own.value, level: row.value.condition === 'ok' ? '' : 'bad' }] : []));
   const hovered = ref<string | null>(null);
 
-  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, events, trend, local, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
+  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, events, trend, local, trip, personPlace, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }
