@@ -4,8 +4,8 @@ import assert from 'node:assert/strict';
 import { shownPlace, withoutMakerCodes } from '../../shared/game-names';
 import { feedRow } from '../../shared/feed-view';
 import { plainPlace } from '../../shared/feed-events';
-import { shopLabel } from '../../shared/place-label';
-import { eventView } from '../../shared/telemetry/live-model';
+import { placeLabel, shopLabel } from '../../shared/place-label';
+import { eventText, eventView } from '../../shared/telemetry/live-model';
 
 const view = (type: string, summary: string) => eventView({ id: '1', userId: 'u', username: 'x', type, at: '2026-12-19T10:00:00.000Z', severity: 'info', summary } as any).text;
 const jump = (to: string, phase = 'selected') => feedRow({ id: 'q', timestamp: '2026-12-19T10:00:00.000Z', killers: [], victims: [], eventType: 'quantum_travel', eventData: { to, phase }, metadata: { source: { local: true } } } as any)!;
@@ -19,6 +19,9 @@ test('ship events drop the maker code and keep written maker names', () => {
 
 test("a Game.log line keeps the underscores of people's names", () => {
   assert.equal(view('log_party_join', 'Test_Ava: Joined the party'), 'Test_Ava: Joined the party');
+  // the overlay shows the same line through the same function
+  assert.equal(eventText({ type: 'log_party_join', summary: 'Test_Ava_Bo: Joined the party' }), 'Test_Ava_Bo: Joined the party');
+  assert.equal(eventText({ type: 'vehicle_entered', summary: 'Entered GAMA Syulen' }), 'Entered Syulen');
 });
 
 test('a quantum target id is named by its kind, or left out', () => {
@@ -40,4 +43,8 @@ test('food and water read like the panels', () => {
   const line = (type: string, summary: string) => eventView({ id: '1', userId: 'u', username: 'x', type, at: '2026-12-19T10:00:00.000Z', severity: 'info', summary } as any);
   assert.deepEqual([line('low_thirst', 'Thirsty (12%)').tag, line('low_thirst', 'Thirsty (12%)').text], ['Water', 'Water low (12%)']);
   assert.deepEqual([line('low_hunger', 'Hungry (31%)').tag, line('low_hunger', 'Hungry (31%)').text], ['Food', 'Food low (31%)']);
+});
+
+test('the new lines name no place, so the server still passes them on', () => {
+  for (const words of ['Food', 'Water', 'Food low', 'Water low']) assert.equal(placeLabel(words), undefined, words);
 });

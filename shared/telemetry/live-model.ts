@@ -122,7 +122,7 @@ export const evText = (s: string) =>
     .replace(/\bSeat_/g, '')
     .replace(/SeatDashboard/g, '')
     .replace(/^Game event: actor /i, ''))
-    // the panels call these Food and Water
+    // lines stored or sent by older versions; the panels call these Food and Water
     .replace(/^Hungry(?= \(\d)/, 'Food low')
     .replace(/^Thirsty(?= \(\d)/, 'Water low')
     .replace(/_/g, ' ')
@@ -500,6 +500,11 @@ const roleOrMode = (e: BoardEvent): string | undefined => {
   if (e.type === 'master_mode_changed' && to) return `Switched to ${MODE_SHORT[to] ?? to}`;
   return undefined;
 };
+/**
+ * An event's line as people read it, wherever it is shown. A Game.log line is already in shown names
+ * (feed-view.ts), and its underscores belong to people's names, so it stays as it is.
+ */
+export const eventText = (e: { type: string; summary: string }): string => (e.type.startsWith('log_') ? e.summary : evText(e.summary));
 export type EventView = {
   key: string; type: string; kind: EventKind; tag: string; text: string; at: string; severity: 'info' | 'warn' | 'alert'; user: string;
   /** A possible ship service he can answer (own events only). */
@@ -510,8 +515,7 @@ export const eventView = (e: BoardEvent): EventView => ({
   type: e.type,
   kind: EVENT_KIND[e.type] ?? (e.type.startsWith('game_actor') ? 'crew' : 'info'),
   tag: ((e.type.startsWith('local_') || e.type.startsWith('log_')) && String(e.data?.tag ?? '')) || EVENT_TAG[e.type] || titleCase(e.type.replace(/^game_/, '').replace(/_/g, ' ')),
-  // a Game.log line is already in shown names (feed-view.ts), and its underscores belong to people's names
-  text: upperFirst(e.type.startsWith('log_') ? e.summary : roleOrMode(e) ?? ((/^Game event:/i.test(e.summary) && EVENT_TEXT[e.type]) || evText(e.summary).replace(/^Power: /, ''))),
+  text: upperFirst(roleOrMode(e) ?? ((/^Game event:/i.test(e.summary) && EVENT_TEXT[e.type]) || eventText(e).replace(/^Power: /, ''))),
   at: e.at,
   severity: e.severity === 'alert' ? 'alert' : e.severity === 'warn' ? 'warn' : 'info',
   user: e.username ?? '',
