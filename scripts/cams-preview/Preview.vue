@@ -54,6 +54,8 @@ const EXTRA = ['Dunmore', 'Nine Pell', 'Sablet', 'Ferro Lyle', 'Junebug', 'Vesk'
 const n = Math.max(1, Math.min(19, Number(q.n ?? 7)));
 for (const [i, name] of EXTRA.slice(0, Math.max(0, n - ALL.length)).entries()) ALL.push({ n: name, a: actor(100 - i * 3, 66 + i * 5) });
 ALL.splice(n);
+/** ?only=Quillon,Brack shows just these. */
+if (q.only) ALL.splice(0, ALL.length, ...q.only.split(',').flatMap((k) => ALL.find((p) => p.n === k) ?? []));
 const TROUBLE: Record<string, Partial<Mate['row']>> = q.set === 'trouble' ? { Brack: { condition: 'dead' }, Marrow: { condition: 'downed' }, Corvane: { condition: 'downed' } } : {};
 const keys = Object.fromEntries(ALL.map((p) => [p.n, p.ship ?? null]));
 /** What a party is told today: the basics. */
