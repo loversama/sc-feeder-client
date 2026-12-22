@@ -15,10 +15,13 @@ const head = computed(() => headline(lamps.value, situation.value?.problems ?? [
 const tone = computed(() => (head.value?.level === 'bad' ? 'bad' : head.value?.level === 'warn' ? 'warn' : 'acc'));
 const power = computed(() => (ship.value?.power.length ? systemRows(ship.value) : []));
 const cabin = computed(() => cabinRows(ship.value));
-/** All item power in one cell, where the list has no room. What is off is named on hover. */
+/** The warning light that goes with a system. Life support has none. */
+const LAMP_OF: Record<string, string> = { 'Power plant': 'pwr', Engines: 'thr', Weapons: 'wpn', 'Shield gen': 'shld', 'Shield emit': 'shld', Coolers: 'cool', Sensors: 'radr' };
+/** All item power in one cell, where the list has no room. What is off is named on hover. Off alone is often on purpose: amber only with its light lit. */
 const summary = computed(() => {
   const off = power.value.filter((r) => r.on === false);
-  if (off.length) return { value: `${off.length} off`, title: `Off: ${off.map((r) => r.name).join(', ')}`, level: 'warn' };
+  const lit = (key: string) => lamps.value.some((l) => l.key === LAMP_OF[key] && (l.level === 'warn' || l.level === 'bad'));
+  if (off.length) return { value: `${off.length} off`, title: `Off: ${off.map((r) => r.name).join(', ')}`, level: off.some((r) => lit(r.key)) ? 'warn' : '' };
   const known = power.value.some((r) => r.on);
   return { value: known ? 'All on' : '—', title: known ? 'Every system that reports is on' : 'Not reported', level: '' };
 });
@@ -100,6 +103,13 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 }
 
 @container w (max-height: 109px) or ((max-width: 339px) and (max-height: 129px)) { .cabin { display: none; } }
+
+/* under the list: label and value on one line */
+@container w ((min-width: 420px) and (min-height: 290px)) or ((min-width: 340px) and (min-height: 360px)) {
+  .cabin { grid-template-columns: repeat(2, minmax(max-content, 1fr)) minmax(max-content, 1.7fr); }
+  .cabin > div { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding: 7px 6px; }
+  .cabin .tl-k { letter-spacing: 0.04em; overflow: visible; }
+}
 
 /* very small: only icon and short name, one over the other */
 @container w (max-width: 299px) {
