@@ -208,8 +208,8 @@ function friendJumps() {
     const at = new Date().toISOString();
     const gone = (Date.now() - start) / 1000;
     const snapshot = { vehicle: { state: { ...LEFT, health: 1, master_mode: { mode: 'VEHICLE_MASTER_MODE_NAVIGATION' }, shields: { level: 0, faces: [0, 0, 0, 0] }, power: { shield_generators: true }, flight: { state: {}, instruments: { speed: 0, heading: 197, hydrogen_fuel: 0.71, quantum_fuel: 0.4 } } } } };
-    const trip = { stage: 'travelling' as const, origin: { id: 'Baijini Point', name: 'Baijini Point' }, target: q.get('jump') === 'unknown' ? null : { id: 'Hurston', name: 'Hurston' }, near: true as const, charge: 1, progress: 0.29 + gone / 800, eta: 224 - gone, distance: 4.26e10 - gone * 2.1e8, speed: 2.1e8, joined: false, since: 0 };
-    onPerson({ ok: true, person: FRIEND, live: { userId: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: at, snapshot }, events: [], trip, place: null });
+    const jump = { id: 'j1', phase: 'travelling' as const, from: { id: 'Baijini Point' }, ...(q.get('jump') === 'unknown' ? {} : { to: { id: 'Hurston' }, near: true as const }), startedAt: at, updatedAt: at, etaSeconds: 224 - gone, remainingM: 4.26e10 - gone * 2.1e8, totalM: 6e10 };
+    onPerson({ ok: true, person: FRIEND, live: { userId: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: at, snapshot }, events: [], jump });
   };
   setTimeout(send, 50);
   setInterval(send, 1000);
