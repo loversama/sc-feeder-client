@@ -72,7 +72,7 @@ for (const [version, text] of [['4.10', v410], ['5.0', v500]] as const) {
     assert.deepEqual(worn(upTo('partial')), { ...before, arms: 'test_medium_arms_01', legs: 'test_medium_legs_01' });
   });
 
-  test(`${version}: somebody else's body changes nothing, one's own marks what it names`, () => {
+  test(`${version}: somebody else's body changes nothing, even wearing an item the player had; one's own marks what it names`, () => {
     assert.deepEqual(upTo('foreign-body'), upTo('partial'));
     const dead = upTo('own-body');
     assert.equal(dead.lost, true);

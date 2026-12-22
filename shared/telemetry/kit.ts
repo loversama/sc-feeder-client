@@ -43,7 +43,7 @@ const isHelmet = (cls: string) => /helmet/i.test(cls);
 
 const ATTACHMENT = /^<([^>]+)> \[Notice\] <AttachmentReceived> Player\[[^\]]+\] Attachment\[[^,]+,\s*([^,]+),\s*(\d+)\] Status\[(\w+)\] Port\[([^\]]+)\]/;
 const STORED = /<StoreItem> Request\[\d+\] store '[^']*?_(\d+)' /;
-const BODY_LIST_ITEM = /<Adding non kept item \[CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement\]>\s+Item '[^']*?_(\d+) - Class\(/;
+const BODY_LIST_ITEM = /^<([^>]+)> .*?<Adding non kept item \[CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement\]>\s+Item '[^']*?_(\d+) - Class\(.*?Port Name '([^']+)'/;
 const GAME_MODE = /Loading GameModeRecord='([^']*)'/;
 const NEW_SESSION = /--system-trace-env-id='[a-z]+-sc-alpha-/;
 const LOGIN = /<AccountLoginCharacterStatus_Character>.*?\bgeid (\d+)\b/;
@@ -55,8 +55,10 @@ export class KitReader {
   /** The menu writes a suit of its own: lists count only once a game mode other than the menu loads. */
   private mode: string | null = null;
   private character: string | null = null;
-  /** Every item id the player had this session, to tell their body list from anybody else's. */
-  private readonly own = new Set<string>();
+  /** The player's own body ids this session, to tell their body list from anybody else's. */
+  private readonly bodies = new Set<string>();
+  /** When the body list being read is the player's own, the time of its body line. */
+  private ownListAt = -Infinity;
   private listAt = -Infinity;
   private inList = new Set<KitSlot>();
   private listIsFull = false;
@@ -65,7 +67,8 @@ export class KitReader {
   reset(): void {
     this.mode = null;
     this.character = null;
-    this.own.clear();
+    this.bodies.clear();
+    this.ownListAt = -Infinity;
     this.clearKit();
   }
 
@@ -79,7 +82,7 @@ export class KitReader {
       if (m) this.drop(m[1]);
     } else if (line.includes('CSCActorCorpseUtils')) {
       m = BODY_LIST_ITEM.exec(line);
-      if (m && this.own.has(m[1])) this.died(m[1]);
+      if (m) this.bodyList(Date.parse(m[1]), m[2], m[3]);
     } else if ((m = GAME_MODE.exec(line))) {
       const mode = m[1] === 'SC_Frontend' ? null : m[1];
       if (mode !== this.mode) this.clearKit();
@@ -87,7 +90,7 @@ export class KitReader {
     } else if (NEW_SESSION.test(line)) {
       this.reset();
     } else if ((m = LOGIN.exec(line))) {
-      if (this.character && m[1] !== this.character) { this.own.clear(); this.clearKit(); }
+      if (this.character && m[1] !== this.character) { this.bodies.clear(); this.clearKit(); }
       this.character = m[1];
     }
   }
@@ -106,7 +109,7 @@ export class KitReader {
       this.listIsFull = false;
     }
     this.listAt = at;
-    this.own.add(id);
+    if (port === 'Body_ItemPort') this.bodies.add(id);
 
     if (port === 'Body_ItemPort') this.fullList(time);
     else if (port === 'Armor_Helmet') this.helmet(cls, id, 'head');
@@ -145,8 +148,16 @@ export class KitReader {
     for (const slot of KIT_SLOTS) if (this.kit.slots[slot]?.id === id) this.kit.slots[slot] = null;
   }
 
-  private died(id: string): void {
-    this.kit.lost = true;
+  /**
+   * A list starts with its body. Only the player's own body makes it their death: gear changes hands, so
+   * an item they once had can be on somebody else's.
+   */
+  private bodyList(at: number, id: string, port: string): void {
+    if (port === 'Body_ItemPort') {
+      this.ownListAt = this.bodies.has(id) ? at : -Infinity;
+      if (this.ownListAt === at) this.kit.lost = true;
+    }
+    if (at - this.ownListAt > ONE_LIST_MS) return;
     for (const slot of KIT_SLOTS) {
       const item = this.kit.slots[slot];
       if (item?.id === id) item.lost = true;
