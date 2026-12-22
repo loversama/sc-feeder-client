@@ -254,6 +254,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
 @container page (max-width: 1099px) { .cell.opt { display: none; } }
 @container page (max-width: 820px) { .cells { display: none; } }
+/* the smallest window: the signal is its dot, so that Back and the person button leave the title its room */
+@container page (max-width: 520px) { .link { font-size: 0; gap: 0; padding: 0 11px; } }
 /* Tall window: width is what is scarce, so the views run along the top. */
 .portrait .mid { flex-direction: column; }
 .portrait .rail { width: auto; flex-direction: row; padding: 3px; }
