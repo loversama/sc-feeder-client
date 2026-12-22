@@ -35,7 +35,8 @@ import { LastShipLive } from './page-lastship';
 import { shareParty } from './page-party-board';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
-import { getFrontendSocket } from '../frontend-connection';
+import { connectToFrontend, disconnectFromFrontend, getFrontendSocket } from '../frontend-connection';
+import { CamsHost } from './page-cams-host';
 import { getOwnCamStatus } from '../bodycam-manager';
 import type { TelemetryPerson } from '../../../shared/telemetry/page-types';
 
@@ -52,6 +53,8 @@ let roster: TelemetryRoster | null = null;
 let cams: BodycamWall | null = null;
 /** The ship you left, live while a friend is in it (only while a page shows the ship). */
 let lastShipLive: LastShipLive | null = null;
+/** Data for the body cam walls (Org, Party, Cams), only while a page shows one. */
+let camsHost: CamsHost | null = null;
 let gear: GearModels | null = null;
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
@@ -204,6 +207,17 @@ function getCams(): BodycamWall {
   }));
 }
 
+function getCamsHost(): CamsHost {
+  return (camsHost ??= new CamsHost({
+    open: () => connectToFrontend() as any,
+    close: disconnectFromFrontend,
+    get: getBoards(), // the party board is shared with whoever else reads it
+    getBytes: pageApi.getBytes,
+    isSignedIn: () => getAuthStatus().isAuthenticated,
+    selfId: () => getAuthStatus().userId,
+  }));
+}
+
 function asPerson(x: unknown): TelemetryPerson | null {
   const p = x as Partial<TelemetryPerson> | null;
   if (!p || typeof p.userId !== 'string' || typeof p.org !== 'string') return null;
@@ -242,6 +256,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
       roster?.hide(id);
       lastShipLive?.hide(id);
       cams?.hide(id);
+      camsHost?.detach(id);
       listening.delete(id);
       if (!feed?.running) unwatchGame('telemetry-page');
     };
@@ -307,6 +322,7 @@ export function registerTelemetryPageIpc(): void {
     roster?.reset();
     lastShipLive?.reset();
     cams?.reset();
+    camsHost?.reset();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
@@ -363,6 +379,16 @@ export function registerTelemetryPageIpc(): void {
     if (typeof userId === 'string' && userId.length <= 64) getCams().watch(e.sender.id, userId);
   });
   handle('telemetry-page:cam-unwatch', (e) => cams?.unwatch(e.sender.id));
+
+  // Body cam walls: the page runs the website's rules, this process holds the sign-in and the connection.
+  handle('telemetry-page:wall-attach', (e) => {
+    const wc = e.sender;
+    return getCamsHost().attach(wire(e), (m) => !wc.isDestroyed() && wc.send('telemetry-page:wall', m));
+  });
+  handle('telemetry-page:wall-detach', (e) => camsHost?.detach(e.sender.id));
+  handle('telemetry-page:wall-emit', (e, event: unknown, payload: unknown, ack: unknown) => camsHost?.emit(e.sender.id, event, payload, ack === true) ?? null);
+  handle('telemetry-page:wall-get', (e, p: unknown) => camsHost?.get(e.sender.id, p) ?? { status: 0, data: null });
+  handle('telemetry-page:wall-bytes', (e, p: unknown) => camsHost?.bytes(e.sender.id, p) ?? { status: 0, bytes: null });
 
   handle('telemetry-page:popout', () => openTelemetryPopout());
   handle('telemetry-page:popout-state', () => ({ open: !!popout, onTop: popout?.isAlwaysOnTop() ?? false }));

@@ -1,7 +1,7 @@
 import EventEmitter from 'events';
 import { io, Socket } from 'socket.io-client';
 import * as logger from './logger';
-import { getAccessToken, getGuestToken, getPersistedClientId } from './auth-manager';
+import { getFreshAccessToken, getPersistedClientId } from './auth-manager';
 import { getMainWindow } from './window-manager';
 import { SERVER_URL } from './server-config';
 import type { KillEvent } from '../../shared/types';
@@ -20,6 +20,9 @@ let heartbeatInterval: NodeJS.Timeout | null = null;
 let lastPongTime = Date.now();
 
 const frontendEvents = new EventEmitter();
+
+/** The server closed the connection itself (a sign-in it did not take): try again after this long. */
+const REFUSED_RETRY_MS = 15_000;
 
 // Heartbeat functions
 function startHeartbeat() {
@@ -75,43 +78,15 @@ function sendFrontendConnectionStatus(status: FrontendConnectionStatus) {
  * Connects to the /frontend WebSocket namespace for receiving role-filtered events.
  * Server determines what events this client should receive based on authentication.
  * Client has no role awareness - just receives what server sends.
+ * Opened only while something on screen needs it; the sign-in is read again for every (re)connection.
  */
-export function connectToFrontend(): void {
-  logger.info(MODULE_NAME, '🟢 ═══════════════════════════════════════════════════════════════');
-  logger.info(MODULE_NAME, '🟢 connectToFrontend() CALLED - Starting frontend connection process');
-  logger.info(MODULE_NAME, '🟢 ═══════════════════════════════════════════════════════════════');
-  
-  // Don't reconnect if already connected
-  if (frontendSocket?.connected) {
-    logger.warn(MODULE_NAME, 'Already connected to frontend namespace.');
-    return;
-  }
-
-  const accessToken = getAccessToken();
-  const guestToken = getGuestToken();
-  const tokenType = accessToken ? 'User Access Token' : guestToken ? 'Guest Token' : 'No Token';
+export function connectToFrontend(): Socket {
+  if (frontendSocket) return frontendSocket;
 
   // Assume production by default, only use development path if explicitly set
   const socketPath = process.env.NODE_ENV === 'development' ? '/socket.io/' : '/production/socket.io/';
-  logger.info(MODULE_NAME, `Connecting to frontend namespace at ${SERVER_URL}/frontend using ${tokenType}`);
-  logger.info(MODULE_NAME, `Using Socket.IO path: ${socketPath}`);
+  logger.info(MODULE_NAME, `Connecting to frontend namespace at ${SERVER_URL}/frontend`);
   sendFrontendConnectionStatus('connecting');
-
-  // Disconnect previous socket if exists
-  if (frontendSocket) {
-    frontendSocket.disconnect();
-    frontendSocket = null;
-  }
-
-  // Prepare authentication with client ID
-  let authData: any = {
-    clientId: getPersistedClientId() // Include client ID for server-side filtering
-  };
-  if (accessToken) {
-    authData.token = accessToken;
-  } else if (guestToken) {
-    authData.token = guestToken;
-  }
 
   frontendSocket = io(`${SERVER_URL}/frontend`, {
     // Add production path prefix if server is in production mode
@@ -122,10 +97,17 @@ export function connectToFrontend(): void {
     reconnectionDelayMax: 60000, // Max 60 seconds between attempts
     timeout: 30000, // 30 second connection timeout
     transports: ['websocket'],
-    auth: authData,
-    forceNew: false,
-    upgrade: true,
-    rememberUpgrade: true,
+    auth: (send) => {
+      void getFreshAccessToken().then(
+        (token) => send({ clientId: getPersistedClientId(), ...(token ? { token } : {}) }),
+        () => send({ clientId: getPersistedClientId() }),
+      );
+    },
+    forceNew: true,
+  });
+  const socket = frontendSocket;
+  socket.on('disconnect', (reason) => {
+    if (reason === 'io server disconnect') setTimeout(() => frontendSocket === socket && socket.connect(), REFUSED_RETRY_MS);
   });
 
   frontendSocket.on('connect', () => {
@@ -180,6 +162,7 @@ export function connectToFrontend(): void {
     const roundTripTime = data.received ? lastPongTime - data.received : 0;
     logger.debug(MODULE_NAME, `Heartbeat pong received (RTT: ${roundTripTime}ms)`);
   });
+  return socket;
 }
 
 /**

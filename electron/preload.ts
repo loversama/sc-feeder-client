@@ -788,6 +788,19 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   },
   camWatch: (userId: string) => ipcRenderer.invoke('telemetry-page:cam-watch', String(userId)),
   camUnwatch: () => ipcRenderer.invoke('telemetry-page:cam-unwatch'),
+  /** Body cam walls (shared/telemetry/cams-host.ts). */
+  wall: {
+    attach: () => ipcRenderer.invoke('telemetry-page:wall-attach'),
+    detach: () => ipcRenderer.invoke('telemetry-page:wall-detach'),
+    emit: (event: string, payload: unknown, ack: boolean) => ipcRenderer.invoke('telemetry-page:wall-emit', String(event), payload, ack === true),
+    get: (path: string) => ipcRenderer.invoke('telemetry-page:wall-get', String(path)),
+    bytes: (path: string) => ipcRenderer.invoke('telemetry-page:wall-bytes', String(path)),
+    onMessage: (fn: (m: unknown) => void) => {
+      const l = (_e: unknown, m: unknown) => fn(m);
+      ipcRenderer.on('telemetry-page:wall', l);
+      return () => ipcRenderer.removeListener('telemetry-page:wall', l);
+    },
+  },
   popout: () => ipcRenderer.invoke('telemetry-page:popout'),
   popoutState: () => ipcRenderer.invoke('telemetry-page:popout-state'),
   setOnTop: (on: boolean) => ipcRenderer.invoke('telemetry-page:on-top', on === true),

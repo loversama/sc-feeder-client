@@ -39,6 +39,8 @@ export interface VoidlogTelemetryApi {
   onLastShipLive?(cb: (s: import('../../shared/telemetry/last-ship').LiveShip | null) => void): () => void;
   roster?(kind: import('../../shared/telemetry/roster-types').RosterKind | null, tag: string): void;
   onRoster?(cb: (r: import('../../shared/telemetry/roster-types').Roster) => void): () => void;
+  /** Data for the body cam walls; see shared/telemetry/cams-host.ts. */
+  wall: import('../../shared/telemetry/cams-host').CamsBridge;
   popout(): Promise<boolean>;
   popoutState(): Promise<{ open: boolean; onTop: boolean }>;
   setOnTop(on: boolean): Promise<boolean>;
