@@ -3,6 +3,7 @@
  * Widgets read it with `useTelemetry()`; they never talk to IPC themselves.
  */
 import type { LiveKit } from '../../electron/modules/kit-store';
+import { beatSeen } from './parts/beat-clock';
 import type { BoardLastShip, LiveShip } from '../../shared/telemetry/last-ship';
 import type { GearBody } from '../../shared/telemetry/gear-set';
 import type { GearSource } from './figure/weapon-shot';
@@ -263,6 +264,9 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const onVisible = () => (shown.value = document.visibilityState === 'visible');
   const looking = computed(() => active.value && shown.value);
   watch(looking, (on) => api?.subscribe(on), { immediate: true });
+  const eyes = Symbol();
+  watch(looking, (on) => beatSeen(eyes, on), { immediate: true });
+  onBeforeUnmount(() => beatSeen(eyes, true));
   watch(looking, (on) => person.value && void api?.watch(on ? { ...person.value } : null));
 
   const offs: Array<(() => void) | undefined> = [];
