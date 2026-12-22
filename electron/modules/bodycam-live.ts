@@ -25,6 +25,8 @@ export type LiveStatus = { state: 'idle' | 'live' | 'blocked'; viewers: number; 
 
 export type LiveDeps = {
   getSettings: () => { enabled: boolean; allowLive: boolean; orgs: string[] };
+  /** Why nothing may be captured on this system right now; null = go ahead. */
+  unavailable?: () => string | null;
   isGameRunning: () => boolean;
   isOnline: () => boolean;
   /** The one verified Star Citizen window, or null (not found / ambiguous / not StarCitizen.exe). */
@@ -160,7 +162,12 @@ export class LiveSharer {
         this.stop('live view switched off');
         return this.status;
       }
-      if (!this.#d.isGameRunning()) {
+      const why = this.#d.unavailable?.();
+      if (why) {
+        if (this.#windowId) this.#closeCapture();
+        this.#block(why);
+        next = 2000;
+      } else if (!this.#d.isGameRunning()) {
         this.#block('game not running');
         next = 2000;
       } else if (!this.#d.isOnline()) {

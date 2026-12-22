@@ -27,9 +27,10 @@ export function createPageApi(d: PageApiDeps) {
   const last = new Map<string, string>();
   const note = (path: string, outcome: string) => {
     const route = routeOf(path);
-    const before = last.get(route) ?? 'ok';
+    // Per address: with several orgs asked, one that fails and one that works must not take turns in the log.
+    const before = last.get(path) ?? 'ok';
     if (before === outcome) return;
-    last.set(route, outcome);
+    last.set(path, outcome);
     d.warn(outcome === 'ok' ? `GET ${route} works again` : `GET ${route} failed: ${outcome}`);
   };
 

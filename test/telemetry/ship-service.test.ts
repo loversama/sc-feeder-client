@@ -252,3 +252,20 @@ test('timeline: a possible ship service can be answered, the answer shows and su
   s.answerService('v1', null);
   assert.deepEqual([s.recentEvents[0].data?.answer, told], [undefined, 2]);
 });
+
+test('medical bed: the service records the player\'s own health from each frame (a gauge with only a max reads 0)', async () => {
+  const { ownHealth } = await import('../../electron/modules/medical-bed');
+  ownHealth.clear();
+  let onFrame!: (f: any, bytes: number) => void;
+  let now = T0;
+  const service = new TelemetryService({ now: () => now, clientFactory: () => ({ openStream: (f: any) => ((onFrame = f), { cancel() {} }), close() {} }) } as any);
+  service.start();
+  onFrame({ actor: { vitals: { health: { current: 40, max: 100 } } } }, 10);
+  now += 3000;
+  onFrame({ actor: { vitals: { health: { max: 100 } } } }, 10);
+  now += 3000;
+  onFrame({ vehicle: { state: {} } }, 10); // no actor in this frame: nothing recorded
+  service.stop();
+  assert.deepEqual(ownHealth.samples().map((s) => [s.at - T0, s.health]), [[0, 40], [3000, 0]]);
+  ownHealth.clear();
+});

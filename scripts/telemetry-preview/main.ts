@@ -2,12 +2,15 @@
  * ?scene=flight|quantum|foot|damaged|dead|nogame|…  &view=pilot|crew|…  &play=20 (frames a second)
  * Body cams (view=cams): &cams=ready|empty|signed-out|disabled|no-orgs|offline &n=1|4|10 &dead=1 &downed=1
  *   &camlive=live|stall|ended|connecting
- * Org / Party (view=org|party): &roster=ready|empty|signed-out|no-orgs|no-access|no-party|offline|server-error|stale &orgs=1
+ * Org / Party (view=org|party): &roster=ready|empty|signed-out|no-orgs|no-access|no-party|offline|server-error|stale|one-down
+ *   &orgs=1..3 &n=1..20 people &org=WINGS one org picked &nokey=1 the server does not say who shares a ship
+ *   The real TelemetryRoster runs here against made-up answers.
  * (made-up players; the pictures are drawn here, never real ones)
  */
 import { createApp, h } from 'vue';
 import '../../src/style.css';
 import type { VoidlogTelemetryApi } from '../../src/types/telemetry-page';
+import { TelemetryRoster } from '../../electron/modules/telemetry/page-roster';
 import { startScene } from './scenes';
 
 const q = new URLSearchParams(location.search);
@@ -76,18 +79,63 @@ const startLive = (userId: string) => {
 };
 // ---- org / party (made-up) ----
 const rosterMode = q.get('roster') ?? 'ready';
-let onRoster: (r: any) => void = () => {};
-const rosterOf = (kind: 'org' | 'party', tag: string) => {
-  const shown = rosterMode === 'ready' || rosterMode === 'stale';
-  const card = (i: number, x: object = {}) => ({ id: `${kind}${i}`, name: NAMES[i], canOpen: kind === 'org', live: true, condition: 'ok', status: SHIPS[i] ? 'In ship' : 'On foot', ship: SHIPS[i], role: SHIPS[i] ? (i % 2 ? 'Turret' : 'Pilot') : '', health: 100 - i * 9, oxygen: 100 - i * 4, heartRate: kind === 'org' ? 70 + i * 5 : null, hull: SHIPS[i] ? 96 - i * 8 : null, shields: SHIPS[i] ? 88 - i * 11 : null, signal: 'ok', ...x });
-  const people = kind === 'org'
-    ? [card(0), card(1, { condition: 'downed', health: null, heartRate: 148 }), card(2), card(3, { signal: 'warn' }), card(4), card(5, { condition: 'dead', health: 0 }), card(6)]
-    : [card(0), card(2), card(1), card(8, { live: false, status: '', health: null, oxygen: null })];
-  const orgs = kind === 'org' ? [{ tag: 'TESTORG', name: 'Test Organization' }, { tag: 'WINGS', name: 'Made-up Wings' }].slice(0, Number(q.get('orgs')) || 2) : [];
-  const bare = ['signed-out', 'no-orgs', 'no-party'].includes(rosterMode);
-  const org = orgs.find((o) => o.tag === tag) ?? orgs[0];
-  return { kind, status: rosterMode === 'empty' || rosterMode === 'ready' ? 'ready' : rosterMode === 'stale' ? 'offline' : rosterMode, httpStatus: rosterMode === 'server-error' ? 503 : undefined, orgs: bare ? [] : orgs, tag: bare ? '' : (org?.tag ?? ''), title: bare ? '' : (org?.name ?? 'Test party'), people: shown ? people : [], stale: rosterMode === 'stale' };
+if (q.get('org')) localStorage.setItem('telemetry.orgShown', q.get('org')!);
+const ORGS = [{ tag: 'TESTORG', name: 'Test Organization' }, { tag: 'WINGS', name: 'Made-up Wings' }, { tag: 'HAULERS', name: 'Invented Haulers' }].slice(0, Number(q.get('orgs')) || 2);
+type Who = { name: string; ship?: string; key?: string; role?: string; hp?: number | null; o2?: number; hull?: number; faces?: number[]; state?: 'downed' | 'dead'; late?: number; orgs?: number[] };
+const CREW: Who[] = [
+  { name: 'Test_Ava', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'PILOT', hp: 100, o2: 98, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0, 1] },
+  { name: 'Test_Bo', hp: null, o2: 61, state: 'downed', orgs: [0] },
+  { name: 'Test_Cy', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'TURRET', hp: 46, o2: 90, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [1] },
+  { name: 'Test_Dee', hp: 88, o2: 84, late: 15_000, orgs: [1] },
+  { name: 'Test_Eli', ship: 'AEGS_Gladius', key: 'b', role: 'PILOT', hp: 21, o2: 77, hull: 0.19, faces: [0], orgs: [0] },
+  { name: 'Test_Fen', hp: 0, o2: 0, state: 'dead', orgs: [2] },
+  { name: 'Test_Gus', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'COPILOT', hp: null, o2: 12, state: 'downed', hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0, 1, 2] },
+  { name: 'Test_Hal_With_A_Very_Long_Name', ship: 'MISC_Prospector', key: 'c', role: 'PILOT', hp: 93, o2: 99, hull: 1, faces: [0.9], late: 40_000, orgs: [0, 1, 2] },
+  ...['Ivy', 'Jo', 'Kit', 'Lux', 'Moe', 'Nia', 'Oz', 'Pip', 'Quin', 'Rae', 'Sol', 'Tam'].map((n, i): Who => (i % 3 ? { name: `Test_${n}`, hp: 100 - i * 6, o2: 100 - i * 3, orgs: [i % 3] } : { name: `Test_${n}`, ship: ['DRAK_Cutlass_Black', 'ANVL_Carrack', 'CRUS_Starlifter_C2', 'MISC_Freelancer'][i / 3], key: `k${i}`, role: 'PILOT', hp: 97 - i, o2: 96, hull: 0.9 - i * 0.05, faces: [0.9, 0.8, 0.6, 0.3], orgs: [0] })),
+].slice(0, Number(q.get('n')) || 8);
+const me: Who = { name: 'Me_Test', ...(q.get('aboard') ? { ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'ENGINEER', hp: 100, o2: 100, hull: 0.82, faces: [1, 0.7, 0.15, 0.55] } : { hp: 100, o2: 100 }), orgs: [0, 1, 2] };
+const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
+const everyone = [me, ...CREW];
+const board = (i: number) => {
+  const here = rosterMode === 'empty' ? [] : everyone.filter((w) => w.orgs!.some((o) => o % ORGS.length === i));
+  return {
+    players: here.map((w) => ({
+      userId: w.name, username: w.name, clientId: '', capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
+      snapshot: {
+        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78 }, state: { crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
+        ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } } } } : {}),
+      },
+    })),
+    timeline: here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: '', userId: w.name })),
+  };
 };
+const partyBody = () => {
+  const who = rosterMode === 'empty' ? [me] : [...everyone, ...(q.get('n') ? [] : [{ name: 'Test_Away' } as Who])];
+  return {
+    selfId: me.name, party: { id: 'p', name: 'Test party' },
+    roster: {
+      members: who.map((w) => ({ userId: w.name, name: w.name, status: w.name === 'Test_Away' ? 'offline' : w.state ?? (w.ship ? 'ship' : 'foot'), health: w.hp ?? null, o2: w.o2 ?? null, shipKey: w.state === 'dead' ? null : w.key ?? null, crewRole: w.role })),
+      ships: [...new Map(who.filter((w) => w.key).map((w) => [w.key, { key: w.key, className: w.ship, name: w.ship, hull: w.hull! * 100, shields: (w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length) * 100, faces: w.faces!.map((f) => f * 100) }])).values()],
+    },
+  };
+};
+let asked = 0;
+const roster = new TelemetryRoster({
+  isSignedIn: () => rosterMode !== 'signed-out',
+  selfId: () => me.name,
+  setTimer: (fn) => setTimeout(fn, rosterMode === 'stale' ? 200 : 5000),
+  get: async (path) => {
+    await new Promise((r) => setTimeout(r, 20));
+    if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: rosterMode === 'no-orgs' ? [] : ORGS } };
+    if (rosterMode === 'offline' || (rosterMode === 'stale' && asked++ >= ORGS.length)) return null;
+    if (rosterMode === 'server-error') return { status: 503, body: null };
+    if (path === '/overlay/party/me') return { status: 200, body: rosterMode === 'no-party' ? { party: null } : partyBody() };
+    if (rosterMode === 'no-access') return { status: 403, body: null };
+    const i = ORGS.findIndex((o) => path.endsWith(`/${o.tag}`));
+    return rosterMode === 'one-down' && i === 1 ? { status: 503, body: null } : { status: 200, body: board(i) };
+  },
+});
+let onRoster: (r: any) => void = () => {};
 (window as any).__camCalls = [] as string[];
 
 window.voidlogTelemetry = {
@@ -96,7 +144,7 @@ window.voidlogTelemetry = {
     if (v) setTimeout(() => onCams(camWall as any), 50);
     if (v && camLiveMode) setTimeout(() => startLive('c1'), 80);
   },
-  roster: (kind, tag) => void (kind && setTimeout(() => onRoster(rosterOf(kind, tag)), 30)),
+  roster: (kind, tag) => (kind ? roster.show(1, kind, tag, (r) => onRoster(structuredClone(r))) : roster.hide(1)),
   onRoster: (cb: any) => ((onRoster = cb), () => {}),
   onCams: (cb: any) => ((onCams = cb), () => {}),
   onCamLive: (cb: any) => ((sendLive = cb), () => {}),

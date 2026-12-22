@@ -124,9 +124,15 @@ export function refreshOverlay(): void {
       checkSoon(() => overlay, 'Debug overlay');
     }
     startPush();
-  } else if (overlay && !overlay.isDestroyed() && overlay.isVisible()) {
-    overlay.hide();
-    stopPush();
+  } else if (overlay && !overlay.isDestroyed()) {
+    if (!s.overlayEnabled) {
+      overlay.destroy(); // switched off: no hidden window stays behind
+      overlay = null;
+      stopPush();
+    } else if (overlay.isVisible()) {
+      overlay.hide();
+      stopPush();
+    }
   }
 }
 

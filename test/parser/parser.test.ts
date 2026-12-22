@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseLogContent, resetParserState, PARSER_PATTERNS, PARSER_PATTERN_META } from '../../electron/modules/log-parser.ts';
 import { emitted, clearEmitted } from './stubs/stubs';
 import { Sc50LogTracker, prettyPlace } from '../../electron/modules/sc50-log-events.ts';
+import { healedAt, medicalBedIsTheirs, ownHealth, OwnHealth } from '../../electron/modules/medical-bed.ts';
 
 const fixtureDir = process.env.PARSER_FIXTURES ?? path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures'); // run.mjs sets it (the bundle lives in a different folder)
 const fx = (name: string) => fs.readFileSync(path.join(fixtureDir, name), 'utf8').replace(/\r\n/g, '\n');
@@ -467,8 +468,16 @@ test('5.0 addition 4: readable location from RequestLocationInventory (own playe
 
 test('5.0 addition 5: medical bed and the loadout burst after spawn (counter)', async () => {
   await login();
+  // The bed line is the player's own only when their health is seen to go up (medical-bed.ts).
+  const at = Date.parse('2026-11-21T21:55:29.111Z');
+  ownHealth.clear();
+  ownHealth.record(at - 5_000, 40);
+  ownHealth.record(at + 4_000, 100);
   await parse(fx('medical-bed-50.txt'));
+  await new Promise((r) => setTimeout(r, 0));
   assert.equal(events().filter(e => e.eventType === 'medical').length, 1);
+  assert.equal(events().find(e => e.eventType === 'medical')!.timestamp, '2026-11-21T21:55:29.111Z');
+  ownHealth.clear();
 
   clearEmitted();
   await parse(fx('attachments-50.txt'));
@@ -614,4 +623,52 @@ test('quantum cancel: a new target soon after is a change of plan; with none for
   assert.equal(cancelled[0].timestamp, '2026-11-30T16:05:00.000Z');
   assert.match(cancelled[0].description, /^Quantum route( to .+)? cancelled$/);
   assert.equal(local.filter(e => e.eventData.phase === 'selected').length, 2);
+});
+
+test('medical bed: the hint is the player\'s only when their own health goes up; its ~122 s repeat never counts (server #138)', async () => {
+  const line = (t: number) => `<${new Date(Date.parse('2026-12-01T12:00:00.000Z') + t * 1000).toISOString()}> [Notice] <SHUDEvent_OnNotification> Added notification "Medical Bed: The bed has restored your health and reset your BDL. Use the Treatment tab to heal injuries (depending on the bed's tier)." [7]\n`;
+  // repeats: lines at 0, +121, +302, +423, +435 s -> first showings at 0, +302, +435 (ids keep the line's time)
+  const t = new Sc50LogTracker();
+  const kept = [0, 121, 302, 423, 435].flatMap((s) => t.handle(line(s).trim(), '<player>').out.map((o) => o.local!.timestamp));
+  assert.deepEqual(kept, [0, 302, 435].map((s) => line(s).slice(1, 25)));
+  assert.equal(t.handle(line(0).trim(), '<player>').out.length, 0, 'the same line read again is no second event');
+
+  const at = 1_000_000;
+  const h = (pairs: Array<[number, number]>) => pairs.map(([dt, health]) => ({ at: at + dt * 1000, health }));
+  assert.equal(healedAt(h([[-10, 100]]), at), 'no', 'already full: not this player');
+  assert.equal(healedAt(h([[-5, 40], [4, 100]]), at), 'yes');
+  assert.equal(healedAt(h([[-3, 40], [21, 40]]), at), 'no', 'still hurt after 20 s');
+  assert.equal(healedAt(h([[-3, 40]]), at), 'wait');
+  assert.equal(healedAt([], at), 'unknown');
+  assert.equal(healedAt(h([[-61, 40], [4, 100]]), at), 'unknown', 'a reading more than a minute old does not count');
+  assert.equal(healedAt(h([[-1, 40], [4, 100]]), at), 'unknown', 'a reading within 2 s of the line is not "before" it');
+
+  // no reading at all (telemetry off): no event (server #138)
+  assert.equal(await medicalBedIsTheirs(at, { samples: () => [] }), false);
+  // hurt before, healed a little later: decided when the 20 s are up
+  const samples = h([[-3, 40]]);
+  let fire: (() => void) | null = null;
+  let waited = 0;
+  const p = medicalBedIsTheirs(at, { samples: () => samples, now: () => at, setTimer: (fn, ms) => ((fire = fn), (waited = ms)) });
+  samples.push(...h([[9, 100]]));
+  fire!();
+  assert.deepEqual([await p, waited], [true, 23_000]);
+
+  // in the parser: full health before the line -> nothing; no telemetry -> nothing
+  await login();
+  ownHealth.clear();
+  ownHealth.record(Date.parse(line(0).slice(1, 25)) - 10_000, 100);
+  await parse(line(0));
+  ownHealth.clear();
+  await parse(line(500));
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(events().filter((e) => e.eventType === 'medical').length, 0);
+
+  // the buffer: a gauge with only a max reads 0 (telemetry-service passes gaugePct), old samples go
+  const b = new OwnHealth();
+  b.record(0, 0);
+  b.record(OwnHealth.KEEP_MS + 10, 50);
+  assert.deepEqual(b.samples().map((x) => x.health), [50]);
+  b.record(OwnHealth.KEEP_MS + 20, null);
+  assert.equal(b.samples().length, 1);
 });

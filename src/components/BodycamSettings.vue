@@ -42,6 +42,7 @@ async function diagnose() {
 const STATE_TEXT: Record<string, string> = {
   off: 'Not sharing',
   sharing: 'Sharing',
+  unavailable: 'Not available',
   'game-not-running': 'Waiting for Star Citizen to start',
   'window-not-found': 'Game window not found (is it minimised?)',
   'blank-frame': 'Skipped a blank picture (loading or black screen)',
@@ -61,6 +62,7 @@ const available = computed(() => info.value?.server?.availableOrgs ?? []);
 const statusText = computed(() => {
   const s = info.value?.status;
   if (!s) return '';
+  if (s.state === 'unavailable' && s.detail) return s.detail; // a full sentence
   if (s.detail?.startsWith("Couldn't")) return s.detail; // e.g. "Couldn't verify the game window — screenshots paused"
   return (STATE_TEXT[s.state] ?? s.state) + (s.detail ? ` (${s.detail})` : '');
 });
@@ -151,7 +153,7 @@ onUnmounted(() => {
       </SettingRow>
       <div v-if="settings.allowLive" class="bc-line">
         <span class="bc-dot" :class="info?.live?.state === 'live' ? 'live' : ''" />
-        <span>{{ info?.live?.state === 'live' ? `LIVE - being watched by ${info.live.viewers}` : info?.live?.detail ? `Not live: ${info.live.detail}` : 'Not live: nobody is watching' }}</span>
+        <span>{{ info?.live?.state === 'live' ? `LIVE - being watched by ${info.live.viewers}` : info?.live?.detail && info.live.detail !== info?.status?.detail ? `Not live: ${info.live.detail}` : info?.status?.state === 'unavailable' ? 'Not live' : 'Not live: nobody is watching' }}</span>
       </div>
       <div class="s-inset bc-line">
         <span class="bc-dot" :class="info?.status.state === 'sharing' ? 'on' : ''" />
