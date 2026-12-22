@@ -1,5 +1,6 @@
 /** What the main process sends to the native Telemetry page (pure types, shared with the renderer). */
 import type { Obj } from './live-model';
+import type { LastShip } from './last-ship';
 import type { Trip, TripPlace } from './trip';
 
 export type TelemetryPageStatus = 'disabled' | 'waiting_for_game' | 'passphrase_needed' | 'connected' | 'streaming';
@@ -44,6 +45,8 @@ export type LocalPageData = {
   /** Title '' = a contract is tracked but its details were sent before the client was listening. */
   contract: { title: string; from: string; step: string; done: number; total: number; endsAt: number | null } | null;
   game: { stage: string; menu: boolean; mode: string } | null;
+  /** The ship you got out of; null while aboard or with none to show. */
+  lastShip?: LastShip | null;
 };
 
 export type TelemetryPageFrame = {

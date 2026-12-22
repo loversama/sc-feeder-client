@@ -13,6 +13,7 @@ import { TelemetryState, obj, vehicleLabel, vehicleRef, type TelemetryEvent, typ
 import { ShipServiceDetector, type ShipService } from './ship-service';
 import { serviceChanges, serviceTitle } from '../../../shared/ship-service-text';
 import { ownVehicle } from './own-vehicle';
+import type { LastShipStore } from './last-ship';
 import { shipChannel } from './ship-channel';
 import { gaugePct } from '../../../shared/telemetry/live-model';
 import { ownHealth } from '../medical-bed';
@@ -101,6 +102,8 @@ export class TelemetryService extends EventEmitter {
   readonly state: TelemetryState;
   /** Fields that never leave this PC; read by the Telemetry page only. Nothing in this class passes them on. */
   readonly local = new LocalTelemetry();
+  /** The ship you got out of (last-ship.ts), when the app keeps one. */
+  lastShip: LastShipStore | null = null;
   #services = new ShipServiceDetector();
   status: TelemetryStatus = 'disabled';
   lastError: string | null = null;
@@ -338,6 +341,7 @@ export class TelemetryService extends EventEmitter {
     }
     const events = this.state.applyFrame(frame, now);
     ownVehicle.observe(now, this.#vehicleClass(now));
+    this.#noteShip(now);
     // The player's own health, for the medical bed hint (medical-bed.ts). A gauge with only a max reads 0.
     const health = frame?.actor?.vitals?.health;
     if (health && typeof health === 'object') ownHealth.record(now, gaugePct(health));
@@ -476,6 +480,15 @@ export class TelemetryService extends EventEmitter {
       out = writePath(out, f.path, sent.value);
     }
     return out;
+  }
+
+  #noteShip(now: number): void {
+    // without the actor section it is not known whether the player is aboard
+    if (!this.lastShip || !this.state.section('actor', now)) return;
+    const cls = this.#vehicleClass(now);
+    const place = this.local.snapshot(now).where?.path.slice(-1)[0]?.name ?? '';
+    const entity = cls ? ownVehicle.id(cls, obj(this.state.section('actor', now)?.state).seat_name) : null;
+    this.lastShip.observe(now, cls ? obj(this.state.section('vehicle', now)?.state) : undefined, place, entity);
   }
 
   /** The class of the vehicle the player sits in now ('' = none). */

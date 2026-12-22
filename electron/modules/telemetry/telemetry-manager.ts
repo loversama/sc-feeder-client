@@ -11,6 +11,7 @@ import type { ShipService } from './ship-service';
 import { shipChannel } from './ship-channel';
 import { app } from 'electron';
 import fsp from 'node:fs/promises';
+import { LastShipStore } from './last-ship';
 import path from 'node:path';
 import fs from 'node:fs';
 import * as logger from '../logger';
@@ -112,6 +113,10 @@ export function getLogDiffTracker(): LogDiffTracker | null {
   return initialized ? trackerFor(channelNow()) : null;
 }
 
+let shipKept: LastShipStore | null = null;
+/** One for the whole run: the log is read before the telemetry service exists. */
+const lastShip = () => (shipKept ??= new LastShipStore(path.join(app.getPath('userData'), 'last-ship.json')));
+
 export function initTelemetry(): void {
   if (initialized) return;
   initialized = true;
@@ -138,6 +143,7 @@ export function initTelemetry(): void {
     passphrase: getGamePassphrase,
     log: (lvl, msg) => logger[lvl === 'debug' ? 'debug' : lvl](MODULE_NAME, msg),
   });
+  service.lastShip = lastShip();
   // Wallet changes stay on this PC (Spending tab); amounts are never logged.
   const wallet = initWalletHistory(app.getPath('userData'));
   service.on('status', (status: string) => {
@@ -282,6 +288,7 @@ function markLogLines(chunk: string): void {
 /** New Game.log content (initial scan and live) of the active channel. */
 export function noteLogChunk(chunk: string): void {
   try {
+    lastShip().noteLog(chunk);
     shipChannel.noteChunk(chunk);
     service?.noteLogChunk(chunk);
     if (recorder?.active) markLogLines(chunk);

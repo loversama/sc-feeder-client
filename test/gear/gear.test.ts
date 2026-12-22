@@ -6,6 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { createGearModels, localGearModels } from '../../electron/modules/gear-models';
+import { createWikiIndex, isGearPage } from '../../electron/modules/wiki-index';
 import { gearSet, wantedClasses, BODY_CLASS, STAND_IN, type ServerGearItem } from '../../shared/telemetry/gear-set';
 
 const bytes = (s: string) => new TextEncoder().encode(s);
@@ -165,4 +166,40 @@ test('kept files that no item names, or unused for 60 days, are removed', async 
   day = 70;
   await gear.tidy();
   assert.deepEqual((await fs.readdir(dir)).sort(), [rifleName, 'known.json', 'notes.txt'].sort());
+});
+
+test('wiki links: only listed classes, fetched once a day, kept on disk, and nothing without the list', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vl-wiki-'));
+  const file = path.join(dir, 'wiki-index.json');
+  let up = false;
+  let asked = 0;
+  let time = 1_000_000;
+  const fake = (async () => {
+    asked++;
+    if (!up) return new Response('', { status: 503 });
+    return Response.json({ armour: ['Made_Up_Helmet'], weapons: { made_up_rifle: 'made_up_rifle' }, ships: {} });
+  }) as unknown as typeof fetch;
+  const make = () => createWikiIndex({ base: 'https://example.invalid', file, warn: () => {}, fetch: fake, now: () => time });
+  const classes = ['made_up_helmet', 'Made_Up_Rifle', 'made_up_medpen', 7];
+  const index = make();
+  assert.deepEqual(await index.paths(classes), {});
+  assert.deepEqual(await index.paths(classes), {});
+  assert.equal(asked, 1, 'a failed fetch is not repeated at once');
+  up = true;
+  time += 11 * 60_000;
+  const want = { made_up_helmet: '/armour/Made_Up_Helmet', Made_Up_Rifle: '/weapon/made_up_rifle' };
+  assert.deepEqual(await index.paths(classes), want);
+  assert.deepEqual(await make().paths(classes), want);
+  assert.equal(asked, 2, 'a kept list is used without asking');
+  up = false;
+  time += 25 * 60 * 60_000;
+  assert.deepEqual(await make().paths(classes), want, 'an old list still serves');
+  assert.equal(asked, 3);
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('wiki links: only a gear page may be opened', () => {
+  assert.equal(isGearPage('/weapon/made_up_rifle'), true);
+  assert.equal(isGearPage('/armour/made_up_helmet'), true);
+  for (const bad of ['/settings', '/weapon/', '/weapon/../settings', '//example.invalid/armour/x', 'https://example.invalid/', '/weapon/a?b=1', 7]) assert.equal(isGearPage(bad), false, String(bad));
 });

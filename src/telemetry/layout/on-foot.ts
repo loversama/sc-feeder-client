@@ -5,29 +5,33 @@
  */
 import { parseLayout, SIZES, type LayoutItem, type SizeClass } from './grid';
 
-const LEGEND = { V: 'footvitals', L: 'location', K: 'contract', M: 'figure', I: 'gear' };
+const LEGEND = { V: 'footvitals', L: 'location', K: 'contract', M: 'figure', I: 'gear', Y: 'lastship' };
 
 const r = (line: string, n: number) => Array<string>(n).fill(line);
-const beside = (v: number, m: number, i: number) => {
+/** `ship` = there is a ship you left: it stands under the location, and the vitals give it some of their height. */
+const beside = (v: number, m: number, i: number, ship: boolean) => {
   const line = (c: string) => c.repeat(v) + 'M'.repeat(m) + 'I'.repeat(i);
-  return [...r(line('V'), 4), ...r(line('L'), 2), ...r(line('K'), 2)];
+  return [...r(line('V'), ship ? 3 : 4), ...r(line('L'), 2), ...r(line('Y'), ship ? 3 : 0), ...r(line('K'), 2)];
 };
-const portrait = [...r('VVVVVVLLLLLL', 2), ...r('VVVVVVKKKKKK', 2), ...r('MMMMMMMIIIII', 9)];
-const MAPS: Record<SizeClass, string[]> = {
-  narrow: [...r('MMMMMM', 9), ...r('VVVVVV', 4), ...r('LLLLLL', 2), ...r('KKKKKK', 2), ...r('IIIIII', 8)],
-  small: beside(4, 4, 4),
-  medium: beside(3, 6, 3),
-  large: beside(5, 6, 5),
-  ultra: beside(7, 10, 7),
-  tall: portrait,
-  tower: portrait,
+const maps = (ship: boolean): Record<SizeClass, string[]> => {
+  const portrait = [...r('VVVVVVLLLLLL', 2), ...r('VVVVVVKKKKKK', 2), ...r('YYYYYYYYYYYY', ship ? 3 : 0), ...r('MMMMMMMIIIII', 9)];
+  return {
+    // one column: what you wear comes before where you are, and the vitals get less height so their rings stay small
+    narrow: [...r('MMMMMM', 9), ...r('VVVVVV', 3), ...r('IIIIII', 8), ...r('LLLLLL', 2), ...r('YYYYYY', ship ? 3 : 0), ...r('KKKKKK', 2)],
+    small: beside(4, 4, 4, ship),
+    medium: beside(3, 6, 3, ship),
+    large: beside(5, 6, 5, ship),
+    ultra: beside(7, 10, 7, ship),
+    tall: portrait,
+    tower: portrait,
+  };
 };
 
 /** What there is to show. No figure = no models: the list takes its room. */
-export type FootKnown = { vitals: boolean; location: boolean; contract: boolean; events: boolean; figure: boolean };
+export type FootKnown = { vitals: boolean; location: boolean; contract: boolean; events: boolean; figure: boolean; lastship?: boolean };
 
 export function footLayout(size: SizeClass, known: FootKnown): LayoutItem[] {
-  let items = parseLayout(MAPS[size], LEGEND);
+  let items = parseLayout(maps(!!known.lastship)[size], LEGEND);
   const figure = items.find((i) => i.id === 'figure')!;
   // In one column there is nothing to take over: the figure's rows just close up.
   if (!known.figure && size !== 'narrow') {
