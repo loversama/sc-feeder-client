@@ -9,6 +9,7 @@ import { KillEvent, PlayerDeath, GameEventType, EVENT_VISIBILITY_MAP, classifyMi
 import * as logger from './logger'; // Import the logger utility
 import { Sc50LogTracker } from './sc50-log-events';
 import { ownVehicle } from './telemetry/own-vehicle';
+import { medicalBedIsTheirs } from './medical-bed';
 import { nameOfItem } from './item-names';
 import { placeLabel, shopLabel } from '../../shared/place-label';
 
@@ -1253,7 +1254,15 @@ export async function parseLogContent(content: string, silentMode = false) {
             const sc50Result = sc50.handle(line, currentUsername);
             for (const o of sc50Result.out) {
                 if (o.location) currentLocation = o.location;
-                if (o.local) {
+                if (o.local?.eventData.needsOwnHealth) {
+                    // Only when the player's own health is seen to go up (medical-bed.ts); may take ~20 s to know.
+                    const { eventType, id, timestamp, description, location, eventData } = o.local;
+                    const { needsOwnHealth: _n, ...data } = eventData;
+                    void medicalBedIsTheirs(Date.parse(timestamp)).then((theirs) => {
+                        if (theirs) return emitActivityEvent(eventType, id, timestamp, description, { ...(location ? { location } : {}), eventData: data }, silentMode);
+                        logger.debug(MODULE_NAME, 'Medical bed hint without the player\'s own health going up: not an event');
+                    }).catch((err) => logger.warn(MODULE_NAME, `Medical bed event failed: ${err}`));
+                } else if (o.local) {
                     const { eventType, id, timestamp, description, destination, location, eventData } = o.local;
                     await emitActivityEvent(eventType, id, timestamp, description, {
                         ...(destination ? { destination } : {}),

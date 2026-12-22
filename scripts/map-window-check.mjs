@@ -4,6 +4,7 @@
  * on the main monitor when its own monitor is gone.
  *   npm run build
  *   xvfb-run -a -s "-screen 0 2560x1440x24" node scripts/map-window-check.mjs [shots dir]
+ *   VOIDLOG_APP_EXE=release/<v>/linux-unpacked/voidlog.gg-client ...   (the packaged app)
  * Hidden from the player's screens (virtual display, --disable-gpu). Signed out; the public website
  * (VOIDLOG_WEB_URL, default voidlog.gg); no API (the local dev address, not running).
  */
@@ -35,7 +36,9 @@ const saved = () => JSON.parse(fs.readFileSync(placesFile, 'utf8')).windows;
 let app, log, port;
 const start = async () => {
   log = '';
-  app = spawn(createRequire(import.meta.url)('electron'), ['.', '--no-sandbox', '--disable-gpu', `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: root, env: { ...process.env, NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: process.env.VOIDLOG_WEB_URL || 'https://voidlog.gg' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  // VOIDLOG_APP_EXE: a packaged build (release/<v>/linux-unpacked/voidlog.gg-client), which always shows voidlog.gg.
+  const exe = process.env.VOIDLOG_APP_EXE;
+  app = spawn(exe || createRequire(import.meta.url)('electron'), [...(exe ? [] : ['.']), '--no-sandbox', '--disable-gpu', `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: root, env: { ...process.env, NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: process.env.VOIDLOG_WEB_URL || 'https://voidlog.gg' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   for (const s of [app.stdout, app.stderr]) s.on('data', (d) => (log += d));
   port = await until('devtools', () => log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)?.[1]);
 };
@@ -74,19 +77,24 @@ await on(FEED, `window.voidlogTelemetry.open(null)`);
 await on(MAIN, `window.voidlogMainView.open('map')`);
 await until('main map', async () => (await maps()).length === 1);
 await sleep(2500);
-check('the pop-out button is on the Map section', await on(MAIN, `!!document.querySelector('[data-test=map-popout]')`));
+// The pop-out button is the website's (window.voidlogMap.popOut), not in the app's own bar any more.
+check('no pop-out button in the app\'s bar', await on(MAIN, `!document.querySelector('[data-test=map-popout]')`));
+const site = async (expression, url = /^https:\/\/voidlog\.gg\/map/) => cdp(await find(url), async (send) => (await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true, userGesture: true }))?.result?.value);
+check('the main window\'s website offers popOut', (await site(`typeof window.voidlogMap?.popOut`)) === 'function');
 await on(MAIN, `window.voidlogMainView.open('events')`);
 await sleep(1500);
-check('no pop-out button on other sections', await on(MAIN, `!document.querySelector('[data-test=map-popout]')`));
+check('popOut does nothing from another page', (await site(`window.voidlogMap?.popOut ? window.voidlogMap.popOut() : 'absent'`, /^https:\/\/voidlog\.gg\/events/)) === false);
+check('no pop-out window opened by it', !(await pages()).some((p) => BAR.test(p.url)));
 await on(MAIN, `window.voidlogMainView.open('map', '/map?location=Stanton4')`);
 await sleep(2000);
-await on(MAIN, `document.querySelector('[data-test=map-popout]').click()`);
+check('popOut from the Map page', (await site(`window.voidlogMap.popOut()`)) === true);
 await until('pop-out', async () => (await pages()).some((p) => BAR.test(p.url)));
 const popMap = await until('pop-out map', async () => (await maps()).find((p) => /location=Stanton4/.test(p.url) && p !== undefined) && (await maps()).length === 2 && (await maps()).find((p) => /location=Stanton4/.test(p.url)));
 check('opens at the place the main map shows', !!popMap, (await maps()).map((p) => p.url).join(' '));
 await sleep(4000);
-check('the button shows the map is out', await on(MAIN, `document.querySelector('[data-test=map-popout]')?.classList.contains('on')`));
 const pop = (await maps()).find((p) => /location=Stanton4/.test(p.url));
+const offered = await Promise.all((await maps()).map(async (p) => cdp(p, async (send) => (await send('Runtime.evaluate', { expression: `typeof window.voidlogMap?.popOut`, returnByValue: true }))?.result?.value)));
+check('the pop-out window\'s map has no popOut (no button there)', offered.filter((t) => t === 'function').length === 1, offered.join());
 check('the website gets the app\'s sign-in bridge (same preload as the main window)', await cdp(pop, async (send) => (await send('Runtime.evaluate', { expression: `typeof window.electronAPI === 'object' || typeof window.voidlogMap === 'object'`, returnByValue: true }))?.result?.value) === true);
 check('the site\'s own navigation bar is hidden, as in the main window', await cdp(pop, async (send) => (await send('Runtime.evaluate', { expression: `getComputedStyle(document.querySelector('.modern-navbar')).display === 'none'`, returnByValue: true }))?.result?.value) === true);
 await shot(pop, 'map-popout-site.png');
@@ -96,7 +104,7 @@ await sleep(1500);
 check('remembers that it is open, and its map address', saved().map?.open === true && /^\/map/.test(saved().map?.showing?.path ?? ''), JSON.stringify(saved().map));
 
 // A second click brings the same window forward: still one.
-await on(MAIN, `document.querySelector('[data-test=map-popout]').click()`);
+for (const p of await maps()) await cdp(p, (send) => send('Runtime.evaluate', { expression: `window.voidlogMap?.popOut?.()`, awaitPromise: true, userGesture: true }));
 await sleep(1500);
 check('one pop-out at a time', (await pages()).filter((p) => BAR.test(p.url)).length === 1);
 await end();

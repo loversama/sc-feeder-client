@@ -10,6 +10,7 @@
  */
 
 import { placeLabel } from '../../shared/place-label';
+import { HINT_REPEAT_MS } from './medical-bed';
 
 export type Sc50LocalEvent = {
   eventType: 'location_change' | 'quantum_travel' | 'incapacitated' | 'hangar' | 'medical' | 'loadout';
@@ -105,10 +106,13 @@ export class Sc50LogTracker {
   #cancel: { ts: string; trip: Trip | null } | null = null;
   /** The calibration row in progress (Started, then Complete updates the same row). */
   #calibration: { id: string; ts: string; by: string } | null = null;
+  /** The last first showing of the medical bed hint (ms); a line within HINT_REPEAT_MS after it is its repeat. */
+  #medbedAt = -Infinity;
 
   reset(): void {
     this.#cancel = null;
     this.#calibration = null;
+    this.#medbedAt = -Infinity;
     this.#entityNames.clear();
     this.#trip = null;
     this.#ownVehicleIds.clear();
@@ -354,9 +358,14 @@ export class Sc50LogTracker {
 
     // --- vitals / loadout ---
     if ((m = line.match(RE.medicalBed))) {
-      if (!this.#once(`medbed_${m.groups!.notifId}_${ts}`)) return out;
+      // A tutorial hint (medical-bed.ts): its repeat is never an event; whether a first showing is the player's own
+      // visit is decided by the caller from their own health.
+      const at = tsMs(ts);
+      if (!(at - this.#medbedAt > HINT_REPEAT_MS) && at >= this.#medbedAt) return out;
+      if (!this.#once(`medbed_${ts}`)) return out; // the same line read again
+      this.#medbedAt = at;
       out.push({
-        local: { eventType: 'medical', id: `medbed_${ts}`, timestamp: ts, description: 'Healed at a medical bed', location: this.#location, eventData: { action: 'medical_bed' } },
+        local: { eventType: 'medical', id: `medbed_${ts}`, timestamp: ts, description: 'Healed at a medical bed', location: this.#location, eventData: { action: 'medical_bed', needsOwnHealth: true } },
       });
       return out;
     }

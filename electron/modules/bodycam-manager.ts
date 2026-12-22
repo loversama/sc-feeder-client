@@ -12,6 +12,7 @@ import { getServerLink } from './server-connection';
 import { getSettingsWindow, createSettingsWindow } from './window-manager';
 import { setBodycamTrayState } from './tray-manager';
 import { makeProcessChecker, checkGameWindowForPlatform, hwndFromSourceId, linuxWindowCheckBlocker } from './bodycam-window';
+import { CaptureGate } from './capture-gate';
 import { LiveSharer, type LiveParams, type LiveStatus } from './bodycam-live';
 import { getAuthStatus, getPersistedClientId } from './auth-manager';
 import type { DetectStep } from './game-detect';
@@ -73,6 +74,15 @@ let liveStatus: LiveStatus = { state: 'idle', viewers: 0, framesSent: 0 };
 /** 'yes' / 'no' / 'unknown' (the check could not run). Cached 3 s; pass { fresh: true } to bypass. */
 const isGameWindow = makeProcessChecker((hwnd) => checkGameWindowForPlatform(hwnd));
 
+/** The only place in the app that lists windows. */
+const gate = new CaptureGate<{ types: ['window']; thumbnailSize: { width: number; height: number }; fetchWindowIcons: false }, CamSource>({
+  platform: process.platform,
+  env: process.env,
+  argv: process.argv,
+  getSources: async (opts) => (await desktopCapturer.getSources(opts)) as unknown as CamSource[],
+  log: (msg) => logger.warn(MODULE_NAME, msg),
+});
+
 // ---- live capture adapter -------------------------------------------------------------------
 // Primary: ONE window captured through getUserMedia(chromeMediaSourceId) in a hidden, sandboxed
 // window (efficient, touches only that window). Fallback: ~1 fps thumbnails of that exact source id.
@@ -83,7 +93,7 @@ let lastThumbAt = 0;
 
 /** THE verified game window or null: exact title, exactly one match, owned by StarCitizen.exe. */
 async function findGameWindow(): Promise<{ sourceId: string } | null> {
-  const sources = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false })) as unknown as CamSource[];
+  const sources = await gate.sources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false });
   const matches = matchingWindows(sources, makeTitleMatcher(getBodycamSettings().titlePattern));
   if (matches.length !== 1 || matches[0].thumbnail.isEmpty()) return null;
   const hwnd = hwndFromSourceId(matches[0].id);
@@ -100,7 +110,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 
 /** The opened window still exists and is not minimised (a minimised / closed window has no thumbnail or is not listed). */
 async function windowAlive(sourceId: string): Promise<boolean> {
-  const sources = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false })) as unknown as CamSource[];
+  const sources = await gate.sources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false });
   const s = sources.find((x) => x.id === sourceId);
   return !!s && !s.thumbnail.isEmpty();
 }
@@ -162,7 +172,7 @@ async function grabFrame(quality: number, size: { width: number; height: number 
   if (capMode === 'thumb' && capSourceId) {
     if (Date.now() - lastThumbAt < 1000) return null; // enumerating windows is costly: cap the fallback at ~1 fps
     lastThumbAt = Date.now();
-    const sources = await desktopCapturer.getSources({ types: ['window'], thumbnailSize: size, fetchWindowIcons: false });
+    const sources = await gate.sources({ types: ['window'], thumbnailSize: size, fetchWindowIcons: false });
     const src = sources.find((x) => x.id === capSourceId); // exact id of the verified window only
     if (!src || src.thumbnail.isEmpty()) return null;
     return { jpeg: src.thumbnail.toJPEG(quality), blank: isBlankBitmap(src.thumbnail.toBitmap()) };
@@ -175,12 +185,12 @@ let lastStatus: BodycamStatus = { state: 'off', lastSentAt: null, framesSent: 0,
 async function diagnose(): Promise<{ steps: DetectStep[]; summary: string }> {
   const d = await diagnoseGame();
   const steps: DetectStep[] = [...d.steps];
-  const blocker = process.platform === 'linux' ? await linuxWindowCheckBlocker() : null;
+  const blocker = gate.unavailable() ?? (process.platform === 'linux' ? await linuxWindowCheckBlocker() : null);
   if (blocker) steps.push({ step: 'window check', ok: false, found: false, detail: blocker });
   else if (process.platform !== 'win32' && process.platform !== 'linux') steps.push({ step: 'window check', ok: false, found: false, detail: 'the body cam is only available on Windows and Linux' });
   if ((process.platform === 'win32' || process.platform === 'linux') && !blocker) {
     try {
-      const sources = (await desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false })) as unknown as CamSource[];
+      const sources = await gate.sources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false });
       steps.push({ step: 'windows', ok: true, found: sources.length > 0, detail: `${sources.length} capturable windows listed (titles are not shown)` });
       const matches = matchingWindows(sources, makeTitleMatcher(getBodycamSettings().titlePattern));
       steps.push({ step: 'window title', ok: true, found: matches.length === 1, detail: matches.length === 0 ? 'no window is titled exactly "Star Citizen"' : matches.length === 1 ? 'exactly one window titled "Star Citizen"' : `${matches.length} windows are titled like the game (capturing nothing)` });
@@ -259,6 +269,7 @@ function applyRunState(): void {
 function refreshBanner(): void {
   const s = getBodycamSettings();
   if (!(s.enabled && s.orgs.length)) return;
+  if (gate.unavailable()) return setBodycamTrayState({ text: 'Body cam is on, but not available: nothing is shared', onStop: () => void stopSharing(), live: false });
   const text = liveStatus.state === 'live' || (live?.active && liveStatus.viewers > 0)
     ? `LIVE - being watched by ${liveStatus.viewers}`
     : `Sharing game screenshots with ${s.orgs.join(', ')}`;
@@ -278,7 +289,7 @@ export async function stopSharing(): Promise<void> {
 /** One-time notice when sharing resumes on its own at app launch. */
 function announceAutoResume(): void {
   const s = getBodycamSettings();
-  if (!(s.enabled && s.orgs.length)) return;
+  if (!(s.enabled && s.orgs.length) || gate.unavailable()) return; // nothing is shared then
   const body = `VOIDLOG is sharing small screenshots of your Star Citizen window with ${s.orgs.join(', ')} while the game runs${s.allowLive ? ', and org members may open a live view' : ''}. Click to open settings.`;
   try {
     if (Notification.isSupported()) {
@@ -319,6 +330,7 @@ export function initBodycam(): void {
   if (sharer) return;
   sharer = new BodycamSharer({
     getSettings: getBodycamSettings,
+    unavailable: () => gate.unavailable(),
     isGameRunning,
     gameDetail: gameStatusMessage,
     // The title alone is not enough: the window must belong to StarCitizen.exe (fails closed).
@@ -328,11 +340,13 @@ export function initBodycam(): void {
     },
     resync: () => syncServer(),
     isOnline,
-    // The ONLY capture call in the app: window sources only (never 'screen'), small thumbnails.
-    getWindowSources: async (opts) => (await desktopCapturer.getSources(opts)) as unknown as CamSource[],
+    // Window sources only (never 'screen'), small thumbnails, through the gate.
+    getWindowSources: (opts) => gate.sources(opts),
     upload: (frame, capturedAt) => emitAck('submit_bodycam', { clientId: getPersistedClientId(), frame, capturedAt }),
     onStatus: (st) => {
+      const was = lastStatus.state;
       lastStatus = st;
+      if (was !== st.state && (was === 'unavailable' || st.state === 'unavailable')) refreshBanner();
       pushStatus();
     },
     log: (lvl, msg) => logger[lvl === 'debug' ? 'debug' : lvl](MODULE_NAME, msg),
@@ -342,6 +356,7 @@ export function initBodycam(): void {
       const g = getBodycamSettings();
       return { enabled: g.enabled, allowLive: g.allowLive, orgs: g.orgs };
     },
+    unavailable: () => gate.unavailable(),
     isGameRunning,
     isOnline,
     findWindow: findGameWindow,
@@ -406,9 +421,10 @@ export function registerBodycamIpc(): void {
     assertSettingsSender(e);
     const before = getBodycamSettings();
     const next = saveBodycamSettings(patch ?? {});
-    applyRunState();
     // The player's own switch: turning sharing on here is explicit (it may lift a stop made on the website).
     const turnedOn = next.enabled && next.orgs.length > 0 && !(before.enabled && before.orgs.length > 0);
+    if (turnedOn) gate.rearm();
+    applyRunState();
     await syncServer(turnedOn);
     return { settings: next, status: lastStatus };
   });

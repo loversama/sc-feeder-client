@@ -82,7 +82,7 @@ const MAKERS: Record<string, string> = {
   TMBL: 'Tumbril Land Systems', VNCL: 'Vanduul', XIAN: 'Aopoa', XNAA: 'Aopoa',
 };
 /** `RSI_Galaxy_877609015558` -> `RSI_Galaxy`. */
-const stripEntityId = (s: string) => s.replace(/_\d{5,}$/, '');
+export const stripEntityId = (s: string) => s.replace(/_\d{5,}$/, '');
 /** `RSI_Galaxy` -> { maker: 'Roberts Space Industries', code: 'RSI', model: 'Galaxy' }. */
 export const shipNames = (className: string, rawName: string, manufacturer?: string) => {
   const cls = stripEntityId(className || rawName || '');
