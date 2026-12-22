@@ -35,7 +35,7 @@ import { initGameControl, shutdownGameControl } from './telemetry/game-control-m
 import {
   getOfflineMode,
   getLaunchOnStartup,
-  getGuestModePreference
+  getGuestModePreference, flushProfileCache
 } from './config-manager';
 import { 
   initializeStartupSystem, 
@@ -612,6 +612,8 @@ async function performCleanup() {
 
     // Stop watching log file
     await stopWatchingLogFile(); // This now also calls endCurrentSession
+
+    flushProfileCache(); // after the log watcher: no more lookups are started
 
     // Disconnect from server connections (always attempt during cleanup)
     disconnectFromServer();
