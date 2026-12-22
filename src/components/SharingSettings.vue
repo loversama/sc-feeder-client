@@ -9,7 +9,7 @@ import SettingsCard from './settings/SettingsCard.vue';
 
 type Kind = 'telemetry' | 'location' | 'contracts' | 'status' | 'spending';
 type Side = { orgs: string[]; party: boolean };
-type Sharing = Record<Kind, Side> & { gameParty?: boolean; availableOrgs: string[]; telemetry: Side & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean } };
+type Sharing = Record<Kind, Side> & { gameParty?: boolean; availableOrgs: string[]; telemetry: Side & { all: boolean; everyOrg?: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean } };
 
 const COLUMNS: Array<{ id: Kind | 'bodycam'; label: string; hint: string }> = [
   { id: 'telemetry', label: 'Live telemetry', hint: 'Health, ship and flight data' },
@@ -69,7 +69,8 @@ async function toggle(kind: Kind | 'bodycam', who: string, on: boolean) {
       cam.value = { enabled: r.settings.enabled, orgs: r.settings.orgs, party: r.settings.party };
     } else {
       const { orgs, party } = sharing.value[kind];
-      const r = await api.setSharing({ [kind]: who === PARTY ? { orgs, party: on } : { orgs: flip(orgs), party } });
+      // A party box names no orgs: sending the list would end "every org, also ones joined later".
+      const r = await api.setSharing({ [kind]: who === PARTY ? { party: on } : { orgs: flip(orgs), party } });
       if (!r.ok) throw new Error(r.reason);
       sharing.value = r.sharing;
     }
@@ -135,7 +136,7 @@ async function stopAll() {
         </table>
       </div>
       <p v-if="!sendsTelemetry" class="note">Live telemetry is turned off under Telemetry & Overlay, so nobody receives it from this PC whatever is ticked here.</p>
-      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry includes orgs you join later.' : 'Orgs you join later get nothing until you tick them.' }}</p>
+      <p class="note">{{ sharing.telemetry.all || sharing.telemetry.everyOrg ? 'Live telemetry includes orgs you join later.' : 'Orgs you join later get nothing until you tick them.' }}</p>
       <div v-if="typeof sharing.gameParty === 'boolean'" class="game-party" data-test="game-party">
         <el-switch :model-value="sharing.gameParty" :disabled="busy" aria-label="Use my in-game party" @change="(on: any) => setGameParty(!!on)" />
         <div>
