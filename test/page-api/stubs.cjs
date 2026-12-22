@@ -11,6 +11,7 @@ module.exports = {
   attachTitlebarToWindow() {},
   info() {}, debug() {}, error() {}, warn: (_m, msg) => world.log.push(String(msg)),
   getFreshAccessToken: async () => (world.signedIn ? world.token : null),
+  getLoggedInUser: () => null,
   getAuthStatus: () => ({ isAuthenticated: world.signedIn, userId: world.userId }),
   SERVER_API_URL: `http://127.0.0.1:${process.env.PAGE_API_PORT}`,
   getIconPath: () => null, getMainWindow: () => null, getPreloadPath: () => '', getWebContentWindow: () => page,

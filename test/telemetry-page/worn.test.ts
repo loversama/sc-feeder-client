@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { LastWornStore } from '../../electron/modules/last-worn';
+import { wornFromBackups } from '../../electron/modules/worn-backups';
 import type { LiveKit } from '../../electron/modules/kit-store';
 import { kitFromGear, liveGear } from '../../shared/telemetry/live-gear';
 import { injuryRows, wornLabel } from '../../src/telemetry/widgets/gear-format';
@@ -81,4 +82,43 @@ test('the label says the day only when it was not today', () => {
   const now = new Date(2026, 11, 22, 20, 0).getTime();
   assert.equal(wornLabel(new Date(2026, 11, 22, 19, 41).getTime(), now), 'Last worn 19:41');
   assert.equal(wornLabel(new Date(2026, 11, 21, 9, 5).getTime(), now), 'Last worn Dec 21, 09:05');
+});
+
+// invented logs
+const at = '<2026-01-01T10:00:00.000Z>';
+const attach = (cls: string, port: string, n: number) => `${at} [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[${cls}_60000000000${n}, ${cls}, 60000000000${n}] Status[persistent] Port[${port}] Elapsed[1.0]`;
+const session = (player: string, ...gear: Array<[string, string]>) =>
+  [`${at} [Notice] <AccountLoginCharacterStatus_Character> Character: geid 100000000001 - accountId 1 - name ${player} - state STATE_CURRENT`,
+    `${at} Loading GameModeRecord='SC_Default' with EGameModeId='SC_Default'`, ...gear.map(([c, p], i) => attach(c, p, i + 1)),
+    `${at} Loading GameModeRecord='SC_Frontend' with EGameModeId='SC_Frontend'`].join('\r\n') + '\r\n';
+
+test('gear from the older logs: the newest that names more than an undersuit, of this player only', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'logs-'));
+  const dir = path.join(root, 'logbackups');
+  fs.mkdirSync(dir);
+  const write = (name: string, text: string, day: number) => {
+    fs.writeFileSync(path.join(dir, name), text);
+    fs.utimesSync(path.join(dir, name), new Date(2026, 0, day), new Date(2026, 0, day));
+  };
+  const live = path.join(root, 'Game.log');
+  assert.equal(await wornFromBackups(path.join(root, 'none', 'Game.log'), null, String), null);
+  write('Game Build(1) 01.log', session('Test_Pilot', ['old_core', 'Armor_Torso']), 1);
+  write('Game Build(1) 02.log', session('Test_Pilot', ['new_core', 'Armor_Torso'], ['new_rifle', 'wep_stocked_2']), 2);
+  write('Game Build(1) 03.log', session('Test_Pilot', ['some_undersuit', 'Armor_Undersuit']), 3);
+  write('Game Build(1) 04.log', session('Somebody_Else', ['their_core', 'Armor_Torso']), 4);
+  write('PSOCacheGen Build(1).log', session('Test_Pilot', ['not_core', 'Armor_Torso']), 5);
+  const found = (await wornFromBackups(live, 'test_pilot', (c) => c.toUpperCase()))!;
+  assert.equal(found.at, new Date(2026, 0, 2).getTime());
+  assert.equal(found.kit.slots.core!.name, 'NEW_CORE');
+  assert.equal(found.kit.slots.primary1!.cls, 'new_rifle');
+  assert.equal(await wornFromBackups(live, 'Nobody_Here', String), null);
+  assert.equal((await wornFromBackups(live, null, String))!.kit.slots.core!.cls, 'their_core');
+});
+
+test('a log that names this player counts though it is older than the account change', () => {
+  const { worn, clock } = store();
+  worn.save('a', KIT, 500);
+  clock.now = 2000;
+  worn.save('b', KIT, 100, true);
+  assert.equal(worn.get('b')!.at, 100);
 });

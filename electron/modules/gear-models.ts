@@ -71,6 +71,8 @@ export function createGearModels(d: { base: string; dir: string; warn: (msg: str
         answers.set(cls, item);
         if (item) (await readKept())[cls] = item;
         else delete (await readKept())[cls]; // the server has no model for it any more
+        // asked once a run, so logged once: the list of gaps to fill
+        if (!item && cls !== BODY_CLASS) d.warn(`No gear model for ${cls}`);
       }
     }
     await write(keptPath, JSON.stringify(await readKept()));
