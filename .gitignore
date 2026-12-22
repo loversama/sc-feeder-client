@@ -138,6 +138,7 @@ test/gear/.out/
 test/bodycam/.out/
 test/settings-inputs/.out/
 test/telemetry-page/.out/
+test/cams/.out/
 scripts/telemetry-preview/.out/
 test/site-scope/.out/
 test/settings-store/.out/

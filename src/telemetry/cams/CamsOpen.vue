@@ -1,0 +1,162 @@
+<script setup lang="ts">
+/**
+ * One person or ship, opened from the wall: the cam large, and around it everything they share, as on our own Telemetry
+ * page. Columns of panels: a part nobody shares is simply not there and its neighbours take the room.
+ */
+import suit from './suit.webp';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import CamsPicture from './CamsPicture.vue';
+import CamsTrace from './CamsTrace.vue';
+import CamsPanel from './CamsPanel.vue';
+import TlRing from '../parts/TlRing.vue';
+import ShipScope from '../parts/ShipScope.vue';
+import CamsLead from './CamsLead.vue';
+import type { Cam } from './rules/cams';
+import { useWallClock } from './rules/clock';
+import { HEART } from './rules/icons';
+import type { Contract } from './rules/feed';
+import type { Spot } from './rules/places';
+import { WORD } from './rules/room';
+import type { Mate, Tile } from './rules/tiles';
+import { agoText, eventView, isNoiseEvent, lvlHull, lvlNeed, lvlTank, lvlVital, shieldFaceColor, type BoardEvent } from '../../../shared/telemetry/live-model';
+import type { Doing, Trend, Trip } from './rules/ship-trip';
+import { CALM } from './rules/doing';
+
+const props = withDefaults(defineProps<{ who: Mate; tile: Tile; cams: Map<string, Cam>; events: BoardEvent[]; effect?: boolean; back?: string; state?: Doing; trip?: Trip | null; trend?: Trend | null; spot?: Spot | null; contract?: Contract | null; figure?: string; gear?: string[]; injuries?: { limb: string; tier: number }[] }>(), { effect: false, back: 'Everybody', state: () => CALM, trip: null, trend: null, spot: null, contract: null, figure: '', gear: () => [], injuries: () => [] });
+const emit = defineEmits<{ close: []; mate: [id: string] }>();
+/** Ages in the list of events: once every few seconds is enough. */
+const now = ref(Date.now());
+const wallClock = useWallClock();
+let leave: (() => void) | undefined;
+onMounted(() => (leave = wallClock.look((t) => t - now.value > 4900 && (now.value = t))));
+onBeforeUnmount(() => leave?.());
+const icon = ref<SVGElement | null>(null);
+const row = computed(() => props.who.row);
+const ship = computed(() => props.tile.ship);
+const lost = computed(() => props.who.person.state === 'lost');
+/** Without a connection the last numbers are not now. */
+const known = computed(() => !!ship.value?.flight && !lost.value);
+const feed = computed(() => props.events.filter((e) => !isNoiseEvent(e)).slice(0, 20).map(eventView));
+const list = computed(() => (ship.value && !lost.value ? props.state.problems : []));
+const doing = computed(() => props.state.now);
+/** What the leading panel does not say already. */
+const flying = computed(() => (doing.value === 'damage' && ship.value ? ['Speed', 'Altitude', 'Climb'].flatMap((k) => ship.value!.readouts.find((r) => r.label === k) ?? []) : []));
+const tanks = computed(() => [['Hydrogen', ship.value?.h2], ['Quantum', ship.value?.qt], ['Boost', doing.value === 'fight' ? null : ship.value?.boost]].filter((t): t is [string, number] => t[1] != null));
+const rings = computed(() => (lost.value ? [] : [['Health', row.value.health, lvlVital(row.value.health)], ['Oxygen', row.value.oxygen, lvlVital(row.value.oxygen)], ['Water', row.value.thirst, lvlNeed(row.value.thirst)], ['Food', row.value.hunger, lvlNeed(row.value.hunger)]].filter((r) => r[1] !== null) as [string, number, any][]));
+const bpm = computed(() => props.who.person.bpm);
+const heart = computed(() => props.who.person.heart);
+const word = computed(() => WORD[props.who.person.state]);
+const air = computed(() => (lost.value ? [] : row.value.env));
+const seat = (m: Mate) => m.row.role || m.row.seat;
+/** No picture, as `CamsPicture` sees it: the rectangle is small and the telemetry gets the room. */
+const blind = computed(() => {
+  const k = props.cams.get(row.value.id)?.kind;
+  return !k || k === 'lost' || (lost.value && k !== 'live');
+});
+</script>
+
+<template>
+  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind }]" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
+    <div class="col a">
+      <div class="big" :class="{ named: back }">
+        <CamsPicture :id="row.id" :key="row.id" :cams="cams" :name="row.name" :state="who.person.state" :effect="effect" />
+        <button v-if="back" type="button" class="x" @click="emit('close')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>{{ back }}</button>
+      </div>
+      <CamsPanel v-if="ship" title="Crew" :tag="`${tile.mates.length} aboard`" class="crew" flush>
+        <button v-for="m in tile.mates" :key="m.row.id" type="button" class="mate" :class="{ on: m.row.id === row.id }" :aria-pressed="m.row.id === row.id" @click="emit('mate', m.row.id)">
+          <span class="pic"><CamsPicture :id="m.row.id" :cams="cams" :state="m.person.state" :effect="effect" small /></span>
+          <span class="who"><b>{{ m.row.name }}</b><small v-if="seat(m)">{{ seat(m) }}</small></span>
+          <em v-if="WORD[m.person.state]" :class="m.person.state">{{ WORD[m.person.state] }}</em>
+          <span v-if="m.person.bpm" class="hr" :class="m.person.heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ m.person.bpm }}</span>
+          <span v-if="m.row.health !== null && m.person.state !== 'lost'" class="hp"><small>Health</small><b :class="lvlVital(m.row.health)">{{ m.row.health }}%</b></span>
+          <span v-if="m.row.oxygen !== null && m.person.state !== 'lost'" class="hp"><small>Oxygen</small><b :class="lvlVital(m.row.oxygen)">{{ m.row.oxygen }}%</b></span>
+        </button>
+      </CamsPanel>
+      <CamsPanel v-if="contract" title="Contract"><p class="pl"><b>{{ contract.name }}</b><small>{{ contract.objective || contract.organization }}</small></p></CamsPanel>
+      <template v-if="blind && ship">
+        <CamsPanel v-if="spot" title="Place"><p class="pl"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p></CamsPanel>
+        <CamsPanel v-if="feed.length" class="grow feed" title="Last events" flush><div v-for="e in feed" :key="e.key" class="ev" :class="e.severity"><b>{{ e.tag }}</b><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></div></CamsPanel>
+      </template>
+    </div>
+
+    <template v-if="ship">
+      <div class="col b">
+        <CamsPanel class="grow vessel" :title="ship.name" :tag="ship.makerCode || ship.maker" :tone="ship.hull !== null && ship.hull < 30 ? 'bad' : 'acc'">
+          <div class="dial"><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></div>
+          <div class="hs"><span v-if="ship.hull !== null"><small>Hull</small><b :class="lvlHull(ship.hull)">{{ ship.hull }}<u>%</u></b></span><span v-if="ship.shields !== null"><small>Shields</small><b v-if="ship.shields" :style="{ color: shieldFaceColor(ship.shields) }">{{ ship.shields }}<u>%</u></b><b v-else :class="state.shields === 'down' ? 'bad' : 'off'">{{ state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : '0%' }}</b></span></div>
+        </CamsPanel>
+        <CamsPanel v-if="known && flying.length" title="Flight" class="low"><div class="tri"><span v-for="r in flying" :key="r.label"><small>{{ r.label }}</small><b>{{ r.value }}<u>{{ r.unit }}</u></b></span></div></CamsPanel>
+        <CamsPanel v-else-if="known || list.length" title="Ship status" class="low" :class="{ trouble: list.length }" :tone="list[0]?.level ?? 'acc'">
+          <div v-if="list.length" class="st"><b v-for="p in list.slice(0, 2)" :key="p.title" :class="p.level">{{ p.title }}</b></div>
+          <p v-else class="fine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Everything is working</p>
+        </CamsPanel>
+      </div>
+      <div v-if="known || trip" class="col c">
+        <CamsLead class="grow lead" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
+        <CamsPanel v-if="tanks.length && !(doing === 'landing' && ship.landed)" title="Fuel" class="low"><div class="tri"><span v-for="[k, p] in tanks" :key="k"><small>{{ k }}</small><b :class="lvlTank(p)">{{ p }}<u>%</u></b><i :class="lvlTank(p)"><s :style="{ width: `${p}%` }" /></i></span></div></CamsPanel>
+      </div>
+      <div v-if="!blind && (spot || feed.length)" class="col d">
+        <CamsPanel v-if="spot" title="Place"><p class="pl"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p></CamsPanel>
+        <CamsPanel v-if="feed.length" class="grow feed" title="Last events" flush><div v-for="e in feed" :key="e.key" class="ev" :class="e.severity"><b>{{ e.tag }}</b><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></div></CamsPanel>
+      </div>
+    </template>
+
+    <template v-else-if="bpm || rings.length || word">
+      <div class="col b">
+        <CamsPanel class="grow" :title="gear.length ? 'Gear' : row.name" :tag="word || (row.status === 'Unknown' ? '' : row.status)" :tone="word && !lost ? 'bad' : injuries.length ? 'warn' : 'acc'">
+          <div class="body" :class="who.person.state"><img :src="figure || suit" alt="" /><ul v-if="gear.length || injuries.length"><li v-for="i in injuries" :key="i.limb" class="inj"><b>{{ i.limb }}</b>Tier {{ i.tier }}</li><li v-for="g in gear" :key="g">{{ g }}</li></ul></div>
+        </CamsPanel>
+      </div>
+      <div class="col c">
+        <CamsPanel v-if="bpm || rings.length" title="Vitals" :tone="heart === 'bad' ? 'bad' : 'acc'">
+          <div v-if="bpm" class="beat" :class="heart"><p><svg ref="icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ bpm }}</p><div class="trace"><CamsTrace :bpm="bpm" :icon="icon" large /></div></div>
+          <div class="rg"><TlRing v-for="[k, p, l] in rings" :key="k" :label="k" :pct="p" :tone="l === 'ok' ? 'acc' : l" /></div>
+        </CamsPanel>
+        <CamsPanel v-if="spot || air.length" title="Surroundings"><p v-if="spot" class="pl line"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p><div v-if="air.length" class="env"><span v-for="e in air" :key="e.label"><small>{{ e.label }}</small><b :class="e.level">{{ e.value }}</b></span></div></CamsPanel>
+        <CamsPanel v-if="feed.length" class="grow feed" title="Last events" flush><div v-for="e in feed" :key="e.key" class="ev" :class="e.severity"><b>{{ e.tag }}</b><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></div></CamsPanel>
+      </div>
+    </template>
+  </section>
+</template>
+
+<style scoped>
+.open { --h: var(--tl-acc); position: relative; flex: 1; min-height: 0; display: flex; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
+.col { flex: 1 1 0; } .a { flex-grow: 1.35; } .blind .a { flex-grow: 1; } .blind .col > .big { flex: none; height: clamp(150px, 24cqh, 230px); } .is-ship .b { flex-grow: 1.3; } .is-ship .c { flex-grow: 1.05; } .is-ship .d { flex-grow: 0.72; } .is-foot .b { flex-grow: 1; } .is-foot .c { flex-grow: 1.1; }
+.col { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; } .col > * { flex: none; min-width: 0; } .col > .grow, .col > .big { flex: 1; min-height: 0; overflow: hidden; }
+/* Without a cam the picture stays small, so the last panel of that column takes what is left. */
+.blind .a > :last-child:not(.big) { flex-grow: 1; }
+.big { position: relative; display: grid; border: 1px solid var(--tl-line); }
+.x { position: absolute; z-index: 2; left: 8px; top: 8px; min-height: 44px; padding: 0 16px 0 10px; display: flex; align-items: center; gap: 6px; border: 0; background: rgba(5, 5, 7, 0.78); color: var(--tl-text); font: 700 14px Inter, 'Segoe UI', system-ui, sans-serif; cursor: pointer; } .x:hover { background: var(--tl-raise); } .x svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; } .x:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .named :deep(.name) { top: 58px; }
+small { color: var(--tl-dim); font-size: 12px; } .ok { color: var(--tl-acc-hi); } .warn { color: var(--tl-warn); } .bad { color: var(--tl-bad); }
+.mate { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; text-align: left; cursor: pointer; } .mate:last-child { border: 0; } .mate.on { background: var(--tl-raise); box-shadow: inset 3px 0 0 var(--tl-acc); } .mate:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .mate .pic { flex: none; width: 92px; height: 52px; margin-left: -14px; display: grid; } .who { flex: 1; min-width: 0; } .who b, .who small { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate em { font-style: normal; font-weight: 800; font-size: 12px; padding: 2px 7px; background: var(--tl-bad); color: #240404; } .mate em.lost { background: none; color: var(--tl-dim); }
+.hr { flex: none; min-width: 58px; font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 6px; color: var(--tl-acc-hi); } .hr svg { width: 14px; fill: currentColor; } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hp { flex: none; min-width: 48px; } .hp small, .hp b { display: block; line-height: 1.15; } .hp b { font-size: 15px; font-weight: 750; } .hp b.ok { color: inherit; }
+.pl { margin: 0; } .pl b { display: block; font-size: 17px; line-height: 1.25; } .pl small { font-size: 13px; } .line { display: flex; align-items: baseline; gap: 10px; } .line + .env { margin-top: 8px; }
+.dial { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; margin-bottom: 10px; } .dial > * { width: min(100cqw, 100cqh); } .b :deep(.void-panel-b), .c .grow :deep(.void-panel-b), .d .grow :deep(.void-panel-b) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hs { flex: none; display: flex; justify-content: space-evenly; } .hs b { font-size: clamp(24px, 1.9vw, 34px); font-weight: 750; line-height: 1.1; } b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 600; color: var(--tl-dim); }
+.col > .low { height: 104px; } .hs b.ok { color: inherit; } .hs b.off { color: var(--tl-dim); } .low :deep(.void-panel-b) { flex: 1; display: grid; align-content: center; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .tri small, .hs small { display: block; line-height: 1.2; } .tri b { font-size: 20px; font-weight: 750; line-height: 1.15; white-space: nowrap; } .tri b.ok { color: inherit; } .tri i { --c: var(--tl-acc); display: block; height: 6px; margin-top: 3px; background: var(--tl-line-soft); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); } .tri i.warn { --c: var(--tl-warn); } .tri i.bad { --c: var(--tl-bad); } .tri s { display: block; height: 100%; background: var(--c); }
+.st { display: grid; gap: 5px; } .st b { --c: var(--tl-warn); padding-left: 10px; border-left: 3px solid var(--c); font-size: 15px; line-height: 1.25; color: var(--tl-text); } .st .bad { --c: var(--tl-bad); } .fine { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tl-dim); } .fine svg { width: 16px; fill: none; stroke: var(--tl-acc-hi); stroke-width: 2; }
+.col > .feed { min-height: 116px; } .is-foot .c { overflow-y: auto; scrollbar-width: thin; } .feed :deep(.void-panel-b) { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .crew { container-type: inline-size; } @container (max-width: 400px) { .mate { gap: 10px; } .hp + .hp, .pic + .who + .hr + .hp { display: none; } .mate .pic { width: 72px; } } .ev { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--tl-line-soft); line-height: 1.35; } .ev b { color: var(--tl-acc-hi); font-weight: 650; } .ev.warn b { color: var(--tl-warn); } .ev.alert b { color: var(--tl-bad); } .ev.warn { color: inherit; } .ev time { color: var(--tl-dim); }
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(ellipse 70% 50% at 50% 40%, color-mix(in srgb, var(--tl-acc) 20%, transparent), transparent); } .body img { flex: 1; min-height: 0; width: 100%; object-fit: contain; } ul { flex: none; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 3px 14px; } li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-text); padding-left: 8px; border-left: 2px solid var(--tl-faint); } .inj { grid-column: 1 / -1; border-color: var(--tl-warn); color: var(--tl-warn); font-weight: 700; font-size: 14px; } .inj b { margin-right: 8px; color: var(--tl-text); }
+.beat { --trace-bg: var(--tl-panel); display: flex; align-items: center; gap: 14px; height: 58px; } .beat p { margin: 0; flex: none; display: flex; align-items: center; gap: 8px; font-size: 38px; font-weight: 800; line-height: 1; color: color-mix(in srgb, var(--h) 72%, #fff); } .beat svg { width: 18px; fill: var(--h); } .beat.warn { --h: var(--tl-warn); } .beat.bad { --h: var(--tl-bad); } .trace { position: relative; flex: 1; min-width: 0; height: 100%; contain: strict; }
+.rg { --p-acc: var(--tl-acc-hi); color: var(--tl-text); display: grid; grid-template-columns: repeat(4, minmax(0, 68px)); justify-content: space-between; max-width: 460px; gap: 8px; margin-top: 10px; } .env { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px 14px; } .env small, .env b { display: block; line-height: 1.25; } .env b { font-size: 15px; }
+@media (min-width: 768px) and (max-width: 1440px) { .d :deep(.hatch) { display: none; } .ev { grid-template-columns: minmax(0, 1fr) auto; } .ev b { display: none; } .ev.warn span { color: var(--tl-warn); } .ev.alert span { color: var(--tl-bad); } }
+/* On foot without a cam: the small rectangle sits above the figure and the telemetry has the rest. */
+@container focus (min-width: 1001px) {
+  .is-foot.blind { display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.5fr); }
+  .is-foot.blind .a { grid-area: 1 / 1; } .is-foot.blind .b { grid-area: 2 / 1; } .is-foot.blind .c { grid-area: 1 / 2 / span 2; }
+}
+@media (min-width: 768px) {
+  @container focus (max-width: 1000px) {
+    .col > .crew:last-child, .col > .feed:last-child { flex-grow: 1; } .is-foot .a { grid-column: 1 / -1; } .is-foot .big { aspect-ratio: 16 / 9; } .is-foot.blind .col > .big { aspect-ratio: auto; } .is-foot .c { overflow: visible; }
+    .open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
+    .col > *, .col > .grow, .col > .big { flex: none; } .big { aspect-ratio: 4 / 3; } .blind .col > .big { aspect-ratio: auto; height: 180px; }
+    .lead { height: 420px; } .dial { flex: none; height: 290px; } .body { flex: none; height: 420px; } .col > .feed { max-height: 380px; }
+  }
+}
+@media (max-width: 767px) {
+  .open { flex: none; flex-direction: column; } .col { display: contents; } .col > * { flex: none !important; }
+  .col > * { order: 5; } .lead { height: 400px; } .big { aspect-ratio: 16 / 9; }
+  .col > .big { order: 0; } .col > .trouble { order: 1; } .col > .crew { order: 2; } .col > .vessel { order: 3; } .col > .lead { order: 4; }
+  .dial { height: 270px; flex: none; container-type: inline-size; } .dial > * { width: min(100cqw, 270px); } .body { height: 340px; }
+}
+</style>
