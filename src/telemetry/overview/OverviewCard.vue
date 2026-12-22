@@ -17,6 +17,7 @@ import { CALM } from '../cams/rules/doing';
 import { newestText, type Note } from '../cams/rules/note';
 import OverviewGuns from './OverviewGuns.vue';
 import { gunsOf } from './rules';
+import { textWidth } from './text-width';
 import { etaText, type Doing, type Trip } from '../cams/rules/ship-trip';
 import type { Item } from './rules';
 import { agoText, lvlHull, lvlVital, shieldFaceColor } from '../../../shared/telemetry/live-model';
@@ -58,8 +59,9 @@ const bare = computed(() => camera.value && !ship.value && !vitals.value.length 
 /** Without a signal the header says how old what is shown is. */
 const tag = computed(() => {
   if (lost.value) return `No signal ${agoText(props.now, lead.value.row.live?.receivedAt ?? '')}`.trim();
-  // the fault is never cut: beside a long name it goes without the person's
-  const tight = ship.value && props.wide && props.item.title.length * 11 + props.item.tag.length * 8.5 + 90 > props.wide;
+  // the fault is never cut: where it doesn't fit beside the ship's name it goes without the person's. 67 = the header's
+  // padding, marker and gaps
+  const tight = ship.value && props.wide && textWidth(props.item.title, 11.5, 800, 0.2) + textWidth(props.item.tag, 10, 700, 0.16) + 67 > props.wide;
   return (tight && props.item.short) || props.item.tag;
 });
 </script>
@@ -160,6 +162,8 @@ p { margin: 0; } small { font-size: 10px; font-weight: 700; letter-spacing: 0.16
   .cam .pic { height: auto; align-self: center; aspect-ratio: 16 / 9; } .cam .vit { display: flex; }
   .pic .corner { width: 56px; height: 56px; right: 3px; bottom: 3px; } .pulse { --vm-size: 14px; --vm-font: 15px; }
 }
+/* a low card: the readings a little closer, so that one gun still fits */
+@container card (max-height: 359px) { .read.armed, .read.armed .vit { gap: 6px; } .body:has(.armed) { padding-block: 4px; } }
 @container card (max-width: 380px) { .mate { gap: 6px; } .o2 { display: none; } .art { flex-basis: 40%; } .body { gap: 10px; padding-inline: 10px; } }
 /* wide: the camera and the large ring side by side */
 @container card (min-width: 700px) and (min-height: 420px) {

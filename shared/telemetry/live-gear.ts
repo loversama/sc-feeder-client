@@ -20,6 +20,7 @@ export type LiveGear = {
   injuries?: Partial<Record<'head' | 'torso' | 'armL' | 'armR' | 'legL' | 'legR', 1 | 2 | 3>>;
 };
 
+const GUN = /_(pistol|rifle|smg|lmg|shotgun|sniper|launcher|crossbow)(_|$)/;
 const classOf = (cls: string): string | undefined => (CLASS.test(cls.toLowerCase()) ? cls.toLowerCase() : undefined);
 
 /** undefined: nothing is known, so nothing is sent. */
@@ -34,10 +35,13 @@ export function liveGear(kit: LiveKit): LiveGear | undefined {
 
   const held = kit.slots.hand;
   if (held === null) out.hand = null;
-  else if (held && !held.lost && kit.handFrom) {
+  else if (held && !held.lost) {
     // a drawn gun has left its place in the kit; it is listed there, with the hand pointing at it
-    const from = SLOTS.find((s) => s === kit.handFrom);
     const cls = classOf(held.cls);
+    // one picked up has no place it came from: a gun takes a free gun place, anything else is left out. With nothing
+    // else known about them, nothing is made up.
+    const free = cls && GUN.test(cls) && Object.keys(slots).length ? (cls.includes('_pistol') ? ['sidearm' as const] : (['primary1', 'primary2'] as const)).find((s) => !slots[s]) : undefined;
+    const from = kit.handFrom ? SLOTS.find((s) => s === kit.handFrom) : free;
     if (from && cls && !slots[from]) {
       slots[from] = cls;
       out.hand = from;

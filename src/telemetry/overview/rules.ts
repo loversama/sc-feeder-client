@@ -40,7 +40,9 @@ export function itemOf(tile: Tile, doing?: Doing): Item {
   const hurt = people.filter((x) => x.own.length).length;
   // where the header has no room for the name, a person's trouble is counted instead
   const person = ship && all.length ? people.find((p) => p.own.some((t) => all[0].word === `${p.m.row.name} ${t.word}`)) : undefined;
-  const short = person ? `1 ${all[0].word.slice(person.m.row.name.length + 1)}` : all[0]?.word;
+  // a reading stands alone ("Health 46%"), a state is counted ("1 Down")
+  const bare = person ? all[0].word.slice(person.m.row.name.length + 1) : '';
+  const short = !person ? all[0]?.word : /^(Health|O2) /.test(bare) ? bare : `1 ${bare}`;
   const state = !ship ? WORD[tile.state] : lost ? WORD.lost : '';
   const first = tile.mates[0].row;
   const trouble = lost || !all.length ? 0 : all[0].level;
@@ -100,3 +102,16 @@ export function gunsOf(gear: unknown): Array<{ cls: string; inHand: boolean }> {
   return inHand?.cls ? [{ cls: inHand.cls, inHand: true }, ...rest] : rest;
 }
 const GUN_SLOTS = ['primary1', 'primary2', 'sidearm'] as const;
+
+/**
+ * How many cards stand side by side. Of the counts that fit the width and need no more rows than the widest, the one
+ * with the fewest empty places; at a tie the wider one. Four or fewer stay two by two.
+ */
+export function cardColumns(cards: number, width: number): number {
+  const fits = width < 640 ? 1 : width < 1200 ? 2 : width < 1700 ? 3 : 4;
+  const most = Math.max(1, Math.min(fits, cards, cards < 5 ? 2 : 4));
+  const rows = Math.ceil(cards / most);
+  let best = most;
+  for (let c = most - 1; c > 1; c--) if (Math.ceil(cards / c) === rows && c * rows - cards < best * rows - cards) best = c;
+  return best;
+}
