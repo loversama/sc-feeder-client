@@ -25,8 +25,18 @@ let isInitialReadComplete = false; // Track if the initial full read is done
 // channel switch in the middle of a read can never mix the two logs.
 let watchPath = '';
 let watchChannel = '';
-/** Bumped on every (re)start; a read that started before it is discarded. */
+/** Bumped whenever reading starts over; a read that began before that changes nothing. */
 let generation = 0;
+/** The first bytes of the log being read: a new game's log carries another time, however long it already is. */
+let head = Buffer.alloc(0);
+const HEAD_BYTES = 96;
+
+function fromTheStart(): void {
+    generation++;
+    lastReadSize = 0;
+    isInitialReadComplete = false;
+    changes.stop();
+}
 /** The log being read, as the server knows it (this client + this log). Empty until the log is long enough to tell. */
 let uploadId = '';
 /** Chunks were lost while offline: stop moving the position, so the next start sends from before the gap. */
@@ -62,6 +72,7 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
 
     try {
         const fileExists = await fs.access(logPath).then(() => true).catch(() => false);
+        if (gen !== generation) return;
         if (!fileExists) {
             if (lastReadSize !== 0) { // Only log/reset if we were previously reading
                  logger.warn(MODULE_NAME, `File not found at ${logPath}. Resetting read position.`);
@@ -74,16 +85,20 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
 
         const stats = await fs.stat(logPath);
         const currentSize = stats.size;
+        const start = lastReadSize > 0 && currentSize !== lastReadSize ? await readHead(logPath) : null;
+        if (gen !== generation) return;
+        const replaced = currentSize < lastReadSize || (!!start && !start.subarray(0, head.length).equals(head));
         // Determine if this specific read operation is part of the initial file scan
         const isReadingInitialContent = lastReadSize === 0 && currentSize > 0;
 
-        if (currentSize > lastReadSize) {
+        if (currentSize > lastReadSize && !replaced) {
             logger.debug(MODULE_NAME, `Log file changed. Reading from ${lastReadSize} to ${currentSize}`);
             const stream = (await fs.open(logPath)).createReadStream({ start: lastReadSize, end: currentSize - 1 });
             const parts: Buffer[] = [];
             for await (const part of stream) parts.push(part as Buffer);
             const bytes = wholeLines(Buffer.concat(parts)); // a line still being written waits for the next read
             if (!bytes.length) return;
+            if (lastReadSize === 0) head = Buffer.from(bytes.subarray(0, HEAD_BYTES));
             const newContent = bytes.toString('utf8');
             const readTo = lastReadSize + bytes.length;
 
@@ -126,11 +141,12 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
                      // win?.webContents.send('log-status', `Log updated (+${newContent.length} bytes).`);
                 }
             }
+            if (gen !== generation) return; // started over while this was being parsed
             lastReadSize = readTo; // Update read position *after* successful read/parse
 
-        } else if (currentSize < lastReadSize) {
-            // File size decreased (truncated or replaced)
-            logger.warn(MODULE_NAME, 'Log file size decreased, resetting read position.');
+        } else if (replaced) {
+            // Truncated, or another log under the same name
+            logger.warn(MODULE_NAME, 'Log file was replaced, reading it from the start.');
             lastReadSize = 0;
             isInitialReadComplete = false; // Reset initial read flag
             win?.webContents.send('log-reset'); // Notify renderer to clear display
@@ -183,7 +199,13 @@ export async function startWatchingLogFile() {
     }
     if (!channelsReady()) await initChannels();
     await readChain; // let a read in flight finish before the position is reset
-    generation++;
+    // The old watcher goes first: nothing may ask for a read between the reset and the new log.
+    if (watcher) {
+        logger.info(MODULE_NAME, 'Closing previous watcher...');
+        await watcher.close();
+        watcher = null;
+    }
+    fromTheStart();
     watchPath = getCurrentLogPath();
     watchChannel = getActiveChannelName();
     const logPath = watchPath;
@@ -195,15 +217,6 @@ export async function startWatchingLogFile() {
     // End current session before starting new watch/read
     await endCurrentSession();
 
-    if (watcher) {
-        logger.info(MODULE_NAME, 'Closing previous watcher...');
-        await watcher.close();
-        watcher = null;
-    }
-    changes.stop();
-
-    lastReadSize = 0; // Reset read position
-    isInitialReadComplete = false; // Reset initial read flag
 
     // Start a new session *before* initial read
     startNewSession();
@@ -231,8 +244,7 @@ export async function startWatchingLogFile() {
     watcher.on('add', async (path) => {
         logger.info(MODULE_NAME, `Log file added: ${path}`);
         win?.webContents.send('log-status', `Log file created/found: ${path}. Reading content...`);
-        lastReadSize = 0; // Ensure we read from start
-        isInitialReadComplete = false;
+        fromTheStart();
         await _readNewLogContent(true); // Treat add event as part of initial scan
     });
 
@@ -265,9 +277,8 @@ export async function stopWatchingLogFile() {
         watcher = null;
         logger.info(MODULE_NAME, 'File watcher stopped.');
     }
-    changes.stop();
     // Also end the session when explicitly stopping the watcher
-    generation++;
+    fromTheStart();
     await endCurrentSession();
     lastReadSize = 0; // Reset size
     isInitialReadComplete = false;
@@ -285,8 +296,7 @@ export async function rescanLogFile() {
      }
 
      // 2. Reset state
-     lastReadSize = 0;
-     isInitialReadComplete = false;
+     fromTheStart();
 
      // 3. End current session and start a new one
      await endCurrentSession();
@@ -304,6 +314,7 @@ export async function rescanLogFile() {
              // A half-written last line is left for the next read.
              const bytes = wholeLines(await fs.readFile(logPath));
              const content = bytes.toString('utf8');
+             head = Buffer.from(bytes.subarray(0, HEAD_BYTES));
              if (content) {
                  noteLogBegin(logPath, watchChannel || getActiveChannelName());
                  noteLogChunk(content);

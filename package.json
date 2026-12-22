@@ -21,7 +21,7 @@
     "test:bodycam": "esbuild test/bodycam/bodycam.test.ts test/bodycam/bodycam-window.test.ts test/bodycam/bodycam-live.test.ts test/bodycam/game-detect.test.ts test/bodycam/capture-gate.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/bodycam/.out --out-extension:.js=.mjs && node --test test/bodycam/.out/bodycam.test.mjs test/bodycam/.out/bodycam-window.test.mjs test/bodycam/.out/bodycam-live.test.mjs test/bodycam/.out/game-detect.test.mjs test/bodycam/.out/capture-gate.test.mjs",
     "test:parser": "node test/parser/run.mjs",
     "test:page-api": "node test/page-api/run.mjs",
-    "test:log-pace": "esbuild test/log-pace/log-pace.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/log-pace/.out/log-pace.test.mjs --log-level=warning && node --test test/log-pace/.out/log-pace.test.mjs",
+    "test:log-pace": "node test/log-pace/run.mjs",
     "test:linux": "esbuild test/linux/linux.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/linux/.out/linux.test.mjs --log-level=warning && node --test test/linux/.out/linux.test.mjs",
     "test:login": "esbuild test/login/login.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/login/.out/login.test.mjs --log-level=warning && node --test test/login/.out/login.test.mjs",
     "test:preload": "electron test/preload/run.cjs --no-sandbox --disable-gpu",
