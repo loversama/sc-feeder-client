@@ -183,7 +183,6 @@ window.voidlogTelemetry = {
   popout: async () => true,
   popoutState: async () => ({ open: false, onTop: false }),
   setOnTop: async (on) => on,
-  accelerated: async () => q.get('gpu') === '1',
   onPopoutChanged: () => () => {},
 };
 (window as any).logMonitorApi = { invoke: async () => ({ ok: true }) };

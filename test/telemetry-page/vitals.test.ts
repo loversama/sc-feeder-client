@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { builtInLayout } from '../../src/telemetry/layout/views';
 import { SIZE_ORDER } from '../../src/telemetry/layout/grid';
 import { buildRow } from '../../shared/telemetry/live-model';
-import { BEAT, R_AT, beatRate, beatsFor, heartState, PIECE, panelTone, pieceLevel, pulseScale, tracePath, tracePieces, tracePoints, vitalList, yAt } from '../../shared/telemetry/vitals';
+import { heartState, panelTone, vitalList } from '../../shared/telemetry/vitals';
+import { BEAT, R_AT, GAP, TAIL, beatRate, beatsFor, coverGradient, pulseScale, tracePath, tracePoints, yAt } from '../../shared/telemetry/heart-trace';
 
 const NOW = Date.parse('2026-01-01T12:00:00Z');
 const row = (vitals: object, events: any[] = [], ageMs = 0) =>
@@ -20,26 +21,18 @@ test('one beat on screen per real beat', () => {
   assert.equal(heartState(row({ heart_rate: 900 })).bpm, 900);
 });
 
-test('the pieces join into the trace, spikes and all', () => {
+test('the head follows the line', () => {
   const p = tracePoints(4, 410, 90);
-  const pieces = tracePieces(p, 410);
-  assert.equal(pieces.length, Math.ceil(410 / PIECE));
-  const ends = pieces.map((d) => d.match(/-?[\d.]+ -?[\d.]+/g)!);
-  ends.forEach((e, i) => i && assert.equal(e[0], ends[i - 1].at(-1), `gap before piece ${i}`));
-  assert.ok(ends.at(-1)!.at(-1)!.startsWith('410.0 '));
-  // every corner of the beat is still there
-  const all = ends.flat();
-  for (const q of p) assert.ok(all.includes(`${q.x.toFixed(1)} ${q.y.toFixed(1)}`), `corner at ${q.x}`);
   assert.equal(yAt(p, p[5].x), p[5].y);
+  assert.equal(p.at(-1)!.x, 410);
 });
 
-test('a step changes only pieces near the head', () => {
-  const n = 60;
-  const at = (head: number) => Array.from({ length: n }, (_, i) => pieceLevel(i, head, n));
-  assert.deepEqual([at(30)[30], at(30)[26], at(30)[22], at(30)[18], at(30)[31], at(30)[33], at(30)[34]], [1, 2, 3, 4, 0, 0, 4]);
-  const before = at(30);
-  const changed = at(31).flatMap((l, i) => (l === before[i] ? [] : [i]));
-  assert.ok(Math.max(...changed) - Math.min(...changed) <= 15, `${changed}`);
+test('the cover: clear just behind the head, hidden just ahead, the tail round the end', () => {
+  const g = coverGradient('#000');
+  const hidden = (pct: number) => `color-mix(in srgb, #000 ${pct}%, transparent)`;
+  assert.ok(g.includes(`${hidden(0)} 0 50%, #000 0 calc(50% + ${GAP}px)`), g);
+  assert.ok(g.endsWith(`${hidden(0)} 0 100%)`), g);
+  assert.ok(g.startsWith(`linear-gradient(90deg, ${hidden(62)} 0 calc(50% - ${3 * TAIL}px), ${hidden(45)} 0`), g);
 });
 
 test('the heart icon beats in three steps', () => {
@@ -99,9 +92,9 @@ test('the trace: whole beats, the head on the line, the R spike highest', () => 
   assert.equal(p.length, BEAT.length * 4 + 1);
   assert.equal(p[0].x, 0);
   assert.equal(p.at(-1)!.x, 400);
-  assert.ok(p.every((q, i) => !i || q.at > p[i - 1].at), 'keyframe offsets rise');
+  assert.ok(p.every((q, i) => !i || q.x > p[i - 1].x));
   const top = p.filter((q) => q.y === Math.min(...p.map((r) => r.y)));
-  assert.deepEqual(top.map((q) => +(q.at * 4).toFixed(2)), [0, 1, 2, 3].map((b) => b + R_AT));
+  assert.deepEqual(top.map((q) => +(q.x / 100).toFixed(2)), [0, 1, 2, 3].map((b) => b + R_AT));
   assert.ok(p.every((q) => q.y >= 0 && q.y <= 100));
   assert.match(tracePath(p), /^M0\.0 70\.0L/);
   assert.deepEqual([80, 260, 520, 3000].map(beatsFor), [2, 3, 5, 7]);

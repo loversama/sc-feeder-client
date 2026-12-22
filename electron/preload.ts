@@ -764,7 +764,6 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   camWatch: (userId: string) => ipcRenderer.invoke('telemetry-page:cam-watch', String(userId)),
   camUnwatch: () => ipcRenderer.invoke('telemetry-page:cam-unwatch'),
   popout: () => ipcRenderer.invoke('telemetry-page:popout'),
-  accelerated: () => ipcRenderer.invoke('telemetry-page:accelerated'),
   popoutState: () => ipcRenderer.invoke('telemetry-page:popout-state'),
   setOnTop: (on: boolean) => ipcRenderer.invoke('telemetry-page:on-top', on === true),
   onPopoutChanged: (cb: (open: boolean) => void) => {
