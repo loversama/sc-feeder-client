@@ -3,7 +3,7 @@
  * Widgets read it with `useTelemetry()`; they never talk to IPC themselves.
  */
 import type { LiveKit } from '../../electron/modules/kit-store';
-import type { LiveShip } from '../../shared/telemetry/last-ship';
+import type { BoardLastShip, LiveShip } from '../../shared/telemetry/last-ship';
 import type { GearBody } from '../../shared/telemetry/gear-set';
 import type { GearSource } from './figure/weapon-shot';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
@@ -85,6 +85,10 @@ export type TelemetryCtx = {
   openWiki: (page: string) => void;
   openPerson: (p: TelemetryPerson | null, follow?: boolean) => void;
   followPerson: Ref<boolean>;
+  /** The same for another player on foot: what their board says, or what this page saw them get out of. */
+  theirLastShip: ComputedRef<(BoardLastShip & { live: boolean }) | null>;
+  /** Where another player is, when their board says (they share it); null on your own page. */
+  theirPlace: ComputedRef<{ id: string; name: string } | null>;
   lastShipLive: Ref<LiveShip | null>;
   watchLastShip: (on: boolean) => void;
   /** Someone can see the page right now. Anything that asks the server waits for it. */
@@ -229,6 +233,26 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     personTrend.value = [...personTrend.value.slice(-299), [Math.round(now.value / 1000), r.ship?.speed ?? null, r.ship?.hull ?? null, r.ship?.shields ?? null, r.health, r.heartRate || null, r.ship?.altitude ?? null]];
   };
 
+  // What this page itself saw them aboard, until the server says more: theirs only, gone with the person.
+  const seenShip = shallowRef<BoardLastShip | null>(null);
+  watch(person, () => (seenShip.value = null));
+  watch(personFrame, (f) => {
+    if (!f?.ok) return;
+    const s = buildRow(f.live, { now: now.value, events: [] }).ship;
+    if (s) seenShip.value = { shipKey: '', name: s.name, className: s.className, hull: s.hull, shields: s.shields, faces: s.faces, leftAt: now.value, lost: false, place: null };
+  });
+  const theirLastShip = computed(() => {
+    const f = personFrame.value;
+    if (!person.value || !f?.ok || buildRow(f.live, { now: now.value, events: [] }).ship) return null;
+    return f.lastShip ?? (seenShip.value ? { ...seenShip.value, live: false } : null);
+  });
+
+  const theirPlace = computed(() => {
+    const f = personFrame.value;
+    const place = person.value && f?.ok ? (f.live as { position?: { place?: { id?: unknown; name?: unknown } | null } }).position?.place : null;
+    return place && typeof place.id === 'string' && typeof place.name === 'string' ? { id: place.id, name: place.name } : null;
+  });
+
   // --- only while someone is looking ---------------------------------------------------------------
   const shown = ref(document.visibilityState === 'visible');
   const onVisible = () => (shown.value = document.visibilityState === 'visible');
@@ -328,7 +352,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   onBeforeUnmount(() => offCrew.forEach((f) => f?.()));
   watch(person, () => (opened.value = null));
 
-  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, kit, wornAt, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
+  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, kit, wornAt, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, theirPlace, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }

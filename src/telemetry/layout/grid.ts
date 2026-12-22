@@ -9,11 +9,11 @@ export type SizeClass = 'narrow' | 'small' | 'medium' | 'large' | 'ultra' | 'tal
 /** `from`: smallest width (px) of the class; `tall` and `tower` are the portrait shapes. `minRow`: rows never get lower than this. */
 export const SIZES: Record<SizeClass, { from: number; cols: number; minRow: number; label: string }> = {
   narrow: { from: 0, cols: 12, minRow: 27, label: 'Narrow' },
-  small: { from: 640, cols: 24, minRow: 26, label: 'Small' },
+  small: { from: 640, cols: 24, minRow: 22, label: 'Small' },
   medium: { from: 1100, cols: 24, minRow: 23, label: 'Medium' },
   large: { from: 1900, cols: 32, minRow: 25, label: 'Large' },
   ultra: { from: 2600, cols: 48, minRow: 25, label: 'Ultrawide' },
-  tall: { from: 600, cols: 24, minRow: 26, label: 'Portrait' },
+  tall: { from: 600, cols: 24, minRow: 22, label: 'Portrait' },
   tower: { from: 900, cols: 24, minRow: 26, label: 'Tall portrait' },
 };
 export const SIZE_ORDER = Object.keys(SIZES) as SizeClass[];

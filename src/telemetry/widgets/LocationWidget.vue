@@ -7,7 +7,7 @@ import NeedsOwnGame from '../parts/NeedsOwnGame.vue';
 import { placeText } from './local-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { local } = useTelemetry();
+const { local, theirPlace } = useTelemetry();
 const where = computed(() => local.value?.where ?? null);
 const place = computed(() => (where.value ? placeText(where.value) : null));
 const crime = computed(() => local.value?.crime ?? 0);
@@ -26,6 +26,9 @@ const crime = computed(() => local.value?.crime ?? 0);
         <div><span class="tl-k">CrimeStat</span><b class="tl-v v-fact" :class="crime >= 3 ? 'bad' : crime ? 'warn' : ''">{{ crime || 'Clean' }}</b></div>
       </div>
     </div>
+    <div v-else-if="theirPlace" class="lw">
+      <div class="here"><b class="tl-v v-cell"><PlaceName :id="theirPlace.id" :name="theirPlace.name" /></b></div>
+    </div>
     <NeedsOwnGame v-else text="Location not known" />
   </TlPanel>
 </template>
@@ -38,7 +41,9 @@ const crime = computed(() => local.value?.crime ?? 0);
 .facts > div { display: flex; flex-direction: column; gap: 2px; }
 .facts .tl-v { overflow: hidden; text-overflow: ellipsis; }
 @container w (min-width: 600px) { .lw { flex-direction: row; align-items: flex-start; } .here { flex: 1; } .facts { flex: 0 1 380px; } }
-@container w (max-height: 100px) and (max-width: 599px) { .lw { gap: 6px; } .here .tl-v { -webkit-line-clamp: 1; } .here .tl-k { display: none; } }
+/* low: the place beside its cells */
+@container w (min-width: 400px) and (max-height: 130px) { .lw { flex-direction: row; align-items: center; } .here { flex: 1; } .here .tl-k { white-space: normal; letter-spacing: 0.08em; } .facts { flex: 0 1 auto; grid-template-columns: repeat(3, auto); } .facts .tl-k { letter-spacing: 0.08em; } .facts > div { padding: 5px 9px; } }
+@container w (max-height: 100px) and (max-width: 399px) { .lw { gap: 6px; } .here .tl-v { -webkit-line-clamp: 1; } .here .tl-k { display: none; } }
 @container w (max-width: 340px) { .facts { grid-template-columns: repeat(3, auto); } .facts .tl-k { letter-spacing: 0; } .facts > div { padding-inline: 8px; } }
 @container w (max-width: 250px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .facts > div:nth-child(2) { display: none; } }
 </style>
