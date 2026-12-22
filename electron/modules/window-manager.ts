@@ -9,7 +9,7 @@ import { KillEvent } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 import { attachTitlebarToWindow } from "custom-electron-titlebar/main"; // Import for custom title bar
 import { isSite, openInBrowser, pageMayHaveSignIn, signInAllowedFor } from './site-guard';
-import { noteShowing, trackWindow } from './window-places';
+import { keepMinimumSize, noteShowing, trackWindow } from './window-places';
 import { SETTINGS_MIN, settingsDefaultBounds } from '../../shared/settings-window';
 import { webContentsViewAuth } from './webcontents-view-auth'; // Import WebContentsView authentication
 import * as AuthManager from './auth-manager'; // Import AuthManager
@@ -1679,12 +1679,12 @@ export function createWebContentWindow(section?: 'telemetry' | 'profile' | 'lead
         show: false, // Don't show until ready
         icon: getIconPath() || undefined,
         minWidth: 420, // Set reasonable minimum dimensions
-        minHeight: 480,
+        minHeight: 600,
         backgroundColor: '#1a1a1a' // Match other windows if desired
     };
 
     webContentWindow = new BrowserWindow(webContentWindowOptions);
-    const showMain = trackWindow(webContentWindow, 'main', { min: { width: 420, height: 480 }, oldBounds: store.get('webContentWindowBounds') });
+    const showMain = trackWindow(webContentWindow, 'main', { min: { width: 420, height: 600 }, oldBounds: store.get('webContentWindowBounds') });
 
     // Force DevTools open for web content window in development
     setupDevToolsSecurity(webContentWindow, 'web content window');
@@ -2035,6 +2035,7 @@ export function createLoginWindow(): BrowserWindow | null {
   logger.debug(MODULE_NAME, 'Login window created, attaching custom titlebar...');
   
   try {
+    keepMinimumSize(loginWindow, { width: 400, height: 500 });
     attachTitlebarToWindow(loginWindow);
     logger.debug(MODULE_NAME, 'Custom titlebar attached successfully');
   } catch (error) {
