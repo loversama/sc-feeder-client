@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { shieldFaceColor } from '../../shared/telemetry/live-model';
 import { test } from 'node:test';
-import { rowCount, SIZE_ORDER, SIZES } from '../../src/telemetry/layout/grid';
+import { rowCount, rowHeight, SIZE_ORDER, SIZES } from '../../src/telemetry/layout/grid';
 import { footLayout, type FootKnown } from '../../src/telemetry/layout/on-foot';
 import { gearRows, injuryRows, kitKnown, TIER_COLOURS } from '../../src/telemetry/widgets/gear-format';
 
@@ -71,6 +71,34 @@ test("on foot: of somebody who shares little, the timeline stands under the vita
     assert.equal(items.timeline.x, items.footvitals.x, size);
     assert.ok(items.footvitals.h <= 10, `${size}: the vitals are not stretched`);
   }
+});
+
+test('on foot: before the gear is known the trends keep their height and no column is left to one short panel', () => {
+  for (const size of ['medium', 'large', 'ultra'] as const)
+    for (const k of EVERY) {
+      if (k.gear || !k.trends) continue;
+      const items = footLayout(size, k);
+      const where = `${size} ${JSON.stringify(k)}`;
+      const trends = items.find((i) => i.id === 'foottrends')!;
+      // without a last ship they stand in its place, where what else is missing can fall to them
+      if (k.lastship) assert.ok(trends.h <= 6, `${where}: trends ${trends.h}`);
+      assert.ok(new Set(items.map((i) => i.x)).size <= 2, `${where}: two columns at most`);
+    }
+});
+
+/**
+ * What Surroundings and Status need at the least: header, borders and one line of cells (label beside value in the
+ * lowest rows). Every size class at its lowest rows, and the four window sizes (height of the grid).
+ */
+test('on foot: every panel is at least as high as it needs, with and without gear and surroundings', () => {
+  const NEEDS: Record<string, number> = { footvitals: 90, environment: 52, status: 52, location: 52, contract: 52, lastship: 52, timeline: 52, foottrends: 52, gear: 52, figure: 52 };
+  const windows = [['medium', 840], ['small', 485], ['small', 1065], ['large', 915]] as const;
+  for (const [size, height] of [...SIZE_ORDER.map((s) => [s, 0] as const), ...windows])
+    for (const k of EVERY) {
+      const items = footLayout(size, k);
+      const row = rowHeight(rowCount(items), height, 8, SIZES[size].minRow);
+      for (const i of items) assert.ok(i.h * row + (i.h - 1) * 8 >= NEEDS[i.id], `${size}@${height} ${JSON.stringify(k)}: ${i.id}`);
+    }
 });
 
 test('on foot: in a narrow window what you wear comes first', () => {
