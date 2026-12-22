@@ -3,7 +3,7 @@
 import { computed, ref, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import WeaponShot from '../figure/WeaponShot.vue';
-import { gearRows, injuryRows, PICTURED, TIER_COLOURS } from './gear-format';
+import { gearRows, injuryRows, PICTURED, TIER_COLOURS, TIER_NOTE } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
 const { kit, now, wikiPaths, openWiki } = useTelemetry();
@@ -52,7 +52,7 @@ function open(cls?: string): void {
         <h4 class="tl-k">Injuries</h4>
         <dl>
           <div v-for="i in hurt" :key="i.part" :style="{ '--tier': TIER_COLOURS[i.tier] }">
-            <dt class="tl-k tier">Tier {{ i.tier }}</dt>
+            <dt class="tl-k tier" :title="TIER_NOTE">Tier {{ i.tier }}</dt>
             <dd><span>{{ i.name }}</span><small>{{ i.when }}</small></dd>
           </div>
         </dl>

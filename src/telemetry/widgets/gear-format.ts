@@ -33,6 +33,8 @@ export const kitKnown = (kit: KitView | null | undefined): boolean => !!kit && K
 export const PART_NAMES: Record<BodyPart, string> = { head: 'Head', torso: 'Torso', armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' };
 export const TIER_COLOURS: Record<InjuryTier, string> = { 1: 'var(--tl-bad)', 2: '#fb923c', 3: 'var(--tl-warn)' };
 
+/** Hover text of a tier: the game counts them backwards, which nobody would guess. */
+export const TIER_NOTE = 'Tier 1 is the most serious';
 export type InjuryRow = { part: BodyPart; name: string; tier: InjuryTier; when: string };
 
 /** Worst first. Only what was reported: a part without a report is not listed, and nothing is called healthy. */

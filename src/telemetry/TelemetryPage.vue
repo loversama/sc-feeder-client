@@ -28,9 +28,10 @@ watch(() => props.openPlayer, (p) => openPerson(p), { immediate: true });
 const PIN = props.standalone ? 'telemetry.view.window' : 'telemetry.view';
 const saved = localStorage.getItem(PIN);
 const pinned = ref<ViewId | 'auto'>(saved && saved in VIEWS ? (saved as ViewId) : 'auto');
-const roster = (v: ViewId | 'auto') => v === 'org' || v === 'party';
+/** Org, Party, Cams: pages about everybody, which one opened person replaces until Back. */
+const roster = (v: ViewId | 'auto') => v !== 'auto' && PEOPLE_VIEWS.has(v);
 const pin = (v: ViewId | 'auto') => {
-  // The Org or Party tab again, with someone opened from it: back to the list.
+  // The Org, Party or Cams tab again, with someone opened: back to it.
   if (person.value && roster(v)) openPerson(null);
   pinned.value = v;
   localStorage.setItem(PIN, v);
@@ -47,7 +48,7 @@ watch([wanted, state], ([v, s]) => {
     auto.value = v;
   } else settle = setTimeout(() => (auto.value = v), 600);
 });
-// Someone opened from the Org list shows the instruments that fit them; the tab stays, and brings the list back.
+// Someone opened while such a tab is pinned shows the instruments that fit them; the tab stays, and Back returns to it.
 const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && (roster(pinned.value) || t.followPerson.value)) ? auto.value : pinned.value));
 // Your own On foot page, once the log has named your gear.
 const footKit = computed(() => view.value === 'foot' && own.value && kitKnown(t.kit.value));
