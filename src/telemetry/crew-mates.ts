@@ -14,9 +14,11 @@ export type Mate = {
   image: string | null;
   /** How old that picture is, when it is not fresh. */
   age: string;
+  /** When it was taken; null = not known. */
+  at: number | null;
   canLive: boolean;
   /** What happened to them lately, newest first. */
-  events: { at: string; text: string }[];
+  events: { at: string; text: string; tag?: string }[];
   /** Your own card: there is no picture of yourself to show, so it has no camera box. */
   self: boolean;
   /** Opens their telemetry; null for your own. */
@@ -37,6 +39,7 @@ export function useCrewMates() {
       return {
         id, name, row: r, person, image, events: happened, self: own.value && id === SELF,
         seat: r.seat || r.role,
+        at: c && image ? c.listedAt - c.ageMs : null,
         age: old > OLD_MS ? (old < 60_000 ? `${Math.round(old / 1000)} s ago` : `${Math.round(old / 60_000)} min ago`) : '',
         canLive: !!c?.canLive && r.condition !== 'dead',
       };

@@ -16,7 +16,7 @@ const crime = computed(() => local.value?.crime ?? 0);
 <template>
   <TlPanel title="Location" :tag="where?.armistice ? 'Armistice' : ''">
     <div v-if="where && place" class="lw">
-      <div class="here">
+      <div class="here" :class="{ long: place.here.length > 16 }">
         <span v-if="place.trail.length" class="tl-k trail"><template v-for="(t, i) in place.trail" :key="t"><span :class="{ wider: i < place.trail.length - 1 }">{{ t }}{{ i < place.trail.length - 1 ? ' / ' : '' }}</span></template></span>
         <b class="tl-v v-cell"><PlaceName :id="place.id" :name="place.here" /></b>
       </div>
@@ -27,7 +27,7 @@ const crime = computed(() => local.value?.crime ?? 0);
       </div>
     </div>
     <div v-else-if="personPlace" class="lw">
-      <div class="here"><b class="tl-v v-cell"><template v-if="personPlace.near">near </template><PlaceName :id="personPlace.id" :name="personPlace.name" /></b></div>
+      <div class="here" :class="{ long: personPlace.name.length > 16 }"><b class="tl-v v-cell"><template v-if="personPlace.near">near </template><PlaceName :id="personPlace.id" :name="personPlace.name" /></b></div>
     </div>
     <NeedsOwnGame v-else text="Location not known" />
   </TlPanel>
@@ -54,6 +54,12 @@ const crime = computed(() => local.value?.crime ?? 0);
 }
 /* a large box: the place large at the top, the cells stay at the bottom */
 @container w (min-width: 600px) and (min-height: 150px) { .here .tl-v { font-size: 28px; } }
+/* a high box: the name stands in the middle of the room above the cells */
+@container w (min-height: 180px) {
+  .here { flex: 1; min-height: 0; justify-content: center; }
+  .here .tl-v { font-size: 34px; line-height: 1.12; }
+  .here.long .tl-v { font-size: 24px; }
+}
 /* one of the two is dropped before either is cut */
 @container w (max-width: 559px) and (max-height: 130px) { .trail .wider { display: none; } }
 @container w (max-height: 100px) and (max-width: 399px) { .lw { gap: 6px; } .here .tl-v { -webkit-line-clamp: 1; } .trail { display: none; } }

@@ -181,7 +181,7 @@ const jump = computed(() => {
         <div v-for="c in cells" :key="c.key" :data-cell="c.key"><dt class="tl-k">{{ c.name }}</dt><dd class="tl-v" :class="{ unknown: c.value === '—' }">{{ c.value }}<small v-if="c.unit">{{ c.unit }}</small></dd></div>
       </dl>
     </div>
-    <div v-else key="none" class="none"><p class="tl-empty">No ship</p></div>
+    <div v-else key="none" class="none"><p class="tl-empty">{{ ship ? 'No flight readings in this seat' : 'No ship' }}</p></div>
     </Transition>
   </TlPanel>
 </template>
@@ -233,6 +233,7 @@ dl, dd { margin: 0; }
 .hero .bg { position: absolute; top: 0; bottom: 0; left: min(55%, calc(var(--big) * 2.7)); margin: auto 0; width: calc(100% - min(55%, calc(var(--big) * 2.7))); height: 100%; max-height: 260px; opacity: 0.6; }
 .heroes.split { --big: clamp(34px, min(24cqh, 11cqw), 72px); }
 .heroes.two .tl-v { font-size: clamp(34px, min(24cqh, 11cqw), 72px); }
+.heroes.split .hero .bg { width: calc(100% - min(55%, calc(var(--big) * 2.7)) - 16px); }
 .hero .bg :deep(.area) { display: none; }
 /* one size in every state: switching never moves or resizes the speed */
 .hero .tl-v { font-size: var(--big); line-height: 1; letter-spacing: -0.02em; }
@@ -300,7 +301,7 @@ dl, dd { margin: 0; }
 /* low: the graph goes first, then things get tighter, and at last the panel scrolls; no reading goes */
 @container w (max-height: 229px) {
   .fw { gap: 6px; overflow-y: auto; scrollbar-width: thin; }
-  .hero .bg { display: none; }
+  .sub + .heroes .bg { top: 0; height: 100%; }
   .bars { row-gap: 1px; }
   .cells > div { padding-block: 2px; }
   .cells dd { font-size: 14px; }
@@ -310,6 +311,20 @@ dl, dd { margin: 0; }
   .fw:not(.jump) .hero { justify-content: center; padding-top: 0; }
   .hero .tl-v { font-size: clamp(22px, 8cqw, 40px); }
   .modes > * { padding-block: 2px; }
+}
+@container w (max-height: 159px) { .hero .bg { display: none; } }
+@container w (max-height: 229px) and (max-width: 419px) { .hero .bg { display: none; } }
+/* upright: the number on top, the graph under it over the whole width */
+@container w (orientation: portrait) {
+  .fw:not(.jump) .hero { justify-content: flex-start; padding-top: 14px; }
+  .fw:not(.jump) .hero .bg, .fw:not(.jump) .sub + .heroes .bg { position: relative; order: 1; flex: 1 1 0; left: 0; width: 100%; height: auto; min-height: 0; max-height: none; margin: 12px 0 8px; }
+}
+/* a high box: a jump's numbers and its course are one group in the middle, the cells stay at the bottom */
+@container w (min-height: 330px) {
+  .fw.jump { gap: 0; }
+  .jump .heroes { flex: 0 0 auto; margin-top: auto; }
+  .jump .course { margin: 24px 0 auto; }
+  .jump .course:first-child { margin-top: auto; }
 }
 /* low and wide: a jump's four readings in one row, the line under them */
 @container w (max-height: 169px) and (min-width: 480px) {

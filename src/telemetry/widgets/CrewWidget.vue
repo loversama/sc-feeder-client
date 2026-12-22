@@ -20,7 +20,7 @@ onBeforeUnmount(watchCams());
 const mates = useCrewMates();
 const n = computed(() => mates.value.length);
 
-/** From five people two columns. Rows are 132 at most, 92 at least; more than fit scroll, the last one seen whole. */
+/** From five people two columns. Rows are 132 at most (92 when alone), 62 at least; more than fit scroll, the last one seen whole. */
 const list = ref<HTMLElement | null>(null);
 const box = ref({ w: 0, h: 0 });
 let watcher: ResizeObserver | undefined;
@@ -35,8 +35,8 @@ const rowHeight = computed(() => {
   const rows = two.value ? Math.ceil(n.value / 2) : n.value;
   const h = box.value.h;
   if (!h) return 92;
-  const fit = Math.max(1, Math.floor(h / 92));
-  return rows <= fit ? Math.min(132, h / rows) : h / fit;
+  const fit = Math.max(1, Math.floor(h / 61));
+  return rows <= fit ? Math.min(n.value === 1 ? 92 : 132, h / rows) : h / fit;
 });
 
 /** Seats of this ship nobody we know of sits in: by name where they have a place, the others counted. */
@@ -86,6 +86,8 @@ const main = (m: Mate) => [
       </button>
       </div>
 
+      <p v-if="n === 1 && !free.length && box.h - rowHeight >= 30" class="tl-empty lone" data-test="crew-alone">Nobody else shares from this ship</p>
+
       <div v-if="free.length" class="seats" data-test="crew-seats">
         <h4 class="tl-k">Other seats</h4>
         <ul :class="{ many: free.length > 4 }"><li v-for="f in free" :key="f.key">{{ f.name }}<template v-if="f.count > 1"> × {{ f.count }}</template></li></ul>
@@ -100,8 +102,9 @@ const main = (m: Mate) => [
 .crew { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 ul, h4 { margin: 0; padding: 0; }
 
-.scroll { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--tl-line) transparent; }
-.people { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--row); align-content: start; column-gap: 8px; }
+.scroll { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--tl-line) transparent; display: flex; flex-direction: column; }
+.lone { flex: 1 0 auto; margin: 0; display: grid; place-items: center; text-align: center; }
+.people { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--row); align-content: start; column-gap: 8px; }
 .people.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
 .mate { container: mate / size; min-width: 0; min-height: 0; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--tl-line-soft); box-shadow: inset 2px 0 0 transparent; cursor: pointer; }
@@ -127,7 +130,18 @@ ul, h4 { margin: 0; padding: 0; }
 @container mate (max-width: 399px) { .pic { width: 92px; } }
 @container mate (max-width: 299px) { .pic { display: none; } }
 
+/* low rows: smaller all round, the seat on the name's line and shortened there */
+@container mate (max-height: 91px) {
+  .in { padding-block: 5px; }
+  .pic { width: 88px; }
+  .body { gap: 4px; }
+  .who { flex-wrap: nowrap; }
+  .who b { flex: 0 1 auto; }
+  .who small { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+}
+
 /* the other seats: names only */
+.seats { flex: none; }
 .seats { margin-top: 10px; }
 .seats ul { list-style: none; margin-top: 4px; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 14px; }
 .seats ul.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
