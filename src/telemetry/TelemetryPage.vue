@@ -13,6 +13,7 @@ import { isPortrait, pageScale, type SizeClass } from './layout/grid';
 import { placeText } from './widgets/local-format';
 import { kitKnown } from './widgets/gear-format';
 import { footLayout } from './layout/on-foot';
+import CrewOpen from './parts/CrewOpen.vue';
 import WidgetGrid from './parts/WidgetGrid.vue';
 import StandbyPanel from './parts/StandbyPanel.vue';
 import DownBanner from './parts/DownBanner.vue';
@@ -50,6 +51,8 @@ watch([wanted, state], ([v, s]) => {
 });
 // Someone opened while such a tab is pinned shows the instruments that fit them; the tab stays, and Back returns to it.
 const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && (roster(pinned.value) || t.followPerson.value)) ? auto.value : pinned.value));
+// another page leaves the full view
+watch(view, () => (t.opened.value = null));
 // The On foot page with a figure: your own once the log has named your gear, another player's when they share theirs.
 const footKit = computed(() => view.value === 'foot' && kitKnown(t.kit.value));
 // Your own also stands without telemetry: the log is enough for the gear, and with the game closed it shows what you wore last.
@@ -178,7 +181,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
     <div class="mid">
       <nav class="rail" role="tablist" aria-label="Views">
-        <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="pinned === b.key" :class="{ on: pinned === b.key, now: pinned === 'auto' && b.key === view && state === 'live' }" :title="b.key === 'auto' && !own ? 'Follows what they are doing' : b.hint" @click="pin(b.key)">
+        <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="pinned === b.key" :class="{ on: pinned === b.key, now: pinned === 'auto' && b.key === view && state === 'live' }" :title="b.key === 'auto' && !own ? 'Follows what they are doing' : b.hint" @click="(t.opened.value = null), pin(b.key)">
           <svg class="tl-ic" viewBox="0 0 24 24"><path :d="IC[b.icon]" /></svg><span>{{ b.label }}</span>
         </button>
       </nav>
@@ -186,7 +189,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
         <!-- Org, party and body cams are about other players: they show without your own game running. -->
         <template v-if="state === 'live' || PEOPLE_VIEWS.has(view) || footFromLog">
           <DownBanner v-if="state === 'live' && row.condition !== 'ok'" />
-          <WidgetGrid :layout="layout" :empty="empty" />
+          <CrewOpen v-if="t.opened.value" />
+          <WidgetGrid v-else :layout="layout" :empty="empty" />
         </template>
         <StandbyPanel v-else />
       </main>

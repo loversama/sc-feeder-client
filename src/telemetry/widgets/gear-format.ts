@@ -1,5 +1,6 @@
 /** The words of the On foot page. */
 import type { BodyPart, Injuries, InjuryTier } from '../../../shared/telemetry/injuries';
+import { shieldFaceColor } from '../../../shared/telemetry/live-model';
 import { KIT_SLOTS, type KitSlot, type KitView } from '../../../shared/telemetry/kit';
 
 export const SLOT_NAMES: Record<KitSlot, string> = {
@@ -31,7 +32,8 @@ export function gearRows(kit: KitView): GearRow[] {
 export const kitKnown = (kit: KitView | null | undefined): boolean => !!kit && KIT_SLOTS.some((s) => kit.slots[s]);
 
 export const PART_NAMES: Record<BodyPart, string> = { head: 'Head', torso: 'Torso', armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' };
-export const TIER_COLOURS: Record<InjuryTier, string> = { 1: 'var(--tl-bad)', 2: '#fb923c', 3: 'var(--tl-warn)' };
+/** The colours of a shield side that is low, lower and gone: amber, orange, red. */
+export const TIER_COLOURS: Record<InjuryTier, string> = { 1: shieldFaceColor(0), 2: shieldFaceColor(30), 3: shieldFaceColor(50) };
 
 /** Hover text of a tier: the game counts them backwards, which nobody would guess. */
 export const TIER_NOTE = 'Tier 1 is the most serious';

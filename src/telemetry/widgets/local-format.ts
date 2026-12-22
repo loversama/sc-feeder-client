@@ -25,18 +25,22 @@ export const lightText = (v: number | null) => (v === null || v <= 0 ? '—' : `
 /** What a trip is doing in plain words: a title, a hint, the right end of the line, and it all in one sentence. */
 export function tripText(t: Trip, spool: number, calibration: number): { title: string; short: string; hint: string; to: string; spoken: string } {
   const goal = t.target?.name ?? '';
-  const say = (title: string, hint = '', to = goal, short = title) => ({ title, short, hint, to, spoken: [title, hint].filter(Boolean).join('. ') });
+  // Only known as near a place: "near" takes the place of "to" and "at".
+  const near = !!t.near && !!goal;
+  const place = near ? `near ${goal}` : goal;
+  const heading = near ? `Near ${goal}` : `To ${goal}`;
+  const say = (title: string, hint = '', to = place, short = title) => ({ title, short, hint, to, spoken: [title, hint].filter(Boolean).join('. ') });
   switch (t.stage) {
     case 'travelling': {
       const way = t.progress !== null ? `${Math.round(t.progress * 100)} percent of the way` : 'already under way';
-      return { ...say(goal ? `To ${goal}` : 'Quantum travel', '', goal || 'Quantum travel'), spoken: `${goal ? `To ${goal}` : 'Quantum travel'}, ${way}, ${etaText(t.eta)} left` };
+      return { ...say(goal ? heading : 'Quantum travel', '', place || 'Quantum travel'), spoken: `${goal ? heading : 'Quantum travel'}, ${way}, ${etaText(t.eta)} left` };
     }
     case 'arrived':
-      return say(goal ? `Arrived at ${goal}` : 'Arrived', '', goal, 'Arrived');
+      return say(goal ? `Arrived ${near ? 'near' : 'at'} ${goal}` : 'Arrived', '', place, 'Arrived');
     case 'interrupted':
-      return say('Jump interrupted', t.distance ? `${farText(t.distance).join(' ')} short of ${goal || 'the destination'}` : '');
+      return say('Jump interrupted', t.distance ? `${farText(t.distance).join(' ')} short of ${place || 'the destination'}` : '');
     case 'aligning':
-      return say(goal ? `Lining up with ${goal}` : 'Lining up', '', goal, 'Lining up');
+      return say(goal ? `Lining up ${near ? 'near' : 'with'} ${goal}` : 'Lining up', '', place, 'Lining up');
     case 'cooldown':
       return say('Cooling down', 'Ready again in a moment', '');
     case 'ready':

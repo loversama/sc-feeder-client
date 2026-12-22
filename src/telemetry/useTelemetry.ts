@@ -11,6 +11,8 @@ import { buildRow, type BoardEvent, type Row, type Ship } from '../../shared/tel
 import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
 import type { LastWorn, LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
 
+import type { CrewMate } from '../../shared/telemetry/crew';
+import type { CamLive, CamWall } from '../../shared/telemetry/bodycam-types';
 export const SELF = 'self';
 /** Somebody in the ship on this page. `seat` is the game's id of their seat, '' when they are in none. */
 export type Aboard = { id: string; name: string; seat: string; self?: boolean; level: '' | 'warn' | 'bad' };
@@ -40,6 +42,17 @@ export type TelemetryCtx = {
   aboard: ComputedRef<Aboard[]>;
   /** The one of them under the mouse: their row and their seat light up together. */
   hovered: Ref<string | null>;
+  /** The others in your ship who share with you; empty on somebody else's page. */
+  crew: Ref<CrewMate[]>;
+  /** Body cams and the live view of one, for the crew. */
+  camWall: Ref<CamWall | null>;
+  camLive: Ref<CamLive | null>;
+  /** Ask while a panel is on show; call what comes back when it goes. */
+  watchCrew(): () => void;
+  watchCams(): () => void;
+  watchCamLive(userId: string | null): void;
+  /** Whose full view is open over the page (SELF or a user id); null = the page. */
+  opened: Ref<string | null>;
   events: ComputedRef<BoardEvent[]>;
   trend: Ref<TrendSample[]>;
   /** 5.0.205 fields; null on another player's page. */
@@ -281,10 +294,41 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const situation = shallowRef<SituationState | null>(null);
   watch([ship, now], () => (situation.value = ship.value ? stepSituation(situation.value, { at: performance.now(), ship: ship.value, trip: local.value?.trip?.stage ?? null }) : null), { immediate: true });
 
-  const aboard = computed((): Aboard[] => (ship.value ? [{ id: person.value?.userId ?? SELF, name: own.value ? 'You' : row.value.name, seat: row.value.seatId, self: own.value, level: row.value.condition === 'ok' ? '' : 'bad' }] : []));
+  const aboard = computed((): Aboard[] => {
+    if (!ship.value) return [];
+    const one = (id: string, name: string, r: Row, self: boolean): Aboard => ({ id, name, seat: r.seatId, self, level: r.condition === 'ok' ? '' : 'bad' });
+    return [one(person.value?.userId ?? SELF, own.value ? 'You' : row.value.name, row.value, own.value), ...(own.value ? crew.value.map((m) => one(m.id, m.name, m.row, false)) : [])];
+  });
   const hovered = ref<string | null>(null);
 
-  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, events, trend, local, kit, wornAt, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
+  // Who shares your ship, and their cameras: asked only while a panel wants them, on your own page, in a ship.
+  const crew = shallowRef<CrewMate[]>([]);
+  const camWall = shallowRef<CamWall | null>(null);
+  const camLive = shallowRef<CamLive | null>(null);
+  const opened = ref<string | null>(null);
+  const wanted = (ask: ((on: boolean) => void) | undefined, clear: () => void) => {
+    const n = ref(0);
+    watch(() => n.value > 0 && looking.value && own.value && !!ship.value, (on) => {
+      ask?.(on);
+      if (!on) clear();
+    });
+    return () => {
+      n.value++;
+      let done = false;
+      return () => void (done || ((done = true), n.value--));
+    };
+  };
+  const watchCrew = wanted(api?.crew && ((on) => api.crew!(on)), () => (crew.value = []));
+  const watchCams = wanted(api?.cams && ((on) => api.cams!(on)), () => (camWall.value = null));
+  const watchCamLive = (userId: string | null) => {
+    camLive.value = null;
+    void (userId ? api?.camWatch?.(userId) : api?.camUnwatch?.());
+  };
+  const offCrew = [api?.onCrew?.((c) => (crew.value = c)), api?.onCams?.((w) => (camWall.value = w)), api?.onCamLive?.((l) => (camLive.value = l))];
+  onBeforeUnmount(() => offCrew.forEach((f) => f?.()));
+  watch(person, () => (opened.value = null));
+
+  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, kit, wornAt, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }

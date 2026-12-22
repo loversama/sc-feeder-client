@@ -89,6 +89,7 @@ g.window = {
   ),
 };
 
+const { sharedSnapshot } = await import('../telemetry/shared-frame');
 const { default: TelemetryPage } = await import('../../src/telemetry/TelemetryPage.vue');
 const person = { userId: 'them', username: 'Test_Ava', org: 'TESTORG', ship: '', receivedAt: at };
 const ship = { state: { class_name: 'AEGS_Gladius', name: 'AEGS_Gladius', health: 0.9, shields: { level: 1, faces: [1] } } };
@@ -223,4 +224,20 @@ test('a figure that could not be drawn is tried again', async (t) => {
   } finally {
     p.done();
   }
+});
+
+test('numbers from somebody else\'s row are never shown with all their decimals', async () => {
+  // the recorded session, with the tail a float has on the wire on everything that is not a whole number
+  const long = (x: any): any =>
+    typeof x === 'number' ? (Number.isInteger(x) ? x : x + 0.000207946777344) : Array.isArray(x) ? x.map(long) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, long(v)])) : x;
+  const snapshot = long(sharedSnapshot());
+  snapshot.actor.vitals.heart_rate = 62.552207946777344;
+  const answer = { ok: true, person, live: { userId: 'them', username: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: new Date().toISOString(), snapshot }, events: [] };
+  const seen: string[] = [];
+  for (const view of VIEWS) {
+    const text = await page(view, true, answer);
+    assert.doesNotMatch(text, /\d\.\d{3,}/, view);
+    seen.push(text);
+  }
+  assert.match(seen.join(' '), /63 bpm/);
 });

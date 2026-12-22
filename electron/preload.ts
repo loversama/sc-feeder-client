@@ -769,6 +769,13 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
     ipcRenderer.on('telemetry-page:lastship', l);
     return () => ipcRenderer.removeListener('telemetry-page:lastship', l);
   },
+  /** Who shares your ship; asked only while the page shows the ship or the crew. */
+  crew: (on: boolean) => ipcRenderer.send('telemetry-page:crew', on === true),
+  onCrew: (cb: (c: import('../shared/telemetry/crew').CrewMate[]) => void) => {
+    const l = (_e: IpcRendererEvent, c: import('../shared/telemetry/crew').CrewMate[]) => cb(c);
+    ipcRenderer.on('telemetry-page:crew', l);
+    return () => ipcRenderer.removeListener('telemetry-page:crew', l);
+  },
   roster: (kind: 'org' | 'party' | null, tag: string) => ipcRenderer.send('telemetry-page:roster', kind, String(tag ?? '')),
   onRoster: (cb: (r: unknown) => void) => {
     const l = (_e: IpcRendererEvent, r: unknown) => cb(r);
