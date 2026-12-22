@@ -1,4 +1,5 @@
 import type { KitView } from '../../shared/telemetry/kit';
+import type { GearSet } from '../../shared/telemetry/gear-set';
 import type { PersonFrame, TelemetryPageFrame, TelemetryPerson } from '../../shared/telemetry/page-types';
 
 /** `window.voidlogTelemetry` (electron/preload.ts). */
@@ -7,6 +8,9 @@ export interface VoidlogTelemetryApi {
   /** The player's own gear, from this PC's Game.log. `onKit` follows it; ask once with `kit` first. */
   kit(): Promise<KitView>;
   onKit(cb: (kit: KitView) => void): () => void;
+  /** The figure's models for these item classes (main fetches and keeps them), then one of their files. */
+  gear(classes: string[]): Promise<GearSet>;
+  gearFile(name: string): Promise<Uint8Array | null>;
   subscribe(visible: boolean): void;
   unsubscribe(): void;
   onFrame(cb: (f: TelemetryPageFrame) => void): () => void;

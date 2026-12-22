@@ -710,6 +710,8 @@ contextBridge.exposeInMainWorld('voidlogMainView', {
 contextBridge.exposeInMainWorld('voidlogTelemetry', {
   get: () => ipcRenderer.invoke('telemetry-page:get'),
   kit: () => ipcRenderer.invoke('telemetry-page:kit'),
+  gear: (classes: string[]) => ipcRenderer.invoke('telemetry-page:gear', classes),
+  gearFile: (name: string) => ipcRenderer.invoke('telemetry-page:gear-file', name),
   onKit: (cb: (k: unknown) => void) => {
     const l = (_e: IpcRendererEvent, k: unknown) => cb(k);
     ipcRenderer.on('telemetry-page:kit-changed', l);

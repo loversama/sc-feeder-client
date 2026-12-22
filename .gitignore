@@ -132,6 +132,7 @@ build/
 test/telemetry/.out/
 test/overlay/.out/
 test/places/.out/
+test/gear/.out/
 
 # bodycam test build output
 test/bodycam/.out/
