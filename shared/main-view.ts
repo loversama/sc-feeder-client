@@ -71,6 +71,9 @@ export function sectionOfUrl(url: string): WebSection | null {
 /** The pages the Telemetry page may open besides gear: your party, and one org's overlay layout. */
 export const isPeoplePage = (p: unknown): p is string => typeof p === 'string' && (p === '/party' || /^\/orgs\/[A-Za-z0-9_-]{1,32}\?tab=overlay$/.test(p));
 
+/** The pages an event's details may open. */
+export const isEventPage = (p: unknown): p is string => typeof p === 'string' && /^\/(ship|weapon|armour|npc|mission|blueprint)\/[A-Za-z0-9_.%-]{1,120}$/.test(p) && !p.includes('..');
+
 /** Only a path on our own site may be opened in the view. */
 export function safeSitePath(p: unknown): string | null {
   if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || p.includes('\\') || p.length > 500) return null;

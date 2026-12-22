@@ -22,8 +22,11 @@ export type DetailPerson = {
   enlisted?: string;
   record?: string;
   ship?: string;
+  /** Website pages of this NPC and of the ship they flew. */
+  page?: string;
+  shipPage?: string;
 };
-export type DetailFact = { label: string; value: string; places?: PlaceRef[] };
+export type DetailFact = { label: string; value: string; places?: PlaceRef[]; to?: string };
 export type DetailSection = { title: string; facts: DetailFact[] };
 export type EventDetails = {
   label: string;
@@ -36,7 +39,28 @@ export type EventDetails = {
   people: DetailPerson[];
   sections: DetailSection[];
 };
-export type DetailOptions = { me?: string | null; name: (id: string) => string; isNpc: (id: string) => boolean };
+export type DetailOptions = {
+  me?: string | null;
+  name: (id: string) => string;
+  isNpc: (id: string) => boolean;
+  /** The website page of a ship or item class, or of an NPC name; nothing = plain text. */
+  page?: (kind: 'ship' | 'npc' | 'item', id: string) => string | undefined;
+};
+
+/** What to ask pages for: the ships, the item and the NPCs this event names. */
+export function eventAsks(e: KillEvent, o: Pick<DetailOptions, 'name' | 'isNpc'>): { kind: 'ship' | 'npc' | 'item'; id: string }[] {
+  const x = e as KillEvent & Record<string, any>;
+  const ids = (kind: 'ship' | 'item', ...v: unknown[]) => v.filter(known).map((id) => ({ kind, id }));
+  return [
+    ...ids('ship', e.vehicleType, x.attackerShip),
+    ...ids('item', e.weapon, e.eventData?.item),
+    ...[...e.killers, ...e.victims].filter((id) => known(id) && o.isNpc(id)).map((id) => ({ kind: 'npc' as const, id: o.name(id) })),
+  ];
+}
+const linked = (label: string, value: unknown, to: string | undefined): DetailFact[] => fact(label, value).map((f) => (to ? { ...f, to } : f));
+/** Mission and blueprint pages by the ids the data carries, in the website's addresses. */
+const missionPage = (id: unknown) => (typeof id === 'string' && /^[\w-]{1,80}$/.test(id) ? `/mission/${id}` : undefined);
+const blueprintPage = (key: unknown) => (typeof key === 'string' && /^[\w.-]{1,120}$/.test(key) ? `/blueprint/${key}` : undefined);
 
 const KIND_LABEL: Record<FeedKind, string> = {
   purchase: 'Money', place: 'Arrival', zone: 'Zone', jurisdiction: 'Jurisdiction', quantum: 'Quantum travel', contract: 'Contract', objective: 'Objective', party: 'Party', voice: 'Voice',
@@ -85,7 +109,8 @@ function combat(e: KillEvent, o: DetailOptions): Body {
       profile: !npc && /^[A-Za-z0-9_-]{3,60}$/.test(id) && !/_\d{6,}$/.test(id) ? `https://robertsspaceindustries.com/citizens/${id}` : undefined,
       avatar: found('PfpUrl'), org: found('Org'), orgSid: found('OrgSid'), enlisted: found('Enlisted'), record: found('RsiRecord'),
       ...(Array.isArray(affiliated) && affiliated.filter(known).length ? { affiliated: affiliated.filter(known) as string[] } : {}),
-      ...(side === 'attacker' && first && known(x.attackerShip) ? { ship: o.name(x.attackerShip) } : {}),
+      ...(npc && o.page?.('npc', o.name(id)) ? { page: o.page('npc', o.name(id)) } : {}),
+      ...(side === 'attacker' && first && known(x.attackerShip) ? { ship: o.name(x.attackerShip), ...(o.page?.('ship', x.attackerShip) ? { shipPage: o.page('ship', x.attackerShip) } : {}) } : {}),
     };
   };
   const victimRole = lost ? 'Owner' : shipId ? 'Pilot' : killers.length ? 'Killed' : 'Died';
@@ -109,7 +134,11 @@ function combat(e: KillEvent, o: DetailOptions): Body {
 
   const weapon = known(e.weapon) && e.weapon !== 'Collision' && e.weapon !== e.deathType ? o.name(e.weapon) : undefined;
   const cause = known(e.damageType) && e.damageType !== e.weapon ? spaced(e.damageType) : lost && known(e.weapon) ? spaced(e.weapon) : undefined;
-  const facts = [...fact('Ship', ship), ...fact('Cause', cause), ...fact('Weapon', lost && weapon === e.deathType ? undefined : cause === spaced(e.weapon ?? '') ? undefined : weapon)];
+  const facts = [
+    ...linked('Ship', ship, shipId ? o.page?.('ship', shipId) : undefined),
+    ...linked('Cause', cause, e.weapon && cause === spaced(e.weapon) ? o.page?.('item', e.weapon) : undefined),
+    ...linked('Weapon', lost && weapon === e.deathType ? undefined : cause === spaced(e.weapon ?? '') ? undefined : weapon, e.weapon ? o.page?.('item', e.weapon) : undefined),
+  ];
   const description = known(e.eventDescription) && e.eventDescription !== title ? e.eventDescription : undefined;
   return { label: deathLabel(e.deathType), tone: 'bad', title, lead: description, people, sections: facts.length ? [{ title: 'What happened', facts }] : [] };
 }
@@ -129,6 +158,10 @@ function activity(e: KillEvent, o: DetailOptions): Body {
       ...fact('Kind', e.missionCategory && capital(spaced(String(e.missionCategory)))),
       ...fact('Took', formatDuration(e.missionDuration)),
     ];
+    const d = e as KillEvent & Record<string, any>;
+    const link = x.missionLink ?? d.data?.missionLink;
+    const to = missionPage(link?.canonicalId ?? link?.id ?? e.contractDefinitionId);
+    if (to) facts.unshift({ label: 'Mission', value: e.missionName || link?.title || 'Mission page', to });
   } else if (e.eventType === 'quantum_travel') {
     section = 'Trip';
     facts = [
@@ -137,9 +170,19 @@ function activity(e: KillEvent, o: DetailOptions): Body {
       ...fact('Trip time', formatDuration(x.durationSec ?? x.tripDurationSec)),
       ...fact('Fuel', typeof (x.fuel ?? x.fuelEstimate) === 'number' ? Math.round(x.fuel ?? x.fuelEstimate).toLocaleString('en-US') : undefined),
     ];
+  } else if (e.eventType === 'reward_earned') {
+    section = 'Reward';
+    const d = e as KillEvent & Record<string, any>;
+    const from = x.likelyFrom ?? d.data?.likelyFrom;
+    facts = [
+      ...linked(x.kind === 'blueprint' ? 'Blueprint' : 'Reward', x.reward ?? x.name, x.kind === 'blueprint' ? blueprintPage(x.blueprintKey ?? d.data?.blueprintKey) : undefined),
+      // the server's guess, said as one
+      ...(from?.inferred === true ? linked('Likely from', from.title ?? from.missionName ?? from.name, missionPage(from.canonicalId ?? from.id)) : []),
+    ];
   } else if (row.kind === 'purchase') {
     section = 'Purchase';
-    facts = [...fact('Amount', typeof x.price === 'number' ? formatMoney(x.price, typeof x.currency === 'string' ? x.currency : undefined) : row.amount), ...fact('Quantity', typeof x.quantity === 'number' ? String(x.quantity) : undefined)];
+    const item = typeof x.item === 'string' ? o.page?.('item', x.item) : undefined;
+    facts = [...(item ? linked('Item', x.itemName ?? o.name(x.item), item) : []), ...fact('Amount', typeof x.price === 'number' ? formatMoney(x.price, typeof x.currency === 'string' ? x.currency : undefined) : row.amount), ...fact('Quantity', typeof x.quantity === 'number' ? String(x.quantity) : undefined)];
   }
   if (row.by) facts.unshift({ label: 'Player', value: row.by });
   // The row's own second line says what the facts below say: only without them.
