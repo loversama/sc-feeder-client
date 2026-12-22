@@ -150,8 +150,10 @@ const jump = computed(() => {
           <b class="tl-v">{{ speed[0] }}<small>{{ speed[1] }}</small></b>
         </div>
         <div class="hero ground" data-cell="ground" :aria-hidden="!split">
-          <span class="tl-k">Above ground</span>
-          <b class="tl-v">{{ height[0] }}<small>{{ height[1] }}</small></b>
+          <template v-if="split">
+            <span class="tl-k">Above ground</span>
+            <b class="tl-v">{{ height[0] }}<small>{{ height[1] }}</small></b>
+          </template>
         </div>
       </div>
       <div v-if="charging && quantum" class="bars drive">
