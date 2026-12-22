@@ -18,7 +18,7 @@ const tag = computed(() => (ship.value?.gimbalsLocked == null ? (ship.value?.pre
 
 <template>
   <TlPanel title="Weapons" :tag="tag">
-    <div v-if="known" class="ww" :class="{ few }">
+    <div v-if="known" class="ww" :class="{ few, many: guns.length >= 4 }">
       <ul class="guns">
         <li v-for="g in guns" :key="`${g.name}/${g.state}`" :class="g.state">
           <b class="tl-v">{{ g.count }}<small>×</small></b><span class="name" :title="g.name">{{ g.name }}</span><em class="tl-state">{{ g.text }}</em>
@@ -31,7 +31,7 @@ const tag = computed(() => (ship.value?.gimbalsLocked == null ? (ship.value?.pre
         </div>
       </dl>
     </div>
-    <div v-else class="none"><p class="tl-empty">{{ ship ? 'No weapons reported' : 'No ship' }}</p></div>
+    <div v-else class="none"><p class="tl-empty">{{ ship ? 'No weapons' : 'No ship' }}</p></div>
   </TlPanel>
 </template>
 
@@ -61,6 +61,15 @@ li.off em { color: var(--tl-faint); }
   .cms dd { font-size: 15px; }
   .few li b { font-size: 21px; }
 }
+/* wide and low: the guns left, the countermeasures as upright cells at their right */
+@container w (min-width: 560px) and (min-height: 100px) and (max-height: 240px) {
+  .ww { flex-direction: row; }
+  .guns { min-width: 0; }
+  .cms { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 92px; }
+  .cms > div { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 11px; }
+}
+/* four kinds or more: two columns, then they scroll */
+@container w (min-width: 420px) { .many .guns { grid-template-columns: repeat(2, minmax(0, 1fr)); } .many li b { font-size: 19px; } }
 /* narrow: the name needs the room */
 @container w (max-width: 299px) {
   li { gap: 7px; padding: 0 7px; }

@@ -46,17 +46,17 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 <template>
   <TlPanel title="Vitals" :tag="own ? '' : row.name" :tone="row.condition !== 'ok' ? 'bad' : 'acc'">
     <div class="vw">
-      <div v-for="g in gauges" :key="g.key" class="c" :class="g.key">
-        <span class="tl-k"><svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="IC[g.icon]" /></svg>{{ g.label }}</span>
+      <div v-for="g in gauges" :key="g.key" class="c" :class="g.key" :title="g.label">
+        <span class="tl-k"><svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="IC[g.icon]" /></svg><span class="word">{{ g.label }}</span></span>
         <b class="tl-v v-row" :class="g.level">{{ g.pct === null ? '—' : `${g.pct}%` }}</b><TlBar :pct="g.pct" :tone="g.level" />
       </div>
-      <div class="c heart">
-        <span class="tl-k"><svg ref="icon" class="tl-ic ht" :class="heart.level" viewBox="0 0 24 24" aria-hidden="true"><path :d="IC.heart" /></svg>Heart<span class="long"> rate</span></span>
+      <div class="c heart" title="Heart rate">
+        <span class="tl-k"><svg ref="icon" class="tl-ic ht" :class="heart.level" viewBox="0 0 24 24" aria-hidden="true"><path :d="IC.heart" /></svg><span class="word">Heart<span class="long"> rate</span></span></span>
         <b class="tl-v v-row" :class="heart.level">{{ heart.bpm ?? '—' }}<small v-if="heart.bpm !== null">bpm</small></b>
         <span class="graph"><TlSpark :points="beats" :min="40" :max="120" /></span>
       </div>
-      <div class="c temp">
-        <span class="tl-k"><svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="IC.thermo" /></svg><span class="long">Body </span>temp</span>
+      <div class="c temp" title="Body temperature">
+        <span class="tl-k"><svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="IC.thermo" /></svg><span class="word"><span class="long">Body </span>temp</span></span>
         <b class="tl-v v-row" :class="lvlTemp(row.bodyTemp)">{{ row.bodyTemp ? row.bodyTemp.toFixed(1) : '—' }}<small v-if="row.bodyTemp">°C</small></b>
       </div>
     </div>
@@ -78,7 +78,7 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 .ht.bad { color: var(--tl-bad); }
 .ht.na { color: var(--tl-faint); fill: none; }
 .graph { height: clamp(7px, 12cqh, 24px); min-width: 0; }
-@container w (max-width: 359px) {
+@container w (max-width: 399px) {
   .vw { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 4px 12px; }
   .long { display: none; }
   .c .tl-k { letter-spacing: 0.04em; gap: 3px; }
@@ -86,8 +86,12 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 /* the short words where a third of the width has no room for the long ones */
 @container w (max-width: 639px) { .long { display: none; } .c .tl-k { letter-spacing: 0.08em; } }
 @container w (max-width: 419px) { .c .tl-k { letter-spacing: 0.02em; gap: 3px; } .c { column-gap: 3px; } .vw { column-gap: 10px; } }
+/* no room for the word: the icon alone, the word on hover */
+@container w (max-width: 279px) { .c .word { display: none; } }
 /* very low: a label, its value and nothing under them */
-@container w (max-height: 66px) { .c .tl-bar, .graph { display: none; } }
+@container w (max-height: 66px) and (max-width: 899px) { .c .tl-bar, .graph { display: none; } }
+/* three rows in a low box: thinner bars, tighter lines */
+@container w (max-width: 399px) and (max-height: 99px) { .vw { row-gap: 2px; } .c { row-gap: 1px; line-height: 1.1; } .c .tl-bar { height: 3px; } .graph { height: 5px; } }
 /* one strip */
 @container w (min-width: 900px) {
   .vw { display: flex; align-items: center; gap: 26px; }
@@ -95,7 +99,7 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
   .c { flex: 1; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto; align-items: center; gap: 10px; }
   .c .tl-bar { grid-column: 2; grid-row: 1; }
   .c b { grid-column: 3; grid-row: 1; }
-  .heart { flex: none; grid-template-columns: auto auto 130px; }
+  .heart { order: 5; flex: none; grid-template-columns: auto auto 130px; }
   .heart b { grid-column: 2; }
   .graph { grid-column: 3; grid-row: 1; height: 24px; }
   .temp { flex: none; grid-template-columns: auto auto; }

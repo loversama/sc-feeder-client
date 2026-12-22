@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Ship systems (DESIGN-0332 section 4): the ten warning lights, always in the same places; with room below them the
- * power of each system, and with more room gear, lights and doors. Without power readings it is the Warning lights.
+ * power of each system. Gear, lights and doors are always there; where the list has no room, all power is one cell. Without power readings it is the Warning lights.
  * The header names the worst lit lamp and counts the others.
  */
 import { computed } from 'vue';
@@ -15,6 +15,13 @@ const head = computed(() => headline(lamps.value, situation.value?.problems ?? [
 const tone = computed(() => (head.value?.level === 'bad' ? 'bad' : head.value?.level === 'warn' ? 'warn' : 'acc'));
 const power = computed(() => (ship.value?.power.length ? systemRows(ship.value) : []));
 const cabin = computed(() => cabinRows(ship.value));
+/** All item power in one cell, where the list has no room. What is off is named on hover. */
+const summary = computed(() => {
+  const off = power.value.filter((r) => r.on === false);
+  if (off.length) return { value: `${off.length} off`, title: `Off: ${off.map((r) => r.name).join(', ')}`, level: 'warn' };
+  const known = power.value.some((r) => r.on);
+  return { value: known ? 'All on' : '—', title: known ? 'Every system that reports is on' : 'Not reported', level: '' };
+});
 </script>
 
 <template>
@@ -32,12 +39,10 @@ const cabin = computed(() => cabinRows(ship.value));
           <li v-for="r in power" :key="r.key" class="tl-st" :class="{ off: r.on !== true }" :data-system="r.key"><i /><span>{{ r.name }}</span><em>{{ r.on === null ? '—' : r.on ? 'On' : 'Off' }}</em></li>
         </ul>
       </section>
-      <section v-if="power.length" class="cabin" aria-label="Ship">
-        <h4 class="tl-sub">Ship</h4>
-        <dl class="tl-cells">
-          <div v-for="c in cabin" :key="c.key" :data-cabin="c.key"><dt class="tl-k">{{ c.name }}</dt><dd class="tl-v v-fact">{{ c.value }}</dd></div>
-        </dl>
-      </section>
+      <dl v-if="power.length" class="cabin tl-cells">
+        <div class="sum" :title="summary.title" data-cabin="power"><dt class="tl-k">Power</dt><dd class="tl-v" :class="summary.level">{{ summary.value }}</dd></div>
+        <div v-for="c in cabin" :key="c.key" :class="c.key" :title="`${c.name}: ${c.value}`" :data-cabin="c.key"><dt class="tl-k">{{ c.name }}</dt><dd class="tl-v">{{ c.value }}</dd></div>
+      </dl>
     </div>
     <div v-else class="none"><p class="tl-empty">No ship</p></div>
   </TlPanel>
@@ -49,8 +54,8 @@ const cabin = computed(() => cabinRows(ship.value));
 @container p (min-width: 236px) and (max-width: 299px) { .said :deep(header h3) { display: none; } }
 .sys { height: 100%; display: flex; flex-direction: column; gap: var(--tl-block); min-height: 0; }
 ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
-.items, .cabin { display: none; flex-direction: column; gap: 8px; min-height: 0; }
-/* five by two: they fill a low box; alone they grow to 66 px and no further */
+.items { display: none; flex: 1; flex-direction: column; gap: 8px; min-height: 0; }
+/* five by two */
 .lamps { flex: 1; min-height: 0; max-height: 136px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .lamp { container: lamp / size; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--tl-line-soft); color: var(--tl-faint); }
 .id { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1.1; }
@@ -63,23 +68,38 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 .lamp.bad { color: var(--tl-on-bad); background: var(--tl-bad); border-color: var(--tl-bad); }
 /* not known looks different from off */
 .lamp.unknown { border-style: dashed; border-color: var(--tl-line); }
-/* Eight blinks, then steady: an endless one redraws the window at the monitor's full rate. */
+/* Eight blinks, then steady: an endless one redraws the window at the monitor's full rate. Never too dim to read. */
 .lamp.blink { animation: tl-blink 1s steps(2, start) 8; }
-@keyframes tl-blink { 50% { opacity: 0.35; } }
+@keyframes tl-blink { 50% { opacity: 0.7; } }
 
-/* item power: in one column from 340 px of height, in two from 230 where there is width */
-.items .tl-rows { grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(28px, 34px); overflow: auto; min-height: 0; }
-@container w (min-height: 340px) { .sys:not(.alone) .lamps { flex: none; height: 84px; } .items { display: flex; } }
-@container w (min-width: 420px) and (min-height: 230px) {
+/* the quiet row under the lamps: all power in one cell, then gear, lights and doors */
+.cabin { flex: none; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.9fr); }
+.cabin > div { padding: 3px 8px; }
+.cabin .tl-k { letter-spacing: 0.08em; }
+.cabin dd { font-size: 12.5px; line-height: 1.25; }
+/* one line each where the cell has the width */
+@container w (min-width: 640px) { .cabin > div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding-block: 6px; } }
+@container w (max-width: 339px) { .cabin { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cabin .doors { grid-column: 1 / -1; } .cabin > div { padding-inline: 5px; } .sys:not(.alone) .lamps { min-height: 44px; } }
+
+/* item power: the list in one column where it is tall enough, in two where there is width; then the row needs no power cell */
+.items .tl-rows { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(24px, 1fr); overflow: auto; }
+.items .tl-st { min-height: 0; padding-block: 0; }
+@container w (min-width: 420px) and (min-height: 290px) {
   .sys:not(.alone) .lamps { flex: none; height: 84px; }
   .items { display: flex; }
   .items .tl-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cabin { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.9fr); }
+  .cabin .sum { display: none; }
 }
-/* gear, lights and doors: the first to go */
-.cabin .tl-cells { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.cabin dd { white-space: normal; line-height: 1.2; }
-@container w (min-height: 440px) { .cabin { display: flex; flex: none; } }
-@container w (min-width: 420px) and (min-height: 330px) { .cabin { display: flex; flex: none; } }
+@container w (min-height: 360px) {
+  .sys:not(.alone) .lamps { flex: none; height: 84px; }
+  .items { display: flex; }
+  .items .tl-rows { grid-template-columns: minmax(0, 1fr); }
+  .cabin { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.9fr); }
+  .cabin .sum { display: none; }
+}
+
+@container w (max-height: 109px) or ((max-width: 339px) and (max-height: 129px)) { .cabin { display: none; } }
 
 /* very small: only icon and short name, one over the other */
 @container w (max-width: 299px) {

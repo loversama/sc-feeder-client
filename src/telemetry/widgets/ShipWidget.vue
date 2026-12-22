@@ -22,17 +22,18 @@ const states = computed(() => (situation.value?.faces.length ? situation.value.f
 const seats = computed(() => shipSeats(ship.value?.className)?.placed ?? []);
 const counts = computed(() => seatCounts(ship.value?.className, aboard.value.map((p) => p.seat)));
 const shields = computed(() => shieldLevels(ship.value, situation.value));
-/** The header names the ship's own trouble, otherwise the maker. */
+/** The header: the maker; in red only a hull at 30 % or less, or a lost ship. A shield that is down stands in Ship systems. */
 const trouble = computed(() => {
   const s = ship.value;
-  if (!s) return '';
-  if (s.hull !== null && s.hull <= 0) return 'Ship lost';
-  if (s.hull !== null && s.hull < 30) return `Hull ${s.hull}%`;
-  return situation.value?.problems.find((p) => p.key === 'shields' || p.key === 'face')?.title ?? '';
+  if (!s || s.hull === null || s.hull > 30) return '';
+  return s.hull <= 0 ? 'Ship lost' : `Hull ${s.hull}%`;
 });
 // the maker's name, never the game's short code
 const tag = computed(() => trouble.value || ship.value?.maker || '');
-const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : shields.value.sides.length ? `${shields.value.sides.length} faces` : ship.value?.shields != null ? 'Bubble' : ''));
+// four sides speak for themselves; a bubble is said
+const how = computed(() => (!shields.value.sides.length && ship.value?.shields != null ? 'Bubble' : ''));
+/** Seats we cannot place, as dots: more than eight of a kind are said as a number. */
+const DOTS = 8;
 </script>
 
 <template>
@@ -47,7 +48,7 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
       <div v-if="ship" class="info">
         <div class="totals">
           <div class="total">
-            <span class="tl-k">Hull<span class="full"> integrity</span></span>
+            <span class="tl-k"><span>Hull<span class="full"> integrity</span></span></span>
             <b class="tl-v v-total" :class="lvlHull(ship.hull)">{{ ship.hull ?? '—' }}<small v-if="ship.hull !== null">%</small></b>
             <TlBar :pct="ship.hull" :tone="lvlHull(ship.hull)" />
           </div>
@@ -61,7 +62,7 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
           <div v-for="f in shields.sides" :key="f.name"><span class="tl-k">{{ f.name }}</span><TlBar :pct="f.pct" :color="f.color" :tone="f.down ? 'bad' : ''" /><b class="tl-v" :style="{ color: f.color }">{{ f.text }}</b></div>
         </div>
         <ul v-if="counts.length" class="counts" :class="{ alone: !shields.sides.length }" aria-label="Seats">
-          <li v-for="c in counts" :key="c.kind" :title="`${c.taken} of ${c.of} taken`"><b class="tl-k">{{ c.kind }}</b><span><i v-for="i in c.of" :key="i" :class="{ on: i <= c.taken }" /></span></li>
+          <li v-for="c in counts" :key="c.kind" :title="`${c.taken} of ${c.of} taken`"><b class="tl-k">{{ c.kind }}</b><span><i v-for="i in Math.min(c.of, DOTS)" :key="i" :class="{ on: i <= c.taken }" /><em v-if="c.of > DOTS">+{{ c.of - DOTS }}</em></span></li>
         </ul>
       </div>
       <p v-else class="tl-empty hint">{{ row.status === 'EVA' ? 'Floating free' : 'No ship' }}</p>
@@ -74,7 +75,7 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
  * Base: a narrow box. Ring over the two totals; from 300 px high the four sides under them. The ring has its own
  * size container, so it is always exactly as large as what the figures leave.
  */
-.trouble :deep(header .tag) { flex: none; display: block; }
+.trouble :deep(header .tag) { display: block; }
 /* the maker is left out where it would be cut; the trouble never is */
 @container p (max-width: 479px) { .tl-panel:not(.trouble) :deep(header .tag) { display: none; } }
 /* in the narrowest panels the trouble says more than the name of the ship */
@@ -100,7 +101,8 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
 /* the seats we cannot place */
 .counts { display: none; flex-wrap: wrap; justify-content: center; gap: 3px 16px; margin: 0; padding: 0; list-style: none; }
 .counts li { display: flex; align-items: center; gap: 8px; }
-.counts span { display: flex; gap: 3px; }
+.counts span { display: flex; flex-wrap: wrap; align-items: center; gap: 3px; max-width: 100%; }
+.counts em { font-style: normal; font-size: 10px; font-weight: 800; color: var(--tl-dim); }
 .counts i { width: 9px; height: 9px; border: 1.5px solid var(--tl-strong); border-radius: 50%; }
 .counts .on { background: var(--tl-strong); }
 @container w (min-height: 300px) { .sides { display: grid; } .counts { display: flex; } }
@@ -114,13 +116,12 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
   .sw { grid-template-columns: minmax(0, 1fr) clamp(72px, 26cqw, 100px); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 10px; }
   .info { justify-content: center; gap: 8px; }
   .totals { grid-template-columns: minmax(0, 1fr); gap: 8px; }
-  .how { display: none; }
+  .how, .counts { display: none; }
 }
 @container w (min-width: 330px) and (max-width: 439px) and (min-height: 250px) and (max-height: 299px) {
   .sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
   .sides > div { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; }
   .sides .tl-bar { grid-row: 2; grid-column: 1 / -1; }
-  .counts { display: none; }
 }
 
 /* from 440 wide: ring left, figures right */
@@ -152,8 +153,8 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
   .sides .tl-bar { grid-row: 2; grid-column: 1 / -1; }
 }
 
-/* upright (height over 1.15 x width): the ring over the full width, the figures below */
-@container w (min-width: 440px) and (max-aspect-ratio: 20/23) {
+/* tall: stacked wherever that gives a ring at least a tenth larger (the figures need about 190 px under it) */
+@container w ((min-width: 440px) and (max-width: 519px) and (min-height: 600px)) or ((min-width: 520px) and (max-width: 639px) and (min-height: 695px)) or ((min-width: 640px) and (max-width: 759px) and (min-height: 790px)) or ((min-width: 760px) and (max-width: 899px) and (min-height: 885px)) or ((min-width: 900px) and (min-height: 960px) and (max-aspect-ratio: 11/10)) {
   .sw { grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; }
   .info { justify-content: flex-start; gap: 14px; }
   .totals { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; }

@@ -9,13 +9,15 @@ import TlBar from '../parts/TlBar.vue';
 import { tankRows } from '../../../shared/telemetry/systems';
 import { useTelemetry } from '../useTelemetry';
 
-const { ship } = useTelemetry();
-const tanks = computed(() => tankRows(ship.value).filter((t) => t.key !== 'boost'));
+const { ship, local } = useTelemetry();
+/** A ship with no quantum drive has no quantum tank; otherwise a missing reading stays as "—". */
+const noQuantum = computed(() => !!ship.value && ship.value.qt === null && ship.value.h2 !== null && !local.value?.quantum);
+const tanks = computed(() => tankRows(ship.value).filter((t) => t.key !== 'boost' && !(t.key === 'qt' && noQuantum.value)));
 </script>
 
 <template>
   <TlPanel title="Fuel">
-    <ul class="rows">
+    <ul class="rows" :class="{ one: tanks.length === 1 }">
       <li v-for="t in tanks" :key="t.key" :class="[t.level, { unknown: t.pct === null }]" :data-tank="t.key">
         <span class="tl-k">{{ t.name }}<span class="long"> fuel</span></span>
         <b class="tl-v v-cell" :class="t.level">{{ t.pct === null ? '—' : t.pct }}<small v-if="t.pct !== null">%</small></b>
@@ -35,8 +37,19 @@ li.bad .tl-k { color: var(--tl-bad); }
 .nobar { height: 7px; border-top: 1px dashed var(--tl-line); }
 .unknown .tl-v { color: var(--tl-faint); }
 @container w (max-width: 259px) { .long { display: none; } }
+.rows.one { grid-template-columns: minmax(0, 1fr); }
 /* two blocks */
 @container w (min-height: 120px) { .rows { grid-template-columns: minmax(0, 1fr); align-content: space-evenly; gap: var(--tl-block); } }
 @container w (max-width: 199px) { .rows { gap: 0 10px; } .rows .tl-k { font-size: 9px; letter-spacing: 0; } }
 @container w (max-height: 54px) and (min-width: 260px) { li { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 6px; } li .tl-bar, .nobar { grid-column: 1 / -1; } .long { display: none; } }
+/* wide and low: label, bar and percent on one line, twice */
+@container w (min-width: 520px) and (max-height: 119px) {
+  .rows { height: 100%; align-content: center; gap: 0 22px; }
+  li { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+  li .tl-bar, .nobar { grid-column: 2; grid-row: 1; }
+  li .tl-k { grid-column: 1; grid-row: 1; }
+  li .long { display: inline; }
+  li b { grid-column: 3; grid-row: 1; font-size: 12.5px; }
+  li .tl-k { font-size: 12.5px; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--tl-dim); }
+}
 </style>
