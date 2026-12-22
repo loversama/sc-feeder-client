@@ -2293,8 +2293,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
             <button class="combat-unavailable-dismiss" @click.stop="dismissCombatBanner" title="Dismiss">&times;</button>
           </div>
         </div>
-        <!-- Apply flex layout and gap to the transition-group's rendered div -->
-        <transition-group name="feed-anim" tag="div" class="feed-items-container">
+        <!-- No transition-group: it measured and moved every row for each new one, also while minimised. -->
+        <div class="feed-items-container">
         <div v-for="item in items" :key="item.type === 'group' ? item.id : item.event.id" class="feed-item">
         <!-- Small events that came in a run: one row that opens -->
         <div v-if="item.type === 'group'" class="activity-item">
@@ -2421,7 +2421,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         </div>
         </template>
        </div> <!-- End of v-for element -->
-       </transition-group> <!-- Close transition-group here -->
+       </div>
        
        <!-- Loading indicator for infinite scroll -->
        <div v-if="isLoadingMore" class="loading-indicator">
@@ -3088,7 +3088,6 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 .suffocation-event { border-left-color: #31708f; } /* Dark Blue/Teal */
 .unknown-event { border-left-color: #7f8c8d; } /* Gray */
 
-.feed-item { min-width: 0; }
 .activity-item { background: #222; border-radius: 3px; overflow: hidden; }
 .activity-item.updated { animation: highlight 1s ease-out; }
 .row-button { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -3315,7 +3314,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   text-align: left; /* Ensure RSI details are also left-aligned */
 }
 
-/* Container rendered by transition-group */
+/* The rows */
 .feed-items-container {
   display: flex;
   flex-direction: column;
@@ -3323,24 +3322,10 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   padding-bottom: 100px; /* Increased padding from 20px to 100px to ensure all items are fully visible */
 }
 
-/* --- Transition Group Animations --- */
-.feed-anim-move, /* Apply transition to moving elements */
-.feed-anim-enter-active,
-.feed-anim-leave-active {
-  transition: all 0.5s ease;
-}
-
-.feed-anim-enter-from,
-.feed-anim-leave-to {
-  opacity: 0;
-  transform: translateY(15px); /* Start slightly lower */
-}
-
-/* Ensure leaving items are taken out of layout flow so that moving animations can be calculated correctly. */
-.feed-anim-leave-active {
-  position: absolute;
-  width: calc(100% - 20px); /* Match padding of list */
-}
+/* A new row fades in and nothing else moves: the feed is often open beside the game. */
+.feed-item { min-width: 0; animation: feed-in 0.16s ease-out; }
+@keyframes feed-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .feed-item { animation: none; } }
 
 /* --- Update Blink/Highlight Animation --- */
 .kill-event-item.updated {
