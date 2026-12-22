@@ -43,13 +43,16 @@ export class LastWornStore {
     return kept;
   }
 
-  /** `seenAt` = when the Game.log that names this gear was last written. */
-  save(userId: string | null, kit: LiveKit, seenAt: number): void {
+  /**
+   * `seenAt` = when the log that names this gear was last written. `proven` = the log itself names this account's
+   * player, so its age says nothing about whose it is.
+   */
+  save(userId: string | null, kit: LiveKit, seenAt: number, proven = false): void {
     const kept = this.for(userId);
     if (!kept) return;
     if (!Object.values(kit.slots).some(Boolean)) return; // not known: what was kept stays
     // a log written before the account changed tells of the other account
-    if (seenAt <= (kept.clearedAt ?? 0)) return;
+    if (!proven && seenAt <= (kept.clearedAt ?? 0)) return;
     const next: Kept = { owner: kept.owner, at: Math.round(seenAt), kit: { ...kit, injuries: {} }, clearedAt: kept.clearedAt };
     if (JSON.stringify(next) !== JSON.stringify(kept)) this.write(next);
   }
