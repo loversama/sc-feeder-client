@@ -15,7 +15,7 @@ export type GearRow = { slot: KitSlot; label: string; name: string; note: string
 /** The places whose thing is shown as a side picture: weapons and tools. Armour stays words. */
 export const PICTURED: ReadonlySet<KitSlot> = new Set(['hand', 'primary1', 'primary2', 'sidearm', 'gadget']);
 
-const AT: Partial<Record<KitSlot, string>> = { hand: 'In hand', primary1: 'Back', primary2: 'Back', sidearm: 'Hip', backpack: 'Back', core: 'Worn', arms: 'Worn', legs: 'Worn', undersuit: 'Worn' };
+const AT: Partial<Record<KitSlot, string>> = { primary1: 'Back', primary2: 'Back', sidearm: 'Hip', backpack: 'Back', core: 'Worn', arms: 'Worn', legs: 'Worn', undersuit: 'Worn' };
 
 /** Every place, in reading order. A place the log never mentioned is unknown, not empty. */
 export function gearRows(kit: KitView): GearRow[] {

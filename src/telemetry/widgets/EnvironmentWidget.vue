@@ -31,14 +31,13 @@ const cells = computed(() => {
 </template>
 
 <style scoped>
-.fit { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 12px; }
+.fit { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 2px 12px 0; }
 .env { grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); max-height: 100%; overflow: auto; }
 .env > div { display: flex; flex-direction: column; gap: 2px; }
 .env .tl-v { overflow: hidden; text-overflow: ellipsis; }
 @container w (max-width: 420px) { .env { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* a low panel: less room around the values, never a value cut */
-@container w (max-height: 74px) { .fit { padding-block: 2px; } }
 @container w (max-height: 52px) { .env > div { padding-block: 2px; gap: 0; } }
-@container w (max-height: 40px) { .fit { padding-block: 0; } .env > div { padding-block: 0; } .env .tl-k { font-size: 9px; line-height: 11px; } .env .tl-v { font-size: 12.5px; } }
+@container w (max-height: 40px) { .fit { padding-top: 0; } .env > div { padding-block: 0; } .env .tl-k { font-size: 9px; line-height: 11px; } .env .tl-v { font-size: 12.5px; } }
 @container w (max-height: 27px) { .env > div { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; padding-inline: 6px; } }
 </style>

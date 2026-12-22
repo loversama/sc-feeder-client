@@ -20,12 +20,11 @@ const game = computed(() => (local.value?.game?.menu ? 'Menu open' : local.value
 
 <style scoped>
 /* as much room around as other panels have, less in a low one */
-.fit { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 12px; }
+.fit { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 2px 12px 0; }
 .st { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .st > div { display: flex; flex-direction: column; gap: 2px; }
 .st .tl-v { overflow: hidden; text-overflow: ellipsis; }
-@container w (max-height: 74px) { .fit { padding-block: 2px; } }
 @container w (max-height: 52px) { .st > div { padding-block: 2px; gap: 0; } }
-@container w (max-height: 40px) { .fit { padding-block: 0; } .st > div { padding-block: 0; } .st .tl-k { font-size: 9px; line-height: 11px; } .st .tl-v { font-size: 12.5px; } }
+@container w (max-height: 40px) { .fit { padding-top: 0; } .st > div { padding-block: 0; } .st .tl-k { font-size: 9px; line-height: 11px; } .st .tl-v { font-size: 12.5px; } }
 @container w (max-height: 27px) { .st > div { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; padding-inline: 6px; } }
 </style>
