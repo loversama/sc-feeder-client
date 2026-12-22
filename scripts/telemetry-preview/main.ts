@@ -146,9 +146,10 @@ const board = (i: number) => {
   return {
     players: here.map((w) => ({
       userId: w.name, username: w.name, clientId: '', ...(w.name === 'Me_Test' ? { gear: PREVIEW_GEAR } : {}), ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
-      snapshot: {
+      // ?little=1: one shares only the camera, and one ship has no shields
+      snapshot: q.get('little') && w.name === 'Test_Ivy' ? {} : {
         actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78, thirst: { max: 100, current: 71 }, hunger: { max: 100, current: 64 } }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
-        ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces }, master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, flight: { state: {}, instruments: { speed: 214, heading: 72, altitude: 5184 } } } } } : {}),
+        ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, ...(q.get('little') && w.name === 'Test_Eli' ? {} : { shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } }), master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, flight: { state: {}, instruments: { speed: 214, heading: 72, altitude: 5184 } } } } } : {}),
       },
     })),
     timeline: here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name })),

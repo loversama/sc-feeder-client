@@ -53,6 +53,8 @@ const last = computed(() => {
   const newest = props.item.tile.mates.flatMap((m) => props.notes.get(m.row.id)?.events?.slice(0, 1) ?? []).sort((a, b) => b.at.localeCompare(a.at))[0];
   return newest ? lastText(newest, props.now) : '';
 });
+/** Somebody who shares the camera and nothing else: the picture takes the card. */
+const bare = computed(() => camera.value && !ship.value && !vitals.value.length && !lead.value.person.bpm && !lead.value.extra?.lastShip);
 /** Without a signal the header says how old what is shown is. */
 const tag = computed(() => (lost.value ? `No signal ${agoText(props.now, lead.value.row.live?.receivedAt ?? '')}`.trim() : props.item.tag));
 </script>
@@ -61,7 +63,7 @@ const tag = computed(() => (lost.value ? `No signal ${agoText(props.now, lead.va
   <div class="card" :data-test="ship ? 'ov-ship' : 'ov-person'" @pointerenter="point(true)" @pointerleave="point(false)" @focusin="point(true)" @focusout="point(false)">
     <CamsPanel :title="item.title" :tag="tag" :tone="item.tone" flush>
       <div class="box">
-        <div class="in" :class="{ cam: camera, vessel: ship, lost }">
+        <div class="in" :class="{ cam: camera, vessel: ship, lost, bare }">
           <div v-if="camera" class="pic">
             <CamsPicture :id="(filmed ?? lead).row.id" :key="(filmed ?? lead).row.id" :cams="cams" :name="ship ? (filmed ?? lead).row.name : ''" :state="(filmed ?? lead).person.state" />
             <button v-if="ship" type="button" class="corner" title="Show the ship" aria-label="Show the ship" @click.stop="swapped = !swapped"><ShipScope compact :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="doing.faces" /></button>
@@ -154,4 +156,6 @@ p { margin: 0; } small { font-size: 10px; font-weight: 700; letter-spacing: 0.16
   .in.cam { display: grid; grid-template: "pic body" minmax(0, 1fr) "crew crew" auto "left left" auto "foot foot" auto / minmax(0, 1.5fr) minmax(0, 1fr); }
   .cam .pic { height: auto; align-self: center; aspect-ratio: 16 / 9; } .cam.vessel .faces { display: grid; } .cam .vit { display: flex; }
 }
+/* only a camera: no empty half below it */
+.in.cam.bare { display: flex; } .in.bare .pic { flex: 1; height: auto; min-height: 0; aspect-ratio: auto; align-self: stretch; } .in.bare .body { display: none; }
 </style>
