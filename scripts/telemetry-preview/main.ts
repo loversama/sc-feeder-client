@@ -226,7 +226,46 @@ function friendJumps() {
   setInterval(send, 1000);
 }
 let onPerson: Parameters<VoidlogTelemetryApi['onPerson']>[0] = () => {};
+// ---- the body cam wall (made-up): the same bridge as the app, answered here ----
+// ?n=1|2|4 people, ?room=party|org, ?wall=no-party|offline|signed-out
+let tellWall: (event: string, data: unknown) => void = () => {};
+const wallMode = q.get('wall') ?? 'ready';
+const WALL = NAMES.slice(0, camN).map((name, i) => ({ userId: `c${i + 1}`, username: name, shipKey: i < 2 && camN > 2 ? 'a' : null }));
+const wallBoard = () => {
+  const iso = new Date().toISOString();
+  const frame: any = feed.snapshot();
+  const onFoot = { actor: frame?.snapshot?.actor };
+  return { generatedAt: iso, players: WALL.map((p, i) => ({ ...p, clientId: '', snapshot: p.shipKey || i === 0 ? frame?.snapshot : onFoot, capturedAt: iso, receivedAt: iso })), timeline: [] };
+};
+const jpegBytes = (url: string) => Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0));
+const wallFake = {
+  open: async () => ({ connected: true, selfId: 'me' }),
+  close: () => {},
+  get: async (path: string) => {
+    if (wallMode === 'offline') return null;
+    if (wallMode === 'signed-out') return { status: 401, body: null };
+    if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: ORGS } };
+    if (path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: WALL.filter((_, i) => i !== 3).map((p) => ({ userId: p.userId, username: p.username, ageMs: 3000, live: true })) } };
+    return { status: 404, body: null };
+  },
+  bytes: async (path: string) => {
+    const i = Number(/c(\d+)\/frame$/.exec(path)?.[1] ?? 1);
+    return { status: 200, bytes: jpegBytes(shot(`TEST CAM ${i}`, (i * 47) % 360)) };
+  },
+  emit: async (event: string, payload: any) => {
+    if (event === 'subscribe_telemetry_board') setTimeout(() => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: payload.tag, board: wallBoard() }), 30);
+    if (event === 'subscribe_party_board') {
+      if (wallMode === 'no-party') return { ok: false, error: 'no-party' };
+      return { ok: true, selfId: 'me', roster: { id: 'p', members: WALL.map((p) => ({ userId: p.userId, name: p.username, status: 'foot', health: 90, o2: 100, shipKey: null, heartRate: 77 })), ships: [] } };
+    }
+    return { ok: true };
+  },
+  self: async () => camWall.self,
+  onEvent: (cb: (event: string, data: unknown) => void) => ((tellWall = cb), () => {}),
+};
+if (q.get('room') === 'org') localStorage.setItem('telemetry.cams.room', 'org:TESTORG');
 window.voidlogTelemetry = {
+  wall: wallFake,
   cams: (v: boolean) => {
     (window as any).__camCalls.push(`cams:${v}`);
     if (v) setTimeout(() => onCams(camWall as any), 50);

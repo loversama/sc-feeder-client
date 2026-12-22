@@ -22,6 +22,8 @@ module.exports = {
   answerShipService: () => false, getTelemetryService: () => null, getUserCfgStatus: async () => ({ enabled: true }),
   getCurrentEventStore: () => null, getGlobalKillEvents: async () => [],
   getFrontendSocket: () => null,
+  needFrontend: (who, on) => void (world.holds ??= new Set())[on ? 'add' : 'delete'](who),
+  renewFrontend: (signedIn) => void (world.renewed ??= []).push(signedIn),
   getOwnCamStatus: () => null,
   getTelemetrySettings: () => ({ figureColours: world.figureColours ?? 'voidlog' }),
 };

@@ -29,6 +29,8 @@ export type BodycamDeps = {
   selfId: () => string | null;
   /** The /frontend socket (live view); null = not connected. */
   socket: () => CamSocket | null;
+  /** The connection is opened while a page shows the widget, and closed with the last. */
+  need?: (needed: boolean) => void;
   /** Vitals per user id from the org live boards the player can already read (GET /telemetry/board/org/:tag). */
   vitals?: (tags: string[]) => Promise<Map<string, CamVitals>>;
   selfCam?: () => SelfCam | null;
@@ -77,6 +79,7 @@ export class BodycamWall {
       had.send = send;
       had.sendLive = sendLive;
     } else this.#viewers.set(id, { send, sendLive, live: null, org: null, token: 0, beat: null });
+    this.#d.need?.(true);
     send(this.#wall);
     if (!this.#timer) void this.#poll();
   }
@@ -87,7 +90,9 @@ export class BodycamWall {
     if (!v) return;
     this.unwatch(id);
     this.#viewers.delete(id);
-    if (!this.#viewers.size) this.#stopAll();
+    if (this.#viewers.size) return;
+    this.#stopAll();
+    this.#d.need?.(false);
   }
 
   /** Signed out / another account: forget everything. */
