@@ -122,6 +122,11 @@ const direct: Record<string, unknown> = {
 const calls: Array<{ channel: string; arg: unknown }> = [];
 (window as any).__calls = calls;
 const target: Record<string, unknown> = {
+  // As the app's handler: answers with what it saved.
+  setNotificationSettings: async (value: boolean) => {
+    calls.push({ channel: 'setNotificationSettings', arg: value });
+    return value;
+  },
   // Saves merge like the server does, so a switch stays where it was put.
   setSharing: async (patch: Record<string, unknown>) => {
     calls.push({ channel: 'setSharing', arg: patch });
