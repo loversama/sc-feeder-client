@@ -40,3 +40,9 @@ test('another account gets a new connection; signed out none', () => {
   needFrontend('cams', false);
   assert.equal(opened.length, count);
 });
+
+test('a server that cannot be reached throws nothing: the socket keeps trying by itself', () => {
+  needFrontend('wall', true);
+  assert.doesNotThrow(() => opened.at(-1).fire('connect_error', new Error('websocket error')));
+  needFrontend('wall', false);
+});

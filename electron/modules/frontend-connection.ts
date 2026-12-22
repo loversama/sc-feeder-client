@@ -117,7 +117,7 @@ export function connectToFrontend(): Socket {
     reconnection: true,
     reconnectionAttempts: Infinity, // Keep trying indefinitely
     reconnectionDelay: 1000, // Start with 1 second delay
-    reconnectionDelayMax: 60000, // Max 60 seconds between attempts
+    reconnectionDelayMax: 10000, // Somebody is looking: back soon after the server is
     timeout: 30000, // 30 second connection timeout
     transports: ['websocket'],
     auth: (send) => {
@@ -164,7 +164,7 @@ export function connectToFrontend(): Socket {
     logger.error(MODULE_NAME, `🔴 Server URL: ${SERVER_URL}/frontend`);
     logger.error(MODULE_NAME, '🔴 ═══════════════════════════════════════════════════════════════');
     sendFrontendConnectionStatus('error');
-    frontendEvents.emit('error', error);
+    // Not passed on as an 'error' event: with nobody listening that throws, and the reconnecting stops with it.
   });
 
   // Note: Event reception is handled by /client namespace

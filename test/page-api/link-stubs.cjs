@@ -3,7 +3,7 @@ const opened = [];
 module.exports = {
   opened,
   io: (url, opts) => {
-    const s = { url, opts, connected: false, closed: false, on: (e, f) => void ((s.handlers ??= {})[e] ??= []).push(f), emit() {}, connect() {}, disconnect: () => void ((s.connected = false), (s.closed = true)), fire: (e) => (s.handlers?.[e] ?? []).forEach((f) => f()) };
+    const s = { url, opts, connected: false, closed: false, on: (e, f) => void ((s.handlers ??= {})[e] ??= []).push(f), emit() {}, connect() {}, disconnect: () => void ((s.connected = false), (s.closed = true)), fire: (e, x) => (s.handlers?.[e] ?? []).forEach((f) => f(x)) };
     opened.push(s);
     return s;
   },
