@@ -18,7 +18,9 @@ import type { Item } from './rules';
 import { lvlHull, lvlNeed, lvlVital, shieldFaceColor } from '../../../shared/telemetry/live-model';
 
 const props = withDefaults(defineProps<{ item: Item; cams: Map<string, Cam>; notes: Map<string, Note>; picture: 'auto' | 'camera' | 'ship'; now: number; doing?: Doing; trip?: Trip | null }>(), { doing: () => CALM, trip: null });
-const emit = defineEmits<{ open: [id: string] }>();
+const emit = defineEmits<{ open: [id: string]; point: [id: string | null] }>();
+/** A live view while the card is pointed at or has the focus, of the camera on it. */
+const point = (on: boolean) => emit('point', on && camera.value && filmed.value ? filmed.value.row.id : null);
 const ship = computed(() => props.item.tile.ship);
 const mates = computed(() => props.item.tile.mates);
 const lead = computed(() => mates.value[0]);
@@ -40,11 +42,11 @@ const vitals = computed(() => {
   if (lost.value) return [];
   return ([['Health', r.health, lvlVital], ['Oxygen', r.oxygen, lvlVital], ['Water', r.thirst, lvlNeed], ['Food', r.hunger, lvlNeed]] as const).filter((v) => v[1] !== null).map(([label, pct, level]) => ({ label, pct: pct as number, level: level(pct as number) }));
 });
-const last = computed(() => (note.value?.last ? lastText(note.value.last, props.now) : ''));
+const last = computed(() => (note.value?.events?.[0] ? lastText(note.value.events[0], props.now) : ''));
 </script>
 
 <template>
-  <div class="card" :data-test="ship ? 'ov-ship' : 'ov-person'">
+  <div class="card" :data-test="ship ? 'ov-ship' : 'ov-person'" @pointerenter="point(true)" @pointerleave="point(false)" @focusin="point(true)" @focusout="point(false)">
     <CamsPanel :title="item.title" :tag="item.tag" :tone="item.tone" flush>
       <div class="box">
         <div class="in" :class="{ cam: camera, vessel: ship }">
@@ -65,8 +67,7 @@ const last = computed(() => (note.value?.last ? lastText(note.value.last, props.
                   <CamsBar v-if="ship.shields !== null" label="Shields" :pct="ship.shields" :color="ship.shields ? shieldFaceColor(ship.shields) : ''" :word="ship.shields ? '' : off" />
                 </template>
                 <div v-if="faces.length" class="faces"><CamsBar v-for="f in faces" :key="f.label" :label="f.label" :pct="f.pct" :color="f.pct ? shieldFaceColor(f.pct) : ''" :word="f.pct ? '' : f.why === 'off' ? 'Off' : 'Down'" /></div>
-                <p v-if="place" class="kv"><small>Place</small><b>{{ place }}</b></p>
-                <p v-if="flight" class="kv"><small>Flight</small><b>{{ flight }}</b></p>
+                <div class="two"><p class="kv"><small>Place</small><b>{{ place || '—' }}</b></p><p v-if="flight" class="kv"><small>Flight</small><b>{{ flight }}</b></p></div>
               </template>
               <template v-else>
                 <p v-if="lead.person.bpm && !lost" class="heart" :class="lead.person.heart"><small>Heart rate</small><b><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ lead.person.bpm }}</b></p>
@@ -83,7 +84,7 @@ const last = computed(() => (note.value?.last ? lastText(note.value.last, props.
             </button>
             <p v-if="mates.length > 4" class="more">+{{ mates.length - 4 }}</p>
           </div>
-          <div v-else-if="place || last" class="foot"><p v-if="place" class="kv"><small>Place</small><b>{{ place }}</b></p><p v-if="last" class="kv last"><small>Last</small><b>{{ last }}</b></p></div>
+          <div v-else class="foot"><p class="kv"><small>Place</small><b>{{ place || '—' }}</b></p><p v-if="last" class="kv last"><small>Last</small><b>{{ last }}</b></p></div>
         </div>
       </div>
     </CamsPanel>
@@ -92,40 +93,41 @@ const last = computed(() => (note.value?.last ? lastText(note.value.last, props.
 </template>
 
 <style scoped>
-.card { position: relative; display: grid; min-width: 0; min-height: 0; font-variant-numeric: tabular-nums; }
-.card > :first-child { min-height: 0; } .card :deep(.void-panel-in), .card :deep(.void-panel-b) { min-height: 0; }
+.card { position: relative; flex: none; min-width: 0; font-variant-numeric: tabular-nums; }
 .hit { position: absolute; inset: 0; z-index: 1; border: 0; background: none; cursor: pointer; } .hit:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -3px; }
-.box { flex: 1; min-width: 0; min-height: 0; container: card / size; display: flex; flex-direction: column; }
-.in { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-/* On top, over the full width; it may lose a little above and below. */
-.pic { position: relative; flex: none; display: grid; height: min(56.25cqw, 46cqh); }
+/* As high as what it shows; the width decides how it stands. */
+.box { min-width: 0; container: card / inline-size; }
+.in { display: flex; flex-direction: column; }
+.pic { position: relative; display: grid; aspect-ratio: 16 / 9; width: 100%; }
 .corner { position: absolute; z-index: 2; right: 6px; bottom: 6px; border: 1px solid var(--tl-line); background: rgba(11, 11, 14, 0.82); color: #fff; cursor: pointer; }
-.pic .corner { width: 62px; height: 62px; padding: 2px; }
+.pic .corner { width: clamp(64px, 18cqw, 96px); height: clamp(64px, 18cqw, 96px); padding: 2px; }
+.corner :deep(.arm), .corner :deep(.labels), .corner :deep(.hdg) { display: none; }
 .cambtn { padding: 4px 8px; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
-.body { flex: 1; min-height: 0; display: flex; gap: 12px; padding: 10px 14px; overflow: hidden; }
-.art { position: relative; flex: 0 0 46%; min-height: 0; container-type: size; display: grid; place-items: center; }
-.art > :first-child { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); } .art > img { width: 100%; height: 100%; object-fit: contain; }
-.read { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
-.faces { display: grid; gap: 4px; }
+.body { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
+.art { position: relative; flex: 0 0 44%; height: 300px; container-type: size; display: grid; place-items: center; }
+.art > :first-child { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); } .art > img:first-child { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.read { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.faces { display: grid; gap: 5px; } .two { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 p { margin: 0; } small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }
-.kv { display: flex; flex-direction: column; min-width: 0; } .kv b { font-size: 12.5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kv { display: flex; flex-direction: column; min-width: 0; max-width: 100%; } .kv b { font-size: 12.5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .heart { display: flex; justify-content: space-between; align-items: center; color: var(--tl-acc); } .heart b { display: flex; align-items: center; gap: 8px; font-size: 21px; color: #fff; } .heart svg { width: 16px; fill: currentColor; }
 .warn { color: var(--tl-warn); } .bad { color: var(--tl-bad); } .heart.warn { color: var(--tl-warn); } .heart.bad { color: var(--tl-bad); }
-.vit { flex: 1; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; }
-.cam .vit { display: grid; grid-template-columns: 1fr 1fr; align-content: start; gap: 6px 16px; }
-.crew { flex: none; margin: 0 14px; padding-bottom: 6px; border-top: 1px solid var(--tl-line-soft); }
+.vit { display: flex; flex-direction: column; gap: 14px; }
+/* under or beside a camera the vitals stand two by two */
+.cam .vit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
+.crew { margin: 0 14px; padding-bottom: 6px; border-top: 1px solid var(--tl-line-soft); }
 .mate { position: relative; z-index: 2; width: 100%; display: grid; grid-template-columns: 76px minmax(0, 1fr) 52px 40px 56px; gap: 8px; align-items: center; min-height: 28px; padding: 0; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
 .mate:last-of-type { border-bottom: 0; } .mate:hover { background: var(--tl-raise); } .mate:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }
 .mate small, .mate b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate b { color: #fff; } .mate span { text-align: right; white-space: nowrap; font-weight: 700; } .o2 { color: var(--tl-dim); }
 .hr { display: flex; justify-content: flex-end; align-items: center; gap: 4px; color: var(--tl-acc); } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hr svg { width: 11px; fill: currentColor; }
 .more { text-align: right; font-size: 11px; color: var(--tl-dim); }
-.foot { flex: none; display: flex; justify-content: space-between; gap: 12px; margin: 0 14px; padding: 8px 0 10px; border-top: 1px solid var(--tl-line-soft); } .foot .last { margin-left: auto; text-align: right; }
-.cam.vessel .faces { display: none; }
-/* A low, wide card: the camera at the left in the ring's place. */
-@container card (max-height: 419px) and (min-width: 520px) {
-  .in.cam { display: grid; grid-template: minmax(0, 1fr) auto / minmax(0, 1.2fr) minmax(0, 1fr); }
-  .cam .pic { grid-area: 1 / 1; height: auto; aspect-ratio: 16 / 9; align-self: center; } .cam .body { grid-area: 1 / 2; } .cam > .crew, .cam > .foot { grid-column: 1 / -1; }
-  .faces { display: none; } .cam .vit { grid-template-columns: 1fr; }
+.foot { display: flex; justify-content: space-between; gap: 12px; margin: 0 14px; padding: 8px 0 10px; border-top: 1px solid var(--tl-line-soft); } .foot .last { margin-left: auto; text-align: right; min-width: 0; }
+.cam .faces { display: none; }
+/* A wide card: the camera at the left, the large ring or the readings beside it. */
+@container card (min-width: 700px) {
+  .in.cam { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; }
+  .cam .pic { grid-area: 1 / 1; } .cam .body { grid-area: 1 / 2; } .cam > .crew, .cam > .foot { grid-column: 1 / -1; }
+  .cam.vessel .faces { display: grid; } .cam .vit { grid-template-columns: 1fr; gap: 14px; }
 }
-@container card (max-width: 380px) { .mate { grid-template-columns: 60px minmax(0, 1fr) 48px 38px; } .o2 { display: none; } .art { flex-basis: 40%; } }
+@container card (max-width: 380px) { .mate { grid-template-columns: 60px minmax(0, 1fr) 48px 38px; } .o2 { display: none; } .art { flex-basis: 40%; height: 250px; } .body { gap: 10px; padding-inline: 10px; } }
 </style>

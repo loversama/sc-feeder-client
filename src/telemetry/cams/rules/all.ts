@@ -65,6 +65,7 @@ export function allCameras(cameras: Camera[]): Camera {
       share();
     },
     setSelf: (id) => cameras.forEach((c) => c.setSelf(id)),
+    setOnly: (ids: string[] | null) => cameras.forEach((c) => c.setOnly(ids)),
     setLive: (v) => cameras.forEach((c) => c.setLive(v)),
     setMost: (n) => cameras.forEach((c) => c.setMost(n)),
     setVisible: (v) => cameras.forEach((c) => c.setVisible(v)),

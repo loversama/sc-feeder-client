@@ -52,6 +52,12 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   const offered = ref(false);
   /** Live cams: off until the viewer switches them on, on every visit. */
   const live = ref(false);
+  let only: string[] | null = null;
+  /** Still pictures everywhere, a live view of these alone. */
+  const liveOnly = (ids: string[] | null) => {
+    only = ids;
+    camera?.setOnly(ids);
+  };
   let opened: string | null = null;
   const fetchers = { json: host.json, blob: host.blob };
   let feed: ReturnType<typeof commandFeed> | null = null;
@@ -226,6 +232,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     boards = from.flatMap((s, i) => (s.kind === 'org' ? [{ tag: s.tag, has: each[i].has }] : []));
     feed = allFeeds(each);
     camera = allCameras(from.map((s) => camFeed(socket, s, fetchers, s.kind === 'org' ? host.selfId() : null, Date.now, picture)));
+    camera.setOnly(only);
     camera.setLive(live.value);
   };
   watch(live, (v) => camera?.setLive(v));
@@ -248,5 +255,5 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     detail.value = { events: picked && feed ? feed.events(picked) : [], trend: null, spot: null, contract: null };
     read();
   };
-  return { status, tiles, cams, trips, doing, notes, detail, offered, live, show, orgOf };
+  return { status, tiles, cams, trips, doing, notes, detail, offered, live, show, orgOf, liveOnly };
 }

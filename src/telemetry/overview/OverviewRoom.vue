@@ -13,6 +13,7 @@ import type { Source } from '../cams/rules/feed';
 import { keepPlaces } from '../cams/rules/room';
 import { useCamsWall } from '../cams/useCamsWall';
 import { useTelemetry } from '../useTelemetry';
+import { agoText, IC } from '../../../shared/telemetry/live-model';
 
 const props = defineProps<{ api: WallApi; kind: 'org' | 'party' }>();
 
@@ -37,7 +38,11 @@ const source = computed<Source | Source[] | null>(() => {
 });
 const host = useAppWallHost(props.api);
 const clock = provideWallClock();
-const { status, tiles, cams, trips, doing, notes, show, orgOf } = useCamsWall(source, clock, host);
+const { status, tiles, cams, trips, doing, notes, show, orgOf, live, liveOnly } = useCamsWall(source, clock, host);
+/** Still pictures; live only on the card pointed at. */
+liveOnly([]);
+live.value = true;
+const point = (id: string | null) => liveOnly(id ? [id] : []);
 
 const places = ref<string[]>([]);
 watch(tiles, (now) => (places.value = keepPlaces(places.value, now.map((t) => ({ id: t.id, name: t.mates[0].row.name, first: !!t.ship })))), { immediate: true });
@@ -61,8 +66,39 @@ const list = computed(() => {
 const chosenLayout = ref(localStorage.getItem(LAYOUT_KEY));
 /** Cards first; with very many people the table is the first choice. */
 const layout = computed(() => (chosenLayout.value === 'table' || chosenLayout.value === 'cards' ? chosenLayout.value : count.value.all >= 25 ? 'table' : 'cards'));
+/** Cards go into columns, each as high as its content: the next one into the shortest column. */
+const width = ref(0);
+const columns = computed(() => {
+  const n = list.value.length, w = width.value;
+  if (n < 2 || w < 640) return 1;
+  return n < 5 || w < 1200 ? 2 : w < 1700 ? 3 : 4;
+});
+const stacks = computed(() => {
+  const out = Array.from({ length: columns.value }, () => ({ high: 0, items: [] as typeof list.value }));
+  for (const i of list.value) {
+    const at = out.reduce((a, b) => (b.high < a.high ? b : a));
+    at.items.push(i);
+    at.high += i.ship ? 520 + 29 * Math.min(4, i.tile.mates.length) : 440;
+  }
+  return out.map((c) => c.items);
+});
+
+/** What happened to anybody listed, the newest first. */
+const happenedHere = computed(() =>
+  list.value
+    .flatMap((i) => i.tile.mates.flatMap((m) => (notes.get(m.row.id)?.events ?? []).map((e) => ({ ...e, id: m.row.id, key: `${m.row.id}:${e.key}`, who: m.row.name }))))
+    .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
+);
+const panel = ref(false);
+const alerts = ref(false);
+const inPanel = computed(() => (alerts.value ? happenedHere.value.filter((e) => e.severity !== 'info') : happenedHere.value).slice(0, 60));
+
 const setLayout = (l: 'cards' | 'table') => localStorage.setItem(LAYOUT_KEY, (chosenLayout.value = l));
 const PICTURES = ['auto', 'camera', 'ship'] as const;
+const PICTURE_WORD = { auto: 'Auto', camera: 'Camera', ship: 'Ship' };
+const PICTURE_ICON = { auto: IC.auto, camera: IC.cam, ship: IC.ship };
+const LAYOUT_WORD = { cards: 'Cards', table: 'Table' };
+const LAYOUT_ICON = { cards: 'M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z', table: 'M4 6h16M4 12h16M4 18h16' };
 const picture = ref<(typeof PICTURES)[number]>(PICTURES.find((p) => p === localStorage.getItem(PICTURE_KEY)) ?? 'auto');
 const setPicture = (p: (typeof PICTURES)[number]) => localStorage.setItem(PICTURE_KEY, (picture.value = p));
 const pickOrg = (t: string) => localStorage.setItem(ORG_KEY, (tag.value = t));
@@ -82,6 +118,7 @@ const now = ref(Date.now());
 let leave: (() => void) | undefined;
 let again: ReturnType<typeof setTimeout> | undefined;
 let gone = false;
+let sized: ResizeObserver | undefined;
 async function askOrgs() {
   const r = await props.api.get('/overlay/my-orgs');
   if (gone) return;
@@ -105,9 +142,12 @@ const onScroll = () => restored && sessionStorage.setItem(SCROLL_KEY, String(scr
 onMounted(() => {
   leave = clock.look((t) => t - now.value > 4900 && (now.value = t));
   if (props.kind === 'org') void askOrgs();
+  if (scroller.value && typeof ResizeObserver === 'function') (sized = new ResizeObserver(([e]) => (width.value = e.contentRect.width))).observe(scroller.value);
+  width.value = scroller.value?.clientWidth ?? 0;
 });
 onBeforeUnmount(() => {
   gone = true;
+  sized?.disconnect();
   clearTimeout(again);
   leave?.();
 });
@@ -132,45 +172,81 @@ const empty = computed(() => {
         <button v-for="o in orgs" :key="o" type="button" :class="{ on: o === current }" :aria-pressed="o === current" @click="pickOrg(o)">{{ o }}</button>
       </nav>
       <div class="tools">
-        <div role="group" aria-label="Show">
+        <div class="filters" role="group" aria-label="Show">
           <button v-for="[k, label] in FILTERS" :key="k" type="button" :class="{ on: filter === k, help: k === 'help' && count.help }" :aria-pressed="filter === k" :data-test="`ov-filter-${k}`" @click="filter = k">{{ label }} <i>{{ count[k] }}</i></button>
         </div>
         <input v-if="count.all >= 8 || search" v-model="search" type="search" placeholder="Search" aria-label="Search by name" />
         <div role="group" aria-label="Picture">
-          <button v-for="p in PICTURES" :key="p" type="button" :class="{ on: picture === p }" :aria-pressed="picture === p" :data-test="`ov-picture-${p}`" @click="setPicture(p)">{{ p }}</button>
+          <button v-for="p in PICTURES" :key="p" type="button" class="icon" :class="{ on: picture === p }" :aria-pressed="picture === p" :title="PICTURE_WORD[p]" :data-test="`ov-picture-${p}`" @click="setPicture(p)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="PICTURE_ICON[p]" /></svg><span>{{ PICTURE_WORD[p] }}</span></button>
         </div>
         <div role="group" aria-label="Layout">
-          <button v-for="l in ['cards', 'table'] as const" :key="l" type="button" :class="{ on: layout === l }" :aria-pressed="layout === l" :data-test="`ov-${l}`" @click="setLayout(l)">{{ l }}</button>
+          <button v-for="l in ['cards', 'table'] as const" :key="l" type="button" class="icon" :class="{ on: layout === l }" :aria-pressed="layout === l" :title="LAYOUT_WORD[l]" :data-test="`ov-${l}`" @click="setLayout(l)"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="LAYOUT_ICON[l]" /></svg><span>{{ LAYOUT_WORD[l] }}</span></button>
         </div>
+        <button type="button" :class="{ on: panel }" :aria-pressed="panel" data-test="ov-events" @click="panel = !panel">Events</button>
         <button v-if="kind === 'party'" type="button" data-test="ov-manage" @click="sitePage('/party')">Manage party</button>
         <button v-else-if="current || orgs.length === 1" type="button" data-test="ov-overlay" @click="sitePage(`/orgs/${current || orgs[0]}?tab=overlay`)">Overlay layout</button>
       </div>
     </header>
-    <div ref="scroller" class="scroll" @scroll="onScroll">
-      <p v-if="!list.length" class="tl-empty msg" role="status" data-test="ov-empty">{{ empty }}</p>
-      <OverviewTable v-else-if="layout === 'table'" :items="list" :cams="cams" :notes="notes" :doing="doing" :trips="trips" :picture="picture" :now="now" :sort="sort" :down="down" @open="open" @sort="sortBy" />
-      <div v-else class="cards" :class="`n${Math.min(list.length, 5)}`">
-        <OverviewCard v-for="i in list" :key="i.id" :item="i" :cams="cams" :notes="notes" :doing="doing.get(i.id)" :trip="trips.get(i.id) ?? null" :picture="picture" :now="now" @open="open" />
+    <div class="mid" :class="{ paneled: panel }">
+      <div ref="scroller" class="scroll" @scroll="onScroll">
+        <p v-if="!list.length" class="tl-empty msg" role="status" data-test="ov-empty">{{ empty }}</p>
+        <OverviewTable v-else-if="layout === 'table'" :items="list" :cams="cams" :notes="notes" :doing="doing" :trips="trips" :picture="picture" :now="now" :sort="sort" :down="down" @open="open" @sort="sortBy" />
+        <div v-else class="cards">
+          <div v-for="(stack, k) in stacks" :key="k" class="stack">
+            <OverviewCard v-for="i in stack" :key="i.id" :item="i" :cams="cams" :notes="notes" :doing="doing.get(i.id)" :trip="trips.get(i.id) ?? null" :picture="picture" :now="now" @open="open" @point="point" />
+          </div>
+        </div>
       </div>
+      <aside v-if="panel" class="log" data-test="ov-log">
+        <header>
+          <button type="button" :class="{ on: !alerts }" :aria-pressed="!alerts" @click="alerts = false">All</button>
+          <button type="button" :class="{ on: alerts }" :aria-pressed="alerts" data-test="ov-alerts" @click="alerts = true">Alerts</button>
+        </header>
+        <ul>
+          <li v-for="e in inPanel" :key="e.key" :class="e.severity"><button type="button" @click="open(e.id)"><b>{{ e.who }}</b><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></button></li>
+        </ul>
+        <p v-if="!inPanel.length" class="tl-empty">Nothing yet.</p>
+      </aside>
     </div>
+    <footer v-if="happenedHere.length" class="ticker" data-test="ov-ticker">
+      <h3>{{ kind === 'org' ? 'Org' : 'Party' }}</h3>
+      <button v-for="e in happenedHere.slice(0, 8)" :key="e.key" type="button" :class="e.severity" @click="open(e.id)"><b>{{ e.who }}</b> {{ e.text }} <time>{{ agoText(now, e.at) }}</time></button>
+    </footer>
   </section>
 </template>
 
 <style scoped>
 .ov { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; container: ov / inline-size; color: var(--tl-text); font-size: 13px; }
 .bar { flex: none; display: flex; flex-wrap: wrap; align-items: stretch; min-height: 40px; background: var(--tl-panel); border: 1px solid var(--tl-line); }
-h2 { display: flex; align-items: center; margin: 0; padding: 0 24px 0 14px; font-size: 11px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: var(--tl-on-acc); background: var(--tl-acc); clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
-nav, .tools, .tools > div { display: flex; } .tools { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; } .tools > * { border-left: 1px solid var(--tl-line-soft); }
-.bar button { min-height: 38px; padding: 0 12px; border: 0; border-radius: 0; background: none; font: inherit; font-size: 12px; font-weight: 700; text-transform: capitalize; color: var(--tl-dim); cursor: pointer; white-space: nowrap; }
-.bar nav { padding: 0 6px; } .bar nav button { text-transform: none; }
+h2 { flex: none; display: flex; align-items: center; margin: 0; padding: 0 24px 0 14px; font-size: 11px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: var(--tl-on-acc); background: var(--tl-acc); clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+nav, .tools, .tools > div { display: flex; } .tools { margin-left: auto; flex-wrap: wrap; justify-content: flex-end; min-width: 0; } .tools > * { border-left: 1px solid var(--tl-line-soft); }
+.bar button { flex: none; min-height: 38px; padding: 0 12px; border: 0; border-radius: 0; background: none; font: inherit; font-size: 12px; font-weight: 700; color: var(--tl-dim); cursor: pointer; white-space: nowrap; }
+.bar nav { padding: 0 6px; }
 @media (pointer: coarse) { .bar button { min-height: 44px; } }
 .bar button:hover { color: #fff; } .bar button.on { color: #fff; box-shadow: inset 0 -2px 0 var(--tl-acc); } .bar button.help { color: var(--tl-warn); } .bar button:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }
 .bar button i { margin-left: 4px; font-style: normal; color: var(--tl-faint); }
+.bar button svg { display: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 input { width: 130px; padding: 0 10px; border: 0; border-left: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; font-size: 12px; }
-.scroll { flex: 1; min-height: 0; overflow: hidden auto; scrollbar-width: thin; }
+.mid { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: 8px; } .mid.paneled { grid-template-columns: minmax(0, 1fr) 320px; }
+.scroll { min-width: 0; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
 .msg { margin: 40px auto; max-width: 44ch; text-align: center; }
-.cards { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(340px, 1fr); gap: 8px; min-height: 100%; }
-@container ov (min-width: 640px) { .cards:not(.n1) { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container ov (min-width: 1200px) { .cards.n5 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-@container ov (min-width: 1700px) { .cards.n5 { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.cards { display: flex; align-items: flex-start; gap: 8px; } .stack { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.log { min-height: 0; display: flex; flex-direction: column; background: var(--tl-panel); border: 1px solid var(--tl-line); }
+.log header { flex: none; display: flex; border-bottom: 1px solid var(--tl-line); } .log button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
+.log header button { min-height: 36px; padding: 0 14px; font-size: 12px; font-weight: 700; color: var(--tl-dim); } .log header button.on { color: #fff; box-shadow: inset 0 -2px 0 var(--tl-acc); }
+.log ul { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
+.log li button { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 8px; padding: 6px 12px; border-bottom: 1px solid var(--tl-line-soft); text-align: left; } .log li b { color: #fff; font-size: 12px; } .log li span { grid-column: 1; font-size: 12.5px; } .log time, .ticker time { color: var(--tl-faint); } .log li time { grid-area: 1 / 2; }
+.warn span, .ticker button.warn b { color: var(--tl-warn); } .alert span, .ticker button.alert b { color: var(--tl-bad); }
+.ticker { flex: none; display: flex; overflow: hidden; height: 30px; flex-wrap: wrap; background: var(--tl-panel); border: 1px solid var(--tl-line); }
+.ticker h3 { height: 28px; display: flex; align-items: center; margin: 0; padding: 0 14px; border-right: 1px solid var(--tl-line-soft); font-size: 10px; font-weight: 800; letter-spacing: 0.18em; text-transform: uppercase; color: var(--tl-acc-hi); }
+.ticker button { height: 28px; padding: 0 14px; border: 0; border-right: 1px solid var(--tl-line-soft); background: none; font: inherit; font-size: 12px; color: var(--tl-text); white-space: nowrap; cursor: pointer; } .ticker b { margin-right: 4px; font-size: 10px; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-acc-hi); }
+@container ov (max-width: 899px) { .mid.paneled { grid-template-columns: minmax(0, 1fr); } .mid.paneled .scroll { display: none; } }
+/* narrow: the filters in one row that scrolls, the two switches as icons */
+@container ov (max-width: 639px) {
+  .tools { width: 100%; margin: 0; justify-content: flex-start; border-top: 1px solid var(--tl-line-soft); }
+  .tools > * { border-left: 0; }
+  .filters { width: 100%; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--tl-line-soft); }
+  .bar button.icon { padding: 0 9px; } .bar button.icon svg { display: block; } .bar button.icon span { display: none; }
+  .bar button { padding: 0 9px; } input { flex: 1; min-width: 60px; }
+}
 </style>
