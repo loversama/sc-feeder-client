@@ -114,6 +114,7 @@ function getFeed(): TelemetryPageFeed | null {
     get state() { return service.state as unknown as FeedSource['state']; },
     get recentEvents() { return service.recentEvents; },
     get local() { return service.local as unknown as FeedSource['local']; },
+    get lastShip() { return service.lastShip; },
     log: logMoments,
     on: (event, cb) => service.on(event, cb),
     off: (event, cb) => service.off(event, cb),

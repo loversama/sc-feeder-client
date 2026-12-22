@@ -61,6 +61,7 @@ const layout = computed(() => {
     contract: state.value === 'live' && !!t.local.value?.contract,
     events: state.value === 'live' && ticker.value.length > 0,
     figure: !t.figureMissing.value,
+    lastship: state.value === 'live' && !!t.local.value?.lastShip,
   };
   return (size: SizeClass) => footLayout(size, known);
 });
