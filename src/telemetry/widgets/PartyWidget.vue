@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** Party view: the members of your party, live. */
-import RosterPanel from '../parts/RosterPanel.vue';
+/** Party view: everybody at once, as cards or a table. */
+import OverviewWidget from './OverviewWidget.vue';
 </script>
 
-<template><RosterPanel kind="party" /></template>
+<template><OverviewWidget kind="party" /></template>

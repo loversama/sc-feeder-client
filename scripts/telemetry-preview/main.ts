@@ -151,7 +151,7 @@ const board = (i: number) => {
         ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } } } } : {}),
       },
     })),
-    timeline: here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: '', userId: w.name })),
+    timeline: here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name })),
   };
 };
 const partyBody = () => {
@@ -247,6 +247,7 @@ const wallFake = {
     if (wallMode === 'offline') return null;
     if (wallMode === 'signed-out') return { status: 401, body: null };
     if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: ORGS } };
+    if (path.startsWith('/telemetry/bodycam/') && q.get('rich') && !path.includes('party')) return { status: 200, body: { frames: ['Test_Ava', 'Test_Dee', 'Test_Ivy'].map((n) => ({ userId: n, username: n, ageMs: 3000, live: true })) } };
     if (path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: WALL.filter((_, i) => i !== 3).map((p) => ({ userId: p.userId, username: p.username, ageMs: 3000, live: true })) } };
     return { status: 404, body: null };
   },
@@ -255,7 +256,7 @@ const wallFake = {
     return { status: 200, bytes: jpegBytes(shot(`TEST CAM ${i}`, (i * 47) % 360)) };
   },
   emit: async (event: string, payload: any) => {
-    if (event === 'subscribe_telemetry_board') setTimeout(() => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: payload.tag, board: wallBoard() }), 30);
+    if (event === 'subscribe_telemetry_board') setTimeout(() => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: payload.tag, board: q.get('rich') ? { generatedAt: new Date().toISOString(), ...board(Math.max(0, ORGS.findIndex((o) => o.tag === payload.tag))) } : wallBoard() }), 30);
     if (event === 'subscribe_party_board') {
       if (wallMode === 'no-party') return { ok: false, error: 'no-party' };
       return { ok: true, selfId: 'me', roster: { id: 'p', members: WALL.map((p) => ({ userId: p.userId, name: p.username, status: 'foot', health: 90, o2: 100, shipKey: null, heartRate: 77 })), ships: [] } };
@@ -266,6 +267,7 @@ const wallFake = {
   onEvent: (cb: (event: string, data: unknown) => void) => ((tellWall = cb), () => {}),
 };
 if (q.get('room') === 'org') localStorage.setItem('telemetry.cams.room', 'org:TESTORG');
+localStorage.setItem('telemetry.overview.layout', q.get('layout') ?? 'cards');
 window.voidlogTelemetry = {
   wall: wallFake,
   cams: (v: boolean) => {

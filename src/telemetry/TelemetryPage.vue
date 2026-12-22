@@ -196,7 +196,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
       </main>
     </div>
 
-    <footer v-if="state === 'live' && view !== 'log'" class="tick">
+    <!-- Org and Party run their own group's events along the bottom -->
+    <footer v-if="state === 'live' && view !== 'log' && view !== 'org' && view !== 'party'" class="tick">
       <b class="latest">LATEST</b>
       <div class="run">
         <span v-for="e in ticker" :key="e.key" :class="e.severity"><b>{{ e.tag }}</b>{{ e.text }}<template v-if="e.times > 1"> ×{{ e.times }}</template><time :title="clockTime(e.at)">{{ agoText(now, e.at) }}</time></span>
