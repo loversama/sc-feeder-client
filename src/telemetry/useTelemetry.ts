@@ -9,8 +9,6 @@ import type { GearSource } from './figure/weapon-shot';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import { buildRow, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
 import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
-import { otherTrip, stepJump, type JumpMemory } from '../../shared/telemetry/other-trip';
-import type { Trip } from '../../shared/telemetry/trip';
 import type { LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
 
 import type { CrewMate } from '../../shared/telemetry/crew';
@@ -59,8 +57,6 @@ export type TelemetryCtx = {
   trend: Ref<TrendSample[]>;
   /** 5.0.205 fields; null on another player's page. */
   local: ComputedRef<LocalPageData | null>;
-  /** The quantum trip on this page: your own, or the jump the other player shares. */
-  trip: ComputedRef<Trip | null>;
   /** Your game sends them, so layouts may give them room. Stays true through gaps. */
   hasLocal: ComputedRef<boolean>;
   /** Ticks with the data, at least once a second. */
@@ -108,7 +104,6 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const person = shallowRef<TelemetryPerson | null>(null);
   const personFrame = shallowRef<PersonFrame | null>(null);
   const personTrend = shallowRef<TrendSample[]>([]);
-  const personJump = shallowRef<JumpMemory | null>(null);
   const now = ref(Date.now());
 
   const kit = shallowRef<LiveKit | null>(null);
@@ -213,7 +208,6 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     person.value = p;
     personFrame.value = null;
     personTrend.value = [];
-    personJump.value = null;
     void api?.watch(p ? { ...p } : null);
   };
 
@@ -224,8 +218,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     personFrame.value = f;
     now.value = Date.now();
     // gone: nothing of theirs is kept
-    if (!f.ok) return void ((personTrend.value = []), (personJump.value = null));
-    personJump.value = stepJump(personJump.value, f.jump ?? null, now.value);
+    if (!f.ok) return void (personTrend.value = []);
     const r = buildRow(f.live, { now: now.value, events: [] });
     personTrend.value = [...personTrend.value.slice(-299), [Math.round(now.value / 1000), r.ship?.speed ?? null, r.ship?.hull ?? null, r.ship?.shields ?? null, r.health, r.heartRate || null, r.ship?.altitude ?? null]];
   };
@@ -256,13 +249,12 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     if (person.value) void api?.watch(null);
   });
 
-  const trip = computed(() => (person.value ? otherTrip(personJump.value, now.value) : (local.value?.trip ?? null)));
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
   const ship = computed(() => row.value.ship);
   // Needs a memory ("shield down" is a shield that was up), so every reading goes in, on a clock that only goes forward:
   // a frame's own stamp can be older than the page's last tick.
   const situation = shallowRef<SituationState | null>(null);
-  watch([ship, now], () => (situation.value = ship.value ? stepSituation(situation.value, { at: performance.now(), ship: ship.value, trip: trip.value?.stage ?? null }) : null), { immediate: true });
+  watch([ship, now], () => (situation.value = ship.value ? stepSituation(situation.value, { at: performance.now(), ship: ship.value, trip: local.value?.trip?.stage ?? null }) : null), { immediate: true });
 
   const aboard = computed((): Aboard[] => {
     if (!ship.value) return [];
@@ -298,7 +290,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   onBeforeUnmount(() => offCrew.forEach((f) => f?.()));
   watch(person, () => (opened.value = null));
 
-  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
+  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }

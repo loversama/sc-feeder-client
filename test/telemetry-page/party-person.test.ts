@@ -38,24 +38,8 @@ test('a party member is read from the party board, and ends within one poll when
   answer = { status: 403, body: null };
   const left = await next();
   assert.deepEqual([left.ok, !left.ok && left.reason], [false, 'not-live']);
-  assert.deepEqual([...new Set(asked)], [PARTY_BOARD, '/starmap/people?scope=party']);
+  assert.deepEqual([...new Set(asked)], [PARTY_BOARD]);
   people.unwatch(1);
-});
-
-test("their jump comes from the map's list, matched by name", async () => {
-  const jump = { id: 'j1', phase: 'travelling' };
-  let people = [{ name: 'test_ava', position: { trip: jump } }];
-  const got: PersonFrame[] = [];
-  const p = new TelemetryPeople({ isSignedIn: () => true, selfId: () => 'me', get: async (path) => (path.startsWith('/starmap/') ? { status: 200, body: { people } } : { status: 200, body: { players: [mate] } }) });
-  p.watch(1, { ...person, org: 'ORG' }, (f) => got.push(f));
-  await settle();
-  assert.deepEqual(got[0].ok && got[0].jump, jump);
-  // two with one name: we cannot tell which one, so neither
-  people = [...people, ...people];
-  p.watch(1, person, (f) => got.push(f));
-  await settle();
-  assert.equal(got[1].ok && got[1].jump, null);
-  p.unwatch(1);
 });
 
 test('everybody who reads the party board within 5 s gets one answer', async () => {

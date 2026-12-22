@@ -9,7 +9,6 @@
 import type { PageEvent, PersonFrame, TelemetryPerson } from '../../../shared/telemetry/page-types';
 import { shipNames, type Live } from '../../../shared/telemetry/live-model';
 import { PARTY_BOARD } from './page-party-board';
-import type { SharedJump } from '../../../shared/telemetry/other-trip';
 
 type Board = { players?: Live[]; timeline?: Array<PageEvent & { userId: string }> };
 
@@ -76,7 +75,7 @@ export class TelemetryPeople {
     const w = { person, timer: null as NodeJS.Timeout | null, stopped: false };
     this.#watches.set(id, w);
     const poll = async () => {
-      const [r, jump] = await Promise.all([this.#board(person.org), this.#jump(person)]);
+      const r = await this.#board(person.org);
       if (w.stopped) return;
       // 403 on the party board: you are in no party now, so they are gone like anybody who left
       const left = !person.org && !r.ok && r.status === 403;
@@ -88,23 +87,12 @@ export class TelemetryPeople {
         else send({ ok: false, reason: r.status === 403 ? 'no-access' : r.status === 401 ? 'signed-out' : r.status ? 'server-error' : 'offline', ...(r.status ? { status: r.status } : {}), person });
       } else {
         const live = (r.body.players ?? []).find((p) => p.userId === person.userId);
-        if (live) send({ ok: true, jump, person: this.#person(live, person.org), live, events: (r.body.timeline ?? []).filter((e) => e.userId === person.userId) });
+        if (live) send({ ok: true, person: this.#person(live, person.org), live, events: (r.body.timeline ?? []).filter((e) => e.userId === person.userId) });
         else send({ ok: false, reason: 'not-live', person });
       }
       w.timer = setTimeout(poll, wait);
     };
     void poll();
-  }
-
-  /**
-   * The jump they are on, from the star map's list for the same party or org. That list has ids of its own, so the
-   * match is by the name both show; two with one name: neither. null = no jump they share, or no answer.
-   */
-  async #jump(person: TelemetryPerson): Promise<SharedJump | null> {
-    const r = await this.#d.get(person.org ? `/starmap/people?scope=org&tag=${encodeURIComponent(person.org)}` : '/starmap/people?scope=party');
-    const name = person.username.toLowerCase();
-    const found = r?.status === 200 && Array.isArray(r.body?.people) ? r.body.people.filter((p: any) => String(p?.name).toLowerCase() === name) : [];
-    return found.length === 1 ? (found[0].position?.trip ?? null) : null;
   }
 
   unwatch(id: number): void {

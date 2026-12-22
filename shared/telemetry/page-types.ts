@@ -1,5 +1,4 @@
 /** What the main process sends to the native Telemetry page (pure types, shared with the renderer). */
-import type { SharedJump } from './other-trip';
 import type { Obj } from './live-model';
 import type { LastShip } from './last-ship';
 import type { Trip, TripPlace } from './trip';
@@ -73,6 +72,6 @@ export type TelemetryPageFrame = {
 export type TelemetryPerson = { userId: string; username: string; org: string; ship: string; receivedAt: string };
 
 export type PersonFrame =
-  | { ok: true; person: TelemetryPerson; live: { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string }; events: PageEvent[]; /** their quantum jump, if they share where they are */ jump?: SharedJump | null }
+  | { ok: true; person: TelemetryPerson; live: { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string }; events: PageEvent[] }
   /** offline = no answer at all; server-error = it answered with an HTTP error (`status`). */
   | { ok: false; reason: 'offline' | 'server-error' | 'signed-out' | 'no-access' | 'not-live'; status?: number; person: TelemetryPerson | null };
