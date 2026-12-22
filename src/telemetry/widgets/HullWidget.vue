@@ -3,16 +3,19 @@
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import TlBar from '../parts/TlBar.vue';
-import { faceLabel, lvlHull, shieldFaceColor } from '../../../shared/telemetry/live-model';
+import { lvlHull } from '../../../shared/telemetry/live-model';
+import { shieldLevels } from '../../../shared/telemetry/situation';
 import { useTelemetry } from '../useTelemetry';
 
-const { ship } = useTelemetry();
+const { ship, situation } = useTelemetry();
 const rows = computed(() => {
-  const s = ship.value;
-  const list: { k: string; p: number | null; color?: string; lvl: string; off: boolean }[] = [{ k: 'Hull', p: s?.hull ?? null, lvl: lvlHull(s?.hull ?? null), off: false }];
-  const faces = s?.faces.length ? s.faces : [s?.shields ?? null];
-  faces.forEach((p, i) => list.push({ k: faces.length === 1 ? 'Shield' : faceLabel(faces.length, i), p, color: p ? shieldFaceColor(p) : undefined, lvl: p === 0 ? 'bad' : '', off: p === 0 }));
-  return list;
+  const hull = ship.value?.hull ?? null;
+  const { total, sides } = shieldLevels(ship.value, situation.value);
+  const shields = sides.length ? sides : [{ name: 'Shield', ...(total ?? { pct: null, text: '—', color: undefined, down: false }) }];
+  return [
+    { k: 'Hull', p: hull, text: hull === null ? '—' : `${hull}%`, lvl: lvlHull(hull), color: undefined as string | undefined },
+    ...shields.map((f) => ({ k: f.name, p: f.pct, text: f.text, lvl: f.down ? 'bad' : '', color: f.color })),
+  ];
 });
 const tag = computed(() => (!ship.value ? '' : ship.value.faces.length > 1 ? `${ship.value.faces.length} faces` : ship.value.shields !== null ? 'Bubble shield' : ''));
 </script>
@@ -23,7 +26,7 @@ const tag = computed(() => (!ship.value ? '' : ship.value.faces.length > 1 ? `${
       <div v-for="r in rows" :key="r.k" class="r">
         <span class="tl-k">{{ r.k }}</span>
         <TlBar :pct="r.p" :tone="r.lvl" :color="r.color" />
-        <b class="tl-v" :class="r.lvl" :style="r.color ? { color: r.color } : undefined">{{ r.off ? 'Off' : r.p === null ? '—' : `${r.p}%` }}</b>
+        <b class="tl-v" :class="r.lvl" :style="r.color ? { color: r.color } : undefined">{{ r.text }}</b>
       </div>
     </div>
   </TlPanel>
