@@ -1,7 +1,7 @@
 /** Made-up monitor sets. Electron's own behaviour with mixed scaling on Windows is not covered here. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { findMonitor, isReachable, printOf, readPlace, resolvePlace, takePlace, type Monitor, type Rect } from '../../shared/window-places';
+import { findMonitor, isReachable, printOf, readPlace, resolvePlace, takePlace, minimumFor, type Monitor, type Rect } from '../../shared/window-places';
 
 const mon = (id: number, label: string, b: [number, number, number, number], o: Partial<Monitor> = {}): Monitor => {
   const bounds: Rect = { x: b[0], y: b[1], width: b[2], height: b[3] };
@@ -113,4 +113,19 @@ test('settings window: first place is centred on the given monitor, sized to it,
 test('settings window: a saved place smaller than the minimum grows to it', () => {
   const r = resolvePlace(takePlace(R(100, 100, 500, 400), none, SET), SET, { width: 640, height: 480 });
   assert.deepEqual([r.bounds.width, r.bounds.height], [640, 480]);
+});
+
+test('a window saved smaller than the smallest size grows and stays on its monitor', () => {
+  const min = { width: 600, height: 700 };
+  const r = resolvePlace(takePlace(R(1900, 1100, 400, 270), none, [MAIN]), [MAIN], min);
+  assert.deepEqual([r.bounds.width, r.bounds.height], [600, 700]);
+  assert.ok(inside(r.bounds, MAIN), JSON.stringify(r.bounds));
+});
+
+test('the smallest size never exceeds the screen', () => {
+  assert.deepEqual(minimumFor({ width: 600, height: 700 }, { width: 1366, height: 728 }), { width: 600, height: 700 });
+  assert.deepEqual(minimumFor({ width: 600, height: 700 }, { width: 911, height: 473 }), { width: 600, height: 473 });
+  const small = mon(9, 'Laptop', [0, 0, 911, 513], { primary: true });
+  const r = resolvePlace(takePlace(R(0, 0, 400, 270), none, [small]), [small], { width: 420, height: 600 });
+  assert.ok(inside(r.bounds, small), JSON.stringify(r.bounds));
 });

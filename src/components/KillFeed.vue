@@ -160,49 +160,15 @@ const openEventDetails = async (event: KillEvent) => {
     return;
   }
 
-  // Build the minimal event object with just the necessary properties
-  // This avoids passing reactive Vue objects that can't be properly serialized
-  const minimalEvent: KillEvent = {
-    id: String(event.id || ''),
-    timestamp: String(event.timestamp || new Date().toISOString()),
-    killers: Array.isArray(event.killers) ? [...event.killers] : [],
-    victims: Array.isArray(event.victims) ? [...event.victims] : [],
-    // Use the original death type if it's valid, otherwise default to "Unknown"
-    deathType: (
-      ['Soft', 'Hard', 'Combat', 'Collision', 'Crash', 'Unknown'].includes(event.deathType || '')
-        ? event.deathType as KillEvent['deathType']
-        : 'Unknown'
-    ),
-    vehicleType: String(event.vehicleType || 'Unknown'),
-    vehicleModel: String(event.vehicleModel || 'Unknown'),
-    location: String(event.location || ''),
-    weapon: String(event.weapon || ''),
-    damageType: String(event.damageType || ''),
-    gameMode: (event.gameMode === 'PU' || event.gameMode === 'AC')
-      ? event.gameMode
-      : 'Unknown' as KillEvent['gameMode'],
-    eventType: event.eventType || undefined,
-    missionName: event.missionName ? String(event.missionName) : undefined,
-    objectiveText: event.objectiveText ? String(event.objectiveText) : undefined,
-    partyMember: event.partyMember ? String(event.partyMember) : undefined,
-    destination: event.destination ? String(event.destination) : undefined,
-    channelName: event.channelName ? String(event.channelName) : undefined,
-    eventDescription: String(event.eventDescription || ''),
-    isPlayerInvolved: Boolean(event.isPlayerInvolved),
-    victimEnlisted: String(event.victimEnlisted || '-'),
-    victimRsiRecord: String(event.victimRsiRecord || '-'),
-    victimOrg: String(event.victimOrg || '-'),
-    victimPfpUrl: String(event.victimPfpUrl || '')
-  };
-
-  console.log('Passing event data:', JSON.stringify(minimalEvent, null, 2));
+  // A plain copy: Vue's reactive objects cannot cross to the main process.
+  const plain: KillEvent = JSON.parse(JSON.stringify(event));
 
   try {
     // Call the API method with a slight delay to ensure UI is responsive
     setTimeout(async () => {
       try {
         console.log('Calling openEventDetailsWindow...');
-        const result = await window.logMonitorApi.openEventDetailsWindow(minimalEvent);
+        const result = await window.logMonitorApi.openEventDetailsWindow(plain);
         console.log('Event details window opened successfully with result:', result);
       } catch (innerError: any) {
         console.error('Failed in delayed handler:', innerError);

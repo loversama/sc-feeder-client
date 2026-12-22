@@ -356,7 +356,7 @@ export function openTelemetryPopout(): boolean {
     width: 1280,
     height: 800,
     minWidth: 380,
-    minHeight: 420,
+    minHeight: 600,
     title: 'VOIDLOG.GG Telemetry',
     icon: getIconPath() || undefined,
     frame: false,
@@ -367,7 +367,7 @@ export function openTelemetryPopout(): boolean {
     webPreferences: { preload: getPreloadPath('preload.mjs'), contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false },
   });
   popout = win;
-  const show = trackWindow(win, 'telemetry', { min: { width: 380, height: 420 } });
+  const show = trackWindow(win, 'telemetry', { min: { width: 380, height: 600 } });
   attachTitlebarToWindow(win);
   const dev = process.env['VITE_DEV_SERVER_URL'];
   const load = dev ? win.loadURL(`${dev}/telemetry.html`) : win.loadFile(path.join(app.getAppPath(), 'dist', 'telemetry.html'));

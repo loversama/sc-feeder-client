@@ -6,10 +6,10 @@
  * Saved as things change, so it survives a crash, an update and a Windows shutdown. A window the player
  * closed stays closed; one that was closed because the app is ending comes back.
  */
-import { app, screen, type BrowserWindow } from 'electron';
+import { app, ipcMain, screen, BrowserWindow } from 'electron';
 import Store from './settings-store';
 import * as logger from './logger';
-import { monitorOf, readPlace, resolvePlace, takePlace, type Monitor, type Place, type Rect } from '../../shared/window-places';
+import { minimumFor, monitorOf, readPlace, resolvePlace, takePlace, type Monitor, type Place, type Rect } from '../../shared/window-places';
 
 const MODULE_NAME = 'WindowPlaces';
 export type WindowKey = 'feed' | 'main' | 'telemetry' | 'settings' | 'eventDetails' | 'map';
@@ -80,6 +80,7 @@ export function trackWindow(win: BrowserWindow, key: WindowKey, o: { min?: { wid
   listen();
   const t: Tracked = { win, key, min: o.min ?? { width: 200, height: 150 }, displaced: false, placed: null, byUser: false, timer: null };
   tracked.set(win.id, t);
+  keepMinimumSize(win, t.min);
   const id = win.id;
   const place = isRestoreOn() ? (readPlace(read(key).place) ?? fromOldBounds(o.oldBounds)) : null;
   if (place) {
@@ -176,6 +177,27 @@ function monitorsChanged(what: string): void {
       logger.info(MODULE_NAME, `${t.key}: back to ${at(r.bounds)} on ${tell(r.monitor)} (${r.why})`);
     }
   }, SETTLE_MS);
+}
+
+/*
+ * The title bar library sets the smallest size of every window itself: first to the size it opened with, then to
+ * 400x270 when its page loads. Each window's own is put back after the second: the library's handler is set up
+ * at start, ours with the first window.
+ */
+const smallest = new WeakMap<BrowserWindow, { width: number; height: number }>();
+let holding = false;
+
+export function keepMinimumSize(win: BrowserWindow, min: { width: number; height: number }): void {
+  smallest.set(win, min);
+  if (holding) return;
+  holding = true;
+  ipcMain.on('window-set-minimumSize', (e) => {
+    const w = BrowserWindow.fromWebContents(e.sender);
+    const own = w && smallest.get(w);
+    if (!w || !own) return;
+    const least = minimumFor(own, screen.getDisplayMatching(w.getBounds()).workAreaSize);
+    w.setMinimumSize(least.width, least.height);
+  });
 }
 
 function listen(): void {
