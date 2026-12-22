@@ -30,28 +30,51 @@ test('what makes no sense in their gear is left out', () => {
   assert.deepEqual([some.helmetAt, some.handFrom, Object.keys(some.injuries)], ['head', null, ['torso']]);
 });
 
-test('the gear last worn: kept for one account, gone when it changes', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'worn-'));
-  let now = 1000;
-  const store = new LastWornStore(path.join(dir, 'last-worn.json'), () => now);
-  assert.equal(store.get('a'), null);
-  store.save('a', KIT, 500);
-  assert.equal(store.get('a')!.at, 500);
-  assert.equal(store.get('a')!.kit.slots.core!.cls, 'core_a');
-  assert.deepEqual(store.get('a')!.kit.injuries, {}, 'how you were then says nothing about now');
-  assert.equal(store.get('b'), null);
+const store = () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'worn-')), 'last-worn.json');
+  const clock = { now: 1000 };
+  return { file, clock, worn: new LastWornStore(file, () => clock.now) };
+};
+
+test('the gear last worn is kept, without how you were then', () => {
+  const { worn } = store();
+  assert.equal(worn.get('a'), null);
+  worn.save('a', KIT, 500);
+  assert.equal(worn.get('a')!.at, 500);
+  assert.equal(worn.get('a')!.kit.slots.core!.cls, 'core_a');
+  assert.deepEqual(worn.get('a')!.kit.injuries, {});
   // a new session that has not named anything yet keeps what there was
-  store.save('a', { ...KIT, slots: {} }, 600);
-  assert.equal(store.get('a')!.at, 500);
-  now = 2000;
-  store.clear();
-  assert.equal(store.get('a'), null);
-  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'last-worn.json'), 'utf8'), /core_a/);
-  // the log on this PC is still the old account's: not kept for the next one
-  store.save('b', KIT, 1500);
-  assert.equal(store.get('b'), null);
-  store.save('b', KIT, 2500);
-  assert.equal(store.get('b')!.at, 2500);
+  worn.save('a', { ...KIT, slots: {} }, 600);
+  assert.equal(worn.get('a')!.at, 500);
+});
+
+test('signed out, or started without a network, it is not shown and not lost', () => {
+  const { worn } = store();
+  worn.save('a', KIT, 500);
+  assert.equal(worn.get(null), null);
+  worn.save(null, { ...KIT, slots: { core: item('core_of_nobody') } }, 800);
+  assert.equal(worn.get('a')!.kit.slots.core!.cls, 'core_a');
+});
+
+test('a different account empties it, and the log from before it is not theirs', () => {
+  const { worn, clock, file } = store();
+  worn.save('a', KIT, 500);
+  clock.now = 2000;
+  assert.equal(worn.get('b'), null);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /core_a/);
+  worn.save('b', KIT, 1500);
+  assert.equal(worn.get('b'), null);
+  worn.save('b', KIT, 2500);
+  assert.equal(worn.get('b')!.at, 2500);
+  assert.equal(worn.get('a'), null);
+});
+
+test('never signed in: it is yours, and goes to the account you sign in with', () => {
+  const { worn } = store();
+  worn.save(null, KIT, 500);
+  assert.equal(worn.get(null)!.at, 500);
+  assert.equal(worn.get('a')!.at, 500);
+  assert.equal(worn.get(null), null);
 });
 
 test('the label says the day only when it was not today', () => {
