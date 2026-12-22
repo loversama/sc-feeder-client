@@ -105,8 +105,8 @@ async function run(scale) {
     // answers for 'electron' itself, a require made from node:module finds the npm package instead, which is the
     // path of the binary, a string. So only the real module is kept, and each try asks from a new folder name:
     // Node remembers what a folder resolved to.
-    const E = `(globalThis.__vlElectron ?? ((m) => (m?.BrowserWindow ? (globalThis.__vlElectron = m) : m))(process.getBuiltinModule('node:module').createRequire(process.execPath + '.' + Math.random() + '/x.js')('electron')))`;
-    await until('electron module', () => main(`!!${E}.BrowserWindow`));
+    const E = `(globalThis.__vlElectron ?? ((m) => (typeof m?.BrowserWindow?.getAllWindows === 'function' ? (globalThis.__vlElectron = m) : m))(process.getBuiltinModule('node:module').createRequire(process.execPath + '.' + Math.random() + '/x.js')('electron')))`;
+    await until('electron module', () => main(`typeof ${E}.BrowserWindow?.getAllWindows === 'function'`));
     const W = (url) => `${E}.BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(${JSON.stringify(url)}))`;
     const page = (url, js) => main(`${W(url)}.webContents.executeJavaScript(${JSON.stringify(js)}, true)`);
     const state = (url) => main(`(() => { const w = ${W(url)}; if (!w) return { gone: true, closes: globalThis.__closes ?? 0 }; return { b: w.getContentBounds(), min: w.isMinimized(), max: w.isMaximized(), visible: w.isVisible(), closes: globalThis.__closes ?? 0, hwnd: process.platform === 'win32' ? String(w.getNativeWindowHandle().readBigInt64LE()) : '' }; })()`);
