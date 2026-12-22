@@ -4,7 +4,7 @@
  * starts sharing with the party only after it hears that this line was seen.
  */
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
-import { PARTY_NOTICE_TEXT, PARTY_NOTICE_WHERE, seenClock } from '../../shared/party-default';
+import { PARTY_DECLINED_TEXT, PARTY_NOTICE_TEXT, PARTY_NOTICE_WHERE, seenClock } from '../../shared/party-default';
 
 const ipc = (window as any).ipcRenderer;
 const show = ref(false);
@@ -61,9 +61,9 @@ async function decline() {
   declined = true;
   busy.value = true;
   failed.value = false;
-  const text = await ipc?.invoke('party-notice:decline').catch(() => null);
+  const saved = await ipc?.invoke('party-notice:decline').catch(() => null);
   busy.value = false;
-  if (typeof text === 'string') done.value = text;
+  if (saved === true) done.value = PARTY_DECLINED_TEXT;
   else {
     failed.value = true;
     declined = false;

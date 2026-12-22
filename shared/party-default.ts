@@ -19,18 +19,12 @@ export function seenClock(now: () => number = Date.now) {
   };
 }
 
-type Side = { orgs: string[]; party: boolean };
-
-/** "Don't share": location, missions and status off for the party. Live telemetry and every org stay as they are. */
-export function declinePatch(s: { location: Side; contracts: Side; status: Side }) {
-  const off = (side: Side): Side => ({ orgs: side.orgs, party: false });
-  return { location: off(s.location), contracts: off(s.contracts), status: off(s.status) };
-}
-
-/** What to say after "Don't share", from the server's answer. Live telemetry still shows the ship. */
-export function declinedText(s: { telemetry: { all?: boolean; party: boolean } }): string {
-  return s.telemetry.all || s.telemetry.party ? 'Sharing is off for location and missions. Your party still sees your ship.' : 'Sharing is off.';
-}
+/**
+ * "Don't share": nothing for the party, live telemetry (the ship) included. No `orgs`, so every org stays as it
+ * is. The website sends the same.
+ */
+export const PARTY_DECLINE = { location: { party: false }, contracts: { party: false }, status: { party: false }, telemetry: { party: false } };
+export const PARTY_DECLINED_TEXT = 'Sharing with your party is off.';
 
 /** The overlay shows the party while in one, otherwise the org, unless the player picked one. */
 export function overlaySource(picked: 'org' | 'party' | null, inParty: boolean): 'org' | 'party' {

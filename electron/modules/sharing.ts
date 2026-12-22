@@ -40,4 +40,4 @@ export const getSharing = () => call();
 /** The one line about the party was on screen. */
 export const seePartyNotice = () => call({ method: 'POST' }, '/party-notice');
 export const stopSharing = () => call({ method: 'DELETE' });
-export const setSharing = (patch: Partial<Record<'telemetry' | 'location' | 'contracts' | 'status' | 'spending', ShareSide>> & { gameParty?: boolean }) => call({ method: 'PUT', body: JSON.stringify(patch) });
+export const setSharing = (patch: Partial<Record<'telemetry' | 'location' | 'contracts' | 'status' | 'spending', Partial<ShareSide>>> & { gameParty?: boolean }) => call({ method: 'PUT', body: JSON.stringify(patch) });

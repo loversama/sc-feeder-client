@@ -10,7 +10,7 @@ import { getAuthStatus } from './auth-manager';
 import { getServerLink } from './server-connection';
 import { getSharing, seePartyNotice, setSharing } from './sharing';
 import { createSettingsWindow, getMainWindow, getSettingsWindow } from './window-manager';
-import { declinedText, declinePatch, isGameParty } from '../../shared/party-default';
+import { isGameParty, PARTY_DECLINE } from '../../shared/party-default';
 
 const MODULE_NAME = 'PartyWatch';
 
@@ -80,15 +80,13 @@ export function initPartyWatch(changed: () => void): void {
     if (!r.ok) logger.warn(MODULE_NAME, `The party line was shown but the server was not told (${r.reason})`);
     return r.ok;
   });
-  /** "Don't share": saved as the player's own choice. Answers with what to say, or null when it was not saved. */
+  /** "Don't share": saved as the player's own choice. Answers true, or null when it was not saved. */
   ipcMain.handle('party-notice:decline', async (e) => {
     if (!fromMainWindow(e)) return null;
-    const now = await getSharing();
-    if (!now.ok) return null;
-    const r = await setSharing(declinePatch(now.sharing));
+    const r = await setSharing(PARTY_DECLINE);
     if (!r.ok) return null;
     due = false;
-    return declinedText(r.sharing);
+    return true;
   });
   ipcMain.handle('party-notice:close', (e, open: unknown) => {
     if (!fromMainWindow(e)) return false;
