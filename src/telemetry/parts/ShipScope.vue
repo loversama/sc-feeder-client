@@ -15,6 +15,7 @@
  * Levels are 0..100, null = no data. `compact` is the small card version.
  */
 import { computed, ref, useId, watch } from 'vue';
+import ShipHoloFilter from '../../components/ship-holo/ShipHoloFilter.vue';
 import { resolveShipOutline } from '../../../shared/telemetry/ship-outline';
 import { faceLabel, shieldFaceColor } from '../../../shared/telemetry/live-model';
 import type { ShieldState } from '../../../shared/telemetry/situation';
@@ -162,21 +163,7 @@ const ariaLabel = computed(() => {
             painted when the ship, its hull state or the theme changes. -->
     <svg class="layer still" viewBox="-17 -17 234 234">
       <defs>
-        <filter :id="ids.holo" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
-          <feConvolveMatrix in="SourceGraphic" order="3" kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" preserveAlpha="true" result="lap" />
-          <feColorMatrix in="lap" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 1.6 1.6 0 -0.12" result="linesA" />
-          <feComposite in="linesA" in2="SourceAlpha" operator="in" result="linesIn" />
-          <feFlood class="f-line" result="lineFill" />
-          <feComposite in="lineFill" in2="linesIn" operator="in" result="lines" />
-          <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.22 0.22 0.22 0 0.02" result="bodyA" />
-          <feComposite in="bodyA" in2="SourceAlpha" operator="in" result="bodyIn" />
-          <feFlood class="f-body" result="bodyFill" />
-          <feComposite in="bodyFill" in2="bodyIn" operator="in" result="body" />
-          <feMorphology in="SourceAlpha" operator="dilate" radius="0.9" result="grown" />
-          <feComposite in="grown" in2="SourceAlpha" operator="out" result="rim" />
-          <feComposite in="lineFill" in2="rim" operator="in" result="edge" />
-          <feMerge><feMergeNode in="body" /><feMergeNode in="lines" /><feMergeNode in="edge" /></feMerge>
-        </filter>
+        <ShipHoloFilter :id="ids.holo" />
         <clipPath :id="ids.clip"><circle :cx="C" :cy="C" r="76" /></clipPath>
         <radialGradient :id="ids.bg">
           <stop offset="0" class="bg-stop" stop-opacity="0.14" />
@@ -233,8 +220,6 @@ const ariaLabel = computed(() => {
 .layer { position: absolute; inset: 0; display: block; width: 100%; height: 100%; }
 .still { will-change: transform; }
 .compass { will-change: transform; }
-.f-body { flood-color: var(--holo); }
-.f-line { flood-color: var(--holo-hi); }
 
 .bezel { fill: var(--tl-bg); stroke: var(--tl-line); stroke-width: 1; }
 .ticks { fill: none; stroke: color-mix(in srgb, var(--tl-strong) 22%, transparent); stroke-width: 3; stroke-dasharray: 0.7 7.547; }
