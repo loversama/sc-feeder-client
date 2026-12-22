@@ -73,17 +73,22 @@ const ended = computed(() => {
   const text = t.stage === 'arrived' ? words.value!.title : t.distance ? `${farText(t.distance).join(' ')} short of the destination` : 'Jump interrupted';
   return { text, way: t.stage === 'arrived' ? 1 : t.progress };
 });
-/** Where to (or where from, while charging), under the switch row. */
-const route = computed(() => {
+const short = (unit: string) => unit.replace('million', 'M');
+/** Where to and how far: at the right of the switch row, under it in a narrow box. */
+const dest = computed(() => {
   const t = shown.value;
-  if (!t || t.stage === 'none' || ended.value || (!t.target && !(t.origin && charging.value))) return null;
-  return { from: t.origin, to: t.target ? words.value!.to : '', id: t.target?.id, far: t.distance ? farText(t.distance).join(' ') : '' };
+  if (!t?.target || t.stage === 'none' || ended.value) return null;
+  const [far, unit] = farText(t.distance);
+  return { to: words.value!.to, id: t.target.id, far: t.distance ? `${far} ${short(unit)}` : '' };
 });
+/** The dim line under the switch row: where from (while the drive charges) and what to do. */
+const from = computed(() => (charging.value && !ended.value ? (shown.value?.origin ?? null) : null));
+const hint = computed(() => (ended.value ? '' : (state.value?.hint ?? '')));
 
 const speed = computed(() => speedText(s.value?.speed ?? null));
 const height = computed(() => heightText(s.value?.altitude ?? null));
 const line = computed(() => trend.value.slice(-180).map((t) => t[1]));
-const cells = computed(() => (s.value ? flightCells(s.value, { split: split.value, ground: mode.value === 'landing' || s.value.landed }) : []));
+const cells = computed(() => (s.value ? flightCells(s.value, { split: split.value }) : []));
 
 const jump = computed(() => {
   const t = trip.value;
@@ -92,7 +97,7 @@ const jump = computed(() => {
   return {
     big: [
       ...(t.eta === null ? [] : [{ key: 'eta', name: 'Arriving in', value: etaText(t.eta), unit: '' }]),
-      ...(t.distance === null ? [] : [{ key: 'far', name: 'Distance left', value: far, unit }]),
+      ...(t.distance === null ? [] : [{ key: 'far', name: 'Distance left', value: far, unit: short(unit) }]),
     ],
     cells: [
       ...(t.speed ? [{ key: 'speed', name: 'Speed', value: lightText(t.speed).replace(' c', ''), unit: 'c' }] : []),
@@ -113,7 +118,7 @@ const jump = computed(() => {
       <div v-if="jump.big.length" class="heroes" :class="{ two: jump.big.length > 1 }">
         <div v-for="b in jump.big" :key="b.key" class="hero" :data-cell="b.key">
           <span class="tl-k">{{ b.name }}</span>
-          <b class="tl-v">{{ b.value }}<small v-if="b.unit"><span class="long">{{ b.unit }}</span><span class="short">{{ b.unit.replace('million', 'M') }}</span></small></b>
+          <b class="tl-v">{{ b.value }}<small v-if="b.unit">{{ b.unit }}</small></b>
         </div>
       </div>
       <div class="course" role="img" :aria-label="jump.spoken">
@@ -132,17 +137,18 @@ const jump = computed(() => {
         <span :class="{ on: master === 'scm' }" :aria-current="master === 'scm' || undefined">SCM</span>
         <span :class="{ on: master === 'navigation' }" :aria-current="master === 'navigation' || undefined">NAV</span>
         <span v-if="other" class="on">{{ other }}</span>
-        <em v-if="state" :class="{ lit: state.lit, warn: interrupted }"><i />{{ interrupted ? 'Jump interrupted' : state.word }}<q v-if="state.hint && !ended">{{ state.hint }}</q></em>
-      </div>
-      <div v-if="route" class="route">
-        <b><i class="flag" /><PlaceName v-if="route.id && route.to" :id="route.id" :name="route.to" /><template v-else>{{ route.to || 'No destination' }}</template></b>
-        <span v-if="route.from" class="from">from <PlaceName :id="route.from.id" :name="route.from.name" /></span>
-        <span class="far">{{ route.far }}</span>
+        <em v-if="state" :class="{ lit: state.lit, warn: interrupted }"><i />{{ interrupted ? 'Jump interrupted' : state.word }}</em>
+        <b v-if="dest" class="dest"><PlaceName v-if="dest.to" :id="dest.id" :name="dest.to" /><template v-if="dest.to && dest.far"> · </template>{{ dest.far }}</b>
       </div>
       <div v-if="ended" class="ended" :class="{ warn: interrupted }">
         <b :title="ended.text"><i class="flag" />{{ ended.text }}</b>
         <div class="way" :class="{ unknown: ended.way === null }" :style="{ '--p': ended.way ?? 0 }"><i /><u v-if="ended.way !== null" /></div>
       </div>
+      <div class="main">
+      <p v-if="hint || from || dest" class="sub" :class="{ to: dest }" :title="[from ? `from ${from.name}` : '', hint].filter(Boolean).join(' · ')">
+        <span class="h"><template v-if="from">from <PlaceName :id="from.id" :name="from.name" /><template v-if="hint"> · </template></template>{{ hint }}</span>
+        <span v-if="dest" class="d"><PlaceName v-if="dest.to" :id="dest.id" :name="dest.to" /><template v-if="dest.to && dest.far"> · </template>{{ dest.far }}</span>
+      </p>
       <div class="heroes" :class="{ split }">
         <div class="hero" data-cell="speed">
           <TlSpark class="bg" :points="line" />
@@ -155,6 +161,7 @@ const jump = computed(() => {
             <b class="tl-v">{{ height[0] }}<small>{{ height[1] }}</small></b>
           </template>
         </div>
+      </div>
       </div>
       <div v-if="charging && quantum" class="bars drive">
         <div class="g"><span>Spool</span><TlBar :pct="quantum.spool" /><b>{{ Math.round(quantum.spool) }}%</b></div>
@@ -184,7 +191,7 @@ const jump = computed(() => {
 .ended.warn .way i, .ended.warn .flag { background: var(--tl-warn); }
 .ended.warn .way u { border-color: var(--tl-warn); }
 dl, dd { margin: 0; }
-.fw { height: 100%; display: flex; flex-direction: column; gap: clamp(6px, 3cqh, 14px); }
+.fw { --big: clamp(34px, min(24cqh, 15cqw), 72px); height: 100%; display: flex; flex-direction: column; gap: clamp(6px, 3cqh, 14px); }
 
 .modes { display: flex; gap: 1px; flex: none; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); }
 .modes > * { background: var(--tl-panel); padding: 6px 14px; font-size: 12px; font-weight: 800; letter-spacing: 0.16em; color: var(--tl-faint); text-transform: uppercase; }
@@ -195,12 +202,15 @@ dl, dd { margin: 0; }
 .modes em.lit i { background: var(--tl-acc); }
 .modes em.warn { color: var(--tl-warn); }
 .modes em.warn i { background: var(--tl-warn); }
-.modes q { quotes: none; margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; font-size: 12.5px; font-weight: 600; color: var(--tl-text); }
+.modes .dest { flex: none; max-width: 55%; margin-left: -1px; overflow: hidden; text-overflow: ellipsis; text-transform: none; letter-spacing: 0; box-shadow: none; font-weight: 600; color: var(--tl-strong); }
 
-.route { display: flex; align-items: center; gap: 10px; margin-top: -4px; font-size: 12.5px; color: var(--tl-dim); white-space: nowrap; }
-.route b { display: flex; align-items: center; gap: 7px; min-width: 0; color: var(--tl-strong); }
-.route .from { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-.route .far { margin-left: auto; }
+/* the dim line lies over the top of the reading, so the speed never moves for it */
+.main { position: relative; flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.sub { position: absolute; inset: -4px 0 auto; z-index: 1; margin: 0; font-size: 12.5px; color: var(--tl-dim); white-space: nowrap; }
+.sub span { display: block; overflow: hidden; text-overflow: ellipsis; }
+.sub .d { display: none; color: var(--tl-strong); }
+.sub + .heroes .bg { top: 16px; height: calc(100% - 16px); }
+
 .flag { flex: none; width: 9px; height: 11px; background: var(--tl-acc); clip-path: polygon(0 0, 100% 0, 70% 32%, 100% 64%, 18% 64%, 18% 100%, 0 100%); }
 
 /* one reading, or two halves: the second grows in without moving anything else */
@@ -209,15 +219,17 @@ dl, dd { margin: 0; }
 .hero { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
 .hero > * { position: relative; }
 .hero .bg { position: absolute; inset: 0 0 0 auto; width: 66%; height: 100%; opacity: 0.6; }
+.hero .bg :deep(.area) { display: none; }
 /* one size in every state: switching never moves or resizes the speed */
-.hero .tl-v { font-size: clamp(34px, min(24cqh, 11cqw), 72px); line-height: 1; letter-spacing: -0.02em; }
+.hero .tl-v { font-size: var(--big); line-height: 1; letter-spacing: -0.02em; }
 .hero .tl-v small { font-size: max(11px, 0.3em); letter-spacing: 0; }
 .ground { visibility: hidden; opacity: 0; transition: opacity 0.2s ease, visibility 0.2s; }
 .split .ground, .two .hero + .hero { border-left: 1px solid var(--tl-line-soft); padding-left: clamp(8px, 3cqw, 22px); }
 .split .ground { visibility: visible; opacity: 1; }
 .split .bg { width: 45%; }
 .jump .heroes { border: 0; }
-.short { display: none; }
+/* the readings hang from the top, so a second row of bars never moves the speed (centred as long as there is none) */
+.fw:not(.jump) .hero { justify-content: flex-start; padding-top: max(14px, calc((100cqh - 162px - var(--big)) / 2)); }
 
 .bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 22px; }
 .g { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(36px, auto); gap: 8px; align-items: center; font-size: 12.5px; color: var(--tl-dim); white-space: nowrap; }
@@ -247,29 +259,36 @@ dl, dd { margin: 0; }
   .bars { gap: 4px 14px; }
   .g { font-size: 11.5px; gap: 6px; }
   .modes > * { padding-inline: 10px; }
-  .long { display: none; }
-  .short { display: inline; }
 }
-@container w (max-width: 499px) { .split .bg { display: none; } }
-@container w (max-width: 439px) { .modes q, .route .from { display: none; } }
+@container w (max-width: 399px) {
+  .fw { --big: clamp(30px, min(24cqh, 12.5cqw), 44px); }
+  .cells > div { padding-inline: 6px; }
+  .cells dt { font-size: 9.5px; letter-spacing: 0.02em; }
+  .cells dd { font-size: 15px; }
+  .modes .dest, .sub.to .h { display: none; }
+  .sub .d { display: block; }
+}
+/* narrower than drawn: smaller, and the cells and bars take more rows; nothing goes */
 @container w (max-width: 340px) {
-  .hero .tl-v { font-size: clamp(24px, min(24cqh, 11cqw), 34px); }
-  .cells > div { padding-inline: 5px; }
-  .cells dt { font-size: 9px; letter-spacing: 0; }
+  .fw { --big: clamp(24px, min(24cqh, 11cqw), 34px); }
+  .cells { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); }
   .cells dd { font-size: 14px; }
-  .cells > div:nth-child(n + 5) { display: none; }
   .bars { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .modes > * { padding: 4px 8px; font-size: 10.5px; letter-spacing: 0.08em; }
 }
-/* low: the bars give way, the big numbers and the destination never */
-@container w (max-height: 229px) { .bars, .ended .way { display: none; } .fw { gap: 6px; } }
-@container w (max-height: 169px) {
-  .modes, .route, .ended { display: none; }
+/* low: the graph goes first, then things get tighter, and at last the panel scrolls; no reading goes */
+@container w (max-height: 229px) {
+  .fw { gap: 6px; overflow-y: auto; scrollbar-width: thin; }
+  .hero .bg { display: none; }
+  .bars { row-gap: 1px; }
   .cells > div { padding-block: 2px; }
   .cells dd { font-size: 14px; }
-  .heroes:not(.split) .hero .tl-k { display: none; }
-  .hero .tl-v { font-size: clamp(18px, 8cqw, 40px); }
-  .jump .hero .tl-v { font-size: clamp(20px, 11cqw, 34px); }
+  .main { flex: 1 0 auto; }
+  .sub { position: static; }
+  .heroes { flex: 1 0 auto; }
+  .fw:not(.jump) .hero { justify-content: center; padding-top: 0; }
+  .hero .tl-v { font-size: clamp(22px, 8cqw, 40px); }
+  .modes > * { padding-block: 2px; }
 }
 /* low and wide: a jump's four readings in one row, the line under them */
 @container w (max-height: 169px) and (min-width: 480px) {
@@ -283,8 +302,8 @@ dl, dd { margin: 0; }
 }
 /* low and wide: the reading left, the cells right of it */
 @container w (max-height: 169px) and (min-width: 480px) {
-  .fw:not(.jump) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-items: center; }
-  .fw:not(.jump) .heroes { height: 100%; border: 0; }
+  .fw:not(.jump) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-content: start; align-items: center; }
+  .fw:not(.jump) > :is(.modes, .ended, .bars) { grid-column: 1 / -1; }
+  .fw:not(.jump) .heroes { border: 0; }
 }
-@container w (max-height: 89px) { .fw:not(.jump) .cells { display: none; } }
 </style>

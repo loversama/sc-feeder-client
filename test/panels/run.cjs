@@ -23,6 +23,17 @@ const CASES = {
   fuel: { sizes: ['160x100', '220x150', '320x170', '620x400'], must: ['.rows .tl-v'] },
 };
 
+/** The Flight sheet: five states at the three sizes drawn, with the readings each must show without scrolling. */
+const FLIGHT_SIZES = ['688x429', '488x388', '384x300'];
+const flying = ['.modes span.on', '.modes em', '[data-cell=speed] .tl-v', '.bars.flying .g b', '.cells [data-cell=climb] dd', '.cells [data-cell=hdg] dd', '.cells [data-cell=gear] dd'];
+const FLIGHT = {
+  'sheet-scm': [...flying, '.cells [data-cell=alt] dd', '.cells [data-cell=vtol] dd'],
+  'sheet-nav': [...flying, '.cells [data-cell=alt] dd', '.bars.drive .g b'],
+  'sheet-jump': ['[data-cell=eta] .tl-v', '[data-cell=far] .tl-v', '.way', '.ends b', '.cells [data-cell=speed] dd', '.cells [data-cell=at] dd'],
+  'sheet-gear': [...flying, '[data-cell=ground] .tl-v', '.cells [data-cell=vtol] dd'],
+  'sheet-landed': [...flying, '.cells [data-cell=alt] dd'],
+};
+
 /** Words that stick out of the box that clips or frames them, sideways. A word wrapped out of sight as a whole is left out on purpose. */
 const look = (must) => `(() => {
   const range = (e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect(); };
@@ -45,15 +56,29 @@ const look = (must) => `(() => {
 
 app.on('window-all-closed', () => undefined);
 app.whenReady().then(async () => {
+  const open = async (scene, panel, size) => {
+    const [width, height] = size.split('x').map(Number);
+    const win = new BrowserWindow({ show: false, width: width + 16, height: height + 16, useContentSize: true, webPreferences: { backgroundThrottling: false } });
+    await win.loadFile(PAGE, { query: { scene, panel, tile: size } });
+    for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.tl-panel')`)); i++) await sleep(50);
+    await sleep(500);
+    return win;
+  };
   for (const [panel, { sizes, must }] of Object.entries(CASES)) {
     for (const size of sizes) {
-      const [width, height] = size.split('x').map(Number);
-      const win = new BrowserWindow({ show: false, width: width + 16, height: height + 16, useContentSize: true, webPreferences: { backgroundThrottling: false } });
-      await win.loadFile(PAGE, { query: { scene: 'damaged', panel, tile: size } });
-      for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.tl-panel')`)); i++) await sleep(50);
-      await sleep(500);
+      const win = await open('damaged', panel, size);
       const { cut, missing } = await win.webContents.executeJavaScript(look(must));
       check(!cut.length && !missing.length, `${panel} at ${size}: every word whole and in place`, { cut, missing });
+      win.destroy();
+    }
+  }
+  for (const [scene, must] of Object.entries(FLIGHT)) {
+    for (const size of FLIGHT_SIZES) {
+      const win = await open(scene, 'flight', size);
+      const { cut, missing } = await win.webContents.executeJavaScript(look(must));
+      // nothing drawn may need scrolling to be seen, and no value may end in dots
+      const short = await win.webContents.executeJavaScript(`[...document.querySelectorAll('.tl-panel .fw, .tl-panel .cells dd')].filter((e) => e.scrollHeight > e.clientHeight + 1 && e.matches('.fw') || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim().slice(0, 30))`);
+      check(!cut.length && !missing.length && !short.length, `flight, ${scene} at ${size}: every reading whole and in place`, { cut, missing, short });
       win.destroy();
     }
   }
