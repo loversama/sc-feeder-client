@@ -111,7 +111,7 @@ const line = computed(() => {
 .pic { grid-area: pic; position: relative; display: grid; aspect-ratio: 16 / 9; width: 100%; min-height: 0; }
 .corner { display: none; position: absolute; z-index: 2; right: 4px; bottom: 4px; width: clamp(56px, 22cqw, 92px); padding: 2px; background: rgba(11, 11, 14, 0.82); border: 1px solid var(--tl-line); }
 /* One line; what doesn't fit whole goes to the next one, and only shows if there is room for it. */
-.ln { grid-area: ln; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 20px 22px; min-width: 0; min-height: 0; margin: 7px 14px; overflow: hidden; }
+.ln { grid-area: ln; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 20px 22px; min-width: 0; min-height: 0; max-height: 31px; margin: 7px 14px; overflow: hidden; }
 .ln span { flex: none; display: flex; flex-direction: column; height: 31px; } .ln .last { margin-left: auto; text-align: right; } .ln b { font-size: 12.5px; line-height: 1.35; color: #fff; white-space: nowrap; }
 small, h4 { font-size: 10px; line-height: 1.3; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }
 .rd { grid-area: rd; min-width: 0; min-height: 0; container: rd / size; border-left: 1px solid var(--tl-line-soft); }
@@ -126,11 +126,15 @@ small, h4 { font-size: 10px; line-height: 1.3; font-weight: 700; letter-spacing:
 .heart.warn { --hc: var(--tl-warn); } .heart.bad { --hc: var(--tl-bad); } .trace { position: relative; height: 40px; color: var(--hc); contain: strict; --trace-bg: var(--tl-panel); }
 .vessel .heart { display: flex; justify-content: space-between; align-items: center; } .vessel .heart p { margin: 0; font-size: 15px; } .vessel .heart svg { width: 13px; } .vessel .heart u { margin-bottom: 1px; font-size: 11px; }
 /* four in a column or two by two, never three and one */
-.vitals { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-height: 0; }
-.vessel .in { justify-content: space-between; }
+.vitals { flex: 0 1 auto; display: flex; flex-direction: column; gap: clamp(6px, 3cqh, 24px); min-height: 0; }
 .vessel .vitals { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
 h4 { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 800; letter-spacing: 0.18em; color: var(--tl-acc-hi); } h4::after { content: ''; flex: 1; height: 1px; background: var(--tl-line); }
-.events { display: none; }
+/* whole lines only: the ones that don't fit wrap out of sight */
+.events { display: none; flex: 1 1 0; min-height: 0; overflow: hidden; flex-flow: column wrap; align-content: flex-start; column-gap: 40px; } .events > * { flex: none; width: 100%; }
+.events p { margin: 0; display: flex; justify-content: space-between; gap: 10px; height: 29px; align-items: center; border-bottom: 1px solid var(--tl-line-soft); font-size: 12.5px; } .events p span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .events p.warn span { color: var(--tl-warn); } .events p.alert span { color: var(--tl-bad); } .events time { color: var(--tl-faint); }
+/* what the readings leave free, from 120 on, says what happened */
+@container rd (min-height: 520px) { .events { display: flex; } }
+@container rd (min-height: 520px) and (max-height: 619px) { .vessel .events { display: none; } }
 /* little height: the trace and the heading go first, then the bars stand two by two */
 @container rd (max-height: 289px) { .trace, h4 { display: none; } .in { padding: 8px 10px; gap: 6px; } .heart p { font-size: 22px; } }
 @container rd (max-height: 209px) { .vitals { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; } }
@@ -152,11 +156,8 @@ h4 { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 800;
 @container tile (max-aspect-ratio: 29 / 20) {
   @container rd (min-height: 300px) {
     .in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); gap: 10px 24px; }
-    .heart { grid-column: 1; grid-row: 1; } .vitals { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; } h4 { display: flex; }
-    .events { display: block; grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow: hidden; }
-    /* whole lines only: the ones that don't fit wrap out of sight */
-    .events { display: flex; flex-flow: column wrap; align-content: flex-start; column-gap: 40px; }
-    .events > * { flex: none; width: 100%; } .events p { margin: 0; display: flex; justify-content: space-between; gap: 10px; height: 29px; align-items: center; border-bottom: 1px solid var(--tl-line-soft); font-size: 12.5px; } .events p span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .events p.warn span { color: var(--tl-warn); } .events p.alert span { color: var(--tl-bad); } .events time { color: var(--tl-faint); }
+    .heart { grid-column: 1; grid-row: 1; } .vitals { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; justify-content: flex-start; gap: 24px; } h4 { display: flex; }
+    .events { display: flex; grid-column: 2; grid-row: 1 / -1; }
     .vessel .ring { grid-column: 1; grid-row: 1 / -1; } .vessel .two { grid-column: 2; grid-row: 1; } .vessel .heart { grid-column: 2; grid-row: 2; align-self: start; } .vessel .vitals { grid-column: 2; grid-row: 3; display: grid; } .vessel .events { display: none; }
     .vessel .in { grid-template-rows: auto auto minmax(0, 1fr); }
   }
