@@ -8,18 +8,17 @@ import NeedsOwnGame from '../parts/NeedsOwnGame.vue';
 import { pc } from '../../../shared/telemetry/live-model';
 import { useTelemetry } from '../useTelemetry';
 
-const { local, ship, now } = useTelemetry();
+const { local, ship, now, trip, own } = useTelemetry();
 const q = computed(() => local.value?.quantum ?? null);
-const trip = computed(() => local.value?.trip ?? null);
 const TAG: Record<string, string> = { travelling: 'In transit', aligning: 'Aligning', cooldown: 'Cooldown', arrived: 'Arrived', interrupted: 'Interrupted', charging: 'Charging', ready: 'Ready', idle: 'NAV' };
 const charging = computed(() => ['idle', 'charging', 'ready', 'cooldown'].includes(trip.value?.stage ?? ''));
 </script>
 
 <template>
   <TlPanel title="Quantum trip" :tag="trip ? (TAG[trip.stage] ?? '') : ''" :tone="trip?.stage === 'interrupted' ? 'warn' : 'acc'">
-    <div v-if="q && trip && trip.stage !== 'none'" class="qw" :class="{ charging }">
-      <TripLine big :trip="trip" :now="now" :spool="q.spool" :calibration="q.calibration" />
-      <div v-if="charging" class="gs">
+    <div v-if="trip && (q || !own) && trip.stage !== 'none'" class="qw" :class="{ charging }">
+      <TripLine big :trip="trip" :now="now" :spool="q?.spool ?? 0" :calibration="q?.calibration ?? 0" />
+      <div v-if="charging && q" class="gs">
         <div class="g"><span class="tl-k">Spool</span><TlBar :pct="q.spool" /><b class="tl-v">{{ pc(q.spool) }}</b></div>
         <div class="g"><span class="tl-k">Calibration</span><TlBar :pct="q.calibration" /><b class="tl-v">{{ pc(q.calibration) }}</b></div>
       </div>

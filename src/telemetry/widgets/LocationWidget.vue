@@ -7,7 +7,7 @@ import NeedsOwnGame from '../parts/NeedsOwnGame.vue';
 import { placeText } from './local-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { local, theirPlace } = useTelemetry();
+const { local, personPlace } = useTelemetry();
 const where = computed(() => local.value?.where ?? null);
 const place = computed(() => (where.value ? placeText(where.value) : null));
 const crime = computed(() => local.value?.crime ?? 0);
@@ -26,8 +26,8 @@ const crime = computed(() => local.value?.crime ?? 0);
         <div><span class="tl-k">CrimeStat</span><b class="tl-v v-fact" :class="crime >= 3 ? 'bad' : crime ? 'warn' : ''">{{ crime || 'Clean' }}</b></div>
       </div>
     </div>
-    <div v-else-if="theirPlace" class="lw">
-      <div class="here"><b class="tl-v v-cell"><PlaceName :id="theirPlace.id" :name="theirPlace.name" /></b></div>
+    <div v-else-if="personPlace" class="lw">
+      <div class="here"><b class="tl-v v-cell"><template v-if="personPlace.near">near </template><PlaceName :id="personPlace.id" :name="personPlace.name" /></b></div>
     </div>
     <NeedsOwnGame v-else text="Location not known" />
   </TlPanel>
