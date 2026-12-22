@@ -50,6 +50,20 @@ export function headline(rows: LampRow[], problems: Pick<Problem, 'title' | 'lev
   return rows.some((r) => r.level !== 'unknown') ? { text: 'All clear', level: 'ok' } : null;
 }
 
+/**
+ * Every warning in the words of the ship panel (its problems) and the Warning lights panel (the rest), worst first.
+ * A light that a problem already names is not said twice.
+ */
+export function warningWords(rows: LampRow[], problems: Pick<Problem, 'key' | 'title' | 'level'>[]): Headline[] {
+  const said = new Set(problems.map((p) => p.key));
+  const covered: Record<string, boolean> = { misl: said.has('missile'), shld: said.has('shields') || said.has('face') };
+  const lit = rows.flatMap((r): Headline[] =>
+    (r.level === 'warn' || r.level === 'bad') && !covered[r.key]
+      ? [{ text: r.key === 'hit' ? 'Taking hits' : `${r.name} ${r.level === 'bad' ? 'warning' : 'caution'}`, level: r.level }]
+      : []);
+  return [...problems.map((p): Headline => ({ text: p.title, level: p.level })), ...lit].sort((a, b) => Number(b.level === 'bad') - Number(a.level === 'bad'));
+}
+
 /** `on`: null = the game does not say. */
 export type SystemRow = { key: string; name: string; short: string; icon: string; on: boolean | null };
 const SYSTEMS: [key: string, name: string, short: string, icon: string][] = [

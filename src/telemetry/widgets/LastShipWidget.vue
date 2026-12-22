@@ -3,11 +3,13 @@
  * The ship you got out of, as it was then: calm, a little dimmed, with its age. While a friend who shares with you
  * is still in it, it is live from their telemetry, with who is aboard. Readable from 220 x 150 px.
  */
-import { computed, onBeforeUnmount, watch } from 'vue';
+import { computed, onBeforeUnmount, shallowRef, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import ShipScope from '../parts/ShipScope.vue';
 import PlaceName from '../parts/PlaceName.vue';
-import { ANN_TITLE, buildShip, lvlHull } from '../../../shared/telemetry/live-model';
+import { buildShip, lvlHull } from '../../../shared/telemetry/live-model';
+import { stepSituation, type SituationState } from '../../../shared/telemetry/situation';
+import { lampRows, warningWords } from '../../../shared/telemetry/systems';
 import { useTelemetry } from '../useTelemetry';
 
 const { local, now, looking, openPerson, lastShipLive, watchLastShip } = useTelemetry();
@@ -35,7 +37,10 @@ const age = computed(() => {
 });
 const stood = computed(() => (ship.value?.flight ? (ship.value.landed ? 'Landed' : 'In flight') : ''));
 const speed = computed(() => (live.value && !live.value.ship.landed && live.value.ship.speed !== null ? `${Math.round(live.value.ship.speed)} m/s` : ''));
-const warnings = computed(() => live.value?.ship.warnings.map((w) => ({ ...w, label: ANN_TITLE[w.key] ?? w.key })) ?? []);
+// "shields down" needs a memory (a shield that was up), as on the ship panel
+const situation = shallowRef<SituationState | null>(null);
+watch(() => live.value?.ship, (s) => (situation.value = s ? stepSituation(situation.value, { at: performance.now(), ship: s, trip: null }) : null), { immediate: true });
+const warnings = computed(() => (live.value ? warningWords(lampRows(live.value.ship), situation.value?.problems ?? []) : []));
 // one line each, so that the panel holds it all in its small size
 const aboard = computed(() => live.value?.crew.map((c) => (c.seat || c.role ? `${c.name} (${c.seat || c.role})` : c.name)).join(', ') ?? '');
 // only what the game gave: a value it never sent has no row
@@ -50,7 +55,7 @@ const rows = computed(() => {
   ];
   // live there is more to say: the fuels by their short names
   const SHORT: Record<string, string> = { Hydrogen: 'H2', 'Quantum fuel': 'QT' };
-  return all.filter((r) => r.v !== null).map((r) => ({ ...r, k: (live.value && SHORT[r.k]) || r.k }));
+  return all.filter((r) => r.v !== null).map((r) => ({ ...r, fuel: r.k in SHORT, k: (live.value && SHORT[r.k]) || r.k }));
 });
 </script>
 
@@ -72,10 +77,10 @@ const rows = computed(() => {
         <b class="name">{{ ship.name }}</b>
         <strong v-if="stood && !gone" class="state">{{ stood }}<template v-if="speed"> · {{ speed }}</template></strong>
         <span v-if="live" class="crew" :title="aboard">{{ aboard }}</span>
-        <span v-if="warnings.length" class="warns"><span v-for="w in warnings" :key="w.key" class="warn" :class="w.level">{{ w.label }}</span></span>
+        <span v-if="warnings.length" class="warns" :title="warnings.map((w) => w.text).join(', ')"><span v-for="w in warnings" :key="w.text" class="warn" :class="w.level">{{ w.text }}</span></span>
         <span v-if="!live" class="when">{{ age.charAt(0).toUpperCase() + age.slice(1) }}<template v-if="last.place"> · <PlaceName :name="last.place" /></template></span>
         <dl>
-          <div v-for="r in rows" :key="r.k"><dt class="tl-k">{{ r.k }}</dt><dd class="tl-v" :class="r.cls">{{ r.v }}%</dd></div>
+          <div v-for="r in rows" :key="r.k" :class="{ fuel: r.fuel }"><dt class="tl-k">{{ r.k }}</dt><dd class="tl-v" :class="r.cls">{{ r.v }}%</dd></div>
         </dl>
       </div>
     </component>
@@ -88,8 +93,8 @@ const rows = computed(() => {
 .live .dial { opacity: 1; }
 button.ls { width: 100%; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .crew { font-size: 12px; color: var(--tl-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.warns { display: flex; gap: 10px; overflow: hidden; white-space: nowrap; }
-.warn { font-size: 12px; font-weight: 700; color: var(--tl-warn); }
+.warns { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.warn { font-size: 12px; font-weight: 700; color: var(--tl-warn); margin-right: 10px; }
 .warn.bad { color: var(--tl-bad); }
 .live dl { grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); }
 .gone .dial { opacity: 0.35; filter: grayscale(1); }
@@ -108,5 +113,7 @@ dd { font-size: 13px; font-weight: 600; color: var(--tl-text); }
   .live dt { letter-spacing: 0; }
   .live dd { font-size: 12px; }
 }
-@container w (max-height: 130px) { .dial { display: none; } .ls { grid-template-columns: minmax(0, 1fr); } }
+/* too low for both lines of values: the fuels go, rather than half a line */
+@container w (max-height: 150px) { .live .fuel { display: none; } }
+@container w (max-height: 130px) { .dial { display: none; } .ls, .ls.live { grid-template-columns: minmax(0, 1fr); } }
 </style>
