@@ -33,8 +33,8 @@ const WORD = { on: 'On', armed: 'Armed', off: 'Off' } as const;
 <style scoped>
 .as { height: 100%; overflow-y: auto; scrollbar-width: thin; }
 .none { height: 100%; display: grid; }
-ul { margin: 0; padding: 0; list-style: none; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(28px, 37px); height: 100%; align-content: start; }
-li { min-width: 0; }
+ul { margin: 0; padding: 0; list-style: none; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(26px, 37px); height: 100%; align-content: start; }
+.as li { min-width: 0; min-height: 26px; }
 /* lines round each row, so a short last row leaves no grey block */
 ul.tl-rows { background: none; border: 0; padding: 1px; }
 ul.tl-rows > li { box-shadow: 0 0 0 1px var(--tl-line-soft); }
