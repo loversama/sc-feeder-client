@@ -6,7 +6,7 @@ import '../telemetry/theme.css';
 import TelemetryName from '../components/TelemetryName.vue';
 import LinkedText from '../components/feed/LinkedText.vue';
 import { useEntityResolver } from '../composables/useEntityResolver';
-import { eventDetails, type DetailPerson } from '../../shared/event-details';
+import { eventAsks, eventDetails, type DetailPerson } from '../../shared/event-details';
 import type { KillEvent } from '../../shared/types';
 
 const event = ref<KillEvent | null>(null);
@@ -16,11 +16,14 @@ const entities = ref(new Map<string, { name: string; npc: boolean }>());
 /** Pictures that did not load are left out. */
 const broken = ref(new Set<string>());
 
-const details = computed(() => event.value && eventDetails(event.value, {
-  me: me.value,
-  name: (id) => entities.value.get(id)?.name ?? id,
-  isNpc: (id) => entities.value.get(id)?.npc ?? false,
-}));
+/** Website pages of the names in this event, keyed `kind:id`. */
+const pages = ref<Record<string, string>>({});
+const names = {
+  name: (id: string) => entities.value.get(id)?.name ?? id,
+  isNpc: (id: string) => entities.value.get(id)?.npc ?? false,
+};
+const details = computed(() => event.value && eventDetails(event.value, { ...names, me: me.value, page: (kind, id) => pages.value[`${kind}:${id}`] }));
+const open = (page: string) => void window.logMonitorApi.openEventPage?.(page);
 const when = computed(() => (event.value ? new Date(event.value.timestamp).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''));
 /** The app's public files sit next to this page (dist/ when installed, the dev server root in development). */
 const logo = new URL('voidlog-icon-colour.png', document.baseURI).href;
@@ -41,6 +44,8 @@ onMounted(async () => {
       entities.value.set(id, { name: r.displayName, npc: r.isNpc });
     }));
     document.title = details.value!.title;
+    // the links come after the words: without them everything reads the same
+    pages.value = (await window.logMonitorApi.eventPageLinks?.(eventAsks(e, names)).catch(() => ({}))) ?? {};
   } catch (error) {
     console.error('Error loading event data:', error);
     failed.value = !event.value;
@@ -80,10 +85,12 @@ onMounted(async () => {
               <span v-else class="ed-initial" aria-hidden="true">{{ p.name.charAt(0) }}</span>
               <div class="ed-who">
                 <span class="tl-k">{{ p.role }}<template v-if="p.you"> · You</template><template v-if="p.npc"> · NPC</template></span>
-                <b><TelemetryName :id="p.id">{{ p.name }}</TelemetryName></b>
+                <b v-if="p.page"><button type="button" class="ed-link" @click="open(p.page)">{{ p.name }}</button></b>
+                <b v-else><TelemetryName :id="p.id">{{ p.name }}</TelemetryName></b>
                 <span v-if="p.org">{{ org(p) }}</span>
                 <span v-if="p.affiliated">Also in {{ p.affiliated.join(', ') }}</span>
-                <span v-if="p.ship">{{ p.ship }}</span>
+                <button v-if="p.ship && p.shipPage" type="button" class="ed-link" @click="open(p.shipPage)">{{ p.ship }}</button>
+                <span v-else-if="p.ship">{{ p.ship }}</span>
                 <span v-if="p.enlisted || p.record" class="ed-dim">{{ [p.enlisted && `Enlisted ${p.enlisted}`, p.record && `Record ${p.record}`].filter(Boolean).join(' · ') }}</span>
                 <a v-if="p.profile" :href="p.profile" target="_blank" rel="noopener">RSI profile</a>
               </div>
@@ -96,7 +103,7 @@ onMounted(async () => {
           <dl class="ed-facts">
             <div v-for="f in s.facts" :key="f.label">
               <dt>{{ f.label }}</dt>
-              <dd><LinkedText :text="f.value" :places="f.places" /></dd>
+              <dd><button v-if="f.to" type="button" class="ed-link" @click="open(f.to)">{{ f.value }}</button><LinkedText v-else :text="f.value" :places="f.places" /></dd>
             </div>
           </dl>
         </section>
@@ -140,6 +147,8 @@ h2 { margin: 0 0 8px; }
 .ed-dim { color: var(--tl-faint); }
 a { color: var(--tl-acc-hi); text-decoration: none; }
 a:hover { text-decoration: underline; }
+.tl button.ed-link { padding: 0; text-align: left; font: inherit; color: var(--tl-acc-hi); overflow-wrap: anywhere; }
+.tl button.ed-link:hover { text-decoration: underline; }
 .ed-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--tl-gap); }
 .ed-facts div { padding: 10px 12px; background: var(--tl-panel); }
 dt { font-size: 11.5px; color: var(--tl-faint); }

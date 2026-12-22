@@ -53,17 +53,18 @@ watch([wanted, state], ([v, s]) => {
 const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && (roster(pinned.value) || t.followPerson.value)) ? auto.value : pinned.value));
 // another page leaves the full view
 watch(view, () => (t.opened.value = null));
-// Your own On foot page, once the log has named your gear.
-const footKit = computed(() => view.value === 'foot' && own.value && kitKnown(t.kit.value));
-// It also stands without telemetry, while the game is on: the log is enough for the gear.
-const footFromLog = computed(() => footKit.value && (state.value === 'off' || state.value === 'game-off'));
+// The On foot page with a figure: your own once the log has named your gear, another player's when they share theirs.
+const footKit = computed(() => view.value === 'foot' && kitKnown(t.kit.value));
+// Your own also stands without telemetry: the log is enough for the gear, and with the game closed it shows what you wore last.
+const footFromLog = computed(() => footKit.value && own.value && (state.value === 'off' || state.value === 'game-off' || t.wornAt.value !== null));
 const layout = computed(() => {
   if (!footKit.value) return (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
   const known = {
     vitals: state.value === 'live',
     location: state.value === 'live' && !!t.local.value?.where,
     contract: state.value === 'live' && !!t.local.value?.contract,
-    events: state.value === 'live' && ticker.value.length > 0,
+    // on another player's page their events stand under the vitals even before the first one: there is nothing else for that room
+    events: state.value === 'live' && (!own.value || ticker.value.length > 0),
     figure: !t.figureMissing.value,
     lastship: state.value === 'live' && !!t.local.value?.lastShip,
   };
@@ -196,6 +197,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
     </div>
 
     <footer v-if="state === 'live' && view !== 'log'" class="tick">
+      <b class="latest">LATEST</b>
       <div class="run">
         <span v-for="e in ticker" :key="e.key" :class="e.severity"><b>{{ e.tag }}</b>{{ e.text }}<template v-if="e.times > 1"> ×{{ e.times }}</template><time :title="clockTime(e.at)">{{ agoText(now, e.at) }}</time></span>
         <span v-if="!ticker.length" class="none">{{ own ? 'Events from your session run along here.' : 'Their events run along here.' }}</span>
@@ -221,16 +223,16 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 .chip.bad { background: var(--tl-bad); color: var(--tl-on-bad); }
 .chip.idle { background: var(--tl-raise); color: var(--tl-dim); }
 .id { display: flex; flex-direction: column; justify-content: center; padding: 4px 14px 4px 8px; min-width: 0; flex: 0 1 auto; }
-.id b { font-size: 16px; font-weight: 700; line-height: 1.2; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.id span { font-size: 11.5px; color: var(--tl-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.id b { font-size: 17px; font-weight: 800; letter-spacing: 0.03em; line-height: 1.15; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.id span { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-acc-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .cells { display: flex; flex: 1 1 auto; min-width: 0; overflow: hidden; }
 .cell { display: flex; flex-direction: column; justify-content: center; padding: 4px 14px; border-left: 1px solid var(--tl-line-soft); flex: none; }
-.cell span { font-size: 11px; color: var(--tl-faint); white-space: nowrap; }
+.cell span { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }
 .cell.warn b { color: var(--tl-warn) !important; }
 .cell.bad b { color: var(--tl-bad) !important; }
 .cell b { font-size: 12.5px; font-weight: 600; color: var(--tl-strong); white-space: nowrap; }
 .right { margin-left: auto; flex: none; display: flex; align-items: stretch; }
-.link { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-left: 1px solid var(--tl-line-soft); font-size: 12px; font-weight: 600; white-space: nowrap; color: var(--tl-dim); }
+.link { display: flex; align-items: center; gap: 8px; padding: 0 14px; border-left: 1px solid var(--tl-line-soft); font-size: 10.5px; font-weight: 800; letter-spacing: 0.16em; text-transform: uppercase; white-space: nowrap; color: var(--tl-dim); }
 .link i { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
 .link.ok { color: var(--tl-ok); }
 .link.warn { color: var(--tl-warn); }
@@ -239,8 +241,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 .ib.on { color: var(--tl-acc-hi) !important; }
 
 .mid { flex: 1; min-height: 0; display: flex; gap: 8px; margin-block: 8px; }
-.rail { flex: none; width: 62px; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: var(--tl-panel); border: 1px solid var(--tl-line); overflow: auto; scrollbar-width: none; }
-.rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 2px 7px; font-size: 11px; font-weight: 600; color: var(--tl-dim); white-space: nowrap; }
+.rail { flex: none; width: 66px; display: flex; flex-direction: column; gap: 2px; padding: 4px; background: var(--tl-panel); border: 1px solid var(--tl-line); overflow: auto; scrollbar-width: none; }
+.rail button { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 9px 1px 8px; font-size: 9.5px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tl-dim); white-space: nowrap; }
 .rail button .tl-ic { width: 18px; height: 18px; }
 .rail button:hover { color: var(--tl-strong); background: var(--tl-raise); }
 .rail button.now { color: var(--tl-acc-hi); box-shadow: inset 2px 0 0 var(--tl-acc); }
@@ -250,7 +252,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 .tick { flex: none; margin-bottom: 8px; height: 28px; display: flex; align-items: center; overflow: hidden; background: var(--tl-panel); border: 1px solid var(--tl-line); }
 .run { flex: 1; min-width: 0; display: flex; overflow: hidden; white-space: nowrap; -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 70px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 70px), transparent); }
 .run > span { flex: none; display: inline-flex; align-items: baseline; gap: 7px; padding: 0 14px; border-right: 1px solid var(--tl-line-soft); font-size: 12px; }
-.run b { font-weight: 700; color: var(--tl-acc-hi); }
+.run b { font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-acc-hi); }
+.latest { flex: none; align-self: stretch; display: flex; align-items: center; padding: 0 14px; border-right: 1px solid var(--tl-line); font-size: 10px; font-weight: 800; letter-spacing: 0.18em; color: var(--tl-acc-hi); }
 .run time { color: var(--tl-faint); font-size: 11.5px; }
 .run .warn b { color: var(--tl-warn); }
 .run .alert b { color: var(--tl-bad); }
@@ -258,18 +261,19 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
 @container page (max-width: 1099px) { .cell.opt { display: none; } }
 @container page (max-width: 820px) { .cells { display: none; } }
+@container page (max-width: 520px) { .latest { display: none; } }
 /* the smallest window: the signal is its dot, so that Back and the person button leave the title its room */
 @container page (max-width: 520px) { .link { font-size: 0; gap: 0; padding: 0 11px; } }
 /* Tall window: width is what is scarce, so the views run along the top. */
 .portrait .mid { flex-direction: column; }
 .portrait .rail { width: auto; flex-direction: row; padding: 3px; }
-.portrait .rail button { flex: 1 0 auto; flex-direction: row; justify-content: center; gap: 8px; padding: 8px 6px; font-size: 13px; }
+.portrait .rail button { flex: 1 0 auto; flex-direction: row; justify-content: center; gap: 8px; padding: 8px 6px; font-size: 11px; }
 .portrait .rail button.now { box-shadow: inset 0 -2px 0 var(--tl-acc); }
 @container page (max-width: 639px) {
-  .portrait .rail button { flex-direction: column; gap: 2px; padding: 6px 6px 5px; font-size: 11px; }
+  .portrait .rail button { flex-direction: column; gap: 2px; padding: 6px 4px 5px; font-size: 9.5px; letter-spacing: 0.04em; }
   .mid { flex-direction: column; }
   .rail { width: auto; flex-direction: row; padding: 3px; }
-  .rail button { flex: 1 0 auto; flex-direction: column; padding: 6px 6px 5px; gap: 2px; }
+  .rail button { flex: 1 0 auto; flex-direction: column; padding: 6px 4px 5px; gap: 2px; letter-spacing: 0.04em; }
   .rail button.now { box-shadow: inset 0 -2px 0 var(--tl-acc); }
   .chip { padding: 0 18px 0 12px; }
   .chip span { display: none; }

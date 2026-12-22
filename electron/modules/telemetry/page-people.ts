@@ -9,6 +9,8 @@
  * is refreshed on demand and cached. Pure: fetch and auth are injected.
  */
 import type { PageEvent, PersonFrame, TelemetryPerson } from '../../../shared/telemetry/page-types';
+import { kitFromGear } from '../../../shared/telemetry/live-gear';
+import { nameOfItem } from '../item-names';
 import { shipNames, type Live } from '../../../shared/telemetry/live-model';
 import { JUMP_FRESH_MS, personWhere, type JumpSample, type MapPersonShared, type PersonWhere } from '../../../shared/telemetry/person-trip';
 import { PARTY_BOARD } from './page-party-board';
@@ -117,7 +119,7 @@ export class TelemetryPeople {
           const age = held ? this.#now() - held.at : 0;
           if (held && age <= JUMP_FRESH_MS) ({ where, sample: jump } = personWhere(held.people, live.username ?? person.username, held.now + age, jump));
         }
-        if (live) send({ ok: true, person: this.#person(live, person.org), live, events: (r.body.timeline ?? []).filter((e) => e.userId === person.userId), ...where });
+        if (live) send({ ok: true, person: this.#person(live, person.org), live, kit: kitFromGear(live.gear, nameOfItem), events: (r.body.timeline ?? []).filter((e) => e.userId === person.userId), ...where });
         else send({ ok: false, reason: 'not-live', person });
       }
       w.timer = setTimeout(poll, wait);

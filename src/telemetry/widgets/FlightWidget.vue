@@ -54,7 +54,7 @@ const plan = computed(() => mode.value === 'nav' && !!quantum.value && !!text.va
           </div>
           <div v-if="plan && trip && text && quantum" class="drive">
             <b class="say">{{ text.title }}</b>
-            <span v-if="trip.target" class="dest"><span>{{ trip.target.name }}</span><b v-if="trip.distance !== null">{{ far }}</b></span>
+            <span v-if="trip.target" class="dest"><span>{{ text?.to }}</span><b v-if="trip.distance !== null">{{ far }}</b></span>
             <div class="g"><span>Spool</span><TlBar :pct="quantum.spool" /><b>{{ Math.round(quantum.spool) }}%</b></div>
             <div class="g"><span>Calibration</span><TlBar :pct="quantum.calibration" /><b>{{ Math.round(quantum.calibration) }}%</b></div>
           </div>

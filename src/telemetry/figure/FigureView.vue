@@ -3,7 +3,7 @@
     <canvas
       ref="canvas"
       tabindex="0"
-      aria-label="Your character in the gear worn. Drag or use the arrow keys to turn."
+      aria-label="The character in the gear worn. Drag or use the arrow keys to turn."
       @pointerdown="grab"
       @pointermove="turn"
       @pointerup="drop"

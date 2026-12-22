@@ -10,7 +10,7 @@ import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef,
 import { buildRow, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
 import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
 import type { Trip } from '../../shared/telemetry/trip';
-import type { LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
+import type { LastWorn, LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
 
 import type { CrewMate } from '../../shared/telemetry/crew';
 import type { CamLive, CamWall } from '../../shared/telemetry/bodycam-types';
@@ -72,8 +72,13 @@ export type TelemetryCtx = {
   state: ComputedRef<PageState>;
   frame: ShallowRef<TelemetryPageFrame | null>;
   person: Ref<TelemetryPerson | null>;
-  /** Your own gear and reported injuries from the Game.log; never another player's. */
-  kit: ShallowRef<LiveKit | null>;
+  /**
+   * The gear and injuries of whoever the page shows: yours from the Game.log (while the game is off, as last seen), another player's
+   * as they share it, else null. Never yours on their page.
+   */
+  kit: ComputedRef<LiveKit | null>;
+  /** Set while `kit` is the gear as last seen: when that was. */
+  wornAt: ComputedRef<number | null>;
   /** The figure's body. The log does not say which it is: its body and head classes are the same for every player. */
   body: Ref<GearBody>;
   setBody: (b: GearBody) => void;
@@ -111,7 +116,9 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const personTrend = shallowRef<TrendSample[]>([]);
   const now = ref(Date.now());
 
-  const kit = shallowRef<LiveKit | null>(null);
+  const ownKit = shallowRef<LiveKit | null>(null);
+  const lastWorn = shallowRef<LastWorn | null>(null);
+  const askWorn = () => void api?.lastWorn?.()?.then((w) => (lastWorn.value = w));
   const body = ref<GearBody>(localStorage.getItem(BODY_KEY) === 'f' ? 'f' : 'm');
   const setBody = (b: GearBody) => {
     body.value = b;
@@ -140,16 +147,15 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   let offKit: (() => void) | undefined;
   const takeKit = (k: LiveKit | null | undefined) => {
     if (!k) return;
-    // other things worn: try to draw them again
-    const worn = (x: LiveKit | null) => JSON.stringify(Object.values(x?.slots ?? {}).map((i) => i?.cls));
-    if (worn(k) !== worn(kit.value)) figureMissing.value = false;
-    kit.value = k;
+    ownKit.value = k;
+    // what is kept changes with it, and an account change empties it
+    askWorn();
   };
   onMounted(() => {
     offColours = api?.onFigureColours?.(takeColours);
     void api?.figureColours?.()?.then(takeColours);
     offKit = api?.onKit?.(takeKit);
-    void api?.kit?.()?.then((k) => kit.value ?? takeKit(k));
+    void api?.kit?.()?.then((k) => ownKit.value ?? takeKit(k));
   });
   onBeforeUnmount(() => {
     offKit?.();
@@ -262,6 +268,38 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     if (person.value) void api?.watch(null);
   });
 
+  // your own page with the game closed: the gear as it was last seen
+  const gameOff = computed(() => own.value && (state.value === 'no-game' || (state.value === 'off' && !frame.value?.setup.gameRunning)));
+  watch(gameOff, (off) => off && askWorn(), { immediate: true });
+  const wornAt = computed(() => (gameOff.value ? (lastWorn.value?.at ?? null) : null));
+  const kit = computed(() => {
+    if (person.value) return personFrame.value?.ok ? (personFrame.value.kit ?? null) : null;
+    return gameOff.value && lastWorn.value ? lastWorn.value.kit : ownKit.value;
+  });
+
+  // A model that did not load is tried again: a while later, when the network is back, when the game is, and with other things to draw.
+  const RETRY_MS = [30_000, 120_000, 600_000];
+  let tries = 0;
+  let retry: ReturnType<typeof setTimeout> | undefined;
+  const drawAgain = () => (figureMissing.value = false);
+  watch(figureMissing, (missing) => {
+    clearTimeout(retry);
+    if (missing) retry = setTimeout(drawAgain, RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
+  });
+  watch(
+    () => JSON.stringify([person.value?.userId, Object.values(kit.value?.slots ?? {}).map((i) => i?.cls)]),
+    () => {
+      tries = 0;
+      drawAgain();
+    },
+  );
+  watch(state, (s) => s === 'live' && drawAgain());
+  onMounted(() => window.addEventListener?.('online', drawAgain));
+  onBeforeUnmount(() => {
+    window.removeEventListener?.('online', drawAgain);
+    clearTimeout(retry);
+  });
+
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
   const ship = computed(() => row.value.ship);
   // Needs a memory ("shield down" is a shield that was up), so every reading goes in, on a clock that only goes forward:
@@ -303,7 +341,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   onBeforeUnmount(() => offCrew.forEach((f) => f?.()));
   watch(person, () => (opened.value = null));
 
-  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, personPlace, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
+  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, personPlace, kit, wornAt, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }

@@ -150,6 +150,9 @@ test('people: watching reports why there is nothing to see, and stops when told'
   const ok = (await first()) as any;
   assert.equal(ok.live.userId, 'u1');
   assert.deepEqual(ok.events, [], "someone else's events are not mixed in");
+  assert.equal(ok.kit, undefined, 'they share no gear');
+  res.body.players[0] = { ...res.body.players[0], gear: { slots: { core: 'cds_combat_medium_core_01_02_01' } } };
+  assert.equal(((await first()) as any).kit.slots.core.cls, 'cds_combat_medium_core_01_02_01');
   p.unwatch(1);
   const n = calls;
   await sleep(30);

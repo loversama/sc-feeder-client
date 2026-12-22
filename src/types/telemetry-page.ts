@@ -1,4 +1,5 @@
 import type { LiveKit } from '../../electron/modules/kit-store';
+import type { LastWorn } from '../../shared/telemetry/page-types';
 import type { GearSet } from '../../shared/telemetry/gear-set';
 import type { PersonFrame, TelemetryPageFrame, TelemetryPerson } from '../../shared/telemetry/page-types';
 
@@ -7,6 +8,8 @@ export interface VoidlogTelemetryApi {
   get(): Promise<TelemetryPageFrame | null>;
   /** The player's own gear and reported injuries, from this PC's Game.log. `onKit` follows it; ask once with `kit` first. */
   kit(): Promise<LiveKit>;
+  /** The gear as last seen, for your own page while the game is off. */
+  lastWorn(): Promise<LastWorn | null>;
   onKit(cb: (kit: LiveKit) => void): () => void;
   /** The figure's models for these item classes (main fetches and keeps them), then one of their files. */
   gear(classes: string[]): Promise<GearSet>;
@@ -15,6 +18,8 @@ export interface VoidlogTelemetryApi {
   onFigureColours(cb: (colours: 'voidlog' | 'real') => void): () => void;
   wikiPaths(classes: string[]): Promise<Record<string, string>>;
   openWiki(page: string): Promise<boolean>;
+  /** Your party, or an org's overlay layout, on the website inside the app. */
+  sitePage(page: string): Promise<boolean>;
   subscribe(visible: boolean): void;
   unsubscribe(): void;
   onFrame(cb: (f: TelemetryPageFrame) => void): () => void;
