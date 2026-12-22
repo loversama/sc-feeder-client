@@ -10,7 +10,7 @@ import type { Trip } from '../../../shared/telemetry/trip';
 import PlaceName from './PlaceName.vue';
 import { etaText, farText, lightText, tripText } from '../widgets/local-format';
 
-const props = defineProps<{ trip: Trip; now: number; spool: number; calibration: number; big?: boolean; /** all four readings at every size (2 x 2 when narrow); the ones not known are left out */ all?: boolean }>();
+const props = defineProps<{ trip: Trip; now: number; spool: number; calibration: number; big?: boolean }>();
 const text = computed(() => tripText(props.trip, props.spool, props.calibration));
 const far = computed(() => farText(props.trip.distance));
 const moving = computed(() => props.trip.stage === 'travelling');
@@ -26,19 +26,19 @@ const arrives = computed(() => (props.trip.eta !== null ? clockTime(props.now + 
 </script>
 
 <template>
-  <div class="tp" :class="[`s-${trip.stage}`, { big, all, joined: trip.joined }]" :style="{ '--f': fill, '--d': dot ?? 0 }">
+  <div class="tp" :class="[`s-${trip.stage}`, { big, joined: trip.joined }]" :style="{ '--f': fill, '--d': dot ?? 0 }">
     <div v-if="big && moving" class="nums">
-      <div v-if="!all || trip.eta !== null" class="eta"><span class="tl-k">Arriving in</span><b class="tl-v">{{ etaText(trip.eta) }}</b></div>
-      <div v-if="!all || trip.distance !== null"><span class="tl-k">Distance left</span><b class="tl-v">{{ far[0] }}<small>{{ far[1] }}</small></b></div>
-      <div v-if="!all || trip.speed" class="spd"><span class="tl-k">Speed</span><b class="tl-v">{{ lightText(trip.speed) }}</b></div>
-      <div v-if="!all || arrives" class="opt"><span class="tl-k">At</span><b class="tl-v">{{ arrives || '—' }}</b></div>
+      <div class="eta"><span class="tl-k">Arriving in</span><b class="tl-v">{{ etaText(trip.eta) }}</b></div>
+      <div><span class="tl-k">Distance left</span><b class="tl-v">{{ far[0] }}<small>{{ far[1] }}</small></b></div>
+      <div><span class="tl-k">Speed</span><b class="tl-v">{{ lightText(trip.speed) }}</b></div>
+      <div class="opt"><span class="tl-k">At</span><b class="tl-v">{{ arrives || '—' }}</b></div>
     </div>
     <div v-else-if="big" class="say"><b class="tl-v">{{ text.title }}</b><span v-if="text.hint">{{ text.hint }}</span></div>
 
     <div class="row">
       <span class="from"><PlaceName v-if="!trip.joined && trip.origin" :id="trip.origin.id" :name="trip.origin.name" /></span>
       <span v-if="!big" class="mid">{{ moving ? `${etaText(trip.eta)}${trip.distance ? `, ${far.join(' ')}` : ''}` : text.short }}</span>
-      <span class="to"><PlaceName v-if="trip.target && text.to" :id="trip.target.id" :name="text.to" /><template v-else>{{ all && !trip.target && moving ? 'Destination not known' : text.to }}</template></span>
+      <span class="to"><PlaceName v-if="trip.target && text.to" :id="trip.target.id" :name="text.to" /><template v-else>{{ text.to }}</template></span>
     </div>
     <div class="way" role="img" :aria-label="text.spoken">
       <div class="track"><i /></div>
@@ -96,16 +96,5 @@ const arrives = computed(() => (props.trip.eta !== null ? clockTime(props.now + 
 @container w (max-width: 420px) { .tp:not(.big) .from { display: none; } .tp:not(.big) .mid { flex: 1 1 auto; } .tp:not(.big) .to { flex: 0 1 auto; } }
 @container w (max-width: 470px) { .nums .opt { display: none; } }
 @container w (max-width: 330px) { .nums > div:nth-child(3) { display: none; } }
-/* the Flight panel during a jump: four alike in one row, two rows of two when narrow */
-.all .nums > div { flex-direction: column; }
-.all .nums .tl-v, .all .nums .eta .tl-v { font-size: clamp(18px, min(17cqh, 6.4cqw), 64px); line-height: 1.1; letter-spacing: -0.02em; white-space: nowrap; }
-.all .nums small { font-size: max(11px, 0.45em); letter-spacing: 0; margin-left: 3px; }
-@container w (max-width: 559px) {
-  .tp.all .nums { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: center; gap: clamp(2px, 3cqh, 16px) 10px; }
-  .tp.all .nums .tl-v, .tp.all .nums .eta .tl-v { font-size: clamp(18px, min(14cqh, 9.4cqw), 56px); }
-}
-@container w (max-width: 340px) { .tp.all .row { gap: 6px; } .tp.all .to { flex: 0 0 auto; max-width: 100%; } }
-@container w (max-width: 470px) { .tp.all .nums > .opt { display: flex; } }
-@container w (max-width: 330px) { .tp.all .nums > .spd { display: flex; } }
 @container w (max-height: 92px) { .say span { display: none; } .big .row { display: none; } }
 </style>
