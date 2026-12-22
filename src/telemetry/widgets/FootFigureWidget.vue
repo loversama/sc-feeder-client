@@ -55,9 +55,8 @@ const labels = computed(() => {
         </g>
       </svg>
       <div v-for="l in labels" :key="l.part" class="lb" :class="{ right: !l.left }" :style="{ top: `${l.top}px`, color: TIER_COLOURS[l.tier] }">
-        <b>{{ l.name }}</b><span>Tier {{ l.tier }}</span>
+        <b>{{ l.name }}</b><span :title="TIER_NOTE">Tier {{ l.tier }}</span>
       </div>
-      <p v-if="labels.length" class="note">{{ TIER_NOTE }}</p>
     </div>
   </TlPanel>
 </template>
@@ -69,8 +68,7 @@ const labels = computed(() => {
 .lines circle { fill: var(--tl-panel); stroke: currentColor; stroke-width: 2; }
 .lb { position: absolute; left: 12px; transform: translateY(-50%); display: flex; flex-direction: column; font-size: 12.5px; line-height: 1.2; pointer-events: none; }
 .lb.right { left: auto; right: 12px; align-items: end; }
-.lb span { font-size: 11px; color: var(--tl-dim); }
-.note { position: absolute; left: 0; right: 0; bottom: 4px; margin: 0; text-align: center; font-size: 11px; color: var(--tl-dim); pointer-events: none; }
+.lb span { font-size: 11px; color: var(--tl-dim); pointer-events: auto; }
 .sw { flex: none; display: flex; border: 1px solid var(--tl-line-soft); }
 .sw button { border: 0; background: none; padding: 1px 9px; font: inherit; font-size: 11px; font-weight: 700; color: var(--tl-dim); cursor: pointer; }
 @media (pointer: coarse) { .sw button { min-height: 44px; min-width: 56px; } }

@@ -193,7 +193,7 @@ function stop() {
 .expanded { flex: none; display: flex; min-height: 0; }
 .expanded > * { flex: 1; min-width: 0; }
 .bc.big .expanded { flex: 1; height: auto !important; }
-.grid { display: grid; gap: 8px; justify-content: center; align-content: center; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
+.grid { display: grid; gap: 8px; justify-content: center; align-content: safe center; flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
 .bc.has-live .grid { align-content: start; }
 .note { font-size: 11.5px; flex: none; }
 </style>

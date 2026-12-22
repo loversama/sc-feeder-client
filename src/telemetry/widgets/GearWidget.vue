@@ -52,11 +52,10 @@ function open(cls?: string): void {
         <h4 class="tl-k">Injuries</h4>
         <dl>
           <div v-for="i in hurt" :key="i.part" :style="{ '--tier': TIER_COLOURS[i.tier] }">
-            <dt class="tl-k tier">Tier {{ i.tier }}</dt>
+            <dt class="tl-k tier" :title="TIER_NOTE">Tier {{ i.tier }}</dt>
             <dd><span>{{ i.name }}</span><small>{{ i.when }}</small></dd>
           </div>
         </dl>
-        <p class="note">{{ TIER_NOTE }}</p>
       </template>
     </div>
   </TlPanel>
@@ -78,6 +77,5 @@ dd span { min-width: 0; overflow-wrap: anywhere; }
 dd small { font-size: 11.5px; font-weight: 500; color: var(--tl-dim); }
 .empty dd, .unknown dd, .lost dd { color: var(--tl-dim); font-weight: 500; }
 .tier { color: var(--tier); }
-.note { margin: 6px 0 0; font-size: 11px; color: var(--tl-dim); }
 h4 { margin: 16px 0 2px; color: var(--tl-strong); }
 </style>
