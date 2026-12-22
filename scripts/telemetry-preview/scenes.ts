@@ -33,6 +33,29 @@ const damaged = (f: Obj): Obj => ({
 });
 const idris = (f: Obj): Obj => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, crew_role: 'ACTOR_CREW_ROLE_CREW', seat_name: 'AEGS_Idris_SCItem_Seat_Tactical_700000000009' } }, vehicle: { state: { ...f.vehicle.state, class_name: 'AEGS_Idris_P', manufacturer: 'Aegis Dynamics', shields: { level: 0.91, faces: [1, 0.86, 0.78, 1] }, flight: undefined } } });
 
+const gun = (name: string, more: Obj) => ({ name, ...more });
+/** Much of everything: five kinds of guns in three states, four countermeasure kinds, a ship with many turret seats. */
+const much = (f: Obj): Obj => ({
+  ...damaged(f),
+  vehicle: { state: { ...damaged(f).vehicle.state, class_name: 'AEGS_Hammerhead', manufacturer: 'Aegis Dynamics' } },
+  weapons: {
+    ...f.weapons,
+    weapons: [
+      ...[1, 2, 3, 4].map(() => gun('KLWE_LaserRepeater_S4', { ready_to_fire: true })), gun('BEHR_LaserCannon_S5', { is_powered: true }), gun('BEHR_LaserCannon_S5', {}),
+      gun('GATS_BallisticGatling_S3', { ready_to_fire: true }), gun('AMRS_LaserCannon_S2', { ready_to_fire: true }), gun('APAR_MassDriver_S2', {}),
+    ],
+    countermeasures: ['DECOY', 'NOISE', 'FLARE', 'CHAFF'].map((t, i) => ({ type: `COUNTERMEASURE_TYPE_${t}`, amount: 24 - i * 7 })),
+  },
+});
+/** A ship without guns or a quantum drive. */
+const bare = (f: Obj): Obj => {
+  const d = damaged(f);
+  const { quantum_fuel: _q, ...instruments } = d.vehicle.state.flight.instruments;
+  return { ...d, weapons: undefined, vehicle: { state: { ...d.vehicle.state, flight: { ...d.vehicle.state.flight, instruments } } } };
+};
+/** Some readings of the body not sent. */
+const unknown = (f: Obj): Obj => ({ ...damaged(f), actor: { ...damaged(f).actor, vitals: { health: { current: 46, max: 100 } } } });
+
 export const SCENES: Record<string, Scene> = {
   flight: { until: 690 },
   quantum: { until: 566 },
@@ -44,6 +67,9 @@ export const SCENES: Record<string, Scene> = {
   landed: { until: 470 },
   foot: { until: 430 },
   damaged: { until: 690, edit: damaged },
+  much: { until: 690, edit: much },
+  bare: { until: 690, edit: bare, local: { vehicle: {} } },
+  unknown: { until: 690, edit: unknown },
   // in the left co-pilot seat of a Constellation
   seated: { until: 690, edit: (f) => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, seat_name: 'RSI_Constellation_GS_Copilot_Left_SCItem_SeatDashboard_700000000001' } }, vehicle: { state: { ...f.vehicle.state, class_name: 'RSI_Constellation_Andromeda', manufacturer: 'Roberts Space Industries' } } }) },
   crew: { until: 690, edit: idris },

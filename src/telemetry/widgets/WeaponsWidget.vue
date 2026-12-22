@@ -18,7 +18,7 @@ const tag = computed(() => (ship.value?.gimbalsLocked == null ? (ship.value?.pre
 
 <template>
   <TlPanel title="Weapons" :tag="tag">
-    <div v-if="known" class="ww" :class="{ few, many: guns.length >= 4 }">
+    <div v-if="known" class="ww" :class="{ few, many: guns.length >= 4, lots: cms.length > 2 }">
       <ul class="guns">
         <li v-for="g in guns" :key="`${g.name}/${g.state}`" :class="g.state">
           <b class="tl-v">{{ g.count }}<small>×</small></b><span class="name" :title="g.name">{{ g.name }}</span><em class="tl-state">{{ g.text }}</em>
@@ -66,10 +66,15 @@ li.off em { color: var(--tl-faint); }
   .ww { flex-direction: row; }
   .guns { min-width: 0; }
   .cms { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: 92px; }
+  .lots .cms { grid-template-rows: repeat(2, minmax(0, 1fr)); grid-auto-columns: 78px; }
   .cms > div { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 6px 11px; }
 }
 /* four kinds or more: two columns, then they scroll */
-@container w (min-width: 420px) { .many .guns { grid-template-columns: repeat(2, minmax(0, 1fr)); } .many li b { font-size: 19px; } }
+/* a second column only where each still has room for a name */
+.many .guns { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+.many li b { font-size: 19px; }
+/* more than two kinds of countermeasures in a narrow box: the number under the word */
+@container w (max-width: 439px) and (min-height: 120px) { .lots .cms > div { display: flex; flex-direction: column; align-items: flex-start; gap: 0; } }
 /* narrow: the name needs the room */
 @container w (max-width: 299px) {
   li { gap: 7px; padding: 0 7px; }
