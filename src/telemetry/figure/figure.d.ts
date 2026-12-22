@@ -21,6 +21,7 @@ export function fromInjuries(injuries: Injuries | undefined): Hurt[];
 export class Figure {
   constructor(canvas: HTMLCanvasElement, set: GearSet, opts: { read: (file: string, again?: boolean) => Promise<Uint8Array | null>; ratio?: number; live?: boolean });
   man: GearSet;
+  readonly canvas: HTMLCanvasElement;
   yaw: number;
   injuries(list: Hurt[]): void;
   look(realColours: boolean): void;

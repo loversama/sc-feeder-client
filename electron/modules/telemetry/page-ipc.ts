@@ -133,10 +133,16 @@ const pageApi = createPageApi({ base: SERVER_API_URL, token: () => getFreshAcces
 let wiki: ReturnType<typeof createWikiIndex> | null = null;
 const getWiki = () => (wiki ??= createWikiIndex({ base: siteUrl(), file: path.join(app.getPath('userData'), 'wiki-index.json'), warn: (m) => logger.warn(MODULE_NAME, m) }));
 
-/** The setting was changed: every window that draws the figure hears of it. */
-export function tellFigureColours(): void {
-  const colours = getTelemetrySettings().figureColours;
-  for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:figure-colours-changed', colours);
+/** How the figure is to be drawn (Settings). */
+function figureSettings(): { colours: 'voidlog' | 'real'; still: boolean } {
+  const s = getTelemetrySettings();
+  return { colours: s.figureColours, still: s.lowResources };
+}
+
+/** A setting was changed: every window that draws the figure hears of it. */
+export function tellFigureSettings(): void {
+  const settings = figureSettings();
+  for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:figure-changed', settings);
 }
 
 /** A development build can draw from a folder of extracted models instead (VOIDLOG_GEAR_DIR). */
@@ -304,7 +310,7 @@ export function registerTelemetryPageIpc(): void {
   });
 
   /** Models of the gear worn, for the figure: fetched by class, kept on this PC (gear-models.ts). */
-  handle('telemetry-page:figure-colours', () => getTelemetrySettings().figureColours);
+  handle('telemetry-page:figure', () => figureSettings());
   handle('telemetry-page:gear', (_e, classes: unknown) => getGear().set(Array.isArray(classes) ? classes.slice(0, 64) : []));
   handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => getGear().file(name, again));
   handle('telemetry-page:wiki-paths', (_e, classes: unknown) => getWiki().paths(Array.isArray(classes) ? classes : []));

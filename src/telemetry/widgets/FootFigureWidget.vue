@@ -8,7 +8,7 @@ import type { BodyPart } from '../../../shared/telemetry/injuries';
 import { injuryRows, TIER_COLOURS } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { kit, now, body, setBody, realColours, figureMissing } = useTelemetry();
+const { kit, now, body, setBody, realColours, stillFigure, figureMissing } = useTelemetry();
 const ZONE: Record<BodyPart, Zone> = { head: 'head', torso: 'torso', armL: 'leftArm', armR: 'rightArm', legL: 'leftLeg', legR: 'rightLeg' };
 
 const box = ref<HTMLElement>();
@@ -47,7 +47,7 @@ const labels = computed(() => {
       </div>
     </template>
     <div ref="box" class="fw">
-      <FigureView v-if="kit" :kit="kit" :body="body" :injuries="kit.injuries" :real="realColours" @points="take" @available="(yes) => (figureMissing = !yes)" />
+      <FigureView v-if="kit" :kit="kit" :body="body" :injuries="kit.injuries" :real="realColours" :still="stillFigure" @points="take" @available="(yes) => (figureMissing = !yes)" />
       <svg class="lines" aria-hidden="true">
         <g v-for="l in labels" :key="l.part" :style="{ color: TIER_COLOURS[l.tier] }">
           <path :d="`M${l.x} ${l.y}L${l.left ? 96 : size.w - 96} ${l.top}H${l.left ? 82 : size.w - 82}`" />

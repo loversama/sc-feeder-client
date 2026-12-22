@@ -130,9 +130,10 @@ test('no answer at all is the only "no connection"', async () => {
   }
 });
 
-test('figure colours: the page is told the setting', () => {
-  assert.equal(call('telemetry-page:figure-colours'), 'voidlog');
-  world.figureColours = 'real';
-  assert.equal(call('telemetry-page:figure-colours'), 'real');
+test('figure settings: the page is told the colours and whether the figure stands still', () => {
+  assert.deepEqual(call('telemetry-page:figure'), { colours: 'voidlog', still: false });
+  Object.assign(world, { figureColours: 'real', lowResources: true });
+  assert.deepEqual(call('telemetry-page:figure'), { colours: 'real', still: true });
   delete world.figureColours;
+  delete world.lowResources;
 });

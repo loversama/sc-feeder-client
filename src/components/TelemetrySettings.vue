@@ -17,6 +17,7 @@ type Settings = {
   logDiffEnabled: boolean;
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
+  lowResources: boolean;
 };
 
 type PartySettings = {
@@ -262,6 +263,12 @@ onUnmounted(() => clearInterval(timer));
           <el-radio-button value="voidlog">VOIDLOG</el-radio-button>
           <el-radio-button value="real">Real colours</el-radio-button>
         </el-radio-group>
+      </template>
+    </SettingsCard>
+
+    <SettingsCard title="Low resources" anchor="low-resources">
+      <template #action>
+        <el-switch :model-value="settings.lowResources" aria-label="Low resources" @change="(v: boolean) => save({ lowResources: v })" />
       </template>
     </SettingsCard>
 

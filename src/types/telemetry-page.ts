@@ -11,8 +11,8 @@ export interface VoidlogTelemetryApi {
   /** The figure's models for these item classes (main fetches and keeps them), then one of their files. */
   gear(classes: string[]): Promise<GearSet>;
   gearFile(name: string, again?: boolean): Promise<Uint8Array | null>;
-  figureColours(): Promise<'voidlog' | 'real'>;
-  onFigureColours(cb: (colours: 'voidlog' | 'real') => void): () => void;
+  figureSettings(): Promise<FigureSettings>;
+  onFigureSettings(cb: (settings: FigureSettings) => void): () => void;
   wikiPaths(classes: string[]): Promise<Record<string, string>>;
   openWiki(page: string): Promise<boolean>;
   subscribe(visible: boolean): void;
@@ -42,3 +42,5 @@ export interface VoidlogTelemetryApi {
   setOnTop(on: boolean): Promise<boolean>;
   onPopoutChanged(cb: (open: boolean) => void): () => void;
 }
+
+export type FigureSettings = { colours: 'voidlog' | 'real'; still: boolean };

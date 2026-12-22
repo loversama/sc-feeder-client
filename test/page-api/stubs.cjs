@@ -22,5 +22,5 @@ module.exports = {
   getCurrentEventStore: () => null, getGlobalKillEvents: async () => [],
   getFrontendSocket: () => null,
   getOwnCamStatus: () => null,
-  getTelemetrySettings: () => ({ figureColours: world.figureColours ?? 'voidlog' }),
+  getTelemetrySettings: () => ({ figureColours: world.figureColours ?? 'voidlog', lowResources: !!world.lowResources }),
 };

@@ -111,6 +111,8 @@ const schema = {
   telemetryShareBalance: { type: 'boolean', default: false },
   /** How the armour figure is painted: ours (violet) or the armour's own colours */
   figureColours: { type: 'string', default: 'voidlog' },
+  /** Low resources: the armour figure as a still picture instead of live 3D */
+  lowResources: { type: 'boolean', default: false },
   /** In-game debug overlay (bottom-right, click-through) */
   overlayEnabled: { type: 'boolean', default: false },
   /** Show the overlay even when StarCitizen.exe isn't detected (for testing) */
@@ -429,10 +431,11 @@ export type TelemetrySettings = {
   logDiffEnabled: boolean;
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
+  lowResources: boolean;
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'lowResources',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {

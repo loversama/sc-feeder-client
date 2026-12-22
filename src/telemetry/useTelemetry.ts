@@ -52,6 +52,7 @@ export type TelemetryCtx = {
   /** There are no models to draw the figure from: the page shows the list only. */
   figureMissing: Ref<boolean>;
   realColours: Ref<boolean>;
+  stillFigure: Ref<boolean>;
   gearSource: GearSource;
   wikiPaths: (classes: string[]) => Promise<Record<string, string>>;
   openWiki: (page: string) => void;
@@ -86,10 +87,15 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     body.value = b;
     localStorage.setItem(BODY_KEY, b);
   };
-  // the figure's paint, from Settings: ours (violet, the default) or the armour's own
+  // how the figure is drawn, from Settings: its paint (ours, violet, or the armour's own), and live 3D or a picture
   const realColours = ref(false);
-  const takeColours = (c: string | undefined) => (realColours.value = c === 'real');
-  let offColours: (() => void) | undefined;
+  const stillFigure = ref(false);
+  const takeFigure = (s: { colours: string; still: boolean } | undefined) => {
+    if (!s) return;
+    realColours.value = s.colours === 'real';
+    stillFigure.value = s.still;
+  };
+  let offFigure: (() => void) | undefined;
   // what the gear panel asks of the app: panels themselves call nothing outside the page
   const gearSource: GearSource = {
     set: async (classes) => (await api?.gear?.(classes)) ?? { items: {}, bodies: {} },
@@ -107,14 +113,14 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     kit.value = k;
   };
   onMounted(() => {
-    offColours = api?.onFigureColours?.(takeColours);
-    void api?.figureColours?.()?.then(takeColours);
+    offFigure = api?.onFigureSettings?.(takeFigure);
+    void api?.figureSettings?.()?.then(takeFigure);
     offKit = api?.onKit?.(takeKit);
     void api?.kit?.()?.then((k) => kit.value ?? takeKit(k));
   });
   onBeforeUnmount(() => {
     offKit?.();
-    offColours?.();
+    offFigure?.();
   });
 
   const take = (f: TelemetryPageFrame | null) => {
@@ -212,7 +218,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   });
 
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
-  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
+  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, kit, body, setBody, realColours, stillFigure, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
   provide(KEY, ctx);
   return ctx;
 }
