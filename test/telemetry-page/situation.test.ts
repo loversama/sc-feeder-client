@@ -9,7 +9,7 @@ import { LocalTelemetry } from '../../electron/modules/telemetry/local-telemetry
 import { expandSession, type SessionFixture } from '../../shared/telemetry/replay';
 import { buildShip, type Obj, type Ship } from '../../shared/telemetry/live-model';
 import type { TripStage } from '../../shared/telemetry/trip';
-import { stepSituation, type Situation, type SituationState } from '../../shared/telemetry/situation';
+import { shieldLevels, stepSituation, type Situation, type SituationState } from '../../shared/telemetry/situation';
 
 const OK = 'ANNUNCIATOR_STATE_NOMINAL';
 const POWER = { powerplants: true, engines: true, weapons: true, shield_generators: true, shield_emitters: true, coolers: true, life_support: true };
@@ -81,6 +81,15 @@ test('each side says why it is at zero', () => {
   assert.deepEqual(at(8).faces, ['down', 'down', 'down', 'down']);
   assert.deepEqual(at(10).faces, ['off', 'off', 'off', 'off']);
   assert.deepEqual(play([[0, { level: 0.5, faces: [1, 1, 0, 1] }], [2, {}]]).at(0).faces, ['up', 'up', 'empty', 'up']);
+});
+
+test('a zero is red only when shot down', () => {
+  const o = { level: 0.4, faces: [0.8, 0, 0, 0.2] };
+  const st = play([[0, { level: 0.5, faces: [1, 1, 0, 1] }], [2, o], [3, {}]]).at(2);
+  assert.deepEqual(shieldLevels(ship(o), st).sides.map((f) => `${f.name} ${f.text} ${f.down}`), ['Front 80% false', 'Right Down true', 'Rear 0% false', 'Left 20% false']);
+  const off = { level: 0, faces: [0, 0], power: { shield_generators: false } };
+  assert.deepEqual(shieldLevels(ship(off), play([[0, off], [1, {}]]).at(0)).sides.map((f) => f.text), ['Off', 'Off']);
+  assert.deepEqual(shieldLevels(null, null), { total: null, sides: [] });
 });
 
 test('what the game does not send is unknown; a light it leaves out of a live ship is off', () => {

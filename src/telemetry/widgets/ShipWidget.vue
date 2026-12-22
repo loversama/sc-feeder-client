@@ -7,25 +7,14 @@ import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import TlBar from '../parts/TlBar.vue';
 import ShipScope from '../parts/ShipScope.vue';
-import { faceLabel, lvlHull, shieldFaceColor } from '../../../shared/telemetry/live-model';
+import { lvlHull } from '../../../shared/telemetry/live-model';
+import { shieldLevels } from '../../../shared/telemetry/situation';
 import { useTelemetry } from '../useTelemetry';
 
 const { ship, row, situation } = useTelemetry();
 const tag = computed(() => ship.value?.makerCode || ship.value?.maker || '');
-/** A level as shown: a zero says why, if we know. Red is only for shot down. */
-const level = (pct: number, state?: string) => ({
-  pct,
-  text: pct > 0 ? `${pct}` : state === 'down' ? 'Down' : state === 'off' ? 'Off' : '0',
-  unit: pct > 0 || (state !== 'down' && state !== 'off'),
-  color: pct > 0 ? shieldFaceColor(pct) : state === 'down' ? 'var(--tl-bad)' : 'var(--tl-dim)',
-  down: pct <= 0 && state === 'down',
-});
 const states = computed(() => (situation.value?.faces.length ? situation.value.faces : situation.value ? [situation.value.shields] : []));
-const total = computed(() => (ship.value?.shields == null ? null : level(ship.value.shields, situation.value?.shields)));
-const sides = computed(() => {
-  const f = ship.value?.faces ?? [];
-  return f.length > 1 ? f.map((p, i) => ({ k: faceLabel(f.length, i), ...level(p, states.value[i]) })) : [];
-});
+const shields = computed(() => shieldLevels(ship.value, situation.value));
 </script>
 
 <template>
@@ -42,11 +31,11 @@ const sides = computed(() => {
         </div>
         <div class="total">
           <span class="tl-k">Shields</span>
-          <b class="tl-v" :style="{ color: total?.color }">{{ total?.text ?? '—' }}<small v-if="total?.unit">%</small></b>
-          <TlBar :pct="total?.pct ?? null" :color="total?.color" :tone="total?.down ? 'bad' : ''" />
+          <b class="tl-v" :style="{ color: shields.total?.color }">{{ shields.total?.text.replace('%', '') ?? '—' }}<small v-if="shields.total?.text.endsWith('%')">%</small></b>
+          <TlBar :pct="shields.total?.pct ?? null" :color="shields.total?.color" :tone="shields.total?.down ? 'bad' : ''" />
         </div>
-        <div v-if="sides.length" class="sides">
-          <div v-for="f in sides" :key="f.k"><span>{{ f.k }}</span><TlBar :pct="f.pct" :color="f.color" :tone="f.down ? 'bad' : ''" /><b class="tl-v" :style="{ color: f.color }">{{ f.text }}{{ f.unit ? '%' : '' }}</b></div>
+        <div v-if="shields.sides.length" class="sides">
+          <div v-for="f in shields.sides" :key="f.name"><span>{{ f.name }}</span><TlBar :pct="f.pct" :color="f.color" :tone="f.down ? 'bad' : ''" /><b class="tl-v" :style="{ color: f.color }">{{ f.text }}</b></div>
         </div>
       </div>
       <p v-else class="hint">{{ row.status === 'EVA' ? 'Floating free' : 'Not in a ship' }}</p>
@@ -69,28 +58,28 @@ const sides = computed(() => {
 .sides .tl-v { text-align: right; font-size: 13px; }
 
 /* wide: everything the ring says stands beside the ship, with bars */
-@container w (min-width: 470px) and (min-height: 190px) {
+@container w (min-width: 470px) and (min-height: 150px) {
   .sw { --d: min(100cqh, 66cqw); grid-template-columns: auto minmax(0, 1fr); place-content: center stretch; justify-items: stretch; align-items: center; gap: clamp(12px, 3cqw, 40px); }
   .info { width: 100%; grid-template-columns: minmax(0, 1fr); gap: clamp(6px, 4cqh, 24px); }
   .sides { display: grid; gap: clamp(3px, 2cqh, 12px); }
 }
-@container w (min-width: 560px) and (min-height: 190px) { .sw { --d: min(100cqh, 71cqw); } }
+@container w (min-width: 560px) and (min-height: 150px) { .sw { --d: min(100cqh, 71cqw); } }
 /* across the top of a tall page */
-@container w (min-width: 560px) and (min-height: 190px) and (min-aspect-ratio: 2/1) {
-  .info { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(10px, 8cqh, 26px) clamp(20px, 4cqw, 48px); }
+@container w (min-width: 470px) and (min-height: 150px) and (min-aspect-ratio: 2/1) {
+  .info { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(6px, 6cqh, 26px) clamp(20px, 4cqw, 48px); }
   .total .tl-v { font-size: clamp(24px, 15cqh, 48px); }
-  .sides { grid-column: 1 / -1; gap: clamp(5px, 4cqh, 14px); }
+  .sides { grid-column: 1 / -1; gap: clamp(2px, 3cqh, 14px); }
 }
 /* low and wide: the figures beside the dial */
-@container w (max-height: 189px) and (min-aspect-ratio: 5/4) {
+@container w ((max-height: 189px) and (min-width: 230px) and (max-width: 469px)) or ((max-height: 149px) and (min-width: 230px)) {
   .sw { --d: min(100cqh, 60cqw); grid-template-columns: auto minmax(0, 1fr); place-content: center stretch; align-items: center; gap: 12px; }
   .info { width: 100%; grid-template-columns: minmax(0, 1fr); gap: 10px; }
 }
 /* very small: ring colours and the two totals */
-@container w (max-height: 189px) and (max-aspect-ratio: 5/4) {
+@container w (max-height: 189px) and (max-width: 229px) {
   .sw { --d: min(100cqw, calc(100cqh - 24px)); gap: 4px; }
   .total .tl-bar { display: none; }
   .total .tl-v { font-size: 15px; }
 }
-@container w (max-width: 170px) { .total .tl-k { font-size: 9px; letter-spacing: 0.02em; } .info { gap: 0 8px; } }
+@container w (max-width: 170px) { .total .tl-k { font-size: 8.5px; letter-spacing: 0; } .total { column-gap: 3px; } .info { gap: 0 8px; } }
 </style>

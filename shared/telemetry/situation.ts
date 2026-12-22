@@ -12,7 +12,7 @@
  *    a jump, switched off) they are "off". Never seen up with power: "empty", which says nothing about why.
  *  - A section the game does not send is unknown. It is never a problem.
  */
-import { faceLabel, type Ship } from './live-model';
+import { faceLabel, shieldFaceColor, type Ship } from './live-model';
 import type { TripStage } from './trip';
 
 export type Situation = 'cruise' | 'fight' | 'jump' | 'landing' | 'damage';
@@ -126,4 +126,24 @@ export function stepSituation(prev: SituationState | null, r: SituationReading):
   const faces = s.faces.map((f, i): ShieldState => (f > 0 ? 'up' : shields === 'up' ? (facesUp[i] ? 'down' : 'empty') : shields));
 
   return { now, shields, faces, problems, _at: r.at, _ship: s.vehicleKey, _hull: s.hull, _fightUntil: fightUntil, _want: want, _wantSince: wantSince, _facesUp: facesUp, _since: since };
+}
+
+export type ShieldLevel = { pct: number; text: string; color: string; down: boolean };
+/** A shield level as shown. A zero says why, if we know; red is only for shot down. */
+export function shieldLevel(pct: number, state?: ShieldState): ShieldLevel {
+  const down = pct <= 0 && state === 'down';
+  return {
+    pct,
+    text: pct > 0 ? `${pct}%` : down ? 'Down' : state === 'off' ? 'Off' : '0%',
+    color: pct > 0 ? shieldFaceColor(pct) : down ? 'var(--tl-bad)' : 'var(--tl-dim)',
+    down,
+  };
+}
+/** The total and every side the ship reports (none for a bubble). */
+export function shieldLevels(ship: Ship | null, st: SituationState | null): { total: ShieldLevel | null; sides: ({ name: string } & ShieldLevel)[] } {
+  const f = ship?.faces ?? [];
+  return {
+    total: ship?.shields == null ? null : shieldLevel(ship.shields, st?.shields),
+    sides: f.length > 1 ? f.map((p, i) => ({ name: faceLabel(f.length, i), ...shieldLevel(p, st?.faces[i]) })) : [],
+  };
 }

@@ -269,10 +269,10 @@ const ariaLabel = computed(() => {
 .labels text.down { fill: var(--tl-bad); }
 /* smaller dial: larger figures, moved in from the ring */
 @container (max-width: 250px) {
-  .labels text { font-size: 12px; letter-spacing: 0; stroke-width: 3.5px; }
+  .labels text { font-size: 12px; letter-spacing: 0; stroke-width: 6px; }
   .labels .at0 { transform: translateY(5px); }
-  .four .at1 { transform: translateX(-7px); }
-  .four .at3 { transform: translateX(7px); }
+  .four .at1 { transform: translateX(-5px); }
+  .four .at3 { transform: translateX(5px); }
 }
 @container (max-width: 190px) { .labels text { font-size: 14px; } }
 @container (max-width: 120px) { .labels { display: none; } }
