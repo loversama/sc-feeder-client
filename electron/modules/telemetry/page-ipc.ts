@@ -306,6 +306,7 @@ export function registerTelemetryPageIpc(): void {
   handle('telemetry-page:cam-unwatch', (e) => cams?.unwatch(e.sender.id));
 
   handle('telemetry-page:popout', () => openTelemetryPopout());
+  handle('telemetry-page:accelerated', () => app.getGPUFeatureStatus().gpu_compositing.startsWith('enabled'));
   handle('telemetry-page:popout-state', () => ({ open: !!popout, onTop: popout?.isAlwaysOnTop() ?? false }));
   handle('telemetry-page:on-top', (_e, on: unknown) => {
     popout?.setAlwaysOnTop(on === true);

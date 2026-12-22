@@ -28,5 +28,7 @@ export interface VoidlogTelemetryApi {
   popout(): Promise<boolean>;
   popoutState(): Promise<{ open: boolean; onTop: boolean }>;
   setOnTop(on: boolean): Promise<boolean>;
+  /** Whether the graphics card draws the app's pages (false: the processor does). */
+  accelerated(): Promise<boolean>;
   onPopoutChanged(cb: (open: boolean) => void): () => void;
 }

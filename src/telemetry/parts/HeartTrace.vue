@@ -2,88 +2,97 @@
 /**
  * Heart monitor: the number with a heart that beats in time, and an ECG strip swept by a bright head.
  *
- * Everything that moves is a transform animation, so the compositor does it and no script runs per frame. The
- * trace is drawn once; a cover in the panel's colour slides over it (erased just ahead of the head, fading
- * behind it). All three animations share one length, built at 60 bpm, and follow the rate by playbackRate,
- * which keeps their position: no restart, no jump.
+ * Built to be cheap to paint. The trace is cut into narrow pieces; a timer moves the head a few steps a second
+ * and only changes the pieces next to it (drawn, fading, erased), so a step repaints about a hundred pixels of
+ * width, not the strip. No animation runs between steps. The rate is read at every step, so a change of rate
+ * changes the speed and nothing restarts.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { IC } from '../../../shared/telemetry/live-model';
-import { beatsFor, R_AT, rateFor, stepsFor, tracePath, tracePoints, type HeartState } from '../../../shared/telemetry/vitals';
+import { beatRate, beatsFor, PIECE, pieceLevel, pulseScale, R_AT, tracePath, tracePieces, tracePoints, yAt, type HeartState } from '../../../shared/telemetry/vitals';
 
-/** `running`: someone can see it. */
-const props = defineProps<{ heart: HeartState; running: boolean }>();
+/** `running`: someone can see it. `fps`: steps a second. */
+const props = defineProps<{ heart: HeartState; running: boolean; fps: number }>();
 
-const strip = ref<HTMLElement | null>(null);
-const cover = ref<HTMLElement | null>(null);
+const run = ref<HTMLElement | null>(null);
+const line = ref<SVGSVGElement | null>(null);
 const head = ref<HTMLElement | null>(null);
 const icon = ref<SVGElement | null>(null);
 const box = ref({ w: 0, h: 0 });
 const beats = computed(() => beatsFor(box.value.w));
 const points = computed(() => tracePoints(beats.value, box.value.w, box.value.h));
-const path = computed(() => {
+const still = ref(false);
+const moving = computed(() => props.heart.mode === 'beating' && !still.value && box.value.w > 0);
+const pieces = computed(() => (moving.value ? tracePieces(points.value, box.value.w) : []));
+/** The whole line at once: standing still (reduced motion), no reading, or dead. */
+const whole = computed(() => {
   const { w, h } = box.value;
   return props.heart.mode === 'beating' ? tracePath(points.value) : `M0 ${h * 0.7}L${w} ${h * 0.7}`;
 });
 
-const still = ref(false);
-const moving = computed(() => props.heart.mode === 'beating' && !still.value && box.value.w > 0);
+/** Position in the sweep, in beats. */
+let pos = 0;
+let last = 0;
+let timer: ReturnType<typeof setInterval> | undefined;
+let at = -1;
+let scale = 1;
+let paths: SVGPathElement[] = [];
+let levels: number[] = [];
 
-let anims: Animation[] = [];
-let rate = 0;
-function stop(): void {
-  anims.forEach((a) => a.cancel());
-  anims = [];
-}
-/** Speed and step count; both leave the position in the sweep where it is. */
-function pace(): void {
-  const easing = `steps(${stepsFor(beats.value, rate)})`;
-  for (const a of anims) {
-    a.effect?.updateTiming({ easing });
-    a.updatePlaybackRate(rate);
+function draw(): void {
+  const n = paths.length;
+  if (!n || !head.value) return;
+  const i = Math.min(n - 1, Math.floor((pos / beats.value) * n));
+  if (i !== at) {
+    at = i;
+    for (let k = 0; k < n; k++) {
+      const l = pieceLevel(k, i, n);
+      if (l === levels[k]) continue;
+      levels[k] = l;
+      paths[k].setAttribute('class', `l${l}`);
+    }
+    // At the end of its piece, so the line stops exactly at the dot.
+    const x = Math.min(box.value.w, (i + 1) * PIECE);
+    head.value.style.transform = `translate(${x}px, ${yAt(points.value, x)}px)`;
+  }
+  const next = pulseScale(((pos - R_AT + 1) % 1) / beatRate(props.heart.bpm ?? 60));
+  if (next !== scale && icon.value) {
+    scale = next;
+    icon.value.style.transform = `scale(${next})`;
   }
 }
-/** (Re)build for the current box. The position in the sweep carries over. */
-function build(): void {
-  const was = anims[0]?.currentTime;
-  stop();
-  if (!moving.value || !cover.value || !head.value || !icon.value) return;
-  const { w } = box.value;
-  const n = beats.value;
-  const timing: KeyframeAnimationOptions = { duration: n * 1000, iterations: Infinity };
-  const pulse: Keyframe[] = [{ offset: 0, transform: 'scale(1)' }];
-  for (let i = 0; i < n; i++)
-    pulse.push(
-      { offset: (i + R_AT - 0.06) / n, transform: 'scale(1)' },
-      { offset: (i + R_AT + 0.02) / n, transform: 'scale(1.3)' },
-      { offset: (i + R_AT + 0.3) / n, transform: 'scale(1)' },
-    );
-  pulse.push({ offset: 1, transform: 'scale(1)' });
-  anims = [
-    cover.value.animate([{ transform: `translateX(${-w}px)` }, { transform: 'translateX(0)' }], timing),
-    head.value.animate(points.value.map((p) => ({ offset: p.at, transform: `translate(${p.x}px, ${p.y}px)` })), timing),
-    icon.value.animate(pulse, timing),
-  ];
-  for (const a of anims) {
-    if (was !== null && was !== undefined) a.currentTime = was;
-    if (!props.running) a.pause();
+function step(): void {
+  const now = performance.now();
+  // Never a leap after a stall: at most a quarter of a second.
+  pos = (pos + Math.min(0.25, (now - last) / 1000) * beatRate(props.heart.bpm ?? 60)) % beats.value;
+  last = now;
+  draw();
+}
+function halt(): void {
+  clearInterval(timer);
+  timer = undefined;
+}
+function go(): void {
+  halt();
+  if (!moving.value || !props.running) return;
+  last = performance.now();
+  timer = setInterval(step, 1000 / props.fps);
+}
+/** New pieces (size, mode): find them and paint the current position. */
+function rebuild(): void {
+  paths = moving.value && line.value ? Array.from(line.value.querySelectorAll('path')) : [];
+  levels = [];
+  at = -1;
+  pos %= beats.value;
+  if (!moving.value && icon.value) {
+    scale = 1;
+    icon.value.style.transform = '';
   }
-  pace();
+  draw();
 }
 
-watch(
-  () => props.heart.bpm,
-  (bpm) => {
-    if (props.heart.mode !== 'beating' || !bpm) return;
-    const next = rateFor(bpm, rate);
-    if (next === rate) return;
-    rate = next;
-    pace();
-  },
-  { immediate: true },
-);
-watch([moving, () => box.value.w, () => box.value.h], build, { flush: 'post' });
-watch(() => props.running, (on) => anims.forEach((a) => (on ? a.play() : a.pause())));
+watch(pieces, rebuild, { flush: 'post' });
+watch([moving, () => props.running, () => props.fps], go);
 
 let ro: ResizeObserver | undefined;
 let motion: MediaQueryList | undefined;
@@ -93,18 +102,19 @@ onMounted(() => {
   motion.addEventListener('change', onMotion);
   onMotion();
   const measure = () => {
-    const el = strip.value;
-    if (el?.clientWidth) box.value = { w: el.clientWidth, h: el.clientHeight };
+    const el = run.value;
+    if (el?.clientWidth && (el.clientWidth !== box.value.w || el.clientHeight !== box.value.h)) box.value = { w: el.clientWidth, h: el.clientHeight };
   };
   ro = new ResizeObserver(measure);
-  if (strip.value) ro.observe(strip.value);
+  if (run.value) ro.observe(run.value);
   measure();
-  build();
+  rebuild();
+  go();
 });
 onBeforeUnmount(() => {
   ro?.disconnect();
   motion?.removeEventListener('change', onMotion);
-  stop();
+  halt();
 });
 
 const said = computed(() => (props.heart.mode === 'flat' ? 'Heart rate 0, dead' : props.heart.bpm === null ? 'Heart rate: no reading' : `Heart rate ${props.heart.bpm} beats a minute`));
@@ -118,17 +128,19 @@ const said = computed(() => (props.heart.mode === 'flat' ? 'Heart rate 0, dead' 
     </div>
     <div class="strip">
       <!-- inset, so the head is whole at both ends -->
-      <div ref="strip" class="run">
-      <svg v-if="box.w" class="line" :width="box.w" :height="box.h" :viewBox="`0 0 ${box.w} ${box.h}`"><path :d="path" /></svg>
-      <div v-show="moving" ref="cover" class="cover" />
-      <i v-show="moving" ref="head" class="head" />
+      <div ref="run" class="run">
+        <svg v-if="box.w" ref="line" class="line" :width="box.w" :height="box.h" :viewBox="`0 0 ${box.w} ${box.h}`">
+          <template v-if="moving"><path v-for="(d, i) in pieces" :key="i" :d="d" /></template>
+          <path v-else :d="whole" />
+        </svg>
+        <i v-show="moving" ref="head" class="head" />
       </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.hm { --c: var(--tl-acc); --hi: var(--tl-acc-hi); --under: var(--tl-panel); min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 4px; }
+.hm { --c: var(--tl-acc); --hi: var(--tl-acc-hi); min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .hm.warn { --c: var(--tl-warn); --hi: var(--tl-warn); }
 .hm.bad { --c: var(--tl-bad); --hi: var(--tl-bad); }
 .hm.na { --c: var(--tl-faint); --hi: var(--tl-faint); }
@@ -137,13 +149,17 @@ const said = computed(() => (props.heart.mode === 'flat' ? 'Heart rate 0, dead' 
 .warn .num b, .bad .num b { color: var(--c); }
 .na .num b { color: var(--tl-faint); }
 .num small { font-size: 12px; font-weight: 600; color: var(--tl-dim); }
-.ht { align-self: center; width: clamp(18px, min(9cqh, 7cqw), 38px); height: auto; aspect-ratio: 1; color: var(--c); fill: currentColor; }
+.ht { align-self: center; width: clamp(18px, min(9cqh, 7cqw), 38px); height: auto; aspect-ratio: 1; color: var(--c); fill: currentColor; will-change: transform; }
 .na .ht { fill: none; }
-.strip { position: relative; flex: 1; min-height: 34px; overflow: hidden; }
+/* Its own layer, never taller than 90 px: what is painted is what costs. */
+.strip { position: relative; flex: none; height: clamp(34px, 30cqh, 90px); contain: strict; will-change: transform; }
 .run { position: absolute; inset: 0 7px; }
-.line { display: block; position: absolute; left: 0; top: 0; fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.line { display: block; position: absolute; left: 0; top: 0; overflow: visible; fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; }
 .none .line { opacity: 0.45; }
-/* Twice the strip wide, one tile per strip width: erased just ahead of the head, fading towards it from behind. */
-.cover { position: absolute; top: 0; bottom: 0; left: 0; width: 200%; will-change: transform; background: repeating-linear-gradient(90deg, var(--under) 0, var(--under) 3%, color-mix(in srgb, var(--under) 80%, transparent) 9%, color-mix(in srgb, var(--under) 25%, transparent) 36%, transparent 50%); }
-.head { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--tl-strong); box-shadow: 0 0 0 3px color-mix(in srgb, var(--hi) 55%, transparent), 0 0 10px 3px var(--hi); will-change: transform; }
+.l0 { opacity: 0; }
+.l1 { opacity: 1; }
+.l2 { opacity: 0.75; }
+.l3 { opacity: 0.55; }
+.l4 { opacity: 0.38; }
+.head { position: absolute; left: -4px; top: -4px; width: 8px; height: 8px; border-radius: 50%; background: var(--tl-strong); box-shadow: 0 0 0 2px var(--hi); will-change: transform; }
 </style>

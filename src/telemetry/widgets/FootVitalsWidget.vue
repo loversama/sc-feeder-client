@@ -3,16 +3,19 @@
  * Your body while on foot: a heart monitor, then health, oxygen, water, food and temperature as small icon rows.
  * One that runs low leaves the rows and becomes large and coloured.
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import TlRing from '../parts/TlRing.vue';
 import TlBar from '../parts/TlBar.vue';
 import HeartTrace from '../parts/HeartTrace.vue';
 import { IC, lvlTemp } from '../../../shared/telemetry/live-model';
-import { heartState, panelTone, vitalList } from '../../../shared/telemetry/vitals';
+import { FPS, heartState, panelTone, vitalList } from '../../../shared/telemetry/vitals';
 import { useTelemetry } from '../useTelemetry';
 
 const { row, own, looking } = useTelemetry();
+// The slower rate until the app says the graphics card is drawing.
+const fps = ref<number>(FPS.software);
+void window.voidlogTelemetry?.accelerated?.().then((yes) => yes && (fps.value = FPS.accelerated)).catch(() => {});
 const heart = computed(() => heartState(row.value));
 const vitals = computed(() => vitalList(row.value));
 const low = computed(() => vitals.value.filter((v) => v.level === 'warn' || v.level === 'bad'));
@@ -24,7 +27,7 @@ const tone = computed(() => panelTone(row.value, heart.value, vitals.value));
 <template>
   <TlPanel title="Vitals" :tag="own ? '' : row.name" :tone="tone">
     <div class="fv" :class="{ alarm: low.length }">
-      <HeartTrace class="hb" :heart="heart" :running="looking" />
+      <HeartTrace class="hb" :heart="heart" :running="looking" :fps="fps" />
       <div class="body">
         <ul v-if="low.length" class="low" :class="`n${low.length}`">
           <li v-for="v in low" :key="v.key" :class="v.level" :data-vital="v.key">
@@ -112,7 +115,7 @@ ul { list-style: none; margin: 0; padding: 0; min-width: 0; }
   .fv.alarm .hb :deep(.strip) { min-height: 0; }
   .fv { gap: 6px; }
   .hb { flex-direction: row; align-items: center; gap: 12px; }
-  .hb :deep(.strip) { align-self: stretch; min-height: 28px; }
+  .hb :deep(.strip) { flex: 1; align-self: stretch; height: auto; min-height: 28px; max-height: 90px; }
   .fine { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 10px; }
   .fine .tl-bar { display: none; }
   .fine li, .fine .temp { grid-template-columns: 16px minmax(0, 1fr); gap: 5px; }

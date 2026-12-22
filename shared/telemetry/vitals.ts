@@ -24,21 +24,11 @@ export function heartState(r: Pick<Row, 'heartRate' | 'condition' | 'signal'>): 
   return { mode: 'beating', bpm, level: lvlHeart(bpm) };
 }
 
-/** Animations are built at one beat a second (60 bpm), so this is their playbackRate. */
+/** Beats a second to sweep at: one beat drawn per real beat. */
 export const beatRate = (bpm: number) => Math.max(30, Math.min(220, bpm)) / 60;
 
-/**
- * The game's rate wobbles by a beat or two every frame; only a real change touches the animations.
- * `have` is the rate they run at now (0 = not set yet).
- */
-export const rateFor = (bpm: number, have: number) => (have && Math.abs(beatRate(bpm) - have) * 60 < 1.99 ? have : beatRate(bpm));
-
-/**
- * The trace moves in steps, about this many a second: drawing at the screen's rate cost two to three times as much.
- */
-export const FPS = 24;
-/** Steps in one sweep of `beats` beats at playback rate `rate`, for CSS `steps()`. */
-export const stepsFor = (beats: number, rate: number) => Math.max(1, Math.round((beats / rate) * FPS));
+/** Steps a second. Without graphics acceleration every step is painted by the processor, so fewer. */
+export const FPS = { accelerated: 24, software: 12 } as const;
 
 /** One beat as [when 0..1, height]: 0 is the baseline, 1 the top of the R spike. P wave, QRS, T wave. */
 export const BEAT: ReadonlyArray<readonly [number, number]> = [
@@ -63,6 +53,43 @@ export function tracePoints(beats: number, w: number, h: number): Point[] {
   out.push({ at: 1, x: w, y: base });
   return out;
 }
+/** Height of the trace at `x`. */
+export function yAt(p: Point[], x: number): number {
+  let i = 1;
+  while (i < p.length - 1 && p[i].x < x) i++;
+  const a = p[i - 1];
+  const b = p[i];
+  return b.x === a.x ? b.y : a.y + ((b.y - a.y) * (Math.max(a.x, Math.min(b.x, x)) - a.x)) / (b.x - a.x);
+}
+
+/** Width of one piece of the trace (px). Only the pieces near the head ever change, so little is painted per step. */
+export const PIECE = 8;
+/** The trace cut into pieces `PIECE` wide (the last one may be narrower), one path each. */
+export function tracePieces(p: Point[], w: number): string[] {
+  return Array.from({ length: Math.ceil(w / PIECE) }, (_, i) => {
+    const from = i * PIECE;
+    const to = Math.min(w, from + PIECE);
+    const inside = p.filter((q) => q.x > from && q.x < to);
+    return tracePath([{ at: 0, x: from, y: yAt(p, from) }, ...inside, { at: 0, x: to, y: yAt(p, to) }]);
+  });
+}
+
+/** Pieces erased ahead of the head. */
+const GAP = 3;
+/**
+ * How bright piece `i` of `n` is while the head is at the end of piece `head`: 0 erased (just ahead), 1 brightest
+ * (just drawn), then 2 and 3 as the tail fades, 4 the older trace, which stays as it is.
+ */
+export function pieceLevel(i: number, head: number, n: number): 0 | 1 | 2 | 3 | 4 {
+  const behind = (head - i + n) % n;
+  if (behind < 4) return 1;
+  if (n - behind <= GAP) return 0;
+  return behind < 8 ? 2 : behind < 12 ? 3 : 4;
+}
+
+/** The heart icon's size `since` seconds after an R spike: three steps, then still until the next one. */
+export const pulseScale = (since: number) => (since < 0.09 ? 1.3 : since < 0.18 ? 1.15 : 1);
+
 export const tracePath = (p: Point[]) => p.map((q, i) => `${i ? 'L' : 'M'}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join('');
 
 /** Beats across the strip: about one per 100 px, so the spikes keep their shape. */

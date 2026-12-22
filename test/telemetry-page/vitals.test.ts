@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { builtInLayout } from '../../src/telemetry/layout/views';
 import { SIZE_ORDER } from '../../src/telemetry/layout/grid';
 import { buildRow } from '../../shared/telemetry/live-model';
-import { BEAT, R_AT, beatRate, beatsFor, FPS, stepsFor, heartState, panelTone, rateFor, tracePath, tracePoints, vitalList } from '../../shared/telemetry/vitals';
+import { BEAT, R_AT, beatRate, beatsFor, heartState, PIECE, panelTone, pieceLevel, pulseScale, tracePath, tracePieces, tracePoints, vitalList, yAt } from '../../shared/telemetry/vitals';
 
 const NOW = Date.parse('2026-01-01T12:00:00Z');
 const row = (vitals: object, events: any[] = [], ageMs = 0) =>
@@ -20,20 +20,30 @@ test('one beat on screen per real beat', () => {
   assert.equal(heartState(row({ heart_rate: 900 })).bpm, 900);
 });
 
-test('the wobble does not touch the animations, a real change does', () => {
-  assert.equal(rateFor(60, 0), 1);
-  assert.equal(rateFor(61, 1), 1);
-  assert.equal(rateFor(62, 1), 62 / 60);
-  // small steps add up: compared with the running rate, not the last reading
-  assert.equal(rateFor(59, 61 / 60), 59 / 60);
+test('the pieces join into the trace, spikes and all', () => {
+  const p = tracePoints(4, 410, 90);
+  const pieces = tracePieces(p, 410);
+  assert.equal(pieces.length, Math.ceil(410 / PIECE));
+  const ends = pieces.map((d) => d.match(/-?[\d.]+ -?[\d.]+/g)!);
+  ends.forEach((e, i) => i && assert.equal(e[0], ends[i - 1].at(-1), `gap before piece ${i}`));
+  assert.ok(ends.at(-1)!.at(-1)!.startsWith('410.0 '));
+  // every corner of the beat is still there
+  const all = ends.flat();
+  for (const q of p) assert.ok(all.includes(`${q.x.toFixed(1)} ${q.y.toFixed(1)}`), `corner at ${q.x}`);
+  assert.equal(yAt(p, p[5].x), p[5].y);
 });
 
-test('about the same number of drawn frames a second at any rate', () => {
-  for (const bpm of [40, 60, 110, 150, 220]) {
-    const rate = beatRate(bpm);
-    const seconds = 5 / rate;
-    assert.ok(Math.abs(stepsFor(5, rate) / seconds - FPS) < 1, `${bpm}`);
-  }
+test('a step changes only pieces near the head', () => {
+  const n = 60;
+  const at = (head: number) => Array.from({ length: n }, (_, i) => pieceLevel(i, head, n));
+  assert.deepEqual([at(30)[30], at(30)[26], at(30)[22], at(30)[18], at(30)[31], at(30)[33], at(30)[34]], [1, 2, 3, 4, 0, 0, 4]);
+  const before = at(30);
+  const changed = at(31).flatMap((l, i) => (l === before[i] ? [] : [i]));
+  assert.ok(Math.max(...changed) - Math.min(...changed) <= 15, `${changed}`);
+});
+
+test('the heart icon beats in three steps', () => {
+  assert.deepEqual([0, 0.05, 0.1, 0.17, 0.2, 0.5].map(pulseScale), [1.3, 1.3, 1.15, 1.15, 1, 1]);
 });
 
 test('heart colours: the page thresholds', () => {
