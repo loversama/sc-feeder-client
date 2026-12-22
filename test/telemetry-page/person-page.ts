@@ -153,7 +153,7 @@ test('the checks above see the page: your own has your words and your things', a
   assert.match(text, /7,654,321/);
   assert.match(text, /MINE-EVENT/);
   const flying = await page('pilot', true, frame());
-  assert.match(flying, /No flight data right now\./);
+  assert.match(flying, /Flight No ship/);
   assert.match(flying, /Their events run along here\./);
 });
 

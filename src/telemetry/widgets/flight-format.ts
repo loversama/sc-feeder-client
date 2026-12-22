@@ -3,17 +3,19 @@
  * bars or the way line, one row of cells. What the game does not send reads "—".
  */
 import { fmt, type Ship } from '../../../shared/telemetry/live-model';
-import type { SituationState } from '../../../shared/telemetry/situation';
 import type { Trip, TripStage } from '../../../shared/telemetry/trip';
 import { tripText } from './local-format';
 
 export type FlightMode = 'scm' | 'nav' | 'quantum' | 'landing';
 
-export function flightMode(ship: Pick<Ship, 'mode' | 'landed'>, stage: TripStage | null, st: Pick<SituationState, 'now'> | null): FlightMode {
+/** The gear is anywhere but up. */
+export const gearOut = (s: Pick<Ship, 'gear' | 'landed'>): boolean => !s.landed && !!s.gear && s.gear !== 'retracted';
+
+export function flightMode(ship: Pick<Ship, 'mode'>, stage: TripStage | null, out: boolean): FlightMode {
   // only the jump itself turns the panel into the trip; "arrived" and "interrupted" stand in the switch row
   if (stage === 'travelling') return 'quantum';
-  // on the ground it flies as it would fly (SCM or NAV); 'landing' is coming in, gear out
-  if (!ship.landed && st?.now === 'landing') return 'landing';
+  // on the ground it flies as it would fly (SCM or NAV); 'landing' is in the air with the gear out
+  if (out) return 'landing';
   return ship.mode === 'navigation' ? 'nav' : 'scm';
 }
 
