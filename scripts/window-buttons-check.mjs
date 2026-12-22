@@ -100,6 +100,10 @@ async function run(scale) {
       if (r?.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'main process error');
       return r?.result?.value;
     };
+    // Nothing is asked of the main process until the app has its first page: a look-up of 'electron' made while
+    // the app is still loading can get the wrong thing, and one run had the app itself fail to start after it.
+    const pages = await until('devtools', () => log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)?.[1]);
+    await until('first page', async () => (await fetch(`http://127.0.0.1:${pages}/json`).then((r) => r.json())).some((t) => t.type === 'page' && t.url.includes(FEED)));
     // The electron module, without the inspector's own `require`: that one is not always defined (CI, 0.3.26 and
     // 0.3.27: "ReferenceError: require is not defined" for a whole app start). Asked very early, before Electron
     // answers for 'electron' itself, a require made from node:module finds the npm package instead, which is the
