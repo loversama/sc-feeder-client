@@ -90,9 +90,9 @@ onBeforeUnmount(() => {
 <template>
   <span class="cam" :class="{ small }">
     <canvas v-show="kind !== 'lost'" ref="canvas" aria-hidden="true" />
-    <span v-if="kind === 'lost'" class="none" :class="{ 'cam-named': name && !small }" role="img" aria-label="No signal"><b>No signal</b></span>
+    <span v-if="kind === 'lost'" :title="small ? 'No signal' : undefined" class="none" :class="{ 'cam-named': name && !small }" role="img" aria-label="No signal"><b>No signal</b></span>
     <b v-if="name" class="name">{{ name }}</b>
-    <span v-if="kind !== 'lost'" class="stamp" :class="kind"><i v-if="kind === 'live'" />{{ stamp }}</span>
+    <span :title="small ? stamp : undefined" v-if="kind !== 'lost'" class="stamp" :class="kind"><i v-if="kind === 'live'" />{{ stamp }}</span>
     <span v-if="kind !== 'lost' && !small" class="time">{{ time }}</span>
     <span v-if="word" class="word">{{ word }}</span>
   </span>
@@ -107,6 +107,8 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .time { left: 8px; bottom: 8px; font: 600 0.9em/1.2 ui-monospace, Consolas, monospace; }
 .word { right: 8px; bottom: 8px; font-weight: 800; font-size: 1.15em; letter-spacing: 0.12em; text-transform: uppercase; background: var(--tl-bad); color: #240404; }
 .none { position: absolute; inset: 0; display: grid; place-content: center; background: #1b1b20; } .none b { font-size: clamp(11px, 5.4cqw, 24px); font-weight: 700; letter-spacing: 0.2em; margin-right: -0.2em; text-transform: uppercase; white-space: nowrap; color: #a1a1ae; } .small .none b { font-size: 10px; letter-spacing: 0.08em; margin-right: -0.08em; }
+/* too small for words: a dot says live, an empty grey field says no signal (the words are there on hover) */
+@container cam (max-width: 80px) { .none b, .small .none b, .stamp { font-size: 0; letter-spacing: 0; } .stamp { padding: 3px; gap: 0; } .stamp i { width: 6px; height: 6px; } .stamp.still { display: none; } .name, .word { display: none; } }
 @container cam (max-width: 250px) { .time { display: none; } .name { max-width: calc(100% - 16px); } .stamp { top: auto; bottom: 8px; } .word { bottom: calc(14px + 1.7em); } }
 .small { font-size: 11px; } .small .name { left: 4px; top: 4px; max-width: calc(100% - 8px); } .small .stamp { right: 4px; top: auto; bottom: 4px; } .small .word { left: 4px; right: auto; bottom: 4px; }
 @container cam (max-width: 112px) or (max-height: 76px) { .none b { font-size: 10px; letter-spacing: 0.08em; margin: 0; padding: 0 2px; white-space: normal; text-align: center; line-height: 1.15; } }
