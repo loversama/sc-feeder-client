@@ -2,7 +2,7 @@
  * Who is in this ship with you, as far as they share it with you (electron/modules/telemetry/page-crew.ts -> CrewWidget).
  * The server says who shares a ship; without its word nobody is put aboard.
  */
-import { buildRow, evText, type BoardEvent, type Live, type Row } from './live-model';
+import { buildRow, eventView, isNoiseEvent, type BoardEvent, type Live, type Row } from './live-model';
 
 export type CrewMate = {
   /** List key. From an org board also the id of their body cam. */
@@ -33,7 +33,7 @@ export function crewOf(body: any, tag: string, now: number, self: string | null)
       const theirs = timeline.filter((e) => e.userId === p.userId);
       out.push({
         id: p.userId, name: text(p.username) || 'Unknown player', org: tag, row: buildRow(p, { now, events: theirs }),
-        events: theirs.filter((e) => text(e.summary, 200)).slice(0, 5).map((e) => ({ at: e.at, text: evText(text(e.summary, 200)) })),
+        events: theirs.filter((e) => text(e.summary, 200) && !isNoiseEvent(e)).slice(0, 5).map((e) => ({ at: e.at, text: eventView({ ...e, summary: text(e.summary, 200) }).text })),
       });
     } catch {
       /* not a row we know */

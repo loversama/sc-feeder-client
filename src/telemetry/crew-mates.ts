@@ -1,6 +1,6 @@
 /** You first, then everybody aboard who shares with you, each with the body cam that goes with them. */
 import { computed } from 'vue';
-import { evText, type Row } from '../../shared/telemetry/live-model';
+import { eventView, isNoiseEvent, type Row } from '../../shared/telemetry/live-model';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import { SELF, useTelemetry } from './useTelemetry';
 
@@ -41,7 +41,7 @@ export function useCrewMates() {
         canLive: !!c?.canLive && r.condition !== 'dead',
       };
     };
-    const me = mate(SELF, own.value ? 'You' : row.value.name, row.value, null, events.value.slice(0, 5).map((e) => ({ at: e.at, text: evText(e.summary) })));
+    const me = mate(SELF, own.value ? 'You' : row.value.name, row.value, null, events.value.filter((e) => !isNoiseEvent(e)).slice(0, 5).map((e) => ({ at: e.at, text: eventView(e).text })));
     if (!own.value) return [me];
     return [me, ...crew.value.map((m) => mate(m.id, m.name, m.row, { userId: m.id, username: m.name, org: m.org, ship: '', receivedAt: '' }, m.events))];
   });
