@@ -62,7 +62,7 @@ const DOTS = 8;
           <div v-for="f in shields.sides" :key="f.name"><span class="tl-k">{{ f.name }}</span><TlBar :pct="f.pct" :color="f.color" :tone="f.down ? 'bad' : ''" /><b class="tl-v" :style="{ color: f.color }">{{ f.text }}</b></div>
         </div>
         <ul v-if="counts.length" class="counts" :class="{ alone: !shields.sides.length }" aria-label="Seats">
-          <li v-for="c in counts" :key="c.kind" :title="`${c.taken} of ${c.of} taken`"><b class="tl-k">{{ c.kind }}</b><span><i v-for="i in Math.min(c.of, DOTS)" :key="i" :class="{ on: i <= c.taken }" /><em v-if="c.of > DOTS">+{{ c.of - DOTS }}</em></span></li>
+          <li v-for="c in counts" :key="c.kind" :title="`${c.kind}: ${c.taken} of ${c.of} taken`"><b class="tl-k">{{ c.kind === 'Air traffic control' ? 'ATC' : c.kind }}</b><span><i v-for="i in Math.min(c.of, DOTS)" :key="i" :class="{ on: i <= c.taken }" /><em v-if="c.of > DOTS">+{{ c.of - DOTS }}</em></span></li>
         </ul>
       </div>
       <p v-else class="tl-empty hint">{{ row.status === 'EVA' ? 'Floating free' : 'No ship' }}</p>

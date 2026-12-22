@@ -21,6 +21,10 @@ watch(
 );
 /** The row pointed at or focused: its weapon turns. */
 const over = ref('');
+/** Classes without a model: their rows are plain, as high as any other. */
+const bare = ref(new Set<string>());
+const pictured = (r: { slot: (typeof rows.value)[number]['slot']; cls?: string }) => !!r.cls && PICTURED.has(r.slot) && !bare.value.has(r.cls);
+const without = (cls: string) => (bare.value = new Set([...bare.value, cls]));
 const pageOf = (cls?: string) => (cls ? pages.value[cls] : undefined);
 function open(cls?: string): void {
   const page = pageOf(cls);
@@ -35,9 +39,9 @@ function open(cls?: string): void {
         <div
           v-for="r in rows"
           :key="r.slot"
-          :class="[r.state, { link: pageOf(r.cls), arm: r.cls && PICTURED.has(r.slot), long: r.slot === 'primary1' || r.slot === 'primary2' }]"
+          :class="[r.state, { link: pageOf(r.cls), arm: pictured(r), long: r.slot === 'primary1' || r.slot === 'primary2' }]"
           :role="pageOf(r.cls) ? 'link' : undefined"
-          :tabindex="pageOf(r.cls) || (r.cls && PICTURED.has(r.slot)) ? 0 : undefined"
+          :tabindex="pageOf(r.cls) || pictured(r) ? 0 : undefined"
           :title="pageOf(r.cls) ? `${r.name}: open its page` : r.name"
           @click="open(r.cls)"
           @keydown.enter.prevent="open(r.cls)"
@@ -49,7 +53,7 @@ function open(cls?: string): void {
         >
           <dt class="tl-k">{{ r.label }}</dt>
           <dd><span>{{ r.name }}</span></dd>
-          <span v-if="r.cls && PICTURED.has(r.slot)" class="pic"><WeaponShot :cls="r.cls" :turning="over === r.slot" /></span>
+          <span v-if="pictured(r)" class="pic"><WeaponShot :cls="r.cls!" :turning="over === r.slot" @none="without(r.cls!)" /></span>
           <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}</em>
         </div>
       </dl>

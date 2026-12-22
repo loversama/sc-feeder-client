@@ -24,7 +24,9 @@ const CASES = [
   ['power', ['210x130', '210x200', '260x130', '330x230', '360x200'], ['[data-cabin=gear] dt', '[data-cabin=lights] dt', '[data-cabin=doors] dt', '.cabin dd']],
   ['weapons', ['210x130', '220x150', '260x170', '320x170', '330x200', '380x130', '688x208'], ['.cms dd']],
   ['fuel', ['160x100', '220x150', '320x170', '330x200', '404x130', '620x400', '684x100'], ['.rows .tl-v']],
-  ['vitals', ['330x200', '396x132', '404x130', '494x130', '916x211', '1840x100'], ['.vw .c > b']],
+  // four rings from about 200 high, lines under that; the strip only from 1200 wide, bars never dropped
+  ['vitals', ['396x132', '404x130', '490x125', '494x130', '988x118', '1840x100'], ['.vw .line b', '.health .line .bar', '.food .line .bar', '.temp b']],
+  ['vitals', ['330x200', '488x274', '916x211', '916x237'], ['.vw .ring b', '.heart .line b', '.temp b']],
   ['ship', ['320x420', '404x270', '494x400', '688x534'], ['.total .tl-v']],
 ];
 

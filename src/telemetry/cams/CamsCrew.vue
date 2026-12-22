@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** One ship with its crew, over the full width: their cameras side by side, the ship's cells under them, its ring at the side. */
+import VitalMark from '../parts/VitalMark.vue';
 import { computed } from 'vue';
 import CamsBar from './CamsBar.vue';
 import CamsPanel from './CamsPanel.vue';
@@ -12,7 +13,7 @@ import type { Note } from './rules/note';
 import { WORD } from './rules/room';
 import { etaText, type Doing, type Trip } from './rules/ship-trip';
 import type { Tile } from './rules/tiles';
-import { IC, lvlHull, lvlTank, lvlVital, shieldFaceColor, type Ship } from '../../../shared/telemetry/live-model';
+import { lvlHull, lvlTank, lvlVital, shieldFaceColor, type Ship } from '../../../shared/telemetry/live-model';
 
 const props = withDefaults(defineProps<{ tile: Tile; cams: Map<string, Cam>; note?: Note | null; state?: Doing; trip?: Trip | null; effect?: boolean }>(), { note: null, state: () => CALM, trip: null, effect: false });
 const emit = defineEmits<{ pick: [id: string] }>();
@@ -62,8 +63,8 @@ const faces = computed(() => (lost.value ? [] : (SIDES[ship.value.faces.length] 
                 <span v-if="film" class="pic"><CamsPicture :id="m.row.id" :cams="cams" :name="m.row.name" :state="m.person.state" :effect="effect" /></span>
                 <span class="pr">
                   <span class="hr" :class="m.person.heart"><small>{{ (film ? '' : `${m.row.name} · `) + (m.row.role || m.row.seat || 'Crew') }}</small><b v-if="m.person.bpm && m.person.state !== 'lost'"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ m.person.bpm }}</b></span>
-                  <CamsBar v-if="m.row.health !== null && m.person.state !== 'lost'" :icon="IC.cross" label="Health" :pct="m.row.health" :level="lvlVital(m.row.health)" />
-                  <CamsBar v-if="m.row.oxygen !== null && m.person.state !== 'lost'" :icon="IC.o2" label="Oxygen" :pct="m.row.oxygen" :level="lvlVital(m.row.oxygen)" />
+                  <VitalMark v-if="m.row.health !== null && m.person.state !== 'lost'" kind="health" shape="row" :value="m.row.health" :level="lvlVital(m.row.health)" />
+                  <VitalMark v-if="m.row.oxygen !== null && m.person.state !== 'lost'" kind="oxygen" shape="row" :value="m.row.oxygen" :level="lvlVital(m.row.oxygen)" />
                 </span>
               </button>
             </div>
@@ -84,6 +85,7 @@ const faces = computed(() => (lost.value ? [] : (SIDES[ship.value.faces.length] 
 </template>
 
 <style scoped>
+.pr { --vm-size: 13px; --vm-font: 12.5px; }
 .crewtile { display: grid; min-width: 0; min-height: 0; font-variant-numeric: tabular-nums; }
 .crewtile > :first-child { min-height: 0; } .crewtile :deep(.void-panel-in), .crewtile :deep(.void-panel-b) { min-height: 0; }
 .box { flex: 1; min-width: 0; min-height: 0; container: crew / size; }

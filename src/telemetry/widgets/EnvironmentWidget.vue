@@ -34,6 +34,6 @@ const cells = computed(() => {
 .env { grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); max-height: 100%; overflow: auto; }
 .env > div { display: flex; flex-direction: column; gap: 2px; }
 .env .tl-v { overflow: hidden; text-overflow: ellipsis; }
-@container w (max-width: 330px) { .env { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container w (max-width: 420px) { .env { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container w (max-height: 60px) { .env > div { padding-block: 3px; } .env .tl-k { font-size: 9px; } }
 </style>
