@@ -250,6 +250,7 @@ const wallFake = {
   onEvent: (cb: (event: string, data: unknown) => void) => ((tellWall = cb), () => {}),
 };
 if (q.get('room') === 'org') localStorage.setItem('telemetry.cams.room', 'org:TESTORG');
+localStorage.setItem('telemetry.overview.layout', q.get('layout') ?? 'cards');
 window.voidlogTelemetry = {
   wall: wallFake,
   cams: (v: boolean) => {

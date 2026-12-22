@@ -55,6 +55,9 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   let opened: string | null = null;
   const fetchers = { json: host.json, blob: host.blob };
   let feed: ReturnType<typeof commandFeed> | null = null;
+  let boards: Array<{ tag: string; has: (id: string) => boolean }> = [];
+  /** Which org's board has somebody: what their page is opened through. '' = the party. */
+  const orgOf = (id: string) => boards.find((b) => b.has(id))?.tag ?? '';
   let camera: ReturnType<typeof camFeed> | null = null;
   let history = trends();
   let rules = doings();
@@ -219,7 +222,9 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     offered.value = false;
     const socket = socketRef.value, from = sources();
     if (!socket || !from.length) return;
-    feed = allFeeds(from.map((s) => commandFeed(socket, s)));
+    const each = from.map((s) => commandFeed(socket, s));
+    boards = from.flatMap((s, i) => (s.kind === 'org' ? [{ tag: s.tag, has: each[i].has }] : []));
+    feed = allFeeds(each);
     camera = allCameras(from.map((s) => camFeed(socket, s, fetchers, s.kind === 'org' ? host.selfId() : null, Date.now, picture)));
     camera.setLive(live.value);
   };
@@ -243,5 +248,5 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     detail.value = { events: picked && feed ? feed.events(picked) : [], trend: null, spot: null, contract: null };
     read();
   };
-  return { status, tiles, cams, trips, doing, notes, detail, offered, live, show };
+  return { status, tiles, cams, trips, doing, notes, detail, offered, live, show, orgOf };
 }

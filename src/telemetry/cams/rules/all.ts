@@ -20,6 +20,7 @@ const first = <T, R>(list: T[], get: (x: T) => R | null | undefined): R | null =
 export function allFeeds(feeds: Feed[]): Feed {
   if (feeds.length === 1) return feeds[0];
   return {
+    has: (id) => feeds.some((f) => f.has(id)),
     events: (id) => first(feeds, (f) => (f.events(id).length ? f.events(id) : null)) ?? [],
     contract: (id) => first(feeds, (f) => f.contract(id)),
     full: (board) => feeds.forEach((f) => f.full(board)),
