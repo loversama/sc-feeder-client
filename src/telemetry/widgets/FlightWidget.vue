@@ -290,6 +290,13 @@ dl, dd { margin: 0; }
   .bars { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .modes > * { padding: 4px 8px; font-size: 10.5px; letter-spacing: 0.08em; }
 }
+/* a large box (Minimal on a big screen): the reading and the graph grow with it */
+@container w (min-width: 770px) and (min-height: 480px) {
+  .fw { --big: clamp(72px, min(18cqh, 13cqw), 110px); }
+  .heroes.split { --big: clamp(72px, min(18cqh, 12.5cqw), 110px); }
+  .heroes.two .tl-v { font-size: clamp(72px, min(18cqh, 11.5cqw), 110px); }
+  .hero .bg { max-height: max(260px, 45cqh); }
+}
 /* low: the graph goes first, then things get tighter, and at last the panel scrolls; no reading goes */
 @container w (max-height: 229px) {
   .fw { gap: 6px; overflow-y: auto; scrollbar-width: thin; }
