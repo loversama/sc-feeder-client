@@ -408,7 +408,12 @@ export const SOUND_SETTINGS: Record<SoundKey, { label: string; default: ReturnTy
 /** The player's settings with anything missing (a sound added by an update) filled in. Their choices stay. */
 export function withAllSounds(p: SoundPreferences): SoundPreferences {
   const eventSounds = Object.fromEntries(
-    Object.entries(SOUND_SETTINGS).map(([k, s]) => [k, { ...s.default, ...((p.eventSounds as any)?.[k] ?? {}) }]),
+    Object.entries(SOUND_SETTINGS).map(([k, s]) => {
+      const stored = { ...s.default, ...((p.eventSounds as any)?.[k] ?? {}) };
+      // Installs from before August 2025 still name a sound file that no longer ships.
+      if (stored.path?.startsWith('kill-event')) stored.path = s.default.path;
+      return [k, stored];
+    }),
   ) as SoundPreferences['eventSounds'];
   return { ...p, eventSounds };
 }
