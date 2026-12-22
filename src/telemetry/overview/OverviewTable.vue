@@ -1,8 +1,9 @@
 <script setup lang="ts">
 /** The overview as tight rows: a ship is a tinted line with its crew under it. Columns step back as it narrows. */
-import suit from '../cams/suit.webp';
 import CamsPicture from '../cams/CamsPicture.vue';
+import FigureStill from '../figure/FigureStill.vue';
 import ShipScope from '../parts/ShipScope.vue';
+import { lastShipFromBoard, shortAge } from '../../../shared/telemetry/last-ship';
 import type { Cam } from '../cams/rules/cams';
 import { lastText, type Note } from '../cams/rules/note';
 import { etaText, type Doing, type Trip } from '../cams/rules/ship-trip';
@@ -25,6 +26,11 @@ const last = (id: string) => {
   return l ? lastText(l, props.now) : '';
 };
 const COLUMNS: Array<[string, SortKey | null, string]> = [['Name', 'name', 'name'], ['Seat or state', null, 'state'], ['Place', null, 'place'], ['Heart', 'heart', 'heart'], ['Health', 'health', 'health'], ['Oxygen', null, 'oxygen'], ['Hull', null, 'hull'], ['Shields', null, 'shields'], ['Last', null, 'last']];
+/** The ship somebody on foot got out of, in a few words. */
+function leftShip(m: Mate) {
+  const s = lastShipFromBoard(m.extra?.lastShip);
+  return s ? `${s.name}, ${s.lost ? 'lost' : m.extra?.live ? 'live' : shortAge(s.leftAt, props.now)}` : '';
+}
 const aria = (k: SortKey | null) => (k && props.sort === k ? (props.down ? 'descending' : 'ascending') : undefined);
 </script>
 
@@ -43,7 +49,7 @@ const aria = (k: SortKey | null) => (k && props.sort === k ? (props.down ? 'desc
           <td class="last">{{ doing.get(i.id)?.problems[0]?.title }}</td>
         </tr>
         <tr v-for="m in i.tile.mates" :key="m.row.id" :class="{ crewline: i.ship }" tabindex="0" @click="emit('open', m.row.id)" @keydown.enter="emit('open', m.row.id)">
-          <td class="thumb"><span v-if="film(m)" class="pic"><CamsPicture :id="m.row.id" :cams="cams" :state="m.person.state" small /></span><img v-else-if="!i.ship" :src="suit" alt="" /></td>
+          <td class="thumb"><span v-if="film(m)" class="pic"><CamsPicture :id="m.row.id" :cams="cams" :state="m.person.state" small /></span><span v-else-if="!i.ship" class="fig"><FigureStill :gear="m.extra?.gear" /></span></td>
           <td class="name"><b>{{ m.row.name }}</b></td>
           <td class="state" :class="i.ship ? '' : i.tone">{{ i.ship ? m.row.role || m.row.seat : i.tag }}<em v-if="lowOxygen(m)" :class="lvlVital(m.row.oxygen!)">O2 {{ m.row.oxygen }}%</em></td>
           <td class="place">{{ i.ship ? '' : place(i) || '—' }}</td>
@@ -51,7 +57,7 @@ const aria = (k: SortKey | null) => (k && props.sort === k ? (props.down ? 'desc
           <td class="health"><template v-if="m.row.health !== null && m.person.state !== 'lost'"><i :class="lvlVital(m.row.health)"><s :style="{ width: `${m.row.health}%` }" /></i><b :class="lvlVital(m.row.health)">{{ m.row.health }}%</b></template></td>
           <td class="oxygen"><template v-if="m.row.oxygen !== null && m.person.state !== 'lost'"><i :class="lvlVital(m.row.oxygen)"><s :style="{ width: `${m.row.oxygen}%` }" /></i><b :class="lvlVital(m.row.oxygen)">{{ m.row.oxygen }}%</b></template></td>
           <td class="hull" /><td class="shields" />
-          <td class="last">{{ last(m.row.id) }}</td>
+          <td class="last">{{ last(m.row.id) }}<span v-if="!i.ship && leftShip(m)" class="leftship">{{ leftShip(m) }}</span></td>
         </tr>
       </template>
     </tbody>
@@ -69,7 +75,7 @@ td { height: 44px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-o
 .shipline { background: color-mix(in srgb, var(--tl-acc) 8%, transparent); } .shipline.warn { background: color-mix(in srgb, var(--tl-warn) 10%, transparent); } .shipline.bad { background: color-mix(in srgb, var(--tl-bad) 12%, transparent); }
 .thumb { width: 80px; } .name { width: 17%; } .state { width: 13%; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-dim); } th.state { font-weight: 700; } .heart { width: 64px; }
 .name b { color: #fff; font-weight: 600; } .crewline .name { padding-left: 26px; } .shipline .name b { font-weight: 800; }
-.thumb > span, .thumb > img { display: block; margin: 0 auto; } .thumb > .pic { width: 60px; height: 34px; display: grid; } .pic > * { width: 60px; height: 34px; } .pic :deep(.stamp) { display: none; } .thumb > .ring { width: 36px; height: 36px; } .thumb img { height: 36px; }
+.thumb > span, .thumb > img { display: block; margin: 0 auto; } .thumb > .pic { width: 60px; height: 34px; display: grid; } .pic > * { width: 60px; height: 34px; } .pic :deep(.stamp) { display: none; } .thumb > .ring { width: 36px; height: 36px; } .thumb > .fig { width: 30px; height: 40px; } .leftship { margin-left: 10px; color: var(--tl-faint); }
 i { display: inline-block; vertical-align: middle; width: calc(100% - 46px); max-width: 96px; height: 7px; margin-right: 8px; background: rgba(255, 255, 255, 0.09); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
 s { display: block; height: 100%; background: var(--tl-data, #ececf1); } i.warn s { background: var(--tl-warn); } i.bad s { background: var(--tl-bad); } b.warn, .state.warn { color: var(--tl-warn); } b.bad, .state.bad { color: var(--tl-bad); }
 @container ov (max-width: 1199px) { .oxygen, .last { display: none; } td em { display: inline; } .heart { width: 56px; } }

@@ -4,10 +4,11 @@
  * ship's ring or the figure; with a camera the ring stands in its corner and a click swaps the two on this card.
  */
 import { computed, ref, watch } from 'vue';
-import suit from '../cams/suit.webp';
 import CamsBar from '../cams/CamsBar.vue';
 import CamsPanel from '../cams/CamsPanel.vue';
 import CamsPicture from '../cams/CamsPicture.vue';
+import FigureStill from '../figure/FigureStill.vue';
+import LastShipMini from '../parts/LastShipMini.vue';
 import ShipScope from '../parts/ShipScope.vue';
 import type { Cam } from '../cams/rules/cams';
 import { CALM } from '../cams/rules/doing';
@@ -28,6 +29,9 @@ const lost = computed(() => props.item.tile.state === 'lost');
 /** The pilot's camera, else the first one somebody aboard shares. */
 const filmed = computed(() => mates.value.find((m) => props.cams.has(m.row.id)));
 const swapped = ref(false);
+/** There is a true picture of them in the gear they share; without one the readings take its place. */
+const drawn = ref(false);
+const left = computed(() => (ship.value ? undefined : lead.value.extra));
 watch(() => props.picture, () => (swapped.value = false));
 const camera = computed(() => (props.picture === 'camera' ? !swapped.value : props.picture === 'ship' ? swapped.value : !!filmed.value !== swapped.value));
 const note = computed(() => props.notes.get(lead.value.row.id));
@@ -55,9 +59,9 @@ const last = computed(() => (note.value?.events?.[0] ? lastText(note.value.event
             <button v-if="ship" type="button" class="corner" title="Show the ship" aria-label="Show the ship" @click.stop="swapped = !swapped"><ShipScope compact :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="doing.faces" /></button>
           </div>
           <div class="body">
-            <div v-if="!camera" class="art">
+            <div v-if="!camera" v-show="ship || drawn || filmed" class="art">
               <ShipScope v-if="ship" :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="doing.faces" />
-              <img v-else :src="suit" alt="" />
+              <FigureStill v-else :gear="lead.extra?.gear" @drawn="drawn = $event" />
               <button v-if="filmed" type="button" class="corner cambtn" title="Show the camera" aria-label="Show the camera" @click.stop="swapped = !swapped">Camera</button>
             </div>
             <div class="read">
@@ -84,7 +88,8 @@ const last = computed(() => (note.value?.events?.[0] ? lastText(note.value.event
             </button>
             <p v-if="mates.length > 4" class="more">+{{ mates.length - 4 }}</p>
           </div>
-          <div v-else class="foot"><p class="kv"><small>Place</small><b>{{ place || '—' }}</b></p><p v-if="last" class="kv last"><small>Last</small><b>{{ last }}</b></p></div>
+          <LastShipMini v-if="!ship && left?.lastShip" class="left-ship" :ship="left.lastShip" :live="left.live" :now="now" />
+          <div v-if="!ship" class="foot"><p class="kv"><small>Place</small><b>{{ place || '—' }}</b></p><p v-if="last" class="kv last"><small>Last</small><b>{{ last }}</b></p></div>
         </div>
       </div>
     </CamsPanel>
@@ -106,6 +111,7 @@ const last = computed(() => (note.value?.events?.[0] ? lastText(note.value.event
 .body { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
 .art { position: relative; flex: 0 0 44%; height: 300px; container-type: size; display: grid; place-items: center; }
 .art > :first-child { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); } .art > img:first-child { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.left-ship { margin: 0 14px; border-top: 1px solid var(--tl-line-soft); }
 .read { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
 .faces { display: grid; gap: 5px; } .two { display: flex; flex-wrap: wrap; gap: 8px 20px; }
 p { margin: 0; } small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }

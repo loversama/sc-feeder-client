@@ -172,3 +172,23 @@ test('spoken: name, state and what is low, never a missing value', () => {
   assert.equal(spoken({ ...who('Ada', 'hurt'), gauges: [{ key: 'health', label: 'Health', pct: 41, level: 'warn' }, { key: 'oxygen', label: 'Oxygen', pct: 90, level: 'ok' }] }), 'Ada, Hurt, heart rate 80, health 41%');
 });
 
+
+
+test('org: the ship somebody left and the gear they share come with them, and go when they should', () => {
+  const r = rig({ kind: 'org', tag: 'test' });
+  const left = { shipKey: 'k', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black' };
+  r.push('telemetryBoard', org([{ ...live('a', T0), lastShip: left, gear: { v: 1 } }, { ...live('b', T0), shipKey: 'k' }]));
+  const a = () => r.feed.read().mates.find((m) => m.row.id === 'a')!.extra!;
+  assert.deepEqual(a(), { lastShip: left, live: true, gear: { v: 1 } });
+  // nobody aboard any more: as they left it
+  r.push('telemetryBoardShips', { scope: 'org', tag: 'TEST', ships: { a: null, b: null } });
+  assert.equal(a().live, false);
+  // an update without gear keeps it
+  r.wait(1000);
+  r.push('telemetryBoardUpdate', { userId: 'a', kind: 'snapshot', live: live('a', r.now()) });
+  assert.deepEqual(a().gear, { v: 1 });
+  // aboard again: no ship is left behind
+  r.wait(1000);
+  r.push('telemetryBoardUpdate', { userId: 'a', kind: 'snapshot', live: live('a', r.now(), {}, { vehicle: { state: { class_name: 'DRAK_Cutlass_Black' } } }) });
+  assert.equal(a().lastShip, undefined);
+});
