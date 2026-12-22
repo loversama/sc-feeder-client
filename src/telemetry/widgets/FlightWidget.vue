@@ -149,6 +149,7 @@ dl, dd, ul { margin: 0; padding: 0; list-style: none; }
 }
 /* narrow: the drive under the speed, two cells a row when there is height for it */
 @container w (max-width: 340px) {
+  .cells { grid-template-columns: repeat(4, minmax(max-content, 1fr)); }
   .cells dt { font-size: 10.5px; letter-spacing: -0.02em; }
   .cells > div { padding-inline: 4px; }
   .cells dd { font-size: 13px; letter-spacing: -0.02em; }

@@ -30,7 +30,7 @@ test('what the game does not send is not a zero', () => {
   const scm = read('scm', bare), nav = read('nav', bare), q = read('quantum', bare);
   for (const k of ['Altitude', 'Climbing', 'Heading', 'Gear', 'Guns ready', 'Decoys', 'Noise', 'Gimbals']) assert.equal(scm[k], '—', k);
   for (const k of ['G-force', 'Boost', 'Hydrogen', 'QT fuel']) assert.equal(nav[k], '—', k);
-  for (const k of ['Distance left', 'Speed', 'There at', 'You are in', 'Fuel used']) assert.equal(q[k], '—', k);
+  for (const k of ['To go', 'Speed', 'There at', 'You are in', 'Fuel used']) assert.equal(q[k], '—', k);
   assert.equal(read('landing', bare)['VTOL'], '—');
 });
 

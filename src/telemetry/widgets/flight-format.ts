@@ -95,7 +95,7 @@ export function flightCells(mode: FlightMode, s: Ship, local: Pick<LocalPageData
     lights: () => cell('lights', 'Lights', ICONS.light, s.lights === null ? null : s.lights ? 'On' : 'Off'),
     h2: () => pct('h2', 'Hydrogen', ICONS.hydrogen, s.h2, lvlTank(s.h2)),
     qt: () => pct('qt', 'QT fuel', ICONS.quantum, s.qt, lvlTank(s.qt)),
-    far: () => cell('far', trip?.stage === 'interrupted' ? 'Short by' : 'Distance left', ICONS.far, trip?.stage === 'arrived' ? '0' : farUnit ? far : null, trip?.stage === 'arrived' ? 'm' : farUnit.replace('million', 'M')),
+    far: () => cell('far', trip?.stage === 'interrupted' ? 'Short by' : 'To go', ICONS.far, trip?.stage === 'arrived' ? '0' : farUnit ? far : null, trip?.stage === 'arrived' ? 'm' : farUnit.replace('million', 'M')),
     light: () => cell('light', 'Speed', ICONS.speed, light === '—' ? null : light, 'c'),
     at: () => cell('at', 'There at', ICONS.time, trip?.eta == null ? null : clockTime(now + trip.eta * 1000)),
     here: () => cell('here', 'You are in', ICONS.place, place ? (place.trail[0] ?? place.here).replace(/ System$/, '') : null),
