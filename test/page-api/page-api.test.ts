@@ -136,3 +136,21 @@ test('figure colours: the page is told the setting', () => {
   assert.equal(call('telemetry-page:figure-colours'), 'real');
   delete world.figureColours;
 });
+
+// The live connection is opened by nobody else: without these calls no board update and no live picture ever arrives.
+test('the live connection is asked for while a wall or the cams widget is on screen, and let go after', async () => {
+  const holds = () => [...((world as any).holds ?? [])].sort();
+  await call('telemetry-page:wall-open');
+  assert.deepEqual(holds(), ['wall']);
+  cams(true);
+  assert.deepEqual(holds(), ['cams', 'wall']);
+  cams(false);
+  await call('telemetry-page:wall-close');
+  assert.deepEqual(holds(), []);
+  await call('telemetry-page:wall-open');
+  world.userId = 'another';
+  (world as any).renewed = [];
+  listeners.get('auth-status-changed-internal')!.forEach((f: any) => f());
+  assert.deepEqual((world as any).renewed, [true]);
+  assert.deepEqual(holds(), []);
+});
