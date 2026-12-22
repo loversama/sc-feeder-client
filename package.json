@@ -37,7 +37,7 @@
     "check:externals": "node scripts/check-externals.mjs",
     "package:dir": "npm run build && electron-builder --dir --publish never",
     "smoke:packaged": "node scripts/smoke-packaged.mjs",
-    "test:cams": "esbuild test/cams/cams.test.ts test/cams/party.test.ts test/cams/tiles.test.ts test/cams/wall.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/cams/.out --out-extension:.js=.mjs --log-level=warning && node --test test/cams/.out/cams.test.mjs test/cams/.out/party.test.mjs test/cams/.out/tiles.test.mjs test/cams/.out/wall.test.mjs"
+    "test:cams": "esbuild test/cams/cams.test.ts test/cams/party.test.ts test/cams/tiles.test.ts test/cams/wall.test.ts test/cams/bridge.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/cams/.out --out-extension:.js=.mjs --log-level=warning && node --test test/cams/.out/cams.test.mjs test/cams/.out/party.test.mjs test/cams/.out/tiles.test.mjs test/cams/.out/wall.test.mjs test/cams/.out/bridge.test.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

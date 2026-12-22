@@ -18,7 +18,7 @@ import type { BoardEvent } from '../../../shared/telemetry/live-model';
 import type { Doing, Trend, Trip } from './rules/ship-trip';
 
 /** The time comes from the page: it calls `provideWallClock`. `cams`, `trips` and `doing` are reactive maps. */
-const props = withDefaults(defineProps<{ tiles: Tile[]; cams: Map<string, Cam>; trips: Map<string, Trip>; doing: Map<string, Doing>; detail: { events: BoardEvent[]; trend: Trend | null; spot: Spot | null; contract?: Contract | null }; live?: boolean; offered?: boolean; tabs: Array<{ key: string; label: string }>; tab: string; picked?: string; /** Open this player, by name, as soon as they are here: a link from another page asked for them. */ player?: string; /** What the way back to that page is called; without it Back shows everybody. */ from?: string; /** The room is known: who is not in it now is not here. */ ready?: boolean; /** The helmet cam look as the host remembers it. */ effect?: boolean }>(), { live: false, offered: false, picked: undefined, player: undefined, from: undefined, ready: false, effect: undefined });
+const props = withDefaults(defineProps<{ tiles: Tile[]; cams: Map<string, Cam>; trips: Map<string, Trip>; doing: Map<string, Doing>; detail: { events: BoardEvent[]; trend: Trend | null; spot: Spot | null; contract?: Contract | null }; live?: boolean; offered?: boolean; tabs: Array<{ key: string; label: string }>; tab: string; picked?: string; /** Open this player, by name, as soon as they are here: a link from another page asked for them. */ player?: string; /** What the way back to that page is called; without it Back shows everybody. */ from?: string; /** The room is known: who is not in it now is not here. */ ready?: boolean; /** The helmet cam look as the host remembers it. */ effect?: boolean; /** About your own camera: who is watching you. */ self?: string; selfLive?: boolean }>(), { self: '', selfLive: false, live: false, offered: false, picked: undefined, player: undefined, from: undefined, ready: false, effect: undefined });
 const emit = defineEmits<{ tab: [key: string]; live: [on: boolean]; show: [ids: string[], picked: string | null]; /** Back to the page the link came from. */ leave: []; /** The viewer switched the helmet cam look: the host remembers it. */ effect: [on: boolean] }>();
 
 const root = ref<HTMLElement | null>(null);
@@ -164,6 +164,7 @@ onBeforeUnmount(() => {
       <div class="roll">
         <button v-for="t in list" :key="t.id" type="button" :class="t.state" :title="say(t)" :aria-label="say(t)" @click="pick(t.mates[0].row.id)"><i /></button>
       </div>
+      <span v-if="self" class="self" :class="{ on: selfLive }" role="status">{{ self }}</span>
       <button v-if="offered" type="button" class="opt" :aria-pressed="live" title="Live cams, at most four at once" @click="emit('live', !live)"><i />Live</button>
       <button v-if="offered || cams.size" type="button" class="opt" :aria-pressed="effect" title="Helmet cam look" @click="setEffect">Effect</button>
       <button v-if="canFull" type="button" class="full" :title="full ? 'Leave full screen' : 'Full screen'" :aria-label="full ? 'Leave full screen' : 'Full screen'" @click="setFull">
@@ -216,6 +217,7 @@ nav { display: flex; padding: 0 6px; min-width: 0; overflow-x: auto; scrollbar-w
 nav button { flex: none; min-width: 44px; padding: 0 14px; font-size: 13px; font-weight: 650; color: var(--tl-dim); } nav .on { color: var(--tl-text); box-shadow: inset 0 -2px 0 var(--tl-acc); }
 .roll { flex: 1; min-width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 4px; } .roll button { flex: 0 1 30px; min-width: 8px; height: 26px; display: grid; place-items: center; }
 .roll i { width: 100%; height: 9px; background: var(--tl-acc); clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); } .roll .hurt i { height: 15px; background: var(--tl-warn); } .roll .down i, .roll .dead i { height: 22px; background: var(--tl-bad); } .roll .lost i { background: var(--tl-faint); }
+.self { flex: none; align-self: center; padding: 0 12px; font-size: 12px; font-weight: 700; color: var(--tl-dim); white-space: nowrap; } .self.on { color: var(--tl-warn); }
 .opt { display: flex; align-items: center; gap: 6px; padding: 0 14px; font-size: 12px; font-weight: 700; color: var(--tl-dim); border-left: 1px solid var(--tl-line-soft); } .opt i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; } .opt[aria-pressed='true'] { color: var(--tl-acc-hi); box-shadow: inset 0 -2px 0 var(--tl-acc); } .opt[aria-pressed='true'] i { background: currentColor; }
 .full { width: 46px; display: grid; place-items: center; color: var(--tl-dim); border-left: 1px solid var(--tl-line-soft); } .full svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 .wallpage button:hover { color: #fff; } .bar button:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }
