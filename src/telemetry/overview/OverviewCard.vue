@@ -17,7 +17,7 @@ import { CALM } from '../cams/rules/doing';
 import { lastText, type Note } from '../cams/rules/note';
 import { etaText, type Doing, type Trip } from '../cams/rules/ship-trip';
 import type { Item } from './rules';
-import { lvlHull, lvlNeed, lvlVital, shieldFaceColor } from '../../../shared/telemetry/live-model';
+import { agoText, lvlHull, lvlVital, shieldFaceColor } from '../../../shared/telemetry/live-model';
 
 const props = withDefaults(defineProps<{ item: Item; cams: Map<string, Cam>; notes: Map<string, Note>; picture: 'auto' | 'camera' | 'ship'; now: number; doing?: Doing; trip?: Trip | null }>(), { doing: () => CALM, trip: null });
 const emit = defineEmits<{ open: [id: string]; point: [id: string | null] }>();
@@ -41,20 +41,29 @@ const speed = computed(() => ship.value?.readouts.find((r) => r.label === 'Speed
 const flight = computed(() => (lost.value || !ship.value ? '' : ship.value.landed ? 'Landed' : speed.value ? `${speed.value.value} ${speed.value.unit}` : ''));
 const SIDES: Record<number, string[]> = { 2: ['Front', 'Rear'], 4: ['Front', 'Right', 'Rear', 'Left'] };
 const faces = computed(() => (lost.value || !ship.value ? [] : (SIDES[ship.value.faces.length] ?? []).map((label, i) => ({ label, pct: ship.value!.faces[i], why: props.doing.faces[i] }))));
-const off = computed(() => (props.doing.shields === 'down' ? 'Down' : props.doing.shields === 'off' ? 'Off' : ''));
+/** A zero is never a white number: shot down, or else off. */
+const off = computed(() => (props.doing.shields === 'down' ? 'Down' : 'Off'));
 const vitals = computed(() => {
   const r = lead.value.row;
   if (lost.value) return [];
   return vitalList(r).filter((v) => v.pct !== null);
 });
-const last = computed(() => (note.value?.events?.[0] ? lastText(note.value.events[0], props.now) : ''));
+/** In a ship, the newest thing that happened to anybody aboard. */
+const last = computed(() => {
+  const newest = props.item.tile.mates.flatMap((m) => props.notes.get(m.row.id)?.events?.slice(0, 1) ?? []).sort((a, b) => b.at.localeCompare(a.at))[0];
+  return newest ? lastText(newest, props.now) : '';
+});
+/** Somebody who shares the camera and nothing else: the picture takes the card. */
+const bare = computed(() => camera.value && !ship.value && !vitals.value.length && !lead.value.person.bpm && !lead.value.extra?.lastShip);
+/** Without a signal the header says how old what is shown is. */
+const tag = computed(() => (lost.value ? `No signal ${agoText(props.now, lead.value.row.live?.receivedAt ?? '')}`.trim() : props.item.tag));
 </script>
 
 <template>
   <div class="card" :data-test="ship ? 'ov-ship' : 'ov-person'" @pointerenter="point(true)" @pointerleave="point(false)" @focusin="point(true)" @focusout="point(false)">
-    <CamsPanel :title="item.title" :tag="item.tag" :tone="item.tone" flush>
+    <CamsPanel :title="item.title" :tag="tag" :tone="item.tone" flush>
       <div class="box">
-        <div class="in" :class="{ cam: camera, vessel: ship }">
+        <div class="in" :class="{ cam: camera, vessel: ship, lost, bare }">
           <div v-if="camera" class="pic">
             <CamsPicture :id="(filmed ?? lead).row.id" :key="(filmed ?? lead).row.id" :cams="cams" :name="ship ? (filmed ?? lead).row.name : ''" :state="(filmed ?? lead).person.state" />
             <button v-if="ship" type="button" class="corner" title="Show the ship" aria-label="Show the ship" @click.stop="swapped = !swapped"><ShipScope compact :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="doing.faces" /></button>
@@ -67,12 +76,9 @@ const last = computed(() => (note.value?.events?.[0] ? lastText(note.value.event
             </div>
             <div class="read">
               <template v-if="ship">
-                <template v-if="!lost">
-                  <CamsBar v-if="ship.hull !== null" label="Hull" :pct="ship.hull" :level="lvlHull(ship.hull)" />
-                  <CamsBar v-if="ship.shields !== null" label="Shields" :pct="ship.shields" :color="ship.shields ? shieldFaceColor(ship.shields) : ''" :word="ship.shields ? '' : off" />
-                </template>
-                <div v-if="faces.length" class="faces"><CamsBar v-for="f in faces" :key="f.label" :label="f.label" :pct="f.pct" :color="f.pct ? shieldFaceColor(f.pct) : ''" :word="f.pct ? '' : f.why === 'off' ? 'Off' : 'Down'" /></div>
-                <div class="two"><p class="kv"><small>Place</small><b>{{ place || '—' }}</b></p><p v-if="flight" class="kv"><small>Flight</small><b>{{ flight }}</b></p></div>
+                <CamsBar v-if="ship.hull !== null" label="Hull" :pct="lost ? null : ship.hull" :level="lost ? '' : lvlHull(ship.hull)" />
+                <CamsBar v-if="ship.shields !== null" label="Shields" :pct="lost ? null : ship.shields" :color="!lost && ship.shields ? shieldFaceColor(ship.shields) : ''" :word="lost || ship.shields ? '' : off" :level="!lost && !ship.shields && doing.shields === 'down' ? 'bad' : ''" />
+                <div v-if="faces.length" class="faces"><CamsBar v-for="f in faces" :key="f.label" :label="f.label" :pct="f.pct" :color="f.pct ? shieldFaceColor(f.pct) : ''" :word="f.pct ? '' : f.why === 'down' ? 'Down' : 'Off'" :level="!f.pct && f.why === 'down' ? 'bad' : ''" /></div>
               </template>
               <template v-else>
                 <VitalMark v-if="lead.person.bpm && !lost" class="pulse" kind="heart" :value="lead.person.bpm" :level="lead.person.heart" />
@@ -85,12 +91,16 @@ const last = computed(() => (note.value?.events?.[0] ? lastText(note.value.event
               <small>{{ m.row.role || m.row.seat || 'Crew' }}</small><b>{{ m.row.name }}</b>
               <span class="hr" :class="m.person.heart"><template v-if="m.person.bpm && m.person.state !== 'lost'"><VitalMark kind="heart" shape="icon" :value="m.person.bpm" :level="m.person.heart" />{{ m.person.bpm }}</template></span>
               <span :class="m.row.health === null ? '' : lvlVital(m.row.health)">{{ m.row.health === null || m.person.state === 'lost' ? '' : `${m.row.health}%` }}</span>
-              <span class="o2">{{ m.row.oxygen === null || m.person.state === 'lost' ? '' : `O2 ${m.row.oxygen}%` }}</span>
+              <span class="o2" :class="m.row.oxygen === null ? '' : lvlVital(m.row.oxygen)">{{ m.row.oxygen === null || m.person.state === 'lost' ? '' : `O2 ${m.row.oxygen}%` }}</span>
             </button>
             <p v-if="mates.length > 4" class="more">+{{ mates.length - 4 }}</p>
           </div>
           <LastShipMini v-if="!ship && left?.lastShip" class="left-ship" :ship="left.lastShip" :live="left.live" :now="now" />
-          <div v-if="!ship" class="foot"><p class="kv"><small>Place</small><b>{{ place || '—' }}</b></p><p v-if="last" class="kv last"><small>Last</small><b>{{ last }}</b></p></div>
+          <div class="foot">
+            <p class="kv"><small>Place</small><b :title="place">{{ place || '—' }}</b></p>
+            <p v-if="ship" class="kv"><small>Flight</small><b>{{ flight || '—' }}</b></p>
+            <p class="kv last"><small>Last</small><b :title="last">{{ last || '—' }}</b></p>
+          </div>
         </div>
       </div>
     </CamsPanel>
@@ -99,42 +109,53 @@ const last = computed(() => (note.value?.events?.[0] ? lastText(note.value.event
 </template>
 
 <style scoped>
-.card { position: relative; flex: none; min-width: 0; font-variant-numeric: tabular-nums; }
+.card { position: relative; display: grid; min-width: 0; min-height: 0; font-variant-numeric: tabular-nums; }
+.card > :first-child { min-height: 0; } .card :deep(.void-panel-in), .card :deep(.void-panel-b) { min-height: 0; }
 .hit { position: absolute; inset: 0; z-index: 1; border: 0; background: none; cursor: pointer; } .hit:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -3px; }
-/* As high as what it shows; the width decides how it stands. */
-.box { min-width: 0; container: card / inline-size; }
-.in { display: flex; flex-direction: column; }
-.pic { position: relative; display: grid; aspect-ratio: 16 / 9; width: 100%; }
+/* All cards of a row are as high as each other; what a card holds takes the room, the ring and the figure first. */
+.box { flex: 1; min-width: 0; min-height: 0; container: card / size; display: flex; flex-direction: column; }
+.in { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.pic { grid-area: pic; position: relative; flex: none; display: grid; height: min(56.25cqw, 45cqh); }
 .corner { position: absolute; z-index: 2; right: 6px; bottom: 6px; border: 1px solid var(--tl-line); background: rgba(11, 11, 14, 0.82); color: #fff; cursor: pointer; }
-.pic .corner { width: clamp(64px, 18cqw, 96px); height: clamp(64px, 18cqw, 96px); padding: 2px; }
+.pic .corner { width: clamp(56px, 18cqw, 96px); height: clamp(56px, 18cqw, 96px); padding: 2px; }
+.pic :deep(.stamp) { top: 8px; bottom: auto; }
 .corner :deep(.arm), .corner :deep(.labels), .corner :deep(.hdg) { display: none; }
 .cambtn { padding: 4px 8px; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
-.body { display: flex; align-items: center; gap: 14px; padding: 12px 14px; }
-.art { position: relative; flex: 0 0 44%; height: 300px; container-type: size; display: grid; place-items: center; }
+.body { grid-area: body; flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 14px; padding: 8px 14px; overflow: hidden; }
+.art { position: relative; flex: 0 0 46%; min-height: 0; container-type: size; display: grid; place-items: center; }
 .art > :first-child { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); } .art > img:first-child { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
-.left-ship { margin: 0 14px; border-top: 1px solid var(--tl-line-soft); }
-.read { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 10px; }
-.faces { display: grid; gap: 5px; } .two { display: flex; flex-wrap: wrap; gap: 8px 20px; }
+.lost .art, .lost .corner { filter: grayscale(1) brightness(0.8); }
+.read { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: 6px; }
+.faces { display: none; gap: 4px; }
 p { margin: 0; } small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }
-.kv { display: flex; flex-direction: column; min-width: 0; max-width: 100%; } .kv b { font-size: 12.5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.vit { --vm-size: 14px; --vm-font: 13px; } .pulse { --vm-size: 18px; --vm-font: 21px; }
+.pulse { --vm-size: 18px; --vm-font: 21px; } .vit { --vm-size: 14px; --vm-font: 13px; display: flex; flex-direction: column; justify-content: space-evenly; gap: 6px; }
+/* hearts are purple like everywhere; amber and red say something */
+.card :deep(.vm.heart.ok) { --vm-col: var(--tl-acc); }
 .warn { color: var(--tl-warn); } .bad { color: var(--tl-bad); }
-.vit { display: flex; flex-direction: column; gap: 14px; }
-/* under or beside a camera the vitals stand two by two */
-.cam .vit { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 16px; }
-.crew { margin: 0 14px; padding-bottom: 6px; border-top: 1px solid var(--tl-line-soft); }
-.mate { position: relative; z-index: 2; width: 100%; display: grid; grid-template-columns: 76px minmax(0, 1fr) 52px 40px 56px; gap: 8px; align-items: center; min-height: 28px; padding: 0; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
+.cam .vit { display: grid; grid-template-columns: 1fr 1fr; align-content: space-evenly; gap: 6px 16px; }
+.crew { grid-area: crew; flex: none; margin: 0 14px; border-top: 1px solid var(--tl-line-soft); }
+.mate { position: relative; z-index: 2; width: 100%; display: grid; grid-template-columns: fit-content(30%) minmax(0, 1fr) auto auto auto; gap: 10px; align-items: center; min-height: 27px; padding: 0; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
 .mate:last-of-type { border-bottom: 0; } .mate:hover { background: var(--tl-raise); } .mate:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }
-.mate small, .mate b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate b { color: #fff; } .mate span { text-align: right; white-space: nowrap; font-weight: 700; } .o2 { color: var(--tl-dim); }
-.hr { display: flex; justify-content: flex-end; align-items: center; gap: 4px; color: var(--tl-acc); } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hr { --vm-size: 11px; }
+.mate small, .mate b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate b { color: #fff; } .mate span { min-width: 34px; text-align: right; white-space: nowrap; font-weight: 700; } .o2 { color: var(--tl-dim); } .o2.warn { color: var(--tl-warn); } .o2.bad { color: var(--tl-bad); }
+.hr { --vm-size: 11px; display: flex; justify-content: flex-end; align-items: center; gap: 4px; color: var(--tl-acc); } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); }
 .more { text-align: right; font-size: 11px; color: var(--tl-dim); }
-.foot { display: flex; justify-content: space-between; gap: 12px; margin: 0 14px; padding: 8px 0 10px; border-top: 1px solid var(--tl-line-soft); } .foot .last { margin-left: auto; text-align: right; min-width: 0; }
-.cam .faces { display: none; }
-/* A wide card: the camera at the left, the large ring or the readings beside it. */
-@container card (min-width: 700px) {
-  .in.cam { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); align-items: center; }
-  .cam .pic { grid-area: 1 / 1; } .cam .body { grid-area: 1 / 2; } .cam > .crew, .cam > .foot { grid-column: 1 / -1; }
-  .cam.vessel .faces { display: grid; } .cam .vit { grid-template-columns: 1fr; gap: 14px; }
+.left-ship { grid-area: left; flex: none; margin: 0 14px; border-top: 1px solid var(--tl-line-soft); }
+.foot { grid-area: foot; flex: none; display: flex; align-items: flex-end; gap: 14px; margin: 0 14px; padding: 6px 0 8px; border-top: 1px solid var(--tl-line-soft); }
+.kv { display: flex; flex-direction: column; min-width: 0; flex: 0 1 auto; } .kv b { font-size: 12.5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .foot .last { margin-left: auto; text-align: right; }
+/* room inside: the four sides beside the ring */
+@container card (min-height: 365px) { .faces { display: grid; } .cam .faces { display: none; } }
+/* a low card: the camera at the left, the readings beside it */
+@container card (max-height: 419px) {
+  .in.cam { display: grid; grid-template: "pic body" minmax(0, 1fr) "crew crew" auto "left left" auto "foot foot" auto / minmax(0, 45%) minmax(0, 1fr); }
+  .cam .pic { height: auto; align-self: center; aspect-ratio: 16 / 9; } .cam .vit { display: flex; }
+  .pic .corner { width: 56px; height: 56px; right: 3px; bottom: 3px; } .pulse { --vm-size: 14px; --vm-font: 15px; }
 }
-@container card (max-width: 380px) { .mate { grid-template-columns: 60px minmax(0, 1fr) 48px 38px; } .o2 { display: none; } .art { flex-basis: 40%; height: 250px; } .body { gap: 10px; padding-inline: 10px; } }
+@container card (max-width: 380px) { .mate { gap: 6px; } .o2 { display: none; } .art { flex-basis: 40%; } .body { gap: 10px; padding-inline: 10px; } }
+/* wide: the camera and the large ring side by side */
+@container card (min-width: 700px) and (min-height: 420px) {
+  .in.cam { display: grid; grid-template: "pic body" minmax(0, 1fr) "crew crew" auto "left left" auto "foot foot" auto / minmax(0, 1.5fr) minmax(0, 1fr); }
+  .cam .pic { height: auto; align-self: center; aspect-ratio: 16 / 9; } .cam.vessel .faces { display: grid; } .cam .vit { display: flex; }
+}
+/* only a camera: no empty half below it */
+.in.cam.bare { display: flex; } .in.bare .pic { flex: 1; height: auto; min-height: 0; aspect-ratio: auto; align-self: stretch; } .in.bare .body { display: none; }
 </style>
