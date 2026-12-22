@@ -158,6 +158,7 @@ test('TelemetryService against a fake game gRPC server', async () => {
     address: `127.0.0.1:${port}`,
     isSharingEnabled: () => true,
     upload: (p) => (uploads.push(p), true),
+    gear: () => ({ slots: { core: 'test_core' } }),
     snapshotIntervalMs: 50,
     eventFlushMs: 20,
   });
@@ -169,6 +170,7 @@ test('TelemetryService against a fake game gRPC server', async () => {
   for (const t of ['vehicle_entered', 'countermeasure_used', 'game_actor_spawn']) assert.ok(types.includes(t), `missing ${t} in ${types}`);
   const snaps = uploads.filter((u) => u.kind === 'snapshot');
   assert.ok(snaps.length >= 1, 'snapshot uploaded');
+  assert.ok(snaps.every((u) => u.kind === 'snapshot' && u.gear?.slots.core === 'test_core'), 'every snapshot carries the gear');
   assert.ok(uploads.some((u) => u.kind === 'events' && u.events.some((e) => e.type === 'vehicle_entered')));
   assert.ok(svc.recentEvents.every((e) => e.shared === true));
   // game closes → back to waiting, with a telemetry-lost event
