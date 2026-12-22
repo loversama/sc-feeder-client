@@ -2,11 +2,12 @@
 import { WORD } from '../cams/rules/room';
 import type { Doing } from '../cams/rules/ship-trip';
 import type { Mate, Tile } from '../cams/rules/tiles';
-import { lvlVital } from '../../../shared/telemetry/live-model';
+import { kitFromGear } from '../../../shared/telemetry/live-gear';
+import { lvlHull, lvlVital } from '../../../shared/telemetry/live-model';
 
 export type Tone = 'acc' | 'warn' | 'bad' | 'neutral';
 /** One card: a ship with its crew, or a person on foot. */
-export type Item = { id: string; tile: Tile; title: string; tag: string; tone: Tone; /** 2 = bad, 1 = something is wrong. */ trouble: number; /** People in it who need help. */ help: number; ship: boolean };
+export type Item = { id: string; tile: Tile; title: string; tag: string; tone: Tone; /** 2 = bad, 1 = something is wrong. */ trouble: number; /** The tag without a person's name, for a narrow card. */ short: string; /** People in it who need help. */ help: number; ship: boolean };
 export type Filter = 'all' | 'ships' | 'foot' | 'help';
 
 /** One thing wrong, in the words of a card's header. 2 = bad. */
@@ -31,11 +32,15 @@ export function itemOf(tile: Tile, doing?: Doing): Item {
   const ship = tile.ship;
   const lost = tile.state === 'lost';
   const people = tile.mates.map((m) => ({ m, own: ownTroubles(m) }));
-  const hull = ship && !lost && ship.hull !== null && ship.hull !== undefined && ship.hull < 30 ? [{ level: 2 as const, word: `Hull ${ship.hull}%` }] : [];
+  const worn = ship && !lost && typeof ship.hull === 'number' ? lvlHull(ship.hull) : '';
+  const hull = worn === 'bad' || worn === 'warn' ? [{ level: LEVEL[worn], word: `Hull ${ship!.hull}%` }] : [];
   const ofShip: Trouble[] = [...hull, ...(lost ? [] : (doing?.problems ?? []).filter((x) => !(hull.length && x.title.startsWith('Hull'))).map((x) => ({ level: (x.level === 'bad' ? 2 : 1) as 1 | 2, word: x.title })))];
   // in a ship the header says whose trouble it is
   const all = [...people.flatMap(({ m, own }) => own.map((t) => (ship ? { ...t, word: `${m.row.name} ${t.word}` } : t))), ...ofShip].sort((a, b) => b.level - a.level);
   const hurt = people.filter((x) => x.own.length).length;
+  // where the header has no room for the name, a person's trouble is counted instead
+  const person = ship && all.length ? people.find((p) => p.own.some((t) => all[0].word === `${p.m.row.name} ${t.word}`)) : undefined;
+  const short = person ? `1 ${all[0].word.slice(person.m.row.name.length + 1)}` : all[0]?.word;
   const state = !ship ? WORD[tile.state] : lost ? WORD.lost : '';
   const first = tile.mates[0].row;
   const trouble = lost || !all.length ? 0 : all[0].level;
@@ -44,6 +49,7 @@ export function itemOf(tile: Tile, doing?: Doing): Item {
     tile,
     title: ship?.name ?? first.name,
     tag: all.length ? `${all[0].word}${all.length > 1 ? ` +${all.length - 1}` : ''}` : state || (ship ? (doing?.now === 'jump' ? 'Quantum jump' : ship.landed ? 'Landed' : `${tile.mates.length} aboard`) : first.status === 'Unknown' ? '' : first.status),
+    short: all.length ? `${short}${all.length > 1 ? ` +${all.length - 1}` : ''}` : '',
     tone: lost ? 'neutral' : trouble === 2 ? 'bad' : trouble ? 'warn' : 'acc',
     trouble,
     help: hurt || (ofShip.length ? tile.mates.length : 0),
@@ -84,3 +90,13 @@ export function sorted(items: Item[], key: SortKey, down: boolean): Item[] {
     return x === null || y === null ? Number(x === null) - Number(y === null) : (x - y) * (down ? -1 : 1);
   });
 }
+
+/** The hand-held guns somebody carries, the one in the hand first. Empty places are left out. */
+export function gunsOf(gear: unknown): Array<{ cls: string; inHand: boolean }> {
+  const kit = kitFromGear(gear, () => '');
+  if (!kit) return [];
+  const inHand = kit.handFrom && GUN_SLOTS.includes(kit.handFrom as (typeof GUN_SLOTS)[number]) ? kit.slots.hand : null;
+  const rest = GUN_SLOTS.flatMap((slot) => (kit.slots[slot]?.cls ? [{ cls: kit.slots[slot]!.cls, inHand: false }] : []));
+  return inHand?.cls ? [{ cls: inHand.cls, inHand: true }, ...rest] : rest;
+}
+const GUN_SLOTS = ['primary1', 'primary2', 'sidearm'] as const;

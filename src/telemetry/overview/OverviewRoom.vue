@@ -188,7 +188,7 @@ const empty = computed(() => {
         <p v-if="!list.length" class="tl-empty msg" role="status" data-test="ov-empty">{{ empty }}</p>
         <OverviewTable v-else-if="layout === 'table'" :items="list" :cams="cams" :notes="notes" :doing="doing" :trips="trips" :picture="picture" :now="now" :sort="sort" :down="down" @open="open" @sort="sortBy" />
         <div v-else class="cards" :style="{ '--cols': columns }">
-          <OverviewCard v-for="i in list" :key="i.id" :item="i" :cams="cams" :notes="notes" :doing="doing.get(i.id)" :trip="trips.get(i.id) ?? null" :picture="picture" :now="now" @open="open" @point="point" />
+          <OverviewCard v-for="i in list" :key="i.id" :item="i" :cams="cams" :notes="notes" :doing="doing.get(i.id)" :trip="trips.get(i.id) ?? null" :picture="picture" :now="now" :wide="width ? width / columns - 8 : 0" @open="open" @point="point" />
         </div>
       </div>
       <aside v-if="panel" class="log" data-test="ov-log">
