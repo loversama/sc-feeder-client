@@ -3,6 +3,7 @@
  * (server: telemetry/gear.ts). Class names only: no entity ids, no display names, no times.
  */
 import type { LiveKit } from '../../electron/modules/kit-store';
+import type { KitView, KitViewItem } from './kit';
 
 const SLOTS = ['helmet', 'core', 'arms', 'legs', 'undersuit', 'backpack', 'primary1', 'primary2', 'sidearm', 'gadget'] as const;
 type Slot = (typeof SLOTS)[number];
@@ -47,4 +48,38 @@ export function liveGear(kit: LiveKit): LiveGear | undefined {
   const injuries = Object.entries(kit.injuries).map(([part, i]) => [part, i.tier] as const);
   if (injuries.length) out.injuries = Object.fromEntries(injuries);
   return Object.keys(slots).length || out.hand !== undefined || out.injuries ? out : undefined;
+}
+
+const PARTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'] as const;
+
+/**
+ * Another player's `gear`, as the page draws a kit. It comes from somebody else's app, so only what makes sense is
+ * taken. It says nothing of times, so their injuries carry none.
+ */
+export function kitFromGear(raw: unknown, nameOf: (cls: string) => string): LiveKit | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const g = raw as Partial<LiveGear>;
+  const slots: KitView['slots'] = {};
+  for (const slot of SLOTS) {
+    const sent = g.slots?.[slot];
+    const cls = typeof sent === 'string' ? classOf(sent) : undefined;
+    if (cls) slots[slot] = { cls, name: nameOf(cls), lost: false } satisfies KitViewItem;
+  }
+  let handFrom: LiveKit['handFrom'] = null;
+  const held = SLOTS.find((s) => s === g.hand);
+  if (g.hand === null) slots.hand = null;
+  else if (held && slots[held]) {
+    // as on your own page: what is in the hand has left its place
+    slots.hand = slots[held];
+    slots[held] = null;
+    handFrom = held;
+  }
+  const injuries: LiveKit['injuries'] = {};
+  for (const part of PARTS) {
+    const tier = g.injuries?.[part];
+    if (tier === 1 || tier === 2 || tier === 3) injuries[part] = { tier, at: '' };
+  }
+  if (!Object.keys(slots).length) return undefined;
+  const helmetAt = g.helmetAt === 'belt' || g.helmetAt === 'hand' ? g.helmetAt : 'head';
+  return { slots, helmetAt, handFrom, lost: false, fullAt: null, injuries };
 }

@@ -59,6 +59,8 @@ export interface LogMonitorApi {
   
   // New Sound Preferences API
   openMapAt: (placeId: string) => Promise<{ success: boolean; error?: string }>;
+  eventPageLinks: (asks: { kind: string; id: string }[]) => Promise<Record<string, string>>;
+  openEventPage: (page: string) => Promise<boolean>;
   stopSharing: () => Promise<any>;
   getSharing: () => Promise<any>;
   setSharing: (patch: Record<string, { orgs: string[]; party: boolean }>) => Promise<any>;

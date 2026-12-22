@@ -16,7 +16,7 @@ import { seatId, seatName } from './seats';
 export { seatName };
 
 export type Obj = Record<string, any>;
-export type Live = { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string };
+export type Live = { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string; gear?: unknown };
 export type BoardEvent = {
   id: string;
   type: string;

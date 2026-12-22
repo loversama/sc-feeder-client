@@ -1,12 +1,12 @@
 <script setup lang="ts">
-/** What you wear and carry, and the injuries the game reported. From this PC's Game.log. Readable from 220 x 160 px. */
+/** What is worn and carried, and the injuries the game reported. Readable from 220 x 160 px. */
 import { computed, ref, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import WeaponShot from '../figure/WeaponShot.vue';
-import { gearRows, injuryRows, PICTURED, TIER_COLOURS, TIER_NOTE } from './gear-format';
+import { gearRows, injuryRows, PICTURED, TIER_COLOURS, TIER_NOTE, wornLabel } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { kit, now, wikiPaths, openWiki } = useTelemetry();
+const { kit, wornAt, now, wikiPaths, openWiki } = useTelemetry();
 const rows = computed(() => (kit.value ? gearRows(kit.value) : []));
 const hurt = computed(() => injuryRows(kit.value?.injuries, now.value));
 
@@ -27,7 +27,7 @@ function open(cls?: string): void {
 </script>
 
 <template>
-  <TlPanel title="Gear">
+  <TlPanel title="Gear" :tag="wornAt ? wornLabel(wornAt, now) : ''">
     <div class="gw">
       <dl>
         <div
@@ -53,7 +53,7 @@ function open(cls?: string): void {
         <dl>
           <div v-for="i in hurt" :key="i.part" :style="{ '--tier': TIER_COLOURS[i.tier] }">
             <dt class="tl-k tier" :title="TIER_NOTE">Tier {{ i.tier }}</dt>
-            <dd><span>{{ i.name }}</span><small>{{ i.when }}</small></dd>
+            <dd><span>{{ i.name }}</span><small v-if="i.when">{{ i.when }}</small></dd>
           </div>
         </dl>
       </template>

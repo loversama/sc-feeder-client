@@ -60,6 +60,8 @@ const mine = {
   },
   setup: {},
 };
+const answers = { frame: mine as unknown, worn: null as unknown, drawn: 0 };
+let onKit: (k: unknown) => void = () => {};
 const g = globalThis as any;
 g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
 g.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, body: node('body'), querySelector: () => null };
@@ -73,7 +75,10 @@ g.window = {
   addEventListener() {}, removeEventListener() {},
   voidlogTelemetry: new Proxy(
     {
-      get: async () => mine,
+      get: async () => answers.frame,
+      lastWorn: async () => answers.worn,
+      gear: async () => (answers.drawn++, null),
+      onKit: (cb: typeof onKit) => ((onKit = cb), () => {}),
       onPerson: (cb: typeof onPerson) => ((onPerson = cb), () => {}),
       kit: async () => ({ slots: { helmet: { cls: 'x', name: 'MINE-HELMET', lost: false } }, helmetAt: 'head', handFrom: null, lost: false, fullAt: null }),
       people: async () => [],
@@ -170,6 +175,56 @@ test('a person picked with a tab about everybody pinned is shown, and Back retur
     } finally {
       p.done();
     }
+  }
+});
+
+const theirs = { slots: { core: { cls: 'y', name: 'THEIR-CORE', lost: false } }, helmetAt: 'head', handFrom: null, lost: false, fullAt: null, injuries: {} };
+
+test('their On foot page has their gear when they share it, and never yours', async () => {
+  const shared = await page('foot', true, { ...frame(), kit: theirs });
+  assert.match(shared, /Gear/);
+  assert.match(shared, /THEIR-CORE/);
+  assert.match(shared, /Timeline/);
+  assert.doesNotMatch(shared, /MINE-|Last worn/);
+  const not = await page('foot', true, frame());
+  assert.doesNotMatch(not, /THEIR-|MINE-|Gear/);
+});
+
+test('your own On foot page with the game closed shows what you wore last, until there is something else', async () => {
+  const worn = { at: Date.now(), kit: { ...theirs, slots: { core: { cls: 'z', name: 'KEPT-CORE', lost: false } } } };
+  answers.frame = { ...mine, status: 'waiting_for_game', snapshot: {}, events: [], local: null, setup: { gameRunning: false } };
+  answers.worn = worn;
+  const p = await mount('foot', false);
+  try {
+    assert.match(textOf(p.root), /Last worn \d\d:\d\d/);
+    assert.match(textOf(p.root), /KEPT-CORE/);
+    // the account changes: the app forgets it and says so
+    answers.worn = null;
+    onKit({ ...theirs, slots: {} });
+    await settle();
+    assert.doesNotMatch(textOf(p.root), /KEPT-CORE|Last worn/);
+  } finally {
+    p.done();
+    answers.frame = mine;
+    answers.worn = null;
+  }
+});
+
+test('a figure that could not be drawn is tried again', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const p = await mount('foot', false);
+  try {
+    const first = answers.drawn;
+    assert.ok(first > 0);
+    assert.doesNotMatch(textOf(p.root), /Female/, 'the figure panel is gone');
+    t.mock.timers.tick(29_000);
+    await settle();
+    assert.equal(answers.drawn, first);
+    t.mock.timers.tick(1_000);
+    await settle();
+    assert.ok(answers.drawn > first);
+  } finally {
+    p.done();
   }
 });
 
