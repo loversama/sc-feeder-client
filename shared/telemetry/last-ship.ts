@@ -1,3 +1,4 @@
+import { shipNames } from './live-model';
 /** The ship you left, as it was then. Kept on this PC, for your own page only. */
 export type LastShip = {
   /** The vehicle section of the last frame aboard (read with buildShip). */
@@ -50,7 +51,8 @@ export function lastShipFromBoard(raw: unknown): BoardLastShip | null {
   const place = s.place as { id?: unknown; name?: unknown } | null | undefined;
   return {
     shipKey: text(s.shipKey),
-    name,
+    // the server may send the game's own name (DRAK_Cutlass_Black): in words, as everywhere else
+    name: shipNames(text(s.className) || name, name).model,
     className: text(s.className),
     hull: pct(s.hull),
     shields: pct(s.shields),

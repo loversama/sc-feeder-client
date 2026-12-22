@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { lastShipFromBoard } from '../../shared/telemetry/last-ship';
 import { counts, gunsOf, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
 import type { Tile } from '../../src/telemetry/cams/rules/tiles';
 
@@ -45,4 +46,8 @@ test('beside a long ship name the fault can go without the person; a damaged hul
   const worn = ship('Freelancer', 'ann');
   worn.ship = { name: 'Freelancer', hull: 45 } as any;
   assert.equal(itemOf(worn, { now: 'calm', problems: [{ level: 'warn', title: 'Hull damaged' }], faces: [] } as any).tag, 'Hull 45%');
+});
+
+test("a last ship is named in words, not with the game's own name", () => {
+  assert.equal(lastShipFromBoard({ name: 'DRAK_Cutlass_Black', className: 'DRAK_Cutlass_Black_877609015558' })!.name, 'Cutlass Black');
 });
