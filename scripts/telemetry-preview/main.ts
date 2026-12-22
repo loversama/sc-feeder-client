@@ -212,8 +212,8 @@ const wallFake = {
     const i = Number(/c(\d+)\/frame$/.exec(path)?.[1] ?? 1);
     return { status: 200, bytes: jpegBytes(shot(`TEST CAM ${i}`, (i * 47) % 360)) };
   },
-  emit: async (event: string) => {
-    if (event === 'subscribe_telemetry_board') setTimeout(() => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: 'TESTORG', board: wallBoard() }), 30);
+  emit: async (event: string, payload: any) => {
+    if (event === 'subscribe_telemetry_board') setTimeout(() => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: payload.tag, board: wallBoard() }), 30);
     if (event === 'subscribe_party_board') {
       if (wallMode === 'no-party') return { ok: false, error: 'no-party' };
       return { ok: true, selfId: 'me', roster: { id: 'p', members: WALL.map((p) => ({ userId: p.userId, name: p.username, status: 'foot', health: 90, o2: 100, shipKey: null, heartRate: 77 })), ships: [] } };

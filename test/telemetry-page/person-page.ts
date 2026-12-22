@@ -154,7 +154,7 @@ test('the checks above see the page: your own has your words and your things', a
 });
 
 test('a person picked with a tab about everybody pinned is shown, and Back returns to the tab', async () => {
-  for (const [view, mark] of [['org', 'roster-org'], ['party', 'roster-party'], ['cams', 'Body cams']]) {
+  for (const [view, mark] of [['org', 'wall-org'], ['party', 'wall-party'], ['cams', 'Body cams']]) {
     const p = await mount(view, true, frame(ship));
     // unmounted even when a check fails: the page's timers would keep the test process alive
     try {

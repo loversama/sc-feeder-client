@@ -5,6 +5,7 @@
 import { onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch, type Ref } from 'vue';
 import type { BoardEvent } from '../../../shared/telemetry/live-model';
 import type { Doing, Trend, Trip } from './rules/ship-trip';
+import { allCameras, allFeeds } from './rules/all';
 import { camFeed, camOnly, type Cam } from './rules/cams';
 import type { WallClock } from './rules/clock';
 import { doings } from './rules/doing';
@@ -33,7 +34,8 @@ export type WallHost = {
   selfId: () => string | null;
 };
 
-export function useCamsWall(source: Ref<Source | null>, clock: WallClock, host: WallHost) {
+/** `source` as a list: several orgs on one wall. */
+export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallClock, host: WallHost) {
   const socketRef = host.socket;
   const status = ref<FeedStatus>('connecting');
   const tiles = shallowRef<Tile[]>([]);
@@ -69,18 +71,18 @@ export function useCamsWall(source: Ref<Source | null>, clock: WallClock, host: 
     const [at, got] = [Date.parse(generatedAt), Date.now()];
     if (mine === turn) places = (t) => placesOf(people, at + (t - got));
   }
+  const sources = () => (source.value ? [source.value].flat() : []);
   async function askPlaces(now: number) {
-    const s = source.value;
+    const from = sources();
     // The party's board brings the places along.
-    if (!s || hasBoard || now - askedAt < PLACES_MS) return;
+    if (!from.length || hasBoard || now - askedAt < PLACES_MS) return;
     askedAt = now;
     const mine = turn;
-    try {
-      const r = await host.json(`/starmap/people?${new URLSearchParams(s.kind === 'org' ? { scope: 'org', tag: s.tag } : { scope: 'party' })}`);
-      if (!hasBoard) await putPlaces(r.people ?? [], r.generatedAt, mine);
-    } catch {
-      if (mine === turn && !hasBoard) places = null; // no map for this viewer: the wall works without it
-    }
+    const answers = await Promise.all(from.map((s) => host.json(`/starmap/people?${new URLSearchParams(s.kind === 'org' ? { scope: 'org', tag: s.tag } : { scope: 'party' })}`).catch(() => null)));
+    if (hasBoard) return;
+    const got = answers.filter(Boolean);
+    if (got.length) await putPlaces(got.flatMap((r) => r.people ?? []), got[0].generatedAt, mine);
+    else if (mine === turn) places = null; // no map for this viewer: the wall works without it
   }
   async function askBoard(now: number) {
     if (noBoard || boardBusy || now - boardAt < BOARD_MS) return;
@@ -119,7 +121,7 @@ export function useCamsWall(source: Ref<Source | null>, clock: WallClock, host: 
   function read(now = Date.now()) {
     if (!feed || !camera || document.hidden) return;
     const f = feed.read();
-    const party = source.value?.kind === 'party';
+    const party = sources()[0]?.kind === 'party';
     if (party) camera.setSelf(feed.self());
     if (party && f.status === 'live') void askBoard(now);
     const c = camera.read();
@@ -208,9 +210,10 @@ export function useCamsWall(source: Ref<Source | null>, clock: WallClock, host: 
     trips.clear();
     doing.clear();
     offered.value = false;
-    if (!socketRef.value || !source.value) return;
-    feed = commandFeed(socketRef.value, source.value);
-    camera = camFeed(socketRef.value, source.value, fetchers, source.value.kind === 'org' ? (host.selfId()) : null, Date.now, picture);
+    const socket = socketRef.value, from = sources();
+    if (!socket || !from.length) return;
+    feed = allFeeds(from.map((s) => commandFeed(socket, s)));
+    camera = allCameras(from.map((s) => camFeed(socket, s, fetchers, s.kind === 'org' ? host.selfId() : null, Date.now, picture)));
     camera.setLive(live.value);
   };
   watch(live, (v) => camera?.setLive(v));

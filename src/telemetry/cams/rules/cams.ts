@@ -36,6 +36,7 @@ export function camFeed(socket: SocketLike, source: Source, fetchers: Fetchers, 
   let shown: string[] = [];
   let focus: string | null = null;
   let live = false;
+  let most = MAX_LIVE;
   let visible = true;
   let stopped = false;
   let listedAt = -Infinity;
@@ -122,7 +123,7 @@ export function camFeed(socket: SocketLike, source: Source, fetchers: Fetchers, 
   /** Bring what is asked for in line with who is on screen. */
   function update() {
     if (stopped || !visible) return;
-    const want = live && socket.connected ? shown.filter(canLive).slice(0, MAX_LIVE) : [];
+    const want = live && socket.connected ? shown.filter(canLive).slice(0, most) : [];
     for (const id of [...watches.keys()]) if (!want.includes(id)) unwatch(id);
     for (const id of want) if (!watches.has(id)) watch(id);
     // Also while a live view is accepted but sends nothing: a newer still says more than an old one.
@@ -197,6 +198,12 @@ export function camFeed(socket: SocketLike, source: Source, fetchers: Fetchers, 
     setSelf(id: string | null) {
       self = id;
     },
+    /** Fewer live views than MAX_LIVE, when several cam feeds share one wall. */
+    setMost(n: number) {
+      if (n === most) return;
+      most = n;
+      update();
+    },
     setLive(v: boolean) {
       live = v;
       refused.clear();
@@ -218,7 +225,7 @@ export function camFeed(socket: SocketLike, source: Source, fetchers: Fetchers, 
       for (const [id, w] of watches) if (w.ok && t - w.seen > STALL_MS) lose(id);
       for (const [id, s] of shares) if (t - s.at > STILL_MS && !watches.get(id)?.ok) forget(id);
       for (const [id, p] of pictures) if (p.kind !== 'live' && t - p.at > STILL_MS) pictures.delete(id);
-      return { cams: new Map(pictures), names: new Map([...shares].map(([id, s]) => [id, s.name])), offered: [...shares].some(([id, s]) => s.live && id !== self) };
+      return { cams: new Map(pictures), names: new Map([...shares].map(([id, s]) => [id, s.name])), offered: [...shares].some(([id, s]) => s.live && id !== self), live: new Set([...shares].filter(([id, s]) => s.live && id !== self).map(([id]) => id)) };
     },
     stop() {
       stopped = true;

@@ -19,6 +19,9 @@ function refused(status: number) {
   return Object.assign(new Error(status ? `HTTP ${status}` : 'no answer'), { status });
 }
 
+/** Walls in this window: changing tabs, the new one may open before the old one has gone. */
+let walls = 0;
+
 /** A socket as the wall's rules know it, over the bridge. */
 export function bridgeSocket(api: WallApi) {
   const on = new Map<string, Set<(data?: any) => void>>();
@@ -51,13 +54,14 @@ export function bridgeSocket(api: WallApi) {
   return {
     socket,
     async open() {
+      walls++;
       const state = await api.open();
       if (state.connected) connected = true;
       return state;
     },
     stop() {
       stop();
-      api.close();
+      if (--walls <= 0) api.close();
     },
   };
 }

@@ -1,5 +1,8 @@
 <script setup lang="ts">
-/** One account's wall: which party or org is shown, what to say when there is nobody, and your own camera. */
+/**
+ * One account's wall: which party or org is shown, what to say when there is nobody, and your own camera. The Cams tab
+ * offers everything; the Org tab its orgs (All of them together first), the Party tab the party.
+ */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import CamsWall from '../cams/CamsWall.vue';
 import { useAppWallHost } from '../cams/app-host';
@@ -8,26 +11,40 @@ import type { Source } from '../cams/rules/feed';
 import { useCamsWall } from '../cams/useCamsWall';
 import type { SelfCam } from '../../../shared/telemetry/bodycam-types';
 
-const props = defineProps<{ api: NonNullable<NonNullable<Window['voidlogTelemetry']>['wall']> }>();
+const props = defineProps<{ api: NonNullable<NonNullable<Window['voidlogTelemetry']>['wall']>; only?: 'org' | 'party' }>();
 
 const PARTY = 'party';
-const ROOM_KEY = 'telemetry.cams.room';
+/** Every org together. */
+const ALL = 'all';
+// The Org tab keeps its own choice.
+const ROOM_KEY = props.only === 'org' ? 'telemetry.org.room' : 'telemetry.cams.room';
 const EFFECT_KEY = 'voidlog.bodycams.effect';
 
 const orgs = ref<string[]>([]);
 const tab = ref('');
 /** Nothing chosen yet: without a party the first org is shown. */
 let open = false;
-const tabs = computed(() => [{ key: PARTY, label: 'Party' }, ...orgs.value.map((o) => ({ key: `org:${o}`, label: o }))]);
-const source = computed<Source | null>(() => (tab.value === PARTY ? { kind: 'party' } : tab.value ? { kind: 'org', tag: tab.value.slice(4) } : null));
+const tabs = computed(() => {
+  if (props.only === 'party') return [];
+  const all = orgs.value.length > 1 ? [{ key: ALL, label: props.only ? 'All' : 'All orgs' }] : [];
+  return [...(props.only ? [] : [{ key: PARTY, label: 'Party' }]), ...all, ...orgs.value.map((o) => ({ key: `org:${o}`, label: o }))];
+});
+const source = computed<Source | Source[] | null>(() => {
+  if (tab.value === PARTY) return { kind: 'party' };
+  if (tab.value === ALL) return orgs.value.map((tag): Source => ({ kind: 'org', tag }));
+  return tab.value ? { kind: 'org', tag: tab.value.slice(4) } : null;
+});
 const host = useAppWallHost(props.api);
 const { status, tiles, cams, trips, doing, detail, offered, live, show } = useCamsWall(source, provideWallClock(), host);
 
 const signedOut = ref(false);
+/** The list of your orgs has arrived. */
+const asked = ref(false);
 const offline = ref(false);
 const empty = computed(() => {
   if (signedOut.value) return 'Sign in to see your party and your org mates here.';
   if (offline.value) return 'No connection to VOIDLOG.GG. The wall shows again once it is back.';
+  if (props.only === 'org' && asked.value && !orgs.value.length) return 'You are in no org here. Verify your org on voidlog.gg and it opens here.';
   if (status.value === 'connecting') return 'Connecting';
   if (tab.value === PARTY) return status.value === 'none' ? 'You are not in a party. Join one in the game and it opens here.' : 'Party members appear while they play with the app running.';
   return status.value === 'denied' ? 'Only verified members can open this org.' : 'Nobody here right now. Members appear while they play and share live telemetry with this org.';
@@ -77,8 +94,11 @@ async function askOrgs() {
   if (offline.value) return void (again = setTimeout(askOrgs, 10_000));
   const listed: unknown[] = Array.isArray(r!.body?.orgs) ? r!.body.orgs : [];
   orgs.value = [...new Set(listed.map((o: any) => String(o?.tag ?? '').toUpperCase()).filter(Boolean))];
+  asked.value = true;
+  if (props.only === 'party') return void (tab.value = PARTY);
   const kept = localStorage.getItem(ROOM_KEY) ?? '';
   if (tabs.value.some((t) => t.key === kept)) tab.value = kept;
+  else if (props.only === 'org') tab.value = tabs.value[0]?.key ?? '';
   else {
     open = true;
     tab.value = PARTY;

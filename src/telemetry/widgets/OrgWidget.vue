@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** Org view: org mates who share their telemetry with you, live. */
-import RosterPanel from '../parts/RosterPanel.vue';
+/** Org view: your org mates who share with you, on the same wall as the Cams tab. */
+import BodycamsWidget from './BodycamsWidget.vue';
 </script>
 
-<template><RosterPanel kind="org" /></template>
+<template><BodycamsWidget only="org" /></template>
