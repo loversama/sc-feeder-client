@@ -29,7 +29,7 @@ const shields = computed(() => shieldLevels(ship.value, situation.value));
     <div class="sw" :class="{ idle: !ship }">
       <div class="dial">
         <ShipScope :class-name="ship?.className" :name="ship?.name" :type-hint="ship?.typeHint" :hull="ship?.hull ?? null" :shields="ship?.shields ?? null" :faces="ship?.faces" :face-states="states" :heading="ship?.heading ?? null" />
-        <SeatMarks v-if="seats.length" class="marks" :class="{ many: seats.length > 9 }" :seats="seats" :people="aboard" :hot="hovered" @hover="hovered = $event" />
+        <SeatMarks v-if="seats.length" class="marks" :seats="seats" :people="aboard" :hot="hovered" @hover="hovered = $event" />
       </div>
       <div v-if="ship" class="info">
         <div class="total">
@@ -45,7 +45,7 @@ const shields = computed(() => shieldLevels(ship.value, situation.value));
         <div v-if="shields.sides.length" class="sides">
           <div v-for="f in shields.sides" :key="f.name"><span>{{ f.name }}</span><TlBar :pct="f.pct" :color="f.color" :tone="f.down ? 'bad' : ''" /><b class="tl-v" :style="{ color: f.color }">{{ f.text }}</b></div>
         </div>
-        <ul v-if="counts.length" class="counts" aria-label="Seats">
+        <ul v-if="counts.length" class="counts" :class="{ alone: !shields.sides.length }" aria-label="Seats">
           <li v-for="c in counts" :key="c.kind" :title="`${c.taken} of ${c.of} taken`">{{ c.kind }}<span><i v-for="i in c.of" :key="i" :class="{ on: i <= c.taken }" /></span></li>
         </ul>
       </div>
@@ -75,11 +75,12 @@ const shields = computed(() => shieldLevels(ship.value, situation.value));
 .counts i { width: 9px; height: 9px; border: 1.5px solid var(--tl-strong); border-radius: 50%; }
 .counts .on { background: var(--tl-strong); }
 @container w (min-height: 210px) and (min-width: 440px) { .counts { display: flex; } }
+/* without shield sides there is room in a lower box */
+@container w (min-height: 170px) and (min-width: 440px) { .counts.alone { display: flex; } }
 @container w (max-width: 439px) and (max-aspect-ratio: 5/6) { .counts { display: flex; margin-top: 8px; } }
 /* a dial too small for circles you can tell apart */
 .dial { container: dial / inline-size; position: relative; }
 @container dial (max-width: 140px) { .marks { display: none; } }
-@container dial (max-width: 220px) { .marks.many { display: none; } }
 
 /* wide: everything the ring says stands beside the ship, with bars */
 @container w (min-width: 440px) and (min-height: 150px) {
@@ -91,7 +92,7 @@ const shields = computed(() => shieldLevels(ship.value, situation.value));
 /* across the top of a tall page */
 @container w (min-width: 440px) and (min-height: 150px) and (min-aspect-ratio: 2/1) {
   .info { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(6px, 6cqh, 26px) clamp(20px, 4cqw, 48px); }
-  .total .tl-v { font-size: clamp(20px, min(15cqh, 5.4cqw), 48px); }
+  .total .tl-v { font-size: clamp(20px, min(15cqh, 4.6cqw), 48px); }
   .sides { grid-column: 1 / -1; gap: clamp(2px, 3cqh, 14px); }
 }
 /* low and wide: the figures beside the dial */
@@ -108,6 +109,8 @@ const shields = computed(() => shieldLevels(ship.value, situation.value));
   .sides > div { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; }
   .sides .tl-bar { grid-area: 2 / 1 / auto / -1; }
 }
+/* a narrow column beside the dial: smaller figures, so that the names stay whole */
+@container w (max-height: 189px) and (min-width: 230px) and (max-width: 299px) { .total .tl-v { font-size: 16px; } .sw { gap: 8px; } .word { display: none; } .sign { display: block; } }
 /* very small: ring colours and the two totals */
 @container w (max-height: 189px) and (max-width: 229px) {
   .sw { --d: min(100cqw, calc(100cqh - 24px)); gap: 4px; }

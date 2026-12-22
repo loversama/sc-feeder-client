@@ -31,6 +31,8 @@ import { createGearModels, localGearModels, type GearModels } from '../gear-mode
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { BodycamWall } from './page-bodycams';
+import { LastShipLive } from './page-lastship';
+import { shareParty } from './page-party-board';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
 import { getFrontendSocket } from '../frontend-connection';
@@ -48,6 +50,8 @@ let people: TelemetryPeople | null = null;
 let roster: TelemetryRoster | null = null;
 /** Body-cam stills and live view for the page's Body cams widget (only while a page shows it). */
 let cams: BodycamWall | null = null;
+/** The ship you left, live while a friend is in it (only while a page shows the ship). */
+let lastShipLive: LastShipLive | null = null;
 let gear: GearModels | null = null;
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
@@ -147,11 +151,14 @@ function getGear(): GearModels {
     : createGearModels({ base: SERVER_API_URL, dir: path.join(app.getPath('userData'), 'gear-models'), warn: (m) => logger.warn(MODULE_NAME, m) }));
 }
 
+let boards: ReturnType<typeof shareParty> | null = null;
+const getBoards = () => (boards ??= shareParty(pageApi.get));
+
 function getPeople(): TelemetryPeople {
   return (people ??= new TelemetryPeople({
     isSignedIn: () => getAuthStatus().isAuthenticated,
     selfId: () => getAuthStatus().userId,
-    get: pageApi.get,
+    get: getBoards(),
   }));
 }
 
@@ -161,6 +168,10 @@ function getRoster(): TelemetryRoster {
     selfId: () => getAuthStatus().userId,
     get: pageApi.get,
   }));
+}
+
+function getLastShipLive(): LastShipLive {
+  return (lastShipLive ??= new LastShipLive({ isSignedIn: () => getAuthStatus().isAuthenticated, get: getBoards() }));
 }
 
 function getCams(): BodycamWall {
@@ -229,6 +240,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
       feed?.unsubscribe(id);
       people?.unwatch(id);
       roster?.hide(id);
+      lastShipLive?.hide(id);
       cams?.hide(id);
       listening.delete(id);
       if (!feed?.running) unwatchGame('telemetry-page');
@@ -290,8 +302,10 @@ export function registerTelemetryPageIpc(): void {
     if (now === account) return;
     account = now;
     if (first) return;
+    boards?.forget();
     people?.reset();
     roster?.reset();
+    lastShipLive?.reset();
     cams?.reset();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
@@ -316,7 +330,8 @@ export function registerTelemetryPageIpc(): void {
     const person = asPerson(p);
     const key: WindowKey = popout && wc.id === popout.webContents.id ? 'telemetry' : 'main';
     const { userId: _u, org: _o, username: _n, ...rest } = shownIn(key);
-    noteShowing(key, person ? { ...rest, userId: person.userId, org: person.org, username: person.username } : rest);
+    // a party member is not remembered for the next start: the party and its ids do not last
+    noteShowing(key, person?.org ? { ...rest, userId: person.userId, org: person.org, username: person.username } : rest);
     if (!person) return getPeople().unwatch(id);
     getPeople().watch(id, person, (f) => !wc.isDestroyed() && wc.send('telemetry-page:person', f));
   });
@@ -327,6 +342,13 @@ export function registerTelemetryPageIpc(): void {
     const wc = e.sender;
     if (kind !== 'org' && kind !== 'party') return roster?.hide(wc.id);
     getRoster().show(wire(e), kind, typeof tag === 'string' ? tag.slice(0, 32) : '', (r) => !wc.isDestroyed() && wc.send('telemetry-page:roster', r));
+  });
+
+  ipcMain.on('telemetry-page:lastship', (e, on: unknown) => {
+    if (!trusted(e)) return;
+    const wc = e.sender;
+    if (on !== true) return lastShipLive?.hide(wc.id);
+    getLastShipLive().show(wire(e), (s) => !wc.isDestroyed() && wc.send('telemetry-page:lastship', s));
   });
 
   // Body cams widget: stills only while a page shows it; live only while that page watches someone.

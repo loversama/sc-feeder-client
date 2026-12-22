@@ -10,7 +10,7 @@ import { getAuthStatus } from './auth-manager';
 import { getServerLink } from './server-connection';
 import { getSharing, seePartyNotice, setSharing } from './sharing';
 import { createSettingsWindow, getMainWindow, getSettingsWindow } from './window-manager';
-import { isGameParty, partyLine, PARTY_DECLINE, type PartyLine } from '../../shared/party-default';
+import { isGameParty, partyLine, declineFor, type PartyLine } from '../../shared/party-default';
 
 const MODULE_NAME = 'PartyWatch';
 
@@ -82,9 +82,10 @@ export function initPartyWatch(changed: () => void): void {
     return r.ok;
   });
   /** "Don't share": saved as the player's own choice. Answers true, or null when it was not saved. */
-  ipcMain.handle('party-notice:decline', async (e) => {
-    if (!fromMainWindow(e)) return null;
-    const r = await setSharing(PARTY_DECLINE);
+  // The window names the line it shows: it can still be up after the party it was offered for is gone.
+  ipcMain.handle('party-notice:decline', async (e, line: unknown) => {
+    if (!fromMainWindow(e) || (line !== 'all' && line !== 'gear' && line !== 'old')) return null;
+    const r = await setSharing(declineFor(line).patch);
     if (!r.ok) return null;
     due = null;
     return true;

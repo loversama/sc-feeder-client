@@ -35,6 +35,23 @@ test('seats on the ship: on the picture, not touching, each with a name of its o
   }
 });
 
+test('a crowd is listed, never drawn on top of each other or far from its place', () => {
+  const data = DATA as unknown as { ships: Record<string, [string, number?, number?][]> };
+  for (const c of ships) for (const s of shipSeats(c)!.placed) {
+    const at = data.ships[c].find((e) => e[0] === s.id)!;
+    assert.ok(Math.hypot(s.x - at[1]!, s.y - at[2]!) <= 4, `${c} ${s.id} moved`);
+  }
+  // every seat is either a circle or in the list
+  for (const c of ships) {
+    const { placed, listed } = shipSeats(c)!;
+    assert.equal(placed.length + listed.reduce((n, l) => n + l.of, 0), data.ships[c].length, c);
+  }
+  const idris = shipSeats('AEGS_Idris_P')!;
+  assert.ok(!idris.placed.some((s) => s.kind === 'Captain'), 'the bridge is a crowd');
+  assert.equal(seatCounts('AEGS_Idris_P', ['AEGS_Idris_SCItem_Seat_Captain_700000000001']).find((k) => k.kind === 'Captain')!.taken, 1);
+  assert.equal(shipSeats('AEGS_Hammerhead')!.placed.length, 8);
+});
+
 test('a seat we cannot tell apart is counted, not guessed', () => {
   const twice = ships.map((c) => ({ c, l: shipSeats(c)!.listed.find((l) => l.of > l.ids.length) })).find((x) => x.l)!;
   assert.equal(seatMark(twice.c, `${twice.l!.ids[0]}_700000000001`), null);

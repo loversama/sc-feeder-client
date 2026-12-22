@@ -80,8 +80,14 @@ function entries(className: string): Entry[] | undefined {
     if (hit) return hit;
   }
 }
-/** Two circles closer than this are pushed apart until they do not touch. */
+/** Two circles closer than this touch. */
 const APART = 7.6;
+/** A circle is never drawn further than this (its own radius) from the seat's real place. */
+const NUDGE = 4;
+/** Seats this close are above one another (two decks): a top view cannot tell them apart. */
+const STACKED = 2;
+/** From this many seats touching one another it is a bridge, not a cockpit: list them all. */
+const BRIDGE = 6;
 const cache = new Map<string, { placed: Seat[]; listed: { kind: string; ids: string[]; of: number }[] } | null>();
 
 /** Every seat of a ship: those with a place on the picture, and the rest counted by type. null = a ship we do not know. */
@@ -95,13 +101,13 @@ export function shipSeats(className: string | null | undefined) {
     for (const [id] of list) count.set(id, (count.get(id) ?? 0) + 1);
     // The same id twice aboard (left and right wing turret): the game does not say which one somebody is in.
     const sure = (e: Entry) => e.length === 3 && count.get(e[0]) === 1;
-    const placed = list.filter(sure).map((e) => ({ id: e[0], x: e[1]!, y: e[2]!, ...seatText(e[0]) }));
+    const placed = apart(list.filter(sure).map((e) => ({ id: e[0], x: e[1]!, y: e[2]!, ...seatText(e[0]) })));
     // The one seat of a ship is the pilot's, also when its id only says "seat".
     if (list.length === 1 && placed[0]?.kind === 'Seat') placed[0].name = placed[0].kind = 'Pilot';
-    spread(placed);
+    const shown = new Set(placed.map((p) => p.id));
     const listed = new Map<string, { kind: string; ids: string[]; of: number }>();
     for (const e of list) {
-      if (sure(e)) continue;
+      if (shown.has(e[0])) continue;
       const { kind } = seatText(e[0]);
       const l = listed.get(kind) ?? { kind, ids: [], of: 0 };
       l.of++;
@@ -112,6 +118,27 @@ export function shipSeats(className: string | null | undefined) {
   }
   cache.set(c, out);
   return out;
+}
+/**
+ * The circles that can be drawn without touching. Seats a small nudge cannot part, and the whole of a big ship's
+ * bridge, get no circle: they are listed beside the ship.
+ */
+function apart(seats: Seat[]): Seat[] {
+  const gap = (a: Seat, b: Seat) => Math.hypot(a.x - b.x, a.y - b.y);
+  const touch = (a: Seat, b: Seat) => gap(a, b) < APART - 0.01;
+  const crowd = (from: Seat) => {
+    const c = new Set([from]);
+    for (const s of c) for (const o of seats) if (touch(s, o)) c.add(o);
+    return c.size;
+  };
+  let left = seats.filter((s) => crowd(s) < BRIDGE && !seats.some((o) => o !== s && gap(o, s) < STACKED));
+  for (;;) {
+    const p = left.map((s) => ({ ...s }));
+    spread(p);
+    const bad = left.filter((s, i) => gap(p[i], s) > NUDGE || p.some((o, j) => j !== i && touch(o, p[i])));
+    if (!bad.length) return p;
+    left = left.filter((s) => !bad.includes(s));
+  }
 }
 function spread(p: Seat[]) {
   for (let round = 0; round < 80; round++) {

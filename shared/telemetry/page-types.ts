@@ -68,6 +68,7 @@ export type TelemetryPageFrame = {
 };
 
 /** Another player whose telemetry the server already lets this user see (org live board). */
+/** `org` '' = from your party: `userId` is then the party board's id for them. */
 export type TelemetryPerson = { userId: string; username: string; org: string; ship: string; receivedAt: string };
 
 export type PersonFrame =

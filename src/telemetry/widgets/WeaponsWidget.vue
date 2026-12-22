@@ -26,9 +26,9 @@ const tag = computed(() => (ship.value?.gimbalsLocked == null ? (ship.value?.pre
         <li v-if="!guns.length" class="none-yet"><span>No guns reported.</span></li>
       </ul>
       <dl class="cms">
-        <div v-for="c in cms" :key="c.key" :class="c.level" :data-cm="c.key">
+        <div v-for="c in cms" :key="c.key" :class="c.level" :data-cm="c.key" :title="`${c.name}: ${c.value}`">
           <svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="c.icon" /></svg>
-          <dt>{{ c.name }}</dt><dd>{{ c.value }}</dd>
+          <dt><span>{{ c.name }}</span></dt><dd>{{ c.value }}</dd>
         </div>
       </dl>
     </div>
@@ -53,7 +53,10 @@ li.off span, li.off em, li.off .tl-ic { color: var(--tl-dim); }
 .cms { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; font-size: 12px; line-height: 1.2; }
 .cms div { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .cms .tl-ic { width: 14px; height: 14px; color: var(--tl-faint); }
-.cms dt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-dim); }
+/* the word whole or not at all: with too little room it wraps below the one line the box shows */
+.cms dt { flex: 0 1 auto; min-width: 0; height: 1.2em; overflow: hidden; display: flex; flex-wrap: wrap; color: var(--tl-dim); }
+.cms dt::before { content: ''; height: 1.2em; }
+.cms dt span { white-space: nowrap; }
 .cms dd { font-weight: 700; font-size: 15px; color: var(--tl-strong); white-space: nowrap; }
 .cms .warn dd { color: var(--tl-warn); }
 .cms .bad dd { color: var(--tl-bad); }

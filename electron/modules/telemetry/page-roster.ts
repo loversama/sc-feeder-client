@@ -2,7 +2,7 @@
  * Who is live in your org or party, for the Telemetry page's Org and Party views. Read-only, existing routes:
  *   GET /overlay/my-orgs and /telemetry/board/org/:tag (verified members; only people who share with that org),
  *   GET /overlay/party/me (your party's live list; only members who share with their party have values).
- * The party list names its members with ids that mean nothing outside it, so those people cannot be opened.
+ * The party list names its members with ids that only the party board knows: see partyPeople.
  * In more than one org: "All" asks every org's board and lists each person once, with the orgs they share through.
  *
  * Asked only while a page shows the view. Pure: fetch, auth and timers are injected.
@@ -129,6 +129,8 @@ export function orgPeople(boards: { tag: string; body: unknown }[], self: string
 /** GET /overlay/party/me -> cards. Live members first. */
 export function partyPeople(body: any): Listed {
   const self = body?.selfId ?? body?.party?.selfId;
+  // In the in-game party these ids are the party board's too, so a member can be opened. Not by invite code.
+  const game = body?.party?.source === 'game';
   const ships = new Map<string, any>((Array.isArray(body?.roster?.ships) ? body.roster.ships : []).map((s: any) => [s?.key, s]));
   const out: Reading[] = [];
   for (const m of Array.isArray(body?.roster?.members) ? body.roster.members : []) {
@@ -140,7 +142,7 @@ export function partyPeople(body: any): Listed {
       at: 0,
       ship: s ? { key: m.shipKey, className, name: '', hull: pct(s.hull), shields: pct(s.shields), faces: (Array.isArray(s.faces) ? s.faces.slice(0, 8) : []).map((f: unknown) => pct(f) ?? 0) } : null,
       person: {
-        id: m.userId, name: str(m.name) || 'Unknown player', canOpen: false, ...(m.userId === self ? { self: true as const } : {}), orgs: [], via: '', live,
+        id: m.userId, name: str(m.name) || 'Unknown player', canOpen: game && live && m.userId !== self, ...(m.userId === self ? { self: true as const } : {}), orgs: [], via: '', live,
         condition: m.status === 'dead' || m.status === 'downed' ? m.status : 'ok',
         status: m.status === 'ship' ? 'In ship' : m.status === 'foot' ? 'On foot' : '',
         ship: s ? shipNames(className, '').model : '', shipKey: s ? m.shipKey : null, role: s ? roleText(m.crewRole) : '',

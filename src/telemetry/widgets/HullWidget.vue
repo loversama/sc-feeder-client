@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** Hull and every shield face as bars: the exact numbers behind the dial. */
+/** Hull and every shield face as bars: the exact numbers behind the dial. Readable from 220 x 150. */
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import TlBar from '../parts/TlBar.vue';

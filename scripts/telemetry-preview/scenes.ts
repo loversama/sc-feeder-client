@@ -12,7 +12,7 @@ import session from '../../test/telemetry/fixtures/session.json';
 export const frames = expandSession(session as unknown as SessionFixture);
 const at = (s: number) => frames.reduce((m, f) => (f.t <= s * 1000 ? f : m), frames[0]);
 
-type Scene = { status?: string; setup?: Partial<PageSetup>; until?: number; edit?: (f: Obj) => Obj; local?: Obj; extra?: Obj[] };
+type Scene = { status?: string; setup?: Partial<PageSetup>; /** Seconds into the recording: start listening here / show this moment. */ from?: number; until?: number; edit?: (f: Obj) => Obj; local?: Obj; /** Made-up start and goal of the jump. */ names?: [string, string]; extra?: Obj[] };
 const N = 'ANNUNCIATOR_STATE_NOMINAL';
 const damaged = (f: Obj): Obj => ({
   ...f,
@@ -36,9 +36,16 @@ const idris = (f: Obj): Obj => ({ ...f, actor: { ...f.actor, state: { ...f.actor
 export const SCENES: Record<string, Scene> = {
   flight: { until: 690 },
   quantum: { until: 566 },
+  // the app was started in the middle of the jump
+  joined: { from: 560, until: 566 },
+  // a jump between places with long names
+  longjump: { until: 566, names: ['Sample Station Above Somewhere', 'Another Rather Long Gateway'] },
+  approach: { until: 690, edit: (f) => ({ ...f, vehicle: { state: { ...f.vehicle.state, flight: { ...f.vehicle.state.flight, state: { ...f.vehicle.state.flight.state, gear: 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED' }, instruments: { ...f.vehicle.state.flight.instruments, speed: 14, radar_altitude: 46, vertical_speed_indicator: -3 } } } } }) },
   landed: { until: 470 },
   foot: { until: 430 },
   damaged: { until: 690, edit: damaged },
+  // in the left co-pilot seat of a Constellation
+  seated: { until: 690, edit: (f) => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, seat_name: 'RSI_Constellation_GS_Copilot_Left_SCItem_SeatDashboard_700000000001' } }, vehicle: { state: { ...f.vehicle.state, class_name: 'RSI_Constellation_Andromeda', manufacturer: 'Roberts Space Industries' } } }) },
   crew: { until: 690, edit: idris },
   calibrating: { until: 518 },
   arrived: { until: 525 },
@@ -93,6 +100,11 @@ export function startScene(name: string, o: { play?: number } = {}) {
     setup: () => ({ gameRunning: source.status === 'streaming', cfgEnabled: true, error: null, ...scene.setup }),
   });
   const apply = (f: Obj, now: number, l?: Obj) => {
+    if (l && scene.names) {
+      const [a, b] = scene.names.map((label) => ({ id: label, label }));
+      const q = l.vehicle?.state?.quantum;
+      l = { ...l, ...(l.actor?.state?.whereabouts ? { actor: { ...l.actor, state: { ...l.actor.state, whereabouts: { ...l.actor.state.whereabouts, path: [a] } } } } : {}), ...(q ? { vehicle: { ...l.vehicle, state: { ...l.vehicle.state, quantum: { ...q, target: b } } } } : {}) };
+    }
     if (l) local.apply({ ...l, ...scene.local }, now, { nav: f.vehicle?.state?.master_mode?.mode === 'VEHICLE_MASTER_MODE_NAVIGATION' });
     for (const e of state.applyFrame(f, now)) {
       source.recentEvents.unshift(e);
@@ -108,6 +120,7 @@ export function startScene(name: string, o: { play?: number } = {}) {
     let prev: { frame: Obj; local: Obj } | null = null;
     let prevT = 0;
     for (const { t, frame, local: l } of frames) {
+      if (t < (scene.from ?? 0) * 1000) continue;
       if (t > until) break;
       // The fixture is thinned; hold each frame so sections do not go stale in between.
       if (prev) for (let h = Math.max(lastSample, prevT) + 1000; h < t; h += 1000) apply({ ...prev.frame, events: undefined }, (clock = t0 + h), prev.local), feed.sample(clock), (lastSample = h);

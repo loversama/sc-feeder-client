@@ -3,6 +3,7 @@
  * Widgets read it with `useTelemetry()`; they never talk to IPC themselves.
  */
 import type { LiveKit } from '../../electron/modules/kit-store';
+import type { LiveShip } from '../../shared/telemetry/last-ship';
 import type { GearBody } from '../../shared/telemetry/gear-set';
 import type { GearSource } from './figure/weapon-shot';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
@@ -64,7 +65,10 @@ export type TelemetryCtx = {
   gearSource: GearSource;
   wikiPaths: (classes: string[]) => Promise<Record<string, string>>;
   openWiki: (page: string) => void;
-  openPerson: (p: TelemetryPerson | null) => void;
+  openPerson: (p: TelemetryPerson | null, follow?: boolean) => void;
+  followPerson: Ref<boolean>;
+  lastShipLive: Ref<LiveShip | null>;
+  watchLastShip: (on: boolean) => void;
   /** Someone can see the page right now. Anything that asks the server waits for it. */
   looking: ComputedRef<boolean>;
 };
@@ -106,6 +110,14 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   };
   const wikiPaths = async (classes: string[]): Promise<Record<string, string>> => (await api?.wikiPaths?.(classes)?.catch(() => ({}))) ?? {};
   const openWiki = (page: string) => void api?.openWiki?.(page);
+  // the ship you left, as a friend still aboard sends it; asked only while the panel is on show
+  const lastShipLive = shallowRef<LiveShip | null>(null);
+  const watchLastShip = (on: boolean) => {
+    if (!on) lastShipLive.value = null;
+    api?.lastShipLive?.(on);
+  };
+  const offLastShip = api?.onLastShipLive?.((s) => (lastShipLive.value = s));
+  onBeforeUnmount(() => offLastShip?.());
   const figureMissing = ref(false);
   let offKit: (() => void) | undefined;
   const takeKit = (k: LiveKit | null | undefined) => {
@@ -175,7 +187,10 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     return f.setup.gameRunning ? 'game-off' : 'no-game';
   });
 
-  const openPerson = (p: TelemetryPerson | null) => {
+  // opened from the ship panel: the page that fits what they do, not the tab that happens to be pinned
+  const followPerson = ref(false);
+  const openPerson = (p: TelemetryPerson | null, follow = false) => {
+    followPerson.value = !!p && follow;
     if (p?.userId === person.value?.userId && p?.org === person.value?.org) return;
     person.value = p;
     personFrame.value = null;
@@ -189,7 +204,8 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     if (!f.ok && (f.reason === 'offline' || f.reason === 'server-error') && personFrame.value?.ok) return;
     personFrame.value = f;
     now.value = Date.now();
-    if (!f.ok) return;
+    // gone: nothing of theirs is kept
+    if (!f.ok) return void (personTrend.value = []);
     const r = buildRow(f.live, { now: now.value, events: [] });
     personTrend.value = [...personTrend.value.slice(-299), [Math.round(now.value / 1000), r.ship?.speed ?? null, r.ship?.hull ?? null, r.ship?.shields ?? null, r.health, r.heartRate || null, r.ship?.altitude ?? null]];
   };
@@ -230,7 +246,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const aboard = computed((): Aboard[] => (ship.value ? [{ id: person.value?.userId ?? SELF, name: own.value ? 'You' : row.value.name, seat: row.value.seatId, self: own.value, level: row.value.condition === 'ok' ? '' : 'bad' }] : []));
   const hovered = ref<string | null>(null);
 
-  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, events, trend, local, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
+  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, events, trend, local, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }
