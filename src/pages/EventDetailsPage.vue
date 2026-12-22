@@ -24,7 +24,7 @@ const names = {
 };
 const details = computed(() => event.value && eventDetails(event.value, { ...names, me: me.value, page: (kind, id) => pages.value[`${kind}:${id}`] }));
 const open = (page: string) => void window.logMonitorApi.openEventPage?.(page);
-const when = computed(() => (event.value ? new Date(event.value.timestamp).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : ''));
+const when = computed(() => (event.value ? new Date(event.value.timestamp).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''));
 /** The app's public files sit next to this page (dist/ when installed, the dev server root in development). */
 const logo = new URL('voidlog-icon-colour.png', document.baseURI).href;
 const map = (id: string) => void window.logMonitorApi?.openMapAt?.(id);
@@ -100,9 +100,9 @@ onMounted(async () => {
 
         <section v-for="s in details.sections" :key="s.title">
           <h2 class="tl-sub">{{ s.title }}</h2>
-          <dl class="ed-facts">
+          <dl class="tl-cells ed-facts">
             <div v-for="f in s.facts" :key="f.label">
-              <dt>{{ f.label }}</dt>
+              <dt class="tl-k">{{ f.label }}</dt>
               <dd><button v-if="f.to" type="button" class="ed-link" @click="open(f.to)">{{ f.value }}</button><LinkedText v-else :text="f.value" :places="f.places" /></dd>
             </div>
           </dl>
@@ -131,7 +131,7 @@ onMounted(async () => {
 .ed-badge { padding: 2px 8px; border: 1px solid var(--tl-line); font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--tl-dim); }
 .ed-badge.bad { color: var(--tl-bad); border-color: color-mix(in srgb, var(--tl-bad) 45%, transparent); }
 .ed-badge.good { color: var(--tl-ok); border-color: color-mix(in srgb, var(--tl-ok) 45%, transparent); }
-h1 { margin: 0; font-size: 21px; line-height: 1.25; color: var(--tl-strong); overflow-wrap: anywhere; }
+h1 { margin: 0; font-size: 22px; line-height: 1.25; color: var(--tl-strong); overflow-wrap: anywhere; }
 .ed-lead { color: var(--tl-dim); overflow-wrap: anywhere; }
 .tl button.ed-action { padding: 6px 14px; border: 1px solid var(--tl-line); font-weight: 600; }
 .tl button.ed-action:hover { border-color: var(--tl-acc); }
@@ -149,9 +149,7 @@ a { color: var(--tl-acc-hi); text-decoration: none; }
 a:hover { text-decoration: underline; }
 .tl button.ed-link { padding: 0; text-align: left; font: inherit; color: var(--tl-acc-hi); overflow-wrap: anywhere; }
 .tl button.ed-link:hover { text-decoration: underline; }
-/* hairline cells: the lines are the frame showing through the 1px gaps */
-.ed-facts { margin: 0; display: flex; flex-wrap: wrap; gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); }
-.ed-facts div { flex: 1 1 160px; padding: 8px 11px; background: var(--tl-bg); }
-dt { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); }
+.ed-facts { margin: 0; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+dt { display: block; }
 dd { margin: 2px 0 0; font-weight: 600; color: var(--tl-strong); overflow-wrap: anywhere; }
 </style>

@@ -70,11 +70,12 @@ test('a contract links its mission, a blueprint reward has its own section', () 
   assert.deepEqual(guess.sections[0].facts.map((f) => [f.label, f.to]), [['Blueprint', undefined]]);
 });
 
-test('a sentence that only spells the ship by its internal name is left out', () => {
-  const crash = (eventDescription: string) => eventDetails(event({ eventType: 'vehicle_destruction', victims: ['TestPilot'], vehicleType: 'AEGS_Sabre_1001', eventDescription }), opts).lead;
-  assert.equal(crash('A collision occurred involving TestPilot (AEGS Sabre)'), undefined);
-  assert.equal(crash('Rammed at the landing pad'), 'Rammed at the landing pad');
+test('the sentence uses the shown ship name and goes when it only repeats the title', () => {
+  const crash = (eventDescription: string, more = {}) => eventDetails(event({ eventType: 'vehicle_destruction', deathType: 'Collision', victims: ['TestPilot'], vehicleType: 'AEGS_Sabre_1001', eventDescription, ...more }), opts);
+  assert.equal(crash('A collision occurred involving TestPilot (AEGS Sabre)').lead, undefined);
   // the app's own events carry the short name as type and the internal one as model
-  const own = event({ eventType: 'vehicle_destruction', victims: ['TestPilot'], vehicleType: 'Sabre', vehicleModel: 'AEGS_Sabre', eventDescription: 'A collision occurred involving TestPilot (AEGS Sabre)' });
-  assert.equal(eventDetails(own, opts).lead, undefined);
+  assert.equal(crash('A collision occurred involving TestPilot (AEGS Sabre)', { vehicleType: 'Sabre', vehicleModel: 'AEGS_Sabre' }).lead, undefined);
+  const more = crash('Other Pilot collided with TestPilot (AEGS Sabre)').lead!;
+  assert.match(more, /^Other Pilot collided with TestPilot/);
+  assert.doesNotMatch(more, /AEGS/);
 });

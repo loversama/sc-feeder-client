@@ -434,7 +434,7 @@ const monitoringBadge = computed(() => ({
   text: isMonitoringActive.value ? 'Monitoring' : 'Not Monitoring',
   class: isMonitoringActive.value
     ? 'feed-state ok'
-    : 'feed-state'
+    : 'feed-state warn'
 }));
 
 const loginBadge = computed(() => {
@@ -447,7 +447,7 @@ const loginBadge = computed(() => {
   // Use only isAuthenticated for "Logged In" status, regardless of connectionStatus
   if (isAuthenticated.value) {
     return {
-      text: 'Logged In',
+      text: 'Signed In',
       class: 'feed-state ok'
     };
   }
@@ -2212,8 +2212,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         <!-- Combat data unavailability notice -->
         <div v-if="!combatBannerDismissed" class="combat-unavailable-banner">
           <div class="combat-unavailable-content">
-            <span class="combat-unavailable-text">
-              The game has not logged kills since late 2025.
+            <span class="combat-unavailable-text" title="Ship destruction and gameplay events are still tracked.">
+              No kills in the game log since late 2025.
             </span>
             <button class="combat-unavailable-dismiss" @click.stop="dismissCombatBanner" title="Dismiss">&times;</button>
           </div>
@@ -2593,9 +2593,12 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 }
 
 /* Status as quiet words, like the state words on the Telemetry page. */
-.feed-state { font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #858594; white-space: nowrap; }
-.feed-state.ok, .feed-state.mode { color: #a5a5ff; }
+.feed-state { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #858594; white-space: nowrap; }
+.feed-state::before { content: ''; flex: none; width: 7px; height: 7px; background: currentColor; }
+.feed-state.ok { color: #4ade80; }
 .feed-state.warn { color: #fbbf24; }
+.feed-state.mode { color: #a5a5ff; }
+.feed-state.mode::before { display: none; }
 
 .status-bar {
   display: flex;
@@ -2979,13 +2982,14 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   display: flex;
   align-items: center;
   gap: 8px;
-  border-left: 2px solid #858594;
+  border-left: 2px solid #fbbf24;
+  border-radius: 0;
   padding: 4px 10px 4px 12px;
 }
 
 .combat-unavailable-text {
   color: #a9a9b6;
-  font-size: 0.8em;
+  font-size: 12.5px;
   line-height: 1.4;
   flex: 1;
 }

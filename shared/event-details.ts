@@ -82,6 +82,21 @@ const placeFact = (label: string, raw: unknown): DetailFact[] => {
   return p ? [{ label, value: p.text, ...(p.id ? { places: [{ text: p.text, id: p.id }] } : {}) }] : [];
 };
 
+/** Words that add nothing to a title like "Bo's Sabre crashed". */
+const FILLER = new Set(['a', 'an', 'the', 's', 'was', 'were', 'by', 'occurred', 'involving', 'collision', 'crash', 'vessel']);
+const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+
+/** The log's sentence with the ship's shown name, or nothing when it only repeats the title. */
+function ownSentence(e: KillEvent, title: string, shipId: string | undefined, ship: string | undefined): string | undefined {
+  let text = known(e.eventDescription) ? e.eventDescription! : '';
+  for (const id of [e.vehicleModel, shipId]) {
+    const internal = id?.replace(/_\d+$/, '');
+    if (ship && internal?.includes('_')) text = text.split(internal.replace(/_/g, ' ')).join(ship);
+  }
+  const said = new Set(words(title));
+  return words(text).some((w) => !said.has(w) && !FILLER.has(w)) ? text : undefined;
+}
+
 export function eventDetails(e: KillEvent, o: DetailOptions): EventDetails {
   const base = { mode: e.gameMode && e.gameMode !== 'Unknown' ? e.gameMode : undefined, private: e.visibility === 'private', place: place(e.location) };
   return isCombatEvent(e) ? { ...base, ...combat(e, o) } : { ...base, ...activity(e, o) };
@@ -139,10 +154,7 @@ function combat(e: KillEvent, o: DetailOptions): Body {
     ...linked('Cause', cause, e.weapon && cause === spaced(e.weapon) ? o.page?.('item', e.weapon) : undefined),
     ...linked('Weapon', lost && weapon === e.deathType ? undefined : cause === spaced(e.weapon ?? '') ? undefined : weapon, e.weapon ? o.page?.('item', e.weapon) : undefined),
   ];
-  // the log's own sentence, unless it only spells the ship by its internal name ("GAMA Syulen")
-  const model = [e.vehicleModel, shipId].find((m) => m?.includes('_'));
-  const internal = model ? `${model.split('_')[0]} ` : null;
-  const description = known(e.eventDescription) && e.eventDescription !== title && !(internal && e.eventDescription.includes(internal)) ? e.eventDescription : undefined;
+  const description = ownSentence(e, title, shipId, ship);
   return { label: deathLabel(e.deathType), tone: 'bad', title, lead: description, people, sections: facts.length ? [{ title: 'What happened', facts }] : [] };
 }
 

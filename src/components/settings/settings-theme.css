@@ -10,11 +10,11 @@
   --s-strong: #ffffff;
   --s-muted: #a9a9b6;
   --s-faint: #858594;
-  --s-line: rgba(255, 255, 255, 0.1);
+  --s-line: rgba(255, 255, 255, 0.11);
   --s-line-soft: rgba(255, 255, 255, 0.06);
   --s-panel: #131317;
   --s-raise: #1c1c23;
-  --s-field: #0f0f13;
+  --s-field: #0b0b0e;
   --s-field-line: rgba(255, 255, 255, 0.14);
   --s-ok: #4ade80;
   --s-warn: #fbbf24;
@@ -47,7 +47,7 @@
   --el-color-danger-dark-2: #dc2626;
   --el-text-color-primary: var(--s-text);
   --el-text-color-regular: var(--s-text);
-  --el-text-color-placeholder: #71717a;
+  --el-text-color-placeholder: #858594;
   --el-text-color-secondary: var(--s-muted);
   --el-fill-color-blank: var(--s-field);
   --el-fill-color-light: #26262b;
