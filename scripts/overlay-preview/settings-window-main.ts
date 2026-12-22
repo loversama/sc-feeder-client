@@ -71,6 +71,10 @@ const invokeFixtures: Record<string, unknown> = {
   'app:display-info': linux
     ? displayInfo('linux', { WAYLAND_DISPLAY: 'wayland-0', DISPLAY: ':0', ...(linux === 'wayland' ? { VOIDLOG_WAYLAND: '1' } : {}) }, linux === 'wayland' ? ['voidlog'] : ['voidlog', '--ozone-platform=x11'])
     : displayInfo('win32', {}, []),
+  'updates:releases': q.get('releases') === 'none' ? null : [
+    { version: '0.3.17-alpha', publishedAt: '2026-12-19T12:00:00Z', lines: [{ kind: 'heading', text: 'Map' }, { kind: 'item', text: 'A made-up change to the map.' }, { kind: 'text', text: 'What you share stays as you set it.' }] },
+    { version: '0.3.16-alpha', publishedAt: '2026-12-18T12:00:00Z', lines: [{ kind: 'item', text: 'An older made-up change.' }] },
+  ],
   'get-startup-status': { enabled: true },
   'window-places:get': true,
   'window-places:set': true,
