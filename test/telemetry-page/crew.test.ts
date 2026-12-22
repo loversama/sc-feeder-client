@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { crewOf, joinCrews } from '../../shared/telemetry/crew';
+import { builtInLayout } from '../../src/telemetry/layout/views';
+import { SIZE_ORDER } from '../../src/telemetry/layout/grid';
 import { PageCrew } from '../../electron/modules/telemetry/page-crew';
 
 const now = Date.parse('2026-01-01T12:00:00Z');
@@ -45,4 +47,12 @@ test('crew: asked while shown, emptied for another account, silent after hide', 
   await wait();
   crew.hide(1);
   assert.equal(next, null);
+});
+
+test('crew page: the crew panel in every size, the jump inside it and no panel of its own', () => {
+  for (const size of SIZE_ORDER) for (const local of [false, true]) {
+    const ids = builtInLayout('crew', size, local).map((i) => i.id);
+    assert.ok(ids.includes('crew'), `${size} ${local}`);
+    assert.ok(!ids.includes('quantum') && !ids.includes('hull'), `${size} ${local}`);
+  }
 });

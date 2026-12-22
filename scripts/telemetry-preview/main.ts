@@ -89,7 +89,7 @@ const camPeople =
       }))
     : [];
 // the crew's cams: the pilot's shares a picture, the gunner's has none
-if (q.get('aboard')) camPeople.push(...['Test_Ava', 'Test_Cy'].map((n, i) => ({ userId: n, org: 'TESTORG', username: n, ship: '', ageMs: 3000, listedAt: at, image: i ? null : shot('CREW', 210), canLive: !i, vitals: null })));
+if (q.get('aboard')) camPeople.push(...['Test_Ava', 'Test_Cy', 'Test_Dee'].map((n, i) => ({ userId: n, org: 'TESTORG', username: n, ship: '', ageMs: 3000, listedAt: at, image: i === 1 ? null : shot('CREW', 210 + i * 40), canLive: !i, vitals: null })));
 const camWall = { status: (camMode === 'empty' ? 'ready' : camMode) as any, people: camPeople, self: { sharing: true, live: q.get('selflive') === '1', viewers: 2, stoppedOnWebsite: false }, stale: false };
 const camLiveMode = q.get('camlive');
 let sendLive: (l: any) => void = () => {};
@@ -119,6 +119,14 @@ const CREW: Who[] = [
   { name: 'Test_Hal_With_A_Very_Long_Name', ship: 'MISC_Prospector', key: 'c', role: 'PILOT', hp: 93, o2: 99, hull: 1, faces: [0.9], late: 40_000, orgs: [0, 1, 2] },
   ...['Ivy', 'Jo', 'Kit', 'Lux', 'Moe', 'Nia', 'Oz', 'Pip', 'Quin', 'Rae', 'Sol', 'Tam'].map((n, i): Who => (i % 3 ? { name: `Test_${n}`, hp: 100 - i * 6, o2: 100 - i * 3, orgs: [i % 3] } : { name: `Test_${n}`, ship: ['DRAK_Cutlass_Black', 'ANVL_Carrack', 'CRUS_Starlifter_C2', 'MISC_Freelancer'][i / 3], key: `k${i}`, role: 'PILOT', hp: 97 - i, o2: 96, hull: 0.9 - i * 0.05, faces: [0.9, 0.8, 0.6, 0.3], orgs: [0] })),
 ].slice(0, Number(q.get('n')) || 8);
+// ?aboard=1&mates=8: you and seven others in your ship, nobody else
+if (q.get('mates')) {
+  const SEATS = ['Pilot_SCItem_SeatDashboard', 'Copilot_Right_SCItem_SeatDashboard', 'SCItem_Turret_Upper', 'SCItem_Turret_Lower'];
+  CREW.splice(0, CREW.length, ...['Ava', 'Cy', 'Gus', 'Bo', 'Dee', 'Eli', 'Fen', 'Hal_With_A_Very_Long_Name'].slice(0, Number(q.get('mates')) - 1).map((n, i): Who => ({
+    name: `Test_${n}`, ship: 'RSI_Constellation_Andromeda', key: 'a', role: i ? 'TURRET' : 'PILOT', seat: SEATS[i] ? `RSI_Constellation_GS_${SEATS[i]}` : undefined,
+    hp: [100, 46, 0, 88, 97, 21, 100][i], o2: [98, 90, 12, 84, 99, 77, 100][i], ...(i === 2 ? { state: 'downed' as const } : {}), hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0],
+  })));
+}
 const me: Who = { name: 'Me_Test', ...(q.get('aboard') ? { ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'ENGINEER', hp: 100, o2: 100, hull: 0.82, faces: [1, 0.7, 0.15, 0.55] } : { hp: 100, o2: 100 }), orgs: [0, 1, 2] };
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const everyone = [me, ...CREW];

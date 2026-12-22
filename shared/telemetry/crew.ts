@@ -2,7 +2,7 @@
  * Who is in this ship with you, as far as they share it with you (electron/modules/telemetry/page-crew.ts -> CrewWidget).
  * The server says who shares a ship; without its word nobody is put aboard.
  */
-import { buildRow, type BoardEvent, type Live, type Row } from './live-model';
+import { buildRow, evText, type BoardEvent, type Live, type Row } from './live-model';
 
 export type CrewMate = {
   /** List key. From an org board also the id of their body cam. */
@@ -12,6 +12,8 @@ export type CrewMate = {
   org: string;
   /** Their row: seat, role, vitals. */
   row: Row;
+  /** What happened to them lately, newest first. */
+  events: { at: string; text: string }[];
 };
 
 const text = (x: unknown, max = 64): string => (typeof x === 'string' ? x.slice(0, max) : '');
@@ -28,7 +30,11 @@ export function crewOf(body: any, tag: string, now: number, self: string | null)
   for (const p of players) {
     if (!p?.userId || p.shipKey !== key || isYou(p)) continue;
     try {
-      out.push({ id: p.userId, name: text(p.username) || 'Unknown player', org: tag, row: buildRow(p, { now, events: timeline.filter((e) => e.userId === p.userId) }) });
+      const theirs = timeline.filter((e) => e.userId === p.userId);
+      out.push({
+        id: p.userId, name: text(p.username) || 'Unknown player', org: tag, row: buildRow(p, { now, events: theirs }),
+        events: theirs.filter((e) => text(e.summary, 200)).slice(0, 5).map((e) => ({ at: e.at, text: evText(text(e.summary, 200)) })),
+      });
     } catch {
       /* not a row we know */
     }
