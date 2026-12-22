@@ -9,7 +9,7 @@ import SettingsCard from './settings/SettingsCard.vue';
 
 type Kind = 'telemetry' | 'location' | 'contracts' | 'status' | 'spending';
 type Side = { orgs: string[]; party: boolean };
-type Sharing = Record<Kind, Side> & { availableOrgs: string[]; telemetry: Side & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean } };
+type Sharing = Record<Kind, Side> & { gameParty?: boolean; availableOrgs: string[]; telemetry: Side & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean } };
 
 const COLUMNS: Array<{ id: Kind | 'bodycam'; label: string; hint: string }> = [
   { id: 'telemetry', label: 'Live telemetry', hint: 'Health, ship and flight data while you play' },
@@ -76,6 +76,21 @@ async function toggle(kind: Kind | 'bodycam', who: string, on: boolean) {
   }
 }
 
+/** "Use my in-game party": off takes you out of it at once. Not shown by a server from before the in-game party. */
+async function setGameParty(on: boolean) {
+  if (!sharing.value || busy.value) return;
+  busy.value = true;
+  try {
+    const r = await api.setSharing({ gameParty: on });
+    if (!r.ok) throw new Error(r.reason);
+    sharing.value = r.sharing;
+  } catch {
+    ElMessage.error('Not saved. Your sharing is unchanged.');
+  } finally {
+    busy.value = false;
+  }
+}
+
 const sharesAnything = computed(() => rows.value.some((r) => COLUMNS.some((c) => isOn(c.id, r.id))));
 async function stopAll() {
   busy.value = true;
@@ -116,7 +131,14 @@ async function stopAll() {
         </table>
       </div>
       <p v-if="!sendsTelemetry" class="note">Live telemetry is turned off under Telemetry & Overlay, so nobody receives it from this PC whatever is ticked here.</p>
-      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later.' : 'Orgs you join later get nothing until you tick them.' }} Your location and quantum trips only go where you tick Location and travel. Only verified members of an org see what you share with it. “My party” means anyone in the party you are in, and anyone with the invite code can join it.</p>
+      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later.' : 'Orgs you join later get nothing until you tick them.' }} Your location and quantum trips only go where you tick Location and travel. Only verified members of an org see what you share with it. “My party” means anyone in the party you are in, and anyone with the invite code can join it{{ typeof sharing.gameParty === 'boolean' ? ', or the party you are in inside the game when that is on below' : '' }}.</p>
+      <div v-if="typeof sharing.gameParty === 'boolean'" class="game-party" data-test="game-party">
+        <el-switch :model-value="sharing.gameParty" :disabled="busy" aria-label="Use my in-game party" @change="(on: any) => setGameParty(!!on)" />
+        <div>
+          <p class="gp-title">Use my in-game party</p>
+          <p class="note">When you are in a party in Star Citizen with someone who uses VOIDLOG, it becomes your party here by itself: nothing to join. The party sees your short status (on foot, in a ship, downed); your location only if you tick Location and travel for My party above, and everything else only where you tick it. Off takes you out of it at once.</p>
+        </div>
+      </div>
       <p v-if="!sharing.availableOrgs.length" class="note">To share with an org, verify your RSI handle on voidlog.gg and be a member of the org.</p>
       <div class="s-actions">
         <el-button type="danger" size="small" :disabled="busy || !sharesAnything" @click="stopAll">Stop sharing everything</el-button>
@@ -148,4 +170,8 @@ tbody tr:hover td, tbody tr:hover th { background: #1b1b21; }
 thead th.hl { box-shadow: inset 0 2px 0 rgb(132, 132, 252); }
 th.hl .name { color: #fff; }
 .note { color: #a1a1ae; font-size: 12.5px; }
+.game-party { display: flex; gap: 12px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
+.game-party .el-switch { flex: none; margin-top: 1px; }
+.gp-title { margin: 0 0 3px; color: #ececf1; font-size: 13.5px; font-weight: 600; }
+.game-party .note { margin: 0; }
 </style>

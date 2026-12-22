@@ -122,14 +122,16 @@ contextBridge.executeInMainWorld({
  */
 // popOut: only in the main window's website view (asked once, here). The Map pop-out, browsers and older apps
 // have no such function, so the site's button shows only where it works.
-let popOutOffered = false;
+// isPopout: true in the pop-out window's own map (the website hides its button there too).
+let popOutOffered: 'main' | 'popout' | false = false;
 try {
-    popOutOffered = ipcRenderer.sendSync('voidlog-map:pop-out-offered') === true;
+    popOutOffered = ipcRenderer.sendSync('voidlog-map:pop-out-offered');
 } catch {
     /* an app without it */
 }
 contextBridge.exposeInMainWorld('voidlogMap', {
-    ...(popOutOffered ? { popOut: (): Promise<boolean> => ipcRenderer.invoke('voidlog-map:pop-out') } : {}),
+    ...(popOutOffered === 'main' ? { popOut: (): Promise<boolean> => ipcRenderer.invoke('voidlog-map:pop-out') } : {}),
+    ...(popOutOffered === 'popout' ? { isPopout: true } : {}),
     onFrame: (callback: (frame: unknown) => void): (() => void) => {
         const listener = (_: unknown, frame: unknown) => callback(frame);
         ipcRenderer.on('voidlog-map:frame', listener);

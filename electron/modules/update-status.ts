@@ -1,7 +1,8 @@
 /** Keeps the update status in one place and tells the settings window, so About can show and drive it. */
-import { app, ipcMain } from 'electron';
+import { app, ipcMain, net } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { nextUpdateStatus, type UpdateSignal, type UpdateStatus } from '../../shared/update-state';
+import { releasesFrom, type ReleaseNotes } from '../../shared/release-notes';
 import { senderIsOwnPage } from './site-guard';
 import { getSettingsWindow } from './window-manager';
 import * as logger from './logger';
@@ -16,6 +17,25 @@ function signal(e: UpdateSignal): UpdateStatus {
   return status;
 }
 
+const RELEASES_URL = 'https://api.github.com/repos/loversama/sc-feeder-client/releases?per_page=30';
+/** A good answer is kept this long: GitHub allows 60 unsigned requests an hour from one address. */
+const RELEASES_KEEP_MS = 60 * 60_000;
+let releases: { at: number; list: ReleaseNotes[] } | null = null;
+
+/** The published release notes, for About. The last good list when GitHub does not answer; null with none. */
+async function releaseNotes(): Promise<ReleaseNotes[] | null> {
+  if (releases && Date.now() - releases.at < RELEASES_KEEP_MS) return releases.list;
+  try {
+    const res = await net.fetch(RELEASES_URL, { headers: { accept: 'application/vnd.github+json', 'user-agent': 'VOIDLOG' }, credentials: 'omit', signal: AbortSignal.timeout(10_000) });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const list = releasesFrom(await res.json());
+    if (list.length) releases = { at: Date.now(), list };
+  } catch (err) {
+    logger.warn(MODULE_NAME, `Could not load the release notes: ${err instanceof Error ? err.message : err}`);
+  }
+  return releases?.list ?? null;
+}
+
 export function registerUpdateStatus(): void {
   autoUpdater.on('checking-for-update', () => signal({ kind: 'check' }));
   autoUpdater.on('update-not-available', () => signal({ kind: 'none', at: Date.now() }));
@@ -25,6 +45,7 @@ export function registerUpdateStatus(): void {
   autoUpdater.on('error', () => signal({ kind: 'error' }));
 
   ipcMain.handle('updates:get', (e) => (senderIsOwnPage(e) ? status : null));
+  ipcMain.handle('updates:releases', (e) => (senderIsOwnPage(e) ? releaseNotes() : null));
   ipcMain.handle('updates:check', async (e) => {
     if (!senderIsOwnPage(e)) return null;
     if (!updatesSupported()) return signal({ kind: 'unsupported' });

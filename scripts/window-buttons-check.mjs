@@ -100,11 +100,17 @@ async function run(scale) {
       if (r?.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? 'main process error');
       return r?.result?.value;
     };
+    // Nothing is asked of the main process until the app has its first page: a look-up of 'electron' made while
+    // the app is still loading can get the wrong thing, and one run had the app itself fail to start after it.
+    const pages = await until('devtools', () => log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)?.[1]);
+    await until('first page', async () => (await fetch(`http://127.0.0.1:${pages}/json`).then((r) => r.json())).some((t) => t.type === 'page' && t.url.includes(FEED)));
     // The electron module, without the inspector's own `require`: that one is not always defined (CI, 0.3.26 and
-    // 0.3.27: "ReferenceError: require is not defined" for a whole app start). A require made from node:module
-    // resolves 'electron' in the main process every time.
-    const E = `(globalThis.__vlElectron ??= process.getBuiltinModule('node:module').createRequire(process.execPath)('electron'))`;
-    await until('electron module', () => main(`!!${E}.BrowserWindow`));
+    // 0.3.27: "ReferenceError: require is not defined" for a whole app start). Asked very early, before Electron
+    // answers for 'electron' itself, a require made from node:module finds the npm package instead, which is the
+    // path of the binary, a string. So only the real module is kept, and each try asks from a new folder name:
+    // Node remembers what a folder resolved to.
+    const E = `(globalThis.__vlElectron ?? ((m) => (typeof m?.BrowserWindow?.getAllWindows === 'function' ? (globalThis.__vlElectron = m) : m))(process.getBuiltinModule('node:module').createRequire(process.execPath + '.' + Math.random() + '/x.js')('electron')))`;
+    await until('electron module', () => main(`typeof ${E}.BrowserWindow?.getAllWindows === 'function'`));
     const W = (url) => `${E}.BrowserWindow.getAllWindows().find((w) => w.webContents.getURL().includes(${JSON.stringify(url)}))`;
     const page = (url, js) => main(`${W(url)}.webContents.executeJavaScript(${JSON.stringify(js)}, true)`);
     const state = (url) => main(`(() => { const w = ${W(url)}; if (!w) return { gone: true, closes: globalThis.__closes ?? 0 }; return { b: w.getContentBounds(), min: w.isMinimized(), max: w.isMaximized(), visible: w.isVisible(), closes: globalThis.__closes ?? 0, hwnd: process.platform === 'win32' ? String(w.getNativeWindowHandle().readBigInt64LE()) : '' }; })()`);

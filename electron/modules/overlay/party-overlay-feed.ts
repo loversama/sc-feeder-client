@@ -8,6 +8,8 @@
  *  - keeps the latest roster / layout from the ack and from `overlay_roster` / `overlay_layout` /
  *    `overlay_party` pushes (older layout versions are ignored), and `overlay_revoked` (org access lost);
  *  - member ids are opaque, room-scoped ids from the server; `selfId` (from the ack) is ours.
+ *  - `overlay_party_available`: a party appeared for us (the in-game party, formed from the game logs) while we
+ *    showed none or another one: subscribe again, and the server puts us in its room.
  *    The party invite code is only sent to the owner, never in room broadcasts.
  *  - hands the overlay window at most one state per `minPushMs` (default 250 ms = 4 Hz), trailing.
  *
@@ -48,6 +50,12 @@ export type PartyOverlayState = {
 export type PartyInfo = {
   id: string;
   name: string;
+  /**
+   * 'game': the party the player is in inside Star Citizen, found from both players' logs. Nobody owns it (ownerId
+   * ''), it has no code, and it is changed in the game; leaving it hides it from VOIDLOG until the next in-game party.
+   * 'code': a VOIDLOG party joined with an invite code. Absent from servers before the in-game party.
+   */
+  source?: 'game' | 'code';
   ownerId: string;
   members: { userId: string; name: string }[];
   max?: number;
@@ -109,6 +117,7 @@ export class PartyOverlayFeed {
     link.onServer('overlay_roster', (r: OverlayRoster) => this.onRoster(r));
     link.onServer('overlay_layout', (l: OverlayLayout) => this.onLayout(l));
     link.onServer('overlay_party', (p: PartyInfo | null) => this.onParty(p));
+    link.onServer('overlay_party_available', (a: { id?: unknown } | undefined) => this.onPartyAvailable(a));
     link.onServer('overlay_vids', (v: { scope?: string; id?: string; vids?: Record<string, string> } | undefined) => this.onVids(v));
     link.onServer('overlay_revoked', (r: { scope?: string; id?: string } | undefined) => this.onRevoked(r));
   }
@@ -227,6 +236,15 @@ export class PartyOverlayFeed {
     if (isOwner) void this.party('get');
   }
 
+  /** A party is there for us that we do not show (none, or another one): subscribe again to get into its room. */
+  private onPartyAvailable(a?: { id?: unknown }): void {
+    const s = this.d.getSettings();
+    if (!s.partyOverlayEnabled || s.partyOverlaySource !== 'party' || !this.d.isSignedIn()) return;
+    if (this.state.status === 'live' && this.state.party && this.state.party.id === a?.id) return;
+    this.d.log?.('info', 'Overlay: a party is available, subscribing again');
+    this.resubscribe();
+  }
+
   /** The server removed us from an org room (no longer a verified member): drop that section. */
   private onRevoked(r?: { scope?: string; id?: string }): void {
     if (!this.enabled()) return;
@@ -298,6 +316,9 @@ export class PartyOverlayFeed {
       const sent = this.d.link.sendWithAck('overlay_party', { action, ...args }, (ack) => {
         resolve(ack ?? { ok: false, error: 'No answer from VOIDLOG.GG' });
         if (!ack?.ok || this.d.getSettings().partyOverlaySource !== 'party') return;
+        // Left: shown as gone at once (also for the in-game party, which 'leave' hides); the new subscribe brings
+        // whatever party is left, e.g. a code party that was waiting behind it.
+        if (action === 'leave') this.set({ status: 'no-party', party: null, ...mirror([]), message: MESSAGES['no-party'] });
         if (['create', 'join', 'leave'].includes(action)) this.resubscribe();
         // Replies are meant for us (owner code, selfId): apply them over the broadcast copy.
         else if (ack.party && this.state.source?.scope === 'party' && ack.party.id === this.state.source.id) this.set({ party: ack.party, selfId: ack.party.selfId ?? this.state.selfId });

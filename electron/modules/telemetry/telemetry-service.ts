@@ -12,6 +12,8 @@ import { MapFrames, type MapFrame } from '../../../shared/telemetry/map-frames';
 import { TelemetryState, obj, vehicleLabel, vehicleRef, type TelemetryEvent, type Obj } from './telemetry-state';
 import { ShipServiceDetector, type ShipService } from './ship-service';
 import { serviceChanges, serviceTitle } from '../../../shared/ship-service-text';
+import { ownVehicle } from './own-vehicle';
+import { shipChannel } from './ship-channel';
 import { gaugePct } from '../../../shared/telemetry/live-model';
 import { ownHealth } from '../medical-bed';
 
@@ -36,7 +38,9 @@ export type TelemetryLogHints = {
 };
 
 export type TelemetryUploadPayload =
-  | { kind: 'snapshot'; snapshot: Obj; capturedAt: string; fps: number }
+  /** vehicleEntityId: the Game.log id of the vehicle the player is in, only when proven (own-vehicle.ts). */
+  /** vehicleChannel: the voice channel of the ship the player sits in, '' = none (ship-channel.ts). Beside the snapshot, never in it. */
+  | { kind: 'snapshot'; snapshot: Obj; capturedAt: string; fps: number; vehicleEntityId?: string; vehicleChannel?: string }
   | { kind: 'events'; events: TelemetryEvent[] }
   /** The player's place and quantum trip for the star map: only what MapFrame holds, never contract, CrimeStat or mode. */
   | { kind: 'map'; place: MapFrame['place']; quantum: MapFrame['quantum'] };
@@ -329,6 +333,7 @@ export class TelemetryService extends EventEmitter {
       this.#setStatus('streaming');
     }
     const events = this.state.applyFrame(frame, now);
+    ownVehicle.observe(now, this.#vehicleClass(now));
     // The player's own health, for the medical bed hint (medical-bed.ts). A gauge with only a max reads 0.
     const health = frame?.actor?.vitals?.health;
     if (health && typeof health === 'object') ownHealth.record(now, gaugePct(health));
@@ -469,19 +474,29 @@ export class TelemetryService extends EventEmitter {
     return out;
   }
 
+  /** The class of the vehicle the player sits in now ('' = none). */
+  #vehicleClass(now: number): string {
+    const v = obj(this.state.section('vehicle', now)?.state);
+    return typeof v.class_name === 'string' ? v.class_name : '';
+  }
+
   #uploadSnapshot(): void {
     if (this.status !== 'streaming' || !this.#opts.isSharingEnabled() || !this.#opts.upload) return;
     const now = this.#opts.now();
     const snapshot = this.state.buildSharedSnapshot({ includeBalance: this.#opts.includeBalance() }, now);
     if (!Object.keys(snapshot).length) return;
-    const json = JSON.stringify(this.#withoutJitter(snapshot, now));
+    const seat = obj(this.state.section('actor', now)?.state).seat_name;
+    const vehicleEntityId = ownVehicle.id(this.#vehicleClass(now), seat);
+    const vehicleChannel = shipChannel.channel(obj(this.state.section('vehicle', now)?.state).name, seat);
+    // a vehicle id or a channel that appears or goes away is a change too
+    const json = JSON.stringify(this.#withoutJitter(snapshot, now)) + (vehicleEntityId ?? '') + (vehicleChannel ?? '');
     const changed = json !== this.#lastSnapshotJson;
     if (!changed && now - this.#lastSnapshotSentAt < this.#opts.heartbeatMs) return;
     if (json.length > MAX_SNAPSHOT_BYTES) {
       this.#opts.log('warn', `Telemetry snapshot too large (${json.length} B), skipped`);
       return;
     }
-    const ok = this.#opts.upload({ kind: 'snapshot', snapshot, capturedAt: new Date(now).toISOString(), fps: Math.round(this.state.fps() * 10) / 10 });
+    const ok = this.#opts.upload({ kind: 'snapshot', snapshot, capturedAt: new Date(now).toISOString(), fps: Math.round(this.state.fps() * 10) / 10, ...(vehicleEntityId ? { vehicleEntityId } : {}), ...(vehicleChannel !== undefined ? { vehicleChannel } : {}) });
     if (ok) {
       this.#lastSnapshotJson = json;
       this.#lastSnapshotSentAt = now;

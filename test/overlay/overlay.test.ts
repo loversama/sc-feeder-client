@@ -582,3 +582,42 @@ test('org sections: the player is listed in every shown org (as you), other shar
   assert.deepEqual(shown(v.sections), ['MAIN:Me,Ava,Bo', 'TRDR:Me,Mo', 'WING:Me,Rex']);
   assert.deepEqual(v.sections.map((x) => x.shownOnline), [1, 1, 0], '"+N more online" counts other members only');
 });
+
+test('feed: an in-game party becomes available -> subscribe again; not when it is already shown, or in org mode', () => {
+  const { link, feed, setSettings } = makeFeed({ partyOverlaySource: 'party' });
+  feed.resubscribe();
+  link.sent[0].ack!({ ok: false, error: 'no-party' });
+  assert.equal(feed.current.status, 'no-party');
+  link.handlers.get('overlay_party_available')!({ id: 'g1', source: 'game' });
+  assert.deepEqual(link.sent[1]?.payload, { scope: 'party' });
+  const game = { id: 'g1', name: 'In-game party', source: 'game', ownerId: '', max: 10, members: [{ userId: 'm1', name: 'Test_Ava' }, { userId: 'm2', name: 'Test_Bo' }], selfId: 'm1', isOwner: false };
+  link.sent[1].ack!({ ...ackOk(), source: { scope: 'party', id: 'g1', label: 'In-game party' }, selfId: 'm1', party: game });
+  assert.deepEqual([feed.current.status, feed.current.party?.source, feed.current.party?.isOwner], ['live', 'game', false]);
+  // a broadcast of the in-game party: nobody owns it, so no code is asked for
+  link.handlers.get('overlay_party')!({ ...game, selfId: undefined, isOwner: undefined });
+  assert.equal(link.sent.length, 2, 'no "get" for a party nobody owns');
+  // the same party again: nothing to do
+  link.handlers.get('overlay_party_available')!({ id: 'g1', source: 'game' });
+  assert.equal(link.sent.length, 2);
+  // another party (a code party after leaving the in-game one): subscribe again
+  link.handlers.get('overlay_party_available')!({ id: 'p7', source: 'code' });
+  assert.deepEqual(link.sent[2]?.payload, { scope: 'party' });
+  // org mode or overlay off: ignored
+  setSettings({ partyOverlaySource: 'org' });
+  link.handlers.get('overlay_party_available')!({ id: 'g2' });
+  setSettings({ partyOverlaySource: 'party', partyOverlayEnabled: false });
+  link.handlers.get('overlay_party_available')!({ id: 'g2' });
+  assert.equal(link.sent.length, 3);
+});
+
+test('feed: leaving shows no party at once, then subscribes again', async () => {
+  const { link, feed } = makeFeed({ partyOverlaySource: 'party' });
+  feed.resubscribe();
+  const game = { id: 'g1', name: 'In-game party', source: 'game', ownerId: '', members: [{ userId: 'm1', name: 'Test_Ava' }], selfId: 'm1', isOwner: false };
+  link.sent[0].ack!({ ...ackOk(), source: { scope: 'party', id: 'g1', label: 'In-game party' }, selfId: 'm1', party: game });
+  const left = feed.party('leave');
+  link.sent[1].ack!({ ok: true });
+  assert.deepEqual((await left).ok, true);
+  assert.deepEqual([feed.current.status, feed.current.party], ['no-party', null]);
+  assert.deepEqual(link.sent[2]?.payload, { scope: 'party' });
+});
