@@ -183,7 +183,7 @@ export function openTelemetry(person: TelemetryPerson | null): boolean {
   const ok = openMainView('telemetry');
   const w = getWebContentWindow();
   if (!ok || !w || w.isDestroyed()) return false;
-  if (listening.has(w.webContents.id)) w.webContents.send('telemetry-page:show', person);
+  if (listening.has(w.webContents.id) && showsOwnPage(w.webContents)) w.webContents.send('telemetry-page:show', person);
   else pending = person;
   return true;
 }
@@ -271,7 +271,7 @@ export function registerTelemetryPageIpc(): void {
     people?.reset();
     roster?.reset();
     cams?.reset();
-    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed() && showsOwnPage(w.webContents)) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
 
