@@ -2392,6 +2392,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 <style scoped>
 .status-badges-container {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
   gap: 8px;
   align-items: center;
 }
@@ -2599,6 +2601,12 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 .feed-state.warn { color: #fbbf24; }
 .feed-state.mode { color: #a5a5ff; }
 .feed-state.mode::before { display: none; }
+/* the narrowest window: closer set, so the words stay beside the icons */
+@media (max-width: 479px) {
+  .status-badges-container { gap: 6px; }
+  .event-filter-select { width: 96px; }
+  .feed-state { gap: 4px; letter-spacing: 0.04em; }
+}
 
 .status-bar {
   display: flex;
