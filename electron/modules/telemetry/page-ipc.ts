@@ -167,7 +167,7 @@ const getWall = () =>
     get: getBoards(),
     getBytes: pageApi.getBytes,
     socket: () => getFrontendSocket() as any,
-    need: (on) => needFrontend('wall', on),
+    need: (on) => needFrontend('wall', on && getAuthStatus().isAuthenticated),
   }));
 
 function getPeople(): TelemetryPeople {
@@ -202,7 +202,7 @@ function getCams(): BodycamWall {
     get: pageApi.get,
     getBytes: pageApi.getBytes,
     socket: () => getFrontendSocket() as any,
-    need: (on) => needFrontend('cams', on),
+    need: (on) => needFrontend('cams', on && getAuthStatus().isAuthenticated),
     // Vitals from the org live boards the player can already read (only their own shared telemetry reaches them).
     vitals: async (tags) => {
       const out = new Map<string, CamVitals>();

@@ -49,12 +49,14 @@ const crewed = (t: Tile) => !!t.ship && t.mates.length > 1;
  * The wall by head count: two are halves, up to four 2 x 2, up to nine three across, then four. A ship with its crew
  * has a row to itself. In an upright box there are at most two across. More than TOP stand in a low row.
  */
+const columns = ref(1);
 const rows = computed(() => {
   const top = list.value.slice(0, TOP);
   const n = top.length;
   const upright = space.value.h > space.value.w;
   const across = upright ? (n <= 2 ? 1 : 2) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
   const out: Tile[][] = [];
+  columns.value = across;
   let open: Tile[] | null = null;
   for (const t of top) {
     if (crewed(t)) out.push([t]);
@@ -64,6 +66,16 @@ const rows = computed(() => {
   return out;
 });
 const low = computed(() => list.value.slice(TOP));
+/** A ship with its crew is only as high as its pictures need; what that saves goes to the others. */
+function vesselStyle(r: Tile[]) {
+  const t = r[0];
+  if (!crewed(t) || rows.value.length < 2) return undefined;
+  const { w, h } = space.value;
+  const high = Math.round(Math.min(Math.max(280, ((w * 0.74) / Math.min(4, t.mates.length)) * 0.5625 + 215), h * 0.62));
+  return { flex: `0 0 ${high}px` };
+}
+/** A panel left over keeps the width of its column; in two columns it may take the row. */
+const stretch = computed(() => columns.value === 2 && [3, 5].includes(list.value.length));
 const ro = typeof window !== 'undefined' ? new ResizeObserver(([e]) => (space.value = { w: e.contentRect.width, h: e.contentRect.height })) : null;
 watch(wallEl, (el) => {
   ro?.disconnect();
@@ -94,12 +106,11 @@ const missing = computed(() => (asked.value ? `${asked.value} is not here right 
 /** The person the link asked for goes back to where the link was. */
 const home = computed(() => (props.from && (asked.value || (linked.value && linked.value === pickedId.value)) ? props.from : ''));
 const who = computed(() => opened.value?.mates.find((m) => m.row.id === pickedId.value) ?? opened.value?.mates[0] ?? null);
-const others = computed(() => list.value.filter((t) => t !== opened.value));
 
 // --- cams ---
 /** Everybody on screen with room for a picture. The low row has none. */
 const withCam = computed(() => {
-  const tiles = opened.value ? others.value.slice(0, TOP) : rows.value.flat();
+  const tiles = opened.value ? [] : rows.value.flat();
   const people = [...(who.value ? [who.value, ...opened.value!.mates.filter((m) => m !== who.value)] : []), ...tiles.flatMap((t) => t.mates.slice(0, PER_SHIP))];
   return camOrder(people.map((m) => m.person), who.value?.row.id ?? null);
 });
@@ -201,19 +212,13 @@ onBeforeUnmount(() => {
 
     <div v-else-if="opened && who" class="focus">
       <CamsOpen :who="who" :tile="opened" :cams="props.cams" :events="detail.events" :trend="detail.trend" :spot="detail.spot" :contract="detail.contract" :state="doing.get(opened.id)" :trip="trips.get(opened.id) ?? null" :effect="effect" :back="phone ? home || (alone ? '' : 'Everybody') : ''" @close="back" @mate="pick" />
-      <div v-if="others.length" class="strip">
-        <template v-for="(t, i) in others" :key="t.id">
-          <CamsShip v-if="t.ship" :tile="t" :cams="i < TOP ? props.cams : null" :state="doing.get(t.id)" :effect="effect" size="strip" @pick="pick" />
-          <CamsPerson v-else :person="t.mates[0].person" :cams="i < TOP ? props.cams : null" :effect="effect" size="strip" @pick="pick" />
-        </template>
-      </div>
     </div>
 
     <div v-else class="wall">
       <div ref="wallEl" class="rows">
-        <div v-for="r in rows" :key="r[0].id" class="row" :class="{ vessel: crewed(r[0]) }">
+        <div v-for="r in rows" :key="r[0].id" class="row" :class="{ vessel: crewed(r[0]), stretch }" :style="vesselStyle(r) ?? { '--across': columns }">
           <template v-for="t in r" :key="t.id">
-            <CamsCrew v-if="crewed(t)" class="cell" :class="{ calm: !out(t) }" :tile="t" :cams="props.cams" :note="notes.get(t.mates[0].row.id)" :state="doing.get(t.id)" :trip="trips.get(t.id) ?? null" :effect="effect" @pick="pick" />
+            <CamsCrew v-if="crewed(t)" class="cell" :class="{ calm: !out(t) }" :style="{ '--rows': Math.ceil(t.mates.length / 2) }" :tile="t" :cams="props.cams" :note="notes.get(t.mates[0].row.id)" :state="doing.get(t.id)" :trip="trips.get(t.id) ?? null" :effect="effect" @pick="pick" />
             <CamsTile v-else class="cell" :class="{ calm: !out(t) }" :tile="t" :cams="props.cams" :note="notes.get(t.mates[0].row.id)" :state="doing.get(t.id)" :trip="trips.get(t.id) ?? null" :effect="effect" @pick="pick" />
           </template>
         </div>
@@ -246,12 +251,13 @@ nav button { flex: none; min-width: 44px; padding: 0 14px; font-size: 13px; font
 .empty { flex: 1; min-height: 0; display: grid; place-items: center; padding: 16px; overflow: auto; }
 
 .wall, .rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.rows { overflow-y: auto; scrollbar-width: thin; }
+.rows { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
+.row:not(.vessel):not(.stretch) > .cell { max-width: calc((100% - (var(--across) - 1) * 8px) / var(--across)); }
 /* A panel is never lower than it can be read: with many, the wall scrolls. */
 .row { flex: 1 0 240px; min-height: 0; display: flex; gap: 8px; } .row > .cell { flex: 1 1 0; min-width: 0; transition: opacity 0.5s; }
 .row.vessel { flex-basis: 300px; }
 .hush .calm { opacity: 0.55; }
-.low, .strip { flex: none; max-height: 45%; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); grid-auto-rows: 104px; gap: 8px; } .strip { max-height: 118px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(168px, 1fr); overflow: auto hidden; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
+.low { flex: none; max-height: 45%; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); grid-auto-rows: 104px; gap: 8px; }
 .focus { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; container: focus / inline-size; }
 /* above phone size the box has its own height, so the opened view can follow its shape */
 @media (min-width: 768px) { .focus { container-type: size; } }
@@ -259,8 +265,8 @@ nav button { flex: none; min-width: 44px; padding: 0 14px; font-size: 13px; font
 .left { flex: 1; display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--tl-panel); border: 1px solid var(--tl-line); font-size: 18px; } .left div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } .left button { min-height: 44px; padding: 0 18px; font: 700 14px Inter, 'Segoe UI', system-ui, sans-serif; color: #0b0b0e; background: var(--tl-acc); border: 0; cursor: pointer; } .left button:hover { color: #0b0b0e; background: var(--tl-acc-hi); }
 @media (max-width: 767px) {
   .wallpage { padding: 0 0 24px; gap: 6px; overflow: hidden auto; } .bar { position: sticky; top: 0; z-index: 5; border-width: 0 0 1px; } h1, .full, .backb { display: none; } .roll { flex: 1 1 60px; justify-content: flex-end; padding: 0 8px; gap: 2px; } .roll button { pointer-events: none; flex-basis: 16px; min-width: 4px; } .opt { min-width: 44px; padding: 0 10px; }
-  .wall, .rows, .row, .focus { flex: none; gap: 6px; } .rows { overflow: visible; } .row { flex-direction: column; } .wall, .focus { padding: 0 6px; } .row > .cell { flex: none; height: 440px; } .row.vessel > .cell { height: 620px; }
-  .low { max-height: none; } .strip { grid-auto-columns: 200px; }
+  .wall, .rows, .row, .focus { flex: none; gap: 6px; } .rows { overflow: visible; } .row { flex-direction: column; } .wall, .focus { padding: 0 6px; } .row > .cell { flex: none; max-width: none !important; height: 440px; } .row.vessel { flex: none !important; } .row.vessel > .cell { height: calc(330px + var(--rows, 2) * 215px); }
+  .low { max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) { .row > .cell, h1 { transition: none; } }
 </style>

@@ -84,7 +84,7 @@ for (const t of tiles) if (t.ship) {
 }
 const detail = computed(() => ({ events: q.open === 'Halden' ? ev('Halden').slice(state === 'fight' || state === 'damage' ? 0 : 3) : evFoot, trend: q.kind === 'party' ? null : trend, spot: { here: 'Daymar', system: 'Crusader' } }));
 const app = q.frame !== 'none';
-const notes = new Map(mates.map((m, i) => [m.row.id, { place: 'Daymar', last: { text: ['Health 44%', 'No air outside', 'Left Cutlass Black'][i % 3], at: new Date(now - (14 + i * 40) * 1000).toISOString() } }]));
+const notes = new Map(mates.map((m, i) => [m.row.id, { place: 'Daymar', events: [['Health 44%', 'Health', 'alert'], ['No air outside', 'Atmo', 'warn'], ['Left Cutlass Black', 'Left ship', 'info'], ['Landed', 'Landed', 'info'], ['Landing gear down', 'Gear', 'info'], ['Arrived at Daymar', 'Quantum', 'info']].slice(i % 3).map(([text, tag, severity], k) => ({ key: `${k}`, text, tag, severity, at: new Date(now - (14 + i * 40 + k * 90) * 1000).toISOString() })) }]));
 /** The tabs of the app's Telemetry page. */
 const TABS = [['Auto', IC.auto], ['Pilot', IC.ship], ['Crew', IC.user], ['On foot', IC.pulse], ['Minimal', IC.target], ['Log', IC.list], ['Org', 'M12 3l7.5 3v5.500c0 4.500-3 7.800-7.500 9.500-4.500-1.700-7.500-5-7.500-9.500V6zM8.500 13l3.500-3 3.500 3M8.500 16l3.500-3 3.500 3'], ['Party', 'M9 11.500a3.500 3.500 0 1 0 0-7 3.500 3.500 0 0 0 0 7zM2.500 19.500c0-3 2.900-5 6.500-5s6.500 2 6.500 5M16 4.800a3.500 3.500 0 0 1 0 6.500M17.500 14.800c2.400.5 4 2.300 4 4.700'], ['Cams', 'M3 7h12v10H3zM15 11l6-3v8l-6-3z']];
 </script>

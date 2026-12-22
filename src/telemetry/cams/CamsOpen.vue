@@ -39,8 +39,25 @@ const known = computed(() => !!ship.value?.flight && !lost.value);
 const feed = computed(() => props.events.filter((e) => !isNoiseEvent(e)).slice(0, 20).map(eventView));
 const list = computed(() => (ship.value && !lost.value ? props.state.problems : []));
 const doing = computed(() => props.state.now);
-/** What the leading panel does not say already. */
-const flying = computed(() => (doing.value === 'damage' && ship.value ? ['Speed', 'Altitude', 'Climb'].flatMap((k) => ship.value!.readouts.find((r) => r.label === k) ?? []) : []));
+/** Opened shows no less than the tile: speed, mode, height and guns, whatever the leading panel is about. */
+const cells = computed(() => {
+  const s = ship.value;
+  if (!s || lost.value) return [];
+  const read = (label: string) => s.readouts.find((r) => r.label === label);
+  const speed = read('Speed');
+  const moving = speed && !(props.trip && !Number(speed.value));
+  const height = read('Altitude');
+  const guns = s.weapons.reduce((n, w) => n + w.count, 0);
+  const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
+  return [
+    ...(speed ? [['Speed', moving ? speed.value : '—', moving ? (speed.unit ?? '') : '']] : []),
+    ...(s.mode ? [['Mode', s.modeLabel, '']] : []),
+    ...(height ? [['Altitude', height.value, height.unit ?? '']] : []),
+    ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),
+  ];
+});
+const SIDES: Record<number, string[]> = { 2: ['Front', 'Rear'], 4: ['Front', 'Right', 'Rear', 'Left'] };
+const faces = computed(() => (!ship.value || lost.value ? [] : (SIDES[ship.value.faces.length] ?? []).map((label, i) => ({ label, pct: ship.value!.faces[i], why: props.state.faces[i] }))));
 const tanks = computed(() => [['Hydrogen', ship.value?.h2], ['Quantum', ship.value?.qt], ['Boost', doing.value === 'fight' ? null : ship.value?.boost]].filter((t): t is [string, number] => t[1] != null));
 const rings = computed(() => (lost.value ? [] : [['Health', row.value.health, lvlVital(row.value.health)], ['Oxygen', row.value.oxygen, lvlVital(row.value.oxygen)], ['Water', row.value.thirst, lvlNeed(row.value.thirst)], ['Food', row.value.hunger, lvlNeed(row.value.hunger)]].filter((r) => r[1] !== null) as [string, number, any][]));
 const bpm = computed(() => props.who.person.bpm);
@@ -81,19 +98,19 @@ const blind = computed(() => {
 
     <template v-if="ship">
       <div class="col b">
-        <CamsPanel class="grow vessel" :title="ship.name" :tag="ship.makerCode || ship.maker" :tone="ship.hull !== null && ship.hull < 30 ? 'bad' : 'acc'">
+        <CamsPanel class="grow vessel" :title="ship.name" :tag="list[0]?.title ?? (ship.makerCode || ship.maker)" :tone="list[0]?.level ?? (ship.hull !== null && ship.hull < 30 ? 'bad' : 'acc')">
           <div class="dial"><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></div>
-          <div class="hs"><span v-if="ship.hull !== null"><small>Hull</small><b :class="lvlHull(ship.hull)">{{ ship.hull }}<u>%</u></b></span><span v-if="ship.shields !== null"><small>Shields</small><b v-if="ship.shields" :style="{ color: shieldFaceColor(ship.shields) }">{{ ship.shields }}<u>%</u></b><b v-else :class="state.shields === 'down' ? 'bad' : 'off'">{{ state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : '0%' }}</b></span></div>
-        </CamsPanel>
-        <CamsPanel v-if="known && flying.length" title="Flight" class="low stat"><div class="tri"><span v-for="r in flying" :key="r.label"><small>{{ r.label }}</small><b>{{ r.value }}<u>{{ r.unit }}</u></b></span></div></CamsPanel>
-        <CamsPanel v-else-if="known || list.length" title="Ship status" class="low stat" :class="{ trouble: list.length }" :tone="list[0]?.level ?? 'acc'">
-          <div v-if="list.length" class="st"><b v-for="p in list.slice(0, 2)" :key="p.title" :class="p.level">{{ p.title }}</b></div>
-          <p v-else class="fine"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>Everything is working</p>
+          <div v-if="!lost" class="hs">
+            <CamsBar v-if="ship.hull !== null" label="Hull" :pct="ship.hull" :level="lvlHull(ship.hull)" />
+            <CamsBar v-if="ship.shields !== null" label="Shields" :pct="ship.shields" :color="ship.shields ? shieldFaceColor(ship.shields) : ''" :word="ship.shields ? '' : state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : ''" />
+          </div>
+          <div v-if="faces.length" class="sides"><CamsBar v-for="f in faces" :key="f.label" :label="f.label" :pct="f.pct" :color="f.pct ? shieldFaceColor(f.pct) : ''" :word="f.pct ? '' : f.why === 'off' ? 'Off' : 'Down'" /></div>
+          <div v-if="cells.length" class="tri cells"><span v-for="[k, v, u] in cells" :key="k"><small>{{ k }}</small><b>{{ v }}<u v-if="u">{{ u }}</u></b></span></div>
         </CamsPanel>
       </div>
       <div v-if="known || trip" class="col c">
         <CamsLead class="grow lead" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
-        <CamsPanel v-if="tanks.length && !(doing === 'landing' && ship.landed)" title="Fuel" class="low gas"><div class="tri"><span v-for="[k, p] in tanks" :key="k"><small>{{ k }}</small><b :class="lvlTank(p)">{{ p }}<u>%</u></b><i :class="lvlTank(p)"><s :style="{ width: `${p}%` }" /></i></span></div></CamsPanel>
+        <CamsPanel v-if="tanks.length && !(doing === 'landing' && ship.landed)" title="Fuel" class="low gas"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
       </div>
       <div v-if="!blind && (spot || feed.length)" class="col d">
         <CamsPanel v-if="spot" title="Place"><p class="pl"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p></CamsPanel>
@@ -127,15 +144,15 @@ const blind = computed(() => {
 .blind .a > :last-child:not(.big) { flex-grow: 1; }
 .big { position: relative; display: grid; border: 1px solid var(--tl-line); }
 .x { position: absolute; z-index: 2; left: 8px; top: 8px; min-height: 44px; padding: 0 16px 0 10px; display: flex; align-items: center; gap: 6px; border: 0; background: rgba(5, 5, 7, 0.78); color: var(--tl-text); font: 700 14px Inter, 'Segoe UI', system-ui, sans-serif; cursor: pointer; } .x:hover { background: var(--tl-raise); } .x svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; } .x:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .named :deep(.name) { top: 58px; }
-small { color: var(--tl-dim); font-size: 12px; } .ok { color: var(--tl-acc-hi); } .warn { color: var(--tl-warn); } .bad { color: var(--tl-bad); }
-.mate { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; text-align: left; cursor: pointer; } .mate:last-child { border: 0; } .mate.on { background: var(--tl-raise); box-shadow: inset 3px 0 0 var(--tl-acc); } .mate:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .mate .pic { flex: none; width: 92px; height: 52px; margin-left: -14px; display: grid; } .who { flex: 1; min-width: 0; } .who b, .who small { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate em { font-style: normal; font-weight: 800; font-size: 12px; padding: 2px 7px; background: var(--tl-bad); color: #240404; } .mate em.lost { background: none; color: var(--tl-dim); }
+small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); } .ok { color: var(--tl-acc-hi); } .warn { color: var(--tl-warn); } .bad { color: var(--tl-bad); }
+.mate { flex: none; width: 100%; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; text-align: left; cursor: pointer; } .mate:last-child { border: 0; } .mate.on { background: var(--tl-raise); box-shadow: inset 3px 0 0 var(--tl-acc); } .mate:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .mate .pic { flex: none; width: 92px; height: 52px; margin-left: -14px; display: grid; } .who { flex: 1; min-width: 0; } .who b, .who small { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate em { font-style: normal; font-weight: 800; font-size: 12px; padding: 2px 7px; background: var(--tl-bad); color: #240404; } .mate em.lost { background: none; color: var(--tl-dim); }
 .hr { flex: none; min-width: 58px; font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 6px; color: var(--tl-acc-hi); } .hr svg { width: 14px; fill: currentColor; } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hp { flex: none; min-width: 48px; } .hp small, .hp b { display: block; line-height: 1.15; } .hp b { font-size: 15px; font-weight: 750; } .hp b.ok { color: inherit; }
 .pl { margin: 0; } .pl b { display: block; font-size: 17px; line-height: 1.25; } .pl small { font-size: 13px; } .line { display: flex; align-items: baseline; gap: 10px; } .line + .env { margin-top: 8px; }
-.dial { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; margin-bottom: 10px; } .dial > * { width: min(100cqw, 100cqh); } .b :deep(.void-panel-b), .c .grow :deep(.void-panel-b), .d .grow :deep(.void-panel-b) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.hs { flex: none; display: flex; justify-content: space-evenly; } .hs b { font-size: clamp(24px, 1.9vw, 34px); font-weight: 750; line-height: 1.1; } b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 600; color: var(--tl-dim); }
-.col > .low { height: 104px; } .hs b.ok { color: inherit; } .hs b.off { color: var(--tl-dim); } .low :deep(.void-panel-b) { flex: 1; display: grid; align-content: center; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .tri small, .hs small { display: block; line-height: 1.2; } .tri b { font-size: 20px; font-weight: 750; line-height: 1.15; white-space: nowrap; } .tri b.ok { color: inherit; } .tri i { --c: var(--tl-acc); display: block; height: 6px; margin-top: 3px; background: var(--tl-line-soft); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); } .tri i.warn { --c: var(--tl-warn); } .tri i.bad { --c: var(--tl-bad); } .tri s { display: block; height: 100%; background: var(--c); }
-.st { display: grid; gap: 5px; } .st b { --c: var(--tl-warn); padding-left: 10px; border-left: 3px solid var(--c); font-size: 15px; line-height: 1.25; color: var(--tl-text); } .st .bad { --c: var(--tl-bad); } .fine { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tl-dim); } .fine svg { width: 16px; fill: none; stroke: var(--tl-acc-hi); stroke-width: 2; }
-.col > .feed { min-height: 116px; } .is-foot .c { overflow-y: auto; scrollbar-width: thin; } .feed :deep(.void-panel-b) { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .crew { container-type: inline-size; } @container (max-width: 400px) { .mate { gap: 10px; } .hp + .hp, .pic + .who + .hr + .hp { display: none; } .mate .pic { width: 72px; } } .ev { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--tl-line-soft); line-height: 1.35; } .ev b { color: var(--tl-acc-hi); font-weight: 650; } .ev.warn b { color: var(--tl-warn); } .ev.alert b { color: var(--tl-bad); } .ev.warn { color: inherit; } .ev time { color: var(--tl-dim); }
+.vessel :deep(.void-panel-b) { container: vb / size; }
+.dial { flex: 1; min-height: 72px; container-type: size; display: grid; place-items: center; margin-bottom: 10px; } .dial > * { width: min(100cqw, 100cqh); } .b :deep(.void-panel-b), .c .grow :deep(.void-panel-b), .d .grow :deep(.void-panel-b) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.hs, .sides { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; } b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 600; color: var(--tl-dim); }
+.col > .low { height: 104px; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .cells { flex: none; gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); } .cells span { min-width: 0; overflow: hidden; padding: 4px 8px; background: var(--tl-panel); } .cells small { display: block; letter-spacing: 0.1em; } .cells b { font-size: 16px; font-weight: 700; color: #fff; white-space: nowrap; } .cells u { text-decoration: none; margin-left: 3px; font-size: 11px; color: var(--tl-dim); } .low :deep(.void-panel-b) { flex: 1; display: grid; align-content: center; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .st { display: grid; gap: 5px; } .st b { --c: var(--tl-warn); padding-left: 10px; border-left: 3px solid var(--c); font-size: 15px; line-height: 1.25; color: var(--tl-text); } .st .bad { --c: var(--tl-bad); } .fine { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tl-dim); } .fine svg { width: 16px; fill: none; stroke: var(--tl-acc-hi); stroke-width: 2; }
+.col > .feed { min-height: 116px; } .is-foot .c { overflow-y: auto; scrollbar-width: thin; } .feed :deep(.void-panel-b) { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .crew { container-type: inline-size; } @container (max-width: 400px) { .mate { gap: 8px; padding-right: 8px; } .hr { min-width: 46px; font-size: 16px; } .hp { min-width: 40px; } .hp small { letter-spacing: 0.04em; } .mate .pic { width: 60px; } .who small { display: none; } } .ev { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--tl-line-soft); line-height: 1.35; } .ev b { color: var(--tl-acc-hi); font-weight: 650; } .ev.warn b { color: var(--tl-warn); } .ev.alert b { color: var(--tl-bad); } .ev.warn { color: inherit; } .ev time { color: var(--tl-dim); }
 .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(ellipse 70% 50% at 50% 40%, color-mix(in srgb, var(--tl-acc) 20%, transparent), transparent); } .body img { flex: 1; min-height: 0; width: 100%; object-fit: contain; } ul { flex: none; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 3px 14px; } li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-text); padding-left: 8px; border-left: 2px solid var(--tl-faint); } .inj { grid-column: 1 / -1; border-color: var(--tl-warn); color: var(--tl-warn); font-weight: 700; font-size: 14px; } .inj b { margin-right: 8px; color: var(--tl-text); }
 .beat { --trace-bg: var(--tl-panel); display: flex; align-items: center; gap: 14px; height: 58px; } .beat p { margin: 0; flex: none; display: flex; align-items: center; gap: 8px; font-size: 38px; font-weight: 800; line-height: 1; color: color-mix(in srgb, var(--h) 72%, #fff); } .beat svg { width: 18px; fill: var(--h); } .beat.warn { --h: var(--tl-warn); } .beat.bad { --h: var(--tl-bad); } .trace { position: relative; flex: 1; min-width: 0; height: 100%; contain: strict; }
 .rg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin-top: 10px; } .env { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px 14px; } .env small, .env b { display: block; line-height: 1.25; } .env b { font-size: 15px; }
@@ -154,8 +171,8 @@ small { color: var(--tl-dim); font-size: 12px; } .ok { color: var(--tl-acc-hi); 
   .is-foot:not(.blind) .vitals { grid-area: vit; } .is-foot:not(.blind) .surr { grid-area: sur; } .is-foot:not(.blind) .c > .feed { grid-area: feed; min-height: 0; }
   .is-foot:not(.blind) .c > * { min-height: 0; overflow: hidden; }
   /* The ship's ring stands beside the camera with its state and fuel; crew, the leading panel and the events beneath. */
-  .is-ship:not(.blind) { --under: max(230px, 36cqh); --low: 104px; --r1: calc(var(--camh) - var(--low) - 8px); grid-template: "cam cam ship ship" var(--r1) "cam cam stat gas" var(--low) "crew lead side side" minmax(0, 1fr) / calc((var(--camw) - 8px) * 0.45) calc((var(--camw) - 8px) * 0.55) minmax(0, 1fr) minmax(0, 1fr); }
-  .is-ship:not(.blind):has(.job) { grid-template: "cam cam ship ship" var(--r1) "cam cam stat gas" var(--low) "crew lead side side" minmax(0, 1fr) "job lead side side" auto / calc((var(--camw) - 8px) * 0.45) calc((var(--camw) - 8px) * 0.55) minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship:not(.blind) { --under: max(230px, 36cqh); --low: 104px; --r1: calc(var(--camh) - var(--low) - 8px); grid-template: "cam cam ship ship" var(--r1) "cam cam gas gas" var(--low) "crew lead side side" minmax(0, 1fr) / calc((var(--camw) - 8px) * 0.45) calc((var(--camw) - 8px) * 0.55) minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship:not(.blind):has(.job) { grid-template: "cam cam ship ship" var(--r1) "cam cam gas gas" var(--low) "crew lead side side" minmax(0, 1fr) "job lead side side" auto / calc((var(--camw) - 8px) * 0.45) calc((var(--camw) - 8px) * 0.55) minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship:not(.blind) .b, .is-ship:not(.blind) .c { display: contents; } .is-ship:not(.blind) .vessel { grid-area: ship; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .stat { grid-area: stat; } .is-ship:not(.blind) .gas { grid-area: gas; } .is-ship:not(.blind) .lead { grid-area: lead; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .d { grid-area: side; }
   .is-ship:not(.blind) .col > .low { height: auto; min-height: 0; }
   /* what is said beneath the camera sits in the middle of its panel, larger where there is room */
@@ -170,32 +187,42 @@ small { color: var(--tl-dim); font-size: 12px; } .ok { color: var(--tl-acc-hi); 
   .is-foot:not(.blind) { grid-template: "cam cam" auto "fig side" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); }
   .is-foot:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "fig side" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); }
   .is-foot:not(.blind) .b { grid-area: fig; } .is-foot:not(.blind) .c { grid-area: side; }
-  .is-ship:not(.blind) { grid-template: "cam cam" auto "ship lead" minmax(0, 1fr) "stat gas" 104px "crew side" minmax(0, 232px) / minmax(0, 1fr) minmax(0, 1fr); }
-  .is-ship:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "ship lead" minmax(0, 1fr) "stat gas" 104px "crew side" minmax(0, 232px) / minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship:not(.blind) { grid-template: "cam cam" auto "ship lead" minmax(0, 1fr) "ship gas" 104px "crew side" minmax(0, 200px) / minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "ship lead" minmax(0, 1fr) "ship gas" 104px "crew side" minmax(0, 200px) / minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship:not(.blind) .b, .is-ship:not(.blind) .c { display: contents; } .is-ship:not(.blind) .vessel { grid-area: ship; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .stat { grid-area: stat; } .is-ship:not(.blind) .gas { grid-area: gas; } .is-ship:not(.blind) .lead { grid-area: lead; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .d { grid-area: side; }
   .is-ship:not(.blind) .col > .low { height: auto; min-height: 0; }
   .is-foot.blind { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); } .is-foot.blind .a { grid-area: 1 / 1 / auto / span 2; } .is-foot.blind .b { grid-area: 2 / 1; } .is-foot.blind .c { grid-area: 2 / 2; }
   .is-ship.blind { grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); } .is-ship.blind .a { grid-area: 1 / 1 / span 2; } .is-ship.blind .b { grid-area: 1 / 2; } .is-ship.blind .c { grid-area: 2 / 2; }
 }
+/* the sides only where the ring keeps its room beside them */
+@container vb (max-height: 339px) { .sides { display: none; } }
+@container (max-width: 119px) or (max-height: 119px) { .dial :deep(.arm), .dial :deep(.labels), .dial :deep(.hdg) { display: none; } }
+/* a narrow crew list: the name over the readings, never cut to a letter */
+.crew { container-type: inline-size; }
+@container (max-width: 300px) { .mate { flex-wrap: wrap; row-gap: 2px; padding-block: 4px; } .mate .who { flex: 1 1 calc(100% - 90px); } }
+/* what doesn't fit the crew's box scrolls, nobody drops off it */
+.crew :deep(.void-panel-b) { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
 /* little height: the fixed rows give way first */
 @container focus (min-width: 600px) and (max-height: 760px) {
   .col > .low { height: 86px; } .low :deep(.void-panel-b) { padding-block: 4px; }
   .blind .col > .big { height: 104px; }
-  .vessel :deep(.void-panel-b) { padding: 4px 8px 6px; gap: 2px; } .dial { margin-bottom: 0; } .hs b { font-size: 19px; } .hs small { display: inline; margin-right: 6px; }
+  .vessel :deep(.void-panel-b) { padding: 4px 8px 6px; gap: 4px; } .dial { margin-bottom: 0; }
 }
 @media (min-width: 768px) {
   @container focus (max-width: 599px) {
     .col > .crew:last-child, .col > .feed:last-child { flex-grow: 1; } .is-foot .a { grid-column: 1 / -1; } .is-foot .big { aspect-ratio: 16 / 9; } .is-foot.blind .col > .big { aspect-ratio: auto; } .is-foot .c { overflow: visible; }
     .open { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: max-content; align-content: start; overflow-y: auto; }
     .col > *, .col > .grow, .col > .big { flex: none; } .big { aspect-ratio: 4 / 3; } .blind .col > .big { aspect-ratio: auto; height: 180px; }
+    .vessel :deep(.void-panel-b) { container-type: normal; }
     .lead { height: 420px; } .dial { flex: none; height: 290px; } .body { flex: none; height: 420px; } .col > .feed { max-height: 380px; }
   }
 }
 @media (max-width: 767px) {
   .open { flex: none; flex-direction: column; } .col { display: contents; } .col > * { flex: none !important; }
   .col > * { order: 5; } .lead { height: 400px; } .big { aspect-ratio: 16 / 9; }
-  .col > .big { order: 0; } .col > .trouble { order: 1; } .col > .crew { order: 2; } .col > .vessel { order: 3; } .col > .lead { order: 4; }
+  .col > .big { order: 0; } .col > .vessel { order: 2; } .col > .crew { order: 3; } .col > .lead { order: 4; }
   .col > .vitals { order: 1; }
+  .vessel :deep(.void-panel-b) { container-type: normal; }
   .dial { height: 270px; flex: none; container-type: inline-size; } .dial > * { width: min(100cqw, 270px); } .body { height: 340px; }
 }
 </style>
