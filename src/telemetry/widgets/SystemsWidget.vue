@@ -6,7 +6,7 @@ import { ANN_TITLE } from '../../../shared/telemetry/live-model';
 import { useTelemetry } from '../useTelemetry';
 
 const { ship } = useTelemetry();
-const WORD = { off: 'Off', nominal: 'OK', warn: 'Caution', bad: 'Warning' } as const;
+const WORD = { off: 'Off', nominal: 'OK', warn: 'Caution', bad: 'Warning', unknown: '—' } as const;
 const tag = computed(() => {
   const w = ship.value?.warnings ?? [];
   return !ship.value?.hasLamps ? '' : w.length ? `${w.length} ${w.length === 1 ? 'warning' : 'warnings'}` : 'All clear';

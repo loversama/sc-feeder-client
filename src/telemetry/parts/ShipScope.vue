@@ -17,6 +17,7 @@
 import { computed, ref, useId, watch } from 'vue';
 import { resolveShipOutline } from '../../../shared/telemetry/ship-outline';
 import { faceLabel, shieldFaceColor } from '../../../shared/telemetry/live-model';
+import type { ShieldState } from '../../../shared/telemetry/situation';
 import { topViewUrl } from '../../../shared/overlay/overlay-format';
 
 const FLEETYARDS_ATTRIBUTION = 'Ship image: Star Citizen © Cloud Imperium Games';
@@ -29,12 +30,14 @@ const props = withDefaults(
     hull: number | null;
     shields: number | null;
     faces?: number[];
+    /** Why a side is at zero, if known: shot down or switched off. Without it only the zero is shown. */
+    faceStates?: ShieldState[];
     /** Heading in degrees (0 = north, clockwise). null = not reported. */
     heading?: number | null;
     /** Small card version. */
     compact?: boolean;
   }>(),
-  { className: null, name: null, typeHint: null, faces: () => [], heading: null, compact: false },
+  { className: null, name: null, typeHint: null, faces: () => [], faceStates: () => [], heading: null, compact: false },
 );
 const uid = useId();
 const ids = { holo: `sc-holo-${uid}`, clip: `sc-clip-${uid}`, bg: `sc-bg-${uid}` };
@@ -85,6 +88,7 @@ const segments = computed(() => {
   });
 });
 const bubble = computed(() => (faceList.value.length === 1 ? segments.value[0] : null));
+const WORD: Partial<Record<ShieldState, string>> = { down: 'DOWN', off: 'OFF' };
 const showFaceLabels = computed(() => !props.compact && (faceList.value.length === 2 || faceList.value.length === 4));
 
 // --- compass ---------------------------------------------------------------------
@@ -146,9 +150,9 @@ const critical = computed(() => hullPct.value !== null && hullPct.value < 30);
 
 const fmtPct = (p: number | null) => (p === null ? 'no data' : `${Math.round(p)}%`);
 const ariaLabel = computed(() => {
-  const faces = faceList.value.length > 1 ? ` (${segments.value.map((s) => `${s.label} ${Math.round(s.level)}%`).join(', ')})` : '';
+  const faces = faceList.value.length > 1 ? ` (${segments.value.map((s) => `${s.label} ${s.level > 0 ? `${Math.round(s.level)}%` : (WORD[props.faceStates[s.i]] ?? '0%').toLowerCase()}`).join(', ')})` : '';
   const hdg = headingText.value ? `, heading ${headingText.value}` : '';
-  return `${props.name || 'Vehicle'}: hull ${fmtPct(hullPct.value)}, shields ${shieldPct.value === 0 ? 'down' : fmtPct(shieldPct.value)}${faces}${hdg}`;
+  return `${props.name || 'Vehicle'}: hull ${fmtPct(hullPct.value)}, shields ${shieldPct.value === 0 ? (WORD[props.faceStates[0]] ?? '0%').toLowerCase() : fmtPct(shieldPct.value)}${faces}${hdg}`;
 });
 </script>
 
@@ -212,8 +216,8 @@ const ariaLabel = computed(() => {
       <path d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
       <circle v-if="bubble && bubble.level > 0" :cx="C" :cy="C" :r="RING_R" class="face" :style="{ stroke: bubble.color }" />
       <template v-for="s in segments" :key="s.i"><path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color }" /></template>
-      <g v-if="showFaceLabels" class="labels">
-        <text v-for="s in segments" :key="s.i" :x="s.lx" :y="s.ly + 2.2" :class="{ down: s.level <= 0 }" :style="s.level > 0 ? { fill: s.color } : undefined">{{ s.level > 0 ? Math.round(s.level) : 'OFF' }}</text>
+      <g v-if="showFaceLabels" class="labels" :class="{ four: segments.length === 4 }">
+        <text v-for="s in segments" :key="s.i" :x="s.lx" :y="s.ly + 2.2" :class="[`at${s.i}`, { zero: s.level <= 0, down: faceStates[s.i] === 'down' }]" :style="s.level > 0 ? { fill: s.color } : undefined">{{ s.level > 0 ? Math.round(s.level) : (WORD[faceStates[s.i]] ?? '0') }}</text>
       </g>
       <g v-if="!compact && headingText" class="hdg">
         <text x="-15" y="-8.5" class="hdg-k">HDG</text>
@@ -251,7 +255,7 @@ const ariaLabel = computed(() => {
 .hdg-k { font-size: 6.6px; font-weight: 800; letter-spacing: 0.14em; fill: var(--tl-faint); }
 .hdg-v { font-size: 9.8px; font-weight: 700; fill: var(--tl-strong); font-variant-numeric: tabular-nums; }
 /* too small to read: the flight widget has the number */
-@container (max-width: 250px) { .hdg, .labels { display: none; } }
+@container (max-width: 250px) { .hdg { display: none; } }
 
 .face { fill: none; stroke-width: 6; stroke-linecap: butt; }
 .compact .face { stroke-width: 9; }
@@ -261,5 +265,15 @@ const ariaLabel = computed(() => {
 .o-detail { fill: none; stroke: currentColor; stroke-opacity: 0.55; stroke-width: 0.7; stroke-linecap: round; stroke-linejoin: round; }
 .o-edge { fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linejoin: round; }
 .labels text { font-size: 6.6px; font-weight: 700; letter-spacing: 0.04em; text-anchor: middle; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--tl-bg); stroke-width: 2.2px; stroke-linejoin: round; }
+.labels text.zero { fill: var(--tl-faint); }
 .labels text.down { fill: var(--tl-bad); }
+/* smaller dial: larger figures, moved in from the ring */
+@container (max-width: 250px) {
+  .labels text { font-size: 12px; letter-spacing: 0; stroke-width: 3.5px; }
+  .labels .at0 { transform: translateY(5px); }
+  .four .at1 { transform: translateX(-7px); }
+  .four .at3 { transform: translateX(7px); }
+}
+@container (max-width: 190px) { .labels text { font-size: 14px; } }
+@container (max-width: 120px) { .labels { display: none; } }
 </style>

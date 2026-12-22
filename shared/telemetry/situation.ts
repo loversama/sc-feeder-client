@@ -5,7 +5,9 @@
  * Feed every reading to `stepSituation` with the state it returned last time.
  *  - Jump and fight show at once. Everything else has to last SETTLE_MS, and a fight holds for FIGHT_MS after the
  *    last hit, so the page does not flicker.
- *  - `busy` (someone is pointing at the page) keeps the view as it is. It catches up afterwards.
+ *  - `busy` (someone is pointing at the page) keeps the view as it is, except for a jump or a fight. It catches up
+ *    afterwards.
+ *  - A hull that drops by itself is a hit, except near the ground or with the gear out: a hard landing is no fight.
  *  - Shields at zero are only "down" when they fell while their generator was running. Without power (NAV mode,
  *    a jump, switched off) they are "off". Never seen up with power: "empty", which says nothing about why.
  *  - A section the game does not send is unknown. It is never a problem.
@@ -16,7 +18,8 @@ import type { TripStage } from './trip';
 export type Situation = 'cruise' | 'fight' | 'jump' | 'landing' | 'damage';
 export type ShieldState = 'unknown' | 'up' | 'off' | 'down' | 'empty';
 export type ProblemKey = 'missile' | 'shields' | 'face' | 'hull' | 'plant' | 'engines' | 'generator' | 'coolers' | 'life';
-export type Problem = { key: ProblemKey; level: 'warn' | 'bad'; title: string; say: string };
+/** `title` says what is wrong, never what to do about it. */
+export type Problem = { key: ProblemKey; level: 'warn' | 'bad'; title: string };
 
 export type SituationReading = {
   /** ms, any clock that only goes forward */
@@ -30,6 +33,8 @@ export type SituationReading = {
 export type SituationState = {
   now: Situation;
   shields: ShieldState;
+  /** One per side the ship reports, in the same order. */
+  faces: ShieldState[];
   /** Worst first. */
   problems: Problem[];
   /** Internal memory; keep it, do not read it. */
@@ -54,6 +59,8 @@ const JUMP = new Set<TripStage>(['aligning', 'travelling', 'arrived', 'interrupt
 /** null = the game does not say. */
 const powered = (s: Ship, label: string): boolean | null => s.power.find((p) => p.label === label)?.on ?? null;
 const lit = (s: Ship, key: string) => s.lamps.some((l) => l.key === key && l.level === 'bad');
+/** Close enough to the ground (metres) that a bump explains a damaged hull. */
+const LOW_M = 100;
 const grounded = (s: Ship) => s.landed || s.gear === 'deployed' || s.gear === 'deploying';
 
 function shieldState(s: Ship, before: ShieldState): ShieldState {
@@ -66,23 +73,24 @@ function shieldState(s: Ship, before: ShieldState): ShieldState {
 
 function findProblems(s: Ship, shields: ShieldState, facesUp: boolean[]): Problem[] {
   const out: Problem[] = [];
-  const add = (key: ProblemKey, level: 'warn' | 'bad', title: string, say: string) => out.push({ key, level, title, say });
+  const add = (key: ProblemKey, level: 'warn' | 'bad', title: string) => out.push({ key, level, title });
   const flying = !!s.flight && !grounded(s);
   const nav = s.mode === 'navigation';
-  if (lit(s, 'misl')) add('missile', 'bad', 'Missile incoming', 'Use decoys');
-  if (shields === 'down') add('shields', 'bad', 'Shields down', 'No protection');
+  if (lit(s, 'misl')) add('missile', 'bad', 'Missile incoming');
+  if (shields === 'down') add('shields', 'bad', 'Shields down');
   else if (shields === 'up' && s.faces.length > 1) {
     const gone = s.faces.flatMap((f, i) => (f === 0 && facesUp[i] ? [faceLabel(s.faces.length, i)] : []));
-    if (gone.length === 1) add('face', 'bad', `${gone[0]} shield down`, 'Turn that side away');
-    else if (gone.length) add('face', 'bad', `${gone.length} shield sides down`, gone.join(', '));
+    if (gone.length === 1) add('face', 'bad', `${gone[0]} shield down`);
+    else if (gone.length === 2) add('face', 'bad', `${gone[0]} and ${gone[1].toLowerCase()} shields down`);
+    else if (gone.length) add('face', 'bad', `${gone.length} shield sides down`);
   }
-  if (s.hull !== null && s.hull < 30) add('hull', 'bad', 'Hull nearly gone', 'Land and repair');
-  else if (s.hull !== null && s.hull < 60) add('hull', 'warn', 'Hull damaged', 'Repair when you land');
-  if (flying && powered(s, 'Power plant') === false) add('plant', 'bad', 'Power plant off', 'Switch it on');
-  if (flying && powered(s, 'Engines') === false) add('engines', 'bad', 'Engines off', 'Switch them on');
-  if (flying && !nav && powered(s, 'Shield gen') === false) add('generator', 'warn', 'Shield generator off', 'Switch it on');
-  if (flying && powered(s, 'Coolers') === false) add('coolers', 'warn', 'Coolers off', 'Switch them on');
-  if (flying && powered(s, 'Life support') === false) add('life', 'warn', 'Life support off', 'Switch it on');
+  if (s.hull !== null && s.hull < 30) add('hull', 'bad', 'Hull nearly gone');
+  else if (s.hull !== null && s.hull < 60) add('hull', 'warn', 'Hull damaged');
+  if (flying && powered(s, 'Power plant') === false) add('plant', 'bad', 'Power plant off');
+  if (flying && powered(s, 'Engines') === false) add('engines', 'bad', 'Engines off');
+  if (flying && !nav && powered(s, 'Shield gen') === false) add('generator', 'warn', 'Shield generator off');
+  if (flying && powered(s, 'Coolers') === false) add('coolers', 'warn', 'Coolers off');
+  if (flying && powered(s, 'Life support') === false) add('life', 'warn', 'Life support off');
   return out;
 }
 
@@ -102,7 +110,8 @@ export function stepSituation(prev: SituationState | null, r: SituationReading):
     })
     .sort((a, b) => Number(b.level === 'bad') - Number(a.level === 'bad'));
 
-  const struck = lit(s, 'hit') || lit(s, 'misl') || (p?._hull != null && s.hull !== null && s.hull < p._hull);
+  const bumped = grounded(s) || (s.altitude !== null && s.altitude < LOW_M);
+  const struck = lit(s, 'hit') || lit(s, 'misl') || (!bumped && p?._hull != null && s.hull !== null && s.hull < p._hull);
   const fightUntil = struck ? r.at + FIGHT_MS : (p?._fightUntil ?? 0);
 
   const want: Situation = r.trip && JUMP.has(r.trip) ? 'jump'
@@ -111,8 +120,10 @@ export function stepSituation(prev: SituationState | null, r: SituationReading):
     : problems.some((x) => x.level === 'bad') ? 'damage'
     : 'cruise';
   const wantSince = p && p._want === want ? p._wantSince : r.at;
-  const settled = want === 'jump' || want === 'fight' || r.at - wantSince >= SETTLE_MS;
-  const now = !p ? want : r.busy || !settled ? p.now : want;
+  const atOnce = want === 'jump' || want === 'fight';
+  const now = !p || atOnce || (!r.busy && r.at - wantSince >= SETTLE_MS) ? want : p.now;
 
-  return { now, shields, problems, _at: r.at, _ship: s.vehicleKey, _hull: s.hull, _fightUntil: fightUntil, _want: want, _wantSince: wantSince, _facesUp: facesUp, _since: since };
+  const faces = s.faces.map((f, i): ShieldState => (f > 0 ? 'up' : shields === 'up' ? (facesUp[i] ? 'down' : 'empty') : shields));
+
+  return { now, shields, faces, problems, _at: r.at, _ship: s.vehicleKey, _hull: s.hull, _fightUntil: fightUntil, _want: want, _wantSince: wantSince, _facesUp: facesUp, _since: since };
 }

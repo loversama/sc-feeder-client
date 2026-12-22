@@ -13,14 +13,14 @@ import { stepSituation, type Situation, type SituationState } from '../../shared
 
 const OK = 'ANNUNCIATOR_STATE_NOMINAL';
 const POWER = { powerplants: true, engines: true, weapons: true, shield_generators: true, shield_emitters: true, coolers: true, life_support: true };
-type Over = { mode?: string; level?: number; faces?: number[]; hull?: number; power?: Obj; lamps?: Obj; gear?: string; name?: string };
+type Over = { mode?: string; level?: number; faces?: number[]; hull?: number; power?: Obj; lamps?: Obj; gear?: string; name?: string; alt?: number };
 const ship = (o: Over = {}): Ship =>
   buildShip({
     class_name: 'RSI_Constellation_Andromeda', name: o.name ?? 'RSI_Constellation_Andromeda_1', health: o.hull ?? 1,
     master_mode: { mode: `VEHICLE_MASTER_MODE_${o.mode ?? 'SCM'}` },
     shields: { level: o.level ?? 1, faces: o.faces ?? [1, 1, 1, 1] },
     power: { ...POWER, ...o.power }, annunciators: { hit: OK, misl: OK, ...o.lamps },
-    flight: { instruments: { speed: 200 }, state: { gear: `DEPLOYMENT_STATE_${o.gear ?? 'RETRACTED'}` } },
+    flight: { instruments: { speed: 200, ...(o.alt === undefined ? {} : { radar_altitude: o.alt }) }, state: { gear: `DEPLOYMENT_STATE_${o.gear ?? 'RETRACTED'}` } },
   }, undefined);
 
 /** Plays [seconds, ship, trip, busy] steps, one reading a second in between. */
@@ -59,11 +59,38 @@ test('a jump comes before a fight, a fight before damage, and the damage is stil
   assert.equal(at(45).now, 'damage');
 });
 
-test('nothing changes while someone points at the page, and it catches up afterwards', () => {
-  const { at } = play([[0, {}], [5, { lamps: HIT }, 'none', true], [8, {}, 'none', true], [12, {}], [14, {}]]);
-  assert.equal(at(5).now, 'cruise');
+test('pointing at the page holds the calm changes, never a fight', () => {
+  const { at } = play([[0, {}], [5, { gear: 'DEPLOYED' }, 'none', true], [12, { gear: 'DEPLOYED' }], [14, {}]]);
   assert.equal(at(11).now, 'cruise');
-  assert.equal(at(12).now, 'fight');
+  assert.equal(at(12).now, 'landing');
+  const hit = play([[0, {}], [5, { lamps: HIT }, 'none', true], [6, {}]]);
+  assert.equal(hit.at(5).now, 'fight');
+});
+
+test('a dropping hull is a fight in the air; near the ground or with the gear out only with the hit light', () => {
+  assert.equal(play([[0, {}], [5, { hull: 0.9 }], [6, {}]]).at(5).now, 'fight');
+  assert.notEqual(play([[0, { alt: 40 }], [5, { alt: 40, hull: 0.9 }], [6, {}]]).at(5).now, 'fight');
+  assert.notEqual(play([[0, { gear: 'DEPLOYED' }], [5, { gear: 'DEPLOYED', hull: 0.9 }], [6, {}]]).at(5).now, 'fight');
+  assert.equal(play([[0, { alt: 40 }], [5, { alt: 40, hull: 0.9, lamps: HIT }], [6, {}]]).at(5).now, 'fight');
+});
+
+test('each side says why it is at zero', () => {
+  const { at } = play([[0, {}], [5, { level: 0.5, faces: [1, 1, 0, 0] }], [8, { level: 0, faces: [0, 0, 0, 0] }], [10, { level: 0, faces: [0, 0, 0, 0], power: { shield_generators: false } }], [11, {}]]);
+  assert.deepEqual(at(5).faces, ['up', 'up', 'down', 'down']);
+  assert.deepEqual(titles(at(5)), ['Rear and left shields down']);
+  assert.deepEqual(at(8).faces, ['down', 'down', 'down', 'down']);
+  assert.deepEqual(at(10).faces, ['off', 'off', 'off', 'off']);
+  assert.deepEqual(play([[0, { level: 0.5, faces: [1, 1, 0, 1] }], [2, {}]]).at(0).faces, ['up', 'up', 'empty', 'up']);
+});
+
+test('what the game does not send is unknown; a light it leaves out of a live ship is off', () => {
+  const s = ship();
+  assert.equal(s.lamps.find((l) => l.key === 'hit')!.level, 'nominal');
+  assert.equal(s.lamps.find((l) => l.key === 'pwr')!.level, 'unknown');
+  assert.equal(ship({ lamps: { pwr: 'ANNUNCIATOR_STATE_OFF' } }).lamps.find((l) => l.key === 'pwr')!.level, 'off');
+  assert.equal(s.lights, false);
+  assert.equal(buildShip({ class_name: 'RSI_Galaxy', lights_enabled: true }, undefined).lights, true);
+  assert.equal(buildShip({ class_name: 'RSI_Galaxy' }, undefined).lights, null);
 });
 
 test('shields: switched off is not shot down', () => {
