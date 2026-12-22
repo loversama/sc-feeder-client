@@ -124,7 +124,7 @@ dl, dd, ul { margin: 0; padding: 0; list-style: none; }
 .cells > div { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 0 6px; min-width: 0; padding: clamp(3px, 1.3cqh, 9px) clamp(6px, 1.8cqw, 12px); background: var(--tl-panel); }
 .cells .tl-ic { width: 14px; height: 14px; color: var(--tl-dim); }
 .cells dt { font-size: 11.5px; color: var(--tl-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cells dd { grid-column: 1 / -1; font-size: clamp(15px, min(6.5cqh, 4.2cqw), 28px); line-height: 1.15; }
+.cells dd { grid-column: 1 / -1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: clamp(15px, min(6.5cqh, 4.2cqw), 28px); line-height: 1.15; }
 .cells .acc dd, .cells .acc .tl-ic { color: var(--tl-acc-hi); }
 .cells .warn dd { color: var(--tl-warn); }
 .cells .bad dd { color: var(--tl-bad); }
@@ -167,7 +167,7 @@ dl, dd, ul { margin: 0; padding: 0; list-style: none; }
   .big { border: 0; }
   .plan { grid-template: minmax(0, 1fr) auto / minmax(0, 1fr); gap: 2px; }
   .plan .g, .plan .dest { display: none; }
-  .cells { align-content: stretch; }
+  .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); align-content: stretch; }
   .cells > div { align-content: center; padding-inline: 7px; }
   .cells small { font-size: 10px; }
 }
