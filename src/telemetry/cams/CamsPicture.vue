@@ -14,14 +14,14 @@ import { WORD, type State } from './rules/room';
  * `cams`: everybody's, by id. The panel around it does not have to know when a new picture comes. `name`: written on
  * the picture. `state`: how the person is; `lost` means an old picture says nothing any more.
  */
-const props = withDefaults(defineProps<{ cams: Map<string, Cam>; id: string; name?: string; state?: State; effect?: boolean; small?: boolean }>(), { name: '', state: 'ok', effect: false, small: false });
+const props = withDefaults(defineProps<{ cams: Map<string, Cam>; id: string; name?: string; state?: State; effect?: boolean; small?: boolean; /** The state is said beside the picture, so not on it. */ quiet?: boolean }>(), { name: '', state: 'ok', effect: false, small: false, quiet: false });
 const canvas = ref<HTMLCanvasElement | null>(null);
 const cam = () => props.cams.get(props.id);
 const kind = computed(() => {
   const k = cam()?.kind ?? 'lost';
   return props.state === 'lost' && k !== 'live' ? 'lost' : k;
 });
-const word = computed(() => (props.state === 'lost' ? '' : WORD[props.state]));
+const word = computed(() => (props.quiet || props.state === 'lost' ? '' : WORD[props.state]));
 /** Written only when the words change. */
 const stamp = ref('');
 const time = ref('');

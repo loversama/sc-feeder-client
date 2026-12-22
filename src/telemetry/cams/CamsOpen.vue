@@ -11,6 +11,7 @@ import CamsPicture from './CamsPicture.vue';
 import CamsTrace from './CamsTrace.vue';
 import CamsPanel from './CamsPanel.vue';
 import CamsBar from './CamsBar.vue';
+import CamsOpenVitals from './CamsOpenVitals.vue';
 import ShipScope from '../parts/ShipScope.vue';
 import CamsLead from './CamsLead.vue';
 import type { Cam } from './rules/cams';
@@ -24,8 +25,8 @@ import { agoText, eventView, isNoiseEvent, lvlHull, lvlTank, lvlVital, shieldFac
 import type { Doing, Trend, Trip } from './rules/ship-trip';
 import { CALM } from './rules/doing';
 
-const props = withDefaults(defineProps<{ who: Mate; tile: Tile; cams: Map<string, Cam>; events: BoardEvent[]; effect?: boolean; back?: string; state?: Doing; trip?: Trip | null; trend?: Trend | null; spot?: Spot | null; contract?: Contract | null; figure?: string; gear?: string[]; injuries?: { limb: string; tier: number }[] }>(), { effect: false, back: 'Everybody', state: () => CALM, trip: null, trend: null, spot: null, contract: null, figure: '', gear: () => [], injuries: () => [] });
-const emit = defineEmits<{ close: []; mate: [id: string] }>();
+const props = withDefaults(defineProps<{ who: Mate; tile: Tile; cams: Map<string, Cam>; events: BoardEvent[]; effect?: boolean; back?: string; state?: Doing; trip?: Trip | null; trend?: Trend | null; spot?: Spot | null; contract?: Contract | null; figure?: string; gear?: string[]; injuries?: { limb: string; tier: number }[]; /** A crew member of your own ship: their vitals, and the ship's flight panel (slot `lead`) where the leading panel stands. */ full?: boolean; /** It is you: without a camera there is no picture box. */ self?: boolean; /** The words of a second button beside Back; '' = none. */ more?: string }>(), { full: false, self: false, more: '', effect: false, back: 'Everybody', state: () => CALM, trip: null, trend: null, spot: null, contract: null, figure: '', gear: () => [], injuries: () => [] });
+const emit = defineEmits<{ close: []; mate: [id: string]; more: [] }>();
 /** Ages in the list of events: once every few seconds is enough. */
 const now = ref(Date.now());
 const wallClock = useWallClock();
@@ -52,9 +53,10 @@ const cells = computed(() => {
   const guns = s.weapons.reduce((n, w) => n + w.count, 0);
   const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
   return [
-    ...(speed ? [['Speed', moving ? speed.value : '—', moving ? (speed.unit ?? '') : '']] : []),
-    ...(s.mode ? [['Mode', s.modeLabel, '']] : []),
-    ...(height ? [['Altitude', height.value, height.unit ?? '']] : []),
+    // the full view has the flight panel for these
+    ...(speed && !props.full ? [['Speed', moving ? speed.value : '—', moving ? (speed.unit ?? '') : '']] : []),
+    ...(s.mode && !props.full ? [['Mode', s.modeLabel, '']] : []),
+    ...(height && !props.full ? [['Altitude', height.value, height.unit ?? '']] : []),
     ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),
   ];
 });
@@ -67,6 +69,8 @@ const heart = computed(() => props.who.person.heart);
 const word = computed(() => WORD[props.who.person.state]);
 const air = computed(() => (lost.value ? [] : row.value.env));
 const seat = (m: Mate) => m.row.role || m.row.seat;
+/** Yourself without a camera: Back and your name in one line, no box. */
+const bare = computed(() => props.self && !props.cams.get(row.value.id));
 /** No picture, as `CamsPicture` sees it: the rectangle is small and the telemetry gets the room. */
 const blind = computed(() => {
   const k = props.cams.get(row.value.id)?.kind;
@@ -75,16 +79,20 @@ const blind = computed(() => {
 </script>
 
 <template>
-  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind }]" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
+  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full }]" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
     <div class="col a">
-      <div class="big" :class="{ named: back }">
-        <CamsPicture :id="row.id" :key="row.id" :cams="cams" :name="row.name" :state="who.person.state" :effect="effect" />
-        <button v-if="back" type="button" class="x" @click="emit('close')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>{{ back }}</button>
+      <div :class="bare ? 'big line' : ['big', { named: back }]">
+        <CamsPicture v-if="!bare" :id="row.id" :key="row.id" :cams="cams" :name="row.name" :state="who.person.state" :effect="effect" :quiet="!!ship" />
+        <div v-if="back || more" class="tools">
+          <button v-if="back" type="button" class="x" @click="emit('close')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>{{ back }}</button>
+          <button v-if="more" type="button" class="x more" @click="emit('more')">{{ more }}</button>
+        </div>
+        <p v-if="bare" class="me"><b>{{ row.name }}</b><small v-if="seat(who)">{{ seat(who) }}</small></p>
       </div>
       <CamsPanel v-if="ship" title="Crew" :tag="`${tile.mates.length} aboard`" class="crew" flush>
         <button v-for="m in tile.mates" :key="m.row.id" type="button" class="mate" :class="{ on: m.row.id === row.id }" :aria-pressed="m.row.id === row.id" @click="emit('mate', m.row.id)">
-          <span class="pic"><CamsPicture :id="m.row.id" :cams="cams" :state="m.person.state" :effect="effect" small /></span>
-          <span class="who"><b>{{ m.row.name }}</b><small v-if="seat(m)">{{ seat(m) }}</small></span>
+          <span class="pic"><CamsPicture :id="m.row.id" :cams="cams" :state="m.person.state" :effect="effect" small quiet /></span>
+          <span class="who" :class="{ said: WORD[m.person.state] }"><b>{{ m.row.name }}</b><small v-if="seat(m)">{{ seat(m) }}</small><i v-if="WORD[m.person.state]" class="under" :class="m.person.state">{{ WORD[m.person.state] }}</i></span>
           <em v-if="WORD[m.person.state]" :class="m.person.state">{{ WORD[m.person.state] }}</em>
           <span v-if="m.person.bpm" class="hr" :class="m.person.heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ m.person.bpm }}</span>
           <span v-if="m.row.health !== null && m.person.state !== 'lost'" class="hp"><VitalMark kind="health" :value="m.row.health" :level="lvlVital(m.row.health)" /></span>
@@ -93,6 +101,7 @@ const blind = computed(() => {
       </CamsPanel>
       <CamsPanel v-if="contract" class="job" title="Contract"><p class="pl"><b>{{ contract.name }}</b><small>{{ contract.objective || contract.organization }}</small></p></CamsPanel>
       <template v-if="blind && ship">
+        <CamsOpenVitals v-if="full" :row="row" :bpm="bpm" :heart="heart" />
         <CamsPanel v-if="spot" title="Place"><p class="pl"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p></CamsPanel>
         <CamsPanel v-if="feed.length" class="grow feed" title="Last events" flush><div v-for="e in feed" :key="e.key" class="ev" :class="e.severity"><b>{{ e.tag }}</b><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></div></CamsPanel>
       </template>
@@ -100,7 +109,7 @@ const blind = computed(() => {
 
     <template v-if="ship">
       <div class="col b">
-        <CamsPanel class="grow vessel" :title="ship.name" :tag="list[0]?.title ?? (ship.makerCode || ship.maker)" :tone="list[0]?.level ?? (ship.hull !== null && ship.hull < 30 ? 'bad' : 'acc')">
+        <CamsPanel class="grow vessel" :class="{ maker: !list.length, long: ship.maker.length > 16 }" :title="ship.name" :tag="list[0]?.title ?? ship.maker" :tone="list[0]?.level ?? (ship.hull !== null && ship.hull < 30 ? 'bad' : 'acc')">
           <div class="dial"><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></div>
           <div v-if="!lost" class="hs">
             <CamsBar v-if="ship.hull !== null" label="Hull" :pct="ship.hull" :level="lvlHull(ship.hull)" />
@@ -110,11 +119,13 @@ const blind = computed(() => {
           <div v-if="cells.length" class="tri cells"><span v-for="[k, v, u] in cells" :key="k"><small>{{ k === 'Guns ready' ? 'Guns' : k }}<i v-if="k === 'Guns ready'"> ready</i></small><b>{{ v }}<u v-if="u">{{ u }}</u></b></span></div>
         </CamsPanel>
       </div>
-      <div v-if="known || trip" class="col c">
-        <CamsLead class="grow lead" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
+      <div v-if="full || known || trip" class="col c">
+        <div v-if="full" class="grow lead slot"><slot name="lead" /></div>
+        <CamsLead v-else class="grow lead" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
         <CamsPanel v-if="tanks.length && !(doing === 'landing' && ship.landed)" title="Fuel" class="low gas"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
       </div>
-      <div v-if="!blind && (spot || feed.length)" class="col d">
+      <div v-if="!blind && (full || spot || feed.length)" class="col d">
+        <CamsOpenVitals v-if="full" :row="row" :bpm="bpm" :heart="heart" />
         <CamsPanel v-if="spot" title="Place"><p class="pl"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p></CamsPanel>
         <CamsPanel v-if="feed.length" class="grow feed" title="Last events" flush><div v-for="e in feed" :key="e.key" class="ev" :class="e.severity"><b>{{ e.tag }}</b><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></div></CamsPanel>
       </div>
@@ -146,7 +157,7 @@ const blind = computed(() => {
 /* Without a cam the picture stays small, so the last panel of that column takes what is left. */
 .blind .a > :last-child:not(.big) { flex-grow: 1; }
 .big { position: relative; display: grid; border: 1px solid var(--tl-line); }
-.x { position: absolute; z-index: 2; left: 8px; top: 8px; min-height: 44px; padding: 0 16px 0 10px; display: flex; align-items: center; gap: 6px; border: 0; background: rgba(5, 5, 7, 0.78); color: var(--tl-text); font: 700 14px Inter, 'Segoe UI', system-ui, sans-serif; cursor: pointer; } .x:hover { background: var(--tl-raise); } .x svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; } .x:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .named :deep(.name) { top: 58px; }
+.tools { position: absolute; z-index: 2; left: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 16px); } .x.more { padding-left: 14px; } .x { min-height: 44px; padding: 0 16px 0 10px; display: flex; align-items: center; gap: 6px; border: 0; background: rgba(5, 5, 7, 0.78); color: var(--tl-text); font: 700 14px Inter, 'Segoe UI', system-ui, sans-serif; cursor: pointer; } .x:hover { background: var(--tl-raise); } .x svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; } .x:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .named :deep(.name) { top: 58px; }
 small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); } b.ok, span.ok { color: var(--tl-acc-hi); } .warn { color: var(--tl-warn); } .bad { color: var(--tl-bad); }
 .mate { flex: none; width: 100%; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; text-align: left; cursor: pointer; } .mate:last-child { border: 0; } .mate.on { background: var(--tl-raise); box-shadow: inset 3px 0 0 var(--tl-acc); } .mate:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .mate .pic { flex: none; width: 92px; height: 52px; margin-left: -14px; display: grid; } .who { flex: 1; min-width: 0; } .who b, .who small { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate em { font-style: normal; font-weight: 800; font-size: 12px; padding: 2px 7px; background: var(--tl-bad); color: #240404; } .mate em.lost { background: none; color: var(--tl-dim); }
 .hr { flex: none; min-width: 58px; font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 6px; color: var(--tl-acc-hi); } .hr svg { width: 14px; fill: currentColor; } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hp { flex: none; min-width: 48px; } .hp small, .hp b { display: block; line-height: 1.15; } .hp b { font-size: 15px; font-weight: 750; } .hp b.ok { color: inherit; }
@@ -207,11 +218,27 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .vessel :deep(.void-panel-b) { justify-content: center; position: relative; }
 }
 @container (max-width: 119px) or (max-height: 119px) { .dial :deep(.arm), .dial :deep(.labels), .dial :deep(.hdg) { display: none; } }
+/* yourself without a camera: one line */
+.col > .big.line { flex: none; height: auto; display: flex; align-items: center; gap: 12px; border: 0; aspect-ratio: auto; } .line .tools { position: static; flex: none; } .line .x { background: var(--tl-raise); } .me { min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; } .me b { font-size: 17px; }
+.lead.slot { display: flex; } .lead.slot > :deep(*) { flex: 1; min-width: 0; min-height: 0; }
+.full .d { overflow-y: auto; scrollbar-width: thin; }
+/* a small picture: NO SIGNAL under the name and the buttons */
+.full.blind .named :deep(.name) { top: auto; bottom: 6px; max-width: 55%; } .full.blind .named :deep(.none) { place-content: end; padding: 0 12px 10px 0; }
+.full.blind .a { overflow-y: auto; scrollbar-width: thin; } .full .col > .low.gas { height: auto; min-height: 0; }
+/* the maker's name whole, or none */
+.vessel { container: vessel / inline-size; } @container vessel (max-width: 300px) { .maker :deep(.tag) { display: none; } } @container vessel (max-width: 430px) { .maker.long :deep(.tag) { display: none; } }
+.gas { container: gas / inline-size; } @container gas (max-width: 329px) { .full .gas .tri { grid-auto-flow: row; gap: 3px; } }
+/* In the full view the crew's names stay readable: the words of health and oxygen go first, then the picture narrows, then the state takes the seat's line */
+.full .who { min-width: 6.5em; } .under { display: none; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-bad); } .under.lost { color: var(--tl-dim); }
+@container (max-width: 520px) { .full .mate .hp :deep(.w) { display: none; } .full .mate .pic { width: 82px; } .full .mate > em { display: none; } .full .who .under { display: block; } .full .who.said small { display: none; } }
 /* a narrow crew list: the name over the readings, never cut to a letter */
 .crew { container-type: inline-size; }
 .hp { --vm-size: 14px; --vm-font: 15px; } .cells small i { font-style: normal; }
 /* a narrow list: one row each, icons for the words */
 @container (max-width: 300px) { .mate { min-height: 48px; gap: 4px; padding: 0 4px; } .mate .pic { flex: none; width: 46px; margin-left: -4px; } .mate .who { flex: 1; } .mate .hr { gap: 2px; } .mate { column-gap: 3px !important; } .hp { min-width: 0; } .hp { --vm-font: 13px; --vm-size: 11px; } .hp :deep(.w) { display: none; } .hp :deep(.vm) { column-gap: 3px; } .hp :deep(.ic) { grid-row: auto; } .hr { min-width: 0; font-size: 14px; } .who { min-width: 0; } .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate .who small { display: block; font-size: 9px; letter-spacing: 0.08em; } }
+@container (max-width: 260px) { .full .mate .pic { width: 26px; margin-left: -4px; } .full .mate .hr svg { display: none; } }
+/* one cell left: it takes the row */
+.full .vessel .cells { grid-auto-flow: column; grid-template-columns: none; }
 /* what doesn't fit the crew's box scrolls, nobody drops off it */
 .crew :deep(.void-panel-b) { flex: 1; min-height: 0; overflow-y: auto; }
 /* thin and ours: with the standard properties set, Chromium draws the system's arrows instead */

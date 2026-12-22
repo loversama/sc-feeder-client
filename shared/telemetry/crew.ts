@@ -13,7 +13,7 @@ export type CrewMate = {
   /** Their row: seat, role, vitals. */
   row: Row;
   /** What happened to them lately, newest first. */
-  events: { at: string; text: string }[];
+  events: { at: string; text: string; /** The word in front of it. */ tag?: string }[];
 };
 
 const text = (x: unknown, max = 64): string => (typeof x === 'string' ? x.slice(0, max) : '');
@@ -33,7 +33,10 @@ export function crewOf(body: any, tag: string, now: number, self: string | null)
       const theirs = timeline.filter((e) => e.userId === p.userId);
       out.push({
         id: p.userId, name: text(p.username) || 'Unknown player', org: tag, row: buildRow(p, { now, events: theirs }),
-        events: theirs.filter((e) => text(e.summary, 200) && !isNoiseEvent(e)).slice(0, 5).map((e) => ({ at: e.at, text: eventView({ ...e, summary: text(e.summary, 200) }).text })),
+        events: theirs.filter((e) => text(e.summary, 200) && !isNoiseEvent(e)).slice(0, 5).map((e) => {
+          const v = eventView({ ...e, summary: text(e.summary, 200) });
+          return { at: e.at, text: v.text, tag: v.kind === 'vitals' ? 'Vitals' : v.tag };
+        }),
       });
     } catch {
       /* not a row we know */

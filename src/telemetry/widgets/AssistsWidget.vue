@@ -31,7 +31,7 @@ const WORD = { on: 'On', armed: 'Armed', off: 'Off' } as const;
         <li v-for="i in fill3" :key="`three${i}`" class="fill three" aria-hidden="true" />
       </ul>
     </div>
-    <div v-else class="none"><p class="tl-empty">{{ own ? 'Flight assists show here in a ship.' : 'No assist data.' }}</p></div>
+    <div v-else class="none"><p class="tl-empty">{{ !own ? 'No assist data.' : ship ? 'No flight assists in this seat' : 'Flight assists show here in a ship.' }}</p></div>
   </TlPanel>
 </template>
 
