@@ -139,7 +139,10 @@ h4 { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 800;
 @container rd (max-height: 289px) { .trace, h4 { display: none; } .in { padding: 8px 10px; gap: 6px; } .heart p { font-size: 22px; } }
 @container rd (max-height: 209px) { .vitals { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 10px; } }
 /* no room for the ring beside: it stands in the picture's corner */
-@container tile (max-height: 249px) { .ring { display: none; } .corner { display: block; } }
+@container tile (max-height: 249px) { .ring { display: none; } .corner { display: block; }
+  /* the ring has the lower corner: the live word goes to the top */
+  .vessel :deep(.stamp) { top: 8px; bottom: auto; } .vessel :deep(.name) { max-width: calc(100% - 80px); }
+}
 @container tile (max-width: 520px) { .ln .air { display: none; } .ln { gap: 20px 14px; margin-inline: 10px; } }
 
 /* A tall tile: the camera over the full width, the readings under it. */

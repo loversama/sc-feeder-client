@@ -11,7 +11,12 @@ test('counts are people; trouble comes first, then ships, then on foot, each kee
   const items = [foot('ann'), ship('Carrack', 'bo', 'cy'), foot('dee', 'down', 0), foot('eli', 'ok', 30), foot('fay')].map((t) => itemOf(t));
   assert.deepEqual(counts(items), { all: 6, ships: 2, foot: 4, help: 2 });
   assert.deepEqual(ordered(items, ['fay', 'ann']).map((i) => i.id), ['dee', 'eli', 'Carrack', 'fay', 'ann']);
-  assert.equal(items[3].tag, 'Health low');
+  assert.equal(items[3].tag, 'Health 30%');
+  // a ship's header names whose trouble is worst, and counts the rest
+  const crew = ship('Gladius', 'gus', 'cy');
+  crew.mates = [mate('gus', 'ok', 0), mate('cy', 'ok', 46)];
+  assert.equal(itemOf(crew).tag, 'gus Down +1');
+  assert.equal(itemOf(crew).help, 2);
 });
 
 test('search finds a crew member on their ship; a lost connection is not counted as needing help', () => {
