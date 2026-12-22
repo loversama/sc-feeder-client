@@ -433,27 +433,27 @@ const isMonitoringActive = computed(() => {
 const monitoringBadge = computed(() => ({
   text: isMonitoringActive.value ? 'Monitoring' : 'Not Monitoring',
   class: isMonitoringActive.value
-    ? 'inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-green-600/20 ring-inset'
-    : 'inline-flex items-center rounded-md bg-gray-50 px-2 py-1 text-xs font-medium text-gray-600 ring-1 ring-gray-500/10 ring-inset'
+    ? 'feed-state ok'
+    : 'feed-state'
 }));
 
 const loginBadge = computed(() => {
   if (isOffline.value) {
     return {
       text: 'Offline',
-      class: 'inline-flex items-center rounded-md bg-gray-50 px-2 py-1 text-xs font-medium text-gray-600 ring-1 ring-gray-500/10 ring-inset'
+      class: 'feed-state'
     };
   }
   // Use only isAuthenticated for "Logged In" status, regardless of connectionStatus
   if (isAuthenticated.value) {
     return {
       text: 'Logged In',
-      class: 'inline-flex items-center rounded-md bg-green-50 px-2 py-1 text-xs font-medium text-green-700 ring-1 ring-green-600/20 ring-inset'
+      class: 'feed-state ok'
     };
   }
   return {
     text: 'Guest',
-    class: 'inline-flex items-center rounded-md bg-yellow-50 px-2 py-1 text-xs font-medium text-yellow-800 ring-1 ring-yellow-600/20 ring-inset'
+    class: 'feed-state warn'
   };
 });
 
@@ -462,17 +462,17 @@ const modeBadge = computed(() => {
     case 'PU':
       return {
         text: 'PU',
-        class: 'inline-flex items-center rounded-md bg-blue-50 px-2 py-1 text-xs font-medium text-blue-700 ring-1 ring-blue-700/10 ring-inset'
+        class: 'feed-state mode'
       };
     case 'AC':
       return {
         text: 'AC',
-        class: 'inline-flex items-center rounded-md bg-indigo-50 px-2 py-1 text-xs font-medium text-indigo-700 ring-1 ring-indigo-700/10 ring-inset'
+        class: 'feed-state mode'
       };
     default:
       return {
         text: '?',
-        class: 'inline-flex items-center rounded-md bg-gray-50 px-2 py-1 text-xs font-medium text-gray-600 ring-1 ring-gray-500/10 ring-inset'
+        class: 'feed-state'
       };
   }
 });
@@ -2213,7 +2213,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         <div v-if="!combatBannerDismissed" class="combat-unavailable-banner">
           <div class="combat-unavailable-content">
             <span class="combat-unavailable-text">
-              &#x26A0;&#xFE0F; Combat data unavailable &mdash; CIG removed kill logging from game logs in late 2025. Ship destruction and gameplay events are still tracked.
+              The game has not logged kills since late 2025.
             </span>
             <button class="combat-unavailable-dismiss" @click.stop="dismissCombatBanner" title="Dismiss">&times;</button>
           </div>
@@ -2592,60 +2592,10 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   background-color: rgba(99, 99, 247, 0.15) !important;
 }
 
-/* Badge base style (for fallback if Tailwind is not present) */
-.inline-flex {
-  display: inline-flex;
-  align-items: center;
-}
-.rounded-md { border-radius: 0.375rem; }
-.px-2 { padding-left: 0.5rem; padding-right: 0.5rem; }
-.py-1 { padding-top: 0.25rem; padding-bottom: 0.25rem; }
-.text-xs { font-size: 0.75rem; line-height: 1rem; }
-.font-medium { font-weight: 500; }
-.ring-1 { box-shadow: 0 0 0 1px rgba(0,0,0,0.05); }
-.ring-inset { box-shadow: inset 0 0 0 1px rgba(0,0,0,0.05); }
-
-/* Color classes for badges (fallbacks for Tailwind) */
-.bg-gray-50 { background-color: #f9fafb; }
-.text-gray-600 { color: #4b5563; }
-.ring-gray-500\/10 { box-shadow: 0 0 0 1px rgba(107,114,128,0.1); }
-.bg-red-50 { background-color: #fef2f2; }
-.text-red-700 { color: #b91c1c; }
-.ring-red-600\/10 { box-shadow: 0 0 0 1px rgba(220,38,38,0.1); }
-.bg-yellow-50 { background-color: #fffbeb; }
-.text-yellow-800 { color: #92400e; }
-.ring-yellow-600\/20 { box-shadow: 0 0 0 1px rgba(202,138,4,0.2); }
-.bg-green-50 { background-color: #ecfdf5; }
-.text-green-700 { color: #047857; }
-.ring-green-600\/20 { box-shadow: 0 0 0 1px rgba(5,150,105,0.2); }
-.bg-blue-50 { background-color: #eff6ff; }
-.text-blue-700 { color: #1d4ed8; }
-.ring-blue-700\/10 { box-shadow: 0 0 0 1px rgba(29,78,216,0.1); }
-.bg-indigo-50 { background-color: #eef2ff; }
-.text-indigo-700 { color: #4338ca; }
-.ring-indigo-700\/10 { box-shadow: 0 0 0 1px rgba(67,56,202,0.1); }
-
-/* --- DARK MODE BADGES --- */
-@media (prefers-color-scheme: dark) {
-  .bg-gray-50 { background-color: #23272e !important; }
-  .text-gray-600 { color: #d1d5db !important; }
-  .ring-gray-500\/10 { box-shadow: 0 0 0 1px rgba(156,163,175,0.2) !important; }
-  .bg-red-50 { background-color: #4b1e1e !important; }
-  .text-red-700 { color: #fca5a5 !important; }
-  .ring-red-600\/10 { box-shadow: 0 0 0 1px rgba(252,165,165,0.25) !important; }
-  .bg-yellow-50 { background-color: #4b3a1e !important; }
-  .text-yellow-800 { color: #fde68a !important; }
-  .ring-yellow-600\/20 { box-shadow: 0 0 0 1px rgba(253,224,71,0.25) !important; }
-  .bg-green-50 { background-color: #1e3a2f !important; }
-  .text-green-700 { color: #6ee7b7 !important; }
-  .ring-green-600\/20 { box-shadow: 0 0 0 1px rgba(16,185,129,0.25) !important; }
-  .bg-blue-50 { background-color: #1e293b !important; }
-  .text-blue-700 { color: #93c5fd !important; }
-  .ring-blue-700\/10 { box-shadow: 0 0 0 1px rgba(147,197,253,0.25) !important; }
-  .bg-indigo-50 { background-color: #312e81 !important; }
-  .text-indigo-700 { color: #c7d2fe !important; }
-  .ring-indigo-700\/10 { box-shadow: 0 0 0 1px rgba(199,210,254,0.25) !important; }
-}
+/* Status as quiet words, like the state words on the Telemetry page. */
+.feed-state { font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #858594; white-space: nowrap; }
+.feed-state.ok, .feed-state.mode { color: #a5a5ff; }
+.feed-state.warn { color: #fbbf24; }
 
 .status-bar {
   display: flex;
@@ -3027,16 +2977,14 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 
 .combat-unavailable-content {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 8px;
-  background-color: #2a2a1e;
-  border-left: 3px solid #f59e0b;
-  border-radius: 3px;
-  padding: 8px 10px;
+  border-left: 2px solid #858594;
+  padding: 4px 10px 4px 12px;
 }
 
 .combat-unavailable-text {
-  color: #b0a070;
+  color: #a9a9b6;
   font-size: 0.8em;
   line-height: 1.4;
   flex: 1;

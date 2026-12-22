@@ -69,3 +69,12 @@ test('a contract links its mission, a blueprint reward has its own section', () 
   const guess = eventDetails(event({ eventType: 'reward_earned', eventData: { kind: 'blueprint', reward: 'Made Up Rifle', likelyFrom: { title: 'Not inferred' } } }), opts);
   assert.deepEqual(guess.sections[0].facts.map((f) => [f.label, f.to]), [['Blueprint', undefined]]);
 });
+
+test('a sentence that only spells the ship by its internal name is left out', () => {
+  const crash = (eventDescription: string) => eventDetails(event({ eventType: 'vehicle_destruction', victims: ['TestPilot'], vehicleType: 'AEGS_Sabre_1001', eventDescription }), opts).lead;
+  assert.equal(crash('A collision occurred involving TestPilot (AEGS Sabre)'), undefined);
+  assert.equal(crash('Rammed at the landing pad'), 'Rammed at the landing pad');
+  // the app's own events carry the short name as type and the internal one as model
+  const own = event({ eventType: 'vehicle_destruction', victims: ['TestPilot'], vehicleType: 'Sabre', vehicleModel: 'AEGS_Sabre', eventDescription: 'A collision occurred involving TestPilot (AEGS Sabre)' });
+  assert.equal(eventDetails(own, opts).lead, undefined);
+});

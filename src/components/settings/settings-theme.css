@@ -3,16 +3,17 @@
  * purple accent. Loaded by SettingsCard, so a card looks the same wherever it is shown.
  */
 .s-card {
-  --s-accent: rgb(99, 99, 247);
-  --s-accent-hover: rgb(132, 132, 252);
+  --s-accent: rgb(132, 132, 252);
+  --s-accent-hover: #a5a5ff;
+  --s-on-accent: #0b0b0e;
   --s-text: #ececf1;
   --s-strong: #ffffff;
-  --s-muted: #a1a1ae;
-  --s-faint: #6c6c7a;
+  --s-muted: #a9a9b6;
+  --s-faint: #858594;
   --s-line: rgba(255, 255, 255, 0.1);
   --s-line-soft: rgba(255, 255, 255, 0.06);
   --s-panel: #131317;
-  --s-raise: #1b1b21;
+  --s-raise: #1c1c23;
   --s-field: #0f0f13;
   --s-field-line: rgba(255, 255, 255, 0.14);
   --s-ok: #4ade80;
@@ -21,12 +22,12 @@
 
   /* Element Plus, inside a card */
   --el-color-primary: var(--s-accent);
-  --el-color-primary-light-3: rgba(99, 99, 247, 0.8);
-  --el-color-primary-light-5: rgba(99, 99, 247, 0.6);
-  --el-color-primary-light-7: rgba(99, 99, 247, 0.4);
-  --el-color-primary-light-8: rgba(99, 99, 247, 0.3);
-  --el-color-primary-light-9: rgba(99, 99, 247, 0.16);
-  --el-color-primary-dark-2: rgb(77, 77, 234);
+  --el-color-primary-light-3: rgba(132, 132, 252, 0.8);
+  --el-color-primary-light-5: rgba(132, 132, 252, 0.6);
+  --el-color-primary-light-7: rgba(132, 132, 252, 0.4);
+  --el-color-primary-light-8: rgba(132, 132, 252, 0.3);
+  --el-color-primary-light-9: rgba(132, 132, 252, 0.16);
+  --el-color-primary-dark-2: rgb(110, 110, 235);
   --el-color-success: #22c55e;
   --el-color-success-light-3: rgba(34, 197, 94, 0.8);
   --el-color-success-light-5: rgba(34, 197, 94, 0.6);
@@ -143,7 +144,7 @@
 .s-card .el-input__wrapper.is-focus, .s-card .el-select__wrapper.is-focused { box-shadow: 0 0 0 1px var(--s-accent) inset; }
 .s-card .el-input__inner { color: var(--s-strong); }
 .s-card .el-button { --el-button-bg-color: transparent; --el-button-border-color: var(--s-line); --el-button-text-color: var(--s-text); --el-button-hover-bg-color: var(--s-raise); --el-button-hover-border-color: rgb(132, 132, 252); --el-button-hover-text-color: #fff; --el-button-active-bg-color: var(--s-raise); --el-button-active-border-color: var(--s-accent); --el-button-disabled-bg-color: #1c1c20; --el-button-disabled-border-color: #2e2e34; --el-button-disabled-text-color: #6b6b75; font-weight: 500; }
-.s-card .el-button--primary { --el-button-bg-color: var(--s-accent); --el-button-border-color: var(--s-accent); --el-button-text-color: #fff; --el-button-hover-bg-color: var(--s-accent-hover); --el-button-hover-border-color: var(--s-accent-hover); --el-button-active-bg-color: rgb(77, 77, 234); --el-button-disabled-bg-color: rgba(99, 99, 247, 0.35); --el-button-disabled-border-color: transparent; --el-button-disabled-text-color: rgba(255, 255, 255, 0.6); }
+.s-card .el-button--primary { --el-button-bg-color: var(--s-accent); --el-button-border-color: var(--s-accent); --el-button-text-color: var(--s-on-accent); --el-button-hover-text-color: var(--s-on-accent); --el-button-active-text-color: var(--s-on-accent); --el-button-hover-bg-color: var(--s-accent-hover); --el-button-hover-border-color: var(--s-accent-hover); --el-button-active-bg-color: rgb(110, 110, 235); --el-button-disabled-bg-color: rgba(132, 132, 252, 0.35); --el-button-disabled-border-color: transparent; --el-button-disabled-text-color: rgba(255, 255, 255, 0.6); }
 .s-card .el-button--success { --el-button-bg-color: #16a34a; --el-button-border-color: #16a34a; --el-button-text-color: #fff; --el-button-hover-bg-color: #22c55e; --el-button-hover-border-color: #22c55e; }
 .s-card .el-button--danger:not(.is-text):not(.is-link) { --el-button-bg-color: transparent; --el-button-border-color: rgba(239, 68, 68, 0.55); --el-button-text-color: #fca5a5; --el-button-hover-bg-color: #dc2626; --el-button-hover-border-color: #dc2626; --el-button-hover-text-color: #fff; }
 .s-card .el-button.is-text, .s-card .el-button.is-link { --el-button-bg-color: transparent; --el-button-border-color: transparent; --el-button-hover-bg-color: rgba(255, 255, 255, 0.06); --el-button-hover-border-color: transparent; }

@@ -139,7 +139,10 @@ function combat(e: KillEvent, o: DetailOptions): Body {
     ...linked('Cause', cause, e.weapon && cause === spaced(e.weapon) ? o.page?.('item', e.weapon) : undefined),
     ...linked('Weapon', lost && weapon === e.deathType ? undefined : cause === spaced(e.weapon ?? '') ? undefined : weapon, e.weapon ? o.page?.('item', e.weapon) : undefined),
   ];
-  const description = known(e.eventDescription) && e.eventDescription !== title ? e.eventDescription : undefined;
+  // the log's own sentence, unless it only spells the ship by its internal name ("GAMA Syulen")
+  const model = [e.vehicleModel, shipId].find((m) => m?.includes('_'));
+  const internal = model ? `${model.split('_')[0]} ` : null;
+  const description = known(e.eventDescription) && e.eventDescription !== title && !(internal && e.eventDescription.includes(internal)) ? e.eventDescription : undefined;
   return { label: deathLabel(e.deathType), tone: 'bad', title, lead: description, people, sections: facts.length ? [{ title: 'What happened', facts }] : [] };
 }
 
