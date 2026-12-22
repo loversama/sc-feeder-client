@@ -96,6 +96,7 @@ const pop = (await maps()).find((p) => /location=Stanton4/.test(p.url));
 const offered = await Promise.all((await maps()).map(async (p) => cdp(p, async (send) => (await send('Runtime.evaluate', { expression: `typeof window.voidlogMap?.popOut`, returnByValue: true }))?.result?.value)));
 check('the pop-out window\'s map has no popOut (no button there)', offered.filter((t) => t === 'function').length === 1, offered.join());
 check('the website gets the app\'s sign-in bridge (same preload as the main window)', await cdp(pop, async (send) => (await send('Runtime.evaluate', { expression: `typeof window.electronAPI === 'object' || typeof window.voidlogMap === 'object'`, returnByValue: true }))?.result?.value) === true);
+check('no header spacer is left showing', await cdp(pop, async (send) => (await send('Runtime.evaluate', { expression: `[...document.querySelectorAll('.nav-spacer, .modern-navbar + .h-16')].every((e) => getComputedStyle(e).display === 'none')`, returnByValue: true }))?.result?.value) === true);
 check('the site\'s own navigation bar is hidden, as in the main window', await cdp(pop, async (send) => (await send('Runtime.evaluate', { expression: `getComputedStyle(document.querySelector('.modern-navbar')).display === 'none'`, returnByValue: true }))?.result?.value) === true);
 await shot(pop, 'map-popout-site.png');
 const bar = (await pages()).find((p) => BAR.test(p.url));
