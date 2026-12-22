@@ -3,6 +3,20 @@
 /** The one line shown once, before sharing with the in-game party starts by default. */
 export const PARTY_NOTICE_TEXT = 'Your party can see your ship, location and missions.';
 export const PARTY_NOTICE_WHERE = 'Change it in the app under Settings > Sharing.';
+/**
+ * Which line is due. 'all': never chose, party sharing starts with this line. 'gear': gear and injuries are
+ * added to what the party already gets. 'old': a server from before gear.
+ */
+export type PartyLine = 'all' | 'gear' | 'old';
+export const PARTY_LINE_TEXT: Record<PartyLine, string> = {
+  all: 'Your party can see your ship, location, missions, gear and injuries.',
+  gear: 'Your party can now see your gear and injuries.',
+  old: PARTY_NOTICE_TEXT,
+};
+export function partyLine(s: { partyNoticeDue?: boolean; gearNoticeDue?: boolean }): PartyLine | null {
+  if (s.gearNoticeDue === true) return s.partyNoticeDue === true ? 'all' : 'gear';
+  return s.partyNoticeDue === true ? 'old' : null;
+}
 /** How long the line has to be on a visible window, in total, before it counts as seen. Closing it counts too. */
 export const PARTY_NOTICE_SEEN_MS = 5000;
 
@@ -23,7 +37,7 @@ export function seenClock(now: () => number = Date.now) {
  * "Don't share": nothing for the party, live telemetry (the ship) included. No `orgs`, so every org stays as it
  * is. The website sends the same.
  */
-export const PARTY_DECLINE = { location: { party: false }, contracts: { party: false }, status: { party: false }, telemetry: { party: false } };
+export const PARTY_DECLINE = { location: { party: false }, contracts: { party: false }, status: { party: false }, telemetry: { party: false }, gear: { party: false } };
 export const PARTY_DECLINED_TEXT = 'Sharing with your party is off.';
 
 /** The overlay shows the party while in one, otherwise the org, unless the player picked one. */
