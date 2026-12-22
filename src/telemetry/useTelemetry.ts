@@ -204,7 +204,8 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     if (!f.ok && (f.reason === 'offline' || f.reason === 'server-error') && personFrame.value?.ok) return;
     personFrame.value = f;
     now.value = Date.now();
-    if (!f.ok) return;
+    // gone: nothing of theirs is kept
+    if (!f.ok) return void (personTrend.value = []);
     const r = buildRow(f.live, { now: now.value, events: [] });
     personTrend.value = [...personTrend.value.slice(-299), [Math.round(now.value / 1000), r.ship?.speed ?? null, r.ship?.hull ?? null, r.ship?.shields ?? null, r.health, r.heartRate || null, r.ship?.altitude ?? null]];
   };

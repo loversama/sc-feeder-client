@@ -4,7 +4,7 @@ import { builtInLayout } from '../../src/telemetry/layout/views';
 import { SIZE_ORDER } from '../../src/telemetry/layout/grid';
 import { buildRow } from '../../shared/telemetry/live-model';
 import { heartState, panelTone, vitalList } from '../../shared/telemetry/vitals';
-import { BEAT, R_AT, GAP, TAIL, beatRate, beatsFor, coverGradient, pulseScale, tracePath, tracePoints, yAt } from '../../shared/telemetry/heart-trace';
+import { BEAT, R_AT, GAP, TAIL, beatRate, beatsFor, coverGradient, heartTrace, stepsPerSecond, pulseScale, tracePath, tracePoints, yAt } from '../../shared/telemetry/heart-trace';
 
 const NOW = Date.parse('2026-01-01T12:00:00Z');
 const row = (vitals: object, events: any[] = [], ageMs = 0) =>
@@ -107,4 +107,21 @@ test('on foot uses the new panel, the other views keep theirs', () => {
       assert.ok(ids('foot').includes('footvitals') && !ids('foot').includes('vitals'), `${size}`);
       for (const view of ['pilot', 'minimal'] as const) assert.ok(!ids(view).includes('footvitals'));
     }
+});
+
+test('few steps without a graphics card, and still every beat shows on the icon', () => {
+  assert.equal(stepsPerSecond(false), 4);
+  assert.ok(stepsPerSecond(true) <= 6);
+  // Just enough of a document for the trace to draw into.
+  const node = () => ({ style: {}, setAttribute() {}, appendChild() {} });
+  const host = { textContent: '', ownerDocument: { createElement: node, createElementNS: node }, appendChild() {} };
+  for (const bpm of [47, 60, 131]) {
+    const trace = heartTrace(host as unknown as HTMLElement);
+    trace.show('beating', true, 400, 60);
+    const step = 1 / stepsPerSecond(false);
+    let big = 0;
+    // A minute of steps: one large icon for every beat, none missed between two steps.
+    for (let t = 0; t < 60; t += step) if (trace.step(step, bpm) === 1.3) big++;
+    assert.ok(Math.abs(big - bpm) <= 1, `${bpm} bpm: ${big} beats shown`);
+  }
 });

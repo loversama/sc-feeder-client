@@ -32,6 +32,7 @@ import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { BodycamWall } from './page-bodycams';
 import { LastShipLive } from './page-lastship';
+import { shareParty } from './page-party-board';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
 import { getFrontendSocket } from '../frontend-connection';
@@ -150,11 +151,14 @@ function getGear(): GearModels {
     : createGearModels({ base: SERVER_API_URL, dir: path.join(app.getPath('userData'), 'gear-models'), warn: (m) => logger.warn(MODULE_NAME, m) }));
 }
 
+let boards: ReturnType<typeof shareParty> | null = null;
+const getBoards = () => (boards ??= shareParty(pageApi.get));
+
 function getPeople(): TelemetryPeople {
   return (people ??= new TelemetryPeople({
     isSignedIn: () => getAuthStatus().isAuthenticated,
     selfId: () => getAuthStatus().userId,
-    get: pageApi.get,
+    get: getBoards(),
   }));
 }
 
@@ -167,7 +171,7 @@ function getRoster(): TelemetryRoster {
 }
 
 function getLastShipLive(): LastShipLive {
-  return (lastShipLive ??= new LastShipLive({ isSignedIn: () => getAuthStatus().isAuthenticated, get: pageApi.get }));
+  return (lastShipLive ??= new LastShipLive({ isSignedIn: () => getAuthStatus().isAuthenticated, get: getBoards() }));
 }
 
 function getCams(): BodycamWall {
@@ -298,6 +302,7 @@ export function registerTelemetryPageIpc(): void {
     if (now === account) return;
     account = now;
     if (first) return;
+    boards?.forget();
     people?.reset();
     roster?.reset();
     lastShipLive?.reset();
@@ -325,7 +330,8 @@ export function registerTelemetryPageIpc(): void {
     const person = asPerson(p);
     const key: WindowKey = popout && wc.id === popout.webContents.id ? 'telemetry' : 'main';
     const { userId: _u, org: _o, username: _n, ...rest } = shownIn(key);
-    noteShowing(key, person ? { ...rest, userId: person.userId, org: person.org, username: person.username } : rest);
+    // a party member is not remembered for the next start: the party and its ids do not last
+    noteShowing(key, person?.org ? { ...rest, userId: person.userId, org: person.org, username: person.username } : rest);
     if (!person) return getPeople().unwatch(id);
     getPeople().watch(id, person, (f) => !wc.isDestroyed() && wc.send('telemetry-page:person', f));
   });

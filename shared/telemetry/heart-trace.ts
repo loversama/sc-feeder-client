@@ -6,8 +6,11 @@
  * second. Only transforms change, nothing is painted again between steps, and no animation runs.
  */
 
-/** Steps a second, with or without a graphics card. */
-export const STEPS = 12;
+/**
+ * Steps a second. What the trace costs is the number of frames, far more than what moves in one: measured in the app
+ * without a graphics card, 12 a second took 15 % of a core, 4 about 5 % and 3 about 3 %.
+ */
+export const stepsPerSecond = (card: boolean) => (card ? 6 : 4);
 
 /** One beat as [when 0..1, height]: 0 is the baseline, 1 the top of the R spike. P wave, QRS, T wave. */
 export const BEAT: ReadonlyArray<readonly [number, number]> = [
@@ -143,9 +146,12 @@ export function heartTrace(host: HTMLElement) {
       if (!cover) return 1;
       const rate = beatRate(bpm);
       // Never a leap after a stall: at most a quarter of a second.
-      pos = (pos + Math.min(0.25, seconds) * rate) % beats;
+      const passed = Math.min(0.25, seconds);
+      pos = (pos + passed * rate) % beats;
       draw();
-      return pulseScale(((pos - R_AT + 1) % 1) / rate);
+      // Few steps a second would often miss the spike: the step that passed it always shows the beat.
+      const since = ((pos - R_AT + 1) % 1) / rate;
+      return since < passed ? pulseScale(0) : pulseScale(since);
     },
   };
 }

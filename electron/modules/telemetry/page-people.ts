@@ -1,12 +1,14 @@
 /**
- * Other players on the Telemetry page: the org live boards the server already lets this user read
- * (GET /telemetry/board/org/:tag, verified members only). Read-only, nothing new is asked of the server.
+ * Other players on the Telemetry page: the live boards the server already lets this user read
+ * (GET /telemetry/board/org/:tag, verified members only; GET /telemetry/board/party for your own party, whose
+ * members have `org: ''` and the id that board gives them, never an account id). Read-only.
  *
  * Boards are polled only for the player being watched; the "who can I open" list behind the feed's names
  * is refreshed on demand and cached. Pure: fetch and auth are injected.
  */
 import type { PageEvent, PersonFrame, TelemetryPerson } from '../../../shared/telemetry/page-types';
 import { shipNames, type Live } from '../../../shared/telemetry/live-model';
+import { PARTY_BOARD } from './page-party-board';
 
 type Board = { players?: Live[]; timeline?: Array<PageEvent & { userId: string }> };
 
@@ -75,8 +77,11 @@ export class TelemetryPeople {
     const poll = async () => {
       const r = await this.#board(person.org);
       if (w.stopped) return;
+      // 403 on the party board: you are in no party now, so they are gone like anybody who left
+      const left = !person.org && !r.ok && r.status === 403;
       let wait = POLL_MS;
       if (!this.#d.isSignedIn()) send({ ok: false, reason: 'signed-out', person });
+      else if (left) send({ ok: false, reason: 'not-live', person });
       else if (!r.ok) {
         if (r.status === 429) wait = BACKOFF_MS;
         else send({ ok: false, reason: r.status === 403 ? 'no-access' : r.status === 401 ? 'signed-out' : r.status ? 'server-error' : 'offline', ...(r.status ? { status: r.status } : {}), person });
@@ -114,7 +119,7 @@ export class TelemetryPeople {
 
   /** `status` 0 = no answer at all. */
   async #board(tag: string): Promise<{ ok: true; body: Board } | { ok: false; status: number }> {
-    const r = await this.#d.get(`/telemetry/board/org/${encodeURIComponent(tag)}`);
+    const r = await this.#d.get(tag ? `/telemetry/board/org/${encodeURIComponent(tag)}` : PARTY_BOARD);
     return r?.status === 200 && r.body ? { ok: true, body: r.body } : { ok: false, status: r?.status ?? 0 };
   }
 }
