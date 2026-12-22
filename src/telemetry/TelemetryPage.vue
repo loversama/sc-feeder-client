@@ -13,6 +13,7 @@ import { isPortrait, pageScale, type SizeClass } from './layout/grid';
 import { placeText } from './widgets/local-format';
 import { kitKnown } from './widgets/gear-format';
 import { footLayout } from './layout/on-foot';
+import CrewOpen from './parts/CrewOpen.vue';
 import WidgetGrid from './parts/WidgetGrid.vue';
 import StandbyPanel from './parts/StandbyPanel.vue';
 import DownBanner from './parts/DownBanner.vue';
@@ -28,9 +29,10 @@ watch(() => props.openPlayer, (p) => openPerson(p), { immediate: true });
 const PIN = props.standalone ? 'telemetry.view.window' : 'telemetry.view';
 const saved = localStorage.getItem(PIN);
 const pinned = ref<ViewId | 'auto'>(saved && saved in VIEWS ? (saved as ViewId) : 'auto');
-const roster = (v: ViewId | 'auto') => v === 'org' || v === 'party';
+/** Org, Party, Cams: pages about everybody, which one opened person replaces until Back. */
+const roster = (v: ViewId | 'auto') => v !== 'auto' && PEOPLE_VIEWS.has(v);
 const pin = (v: ViewId | 'auto') => {
-  // The Org or Party tab again, with someone opened from it: back to the list.
+  // The Org, Party or Cams tab again, with someone opened: back to it.
   if (person.value && roster(v)) openPerson(null);
   pinned.value = v;
   localStorage.setItem(PIN, v);
@@ -47,8 +49,10 @@ watch([wanted, state], ([v, s]) => {
     auto.value = v;
   } else settle = setTimeout(() => (auto.value = v), 600);
 });
-// Someone opened from the Org list shows the instruments that fit them; the tab stays, and brings the list back.
+// Someone opened while such a tab is pinned shows the instruments that fit them; the tab stays, and Back returns to it.
 const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && (roster(pinned.value) || t.followPerson.value)) ? auto.value : pinned.value));
+// another page leaves the full view
+watch(view, () => (t.opened.value = null));
 // Your own On foot page, once the log has named your gear.
 const footKit = computed(() => view.value === 'foot' && own.value && kitKnown(t.kit.value));
 // It also stands without telemetry, while the game is on: the log is enough for the gear.
@@ -176,7 +180,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
     <div class="mid">
       <nav class="rail" role="tablist" aria-label="Views">
-        <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="pinned === b.key" :class="{ on: pinned === b.key, now: pinned === 'auto' && b.key === view && state === 'live' }" :title="b.key === 'auto' && !own ? 'Follows what they are doing' : b.hint" @click="pin(b.key)">
+        <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="pinned === b.key" :class="{ on: pinned === b.key, now: pinned === 'auto' && b.key === view && state === 'live' }" :title="b.key === 'auto' && !own ? 'Follows what they are doing' : b.hint" @click="(t.opened.value = null), pin(b.key)">
           <svg class="tl-ic" viewBox="0 0 24 24"><path :d="IC[b.icon]" /></svg><span>{{ b.label }}</span>
         </button>
       </nav>
@@ -184,7 +188,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
         <!-- Org, party and body cams are about other players: they show without your own game running. -->
         <template v-if="state === 'live' || PEOPLE_VIEWS.has(view) || footFromLog">
           <DownBanner v-if="state === 'live' && row.condition !== 'ok'" />
-          <WidgetGrid :layout="layout" :empty="empty" />
+          <CrewOpen v-if="t.opened.value" />
+          <WidgetGrid v-else :layout="layout" :empty="empty" />
         </template>
         <StandbyPanel v-else />
       </main>
@@ -253,6 +258,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
 @container page (max-width: 1099px) { .cell.opt { display: none; } }
 @container page (max-width: 820px) { .cells { display: none; } }
+/* the smallest window: the signal is its dot, so that Back and the person button leave the title its room */
+@container page (max-width: 520px) { .link { font-size: 0; gap: 0; padding: 0 11px; } }
 /* Tall window: width is what is scarce, so the views run along the top. */
 .portrait .mid { flex-direction: column; }
 .portrait .rail { width: auto; flex-direction: row; padding: 3px; }

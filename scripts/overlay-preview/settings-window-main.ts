@@ -2,6 +2,7 @@
  * Browser preview of the whole Settings window with a fake IPC bridge, so every category can be
  * screenshotted and tested without the main process. Not shipped.
  *   ?gameparty=on|off   a server with the in-game party switch (absent: an older server)
+ *   ?sharingorgs=0|3
  *   ?guest=1   signed out      ?show=sharing&highlight=location   as another window asking (settings:show)      ?bodycam=1   body-cam on, shared with an org, live view allowed
  * The bridge records every call in window.__calls; saves merge like the real IPC.
  */
@@ -82,7 +83,9 @@ const invokeFixtures: Record<string, unknown> = {
 
 const sharing = {
   ...(q.get('gameparty') ? { gameParty: q.get('gameparty') === 'on' } : {}),
-  availableOrgs: ['VOID', 'WING'],
+  // ?sharingorgs=0|3 : only the party, or three orgs, one with a long tag
+  availableOrgs: q.get('sharingorgs') === '0' ? [] : q.get('sharingorgs') === '3' ? ['VOID', 'WING', 'EXTRAORDINARILY'] : ['VOID', 'WING'],
+  gear: { orgs: [], party: true },
   telemetry: { orgs: ['VOID'], party: true, all: false },
   location: { orgs: ['VOID'], party: false },
   contracts: { orgs: [], party: false },

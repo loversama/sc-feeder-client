@@ -33,7 +33,8 @@ const renderer = createRenderer<N, N>({
   },
   parentNode: (n) => n.up,
   nextSibling: (n) => n.up?.kids[n.up.kids.indexOf(n) + 1] ?? null,
-  patchProp: () => {},
+  // clicks are all a test needs of the properties
+  patchProp: (el, key, _was, value) => void (key === 'onClick' && (el.onClick = value)),
   querySelector: () => g.document.body,
   insertStaticContent: (html, parent, anchor) => {
     const n = node('#static', html.replace(/<[^>]*>/g, ' '));
@@ -63,6 +64,7 @@ const g = globalThis as any;
 g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
 g.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, body: node('body'), querySelector: () => null };
 g.ResizeObserver = class { observe() {} disconnect() {} };
+g.IntersectionObserver = class { observe() {} disconnect() {} };
 g.Image = class { src = ''; decode = async () => {}; };
 g.requestAnimationFrame = () => 0;
 g.cancelAnimationFrame = () => {};
@@ -82,6 +84,7 @@ g.window = {
   ),
 };
 
+const { sharedSnapshot } = await import('../telemetry/shared-frame');
 const { default: TelemetryPage } = await import('../../src/telemetry/TelemetryPage.vue');
 const person = { userId: 'them', username: 'Test_Ava', org: 'TESTORG', ship: '', receivedAt: at };
 const ship = { state: { class_name: 'AEGS_Gladius', name: 'AEGS_Gladius', health: 0.9, shields: { level: 1, faces: [1] } } };
@@ -95,7 +98,7 @@ const settle = async () => {
   await nextTick();
 };
 
-async function page(view: string, open: boolean, answer?: unknown): Promise<string> {
+async function mount(view: string, open: boolean, answer?: unknown) {
   store.clear();
   store.set('telemetry.view', view);
   const root = node('root');
@@ -106,14 +109,18 @@ async function page(view: string, open: boolean, answer?: unknown): Promise<stri
   await settle();
   if (answer) onPerson(answer);
   await settle();
-  const text = textOf(root);
-  app.unmount();
-  assert.deepEqual(warned, []);
+  return { root, done: () => (app.unmount(), assert.deepEqual(warned, [])) };
+}
+async function page(view: string, open: boolean, answer?: unknown): Promise<string> {
+  const p = await mount(view, open, answer);
+  const text = textOf(p.root);
+  p.done();
   return text;
 }
+const find = (n: N, ok: (n: N) => boolean): N | undefined => (ok(n) ? n : n.kids.map((k) => find(k, ok)).find(Boolean));
 
 const YOU = /\b(you|your|yours|you're)\b/i;
-const VIEWS = ['auto', 'pilot', 'crew', 'foot', 'minimal', 'log'];
+const VIEWS = ['auto', 'pilot', 'crew', 'foot', 'minimal', 'log', 'org', 'party', 'cams'];
 const STATES: Record<string, unknown> = {
   'in a ship': frame(ship),
   'on foot': frame(),
@@ -143,4 +150,39 @@ test('the checks above see the page: your own has your words and your things', a
   const flying = await page('pilot', true, frame());
   assert.match(flying, /No flight data right now\./);
   assert.match(flying, /Their events run along here\./);
+});
+
+test('a person picked with a tab about everybody pinned is shown, and Back returns to the tab', async () => {
+  for (const [view, mark] of [['org', 'roster-org'], ['party', 'roster-party'], ['cams', 'Body cams']]) {
+    const p = await mount(view, true, frame(ship));
+    // unmounted even when a check fails: the page's timers would keep the test process alive
+    try {
+      assert.match(textOf(p.root), /Their events run along here\./, view);
+      assert.ok(!textOf(p.root).includes(mark), view);
+      (find(p.root, (n) => n.tag === 'button' && textOf(n).trim() === 'Back')!.onClick as () => void)();
+      await settle();
+      const back = textOf(p.root);
+      assert.ok(!back.includes('Test_Ava'), view);
+      // the wall is the page again: none of the instruments
+      assert.doesNotMatch(back, /Vitals|Flight/, view);
+    } finally {
+      p.done();
+    }
+  }
+});
+
+test('numbers from somebody else\'s row are never shown with all their decimals', async () => {
+  // the recorded session, with the tail a float has on the wire on everything that is not a whole number
+  const long = (x: any): any =>
+    typeof x === 'number' ? (Number.isInteger(x) ? x : x + 0.000207946777344) : Array.isArray(x) ? x.map(long) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([k, v]) => [k, long(v)])) : x;
+  const snapshot = long(sharedSnapshot());
+  snapshot.actor.vitals.heart_rate = 62.552207946777344;
+  const answer = { ok: true, person, live: { userId: 'them', username: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: new Date().toISOString(), snapshot }, events: [] };
+  const seen: string[] = [];
+  for (const view of VIEWS) {
+    const text = await page(view, true, answer);
+    assert.doesNotMatch(text, /\d\.\d{3,}/, view);
+    seen.push(text);
+  }
+  assert.match(seen.join(' '), /63 bpm/);
 });

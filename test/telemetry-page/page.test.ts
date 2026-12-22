@@ -11,7 +11,7 @@ import { crewRoleText } from '../../shared/telemetry/crew-role';
 import { flatten } from '../../electron/modules/telemetry/telemetry-state';
 import { bubblePaths, bubbleShip, quadrantPaths, quadrantShip, QUADRANT_ORDER_VERIFIED } from './fixtures/shield-faces';
 import { topViewUrl } from '../../shared/overlay/overlay-format';
-import { pageScale, parseLayout, rowCount, rowHeight, shrinkEmpty, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
+import { pageScale, parseLayout, rowCount, rowHeight, rowRules, shrinkEmpty, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
 import { autoView, builtInLayout, LEGEND, VIEW_IDS } from '../../src/telemetry/layout/views';
 import type { PersonFrame, TelemetryPageFrame } from '../../shared/telemetry/page-types';
 
@@ -265,7 +265,19 @@ test('ground vehicles: no vehicle section, so the seat name tells which one', as
   const seated = (seat: string, vehicle?: any) => buildRow({ userId: 'me', clientId: '', snapshot: { actor: { state: { locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', seat_name: seat } }, ...(vehicle ? { vehicle } : {}) }, capturedAt: '', receivedAt: new Date().toISOString() }, { now: Date.now(), events: [] });
   const r = seated('TMBL_Nova_SCItem_Seat_CoDriver_700000000001');
   assert.deepEqual(r.vehicle, { name: 'Nova', maker: 'Tumbril Land Systems' });
-  assert.equal(r.seat, 'Co Driver');
+  assert.equal(r.seat, 'Co-driver');
   assert.equal(seatName('ANVL_Pisces_SCItem_Seat_Pilot_700000000005', 'ANVL_Pisces_C8X'), 'Pilot', 'ship seats lose the SCItem code too');
   assert.equal(seated('TMBL_Nova_SCItem_Seat_CoDriver_700000000001', { state: { class_name: 'TMBL_Nova' } }).vehicle, null, 'a real vehicle section wins');
+});
+
+test('Org, Party and Cams are never taller than the page: their one line of text stays on screen', () => {
+  for (const view of ['org', 'party', 'cams'] as const)
+    for (const size of SIZE_ORDER)
+      for (const height of [180, 320, 480, 800]) {
+        const items = builtInLayout(view, size);
+        const rows = rowCount(items);
+        const { gap, minRow } = rowRules(items.length, 8, SIZES[size].minRow);
+        const row = rowHeight(rows, height, gap, minRow);
+        assert.ok(rows * row + (rows - 1) * gap <= height + 0.01, `${view} ${size} ${height}`);
+      }
 });
