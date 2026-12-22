@@ -9,7 +9,8 @@ import { resolveOverlay, type OverlayLayout, type OverlayRoster } from '../../sh
 import { healthTone, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } from '../../shared/overlay/overlay-format';
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
 import { pickedSource, SOURCE_PICKED_KEY, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
-import { isGameParty, overlaySource } from '../../shared/party-default';
+import { partySnapshot, SNAPSHOT_MAX_LINES } from '../../shared/party-snapshot';
+import { declinedText, declinePatch, isGameParty, overlaySource, seenClock } from '../../shared/party-default';
 import { PartyOverlayFeed, type FeedLink, type PartyOverlayState } from '../../electron/modules/overlay/party-overlay-feed';
 import { EMPTY_ORG_GRACE_MS, fitPlans, isCollapsed, mergeSections, overlayCard, planFit, selectedOrgTags, toggleOrg, visibleSections, WAITING_CARD_MS, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
@@ -238,6 +239,55 @@ test('overlay source: the party while in one, else the org, unless the player pi
   assert.equal(isGameParty({ source: 'game' }), true);
   assert.equal(isGameParty({ source: 'code' }), false);
   assert.equal(isGameParty(null), false);
+});
+
+test('party line: seen after 5 s of visible time in total', () => {
+  let t = 0;
+  const clock = seenClock(() => t);
+  clock.set(true);
+  t = 3000;
+  clock.set(false);
+  t = 60_000;
+  assert.equal(clock.left(), 2000, 'hidden time does not count');
+  clock.set(true);
+  t = 62_000;
+  assert.equal(clock.left(), 0);
+});
+
+test("party line: Don't share touches the party's location, missions and status only", () => {
+  const side = (orgs: string[], party: boolean) => ({ orgs, party });
+  const sharing = { telemetry: { orgs: ['ORGA'], party: true, all: false }, location: side(['ORGA'], true), contracts: side([], true), status: side(['ORGB'], true), spending: side([], false) };
+  assert.deepEqual(declinePatch(sharing), { location: side(['ORGA'], false), contracts: side([], false), status: side(['ORGB'], false) });
+  assert.match(declinedText(sharing), /still sees your ship/);
+  assert.match(declinedText({ telemetry: { party: false, all: true } }), /still sees your ship/);
+  assert.equal(declinedText({ telemetry: { party: false, all: false } }), 'Sharing is off.');
+});
+
+test('party snapshot: only the party lines, multi-line notifications whole, oldest first', () => {
+  const s = partySnapshot();
+  const login = '<t> [Notice] <AccountLoginCharacterStatus_Character> Character: name Test_Me';
+  const social = '<t> [Notice] <SubscribeToPlayerSocial> Subscribing to player 111 social topics';
+  const marker = '<t> [Notice] <CPartyMarkerComponent RWES> Streamed in party marker id 5. TrackedEntityId: 222';
+  const invite = ['<t> [Notice] <SHUDEvent_OnNotification> Added notification "Test_Ava', '<t> Party Invite Received: Accept Invitation?: " [4] to queue.'];
+  const other = ['<t> [Notice] <SHUDEvent_OnNotification> Added notification "Fined 500 UEC: " [5] to queue.', '<t> [Notice] <Actor Death> CActor::Kill: Test_Me', '<t> chat: party at my place'];
+  for (const l of [login, ...other, social, ...invite, marker]) s.line(l);
+  assert.deepEqual(s.result(), [login, social, ...invite, marker]);
+});
+
+test('party snapshot: over the limits, the login and own-id lines stay with the newest of the rest', () => {
+  const s = partySnapshot();
+  const login = '<AccountLoginCharacterStatus_Character> Test_Me';
+  s.line(login);
+  for (let i = 0; i < 9000; i++) s.line(`<CPartyMarkerComponent RWES> ${i}`);
+  const lines = s.result();
+  assert.equal(lines.length, SNAPSHOT_MAX_LINES);
+  assert.equal(lines[0], login);
+  assert.equal(lines.at(-1), '<CPartyMarkerComponent RWES> 8999');
+  const big = partySnapshot();
+  for (let i = 0; i < 3000; i++) big.line(`<CPartyMarkerComponent RWES> ${i} ${'x'.repeat(2000)}`);
+  const out = big.result();
+  assert.ok(Buffer.byteLength(JSON.stringify({ lines: out })) < 800_000);
+  assert.ok(out.every((l) => l.length <= 1000) && out.at(-1)!.includes(' 2999 '));
 });
 
 test('feed: overlay_revoked shows no access', async () => {

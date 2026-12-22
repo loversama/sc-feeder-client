@@ -5,11 +5,12 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron';
 import * as logger from './logger';
 import { isInGameParty, setInGameParty } from './party-state';
+import { sendPartySnapshot } from './party-snapshot';
 import { getAuthStatus } from './auth-manager';
 import { getServerLink } from './server-connection';
 import { getSharing, seePartyNotice, setSharing } from './sharing';
 import { createSettingsWindow, getMainWindow, getSettingsWindow } from './window-manager';
-import { isGameParty } from '../../shared/party-default';
+import { declinedText, declinePatch, isGameParty } from '../../shared/party-default';
 
 const MODULE_NAME = 'PartyWatch';
 
@@ -65,6 +66,8 @@ export function initPartyWatch(changed: () => void): void {
   onChange = changed;
   const link = getServerLink();
   link.on('authenticated', check);
+  // A moment later: the log watcher has picked the active channel's Game.log by then.
+  link.on('authenticated', () => void setTimeout(() => void sendPartySnapshot(), 3000));
   link.on('unauthenticated', () => setParty(false));
   link.onServer('overlay_party_available', check);
   // The room's own news: gone, or another party.
@@ -77,16 +80,15 @@ export function initPartyWatch(changed: () => void): void {
     if (!r.ok) logger.warn(MODULE_NAME, `The party line was shown but the server was not told (${r.reason})`);
     return r.ok;
   });
-  /** "Don't share": saved as the player's own choice, so the default never starts (or ends again). */
+  /** "Don't share": saved as the player's own choice. Answers with what to say, or null when it was not saved. */
   ipcMain.handle('party-notice:decline', async (e) => {
-    if (!fromMainWindow(e)) return false;
+    if (!fromMainWindow(e)) return null;
     const now = await getSharing();
-    if (!now.ok) return false;
-    const off = (side: { orgs: string[] }) => ({ orgs: side.orgs, party: false });
-    const { telemetry, location, contracts, status } = now.sharing;
-    const r = await setSharing({ telemetry: off(telemetry), location: off(location), contracts: off(contracts), status: off(status) });
-    if (r.ok) due = false;
-    return r.ok;
+    if (!now.ok) return null;
+    const r = await setSharing(declinePatch(now.sharing));
+    if (!r.ok) return null;
+    due = false;
+    return declinedText(r.sharing);
   });
   ipcMain.handle('party-notice:close', (e, open: unknown) => {
     if (!fromMainWindow(e)) return false;
