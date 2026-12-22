@@ -55,6 +55,8 @@ onBeforeUnmount(() => {
 .b { display: flex; align-items: center; gap: 8px; padding: 0 12px !important; border-left: 1px solid var(--tl-line-soft) !important; font-size: 12.5px !important; font-weight: 600 !important; max-width: 190px; }
 .b:hover { background: var(--tl-raise) !important; }
 .b span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* the smallest window: the icon alone (the header already names an opened person) */
+@container page (max-width: 520px) { .b span { display: none; } }
 .b i { width: 6px; height: 6px; border-right: 1.5px solid; border-bottom: 1.5px solid; transform: rotate(45deg) translate(-1px, -1px); }
 .b i.open { transform: rotate(225deg); }
 .pm-list { position: fixed; z-index: 60; min-width: 240px; max-width: calc(100vw - 16px); max-height: 60vh; overflow-y: auto; padding: 4px; background: var(--tl-raise); border: 1px solid var(--tl-line); box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5); }
