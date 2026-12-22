@@ -1,0 +1,84 @@
+/**
+ * The Warning lights and Power panels: what each rectangle and cell says. Pure.
+ * Every place is fixed, so a light or a system is always where it was. What the game does not send reads "—",
+ * never "OK" or "Off".
+ */
+import { ANNUNCIATORS, ANN_TITLE, IC, titleCase, type Lamp, type Ship } from './live-model';
+import type { Problem } from './situation';
+
+const ICON = {
+  snow: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5',
+  jump: 'M5 6l6 6-6 6M13 6l6 6-6 6',
+  thruster: 'M8 3.5h8l-1 5H9zM7 13l2-4.5h6L17 13zM9 16v3M12 16v4.5M15 16v3',
+  prox: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6zM12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4',
+  burst: 'M12 3l2 5.5 5-2.5-2.5 5 4.5 2.5-5.5 1 .5 5.5-4-4-4 4 .5-5.5-5.5-1L7.500 11 5 6l5 2.500z',
+  missile: 'M13 5c3-2 7-2 7-2s0 4-2 7l-6 6-5-5zM7 11H4l3-4h4M13 16v4l4-3v-4M5.500 16 3 21l5-2.500',
+  emit: 'M12 12v9M12 11v.5M8.5 8a5 5 0 0 1 7 0M5.500 5a9 9 0 0 1 13 0',
+  gravity: 'M12 3v14M6 12l6 6 6-6M4 21h16',
+  gear: 'M12 3v8M8 11h8M12 11l-4 7M12 11l4 7M5 20h5M14 20h5',
+  bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z',
+  door: 'M6.500 21V3h11v18M3.500 21h17M14 12h.5',
+};
+
+export type LampRow = { key: string; short: string; name: string; icon: string; level: Lamp['level']; word: string; blink: boolean };
+const LAMP_ICON: Record<string, string> = {
+  pwr: IC.bolt, wpn: IC.target, thr: ICON.thruster, shld: IC.shield, cool: ICON.snow, qdrv: ICON.jump,
+  radr: IC.radar, prox: ICON.prox, hit: ICON.burst, misl: ICON.missile,
+};
+const WORD: Record<LampRow['level'], string> = { off: 'Off', nominal: 'OK', warn: 'Caution', bad: 'Warning', unknown: '—' };
+
+/** Always ten, in the cockpit's order. */
+export function lampRows(ship: Pick<Ship, 'lamps' | 'hasLamps'> | null): LampRow[] {
+  return ANNUNCIATORS.map((key) => {
+    const lamp = ship?.hasLamps ? ship.lamps.find((l) => l.key === key) : undefined;
+    const level = lamp?.level ?? 'unknown';
+    return { key, short: key.toUpperCase(), name: ANN_TITLE[key], icon: LAMP_ICON[key], level, word: WORD[level], blink: !!lamp?.blink };
+  });
+}
+
+export type Headline = { text: string; level: 'ok' | 'warn' | 'bad' };
+/** The most urgent thing in a few words: what is so, never what to do about it. null = the game says nothing. */
+export function headline(rows: LampRow[], problems: Pick<Problem, 'title' | 'level'>[]): Headline | null {
+  for (const level of ['bad', 'warn'] as const) {
+    const problem = problems.find((p) => p.level === level);
+    if (problem) return { text: problem.title, level };
+    // a missile and hits speak before whatever else is lit
+    const lit = ['misl', 'hit'].map((k) => rows.find((r) => r.key === k && r.level === level)).find(Boolean) ?? rows.find((r) => r.level === level);
+    if (lit) return { text: lit.key === 'hit' ? 'Taking hits' : `${lit.name} ${level === 'bad' ? 'warning' : 'caution'}`, level };
+  }
+  return rows.some((r) => r.level !== 'unknown') ? { text: 'All clear', level: 'ok' } : null;
+}
+
+/** `on`: null = the game does not say. */
+export type SystemRow = { key: string; name: string; short: string; icon: string; on: boolean | null };
+const SYSTEMS: [key: string, name: string, short: string, icon: string][] = [
+  ['Power plant', 'Power plant', 'Plant', IC.bolt],
+  ['Engines', 'Engines', 'Engines', ICON.thruster],
+  ['Weapons', 'Weapons', 'Weapons', IC.target],
+  ['Shield gen', 'Shield generators', 'Shields', IC.shield],
+  ['Shield emit', 'Shield emitters', 'Emitters', ICON.emit],
+  ['Coolers', 'Coolers', 'Coolers', ICON.snow],
+  ['Life support', 'Life support', 'Life', IC.pulse],
+  ['Sensors', 'Sensors', 'Sensors', IC.radar],
+];
+/** The eight every ship has, then artificial gravity on the ships that send it. */
+export function systemRows(ship: Pick<Ship, 'power'> | null): SystemRow[] {
+  const sent = new Map((ship?.power ?? []).map((p) => [p.label, p.on]));
+  const list = sent.has('Gravity') ? [...SYSTEMS, ['Gravity', 'Gravity', 'Gravity', ICON.gravity] as (typeof SYSTEMS)[number]] : SYSTEMS;
+  return list.map(([key, name, short, icon]) => ({ key, name, short, icon, on: sent.get(key) ?? null }));
+}
+
+export type CabinRow = { key: 'gear' | 'lights' | 'doors'; name: string; icon: string; value: string };
+const GEAR: Record<string, string> = { deployed: 'Down', retracted: 'Up', deploying: 'Lowering', retracting: 'Raising' };
+/** Gear, lights and doors. */
+export function cabinRows(ship: Pick<Ship, 'gear' | 'chips' | 'lights'> | null): CabinRow[] {
+  const chips = ship?.chips ?? [];
+  const door = chips.find((c) => c.startsWith('Doors '))?.slice(6);
+  const lock = chips.find((c) => /locked$/i.test(c))?.toLowerCase();
+  const doors = [door === 'opened' ? 'open' : door, lock].filter(Boolean).join(', ');
+  return [
+    { key: 'gear', name: 'Gear', icon: ICON.gear, value: (ship && (GEAR[ship.gear] ?? titleCase(ship.gear))) || '—' },
+    { key: 'lights', name: 'Lights', icon: ICON.bulb, value: ship?.lights == null ? '—' : ship.lights ? 'On' : 'Off' },
+    { key: 'doors', name: 'Doors', icon: ICON.door, value: doors ? doors[0].toUpperCase() + doors.slice(1) : '—' },
+  ];
+}
