@@ -30,7 +30,7 @@ const source = computed<Source | Source[] | null>(() => {
   return tab.value ? { kind: 'org', tag: tab.value.slice(4) } : null;
 });
 const host = useAppWallHost(props.api);
-const { status, tiles, cams, trips, doing, detail, offered, live, show } = useCamsWall(source, provideWallClock(), host);
+const { status, tiles, cams, trips, doing, notes, detail, offered, live, show } = useCamsWall(source, provideWallClock(), host);
 
 const signedOut = ref(false);
 const offline = ref(false);
@@ -101,7 +101,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <CamsWall :tiles="tiles" :cams="cams" :trips="trips" :doing="doing" :detail="detail" :offered="offered" :live="live" :tabs="tabs" :tab="tab" :effect="effect" :self="selfText" :self-live="own?.live ?? false" @tab="choose" @live="live = $event" @show="show" @effect="keepEffect">
+  <CamsWall :tiles="tiles" :cams="cams" :trips="trips" :doing="doing" :notes="notes" :detail="detail" :offered="offered" :live="live" :tabs="tabs" :tab="tab" :effect="effect" :self="selfText" :self-live="own?.live ?? false" @tab="choose" @live="live = $event" @show="show" @effect="keepEffect">
     <p class="tl-empty">{{ empty }}</p>
   </CamsWall>
 </template>

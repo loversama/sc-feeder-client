@@ -8,7 +8,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import CamsPicture from './CamsPicture.vue';
 import CamsTrace from './CamsTrace.vue';
 import CamsPanel from './CamsPanel.vue';
-import TlRing from '../parts/TlRing.vue';
+import CamsBar from './CamsBar.vue';
 import ShipScope from '../parts/ShipScope.vue';
 import CamsLead from './CamsLead.vue';
 import type { Cam } from './rules/cams';
@@ -110,9 +110,9 @@ const blind = computed(() => {
       <div class="col c">
         <CamsPanel v-if="bpm || rings.length" class="vitals" title="Vitals" :tone="heart === 'bad' ? 'bad' : 'acc'">
           <div v-if="bpm" class="beat" :class="heart"><p><svg ref="icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ bpm }}</p><div class="trace"><CamsTrace :bpm="bpm" :icon="icon" large /></div></div>
-          <div class="rg"><TlRing v-for="[k, p, l] in rings" :key="k" :label="k" :pct="p" :tone="l === 'ok' ? 'acc' : l" /></div>
+          <div class="rg"><CamsBar v-for="[k, p, l] in rings" :key="k" :label="k" :pct="p" :level="l" /></div>
         </CamsPanel>
-        <CamsPanel v-if="spot || air.length" class="surr" title="Surroundings"><p v-if="spot" class="pl line"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p><div v-if="air.length" class="env"><span v-for="e in air" :key="e.label"><small>{{ e.label }}</small><b :class="e.level">{{ e.value }}</b></span></div></CamsPanel>
+        <CamsPanel v-if="spot || air.length" class="surr" title="Location"><p v-if="spot" class="pl line"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p><div v-if="air.length" class="env"><span v-for="e in air" :key="e.label"><small>{{ e.label }}</small><b :class="e.level">{{ e.value }}</b></span></div></CamsPanel>
         <CamsPanel v-if="feed.length" class="grow feed" title="Last events" flush><div v-for="e in feed" :key="e.key" class="ev" :class="e.severity"><b>{{ e.tag }}</b><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></div></CamsPanel>
       </div>
     </template>
@@ -138,7 +138,7 @@ small { color: var(--tl-dim); font-size: 12px; } .ok { color: var(--tl-acc-hi); 
 .col > .feed { min-height: 116px; } .is-foot .c { overflow-y: auto; scrollbar-width: thin; } .feed :deep(.void-panel-b) { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .crew { container-type: inline-size; } @container (max-width: 400px) { .mate { gap: 10px; } .hp + .hp, .pic + .who + .hr + .hp { display: none; } .mate .pic { width: 72px; } } .ev { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--tl-line-soft); line-height: 1.35; } .ev b { color: var(--tl-acc-hi); font-weight: 650; } .ev.warn b { color: var(--tl-warn); } .ev.alert b { color: var(--tl-bad); } .ev.warn { color: inherit; } .ev time { color: var(--tl-dim); }
 .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(ellipse 70% 50% at 50% 40%, color-mix(in srgb, var(--tl-acc) 20%, transparent), transparent); } .body img { flex: 1; min-height: 0; width: 100%; object-fit: contain; } ul { flex: none; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 3px 14px; } li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-text); padding-left: 8px; border-left: 2px solid var(--tl-faint); } .inj { grid-column: 1 / -1; border-color: var(--tl-warn); color: var(--tl-warn); font-weight: 700; font-size: 14px; } .inj b { margin-right: 8px; color: var(--tl-text); }
 .beat { --trace-bg: var(--tl-panel); display: flex; align-items: center; gap: 14px; height: 58px; } .beat p { margin: 0; flex: none; display: flex; align-items: center; gap: 8px; font-size: 38px; font-weight: 800; line-height: 1; color: color-mix(in srgb, var(--h) 72%, #fff); } .beat svg { width: 18px; fill: var(--h); } .beat.warn { --h: var(--tl-warn); } .beat.bad { --h: var(--tl-bad); } .trace { position: relative; flex: 1; min-width: 0; height: 100%; contain: strict; }
-.rg { --p-acc: var(--tl-acc-hi); color: var(--tl-text); display: grid; grid-template-columns: repeat(4, minmax(0, 68px)); justify-content: space-between; max-width: 460px; gap: 8px; margin-top: 10px; } .env { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px 14px; } .env small, .env b { display: block; line-height: 1.25; } .env b { font-size: 15px; }
+.rg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin-top: 10px; } .env { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px 14px; } .env small, .env b { display: block; line-height: 1.25; } .env b { font-size: 15px; }
 @media (min-width: 768px) and (max-width: 1440px) { .d :deep(.hatch) { display: none; } .ev { grid-template-columns: minmax(0, 1fr) auto; } .ev b { display: none; } .ev.warn span { color: var(--tl-warn); } .ev.alert span { color: var(--tl-bad); } }
 /*
  * One person or ship on the whole page. The wall's own box decides (never the window): wide, the camera stands whole at
