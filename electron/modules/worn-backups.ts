@@ -46,11 +46,14 @@ async function read(file: string): Promise<{ kit: Kit | null; player: string | n
   return { kit, player };
 }
 
+/** For `who`: signed in without a game name. The logs count if all that are read name one and the same player. */
+export const ONLY_PLAYER = Symbol('only player');
+
 /**
  * `who` = the signed-in account's game name: only its logs count. null = nobody ever signed in here, so the logs on
  * this PC are the player's own.
  */
-export async function wornFromBackups(logPath: string, who: string | null, nameOf: (cls: string) => string): Promise<{ kit: LiveKit; at: number } | null> {
+export async function wornFromBackups(logPath: string, who: string | null | typeof ONLY_PLAYER, nameOf: (cls: string) => string): Promise<{ kit: LiveKit; at: number } | null> {
   const dir = path.join(path.dirname(logPath), 'logbackups');
   const found: Array<{ file: string; at: number }> = [];
   for (const name of await fs.readdir(dir).catch(() => [] as string[])) {
@@ -60,10 +63,20 @@ export async function wornFromBackups(logPath: string, who: string | null, nameO
     const stat = await fs.stat(file).catch(() => null);
     if (stat) found.push({ file, at: stat.mtimeMs });
   }
+  const players = new Set<string>();
+  let worn: { kit: LiveKit; at: number } | null = null;
   for (const { file, at } of found.sort((a, b) => b.at - a.at).slice(0, LOGS)) {
     const log = await read(file).catch(() => null);
-    if (!log?.kit || (who && log.player?.toLowerCase() !== who.toLowerCase())) continue;
-    return { at: Math.round(at), kit: { ...kitView(log.kit, nameOf), injuries: {} } };
+    if (!log) continue;
+    const player = log.player?.toLowerCase();
+    if (player) players.add(player);
+    if (who === ONLY_PLAYER) {
+      if (players.size > 1) return null;
+    } else if (who !== null && player !== who.toLowerCase()) continue;
+    // without a name to compare, the log the gear comes from must still name its player
+    if (!log.kit || worn || (who === ONLY_PLAYER && !player)) continue;
+    worn = { at: Math.round(at), kit: { ...kitView(log.kit, nameOf), injuries: {} } };
+    if (who !== ONLY_PLAYER) break;
   }
-  return null;
+  return worn;
 }

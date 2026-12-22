@@ -29,7 +29,7 @@ import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
 import type { KillEvent } from '../../../shared/types';
 import { createPageApi } from './page-api';
 import { LastWornStore } from '../last-worn';
-import { wornFromBackups } from '../worn-backups';
+import { ONLY_PLAYER, wornFromBackups } from '../worn-backups';
 import { nameOfItem } from '../item-names';
 import { createGearModels, localGearModels, type GearModels } from '../gear-models';
 import { TelemetryPeople } from './page-people';
@@ -357,13 +357,13 @@ export function registerTelemetryPageIpc(): void {
   const searched = new Map<string | null, Promise<void>>();
   const searchBackups = async () => {
     const { userId } = getAuthStatus();
-    // signed in without a game name there is nothing to tell whose a log is
-    const who = userId ? getLoggedInUser()?.rsiHandle : null;
-    if (!kitStore.logPath || (userId && !who)) return;
+    // signed in without a game name, older logs count only when they all name one player
+    const who = userId ? (getLoggedInUser()?.rsiHandle || ONLY_PLAYER) : null;
+    if (!kitStore.logPath) return;
     let search = searched.get(userId);
     if (!search) {
-      search = wornFromBackups(kitStore.logPath, who ?? null, nameOfItem).then((found) => {
-        if (found && getAuthStatus().userId === userId) lastWorn().save(userId, found.kit, found.at, !!who);
+      search = wornFromBackups(kitStore.logPath, who, nameOfItem).then((found) => {
+        if (found && getAuthStatus().userId === userId) lastWorn().save(userId, found.kit, found.at, typeof who === 'string');
       });
       searched.set(userId, search);
     }
