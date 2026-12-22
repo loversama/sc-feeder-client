@@ -27,6 +27,12 @@ const list = computed(() => vitalList(props.row));
 
 <style scoped>
 .box { container: ov / inline-size; }
+/* nothing under it: the two lines take the room, one size larger */
+.fill :deep(.void-panel-b) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fill .box { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.fill .six { flex: 1; align-content: space-evenly; --vm-size: 16px; --vm-font: 16px; }
+.fill .temp { font-size: 12px; } .fill .temp b { font-size: 16px; } .fill .temp svg { width: 16px; height: 16px; }
+@container ov (max-width: 299px) { .temp span { display: none; } }
 .six { --vm-size: 13px; --vm-font: 12.5px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; }
 @container ov (min-width: 480px) { .six { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 .temp { min-width: 0; display: flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 700; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }
