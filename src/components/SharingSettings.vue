@@ -12,12 +12,12 @@ type Side = { orgs: string[]; party: boolean };
 type Sharing = Record<Kind, Side> & { gameParty?: boolean; availableOrgs: string[]; telemetry: Side & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean } };
 
 const COLUMNS: Array<{ id: Kind | 'bodycam'; label: string; hint: string }> = [
-  { id: 'telemetry', label: 'Live telemetry', hint: 'Health, ship and flight data while you play' },
+  { id: 'telemetry', label: 'Live telemetry', hint: 'Health, ship and flight data' },
   { id: 'bodycam', label: 'Body-cam', hint: 'Pictures of your game window' },
-  { id: 'location', label: 'Location and travel', hint: 'Where you are and your quantum trips, live on the star map. Exact, with distance left, where live telemetry is ticked too' },
-  { id: 'contracts', label: 'Contracts', hint: 'Contracts, objectives and rewards' },
-  { id: 'status', label: 'Ships and health', hint: 'Ship deliveries, medical beds, rescue calls' },
-  { id: 'spending', label: 'Spending', hint: 'What you buy, where and for how much' },
+  { id: 'location', label: 'Location and travel', hint: 'Where you are and your trips, on the star map' },
+  { id: 'contracts', label: 'Contracts', hint: 'Objectives and rewards' },
+  { id: 'status', label: 'Ships and health', hint: 'Deliveries, med beds, rescue calls' },
+  { id: 'spending', label: 'Spending', hint: 'What you buy and where' },
 ];
 const REASONS: Record<string, string> = {
   'signed-out': 'Sign in to choose what you share.',
