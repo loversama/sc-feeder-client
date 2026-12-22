@@ -32,7 +32,7 @@ for (const [version, text] of [['4.10', v410], ['5.0', v500]] as const) {
   };
 
   test(`${version}: the menu's suit and placeholder lines say nothing`, () => {
-    for (const name of ['menu', 'local']) assert.deepEqual(upTo(name), { slots: {}, helmetAt: 'head', lost: false, fullAt: null });
+    for (const name of ['menu', 'local']) assert.deepEqual(upTo(name), { slots: {}, helmetAt: 'head', handFrom: null, lost: false, fullAt: null });
   });
 
   test(`${version}: a full list fills every slot, a later line only its own`, () => {
@@ -52,8 +52,30 @@ for (const [version, text] of [['4.10', v410], ['5.0', v500]] as const) {
     const drawn = upTo('draw');
     assert.equal(drawn.slots.hand?.cls, 'test_rifle_ballistic_01');
     assert.equal(drawn.slots.primary1, null);
+    assert.equal(drawn.handFrom, 'primary1');
+    assert.equal(upTo('holster').handFrom, null);
     assert.equal(upTo('holster').slots.hand, null);
     assert.equal(upTo('holster').slots.primary1?.cls, 'test_rifle_ballistic_01');
+  });
+
+  test(`${version}: where the gun in hand came from`, () => {
+    const at = (s: number) => `<2031-03-04T11:00:${String(s).padStart(2, '0')}.000Z> [Notice]`;
+    const att = (s: number, cls: string, id: number, port: string) =>
+      `${at(s)} <AttachmentReceived> Player[Test_Pilot] Attachment[${cls}_${id}, ${cls}, ${id}] Status[persistent] Port[${port}] Elapsed[1.000000]`;
+    const reader = new KitReader();
+    const feed = (...lines: string[]) => { lines.forEach((l) => reader.line(l)); return reader.kit; };
+    feed(`${at(0)} Loading GameModeRecord='SC_Default'`, att(1, 'test_rifle_ballistic_01', 1, 'wep_stocked_2'));
+    assert.equal(feed(att(3, 'test_rifle_ballistic_01', 1, 'weapon_attach_hand_right')).handFrom, 'primary1');
+    assert.equal(feed(att(5, 'test_rifle_ballistic_01', 1, 'weapon_attach_hand_right')).handFrom, 'primary1', 'said twice');
+    // Another gun takes the empty place: it is no longer the drawn one's.
+    assert.equal(feed(att(7, 'test_smg_energy_01', 2, 'wep_stocked_2')).handFrom, null);
+    assert.equal(feed(att(9, 'test_pistol_energy_01', 3, 'weapon_attach_hand_right')).handFrom, null, 'picked straight up');
+    assert.equal(feed(att(11, 'test_smg_energy_01', 2, 'weapon_attach_hand_right')).handFrom, 'primary1');
+    const stored = feed(`${at(13)} <StoreItem> Request[1] store 'test_smg_energy_01_2' [2] by 'Test_Pilot' [1]`);
+    assert.deepEqual([stored.slots.hand, stored.handFrom], [null, null]);
+    feed(att(15, 'test_rifle_ballistic_01', 1, 'wep_stocked_3'), att(17, 'test_rifle_ballistic_01', 1, 'weapon_attach_hand_right'));
+    assert.equal(reader.kit.handFrom, 'primary2');
+    assert.equal(feed(att(20, 'body_01_noMagicPocket', 4, 'Body_ItemPort')).handFrom, null, 'a full list');
   });
 
   test(`${version}: food, drink, a MedPen or a tool in hand shows nothing in hand`, () => {

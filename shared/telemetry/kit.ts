@@ -22,6 +22,8 @@ export type Kit = {
   slots: Partial<Record<KitSlot, KitItem | null>>;
   /** Where the helmet in `slots.helmet` is. */
   helmetAt: 'head' | 'belt' | 'hand';
+  /** The place the gun in `slots.hand` was carried in, so it can be shown as out; null if it came from none. */
+  handFrom: KitSlot | null;
   /** The player died and no full list has arrived since. */
   lost: boolean;
   /** Log time of the last full list, null before the first. */
@@ -48,7 +50,7 @@ const GAME_MODE = /Loading GameModeRecord='([^']*)'/;
 const NEW_SESSION = /--system-trace-env-id='[a-z]+-sc-alpha-/;
 const LOGIN = /<AccountLoginCharacterStatus_Character>.*?\bgeid (\d+)\b/;
 
-const unknown = (): Kit => ({ slots: {}, helmetAt: 'head', lost: false, fullAt: null });
+const unknown = (): Kit => ({ slots: {}, helmetAt: 'head', handFrom: null, lost: false, fullAt: null });
 
 export class KitReader {
   kit: Kit = unknown();
@@ -61,7 +63,6 @@ export class KitReader {
   private ownListAt = -Infinity;
   private listAt = -Infinity;
   private inList = new Set<KitSlot>();
-  private listIsFull = false;
 
   /** Back to "not known": a new session, another character, another channel. */
   reset(): void {
@@ -99,15 +100,11 @@ export class KitReader {
     this.kit = unknown();
     this.listAt = -Infinity;
     this.inList.clear();
-    this.listIsFull = false;
   }
 
   private attach(time: string, cls: string, id: string, port: string): void {
     const at = Date.parse(time);
-    if (at - this.listAt > ONE_LIST_MS) {
-      this.inList.clear();
-      this.listIsFull = false;
-    }
+    if (at - this.listAt > ONE_LIST_MS) this.inList.clear();
     this.listAt = at;
     if (port === 'Body_ItemPort') this.bodies.add(id);
 
@@ -118,17 +115,23 @@ export class KitReader {
     else if (port === 'weapon_attach_hand_right') {
       // A gun is shown in hand. Anything else (food, drink, MedPen, tool, box) shows nothing, but it did
       // leave the place it was carried in.
+      const was = KIT_SLOTS.find((s) => this.kit.slots[s]?.id === id);
+      const from = was === 'hand' ? this.kit.handFrom : (was ?? null);
       this.drop(id);
       this.kit.slots.hand = null;
-      if (isGun(cls)) this.put('hand', cls, id);
+      this.kit.handFrom = null;
+      if (isGun(cls)) {
+        this.put('hand', cls, id);
+        this.kit.handFrom = from;
+      }
     } else if (PORTS[port]) this.put(PORTS[port], cls, id);
   }
 
   /** The list that names the body is the whole kit: whatever it did not name is empty. */
   private fullList(time: string): void {
-    this.listIsFull = true;
     for (const slot of KIT_SLOTS) if (!this.inList.has(slot)) this.kit.slots[slot] = null;
     if (!this.inList.has('helmet')) this.kit.helmetAt = 'head';
+    this.kit.handFrom = null;
     this.kit.lost = false;
     this.kit.fullAt = time;
   }
@@ -140,11 +143,13 @@ export class KitReader {
 
   private put(slot: KitSlot, cls: string, id: string): void {
     this.drop(id);
+    if (slot === this.kit.handFrom) this.kit.handFrom = null; // something else is carried there now
     this.kit.slots[slot] = { id, cls, lost: false };
     this.inList.add(slot);
   }
 
   private drop(id: string): void {
+    if (this.kit.slots.hand?.id === id) this.kit.handFrom = null;
     for (const slot of KIT_SLOTS) if (this.kit.slots[slot]?.id === id) this.kit.slots[slot] = null;
   }
 
