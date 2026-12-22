@@ -37,6 +37,13 @@ export const TIER_COLOURS: Record<InjuryTier, string> = { 1: shieldFaceColor(0),
 
 /** Hover text of a tier: the game counts them backwards, which nobody would guess. */
 export const TIER_NOTE = 'Tier 1 is the most serious';
+/** "Last worn 19:41", with the day when it was not today. */
+export function wornLabel(at: number, now: number): string {
+  const d = new Date(at);
+  const time = d.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const day = d.toDateString() === new Date(now).toDateString() ? '' : `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, `;
+  return `Last worn ${day}${time}`;
+}
 export type InjuryRow = { part: BodyPart; name: string; tier: InjuryTier; when: string };
 
 /** Worst first. Only what was reported: a part without a report is not listed, and nothing is called healthy. */
@@ -45,6 +52,8 @@ export function injuryRows(injuries: Injuries | undefined, now: number): InjuryR
     .sort(([, a], [, b]) => a.tier - b.tier)
     .map(([part, { tier, at }]) => {
       const min = Math.floor((now - Date.parse(at)) / 60_000);
-      return { part, name: PART_NAMES[part], tier, when: min >= 1 ? `Reported ${min} min ago` : 'Reported just now' };
+      // another player's injuries come without a time: none is made up
+      const when = !at ? '' : min >= 1 ? `Reported ${min} min ago` : 'Reported just now';
+      return { part, name: PART_NAMES[part], tier, when };
     });
 }

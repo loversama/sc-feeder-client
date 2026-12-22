@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** Search results over the content area: tabs, sections, keyboard selection. Draws what it is given. */
 import { computed, reactive } from 'vue';
-import { GROUPS, type Found, type Group } from './useSearch';
+import { allResultsPath, GROUPS, type Found, type Group } from './useSearch';
 
 const props = defineProps<{ found: Found; group: Group | 'all'; selected: string; status: 'searching' | 'done' | 'failed'; query: string }>();
 const emit = defineEmits<{ (e: 'group', g: Group | 'all'): void; (e: 'open', path: string): void; (e: 'retry'): void }>();
@@ -19,6 +19,9 @@ const initials = (s: string) => s.replace(/[^\p{L}\p{N} ]/gu, '').split(' ').fil
       <button v-for="g in GROUPS" :key="g.key" type="button" role="tab" :aria-selected="group === g.key" :class="{ on: group === g.key }" @click="emit('group', g.key)">{{ g.label }}<i v-if="found[g.key].length">{{ found[g.key].length }}</i></button>
     </div>
     <div class="body">
+      <button type="button" class="r allr" :class="{ sel: allResultsPath(query) === selected }" :data-path="allResultsPath(query)" @click="emit('open', allResultsPath(query))">
+        <span class="tx"><b>All results for “{{ query.trim() }}”</b><em>Ships, places, gear and contracts too</em></span>
+      </button>
       <div v-if="status === 'failed'" class="msg"><b>Search is not answering</b><p>It runs on VOIDLOG.GG, which could not be reached just now.</p><button type="button" class="go" @click="emit('retry')">Try again</button></div>
       <div v-else-if="status === 'searching' && !total" class="msg"><p>Searching…</p></div>
       <div v-else-if="!total" class="msg"><b>Nothing found for “{{ query }}”</b><p>Try part of a player, organization or event name.</p></div>
@@ -50,6 +53,7 @@ h2 { margin: 18px 0 6px; font-size: 13px; font-weight: 600; color: #8a8a96; }
 .r.sel { box-shadow: inset 2px 0 0 #8484fc; }
 .pic { flex: none; width: 34px; height: 34px; display: grid; place-items: center; overflow: hidden; background: #34345c; color: #d6d6ff; font-size: 12px; font-weight: 700; }
 .pic img { width: 100%; height: 100%; object-fit: cover; }
+.allr { max-width: 880px; margin-top: 4px; }
 .tx { min-width: 0; display: flex; flex-direction: column; }
 .tx b { font-size: 14px; font-weight: 600; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tx em { font-style: normal; font-size: 12.5px; color: #a1a1ae; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

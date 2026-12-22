@@ -53,17 +53,18 @@ watch([wanted, state], ([v, s]) => {
 const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && (roster(pinned.value) || t.followPerson.value)) ? auto.value : pinned.value));
 // another page leaves the full view
 watch(view, () => (t.opened.value = null));
-// Your own On foot page, once the log has named your gear.
-const footKit = computed(() => view.value === 'foot' && own.value && kitKnown(t.kit.value));
-// It also stands without telemetry, while the game is on: the log is enough for the gear.
-const footFromLog = computed(() => footKit.value && (state.value === 'off' || state.value === 'game-off'));
+// The On foot page with a figure: your own once the log has named your gear, another player's when they share theirs.
+const footKit = computed(() => view.value === 'foot' && kitKnown(t.kit.value));
+// Your own also stands without telemetry: the log is enough for the gear, and with the game closed it shows what you wore last.
+const footFromLog = computed(() => footKit.value && own.value && (state.value === 'off' || state.value === 'game-off' || t.wornAt.value !== null));
 const layout = computed(() => {
   if (!footKit.value) return (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
   const known = {
     vitals: state.value === 'live',
     location: state.value === 'live' && !!t.local.value?.where,
     contract: state.value === 'live' && !!t.local.value?.contract,
-    events: state.value === 'live' && ticker.value.length > 0,
+    // on another player's page their events stand under the vitals even before the first one: there is nothing else for that room
+    events: state.value === 'live' && (!own.value || ticker.value.length > 0),
     figure: !t.figureMissing.value,
     lastship: state.value === 'live' && !!t.local.value?.lastShip,
   };

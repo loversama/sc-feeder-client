@@ -5,10 +5,10 @@ import TlPanel from '../parts/TlPanel.vue';
 import FigureView from '../figure/FigureView.vue';
 import type { Zone } from '../figure/figure.js';
 import type { BodyPart } from '../../../shared/telemetry/injuries';
-import { injuryRows, TIER_COLOURS, TIER_NOTE } from './gear-format';
+import { injuryRows, TIER_COLOURS, TIER_NOTE, wornLabel } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { kit, now, body, setBody, realColours, figureMissing } = useTelemetry();
+const { kit, wornAt, now, body, setBody, realColours, figureMissing } = useTelemetry();
 const ZONE: Record<BodyPart, Zone> = { head: 'head', torso: 'torso', armL: 'leftArm', armR: 'rightArm', legL: 'leftLeg', legR: 'rightLeg' };
 
 const box = ref<HTMLElement>();
@@ -40,7 +40,7 @@ const labels = computed(() => {
 </script>
 
 <template>
-  <TlPanel title="Kit" flush>
+  <TlPanel title="Kit" :tag="wornAt ? wornLabel(wornAt, now) : ''" flush>
     <template #actions>
       <div class="sw" role="group" aria-label="Body">
         <button v-for="b in (['m', 'f'] as const)" :key="b" type="button" :class="{ on: body === b }" :aria-pressed="body === b" @click="setBody(b)">{{ b === 'm' ? 'Male' : 'Female' }}</button>
