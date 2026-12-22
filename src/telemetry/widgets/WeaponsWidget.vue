@@ -1,26 +1,36 @@
 <script setup lang="ts">
-/** Weapon groups and countermeasures. */
+/**
+ * One row per gun type (number, name, ready), then decoys and noise as plain numbers.
+ * Readable from 210 x 130 (names wrap, "Ready" is left to the mark); with states from 260 px wide.
+ */
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
+import { cmRows, gunRows } from '../../../shared/telemetry/systems';
 import { useTelemetry } from '../useTelemetry';
 
 const { ship } = useTelemetry();
-const STATE = { ready: ['on', 'Ready'], powered: ['armed', 'Powered'], off: ['off', 'No power'] } as const;
+const guns = computed(() => gunRows(ship.value));
+const cms = computed(() => cmRows(ship.value));
+const known = computed(() => !!(ship.value && (ship.value.weapons.length || ship.value.cms.length)));
 const tag = computed(() => (ship.value?.gimbalsLocked == null ? (ship.value?.preset ?? '') : ship.value.gimbalsLocked ? 'Gimbals locked' : 'Gimbals free'));
 </script>
 
 <template>
   <TlPanel title="Weapons" :tag="tag">
-    <div v-if="ship && (ship.weapons.length || ship.cms.length)" class="ww">
-      <div class="guns">
-        <div v-for="g in ship.weapons" :key="g.name + g.state" class="gun" :class="STATE[g.state][0]"><b class="tl-v">{{ g.count }}<small>×</small></b><span :title="g.name">{{ g.name }}</span><em>{{ STATE[g.state][1] }}</em></div>
-        <p v-if="!ship.weapons.length" class="tl-empty">No weapons reported yet.</p>
-      </div>
-      <div v-if="ship.cms.length" class="cms">
-        <div v-for="c in ship.cms" :key="c.label" class="cm">
-          <span class="tl-k">{{ c.label }}</span><b class="tl-v" :class="{ bad: c.amount === 0, warn: c.amount > 0 && c.amount <= 5 }">{{ c.amount || 'Empty' }}</b>
+    <div v-if="known" class="ww">
+      <ul class="guns">
+        <li v-for="g in guns" :key="g.name" :class="g.state">
+          <svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="g.icon" /></svg>
+          <b>{{ g.count }}×</b><span :title="g.name">{{ g.name }}</span><em>{{ g.text }}</em>
+        </li>
+        <li v-if="!guns.length" class="none-yet"><span>No guns reported.</span></li>
+      </ul>
+      <dl class="cms">
+        <div v-for="c in cms" :key="c.key" :class="c.level" :data-cm="c.key">
+          <svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="c.icon" /></svg>
+          <dt>{{ c.name }}</dt><dd>{{ c.value }}</dd>
         </div>
-      </div>
+      </dl>
     </div>
     <div v-else class="none"><p class="tl-empty">{{ ship ? 'This ship reports no weapons.' : 'Weapons and countermeasures show here in a ship.' }}</p></div>
   </TlPanel>
@@ -28,26 +38,33 @@ const tag = computed(() => (ship.value?.gimbalsLocked == null ? (ship.value?.pre
 
 <style scoped>
 .none { height: 100%; display: grid; }
-.ww { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
-.guns { min-height: 0; overflow-y: auto; display: grid; grid-auto-rows: minmax(30px, 1fr); gap: 6px; }
-.gun { --c: var(--tl-acc); container-type: size; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; max-height: 132px; padding: 0 12px; border-left: 3px solid var(--c); background: linear-gradient(90deg, color-mix(in srgb, var(--c) 13%, transparent), transparent 75%); }
-.gun.armed { background: none; border-left-style: dashed; }
-.gun.off { --c: var(--tl-faint); }
-.gun .tl-v { font-size: clamp(15px, 44cqh, 44px); line-height: 1; }
-.gun span { font-size: clamp(12.5px, 20cqh, 17px); font-weight: 600; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; }
-.gun em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--tl-acc-hi); }
-/* narrow tile: the solid bar already says it is ready */
-@container (max-width: 250px) { .gun em { display: none; } .gun span { font-size: 13px; line-height: 1.2; -webkit-line-clamp: 3; } }
-.gun.off em, .gun.off span { color: var(--tl-dim); }
-.cms { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; padding: 1px; }
-.cm { display: flex; flex-direction: column; padding: 4px 10px; box-shadow: 0 0 0 1px var(--tl-line-soft); }
-.cm .tl-v { font-size: clamp(16px, 14cqh, 34px); line-height: 1.1; }
-@container w (min-aspect-ratio: 5/2) {
-  .ww { grid-template-rows: minmax(0, 1fr); grid-template-columns: minmax(0, 1fr) auto; }
-  .cms { grid-auto-columns: 92px; }
-  .cm { justify-content: center; }
+.ww { height: 100%; display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+ul, dl, dd { margin: 0; padding: 0; list-style: none; }
+.guns { flex: 1; min-height: 0; overflow-y: auto; display: grid; grid-auto-rows: minmax(22px, 1fr); gap: 4px; }
+li { display: flex; align-items: center; gap: 8px; min-width: 0; min-height: 0; max-height: 56px; padding: 0 10px; border-left: 3px solid var(--tl-acc); background: color-mix(in srgb, var(--tl-acc) 9%, transparent); font-size: 12.5px; }
+li .tl-ic { width: 15px; height: 15px; color: var(--tl-acc-hi); }
+li b { font-size: 15px; color: var(--tl-strong); }
+li span { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+li em { font-style: normal; font-weight: 700; font-size: 11.5px; color: var(--tl-acc-hi); white-space: nowrap; }
+li.powered, li.part { background: transparent; border-left-style: dashed; }
+li.off { background: transparent; border-left-color: var(--tl-faint); }
+li.off span, li.off em, li.off .tl-ic { color: var(--tl-dim); }
+.none-yet { border-left-color: var(--tl-line); background: transparent; color: var(--tl-dim); }
+.cms { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; font-size: 12px; line-height: 1.2; }
+.cms div { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.cms .tl-ic { width: 14px; height: 14px; color: var(--tl-faint); }
+.cms dt { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-dim); }
+.cms dd { font-weight: 700; font-size: 15px; color: var(--tl-strong); white-space: nowrap; }
+.cms .warn dd { color: var(--tl-warn); }
+.cms .bad dd { color: var(--tl-bad); }
+
+@container w (min-height: 190px) { li { font-size: 14px; } .cms dd { font-size: 20px; } }
+/* narrow: the name needs the room; the solid mark says ready */
+@container w (max-width: 259px) {
+  li { gap: 5px; padding: 0 5px; }
+  li .tl-ic, li.ready em { display: none; }
+  li span { font-size: 11.5px; line-height: 1.15; white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; }
+  .cms { gap: 8px; }
+  .cms div { gap: 4px; }
 }
-/* Little width: the name needs it more than the two counters. */
-@container w (max-width: 420px) { .cms { grid-auto-columns: 62px; } .cm { padding-inline: 7px; } .gun { gap: 8px; padding: 0 6px 0 9px; } .gun .tl-v { font-size: clamp(15px, 34cqh, 26px); } }
-@container w (max-width: 420px) and (max-aspect-ratio: 5/2) { .cms { grid-auto-columns: minmax(0, 1fr); } }
 </style>
