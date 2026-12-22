@@ -50,10 +50,10 @@ watch([wanted, state], ([v, s]) => {
 });
 // Someone opened while such a tab is pinned shows the instruments that fit them; the tab stays, and Back returns to it.
 const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && (roster(pinned.value) || t.followPerson.value)) ? auto.value : pinned.value));
-// Your own On foot page, once the log has named your gear.
-const footKit = computed(() => view.value === 'foot' && own.value && kitKnown(t.kit.value));
-// It also stands without telemetry, while the game is on: the log is enough for the gear.
-const footFromLog = computed(() => footKit.value && (state.value === 'off' || state.value === 'game-off'));
+// The On foot page with a figure: your own once the log has named your gear, another player's when they share theirs.
+const footKit = computed(() => view.value === 'foot' && kitKnown(t.kit.value));
+// Your own also stands without telemetry: the log is enough for the gear, and with the game closed it shows what you wore last.
+const footFromLog = computed(() => footKit.value && own.value && (state.value === 'off' || state.value === 'game-off' || t.wornAt.value !== null));
 const layout = computed(() => {
   if (!footKit.value) return (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
   const known = {

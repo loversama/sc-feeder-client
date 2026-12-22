@@ -22,6 +22,7 @@ export class KitStore {
   private readonly hurt = new InjuryReader();
   private path = '';
   private offset = 0;
+  private written = 0;
   private head = Buffer.alloc(0);
   /** The start of a line whose end has not been written yet. */
   private rest = Buffer.alloc(0);
@@ -36,6 +37,11 @@ export class KitStore {
   constructor(private readonly nameOf: (cls: string) => string, private readonly pollMs = POLL_MS) {
     this.current = this.view();
     this.sent = JSON.stringify(this.current);
+  }
+
+  /** When the log was last written, as of the latest look; 0 = none. */
+  get seenAt(): number {
+    return this.written;
   }
 
   get kit(): LiveKit {
@@ -73,6 +79,7 @@ export class KitStore {
 
   private restart(): void {
     this.offset = 0;
+    this.written = 0;
     this.head = Buffer.alloc(0);
     this.rest = Buffer.alloc(0);
     this.reader.reset();
@@ -87,7 +94,9 @@ export class KitStore {
     let file: fs.FileHandle;
     let size: number;
     try {
-      size = (await fs.stat(path)).size;
+      const stat = await fs.stat(path);
+      size = stat.size;
+      if (!stale()) this.written = stat.mtimeMs;
       if (stale()) return;
       if (size === this.offset) return this.publish(); // an injury report may have run out
       file = await fs.open(path, 'r');
