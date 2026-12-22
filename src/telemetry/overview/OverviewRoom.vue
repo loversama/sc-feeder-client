@@ -131,7 +131,7 @@ watch(list, () => {
 const onScroll = () => restored && sessionStorage.setItem(SCROLL_KEY, String(scroller.value?.scrollTop ?? 0));
 onMounted(() => {
   leave = clock.look((t) => t - now.value > 4900 && (now.value = t));
-  if (props.kind === 'org') void askOrgs();
+  void askOrgs(); // also how the Party page learns that you are signed out
   if (scroller.value && typeof ResizeObserver === 'function') (sized = new ResizeObserver(([e]) => (width.value = e.contentRect.width))).observe(scroller.value);
   width.value = scroller.value?.clientWidth ?? 0;
 });
