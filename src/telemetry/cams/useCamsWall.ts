@@ -35,6 +35,16 @@ export type WallHost = {
   selfId: () => string | null;
 };
 
+/** Several orgs list the same member: the first list that names them counts. (Two of one name in one list stay two.) */
+export function onceEach(lists: MapPerson[][]): MapPerson[] {
+  const seen = new Set<string>();
+  return lists.flatMap((list) => {
+    const fresh = list.filter((p) => !seen.has(p.name.toLowerCase()));
+    for (const p of fresh) seen.add(p.name.toLowerCase());
+    return fresh;
+  });
+}
+
 /** `source` as a list: several orgs on one wall. */
 export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallClock, host: WallHost) {
   const socketRef = host.socket;
@@ -93,7 +103,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     const answers = await Promise.all(from.map((s) => host.json(`/starmap/people?${new URLSearchParams(s.kind === 'org' ? { scope: 'org', tag: s.tag } : { scope: 'party' })}`).catch(() => null)));
     if (hasBoard) return;
     const got = answers.filter(Boolean);
-    if (got.length) await putPlaces(got.flatMap((r) => r.people ?? []), got[0].generatedAt, mine);
+    if (got.length) await putPlaces(onceEach(got.map((r) => r.people ?? [])), got[0].generatedAt, mine);
     else if (mine === turn) places = null; // no map for this viewer: the wall works without it
   }
   async function askBoard(now: number) {
