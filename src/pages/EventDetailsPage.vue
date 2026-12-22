@@ -100,8 +100,6 @@ onMounted(async () => {
             </div>
           </dl>
         </section>
-
-        <p class="ed-id">Event {{ event.id }}</p>
       </article>
     </main>
   </div>
@@ -146,5 +144,4 @@ a:hover { text-decoration: underline; }
 .ed-facts div { padding: 10px 12px; background: var(--tl-panel); }
 dt { font-size: 11.5px; color: var(--tl-faint); }
 dd { margin: 2px 0 0; font-weight: 600; color: var(--tl-strong); overflow-wrap: anywhere; }
-.ed-id { font-size: 11px; color: var(--tl-faint); overflow-wrap: anywhere; }
 </style>
