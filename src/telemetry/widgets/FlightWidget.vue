@@ -11,7 +11,7 @@ import { assistName, flightCells, flightMode, heightText, modeTitle, speedText, 
 import { etaText, farText, tripText } from './local-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { ship, trend, local, now, situation } = useTelemetry();
+const { ship, trend, local, now, situation, own } = useTelemetry();
 const s = computed(() => (ship.value?.flight ? ship.value : null));
 const trip = computed(() => local.value?.trip ?? null);
 const quantum = computed(() => local.value?.quantum ?? null);
@@ -74,7 +74,7 @@ const plan = computed(() => mode.value === 'nav' && !!quantum.value && !!text.va
         <li v-for="a in s.ifcs" :key="a.label" :class="a.state" :title="`${a.label}: ${a.state === 'on' ? 'active' : a.state === 'armed' ? 'armed' : 'off'}`"><i /><span>{{ assistName(a.label) }}</span></li>
       </ul>
     </div>
-    <div v-else class="none"><p class="tl-empty">Speed, altitude and heading show here once you are at the controls of a ship.</p></div>
+    <div v-else class="none"><p class="tl-empty">{{ own ? 'Speed, altitude and heading show here once you are at the controls of a ship.' : 'No flight data right now.' }}</p></div>
   </TlPanel>
 </template>
 
