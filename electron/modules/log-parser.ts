@@ -8,6 +8,7 @@ import { resolveEntityName, getEntityName, isNpcEntity } from './definitionsServ
 import { KillEvent, PlayerDeath, GameEventType, EVENT_VISIBILITY_MAP, classifyMission } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 import { Sc50LogTracker } from './sc50-log-events';
+import { ownVehicle } from './telemetry/own-vehicle';
 import { medicalBedIsTheirs } from './medical-bed';
 import { nameOfItem } from './item-names';
 import { placeLabel, shopLabel } from '../../shared/place-label';
@@ -754,6 +755,7 @@ export async function parseLogContent(content: string, silentMode = false) {
     const win = getMainWindow(); // Get window reference once
 
     for (const line of lines) {
+        ownVehicle.noteLine(line); // the vehicle the player is in, for exact crew grouping (own-vehicle.ts)
         if (!line.trim()) continue; // Skip empty lines
 
         // Previous-line state for multi-line notifications (title line has no closing quote)

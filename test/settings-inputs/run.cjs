@@ -133,6 +133,20 @@ async function main() {
   // One scroll area: the page body never scrolls, only .s-main.
   check(await p.js(`document.scrollingElement.scrollHeight <= innerHeight && getComputedStyle(document.querySelector('.s-main')).overflowY === 'auto'`), 'window: one scroll area');
 
+  // A click on a switch saves what it now shows. These two once flipped twice and saved the old value.
+  for (const [cat, label, channel] of [['notifications', 'Show kill notifications', 'setNotificationSettings'], ['killfeed', 'Fetch profile data', 'setFetchProfileData']]) {
+    await p.js(`document.querySelector('[data-test=cat-${cat}]').click()`);
+    await sleep(400);
+    const sw = `[...document.querySelectorAll('.el-switch')].find((e) => e.querySelector('input').getAttribute('aria-label') === '${label}')`;
+    for (const want of [false, true]) {
+      await p.js(`${sw}.click()`);
+      await sleep(400);
+      const sent = (await p.calls()).filter((c) => c.channel === channel).map((c) => c.arg);
+      const shown = await p.js(`${sw}.classList.contains('is-checked')`);
+      check(sent.at(-1) === want && shown === want, `${label}: a click saves and shows ${want}`, { sent, shown });
+    }
+  }
+
   // 6. CSV path: typing stays in the field, Save sends what was typed.
   await p.js(`document.querySelector('[data-test=cat-data_api]').click()`);
   await sleep(400);

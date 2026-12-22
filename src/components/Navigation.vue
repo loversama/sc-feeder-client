@@ -278,12 +278,18 @@ const closeMenu = () => {
 </script>
 
 <template>
-  <nav class="nav-container bg-theme-bg-panel shadow relative">
+  <nav class="nav-container bg-theme-bg-panel shadow relative" @keydown.esc="closeMenu">
     <div class="nav-draggable cet-drag-region pl-2">
       <!-- Avatar Button -->
       <div 
         class="avatar-button"
+        role="button"
+        tabindex="0"
+        aria-haspopup="true"
+        :aria-expanded="isMenuOpen"
         @click="toggleMenu"
+        @keydown.enter.prevent="toggleMenu"
+        @keydown.space.prevent="toggleMenu"
       >
         <el-avatar
           :size="42"
@@ -348,7 +354,6 @@ const closeMenu = () => {
                     <el-icon :size="24"><User /></el-icon>
                     <span>Profile</span>
                   </div>
-                  <span class="menu-shortcut">Ctrl+P</span>
                 </button>
                 
                 <button 
@@ -359,7 +364,6 @@ const closeMenu = () => {
                     <el-icon :size="24"><Trophy /></el-icon>
                     <span>Leaderboard</span>
                   </div>
-                  <span class="menu-shortcut">Ctrl+L</span>
                 </button>
                 
                 <button 
@@ -370,7 +374,6 @@ const closeMenu = () => {
                     <el-icon :size="24"><MapLocation /></el-icon>
                     <span>Map</span>
                   </div>
-                  <span class="menu-shortcut">Ctrl+M</span>
                 </button>
                 
                 <button 
@@ -381,7 +384,6 @@ const closeMenu = () => {
                     <el-icon :size="24"><Calendar /></el-icon>
                     <span>Events</span>
                   </div>
-                  <span class="menu-shortcut">Ctrl+E</span>
                 </button>
                 
                 <button 
@@ -392,7 +394,6 @@ const closeMenu = () => {
                     <el-icon :size="24"><DataAnalysis /></el-icon>
                     <span>Stats</span>
                   </div>
-                  <span class="menu-shortcut">Ctrl+S</span>
                 </button>
               </div>
               
@@ -408,7 +409,8 @@ const closeMenu = () => {
                     <span>Sound Effects</span>
                   </div>
                   <el-switch
-                    v-model="soundEffectsEnabled"
+                    :model-value="soundEffectsEnabled"
+                    aria-label="Sound Effects"
                     :disabled="loadingSettings"
                     @click.stop
                     @change="toggleSoundEffects"
@@ -421,7 +423,8 @@ const closeMenu = () => {
                     <span>Notifications</span>
                   </div>
                   <el-switch
-                    v-model="notificationsEnabled"
+                    :model-value="notificationsEnabled"
+                    aria-label="Notifications"
                     :disabled="loadingSettings"
                     @click.stop
                     @change="toggleNotifications"
@@ -526,6 +529,11 @@ const closeMenu = () => {
   width: fit-content;
   max-width: 70%;
   position: relative;
+}
+
+.avatar-button:focus-visible {
+  outline: 2px solid rgb(99, 99, 247);
+  outline-offset: -2px;
 }
 
 .avatar-button::after {
@@ -783,18 +791,6 @@ const closeMenu = () => {
   display: flex;
   align-items: center;
   gap: 20px;
-}
-
-.menu-shortcut {
-  font-size: 13px;
-  color: #737373;
-  font-weight: 400;
-  letter-spacing: 0.02em;
-  transition: color 0.2s ease;
-}
-
-.menu-button:hover .menu-shortcut {
-  color: #999;
 }
 
 .menu-button:hover {
