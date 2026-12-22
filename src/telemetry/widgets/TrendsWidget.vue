@@ -19,7 +19,7 @@ const rows = computed(() => {
     { k: 'Hull', p: pick(2), v: pct(low(2)), n: 'lowest', tone: (low(2) ?? 100) < 30 ? ('bad' as const) : ('acc' as const), max: 100, min: 0 },
     { k: 'Shields', p: pick(3), v: pct(low(3)), n: 'lowest', tone: 'acc' as const, max: 100, min: 0 },
     { k: 'Health', p: pick(4), v: pct(low(4)), n: 'lowest', tone: (low(4) ?? 100) < 25 ? ('bad' as const) : ('acc' as const), max: 100, min: 0 },
-    { k: 'Heart rate', p: pick(5), v: top(5) === null ? '—' : `${top(5)} bpm`, n: 'peak', tone: 'acc' as const, max: 120, min: 40 },
+    { k: 'Heart rate', p: pick(5), v: top(5) === null ? '—' : `${fmt(top(5)!)} bpm`, n: 'peak', tone: 'acc' as const, max: 120, min: 40 },
   ];
   // On foot there is no ship to chart: give the room to what there is.
   const some = all.filter((r) => r.p.some((v) => v !== null));
