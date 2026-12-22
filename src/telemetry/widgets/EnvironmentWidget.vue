@@ -37,7 +37,18 @@ const cells = computed(() => {
 .env .tl-v { overflow: hidden; text-overflow: ellipsis; }
 @container w (max-width: 420px) { .env { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* a low panel: less room around the values, never a value cut */
-@container w (max-height: 52px) { .env > div { padding-block: 2px; gap: 0; } }
-@container w (max-height: 40px) { .fit { padding-top: 0; } .env > div { padding-block: 0; } .env .tl-k { font-size: 9px; line-height: 11px; } .env .tl-v { font-size: 12.5px; } }
-@container w (max-height: 27px) { .env > div { flex-direction: row; align-items: center; justify-content: space-between; gap: 6px; padding-inline: 6px; } }
+/* a low panel: one row, the columns as wide as their words need, never a value cut */
+@container w (max-height: 74px) {
+  .env { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: auto; overflow: hidden; }
+  .env > div { padding: 2px 7px; gap: 0; }
+  .env .tl-k { letter-spacing: 0.08em; }
+}
+/* one line high: smaller print, and no frame */
+@container w (max-height: 30px) {
+  .fit { padding-top: 0; }
+  .env { border: 0; }
+  .env > div { padding-block: 0; }
+  .env .tl-k { font-size: 9px; line-height: 10px; }
+  .env .tl-v { font-size: 12px; line-height: 12px; }
+}
 </style>
