@@ -3,7 +3,7 @@
 import { computed, ref, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import WeaponShot from '../figure/WeaponShot.vue';
-import { gearRows, injuryRows, PICTURED, TIER_COLOURS } from './gear-format';
+import { gearRows, injuryRows, PICTURED, TIER_COLOURS, TIER_NOTE } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
 const { kit, now, wikiPaths, openWiki } = useTelemetry();
@@ -56,6 +56,7 @@ function open(cls?: string): void {
             <dd><span>{{ i.name }}</span><small>{{ i.when }}</small></dd>
           </div>
         </dl>
+        <p class="note">{{ TIER_NOTE }}</p>
       </template>
     </div>
   </TlPanel>
@@ -77,5 +78,6 @@ dd span { min-width: 0; overflow-wrap: anywhere; }
 dd small { font-size: 11.5px; font-weight: 500; color: var(--tl-dim); }
 .empty dd, .unknown dd, .lost dd { color: var(--tl-dim); font-weight: 500; }
 .tier { color: var(--tier); }
+.note { margin: 6px 0 0; font-size: 11px; color: var(--tl-dim); }
 h4 { margin: 16px 0 2px; color: var(--tl-strong); }
 </style>
