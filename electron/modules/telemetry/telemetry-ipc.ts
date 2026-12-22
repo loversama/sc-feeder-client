@@ -16,6 +16,7 @@ import {
 } from './telemetry-manager';
 import { getTelemetrySettings } from '../config-manager';
 import { registerOwnMap } from './own-map';
+import { registerShipModels } from '../ship-models/ship-models-ipc';
 import { registerTelemetryPageIpc } from './page-ipc';
 import { syncOverlayFeature, toggleOverlay, isGameRunning } from './overlay-window';
 import { gameDetectionSummary } from '../game-state';
@@ -30,6 +31,7 @@ const MODULE_NAME = 'TelemetryIPC';
 export function registerTelemetryIpc(): void {
   registerTelemetryPageIpc();
   registerOwnMap();
+  registerShipModels();
   ipcMain.handle('telemetry:get-settings', () => getTelemetrySettings());
   ipcMain.handle('telemetry:set-settings', (_e, patch: Partial<TelemetrySettings>) => {
     const s = applyTelemetrySettings(patch ?? {});

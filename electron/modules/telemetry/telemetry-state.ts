@@ -354,6 +354,11 @@ export class TelemetryState {
     return e;
   }
 
+  /** Game class of the ship you are in (e.g. AEGS_Gladius), or null. Used to fetch its 3D model ahead of time. */
+  get currentVehicleClass(): string | null {
+    return this.#currentVehicle()?.className || null;
+  }
+
   #currentVehicle(): TelemetryVehicleRef | undefined {
     const f = this.#facts;
     return f?.hasVehicle ? vehicleRef(f.vehicleName, f.vehicleClass) : undefined;

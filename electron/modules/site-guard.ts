@@ -54,6 +54,12 @@ export function senderMayHaveSignIn(e: IpcMainEvent | IpcMainInvokeEvent): boole
   return ok;
 }
 
+/** Is the sender the top frame of the website or one of our own pages? (Public data only; no log line.) */
+export const senderIsOursOrSite = (e: IpcMainEvent | IpcMainInvokeEvent): boolean => {
+  const f = e.senderFrame;
+  return !!f && f.parent === null && (isOwnPage(f.url) || isSite(f.url));
+};
+
 /** Same question before sending the sign-in to a page. */
 export function pageMayHaveSignIn(wc: WebContents): boolean {
   if (wc.isDestroyed()) return false;
