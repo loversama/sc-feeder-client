@@ -36,6 +36,7 @@ const full = () => m.value?.person && openPerson(m.value.person);
       <dl>
         <template v-if="m.row.role"><dt>Role</dt><dd>{{ m.row.role }}</dd></template>
         <template v-if="m.seat"><dt>Seat</dt><dd>{{ m.seat }}</dd></template>
+        <template v-if="m.row.bodyTemp"><dt>Body temp</dt><dd>{{ m.row.bodyTemp.toFixed(1) }} °C</dd></template>
       </dl>
       <div v-if="m.events.length" class="last">
         <span class="tl-k">Last events</span>
