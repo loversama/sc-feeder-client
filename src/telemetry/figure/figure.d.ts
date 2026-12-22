@@ -19,7 +19,7 @@ export function outfit(
 ): { list: Piece[]; pose: Pose };
 export function fromInjuries(injuries: Injuries | undefined): Hurt[];
 export class Figure {
-  constructor(canvas: HTMLCanvasElement, set: GearSet, opts: { read: (file: string) => Promise<Uint8Array | null>; ratio?: number; live?: boolean });
+  constructor(canvas: HTMLCanvasElement, set: GearSet, opts: { read: (file: string, again?: boolean) => Promise<Uint8Array | null>; ratio?: number; live?: boolean });
   man: GearSet;
   yaw: number;
   injuries(list: Hurt[]): void;

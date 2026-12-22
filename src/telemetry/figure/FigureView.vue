@@ -66,7 +66,7 @@ async function dress(): Promise<void> {
     if (gone || run !== latest) return;
     if (!set.bodies[props.body]) return emit('available', false);
     if (!figure) {
-      figure = new code.Figure(canvas.value!, set, { read: (name) => api().gearFile(name) });
+      figure = new code.Figure(canvas.value!, set, { read: (name, again) => api().gearFile(name, again) });
       fit();
     }
     figure.man = set;

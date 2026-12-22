@@ -12,15 +12,19 @@ import { BODY_CLASS, GEAR_FILE_RE, gearSet, MAX_CLASSES, wantedClasses, type Gea
 
 const MAX_FILE_BYTES = 1_000_000;
 const TIMEOUT_MS = 20_000;
+const DAY_MS = 86_400_000;
+const UNUSED_MS = 60 * DAY_MS;
 
 export type GearModels = {
   /** The models for these classes; those without one are left out. */
   set(worn: readonly unknown[]): Promise<GearSet>;
-  /** One file of a set, or null. */
-  file(name: unknown): Promise<Uint8Array | null>;
+  /** One file of a set, or null. `again`: the kept copy could not be decoded, so drop it and fetch it once more. */
+  file(name: unknown, again?: unknown): Promise<Uint8Array | null>;
+  /** Removes kept files that no known item names, or that nobody has drawn for 60 days. */
+  tidy(): Promise<void>;
 };
 
-export function createGearModels(d: { base: string; dir: string; warn: (msg: string) => void; fetch?: typeof fetch }): GearModels {
+export function createGearModels(d: { base: string; dir: string; warn: (msg: string) => void; fetch?: typeof fetch; now?: () => number }): GearModels {
   const get = (url: string) => (d.fetch ?? fetch)(url, { signal: AbortSignal.timeout(TIMEOUT_MS) });
   const api = `${d.base.replace(/\/+$/, '')}/api/gear-models`;
   const keptPath = path.join(d.dir, 'known.json');
@@ -29,6 +33,10 @@ export function createGearModels(d: { base: string; dir: string; warn: (msg: str
   /** File name to what it must be, for every file of every item seen. */
   const expected = new Map<string, string>();
   let kept: Record<string, ServerGearItem> | null = null;
+  const now = d.now ?? Date.now;
+  /** Files already fetched a second time this run. */
+  const retried = new Set<string>();
+  let tidied = -Infinity;
 
   const learn = (item: ServerGearItem) => {
     for (const f of item.files) expected.set(f.url.slice(f.url.lastIndexOf('/') + 1), f.sha256);
@@ -62,13 +70,33 @@ export function createGearModels(d: { base: string; dir: string; warn: (msg: str
         const item = items[cls] && Array.isArray(items[cls].files) ? items[cls] : null;
         answers.set(cls, item);
         if (item) (await readKept())[cls] = item;
+        else delete (await readKept())[cls]; // the server has no model for it any more
       }
     }
     await write(keptPath, JSON.stringify(await readKept()));
   }
 
+  async function tidy(): Promise<void> {
+    tidied = now();
+    const names = new Set<string>();
+    for (const item of Object.values(await readKept())) for (const f of item.files) names.add(f.url.slice(f.url.lastIndexOf('/') + 1));
+    for (const name of await fs.readdir(d.dir).catch(() => [] as string[])) {
+      // only what this module wrote: a model, or half of one
+      if (!GEAR_FILE_RE.test(name.replace(/\.part$/, ''))) continue;
+      const at = path.join(d.dir, name);
+      try {
+        if (name.endsWith('.part') || !names.has(name) || now() - (await fs.stat(at)).mtimeMs > UNUSED_MS) await fs.unlink(at);
+      } catch {
+        /* gone or in use: next time */
+      }
+    }
+  }
+
   return {
+    tidy,
+
     async set(worn) {
+      if (now() - tidied >= DAY_MS) await tidy().catch((err) => d.warn(`Gear models not tidied: ${(err as Error).message}`));
       const want = wantedClasses(worn);
       const missing = want.filter((c) => !answers.has(c));
       if (missing.length) await ask(missing).catch((err) => d.warn(`Gear models not fetched: ${(err as Error).message}`));
@@ -83,11 +111,20 @@ export function createGearModels(d: { base: string; dir: string; warn: (msg: str
       return gearSet(found);
     },
 
-    async file(name) {
+    async file(name, again) {
       if (typeof name !== 'string' || !GEAR_FILE_RE.test(name)) return null;
       const at = path.join(d.dir, name);
+      if (again === true) {
+        if (retried.has(name) || !expected.has(name)) return null;
+        retried.add(name);
+        await fs.rm(at, { force: true });
+      }
       try {
-        return await fs.readFile(at);
+        const data = await fs.readFile(at);
+        // the time of the last use, for tidy()
+        const used = new Date(now());
+        await fs.utimes(at, used, used).catch(() => undefined);
+        return data;
       } catch {
         /* not kept yet */
       }
@@ -121,6 +158,7 @@ export function localGearModels(dir: string): GearModels {
       const found = wantedClasses(worn).filter((c) => c !== BODY_CLASS && items[c]);
       return { bodies, items: Object.fromEntries(found.map((c) => [c, items[c]])) };
     },
+    async tidy() {},
     async file(name) {
       if (typeof name !== 'string' || !/^[a-z0-9_-]+(\.[a-z0-9_-]+){1,3}$/i.test(name)) return null;
       return fs.readFile(path.join(dir, name)).catch(() => null);

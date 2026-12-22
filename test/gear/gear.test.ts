@@ -135,3 +135,34 @@ test('only the two pages that hold the figure may compile WebAssembly, and no pa
   assert.ok(pages.length > 2);
   assert.deepEqual(allowed.sort(), ['telemetry.html', 'web-content.html']);
 });
+
+test('a kept file that cannot be decoded is fetched again, once', async () => {
+  const dir = await tmp();
+  const s = server();
+  const gear = make(dir, s);
+  const name = (await gear.set(['made_up_rifle'])).items.made_up_rifle.files.s!.file;
+  await gear.file(name);
+  await fs.writeFile(path.join(dir, name), 'broken');
+  assert.equal(new TextDecoder().decode((await gear.file(name, true))!), 'a rifle');
+  assert.equal(await gear.file(name, true), null);
+});
+
+test('kept files that no item names, or unused for 60 days, are removed', async () => {
+  const dir = await tmp();
+  let day = 0;
+  const gear = createGearModels({ base: 'https://example.invalid', dir, warn: () => {}, fetch: server().fetcher, now: () => Date.now() + day * 86_400_000 });
+  const set = await gear.set(['made_up_rifle', 'made_up_helmet']);
+  const rifleName = set.items.made_up_rifle.files.s!.file;
+  const helmetName = set.items.made_up_helmet.files.m!.file;
+  await gear.file(rifleName);
+  await gear.file(helmetName);
+  await fs.writeFile(path.join(dir, 'gone.lod0.000000000000.bin'), 'x');
+  await fs.writeFile(path.join(dir, 'notes.txt'), 'x');
+  await gear.tidy();
+  assert.deepEqual((await fs.readdir(dir)).sort(), [helmetName, rifleName, 'known.json', 'notes.txt'].sort());
+  day = 50;
+  await gear.file(rifleName);
+  day = 70;
+  await gear.tidy();
+  assert.deepEqual((await fs.readdir(dir)).sort(), [rifleName, 'known.json', 'notes.txt'].sort());
+});

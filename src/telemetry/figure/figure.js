@@ -81,7 +81,8 @@ export function fromKit(kit) {
   return st;
 }
 const GHOST = 0.28;
-export const YAW = Math.PI - 0.55;
+// turned to the right hip, so that the pistol shows side on; the rifle's stock still stands above the pack
+export const YAW = Math.PI + 0.9;
 // the body part a carried piece hangs in front of: by the height and side of its middle
 function over(h, M) {
   const b = new THREE.Box3();
@@ -146,52 +147,56 @@ export class Figure {
     if (!this.files.has(name))
       this.files.set(
         name,
-        (async () => {
-          await MeshoptDecoder.ready;
-          const got = await this.read(name);
-          if (!got) throw new Error(`no model file ${name}`);
-          const b = new Uint8Array(got),
-            hl = new DataView(b.buffer, b.byteOffset).getUint32(0, true),
-            h = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + hl))),
-            d = b.subarray(4 + hl);
-          h.geo = h.parts.map((p) => {
-            const S = h.stride,
-              V = new Uint8Array(p.n * S),
-              I = new Uint32Array(p.i);
-            MeshoptDecoder.decodeVertexBuffer(V, p.n, S, d.subarray(p.vb[0], p.vb[0] + p.vb[1]));
-            MeshoptDecoder.decodeIndexBuffer(new Uint8Array(I.buffer), p.i, 4, d.subarray(p.ib[0], p.ib[0] + p.ib[1]));
-            const u = new Uint16Array(V.buffer),
-              s = new Int8Array(V.buffer),
-              P = new Float32Array(p.n * 3),
-              N = new Int8Array(p.n * 3),
-              Z = new Uint8Array(p.n),
-              A = new Uint8Array(p.n),
-              C = new Uint8Array(p.n);
-            for (let i = 0; i < p.n; i++) {
-              for (let c = 0; c < 3; c++) {
-                P[i * 3 + c] = h.lo[c] + (u[(i * S) / 2 + c] / 65535) * h.size;
-                N[i * 3 + c] = s[i * S + 8 + c];
-              }
-              C[i] = V[i * S + 6];
-              Z[i] = V[i * S + 7];
-              A[i] = V[i * S + 11];
-            }
-            const g = new THREE.BufferGeometry();
-            g.setAttribute('position', new THREE.BufferAttribute(P, 3));
-            g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true));
-            g.setAttribute('zone', new THREE.BufferAttribute(Z, 1));
-            g.setAttribute('shade', new THREE.BufferAttribute(A, 1, true));
-            g.setIndex(new THREE.BufferAttribute(p.n < 65536 ? Uint16Array.from(I) : I, 1));
-            g.computeBoundingBox();
-            return { kind: p.kind, g, C, V: S > 12 && V };
-          });
-          return h;
-        })().catch((e) => {
-          this.files.delete(name);
-          throw e;
-        }),
+        // a kept copy that cannot be decoded is fetched once more
+        this.decode(name)
+          .catch(() => this.decode(name, true))
+          .catch((e) => {
+            this.files.delete(name);
+            throw e;
+          }),
       );
     return this.files.get(name);
+  }
+  async decode(name, again) {
+    await MeshoptDecoder.ready;
+    const got = await this.read(name, again);
+    if (!got) throw new Error(`no model file ${name}`);
+    const b = new Uint8Array(got),
+      hl = new DataView(b.buffer, b.byteOffset).getUint32(0, true),
+      h = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + hl))),
+      d = b.subarray(4 + hl);
+    h.geo = h.parts.map((p) => {
+      const S = h.stride,
+        V = new Uint8Array(p.n * S),
+        I = new Uint32Array(p.i);
+      MeshoptDecoder.decodeVertexBuffer(V, p.n, S, d.subarray(p.vb[0], p.vb[0] + p.vb[1]));
+      MeshoptDecoder.decodeIndexBuffer(new Uint8Array(I.buffer), p.i, 4, d.subarray(p.ib[0], p.ib[0] + p.ib[1]));
+      const u = new Uint16Array(V.buffer),
+        s = new Int8Array(V.buffer),
+        P = new Float32Array(p.n * 3),
+        N = new Int8Array(p.n * 3),
+        Z = new Uint8Array(p.n),
+        A = new Uint8Array(p.n),
+        C = new Uint8Array(p.n);
+      for (let i = 0; i < p.n; i++) {
+        for (let c = 0; c < 3; c++) {
+          P[i * 3 + c] = h.lo[c] + (u[(i * S) / 2 + c] / 65535) * h.size;
+          N[i * 3 + c] = s[i * S + 8 + c];
+        }
+        C[i] = V[i * S + 6];
+        Z[i] = V[i * S + 7];
+        A[i] = V[i * S + 11];
+      }
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(P, 3));
+      g.setAttribute('normal', new THREE.BufferAttribute(N, 3, true));
+      g.setAttribute('zone', new THREE.BufferAttribute(Z, 1));
+      g.setAttribute('shade', new THREE.BufferAttribute(A, 1, true));
+      g.setIndex(new THREE.BufferAttribute(p.n < 65536 ? Uint16Array.from(I) : I, 1));
+      g.computeBoundingBox();
+      return { kind: p.kind, g, C, V: S > 12 && V };
+    });
+    return h;
   }
   // rest pose -> pose: done once per piece and pose, so the card only ever draws plain triangles
   pose(h, part, name, bones) {

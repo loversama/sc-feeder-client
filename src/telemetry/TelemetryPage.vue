@@ -11,6 +11,8 @@ import { provideTelemetry } from './useTelemetry';
 import { autoView, builtInLayout, PEOPLE_VIEWS, VIEW_IDS, VIEWS, type ViewId } from './layout/views';
 import { isPortrait, pageScale, type SizeClass } from './layout/grid';
 import { placeText } from './widgets/local-format';
+import { kitKnown } from './widgets/gear-format';
+import { footLayout } from './layout/on-foot';
 import WidgetGrid from './parts/WidgetGrid.vue';
 import StandbyPanel from './parts/StandbyPanel.vue';
 import DownBanner from './parts/DownBanner.vue';
@@ -47,7 +49,20 @@ watch([wanted, state], ([v, s]) => {
 });
 // Someone opened from the Org list shows the instruments that fit them; the tab stays, and brings the list back.
 const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && roster(pinned.value)) ? auto.value : pinned.value));
-const layout = (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
+// Your own On foot page, once the log has named your gear.
+const footKit = computed(() => view.value === 'foot' && own.value && kitKnown(t.kit.value));
+// It also stands without telemetry, while the game is on: the log is enough for the gear.
+const footFromLog = computed(() => footKit.value && (state.value === 'off' || state.value === 'game-off'));
+const layout = computed(() => {
+  if (!footKit.value) return (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
+  const known = {
+    vitals: state.value === 'live',
+    location: state.value === 'live' && !!t.local.value?.where,
+    contract: state.value === 'live' && !!t.local.value?.contract,
+    figure: !t.figureMissing.value,
+  };
+  return (size: SizeClass) => footLayout(size, known);
+});
 
 // --- header ------------------------------------------------------------------------------------------
 const chip = computed(() => {
@@ -164,7 +179,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
       </nav>
       <main class="main">
         <!-- Org, party and body cams are about other players: they show without your own game running. -->
-        <template v-if="state === 'live' || PEOPLE_VIEWS.has(view)">
+        <template v-if="state === 'live' || PEOPLE_VIEWS.has(view) || footFromLog">
           <DownBanner v-if="state === 'live' && row.condition !== 'ok'" />
           <WidgetGrid :layout="layout" :empty="empty" />
         </template>
