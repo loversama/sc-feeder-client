@@ -83,14 +83,16 @@ const dest = computed(() => {
 });
 /** What to do: while the drive charges on a dim line under the switch row (with where from), else at its right. */
 const from = computed(() => (charging.value && !ended.value ? (shown.value?.origin ?? null) : null));
-const hint = computed(() => (ended.value || s.value?.landed ? '' : (state.value?.hint ?? '')));
+// the percent stands on the bar already
+const hint = computed(() => (ended.value || s.value?.landed ? '' : (state.value?.hint ?? '').replace(/^\d+%, (.)/, (_, c: string) => c.toUpperCase())));
 
 const speed = computed(() => speedText(s.value?.speed ?? null));
 const height = computed(() => heightText(s.value?.altitude ?? null));
-// no graph before there are ten seconds to draw
+// from the first speed there is, so little history still fills the width; none before there are ten seconds of it
 const line = computed(() => {
-  const t = trend.value.slice(-180);
-  return t.length && t[t.length - 1][0] - t[0][0] >= 10 ? t.map((p) => p[1]) : [];
+  const all = trend.value.slice(-180);
+  const t = all.slice(Math.max(0, all.findIndex((p) => p[1] !== null)));
+  return t.length && t[0][1] !== null && t[t.length - 1][0] - t[0][0] >= 10 ? t.map((p) => p[1]) : [];
 });
 const cells = computed(() => (s.value ? flightCells(s.value, { split: split.value }) : []));
 
@@ -227,8 +229,10 @@ dl, dd { margin: 0; }
 .heroes.split, .heroes.two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .hero { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
 .hero > * { position: relative; }
-.hero .bg { position: absolute; inset: 0 0 0 auto; margin: auto 0; width: 66%; height: 100%; max-height: 260px; opacity: 0.6; }
-.heroes.split .tl-v { font-size: clamp(34px, min(24cqh, 11cqw), 72px); }
+/* from just after the unit to the right edge */
+.hero .bg { position: absolute; top: 0; bottom: 0; left: min(55%, calc(var(--big) * 2.7)); margin: auto 0; width: calc(100% - min(55%, calc(var(--big) * 2.7))); height: 100%; max-height: 260px; opacity: 0.6; }
+.heroes.split { --big: clamp(34px, min(24cqh, 11cqw), 72px); }
+.heroes.two .tl-v { font-size: clamp(34px, min(24cqh, 11cqw), 72px); }
 .hero .bg :deep(.area) { display: none; }
 /* one size in every state: switching never moves or resizes the speed */
 .hero .tl-v { font-size: var(--big); line-height: 1; letter-spacing: -0.02em; }
@@ -236,7 +240,6 @@ dl, dd { margin: 0; }
 .ground { visibility: hidden; opacity: 0; transition: opacity 0.2s ease, visibility 0.2s; }
 .split .ground, .two .hero + .hero { border-left: 1px solid var(--tl-line-soft); padding-left: clamp(8px, 3cqw, 22px); }
 .split .ground { visibility: visible; opacity: 1; }
-.split .bg { width: 45%; }
 .jump .heroes { border: 0; }
 /* the readings hang from the top, so a second row of bars never moves the speed (centred as long as there is none) */
 .fw:not(.jump) .hero { justify-content: flex-start; padding-top: max(14px, calc((100cqh - 162px - var(--big)) / 2)); }
@@ -246,11 +249,11 @@ dl, dd { margin: 0; }
 .g b { text-align: right; color: var(--tl-strong); }
 
 .course { display: flex; flex-direction: column; gap: 4px; }
-.way { position: relative; height: 18px; margin: 0 7px; }
+.way { position: relative; height: 18px; }
 .way::before { content: ''; position: absolute; inset: 7px 0 auto; height: 4px; background: var(--tl-track); }
 .way.unknown::before { background: repeating-linear-gradient(90deg, var(--tl-line) 0 6px, transparent 6px 12px); }
 .way i { position: absolute; left: 0; right: 0; top: 7px; height: 4px; background: var(--tl-acc); transform-origin: left; transform: scaleX(var(--p)); }
-.way u { position: absolute; left: calc(100% * var(--p)); top: 2px; width: 14px; height: 14px; margin-left: -7px; border: 3px solid var(--tl-acc); border-radius: 50%; background: var(--tl-strong); }
+.way u { position: absolute; left: calc(7px + (100% - 14px) * var(--p)); top: 2px; width: 14px; height: 14px; margin-left: -7px; border: 3px solid var(--tl-acc); border-radius: 50%; background: var(--tl-strong); }
 .ends { display: flex; justify-content: space-between; gap: 10px; font-size: 12.5px; color: var(--tl-dim); white-space: nowrap; }
 .ends > * { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .ends b { flex: none; max-width: 100%; display: flex; align-items: center; gap: 6px; color: var(--tl-strong); }
