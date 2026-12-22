@@ -76,6 +76,9 @@ export type TelemetryPerson = { userId: string; username: string; org: string; s
 export type LastWorn = { at: number; kit: LiveKit };
 
 export type PersonFrame =
-  | { ok: true; person: TelemetryPerson; live: { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string; gear?: unknown }; events: PageEvent[]; /** Their gear, when they share it. */ kit?: LiveKit }
+  | { ok: true; person: TelemetryPerson; live: { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string; gear?: unknown }; events: PageEvent[]; /** Their gear, when they share it. */ kit?: LiveKit;
+      /** Their place and jump, when they share their location with this viewer (person-trip.ts). */
+      place?: TripPlace & { near?: true };
+      trip?: Trip }
   /** offline = no answer at all; server-error = it answered with an HTTP error (`status`). */
   | { ok: false; reason: 'offline' | 'server-error' | 'signed-out' | 'no-access' | 'not-live'; status?: number; person: TelemetryPerson | null };

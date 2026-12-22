@@ -299,15 +299,15 @@ const closeMenu = () => {
         >
           {{ avatarText }}
         </el-avatar>
-        <div class="flex flex-col gap-0.5 ml-3">
+        <div class="flex min-w-0 flex-col gap-0.5 ml-3">
           <div class="flex items-center gap-2">
-            <span class="text-sm font-semibold text-theme-text-light leading-none">
+            <span class="avatar-line text-sm font-semibold text-theme-text-light" :title="displayName">
               {{ displayName }}
             </span>
             <!-- Role pip -->
             <span 
               v-if="userRole"
-              class="px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase rounded border leading-none"
+              class="shrink-0 px-1.5 py-0.5 text-[9px] font-bold tracking-wide uppercase rounded border leading-none"
               :class="{
                 'text-red-400 border-red-400': userRole.color === 'red',
                 'text-orange-400 border-orange-400': userRole.color === 'orange', 
@@ -319,7 +319,7 @@ const closeMenu = () => {
             </span>
           </div>
           <span
-            class="text-[11px] font-medium tracking-widest uppercase leading-none"
+            class="avatar-line text-[11px] font-medium tracking-widest uppercase"
             :class="isAuthenticated ? 'text-[rgb(99,99,247)]' : (isAuthLoading ? 'text-[#999]' : 'text-[#737373]')"
           >
             {{ isAuthLoading ? 'LOADING...' : (isAuthenticated ? (rsiMoniker || rsiHandle ? `@${rsiMoniker || rsiHandle}` : 'SIGNED IN') : 'GUEST MODE') }}
@@ -328,7 +328,7 @@ const closeMenu = () => {
         <!-- Chevron indicator -->
         <el-icon 
           :size="16" 
-          class="ml-2 chevron-icon"
+          class="ml-2 shrink-0 chevron-icon"
           :class="{ 'rotate-180': isMenuOpen }"
         >
           <ArrowDown />
@@ -527,8 +527,20 @@ const closeMenu = () => {
   margin-top: 10px;
   border-radius: 8px;
   width: fit-content;
-  max-width: 70%;
+  max-width: 100%; /* of the header left of the window buttons; a long name is cut, nothing else gives way */
   position: relative;
+}
+
+.avatar-button .el-avatar {
+  flex: none; /* square at every window width */
+}
+
+/* One line, cut with an ellipsis. The line height leaves room for letters that hang below. */
+.avatar-line {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.15;
 }
 
 .avatar-button:focus-visible {

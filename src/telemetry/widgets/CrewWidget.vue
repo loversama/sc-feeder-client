@@ -12,8 +12,8 @@ import TripLine from '../parts/TripLine.vue';
 import { useCrewMates } from '../crew-mates';
 import { useTelemetry } from '../useTelemetry';
 
-const { opened, hovered, own, looking, local, now, watchCrew, watchCams } = useTelemetry();
-const jump = computed(() => (['travelling', 'arrived', 'interrupted'].includes(local.value?.trip?.stage ?? '') ? local.value!.trip! : null));
+const { opened, hovered, own, looking, local, now, watchCrew, watchCams, trip } = useTelemetry();
+const jump = computed(() => (['travelling', 'arrived', 'interrupted'].includes(trip.value?.stage ?? '') ? trip.value! : null));
 onBeforeUnmount(watchCrew());
 onBeforeUnmount(watchCams());
 const mates = useCrewMates();

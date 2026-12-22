@@ -211,6 +211,20 @@ if (q.get('scene') === 'damaged' && !q.has('rear') && !q.has('calm')) {
   setTimeout(() => onFrame(structuredClone(feed.snapshot())), 1000);
 }
 let onMate: (s: any) => void = () => {};
+// &watch=1: the page opens on another player in the middle of a jump (&jump=unknown: to a place nobody named)
+const FRIEND = { userId: 'Test_Ava', username: 'Test_Ava', org: 'TESTORG', ship: 'Constellation Andromeda', receivedAt: new Date().toISOString() };
+function friendJumps() {
+  const start = Date.now();
+  const send = () => {
+    const at = new Date().toISOString();
+    const gone = (Date.now() - start) / 1000;
+    const snapshot = { vehicle: { state: { ...LEFT, health: 1, master_mode: { mode: 'VEHICLE_MASTER_MODE_NAVIGATION' }, shields: { level: 0, faces: [0, 0, 0, 0] }, power: { shield_generators: true }, flight: { state: {}, instruments: { speed: 0, heading: 197, hydrogen_fuel: 0.71, quantum_fuel: 0.4 } } } } };
+    const trip = { stage: 'travelling' as const, origin: { id: 'Baijini Point', name: 'Baijini Point' }, target: q.get('jump') === 'unknown' ? null : { id: 'Hurston', name: 'Hurston' }, near: true as const, charge: 1, progress: 0.29 + gone / 800, eta: 224 - gone, distance: 4.26e10 - gone * 2.1e8, speed: 2.1e8, joined: false, since: 0 };
+    onPerson({ ok: true, person: FRIEND, live: { userId: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: at, snapshot }, events: [], trip });
+  };
+  setTimeout(send, 50);
+  setInterval(send, 1000);
+}
 let onPerson: Parameters<VoidlogTelemetryApi['onPerson']>[0] = () => {};
 window.voidlogTelemetry = {
   cams: (v: boolean) => {
@@ -243,6 +257,7 @@ window.voidlogTelemetry = {
   people: async () => people,
   watch: async (p) => {
     if (!p) return;
+    if (q.has('watch')) return void friendJumps();
     const live = board(0).players.find((x) => x.userId === p.userId) ?? board(1).players.find((x) => x.userId === p.userId);
     setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '' }, events: [], kit: q.has('gear') ? kitFromGear({ ...PREVIEW_GEAR, injuries: { armL: 2 } }, previewName) : undefined } : { ok: false, reason: 'not-live', person: p }), 50);
     if (q.has('gone')) setTimeout(() => onPerson({ ok: false, reason: 'not-live', person: p }), 1000);
@@ -276,8 +291,8 @@ if (tile) {
   const Vitals = PANELS[`../../src/telemetry/widgets/${{ systems: 'Systems', power: 'Power', weapons: 'Weapons', fuel: 'Fuel', ship: 'Ship', flight: 'Flight', lastship: 'LastShip', vitals: 'Vitals' }[q.get('panel') ?? ''] ?? 'FootVitals'}Widget.vue`];
   const { provideTelemetry } = await import('../../src/telemetry/useTelemetry');
   const { ref } = await import('vue');
-  createApp({ setup: () => (provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
-} else createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true })]) }).mount('#app');
+  createApp({ setup: () => (q.has('watch') ? provideTelemetry(ref(true)).openPerson(FRIEND) : provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
+} else createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true, openPlayer: q.has('watch') ? FRIEND : null })]) }).mount('#app');
 // &open=2: the second card of the crew panel is clicked
 if (q.get('open')) setTimeout(() => (document.querySelectorAll('[data-test=crew-mate]')[Number(q.get('open')) - 1] as HTMLElement | undefined)?.click(), 700);
 document.documentElement.dataset.ready = '1';
