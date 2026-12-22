@@ -12,6 +12,8 @@
  *  - `altitude` is FLT_MAX (3.4e38) when the game has no reading.
  */
 import { crewRoleText } from './crew-role';
+import { seatId, seatName } from './seats';
+export { seatName };
 
 export type Obj = Record<string, any>;
 export type Live = { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string };
@@ -111,15 +113,6 @@ export const weaponName = (raw: unknown) => {
   const parts = s.split('_').filter(Boolean);
   if (parts.length > 1 && /^[A-Z]{3,5}$/.test(parts[0])) parts.shift();
   return parts.join(' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim() || 'Weapon';
-};
-export const seatName = (raw: unknown, className = '') => {
-  let s = stripEntityId(typeof raw === 'string' ? raw : '');
-  const cls = stripEntityId(className);
-  if (cls && s.toLowerCase().startsWith(cls.toLowerCase())) s = s.slice(cls.length);
-  // A variant's seat carries the base model's name (AEGS_Idris_... aboard an AEGS_Idris_P).
-  else s = s.replace(/^[A-Z]{3,5}_[A-Za-z0-9]+_(?=.)/, '');
-  s = s.replace(/^_+/, '').replace(/^SCItem_?/i, '').replace(/^Seat_?/i, '').replace(/SeatDashboard|Seat(?=_|$)/gi, '').replace(/_+/g, ' ').trim();
-  return titleCase(s.replace(/([a-z])([A-Z])/g, '$1 $2'));
 };
 /** Event summaries carry raw ids (`Entered RSI_Galaxy_877609015558`); make them readable. */
 export const evText = (s: string) =>
@@ -331,6 +324,8 @@ export type Row = {
   conditionAt: string | null;
   context: Context;
   seat: string;
+  /** The game's id of that seat, for its place on the ship. Never shown. */
+  seatId: string;
   role: string;
   health: number | null;
   oxygen: number | null;
@@ -442,7 +437,8 @@ export function buildRow(p: Live, opts: { now: number; events: BoardEvent[]; ale
     condition,
     conditionAt,
     context: condition !== 'ok' ? condition : ship ? 'ship' : 'foot',
-    seat: seatName(a.state?.seat_name, ship?.className ?? bySeat?.className),
+    seat: seatName(a.state?.seat_name),
+    seatId: seatId(a.state?.seat_name),
     role: titleCase(enumShort(a.state?.crew_role)),
     health,
     oxygen,

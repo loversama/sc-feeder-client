@@ -12,6 +12,8 @@ import { stepSituation, type SituationState } from '../../shared/telemetry/situa
 import type { LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
 
 export const SELF = 'self';
+/** Somebody in the ship on this page. `seat` is the game's id of their seat, '' when they are in none. */
+export type Aboard = { id: string; name: string; seat: string; self?: boolean; level: '' | 'warn' | 'bad' };
 
 /** What the page as a whole should show. */
 export type PageState =
@@ -34,6 +36,10 @@ export type TelemetryCtx = {
   ship: ComputedRef<Ship | null>;
   /** What the ship is doing and what is wrong with it; null without a ship. The only one on the page. */
   situation: ShallowRef<SituationState | null>;
+  /** Who is in this ship, as far as they share it. */
+  aboard: ComputedRef<Aboard[]>;
+  /** The one of them under the mouse: their row and their seat light up together. */
+  hovered: Ref<string | null>;
   events: ComputedRef<BoardEvent[]>;
   trend: Ref<TrendSample[]>;
   /** 5.0.205 fields; null on another player's page. */
@@ -237,7 +243,10 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const situation = shallowRef<SituationState | null>(null);
   watch([ship, now], () => (situation.value = ship.value ? stepSituation(situation.value, { at: performance.now(), ship: ship.value, trip: local.value?.trip?.stage ?? null }) : null), { immediate: true });
 
-  const ctx: TelemetryCtx = { row, ship, situation, events, trend, local, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
+  const aboard = computed((): Aboard[] => (ship.value ? [{ id: person.value?.userId ?? SELF, name: own.value ? 'You' : row.value.name, seat: row.value.seatId, self: own.value, level: row.value.condition === 'ok' ? '' : 'bad' }] : []));
+  const hovered = ref<string | null>(null);
+
+  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, events, trend, local, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }

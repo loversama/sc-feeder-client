@@ -4,11 +4,13 @@ import { test } from 'node:test';
 import { LastShipLive, liveShipOf, LIVE_MS, ORG_MS, PARTY_LIVE_MS, PARTY_MS } from '../../electron/modules/telemetry/page-lastship';
 import { lampRows, warningWords } from '../../shared/telemetry/systems';
 import type { LiveShip } from '../../shared/telemetry/last-ship';
+import { buildRow, buildShip } from '../../shared/telemetry/live-model';
+import { sharedSnapshot } from '../telemetry/shared-frame';
 
 const at = '2030-01-01T12:00:00.000Z';
 const player = (userId: string, shipKey: string | null, more: object = {}) => ({
   userId, username: userId, shipKey, capturedAt: at, receivedAt: at,
-  snapshot: { actor: {}, ...(shipKey ? { vehicle: { class_name: 'TEST_Ship', name: 'Test Ship', health: 0.5 } } : {}) }, ...more,
+  snapshot: shipKey ? sharedSnapshot() : { actor: {} }, ...more,
 });
 const board = (lastShipKey: string | undefined, ...players: object[]) => ({ generatedAt: at, lastShipKey, players, timeline: [], alerts: [] });
 
@@ -19,6 +21,18 @@ test('only the ship the server names, with those aboard; party rows cannot be op
   assert.deepEqual(s.crew.map((c) => c.name), ['Friend']);
   assert.deepEqual([s.person?.userId, s.person?.org], ['Friend', 'ORG']);
   assert.equal(liveShipOf(board('k1', player('Friend', 'k1')), '', 0)!.person?.org, '');
+});
+
+test('a frame as the app sends it: the board row and the live ship are the same ship', () => {
+  const p = player('Friend', 'k1');
+  const row = buildRow(p as any, { now: Date.parse(at), events: [] }).ship!;
+  const live = buildShip(liveShipOf(board('k1', p), 'ORG', Date.parse(at))!.vehicle, undefined);
+  assert.ok(row.className && row.name && row.hull !== null, 'the fixture has a ship to read');
+  assert.deepEqual([live.className, live.name, live.hull, live.shields], [row.className, row.name, row.hull, row.shields]);
+});
+
+test('a row with a vehicle section but no ship state in it is not aboard', () => {
+  assert.equal(liveShipOf(board('k1', player('Friend', 'k1', { snapshot: { actor: {}, vehicle: {} } })), 'ORG', 0), null);
 });
 
 const PARTY = '/telemetry/board/party';
