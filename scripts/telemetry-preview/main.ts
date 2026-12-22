@@ -32,6 +32,15 @@ const withVitals = <T extends { snapshot?: any; events?: any[] } | null>(f: T): 
   // stamped fresh: the preview does not stream, and an old frame reads as a lost signal
   return { ...f, lastFrameAt: Date.now(), snapshot, ...(v.dead ? { events: [{ id: 'dead', type: 'player_dead', at: diedAt, severity: 'alert', summary: 'Died' }] } : {}) };
 };
+// &lastship: a ship you left, on the On foot page (with &kit); &mate: a friend is still in it and shares it
+const LEFT = { class_name: 'RSI_Constellation_Andromeda', name: 'Constellation', health: 0.82, shields: { level: 0.6, faces: [1, 0.7, 0.15, 0.55] }, flight: { state: { is_landed: true }, instruments: {} } };
+const withLast = <T extends { local?: any } | null>(f: T): T =>
+  f && q.has('lastship') ? { ...f, local: { ...f.local, lastShip: { vehicle: LEFT, place: 'New Babbage', leftAt: Date.now() - 3 * 60_000, destroyedAt: null } } } : f;
+const MATE = {
+  vehicle: { ...LEFT, health: 0.64, flight: { state: { is_landed: false }, instruments: { speed: 214, hydrogen_fuel: 0.71, quantum_fuel: 0.4 } }, annunciators: { shld: 'ANNUNCIATOR_STATE_MAJOR_ON', hit: 'ANNUNCIATOR_STATE_MINOR_ON' } },
+  crew: [{ name: 'Test_Ava', seat: 'Pilot seat', role: 'Pilot' }, { name: 'Test_Cy', seat: '', role: 'Turret' }],
+  person: { userId: 'Test_Ava', username: 'Test_Ava', org: 'TESTORG', ship: '', receivedAt: new Date().toISOString() },
+};
 const people = q.get('people') ? [{ userId: 'u1', username: 'TestPilot', org: 'TESTORG', ship: 'Cutlass Black', receivedAt: new Date().toISOString() }] : [];
 // ---- body cams (made-up) ----
 const shot = (label: string, hue: number) => {
@@ -167,6 +176,7 @@ if (q.has('rear') || q.has('calm')) {
   setTimeout(() => send(1), 500);
   if (q.has('rear')) setTimeout(() => send(0), 1100);
 }
+let onMate: (s: any) => void = () => {};
 window.voidlogTelemetry = {
   cams: (v: boolean) => {
     (window as any).__camCalls.push(`cams:${v}`);
@@ -182,8 +192,10 @@ window.voidlogTelemetry = {
     if (liveTimer) clearInterval(liveTimer);
     sendLive(null);
   },
-  get: async () => withVitals(structuredClone(feed.snapshot())),
-  subscribe: (v) => feed.subscribe(1, (f) => onFrame(withVitals(structuredClone(f))), v),
+  get: async () => withLast(withVitals(structuredClone(feed.snapshot()))),
+  subscribe: (v) => feed.subscribe(1, (f) => onFrame(withLast(withVitals(structuredClone(f)))), v),
+  lastShipLive: (on) => on && q.has('mate') && setTimeout(() => onMate(MATE), 50),
+  onLastShipLive: (cb) => ((onMate = cb), () => {}),
   unsubscribe: () => feed.unsubscribe(1),
   onFrame: (cb) => ((onFrame = cb), () => {}),
   open: async () => true,
@@ -196,6 +208,7 @@ window.voidlogTelemetry = {
   onPerson: () => () => {},
   // ?kit: made-up gear, so that the On foot page takes its own layout
   kit: async () => (q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
+  gear: async () => ({ items: {}, bodies: {} }),
   popout: async () => true,
   popoutState: async () => ({ open: false, onTop: false }),
   setOnTop: async (on) => on,
@@ -210,8 +223,8 @@ const tile = q.get('tile')?.split('x').map(Number);
 if (tile) {
   await import('../../src/telemetry/theme.css');
   // &panel=systems|power|weapons|fuel puts another panel in the box instead
-  const PANELS = import.meta.glob('../../src/telemetry/widgets/{FootVitals,Systems,Power,Weapons,Fuel}Widget.vue', { eager: true, import: 'default' }) as Record<string, any>;
-  const Vitals = PANELS[`../../src/telemetry/widgets/${{ systems: 'Systems', power: 'Power', weapons: 'Weapons', fuel: 'Fuel' }[q.get('panel') ?? ''] ?? 'FootVitals'}Widget.vue`];
+  const PANELS = import.meta.glob('../../src/telemetry/widgets/{FootVitals,Systems,Power,Weapons,Fuel,LastShip}Widget.vue', { eager: true, import: 'default' }) as Record<string, any>;
+  const Vitals = PANELS[`../../src/telemetry/widgets/${{ systems: 'Systems', power: 'Power', weapons: 'Weapons', fuel: 'Fuel', lastship: 'LastShip' }[q.get('panel') ?? ''] ?? 'FootVitals'}Widget.vue`];
   const { provideTelemetry } = await import('../../src/telemetry/useTelemetry');
   const { ref } = await import('vue');
   createApp({ setup: () => (provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');

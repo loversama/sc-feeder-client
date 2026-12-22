@@ -48,7 +48,7 @@ watch([wanted, state], ([v, s]) => {
   } else settle = setTimeout(() => (auto.value = v), 600);
 });
 // Someone opened from the Org list shows the instruments that fit them; the tab stays, and brings the list back.
-const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && roster(pinned.value)) ? auto.value : pinned.value));
+const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && (roster(pinned.value) || t.followPerson.value)) ? auto.value : pinned.value));
 // Your own On foot page, once the log has named your gear.
 const footKit = computed(() => view.value === 'foot' && own.value && kitKnown(t.kit.value));
 // It also stands without telemetry, while the game is on: the log is enough for the gear.
