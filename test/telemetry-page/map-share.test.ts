@@ -22,6 +22,7 @@ test('asked once telemetry is live, in an org, sharing location with nobody; nev
   assert.equal(mapSharePromptDue(s0, null, now), false, 'sharing not known (signed out, offline)');
   assert.equal(mapSharePromptDue(s0, { ...settings(), availableOrgs: [] }, now), false, 'in no org');
   assert.equal(mapSharePromptDue(s0, settings(side(['ORGA'])), now), false, 'already shares location somewhere');
+  assert.equal(mapSharePromptDue(s0, settings(side([], true)), now), true, 'the party (on by default) is not an org');
   const s = settings();
   answerMapSharePrompt(s0, 'choose', now);
   assert.deepEqual(s, settings(), 'answering changes no setting');

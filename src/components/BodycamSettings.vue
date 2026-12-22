@@ -5,7 +5,7 @@ import SettingRow from './settings/SettingRow.vue';
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { ElMessage } from 'element-plus';
 
-type Settings = { enabled: boolean; intervalSec: number; orgs: string[]; allowLive: boolean };
+type Settings = { enabled: boolean; intervalSec: number; orgs: string[]; allowLive: boolean; party?: boolean; partyLive?: boolean };
 type Live = { state: string; viewers: number; framesSent: number; detail?: string };
 type Status = { state: string; detail?: string; lastSentAt: number | null; framesSent: number; lastBytes: number | null };
 type Info = {
@@ -88,8 +88,11 @@ async function save(patch: Partial<Settings>) {
   }
 }
 
+const audience = computed(() => [...(settings.value?.orgs ?? []), ...(settings.value?.party ? ['your party'] : [])]);
+const liveOn = computed(() => (!!settings.value?.allowLive && !!settings.value.orgs.length) || (!!settings.value?.party && !!settings.value.partyLive));
+
 function toggle(on: boolean) {
-  if (on && !(settings.value?.orgs.length)) {
+  if (on && !audience.value.length) {
     // pick every org the user can share with by default only when there is exactly one
     const a = available.value;
     void save({ enabled: true, orgs: a.length === 1 ? [a[0]] : [] });
@@ -111,25 +114,23 @@ onUnmounted(() => {
 </script>
 
 <template>
-  <SettingsCard v-if="settings" title="Share game screenshots with my org" anchor="bodycam">
+  <SettingsCard v-if="settings" title="Share game screenshots" anchor="bodycam">
     <template #action>
-      <el-switch :model-value="settings.enabled" :disabled="busy || serverOff" aria-label="Share game screenshots with my org" @change="toggle" />
+      <el-switch :model-value="settings.enabled" :disabled="busy || serverOff" aria-label="Share game screenshots" @change="toggle" />
     </template>
-    <template #description>
-      Optional and off by default. While Star Citizen is running, VOIDLOG takes a small picture of the
-      <b>Star Citizen window only</b> (never your screen or any other window) every few seconds and shows it to the members of the org(s) you
-      choose, on their live page next to your character vitals. Only the newest picture is kept, for about two minutes; nothing is stored or
-      recorded. The pictures are produced by this app on your PC; the server only checks their format and size and passes them on (live view is not re-encoded or inspected).
-      Nothing is injected into or read from the game. Turn it off at any time and the picture is removed immediately.
-    </template>
+    <template #description>Small pictures of the Star Citizen window only, never your screen. Only the newest is kept, for about two minutes.</template>
 
     <p v-if="info?.stoppedOnWebsite && !settings.enabled" class="s-warn" data-test="bodycam-stopped-on-website">
       You stopped sharing on voidlog.gg, so it is off here too. Switch it on above to share again.
     </p>
     <p v-if="serverOff" class="s-warn">Body-cam is not enabled on the VOIDLOG.GG server yet.</p>
 
+    <SettingRow v-if="settings.enabled" label="My party">
+      <el-switch :model-value="!!settings.party" :disabled="busy || serverOff" aria-label="Show my screenshots to my party" @change="(v: boolean) => save(v ? { party: true } : { party: false, partyLive: false })" />
+    </SettingRow>
+
     <template v-if="settings.enabled || available.length">
-      <SettingRow label="Share with" stack>
+      <SettingRow label="Orgs" stack>
         <template v-if="info?.online && !available.length" #help>You are not a verified member of any org on VOIDLOG.GG.</template>
         <template v-else-if="!info?.online" #help>Sign in and connect to VOIDLOG.GG to choose orgs.</template>
         <el-select
@@ -147,18 +148,21 @@ onUnmounted(() => {
       </SettingRow>
     </template>
 
-    <template v-if="settings.enabled && settings.orgs.length">
-      <SettingRow label="Allow live view" help="Lets verified members of the same org(s) open a low-frame-rate live view (about 5 pictures a second, nothing recorded or stored). Your game is only captured while someone is actually watching, and stops the moment they leave or you switch this off.">
-        <el-switch :model-value="settings.allowLive" :disabled="busy || serverOff" aria-label="Allow live view" @change="(v: boolean) => save({ allowLive: v })" />
+    <template v-if="settings.enabled && audience.length">
+      <SettingRow v-if="settings.orgs.length" label="Live view for my orgs" help="About 5 pictures a second, only while someone watches.">
+        <el-switch :model-value="settings.allowLive" :disabled="busy || serverOff" aria-label="Live view for my orgs" @change="(v: boolean) => save({ allowLive: v })" />
       </SettingRow>
-      <div v-if="settings.allowLive" class="bc-line">
+      <SettingRow v-if="settings.party" label="Live view for my party" help="About 5 pictures a second, only while someone watches.">
+        <el-switch :model-value="!!settings.partyLive" :disabled="busy || serverOff" aria-label="Live view for my party" @change="(v: boolean) => save({ partyLive: v })" />
+      </SettingRow>
+      <div v-if="liveOn" class="bc-line">
         <span class="bc-dot" :class="info?.live?.state === 'live' ? 'live' : ''" />
         <span>{{ info?.live?.state === 'live' ? `LIVE - being watched by ${info.live.viewers}` : info?.live?.detail && info.live.detail !== info?.status?.detail ? `Not live: ${info.live.detail}` : info?.status?.state === 'unavailable' ? 'Not live' : 'Not live: nobody is watching' }}</span>
       </div>
       <div class="s-inset bc-line">
         <span class="bc-dot" :class="info?.status.state === 'sharing' ? 'on' : ''" />
         <div>
-          <div class="bc-strong">{{ info?.status.state === 'sharing' ? `Sharing with ${settings.orgs.join(', ')}` : statusText }}</div>
+          <div class="bc-strong">{{ info?.status.state === 'sharing' ? `Sharing with ${audience.join(', ')}` : statusText }}</div>
           <div class="s-note">
             Last frame: {{ lastSent }}<template v-if="info?.status.lastBytes"> · {{ Math.round(info.status.lastBytes / 1024) }} KB</template>
             · {{ info?.status.framesSent ?? 0 }} sent this session

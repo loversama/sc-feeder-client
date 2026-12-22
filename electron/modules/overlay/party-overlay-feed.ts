@@ -219,21 +219,14 @@ export class PartyOverlayFeed {
     this.patchSection(i, { layout: l });
   }
 
-  /**
-   * Room broadcast (no code / selfId / isOwner). Work out ownership from our selfId. As owner, show the
-   * code we had and re-fetch it (it may have been rotated from the website or another client).
-   */
+  /** Room broadcast (no selfId): add ours. */
   private onParty(p: PartyInfo | null): void {
     if (!this.enabled() || this.state.source?.scope !== 'party') return;
     if (!p) return this.set({ status: 'no-party', party: null, roster: null, message: MESSAGES['no-party'] });
     const selfId = this.state.selfId ?? undefined;
-    const isOwner = !!selfId && p.ownerId === selfId;
-    const prev = this.state.party;
-    const code = isOwner && prev?.id === p.id ? prev.code : undefined;
     const first = this.state.sections[0];
     const source = { scope: 'party' as const, id: p.id, label: p.name };
-    this.set({ party: { ...p, selfId, isOwner, code }, ...mirror([{ source, roster: first?.roster ?? null, layout: first?.layout ?? null, selfId: first?.selfId ?? null }]) });
-    if (isOwner) void this.party('get');
+    this.set({ party: { ...p, selfId }, ...mirror([{ source, roster: first?.roster ?? null, layout: first?.layout ?? null, selfId: first?.selfId ?? null }]) });
   }
 
   /** A party is there for us that we do not show (none, or another one): subscribe again to get into its room. */
@@ -310,18 +303,15 @@ export class PartyOverlayFeed {
     });
   }
 
-  /** Party actions from Settings: { action: 'create' | 'join' | 'leave' | 'get' | 'kick' | 'transfer' | 'rotate', code?, name?, userId? (opaque member id) }. */
-  party(action: string, args: { code?: string; name?: string; userId?: string } = {}): Promise<any> {
+  /** Party actions: 'get' reads it, 'leave' hides the in-game party (or leaves an older invite-code one). */
+  party(action: 'get' | 'leave'): Promise<any> {
     return new Promise((resolve) => {
-      const sent = this.d.link.sendWithAck('overlay_party', { action, ...args }, (ack) => {
+      const sent = this.d.link.sendWithAck('overlay_party', { action }, (ack) => {
         resolve(ack ?? { ok: false, error: 'No answer from VOIDLOG.GG' });
-        if (!ack?.ok || this.d.getSettings().partyOverlaySource !== 'party') return;
-        // Left: shown as gone at once (also for the in-game party, which 'leave' hides); the new subscribe brings
-        // whatever party is left, e.g. a code party that was waiting behind it.
-        if (action === 'leave') this.set({ status: 'no-party', party: null, ...mirror([]), message: MESSAGES['no-party'] });
-        if (['create', 'join', 'leave'].includes(action)) this.resubscribe();
-        // Replies are meant for us (owner code, selfId): apply them over the broadcast copy.
-        else if (ack.party && this.state.source?.scope === 'party' && ack.party.id === this.state.source.id) this.set({ party: ack.party, selfId: ack.party.selfId ?? this.state.selfId });
+        if (!ack?.ok || action !== 'leave' || this.d.getSettings().partyOverlaySource !== 'party') return;
+        // Shown as gone at once; the new subscribe brings whatever party is left.
+        this.set({ status: 'no-party', party: null, ...mirror([]), message: MESSAGES['no-party'] });
+        this.resubscribe();
       });
       if (!sent) resolve({ ok: false, error: 'Not connected to VOIDLOG.GG' });
     });
