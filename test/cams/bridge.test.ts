@@ -5,10 +5,12 @@ import { bridgeSocket } from '../../src/telemetry/cams/app-host';
 
 function fake(opts: { signedIn?: boolean } = {}) {
   const sent: Array<[string, any]> = [];
+  const args: unknown[][] = [];
   const on = new Map<string, Set<(d: any) => void>>();
   const socket = {
     connected: true,
-    emit: (ev: string, payload: unknown, ack?: (r: any) => void) => {
+    emit: function (ev: string, payload: unknown, ack?: (r: any) => void) {
+      args.push([...arguments]);
       const cb = typeof payload === 'function' ? (payload as (r: any) => void) : ack;
       sent.push([ev, typeof payload === 'function' ? undefined : payload]);
       cb?.({ ok: true });
@@ -30,7 +32,7 @@ function fake(opts: { signedIn?: boolean } = {}) {
   const got = new Map<number, Array<[string, any]>>();
   const open = (id: number) => (got.set(id, []), bridge.open({ id, send: (e, d) => got.get(id)!.push([e, d]) }));
   const server = (ev: string, data: unknown) => on.get(ev)?.forEach((fn) => fn(data));
-  return { bridge, sent, asked, got, open, server, drop: () => ((current = null), look()), back: () => ((current = socket), look()) };
+  return { bridge, sent, args, asked, got, open, server, drop: () => ((current = null), look()), back: () => ((current = socket), look()) };
 }
 
 test('only the routes the wall needs are asked for', async () => {
@@ -62,6 +64,24 @@ test('two windows share a room and a live view: the last one to leave ends it', 
   assert.deepEqual(f.sent, []);
   f.bridge.close(2);
   assert.deepEqual(f.sent.map(([e]) => e).sort(), ['bodycam_live_unwatch', 'unsubscribe_telemetry_board']);
+});
+
+test('a message is sent with the arguments it has, none more: the server reads an extra one as part of the message', async () => {
+  const f = fake();
+  f.open(1);
+  await f.bridge.emit(1, 'subscribe_telemetry_board', { scope: 'org', tag: 'TEST' });
+  await f.bridge.emit(1, 'bodycam_live_watch', { tag: 'TEST', userId: 'u1' });
+  await f.bridge.emit(1, 'bodycam_live_unwatch', { userId: 'u1' });
+  await f.bridge.emit(1, 'subscribe_party_board', undefined);
+  f.bridge.close(1);
+  assert.deepEqual(f.args.map((a) => [a[0], a.length - 1, typeof a.at(-1)]), [
+    ['subscribe_telemetry_board', 1, 'object'],
+    ['bodycam_live_watch', 2, 'function'],
+    ['bodycam_live_unwatch', 1, 'object'],
+    ['subscribe_party_board', 1, 'function'],
+    ['unsubscribe_telemetry_board', 1, 'object'],
+    ['unsubscribe_party_board', 0, 'string'],
+  ]);
 });
 
 test('a live picture goes only to the window that watches', async () => {

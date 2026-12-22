@@ -92,8 +92,9 @@ export function createWallBridge(d: WallBridgeDeps) {
   }
 
   const held = (kind: 'rooms' | 'watches', key: string) => [...viewers.values()].some((v) => v[kind].has(key));
-  const send = (event: string, payload: unknown, ack?: (res: any) => void) =>
-    payload === undefined ? bound?.emit(event, ack as any) : bound?.emit(event, payload, ack);
+  // No argument that is not there: an `undefined` at the end travels as null, and the server then reads the whole
+  // list as the message (an org board answers "bad scope", a live view is never left).
+  const send = (event: string, ...args: unknown[]) => (bound?.emit as ((...a: unknown[]) => void) | undefined)?.apply(bound, [event, ...args.filter((a) => a !== undefined)]);
 
   function leaveRoom(v: Holds, key: string): void {
     if (!v.rooms.delete(key) || held('rooms', key)) return;
