@@ -149,3 +149,4 @@ test/linux/.out/
 test/page-api/.out/
 scripts/feed-preview/.out/
 scripts/settings-shots/.out/
+test/panels/.out
