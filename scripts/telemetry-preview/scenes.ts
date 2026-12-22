@@ -44,6 +44,8 @@ export const SCENES: Record<string, Scene> = {
   landed: { until: 470 },
   foot: { until: 430 },
   damaged: { until: 690, edit: damaged },
+  // in the left co-pilot seat of a Constellation
+  seated: { until: 690, edit: (f) => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, seat_name: 'RSI_Constellation_GS_Copilot_Left_SCItem_SeatDashboard_700000000001' } }, vehicle: { state: { ...f.vehicle.state, class_name: 'RSI_Constellation_Andromeda', manufacturer: 'Roberts Space Industries' } } }) },
   crew: { until: 690, edit: idris },
   calibrating: { until: 518 },
   arrived: { until: 525 },
