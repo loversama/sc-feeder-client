@@ -114,13 +114,13 @@ const LOCAL_MAPS: Partial<Record<ViewId, Record<SizeClass, string[]>>> = {
     ultra: [...r('JJJJJJJJJLLLLLLEEEETTTTT', 4), 'JJJJJJJJJKKKKKKEEEETTTTT', ...r('RRRRRRRRRKKKKKKOOOOTTTTT', 3)],
   },
   minimal: {
-    narrow: [...r('SSSSSS', 5), ...r('FFFFFF', 3), ...r('QQQQQQ', 3), ...r('LLLLLL', 2)],
-    small: [...r('SSSSSSFFFFFF', 4), ...r('LLLLLLQQQQQQ', 3)],
-    medium: [...r('SSSSSSFFFFFF', 5), ...r('LLLLLLQQQQQQ', 3)],
-    large: [...r('SSSSSSSSFFFFFFFF', 5), ...r('LLLLLLLLQQQQQQQQ', 3)],
-    tall: [...r('SSSSSSSSSSSS', 6), ...r('FFFFFFFFFFFF', 4), ...r('QQQQQQQQQQQQ', 3), ...r('LLLLLLLLLLLL', 2)],
-    tower: [...r('SSSSSSSSSSSS', 7), ...r('FFFFFFFFFFFF', 4), ...r('QQQQQQQQQQQQ', 3), ...r('LLLLLLLLLLLL', 3)],
-    ultra: [...r('SSSSSSSSFFFFFFFFFFLLLLLL', 4), ...r('SSSSSSSSQQQQQQQQQQVVVVVV', 4)],
+    narrow: [...r('SSSSSS', 5), ...r('FFFFFF', 5), ...r('LLLLLL', 3)],
+    small: [...r('SSSSSSFFFFFF', 4), ...r('LLLLLLLLLLLL', 3)],
+    medium: [...r('SSSSSSFFFFFF', 5), ...r('LLLLLLLLLLLL', 3)],
+    large: [...r('SSSSSSSSFFFFFFFF', 5), ...r('LLLLLLLLLLLLLLLL', 3)],
+    tall: [...r('SSSSSSSSSSSS', 7), ...r('FFFFFFFFFFFF', 5), ...r('LLLLLLLLLLLL', 3)],
+    tower: [...r('SSSSSSSSSSSS', 8), ...r('FFFFFFFFFFFF', 5), ...r('LLLLLLLLLLLL', 4)],
+    ultra: [...r('SSSSSSSSFFFFFFFFFFLLLLLL', 4), ...r('SSSSSSSSFFFFFFFFFFVVVVVV', 4)],
   },
 };
 

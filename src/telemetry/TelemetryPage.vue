@@ -95,7 +95,7 @@ const cells = computed(() => {
   const r = row.value;
   const out: { k: string; v: string; cls?: string }[] = [];
   if (ship.value && r.role) out.push({ k: 'Role', v: r.role });
-  if (ship.value?.flight) out.push({ k: 'Flight', v: t.local.value?.trip?.stage === 'travelling' ? 'In quantum' : ship.value.flight.label });
+  if (ship.value?.flight) out.push({ k: 'Flight', v: t.trip.value?.stage === 'travelling' ? 'In quantum' : ship.value.flight.label });
   const l = t.local.value;
   if (l?.crime) out.push({ k: 'CrimeStat', v: String(l.crime), cls: l.crime >= 3 ? 'bad' : 'warn' });
   if (l?.where) out.push({ k: l.where.armistice ? 'Armistice zone' : 'Location', v: placeText(l.where).here });

@@ -1,3 +1,4 @@
+import { otherTrip, stepJump, type SharedJump } from '../../shared/telemetry/other-trip';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import session from '../telemetry/fixtures/session.json';
@@ -124,4 +125,27 @@ test('the dot follows the distance left, not the clock: accelerate, cruise, dece
   assert.ok(trip.every((x, i) => !i || x.progress! >= trip[i - 1].progress!));
   assert.ok(trip.at(-1)!.progress! > 0.98, '98 % of the way 5 s before the end, while slowing down');
   assert.deepEqual([s.at(-1)!.stage, s.at(-1)!.progress], ['arrived', 1]);
+});
+
+test("another player's jump, from the map's list, reads like your own", () => {
+  const at = Date.parse('2026-01-01T12:00:00Z');
+  const jump: SharedJump = { id: 'j1', phase: 'travelling', from: { id: 'Hurston' }, to: { id: 'microTech' }, startedAt: new Date(at).toISOString(), updatedAt: new Date(at).toISOString(), etaSeconds: 200, remainingM: 4e10, totalM: 5e10 };
+  let m = stepJump(null, jump, at);
+  assert.deepEqual({ ...otherTrip(m, at + 2000)!, since: 0 }, { stage: 'travelling', origin: { id: 'Hurston', name: 'Hurston' }, target: { id: 'microTech', name: 'microTech' }, charge: 1, progress: 0.19999999999999996, eta: 198, distance: 4e10, speed: null, joined: false, since: 0 });
+  // two readings of the distance left give the speed
+  m = stepJump(m, { ...jump, updatedAt: new Date(at + 5000).toISOString(), remainingM: 3e10 }, at + 5000);
+  assert.equal(otherTrip(m, at + 5000)!.speed, 2e9);
+  // the same reading again keeps it; a silent one says nothing about the speed
+  m = stepJump(m, m!.jump, at + 10_000);
+  assert.equal(otherTrip(m, at + 10_000)!.speed, 2e9);
+  assert.equal(otherTrip(m, at + 40_000)!.speed, null);
+  // only worked out as far as the body; not named at all
+  assert.equal(otherTrip(stepJump(null, { ...jump, near: true }, at), at)!.target!.name, 'near microTech');
+  assert.equal(otherTrip(stepJump(null, { ...jump, to: undefined }, at), at)!.target, null);
+  // nothing from the start: no share of the way, no origin
+  const joined = otherTrip(stepJump(null, { ...jump, joined: true }, at), at)!;
+  assert.deepEqual([joined.origin, joined.progress], [null, null]);
+  assert.equal(otherTrip(stepJump(m, { ...jump, phase: 'obstructed' }, at), at)!.stage, 'interrupted');
+  assert.equal(stepJump(m, { ...jump, phase: 'planned' }, at), null);
+  assert.equal(stepJump(m, null, at), null);
 });
