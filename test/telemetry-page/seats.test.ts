@@ -41,6 +41,7 @@ test('a seat we cannot tell apart is counted, not guessed', () => {
   assert.equal(seatCounts(twice.c, [`${twice.l!.ids[0]}_700000000001`]).find((k) => k.kind === twice.l!.kind)!.taken, 1);
   assert.equal(seatMark('RSI_Constellation_Andromeda', 'RSI_Constellation_GS_Copilot_Left_SCItem_SeatDashboard_700000000001')?.name, 'Co-pilot left');
   assert.equal(seatMark('RSI_Constellation_Andromeda', 'Chair_Bar_01_700000000001'), null);
+  assert.deepEqual(shipSeats('DRAK_Cutlass_Black_Exec_Military'), shipSeats('DRAK_Cutlass_Black'));
   assert.equal(shipSeats('XXXX_Nothing'), null);
   assert.deepEqual(seatCounts('XXXX_Nothing', ['a']), []);
 });

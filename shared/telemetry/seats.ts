@@ -70,16 +70,25 @@ export type Seat = SeatText & { id: string; x: number; y: number };
 /** `id` is null for a seat we know of but cannot place. */
 type Entry = [id: string, x: number, y: number] | [id: string];
 const DATA = SEATS as unknown as { ships: Record<string, Entry[]>; same: Record<string, string> };
-const cls = (c: string | null | undefined) => (c ?? '').replace(/_\d{5,}$/, '');
+const LIST = new Map([...Object.entries(DATA.ships), ...Object.entries(DATA.same).map(([c, as]) => [c, DATA.ships[as]] as const)].map(([c, l]) => [c.toLowerCase(), l]));
+/** The same ship as its picture (topViewUrl): an edition without a list of its own is its base model. */
+function entries(className: string): Entry[] | undefined {
+  const parts = className.toLowerCase().split('_');
+  for (let n = parts.length; n >= 2; n--) {
+    const c = parts.slice(0, n).join('_');
+    const hit = LIST.get(c) ?? LIST.get(`${c}_gs`);
+    if (hit) return hit;
+  }
+}
 /** Two circles closer than this are pushed apart until they do not touch. */
 const APART = 7.6;
 const cache = new Map<string, { placed: Seat[]; listed: { kind: string; ids: string[]; of: number }[] } | null>();
 
 /** Every seat of a ship: those with a place on the picture, and the rest counted by type. null = a ship we do not know. */
 export function shipSeats(className: string | null | undefined) {
-  const c = cls(className);
+  const c = seatId(className);
   if (cache.has(c)) return cache.get(c)!;
-  const list = DATA.ships[DATA.same[c] ?? c];
+  const list = entries(c);
   let out = null;
   if (list) {
     const count = new Map<string, number>();
