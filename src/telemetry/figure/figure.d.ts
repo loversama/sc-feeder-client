@@ -1,10 +1,10 @@
 import type { KitView } from '../../../shared/telemetry/kit';
 import type { GearSet, GearBody } from '../../../shared/telemetry/gear-set';
+import type { Injuries } from '../../../shared/telemetry/injuries';
 
 export type Zone = 'head' | 'torso' | 'leftArm' | 'rightArm' | 'leftLeg' | 'rightLeg';
 export type Hurt = { zone: Zone; tier: 1 | 2 | 3 };
-/** The reports the injury reader makes (shared/telemetry/injuries.ts). */
-export type Injuries = Partial<Record<'head' | 'torso' | 'armL' | 'armR' | 'legL' | 'legR', { tier: 1 | 2 | 3; at: string }>>;
+export type { Injuries };
 export type Piece = { key: string; id: string; port?: string; loc?: string[]; lit?: boolean; tint?: string };
 export type Pose = 'stand' | 'rifle' | 'pistol';
 /** A colour per treatment tier; 1 is the worst. */

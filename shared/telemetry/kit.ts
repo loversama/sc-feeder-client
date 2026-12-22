@@ -182,3 +182,23 @@ export function kitView(kit: Kit, nameOf: (cls: string) => string): KitView {
   }
   return { ...kit, slots };
 }
+
+/**
+ * The gear in its smallest form, for showing it to party or org later: class per slot, what is in hand, no
+ * entity ids and no names. Nothing sends it today; that needs its own sharing switch, off by default.
+ */
+export type KitCompact = {
+  slots: Partial<Record<KitSlot, string | null>>;
+  helmetAt: Kit['helmetAt'];
+  handFrom: KitSlot | null;
+  lost: boolean;
+};
+
+export function kitCompact(kit: Kit | KitView): KitCompact {
+  const slots: KitCompact['slots'] = {};
+  for (const slot of KIT_SLOTS) {
+    const item = kit.slots[slot];
+    if (item !== undefined) slots[slot] = item && item.cls;
+  }
+  return { slots, helmetAt: kit.helmetAt, handFrom: kit.handFrom, lost: kit.lost };
+}

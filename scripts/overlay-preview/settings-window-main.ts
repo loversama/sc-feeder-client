@@ -88,7 +88,7 @@ const sharing = {
   contracts: { orgs: [], party: false },
   status: { orgs: ['VOID'], party: true },
   spending: { orgs: [], party: false },
-  bodycam: { enabled: true, orgs: [], allowLive: false },
+  bodycam: { enabled: true, orgs: [], allowLive: false, party: false, partyLive: false },
 };
 
 const direct: Record<string, unknown> = {

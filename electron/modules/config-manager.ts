@@ -7,7 +7,9 @@ import { withAllSounds } from '../../shared/feed-events';
 import type { UploadRecords } from './log-upload';
 import { StoreSchema, ProfileData, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
-import { markOverlaySwitchTouched, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
+import { overlaySource } from '../../shared/party-default';
+import { isInGameParty } from './party-state';
+import { markOverlaySwitchTouched, pickedSource, SOURCE_PICKED_KEY, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
 
 /** Built-in Game.log location, used only until the player's own install is detected or chosen. */
 export const DEFAULT_LOG_FILE_PATH = process.platform === 'linux' ? linuxDefaultLogPath(os.homedir()) : 'C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log';
@@ -495,6 +497,8 @@ export function getPartyOverlaySettings(): PartyOverlaySettings {
     const v = (store as any).get(k);
     out[k] = sanitizePartyOverlaySetting(k, v) ?? PARTY_OVERLAY_DEFAULTS[k];
   }
+  // Nobody picked: the party while in one, else the org.
+  out.partyOverlaySource = overlaySource(pickedSource((store as any).get('partyOverlaySource'), (store as any).get(SOURCE_PICKED_KEY)), isInGameParty());
   return out as PartyOverlaySettings;
 }
 

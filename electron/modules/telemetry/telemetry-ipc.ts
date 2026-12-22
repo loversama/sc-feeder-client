@@ -85,12 +85,11 @@ export function registerTelemetryIpc(): void {
   });
   // null = could not load (offline / older server); [] = no verified orgs.
   ipcMain.handle('party-overlay:orgs', async () => (await getPartyOverlayFeed()?.refreshOrgs()) ?? null);
-  ipcMain.handle('party-overlay:party', async (_e, req: { action?: unknown; code?: unknown; name?: unknown }) => {
+  ipcMain.handle('party-overlay:party', async (_e, req: { action?: unknown }) => {
     const feed = getPartyOverlayFeed();
     if (!feed) return { ok: false, error: 'Overlay not ready' };
-    const action = typeof req?.action === 'string' && ['get', 'create', 'join', 'leave', 'kick', 'transfer', 'rotate'].includes(req.action) ? req.action : null;
-    if (!action) return { ok: false, error: 'bad action' };
-    return feed.party(action, { code: typeof req.code === 'string' ? req.code.slice(0, 16) : undefined, name: typeof req.name === 'string' ? req.name.slice(0, 40) : undefined, userId: typeof (req as any).userId === 'string' ? (req as any).userId.slice(0, 64) : undefined });
+    if (req?.action !== 'get' && req?.action !== 'leave') return { ok: false, error: 'bad action' };
+    return feed.party(req.action);
   });
   ipcMain.handle('party-overlay:test', () => testPartyOverlay());
   ipcMain.handle('telemetry:user-cfg-status', () => getUserCfgStatus());

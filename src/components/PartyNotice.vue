@@ -1,0 +1,97 @@
+<script setup lang="ts">
+/**
+ * Shown once, when the player is first in a party in the game (electron/modules/party-watch.ts). The server
+ * starts sharing with the party only after it hears that this line was seen.
+ */
+import { nextTick, onMounted, onUnmounted, ref } from 'vue';
+import { PARTY_DECLINED_TEXT, PARTY_NOTICE_TEXT, PARTY_NOTICE_WHERE, seenClock } from '../../shared/party-default';
+
+const ipc = (window as any).ipcRenderer;
+const show = ref(false);
+/** After "Don't share": what is off now. */
+const done = ref('');
+const failed = ref(false);
+const busy = ref(false);
+const clock = seenClock();
+let told = false;
+let declined = false;
+let timer: ReturnType<typeof setTimeout> | undefined;
+
+async function tell() {
+  clearTimeout(timer);
+  if (told || declined || !show.value) return;
+  told = true;
+  if ((await ipc?.invoke('party-notice:shown').catch(() => false)) !== true) told = false;
+}
+/** Counts only while the window can be seen. */
+function count() {
+  clearTimeout(timer);
+  const visible = show.value && document.visibilityState === 'visible';
+  clock.set(visible);
+  if (visible && !told && !declined) timer = setTimeout(tell, clock.left());
+}
+async function offer(on: boolean) {
+  // Once it counted or was answered, it stays until the player closes it.
+  if (!on && (told || declined)) return;
+  show.value = on;
+  await nextTick();
+  count();
+}
+const onOffer = (_e: unknown, on: boolean) => void offer(on === true);
+
+onMounted(async () => {
+  ipc?.on('party-notice', onOffer);
+  document.addEventListener('visibilitychange', count);
+  void offer((await ipc?.invoke('party-notice:get').catch(() => false)) === true);
+});
+onUnmounted(() => {
+  ipc?.off?.('party-notice', onOffer);
+  document.removeEventListener('visibilitychange', count);
+  clearTimeout(timer);
+});
+
+async function close(openSharing: boolean) {
+  await tell();
+  show.value = false;
+  clock.set(false);
+  await ipc?.invoke('party-notice:close', openSharing).catch(() => false);
+}
+async function decline() {
+  clearTimeout(timer);
+  declined = true;
+  busy.value = true;
+  failed.value = false;
+  const saved = await ipc?.invoke('party-notice:decline').catch(() => null);
+  busy.value = false;
+  if (saved === true) done.value = PARTY_DECLINED_TEXT;
+  else {
+    failed.value = true;
+    declined = false;
+    count();
+  }
+}
+</script>
+
+<template>
+  <div v-if="show" class="pn" role="region" aria-label="Party sharing" data-test="party-notice">
+    <p role="status">
+      {{ done || PARTY_NOTICE_TEXT }} {{ PARTY_NOTICE_WHERE }}
+      <span v-if="failed" class="failed">Not saved. Try again.</span>
+    </p>
+    <div class="acts">
+      <button type="button" class="primary" data-test="party-notice-sharing" @click="close(true)">Sharing</button>
+      <button v-if="!done" type="button" :disabled="busy" data-test="party-notice-decline" @click="decline">Don't share</button>
+      <button type="button" data-test="party-notice-ok" @click="close(false)">OK</button>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+.pn { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--theme-border, rgba(255, 255, 255, 0.12)); background: rgba(99, 102, 241, 0.12); font-size: 13px; }
+.pn p { flex: 1 1 260px; margin: 0; }
+.failed { color: #fca5a5; }
+.acts { display: flex; gap: 8px; }
+.acts button { padding: 4px 12px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.2); font-weight: 600; }
+.acts button.primary { background: rgb(99, 102, 241); border-color: transparent; color: white; }
+.acts button:hover { filter: brightness(1.15); }
+</style>
