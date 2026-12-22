@@ -6,17 +6,19 @@
 /** The picture of one weapon or tool. Nothing shows when there is no model of it. */
 import { ref, watch } from 'vue';
 import { weaponShot } from './weapon-shot';
+import { useTelemetry } from '../useTelemetry';
 
 const props = defineProps<{ cls: string }>();
 const canvas = ref<HTMLCanvasElement>();
 const drawn = ref(false);
+const { gearSource } = useTelemetry();
 
 watch(
   () => [props.cls, canvas.value] as const,
   async ([cls, el]) => {
     if (!el) return;
     drawn.value = false;
-    const shot = await weaponShot(cls);
+    const shot = await weaponShot(cls, gearSource);
     if (!shot || cls !== props.cls) return;
     // the picture has the item's own shape, drawn at twice the size it is shown
     el.width = shot.width;

@@ -38,7 +38,13 @@ test('on foot: an unknown place and contract end the column after the vitals, wi
 test('on foot: without telemetry the figure takes the free room; without models the list takes the figure’s', () => {
   const none = footLayout('medium', { vitals: false, location: false, contract: false, events: false, figure: true });
   assert.equal(none.find((i) => i.id === 'figure')!.x, 0);
-  assert.equal(footLayout('medium', { vitals: false, location: false, contract: false, events: false, figure: false })[0].w, SIZES.medium.cols);
+  // no models: the list is not spread over the page, the panels beside it take the room
+  const bare = footLayout('medium', { vitals: false, location: false, contract: false, events: false, figure: false })[0];
+  assert.ok(bare.w <= SIZES.medium.cols / 2 && bare.x > 0, `${bare.x} ${bare.w}`);
+  const some = footLayout('medium', { vitals: true, location: true, contract: true, events: true, figure: false });
+  assert.ok(some.find((i) => i.id === 'gear')!.w <= SIZES.medium.cols / 2);
+  const vitals = some.find((i) => i.id === 'footvitals')!;
+  assert.equal(vitals.x + vitals.w, some.find((i) => i.id === 'gear')!.x);
 });
 
 test('on foot, narrow: figure first, then vitals, then the list, then where you are', () => {

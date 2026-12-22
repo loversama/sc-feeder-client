@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The ship you got out of, as it was then. Not live: calm, a little dimmed, with its age. */
+/** The ship you got out of, as it was then. Not live: calm, a little dimmed, with its age. Readable from 220 x 150 px. */
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import ShipScope from '../parts/ShipScope.vue';
@@ -19,16 +19,17 @@ const age = computed(() => {
   return min < 1 ? `${what} just now` : min < 120 ? `${what} ${min} min ago` : `${what} ${Math.floor(min / 60)} h ago`;
 });
 const stood = computed(() => (ship.value?.flight ? (ship.value.landed ? 'Landed' : 'In flight') : ''));
-const pct = (v: number | null) => (v === null ? '—' : `${v}%`);
+// only what the game gave: a value it never sent has no row
 const rows = computed(() => {
   const s = ship.value;
   if (!s) return [];
-  return [
-    { k: 'Hull', v: pct(s.hull), cls: lvlHull(s.hull) },
-    { k: 'Shields', v: pct(s.shields), cls: '' },
-    { k: 'Hydrogen', v: pct(s.h2), cls: '' },
-    { k: 'Quantum fuel', v: pct(s.qt), cls: '' },
+  const all: { k: string; v: number | null; cls: string }[] = [
+    { k: 'Hull', v: s.hull, cls: lvlHull(s.hull) },
+    { k: 'Shields', v: s.shields, cls: '' },
+    { k: 'Hydrogen', v: s.h2, cls: '' },
+    { k: 'Quantum fuel', v: s.qt, cls: '' },
   ];
+  return all.filter((r) => r.v !== null);
 });
 </script>
 
@@ -40,9 +41,10 @@ const rows = computed(() => {
       </div>
       <div class="info">
         <b class="name">{{ ship.name }}</b>
-        <span class="when"><template v-if="stood">{{ stood }}, </template>{{ age }}<template v-if="last.place"> · <PlaceName :name="last.place" /></template></span>
+        <strong v-if="stood && !gone" class="state">{{ stood }}</strong>
+        <span class="when">{{ age.charAt(0).toUpperCase() + age.slice(1) }}<template v-if="last.place"> · <PlaceName :name="last.place" /></template></span>
         <dl>
-          <div v-for="r in rows" :key="r.k"><dt class="tl-k">{{ r.k }}</dt><dd class="tl-v" :class="r.cls">{{ r.v }}</dd></div>
+          <div v-for="r in rows" :key="r.k"><dt class="tl-k">{{ r.k }}</dt><dd class="tl-v" :class="r.cls">{{ r.v }}%</dd></div>
         </dl>
       </div>
     </div>
@@ -55,6 +57,7 @@ const rows = computed(() => {
 .gone .dial { opacity: 0.35; filter: grayscale(1); }
 .info { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .name { font-size: 15px; color: var(--tl-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.state { font-size: 13px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--tl-acc); }
 .when { font-size: 12px; color: var(--tl-dim); }
 dl { margin: 4px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 2px 14px; }
 dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }

@@ -216,9 +216,9 @@ const { default: TelemetryPage } = await import('../../src/telemetry/TelemetryPa
 const tile = q.get('tile')?.split('x').map(Number);
 if (tile) {
   await import('../../src/telemetry/theme.css');
-  // &panel=systems|power|ship|flight puts another panel in the box instead
-  const PANELS = import.meta.glob('../../src/telemetry/widgets/{FootVitals,Systems,Power,Ship,Flight}Widget.vue', { eager: true, import: 'default' }) as Record<string, any>;
-  const Vitals = PANELS[`../../src/telemetry/widgets/${{ systems: 'Systems', power: 'Power', ship: 'Ship', flight: 'Flight' }[q.get('panel') ?? ''] ?? 'FootVitals'}Widget.vue`];
+  // &panel=systems|power|weapons|fuel|ship|flight puts another panel in the box instead
+  const PANELS = import.meta.glob('../../src/telemetry/widgets/{FootVitals,Systems,Power,Weapons,Fuel,Ship,Flight}Widget.vue', { eager: true, import: 'default' }) as Record<string, any>;
+  const Vitals = PANELS[`../../src/telemetry/widgets/${{ systems: 'Systems', power: 'Power', weapons: 'Weapons', fuel: 'Fuel', ship: 'Ship', flight: 'Flight' }[q.get('panel') ?? ''] ?? 'FootVitals'}Widget.vue`];
   const { provideTelemetry } = await import('../../src/telemetry/useTelemetry');
   const { ref } = await import('vue');
   createApp({ setup: () => (provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');

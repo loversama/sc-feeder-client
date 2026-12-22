@@ -4,6 +4,7 @@
  */
 import type { LiveKit } from '../../electron/modules/kit-store';
 import type { GearBody } from '../../shared/telemetry/gear-set';
+import type { GearSource } from './figure/weapon-shot';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import { buildRow, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
 import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
@@ -54,14 +55,15 @@ export type TelemetryCtx = {
   /** There are no models to draw the figure from: the page shows the list only. */
   figureMissing: Ref<boolean>;
   realColours: Ref<boolean>;
-  setRealColours: (real: boolean) => void;
+  gearSource: GearSource;
+  wikiPaths: (classes: string[]) => Promise<Record<string, string>>;
+  openWiki: (page: string) => void;
   openPerson: (p: TelemetryPerson | null) => void;
   /** Someone can see the page right now. Anything that asks the server waits for it. */
   looking: ComputedRef<boolean>;
 };
 
 const BODY_KEY = 'telemetry.body';
-const COLOURS_KEY = 'telemetry.figureColours';
 const KEY: InjectionKey<TelemetryCtx> = Symbol('telemetry');
 
 export const useTelemetry = (): TelemetryCtx => {
@@ -87,12 +89,17 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     body.value = b;
     localStorage.setItem(BODY_KEY, b);
   };
-  // the figure's paint: ours (violet, the default) or the armour's own
-  const realColours = ref(localStorage.getItem(COLOURS_KEY) === 'real');
-  const setRealColours = (real: boolean) => {
-    realColours.value = real;
-    localStorage.setItem(COLOURS_KEY, real ? 'real' : 'violet');
+  // the figure's paint, from Settings: ours (violet, the default) or the armour's own
+  const realColours = ref(false);
+  const takeColours = (c: string | undefined) => (realColours.value = c === 'real');
+  let offColours: (() => void) | undefined;
+  // what the gear panel asks of the app: panels themselves call nothing outside the page
+  const gearSource: GearSource = {
+    set: async (classes) => (await api?.gear?.(classes)) ?? { items: {}, bodies: {} },
+    file: async (name, again) => (await api?.gearFile?.(name, again)) ?? null,
   };
+  const wikiPaths = async (classes: string[]): Promise<Record<string, string>> => (await api?.wikiPaths?.(classes)?.catch(() => ({}))) ?? {};
+  const openWiki = (page: string) => void api?.openWiki?.(page);
   const figureMissing = ref(false);
   let offKit: (() => void) | undefined;
   const takeKit = (k: LiveKit | null | undefined) => {
@@ -103,10 +110,15 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     kit.value = k;
   };
   onMounted(() => {
+    offColours = api?.onFigureColours?.(takeColours);
+    void api?.figureColours?.()?.then(takeColours);
     offKit = api?.onKit?.(takeKit);
     void api?.kit?.()?.then((k) => kit.value ?? takeKit(k));
   });
-  onBeforeUnmount(() => offKit?.());
+  onBeforeUnmount(() => {
+    offKit?.();
+    offColours?.();
+  });
 
   const take = (f: TelemetryPageFrame | null) => {
     if (!f) return;
@@ -209,7 +221,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const situation = shallowRef<SituationState | null>(null);
   watch([ship, now], () => (situation.value = ship.value ? stepSituation(situation.value, { at: performance.now(), ship: ship.value, trip: local.value?.trip?.stage ?? null }) : null), { immediate: true });
 
-  const ctx: TelemetryCtx = { row, ship, situation, events, trend, local, kit, body, setBody, realColours, setRealColours, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
+  const ctx: TelemetryCtx = { row, ship, situation, events, trend, local, kit, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
   provide(KEY, ctx);
   return ctx;
 }
