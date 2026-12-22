@@ -29,19 +29,20 @@ const tanks = computed(() => tankRows(ship.value));
 
 <style scoped>
 .rows { height: 100%; margin: 0; padding: 0; list-style: none; display: grid; align-content: space-evenly; gap: 4px; }
-li { display: grid; grid-template-columns: 16px 66px minmax(0, 1fr) 4.4ch; align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
+/* the value's column follows the value's own size, so "100%" never reaches the edge */
+li { --v: clamp(13px, 14cqh, 22px); display: grid; grid-template-columns: 16px 66px minmax(0, 1fr) calc(var(--v) * 3); align-items: center; gap: 8px; min-width: 0; font-size: 12px; }
 li .tl-ic { width: 15px; height: 15px; color: var(--tl-faint); }
 li.warn .tl-ic { color: var(--tl-warn); }
 li.bad .tl-ic { color: var(--tl-bad); }
 .name { color: var(--tl-dim); font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.tl-v { text-align: right; font-size: clamp(13px, 14cqh, 22px); line-height: 1.15; }
+.tl-v { text-align: right; font-size: var(--v); line-height: 1.15; }
 li :deep(.tl-bar) { height: clamp(6px, 10cqh, 16px); }
 /* not reported: a dashed line, not an empty bar */
 .nobar { border-top: 1px dashed var(--tl-line); }
 .unknown .tl-v { color: var(--tl-faint); }
 
 @container w (max-width: 239px) {
-  li { grid-template-columns: 16px minmax(0, 1fr) 4.4ch; gap: 6px; }
+  li { grid-template-columns: 16px minmax(0, 1fr) calc(var(--v) * 3); gap: 6px; }
   .name { display: none; }
 }
 /* too low for three rows: three columns */
