@@ -7,6 +7,7 @@ import type { GearBody } from '../../shared/telemetry/gear-set';
 import type { GearSource } from './figure/weapon-shot';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import { buildRow, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
+import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
 import type { LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
 
 export const SELF = 'self';
@@ -30,6 +31,8 @@ export type PageState =
 export type TelemetryCtx = {
   row: ComputedRef<Row>;
   ship: ComputedRef<Ship | null>;
+  /** What the ship is doing and what is wrong with it; null without a ship. The only one on the page. */
+  situation: ShallowRef<SituationState | null>;
   events: ComputedRef<BoardEvent[]>;
   trend: Ref<TrendSample[]>;
   /** 5.0.205 fields; null on another player's page. */
@@ -218,7 +221,13 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   });
 
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
-  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, kit, body, setBody, realColours, stillFigure, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
+  const ship = computed(() => row.value.ship);
+  // Needs a memory ("shield down" is a shield that was up), so every reading goes in, on a clock that only goes forward:
+  // a frame's own stamp can be older than the page's last tick.
+  const situation = shallowRef<SituationState | null>(null);
+  watch([ship, now], () => (situation.value = ship.value ? stepSituation(situation.value, { at: performance.now(), ship: ship.value, trip: local.value?.trip?.stage ?? null }) : null), { immediate: true });
+
+  const ctx: TelemetryCtx = { row, ship, situation, events, trend, local, kit, body, setBody, realColours, stillFigure, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
   provide(KEY, ctx);
   return ctx;
 }

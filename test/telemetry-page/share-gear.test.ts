@@ -1,0 +1,33 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { liveGear } from '../../shared/telemetry/live-gear';
+import { shareColumns, sharePatch } from '../../shared/sharing-grid';
+import type { LiveKit } from '../../electron/modules/kit-store';
+
+const item = (cls: string, lost = false) => ({ cls, name: 'Made-up name', lost });
+const kit = (o: Partial<LiveKit>): LiveKit => ({ slots: {}, helmetAt: 'head', handFrom: null, lost: false, fullAt: null, injuries: {}, ...o });
+
+test('gear sent: class names and documented fields only', () => {
+  const g = liveGear(kit({ slots: { helmet: item('Test_Helmet_01'), core: item('test_core'), legs: null, primary1: item('test_123456789012'), hand: null }, helmetAt: 'belt', injuries: { armL: { tier: 2, at: '2031-03-04T10:00:00Z' } } }));
+  assert.deepEqual(g, { slots: { helmet: 'test_helmet_01', core: 'test_core' }, helmetAt: 'belt', hand: null, injuries: { armL: 2 } });
+});
+
+test('gear sent: a drawn gun is listed where it was carried, with the hand pointing there', () => {
+  assert.deepEqual(liveGear(kit({ slots: { primary1: null, hand: item('test_rifle') }, handFrom: 'primary1' })), { slots: { primary1: 'test_rifle' }, hand: 'primary1' });
+  assert.equal(liveGear(kit({ slots: { hand: item('test_rifle') } })), undefined, 'from nowhere known: not guessed');
+});
+
+test('gear sent: nothing known sends nothing, and no report is never "nobody hurt"', () => {
+  assert.equal(liveGear(kit({})), undefined);
+  assert.equal(liveGear(kit({ slots: { core: item('test_core') } }))!.injuries, undefined);
+  assert.equal(liveGear(kit({ slots: { core: item('test_core', true) }, lost: true })), undefined, 'left on the body');
+});
+
+test('sharing grid: gear column only with a server that knows it; a party tick names no org', () => {
+  assert.ok(!shareColumns({}).some((c) => c.id === 'gear'));
+  assert.deepEqual(shareColumns({ gear: { orgs: [], party: false } }).at(-1), { id: 'gear', label: 'Gear and injuries' });
+  const side = { orgs: ['AAA'], party: false };
+  assert.deepEqual(sharePatch('gear', side, { party: true }, true), { gear: { party: true } });
+  assert.deepEqual(sharePatch('gear', side, { org: 'BBB' }, true), { gear: { orgs: ['AAA', 'BBB'], party: false } });
+  assert.deepEqual(sharePatch('gear', side, { org: 'AAA' }, false), { gear: { orgs: [], party: false } });
+});

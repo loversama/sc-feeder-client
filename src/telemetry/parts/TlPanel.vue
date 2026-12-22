@@ -34,5 +34,6 @@ h3 { margin: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: e
 .body { flex: 1; min-width: 0; min-height: 0; padding: 10px 12px 12px; }
 .body.flush { padding: 0 0 2px; }
 .w { container: w / size; width: 100%; height: 100%; min-width: 0; min-height: 0; }
-@container p (max-width: 235px) { .tag { display: none; } h3 { letter-spacing: 0.06em; } }
+@container p (max-width: 300px) { h3 { letter-spacing: 0.05em; } }
+@container p (max-width: 235px) { .tag { display: none; } }
 </style>

@@ -4,7 +4,7 @@ import { SERVER_API_URL } from './server-config';
 export type ShareSide = { orgs: string[]; party: boolean };
 /** Body-cam is shown here, but this PC's own setting decides (bodycam-manager). */
 /** `gameParty`: use the player's in-game party (absent: a server from before it). */
-export type Sharing = { partyNoticeDue?: boolean; gameParty?: boolean; telemetry: ShareSide & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean; partyLive?: boolean }; location: ShareSide; contracts: ShareSide; status: ShareSide; spending: ShareSide; availableOrgs: string[] };
+export type Sharing = { partyNoticeDue?: boolean; gearNoticeDue?: boolean; gear?: ShareSide; gameParty?: boolean; telemetry: ShareSide & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean; partyLive?: boolean }; location: ShareSide; contracts: ShareSide; status: ShareSide; spending: ShareSide; availableOrgs: string[] };
 export type SharingResult = { ok: true; sharing: Sharing } | { ok: false; reason: 'signed-out' | 'unsupported' | 'failed' };
 
 /** Whether this player's position and quantum trips go to the star map (rule: shared/map-share-prompt.ts). */
@@ -15,7 +15,7 @@ let known: Sharing | null = null;
 export const knownSharing = (): Sharing | null => known;
 
 /** The player's sharing settings live on the server, which is also where they are enforced. */
-async function call(init?: { method: 'PUT'; body: string } | { method: 'DELETE' } | { method: 'POST' }, path = ''): Promise<SharingResult> {
+async function call(init?: { method: 'PUT'; body: string } | { method: 'DELETE' } | { method: 'POST'; body?: string }, path = ''): Promise<SharingResult> {
   const token = await getFreshAccessToken();
   if (!token) {
     known = null;
@@ -37,7 +37,7 @@ async function call(init?: { method: 'PUT'; body: string } | { method: 'DELETE' 
 }
 
 export const getSharing = () => call();
-/** The one line about the party was on screen. */
-export const seePartyNotice = () => call({ method: 'POST' }, '/party-notice');
+/** The one line about the party was on screen. `gear`: it was the line that names gear and injuries. */
+export const seePartyNotice = (gear: boolean) => call({ method: 'POST', ...(gear ? { body: JSON.stringify({ gear: true }) } : {}) }, '/party-notice');
 export const stopSharing = () => call({ method: 'DELETE' });
-export const setSharing = (patch: Partial<Record<'telemetry' | 'location' | 'contracts' | 'status' | 'spending', Partial<ShareSide>>> & { gameParty?: boolean }) => call({ method: 'PUT', body: JSON.stringify(patch) });
+export const setSharing = (patch: Partial<Record<'telemetry' | 'location' | 'contracts' | 'status' | 'spending' | 'gear', Partial<ShareSide>>> & { gameParty?: boolean }) => call({ method: 'PUT', body: JSON.stringify(patch) });
