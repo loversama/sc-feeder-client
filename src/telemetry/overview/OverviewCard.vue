@@ -48,7 +48,11 @@ const vitals = computed(() => {
   if (lost.value) return [];
   return vitalList(r).filter((v) => v.pct !== null);
 });
-const last = computed(() => (note.value?.events?.[0] ? lastText(note.value.events[0], props.now) : ''));
+/** In a ship, the newest thing that happened to anybody aboard. */
+const last = computed(() => {
+  const newest = props.item.tile.mates.flatMap((m) => props.notes.get(m.row.id)?.events?.slice(0, 1) ?? []).sort((a, b) => b.at.localeCompare(a.at))[0];
+  return newest ? lastText(newest, props.now) : '';
+});
 /** Without a signal the header says how old what is shown is. */
 const tag = computed(() => (lost.value ? `No signal ${agoText(props.now, lead.value.row.live?.receivedAt ?? '')}`.trim() : props.item.tag));
 </script>

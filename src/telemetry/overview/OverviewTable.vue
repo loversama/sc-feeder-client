@@ -26,11 +26,14 @@ const last = (id: string) => {
   const l = note(id)?.events?.[0];
   return l ? lastText(l, props.now) : '';
 };
+const shieldOff = (i: Item) => (props.doing.get(i.id)?.shields === 'down' ? 'Down' : 'Off');
 const COLUMNS: Array<[string, SortKey | null, string]> = [['Name', 'name', 'name'], ['Seat or state', null, 'state'], ['Place', null, 'place'], ['Heart', 'heart', 'heart'], ['Health', 'health', 'health'], ['Oxygen', null, 'oxygen'], ['Hull', null, 'hull'], ['Shields', null, 'shields'], ['Last', null, 'last']];
 /** The ship somebody on foot got out of, in a few words. */
 function leftShip(m: Mate) {
   const s = lastShipFromBoard(m.extra?.lastShip);
-  return s ? `${s.name}, ${s.lost ? 'lost' : m.extra?.live ? 'live' : shortAge(s.leftAt, props.now)}` : '';
+  if (!s) return null;
+  const live = !s.lost && !!m.extra?.live;
+  return { name: s.name, live, word: s.lost ? 'lost' : live ? 'LIVE' : shortAge(s.leftAt, props.now) };
 }
 const HEAD_ICON: Record<string, string> = { heart: IC.heart, health: IC.cross, oxygen: IC.o2 };
 const aria = (k: SortKey | null) => (k && props.sort === k ? (props.down ? 'descending' : 'ascending') : undefined);
@@ -47,7 +50,7 @@ const aria = (k: SortKey | null) => (k && props.sort === k ? (props.down ? 'desc
           <td class="thumb"><span class="ring"><ShipScope compact :class-name="i.tile.ship!.className" :name="i.tile.ship!.name" :type-hint="i.tile.ship!.typeHint" :hull="i.tile.ship!.hull" :shields="i.tile.ship!.shields" :faces="i.tile.ship!.faces" :heading="i.tile.ship!.heading" /></span></td>
           <td class="name"><b>{{ i.title }}</b></td><td class="state" :class="i.tone">{{ i.tag }}</td><td class="place">{{ place(i) || '—' }}</td><td class="heart" /><td class="health" /><td class="oxygen" />
           <td class="hull"><template v-if="i.tile.ship!.hull !== null && i.tile.state !== 'lost'"><i :class="lvlHull(i.tile.ship!.hull)"><s :style="{ width: `${i.tile.ship!.hull}%` }" /></i><b :class="lvlHull(i.tile.ship!.hull)">{{ i.tile.ship!.hull }}%</b></template></td>
-          <td class="shields"><template v-if="i.tile.ship!.shields !== null && i.tile.state !== 'lost'"><i><s :style="{ width: `${i.tile.ship!.shields}%`, background: shieldFaceColor(i.tile.ship!.shields) }" /></i><b :style="i.tile.ship!.shields ? { color: shieldFaceColor(i.tile.ship!.shields) } : undefined">{{ i.tile.ship!.shields }}%</b></template></td>
+          <td class="shields"><template v-if="i.tile.ship!.shields !== null && i.tile.state !== 'lost'"><i><s :style="{ width: `${i.tile.ship!.shields}%`, background: shieldFaceColor(i.tile.ship!.shields) }" /></i><b :class="shieldOff(i) === 'Down' ? 'bad' : 'off'" v-if="!i.tile.ship!.shields">{{ shieldOff(i) }}</b><b v-else :style="{ color: shieldFaceColor(i.tile.ship!.shields) }">{{ i.tile.ship!.shields }}%</b></template></td>
           <td class="last">{{ doing.get(i.id)?.problems[0]?.title }}</td>
         </tr>
         <tr v-for="m in i.tile.mates" :key="m.row.id" :class="{ crewline: i.ship }" tabindex="0" @click="emit('open', m.row.id)" @keydown.enter="emit('open', m.row.id)">
@@ -59,7 +62,7 @@ const aria = (k: SortKey | null) => (k && props.sort === k ? (props.down ? 'desc
           <td class="health"><template v-if="m.row.health !== null && m.person.state !== 'lost'"><i :class="lvlVital(m.row.health)"><s :style="{ width: `${m.row.health}%` }" /></i><b :class="lvlVital(m.row.health)">{{ m.row.health }}%</b></template></td>
           <td class="oxygen"><template v-if="m.row.oxygen !== null && m.person.state !== 'lost'"><i :class="lvlVital(m.row.oxygen)"><s :style="{ width: `${m.row.oxygen}%` }" /></i><b :class="lvlVital(m.row.oxygen)">{{ m.row.oxygen }}%</b></template></td>
           <td class="hull" /><td class="shields" />
-          <td class="last">{{ last(m.row.id) }}<span v-if="!i.ship && leftShip(m)" class="leftship">{{ leftShip(m) }}</span></td>
+          <td class="last">{{ last(m.row.id) }}<template v-for="l in i.ship ? [] : [leftShip(m)]" :key="m.row.id"><span v-if="l" class="leftship" :class="{ live: l.live }">{{ l.name }} <em>{{ l.word }}</em></span></template></td>
         </tr>
       </template>
     </tbody>
@@ -79,12 +82,14 @@ td em { display: none; margin-left: 8px; font-style: normal; } td em.warn { colo
 td { height: 44px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-bottom: 1px solid var(--tl-line-soft); }
 @media (pointer: coarse) { td { height: 44px; } }
 .shipline { background: color-mix(in srgb, var(--tl-acc) 8%, transparent); } .shipline.warn { background: color-mix(in srgb, var(--tl-warn) 10%, transparent); } .shipline.bad { background: color-mix(in srgb, var(--tl-bad) 12%, transparent); }
-.thumb { width: 80px; } .name { width: 22%; } .state { width: 18%; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-dim); } th.state { font-weight: 700; } td.heart, th.heart { width: 64px; }
+.thumb { width: 80px; } .name { width: 22%; } .state { width: 18%; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-dim); } th.state { font-weight: 700; } td.heart, th.heart { width: 72px; } th { white-space: nowrap; }
+.leftship { display: block; color: var(--tl-faint); } .leftship.live { color: var(--tl-text); } .leftship em { display: inline; margin: 0; font-style: normal; } .leftship.live em { color: var(--tl-acc); font-weight: 800; }
+b.off { color: var(--tl-faint); } b.bad { color: var(--tl-bad); }
 .name b { color: #fff; font-weight: 600; } .crewline .name { padding-left: 26px; } .shipline .name b { font-weight: 800; }
-.thumb > span, .thumb > img { display: block; margin: 0 auto; } .thumb > .pic { width: 60px; height: 34px; display: grid; } .pic > * { width: 60px; height: 34px; } .pic :deep(.stamp) { display: none; } .thumb > .ring { width: 36px; height: 36px; } .thumb > .fig { width: 30px; height: 40px; } .leftship { margin-left: 10px; color: var(--tl-faint); }
+.thumb > span, .thumb > img { display: block; margin: 0 auto; } .thumb > .pic { width: 60px; height: 34px; display: grid; } .pic > * { width: 60px; height: 34px; } .pic :deep(.stamp) { display: none; } .thumb > .ring { width: 36px; height: 36px; } .thumb > .fig { width: 30px; height: 40px; }
 i { display: inline-block; vertical-align: middle; width: calc(100% - 46px); max-width: 96px; height: 7px; margin-right: 8px; background: rgba(255, 255, 255, 0.09); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
 s { display: block; height: 100%; background: var(--tl-data, #ececf1); } i.warn s { background: var(--tl-warn); } i.bad s { background: var(--tl-bad); } b.warn, .state.warn { color: var(--tl-warn); } b.bad, .state.bad { color: var(--tl-bad); }
-@container ov (max-width: 1199px) { .oxygen, .last { display: none; } td em { display: inline; } .place { width: 11%; } td.heart, th.heart { width: 56px; } }
+@container ov (max-width: 1199px) { .oxygen, .last { display: none; } td em { display: inline; } .place { width: 11%; } td.heart, th.heart { width: 68px; } }
 @container ov (max-width: 799px) { .place { display: none; } }
 @container ov (max-width: 639px) { i { display: none; } .thumb { width: 66px; } .name { width: 28%; } .state { width: 18%; } .health { width: 62px; } .hull, .shields { width: 58px; } }
 /* the smallest window: the readings of a person; the ship's numbers are on its card */
