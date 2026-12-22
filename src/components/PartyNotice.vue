@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
- * Shown once, when the player is first in a party in the game (electron/modules/party-watch.ts). The server
- * starts sharing with the party only after it hears that this line was seen.
+ * Shown once, when the player is first in a party in the game, or has an org and gear is new to it
+ * (electron/modules/party-watch.ts). The server starts that sharing only after it hears that this line was seen.
  */
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
 import { declineFor, PARTY_LINE_TEXT, PARTY_NOTICE_WHERE, seenClock, type PartyLine } from '../../shared/party-default';
@@ -75,7 +75,7 @@ async function decline() {
 </script>
 
 <template>
-  <div v-if="show" class="pn" role="region" aria-label="Party sharing" data-test="party-notice">
+  <div v-if="show" class="pn" role="region" aria-label="Sharing" data-test="party-notice">
     <p role="status">
       {{ done || PARTY_LINE_TEXT[show] }} {{ PARTY_NOTICE_WHERE }}
       <span v-if="failed" class="failed">Not saved. Try again.</span>

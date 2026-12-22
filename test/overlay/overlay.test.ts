@@ -10,7 +10,7 @@ import { healthTone, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } fr
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
 import { pickedSource, SOURCE_PICKED_KEY, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { partySnapshot, SNAPSHOT_MAX_LINES } from '../../shared/party-snapshot';
-import { PARTY_DECLINE, declineFor, PARTY_LINE_TEXT, isGameParty, overlaySource, partyLine, seenClock } from '../../shared/party-default';
+import { PARTY_DECLINE, declineFor, noticeToOffer, PARTY_LINE_TEXT, isGameParty, overlaySource, partyLine, seenClock } from '../../shared/party-default';
 import { PartyOverlayFeed, type FeedLink, type PartyOverlayState } from '../../electron/modules/overlay/party-overlay-feed';
 import { EMPTY_ORG_GRACE_MS, fitPlans, isCollapsed, mergeSections, overlayCard, planFit, selectedOrgTags, toggleOrg, visibleSections, WAITING_CARD_MS, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
@@ -268,16 +268,26 @@ for (const line of ['all', 'gear', 'old'] as const)
   test(`party line '${line}': Don't share turns off what the line was about, and says so`, () => {
     const { patch, text } = declineFor(line);
     if (line === 'gear') {
-      assert.deepEqual(patch, { gear: { party: false } });
-      assert.equal(text, 'Your party does not see your gear and injuries.');
+      assert.deepEqual(patch, { gear: { orgs: [], party: false } });
+      assert.equal(text, 'Your party and orgs do not see your gear and injuries.');
     } else {
       assert.deepEqual(Object.keys(patch).sort(), ['contracts', 'gear', 'location', 'status', 'telemetry']);
-      assert.equal(text, 'Sharing with your party is off.');
+      assert.equal(text, 'Sharing with your party is off, and your orgs do not see your gear.');
     }
   });
 
-test("party line: Don't share takes everything from the party, gear too, and names no org", () => {
-  assert.deepEqual(PARTY_DECLINE, { location: { party: false }, contracts: { party: false }, status: { party: false }, telemetry: { party: false }, gear: { party: false } });
+test("party line: Don't share takes everything from the party, and of the orgs only gear", () => {
+  assert.deepEqual(PARTY_DECLINE, { location: { party: false }, contracts: { party: false }, status: { party: false }, telemetry: { party: false }, gear: { orgs: [], party: false } });
+});
+
+test('gear line: offered without a party to somebody whose org gets telemetry', () => {
+  const due = { gearOrgNoticeDue: true, telemetry: { orgs: ['AAA'] } };
+  assert.equal(noticeToOffer(due, false), 'gear');
+  assert.equal(noticeToOffer({ ...due, partyNoticeDue: true }, false), 'all');
+  assert.equal(noticeToOffer({ ...due, telemetry: { orgs: [] } }, false), null);
+  assert.equal(noticeToOffer({ ...due, telemetry: { orgs: [] } }, true), 'gear');
+  assert.equal(noticeToOffer({ gearNoticeDue: true, telemetry: { orgs: ['AAA'] } }, false), null, 'gear for the party alone waits for a party');
+  assert.equal(noticeToOffer({ partyNoticeDue: true, telemetry: { orgs: ['AAA'] } }, false), null, 'the party line waits for a party');
 });
 
 test('party snapshot: only the party lines, multi-line notifications whole, oldest first', () => {

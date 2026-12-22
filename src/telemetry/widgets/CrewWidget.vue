@@ -1,65 +1,135 @@
 <script setup lang="ts">
 /**
- * Who is in this ship: you, then everybody aboard who shares with you, each with their body cam, seat and vitals.
- * A click opens one of them over the page. During a quantum jump the trip stands above them.
- * Readable from 220 x 90; more people than fit scroll.
+ * Who is in this ship: you, then everybody aboard who shares with you, one row each (cam, name, seat, heart,
+ * health, oxygen), and the other seats of the ship. A click opens a person over the page.
+ * Readable from 220 x 90; from five people two columns, more than fit scroll.
  */
-import { computed, onBeforeUnmount } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import CamShot from '../parts/CamShot.vue';
-import CrewVitals from '../parts/CrewVitals.vue';
-import TripLine from '../parts/TripLine.vue';
-import { useCrewMates } from '../crew-mates';
+import VitalMark from '../parts/VitalMark.vue';
+import { useCrewMates, type Mate } from '../crew-mates';
 import { useTelemetry } from '../useTelemetry';
+import { lvlNeed, lvlVital } from '../../../shared/telemetry/live-model';
+import { heartState } from '../../../shared/telemetry/vitals';
+import { seatId, shipSeats } from '../../../shared/telemetry/seats';
 
-const { opened, hovered, own, looking, local, now, watchCrew, watchCams, trip } = useTelemetry();
-const jump = computed(() => (['travelling', 'arrived', 'interrupted'].includes(trip.value?.stage ?? '') ? trip.value! : null));
+const { opened, hovered, ship, watchCrew, watchCams } = useTelemetry();
 onBeforeUnmount(watchCrew());
 onBeforeUnmount(watchCams());
 const mates = useCrewMates();
 const n = computed(() => mates.value.length);
+
+/** From five people two columns. Rows are 132 at most, 92 at least; more than fit scroll, the last one seen whole. */
+const list = ref<HTMLElement | null>(null);
+const box = ref({ w: 0, h: 0 });
+let watcher: ResizeObserver | undefined;
+watch(list, (el) => {
+  watcher?.disconnect();
+  if (!el) return;
+  watcher = new ResizeObserver(([e]) => (box.value = { w: e.contentRect.width, h: e.contentRect.height }));
+  watcher.observe(el);
+});
+const two = computed(() => n.value >= 5 && box.value.w >= 520);
+const rowHeight = computed(() => {
+  const rows = two.value ? Math.ceil(n.value / 2) : n.value;
+  const h = box.value.h;
+  if (!h) return 92;
+  const fit = Math.max(1, Math.floor(h / 92));
+  return rows <= fit ? Math.min(132, h / rows) : h / fit;
+});
+
+/** Seats of this ship nobody we know of sits in: by name where they have a place, the others counted. */
+const free = computed(() => {
+  const seats = shipSeats(ship.value?.className);
+  if (!seats) return [];
+  const taken = mates.value.map((m) => seatId(m.row.seatId)).filter(Boolean);
+  return [
+    ...seats.placed.filter((p) => !taken.includes(p.id)).map((p) => ({ key: p.id, name: p.name, count: 1 })),
+    ...seats.listed
+      .map((l) => ({ key: l.kind, name: l.kind, count: l.of - Math.min(l.of, taken.filter((i) => l.ids.includes(i)).length) }))
+      .filter((l) => l.count > 0),
+  ];
+});
+
+const needs = (m: Mate) => [
+  { kind: 'water' as const, value: m.row.thirst, level: lvlNeed(m.row.thirst) },
+  { kind: 'food' as const, value: m.row.hunger, level: lvlNeed(m.row.hunger) },
+];
+onBeforeUnmount(() => watcher?.disconnect());
+const main = (m: Mate) => [
+  { kind: 'health' as const, value: m.row.health, level: lvlVital(m.row.health) },
+  { kind: 'oxygen' as const, value: m.row.oxygen, level: lvlVital(m.row.oxygen) },
+];
 </script>
 
 <template>
   <TlPanel title="Crew" :tag="n > 1 ? `${n} aboard` : ''">
     <div v-if="n" class="crew">
-      <TripLine v-if="jump" class="trip" :trip="jump" :now="now" :spool="local?.quantum?.spool ?? 0" :calibration="local?.quantum?.calibration ?? 0" data-test="crew-trip" />
+      <div ref="list" class="scroll">
+      <div class="people" :class="{ two }" :style="{ '--row': `${rowHeight}px` }">
       <button v-for="m in mates" :key="m.id" type="button" class="mate" :class="[m.row.condition, { hot: hovered === m.id, self: m.self }]" :aria-label="`Open ${m.name}`" data-test="crew-mate" @click="opened = m.id" @mouseenter="hovered = m.id" @mouseleave="hovered = null">
         <span class="in">
-          <CamShot v-if="!m.self" class="pic" :image="m.image" />
-          <span class="who"><b>{{ m.name }}</b><small>{{ m.seat }}</small></span>
-          <span class="vit"><CrewVitals :row="m.row" :running="looking" /></span>
+          <CamShot v-if="!m.self || m.image" class="pic" :image="m.image" />
+          <span class="body">
+            <span class="head">
+              <span class="who"><b>{{ m.name }}</b><small>{{ m.seat }}</small></span>
+              <!-- in a low row, water and food only when something is wrong with them -->
+              <span v-if="!m.self" class="low">
+                <template v-for="v in needs(m)" :key="v.kind"><VitalMark v-if="v.level === 'warn' || v.level === 'bad'" :kind="v.kind" :value="v.value" :level="v.level" :word="false" /></template>
+              </span>
+              <VitalMark class="heart" kind="heart" :value="m.row.condition === 'dead' ? 0 : m.row.heartRate" :level="heartState(m.row).level" :word="false" />
+            </span>
+            <span class="vit"><VitalMark v-for="v in main(m)" :key="v.kind" :kind="v.kind" :value="v.value" :level="v.level" shape="row" :title="v.kind" /></span>
+          </span>
         </span>
       </button>
-      <p v-if="n === 1 && own" class="alone">Others aboard show here when they share with you.</p>
+      </div>
+
+      <div v-if="free.length" class="seats" data-test="crew-seats">
+        <h4 class="tl-k">Other seats</h4>
+        <ul :class="{ many: free.length > 4 }"><li v-for="f in free" :key="f.key">{{ f.name }}<template v-if="f.count > 1"> × {{ f.count }}</template></li></ul>
+      </div>
+      </div>
     </div>
     <p v-else class="tl-empty">The crew shows here in a ship.</p>
   </TlPanel>
 </template>
 
 <style scoped>
-.crew { height: 100%; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 5px; }
-.mate.self { flex: 0 0 76px; }
-.mate { container: mate / size; flex: 1 1 0; min-height: 72px; max-height: 300px; padding: 0; text-align: left; font: inherit; color: inherit; background: color-mix(in srgb, var(--tl-raise) 62%, transparent); border: 0; box-shadow: inset 2px 0 0 transparent; --trace-bg: #18181e; cursor: pointer; }
-.in { height: 100%; display: grid; grid-template: auto auto / clamp(78px, min(30cqw, 150cqh), 176px) minmax(0, 1fr); align-content: center; align-items: center; gap: 4px 10px; padding: 5px 8px 5px 6px; }
+.crew { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
+ul, h4 { margin: 0; padding: 0; }
+
+.scroll { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--tl-line) transparent; }
+.people { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--row); align-content: start; column-gap: 8px; }
+.people.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+.mate { container: mate / size; min-width: 0; min-height: 0; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--tl-line-soft); box-shadow: inset 2px 0 0 transparent; cursor: pointer; }
+.mate.self { background: color-mix(in srgb, var(--tl-raise) 62%, transparent); }
 .mate.downed, .mate.dead { box-shadow: inset 2px 0 0 var(--tl-bad); }
 .mate.hot { outline: 1px solid var(--tl-acc); outline-offset: -1px; }
-.pic { grid-row: 1 / -1; aspect-ratio: 16 / 9; }
-.who { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 8px; min-width: 0; line-height: 1.2; }
-.who b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14.5px; color: var(--tl-strong); }
-.who small { font-size: 12px; color: var(--tl-dim); white-space: nowrap; }
-.vit { display: block; min-width: 0; height: 40px; }
-/* your own card has no camera box */
-.self .in { grid-template: auto 40px / minmax(0, 1fr); }
-/* a tall card: the picture across it */
-@container mate (min-height: 140px) {
-  .in { grid-template: minmax(0, 1fr) auto 40px / minmax(0, 1fr); align-content: stretch; }
-  .pic { grid-row: auto; aspect-ratio: auto; height: 100%; }
-}
-.trip { flex: none; padding: 2px 6px 6px; }
-/* never a cut word: a long time or place takes a second line */
-.trip :deep(.row) { flex-wrap: wrap; }
-.trip :deep(.row span) { white-space: normal; overflow: visible; }
-.alone { margin: 4px 0 0; font-size: 12.5px; color: var(--tl-faint); }
-@container mate (max-width: 209px) { .pic { display: none; } .in { grid-template-columns: minmax(0, 1fr); } }
+.in { height: 100%; display: flex; align-items: center; gap: 12px; padding: 6px 10px; }
+.pic { flex: none; width: 128px; aspect-ratio: 16 / 9; max-height: 100%; }
+.pic :deep(span) { font-size: 10px; }
+.body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.head { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.who { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; line-height: 1.2; }
+.who b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--tl-strong); }
+.who small { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--tl-dim); white-space: nowrap; }
+.heart { flex: none; --vm-size: 13px; }
+.heart :deep(small) { display: none; }
+.heart:not(.warn, .bad) { --vm-col: var(--tl-acc); }
+.low { flex: none; display: flex; gap: 8px; --vm-size: 13px; }
+.vit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; --vm-size: 13px; }
+@container mate (min-width: 560px) { .pic { width: 196px; } }
+/* narrow: the icons alone, the word on hover */
+@container mate (max-width: 459px) { .vit :deep(.w) { display: none; } }
+@container mate (max-width: 399px) { .pic { width: 92px; } }
+@container mate (max-width: 299px) { .pic { display: none; } }
+
+/* the other seats: names only */
+.seats { margin-top: 10px; }
+.seats ul { list-style: none; margin-top: 4px; display: grid; grid-template-columns: minmax(0, 1fr); column-gap: 14px; }
+.seats ul.many { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.seats li { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 3px 0; font-size: 12.5px; color: var(--tl-dim); border-bottom: 1px solid var(--tl-line-soft); }
 </style>
