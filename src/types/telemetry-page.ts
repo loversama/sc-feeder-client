@@ -35,6 +35,8 @@ export interface VoidlogTelemetryApi {
   camWatch?(userId: string): Promise<void>;
   camUnwatch?(): Promise<void>;
   /** Org / Party view on screen (null = neither); `tag` = the org picked, '' = the main one. */
+  lastShipLive?(on: boolean): void;
+  onLastShipLive?(cb: (s: import('../../shared/telemetry/last-ship').LiveShip | null) => void): () => void;
   roster?(kind: import('../../shared/telemetry/roster-types').RosterKind | null, tag: string): void;
   onRoster?(cb: (r: import('../../shared/telemetry/roster-types').Roster) => void): () => void;
   popout(): Promise<boolean>;
