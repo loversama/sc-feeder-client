@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Flight: one panel, one size, four contents (SCM, NAV, quantum jump, landing). The big reading, the cells and the
- * assists keep their places. Readable from 260 x 170; the second row of cells from a box 230 px high, assists from 290.
+ * assists keep their places. Readable from 260 x 170 (cells beside the reading from 600 wide when low); the second row of cells from a box 230 px high, assists from 290.
  */
 import { computed, shallowRef, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
@@ -160,7 +160,7 @@ dl, dd, ul { margin: 0; padding: 0; list-style: none; }
 @container w (max-width: 340px) and (max-height: 399px) { .assists { display: none; } }
 @container w (max-width: 340px) and (min-height: 460px) { .cells { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cells dd { font-size: 16px; } .cells > div { padding-inline: 8px; } }
 /* low and wide: the cells beside the big reading */
-@container w (max-height: 169px) and (min-width: 460px) {
+@container w (max-height: 169px) and (min-width: 570px) {
   .fw { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr); gap: 14px; }
   .cells .tl-ic { display: none; }
   .two { display: none; }
@@ -172,5 +172,5 @@ dl, dd, ul { margin: 0; padding: 0; list-style: none; }
   .cells small { font-size: 10px; }
 }
 /* very low: only the reading itself */
-@container w (max-height: 129px) and (max-width: 459px) { .two, .drive { display: none; } .plan { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } }
+@container w (max-height: 129px) and (max-width: 569px) { .two, .drive { display: none; } .plan { grid-template: minmax(0, 1fr) / minmax(0, 1fr); } }
 </style>
