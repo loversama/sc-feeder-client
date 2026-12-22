@@ -1,8 +1,8 @@
 // Stand-ins for Electron and the parts of the app page-ipc.ts talks to. One file for all: run.mjs points each module here.
 const handlers = new Map();
 const listeners = new Map();
-const world = { port: Number(process.env.PAGE_API_PORT), token: '', signedIn: true, userId: 'me', log: [], url: 'file:///app/dist/web-content.html', pushed: [] };
-const page = { isDestroyed: () => false, webContents: { id: 1, send: (c) => world.pushed.push(c), isDestroyed: () => false, getURL: () => world.url } };
+const world = { port: Number(process.env.PAGE_API_PORT), token: '', signedIn: true, userId: 'me', log: [] };
+const page = { isDestroyed: () => false, webContents: { id: 1, send() {}, isDestroyed: () => false } };
 module.exports = {
   handlers, listeners, world,
   app: { getAppPath: () => '/app', isPackaged: true },
