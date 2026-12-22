@@ -95,7 +95,7 @@ onBeforeUnmount(() => watcher?.disconnect());
         <div v-if="shields.sides.length" class="sides">
           <div v-for="f in shields.sides" :key="f.name"><span class="tl-k">{{ f.name }}</span><TlBar :pct="f.pct" :color="f.color" :tone="f.down ? 'bad' : ''" /><b class="tl-v" :style="{ color: f.color }">{{ f.text }}</b></div>
         </div>
-        <p v-if="counts.length && tight" class="counts seatline" :class="{ alone: !shields.sides.length }" :title="seatTitle"><b class="tl-k">Seats</b><span>{{ seatSum.taken }} / {{ seatSum.of }}</span></p>
+        <p v-if="counts.length && tight" class="counts seatline" :class="{ alone: !shields.sides.length }" :title="seatTitle"><b class="tl-k">Other seats</b><span>{{ seatSum.taken }} / {{ seatSum.of }}</span></p>
         <ul v-else-if="counts.length" class="counts" :class="{ alone: !shields.sides.length }" aria-label="Seats">
           <li v-for="c in counts" :key="c.kind" :title="`${c.kind}: ${c.taken} of ${c.of} taken`"><b class="tl-k">{{ c.kind === 'Air traffic control' ? 'ATC' : c.kind }}</b><span><i v-for="i in Math.min(c.of, DOTS)" :key="i" :class="{ on: i <= c.taken }" /><em v-if="c.of > DOTS">+{{ c.of - DOTS }}</em></span></li>
         </ul>

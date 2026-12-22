@@ -8,7 +8,7 @@
  *  - Shields: one arc per face, clockwise from the nose (order assumed until verified in game). A live
  *    face is always full length; its colour shows the level. A face at 0 is a gap. One face = a bubble.
  *  - Compass: the ship stays nose-up and the bezel turns, always the short way round. The letters stay
- *    upright. No heading: the bezel rests with N up.
+ *    upright. No heading: only the ticks, no letters or triangles that would claim a north.
  *  - Hull: the hologram turns red when integrity is critical.
  *
  * Three stacked layers, so the heading (which changes all the time) never repaints the filtered ship.
@@ -192,15 +192,15 @@ const ariaLabel = computed(() => {
     <svg v-if="!compact" class="layer compass" viewBox="-17 -17 234 234" :style="{ transform: `rotate(${rot}deg)` }">
       <circle :cx="C" :cy="C" r="94.5" class="ticks" />
       <path :d="majorTicks" class="tick-major" />
-      <path v-for="c in chevrons" :key="c.l" :d="c.d" class="chevron" :class="{ north: c.l === 'N' }" />
+      <path v-for="c in hasHeading ? chevrons : []" :key="c.l" :d="c.d" class="chevron" :class="{ north: c.l === 'N' }" />
     </svg>
-    <span v-for="(l, i) in CARDINALS" :key="l" class="arm" :style="{ transform: `rotate(${rot + i * 90}deg)` }">
+    <span v-for="(l, i) in hasHeading ? CARDINALS : []" :key="l" class="arm" :style="{ transform: `rotate(${rot + i * 90}deg)` }">
       <b :class="{ north: l === 'N' }" :style="{ transform: `rotate(${-rot - i * 90}deg)` }">{{ l }}</b>
     </span>
 
     <!-- 3. Nose mark, shield ring and read-outs. -->
     <svg class="layer" viewBox="-17 -17 234 234">
-      <path d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
+      <path v-if="hasHeading" d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
       <circle v-if="bubble && bubble.level > 0" :cx="C" :cy="C" :r="RING_R" class="face" :style="{ stroke: bubble.color }" />
       <template v-for="s in segments" :key="s.i"><path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color }" /></template>
       <g v-if="showFaceLabels" class="labels" :class="{ four: segments.length === 4 }">
