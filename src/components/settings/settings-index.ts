@@ -35,6 +35,7 @@ export const SEARCH_INDEX: SearchItem[] = [
   { category: 'telemetry', title: 'Telemetry status', anchor: 'telemetry-status', words: 'connected fps frames' },
   { category: 'telemetry', title: 'Read game telemetry', anchor: 'telemetry-read', words: 'user.cfg enable channel api 2942' },
   { category: 'telemetry', title: 'Share telemetry with VOIDLOG.GG', anchor: 'telemetry-share', words: 'auec wallet balance snapshot' },
+  { category: 'telemetry', title: 'Figure colours', anchor: 'figure-colours', words: 'armour 3d model on foot real violet' },
   { category: 'telemetry', title: 'Record telemetry to files', anchor: 'telemetry-record', words: 'recordings folder log' },
   { category: 'telemetry', title: 'In-game debug overlay', anchor: 'debug-overlay', words: 'hotkey show hide' },
   { category: 'telemetry', title: 'In-game party / org overlay', anchor: 'party-overlay', words: 'party org hotkey display size compact' },

@@ -33,14 +33,15 @@ export type FootKnown = { vitals: boolean; location: boolean; contract: boolean;
 export function footLayout(size: SizeClass, known: FootKnown): LayoutItem[] {
   let items = parseLayout(maps(!!known.lastship)[size], LEGEND);
   const figure = items.find((i) => i.id === 'figure')!;
-  // In one column there is nothing to take over: the figure's rows just close up.
-  if (!known.figure && size !== 'narrow') {
-    const list = items.find((i) => i.id === 'gear')!;
-    const x = Math.min(figure.x, list.x);
-    const y = Math.min(figure.y, list.y);
-    list.w = Math.max(figure.x + figure.w, list.x + list.w) - x;
-    list.h = Math.max(figure.y + figure.h, list.y + list.h) - y;
-    Object.assign(list, { x, y });
+  // No models, side by side: the panels on the left take the figure's room and the list keeps its width.
+  // With nothing on the left the list stands in the middle. In the upright shapes the list takes the whole row.
+  const columns = size !== 'narrow' && size !== 'tall' && size !== 'tower';
+  const list = items.find((i) => i.id === 'gear')!;
+  if (!known.figure && columns) {
+    for (const i of items) if (i.x < figure.x) i.w += figure.w;
+  } else if (!known.figure && size !== 'narrow') {
+    list.w = Math.max(figure.x + figure.w, list.x + list.w) - Math.min(figure.x, list.x);
+    list.x = Math.min(figure.x, list.x);
   }
   // no contract: the last events stand where it would
   if (!known.contract && known.events) items = items.map((i) => (i.id === 'contract' ? { ...i, id: 'timeline' } : i));
@@ -48,8 +49,10 @@ export function footLayout(size: SizeClass, known: FootKnown): LayoutItem[] {
   // Nothing at all to the left of the figure (no telemetry): it takes that room.
   const first = items.find((i) => i.id === (known.figure ? 'figure' : 'gear'))!;
   if (!items.some((i) => i !== first && i.x < first.x && i.y < first.y + first.h && i.y + i.h > first.y)) {
-    first.w += first.x;
-    first.x = 0;
+    if (known.figure || !columns) {
+      first.w += first.x;
+      first.x = 0;
+    } else first.x = Math.floor((SIZES[size].cols - first.w) / 2);
   }
   // rows nothing stands in any more
   const rows = items.reduce((m, i) => Math.max(m, i.y + i.h), 0);
