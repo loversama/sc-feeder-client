@@ -11,7 +11,7 @@ test('details of a kill: both people with what is known, and no rows for what is
   const d = eventDetails(event({ eventType: 'kill', killers: ['Made_Up_Ace'], victims: ['TestPilot'], deathType: 'Combat', weapon: 'unknown', location: 'Stanton4_NewBabbage', gameMode: 'PU', isPlayerInvolved: true, attackerOrg: 'Made Up Org', attackerEnlisted: '-' }), opts);
   assert.equal(d.title, 'Made_Up_Ace killed TestPilot');
   assert.equal(d.label, 'Combat Death');
-  assert.deepEqual(d.people.map((p) => [p.role, p.name, p.you, p.org, p.enlisted]), [['Attacker', 'Made_Up_Ace', false, 'Made Up Org', undefined], ['Pilot', 'TestPilot', true, undefined, undefined]]);
+  assert.deepEqual(d.people.map((p) => [p.role, p.name, p.you, p.org, p.enlisted]), [['Attacker', 'Made_Up_Ace', false, 'Made Up Org', undefined], ['Killed', 'TestPilot', true, undefined, undefined]]);
   assert.equal(d.place?.text, 'New Babbage, microTech');
   assert.deepEqual(facts(d), {});
 });
@@ -20,7 +20,9 @@ test('details of a death without a known killer: nobody is made up', () => {
   const d = eventDetails(event({ eventType: 'death', killers: ['Unknown'], victims: ['TestPilot'] }), opts);
   assert.equal(d.title, 'TestPilot died');
   assert.equal(d.label, 'Death');
-  assert.deepEqual(d.people.map((p) => p.role), ['Pilot']);
+  assert.deepEqual(d.people.map((p) => p.role), ['Died']);
+  const aboard = eventDetails(event({ eventType: 'death', killers: ['Unknown'], victims: ['TestPilot'], vehicleType: 'AEGS_Sabre_1001' }), opts);
+  assert.deepEqual(aboard.people.map((p) => p.role), ['Pilot']);
   assert.deepEqual(d.sections, []);
 });
 
