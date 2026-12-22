@@ -1422,6 +1422,19 @@ const validateScrollContainer = () => {
   return isReady;
 };
 
+// The list is only there while it has rows, so the scroll listener follows the element.
+watch(killFeedListRef, (list, _before, onCleanup) => {
+  if (!list) return;
+  list.addEventListener('scroll', handleScroll, { passive: true });
+  const observer = new ResizeObserver(() => { validateScrollContainer(); });
+  observer.observe(list);
+  scrollDetectionEnabled.value = true;
+  onCleanup(() => {
+    list.removeEventListener('scroll', handleScroll);
+    observer.disconnect();
+  });
+}, { flush: 'post' });
+
 // Throttled scroll handler for infinite scroll
 const handleScroll = (event: Event) => {
   const now = Date.now();
@@ -1433,7 +1446,7 @@ const handleScroll = (event: Event) => {
   lastScrollTime.value = now;
   
   // Only process if scroll detection is enabled and container is ready
-  if (!scrollDetectionEnabled.value || !containerReady.value) {
+  if (!scrollDetectionEnabled.value || !validateScrollContainer()) {
     return;
   }
   
@@ -1973,60 +1986,6 @@ onMounted(async () => { // Make onMounted async
     debouncedSearch(newQuery);
   });
 
-  // Enhanced scroll event listener setup with main process logging - FIXED with proper timing
-  const setupScrollListeners = () => {
-    if (killFeedListRef.value) {
-      // Add scroll listener for infinite scroll
-      killFeedListRef.value.addEventListener('scroll', handleScroll, { passive: true });
-      console.log('[KillFeed] Scroll listener attached for infinite scroll');
-      
-      // Set up resize observer to handle container changes
-      const resizeObserver = new ResizeObserver(() => {
-        validateScrollContainer();
-      });
-      resizeObserver.observe(killFeedListRef.value);
-      
-      // Store cleanup function for resize observer
-      cleanupFunctions.push(() => {
-        resizeObserver.disconnect();
-      });
-      
-      // Auto-enable scroll detection if container becomes ready
-      if (!scrollDetectionEnabled.value && validateScrollContainer()) {
-        scrollDetectionEnabled.value = true;
-        console.log('[KillFeed] Scroll detection enabled');
-      }
-      
-      return true; // Success
-    } else {
-      console.error('[KillFeed] ⚠️ killFeedListRef.value is null, cannot add scroll listener');
-      return false; // Failed
-    }
-  };
-  
-  // Try setting up scroll listeners with retry logic
-  const trySetupWithRetries = (maxRetries = 5, delay = 100) => {
-    let attempts = 0;
-    const attemptSetup = () => {
-      attempts++;
-      
-      if (setupScrollListeners()) {
-        console.log('[KillFeed] ✅ Scroll listeners setup successful!');
-        return;
-      }
-      
-      if (attempts < maxRetries) {
-        setTimeout(attemptSetup, delay * attempts); // Increasing delay
-      } else {
-        console.error('[KillFeed] ❌ Failed to setup scroll listeners after all retries');
-      }
-    };
-    
-    nextTick(attemptSetup);
-  };
-  
-  // Start the retry process
-  trySetupWithRetries();
 
   // No longer need the cleanup for the interval
 });
