@@ -12,7 +12,7 @@ import type { Note } from './rules/note';
 import { WORD } from './rules/room';
 import { etaText, type Doing, type Trip } from './rules/ship-trip';
 import type { Tile } from './rules/tiles';
-import { lvlHull, lvlTank, lvlVital, shieldFaceColor, type Ship } from '../../../shared/telemetry/live-model';
+import { IC, lvlHull, lvlTank, lvlVital, shieldFaceColor, type Ship } from '../../../shared/telemetry/live-model';
 
 const props = withDefaults(defineProps<{ tile: Tile; cams: Map<string, Cam>; note?: Note | null; state?: Doing; trip?: Trip | null; effect?: boolean }>(), { note: null, state: () => CALM, trip: null, effect: false });
 const emit = defineEmits<{ pick: [id: string] }>();
@@ -33,16 +33,18 @@ const cells = computed(() => {
   const s = ship.value;
   if (lost.value) return [];
   const speed = s.readouts.find((r) => r.label === 'Speed');
+  // In a jump the game reports no speed: unknown, not standing still.
+  const moving = speed && !(props.trip && !Number(speed.value));
   const guns = s.weapons.reduce((n, w) => n + w.count, 0);
   const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
   const jump = props.trip ? [['Jumping to', props.trip.to, ''], ...(props.trip.eta !== null ? [['Arriving in', etaText(props.trip.eta), '']] : [])] : [];
   return [
     ...jump,
-    ...(speed ? [['Speed', speed.value, speed.unit ?? '']] : []),
+    ...(speed ? [['Speed', moving ? speed.value : '—', moving ? (speed.unit ?? '') : '']] : []),
     ...(props.note?.place && !props.trip ? [['Place', props.note.place, '']] : []),
     ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),
     ...s.cms.map((c) => [c.label, String(c.amount), '']),
-    ...(s.h2 !== null ? [['Hydrogen fuel', String(s.h2), '%']] : []),
+    ...(s.h2 !== null ? [['Hydrogen', String(s.h2), '%']] : []),
   ] as string[][];
 });
 const SIDES: Record<number, string[]> = { 2: ['Front', 'Rear'], 4: ['Front', 'Right', 'Rear', 'Left'] };
@@ -60,12 +62,12 @@ const faces = computed(() => (lost.value ? [] : (SIDES[ship.value.faces.length] 
                 <span v-if="film" class="pic"><CamsPicture :id="m.row.id" :cams="cams" :name="m.row.name" :state="m.person.state" :effect="effect" /></span>
                 <span class="pr">
                   <span class="hr" :class="m.person.heart"><small>{{ (film ? '' : `${m.row.name} · `) + (m.row.role || m.row.seat || 'Crew') }}</small><b v-if="m.person.bpm && m.person.state !== 'lost'"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ m.person.bpm }}</b></span>
-                  <CamsBar v-if="m.row.health !== null && m.person.state !== 'lost'" label="Health" :pct="m.row.health" :level="lvlVital(m.row.health)" />
-                  <CamsBar v-if="m.row.oxygen !== null && m.person.state !== 'lost'" label="Oxygen" :pct="m.row.oxygen" :level="lvlVital(m.row.oxygen)" />
+                  <CamsBar v-if="m.row.health !== null && m.person.state !== 'lost'" :icon="IC.cross" label="Health" :pct="m.row.health" :level="lvlVital(m.row.health)" />
+                  <CamsBar v-if="m.row.oxygen !== null && m.person.state !== 'lost'" :icon="IC.o2" label="Oxygen" :pct="m.row.oxygen" :level="lvlVital(m.row.oxygen)" />
                 </span>
               </button>
             </div>
-            <div v-if="cells.length" class="cells"><span v-for="[k, v, u] in cells" :key="k"><small>{{ k }}</small><b :class="k === 'Hydrogen fuel' ? lvlTank(+v) : ''">{{ v }}<u v-if="u">{{ u }}</u></b></span></div>
+            <div v-if="cells.length" class="cells"><span v-for="[k, v, u] in cells" :key="k"><small>{{ k }}</small><b :class="k === 'Hydrogen' ? lvlTank(+v) : ''">{{ v }}<u v-if="u">{{ u }}</u></b></span></div>
           </div>
           <button type="button" class="side" :aria-label="`Open ${ship.name}`" @click="emit('pick', tile.mates[0].row.id)">
             <span class="ring"><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></span>
@@ -93,7 +95,8 @@ button { padding: 0; border: 0; background: none; font: inherit; color: inherit;
 /* 16:9 and whole: the box takes what is left and the picture sits in the middle of it. */
 .pic { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; } .pic > * { width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; }
 .pr { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px 10px; }
-.hr { display: flex; flex-direction: column; min-width: 56px; color: var(--tl-acc); } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hr b { display: flex; align-items: center; gap: 6px; font-size: 19px; color: #fff; line-height: 1.15; } .hr svg { width: 14px; fill: currentColor; }
+.hr { display: flex; flex-direction: column; min-width: 56px; color: var(--tl-acc); } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hr b svg { color: inherit; } .hr.warn svg { color: var(--tl-warn); } .hr.bad svg { color: var(--tl-bad); } .hr svg { color: var(--tl-acc); }
+.hr b { display: flex; align-items: center; gap: 6px; font-size: 19px; color: #fff; line-height: 1.15; } .hr svg { width: 14px; fill: currentColor; }
 small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }
 .cells { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); }
 .cells span { min-width: 0; overflow: hidden; display: flex; flex-direction: column; padding: 6px 10px; background: var(--tl-panel); } .cells b { font-size: 15px; color: #fff; white-space: nowrap; } .cells b.warn { color: var(--tl-warn); } .cells b.bad { color: var(--tl-bad); } u { text-decoration: none; margin-left: 3px; font-size: 11px; font-weight: 600; color: var(--tl-dim); }
@@ -104,13 +107,12 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 @container crew (max-height: 260px) { .cells { display: none; } }
 @container crew (max-width: 1000px) { .pr { grid-template-columns: 1fr; gap: 3px; } .t { grid-template-columns: minmax(0, 2.4fr) minmax(0, 1fr); } .faces { display: none; } }
 @container crew (max-width: 700px) {
-  .t { grid-template: minmax(0, 1.6fr) minmax(0, 1fr) / minmax(0, 1fr); }
+  .t { grid-template: auto minmax(150px, 1fr) / minmax(0, 1fr); }
+  .ppl { flex: none; grid-auto-rows: auto; }
+  .pic { flex: none; aspect-ratio: 16 / 9; }
+  .cells span:last-child:nth-child(3n + 1) { grid-column: 1 / -1; } .cells span:last-child:nth-child(3n + 2) { grid-column: span 2; }
   .ppl { grid-template-columns: repeat(min(var(--n), 2), minmax(0, 1fr)); }
   .side { flex-direction: row; align-items: center; border-left: 0; border-top: 1px solid var(--tl-line-soft); } .ring { align-self: stretch; } .hs { flex: 1; grid-template-columns: 1fr; }
   .cells { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
-}
-/* A tall box: two pictures across are twice as large. */
-@container crew (min-width: 701px) and (min-height: 440px) and (max-aspect-ratio: 2 / 1) {
-  .ppl { grid-template-columns: repeat(min(var(--n), 2), minmax(0, 1fr)); }
 }
 </style>
