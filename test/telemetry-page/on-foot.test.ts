@@ -81,3 +81,20 @@ test('on foot: the ship you left stands under the location, only when there is o
     for (const a of items) for (const b of items) if (a !== b) assert.ok(a.x + a.w <= b.x || b.x + b.w <= a.x || a.y + a.h <= b.y || b.y + b.h <= a.y, `${size}: ${a.id} over ${b.id}`);
   }
 });
+
+test('on foot: no hole above a panel when the place is not known', () => {
+  const known = { vitals: true, location: false, contract: false, events: true, figure: true, lastship: true };
+  for (const size of ['small', 'medium', 'large', 'ultra'] as const) {
+    const items = footLayout(size, known);
+    const vitals = items.find((i) => i.id === 'footvitals')!;
+    assert.equal(vitals.y + vitals.h, items.find((i) => i.id === 'lastship')!.y, size);
+  }
+  for (const size of ['tall', 'tower'] as const) {
+    const items = footLayout(size, known);
+    const vitals = items.find((i) => i.id === 'footvitals')!;
+    const timeline = items.find((i) => i.id === 'timeline')!;
+    assert.deepEqual([timeline.y, timeline.h], [vitals.y, vitals.h], `${size}: level with the vitals`);
+    const alone = footLayout(size, { ...known, events: false }).find((i) => i.id === 'footvitals')!;
+    assert.equal(alone.w, SIZES[size].cols, `${size}: nothing beside them`);
+  }
+});
