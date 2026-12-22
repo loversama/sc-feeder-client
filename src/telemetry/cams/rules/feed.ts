@@ -79,9 +79,8 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
     if (status !== 'live' || !u?.userId) return;
     // Kept even when the person is not listed yet: a newcomer's data can come before the list that names them.
     if (u.kind === 'snapshot' && u.live) {
-      // An update says only what moved: the shared gear stays until a board says otherwise.
-      const gear = players.get(u.userId)?.live.gear;
-      players.set(u.userId, { live: gear === undefined || 'gear' in u.live ? u.live : { ...u.live, gear }, seen: now() });
+      // Every snapshot says all of it: one without gear means it is not shared with this board (any more).
+      players.set(u.userId, { live: u.live, seen: now() });
       // Aboard again: nothing was left.
       if ((u.live.snapshot as any)?.vehicle) delete lastShips[u.userId];
     }
@@ -90,7 +89,8 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
   const onShips = (u: any) => {
     if (!mine(u) || !u.ships) return;
     keys = u.ships;
-    if (u.lastShips) lastShips = u.lastShips;
+    // Left out when there are none: whatever was there is gone.
+    lastShips = u.lastShips ?? {};
     listed = new Set(Object.keys(u.ships));
     for (const id of players.keys()) if (!listed.has(id)) players.delete(id);
   };

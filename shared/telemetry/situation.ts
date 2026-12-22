@@ -125,7 +125,8 @@ export function stepSituation(prev: SituationState | null, r: SituationReading):
   const atOnce = want === 'jump' || want === 'fight';
   const now = !p || atOnce || (!r.busy && r.at - wantSince >= SETTLE_MS) ? want : p.now;
 
-  const faces = s.faces.map((f, i): ShieldState => (f > 0 ? 'up' : shields === 'up' ? (facesUp[i] ? 'down' : 'empty') : shields));
+  // With the shields up, a side at zero is down, also when it already was as we started looking.
+  const faces = s.faces.map((f): ShieldState => (f > 0 ? 'up' : shields === 'up' ? 'down' : shields));
 
   return { now, shields, faces, problems, _at: r.at, _ship: s.vehicleKey, _hull: s.hull, _fightUntil: fightUntil, _want: want, _wantSince: wantSince, _facesUp: facesUp, _since: since };
 }

@@ -4,7 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { LastWornStore } from '../../electron/modules/last-worn';
-import { wornFromBackups } from '../../electron/modules/worn-backups';
+import { ONLY_PLAYER, wornFromBackups } from '../../electron/modules/worn-backups';
 import type { LiveKit } from '../../electron/modules/kit-store';
 import { kitFromGear, liveGear } from '../../shared/telemetry/live-gear';
 import { injuryRows, wornLabel } from '../../src/telemetry/widgets/gear-format';
@@ -113,6 +113,10 @@ test('gear from the older logs: the newest that names more than an undersuit, of
   assert.equal(found.kit.slots.primary1!.cls, 'new_rifle');
   assert.equal(await wornFromBackups(live, 'Nobody_Here', String), null);
   assert.equal((await wornFromBackups(live, null, String))!.kit.slots.core!.cls, 'their_core');
+  // signed in without a game name: two players in the logs, so nothing
+  assert.equal(await wornFromBackups(live, ONLY_PLAYER, String), null);
+  fs.rmSync(path.join(dir, 'Game Build(1) 04.log'));
+  assert.equal((await wornFromBackups(live, ONLY_PLAYER, String))!.kit.slots.core!.cls, 'new_core');
 });
 
 test('a log that names this player counts though it is older than the account change', () => {
