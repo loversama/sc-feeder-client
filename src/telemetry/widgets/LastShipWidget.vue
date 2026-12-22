@@ -54,8 +54,9 @@ const warnings = computed(() => (live.value ? warningWords(lampRows(live.value.s
 const aboard = computed(() => live.value?.crew.map((c) => (c.seat || c.role ? `${c.name} (${c.seat || c.role})` : c.name)).join(', ') ?? '');
 // hull and shields always have their place; the fuels only when the game gave them
 const bars = computed(() => [
-  { k: 'Hull', v: ship.value?.hull ?? null, cls: lvlHull(ship.value?.hull ?? null), bar: undefined },
-  { k: 'Shields', v: ship.value?.shields ?? null, cls: '', bar: 'var(--tl-acc)' },
+  { k: 'Hull', v: ship.value?.hull ?? null, cls: lvlHull(ship.value?.hull ?? null), bar: undefined, word: '' },
+  // at nothing a word, as on the ship panel: down when shot away, else off
+  { k: 'Shields', v: ship.value?.shields ?? null, cls: '', bar: 'var(--tl-acc)', word: ship.value?.shields === 0 ? (gone.value || warnings.value.some((w) => /shields? down/i.test(w.text)) ? 'Down' : 'Off') : '' },
 ]);
 const fuels = computed(() => [{ k: 'Hydrogen', v: ship.value?.h2 ?? null }, { k: 'Quantum fuel', v: ship.value?.qt ?? null }].filter((r) => r.v !== null));
 </script>
@@ -82,7 +83,7 @@ const fuels = computed(() => [{ k: 'Hydrogen', v: ship.value?.h2 ?? null }, { k:
         <span v-if="warnings.length" class="warns" :title="warnings.map((w) => w.text).join(', ')"><span v-for="w in warnings" :key="w.text" class="warn" :class="w.level">{{ w.text }}</span></span>
         <div class="bars">
           <div v-for="r in bars" :key="r.k">
-            <p><span class="tl-k">{{ r.k }}</span><b class="tl-v v-row" :class="r.cls">{{ r.v === null ? '—' : `${r.v}%` }}</b></p>
+            <p><span class="tl-k">{{ r.k }}</span><b class="tl-v v-row" :class="r.cls">{{ r.word || (r.v === null ? '—' : `${r.v}%`) }}</b></p>
             <TlBar :pct="r.v" :tone="r.cls === 'warn' || r.cls === 'bad' ? r.cls : ''" :style="r.bar && !r.cls ? { '--bar': r.bar } : undefined" />
           </div>
         </div>
