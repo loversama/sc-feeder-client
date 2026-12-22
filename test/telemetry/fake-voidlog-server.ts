@@ -35,13 +35,15 @@ export class FakeVoidlogServer {
   rejectUploads = false;
   /** Extra acked events for authenticated sockets (e.g. overlay_subscribe): event → ack value. */
   handlers = new Map<string, (data: any) => unknown>();
+  /** Plain HTTP requests (the REST routes a check needs); none = 404. */
+  onHttp: ((req: http.IncomingMessage, res: http.ServerResponse) => void) | null = null;
   #http: http.Server | null = null;
   #wss: WebSocketServer | null = null;
   #conns = new Set<Conn>();
   #sid = 0;
 
   async start(port = this.port): Promise<number> {
-    this.#http = http.createServer();
+    this.#http = http.createServer((req, res) => (this.onHttp ? this.onHttp(req, res) : res.writeHead(404).end()));
     this.#wss = new WebSocketServer({ server: this.#http });
     this.#wss.on('connection', (ws, req) => this.#onConnection(ws, req));
     await new Promise<void>((resolve) => this.#http!.listen(port, '127.0.0.1', () => resolve()));
