@@ -116,7 +116,7 @@ async function stopAll() {
           </thead>
           <tbody>
             <tr v-for="r in rows" :key="r.id">
-              <th scope="row" class="who">{{ r.label }}</th>
+              <th scope="row" class="who" :title="r.label">{{ r.label }}</th>
               <td v-for="c in columns" :key="c.id" :class="{ hl: props.highlight === c.id }">
                 <span v-if="c.id === 'bodycam' && (!sharing.bodycam.enabled || (r.id === PARTY && sharing.bodycam.party === undefined))" class="none" title="Not available">–</span>
                 <el-checkbox v-else :model-value="isOn(c.id, r.id)" :disabled="busy" :aria-label="`Share ${c.label} with ${r.label}`" @change="(on: any) => toggle(c.id, r.id, !!on)" />
@@ -124,6 +124,9 @@ async function stopAll() {
             </tr>
           </tbody>
         </table>
+        <ul class="legend">
+          <li v-for="c in columns.filter((c) => c.hint)" :key="c.id"><b>{{ c.label }}</b> {{ c.hint }}</li>
+        </ul>
       </div>
       <p v-if="!sendsTelemetry" class="note">Live telemetry is turned off under Telemetry & Overlay, so nobody receives it from this PC whatever is ticked here.</p>
       <p class="note">{{ sharing.telemetry.all || sharing.telemetry.everyOrg ? 'Live telemetry includes orgs you join later.' : 'Orgs you join later get nothing until you tick them.' }}</p>
@@ -145,21 +148,34 @@ async function stopAll() {
 <style scoped>
 .problem { color: #d4d4d8; }
 /* The grid in the map's look: uppercase column labels, plain rows that rise under the pointer.
-   It scrolls sideways in a narrow window; the "Shared with" column stays put. */
-.scroll { overflow-x: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
-table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 13.5px; }
-th, td { padding: 10px 8px; text-align: center; vertical-align: top; }
+   It never scrolls sideways: the columns share the width, and a long name is cut with "…" (whole on hover). */
+.scroll { container-type: inline-size; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
+table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13.5px; }
+th, td { padding: 10px 4px; text-align: center; vertical-align: top; }
 td, tbody th { vertical-align: middle; }
-thead th { width: 12.5%; padding-top: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: #131317; }
-thead .name { font-size: 10.5px; font-weight: 700; line-height: 1.3; letter-spacing: 0.14em; text-transform: uppercase; color: #a1a1ae; }
-thead th.who { font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6c6c7a; }
-.who { position: sticky; left: 0; z-index: 1; text-align: left; padding-left: 14px; white-space: nowrap; color: #ececf1; font-weight: 500; background: #0f0f13; box-shadow: 1px 0 0 rgba(255, 255, 255, 0.1); }
-thead .who { background: #131317; }
+thead th { padding-top: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: #131317; }
+thead .name { font-size: 10.5px; font-weight: 700; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; color: #a1a1ae; }
+thead th.who { width: 116px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6c6c7a; }
+.who { text-align: left; padding-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ececf1; font-weight: 500; border-right: 1px solid rgba(255, 255, 255, 0.1); }
 .name { display: block; }
 .hint { display: block; color: #8b8b96; font-size: 11.5px; font-weight: 400; line-height: 1.35; margin-top: 4px; }
 tbody tr + tr { border-top: 1px solid rgba(255, 255, 255, 0.06); }
 tbody tr:hover td, tbody tr:hover th { background: #1b1b21; }
 .none { color: #6c6c7a; }
+.legend { display: none; }
+/* Narrow (the window as it first opens, and the smallest): short headings, the explanations as lines underneath. */
+@container (max-width: 719px) {
+  th, td { padding-left: 0; padding-right: 0; }
+  thead th { vertical-align: bottom; padding-top: 10px; padding-bottom: 8px; }
+  thead .name { font-size: 10px; font-weight: 600; letter-spacing: 0; text-transform: none; }
+  thead th.who { width: 74px; padding-left: 8px; white-space: normal; letter-spacing: 0; }
+  tbody th.who { padding-left: 8px; font-size: 12.5px; }
+  thead th + th { box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.08); }
+  thead th + th.hl { box-shadow: inset 0 2px 0 rgb(132, 132, 252); }
+  .hint { display: none; }
+  .legend { display: block; margin: 0; padding: 8px 10px 10px; list-style: none; border-top: 1px solid rgba(255, 255, 255, 0.1); color: #8b8b96; font-size: 11.5px; line-height: 1.6; }
+  .legend b { margin-right: 4px; color: #a1a1ae; font-weight: 600; }
+}
 /* The column another window pointed at (the map's question): an accent edge on top, a light tint below. */
 .hl, tbody tr:hover .hl { background: rgba(99, 99, 247, 0.12); }
 thead th.hl { box-shadow: inset 0 2px 0 rgb(132, 132, 252); }

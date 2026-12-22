@@ -164,6 +164,19 @@ async function main() {
   check(await p.js(`document.querySelector('nav button.on')?.getAttribute('data-test') === 'cat-telemetry' && !!document.querySelector('[data-anchor=debug-overlay], [data-anchor=party-overlay]')`), 'search: Enter opens the category with the card');
   check((await p.value('[data-test=settings-search]')) === '', 'search: the box is cleared after going there');
 
+  // Sharing never scrolls sideways: every column, the new gear box included, is on screen at every window size.
+  for (const [width, height] of [[820, 780], [640, 480], [1280, 800]]) {
+    for (const orgs of ['0', '3']) {
+      const s = await open({ show: 'sharing', sharingorgs: orgs }, { page: WINDOW, ready: '[data-col=gear]', width, height });
+      const fit = await s.js(`(() => { const box = document.querySelector('[data-col=gear]').closest('.scroll'), main = document.querySelector('.s-main');
+        const ticks = [...box.querySelectorAll('tbody tr')].map((tr) => tr.lastElementChild.getBoundingClientRect().right);
+        const cut = [...box.querySelectorAll('thead th .name')].filter((n) => { const r = document.createRange(); r.selectNodeContents(n); const w = r.getBoundingClientRect(), th = n.closest('th').getBoundingClientRect(); return w.left < th.left - 0.5 || w.right > th.right + 0.5 || n.scrollWidth > n.clientWidth + 0.5; }).map((n) => n.textContent);
+        return { columns: box.querySelectorAll('thead th').length - 1, rows: ticks.length, over: box.scrollWidth - box.clientWidth, page: main.scrollWidth - main.clientWidth, out: ticks.filter((x) => x > innerWidth).length, cut }; })()`);
+      check(fit.columns === 7 && fit.rows === Number(orgs) + 1 && fit.over <= 0 && fit.page <= 0 && !fit.out && !fit.cut.length, `sharing at ${width}x${height} with ${orgs} orgs: all columns fit`, fit);
+      s.win.destroy();
+    }
+  }
+
   // 8. Esc: clears the search first, then closes the window (not while a dropdown is open).
   await p.type('[data-test=settings-search]', 'sound');
   await p.key('Escape');
