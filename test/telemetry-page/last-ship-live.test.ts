@@ -8,7 +8,7 @@ import type { LiveShip } from '../../shared/telemetry/last-ship';
 const at = '2030-01-01T12:00:00.000Z';
 const player = (userId: string, shipKey: string | null, more: object = {}) => ({
   userId, username: userId, shipKey, capturedAt: at, receivedAt: at,
-  snapshot: { actor: {}, ...(shipKey ? { vehicle: { class_name: 'TEST_Ship', name: 'Test Ship', health: 0.5 } } : {}) }, ...more,
+  snapshot: { actor: {}, ...(shipKey ? { vehicle: { state: { class_name: 'TEST_Ship', name: 'Test Ship', health: 0.5 } } } : {}) }, ...more,
 });
 const board = (lastShipKey: string | undefined, ...players: object[]) => ({ generatedAt: at, lastShipKey, players, timeline: [], alerts: [] });
 
