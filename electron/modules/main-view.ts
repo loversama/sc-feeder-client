@@ -274,9 +274,12 @@ function noteUrl(url: string): void {
   if (s && isWebSection(state.section) && s !== state.section) setState({ section: s });
 }
 
-/** The window has its own navigation bar: hide the site's, and the spacer under it. */
+/**
+ * The window has its own navigation bar: hide the site's, and the spacer under it. The spacer goes by its own
+ * class; `.h-16` only right after the header, or any tall-enough first block of a page would be hidden too.
+ */
 export const SITE_CSS = `
-  .modern-navbar, .h-16:first-of-type { display: none !important; }
+  .modern-navbar, .nav-spacer, .modern-navbar + .h-16 { display: none !important; }
   .sticky-header-container { top: -1px !important; }
   ::-webkit-scrollbar, ::-webkit-scrollbar-thumb, ::-webkit-scrollbar-track { border-radius: 0 !important; }
 `;

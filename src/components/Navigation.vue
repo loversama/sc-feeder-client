@@ -408,7 +408,8 @@ const closeMenu = () => {
                     <span>Sound Effects</span>
                   </div>
                   <el-switch
-                    v-model="soundEffectsEnabled"
+                    :model-value="soundEffectsEnabled"
+                    aria-label="Sound Effects"
                     :disabled="loadingSettings"
                     @click.stop
                     @change="toggleSoundEffects"
@@ -421,7 +422,8 @@ const closeMenu = () => {
                     <span>Notifications</span>
                   </div>
                   <el-switch
-                    v-model="notificationsEnabled"
+                    :model-value="notificationsEnabled"
+                    aria-label="Notifications"
                     :disabled="loadingSettings"
                     @click.stop
                     @change="toggleNotifications"

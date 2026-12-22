@@ -708,7 +708,7 @@ const toggleLaunchOnStartup = async () => {
           <template v-if="activeCategory === 'killfeed'">
             <SettingsCard anchor="profile-data">
               <SettingRow label="Fetch profile data" help="Looks up a player's enlistment date and organisation on the RSI website. Needs an internet connection.">
-                <el-switch v-model="fetchProfileData" aria-label="Fetch profile data" @change="toggleFetchProfileData" />
+                <el-switch :model-value="fetchProfileData" aria-label="Fetch profile data" @change="toggleFetchProfileData" />
               </SettingRow>
             </SettingsCard>
             <SoundPreferences v-model="playSoundEffects" @preferences-updated="handleSoundPreferencesUpdate" />
@@ -718,7 +718,7 @@ const toggleLaunchOnStartup = async () => {
           <template v-if="activeCategory === 'notifications'">
             <SettingsCard anchor="kill-notifications">
               <SettingRow label="Show kill notifications" help="Windows notifications for kills and deaths involving your character.">
-                <el-switch v-model="showNotifications" aria-label="Show kill notifications" @change="toggleNotifications" />
+                <el-switch :model-value="showNotifications" aria-label="Show kill notifications" @change="toggleNotifications" />
               </SettingRow>
             </SettingsCard>
           </template>
