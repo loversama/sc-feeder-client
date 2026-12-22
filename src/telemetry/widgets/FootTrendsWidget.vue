@@ -38,5 +38,7 @@ const span = computed(() => {
 .ft { height: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; min-height: 0; }
 .ft > div { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 4px; min-width: 0; min-height: 0; }
 p { display: flex; justify-content: space-between; align-items: baseline; gap: 6px; margin: 0; }
+/* the line alone: a full health is not a block */
+.ft :deep(.area) { display: none; }
 em { font-style: normal; font-weight: 600; color: var(--tl-faint); font-size: 11px; }
 </style>

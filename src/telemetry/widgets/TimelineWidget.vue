@@ -19,7 +19,6 @@ const shown = computed(() =>
     filter.value === 'all' ? true : filter.value === 'alerts' ? e.severity !== 'info' : filter.value === 'ship' ? ['ship', 'flight', 'combat', 'power', 'warn'].includes(e.kind) : ['vitals', 'crew'].includes(e.kind),
   )),
 );
-const LEVEL = { info: '', warn: 'Caution', alert: 'Alert' } as const;
 /** A possible ship service: his one-click answer (stored on this PC; Spending follows it). */
 const answer = (id: string, a: 'yes' | 'no' | null) => window.voidlogTelemetry?.answerService?.(id, a).catch(() => false);
 const ANSWERED = { yes: 'Counted as ship services.', no: 'Not ship services.' } as const;
@@ -38,7 +37,7 @@ const ANSWERED = { yes: 'Counted as ship services.', no: 'Not ship services.' } 
       </div>
       <ol v-if="shown.length" class="list">
         <li v-for="e in shown" :key="e.key" :class="e.severity">
-          <time :title="clockTime(e.at)">{{ clockTime(e.at) }}</time><span class="tg">{{ e.tag }}</span><span class="tx">{{ e.text }}<b v-if="e.times > 1">×{{ e.times }}</b><span v-if="e.service" class="svc"><template v-if="e.service.answer">{{ ANSWERED[e.service.answer] }} <button type="button" @click="answer(e.service.id, null)">Undo</button></template><template v-else>Ship services? <button type="button" @click="answer(e.service.id, 'yes')">Yes, it was</button><button type="button" @click="answer(e.service.id, 'no')">No</button></template></span></span><span class="ag">{{ LEVEL[e.severity] || agoText(now, e.at) }}</span>
+          <time :title="clockTime(e.at)">{{ clockTime(e.at) }}</time><span class="tg">{{ e.tag }}</span><span class="tx">{{ e.text }}<b v-if="e.times > 1">×{{ e.times }}</b><span v-if="e.service" class="svc"><template v-if="e.service.answer">{{ ANSWERED[e.service.answer] }} <button type="button" @click="answer(e.service.id, null)">Undo</button></template><template v-else>Ship services? <button type="button" @click="answer(e.service.id, 'yes')">Yes, it was</button><button type="button" @click="answer(e.service.id, 'no')">No</button></template></span></span><span class="ag">{{ agoText(now, e.at) }}</span>
         </li>
       </ol>
       <p v-else class="tl-empty">{{ views.length ? 'Nothing in this filter.' : 'Nothing has happened yet.' }}</p>
@@ -54,7 +53,7 @@ const ANSWERED = { yes: 'Counted as ship services.', no: 'Not ship services.' } 
 .seg button.on { color: var(--tl-strong); box-shadow: inset 0 -2px 0 var(--tl-acc); }
 .seg.head { align-self: stretch; }
 .seg.row { display: none; min-height: 26px; padding: 0 6px; border-bottom: 1px solid var(--tl-line-soft); }
-@container p (max-width: 399px) { .seg.head { display: none; } .seg.row { display: flex; } }
+@container p (max-width: 439px) { .seg.head { display: none; } .seg.row { display: flex; } }
 /* by touch: 44 px to hit, the header grows with it */
 @media (pointer: coarse) { .seg button { min-height: 44px; min-width: 44px; } }
 .list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
