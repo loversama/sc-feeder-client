@@ -32,7 +32,7 @@ export const ZONES = { head: 1, torso: 2, leftArm: 3, rightArm: 4, leftLeg: 5, r
   TIER = { 3: '#fbbf24', 2: '#fb923c', 1: '#f87171' };
 const VS = `attribute vec3 paint; attribute float tone; attribute float zone; attribute float shade; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v; uniform vec4 zones[7];
 void main(){ vP=paint; vT=tone; vA=shade; vZ=zones[int(zone+.5)]; n=normalize(normalMatrix*normal); vec4 p=modelViewMatrix*vec4(position,1.); v=-p.xyz; gl_Position=projectionMatrix*p; }`;
-const FS = `uniform vec3 tint; uniform int kind; uniform float real; uniform float lit; uniform float alpha; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v;
+const FS = `uniform vec3 tint; uniform int kind; uniform float real; uniform float lit; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v;
 void main(){ vec3 N=normalize(n); if(!gl_FrontFacing) N=-N; vec3 V=normalize(v); vec3 K=normalize(vec3(-.5,.7,.62));
  float d=dot(N,K), key=smoothstep(-.35,1.,d), sky=.5+.5*N.y, rim=pow(1.-max(dot(N,V),0.),2.6), spec=pow(max(dot(reflect(-V,N),K),0.),18.), ao=mix(.42,1.,vA);
  vec3 h=tint*vT*ao*(.2+.72*key+.16*sky)+tint*rim*.24+vec3(.8,.8,1.)*spec*.14*vT;
@@ -40,7 +40,7 @@ void main(){ vec3 N=normalize(n); if(!gl_FrontFacing) N=-N; vec3 V=normalize(v);
  if(kind==1){ h=vec3(.07,.07,.115)+tint*(rim*.42+spec*.55+.07*key); r=vec3(.03,.032,.04)+vec3(.6,.65,.75)*(rim*.3+spec*.6); }
  if(kind==2){ h=mix(tint,vec3(1.),.35)*(.72+.28*key); r=mix(vP,vec3(1.),.25)*(.8+.3*key); }
  vec3 c=mix(h,r,real); float l=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(.52,.52,.99)*(.35+1.5*l)+vec3(.52,.52,1.)*rim*.5,lit*.78);
- c=mix(c,vZ.rgb*(.2+1.1*l),vZ.a*.6)+vZ.rgb*rim*vZ.a*.45; gl_FragColor=vec4(c,alpha); }`;
+ c=mix(c,vZ.rgb*(.2+1.1*l),vZ.a*.6)+vZ.rgb*rim*vZ.a*.45; gl_FragColor=vec4(c,1.); }`;
 // what is worn (log port -> { cls, hand }) -> what to draw. model(cls) gives the class with a shape, or nothing
 export function outfit(state, man, model, grip = true) {
   const list = [];
@@ -80,15 +80,46 @@ export function fromKit(kit) {
   }
   return st;
 }
-const GHOST = 0.28;
-// turned to the right hip, so that the pistol shows side on; the rifle's stock still stands above the pack
-export const YAW = Math.PI + 0.9;
-// the body part a carried piece hangs in front of: by the height and side of its middle
-function over(h, M) {
-  const b = new THREE.Box3();
-  h.geo.forEach((p) => b.union(p.g.boundingBox));
-  const c = b.getCenter(new THREE.Vector3()).applyMatrix4(M);
-  return ZONES[c.z < 1 ? (c.x > 0 ? 'leftLeg' : 'rightLeg') : 'torso'];
+// three-quarter view of the right front: chest, both legs, and the pistol on the right thigh
+export const YAW = Math.PI + 0.68;
+// standing, the right arm is held a little further out, so that the hand does not hide the pistol
+const SPREAD = 0.28;
+const ARM = /^Right(Arm|ForeArm|Hand|Finger|InHand|Thumb|Delt)/;
+/** The right arm turned up and out about its shoulder, which is the point its own bone turns about. */
+export function spread(bones, ports, angle = SPREAD) {
+  const [c0x, , c0z, , , , c2x, , c2z, tx, , tz] = bones.RightArm;
+  // the fixed point: (1 - R) J = t, in the x/z plane
+  const a = 1 - c0x,
+    b = -c2x,
+    c = -c0z,
+    d = 1 - c2z,
+    det = a * d - b * c;
+  if (Math.abs(det) < 1e-6) return { bones, ports };
+  const jx = (tx * d - b * tz) / det,
+    jz = (a * tz - c * tx) / det,
+    cos = Math.cos(angle),
+    sin = Math.sin(angle);
+  // one column of a matrix; a place turns about the shoulder, a direction just turns
+  const turn = (m, at, ox, oz) => {
+    const x = m[at] - ox,
+      z = m[at + 2] - oz;
+    m[at] = ox + x * cos - z * sin;
+    m[at + 2] = oz + x * sin + z * cos;
+  };
+  const out = { ...bones };
+  for (const name of Object.keys(bones)) {
+    if (!ARM.test(name)) continue;
+    const m = [...bones[name]];
+    for (const at of [0, 3, 6]) turn(m, at, 0, 0);
+    turn(m, 9, jx, jz);
+    out[name] = m;
+  }
+  const hand = ports.RightWeaponBone && [...ports.RightWeaponBone];
+  if (hand) {
+    for (const at of [0, 4, 8]) turn(hand, at, 0, 0);
+    turn(hand, 12, jx, jz);
+  }
+  return { bones: out, ports: hand ? { ...ports, RightWeaponBone: hand } : ports };
 }
 export class Figure {
   constructor(canvas, man, { ratio = Math.min(devicePixelRatio, 2), read, live = true } = {}) {
@@ -122,22 +153,7 @@ export class Figure {
       const c = new THREE.Color().setStyle(TIER[tier], THREE.LinearSRGBColorSpace);
       this.zones.value[ZONES[zone]].set(c.r, c.g, c.b, 1);
     }
-    this.ghost();
     this.draw();
-  }
-  // what is holstered over an injured part is drawn see-through, so the colour under it stays visible
-  ghost() {
-    for (const g of this.shown.values()) {
-      const over = g.userData.over;
-      if (!over) continue;
-      const see = this.zones.value[over].w > 0;
-      g.traverse((o) => {
-        if (!o.isMesh) return;
-        o.material.transparent = see;
-        o.material.depthWrite = !see;
-        o.material.uniforms.alpha.value = see ? GHOST : 1;
-      });
-    }
   }
   look(real) {
     this.real.value = real ? 1 : 0;
@@ -301,7 +317,9 @@ export class Figure {
         { key: 'head', entry: B, paint: ['3a3843'], tint: '#5d5b80' },
         ...list.map((e) => ({ ...e, entry: this.pick(e.id, body), paint: this.man.items[e.id]?.paint })),
       ].filter((e) => e.entry),
-      { bones, ports } = (await this.file(B.file)).poses[pose],
+      held = (await this.file(B.file)).poses[pose],
+      // the two-handed poses hold a gun: left as they are
+      { bones, ports } = pose === 'stand' ? spread(held.bones, held.ports) : held,
       // a piece whose file cannot be had is left out; the rest is still drawn
       got = await Promise.all(all.map((e) => this.load(e.entry, e.paint, e.id || 'head', pose, bones).catch(() => null)));
     if (seq !== this.seq) return;
@@ -336,7 +354,6 @@ export class Figure {
                   kind: { value: { glass: 1, light: 2 }[p.kind] || 0 },
                   real: this.real,
                   lit: { value: e.lit ? 1 : 0 },
-                  alpha: { value: 1 },
                   zones: e.port ? this.none : this.zones,
                 },
               }),
@@ -348,12 +365,10 @@ export class Figure {
         if (e.key === 'backpack') pack = { M, h };
         g.matrixAutoUpdate = false;
         g.matrix.copy(M);
-        if (carried) g.userData.over = over(h, M);
       }
       this.up.add(g);
       this.shown.set(e.key, g);
     }
-    this.ghost();
     this.ready = true;
     this.draw();
   }

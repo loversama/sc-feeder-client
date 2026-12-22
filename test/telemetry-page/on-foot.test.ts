@@ -5,13 +5,16 @@ import { footLayout, type FootKnown } from '../../src/telemetry/layout/on-foot';
 import { gearRows, injuryRows, kitKnown } from '../../src/telemetry/widgets/gear-format';
 
 const BOOLS = [true, false];
-const EVERY: FootKnown[] = BOOLS.flatMap((vitals) => BOOLS.flatMap((location) => BOOLS.flatMap((contract) => BOOLS.map((figure) => ({ vitals, location, contract, figure })))));
+const EVERY: FootKnown[] = BOOLS.flatMap((vitals) =>
+  BOOLS.flatMap((location) => BOOLS.flatMap((contract) => BOOLS.flatMap((events) => BOOLS.map((figure) => ({ vitals, location, contract, events, figure }))))),
+);
 
 test('on foot: what is known is there once, nothing overlaps or leaves the page, no row is empty', () => {
   for (const size of SIZE_ORDER)
     for (const known of EVERY) {
       const items = footLayout(size, known);
-      const want = ['gear', ...Object.entries(known).filter(([, yes]) => yes).map(([id]) => id)];
+      const want = ['gear', ...Object.entries(known).filter(([id, yes]) => yes && id !== 'events').map(([id]) => id)];
+      if (!known.contract && known.events) want.push('timeline');
       assert.deepEqual(items.map((i) => i.id).sort(), want.sort(), `${size} ${JSON.stringify(known)}`);
       const cells = new Set<string>();
       for (const i of items) {
@@ -27,19 +30,19 @@ test('on foot: what is known is there once, nothing overlaps or leaves the page,
 });
 
 test('on foot: an unknown place and contract end the column after the vitals, without stretching them', () => {
-  const at = (known: Partial<FootKnown>) => footLayout('medium', { vitals: true, location: true, contract: true, figure: true, ...known });
+  const at = (known: Partial<FootKnown>) => footLayout('medium', { vitals: true, location: true, contract: true, events: false, figure: true, ...known });
   const vitals = (items: ReturnType<typeof at>) => items.find((i) => i.id === 'vitals')!;
   assert.equal(vitals(at({})).h, vitals(at({ location: false, contract: false })).h);
 });
 
 test('on foot: without telemetry the figure takes the free room; without models the list takes the figure’s', () => {
-  const none = footLayout('medium', { vitals: false, location: false, contract: false, figure: true });
+  const none = footLayout('medium', { vitals: false, location: false, contract: false, events: false, figure: true });
   assert.equal(none.find((i) => i.id === 'figure')!.x, 0);
-  assert.equal(footLayout('medium', { vitals: false, location: false, contract: false, figure: false })[0].w, SIZES.medium.cols);
+  assert.equal(footLayout('medium', { vitals: false, location: false, contract: false, events: false, figure: false })[0].w, SIZES.medium.cols);
 });
 
 test('on foot, narrow: figure first, then vitals, then the list', () => {
-  const order = footLayout('narrow', { vitals: true, location: true, contract: true, figure: true }).sort((a, b) => a.y - b.y).map((i) => i.id);
+  const order = footLayout('narrow', { vitals: true, location: true, contract: true, events: true, figure: true }).sort((a, b) => a.y - b.y).map((i) => i.id);
   assert.deepEqual(order, ['figure', 'vitals', 'location', 'contract', 'gear']);
 });
 

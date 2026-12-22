@@ -59,6 +59,7 @@ const layout = computed(() => {
     vitals: state.value === 'live',
     location: state.value === 'live' && !!t.local.value?.where,
     contract: state.value === 'live' && !!t.local.value?.contract,
+    events: state.value === 'live' && ticker.value.length > 0,
     figure: !t.figureMissing.value,
   };
   return (size: SizeClass) => footLayout(size, known);

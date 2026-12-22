@@ -1,6 +1,6 @@
 /**
  * Your own On foot page once the log has named your gear: vitals | figure | gear list, with location and contract
- * under the vitals. Drawn as text like the other layouts (views.ts). What is not known is left out, and the column
+ * (or else the last events) under the vitals. Drawn as text like the other layouts (views.ts). What is not known is left out, and the column
  * it was in ends early: nothing is stretched into its place.
  */
 import { parseLayout, SIZES, type LayoutItem, type SizeClass } from './grid';
@@ -24,7 +24,7 @@ const MAPS: Record<SizeClass, string[]> = {
 };
 
 /** What there is to show. No figure = no models: the list takes its room. */
-export type FootKnown = { vitals: boolean; location: boolean; contract: boolean; figure: boolean };
+export type FootKnown = { vitals: boolean; location: boolean; contract: boolean; events: boolean; figure: boolean };
 
 export function footLayout(size: SizeClass, known: FootKnown): LayoutItem[] {
   let items = parseLayout(MAPS[size], LEGEND);
@@ -38,6 +38,8 @@ export function footLayout(size: SizeClass, known: FootKnown): LayoutItem[] {
     list.h = Math.max(figure.y + figure.h, list.y + list.h) - y;
     Object.assign(list, { x, y });
   }
+  // no contract: the last events stand where it would
+  if (!known.contract && known.events) items = items.map((i) => (i.id === 'contract' ? { ...i, id: 'timeline' } : i));
   items = items.filter((i) => known[i.id as keyof FootKnown] !== false);
   // Nothing at all to the left of the figure (no telemetry): it takes that room.
   const first = items.find((i) => i.id === (known.figure ? 'figure' : 'gear'))!;
