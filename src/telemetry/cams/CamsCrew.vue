@@ -71,7 +71,7 @@ const faces = computed(() => (lost.value ? [] : (SIDES[ship.value.faces.length] 
             <div v-if="cells.length" class="cells"><span v-for="[k, v, u] in cells" :key="k"><small>{{ k }}</small><b :class="k === 'Hydrogen' ? lvlTank(+v) : ''">{{ v }}<u v-if="u">{{ u }}</u></b></span></div>
           </div>
           <button type="button" class="side" :aria-label="`Open ${ship.name}`" @click="emit('pick', tile.mates[0].row.id)">
-            <span class="ring"><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></span>
+            <span class="scope-box"><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></span>
             <span v-if="!lost" class="hs">
               <CamsBar v-if="ship.hull !== null" label="Hull" :pct="ship.hull" :level="lvlHull(ship.hull)" />
               <CamsBar v-if="ship.shields !== null" label="Shields" :level="!ship.shields && state.shields === 'down' ? 'bad' : ''" :pct="ship.shields" :color="ship.shields ? shieldFaceColor(ship.shields) : ''" :word="ship.shields ? '' : state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : ''" />
@@ -103,7 +103,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .cells { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); }
 .cells span { min-width: 0; overflow: hidden; display: flex; flex-direction: column; padding: 6px 10px; background: var(--tl-panel); } .cells b { font-size: 15px; color: #fff; white-space: nowrap; } .cells b.warn { color: var(--tl-warn); } .cells b.bad { color: var(--tl-bad); } u { text-decoration: none; margin-left: 3px; font-size: 11px; font-weight: 600; color: var(--tl-dim); }
 .side { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 10px 12px; overflow: hidden; border-left: 1px solid var(--tl-line-soft); }
-.ring { flex: 1; min-height: 60px; container-type: size; display: grid; place-items: center; } .ring > * { width: min(100cqw, 100cqh); } .ring :deep(*) { transition: none !important; }
+.scope-box { flex: 1; min-height: 60px; container-type: size; display: grid; place-items: center; } .scope-box > * { width: min(100cqw, 100cqh); } .scope-box :deep(*) { transition: none !important; }
 .hs { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 12px; } .faces { flex: none; display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
 @container crew (max-height: 330px) { .faces { display: none; } .pr { padding: 4px 8px; } .cells span { padding: 3px 8px; } .left { gap: 6px; padding: 6px; } }
 @container crew (max-height: 260px) { .cells { display: none; } }
@@ -115,7 +115,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .pp:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; align-items: center; } .pp:last-child:nth-child(odd) .pic { width: 50%; } .pp:last-child:nth-child(odd) .pr { flex: 1; min-width: 0; }
   .cells span:last-child:nth-child(3n + 1) { grid-column: 1 / -1; } .cells span:last-child:nth-child(3n + 2) { grid-column: span 2; }
   .ppl { grid-template-columns: repeat(min(var(--n), 2), minmax(0, 1fr)); }
-  .side { flex-direction: row; align-items: center; border-left: 0; border-top: 1px solid var(--tl-line-soft); } .ring { align-self: stretch; } .hs { flex: 1; grid-template-columns: 1fr; }
+  .side { flex-direction: row; align-items: center; border-left: 0; border-top: 1px solid var(--tl-line-soft); } .scope-box { align-self: stretch; } .hs { flex: 1; grid-template-columns: 1fr; }
   .cells { grid-auto-flow: row; grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
 </style>

@@ -45,7 +45,7 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
   crew: {
     narrow: [...r('SSSSSS', 5), ...r('FFFFFF', 5), ...r('DDDDDD', 5), ...r('YYYYYY', 3), ...r('WWWWWW', 3), ...r('LLLLLL', 3), ...r('VVVVVV', 2), ...r('TTTTTT', 4)],
     small: [...r('SSSSSSFFFFFF', 4), ...r('SSSSSSDDDDDD', 2), ...r('YYYYYYDDDDDD', 3), ...r('YYYYYYWWWWWW', 3), ...r('LLLLLLLLLLLL', 2), ...r('VVVVVVVVVVVV', 2), ...r('TTTTTTTTTTTT', 2)],
-    medium: [...r('SSSSFFFFFYYY', 3), ...r('SSSSDDDDDYYY', 2), ...r('WWWWDDDDDTTT', 2), ...r('LLLLLLLLLTTT', 2)],
+    medium: [...r('SSSSFFFFFYYY', 3), ...r('SSSSDDDDDYYY', 2), ...r('WWWWDDDDDTTT', 2), ...r('LLLLVVVVVTTT', 2)],
     large: [...r('SSSSSSFFFFFFYYYY', 3), ...r('SSSSSSDDDDDDYYYY', 2), ...r('WWWWWWDDDDDDTTTT', 2), 'LLLLLLLLLLLLTTTT', 'VVVVVVVVVVVVVVVV'],
     tall: [...r('SSSSSSSSSSSS', 4), ...r('FFFFFFFFFFFF', 4), ...r('DDDDDDDDDDDD', 6), ...r('YYYYYYYYYYYY', 3), ...r('WWWWWWLLLLLL', 2), ...r('VVVVVVVVVVVV', 2), ...r('TTTTTTTTTTTT', 3)],
     tower: [...r('SSSSSSSSSSSS', 5), ...r('FFFFFFFFFFFF', 4), ...r('DDDDDDDDDDDD', 6), ...r('YYYYYYYYYYYY', 3), ...r('WWWWWWLLLLLL', 3), ...r('VVVVVVVVVVVV', 2), ...r('TTTTTTTTTTTT', 4)],
@@ -98,7 +98,7 @@ const LOCAL_MAPS: Partial<Record<ViewId, Record<SizeClass, string[]>>> = {
   crew: {
     narrow: [...r('SSSSSS', 5), ...r('FFFFFF', 5), ...r('DDDDDD', 5), ...r('YYYYYY', 3), ...r('WWWWWW', 3), ...r('LLLLLL', 3), ...r('KKKKKK', 3), ...r('VVVVVV', 2), ...r('TTTTTT', 4)],
     small: [...r('SSSSSSFFFFFF', 4), ...r('SSSSSSDDDDDD', 2), ...r('YYYYYYDDDDDD', 3), ...r('YYYYYYWWWWWW', 3), ...r('LLLLLLKKKKKK', 2), ...r('VVVVVVVVVVVV', 2), ...r('TTTTTTTTTTTT', 2)],
-    medium: [...r('SSSSFFFFFYYY', 3), ...r('SSSSDDDDDYYY', 2), ...r('WWWWDDDDDTTT', 2), ...r('LLLLKKKKKTTT', 2)],
+    medium: [...r('SSSSFFFFFYYY', 3), ...r('SSSSDDDDDYYY', 2), ...r('WWWWDDDDDTTT', 2), ...r('LLLLVVVVVTTT', 2)],
     large: [...r('SSSSSSFFFFFFYYYY', 3), ...r('SSSSSSDDDDDDYYYY', 2), ...r('WWWWWWDDDDDDTTTT', 2), 'LLLLLLKKKKKKTTTT', 'VVVVVVVVVVVVVVVV'],
     tall: [...r('SSSSSSSSSSSS', 4), ...r('FFFFFFFFFFFF', 4), ...r('DDDDDDDDDDDD', 6), ...r('YYYYYYYYYYYY', 3), ...r('WWWWWWLLLLLL', 2), ...r('KKKKKKVVVVVV', 2), ...r('TTTTTTTTTTTT', 3)],
     tower: [...r('SSSSSSSSSSSS', 5), ...r('FFFFFFFFFFFF', 4), ...r('DDDDDDDDDDDD', 6), ...r('YYYYYYYYYYYY', 3), ...r('WWWWWWLLLLLL', 3), ...r('KKKKKKVVVVVV', 2), ...r('TTTTTTTTTTTT', 4)],

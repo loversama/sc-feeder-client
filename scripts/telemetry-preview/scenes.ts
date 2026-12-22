@@ -91,6 +91,8 @@ export const SCENES: Record<string, Scene> = {
       { ago: 0, local: drive({ phase: 4, target: POINT, eta: 224, distance: LEFT }) },
     ],
   },
+  // the longest a jump's numbers get: 999,999 km, and hours to go
+  'sheet-far': { until: 690, edit: sheet(true, 'RETRACTED', { speed: 0, heading: 197, vertical_speed_indicator: 0 }), then: [{ ago: 1000, local: drive({ phase: 4, target: POINT, eta: 10_800, distance: 999_999_000 + LIGHT }) }, { ago: 0, local: drive({ phase: 4, target: POINT, eta: 10_799, distance: 999_999_000 }) }] },
   'sheet-gear': { until: 690, edit: sheet(false, 'DEPLOYED', { speed: 14, heading: 173, radar_altitude: 46, vertical_speed_indicator: -3 }, { vtol: 'DEPLOYED' }), then: [{ ago: 0, local: drive({ phase: 2 }) }] },
   'sheet-landed': { until: 690, edit: sheet(false, 'DEPLOYED', { speed: 0, heading: 173, radar_altitude: 0, vertical_speed_indicator: 0 }, { landed: true }), then: [{ ago: 0, local: drive({ phase: 2 }) }] },
 

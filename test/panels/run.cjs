@@ -26,7 +26,7 @@ const CASES = [
   ['fuel', ['160x100', '220x150', '320x170', '330x200', '404x130', '620x400', '684x100'], ['.rows .tl-v']],
   // four rings from about 200 high, lines under that; the strip only from 1200 wide, bars never dropped
   ['vitals', ['396x132', '404x130', '490x125', '494x130', '988x118', '1840x100'], ['.vw .line b', '.health .line .bar', '.food .line .bar', '.temp b']],
-  ['vitals', ['330x200', '488x274', '916x211', '916x237'], ['.vw .ring b', '.heart .line b', '.temp b']],
+  ['vitals', ['330x200', '488x274', '916x211', '916x237'], ['.vw .scope-box b', '.heart .line b', '.temp b']],
   ['ship', ['320x420', '404x270', '494x400', '688x534'], ['.total .tl-v']],
 ];
 
@@ -97,6 +97,21 @@ app.whenReady().then(async () => {
     const stacked = Math.min(m.w, m.h - 240);
     const best = low || (m.w >= 416 && stacked < 1.1 * beside) ? beside : Math.max(beside, stacked);
     check(m.ring >= 0.92 * best && Math.max(m.tall, m.wide) >= 0.85 && !m.out, `ship at ${size}: ring ${Math.round(m.ring)} of ${Math.round(best)} possible, fills ${Math.round(m.tall * 100)} % of the height, ${Math.round(m.wide * 100)} % of the width`, m);
+    win.destroy();
+  }
+  // A jump far out: the number gives way, its unit stays whole.
+  for (const size of FLIGHT_SIZES.concat(['688x208', '900x560'])) {
+    const [width, height] = size.split('x').map(Number);
+    const win = new BrowserWindow({ show: false, width: width + 16, height: height + 16, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
+    await win.loadFile(PAGE, { query: { scene: 'sheet-far', panel: 'flight', tile: size } });
+    for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('[data-cell=far] .tl-v')`)); i++) await sleep(50);
+    await sleep(500);
+    const { cut, text } = await win.webContents.executeJavaScript(`(() => {
+      const of = (c) => document.querySelector('[data-cell=' + c + '] .tl-v');
+      const cut = ['far', 'eta'].filter((c) => { const r = document.createRange(); r.selectNodeContents(of(c)); return r.getBoundingClientRect().right > of(c).closest('.hero').getBoundingClientRect().right + 0.5; });
+      return { cut, text: of('far').textContent + ' / ' + of('eta').textContent };
+    })()`);
+    check(!cut.length && /999,999km/.test(text) && /:\d\d:\d\d/.test(text), `flight jump at ${size}: 999,999 km and an arrival in hours whole`, { cut, text });
     win.destroy();
   }
   // The gear split with frames arriving ten times a second: it must come and go about a second after the gear.

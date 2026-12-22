@@ -14,7 +14,7 @@ import { itemName, type ItemNames } from '../../shared/item-names';
 import { kitFromGear, type LiveGear } from '../../shared/telemetry/live-gear';
 import { gearSet, wantedClasses } from '../../shared/telemetry/gear-set';
 import { createApp, h } from 'vue';
-import '../../src/style.css';
+import './preview.css';
 import type { VoidlogTelemetryApi } from '../../src/types/telemetry-page';
 import { PageCrew } from '../../electron/modules/telemetry/page-crew';
 import { TelemetryRoster } from '../../electron/modules/telemetry/page-roster';

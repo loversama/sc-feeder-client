@@ -43,7 +43,12 @@ watch(() => trip.value?.stage, (stage) => {
 }, { immediate: true });
 watch(() => s.value?.vehicleKey, (key, before) => key && before && key !== before && drop());
 onBeforeUnmount(() => (clearTimeout(settle), clearTimeout(forget)));
-const shown = computed(() => cut.value ?? trip.value);
+// coming in to land ends it too: the split has the panel to itself
+watch(out, (o) => o && drop());
+const shown = computed(() => {
+  const t = cut.value ?? trip.value;
+  return out.value && t?.stage === 'interrupted' ? null : t;
+});
 
 // a jump is shown even when nothing else of the ship is known
 const mode = computed(() => flightMode(s.value ?? { mode: '' }, trip.value?.stage ?? null, out.value));
@@ -122,7 +127,7 @@ const jump = computed(() => {
     <Transition name="swap" mode="out-in">
     <div v-if="jump" key="jump" class="fw jump">
       <div v-if="jump.big.length" class="heroes" :class="{ two: jump.big.length > 1 }">
-        <div v-for="b in jump.big" :key="b.key" class="hero" :data-cell="b.key">
+        <div v-for="b in jump.big" :key="b.key" class="hero" :data-cell="b.key" :style="{ '--chars': b.value.length + b.unit.length * 0.5 }">
           <span class="tl-k">{{ b.name }}</span>
           <b class="tl-v">{{ b.value }}<small v-if="b.unit">{{ b.unit }}</small></b>
         </div>
@@ -232,7 +237,7 @@ dl, dd { margin: 0; }
 /* from just after the unit to the right edge */
 .hero .bg { position: absolute; top: 0; bottom: 0; left: min(55%, calc(var(--big) * 2.7)); margin: auto 0; width: calc(100% - min(55%, calc(var(--big) * 2.7))); height: 100%; max-height: 260px; opacity: 0.6; }
 .heroes.split { --big: clamp(34px, min(24cqh, 11cqw), 72px); }
-.heroes.two .tl-v { font-size: clamp(34px, min(24cqh, 11cqw), 72px); }
+.heroes.two { --two: clamp(34px, min(24cqh, 11cqw), 72px); }
 .heroes.split .hero .bg { width: calc(100% - min(55%, calc(var(--big) * 2.7)) - 16px); }
 .hero .bg :deep(.area) { display: none; }
 /* one size in every state: switching never moves or resizes the speed */
@@ -242,6 +247,9 @@ dl, dd { margin: 0; }
 .split .ground, .two .hero + .hero { border-left: 1px solid var(--tl-line-soft); padding-left: clamp(8px, 3cqw, 22px); }
 .split .ground { visibility: visible; opacity: 1; }
 .jump .heroes { border: 0; }
+/* two numbers never wider than their half: a digit is about 0.62 of the size. The unit stays whole. */
+.jump .hero .tl-v { white-space: nowrap; }
+.jump .heroes.two .tl-v { font-size: min(var(--two), calc(var(--room, 44cqw) / (var(--chars) * 0.62))); }
 /* the readings hang from the top, so a second row of bars never moves the speed (centred as long as there is none) */
 .fw:not(.jump) .hero { justify-content: flex-start; padding-top: max(14px, calc((100cqh - 162px - var(--big)) / 2)); }
 
@@ -295,7 +303,7 @@ dl, dd { margin: 0; }
 @container w (min-width: 770px) and (min-height: 480px) {
   .fw { --big: clamp(72px, min(18cqh, 13cqw), 110px); }
   .heroes.split { --big: clamp(72px, min(18cqh, 12.5cqw), 110px); }
-  .heroes.two .tl-v { font-size: clamp(72px, min(18cqh, 11.5cqw), 110px); }
+  .heroes.two { --two: clamp(72px, min(18cqh, 11.5cqw), 110px); }
   .hero .bg { max-height: max(260px, 45cqh); }
 }
 /* low: the graph goes first, then things get tighter, and at last the panel scrolls; no reading goes */
@@ -326,6 +334,12 @@ dl, dd { margin: 0; }
   .jump .course { margin: 24px 0 auto; }
   .jump .course:first-child { margin-top: auto; }
 }
+/* lower still: the word beside the speed, so the cells stand whole without scrolling */
+@container w (max-height: 209px) and (min-width: 480px) {
+  .fw:not(.jump) { gap: 4px; }
+  .fw:not(.jump) .hero { flex-direction: row; justify-content: flex-start; align-items: baseline; align-content: center; gap: 12px; }
+  .fw:not(.jump) .hero .tl-v { font-size: 30px; }
+}
 /* low and wide: a jump's four readings in one row, the line under them */
 @container w (max-height: 169px) and (min-width: 480px) {
   .jump { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); align-content: space-between; gap: 6px 12px; }
@@ -334,10 +348,12 @@ dl, dd { margin: 0; }
   .jump .cells { grid-column: 3 / 5; grid-row: 1; background: none; border: 0; }
   .jump .cells > div { padding: 0; }
   .jump .hero .tl-v, .jump .cells dd { font-size: 24px; line-height: 1.1; }
+  .jump .heroes.two .tl-v { --two: 24px; --room: 22cqw; }
   .jump .course { grid-column: 1 / -1; }
 }
-/* low and wide: the reading left, the cells right of it */
-@container w (max-height: 169px) and (min-width: 480px) {
+/* very low and wide: the reading left, the cells right of it. Any higher, the cells keep the whole width. */
+@container w (max-height: 129px) and (min-width: 480px) {
+  .fw:not(.jump) > .bars { order: 1; }
   .fw:not(.jump) { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.3fr); align-content: start; align-items: center; }
   .fw:not(.jump) > :is(.modes, .ended, .bars) { grid-column: 1 / -1; }
   .fw:not(.jump) .heroes { border: 0; }
