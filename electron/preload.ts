@@ -138,6 +138,8 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   
   // New Sound Preferences API
   openMapAt: (placeId: string): Promise<any> => ipcRenderer.invoke('open-map-at', placeId),
+  eventPageLinks: (asks: { kind: string; id: string }[]): Promise<Record<string, string>> => ipcRenderer.invoke('event-page:links', asks),
+  openEventPage: (page: string): Promise<boolean> => ipcRenderer.invoke('event-page:open', page),
   stopSharing: (): Promise<any> => ipcRenderer.invoke('stop-sharing'),
   getSharing: (): Promise<any> => ipcRenderer.invoke('get-sharing'),
   setSharing: (patch: any): Promise<any> => ipcRenderer.invoke('set-sharing', patch),
@@ -723,6 +725,7 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   /** Which of these classes have a page on the website, and opening one in the main window. */
   wikiPaths: (classes: string[]) => ipcRenderer.invoke('telemetry-page:wiki-paths', classes),
   openWiki: (page: string) => ipcRenderer.invoke('telemetry-page:wiki-open', page),
+  sitePage: (page: string) => ipcRenderer.invoke('telemetry-page:site-open', page),
   onKit: (cb: (k: unknown) => void) => {
     const l = (_e: IpcRendererEvent, k: unknown) => cb(k);
     ipcRenderer.on('telemetry-page:kit-changed', l);

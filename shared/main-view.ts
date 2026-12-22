@@ -5,7 +5,7 @@
  * that stays alive while you are elsewhere. That view always paints above the window's own page, so it is
  * shown only when there is really something in it; loading and error states are the window's own.
  */
-export const WEB_SECTIONS = ['profile', 'leaderboard', 'map', 'events', 'stats', 'profile-settings'] as const;
+export const WEB_SECTIONS = ['profile', 'leaderboard', 'map', 'events', 'stats', 'missions', 'wiki', 'profile-settings'] as const;
 export type WebSection = (typeof WEB_SECTIONS)[number];
 export type MainSection = 'telemetry' | WebSection;
 
@@ -46,6 +46,12 @@ export function sectionPath(section: WebSection, user: string | null): string {
 /** The map at a place (an id of shared/places), or null for anything that is not one. */
 export const placePath = (id: unknown): string | null => (typeof id === 'string' && /^[\w .'()-]{1,100}$/.test(id) ? `/map?location=${encodeURIComponent(id)}` : null);
 
+/** The first part of the address of the pages that belong to a tab with another name. */
+const UNDER: Record<string, WebSection> = {
+  mission: 'missions', contracts: 'missions',
+  ship: 'wiki', ships: 'wiki', weapon: 'wiki', weapons: 'wiki', armour: 'wiki', blueprint: 'wiki', blueprints: 'wiki', npc: 'wiki', npcs: 'wiki', location: 'wiki', locations: 'wiki',
+};
+
 /** Which tab a page of the site belongs to; null = none in particular (keep the current one). */
 export function sectionOfUrl(url: string): WebSection | null {
   let path: string;
@@ -58,8 +64,15 @@ export function sectionOfUrl(url: string): WebSection | null {
   if (first === '' || first === 'user' || first === 'profile') return 'profile';
   if (first === 'settings') return 'profile-settings';
   if (first === 'event') return 'events';
+  if (Object.prototype.hasOwnProperty.call(UNDER, first)) return UNDER[first];
   return isWebSection(first) ? first : null;
 }
+
+/** The pages the Telemetry page may open besides gear: your party, and one org's overlay layout. */
+export const isPeoplePage = (p: unknown): p is string => typeof p === 'string' && (p === '/party' || /^\/orgs\/[A-Za-z0-9_-]{1,32}\?tab=overlay$/.test(p));
+
+/** The pages an event's details may open. */
+export const isEventPage = (p: unknown): p is string => typeof p === 'string' && /^\/(ship|weapon|armour|npc|mission|blueprint)\/[A-Za-z0-9_.%-]{1,120}$/.test(p) && !p.includes('..');
 
 /** Only a path on our own site may be opened in the view. */
 export function safeSitePath(p: unknown): string | null {

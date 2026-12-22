@@ -18,6 +18,8 @@ export interface VoidlogTelemetryApi {
   onFigureColours(cb: (colours: 'voidlog' | 'real') => void): () => void;
   wikiPaths(classes: string[]): Promise<Record<string, string>>;
   openWiki(page: string): Promise<boolean>;
+  /** Your party, or an org's overlay layout, on the website inside the app. */
+  sitePage(page: string): Promise<boolean>;
   subscribe(visible: boolean): void;
   unsubscribe(): void;
   onFrame(cb: (f: TelemetryPageFrame) => void): () => void;
