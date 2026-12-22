@@ -30,7 +30,8 @@ const trouble = computed(() => {
   if (s.hull !== null && s.hull < 30) return `Hull ${s.hull}%`;
   return situation.value?.problems.find((p) => p.key === 'shields' || p.key === 'face')?.title ?? '';
 });
-const tag = computed(() => trouble.value || ship.value?.makerCode || ship.value?.maker || '');
+// the maker's name, never the game's short code
+const tag = computed(() => trouble.value || ship.value?.maker || '');
 const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : shields.value.sides.length ? `${shields.value.sides.length} faces` : ship.value?.shields != null ? 'Bubble' : ''));
 </script>
 
@@ -74,6 +75,8 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
  * size container, so it is always exactly as large as what the figures leave.
  */
 .trouble :deep(header .tag) { flex: none; display: block; }
+/* the maker is left out where it would be cut; the trouble never is */
+@container p (max-width: 479px) { .tl-panel:not(.trouble) :deep(header .tag) { display: none; } }
 /* in the narrowest panels the trouble says more than the name of the ship */
 @container p (max-width: 259px) { .trouble :deep(header h3) { display: none; } }
 .sw { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
@@ -106,11 +109,18 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
   .sides > div { grid-template-columns: 3.6em minmax(0, 1fr) 3.4em; }
   .sides .tl-bar { grid-area: auto; }
 }
-/* a low box: the two totals beside the ring, so that what follows shows in the first screen */
+/* a low box: the ring as high as the box, a narrow column of figures beside it; with room the four sides under them */
 @container w ((min-width: 230px) and (max-width: 439px) and (max-height: 189px)) or ((min-width: 330px) and (max-width: 439px) and (max-height: 299px)) {
-  .sw { grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 12px; }
-  .info { justify-content: center; }
-  .totals { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .sw { grid-template-columns: minmax(0, 1fr) clamp(72px, 26cqw, 100px); grid-template-rows: minmax(0, 1fr); align-items: stretch; gap: 10px; }
+  .info { justify-content: center; gap: 8px; }
+  .totals { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .how { display: none; }
+}
+@container w (min-width: 330px) and (max-width: 439px) and (min-height: 250px) and (max-height: 299px) {
+  .sides { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+  .sides > div { grid-template-columns: minmax(0, 1fr) auto; gap: 2px 4px; }
+  .sides .tl-bar { grid-row: 2; grid-column: 1 / -1; }
+  .counts { display: none; }
 }
 
 /* from 440 wide: ring left, figures right */
