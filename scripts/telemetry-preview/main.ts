@@ -153,6 +153,20 @@ let onRoster: (r: any) => void = () => {};
 
 // after changing window.__vitals: send the page a frame now
 (window as any).__push = () => onFrame(withVitals(structuredClone(feed.snapshot())));
+// &rear=1: the rear shield falls a moment after the start, as in a fight
+// &calm=1: every lamp nominal, every face up
+if (q.has('rear') || q.has('calm')) {
+  const send = (rear: number) => {
+    const f: any = structuredClone(feed.snapshot());
+    const s = f.snapshot.vehicle.state;
+    const ok = 'ANNUNCIATOR_STATE_NOMINAL';
+    s.shields = { level: rear ? 1 : 0.6, faces: [1, 0.9, rear, 0.8] };
+    s.annunciators = Object.fromEntries(['pwr', 'wpn', 'thr', 'shld', 'cool', 'qdrv', 'radr', 'prox', 'hit', 'misl'].map((k) => [k, !rear && (k === 'shld' || k === 'hit') ? 'ANNUNCIATOR_STATE_MAJOR_ON' : ok]));
+    onFrame(f);
+  };
+  setTimeout(() => send(1), 500);
+  if (q.has('rear')) setTimeout(() => send(0), 1100);
+}
 window.voidlogTelemetry = {
   cams: (v: boolean) => {
     (window as any).__camCalls.push(`cams:${v}`);
@@ -195,7 +209,9 @@ const { default: TelemetryPage } = await import('../../src/telemetry/TelemetryPa
 const tile = q.get('tile')?.split('x').map(Number);
 if (tile) {
   await import('../../src/telemetry/theme.css');
-  const { default: Vitals } = await import('../../src/telemetry/widgets/FootVitalsWidget.vue');
+  // &panel=systems|power puts another panel in the box instead
+  const PANELS = import.meta.glob('../../src/telemetry/widgets/{FootVitals,Systems,Power}Widget.vue', { eager: true, import: 'default' }) as Record<string, any>;
+  const Vitals = PANELS[`../../src/telemetry/widgets/${{ systems: 'Systems', power: 'Power' }[q.get('panel') ?? ''] ?? 'FootVitals'}Widget.vue`];
   const { provideTelemetry } = await import('../../src/telemetry/useTelemetry');
   const { ref } = await import('vue');
   createApp({ setup: () => (provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
