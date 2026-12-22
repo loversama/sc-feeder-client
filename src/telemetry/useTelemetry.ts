@@ -2,6 +2,8 @@
  * Data behind the Telemetry page: the local stream over IPC, or another player's board from the server.
  * Widgets read it with `useTelemetry()`; they never talk to IPC themselves.
  */
+import type { LiveKit } from '../../electron/modules/kit-store';
+import type { GearBody } from '../../shared/telemetry/gear-set';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import { buildRow, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
 import type { LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
@@ -41,11 +43,19 @@ export type TelemetryCtx = {
   state: ComputedRef<PageState>;
   frame: ShallowRef<TelemetryPageFrame | null>;
   person: Ref<TelemetryPerson | null>;
+  /** Your own gear and reported injuries from the Game.log; never another player's. */
+  kit: ShallowRef<LiveKit | null>;
+  /** The figure's body. The log does not say which it is: its body and head classes are the same for every player. */
+  body: Ref<GearBody>;
+  setBody: (b: GearBody) => void;
+  /** There are no models to draw the figure from: the page shows the list only. */
+  figureMissing: Ref<boolean>;
   openPerson: (p: TelemetryPerson | null) => void;
   /** Someone can see the page right now. Anything that asks the server waits for it. */
   looking: ComputedRef<boolean>;
 };
 
+const BODY_KEY = 'telemetry.body';
 const KEY: InjectionKey<TelemetryCtx> = Symbol('telemetry');
 
 export const useTelemetry = (): TelemetryCtx => {
@@ -64,6 +74,27 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const personFrame = shallowRef<PersonFrame | null>(null);
   const personTrend = shallowRef<TrendSample[]>([]);
   const now = ref(Date.now());
+
+  const kit = shallowRef<LiveKit | null>(null);
+  const body = ref<GearBody>(localStorage.getItem(BODY_KEY) === 'f' ? 'f' : 'm');
+  const setBody = (b: GearBody) => {
+    body.value = b;
+    localStorage.setItem(BODY_KEY, b);
+  };
+  const figureMissing = ref(false);
+  let offKit: (() => void) | undefined;
+  const takeKit = (k: LiveKit | null | undefined) => {
+    if (!k) return;
+    // other things worn: try to draw them again
+    const worn = (x: LiveKit | null) => JSON.stringify(Object.values(x?.slots ?? {}).map((i) => i?.cls));
+    if (worn(k) !== worn(kit.value)) figureMissing.value = false;
+    kit.value = k;
+  };
+  onMounted(() => {
+    offKit = api?.onKit?.(takeKit);
+    void api?.kit?.()?.then((k) => kit.value ?? takeKit(k));
+  });
+  onBeforeUnmount(() => offKit?.());
 
   const take = (f: TelemetryPageFrame | null) => {
     if (!f) return;
@@ -160,7 +191,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   });
 
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
-  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
+  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, kit, body, setBody, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
   provide(KEY, ctx);
   return ctx;
 }

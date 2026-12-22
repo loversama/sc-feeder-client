@@ -251,7 +251,7 @@ onMounted(async () => {
                      <div class="player-header victim-header">
                          Victim <!-- Always use Victim -->
                          <span v-if="isPlayerVictim" class="tag victim-tag">YOU</span>
-                         <a v-if="eventData.victims?.[0] && !eventData.victims[0].includes('_')" :href="`https://robertsspaceindustries.com/citizens/${eventData.victims?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗️</a>
+                         <a v-if="eventData.victims?.[0] && !eventData.victims[0].includes('_')" :href="`https://robertsspaceindustries.com/citizens/${eventData.victims?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗&#xFE0E;</a>
                      </div>
                      <div class="player-content">
                           <img v-if="eventData.victimPfpUrl && !eventData.victims[0].includes('_')" class="player-avatar victim-avatar" :src="eventData.victimPfpUrl" alt="Victim">
@@ -302,7 +302,7 @@ onMounted(async () => {
             <div class="section" v-if="hasAttacker">
                  <div class="section-header">
                      Attacker Details
-                     <a :href="`https://robertsspaceindustries.com/citizens/${eventData.killers?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗️</a>
+                     <a :href="`https://robertsspaceindustries.com/citizens/${eventData.killers?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗&#xFE0E;</a>
                  </div>
                  <div class="section-content">
                      <div class="detail-card"><div class="detail-title">RSI Handle</div><div class="detail-value">{{ eventData.killers?.[0] || 'Unknown' }}</div></div>
@@ -327,7 +327,7 @@ onMounted(async () => {
             <div class="section" v-if="hasVictim">
                 <div class="section-header">
                     Victim Details
-                     <a v-if="eventData.victims?.[0] && !eventData.victims[0].includes('_')" :href="`https://robertsspaceindustries.com/citizens/${eventData.victims?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗️</a>
+                     <a v-if="eventData.victims?.[0] && !eventData.victims[0].includes('_')" :href="`https://robertsspaceindustries.com/citizens/${eventData.victims?.[0]}`" target="_blank" class="profile-link" title="View RSI Profile">↗&#xFE0E;</a>
                  </div>
                  <div class="section-content">
                      <div class="detail-card"><div class="detail-title">RSI Handle</div><div class="detail-value">{{ eventData.victims?.[0] || 'Unknown' }}</div></div>
@@ -502,7 +502,7 @@ onMounted(async () => {
 .section-content { padding: 15px; display: flex; gap: 20px; flex-wrap: wrap; }
 .detail-card { background: #1a232e; border-radius: 3px; padding: 15px; flex: 1; min-width: 200px; }
 .detail-title { color: #3498db; margin-bottom: 10px; font-weight: 600; font-size: 0.9em; text-transform: uppercase; }
-.detail-value { font-family: 'Share Tech Mono', monospace; font-size: 1.1em; }
+.detail-value { font-family: 'Share Tech Mono', monospace; font-size: 1.1em; overflow-wrap: anywhere; }
 .event-description { font-size: 1.4em; padding: 20px; text-align: center; font-style: italic; line-height: 1.5; opacity: 0.9; }
 .vs-container {
   position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);

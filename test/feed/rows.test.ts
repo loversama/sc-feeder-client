@@ -1,4 +1,6 @@
 /** What the rows say: names, places, runs of small events, spending. Pure logic plus the real item table. */
+import fs from 'node:fs';
+import path from 'node:path';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { feedItems, feedRow } from '../../shared/feed-view';
@@ -336,4 +338,16 @@ test('spending CSV: oldest first, in / out columns, source, quoted labels', () =
     '2026-12-19T12:00:00.000Z,Sold cargo,900,,estimate',
     '',
   ].join('\r\n'));
+});
+
+test('sounds: every default has a file, and a stored sound that was removed falls back to the default', () => {
+  for (const [key, s] of Object.entries(SOUND_SETTINGS)) assert.ok(fs.existsSync(path.join('public/sounds', `${s.default.path}.mp3`)), `${key}: ${s.default.path}`);
+  const out = withAllSounds({ enabled: true, eventSounds: {
+    crash: { type: 'default', path: 'kill-event-high', volume: 0.3 },
+    playerDeath: { type: 'none', path: 'kill-event', volume: 0.8 },
+    playerKill: { type: 'custom', path: 'C:\\sounds\\mine.wav', volume: 0.5 },
+  } } as any).eventSounds;
+  assert.deepEqual(out.crash, { type: 'default', path: SOUND_SETTINGS.crash.default.path, volume: 0.3 });
+  assert.deepEqual(out.playerDeath, { type: 'none', path: SOUND_SETTINGS.playerDeath.default.path, volume: 0.8 });
+  assert.equal(out.playerKill.path, 'C:\\sounds\\mine.wav');
 });

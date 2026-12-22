@@ -16,6 +16,7 @@ import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
 import { isGameRunning, unwatchGame, watchGame } from '../game-state';
+import { kitStore } from '../kit-live';
 import { answerShipService, getTelemetryService, getUserCfgStatus } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
 import { TelemetryPageFeed, type FeedSource } from './page-feed';
@@ -23,6 +24,7 @@ import { LogMoments } from './log-moments';
 import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
 import type { KillEvent } from '../../../shared/types';
 import { createPageApi } from './page-api';
+import { createGearModels, localGearModels, type GearModels } from '../gear-models';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { BodycamWall } from './page-bodycams';
@@ -43,6 +45,7 @@ let people: TelemetryPeople | null = null;
 let roster: TelemetryRoster | null = null;
 /** Body-cam stills and live view for the page's Body cams widget (only while a page shows it). */
 let cams: BodycamWall | null = null;
+let gear: GearModels | null = null;
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
 const wired = new Set<number>();
@@ -122,6 +125,14 @@ function getFeed(): TelemetryPageFeed | null {
 
 /** Requests as the signed-in player, all under /api (page-api.ts; the token stays in this process). */
 const pageApi = createPageApi({ base: SERVER_API_URL, token: () => getFreshAccessToken(), warn: (m) => logger.warn(MODULE_NAME, m) });
+
+/** A development build can draw from a folder of extracted models instead (VOIDLOG_GEAR_DIR). */
+function getGear(): GearModels {
+  const local = !app.isPackaged && process.env.VOIDLOG_GEAR_DIR;
+  return (gear ??= local
+    ? localGearModels(local)
+    : createGearModels({ base: SERVER_API_URL, dir: path.join(app.getPath('userData'), 'gear-models'), warn: (m) => logger.warn(MODULE_NAME, m) }));
+}
 
 function getPeople(): TelemetryPeople {
   return (people ??= new TelemetryPeople({
@@ -272,6 +283,16 @@ export function registerTelemetryPageIpc(): void {
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
+
+  /** The player's own gear from the Game.log: this PC only, to our own page. */
+  handle('telemetry-page:kit', () => kitStore.kit);
+  kitStore.onChange((kit) => {
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kit);
+  });
+
+  /** Models of the gear worn, for the figure: fetched by class, kept on this PC (gear-models.ts). */
+  handle('telemetry-page:gear', (_e, classes: unknown) => getGear().set(Array.isArray(classes) ? classes.slice(0, 64) : []));
+  handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => getGear().file(name, again));
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {
     const wc = e.sender;

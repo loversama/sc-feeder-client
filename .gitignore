@@ -132,6 +132,7 @@ build/
 test/telemetry/.out/
 test/overlay/.out/
 test/places/.out/
+test/gear/.out/
 
 # bodycam test build output
 test/bodycam/.out/
@@ -141,6 +142,7 @@ scripts/telemetry-preview/.out/
 test/site-scope/.out/
 test/settings-store/.out/
 test/window-places/.out/
+test/log-pace/.out/
 test/feed/.out/
 test/login/.out/
 test/linux/.out/

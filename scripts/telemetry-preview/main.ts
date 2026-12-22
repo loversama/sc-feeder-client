@@ -180,6 +180,8 @@ window.voidlogTelemetry = {
   people: async () => people,
   watch: async () => {},
   onPerson: () => () => {},
+  // ?kit: made-up gear, so that the On foot page takes its own layout
+  kit: async () => (q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
   popout: async () => true,
   popoutState: async () => ({ open: false, onTop: false }),
   setOnTop: async (on) => on,

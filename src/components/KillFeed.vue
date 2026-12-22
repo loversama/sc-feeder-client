@@ -1422,6 +1422,19 @@ const validateScrollContainer = () => {
   return isReady;
 };
 
+// The list is only there while it has rows, so the scroll listener follows the element.
+watch(killFeedListRef, (list, _before, onCleanup) => {
+  if (!list) return;
+  list.addEventListener('scroll', handleScroll, { passive: true });
+  const observer = new ResizeObserver(() => { validateScrollContainer(); });
+  observer.observe(list);
+  scrollDetectionEnabled.value = true;
+  onCleanup(() => {
+    list.removeEventListener('scroll', handleScroll);
+    observer.disconnect();
+  });
+}, { flush: 'post' });
+
 // Throttled scroll handler for infinite scroll
 const handleScroll = (event: Event) => {
   const now = Date.now();
@@ -1433,7 +1446,7 @@ const handleScroll = (event: Event) => {
   lastScrollTime.value = now;
   
   // Only process if scroll detection is enabled and container is ready
-  if (!scrollDetectionEnabled.value || !containerReady.value) {
+  if (!scrollDetectionEnabled.value || !validateScrollContainer()) {
     return;
   }
   
@@ -1973,60 +1986,6 @@ onMounted(async () => { // Make onMounted async
     debouncedSearch(newQuery);
   });
 
-  // Enhanced scroll event listener setup with main process logging - FIXED with proper timing
-  const setupScrollListeners = () => {
-    if (killFeedListRef.value) {
-      // Add scroll listener for infinite scroll
-      killFeedListRef.value.addEventListener('scroll', handleScroll, { passive: true });
-      console.log('[KillFeed] Scroll listener attached for infinite scroll');
-      
-      // Set up resize observer to handle container changes
-      const resizeObserver = new ResizeObserver(() => {
-        validateScrollContainer();
-      });
-      resizeObserver.observe(killFeedListRef.value);
-      
-      // Store cleanup function for resize observer
-      cleanupFunctions.push(() => {
-        resizeObserver.disconnect();
-      });
-      
-      // Auto-enable scroll detection if container becomes ready
-      if (!scrollDetectionEnabled.value && validateScrollContainer()) {
-        scrollDetectionEnabled.value = true;
-        console.log('[KillFeed] Scroll detection enabled');
-      }
-      
-      return true; // Success
-    } else {
-      console.error('[KillFeed] ⚠️ killFeedListRef.value is null, cannot add scroll listener');
-      return false; // Failed
-    }
-  };
-  
-  // Try setting up scroll listeners with retry logic
-  const trySetupWithRetries = (maxRetries = 5, delay = 100) => {
-    let attempts = 0;
-    const attemptSetup = () => {
-      attempts++;
-      
-      if (setupScrollListeners()) {
-        console.log('[KillFeed] ✅ Scroll listeners setup successful!');
-        return;
-      }
-      
-      if (attempts < maxRetries) {
-        setTimeout(attemptSetup, delay * attempts); // Increasing delay
-      } else {
-        console.error('[KillFeed] ❌ Failed to setup scroll listeners after all retries');
-      }
-    };
-    
-    nextTick(attemptSetup);
-  };
-  
-  // Start the retry process
-  trySetupWithRetries();
 
   // No longer need the cleanup for the interval
 });
@@ -2293,8 +2252,8 @@ const getServerSourceTooltip = (event: KillEvent): string => {
             <button class="combat-unavailable-dismiss" @click.stop="dismissCombatBanner" title="Dismiss">&times;</button>
           </div>
         </div>
-        <!-- Apply flex layout and gap to the transition-group's rendered div -->
-        <transition-group name="feed-anim" tag="div" class="feed-items-container">
+        <!-- No transition-group: it measured and moved every row for each new one, also while minimised. -->
+        <div class="feed-items-container">
         <div v-for="item in items" :key="item.type === 'group' ? item.id : item.event.id" class="feed-item">
         <!-- Small events that came in a run: one row that opens -->
         <div v-if="item.type === 'group'" class="activity-item">
@@ -2421,7 +2380,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         </div>
         </template>
        </div> <!-- End of v-for element -->
-       </transition-group> <!-- Close transition-group here -->
+       </div>
        
        <!-- Loading indicator for infinite scroll -->
        <div v-if="isLoadingMore" class="loading-indicator">
@@ -3088,7 +3047,6 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 .suffocation-event { border-left-color: #31708f; } /* Dark Blue/Teal */
 .unknown-event { border-left-color: #7f8c8d; } /* Gray */
 
-.feed-item { min-width: 0; }
 .activity-item { background: #222; border-radius: 3px; overflow: hidden; }
 .activity-item.updated { animation: highlight 1s ease-out; }
 .row-button { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
@@ -3315,7 +3273,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   text-align: left; /* Ensure RSI details are also left-aligned */
 }
 
-/* Container rendered by transition-group */
+/* The rows */
 .feed-items-container {
   display: flex;
   flex-direction: column;
@@ -3323,24 +3281,10 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   padding-bottom: 100px; /* Increased padding from 20px to 100px to ensure all items are fully visible */
 }
 
-/* --- Transition Group Animations --- */
-.feed-anim-move, /* Apply transition to moving elements */
-.feed-anim-enter-active,
-.feed-anim-leave-active {
-  transition: all 0.5s ease;
-}
-
-.feed-anim-enter-from,
-.feed-anim-leave-to {
-  opacity: 0;
-  transform: translateY(15px); /* Start slightly lower */
-}
-
-/* Ensure leaving items are taken out of layout flow so that moving animations can be calculated correctly. */
-.feed-anim-leave-active {
-  position: absolute;
-  width: calc(100% - 20px); /* Match padding of list */
-}
+/* A new row fades in and nothing else moves: the feed is often open beside the game. */
+.feed-item { min-width: 0; animation: feed-in 0.16s ease-out; }
+@keyframes feed-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .feed-item { animation: none; } }
 
 /* --- Update Blink/Highlight Animation --- */
 .kill-event-item.updated {

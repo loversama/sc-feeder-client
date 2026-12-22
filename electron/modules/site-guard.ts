@@ -6,7 +6,7 @@ import { app, shell, type IpcMainEvent, type IpcMainInvokeEvent, type Session, t
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import * as logger from './logger';
-import { isAppPage, isSiteUrl, isWebLink, mayCarrySignIn } from '../../shared/site-scope';
+import { guardSends, isAppPage, isSiteUrl, isWebLink, mayCarrySignIn } from '../../shared/site-scope';
 
 const MODULE_NAME = 'SiteGuard';
 
@@ -103,6 +103,7 @@ function guard(wc: WebContents): void {
 export function installSiteGuard(): void {
   app.on('web-contents-created', (_e, wc) => {
     guard(wc);
+    guardSends(wc, isOwnPage);
     // A preload that does not load leaves a page that looks fine and does nothing.
     wc.on('preload-error', (_ev, file, err) => logger.error(MODULE_NAME, `Preload ${path.basename(file)} failed: ${err?.message ?? err}`));
   });

@@ -6,6 +6,7 @@ import ControlsPage from './pages/ControlsPage.vue'
 import SpendingPage from './pages/SpendingPage.vue'
 import TelemetryButton from './components/TelemetryButton.vue'
 import MapSharePrompt from './components/MapSharePrompt.vue'
+import PartyNotice from './components/PartyNotice.vue'
 
 const MAIN_TABS = [
   { id: 'kill-feed', label: 'Feed' },
@@ -100,6 +101,7 @@ onUnmounted(() => {
       <TelemetryButton />
     </div>
 
+    <PartyNotice />
     <MapSharePrompt />
 
     <!-- Page content -->
@@ -116,6 +118,7 @@ onUnmounted(() => {
 /* Main tabs (Feed / Controls) */
 .main-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 2px;
   padding: 6px 12px 0;
   border-bottom: 1px solid #272727;

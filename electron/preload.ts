@@ -709,6 +709,14 @@ contextBridge.exposeInMainWorld('voidlogMainView', {
 // --- Native Telemetry page (main content window + its pop-out). The main process checks the sender. ---
 contextBridge.exposeInMainWorld('voidlogTelemetry', {
   get: () => ipcRenderer.invoke('telemetry-page:get'),
+  kit: () => ipcRenderer.invoke('telemetry-page:kit'),
+  gear: (classes: string[]) => ipcRenderer.invoke('telemetry-page:gear', classes),
+  gearFile: (name: string, again?: boolean) => ipcRenderer.invoke('telemetry-page:gear-file', name, again),
+  onKit: (cb: (k: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, k: unknown) => cb(k);
+    ipcRenderer.on('telemetry-page:kit-changed', l);
+    return () => ipcRenderer.removeListener('telemetry-page:kit-changed', l);
+  },
   /** visible=false pauses the updates; they resume with a full one. */
   subscribe: (visible: boolean) => ipcRenderer.send('telemetry-page:subscribe', visible === true),
   unsubscribe: () => ipcRenderer.send('telemetry-page:unsubscribe'),

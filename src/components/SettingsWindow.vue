@@ -114,7 +114,6 @@ const csvLogPath = ref<string>('');
 const fetchProfileData = ref<boolean>(true);
 const launchOnStartup = ref<boolean>(true);
 const version = ref<string>('Loading...');
-const isGuestMode = ref<boolean>(false);
 
 // Theme and Language State
 const themeSelection = ref<string>('dark');
@@ -392,15 +391,6 @@ onMounted(async () => {
   } catch (error) {
     console.error('Failed to get app version:', error);
     version.value = 'Error loading version';
-  }
-
-  // Load guest mode status
-  try {
-    if (window.logMonitorApi?.getGuestModeStatus) {
-      isGuestMode.value = await window.logMonitorApi.getGuestModeStatus();
-    }
-  } catch (error) {
-    console.error('Failed to get guest mode status:', error);
   }
 
   // Load initial location state
@@ -812,9 +802,6 @@ const toggleLaunchOnStartup = async () => {
 
             <SettingsCard v-else-if="userState.isAuthenticated" title="Signed in" tone="success" anchor="account">
               <template #description>Signed in as <b class="s-strong">{{ userState.username || 'Unknown' }}</b>. Every VOIDLOG window shares this sign-in.</template>
-              <SettingRow label="Guest mode" help="Whether the app is running without an account.">
-                <el-tag :type="isGuestMode ? 'warning' : 'success'" disable-transitions>{{ isGuestMode ? 'Active' : 'Inactive' }}</el-tag>
-              </SettingRow>
               <SettingRow label="Sign out" help="Signs out of VOIDLOG.GG in every window.">
                 <el-button type="danger" @click="handleLogout">Log out</el-button>
               </SettingRow>

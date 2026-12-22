@@ -5,9 +5,12 @@ import { linuxDefaultLogPath } from './linux-game-paths';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
 import type { UploadRecords } from './log-upload';
-import { StoreSchema, ProfileData, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
+import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
-import { markOverlaySwitchTouched, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
+import { overlaySource } from '../../shared/party-default';
+import { ProfileCacheFile, type Profiles } from './profile-cache';
+import { isInGameParty } from './party-state';
+import { markOverlaySwitchTouched, pickedSource, SOURCE_PICKED_KEY, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
 
 /** Built-in Game.log location, used only until the player's own install is detected or chosen. */
 export const DEFAULT_LOG_FILE_PATH = process.platform === 'linux' ? linuxDefaultLogPath(os.homedir()) : 'C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log';
@@ -76,66 +79,13 @@ const schema = {
     type: 'array',
     default: [] as string[] // Array of selected category IDs
   },
-  profileCache: {
-    type: 'object',
-    default: {} as Record<string, { data: ProfileData, lastFetched: number }> // Key: username, Value: { data: ProfileData, lastFetched: number }
-  },
   playSoundEffects: {
     type: 'boolean',
     default: true // Enable by default
   },
   soundPreferences: {
     type: 'object',
-    default: {
-      enabled: true,
-      eventSounds: {
-        vehicleDestruction: {
-          type: 'default',
-          path: 'clean_pop',  // Clean pop sound for vehicle destruction
-          volume: 0.6
-        },
-        crash: {
-          type: 'default',
-          path: 'kill-event-high',  // Intense sound for crashes
-          volume: 0.7
-        },
-        playerKill: {
-          type: 'default',
-          path: 'metallic_din_1',  // Metallic ding for player kills
-          volume: 0.5
-        },
-        npcKill: {
-          type: 'default',
-          path: 'metallic_din_npc',  // Best metallic ding for NPC kills
-          volume: 0.4
-        },
-        playerDeath: {
-          type: 'default',
-          path: 'kill-event-high',  // Intense sound for player death
-          volume: 0.8
-        },
-        missionComplete: {
-          type: 'default',
-          path: 'crispy_ping_1',
-          volume: 0.5
-        },
-        missionAccepted: {
-          type: 'default',
-          path: 'crispy_ping_2',
-          volume: 0.3
-        },
-        partyJoin: {
-          type: 'default',
-          path: 'arcade_pop',
-          volume: 0.3
-        },
-        partyLeave: {
-          type: 'default',
-          path: 'arcade_pop',
-          volume: 0.2
-        }
-      }
-    } as SoundPreferences
+    default: withAllSounds({ enabled: true, eventSounds: {} as SoundPreferences['eventSounds'] }),
   },
   feedMode: {
     type: 'string', // Storing as string, validation in getter/setter
@@ -387,13 +337,13 @@ export function setFetchProfileData(value: boolean): void {
     store.set('fetchProfileData', value);
 }
 
-export function getProfileCache(): Record<string, { data: ProfileData, lastFetched: number }> {
-    return store.get('profileCache');
-}
+const profiles = new ProfileCacheFile(path.join(app.getPath('userData'), 'profile-cache.json'));
+profiles.adopt(store.get('profileCache'), () => store.delete('profileCache'));
 
-export function setProfileCache(cache: Record<string, { data: ProfileData, lastFetched: number }>): void {
-    store.set('profileCache', cache);
-}
+/** The live cache: after changing it, hand it back to setProfileCache to have it saved. */
+export const getProfileCache = (): Profiles => profiles.all();
+export const setProfileCache = (cache: Profiles): void => profiles.replace(cache);
+export const flushProfileCache = (): void => void profiles.flush();
 
 export function getPlaySoundEffects(): boolean {
     return store.get('playSoundEffects');
@@ -495,6 +445,8 @@ export function getPartyOverlaySettings(): PartyOverlaySettings {
     const v = (store as any).get(k);
     out[k] = sanitizePartyOverlaySetting(k, v) ?? PARTY_OVERLAY_DEFAULTS[k];
   }
+  // Nobody picked: the party while in one, else the org.
+  out.partyOverlaySource = overlaySource(pickedSource((store as any).get('partyOverlaySource'), (store as any).get(SOURCE_PICKED_KEY)), isInGameParty());
   return out as PartyOverlaySettings;
 }
 

@@ -175,7 +175,10 @@ export function overlayCard(
   gameSinceMs: number | null,
 ): OverlayCard | null {
   if (state.status === 'off') return null;
-  if (state.status !== 'live') return { title: CARD_TITLES[state.status] ?? 'Overlay', detail: state.message, tone: state.status === 'connecting' ? 'info' : 'warn' };
+  if (state.status !== 'live') {
+    const title = CARD_TITLES[state.status] ?? 'Overlay';
+    return { title, detail: state.message === title ? undefined : state.message, tone: state.status === 'connecting' ? 'info' : 'warn' };
+  }
   const sections = state.sections ?? [];
   const selfOnline = sections.some((s) => !!s.selfId && !!s.roster?.members.some((m) => m.userId === s.selfId && m.status !== 'offline'));
   if (!selfOnline && gameSinceMs !== null && gameSinceMs < WAITING_CARD_MS) {

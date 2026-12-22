@@ -69,8 +69,9 @@ export const pulseScale = (since: number) => (since < 0.09 ? 1.3 : since < 0.18 
 
 export type TraceMode = 'beating' | 'flat' | 'none';
 /**
- * Draw into `host` (positioned and clipped by the caller; its `color` is the line's colour, `--trace-bg` or
- * `--tl-panel` the flat colour behind it). The caller owns the clock:
+ * Draw into `host` (positioned by the caller; its `color` is the line's colour, `--trace-bg` or `--tl-panel` the flat
+ * colour behind it). The cover reaches past `host`, so `host` or a box around it must clip (`overflow: hidden` or
+ * `contain: paint`). The line does not depend on the rate, so a new rate repaints nothing. The caller owns the clock:
  * `step(seconds, bpm)` moves the head and returns the heart icon's scale. A change of rate only changes the speed.
  */
 export function heartTrace(host: HTMLElement) {
@@ -89,6 +90,8 @@ export function heartTrace(host: HTMLElement) {
   let at = -1;
   /** Position in the sweep, in beats. */
   let pos = 0;
+  /** Each trace starts somewhere else, so several side by side do not run in step. */
+  let start: number | null = Math.random();
 
   const line = (d: string, opacity = 1) => {
     const s = el('svg', { width: w, height: h, viewBox: `0 0 ${w} ${h}` });
@@ -122,6 +125,8 @@ export function heartTrace(host: HTMLElement) {
       at = -1;
       if (!w || !h) return;
       beats = beatsFor(w);
+      if (start !== null) pos = start * beats;
+      start = null;
       pos %= beats;
       points = tracePoints(beats, w, h);
       if (mode !== 'beating') line(`M0 ${h * 0.7}L${w} ${h * 0.7}`, mode === 'none' ? 0.45 : 1);

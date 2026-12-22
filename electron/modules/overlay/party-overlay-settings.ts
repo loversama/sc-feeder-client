@@ -99,6 +99,13 @@ export function partyOverlayDefaultOnMigration(stored: { migrated: unknown; touc
 /** Store keys of the 0.3.7 default-on migration. */
 export const OVERLAY_MIGRATED_KEY = 'partyOverlayDefaultOnMigrated';
 export const OVERLAY_TOUCHED_KEY = 'partyOverlayEnabledTouched';
+export const SOURCE_PICKED_KEY = 'partyOverlaySourcePicked';
+
+/** The source the player picked, or null. The store holds the default 'org' for everyone, so that alone is no pick. */
+export function pickedSource(value: unknown, picked: unknown): 'org' | 'party' | null {
+  if (value === 'party') return 'party';
+  return picked === true && value === 'org' ? 'org' : null;
+}
 type Kv = { get(key: string): unknown; set(key: string, value: unknown): void };
 
 /** Run the default-on migration against a store (electron-store in the app, a Map in tests). True = switched on. */
@@ -113,6 +120,7 @@ export function runPartyOverlayMigration(kv: Kv): boolean {
 /** A settings patch from the user: remember that they used the on/off switch. */
 export function markOverlaySwitchTouched(kv: Kv, patch: Partial<PartyOverlaySettings> | null | undefined): void {
   if (patch && typeof patch.partyOverlayEnabled === 'boolean') kv.set(OVERLAY_TOUCHED_KEY, true);
+  if (patch?.partyOverlaySource) kv.set(SOURCE_PICKED_KEY, true);
 }
 
 /** Window geometry on a display: right edge, `MARGIN` px in, top at offsetY %, height capped. */

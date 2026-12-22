@@ -2,7 +2,7 @@
  * The one-time question "Show your location and quantum jumps to your org mates on the VOIDLOG map?". Pure rules.
  *
  *  - asked when the player's telemetry is live, they are in an org, and they share "Location and travel" with
- *    nobody yet;
+ *    no org yet (the party has its own line, shared/party-default.ts);
  *  - "Choose…" opens the Sharing page on that setting and the question is never asked again;
  *  - "Not now": not again for 7 days; after a second "Not now", never again;
  *  - it never turns anything on by itself.
@@ -27,7 +27,7 @@ export function readMapSharePromptState(raw: unknown): MapSharePromptState {
 export function mapSharePromptDue(state: MapSharePromptState, sharing: MapSharePromptSharing | null, now: number): boolean {
   if (state.chosen || state.notNow >= MAP_SHARE_PROMPT_MAX_NOT_NOW || now < state.nextAt) return false;
   if (!sharing || !sharing.availableOrgs.length) return false;
-  return sharing.location.orgs.length === 0 && !sharing.location.party;
+  return sharing.location.orgs.length === 0;
 }
 
 export function answerMapSharePrompt(state: MapSharePromptState, answer: MapSharePromptAnswer, now: number): MapSharePromptState {

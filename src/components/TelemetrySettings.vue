@@ -36,8 +36,8 @@ type PartyStatus = {
   status: string;
   message: string | null;
   source: { scope: string; id: string; label: string } | null;
-  /** Member ids are opaque (room-scoped); `code` only arrives for the owner. */
-  party: { id: string; name: string; source?: 'game' | 'code'; max?: number; code?: string; ownerId: string; isOwner?: boolean; members: { userId: string; name: string }[] } | null;
+  /** Member ids are opaque (room-scoped). */
+  party: { id: string; name: string; source?: 'game' | 'code'; max?: number; ownerId: string; members: { userId: string; name: string }[] } | null;
   online: number;
   sections?: { source: { scope: string; id: string; label: string }; online: number }[];
   selfId: string | null;
@@ -59,22 +59,16 @@ const live = ref<any>(null);
 const busy = ref(false);
 const party = ref<PartySettings | null>(null);
 const partyStatus = ref<PartyStatus>(null);
-const joinCode = ref('');
 const partyBusy = ref(false);
 const displays = ref<DisplayRow[]>([]);
-/** The in-game party: nobody owns it, it has no code, and it is changed in the game. */
+/** The in-game party is changed in the game; it can only be hidden here. */
 const inGame = computed(() => partyStatus.value?.party?.source === 'game');
-const isOwner = computed(() => {
-  const p = partyStatus.value?.party;
-  return !!p && !inGame.value && (p.isOwner ?? (!!partyStatus.value?.selfId && p.ownerId === partyStatus.value.selfId));
-});
 /** "[VOID] 3 online · [WING] 1 online" (every section), for the status line. */
 const liveSummary = computed(() => {
   const st = partyStatus.value;
   const secs = st?.sections?.length ? st.sections : st?.source ? [{ source: st.source, online: st.online }] : [];
   return secs.map((x) => `${x.source.label} ${x.online} online`).join(' · ');
 });
-const PARTY_PAGE = 'https://voidlog.gg/party';
 /** The user's verified orgs from VOIDLOG.GG (null while loading). */
 const orgs = ref<OrgChoice[] | null>(null);
 const orgsError = ref(false);
@@ -148,57 +142,16 @@ async function saveParty(patch: Partial<PartySettings>) {
   syncDrafts();
 }
 
-async function memberAction(action: 'kick' | 'transfer', userId: string, name: string) {
-  partyBusy.value = true;
-  try {
-    const r = await api.invoke('party-overlay:party', { action, userId });
-    if (!r?.ok) ElMessage.error(r?.error ?? 'Party action failed');
-    else ElMessage.success(action === 'kick' ? `Removed ${name}` : `${name} now owns the party`);
-    partyStatus.value = await api.invoke('party-overlay:status');
-  } finally {
-    partyBusy.value = false;
-  }
-}
-
-function openPartyPage() {
-  void api.invoke('open-external', PARTY_PAGE);
-}
-
-async function partyAction(action: 'create' | 'join' | 'leave') {
+async function leaveParty() {
   const wasInGame = inGame.value;
   partyBusy.value = true;
   try {
-    const r = await api.invoke('party-overlay:party', { action, code: action === 'join' ? joinCode.value : undefined });
+    const r = await api.invoke('party-overlay:party', { action: 'leave' });
     if (!r?.ok) ElMessage.error(r?.error ?? 'Party action failed');
-    else {
-      if (action === 'join') joinCode.value = '';
-      if (action !== 'leave' && party.value?.partyOverlaySource !== 'party') await saveParty({ partyOverlaySource: 'party' });
-      ElMessage.success(action === 'leave' ? (wasInGame ? 'Hidden from VOIDLOG until you join a party in the game again' : 'Left the party') : r.party?.code ? `Party: ${r.party?.name} (code ${r.party.code})` : `Joined ${r.party?.name}`);
-    }
+    else ElMessage.success(wasInGame ? 'Hidden from VOIDLOG' : 'Left the party');
     partyStatus.value = await api.invoke('party-overlay:status');
   } finally {
     partyBusy.value = false;
-  }
-}
-
-async function rotateCode() {
-  partyBusy.value = true;
-  try {
-    const r = await api.invoke('party-overlay:party', { action: 'rotate' });
-    if (!r?.ok) ElMessage.error(r?.error ?? 'Could not change the code');
-    else ElMessage.success(`New invite code ${r.party?.code ?? ''}: the old one no longer works`);
-    partyStatus.value = await api.invoke('party-overlay:status');
-  } finally {
-    partyBusy.value = false;
-  }
-}
-
-async function copyCode(code: string) {
-  try {
-    await navigator.clipboard.writeText(code);
-    ElMessage.success('Invite code copied');
-  } catch {
-    ElMessage.info(`Invite code: ${code}`);
   }
 }
 
@@ -330,7 +283,7 @@ onUnmounted(() => clearInterval(timer));
     </SettingsCard>
 
     <!-- Party / org overlay -->
-    <SettingsCard v-if="party" title="In-game party / org overlay" anchor="party-overlay" description="MMO-style party list on the right side of the game: names, health and status, with members in the same ship grouped under a ship dial. The order and grouping follow the layout your org (or party owner) sets on voidlog.gg. Click-through; Borderless or Windowed mode only.">
+    <SettingsCard v-if="party" title="In-game party / org overlay" anchor="party-overlay" description="MMO-style party list on the right side of the game: names, health and status, with members in the same ship grouped under a ship dial. An org's order and grouping follow its layout on voidlog.gg. Click-through; Borderless or Windowed mode only.">
       <template #action>
         <el-switch :model-value="party.partyOverlayEnabled" data-test="party-overlay-switch" aria-label="In-game party / org overlay" @change="(v: boolean) => saveParty({ partyOverlayEnabled: v })" />
       </template>
@@ -387,44 +340,18 @@ onUnmounted(() => clearInterval(timer));
         <div v-if="partyStatus?.party" class="s-inset party-box">
           <div class="party-head">
             <span class="party-name">{{ partyStatus.party.name }} · {{ partyStatus.party.members.length }}/{{ partyStatus.party.max ?? 10 }}</span>
-            <div v-if="inGame" class="s-actions">
-              <el-button size="small" :loading="partyBusy" data-test="hide-game-party" title="Stop showing this party in VOIDLOG until you join a party in the game again" @click="partyAction('leave')">Hide from VOIDLOG</el-button>
-            </div>
-            <div v-else class="s-actions">
-              <template v-if="isOwner && partyStatus.party.code">
-                <el-button size="small" @click="copyCode(partyStatus.party.code)">Copy invite code {{ partyStatus.party.code }}</el-button>
-                <el-button size="small" :disabled="partyBusy" title="Make a new code; the old one stops working" @click="rotateCode">New code</el-button>
-              </template>
-              <span v-else-if="!isOwner" class="s-note">Ask the owner for the invite code</span>
-              <el-button size="small" :loading="partyBusy" @click="partyAction('leave')">Leave</el-button>
-            </div>
+            <el-button size="small" :loading="partyBusy" data-test="hide-game-party" @click="leaveParty">{{ inGame ? 'Hide from VOIDLOG' : 'Leave' }}</el-button>
           </div>
           <ul class="party-members">
             <li v-for="m in partyStatus.party.members" :key="m.userId">
               <span class="party-member">
                 {{ m.name }}
-                <span v-if="!inGame && m.userId === partyStatus.party.ownerId" class="party-tag">Owner</span>
                 <span v-if="m.userId === partyStatus.selfId" class="party-tag you">You</span>
-              </span>
-              <span v-if="isOwner && m.userId !== partyStatus.selfId" class="party-member-actions">
-                <el-button size="small" text :disabled="partyBusy" @click="memberAction('transfer', m.userId, m.name)">Make owner</el-button>
-                <el-button size="small" text type="danger" :disabled="partyBusy" @click="memberAction('kick', m.userId, m.name)">Remove</el-button>
               </span>
             </li>
           </ul>
-          <div class="party-foot">
-            <span class="s-note">{{ inGame ? 'Your party in Star Citizen, found from the game: change it in the game. Turn it off under Sharing.' : isOwner ? 'You set the order and which ships are expanded for everyone in the party.' : 'The party owner sets the order.' }}</span>
-            <el-button v-if="isOwner" size="small" @click="openPartyPage">Edit order on voidlog.gg</el-button>
-          </div>
         </div>
-        <p v-if="!partyStatus?.party" class="s-note">Join a party in the game with someone who uses VOIDLOG and it shows here by itself. Or make a VOIDLOG party with an invite code:</p>
-        <div v-if="!partyStatus?.party" class="party-join">
-          <el-button size="small" :loading="partyBusy" @click="partyAction('create')">Create a party</el-button>
-          <div class="s-actions">
-            <el-input :model-value="joinCode" class="join-code" data-test="join-code" size="small" placeholder="e.g. K7QX4M" maxlength="8" aria-label="Party invite code" @update:model-value="(v: string) => (joinCode = v.toUpperCase())" />
-            <el-button size="small" :loading="partyBusy" :disabled="!joinCode.trim()" @click="partyAction('join')">Join</el-button>
-          </div>
-        </div>
+        <p v-else class="s-note" data-test="party-empty">A party you join in the game shows here, with those in it who use VOIDLOG.</p>
       </div>
       <h4 class="s-sublabel">Look</h4>
       <SettingRow label="Compact" help="Only for you.">
@@ -494,22 +421,11 @@ onUnmounted(() => clearInterval(timer));
 .org-list { display: flex; flex-direction: column; align-items: flex-start; }
 .org-list .el-checkbox { height: 28px; margin-right: 0; }
 .party-box > * + * { margin-top: 10px; }
-.party-head, .party-foot, .party-join { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+.party-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
 .party-name { color: #fff; font-weight: 600; }
 .party-members { margin: 0; padding: 0; list-style: none; }
 .party-members li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 13px; }
 .party-member { color: #fff; }
-.party-member-actions { display: flex; gap: 4px; }
-.party-member-actions .el-button + .el-button { margin-left: 0; }
-.join-code { width: 130px; }
-.join-code :deep(input) {
-  font-family: ui-monospace, monospace;
-  letter-spacing: 0.1em;
-}
-.join-code :deep(input::placeholder) {
-  font-family: inherit;
-  letter-spacing: normal;
-}
 .party-tag {
   margin-left: 6px;
   padding: 0 4px;

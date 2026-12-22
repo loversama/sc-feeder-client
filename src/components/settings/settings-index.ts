@@ -37,7 +37,7 @@ export const SEARCH_INDEX: SearchItem[] = [
   { category: 'telemetry', title: 'Share telemetry with VOIDLOG.GG', anchor: 'telemetry-share', words: 'auec wallet balance snapshot' },
   { category: 'telemetry', title: 'Record telemetry to files', anchor: 'telemetry-record', words: 'recordings folder log' },
   { category: 'telemetry', title: 'In-game debug overlay', anchor: 'debug-overlay', words: 'hotkey show hide' },
-  { category: 'telemetry', title: 'In-game party / org overlay', anchor: 'party-overlay', words: 'party org invite code join hotkey display size compact' },
+  { category: 'telemetry', title: 'In-game party / org overlay', anchor: 'party-overlay', words: 'party org hotkey display size compact' },
   { category: 'telemetry', title: 'Game.log change tracking', anchor: 'log-diff', words: 'patch compare report diff' },
   { category: 'telemetry', title: 'Share game screenshots with my org', anchor: 'bodycam', words: 'body-cam bodycam live view pictures' },
   { category: 'sharing', title: 'Sharing', anchor: 'sharing', words: 'org party who sees stop sharing everything location contracts spending' },

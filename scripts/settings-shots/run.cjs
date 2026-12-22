@@ -97,6 +97,8 @@ async function main() {
     ['linux-before-overlay', {}, ['cat-telemetry'], `document.querySelector('[data-anchor=debug-overlay]').scrollIntoView()`],
     ['linux-before-folder', {}, [], `document.querySelector('[data-anchor=game-folder]').scrollIntoView()`],
     ['linux-about-xwayland', { linux: 'xwayland' }, ['cat-about'], ''],
+    ['lead-sharing', { gameparty: 'on' }, ['cat-sharing'], `document.querySelector('[data-anchor=sharing]').scrollIntoView()`, [1040, 860]],
+    ['lead-about', {}, ['cat-about'], '', [730, 650]],
     ['linux-overlay-wayland', { linux: 'wayland' }, ['cat-telemetry'], `document.querySelector('[data-anchor=debug-overlay]').scrollIntoView()`],
     ['linux-not-found', { linux: 'notfound' }, [], `document.querySelector('[data-anchor=game-folder]').scrollIntoView()`],
     ['min-search-open', {}, [], `(() => { const i = document.querySelector('[data-test=settings-search]'); i.focus(); i.value = 'o'; i.dispatchEvent(new Event('input')); })()`, [640, 480]],

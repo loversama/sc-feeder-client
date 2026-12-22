@@ -1,8 +1,16 @@
+import type { LiveKit } from '../../electron/modules/kit-store';
+import type { GearSet } from '../../shared/telemetry/gear-set';
 import type { PersonFrame, TelemetryPageFrame, TelemetryPerson } from '../../shared/telemetry/page-types';
 
 /** `window.voidlogTelemetry` (electron/preload.ts). */
 export interface VoidlogTelemetryApi {
   get(): Promise<TelemetryPageFrame | null>;
+  /** The player's own gear and reported injuries, from this PC's Game.log. `onKit` follows it; ask once with `kit` first. */
+  kit(): Promise<LiveKit>;
+  onKit(cb: (kit: LiveKit) => void): () => void;
+  /** The figure's models for these item classes (main fetches and keeps them), then one of their files. */
+  gear(classes: string[]): Promise<GearSet>;
+  gearFile(name: string, again?: boolean): Promise<Uint8Array | null>;
   subscribe(visible: boolean): void;
   unsubscribe(): void;
   onFrame(cb: (f: TelemetryPageFrame) => void): () => void;
