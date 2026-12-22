@@ -238,6 +238,7 @@ const ariaLabel = computed(() => {
 .compact .arm b { font-size: min(7cqw, 14px); top: -1cqw; }
 /* too small to read */
 @container (max-width: 89px) { .arm { display: none; } }
+@container (max-width: 139px) { .compact .arm { display: none; } }
 
 .hdg-k { font-size: 6.6px; font-weight: 800; letter-spacing: 0.14em; fill: var(--tl-faint); }
 .hdg-v { font-size: 9.8px; font-weight: 700; fill: var(--tl-strong); font-variant-numeric: tabular-nums; }

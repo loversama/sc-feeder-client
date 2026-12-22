@@ -16,6 +16,7 @@ import type { MapPerson } from './rules/map';
 import type { placesOf, Spot } from './rules/places';
 import { sameTiles, strangerMate, tilesOf, type Mate, type Tile } from './rules/tiles';
 import { trends } from './rules/trend';
+import { beatSeen } from '../parts/beat-clock';
 
 /** The map's list is asked for only while somebody is opened or a ship is in NAV, where a jump can start. */
 const PLACES_MS = 5_000;
@@ -208,7 +209,9 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     flush ??= setTimeout(put, 200);
   }
 
+  const eyes = Symbol();
   const seen = () => {
+    beatSeen(eyes, !document.hidden);
     camera?.setVisible(!document.hidden);
     read();
   };
@@ -251,10 +254,12 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     watch([socketRef, source], open, { immediate: true });
     leave = clock.look(read);
     document.addEventListener('visibilitychange', seen);
+    beatSeen(eyes, !document.hidden);
   });
   onBeforeUnmount(() => {
     leave?.();
     document.removeEventListener('visibilitychange', seen);
+    beatSeen(eyes, true);
     close();
   });
   /** Who is on screen with a cam, the most important first, and who is opened. */

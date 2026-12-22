@@ -3,6 +3,7 @@
  * gear, injuries, body and colours, drawn one after the other; the graphics context is given back shortly after
  * the last one, so a page full of people holds no 3D view at all.
  */
+import { ref, watch, type Ref } from 'vue';
 import { kitFromGear } from '../../../shared/telemetry/live-gear';
 import type { GearBody } from '../../../shared/telemetry/gear-set';
 import type { Figure } from './figure.js';
@@ -75,4 +76,28 @@ export function stillOf(gear: unknown, from: GearSource, body: GearBody, real: b
     void still.then((s) => s || kept.delete(key));
   }
   return still;
+}
+
+/**
+ * The picture for what `wanted` says now: the gear as sent, the body and the colours. Drawn again only when one of
+ * them differs; `drawn` is told whether there is a picture. An answer overtaken by a newer one is dropped.
+ */
+export function useStill(wanted: () => [gear: unknown, body: GearBody, real: boolean], from: GearSource, drawn: (yes: boolean) => void, draw = stillOf): Ref<string | null> {
+  const src = ref<string | null>(null);
+  let latest = 0;
+  // the board is read again and again: the same content asks nothing
+  watch(
+    () => JSON.stringify(wanted()),
+    async () => {
+      const run = ++latest;
+      const [gear, body, real] = wanted();
+      // gone gear takes its picture away at once
+      const still = gear ? await draw(gear, from, body, real) : null;
+      if (run !== latest) return;
+      src.value = still;
+      drawn(!!still);
+    },
+    { immediate: true },
+  );
+  return src;
 }
