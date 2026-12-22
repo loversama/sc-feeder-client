@@ -130,6 +130,12 @@ export function openMapWindow(path?: string): boolean {
   return true;
 }
 
+/** The sender is the pop-out window's own website view, top frame, on the VOIDLOG.GG site. */
+function isPopoutView(e: Electron.IpcMainEvent): boolean {
+  const f = e.senderFrame;
+  return !!view && !view.webContents.isDestroyed() && e.sender === view.webContents && !!f && f.parent === null && isSite(f.url);
+}
+
 /** The sender is the main window's own website view, top frame, on the VOIDLOG.GG site. */
 function mayPopOut(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
   const site = getSiteContents();
@@ -145,7 +151,7 @@ export function registerMapWindowIpc(): void {
    * embedded voidlog.gg view, on the Map page, may ask; the pop-out itself, other pages and other sites never can.
    */
   ipcMain.on('voidlog-map:pop-out-offered', (e) => {
-    e.returnValue = mayPopOut(e);
+    e.returnValue = mayPopOut(e) ? 'main' : isPopoutView(e) ? 'popout' : false;
   });
   ipcMain.handle('voidlog-map:pop-out', (e) => (mayPopOut(e) && isMapPage(e.senderFrame?.url ?? '') ? openMapWindow() : false));
   ipcMain.handle('map-window:state', () => ({ open: !!win && !win.isDestroyed(), onTop: !!win && !win.isDestroyed() && win.isAlwaysOnTop() }));
