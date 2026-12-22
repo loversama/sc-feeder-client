@@ -67,10 +67,10 @@ withDefaults(
   border-bottom: 1px solid color-mix(in srgb, var(--p-acc) 34%, transparent);
 }
 .mk { flex: none; width: 5px; height: 5px; background: var(--p-acc); transform: rotate(45deg); }
-.ttl { margin: 0; flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; line-height: 1; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: #fff; white-space: nowrap; }
+.ttl { margin: 0; flex: 0 0 auto; max-width: 100%; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-size: 11.5px; line-height: 1; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: #fff; white-space: nowrap; }
 .hatch {
   flex: 1;
-  min-width: 12px;
+  min-width: 0;
   height: 9px;
   background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--p-acc) 55%, transparent) 0 1.5px, transparent 1.5px 6px);
   opacity: 0.7;
