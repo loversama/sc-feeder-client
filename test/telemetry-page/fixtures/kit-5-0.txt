@@ -1,0 +1,92 @@
+# menu
+<2031-05-06T10:00:00.000Z>    [Cmdline  ] --system-trace-env-id='pub-sc-alpha-500-1234567'
+<2031-05-06T10:00:01.000Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 100000000001 - accountId 1 - name Test_Pilot - state STATE_CURRENT [Team_GameServices][Login]
+<2031-05-06T10:00:02.000Z> Loading GameModeRecord='SC_Frontend' with EGameModeId='SC_Frontend'
+<2031-05-06T10:00:03.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[body_01_noMagicPocket_6000000090, body_01_noMagicPocket, 6000000090] Status[persistent] Port[Body_ItemPort] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:03.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_menu_suit_01_6000000091, test_menu_suit_01, 6000000091] Status[persistent] Port[Armor_Undersuit] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:03.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_menu_helmet_01_6000000092, test_menu_helmet_01, 6000000092] Status[persistent] Port[Armor_Helmet] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# local
+<2031-05-06T10:00:10.000Z> Loading GameModeRecord='SC_Default' with EGameModeId='SC_Default'
+<2031-05-06T10:00:11.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[Default_6000000093, Default, 6000000093] Status[local] Port[Armor_Torso] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# full
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[body_01_noMagicPocket_6000000001, body_01_noMagicPocket, 6000000001] Status[persistent] Port[Body_ItemPort] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_undersuit_01_6000000002, test_undersuit_01, 6000000002] Status[persistent] Port[Armor_Undersuit] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_helmet_01_6000000003, test_helmet_01, 6000000003] Status[persistent] Port[Armor_Helmet] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_heavy_core_01_6000000004, test_heavy_core_01, 6000000004] Status[persistent] Port[Armor_Torso] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_heavy_arms_01_6000000005, test_heavy_arms_01, 6000000005] Status[persistent] Port[Armor_Arms] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_heavy_legs_01_6000000006, test_heavy_legs_01, 6000000006] Status[persistent] Port[Armor_Legs] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_backpack_01_6000000007, test_backpack_01, 6000000007] Status[persistent] Port[backpack] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_6000000008, test_rifle_ballistic_01, 6000000008] Status[persistent] Port[wep_stocked_2] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_sniper_ballistic_01_6000000009, test_sniper_ballistic_01, 6000000009] Status[persistent] Port[wep_stocked_3] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_pistol_energy_01_6000000010, test_pistol_energy_01, 6000000010] Status[persistent] Port[wep_sidearm] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_multitool_01_6000000011, test_multitool_01, 6000000011] Status[persistent] Port[utility_attach_1] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000012, test_rifle_ballistic_01_mag, 6000000012] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# swap
+<2031-05-06T10:00:30.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_light_core_01_6000000020, test_light_core_01, 6000000020] Status[persistent] Port[Armor_Torso] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# helmet-belt
+<2031-05-06T10:00:40.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_helmet_01_6000000003, test_helmet_01, 6000000003] Status[persistent] Port[helmethook_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# helmet-hand
+<2031-05-06T10:00:45.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_helmet_01_6000000003, test_helmet_01, 6000000003] Status[persistent] Port[weapon_attach_hand_left] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# helmet-on
+<2031-05-06T10:00:48.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_helmet_01_6000000003, test_helmet_01, 6000000003] Status[persistent] Port[Armor_Helmet] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# draw
+<2031-05-06T10:00:50.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_6000000008, test_rifle_ballistic_01, 6000000008] Status[persistent] Port[weapon_attach_hand_right] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# holster
+<2031-05-06T10:00:55.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_6000000008, test_rifle_ballistic_01, 6000000008] Status[persistent] Port[wep_stocked_2] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# food
+<2031-05-06T10:00:56.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_6000000008, test_rifle_ballistic_01, 6000000008] Status[persistent] Port[weapon_attach_hand_right] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:00:58.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[Food_bar_test_01_6000000030, Food_bar_test_01, 6000000030] Status[persistent] Port[weapon_attach_hand_right] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# drink
+<2031-05-06T10:01:00.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[Drink_bottle_test_01_6000000031, Drink_bottle_test_01, 6000000031] Status[persistent] Port[weapon_attach_hand_right] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# medpen
+<2031-05-06T10:01:01.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_consumable_healing_01_6000000032, test_consumable_healing_01, 6000000032] Status[persistent] Port[weapon_attach_hand_right] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# tool
+<2031-05-06T10:01:02.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_multitool_01_6000000011, test_multitool_01, 6000000011] Status[persistent] Port[weapon_attach_hand_right] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# tool-back
+<2031-05-06T10:01:03.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_multitool_01_6000000011, test_multitool_01, 6000000011] Status[persistent] Port[utility_attach_1] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:03.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_6000000008, test_rifle_ballistic_01, 6000000008] Status[persistent] Port[wep_stocked_2] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# store
+<2031-05-06T10:01:10.000Z> [Notice] <StoreItem> Request[3] store 'test_backpack_01_6000000007' [6000000007] by 'Test_Pilot' [100000000001] To Inventory[INVALID] Class[test_backpack_01] Rank[abc] ItemsCount[1] [Team_CoreGameplayFeatures][Inventory]
+# store-unknown
+<2031-05-06T10:01:11.000Z> [Notice] <StoreItem> Request[3] store 'test_crate_01_6000000077' [6000000077] by 'Test_Pilot' [100000000001] To Inventory[INVALID] Class[test_crate_01] Rank[abc] ItemsCount[1] [Team_CoreGameplayFeatures][Inventory]
+# partial
+<2031-05-06T10:01:20.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_medium_arms_01_6000000021, test_medium_arms_01, 6000000021] Status[persistent] Port[Armor_Arms] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.001Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_medium_legs_01_6000000022, test_medium_legs_01, 6000000022] Status[persistent] Port[Armor_Legs] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.002Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000040, test_rifle_ballistic_01_mag, 6000000040] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.003Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000041, test_rifle_ballistic_01_mag, 6000000041] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.004Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000042, test_rifle_ballistic_01_mag, 6000000042] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.005Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000043, test_rifle_ballistic_01_mag, 6000000043] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.006Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000044, test_rifle_ballistic_01_mag, 6000000044] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.007Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000045, test_rifle_ballistic_01_mag, 6000000045] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.008Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000046, test_rifle_ballistic_01_mag, 6000000046] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.009Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000047, test_rifle_ballistic_01_mag, 6000000047] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.010Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000048, test_rifle_ballistic_01_mag, 6000000048] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.011Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000049, test_rifle_ballistic_01_mag, 6000000049] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.012Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000050, test_rifle_ballistic_01_mag, 6000000050] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.013Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000051, test_rifle_ballistic_01_mag, 6000000051] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:01:20.014Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_rifle_ballistic_01_mag_6000000052, test_rifle_ballistic_01_mag, 6000000052] Status[persistent] Port[magazine_attach] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# foreign-body
+<2031-05-06T10:01:30.000Z> [Notice] <Adding non kept item [CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement]> Item 'body_01_noMagicPocket_6000000900 - Class(body_01_noMagicPocket) - Context(Streamable Runtime-spawned) - Socpak()', Recorded data is: Port Name 'Body_ItemPort', Class GUID: '00000000-0000-4000-8000-000000000001', KeptId: '1' [Team_CoreGameplayFeatures][Unknown]
+<2031-05-06T10:01:30.001Z> [Notice] <Adding non kept item [CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement]> Item 'test_light_core_01_6000000020 - Class(test_light_core_01) - Context(Streamable Runtime-spawned) - Socpak()', Recorded data is: Port Name 'Armor_Torso', Class GUID: '00000000-0000-4000-8000-000000000001', KeptId: '1' [Team_CoreGameplayFeatures][Unknown]
+<2031-05-06T10:01:30.002Z> [Notice] <Adding non kept item [CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement]> Item 'test_rifle_ballistic_01_6000000008 - Class(test_rifle_ballistic_01) - Context(Streamable Runtime-spawned) - Socpak()', Recorded data is: Port Name 'wep_stocked_2', Class GUID: '00000000-0000-4000-8000-000000000001', KeptId: '1' [Team_CoreGameplayFeatures][Unknown]
+# own-body
+<2031-05-06T10:01:40.000Z> [Notice] <Adding non kept item [CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement]> Item 'body_01_noMagicPocket_6000000001 - Class(body_01_noMagicPocket) - Context(Streamable Runtime-spawned) - Socpak()', Recorded data is: Port Name 'Body_ItemPort', Class GUID: '00000000-0000-4000-8000-000000000001', KeptId: '1' [Team_CoreGameplayFeatures][Unknown]
+<2031-05-06T10:01:40.001Z> [Notice] <Adding non kept item [CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement]> Item 'test_light_core_01_6000000020 - Class(test_light_core_01) - Context(Streamable Runtime-spawned) - Socpak()', Recorded data is: Port Name 'Armor_Torso', Class GUID: '00000000-0000-4000-8000-000000000001', KeptId: '1' [Team_CoreGameplayFeatures][Unknown]
+<2031-05-06T10:01:40.002Z> [Notice] <Adding non kept item [CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement]> Item 'test_rifle_ballistic_01_6000000008 - Class(test_rifle_ballistic_01) - Context(Streamable Runtime-spawned) - Socpak()', Recorded data is: Port Name 'wep_stocked_2', Class GUID: '00000000-0000-4000-8000-000000000001', KeptId: '1' [Team_CoreGameplayFeatures][Unknown]
+# respawn-partial
+<2031-05-06T10:02:00.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_suit_spawn_01_6000000050, test_suit_spawn_01, 6000000050] Status[persistent] Port[Armor_Undersuit] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# respawn-full
+<2031-05-06T10:02:10.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[body_01_noMagicPocket_6000000051, body_01_noMagicPocket, 6000000051] Status[persistent] Port[Body_ItemPort] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:02:10.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_suit_spawn_01_6000000050, test_suit_spawn_01, 6000000050] Status[persistent] Port[Armor_Undersuit] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# new-character
+<2031-05-06T10:03:20.000Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid 100000000002 - accountId 1 - name Test_Pilot - state STATE_CURRENT [Team_GameServices][Login]
+# rejoin
+<2031-05-06T10:03:30.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[body_01_noMagicPocket_6000000060, body_01_noMagicPocket, 6000000060] Status[persistent] Port[Body_ItemPort] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+<2031-05-06T10:03:30.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[test_suit_spawn_01_6000000061, test_suit_spawn_01, 6000000061] Status[persistent] Port[Armor_Undersuit] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# to-menu
+<2031-05-06T10:03:40.000Z> Loading GameModeRecord='SC_Frontend' with EGameModeId='SC_Frontend'
+# again
+<2031-05-06T10:03:50.000Z> Loading GameModeRecord='SC_Default' with EGameModeId='SC_Default'
+<2031-05-06T10:03:51.000Z> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[body_01_noMagicPocket_6000000062, body_01_noMagicPocket, 6000000062] Status[persistent] Port[Body_ItemPort] Elapsed[1.000000] [Team_CoreGameplayFeatures][Inventory]
+# new-session
+<2031-05-06T10:05:00.000Z>    [Cmdline  ] --system-trace-env-id='pub-sc-alpha-500-1234567'
