@@ -35,6 +35,16 @@ export type WallHost = {
   selfId: () => string | null;
 };
 
+/** Several orgs list the same member: the first list that names them counts. (Two of one name in one list stay two.) */
+export function onceEach(lists: MapPerson[][]): MapPerson[] {
+  const seen = new Set<string>();
+  return lists.flatMap((list) => {
+    const fresh = list.filter((p) => !seen.has(p.name.toLowerCase()));
+    for (const p of fresh) seen.add(p.name.toLowerCase());
+    return fresh;
+  });
+}
+
 /** `source` as a list: several orgs on one wall. */
 export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallClock, host: WallHost) {
   const socketRef = host.socket;
@@ -52,9 +62,18 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   const offered = ref(false);
   /** Live cams: off until the viewer switches them on, on every visit. */
   const live = ref(false);
+  let only: string[] | null = null;
+  /** Still pictures everywhere, a live view of these alone. */
+  const liveOnly = (ids: string[] | null) => {
+    only = ids;
+    camera?.setOnly(ids);
+  };
   let opened: string | null = null;
   const fetchers = { json: host.json, blob: host.blob };
   let feed: ReturnType<typeof commandFeed> | null = null;
+  let boards: Array<{ tag: string; has: (id: string) => boolean }> = [];
+  /** Which org's board has somebody: what their page is opened through. '' = the party. */
+  const orgOf = (id: string) => boards.find((b) => b.has(id))?.tag ?? '';
   let camera: ReturnType<typeof camFeed> | null = null;
   let history = trends();
   let rules = doings();
@@ -84,7 +103,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     const answers = await Promise.all(from.map((s) => host.json(`/starmap/people?${new URLSearchParams(s.kind === 'org' ? { scope: 'org', tag: s.tag } : { scope: 'party' })}`).catch(() => null)));
     if (hasBoard) return;
     const got = answers.filter(Boolean);
-    if (got.length) await putPlaces(got.flatMap((r) => r.people ?? []), got[0].generatedAt, mine);
+    if (got.length) await putPlaces(onceEach(got.map((r) => r.people ?? [])), got[0].generatedAt, mine);
     else if (mine === turn) places = null; // no map for this viewer: the wall works without it
   }
   async function askBoard(now: number) {
@@ -219,8 +238,11 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     offered.value = false;
     const socket = socketRef.value, from = sources();
     if (!socket || !from.length) return;
-    feed = allFeeds(from.map((s) => commandFeed(socket, s)));
+    const each = from.map((s) => commandFeed(socket, s));
+    boards = from.flatMap((s, i) => (s.kind === 'org' ? [{ tag: s.tag, has: each[i].has }] : []));
+    feed = allFeeds(each);
     camera = allCameras(from.map((s) => camFeed(socket, s, fetchers, s.kind === 'org' ? host.selfId() : null, Date.now, picture)));
+    camera.setOnly(only);
     camera.setLive(live.value);
   };
   watch(live, (v) => camera?.setLive(v));
@@ -243,5 +265,5 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     detail.value = { events: picked && feed ? feed.events(picked) : [], trend: null, spot: null, contract: null };
     read();
   };
-  return { status, tiles, cams, trips, doing, notes, detail, offered, live, show };
+  return { status, tiles, cams, trips, doing, notes, detail, offered, live, show, orgOf, liveOnly };
 }

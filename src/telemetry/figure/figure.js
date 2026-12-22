@@ -33,7 +33,7 @@ export const ZONES = { head: 1, torso: 2, leftArm: 3, rightArm: 4, leftLeg: 5, r
   TIER = { 3: '#fbbf24', 2: '#fb965c', 1: '#f87171' };
 const VS = `attribute vec3 paint; attribute float tone; attribute float zone; attribute float shade; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v; uniform vec4 zones[7];
 void main(){ vP=paint; vT=tone; vA=shade; vZ=zones[int(zone+.5)]; n=normalize(normalMatrix*normal); vec4 p=modelViewMatrix*vec4(position,1.); v=-p.xyz; gl_Position=projectionMatrix*p; }`;
-const FS = `uniform vec3 tint; uniform int kind; uniform float real; uniform float lit; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v;
+const FS = `uniform vec3 tint; uniform int kind; uniform float real; uniform float lit; uniform float glow; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v;
 void main(){ vec3 N=normalize(n); if(!gl_FrontFacing) N=-N; vec3 V=normalize(v); vec3 K=normalize(vec3(-.5,.7,.62));
  float d=dot(N,K), key=smoothstep(-.35,1.,d), sky=.5+.5*N.y, rim=pow(1.-max(dot(N,V),0.),2.6), spec=pow(max(dot(reflect(-V,N),K),0.),18.), ao=mix(.42,1.,vA);
  vec3 h=tint*vT*ao*(.2+.72*key+.16*sky)+tint*rim*.24+vec3(.8,.8,1.)*spec*.14*vT;
@@ -41,7 +41,9 @@ void main(){ vec3 N=normalize(n); if(!gl_FrontFacing) N=-N; vec3 V=normalize(v);
  if(kind==1){ h=vec3(.07,.07,.115)+tint*(rim*.42+spec*.55+.07*key); r=vec3(.03,.032,.04)+vec3(.6,.65,.75)*(rim*.3+spec*.6); }
  if(kind==2){ h=mix(tint,vec3(1.),.35)*(.72+.28*key); r=mix(vP,vec3(1.),.25)*(.8+.3*key); }
  vec3 c=mix(h,r,real); float l=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(.52,.52,.99)*(.35+1.5*l)+vec3(.52,.52,1.)*rim*.5,lit*.78);
- c=mix(c,vZ.rgb*(.2+1.1*l),vZ.a*mix(.6,.82,real))+vZ.rgb*rim*vZ.a*.45; gl_FragColor=vec4(c,1.); }`;
+ c=mix(c,vZ.rgb*(.2+1.1*l),vZ.a*mix(.6,.82,real))+vZ.rgb*rim*vZ.a*.45;
+ // a gun by itself: lifted, with a light round its edge, so that a black one still reads on the dark panel
+ c=c*(1.+.9*glow)+glow*(vec3(.07,.07,.1)+vec3(.55,.55,.85)*rim*.6); gl_FragColor=vec4(c,1.); }`;
 // what is worn (log port -> { cls, hand }) -> what to draw. model(cls) gives the class with a shape, or nothing
 export function outfit(state, man, model, grip = true) {
   const list = [];
@@ -435,11 +437,13 @@ export class Figure {
     this.resize(s.x, s.y);
     return b;
   }
-  // one item by itself, seen from its right side in its own colours: up is up, the muzzle points right
-  async side(entry, paint, w, h) {
+  // one item by itself, seen from its right side in its own colours: up is up, the muzzle points right.
+  // frame(angle) draws it turned about the upright and gives the canvas; done() lets its materials go.
+  async turntable(entry, paint, w, h) {
     const { h: head, parts } = await this.load(entry, paint ?? [], 'side', 'stand', {}),
       g = new THREE.Group(),
       box = new THREE.Box3();
+    if (!head) return null;
     for (const p of parts) {
       box.union(p.g.boundingBox);
       g.add(
@@ -454,6 +458,7 @@ export class Figure {
               kind: { value: { glass: 1, light: 2 }[p.kind] || 0 },
               real: { value: 1 },
               lit: { value: 0 },
+              glow: { value: 1 },
               zones: this.none,
             },
           }),
@@ -466,20 +471,25 @@ export class Figure {
       wide = 1.06 * size.y,
       high = 1.06 * size.z,
       scale = Math.min(w / wide, h / high),
-      cam = new THREE.OrthographicCamera(-wide / 2, wide / 2, high / 2, -high / 2, 0.1, 10);
+      cam = new THREE.OrthographicCamera(-wide / 2, wide / 2, high / 2, -high / 2, 0.1, 10),
+      about = new THREE.Group();
     w = Math.max(1, Math.round(wide * scale));
     h = Math.max(1, Math.round(high * scale));
     cam.up.set(0, 0, 1);
     cam.position.set(mid.x + 3, mid.y, mid.z);
     cam.lookAt(mid);
-    this.r.setSize(w, h, false);
-    this.r.render(g, cam);
-    const out = document.createElement('canvas');
-    out.width = w;
-    out.height = h;
-    out.getContext('2d').drawImage(this.canvas, 0, 0);
-    g.traverse((o) => o.material?.dispose());
-    return head && out;
+    g.position.copy(mid).negate();
+    about.position.copy(mid);
+    about.add(g);
+    return {
+      frame: (angle = 0) => {
+        about.rotation.z = angle;
+        this.r.setSize(w, h, false);
+        this.r.render(about, cam);
+        return this.canvas;
+      },
+      done: () => g.traverse((o) => o.material?.dispose()),
+    };
   }
   at(p) {
     this.turn.rotation.y = this.yaw;

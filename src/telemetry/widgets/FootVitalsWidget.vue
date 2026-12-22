@@ -1,136 +1,68 @@
 <script setup lang="ts">
 /**
- * Your body while on foot: a heart monitor, then health, oxygen, water, food and temperature as small icon rows.
- * One that runs low leaves the rows and becomes large and coloured.
+ * Your body while on foot: health, oxygen, water and food as four rings that never move, heart rate with its trace
+ * and the body temperature under them. One that runs low takes its colour where it stands.
  */
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
-import TlRing from '../parts/TlRing.vue';
-import TlBar from '../parts/TlBar.vue';
-import HeartTrace from '../parts/HeartTrace.vue';
-import { IC, lvlTemp } from '../../../shared/telemetry/live-model';
+import HeartLine from '../parts/HeartLine.vue';
+import VitalMark from '../parts/VitalMark.vue';
+import { lvlTemp } from '../../../shared/telemetry/live-model';
 import { heartState, panelTone, vitalList } from '../../../shared/telemetry/vitals';
 import { useTelemetry } from '../useTelemetry';
 
-const { row, own, looking } = useTelemetry();
-const heart = computed(() => heartState(row.value));
-const vitals = computed(() => vitalList(row.value));
-const low = computed(() => vitals.value.filter((v) => v.level === 'warn' || v.level === 'bad'));
-const fine = computed(() => vitals.value.filter((v) => v.level === 'ok' || v.level === 'na'));
-const temp = computed(() => ({ c: row.value.bodyTemp, level: lvlTemp(row.value.bodyTemp) }));
-const tone = computed(() => panelTone(row.value, heart.value, vitals.value));
+const { row, own, looking, state } = useTelemetry();
+// with your game closed nothing is read: a death from earlier says nothing about now
+const off = computed(() => own.value && state.value !== 'live');
+const heart = computed(() => (off.value ? { mode: 'none' as const, bpm: null, level: 'na' as const } : heartState(row.value)));
+const vitals = computed(() => vitalList(off.value ? { health: null, oxygen: null, hunger: null, thirst: null } : row.value));
+const temp = computed(() => {
+  const c = off.value ? 0 : row.value.bodyTemp;
+  return { c, level: lvlTemp(c) };
+});
+const tone = computed(() => (off.value ? 'acc' : panelTone(row.value, heart.value, vitals.value)));
+/** The worst of them in words, and how many more: "Water 12% +2", "Heart rate 128". */
+const worst = computed(() => {
+  const low = vitals.value.filter((v) => v.level === 'warn' || v.level === 'bad').sort((a, b) => (a.pct ?? 0) - (b.pct ?? 0));
+  const all = low.map((v) => `${v.label} ${v.pct}%`);
+  if (heart.value.level === 'warn' || heart.value.level === 'bad') all.push(`Heart rate ${heart.value.bpm}`);
+  return all.length ? `${all[0]}${all.length > 1 ? ` +${all.length - 1}` : ''}` : '';
+});
+const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 </script>
 
 <template>
-  <TlPanel title="Vitals" :tag="own ? '' : row.name" :tone="tone">
-    <div class="fv" :class="{ alarm: low.length }">
-      <HeartTrace class="hb" :heart="heart" :running="looking" />
-      <div class="body">
-        <ul v-if="low.length" class="low" :class="`n${low.length}`">
-          <li v-for="v in low" :key="v.key" :class="v.level" :data-vital="v.key">
-            <TlRing class="ring" :pct="v.pct" :tone="v.level" :label="v.label" aria-hidden="true" />
-            <svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="IC[v.icon]" /></svg>
-            <span class="sr">{{ v.label }}</span><b class="tl-v" :class="v.level">{{ v.pct }}%</b><TlBar :pct="v.pct" :tone="v.level" />
-          </li>
-        </ul>
-        <ul class="fine">
-          <li v-for="v in fine" :key="v.key" :class="v.level" :data-vital="v.key" :title="v.label">
-            <svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="IC[v.icon]" /></svg>
-            <span class="sr">{{ v.label }}</span><TlBar :pct="v.pct" /><b class="tl-v">{{ v.pct === null ? '—' : `${v.pct}%` }}</b>
-          </li>
-          <li class="temp" :class="temp.level" data-vital="temperature" title="Body temperature">
-            <svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="IC.thermo" /></svg>
-            <span class="sr">Body temperature</span><b class="tl-v" :class="temp.level">{{ temp.c ? `${temp.c.toFixed(1)} °C` : '—' }}</b>
-          </li>
-        </ul>
+  <TlPanel title="Vitals" :tag="tag" :tone="tone">
+    <div class="fv">
+      <div class="rings">
+        <VitalMark v-for="v in vitals" :key="v.key" :kind="v.key" :value="v.pct" :level="v.level" shape="ring" />
+      </div>
+      <div class="tl-cells under">
+        <div class="pulse" :class="heart.level">
+          <VitalMark kind="heart" :value="heart.bpm" :level="heart.level" />
+          <HeartLine class="line" :heart="heart" :running="looking" />
+        </div>
+        <div class="temp" data-vital="temperature">
+          <span class="tl-k">Body temp</span>
+          <b class="tl-v v-cell" :class="temp.level">{{ temp.c ? temp.c.toFixed(1) : '—' }}<small v-if="temp.c">°C</small></b>
+        </div>
       </div>
     </div>
   </TlPanel>
 </template>
 
 <style scoped>
-.fv { height: 100%; display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, 3cqh, 18px); min-width: 0; }
-/* what is spare goes above and below the block, not between the pulse and the rows */
-.hb { flex: 0 1 auto; }
-.body { flex: none; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
-ul { list-style: none; margin: 0; padding: 0; min-width: 0; }
-.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-
-/* fine: small and quiet */
-.fine { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; }
-.fine li { display: grid; grid-template-columns: 16px minmax(0, 1fr) 5.2ch; align-items: center; gap: 8px; color: var(--tl-dim); }
-.fine .tl-bar { height: 5px; }
-.fine .tl-v { font-size: 12.5px; font-weight: 600; color: var(--tl-text); text-align: right; }
-.fine .temp { grid-template-columns: 16px minmax(0, 1fr); }
-.fine .temp .tl-v { text-align: left; }
-.fine .temp.warn, .fine .temp.warn .tl-v { color: var(--tl-warn); }
-.fine .temp.bad, .fine .temp.bad .tl-v { color: var(--tl-bad); }
-.fine .temp.warn, .fine .temp.bad { grid-column: 1 / -1; }
-.fine .temp.warn .tl-v, .fine .temp.bad .tl-v { font-size: 20px; }
-
-/* low: large, coloured, on top */
-/* always one row: at most four can be low */
-.low { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
-.low li { min-width: 0; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 4px 10px; padding: 8px 10px; background: color-mix(in srgb, currentColor 11%, transparent); box-shadow: inset 3px 0 0 currentColor; }
-.low li.warn { color: var(--tl-warn); }
-.low li.bad { color: var(--tl-bad); }
-.low .tl-ic { width: 26px; height: 26px; }
-.low .tl-v { font-size: 24px; line-height: 1.1; }
-.low .tl-bar { grid-column: 1 / -1; height: 8px; }
-.ring { display: none; }
-
-/* room for rings */
-@container w (min-height: 330px) and (min-width: 300px) {
-  .low li { position: relative; display: flex; justify-content: center; padding: 8px 4px; box-shadow: none; }
-  .low { grid-auto-columns: minmax(0, 170px); justify-content: center; }
-  .ring { display: flex; flex: 1; --ring: min(100%, clamp(92px, 20cqh, 170px)); }
-  .low li > .tl-ic { position: absolute; left: 8px; top: 8px; width: 20px; height: 20px; }
-  .low li > .tl-v, .low li > .tl-bar { display: none; }
-}
-@container w (min-height: 420px) {
-  .fine .tl-ic { width: 20px; height: 20px; }
-  .fine li { grid-template-columns: 20px minmax(0, 1fr) 5.2ch; gap: 12px; }
-  .fine { row-gap: 14px; }
-  .fine .tl-bar { height: 7px; }
-  .fine .tl-v { font-size: 15px; }
-  .fine .temp { grid-template-columns: 20px minmax(0, 1fr); }
-}
-/* narrow and short: tighter low ones */
-@container w (max-height: 329px) {
-  .low { gap: 6px; }
-  .low li { padding: 4px 6px; gap: 3px 6px; }
-  .low .tl-ic { width: 20px; height: 20px; }
-  .low .tl-v { font-size: 18px; }
-  .low .tl-bar { height: 5px; }
-}
-/* low and wide: monitor beside the rows */
-@container w (max-height: 240px) and (min-width: 460px) {
-  .fv { flex-direction: row; gap: 18px; }
-  .hb { flex: 1; }
-  .body { flex: 0 1 56%; justify-content: center; }
-}
-/* small widget: number, a thin trace, icons with values */
-@container w (max-height: 190px) and (max-width: 459px) {
-  .fv.alarm .hb :deep(.strip) { min-height: 0; }
-  .fv { gap: 6px; }
-  .hb { flex: 1; flex-direction: row; align-items: center; gap: 12px; }
-  .hb :deep(.strip) { flex: 1; align-self: stretch; height: auto; min-height: 28px; max-height: 90px; }
-  .fine { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 3px 10px; }
-  .fine .tl-bar { display: none; }
-  .fine li, .fine .temp { grid-template-columns: 16px minmax(0, 1fr); gap: 5px; }
-  .fine .tl-v { text-align: left; }
-  .low { gap: 4px; }
-  .low li { padding: 2px 5px; gap: 2px 4px; }
-  .low .tl-ic { width: 16px; height: 16px; }
-  .low .tl-v { font-size: 15px; }
-  .low .tl-bar { display: none; }
-  .body { gap: 4px; }
-}
-/* three or four low in a narrow box: two by two */
-@container w (max-width: 339px) {
-  .low.n3, .low.n4 { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
-@container w (min-width: 460px) and (max-width: 759px) and (max-height: 240px) {
-  .low.n3, .low.n4 { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
+.fv { height: 100%; display: flex; flex-direction: column; gap: var(--tl-block, 11px); min-height: 0; overflow: hidden auto; }
+/* the rings grow with the room up to 110 px, then it ends: nothing here is stretched */
+.rings { --vm-size: clamp(62px, min(21cqw, 34cqh), 110px); flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.under { flex: none; grid-template-columns: minmax(0, 1fr) 116px; }
+.pulse { --vm-size: 20px; --vm-font: 32px; --c: var(--tl-acc); --hi: var(--tl-acc-hi); display: flex; flex-direction: column; gap: 4px; }
+.pulse.warn { --c: var(--tl-warn); --hi: var(--tl-warn); }
+.pulse.bad { --c: var(--tl-bad); --hi: var(--tl-bad); }
+.line { height: clamp(30px, 24cqh, 90px); color: var(--c); }
+.temp { display: flex; flex-direction: column; gap: 4px; }
+/* a small window: a smaller number, then no trace */
+@container w (max-height: 220px) { .pulse { --vm-font: 20px; } .fv { gap: 6px; } }
+@container w (max-height: 165px) { .line { display: none; } }
+@container w (max-width: 300px) { .under { grid-template-columns: minmax(0, 1fr) 84px; } .rings :deep(.w) { letter-spacing: 0; } }
 </style>

@@ -3,39 +3,47 @@
 </template>
 
 <script setup lang="ts">
-/** The picture of one weapon or tool. Nothing shows when there is no model of it. */
-import { ref, watch } from 'vue';
-import { weaponShot } from './weapon-shot';
+/** The picture of one weapon or tool; it turns while `turning`. Nothing shows when there is no model of it. */
+import { onBeforeUnmount, ref, watch } from 'vue';
+import { turnWeapon, weaponShot } from './weapon-shot';
 import { useTelemetry } from '../useTelemetry';
 
-const props = defineProps<{ cls: string }>();
+const props = defineProps<{ cls: string; turning?: boolean }>();
+const emit = defineEmits<{ (e: 'none'): void }>();
 const canvas = ref<HTMLCanvasElement>();
 const drawn = ref(false);
 const { gearSource } = useTelemetry();
+let stop: (() => void) | null = null;
+const still = () => (stop?.(), (stop = null));
 
 watch(
   () => [props.cls, canvas.value] as const,
   async ([cls, el]) => {
     if (!el) return;
+    still();
     drawn.value = false;
     const shot = await weaponShot(cls, gearSource);
-    if (!shot || cls !== props.cls) return;
-    // the picture has the item's own shape, drawn at twice the size it is shown
+    if (cls !== props.cls) return;
+    if (!shot) return emit('none');
     el.width = shot.width;
     el.height = shot.height;
-    el.style.width = `${shot.width / 2}px`;
     el.getContext('2d')!.drawImage(shot, 0, 0);
     drawn.value = true;
   },
   { immediate: true },
 );
+watch(
+  () => props.turning && drawn.value,
+  (on) => {
+    still();
+    // not for those who asked for less movement
+    if (on && canvas.value && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) stop = turnWeapon(props.cls, gearSource, canvas.value);
+  },
+);
+onBeforeUnmount(still);
 </script>
 
 <style scoped>
-.shot {
-  display: block;
-  max-width: 100%;
-  margin-top: 2px;
-  height: auto;
-}
+/* the box the row gives it; the picture keeps its own shape inside */
+.shot { display: block; width: 100%; height: 100%; object-fit: contain; object-position: right center; }
 </style>

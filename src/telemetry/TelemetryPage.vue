@@ -58,15 +58,18 @@ const footKit = computed(() => view.value === 'foot' && kitKnown(t.kit.value));
 // Your own also stands without telemetry: the log is enough for the gear, and with the game closed it shows what you wore last.
 const footFromLog = computed(() => footKit.value && own.value && (state.value === 'off' || state.value === 'game-off' || t.wornAt.value !== null));
 const layout = computed(() => {
-  if (!footKit.value) return (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
+  if (view.value !== 'foot') return (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
+  const gear = kitKnown(t.kit.value);
+  // your own panels keep their places, whatever they can read just now; of another player only what they share stands
   const known = {
-    vitals: state.value === 'live',
-    location: state.value === 'live' && !!t.local.value?.where,
-    contract: state.value === 'live' && !!t.local.value?.contract,
-    // on another player's page their events stand under the vitals even before the first one: there is nothing else for that room
-    events: state.value === 'live' && (!own.value || ticker.value.length > 0),
-    figure: !t.figureMissing.value,
-    lastship: state.value === 'live' && !!t.local.value?.lastShip,
+    gear,
+    figure: gear && !t.figureMissing.value,
+    lastship: own.value ? !!t.local.value?.lastShip : !!t.theirLastShip.value,
+    location: own.value || !!t.personPlace.value,
+    contract: own.value,
+    status: own.value,
+    environment: own.value || !!row.value.env.length,
+    trends: own.value || t.trend.value.length > 1,
   };
   return (size: SizeClass) => footLayout(size, known);
 });
@@ -196,7 +199,8 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
       </main>
     </div>
 
-    <footer v-if="state === 'live' && view !== 'log'" class="tick">
+    <!-- Org and Party run their own group's events along the bottom -->
+    <footer v-if="state === 'live' && view !== 'log' && view !== 'org' && view !== 'party'" class="tick">
       <b class="latest">LATEST</b>
       <div class="run">
         <span v-for="e in ticker" :key="e.key" :class="e.severity"><b>{{ e.tag }}</b>{{ e.text }}<template v-if="e.times > 1"> ×{{ e.times }}</template><time :title="clockTime(e.at)">{{ agoText(now, e.at) }}</time></span>

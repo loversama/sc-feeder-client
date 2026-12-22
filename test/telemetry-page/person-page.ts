@@ -84,6 +84,7 @@ g.window = {
       people: async () => [],
       popoutState: async () => ({ open: false, onTop: false }),
       // the body cam wall's way to the server: nobody there
+      sitePage: async () => true,
       wall: { open: async () => ({ connected: false, selfId: null }), close() {}, get: async () => null, bytes: async () => null, emit: async () => null, self: async () => null, onEvent: () => () => {} },
     } as Record<string, unknown>,
     // whatever else the page calls: nothing to answer
@@ -155,12 +156,12 @@ test('the checks above see the page: your own has your words and your things', a
   assert.match(text, /7,654,321/);
   assert.match(text, /MINE-EVENT/);
   const flying = await page('pilot', true, frame());
-  assert.match(flying, /No flight data right now\./);
+  assert.match(flying, /Flight No ship/);
   assert.match(flying, /Their events run along here\./);
 });
 
 test('a person picked with a tab about everybody pinned is shown, and Back returns to the tab', async () => {
-  for (const [view, mark] of [['org', 'roster-org'], ['party', 'roster-party'], ['cams', 'Body cams']]) {
+  for (const [view, mark] of [['org', 'overview-org'], ['party', 'overview-party'], ['cams', 'Body cams']]) {
     const p = await mount(view, true, frame(ship));
     // unmounted even when a check fails: the page's timers would keep the test process alive
     try {

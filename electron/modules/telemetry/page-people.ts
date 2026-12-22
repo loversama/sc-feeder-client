@@ -9,6 +9,7 @@
  * is refreshed on demand and cached. Pure: fetch and auth are injected.
  */
 import type { PageEvent, PersonFrame, TelemetryPerson } from '../../../shared/telemetry/page-types';
+import { lastShipFromBoard } from '../../../shared/telemetry/last-ship';
 import { kitFromGear } from '../../../shared/telemetry/live-gear';
 import { nameOfItem } from '../item-names';
 import { shipNames, type Live } from '../../../shared/telemetry/live-model';
@@ -108,6 +109,8 @@ export class TelemetryPeople {
         else send({ ok: false, reason: r.status === 403 ? 'no-access' : r.status === 401 ? 'signed-out' : r.status ? 'server-error' : 'offline', ...(r.status ? { status: r.status } : {}), person });
       } else {
         const live = (r.body.players ?? []).find((p) => p.userId === person.userId);
+        const left = lastShipFromBoard((live as { lastShip?: unknown } | undefined)?.lastShip);
+        const aboard = !!left?.shipKey && (r.body.players ?? []).some((p) => p !== live && (p as { shipKey?: unknown }).shipKey === left.shipKey);
         let where: PersonWhere = {};
         if (live) {
           let give: NodeJS.Timeout | undefined;
@@ -119,7 +122,7 @@ export class TelemetryPeople {
           const age = held ? this.#now() - held.at : 0;
           if (held && age <= JUMP_FRESH_MS) ({ where, sample: jump } = personWhere(held.people, live.username ?? person.username, held.now + age, jump));
         }
-        if (live) send({ ok: true, person: this.#person(live, person.org), live, kit: kitFromGear(live.gear, nameOfItem), events: (r.body.timeline ?? []).filter((e) => e.userId === person.userId), ...where });
+        if (live) send({ lastShip: left ? { ...left, live: aboard } : undefined, ok: true, person: this.#person(live, person.org), live, kit: kitFromGear(live.gear, nameOfItem), events: (r.body.timeline ?? []).filter((e) => e.userId === person.userId), ...where });
         else send({ ok: false, reason: 'not-live', person });
       }
       w.timer = setTimeout(poll, wait);

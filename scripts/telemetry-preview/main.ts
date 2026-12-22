@@ -145,13 +145,14 @@ const board = (i: number) => {
   const here = rosterMode === 'empty' ? [] : everyone.filter((w) => w.orgs!.some((o) => o % ORGS.length === i));
   return {
     players: here.map((w) => ({
-      userId: w.name, username: w.name, clientId: '', capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
-      snapshot: {
-        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78 }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
-        ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } } } } : {}),
+      userId: w.name, username: w.name, clientId: '', ...(w.name === 'Me_Test' ? { gear: PREVIEW_GEAR } : {}), ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
+      // ?little=1: one shares only the camera, and one ship has no shields
+      snapshot: q.get('little') && w.name === 'Test_Ivy' ? {} : {
+        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78, thirst: { max: 100, current: 71 }, hunger: { max: 100, current: 64 } }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
+        ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, ...(q.get('little') && w.name === 'Test_Eli' ? {} : { shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } }), master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, flight: { state: {}, instruments: { speed: 214, heading: 72, altitude: 5184 } } } } } : {}),
       },
     })),
-    timeline: here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: '', userId: w.name })),
+    timeline: here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name })),
   };
 };
 const partyBody = () => {
@@ -219,7 +220,9 @@ function friendJumps() {
     const at = new Date().toISOString();
     const gone = (Date.now() - start) / 1000;
     const snapshot = { vehicle: { state: { ...LEFT, health: 1, master_mode: { mode: 'VEHICLE_MASTER_MODE_NAVIGATION' }, shields: { level: 0, faces: [0, 0, 0, 0] }, power: { shield_generators: true }, flight: { state: {}, instruments: { speed: 0, heading: 197, hydrogen_fuel: 0.71, quantum_fuel: 0.4 } } } } };
-    const trip = { stage: 'travelling' as const, origin: { id: 'Baijini Point', name: 'Baijini Point' }, target: q.get('jump') === 'unknown' ? null : { id: 'Hurston', name: 'Hurston' }, near: true as const, charge: 1, progress: 0.29 + gone / 800, eta: 224 - gone, distance: 4.26e10 - gone * 2.1e8, speed: 2.1e8, joined: false, since: 0 };
+    // &end=interrupted|arrived: the jump has just ended
+    const end = q.get('end') as 'interrupted' | 'arrived' | null;
+    const trip = { stage: end ?? ('travelling' as const), origin: { id: 'Baijini Point', name: 'Baijini Point' }, target: q.get('jump') === 'unknown' ? null : { id: 'Hurston', name: 'Hurston' }, near: true as const, charge: 1, progress: 0.29 + gone / 800, eta: 224 - gone, distance: 4.26e10 - gone * 2.1e8, speed: 2.1e8, joined: false, since: 0 };
     onPerson({ ok: true, person: FRIEND, live: { userId: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: at, snapshot }, events: [], trip });
   };
   setTimeout(send, 50);
@@ -244,7 +247,9 @@ const wallFake = {
   get: async (path: string) => {
     if (wallMode === 'offline') return null;
     if (wallMode === 'signed-out') return { status: 401, body: null };
+    if (path.startsWith('/starmap/people') && q.get('rich')) return { status: 200, body: { generatedAt: new Date().toISOString(), people: everyone.map((w) => ({ id: w.name, name: w.name, via: [], position: { seenAt: new Date().toISOString(), place: { id: 'Daymar', name: 'Daymar' } } })) } };
     if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: ORGS } };
+    if (path.startsWith('/telemetry/bodycam/') && q.get('rich') && !path.includes('party')) return { status: 200, body: { frames: ['Test_Ava', 'Test_Dee', 'Test_Ivy'].map((n) => ({ userId: n, username: n, ageMs: 3000, live: true })) } };
     if (path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: WALL.filter((_, i) => i !== 3).map((p) => ({ userId: p.userId, username: p.username, ageMs: 3000, live: true })) } };
     return { status: 404, body: null };
   },
@@ -253,7 +258,7 @@ const wallFake = {
     return { status: 200, bytes: jpegBytes(shot(`TEST CAM ${i}`, (i * 47) % 360)) };
   },
   emit: async (event: string, payload: any) => {
-    if (event === 'subscribe_telemetry_board') setTimeout(() => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: payload.tag, board: wallBoard() }), 30);
+    if (event === 'subscribe_telemetry_board') setTimeout(() => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: payload.tag, board: q.get('rich') ? { generatedAt: new Date().toISOString(), ...board(Math.max(0, ORGS.findIndex((o) => o.tag === payload.tag))) } : wallBoard() }), 30);
     if (event === 'subscribe_party_board') {
       if (wallMode === 'no-party') return { ok: false, error: 'no-party' };
       return { ok: true, selfId: 'me', roster: { id: 'p', members: WALL.map((p) => ({ userId: p.userId, name: p.username, status: 'foot', health: 90, o2: 100, shipKey: null, heartRate: 77 })), ships: [] } };
@@ -264,6 +269,7 @@ const wallFake = {
   onEvent: (cb: (event: string, data: unknown) => void) => ((tellWall = cb), () => {}),
 };
 if (q.get('room') === 'org') localStorage.setItem('telemetry.cams.room', 'org:TESTORG');
+localStorage.setItem('telemetry.overview.layout', q.get('layout') ?? 'cards');
 window.voidlogTelemetry = {
   wall: wallFake,
   cams: (v: boolean) => {
@@ -298,12 +304,12 @@ window.voidlogTelemetry = {
     if (!p) return;
     if (q.has('watch')) return void friendJumps();
     const live = board(0).players.find((x) => x.userId === p.userId) ?? board(1).players.find((x) => x.userId === p.userId);
-    setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '' }, events: [], kit: q.has('gear') ? kitFromGear({ ...PREVIEW_GEAR, injuries: { armL: 2 } }, previewName) : undefined } : { ok: false, reason: 'not-live', person: p }), 50);
+    setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '', ...(q.has('theirship') ? { snapshot: { ...(live as any).snapshot, vehicle: null } } : {}) }, events: [], lastShip: q.has('theirship') ? { shipKey: 'k', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 72, shields: 0, faces: [0, 0, 0, 0], leftAt: Date.now() - 14 * 60_000, lost: false, place: null, live: q.get('theirship') === 'live' } : undefined, kit: q.has('gear') ? kitFromGear({ ...PREVIEW_GEAR, injuries: { armL: 2 } }, previewName) : undefined } : { ok: false, reason: 'not-live', person: p }), 50);
     if (q.has('gone')) setTimeout(() => onPerson({ ok: false, reason: 'not-live', person: p }), 1000);
   },
   onPerson: (cb) => ((onPerson = cb), () => {}),
   // ?kit: made-up gear, so that the On foot page takes its own layout
-  kit: async () => (q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
+  kit: async () => (q.get('kit') === 'real' ? kitFromGear(q.has('hurt') ? { ...PREVIEW_GEAR, injuries: { armL: 1, torso: 2 } } : PREVIEW_GEAR, previewName)! : q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
   lastWorn: async () => (q.has('lastworn') ? { at: Date.now() - 3 * 3600_000, kit: kitFromGear(PREVIEW_GEAR, previewName)! } : null),
   gear: async (classes: string[]) => {
     const models = q.get('models');
@@ -325,9 +331,9 @@ const { default: TelemetryPage } = await import('../../src/telemetry/TelemetryPa
 const tile = q.get('tile')?.split('x').map(Number);
 if (tile) {
   await import('../../src/telemetry/theme.css');
-  // &panel=systems|power|weapons|fuel|ship|flight|lastship puts another panel in the box instead
-  const PANELS = import.meta.glob('../../src/telemetry/widgets/{FootVitals,Systems,Power,Weapons,Fuel,Ship,Flight,LastShip}Widget.vue', { eager: true, import: 'default' }) as Record<string, any>;
-  const Vitals = PANELS[`../../src/telemetry/widgets/${{ systems: 'Systems', power: 'Power', weapons: 'Weapons', fuel: 'Fuel', ship: 'Ship', flight: 'Flight', lastship: 'LastShip' }[q.get('panel') ?? ''] ?? 'FootVitals'}Widget.vue`];
+  // &panel=systems|power|weapons|fuel|ship|flight|lastship|vitals puts another panel in the box instead
+  const PANELS = import.meta.glob('../../src/telemetry/widgets/{Vitals,FootVitals,Systems,Power,Weapons,Fuel,Ship,Flight,LastShip}Widget.vue', { eager: true, import: 'default' }) as Record<string, any>;
+  const Vitals = PANELS[`../../src/telemetry/widgets/${{ systems: 'Systems', power: 'Power', weapons: 'Weapons', fuel: 'Fuel', ship: 'Ship', flight: 'Flight', lastship: 'LastShip', vitals: 'Vitals' }[q.get('panel') ?? ''] ?? 'FootVitals'}Widget.vue`];
   const { provideTelemetry } = await import('../../src/telemetry/useTelemetry');
   const { ref } = await import('vue');
   createApp({ setup: () => (q.has('watch') ? provideTelemetry(ref(true)).openPerson(FRIEND) : provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
@@ -335,4 +341,6 @@ if (tile) {
 // &open=2: the second card of the crew panel is clicked
 if (q.get('open')) setTimeout(() => (document.querySelectorAll('[data-test=crew-mate]')[Number(q.get('open')) - 1] as HTMLElement | undefined)?.click(), 700);
 document.documentElement.dataset.ready = '1';
+// &turn=N: the figure turned by N presses of the left arrow
+if (q.has('turn')) setTimeout(() => { const c = document.querySelector('.figure canvas'); for (let i = 0; i < Number(q.get('turn')); i++) c?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); }, 4000);
 q.get('tap')?.split('|').forEach((s, i) => setTimeout(() => (document.querySelector(s) as HTMLElement | null)?.click(), 800 * (i + 1)));

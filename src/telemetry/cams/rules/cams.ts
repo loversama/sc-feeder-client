@@ -36,6 +36,8 @@ export function camFeed(socket: SocketLike, source: Source, fetchers: Fetchers, 
   let shown: string[] = [];
   let focus: string | null = null;
   let live = false;
+  /** Live only for these (a page that shows stills, and a live view on the one pointed at); null: for anybody shown. */
+  let only: string[] | null = null;
   let most = MAX_LIVE;
   let visible = true;
   let stopped = false;
@@ -123,7 +125,7 @@ export function camFeed(socket: SocketLike, source: Source, fetchers: Fetchers, 
   /** Bring what is asked for in line with who is on screen. */
   function update() {
     if (stopped || !visible) return;
-    const want = live && socket.connected ? shown.filter(canLive).slice(0, most) : [];
+    const want = live && socket.connected ? shown.filter((id) => canLive(id) && (!only || only.includes(id))).slice(0, most) : [];
     for (const id of [...watches.keys()]) if (!want.includes(id)) unwatch(id);
     for (const id of want) if (!watches.has(id)) watch(id);
     // Also while a live view is accepted but sends nothing: a newer still says more than an old one.
@@ -202,6 +204,10 @@ export function camFeed(socket: SocketLike, source: Source, fetchers: Fetchers, 
     setMost(n: number) {
       if (n === most) return;
       most = n;
+      update();
+    },
+    setOnly(ids: string[] | null) {
+      only = ids;
       update();
     },
     setLive(v: boolean) {

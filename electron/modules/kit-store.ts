@@ -21,6 +21,7 @@ export class KitStore {
   private readonly reader = new KitReader();
   private readonly hurt = new InjuryReader();
   private path = '';
+  private followed = '';
   private offset = 0;
   private written = 0;
   private head = Buffer.alloc(0);
@@ -37,6 +38,11 @@ export class KitStore {
   constructor(private readonly nameOf: (cls: string) => string, private readonly pollMs = POLL_MS) {
     this.current = this.view();
     this.sent = JSON.stringify(this.current);
+  }
+
+  /** The Game.log followed last, also after stop(); '' = none yet. */
+  get logPath(): string {
+    return this.followed;
   }
 
   /** When the log was last written, as of the latest look; 0 = none. */
@@ -56,7 +62,7 @@ export class KitStore {
   /** Read this Game.log from its start and keep following it. Another path is another channel: nothing carries over. */
   follow(path: string): Promise<void> {
     this.stop();
-    this.path = path;
+    this.path = this.followed = path;
     this.timer = setInterval(() => void this.poll(), this.pollMs);
     this.timer.unref?.();
     return this.poll();

@@ -16,11 +16,29 @@ const check = (cond, msg, extra) => {
 };
 
 /** For each panel: its sizes, and the elements that must be shown. All text shown must be whole. */
-const CASES = {
-  systems: { sizes: ['210x100', '210x150', '210x200', '250x100', '260x150', '300x100', '420x180'], must: ['.lamp b'] },
-  power: { sizes: ['210x130', '210x200', '260x130', '330x230', '360x200'], must: ['[data-cabin=gear] dt', '[data-cabin=lights] dt', '[data-cabin=doors] dt', '.cabin dd'] },
-  weapons: { sizes: ['210x130', '220x150', '260x170', '320x170'], must: ['.cms dd'] },
-  fuel: { sizes: ['160x100', '220x150', '320x170', '620x400'], must: ['.rows .tl-v'] },
+const ROW = ['.lamp b', '[data-cabin=gear] dd', '[data-cabin=lights] dd', '[data-cabin=doors] dd'];
+const CASES = [
+  ['systems', ['210x100', '210x150', '250x100', '260x150', '300x100'], ['.lamp b']],
+  // gear, lights and doors are there at every size, in the row or under the item power list
+  ['systems', ['210x200', '420x180', '460x534', '494x200', '404x210', '380x420'], ROW],
+  ['power', ['210x130', '210x200', '260x130', '330x230', '360x200'], ['[data-cabin=gear] dt', '[data-cabin=lights] dt', '[data-cabin=doors] dt', '.cabin dd']],
+  ['weapons', ['210x130', '220x150', '260x170', '320x170', '330x200', '380x130', '688x208'], ['.cms dd']],
+  ['fuel', ['160x100', '220x150', '320x170', '330x200', '404x130', '620x400', '684x100'], ['.rows .tl-v']],
+  // four rings from about 200 high, lines under that; the strip only from 1200 wide, bars never dropped
+  ['vitals', ['396x132', '404x130', '490x125', '494x130', '988x118', '1840x100'], ['.vw .line b', '.health .line .bar', '.food .line .bar', '.temp b']],
+  ['vitals', ['330x200', '488x274', '916x211', '916x237'], ['.vw .ring b', '.heart .line b', '.temp b']],
+  ['ship', ['320x420', '404x270', '494x400', '688x534'], ['.total .tl-v']],
+];
+
+/** The Flight sheet: five states at the three sizes drawn, with the readings each must show without scrolling. */
+const FLIGHT_SIZES = ['688x429', '488x388', '384x300'];
+const flying = ['.modes span.on', '.modes em', '[data-cell=speed] .tl-v', '.bars.flying .g b', '.cells [data-cell=climb] dd', '.cells [data-cell=hdg] dd', '.cells [data-cell=gear] dd'];
+const FLIGHT = {
+  'sheet-scm': [...flying, '.cells [data-cell=alt] dd', '.cells [data-cell=vtol] dd'],
+  'sheet-nav': [...flying, '.cells [data-cell=alt] dd', '.bars.drive .g b'],
+  'sheet-jump': ['[data-cell=eta] .tl-v', '[data-cell=far] .tl-v', '.way', '.ends b', '.cells [data-cell=speed] dd', '.cells [data-cell=at] dd'],
+  'sheet-gear': [...flying, '[data-cell=ground] .tl-v', '.cells [data-cell=vtol] dd'],
+  'sheet-landed': [...flying, '.cells [data-cell=alt] dd'],
 };
 
 /** Words that stick out of the box that clips or frames them, sideways. A word wrapped out of sight as a whole is left out on purpose. */
@@ -31,6 +49,8 @@ const look = (must) => `(() => {
     if (![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue;
     const t = range(e);
     if (!t.width || e.closest('.sr')) continue;
+    // beside a tag, the title is the one that gives way
+    if (e.tagName === 'H3' && e.parentElement.querySelector('.tag')) continue;
     for (let box = e; box && !box.classList.contains('tl-panel'); box = box.parentElement) {
       const b = box.getBoundingClientRect(), s = getComputedStyle(box);
       if (s.overflow === 'visible' && s.overflowX === 'visible' && box.tagName !== 'LI') continue;
@@ -45,15 +65,51 @@ const look = (must) => `(() => {
 
 app.on('window-all-closed', () => undefined);
 app.whenReady().then(async () => {
-  for (const [panel, { sizes, must }] of Object.entries(CASES)) {
+  for (const [panel, sizes, must] of CASES) {
     for (const size of sizes) {
       const [width, height] = size.split('x').map(Number);
-      const win = new BrowserWindow({ show: false, width: width + 16, height: height + 16, useContentSize: true, webPreferences: { backgroundThrottling: false } });
+      const win = new BrowserWindow({ show: false, width: width + 16, height: height + 16, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
       await win.loadFile(PAGE, { query: { scene: 'damaged', panel, tile: size } });
       for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.tl-panel')`)); i++) await sleep(50);
       await sleep(500);
       const { cut, missing } = await win.webContents.executeJavaScript(look(must));
       check(!cut.length && !missing.length, `${panel} at ${size}: every word whole and in place`, { cut, missing });
+      win.destroy();
+    }
+  }
+  // Ship: the ring is as large as the box allows (beside the figures, or above them), and the panel is not half empty.
+  for (const size of ['665x900', '606x757', '915x1021', '440x900', '400x700', '600x600', '760x600', '900x420', '1200x500', '405x332', '396x200']) {
+    const [width, height] = size.split('x').map(Number);
+    const win = new BrowserWindow({ show: false, width: width + 16, height: height + 16, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
+    await win.loadFile(PAGE, { query: { scene: 'damaged', panel: 'ship', tile: size } });
+    for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.tl-panel .dial')`)); i++) await sleep(50);
+    await sleep(700);
+    const m = await win.webContents.executeJavaScript(`(() => {
+      const box = document.querySelector('.tl-panel .sw').getBoundingClientRect(), dial = document.querySelector('.dial').getBoundingClientRect();
+      const parts = [dial, ...[...document.querySelectorAll('.total, .sides > div, .counts li')].map((e) => e.getBoundingClientRect()).filter((r) => r.height)];
+      const tall = Math.max(...parts.map((r) => r.bottom)) - Math.min(...parts.map((r) => r.top)), wide = Math.max(...parts.map((r) => r.right)) - Math.min(...parts.map((r) => r.left));
+      const out = parts.some((r) => r.bottom > box.bottom + 1 || r.right > box.right + 1 || r.top < box.top - 1 || r.left < box.left - 1);
+      return { w: box.width, h: box.height, ring: dial.width, tall: tall / box.height, wide: wide / box.width, out };
+    })()`);
+    // stacked wins only where it gives a ring a tenth larger (and in a narrow box)
+    const low = m.w >= 320 && m.w < 416 && m.h < 300;
+    const beside = low ? Math.min(m.h, m.w - 110) : m.w >= 416 ? Math.min(m.h, 0.68 * m.w) : Math.min(m.w, m.h - 60);
+    const stacked = Math.min(m.w, m.h - 240);
+    const best = low || (m.w >= 416 && stacked < 1.1 * beside) ? beside : Math.max(beside, stacked);
+    check(m.ring >= 0.92 * best && Math.max(m.tall, m.wide) >= 0.85 && !m.out, `ship at ${size}: ring ${Math.round(m.ring)} of ${Math.round(best)} possible, fills ${Math.round(m.tall * 100)} % of the height, ${Math.round(m.wide * 100)} % of the width`, m);
+    win.destroy();
+  }
+  for (const [scene, must] of Object.entries(FLIGHT)) {
+    for (const size of FLIGHT_SIZES) {
+      const [width, height] = size.split('x').map(Number);
+      const win = new BrowserWindow({ show: false, width: width + 16, height: height + 16, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
+      await win.loadFile(PAGE, { query: { scene, panel: 'flight', tile: size } });
+      for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.tl-panel')`)); i++) await sleep(50);
+      await sleep(500);
+      const { cut, missing } = await win.webContents.executeJavaScript(look(must));
+      // nothing drawn may need scrolling to be seen, and no value may end in dots
+      const short = await win.webContents.executeJavaScript(`[...document.querySelectorAll('.tl-panel .fw, .tl-panel .cells dd')].filter((e) => e.scrollHeight > e.clientHeight + 1 && e.matches('.fw') || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent.trim().slice(0, 30))`);
+      check(!cut.length && !missing.length && !short.length, `flight, ${scene} at ${size}: every reading whole and in place`, { cut, missing, short });
       win.destroy();
     }
   }

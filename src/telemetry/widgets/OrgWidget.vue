@@ -1,6 +1,6 @@
 <script setup lang="ts">
-/** Org view: org mates who share their telemetry with you, live. */
-import RosterPanel from '../parts/RosterPanel.vue';
+/** Org view: everybody at once, as cards or a table. */
+import OverviewWidget from './OverviewWidget.vue';
 </script>
 
-<template><RosterPanel kind="org" /></template>
+<template><OverviewWidget kind="org" /></template>

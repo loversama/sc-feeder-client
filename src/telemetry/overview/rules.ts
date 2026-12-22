@@ -1,0 +1,86 @@
+/** What the Org and Party overview shows, and in which order. No Vue in here. */
+import { WORD } from '../cams/rules/room';
+import type { Doing } from '../cams/rules/ship-trip';
+import type { Mate, Tile } from '../cams/rules/tiles';
+import { lvlVital } from '../../../shared/telemetry/live-model';
+
+export type Tone = 'acc' | 'warn' | 'bad' | 'neutral';
+/** One card: a ship with its crew, or a person on foot. */
+export type Item = { id: string; tile: Tile; title: string; tag: string; tone: Tone; /** 2 = bad, 1 = something is wrong. */ trouble: number; /** People in it who need help. */ help: number; ship: boolean };
+export type Filter = 'all' | 'ships' | 'foot' | 'help';
+
+/** One thing wrong, in the words of a card's header. 2 = bad. */
+export type Trouble = { level: 1 | 2; word: string };
+const LEVEL = { bad: 2, warn: 1 } as const;
+
+/** What is wrong with one person. */
+function ownTroubles(m: Mate): Trouble[] {
+  if (m.person.state === 'lost') return [];
+  if (m.person.state === 'dead') return [{ level: 2, word: 'Dead' }];
+  if (m.person.state === 'down' || m.row.health === 0) return [{ level: 2, word: 'Down' }];
+  const out: Trouble[] = [];
+  const h = m.row.health === null ? 'ok' : lvlVital(m.row.health);
+  const o = m.row.oxygen === null || m.row.oxygen === undefined ? 'ok' : lvlVital(m.row.oxygen);
+  if (h === 'bad' || h === 'warn') out.push({ level: LEVEL[h], word: `Health ${m.row.health}%` });
+  if (o === 'bad' || o === 'warn') out.push({ level: LEVEL[o], word: `O2 ${m.row.oxygen}%` });
+  if (!out.length && m.person.state === 'hurt') out.push({ level: 1, word: 'Hurt' });
+  return out;
+}
+
+export function itemOf(tile: Tile, doing?: Doing): Item {
+  const ship = tile.ship;
+  const lost = tile.state === 'lost';
+  const people = tile.mates.map((m) => ({ m, own: ownTroubles(m) }));
+  const hull = ship && !lost && ship.hull !== null && ship.hull !== undefined && ship.hull < 30 ? [{ level: 2 as const, word: `Hull ${ship.hull}%` }] : [];
+  const ofShip: Trouble[] = [...hull, ...(lost ? [] : (doing?.problems ?? []).filter((x) => !(hull.length && x.title.startsWith('Hull'))).map((x) => ({ level: (x.level === 'bad' ? 2 : 1) as 1 | 2, word: x.title })))];
+  // in a ship the header says whose trouble it is
+  const all = [...people.flatMap(({ m, own }) => own.map((t) => (ship ? { ...t, word: `${m.row.name} ${t.word}` } : t))), ...ofShip].sort((a, b) => b.level - a.level);
+  const hurt = people.filter((x) => x.own.length).length;
+  const state = !ship ? WORD[tile.state] : lost ? WORD.lost : '';
+  const first = tile.mates[0].row;
+  const trouble = lost || !all.length ? 0 : all[0].level;
+  return {
+    id: tile.id,
+    tile,
+    title: ship?.name ?? first.name,
+    tag: all.length ? `${all[0].word}${all.length > 1 ? ` +${all.length - 1}` : ''}` : state || (ship ? (doing?.now === 'jump' ? 'Quantum jump' : ship.landed ? 'Landed' : `${tile.mates.length} aboard`) : first.status === 'Unknown' ? '' : first.status),
+    tone: lost ? 'neutral' : trouble === 2 ? 'bad' : trouble ? 'warn' : 'acc',
+    trouble,
+    help: hurt || (ofShip.length ? tile.mates.length : 0),
+    ship: !!ship,
+  };
+}
+
+/** People behind each filter. */
+export function counts(items: Item[]): Record<Filter, number> {
+  const people = (list: Item[]) => list.reduce((n, i) => n + i.tile.mates.length, 0);
+  return { all: people(items), ships: people(items.filter((i) => i.ship)), foot: people(items.filter((i) => !i.ship)), help: items.reduce((n, i) => n + i.help, 0) };
+}
+
+export function shown(items: Item[], filter: Filter, search: string): Item[] {
+  const q = search.trim().toLowerCase();
+  return items.filter(
+    (i) => (filter === 'all' || (filter === 'ships' ? i.ship : filter === 'foot' ? !i.ship : !!i.trouble)) && (!q || i.title.toLowerCase().includes(q) || i.tile.mates.some((m) => m.row.name.toLowerCase().includes(q))),
+  );
+}
+
+/** In trouble first, then ships, then people on foot, whoever has no signal last; inside those, everybody stays where `places` had them. */
+export function ordered(items: Item[], places: string[]): Item[] {
+  const at = new Map(places.map((id, i) => [id, i]));
+  return [...items].sort((a, b) => Number(a.tile.state === 'lost') - Number(b.tile.state === 'lost') || b.trouble - a.trouble || Number(b.ship) - Number(a.ship) || (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
+}
+
+export type SortKey = 'name' | 'heart' | 'health';
+/** The table sorted by a column: a ship counts with its crew's most telling reading. */
+export function sorted(items: Item[], key: SortKey, down: boolean): Item[] {
+  const num = (i: Item) => {
+    const all = i.tile.mates.flatMap((m) => (key === 'heart' ? (m.person.bpm ?? []) : (m.row.health ?? [])));
+    return all.length ? (key === 'heart' ? Math.max(...all) : Math.min(...all)) : null;
+  };
+  return [...items].sort((a, b) => {
+    if (key === 'name') return a.title.localeCompare(b.title) * (down ? -1 : 1);
+    const [x, y] = [num(a), num(b)];
+    // Without a reading: at the end, whichever way it is sorted.
+    return x === null || y === null ? Number(x === null) - Number(y === null) : (x - y) * (down ? -1 : 1);
+  });
+}

@@ -68,8 +68,8 @@ function shieldState(s: Ship, before: ShieldState, trip: TripStage | null): Shie
   const gen = powered(s, 'Shield gen');
   if (gen === false) return 'off';
   if (s.shields > 0) return 'up';
-  // the quantum drive takes them down: that is not being shot down
-  if (trip === 'travelling' || trip === 'arrived' || trip === 'interrupted') return 'off';
+  // NAV mode and the quantum drive take them down: that is not being shot down
+  if (s.mode === 'navigation' || (trip && JUMP.has(trip))) return 'off';
   return gen && (before === 'up' || before === 'down') ? 'down' : 'empty';
 }
 
@@ -125,7 +125,8 @@ export function stepSituation(prev: SituationState | null, r: SituationReading):
   const atOnce = want === 'jump' || want === 'fight';
   const now = !p || atOnce || (!r.busy && r.at - wantSince >= SETTLE_MS) ? want : p.now;
 
-  const faces = s.faces.map((f, i): ShieldState => (f > 0 ? 'up' : shields === 'up' ? (facesUp[i] ? 'down' : 'empty') : shields));
+  // With the shields up, a side at zero is down, also when it already was as we started looking.
+  const faces = s.faces.map((f): ShieldState => (f > 0 ? 'up' : shields === 'up' ? 'down' : shields));
 
   return { now, shields, faces, problems, _at: r.at, _ship: s.vehicleKey, _hull: s.hull, _fightUntil: fightUntil, _want: want, _wantSince: wantSince, _facesUp: facesUp, _since: since };
 }

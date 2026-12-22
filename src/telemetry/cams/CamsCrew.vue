@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** One ship with its crew, over the full width: their cameras side by side, the ship's cells under them, its ring at the side. */
+import VitalMark from '../parts/VitalMark.vue';
 import { computed } from 'vue';
 import CamsBar from './CamsBar.vue';
 import CamsPanel from './CamsPanel.vue';
@@ -12,7 +13,7 @@ import type { Note } from './rules/note';
 import { WORD } from './rules/room';
 import { etaText, type Doing, type Trip } from './rules/ship-trip';
 import type { Tile } from './rules/tiles';
-import { IC, lvlHull, lvlTank, lvlVital, shieldFaceColor, type Ship } from '../../../shared/telemetry/live-model';
+import { lvlHull, lvlTank, lvlVital, shieldFaceColor, type Ship } from '../../../shared/telemetry/live-model';
 
 const props = withDefaults(defineProps<{ tile: Tile; cams: Map<string, Cam>; note?: Note | null; state?: Doing; trip?: Trip | null; effect?: boolean }>(), { note: null, state: () => CALM, trip: null, effect: false });
 const emit = defineEmits<{ pick: [id: string] }>();
@@ -62,8 +63,8 @@ const faces = computed(() => (lost.value ? [] : (SIDES[ship.value.faces.length] 
                 <span v-if="film" class="pic"><CamsPicture :id="m.row.id" :cams="cams" :name="m.row.name" :state="m.person.state" :effect="effect" /></span>
                 <span class="pr">
                   <span class="hr" :class="m.person.heart"><small>{{ (film ? '' : `${m.row.name} · `) + (m.row.role || m.row.seat || 'Crew') }}</small><b v-if="m.person.bpm && m.person.state !== 'lost'"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ m.person.bpm }}</b></span>
-                  <CamsBar v-if="m.row.health !== null && m.person.state !== 'lost'" :icon="IC.cross" label="Health" :pct="m.row.health" :level="lvlVital(m.row.health)" />
-                  <CamsBar v-if="m.row.oxygen !== null && m.person.state !== 'lost'" :icon="IC.o2" label="Oxygen" :pct="m.row.oxygen" :level="lvlVital(m.row.oxygen)" />
+                  <VitalMark v-if="m.row.health !== null && m.person.state !== 'lost'" kind="health" shape="row" :value="m.row.health" :level="lvlVital(m.row.health)" />
+                  <VitalMark v-if="m.row.oxygen !== null && m.person.state !== 'lost'" kind="oxygen" shape="row" :value="m.row.oxygen" :level="lvlVital(m.row.oxygen)" />
                 </span>
               </button>
             </div>
@@ -73,7 +74,7 @@ const faces = computed(() => (lost.value ? [] : (SIDES[ship.value.faces.length] 
             <span class="ring"><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></span>
             <span v-if="!lost" class="hs">
               <CamsBar v-if="ship.hull !== null" label="Hull" :pct="ship.hull" :level="lvlHull(ship.hull)" />
-              <CamsBar v-if="ship.shields !== null" label="Shields" :pct="ship.shields" :color="ship.shields ? shieldFaceColor(ship.shields) : ''" :word="ship.shields ? '' : state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : ''" />
+              <CamsBar v-if="ship.shields !== null" label="Shields" :level="!ship.shields && state.shields === 'down' ? 'bad' : ''" :pct="ship.shields" :color="ship.shields ? shieldFaceColor(ship.shields) : ''" :word="ship.shields ? '' : state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : ''" />
             </span>
             <span v-if="faces.length" class="faces"><CamsBar v-for="f in faces" :key="f.label" :label="f.label" :pct="f.pct" :color="f.pct ? shieldFaceColor(f.pct) : ''" :word="f.pct ? '' : f.why === 'off' ? 'Off' : 'Down'" :level="f.pct || f.why === 'off' ? '' : 'bad'" /></span>
           </button>
@@ -84,6 +85,7 @@ const faces = computed(() => (lost.value ? [] : (SIDES[ship.value.faces.length] 
 </template>
 
 <style scoped>
+.pr { --vm-size: 13px; --vm-font: 12.5px; }
 .crewtile { display: grid; min-width: 0; min-height: 0; font-variant-numeric: tabular-nums; }
 .crewtile > :first-child { min-height: 0; } .crewtile :deep(.void-panel-in), .crewtile :deep(.void-panel-b) { min-height: 0; }
 .box { flex: 1; min-width: 0; min-height: 0; container: crew / size; }
@@ -93,9 +95,9 @@ button { padding: 0; border: 0; background: none; font: inherit; color: inherit;
 .ppl { flex: 1; min-height: 0; display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 10px; }
 .pp { min-width: 0; min-height: 0; display: flex; flex-direction: column; border: 1px solid var(--tl-line-soft); }
 /* 16:9 and whole: the box takes what is left and the picture sits in the middle of it. */
-.pic { flex: 1; min-height: 0; container-type: size; display: grid; place-items: center; } .pic > * { width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; }
-.pr { flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px 10px; }
-.hr { display: flex; flex-direction: column; min-width: 56px; color: var(--tl-acc); } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hr b svg { color: inherit; } .hr.warn svg { color: var(--tl-warn); } .hr.bad svg { color: var(--tl-bad); } .hr svg { color: var(--tl-acc); }
+.pic { flex: 0 1 auto; width: 100%; aspect-ratio: 16 / 9; min-height: 0; container-type: size; display: grid; place-items: center; } .pic > * { width: min(100cqw, 100cqh * 16 / 9); aspect-ratio: 16 / 9; }
+.pr { flex: 1 0 auto; align-content: space-evenly; display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 12px; align-items: center; padding: 6px 10px; }
+.hr { display: flex; flex-direction: column; min-width: 56px; color: var(--tl-acc); } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hr.warn svg { color: var(--tl-warn); } .hr.bad svg { color: var(--tl-bad); } .hr svg { color: var(--tl-acc); }
 .hr b { display: flex; align-items: center; gap: 6px; font-size: 19px; color: #fff; line-height: 1.15; } .hr svg { width: 14px; fill: currentColor; }
 small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }
 .cells { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); }
@@ -109,7 +111,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 @container crew (max-width: 700px) {
   .t { grid-template: auto minmax(150px, 1fr) / minmax(0, 1fr); }
   .ppl { flex: none; grid-auto-rows: auto; }
-  .pic { flex: none; aspect-ratio: 16 / 9; }
+  .pic { flex: none; } .pr { flex: none; }
+  .pp:last-child:nth-child(odd) { grid-column: 1 / -1; flex-direction: row; align-items: center; } .pp:last-child:nth-child(odd) .pic { width: 50%; } .pp:last-child:nth-child(odd) .pr { flex: 1; min-width: 0; }
   .cells span:last-child:nth-child(3n + 1) { grid-column: 1 / -1; } .cells span:last-child:nth-child(3n + 2) { grid-column: span 2; }
   .ppl { grid-template-columns: repeat(min(var(--n), 2), minmax(0, 1fr)); }
   .side { flex-direction: row; align-items: center; border-left: 0; border-top: 1px solid var(--tl-line-soft); } .ring { align-self: stretch; } .hs { flex: 1; grid-template-columns: 1fr; }

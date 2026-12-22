@@ -3,6 +3,8 @@
  * One person or ship, opened from the wall: the cam large, and around it everything they share, as on our own Telemetry
  * page. Columns of panels: a part nobody shares is simply not there and its neighbours take the room.
  */
+import { vitalList } from '../../../shared/telemetry/vitals';
+import VitalMark from '../parts/VitalMark.vue';
 import suit from './suit.webp';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import CamsPicture from './CamsPicture.vue';
@@ -18,7 +20,7 @@ import type { Contract } from './rules/feed';
 import type { Spot } from './rules/places';
 import { WORD } from './rules/room';
 import type { Mate, Tile } from './rules/tiles';
-import { agoText, eventView, isNoiseEvent, lvlHull, lvlNeed, lvlTank, lvlVital, shieldFaceColor, type BoardEvent } from '../../../shared/telemetry/live-model';
+import { agoText, eventView, isNoiseEvent, lvlHull, lvlTank, lvlVital, shieldFaceColor, type BoardEvent } from '../../../shared/telemetry/live-model';
 import type { Doing, Trend, Trip } from './rules/ship-trip';
 import { CALM } from './rules/doing';
 
@@ -59,7 +61,7 @@ const cells = computed(() => {
 const SIDES: Record<number, string[]> = { 2: ['Front', 'Rear'], 4: ['Front', 'Right', 'Rear', 'Left'] };
 const faces = computed(() => (!ship.value || lost.value ? [] : (SIDES[ship.value.faces.length] ?? []).map((label, i) => ({ label, pct: ship.value!.faces[i], why: props.state.faces[i] }))));
 const tanks = computed(() => [['Hydrogen', ship.value?.h2], ['Quantum', ship.value?.qt], ['Boost', doing.value === 'fight' ? null : ship.value?.boost]].filter((t): t is [string, number] => t[1] != null));
-const rings = computed(() => (lost.value ? [] : [['Health', row.value.health, lvlVital(row.value.health)], ['Oxygen', row.value.oxygen, lvlVital(row.value.oxygen)], ['Water', row.value.thirst, lvlNeed(row.value.thirst)], ['Food', row.value.hunger, lvlNeed(row.value.hunger)]].filter((r) => r[1] !== null) as [string, number, any][]));
+const rings = computed(() => (lost.value ? [] : vitalList(row.value).filter((v) => v.pct !== null)));
 const bpm = computed(() => props.who.person.bpm);
 const heart = computed(() => props.who.person.heart);
 const word = computed(() => WORD[props.who.person.state]);
@@ -85,8 +87,8 @@ const blind = computed(() => {
           <span class="who"><b>{{ m.row.name }}</b><small v-if="seat(m)">{{ seat(m) }}</small></span>
           <em v-if="WORD[m.person.state]" :class="m.person.state">{{ WORD[m.person.state] }}</em>
           <span v-if="m.person.bpm" class="hr" :class="m.person.heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ m.person.bpm }}</span>
-          <span v-if="m.row.health !== null && m.person.state !== 'lost'" class="hp"><small>Health</small><b :class="lvlVital(m.row.health)">{{ m.row.health }}%</b></span>
-          <span v-if="m.row.oxygen !== null && m.person.state !== 'lost'" class="hp"><small>Oxygen</small><b :class="lvlVital(m.row.oxygen)">{{ m.row.oxygen }}%</b></span>
+          <span v-if="m.row.health !== null && m.person.state !== 'lost'" class="hp"><VitalMark kind="health" :value="m.row.health" :level="lvlVital(m.row.health)" /></span>
+          <span v-if="m.row.oxygen !== null && m.person.state !== 'lost'" class="hp"><VitalMark kind="oxygen" :value="m.row.oxygen" :level="lvlVital(m.row.oxygen)" /></span>
         </button>
       </CamsPanel>
       <CamsPanel v-if="contract" class="job" title="Contract"><p class="pl"><b>{{ contract.name }}</b><small>{{ contract.objective || contract.organization }}</small></p></CamsPanel>
@@ -102,10 +104,10 @@ const blind = computed(() => {
           <div class="dial"><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></div>
           <div v-if="!lost" class="hs">
             <CamsBar v-if="ship.hull !== null" label="Hull" :pct="ship.hull" :level="lvlHull(ship.hull)" />
-            <CamsBar v-if="ship.shields !== null" label="Shields" :pct="ship.shields" :color="ship.shields ? shieldFaceColor(ship.shields) : ''" :word="ship.shields ? '' : state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : ''" />
+            <CamsBar v-if="ship.shields !== null" label="Shields" :level="!ship.shields && state.shields === 'down' ? 'bad' : ''" :pct="ship.shields" :color="ship.shields ? shieldFaceColor(ship.shields) : ''" :word="ship.shields ? '' : state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : ''" />
           </div>
-          <div v-if="faces.length" class="sides"><CamsBar v-for="f in faces" :key="f.label" :label="f.label" :pct="f.pct" :color="f.pct ? shieldFaceColor(f.pct) : ''" :word="f.pct ? '' : f.why === 'off' ? 'Off' : 'Down'" /></div>
-          <div v-if="cells.length" class="tri cells"><span v-for="[k, v, u] in cells" :key="k"><small>{{ k }}</small><b>{{ v }}<u v-if="u">{{ u }}</u></b></span></div>
+          <div v-if="faces.length" class="sides"><CamsBar v-for="f in faces" :key="f.label" :label="f.label" :pct="f.pct" :color="f.pct ? shieldFaceColor(f.pct) : ''" :word="f.pct ? '' : f.why === 'off' ? 'Off' : 'Down'" :level="f.pct || f.why === 'off' ? '' : 'bad'" /></div>
+          <div v-if="cells.length" class="tri cells"><span v-for="[k, v, u] in cells" :key="k"><small>{{ k === 'Guns ready' ? 'Guns' : k }}<i v-if="k === 'Guns ready'"> ready</i></small><b>{{ v }}<u v-if="u">{{ u }}</u></b></span></div>
         </CamsPanel>
       </div>
       <div v-if="known || trip" class="col c">
@@ -127,7 +129,7 @@ const blind = computed(() => {
       <div class="col c">
         <CamsPanel v-if="bpm || rings.length" class="vitals" title="Vitals" :tone="heart === 'bad' ? 'bad' : 'acc'">
           <div v-if="bpm" class="beat" :class="heart"><p><svg ref="icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ bpm }}</p><div class="trace"><CamsTrace :bpm="bpm" :icon="icon" large /></div></div>
-          <div class="rg"><CamsBar v-for="[k, p, l] in rings" :key="k" :label="k" :pct="p" :level="l" /></div>
+          <div class="rg"><VitalMark v-for="v in rings" :key="v.key" :kind="v.key" shape="row" :value="v.pct" :level="v.level" /></div>
         </CamsPanel>
         <CamsPanel v-if="spot || air.length" class="surr" title="Location"><p v-if="spot" class="pl line"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p><div v-if="air.length" class="env"><span v-for="e in air" :key="e.label"><small>{{ e.label }}</small><b :class="e.level">{{ e.value }}</b></span></div></CamsPanel>
         <CamsPanel v-if="feed.length" class="grow feed" title="Last events" flush><div v-for="e in feed" :key="e.key" class="ev" :class="e.severity"><b>{{ e.tag }}</b><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></div></CamsPanel>
@@ -137,6 +139,7 @@ const blind = computed(() => {
 </template>
 
 <style scoped>
+.rg { --vm-size: 13px; --vm-font: 12.5px; }
 .open { --h: var(--tl-acc); position: relative; flex: 1; min-height: 0; display: flex; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .col { flex: 1 1 0; } .a { flex-grow: 1.35; } .blind .a { flex-grow: 1; } .blind .col > .big { flex: none; height: clamp(150px, 24cqh, 230px); } .is-ship .b { flex-grow: 1.3; } .is-ship .c { flex-grow: 1.05; } .is-ship .d { flex-grow: 0.72; } .is-foot .b { flex-grow: 1; } .is-foot .c { flex-grow: 1.1; }
 .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; } .col > * { flex: none; min-width: 0; } .col > .grow, .col > .big { flex: 1; min-height: 0; overflow: hidden; }
@@ -144,15 +147,15 @@ const blind = computed(() => {
 .blind .a > :last-child:not(.big) { flex-grow: 1; }
 .big { position: relative; display: grid; border: 1px solid var(--tl-line); }
 .x { position: absolute; z-index: 2; left: 8px; top: 8px; min-height: 44px; padding: 0 16px 0 10px; display: flex; align-items: center; gap: 6px; border: 0; background: rgba(5, 5, 7, 0.78); color: var(--tl-text); font: 700 14px Inter, 'Segoe UI', system-ui, sans-serif; cursor: pointer; } .x:hover { background: var(--tl-raise); } .x svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; } .x:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .named :deep(.name) { top: 58px; }
-small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); } .ok { color: var(--tl-acc-hi); } .warn { color: var(--tl-warn); } .bad { color: var(--tl-bad); }
+small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); } b.ok, span.ok { color: var(--tl-acc-hi); } .warn { color: var(--tl-warn); } .bad { color: var(--tl-bad); }
 .mate { flex: none; width: 100%; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; text-align: left; cursor: pointer; } .mate:last-child { border: 0; } .mate.on { background: var(--tl-raise); box-shadow: inset 3px 0 0 var(--tl-acc); } .mate:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .mate .pic { flex: none; width: 92px; height: 52px; margin-left: -14px; display: grid; } .who { flex: 1; min-width: 0; } .who b, .who small { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate em { font-style: normal; font-weight: 800; font-size: 12px; padding: 2px 7px; background: var(--tl-bad); color: #240404; } .mate em.lost { background: none; color: var(--tl-dim); }
 .hr { flex: none; min-width: 58px; font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 6px; color: var(--tl-acc-hi); } .hr svg { width: 14px; fill: currentColor; } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hp { flex: none; min-width: 48px; } .hp small, .hp b { display: block; line-height: 1.15; } .hp b { font-size: 15px; font-weight: 750; } .hp b.ok { color: inherit; }
 .pl { margin: 0; } .pl b { display: block; font-size: 17px; line-height: 1.25; } .pl small { font-size: 13px; } .line { display: flex; align-items: baseline; gap: 10px; } .line + .env { margin-top: 8px; }
 .vessel :deep(.void-panel-b) { container: vb / size; }
 .dial { flex: 1; min-height: 72px; container-type: size; display: grid; place-items: center; margin-bottom: 10px; } .dial > * { width: min(100cqw, 100cqh); } .b :deep(.void-panel-b), .c .grow :deep(.void-panel-b), .d .grow :deep(.void-panel-b) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
 .hs, .sides { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; } b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 600; color: var(--tl-dim); }
-.col > .low { height: 104px; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .cells { flex: none; gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); } .cells span { min-width: 0; overflow: hidden; padding: 4px 8px; background: var(--tl-panel); } .cells small { display: block; letter-spacing: 0.1em; } .cells b { font-size: 16px; font-weight: 700; color: #fff; white-space: nowrap; } .cells u { text-decoration: none; margin-left: 3px; font-size: 11px; color: var(--tl-dim); } .low :deep(.void-panel-b) { flex: 1; display: grid; align-content: center; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .st { display: grid; gap: 5px; } .st b { --c: var(--tl-warn); padding-left: 10px; border-left: 3px solid var(--c); font-size: 15px; line-height: 1.25; color: var(--tl-text); } .st .bad { --c: var(--tl-bad); } .fine { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tl-dim); } .fine svg { width: 16px; fill: none; stroke: var(--tl-acc-hi); stroke-width: 2; }
-.col > .feed { min-height: 116px; } .is-foot .c { overflow-y: auto; scrollbar-width: thin; } .feed :deep(.void-panel-b) { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .crew { container-type: inline-size; } @container (max-width: 400px) { .mate { gap: 8px; padding-right: 8px; } .hr { min-width: 46px; font-size: 16px; } .hp { min-width: 40px; } .hp small { letter-spacing: 0.04em; } .mate .pic { width: 60px; } .who small { display: none; } } .ev { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--tl-line-soft); line-height: 1.35; } .ev b { color: var(--tl-acc-hi); font-weight: 650; } .ev.warn b { color: var(--tl-warn); } .ev.alert b { color: var(--tl-bad); } .ev.warn { color: inherit; } .ev time { color: var(--tl-dim); }
+.col > .low { height: 104px; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .tri.cells { gap: 1px; } .cells { flex: none; gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); } .cells span { min-width: 0; overflow: hidden; padding: 4px 8px; background: var(--tl-panel); } .cells small { display: block; letter-spacing: 0.1em; } .cells b { font-size: 16px; font-weight: 700; color: #fff; white-space: nowrap; } .cells u { text-decoration: none; margin-left: 3px; font-size: 11px; color: var(--tl-dim); } .low :deep(.void-panel-b) { flex: 1; display: grid; align-content: center; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .st { display: grid; gap: 5px; } .st b { --c: var(--tl-warn); padding-left: 10px; border-left: 3px solid var(--c); font-size: 15px; line-height: 1.25; color: var(--tl-text); } .st .bad { --c: var(--tl-bad); } .fine { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tl-dim); } .fine svg { width: 16px; fill: none; stroke: var(--tl-acc-hi); stroke-width: 2; }
+.col > .feed { min-height: 116px; } .is-foot .c { overflow-y: auto; scrollbar-width: thin; } .feed :deep(.void-panel-b) { overflow-y: auto; } .crew { container-type: inline-size; } @container (max-width: 400px) { .mate { gap: 8px; padding-right: 8px; } .hr { min-width: 46px; font-size: 16px; } .hp { min-width: 40px; } .hp small { letter-spacing: 0.04em; } .mate .pic { width: 60px; } .who small { display: none; } } .ev { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--tl-line-soft); line-height: 1.35; } .ev b { color: var(--tl-acc-hi); font-weight: 650; } .ev.warn b { color: var(--tl-warn); } .ev.alert b { color: var(--tl-bad); } .ev.warn { color: inherit; } .ev time { color: var(--tl-dim); }
 .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(ellipse 70% 50% at 50% 40%, color-mix(in srgb, var(--tl-acc) 20%, transparent), transparent); } .body img { flex: 1; min-height: 0; width: 100%; object-fit: contain; } ul { flex: none; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 3px 14px; } li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-text); padding-left: 8px; border-left: 2px solid var(--tl-faint); } .inj { grid-column: 1 / -1; border-color: var(--tl-warn); color: var(--tl-warn); font-weight: 700; font-size: 14px; } .inj b { margin-right: 8px; color: var(--tl-text); }
 .beat { --trace-bg: var(--tl-panel); display: flex; align-items: center; gap: 14px; height: 58px; } .beat p { margin: 0; flex: none; display: flex; align-items: center; gap: 8px; font-size: 38px; font-weight: 800; line-height: 1; color: color-mix(in srgb, var(--h) 72%, #fff); } .beat svg { width: 18px; fill: var(--h); } .beat.warn { --h: var(--tl-warn); } .beat.bad { --h: var(--tl-bad); } .trace { position: relative; flex: 1; min-width: 0; height: 100%; contain: strict; }
 .rg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin-top: 10px; } .env { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px 14px; } .env small, .env b { display: block; line-height: 1.25; } .env b { font-size: 15px; }
@@ -196,12 +199,24 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 }
 /* the sides only where the ring keeps its room beside them */
 @container vb (max-height: 339px) { .sides { display: none; } }
+/* low and wide: the ring at the left over the whole height, the numbers beside it */
+@container vb (max-height: 259px) and (min-width: 300px) {
+  .vessel .dial { position: absolute; left: 6px; top: 4px; bottom: 6px; width: 148px; margin: 0; min-height: 0; }
+  .vessel .hs, .vessel .cells { margin-left: 150px; } .vessel .hs { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  .vessel .cells { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .vessel .cells small i { display: none; }
+  .vessel :deep(.void-panel-b) { justify-content: center; position: relative; }
+}
 @container (max-width: 119px) or (max-height: 119px) { .dial :deep(.arm), .dial :deep(.labels), .dial :deep(.hdg) { display: none; } }
 /* a narrow crew list: the name over the readings, never cut to a letter */
 .crew { container-type: inline-size; }
-@container (max-width: 300px) { .mate { flex-wrap: wrap; row-gap: 2px; padding-block: 4px; } .mate .who { flex: 1 1 calc(100% - 90px); } }
+.hp { --vm-size: 14px; --vm-font: 15px; } .cells small i { font-style: normal; }
+/* a narrow list: one row each, icons for the words */
+@container (max-width: 300px) { .mate { min-height: 48px; gap: 4px; padding: 0 4px; } .mate .pic { flex: none; width: 46px; margin-left: -4px; } .mate .who { flex: 1; } .mate .hr { gap: 2px; } .mate { column-gap: 3px !important; } .hp { min-width: 0; } .hp { --vm-font: 13px; --vm-size: 11px; } .hp :deep(.w) { display: none; } .hp :deep(.vm) { column-gap: 3px; } .hp :deep(.ic) { grid-row: auto; } .hr { min-width: 0; font-size: 14px; } .who { min-width: 0; } .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate .who small { display: block; font-size: 9px; letter-spacing: 0.08em; } }
 /* what doesn't fit the crew's box scrolls, nobody drops off it */
-.crew :deep(.void-panel-b) { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
+.crew :deep(.void-panel-b) { flex: 1; min-height: 0; overflow-y: auto; }
+/* thin and ours: with the standard properties set, Chromium draws the system's arrows instead */
+.feed :deep(.void-panel-b)::-webkit-scrollbar, .crew :deep(.void-panel-b)::-webkit-scrollbar { width: 4px; }
+.feed :deep(.void-panel-b)::-webkit-scrollbar-thumb, .crew :deep(.void-panel-b)::-webkit-scrollbar-thumb { background: var(--tl-faint); }
 /* little height: the fixed rows give way first */
 @container focus (min-width: 600px) and (max-height: 760px) {
   .col > .low { height: 86px; } .low :deep(.void-panel-b) { padding-block: 4px; }

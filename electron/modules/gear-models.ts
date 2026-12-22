@@ -8,7 +8,7 @@
 import { createHash } from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { BODY_CLASS, GEAR_FILE_RE, gearSet, MAX_CLASSES, wantedClasses, type GearSet, type ServerGearItem } from '../../shared/telemetry/gear-set';
+import { BODY_CLASS, GEAR_FILE_RE, gearSet, MAX_CLASSES, STAND_IN, wantedClasses, type GearSet, type ServerGearItem } from '../../shared/telemetry/gear-set';
 
 const MAX_FILE_BYTES = 1_000_000;
 const TIMEOUT_MS = 20_000;
@@ -71,6 +71,8 @@ export function createGearModels(d: { base: string; dir: string; warn: (msg: str
         answers.set(cls, item);
         if (item) (await readKept())[cls] = item;
         else delete (await readKept())[cls]; // the server has no model for it any more
+        // asked once a run, so logged once: the list of gaps to fill
+        if (!item && cls !== BODY_CLASS && cls !== STAND_IN) d.warn(`No gear model for ${cls}`);
       }
     }
     await write(keptPath, JSON.stringify(await readKept()));

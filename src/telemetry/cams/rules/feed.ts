@@ -11,7 +11,7 @@ import { buildRow, type BoardEvent, type Live, type Row } from '../../../../shar
 import { shipKeysOf, type ShipKeys } from './board-ships';
 import { fromRoster, fromRow, rowFromRoster, type Person, type Roster } from './room';
 import type { MapPerson } from './map';
-import type { Mate } from './tiles';
+import type { Extra, Mate } from './tiles';
 
 export type Source = { kind: 'party' } | { kind: 'org'; tag: string };
 export type SocketLike = { connected: boolean; emit: (ev: string, ...a: any[]) => unknown; on: (ev: string, fn: any) => unknown; off: (ev: string, fn: any) => unknown };
@@ -20,7 +20,7 @@ export type FeedStatus = 'connecting' | 'live' | 'none' | 'denied';
 /** What somebody shares about the contract they track. */
 export type Contract = { name: string; organization?: string; objective?: string };
 /** A row of a board: `position` only on a party's, and only from members who share their location. */
-export type BoardRow = Live & { contract?: Contract; position?: MapPerson['position'] };
+export type BoardRow = Live & { contract?: Contract; position?: MapPerson['position']; lastShip?: unknown };
 export type PartyBoard = { generatedAt: string; players: BoardRow[]; timeline?: BoardEvent[] };
 export type FeedView = { status: FeedStatus; mates: Mate[]; /** Who sits in one ship. */ keys: ShipKeys };
 
@@ -37,7 +37,7 @@ const RETRY_MS = 10_000;
 const AGAIN_MS = 10_000;
 
 type Entry = { live: BoardRow; seen: number };
-type Kept = { from: unknown; events: unknown; lost: boolean; at: number; said: string; mate: Mate };
+type Kept = { from: unknown; events: unknown; lost: boolean; at: number; said: string; extra: string; mate: Mate };
 
 export function commandFeed(socket: SocketLike, source: Source, now: () => number = Date.now) {
   let status: FeedStatus = 'connecting';
@@ -46,6 +46,9 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
   let events: BoardEvent[] = [];
   let roster: Roster | null = null;
   let keys: ShipKeys = {};
+  /** The ship each person on foot got out of, as the newest answer says. */
+  let lastShips: Record<string, unknown> = {};
+  const shipsOf = (rows: BoardRow[] = []) => Object.fromEntries(rows.flatMap((p) => (p.lastShip ? [[p.userId, p.lastShip] as const] : [])));
   let selfId: string | null = null;
   /** The last answer per person: the same object again while nothing about them changed, so nothing is drawn twice. */
   const kept = new Map<string, Kept>();
@@ -62,23 +65,32 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
       status = 'denied';
       keys = {};
       players = new Map();
+      lastShips = {};
       return;
     }
     players = entries(r.board);
     listed = new Set(players.keys());
     keys = shipKeysOf(r.board.players ?? []);
+    lastShips = shipsOf(r.board.players);
     events = r.board.timeline ?? [];
     status = 'live';
   };
   const onUpdate = (u: any) => {
     if (status !== 'live' || !u?.userId) return;
     // Kept even when the person is not listed yet: a newcomer's data can come before the list that names them.
-    if (u.kind === 'snapshot' && u.live) players.set(u.userId, { live: u.live, seen: now() });
+    if (u.kind === 'snapshot' && u.live) {
+      // Every snapshot says all of it: one without gear means it is not shared with this board (any more).
+      players.set(u.userId, { live: u.live, seen: now() });
+      // Aboard again: nothing was left.
+      if ((u.live.snapshot as any)?.vehicle) delete lastShips[u.userId];
+    }
     else if (u.kind === 'events' && u.events?.length) events = [...[...u.events].reverse().map((e: BoardEvent) => ({ ...e, userId: u.userId })), ...events].slice(0, 100);
   };
   const onShips = (u: any) => {
     if (!mine(u) || !u.ships) return;
     keys = u.ships;
+    // Left out when there are none: whatever was there is gone.
+    lastShips = u.lastShips ?? {};
     listed = new Set(Object.keys(u.ships));
     for (const id of players.keys()) if (!listed.has(id)) players.delete(id);
   };
@@ -90,6 +102,7 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
     roster = null;
     players = new Map();
     events = [];
+    lastShips = {};
   };
   const onParty = (p: unknown) => {
     if (p !== null) return;
@@ -127,17 +140,29 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
   for (const [ev, fn] of on) socket.on(ev, fn);
   ask();
 
+  /** `aboard`: the ship keys of everybody listed now. */
+  function extraOf(id: string): Extra {
+    const lastShip = lastShips[id] as { shipKey?: unknown } | undefined;
+    const gear = players.get(id)?.live.gear;
+    const live = !!lastShip?.shipKey && Object.entries(keys).some(([other, key]) => other !== id && key === lastShip.shipKey);
+    return { ...(lastShip ? { lastShip, live } : {}), ...(gear ? { gear } : {}) };
+  }
+
   function mateOf(id: string, from: unknown, lost: boolean, t: number, make: () => { row: Row; person: Person }): Mate {
     const k = kept.get(id);
-    if (k && k.from === from && k.events === events && k.lost === lost && t - k.at < AGAIN_MS) return k.mate;
-    const mate = make();
-    const said = JSON.stringify([{ ...mate.row, live: null }, mate.person]);
+    const extra = extraOf(id);
+    const also = JSON.stringify(extra);
+    if (k && k.from === from && k.events === events && k.lost === lost && k.extra === also && t - k.at < AGAIN_MS) return k.mate;
+    const mate: Mate = { ...make(), extra };
+    const said = JSON.stringify([{ ...mate.row, live: null }, mate.person, extra]);
     const same = k?.said === said;
-    kept.set(id, { from, events, lost, at: t, said, mate: same ? k!.mate : mate });
+    kept.set(id, { from, events, lost, at: t, said, extra: also, mate: same ? k!.mate : mate });
     return same ? k!.mate : mate;
   }
 
   return {
+    /** This org's board has that person. */
+    has: (id: string): boolean => source.kind === 'org' && status === 'live' && listed.has(id) && players.has(id),
     /** What happened to one person, the newest first. */
     events: (id: string): BoardEvent[] => events.filter((e) => e.userId === id),
     contract: (id: string): Contract | null => (source.kind === 'org' || roster?.members.some((m) => m.userId === id) ? (players.get(id)?.live.contract ?? null) : null),
@@ -145,6 +170,7 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
     full(board: PartyBoard | null) {
       if (source.kind !== 'party' || (board && status !== 'live')) return;
       players = board ? entries(board) : new Map();
+      lastShips = shipsOf(board?.players);
       events = board?.timeline ?? [];
     },
     /** Where the party's members are, for those who share it. */

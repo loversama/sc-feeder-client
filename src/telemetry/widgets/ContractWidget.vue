@@ -14,32 +14,30 @@ const left = computed(() => (c.value?.endsAt ? (c.value.endsAt - now.value) / 10
 <template>
   <TlPanel title="Contract" :tag="c && c.total > 1 ? `${c.done} of ${c.total}` : ''" :tone="left !== null && left < 300 ? 'warn' : 'acc'">
     <div v-if="c?.title" class="cw">
-      <div class="main"><span v-if="c.step" class="tl-k">Next</span><b class="tl-v">{{ c.step || c.title }}</b></div>
-      <div class="foot">
-        <div class="who"><b v-if="c.step">{{ c.title }}</b><span v-if="c.from">{{ c.from }}</span></div>
+      <div class="top">
+        <div class="main"><span v-if="c.from" class="tl-k">{{ c.from }}</span><b class="tl-v v-fact">{{ c.title }}</b></div>
         <div v-if="left !== null" class="time" :class="{ low: left < 300 }"><span class="tl-k">Time left</span><b class="tl-v">{{ etaText(left) }}</b></div>
       </div>
-      <div v-if="c.total > 1" class="steps" aria-hidden="true"><i v-for="i in Math.min(c.total, 24)" :key="i" :class="{ on: i <= c.done }" /></div>
+      <span v-if="c.step" class="step" :title="c.step">{{ c.step }}</span>
+      <div v-if="c.total > 1 && c.total <= 24" class="steps" aria-hidden="true"><i v-for="i in c.total" :key="i" :class="{ on: i <= c.done }" /></div>
     </div>
-    <div v-else-if="c" class="mid"><p class="tl-empty">You are tracking a contract. The game sends its details once, so they show here from the next step on, or when you track it again.</p></div>
-    <NeedsOwnGame v-else text="Track a contract in your mobiGlas and its next step shows here." />
+    <div v-else-if="c" class="mid"><p class="tl-empty" title="The game sends a contract's details once: they show from the next step on">Details at the next step</p></div>
+    <NeedsOwnGame v-else text="No contract tracked" />
   </TlPanel>
 </template>
 
 <style scoped>
 .mid { height: 100%; display: grid; }
-.cw { height: 100%; display: grid; grid-template-rows: minmax(0, 1fr) auto auto; gap: 8px; }
-.main { display: flex; flex-direction: column; justify-content: center; min-height: 0; overflow: hidden; }
-.main .tl-v { font-size: clamp(15px, min(17cqh, 7.5cqw), 34px); line-height: 1.15; white-space: normal; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
-.foot { display: flex; justify-content: space-between; align-items: end; gap: 12px; }
-.who { min-width: 0; display: flex; flex-direction: column; font-size: 12.5px; color: var(--tl-dim); }
-.who b { font-weight: 600; color: var(--tl-text); }
-.who b, .who span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cw { height: 100%; display: flex; flex-direction: column; gap: 6px; overflow: hidden; }
+.top { flex: none; display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.main { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.main .tl-v { white-space: normal; overflow-wrap: anywhere; }
+.step { min-height: 0; font-size: 12.5px; color: var(--tl-text); overflow-wrap: anywhere; }
 .time { flex: none; display: flex; flex-direction: column; align-items: end; }
 .time .tl-v { font-size: 18px; }
 .time.low .tl-v { color: var(--tl-warn); }
-.steps { display: flex; gap: 3px; }
-.steps i { flex: 1; height: 5px; background: var(--tl-track); }
-.steps i.on { background: var(--tl-acc); }
-@container w (max-height: 96px) { .main .tl-v { -webkit-line-clamp: 2; } .main .tl-k { display: none; } .who span { display: none; } }
+.steps { flex: none; display: flex; gap: 3px; }
+.steps i { flex: 1; height: 7px; background: var(--tl-track); }
+.steps i.on { background: var(--tl-strong); }
+@container w (max-height: 110px) { .main .tl-k { display: none; } .step { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 1; overflow: hidden; } }
 </style>
