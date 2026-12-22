@@ -11,6 +11,7 @@ import { Sc50LogTracker } from './sc50-log-events';
 import { ownVehicle } from './telemetry/own-vehicle';
 import { medicalBedIsTheirs } from './medical-bed';
 import { nameOfItem } from './item-names';
+import { OwnKit } from './own-kit';
 import { placeLabel, shopLabel } from '../../shared/place-label';
 
 // Enhanced zone hierarchy imports
@@ -68,6 +69,7 @@ let isZoneSystemInitialized = false;
 // const killEvents: KillEvent[] = []; // Moved
 // const globalKillEvents: KillEvent[] = []; // Moved
 const recentPlayerDeaths: PlayerDeath[] = []; // Track recent player deaths for correlation (internal to parser?) - Let's keep this here for now for correlation logic within parse
+const ownKit = new OwnKit(); // what the player wore or carried this session
 const MAX_KILL_EVENTS = 100; // Keep limit definition if needed by processor logic moved here, otherwise move to processor. Let's assume processor handles limits.
 
 // === DUAL-MODE DETECTION CONFIGURATION ===
@@ -764,6 +766,7 @@ export async function parseLogContent(content: string, silentMode = false) {
         previousNotificationTitle = titleMatch?.groups?.title ? titleMatch.groups.title : null;
 
         try { // Add try-catch around line processing
+            ownKit.note(line); // before anything can skip the line
             // --- Login Detection ---
             const geidMatch = line.match(loginGeidRegex);
             if (geidMatch?.groups) {
@@ -801,6 +804,7 @@ export async function parseLogContent(content: string, silentMode = false) {
             // Consider removing handleRawModeDetection if no longer needed elsewhere.
 
             // --- Game Version Detection ---
+            if (versionPattern.test(line)) ownKit.clear(); // the command line opens a game session
             const versionMatch = line.match(versionPattern);
             if (versionMatch?.groups?.gameversion && versionMatch.groups.gameversion !== currentGameVersion) {
                 currentGameVersion = versionMatch.groups.gameversion;
@@ -1062,18 +1066,16 @@ export async function parseLogContent(content: string, silentMode = false) {
 
             // 3. Try NEW FORMAT: CSCActorCorpseUtils (NO player name - use currentUsername)
             if (!deathDetected && ENABLE_NEW_FORMAT) {
-                const corpseUtilsMatch = line.match(corpseUtilsRegex);
-                if (corpseUtilsMatch?.groups) {
-                    // Only process first item (body) to avoid duplicates
-                    if (corpseUtilsMatch.groups.item_class.includes('body_01')) {
-                        detectionMethod = 'corpse_utils_new';
-                        victimName = currentUsername; // Use current logged-in username
-                        deathTimestamp = corpseUtilsMatch.groups.timestamp;
-                        deathDetected = true;
+                // The game writes these lists for other people's bodies too: only one naming an item
+                // the player wore or carried this session is their death (own-kit.ts).
+                if (ownKit.claimsDeath(line)) {
+                    detectionMethod = 'corpse_utils_new';
+                    victimName = currentUsername; // Use current logged-in username
+                    deathTimestamp = line.slice(1, line.indexOf('>'));
+                    deathDetected = true;
 
-                        logger.info(MODULE_NAME, 'NEW FORMAT CSCActorCorpseUtils detected, resolved to:', { victim: victimName });
-                        detectionStats.corpse_utils_new++;
-                    }
+                    logger.info(MODULE_NAME, 'NEW FORMAT CSCActorCorpseUtils detected, resolved to:', { victim: victimName });
+                    detectionStats.corpse_utils_new++;
                 }
             }
 
@@ -1908,6 +1910,7 @@ export function resetParserState() {
     pendingCommodity.length = 0;
     lastFatalCollision = null;
     lastOwnLoss = null;
+    ownKit.clear();
     seenObjectiveProgress.clear();
     sc50.reset();
     missionCommsCache.clear();

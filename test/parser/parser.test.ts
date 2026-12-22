@@ -11,7 +11,7 @@ import os from 'node:os';
 import { linuxSettingsFix } from '../../electron/modules/linux-game-paths.ts';
 import { fileURLToPath } from 'node:url';
 import { parseLogContent, resetParserState, PARSER_PATTERNS, PARSER_PATTERN_META } from '../../electron/modules/log-parser.ts';
-import { emitted, clearEmitted } from './stubs/stubs';
+import { emitted, clearEmitted, deaths } from './stubs/stubs';
 import { Sc50LogTracker, prettyPlace } from '../../electron/modules/sc50-log-events.ts';
 import { healedAt, medicalBedIsTheirs, ownHealth, OwnHealth } from '../../electron/modules/medical-bed.ts';
 
@@ -671,4 +671,57 @@ test('medical bed: the hint is the player\'s only when their own health goes up;
   assert.deepEqual(b.samples().map((x) => x.health), [50]);
   b.record(OwnHealth.KEEP_MS + 20, null);
   assert.equal(b.samples().length, 1);
+});
+
+// ---- Body lists (CSCActorCorpseUtils): written for other people's bodies too. Every name and id is made up. ----
+const clock = (s: number) => new Date(Date.parse('2031-03-04T10:00:00.000Z') + s * 1000).toISOString();
+const signIn = `<${clock(0)}> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 2 - geid ${GEID} - accountId 1 - name Test_Pilot - state STATE_CURRENT [Team_GameServices][Login]`;
+const wear = (s: number, id: number, cls = 'body_01_noMagicPocket', port = 'Body_ItemPort') =>
+  `<${clock(s)}> [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[${cls}_${id}, ${cls}, ${id}] Status[persistent] Port[${port}] Elapsed[1.000000] [Team_ActorFeatures][Inventory]`;
+const bodyItem = (s: number, id: number, cls = 'body_01_noMagicPocket', port = 'Body_ItemPort') =>
+  `<${clock(s)}> [Notice] <Adding non kept item [CSCActorCorpseUtils::PopulateItemPortForItemRecoveryEntitlement]> Item '${cls}_${id} - Class(${cls}) - Context(Streamable Runtime-spawned) - Socpak()', Recorded data is: Port Name '${port}', Class GUID: '00000000-0000-4000-8000-000000000001', KeptId: '1' [Team_CoreGameplayFeatures][Unknown]`;
+const shipLost = (s: number) =>
+  `<${clock(s)}> [Notice] <Vehicle Destroyed> Vehicle 'ANVL_Arrow_7' [7] class 'ANVL_Arrow' (owner player [${GEID}], driver [0]) destroyed: reason [Combat] level [0] -> [2] flags [4066] killer 'Other_Pilot' [9] authority [0] [Team_CGP4][Vehicle]`;
+const feed = (...lines: string[]) => parse(lines.join('\n') + '\n');
+
+test('own body list, items learned from an earlier read: one death for the whole list', async () => {
+  await feed(signIn, wear(1, 9000001), wear(1, 9000002, 'test_core_01', 'Armor_Torso'));
+  await feed(bodyItem(60, 9000001), bodyItem(60.001, 9000002, 'test_core_01', 'Armor_Torso'));
+  assert.deepEqual(deaths, ['Test_Pilot']);
+});
+
+test('somebody else’s body list is not a death', async () => {
+  await feed(signIn, wear(1, 9000001));
+  await feed(bodyItem(60, 5550001), bodyItem(60.001, 5550002, 'test_core_01', 'Armor_Torso'));
+  assert.deepEqual(deaths, []);
+});
+
+test('an item the player had earlier, on somebody else’s body: not their death', async () => {
+  await feed(signIn, wear(1, 9000001), wear(1, 9000002, 'test_rifle_01', 'wep_stocked_2'));
+  await feed(shipLost(60), bodyItem(65, 5550001), bodyItem(65.001, 9000002, 'test_rifle_01', 'wep_stocked_2'));
+  assert.deepEqual(deaths, []);
+});
+
+test('somebody else’s body within 15 s of a ship loss: nothing is there to put the name on it', async () => {
+  await feed(signIn, wear(1, 9000001));
+  await feed(shipLost(60), bodyItem(65, 5550001));
+  assert.deepEqual(deaths, []);
+});
+
+test('no kit seen yet: no death from the list alone', async () => {
+  await feed(signIn, shipLost(60), bodyItem(65, 9000001));
+  assert.deepEqual(deaths, []);
+});
+
+test('after a respawn the new items count too', async () => {
+  await feed(signIn, wear(1, 9000001), bodyItem(60, 9000001));
+  await feed(wear(95, 9000101), bodyItem(300, 9000101));
+  assert.deepEqual(deaths, ['Test_Pilot', 'Test_Pilot']);
+});
+
+test('a new game session forgets the kit, also on the same game version', async () => {
+  const session = (s: number) => `<${clock(s)}>    [Cmdline  ] --system-trace-env-id='pub-sc-alpha-500-1234567'`;
+  await feed(session(0), signIn, wear(1, 9000001));
+  await feed(session(500), signIn, bodyItem(600, 9000001));
+  assert.deepEqual(deaths, []);
 });
