@@ -4,6 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { LastWornStore } from '../../electron/modules/last-worn';
+import { wornFromBackups } from '../../electron/modules/worn-backups';
 import type { LiveKit } from '../../electron/modules/kit-store';
 import { kitFromGear, liveGear } from '../../shared/telemetry/live-gear';
 import { injuryRows, wornLabel } from '../../src/telemetry/widgets/gear-format';
@@ -30,32 +31,94 @@ test('what makes no sense in their gear is left out', () => {
   assert.deepEqual([some.helmetAt, some.handFrom, Object.keys(some.injuries)], ['head', null, ['torso']]);
 });
 
-test('the gear last worn: kept for one account, gone when it changes', () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'worn-'));
-  let now = 1000;
-  const store = new LastWornStore(path.join(dir, 'last-worn.json'), () => now);
-  assert.equal(store.get('a'), null);
-  store.save('a', KIT, 500);
-  assert.equal(store.get('a')!.at, 500);
-  assert.equal(store.get('a')!.kit.slots.core!.cls, 'core_a');
-  assert.deepEqual(store.get('a')!.kit.injuries, {}, 'how you were then says nothing about now');
-  assert.equal(store.get('b'), null);
+const store = () => {
+  const file = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'worn-')), 'last-worn.json');
+  const clock = { now: 1000 };
+  return { file, clock, worn: new LastWornStore(file, () => clock.now) };
+};
+
+test('the gear last worn is kept, without how you were then', () => {
+  const { worn } = store();
+  assert.equal(worn.get('a'), null);
+  worn.save('a', KIT, 500);
+  assert.equal(worn.get('a')!.at, 500);
+  assert.equal(worn.get('a')!.kit.slots.core!.cls, 'core_a');
+  assert.deepEqual(worn.get('a')!.kit.injuries, {});
   // a new session that has not named anything yet keeps what there was
-  store.save('a', { ...KIT, slots: {} }, 600);
-  assert.equal(store.get('a')!.at, 500);
-  now = 2000;
-  store.clear();
-  assert.equal(store.get('a'), null);
-  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'last-worn.json'), 'utf8'), /core_a/);
-  // the log on this PC is still the old account's: not kept for the next one
-  store.save('b', KIT, 1500);
-  assert.equal(store.get('b'), null);
-  store.save('b', KIT, 2500);
-  assert.equal(store.get('b')!.at, 2500);
+  worn.save('a', { ...KIT, slots: {} }, 600);
+  assert.equal(worn.get('a')!.at, 500);
+});
+
+test('signed out, or started without a network, it is not shown and not lost', () => {
+  const { worn } = store();
+  worn.save('a', KIT, 500);
+  assert.equal(worn.get(null), null);
+  worn.save(null, { ...KIT, slots: { core: item('core_of_nobody') } }, 800);
+  assert.equal(worn.get('a')!.kit.slots.core!.cls, 'core_a');
+});
+
+test('a different account empties it, and the log from before it is not theirs', () => {
+  const { worn, clock, file } = store();
+  worn.save('a', KIT, 500);
+  clock.now = 2000;
+  assert.equal(worn.get('b'), null);
+  assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /core_a/);
+  worn.save('b', KIT, 1500);
+  assert.equal(worn.get('b'), null);
+  worn.save('b', KIT, 2500);
+  assert.equal(worn.get('b')!.at, 2500);
+  assert.equal(worn.get('a'), null);
+});
+
+test('never signed in: it is yours, and goes to the account you sign in with', () => {
+  const { worn } = store();
+  worn.save(null, KIT, 500);
+  assert.equal(worn.get(null)!.at, 500);
+  assert.equal(worn.get('a')!.at, 500);
+  assert.equal(worn.get(null), null);
 });
 
 test('the label says the day only when it was not today', () => {
   const now = new Date(2026, 11, 22, 20, 0).getTime();
   assert.equal(wornLabel(new Date(2026, 11, 22, 19, 41).getTime(), now), 'Last worn 19:41');
   assert.equal(wornLabel(new Date(2026, 11, 21, 9, 5).getTime(), now), 'Last worn Dec 21, 09:05');
+});
+
+// invented logs
+const at = '<2026-01-01T10:00:00.000Z>';
+const attach = (cls: string, port: string, n: number) => `${at} [Notice] <AttachmentReceived> Player[Test_Pilot] Attachment[${cls}_60000000000${n}, ${cls}, 60000000000${n}] Status[persistent] Port[${port}] Elapsed[1.0]`;
+const session = (player: string, ...gear: Array<[string, string]>) =>
+  [`${at} [Notice] <AccountLoginCharacterStatus_Character> Character: geid 100000000001 - accountId 1 - name ${player} - state STATE_CURRENT`,
+    `${at} Loading GameModeRecord='SC_Default' with EGameModeId='SC_Default'`, ...gear.map(([c, p], i) => attach(c, p, i + 1)),
+    `${at} Loading GameModeRecord='SC_Frontend' with EGameModeId='SC_Frontend'`].join('\r\n') + '\r\n';
+
+test('gear from the older logs: the newest that names more than an undersuit, of this player only', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'logs-'));
+  const dir = path.join(root, 'logbackups');
+  fs.mkdirSync(dir);
+  const write = (name: string, text: string, day: number) => {
+    fs.writeFileSync(path.join(dir, name), text);
+    fs.utimesSync(path.join(dir, name), new Date(2026, 0, day), new Date(2026, 0, day));
+  };
+  const live = path.join(root, 'Game.log');
+  assert.equal(await wornFromBackups(path.join(root, 'none', 'Game.log'), null, String), null);
+  write('Game Build(1) 01.log', session('Test_Pilot', ['old_core', 'Armor_Torso']), 1);
+  write('Game Build(1) 02.log', session('Test_Pilot', ['new_core', 'Armor_Torso'], ['new_rifle', 'wep_stocked_2']), 2);
+  write('Game Build(1) 03.log', session('Test_Pilot', ['some_undersuit', 'Armor_Undersuit']), 3);
+  write('Game Build(1) 04.log', session('Somebody_Else', ['their_core', 'Armor_Torso']), 4);
+  write('PSOCacheGen Build(1).log', session('Test_Pilot', ['not_core', 'Armor_Torso']), 5);
+  const found = (await wornFromBackups(live, 'test_pilot', (c) => c.toUpperCase()))!;
+  assert.equal(found.at, new Date(2026, 0, 2).getTime());
+  assert.equal(found.kit.slots.core!.name, 'NEW_CORE');
+  assert.equal(found.kit.slots.primary1!.cls, 'new_rifle');
+  assert.equal(await wornFromBackups(live, 'Nobody_Here', String), null);
+  assert.equal((await wornFromBackups(live, null, String))!.kit.slots.core!.cls, 'their_core');
+});
+
+test('a log that names this player counts though it is older than the account change', () => {
+  const { worn, clock } = store();
+  worn.save('a', KIT, 500);
+  clock.now = 2000;
+  worn.save('b', KIT, 100, true);
+  assert.equal(worn.get('b')!.at, 100);
 });

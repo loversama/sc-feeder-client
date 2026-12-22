@@ -1,0 +1,78 @@
+/**
+ * Still pictures of other players in their gear, for cards. One renderer for all of them, one picture per set of
+ * gear, injuries, body and colours, drawn one after the other; the graphics context is given back shortly after
+ * the last one, so a page full of people holds no 3D view at all.
+ */
+import { kitFromGear } from '../../../shared/telemetry/live-gear';
+import type { GearBody } from '../../../shared/telemetry/gear-set';
+import type { Figure } from './figure.js';
+import type { GearSource } from './weapon-shot';
+
+/** Twice the size a card shows. */
+const SIZE = { width: 240, height: 400 };
+const ARMOUR = ['helmet', 'core', 'arms', 'legs', 'undersuit'] as const;
+const KEPT = 120;
+
+const kept = new Map<string, Promise<string | null>>();
+let drawer: Figure | null = null;
+let failed = false;
+let idle = 0;
+let queue: Promise<unknown> = Promise.resolve();
+
+async function draw(gear: unknown, from: GearSource, body: GearBody, real: boolean): Promise<string | null> {
+  const kit = kitFromGear(gear, () => '');
+  if (!kit) return null;
+  const classes = Object.values(kit.slots).flatMap((item) => (item?.cls ? [item.cls] : []));
+  const set = await from.set(classes);
+  // never a stand-in suit for somebody: without a model of anything they wear there is no picture
+  const worn = ARMOUR.some((slot) => !!set.items[kit.slots[slot]?.cls?.toLowerCase() ?? '']);
+  if (!worn || !set.bodies[body]) return null;
+  const code = await import('./figure.js');
+  clearTimeout(idle);
+  drawer ??= new code.Figure(document.createElement('canvas'), set, {
+    read: async (name, again) => {
+      const data = await from.file(name, again);
+      if (!data) failed = true;
+      return data;
+    },
+    ratio: 1,
+    live: false,
+  });
+  try {
+    failed = false;
+    drawer.man = set;
+    drawer.look(real);
+    drawer.injuries(code.fromInjuries(kit.injuries));
+    const { list, pose } = code.outfit(code.fromKit(kit), set, (cls) => !!set.items[cls.toLowerCase()] && cls.toLowerCase());
+    await drawer.show(list, body, pose);
+    const shot = await drawer.picture(SIZE.width, SIZE.height, 1.05, 'image/webp', 0.9);
+    drawer.trim(60);
+    // a file that could not be had leaves a hole in them: not shown, and asked again the next time
+    if (failed || !shot) return null;
+    return await new Promise<string>((done, fail) => {
+      const reader = new FileReader();
+      reader.onload = () => done(reader.result as string);
+      reader.onerror = () => fail(reader.error);
+      reader.readAsDataURL(shot);
+    });
+  } finally {
+    idle = window.setTimeout(() => {
+      drawer?.dispose();
+      drawer = null;
+    }, 5000);
+  }
+}
+
+/** A picture as a data address, or null when there is nothing true to show. */
+export function stillOf(gear: unknown, from: GearSource, body: GearBody, real: boolean): Promise<string | null> {
+  const key = JSON.stringify([gear, body, real]);
+  let still = kept.get(key);
+  if (!still) {
+    still = queue.then(() => draw(gear, from, body, real)).catch((err) => (console.warn('[figure] no still picture', err), null));
+    queue = still;
+    kept.set(key, still);
+    if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
+    void still.then((s) => s || kept.delete(key));
+  }
+  return still;
+}

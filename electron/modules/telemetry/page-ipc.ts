@@ -8,7 +8,7 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
-import { getFreshAccessToken, getAuthStatus } from '../auth-manager';
+import { getFreshAccessToken, getAuthStatus, getLoggedInUser } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { getTelemetrySettings } from '../config-manager';
@@ -29,6 +29,8 @@ import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
 import type { KillEvent } from '../../../shared/types';
 import { createPageApi } from './page-api';
 import { LastWornStore } from '../last-worn';
+import { wornFromBackups } from '../worn-backups';
+import { nameOfItem } from '../item-names';
 import { createGearModels, localGearModels, type GearModels } from '../gear-models';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
@@ -57,7 +59,7 @@ let cams: BodycamWall | null = null;
 /** The ship you left, live while a friend is in it (only while a page shows the ship). */
 let lastShipLive: LastShipLive | null = null;
 let gear: GearModels | null = null;
-let forgetWorn = () => {};
+let accountChanged = () => {};
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
 const wired = new Set<number>();
@@ -334,7 +336,7 @@ export function registerTelemetryPageIpc(): void {
     cams?.reset();
     wall?.reset();
     renewFrontend(getAuthStatus().isAuthenticated);
-    forgetWorn();
+    accountChanged();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
@@ -346,11 +348,32 @@ export function registerTelemetryPageIpc(): void {
   const keepWorn = () => lastWorn().save(getAuthStatus().userId, kitStore.kit, kitStore.seenAt);
   // the time of the last look counts too, not only the last change of gear
   setInterval(keepWorn, 60_000).unref?.();
-  forgetWorn = () => {
-    lastWorn().clear();
+  // another account or none: the store sees to the file, the page asks again
+  accountChanged = () => {
+    lastWorn().get(getAuthStatus().userId);
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kitStore.kit);
   };
-  handle('telemetry-page:last-worn', () => (keepWorn(), lastWorn().get(getAuthStatus().userId)));
+  /** Accounts whose older logs were read this run. */
+  const searched = new Map<string | null, Promise<void>>();
+  const searchBackups = async () => {
+    const { userId } = getAuthStatus();
+    // signed in without a game name there is nothing to tell whose a log is
+    const who = userId ? getLoggedInUser()?.rsiHandle : null;
+    if (!kitStore.logPath || (userId && !who)) return;
+    let search = searched.get(userId);
+    if (!search) {
+      search = wornFromBackups(kitStore.logPath, who ?? null, nameOfItem).then((found) => {
+        if (found && getAuthStatus().userId === userId) lastWorn().save(userId, found.kit, found.at, !!who);
+      });
+      searched.set(userId, search);
+    }
+    await search;
+  };
+  handle('telemetry-page:last-worn', async () => {
+    keepWorn();
+    if (!lastWorn().get(getAuthStatus().userId)) await searchBackups().catch((err) => logger.warn(MODULE_NAME, `Older logs not read: ${(err as Error).message}`));
+    return lastWorn().get(getAuthStatus().userId);
+  });
   kitStore.onChange((kit) => {
     keepWorn();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kit);

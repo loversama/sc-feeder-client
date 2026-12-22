@@ -19,6 +19,8 @@ watch(
   },
   { immediate: true },
 );
+/** The row pointed at or focused: its weapon turns. */
+const over = ref('');
 const pageOf = (cls?: string) => (cls ? pages.value[cls] : undefined);
 function open(cls?: string): void {
   const page = pageOf(cls);
@@ -27,33 +29,37 @@ function open(cls?: string): void {
 </script>
 
 <template>
-  <TlPanel title="Gear" :tag="wornAt ? wornLabel(wornAt, now) : ''">
+  <TlPanel title="Gear" :tag="hurt.length ? `${hurt.length} ${hurt.length > 1 ? 'injuries' : 'injury'}` : wornAt ? wornLabel(wornAt, now) : ''" :tone="hurt.length ? 'warn' : 'acc'">
     <div class="gw">
       <dl>
         <div
           v-for="r in rows"
           :key="r.slot"
-          :class="[r.state, { link: pageOf(r.cls) }]"
+          :class="[r.state, { link: pageOf(r.cls), arm: r.cls && PICTURED.has(r.slot), long: r.slot === 'primary1' || r.slot === 'primary2' }]"
           :role="pageOf(r.cls) ? 'link' : undefined"
-          :tabindex="pageOf(r.cls) ? 0 : undefined"
+          :tabindex="pageOf(r.cls) || (r.cls && PICTURED.has(r.slot)) ? 0 : undefined"
           :title="pageOf(r.cls) ? `${r.name}: open its page` : r.name"
           @click="open(r.cls)"
           @keydown.enter.prevent="open(r.cls)"
           @keydown.space.prevent="open(r.cls)"
+          @pointerenter="over = r.slot"
+          @pointerleave="over = ''"
+          @focus="over = r.slot"
+          @blur="over = ''"
         >
           <dt class="tl-k">{{ r.label }}</dt>
-          <dd>
-            <span>{{ r.name }}</span><small v-if="r.note">{{ r.note }}</small>
-            <span v-if="r.cls && PICTURED.has(r.slot)" class="pic"><WeaponShot :cls="r.cls" /></span>
-          </dd>
+          <dd><span>{{ r.name }}</span></dd>
+          <span v-if="r.cls && PICTURED.has(r.slot)" class="pic"><WeaponShot :cls="r.cls" :turning="over === r.slot" /></span>
+          <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}</em>
         </div>
       </dl>
       <template v-if="hurt.length">
-        <h4 class="tl-k">Injuries</h4>
+        <h4 class="tl-sub">Injuries</h4>
         <dl>
           <div v-for="i in hurt" :key="i.part" :style="{ '--tier': TIER_COLOURS[i.tier] }">
             <dt class="tl-k tier" :title="TIER_NOTE">Tier {{ i.tier }}</dt>
-            <dd><span>{{ i.name }}</span><small v-if="i.when">{{ i.when }}</small></dd>
+            <dd><span>{{ i.name }}</span></dd>
+            <small v-if="i.when">{{ i.when }}</small>
           </div>
         </dl>
       </template>
@@ -62,20 +68,29 @@ function open(cls?: string): void {
 </template>
 
 <style scoped>
-.gw { height: 100%; overflow: hidden auto; }
+.gw { container: g / inline-size; height: 100%; overflow: hidden auto; }
 dl { margin: 0; }
-dl > div { display: grid; grid-template-columns: 86px minmax(0, 1fr); align-items: baseline; gap: 8px; padding: 6px 0; border-bottom: 1px solid var(--tl-line-soft); }
-dt, dd { margin: 0; }
+dl > div { display: grid; grid-template-columns: 86px minmax(0, 1fr) auto; grid-template-areas: 'k n w'; align-items: center; column-gap: 8px; min-height: 25px; border-bottom: 1px solid var(--tl-line-soft); }
+dt { grid-area: k; margin: 0; }
+dd { grid-area: n; margin: 0; min-width: 0; font-size: 12.5px; font-weight: 600; color: var(--tl-strong); overflow-wrap: anywhere; }
+em { grid-area: w; }
+small { grid-area: w; font-size: 11.5px; color: var(--tl-faint); white-space: nowrap; }
+/* a weapon or tool: its model at the right, beside the name */
+dl > div.arm { grid-template-columns: 86px minmax(0, 1fr) 80px auto; grid-template-areas: 'k n p w'; min-height: 48px; }
+dl > div.arm.long { grid-template-columns: 86px minmax(0, 1fr) 150px auto; min-height: 60px; }
+.pic { grid-area: p; height: 44px; min-width: 0; }
+.long .pic { height: 56px; }
 .link { cursor: pointer; }
 .link:hover, .link:focus-visible { background: color-mix(in srgb, var(--tl-acc) 16%, transparent); }
-.link:focus-visible { outline: 2px solid var(--tl-acc); outline-offset: -2px; }
-.link dd span:first-child::after { content: '›'; margin-left: 6px; color: var(--tl-acc); }
-.pic { flex-basis: 100%; }
+[tabindex]:focus-visible { outline: 2px solid var(--tl-acc); outline-offset: -2px; }
+.link dd span::after { content: '›'; margin-left: 6px; color: var(--tl-acc); }
 @media (pointer: coarse) { .link { min-height: 44px; } }
-dd { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; min-width: 0; font-size: 13px; font-weight: 600; color: var(--tl-strong); }
-dd span { min-width: 0; overflow-wrap: anywhere; }
-dd small { font-size: 11.5px; font-weight: 500; color: var(--tl-dim); }
-.empty dd, .unknown dd, .lost dd { color: var(--tl-dim); font-weight: 500; }
+.empty dd, .unknown dd, .lost dd { color: var(--tl-faint); font-weight: 400; }
 .tier { color: var(--tier); }
-h4 { margin: 16px 0 2px; color: var(--tl-strong); }
+h4 { margin: 12px 0 2px; }
+/* a narrow panel: the model under the name */
+@container g (max-width: 339px) {
+  dl > div.arm, dl > div.arm.long { grid-template-columns: 86px minmax(0, 1fr) auto; grid-template-areas: 'k n w' 'p p p'; padding: 4px 0; }
+  .pic, .long .pic { width: 150px; justify-self: end; }
+}
 </style>
