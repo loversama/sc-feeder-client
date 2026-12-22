@@ -150,6 +150,8 @@ const roster = new TelemetryRoster({
 let onRoster: (r: any) => void = () => {};
 (window as any).__camCalls = [] as string[];
 
+// after changing window.__vitals: send the page a frame now
+(window as any).__push = () => onFrame(withVitals(structuredClone(feed.snapshot())));
 window.voidlogTelemetry = {
   cams: (v: boolean) => {
     (window as any).__camCalls.push(`cams:${v}`);
