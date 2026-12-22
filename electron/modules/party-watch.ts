@@ -10,11 +10,11 @@ import { getAuthStatus } from './auth-manager';
 import { getServerLink } from './server-connection';
 import { getSharing, seePartyNotice, setSharing } from './sharing';
 import { createSettingsWindow, getMainWindow, getSettingsWindow } from './window-manager';
-import { isGameParty, PARTY_DECLINE } from '../../shared/party-default';
+import { isGameParty, partyLine, PARTY_DECLINE, type PartyLine } from '../../shared/party-default';
 
 const MODULE_NAME = 'PartyWatch';
 
-let due = false;
+let due: PartyLine | null = null;
 let started = false;
 let onChange: () => void = () => {};
 
@@ -23,19 +23,20 @@ function setParty(next: boolean): void {
   setInGameParty(next);
   onChange();
   if (next) void offerNotice();
-  else offer(false);
+  else offer(null);
 }
 
-function offer(on: boolean): void {
-  due = on;
+function offer(line: PartyLine | null): void {
+  due = line;
   const w = getMainWindow();
-  if (w && !w.isDestroyed()) w.webContents.send('party-notice', on);
+  if (w && !w.isDestroyed()) w.webContents.send('party-notice', line);
 }
 
-/** A server from before the notice has no `partyNoticeDue`: nothing is shown and nothing changes. */
+/** A server from before the notice has neither flag: nothing is shown and nothing changes. */
 async function offerNotice(): Promise<void> {
   const r = await getSharing();
-  if (isInGameParty() && r.ok && r.sharing.partyNoticeDue === true) offer(true);
+  const line = isInGameParty() && r.ok ? partyLine(r.sharing) : null;
+  if (line) offer(line);
 }
 
 function check(): void {
@@ -76,7 +77,7 @@ export function initPartyWatch(changed: () => void): void {
   /** The line is on screen: from now the server's party default applies. Safe to repeat. */
   ipcMain.handle('party-notice:shown', async (e) => {
     if (!fromMainWindow(e) || !due) return false;
-    const r = await seePartyNotice();
+    const r = await seePartyNotice(due !== 'old');
     if (!r.ok) logger.warn(MODULE_NAME, `The party line was shown but the server was not told (${r.reason})`);
     return r.ok;
   });
@@ -85,12 +86,12 @@ export function initPartyWatch(changed: () => void): void {
     if (!fromMainWindow(e)) return null;
     const r = await setSharing(PARTY_DECLINE);
     if (!r.ok) return null;
-    due = false;
+    due = null;
     return true;
   });
   ipcMain.handle('party-notice:close', (e, open: unknown) => {
     if (!fromMainWindow(e)) return false;
-    due = false;
+    due = null;
     if (open === true) openSharing();
     return true;
   });

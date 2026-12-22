@@ -4,10 +4,10 @@
  * starts sharing with the party only after it hears that this line was seen.
  */
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
-import { PARTY_DECLINED_TEXT, PARTY_NOTICE_TEXT, PARTY_NOTICE_WHERE, seenClock } from '../../shared/party-default';
+import { PARTY_DECLINED_TEXT, PARTY_LINE_TEXT, PARTY_NOTICE_WHERE, seenClock, type PartyLine } from '../../shared/party-default';
 
 const ipc = (window as any).ipcRenderer;
-const show = ref(false);
+const show = ref<PartyLine | null>(null);
 /** After "Don't share": what is off now. */
 const done = ref('');
 const failed = ref(false);
@@ -26,23 +26,24 @@ async function tell() {
 /** Counts only while the window can be seen. */
 function count() {
   clearTimeout(timer);
-  const visible = show.value && document.visibilityState === 'visible';
+  const visible = !!show.value && document.visibilityState === 'visible';
   clock.set(visible);
   if (visible && !told && !declined) timer = setTimeout(tell, clock.left());
 }
-async function offer(on: boolean) {
+async function offer(line: PartyLine | null) {
   // Once it counted or was answered, it stays until the player closes it.
-  if (!on && (told || declined)) return;
-  show.value = on;
+  if (!line && (told || declined)) return;
+  show.value = line;
   await nextTick();
   count();
 }
-const onOffer = (_e: unknown, on: boolean) => void offer(on === true);
+const asLine = (x: unknown): PartyLine | null => (typeof x === 'string' && x in PARTY_LINE_TEXT ? (x as PartyLine) : null);
+const onOffer = (_e: unknown, line: unknown) => void offer(asLine(line));
 
 onMounted(async () => {
   ipc?.on('party-notice', onOffer);
   document.addEventListener('visibilitychange', count);
-  void offer((await ipc?.invoke('party-notice:get').catch(() => false)) === true);
+  void offer(asLine(await ipc?.invoke('party-notice:get').catch(() => null)));
 });
 onUnmounted(() => {
   ipc?.off?.('party-notice', onOffer);
@@ -52,7 +53,7 @@ onUnmounted(() => {
 
 async function close(openSharing: boolean) {
   await tell();
-  show.value = false;
+  show.value = null;
   clock.set(false);
   await ipc?.invoke('party-notice:close', openSharing).catch(() => false);
 }
@@ -75,7 +76,7 @@ async function decline() {
 <template>
   <div v-if="show" class="pn" role="region" aria-label="Party sharing" data-test="party-notice">
     <p role="status">
-      {{ done || PARTY_NOTICE_TEXT }} {{ PARTY_NOTICE_WHERE }}
+      {{ done || PARTY_LINE_TEXT[show] }} {{ PARTY_NOTICE_WHERE }}
       <span v-if="failed" class="failed">Not saved. Try again.</span>
     </p>
     <div class="acts">

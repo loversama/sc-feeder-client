@@ -6,19 +6,10 @@ import { computed, nextTick, onMounted, ref, watch } from 'vue';
 const props = defineProps<{ highlight?: string }>();
 import { ElMessage } from 'element-plus';
 import SettingsCard from './settings/SettingsCard.vue';
+import { shareColumns, sharePatch, type ShareKind as Kind, type ShareSide as Side } from '../../shared/sharing-grid';
 
-type Kind = 'telemetry' | 'location' | 'contracts' | 'status' | 'spending';
-type Side = { orgs: string[]; party: boolean };
-type Sharing = Record<Kind, Side> & { gameParty?: boolean; availableOrgs: string[]; telemetry: Side & { all: boolean; everyOrg?: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean } };
+type Sharing = Record<Exclude<Kind, 'gear'>, Side> & { gear?: Side; gameParty?: boolean; availableOrgs: string[]; telemetry: Side & { all: boolean; everyOrg?: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean } };
 
-const COLUMNS: Array<{ id: Kind | 'bodycam'; label: string; hint: string }> = [
-  { id: 'telemetry', label: 'Live telemetry', hint: 'Health, ship and flight data' },
-  { id: 'bodycam', label: 'Body-cam', hint: 'Pictures of your game window' },
-  { id: 'location', label: 'Location and travel', hint: 'Where you are and your trips, on the star map' },
-  { id: 'contracts', label: 'Contracts', hint: 'Objectives and rewards' },
-  { id: 'status', label: 'Ships and health', hint: 'Deliveries, med beds, rescue calls' },
-  { id: 'spending', label: 'Spending', hint: 'What you buy and where' },
-];
 const REASONS: Record<string, string> = {
   'signed-out': 'Sign in to choose what you share.',
   unsupported: 'The server does not support this page yet. Live telemetry and body-cam are under Telemetry & Overlay.',
@@ -31,6 +22,7 @@ const sharing = ref<Sharing | null>(null);
 const cam = ref<{ enabled: boolean; orgs: string[]; party?: boolean }>({ enabled: false, orgs: [] });
 const sendsTelemetry = ref(true);
 const problem = ref('');
+const columns = computed(() => shareColumns(sharing.value));
 const busy = ref(false);
 
 async function load() {
@@ -51,7 +43,7 @@ const rows = computed(() => [...(sharing.value?.availableOrgs ?? []).map((tag) =
 const isOn = (kind: Kind | 'bodycam', who: string): boolean => {
   if (!sharing.value) return false;
   if (kind === 'bodycam') return cam.value.enabled && (who === PARTY ? cam.value.party === true : cam.value.orgs.includes(who));
-  return who === PARTY ? sharing.value[kind].party : sharing.value[kind].orgs.includes(who);
+  return who === PARTY ? sharing.value[kind]?.party === true : !!sharing.value[kind]?.orgs.includes(who);
 };
 
 async function toggle(kind: Kind | 'bodycam', who: string, on: boolean) {
@@ -68,9 +60,7 @@ async function toggle(kind: Kind | 'bodycam', who: string, on: boolean) {
       const r = await api.invoke('bodycam:set-settings', { orgs, enabled: orgs.length > 0 || party, ...partyPatch });
       cam.value = { enabled: r.settings.enabled, orgs: r.settings.orgs, party: r.settings.party };
     } else {
-      const { orgs, party } = sharing.value[kind];
-      // A party box names no orgs: sending the list would end "every org, also ones joined later".
-      const r = await api.setSharing({ [kind]: who === PARTY ? { party: on } : { orgs: flip(orgs), party } });
+      const r = await api.setSharing(sharePatch(kind, sharing.value[kind]!, who === PARTY ? { party: true } : { org: who }, on));
       if (!r.ok) throw new Error(r.reason);
       sharing.value = r.sharing;
     }
@@ -96,7 +86,7 @@ async function setGameParty(on: boolean) {
   }
 }
 
-const sharesAnything = computed(() => rows.value.some((r) => COLUMNS.some((c) => isOn(c.id, r.id))));
+const sharesAnything = computed(() => rows.value.some((r) => columns.value.some((c) => isOn(c.id, r.id))));
 async function stopAll() {
   busy.value = true;
   try {
@@ -122,12 +112,12 @@ async function stopAll() {
       <div class="scroll">
         <table>
           <thead>
-            <tr><th scope="col" class="who">Shared with</th><th v-for="c in COLUMNS" :key="c.id" scope="col" :class="{ hl: props.highlight === c.id }" :data-col="c.id"><span class="name">{{ c.label }}</span><span class="hint">{{ c.hint }}</span></th></tr>
+            <tr><th scope="col" class="who">Shared with</th><th v-for="c in columns" :key="c.id" scope="col" :class="{ hl: props.highlight === c.id }" :data-col="c.id"><span class="name">{{ c.label }}</span><span v-if="c.hint" class="hint">{{ c.hint }}</span></th></tr>
           </thead>
           <tbody>
             <tr v-for="r in rows" :key="r.id">
               <th scope="row" class="who">{{ r.label }}</th>
-              <td v-for="c in COLUMNS" :key="c.id" :class="{ hl: props.highlight === c.id }">
+              <td v-for="c in columns" :key="c.id" :class="{ hl: props.highlight === c.id }">
                 <span v-if="c.id === 'bodycam' && (!sharing.bodycam.enabled || (r.id === PARTY && sharing.bodycam.party === undefined))" class="none" title="Not available">–</span>
                 <el-checkbox v-else :model-value="isOn(c.id, r.id)" :disabled="busy" :aria-label="`Share ${c.label} with ${r.label}`" @change="(on: any) => toggle(c.id, r.id, !!on)" />
               </td>
@@ -157,10 +147,10 @@ async function stopAll() {
 /* The grid in the map's look: uppercase column labels, plain rows that rise under the pointer.
    It scrolls sideways in a narrow window; the "Shared with" column stays put. */
 .scroll { overflow-x: auto; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
-table { width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13.5px; }
+table { width: 100%; min-width: 720px; border-collapse: collapse; font-size: 13.5px; }
 th, td { padding: 10px 8px; text-align: center; vertical-align: top; }
 td, tbody th { vertical-align: middle; }
-thead th { width: 14%; padding-top: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: #131317; }
+thead th { width: 12.5%; padding-top: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: #131317; }
 thead .name { font-size: 10.5px; font-weight: 700; line-height: 1.3; letter-spacing: 0.14em; text-transform: uppercase; color: #a1a1ae; }
 thead th.who { font-size: 10.5px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: #6c6c7a; }
 .who { position: sticky; left: 0; z-index: 1; text-align: left; padding-left: 14px; white-space: nowrap; color: #ececf1; font-weight: 500; background: #0f0f13; box-shadow: 1px 0 0 rgba(255, 255, 255, 0.1); }

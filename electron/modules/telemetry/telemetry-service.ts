@@ -16,6 +16,7 @@ import { ownVehicle } from './own-vehicle';
 import { shipChannel } from './ship-channel';
 import { gaugePct } from '../../../shared/telemetry/live-model';
 import { ownHealth } from '../medical-bed';
+import type { LiveGear } from '../../../shared/telemetry/live-gear';
 
 export type TelemetryStatus =
   | 'disabled'
@@ -40,7 +41,7 @@ export type TelemetryLogHints = {
 export type TelemetryUploadPayload =
   /** vehicleEntityId: the Game.log id of the vehicle the player is in, only when proven (own-vehicle.ts). */
   /** vehicleChannel: the voice channel of the ship the player sits in, '' = none (ship-channel.ts). Beside the snapshot, never in it. */
-  | { kind: 'snapshot'; snapshot: Obj; capturedAt: string; fps: number; vehicleEntityId?: string; vehicleChannel?: string }
+  | { kind: 'snapshot'; snapshot: Obj; capturedAt: string; fps: number; vehicleEntityId?: string; vehicleChannel?: string; gear?: LiveGear }
   | { kind: 'events'; events: TelemetryEvent[] }
   /** The player's place and quantum trip for the star map: only what MapFrame holds, never contract, CrimeStat or mode. */
   | { kind: 'map'; place: MapFrame['place']; quantum: MapFrame['quantum'] };
@@ -58,6 +59,8 @@ export type TelemetryServiceOptions = {
   shareMap?: () => boolean;
   isSharingEnabled?: () => boolean;
   includeBalance?: () => boolean;
+  /** Worn and held items and injuries from Game.log, beside each snapshot. The server decides who sees them. */
+  gear?: () => LiveGear | undefined;
   /** Client id for event ids (`tm_<clientId>_<type>_<ms>`). */
   clientId?: () => string;
   log?: (level: 'info' | 'warn' | 'debug', msg: string) => void;
@@ -136,6 +139,7 @@ export class TelemetryService extends EventEmitter {
       passphrase: opts.passphrase,
       isSharingEnabled: opts.isSharingEnabled ?? (() => false),
       includeBalance: opts.includeBalance ?? (() => false),
+      gear: opts.gear ?? (() => undefined),
       paymentExplained: opts.paymentExplained ?? (() => false),
       shareMap: opts.shareMap ?? (() => false),
       log: opts.log ?? (() => {}),
@@ -488,15 +492,17 @@ export class TelemetryService extends EventEmitter {
     const seat = obj(this.state.section('actor', now)?.state).seat_name;
     const vehicleEntityId = ownVehicle.id(this.#vehicleClass(now), seat);
     const vehicleChannel = shipChannel.channel(obj(this.state.section('vehicle', now)?.state).name, seat);
-    // a vehicle id or a channel that appears or goes away is a change too
-    const json = JSON.stringify(this.#withoutJitter(snapshot, now)) + (vehicleEntityId ?? '') + (vehicleChannel ?? '');
+    // the server takes each snapshot as all of it, so every one carries the gear
+    const gear = this.#opts.gear?.();
+    // a vehicle id, a channel or gear that appears, changes or goes away is a change too
+    const json = JSON.stringify(this.#withoutJitter(snapshot, now)) + (vehicleEntityId ?? '') + (vehicleChannel ?? '') + (gear ? JSON.stringify(gear) : '');
     const changed = json !== this.#lastSnapshotJson;
     if (!changed && now - this.#lastSnapshotSentAt < this.#opts.heartbeatMs) return;
     if (json.length > MAX_SNAPSHOT_BYTES) {
       this.#opts.log('warn', `Telemetry snapshot too large (${json.length} B), skipped`);
       return;
     }
-    const ok = this.#opts.upload({ kind: 'snapshot', snapshot, capturedAt: new Date(now).toISOString(), fps: Math.round(this.state.fps() * 10) / 10, ...(vehicleEntityId ? { vehicleEntityId } : {}), ...(vehicleChannel !== undefined ? { vehicleChannel } : {}) });
+    const ok = this.#opts.upload({ kind: 'snapshot', snapshot, capturedAt: new Date(now).toISOString(), fps: Math.round(this.state.fps() * 10) / 10, ...(vehicleEntityId ? { vehicleEntityId } : {}), ...(vehicleChannel !== undefined ? { vehicleChannel } : {}), ...(gear ? { gear } : {}) });
     if (ok) {
       this.#lastSnapshotJson = json;
       this.#lastSnapshotSentAt = now;
