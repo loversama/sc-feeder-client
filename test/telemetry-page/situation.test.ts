@@ -102,6 +102,16 @@ test('what the game does not send is unknown; a light it leaves out of a live sh
   assert.equal(buildShip({ class_name: 'RSI_Galaxy' }, undefined).lights, null);
 });
 
+test('shields: a quantum jump takes them down, that reads off and not shot down', () => {
+  const gone = { mode: 'NAVIGATION', level: 0, faces: [0, 0, 0, 0] };
+  const jump = play([[0, {}], [5, gone, 'travelling'], [20, gone, 'arrived'], [26, { level: 0.3 }]]);
+  assert.deepEqual([4, 5, 19, 22, 26].map((t) => jump.at(t).shields), ['up', 'off', 'off', 'off', 'up']);
+  assert.ok(jump.seen.every((x) => !x.st.problems.length));
+  const levels = shieldLevels(ship(gone), jump.at(10));
+  assert.deepEqual([levels.total!.text, ...levels.sides.map((x) => x.text)], ['Off', 'Off', 'Off', 'Off', 'Off']);
+  assert.ok(!levels.total!.down && levels.sides.every((x) => !x.down));
+});
+
 test('shields: switched off is not shot down', () => {
   const off = { shield_generators: false };
   const nav = play([[0, {}], [5, { mode: 'NAVIGATION', power: off, level: 0.5 }], [8, { mode: 'NAVIGATION', power: off, level: 0, faces: [0, 0, 0, 0] }], [12, { level: 0, faces: [0, 0, 0, 0] }], [14, { level: 0.2 }], [15, {}]]);
