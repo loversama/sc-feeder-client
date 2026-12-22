@@ -218,6 +218,12 @@ export function startScene(name: string, o: { play?: number } = {}) {
       const { frame: f, local: l } = loop[i % loop.length];
       const ins = f.vehicle.state.flight.instruments;
       n++;
+      // the panel tests set the gear: low over the ground in SCM, no jump
+      const gear = (globalThis as { __gear?: 'down' | 'up' }).__gear;
+      if (gear) {
+        apply({ ...f, events: undefined, vehicle: { state: { ...f.vehicle.state, quantum: undefined, master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, flight: { state: { gear: `VEHICLE_COMPONENT_DEPLOYMENT_STATE_${gear === 'down' ? 'DEPLOYED' : 'RETRACTED'}` }, instruments: { ...ins, speed: 20 + (n % 7), radar_altitude: 40 + (n % 5) } } } } }, Date.now(), {});
+        return;
+      }
       apply({ ...f, events: undefined, actor: { ...f.actor, vitals: { ...f.actor.vitals, heart_rate: 64 + 4 * Math.sin(n / 30) } }, vehicle: { state: { ...f.vehicle.state, flight: { ...f.vehicle.state.flight, instruments: { ...ins, speed: (ins.speed ?? 0) + Math.sin(n / 9) * 12, heading: (n * 0.6) % 360, vertical_speed_indicator: 20 * Math.sin(n / 40) } } } } }, Date.now(), l);
       if (n % 12 === 0) i++;
     }, 1000 / o.play);

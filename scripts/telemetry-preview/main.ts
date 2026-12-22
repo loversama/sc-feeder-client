@@ -23,6 +23,8 @@ import { startScene } from './scenes';
 const q = new URLSearchParams(location.search);
 localStorage.clear();
 if (q.get('view')) localStorage.setItem('telemetry.view', q.get('view')!);
+// &gear=down|up with &play: the gear as set, also changeable as window.__gear
+if (q.get('gear')) (window as any).__gear = q.get('gear');
 const { feed } = startScene(q.get('scene') ?? 'flight', { play: Number(q.get('play')) || undefined });
 let onFrame: Parameters<VoidlogTelemetryApi['onFrame']>[0] = () => {};
 let onCams: (w: any) => void = () => {};

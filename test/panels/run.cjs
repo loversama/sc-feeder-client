@@ -99,6 +99,21 @@ app.whenReady().then(async () => {
     check(m.ring >= 0.92 * best && Math.max(m.tall, m.wide) >= 0.85 && !m.out, `ship at ${size}: ring ${Math.round(m.ring)} of ${Math.round(best)} possible, fills ${Math.round(m.tall * 100)} % of the height, ${Math.round(m.wide * 100)} % of the width`, m);
     win.destroy();
   }
+  // The gear split with frames arriving ten times a second: it must come and go about a second after the gear.
+  for (const start of ['up', 'down']) {
+    const win = new BrowserWindow({ show: false, width: 704, height: 445, useContentSize: true, webPreferences: { backgroundThrottling: false } });
+    await win.loadFile(PAGE, { query: { scene: 'flight', panel: 'flight', tile: '688x429', play: '10', gear: start } });
+    const split = () => win.webContents.executeJavaScript(`!!document.querySelector('[data-cell=ground] .tl-v')`);
+    for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.tl-panel')`)); i++) await sleep(50);
+    await sleep(2500);
+    check((await split()) === (start === 'down'), `flight, frames running, gear ${start} from the start: ${start === 'down' ? 'split' : 'one reading'}`);
+    for (const gear of start === 'up' ? ['down', 'up'] : ['up']) {
+      await win.webContents.executeJavaScript(`window.__gear = '${gear}'`);
+      await sleep(2500);
+      check((await split()) === (gear === 'down'), `flight, frames running, then gear ${gear}: ${gear === 'down' ? 'split' : 'one reading'}`);
+    }
+    win.destroy();
+  }
   for (const [scene, must] of Object.entries(FLIGHT)) {
     for (const size of FLIGHT_SIZES) {
       const [width, height] = size.split('x').map(Number);

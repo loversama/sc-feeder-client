@@ -66,7 +66,7 @@ async function fit(): Promise<void> {
 }
 const watcher = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => void fit());
 watch(box, (el) => { watcher?.disconnect(); if (el) watcher?.observe(el); });
-watch(() => [ship.value?.className, counts.value.length, shields.value.sides.length], () => void fit(), { flush: 'post' });
+watch([() => ship.value?.className, () => counts.value.length, () => shields.value.sides.length], () => void fit(), { flush: 'post' });
 onBeforeUnmount(() => watcher?.disconnect());
 </script>
 

@@ -62,6 +62,9 @@ const mine = {
 };
 const answers = { api: null as unknown, frame: mine as unknown, worn: null as unknown, drawn: 0 };
 let onKit: (k: unknown) => void = () => {};
+let onCams: (w: unknown) => void = () => {};
+// a picture of the person opened, for whoever asks for the cameras
+const theirCam = { status: 'ready', people: [{ userId: 'them', org: 'TESTORG', username: 'Test_Ava', ship: '', ageMs: 1000, listedAt: Date.now(), image: 'data:image/png;base64,AA==', canLive: false, vitals: null }], self: null, stale: false };
 const g = globalThis as any;
 g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
 g.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, body: node('body'), querySelector: () => null };
@@ -79,6 +82,8 @@ g.window = {
       lastWorn: async () => answers.worn,
       gear: async () => (answers.drawn++, null),
       onKit: (cb: typeof onKit) => ((onKit = cb), () => {}),
+      onCams: (cb: typeof onCams) => ((onCams = cb), () => {}),
+      cams: (on: boolean) => void (on && setImmediate(() => onCams(theirCam))),
       onPerson: (cb: typeof onPerson) => ((onPerson = cb), () => {}),
       kit: async () => ({ slots: { helmet: { cls: 'x', name: 'MINE-HELMET', lost: false } }, helmetAt: 'head', handFrom: null, lost: false, fullAt: null }),
       people: async () => [],
@@ -275,4 +280,14 @@ test('numbers from somebody else\'s row are never shown with all their decimals'
     seen.push(text);
   }
   assert.match(seen.join(' '), /63 bpm/);
+});
+
+test("in somebody's own row on the Crew view their camera's picture stands, not \"No signal\"", async () => {
+  const p = await mount('crew', true, frame(ship));
+  try {
+    assert.match(textOf(p.root), /Test_Ava/);
+    assert.doesNotMatch(textOf(p.root), /no signal/i);
+  } finally {
+    p.done();
+  }
 });

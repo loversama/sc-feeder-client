@@ -21,7 +21,7 @@ const quantum = computed(() => local.value?.quantum ?? null);
 // the second big reading comes and goes once the new gear state has held for a second, so a waver never flickers
 const out = ref(!!s.value && gearOut(s.value));
 let settle: ReturnType<typeof setTimeout> | undefined;
-watch(() => [s.value?.vehicleKey, !!s.value && gearOut(s.value)] as const, ([key, o], [before]) => {
+watch([() => s.value?.vehicleKey, () => !!s.value && gearOut(s.value)], ([key, o], [before]) => {
   clearTimeout(settle);
   if (key !== before) out.value = o;
   else if (o !== out.value) settle = setTimeout(() => (out.value = o), 1000);
@@ -55,8 +55,8 @@ const split = computed(() => mode.value === 'landing' && s.value?.altitude != nu
 
 // a ship that is off sends no mode: the last one it said stays lit, else SCM
 const last = ref('');
-watch(() => [s.value?.vehicleKey, s.value?.mode] as const, ([key, m], before) => {
-  if (key !== before?.[0]) last.value = '';
+watch([() => s.value?.vehicleKey, () => s.value?.mode], ([key, m], [before]) => {
+  if (key !== before) last.value = '';
   if (m) last.value = m;
 }, { immediate: true });
 const master = computed(() => s.value?.mode || last.value || 'scm');
