@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { placePath, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath } from '../../shared/main-view';
-import { mapResults } from '../../src/main-window/useSearch';
+import { isPeoplePage, placePath, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath } from '../../shared/main-view';
+import { allResultsPath, mapResults } from '../../src/main-window/useSearch';
 
 test('sections and paths', () => {
   assert.equal(sectionPath('profile', 'Some Pilot'), '/user/Some%20Pilot');
@@ -10,6 +10,9 @@ test('sections and paths', () => {
   assert.equal(sectionOfUrl('https://voidlog.gg/user/x?source=electron'), 'profile');
   assert.equal(sectionOfUrl('https://voidlog.gg/event/12'), 'events');
   assert.equal(sectionOfUrl('https://voidlog.gg/orgs/ABC'), null);
+  for (const p of ['/missions', '/mission/x', '/contracts?q=1']) assert.equal(sectionOfUrl('https://voidlog.gg' + p), 'missions', p);
+  for (const p of ['/wiki', '/ships', '/ship/x', '/armour/x', '/weapons', '/blueprint/x', '/npcs', '/location/x']) assert.equal(sectionOfUrl('https://voidlog.gg' + p), 'wiki', p);
+  assert.equal(sectionOfUrl('https://voidlog.gg/constructor'), null);
   assert.equal(sectionOfUrl('https://voidlog.gg/user/mapmaker'), 'profile', 'a name containing a section does not confuse it');
 });
 test('only our own site can be opened in the view', () => {
@@ -38,4 +41,15 @@ test('a place in the feed opens the map at that place, and nothing else', () => 
   assert.equal(safeSitePath(placePath('new-babbage')), '/map?location=new-babbage');
   assert.equal(sectionOfUrl('https://voidlog.gg' + placePath('new-babbage')), 'map');
   for (const bad of [undefined, '', '../x?y', '//evil.example', { a: 1 }, 'x'.repeat(200)]) assert.equal(placePath(bad), null);
+});
+
+test('search: the display name beside the handle, event times, and the way to everything', () => {
+  const r = mapResults([{ type: 'user', label: 'handle_a', displayName: 'Shown Name', organizationName: 'Org' }, { type: 'user', label: 'Same', displayName: 'same' }, { type: 'event', value: 'e', label: 'Crash', timestamp: '2026-12-21T12:57:00Z' }]);
+  assert.deepEqual(r.users.map((u) => u.note), ['Shown Name · Org', '']);
+  assert.match(r.events[0].note, /^2[12] Dec/);
+  assert.equal(allResultsPath(' a b '), '/search?q=a%20b');
+});
+test('the Telemetry page may open your party and an overlay layout, nothing else', () => {
+  assert.ok(isPeoplePage('/party') && isPeoplePage('/orgs/TEST-1?tab=overlay'));
+  for (const p of ['/party?x=1', '/orgs/TEST', '/orgs/a/b?tab=overlay', '/settings', '//evil.test', 5]) assert.equal(isPeoplePage(p), false, String(p));
 });
