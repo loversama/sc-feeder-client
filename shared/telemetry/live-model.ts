@@ -11,6 +11,7 @@
  *  - enum values are long strings (`VEHICLE_MASTER_MODE_SCM`); some numbers may arrive as strings;
  *  - `altitude` is FLT_MAX (3.4e38) when the game has no reading.
  */
+import { withoutMakerCodes } from '../game-names';
 import { crewRoleText } from './crew-role';
 import { seatId, seatName } from './seats';
 export { seatName };
@@ -116,11 +117,11 @@ export const weaponName = (raw: unknown) => {
 };
 /** Event summaries carry raw ids (`Entered RSI_Galaxy_877609015558`); make them readable. */
 export const evText = (s: string) =>
-  s
+  withoutMakerCodes(s
     .replace(/\b([A-Z]{3,5})_([A-Za-z0-9]+(?:_[A-Za-z0-9]+)*?)_\d{5,}\b/g, (_m, _mk: string, rest: string) => rest.replace(/_/g, ' '))
     .replace(/\bSeat_/g, '')
     .replace(/SeatDashboard/g, '')
-    .replace(/^Game event: actor /i, '')
+    .replace(/^Game event: actor /i, ''))
     .replace(/_/g, ' ')
     .replace(/\s{2,}/g, ' ')
     .trim();
@@ -506,7 +507,8 @@ export const eventView = (e: BoardEvent): EventView => ({
   type: e.type,
   kind: EVENT_KIND[e.type] ?? (e.type.startsWith('game_actor') ? 'crew' : 'info'),
   tag: ((e.type.startsWith('local_') || e.type.startsWith('log_')) && String(e.data?.tag ?? '')) || EVENT_TAG[e.type] || titleCase(e.type.replace(/^game_/, '').replace(/_/g, ' ')),
-  text: upperFirst(roleOrMode(e) ?? ((/^Game event:/i.test(e.summary) && EVENT_TEXT[e.type]) || evText(e.summary).replace(/^Power: /, ''))),
+  // a Game.log line is already in shown names (feed-view.ts), and its underscores belong to people's names
+  text: upperFirst(e.type.startsWith('log_') ? e.summary : roleOrMode(e) ?? ((/^Game event:/i.test(e.summary) && EVENT_TEXT[e.type]) || evText(e.summary).replace(/^Power: /, ''))),
   at: e.at,
   severity: e.severity === 'alert' ? 'alert' : e.severity === 'warn' ? 'warn' : 'info',
   user: e.username ?? '',
