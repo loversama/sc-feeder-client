@@ -162,6 +162,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
   <i v-if="standalone" class="window-drag" aria-hidden="true" />
   <div class="tl tlp" :class="{ standalone, portrait }" :style="zoom === 1 ? undefined : { zoom }">
     <header class="bar">
+      <button v-if="person" type="button" class="back" data-test="person-back" @click="openPerson(null)">Back</button>
       <div class="chip" :class="chip.cls"><svg class="tl-ic" viewBox="0 0 24 24"><path :d="chip.icon" /></svg><span>{{ chip.label }}</span></div>
       <div class="id"><b>{{ title }}</b><span v-if="sub">{{ sub }}</span></div>
       <div class="cells"><div v-for="c in cells" :key="c.k" class="cell" :class="c.cls"><span>{{ c.k }}</span><b>{{ c.v }}</b></div></div>
@@ -209,6 +210,9 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 .bar, .mid, .tick { margin-inline: 8px; }
 .bar { flex: none; margin-top: 8px; display: flex; align-items: stretch; min-height: 44px; background: var(--tl-panel); border: 1px solid var(--tl-line); }
 .chip { flex: none; display: flex; align-items: center; gap: 8px; padding: 0 22px 0 14px; font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tl-on-acc); background: var(--tl-acc); clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); white-space: nowrap; }
+.back { flex: none; min-width: 56px; padding: 0 12px; font-size: 12px; font-weight: 700; border-right: 1px solid var(--tl-line-soft) !important; color: var(--tl-dim) !important; }
+.back:hover { color: var(--tl-strong) !important; background: var(--tl-raise) !important; }
+.standalone .back { -webkit-app-region: no-drag; }
 .chip.bad { background: var(--tl-bad); color: var(--tl-on-bad); }
 .chip.idle { background: var(--tl-raise); color: var(--tl-dim); }
 .id { display: flex; flex-direction: column; justify-content: center; padding: 4px 14px 4px 8px; min-width: 0; flex: 0 1 auto; }

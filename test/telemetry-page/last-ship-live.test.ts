@@ -18,7 +18,7 @@ test('only the ship the server names, with those aboard; party rows cannot be op
   const s = liveShipOf(board('k1', player('Friend', 'k1'), player('Other', 'k9'), player('Me', 'k1', { you: true })), 'ORG', 0)!;
   assert.deepEqual(s.crew.map((c) => c.name), ['Friend']);
   assert.deepEqual([s.person?.userId, s.person?.org], ['Friend', 'ORG']);
-  assert.equal(liveShipOf(board('k1', player('Friend', 'k1')), '', 0)!.person, null);
+  assert.equal(liveShipOf(board('k1', player('Friend', 'k1')), '', 0)!.person?.org, '');
 });
 
 const PARTY = '/telemetry/board/party';
@@ -110,7 +110,7 @@ test('found on a board it is asked alone and often, and it ends as soon as the s
 
   w.answers[PARTY] = { status: 200, body: board('p1', player('cam-1', 'p1', { username: 'Friend' })) };
   await w.run(PARTY_MS);
-  assert.deepEqual([w.sent.at(-1)?.crew[0].name, w.sent.at(-1)?.person], ['Friend', null]);
+  assert.deepEqual([w.sent.at(-1)?.crew[0].name, w.sent.at(-1)?.person?.org], ['Friend', '']);
   const at = w.times(PARTY).at(-1)!;
   await w.run(PARTY_LIVE_MS);
   assert.equal(w.times(PARTY).at(-1)! - at, PARTY_LIVE_MS);

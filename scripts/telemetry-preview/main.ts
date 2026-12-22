@@ -5,6 +5,7 @@
  * Org / Party (view=org|party): &roster=ready|empty|signed-out|no-orgs|no-access|no-party|offline|server-error|stale|one-down
  *   &orgs=1..3 &n=1..20 people &org=WINGS one org picked &nokey=1 the server does not say who shares a ship
  *   The real TelemetryRoster runs here against made-up answers.
+ *   &tap=<css selector> one click after the start, e.g. to open a party member; &gone: they stop sharing a second later
  *   &vit=hr:110,o2:12,water:8,food:30,hp:20,temp:41  &vit=dead  &vit=hr:0 (no reading); window.__vitals changes them live
  * (made-up players; the pictures are drawn here, never real ones)
  */
@@ -134,7 +135,7 @@ const board = (i: number) => {
 const partyBody = () => {
   const who = rosterMode === 'empty' ? [me] : [...everyone, ...(q.get('n') ? [] : [{ name: 'Test_Away' } as Who])];
   return {
-    selfId: me.name, party: { id: 'p', name: 'Test party' },
+    selfId: me.name, party: { id: 'p', name: 'Test party', source: 'game' },
     roster: {
       members: who.map((w) => ({ userId: w.name, name: w.name, status: w.name === 'Test_Away' ? 'offline' : w.state ?? (w.ship ? 'ship' : 'foot'), health: w.hp ?? null, o2: w.o2 ?? null, shipKey: w.state === 'dead' ? null : w.key ?? null, crewRole: w.role })),
       ships: [...new Map(who.filter((w) => w.key).map((w) => [w.key, { key: w.key, className: w.ship, name: w.ship, hull: w.hull! * 100, shields: (w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length) * 100, faces: w.faces!.map((f) => f * 100) }])).values()],
@@ -184,6 +185,7 @@ if (q.get('scene') === 'damaged' && !q.has('rear') && !q.has('calm')) {
   setTimeout(() => onFrame(structuredClone(feed.snapshot())), 1000);
 }
 let onMate: (s: any) => void = () => {};
+let onPerson: Parameters<VoidlogTelemetryApi['onPerson']>[0] = () => {};
 window.voidlogTelemetry = {
   cams: (v: boolean) => {
     (window as any).__camCalls.push(`cams:${v}`);
@@ -211,8 +213,13 @@ window.voidlogTelemetry = {
   live: async () => true,
   onLive: () => () => {},
   people: async () => people,
-  watch: async () => {},
-  onPerson: () => () => {},
+  watch: async (p) => {
+    if (!p) return;
+    const live = board(0).players.find((x) => x.userId === p.userId) ?? board(1).players.find((x) => x.userId === p.userId);
+    setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '' }, events: [] } : { ok: false, reason: 'not-live', person: p }), 50);
+    if (q.has('gone')) setTimeout(() => onPerson({ ok: false, reason: 'not-live', person: p }), 1000);
+  },
+  onPerson: (cb) => ((onPerson = cb), () => {}),
   // ?kit: made-up gear, so that the On foot page takes its own layout
   kit: async () => (q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
   gear: async () => ({ items: {}, bodies: {} }),
@@ -237,3 +244,4 @@ if (tile) {
   createApp({ setup: () => (provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
 } else createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true })]) }).mount('#app');
 document.documentElement.dataset.ready = '1';
+if (q.get('tap')) setTimeout(() => (document.querySelector(q.get('tap')!) as HTMLElement | null)?.click(), 800);

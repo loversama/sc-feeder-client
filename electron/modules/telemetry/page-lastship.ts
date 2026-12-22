@@ -57,8 +57,8 @@ export function liveShipOf(body: any, tag: string, now: number): LiveShip | null
   return {
     vehicle: (first.snapshot as any).vehicle,
     crew,
-    // an org mate's telemetry can be opened; the party's ids lead nowhere else
-    person: tag && first.userId ? { userId: first.userId, username: text(first.username), org: tag, ship: '', receivedAt: text(first.receivedAt) } : null,
+    // their telemetry can be opened on the board that named the ship (tag '' = the party's)
+    person: first.userId ? { userId: first.userId, username: text(first.username), org: tag, ship: '', receivedAt: text(first.receivedAt) } : null,
   };
 }
 

@@ -9,14 +9,14 @@ export type RosterKind = 'org' | 'party';
 export type RosterShip = OverlayShip;
 
 export type RosterPerson = {
-  /** List key. For the org also the id that opens their telemetry. */
+  /** List key, and the id that opens their telemetry. */
   id: string;
   name: string;
-  /** Their telemetry can be opened (org boards). The party list has no id that leads to it. */
+  /** Their telemetry can be opened: org boards, and live members of the in-game party. */
   canOpen: boolean;
   /** You: listed only among the crew of a ship you share with somebody here. */
   self?: true;
-  /** Org: the tags they share through, main org first; `via` is the one that opens their telemetry. */
+  /** Org: the tags they share through, main org first; `via` is the one that opens their telemetry ('' = the party). */
   orgs: string[];
   via: string;
   /** false = not live, or not sharing: the party list does not say which. */

@@ -230,9 +230,10 @@ test('watcher: the game closing is noticed once the cache runs out', async () =>
   assert.equal((await w.tick()).running, false);
 });
 
-test('watcher: non-Windows never runs anything and never errors', async () => {
+test('watcher: Linux runs no commands and never errors', async () => {
   const f = fake({});
-  const w = new GameWatcher({ platform: 'linux', exec: f.exec, now: f.now });
+  // its own empty process list: what runs on the machine under test (a fake game, say) is not part of it
+  const w = new GameWatcher({ platform: 'linux', exec: f.exec, now: f.now, listProcesses: async () => [] });
   const d = await w.tick();
   assert.equal(d.running, false);
   assert.equal(d.error, null);
