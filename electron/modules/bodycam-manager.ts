@@ -33,7 +33,8 @@ import {
 const MODULE_NAME = 'Bodycam';
 
 /** What the renderer may read/write. The window-title matcher is deliberately NOT here. */
-export type BodycamSettings = { enabled: boolean; intervalSec: number; orgs: string[]; allowLive: boolean };
+/** `party` / `partyLive`: the player's party may see the pictures / open the live view. Absent: never chosen here. */
+export type BodycamSettings = { enabled: boolean; intervalSec: number; orgs: string[]; allowLive: boolean; party?: boolean; partyLive?: boolean };
 type InternalSettings = BodycamSettings & { titlePattern: string };
 
 /** Main-process-only debugging override for the window-title matcher (never a user setting). */
@@ -51,18 +52,28 @@ export function getBodycamSettings(): InternalSettings {
     intervalSec: clampInterval(s.get('bodycamIntervalSec') ?? BODYCAM_DEFAULT_INTERVAL_S),
     orgs: Array.isArray(orgs) ? orgs.filter((t: unknown): t is string => typeof t === 'string').map((t) => t.toUpperCase()) : [],
     titlePattern: titlePattern(),
+    party: stored(s.get('bodycamParty')),
+    partyLive: stored(s.get('bodycamPartyLive')),
   };
 }
+const stored = (v: unknown): boolean | undefined => (typeof v === 'boolean' ? v : undefined);
+/** Pictures go to somebody. */
+const audience = (s: BodycamSettings) => s.orgs.length > 0 || s.party === true;
+const liveAllowed = (s: BodycamSettings) => (s.allowLive && s.orgs.length > 0) || (s.party === true && s.partyLive === true);
+/** Who sees them, for the tray and notices. */
+const audienceText = (s: BodycamSettings) => [...s.orgs, ...(s.party ? ['your party'] : [])].join(', ');
 
 function publicSettings(): BodycamSettings {
-  const { enabled, intervalSec, orgs, allowLive } = getBodycamSettings();
-  return { enabled, intervalSec, orgs, allowLive };
+  const { enabled, intervalSec, orgs, allowLive, party, partyLive } = getBodycamSettings();
+  return { enabled, intervalSec, orgs, allowLive, party, partyLive };
 }
 
 function saveBodycamSettings(patch: Partial<BodycamSettings>): BodycamSettings {
   const s = store as any;
   if (typeof patch.enabled === 'boolean') s.set('bodycamEnabled', patch.enabled);
   if (typeof patch.allowLive === 'boolean') s.set('bodycamAllowLive', patch.allowLive);
+  if (typeof patch.party === 'boolean') s.set('bodycamParty', patch.party);
+  if (typeof patch.partyLive === 'boolean') s.set('bodycamPartyLive', patch.partyLive);
   if (patch.intervalSec !== undefined) s.set('bodycamIntervalSec', clampInterval(patch.intervalSec));
   if (Array.isArray(patch.orgs)) s.set('bodycamOrgs', [...new Set(patch.orgs.filter((t) => typeof t === 'string').map((t) => t.trim().toUpperCase()).filter(Boolean))].slice(0, 20));
   return publicSettings();
@@ -232,8 +243,16 @@ let stoppedOnWebsite = false;
 async function syncServer(explicit = false): Promise<void> {
   if (!isOnline()) return;
   const s = getBodycamSettings();
-  if (s.enabled && s.orgs.length) {
-    const ack = await emitAck<{ ok?: boolean; live?: LiveParams | null; stoppedOnWebsite?: boolean }>('bodycam_config', { orgs: s.orgs, allowLive: s.allowLive, ...(explicit ? { explicit: true } : {}) });
+  if (s.enabled && audience(s)) {
+    const ack = await emitAck<{ ok?: boolean; live?: LiveParams | null; stoppedOnWebsite?: boolean; party?: boolean }>('bodycam_config', { orgs: s.orgs, allowLive: s.allowLive, party: s.party, partyLive: s.partyLive, ...(explicit ? { explicit: true } : {}) });
+    // A saved setting never turns the party on: when the server has it off, it is off here too.
+    if (ack?.ok && !explicit && s.party && ack.party === false) {
+      (store as any).delete('bodycamParty');
+      (store as any).delete('bodycamPartyLive');
+      applyRunState();
+      for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('bodycam:settings-changed');
+      return syncServer();
+    }
     if (ack?.ok && ack.stoppedOnWebsite) {
       // Stopped on the website: switch off here too, so nothing is captured or uploaded, and say why.
       stoppedOnWebsite = true;
@@ -254,7 +273,7 @@ async function syncServer(explicit = false): Promise<void> {
 function applyRunState(): void {
   const s = getBodycamSettings();
   sharer?.resume();
-  if (s.enabled && s.orgs.length) {
+  if (s.enabled && audience(s)) {
     sharer?.start();
     // Always-visible indicator while screenshots are being shared (tray tooltip + menu entry).
     refreshBanner();
@@ -262,24 +281,25 @@ function applyRunState(): void {
     sharer?.stop();
     setBodycamTrayState(null);
   }
-  if (!(s.enabled && s.allowLive && s.orgs.length)) live?.stop('live view off');
+  if (!(s.enabled && liveAllowed(s))) live?.stop('live view off');
 }
 
 /** Tray text: screenshots, or LIVE with the viewer count while a live stream is running. */
 function refreshBanner(): void {
   const s = getBodycamSettings();
-  if (!(s.enabled && s.orgs.length)) return;
+  if (!(s.enabled && audience(s))) return;
   if (gate.unavailable()) return setBodycamTrayState({ text: 'Body cam is on, but not available: nothing is shared', onStop: () => void stopSharing(), live: false });
   const text = liveStatus.state === 'live' || (live?.active && liveStatus.viewers > 0)
     ? `LIVE - being watched by ${liveStatus.viewers}`
-    : `Sharing game screenshots with ${s.orgs.join(', ')}`;
+    : `Sharing game screenshots with ${audienceText(s)}`;
   const isLive = liveStatus.state === 'live' || (!!live?.active && liveStatus.viewers > 0);
   setBodycamTrayState({ text, onStop: () => void stopSharing(), live: isLive });
 }
 
 /** Switch sharing off (tray "Stop", notification action, settings). The server deletes the frame immediately. */
 export async function stopSharing(): Promise<void> {
-  saveBodycamSettings({ enabled: false, allowLive: false });
+  const had = getBodycamSettings().party !== undefined;
+  saveBodycamSettings({ enabled: false, allowLive: false, ...(had ? { party: false, partyLive: false } : {}) });
   live?.stop('stopped');
   applyRunState();
   await syncServer();
@@ -289,8 +309,8 @@ export async function stopSharing(): Promise<void> {
 /** One-time notice when sharing resumes on its own at app launch. */
 function announceAutoResume(): void {
   const s = getBodycamSettings();
-  if (!(s.enabled && s.orgs.length) || gate.unavailable()) return; // nothing is shared then
-  const body = `VOIDLOG is sharing small screenshots of your Star Citizen window with ${s.orgs.join(', ')} while the game runs${s.allowLive ? ', and org members may open a live view' : ''}. Click to open settings.`;
+  if (!(s.enabled && audience(s)) || gate.unavailable()) return; // nothing is shared then
+  const body = `VOIDLOG is sharing small screenshots of your Star Citizen window with ${audienceText(s)} while the game runs${liveAllowed(s) ? ', and they may open a live view' : ''}. Click to open settings.`;
   try {
     if (Notification.isSupported()) {
       // Shown even when general notifications are off: this is a privacy notice.
@@ -329,7 +349,11 @@ function pushStatus(): void {
 export function initBodycam(): void {
   if (sharer) return;
   sharer = new BodycamSharer({
-    getSettings: getBodycamSettings,
+    // The capture loop only asks "does anyone get these": the party counts like an org.
+    getSettings: () => {
+      const g = getBodycamSettings();
+      return { ...g, orgs: audience(g) ? [...g.orgs, ...(g.party ? ['party'] : [])] : [] };
+    },
     unavailable: () => gate.unavailable(),
     isGameRunning,
     gameDetail: gameStatusMessage,
@@ -354,7 +378,7 @@ export function initBodycam(): void {
   live = new LiveSharer({
     getSettings: () => {
       const g = getBodycamSettings();
-      return { enabled: g.enabled, allowLive: g.allowLive, orgs: g.orgs };
+      return { enabled: g.enabled, allowLive: liveAllowed(g), orgs: [...g.orgs, ...(g.party ? ['party'] : [])] };
     },
     unavailable: () => gate.unavailable(),
     isGameRunning,
@@ -404,7 +428,7 @@ export async function shutdownBodycam(): Promise<void> {
 export function getOwnCamStatus(): { sharing: boolean; live: boolean; viewers: number; stoppedOnWebsite: boolean } {
   const s = getBodycamSettings();
   const isLive = liveStatus.state === 'live' || (!!live?.active && liveStatus.viewers > 0);
-  return { sharing: s.enabled && s.orgs.length > 0, live: isLive, viewers: isLive ? liveStatus.viewers : 0, stoppedOnWebsite };
+  return { sharing: s.enabled && audience(s), live: isLive, viewers: isLive ? liveStatus.viewers : 0, stoppedOnWebsite };
 }
 
 export function registerBodycamIpc(): void {
@@ -422,10 +446,12 @@ export function registerBodycamIpc(): void {
     const before = getBodycamSettings();
     const next = saveBodycamSettings(patch ?? {});
     // The player's own switch: turning sharing on here is explicit (it may lift a stop made on the website).
-    const turnedOn = next.enabled && next.orgs.length > 0 && !(before.enabled && before.orgs.length > 0);
+    const turnedOn = next.enabled && audience(next) && !(before.enabled && audience(before));
+    // The server turns the party on only for the player's own click.
+    const partyOn = next.enabled && ((patch?.party === true && !before.party) || (patch?.partyLive === true && !before.partyLive));
     if (turnedOn) gate.rearm();
     applyRunState();
-    await syncServer(turnedOn);
+    await syncServer(turnedOn || partyOn);
     return { settings: next, status: lastStatus };
   });
 }

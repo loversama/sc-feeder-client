@@ -96,7 +96,7 @@ export function rosterMessage(r: Roster | null, kind: RosterKind): string {
     case 'no-access':
       return 'Only verified members of this org can see who is live.';
     case 'no-party':
-      return 'Join a party in game with someone who uses VOIDLOG and they show up here. An invite code on voidlog.gg works too.';
+      return 'Join a party in game with someone who uses VOIDLOG and they show up here.';
     case 'offline':
       return r!.people.length ? '' : `No connection to VOIDLOG.GG. ${LOST[kind]}`;
     case 'server-error':

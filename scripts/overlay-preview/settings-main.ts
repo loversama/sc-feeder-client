@@ -1,8 +1,6 @@
 /**
- * Browser preview of Settings → Telemetry & Overlay with a fake IPC bridge (fixture party where
- * "you" are the owner), so the party panel can be screenshotted without Electron. Not shipped.
- *   ?member=1  view as a non-owner member     ?noparty=1  not in a party yet     ?fresh=1  real defaults
- *   ?game=1  the in-game party (nobody owns it, no code)
+ * Browser preview of Settings → Telemetry & Overlay with a fake IPC bridge (fixture in-game party), so the party panel can be screenshotted without Electron. Not shipped.
+ *   ?noparty=1  not in a party     ?fresh=1  real defaults
  */
 import { createApp } from 'vue';
 import ElementPlus from 'element-plus';
@@ -12,30 +10,14 @@ import TelemetrySettings from '../../src/components/TelemetrySettings.vue';
 import { PARTY_OVERLAY_DEFAULTS } from '../../electron/modules/overlay/party-overlay-settings';
 
 const q = new URLSearchParams(location.search);
-// Member ids are opaque room-scoped ids from the server; the code only reaches the owner.
-const member = q.get('member') === '1';
-const self = member ? '5be1c09a2f7d4e61a830' : '9f3c2a1e7b4d6c8e0a12';
-const game = q.get('game') === '1';
+// Member ids are opaque room-scoped ids from the server.
+const self = '9f3c2a1e7b4d6c8e0a12';
 const party = q.get('noparty') === '1'
   ? null
-  : game
-  ? {
-      id: 'g1', name: 'In-game party', source: 'game' as const, ownerId: '', max: 10, isOwner: false, selfId: self,
+  : {
+      id: 'g1', name: 'In-game party', source: 'game' as const, ownerId: '', max: 10, selfId: self,
       members: [
         { userId: self, name: 'Bo_Kestrel' },
-        { userId: 'c41d7e09b3a25f8e6d10', name: 'cy-runner' },
-        { userId: '0a7e3b5c9d1f2e4a6b80', name: 'HalBrenner' },
-      ],
-    }
-  : {
-      id: 'p1',
-      name: "Bo_Kestrel's party",
-      ...(member ? { isOwner: false } : { code: 'K7QX4M', isOwner: true }),
-      selfId: self,
-      ownerId: '9f3c2a1e7b4d6c8e0a12',
-      members: [
-        { userId: '9f3c2a1e7b4d6c8e0a12', name: 'Bo_Kestrel' },
-        { userId: '5be1c09a2f7d4e61a830', name: 'AvaNightjar' },
         { userId: 'c41d7e09b3a25f8e6d10', name: 'cy-runner' },
         { userId: '0a7e3b5c9d1f2e4a6b80', name: 'HalBrenner' },
       ],

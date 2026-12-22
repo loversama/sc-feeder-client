@@ -9,11 +9,11 @@ import SettingsCard from './settings/SettingsCard.vue';
 
 type Kind = 'telemetry' | 'location' | 'contracts' | 'status' | 'spending';
 type Side = { orgs: string[]; party: boolean };
-type Sharing = Record<Kind, Side> & { gameParty?: boolean; availableOrgs: string[]; telemetry: Side & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean } };
+type Sharing = Record<Kind, Side> & { gameParty?: boolean; availableOrgs: string[]; telemetry: Side & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean } };
 
 const COLUMNS: Array<{ id: Kind | 'bodycam'; label: string; hint: string }> = [
   { id: 'telemetry', label: 'Live telemetry', hint: 'Health, ship and flight data while you play' },
-  { id: 'bodycam', label: 'Body-cam', hint: 'Pictures of your game window. Not available for parties' },
+  { id: 'bodycam', label: 'Body-cam', hint: 'Pictures of your game window' },
   { id: 'location', label: 'Location and travel', hint: 'Where you are and your quantum trips, live on the star map. Exact, with distance left, where live telemetry is ticked too' },
   { id: 'contracts', label: 'Contracts', hint: 'Contracts, objectives and rewards' },
   { id: 'status', label: 'Ships and health', hint: 'Ship deliveries, medical beds, rescue calls' },
@@ -28,14 +28,14 @@ const PARTY = '\u0000party';
 
 const api = (window as any).logMonitorApi;
 const sharing = ref<Sharing | null>(null);
-const cam = ref<{ enabled: boolean; orgs: string[] }>({ enabled: false, orgs: [] });
+const cam = ref<{ enabled: boolean; orgs: string[]; party?: boolean }>({ enabled: false, orgs: [] });
 const sendsTelemetry = ref(true);
 const problem = ref('');
 const busy = ref(false);
 
 async function load() {
   const [r, camInfo, tele] = await Promise.all([api.getSharing(), api.invoke('bodycam:get').catch(() => null), api.invoke('telemetry:get-settings').catch(() => null)]);
-  cam.value = { enabled: !!camInfo?.settings?.enabled, orgs: camInfo?.settings?.orgs ?? [] };
+  cam.value = { enabled: !!camInfo?.settings?.enabled, orgs: camInfo?.settings?.orgs ?? [], party: camInfo?.settings?.party };
   sendsTelemetry.value = tele?.telemetryShare !== false && tele?.telemetryEnabled !== false;
   if (r.ok && r.sharing?.telemetry) { sharing.value = r.sharing; problem.value = ''; } else problem.value = r.ok ? REASONS.unsupported : REASONS[r.reason] ?? REASONS.failed;
 }
@@ -50,7 +50,7 @@ watch([() => props.highlight, sharing], async ([h]) => {
 const rows = computed(() => [...(sharing.value?.availableOrgs ?? []).map((tag) => ({ id: tag, label: tag })), { id: PARTY, label: 'My party' }]);
 const isOn = (kind: Kind | 'bodycam', who: string): boolean => {
   if (!sharing.value) return false;
-  if (kind === 'bodycam') return cam.value.enabled && cam.value.orgs.includes(who);
+  if (kind === 'bodycam') return cam.value.enabled && (who === PARTY ? cam.value.party === true : cam.value.orgs.includes(who));
   return who === PARTY ? sharing.value[kind].party : sharing.value[kind].orgs.includes(who);
 };
 
@@ -60,9 +60,13 @@ async function toggle(kind: Kind | 'bodycam', who: string, on: boolean) {
   try {
     const flip = (list: string[]) => (on ? [...list.filter((t) => t !== who), who] : list.filter((t) => t !== who));
     if (kind === 'bodycam') {
-      const orgs = flip(cam.value.enabled ? cam.value.orgs : []);
-      const r = await api.invoke('bodycam:set-settings', { orgs, enabled: orgs.length > 0 });
-      cam.value = { enabled: r.settings.enabled, orgs: r.settings.orgs };
+      // Sharing that is switched off stays off for everyone this click does not name.
+      const current = cam.value.enabled ? cam.value.orgs : [];
+      const orgs = who === PARTY ? current : flip(current);
+      const party = who === PARTY ? on : cam.value.enabled && cam.value.party === true;
+      const partyPatch = who === PARTY || cam.value.party ? { party, ...(party ? {} : { partyLive: false }) } : {};
+      const r = await api.invoke('bodycam:set-settings', { orgs, enabled: orgs.length > 0 || party, ...partyPatch });
+      cam.value = { enabled: r.settings.enabled, orgs: r.settings.orgs, party: r.settings.party };
     } else {
       const { orgs, party } = sharing.value[kind];
       const r = await api.setSharing({ [kind]: who === PARTY ? { orgs, party: on } : { orgs: flip(orgs), party } });
@@ -96,10 +100,10 @@ async function stopAll() {
   busy.value = true;
   try {
     const r = await api.stopSharing();
-    const c = await api.invoke('bodycam:set-settings', { orgs: [], enabled: false });
+    const c = await api.invoke('bodycam:set-settings', { orgs: [], enabled: false, ...(cam.value.party === undefined ? {} : { party: false, partyLive: false }) });
     if (!r.ok) throw new Error(r.reason);
     sharing.value = r.sharing;
-    cam.value = { enabled: c.settings.enabled, orgs: c.settings.orgs };
+    cam.value = { enabled: c.settings.enabled, orgs: c.settings.orgs, party: c.settings.party };
     ElMessage.success('You no longer share anything.');
   } catch {
     ElMessage.error('Sharing could not be stopped completely. Check the grid and try again.');
@@ -111,7 +115,7 @@ async function stopAll() {
 </script>
 
 <template>
-  <SettingsCard title="What you share, and with whom" anchor="sharing" description="Only you and VOIDLOG admins can see these, unless you share them with an org or your party. Sharing starts when you tick a box, not with what happened before. If you leave an org, sharing with it ends, and stays off if you come back.">
+  <SettingsCard title="What you share, and with whom" anchor="sharing" description="Tick what an org or your party may see. Leaving an org ends sharing with it.">
     <p v-if="problem" class="problem">{{ problem }} <button type="button" class="s-link" @click="load">Try again</button></p>
     <template v-else-if="sharing">
       <div class="scroll">
@@ -123,7 +127,7 @@ async function stopAll() {
             <tr v-for="r in rows" :key="r.id">
               <th scope="row" class="who">{{ r.label }}</th>
               <td v-for="c in COLUMNS" :key="c.id" :class="{ hl: props.highlight === c.id }">
-                <span v-if="c.id === 'bodycam' && (r.id === PARTY || !sharing.bodycam.enabled)" class="none" title="Not available">–</span>
+                <span v-if="c.id === 'bodycam' && (!sharing.bodycam.enabled || (r.id === PARTY && sharing.bodycam.party === undefined))" class="none" title="Not available">–</span>
                 <el-checkbox v-else :model-value="isOn(c.id, r.id)" :disabled="busy" :aria-label="`Share ${c.label} with ${r.label}`" @change="(on: any) => toggle(c.id, r.id, !!on)" />
               </td>
             </tr>
@@ -131,12 +135,12 @@ async function stopAll() {
         </table>
       </div>
       <p v-if="!sendsTelemetry" class="note">Live telemetry is turned off under Telemetry & Overlay, so nobody receives it from this PC whatever is ticked here.</p>
-      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry is shared with all your orgs, including ones you join later.' : 'Orgs you join later get nothing until you tick them.' }} Your location and quantum trips only go where you tick Location and travel. Only verified members of an org see what you share with it. “My party” means anyone in the party you are in, and anyone with the invite code can join it{{ typeof sharing.gameParty === 'boolean' ? ', or the party you are in inside the game when that is on below' : '' }}.</p>
+      <p class="note">{{ sharing.telemetry.all ? 'Live telemetry includes orgs you join later.' : 'Orgs you join later get nothing until you tick them.' }}</p>
       <div v-if="typeof sharing.gameParty === 'boolean'" class="game-party" data-test="game-party">
         <el-switch :model-value="sharing.gameParty" :disabled="busy" aria-label="Use my in-game party" @change="(on: any) => setGameParty(!!on)" />
         <div>
           <p class="gp-title">Use my in-game party</p>
-          <p class="note">When you are in a party in Star Citizen with someone who uses VOIDLOG, it becomes your party here by itself: nothing to join. The party sees your short status (on foot, in a ship, downed); your location only if you tick Location and travel for My party above, and everything else only where you tick it. Off takes you out of it at once.</p>
+          <p class="note">Your party sees what you share with My party.</p>
         </div>
       </div>
       <p v-if="!sharing.availableOrgs.length" class="note">To share with an org, verify your RSI handle on voidlog.gg and be a member of the org.</p>

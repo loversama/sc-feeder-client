@@ -9,6 +9,7 @@
  *
  * Data: PartyOverlayFeed (socket subscription), pushed at most 4 Hz; nothing is sent while hidden.
  */
+import { initPartyWatch } from '../party-watch';
 import { app, BrowserWindow, globalShortcut, ipcMain, screen } from 'electron';
 import path from 'node:path';
 import * as logger from '../logger';
@@ -260,6 +261,7 @@ export function initPartyOverlay(): void {
     screen.on('display-added', rebound);
     screen.on('display-removed', rebound);
   }
+  initPartyWatch(syncPartyOverlay);
   syncPartyOverlay();
 }
 

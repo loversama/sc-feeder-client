@@ -113,10 +113,9 @@ async function main() {
   }
   p.win.destroy();
 
-  // 4. Party join code: typing shows, upper-cased.
+  // 4. The party comes from the game: no invite code, nothing to create or join.
   p = await open({ noparty: '1' });
-  await p.type('[data-test=join-code]', 'k7qx4m');
-  check((await p.value('[data-test=join-code]')) === 'K7QX4M', 'join code typing stays in the field, upper-cased', await p.value('[data-test=join-code]'));
+  check(await p.js(`!!document.querySelector('[data-test=party-empty]') && !document.querySelector('[data-test=join-code]') && !/invite code|Create a party/i.test(document.body.innerText)`), 'no party: one line, no code, create or join');
   p.win.destroy();
 
   // 5. The whole window: every category opens with its own heading and cards.

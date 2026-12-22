@@ -8,7 +8,8 @@ import { readFileSync } from 'node:fs';
 import { resolveOverlay, type OverlayLayout, type OverlayRoster } from '../../shared/overlay/overlay-resolve';
 import { healthTone, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } from '../../shared/overlay/overlay-format';
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
-import { markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
+import { pickedSource, SOURCE_PICKED_KEY, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
+import { isGameParty, overlaySource } from '../../shared/party-default';
 import { PartyOverlayFeed, type FeedLink, type PartyOverlayState } from '../../electron/modules/overlay/party-overlay-feed';
 import { EMPTY_ORG_GRACE_MS, fitPlans, isCollapsed, mergeSections, overlayCard, planFit, selectedOrgTags, toggleOrg, visibleSections, WAITING_CARD_MS, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
@@ -211,41 +212,32 @@ test('feed: party source, removal from the party, offline link', () => {
   assert.equal(feed.current.status, 'connecting');
 });
 
-test('feed: selfId from the ack; owner keeps the code across broadcasts; members never get one', () => {
+test('feed: selfId from the ack stays on the party across broadcasts; a broadcast asks for nothing', () => {
   const { link, feed } = makeFeed({ partyOverlaySource: 'party' });
   feed.resubscribe();
-  const party = { id: 'p1', name: 'Wing', ownerId: 'aa11', members: [{ userId: 'aa11', name: 'Bo' }] };
-  link.sent[0].ack!({ ...ackOk(), source: { scope: 'party', id: 'p1', label: 'Wing' }, selfId: 'aa11', party: { ...party, code: 'ABCDEF', selfId: 'aa11', isOwner: true } });
-  assert.equal(feed.current.selfId, 'aa11');
-  // broadcast after someone joined: no code in it, but we are still the owner
+  const party = { id: 'g1', name: 'In-game party', source: 'game', ownerId: '', members: [{ userId: 'aa11', name: 'Bo' }] };
+  link.sent[0].ack!({ ...ackOk(), source: { scope: 'party', id: 'g1', label: 'In-game party' }, selfId: 'aa11', party: { ...party, selfId: 'aa11' } });
   link.handlers.get('overlay_party')!({ ...party, members: [...party.members, { userId: 'bb22', name: 'Ava' }] });
-  assert.equal(feed.current.party?.code, 'ABCDEF');
-  assert.equal(feed.current.party?.isOwner, true);
+  assert.equal(feed.current.party?.selfId, 'aa11');
   assert.equal(feed.current.party?.members.length, 2);
-  // as owner we re-fetch: the code may have been rotated elsewhere (website)
-  assert.deepEqual(link.sent[1].payload, { action: 'get' });
-  link.sent[1].ack!({ ok: true, party: { ...party, members: [...party.members, { userId: 'bb22', name: 'Ava' }], code: 'NEWONE', selfId: 'aa11', isOwner: true } });
-  assert.equal(feed.current.party?.code, 'NEWONE');
-  // ownership handed to bb22: the code is dropped
-  link.handlers.get('overlay_party')!({ ...party, ownerId: 'bb22' });
-  assert.equal(feed.current.party?.code, undefined);
-  assert.equal(feed.current.party?.isOwner, false);
-  assert.equal(link.sent.length, 2, 'no fetch when we are not the owner');
+  assert.equal(link.sent.length, 1);
 });
 
-test('feed: becoming owner via broadcast fetches the code; rotate replies replace it', () => {
-  const { link, feed } = makeFeed({ partyOverlaySource: 'party' });
-  feed.resubscribe();
-  const party = { id: 'p1', name: 'Wing', ownerId: 'aa11', members: [{ userId: 'aa11', name: 'Bo' }, { userId: 'bb22', name: 'Ava' }] };
-  link.sent[0].ack!({ ...ackOk(), source: { scope: 'party', id: 'p1', label: 'Wing' }, selfId: 'bb22', party: { ...party, selfId: 'bb22', isOwner: false } });
-  link.handlers.get('overlay_party')!({ ...party, ownerId: 'bb22' });
-  const get = link.sent[1];
-  assert.deepEqual(get.payload, { action: 'get' });
-  get.ack!({ ok: true, party: { ...party, ownerId: 'bb22', code: 'QWERTY', selfId: 'bb22', isOwner: true } });
-  assert.equal(feed.current.party?.code, 'QWERTY');
-  void feed.party('rotate');
-  link.sent[2].ack!({ ok: true, party: { ...party, ownerId: 'bb22', code: 'ZXCVBN', selfId: 'bb22', isOwner: true } });
-  assert.equal(feed.current.party?.code, 'ZXCVBN');
+test('overlay source: the party while in one, else the org, unless the player picked', () => {
+  assert.equal(overlaySource(null, true), 'party');
+  assert.equal(overlaySource(null, false), 'org');
+  assert.equal(overlaySource('org', true), 'org');
+  assert.equal(overlaySource('party', false), 'party');
+  // the store holds the default 'org' for everyone: that alone is not a pick
+  assert.equal(pickedSource('org', undefined), null);
+  assert.equal(pickedSource('org', true), 'org');
+  assert.equal(pickedSource('party', undefined), 'party');
+  const stored = new Map<string, unknown>();
+  markOverlaySwitchTouched({ get: (k: string) => stored.get(k), set: (k: string, v: unknown) => void stored.set(k, v) }, { partyOverlaySource: 'org' });
+  assert.equal(stored.get(SOURCE_PICKED_KEY), true);
+  assert.equal(isGameParty({ source: 'game' }), true);
+  assert.equal(isGameParty({ source: 'code' }), false);
+  assert.equal(isGameParty(null), false);
 });
 
 test('feed: overlay_revoked shows no access', async () => {

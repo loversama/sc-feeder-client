@@ -4,6 +4,7 @@
  *   npm run package:dir && unshare -r -n sh -c "ip link set lo up; xvfb-run -a node scripts/game-party-check.mjs <app> <outDir>"
  * Checks: the overlay subscribes again on overlay_party_available and shows the in-game party; the party panel has
  * no code, owner or member buttons, and "Hide from VOIDLOG" leaves it; the Sharing switch saves gameParty.
+ * The line about party sharing shows once, tells the server only when it was on screen, and nothing else is saved.
  */
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -42,7 +43,8 @@ server.handlers.set('overlay_party', (d) => {
   if (d?.action === 'get') return inGame ? { ok: true, party: { ...GAME, selfId: 'm-me', isOwner: false } } : { ok: true, party: null };
   return { ok: false, code: 'not-owner', error: 'This is your in-game party: change it in the game' };
 });
-const sharing = { gameParty: true, availableOrgs: [], telemetry: { orgs: [], party: true, all: false }, location: { orgs: [], party: false }, contracts: { orgs: [], party: false }, status: { orgs: [], party: true }, spending: { orgs: [], party: false }, bodycam: { enabled: false, orgs: [], allowLive: false } };
+const sharing = { partyNoticeDue: true, gameParty: true, availableOrgs: [], telemetry: { orgs: [], party: true, all: false }, location: { orgs: [], party: false }, contracts: { orgs: [], party: false }, status: { orgs: [], party: true }, spending: { orgs: [], party: false }, bodycam: { enabled: false, orgs: [], allowLive: false, party: false, partyLive: false } };
+let noticeShown = 0;
 const puts = [];
 const seen = [];
 server.onHttp = (req, res) => {
@@ -56,6 +58,7 @@ server.onHttp = (req, res) => {
     req.on('end', () => { const patch = JSON.parse(body || '{}'); puts.push(patch); Object.assign(sharing, patch); say(200, sharing); });
     return;
   }
+  if (p === '/api/activity/me/sharing/party-notice' && req.method === 'POST') { noticeShown++; sharing.partyNoticeDue = false; return say(200, sharing); }
   say(404, {});
 };
 await server.start(5324);
@@ -101,15 +104,24 @@ const feed = await attach(/dist\/index\.html/);
 await until('bridge', () => feed.eval(`!!window.logMonitorApi`));
 const token = makeToken('me', Date.now() + 86_400_000);
 await feed.eval(`window.logMonitorApi.authStoreTokens({ accessToken: '${token}', refreshToken: 'r', user: { userId: 'me', username: 'Me_Test', roles: ['user'] } })`);
-await feed.eval(`window.logMonitorApi.invoke('party-overlay:set-settings', { partyOverlayEnabled: true, partyOverlaySource: 'party' })`);
+// no source picked: the overlay follows the party by itself
+await feed.eval(`window.logMonitorApi.invoke('party-overlay:set-settings', { partyOverlayEnabled: true })`);
 const status = () => feed.eval(`window.logMonitorApi.invoke('party-overlay:status')`);
-await until('party subscribe answered no-party', async () => (await status())?.status === 'no-party', 30_000);
+await sleep(3000);
+check('not in a party: no line about party sharing', !(await feed.eval(`!!document.querySelector('[data-test=party-notice]')`)) && noticeShown === 0);
 const before = subscribes.length;
 inGame = true;
 server.emitAll('overlay_party_available', { id: 'g1', source: 'game' });
 const st = await until('in-game party shown', async () => { const s = await status(); return s?.status === 'live' && s.party?.source === 'game' && s; }, 15_000).catch(() => null);
 check('overlay_party_available: subscribed again and shows the in-game party', !!st && subscribes.length === before + 1 && subscribes.at(-1)?.scope === 'party', JSON.stringify({ n: subscribes.length - before, st: st?.status }));
-check('nobody owns it: no code was asked for', !partyCalls.includes('get'), partyCalls.join());
+await until('the line', () => feed.eval(`!!document.querySelector('[data-test=party-notice]')`), 10_000);
+await until('server told', () => noticeShown > 0, 8000);
+await feed.shot('feed-party-notice');
+await feed.eval(`document.querySelector('[data-test=party-notice-ok]').click()`);
+server.emitAll('overlay_party_available', { id: 'g1', source: 'game' });
+await sleep(1500);
+check('the line shows once and the server hears it once', noticeShown === 1 && !(await feed.eval(`!!document.querySelector('[data-test=party-notice]')`)), String(noticeShown));
+check('showing it saves no sharing choice', puts.length === 0, JSON.stringify(puts));
 
 await feed.eval(`window.logMonitorApi.openSettingsWindow()`);
 const settings = await attach(/settings\.html/);
