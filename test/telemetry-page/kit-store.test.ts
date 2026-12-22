@@ -90,3 +90,40 @@ test('a change arrives within a second while the game keeps writing', async () =
     m.done();
   }
 });
+
+/** A log big enough to be read in several pieces, and a reader that counts what it is given. */
+function big() {
+  const m = setup();
+  const LINES = 100_000;
+  fs.writeFileSync(m.log, Array.from({ length: LINES }, (_, i) => `${at(0)} filler ${i} ${'x'.repeat(100)}\n`).join(''));
+  const got = { seen: new Set<string>(), twice: 0 };
+  const reader = (m.store as unknown as { reader: { line(l: string): void; reset(): void } }).reader;
+  reader.line = (l) => { const id = l.split(' ')[2]; if (got.seen.has(id)) got.twice++; got.seen.add(id); };
+  reader.reset = () => { got.seen.clear(); got.twice = 0; };
+  return { ...m, got, LINES };
+}
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+test('following the same log again during a read: every line once', async () => {
+  const m = big();
+  for (let ms = 0; ms < 30; ms += 2) {
+    void m.store.follow(m.log);
+    await pause(ms);
+    await m.store.follow(m.log);
+    await m.store.poll();
+    assert.deepEqual([m.got.seen.size, m.got.twice], [m.LINES, 0], `second follow after ${ms} ms`);
+  }
+  m.done();
+});
+
+test('stop() during a read: nothing is added after it', async () => {
+  const m = big();
+  for (let ms = 0; ms < 30; ms += 2) {
+    const reading = m.store.follow(m.log);
+    await pause(ms);
+    m.store.stop();
+    await reading;
+    assert.equal(m.got.seen.size, 0, `stop after ${ms} ms`);
+  }
+  m.done();
+});

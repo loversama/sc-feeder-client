@@ -61,6 +61,9 @@ export function pageMayHaveSignIn(wc: WebContents): boolean {
   return isOwnPage(url) || isSite(url);
 }
 
+/** Is this window showing one of the app's own pages? Asked before pushing something meant for them alone. */
+export const showsOwnPage = (wc: WebContents): boolean => !wc.isDestroyed() && isOwnPage(wc.getURL());
+
 /** Is the caller one of the app's own pages (not the website)? */
 export function senderIsOwnPage(e: IpcMainEvent | IpcMainInvokeEvent): boolean {
   const f = e.senderFrame;
