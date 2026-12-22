@@ -74,7 +74,7 @@ const line = computed(() => {
               <div v-if="ship" class="ring"><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></div>
               <div v-if="ship && !lost" class="two">
                 <CamsBar v-if="ship.hull !== null" label="Hull" :pct="ship.hull" :level="lvlHull(ship.hull)" />
-                <CamsBar v-if="ship.shields !== null" label="Shields" :pct="ship.shields" :color="ship.shields ? shieldFaceColor(ship.shields) : ''" :word="ship.shields ? '' : state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : ''" />
+                <CamsBar v-if="ship.shields !== null" label="Shields" :level="!ship.shields && state.shields === 'down' ? 'bad' : ''" :pct="ship.shields" :color="ship.shields ? shieldFaceColor(ship.shields) : ''" :word="ship.shields ? '' : state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : ''" />
               </div>
               <div v-if="person.bpm && !lost" class="heart" :class="person.heart">
                 <small>Heart rate</small>
@@ -104,7 +104,7 @@ const line = computed(() => {
 .hit { position: absolute; inset: 0; z-index: 3; border: 0; background: none; cursor: pointer; } .hit:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -3px; }
 .box { flex: 1; min-width: 0; min-height: 0; container: tile / size; }
 /* The camera is as wide as its height allows at 16:9, and never so wide that the readings lose their column. */
-.t { height: 100%; display: grid; grid-template: 'pic rd' auto 'ln rd' minmax(0, 1fr) / min(calc((100cqh - 46px) * 16 / 9), calc(100cqw - 190px)) minmax(0, 1fr); }
+.t { height: 100%; display: grid; grid-template: 'pic rd' auto 'ln rd' minmax(0, 1fr) / min(calc((100cqh - 46px) * 16 / 9), calc(100cqw - clamp(190px, 24cqw, 250px))) minmax(0, 1fr); }
 .pic { grid-area: pic; position: relative; display: grid; aspect-ratio: 16 / 9; width: 100%; min-height: 0; }
 .corner { display: none; position: absolute; z-index: 2; right: 4px; bottom: 4px; width: clamp(56px, 22cqw, 92px); padding: 2px; background: rgba(11, 11, 14, 0.82); border: 1px solid var(--tl-line); }
 /* One line; what doesn't fit whole goes to the next one, and only shows if there is room for it. */
@@ -118,12 +118,13 @@ small, h4 { font-size: 10px; line-height: 1.3; font-weight: 700; letter-spacing:
 /* too small to read them */
 @container ring (max-height: 89px) or (max-width: 89px) { .ring :deep(.arm), .ring :deep(.labels), .ring :deep(.hdg) { display: none; } }
 .corner :deep(.arm), .corner :deep(.labels) { display: none; }
-.two { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
+.two { flex: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(100px, 1fr)); gap: 6px 12px; }
 .heart { flex: none; --hc: var(--tl-acc); } .heart p { margin: 2px 0 0; display: flex; align-items: center; gap: 8px; font-size: 32px; font-weight: 700; line-height: 1.1; color: #fff; } .heart svg { flex: none; width: 20px; fill: var(--hc); } .heart u { align-self: flex-end; margin: 0 0 5px -3px; text-decoration: none; font-size: 13px; font-weight: 600; color: var(--tl-dim); }
 .heart.warn { --hc: var(--tl-warn); } .heart.bad { --hc: var(--tl-bad); } .trace { position: relative; height: 40px; color: var(--hc); contain: strict; --trace-bg: var(--tl-panel); }
 .vessel .heart { display: flex; justify-content: space-between; align-items: center; } .vessel .heart p { margin: 0; font-size: 15px; } .vessel .heart svg { width: 13px; } .vessel .heart u { margin-bottom: 1px; font-size: 11px; }
 /* four in a column or two by two, never three and one */
-.vitals { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: flex-start; gap: 18px; min-height: 0; }
+.vitals { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; min-height: 0; }
+.vessel .in { justify-content: space-between; }
 .vessel .vitals { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; }
 h4 { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 800; letter-spacing: 0.18em; color: var(--tl-acc-hi); } h4::after { content: ''; flex: 1; height: 1px; background: var(--tl-line); }
 .events { display: none; }
@@ -148,13 +149,23 @@ h4 { display: flex; align-items: center; gap: 10px; margin: 0; font-weight: 800;
 @container tile (max-aspect-ratio: 29 / 20) {
   @container rd (min-height: 300px) {
     .in { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: auto minmax(0, 1fr); gap: 10px 24px; }
-    .heart { grid-column: 1; grid-row: 1; } .vitals { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; justify-content: flex-start; gap: 18px; } h4 { display: flex; }
+    .heart { grid-column: 1; grid-row: 1; } .vitals { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; justify-content: space-between; gap: 6px; } h4 { display: flex; }
     .events { display: block; grid-column: 2; grid-row: 1 / -1; min-height: 0; overflow: hidden; }
     /* whole lines only: the ones that don't fit wrap out of sight */
     .events { display: flex; flex-flow: column wrap; align-content: flex-start; column-gap: 40px; }
     .events > * { flex: none; width: 100%; } .events p { margin: 0; display: flex; justify-content: space-between; gap: 10px; height: 29px; align-items: center; border-bottom: 1px solid var(--tl-line-soft); font-size: 12.5px; } .events p span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .events p.warn span { color: var(--tl-warn); } .events p.alert span { color: var(--tl-bad); } .events time { color: var(--tl-faint); }
     .vessel .ring { grid-column: 1; grid-row: 1 / -1; } .vessel .two { grid-column: 2; grid-row: 1; } .vessel .heart { grid-column: 2; grid-row: 2; align-self: start; } .vessel .vitals { grid-column: 2; grid-row: 3; display: grid; } .vessel .events { display: none; }
     .vessel .in { grid-template-rows: auto auto minmax(0, 1fr); }
+  }
+}
+/* a column as wide as a panel of its own: the ring takes its width, the rest is spread below */
+@container rd (min-height: 480px) and (max-width: 420px) { .vessel .ring { flex: 0 1 100cqw; } }
+/* a tall tile with a little height to spare: the trace under the number, the bars over all of it */
+@container tile (max-aspect-ratio: 29 / 20) {
+  @container rd (min-height: 120px) and (max-height: 299px) {
+    .in { align-content: stretch; grid-template-rows: minmax(0, 1fr); }
+    .trace { display: block; } .vitals { align-content: space-evenly; }
+    .vessel .in { grid-template-rows: auto auto minmax(0, 1fr); } .vessel .trace { display: none; } .vessel .vitals { align-content: space-evenly; }
   }
 }
 /* Small and narrow: the picture over the full width, the readings in two short rows; the rest is in the opened view. */

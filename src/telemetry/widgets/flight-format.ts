@@ -49,10 +49,10 @@ export const heightText = (m: number | null): [string, string] => (m === null ? 
 export const speedText = (v: number | null): [string, string] => (v === null ? ['—', ''] : Math.abs(v) < 0.5 ? ['0', 'm/s'] : Math.abs(v) >= 10_000 ? [fmt(v / 1000), 'km/s'] : [fmt(v), 'm/s']);
 
 /**
- * The row of cells, the ones that stay longest first (a narrow box drops them from the right). `split`: height
- * stands above as a big reading. VTOL and lights only for ships that report them.
+ * The row of cells. `split`: height stands above as a big reading. VTOL only for ships that have it; lights
+ * stand in Ship systems.
  */
-export function flightCells(s: Ship, o: { split?: boolean; ground?: boolean } = {}): FlightCell[] {
+export function flightCells(s: Ship, o: { split?: boolean } = {}): FlightCell[] {
   const cell = (key: string, name: string, value: string | null, unit = ''): FlightCell => ({ key, name, value: value ?? '—', unit: value === null ? '' : unit });
   const height = heightText(s.altitude);
   const climb = s.climb === null ? null : Math.round(s.climb) || 0;
@@ -63,6 +63,5 @@ export function flightCells(s: Ship, o: { split?: boolean; ground?: boolean } = 
     cell('hdg', 'Heading', heading?.value ?? null, heading?.unit),
     cell('gear', 'Gear', s.gear ? (GEAR[s.gear] ?? s.gear) : null),
     ...(s.vtol ? [cell('vtol', 'VTOL', VTOL[s.vtol] ?? 'Moving')] : []),
-    ...(o.ground && s.lights !== null ? [cell('lights', 'Lights', s.lights ? 'On' : 'Off')] : []),
   ];
 }

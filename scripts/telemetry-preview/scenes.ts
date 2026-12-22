@@ -12,7 +12,7 @@ import session from '../../test/telemetry/fixtures/session.json';
 export const frames = expandSession(session as unknown as SessionFixture);
 const at = (s: number) => frames.reduce((m, f) => (f.t <= s * 1000 ? f : m), frames[0]);
 
-type Scene = { status?: string; setup?: Partial<PageSetup>; /** Seconds into the recording: start listening here / show this moment. */ from?: number; until?: number; edit?: (f: Obj) => Obj; local?: Obj; /** Made-up start and goal of the jump. */ names?: [string, string]; extra?: Obj[] };
+type Scene = { status?: string; setup?: Partial<PageSetup>; /** Seconds into the recording: start listening here / show this moment. */ from?: number; until?: number; edit?: (f: Obj) => Obj; local?: Obj; /** Made-up start and goal of the jump. */ names?: [string, string]; extra?: Obj[]; /** Made-up local readings after the moment shown, oldest first: `ago` ms before now. */ then?: Array<{ ago: number; local: Obj }> };
 const N = 'ANNUNCIATOR_STATE_NOMINAL';
 const damaged = (f: Obj): Obj => ({
   ...f,
@@ -33,6 +33,28 @@ const damaged = (f: Obj): Obj => ({
 });
 const idris = (f: Obj): Obj => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, crew_role: 'ACTOR_CREW_ROLE_CREW', seat_name: 'AEGS_Idris_SCItem_Seat_Tactical_700000000009' } }, vehicle: { state: { ...f.vehicle.state, class_name: 'AEGS_Idris_P', manufacturer: 'Aegis Dynamics', shields: { level: 0.91, faces: [1, 0.86, 0.78, 1] }, flight: undefined } } });
 
+// ---- the five states of the Flight sheet, with the values drawn there ----
+const GEAR = 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_';
+const sheet = (nav: boolean, gear: 'DEPLOYED' | 'RETRACTED', ins: Obj, o: { vtol?: 'DEPLOYED' | 'RETRACTED'; landed?: boolean } = {}) => (f: Obj): Obj => ({
+  ...f,
+  vehicle: {
+    state: {
+      ...f.vehicle.state,
+      master_mode: { mode: nav ? 'VEHICLE_MASTER_MODE_NAVIGATION' : 'VEHICLE_MASTER_MODE_SCM' },
+      lights_enabled: undefined,
+      flight: {
+        ...f.vehicle.state.flight,
+        state: { gear: GEAR + gear, is_landed: !!o.landed, ...(o.vtol ? { vtol: GEAR + o.vtol } : {}) },
+        instruments: { hydrogen_fuel: 0.58, quantum_fuel: 0.74, g_meter: { current: 1, max: 9 }, boost: { engaged: false, reserves: 1 }, ...ins },
+      },
+    },
+  },
+});
+const POINT = { id: 'baijini', label: 'Baijini Point' };
+const HERE = { actor: { state: { whereabouts: { path: [{ label: 'Stanton System' }, { id: 'microtech', label: 'microTech' }] } } } };
+const drive = (q: Obj): Obj => ({ ...HERE, vehicle: { state: { quantum: q } } });
+const LEFT = 42.6e9;
+const LIGHT = 209_855_721;
 const gun = (name: string, more: Obj) => ({ name, ...more });
 /** Much of everything: five kinds of guns in three states, four countermeasure kinds, a ship with many turret seats. */
 const much = (f: Obj): Obj => ({
@@ -57,6 +79,21 @@ const bare = (f: Obj): Obj => {
 const unknown = (f: Obj): Obj => ({ ...damaged(f), actor: { ...damaged(f).actor, vitals: { health: { current: 46, max: 100 } } } });
 
 export const SCENES: Record<string, Scene> = {
+  'sheet-scm': { until: 690, edit: sheet(false, 'RETRACTED', { speed: 412, heading: 47, radar_altitude: 2380, vertical_speed_indicator: -38 }, { vtol: 'RETRACTED' }), then: [{ ago: 0, local: drive({ phase: 5, spool: 0.4 }) }] },
+  'sheet-nav': { until: 690, edit: sheet(true, 'RETRACTED', { speed: 214, heading: 197, vertical_speed_indicator: 0 }), then: [{ ago: 0, local: drive({ phase: 2, spool: 1, calibration: 0.42, target: POINT, distance: LEFT }) }] },
+  'sheet-jump': {
+    until: 690,
+    edit: sheet(true, 'RETRACTED', { speed: 0, heading: 197, vertical_speed_indicator: 0 }),
+    then: [
+      { ago: 3000, local: drive({ phase: 3, spool: 1, calibration: 1, target: POINT }) },
+      { ago: 2000, local: drive({ phase: 4, target: POINT, eta: 226, distance: LEFT / 0.45 }) },
+      { ago: 1000, local: drive({ phase: 4, target: POINT, eta: 225, distance: LEFT + LIGHT }) },
+      { ago: 0, local: drive({ phase: 4, target: POINT, eta: 224, distance: LEFT }) },
+    ],
+  },
+  'sheet-gear': { until: 690, edit: sheet(false, 'DEPLOYED', { speed: 14, heading: 173, radar_altitude: 46, vertical_speed_indicator: -3 }, { vtol: 'DEPLOYED' }), then: [{ ago: 0, local: drive({ phase: 2 }) }] },
+  'sheet-landed': { until: 690, edit: sheet(false, 'DEPLOYED', { speed: 0, heading: 173, radar_altitude: 0, vertical_speed_indicator: 0 }, { landed: true }), then: [{ ago: 0, local: drive({ phase: 2 }) }] },
+
   flight: { until: 690 },
   quantum: { until: 566 },
   // the app was started in the middle of the jump
@@ -163,6 +200,8 @@ export function startScene(name: string, o: { play?: number } = {}) {
       apply(scene.edit ? scene.edit(last) : { ...last, events: undefined }, clock, l);
       feed.sample(clock);
       if (scene.edit) apply({ ...scene.edit(last), events: undefined }, clock, l);
+      for (const step of scene.then ?? []) local.apply(step.local, clock - step.ago, { nav: scene.edit?.(last).vehicle?.state?.master_mode?.mode === 'VEHICLE_MASTER_MODE_NAVIGATION' });
+      if (scene.then) emit('frame', scene.edit ? scene.edit(last) : last);
       addLogMoments(source, clock);
     } else state.reset();
   }
