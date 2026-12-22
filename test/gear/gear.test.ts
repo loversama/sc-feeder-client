@@ -203,3 +203,29 @@ test('wiki links: only a gear page may be opened', () => {
   assert.equal(isGearPage('/armour/made_up_helmet'), true);
   for (const bad of ['/settings', '/weapon/', '/weapon/../settings', '//example.invalid/armour/x', 'https://example.invalid/', '/weapon/a?b=1', 7]) assert.equal(isGearPage(bad), false, String(bad));
 });
+
+// An answer as the server gives it for items that have pictures beside their models (names and checksums only).
+test('pictures beside the models are left alone: the figure takes meshes only', async () => {
+  const answer = JSON.parse(await fs.readFile('test/gear/fixtures/answer-with-pictures.json', 'utf8')) as { items: Record<string, ServerGearItem> };
+  const all = Object.values(answer.items).flatMap((i) => i.files);
+  assert.ok(all.some((f) => f.url.endsWith('.webp')) && all.some((f) => f.url.endsWith('.bin')));
+
+  const asked: string[] = [];
+  const fetcher = (async (url: string) => {
+    asked.push(url);
+    return url.includes('/f/') ? new Response('', { status: 404 }) : Response.json(answer);
+  }) as unknown as typeof fetch;
+  const dir = await tmp();
+  const gear = createGearModels({ base: 'https://example.invalid/', dir, warn: () => undefined, fetch: fetcher });
+  const classes = Object.keys(answer.items).filter((c) => c !== BODY_CLASS);
+  const set = await gear.set(classes);
+  const chosen = [...Object.values(set.items).flatMap((i) => Object.values(i.files)), ...Object.values(set.bodies)];
+  assert.deepEqual(Object.keys(set.items).sort(), [...classes].sort());
+  assert.ok(chosen.length > classes.length && chosen.every((f) => f.file.endsWith('.bin')));
+  // weapon-shot.ts and the figure take s, then m, then f of these: every item still has a mesh there
+  for (const cls of classes) assert.ok(set.items[cls].files.s ?? set.items[cls].files.m ?? set.items[cls].files.f, cls);
+  // and a picture is not even fetched when asked for by name
+  const before = asked.length;
+  for (const f of all.filter((x) => x.url.endsWith('.webp'))) assert.equal(await gear.file(nameOf(f)), null);
+  assert.equal(asked.length, before);
+});
