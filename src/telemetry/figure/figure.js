@@ -29,7 +29,8 @@ export const PORT = {
   hand: ['gun4', 'RightWeaponBone', []],
 };
 export const ZONES = { head: 1, torso: 2, leftArm: 3, rightArm: 4, leftLeg: 5, rightLeg: 6 },
-  TIER = { 3: '#fbbf24', 2: '#fb923c', 1: '#f87171' };
+  // the shield colours (gear-format.ts TIER_COLOURS); 2 is its mix written out, the shader takes no color-mix()
+  TIER = { 3: '#fbbf24', 2: '#fb965c', 1: '#f87171' };
 const VS = `attribute vec3 paint; attribute float tone; attribute float zone; attribute float shade; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v; uniform vec4 zones[7];
 void main(){ vP=paint; vT=tone; vA=shade; vZ=zones[int(zone+.5)]; n=normalize(normalMatrix*normal); vec4 p=modelViewMatrix*vec4(position,1.); v=-p.xyz; gl_Position=projectionMatrix*p; }`;
 const FS = `uniform vec3 tint; uniform int kind; uniform float real; uniform float lit; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v;
