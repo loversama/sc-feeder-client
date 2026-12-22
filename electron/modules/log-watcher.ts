@@ -12,6 +12,7 @@ import { getLogUploads, setLogUploads } from './config-manager';
 import { getPersistedClientId } from './auth-manager';
 import { noteLogBegin, noteLogChunk } from './telemetry/telemetry-manager';
 import { channelsReady, getActiveChannelName, initChannels, onActiveChannelChange } from './channel-manager';
+import { kitStore } from './kit-live';
 import type { ChannelInfo } from './game-channels';
 
 const MODULE_NAME = 'LogWatcher'; // Define module name for logger
@@ -217,6 +218,7 @@ export async function startWatchingLogFile() {
     // End current session before starting new watch/read
     await endCurrentSession();
 
+    void kitStore.follow(logPath); // on its own timer, from the log's start
 
     // Start a new session *before* initial read
     startNewSession();
@@ -279,6 +281,7 @@ export async function stopWatchingLogFile() {
     }
     // Also end the session when explicitly stopping the watcher
     fromTheStart();
+    kitStore.stop();
     await endCurrentSession();
     lastReadSize = 0; // Reset size
     isInitialReadComplete = false;
