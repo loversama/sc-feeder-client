@@ -16,7 +16,7 @@ type Scene = { status?: string; setup?: Partial<PageSetup>; /** Seconds into the
 const N = 'ANNUNCIATOR_STATE_NOMINAL';
 const damaged = (f: Obj): Obj => ({
   ...f,
-  actor: { ...f.actor, vitals: { ...f.actor.vitals, health: { current: 46, max: 100 }, heart_rate: 131, hunger: { current: 31, max: 100 }, thirst: { current: 12, max: 100 } } },
+  actor: { ...f.actor, state: { ...f.actor.state, seat_name: 'RSI_Constellation_GS_Pilot_SCItem_SeatDashboard_700000000012' }, vitals: { ...f.actor.vitals, health: { current: 46, max: 100 }, heart_rate: 131, hunger: { current: 31, max: 100 }, thirst: { current: 12, max: 100 } } },
   vehicle: {
     state: {
       ...f.vehicle.state,
@@ -31,7 +31,7 @@ const damaged = (f: Obj): Obj => ({
   },
   weapons: { ...f.weapons, countermeasures: [{ type: 'COUNTERMEASURE_TYPE_DECOY', amount: 4 }, { type: 'COUNTERMEASURE_TYPE_NOISE' }] },
 });
-const idris = (f: Obj): Obj => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, crew_role: 'ACTOR_CREW_ROLE_CREW', seat_name: 'AEGS_Idris_Seat_Engineer_700000000009' } }, vehicle: { state: { ...f.vehicle.state, class_name: 'AEGS_Idris_P', manufacturer: 'Aegis Dynamics', shields: { level: 0.91, faces: [1, 0.86, 0.78, 1] }, flight: undefined } } });
+const idris = (f: Obj): Obj => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, crew_role: 'ACTOR_CREW_ROLE_CREW', seat_name: 'AEGS_Idris_SCItem_Seat_Tactical_700000000009' } }, vehicle: { state: { ...f.vehicle.state, class_name: 'AEGS_Idris_P', manufacturer: 'Aegis Dynamics', shields: { level: 0.91, faces: [1, 0.86, 0.78, 1] }, flight: undefined } } });
 
 export const SCENES: Record<string, Scene> = {
   flight: { until: 690 },
@@ -44,6 +44,8 @@ export const SCENES: Record<string, Scene> = {
   landed: { until: 470 },
   foot: { until: 430 },
   damaged: { until: 690, edit: damaged },
+  // in the left co-pilot seat of a Constellation
+  seated: { until: 690, edit: (f) => ({ ...f, actor: { ...f.actor, state: { ...f.actor.state, seat_name: 'RSI_Constellation_GS_Copilot_Left_SCItem_SeatDashboard_700000000001' } }, vehicle: { state: { ...f.vehicle.state, class_name: 'RSI_Constellation_Andromeda', manufacturer: 'Roberts Space Industries' } } }) },
   crew: { until: 690, edit: idris },
   calibrating: { until: 518 },
   arrived: { until: 525 },

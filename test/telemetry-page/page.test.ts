@@ -265,7 +265,7 @@ test('ground vehicles: no vehicle section, so the seat name tells which one', as
   const seated = (seat: string, vehicle?: any) => buildRow({ userId: 'me', clientId: '', snapshot: { actor: { state: { locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', seat_name: seat } }, ...(vehicle ? { vehicle } : {}) }, capturedAt: '', receivedAt: new Date().toISOString() }, { now: Date.now(), events: [] });
   const r = seated('TMBL_Nova_SCItem_Seat_CoDriver_700000000001');
   assert.deepEqual(r.vehicle, { name: 'Nova', maker: 'Tumbril Land Systems' });
-  assert.equal(r.seat, 'Co Driver');
+  assert.equal(r.seat, 'Co-driver');
   assert.equal(seatName('ANVL_Pisces_SCItem_Seat_Pilot_700000000005', 'ANVL_Pisces_C8X'), 'Pilot', 'ship seats lose the SCItem code too');
   assert.equal(seated('TMBL_Nova_SCItem_Seat_CoDriver_700000000001', { state: { class_name: 'TMBL_Nova' } }).vehicle, null, 'a real vehicle section wins');
 });
