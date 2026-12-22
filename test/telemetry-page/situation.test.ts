@@ -80,13 +80,13 @@ test('each side says why it is at zero', () => {
   assert.deepEqual(titles(at(5)), ['Rear and left shields down']);
   assert.deepEqual(at(8).faces, ['down', 'down', 'down', 'down']);
   assert.deepEqual(at(10).faces, ['off', 'off', 'off', 'off']);
-  assert.deepEqual(play([[0, { level: 0.5, faces: [1, 1, 0, 1] }], [2, {}]]).at(0).faces, ['up', 'up', 'empty', 'up']);
+  assert.deepEqual(play([[0, { level: 0.5, faces: [1, 1, 0, 1] }], [2, {}]]).at(0).faces, ['up', 'up', 'down', 'up'], 'shields up: a side at zero is down, seen up or not');
 });
 
-test('a zero is red only when shot down', () => {
+test('a side at zero with the shields up is down; switched off is not', () => {
   const o = { level: 0.4, faces: [0.8, 0, 0, 0.2] };
   const st = play([[0, { level: 0.5, faces: [1, 1, 0, 1] }], [2, o], [3, {}]]).at(2);
-  assert.deepEqual(shieldLevels(ship(o), st).sides.map((f) => `${f.name} ${f.text} ${f.down}`), ['Front 80% false', 'Right Down true', 'Rear 0% false', 'Left 20% false']);
+  assert.deepEqual(shieldLevels(ship(o), st).sides.map((f) => `${f.name} ${f.text} ${f.down}`), ['Front 80% false', 'Right Down true', 'Rear Down true', 'Left 20% false']);
   const off = { level: 0, faces: [0, 0], power: { shield_generators: false } };
   assert.deepEqual(shieldLevels(ship(off), play([[0, off], [1, {}]]).at(0)).sides.map((f) => f.text), ['Off', 'Off']);
   assert.deepEqual(shieldLevels(null, null), { total: null, sides: [] });
