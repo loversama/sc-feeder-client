@@ -11,6 +11,11 @@
  * Linux: real pointer input (x11-pointer.py), only on a virtual display. Windows: asks each window what is at a
  * point (WM_NCHITTEST, the question Windows asks before every click): HTCLIENT on a button, HTCAPTION on the bar;
  * the mouse is not touched. Own profile, signed out, a stand-in website on this PC.
+ *
+ * In every window the close button must sit in the top right corner. The feed's header is also measured signed out and
+ * signed in (made-up accounts, answered by the main process) at each of the widths below: the picture square at 42 px,
+ * nothing under the window buttons. The feed's clicks are then made signed in with a long name.
+ *   --width=420   click every window at this width (default: up to 1100)
  */
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
@@ -28,6 +33,11 @@ if (process.platform === 'linux' && !/^:(9\d|[1-9]\d\d)/.test(process.env.DISPLA
 }
 const arg = process.argv.find((a) => a.startsWith('--scale='))?.slice(8);
 const scales = arg ? arg.split(',').map(Number) : [1, 1.25, 1.5];
+const width = Number(process.argv.find((a) => a.startsWith('--width='))?.slice(8)) || 1100;
+const HEADER_WIDTHS = [420, 600, 1000];
+const long = 'AVeryLongPlayerName_WithNoEndToIt_1234';
+/** Who the header shows: null is a guest. */
+const PEOPLE = [['guest', null], ['with a role', { username: 'SamplePilot', roles: ['admin'] }], ['no role', { username: 'SamplePilot', roles: ['user'] }], ['long name, no role', { username: long, roles: ['user'] }], ['long name with a role', { username: long, roles: ['moderator'] }]];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (what, fn, ms = 40_000) => {
   let last = '';
@@ -130,14 +140,47 @@ async function run(scale) {
       await sleep(1500);
     };
 
+    /** The header's avatar and buttons, for each person at each width. Says what is wrong, or 'pass'. */
+    const header = async () => {
+      const wrong = [];
+      for (const [who, person] of PEOPLE) {
+        if (person) {
+          await main(`(() => { const { ipcMain } = ${E}; const answer = (c, v) => { ipcMain.removeHandler(c); ipcMain.handle(c, () => v); };
+            answer('auth:getStatus', ${JSON.stringify({ isAuthenticated: true, username: person.username, userId: 'check' })});
+            answer('get-profile', ${JSON.stringify({ ...person, rsiHandle: person.username, rsiMoniker: null, avatar: '' })}); })()`);
+          await main(`${W(FEED)}.webContents.reload()`);
+          await sleep(500);
+          await until(`header: ${who}`, () => page(FEED, `!!document.querySelector('.cet-control-close') && document.querySelector('.avatar-button')?.textContent.includes(${JSON.stringify(person.username)})`));
+        }
+        for (const wide of HEADER_WIDTHS) {
+          await main(`${W(FEED)}.setBounds({ x: 60, y: 60, width: ${wide}, height: 640 })`);
+          await sleep(500);
+          const m = await page(FEED, `(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const a = r('.avatar-button .el-avatar'), c = r('.cet-control-close'), n = r('.cet-control-minimize');
+            return { aw: a.width, ah: a.height, right: innerWidth - c.right, top: c.top, tall: c.height, under: r('.avatar-button .chevron-icon').right - n.left }; })()`);
+          const bad = [];
+          if (Math.abs(m.aw - 42) > 0.5 || Math.abs(m.ah - 42) > 0.5) bad.push(`avatar ${Math.round(m.aw)}x${Math.round(m.ah)}`);
+          if (Math.abs(m.right) > 1 || Math.abs(m.top) > 1 || m.tall > 40) bad.push(`close ${Math.round(m.right)} px from the right, ${Math.round(m.top)} from the top, ${Math.round(m.tall)} high`);
+          if (m.under > 0) bad.push('name under the window buttons');
+          if (bad.length) wrong.push(`${who} at ${wide}: ${bad.join(', ')}`);
+        }
+      }
+      return wrong.length ? `FAIL ${wrong.join('; ')}` : 'pass';
+    };
+
     for (const w of WINDOWS) {
       const row = { scale, window: w.name };
       results.push(row);
       try {
         await openWindow(w);
+        if (w.url === FEED) row.header = await header();
         // Alone on top at a known place.
-        await main(`(() => { const { BrowserWindow } = ${E}; const w = ${W(w.url)}; w.webContents.closeDevTools(); for (const o of BrowserWindow.getAllWindows()) if (o !== w) o.setAlwaysOnTop(false); w.setAlwaysOnTop(true); w.setBounds({ x: 60, y: 60, width: Math.min(1100, w.getBounds().width), height: 640 }); w.moveTop(); w.focus(); })()`);
+        await main(`(() => { const { BrowserWindow } = ${E}; const w = ${W(w.url)}; w.webContents.closeDevTools(); for (const o of BrowserWindow.getAllWindows()) if (o !== w) o.setAlwaysOnTop(false); w.setAlwaysOnTop(true); w.setBounds({ x: 60, y: 60, width: Math.min(${width}, w.getBounds().width), height: 640 }); w.moveTop(); w.focus(); })()`);
         await sleep(700);
+        // A narrow window has its buttons or a control where the wide one has free bar: then the first free spot.
+        const bar = await page(w.url, `(() => { const [x, y] = ${JSON.stringify(w.bar)};
+          const free = (px) => { if (px >= innerWidth - 142) return false; for (let e = document.elementFromPoint(px, y); e; e = e.parentElement) if (e.matches('button, a, input, select, [role=button]') || getComputedStyle(e).getPropertyValue('-webkit-app-region') === 'no-drag') return false; return true; };
+          return [[x, 8, 130, 160, 200, 240, 270, 300].find(free) ?? x, y]; })()`);
+        row.bar = bar.join(',');
         const rects = await page(w.url, `Object.fromEntries(['minimize', 'maximize', 'close'].map((k) => { const r = document.querySelector('.cet-control-' + k).getBoundingClientRect(); return [k, { x: r.x, y: r.y, w: r.width, h: r.height }]; }))`);
         // A point of the page, in screen pixels: Windows converts with the monitor's own origin and scale.
         const at = async (x, y) => {
@@ -146,6 +189,7 @@ async function run(scale) {
           const p = await main(`${E}.screen.dipToScreenPoint({ x: ${s.b.x + x}, y: ${s.b.y + y} })`);
           return [p.x, p.y, s.hwnd];
         };
+        row.corner = await page(w.url, `(() => { const c = document.querySelector('.cet-control-close').getBoundingClientRect(); return Math.abs(innerWidth - c.right) <= 1 && Math.abs(c.top) <= 1 ? 'pass' : 'FAIL ' + Math.round(innerWidth - c.right) + ' px from the right, ' + Math.round(c.top) + ' from the top'; })()`);
         // Centre, and 8 px in from each edge (the outer 5 px of a window resize it).
         const points = (r) => [[0.5, 0.5], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]].map(([fx, fy]) => [r.x + 8 + (r.w - 16) * fx, r.y + 8 + (r.h - 16) * fy]);
 
@@ -155,7 +199,7 @@ async function run(scale) {
             for (const p of points(r)) { const [x, y, h] = await at(...p); hits.push(await device.ask(`${h} ${Math.round(x)} ${Math.round(y)}`)); }
             row[k] = hits.every((h) => h === '1') ? 'pass' : `FAIL ${HIT[hits[0]] ?? hits[0]} at its centre, ${hits.filter((h) => h === '1').length}/5 points`;
           }
-          const [x, y, h] = await at(...w.bar);
+          const [x, y, h] = await at(...bar);
           const hit = await device.ask(`${h} ${Math.round(x)} ${Math.round(y)}`);
           row.drag = hit === '2' ? 'pass' : `FAIL ${HIT[hit] ?? hit}`;
         } else {
@@ -189,17 +233,17 @@ async function run(scale) {
           await sleep(700);
           // 3. The bar: drag, double click.
           const before = (await state(w.url)).b;
-          const [bx, by] = await at(...w.bar);
+          const [bx, by] = await at(...bar);
           await move(bx, by);
           await device.ask('down');
           for (let i = 1; i <= 8; i++) { await move(bx + i * 10, by + i * 8); await sleep(40); }
           await device.ask('up');
           row.drag = (await settled(w.url, (s) => Math.abs(s.b.x - before.x) > 20)) ? 'pass' : 'FAIL does not move';
           await sleep(900);
-          await click(...(await at(...w.bar)).slice(0, 2), 2);
+          await click(...(await at(...bar)).slice(0, 2), 2);
           const big = await settled(w.url, (s) => s.max);
           await sleep(900);
-          if (big) await click(...(await at(...w.bar)).slice(0, 2), 2);
+          if (big) await click(...(await at(...bar)).slice(0, 2), 2);
           row.double = big ? ((await settled(w.url, (s) => !s.max)) ? 'pass' : 'FAIL does not restore') : 'FAIL does not maximise';
           await sleep(600);
           // 4. Close, last. The feed may go to the tray instead: what counts is that it was asked to close.
@@ -227,9 +271,10 @@ async function run(scale) {
 for (const s of scales) await run(s);
 device.stop();
 site.close();
-const cols = ['minimize', 'maximize', 'close', 'drag', ...(win32 ? [] : ['double'])];
+const cols = ['corner', 'minimize', 'maximize', 'close', 'drag', ...(win32 ? [] : ['double'])];
 console.log(`| scale | window | ${cols.map((c) => (c === 'double' ? 'double click' : c)).join(' | ')} |\n|${'---|'.repeat(cols.length + 2)}`);
 for (const r of results) console.log(`| ${r.scale * 100} % | ${r.window} | ${cols.map((c) => r[c] ?? (r.error ? `ERROR ${r.error}` : '-')).join(' | ')} |`);
-const bad = results.filter((r) => r.error || cols.some((c) => r[c] !== 'pass')).length;
+for (const r of results) if (r.header) console.log(`feed header at ${r.scale * 100} %: ${r.header}`);
+const bad = results.filter((r) => r.error || cols.some((c) => r[c] !== 'pass') || (r.header ?? 'pass') !== 'pass').length;
 console.log(bad ? `# fail: ${bad} of ${results.length} windows` : `# pass: ${results.length} windows`);
 process.exit(bad ? 1 : 0);

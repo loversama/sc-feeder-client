@@ -42,6 +42,7 @@ export const SCENES: Record<string, Scene> = {
   longjump: { until: 566, names: ['Sample Station Above Somewhere', 'Another Rather Long Gateway'] },
   approach: { until: 690, edit: (f) => ({ ...f, vehicle: { state: { ...f.vehicle.state, flight: { ...f.vehicle.state.flight, state: { ...f.vehicle.state.flight.state, gear: 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYED' }, instruments: { ...f.vehicle.state.flight.instruments, speed: 14, radar_altitude: 46, vertical_speed_indicator: -3 } } } } }) },
   landed: { until: 470 },
+  lowering: { until: 690, edit: (f) => ({ ...f, vehicle: { state: { ...f.vehicle.state, flight: { ...f.vehicle.state.flight, state: { ...f.vehicle.state.flight.state, gear: 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING' }, instruments: { ...f.vehicle.state.flight.instruments, speed: 62, radar_altitude: 210, vertical_speed_indicator: -8 } } } } }) },
   foot: { until: 430 },
   damaged: { until: 690, edit: damaged },
   // in the left co-pilot seat of a Constellation

@@ -57,6 +57,13 @@ const busy = computed(() => isWebSection(section.value) && (web.value.busy || we
 const signedIn = ref(false);
 const auth = async () => (signedIn.value = !!(await window.logMonitorApi.authGetStatus?.().catch(() => null))?.isAuthenticated);
 
+/** A narrow window has no room for the long hint. */
+const narrow = window.matchMedia('(max-width: 679px)');
+const isNarrow = ref(narrow.matches);
+const onNarrow = () => (isNarrow.value = narrow.matches);
+narrow.addEventListener('change', onNarrow);
+onBeforeUnmount(() => narrow.removeEventListener('change', onNarrow));
+
 const bar = ref<HTMLElement | null>(null);
 const box = ref<HTMLInputElement | null>(null);
 const offs: Array<(() => void) | undefined> = [];
@@ -104,7 +111,7 @@ onBeforeUnmount(() => {
       </nav>
       <div class="find">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5 16 16" /></svg>
-        <input ref="box" v-model="search.query.value" type="search" placeholder="Search players, organizations, events" aria-label="Search" spellcheck="false" @input="search.input" @keydown="search.key" @focus="search.input" />
+        <input ref="box" v-model="search.query.value" type="search" :placeholder="isNarrow ? 'Search' : 'Search players, organizations, events'" aria-label="Search" spellcheck="false" @input="search.input" @keydown="search.key" @focus="search.input" />
         <button v-if="search.query.value" type="button" class="x" aria-label="Clear search" @click="search.clear"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
       </div>
       <button v-if="signedIn" type="button" class="set" :class="{ on: section === 'profile-settings' }" title="Account settings" aria-label="Account settings" @click="open('profile-settings')">

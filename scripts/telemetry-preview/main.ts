@@ -211,8 +211,63 @@ if (q.get('scene') === 'damaged' && !q.has('rear') && !q.has('calm')) {
   setTimeout(() => onFrame(structuredClone(feed.snapshot())), 1000);
 }
 let onMate: (s: any) => void = () => {};
+// &watch=1: the page opens on another player in the middle of a jump (&jump=unknown: to a place nobody named)
+const FRIEND = { userId: 'Test_Ava', username: 'Test_Ava', org: 'TESTORG', ship: 'Constellation Andromeda', receivedAt: new Date().toISOString() };
+function friendJumps() {
+  const start = Date.now();
+  const send = () => {
+    const at = new Date().toISOString();
+    const gone = (Date.now() - start) / 1000;
+    const snapshot = { vehicle: { state: { ...LEFT, health: 1, master_mode: { mode: 'VEHICLE_MASTER_MODE_NAVIGATION' }, shields: { level: 0, faces: [0, 0, 0, 0] }, power: { shield_generators: true }, flight: { state: {}, instruments: { speed: 0, heading: 197, hydrogen_fuel: 0.71, quantum_fuel: 0.4 } } } } };
+    // &end=interrupted|arrived: the jump has just ended
+    const end = q.get('end') as 'interrupted' | 'arrived' | null;
+    const trip = { stage: end ?? ('travelling' as const), origin: { id: 'Baijini Point', name: 'Baijini Point' }, target: q.get('jump') === 'unknown' ? null : { id: 'Hurston', name: 'Hurston' }, near: true as const, charge: 1, progress: 0.29 + gone / 800, eta: 224 - gone, distance: 4.26e10 - gone * 2.1e8, speed: 2.1e8, joined: false, since: 0 };
+    onPerson({ ok: true, person: FRIEND, live: { userId: 'Test_Ava', clientId: '', capturedAt: at, receivedAt: at, snapshot }, events: [], trip });
+  };
+  setTimeout(send, 50);
+  setInterval(send, 1000);
+}
 let onPerson: Parameters<VoidlogTelemetryApi['onPerson']>[0] = () => {};
+// ---- the body cam wall (made-up): the same bridge as the app, answered here ----
+// ?n=1|2|4 people, ?room=party|org, ?wall=no-party|offline|signed-out
+let tellWall: (event: string, data: unknown) => void = () => {};
+const wallMode = q.get('wall') ?? 'ready';
+const WALL = NAMES.slice(0, camN).map((name, i) => ({ userId: `c${i + 1}`, username: name, shipKey: i < 2 && camN > 2 ? 'a' : null }));
+const wallBoard = () => {
+  const iso = new Date().toISOString();
+  const frame: any = feed.snapshot();
+  const onFoot = { actor: frame?.snapshot?.actor };
+  return { generatedAt: iso, players: WALL.map((p, i) => ({ ...p, clientId: '', snapshot: p.shipKey || i === 0 ? frame?.snapshot : onFoot, capturedAt: iso, receivedAt: iso })), timeline: [] };
+};
+const jpegBytes = (url: string) => Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0));
+const wallFake = {
+  open: async () => ({ connected: true, selfId: 'me' }),
+  close: () => {},
+  get: async (path: string) => {
+    if (wallMode === 'offline') return null;
+    if (wallMode === 'signed-out') return { status: 401, body: null };
+    if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: ORGS } };
+    if (path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: WALL.filter((_, i) => i !== 3).map((p) => ({ userId: p.userId, username: p.username, ageMs: 3000, live: true })) } };
+    return { status: 404, body: null };
+  },
+  bytes: async (path: string) => {
+    const i = Number(/c(\d+)\/frame$/.exec(path)?.[1] ?? 1);
+    return { status: 200, bytes: jpegBytes(shot(`TEST CAM ${i}`, (i * 47) % 360)) };
+  },
+  emit: async (event: string, payload: any) => {
+    if (event === 'subscribe_telemetry_board') setTimeout(() => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: payload.tag, board: wallBoard() }), 30);
+    if (event === 'subscribe_party_board') {
+      if (wallMode === 'no-party') return { ok: false, error: 'no-party' };
+      return { ok: true, selfId: 'me', roster: { id: 'p', members: WALL.map((p) => ({ userId: p.userId, name: p.username, status: 'foot', health: 90, o2: 100, shipKey: null, heartRate: 77 })), ships: [] } };
+    }
+    return { ok: true };
+  },
+  self: async () => camWall.self,
+  onEvent: (cb: (event: string, data: unknown) => void) => ((tellWall = cb), () => {}),
+};
+if (q.get('room') === 'org') localStorage.setItem('telemetry.cams.room', 'org:TESTORG');
 window.voidlogTelemetry = {
+  wall: wallFake,
   cams: (v: boolean) => {
     (window as any).__camCalls.push(`cams:${v}`);
     if (v) setTimeout(() => onCams(camWall as any), 50);
@@ -243,6 +298,7 @@ window.voidlogTelemetry = {
   people: async () => people,
   watch: async (p) => {
     if (!p) return;
+    if (q.has('watch')) return void friendJumps();
     const live = board(0).players.find((x) => x.userId === p.userId) ?? board(1).players.find((x) => x.userId === p.userId);
     setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '' }, events: [], kit: q.has('gear') ? kitFromGear({ ...PREVIEW_GEAR, injuries: { armL: 2 } }, previewName) : undefined } : { ok: false, reason: 'not-live', person: p }), 50);
     if (q.has('gone')) setTimeout(() => onPerson({ ok: false, reason: 'not-live', person: p }), 1000);
@@ -276,8 +332,8 @@ if (tile) {
   const Vitals = PANELS[`../../src/telemetry/widgets/${{ systems: 'Systems', power: 'Power', weapons: 'Weapons', fuel: 'Fuel', ship: 'Ship', flight: 'Flight', lastship: 'LastShip' }[q.get('panel') ?? ''] ?? 'FootVitals'}Widget.vue`];
   const { provideTelemetry } = await import('../../src/telemetry/useTelemetry');
   const { ref } = await import('vue');
-  createApp({ setup: () => (provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
-} else createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true })]) }).mount('#app');
+  createApp({ setup: () => (q.has('watch') ? provideTelemetry(ref(true)).openPerson(FRIEND) : provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
+} else createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true, openPlayer: q.has('watch') ? FRIEND : null })]) }).mount('#app');
 // &open=2: the second card of the crew panel is clicked
 if (q.get('open')) setTimeout(() => (document.querySelectorAll('[data-test=crew-mate]')[Number(q.get('open')) - 1] as HTMLElement | undefined)?.click(), 700);
 document.documentElement.dataset.ready = '1';

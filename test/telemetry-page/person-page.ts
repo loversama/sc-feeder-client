@@ -83,6 +83,8 @@ g.window = {
       kit: async () => ({ slots: { helmet: { cls: 'x', name: 'MINE-HELMET', lost: false } }, helmetAt: 'head', handFrom: null, lost: false, fullAt: null }),
       people: async () => [],
       popoutState: async () => ({ open: false, onTop: false }),
+      // the body cam wall's way to the server: nobody there
+      wall: { open: async () => ({ connected: false, selfId: null }), close() {}, get: async () => null, bytes: async () => null, emit: async () => null, self: async () => null, onEvent: () => () => {} },
     } as Record<string, unknown>,
     // whatever else the page calls: nothing to answer
     { get: (t, k: string) => t[k] ?? (k.startsWith('on') ? () => () => {} : async () => null) },
@@ -153,7 +155,7 @@ test('the checks above see the page: your own has your words and your things', a
   assert.match(text, /7,654,321/);
   assert.match(text, /MINE-EVENT/);
   const flying = await page('pilot', true, frame());
-  assert.match(flying, /No flight data right now\./);
+  assert.match(flying, /Flight No ship/);
   assert.match(flying, /Their events run along here\./);
 });
 

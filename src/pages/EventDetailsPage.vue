@@ -78,7 +78,7 @@ onMounted(async () => {
         <button v-if="details.place?.id" type="button" class="ed-action" @click="map(details.place.id)">Show on map</button>
 
         <section v-if="details.people.length">
-          <h2 class="tl-k">Who</h2>
+          <h2 class="tl-sub">Who</h2>
           <ul class="ed-people">
             <li v-for="p in details.people" :key="p.role + p.id" :class="{ you: p.you }">
               <img v-if="p.avatar && !broken.has(p.avatar)" :src="p.avatar" alt="" @error="broken.add(p.avatar)" />
@@ -99,10 +99,10 @@ onMounted(async () => {
         </section>
 
         <section v-for="s in details.sections" :key="s.title">
-          <h2 class="tl-k">{{ s.title }}</h2>
-          <dl class="ed-facts">
+          <h2 class="tl-sub">{{ s.title }}</h2>
+          <dl class="tl-cells ed-facts">
             <div v-for="f in s.facts" :key="f.label">
-              <dt>{{ f.label }}</dt>
+              <dt class="tl-k">{{ f.label }}</dt>
               <dd><button v-if="f.to" type="button" class="ed-link" @click="open(f.to)">{{ f.value }}</button><LinkedText v-else :text="f.value" :places="f.places" /></dd>
             </div>
           </dl>
@@ -149,8 +149,7 @@ a { color: var(--tl-acc-hi); text-decoration: none; }
 a:hover { text-decoration: underline; }
 .tl button.ed-link { padding: 0; text-align: left; font: inherit; color: var(--tl-acc-hi); overflow-wrap: anywhere; }
 .tl button.ed-link:hover { text-decoration: underline; }
-.ed-facts { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--tl-gap); }
-.ed-facts div { padding: 10px 12px; background: var(--tl-panel); }
-dt { font-size: 11.5px; color: var(--tl-faint); }
+.ed-facts { margin: 0; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }
+dt { display: block; }
 dd { margin: 2px 0 0; font-weight: 600; color: var(--tl-strong); overflow-wrap: anywhere; }
 </style>
