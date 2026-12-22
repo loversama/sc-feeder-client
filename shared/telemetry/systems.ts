@@ -20,7 +20,7 @@ const ICON = {
   door: 'M6.500 21V3h11v18M3.500 21h17M14 12h.5',
 };
 
-export type LampRow = { key: string; short: string; name: string; icon: string; level: Lamp['level']; word: string; blink: boolean };
+export type LampRow = { key: string; short: string; name: string; icon: string; level: Lamp['level'] | 'unknown'; word: string; blink: boolean };
 const LAMP_ICON: Record<string, string> = {
   pwr: IC.bolt, wpn: IC.target, thr: ICON.thruster, shld: IC.shield, cool: ICON.snow, qdrv: ICON.jump,
   radr: IC.radar, prox: ICON.prox, hit: ICON.burst, misl: ICON.missile,
@@ -70,15 +70,15 @@ export function systemRows(ship: Pick<Ship, 'power'> | null): SystemRow[] {
 
 export type CabinRow = { key: 'gear' | 'lights' | 'doors'; name: string; icon: string; value: string };
 const GEAR: Record<string, string> = { deployed: 'Down', retracted: 'Up', deploying: 'Lowering', retracting: 'Raising' };
-/** Gear, lights and doors. */
-export function cabinRows(ship: Pick<Ship, 'gear' | 'chips' | 'lights'> | null): CabinRow[] {
+/** Gear, lights and doors. The game sends lights only while they are on, so "Off" needs a ship that reports power. */
+export function cabinRows(ship: Pick<Ship, 'gear' | 'chips' | 'power'> | null): CabinRow[] {
   const chips = ship?.chips ?? [];
   const door = chips.find((c) => c.startsWith('Doors '))?.slice(6);
   const lock = chips.find((c) => /locked$/i.test(c))?.toLowerCase();
   const doors = [door === 'opened' ? 'open' : door, lock].filter(Boolean).join(', ');
   return [
     { key: 'gear', name: 'Gear', icon: ICON.gear, value: (ship && (GEAR[ship.gear] ?? titleCase(ship.gear))) || '—' },
-    { key: 'lights', name: 'Lights', icon: ICON.bulb, value: ship?.lights == null ? '—' : ship.lights ? 'On' : 'Off' },
+    { key: 'lights', name: 'Lights', icon: ICON.bulb, value: chips.includes('Lights on') ? 'On' : ship?.power.length ? 'Off' : '—' },
     { key: 'doors', name: 'Doors', icon: ICON.door, value: doors ? doors[0].toUpperCase() + doors.slice(1) : '—' },
   ];
 }

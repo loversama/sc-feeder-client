@@ -167,6 +167,13 @@ if (q.has('rear') || q.has('calm')) {
   setTimeout(() => send(1), 500);
   if (q.has('rear')) setTimeout(() => send(0), 1100);
 }
+// the damaged scene starts with its rear side up and lets it fall, so the page knows it was shot down
+if (q.get('scene') === 'damaged' && !q.has('rear') && !q.has('calm')) {
+  const f: any = structuredClone(feed.snapshot());
+  f.snapshot.vehicle.state.shields.faces[2] = 0.35;
+  setTimeout(() => onFrame(f), 400);
+  setTimeout(() => onFrame(structuredClone(feed.snapshot())), 1000);
+}
 window.voidlogTelemetry = {
   cams: (v: boolean) => {
     (window as any).__camCalls.push(`cams:${v}`);
