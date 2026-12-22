@@ -3,6 +3,8 @@
  * One person on the wall: their camera whole at 16:9, their readings beside it, a line under it. Alone in a ship the
  * ship's ring stands with the readings. No figure here: it belongs to the opened view.
  */
+import VitalMark from '../parts/VitalMark.vue';
+import { vitalList } from '../../../shared/telemetry/vitals';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import CamsBar from './CamsBar.vue';
 import CamsPanel from './CamsPanel.vue';
@@ -18,7 +20,7 @@ import { lastText, type Note } from './rules/note';
 import { spoken, WORD } from './rules/room';
 import { etaText, type Doing, type Trip } from './rules/ship-trip';
 import type { Tile } from './rules/tiles';
-import { agoText, IC, lvlHull, lvlNeed, lvlVital, shieldFaceColor } from '../../../shared/telemetry/live-model';
+import { agoText, lvlHull, lvlNeed, lvlVital, shieldFaceColor } from '../../../shared/telemetry/live-model';
 
 const props = withDefaults(defineProps<{ tile: Tile; cams: Map<string, Cam>; note?: Note | null; state?: Doing; trip?: Trip | null; effect?: boolean }>(), { note: null, state: () => CALM, trip: null, effect: false });
 const emit = defineEmits<{ pick: [id: string] }>();
@@ -34,7 +36,7 @@ const tone = computed(() => (lost.value ? 'neutral' : person.value.state === 'do
 const vitals = computed(() => {
   if (lost.value) return [];
   const r = row.value;
-  return ([['Health', r.health, lvlVital, IC.cross], ['Oxygen', r.oxygen, lvlVital, IC.o2], ['Water', r.thirst, lvlNeed, IC.drop], ['Food', r.hunger, lvlNeed, IC.food]] as const).filter((v) => v[1] !== null).map(([label, pct, level, icon]) => ({ label, pct: pct as number, level: level(pct as number), icon }));
+  return vitalList(r).filter((v) => v.pct !== null);
 });
 const icon = ref<SVGElement | null>(null);
 /** Ages in the line: once every few seconds is enough. */
@@ -83,7 +85,7 @@ const line = computed(() => {
               </div>
               <div v-if="vitals.length" class="vitals">
                 <h4 v-if="!ship">Vitals</h4>
-                <CamsBar v-for="v in vitals" :key="v.label" :label="v.label" :pct="v.pct" :level="v.level" :icon="v.icon" />
+                <VitalMark v-for="v in vitals" :key="v.key" :kind="v.key" shape="row" :value="v.pct" :level="v.level" />
               </div>
               <div v-if="note?.events?.length" class="events">
                 <h4>Last events</h4>
@@ -99,6 +101,7 @@ const line = computed(() => {
 </template>
 
 <style scoped>
+.vitals { --vm-size: 13px; --vm-font: 12.5px; }
 .ctile { position: relative; display: grid; min-width: 0; min-height: 0; font-variant-numeric: tabular-nums; }
 .ctile > :first-child { min-height: 0; } .ctile :deep(.void-panel-in), .ctile :deep(.void-panel-b) { min-height: 0; }
 .hit { position: absolute; inset: 0; z-index: 3; border: 0; background: none; cursor: pointer; } .hit:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -3px; }
