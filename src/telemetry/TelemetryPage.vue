@@ -73,7 +73,8 @@ const layout = computed(() => {
     location: own.value || !!t.personPlace.value,
     contract: own.value,
     status: own.value,
-    environment: own.value || !!row.value.env.length,
+    // without a single reading the panel is not there
+    environment: !!row.value.env.length,
     trends: own.value || t.trend.value.length > 1,
   };
   return (size: SizeClass) => footLayout(size, known);

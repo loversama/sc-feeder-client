@@ -93,6 +93,13 @@ export function sorted(items: Item[], key: SortKey, down: boolean): Item[] {
   });
 }
 
+const KIND = /\s+((?:(?:Energy|Laser|Twin|Sniper|Assault|Rocket|Missile|Frag) )*(?:Rifle|SMG|Pistol|LMG|Shotgun|Railgun|Launcher))$/;
+/** A gun's name and the kind of weapon at its end: a long one leaves the kind out before it cuts the name. */
+export function gunName(full: string): { name: string; kind: string } {
+  const m = KIND.exec(full);
+  return m ? { name: full.slice(0, m.index), kind: m[1] } : { name: full, kind: '' };
+}
+
 /** The hand-held guns somebody carries, the one in the hand first. Empty places are left out. */
 export function gunsOf(gear: unknown): Array<{ cls: string; inHand: boolean }> {
   const kit = kitFromGear(gear, () => '');

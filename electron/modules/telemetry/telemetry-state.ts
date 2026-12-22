@@ -524,8 +524,8 @@ export class TelemetryState {
 
     // Actor presence
     if (!prev.hasActor && cur.hasActor) this.#deadAt = 0; // a new character (respawned)
-    if (!prev.hasActor && cur.hasActor) push('actor_telemetry_started', 'info', 'Character telemetry started (spawned)');
-    if (prev.hasActor && !cur.hasActor) push('actor_telemetry_lost', 'warn', 'Character telemetry lost (despawned / game closed)');
+    if (!prev.hasActor && cur.hasActor) push('actor_telemetry_started', 'info', 'Character signal back');
+    if (prev.hasActor && !cur.hasActor) push('actor_telemetry_lost', 'warn', 'Character signal lost');
 
     if (cur.hasActor && prev.hasActor) {
       if (cur.locomotion !== prev.locomotion) push('locomotion_changed', 'info', `Locomotion ${prev.locomotion} → ${cur.locomotion}`, { from: prev.locomotion, to: cur.locomotion });
