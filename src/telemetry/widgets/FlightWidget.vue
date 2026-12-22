@@ -161,7 +161,7 @@ const jump = computed(() => {
         <div class="g"><span>Calibration</span><TlBar :pct="quantum.calibration" /><b>{{ Math.round(quantum.calibration) }}%</b></div>
       </div>
       <div class="bars flying">
-        <div class="g"><span>G-force</span><TlBar :pct="s.g !== null && s.gPeak ? (100 * s.g) / s.gPeak : null" /><b>{{ s.g === null ? '—' : `${s.g.toFixed(1)} g` }}</b></div>
+        <div class="g"><span>G-force</span><TlBar :pct="s.g !== null && s.gPeak ? (100 * s.g) / s.gPeak : null" /><b>{{ s.g === null ? '—' : s.g.toFixed(1) }}</b></div>
         <div class="g"><span>{{ s.boosting ? 'Boosting' : 'Boost' }}</span><TlBar :pct="s.boost" :tone="s.boost !== null && s.boost < 10 ? 'warn' : ''" /><b>{{ s.boost === null ? '—' : `${s.boost}%` }}</b></div>
       </div>
       <dl class="cells">

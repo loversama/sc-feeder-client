@@ -34,7 +34,7 @@ const whole = (c: string): Record<SizeClass, string[]> => ({
 /** Without the 5.0.205 fields: another player's page, or an older game. */
 const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
   pilot: {
-    narrow: [...r('SSSSSS', 4), ...r('FFFFFF', 5), ...r('AAAAAA', 4), ...r('UUUUUU', 2), ...r('YYYYYY', 3), ...r('VVVVVV', 2), ...r('WWWWWW', 3), ...r('LLLLLL', 3), ...r('TTTTTT', 4)],
+    narrow: [...r('SSSSSS', 3), ...r('FFFFFF', 5), ...r('AAAAAA', 4), ...r('UUUUUU', 2), ...r('YYYYYY', 3), ...r('VVVVVV', 2), ...r('WWWWWW', 3), ...r('LLLLLL', 3), ...r('TTTTTT', 4)],
     small: [...r('SSSSSSFFFFFF', 6), ...r('YYYYYYAAAAAA', 3), ...r('WWWWLLLLUUUU', 3), ...r('VVVVVVVVVVVV', 2), ...r('TTTTTTTTTTTT', 3)],
     medium: [...r('SSSSFFFFYYYY', 6), ...r('WWWWAAAATTTT', 3), ...r('LLLLUUUUUUUU', 2), ...r('VVVVVVVVVVVV', 2)],
     large: [...r('SSSSSSFFFFFFYYYY', 4), 'SSSSSSAAAAAAYYYY', 'WWWWWWAAAAAATTTT', 'WWWWWWLLLLLLTTTT', 'UUUUUUUUUUUUTTTT', 'VVVVVVVVVVVVVVVV'],
@@ -87,7 +87,7 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
 /** With them. A view left out here looks the same either way. */
 const LOCAL_MAPS: Partial<Record<ViewId, Record<SizeClass, string[]>>> = {
   pilot: {
-    narrow: [...r('SSSSSS', 4), ...r('FFFFFF', 5), ...r('AAAAAA', 4), ...r('UUUUUU', 2), ...r('YYYYYY', 3), ...r('VVVVVV', 2), ...r('WWWWWW', 3), ...r('LLLLLL', 3), ...r('KKKKKK', 3), ...r('TTTTTT', 4)],
+    narrow: [...r('SSSSSS', 3), ...r('FFFFFF', 5), ...r('AAAAAA', 4), ...r('UUUUUU', 2), ...r('YYYYYY', 3), ...r('VVVVVV', 2), ...r('WWWWWW', 3), ...r('LLLLLL', 3), ...r('KKKKKK', 3), ...r('TTTTTT', 4)],
     small: [...r('SSSSSSFFFFFF', 6), ...r('YYYYYYAAAAAA', 3), ...r('WWWWLLLLUUUU', 3), ...r('KKKKKKVVVVVV', 2), ...r('TTTTTTTTTTTT', 3)],
     medium: [...r('SSSSFFFFYYYY', 6), ...r('WWWWAAAATTTT', 3), ...r('LLLLUUUUKKKK', 2), ...r('VVVVVVVVVVVV', 2)],
     large: [...r('SSSSSSFFFFFFYYYY', 4), 'SSSSSSAAAAAAYYYY', 'WWWWWWAAAAAATTTT', 'WWWWWWLLLLLLTTTT', 'KKKKKKUUUUUUTTTT', 'VVVVVVVVVVVVVVVV'],
