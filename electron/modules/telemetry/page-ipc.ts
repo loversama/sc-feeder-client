@@ -292,7 +292,7 @@ export function registerTelemetryPageIpc(): void {
 
   /** Models of the gear worn, for the figure: fetched by class, kept on this PC (gear-models.ts). */
   handle('telemetry-page:gear', (_e, classes: unknown) => getGear().set(Array.isArray(classes) ? classes.slice(0, 64) : []));
-  handle('telemetry-page:gear-file', (_e, name: unknown) => getGear().file(name));
+  handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => getGear().file(name, again));
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {
     const wc = e.sender;

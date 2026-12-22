@@ -1,0 +1,42 @@
+/** The words of the On foot page. */
+import type { BodyPart, Injuries, InjuryTier } from '../../../shared/telemetry/injuries';
+import { KIT_SLOTS, type KitSlot, type KitView } from '../../../shared/telemetry/kit';
+
+export const SLOT_NAMES: Record<KitSlot, string> = {
+  hand: 'In hand', primary1: 'Primary 1', primary2: 'Primary 2', sidearm: 'Sidearm', helmet: 'Helmet', core: 'Core',
+  arms: 'Arms', legs: 'Legs', undersuit: 'Undersuit', backpack: 'Backpack', gadget: 'Gadget',
+};
+const ORDER: KitSlot[] = ['hand', 'primary1', 'primary2', 'sidearm', 'helmet', 'core', 'arms', 'legs', 'undersuit', 'backpack', 'gadget'];
+
+export type GearRow = { slot: KitSlot; label: string; name: string; note: string; state: 'worn' | 'empty' | 'unknown' | 'lost' };
+
+/** Every place, in reading order. A place the log never mentioned is unknown, not empty. */
+export function gearRows(kit: KitView): GearRow[] {
+  return ORDER.map((slot) => {
+    const item = kit.slots[slot];
+    const row = { slot, label: SLOT_NAMES[slot], note: '' };
+    if (item === undefined) return { ...row, name: '—', state: 'unknown' as const };
+    if (item === null) return { ...row, name: slot === 'hand' ? 'Nothing' : 'Empty', state: 'empty' as const };
+    if (item.lost) return { ...row, name: item.name, note: 'Lost', state: 'lost' as const };
+    const note = slot === 'helmet' ? { head: '', belt: 'On belt', hand: 'In hand' }[kit.helmetAt] : '';
+    return { ...row, name: item.name, note, state: 'worn' as const };
+  });
+}
+
+/** Has the log said anything about what is worn? */
+export const kitKnown = (kit: KitView | null | undefined): boolean => !!kit && KIT_SLOTS.some((s) => kit.slots[s]);
+
+export const PART_NAMES: Record<BodyPart, string> = { head: 'Head', torso: 'Torso', armL: 'Left arm', armR: 'Right arm', legL: 'Left leg', legR: 'Right leg' };
+export const TIER_COLOURS: Record<InjuryTier, string> = { 1: 'var(--tl-bad)', 2: '#fb923c', 3: 'var(--tl-warn)' };
+
+export type InjuryRow = { part: BodyPart; name: string; tier: InjuryTier; when: string };
+
+/** Worst first. Only what was reported: a part without a report is not listed, and nothing is called healthy. */
+export function injuryRows(injuries: Injuries | undefined, now: number): InjuryRow[] {
+  return (Object.entries(injuries ?? {}) as [BodyPart, { tier: InjuryTier; at: string }][])
+    .sort(([, a], [, b]) => a.tier - b.tier)
+    .map(([part, { tier, at }]) => {
+      const min = Math.floor((now - Date.parse(at)) / 60_000);
+      return { part, name: PART_NAMES[part], tier, when: min >= 1 ? `Reported ${min} min ago` : 'Reported just now' };
+    });
+}

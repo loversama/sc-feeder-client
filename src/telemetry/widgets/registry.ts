@@ -20,6 +20,8 @@ import StatusWidget from './StatusWidget.vue';
 import BodycamsWidget from './BodycamsWidget.vue';
 import OrgWidget from './OrgWidget.vue';
 import PartyWidget from './PartyWidget.vue';
+import FootFigureWidget from './FootFigureWidget.vue';
+import GearWidget from './GearWidget.vue';
 
 export const WIDGETS: Record<string, Component> = {
   ship: ShipWidget,
@@ -43,4 +45,6 @@ export const WIDGETS: Record<string, Component> = {
   bodycams: BodycamsWidget,
   org: OrgWidget,
   party: PartyWidget,
+  figure: FootFigureWidget,
+  gear: GearWidget,
 };

@@ -10,7 +10,7 @@ export interface VoidlogTelemetryApi {
   onKit(cb: (kit: LiveKit) => void): () => void;
   /** The figure's models for these item classes (main fetches and keeps them), then one of their files. */
   gear(classes: string[]): Promise<GearSet>;
-  gearFile(name: string): Promise<Uint8Array | null>;
+  gearFile(name: string, again?: boolean): Promise<Uint8Array | null>;
   subscribe(visible: boolean): void;
   unsubscribe(): void;
   onFrame(cb: (f: TelemetryPageFrame) => void): () => void;
