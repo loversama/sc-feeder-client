@@ -82,6 +82,16 @@ const placeFact = (label: string, raw: unknown): DetailFact[] => {
   return p ? [{ label, value: p.text, ...(p.id ? { places: [{ text: p.text, id: p.id }] } : {}) }] : [];
 };
 
+/** The log's sentence with the ship's shown name instead of the maker code, unless it is just the title again. */
+function ownSentence(e: KillEvent, title: string, shipId: string | undefined, ship: string | undefined): string | undefined {
+  let text = known(e.eventDescription) ? e.eventDescription! : '';
+  for (const id of [e.vehicleModel, shipId]) {
+    const internal = id?.replace(/_\d+$/, '');
+    if (ship && internal?.includes('_')) text = text.split(internal.replace(/_/g, ' ')).join(ship);
+  }
+  return text && text !== title ? text : undefined;
+}
+
 export function eventDetails(e: KillEvent, o: DetailOptions): EventDetails {
   const base = { mode: e.gameMode && e.gameMode !== 'Unknown' ? e.gameMode : undefined, private: e.visibility === 'private', place: place(e.location) };
   return isCombatEvent(e) ? { ...base, ...combat(e, o) } : { ...base, ...activity(e, o) };
@@ -139,7 +149,7 @@ function combat(e: KillEvent, o: DetailOptions): Body {
     ...linked('Cause', cause, e.weapon && cause === spaced(e.weapon) ? o.page?.('item', e.weapon) : undefined),
     ...linked('Weapon', lost && weapon === e.deathType ? undefined : cause === spaced(e.weapon ?? '') ? undefined : weapon, e.weapon ? o.page?.('item', e.weapon) : undefined),
   ];
-  const description = known(e.eventDescription) && e.eventDescription !== title ? e.eventDescription : undefined;
+  const description = ownSentence(e, title, shipId, ship);
   return { label: deathLabel(e.deathType), tone: 'bad', title, lead: description, people, sections: facts.length ? [{ title: 'What happened', facts }] : [] };
 }
 

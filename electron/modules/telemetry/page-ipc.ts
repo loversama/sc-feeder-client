@@ -36,9 +36,10 @@ import { PageCrew } from './page-crew';
 import { BodycamWall } from './page-bodycams';
 import { LastShipLive } from './page-lastship';
 import { shareParty } from './page-party-board';
+import { createWallBridge } from './page-wall-bridge';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
-import { getFrontendSocket } from '../frontend-connection';
+import { getFrontendSocket, needFrontend, renewFrontend } from '../frontend-connection';
 import { getOwnCamStatus } from '../bodycam-manager';
 import type { TelemetryPerson } from '../../../shared/telemetry/page-types';
 
@@ -158,6 +159,17 @@ function getGear(): GearModels {
 let boards: ReturnType<typeof shareParty> | null = null;
 const getBoards = () => (boards ??= shareParty(pageApi.get));
 
+let wall: ReturnType<typeof createWallBridge> | null = null;
+const getWall = () =>
+  (wall ??= createWallBridge({
+    isSignedIn: () => getAuthStatus().isAuthenticated,
+    selfId: () => getAuthStatus().userId,
+    get: getBoards(),
+    getBytes: pageApi.getBytes,
+    socket: () => getFrontendSocket() as any,
+    need: (on) => needFrontend('wall', on && getAuthStatus().isAuthenticated),
+  }));
+
 function getPeople(): TelemetryPeople {
   return (people ??= new TelemetryPeople({
     isSignedIn: () => getAuthStatus().isAuthenticated,
@@ -190,6 +202,7 @@ function getCams(): BodycamWall {
     get: pageApi.get,
     getBytes: pageApi.getBytes,
     socket: () => getFrontendSocket() as any,
+    need: (on) => needFrontend('cams', on && getAuthStatus().isAuthenticated),
     // Vitals from the org live boards the player can already read (only their own shared telemetry reaches them).
     vitals: async (tags) => {
       const out = new Map<string, CamVitals>();
@@ -252,6 +265,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
       crew?.hide(id);
       lastShipLive?.hide(id);
       cams?.hide(id);
+      wall?.close(id);
       listening.delete(id);
       if (!feed?.running) unwatchGame('telemetry-page');
     };
@@ -318,6 +332,8 @@ export function registerTelemetryPageIpc(): void {
     crew?.reset();
     lastShipLive?.reset();
     cams?.reset();
+    wall?.reset();
+    renewFrontend(getAuthStatus().isAuthenticated);
     forgetWorn();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
@@ -398,6 +414,17 @@ export function registerTelemetryPageIpc(): void {
     if (typeof userId === 'string' && userId.length <= 64) getCams().watch(e.sender.id, userId);
   });
   handle('telemetry-page:cam-unwatch', (e) => cams?.unwatch(e.sender.id));
+
+  // The body cam wall: allow-listed requests and socket messages, only while a page shows it.
+  handle('telemetry-page:wall-open', (e) => {
+    const wc = e.sender;
+    return getWall().open({ id: wire(e), send: (event, data) => !wc.isDestroyed() && wc.send('telemetry-page:wall-event', event, data) });
+  });
+  handle('telemetry-page:wall-close', (e) => wall?.close(e.sender.id));
+  handle('telemetry-page:wall-get', (_e, p: unknown) => getWall().get(p));
+  handle('telemetry-page:wall-bytes', (_e, p: unknown) => getWall().getBytes(p));
+  handle('telemetry-page:wall-emit', (e, event: unknown, payload: unknown) => getWall().emit(e.sender.id, event, payload));
+  handle('telemetry-page:wall-self', () => getOwnCamStatus());
 
   handle('telemetry-page:popout', () => openTelemetryPopout());
   handle('telemetry-page:popout-state', () => ({ open: !!popout, onTop: popout?.isAlwaysOnTop() ?? false }));

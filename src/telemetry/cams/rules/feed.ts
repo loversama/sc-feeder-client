@@ -1,0 +1,196 @@
+/**
+ * Live data of one wall, over the site's own socket. No Vue in here, so it can be tested with a fake socket.
+ *
+ * Org: the org's live board. A person is shown only while the server lists them for this viewer: the board and
+ * `telemetryBoardShips` name everybody it lists, so whoever stops sharing leaves with the next list (2 s).
+ * Party: `subscribe_party_board` says who is there and the basics. Members who share live telemetry with the party are
+ * on its board as well (`full`, asked for by the page): their row then shows everything. Whoever leaves the board falls
+ * back to the basics, whoever leaves the list is gone.
+ */
+import { buildRow, type BoardEvent, type Live, type Row } from '../../../../shared/telemetry/live-model';
+import { shipKeysOf, type ShipKeys } from './board-ships';
+import { fromRoster, fromRow, rowFromRoster, type Person, type Roster } from './room';
+import type { MapPerson } from './map';
+import type { Mate } from './tiles';
+
+export type Source = { kind: 'party' } | { kind: 'org'; tag: string };
+export type SocketLike = { connected: boolean; emit: (ev: string, ...a: any[]) => unknown; on: (ev: string, fn: any) => unknown; off: (ev: string, fn: any) => unknown };
+/** none: there is no party. denied: this org's board is not for this viewer. */
+export type FeedStatus = 'connecting' | 'live' | 'none' | 'denied';
+/** What somebody shares about the contract they track. */
+export type Contract = { name: string; organization?: string; objective?: string };
+/** A row of a board: `position` only on a party's, and only from members who share their location. */
+export type BoardRow = Live & { contract?: Contract; position?: MapPerson['position'] };
+export type PartyBoard = { generatedAt: string; players: BoardRow[]; timeline?: BoardEvent[] };
+export type FeedView = { status: FeedStatus; mates: Mate[]; /** Who sits in one ship. */ keys: ShipKeys };
+
+/** No data for this long while the server still lists them: their connection is gone. */
+export const LOST_MS = 30_000;
+/** The server forgets a person 60 s after their last data. */
+export const GONE_MS = 75_000;
+/** Our own connection may blink this long before the room says so. */
+export const LINK_MS = 6_000;
+/** Ask again when the server did not answer. */
+const RETRY_MS = 10_000;
+
+/** Somebody's state also depends on the time (a fall is forgotten after a while): look again this often. */
+const AGAIN_MS = 10_000;
+
+type Entry = { live: BoardRow; seen: number };
+type Kept = { from: unknown; events: unknown; lost: boolean; at: number; said: string; mate: Mate };
+
+export function commandFeed(socket: SocketLike, source: Source, now: () => number = Date.now) {
+  let status: FeedStatus = 'connecting';
+  let players = new Map<string, Entry>();
+  let listed = new Set<string>();
+  let events: BoardEvent[] = [];
+  let roster: Roster | null = null;
+  let keys: ShipKeys = {};
+  let selfId: string | null = null;
+  /** The last answer per person: the same object again while nothing about them changed, so nothing is drawn twice. */
+  const kept = new Map<string, Kept>();
+  let asked = 0;
+  let turn = 0;
+  let downSince: number | null = socket.connected ? null : now();
+  const tag = source.kind === 'org' ? source.tag.toUpperCase() : '';
+
+  const mine = (m: any) => m?.scope === 'org' && m.tag === tag;
+  const onBoard = (r: any) => {
+    // A refusal carries the tag only when it comes later, from the server's own check.
+    if (r?.scope !== 'org' || (r.tag && r.tag !== tag)) return;
+    if (!r.ok || !r.board) {
+      status = 'denied';
+      keys = {};
+      players = new Map();
+      return;
+    }
+    players = entries(r.board);
+    listed = new Set(players.keys());
+    keys = shipKeysOf(r.board.players ?? []);
+    events = r.board.timeline ?? [];
+    status = 'live';
+  };
+  const onUpdate = (u: any) => {
+    if (status !== 'live' || !u?.userId) return;
+    // Kept even when the person is not listed yet: a newcomer's data can come before the list that names them.
+    if (u.kind === 'snapshot' && u.live) players.set(u.userId, { live: u.live, seen: now() });
+    else if (u.kind === 'events' && u.events?.length) events = [...[...u.events].reverse().map((e: BoardEvent) => ({ ...e, userId: u.userId })), ...events].slice(0, 100);
+  };
+  const onShips = (u: any) => {
+    if (!mine(u) || !u.ships) return;
+    keys = u.ships;
+    listed = new Set(Object.keys(u.ships));
+    for (const id of players.keys()) if (!listed.has(id)) players.delete(id);
+  };
+  const onRoster = (r: Roster) => {
+    if (status === 'live') roster = r;
+  };
+  const noParty = () => {
+    status = 'none';
+    roster = null;
+    players = new Map();
+    events = [];
+  };
+  const onParty = (p: unknown) => {
+    if (p !== null) return;
+    noParty();
+    ask(); // they may be in another one
+  };
+  const onDisconnect = () => (downSince ??= now());
+
+  function ask() {
+    asked = now();
+    downSince = socket.connected ? null : (downSince ?? now());
+    if (!socket.connected) return;
+    if (source.kind === 'org') return void socket.emit('subscribe_telemetry_board', { scope: 'org', tag });
+    const my = ++turn;
+    socket.emit('subscribe_party_board', (a: any) => {
+      if (my !== turn) return;
+      if (a?.ok && a.roster) {
+        roster = a.roster;
+        selfId = typeof a.selfId === 'string' ? a.selfId : null;
+        status = 'live';
+      } else if (a?.error === 'no-party') noParty();
+    });
+  }
+
+  /** Entries of a board. Ages come from the server's own two times; this PC's clock may be wrong. */
+  const entries = (board: { generatedAt: string; players?: BoardRow[] }) => {
+    const at = Date.parse(board.generatedAt);
+    const age = (p: Live) => Math.max(0, (Number.isFinite(at) ? at - Date.parse(p.receivedAt) : 0) || 0);
+    return new Map((board.players ?? []).map((p) => [p.userId, { live: p, seen: now() - age(p) }]));
+  };
+
+  const on: Array<[string, any]> = [['connect', ask], ['disconnect', onDisconnect]];
+  if (source.kind === 'org') on.push(['telemetryBoard', onBoard], ['telemetryBoardUpdate', onUpdate], ['telemetryBoardShips', onShips]);
+  else on.push(['overlay_roster', onRoster], ['overlay_party', onParty], ['overlay_party_available', ask]);
+  for (const [ev, fn] of on) socket.on(ev, fn);
+  ask();
+
+  function mateOf(id: string, from: unknown, lost: boolean, t: number, make: () => { row: Row; person: Person }): Mate {
+    const k = kept.get(id);
+    if (k && k.from === from && k.events === events && k.lost === lost && t - k.at < AGAIN_MS) return k.mate;
+    const mate = make();
+    const said = JSON.stringify([{ ...mate.row, live: null }, mate.person]);
+    const same = k?.said === said;
+    kept.set(id, { from, events, lost, at: t, said, mate: same ? k!.mate : mate });
+    return same ? k!.mate : mate;
+  }
+
+  return {
+    /** What happened to one person, the newest first. */
+    events: (id: string): BoardEvent[] => events.filter((e) => e.userId === id),
+    contract: (id: string): Contract | null => (source.kind === 'org' || roster?.members.some((m) => m.userId === id) ? (players.get(id)?.live.contract ?? null) : null),
+    /** The party's board, as asked for by the page. null: there is none, only the basics. */
+    full(board: PartyBoard | null) {
+      if (source.kind !== 'party' || (board && status !== 'live')) return;
+      players = board ? entries(board) : new Map();
+      events = board?.timeline ?? [];
+    },
+    /** Where the party's members are, for those who share it. */
+    positions: (): MapPerson[] => (roster?.members ?? []).flatMap((m) => {
+      const position = players.get(m.userId)?.live.position;
+      return position ? [{ id: m.userId, name: m.name, via: [], position }] : [];
+    }),
+    /** The viewer's own id in a party. */
+    self: () => selfId,
+    /** The room now. Called a few times a second at most; everything that arrived in between is one picture. */
+    read(): FeedView {
+      const t = now();
+      if (socket.connected && status === 'connecting' && t - asked > RETRY_MS) ask();
+      const cut = downSince !== null && t - downSince > LINK_MS;
+      const mates: Mate[] = [];
+      if (source.kind === 'party') {
+        for (const m of roster?.members ?? []) {
+          const [person] = fromRoster({ ...roster!, members: [m] }, cut);
+          const e = players.get(m.userId);
+          if (person && e && t - e.seen <= LOST_MS)
+            mates.push(mateOf(m.userId, e.live, cut, t, () => {
+              const row = { ...buildRow(e.live, { now: t, events }), name: m.name };
+              return { row, person: fromRow(row, cut) };
+            }));
+          else if (person) mates.push(mateOf(m.userId, roster, cut, t, () => ({ row: rowFromRoster(roster!, m, t), person })));
+        }
+        return { status, mates, keys: Object.fromEntries((roster?.members ?? []).map((m) => [m.userId, m.shipKey])) };
+      }
+      for (const [id, e] of players) {
+        const age = t - e.seen;
+        if (downSince === null && age > GONE_MS) players.delete(id), kept.delete(id);
+        else if (listed.has(id)) {
+          const lost = cut || age > LOST_MS;
+          mates.push(mateOf(id, e.live, lost, t, () => {
+            const row = buildRow(e.live, { now: t, events });
+            return { row, person: fromRow(row, lost) };
+          }));
+        }
+      }
+      return { status, mates, keys };
+    },
+    stop() {
+      turn++;
+      for (const [ev, fn] of on) socket.off(ev, fn);
+      if (source.kind === 'org') socket.emit('unsubscribe_telemetry_board', { scope: 'org', tag });
+      else socket.emit('unsubscribe_party_board');
+    },
+  };
+}
