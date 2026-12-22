@@ -155,7 +155,7 @@ export const FACE_LABELS: Record<number, string[]> = {
 };
 export const faceLabel = (count: number, i: number) => FACE_LABELS[count]?.[i] ?? `Face ${i + 1}`;
 
-export type Lamp = { key: string; level: 'off' | 'nominal' | 'warn' | 'bad'; blink: boolean };
+export type Lamp = { key: string; level: 'off' | 'nominal' | 'warn' | 'bad' | 'unknown'; blink: boolean };
 export type Readout = { label: string; value: string; unit: string };
 export type Ship = {
   /** Display model name, e.g. "Galaxy". */
@@ -198,6 +198,8 @@ export type Ship = {
   power: { label: string; on: boolean }[];
   ifcs: { label: string; state: 'on' | 'armed' | 'off' }[];
   chips: string[];
+  /** null = the ship sends nothing about itself. The game leaves a false out, so "not sent" by a live ship is off. */
+  lights: boolean | null;
   preset: string;
   gimbalsLocked: boolean | null;
   weapons: { name: string; count: number; state: 'ready' | 'powered' | 'off' }[];
@@ -236,7 +238,7 @@ export function buildShip(v: Obj, w: Obj | undefined): Ship {
   const ann = v.annunciators ?? {};
   const lamps: Lamp[] = ANNUNCIATORS.map((key) => {
     const s = String(ann[key] ?? '');
-    return { key, level: s.includes('MAJOR') ? 'bad' : s.includes('MINOR') ? 'warn' : s.includes('NOMINAL') ? 'nominal' : 'off', blink: /FLASH|BLINK/.test(s) };
+    return { key, level: s.includes('MAJOR') ? 'bad' : s.includes('MINOR') ? 'warn' : s.includes('NOMINAL') ? 'nominal' : s.includes('OFF') ? 'off' : 'unknown', blink: /FLASH|BLINK/.test(s) };
   });
 
   const settings = fl.settings ?? {};
@@ -303,6 +305,7 @@ export function buildShip(v: Obj, w: Obj | undefined): Ship {
     power: v.power ? POWER_KEYS.filter(([k]) => !OPTIONAL_POWER.has(k) || k in v.power).map(([k, label]) => ({ label, on: truthy(v.power[k]) })) : [],
     ifcs,
     chips,
+    lights: truthy(v.lights_enabled) || (live ? false : null),
     preset: w?.preset_name || '',
     gimbalsLocked: w?.settings ? truthy(w.settings.gimbals_locked) : null,
     weapons: [...grouped.values()],
