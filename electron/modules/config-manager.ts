@@ -5,9 +5,10 @@ import { linuxDefaultLogPath } from './linux-game-paths';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
 import type { UploadRecords } from './log-upload';
-import { StoreSchema, ProfileData, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
+import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 import { overlaySource } from '../../shared/party-default';
+import { ProfileCacheFile, type Profiles } from './profile-cache';
 import { isInGameParty } from './party-state';
 import { markOverlaySwitchTouched, pickedSource, SOURCE_PICKED_KEY, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
 
@@ -77,10 +78,6 @@ const schema = {
   selectedCategoryFilters: {
     type: 'array',
     default: [] as string[] // Array of selected category IDs
-  },
-  profileCache: {
-    type: 'object',
-    default: {} as Record<string, { data: ProfileData, lastFetched: number }> // Key: username, Value: { data: ProfileData, lastFetched: number }
   },
   playSoundEffects: {
     type: 'boolean',
@@ -389,13 +386,13 @@ export function setFetchProfileData(value: boolean): void {
     store.set('fetchProfileData', value);
 }
 
-export function getProfileCache(): Record<string, { data: ProfileData, lastFetched: number }> {
-    return store.get('profileCache');
-}
+const profiles = new ProfileCacheFile(path.join(app.getPath('userData'), 'profile-cache.json'));
+profiles.adopt(store.get('profileCache'), () => store.delete('profileCache'));
 
-export function setProfileCache(cache: Record<string, { data: ProfileData, lastFetched: number }>): void {
-    store.set('profileCache', cache);
-}
+/** The live cache: after changing it, hand it back to setProfileCache to have it saved. */
+export const getProfileCache = (): Profiles => profiles.all();
+export const setProfileCache = (cache: Profiles): void => profiles.replace(cache);
+export const flushProfileCache = (): void => void profiles.flush();
 
 export function getPlaySoundEffects(): boolean {
     return store.get('playSoundEffects');

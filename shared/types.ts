@@ -168,7 +168,7 @@ export interface StoreSchema {
   // Profile data fetching setting
   fetchProfileData: boolean;
   // Profile data cache
-  profileCache: Record<string, { data: ProfileData, lastFetched: number }>;
+  profileCache?: Record<string, { data: ProfileData, lastFetched: number }>; // before profile-cache.json; only read to move it over
   // Sound effects setting
   playSoundEffects: boolean;
   // Feed mode preference ('player' or 'global')
