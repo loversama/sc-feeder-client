@@ -11,7 +11,9 @@ import * as logger from '../logger';
 import { getFreshAccessToken, getAuthStatus } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
-import { openMainView, openOwnPlace } from '../main-view';
+import { openFromTelemetry, openMainView, openOwnPlace } from '../main-view';
+import { siteUrl } from '../site-guard';
+import { createWikiIndex, isGearPage } from '../wiki-index';
 import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
@@ -112,6 +114,7 @@ function getFeed(): TelemetryPageFeed | null {
     get state() { return service.state as unknown as FeedSource['state']; },
     get recentEvents() { return service.recentEvents; },
     get local() { return service.local as unknown as FeedSource['local']; },
+    get lastShip() { return service.lastShip; },
     log: logMoments,
     on: (event, cb) => service.on(event, cb),
     off: (event, cb) => service.off(event, cb),
@@ -125,6 +128,9 @@ function getFeed(): TelemetryPageFeed | null {
 
 /** Requests as the signed-in player, all under /api (page-api.ts; the token stays in this process). */
 const pageApi = createPageApi({ base: SERVER_API_URL, token: () => getFreshAccessToken(), warn: (m) => logger.warn(MODULE_NAME, m) });
+
+let wiki: ReturnType<typeof createWikiIndex> | null = null;
+const getWiki = () => (wiki ??= createWikiIndex({ base: siteUrl(), file: path.join(app.getPath('userData'), 'wiki-index.json'), warn: (m) => logger.warn(MODULE_NAME, m) }));
 
 /** A development build can draw from a folder of extracted models instead (VOIDLOG_GEAR_DIR). */
 function getGear(): GearModels {
@@ -293,6 +299,8 @@ export function registerTelemetryPageIpc(): void {
   /** Models of the gear worn, for the figure: fetched by class, kept on this PC (gear-models.ts). */
   handle('telemetry-page:gear', (_e, classes: unknown) => getGear().set(Array.isArray(classes) ? classes.slice(0, 64) : []));
   handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => getGear().file(name, again));
+  handle('telemetry-page:wiki-paths', (_e, classes: unknown) => getWiki().paths(Array.isArray(classes) ? classes : []));
+  handle('telemetry-page:wiki-open', (_e, page: unknown) => isGearPage(page) && openFromTelemetry(page));
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {
     const wc = e.sender;

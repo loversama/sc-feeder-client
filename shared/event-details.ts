@@ -8,7 +8,7 @@ import { feedRow, formatDuration, formatMoney, type FeedKind, type PlaceRef } fr
 import { placeLabel } from './place-label';
 
 export type DetailPerson = {
-  role: 'Attacker' | 'Caused by' | 'Pilot' | 'Owner';
+  role: 'Attacker' | 'Caused by' | 'Pilot' | 'Owner' | 'Killed' | 'Died';
   id: string;
   name: string;
   npc: boolean;
@@ -88,9 +88,10 @@ function combat(e: KillEvent, o: DetailOptions): Body {
       ...(side === 'attacker' && first && known(x.attackerShip) ? { ship: o.name(x.attackerShip) } : {}),
     };
   };
+  const victimRole = lost ? 'Owner' : shipId ? 'Pilot' : killers.length ? 'Killed' : 'Died';
   const people = [
     ...killers.map((id, i) => person(e.eventType === 'kill' ? 'Attacker' : 'Caused by', id, 'attacker', i === 0)),
-    ...victims.map((id, i) => person(lost ? 'Owner' : 'Pilot', id, 'victim', i === 0)),
+    ...victims.map((id, i) => person(victimRole, id, 'victim', i === 0)),
   ];
 
   // A victim that is an entity id is the ship itself.

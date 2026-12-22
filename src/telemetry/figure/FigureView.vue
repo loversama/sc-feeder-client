@@ -25,7 +25,7 @@ import type { KitView } from '../../../shared/telemetry/kit';
 import type { GearBody, GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure, Injuries, Zone } from './figure.js';
 
-const props = defineProps<{ kit: KitView; body: GearBody; injuries?: Injuries }>();
+const props = defineProps<{ kit: KitView; body: GearBody; injuries?: Injuries; real?: boolean }>();
 const emit = defineEmits<{
   /** false: there are no models to draw from. */
   (e: 'available', yes: boolean): void;
@@ -67,6 +67,7 @@ async function dress(): Promise<void> {
     if (!set.bodies[props.body]) return emit('available', false);
     if (!figure) {
       figure = new code.Figure(canvas.value!, set, { read: (name, again) => api().gearFile(name, again) });
+      figure.look(!!props.real);
       fit();
     }
     figure.man = set;
@@ -120,6 +121,11 @@ watch(
     figure.injuries(code.fromInjuries(props.injuries));
     report();
   },
+);
+
+watch(
+  () => props.real,
+  (real) => figure?.look(!!real),
 );
 
 onMounted(() => {
