@@ -4,20 +4,14 @@
  * box has room. The header says the most urgent thing in words.
  * Readable from 210 x 100 (icon and short name), with states from 90 px high, with full names from 400 x 130.
  */
-import { computed, shallowRef, watch } from 'vue';
+import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import { headline, lampRows } from '../../../shared/telemetry/systems';
-import { stepSituation, type SituationState } from '../../../shared/telemetry/situation';
 import { useTelemetry } from '../useTelemetry';
 
-const { ship, now } = useTelemetry();
-// What is wrong needs a memory ("shield down" is a shield that was up), so every reading is fed in, on a clock
-// that only goes forward (a frame's stamp can be older than the page's last tick, which would wipe the memory).
-const state = shallowRef<SituationState | null>(null);
-watch([ship, now], () => (state.value = ship.value ? stepSituation(state.value, { at: performance.now(), ship: ship.value, trip: null }) : null), { immediate: true });
-
+const { ship, situation } = useTelemetry();
 const lamps = computed(() => lampRows(ship.value));
-const head = computed(() => headline(lamps.value, state.value?.problems ?? []));
+const head = computed(() => headline(lamps.value, situation.value?.problems ?? []));
 const tone = computed(() => (head.value?.level === 'bad' ? 'bad' : head.value?.level === 'warn' ? 'warn' : 'acc'));
 </script>
 
