@@ -285,6 +285,7 @@ function buildTrayMenuTemplate() {
         menuItems.push({ type: 'separator' });
     }
 
+    menuItems.push({ label: 'Settings', click: () => void createSettingsWindow() });
     menuItems.push({ label: 'Reset window positions', icon: undefined, click: () => resetWindowPlaces() });
 
     // Add Quit option
