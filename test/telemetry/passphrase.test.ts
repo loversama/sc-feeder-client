@@ -101,7 +101,9 @@ test('passphrase: sent on every RPC, and only to this PC', async () => {
   assert.ok(isLoopbackAddress('127.0.0.1:2942'));
   for (const a of ['10.0.0.5:2942', '127.0.0.1.evil.example:2942', '0.0.0.0:2942', '1127.0.0.1:2942']) assert.equal(isLoopbackAddress(a), false, a);
   let asked = 0;
-  const remote = new TelemetryClient('10.255.255.1:2942', root, () => (asked++, 'secret'));
+  // Not a loopback name, yet refused at once on this PC. An address nothing answers (10.255.255.1) keeps its
+  // socket connecting after close(), and the test run open until the system gives up.
+  const remote = new TelemetryClient('0.0.0.0:1', root, () => (asked++, 'secret'));
   await assert.rejects(remote.listActions(50));
   remote.close();
   assert.equal(asked, 0, 'never read for a non-loopback address');
