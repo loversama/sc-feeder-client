@@ -181,14 +181,37 @@ test('org: the ship somebody left and the gear they share come with them, and go
   const a = () => r.feed.read().mates.find((m) => m.row.id === 'a')!.extra!;
   assert.deepEqual(a(), { lastShip: left, live: true, gear: { v: 1 } });
   // nobody aboard any more: as they left it
-  r.push('telemetryBoardShips', { scope: 'org', tag: 'TEST', ships: { a: null, b: null } });
+  r.push('telemetryBoardShips', { scope: 'org', tag: 'TEST', ships: { a: null, b: null }, lastShips: { a: left } });
   assert.equal(a().live, false);
-  // an update without gear keeps it
-  r.wait(1000);
-  r.push('telemetryBoardUpdate', { userId: 'a', kind: 'snapshot', live: live('a', r.now()) });
-  assert.deepEqual(a().gear, { v: 1 });
   // aboard again: no ship is left behind
   r.wait(1000);
   r.push('telemetryBoardUpdate', { userId: 'a', kind: 'snapshot', live: live('a', r.now(), {}, { vehicle: { state: { class_name: 'DRAK_Cutlass_Black' } } }) });
   assert.equal(a().lastShip, undefined);
+});
+
+test('org: somebody who stops sharing gear or a ship loses them at once, the board is not asked again', () => {
+  const left = { shipKey: 'k', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black' };
+  const r = rig({ kind: 'org', tag: 'test' });
+  r.push('telemetryBoard', org([{ ...live('a', T0), lastShip: left, gear: { v: 1 } }]));
+  const a = () => r.feed.read().mates.find((m) => m.row.id === 'a')!.extra!;
+  assert.deepEqual(a().gear, { v: 1 });
+  // the server sends the row without gear to an org it is no longer shared with
+  r.wait(1000);
+  r.push('telemetryBoardUpdate', { userId: 'a', kind: 'snapshot', live: live('a', r.now()) });
+  assert.equal(a().gear, undefined);
+  assert.deepEqual(a().lastShip, left);
+  // ...and leaves lastShips out of the list when there are none
+  r.push('telemetryBoardShips', { scope: 'org', tag: 'TEST', ships: { a: null } });
+  assert.equal(a().lastShip, undefined);
+});
+
+test('party: the same when the next board no longer has them', () => {
+  const r = rig({ kind: 'party' }, () => ({ ok: true, selfId: 'me', roster: { id: 'p', members: [{ userId: 'a', name: 'a', status: 'foot', health: 90, o2: 100, shipKey: null, heartRate: 77 }], ships: [] } }));
+  const board = (more: any) => ({ generatedAt: iso(r.now()), players: [{ ...live('a', r.now()), ...more }], timeline: [] });
+  r.feed.full(board({ gear: { v: 1 }, lastShip: { shipKey: 'k', name: 'Cutlass Black' } }));
+  const a = () => r.feed.read().mates.find((m) => m.row.id === 'a')!.extra!;
+  assert.deepEqual(Object.keys(a()).sort(), ['gear', 'lastShip', 'live']);
+  r.wait(1000);
+  r.feed.full(board({}));
+  assert.deepEqual(a(), {});
 });
