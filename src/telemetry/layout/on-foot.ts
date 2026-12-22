@@ -1,7 +1,7 @@
 /**
  * The On foot page (DESIGN-0332 section 5), for your own and for another player's. Columns of panels, each with its
- * share of the lines; one that has nothing to show gives its lines to the panel above it (or below, at the top), so
- * no layout can have a hole. A column with nothing in it gives its width to the others.
+ * share of the lines. The lines of one that has nothing to show go to the last ship, else to a list or the figure;
+ * the location never grows and the vitals only a little. A column with nothing in it gives its width to the others.
  */
 import { SIZES, type LayoutItem, type SizeClass } from './grid';
 
@@ -24,29 +24,38 @@ type Plan = { columns: Array<[number, Panel[]]>; under?: { lines: number; ids: s
 const vitals: Panel = ['footvitals', 3];
 
 /** Three columns: what you are, the figure, what you carry. Widths in characters (2 columns each). */
-const three = (a: number, b: number, c: number, known: FootKnown): Plan => ({
-  columns: [
-    [a, [vitals, ['location', 2], ['lastship', 2], ['environment', 1], ['status', 1]]],
-    // without a figure the timeline takes its place
-    [b, known.figure ? [['figure', 6], ['foottrends', 2], ['contract', 1]] : [['timeline', 6], ['foottrends', 3]]],
-    [c, known.figure ? [['gear', 5], ['timeline', 4]] : [['gear', 5], ['contract', 4]]],
-  ],
-});
+const three = (a: number, b: number, c: number, known: FootKnown): Plan => {
+  // without a last ship the trends take its place, and the figure grows into their rows
+  const up = !known.lastship && known.trends;
+  const second: Panel = up ? ['foottrends', 2] : ['lastship', 2];
+  const middle: Panel[] = known.figure
+    ? [['figure', up ? 8 : 6], ...(up ? [] : ([['foottrends', 2]] as Panel[])), ['contract', 1]]
+    : // without a figure the timeline takes its place, and the trends go under the gear
+      [['timeline', 8], ['contract', 1]];
+  const right: Panel[] = known.figure ? [['gear', 5], ['timeline', 4]] : [['gear', 5], ...(up ? ([['timeline', 4]] as Panel[]) : ([['foottrends', 4]] as Panel[]))];
+  if (!known.figure && up) return { columns: [[a, [vitals, ['location', 2], second, ['environment', 1], ['status', 1]]], [b, middle], [c, [['gear', 9]]]] };
+  return { columns: [[a, [vitals, ['location', 2], second, ['environment', 1], ['status', 1]]], [b, middle], [c, right]] };
+};
 
 /** Two halves, for a small window and the upright shapes. */
 const halves = (known: FootKnown): Plan => ({
   columns: [
-    [6, [['footvitals', 5], ['location', 2], ['lastship', 2], ['environment', 2], ['contract', 2], ['status', 2]]],
-    [6, [known.figure ? ['figure', 7] : ['timeline', 7], ['gear', 8]]],
+    [6, [['footvitals', 5], ['location', 2], ['lastship', 3], ['environment', 2], ['contract', 2], ['status', 2]]],
+    // without a last ship the list beside it is as much shorter
+    [6, [known.figure ? ['figure', 7] : ['timeline', 7], ['gear', known.lastship ? 9 : 6]]],
   ],
   under: { lines: 3, ids: known.figure ? ['timeline', 'foottrends'] : ['foottrends'] },
 });
 
-const narrow = (known: FootKnown): Plan => ({
-  columns: [
-    [6, [known.figure ? ['figure', 8] : ['timeline', 8], ['footvitals', 5], ['gear', 9], ['location', 3], ['lastship', 3], ['environment', 2], ['contract', 2], ['status', 2], ...(known.figure ? ([['timeline', 5]] as Panel[]) : []), ['foottrends', 3]]],
-  ],
-});
+/** One column, scrolled: the vitals stand in the first screen. */
+const narrow = (known: FootKnown): Plan => {
+  const rest: Panel[] = [['location', 3], ['lastship', 3], ['environment', 2], ['contract', 2], ['status', 2]];
+  const panels: Panel[] = known.figure
+    ? [vitals, ['figure', 8], ['gear', 9], ...rest, ['timeline', 5], ['foottrends', 3]]
+    : [vitals, ['timeline', 5], ['gear', 9], ...rest, ['foottrends', 3]];
+  panels[0] = ['footvitals', 5];
+  return { columns: [[6, panels]] };
+};
 
 const plan = (size: SizeClass, known: FootKnown): Plan =>
   size === 'large' ? three(5, 6, 5, known) : size === 'medium' ? three(4, 4, 4, known) : size === 'ultra' ? three(7, 10, 7, known) : size === 'narrow' ? narrow(known) : halves(known);
@@ -55,13 +64,21 @@ const plan = (size: SizeClass, known: FootKnown): Plan =>
  * Of another player there can be next to nothing under the vitals: then their timeline stands there, and the
  * column they would share it with keeps the gear.
  */
+/** Who takes the lines of a missing panel, first the last ship, then the lists. */
+const TAKERS = ['lastship', 'timeline', 'gear', 'figure', 'foottrends'];
+
+/**
+ * Of another player there can be next to nothing under the vitals: then their timeline stands there, and the
+ * column they would share it with keeps the gear.
+ */
 function filled(size: SizeClass, known: FootKnown, p: Plan): Plan {
   const under = ['lastship', 'environment', 'status', 'contract'] as const;
-  // without a figure the timeline already stands elsewhere
-  if (size === 'narrow' || !known.figure || under.some((id) => known[id])) return p;
+  // one column scrolls; in the others the timeline moves under the vitals, from wherever it stands
+  if (size === 'narrow' || under.some((id) => known[id])) return p;
   const first = p.columns[0];
   const lines = p.columns[0][1].reduce((n, panel) => n + panel[1], 0);
-  const top: Panel[] = [['footvitals', p.under ? 4 : 3], ...(known.location ? ([['location', 2]] as Panel[]) : [])];
+  // what had already moved into this column stays in it
+  const top: Panel[] = [['footvitals', p.under ? 4 : 3], ...(known.location ? ([['location', 2]] as Panel[]) : []), ...first[1].filter((x) => x[0] === 'foottrends')];
   const rest = lines - top.reduce((n, panel) => n + panel[1], 0);
   return {
     columns: [[first[0], [...top, ['timeline', rest]]], ...p.columns.slice(1).map(([w, panels]) => [w, panels.filter((x) => x[0] !== 'timeline')] as [number, Panel[]])],
@@ -73,21 +90,26 @@ export function footLayout(size: SizeClass, known: FootKnown): LayoutItem[] {
   const has = (id: string) => (id === 'footvitals' || id === 'timeline' ? true : id === 'foottrends' ? known.trends : known[id as keyof FootKnown]);
   const { columns, under } = filled(size, known, plan(size, known));
   const cols = SIZES[size].cols;
-  const total = columns.reduce((s, [, panels]) => Math.max(s, panels.reduce((n, p) => n + p[1], 0)), 0);
   let shown = columns
     .map(([w, panels]) => {
-      const kept: Panel[] = [];
-      let owed = 0;
-      for (const [id, lines] of panels) {
-        if (has(id)) {
-          kept.push([id, lines + owed]);
-          owed = 0;
-        } else if (kept.length) kept[kept.length - 1][1] += lines;
-        else owed += lines;
+      const kept: Panel[] = panels.filter(([id]) => has(id)).map(([id, lines]) => [id, lines]);
+      let owed = panels.reduce((n, [id, lines]) => n + (has(id) ? 0 : lines), 0);
+      // a narrow window scrolls: what is missing is simply not there
+      if (size === 'narrow') owed = 0;
+      if (owed && kept.length) {
+        const taker = TAKERS.map((id) => kept.find((p) => p[0] === id)).find((p) => p);
+        if (taker) taker[1] += owed;
+        else {
+          const own = kept.find((p) => p[0] === 'footvitals');
+          const more = own ? Math.min(owed, Math.max(0, 6 - own[1])) : 0;
+          if (own) own[1] += more;
+          kept[kept.length - 1][1] += owed - more;
+        }
       }
       return { w: w * 2, kept };
     })
     .filter((c) => c.kept.length);
+  const total = shown.reduce((s, c) => Math.max(s, c.kept.reduce((n, p) => n + p[1], 0)), 0);
   // widths of the columns that are left, filling the row
   const width = shown.reduce((s, c) => s + c.w, 0);
   let x = 0;
