@@ -12,6 +12,7 @@ import { getFreshAccessToken, getAuthStatus } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { openMainView, openOwnPlace } from '../main-view';
+import { showsOwnPage } from '../site-guard';
 import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
@@ -277,7 +278,8 @@ export function registerTelemetryPageIpc(): void {
   /** The player's own gear from the Game.log: this PC only, to our own page. */
   handle('telemetry-page:kit', () => kitStore.kit);
   kitStore.onChange((kit) => {
-    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kit);
+    // Both windows may move on to the website and keep their preload there: gear goes to our own pages only.
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed() && showsOwnPage(w.webContents)) w.webContents.send('telemetry-page:kit-changed', kit);
   });
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {

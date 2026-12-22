@@ -27,6 +27,8 @@ export class KitStore {
   private rest = Buffer.alloc(0);
   private timer: NodeJS.Timeout | null = null;
   private chain: Promise<void> = Promise.resolve();
+  /** Counts follow() and stop(): a read that began before either of them must add nothing after it. */
+  private run = 0;
   private current: LiveKit;
   private sent: string;
   private readonly listeners = new Set<(kit: LiveKit) => void>();
@@ -58,6 +60,7 @@ export class KitStore {
   stop(): void {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.run++;
     this.path = '';
     this.restart();
     this.publish();
@@ -77,32 +80,36 @@ export class KitStore {
   }
 
   private async read(): Promise<void> {
-    const path = this.path;
+    const { path, run } = this;
     if (!path) return;
+    const stale = () => run !== this.run; // asked after every await, before anything is changed
     // Most looks find nothing new: one stat, nothing opened.
     let file: fs.FileHandle;
     let size: number;
     try {
       size = (await fs.stat(path)).size;
+      if (stale()) return;
       if (size === this.offset) return this.publish(); // an injury report may have run out
       file = await fs.open(path, 'r');
     } catch {
-      if (this.offset) { this.restart(); this.publish(); }
+      if (!stale() && this.offset) { this.restart(); this.publish(); }
       return;
     }
     try {
+      if (stale()) return;
       const head = Buffer.alloc(Math.min(HEAD, size));
       await file.read(head, 0, head.length, 0);
-      if (path !== this.path) return;
+      if (stale()) return;
       // A new game start replaces the log, and the new one can already be longer than the old.
       if (size < this.offset || !head.subarray(0, this.head.length).equals(this.head)) this.restart();
       this.head = head;
-      while (this.offset < size) {
-        const piece = Buffer.alloc(Math.min(PIECE, size - this.offset));
-        const { bytesRead } = await file.read(piece, 0, piece.length, this.offset);
-        if (path !== this.path || !bytesRead) return;
-        this.offset += bytesRead;
+      let at = this.offset;
+      while (at < size) {
+        const piece = Buffer.alloc(Math.min(PIECE, size - at));
+        const { bytesRead } = await file.read(piece, 0, piece.length, at);
+        if (stale() || !bytesRead) return;
         this.lines(piece.subarray(0, bytesRead));
+        this.offset = at += bytesRead;
       }
       this.publish();
     } finally {
