@@ -138,6 +138,8 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
   }
 
   return {
+    /** This org's board has that person. */
+    has: (id: string): boolean => source.kind === 'org' && status === 'live' && listed.has(id) && players.has(id),
     /** What happened to one person, the newest first. */
     events: (id: string): BoardEvent[] => events.filter((e) => e.userId === id),
     contract: (id: string): Contract | null => (source.kind === 'org' || roster?.members.some((m) => m.userId === id) ? (players.get(id)?.live.contract ?? null) : null),
