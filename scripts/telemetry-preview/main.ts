@@ -145,7 +145,10 @@ const board = (i: number) => {
   const here = rosterMode === 'empty' ? [] : everyone.filter((w) => w.orgs!.some((o) => o % ORGS.length === i));
   return {
     players: here.map((w) => ({
-      userId: w.name, username: w.name, clientId: '', ...(w.name === 'Me_Test' ? { gear: PREVIEW_GEAR } : {}), ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
+      userId: w.name, username: w.name, clientId: '', // three guns, the pistol drawn; one gun without a model; armour only
+      ...(w.name === 'Me_Test' ? { gear: { ...PREVIEW_GEAR, hand: 'sidearm', slots: { ...PREVIEW_GEAR.slots, primary2: 'behr_rifle_ballistic_01' } } } : {}),
+      ...(w.name === 'Test_Bo' ? { gear: { ...PREVIEW_GEAR, slots: { ...PREVIEW_GEAR.slots, primary1: 'made_up_rifle_01', sidearm: undefined } } } : {}),
+      ...(w.name === 'Test_Fen' ? { gear: { slots: { ...PREVIEW_GEAR.slots, primary1: undefined, sidearm: undefined } } } : {}), ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
       // ?little=1: one shares only the camera, and one ship has no shields
       snapshot: q.get('little') && w.name === 'Test_Ivy' ? {} : {
         actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78, thirst: { max: 100, current: 71 }, hunger: { max: 100, current: 64 } }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },

@@ -31,9 +31,15 @@ const saved = localStorage.getItem(PIN);
 const pinned = ref<ViewId | 'auto'>(saved && saved in VIEWS ? (saved as ViewId) : 'auto');
 /** Org, Party, Cams: pages about everybody, which one opened person replaces until Back. */
 const roster = (v: ViewId | 'auto') => v !== 'auto' && PEOPLE_VIEWS.has(v);
+/** The view of somebody opened. Its own: what you came from is still there on Back, however many views were looked at. */
+const theirs = ref<ViewId | 'auto'>('auto');
+watch(() => !!person.value, (open) => open && (theirs.value = roster(pinned.value) || t.followPerson.value ? 'auto' : pinned.value), { immediate: true });
+const chosen = computed(() => (person.value ? theirs.value : pinned.value));
 const pin = (v: ViewId | 'auto') => {
-  // The Org, Party or Cams tab again, with someone opened: back to it.
-  if (person.value && roster(v)) openPerson(null);
+  if (person.value) {
+    if (!roster(v)) return void (theirs.value = v);
+    openPerson(null); // Org, Party or Cams: back to the lists
+  }
   pinned.value = v;
   localStorage.setItem(PIN, v);
 };
@@ -49,8 +55,7 @@ watch([wanted, state], ([v, s]) => {
     auto.value = v;
   } else settle = setTimeout(() => (auto.value = v), 600);
 });
-// Someone opened while such a tab is pinned shows the instruments that fit them; the tab stays, and Back returns to it.
-const view = computed<ViewId>(() => (pinned.value === 'auto' || (person.value && (roster(pinned.value) || t.followPerson.value)) ? auto.value : pinned.value));
+const view = computed<ViewId>(() => (chosen.value === 'auto' ? auto.value : chosen.value));
 // another page leaves the full view
 watch(view, () => (t.opened.value = null));
 // The On foot page with a figure: your own once the log has named your gear, another player's when they share theirs.
@@ -184,7 +189,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 
     <div class="mid">
       <nav class="rail" role="tablist" aria-label="Views">
-        <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="pinned === b.key" :class="{ on: pinned === b.key, now: pinned === 'auto' && b.key === view && state === 'live' }" :title="b.key === 'auto' && !own ? 'Follows what they are doing' : b.hint" @click="(t.opened.value = null), pin(b.key)">
+        <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="chosen === b.key" :class="{ on: chosen === b.key, now: chosen === 'auto' && b.key === view && state === 'live' }" :title="b.key === 'auto' && !own ? 'Follows what they are doing' : b.hint" @click="(t.opened.value = null), pin(b.key)">
           <svg class="tl-ic" viewBox="0 0 24 24"><path :d="IC[b.icon]" /></svg><span>{{ b.label }}</span>
         </button>
       </nav>

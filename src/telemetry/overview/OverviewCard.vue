@@ -14,12 +14,14 @@ import LastShipMini from '../parts/LastShipMini.vue';
 import ShipScope from '../parts/ShipScope.vue';
 import type { Cam } from '../cams/rules/cams';
 import { CALM } from '../cams/rules/doing';
-import { lastText, type Note } from '../cams/rules/note';
+import { newestText, type Note } from '../cams/rules/note';
+import OverviewGuns from './OverviewGuns.vue';
+import { gunsOf } from './rules';
 import { etaText, type Doing, type Trip } from '../cams/rules/ship-trip';
 import type { Item } from './rules';
 import { agoText, lvlHull, lvlVital, shieldFaceColor } from '../../../shared/telemetry/live-model';
 
-const props = withDefaults(defineProps<{ item: Item; cams: Map<string, Cam>; notes: Map<string, Note>; picture: 'auto' | 'camera' | 'ship'; now: number; doing?: Doing; trip?: Trip | null }>(), { doing: () => CALM, trip: null });
+const props = withDefaults(defineProps<{ item: Item; cams: Map<string, Cam>; notes: Map<string, Note>; picture: 'auto' | 'camera' | 'ship'; now: number; doing?: Doing; trip?: Trip | null; /** how wide the card is, when known */ wide?: number }>(), { doing: () => CALM, trip: null, wide: 0 });
 const emit = defineEmits<{ open: [id: string]; point: [id: string | null] }>();
 /** A live view while the card is pointed at or has the focus, of the camera on it. */
 const point = (on: boolean) => emit('point', on && camera.value && filmed.value ? filmed.value.row.id : null);
@@ -49,14 +51,17 @@ const vitals = computed(() => {
   return vitalList(r).filter((v) => v.pct !== null);
 });
 /** In a ship, the newest thing that happened to anybody aboard. */
-const last = computed(() => {
-  const newest = props.item.tile.mates.flatMap((m) => props.notes.get(m.row.id)?.events?.slice(0, 1) ?? []).sort((a, b) => b.at.localeCompare(a.at))[0];
-  return newest ? lastText(newest, props.now) : '';
-});
-/** Somebody who shares the camera and nothing else: the picture takes the card. */
-const bare = computed(() => camera.value && !ship.value && !vitals.value.length && !lead.value.person.bpm && !lead.value.extra?.lastShip);
+const last = computed(() => newestText(mates.value.map((m) => m.row.id), props.notes, props.now));
+const armed = computed(() => !ship.value && gunsOf(lead.value.extra?.gear).length > 0);
+/** Nothing to read beside the camera (only that is shared, or there is no signal): the picture takes the room. */
+const bare = computed(() => camera.value && !ship.value && !vitals.value.length && (lost.value || (!lead.value.person.bpm && !armed.value)));
 /** Without a signal the header says how old what is shown is. */
-const tag = computed(() => (lost.value ? `No signal ${agoText(props.now, lead.value.row.live?.receivedAt ?? '')}`.trim() : props.item.tag));
+const tag = computed(() => {
+  if (lost.value) return `No signal ${agoText(props.now, lead.value.row.live?.receivedAt ?? '')}`.trim();
+  // the fault is never cut: beside a long name it goes without the person's
+  const tight = ship.value && props.wide && props.item.title.length * 11 + props.item.tag.length * 8.5 + 90 > props.wide;
+  return (tight && props.item.short) || props.item.tag;
+});
 </script>
 
 <template>
@@ -74,15 +79,16 @@ const tag = computed(() => (lost.value ? `No signal ${agoText(props.now, lead.va
               <FigureStill v-else :gear="lead.extra?.gear" @drawn="drawn = $event" />
               <button v-if="filmed" type="button" class="corner cambtn" title="Show the camera" aria-label="Show the camera" @click.stop="swapped = !swapped">Camera</button>
             </div>
-            <div class="read">
+            <div class="read" :class="{ armed }">
               <template v-if="ship">
                 <CamsBar v-if="ship.hull !== null" label="Hull" :pct="lost ? null : ship.hull" :level="lost ? '' : lvlHull(ship.hull)" />
-                <CamsBar v-if="ship.shields !== null" label="Shields" :pct="lost ? null : ship.shields" :color="!lost && ship.shields ? shieldFaceColor(ship.shields) : ''" :word="lost || ship.shields ? '' : off" :level="!lost && !ship.shields && doing.shields === 'down' ? 'bad' : ''" />
-                <div v-if="faces.length" class="faces"><CamsBar v-for="f in faces" :key="f.label" :label="f.label" :pct="f.pct" :color="f.pct ? shieldFaceColor(f.pct) : ''" :word="f.pct ? '' : f.why === 'down' ? 'Down' : 'Off'" :level="!f.pct && f.why === 'down' ? 'bad' : ''" /></div>
+                <CamsBar v-if="ship.shields !== null" label="Shields" :pct="lost ? null : ship.shields" :color="!lost && ship.shields ? shieldFaceColor(ship.shields) : ''" :word="lost || ship.shields ? '' : off" :level="lost || ship.shields ? '' : off === 'Down' ? 'bad' : 'off'" />
+                <div v-if="faces.length" class="faces"><CamsBar v-for="f in faces" :key="f.label" :label="f.label" :pct="f.pct" :color="f.pct ? shieldFaceColor(f.pct) : ''" :word="f.pct ? '' : f.why === 'down' ? 'Down' : 'Off'" :level="f.pct ? '' : f.why === 'down' ? 'bad' : 'off'" /></div>
               </template>
               <template v-else>
                 <VitalMark v-if="lead.person.bpm && !lost" class="pulse" kind="heart" :value="lead.person.bpm" :level="lead.person.heart" />
-                <div class="vit"><VitalMark v-for="v in vitals" :key="v.key" :kind="v.key" shape="row" :value="v.pct" :level="v.level" /></div>
+                <div v-if="vitals.length" class="vit"><VitalMark v-for="v in vitals" :key="v.key" :kind="v.key" shape="row" :value="v.pct" :level="v.level" /></div>
+                <OverviewGuns v-if="armed" :gear="lead.extra?.gear" :columns="!camera && !drawn ? 2 : 1" />
               </template>
             </div>
           </div>
@@ -122,22 +128,26 @@ const tag = computed(() => (lost.value ? `No signal ${agoText(props.now, lead.va
 .corner :deep(.arm), .corner :deep(.labels), .corner :deep(.hdg) { display: none; }
 .cambtn { padding: 4px 8px; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; }
 .body { grid-area: body; flex: 1; min-height: 0; display: flex; align-items: stretch; gap: 14px; padding: 8px 14px; overflow: hidden; }
-.art { position: relative; flex: 0 0 46%; min-height: 0; container-type: size; display: grid; place-items: center; }
+.vessel .art { flex-basis: 52%; }
+.art { position: relative; flex: 0 0 40%; min-height: 0; container-type: size; display: grid; place-items: center; }
 .art > :first-child { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); } .art > img:first-child { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 .lost .art, .lost .corner { filter: grayscale(1) brightness(0.8); }
-.read { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-evenly; gap: 6px; }
+/* one group of readings, close together and in the middle; with guns it starts at the top */
+.read { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: clamp(6px, 4cqh, 22px); }
+.read > :deep(.bar), .read > .pulse, .read > .vit, .faces { flex: none; } .read.armed { justify-content: flex-start; gap: 8px; }
+.read :deep(.bar.off b) { color: var(--tl-faint); }
 .faces { display: none; gap: 4px; }
 p { margin: 0; } small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }
-.pulse { --vm-size: 18px; --vm-font: 21px; } .vit { --vm-size: 14px; --vm-font: 13px; display: flex; flex-direction: column; justify-content: space-evenly; gap: 6px; }
+.pulse { --vm-size: 18px; --vm-font: 21px; } .vit { --vm-size: 14px; --vm-font: 13px; display: flex; flex-direction: column; gap: clamp(5px, 2cqh, 9px); }
 /* hearts are purple like everywhere; amber and red say something */
 .card :deep(.vm.heart.ok) { --vm-col: var(--tl-acc); }
 .warn { color: var(--tl-warn); } .bad { color: var(--tl-bad); }
-.cam .vit { display: grid; grid-template-columns: 1fr 1fr; align-content: space-evenly; gap: 6px 16px; }
+.cam .vit { display: grid; grid-template-columns: 1fr 1fr; gap: clamp(5px, 2cqh, 9px) 16px; }
 .crew { grid-area: crew; flex: none; margin: 0 14px; border-top: 1px solid var(--tl-line-soft); }
 .mate { position: relative; z-index: 2; width: 100%; display: grid; grid-template-columns: fit-content(30%) minmax(0, 1fr) auto auto auto; gap: 10px; align-items: center; min-height: 27px; padding: 0; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
 .mate:last-of-type { border-bottom: 0; } .mate:hover { background: var(--tl-raise); } .mate:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }
 .mate small, .mate b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate b { color: #fff; } .mate span { min-width: 34px; text-align: right; white-space: nowrap; font-weight: 700; } .o2 { color: var(--tl-dim); } .o2.warn { color: var(--tl-warn); } .o2.bad { color: var(--tl-bad); }
-.hr { --vm-size: 11px; display: flex; justify-content: flex-end; align-items: center; gap: 4px; color: var(--tl-acc); } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); }
+.hr { --vm-size: 11px; display: flex; justify-content: flex-end; align-items: center; gap: 4px; color: #fff; } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); }
 .more { text-align: right; font-size: 11px; color: var(--tl-dim); }
 .left-ship { grid-area: left; flex: none; margin: 0 14px; border-top: 1px solid var(--tl-line-soft); }
 .foot { grid-area: foot; flex: none; display: flex; align-items: flex-end; gap: 14px; margin: 0 14px; padding: 6px 0 8px; border-top: 1px solid var(--tl-line-soft); }

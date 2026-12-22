@@ -30,6 +30,6 @@ const state = computed(() => (s.value?.lost ? 'Lost' : props.live ? 'Live' : sho
 .lsm > b:first-of-type { flex: 1; min-width: 0; font-size: 12.5px; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .faded .ring { opacity: 0.55; }
 .faded > b { color: var(--tl-dim) !important; }
-.lost em { color: var(--tl-bad); }
+.lsm.lost em { color: var(--tl-bad); }
 @container lsm (max-width: 300px) { .lsm .tl-k { display: none; } }
 </style>

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { counts, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
+import { lastShipFromBoard } from '../../shared/telemetry/last-ship';
+import { counts, gunsOf, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
 import type { Tile } from '../../src/telemetry/cams/rules/tiles';
 
 const mate = (name: string, state = 'ok', health: number | null = 100, bpm = 70) => ({ row: { id: name, name, health, status: 'On foot' }, person: { id: name, name, state, bpm } }) as any;
@@ -29,4 +30,24 @@ test('sorted by health: the lowest first, unknown readings last either way', () 
   const items = [foot('a', 'ok', 90), foot('b', 'ok', null), foot('c', 'ok', 20)].map((t) => itemOf(t));
   assert.deepEqual(sorted(items, 'health', false).map((i) => i.id), ['c', 'a', 'b']);
   assert.deepEqual(sorted(items, 'health', true).map((i) => i.id), ['a', 'c', 'b']);
+});
+
+test('guns: the one in the hand first, empty places left out, nothing without shared gear', () => {
+  const gear = { slots: { primary1: 'behr_rifle_ballistic_01', sidearm: 'klwe_pistol_energy_01', core: 'x_core_01' }, hand: 'sidearm' };
+  assert.deepEqual(gunsOf(gear), [{ cls: 'klwe_pistol_energy_01', inHand: true }, { cls: 'behr_rifle_ballistic_01', inHand: false }]);
+  assert.deepEqual(gunsOf({ slots: { core: 'x_core_01' } }), []);
+  assert.deepEqual(gunsOf(undefined), []);
+});
+
+test('beside a long ship name the fault can go without the person; a damaged hull is a number', () => {
+  const crew = ship('Constellation Andromeda', 'gus', 'cy');
+  crew.mates = [mate('gus', 'ok', 0), mate('cy', 'ok', 46)];
+  assert.equal(itemOf(crew).short, '1 Down +1');
+  const worn = ship('Freelancer', 'ann');
+  worn.ship = { name: 'Freelancer', hull: 45 } as any;
+  assert.equal(itemOf(worn, { now: 'calm', problems: [{ level: 'warn', title: 'Hull damaged' }], faces: [] } as any).tag, 'Hull 45%');
+});
+
+test("a last ship is named in words, not with the game's own name", () => {
+  assert.equal(lastShipFromBoard({ name: 'DRAK_Cutlass_Black', className: 'DRAK_Cutlass_Black_877609015558' })!.name, 'Cutlass Black');
 });

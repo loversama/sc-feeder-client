@@ -6,6 +6,7 @@
  *  - events passing through the client (telemetry-derived, Game.log parser, server, system)
  *  - Game.log diff vs the previous log (new line kinds, parser patterns that stopped matching)
  */
+import { eventText } from '../../shared/telemetry/live-model';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 
 type Row = [string, string];
@@ -158,7 +159,7 @@ const statusClass = computed(() => `st-${state.value?.telemetry.status ?? 'disab
         <div v-for="e in state.events.slice(0, 10)" :key="e.id" class="ev" :class="`sev-${e.severity ?? 'info'}`">
           <span class="t">{{ time(e.at) }}</span>
           <span class="src" :class="`src-${e.source}`">{{ SOURCE_LABEL[e.source] ?? e.source }}</span>
-          <span class="sum">{{ e.summary }}</span>
+          <span class="sum">{{ eventText(e) }}</span>
           <span class="sh" :title="e.shared ? 'sent to VOIDLOG.GG' : 'local only'">{{ e.shared === true ? '↑' : e.shared === false ? '·' : '' }}</span>
         </div>
         <div v-if="!state.events.length" class="muted">no events yet</div>

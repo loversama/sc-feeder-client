@@ -37,7 +37,9 @@ const SHOP_PLACES: Array<[RegExp, string]> = [
   [/_?New_?Bab(bage)?(?=_|-|$)/i, 'New Babbage'], [/_?Area_?18/i, 'Area18'], [/_?Lorville/i, 'Lorville'], [/_?Orison/i, 'Orison'], [/_?Levski/i, 'Levski'],
   [/_?Grim_?HEX/i, 'GrimHEX'], [/_?Pyro_?(RStop|Rest_?Stop|Station)/i, 'Pyro station'], [/_?(RStop|Rest_?Stop)/i, 'rest stop'], [/_?IAE(_Tobin(_ExpoHall(_Lobby)?)?)?/i, 'IAE'],
 ];
-const SHOP_WORDS: Record<string, string> = { drlct: 'Derelict', stmnt: 'Settlement', fpsitems: 'FPS Items', kelto: 'Kel-To', cordrys: "Cordry's", teachs: "Teach's", nyxnax: 'Nyx Nax', astroarmada: 'Astro Armada', rund: '', rundown: '' };
+const SHOP_WORDS: Record<string, string> = { drlct: 'Derelict', stmnt: 'Settlement', fpsitems: 'FPS Items', kelto: 'Kel-To', cordrys: "Cordry's", teachs: "Teach's", nyxnax: 'Nyx Nax', astroarmada: 'Astro Armada', rund: '', rundown: '',
+  // the expo's booths are named by maker code
+  aegs: 'Aegis', anvl: 'Anvil', aopoa: 'Aopoa', argo: 'Argo', banu: 'Banu', cnou: 'C.O.', crus: 'Crusader', drak: 'Drake', espr: 'Esperia', gama: 'Gatac', grin: 'Greycat', krig: 'Kruger', misc: 'MISC', mrai: 'Mirai', orig: 'Origin', rsi: 'RSI', tmbl: 'Tumbril' };
 
 export function shopLabel(raw: string | undefined | null): { shop: string; at?: string; text: string } {
   let s = (raw ?? '').trim().replace(/^SCShop_/i, '').replace(/[-_]\d+$/, '');

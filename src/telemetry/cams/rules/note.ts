@@ -14,3 +14,8 @@ export const happened = (events: BoardEvent[], most = 8): Happened[] =>
     })
     .filter((e) => e.text);
 export const lastText = (last: Happened, now: number) => `${last.text}, ${agoText(now, last.at)}`;
+/** The newest thing that happened to any of these, in words; '' when nothing did. */
+export function newestText(ids: string[], notes: Map<string, Note>, now: number): string {
+  const newest = ids.flatMap((id) => notes.get(id)?.events?.slice(0, 1) ?? []).sort((a, b) => b.at.localeCompare(a.at))[0];
+  return newest ? lastText(newest, now) : '';
+}
