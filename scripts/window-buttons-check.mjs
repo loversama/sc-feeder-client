@@ -14,7 +14,8 @@
  *
  * In every window the close button must sit in the top right corner. The feed's header is also measured signed out and
  * signed in (made-up accounts, answered by the main process) at each of the widths below: the picture square at 42 px,
- * nothing under the window buttons. The feed's clicks are then made signed in with a long name.
+ * nothing under the window buttons. The feed's clicks are then made signed in with a long name and a picture avatar,
+ * and a click on the upper part of the avatar (beside and under the drag strip) must open the menu.
  *   --width=420   click every window at this width (default: up to 1100)
  */
 import { spawn } from 'node:child_process';
@@ -37,7 +38,9 @@ const width = Number(process.argv.find((a) => a.startsWith('--width='))?.slice(8
 const HEADER_WIDTHS = [420, 600, 1000];
 const long = 'AVeryLongPlayerName_WithNoEndToIt_1234';
 /** Who the header shows: null is a guest. */
-const PEOPLE = [['guest', null], ['with a role', { username: 'SamplePilot', roles: ['admin'] }], ['no role', { username: 'SamplePilot', roles: ['user'] }], ['long name, no role', { username: long, roles: ['user'] }], ['long name with a role', { username: long, roles: ['moderator'] }]];
+// A wide picture: it has to be cut to the square, not stretch it.
+const picture = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="40"><rect width="120" height="40" fill="#c33"/></svg>')}`;
+const PEOPLE = [['guest', null], ['with a role', { username: 'SamplePilot', roles: ['admin'] }], ['no role', { username: 'SamplePilot', roles: ['user'] }], ['long name, no role', { username: long, roles: ['user'] }], ['long name with a role', { username: long, roles: ['moderator'] }], ['picture avatar, long name with a role', { username: long, roles: ['admin'], avatar: picture }]];
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const until = async (what, fn, ms = 40_000) => {
   let last = '';
@@ -83,7 +86,7 @@ const WINDOWS = [
   { name: 'Telemetry pop-out', url: 'telemetry.html', from: MAIN, open: `void window.voidlogTelemetry.popout()`, bar: [400, 30] },
   { name: 'Main (website)', url: MAIN, from: FEED, open: `void window.voidlogTelemetry.open(null)`, then: `void window.voidlogMainView.open('map')`, bar: [12, 28] },
   { name: 'Login', url: 'login.html', from: FEED, open: `void window.logMonitorApi.authShowLogin()`, bar: [120, 12] },
-  { name: 'Feed', url: FEED, from: null, bar: [250, 12] },
+  { name: 'Feed', url: FEED, from: null, bar: [250, 76] }, // under the avatar button, which is not for dragging
 ];
 
 const results = [];
@@ -147,18 +150,20 @@ async function run(scale) {
         if (person) {
           await main(`(() => { const { ipcMain } = ${E}; const answer = (c, v) => { ipcMain.removeHandler(c); ipcMain.handle(c, () => v); };
             answer('auth:getStatus', ${JSON.stringify({ isAuthenticated: true, username: person.username, userId: 'check' })});
-            answer('get-profile', ${JSON.stringify({ ...person, rsiHandle: person.username, rsiMoniker: null, avatar: '' })}); })()`);
+            answer('get-profile', ${JSON.stringify({ rsiHandle: person.username, rsiMoniker: null, avatar: '', ...person })}); })()`);
           await main(`${W(FEED)}.webContents.reload()`);
           await sleep(500);
-          await until(`header: ${who}`, () => page(FEED, `!!document.querySelector('.cet-control-close') && document.querySelector('.avatar-button')?.textContent.includes(${JSON.stringify(person.username)})`));
+          await until(`header: ${who}`, () => page(FEED, `!!document.querySelector('.cet-control-close') && document.querySelector('.avatar-button')?.textContent.includes(${JSON.stringify(person.username)}) && (${!person.avatar} || document.querySelector('.avatar-button .el-avatar img')?.complete)`));
         }
         for (const wide of HEADER_WIDTHS) {
           await main(`${W(FEED)}.setBounds({ x: 60, y: 60, width: ${wide}, height: 640 })`);
           await sleep(500);
           const m = await page(FEED, `(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const a = r('.avatar-button .el-avatar'), c = r('.cet-control-close'), n = r('.cet-control-minimize');
-            return { aw: a.width, ah: a.height, right: innerWidth - c.right, top: c.top, tall: c.height, under: r('.avatar-button .chevron-icon').right - n.left }; })()`);
+            const i = document.querySelector('.avatar-button .el-avatar img')?.getBoundingClientRect();
+            return { iw: i?.width, ih: i?.height, aw: a.width, ah: a.height, right: innerWidth - c.right, top: c.top, tall: c.height, under: r('.avatar-button .chevron-icon').right - n.left }; })()`);
           const bad = [];
           if (Math.abs(m.aw - 42) > 0.5 || Math.abs(m.ah - 42) > 0.5) bad.push(`avatar ${Math.round(m.aw)}x${Math.round(m.ah)}`);
+          if (person?.avatar && !(Math.abs(m.iw - m.ih) <= 0.5 && m.iw > 36)) bad.push(`picture ${Math.round(m.iw)}x${Math.round(m.ih)}`);
           if (Math.abs(m.right) > 1 || Math.abs(m.top) > 1 || m.tall > 40) bad.push(`close ${Math.round(m.right)} px from the right, ${Math.round(m.top)} from the top, ${Math.round(m.tall)} high`);
           if (m.under > 0) bad.push('name under the window buttons');
           if (bad.length) wrong.push(`${who} at ${wide}: ${bad.join(', ')}`);
@@ -181,6 +186,21 @@ async function run(scale) {
           const free = (px) => { if (px >= innerWidth - 142) return false; for (let e = document.elementFromPoint(px, y); e; e = e.parentElement) if (e.matches('button, a, input, select, [role=button]') || getComputedStyle(e).getPropertyValue('-webkit-app-region') === 'no-drag') return false; return true; };
           return [[x, 8, 130, 160, 200, 240, 270, 300].find(free) ?? x, y]; })()`);
         row.bar = bar.join(',');
+        const avatar = async () => {
+          const r = await page(FEED, `(() => { const r = document.querySelector('.avatar-button .el-avatar').getBoundingClientRect(); return { x: r.x, y: r.y, w: r.width }; })()`);
+          // 2 px under the avatar's and the button's upper edge: the drag strip reaches down to 25 px.
+          const spots = [[r.x + r.w / 2, r.y + 2], [r.x + r.w / 2, 12], [r.x + r.w + 40, 12]];
+          const open = () => page(FEED, `document.querySelector('.avatar-button').getAttribute('aria-expanded') === 'true'`);
+          let ok = 0;
+          for (const spot of spots) {
+            const [x, y, h] = await at(...spot);
+            if (win32) { if ((await device.ask(`${h} ${Math.round(x)} ${Math.round(y)}`)) === '1') ok++; continue; }
+            await click(x, y);
+            await sleep(500);
+            if (await open()) { ok++; await page(FEED, `void document.querySelector('.avatar-button').click()`); await sleep(500); }
+          }
+          return ok === spots.length ? 'pass' : `FAIL ${ok}/${spots.length} points of its upper part open the menu`;
+        };
         const rects = await page(w.url, `Object.fromEntries(['minimize', 'maximize', 'close'].map((k) => { const r = document.querySelector('.cet-control-' + k).getBoundingClientRect(); return [k, { x: r.x, y: r.y, w: r.width, h: r.height }]; }))`);
         // A point of the page, in screen pixels: Windows converts with the monitor's own origin and scale.
         const at = async (x, y) => {
@@ -190,6 +210,7 @@ async function run(scale) {
           return [p.x, p.y, s.hwnd];
         };
         row.corner = await page(w.url, `(() => { const c = document.querySelector('.cet-control-close').getBoundingClientRect(); return Math.abs(innerWidth - c.right) <= 1 && Math.abs(c.top) <= 1 ? 'pass' : 'FAIL ' + Math.round(innerWidth - c.right) + ' px from the right, ' + Math.round(c.top) + ' from the top'; })()`);
+        if (w.url === FEED) row.avatar = await avatar();
         // Centre, and 8 px in from each edge (the outer 5 px of a window resize it).
         const points = (r) => [[0.5, 0.5], [0.5, 0], [0.5, 1], [0, 0.5], [1, 0.5]].map(([fx, fy]) => [r.x + 8 + (r.w - 16) * fx, r.y + 8 + (r.h - 16) * fy]);
 
@@ -274,7 +295,7 @@ site.close();
 const cols = ['corner', 'minimize', 'maximize', 'close', 'drag', ...(win32 ? [] : ['double'])];
 console.log(`| scale | window | ${cols.map((c) => (c === 'double' ? 'double click' : c)).join(' | ')} |\n|${'---|'.repeat(cols.length + 2)}`);
 for (const r of results) console.log(`| ${r.scale * 100} % | ${r.window} | ${cols.map((c) => r[c] ?? (r.error ? `ERROR ${r.error}` : '-')).join(' | ')} |`);
-for (const r of results) if (r.header) console.log(`feed header at ${r.scale * 100} %: ${r.header}`);
-const bad = results.filter((r) => r.error || cols.some((c) => r[c] !== 'pass') || (r.header ?? 'pass') !== 'pass').length;
+for (const r of results) if (r.header) console.log(`feed header at ${r.scale * 100} %: ${r.header}; click on the avatar's upper part: ${r.avatar ?? 'not reached'}`);
+const bad = results.filter((r) => r.error || cols.some((c) => r[c] !== 'pass') || (r.header !== undefined && (r.header !== 'pass' || r.avatar !== 'pass'))).length;
 console.log(bad ? `# fail: ${bad} of ${results.length} windows` : `# pass: ${results.length} windows`);
 process.exit(bad ? 1 : 0);
