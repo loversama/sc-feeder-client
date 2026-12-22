@@ -105,7 +105,7 @@ ul { list-style: none; margin: 0; padding: 0; min-width: 0; }
 /* low and wide: monitor beside the rows */
 @container w (max-height: 240px) and (min-width: 460px) {
   .fv { flex-direction: row; gap: 18px; }
-  .body { flex: 0 1 46%; justify-content: center; }
+  .body { flex: 0 1 56%; justify-content: center; }
 }
 /* small widget: number, a thin trace, icons with values */
 @container w (max-height: 190px) and (max-width: 459px) {

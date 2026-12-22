@@ -40,7 +40,7 @@ void main(){ vec3 N=normalize(n); if(!gl_FrontFacing) N=-N; vec3 V=normalize(v);
  if(kind==1){ h=vec3(.07,.07,.115)+tint*(rim*.42+spec*.55+.07*key); r=vec3(.03,.032,.04)+vec3(.6,.65,.75)*(rim*.3+spec*.6); }
  if(kind==2){ h=mix(tint,vec3(1.),.35)*(.72+.28*key); r=mix(vP,vec3(1.),.25)*(.8+.3*key); }
  vec3 c=mix(h,r,real); float l=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(.52,.52,.99)*(.35+1.5*l)+vec3(.52,.52,1.)*rim*.5,lit*.78);
- c=mix(c,vZ.rgb*(.2+1.1*l),vZ.a*.6)+vZ.rgb*rim*vZ.a*.45; gl_FragColor=vec4(c,1.); }`;
+ c=mix(c,vZ.rgb*(.2+1.1*l),vZ.a*mix(.6,.82,real))+vZ.rgb*rim*vZ.a*.45; gl_FragColor=vec4(c,1.); }`;
 // what is worn (log port -> { cls, hand }) -> what to draw. model(cls) gives the class with a shape, or nothing
 export function outfit(state, man, model, grip = true) {
   const list = [];
@@ -432,6 +432,52 @@ export class Figure {
     this.r.setPixelRatio(pr);
     this.resize(s.x, s.y);
     return b;
+  }
+  // one item by itself, seen from its right side in its own colours: up is up, the muzzle points right
+  async side(entry, paint, w, h) {
+    const { h: head, parts } = await this.load(entry, paint ?? [], 'side', 'stand', {}),
+      g = new THREE.Group(),
+      box = new THREE.Box3();
+    for (const p of parts) {
+      box.union(p.g.boundingBox);
+      g.add(
+        new THREE.Mesh(
+          p.g,
+          new THREE.ShaderMaterial({
+            vertexShader: VS,
+            fragmentShader: FS,
+            side: p.kind === 'glass' ? THREE.FrontSide : THREE.DoubleSide,
+            uniforms: {
+              tint: { value: new THREE.Color().setStyle('#d5d3f2', THREE.LinearSRGBColorSpace) },
+              kind: { value: { glass: 1, light: 2 }[p.kind] || 0 },
+              real: { value: 1 },
+              lit: { value: 0 },
+              zones: this.none,
+            },
+          }),
+        ),
+      );
+    }
+    const size = box.getSize(new THREE.Vector3()),
+      mid = box.getCenter(new THREE.Vector3()),
+      // metres across and up: the item and a little air; the picture takes its shape, as large as fits w x h
+      wide = 1.06 * size.y,
+      high = 1.06 * size.z,
+      scale = Math.min(w / wide, h / high),
+      cam = new THREE.OrthographicCamera(-wide / 2, wide / 2, high / 2, -high / 2, 0.1, 10);
+    w = Math.max(1, Math.round(wide * scale));
+    h = Math.max(1, Math.round(high * scale));
+    cam.up.set(0, 0, 1);
+    cam.position.set(mid.x + 3, mid.y, mid.z);
+    cam.lookAt(mid);
+    this.r.setSize(w, h, false);
+    this.r.render(g, cam);
+    const out = document.createElement('canvas');
+    out.width = w;
+    out.height = h;
+    out.getContext('2d').drawImage(this.canvas, 0, 0);
+    g.traverse((o) => o.material?.dispose());
+    return head && out;
   }
   at(p) {
     this.turn.rotation.y = this.yaw;

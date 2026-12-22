@@ -712,6 +712,9 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   kit: () => ipcRenderer.invoke('telemetry-page:kit'),
   gear: (classes: string[]) => ipcRenderer.invoke('telemetry-page:gear', classes),
   gearFile: (name: string, again?: boolean) => ipcRenderer.invoke('telemetry-page:gear-file', name, again),
+  /** Which of these classes have a page on the website, and opening one in the main window. */
+  wikiPaths: (classes: string[]) => ipcRenderer.invoke('telemetry-page:wiki-paths', classes),
+  openWiki: (page: string) => ipcRenderer.invoke('telemetry-page:wiki-open', page),
   onKit: (cb: (k: unknown) => void) => {
     const l = (_e: IpcRendererEvent, k: unknown) => cb(k);
     ipcRenderer.on('telemetry-page:kit-changed', l);

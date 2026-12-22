@@ -8,7 +8,11 @@ export const SLOT_NAMES: Record<KitSlot, string> = {
 };
 const ORDER: KitSlot[] = ['hand', 'primary1', 'primary2', 'sidearm', 'helmet', 'core', 'arms', 'legs', 'undersuit', 'backpack', 'gadget'];
 
-export type GearRow = { slot: KitSlot; label: string; name: string; note: string; state: 'worn' | 'empty' | 'unknown' | 'lost' };
+/** `cls` = the game's class name of what is there; the page and the model of it go by that. */
+export type GearRow = { slot: KitSlot; label: string; name: string; note: string; state: 'worn' | 'empty' | 'unknown' | 'lost'; cls?: string };
+
+/** The places whose thing is shown as a side picture: weapons and tools. Armour stays words. */
+export const PICTURED: ReadonlySet<KitSlot> = new Set(['hand', 'primary1', 'primary2', 'sidearm', 'gadget']);
 
 /** Every place, in reading order. A place the log never mentioned is unknown, not empty. */
 export function gearRows(kit: KitView): GearRow[] {
@@ -17,9 +21,9 @@ export function gearRows(kit: KitView): GearRow[] {
     const row = { slot, label: SLOT_NAMES[slot], note: '' };
     if (item === undefined) return { ...row, name: '—', state: 'unknown' as const };
     if (item === null) return { ...row, name: slot === 'hand' ? 'Nothing' : 'Empty', state: 'empty' as const };
-    if (item.lost) return { ...row, name: item.name, note: 'Lost', state: 'lost' as const };
+    if (item.lost) return { ...row, name: item.name, note: 'Lost', state: 'lost' as const, cls: item.cls };
     const note = slot === 'helmet' ? { head: '', belt: 'On belt', hand: 'In hand' }[kit.helmetAt] : '';
-    return { ...row, name: item.name, note, state: 'worn' as const };
+    return { ...row, name: item.name, note, state: 'worn' as const, cls: item.cls };
   });
 }
 

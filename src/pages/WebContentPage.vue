@@ -96,8 +96,9 @@ onBeforeUnmount(() => {
     <header ref="bar" class="mw-bar">
       <i class="window-drag" aria-hidden="true" />
       <div class="brand"><img src="/voidlog-icon-colour.png" alt="" /><span>VOIDLOG<i>.GG</i></span></div>
+      <button v-if="view.back && isWebSection(section)" type="button" class="back" @click="open('telemetry')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Back</button>
       <nav class="nav" aria-label="Sections">
-        <button v-for="s in SECTIONS" :key="s.key" type="button" :class="{ on: section === s.key && ready }" :aria-current="section === s.key && ready ? 'page' : undefined" @click="open(s.key)">{{ s.label }}</button>
+        <button v-for="s in SECTIONS" :key="s.key" type="button" :class="{ on: section === s.key && ready && !view.back }" :aria-current="section === s.key && ready && !view.back ? 'page' : undefined" @click="open(s.key)">{{ s.label }}</button>
       </nav>
       <div class="find">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5 16 16" /></svg>
@@ -138,10 +139,12 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 
 /* 142 px on the right belong to the window buttons (window-bar.css). Dragging works anywhere between the controls. */
 .mw-bar { position: relative; flex: none; display: flex; align-items: center; gap: 4px 18px; height: 56px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
-.nav, .find, .set { -webkit-app-region: no-drag; }
+.nav, .find, .set, .back { -webkit-app-region: no-drag; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; color: #fff; }
 .brand img { width: 24px; height: 24px; }
 .brand i { font-style: normal; color: #8484fc; }
+.back { display: flex; align-items: center; gap: 4px; height: 30px; padding: 0 10px 0 5px; border: 1px solid rgba(132, 132, 252, 0.55); border-radius: 4px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #fff; }
+.back:hover { background: rgba(132, 132, 252, 0.16); }
 .nav { display: flex; align-self: stretch; }
 /* The sections as the feed window's tabs: small capitals, the open one white with an accent underline. */
 .nav button { position: relative; padding: 0 13px; font-size: 12px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: #a1a1ae; white-space: nowrap; }
@@ -183,6 +186,7 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 @media (max-width: 900px) {
   .mw-bar { flex-wrap: wrap; height: auto; padding: 8px 12px 0; }
   .brand { order: 0; }
+  .back { order: 0; }
   .find { order: 1; max-width: none; margin: 0; }
   .set { order: 2; margin-right: 130px; }
   .find:last-of-type { margin-right: 130px; }

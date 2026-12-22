@@ -87,9 +87,9 @@ export const mapOnScreen = () => !!win && !win.isDestroyed() && win.isVisible() 
 
 const username = () => getCurrentAuthTokens()?.user?.username ?? (getLastLoggedInUser() || null);
 
-function setState(patch: { section?: MainSection; opened?: number; web?: Partial<MainViewState['web']> }): void {
+function setState(patch: { section?: MainSection; opened?: number; back?: boolean; web?: Partial<MainViewState['web']> }): void {
   const before = state.section;
-  state = { opened: patch.opened ?? state.opened, section: patch.section ?? state.section, web: { ...state.web, ...patch.web } };
+  state = { opened: patch.opened ?? state.opened, section: patch.section ?? state.section, back: patch.back ?? state.back, web: { ...state.web, ...patch.web } };
   layout();
   if (win && !win.isDestroyed()) win.webContents.send('main-view:state', state);
   if (before !== state.section) broadcastStatus();
@@ -441,9 +441,20 @@ export function openOwnPlace(link: string): boolean {
   return openMainView('map', { path: link });
 }
 
+/** The page of a piece of gear, from the telemetry page or its own window. The bar then has a way back. */
+let gearPage: string | null = null;
+export function openFromTelemetry(path: string): boolean {
+  if (!openMainView(isWebSection(state.section) ? state.section : 'profile', { path })) return false;
+  gearPage = path;
+  setState({ back: true });
+  const w = getWebContentWindow();
+  if (w && !w.isDestroyed() && !w.isVisible()) w.show();
+  return true;
+}
+
 function goTo(section: MainSection, path?: string): void {
   covered = false;
-  setState({ section, opened: state.opened + 1 });
+  setState({ section, opened: state.opened + 1, back: false });
   broadcastStatus();
   if (isWebSection(section)) void show(path ?? sectionPath(section as WebSection, username()));
 }
@@ -464,7 +475,9 @@ export function registerMainViewIpc(): void {
     const fresh = win !== w;
     attach(w);
     covered = false;
-    if (fresh || (isWebSection(state.section) && state.web.phase === 'idle')) goTo(state.section);
+    // a window made for a gear page: its first load must be that page, not the section's own
+    if (fresh && state.back && gearPage) openFromTelemetry(gearPage);
+    else if (fresh || (isWebSection(state.section) && state.web.phase === 'idle')) goTo(state.section);
     else layout();
     return state;
   });
