@@ -118,6 +118,8 @@ const shields = computed(() => shieldLevels(ship.value, situation.value));
   .sw { --d: min(100cqw, calc(100cqh - 24px)); gap: 4px; }
   .total .tl-bar { display: none; }
   .total .tl-v { font-size: 15px; }
+  /* each total as wide as its words: no name is ever cut */
+  .info { grid-template-columns: auto auto; justify-content: center; gap: 0 14px; }
 }
 @container w (max-width: 190px) { .word { display: none; } .sign { display: block; } }
 @container w (max-width: 170px) { .total .tl-v small { display: none; } .total .tl-k { font-size: 8.5px; letter-spacing: 0; } .total { column-gap: 3px; } .info { grid-template-columns: auto auto; justify-content: space-between; gap: 0 8px; } }
