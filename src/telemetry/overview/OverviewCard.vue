@@ -53,8 +53,8 @@ const vitals = computed(() => {
 /** In a ship, the newest thing that happened to anybody aboard. */
 const last = computed(() => newestText(mates.value.map((m) => m.row.id), props.notes, props.now));
 const armed = computed(() => !ship.value && gunsOf(lead.value.extra?.gear).length > 0);
-/** Somebody who shares the camera and nothing else: the picture takes the card. */
-const bare = computed(() => camera.value && !ship.value && !vitals.value.length && !lead.value.person.bpm && !lead.value.extra?.lastShip);
+/** Nothing to read beside the camera (only that is shared, or there is no signal): the picture takes the room. */
+const bare = computed(() => camera.value && !ship.value && !vitals.value.length && (lost.value || (!lead.value.person.bpm && !armed.value)));
 /** Without a signal the header says how old what is shown is. */
 const tag = computed(() => {
   if (lost.value) return `No signal ${agoText(props.now, lead.value.row.live?.receivedAt ?? '')}`.trim();
