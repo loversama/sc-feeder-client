@@ -29,7 +29,8 @@ const withVitals = <T extends { snapshot?: any; events?: any[] } | null>(f: T): 
   if (!v || !f) return f;
   const gauge = (n: number | undefined) => ({ current: n ?? 100, max: 100 });
   const snapshot = { ...f.snapshot, actor: { ...f.snapshot?.actor, vitals: { health: gauge(v.dead ? 0 : v.hp), oxygen: gauge(v.o2), thirst: gauge(v.water), hunger: gauge(v.food), heart_rate: v.hr ?? 60, body_temperature: { current: v.temp ?? 36.5 }, gravity: 1, pressure: 1 } }, vehicle: undefined, weapons: undefined };
-  return { ...f, snapshot, ...(v.dead ? { events: [{ id: 'dead', type: 'player_dead', at: diedAt, severity: 'alert', summary: 'Died' }] } : {}) };
+  // stamped fresh: the preview does not stream, and an old frame reads as a lost signal
+  return { ...f, lastFrameAt: Date.now(), snapshot, ...(v.dead ? { events: [{ id: 'dead', type: 'player_dead', at: diedAt, severity: 'alert', summary: 'Died' }] } : {}) };
 };
 const people = q.get('people') ? [{ userId: 'u1', username: 'TestPilot', org: 'TESTORG', ship: 'Cutlass Black', receivedAt: new Date().toISOString() }] : [];
 // ---- body cams (made-up) ----
