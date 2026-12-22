@@ -77,6 +77,12 @@ export function pageScale(width: number, height: number): number {
 
 export const rowCount = (items: LayoutItem[]) => items.reduce((m, i) => Math.max(m, i.y + i.h), 0);
 
+/**
+ * The lowest a row may be. A panel that has the whole page to itself (Org, Party, Cams) is exactly as high as the
+ * page, however small: it scrolls inside, and a line in its middle ("Sign in to see ...") stays on screen.
+ */
+export const rowFloor = (panels: number, minRow: number) => (panels === 1 ? 0 : minRow);
+
 /** Row height that makes `rows` rows fill `height`, never below `minRow`. */
 export function rowHeight(rows: number, height: number, gap: number, minRow: number): number {
   if (!rows) return minRow;
