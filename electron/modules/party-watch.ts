@@ -7,7 +7,7 @@ import * as logger from './logger';
 import { isInGameParty, setInGameParty } from './party-state';
 import { getAuthStatus } from './auth-manager';
 import { getServerLink } from './server-connection';
-import { getSharing, seePartyNotice } from './sharing';
+import { getSharing, seePartyNotice, setSharing } from './sharing';
 import { createSettingsWindow, getMainWindow, getSettingsWindow } from './window-manager';
 import { isGameParty } from '../../shared/party-default';
 
@@ -75,6 +75,17 @@ export function initPartyWatch(changed: () => void): void {
     if (!fromMainWindow(e) || !due) return false;
     const r = await seePartyNotice();
     if (!r.ok) logger.warn(MODULE_NAME, `The party line was shown but the server was not told (${r.reason})`);
+    return r.ok;
+  });
+  /** "Don't share": saved as the player's own choice, so the default never starts (or ends again). */
+  ipcMain.handle('party-notice:decline', async (e) => {
+    if (!fromMainWindow(e)) return false;
+    const now = await getSharing();
+    if (!now.ok) return false;
+    const off = (side: { orgs: string[] }) => ({ orgs: side.orgs, party: false });
+    const { telemetry, location, contracts, status } = now.sharing;
+    const r = await setSharing({ telemetry: off(telemetry), location: off(location), contracts: off(contracts), status: off(status) });
+    if (r.ok) due = false;
     return r.ok;
   });
   ipcMain.handle('party-notice:close', (e, open: unknown) => {
