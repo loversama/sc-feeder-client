@@ -1,8 +1,9 @@
 import assert from 'node:assert/strict';
+import { shieldFaceColor } from '../../shared/telemetry/live-model';
 import { test } from 'node:test';
 import { rowCount, SIZE_ORDER, SIZES } from '../../src/telemetry/layout/grid';
 import { footLayout, type FootKnown } from '../../src/telemetry/layout/on-foot';
-import { gearRows, injuryRows, kitKnown } from '../../src/telemetry/widgets/gear-format';
+import { gearRows, injuryRows, kitKnown, TIER_COLOURS } from '../../src/telemetry/widgets/gear-format';
 
 const BOOLS = [true, false];
 const EVERY: FootKnown[] = BOOLS.flatMap((vitals) =>
@@ -97,4 +98,9 @@ test('on foot: no hole above a panel when the place is not known', () => {
     const alone = footLayout(size, { ...known, events: false }).find((i) => i.id === 'footvitals')!;
     assert.equal(alone.w, SIZES[size].cols, `${size}: nothing beside them`);
   }
+});
+
+test('injuries wear the shield colours, on the figure as in the list', () => {
+  assert.deepEqual([TIER_COLOURS[3], TIER_COLOURS[2], TIER_COLOURS[1]], [shieldFaceColor(50), shieldFaceColor(30), shieldFaceColor(0)]);
+  assert.equal(new Set(Object.values(TIER_COLOURS)).size, 3);
 });

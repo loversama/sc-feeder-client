@@ -39,6 +39,8 @@ export interface VoidlogTelemetryApi {
   /** Org / Party view on screen (null = neither); `tag` = the org picked, '' = the main one. */
   lastShipLive?(on: boolean): void;
   onLastShipLive?(cb: (s: import('../../shared/telemetry/last-ship').LiveShip | null) => void): () => void;
+  crew?(on: boolean): void;
+  onCrew?(cb: (c: import('../../shared/telemetry/crew').CrewMate[]) => void): () => void;
   roster?(kind: import('../../shared/telemetry/roster-types').RosterKind | null, tag: string): void;
   onRoster?(cb: (r: import('../../shared/telemetry/roster-types').Roster) => void): () => void;
   popout(): Promise<boolean>;

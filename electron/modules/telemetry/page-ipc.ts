@@ -30,6 +30,7 @@ import { createPageApi } from './page-api';
 import { createGearModels, localGearModels, type GearModels } from '../gear-models';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
+import { PageCrew } from './page-crew';
 import { BodycamWall } from './page-bodycams';
 import { LastShipLive } from './page-lastship';
 import { shareParty } from './page-party-board';
@@ -174,6 +175,11 @@ function getPeople(): TelemetryPeople {
   }));
 }
 
+let crew: PageCrew | null = null;
+function getCrew(): PageCrew {
+  return (crew ??= new PageCrew({ isSignedIn: () => getAuthStatus().isAuthenticated, selfId: () => getAuthStatus().userId, get: getBoards() }));
+}
+
 function getRoster(): TelemetryRoster {
   return (roster ??= new TelemetryRoster({
     isSignedIn: () => getAuthStatus().isAuthenticated,
@@ -253,6 +259,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
       feed?.unsubscribe(id);
       people?.unwatch(id);
       roster?.hide(id);
+      crew?.hide(id);
       lastShipLive?.hide(id);
       cams?.hide(id);
       wall?.close(id);
@@ -319,6 +326,7 @@ export function registerTelemetryPageIpc(): void {
     boards?.forget();
     people?.reset();
     roster?.reset();
+    crew?.reset();
     lastShipLive?.reset();
     cams?.reset();
     wall?.reset();
@@ -358,6 +366,14 @@ export function registerTelemetryPageIpc(): void {
     const wc = e.sender;
     if (kind !== 'org' && kind !== 'party') return roster?.hide(wc.id);
     getRoster().show(wire(e), kind, typeof tag === 'string' ? tag.slice(0, 32) : '', (r) => !wc.isDestroyed() && wc.send('telemetry-page:roster', r));
+  });
+
+  // Who shares your ship: asked only while a page shows the ship or the crew.
+  ipcMain.on('telemetry-page:crew', (e, on: unknown) => {
+    if (!trusted(e)) return;
+    const wc = e.sender;
+    if (on !== true) return crew?.hide(wc.id);
+    getCrew().show(wire(e), (c) => !wc.isDestroyed() && wc.send('telemetry-page:crew', c));
   });
 
   ipcMain.on('telemetry-page:lastship', (e, on: unknown) => {

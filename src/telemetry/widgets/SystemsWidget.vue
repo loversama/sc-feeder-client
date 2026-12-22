@@ -2,7 +2,7 @@
 /**
  * The ship's ten warning lights, always in the same places: icon, short name, full name and state, as far as the
  * box has room. The header says the most urgent thing in words.
- * Readable from 210 x 100 (icon and short name), with states from 90 px high, with full names from 400 x 130.
+ * Readable from 210 x 100 (icon and short name), with states from 260 x 140, with full names from 400 x 130.
  */
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
@@ -16,7 +16,7 @@ const tone = computed(() => (head.value?.level === 'bad' ? 'bad' : head.value?.l
 </script>
 
 <template>
-  <TlPanel title="Warning lights" :tag="head?.text ?? ''" :tone="tone">
+  <TlPanel title="Warning lights" :class="{ said: head }" :tag="head?.text ?? ''" :tone="tone">
     <ul v-if="ship" class="lamps">
       <li v-for="l in lamps" :key="l.key" class="lamp" :class="[l.level, { blink: l.blink }]" :data-lamp="l.key" :title="`${l.name}: ${l.word}`" :aria-label="`${l.name}: ${l.level === 'unknown' ? 'not known' : l.word}`">
         <span class="id"><svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="l.icon" /></svg><b>{{ l.short }}</b></span>
@@ -29,6 +29,8 @@ const tone = computed(() => (head.value?.level === 'bad' ? 'bad' : head.value?.l
 
 <style scoped>
 .none { height: 100%; display: grid; }
+/* no room for both: what is wrong says more than the panel's name, and neither is ever cut */
+@container p (min-width: 236px) and (max-width: 299px) { .said :deep(header h3) { display: none; } }
 .lamps { height: 100%; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-auto-rows: minmax(0, 1fr); gap: 4px; }
 .lamp { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--tl-line-soft); color: var(--tl-faint); }
 .id { display: flex; align-items: center; gap: 0.35em; font-size: clamp(10px, min(13cqh, 3.3cqw), 20px); line-height: 1.1; }
@@ -44,7 +46,8 @@ const tone = computed(() => (head.value?.level === 'bad' ? 'bad' : head.value?.l
 /* Eight blinks, then steady: an endless one redraws the window at the monitor's full rate. */
 .lamp.blink { animation: tl-blink 1s steps(2, start) 8; }
 @keyframes tl-blink { 50% { opacity: 0.35; } }
-@container w (max-height: 88px) { .lamp em { display: none; } }
+/* the state word only where the longest one ("Warning") fits a fifth of the width */
+@container w (max-height: 88px) or (max-width: 229px) { .lamp em { display: none; } }
 @container w (min-width: 400px) and (min-height: 130px) { .lamp .name { display: block; } }
 /* very small: only icon and short name, one over the other */
 @container w (max-width: 299px) {

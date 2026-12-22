@@ -6,7 +6,7 @@
  * Seats are circles on the ship. Those we cannot place for sure are counted by type: beside the ship under the sides,
  * or under the totals where the box is tall enough.
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import TlBar from '../parts/TlBar.vue';
 import ShipScope from '../parts/ShipScope.vue';
@@ -16,7 +16,9 @@ import { shieldLevels } from '../../../shared/telemetry/situation';
 import { seatCounts, shipSeats } from '../../../shared/telemetry/seats';
 import { useTelemetry } from '../useTelemetry';
 
-const { ship, row, situation, aboard, hovered } = useTelemetry();
+const { ship, row, situation, aboard, hovered, watchCrew } = useTelemetry();
+// who fills the other seats
+onBeforeUnmount(watchCrew());
 const tag = computed(() => ship.value?.makerCode || ship.value?.maker || '');
 const states = computed(() => (situation.value?.faces.length ? situation.value.faces : situation.value ? [situation.value.shields] : []));
 const seats = computed(() => shipSeats(ship.value?.className)?.placed ?? []);
@@ -77,7 +79,7 @@ const shields = computed(() => shieldLevels(ship.value, situation.value));
 @container w (min-height: 210px) and (min-width: 440px) { .counts { display: flex; } }
 /* without shield sides there is room in a lower box */
 @container w (min-height: 170px) and (min-width: 440px) { .counts.alone { display: flex; } }
-@container w (max-width: 439px) and (max-aspect-ratio: 5/6) { .counts { display: flex; margin-top: 8px; } }
+@container w (max-width: 439px) and (max-aspect-ratio: 1/1) and (min-height: 300px) { .counts { display: flex; margin-top: 8px; } }
 /* a dial too small for circles you can tell apart */
 .dial { container: dial / inline-size; position: relative; }
 @container dial (max-width: 140px) { .marks { display: none; } }
