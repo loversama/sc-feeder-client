@@ -10,7 +10,7 @@ import { getAuthStatus } from './auth-manager';
 import { getServerLink } from './server-connection';
 import { getSharing, seePartyNotice, setSharing } from './sharing';
 import { createSettingsWindow, getMainWindow, getSettingsWindow } from './window-manager';
-import { isGameParty, partyLine, declineFor, type PartyLine } from '../../shared/party-default';
+import { isGameParty, noticeToOffer, declineFor, type PartyLine } from '../../shared/party-default';
 
 const MODULE_NAME = 'PartyWatch';
 
@@ -35,7 +35,7 @@ function offer(line: PartyLine | null): void {
 /** A server from before the notice has neither flag: nothing is shown and nothing changes. */
 async function offerNotice(): Promise<void> {
   const r = await getSharing();
-  const line = isInGameParty() && r.ok ? partyLine(r.sharing) : null;
+  const line = r.ok ? noticeToOffer(r.sharing, isInGameParty()) : null;
   if (line) offer(line);
 }
 
@@ -67,9 +67,13 @@ export function initPartyWatch(changed: () => void): void {
   onChange = changed;
   const link = getServerLink();
   link.on('authenticated', check);
+  link.on('authenticated', () => void offerNotice()); // gear: due for an org too, party or not
   // A moment later: the log watcher has picked the active channel's Game.log by then.
   link.on('authenticated', () => void setTimeout(() => void sendPartySnapshot(), 3000));
-  link.on('unauthenticated', () => setParty(false));
+  link.on('unauthenticated', () => {
+    setParty(false);
+    offer(null);
+  });
   link.onServer('overlay_party_available', check);
   // The room's own news: gone, or another party.
   link.onServer('overlay_party', check);
