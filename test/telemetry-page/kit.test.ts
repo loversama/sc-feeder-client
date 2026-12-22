@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { KitReader, KIT_SLOTS, type Kit, type KitSlot } from '../../shared/telemetry/kit';
+import { kitCompact, KitReader, KIT_SLOTS, type Kit, type KitSlot } from '../../shared/telemetry/kit';
 import v410 from './fixtures/kit-4-10.txt';
 import v500 from './fixtures/kit-5-0.txt';
 
@@ -109,6 +109,14 @@ for (const [version, text] of [['4.10', v410], ['5.0', v500]] as const) {
     for (const name of ['new-character', 'to-menu', 'new-session']) assert.deepEqual(upTo(name).slots, {}, name);
     assert.equal(upTo('rejoin').slots.undersuit?.cls, 'test_suit_spawn_01');
     assert.equal(upTo('again').slots.undersuit, null);
+  });
+
+  test(`${version}: the compact form has classes and no ids`, () => {
+    const full = upTo('full');
+    const compact = kitCompact(full);
+    assert.equal(compact.slots.core, 'test_heavy_core_01');
+    assert.equal(compact.slots.hand, null);
+    assert.ok(!KIT_SLOTS.some((s) => full.slots[s] && JSON.stringify(compact).includes(full.slots[s]!.id)));
   });
 
   test(`${version}: reset() forgets everything, for a change of channel`, () => {

@@ -1,12 +1,12 @@
-import type { KitView } from '../../shared/telemetry/kit';
+import type { LiveKit } from '../../electron/modules/kit-store';
 import type { PersonFrame, TelemetryPageFrame, TelemetryPerson } from '../../shared/telemetry/page-types';
 
 /** `window.voidlogTelemetry` (electron/preload.ts). */
 export interface VoidlogTelemetryApi {
   get(): Promise<TelemetryPageFrame | null>;
-  /** The player's own gear, from this PC's Game.log. `onKit` follows it; ask once with `kit` first. */
-  kit(): Promise<KitView>;
-  onKit(cb: (kit: KitView) => void): () => void;
+  /** The player's own gear and reported injuries, from this PC's Game.log. `onKit` follows it; ask once with `kit` first. */
+  kit(): Promise<LiveKit>;
+  onKit(cb: (kit: LiveKit) => void): () => void;
   subscribe(visible: boolean): void;
   unsubscribe(): void;
   onFrame(cb: (f: TelemetryPageFrame) => void): () => void;

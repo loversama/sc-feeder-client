@@ -6,7 +6,11 @@
  * write without a pause for seconds, so a figure fed from it would lag.
  */
 import fs from 'node:fs/promises';
+import { currentInjuries, InjuryReader, type Injuries } from '../../shared/telemetry/injuries';
 import { KitReader, kitView, type KitView } from '../../shared/telemetry/kit';
+
+/** What the page is given: the gear, and the injuries the game reported lately. */
+export type LiveKit = KitView & { injuries: Injuries };
 
 /** One look at the file: a change reaches the page within about this. */
 const POLL_MS = 500;
@@ -15,6 +19,7 @@ const HEAD = 96; // the first line carries the time the log was started
 
 export class KitStore {
   private readonly reader = new KitReader();
+  private readonly hurt = new InjuryReader();
   private path = '';
   private offset = 0;
   private head = Buffer.alloc(0);
@@ -24,20 +29,20 @@ export class KitStore {
   private chain: Promise<void> = Promise.resolve();
   /** Counts follow() and stop(): a read that began before either of them must add nothing after it. */
   private run = 0;
-  private current: KitView;
+  private current: LiveKit;
   private sent: string;
-  private readonly listeners = new Set<(kit: KitView) => void>();
+  private readonly listeners = new Set<(kit: LiveKit) => void>();
 
   constructor(private readonly nameOf: (cls: string) => string, private readonly pollMs = POLL_MS) {
-    this.current = kitView(this.reader.kit, nameOf);
+    this.current = this.view();
     this.sent = JSON.stringify(this.current);
   }
 
-  get kit(): KitView {
+  get kit(): LiveKit {
     return this.current;
   }
 
-  onChange(cb: (kit: KitView) => void): () => void {
+  onChange(cb: (kit: LiveKit) => void): () => void {
     this.listeners.add(cb);
     return () => this.listeners.delete(cb);
   }
@@ -71,6 +76,7 @@ export class KitStore {
     this.head = Buffer.alloc(0);
     this.rest = Buffer.alloc(0);
     this.reader.reset();
+    this.hurt.reset();
   }
 
   private async read(): Promise<void> {
@@ -82,7 +88,8 @@ export class KitStore {
     let size: number;
     try {
       size = (await fs.stat(path)).size;
-      if (stale() || size === this.offset) return;
+      if (stale()) return;
+      if (size === this.offset) return this.publish(); // an injury report may have run out
       file = await fs.open(path, 'r');
     } catch {
       if (!stale() && this.offset) { this.restart(); this.publish(); }
@@ -115,11 +122,20 @@ export class KitStore {
     const end = bytes.lastIndexOf(10);
     this.rest = Buffer.from(bytes.subarray(end + 1));
     if (end < 0) return;
-    for (const line of bytes.toString('utf8', 0, end).split('\n')) this.reader.line(line);
+    for (const line of bytes.toString('utf8', 0, end).split('\n')) {
+      const wasLost = this.reader.kit.lost;
+      this.reader.line(line);
+      this.hurt.line(line);
+      if (!wasLost && this.reader.kit.lost) this.hurt.clear(); // the player's own body list: they died
+    }
+  }
+
+  private view(): LiveKit {
+    return { ...kitView(this.reader.kit, this.nameOf), injuries: currentInjuries(this.hurt.injuries, Date.now()) };
   }
 
   private publish(): void {
-    const next = kitView(this.reader.kit, this.nameOf);
+    const next = this.view();
     const text = JSON.stringify(next);
     if (text === this.sent) return;
     this.sent = text;
