@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lastShipFromBoard } from '../../shared/telemetry/last-ship';
-import { counts, gunsOf, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
+import { liveGear } from '../../shared/telemetry/live-gear';
+import { cardColumns, counts, gunsOf, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
 import type { Tile } from '../../src/telemetry/cams/rules/tiles';
 
 const mate = (name: string, state = 'ok', health: number | null = 100, bpm = 70) => ({ row: { id: name, name, health, status: 'On foot' }, person: { id: name, name, state, bpm } }) as any;
@@ -43,6 +44,8 @@ test('beside a long ship name the fault can go without the person; a damaged hul
   const crew = ship('Constellation Andromeda', 'gus', 'cy');
   crew.mates = [mate('gus', 'ok', 0), mate('cy', 'ok', 46)];
   assert.equal(itemOf(crew).short, '1 Down +1');
+  crew.mates = [mate('gus', 'hurt', 46)];
+  assert.equal(itemOf(crew).short, 'Health 46%');
   const worn = ship('Freelancer', 'ann');
   worn.ship = { name: 'Freelancer', hull: 45 } as any;
   assert.equal(itemOf(worn, { now: 'calm', problems: [{ level: 'warn', title: 'Hull damaged' }], faces: [] } as any).tag, 'Hull 45%');
@@ -50,4 +53,18 @@ test('beside a long ship name the fault can go without the person; a damaged hul
 
 test("a last ship is named in words, not with the game's own name", () => {
   assert.equal(lastShipFromBoard({ name: 'DRAK_Cutlass_Black', className: 'DRAK_Cutlass_Black_877609015558' })!.name, 'Cutlass Black');
+});
+
+test('cards: the fewest empty places that need no more rows', () => {
+  assert.deepEqual([1, 2, 4, 5, 6, 7, 8, 9].map((n) => cardColumns(n, 1850)), [1, 2, 2, 3, 3, 4, 4, 3]);
+  assert.equal(cardColumns(10, 1850), 4);
+  assert.equal(cardColumns(6, 1000), 2);
+  assert.equal(cardColumns(6, 400), 1);
+});
+
+test('a gun picked up from the ground is shared as the one in the hand; a tool is not', () => {
+  const kit = (cls: string) => ({ slots: { hand: { cls, lost: false }, core: { cls: 'x_core_01', lost: false } }, handFrom: null, helmetAt: 'head', injuries: {} }) as any;
+  assert.deepEqual(gunsOf(liveGear(kit('klwe_pistol_energy_01'))), [{ cls: 'klwe_pistol_energy_01', inHand: true }]);
+  assert.deepEqual(gunsOf(liveGear(kit('behr_rifle_ballistic_01'))), [{ cls: 'behr_rifle_ballistic_01', inHand: true }]);
+  assert.deepEqual(gunsOf(liveGear(kit('grin_multitool_01'))), []);
 });

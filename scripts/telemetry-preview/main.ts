@@ -117,6 +117,8 @@ const startLive = (userId: string) => {
 // ---- org / party (made-up) ----
 const rosterMode = q.get('roster') ?? 'ready';
 if (q.get('org')) localStorage.setItem('telemetry.orgShown', q.get('org')!);
+// ?scroll=600: the list opens that far down, for pictures of what stands below
+if (q.get('scroll')) for (const k of ['org', 'party']) sessionStorage.setItem(`telemetry.overview.scroll.${k}`, q.get('scroll')!);
 const ORGS = [{ tag: 'TESTORG', name: 'Test Organization' }, { tag: 'WINGS', name: 'Made-up Wings' }, { tag: 'HAULERS', name: 'Invented Haulers' }].slice(0, Number(q.get('orgs')) || 2);
 type Who = { seat?: string; name: string; ship?: string; key?: string; role?: string; hp?: number | null; o2?: number; hull?: number; faces?: number[]; state?: 'downed' | 'dead'; late?: number; orgs?: number[] };
 const CREW: Who[] = [

@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import OverviewCard from './OverviewCard.vue';
 import OverviewTable from './OverviewTable.vue';
-import { counts, itemOf, ordered, shown, sorted, type Filter, type SortKey } from './rules';
+import { cardColumns, counts, itemOf, ordered, shown, sorted, type Filter, type SortKey } from './rules';
 import { useAppWallHost, type WallApi } from '../cams/app-host';
 import { provideWallClock } from '../cams/rules/clock';
 import type { Source } from '../cams/rules/feed';
@@ -67,11 +67,7 @@ const chosenLayout = ref(localStorage.getItem(LAYOUT_KEY));
 /** Cards first; with very many people the table is the first choice. */
 const layout = computed(() => (chosenLayout.value === 'table' || chosenLayout.value === 'cards' ? chosenLayout.value : count.value.all >= 25 ? 'table' : 'cards'));
 const width = ref(0);
-const columns = computed(() => {
-  const n = list.value.length, w = width.value;
-  if (n < 2 || w < 640) return 1;
-  return n < 5 || w < 1200 ? 2 : w < 1700 ? 3 : 4;
-});
+const columns = computed(() => cardColumns(list.value.length, width.value));
 /** The rest of the bar, where it is narrow. */
 const menu = ref(false);
 
@@ -240,7 +236,7 @@ input { width: 130px; padding: 0 10px; border: 0; border-left: 1px solid var(--t
 @container ov (max-width: 1499px) {
   .view { display: block; order: 3; border-left: 1px solid var(--tl-line-soft); }
   .tools > .menu { display: none; position: absolute; z-index: 5; right: -1px; top: 100%; min-width: 220px; flex-direction: column; align-items: stretch; background: var(--tl-panel); border: 1px solid var(--tl-line); }
-  .menu > * { border-bottom: 1px solid var(--tl-line-soft); } .tools.open > .menu { display: flex; } .menu input { width: auto; min-height: 36px; border: 0; border-bottom: 1px solid var(--tl-line-soft); }
+  .menu > * { border-bottom: 1px solid var(--tl-line-soft); } .menu > button { text-align: left; } .tools.open > .menu { display: flex; } .menu input { width: auto; min-height: 36px; border: 0; border-bottom: 1px solid var(--tl-line-soft); }
 }
 /* narrow: the tabs, and VIEW with everything else */
 @container ov (max-width: 639px) {
