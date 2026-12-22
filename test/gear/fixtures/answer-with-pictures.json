@@ -1,0 +1,193 @@
+{
+ "version": 1,
+ "generatedAt": "2026-12-22T13:03:46.896Z",
+ "credit": "Star Citizen © Cloud Imperium Games",
+ "items": {
+  "body": {
+   "slot": "body",
+   "paint": [
+    "6b6674"
+   ],
+   "files": [
+    {
+     "body": "m",
+     "variant": "lod0",
+     "url": "/api/gear-models/f/body_m.lod0.ebb8dfd1bb84.bin",
+     "type": "application/octet-stream",
+     "bytes": 80630,
+     "sha256": "ebb8dfd1bb84a90a0c5d7a42145191af49d928b2d0e2f3df3c7ca786716ef2b6",
+     "triangles": 1768
+    },
+    {
+     "body": "f",
+     "variant": "lod0",
+     "url": "/api/gear-models/f/body_f.lod0.4c7b7678bc3a.bin",
+     "type": "application/octet-stream",
+     "bytes": 84683,
+     "sha256": "4c7b7678bc3a3ceb790caba37196607cc21cdad4266ec8fefb656e2daea0e510",
+     "triangles": 1770
+    }
+   ]
+  },
+  "rsi_explorer_armor_light_helmet_01_01_01": {
+   "name": "Venture Helmet Base",
+   "slot": "helmet",
+   "paint": [
+    "5c5c5c",
+    "5b5b5b",
+    "ffffff",
+    "a6a6a8",
+    "e3e3e3",
+    "646464",
+    "ffffff",
+    "666666",
+    "646464",
+    "1f1f1f",
+    "606060",
+    "5c686b",
+    "48c3bf"
+   ],
+   "files": [
+    {
+     "body": "m",
+     "variant": "lod0",
+     "url": "/api/gear-models/f/m_rsi_explorer_light_helmet_01.lod0.4b0fecd4f062.bin",
+     "type": "application/octet-stream",
+     "bytes": 47229,
+     "sha256": "4b0fecd4f0621479bd6355755dd37ed18c6a0cd9730b236107f7621e91202f36",
+     "triangles": 7194
+    },
+    {
+     "body": "f",
+     "variant": "lod0",
+     "url": "/api/gear-models/f/f_rsi_explorer_light_helmet_01.lod0.02d58bf64f79.bin",
+     "type": "application/octet-stream",
+     "bytes": 47194,
+     "sha256": "02d58bf64f791f75eefc01c476790fc06fe931ee32c19619f554a773f91a26e4",
+     "triangles": 7193
+    },
+    {
+     "body": "m",
+     "variant": "view-000",
+     "url": "/api/gear-models/f/m_rsi_explorer_light_helmet_01.view-000.90d51e51e088.webp",
+     "type": "image/webp",
+     "bytes": 13562,
+     "sha256": "90d51e51e0883f4ace139f59c65082702aba3ae9c163cb6f1f66702c829e034c"
+    },
+    {
+     "body": "m",
+     "variant": "view-001",
+     "url": "/api/gear-models/f/m_rsi_explorer_light_helmet_01.view-001.9dd80c72bc4e.webp",
+     "type": "image/webp",
+     "bytes": 4934,
+     "sha256": "9dd80c72bc4e1fa30ae5cff8aacd430ee9ce67b1fb059e29f9439318a084ddeb"
+    }
+   ]
+  },
+  "vgl_utility_light_arms_02_01_01": {
+   "name": "Chiron Arms Heartthrob",
+   "slot": "arms",
+   "paint": [
+    "935611",
+    "000000",
+    "28242d",
+    "37333d",
+    "2d2d2d",
+    "2f2b34",
+    "ff99f1",
+    "d98a78",
+    "797979"
+   ],
+   "files": [
+    {
+     "body": "m",
+     "variant": "lod0",
+     "url": "/api/gear-models/f/m_vgl_utility_light_arms_02.lod0.9540c2e037da.bin",
+     "type": "application/octet-stream",
+     "bytes": 86406,
+     "sha256": "9540c2e037dacb4de2862eee9d16c95a2753c09083b55f56b9fc78b99f78a278",
+     "triangles": 9998
+    },
+    {
+     "body": "f",
+     "variant": "lod0",
+     "url": "/api/gear-models/f/f_vgl_utility_light_arms_02.lod0.20d9217a1603.bin",
+     "type": "application/octet-stream",
+     "bytes": 89176,
+     "sha256": "20d9217a16035bda871e2e040dec539e050f5a8f27480f811d72c72c0223e371",
+     "triangles": 9997
+    },
+    {
+     "body": "m",
+     "variant": "view-000",
+     "url": "/api/gear-models/f/m_vgl_utility_light_arms_02.view-000.85e918ad2e1a.webp",
+     "type": "image/webp",
+     "bytes": 13710,
+     "sha256": "85e918ad2e1a5abf5658e074988d0fcbeba3bf8136471fe26ddf778b7ae4e8a1"
+    },
+    {
+     "body": "m",
+     "variant": "view-001",
+     "url": "/api/gear-models/f/m_vgl_utility_light_arms_02.view-001.0d51824290fb.webp",
+     "type": "image/webp",
+     "bytes": 6008,
+     "sha256": "0d51824290fb9bbe367a768ea21fc32801ad0c79e49eca1d37b5fd1cd800f98e"
+    }
+   ]
+  },
+  "behr_pistol_ballistic_01": {
+   "name": "S-38 Pistol",
+   "slot": "sidearm",
+   "paint": [
+    "a6a6a8",
+    "303030",
+    "5b5b5b",
+    "272727",
+    "282828",
+    "282828",
+    "2d2d2d",
+    "272727",
+    "242424",
+    "6e563f",
+    "2d2d2d",
+    "2d2d2d",
+    "232323",
+    "3be13b",
+    "000000",
+    "0e0e0e",
+    "303030",
+    "8e8e8e",
+    "595959",
+    "7d4a35",
+    "2a2a2a"
+   ],
+   "files": [
+    {
+     "body": "shared",
+     "variant": "lod0",
+     "url": "/api/gear-models/f/sidearm.lod0.a2f162484324.bin",
+     "type": "application/octet-stream",
+     "bytes": 27535,
+     "sha256": "a2f1624843241384567b11a3376c967ebe8e1e428bfa2f7c2b6f2a06bd562b3d",
+     "triangles": 4089
+    },
+    {
+     "body": "shared",
+     "variant": "view-000",
+     "url": "/api/gear-models/f/sidearm.view-000.fd7fccd48d93.webp",
+     "type": "image/webp",
+     "bytes": 14136,
+     "sha256": "fd7fccd48d93c524c0420fba55e2b2b6ea531c0b3678a9708f6f8056639efdc8"
+    },
+    {
+     "body": "shared",
+     "variant": "view-001",
+     "url": "/api/gear-models/f/sidearm.view-001.ddcccf6b74c5.webp",
+     "type": "image/webp",
+     "bytes": 6196,
+     "sha256": "ddcccf6b74c528b16a9d8a74aa684ec2b87ace735561bc713ae007e5acf7a45e"
+    }
+   ]
+  }
+ }
+}
