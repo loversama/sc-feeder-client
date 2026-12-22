@@ -31,6 +31,7 @@ import { createGearModels, localGearModels, type GearModels } from '../gear-mode
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { BodycamWall } from './page-bodycams';
+import { LastShipLive } from './page-lastship';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
 import { getFrontendSocket } from '../frontend-connection';
@@ -48,6 +49,8 @@ let people: TelemetryPeople | null = null;
 let roster: TelemetryRoster | null = null;
 /** Body-cam stills and live view for the page's Body cams widget (only while a page shows it). */
 let cams: BodycamWall | null = null;
+/** The ship you left, live while a friend is in it (only while a page shows the ship). */
+let lastShipLive: LastShipLive | null = null;
 let gear: GearModels | null = null;
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
@@ -163,6 +166,10 @@ function getRoster(): TelemetryRoster {
   }));
 }
 
+function getLastShipLive(): LastShipLive {
+  return (lastShipLive ??= new LastShipLive({ isSignedIn: () => getAuthStatus().isAuthenticated, get: pageApi.get }));
+}
+
 function getCams(): BodycamWall {
   return (cams ??= new BodycamWall({
     isSignedIn: () => getAuthStatus().isAuthenticated,
@@ -229,6 +236,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
       feed?.unsubscribe(id);
       people?.unwatch(id);
       roster?.hide(id);
+      lastShipLive?.hide(id);
       cams?.hide(id);
       listening.delete(id);
       if (!feed?.running) unwatchGame('telemetry-page');
@@ -292,6 +300,7 @@ export function registerTelemetryPageIpc(): void {
     if (first) return;
     people?.reset();
     roster?.reset();
+    lastShipLive?.reset();
     cams?.reset();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
@@ -327,6 +336,13 @@ export function registerTelemetryPageIpc(): void {
     const wc = e.sender;
     if (kind !== 'org' && kind !== 'party') return roster?.hide(wc.id);
     getRoster().show(wire(e), kind, typeof tag === 'string' ? tag.slice(0, 32) : '', (r) => !wc.isDestroyed() && wc.send('telemetry-page:roster', r));
+  });
+
+  ipcMain.on('telemetry-page:lastship', (e, on: unknown) => {
+    if (!trusted(e)) return;
+    const wc = e.sender;
+    if (on !== true) return lastShipLive?.hide(wc.id);
+    getLastShipLive().show(wire(e), (s) => !wc.isDestroyed() && wc.send('telemetry-page:lastship', s));
   });
 
   // Body cams widget: stills only while a page shows it; live only while that page watches someone.

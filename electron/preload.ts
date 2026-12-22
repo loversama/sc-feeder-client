@@ -761,6 +761,13 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
     return () => ipcRenderer.removeListener('telemetry-page:person', l);
   },
   /** Org / Party view: shown (which, and which org) or hidden (null). Asked for only while shown. */
+  /** The ship you left, live while a friend is in it: asked only while the page shows that ship. */
+  lastShipLive: (on: boolean) => ipcRenderer.send('telemetry-page:lastship', on === true),
+  onLastShipLive: (cb: (s: import('../shared/telemetry/last-ship').LiveShip | null) => void) => {
+    const l = (_e: IpcRendererEvent, s: import('../shared/telemetry/last-ship').LiveShip | null) => cb(s);
+    ipcRenderer.on('telemetry-page:lastship', l);
+    return () => ipcRenderer.removeListener('telemetry-page:lastship', l);
+  },
   roster: (kind: 'org' | 'party' | null, tag: string) => ipcRenderer.send('telemetry-page:roster', kind, String(tag ?? '')),
   onRoster: (cb: (r: unknown) => void) => {
     const l = (_e: IpcRendererEvent, r: unknown) => cb(r);
