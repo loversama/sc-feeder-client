@@ -6,6 +6,7 @@ import { onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch, ty
 import type { BoardEvent } from '../../../shared/telemetry/live-model';
 import type { Doing, Trend, Trip } from './rules/ship-trip';
 import { allCameras, allFeeds } from './rules/all';
+import { lastOf, type Note } from './rules/note';
 import { camFeed, camOnly, type Cam } from './rules/cams';
 import type { WallClock } from './rules/clock';
 import { doings } from './rules/doing';
@@ -44,6 +45,8 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   const trips = shallowReactive(new Map<string, Trip>());
   /** What every ship is doing, by tile. */
   const doing = shallowReactive(new Map<string, Doing>());
+  /** Place and last event, by person. */
+  const notes = shallowReactive(new Map<string, Note>());
   const detail = shallowRef<Detail>({ events: [], trend: null, spot: null, contract: null });
   /** Somebody here offers a live cam. */
   const offered = ref(false);
@@ -131,6 +134,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
       cams.clear();
       trips.clear();
       doing.clear();
+      notes.clear();
       offered.value = false;
       return;
     }
@@ -148,7 +152,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     const here = new Set(next.map((t) => t.id));
     history.keep(here);
     rules.keep(here);
-    if (opened || next.some((t) => t.ship?.mode === 'navigation')) void askPlaces(now);
+    if (next.length) void askPlaces(now);
     const placed = places?.(now) ?? null;
     const running = new Map<string, Trip>();
     if (placed) for (const t of next) if (t.ship) for (const m of t.mates) {
@@ -160,6 +164,8 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     }
     set(trips, running, tell);
     set(doing, new Map(next.flatMap((t) => (t.ship ? [[t.id, rules.step(t.id, t.ship, running.get(t.id) ?? null, now)] as const] : []))), tell);
+
+    set(notes, new Map(next.flatMap((t) => t.mates.map((m) => [m.row.id, { place: placed?.(m.row.name).spot?.here, last: lastOf(feed!.events(m.row.id)) }] as const))), tell);
 
     if (!opened) return;
     const tile = next.find((t) => t.mates.some((m) => m.row.id === opened));
@@ -209,6 +215,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     cams.clear();
     trips.clear();
     doing.clear();
+    notes.clear();
     offered.value = false;
     const socket = socketRef.value, from = sources();
     if (!socket || !from.length) return;
@@ -236,5 +243,5 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     detail.value = { events: picked && feed ? feed.events(picked) : [], trend: null, spot: null, contract: null };
     read();
   };
-  return { status, tiles, cams, trips, doing, detail, offered, live, show };
+  return { status, tiles, cams, trips, doing, notes, detail, offered, live, show };
 }

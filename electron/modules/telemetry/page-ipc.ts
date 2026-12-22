@@ -13,6 +13,7 @@ import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { getTelemetrySettings } from '../config-manager';
 import { openFromTelemetry, openMainView, openOwnPlace } from '../main-view';
+import { isEventPage, isPeoplePage, sectionOfUrl } from '../../../shared/main-view';
 import { siteUrl } from '../site-guard';
 import { createWikiIndex, isGearPage } from '../wiki-index';
 import { placeLink } from '../../../shared/places';
@@ -27,9 +28,11 @@ import { LogMoments } from './log-moments';
 import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
 import type { KillEvent } from '../../../shared/types';
 import { createPageApi } from './page-api';
+import { LastWornStore } from '../last-worn';
 import { createGearModels, localGearModels, type GearModels } from '../gear-models';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
+import { PageCrew } from './page-crew';
 import { BodycamWall } from './page-bodycams';
 import { LastShipLive } from './page-lastship';
 import { shareParty } from './page-party-board';
@@ -54,6 +57,7 @@ let cams: BodycamWall | null = null;
 /** The ship you left, live while a friend is in it (only while a page shows the ship). */
 let lastShipLive: LastShipLive | null = null;
 let gear: GearModels | null = null;
+let forgetWorn = () => {};
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
 const wired = new Set<number>();
@@ -174,6 +178,11 @@ function getPeople(): TelemetryPeople {
   }));
 }
 
+let crew: PageCrew | null = null;
+function getCrew(): PageCrew {
+  return (crew ??= new PageCrew({ isSignedIn: () => getAuthStatus().isAuthenticated, selfId: () => getAuthStatus().userId, get: getBoards() }));
+}
+
 function getRoster(): TelemetryRoster {
   return (roster ??= new TelemetryRoster({
     isSignedIn: () => getAuthStatus().isAuthenticated,
@@ -253,6 +262,7 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
       feed?.unsubscribe(id);
       people?.unwatch(id);
       roster?.hide(id);
+      crew?.hide(id);
       lastShipLive?.hide(id);
       cams?.hide(id);
       wall?.close(id);
@@ -319,17 +329,30 @@ export function registerTelemetryPageIpc(): void {
     boards?.forget();
     people?.reset();
     roster?.reset();
+    crew?.reset();
     lastShipLive?.reset();
     cams?.reset();
     wall?.reset();
     renewFrontend(getAuthStatus().isAuthenticated);
+    forgetWorn();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:show', null);
   });
   handle('telemetry-page:live', () => getTelemetryService()?.status === 'streaming', true);
 
   /** The player's own gear from the Game.log: this PC only, to our own page. */
   handle('telemetry-page:kit', () => kitStore.kit);
+  let worn: LastWornStore | null = null;
+  const lastWorn = () => (worn ??= new LastWornStore(path.join(app.getPath('userData'), 'last-worn.json')));
+  const keepWorn = () => lastWorn().save(getAuthStatus().userId, kitStore.kit, kitStore.seenAt);
+  // the time of the last look counts too, not only the last change of gear
+  setInterval(keepWorn, 60_000).unref?.();
+  forgetWorn = () => {
+    lastWorn().clear();
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kitStore.kit);
+  };
+  handle('telemetry-page:last-worn', () => (keepWorn(), lastWorn().get(getAuthStatus().userId)));
   kitStore.onChange((kit) => {
+    keepWorn();
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:kit-changed', kit);
   });
 
@@ -339,6 +362,10 @@ export function registerTelemetryPageIpc(): void {
   handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => getGear().file(name, again));
   handle('telemetry-page:wiki-paths', (_e, classes: unknown) => getWiki().paths(Array.isArray(classes) ? classes : []));
   handle('telemetry-page:wiki-open', (_e, page: unknown) => isGearPage(page) && openFromTelemetry(page));
+  // The event details window: which of its names have a page, and opening one in the main window.
+  ipcMain.handle('event-page:links', (_e, asks: unknown) => (Array.isArray(asks) ? getWiki().pages(asks) : {}));
+  ipcMain.handle('event-page:open', (_e, page: unknown) => isEventPage(page) && openMainView(sectionOfUrl(page) ?? 'events', { path: page }));
+  handle('telemetry-page:site-open', (_e, page: unknown) => isPeoplePage(page) && openFromTelemetry(page));
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {
     const wc = e.sender;
@@ -358,6 +385,14 @@ export function registerTelemetryPageIpc(): void {
     const wc = e.sender;
     if (kind !== 'org' && kind !== 'party') return roster?.hide(wc.id);
     getRoster().show(wire(e), kind, typeof tag === 'string' ? tag.slice(0, 32) : '', (r) => !wc.isDestroyed() && wc.send('telemetry-page:roster', r));
+  });
+
+  // Who shares your ship: asked only while a page shows the ship or the crew.
+  ipcMain.on('telemetry-page:crew', (e, on: unknown) => {
+    if (!trusted(e)) return;
+    const wc = e.sender;
+    if (on !== true) return crew?.hide(wc.id);
+    getCrew().show(wire(e), (c) => !wc.isDestroyed() && wc.send('telemetry-page:crew', c));
   });
 
   ipcMain.on('telemetry-page:lastship', (e, on: unknown) => {

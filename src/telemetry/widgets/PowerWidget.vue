@@ -1,7 +1,8 @@
 <script setup lang="ts">
 /**
  * Power and systems: on or off per system (the game sends no power levels), then gear, lights and doors.
- * Readable from 210 x 130 (icons and short names); full names from 340 px wide.
+ * Readable from 210 x 130 (icons and short names); full system names and the cabin icons from 340 px wide.
+ * Gear, lights and doors always carry their word: where one line is too short, doors takes the next.
  */
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
@@ -50,17 +51,16 @@ li.off { border-left-color: var(--tl-faint); background: transparent; box-shadow
 li.off .tl-ic, li.off em { color: var(--tl-faint); }
 li.unknown { border-left-style: dashed; border-left-color: var(--tl-line); background: transparent; color: var(--tl-faint); }
 li.unknown .tl-ic, li.unknown em { color: var(--tl-faint); }
-.cabin { flex: none; display: flex; justify-content: space-between; gap: 6px; font-size: 11.5px; line-height: 1.2; }
-.cabin div { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; }
-.cabin div:last-child { flex: 0 1 auto; }
-.cabin .tl-ic { width: 14px; height: 14px; color: var(--tl-faint); }
-.cabin dt { display: none; color: var(--tl-faint); }
+.cabin { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: 11.5px; line-height: 1.2; }
+.cabin div { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.cabin .tl-ic { display: none; width: 14px; height: 14px; color: var(--tl-faint); }
+.cabin dt { color: var(--tl-faint); }
 .cabin dd { font-weight: 700; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 @container w (min-width: 340px) {
   .long { display: block; }
   .short { display: none; }
-  .cabin dt { display: block; }
+  .cabin .tl-ic { display: block; }
 }
 @container w (min-height: 230px) { li { font-size: 14px; padding-inline: 12px; } li .tl-ic { width: 17px; height: 17px; } }
 /* wide and low: four columns */
@@ -73,7 +73,7 @@ li.unknown .tl-ic, li.unknown em { color: var(--tl-faint); }
   .systems { grid-auto-rows: minmax(12px, 1fr); gap: 1px 4px; }
   li { font-size: 10.5px; line-height: 1; }
   li .tl-ic { width: 11px; height: 11px; }
-  .cabin { font-size: 10.5px; }
+  .cabin { font-size: 10.5px; line-height: 1.1; }
   .cabin .tl-ic { width: 11px; height: 11px; }
 }
 </style>

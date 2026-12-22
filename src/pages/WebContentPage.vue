@@ -22,6 +22,8 @@ const SECTIONS: { key: MainSection; label: string }[] = [
   { key: 'map', label: 'Map' },
   { key: 'events', label: 'Events' },
   { key: 'stats', label: 'Stats' },
+  { key: 'missions', label: 'Missions' },
+  { key: 'wiki', label: 'Wiki' },
 ];
 
 const view = shallowRef<MainViewState>({ section: 'telemetry', opened: 0, web: { phase: 'idle', problem: null, busy: false } });
@@ -194,6 +196,12 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
   .nav { order: 3; width: 100%; height: 36px; overflow-x: auto; scrollbar-width: none; }
   .nav button { padding: 0 10px; font-size: 12px; }
   .nav button.on::after { inset-inline: 10px; }
+}
+/* Too narrow for one row: two rows of four, so that no section is out of sight. */
+@media (max-width: 679px) {
+  .nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: auto; overflow: visible; }
+  .nav button { height: 30px; padding: 0 2px; font-size: 11.5px; letter-spacing: 0.02em; }
+  .nav button.on::after { inset-inline: 18px; }
 }
 @media (prefers-reduced-motion: reduce) { .load.busy::after { animation: none; width: 100%; } }
 </style>

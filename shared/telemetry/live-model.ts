@@ -16,7 +16,7 @@ import { seatId, seatName } from './seats';
 export { seatName };
 
 export type Obj = Record<string, any>;
-export type Live = { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string };
+export type Live = { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string; gear?: unknown };
 export type BoardEvent = {
   id: string;
   type: string;
@@ -445,7 +445,8 @@ export function buildRow(p: Live, opts: { now: number; events: BoardEvent[]; ale
     hunger: gaugePct(a.vitals?.hunger),
     thirst: gaugePct(a.vitals?.thirst),
     bodyTemp: num(a.vitals?.body_temperature?.current),
-    heartRate: num(a.vitals?.heart_rate),
+    // the game sends it with a dozen decimals
+    heartRate: Math.round(num(a.vitals?.heart_rate)),
     env,
     // Wallet balance is private: only ever shown on your own board.
     balance: opts.showBalance && has(a.state?.uec_balance) ? `${fmt(num(a.state.uec_balance))} aUEC` : '',

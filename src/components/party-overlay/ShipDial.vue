@@ -1,18 +1,20 @@
 <script setup lang="ts">
 /**
  * Mini ship dial for the in-game overlay, matching the website's compact ShipScope: the FleetYards top
- * view of the ship (nose up) inside a perfect circle, the shield faces as separate ring segments with
+ * view of the ship (nose up) as the same line drawing as the big scope, inside a perfect circle, the shield faces as separate ring segments with
  * visible gaps (a face at 0 is left out), and N/E/S/W letters outside the ring (no heading in the
- * roster, so the bezel rests with N up). Deliberately cheap: one <img>, a few SVG arcs and letters,
- * no filters, no animation.
+ * roster, so the bezel rests with N up). Deliberately cheap: the drawing is its own layer, so it is filtered once
+ * per ship and hull state and a shield change does not repaint it; no animation.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
+import ShipHoloFilter from '../ship-holo/ShipHoloFilter.vue';
 import { shieldArcs, topViewUrl } from '../../../shared/overlay/overlay-format';
 
 const props = defineProps<{ className: string; faces: number[]; shields: number | null; hull: number | null; size: number }>();
 
 const url = computed(() => topViewUrl(props.className));
 const failed = ref(false);
+const holo = `sc-dial-holo-${useId()}`;
 watch(url, () => (failed.value = false));
 const arcs = computed(() => shieldArcs(props.faces, props.shields, 50, 40, 14));
 const hullBad = computed(() => props.hull !== null && props.hull < 25);
@@ -25,7 +27,7 @@ const LETTERS = [
 </script>
 
 <template>
-  <div class="dial" :style="{ width: `${size}px`, height: `${size}px` }">
+  <div class="dial" :class="{ critical: hullBad }" :style="{ width: `${size}px`, height: `${size}px` }">
     <svg viewBox="0 0 100 100" class="dial-svg" aria-hidden="true">
       <circle cx="50" cy="50" r="40" class="track" />
       <circle cx="50" cy="50" r="34" class="face" :class="{ bad: hullBad }" />
@@ -36,7 +38,10 @@ const LETTERS = [
       <text v-for="c in LETTERS" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
     <div class="ship">
-      <img v-if="url && !failed" :src="url" alt="" draggable="false" @error="failed = true" />
+      <svg v-if="url && !failed" class="holo" viewBox="0 0 124 124" aria-hidden="true">
+        <defs><ShipHoloFilter :id="holo" /></defs>
+        <image :href="url" width="124" height="124" preserveAspectRatio="xMidYMid meet" transform="rotate(90 62 62)" :filter="`url(#${holo})`" @error="failed = true" />
+      </svg>
       <svg v-else viewBox="0 0 40 40" class="generic" aria-hidden="true">
         <path d="M20 4 L27 30 L20 26 L13 30 Z" />
       </svg>
@@ -48,6 +53,12 @@ const LETTERS = [
 .dial {
   position: relative;
   flex: none;
+  --holo: var(--tl-acc, #8484fc);
+  --holo-hi: color-mix(in srgb, var(--holo) 45%, #fff);
+}
+.dial.critical {
+  --holo: var(--tl-bad, #ef4444);
+  --holo-hi: color-mix(in srgb, var(--holo) 50%, #fff);
 }
 .dial-svg {
   position: absolute;
@@ -83,18 +94,16 @@ const LETTERS = [
   align-items: center;
   justify-content: center;
 }
-/* FleetYards top views have the nose pointing LEFT: turn them nose-up. Full opacity over the lighter face. */
-.ship img {
+.holo {
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  transform: rotate(90deg);
+  will-change: transform;
 }
 .generic {
   width: 70%;
   height: 70%;
   fill: none;
-  stroke: rgb(132, 132, 252);
+  stroke: var(--holo);
   stroke-width: 1.5;
 }
 </style>

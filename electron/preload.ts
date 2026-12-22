@@ -138,6 +138,8 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   
   // New Sound Preferences API
   openMapAt: (placeId: string): Promise<any> => ipcRenderer.invoke('open-map-at', placeId),
+  eventPageLinks: (asks: { kind: string; id: string }[]): Promise<Record<string, string>> => ipcRenderer.invoke('event-page:links', asks),
+  openEventPage: (page: string): Promise<boolean> => ipcRenderer.invoke('event-page:open', page),
   stopSharing: (): Promise<any> => ipcRenderer.invoke('stop-sharing'),
   getSharing: (): Promise<any> => ipcRenderer.invoke('get-sharing'),
   setSharing: (patch: any): Promise<any> => ipcRenderer.invoke('set-sharing', patch),
@@ -710,6 +712,7 @@ contextBridge.exposeInMainWorld('voidlogMainView', {
 contextBridge.exposeInMainWorld('voidlogTelemetry', {
   get: () => ipcRenderer.invoke('telemetry-page:get'),
   kit: () => ipcRenderer.invoke('telemetry-page:kit'),
+  lastWorn: () => ipcRenderer.invoke('telemetry-page:last-worn'),
   gear: (classes: string[]) => ipcRenderer.invoke('telemetry-page:gear', classes),
   gearFile: (name: string, again?: boolean) => ipcRenderer.invoke('telemetry-page:gear-file', name, again),
   /** The "Figure colours" setting, and hearing of its change. */
@@ -722,6 +725,7 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   /** Which of these classes have a page on the website, and opening one in the main window. */
   wikiPaths: (classes: string[]) => ipcRenderer.invoke('telemetry-page:wiki-paths', classes),
   openWiki: (page: string) => ipcRenderer.invoke('telemetry-page:wiki-open', page),
+  sitePage: (page: string) => ipcRenderer.invoke('telemetry-page:site-open', page),
   onKit: (cb: (k: unknown) => void) => {
     const l = (_e: IpcRendererEvent, k: unknown) => cb(k);
     ipcRenderer.on('telemetry-page:kit-changed', l);
@@ -767,6 +771,13 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
     const l = (_e: IpcRendererEvent, s: import('../shared/telemetry/last-ship').LiveShip | null) => cb(s);
     ipcRenderer.on('telemetry-page:lastship', l);
     return () => ipcRenderer.removeListener('telemetry-page:lastship', l);
+  },
+  /** Who shares your ship; asked only while the page shows the ship or the crew. */
+  crew: (on: boolean) => ipcRenderer.send('telemetry-page:crew', on === true),
+  onCrew: (cb: (c: import('../shared/telemetry/crew').CrewMate[]) => void) => {
+    const l = (_e: IpcRendererEvent, c: import('../shared/telemetry/crew').CrewMate[]) => cb(c);
+    ipcRenderer.on('telemetry-page:crew', l);
+    return () => ipcRenderer.removeListener('telemetry-page:crew', l);
   },
   roster: (kind: 'org' | 'party' | null, tag: string) => ipcRenderer.send('telemetry-page:roster', kind, String(tag ?? '')),
   onRoster: (cb: (r: unknown) => void) => {

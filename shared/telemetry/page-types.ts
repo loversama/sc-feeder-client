@@ -1,4 +1,5 @@
 /** What the main process sends to the native Telemetry page (pure types, shared with the renderer). */
+import type { LiveKit } from '../../electron/modules/kit-store';
 import type { Obj } from './live-model';
 import type { LastShip } from './last-ship';
 import type { Trip, TripPlace } from './trip';
@@ -71,7 +72,10 @@ export type TelemetryPageFrame = {
 /** `org` '' = from your party: `userId` is then the party board's id for them. */
 export type TelemetryPerson = { userId: string; username: string; org: string; ship: string; receivedAt: string };
 
+/** Your own gear as last seen, and when (epoch ms). Kept on this PC only. */
+export type LastWorn = { at: number; kit: LiveKit };
+
 export type PersonFrame =
-  | { ok: true; person: TelemetryPerson; live: { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string }; events: PageEvent[] }
+  | { ok: true; person: TelemetryPerson; live: { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string; gear?: unknown }; events: PageEvent[]; /** Their gear, when they share it. */ kit?: LiveKit }
   /** offline = no answer at all; server-error = it answered with an HTTP error (`status`). */
   | { ok: false; reason: 'offline' | 'server-error' | 'signed-out' | 'no-access' | 'not-live'; status?: number; person: TelemetryPerson | null };

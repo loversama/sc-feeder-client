@@ -9,9 +9,14 @@
  *   &vit=hr:110,o2:12,water:8,food:30,hp:20,temp:41  &vit=dead  &vit=hr:0 (no reading); window.__vitals changes them live
  * (made-up players; the pictures are drawn here, never real ones)
  */
+import itemNames from '../../shared/data/item-names.json';
+import { itemName, type ItemNames } from '../../shared/item-names';
+import { kitFromGear, type LiveGear } from '../../shared/telemetry/live-gear';
+import { gearSet, wantedClasses } from '../../shared/telemetry/gear-set';
 import { createApp, h } from 'vue';
 import '../../src/style.css';
 import type { VoidlogTelemetryApi } from '../../src/types/telemetry-page';
+import { PageCrew } from '../../electron/modules/telemetry/page-crew';
 import { TelemetryRoster } from '../../electron/modules/telemetry/page-roster';
 import { startScene } from './scenes';
 
@@ -32,6 +37,13 @@ const withVitals = <T extends { snapshot?: any; events?: any[] } | null>(f: T): 
   const snapshot = { ...f.snapshot, actor: { ...f.snapshot?.actor, vitals: { health: gauge(v.dead ? 0 : v.hp), oxygen: gauge(v.o2), thirst: gauge(v.water), hunger: gauge(v.food), heart_rate: v.hr ?? 60, body_temperature: { current: v.temp ?? 36.5 }, gravity: 1, pressure: 1 } }, vehicle: undefined, weapons: undefined };
   // stamped fresh: the preview does not stream, and an old frame reads as a lost signal
   return { ...f, lastFrameAt: Date.now(), snapshot, ...(v.dead ? { events: [{ id: 'dead', type: 'player_dead', at: diedAt, severity: 'alert', summary: 'Died' }] } : {}) };
+};
+const previewName = (c: string) => itemName(c, itemNames as ItemNames);
+const PREVIEW_GEAR: LiveGear = {
+  slots: {
+    helmet: 'cds_combat_medium_helmet_01_02_01', core: 'cds_combat_medium_core_01_02_01', arms: 'ccc_medium_armor_arms_01_01_shrike', legs: 'ccc_medium_armor_legs_01_01_shrike',
+    undersuit: 'cds_undersuit_01_02_02', backpack: 'cds_combat_medium_backpack_02_01_01', primary1: 'behr_rifle_ballistic_01', sidearm: 'klwe_pistol_energy_01',
+  },
 };
 // &lastship: a ship you left, on the On foot page (with &kit); &mate: a friend is still in it and shares it
 const LEFT = { class_name: 'RSI_Constellation_Andromeda', name: 'Constellation', health: 0.82, shields: { level: 0.6, faces: [1, 0.7, 0.15, 0.55] }, flight: { state: { is_landed: true }, instruments: {} } };
@@ -87,6 +99,8 @@ const camPeople =
         image: i === 3 && camN === 4 ? null : shot(`TEST CAM ${i + 1}`, (i * 47) % 360), canLive: i !== 1, vitals: vit(i),
       }))
     : [];
+// the crew's cams: the pilot's shares a picture, the gunner's has none
+if (q.get('aboard')) camPeople.push(...['Test_Ava', 'Test_Cy', 'Test_Dee'].map((n, i) => ({ userId: n, org: 'TESTORG', username: n, ship: '', ageMs: 3000, listedAt: at, image: i === 1 ? null : shot('CREW', 210 + i * 40), canLive: !i, vitals: null })));
 const camWall = { status: (camMode === 'empty' ? 'ready' : camMode) as any, people: camPeople, self: { sharing: true, live: q.get('selflive') === '1', viewers: 2, stoppedOnWebsite: false }, stale: false };
 const camLiveMode = q.get('camlive');
 let sendLive: (l: any) => void = () => {};
@@ -104,11 +118,11 @@ const startLive = (userId: string) => {
 const rosterMode = q.get('roster') ?? 'ready';
 if (q.get('org')) localStorage.setItem('telemetry.orgShown', q.get('org')!);
 const ORGS = [{ tag: 'TESTORG', name: 'Test Organization' }, { tag: 'WINGS', name: 'Made-up Wings' }, { tag: 'HAULERS', name: 'Invented Haulers' }].slice(0, Number(q.get('orgs')) || 2);
-type Who = { name: string; ship?: string; key?: string; role?: string; hp?: number | null; o2?: number; hull?: number; faces?: number[]; state?: 'downed' | 'dead'; late?: number; orgs?: number[] };
+type Who = { seat?: string; name: string; ship?: string; key?: string; role?: string; hp?: number | null; o2?: number; hull?: number; faces?: number[]; state?: 'downed' | 'dead'; late?: number; orgs?: number[] };
 const CREW: Who[] = [
-  { name: 'Test_Ava', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'PILOT', hp: 100, o2: 98, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0, 1] },
+  { name: 'Test_Ava', seat: 'RSI_Constellation_GS_Pilot_SCItem_SeatDashboard', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'PILOT', hp: 100, o2: 98, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0, 1] },
   { name: 'Test_Bo', hp: null, o2: 61, state: 'downed', orgs: [0] },
-  { name: 'Test_Cy', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'TURRET', hp: 46, o2: 90, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [1] },
+  { name: 'Test_Cy', seat: 'RSI_Constellation_GS_SCItem_Turret_Upper', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'TURRET', hp: 46, o2: 90, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [1] },
   { name: 'Test_Dee', hp: 88, o2: 84, late: 15_000, orgs: [1] },
   { name: 'Test_Eli', ship: 'AEGS_Gladius', key: 'b', role: 'PILOT', hp: 21, o2: 77, hull: 0.19, faces: [0], orgs: [0] },
   { name: 'Test_Fen', hp: 0, o2: 0, state: 'dead', orgs: [2] },
@@ -116,6 +130,14 @@ const CREW: Who[] = [
   { name: 'Test_Hal_With_A_Very_Long_Name', ship: 'MISC_Prospector', key: 'c', role: 'PILOT', hp: 93, o2: 99, hull: 1, faces: [0.9], late: 40_000, orgs: [0, 1, 2] },
   ...['Ivy', 'Jo', 'Kit', 'Lux', 'Moe', 'Nia', 'Oz', 'Pip', 'Quin', 'Rae', 'Sol', 'Tam'].map((n, i): Who => (i % 3 ? { name: `Test_${n}`, hp: 100 - i * 6, o2: 100 - i * 3, orgs: [i % 3] } : { name: `Test_${n}`, ship: ['DRAK_Cutlass_Black', 'ANVL_Carrack', 'CRUS_Starlifter_C2', 'MISC_Freelancer'][i / 3], key: `k${i}`, role: 'PILOT', hp: 97 - i, o2: 96, hull: 0.9 - i * 0.05, faces: [0.9, 0.8, 0.6, 0.3], orgs: [0] })),
 ].slice(0, Number(q.get('n')) || 8);
+// ?aboard=1&mates=8: you and seven others in your ship, nobody else
+if (q.get('mates')) {
+  const SEATS = ['Pilot_SCItem_SeatDashboard', 'Copilot_Right_SCItem_SeatDashboard', 'SCItem_Turret_Upper', 'SCItem_Turret_Lower'];
+  CREW.splice(0, CREW.length, ...['Ava', 'Cy', 'Gus', 'Bo', 'Dee', 'Eli', 'Fen', 'Hal_With_A_Very_Long_Name'].slice(0, Number(q.get('mates')) - 1).map((n, i): Who => ({
+    name: `Test_${n}`, ship: 'RSI_Constellation_Andromeda', key: 'a', role: i ? 'TURRET' : 'PILOT', seat: SEATS[i] ? `RSI_Constellation_GS_${SEATS[i]}` : undefined,
+    hp: [100, 46, 0, 88, 97, 21, 100][i], o2: [98, 90, 12, 84, 99, 77, 100][i], ...(i === 2 ? { state: 'downed' as const } : {}), hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0],
+  })));
+}
 const me: Who = { name: 'Me_Test', ...(q.get('aboard') ? { ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'ENGINEER', hp: 100, o2: 100, hull: 0.82, faces: [1, 0.7, 0.15, 0.55] } : { hp: 100, o2: 100 }), orgs: [0, 1, 2] };
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const everyone = [me, ...CREW];
@@ -125,7 +147,7 @@ const board = (i: number) => {
     players: here.map((w) => ({
       userId: w.name, username: w.name, clientId: '', capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
       snapshot: {
-        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78 }, state: { crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
+        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78 }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
         ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } } } } : {}),
       },
     })),
@@ -143,7 +165,7 @@ const partyBody = () => {
   };
 };
 let asked = 0;
-const roster = new TelemetryRoster({
+const rosterDeps: ConstructorParameters<typeof TelemetryRoster>[0] = {
   isSignedIn: () => rosterMode !== 'signed-out',
   selfId: () => me.name,
   setTimer: (fn) => setTimeout(fn, rosterMode === 'stale' ? 200 : 5000),
@@ -157,7 +179,11 @@ const roster = new TelemetryRoster({
     const i = ORGS.findIndex((o) => path.endsWith(`/${o.tag}`));
     return rosterMode === 'one-down' && i === 1 ? { status: 503, body: null } : { status: 200, body: board(i) };
   },
-});
+};
+const roster = new TelemetryRoster(rosterDeps);
+// ?aboard=1: the made-up people in ship 'a' share it with you
+const crewSource = new PageCrew({ isSignedIn: rosterDeps.isSignedIn, selfId: rosterDeps.selfId, get: rosterDeps.get });
+let onCrew: (c: any) => void = () => {};
 let onRoster: (r: any) => void = () => {};
 (window as any).__camCalls = [] as string[];
 
@@ -232,6 +258,8 @@ window.voidlogTelemetry = {
     if (v && camLiveMode) setTimeout(() => startLive('c1'), 80);
   },
   roster: (kind, tag) => (kind ? roster.show(1, kind, tag, (r) => onRoster(structuredClone(r))) : roster.hide(1)),
+  crew: (on: boolean) => (on && q.get('aboard') ? crewSource.show(1, (c) => onCrew(structuredClone(c))) : crewSource.hide(1)),
+  onCrew: (cb: any) => ((onCrew = cb), () => {}),
   onRoster: (cb: any) => ((onRoster = cb), () => {}),
   onCams: (cb: any) => ((onCams = cb), () => {}),
   onCamLive: (cb: any) => ((sendLive = cb), () => {}),
@@ -255,13 +283,20 @@ window.voidlogTelemetry = {
   watch: async (p) => {
     if (!p) return;
     const live = board(0).players.find((x) => x.userId === p.userId) ?? board(1).players.find((x) => x.userId === p.userId);
-    setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '' }, events: [] } : { ok: false, reason: 'not-live', person: p }), 50);
+    setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '' }, events: [], kit: q.has('gear') ? kitFromGear({ ...PREVIEW_GEAR, injuries: { armL: 2 } }, previewName) : undefined } : { ok: false, reason: 'not-live', person: p }), 50);
     if (q.has('gone')) setTimeout(() => onPerson({ ok: false, reason: 'not-live', person: p }), 1000);
   },
   onPerson: (cb) => ((onPerson = cb), () => {}),
   // ?kit: made-up gear, so that the On foot page takes its own layout
   kit: async () => (q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
-  gear: async () => ({ items: {}, bodies: {} }),
+  lastWorn: async () => (q.has('lastworn') ? { at: Date.now() - 3 * 3600_000, kit: kitFromGear(PREVIEW_GEAR, previewName)! } : null),
+  gear: async (classes: string[]) => {
+    const models = q.get('models');
+    if (!models) return { items: {}, bodies: {} };
+    const r = await fetch(`${models}/api/gear-models?classes=${wantedClasses(classes).join(',')}`);
+    return gearSet(new Map(Object.entries((await r.json()).items)) as Parameters<typeof gearSet>[0]);
+  },
+  gearFile: async (name: string) => new Uint8Array(await (await fetch(`${q.get('models')}/api/gear-models/f/${name}`)).arrayBuffer()),
   popout: async () => true,
   popoutState: async () => ({ open: false, onTop: false }),
   setOnTop: async (on) => on,
@@ -282,5 +317,7 @@ if (tile) {
   const { ref } = await import('vue');
   createApp({ setup: () => (provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
 } else createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true })]) }).mount('#app');
+// &open=2: the second card of the crew panel is clicked
+if (q.get('open')) setTimeout(() => (document.querySelectorAll('[data-test=crew-mate]')[Number(q.get('open')) - 1] as HTMLElement | undefined)?.click(), 700);
 document.documentElement.dataset.ready = '1';
 q.get('tap')?.split('|').forEach((s, i) => setTimeout(() => (document.querySelector(s) as HTMLElement | null)?.click(), 800 * (i + 1)));

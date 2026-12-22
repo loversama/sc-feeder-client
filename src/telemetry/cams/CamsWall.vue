@@ -1,16 +1,19 @@
 <script setup lang="ts">
 /**
  * Body cams: everybody in a party or an org at once, a panel per person and per ship. One of them opened shows
- * everything that person shares. Places never change while people stay; trouble grows where it stands.
+ * everything that person shares. Places never change while people stay; trouble shows in the panel's header.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import CamsCrew from './CamsCrew.vue';
 import CamsOpen from './CamsOpen.vue';
 import CamsPerson from './CamsPerson.vue';
 import CamsShip from './CamsShip.vue';
+import CamsTile from './CamsTile.vue';
+import type { Note } from './rules/note';
 import { backStep } from './rules/back';
 import { camOrder, type Cam } from './rules/cams';
 import { hasCard } from './rules/lens';
-import { keepPlaces, spoken, TOP, uprightRows, wall } from './rules/room';
+import { keepPlaces, spoken, TOP } from './rules/room';
 import type { Contract } from './rules/feed';
 import type { Spot } from './rules/places';
 import type { Tile } from './rules/tiles';
@@ -18,7 +21,7 @@ import type { BoardEvent } from '../../../shared/telemetry/live-model';
 import type { Doing, Trend, Trip } from './rules/ship-trip';
 
 /** The time comes from the page: it calls `provideWallClock`. `cams`, `trips` and `doing` are reactive maps. */
-const props = withDefaults(defineProps<{ tiles: Tile[]; cams: Map<string, Cam>; trips: Map<string, Trip>; doing: Map<string, Doing>; detail: { events: BoardEvent[]; trend: Trend | null; spot: Spot | null; contract?: Contract | null }; live?: boolean; offered?: boolean; tabs: Array<{ key: string; label: string }>; tab: string; picked?: string; /** Open this player, by name, as soon as they are here: a link from another page asked for them. */ player?: string; /** What the way back to that page is called; without it Back shows everybody. */ from?: string; /** The room is known: who is not in it now is not here. */ ready?: boolean; /** The helmet cam look as the host remembers it. */ effect?: boolean; /** About your own camera: who is watching you. */ self?: string; selfLive?: boolean }>(), { self: '', selfLive: false, live: false, offered: false, picked: undefined, player: undefined, from: undefined, ready: false, effect: undefined });
+const props = withDefaults(defineProps<{ tiles: Tile[]; cams: Map<string, Cam>; trips: Map<string, Trip>; doing: Map<string, Doing>; detail: { events: BoardEvent[]; trend: Trend | null; spot: Spot | null; contract?: Contract | null }; live?: boolean; offered?: boolean; tabs: Array<{ key: string; label: string }>; tab: string; picked?: string; /** Open this player, by name, as soon as they are here: a link from another page asked for them. */ player?: string; /** What the way back to that page is called; without it Back shows everybody. */ from?: string; /** The room is known: who is not in it now is not here. */ ready?: boolean; /** The helmet cam look as the host remembers it. */ effect?: boolean; /** About your own camera: who is watching you. */ self?: string; selfLive?: boolean; /** Place and last event, by person. */ notes?: Map<string, Note> }>(), { notes: () => new Map(), self: '', selfLive: false, live: false, offered: false, picked: undefined, player: undefined, from: undefined, ready: false, effect: undefined });
 const emit = defineEmits<{ tab: [key: string]; live: [on: boolean]; show: [ids: string[], picked: string | null]; /** Back to the page the link came from. */ leave: []; /** The viewer switched the helmet cam look: the host remembers it. */ effect: [on: boolean] }>();
 
 const root = ref<HTMLElement | null>(null);
@@ -39,11 +42,28 @@ const list = computed(() => {
   return order.value.flatMap((id) => by.get(id) ?? []);
 });
 const cams = computed(() => new Set([...props.cams.keys()]));
-const wide = (t: Tile) => (!t.ship ? 1 : t.mates.length > 1 ? 1.45 : 1.2);
-const rows = computed(() => wall(list.value.map((t) => ({ id: t.id, state: t.state, wide: wide(t), tile: t }))));
 const wallEl = ref<HTMLElement | null>(null);
 const space = ref({ w: 0, h: 0 });
-const upright = computed(() => uprightRows(rows.value.rows, space.value.w, space.value.h));
+const crewed = (t: Tile) => !!t.ship && t.mates.length > 1;
+/**
+ * The wall by head count: two are halves, up to four 2 x 2, up to nine three across, then four. A ship with its crew
+ * has a row to itself. In an upright box there are at most two across. More than TOP stand in a low row.
+ */
+const rows = computed(() => {
+  const top = list.value.slice(0, TOP);
+  const n = top.length;
+  const upright = space.value.h > space.value.w;
+  const across = upright ? (n <= 2 ? 1 : 2) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+  const out: Tile[][] = [];
+  let open: Tile[] | null = null;
+  for (const t of top) {
+    if (crewed(t)) out.push([t]);
+    else if (open && open.length < across) open.push(t);
+    else out.push((open = [t]));
+  }
+  return out;
+});
+const low = computed(() => list.value.slice(TOP));
 const ro = typeof window !== 'undefined' ? new ResizeObserver(([e]) => (space.value = { w: e.contentRect.width, h: e.contentRect.height })) : null;
 watch(wallEl, (el) => {
   ro?.disconnect();
@@ -79,7 +99,7 @@ const others = computed(() => list.value.filter((t) => t !== opened.value));
 // --- cams ---
 /** Everybody on screen with room for a picture. The low row has none. */
 const withCam = computed(() => {
-  const tiles = opened.value ? others.value.slice(0, TOP) : rows.value.rows.flatMap((r) => r.cells.map((c) => c.item.tile));
+  const tiles = opened.value ? others.value.slice(0, TOP) : rows.value.flat();
   const people = [...(who.value ? [who.value, ...opened.value!.mates.filter((m) => m !== who.value)] : []), ...tiles.flatMap((t) => t.mates.slice(0, PER_SHIP))];
   return camOrder(people.map((m) => m.person), who.value?.row.id ?? null);
 });
@@ -158,6 +178,7 @@ onBeforeUnmount(() => {
   <section ref="root" class="wallpage" :class="{ hush, phone, alarm: list.some(out) }" aria-label="Body cams">
     <header class="bar">
       <h1>Body cams</h1>
+      <button v-if="opened && who && !left && (home || !alone)" type="button" class="backb" @click="back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>{{ home || 'Back' }}</button>
       <nav v-if="tabs.length > 1" aria-label="Party and orgs">
         <button v-for="t in tabs" :key="t.key" type="button" :class="{ on: t.key === tab }" :aria-pressed="t.key === tab" @click="emit('tab', t.key)">{{ t.label }}</button>
       </nav>
@@ -179,7 +200,7 @@ onBeforeUnmount(() => {
     </div>
 
     <div v-else-if="opened && who" class="focus">
-      <CamsOpen :who="who" :tile="opened" :cams="props.cams" :events="detail.events" :trend="detail.trend" :spot="detail.spot" :contract="detail.contract" :state="doing.get(opened.id)" :trip="trips.get(opened.id) ?? null" :effect="effect" :back="home || (alone ? '' : 'Everybody')" @close="back" @mate="pick" />
+      <CamsOpen :who="who" :tile="opened" :cams="props.cams" :events="detail.events" :trend="detail.trend" :spot="detail.spot" :contract="detail.contract" :state="doing.get(opened.id)" :trip="trips.get(opened.id) ?? null" :effect="effect" :back="phone ? home || (alone ? '' : 'Everybody') : ''" @close="back" @mate="pick" />
       <div v-if="others.length" class="strip">
         <template v-for="(t, i) in others" :key="t.id">
           <CamsShip v-if="t.ship" :tile="t" :cams="i < TOP ? props.cams : null" :state="doing.get(t.id)" :effect="effect" size="strip" @pick="pick" />
@@ -190,17 +211,17 @@ onBeforeUnmount(() => {
 
     <div v-else class="wall">
       <div ref="wallEl" class="rows">
-        <div v-for="(r, i) in rows.rows" :key="i" class="row" :style="{ flexGrow: r.weight }">
-          <div v-for="c in r.cells" :key="c.item.id" class="cell" :class="{ calm: !out(c.item), vessel: c.item.tile.ship, solo: c.item.tile.mates.length === 1 }" :style="{ flexGrow: c.weight }">
-            <CamsShip v-if="c.item.tile.ship" :tile="c.item.tile" :cams="props.cams" :state="doing.get(c.item.id)" :trip="trips.get(c.item.id) ?? null" :effect="effect" @pick="pick" />
-            <CamsPerson v-else :person="c.item.tile.mates[0].person" :cams="props.cams" :effect="effect" :tall="!phone && upright[i]" @pick="pick" />
-          </div>
+        <div v-for="r in rows" :key="r[0].id" class="row" :class="{ vessel: crewed(r[0]) }">
+          <template v-for="t in r" :key="t.id">
+            <CamsCrew v-if="crewed(t)" class="cell" :class="{ calm: !out(t) }" :tile="t" :cams="props.cams" :note="notes.get(t.mates[0].row.id)" :state="doing.get(t.id)" :trip="trips.get(t.id) ?? null" :effect="effect" @pick="pick" />
+            <CamsTile v-else class="cell" :class="{ calm: !out(t) }" :tile="t" :cams="props.cams" :note="notes.get(t.mates[0].row.id)" :state="doing.get(t.id)" :trip="trips.get(t.id) ?? null" :effect="effect" @pick="pick" />
+          </template>
         </div>
       </div>
-      <div v-if="rows.low.length" class="low">
-        <template v-for="c in rows.low" :key="c.id">
-          <CamsShip v-if="c.tile.ship" :tile="c.tile" :state="doing.get(c.id)" size="strip" @pick="pick" />
-          <CamsPerson v-else :person="c.tile.mates[0].person" size="strip" @pick="pick" />
+      <div v-if="low.length" class="low">
+        <template v-for="t in low" :key="t.id">
+          <CamsShip v-if="t.ship" :tile="t" :state="doing.get(t.id)" size="strip" @pick="pick" />
+          <CamsPerson v-else :person="t.mates[0].person" size="strip" @pick="pick" />
         </template>
       </div>
     </div>
@@ -219,12 +240,16 @@ nav button { flex: none; min-width: 44px; padding: 0 14px; font-size: 13px; font
 .roll i { width: 100%; height: 9px; background: var(--tl-acc); clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); } .roll .hurt i { height: 15px; background: var(--tl-warn); } .roll .down i, .roll .dead i { height: 22px; background: var(--tl-bad); } .roll .lost i { background: var(--tl-faint); }
 .self { flex: none; align-self: center; padding: 0 12px; font-size: 12px; font-weight: 700; color: var(--tl-dim); white-space: nowrap; } .self.on { color: var(--tl-warn); }
 .opt { display: flex; align-items: center; gap: 6px; padding: 0 14px; font-size: 12px; font-weight: 700; color: var(--tl-dim); border-left: 1px solid var(--tl-line-soft); } .opt i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; } .opt[aria-pressed='true'] { color: var(--tl-acc-hi); box-shadow: inset 0 -2px 0 var(--tl-acc); } .opt[aria-pressed='true'] i { background: currentColor; }
+.backb { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 14px 0 8px; font-size: 13px; font-weight: 700; color: var(--tl-text); border-right: 1px solid var(--tl-line-soft); } .backb svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; }
 .full { width: 46px; display: grid; place-items: center; color: var(--tl-dim); border-left: 1px solid var(--tl-line-soft); } .full svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; }
 .wallpage button:hover { color: #fff; } .bar button:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }
 .empty { flex: 1; min-height: 0; display: grid; place-items: center; padding: 16px; overflow: auto; }
 
 .wall, .rows { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
-.row { flex: 1 1 0; min-height: 0; display: flex; gap: 8px; transition: flex-grow 0.5s ease; } .row .cell { flex: 1 1 0; min-width: 0; transition: flex-grow 0.5s ease, opacity 0.5s; }
+.rows { overflow-y: auto; scrollbar-width: thin; }
+/* A panel is never lower than it can be read: with many, the wall scrolls. */
+.row { flex: 1 0 240px; min-height: 0; display: flex; gap: 8px; } .row > .cell { flex: 1 1 0; min-width: 0; transition: opacity 0.5s; }
+.row.vessel { flex-basis: 300px; }
 .hush .calm { opacity: 0.55; }
 .low, .strip { flex: none; max-height: 45%; overflow-y: auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); grid-auto-rows: 104px; gap: 8px; } .strip { max-height: 118px; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(168px, 1fr); overflow: auto hidden; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
 .focus { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; container: focus / inline-size; }
@@ -233,9 +258,9 @@ nav button { flex: none; min-width: 44px; padding: 0 14px; font-size: 13px; font
 
 .left { flex: 1; display: grid; place-content: center; justify-items: center; gap: 16px; background: var(--tl-panel); border: 1px solid var(--tl-line); font-size: 18px; } .left div { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; } .left button { min-height: 44px; padding: 0 18px; font: 700 14px Inter, 'Segoe UI', system-ui, sans-serif; color: #0b0b0e; background: var(--tl-acc); border: 0; cursor: pointer; } .left button:hover { color: #0b0b0e; background: var(--tl-acc-hi); }
 @media (max-width: 767px) {
-  .wallpage { padding: 0 0 24px; gap: 6px; overflow: hidden auto; } .bar { position: sticky; top: 0; z-index: 5; border-width: 0 0 1px; } h1, .full { display: none; } .roll { flex: 1 1 60px; justify-content: flex-end; padding: 0 8px; gap: 2px; } .roll button { pointer-events: none; flex-basis: 16px; min-width: 4px; } .opt { min-width: 44px; padding: 0 10px; }
-  .wall, .rows, .row, .focus { flex: none; gap: 6px; } .row { flex-direction: column; } .wall, .focus { padding: 0 6px; } .row .cell { flex: none; height: 236px; } .row .vessel { height: 372px; } .row .vessel.solo { height: 300px; }
+  .wallpage { padding: 0 0 24px; gap: 6px; overflow: hidden auto; } .bar { position: sticky; top: 0; z-index: 5; border-width: 0 0 1px; } h1, .full, .backb { display: none; } .roll { flex: 1 1 60px; justify-content: flex-end; padding: 0 8px; gap: 2px; } .roll button { pointer-events: none; flex-basis: 16px; min-width: 4px; } .opt { min-width: 44px; padding: 0 10px; }
+  .wall, .rows, .row, .focus { flex: none; gap: 6px; } .rows { overflow: visible; } .row { flex-direction: column; } .wall, .focus { padding: 0 6px; } .row > .cell { flex: none; height: 440px; } .row.vessel > .cell { height: 620px; }
   .low { max-height: none; } .strip { grid-auto-columns: 200px; }
 }
-@media (prefers-reduced-motion: reduce) { .row, .row .cell, h1 { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .row > .cell, h1 { transition: none; } }
 </style>
