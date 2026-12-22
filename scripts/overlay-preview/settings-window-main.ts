@@ -120,6 +120,11 @@ const direct: Record<string, unknown> = {
 const calls: Array<{ channel: string; arg: unknown }> = [];
 (window as any).__calls = calls;
 const target: Record<string, unknown> = {
+  // As the app's handler: answers with what it saved.
+  setNotificationSettings: async (value: boolean) => {
+    calls.push({ channel: 'setNotificationSettings', arg: value });
+    return value;
+  },
   invoke: async (channel: string, arg?: unknown) => {
     calls.push({ channel, arg });
     if (channel === 'party-overlay:set-settings' || channel === 'telemetry:set-settings') {
