@@ -82,19 +82,14 @@ const placeFact = (label: string, raw: unknown): DetailFact[] => {
   return p ? [{ label, value: p.text, ...(p.id ? { places: [{ text: p.text, id: p.id }] } : {}) }] : [];
 };
 
-/** Words that add nothing to a title like "Bo's Sabre crashed". */
-const FILLER = new Set(['a', 'an', 'the', 's', 'was', 'were', 'by', 'occurred', 'involving', 'collision', 'crash', 'vessel']);
-const words = (text: string) => text.toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
-
-/** The log's sentence with the ship's shown name, or nothing when it only repeats the title. */
+/** The log's sentence with the ship's shown name instead of the maker code, unless it is just the title again. */
 function ownSentence(e: KillEvent, title: string, shipId: string | undefined, ship: string | undefined): string | undefined {
   let text = known(e.eventDescription) ? e.eventDescription! : '';
   for (const id of [e.vehicleModel, shipId]) {
     const internal = id?.replace(/_\d+$/, '');
     if (ship && internal?.includes('_')) text = text.split(internal.replace(/_/g, ' ')).join(ship);
   }
-  const said = new Set(words(title));
-  return words(text).some((w) => !said.has(w) && !FILLER.has(w)) ? text : undefined;
+  return text && text !== title ? text : undefined;
 }
 
 export function eventDetails(e: KillEvent, o: DetailOptions): EventDetails {

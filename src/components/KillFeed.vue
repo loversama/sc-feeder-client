@@ -434,7 +434,7 @@ const monitoringBadge = computed(() => ({
   text: isMonitoringActive.value ? 'Monitoring' : 'Not Monitoring',
   class: isMonitoringActive.value
     ? 'feed-state ok'
-    : 'feed-state warn'
+    : 'feed-state'
 }));
 
 const loginBadge = computed(() => {
