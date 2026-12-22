@@ -1,7 +1,7 @@
 /** What the main process sends to the native Telemetry page (pure types, shared with the renderer). */
 import type { LiveKit } from '../../electron/modules/kit-store';
 import type { Obj } from './live-model';
-import type { LastShip } from './last-ship';
+import type { BoardLastShip, LastShip } from './last-ship';
 import type { Trip, TripPlace } from './trip';
 
 export type TelemetryPageStatus = 'disabled' | 'waiting_for_game' | 'passphrase_needed' | 'connected' | 'streaming';
@@ -79,6 +79,8 @@ export type PersonFrame =
   | { ok: true; person: TelemetryPerson; live: { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string; gear?: unknown }; events: PageEvent[]; /** Their gear, when they share it. */ kit?: LiveKit;
       /** Their place and jump, when they share their location with this viewer (person-trip.ts). */
       place?: TripPlace & { near?: true };
-      trip?: Trip }
+      trip?: Trip;
+      /** The ship they got out of, while on foot; `live` = somebody aboard still reports. */
+      lastShip?: BoardLastShip & { live: boolean } }
   /** offline = no answer at all; server-error = it answered with an HTTP error (`status`). */
   | { ok: false; reason: 'offline' | 'server-error' | 'signed-out' | 'no-access' | 'not-live'; status?: number; person: TelemetryPerson | null };

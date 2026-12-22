@@ -20,15 +20,13 @@ test('no lamps from the game is not "OK" and not "Off"', () => {
   assert.equal(headline(rows, []), null);
 });
 
-test('the header says the worst thing, as a fact', () => {
+test('the header names the lit lamps only: the worst in words and how many others', () => {
   const rows = lampRows(ship({ annunciators: { ...ALL, wpn: 'ANNUNCIATOR_STATE_MINOR_ON', shld: 'ANNUNCIATOR_STATE_MAJOR_ON', hit: 'ANNUNCIATOR_STATE_MAJOR_ON' } }));
-  assert.deepEqual(headline(rows, [{ title: 'Rear shield down', level: 'bad' }]), { text: 'Rear shield down', level: 'bad' });
-  assert.deepEqual(headline(rows, []), { text: 'Taking hits', level: 'bad' });
-  // a lit red lamp beats a lesser problem
-  assert.deepEqual(headline(rows, [{ title: 'Hull damaged', level: 'warn' }]), { text: 'Taking hits', level: 'bad' });
+  assert.deepEqual(headline(rows, [{ key: 'face', title: 'Rear shield down', level: 'bad' }]), { text: 'Rear shield down +2', level: 'bad' });
   const amber = lampRows(ship({ annunciators: { ...ALL, wpn: 'ANNUNCIATOR_STATE_MINOR_ON' } }));
   assert.deepEqual(headline(amber, []), { text: 'Weapons caution', level: 'warn' });
-  assert.deepEqual(headline(lampRows(ship({ annunciators: ALL })), []), { text: 'All clear', level: 'ok' });
+  // no lamp is lit for it: the header does not say it
+  assert.deepEqual(headline(lampRows(ship({ annunciators: ALL })), [{ key: 'hull', title: 'Hull nearly gone', level: 'bad' }]), { text: 'All clear', level: 'ok' });
 });
 
 test('eight systems in fixed places; what is not sent is not "off"', () => {
@@ -52,13 +50,13 @@ test('gear, lights and doors', () => {
   assert.equal(cabinRows(null).map((c) => c.value).join(''), '———');
 });
 
-test('one row per gun type; mixed states are counted', () => {
+test('one row per gun type and state', () => {
   const s = buildShip({}, { weapons: [
     { name: 'KLWE_LaserRepeater_S3', ready_to_fire: true }, { name: 'KLWE_LaserRepeater_S3', ready_to_fire: true }, { name: 'KLWE_LaserRepeater_S3' },
     { name: 'BEHR_LaserCannon_S2', is_powered: true },
   ] });
   const rows = gunRows(s);
-  assert.deepEqual(rows.map((r) => [r.count, r.text, r.state]), [[3, '2 of 3 ready', 'part'], [1, 'Powered', 'powered']]);
+  assert.deepEqual(rows.map((r) => [r.count, r.text, r.state]), [[2, 'Ready', 'ready'], [1, 'No power', 'off'], [1, 'Powered', 'powered']]);
   assert.deepEqual(gunRows(null), []);
 });
 

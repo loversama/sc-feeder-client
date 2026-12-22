@@ -84,6 +84,7 @@ g.window = {
       people: async () => [],
       popoutState: async () => ({ open: false, onTop: false }),
       // the body cam wall's way to the server: nobody there
+      sitePage: async () => true,
       wall: { open: async () => ({ connected: false, selfId: null }), close() {}, get: async () => null, bytes: async () => null, emit: async () => null, self: async () => null, onEvent: () => () => {} },
     } as Record<string, unknown>,
     // whatever else the page calls: nothing to answer
@@ -160,7 +161,7 @@ test('the checks above see the page: your own has your words and your things', a
 });
 
 test('a person picked with a tab about everybody pinned is shown, and Back returns to the tab', async () => {
-  for (const [view, mark] of [['org', 'roster-org'], ['party', 'roster-party'], ['cams', 'Body cams']]) {
+  for (const [view, mark] of [['org', 'overview-org'], ['party', 'overview-party'], ['cams', 'Body cams']]) {
     const p = await mount(view, true, frame(ship));
     // unmounted even when a check fails: the page's timers would keep the test process alive
     try {

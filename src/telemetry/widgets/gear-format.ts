@@ -15,6 +15,8 @@ export type GearRow = { slot: KitSlot; label: string; name: string; note: string
 /** The places whose thing is shown as a side picture: weapons and tools. Armour stays words. */
 export const PICTURED: ReadonlySet<KitSlot> = new Set(['hand', 'primary1', 'primary2', 'sidearm', 'gadget']);
 
+const AT: Partial<Record<KitSlot, string>> = { hand: 'In hand', primary1: 'Back', primary2: 'Back', sidearm: 'Hip', backpack: 'Back', core: 'Worn', arms: 'Worn', legs: 'Worn', undersuit: 'Worn' };
+
 /** Every place, in reading order. A place the log never mentioned is unknown, not empty. */
 export function gearRows(kit: KitView): GearRow[] {
   return ORDER.map((slot) => {
@@ -23,7 +25,8 @@ export function gearRows(kit: KitView): GearRow[] {
     if (item === undefined) return { ...row, name: '—', state: 'unknown' as const };
     if (item === null) return { ...row, name: slot === 'hand' ? 'Nothing' : 'Empty', state: 'empty' as const };
     if (item.lost) return { ...row, name: item.name, note: 'Lost', state: 'lost' as const, cls: item.cls };
-    const note = slot === 'helmet' ? { head: '', belt: 'On belt', hand: 'In hand' }[kit.helmetAt] : '';
+    // where it is, only as far as the game says: a gadget's place is not known
+    const note = slot === 'helmet' ? { head: 'Worn', belt: 'On belt', hand: 'In hand' }[kit.helmetAt] : AT[slot] ?? '';
     return { ...row, name: item.name, note, state: 'worn' as const, cls: item.cls };
   });
 }
