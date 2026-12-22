@@ -10,7 +10,7 @@
  */
 import type { PageEvent, PersonFrame, TelemetryPerson } from '../../../shared/telemetry/page-types';
 import { shipNames, type Live } from '../../../shared/telemetry/live-model';
-import { personWhere, type JumpSample, type PersonWhere } from '../../../shared/telemetry/person-trip';
+import { JUMP_FRESH_MS, personWhere, type JumpSample, type MapPersonShared, type PersonWhere } from '../../../shared/telemetry/person-trip';
 import { PARTY_BOARD } from './page-party-board';
 
 type Board = { players?: Live[]; timeline?: Array<PageEvent & { userId: string }> };
@@ -27,6 +27,11 @@ const ORGS_MS = 5 * 60_000;
 const LIST_MS = 30_000;
 const POLL_MS = 5000;
 const BACKOFF_MS = 60_000;
+/** A board answer waits this long for the map's, so the first frame has both; never longer. */
+export const MAP_WAIT_MS = 500;
+
+/** The map's list as last answered; `at` = when, on this PC. */
+type MapAnswer = { people: MapPersonShared[]; now: number; at: number };
 
 export class TelemetryPeople {
   #d: PeopleDeps;
@@ -78,8 +83,18 @@ export class TelemetryPeople {
     const w = { person, timer: null as NodeJS.Timeout | null, stopped: false };
     this.#watches.set(id, w);
     let jump: JumpSample | null = null;
+    let map: MapAnswer | null = null;
+    let asking: Promise<void> | null = null;
+    // One question at a time. A missed answer (no answer, 429, 5xx) leaves the last one; a refusal drops it.
+    const askMap = () =>
+      (asking ??= this.#places(person.org).then((a) => {
+        if (a !== undefined) map = a;
+        asking = null;
+      }));
     const poll = async () => {
-      const [r, map] = await Promise.all([this.#board(person.org), this.#places(person.org)]);
+      const board = this.#board(person.org);
+      const mapped = askMap();
+      const r = await board;
       if (w.stopped) return;
       // 403 on the party board: you are in no party now, so they are gone like anybody who left
       const left = !person.org && !r.ok && r.status === 403;
@@ -92,7 +107,16 @@ export class TelemetryPeople {
       } else {
         const live = (r.body.players ?? []).find((p) => p.userId === person.userId);
         let where: PersonWhere = {};
-        if (live && map) ({ where, sample: jump } = personWhere(map.people, live.username ?? person.username, map.now, jump));
+        if (live) {
+          let give: NodeJS.Timeout | undefined;
+          await Promise.race([mapped, new Promise<void>((done) => (give = setTimeout(done, MAP_WAIT_MS)))]);
+          clearTimeout(give);
+          if (w.stopped) return;
+          const held = map as MapAnswer | null;
+          // A held answer ages: the server's clock then plus the time since.
+          const age = held ? this.#now() - held.at : 0;
+          if (held && age <= JUMP_FRESH_MS) ({ where, sample: jump } = personWhere(held.people, live.username ?? person.username, held.now + age, jump));
+        }
         if (live) send({ ok: true, person: this.#person(live, person.org), live, events: (r.body.timeline ?? []).filter((e) => e.userId === person.userId), ...where });
         else send({ ok: false, reason: 'not-live', person });
       }
@@ -109,11 +133,12 @@ export class TelemetryPeople {
     this.#watches.delete(id);
   }
 
-  /** Who shares their location with this org or party; null = nothing to go by. */
-  async #places(tag: string) {
+  /** Who shares their location with this org or party. null = not for this viewer; undefined = no usable answer. */
+  async #places(tag: string): Promise<MapAnswer | null | undefined> {
     const r = await this.#d.get(`/starmap/people?scope=${tag ? `org&tag=${encodeURIComponent(tag)}` : 'party'}`);
     const now = Date.parse(r?.body?.generatedAt);
-    return r?.status === 200 && Array.isArray(r.body?.people) && Number.isFinite(now) ? { people: r.body.people, now } : null;
+    if (r?.status === 401 || r?.status === 403) return null;
+    return r?.status === 200 && Array.isArray(r.body?.people) && Number.isFinite(now) ? { people: r.body.people, now, at: this.#now() } : undefined;
   }
 
   #person(p: Live, org: string): TelemetryPerson {

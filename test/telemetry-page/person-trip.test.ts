@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { personWhere, type MapPersonShared } from '../../shared/telemetry/person-trip';
-import { TelemetryPeople } from '../../electron/modules/telemetry/page-people';
+import { MAP_WAIT_MS, TelemetryPeople } from '../../electron/modules/telemetry/page-people';
 
 const T0 = Date.parse('2030-01-01T12:00:00Z');
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -65,5 +65,52 @@ test('the person page asks the list of the same org or party, and nothing of it 
   const gone = await frame('');
   assert.ok(asked.includes('/starmap/people?scope=party'));
   assert.ok(gone.ok && !('trip' in gone) && !('place' in gone));
+  watcher.unwatch(1);
+});
+
+test('a missed map answer keeps the jump for a while; a refusal or a real answer without it does not; a slow one holds nothing up', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise((r) => setImmediate(r));
+  };
+  let clock = 0;
+  const ok = { status: 200, body: { generatedAt: iso(T0), people: [flying()] } };
+  let map: () => Promise<{ status: number; body: unknown } | null> = async () => ok;
+  const row = { userId: 'u-ava', username: 'Ava_Test', clientId: '', snapshot: {}, capturedAt: iso(T0), receivedAt: iso(T0) };
+  const got: any[] = [];
+  const watcher = new TelemetryPeople({ isSignedIn: () => true, selfId: () => 'u-me', now: () => clock, get: (path) => (path.startsWith('/starmap') ? map() : Promise.resolve({ status: 200, body: { players: [row], timeline: [] } })) });
+  const next = async (ms = 5000) => {
+    clock += ms;
+    t.mock.timers.tick(ms);
+    await settle();
+    return got.at(-1);
+  };
+  watcher.watch(1, { userId: 'u-ava', username: 'Ava_Test', org: 'WING', ship: '', receivedAt: '' }, (f) => got.push(f));
+  await settle();
+  assert.equal(got[0].trip.eta, 40);
+
+  for (const missed of [null, { status: 429, body: null }, { status: 503, body: null }]) {
+    map = async () => missed;
+    const f = await next();
+    assert.equal(f.trip.stage, 'travelling');
+    assert.equal(f.place.name, 'Test Station');
+  }
+  assert.equal(got.at(-1).trip.eta, 25, 'the held answer counts on');
+  assert.equal((await next()).trip, undefined, 'too old to show');
+
+  map = async () => ok;
+  assert.ok((await next()).trip);
+  map = async () => ({ status: 403, body: null });
+  assert.equal((await next()).trip, undefined, 'refused: gone at once');
+  map = async () => ok;
+  assert.ok((await next()).trip);
+  map = async () => ({ status: 200, body: { generatedAt: iso(T0), people: [] } });
+  assert.equal((await next()).trip, undefined, 'no longer shared: gone at once');
+
+  map = () => new Promise(() => {});
+  const before = got.length;
+  await next();
+  await next(MAP_WAIT_MS);
+  assert.equal(got.length, before + 1, 'the board frame came without the map');
   watcher.unwatch(1);
 });
