@@ -14,6 +14,9 @@
   --color-scrollbar-thumb-hover: #737373; /* charcoal-500 */
 }
 
+/* bundled with the app, so every window has the same letters */
+@font-face { font-family: 'Inter'; src: url('./telemetry/fonts/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+
 :root {
   font-family: Inter, system-ui, Avenir, Helvetica, Arial, sans-serif;
   line-height: 1.5;
