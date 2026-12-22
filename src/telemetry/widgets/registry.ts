@@ -22,6 +22,7 @@ import BodycamsWidget from './BodycamsWidget.vue';
 import OrgWidget from './OrgWidget.vue';
 import PartyWidget from './PartyWidget.vue';
 import FootFigureWidget from './FootFigureWidget.vue';
+import LastShipWidget from './LastShipWidget.vue';
 import GearWidget from './GearWidget.vue';
 
 export const WIDGETS: Record<string, Component> = {
@@ -49,4 +50,5 @@ export const WIDGETS: Record<string, Component> = {
   party: PartyWidget,
   figure: FootFigureWidget,
   gear: GearWidget,
+  lastship: LastShipWidget,
 };

@@ -27,6 +27,7 @@ export type FeedSource = {
   state: { section(name: string, now?: number): Obj | undefined; fps(): number; lastFrameAt: number };
   recentEvents: PageEvent[];
   local?: { snapshot(now: number): LocalPageData; events: PageEvent[]; eventsRev: number };
+  lastShip?: { view(now: number): LocalPageData['lastShip'] } | null;
   /** The player's own Game.log moments (contracts, quantum, hangar ...), this PC only. Call `logChanged()` when it changes. */
   log?: { events: PageEvent[]; eventsRev: number };
   on(event: string, cb: (...args: any[]) => void): unknown;
@@ -170,7 +171,7 @@ export class TelemetryPageFeed {
       channel: this.#o.channel(),
       fps: Math.round(src.state.fps() * 10) / 10,
       snapshot,
-      local: src.status === 'streaming' ? (src.local?.snapshot(now) ?? null) : null,
+      local: src.status === 'streaming' && src.local ? { ...src.local.snapshot(now), lastShip: src.lastShip?.view(now) ?? null } : null,
       lastFrameAt: src.state.lastFrameAt,
       setup: this.#o.setup(),
     };

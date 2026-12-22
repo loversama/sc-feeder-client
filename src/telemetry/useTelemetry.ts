@@ -50,12 +50,15 @@ export type TelemetryCtx = {
   setBody: (b: GearBody) => void;
   /** There are no models to draw the figure from: the page shows the list only. */
   figureMissing: Ref<boolean>;
+  realColours: Ref<boolean>;
+  setRealColours: (real: boolean) => void;
   openPerson: (p: TelemetryPerson | null) => void;
   /** Someone can see the page right now. Anything that asks the server waits for it. */
   looking: ComputedRef<boolean>;
 };
 
 const BODY_KEY = 'telemetry.body';
+const COLOURS_KEY = 'telemetry.figureColours';
 const KEY: InjectionKey<TelemetryCtx> = Symbol('telemetry');
 
 export const useTelemetry = (): TelemetryCtx => {
@@ -80,6 +83,12 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const setBody = (b: GearBody) => {
     body.value = b;
     localStorage.setItem(BODY_KEY, b);
+  };
+  // the figure's paint: ours (violet, the default) or the armour's own
+  const realColours = ref(localStorage.getItem(COLOURS_KEY) === 'real');
+  const setRealColours = (real: boolean) => {
+    realColours.value = real;
+    localStorage.setItem(COLOURS_KEY, real ? 'real' : 'violet');
   };
   const figureMissing = ref(false);
   let offKit: (() => void) | undefined;
@@ -191,7 +200,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   });
 
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
-  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, kit, body, setBody, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
+  const ctx: TelemetryCtx = { row, ship: computed(() => row.value.ship), events, trend, local, kit, body, setBody, realColours, setRealColours, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, looking };
   provide(KEY, ctx);
   return ctx;
 }
