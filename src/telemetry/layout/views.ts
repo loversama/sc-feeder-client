@@ -22,7 +22,7 @@ export const VIEW_IDS = Object.keys(VIEWS) as ViewId[];
 export const LEGEND: Record<string, string> = {
   S: 'ship', H: 'hull', F: 'flight', U: 'fuel', Y: 'systems', P: 'power', A: 'assists', W: 'weapons',
   C: 'cabin', V: 'vitals', E: 'environment', T: 'timeline', R: 'trends', N: 'session',
-  Q: 'quantum', L: 'location', K: 'contract', O: 'status', B: 'bodycams', G: 'org', Z: 'party',
+  J: 'footvitals', Q: 'quantum', L: 'location', K: 'contract', O: 'status', B: 'bodycams', G: 'org', Z: 'party',
 };
 
 const r = (line: string, n: number) => Array<string>(n).fill(line);
@@ -52,13 +52,13 @@ const MAPS: Record<ViewId, Record<SizeClass, string[]>> = {
     ultra: [...r('SSSSSSSPPPPPPPPWWWWTTTTT', 3), ...r('SSSSSSSYYYYYYYYCCCCTTTTT', 2), 'HHHHHHHUUUUUUUUCCCCRRRRR', 'HHHHHHHVVVVVVVVVVVVRRRRR', 'HHHHHHHVVVVVVVVVVVVRRRRR'],
   },
   foot: {
-    narrow: [...r('VVVVVV', 4), ...r('EEEEEE', 3), ...r('TTTTTT', 5), ...r('RRRRRR', 4)],
-    small: [...r('VVVVVVVEEEEE', 4), ...r('TTTTTTTRRRRR', 4), ...r('TTTTTTTNNNNN', 2)],
-    medium: [...r('VVVVVEEETTTT', 5), ...r('RRRRRRRRTTTT', 2), ...r('NNNNNNNNTTTT', 2)],
-    large: [...r('VVVVVVVEEEETTTTT', 5), ...r('RRRRRRRRRRRTTTTT', 2), ...r('NNNNNNNNNNNTTTTT', 2)],
-    tall: [...r('VVVVVVVVVVVV', 5), ...r('EEEEEERRRRRR', 3), ...r('NNNNNNNNNNNN', 2), ...r('TTTTTTTTTTTT', 5)],
-    tower: [...r('VVVVVVVVVVVV', 5), ...r('EEEEEERRRRRR', 3), ...r('NNNNNNNNNNNN', 2), ...r('TTTTTTTTTTTT', 8)],
-    ultra: [...r('VVVVVVVVVEEEEERRRRTTTTTT', 5), ...r('NNNNNNNNNNNNNNRRRRTTTTTT', 3)],
+    narrow: [...r('JJJJJJ', 4), ...r('EEEEEE', 3), ...r('TTTTTT', 5), ...r('RRRRRR', 4)],
+    small: [...r('JJJJJJJEEEEE', 4), ...r('TTTTTTTRRRRR', 4), ...r('TTTTTTTNNNNN', 2)],
+    medium: [...r('JJJJJEEETTTT', 5), ...r('RRRRRRRRTTTT', 2), ...r('NNNNNNNNTTTT', 2)],
+    large: [...r('JJJJJJJEEEETTTTT', 5), ...r('RRRRRRRRRRRTTTTT', 2), ...r('NNNNNNNNNNNTTTTT', 2)],
+    tall: [...r('JJJJJJJJJJJJ', 5), ...r('EEEEEERRRRRR', 3), ...r('NNNNNNNNNNNN', 2), ...r('TTTTTTTTTTTT', 5)],
+    tower: [...r('JJJJJJJJJJJJ', 5), ...r('EEEEEERRRRRR', 3), ...r('NNNNNNNNNNNN', 2), ...r('TTTTTTTTTTTT', 8)],
+    ultra: [...r('JJJJJJJJJEEEEERRRRTTTTTT', 5), ...r('NNNNNNNNNNNNNNRRRRTTTTTT', 3)],
   },
   minimal: {
     narrow: [...r('SSSSSS', 6), ...r('FFFFFF', 4), ...r('VVVVVV', 2)],
@@ -105,13 +105,13 @@ const LOCAL_MAPS: Partial<Record<ViewId, Record<SizeClass, string[]>>> = {
     ultra: [...r('SSSSSSSPPPPPPPPLLLLTTTTT', 2), 'SSSSSSSPPPPPPPPKKKKTTTTT', 'SSSSSSSYYYYYYYYKKKKTTTTT', 'SSSSSSSYYYYYYYYCCCCTTTTT', ...r('HHHHHHHQQQQQQQQCCCCRRRRR', 2), 'VVVVVVVVVVVVVVVWWWWRRRRR'],
   },
   foot: {
-    narrow: [...r('LLLLLL', 3), ...r('VVVVVV', 4), ...r('KKKKKK', 3), ...r('OOOOOO', 2), ...r('EEEEEE', 3), ...r('TTTTTT', 5), ...r('RRRRRR', 4)],
-    small: [...r('VVVVVVVLLLLL', 3), 'VVVVVVVKKKKK', ...r('EEEEEEEKKKKK', 2), ...r('TTTTTTTOOOOO', 2), ...r('TTTTTTTRRRRR', 3)],
-    medium: [...r('VVVVVLLLLTTT', 3), ...r('VVVVVKKKKTTT', 2), 'VVVVVKKKKTTT', ...r('EEEEERRRROOO', 2)],
-    large: [...r('VVVVVVVLLLLLTTTT', 3), ...r('VVVVVVVKKKKKTTTT', 2), 'VVVVVVVKKKKKTTTT', ...r('EEEEEEERRRRROOOO', 2)],
-    tall: [...r('LLLLLLLLLLLL', 2), ...r('VVVVVVVVVVVV', 4), ...r('KKKKKKKKKKKK', 2), ...r('EEEEEEOOOOOO', 3), ...r('TTTTTTTTTTTT', 5)],
-    tower: [...r('LLLLLLLLLLLL', 3), ...r('VVVVVVVVVVVV', 5), ...r('KKKKKKOOOOOO', 2), ...r('EEEEEERRRRRR', 3), ...r('TTTTTTTTTTTT', 6)],
-    ultra: [...r('VVVVVVVVVLLLLLLEEEETTTTT', 4), 'VVVVVVVVVKKKKKKEEEETTTTT', ...r('RRRRRRRRRKKKKKKOOOOTTTTT', 3)],
+    narrow: [...r('LLLLLL', 3), ...r('JJJJJJ', 4), ...r('KKKKKK', 3), ...r('OOOOOO', 2), ...r('EEEEEE', 3), ...r('TTTTTT', 5), ...r('RRRRRR', 4)],
+    small: [...r('JJJJJJJLLLLL', 3), 'JJJJJJJKKKKK', ...r('EEEEEEEKKKKK', 2), ...r('TTTTTTTOOOOO', 2), ...r('TTTTTTTRRRRR', 3)],
+    medium: [...r('JJJJJLLLLTTT', 3), ...r('JJJJJKKKKTTT', 2), 'JJJJJKKKKTTT', ...r('EEEEERRRROOO', 2)],
+    large: [...r('JJJJJJJLLLLLTTTT', 3), ...r('JJJJJJJKKKKKTTTT', 2), 'JJJJJJJKKKKKTTTT', ...r('EEEEEEERRRRROOOO', 2)],
+    tall: [...r('LLLLLLLLLLLL', 2), ...r('JJJJJJJJJJJJ', 4), ...r('KKKKKKKKKKKK', 2), ...r('EEEEEEOOOOOO', 3), ...r('TTTTTTTTTTTT', 5)],
+    tower: [...r('LLLLLLLLLLLL', 3), ...r('JJJJJJJJJJJJ', 5), ...r('KKKKKKOOOOOO', 2), ...r('EEEEEERRRRRR', 3), ...r('TTTTTTTTTTTT', 6)],
+    ultra: [...r('JJJJJJJJJLLLLLLEEEETTTTT', 4), 'JJJJJJJJJKKKKKKEEEETTTTT', ...r('RRRRRRRRRKKKKKKOOOOTTTTT', 3)],
   },
   minimal: {
     narrow: [...r('SSSSSS', 5), ...r('FFFFFF', 3), ...r('QQQQQQ', 3), ...r('LLLLLL', 2)],

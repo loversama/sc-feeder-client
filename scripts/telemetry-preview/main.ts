@@ -5,6 +5,7 @@
  * Org / Party (view=org|party): &roster=ready|empty|signed-out|no-orgs|no-access|no-party|offline|server-error|stale|one-down
  *   &orgs=1..3 &n=1..20 people &org=WINGS one org picked &nokey=1 the server does not say who shares a ship
  *   The real TelemetryRoster runs here against made-up answers.
+ *   &vit=hr:110,o2:12,water:8,food:30,hp:20,temp:41  &vit=dead  &vit=hr:0 (no reading); window.__vitals changes them live
  * (made-up players; the pictures are drawn here, never real ones)
  */
 import { createApp, h } from 'vue';
@@ -19,6 +20,17 @@ if (q.get('view')) localStorage.setItem('telemetry.view', q.get('view')!);
 const { feed } = startScene(q.get('scene') ?? 'flight', { play: Number(q.get('play')) || undefined });
 let onFrame: Parameters<VoidlogTelemetryApi['onFrame']>[0] = () => {};
 let onCams: (w: any) => void = () => {};
+// ---- own vitals (made-up), for the Vitals panel ----
+const vitals: Record<string, number> | null = q.get('vit') ? Object.fromEntries(q.get('vit')!.split(',').map((p) => [p.split(':')[0], Number(p.split(':')[1] ?? 1)])) : null;
+(window as any).__vitals = vitals;
+const diedAt = new Date().toISOString();
+const withVitals = <T extends { snapshot?: any; events?: any[] } | null>(f: T): T => {
+  const v = (window as any).__vitals as Record<string, number> | null;
+  if (!v || !f) return f;
+  const gauge = (n: number | undefined) => ({ current: n ?? 100, max: 100 });
+  const snapshot = { ...f.snapshot, actor: { ...f.snapshot?.actor, vitals: { health: gauge(v.dead ? 0 : v.hp), oxygen: gauge(v.o2), thirst: gauge(v.water), hunger: gauge(v.food), heart_rate: v.hr ?? 60, body_temperature: { current: v.temp ?? 36.5 }, gravity: 1, pressure: 1 } }, vehicle: undefined, weapons: undefined };
+  return { ...f, snapshot, ...(v.dead ? { events: [{ id: 'dead', type: 'player_dead', at: diedAt, severity: 'alert', summary: 'Died' }] } : {}) };
+};
 const people = q.get('people') ? [{ userId: 'u1', username: 'TestPilot', org: 'TESTORG', ship: 'Cutlass Black', receivedAt: new Date().toISOString() }] : [];
 // ---- body cams (made-up) ----
 const shot = (label: string, hue: number) => {
@@ -153,8 +165,8 @@ window.voidlogTelemetry = {
     if (liveTimer) clearInterval(liveTimer);
     sendLive(null);
   },
-  get: async () => structuredClone(feed.snapshot()),
-  subscribe: (v) => feed.subscribe(1, (f) => onFrame(structuredClone(f)), v),
+  get: async () => withVitals(structuredClone(feed.snapshot())),
+  subscribe: (v) => feed.subscribe(1, (f) => onFrame(withVitals(structuredClone(f))), v),
   unsubscribe: () => feed.unsubscribe(1),
   onFrame: (cb) => ((onFrame = cb), () => {}),
   open: async () => true,
@@ -174,5 +186,13 @@ window.voidlogTelemetry = {
 (window as any).__feed = feed;
 
 const { default: TelemetryPage } = await import('../../src/telemetry/TelemetryPage.vue');
-createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true })]) }).mount('#app');
+// &tile=320x170: the Vitals panel alone in a box of that size, as a small widget.
+const tile = q.get('tile')?.split('x').map(Number);
+if (tile) {
+  await import('../../src/telemetry/theme.css');
+  const { default: Vitals } = await import('../../src/telemetry/widgets/FootVitalsWidget.vue');
+  const { provideTelemetry } = await import('../../src/telemetry/useTelemetry');
+  const { ref } = await import('vue');
+  createApp({ setup: () => (provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
+} else createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true })]) }).mount('#app');
 document.documentElement.dataset.ready = '1';

@@ -9,6 +9,7 @@ import AssistsWidget from './AssistsWidget.vue';
 import WeaponsWidget from './WeaponsWidget.vue';
 import CabinWidget from './CabinWidget.vue';
 import VitalsWidget from './VitalsWidget.vue';
+import FootVitalsWidget from './FootVitalsWidget.vue';
 import EnvironmentWidget from './EnvironmentWidget.vue';
 import TimelineWidget from './TimelineWidget.vue';
 import TrendsWidget from './TrendsWidget.vue';
@@ -32,6 +33,7 @@ export const WIDGETS: Record<string, Component> = {
   weapons: WeaponsWidget,
   cabin: CabinWidget,
   vitals: VitalsWidget,
+  footvitals: FootVitalsWidget,
   environment: EnvironmentWidget,
   timeline: TimelineWidget,
   trends: TrendsWidget,
