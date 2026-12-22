@@ -6,7 +6,7 @@ import NeedsOwnGame from '../parts/NeedsOwnGame.vue';
 import { etaText } from './local-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { local, now, own } = useTelemetry();
+const { local, now } = useTelemetry();
 const c = computed(() => local.value?.contract ?? null);
 const left = computed(() => (c.value?.endsAt ? (c.value.endsAt - now.value) / 1000 : null));
 </script>
@@ -21,9 +21,8 @@ const left = computed(() => (c.value?.endsAt ? (c.value.endsAt - now.value) / 10
       </div>
       <div v-if="c.total > 1" class="steps" aria-hidden="true"><i v-for="i in Math.min(c.total, 24)" :key="i" :class="{ on: i <= c.done }" /></div>
     </div>
-    <div v-else-if="c" class="mid"><p class="tl-empty" title="The game sends a contract's details once: they show from its next step on, or when you track it again.">Contract tracked, no details yet</p></div>
-    <NeedsOwnGame v-else-if="!own" text="Track a contract in your mobiGlas and its next step shows here." />
-    <div v-else class="mid"><p class="tl-empty">No contract tracked</p></div>
+    <div v-else-if="c" class="mid"><p class="tl-empty">You are tracking a contract. The game sends its details once, so they show here from the next step on, or when you track it again.</p></div>
+    <NeedsOwnGame v-else text="Track a contract in your mobiGlas and its next step shows here." />
   </TlPanel>
 </template>
 

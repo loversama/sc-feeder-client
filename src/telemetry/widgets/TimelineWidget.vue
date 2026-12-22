@@ -26,14 +26,9 @@ const ANSWERED = { yes: 'Counted as ship services.', no: 'Not ship services.' } 
 </script>
 
 <template>
-  <TlPanel title="Timeline" flush>
-    <template v-if="views.length" #actions>
-      <div class="seg head" role="group" aria-label="Filter events">
-        <button v-for="f in FILTERS" :key="f.key" type="button" :aria-pressed="filter === f.key" :class="{ on: filter === f.key }" @click="filter = f.key">{{ f.label }}</button>
-      </div>
-    </template>
+  <TlPanel title="Timeline" :tag="views.length ? `${shown.length}` : ''" flush>
     <div class="tw">
-      <div v-if="views.length" class="seg row" role="group" aria-label="Filter events">
+      <div v-if="views.length" class="seg" role="group" aria-label="Filter events">
         <button v-for="f in FILTERS" :key="f.key" type="button" :aria-pressed="filter === f.key" :class="{ on: filter === f.key }" @click="filter = f.key">{{ f.label }}</button>
       </div>
       <ol v-if="shown.length" class="list">
@@ -48,14 +43,10 @@ const ANSWERED = { yes: 'Counted as ship services.', no: 'Not ship services.' } 
 
 <style scoped>
 .tw { height: 100%; display: flex; flex-direction: column; }
-/* the filters stand in the header; in a panel under 400 wide as a row below it */
-.seg { flex: none; display: flex; }
-.seg button { padding: 0 7px; font-size: 10px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-dim); white-space: nowrap; }
+.seg { flex: none; display: none; gap: 1px; margin: 8px 12px 4px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); align-self: flex-start; }
+.seg button { padding: 4px 12px; background: var(--tl-panel); font-size: 12px; font-weight: 600; color: var(--tl-dim); }
 .seg button:hover { color: var(--tl-strong); }
-.seg button.on { color: var(--tl-strong); box-shadow: inset 0 -2px 0 var(--tl-acc); }
-.seg.head { align-self: stretch; margin-right: -7px; }
-.seg.row { display: none; height: 28px; padding: 0 5px; border-bottom: 1px solid var(--tl-line-soft); }
-@container p (max-width: 399px) { .seg.head { display: none; } .seg.row { display: flex; } }
+.seg button.on { background: var(--tl-acc); color: var(--tl-on-acc); }
 .list { flex: 1; min-height: 0; margin: 0; padding: 0; list-style: none; overflow-y: auto; }
 li { display: grid; grid-template-columns: 40px 82px minmax(0, 1fr) auto; align-items: baseline; gap: 8px; min-height: 29px; padding: 6px 12px; border-bottom: 1px solid var(--tl-line-soft); font-size: 12.5px; }
 time, .ag { color: var(--tl-faint); font-size: 11.5px; white-space: nowrap; }
@@ -69,5 +60,6 @@ li.warn .tg, li.warn .ag { color: var(--tl-warn); }
 li.alert .tg, li.alert .ag { color: var(--tl-bad); }
 li.alert { background: color-mix(in srgb, var(--tl-bad) 8%, transparent); }
 li.alert .tx { font-weight: 600; color: var(--tl-strong); }
+@container w (min-height: 260px) and (min-width: 290px) { .seg { display: inline-flex; } }
 @container w (max-width: 330px) { li { grid-template-columns: 40px minmax(0, 1fr) auto; } .tg { display: none; } }
 </style>

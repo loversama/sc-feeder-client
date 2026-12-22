@@ -63,7 +63,7 @@ const how = computed(() => (shields.value.sides.length === 4 ? 'Four faces' : sh
           <li v-for="c in counts" :key="c.kind" :title="`${c.taken} of ${c.of} taken`"><b class="tl-k">{{ c.kind }}</b><span><i v-for="i in c.of" :key="i" :class="{ on: i <= c.taken }" /></span></li>
         </ul>
       </div>
-      <p v-else class="tl-empty hint">{{ row.status === 'EVA' ? 'Floating free' : 'Not in a ship' }}</p>
+      <p v-else class="tl-empty hint">{{ row.status === 'EVA' ? 'Floating free' : 'No ship' }}</p>
     </div>
   </TlPanel>
 </template>
