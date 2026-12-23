@@ -140,6 +140,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   openMapAt: (placeId: string): Promise<any> => ipcRenderer.invoke('open-map-at', placeId),
   eventPageLinks: (asks: { kind: string; id: string; proven?: boolean }[]): Promise<Record<string, string>> => ipcRenderer.invoke('event-page:links', asks),
   openEventPage: (page: string): Promise<boolean> => ipcRenderer.invoke('event-page:open', page),
+  openServerEvent: (id: string): Promise<boolean> => ipcRenderer.invoke('event-page:event', id),
   stopSharing: (): Promise<any> => ipcRenderer.invoke('stop-sharing'),
   getSharing: (): Promise<any> => ipcRenderer.invoke('get-sharing'),
   setSharing: (patch: any): Promise<any> => ipcRenderer.invoke('set-sharing', patch),

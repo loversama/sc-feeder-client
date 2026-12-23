@@ -70,6 +70,7 @@ declare global {
       
       // Event Details API
       openEventDetailsWindow: (eventData: KillEvent) => Promise<boolean>; // Opens details window
+      openServerEvent?: (id: string) => Promise<boolean>; // the website's page of it; false = not now
       getPassedEventData: () => Promise<KillEvent | null>; // Gets passed event data in the details window
       closeCurrentWindow: () => Promise<boolean>; // Close the current window (fallback for window.close())
       

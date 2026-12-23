@@ -177,6 +177,8 @@ function cleanTemplate(s: string): string {
  * A server GameEvent as a feed event, or null when it has no row of its own. `username` is the signed-in
  * player: activity reported by somebody else (an org mate) names them.
  */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 export function serverEventToClient(se: any, username: string | null): KillEvent | null {
   if (!se || typeof se !== 'object') return null;
   const d: Data = se.data && typeof se.data === 'object' ? se.data : {};
@@ -186,6 +188,7 @@ export function serverEventToClient(se: any, username: string | null): KillEvent
   const gameMode = d.gameMode === 'PU' || d.gameMode === 'AC' ? d.gameMode : 'Unknown';
   const base = {
     id: String(se.id || se.correlationId || `server_${Date.now()}`),
+    ...(UUID.test(String(se.id)) ? { serverId: String(se.id) } : {}),
     timestamp: (Number.isNaN(ts.getTime()) ? new Date() : ts).toISOString(),
     location: str(d.location) ?? '',
     gameMode: gameMode as KillEvent['gameMode'],
@@ -363,6 +366,8 @@ export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillE
   const s1 = existing.metadata?.source;
   const s2 = incoming.metadata?.source;
   out.id = existing.id;
+  // the latest copy from the server: it can fold an earlier event of its own into a newer one
+  if (incoming.serverId) out.serverId = incoming.serverId;
   out.eventData = { ...(other.eventData ?? {}), ...(main.eventData ?? {}) };
   // Selecting a quantum target and the route that follows it are one plan: keep the fuller wording.
   if (main.eventType === 'quantum_travel' && qtPhase(main) === 'plan') {
