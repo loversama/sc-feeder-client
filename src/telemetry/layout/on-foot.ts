@@ -87,16 +87,19 @@ function little(known: FootKnown, p: Plan): Plan {
   if (p.under) {
     const head: Panel[] = [['footvitals', 5], ...location, ...extra];
     if (known.gear) {
-      const left: Panel[] = [...head, ['gear', 9]];
-      const tr = trends(3);
+      // the trends go where there is more room to spare: under the gear, unless the ship or the place already stand there
+      const spare = !location.length && !extra.length;
+      const left: Panel[] = [...head, ['gear', 9], ...(spare ? trends(3) : [])];
+      const tr = spare ? [] : trends(3);
       // an empty list does not grow with the column beside it
       const timeline = Math.min(5, count(left) - 8 - count(tr));
       return { columns: [[first, left], [second, [['figure', count(left) - timeline - count(tr)], ['timeline', timeline], ...tr]]] };
     }
     const T = Math.max(12, count(head) + count(trends(3)) + 3);
-    return { columns: [[first, [...head, ['timeline', T - count(head) - count(trends(3))], ...trends(3)]], [second, [['figure', T]]]] };
+    return { columns: [[first, [...head, ...trends(3), ['timeline', T - count(head) - count(trends(3))]]], [second, [['figure', T]]]] };
   }
-  const head: Panel[] = [['footvitals', 4], ...location, ...extra];
+  // with the place above it the last ship is two lines: one more and the page scrolls at 768 high
+  const head: Panel[] = [['footvitals', 4], ...location, ...extra.map(([id, lines]): Panel => [id, location.length ? 2 : lines])];
   const T = Math.max(9, count(head) + (known.trends ? (known.gear ? 2 : 5) : 3));
   let left: Panel[];
   if (known.trends && known.gear) {

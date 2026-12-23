@@ -78,6 +78,17 @@ test('on foot: of somebody who shares little no panel is larger than it can use'
     }
 });
 
+test('on foot: in two columns the trends go where there is room to spare', () => {
+  const theirs = { ...ALL, location: false, lastship: false, contract: false, status: false, environment: false };
+  for (const size of ['small', 'tall', 'tower'] as const) {
+    const at = (more: Partial<FootKnown>) => Object.fromEntries(footLayout(size, { ...theirs, ...more }).map((i) => [i.id, i]));
+    assert.equal(at({}).foottrends.x, at({}).gear.x, `${size}: under the gear`);
+    for (const more of [{ lastship: true }, { location: true }]) assert.equal(at(more).foottrends.x, at(more).figure.x, `${size}: beside the figure`);
+    const unknown = at({ gear: false });
+    assert.ok(unknown.foottrends.x === unknown.footvitals.x && unknown.foottrends.y < unknown.timeline.y, `${size}: gear not known`);
+  }
+});
+
 test('on foot: the last ship takes at most four lines, the figure or gear what is over', () => {
   for (const size of SIZE_ORDER)
     for (const k of EVERY) {
