@@ -8,6 +8,7 @@ import { readFileSync } from 'node:fs';
 import { resolveOverlay, type OverlayLayout, type OverlayRoster } from '../../shared/overlay/overlay-resolve';
 import { healthTone, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } from '../../shared/overlay/overlay-format';
 import { shieldFaceColor } from '../../shared/telemetry/live-model';
+import { createSendGate } from '../../shared/overlay/send-gate';
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
 import { pickedSource, SOURCE_PICKED_KEY, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { partySnapshot, SNAPSHOT_MAX_LINES } from '../../shared/party-snapshot';
@@ -763,4 +764,19 @@ test('feed: leaving shows no party at once, then subscribes again', async () => 
   assert.deepEqual((await left).ok, true);
   assert.deepEqual([feed.current.status, feed.current.party], ['no-party', null]);
   assert.deepEqual(link.sent[2]?.payload, { scope: 'party' });
+});
+
+test('an overlay is sent what is new, and a beat for what it counts itself', () => {
+  let t = 0;
+  const gate = createSendGate(['at', 'ageMs'], 1000, () => t);
+  const state = (at: number, v: number) => ({ at, sections: [{ ageMs: at, v }] });
+  assert.equal(gate.due(state(1, 5)), true);
+  assert.equal(gate.due(state(2, 5)), false); // only the clock moved
+  assert.equal(gate.due(state(3, 6)), true);
+  t = 999;
+  assert.equal(gate.due(state(4, 6)), false);
+  t = 1000;
+  assert.equal(gate.due(state(5, 6)), true);
+  gate.reset();
+  assert.equal(gate.due(state(6, 6)), true);
 });

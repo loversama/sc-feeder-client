@@ -20,6 +20,7 @@ import { getOverlayState } from './telemetry-manager';
 import { pushDebugEvent } from './debug-bus';
 import { checkSoon } from '../overlay/overlay-check';
 import { watchGame, unwatchGame, isGameRunning, onGamePoll } from '../game-state';
+import { createSendGate } from '../../../shared/overlay/send-gate';
 
 const MODULE_NAME = 'Overlay';
 const WIDTH = 460;
@@ -94,12 +95,17 @@ function createOverlay(): BrowserWindow {
   return win;
 }
 
+/** Sent when something is new, and once a second for the ages the overlay shows. */
+const gate = createSendGate(['at', 'ageMs'], 1000);
+
 function startPush(): void {
   if (pushTimer) return;
+  gate.reset();
   pushTimer = setInterval(() => {
     if (!overlay || overlay.isDestroyed() || !overlay.isVisible()) return;
     try {
-      overlay.webContents.send('overlay-state', { ...getOverlayState(), gameRunning: isGameRunning(), hotkey: registeredHotkey });
+      const state = { ...getOverlayState(), gameRunning: isGameRunning(), hotkey: registeredHotkey };
+      if (gate.due(state)) overlay.webContents.send('overlay-state', state);
     } catch (err) {
       logger.debug(MODULE_NAME, `overlay push failed: ${err}`);
     }

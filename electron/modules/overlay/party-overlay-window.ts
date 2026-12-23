@@ -22,6 +22,7 @@ import { PartyOverlayFeed, type PartyOverlayState } from './party-overlay-feed';
 import { checkOverlay, checkSoon, type OverlayCheck } from './overlay-check';
 import { partyOverlayBounds, pickDisplay, type PartyOverlaySettings } from './party-overlay-settings';
 import { WAITING_CARD_MS } from '../../../shared/overlay/overlay-sections';
+import { createSendGate } from '../../../shared/overlay/send-gate';
 
 const MODULE_NAME = 'PartyOverlay';
 const MIN_HEIGHT = 60;
@@ -106,9 +107,14 @@ function testState(): PartyOverlayState {
   return { status: 'live', sections: [{ source, roster, layout: null, selfId: null }], orgs: null, source, roster, layout: null, party: null, selfId: null, compact: false } as PartyOverlayState;
 }
 
+/** What this window has been sent. The age of the game session only matters while the waiting card may show. */
+const gate = createSendGate(['generatedAt', 'gameSinceMs']);
+
 function sendCurrent(): void {
   const s = testing() ? testState() : lastState;
-  if (s) send(s);
+  if (!s) return;
+  gate.reset(); // asked for: a new, newly shown or moved window, or the waiting time is over
+  send(s);
 }
 
 /** Show made-up players for a few seconds, with or without the game, and say whether they can be seen. */
@@ -134,7 +140,8 @@ function send(state: PartyOverlayState): void {
     // Room the panel may use (screen minus top offset), in CSS px before scaling: the renderer auto-fits to it.
     const display = pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), s.partyOverlayDisplayId);
     const maxHeight = Math.floor(partyOverlayBounds(display.bounds, s).height / s.partyOverlayScale) - 2;
-    win.webContents.send('party-overlay-state', { ...state, compact: s.partyOverlayCompact, showEmptyOrgs: s.partyOverlayShowEmptyOrgs, scale: s.partyOverlayScale, maxHeight, gameSinceMs: gameSeenAt === null ? null : Date.now() - gameSeenAt });
+    const payload = { ...state, compact: s.partyOverlayCompact, showEmptyOrgs: s.partyOverlayShowEmptyOrgs, scale: s.partyOverlayScale, maxHeight, gameSinceMs: gameSeenAt === null ? null : Date.now() - gameSeenAt };
+    if (gate.due(payload)) win.webContents.send('party-overlay-state', payload);
   } catch (err) {
     logger.debug(MODULE_NAME, `push failed: ${err}`);
   }
