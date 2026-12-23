@@ -10,7 +10,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseLogContent } from '../../electron/modules/log-parser';
-import { getGlobalKillEvents, initializeEventProcessor } from '../../electron/modules/event-processor';
+import { getGlobalKillEvents, getKillEvents, initializeEventProcessor } from '../../electron/modules/event-processor';
 import '../../electron/modules/server-connection';
 import { seen } from './stubs/app-modules';
 
@@ -51,6 +51,20 @@ test('second start: nothing rings, nothing is added, every event is saved once',
   assert.deepEqual(seen.notifications.filter((n) => !/Kill Feed/.test(n)), []);
   assert.equal(seen.csv.length, 0);
   assert.equal((await rows()).filter((e) => e.metadata.source.server && e.metadata.source.local).length, COPIES.length);
+});
+
+test('the same log and the same copies again change nothing in the feed', async () => {
+  const sent = seen.renderer.length;
+  await parseLogContent(LOG, true);
+  for (const c of COPIES) await fromServer(c);
+  assert.deepEqual(seen.renderer.slice(sent).map((d) => d.event.eventDescription), []);
+});
+
+test('your own events stay newest first by when they happened, also two in one second', async () => {
+  const mine = (await getKillEvents(500)) as any[];
+  const times = mine.map((e) => Date.parse(e.timestamp));
+  assert.ok(mine.length > 3);
+  assert.deepEqual(times, [...times].sort((a, b) => b - a));
 });
 
 test('something that happened while VOIDLOG was closed is added at its time, without sound', async () => {

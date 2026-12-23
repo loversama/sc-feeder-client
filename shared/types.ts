@@ -1,3 +1,4 @@
+import type { Aboard } from './kill-words';
 // Shared type definitions used across main process modules and potentially renderer
 
 // Top-level event type discriminator — covers both legacy combat and new SC 4.8+ events
@@ -22,6 +23,7 @@ export type GameEventType =
   | 'funds_transfer'     // aUEC sent to another player ("You sent <player>:" notification)
   | 'status_effect'      // Own status effect started (Dehydrated / Starved ...)
   | 'reward_earned'      // "You've Earned: <reward>" notification
+  | 'ship_bump'          // Your own ship hit something and survived it
   | 'emergency_services' // "Local Emergency Services Are En Route" (after own death)
   | 'party_invite'       // Party invite received (inviter in partyMember)
   | 'incapacitated'      // Own "Incapacitated" HUD notification (SC 5.0)
@@ -55,6 +57,7 @@ export const EVENT_VISIBILITY_MAP: Record<GameEventType, EventVisibility> = {
   funds_transfer: 'private',
   status_effect: 'private',
   reward_earned: 'private',
+  ship_bump: 'public',
   emergency_services: 'private',
   party_invite: 'private',
   incapacitated: 'private',
@@ -242,7 +245,7 @@ export interface KillEvent {
   channelName?: string;       // VOIP channel name (e.g. "Aegis Retaliator : Player_One")
   visibility?: EventVisibility; // Whether event is public or private on global feed
   missionOrganization?: string; // Mission giver from <CommsNotifications> tags (e.g. "Navy.Baramsco")
-  eventData?: Record<string, unknown>; // Structured extras for SC 4.10 events (shop price/item, vehicle reason, zoneType, phase, ...)
+  eventData?: Record<string, unknown> & { aboard?: Aboard[] }; // Structured extras for SC 4.10 events (shop price/item, vehicle reason, zoneType, phase, ...)
   missionCategory?: MissionCategory; // Classified mission type (bounty, cargo, etc.)
   missionDuration?: number;   // Seconds from accept to complete/fail
   missionId?: string;            // Mission instance UUID from game log

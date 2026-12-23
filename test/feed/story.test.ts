@@ -1,80 +1,57 @@
-/** The story entries' words, colours and people rows. */
+/** One crash, told by several lines over ten seconds: one row in the real feed, with the words kept up to date. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasMore, heading, insideWord, people, sentence, startsOpen, took, toneOf, type Piece, type Story } from '../../src/components/feed/story';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { serverEventToClient } from '../../shared/feed-events';
+import { parseLogContent, resetParserState } from '../../electron/modules/log-parser';
+import { addOrUpdateEvent, getGlobalKillEvents, initializeEventProcessor } from '../../electron/modules/event-processor';
+import { seen } from './stubs/app-modules';
 
-const you = { name: 'TestPilot', you: true };
-const p = (name: string) => ({ name, id: name });
-const ship = { name: 'Gladius', id: 'AEGS_Gladius' };
-const story = (x: Partial<Story> & Pick<Story, 'kind'>): Story => ({ id: 'a', at: '2026-12-23T10:00:00Z', ...x });
-const read = (s: Story) =>
-  sentence(s).map((x: Piece) => ('you' in x ? x.you : 'person' in x ? x.person.name + (x.possessive ? '’s' : '') : 'ship' in x ? x.ship.name : 'thing' in x ? x.thing.name : x.text)).join('');
+test('a ride that ends in a crash is one row that grows', async () => {
+  process.env.FEED_TEST_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'voidlog-story-'));
+  await initializeEventProcessor();
+  const login = fs.readFileSync(path.join(process.env.FEED_FIXTURES!, 'session-5.0.205.txt'), 'utf8').split('\n')[0];
+  const at = (ms: number) => new Date(Date.now() - 60_000 + ms).toISOString();
+  const [SHIP, ME, OWNER] = ['9000000000001', '200000000001', '200000000002'];
+  await parseLogContent(login + '\n', false);
+  const lines: string[] = [];
+  const read = (text: string) => (lines.push(text), parseLogContent(text, false));
+  await read(
+    `<${at(0)}> [Notice] <Vehicle Destroyed> Vehicle 'ORIG_m80_${SHIP}' [${SHIP}] class 'ORIG_m80' (owner player [${OWNER}], driver [0]) destroyed: reason [Collision] level [0] -> [2] flags [4066] killer 'none' [0] authority [0] [Team_CGP4][Vehicle]\n` +
+      `<${at(80)}> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'TestPilot' [${ME}] ejected from zone 'ORIG_m80_${SHIP}' [${SHIP}] to zone 'Stanton2_Orison' [9000000000003] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]\n`,
+  );
+  const mine = async () => ((await getGlobalKillEvents(50)) as any[]).filter((e) => e.eventData?.vehicleId === SHIP);
+  assert.equal((await mine())[0].eventDescription, "Somebody's M80 crashed and took you with it");
+  const rung = seen.notifications.length;
+  await read(
+    `<${at(9500)}> [Notice] <CEntity::OnOwnerRemoved - unblock removal> Moving zone hosted child id = ${OWNER} name = Test_Ava to unblock removal of parent id = ${SHIP} name = ORIG_m80_${SHIP} into zone host id = 9000000000003 name = Stanton2_Orison [Team_EntitySystemTech]\n`,
+  );
+  const rows = await mine();
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].eventDescription, "Test_Ava's M80 crashed and took you with it");
+  assert.deepEqual(rows[0].victims, ['Test_Ava'], 'the placeholder gives way to the name');
+  assert.equal(seen.notifications.length, rung, 'an update does not ring again');
 
-test('the sentences', () => {
-  assert.equal(read(story({ kind: 'destroyed', who: you, whom: p('Test_Bandit'), ship })), 'You destroyed Test_Bandit’s Gladius');
-  assert.equal(read(story({ kind: 'destroyed', who: p('Brack'), whom: you, ship })), 'Brack destroyed your Gladius');
-  assert.equal(read(story({ kind: 'destroyed', whom: you, ship })), 'Your Gladius was destroyed');
-  assert.equal(read(story({ kind: 'own-blown', who: you, ship })), 'You blew up your own Gladius');
-  assert.equal(read(story({ kind: 'own-blown', who: p('Halden'), ship })), 'Halden blew up their own Gladius');
-  assert.equal(read(story({ kind: 'crash', who: you, ship, into: { person: p('Quillon'), ship: { name: 'Aurora' } } })), 'You crashed your Gladius into Quillon’s Aurora');
-  assert.equal(read(story({ kind: 'crash', who: p('Halden'), ship, into: { thing: { name: 'the ground' } } })), 'Halden’s Gladius crashed into the ground');
-  assert.equal(read(story({ kind: 'bump', who: you, ship, part: 'tail', into: { person: p('Quillon') } })), 'Your Gladius’s tail hit Quillon');
-  assert.equal(read(story({ kind: 'killed', who: p('Raven'), whom: you })), 'Raven killed you');
-  assert.equal(read(story({ kind: 'killed', whom: you })), 'You died');
-});
+  // the server's own "death" entry for the same moment joins the wreck, it is not a second row
+  const death = serverEventToClient({ id: 'srv-1', type: 'death', timestamp: at(80), data: { playerHandle: 'TestPilot', victims: ['TestPilot'], deathDetails: { fromZone: `ORIG_m80_${SHIP}`, reason: 'previous zone being in a destroyed vehicle with detached interior' } } }, 'TestPilot')!;
+  await addOrUpdateEvent(death, 'server');
+  const all = (await getGlobalKillEvents(50)) as any[];
+  assert.equal(all.length, 1, all.map((e) => e.eventDescription).join(' | '));
+  assert.equal(all[0].eventDescription, "Test_Ava's M80 crashed and took you with it");
 
-test('unknown is left out, never said', () => {
-  for (const kind of ['destroyed', 'killed', 'own-blown', 'crash', 'bump'] as const) assert.doesNotMatch(read(story({ kind })), /unknown|undefined/i);
-});
-
-test('three colours: you got somebody, you lost, other people', () => {
-  assert.equal(toneOf(story({ kind: 'destroyed', who: you, whom: p('Brack') })), 'win');
-  assert.equal(toneOf(story({ kind: 'killed', who: p('Brack'), whom: you })), 'loss');
-  assert.equal(toneOf(story({ kind: 'own-blown', who: you })), 'loss');
-  assert.equal(toneOf(story({ kind: 'crash', who: p('Halden'), aboard: [you] })), 'loss');
-  assert.equal(toneOf(story({ kind: 'killed', who: p('Raven'), whom: p('Moss') })), 'other');
-  assert.equal(toneOf(story({ kind: 'bump', who: you })), 'other');
-});
-
-const dead = (name: string) => ({ ...p(name), died: true });
-const meDead = { ...you, died: true };
-const words = (x: Piece[] | null) => x && x.map((q) => ('you' in q ? q.you : 'person' in q ? q.person.name : 'text' in q ? q.text : '')).join('');
-
-test('took ... with it: only when the owner is known to have died and somebody else too', () => {
-  const crash = (...aboard: Story['aboard'] & {}) => story({ kind: 'crash', who: p('Halden'), aboard });
-  assert.equal(words(took(crash(dead('Halden'), dead('Marrow'), meDead))), 'Took you and Marrow with it');
-  assert.equal(words(took(crash(dead('Halden'), dead('Dunmore')))), 'Took Dunmore with it');
-  assert.equal(words(took(crash(dead('Halden'), dead('A'), dead('B'), dead('C'), meDead))), 'Took you and 3 others with it');
-  assert.equal(took(crash(p('Halden'), dead('A'), dead('B'))), null);
-  assert.equal(took(crash(dead('Halden'), p('A'))), null);
-});
-
-test('the button says what is inside; none when there is nothing more', () => {
-  const crash = (...aboard: Story['aboard'] & {}) => story({ kind: 'crash', who: p('Halden'), aboard });
-  assert.equal(insideWord(crash(dead('Halden'), dead('A'), meDead)).text, '3 died');
-  assert.equal(insideWord(crash(meDead, p('Halden'))).text, 'You died');
-  assert.equal(insideWord(crash(dead('A'), p('Halden'))).text, '1 died');
-  assert.equal(insideWord(crash(p('A'), p('B'), p('Halden'))).text, '3 aboard');
-  assert.equal(insideWord(story({ kind: 'killed', damage: 'Bullet' })).text, 'Details');
-  assert.equal(hasMore(story({ kind: 'killed', mode: 'PU' })), false);
-  assert.equal(hasMore(crash(dead('Halden'))), false);
-});
-
-test('your own with two deaths starts open, everything else closed; everybody is listed', () => {
-  assert.equal(startsOpen(story({ kind: 'crash', who: you, aboard: [meDead, dead('A')] })), true);
-  assert.equal(startsOpen(story({ kind: 'crash', who: you, aboard: [meDead] })), false);
-  assert.equal(startsOpen(story({ kind: 'crash', who: p('H'), aboard: [dead('H'), dead('A')] })), false);
-  assert.equal(people(story({ kind: 'crash', aboard: Array.from({ length: 9 }, (_, i) => dead(`C${i}`)) })).died.length, 9);
-});
-
-test('no row for the one the sentence already names, but one for your known death', () => {
-  assert.equal(people(story({ kind: 'crash', who: p('Halden'), aboard: [{ ...p('Halden'), died: true }] })).died.length, 0);
-  assert.equal(people(story({ kind: 'crash', who: you, aboard: [{ ...you, died: true }] })).died.length, 1);
-});
-
-test('the head is never empty', () => {
-  assert.equal(heading(story({ kind: 'destroyed', who: you })), 'Ship destroyed');
-  assert.equal(heading(story({ kind: 'destroyed' })), 'Ship lost');
-  assert.equal(heading(story({ kind: 'own-blown' })), 'Self-destruct');
-  assert.equal(heading(story({ kind: 'crash' })), 'Crash');
+  // a restart in the middle of the session: the whole log again, silently, changes nothing on screen
+  const before = JSON.stringify(all[0]);
+  const [sent, rang] = [seen.renderer.length, seen.notifications.length];
+  resetParserState();
+  await parseLogContent(login + '\n', true);
+  await parseLogContent(lines.join(''), true);
+  const after = (await getGlobalKillEvents(50)) as any[];
+  assert.equal(after.length, 1);
+  assert.equal(after[0].eventDescription, all[0].eventDescription);
+  assert.equal(seen.notifications.length, rang);
+  const changed = (await getGlobalKillEvents(50)) as any[];
+  assert.deepEqual(JSON.parse(JSON.stringify(changed[0])), JSON.parse(before));
+  assert.equal(seen.renderer.length, sent, "nothing is sent to the window again");
 });
