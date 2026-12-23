@@ -21,6 +21,8 @@ function fake(opts: { signedIn?: boolean } = {}) {
   let current: typeof socket | null = socket;
   let look = () => {};
   const asked: string[] = [];
+  let waiting: (() => void) | null = null;
+  const tick = () => { const fn = waiting; waiting = null; fn?.(); };
   const bridge = createWallBridge({
     isSignedIn: () => opts.signedIn !== false,
     get: async (p) => (asked.push(p), { status: 200, body: {} }),
@@ -28,11 +30,13 @@ function fake(opts: { signedIn?: boolean } = {}) {
     socket: () => current,
     setTimer: (fn) => ((look = fn), 1),
     clearTimer: () => {},
+    after: (fn) => ((waiting = fn), 2),
+    cancel: () => void (waiting = null),
   });
   const got = new Map<number, Array<[string, any]>>();
   const open = (id: number) => (got.set(id, []), bridge.open({ id, send: (e, d) => got.get(id)!.push([e, d]) }));
   const server = (ev: string, data: unknown) => on.get(ev)?.forEach((fn) => fn(data));
-  return { bridge, sent, args, asked, got, open, server, drop: () => ((current = null), look()), back: () => ((current = socket), look()) };
+  return { bridge, sent, args, asked, got, open, server, tick, drop: () => ((current = null), look()), back: () => ((current = socket), look()) };
 }
 
 test('only the routes the wall needs are asked for', async () => {
@@ -129,4 +133,61 @@ test("the page's socket passes events on and answers acknowledgements", async ()
   tell('telemetryBoard', 1);
   const answer = await new Promise((done) => s.socket.emit('subscribe_party_board', done));
   assert.deepEqual([seen, answer], [[1], { ok: true }]);
+});
+
+/** A window on an org board, with the bundle's clock in hand. */
+function board() {
+  const f = fake();
+  f.open(1);
+  const update = (userId: string, live: unknown) => f.server('telemetryBoardUpdate', { scope: 'org', tag: 'TEST', userId, kind: 'snapshot', live });
+  const got = () => f.got.get(1)!.splice(0).filter(([e]) => e !== 'connect').flatMap(([e, d]) => (e === 'bundle' ? (d as Array<[string, any]>) : [[e, d] as [string, any]]));
+  got();
+  return { ...f, update, got };
+}
+const row = (more: object = {}) => ({ health: 80, gear: { helmet: 'h' }, position: { x: 1 }, ...more });
+
+test('board updates wait and arrive together, in order', () => {
+  const f = board();
+  f.update('u1', row());
+  f.update('u2', row());
+  f.update('u1', row({ health: 70 }));
+  assert.deepEqual(f.got(), []);
+  f.tick();
+  assert.deepEqual(f.got().map(([, d]) => [d.userId, d.live.health]), [['u1', 80], ['u2', 80], ['u1', 70]]);
+});
+
+test('a stop never waits, and nothing older arrives after it', () => {
+  const stops: Array<[string, (f: ReturnType<typeof board>) => void]> = [
+    ['gear unticked', (f) => f.update('u1', { health: 80, position: { x: 1 } })],
+    ['position unknown', (f) => f.update('u1', row({ position: 'unknown' }))],
+    ['nothing left', (f) => f.update('u1', row({ gear: null }))],
+    ['left the board', (f) => f.server('telemetryBoardShips', { scope: 'org', tag: 'TEST', ships: {} })],
+    ['body cam off', (f) => f.server('bodycamCleared', { userId: 'u1' })],
+    ['contracts not shared', (f) => f.server('telemetryBoardContracts', { scope: 'org', tag: 'TEST', unknown: true })],
+    ['party over', (f) => f.server('overlay_party', null)],
+  ];
+  for (const [name, stop] of stops) {
+    const f = board();
+    f.update('u1', row());
+    f.tick();
+    f.got();
+    f.update('u1', row({ health: 60 })); // waiting
+    stop(f);
+    const out = f.got();
+    assert.equal(out.length, 2, name); // at once, without the clock
+    assert.equal((out[0][1] as any).live.health, 60, `${name}: the older one is ahead of it`);
+    f.tick();
+    assert.deepEqual(f.got(), [], name);
+  }
+});
+
+test('what waits is not delivered after the connection or the account went', () => {
+  for (const gone of ['drop', 'reset'] as const) {
+    const f = board();
+    f.update('u1', row());
+    if (gone === 'drop') f.drop();
+    else f.bridge.reset();
+    f.tick();
+    assert.equal(f.got().filter(([e]) => e === 'telemetryBoardUpdate').length, 0, gone);
+  }
 });

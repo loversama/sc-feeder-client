@@ -555,6 +555,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
 // --- Custom Title Bar Initialization ---
 window.addEventListener('DOMContentLoaded', async () => {
+  // The search dropdown is a bare see-through view over the window: no title bar of its own.
+  if (location.pathname.endsWith('/search-drop.html')) return;
   console.log('DOMContentLoaded - attempting to load titlebar...');
   try {
     // Dynamic import to avoid module resolution issues
@@ -694,13 +696,41 @@ contextBridge.exposeInMainWorld('voidlogControl', {
   },
 });
 
+// --- The search of the big window (modules/search-drop.ts) ---
+const listen = (channel: string, cb: (value: any) => void) => {
+  const l = (_e: IpcRendererEvent, value: unknown) => cb(value);
+  ipcRenderer.on(channel, l);
+  return () => ipcRenderer.removeListener(channel, l);
+};
+/** The window's search field. */
+contextBridge.exposeInMainWorld('voidlogSearchField', {
+  text: (value: string) => ipcRenderer.send('search-drop:field', value),
+  key: (key: string) => ipcRenderer.send('search-drop:key', key),
+  close: () => ipcRenderer.send('search-drop:close'),
+  onCleared: (cb: () => void) => listen('search-drop:cleared', () => cb()),
+});
+/** The dropdown's own page. */
+contextBridge.exposeInMainWorld('voidlogSearchDrop', {
+  ready: () => ipcRenderer.send('search-drop:ready'),
+  size: (height: number) => ipcRenderer.send('search-drop:size', height),
+  pick: (path: string) => ipcRenderer.send('search-drop:pick', path),
+  refocus: () => ipcRenderer.send('search-drop:refocus'),
+  onText: (cb: (text: string) => void) => listen('search-drop:text', cb),
+  onKey: (cb: (key: string) => void) => listen('search-drop:key', cb),
+});
+
 // --- Main window sections (modules/main-view.ts) ---
 contextBridge.exposeInMainWorld('voidlogMainView', {
   ready: (headerHeight: number) => ipcRenderer.invoke('main-view:ready', headerHeight),
   header: (height: number) => ipcRenderer.send('main-view:header', height),
   open: (section: string | null, path?: string) => ipcRenderer.invoke('main-view:open', section, path),
-  cover: (on: boolean) => ipcRenderer.send('main-view:cover', on === true),
   retry: () => ipcRenderer.send('main-view:retry'),
+  /** Ctrl+K was pressed inside the website view. */
+  onFind: (cb: () => void) => {
+    const l = () => cb();
+    ipcRenderer.on('main-view:find', l);
+    return () => ipcRenderer.removeListener('main-view:find', l);
+  },
   onState: (cb: (s: unknown) => void) => {
     const l = (_e: IpcRendererEvent, s: unknown) => cb(s);
     ipcRenderer.on('main-view:state', l);
@@ -808,7 +838,11 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
     emit: (event: string, payload: unknown) => ipcRenderer.invoke('telemetry-page:wall-emit', String(event), payload),
     self: () => ipcRenderer.invoke('telemetry-page:wall-self'),
     onEvent: (cb: (event: string, data: unknown) => void) => {
-      const l = (_e: IpcRendererEvent, event: string, data: unknown) => cb(event, data);
+      // board updates come several to a message (wall-bundle.ts); the page gets them one by one, in order
+      const l = (_e: IpcRendererEvent, event: string, data: unknown) => {
+        if (event !== 'bundle') return cb(event, data);
+        for (const [ev, d] of data as Array<[string, unknown]>) cb(ev, d);
+      };
       ipcRenderer.on('telemetry-page:wall-event', l);
       return () => ipcRenderer.removeListener('telemetry-page:wall-event', l);
     },

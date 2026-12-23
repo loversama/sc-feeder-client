@@ -933,4 +933,4 @@ export async function initializeAuth(): Promise<boolean> {
     }
     broadcastAuthStatusChange(); // Ensure status is broadcast after initialization
     return connectionReady;
-}
+}

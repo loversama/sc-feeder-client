@@ -5,6 +5,7 @@
  * Pure: HTTP, the socket and timers are injected.
  */
 import type { CamSocket } from './page-bodycams';
+import { createWallBundle } from './wall-bundle';
 
 export type WallSocketState = { connected: boolean; /** The viewer's own account id. */ selfId: string | null };
 export type WallViewer = { id: number; send: (event: string, data: unknown) => void };
@@ -20,6 +21,9 @@ export type WallBridgeDeps = {
   need?: (needed: boolean) => void;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (t: unknown) => void;
+  /** Once, for the bundled board updates. */
+  after?: (fn: () => void, ms: number) => unknown;
+  cancel?: (t: unknown) => void;
 };
 
 const TAG = '[A-Za-z0-9_-]{1,32}';
@@ -58,12 +62,19 @@ export function createWallBridge(d: WallBridgeDeps) {
   const viewers = new Map<number, WallViewer & Holds>();
   let bound: CamSocket | null = null;
   let timer: unknown = null;
+  const bundle = createWallBundle(
+    (messages) => {
+      for (const v of viewers.values()) messages.length > 1 ? v.send('bundle', messages) : v.send(...messages[0]);
+    },
+    d.after ?? ((fn, ms) => setTimeout(fn, ms)),
+    d.cancel ?? ((t) => clearTimeout(t as NodeJS.Timeout)),
+  );
   const listeners: Array<[string, (data: any) => void]> = WALL_EVENTS.map((event) => [
     event,
     (data: any) => {
-      // A live picture goes only to the windows that asked for that person.
-      const only = event === 'bodycamLiveFrame' ? `${data?.userId}` : null;
-      for (const v of viewers.values()) if (only === null || v.watches.has(only)) v.send(event, data);
+      if (event !== 'bodycamLiveFrame') return bundle.add(event, data);
+      // A live picture goes only to the windows that asked for that person, and never waits.
+      for (const v of viewers.values()) if (v.watches.has(`${data?.userId}`)) v.send(event, data);
     },
   ]);
 
@@ -72,6 +83,7 @@ export function createWallBridge(d: WallBridgeDeps) {
   };
   /** The connection went: the server has dropped every room and live view with it. */
   const dropped = () => {
+    bundle.clear();
     for (const v of viewers.values()) {
       v.rooms.clear();
       v.watches.clear();
@@ -128,11 +140,13 @@ export function createWallBridge(d: WallBridgeDeps) {
       timer = null;
       if (bound) for (const [ev, fn] of listeners) bound.off(ev, fn);
       bound = null;
+      bundle.clear();
       d.need?.(false);
     },
 
     /** Another account: nothing of the last one stays. */
     reset(): void {
+      bundle.clear();
       for (const v of [...viewers.values()]) {
         v.send('reset', undefined);
         this.close(v.id);

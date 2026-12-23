@@ -162,7 +162,7 @@ if (VARIANT === 'decline') {
   await sleep(7000);
   const text = await feed.eval(`document.querySelector('[data-test=party-notice]').innerText`);
   check("Don't share: nothing for the party, live telemetry too, no org named", JSON.stringify(puts) === '[{"location":{"party":false},"contracts":{"party":false},"status":{"party":false},"telemetry":{"party":false},"gear":{"orgs":[],"party":false}}]', JSON.stringify(puts));
-  check("Don't share: says sharing is off, and the server is never told the line was shown", /Sharing with your party is off, and your orgs do not see your gear\./.test(text) && noticeShown === 0, `${noticeShown} ${text}`);
+  check("Don't share: says nothing is shared, and the server is never told the line was shown", /Nothing is shared with your party\./.test(text) && noticeShown === 0, `${noticeShown} ${text}`);
   await feed.shot('feed-party-declined');
   await done();
 }
