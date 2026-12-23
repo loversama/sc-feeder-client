@@ -354,7 +354,9 @@ export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillE
   for (const [k, v] of Object.entries(main)) if (v !== undefined && v !== '' && v !== '-') out[k] = v;
   const people = (a: string[] = [], b: string[] = []) => {
     const all = [...new Set([...a, ...b])];
-    return all.some((n) => n !== 'Unknown') ? all.filter((n) => n !== 'Unknown') : all;
+    // "Unknown pilot" is a placeholder too: a name learned later takes its place
+    const named = all.filter((n) => !/^unknown( pilot)?$/i.test(n));
+    return named.length ? named : all;
   };
   if (isCombatEvent(main)) {
     out.killers = people(main.killers, other.killers);

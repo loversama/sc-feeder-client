@@ -727,16 +727,57 @@ test('a new game session forgets the kit, also on the same game version', async 
   assert.deepEqual(deaths, []);
 });
 
-test('plain words: self-destruct, crash with parts, death aboard, and a named killer stays a kill', () => {
-  assert.equal(shipWords(['Test_Ava'], 'ORIG_m80', ['Self-Destruct'], { reason: 'SelfDestruct' }), "Test_Ava's ORIG m80 self-destructed");
-  assert.equal(shipWords(['Test_Ava'], 'ORIG_m80', ['Test_Bo'], { reason: 'SelfDestruct' }), null);
+test('plain words, from the reader\'s side', () => {
+  const w = (me: string, killers: string[], victims: string[], data: any) => shipWords(me, killers, victims, 'ORIG_m80', data);
+  assert.equal(w('Me', ['Me'], ['Test_Ava'], { reason: 'SelfDestruct' }), "You destroyed Test_Ava's m80");
+  assert.equal(w('Me', ['Test_Bo'], ['Me'], { reason: 'Combat' }), 'Test_Bo destroyed your m80');
+  assert.equal(w('Me', ['Self-Destruct'], ['Me'], { reason: 'SelfDestruct' }), 'You blew up your own m80');
+  assert.equal(w('Me', ['Environment'], ['Test_Ava'], { reason: 'Collision', aboard: [{ name: 'Me', died: true }] }), "Test_Ava's m80 crashed. You were aboard and died");
+  assert.equal(w('Me', ['Environment'], ['Unknown pilot'], { reason: 'Collision', aboard: [{ name: 'Me', died: false }] }), 'A m80 crashed. You were aboard');
   assert.equal(
-    shipWords(['Test_Ava'], 'ORIG_m80', ['Environment'], { reason: 'Collision', pilotDied: true, collision: { parts: ['Body', 'Tail_Left'], hitEntity: 'Hangar_Door_01_123456' } }),
-    "Test_Ava's ORIG m80 crashed into a hangar door (hit: body, tail left), and Test_Ava died in it",
+    w('Me', ['Environment'], ['Me'], { reason: 'Collision', pilotDied: true, collision: { parts: ['geo_nose'], hitEntity: 'HangarDoor_SmallFront-002' } }),
+    'You crashed your m80 into a hangar door (hit: nose) and died',
   );
-  assert.equal(shipWords(['Test_Cy'], 'Player', ['Unknown'], { deathDetails: { fromZone: 'ORIG_m80_9000000000001', reason: 'previous zone being in a destroyed vehicle with detached interior' } }), 'Test_Cy died when the m80 they were in was destroyed');
-  assert.equal(shipWords(['Test_Cy'], 'ORIG_m80', ['Test_Bo'], { reason: 'Combat' }), null);
+  assert.equal(shipWords('Me', ['Unknown'], ['Test_Cy'], 'Player', { deathDetails: { fromZone: 'ORIG_m80_9000000000001', reason: 'previous zone being in a destroyed vehicle with detached interior' } }), 'Test_Cy died when the m80 they were in was destroyed');
   assert.equal(hitWords('UNKNOWN'), '');
+});
+
+const OWNER = '200000000002';
+const SHIP = '9000000000001';
+const gone = (reason: string, killer: string, killerId: string, owner = OWNER) => `<2026-01-02T03:04:05.000Z> [Notice] <Vehicle Destroyed> Vehicle 'ORIG_m80_${SHIP}' [${SHIP}] class 'ORIG_m80' (owner player [${owner}], driver [0]) destroyed: reason [${reason}] level [0] -> [2] flags [4066] killer '${killer}' [${killerId}] authority [0] [Team_CGP4][Vehicle]`;
+const thrown = (from = SHIP) => `<2026-01-02T03:04:05.080Z> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor '<player>' [${GEID}] ejected from zone 'ORIG_m80_${from}' [${from}] to zone 'Stanton2_Orison' [9000000000003] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]`;
+const moved = (id: string, name: string) => `<2026-01-02T03:04:15.000Z> [Notice] <CEntity::OnOwnerRemoved - unblock removal> Moving zone hosted child id = ${id} name = ${name} to unblock removal of parent id = ${SHIP} name = ORIG_m80_${SHIP} into zone host id = 9000000000003 name = Stanton2_Orison [Team_EntitySystemTech]`;
+const run = (...lines: string[]) => parse(lines.join('\n') + '\n');
+const last = () => events().at(-1)!;
+
+test('your own kill that the log calls SelfDestruct is a kill', async () => {
+  await login();
+  await run(gone('SelfDestruct', '<player>', GEID));
+  assert.equal(events().length, 1);
+  assert.deepEqual([last().killers, last().deathType], [['<player>'], 'Combat']);
+});
+
+test('a ride: your death and the people moved out of the wreck belong to that ship, by its number', async () => {
+  await login();
+  await run(gone('Collision', 'none', '0'), thrown(), moved('200000000003', 'Test_Bo'), moved(OWNER, 'Test_Ava'), moved('9000000000009', 'Box_Crate_01_900000'));
+  assert.equal(new Set(events().map((e) => e.id)).size, 1, 'one story');
+  assert.deepEqual(last().victims, ['Test_Ava']);
+  assert.deepEqual((last().eventData as any).aboard, [{ name: '<player>', died: true }, { name: 'Test_Bo', died: false }, { name: 'Test_Ava', died: false }]);
+});
+
+test("another ship's wreck says nothing about you", async () => {
+  await login();
+  await run(gone('Collision', 'none', '0'), thrown('9000000000005'));
+  assert.equal(events().length, 0);
+});
+
+test('a bump the ship survives is one small line, not a death', async () => {
+  await login();
+  const hit = (part: string, what: string) => `<2026-01-02T03:04:05.100Z> [Notice] <FatalCollision> Fatal Collision occured for vehicle ANVL_Hornet_F7A_${SHIP} [Part: ${part}, Pos: x: 1.0, y: 2.0, z: 3.0, Zone: Stanton2_Orison, PlayerPilot: 1] after hitting entity: ${what} [Zone: none - Class: none] [Team_CGP4]`;
+  await run(hit('tail', 'Test_Ava'), '<2026-01-02T03:04:20.000Z> [Notice] <Idle> nothing');
+  assert.equal(events().length, 1);
+  assert.equal(last().eventType, 'ship_bump');
+  assert.equal(last().eventDescription, "Your Hornet F7A's tail hit Test_Ava");
 });
 
 test('several FatalCollision lines of one crash end up in one event, with every part', async () => {
