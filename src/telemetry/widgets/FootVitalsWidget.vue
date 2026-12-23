@@ -1,9 +1,10 @@
 <script setup lang="ts">
 /**
  * Your body while on foot: health, oxygen, water and food as four rings that never move, heart rate with its trace
- * and the body temperature under them. One that runs low takes its colour where it stands.
+ * and the body temperature under them. One that runs low takes its colour where it stands. In a low box the rings are
+ * four lines with bars, and the heart and the temperature share one line: nothing here ever scrolls.
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import HeartLine from '../parts/HeartLine.vue';
 import VitalMark from '../parts/VitalMark.vue';
@@ -12,6 +13,15 @@ import { heartState, panelTone, vitalList } from '../../../shared/telemetry/vita
 import { useTelemetry } from '../useTelemetry';
 
 const { row, own, looking, state } = useTelemetry();
+const box = ref<HTMLElement | null>(null);
+/** Under the height the rings are whole in. */
+const low = ref(false);
+let sized: ResizeObserver | undefined;
+onMounted(() => {
+  if (!box.value || typeof ResizeObserver !== 'function') return;
+  (sized = new ResizeObserver(([e]) => (low.value = e.contentRect.height > 0 && e.contentRect.height < 160))).observe(box.value);
+});
+onBeforeUnmount(() => sized?.disconnect());
 // with your game closed nothing is read: a death from earlier says nothing about now
 const off = computed(() => own.value && state.value !== 'live');
 const heart = computed(() => (off.value ? { mode: 'none' as const, bpm: null, level: 'na' as const } : heartState(row.value)));
@@ -33,9 +43,9 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 
 <template>
   <TlPanel title="Vitals" :tag="tag" :tone="tone">
-    <div class="fv">
+    <div ref="box" class="fv" :class="{ low }">
       <div class="rings">
-        <VitalMark v-for="v in vitals" :key="v.key" :kind="v.key" :value="v.pct" :level="v.level" shape="ring" />
+        <VitalMark v-for="v in vitals" :key="v.key" :kind="v.key" :value="v.pct" :level="v.level" :shape="low ? 'row' : 'ring'" />
       </div>
       <div class="tl-cells under">
         <div class="pulse" :class="heart.level">
@@ -52,7 +62,7 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 </template>
 
 <style scoped>
-.fv { height: 100%; display: flex; flex-direction: column; gap: var(--tl-block, 11px); min-height: 0; overflow: hidden auto; }
+.fv { height: 100%; display: flex; flex-direction: column; gap: var(--tl-block, 11px); min-height: 0; overflow: hidden; }
 /* the rings grow with the room up to 110 px, then it ends: nothing here is stretched */
 .rings { --vm-size: clamp(62px, min(21cqw, 34cqh), 110px); flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .under { flex: none; grid-template-columns: minmax(0, 1fr) 116px; }
@@ -64,5 +74,11 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 /* a small window: a smaller number, then no trace */
 @container w (max-height: 220px) { .pulse { --vm-font: 20px; } .fv { gap: 6px; } }
 @container w (max-height: 165px) { .line { display: none; } }
+/* the low form */
+.fv.low { gap: 8px; }
+.low .rings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; --vm-size: 16px; }
+.low .pulse { --vm-font: 20px; flex-direction: row; align-items: center; }
+.low .line { display: none; }
+.low .temp { flex-direction: row; align-items: center; justify-content: space-between; }
 @container w (max-width: 300px) { .under { grid-template-columns: minmax(0, 1fr) 84px; } .rings :deep(.w) { letter-spacing: 0; } }
 </style>

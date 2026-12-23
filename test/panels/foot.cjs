@@ -1,6 +1,7 @@
 /**
  * The On foot and Pilot pages in low windows, in a real (hidden) Electron window: Surroundings has every value
- * whole, and a tracked contract shows its title and its next step. Draws with the preview test/panels/run.cjs runs after.
+ * whole, a tracked contract shows its title and its next step where there is room for it, and On foot in a wide
+ * window has no scrollbar and the figure whole. Draws with the preview test/panels/run.cjs runs after.
  *
  *   npm run test:panels
  */
@@ -26,7 +27,7 @@ const LOOK = `(() => {
   const cut = [...env.querySelectorAll('.tl-k, .tl-v')].filter((e) => !inside(e, env.querySelector('.env')) || !inside(e, env) || e.scrollWidth > e.clientWidth + 1).map((e) => e.textContent);
   const rows = new Set([...env.querySelectorAll('.env > div')].map((e) => Math.round(e.getBoundingClientRect().top))).size;
   const contract = panel('Contract');
-  const hidden = ['.main .tl-v', '.step'].filter((s) => { const e = contract.querySelector(s); return !e || !inside(e, contract) || e.clientWidth < 60; });
+  const hidden = !contract ? [] : ['.main .tl-v', '.step'].filter((s) => { const e = contract.querySelector(s); return !e || !inside(e, contract) || e.clientWidth < 60; });
   return { cut, rows, hidden };
 })()`;
 
@@ -55,7 +56,39 @@ const PILOT = `(() => {
   return { cut, sizes };
 })()`;
 
+/** What has to be scrolled to be seen: the page, or anything inside a panel that is not the timeline. */
+const SCROLLS = `(() => {
+  const out = [];
+  const host = document.querySelector('.wg-host');
+  if (host.scrollHeight > host.clientHeight + 1) out.push('page ' + host.scrollHeight + '>' + host.clientHeight);
+  for (const p of document.querySelectorAll('.tl-panel')) {
+    const name = p.getAttribute('aria-label');
+    if (name === 'Timeline') continue;
+    for (const e of p.querySelectorAll('*')) {
+      // text cut with dots and what a popover holds are not scrolling
+      if (e.closest('[popover]') || getComputedStyle(e).overflowY === 'visible') continue;
+      if (e.scrollHeight > e.clientHeight + 1 && e.clientHeight > 20) out.push(name + ' .' + e.getAttribute('class') + ' ' + e.scrollHeight + '>' + e.clientHeight);
+    }
+  }
+  const figure = document.querySelector('.tl-panel canvas')?.closest('.wg-i');
+  if (figure && figure.getBoundingClientRect().bottom > host.getBoundingClientRect().bottom + 0.5) out.push('figure below the page');
+  return out;
+})()`;
+
 app.whenReady().then(async () => {
+  for (const size of ['1905x644', '1913x714', '1930x1080', '2117x1387', '1366x768', '1280x842', '1078x1225', '1915x500']) {
+    for (const [what, query] of [['your own', { kit: 'real', lastship: '1' }], ['your own without gear', {}]]) {
+      const [width, height] = size.split('x').map(Number);
+      const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
+      await win.loadFile(PAGE, { query: { scene: 'contract', view: 'foot', ...query } });
+      for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.wg-i .tl-panel')`)); i++) await sleep(50);
+      await sleep(700);
+      const out = await win.webContents.executeJavaScript(SCROLLS);
+      console.log(`${out.length ? 'not ok' : 'ok'} - On foot, ${what}, at ${size}: nothing scrolls, the figure whole${out.length ? ` (${JSON.stringify(out)})` : ''}`);
+      if (out.length) failures++;
+      win.destroy();
+    }
+  }
   for (const size of ['1366x712', '1078x589', '1600x944', '1930x1080']) {
     const [width, height] = size.split('x').map(Number);
     const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
@@ -73,7 +106,7 @@ app.whenReady().then(async () => {
       const [width, height] = size.split('x').map(Number);
       const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
       await win.loadFile(PAGE, { query: { scene: 'contract', view: 'foot', ...(kit && { kit }) } });
-      for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.cw .step') && !!document.querySelector('.env')`)); i++) await sleep(50);
+      for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.env')`)); i++) await sleep(50);
       await sleep(600);
       const { cut, rows, hidden } = await win.webContents.executeJavaScript(LOOK);
       const ok = !cut.length && rows === 1 && !hidden.length;

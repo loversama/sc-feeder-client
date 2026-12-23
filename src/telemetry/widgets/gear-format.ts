@@ -15,7 +15,8 @@ export type GearRow = { slot: KitSlot; label: string; name: string; note: string
 /** The places whose thing is shown as a side picture: weapons and tools. Armour stays words. */
 export const PICTURED: ReadonlySet<KitSlot> = new Set(['hand', 'primary1', 'primary2', 'sidearm', 'gadget']);
 
-const AT: Partial<Record<KitSlot, string>> = { primary1: 'Back', primary2: 'Back', sidearm: 'Hip', backpack: 'Back', core: 'Worn', arms: 'Worn', legs: 'Worn', undersuit: 'Worn' };
+/** Where a weapon is carried. Armour is worn, which is the normal case and is not written. */
+const AT: Partial<Record<KitSlot, string>> = { primary1: 'Back', primary2: 'Back', sidearm: 'Hip', backpack: 'Back' };
 
 /** Every place, in reading order. A place the log never mentioned is unknown, not empty. */
 export function gearRows(kit: KitView): GearRow[] {
@@ -26,7 +27,7 @@ export function gearRows(kit: KitView): GearRow[] {
     if (item === null) return { ...row, name: slot === 'hand' ? 'Nothing' : 'Empty', state: 'empty' as const };
     if (item.lost) return { ...row, name: item.name, note: 'Lost', state: 'lost' as const, cls: item.cls };
     // where it is, only as far as the game says: a gadget's place is not known
-    const note = slot === 'helmet' ? { head: 'Worn', belt: 'On belt', hand: 'In hand' }[kit.helmetAt] : AT[slot] ?? '';
+    const note = slot === 'helmet' ? { head: '', belt: 'On belt', hand: 'In hand' }[kit.helmetAt] : AT[slot] ?? '';
     return { ...row, name: item.name, note, state: 'worn' as const, cls: item.cls };
   });
 }
@@ -61,4 +62,36 @@ export function injuryRows(injuries: Injuries | undefined, now: number): InjuryR
       const when = !at ? '' : min >= 1 ? `Reported ${min} min ago` : 'Reported just now';
       return { part, name: PART_NAMES[part], tier, when };
     });
+}
+
+/**
+ * The Gear list never scrolls: it takes the largest of its three forms that fits whole.
+ * 1: large pictures, a line per piece. 2: small pictures, the armour two side by side. 3: words only, the armour in one
+ * line. When even that is too high, the last rows stand behind "+N more".
+ */
+export type GearForm = 1 | 2 | 3;
+export type GearFit = { form: GearForm; /** Weapon rows shown in form 3; all of them unless it is too high. */ weapons: number };
+/** A weapon row's kind: with a model (the long ones are the rifles), or words only. */
+export type GearShape = { weapons: Array<'long' | 'short' | 'plain'>; /** Armour and pack rows. */ worn: number; injuries: number };
+
+const HEAD = 29, LINE = 25;
+/** How much more room than it needs a larger form wants before the list goes back to it. */
+const SPARE = 12;
+
+/** The height of a form, px. */
+export function gearHeight(shape: GearShape, form: GearForm, width: number): number {
+  const { weapons, worn, injuries } = shape;
+  const sum = (of: Record<'long' | 'short' | 'plain', number>) => weapons.reduce((n, w) => n + of[w], 0);
+  if (form === 1) return sum({ long: 61, short: 49, plain: 26 }) + worn * (LINE + 1) + (injuries ? HEAD + injuries * (LINE + 1) : 0);
+  if (form === 2) return sum({ long: 41, short: 41, plain: 23 }) + (width >= 380 ? Math.ceil(worn / 2) * 35 : worn * 21) + injuries * 21;
+  return weapons.length * 23 + (worn ? 27 : 0) + (injuries ? 27 : 0);
+}
+
+export function gearFit(shape: GearShape, height: number, width: number, before: GearForm = 1): GearFit {
+  const all = shape.weapons.length;
+  // not measured yet
+  if (!height) return { form: 1, weapons: all };
+  for (const form of [1, 2, 3] as const) if (gearHeight(shape, form, width) <= height - (form < before ? SPARE : 0)) return { form, weapons: all };
+  const over = gearHeight(shape, 3, width) - height;
+  return { form: 3, weapons: Math.max(0, all - Math.ceil((over + 23) / 23)) };
 }
