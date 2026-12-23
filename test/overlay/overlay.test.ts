@@ -350,6 +350,18 @@ test("Don't share: both calls at once, only the failed one again, and saved only
   assert.equal(await untilSaved([async () => 'stop'], async () => assert.fail('signed out: no waiting')), false);
 });
 
+test("Don't share with the body cam on for the party: no answer says nothing is shared", () => {
+  for (const line of [everythingLine(NEW)!, everythingLine({ ...NEW, telemetry: { orgs: [] } })!, 'all', 'old'] as const) {
+    const off = declineSteps(line);
+    const on = declineSteps(line, true);
+    assert.match(on.text, /^Only your body cam is still shared with your party/);
+    assert.equal(/orgs/.test(on.text), /orgs/.test(off.text));
+    assert.deepEqual(on.patch, off.patch, 'the body cam is left as it is');
+  }
+  // these speak only of what the line was about, and stay
+  for (const line of [everythingLine(CHOSE)!, 'gear', 'gear-party', 'gear-orgs'] as const) assert.equal(declineSteps(line, true).text, declineSteps(line).text);
+});
+
 test('party snapshot: only the party lines, multi-line notifications whole, oldest first', () => {
   const s = partySnapshot();
   const login = '<t> [Notice] <AccountLoginCharacterStatus_Character> Character: name Test_Me';
