@@ -10,7 +10,7 @@ import { healthTone, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } fr
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
 import { pickedSource, SOURCE_PICKED_KEY, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { partySnapshot, SNAPSHOT_MAX_LINES } from '../../shared/party-snapshot';
-import { PARTY_DECLINE, declineFor, noticeToOffer, PARTY_LINE_TEXT, isGameParty, overlaySource, partyLine, seenClock } from '../../shared/party-default';
+import { PARTY_DECLINE, declineFor, declineSteps, everythingLine, offerFor, offerText, noticeToOffer, PARTY_LINE_TEXT, isGameParty, overlaySource, partyLine, seenClock } from '../../shared/party-default';
 import { PartyOverlayFeed, type FeedLink, type PartyOverlayState } from '../../electron/modules/overlay/party-overlay-feed';
 import { EMPTY_ORG_GRACE_MS, fitPlans, isCollapsed, mergeSections, overlayCard, planFit, selectedOrgTags, toggleOrg, visibleSections, WAITING_CARD_MS, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
@@ -288,6 +288,43 @@ test('gear line: offered without a party to somebody whose org gets telemetry', 
   assert.equal(noticeToOffer({ ...due, telemetry: { orgs: [] } }, true), 'gear');
   assert.equal(noticeToOffer({ gearNoticeDue: true, telemetry: { orgs: ['AAA'] } }, false), null, 'gear for the party alone waits for a party');
   assert.equal(noticeToOffer({ partyNoticeDue: true, telemetry: { orgs: ['AAA'] } }, false), null, 'the party line waits for a party');
+});
+
+// What GET me/sharing answers for somebody who saved a choice: the ship goes to the party, one org gets telemetry.
+const CHOSE = { partyAllNoticeDue: true, partyNoticeDue: false, gearNoticeDue: false, gearOrgNoticeDue: false, telemetry: { orgs: ['AAA'], party: true }, location: { party: false }, contracts: { party: false }, status: { party: true }, spending: { party: false }, gear: { party: true } };
+const NEW = { ...CHOSE, partyNoticeDue: true, gearNoticeDue: true, gearOrgNoticeDue: true, status: { party: false }, gear: { party: false } };
+
+test('everything-line: somebody new gets the whole sentence; orgs are named only when they get gear with it', () => {
+  assert.deepEqual(everythingLine(NEW), { kind: 'new', orgs: true, text: 'Your party can see your ship, location, missions and purchases; your party and orgs, your gear and injuries.' });
+  assert.deepEqual(everythingLine({ ...NEW, telemetry: { orgs: [] } }), { kind: 'new', orgs: false, text: 'Your party can see your ship, location, missions, purchases, gear and injuries.' });
+});
+
+test('everything-line: everybody else is told only what is new for them', () => {
+  assert.deepEqual(everythingLine(CHOSE), { kind: 'more', orgs: false, text: 'Your party can now also see your location, missions and purchases.' });
+  assert.equal(offerText(everythingLine({ ...CHOSE, gear: { party: false } })!), 'Your party can now also see your location, missions, purchases, gear and injuries.');
+  assert.equal(offerText(everythingLine({ ...CHOSE, gear: { party: false }, gearOrgNoticeDue: true })!), 'Your party can now also see your location, missions and purchases; your party and orgs, your gear and injuries.');
+  assert.equal(offerText(everythingLine({ ...CHOSE, gearOrgNoticeDue: true })!), 'Your party can now also see your location, missions and purchases; your orgs, your gear and injuries.');
+  const onlyGear = { ...CHOSE, location: { party: true }, contracts: { party: true }, spending: { party: true }, gear: { party: false } };
+  assert.equal(offerText(everythingLine(onlyGear)!), 'Your party can now also see your gear and injuries.');
+  assert.equal(offerText(everythingLine({ ...onlyGear, gearOrgNoticeDue: true })!), 'Your party and orgs can now see your gear and injuries.');
+  // an item the answer does not have is not named, and no line ever names the body cam
+  assert.doesNotMatch(offerText(everythingLine({ ...NEW, ...{ bodycam: { party: false } } })!), /cam/i);
+});
+
+test('everything-line: instead of the older lines in a party; outside one, and from an older server, as before', () => {
+  assert.equal((offerFor(NEW, true) as { kind: string }).kind, 'new');
+  assert.equal(offerFor(NEW, false), 'all', 'no party: the line from before');
+  assert.equal(offerFor({ ...CHOSE, gearOrgNoticeDue: true }, false), 'gear', 'no party: the gear line');
+  assert.equal(offerFor(CHOSE, false), null);
+  assert.equal(offerFor({ ...NEW, partyAllNoticeDue: undefined }, true), 'all', 'a server without the flag');
+  assert.equal(offerFor({ ...CHOSE, partyAllNoticeDue: false, gearNoticeDue: true }, true), 'gear');
+});
+
+test("everything-line: Don't share for somebody new takes the whole party; for the others it keeps what was shared", () => {
+  assert.deepEqual(declineSteps(everythingLine(NEW)!), { answer: true, patch: { ...PARTY_DECLINE, spending: { party: false } }, text: 'Sharing with your party is off, and your orgs do not see your gear.' });
+  assert.deepEqual(declineSteps(everythingLine(CHOSE)!), { answer: true, patch: null, text: 'Nothing new is shared with your party.' });
+  assert.deepEqual(declineSteps(everythingLine({ ...CHOSE, gearOrgNoticeDue: true })!).patch, { gear: { orgs: [] } }, 'gear named for the orgs stays off, the party as it was');
+  assert.deepEqual(declineSteps('gear'), { answer: false, ...declineFor('gear') });
 });
 
 test('party snapshot: only the party lines, multi-line notifications whole, oldest first', () => {

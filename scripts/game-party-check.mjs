@@ -43,10 +43,15 @@ server.handlers.set('overlay_party', (d) => {
   if (d?.action === 'get') return inGame ? { ok: true, party: { ...GAME, selfId: 'm-me', isOwner: false } } : { ok: true, party: null };
   return { ok: false, code: 'not-owner', error: 'This is your in-game party: change it in the game' };
 });
-// VARIANT: 'new' (never chose), 'saved' (a choice is stored), 'old' (server without the call), 'decline' (Don't share)
+// VARIANT: 'new' (never chose), 'saved' (a choice is stored), 'old' (server without the call), 'decline' (Don't share).
+// With partyAllNoticeDue: 'all-new' (never chose, Don't share after the line counted), 'all-more' (chose before, Don't share at once).
 const VARIANT = process.env.VARIANT ?? 'new';
+const ALL = VARIANT.startsWith('all-');
 const sharing = { ...(VARIANT === 'old' ? {} : { partyNoticeDue: VARIANT !== 'saved' }), gameParty: true, availableOrgs: [], telemetry: { orgs: [], party: true, all: false }, location: { orgs: [], party: false }, contracts: { orgs: [], party: false }, status: { orgs: [], party: true }, spending: { orgs: [], party: false }, bodycam: { enabled: false, orgs: [], allowLive: false, party: false, partyLive: false } };
+if (ALL) Object.assign(sharing, { partyNoticeDue: VARIANT === 'all-new', partyAllNoticeDue: true });
 let noticeShown = 0;
+const notices = [];
+const KINDS = ['location', 'contracts', 'spending'];
 const puts = [];
 const seen = [];
 server.onHttp = (req, res) => {
@@ -57,10 +62,22 @@ server.onHttp = (req, res) => {
   if (p === '/api/activity/me/sharing' && req.method === 'PUT') {
     let body = '';
     req.on('data', (c) => (body += c));
-    req.on('end', () => { const patch = JSON.parse(body || '{}'); puts.push(patch); Object.assign(sharing, patch); say(200, sharing); });
+    req.on('end', () => { const patch = JSON.parse(body || '{}'); puts.push(patch); for (const [k, v] of Object.entries(patch)) sharing[k] = typeof v === 'object' ? { ...sharing[k], ...v } : v; say(200, sharing); });
     return;
   }
-  if (p === '/api/activity/me/sharing/party-notice' && req.method === 'POST') { noticeShown++; sharing.partyNoticeDue = false; return say(200, sharing); }
+  if (p === '/api/activity/me/sharing/party-notice' && req.method === 'POST') {
+    let body = '';
+    req.on('data', (c) => (body += c));
+    req.on('end', () => {
+      const b = JSON.parse(body || '{}');
+      notices.push(b);
+      noticeShown++;
+      sharing.partyNoticeDue = false;
+      if (b.partyAll) { sharing.partyAllNoticeDue = false; for (const k of KINDS) sharing[k] = { orgs: [], party: !b.decline }; }
+      say(200, sharing);
+    });
+    return;
+  }
   say(404, {});
 };
 await server.start(5324);
@@ -141,8 +158,45 @@ if (VARIANT === 'decline') {
   await until('saved', () => puts.length > 0, 8000);
   await sleep(7000);
   const text = await feed.eval(`document.querySelector('[data-test=party-notice]').innerText`);
-  check("Don't share: nothing for the party, live telemetry too, no org named", JSON.stringify(puts) === '[{"location":{"party":false},"contracts":{"party":false},"status":{"party":false},"telemetry":{"party":false}}]', JSON.stringify(puts));
-  check("Don't share: says sharing is off, and the server is never told the line was shown", /Sharing with your party is off\./.test(text) && noticeShown === 0, `${noticeShown} ${text}`);
+  check("Don't share: nothing for the party, live telemetry too, no org named", JSON.stringify(puts) === '[{"location":{"party":false},"contracts":{"party":false},"status":{"party":false},"telemetry":{"party":false},"gear":{"orgs":[],"party":false}}]', JSON.stringify(puts));
+  check("Don't share: says sharing is off, and the server is never told the line was shown", /Sharing with your party is off, and your orgs do not see your gear\./.test(text) && noticeShown === 0, `${noticeShown} ${text}`);
+  await feed.shot('feed-party-declined');
+  await done();
+}
+if (ALL) {
+  const text = () => feed.eval(`document.querySelector('[data-test=party-notice] p').innerText`);
+  const want = VARIANT === 'all-new' ? 'Your party can see your ship, location, missions, purchases, gear and injuries.' : 'Your party can now also see your location, missions and purchases.';
+  check(`${VARIANT}: the line`, (await text()).startsWith(want), await text());
+  await feed.shot('feed-party-notice');
+  await feed.eval(`window.logMonitorApi.openSettingsWindow()`);
+  const settings = await attach(/settings\.html/);
+  await until('settings', () => settings.eval(`!!document.querySelector('[data-test=cat-sharing]')`));
+  await settings.eval(`document.querySelector('[data-test=cat-sharing]').click()`);
+  // My party, the columns location, contracts and spending
+  const boxes = () => settings.eval(`['location', 'contracts', 'spending'].map((c) => { const i = [...document.querySelectorAll('[data-anchor=sharing] thead th')].findIndex((t) => t.dataset.col === c); const tr = [...document.querySelectorAll('[data-anchor=sharing] tbody tr')].find((r) => r.querySelector('th').innerText.trim() === 'My party'); return tr?.children[i]?.querySelector('.el-checkbox')?.classList.contains('is-checked') ? '+' : '-'; }).join('')`);
+  await until('grid', () => settings.eval(`!!document.querySelector('[data-anchor=sharing] tbody tr')`), 15_000);
+  if (VARIANT === 'all-new') {
+    check('before it counts the boxes are empty', (await boxes()) === '---' && notices.length === 0, `${await boxes()} ${JSON.stringify(notices)}`);
+    await until('server told', () => notices.length > 0, 12_000);
+    check('seen: the server is told { partyAll: true }', JSON.stringify(notices) === '[{"partyAll":true}]', JSON.stringify(notices));
+    await until('boxes ticked', async () => (await boxes()) === '+++', 5000).catch(() => null);
+    check('and the open Sharing page shows it at once', (await boxes()) === '+++', await boxes());
+    await settings.shot('settings-after-line');
+  }
+  await feed.eval(`document.querySelector('[data-test=party-notice-decline]').click()`);
+  await until('answered', async () => /is off|Nothing new/.test(await text()), 8000);
+  const answer = { partyAll: true, decline: true };
+  check("Don't share: the server is told it was declined", JSON.stringify(notices.at(-1)) === JSON.stringify(answer), JSON.stringify(notices));
+  if (VARIANT === 'all-new') {
+    check('and the whole party is off, purchases too', puts.length === 1 && ['location', 'contracts', 'status', 'telemetry', 'spending', 'gear'].every((k) => puts[0][k]?.party === false), JSON.stringify(puts));
+    check('says sharing with the party is off', (await text()).startsWith('Sharing with your party is off'), await text());
+  } else {
+    await sleep(7000);
+    check('and nothing else is saved or told: what was shared stays', puts.length === 0 && notices.length === 1, `${JSON.stringify(puts)} ${JSON.stringify(notices)}`);
+    check('says nothing new is shared', (await text()).startsWith('Nothing new is shared with your party.'), await text());
+  }
+  await until('boxes empty', async () => (await boxes()) === '---', 5000).catch(() => null);
+  check('the Sharing page shows nothing new', (await boxes()) === '---', await boxes());
   await feed.shot('feed-party-declined');
   await done();
 }

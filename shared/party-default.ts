@@ -25,6 +25,44 @@ export function noticeToOffer(s: { partyNoticeDue?: boolean; gearNoticeDue?: boo
   const line = partyLine(s);
   return line && (inParty || (s.gearOrgNoticeDue === true && !!s.telemetry?.orgs.length)) ? line : null;
 }
+/**
+ * The line that names everything the in-game party gets (GET me/sharing: partyAllNoticeDue; absent from an older
+ * server, then the lines above apply). 'new': never chose. 'more': everybody else, who is told only what is new for
+ * them. `orgs`: gear starts for their orgs at the same time, so the line names it. No body cam here: never a default.
+ */
+export type EverythingLine = { kind: 'new' | 'more'; text: string; orgs: boolean };
+type Side = { party?: boolean };
+type DueSharing = Parameters<typeof noticeToOffer>[0] & { partyAllNoticeDue?: boolean; location?: Side; contracts?: Side; status?: Side; spending?: Side; gear?: Side };
+
+const listed = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
+const NEW_FOR_PARTY = [['location', 'location'], ['contracts', 'missions'], ['status', 'ship and health events'], ['spending', 'purchases']] as const;
+
+export function everythingLine(s: DueSharing): EverythingLine | null {
+  const orgs = s.gearOrgNoticeDue === true && !!s.telemetry?.orgs.length;
+  if (s.partyNoticeDue === true) {
+    const text = orgs
+      ? 'Your party can see your ship, location, missions and purchases; your party and orgs, your gear and injuries.'
+      : 'Your party can see your ship, location, missions, purchases, gear and injuries.';
+    return { kind: 'new', text, orgs };
+  }
+  const gear = s.gear?.party === false;
+  const words: string[] = NEW_FOR_PARTY.filter(([k]) => s[k]?.party === false).map(([, word]) => word);
+  if (gear && !orgs) words.push('gear', 'injuries');
+  const own = words.length ? `Your party can now also see your ${listed(words)}` : '';
+  const audience = gear ? 'your party and orgs' : 'your orgs';
+  if (!orgs) return own ? { kind: 'more', text: `${own}.`, orgs } : null;
+  const text = own ? `${own}; ${audience}, your gear and injuries.` : `${audience[0].toUpperCase()}${audience.slice(1)} can now see your gear and injuries.`;
+  return { kind: 'more', text, orgs };
+}
+
+/** What to put up: a kind of line from before, or the everything-line with its own text. */
+export type Offer = PartyLine | EverythingLine;
+export const offerText = (o: Offer): string => (typeof o === 'string' ? PARTY_LINE_TEXT[o] : o.text);
+/** The everything-line needs a party; without one, or from an older server, the rules of noticeToOffer. */
+export function offerFor(s: DueSharing, inParty: boolean): Offer | null {
+  return (inParty && s.partyAllNoticeDue === true ? everythingLine(s) : null) ?? noticeToOffer(s, inParty);
+}
+
 /** How long the line has to be on a visible window, in total, before it counts as seen. Closing it counts too. */
 export const PARTY_NOTICE_SEEN_MS = 5000;
 
@@ -51,6 +89,18 @@ export const PARTY_DECLINED_TEXT = 'Sharing with your party is off, and your org
 export const GEAR_DECLINE = { gear: { orgs: [] as string[], party: false } };
 export const GEAR_DECLINED_TEXT = 'Your party and orgs do not see your gear and injuries.';
 export const declineFor = (line: PartyLine) => (line === 'gear' ? { patch: GEAR_DECLINE, text: GEAR_DECLINED_TEXT } : { patch: PARTY_DECLINE, text: PARTY_DECLINED_TEXT });
+
+/**
+ * "Don't share", whichever line was up. `answer`: tell the server it was declined (POST party-notice
+ * {partyAll: true, decline: true}), before `patch` is saved (PUT me/sharing; null: nothing to save).
+ */
+export function declineSteps(o: Offer): { answer: boolean; patch: object | null; text: string } {
+  if (typeof o === 'string') return { answer: false, ...declineFor(o) };
+  // never chose: the whole party goes off, purchases too
+  if (o.kind === 'new') return { answer: true, patch: { ...PARTY_DECLINE, spending: { party: false } }, text: PARTY_DECLINED_TEXT };
+  // had a choice: the answer keeps the party as it was; gear the line named for the orgs has to stay off too
+  return { answer: true, patch: o.orgs ? { gear: { orgs: [] } } : null, text: o.orgs ? 'Nothing new is shared with your party or your orgs.' : 'Nothing new is shared with your party.' };
+}
 
 /** The overlay shows the party while in one, otherwise the org, unless the player picked one. */
 export function overlaySource(picked: 'org' | 'party' | null, inParty: boolean): 'org' | 'party' {

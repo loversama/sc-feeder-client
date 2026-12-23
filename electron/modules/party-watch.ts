@@ -8,13 +8,13 @@ import { isInGameParty, setInGameParty } from './party-state';
 import { sendPartySnapshot } from './party-snapshot';
 import { getAuthStatus } from './auth-manager';
 import { getServerLink } from './server-connection';
-import { getSharing, seePartyNotice, setSharing } from './sharing';
+import { answerPartyAll, getSharing, seePartyNotice, setSharing } from './sharing';
 import { createSettingsWindow, getMainWindow, getSettingsWindow } from './window-manager';
-import { isGameParty, noticeToOffer, declineFor, type PartyLine } from '../../shared/party-default';
+import { isGameParty, offerFor, declineSteps, type Offer } from '../../shared/party-default';
 
 const MODULE_NAME = 'PartyWatch';
 
-let due: PartyLine | null = null;
+let due: Offer | null = null;
 let started = false;
 let onChange: () => void = () => {};
 
@@ -26,7 +26,7 @@ function setParty(next: boolean): void {
   else offer(null);
 }
 
-function offer(line: PartyLine | null): void {
+function offer(line: Offer | null): void {
   due = line;
   const w = getMainWindow();
   if (w && !w.isDestroyed()) w.webContents.send('party-notice', line);
@@ -35,7 +35,7 @@ function offer(line: PartyLine | null): void {
 /** A server from before the notice has neither flag: nothing is shown and nothing changes. */
 async function offerNotice(): Promise<void> {
   const r = await getSharing();
-  const line = r.ok ? noticeToOffer(r.sharing, isInGameParty()) : null;
+  const line = r.ok ? offerFor(r.sharing, isInGameParty()) : null;
   if (line) offer(line);
 }
 
@@ -50,6 +50,19 @@ const fromMainWindow = (e: IpcMainInvokeEvent) => {
   const w = getMainWindow();
   return !!w && !w.isDestroyed() && e.sender.id === w.webContents.id;
 };
+
+/** An open Settings window reads the boxes again. */
+function sharingChanged(): void {
+  const w = getSettingsWindow();
+  if (w && !w.isDestroyed()) w.webContents.send('sharing:changed');
+}
+
+/** The window names the line it shows: the flags it came from have changed since. */
+function asOffer(x: unknown): Offer | null {
+  if (x === 'all' || x === 'gear' || x === 'old') return x;
+  const o = x as { kind?: unknown; orgs?: unknown; text?: unknown } | null;
+  return o && (o.kind === 'new' || o.kind === 'more') ? { kind: o.kind, orgs: o.orgs === true, text: String(o.text ?? '') } : null;
+}
 
 function openSharing(): void {
   const existing = getSettingsWindow();
@@ -81,16 +94,20 @@ export function initPartyWatch(changed: () => void): void {
   /** The line is on screen: from now the server's party default applies. Safe to repeat. */
   ipcMain.handle('party-notice:shown', async (e) => {
     if (!fromMainWindow(e) || !due) return false;
-    const r = await seePartyNotice(due !== 'old');
+    const r = typeof due === 'string' ? await seePartyNotice(due !== 'old') : await answerPartyAll(due.orgs ? { orgs: true } : {});
     if (!r.ok) logger.warn(MODULE_NAME, `The party line was shown but the server was not told (${r.reason})`);
+    else sharingChanged();
     return r.ok;
   });
   /** "Don't share": saved as the player's own choice. Answers true, or null when it was not saved. */
   // The window names the line it shows: it can still be up after the party it was offered for is gone.
   ipcMain.handle('party-notice:decline', async (e, line: unknown) => {
-    if (!fromMainWindow(e) || (line !== 'all' && line !== 'gear' && line !== 'old')) return null;
-    const r = await setSharing(declineFor(line).patch);
-    if (!r.ok) return null;
+    const shown = asOffer(line);
+    if (!fromMainWindow(e) || !shown) return null;
+    const { answer, patch } = declineSteps(shown);
+    const saved = (!answer || (await answerPartyAll({ decline: true })).ok) && (!patch || (await setSharing(patch)).ok);
+    sharingChanged();
+    if (!saved) return null;
     due = null;
     return true;
   });

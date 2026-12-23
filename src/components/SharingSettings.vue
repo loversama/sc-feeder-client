@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Settings > Sharing: everything the player shares, in one grid. Who down the side, what across the top. */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 /** A column to point out (e.g. 'location' when the map question sent the player here). */
 const props = defineProps<{ highlight?: string }>();
@@ -39,6 +39,10 @@ async function load() {
   if (r.ok && r.sharing?.telemetry) { sharing.value = r.sharing; problem.value = ''; } else problem.value = r.ok ? REASONS.unsupported : REASONS[r.reason] ?? REASONS.failed;
 }
 onMounted(load);
+// The line about party sharing was seen or answered in the main window: the boxes changed on the server.
+let stopListening: unknown;
+onMounted(() => (stopListening = api.onIpcMessage?.('sharing:changed', () => void load())));
+onUnmounted(() => typeof stopListening === 'function' && stopListening());
 // Bring the highlighted column into view once the grid is there.
 watch([() => props.highlight, sharing], async ([h]) => {
   if (!h) return;
