@@ -14,6 +14,7 @@ import { isPortrait, pageScale, type SizeClass } from './layout/grid';
 import { placeText } from './widgets/local-format';
 import { kitShows } from './widgets/gear-format';
 import { fitsRoom, footFit, footLayout, type FootRoom } from './layout/on-foot';
+import { pilotFit, pilotStep } from './layout/pilot';
 import CrewOpen from './parts/CrewOpen.vue';
 import WidgetGrid from './parts/WidgetGrid.vue';
 import StandbyPanel from './parts/StandbyPanel.vue';
@@ -63,7 +64,25 @@ watch(view, () => (t.opened.value = null));
 const footKit = computed(() => view.value === 'foot' && kitShows(t.kit.value));
 // Your own also stands without telemetry: the log is enough for the gear, and with the game closed it shows what you wore last.
 const footFromLog = computed(() => footKit.value && own.value && (state.value === 'off' || state.value === 'game-off' || t.wornAt.value !== null));
+// The Pilot page's step, kept so that it changes only a little past its border.
+let step = -1;
+const fitted = ref<ReadonlySet<string> | null>(null);
 const layout = computed(() => {
+  if (view.value === 'pilot') {
+    const local = t.hasLocal.value;
+    return (size: SizeClass, room: FootRoom) => {
+      const built = builtInLayout('pilot', size, local);
+      if (!fitsRoom(size, room) || room.w < 960) {
+        step = -1;
+        fitted.value = null;
+        return built;
+      }
+      step = pilotStep(room.h, step);
+      const made = pilotFit(room, step, new Set(built.map((i) => i.id)));
+      fitted.value = new Set(made.items.map((i) => i.id));
+      return made;
+    };
+  }
   if (view.value !== 'foot') return (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
   const gear = kitShows(t.kit.value);
   // your own panels keep their places, whatever they can read just now; of another player only what they share stands
