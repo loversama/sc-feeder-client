@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mapSharePromptIn } from '../../shared/map-share-prompt';
 import { BOTH_ONCE, covers, feedMayBeInFront, firstPlaces, openWindows, startWindows } from '../../shared/window-start';
 
 const both = { feed: true, main: true };
@@ -64,4 +65,12 @@ test('a feed with a saved place stays put; the buttons of both stay free whereve
       }
     }
   }
+});
+
+test('the map sharing question: in the feed, and in the big window only while the feed is closed', () => {
+  assert.equal(mapSharePromptIn('feed', true, true), true);
+  assert.equal(mapSharePromptIn('big', true, true), false);
+  assert.equal(mapSharePromptIn('big', true, false), true);
+  assert.equal(mapSharePromptIn('big', false, false), false, 'answered: gone in both');
+  assert.equal(mapSharePromptIn('feed', false, true), false);
 });

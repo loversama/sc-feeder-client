@@ -46,7 +46,8 @@ export type ServerLinkOptions = {
   prepareAuth: (forceRefresh: boolean) => Promise<PreparedAuth>;
   /** Server issued a guest token (connected without a token). */
   onGuestToken?: (token: string) => void;
-  query?: () => Record<string, string>;
+  /** Sent with every handshake beside the token. In `auth`, so it is not part of the address. */
+  identity?: () => Record<string, string>;
   log?: (level: 'info' | 'warn' | 'error' | 'debug', msg: string) => void;
   reconnectDelays?: number[];
   /** Random extra delay added once the fixed delays are used up (avoids herds after a server restart). */
@@ -149,7 +150,7 @@ export class ServerLink extends EventEmitter {
   constructor(opts: ServerLinkOptions) {
     super();
     this.#o = {
-      query: () => ({}),
+      identity: () => ({}),
       log: () => {},
       reconnectDelays: [3000, 5000, 10000, 15000],
       reconnectJitterMs: 15000,
@@ -268,8 +269,7 @@ export class ServerLink extends EventEmitter {
       reconnection: false,
       timeout: this.#o.connectTimeoutMs,
       transports: ['websocket'],
-      auth: auth.token ? { token: auth.token } : {},
-      query: this.#o.query(),
+      auth: { ...this.#o.identity(), ...(auth.token ? { token: auth.token } : {}) },
       forceNew: true,
     });
     this.#socket = s;
