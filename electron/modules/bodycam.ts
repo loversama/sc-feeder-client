@@ -138,6 +138,13 @@ export type BodycamDeps = {
   isOnline: () => boolean;
   /** desktopCapturer.getSources - must be called with window types only (the sharer passes that). */
   getWindowSources: (opts: { types: ['window']; thumbnailSize: { width: number; height: number }; fetchWindowIcons: false }) => Promise<CamSource[]>;
+  /**
+   * Windows: the window list carries no pictures (capture-gate.ts), so the picture of the verified window comes from
+   * here. Absent: the list's thumbnail is the picture. Null = none right now.
+   */
+  still?: (sourceId: string) => Promise<CamImage | null>;
+  /** Stop whatever `still` keeps open (sharing stopped, game closed). */
+  releaseStill?: () => void;
   /** Upload; resolves the server ack (undefined = no ack / not sent). */
   upload: (frame: Buffer, capturedAt: string) => Promise<{ ok?: boolean; error?: string; retryInMs?: number } | undefined>;
   onStatus?: (s: BodycamStatus) => void;
@@ -155,6 +162,7 @@ export class BodycamSharer {
   #backoffUntil = 0;
   #resynced = false;
   #paused = false;
+  #stops = 0;
   status: BodycamStatus = { state: 'off', lastSentAt: null, framesSent: 0, lastBytes: null };
 
   constructor(deps: BodycamDeps) {
@@ -180,8 +188,10 @@ export class BodycamSharer {
 
   stop(): void {
     this.#running = false;
+    this.#stops++;
     if (this.#timer != null) (this.#d.clearTimer ?? clearTimeout)(this.#timer as any);
     this.#timer = null;
+    this.#d.releaseStill?.();
     this.#set({ state: 'off' });
   }
 
@@ -219,6 +229,7 @@ export class BodycamSharer {
       } else if (this.#d.unavailable?.()) {
         this.#set({ state: 'unavailable', detail: this.#d.unavailable() ?? undefined });
       } else if (!this.#d.isGameRunning()) {
+        this.#d.releaseStill?.();
         this.#set({ state: 'game-not-running', detail: this.#d.gameDetail?.() });
       } else if (!this.#d.isOnline()) {
         this.#set({ state: 'offline' }); // drop: no backlog
@@ -230,7 +241,8 @@ export class BodycamSharer {
         const sources = await this.#d.getWindowSources({ types: ['window'], thumbnailSize: { ...BODYCAM_THUMB }, fetchWindowIcons: false });
         const matcher = makeTitleMatcher(s.titlePattern);
         const candidates = matchingWindows(sources, matcher);
-        const win = selectGameWindow(sources, matcher);
+        // without pictures in the list there is nothing to see whether a window is minimised: Windows leaves those out
+        const win = this.#d.still ? (candidates.length === 1 ? candidates[0] : null) : selectGameWindow(sources, matcher);
         const hwnd = win ? hwndFromSourceId(win.id) : null;
         if (candidates.length > 1) {
           this.#set({ state: 'window-not-found', detail: 'more than one window is titled like the game; capturing nothing' });
@@ -243,11 +255,17 @@ export class BodycamSharer {
         } else if ((await this.#safeIsGameWindow(hwnd)) !== true) {
           const unknown = this.#lastVerdict === 'unknown';
           this.#set({ state: 'window-not-found', detail: unknown ? VERIFY_FAILED_MESSAGE : 'the window is not owned by StarCitizen.exe; capturing nothing' });
-        } else if (isBlankBitmap(win.thumbnail.toBitmap())) {
-          this.#set({ state: 'blank-frame' });
         } else {
-          const jpg = encodeFrame(win.thumbnail);
-          if (!jpg) {
+          const stops = this.#stops;
+          const picture = this.#d.still ? await this.#d.still(win.id) : win.thumbnail;
+          // switched off while the picture was being taken
+          if (stops !== this.#stops) return this.status;
+          const jpg = picture && !picture.isEmpty() && !isBlankBitmap(picture.toBitmap()) ? encodeFrame(picture) : null;
+          if (!picture || picture.isEmpty()) {
+            this.#set({ state: 'window-not-found', detail: 'the Star Citizen window cannot be captured right now' });
+          } else if (isBlankBitmap(picture.toBitmap())) {
+            this.#set({ state: 'blank-frame' });
+          } else if (!jpg) {
             this.#set({ state: 'error', detail: 'frame too large' });
           } else {
             const ack = await this.#d.upload(jpg, new Date(now).toISOString());

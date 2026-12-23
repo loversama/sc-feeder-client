@@ -12,7 +12,8 @@ import { getServerLink } from './server-connection';
 import { getSettingsWindow, createSettingsWindow } from './window-manager';
 import { setBodycamTrayState } from './tray-manager';
 import { makeProcessChecker, checkGameWindowForPlatform, hwndFromSourceId, linuxWindowCheckBlocker } from './bodycam-window';
-import { CaptureGate } from './capture-gate';
+import { CaptureGate, listsWithoutPictures } from './capture-gate';
+import { HeldCapture } from './held-capture';
 import { BodycamSync, takesAway, type SyncAck } from './bodycam-sync';
 import { LiveSharer, type LiveParams, type LiveStatus } from './bodycam-live';
 import { getAuthStatus, getPersistedClientId } from './auth-manager';
@@ -22,6 +23,7 @@ import {
   BodycamSharer,
   BODYCAM_DEFAULT_INTERVAL_S,
   BODYCAM_DEFAULT_TITLE_PATTERN,
+  BODYCAM_THUMB,
   clampInterval,
   VERIFY_FAILED_MESSAGE,
   isBlankBitmap,
@@ -96,7 +98,8 @@ const gate = new CaptureGate<{ types: ['window']; thumbnailSize: { width: number
 });
 
 // ---- live capture adapter -------------------------------------------------------------------
-// Primary: ONE window captured through getUserMedia(chromeMediaSourceId) in a hidden, sandboxed
+// Windows: ONE kept stream for pictures and live view (held-capture.ts says why); never window pictures from the list.
+// Elsewhere: ONE window captured through getUserMedia(chromeMediaSourceId) in a hidden, sandboxed
 // window (efficient, touches only that window). Fallback: ~1 fps thumbnails of that exact source id.
 let capWin: BrowserWindow | null = null;
 let capMode: 'media' | 'thumb' | null = null;
@@ -107,7 +110,7 @@ let lastThumbAt = 0;
 async function findGameWindow(): Promise<{ sourceId: string } | null> {
   const sources = await gate.sources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false });
   const matches = matchingWindows(sources, makeTitleMatcher(getBodycamSettings().titlePattern));
-  if (matches.length !== 1 || matches[0].thumbnail.isEmpty()) return null;
+  if (matches.length !== 1 || (!listsWithoutPictures(process.platform) && matches[0].thumbnail.isEmpty())) return null;
   const hwnd = hwndFromSourceId(matches[0].id);
   if (!hwnd || (await isGameWindow(hwnd)) !== 'yes') return null;
   return { sourceId: matches[0].id };
@@ -124,23 +127,41 @@ function withTimeout<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
 async function windowAlive(sourceId: string): Promise<boolean> {
   const sources = await gate.sources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false });
   const s = sources.find((x) => x.id === sourceId);
-  return !!s && !s.thumbnail.isEmpty();
+  // Windows: no pictures in the list, and minimised windows are not in it at all
+  return !!s && (listsWithoutPictures(process.platform) || !s.thumbnail.isEmpty());
+}
+
+function destroyCaptureWindow(): void {
+  if (capWin && !capWin.isDestroyed()) capWin.destroy(); // destroying the window ends the media stream
+  capWin = null;
 }
 
 function closeCapture(): void {
   capMode = null;
   capSourceId = null;
-  if (capWin && !capWin.isDestroyed()) capWin.destroy(); // destroying the window ends the media stream
-  capWin = null;
+  // Windows: the live view ending does not end the stream, the next picture or viewer uses it (opening one costs memory)
+  if (!listsWithoutPictures(process.platform)) destroyCaptureWindow();
 }
 
-async function openCapture(sourceId: string, size: { width: number; height: number }, fps: number): Promise<void> {
+/** Windows: the one kept stream. A slow start counts as a failure and costs memory too, so it gets more time. */
+const KEPT_OPEN_TIMEOUT_MS = 10_000;
+/** Five a second is enough for the live view and costs the game next to nothing. */
+const KEPT_FPS = 5;
+const kept = new HeldCapture({
+  open: (sourceId) => openStream(sourceId, { width: BODYCAM_THUMB.width, height: BODYCAM_THUMB.height }, KEPT_FPS, KEPT_OPEN_TIMEOUT_MS),
+  close: destroyCaptureWindow,
+});
+let keptFailures = 0;
+/** A stream that stopped answering this often in a row is opened anew. */
+const KEPT_MAX_FAILURES = 3;
+
+/** The hidden window with the stream of ONE window, which must be the verified game window. Throws when it cannot. */
+async function openStream(sourceId: string, size: { width: number; height: number }, fps: number, timeoutMs: number): Promise<void> {
   if (!/^window:\d+:\d+$/.test(sourceId)) throw new Error('bad source id');
   // Verify the window is the game IMMEDIATELY before capturing it (no cache).
   const hwnd = hwndFromSourceId(sourceId);
   if (!hwnd || (await isGameWindow(hwnd, { fresh: true })) !== 'yes') throw new Error('window is not the verified game window');
-  closeCapture();
-  capSourceId = sourceId;
+  destroyCaptureWindow();
   try {
     // Packaged app: the page lives in <app>/dist (inside app.asar), listed in REQUIRED_APP_FILES. A file: page is a secure context.
     const page = path.join(app.getAppPath(), 'dist', 'bodycam-live.html');
@@ -155,29 +176,85 @@ async function openCapture(sourceId: string, size: { width: number; height: numb
       window.__bc = { stream, v, c, ctx: c.getContext('2d'), ended: false };
       // The window closed / capture was revoked: never keep sending the last (frozen) frame.
       stream.getVideoTracks().forEach((t) => t.addEventListener('ended', () => { window.__bc.ended = true; }));
-    })()`), CAPTURE_JS_TIMEOUT_MS, 'capture start');
+    })()`), timeoutMs, 'capture start');
+  } catch (err) {
+    destroyCaptureWindow();
+    throw err;
+  }
+}
+
+/**
+ * One JPEG of the open stream; null = none yet. `bars`: exactly `size` with black bars (live view), otherwise the
+ * game's own shape within `size`. Throws 'capture ended' when the window closed.
+ */
+async function drawFrame(quality: number, size: { width: number; height: number }, bars: boolean): Promise<Buffer | null> {
+  if (!capWin || capWin.isDestroyed()) return null;
+  const url: string | null = await withTimeout(capWin.webContents.executeJavaScript(
+    `(() => { const b = window.__bc; if (!b) return null; if (b.ended) return 'ended'; const vw = b.v.videoWidth, vh = b.v.videoHeight; if (!vw || !vh) return null;
+      // keep the game's aspect ratio: black bars instead of stretching
+      const k = Math.min(${size.width} / vw, ${size.height} / vh), dw = Math.round(vw * k), dh = Math.round(vh * k);
+      const cw = ${bars ? size.width : 'dw'}, ch = ${bars ? size.height : 'dh'};
+      if (b.c.width !== cw || b.c.height !== ch) { b.c.width = cw; b.c.height = ch; }
+      b.ctx.fillStyle = '#000'; b.ctx.fillRect(0, 0, cw, ch);
+      b.ctx.drawImage(b.v, Math.round((cw - dw) / 2), Math.round((ch - dh) / 2), dw, dh);
+      return b.c.toDataURL('image/jpeg', ${(quality / 100).toFixed(2)}); })()`,
+  ), CAPTURE_JS_TIMEOUT_MS, 'capture frame');
+  if (url === 'ended') throw new Error('capture ended (the game window closed)');
+  if (!url || !url.startsWith('data:image/jpeg;base64,')) return null;
+  return Buffer.from(url.slice('data:image/jpeg;base64,'.length), 'base64');
+}
+
+/** drawFrame on the kept stream; an ended or repeatedly silent stream is let go. */
+async function keptFrame(quality: number, size: { width: number; height: number }, bars: boolean): Promise<Buffer | null> {
+  try {
+    if (!capWin || capWin.isDestroyed() || capWin.webContents.isCrashed()) {
+      kept.drop();
+      return null;
+    }
+    const jpeg = await drawFrame(quality, size, bars);
+    keptFailures = 0;
+    if (jpeg) kept.worked();
+    return jpeg;
+  } catch (err) {
+    if (/capture ended/.test((err as Error).message) || ++keptFailures >= KEPT_MAX_FAILURES) {
+      keptFailures = 0;
+      kept.drop();
+    }
+    throw err;
+  }
+}
+
+/** The picture for the screenshots on Windows. */
+async function stillPicture(sourceId: string): Promise<ReturnType<typeof nativeImage.createFromBuffer> | null> {
+  await kept.ensure(sourceId);
+  const jpeg = await keptFrame(92, BODYCAM_THUMB, false);
+  return jpeg ? nativeImage.createFromBuffer(jpeg) : null;
+}
+
+async function openCapture(sourceId: string, size: { width: number; height: number }, fps: number): Promise<void> {
+  if (listsWithoutPictures(process.platform)) {
+    // the window was verified by findGameWindow just now, and again before the stream was first opened
+    await kept.ensure(sourceId);
+    capSourceId = sourceId;
+    capMode = 'media';
+    return;
+  }
+  closeCapture();
+  capSourceId = sourceId;
+  try {
+    await openStream(sourceId, size, fps, CAPTURE_JS_TIMEOUT_MS);
     capMode = 'media';
   } catch (err) {
+    if (/not the verified game window|bad source id/.test((err as Error).message)) throw err;
     logger.warn(MODULE_NAME, `Live getUserMedia capture unavailable (${(err as Error).message}); falling back to ~1 fps thumbnails`);
-    if (capWin && !capWin.isDestroyed()) capWin.destroy();
-    capWin = null;
     capMode = 'thumb';
   }
 }
 
 async function grabFrame(quality: number, size: { width: number; height: number }): Promise<{ jpeg: Buffer; blank: boolean } | null> {
-  if (capMode === 'media' && capWin && !capWin.isDestroyed()) {
-    const url: string | null = await withTimeout(capWin.webContents.executeJavaScript(
-      `(() => { const b = window.__bc; if (!b) return null; if (b.ended) return 'ended'; const vw = b.v.videoWidth, vh = b.v.videoHeight; if (!vw || !vh) return null;
-        // letterbox: keep the game's aspect ratio, black bars instead of stretching
-        const k = Math.min(b.c.width / vw, b.c.height / vh), dw = Math.round(vw * k), dh = Math.round(vh * k);
-        b.ctx.fillStyle = '#000'; b.ctx.fillRect(0, 0, b.c.width, b.c.height);
-        b.ctx.drawImage(b.v, Math.round((b.c.width - dw) / 2), Math.round((b.c.height - dh) / 2), dw, dh);
-        return b.c.toDataURL('image/jpeg', ${(quality / 100).toFixed(2)}); })()`,
-    ), CAPTURE_JS_TIMEOUT_MS, 'capture frame');
-    if (url === 'ended') throw new Error('capture ended (the game window closed)');
-    if (!url || !url.startsWith('data:image/jpeg;base64,')) return null;
-    const jpeg = Buffer.from(url.slice('data:image/jpeg;base64,'.length), 'base64');
+  if (capMode === 'media') {
+    const jpeg = listsWithoutPictures(process.platform) ? await keptFrame(quality, size, true) : await drawFrame(quality, size, true);
+    if (!jpeg) return null;
     const img = nativeImage.createFromBuffer(jpeg);
     return { jpeg, blank: img.isEmpty() || isBlankBitmap(img.toBitmap()) };
   }
@@ -207,7 +284,7 @@ async function diagnose(): Promise<{ steps: DetectStep[]; summary: string }> {
       const matches = matchingWindows(sources, makeTitleMatcher(getBodycamSettings().titlePattern));
       steps.push({ step: 'window title', ok: true, found: matches.length === 1, detail: matches.length === 0 ? 'no window is titled exactly "Star Citizen"' : matches.length === 1 ? 'exactly one window titled "Star Citizen"' : `${matches.length} windows are titled like the game (capturing nothing)` });
       if (matches.length === 1) {
-        steps.push({ step: 'window thumbnail', ok: true, found: !matches[0].thumbnail.isEmpty(), detail: matches[0].thumbnail.isEmpty() ? 'the window has no thumbnail (minimised?)' : 'window has a thumbnail' });
+        if (!listsWithoutPictures(process.platform)) steps.push({ step: 'window thumbnail', ok: true, found: !matches[0].thumbnail.isEmpty(), detail: matches[0].thumbnail.isEmpty() ? 'the window has no thumbnail (minimised?)' : 'window has a thumbnail' });
         const hwnd = hwndFromSourceId(matches[0].id);
         if (!hwnd) steps.push({ step: 'window handle', ok: false, found: false, detail: 'could not read the window handle from the capture source id' });
         else {
@@ -403,6 +480,7 @@ export function initBodycam(): void {
     isOnline,
     // Window sources only (never 'screen'), small thumbnails, through the gate.
     getWindowSources: (opts) => gate.sources(opts),
+    ...(listsWithoutPictures(process.platform) ? { still: stillPicture, releaseStill: () => kept.release() } : {}),
     // asked again here: something may have been switched off while the picture was taken
     upload: async (frame, capturedAt) => (held() || !audience(getBodycamSettings()) || !getBodycamSettings().enabled ? undefined : emitAck('submit_bodycam', { clientId: getPersistedClientId(), frame, capturedAt })),
     onStatus: (st) => {
@@ -489,7 +567,10 @@ export function registerBodycamIpc(): void {
     const turnedOn = next.enabled && audience(next) && !(before.enabled && audience(before));
     // The server turns the party on only for the player's own click.
     const partyOn = next.enabled && ((patch?.party === true && !before.party) || (patch?.partyLive === true && !before.partyLive));
-    if (turnedOn) gate.rearm();
+    if (turnedOn) {
+      gate.rearm();
+      kept.reset();
+    }
     if (turnedOn || partyOn) explicitUntil = Date.now() + EXPLICIT_MS;
     // first the hold, then the run state: nothing is captured for the old audience in between
     const told = serverSync().changed(takesAway(before, next));
