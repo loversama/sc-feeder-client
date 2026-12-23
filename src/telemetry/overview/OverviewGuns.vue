@@ -37,7 +37,8 @@ const shown = computed(() => guns.value.slice(0, room.value));
 <template>
   <div ref="box" class="guns" data-test="ov-guns">
     <template v-if="shown.length && names">
-      <ul :style="{ gridTemplateColumns: `repeat(${columns ?? 1}, minmax(0, 1fr))` }">
+      <!-- two to a line stand in the card's own two columns -->
+      <ul :class="{ two: columns === 2 }" :style="{ gridTemplateColumns: columns === 2 ? 'var(--cols, minmax(0, 1fr) minmax(0, 1fr))' : 'minmax(0, 1fr)' }">
         <li v-for="(g, i) in shown" :key="`${i}:${g.cls}`" :title="itemName(g.cls, names)">
           <span class="pic"><GunShot v-if="!bare.has(g.cls)" :cls="g.cls" @none="without(g.cls)" /><svg v-else viewBox="0 0 72 26" aria-hidden="true"><path d="M4 9h44v-2h16v5H48l-2 3H32l-3 7h-6l2-7H16l-6 5H4z" /></svg></span>
           <b><span>{{ parts(g.cls).name }}</span><i v-if="parts(g.cls).kind">{{ parts(g.cls).kind }}</i></b>
@@ -55,6 +56,13 @@ ul { display: grid; gap: 0 14px; margin: 0; padding: 0; list-style: none; }
 li { display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; }
 /* as wide with a picture as without one, so the names stand in one line */
 .pic { flex: none; width: 72px; height: 26px; }
+.two .pic { width: 52px; }
+/* a narrow card still says the whole name: "In hand" goes under it, inside the same line of the list */
+@container (max-width: 440px) {
+  .two li:has(em:not(.plus)) { display: grid; grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: 16px 11px; align-content: center; column-gap: 8px; }
+  .two li:has(em:not(.plus)) .pic { grid-row: 1 / 3; }
+  .two li:has(em:not(.plus)) em { line-height: 11px; }
+}
 .pic svg { width: 100%; height: 100%; fill: none; stroke: var(--tl-faint); stroke-width: 1.5; }
 /* one line high: a kind that does not fit beside the name wraps out of sight as a whole */
 b { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 0.28em; height: 16px; overflow: hidden; font-size: 12.5px; line-height: 16px; font-weight: 600; color: var(--tl-strong); white-space: nowrap; }

@@ -6,6 +6,8 @@
  * Party: `subscribe_party_board` says who is there and the basics. Members who share live telemetry with the party are
  * on its board as well (`full`, asked for by the page): their row then shows everything. Whoever leaves the board falls
  * back to the basics, whoever leaves the list is gone.
+ * Contracts: live snapshots carry none. An org says who shares one in `telemetryBoardContracts`; a party's own
+ * board rows carry them.
  */
 import { buildRow, type BoardEvent, type Live, type Row } from '../../../../shared/telemetry/live-model';
 import { shipKeysOf, type ShipKeys } from './board-ships';
@@ -48,6 +50,11 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
   let keys: ShipKeys = {};
   /** The ship each person on foot got out of, as the newest answer says. */
   let lastShips: Record<string, unknown> = {};
+  /** Who shares which contract with this board: kept apart from the rows, which every snapshot replaces. */
+  let contracts: Record<string, Contract> = {};
+  /** An org's server sends them by message: what the board's rows say no longer counts. An older server never does. */
+  let told = false;
+  const contractsOf = (rows: BoardRow[] = []) => Object.fromEntries(rows.flatMap((p) => (p.contract ? [[p.userId, p.contract] as const] : [])));
   const shipsOf = (rows: BoardRow[] = []) => Object.fromEntries(rows.flatMap((p) => (p.lastShip ? [[p.userId, p.lastShip] as const] : [])));
   let selfId: string | null = null;
   /** The last answer per person: the same object again while nothing about them changed, so nothing is drawn twice. */
@@ -66,8 +73,11 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
       keys = {};
       players = new Map();
       lastShips = {};
+      contracts = {};
+      told = false;
       return;
     }
+    if (!told) contracts = contractsOf(r.board.players);
     players = entries(r.board);
     listed = new Set(players.keys());
     keys = shipKeysOf(r.board.players ?? []);
@@ -93,6 +103,13 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
     lastShips = u.lastShips ?? {};
     listed = new Set(Object.keys(u.ships));
     for (const id of players.keys()) if (!listed.has(id)) players.delete(id);
+    if (!told) for (const id of Object.keys(contracts)) if (!listed.has(id)) delete contracts[id];
+  };
+  /** Always the whole set of this board. `unknown`: the server could not look, so none is shown until it can. */
+  const onContracts = (m: any) => {
+    if (!mine(m) || !(m.unknown || m.contracts)) return;
+    told = true;
+    contracts = m.unknown ? {} : m.contracts;
   };
   const onRoster = (r: Roster) => {
     if (status === 'live') roster = r;
@@ -103,6 +120,8 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
     players = new Map();
     events = [];
     lastShips = {};
+    contracts = {};
+    told = false;
   };
   const onParty = (p: unknown) => {
     if (p !== null) return;
@@ -110,6 +129,12 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
     ask(); // they may be in another one
   };
   const onDisconnect = () => (downSince ??= now());
+
+  /** Connected again, maybe to an older server: its board counts until a message says otherwise. */
+  const onConnect = () => {
+    told = false;
+    ask();
+  };
 
   function ask() {
     asked = now();
@@ -134,20 +159,27 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
     return new Map((board.players ?? []).map((p) => [p.userId, { live: p, seen: now() - age(p) }]));
   };
 
-  const on: Array<[string, any]> = [['connect', ask], ['disconnect', onDisconnect]];
-  if (source.kind === 'org') on.push(['telemetryBoard', onBoard], ['telemetryBoardUpdate', onUpdate], ['telemetryBoardShips', onShips]);
+  const on: Array<[string, any]> = [['connect', onConnect], ['disconnect', onDisconnect]];
+  if (source.kind === 'org') on.push(['telemetryBoard', onBoard], ['telemetryBoardUpdate', onUpdate], ['telemetryBoardShips', onShips], ['telemetryBoardContracts', onContracts]);
   else on.push(['overlay_roster', onRoster], ['overlay_party', onParty], ['overlay_party_available', ask]);
   for (const [ev, fn] of on) socket.on(ev, fn);
   ask();
+
+  /** What this person shares of their contract with this board. */
+  function contractOf(id: string): Contract | undefined {
+    if (source.kind === 'org') return listed.has(id) ? contracts[id] : undefined;
+    if (!roster?.members.some((m) => m.userId === id)) return undefined;
+    // Said only with the board: not kept once that stops coming.
+    const e = players.get(id);
+    return told || (e && now() - e.seen <= LOST_MS) ? contracts[id] : undefined;
+  }
 
   /** `aboard`: the ship keys of everybody listed now. */
   function extraOf(id: string): Extra {
     const lastShip = lastShips[id] as { shipKey?: unknown } | undefined;
     const gear = players.get(id)?.live.gear;
     const live = !!lastShip?.shipKey && Object.entries(keys).some(([other, key]) => other !== id && key === lastShip.shipKey);
-    // Only this board's own word, and only a fresh one: no other board's, and none from a row that stopped coming.
-    const e = players.get(id);
-    const contract = e && now() - e.seen <= LOST_MS && (source.kind === 'org' || roster?.members.some((m) => m.userId === id)) ? e.live.contract : undefined;
+    const contract = contractOf(id);
     return { ...(lastShip ? { lastShip, live } : {}), ...(gear ? { gear } : {}), ...(contract ? { contract } : {}) };
   }
 
@@ -168,12 +200,13 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
     has: (id: string): boolean => source.kind === 'org' && status === 'live' && listed.has(id) && players.has(id),
     /** What happened to one person, the newest first. */
     events: (id: string): BoardEvent[] => events.filter((e) => e.userId === id),
-    contract: (id: string): Contract | null => (source.kind === 'org' || roster?.members.some((m) => m.userId === id) ? (players.get(id)?.live.contract ?? null) : null),
+    contract: (id: string): Contract | null => contractOf(id) ?? null,
     /** The party's board, as asked for by the page. null: there is none, only the basics. */
     full(board: PartyBoard | null) {
       if (source.kind !== 'party' || (board && status !== 'live')) return;
       players = board ? entries(board) : new Map();
       lastShips = shipsOf(board?.players);
+      if (!told) contracts = contractsOf(board?.players);
       events = board?.timeline ?? [];
     },
     /** Where the party's members are, for those who share it. */

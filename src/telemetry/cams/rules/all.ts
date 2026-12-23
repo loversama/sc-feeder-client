@@ -19,6 +19,15 @@ const first = <T, R>(list: T[], get: (x: T) => R | null | undefined): R | null =
 
 export function allFeeds(feeds: Feed[]): Feed {
   if (feeds.length === 1) return feeds[0];
+  /** A person's card comes from one org's board; the contract they share may be another's. */
+  const joined = new WeakMap<Mate, Mate>();
+  const withContract = (m: Mate): Mate => {
+    const contract = m.extra?.contract ? null : first(feeds, (f) => f.contract(m.row.id));
+    if (!contract) return m;
+    let j = joined.get(m);
+    if (j?.extra?.contract !== contract) joined.set(m, (j = { ...m, extra: { ...m.extra, contract } }));
+    return j;
+  };
   return {
     has: (id) => feeds.some((f) => f.has(id)),
     events: (id) => first(feeds, (f) => (f.events(id).length ? f.events(id) : null)) ?? [],
@@ -37,7 +46,7 @@ export function allFeeds(feeds: Feed[]): Feed {
         for (const m of v.mates) if (!mates.has(m.row.id) || mates.get(m.row.id)!.person.state === 'lost') mates.set(m.row.id, m);
       }
       const is = (s: FeedStatus) => views.some((v) => v.status === s);
-      return { status: is('live') ? 'live' : is('connecting') ? 'connecting' : 'denied', mates: [...mates.values()], keys };
+      return { status: is('live') ? 'live' : is('connecting') ? 'connecting' : 'denied', mates: [...mates.values()].map(withContract), keys };
     },
     stop: () => feeds.forEach((f) => f.stop()),
   };

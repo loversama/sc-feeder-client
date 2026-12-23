@@ -197,6 +197,8 @@ app.whenReady().then(async () => {
       // the fullest case: a camera, three guns and the last ship, all there
       const full = of('Test_Cam_Guns_Ship');
       if (full.querySelectorAll('.guns li').length !== 3) cut.push('camera, guns, last ship: ' + full.querySelectorAll('.guns li').length + ' of 3 guns');
+      // the kind of a gun wraps out of sight when it does not fit: here both words do, beside "In hand"
+      for (const b of full.querySelectorAll('.guns b')) if (b.querySelector('i') && b.querySelector('i').getBoundingClientRect().top > b.getBoundingClientRect().top + 8) cut.push('gun name shortened: ' + b.textContent.trim());
       // a shared contract has its line, on a person and on a ship, and nobody else has one
       const jobs = cards.filter((c) => c.querySelector('.job')).map((c) => c.querySelector('header h3').textContent.trim()).sort();
       if (jobs.join() !== 'Cutlass Black,Test_Contract') cut.push('contract on: ' + jobs.join());
