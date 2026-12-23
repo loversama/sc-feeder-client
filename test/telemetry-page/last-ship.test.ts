@@ -1,4 +1,5 @@
 /** The ship you left: remembered, and forgotten when it should be. Made-up ship, player and server names. */
+import { lastSpeed } from '../../src/telemetry/widgets/flight-format';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -78,4 +79,11 @@ test('destroyed: said for five minutes, then gone; other ships of the kind do no
   assert.equal(b.view(T + 9000)?.destroyedAt, null);
   b.noteLog(destroyed(T + 8000, '600000000003', '100000000001'));
   assert.equal(b.view(T + 9000)?.destroyedAt, T + 8000);
+});
+
+test('a friend flying your last ship: no 0 m/s in NAV mode, where it is most likely a jump', () => {
+  assert.equal(lastSpeed({ landed: false, speed: 0, mode: 'navigation' }), '');
+  assert.equal(lastSpeed({ landed: false, speed: 0, mode: 'scm' }), '0 m/s');
+  assert.equal(lastSpeed({ landed: false, speed: 412.4, mode: 'navigation' }), '412 m/s');
+  assert.equal(lastSpeed({ landed: true, speed: 0, mode: 'scm' }), '');
 });

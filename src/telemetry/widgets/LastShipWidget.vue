@@ -13,6 +13,7 @@ import { shortAge } from '../../../shared/telemetry/last-ship';
 import { stepSituation, type SituationState } from '../../../shared/telemetry/situation';
 import { lampRows, warningWords } from '../../../shared/telemetry/systems';
 import { useTelemetry } from '../useTelemetry';
+import { lastSpeed } from './flight-format';
 
 const { local, own, now, looking, openPerson, lastShipLive, theirLastShip, watchLastShip } = useTelemetry();
 // yours from this PC, another player's from their board: the same panel
@@ -45,7 +46,7 @@ const age = computed(() => shortAge((gone.value ? last.value?.destroyedAt : last
 const isLive = computed(() => !!live.value || !!theirs.value?.live);
 const tag = computed(() => (gone.value ? 'Lost' : isLive.value ? 'Live' : own.value ? 'As you left it' : 'As they left it'));
 const stood = computed(() => (ship.value?.flight ? (ship.value.landed ? 'Landed' : 'In flight') : ''));
-const speed = computed(() => (live.value && !live.value.ship.landed && live.value.ship.speed !== null ? `${Math.round(live.value.ship.speed)} m/s` : ''));
+const speed = computed(() => (live.value ? lastSpeed(live.value.ship) : ''));
 // "shields down" needs a memory (a shield that was up), as on the ship panel
 const situation = shallowRef<SituationState | null>(null);
 watch(() => live.value?.ship, (s) => (situation.value = s ? stepSituation(situation.value, { at: performance.now(), ship: s, trip: null }) : null), { immediate: true });
