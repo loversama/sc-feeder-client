@@ -22,6 +22,7 @@ const SIZES = [[1280, 842], [1915, 588], [1366, 768], [1078, 645]];
 const LOOK = `[...document.querySelectorAll('.tl-panel')].filter((p) => /^(Flight|Fuel)$/.test(p.getAttribute('aria-label'))).map((p) => {
   const shown = (e) => e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   return {
+    name: p.getAttribute('aria-label'),
     items: [...p.querySelectorAll('[data-cell], [data-tank], .g, .modes > *, .dest, .ends, .sub')].filter(shown).map((e) => ({
       key: e.dataset.cell || e.dataset.tank || e.className.split(' ')[0],
       name: (e.querySelector('.tl-k, span')?.textContent || '').trim(),
@@ -43,13 +44,19 @@ app.whenReady().then(async () => {
       await sleep(300);
       const panels = await win.webContents.executeJavaScript(LOOK);
       const items = panels.flatMap((p) => p.items);
+      // where the page has no room for the Fuel panel, both tanks stand in the header
+      if (!panels.some((p) => p.name === 'Fuel')) {
+        const header = await win.webContents.executeJavaScript(`[...document.querySelectorAll('.bar .cell')].filter((c) => c.getBoundingClientRect().top < document.querySelector('.bar').getBoundingClientRect().bottom - 4).map((c) => c.firstElementChild.textContent.trim())`);
+        if (header.includes('Hydrogen')) items.push({ key: 'h2', name: 'Hydrogen fuel' });
+        if (header.includes('Quantum')) items.push({ key: 'qt', name: 'Quantum fuel' });
+      }
       const missing = want.filter((r) => {
         const [key, ...name] = r.split(' ');
         return !items.some((i) => i.key === key && (!name.length || i.name === name.join(' ')));
       });
       const cut = items.filter((i) => i.cut).map((i) => i.key);
       const uneven = panels.flatMap((p) => p.rows).filter((cells) => cells.some((c) => cells.some((o) => o.top === c.top && o.icon !== c.icon)));
-      const ok = panels.length === 2 && !missing.length && !cut.length && !uneven.length;
+      const ok = !missing.length && !cut.length && !uneven.length;
       console.log(`${ok ? 'ok' : 'not ok'} - ${scene} ${w}x${h}: every reading of 0.3.33 is there${ok ? '' : ` ${JSON.stringify({ panels: panels.length, missing, cut, uneven })}`}`);
       if (!ok) failures++;
     }

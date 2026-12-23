@@ -99,15 +99,18 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
   .vw { display: flex; align-items: center; gap: 14px; }
   .c { flex: 1 1 0; }
   .c.water { order: 3; } .c.food { order: 4; }
-  .c.heart { order: 5; flex: 1.5 1 0; grid-template-columns: 78px minmax(60px, 1fr); align-items: center; column-gap: 8px; }
+  .c.heart { order: 5; flex: 1.9 1 0; grid-template-columns: 112px minmax(60px, 1fr); align-items: center; column-gap: 8px; }
   .c.temp { flex: 0 0 auto; grid-template-columns: auto auto; }
-  .temp .tl-k, .heart .line :deep(.w) { display: none; }
+  .temp .tl-k { display: none; }
   .temp b { grid-column: 2; }
-  .heart .line { grid-template-columns: auto auto; }
-  .heart .line :deep(.n) { grid-column: 2; }
+  .heart .line { grid-template-columns: auto auto auto; }
+  .heart .line :deep(.n) { grid-column: 3; }
+  /* the words stay beside the icons, set tighter */
+  .line { column-gap: 4px; }
+  .c .line :deep(.w) { visibility: visible; font-size: 9.5px; letter-spacing: 0; }
   .line { row-gap: 3px; --vm-font: 14px; }
   .line :deep(.bar) { height: 4px; }
   .graph { height: clamp(16px, 80cqh, 24px); }
 }
-@container w (max-width: 699px) and (max-height: 44px) { .vw { gap: 10px; } .line :deep(.w) { display: none; } }
+@container w (max-width: 649px) and (max-height: 44px) { .vw { gap: 10px; } .c .line :deep(.w) { display: none; } .c.heart { grid-template-columns: 70px minmax(60px, 1fr); } }
 </style>

@@ -25,7 +25,7 @@ const WORD = { on: 'On', armed: 'Armed', off: 'Off' } as const;
   <TlPanel title="Flight assists" :tag="items.length ? 'IFCS' : ''">
     <div v-if="items.length" class="as">
       <ul class="tl-rows">
-        <li v-for="a in items" :key="a.label" class="tl-st" :class="a.state" :title="a.title">
+        <li v-for="a in items" :key="a.label" class="tl-st" :class="a.state" :title="a.title ?? `${a.label}: ${WORD[a.state]}`">
           <i /><span>{{ SHORT[a.label] ?? a.label }}</span><em>{{ WORD[a.state] }}</em>
         </li>
         <li v-for="i in fill2" :key="`two${i}`" class="fill two" aria-hidden="true" />
@@ -49,4 +49,12 @@ ul.tl-rows > .fill { display: none; }
 .as li span { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
 @container w (min-width: 280px) { ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } ul.tl-rows > .fill.two { display: block; } }
 @container w (min-width: 420px) { ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } ul.tl-rows > .fill.two { display: none; } ul.tl-rows > .fill.three { display: block; } }
+/* a low box: the square alone says the state (the word on hover and for screen readers), three in a line */
+@container w (max-width: 419px) and (max-height: 110px) {
+  ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  ul.tl-rows > .fill.two { display: none; }
+  ul.tl-rows > .fill.three { display: block; }
+  .as li { position: relative; }
+  .as li em { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 </style>

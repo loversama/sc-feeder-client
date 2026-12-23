@@ -6,7 +6,9 @@
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
 import './theme.css';
 import LinkedText from '../components/feed/LinkedText.vue';
-import { agoText, clockTime, duration, eventView, foldEvents, IC, isNoiseEvent } from '../../shared/telemetry/live-model';
+import { agoText, clockTime, duration, eventView, foldEvents, IC, isNoiseEvent, lvlTemp } from '../../shared/telemetry/live-model';
+import { cabinRows, tankRows } from '../../shared/telemetry/systems';
+import { heartState, vitalList } from '../../shared/telemetry/vitals';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import { provideTelemetry } from './useTelemetry';
 import { autoView, builtInLayout, PEOPLE_VIEWS, VIEW_IDS, VIEWS, type ViewId } from './layout/views';
@@ -66,7 +68,9 @@ const footKit = computed(() => view.value === 'foot' && kitShows(t.kit.value));
 const footFromLog = computed(() => footKit.value && own.value && (state.value === 'off' || state.value === 'game-off' || t.wornAt.value !== null));
 // The Pilot page's step, kept so that it changes only a little past its border.
 let step = -1;
-const fitted = ref<ReadonlySet<string> | null>(null);
+let can: ReadonlySet<string> = new Set();
+/** What the fitted Pilot page shows: the header says what has no panel. */
+const fitted = ref<{ id: string; h: number }[] | null>(null);
 const layout = computed(() => {
   if (view.value === 'pilot') {
     const local = t.hasLocal.value;
@@ -79,7 +83,9 @@ const layout = computed(() => {
       }
       step = pilotStep(room.h, step);
       const made = pilotFit(room, step, new Set(built.map((i) => i.id)));
-      fitted.value = new Set(made.items.map((i) => i.id));
+      // only what this page could show at all
+      fitted.value = made.items;
+      can = new Set(built.map((i) => i.id));
       return made;
     };
   }
@@ -134,9 +140,36 @@ const cells = computed(() => {
   const l = t.local.value;
   if (l?.crime) out.push({ k: 'CrimeStat', v: String(l.crime), cls: l.crime >= 3 ? 'bad' : 'warn' });
   if (l?.where) out.push({ k: l.where.armistice ? 'Armistice zone' : 'Location', v: placeText(l.where).here });
+  // a panel that had to leave: its few lasting readings stand here, ahead of what may give way
+  if (ship.value && lacks('fuel'))
+    for (const f of tankRows(ship.value)) if (f.key !== 'boost' && f.pct !== null) out.push({ k: f.key === 'h2' ? 'Hydrogen' : 'Quantum', v: `${f.pct} %`, cls: f.level });
+  // the short form of the warning lights has no room for the cabin's row
+  if (ship.value && lacks('systems', 170)) {
+    const lights = cabinRows(ship.value).find((c) => c.key === 'lights');
+    if (lights) out.push({ k: 'Lights', v: lights.value });
+  }
   if (r.balance) out.push({ k: 'Wallet', v: r.balance, cls: 'opt' });
   if (r.live.channel) out.push({ k: 'Channel', v: r.live.channel, cls: 'opt' });
   return out;
+});
+/** Is this panel of the page off it (or lower than it takes to say everything)? */
+function lacks(id: string, height = 0): boolean {
+  if (view.value !== 'pilot' || !fitted.value || !can.has(id)) return false;
+  return !fitted.value.some((i) => i.id === id && i.h >= height);
+}
+/** With the vitals off the page, a reading that leaves its calm range stands left of the link: two at most, the worst first. */
+const alerts = computed(() => {
+  if (state.value !== 'live' || !lacks('vitals')) return [];
+  const r = row.value;
+  const heart = heartState(r);
+  return [
+    ...vitalList(r).map((v) => ({ k: v.label, v: v.pct === null ? '—' : `${v.pct} %`, cls: v.level as string })),
+    { k: 'Heart', v: `${heart.bpm} bpm`, cls: heart.level as string },
+    { k: 'Body temp', v: `${r.bodyTemp?.toFixed(1)} °C`, cls: lvlTemp(r.bodyTemp) as string },
+  ]
+    .filter((a) => a.cls === 'warn' || a.cls === 'bad')
+    .sort((a, b) => Number(b.cls === 'bad') - Number(a.cls === 'bad'))
+    .slice(0, 2);
 });
 const link = computed(() => {
   if (state.value !== 'live') return { cls: 'idle', label: 'No signal' };
@@ -203,6 +236,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
       <div class="id"><b>{{ title }}</b><span v-if="sub">{{ sub }}</span></div>
       <div class="cells"><div v-for="c in cells" :key="c.k" class="cell" :class="c.cls"><span>{{ c.k }}</span><b>{{ c.v }}</b></div></div>
       <div class="right">
+        <div v-for="a in alerts" :key="a.k" class="cell alert" :class="a.cls"><span>{{ a.k }}</span><b>{{ a.v }}</b></div>
         <PeopleMenu />
         <div class="link" :class="link.cls" :title="own && frame?.fps ? `${Math.round(frame.fps)} updates a second from the game` : undefined"><i />{{ link.label }}</div>
         <button v-if="!standalone" type="button" class="ib" :class="{ on: poppedOut }" :title="poppedOut ? 'Show the separate window' : 'Open in its own window'" :aria-label="poppedOut ? 'Show the separate window' : 'Open in its own window'" @click="popout"><svg class="tl-ic" viewBox="0 0 24 24"><path :d="POP" /></svg></button>
@@ -257,8 +291,9 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 .id { display: flex; flex-direction: column; justify-content: center; padding: 4px 14px 4px 8px; min-width: 0; flex: 0 1 auto; }
 .id b { font-size: 17px; font-weight: 800; letter-spacing: 0.03em; line-height: 1.15; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .id span { font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-acc-hi); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.cells { display: flex; flex: 1 1 auto; min-width: 0; overflow: hidden; }
-.cell { display: flex; flex-direction: column; justify-content: center; padding: 4px 14px; border-left: 1px solid var(--tl-line-soft); flex: none; }
+/* a cell that has no room leaves whole, from the end */
+.cells { display: flex; flex-wrap: wrap; flex: 1 1 auto; min-width: 0; max-height: 42px; overflow: hidden; }
+.cell { display: flex; flex-direction: column; justify-content: center; min-height: 42px; box-sizing: border-box; padding: 4px 14px; border-left: 1px solid var(--tl-line-soft); flex: none; }
 .cell span { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }
 .cell.warn b { color: var(--tl-warn) !important; }
 .cell.bad b { color: var(--tl-bad) !important; }
