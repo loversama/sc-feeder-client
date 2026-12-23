@@ -153,7 +153,15 @@ export const FACE_LABELS: Record<number, string[]> = {
 };
 export const faceLabel = (count: number, i: number) => FACE_LABELS[count]?.[i] ?? `Face ${i + 1}`;
 
-export type Lamp = { key: string; level: 'off' | 'nominal' | 'warn' | 'bad' | 'unknown'; blink: boolean };
+export type Lamp = { key: string; level: 'off' | 'nominal' | 'warn' | 'bad' | 'unknown' | 'locked'; blink: boolean };
+
+/** The weapons light stays "locked" this long after leaving: the game's zone and its light do not change in the same instant. */
+export const ZONE_HOLD_MS = 4_000;
+/**
+ * In an armistice zone weapons are locked by the game, so weapons without power are no fault there. Only ever said
+ * about the player themselves: the zone is read on their own PC and is not sent to anybody.
+ */
+export const weaponsLocked = (inZone: boolean, seenAt: number, now: number) => inZone || now - seenAt < ZONE_HOLD_MS;
 export type Readout = { label: string; value: string; unit: string };
 export type Ship = {
   /** Display model name, e.g. "Galaxy". */
@@ -200,11 +208,11 @@ export type Ship = {
   lights: boolean | null;
   preset: string;
   gimbalsLocked: boolean | null;
-  weapons: { name: string; count: number; state: 'ready' | 'powered' | 'off' }[];
+  weapons: { name: string; count: number; state: 'ready' | 'powered' | 'off' | 'locked' }[];
   cms: { label: string; amount: number }[];
 };
 
-export function buildShip(v: Obj, w: Obj | undefined): Ship {
+export function buildShip(v: Obj, w: Obj | undefined, locked = false): Ship {
   const fl = v.flight ?? {};
   const ins = fl.instruments ?? {};
   const mode = enumShort(v.master_mode?.mode);
@@ -236,7 +244,10 @@ export function buildShip(v: Obj, w: Obj | undefined): Ship {
   const ann = v.annunciators ?? {};
   const lamps: Lamp[] = ANNUNCIATORS.map((key) => {
     const s = String(ann[key] ?? '');
-    return { key, level: s.includes('MAJOR') ? 'bad' : s.includes('MINOR') ? 'warn' : s.includes('NOMINAL') ? 'nominal' : s.includes('OFF') ? 'off' : 'unknown', blink: /FLASH|BLINK/.test(s) };
+    const level: Lamp['level'] = s.includes('MAJOR') ? 'bad' : s.includes('MINOR') ? 'warn' : s.includes('NOMINAL') ? 'nominal' : s.includes('OFF') ? 'off' : 'unknown';
+    // the one place that decides: everything that counts warnings counts 'warn' and 'bad' only
+    if (locked && key === 'wpn' && (level === 'warn' || level === 'bad')) return { key, level: 'locked', blink: false };
+    return { key, level, blink: /FLASH|BLINK/.test(s) };
   });
 
   const settings = fl.settings ?? {};
@@ -254,9 +265,9 @@ export function buildShip(v: Obj, w: Obj | undefined): Ship {
   if (lock) chips.push(titleCase(lock));
   if (truthy(v.lights_enabled)) chips.push('Lights on');
 
-  const grouped = new Map<string, { name: string; count: number; state: 'ready' | 'powered' | 'off' }>();
+  const grouped = new Map<string, Ship['weapons'][number]>();
   for (const g of (w?.weapons ?? []) as Obj[]) {
-    const state = truthy(g.ready_to_fire) ? 'ready' : truthy(g.is_powered) ? 'powered' : 'off';
+    const state = truthy(g.ready_to_fire) ? 'ready' : truthy(g.is_powered) ? 'powered' : locked ? 'locked' : 'off';
     const name = weaponName(g.name);
     const key = `${name}|${state}`;
     const hit = grouped.get(key);
@@ -384,12 +395,12 @@ export function deriveCondition(health: number | null, events: BoardEvent[], now
   return { condition, at };
 }
 
-export function buildRow(p: Live, opts: { now: number; events: BoardEvent[]; alerts?: BoardEvent[]; showBalance?: boolean; alertMs?: number }): Row {
+export function buildRow(p: Live, opts: { now: number; events: BoardEvent[]; alerts?: BoardEvent[]; showBalance?: boolean; alertMs?: number; /** weaponsLocked: your own row only */ locked?: boolean }): Row {
   const { now } = opts;
   const mine = opts.events.filter((e) => e.userId === p.userId);
   const a = p.snapshot?.actor ?? {};
   const v = p.snapshot?.vehicle?.state;
-  const ship = v && (v.name || v.class_name) ? buildShip(v, p.snapshot?.weapons) : null;
+  const ship = v && (v.name || v.class_name) ? buildShip(v, p.snapshot?.weapons, opts.locked) : null;
   const loco = enumShort(a.state?.locomotion);
   const bySeat = !ship && loco === 'seated' ? seatVehicle(a.state?.seat_name) : null;
   const status: Row['status'] = ship ? 'In ship' : loco === 'eva' ? 'EVA' : loco === 'seated' ? 'Seated' : loco === 'on foot' ? 'On foot' : 'Unknown';
