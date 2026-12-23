@@ -114,7 +114,7 @@ onBeforeUnmount(() => {
     <header ref="bar" class="mw-bar">
       <i class="window-drag" aria-hidden="true" />
       <div class="brand"><img src="/voidlog-icon-colour.png" alt="" /><span>VOIDLOG<i>.GG</i></span></div>
-      <button v-if="view.back && isWebSection(section)" type="button" class="back" @click="open('telemetry')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Back</button>
+      <button v-if="view.back && isWebSection(section)" type="button" class="back" title="Back to Telemetry" aria-label="Back to Telemetry" @click="open('telemetry')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Telemetry</button>
       <nav class="nav" aria-label="Sections">
         <button v-for="s in SECTIONS" :key="s.key" type="button" :class="{ on: section === s.key && ready && !view.back }" :aria-current="section === s.key && ready && !view.back ? 'page' : undefined" @click="open(s.key)">{{ s.label }}</button>
       </nav>
@@ -218,6 +218,8 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
   .nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: auto; overflow: visible; margin-top: 5px; }
   .nav button { height: 30px; padding: 0 2px; font-size: 11.5px; letter-spacing: 0.02em; }
   .nav button.on::after { inset-inline: 18px; }
+  /* The way back takes the logo's room, so the search word stays whole. */
+  .mw-bar:has(.back) .brand { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .load.busy::after { animation: none; width: 100%; } }
 </style>
