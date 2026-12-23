@@ -24,7 +24,7 @@
     "test:page-api": "node test/page-api/run.mjs",
     "test:log-pace": "node test/log-pace/run.mjs",
     "test:linux": "esbuild test/linux/linux.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/linux/.out/linux.test.mjs --log-level=warning && node --test test/linux/.out/linux.test.mjs",
-    "test:login": "esbuild test/login/login.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/login/.out/login.test.mjs --log-level=warning && node --test test/login/.out/login.test.mjs",
+    "test:login": "esbuild test/login/login.test.ts test/login/user-agent.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/login/.out --out-extension:.js=.mjs --log-level=warning && node --test test/login/.out/login.test.mjs test/login/.out/user-agent.test.mjs",
     "test:preload": "electron test/preload/run.cjs --no-sandbox --disable-gpu",
     "test:feed": "node test/feed/run.mjs",
     "test:settings-inputs": "vite build --config scripts/overlay-preview/vite.config.ts --outDir ../../test/settings-inputs/.out --emptyOutDir --logLevel warn && electron test/settings-inputs/run.cjs --no-sandbox --disable-gpu",
