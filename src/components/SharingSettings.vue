@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** Settings > Sharing: everything the player shares, in one grid. Who down the side, what across the top. */
-import { computed, nextTick, onMounted, ref, watch } from 'vue';
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 
 /** A column to point out (e.g. 'location' when the map question sent the player here). */
 const props = defineProps<{ highlight?: string }>();
@@ -28,17 +28,23 @@ const api = (window as any).logMonitorApi;
 const sharing = ref<Sharing | null>(null);
 const cam = ref<{ enabled: boolean; orgs: string[]; party?: boolean }>({ enabled: false, orgs: [] });
 const sendsTelemetry = ref(true);
+/** A body cam switch-off the server has not confirmed yet (bodycam-manager). */
+const camPending = ref(false);
 const problem = ref('');
 const columns = computed(() => shareColumns(sharing.value));
 const busy = ref(false);
 
 async function load() {
   const [r, camInfo, tele] = await Promise.all([api.getSharing(), api.invoke('bodycam:get').catch(() => null), api.invoke('telemetry:get-settings').catch(() => null)]);
+  camPending.value = camInfo?.offNotConfirmed === true;
   cam.value = { enabled: !!camInfo?.settings?.enabled, orgs: camInfo?.settings?.orgs ?? [], party: camInfo?.settings?.party };
   sendsTelemetry.value = tele?.telemetryShare !== false && tele?.telemetryEnabled !== false;
   if (r.ok && r.sharing?.telemetry) { sharing.value = r.sharing; problem.value = ''; } else problem.value = r.ok ? REASONS.unsupported : REASONS[r.reason] ?? REASONS.failed;
 }
 onMounted(load);
+let stopCam: unknown;
+onMounted(() => (stopCam = api.onIpcMessage?.('bodycam:settings-changed', () => void load())));
+onUnmounted(() => typeof stopCam === 'function' && stopCam());
 // Bring the highlighted column into view once the grid is there.
 watch([() => props.highlight, sharing], async ([h]) => {
   if (!h) return;
@@ -104,7 +110,8 @@ async function stopAll() {
     if (!r.ok) throw new Error(r.reason);
     sharing.value = r.sharing;
     cam.value = { enabled: c.settings.enabled, orgs: c.settings.orgs, party: c.settings.party };
-    ElMessage.success('You no longer share anything.');
+    // no "done" while the body cam's part is still on its way
+    if (!c.offPending) ElMessage.success('You no longer share anything.');
   } catch (err) {
     console.error('[sharing] not stopped completely:', err instanceof Error ? err.message : err);
     ElMessage.error('Sharing could not be stopped completely. Check the grid and try again.');
@@ -119,6 +126,7 @@ async function stopAll() {
   <SettingsCard title="What you share, and with whom" anchor="sharing" description="Tick what an org or your party may see. Leaving an org ends sharing with it.">
     <p v-if="problem" class="problem">{{ problem }} <button type="button" class="s-link" @click="load">Try again</button></p>
     <template v-else-if="sharing">
+      <p v-if="camPending" class="s-warn" role="status" data-test="bodycam-off-pending">Body cam: not switched off yet, trying again.</p>
       <div class="scroll">
         <table>
           <thead>

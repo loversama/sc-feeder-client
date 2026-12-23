@@ -12,6 +12,8 @@ type Info = {
   settings: Settings;
   /** The player used "Stop sharing everything" on voidlog.gg (this app switched itself off). */
   stoppedOnWebsite?: boolean;
+  /** Something was switched off and the server has not confirmed it yet. */
+  offNotConfirmed?: boolean;
   status: Status;
   live?: Live;
   gameRunning: boolean;
@@ -124,6 +126,7 @@ onUnmounted(() => {
     <p v-if="info?.stoppedOnWebsite && !settings.enabled" class="s-warn" data-test="bodycam-stopped-on-website">
       You stopped sharing on voidlog.gg, so it is off here too. Switch it on above to share again.
     </p>
+    <p v-if="info?.offNotConfirmed" class="s-warn" role="status" data-test="bodycam-off-pending">Not switched off yet, trying again.</p>
     <p v-if="serverOff" class="s-warn">Body-cam is not enabled on the VOIDLOG.GG server yet.</p>
 
     <SettingRow v-if="settings.enabled" label="My party">
