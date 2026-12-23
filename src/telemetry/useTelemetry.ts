@@ -8,7 +8,7 @@ import type { BoardLastShip, LiveShip } from '../../shared/telemetry/last-ship';
 import type { GearBody } from '../../shared/telemetry/gear-set';
 import type { GearSource } from './figure/weapon-shot';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
-import { buildRow, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
+import { buildRow, weaponsLocked, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
 import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
 import type { Trip } from '../../shared/telemetry/trip';
 import type { LastWorn, LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
@@ -65,6 +65,8 @@ export type TelemetryCtx = {
   personPlace: ComputedRef<{ id: string; name: string; near?: true } | null>;
   /** Your game sends them, so layouts may give them room. Stays true through gaps. */
   hasLocal: ComputedRef<boolean>;
+  /** Your own weapons are locked by an armistice zone (weaponsLocked). */
+  locked: ComputedRef<boolean>;
   /** Ticks with the data, at least once a second. */
   now: Ref<number>;
   own: ComputedRef<boolean>;
@@ -165,8 +167,11 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     offColours?.();
   });
 
+  /** When your own game last said you are in an armistice zone. */
+  let zoneSeen = 0;
   const take = (f: TelemetryPageFrame | null) => {
     if (!f) return;
+    if (f.local?.where?.armistice) zoneSeen = f.at;
     frame.value = f;
     if (f.local?.where || f.local?.quantum || f.local?.game) localSeen.value = true;
     if (f.events) ownEvents.value = f.events.map((e) => ({ ...e, userId: SELF }));
@@ -187,6 +192,8 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const personPlace = computed(() => (person.value && personFrame.value?.ok ? (personFrame.value.place ?? null) : null));
   const localSeen = ref(false);
 
+  /** Your weapons are locked by an armistice zone. Never true on another player's page: their zone is not known here. */
+  const locked = computed(() => !person.value && weaponsLocked(!!frame.value?.local?.where?.armistice, zoneSeen, now.value));
   const row = computed<Row>(() => {
     const pf = personFrame.value;
     if (person.value) {
@@ -197,7 +204,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     const at = new Date(f?.lastFrameAt || 0).toISOString();
     return buildRow(
       { userId: SELF, username: 'You', clientId: '', snapshot: f?.snapshot ?? {}, capturedAt: at, receivedAt: at, fps: f?.fps, channel: f?.channel },
-      { now: now.value, events: ownEvents.value, showBalance: true },
+      { now: now.value, events: ownEvents.value, showBalance: true, locked: locked.value },
     );
   });
   const events = computed<BoardEvent[]>(() => {
@@ -362,7 +369,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   onBeforeUnmount(() => offCrew.forEach((f) => f?.()));
   watch(person, () => (opened.value = null));
 
-  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, personPlace, kit, wornAt, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, watchLastShip, looking };
+  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, personPlace, kit, wornAt, body, setBody, realColours, gearSource, wikiPaths, openWiki, figureMissing, locked, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }
