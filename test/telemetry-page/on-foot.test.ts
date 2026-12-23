@@ -7,8 +7,8 @@ import { gearRows, injuryRows, kitKnown, TIER_COLOURS } from '../../src/telemetr
 
 const KEYS = ['figure', 'gear', 'lastship', 'location', 'contract', 'status', 'environment', 'trends'] as const;
 const known = (yes: (k: (typeof KEYS)[number], i: number) => boolean) => Object.fromEntries(KEYS.map((k, i) => [k, yes(k, i)])) as FootKnown;
-/** Every mix of what can be known; a figure only comes with gear. */
-const EVERY = Array.from({ length: 2 ** KEYS.length }, (_, n) => known((_k, i) => !!(n & (1 << i)))).filter((k) => k.gear || !k.figure);
+/** Every mix of what can be known; a figure without gear is the grey shape. */
+const EVERY = Array.from({ length: 2 ** KEYS.length }, (_, n) => known((_k, i) => !!(n & (1 << i))));
 const ALL = known(() => true);
 
 test('on foot: what is known is there once, nothing overlaps or leaves the page, no hole anywhere above the bottom row', () => {
@@ -16,7 +16,8 @@ test('on foot: what is known is there once, nothing overlaps or leaves the page,
     for (const k of EVERY) {
       const items = footLayout(size, k);
       const where = `${size} ${JSON.stringify(k)}`;
-      const want = ['footvitals', 'timeline', ...KEYS.filter((id) => k[id]).map((id) => (id === 'trends' ? 'foottrends' : id))];
+      const shape = k.gear || ['lastship', 'environment', 'status', 'contract'].filter((id) => k[id as 'lastship']).length <= 1;
+      const want = ['footvitals', 'timeline', ...KEYS.filter((id) => k[id] && (id !== 'figure' || shape)).map((id) => (id === 'trends' ? 'foottrends' : id))];
       assert.deepEqual(items.map((i) => i.id).sort(), want.sort(), where);
       const cells = new Set<string>();
       for (const i of items) {
@@ -64,13 +65,38 @@ test('on foot: no location is ever stretched and the vitals only a little', () =
     }
 });
 
-test("on foot: of somebody who shares little, the timeline stands under the vitals and nothing is left empty", () => {
+test('on foot: of somebody who shares little no panel is larger than it can use', () => {
   const theirs = { ...ALL, lastship: false, contract: false, status: false, environment: false };
-  for (const size of ['small', 'medium', 'large', 'ultra', 'tall', 'tower'] as const) {
-    const items = Object.fromEntries(footLayout(size, theirs).map((i) => [i.id, i]));
-    assert.equal(items.timeline.x, items.footvitals.x, size);
-    assert.ok(items.footvitals.h <= 10, `${size}: the vitals are not stretched`);
+  for (const size of ['small', 'medium', 'large', 'ultra', 'tall', 'tower'] as const)
+    for (const more of [{}, { lastship: true }, { trends: false }, { lastship: true, trends: false }, { location: false }, { gear: false }]) {
+      const items = Object.fromEntries(footLayout(size, { ...theirs, ...more }).map((i) => [i.id, i]));
+      const where = `${size} ${JSON.stringify(more)}`;
+      assert.ok(items.timeline.h <= 12, `${where}: timeline ${items.timeline.h}`);
+      assert.ok(!items.lastship || items.lastship.h <= 8, `${where}: last ship ${items.lastship?.h}`);
+      assert.ok(items.footvitals.h >= 8 && items.footvitals.h <= 10, `${where}: vitals ${items.footvitals.h}`);
+      assert.ok(items.figure.h >= items.timeline.h, `${where}: the figure comes first`);
+    }
+});
+
+test('on foot: in two columns the trends go where there is room to spare', () => {
+  const theirs = { ...ALL, location: false, lastship: false, contract: false, status: false, environment: false };
+  for (const size of ['small', 'tall', 'tower'] as const) {
+    const at = (more: Partial<FootKnown>) => Object.fromEntries(footLayout(size, { ...theirs, ...more }).map((i) => [i.id, i]));
+    assert.equal(at({}).foottrends.x, at({}).gear.x, `${size}: under the gear`);
+    for (const more of [{ lastship: true }, { location: true }]) assert.equal(at(more).foottrends.x, at(more).figure.x, `${size}: beside the figure`);
+    const unknown = at({ gear: false });
+    assert.ok(unknown.foottrends.x === unknown.footvitals.x && unknown.foottrends.y < unknown.timeline.y, `${size}: gear not known`);
   }
+});
+
+test('on foot: the last ship takes at most four lines, the figure or gear what is over', () => {
+  for (const size of SIZE_ORDER)
+    for (const k of EVERY) {
+      // with two or more under the vitals a column can hold nothing else that could take the rest
+      if (size === 'narrow' || !k.gear || !k.figure || [k.lastship, k.environment, k.status, k.contract].filter(Boolean).length > 1) continue;
+      const ship = footLayout(size, k).find((i) => i.id === 'lastship');
+      assert.ok(!ship || ship.h <= 8, `${size} ${JSON.stringify(k)}: ${ship?.h}`);
+    }
 });
 
 test('on foot: before the gear is known the trends keep their height and no column is left to one short panel', () => {

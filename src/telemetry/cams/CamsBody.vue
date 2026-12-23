@@ -8,7 +8,7 @@ import InjuryFigure from '../figure/InjuryFigure.vue';
 import OverviewGuns from '../overview/OverviewGuns.vue';
 import CamsShape from './CamsShape.vue';
 import { useTelemetry } from '../useTelemetry';
-import { gearRows, injuryRows, PICTURED } from '../widgets/gear-format';
+import { gearRows, injuryRows, kitKnown, PICTURED } from '../widgets/gear-format';
 import { itemName, type ItemNames } from '../../../shared/item-names';
 import { kitFromGear } from '../../../shared/telemetry/live-gear';
 
@@ -41,7 +41,7 @@ const hurt = computed(() => (missing.value ? injuryRows(kit.value?.injuries, 0) 
         <OverviewGuns :gear="gear" />
       </div>
     </div>
-    <p v-if="!kit" class="unknown">Gear not known</p>
+    <p v-if="!kitKnown(kit)" class="unknown">Gear not known</p>
   </div>
 </template>
 

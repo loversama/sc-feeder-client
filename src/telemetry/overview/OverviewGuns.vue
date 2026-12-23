@@ -56,7 +56,7 @@ ul { display: grid; gap: 0 14px; margin: 0; padding: 0; list-style: none; }
 li { display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; }
 /* as wide with a picture as without one, so the names stand in one line */
 .pic { flex: none; width: 72px; height: 26px; }
-.two .pic { width: 52px; }
+.two .pic { width: 52px; height: 22px; } /* 3 px of air under the line above */
 /* a narrow card still says the whole name: "In hand" goes under it, inside the same line of the list */
 @container (max-width: 440px) {
   .two li:has(em:not(.plus)) { display: grid; grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: 16px 11px; align-content: center; gap: 0 8px; }
