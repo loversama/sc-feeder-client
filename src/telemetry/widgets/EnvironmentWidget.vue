@@ -37,9 +37,10 @@ const cells = computed(() => {
 .env .tl-v { overflow: hidden; text-overflow: ellipsis; }
 @container w (max-width: 420px) { .env { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 /* a low panel: less room around the values, never a value cut */
-/* a low panel: one row, the columns as wide as their words need, never a value cut */
+/* no height for two rows: one, the columns as wide as their words need, never a value cut */
+@container w (max-height: 100px) { .env { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: auto; } }
 @container w (max-height: 74px) {
-  .env { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: auto; overflow: hidden; }
+  .env { overflow: hidden; }
   .env > div { padding: 2px 7px; gap: 0; }
   .env .tl-k { letter-spacing: 0.08em; }
 }

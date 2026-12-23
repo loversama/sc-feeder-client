@@ -68,7 +68,8 @@ app.whenReady().then(async () => {
     win.destroy();
   }
   for (const kit of ['', 'real']) {
-    for (const size of ['1366x712', '1280x664']) {
+    // 1080x712: two halves, where Surroundings is between low and high
+    for (const size of ['1366x712', '1280x664', '1080x712']) {
       const [width, height] = size.split('x').map(Number);
       const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
       await win.loadFile(PAGE, { query: { scene: 'contract', view: 'foot', ...(kit && { kit }) } });
