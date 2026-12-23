@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** The figure, its body switch, and a label at each injured part. */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import InjuryFigure from '../figure/InjuryFigure.vue';
 import CamsShape from '../cams/CamsShape.vue';
@@ -13,10 +13,19 @@ const armour = computed(() => {
   const m = /_(light|medium|heavy)_/.exec(kit.value?.slots.core?.cls.toLowerCase() ?? '');
   return m ? `${m[1]} armour` : '';
 });
+/** Beside the body switch a narrow panel has no room for "Your character". */
+const who = ref<HTMLElement | null>(null);
+const narrow = ref(false);
+let sized: ResizeObserver | undefined;
+onMounted(() => {
+  if (!who.value || typeof ResizeObserver !== 'function') return;
+  (sized = new ResizeObserver(([e]) => (narrow.value = e.contentRect.width > 0 && e.contentRect.width < 360))).observe(who.value);
+});
+onBeforeUnmount(() => sized?.disconnect());
 </script>
 
 <template>
-  <TlPanel :title="own ? 'Your character' : 'Character'" :tag="wornAt ? wornLabel(wornAt, now) : ''" flush>
+  <TlPanel :title="own && !narrow ? 'Your character' : 'Character'" :tag="wornAt ? wornLabel(wornAt, now) : ''" flush>
     <template #actions>
       <span v-if="!wornAt && armour" class="tl-k weight">{{ armour }}</span>
       <div class="sw" role="group" aria-label="Body">
@@ -24,7 +33,7 @@ const armour = computed(() => {
       </div>
     </template>
     <!-- a hurt limb is coloured on a plain suit when nothing worn is known; without one, the grey shape -->
-    <div class="who" :class="{ unknown: !kitKnown(kit) }">
+    <div ref="who" class="who" :class="{ unknown: !kitKnown(kit) }">
       <InjuryFigure v-if="kitShows(kit)" :kit="kit" :body="body" :real="realColours" :now="now" @available="(yes) => (figureMissing = !yes)" />
       <CamsShape v-else />
       <p v-if="!kitKnown(kit)" class="tl-k">Gear not known</p>
