@@ -41,3 +41,21 @@ export const cases = [
   s('foot', '19:00:00', { kind: 'killed', whom: you }),
   s('under', '18:59:00', { kind: 'destroyed', who: you, whom: p('Test_Bandit'), ship: ship('Hornet', 'ANVL_Hornet_F7C_Mk2') }),
 ];
+
+const d = (name: string) => ({ ...p(name), died: true });
+const me = { ...you, died: true };
+const towerAt = { thing: place('Port Tressler') };
+const crash3 = { kind: 'crash' as const, who: p('Corvane'), ship: cutlass, into: towerAt, place: place('microTech'), part: 'left wing', aboard: [d('Corvane'), d('Dunmore'), d('Tansy Ode')] };
+const own = { kind: 'crash' as const, who: p('Halden'), ship: m80, into: { thing: { name: 'the ground' } }, place: place('Area18, ArcCorp'), part: 'nose', aboard: [d('Halden'), me, d('Marrow'), p('Quillon')] };
+const yela = { kind: 'crash' as const, who: p('Corvane'), ship: m80, place: place('Yela, Crusader') };
+const kill = { kind: 'destroyed' as const, who: you, whom: brack, ship: ship('F7C Hornet Mk II', 'ANVL_Hornet_F7C_Mk2'), cause: 'In combat', place: place('Daymar, Crusader'), yourShip: gladius, about: { name: 'Brack', org: { name: 'Night Watch', id: 'NWATCH' }, note: 'Member since 2019' }, mode: 'PU' as const };
+const slimKill = { kind: 'killed' as const, who: p('Raven'), whom: { ...p('Moss'), org: 'TESTORG' }, weapon: rifle, place: place('Ruin Station'), damage: 'Bullet', mode: 'PU' as const };
+
+/** Closed and opened in pairs (`open` given), then two that follow the start rule. */
+export const expand = [
+  ...[own, crash3, { ...yela, aboard: [d('Corvane'), d(long.name), d('Dunmore')] }, { ...yela, aboard: [p('Corvane'), d('Dunmore'), d('Tansy Ode')] }, kill, slimKill].flatMap((x, i) => [
+    { ...s(`x${i}c`, '20:44:07', x), open: false },
+    { ...s(`x${i}o`, '20:44:07', x), open: true },
+  ]),
+  s('start', '20:44:07', own),
+];

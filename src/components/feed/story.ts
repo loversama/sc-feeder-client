@@ -30,8 +30,13 @@ export type Story = {
   part?: string;
   aboard?: Array<Person & { died?: boolean }>;
   place?: Named;
-  /** Only for what is not the normal universe. */
-  mode?: 'AC';
+  /** 'AC' shows as a badge; 'PU' only as a row of the opened entry. */
+  mode?: 'AC' | 'PU';
+  /** For the opened entry only: your ship when it was not the one lost, and the kind of damage in plain words. */
+  yourShip?: Named;
+  damage?: string;
+  /** The other person, for the opened entry: org by its full name (`id`: its tag), and e.g. "Member since 2019". */
+  about?: { name: string; org?: Named; note?: string };
 };
 
 /** purple = you got somebody; red = you lost your ship or your life; none = other people. */
@@ -106,24 +111,52 @@ export function heading(s: Story): string {
   return s.kind === 'destroyed' && s.who ? 'Ship destroyed' : 'Ship lost';
 }
 
-export type Aboard = { died: Person[]; alive: Person[]; more: number };
-const SHOWN = 6;
+export type Aboard = { died: Person[]; alive: Person[] };
+
+/** The person the sentence is about losing something: their row would only repeat it. */
+const named = (s: Story) => (s.kind === 'killed' || s.kind === 'destroyed' ? s.whom : s.who);
+const same = (a: Person, b?: Person) => !!b && (a.you ? !!b.you : !b.you && a.name === b.name);
 
 /**
- * The people rows. Up to six are all shown; from seven on five and "+n more", you always among them and the dead
- * first. No row when nobody but the one in the sentence was aboard, unless your death is the thing to tell.
+ * The people rows of the opened entry, everybody. None when only the one in the sentence was aboard, unless your
+ * death is the thing to tell.
  */
 export function people(s: Story): Aboard {
   const all = s.aboard ?? [];
-  const named = s.kind === 'killed' || s.kind === 'destroyed' ? s.whom : s.who;
-  const same = (a: Person, b?: Person) => !!b && (a.you ? !!b.you : a.name === b.name);
-  const onlyNamed = all.length === 1 && same(all[0], named) && !(all[0].you && all[0].died);
-  if (!all.length || onlyNamed) return { died: [], alive: [], more: 0 };
-  let shown = all;
-  if (all.length > SHOWN) {
-    const rank = (p: (typeof all)[number]) => (p.you ? 0 : p.died ? 1 : 2);
-    const keep = new Set([...all].sort((a, b) => rank(a) - rank(b)).slice(0, SHOWN - 1));
-    shown = all.filter((p) => keep.has(p));
-  }
-  return { died: shown.filter((p) => p.died), alive: shown.filter((p) => !p.died), more: all.length - shown.length };
+  const onlyNamed = all.length === 1 && same(all[0], named(s)) && !(all[0].you && all[0].died);
+  if (onlyNamed) return { died: [], alive: [] };
+  return { died: all.filter((p) => p.died), alive: all.filter((p) => !p.died) };
+}
+
+const deaths = (s: Story) => s.aboard?.filter((p) => p.died) ?? [];
+
+/** Is there anything the closed entry does not say? The normal universe alone is no reason to open one. */
+export function hasMore(s: Story): boolean {
+  if (s.kind === 'bump') return false;
+  const rows = people(s);
+  return !!(rows.died.length || rows.alive.length || (s.part && s.kind === 'crash') || s.yourShip || s.damage || s.about?.org || s.about?.note);
+}
+
+/** The word on the button: what is inside. */
+export function insideWord(s: Story): { text: string; icon?: 'died' | 'aboard' } {
+  const rows = people(s);
+  if (rows.died.length > 1) return { text: `${rows.died.length} died`, icon: 'died' };
+  if (rows.died.length) return { text: rows.died[0].you ? 'You died' : '1 died', icon: 'died' };
+  if (rows.alive.length) return { text: `${rows.alive.length} aboard`, icon: 'aboard' };
+  return { text: 'Details' };
+}
+
+/** Your own events with two or more known deaths start open. */
+export const startsOpen = (s: Story): boolean => toneOf(s) !== 'other' && deaths(s).length > 1;
+
+/** "Took you and Marrow with it": a crash whose owner is known to have died, and somebody else with them. */
+export function took(s: Story): Piece[] | null {
+  if (s.kind !== 'crash' || !s.who) return null;
+  const dead = deaths(s);
+  if (!dead.some((p) => same(p, s.who))) return null;
+  const others = dead.filter((p) => !same(p, s.who)).sort((a, b) => Number(!!b.you) - Number(!!a.you));
+  if (!others.length) return null;
+  const rest: Piece[] =
+    others.length === 1 ? [] : others.length === 2 ? [t(' and '), object(others[1])] : [t(` and ${others.length - 1} others`)];
+  return [t('Took '), object(others[0]), ...rest, t(' with it')];
 }

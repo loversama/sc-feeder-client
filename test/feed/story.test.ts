@@ -1,7 +1,7 @@
 /** The story entries' words, colours and people rows. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { heading, people, sentence, toneOf, type Piece, type Story } from '../../src/components/feed/story';
+import { hasMore, heading, insideWord, people, sentence, startsOpen, took, toneOf, type Piece, type Story } from '../../src/components/feed/story';
 
 const you = { name: 'TestPilot', you: true };
 const p = (name: string) => ({ name, id: name });
@@ -36,14 +36,35 @@ test('three colours: you got somebody, you lost, other people', () => {
   assert.equal(toneOf(story({ kind: 'bump', who: you })), 'other');
 });
 
-test('people aboard: up to six all, from seven five and the rest counted, you always among them', () => {
-  const crew = (n: number) => [...Array.from({ length: n - 1 }, (_, i) => ({ ...p(`Crew${i}`), died: i === n - 2 })), { ...you, died: false }];
-  assert.equal(people(story({ kind: 'crash', aboard: crew(6) })).more, 0);
-  const many = people(story({ kind: 'crash', aboard: crew(9) }));
-  assert.equal(many.more, 4);
-  assert.equal(many.died.length + many.alive.length, 5);
-  assert.ok(many.alive.some((x) => x.you));
-  assert.deepEqual(many.died.map((x) => x.name), ['Crew7']);
+const dead = (name: string) => ({ ...p(name), died: true });
+const meDead = { ...you, died: true };
+const words = (x: Piece[] | null) => x && x.map((q) => ('you' in q ? q.you : 'person' in q ? q.person.name : 'text' in q ? q.text : '')).join('');
+
+test('took ... with it: only when the owner is known to have died and somebody else too', () => {
+  const crash = (...aboard: Story['aboard'] & {}) => story({ kind: 'crash', who: p('Halden'), aboard });
+  assert.equal(words(took(crash(dead('Halden'), dead('Marrow'), meDead))), 'Took you and Marrow with it');
+  assert.equal(words(took(crash(dead('Halden'), dead('Dunmore')))), 'Took Dunmore with it');
+  assert.equal(words(took(crash(dead('Halden'), dead('A'), dead('B'), dead('C'), meDead))), 'Took you and 3 others with it');
+  assert.equal(took(crash(p('Halden'), dead('A'), dead('B'))), null);
+  assert.equal(took(crash(dead('Halden'), p('A'))), null);
+});
+
+test('the button says what is inside; none when there is nothing more', () => {
+  const crash = (...aboard: Story['aboard'] & {}) => story({ kind: 'crash', who: p('Halden'), aboard });
+  assert.equal(insideWord(crash(dead('Halden'), dead('A'), meDead)).text, '3 died');
+  assert.equal(insideWord(crash(meDead, p('Halden'))).text, 'You died');
+  assert.equal(insideWord(crash(dead('A'), p('Halden'))).text, '1 died');
+  assert.equal(insideWord(crash(p('A'), p('B'), p('Halden'))).text, '3 aboard');
+  assert.equal(insideWord(story({ kind: 'killed', damage: 'Bullet' })).text, 'Details');
+  assert.equal(hasMore(story({ kind: 'killed', mode: 'PU' })), false);
+  assert.equal(hasMore(crash(dead('Halden'))), false);
+});
+
+test('your own with two deaths starts open, everything else closed; everybody is listed', () => {
+  assert.equal(startsOpen(story({ kind: 'crash', who: you, aboard: [meDead, dead('A')] })), true);
+  assert.equal(startsOpen(story({ kind: 'crash', who: you, aboard: [meDead] })), false);
+  assert.equal(startsOpen(story({ kind: 'crash', who: p('H'), aboard: [dead('H'), dead('A')] })), false);
+  assert.equal(people(story({ kind: 'crash', aboard: Array.from({ length: 9 }, (_, i) => dead(`C${i}`)) })).died.length, 9);
 });
 
 test('no row for the one the sentence already names, but one for your known death', () => {

@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import StoryEntry from '../../src/components/feed/StoryEntry.vue';
-import { cases, main } from './stories';
+import { cases, expand, main } from './stories';
 
-const list = new URLSearchParams(location.search).get('set') === 'cases' ? cases : main;
+const set = new URLSearchParams(location.search).get('set');
+const list: Array<(typeof main)[number] & { open?: boolean }> = set === 'cases' ? cases : set === 'expand' ? expand : main;
 </script>
 
 <template>
-  <div class="feed"><StoryEntry v-for="s in list" :key="s.story.id" :story="s.story" :time="s.time" /></div>
+  <div class="feed"><StoryEntry v-for="s in list" :key="s.story.id" :story="s.story" :time="s.time" :open="s.open" /></div>
 </template>
 
 <style>
