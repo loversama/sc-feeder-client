@@ -28,3 +28,8 @@ test('every request takes its User-Agent from there or says a fixed text', () =>
   // and the live connection takes its query from linkQuery
   assert.match(fs.readFileSync('electron/modules/server-connection.ts', 'utf8'), /query: \(\) => linkQuery\(/);
 });
+
+test('no address of ours carries the sign-in token, and a second start is not written to the log', () => {
+  for (const file of sources('electron')) assert.doesNotMatch(fs.readFileSync(file, 'utf8'), /client-init|[?&]token=/, file);
+  assert.doesNotMatch(fs.readFileSync('electron/app-main.ts', 'utf8'), /commandLine/);
+});
