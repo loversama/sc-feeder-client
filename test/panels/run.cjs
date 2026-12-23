@@ -28,7 +28,7 @@ const CASES = [
   ['vitals', ['396x132', '404x130', '490x125', '494x130', '988x118', '1840x100'], ['.vw .line b', '.health .line .bar', '.food .line .bar', '.temp b']],
   ['vitals', ['330x200', '488x274', '916x211', '916x237'], ['.vw .scope-box b', '.heart .line b', '.temp b']],
   // gear and VTOL in words, whole
-  ['flight', ['330x250', '390x342', '452x352', '486x352', '490x390', '685x429', '916x730'], ['[data-cell=gear] dd']],
+  ['flight', ['276x190', '330x250', '390x342', '452x352', '486x352', '490x390', '685x429', '916x730'], ['[data-cell=gear] dd']],
   ['ship', ['320x420', '404x270', '494x400', '688x534'], ['.total .tl-v']],
 ];
 
