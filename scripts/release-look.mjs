@@ -107,6 +107,7 @@ async function quit() {
   process.kill(app.pid, 'SIGTERM');
   const clean = await Promise.race([gone, sleep(10_000).then(() => false)]);
   try { process.kill(-app.pid, 'SIGKILL'); } catch { /* gone */ }
+  fs.writeFileSync(path.join(out, `${part}-app.log`), log); // the app's own words, to tell a stand-in's fault from the app's
   await sleep(400);
   return clean && !/Uncaught Exception|Unhandled ?Rejection|Segmentation fault|render-process-gone/i.test(log);
 }
