@@ -194,6 +194,19 @@ test('on foot, fitted: three columns take back what fits, in order of importance
   assert.deepEqual(at(1100), ['0:footvitals', '0:location', '0:lastship', '0:environment', '0:foottrends', '1:figure', '2:gear', '2:timeline', '2:contract', '2:status']);
 });
 
+test('on foot, fitted: a higher window never takes a panel away', () => {
+  for (const width of [960, 1276, 1480, 1825])
+    for (const k of EVERY) {
+      let before: string[] = [];
+      for (let height = 300; height <= 1200; height += 4) {
+        const now = boxes(width, height, k).items.map((i) => i.id);
+        // the one exception: with neither place nor ship the list moves under the vitals
+        for (const id of before) assert.ok(now.includes(id), `${width}x${height} ${JSON.stringify(k)}: ${id} left`);
+        before = now;
+      }
+    }
+});
+
 test('on foot, fitted: without a place or a ship no column stands half empty', () => {
   const theirs = { ...ALL, location: false, lastship: false, contract: false, status: false, environment: false };
   const { items, cols } = boxes(1825, 800, theirs);
