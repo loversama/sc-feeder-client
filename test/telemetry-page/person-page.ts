@@ -230,6 +230,23 @@ test('their On foot page has their gear when they share it, and never yours', as
   assert.doesNotMatch(not.replace('Gear not known', ''), /THEIR-|MINE-|Gear/);
 });
 
+test('a hurt limb shows when nothing worn is known, on their page and on yours', async () => {
+  // no figure can be drawn here: the list beside it says it (the coloured limb is in the preview's pictures)
+  const hurt = { slots: {}, helmetAt: 'head', handFrom: null, lost: false, fullAt: null, injuries: { armL: { tier: 2, at: '' } } };
+  const shared = await page('foot', true, { ...frame(), kit: hurt });
+  assert.match(shared, /Left arm/);
+  answers.frame = mine;
+  const p = await mount('foot', false);
+  try {
+    onKit(hurt);
+    await settle();
+    assert.match(textOf(p.root), /Left arm/);
+  } finally {
+    onKit({ ...hurt, injuries: {} });
+    p.done();
+  }
+});
+
 test('your own On foot page with the game closed shows what you wore last, until there is something else', async () => {
   const worn = { at: Date.now(), kit: { ...theirs, slots: { core: { cls: 'z', name: 'KEPT-CORE', lost: false } } } };
   answers.frame = { ...mine, status: 'waiting_for_game', snapshot: {}, events: [], local: null, setup: { gameRunning: false } };
