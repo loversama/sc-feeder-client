@@ -1,3 +1,4 @@
+import { wantedClasses } from '../../../shared/telemetry/gear-set';
 /**
  * Still pictures of other players in their gear, for cards. One renderer for all of them, one picture per set of
  * gear, injuries, body and colours, drawn one after the other; the graphics context is given back shortly after
@@ -62,6 +63,74 @@ async function draw(gear: unknown, from: GearSource, body: GearBody, real: boole
       drawer = null;
     }, 5000);
   }
+}
+
+/** Somebody whose gear is not known: head and body under the armour as one flat shape with a thin lighter edge, nobody's armour. */
+/** The stand-in worn under everything (`wantedClasses` always asks for it). */
+const UNDERSUIT = 'cds_undersuit_01_02_02';
+const SHAPE = { fill: '#2c2b3a', edge: '#4b4966' };
+
+async function drawShape(from: GearSource, body: GearBody): Promise<string | null> {
+  const set = await from.set(wantedClasses([]));
+  // the model of the body is the head; the rest of it is the undersuit's
+  if (!set.bodies[body] || !set.items[UNDERSUIT]) return null;
+  const code = await import('./figure.js');
+  clearTimeout(idle);
+  drawer ??= new code.Figure(document.createElement('canvas'), set, {
+    read: async (name, again) => {
+      const data = await from.file(name, again);
+      if (!data) failed = true;
+      return data;
+    },
+    ratio: 1,
+    live: false,
+  });
+  try {
+    failed = false;
+    drawer.man = set;
+    drawer.injuries([]);
+    const { list, pose } = code.outfit(new Map(), set, () => false);
+    await drawer.show(list, body, pose);
+    const shot = await drawer.picture(SIZE.width, SIZE.height, 1.05, 'image/png');
+    drawer.trim(60);
+    if (failed || !shot) return null;
+    const bitmap = await createImageBitmap(shot);
+    const flat = (colour: string) => {
+      const c = document.createElement('canvas');
+      [c.width, c.height] = [bitmap.width, bitmap.height];
+      const g = c.getContext('2d')!;
+      g.drawImage(bitmap, 0, 0);
+      g.globalCompositeOperation = 'source-in';
+      g.fillStyle = colour;
+      g.fillRect(0, 0, c.width, c.height);
+      return c;
+    };
+    const out = document.createElement('canvas');
+    [out.width, out.height] = [bitmap.width, bitmap.height];
+    const g = out.getContext('2d')!;
+    const edge = flat(SHAPE.edge);
+    for (const [x, y] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) g.drawImage(edge, x, y);
+    g.drawImage(flat(SHAPE.fill), 0, 0);
+    return out.toDataURL('image/png');
+  } finally {
+    idle = window.setTimeout(() => {
+      drawer?.dispose();
+      drawer = null;
+    }, 5000);
+  }
+}
+
+/** One picture for everybody, in the same queue and cache as the armour. */
+export function shapeOf(from: GearSource, body: GearBody): Promise<string | null> {
+  const key = `shape:${body}`;
+  let still = kept.get(key);
+  if (!still) {
+    still = queue.then(() => drawShape(from, body)).catch((err) => (console.warn('[figure] no grey shape', err), null));
+    queue = still;
+    kept.set(key, still);
+    void still.then((s) => s || kept.delete(key));
+  }
+  return still;
 }
 
 /** A picture as a data address, or null when there is nothing true to show. */

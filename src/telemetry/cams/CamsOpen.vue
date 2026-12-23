@@ -5,7 +5,7 @@
  */
 import { vitalList } from '../../../shared/telemetry/vitals';
 import VitalMark from '../parts/VitalMark.vue';
-import suit from './suit.webp';
+import CamsBody from './CamsBody.vue';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import CamsPicture from './CamsPicture.vue';
 import CamsTrace from './CamsTrace.vue';
@@ -25,7 +25,7 @@ import { agoText, eventView, isNoiseEvent, lvlHull, lvlTank, lvlVital, shieldFac
 import type { Doing, Trend, Trip } from './rules/ship-trip';
 import { CALM } from './rules/doing';
 
-const props = withDefaults(defineProps<{ who: Mate; tile: Tile; cams: Map<string, Cam>; events: BoardEvent[]; effect?: boolean; back?: string; state?: Doing; trip?: Trip | null; trend?: Trend | null; spot?: Spot | null; contract?: Contract | null; figure?: string; gear?: string[]; injuries?: { limb: string; tier: number }[]; /** A crew member of your own ship: their vitals, and the ship's flight panel (slot `lead`) where the leading panel stands. */ full?: boolean; /** It is you: without a camera there is no picture box. */ self?: boolean; /** The words of a second button beside Back; '' = none. */ more?: string }>(), { full: false, self: false, more: '', effect: false, back: 'Everybody', state: () => CALM, trip: null, trend: null, spot: null, contract: null, figure: '', gear: () => [], injuries: () => [] });
+const props = withDefaults(defineProps<{ who: Mate; tile: Tile; cams: Map<string, Cam>; events: BoardEvent[]; effect?: boolean; back?: string; state?: Doing; trip?: Trip | null; trend?: Trend | null; spot?: Spot | null; contract?: Contract | null; /** A crew member of your own ship: their vitals, and the ship's flight panel (slot `lead`) where the leading panel stands. */ full?: boolean; /** It is you: without a camera there is no picture box. */ self?: boolean; /** The words of a second button beside Back; '' = none. */ more?: string }>(), { full: false, self: false, more: '', effect: false, back: 'Everybody', state: () => CALM, trip: null, trend: null, spot: null, contract: null });
 const emit = defineEmits<{ close: []; mate: [id: string]; more: [] }>();
 /** Ages in the list of events: once every few seconds is enough. */
 const now = ref(Date.now());
@@ -132,10 +132,10 @@ const blind = computed(() => {
       </div>
     </template>
 
-    <template v-else-if="bpm || rings.length || word">
+    <template v-else-if="bpm || rings.length || word || who.extra?.gear">
       <div class="col b">
-        <CamsPanel class="grow" :title="gear.length ? 'Gear' : row.name" :tag="word || (row.status === 'Unknown' ? '' : row.status)" :tone="word && !lost ? 'bad' : injuries.length ? 'warn' : 'acc'">
-          <div class="body" :class="who.person.state"><img :src="figure || suit" alt="" /><ul v-if="gear.length || injuries.length"><li v-for="i in injuries" :key="i.limb" class="inj"><b>{{ i.limb }}</b>Tier {{ i.tier }}</li><li v-for="g in gear" :key="g">{{ g }}</li></ul></div>
+        <CamsPanel class="grow" :title="who.extra?.gear ? 'Gear' : row.name" :tag="word || (row.status === 'Unknown' ? '' : row.status)" :tone="word && !lost ? 'bad' : 'acc'">
+          <div class="body" :class="who.person.state"><CamsBody :key="row.id" :gear="who.extra?.gear" /></div>
         </CamsPanel>
       </div>
       <div class="col c">
@@ -170,7 +170,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .hs, .sides { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; } b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 600; color: var(--tl-dim); }
 .col > .low { height: 104px; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .tri.cells { gap: 1px; } .cells { flex: none; gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); } .cells span { min-width: 0; overflow: hidden; padding: 4px 8px; background: var(--tl-panel); } .cells small { display: block; letter-spacing: 0.1em; } .cells b { font-size: 16px; font-weight: 700; color: #fff; white-space: nowrap; } .cells u { text-decoration: none; margin-left: 3px; font-size: 11px; color: var(--tl-dim); } .low :deep(.void-panel-b) { flex: 1; display: grid; align-content: center; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .st { display: grid; gap: 5px; } .st b { --c: var(--tl-warn); padding-left: 10px; border-left: 3px solid var(--c); font-size: 15px; line-height: 1.25; color: var(--tl-text); } .st .bad { --c: var(--tl-bad); } .fine { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tl-dim); } .fine svg { width: 16px; fill: none; stroke: var(--tl-acc-hi); stroke-width: 2; }
 .col > .feed { min-height: 116px; } .is-foot .c { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .feed :deep(.void-panel-b) { overflow-y: auto; } .crew { container-type: inline-size; } @container (max-width: 400px) { .mate { gap: 8px; padding-right: 8px; } .hr { min-width: 46px; font-size: 16px; } .hp { min-width: 40px; } .hp small { letter-spacing: 0.04em; } .mate .pic { width: 60px; } .who small { display: none; } } .ev { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--tl-line-soft); line-height: 1.35; } .ev b { color: var(--tl-acc-hi); font-weight: 650; } .ev.warn b { color: var(--tl-warn); } .ev.alert b { color: var(--tl-bad); } .ev.warn { color: inherit; } .ev time { color: var(--tl-dim); }
-.body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(ellipse 70% 50% at 50% 40%, color-mix(in srgb, var(--tl-acc) 20%, transparent), transparent); } .body img { flex: 1; min-height: 0; width: 100%; object-fit: contain; } ul { flex: none; margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(128px, 1fr)); gap: 3px 14px; } li { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--tl-text); padding-left: 8px; border-left: 2px solid var(--tl-faint); } .inj { grid-column: 1 / -1; border-color: var(--tl-warn); color: var(--tl-warn); font-weight: 700; font-size: 14px; } .inj b { margin-right: 8px; color: var(--tl-text); }
+.body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(ellipse 70% 50% at 50% 40%, color-mix(in srgb, var(--tl-acc) 20%, transparent), transparent); }
+.body.dead :deep(.fig) { filter: grayscale(1) brightness(0.62) sepia(1) hue-rotate(-52deg) saturate(3.6); } .body.lost :deep(.fig) { filter: grayscale(1) brightness(0.62); }
 .beat { --trace-bg: var(--tl-panel); display: flex; align-items: center; gap: 14px; height: 58px; } .beat p { margin: 0; flex: none; display: flex; align-items: center; gap: 8px; font-size: 38px; font-weight: 800; line-height: 1; color: color-mix(in srgb, var(--h) 72%, #fff); } .beat svg { width: 18px; fill: var(--h); } .beat.warn { --h: var(--tl-warn); } .beat.bad { --h: var(--tl-bad); } .trace { position: relative; flex: 1; min-width: 0; height: 100%; contain: strict; }
 .rg { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 20px; margin-top: 10px; } .env { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px 14px; } .env small, .env b { display: block; line-height: 1.25; } .env b { font-size: 15px; }
 @media (min-width: 768px) and (max-width: 1440px) { .d :deep(.hatch) { display: none; } .ev { grid-template-columns: minmax(0, 1fr) auto; } .ev b { display: none; } .ev.warn span { color: var(--tl-warn); } .ev.alert span { color: var(--tl-bad); } }
@@ -287,6 +288,6 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .col > .big { order: 0; } .col > .vessel { order: 2; } .col > .crew { order: 3; } .col > .lead { order: 4; }
   .col > .vitals { order: 1; }
   .vessel :deep(.void-panel-b) { container-type: normal; }
-  .dial { height: 270px; flex: none; container-type: inline-size; } .dial > * { width: min(100cqw, 270px); } .body { height: 340px; }
+  .dial { height: 270px; flex: none; container-type: inline-size; } .dial > * { width: min(100cqw, 270px); } .body { flex: none; height: 340px; }
 }
 </style>
