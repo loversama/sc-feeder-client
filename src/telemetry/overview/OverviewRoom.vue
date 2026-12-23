@@ -40,8 +40,8 @@ const source = computed<Source | Source[] | null>(() => {
 });
 const host = useAppWallHost(props.api);
 const clock = provideWallClock();
-const { status, tiles, cams, place: places, trips, doing, notes, show, orgOf, live, liveOnly } = useCamsWall(source, clock, host);
-provide(PLACES, places);
+const { status, tiles, cams, place: held, trips, doing, notes, show, orgOf, live, liveOnly } = useCamsWall(source, clock, host);
+provide(PLACES, held);
 /** Still pictures; live only on the card pointed at. */
 liveOnly([]);
 live.value = true;
@@ -78,7 +78,7 @@ const rows = computed(() =>
     list.value.map(({ tile }) => {
       const m = tile.mates[0];
       const faces = tile.ship?.faces.length;
-      return { ship: !!tile.ship, aboard: tile.mates.length, guns: tile.ship ? 0 : gunsOf(m.extra?.gear).length, camera: cams.has(m.row.id) || places.has(m.row.id), lastShip: !tile.ship && !!m.extra?.lastShip, contract: tile.mates.some((x) => x.extra?.contract), reads: !tile.ship ? readLines(readingsOf(m)) : faces === 4 ? 3 : faces === 2 ? 2 : 1 };
+      return { ship: !!tile.ship, aboard: tile.mates.length, guns: tile.ship ? 0 : gunsOf(m.extra?.gear).length, camera: cams.has(m.row.id) || held.has(m.row.id), lastShip: !tile.ship && !!m.extra?.lastShip, contract: tile.mates.some((x) => x.extra?.contract), reads: !tile.ship ? readLines(readingsOf(m)) : faces === 4 ? 3 : faces === 2 ? 2 : 1 };
     }),
     columns.value,
     height.value,
