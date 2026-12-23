@@ -353,6 +353,7 @@ declare global {
       open(section: import('../shared/main-view').MainSection | null, path?: string): Promise<boolean>;
       cover(on: boolean): void;
       retry(): void;
+      onFind?(cb: () => void): () => void;
       onState(cb: (s: import('../shared/main-view').MainViewState) => void): () => void;
     };
     /** Native Telemetry page bridge (electron/preload.ts). */

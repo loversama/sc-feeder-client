@@ -1,0 +1,304 @@
+/**
+ * The search, without anything that draws it: the answer of GET /api/search/all, the state of a search box (debounce,
+ * late answers, keyboard), and the few words both clients write. No imports and no framework on purpose: the original is
+ * in the website (utils/search/), the desktop app keeps a copy (shared/search/). Change both together.
+ */
+
+// ---- the answer (format v1; change only through the lead) ----
+
+export const SEARCH_KINDS = ['ship', 'location', 'weapon', 'ship-weapon', 'material', 'armour', 'npc', 'item', 'blueprint', 'mission', 'player', 'org', 'event'] as const;
+export type SearchKind = (typeof SEARCH_KINDS)[number];
+/** wiki = everything except people and events. */
+export type SearchGroup = 'wiki' | 'people' | 'events';
+
+export interface SearchResult {
+  /** unique in one answer, for list keys only; may hold a game code: never shown */
+  id: string;
+  kind: SearchKind;
+  group: SearchGroup;
+  name: string;
+  fact: string;
+  picture: { url: string; fit: 'contain' | 'cover' | 'face' } | null;
+  /** path on voidlog.gg */
+  page: string;
+  /** what to highlight in name: [start, length] */
+  mark: Array<[number, number]>;
+  variants?: number;
+  /** events only, ISO 8601 UTC */
+  at?: string;
+}
+
+export interface SearchKindTotal { kind: SearchKind; label: string; total: number; more: boolean }
+
+export interface SearchAnswer {
+  v: 1;
+  q: string;
+  /** only small typos matched: say so */
+  similar: boolean;
+  kinds: SearchKindTotal[];
+  /** best first */
+  results: SearchResult[];
+  /** kinds whose source did not answer in time */
+  missing: SearchKind[];
+}
+
+export interface SearchQuery {
+  q: string;
+  group?: SearchGroup;
+  kind?: SearchKind;
+  limit?: number;
+  per?: number;
+  page?: number;
+}
+
+export const MIN_CHARS = 2;
+export const MAX_CHARS = 60;
+export const DEBOUNCE_MS = 250;
+export const PAGE_SIZE = 24;
+
+/** The search as the server understands it. */
+export const cleanQuery = (q: unknown): string => (typeof q === 'string' ? q.trim().slice(0, MAX_CHARS).trim() : '');
+export const isSearchable = (q: string): boolean => cleanQuery(q).length >= MIN_CHARS;
+
+/** Only the parameters that are set, so no "undefined" reaches the server. */
+export function queryParams(query: SearchQuery): Record<string, string | number> {
+  const out: Record<string, string | number> = { q: cleanQuery(query.q) };
+  for (const key of ['group', 'kind', 'limit', 'per', 'page'] as const) {
+    const value = query[key];
+    if (value !== undefined) out[key] = value;
+  }
+  return out;
+}
+
+export const isKind = (v: unknown): v is SearchKind => (SEARCH_KINDS as readonly unknown[]).includes(v);
+
+/** A path on this site and nothing else: it is opened, in the app too. */
+const isPage = (page: unknown): page is string => typeof page === 'string' && /^\/(?![/\\])/.test(page);
+
+/**
+ * The answer, or null when it is something else (an older server, an error page). Rows this client cannot draw or open
+ * (a kind added later, no page) are left out.
+ */
+export function readAnswer(raw: unknown): SearchAnswer | null {
+  const a = raw as SearchAnswer | null;
+  if (!a || typeof a !== 'object' || a.v !== 1 || !Array.isArray(a.results) || !Array.isArray(a.kinds)) return null;
+  return {
+    v: 1,
+    q: typeof a.q === 'string' ? a.q : '',
+    similar: a.similar === true,
+    kinds: a.kinds.filter((k) => isKind(k?.kind)),
+    results: a.results.filter((r) => isKind(r?.kind) && !!r.name && isPage(r.page)),
+    missing: Array.isArray(a.missing) ? a.missing.filter(isKind) : [],
+  };
+}
+
+// ---- how the results are laid out ----
+
+export interface ResultGroup extends SearchKindTotal { results: SearchResult[] }
+
+/** By kind, in the answer's order of kinds; inside a kind best first. */
+export function groupResults(answer: SearchAnswer | null, without?: SearchResult | null): ResultGroup[] {
+  if (!answer) return [];
+  return answer.kinds
+    .map((k) => ({ ...k, results: answer.results.filter((r) => r.kind === k.kind && r !== without) }))
+    .filter((g) => g.results.length > 0);
+}
+
+/** The rows of a drop-down from top to bottom: the order the arrow keys walk. */
+export const orderedResults = (answer: SearchAnswer | null): SearchResult[] => groupResults(answer).flatMap((g) => g.results);
+
+/** The one shown large on /search. An event is never it. */
+export function bestMatch(answer: SearchAnswer | null): SearchResult | null {
+  const first = answer?.results[0];
+  return first && first.kind !== 'event' ? first : null;
+}
+
+/** Arrow keys. -1 is the input itself; from the last row on it goes back there. `count` includes a last "All results" row. */
+export function moveSelection(selected: number, step: 1 | -1, count: number): number {
+  if (count <= 0) return -1;
+  return ((selected + 1 + step + (count + 1)) % (count + 1)) - 1;
+}
+
+// ---- words ----
+
+export const KIND_ICON: Record<SearchKind, string> = {
+  ship: 'lucide:rocket', location: 'lucide:map-pin', weapon: 'lucide:swords', 'ship-weapon': 'lucide:crosshair',
+  material: 'lucide:gem', armour: 'lucide:shield', npc: 'lucide:bot', item: 'lucide:package', blueprint: 'lucide:scroll-text',
+  mission: 'lucide:clipboard-list', player: 'lucide:user', org: 'lucide:users', event: 'lucide:activity',
+};
+/** For lines about a kind that has no results, so no label came with the answer. */
+export const KIND_PLURAL: Record<SearchKind, string> = {
+  ship: 'Ships', location: 'Locations', weapon: 'Personal weapons', 'ship-weapon': 'Ship weapons', material: 'Materials',
+  armour: 'Armour', npc: 'NPCs', item: 'Items', blueprint: 'Blueprints', mission: 'Missions', player: 'Players',
+  org: 'Organizations', event: 'Events',
+};
+
+export const totalText = (k: { total: number; more: boolean }): string => `${k.total}${k.more ? '+' : ''}`;
+
+export function variantsText(result: Pick<SearchResult, 'kind' | 'variants'>): string {
+  const n = result.variants ?? 0;
+  if (n < 1) return '';
+  const word = result.kind === 'armour' ? 'colour' : 'skin';
+  return `+${n} ${word}${n === 1 ? '' : 's'}`;
+}
+
+/** An event's time, in the reader's own time zone. */
+export function eventTimeText(at: string | undefined, timeZone?: string): string {
+  const d = new Date(at ?? '');
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone });
+}
+
+export function missingText(missing: SearchKind[]): string {
+  const names = missing.map((k, i) => (i === 0 || k === 'npc' ? KIND_PLURAL[k] : KIND_PLURAL[k].toLowerCase()));
+  if (!names.length) return '';
+  const last = names.pop()!;
+  return `${names.length ? `${names.join(', ')} and ${last}` : last} did not answer`;
+}
+
+/** The name in pieces, the matched letters marked. Marks outside the name or on top of each other are tolerated. */
+export function nameParts(name: string, mark: Array<[number, number]> = []): Array<{ text: string; on: boolean }> {
+  const parts: Array<{ text: string; on: boolean }> = [];
+  let at = 0;
+  for (const [start, length] of [...mark].sort((a, b) => a[0] - b[0])) {
+    const from = Math.max(at, start);
+    const to = Math.min(name.length, start + length);
+    if (to <= from) continue;
+    if (from > at) parts.push({ text: name.slice(at, from), on: false });
+    parts.push({ text: name.slice(from, to), on: true });
+    at = to;
+  }
+  if (at < name.length || !parts.length) parts.push({ text: name.slice(at), on: false });
+  return parts;
+}
+
+// ---- a search box ----
+
+/** idle = nothing typed yet (under 2 characters). */
+export type SearchPhase = 'idle' | 'loading' | 'ready' | 'error' | 'offline';
+
+export interface SearchState {
+  phase: SearchPhase;
+  /** the cleaned text the box is searching for */
+  q: string;
+  /** the last good answer; while loading it may be for an earlier text (draw it dimmed) */
+  answer: SearchAnswer | null;
+  /** row the keyboard is on, -1 = the input */
+  selected: number;
+}
+
+export const emptyState = (): SearchState => ({ phase: 'idle', q: '', answer: null, selected: -1 });
+
+/** What a box shows. "nothing found" and "no answer" are never the same. */
+export type SearchView = 'hint' | 'searching' | 'results' | 'similar' | 'nothing' | 'error' | 'offline';
+
+export function viewOf(s: SearchState): SearchView {
+  if (s.phase === 'idle') return 'hint';
+  if (s.phase === 'error' || s.phase === 'offline') return s.phase;
+  if (s.phase === 'loading' && !s.answer?.results.length) return 'searching';
+  if (!s.answer?.results.length) return 'nothing';
+  return s.answer.similar ? 'similar' : 'results';
+}
+
+export interface SearchOptions {
+  /** asks the server; `signal` is aborted when the answer is no longer wanted */
+  fetch: (q: string, signal: AbortSignal) => Promise<unknown>;
+  onChange: (state: SearchState) => void;
+  delayMs?: number;
+  /** end the request after this long (the app: 6000) */
+  timeoutMs?: number;
+  /** the app says "You are offline" at once */
+  isOnline?: () => boolean;
+}
+
+export interface SearchBox {
+  state: () => SearchState;
+  /** every change of the input */
+  type: (text: string) => void;
+  /** "Try again" */
+  retry: () => void;
+  move: (step: 1 | -1, count?: number) => void;
+  select: (index: number) => void;
+  /** the row Enter opens, or null: then go to the full results */
+  picked: () => SearchResult | null;
+  clear: () => void;
+  /** when the box leaves the screen */
+  stop: () => void;
+}
+
+export function createSearch(options: SearchOptions): SearchBox {
+  let state = emptyState();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let running: AbortController | null = null;
+  // only the newest request may change anything
+  let latest = 0;
+
+  const set = (patch: Partial<SearchState>) => {
+    state = { ...state, ...patch };
+    options.onChange(state);
+  };
+  const cancel = () => {
+    clearTimeout(timer);
+    running?.abort();
+    running = null;
+    latest += 1;
+  };
+
+  async function ask(q: string): Promise<void> {
+    const mine = ++latest;
+    const controller = (running = new AbortController());
+    let limit: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const request = options.fetch(q, controller.signal);
+      const raw = await (options.timeoutMs
+        ? Promise.race([request, new Promise((_, reject) => { limit = setTimeout(() => { controller.abort(); reject(new Error('timeout')); }, options.timeoutMs); })])
+        : request);
+      if (mine !== latest) return;
+      const answer = readAnswer(raw);
+      set(answer ? { phase: 'ready', answer, selected: -1 } : { phase: 'error', answer: null, selected: -1 });
+    } catch {
+      if (mine === latest) set({ phase: 'error', answer: null, selected: -1 });
+    } finally {
+      clearTimeout(limit);
+    }
+  }
+
+  function start(q: string, delay: number): void {
+    cancel();
+    if (options.isOnline && !options.isOnline()) return set({ phase: 'offline', q, answer: null, selected: -1 });
+    set({ phase: 'loading', q, selected: -1 });
+    timer = setTimeout(() => void ask(q), delay);
+  }
+
+  const clear = () => {
+    cancel();
+    set(emptyState());
+  };
+
+  return {
+    state: () => state,
+    type(text) {
+      const q = cleanQuery(text);
+      if (q.length < MIN_CHARS) return clear();
+      // a space more, or back to what is already asked: nothing new to do
+      if (q === state.q && (state.phase === 'loading' || state.phase === 'ready')) return;
+      start(q, options.delayMs ?? DEBOUNCE_MS);
+    },
+    retry() {
+      if (state.q) start(state.q, 0);
+    },
+    move(step, count = orderedResults(state.answer).length) {
+      set({ selected: moveSelection(state.selected, step, count) });
+    },
+    select(index) {
+      if (index !== state.selected) set({ selected: index });
+    },
+    picked() {
+      // old rows under a new text are dimmed, and Enter must not open one of them
+      if (state.phase !== 'ready') return null;
+      return orderedResults(state.answer)[state.selected] ?? null;
+    },
+    clear,
+    stop: cancel,
+  };
+}

@@ -701,6 +701,12 @@ contextBridge.exposeInMainWorld('voidlogMainView', {
   open: (section: string | null, path?: string) => ipcRenderer.invoke('main-view:open', section, path),
   cover: (on: boolean) => ipcRenderer.send('main-view:cover', on === true),
   retry: () => ipcRenderer.send('main-view:retry'),
+  /** Ctrl+K was pressed inside the website view. */
+  onFind: (cb: () => void) => {
+    const l = () => cb();
+    ipcRenderer.on('main-view:find', l);
+    return () => ipcRenderer.removeListener('main-view:find', l);
+  },
   onState: (cb: (s: unknown) => void) => {
     const l = (_e: IpcRendererEvent, s: unknown) => cb(s);
     ipcRenderer.on('main-view:state', l);

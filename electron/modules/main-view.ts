@@ -230,6 +230,14 @@ function ensureView(w: BrowserWindow): WebContentsView {
   w.contentView.addChildView(v);
   const wc = v.webContents;
 
+  // Ctrl+K is the window's search also while the website has the keyboard.
+  wc.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt || input.shift || input.key.toLowerCase() !== 'k') return;
+    if (!win || win.isDestroyed()) return;
+    e.preventDefault();
+    win.webContents.focus();
+    win.webContents.send('main-view:find');
+  });
   wc.on('did-navigate', (_e, url, status) => {
     if (!isSite(url)) return;
     const problem = problemFromStatus(status);
