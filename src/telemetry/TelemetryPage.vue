@@ -68,7 +68,8 @@ const layout = computed(() => {
   // your own panels keep their places, whatever they can read just now; of another player only what they share stands
   const known = {
     gear,
-    figure: gear && !t.figureMissing.value,
+    // another player whose gear isn't known: the grey shape stands there, where the layout has a place for it
+    figure: gear ? !t.figureMissing.value : !own.value,
     lastship: own.value ? !!t.local.value?.lastShip : !!t.theirLastShip.value,
     location: own.value || !!t.personPlace.value,
     contract: own.value,
