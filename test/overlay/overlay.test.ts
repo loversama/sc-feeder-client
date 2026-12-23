@@ -10,7 +10,7 @@ import { healthTone, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } fr
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
 import { pickedSource, SOURCE_PICKED_KEY, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { partySnapshot, SNAPSHOT_MAX_LINES } from '../../shared/party-snapshot';
-import { PARTY_DECLINE, declineFor, declineSteps, everythingLine, offerFor, offerText, noticeToOffer, PARTY_LINE_TEXT, isGameParty, overlaySource, partyLine, seenClock } from '../../shared/party-default';
+import { PARTY_DECLINE, declineFor, declineSteps, everythingLine, untilSaved, offerFor, offerText, noticeToOffer, PARTY_LINE_TEXT, isGameParty, overlaySource, partyLine, seenClock } from '../../shared/party-default';
 import { PartyOverlayFeed, type FeedLink, type PartyOverlayState } from '../../electron/modules/overlay/party-overlay-feed';
 import { EMPTY_ORG_GRACE_MS, fitPlans, isCollapsed, mergeSections, overlayCard, planFit, selectedOrgTags, toggleOrg, visibleSections, WAITING_CARD_MS, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
@@ -256,7 +256,9 @@ test('party line: seen after 5 s of visible time in total', () => {
 
 test('party line: which one is due, and only a line that names gear is one for gear', () => {
   assert.equal(partyLine({ partyNoticeDue: true, gearNoticeDue: true }), 'all');
-  assert.equal(partyLine({ partyNoticeDue: false, gearNoticeDue: true }), 'gear');
+  assert.equal(partyLine({ partyNoticeDue: false, gearNoticeDue: true }), 'gear-party');
+  assert.equal(partyLine({ gearNoticeDue: true, gearOrgNoticeDue: true }), 'gear');
+  assert.equal(partyLine({ gearNoticeDue: false, gearOrgNoticeDue: true }), 'gear-orgs', 'nothing for the party: the line does not name it');
   assert.equal(partyLine({ partyNoticeDue: true }), 'old', 'a server from before gear');
   assert.equal(partyLine({ partyNoticeDue: false, gearNoticeDue: false }), null);
   assert.equal(partyLine({}), null);
@@ -282,10 +284,10 @@ test("party line: Don't share takes everything from the party, and of the orgs o
 
 test('gear line: offered without a party to somebody whose org gets telemetry', () => {
   const due = { gearOrgNoticeDue: true, telemetry: { orgs: ['AAA'] } };
-  assert.equal(noticeToOffer(due, false), 'gear');
+  assert.equal(noticeToOffer(due, false), 'gear-orgs');
   assert.equal(noticeToOffer({ ...due, partyNoticeDue: true }, false), 'all');
   assert.equal(noticeToOffer({ ...due, telemetry: { orgs: [] } }, false), null);
-  assert.equal(noticeToOffer({ ...due, telemetry: { orgs: [] } }, true), 'gear');
+  assert.equal(noticeToOffer({ ...due, telemetry: { orgs: [] } }, true), 'gear-orgs');
   assert.equal(noticeToOffer({ gearNoticeDue: true, telemetry: { orgs: ['AAA'] } }, false), null, 'gear for the party alone waits for a party');
   assert.equal(noticeToOffer({ partyNoticeDue: true, telemetry: { orgs: ['AAA'] } }, false), null, 'the party line waits for a party');
 });
@@ -314,10 +316,10 @@ test('everything-line: everybody else is told only what is new for them', () => 
 test('everything-line: instead of the older lines in a party; outside one, and from an older server, as before', () => {
   assert.equal((offerFor(NEW, true) as { kind: string }).kind, 'new');
   assert.equal(offerFor(NEW, false), 'all', 'no party: the line from before');
-  assert.equal(offerFor({ ...CHOSE, gearOrgNoticeDue: true }, false), 'gear', 'no party: the gear line');
+  assert.equal(offerFor({ ...CHOSE, gearOrgNoticeDue: true }, false), 'gear-orgs', 'no party: the gear line');
   assert.equal(offerFor(CHOSE, false), null);
   assert.equal(offerFor({ ...NEW, partyAllNoticeDue: undefined }, true), 'all', 'a server without the flag');
-  assert.equal(offerFor({ ...CHOSE, partyAllNoticeDue: false, gearNoticeDue: true }, true), 'gear');
+  assert.equal(offerFor({ ...CHOSE, partyAllNoticeDue: false, gearNoticeDue: true }, true), 'gear-party');
 });
 
 test("everything-line: Don't share for somebody new takes the whole party; for the others it keeps what was shared", () => {
@@ -325,6 +327,26 @@ test("everything-line: Don't share for somebody new takes the whole party; for t
   assert.deepEqual(declineSteps(everythingLine(CHOSE)!), { answer: true, patch: null, text: 'Nothing new is shared with your party.' });
   assert.deepEqual(declineSteps(everythingLine({ ...CHOSE, gearOrgNoticeDue: true })!).patch, { gear: { orgs: [] } }, 'gear named for the orgs stays off, the party as it was');
   assert.deepEqual(declineSteps('gear'), { answer: false, ...declineFor('gear') });
+});
+
+test('everything-line: with partyAllItems from the server, only what it turns on is named', () => {
+  assert.equal(offerText(everythingLine({ ...CHOSE, partyAllItems: ['location', 'contracts'] })!), 'Your party can now also see your location and missions.');
+  assert.equal(offerText(everythingLine({ ...CHOSE, partyAllItems: ['gear'] })!), 'Your party can now also see your gear and injuries.');
+});
+
+test("Don't share: both calls at once, only the failed one again, and saved only when both arrived", async () => {
+  const sent: string[] = [];
+  const waits: number[] = [];
+  const answers = ['retry', 'retry', 'ok'] as const;
+  let n = 0;
+  const saved = await untilSaved(
+    [async () => (sent.push('answer'), answers[n++]), async () => (sent.push('patch'), 'ok')],
+    async (ms) => void waits.push(ms),
+  );
+  assert.equal(saved, true);
+  assert.deepEqual(sent, ['answer', 'patch', 'answer', 'answer']);
+  assert.deepEqual(waits, [1000, 2000]);
+  assert.equal(await untilSaved([async () => 'stop'], async () => assert.fail('signed out: no waiting')), false);
 });
 
 test('party snapshot: only the party lines, multi-line notifications whole, oldest first', () => {

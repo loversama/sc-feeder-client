@@ -11,6 +11,8 @@ const show = ref<Offer | null>(null);
 /** After "Don't share": what is off now. */
 const done = ref('');
 const failed = ref(false);
+/** "Don't share" is still being sent again. */
+const trying = ref(false);
 const busy = ref(false);
 let clock = seenClock();
 let told = false;
@@ -39,6 +41,7 @@ async function offer(line: Offer | null) {
     clock = seenClock();
     told = declined = failed.value = false;
     done.value = '';
+    busy.value = trying.value = false;
   }
   show.value = line;
   await nextTick();
@@ -69,17 +72,18 @@ async function decline() {
   clearTimeout(timer);
   declined = true;
   busy.value = true;
-  failed.value = false;
+  failed.value = trying.value = false;
   const line = show.value;
+  const slow = setTimeout(() => (trying.value = true), 4000);
   // a copy: the object behind the ref cannot be sent
   const saved = await ipc?.invoke('party-notice:decline', line && JSON.parse(JSON.stringify(line))).catch(() => null);
-  busy.value = false;
-  if (saved === true && line) done.value = declineSteps(line).text;
-  else {
-    failed.value = true;
-    declined = false;
-    count();
-  }
+  clearTimeout(slow);
+  busy.value = trying.value = false;
+  // another line has come up meanwhile: this answer is not its answer
+  if (!line || !show.value || offerText(show.value) !== offerText(line)) return;
+  if (saved === true) done.value = declineSteps(line).text;
+  // a "no" that did not arrive stays a "no": the line is never counted as seen after it
+  else failed.value = true;
 }
 </script>
 
@@ -87,7 +91,8 @@ async function decline() {
   <div v-if="show" class="pn" role="region" aria-label="Sharing" data-test="party-notice">
     <p role="status">
       {{ done || offerText(show) }} {{ PARTY_NOTICE_WHERE }}
-      <span v-if="failed" class="failed">Not saved. Try again.</span>
+      <span v-if="trying" class="failed">Not saved yet, trying again.</span>
+      <span v-else-if="failed" class="failed">Not saved. Try again.</span>
     </p>
     <div class="acts">
       <button type="button" class="primary" data-test="party-notice-sharing" @click="close(true)">Sharing</button>

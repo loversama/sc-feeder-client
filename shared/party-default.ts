@@ -4,17 +4,23 @@
 export const PARTY_NOTICE_TEXT = 'Your party can see your ship, location and missions.';
 export const PARTY_NOTICE_WHERE = 'Change it in the app under Settings > Sharing.';
 /**
- * Which line is due. 'all': never chose, party sharing starts with this line. 'gear': gear and injuries are
- * added to what the party and the orgs already get. 'old': a server from before gear.
+ * Which line is due. 'all': never chose, party sharing starts with this line. 'gear', 'gear-party', 'gear-orgs':
+ * gear and injuries are added to what the party and the orgs, only the party, or only the orgs already get.
+ * 'old': a server from before gear.
  */
-export type PartyLine = 'all' | 'gear' | 'old';
+export type PartyLine = 'all' | 'gear' | 'gear-party' | 'gear-orgs' | 'old';
 export const PARTY_LINE_TEXT: Record<PartyLine, string> = {
   all: 'Your party can see your ship, location and missions; your party and orgs, your gear and injuries.',
   gear: 'Your party and orgs can now see your gear and injuries.',
+  'gear-party': 'Your party can now see your gear and injuries.',
+  'gear-orgs': 'Your orgs can now see your gear and injuries.',
   old: PARTY_NOTICE_TEXT,
 };
 export function partyLine(s: { partyNoticeDue?: boolean; gearNoticeDue?: boolean; gearOrgNoticeDue?: boolean }): PartyLine | null {
-  if (s.gearNoticeDue === true || s.gearOrgNoticeDue === true) return s.partyNoticeDue === true ? 'all' : 'gear';
+  const party = s.gearNoticeDue === true;
+  const orgs = s.gearOrgNoticeDue === true;
+  // names only who gets it: somebody who shares nothing with the party is not told the party sees their gear
+  if (party || orgs) return s.partyNoticeDue === true ? 'all' : party && orgs ? 'gear' : party ? 'gear-party' : 'gear-orgs';
   return s.partyNoticeDue === true ? 'old' : null;
 }
 /**
@@ -32,7 +38,8 @@ export function noticeToOffer(s: { partyNoticeDue?: boolean; gearNoticeDue?: boo
  */
 export type EverythingLine = { kind: 'new' | 'more'; text: string; orgs: boolean };
 type Side = { party?: boolean };
-type DueSharing = Parameters<typeof noticeToOffer>[0] & { partyAllNoticeDue?: boolean; location?: Side; contracts?: Side; status?: Side; spending?: Side; gear?: Side };
+/** `partyAllItems`: what the line turns on, as the server says (absent: every item the party does not have). */
+type DueSharing = Parameters<typeof noticeToOffer>[0] & { partyAllNoticeDue?: boolean; partyAllItems?: string[]; location?: Side; contracts?: Side; status?: Side; spending?: Side; gear?: Side };
 
 const listed = (words: string[]) => (words.length < 2 ? words.join('') : `${words.slice(0, -1).join(', ')} and ${words[words.length - 1]}`);
 const NEW_FOR_PARTY = [['location', 'location'], ['contracts', 'missions'], ['status', 'ship and health events'], ['spending', 'purchases']] as const;
@@ -45,8 +52,9 @@ export function everythingLine(s: DueSharing): EverythingLine | null {
       : 'Your party can see your ship, location, missions, purchases, gear and injuries.';
     return { kind: 'new', text, orgs };
   }
-  const gear = s.gear?.party === false;
-  const words: string[] = NEW_FOR_PARTY.filter(([k]) => s[k]?.party === false).map(([, word]) => word);
+  const turnsOn = (k: 'location' | 'contracts' | 'status' | 'spending' | 'gear') => (s.partyAllItems ? s.partyAllItems.includes(k) : s[k]?.party === false);
+  const gear = turnsOn('gear');
+  const words: string[] = NEW_FOR_PARTY.filter(([k]) => turnsOn(k)).map(([, word]) => word);
   if (gear && !orgs) words.push('gear', 'injuries');
   const own = words.length ? `Your party can now also see your ${listed(words)}` : '';
   const audience = gear ? 'your party and orgs' : 'your orgs';
@@ -88,7 +96,12 @@ export const PARTY_DECLINE = { location: { party: false }, contracts: { party: f
 export const PARTY_DECLINED_TEXT = 'Sharing with your party is off, and your orgs do not see your gear.';
 export const GEAR_DECLINE = { gear: { orgs: [] as string[], party: false } };
 export const GEAR_DECLINED_TEXT = 'Your party and orgs do not see your gear and injuries.';
-export const declineFor = (line: PartyLine) => (line === 'gear' ? { patch: GEAR_DECLINE, text: GEAR_DECLINED_TEXT } : { patch: PARTY_DECLINE, text: PARTY_DECLINED_TEXT });
+const DECLINES = {
+  gear: { patch: GEAR_DECLINE, text: GEAR_DECLINED_TEXT },
+  'gear-party': { patch: { gear: { party: false } }, text: 'Your party does not see your gear and injuries.' },
+  'gear-orgs': { patch: { gear: { orgs: [] as string[] } }, text: 'Your orgs do not see your gear and injuries.' },
+};
+export const declineFor = (line: PartyLine): { patch: object; text: string } => (line === 'all' || line === 'old' ? { patch: PARTY_DECLINE, text: PARTY_DECLINED_TEXT } : DECLINES[line]);
 
 /**
  * "Don't share", whichever line was up. `answer`: tell the server it was declined (POST party-notice
@@ -100,6 +113,22 @@ export function declineSteps(o: Offer): { answer: boolean; patch: object | null;
   if (o.kind === 'new') return { answer: true, patch: { ...PARTY_DECLINE, spending: { party: false } }, text: PARTY_DECLINED_TEXT };
   // had a choice: the answer keeps the party as it was; gear the line named for the orgs has to stay off too
   return { answer: true, patch: o.orgs ? { gear: { orgs: [] } } : null, text: o.orgs ? 'Nothing new is shared with your party or your orgs.' : 'Nothing new is shared with your party.' };
+}
+
+/** 'retry': not certain it arrived, send it again. 'stop': sending again cannot help (signed out, another account). */
+export type Sent = 'ok' | 'retry' | 'stop';
+const RETRY_MS = [1000, 2000, 5000, 10_000];
+
+/** Sends all at once, then only what failed again, until everything has arrived (true) or one cannot (false). */
+export async function untilSaved(sends: Array<() => Promise<Sent>>, wait: (ms: number) => Promise<void>): Promise<boolean> {
+  let left = sends;
+  for (let n = 0; ; n++) {
+    const got = await Promise.all(left.map((send) => send()));
+    if (got.includes('stop')) return false;
+    left = left.filter((_, k) => got[k] !== 'ok');
+    if (!left.length) return true;
+    await wait(RETRY_MS[Math.min(n, RETRY_MS.length - 1)]);
+  }
 }
 
 /** The overlay shows the party while in one, otherwise the org, unless the player picked one. */

@@ -8,13 +8,15 @@ import { isInGameParty, setInGameParty } from './party-state';
 import { sendPartySnapshot } from './party-snapshot';
 import { getAuthStatus } from './auth-manager';
 import { getServerLink } from './server-connection';
-import { answerPartyAll, getSharing, seePartyNotice, setSharing } from './sharing';
+import { answerPartyAll, getSharing, seePartyNotice, setSharing, type SharingResult } from './sharing';
 import { createSettingsWindow, getMainWindow, getSettingsWindow } from './window-manager';
-import { isGameParty, offerFor, declineSteps, type Offer } from '../../shared/party-default';
+import { isGameParty, offerFor, declineSteps, untilSaved, PARTY_LINE_TEXT, type Offer, type PartyLine, type Sent } from '../../shared/party-default';
 
 const MODULE_NAME = 'PartyWatch';
 
 let due: Offer | null = null;
+/** Counts sign-outs: a "Don't share" still being sent belongs to the account that pressed it. */
+let account = 0;
 let started = false;
 let onChange: () => void = () => {};
 
@@ -59,9 +61,24 @@ function sharingChanged(): void {
 
 /** The window names the line it shows: the flags it came from have changed since. */
 function asOffer(x: unknown): Offer | null {
-  if (x === 'all' || x === 'gear' || x === 'old') return x;
+  if (typeof x === 'string') return x in PARTY_LINE_TEXT ? (x as PartyLine) : null;
   const o = x as { kind?: unknown; orgs?: unknown; text?: unknown } | null;
   return o && (o.kind === 'new' || o.kind === 'more') ? { kind: o.kind, orgs: o.orgs === true, text: String(o.text ?? '') } : null;
+}
+
+/** "Don't share": both calls at once, each sent again until the server has it. */
+function sendDecline(shown: Offer): Promise<boolean> {
+  const { answer, patch } = declineSteps(shown);
+  const mine = account;
+  const send = (call: () => Promise<SharingResult>) => async (): Promise<Sent> => {
+    if (mine !== account) return 'stop';
+    const r = await call();
+    if (r.ok) return 'ok';
+    logger.warn(MODULE_NAME, `"Don't share" not saved yet (${r.reason})`);
+    return r.reason === 'failed' ? 'retry' : 'stop';
+  };
+  const sends = [...(answer ? [send(() => answerPartyAll({ decline: true }))] : []), ...(patch ? [send(() => setSharing(patch))] : [])];
+  return untilSaved(sends, (ms) => new Promise((r) => setTimeout(r, ms)));
 }
 
 function openSharing(): void {
@@ -84,6 +101,7 @@ export function initPartyWatch(changed: () => void): void {
   // A moment later: the log watcher has picked the active channel's Game.log by then.
   link.on('authenticated', () => void setTimeout(() => void sendPartySnapshot(), 3000));
   link.on('unauthenticated', () => {
+    account++;
     setParty(false);
     offer(null);
   });
@@ -104,8 +122,7 @@ export function initPartyWatch(changed: () => void): void {
   ipcMain.handle('party-notice:decline', async (e, line: unknown) => {
     const shown = asOffer(line);
     if (!fromMainWindow(e) || !shown) return null;
-    const { answer, patch } = declineSteps(shown);
-    const saved = (!answer || (await answerPartyAll({ decline: true })).ok) && (!patch || (await setSharing(patch)).ok);
+    const saved = await sendDecline(shown);
     sharingChanged();
     if (!saved) return null;
     due = null;

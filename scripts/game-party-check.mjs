@@ -50,6 +50,8 @@ const ALL = VARIANT.startsWith('all-');
 const sharing = { ...(VARIANT === 'old' ? {} : { partyNoticeDue: VARIANT !== 'saved' }), gameParty: true, availableOrgs: [], telemetry: { orgs: [], party: true, all: false }, location: { orgs: [], party: false }, contracts: { orgs: [], party: false }, status: { orgs: [], party: true }, spending: { orgs: [], party: false }, bodycam: { enabled: false, orgs: [], allowLive: false, party: false, partyLive: false } };
 if (ALL) Object.assign(sharing, { partyNoticeDue: VARIANT === 'all-new', partyAllNoticeDue: true });
 let noticeShown = 0;
+// 'all-new': the first answer to "Don't share" fails on the server, so it has to be sent again
+let failDecline = VARIANT === 'all-new' ? 1 : 0;
 const notices = [];
 const KINDS = ['location', 'contracts', 'spending'];
 const puts = [];
@@ -70,6 +72,7 @@ server.onHttp = (req, res) => {
     req.on('data', (c) => (body += c));
     req.on('end', () => {
       const b = JSON.parse(body || '{}');
+      if (b.decline && failDecline) return failDecline--, say(500, {});
       notices.push(b);
       noticeShown++;
       sharing.partyNoticeDue = false;

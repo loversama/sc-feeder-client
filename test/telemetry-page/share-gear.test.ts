@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { liveGear } from '../../shared/telemetry/live-gear';
-import { shareColumns, sharePatch } from '../../shared/sharing-grid';
+import { isShared, shareColumns, sharePatch, tickPatch } from '../../shared/sharing-grid';
 import type { LiveKit } from '../../electron/modules/kit-store';
 
 const item = (cls: string, lost = false) => ({ cls, name: 'Made-up name', lost });
@@ -30,4 +30,15 @@ test('sharing grid: gear column only with a server that knows it; a party tick n
   assert.deepEqual(sharePatch('gear', side, { party: true }, true), { gear: { party: true } });
   assert.deepEqual(sharePatch('gear', side, { org: 'BBB' }, true), { gear: { orgs: ['AAA', 'BBB'], party: false } });
   assert.deepEqual(sharePatch('gear', side, { org: 'AAA' }, false), { gear: { orgs: [], party: false } });
+});
+
+test('gear goes with live telemetry: ticked together, and off where telemetry is off', () => {
+  const sharing = { telemetry: { orgs: ['AAA'], party: false }, gear: { orgs: ['AAA'], party: true } };
+  assert.equal(isShared(sharing, 'gear', { party: true }), false, 'stored, but nothing goes to the party');
+  assert.equal(isShared(sharing, 'gear', { org: 'AAA' }), true);
+  assert.deepEqual(tickPatch(sharing, 'gear', { party: true }, true), { gear: { party: true }, telemetry: { party: true } });
+  assert.deepEqual(tickPatch(sharing, 'gear', { org: 'BBB' }, true), { gear: { orgs: ['AAA', 'BBB'], party: true }, telemetry: { orgs: ['AAA', 'BBB'], party: false } });
+  assert.deepEqual(tickPatch(sharing, 'telemetry', { org: 'AAA' }, false), { telemetry: { orgs: [], party: false }, gear: { orgs: [], party: true } });
+  assert.deepEqual(tickPatch(sharing, 'telemetry', { party: true }, false), { telemetry: { party: false } }, 'gear shown off already: left alone');
+  assert.deepEqual(tickPatch({ telemetry: { orgs: [], party: true } }, 'telemetry', { party: true }, false), { telemetry: { party: false } }, 'a server without gear');
 });
