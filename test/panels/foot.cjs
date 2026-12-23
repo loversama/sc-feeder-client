@@ -1,6 +1,6 @@
 /**
- * The On foot page in low windows, in a real (hidden) Electron window: Surroundings has every value whole, and a
- * tracked contract shows its title and its next step. Draws with the preview test/panels/run.cjs runs after.
+ * The On foot and Pilot pages in low windows, in a real (hidden) Electron window: Surroundings has every value
+ * whole, and a tracked contract shows its title and its next step. Draws with the preview test/panels/run.cjs runs after.
  *
  *   npm run test:panels
  */
@@ -30,7 +30,43 @@ const LOOK = `(() => {
   return { cut, rows, hidden };
 })()`;
 
+/** Pilot, with a long contract title, a long step and a long law name: every word of them in its panel, the lines whole. */
+const PILOT = `(() => {
+  const panel = (title) => [...document.querySelectorAll('.tl-panel')].find((p) => p.getAttribute('aria-label') === title);
+  const contract = panel('Contract'), where = panel('Location');
+  contract.querySelector('.main .tl-v').textContent = 'Deliver the rescued survey crew and their cargo to the outpost';
+  contract.querySelector('.step').textContent = 'Deliver the recovered cargo to the loading dock';
+  where.querySelector('.facts .tl-v').textContent = 'Hurston Dynamics';
+  // whole: inside the panel and inside every box that clips it, and as high as its own lines
+  const whole = (e, p) => {
+    const a = e.getBoundingClientRect();
+    for (let box = e; box && box !== p.parentElement; box = box.parentElement) {
+      if (box !== e && box !== p && getComputedStyle(box).overflow === 'visible') continue;
+      const b = box.getBoundingClientRect();
+      if (a.top < b.top - 0.5 || a.bottom > b.bottom + 0.5) return false;
+    }
+    return a.height > 0 && e.scrollHeight <= e.clientHeight + 1;
+  };
+  const cut = [];
+  for (const e of contract.querySelectorAll('.main .tl-v, .step, .steps')) if (e.getClientRects().length && !whole(e, contract)) cut.push(e.className);
+  for (const e of where.querySelectorAll('.here .tl-v, .facts .tl-k, .facts .tl-v')) if (e.getClientRects().length && (!whole(e, where) || (e.closest('.facts') && e.scrollWidth > e.clientWidth + 1))) cut.push(e.textContent);
+  const t = contract.querySelector(".main .tl-v").getBoundingClientRect(), st = contract.querySelector(".step").getBoundingClientRect();
+  const sizes = [contract, where].map((p) => { const w = p.querySelector('.w'); return w.clientWidth + "x" + w.clientHeight; }).concat("title " + Math.round(t.width) + "x" + Math.round(t.height), "step " + Math.round(st.width) + "x" + Math.round(st.height));
+  return { cut, sizes };
+})()`;
+
 app.whenReady().then(async () => {
+  for (const size of ['1366x712', '1078x589', '1600x944', '1930x1080']) {
+    const [width, height] = size.split('x').map(Number);
+    const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
+    await win.loadFile(PAGE, { query: { scene: 'contract', view: 'pilot' } });
+    for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.cw .step') && !!document.querySelector('.facts')`)); i++) await sleep(50);
+    await sleep(600);
+    const { cut, sizes } = await win.webContents.executeJavaScript(PILOT);
+    console.log(`${cut.length ? 'not ok' : 'ok'} - Pilot at ${size}: contract and location whole (${sizes.join(', ')})${cut.length ? ` (${JSON.stringify(cut)})` : ''}`);
+    if (cut.length) failures++;
+    win.destroy();
+  }
   for (const kit of ['', 'real']) {
     for (const size of ['1366x712', '1280x664']) {
       const [width, height] = size.split('x').map(Number);
