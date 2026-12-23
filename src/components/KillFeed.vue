@@ -2638,6 +2638,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   align-items: center;
   gap: 12px; /* Spacing between icons */
 }
+@media (max-width: 479px) { .status-icons-container { gap: 7px; } }
 
 .status-icon-button {
   color: rgb(163, 163, 163);  /* charcoal-400 */
