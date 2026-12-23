@@ -147,6 +147,8 @@ h2 { margin: 0 0 8px; }
 .ed-who { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; align-items: flex-start; }
 .ed-who b { font-size: 15px; color: var(--tl-strong); }
 .ed-dim { color: var(--tl-faint); }
+/* here a name with a page shows it, as "RSI profile" beside it does */
+.ed-page :deep(.wiki-name) { color: #c7c7ff; }
 a { color: var(--tl-acc-hi); text-decoration: none; }
 a:hover { text-decoration: underline; }
 .ed-facts { margin: 0; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); }

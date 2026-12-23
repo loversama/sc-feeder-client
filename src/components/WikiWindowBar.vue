@@ -21,6 +21,7 @@ onMounted(() => window.ipcRenderer?.on('wiki-window:failed', (_e: unknown, on: u
     <button type="button" class="out" data-test="wiki-browser" @click="browser">Open in browser</button>
   </header>
   <main class="body">
+    <i v-if="!failed" class="line" aria-hidden="true" />
     <template v-if="failed">
       <p role="alert">This page didn't load.</p>
       <button type="button" class="again" data-test="wiki-retry" @click="retry">Try again</button>
@@ -30,8 +31,8 @@ onMounted(() => window.ipcRenderer?.on('wiki-window:failed', (_e: unknown, on: u
 </template>
 
 <style>
-html, body, #app { margin: 0; height: 100%; background: #0b0b0e; overflow: hidden; }
-.cet-container { position: relative !important; top: 0 !important; overflow: hidden !important; }
+html, body, #app { margin: 0; height: 100%; background: #0b0b0e !important; overflow: hidden; }
+.cet-container { position: relative !important; top: 0 !important; overflow: hidden !important; background: #0b0b0e !important; }
 </style>
 
 <style scoped>
@@ -44,7 +45,13 @@ html, body, #app { margin: 0; height: 100%; background: #0b0b0e; overflow: hidde
 .out { margin-left: auto; padding: 5px 10px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 2px; background: none; color: #a1a1ae; font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer; -webkit-app-region: no-drag; }
 .out:hover, .again:hover { color: #fff; background: #1b1b21; }
 .out:focus-visible, .again:focus-visible { outline: 2px solid #a5a5ff; outline-offset: 2px; }
-.body { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: calc(100% - 56px); color: #a1a1ae; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 13px; }
+.body { position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; height: calc(100vh - 56px); background: #0b0b0e; color: #a1a1ae; font-family: Inter, 'Segoe UI', system-ui, sans-serif; font-size: 13px; }
 .body p { margin: 0; }
+/* the narrowest window: the logo says whose it is */
+@media (max-width: 500px) { .label { display: none; } }
+/* a thin line runs under the bar while the page loads */
+.line { position: absolute; top: 0; left: 0; width: 30%; height: 2px; background: #8484fc; animation: run 1.2s ease-in-out infinite; }
+@keyframes run { from { transform: translateX(-100%); } to { transform: translateX(340%); } }
+@media (prefers-reduced-motion: reduce) { .line { width: 100%; animation: none; opacity: .5; } }
 .again { padding: 6px 14px; border: 1px solid rgba(255, 255, 255, 0.14); border-radius: 2px; background: none; color: #ececf1; font: inherit; cursor: pointer; }
 </style>
