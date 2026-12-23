@@ -86,6 +86,7 @@ await sleep(5000);
 check('the page is the one asked for', (await views()).length === 1 && first.url.includes('/weapon/'), (await views()).map((p) => p.url).join(' '));
 await shot(first, 'wiki-window-page.png');
 await shot(await find(BAR), 'wiki-window-bar.png');
+check('the loading line is gone with the page there', (await on(await find(BAR), `!document.querySelector('.line')`)) === true);
 await on(FEED, `window.logMonitorApi.openEventPage(${JSON.stringify(links['ship:AEGS_Sabre'])})`);
 await until('second page in the same view', async () => (await views()).some((p) => /\/ship\//.test(p.url)));
 await sleep(3000);

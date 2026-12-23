@@ -9,9 +9,15 @@ import '../window-bar.css';
 const logo = new URL('voidlog-icon-colour.png', document.baseURI).href;
 const browser = () => void window.logMonitorApi.invoke('wiki-window:browser');
 const failed = ref(false);
+const shown = ref(false);
 const retry = () => void window.logMonitorApi.invoke('wiki-window:retry');
 // the page's view lies over this window below the bar; it is taken away when a page did not load
-onMounted(() => window.ipcRenderer?.on('wiki-window:failed', (_e: unknown, on: unknown) => (failed.value = on === true)));
+onMounted(() =>
+  window.ipcRenderer?.on('wiki-window:failed', (_e: unknown, problem: unknown, there: unknown) => {
+    failed.value = problem === true;
+    shown.value = there === true;
+  }),
+);
 </script>
 
 <template>
@@ -21,12 +27,12 @@ onMounted(() => window.ipcRenderer?.on('wiki-window:failed', (_e: unknown, on: u
     <button type="button" class="out" data-test="wiki-browser" @click="browser">Open in browser</button>
   </header>
   <main class="body">
-    <i v-if="!failed" class="line" aria-hidden="true" />
+    <i v-if="!failed && !shown" class="line" aria-hidden="true" />
     <template v-if="failed">
       <p role="alert">This page didn't load.</p>
       <button type="button" class="again" data-test="wiki-retry" @click="retry">Try again</button>
     </template>
-    <p v-else class="wait" role="status">Loading…</p>
+    <p v-else-if="!shown" class="wait" role="status">Loading…</p>
   </main>
 </template>
 
