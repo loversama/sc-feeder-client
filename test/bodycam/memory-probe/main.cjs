@@ -88,7 +88,8 @@ if (process.argv.includes('--source')) {
       // ---- first what 0.4.0 does: a list with pictures for every picture sent
       const before = measure();
       for (let i = 1; i <= OLD; i++) {
-        await list(640, 360);
+        const made = await list(640, 360);
+        if (i === 1) say(`thumbnails in the list: ${made.filter((x) => !x.thumbnail.isEmpty()).length} of ${made.length} not empty`);
         await sleep(200);
         const m = measure();
         if (i <= 3 || i % 10 === 0 || i === OLD) line(`after ${i} lists WITH pictures (0.4.0)`, m);
@@ -101,13 +102,19 @@ if (process.argv.includes('--source')) {
       await sleep(5000);
       show('5 s after the last list with pictures');
       // ---- then the fix: one kept capture, the app's own scripts
-      const host = new BrowserWindow({ show: false, width: 640, height: 360, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
-      host.webContents.session.setPermissionRequestHandler((_w, p, cb) => cb(p === 'media'));
-      await host.loadFile(path.join(__dirname, 'host.html'));
+      // as in the app: a new hidden window for every open, destroyed to close
+      let host = null;
       const size = { width: 640, height: 360 };
+      const close = () => {
+        host?.destroy();
+        host = null;
+      };
       const open = async (fps) => {
+        close();
         const t = Date.now();
-        await host.loadFile(path.join(__dirname, 'host.html')); // drops the earlier stream
+        host = new BrowserWindow({ show: false, width: 640, height: 360, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
+        host.webContents.session.setPermissionRequestHandler((_w, p, cb) => cb(p === 'media'));
+        await host.loadFile(path.join(__dirname, 'host.html'));
         await Promise.race([host.webContents.executeJavaScript(startScript(s.id, fps, size, true)), sleep(10_000).then(() => Promise.reject(new Error('capture start timed out')))]);
         return Date.now() - t;
       };
@@ -132,10 +139,14 @@ if (process.argv.includes('--source')) {
       say(`restored, 3 s later: ${kind(await picture())}`);
       say(`capture opened at 5 frames a second in ${await open(5)} ms`);
       say(`CPU with the capture at 5 frames a second: ${await cpu(8000)} %`);
-      for (let i = 0; i < 4; i++) await open(1);
+      for (let i = 3; i <= 8; i++) {
+        const fps = i % 2 ? 1 : 5;
+        say(`open ${i} at ${fps} frames a second: ${await open(fps).then((ms) => `${ms} ms`, why)}`);
+        await sleep(500);
+      }
       await sleep(2000);
-      show('after 6 opens in total');
-      host.destroy();
+      show('after 8 opens in total');
+      close();
       await sleep(3000);
       show('capture closed');
 
