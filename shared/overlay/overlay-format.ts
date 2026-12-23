@@ -9,6 +9,12 @@ const SHIPS = new Set((topviews as { ships: string[] }).ships);
 /** Our website's copy of a ship's top view: only the class is in the address. */
 const picture = (k: string) => `https://voidlog.gg/images/ships/top/${k}.webp`;
 
+/** Addresses asked for outside the list that gave no picture: not asked again while this window is open. */
+const none = new Set<string>();
+export function noPicture(url: string): void {
+  if (!SHIPS.has(url.slice(url.lastIndexOf('/') + 1, -5))) none.add(url);
+}
+
 /**
  * Top-view picture of a game class name (exact, then trailing tokens dropped), from the list the app ships with.
  * A class that is not in it is asked for as well, so a new ship needs no app update: where there is no picture the
@@ -23,7 +29,7 @@ export function topViewUrl(className: string | null | undefined): string | null 
     if (SHIPS.has(k)) return picture(k);
     if (SHIPS.has(`${k}_gs`)) return picture(`${k}_gs`); // reworked ships are listed as `..._gs`, the game leaves that off
   }
-  return parts.length > 1 ? picture(key) : null;
+  return parts.length > 1 && !none.has(picture(key)) ? picture(key) : null;
 }
 
 /** RSI_Galaxy → { maker: 'RSI', model: 'Galaxy' }; DRAK_Cutlass_Black → { maker: 'DRAK', model: 'Cutlass Black' } */

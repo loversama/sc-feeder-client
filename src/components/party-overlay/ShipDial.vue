@@ -8,7 +8,7 @@
  */
 import { computed, ref, useId, watch } from 'vue';
 import ShipHoloFilter from '../ship-holo/ShipHoloFilter.vue';
-import { shieldArcs, topViewUrl } from '../../../shared/overlay/overlay-format';
+import { noPicture, shieldArcs, topViewUrl } from '../../../shared/overlay/overlay-format';
 
 const props = defineProps<{ className: string; faces: number[]; shields: number | null; hull: number | null; size: number }>();
 
@@ -40,7 +40,7 @@ const LETTERS = [
     <div class="ship">
       <svg v-if="url && !failed" class="holo" viewBox="0 0 124 124" aria-hidden="true">
         <defs><ShipHoloFilter :id="holo" /></defs>
-        <image :href="url" width="124" height="124" preserveAspectRatio="xMidYMid meet" transform="rotate(90 62 62)" :filter="`url(#${holo})`" @error="failed = true" />
+        <image :href="url" width="124" height="124" preserveAspectRatio="xMidYMid meet" transform="rotate(90 62 62)" :filter="`url(#${holo})`" @error="failed = true; noPicture(url!)" />
       </svg>
       <svg v-else viewBox="0 0 40 40" class="generic" aria-hidden="true">
         <path d="M20 4 L27 30 L20 26 L13 30 Z" />

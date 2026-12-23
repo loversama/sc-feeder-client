@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolveOverlay, type OverlayLayout, type OverlayRoster } from '../../shared/overlay/overlay-resolve';
 import topviews from '../../shared/overlay/fleetyards-topviews.json';
-import { healthTone, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } from '../../shared/overlay/overlay-format';
+import { healthTone, noPicture, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } from '../../shared/overlay/overlay-format';
 import { shieldFaceColor } from '../../shared/telemetry/live-model';
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
 import { pickedSource, SOURCE_PICKED_KEY, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
@@ -774,4 +774,13 @@ test('every listed ship gives an address on our own site', () => {
   const ships = (topviews as { ships: string[] }).ships;
   assert.ok(ships.length >= 255 && ships.includes('orig_m60'));
   for (const k of [...ships, 'anvl_hm6_spartan', 'rsi_skylark']) assert.match(topViewUrl(k) ?? '', /^https:\/\/voidlog\.gg\/images\/ships\/top\/[a-z0-9_]+\.webp$/, k);
+});
+
+test('a ship that has no picture is asked for once; a listed one is asked again', () => {
+  const guess = topViewUrl('RSI_Skylark')!;
+  noPicture(guess);
+  assert.equal(topViewUrl('RSI_Skylark'), null);
+  const listed = topViewUrl('ORIG_M60')!;
+  noPicture(listed); // offline for a moment
+  assert.equal(topViewUrl('ORIG_M60'), listed);
 });
