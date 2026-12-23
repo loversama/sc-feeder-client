@@ -3,7 +3,7 @@
  * The native Telemetry page: your ship and character straight from the local game stream.
  * Works with no internet and no login. Shown in the main window and, as `standalone`, in its own window.
  */
-import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
 import './theme.css';
 import LinkedText from '../components/feed/LinkedText.vue';
 import { agoText, clockTime, duration, eventView, foldEvents, IC, isNoiseEvent } from '../../shared/telemetry/live-model';
@@ -11,6 +11,7 @@ import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import { provideTelemetry } from './useTelemetry';
 import { autoView, builtInLayout, PEOPLE_VIEWS, VIEW_IDS, VIEWS, type ViewId } from './layout/views';
 import { isPortrait, pageScale, type SizeClass } from './layout/grid';
+import { autoHold, CURVE, GLIDE, GLIDE_AUTO, still } from './layout/motion';
 import { placeText } from './widgets/local-format';
 import { kitShows } from './widgets/gear-format';
 import { footLayout } from './layout/on-foot';
@@ -36,7 +37,10 @@ const roster = (v: ViewId | 'auto') => v !== 'auto' && PEOPLE_VIEWS.has(v);
 const theirs = ref<ViewId | 'auto'>('auto');
 watch(() => !!person.value, (open) => open && (theirs.value = roster(pinned.value) || t.followPerson.value ? 'auto' : pinned.value), { immediate: true });
 const chosen = computed(() => (person.value ? theirs.value : pinned.value));
+/** How long the panels take to glide: a little longer when Auto switched by itself. */
+const pace = ref(GLIDE);
 const pin = (v: ViewId | 'auto') => {
+  pace.value = GLIDE;
   if (person.value) {
     if (!roster(v)) return void (theirs.value = v);
     openPerson(null); // Org, Party or Cams: back to the lists
@@ -49,12 +53,19 @@ const auto = ref<ViewId>(wanted.value);
 let settle: ReturnType<typeof setTimeout> | undefined;
 let first = true;
 // Seats change hands for a frame or two when a ship is lost: wait until the new state holds.
+let before: ViewId = auto.value, switched = 0;
+const follow = (v: ViewId) => {
+  if (v === auto.value) return;
+  [before, switched] = [auto.value, Date.now()];
+  pace.value = GLIDE_AUTO;
+  auto.value = v;
+};
 watch([wanted, state], ([v, s]) => {
   clearTimeout(settle);
   if (first && s === 'live') {
     first = false;
     auto.value = v;
-  } else settle = setTimeout(() => (auto.value = v), 600);
+  } else settle = setTimeout(() => follow(v), autoHold(v, before, Date.now() - switched));
 });
 const view = computed<ViewId>(() => (chosen.value === 'auto' ? auto.value : chosen.value));
 // another page leaves the full view
@@ -168,6 +179,16 @@ onBeforeUnmount(() => {
 const popout = () => window.voidlogTelemetry?.popout();
 const toggleTop = async () => (onTop.value = (await window.voidlogTelemetry?.setOnTop(!onTop.value)) ?? false);
 
+const rail = ref<HTMLElement | null>(null);
+watch(chosen, async () => {
+  const from = rail.value?.querySelector<HTMLElement>('button.on')?.getBoundingClientRect();
+  await nextTick();
+  const to = rail.value?.querySelector<HTMLElement>('button.on');
+  if (!from || !to || still()) return;
+  const r = to.getBoundingClientRect(), z = r.width / to.offsetWidth || 1;
+  to.animate({ transform: [`translate(${(from.left - r.left) / z}px, ${(from.top - r.top) / z}px)`, 'none'] }, { duration: GLIDE, easing: CURVE, pseudoElement: '::before' });
+}, { flush: 'pre' });
+
 const TABS = [{ key: 'auto' as const, label: 'Auto', icon: 'auto', hint: 'Follows what you are doing' }, ...VIEW_IDS.map((k) => ({ key: k, ...VIEWS[k] }))];
 const POP = 'M14 4h6v6M20 4l-9 9M18 14v5.5H4.5V6H10';
 const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
@@ -191,7 +212,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
     </header>
 
     <div class="mid">
-      <nav class="rail" role="tablist" aria-label="Views">
+      <nav ref="rail" class="rail" role="tablist" aria-label="Views">
         <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="chosen === b.key" :class="{ on: chosen === b.key, now: chosen === 'auto' && b.key === view && state === 'live' }" :title="b.key === 'auto' && !own ? 'Follows what they are doing' : b.hint" @click="(t.opened.value = null), pin(b.key)">
           <svg class="tl-ic" viewBox="0 0 24 24"><path :d="IC[b.icon]" /></svg><span>{{ b.label }}</span>
         </button>
@@ -201,7 +222,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
         <template v-if="state === 'live' || PEOPLE_VIEWS.has(view) || footFromLog">
           <DownBanner v-if="state === 'live' && row.condition !== 'ok'" />
           <CrewOpen v-if="t.opened.value" />
-          <WidgetGrid v-else :layout="layout" :empty="empty" />
+          <WidgetGrid v-else :layout="layout" :empty="empty" :pace="pace" />
         </template>
         <StandbyPanel v-else />
       </main>
@@ -258,7 +279,10 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 .rail button .tl-ic { width: 18px; height: 18px; }
 .rail button:hover { color: var(--tl-strong); background: var(--tl-raise); }
 .rail button.now { color: var(--tl-acc-hi); box-shadow: inset 2px 0 0 var(--tl-acc); }
-.rail button.on { color: var(--tl-on-acc); background: var(--tl-acc); }
+.rail button.on { color: var(--tl-on-acc); }
+/* the field is its own layer under the words, so that it can glide without them */
+.rail button.on { z-index: 0; }
+.rail button.on::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--tl-acc); }
 .main { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 
 .tick { flex: none; margin-bottom: 8px; height: 28px; display: flex; align-items: center; overflow: hidden; background: var(--tl-panel); border: 1px solid var(--tl-line); }
