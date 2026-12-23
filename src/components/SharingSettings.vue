@@ -50,7 +50,9 @@ watch([() => props.highlight, sharing], async ([h]) => {
   document.querySelector(`th[data-col="${h}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
 });
 
-const rows = computed(() => [...(sharing.value?.availableOrgs ?? []).map((tag) => ({ id: tag, label: tag })), { id: PARTY, label: 'My party' }]);
+// the party first: it is the one every player has
+const rows = computed(() => [{ id: PARTY, label: 'My party' }, ...(sharing.value?.availableOrgs ?? []).map((tag) => ({ id: tag, label: tag }))]);
+const unavailable = (kind: Kind | 'bodycam', who: string) => kind === 'bodycam' && (!sharing.value?.bodycam.enabled || (who === PARTY && sharing.value.bodycam.party === undefined));
 const isOn = (kind: Kind | 'bodycam', who: string): boolean => {
   if (!sharing.value) return false;
   if (kind === 'bodycam') return cam.value.enabled && (who === PARTY ? cam.value.party === true : cam.value.orgs.includes(who));
@@ -127,10 +129,10 @@ async function stopAll() {
             <tr><th scope="col" class="who">Shared with</th><th v-for="c in columns" :key="c.id" scope="col" :class="{ hl: props.highlight === c.id }" :data-col="c.id"><span class="name">{{ c.label }}</span><span v-if="c.hint" class="hint">{{ c.hint }}</span></th></tr>
           </thead>
           <tbody>
-            <tr v-for="r in rows" :key="r.id">
+            <tr v-for="r in rows" :key="r.id" :class="{ party: r.id === PARTY }">
               <th scope="row" class="who" :title="r.label">{{ r.label }}</th>
-              <td v-for="c in columns" :key="c.id" :class="{ hl: props.highlight === c.id }">
-                <span v-if="c.id === 'bodycam' && (!sharing.bodycam.enabled || (r.id === PARTY && sharing.bodycam.party === undefined))" class="none" title="Not available">–</span>
+              <td v-for="c in columns" :key="c.id" :class="{ hl: props.highlight === c.id }" :data-cell="c.id" :title="unavailable(c.id, r.id) ? 'Not available' : undefined">
+                <span v-if="unavailable(c.id, r.id)" class="none">–</span>
                 <el-checkbox v-else :model-value="isOn(c.id, r.id)" :disabled="busy" :aria-label="`Share ${c.label} with ${r.label}`" @change="(on: any) => toggle(c.id, r.id, !!on)" />
               </td>
             </tr>
@@ -165,6 +167,12 @@ async function stopAll() {
 table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13.5px; }
 th, td { padding: 10px 4px; text-align: center; vertical-align: top; }
 td, tbody th { vertical-align: middle; }
+/* the whole cell is the box's label: a click anywhere in it ticks it */
+tbody td { padding: 0; }
+tbody td .el-checkbox { display: flex; justify-content: center; width: 100%; height: 52px; margin: 0; }
+tbody td .el-checkbox:hover { background: rgba(132, 132, 252, 0.18); }
+tbody td .el-checkbox:has(:focus-visible) { box-shadow: inset 0 0 0 2px rgb(132, 132, 252); }
+tr.party > * { border-bottom: 3px solid rgba(255, 255, 255, 0.16); }
 thead th { padding-top: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: #131317; }
 thead .name { font-size: 10.5px; font-weight: 700; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; color: #a1a1ae; }
 thead th.who { width: 116px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6c6c7a; }
@@ -173,7 +181,7 @@ thead th.who { width: 116px; font-size: 10.5px; font-weight: 700; letter-spacing
 .hint { display: block; color: #8b8b96; font-size: 11.5px; font-weight: 400; line-height: 1.35; margin-top: 4px; }
 tbody tr + tr { border-top: 1px solid rgba(255, 255, 255, 0.06); }
 tbody tr:hover td, tbody tr:hover th { background: #1b1b21; }
-.none { color: #6c6c7a; }
+.none { display: block; line-height: 52px; color: #55555f; font-size: 12px; }
 .legend { display: none; }
 /* Narrow (the window as it first opens, and the smallest): short headings, the explanations as lines underneath. */
 @container (max-width: 719px) {

@@ -177,6 +177,56 @@ async function main() {
     }
   }
 
+  // Sharing: the party is the first row, and a click anywhere in a cell saves exactly that one thing.
+  {
+    const s = await open({ show: 'sharing' }, { page: WINDOW, ready: '[data-col=gear]', width: 1078, height: 645 });
+    const rows = await s.js(`[...document.querySelectorAll('[data-anchor=sharing] tbody th')].map((t) => t.innerText.trim())`);
+    check(rows.join() === 'My party,VOID,WING', 'sharing: My party is the first row', rows);
+    const sent = async () => (await s.calls()).filter((c) => c.channel === 'setSharing' || c.channel === 'bodycam:set-settings');
+    // near a corner of the cell, well away from the box
+    const click = async (row, cell) => {
+      const at = await s.js(`(() => { const td = document.querySelectorAll('[data-anchor=sharing] tbody tr')[${row}].querySelector('[data-cell=${cell}]'); td.scrollIntoView({ block: 'center' }); const r = td.getBoundingClientRect(); return { x: Math.round(r.left + 5), y: Math.round(r.top + 5) }; })()`);
+      for (const type of ['mouseDown', 'mouseUp']) s.win.webContents.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
+      await sleep(400);
+    };
+    for (const [row, cell, name, want] of [
+      [0, 'contracts', 'party contracts', { channel: 'setSharing', arg: { contracts: { party: true } } }],
+      [2, 'location', 'org location', { channel: 'setSharing', arg: { location: { orgs: ['VOID', 'WING'], party: false } } }],
+      [0, 'bodycam', 'party body-cam', { channel: 'bodycam:set-settings', arg: { orgs: [], enabled: true, party: true } }],
+    ]) {
+      const before = (await sent()).length;
+      await click(row, cell);
+      const now = (await sent()).slice(before);
+      check(JSON.stringify(now) === JSON.stringify([want]), `sharing: a click in the cell saves ${name} and nothing else`, now);
+    }
+    // an empty box can be seen, and shows the pointer and the keyboard
+    await s.win.webContents.insertCSS('*, *::before, *::after { transition: none !important; }');
+    const box = (row, cell) => `document.querySelectorAll('[data-anchor=sharing] tbody tr')[${row}].querySelector('[data-cell=${cell}] .el-checkbox')`;
+    const look = (row, cell) => s.js(`(() => { const b = ${box(row, cell)}, i = b.querySelector('.el-checkbox__inner'), c = getComputedStyle(i), rgb = (v) => v.match(/[\\d.]+/g).slice(0, 3).map(Number);
+      const lum = (v) => rgb(v).map((n) => n / 255).map((n) => (n <= 0.03928 ? n / 12.92 : ((n + 0.055) / 1.055) ** 2.4)).reduce((sum, n, k) => sum + n * [0.2126, 0.7152, 0.0722][k], 0);
+      let under = b; while (under && getComputedStyle(under).backgroundColor === 'rgba(0, 0, 0, 0)') under = under.parentElement;
+      // the grid's own ground: what the rows stand on
+      const ground = getComputedStyle(b.closest('.scroll')).backgroundColor;
+      return { checked: b.classList.contains('is-checked'), edge: c.borderTopColor, contrast: (lum(c.borderTopColor) + 0.05) / (lum(ground) + 0.05), outline: c.outlineStyle + ' ' + c.outlineWidth + ' ' + c.outlineColor, cell: getComputedStyle(b).backgroundColor }; })()`);
+    // a hidden window has neither the pointer nor the focus: the debugger gives both
+    s.win.webContents.debugger.attach();
+    const cdp = (method, params) => s.win.webContents.debugger.sendCommand(method, params);
+    await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
+    const empty = await look(2, 'spending');
+    check(!empty.checked && empty.contrast >= 3, 'sharing: the edge of an empty box stands out 3 to 1 or more', empty);
+    const at = await s.js(`(() => { const e = ${box(2, 'spending')}; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); return { x: Math.round(r.left + 6), y: Math.round(r.top + 6) }; })()`);
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', ...at });
+    await sleep(300);
+    const over = await look(2, 'spending');
+    check(over.edge === 'rgb(132, 132, 252)' && over.cell !== empty.cell, 'sharing: the pointer turns the edge violet and lights the cell', over);
+    await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 1, y: 1 });
+    await s.js(`${box(2, 'contracts')}.querySelector('input').focus()`);
+    await s.key('Tab');
+    const focused = await look(2, 'status');
+    check(focused.outline === 'solid 2px rgb(132, 132, 252)', 'sharing: the keyboard shows a violet ring', focused);
+    s.win.destroy();
+  }
+
   // Sharing: every box, party and org, on and off, gets across to the main process, also with body-cam already on.
   {
     const s = await open({ show: 'sharing', bodycam: '1' }, { page: WINDOW, ready: '[data-col=gear]', width: 1040, height: 780 });
