@@ -52,6 +52,9 @@ export function pilotFit(room: FootRoom, step: number, has: ReadonlySet<string>)
   const spans = wide ? [12, 12, 8] : [1, 1, 1];
   const cols = spans.reduce((n, s) => n + s, 0);
   const items: Fitted['items'] = [];
+  // in a narrow column the location's cells stand under its name, which takes more height
+  const narrow = room.w / 3 < 440 && !wide;
+  const locationHigh = narrow ? 124 : 100;
   const place = (boxes: Box[], x: number, w: number, top: number, high: number) => {
     const kept = boxes.filter((b) => has.has(b[0]));
     let y = top;
@@ -81,7 +84,7 @@ export function pilotFit(room: FootRoom, step: number, has: ReadonlySet<string>)
     const vitals = Math.max(80, Math.round((height - GAP) * 0.13));
     columns(
       [
-        [['ship', 240, 0, 6], ['weapons', 100, 200, 3], ['location', 100, 100, 2]],
+        [['ship', 240, 0, 6], ['weapons', 100, 200, 3], ['location', locationHigh, locationHigh, 2]],
         [['flight', 290, 0, 6], ['assists', 142, 142, 3], ['fuel', 80, 80, 2]],
         [['systems', 330, 340, 6], ['timeline', 140, 0, 3], ['contract', 80, 80, 2]],
       ],
@@ -93,7 +96,7 @@ export function pilotFit(room: FootRoom, step: number, has: ReadonlySet<string>)
     columns(
       [
         [['ship', 240, 0, 5], ['weapons', 100, 200, 2], ['contract', 80, 80, 1]],
-        [['flight', 290, 0, 4], ['assists', 142, 142, 2], ['location', 100, 100, 1], ['fuel', 80, 80, 1]],
+        [['flight', 290, 0, 4], ['assists', 142, 142, 2], ['location', locationHigh, locationHigh, 1], ['fuel', 80, 80, 1]],
         [['systems', 330, 340, 5], ['timeline', 140, 0, 3]],
       ],
       height - vitals - GAP,
@@ -103,7 +106,7 @@ export function pilotFit(room: FootRoom, step: number, has: ReadonlySet<string>)
     columns(
       [
         [['ship', 240, 0, 1], ['weapons', 100, 200, 0], ['contract', 80, 80, 0]],
-        [['flight', 290, 0, 1], ['assists', 142, 142, 0], ['location', 100, 100, 0]],
+        [['flight', 290, 0, 1], ['assists', 142, 142, 0], ['location', locationHigh, locationHigh, 0]],
         [['systems', 330, 340, 0], ['timeline', 140, 0, 1]],
       ],
       height - 80 - GAP,
@@ -119,7 +122,7 @@ export function pilotFit(room: FootRoom, step: number, has: ReadonlySet<string>)
       [
         [['ship', 240, 0, 1], ...(second ? ([['weapons', 102, 102, 0]] as Box[]) : [])],
         [['flight', Math.min(290, main - lamps - GAP), 0, 1], ...warn, ...(second ? ([['fuel', 102, 102, 0]] as Box[]) : [])],
-        [...(main >= 360 ? ([['location', 116, 116, 0]] as Box[]) : []), ['timeline', 140, 0, 1]],
+        [...(main >= 360 ? ([['location', Math.max(116, locationHigh), Math.max(116, locationHigh), 0]] as Box[]) : []), ['timeline', 140, 0, 1]],
       ],
       main,
     );
