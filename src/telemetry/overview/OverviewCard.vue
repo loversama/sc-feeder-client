@@ -17,7 +17,7 @@ import type { Cam } from '../cams/rules/cams';
 import { CALM } from '../cams/rules/doing';
 import { newestText, type Note } from '../cams/rules/note';
 import OverviewGuns from './OverviewGuns.vue';
-import { gunsOf } from './rules';
+import { gunsOf, readingsOf } from './rules';
 import { textWidth } from './text-width';
 import { etaText, type Doing, type Trip } from '../cams/rules/ship-trip';
 import type { Item } from './rules';
@@ -61,6 +61,13 @@ const job = computed(() => (lost.value ? undefined : mates.value.find((m) => m.e
 /** As many as the row has lines for: a high one lists everybody aboard, up to eight; a low one four. */
 const crew = computed(() => mates.value.slice(0, props.tall ? Math.max(4, props.lines - (job.value ? 1 : 0)) : 4));
 const dead = computed(() => !ship.value && lead.value.person.state === 'dead');
+const three = computed(() => !ship.value && readingsOf(lead.value) === 3);
+/** A contract stands directly under the last line of the list: so many lines down. */
+const jobAt = computed(() => {
+  if (ship.value) return crew.value.length;
+  const guns = gunsOf(lead.value.extra?.gear).length;
+  return Math.min(4, camera.value ? Math.ceil(guns / 2) : guns);
+});
 /** No readings at all: the picture takes both columns. */
 const mute = computed(() => !ship.value && !lost.value && !lead.value.person.bpm && !vitals.value.length);
 /** What stands at the foot of the list: a contract over a last ship. */
@@ -83,7 +90,7 @@ const tag = computed(() => {
     <CamsPanel :title="item.title" :tag="tag" :tone="item.tone" flush>
       <template #title><span :title="item.title">{{ item.title }}</span></template>
       <div class="box">
-        <div class="in" :class="{ tall, low: !tall, cam: camera, vessel: ship, lost, dead, bare, mute, armed, under }" :style="{ '--lines': lines, '--reads': reads, '--under': `${under}px` }">
+        <div class="in" :class="{ tall, low: !tall, cam: camera, vessel: ship, lost, dead, bare, mute, armed, under, three }" :style="{ '--lines': lines, '--reads': reads, '--under': `${under}px` }">
           <div v-if="camera" class="pic">
             <CamsPicture :id="(filmed ?? lead).row.id" :key="(filmed ?? lead).row.id" :cams="cams" :name="ship ? (filmed ?? lead).row.name : ''" :state="(filmed ?? lead).person.state" />
             <button v-if="ship" type="button" class="corner" title="Show the ship" aria-label="Show the ship" @click.stop="swapped = !swapped"><ShipScope compact :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="doing.faces" /></button>
@@ -114,7 +121,7 @@ const tag = computed(() => {
               <span class="o2" :class="m.row.oxygen === null ? '' : lvlVital(m.row.oxygen)">{{ m.row.oxygen === null || m.person.state === 'lost' ? '' : `O2 ${m.row.oxygen}%` }}</span>
             </button>
           </div>
-          <p v-if="job" class="job" :title="[job.name, job.objective, job.organization].filter(Boolean).join(' · ')"><small>Contract</small><b>{{ job.name }}</b></p>
+          <p v-if="job" class="job" :style="{ '--at': jobAt }" :title="[job.name, job.objective, job.organization].filter(Boolean).join(' · ')"><small>Contract</small><b>{{ job.name }}</b></p>
           <LastShipMini v-if="!ship && left?.lastShip" class="left-ship" :ship="left.lastShip" :live="left.live" :now="now" />
           <CardFoot :place="place" :flight="ship ? flight : null" :last="last" />
         </div>
@@ -166,9 +173,10 @@ p { margin: 0; } small { font-size: 10px; font-weight: 700; letter-spacing: 0.16
 .guns-list { grid-area: list; border-top: 1px solid transparent; }
 .in:not(.cam) .guns-list { grid-column: 2; } .in.cam .guns-list { border-top-color: var(--tl-line-soft); }
 .in.under .guns-list { margin-bottom: var(--under); }
-.job { grid-area: list; align-self: end; display: grid; grid-template-columns: 22% minmax(0, 1fr); align-items: center; height: var(--u); border-top: 1px solid var(--tl-line-soft); font-size: 12.5px; position: relative; z-index: 2; }
+.job { grid-area: list; align-self: start; margin: calc(var(--at) * var(--u) + 1px) 0 0; display: grid; grid-template-columns: 22% minmax(0, 1fr); align-items: center; height: var(--u); border-top: 1px solid var(--tl-line-soft); font-size: 12.5px; position: relative; z-index: 2; }
 .job small { letter-spacing: 0.1em; } .job b { color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.in.under:not(.vessel) .job { margin-bottom: calc(var(--under) - var(--u)); }
+/* beside guns that stand from the top, it waits at the foot */
+.in.mute.armed .job { align-self: end; margin: 0 0 calc(var(--under) - var(--u)); }
 .mate { position: relative; z-index: 2; width: 100%; display: grid; grid-template-columns: 22% minmax(0, 1fr) 46px 48px 66px; align-items: center; height: var(--u); padding: 0; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; font-size: 12.5px; text-align: left; cursor: pointer; }
 .mate:last-of-type { border-bottom: 0; } .mate:hover { background: var(--tl-raise); } .mate:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }
 .mate small { letter-spacing: 0.1em; padding-right: 8px; } .mate small, .mate b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate b { min-width: 0; color: #fff; }
@@ -187,6 +195,8 @@ p { margin: 0; } small { font-size: 10px; font-weight: 700; letter-spacing: 0.16
 .tall .read > :deep(.bar), .tall .pulse, .tall .vit > :deep(.vm) { grid-column: auto; }
 .tall .faces > :deep(.bar) { min-width: 0; }
 .tall .pulse { padding: 0; }
+.in.tall.three .read { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.in.tall.cam.bare .pic { grid-row: 1 / 4; }
 @container card (min-width: 700px) { .in { --cols: minmax(0, 58fr) minmax(0, 42fr); } .read { --vm-size: 16px; --vm-font: 15px; } }
 @container card (max-width: 380px) { .mate { grid-template-columns: 24% minmax(0, 1fr) 44px 46px; } .o2 { display: none; } }
 /* only a camera: over both columns down to the foot, never cut by more than a quarter */

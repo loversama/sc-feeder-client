@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import OverviewCard from './OverviewCard.vue';
 import OverviewTable from './OverviewTable.vue';
-import { cardColumns, cardRows, counts, gunsOf, itemOf, ordered, shown, sorted, type Filter, type SortKey } from './rules';
+import { cardColumns, cardRows, counts, gunsOf, readLines, readingsOf, itemOf, ordered, shown, sorted, type Filter, type SortKey } from './rules';
 import { useAppWallHost, type WallApi } from '../cams/app-host';
 import { provideWallClock } from '../cams/rules/clock';
 import type { Source } from '../cams/rules/feed';
@@ -75,7 +75,7 @@ const rows = computed(() =>
     list.value.map(({ tile }) => {
       const m = tile.mates[0];
       const faces = tile.ship?.faces.length;
-      return { ship: !!tile.ship, aboard: tile.mates.length, guns: tile.ship ? 0 : gunsOf(m.extra?.gear).length, camera: cams.has(m.row.id), lastShip: !tile.ship && !!m.extra?.lastShip, contract: tile.mates.some((x) => x.extra?.contract), reads: !tile.ship ? 3 : faces === 4 ? 3 : faces === 2 ? 2 : 1 };
+      return { ship: !!tile.ship, aboard: tile.mates.length, guns: tile.ship ? 0 : gunsOf(m.extra?.gear).length, camera: cams.has(m.row.id), lastShip: !tile.ship && !!m.extra?.lastShip, contract: tile.mates.some((x) => x.extra?.contract), reads: !tile.ship ? readLines(readingsOf(m)) : faces === 4 ? 3 : faces === 2 ? 2 : 1 };
     }),
     columns.value,
     height.value,

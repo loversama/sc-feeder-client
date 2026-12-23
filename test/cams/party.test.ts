@@ -68,3 +68,31 @@ test('party: contract and place only from who sends them; nothing stays after le
   const f = socketSaysNo.feed;
   assert.deepEqual([f.read().status, f.read().mates, f.contract('a'), f.positions(), f.events('a')], ['none', [], null, [], []]);
 });
+
+test('a card row carries a contract only from the board shown, and only while that board sends it', () => {
+  const contract = { name: 'Haul' };
+  const r = rig(member('a'));
+  const carried = () => r.feed.read().mates[0].extra?.contract;
+  r.feed.full(board(row('a', { contract })));
+  assert.deepEqual(carried(), contract);
+  r.feed.full(board(row('a'))); // unticked: the next answer comes without it
+  assert.equal(carried(), undefined);
+  r.feed.full(board(row('a', { contract })));
+  r.feed.full(board()); // no longer shares telemetry at all
+  assert.equal(carried(), undefined);
+  r.feed.full(board(row('a', { contract })));
+  r.wait(LOST_MS + 1); // the answers stopped
+  assert.equal(carried(), undefined);
+
+  // each org's board speaks for itself
+  const orgFeed = (tag: string, player: any) => {
+    const on = new Map<string, any>();
+    const feed = commandFeed({ connected: true, on: (e, f) => on.set(e, f), off: (e) => on.delete(e), emit: () => {} }, { kind: 'org', tag }, () => T0);
+    on.get('telemetryBoard')({ ok: true, scope: 'org', tag, board: board(player) });
+    return { extra: () => feed.read().mates[0].extra?.contract, update: (live: any) => on.get('telemetryBoardUpdate')({ userId: 'a', kind: 'snapshot', live }) };
+  };
+  const [one, two] = [orgFeed('ONE', row('a', { contract })), orgFeed('TWO', row('a'))];
+  assert.deepEqual([one.extra(), two.extra()], [contract, undefined]);
+  one.update(row('a'));
+  assert.equal(one.extra(), undefined);
+});

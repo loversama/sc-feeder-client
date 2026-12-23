@@ -145,7 +145,9 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
     const lastShip = lastShips[id] as { shipKey?: unknown } | undefined;
     const gear = players.get(id)?.live.gear;
     const live = !!lastShip?.shipKey && Object.entries(keys).some(([other, key]) => other !== id && key === lastShip.shipKey);
-    const contract = source.kind === 'org' || roster?.members.some((m) => m.userId === id) ? players.get(id)?.live.contract : undefined;
+    // Only this board's own word, and only a fresh one: no other board's, and none from a row that stopped coming.
+    const e = players.get(id);
+    const contract = e && now() - e.seen <= LOST_MS && (source.kind === 'org' || roster?.members.some((m) => m.userId === id)) ? e.live.contract : undefined;
     return { ...(lastShip ? { lastShip, live } : {}), ...(gear ? { gear } : {}), ...(contract ? { contract } : {}) };
   }
 

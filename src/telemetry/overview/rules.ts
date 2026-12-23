@@ -3,6 +3,7 @@ import { WORD } from '../cams/rules/room';
 import type { Doing } from '../cams/rules/ship-trip';
 import type { Mate, Tile } from '../cams/rules/tiles';
 import { kitFromGear } from '../../../shared/telemetry/live-gear';
+import { vitalList } from '../../../shared/telemetry/vitals';
 import { lvlHull, lvlVital } from '../../../shared/telemetry/live-model';
 
 export type Tone = 'acc' | 'warn' | 'bad' | 'neutral';
@@ -100,6 +101,9 @@ export function gunName(full: string): { name: string; kind: string } {
   return m ? { name: full.slice(0, m.index), kind: m[1] } : { name: full, kind: '' };
 }
 
+/** How many readings a person's card has: heart and vitals that are shared; without a signal their rows stay. */
+export const readingsOf = (m: Mate) => vitalList(m.row).filter((v) => v.pct !== null).length + (m.person.bpm || m.person.state === 'lost' ? 1 : 0);
+
 /** The hand-held guns somebody carries, the one in the hand first. Empty places are left out. */
 export function gunsOf(gear: unknown): Array<{ cls: string; inHand: boolean }> {
   const kit = kitFromGear(gear, () => '');
@@ -131,12 +135,14 @@ const MIN_ROW = 340, MAX_ROW = 620, ROW_GAP = 8;
 /** Under the header, the readings and the list, at least this much must be left for a picture on top. */
 const HEADER = 31, FOOT = 46, PICTURE = 225;
 
+/** Lines a person's readings take under a picture: two to a line, exactly three in one. */
+export const readLines = (readings: number) => (readings === 3 ? 1 : Math.ceil(readings / 2));
 /** Lines of the list: the crew, or guns (two a line beside a camera) and two for a last ship; one more for a contract. */
 export const listLines = (n: Need, most: number) => (n.ship ? Math.min(most, n.aboard) : Math.min(4, n.camera ? Math.ceil(n.guns / 2) : n.guns) + (n.lastShip ? 2 : 0)) + (n.contract ? 1 : 0);
 
 export function cardRows(needs: Need[], columns: number, viewHeight: number): Row[] {
   const rows = Array.from({ length: Math.ceil(needs.length / columns) }, (_, i) => needs.slice(i * columns, (i + 1) * columns));
-  const lines = (row: Need[], most: number) => Math.max(1, ...row.map((n) => listLines(n, most)));
+  const lines = (row: Need[], most: number) => Math.max(0, ...row.map((n) => listLines(n, most)));
   const least = rows.map((r) => Math.max(MIN_ROW, 226 + lines(r, 4) * LINE));
   // the rows share the view's height; one that needs more takes it, none grows past the most
   const room = viewHeight - ROW_GAP * (rows.length - 1);
@@ -148,7 +154,7 @@ export function cardRows(needs: Need[], columns: number, viewHeight: number): Ro
     else high = mid - 1;
   }
   return at(low).map((height, i) => {
-    const reads = Math.max(1, ...rows[i].map((n) => n.reads));
+    const reads = Math.max(0, ...rows[i].map((n) => n.reads));
     const fits = (l: number) => height - HEADER - FOOT - (reads * 30 + 4) - l * LINE >= PICTURE;
     // a high row lists everybody aboard, up to eight, if the picture still has its room
     const all = lines(rows[i], 8);

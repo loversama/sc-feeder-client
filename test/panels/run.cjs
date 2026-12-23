@@ -200,11 +200,28 @@ app.whenReady().then(async () => {
       // a shared contract has its line, on a person and on a ship, and nobody else has one
       const jobs = cards.filter((c) => c.querySelector('.job')).map((c) => c.querySelector('header h3').textContent.trim()).sort();
       if (jobs.join() !== 'Cutlass Black,Test_Contract') cut.push('contract on: ' + jobs.join());
+      for (const c of cards) {
+        const job = c.querySelector('.job'), last = [...c.querySelectorAll('.mate, .guns li')].pop();
+        if (job && last && Math.abs(box(job).top - box(last).bottom) > 2.5) cut.push(c.querySelector('header h3').textContent.trim() + ': ' + Math.round(box(job).top - box(last).bottom) + ' px above the contract');
+      }
       return { edges, lines, over: over.slice(0, 6), cut: cut.slice(0, 6), count: cards.length };
     })()`);
     check(count > 10 && !edges.length, `org cards at ${size}: everything at one inset`, edges.slice(0, 6));
     check(!lines.length, `org cards at ${size}: the cards of a row share their lines and columns`, lines.slice(0, 6));
     check(!over.length && !cut.length, `org cards at ${size}: nothing lies on anything, nothing is cut away`, { over, cut });
+    win.destroy();
+  }
+  // Tall cards: a picture with nothing beside it stands in the middle of its place, and three readings share a line.
+  for (const [name, query] of [['eight aboard', { rich: '1', aboard: '1', mates: '8' }], ['two people', { rich: '1', orgs: '2', n: '2' }]]) {
+    const win = await page('1930x1024', { scene: 'flight', view: 'org', ...query }, '.cards .card');
+    const off = await win.webContents.executeJavaScript(`[...document.querySelectorAll('.in.tall.bare')].map((i) => { const p = i.querySelector('.pic').getBoundingClientRect(), f = i.querySelector('.foot').getBoundingClientRect(), t = i.getBoundingClientRect(); return Math.round((p.top - t.top) - (f.top - p.bottom)); })`);
+    check(off.every((d) => Math.abs(d) <= 3), `org, ${name}: a picture alone is in the middle of its place`, off);
+    win.destroy();
+  }
+  {
+    const win = await page('1078x1169', { scene: 'flight', view: 'party', rich: '1' }, '.cards .card');
+    const tops = await win.webContents.executeJavaScript(`[...document.querySelectorAll('.in.tall.three')].map((i) => new Set([...i.querySelectorAll('.read .vm')].map((v) => Math.round(v.getBoundingClientRect().top))).size)`);
+    check(tops.length && tops.every((n) => n === 1), 'party, tall: three readings in one line', tops);
     win.destroy();
   }
   // The gear split with frames arriving ten times a second: it must come and go about a second after the gear.
