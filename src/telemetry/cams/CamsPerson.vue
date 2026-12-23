@@ -7,7 +7,7 @@ import CamsTrace from './CamsTrace.vue';
 import { fitGauges, spoken, WORD, type GaugeKey, type Person } from './rules/room';
 import type { Cam } from './rules/cams';
 
-const props = withDefaults(defineProps<{ person: Person; cams?: Map<string, Cam> | null; size?: 'wall' | 'strip'; tall?: boolean; effect?: boolean }>(), { cams: null, size: 'wall', tall: false, effect: false });
+const props = withDefaults(defineProps<{ person: Person; cams?: Map<string, Cam> | null; size?: 'wall' | 'strip'; tall?: boolean; effect?: boolean; gear?: unknown }>(), { gear: undefined, cams: null, size: 'wall', tall: false, effect: false });
 const emit = defineEmits<{ pick: [id: string] }>();
 /** The low row has no cams, only vitals. Everywhere else the cam has its place, with a picture or without. */
 const filming = computed(() => !!props.cams);
@@ -75,7 +75,7 @@ const gauges = computed(() => fit.value.list);
   >
     <span class="in">
       <CamsPicture v-if="filming" :cams="cams!" :id="person.id" :name="person.name" :state="person.state" :effect="effect" :small="size === 'strip'" />
-      <CamsFigure v-if="!only && !(filming && size === 'strip')" :person="person" />
+      <CamsFigure v-if="!only && !(filming && size === 'strip')" :person="person" :gear="gear" />
       <span v-if="!only" class="mon">
         <span v-if="!filming" class="hd"><b>{{ person.name }}</b><i v-if="WORD[person.state]">{{ WORD[person.state] }}</i></span>
         <span v-if="person.bpm !== null" class="num" :class="person.heart">

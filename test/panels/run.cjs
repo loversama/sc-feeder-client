@@ -16,17 +16,19 @@ const check = (cond, msg, extra) => {
 };
 
 /** For each panel: its sizes, and the elements that must be shown. All text shown must be whole. */
-const ROW = ['.lamp b', '[data-cabin=gear] dd', '[data-cabin=lights] dd', '[data-cabin=doors] dd'];
+const ROW = ['.lamp b', '[data-cabin=lights] dd', '[data-cabin=doors] dd'];
 const CASES = [
   ['systems', ['210x100', '210x150', '250x100', '260x150', '300x100'], ['.lamp b']],
-  // gear, lights and doors are there at every size, in the row or under the item power list
+  // lights and doors are there at every size, in the row or under the item power list
   ['systems', ['210x200', '420x180', '460x534', '494x200', '404x210', '380x420'], ROW],
-  ['power', ['210x130', '210x200', '260x130', '330x230', '360x200'], ['[data-cabin=gear] dt', '[data-cabin=lights] dt', '[data-cabin=doors] dt', '.cabin dd']],
+  ['power', ['210x130', '210x200', '260x130', '330x230', '360x200'], ['[data-cabin=lights] dt', '[data-cabin=doors] dt', '.cabin dd']],
   ['weapons', ['210x130', '220x150', '260x170', '320x170', '330x200', '380x130', '688x208'], ['.cms dd']],
   ['fuel', ['160x100', '220x150', '320x170', '330x200', '404x130', '620x400', '684x100'], ['.rows .tl-v']],
   // four rings from about 200 high, lines under that; the strip only from 1200 wide, bars never dropped
   ['vitals', ['396x132', '404x130', '490x125', '494x130', '988x118', '1840x100'], ['.vw .line b', '.health .line .bar', '.food .line .bar', '.temp b']],
   ['vitals', ['330x200', '488x274', '916x211', '916x237'], ['.vw .scope-box b', '.heart .line b', '.temp b']],
+  // gear and VTOL in words, whole
+  ['flight', ['330x250', '390x342', '452x352', '486x352', '490x390', '685x429', '916x730'], ['[data-cell=gear] dd']],
   ['ship', ['320x420', '404x270', '494x400', '688x534'], ['.total .tl-v']],
 ];
 

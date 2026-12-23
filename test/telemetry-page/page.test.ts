@@ -187,6 +187,13 @@ test('rows fill the window, and stop shrinking where they would get unreadable',
   assert.deepEqual([420, 700, 1280, 1920, 2560, 3440].map((w) => sizeClass(w)), ['narrow', 'small', 'medium', 'large', 'large', 'ultra']);
   assert.deepEqual([pageScale(1920, 1080), pageScale(2560, 1440), pageScale(3440, 1440), pageScale(2560, 1080), pageScale(3840, 2160)], [1, 1.2, 1.2, 1, 1.6]);
 });
+test('Ship systems and Power carry no gear: they never stand without Flight', () => {
+  for (const view of VIEW_IDS) for (const size of SIZE_ORDER) for (const local of [false, true]) {
+    const ids = builtInLayout(view, size, local).map((i) => i.id);
+    if (ids.includes('systems') || ids.includes('power')) assert.ok(ids.includes('flight'), `${view}/${size}/${local}`);
+  }
+});
+
 test('shape decides before width: portrait windows get portrait layouts, all large ones the same picture', () => {
   const at = (w: number, h: number) => { const z = pageScale(w, h); return sizeClass((w - 16) / z, (h - 160) / z); };
   assert.deepEqual([[768, 1366], [900, 1500], [1080, 1920], [1200, 1920], [1440, 2560], [1600, 2560], [2160, 3840]].map(([w, h]) => at(w, h)), ['tall', 'tall', 'tower', 'tower', 'tower', 'tower', 'tower']);

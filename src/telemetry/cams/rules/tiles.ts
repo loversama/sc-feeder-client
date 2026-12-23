@@ -50,3 +50,12 @@ export function sameTiles(was: Tile[], now: Tile[]): Tile[] {
   });
   return next.length === was.length && next.every((t, i) => t === was[i]) ? was : next;
 }
+
+/**
+ * Yourself stands in this PC's own gear, whatever you share; everybody else only in what their board sends. With
+ * nothing known on this PC, what the board sends stays.
+ */
+export function withOwnGear(tiles: Tile[], selfId: string | null, gear: unknown): Tile[] {
+  if (!selfId || !gear) return tiles;
+  return tiles.map((t) => (t.mates.some((m) => m.row.id === selfId) ? { ...t, mates: t.mates.map((m) => (m.row.id === selfId ? { ...m, extra: { ...m.extra, gear } } : m)) } : t));
+}

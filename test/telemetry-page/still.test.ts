@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { nextTick, reactive } from 'vue';
-import { stillOf, useStill } from '../../src/telemetry/figure/still';
+import { shapeOf, stillOf, useStill, withoutHeads } from '../../src/telemetry/figure/still';
 import type { GearSource } from '../../src/telemetry/figure/weapon-shot';
 import type { GearSet } from '../../shared/telemetry/gear-set';
 
@@ -80,4 +81,22 @@ test('still figure on a card: a slow picture of gear that is gone never appears'
   finish('data:late');
   await new Promise((done) => setImmediate(done));
   assert.equal(src.value, null);
+});
+
+test('grey shape: without the body model there is none, and it asks for no gear', async () => {
+  const asked: string[][] = [];
+  const from = { set: async (classes: string[]) => (asked.push(classes), { items: {}, bodies: {} }), file: async () => null } as GearSource;
+  assert.equal(await shapeOf(from, 'f'), null);
+  assert.deepEqual(asked, [['body', 'body_head', 'cds_undersuit_01_02_02']]);
+});
+
+test('grey shape: a real head in the answer is not drawn, the plain body and its head stay', () => {
+  const set: GearSet = { items: {}, bodies: { m: { file: 'body' } }, heads: { m: { file: 'face' } } };
+  assert.deepEqual(withoutHeads(set), { items: {}, bodies: { m: { file: 'body' } } });
+});
+
+test('the made-up suit is gone from the app', () => {
+  const found = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => /\.(vue|ts)$/.test(f) && readFileSync(`src/${f}`, 'utf8').includes('suit.webp'));
+  assert.deepEqual(found, []);
+  assert.equal(existsSync('src/telemetry/cams/suit.webp'), false);
 });

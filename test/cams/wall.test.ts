@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { tilesOf, withOwnGear } from '../../src/telemetry/cams/rules/tiles';
 import assert from 'node:assert/strict';
 import { commandFeed, GONE_MS, LINK_MS, LOST_MS, type SocketLike } from '../../src/telemetry/cams/rules/feed';
 import { fitGauges, fromRoster, keepPlaces, spoken, uprightRows, wall, type Gauge, type Person, type Roster, type State } from '../../src/telemetry/cams/rules/room';
@@ -214,4 +215,23 @@ test('party: the same when the next board no longer has them', () => {
   r.wait(1000);
   r.feed.full(board({}));
   assert.deepEqual(a(), {});
+});
+
+test('cams: yourself in this PC\'s gear whatever you share; others only in what the board sends, gone when switched off', () => {
+  const r = rig({ kind: 'org', tag: 'test' });
+  r.push('telemetryBoard', org([{ ...live('me', T0) }, { ...live('a', T0), gear: { slots: { core: 'x_core' } } }, live('b', T0)]));
+  const mine = { slots: { core: 'my_core' } };
+  const gearOf = () => {
+    const f = r.feed.read();
+    const tiles = withOwnGear(tilesOf(f.mates, f.keys), 'me', mine);
+    return Object.fromEntries(tiles.flatMap((t) => t.mates).map((m) => [m.row.id, (m.extra?.gear as typeof mine | undefined)?.slots.core]));
+  };
+  assert.deepEqual(gearOf(), { me: 'my_core', a: 'x_core', b: undefined });
+  // every update keeps it while it is shared, and takes it away when it is not
+  r.wait(1000);
+  r.push('telemetryBoardUpdate', { userId: 'a', kind: 'snapshot', live: { ...live('a', r.now()), gear: { slots: { core: 'x_core' } } } });
+  assert.equal(gearOf().a, 'x_core');
+  r.wait(1000);
+  r.push('telemetryBoardUpdate', { userId: 'a', kind: 'snapshot', live: live('a', r.now()) });
+  assert.deepEqual(gearOf(), { me: 'my_core', a: undefined, b: undefined });
 });

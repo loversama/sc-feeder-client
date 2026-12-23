@@ -19,6 +19,7 @@ import { displayInfo } from '../../electron/modules/linux-display';
 const q = new URLSearchParams(location.search);
 const guest = q.get('guest') === '1';
 const bodycamOn = q.get('bodycam') === '1';
+/** ?pending=1   a body cam switch-off the server has not confirmed */
 /** ?linux=xwayland | wayland (native, VOIDLOG_WAYLAND=1) | notfound (the game was not found under Wine) */
 const linux = q.get('linux');
 const linuxRoot = '/home/player/Games/star-citizen/drive_c/Program Files/Roberts Space Industries/StarCitizen';
@@ -66,7 +67,7 @@ const invokeFixtures: Record<string, unknown> = {
     { tag: 'WING', name: 'Wingmen', primary: false },
   ],
   'bodycam:get': bodycamOn
-    ? { settings: { enabled: true, orgs: ['VOID'], intervalSec: 5, allowLive: true }, online: true, server: { ok: true, enabled: true, availableOrgs: ['VOID', 'WING'] }, status: { state: 'sharing', lastSentAt: Date.now() - 4000, framesSent: 212, lastBytes: 48000 }, live: { state: 'idle', viewers: 0, framesSent: 0 }, gameRunning: true }
+    ? { settings: { enabled: true, orgs: ['VOID'], intervalSec: 5, allowLive: true }, online: true, server: { ok: true, enabled: true, availableOrgs: ['VOID', 'WING'] }, offNotConfirmed: q.get('pending') === '1', status: { state: 'sharing', lastSentAt: Date.now() - 4000, framesSent: 212, lastBytes: 48000 }, live: { state: 'idle', viewers: 0, framesSent: 0 }, gameRunning: true }
     : { settings: { enabled: false, orgs: [], intervalSec: 5, allowLive: false }, server: { ok: true, enabled: true, availableOrgs: ['VOID', 'WING'] } },
   'updates:get': { state: 'latest', checkedAt: Date.now() - 10 * 60_000 },
   'app:display-info': linux

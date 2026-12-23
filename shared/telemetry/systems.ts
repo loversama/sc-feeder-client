@@ -3,7 +3,7 @@
  * Every place is fixed, so a light or a system is always where it was. What the game does not send reads "—",
  * never "OK" or "Off".
  */
-import { ANNUNCIATORS, ANN_TITLE, IC, lvlTank, titleCase, type Lamp, type Ship } from './live-model';
+import { ANNUNCIATORS, ANN_TITLE, IC, lvlTank, type Lamp, type Ship } from './live-model';
 import type { Problem } from './situation';
 
 const ICON = {
@@ -16,7 +16,6 @@ const ICON = {
   missile: 'M13 5c3-2 7-2 7-2s0 4-2 7l-6 6-5-5zM7 11H4l3-4h4M13 16v4l4-3v-4M5.500 16 3 21l5-2.500',
   emit: 'M12 12v9M12 11v.5M8.5 8a5 5 0 0 1 7 0M5.500 5a9 9 0 0 1 13 0',
   gravity: 'M12 3v14M6 12l6 6 6-6M4 21h16',
-  gear: 'M12 3v8M8 11h8M12 11l-4 7M12 11l4 7M5 20h5M14 20h5',
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z',
   door: 'M6.500 21V3h11v18M3.500 21h17M14 12h.5',
 };
@@ -84,15 +83,13 @@ export function systemRows(ship: Pick<Ship, 'power'> | null): SystemRow[] {
 }
 
 export type CabinRow = { key: 'gear' | 'lights' | 'doors'; name: string; icon: string; value: string };
-const GEAR: Record<string, string> = { deployed: 'Down', retracted: 'Up', deploying: 'Lowering', retracting: 'Raising' };
 /** Gear, lights and doors. The game sends lights only while they are on, so "Off" needs a ship that reports power. */
-export function cabinRows(ship: Pick<Ship, 'gear' | 'chips' | 'power'> | null): CabinRow[] {
+export function cabinRows(ship: Pick<Ship, 'chips' | 'power'> | null): CabinRow[] {
   const chips = ship?.chips ?? [];
   const door = chips.find((c) => c.startsWith('Doors '))?.slice(6);
   const lock = chips.find((c) => /locked$/i.test(c))?.toLowerCase();
   const doors = [door === 'opened' ? 'open' : door, lock].filter(Boolean).join(', ');
   return [
-    { key: 'gear', name: 'Gear', icon: ICON.gear, value: (ship && (GEAR[ship.gear] ?? titleCase(ship.gear))) || '—' },
     { key: 'lights', name: 'Lights', icon: ICON.bulb, value: chips.includes('Lights on') ? 'On' : ship?.power.length ? 'Off' : '—' },
     { key: 'doors', name: 'Doors', icon: ICON.door, value: doors ? doors[0].toUpperCase() + doors.slice(1) : '—' },
   ];

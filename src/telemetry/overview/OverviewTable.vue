@@ -2,7 +2,7 @@
 /** The overview as tight rows: a ship is a tinted line with its crew under it. Columns step back as it narrows. */
 import VitalMark from '../parts/VitalMark.vue';
 import CamsPicture from '../cams/CamsPicture.vue';
-import FigureStill from '../figure/FigureStill.vue';
+import CamsFigure from '../cams/CamsFigure.vue';
 import ShipScope from '../parts/ShipScope.vue';
 import { lastShipFromBoard, shortAge } from '../../../shared/telemetry/last-ship';
 import type { Cam } from '../cams/rules/cams';
@@ -55,7 +55,7 @@ const aria = (k: SortKey | null) => (k && props.sort === k ? (props.down ? 'desc
           <td class="last">{{ newestText(i.tile.mates.map((m) => m.row.id), notes, now) }}</td>
         </tr>
         <tr v-for="m in i.tile.mates" :key="m.row.id" :class="{ crewline: i.ship }" tabindex="0" @click="emit('open', m.row.id)" @keydown.enter="emit('open', m.row.id)">
-          <td class="thumb"><span v-if="film(m)" class="pic"><CamsPicture :id="m.row.id" :cams="cams" :state="m.person.state" small /></span><span v-else-if="!i.ship" class="fig"><FigureStill :gear="m.extra?.gear" /></span></td>
+          <td class="thumb"><span v-if="film(m)" class="pic"><CamsPicture :id="m.row.id" :cams="cams" :state="m.person.state" small /></span><span v-else-if="!i.ship" class="fig"><CamsFigure :person="m.person" :gear="m.extra?.gear" /></span></td>
           <td class="name"><b>{{ m.row.name }}</b></td>
           <td class="state" :class="i.ship ? '' : i.tone">{{ i.ship ? m.row.role || m.row.seat : stateOf(i) }}<em v-if="lowOxygen(m)" :class="lvlVital(m.row.oxygen!)">O2 {{ m.row.oxygen }}%</em></td>
           <td class="place">{{ i.ship ? '' : place(i) || '—' }}</td>
@@ -79,6 +79,7 @@ th button { padding: 0; border: 0; background: none; font: inherit; letter-spaci
 .scope-box :deep(.arm), .scope-box :deep(.labels), .scope-box :deep(.hdg), .scope-box :deep(.compass), .scope-box :deep(.lubber) { display: none; }
 td.heart :deep(.vm.heart.ok) { --vm-col: var(--tl-acc); }
 .lost .scope-box { filter: grayscale(1) brightness(0.8); }
+.thumb .fig > * { width: 100%; height: 100%; padding: 0; background: none; }
 tr { cursor: pointer; } tbody tr:hover { background: var(--tl-raise); } tbody tr:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }
 td em { display: none; margin-left: 8px; font-style: normal; } td em.warn { color: var(--tl-warn); } td em.bad { color: var(--tl-bad); }
 td { height: 44px; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; border-bottom: 1px solid var(--tl-line-soft); }
