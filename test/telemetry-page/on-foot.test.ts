@@ -33,16 +33,16 @@ test('on foot: what is known is there once, nothing overlaps or leaves the page,
 });
 
 test('on foot: your own page as drawn', () => {
-  const at = (size: 'large' | 'tall') => Object.fromEntries(footLayout(size, ALL).map((i) => [i.id, [i.x, i.y, i.w, i.h]]));
-  const large = at('large');
-  assert.deepEqual([large.footvitals, large.figure, large.gear], [[0, 0, 10, 6], [10, 0, 12, 12], [22, 0, 10, 10]]);
-  assert.deepEqual([large.timeline, large.contract], [[22, 10, 10, 8], [10, 16, 12, 2]]);
+  const at = (size: 'medium' | 'tall') => Object.fromEntries(footLayout(size, ALL).map((i) => [i.id, [i.x, i.y, i.w, i.h]]));
+  const large = at('medium');
+  assert.deepEqual([large.footvitals, large.figure, large.gear], [[0, 0, 8, 6], [8, 0, 8, 12], [16, 0, 8, 10]]);
+  assert.deepEqual([large.timeline, large.contract], [[16, 10, 8, 8], [8, 16, 8, 2]]);
   const tall = at('tall');
   assert.deepEqual([tall.footvitals.slice(0, 3), tall.figure.slice(0, 3), tall.gear.slice(0, 3)], [[0, 0, 12], [12, 0, 12], [12, 14, 12]]);
 });
 
 test('on foot: without a last ship the trends take its place and the location does not grow', () => {
-  const by = (k: FootKnown) => Object.fromEntries(footLayout('large', k).map((i) => [i.id, i]));
+  const by = (k: FootKnown) => Object.fromEntries(footLayout('medium', k).map((i) => [i.id, i]));
   const whole = by(ALL);
   const shipless = by({ ...ALL, lastship: false });
   assert.deepEqual([shipless.foottrends.x, shipless.foottrends.y], [whole.lastship.x, whole.lastship.y]);
@@ -51,9 +51,9 @@ test('on foot: without a last ship the trends take its place and the location do
 });
 
 test('on foot: without a figure the timeline takes the middle and the contract stays one row', () => {
-  const at = Object.fromEntries(footLayout('large', { ...ALL, figure: false }).map((i) => [i.id, [i.x, i.y, i.w, i.h]]));
-  assert.deepEqual([at.timeline, at.contract], [[10, 0, 12, 16], [10, 16, 12, 2]]);
-  assert.deepEqual(at.foottrends, [22, 10, 10, 8]);
+  const at = Object.fromEntries(footLayout('medium', { ...ALL, figure: false }).map((i) => [i.id, [i.x, i.y, i.w, i.h]]));
+  assert.deepEqual([at.timeline, at.contract], [[8, 0, 8, 16], [8, 16, 8, 2]]);
+  assert.deepEqual(at.foottrends, [16, 10, 8, 8]);
 });
 
 test('on foot: no location is ever stretched and the vitals only a little', () => {
@@ -67,7 +67,7 @@ test('on foot: no location is ever stretched and the vitals only a little', () =
 
 test('on foot: of somebody who shares little no panel is larger than it can use', () => {
   const theirs = { ...ALL, lastship: false, contract: false, status: false, environment: false };
-  for (const size of ['small', 'medium', 'large', 'ultra', 'tall', 'tower'] as const)
+  for (const size of ['small', 'medium', 'tall', 'tower'] as const)
     for (const more of [{}, { lastship: true }, { trends: false }, { lastship: true, trends: false }, { location: false }, { gear: false }]) {
       const items = Object.fromEntries(footLayout(size, { ...theirs, ...more }).map((i) => [i.id, i]));
       const where = `${size} ${JSON.stringify(more)}`;
@@ -100,7 +100,7 @@ test('on foot: the last ship takes at most four lines, the figure or gear what i
 });
 
 test('on foot: before the gear is known the trends keep their height and no column is left to one short panel', () => {
-  for (const size of ['medium', 'large', 'ultra'] as const)
+  for (const size of ['medium'] as const)
     for (const k of EVERY) {
       if (k.gear || !k.trends) continue;
       const items = footLayout(size, k);
@@ -155,4 +155,37 @@ test('injuries: worst first, with the age of the report; none means nothing', ()
 test('injuries wear the shield colours, on the figure as in the list', () => {
   assert.deepEqual([TIER_COLOURS[3], TIER_COLOURS[2], TIER_COLOURS[1]], [shieldFaceColor(50), shieldFaceColor(30), shieldFaceColor(0)]);
   assert.equal(new Set(Object.values(TIER_COLOURS)).size, 3);
+});
+
+test('on foot, wide: four columns as wide as each other, the figure in one', () => {
+  for (const size of ['large', 'ultra'] as const) {
+    const q = SIZES[size].cols / 4;
+    const at = Object.fromEntries(footLayout(size, ALL).map((i) => [i.id, [i.x / q, i.w / q, i.y, i.h]]));
+    assert.deepEqual([at.footvitals, at.location, at.lastship, at.environment], [[0, 1, 0, 6], [0, 1, 6, 4], [0, 1, 10, 4], [0, 1, 14, 2]], size);
+    assert.deepEqual([at.figure, at.gear], [[1, 1, 0, 16], [2, 1, 0, 16]], size);
+    assert.deepEqual([at.timeline, at.foottrends, at.contract, at.status], [[3, 1, 0, 8], [3, 1, 8, 4], [3, 1, 12, 2], [3, 1, 14, 2]], size);
+  }
+});
+
+test('on foot, wide: of anybody the figure is one column at most, no panel stands alone in a hole, eight lines', () => {
+  for (const size of ['large', 'ultra'] as const)
+    for (const k of EVERY) {
+      const items = footLayout(size, k);
+      const where = `${size} ${JSON.stringify(k)}`;
+      const figure = items.find((i) => i.id === 'figure');
+      const columns = new Set(items.map((i) => i.x)).size;
+      // without a place or a ship the timeline stands under the vitals
+      const own = k.location || k.lastship || (k.trends ? 2 : 0) + Number(k.contract) + Number(k.status) + Number(k.environment) >= 5 ? 2 : 1;
+      assert.ok(columns === own + Number(!!figure) + Number(k.gear), `${where}: ${columns} columns`);
+      // without gear or a figure the columns left share the width
+      assert.ok(!figure || figure.w <= Math.ceil(SIZES[size].cols / columns), `${where}: figure ${figure?.w}`);
+      assert.equal(rowCount(items), 16, where);
+      // only a page with nothing but the vitals and the timeline has them high
+      if (columns > 1) for (const i of items) if (i.id === 'footvitals') assert.ok(i.h <= 10, `${where}: vitals ${i.h}`);
+    }
+});
+
+test('on foot, wide: 1905 x 644 does not scroll', () => {
+  // the page under the header and above the ticker is about 540 high there
+  for (const k of EVERY) assert.ok(rowHeight(rowCount(footLayout('large', k)), 540, 8, SIZES.large.minRow) * 16 + 15 * 8 <= 540);
 });

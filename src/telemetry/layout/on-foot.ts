@@ -3,7 +3,8 @@
  * share of the lines. The lines of one that has nothing to show go to the last ship, else to a list or the figure;
  * the location never grows and the vitals only a little. A column with nothing in it gives its width to the others.
  * Somebody who shares little has a page of their own: see `little`.
- * Before the log has named any gear there are two columns, so that no list is left to fill one by itself.
+ * Before the log has named any gear there are two columns, so that no list is left to fill one by itself. A wide
+ * window has its own four columns, see `four`.
  */
 import { SIZES, type LayoutItem, type SizeClass } from './grid';
 
@@ -62,8 +63,34 @@ const narrow = (known: FootKnown): Plan => {
   return { columns: [[6, panels]] };
 };
 
-const plan = (size: SizeClass, known: FootKnown): Plan =>
-  size === 'large' ? three(5, 6, 5, known) : size === 'medium' ? three(4, 4, 4, known) : size === 'ultra' ? three(7, 10, 7, known) : size === 'narrow' ? narrow(known) : halves(known);
+/** The widths from which the page has four columns. */
+const WIDE = (size: SizeClass) => size === 'large' || size === 'ultra';
+/** Lines of a wide page: as few as the left column needs with everything known, so that it fits a low window. */
+const WIDE_LINES = 8;
+
+/**
+ * A wide window: you and your ship | the figure | the gear | the timeline, all as wide as each other, so the figure is
+ * never wider than one column. What would make the left column too high stands under the timeline.
+ */
+const four = (known: FootKnown): Plan => {
+  const here = (panels: Panel[]) => panels.filter(([id]) => id === 'footvitals' || id === 'timeline' || known[(id === 'foottrends' ? 'trends' : id) as keyof FootKnown]);
+  const count = (panels: Panel[]) => panels.reduce((n, x) => n + x[1], 0);
+  const you = here([['footvitals', 3], ['location', 2], ['lastship', 2], ['environment', 1]]);
+  const under = here([['foottrends', 2], ['contract', 1], ['status', 1]]);
+  const centre = [here([['figure', WIDE_LINES]]), here([['gear', WIDE_LINES]])];
+  const even = (columns: Panel[][]): Plan => ({ columns: columns.map((c): [number, Panel[]] => [1, c]) });
+  // nothing of yours to fill a column with but the vitals: the timeline stands under them, and there are three columns
+  const room = WIDE_LINES - count(you) - count(under);
+  if (!known.location && !known.lastship && room > 0) return even([[...you, ['timeline', room], ...under], ...centre]);
+  // what is over goes to the panels that can use it, never past their most
+  for (const [id, most] of [['footvitals', 5], ['lastship', SHIP_MOST], ['location', 3]] as Panel[]) {
+    const panel = you.find((x) => x[0] === id);
+    if (panel) panel[1] += Math.max(0, Math.min(most - panel[1], WIDE_LINES - count(you)));
+  }
+  return even([you, ...centre, [['timeline', WIDE_LINES - count(under)], ...under]]);
+};
+
+const plan = (size: SizeClass, known: FootKnown): Plan => (size === 'medium' ? three(4, 4, 4, known) : size === 'narrow' ? narrow(known) : halves(known));
 
 /** Who takes the lines of a missing panel, first the last ship, then the lists. */
 const TAKERS = ['lastship', 'timeline', 'gear', 'figure', 'foottrends'];
@@ -140,7 +167,7 @@ export function footLayout(size: SizeClass, facts: FootKnown): LayoutItem[] {
   // without gear a figure (the grey shape) stands only on the page of somebody who shares little
   const known = facts.gear || sparse(facts) ? facts : { ...facts, figure: false };
   const has = (id: string) => (id === 'footvitals' || id === 'timeline' ? true : id === 'foottrends' ? known.trends : known[id as keyof FootKnown]);
-  const { columns, under } = filled(size, known, plan(size, known));
+  const { columns, under } = WIDE(size) ? four(known) : filled(size, known, plan(size, known));
   const cols = SIZES[size].cols;
   let shown = columns
     .map(([w, panels]) => {
