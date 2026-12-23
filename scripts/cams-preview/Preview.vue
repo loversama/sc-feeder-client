@@ -55,18 +55,37 @@ const n = Math.max(1, Math.min(19, Number(q.n ?? 7)));
 for (const [i, name] of EXTRA.slice(0, Math.max(0, n - ALL.length)).entries()) ALL.push({ n: name, a: actor(100 - i * 3, 66 + i * 5) });
 ALL.splice(n);
 /** ?only=Quillon,Brack shows just these. */
+const stamp = (n: string) => (q.lost && n === who ? now - 5 * 60_000 : now);
 if (q.only) ALL.splice(0, ALL.length, ...q.only.split(',').flatMap((k) => ALL.find((p) => p.n === k) ?? []));
 const TROUBLE: Record<string, Partial<Mate['row']>> = q.set === 'trouble' ? { Brack: { condition: 'dead' }, Marrow: { condition: 'downed' }, Corvane: { condition: 'downed' } } : {};
 const keys = Object.fromEntries(ALL.map((p) => [p.n, p.ship ?? null]));
 /** What a party is told today: the basics. */
 const roster: Roster = { id: 'p', members: ALL.map((p) => ({ userId: p.n, name: p.n, status: p.v ? 'ship' : 'foot', health: p.a.vitals.health.current, o2: Math.round(p.a.vitals.oxygen.current * 100), shipKey: p.ship ?? null, heartRate: p.a.vitals.heart_rate, water: p.a.vitals.thirst.current, food: p.a.vitals.hunger.current, ...(p.v ? { crewRole: String(p.a.state.crew_role).replace('ACTOR_CREW_ROLE_', '') } : {}) })), ships: [{ key: 'A', className: 'DRAK_Corsair', name: '', hull: 71, shields: 53 }, { key: 'B', className: 'AEGS_Avenger_Titan', name: '', hull: 100, shields: 100 }] };
+// ?case data: gear=0..3 guns (none without it), vitals=part|none, env=1, lost=1, hurt=1, crew=n, contract=1, events=n
+const GUNS: Record<string, string> = { primary1: 'behr_rifle_ballistic_01', primary2: 'behr_rifle_ballistic_01', sidearm: 'klwe_pistol_energy_01' };
+const worn = (guns: number) => ({
+  slots: { helmet: 'cds_combat_medium_helmet_01_02_01', core: 'cds_combat_medium_core_01_02_01', arms: 'ccc_medium_armor_arms_01_01_shrike', legs: 'ccc_medium_armor_legs_01_01_shrike', undersuit: 'cds_undersuit_01_02_02', backpack: 'cds_combat_medium_backpack_02_01_01', ...Object.fromEntries(Object.entries(GUNS).slice(0, guns)) },
+  ...(q.hurt ? { injuries: { armL: 2, legR: 1 } } : {}),
+});
+const who = q.open ?? '';
+if (q.crew) {
+  ALL.splice(0, ALL.length, ...Array.from({ length: Number(q.crew) }, (_, i) => ({ n: ['Halden', 'Marrow', 'Tansy Ode', ...EXTRA][i], cam: i < 2 ? ['cockpit', 'turret'][i] : undefined, a: actor(100 - i * 4, 80 + i * 3, { role: i ? 'GUNNER' : 'PILOT' }), v: andro, ship: 'A' })));
+  for (const p of ALL) keys[p.n] = 'A';
+}
+for (const p of ALL.filter((x) => x.n === who)) {
+  p.a = JSON.parse(JSON.stringify(p.a));
+  if (q.vitals === 'none') delete p.a.vitals;
+  if (q.vitals === 'part') p.a.vitals = { health: p.a.vitals.health };
+  if (q.env) p.a.environment = { external_temperature: -14.5, breathable_atmosphere: false, ambient_radiation_rate: 0.4 };
+}
 const mates: Mate[] = ALL.map((p) => {
   if (q.kind === 'party') {
     const m = roster.members.find((x) => x.userId === p.n)!;
     return { row: rowFromRoster(roster, m, now), person: fromRoster({ ...roster, members: [m] }, false)[0] };
   }
-  const row = { ...buildRow({ userId: p.n, username: p.n, clientId: '', snapshot: { actor: p.a, ...(p.v ? { vehicle: p.v, weapons: guns } : {}) }, capturedAt: new Date(now).toISOString(), receivedAt: new Date(now).toISOString() }, { now, events: [] }), ...TROUBLE[p.n] };
-  return { row, person: fromRow(row, q.set === 'trouble' && p.n === 'Dunmore') };
+  const row = { ...buildRow({ userId: p.n, username: p.n, clientId: '', snapshot: { actor: p.a, ...(p.v ? { vehicle: p.v, weapons: guns } : {}) }, capturedAt: new Date(stamp(p.n)).toISOString(), receivedAt: new Date(stamp(p.n)).toISOString() }, { now, events: [] }), ...TROUBLE[p.n] };
+  const gear = q.gear !== undefined && (p.n === who || !who) ? { gear: worn(Number(q.gear)) } : {};
+  return { row, person: fromRow(row, q.set === 'trouble' && p.n === 'Dunmore'), extra: gear };
 });
 const tiles = tilesOf(mates, keys);
 const titanTile = tiles.find((t) => t.ship?.className === 'AEGS_Avenger_Titan');
@@ -82,7 +101,8 @@ for (const t of tiles) if (t.ship) {
   rules.step(t.id, { ...t.ship, shields: 100, faces: t.ship.faces.map(() => 1) }, null, 0);
   for (const at of [500, 4000]) doing.set(t.id, rules.step(t.id, t.ship, trips.get(t.id) ?? null, at));
 }
-const detail = computed(() => ({ events: q.open === 'Halden' ? ev('Halden').slice(state === 'fight' || state === 'damage' ? 0 : 3) : evFoot, trend: q.kind === 'party' ? null : trend, spot: { here: 'Daymar', system: 'Crusader' } }));
+const MANY = Array.from({ length: 12 }, (_, i) => ({ ...evFoot[i % evFoot.length], at: now - i * 40_000, id: `m${i}` }));
+const detail = computed(() => ({ events: q.events !== undefined ? MANY.slice(0, Number(q.events)) : q.open === 'Halden' ? ev('Halden').slice(state === 'fight' || state === 'damage' ? 0 : 3) : evFoot, ...(q.contract ? { contract: { name: 'Claim the derelict', objective: 'Reach the wreck at Daymar and recover the flight recorder', organization: 'Test Salvage' } } : {}), trend: q.kind === 'party' ? null : trend, spot: { here: 'Daymar', system: 'Crusader' } }));
 const app = q.frame !== 'none';
 const notes = new Map(mates.map((m, i) => [m.row.id, { place: 'Daymar', events: [['Health 44%', 'Health', 'alert'], ['No air outside', 'Atmo', 'warn'], ['Left Cutlass Black', 'Left ship', 'info'], ['Landed', 'Landed', 'info'], ['Landing gear down', 'Gear', 'info'], ['Arrived at Daymar', 'Quantum', 'info']].slice(i % 3).map(([text, tag, severity], k) => ({ key: `${k}`, text, tag, severity, at: new Date(now - (14 + i * 40 + k * 90) * 1000).toISOString() })) }]));
 /** The tabs of the app's Telemetry page. */
