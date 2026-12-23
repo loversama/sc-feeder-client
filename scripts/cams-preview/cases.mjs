@@ -21,4 +21,7 @@ export const CASES = [
   ['wall-5', 'only=Halden,Marrow,Tansy%20Ode,Quillon,Brack&gear=2'],
   ['wall-low-row', 'n=12&gear=2'],
   ['wall-crew6', 'crew=6'],
+  ['wall-jump', 'state=jump&only=Halden,Marrow,Tansy%20Ode,Quillon,Brack&gear=2'],
+  ['ship-jump', 'state=jump&open=Halden'],
+  ['ship-jump-job', 'state=jump&open=Halden&contract=1'],
 ];

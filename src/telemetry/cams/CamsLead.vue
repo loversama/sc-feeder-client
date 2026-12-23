@@ -4,7 +4,7 @@ import { computed } from 'vue';
 import CamsPanel from './CamsPanel.vue';
 import TlSpark from '../parts/TlSpark.vue';
 import { clockTime, lvlTank, type Ship } from '../../../shared/telemetry/live-model';
-import { etaText, type Trend, type Trip } from './rules/ship-trip';
+import { etaText, jumpSpeed, type Trend, type Trip } from './rules/ship-trip';
 import type { Problem, Situation } from '../../../shared/telemetry/situation';
 
 const props = withDefaults(defineProps<{ ship: Ship; now: Situation; clock: number; list: Problem[]; trip?: Trip | null; trend?: Trend | null }>(), { trip: null, trend: null });
@@ -49,6 +49,7 @@ const power = computed(() => props.ship.power.filter((p) => p.label !== 'Shield 
         <p class="goal"><small>Jumping to</small><b>{{ trip.to }}</b></p>
         <p class="eta"><b v-if="trip.eta !== null">{{ etaText(trip.eta) }}</b><span v-if="trip.eta !== null">left, there at {{ clockTime(clock + trip.eta * 1000) }}</span></p>
         <div v-if="trip.progress !== null" class="way"><i :style="{ width: `${trip.progress * 100}%` }" /><em :style="{ left: `${trip.progress * 100}%` }" /></div>
+        <div v-if="jumpSpeed(trip)" class="cells"><span><small>Speed</small><b>{{ jumpSpeed(trip) }}<u>c</u></b></span></div>
       </template>
 
       <template v-else-if="now === 'landing' && !ship.landed">

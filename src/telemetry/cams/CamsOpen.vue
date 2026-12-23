@@ -105,7 +105,7 @@ const blind = computed(() => !camera.value);
 </script>
 
 <template>
-  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full, dry: !fuel, solo, roomy, few, stack, novit: noVitals, only: noVitals && roomy, nofeed: !feed.length }]" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
+  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full, dry: !fuel, solo, roomy, few, stack, many: !!ship && tile.mates.length > 4, novit: noVitals, only: noVitals && roomy, nofeed: !feed.length }]" :style="{ '--crew': `${34 + tile.mates.length * 44}px` }" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
     <div class="col a">
       <div v-if="!ship && blind && !bare" class="big strip">
         <button v-if="back" type="button" class="x" @click="emit('close')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>{{ back }}</button>
@@ -433,4 +433,13 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 /* narrower than the values need, Gravity and Pressure leave */
 .surr { container: where / inline-size; }
 @container where (max-width: 419px) { .open.is-foot.blind .env > :nth-child(n + 4) { display: none; } }
+/* a big crew: all of them stand, the camera gives up the height for it */
+@container focus (min-width: 600px) and (orientation: portrait) {
+  .open.is-ship.many:not(.blind) .big { aspect-ratio: auto; height: calc(56.25cqw - (var(--crew) - 192px)); min-height: 240px; }
+  .open.is-ship.many:not(.blind) { grid-template-rows: auto minmax(0, 1fr) 104px minmax(0, var(--crew)); }
+  .open.is-ship.many.dry:not(.blind) { grid-template-rows: auto minmax(0, 1fr) minmax(0, var(--crew)); }
+  .open.is-ship.many:not(.blind):has(.job) { grid-template-rows: auto auto minmax(0, 1fr) 104px minmax(0, var(--crew)); }
+  .open.is-ship.many.dry:not(.blind):has(.job) { grid-template-rows: auto auto minmax(0, 1fr) minmax(0, var(--crew)); }
+}
+@container focus (min-width: 900px) and (max-height: 760px) and (orientation: landscape) { .open.is-foot:not(.blind) .vitals :deep(.void-panel-b) { padding-bottom: 8px; } }
 </style>

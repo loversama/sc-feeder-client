@@ -146,8 +146,14 @@ const icon = ref<SVGElement | null>(null);
 @container read (max-width: 199px) { .vessel .vit :deep(.w) { display: none; } }
 .ctile :deep(.vm.heart.ok) { --vm-col: var(--tl-acc); }
 .trace { display: none; } .beat { display: none; }
+/* on foot the moving line stands in the heart's row, between the word and the number; one colour with the heart */
+.in:not(.vessel) .pulse { grid-column: 1 / -1 !important; position: relative; }
+.in:not(.vessel) .trace { display: block; position: absolute; left: 80px; right: 68px; top: 50%; height: 22px; margin-top: -11px; color: var(--tl-acc); contain: strict; --trace-bg: var(--tl-panel); }
+.pulse.warn .trace { color: var(--tl-warn); } .pulse.bad .trace { color: var(--tl-bad); }
+@container read (max-width: 219px) { .in:not(.vessel) .pulse :deep(.w) { visibility: hidden; } .in:not(.vessel) .trace { left: 28px; } }
+@container read (max-width: 159px) { .in:not(.vessel) .trace { display: none; } }
 /* on foot with height to spare, the heart has its trace under it */
-@container read (min-height: 330px) { .in:not(.vessel) .read { grid-auto-rows: minmax(0, 52px); } .in:not(.vessel) .pulse { grid-row: span 2; align-self: stretch; display: flex; flex-direction: column; justify-content: center; } .trace { display: block; position: relative; height: 40px; color: var(--tl-acc); contain: strict; --trace-bg: var(--tl-panel); } .pulse.warn .trace { color: var(--tl-warn); } .pulse.bad .trace { color: var(--tl-bad); } }
+@container read (min-height: 330px) { .in:not(.vessel) .read { grid-auto-rows: minmax(0, 52px); } .in:not(.vessel) .pulse { grid-row: span 2; align-self: stretch; display: flex; flex-direction: column; justify-content: center; } .in:not(.vessel) .pulse :deep(.w) { visibility: visible; } .in:not(.vessel) .trace { display: block; position: relative; left: 0; right: 0; top: 0; margin: 0; height: 40px; } }
 /* whole lines only: the ones that don't fit wrap out of sight */
 .events { grid-area: events; display: none; height: 87px; overflow: hidden; flex-flow: column wrap; border-top: 1px solid var(--tl-line-soft); } .events p { margin: 0; width: 100%; display: flex; justify-content: space-between; gap: 10px; height: 29px; align-items: center; font-size: 12.5px; } .events span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .events .warn span { color: var(--tl-warn); } .events .alert span { color: var(--tl-bad); } .events time { color: var(--tl-faint); }
 @container tile (min-height: 420px) { .events { display: flex; } }
@@ -169,21 +175,20 @@ const icon = ref<SVGElement | null>(null);
   .events { display: flex; height: auto; min-height: 0; margin: 0 0 6px; border-top: 0; flex-flow: column nowrap; }
   .pulse { grid-column: 1 / -1 !important; }
   .in:not(.vessel) .pulse { display: flex; flex-direction: column; }
-  .in:not(.vessel) .trace { display: block; position: relative; height: 34px; color: var(--tl-acc); contain: strict; --trace-bg: var(--tl-panel); } .in:not(.vessel) .pulse { grid-row: span 2; }
+  .in:not(.vessel) .pulse :deep(.w) { visibility: visible; } .in:not(.vessel) .trace { display: block; position: relative; left: 0; right: 0; top: 0; margin: 0; height: 34px; } .in:not(.vessel) .pulse { grid-row: span 2; }
   .in:has(.events) .read > :deep(.bar), .in:has(.events) .vit > :deep(.vm) { grid-column: 1 / -1; }
   .in.bare .side { grid-column: 1 / -1; }
   .left-ship { display: flex; }
 }
 /* not high enough for the trace and the list */
-@container tile (max-aspect-ratio: 1 / 1) and (max-height: 439px) { .in .trace { display: none !important; } .in .pulse { grid-row: auto !important; } .in .read { grid-auto-rows: 30px; } .in .read > :deep(.bar), .in .vit > :deep(.vm) { grid-column: auto !important; } .in .events { display: none; } .in .pulse { grid-column: auto !important; } .left-ship { display: none; } }
+@container tile (max-aspect-ratio: 1 / 1) and (max-height: 439px) { .in:not(.vessel) .pulse { display: block; grid-row: auto !important; } .in:not(.vessel) .trace { position: absolute; left: 80px; right: 68px; top: 50%; margin-top: -11px; height: 22px; } .in .read { grid-auto-rows: 30px; } .in .read > :deep(.bar), .in .vit > :deep(.vm) { grid-column: auto !important; } .in .events { display: none; } .left-ship { display: none; } }
 /* wide but high: beside each other the picture would leave a band under it, so it goes on top, as large as the rest allows */
 @container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 3 / 2) and (min-height: 440px) {
   .in.cam { grid-template: 'side' minmax(0, 1fr) 'read' auto 'events' auto 'foot' 46px / minmax(0, 1fr); }
   .in.cam .side { container: shot / size; align-items: center; justify-content: center; }
   .in.cam .pic { width: min(100cqw, 100cqh * 16 / 9); height: auto; }
   .in.cam .read { container-type: inline-size; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 36px; margin-top: 0; }
-  .in.cam .read > :deep(.bar), .in.cam .vit > :deep(.vm), .in.cam .pulse { grid-column: auto; }
-  .in.cam .trace { display: none; } .in.cam .pulse { grid-row: auto; }
+  .in.cam .read > :deep(.bar), .in.cam .vit > :deep(.vm), .in.cam.vessel .pulse { grid-column: auto; }
 }
 /* a ship's type is not a state: the name stays whole and the type gives way */
 .ctile.typed :deep(.void-panel-h .ttl) { flex: none; max-width: 75%; } .ctile.typed :deep(.void-panel-h .tag) { flex: 0 1 auto; min-width: 0; max-width: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
@@ -198,11 +203,12 @@ const icon = ref<SVGElement | null>(null);
 @container art (max-height: 75px) { .fig { display: none; } }
 /* picture on top: figure and readings are neighbours under it, what happened comes last */
 @container tile (max-aspect-ratio: 1 / 1) and (min-width: 272px) and (min-height: 440px) {
-  .in.cam:not(.vessel):not(.bare) { grid-template: 'pic pic' auto 'fg read' minmax(190px, 360px) 'events events' minmax(0, 1fr) 'left left' auto 'foot foot' 46px / minmax(100px, min(38%, 150px)) minmax(0, 1fr); }
+  .in.cam:not(.vessel):not(.bare) { grid-template: 'pic pic' auto 'fg read' minmax(190px, 360px) 'events events' minmax(0, 1fr) 'left left' auto 'foot foot' 46px / minmax(100px, min(40%, 200px)) minmax(0, 1fr); }
+  .in.cam:not(.vessel):not(.bare):not(:has(.events)) { grid-template-rows: auto minmax(190px, 1fr) 0 auto 46px; }
   .in.cam:not(.vessel):not(.bare) .side { display: contents; }
   .in.cam:not(.vessel):not(.bare) .pic { grid-area: pic; margin: 10px 0 8px; }
   .in.cam:not(.vessel):not(.bare) .art { grid-area: fg; display: grid; margin-bottom: 6px; }
-  .in.cam:not(.vessel):not(.bare) .read { grid-area: read; }
+  .in.cam:not(.vessel):not(.bare) .read { grid-area: read; align-content: space-between; }
   .in.cam:not(.vessel) .read > :deep(.bar), .in.cam:not(.vessel) .vit > :deep(.vm), .in.cam:not(.vessel) .pulse { grid-column: 1 / -1 !important; }
   .in.cam:not(.vessel) .events { grid-area: events; flex-flow: column wrap; overflow: hidden; }
 }
@@ -216,15 +222,17 @@ const icon = ref<SVGElement | null>(null);
 }
 @container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 3 / 2) and (min-height: 440px) and (max-height: 559px) { .in.cam:not(.vessel) .events { display: none; } }
 /* wider than one and a half times its height: picture at the left with what happened under it, then the figure over the whole height, then the readings one under another */
-@container tile (min-aspect-ratio: 3 / 2) and (min-width: 488px) {
-  .in.cam:not(.vessel):not(.bare) { grid-template: 'pic fg read' auto 'events fg read' minmax(0, 1fr) 'foot foot foot' 46px / minmax(200px, 2fr) clamp(70px, 18cqw, 180px) minmax(170px, 1fr); }
+@container tile (min-aspect-ratio: 3 / 2) and (min-width: 430px) {
+  .in.cam:not(.vessel):not(.bare) { grid-template: 'pic fg read' auto 'events fg read' minmax(0, 1fr) 'foot foot foot' 46px / minmax(0, 36fr) minmax(70px, 22fr) minmax(170px, 42fr); }
   .in.cam:not(.vessel):not(.bare) .side { display: contents; }
   .in.cam:not(.vessel):not(.bare) .pic { grid-area: pic; align-self: start; margin: 10px 0 6px; width: min(100%, (100cqh - 62px) * 16 / 9); }
   .in.cam:not(.vessel):not(.bare) .art { grid-area: fg; display: grid; margin: 6px 0; min-height: 0; }
-  .in.cam:not(.vessel):not(.bare) .read { grid-area: read; }
+  .in.cam:not(.vessel):not(.bare) .read { grid-area: read; align-content: space-between; }
   .in.cam:not(.vessel) .read > :deep(.bar), .in.cam:not(.vessel) .vit > :deep(.vm), .in.cam:not(.vessel) .pulse { grid-column: 1 / -1; }
-  .in.cam:not(.vessel) .events { grid-area: events; height: auto; min-height: 0; margin: 0 0 4px; flex-flow: column wrap; }
+  .in.cam:not(.vessel) .events { display: flex; grid-area: events; height: auto; min-height: 0; margin: 0 0 4px; flex-flow: column wrap; }
 }
+/* wide enough, the picture leads again */
+@container tile (min-aspect-ratio: 3 / 2) and (min-width: 800px) { .in.cam:not(.vessel):not(.bare) { grid-template-columns: minmax(0, 2fr) clamp(70px, 18cqw, 180px) minmax(170px, 1fr); } }
 /* very low: picture and readings side by side; the foot goes before a reading does */
-@container tile (max-height: 199px) { .in { grid-template: 'side read' minmax(0, 1fr) / var(--cols); } .foot, .events { display: none; } .side, .read { margin: 6px 0; } .read { grid-auto-rows: minmax(0, 30px); } .vit > :deep(.vm), .pulse { grid-column: auto; } }
+@container tile (max-height: 199px) { .in { grid-template: 'side read' minmax(0, 1fr) / var(--cols); } .foot, .events { display: none; } .side, .read { margin: 6px 0; } .read { grid-auto-rows: minmax(0, 30px); } .vit > :deep(.vm), .pulse { grid-column: auto; } .in.in .trace { display: none; } }
 </style>

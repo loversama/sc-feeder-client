@@ -98,7 +98,7 @@ const mates: Mate[] = ALL.map((p) => {
 const tiles = tilesOf(mates, keys);
 const titanTile = tiles.find((t) => t.ship?.className === 'AEGS_Avenger_Titan');
 const corsair = tiles.find((t) => t.ship?.className === 'DRAK_Corsair');
-const trip: Trip = { stage: 'travelling', to: 'Hurston', eta: 80, progress: 0.64 };
+const trip: Trip = { stage: 'travelling', to: 'Hurston', eta: 80, progress: 0.64, speed: 0.7 * 299_792_458 };
 const wave = (n: number, f: (i: number) => number) => Array.from({ length: n }, (_, i) => f(i));
 const trend = { speed: wave(120, (i) => 560 + 50 * Math.sin(i / 14)), shields: wave(120, (i) => (i < 45 ? 100 : i < 62 ? 100 - (i - 45) * 3.6 : i < 72 ? 39 : i < 84 ? 39 + (i - 72) * 3.4 : 80 - (i - 84) * 0.75)), altitude: wave(60, (i) => 84 + (60 - i) ** 1.6) };
 const trips = new Map<string, Trip>([...(titanTile ? [[titanTile.id, trip] as const] : []), ...(corsair && state === 'jump' ? [[corsair.id, trip] as const] : [])]);
