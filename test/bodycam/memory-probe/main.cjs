@@ -3,7 +3,7 @@
 // capture-page.cjs beside this file). Captures only windows this probe opens itself in a second process; the "with
 // pictures" lists also make thumbnails of other open windows, as 0.4.0 does, which are dropped at once. Nothing is
 // saved or sent. Closes itself.
-//   electron <this folder>      PROBE_OLD=<lists with pictures, default 100>  PROBE_PICTURES=<default 300>
+//   electron <this folder>      PROBE_OLD=<lists with pictures, 12; 100 on CI>  PROBE_PICTURES=<100; 300 on CI>
 // Result: result.txt beside this file.
 const { app, BrowserWindow, desktopCapturer } = require('electron');
 const { execFileSync, spawn } = require('node:child_process');
@@ -11,8 +11,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const TITLE = 'cam memory probe source';
-const OLD = Number(process.env.PROBE_OLD ?? 100);
-const PICTURES = Number(process.env.PROBE_PICTURES ?? 300);
+const OLD = Number(process.env.PROBE_OLD ?? (process.env.CI ? 100 : 12));
+const PICTURES = Number(process.env.PROBE_PICTURES ?? (process.env.CI ? 300 : 100));
 /** Stop before the memory of this process gets anywhere near a problem (one list can add a few hundred MB). */
 const LIMIT_MB = 1200;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -37,7 +37,7 @@ if (process.argv.includes('--source')) {
     setInterval(() => {
       const want = fs.existsSync(ctl) ? fs.readFileSync(ctl, 'utf8') : '';
       if (want === 'minimise' && !made[0].isMinimized()) made[0].minimize();
-      if (want === 'restore' && made[0].isMinimized()) made[0].restore();
+      if (want === 'restore' && made[0].isMinimized()) made[0].showInactive();
     }, 300);
     setTimeout(() => app.quit(), 280_000);
   });
