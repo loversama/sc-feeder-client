@@ -9,6 +9,7 @@ import { computed, ref, watch } from 'vue';
 import CamsBar from '../cams/CamsBar.vue';
 import CamsPanel from '../cams/CamsPanel.vue';
 import CamsPicture from '../cams/CamsPicture.vue';
+import CardFoot from '../parts/CardFoot.vue';
 import FigureStill from '../figure/FigureStill.vue';
 import LastShipMini from '../parts/LastShipMini.vue';
 import ShipScope from '../parts/ShipScope.vue';
@@ -115,13 +116,7 @@ const tag = computed(() => {
           </div>
           <p v-if="job" class="job" :title="[job.name, job.objective, job.organization].filter(Boolean).join(' · ')"><small>Contract</small><b>{{ job.name }}</b></p>
           <LastShipMini v-if="!ship && left?.lastShip" class="left-ship" :ship="left.lastShip" :live="left.live" :now="now" />
-          <div class="foot">
-            <p class="kv"><small>Place</small><b :title="place">{{ place || '—' }}</b></p>
-            <div class="rest">
-              <p v-if="ship" class="kv"><small>Flight</small><b>{{ flight || '—' }}</b></p>
-              <p class="kv last"><small>Last</small><b :title="last">{{ last || '—' }}</b></p>
-            </div>
-          </div>
+          <CardFoot :place="place" :flight="ship ? flight : null" :last="last" />
         </div>
       </div>
     </CamsPanel>
@@ -181,9 +176,7 @@ p { margin: 0; } small { font-size: 10px; font-weight: 700; letter-spacing: 0.16
 .mate > span:not(.who) { text-align: right; white-space: nowrap; font-weight: 700; } .o2 { color: var(--tl-dim); } .o2.warn { color: var(--tl-warn); } .o2.bad { color: var(--tl-bad); }
 .mate > .hr { --vm-size: 11px; display: flex; justify-content: flex-end; align-items: center; gap: 4px; color: #fff; } .mate > .hr.warn { color: var(--tl-warn); } .mate > .hr.bad { color: var(--tl-bad); }
 .in .left-ship { grid-area: list; align-self: end; height: 56px; border-top: 1px solid var(--tl-line-soft); }
-.foot { grid-area: foot; display: grid; grid-template-columns: var(--cols); column-gap: 14px; align-items: center; border-top: 1px solid var(--tl-line-soft); }
-.rest { display: flex; gap: 14px; min-width: 0; }
-.kv { display: flex; flex-direction: column; min-width: 0; } .kv b { font-size: 12.5px; color: #fff; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rest .kv:not(.last) { flex: none; } .rest .last { margin-left: auto; text-align: right; }
+.foot { grid-area: foot; }
 /* high: the picture over the whole width, the readings under it two to a line */
 .in.tall { grid-template: "pic pic" minmax(0, 1fr) "read read" calc(var(--reads) * 30px + 4px) "list list" calc(var(--lines) * var(--u) + 1px) "foot foot" 46px / var(--cols); }
 .in.tall:not(.vessel) .art { grid-row: 1; margin-bottom: 10px; }

@@ -9,8 +9,8 @@ import { itemName, type ItemNames } from '../../../shared/item-names';
 import { gunName, gunsOf } from './rules';
 
 const props = defineProps<{ gear: unknown; columns?: number }>();
-/** One list line of the card. */
-const ROW = 28;
+/** One list line of the card. A scaled display draws the line above the list thicker than 1px: that takes no gun away. */
+const ROW = 28, SLACK = 2;
 
 /** The game's names, loaded when the first gun is shown. */
 const names = shallowRef<ItemNames | null>(null);
@@ -30,7 +30,7 @@ onMounted(() => {
 });
 onBeforeUnmount(() => sized?.disconnect());
 
-const room = computed(() => Math.floor((height.value + 0.5) / ROW) * (props.columns ?? 1));
+const room = computed(() => Math.floor((height.value + SLACK) / ROW) * (props.columns ?? 1));
 const shown = computed(() => guns.value.slice(0, room.value));
 </script>
 

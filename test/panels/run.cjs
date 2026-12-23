@@ -193,6 +193,13 @@ app.whenReady().then(async () => {
         const ship = of('.in > .left-ship'); if (ship && !(box(ship.querySelector('b')).width > 20)) cut.push(name + ': last ship without its name');
       }
       for (const [top, r] of Object.entries(rows)) for (const [k, v] of Object.entries(r)) if (v.size > 1) lines.push(top + ' ' + k + ' ' + [...v].join(','));
+      const of = (n) => cards.find((c) => c.querySelector('header h3').textContent.trim() === n);
+      // the fullest case: a camera, three guns and the last ship, all there
+      const full = of('Test_Cam_Guns_Ship');
+      if (full.querySelectorAll('.guns li').length !== 3) cut.push('camera, guns, last ship: ' + full.querySelectorAll('.guns li').length + ' of 3 guns');
+      // a shared contract has its line, on a person and on a ship, and nobody else has one
+      const jobs = cards.filter((c) => c.querySelector('.job')).map((c) => c.querySelector('header h3').textContent.trim()).sort();
+      if (jobs.join() !== 'Cutlass Black,Test_Contract') cut.push('contract on: ' + jobs.join());
       return { edges, lines, over: over.slice(0, 6), cut: cut.slice(0, 6), count: cards.length };
     })()`);
     check(count > 10 && !edges.length, `org cards at ${size}: everything at one inset`, edges.slice(0, 6));

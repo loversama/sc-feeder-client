@@ -157,7 +157,7 @@ function cardSheet(): Who[] {
     ...ship('s4', 'ANVL_Carrack', ['Test_Eli', 'Test_Fen', 'Test_Gus', 'Test_Hal'], false),
     ...ship('s5', 'CRUS_Starlifter_C2', ['Test_Ivy', 'Test_Jo', 'Test_Kit', 'Test_Lux', 'Test_Moe', 'Test_Nia'], true),
     ...ship('s6', 'MISC_Prospector', ['Test_Pilot_With_A_Very_Long_Name_Indeed', 'Test_Copilot_Also_Very_Long'], false).map((w): Who => ({ ...w, place: 'Klescher Rehabilitation Facility', jump: 'New Babbage Interstellar Spaceport', said: 'Now under the law of a very long made-up jurisdiction' })),
-    { ...vit, name: 'Test_Cam_Guns_Ship', cam: true, gear: guns, left: 'Cutlass Black' },
+    { ...vit, name: 'Test_Cam_Guns_Ship', cam: true, gear: { ...guns, hand: 'sidearm', slots: { ...guns.slots, primary2: 'behr_rifle_ballistic_01' } }, left: 'Cutlass Black' },
     { ...vit, name: 'Test_Cam_Only', cam: true, silent: true },
     { ...vit, name: 'Test_Figure_Guns', gear: guns },
     { ...vit, name: 'Test_No_Gear' },
