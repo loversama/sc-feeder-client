@@ -298,8 +298,12 @@ dl, dd { margin: 0; }
 /* narrower than drawn: smaller, and the cells and bars take more rows; nothing goes */
 @container w (max-width: 340px) {
   .fw { --big: clamp(24px, min(24cqh, 11cqw), 34px); }
-  .cells { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(58px, 1fr)); }
-  .cells dd { font-size: 14px; }
+  .cells { grid-auto-flow: row; grid-template-columns: repeat(auto-fit, minmax(56px, 1fr)); }
+  .cells > div { padding-inline: 3px; }
+  .cells dt { font-size: 9px; letter-spacing: 0; }
+  .cells dd { font-size: 12.5px; }
+  .cells dd small { font-size: 9.5px; margin-left: 0.1em; }
+  .cells .word { font-size: 0.8em; letter-spacing: 0; }
   .bars { grid-template-columns: minmax(0, 1fr); gap: 2px; }
   .modes > * { padding: 4px 8px; font-size: 10.5px; letter-spacing: 0.08em; }
 }
