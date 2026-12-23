@@ -21,3 +21,17 @@ export function sharePatch(kind: ShareKind, side: ShareSide, who: { party: true 
   const rest = side.orgs.filter((t) => t !== who.org);
   return { [kind]: { orgs: on ? [...rest, who.org] : rest, party: side.party } };
 }
+
+/** Gear only goes along with live telemetry: without it for this audience its box is off. */
+export function isShared(sharing: Partial<Record<ShareKind, ShareSide>>, kind: ShareKind, who: { party: true } | { org: string }): boolean {
+  const has = (side?: ShareSide) => ('party' in who ? side?.party === true : !!side?.orgs.includes(who.org));
+  return has(sharing[kind]) && (kind !== 'gear' || has(sharing.telemetry));
+}
+
+/** The whole save for one tick: ticking gear also ticks live telemetry, unticking live telemetry also unticks gear. */
+export function tickPatch(sharing: Partial<Record<ShareKind, ShareSide>>, kind: ShareKind, who: { party: true } | { org: string }, on: boolean) {
+  const patch = sharePatch(kind, sharing[kind]!, who, on);
+  if (kind === 'gear' && on && sharing.telemetry && !('party' in who ? sharing.telemetry.party : sharing.telemetry.orgs.includes(who.org))) Object.assign(patch, sharePatch('telemetry', sharing.telemetry, who, true));
+  if (kind === 'telemetry' && !on && isShared(sharing, 'gear', who)) Object.assign(patch, sharePatch('gear', sharing.gear!, who, false));
+  return patch;
+}
