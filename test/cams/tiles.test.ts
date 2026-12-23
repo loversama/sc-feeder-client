@@ -94,6 +94,15 @@ test('places: only by a name that is there once, fresh, and never a guessed plac
   for (const n of ['Twin', 'Old', 'Nobody']) assert.deepEqual(find(n), { spot: null, trip: null });
 });
 
+test('places: the jump speed comes from how fast the distance left shrinks', () => {
+  const at = (ms: number, remainingM: number) => [{ id: 'a', name: 'Ada', via: [], position: { source: 'telemetry' as const, seenAt: iso(ms), trip: { id: 't', phase: 'travelling' as const, to: { id: 'x', name: 'Hurston' }, startedAt: iso(T0), updatedAt: iso(ms), remainingM } } }];
+  const samples = new Map();
+  const speed = (ms: number, left: number) => placesOf(at(ms, left), ms, samples)('Ada').trip?.speed;
+  assert.equal(speed(T0, 1e9), null); // one reading says nothing
+  assert.equal(speed(T0 + 1000, 8e8), 2e8);
+  assert.equal(speed(T0 + 1000, 8e8), 2e8); // the same reading again is no standstill
+});
+
 test('pace: without a graphics card everything moves 4 times a second', () => {
   assert.deepEqual([[true, true], [true, false], [false, true], [false, false]].map(([c, l]) => Math.round(1000 / stepMs(c, l))), [12, 6, 4, 4]);
 });

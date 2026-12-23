@@ -1,5 +1,7 @@
 <script setup lang="ts">
 /** One ship with its crew, over the full width: their cameras side by side, the ship's cells under them, its ring at the side. */
+import { jumpSpeed } from './rules/ship-trip';
+import { useFilmed } from './place';
 import VitalMark from '../parts/VitalMark.vue';
 import { computed } from 'vue';
 import CamsBar from './CamsBar.vue';
@@ -20,10 +22,11 @@ const emit = defineEmits<{ pick: [id: string] }>();
 const ship = computed(() => props.tile.ship as Ship);
 const lost = computed(() => props.tile.state === 'lost');
 /** Room for four pictures: those who have one come first. */
+const filmedNow = useFilmed(() => props.cams);
 const crew = computed(() => {
   const all = props.tile.mates;
   if (all.length <= 4) return all.map((m) => ({ m, film: true }));
-  const has = (id: string) => Number(props.cams.has(id));
+  const has = (id: string) => Number(props.cams.has(id)) * 2 + Number(filmedNow(id));
   const filmed = new Set([...all].sort((a, b) => has(b.row.id) - has(a.row.id)).slice(0, 4).map((m) => m.row.id));
   return all.map((m) => ({ m, film: filmed.has(m.row.id) }));
 });
@@ -35,13 +38,14 @@ const cells = computed(() => {
   if (lost.value) return [];
   const speed = s.readouts.find((r) => r.label === 'Speed');
   // In a jump the game reports no speed: unknown, not standing still.
+  const going = props.trip && !Number(speed?.value) ? jumpSpeed(props.trip) : '';
   const moving = speed && !(props.trip && !Number(speed.value));
   const guns = s.weapons.reduce((n, w) => n + w.count, 0);
   const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
   const jump = props.trip ? [['Jumping to', props.trip.to, ''], ...(props.trip.eta !== null ? [['Arriving in', etaText(props.trip.eta), '']] : [])] : [];
   return [
     ...jump,
-    ...(speed ? [['Speed', moving ? speed.value : '—', moving ? (speed.unit ?? '') : '']] : []),
+    ...(speed ? [['Speed', moving ? speed.value : going || '—', moving ? (speed.unit ?? '') : going ? 'c' : '']] : []),
     ...(props.note?.place && !props.trip ? [['Place', props.note.place, '']] : []),
     ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),
     ...s.cms.map((c) => [c.label, String(c.amount), '']),

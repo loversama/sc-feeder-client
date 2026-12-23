@@ -3,6 +3,8 @@ const foot = 'only=Quillon,Brack&open=Quillon';
 const ship = 'open=Halden';
 export const CASES = [
   ['foot-cam-gear3-env-events12', `${foot}&gear=3&env=1&events=12`],
+  ['foot-held', `${foot}&held=1&gear=3&env=1&events=12`],
+  ['wall-2-held', 'only=Quillon,Brack&held=1&gear=2'],
   ['foot-gear3-env-events12', `${foot}&cams=0&gear=3&env=1&events=12`],
   ['foot-gear1-events3', `${foot}&cams=0&gear=1&events=3`],
   ['foot-gear0-events0', `${foot}&cams=0&gear=0&events=0`],
@@ -19,4 +21,7 @@ export const CASES = [
   ['wall-5', 'only=Halden,Marrow,Tansy%20Ode,Quillon,Brack&gear=2'],
   ['wall-low-row', 'n=12&gear=2'],
   ['wall-crew6', 'crew=6'],
+  ['wall-jump', 'state=jump&only=Halden,Marrow,Tansy%20Ode,Quillon,Brack&gear=2'],
+  ['ship-jump', 'state=jump&open=Halden'],
+  ['ship-jump-job', 'state=jump&open=Halden&contract=1'],
 ];

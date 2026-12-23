@@ -17,10 +17,8 @@ import { WORD, type State } from './rules/room';
 const props = withDefaults(defineProps<{ cams: Map<string, Cam>; id: string; name?: string; state?: State; effect?: boolean; small?: boolean; /** The state is said beside the picture, so not on it. */ quiet?: boolean; /** Without a picture, a low strip with a camera sign: the ring or figure stands under it. */ strip?: boolean }>(), { name: '', state: 'ok', effect: false, small: false, quiet: false, strip: false });
 const canvas = ref<HTMLCanvasElement | null>(null);
 const cam = () => props.cams.get(props.id);
-const kind = computed(() => {
-  const k = cam()?.kind ?? 'lost';
-  return props.state === 'lost' && k !== 'live' ? 'lost' : k;
-});
+/** No entry: NO SIGNAL, in whatever room the panel gives it. */
+const kind = computed(() => cam()?.kind ?? 'lost');
 const word = computed(() => (props.quiet || props.state === 'lost' ? '' : WORD[props.state]));
 /** Written only when the words change. */
 const stamp = ref('');
@@ -51,9 +49,12 @@ function paint() {
 async function take() {
   const c = cam();
   say();
-  if (!c) return;
-  if (c.kind === 'lost') {
+  // gone, late or switched off: the last picture leaves memory and the screen, and never flashes back
+  if (!c || c.kind === 'lost') {
     torn = 2;
+    picture?.close();
+    picture = null;
+    if (canvas.value) canvas.value.width = 0;
     return;
   }
   try {

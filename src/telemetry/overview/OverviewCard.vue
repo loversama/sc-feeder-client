@@ -3,6 +3,7 @@
  * One card of the overview: a ship with its crew, or a person on foot. A shared camera comes first (Auto), else the
  * ship's ring or the figure; with a camera the ring stands in its corner and a click swaps the two on this card.
  */
+import { useFilmed } from '../cams/place';
 import VitalMark from '../parts/VitalMark.vue';
 import { vitalList } from '../../../shared/telemetry/vitals';
 import { computed, ref, watch } from 'vue';
@@ -33,7 +34,8 @@ const mates = computed(() => props.item.tile.mates);
 const lead = computed(() => mates.value[0]);
 const lost = computed(() => props.item.tile.state === 'lost');
 /** The pilot's camera, else the first one somebody aboard shares. */
-const filmed = computed(() => mates.value.find((m) => props.cams.has(m.row.id)));
+const inPicture = useFilmed(() => props.cams);
+const filmed = computed(() => mates.value.find((m) => props.cams.has(m.row.id)) ?? mates.value.find((m) => inPicture(m.row.id)));
 const swapped = ref(false);
 const left = computed(() => (ship.value ? undefined : lead.value.extra));
 /** null = still being drawn: no shape jumps to armour a moment later. */

@@ -12,7 +12,6 @@ import {
   getRefreshToken,
 } from './auth-manager';
 import { getMainWindow } from './window-manager';
-import { linkQuery } from './user-agent';
 import { processKillEvent } from './event-processor';
 import { getCurrentUsername } from './log-parser';
 import { serverEventToClient } from '../../shared/feed-events';
@@ -57,7 +56,7 @@ const link = new ServerLink({
   io: (url, opts) => io(url, opts) as unknown as LinkSocket,
   prepareAuth,
   onGuestToken: (token) => setGuestToken(token),
-  query: () => linkQuery(getPersistedClientId()),
+  identity: () => ({ clientId: getPersistedClientId() }),
   log: (level, msg) => logger[level](MODULE_NAME, msg),
 });
 
