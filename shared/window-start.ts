@@ -33,7 +33,6 @@ const GAP = 8;
 /** The big window's smallest width. */
 const NARROWEST = 420;
 const WIDEST = 1440;
-const HIGHEST = 900;
 
 export const covers = (a: Rect, b: Rect) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
 export const buttonsOf = (r: Rect): Rect => ({ x: r.x + r.width - BUTTONS.width, y: r.y, width: BUTTONS.width, height: BUTTONS.height });
@@ -44,11 +43,12 @@ const middle = (from: number, room: number, size: number) => from + Math.max(0, 
 /**
  * First places, for a big window that has none yet. `feed`: where the feed is (its saved place, or its default
  * one). `feedMayMove`: it has no saved place, so the two are set side by side and centred as a pair.
+ * The big window gets the feed's top edge and height.
  */
 export function firstPlaces(area: Rect, feed: Rect, feedMayMove: boolean): { feed: Rect; main: Rect; beside: boolean } {
-  const height = Math.min(HIGHEST, area.height - 80);
+  const height = Math.min(feed.height, area.height);
   const width = Math.min(WIDEST, area.width - 80);
-  const y = middle(area.y, area.height, height);
+  const y = Math.min(Math.max(feed.y, area.y), area.y + area.height - height);
   if (feedMayMove) {
     const w = Math.min(WIDEST, area.width - feed.width - 3 * GAP);
     if (w >= NARROWEST) {

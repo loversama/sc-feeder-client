@@ -31,7 +31,7 @@ test('tray and second start bring what is open, else both', () => {
   assert.deepEqual(openWindows(false, false), both);
 });
 
-const screens = { fullHd: { x: 0, y: 0, width: 1920, height: 1040 }, laptop: { x: 0, y: 0, width: 1366, height: 728 }, scaled: { x: 0, y: 0, width: 1536, height: 816 }, left: { x: -1920, y: 0, width: 1920, height: 1040 } };
+const screens = { fullHd: { x: 0, y: 0, width: 1920, height: 1040 }, laptop: { x: 0, y: 0, width: 1366, height: 728 }, scaled: { x: 0, y: 0, width: 1536, height: 816 }, scaledMore: { x: 0, y: 0, width: 1280, height: 672 }, left: { x: -1920, y: 0, width: 1920, height: 1040 } };
 const usual = (a: (typeof screens)['fullHd']) => ({ x: a.x + Math.round((a.width - 600) / 2), y: a.y + Math.round(a.height * 0.05), width: 600, height: Math.floor(a.height * 0.9) });
 const inside = (r: { x: number; y: number; width: number; height: number }, a: typeof r) => r.x >= a.x && r.y >= a.y && r.x + r.width <= a.x + a.width && r.y + r.height <= a.y + a.height;
 
@@ -40,6 +40,7 @@ test('first start: side by side on the same screen, neither covering the other',
     const p = firstPlaces(a, usual(a), true);
     assert.ok(p.beside && !covers(p.feed, p.main), name);
     assert.ok(inside(p.feed, a) && inside(p.main, a), name);
+    assert.deepEqual([p.main.y, p.main.height], [p.feed.y, p.feed.height], `${name}: same top and bottom edge`);
   }
   assert.equal(firstPlaces(screens.laptop, usual(screens.laptop), true).main.width, 742);
 });
@@ -53,6 +54,7 @@ test('a feed with a saved place stays put; the buttons of both stay free whereve
         const p = firstPlaces(a, feed, false);
         assert.deepEqual(p.feed, feed);
         assert.ok(inside(p.main, a), `${name} ${x} ${width}`);
+        assert.deepEqual([p.main.y, p.main.height], [feed.y, feed.height]);
         if (p.beside) assert.ok(!covers(p.main, feed), `${name} ${x} ${width}: covered`);
         // behind the feed, which has the focus
         else if (!feedMayBeInFront(feed, p.main)) {
