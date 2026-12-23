@@ -274,6 +274,13 @@ function buildTrayMenuTemplate() {
                 navigateWebContentWindow('wiki');
             }
         },
+        {
+            label: 'Missions',
+            click: () => {
+                logger.info(MODULE_NAME, 'Tray: Missions clicked.');
+                navigateWebContentWindow('missions');
+            }
+        },
         { type: 'separator' },
     ];
 

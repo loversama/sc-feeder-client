@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { defineProps, defineEmits, ref, onMounted, computed, watch } from 'vue'
 import { ElAvatar, ElMessage } from 'element-plus'
-import { User, Key, Switch, MapLocation, Close, ArrowDown, Trophy, Calendar, Reading, OfficeBuilding, Bell, Headset } from '@element-plus/icons-vue'
+import { User, Key, Switch, MapLocation, Close, ArrowDown, Trophy, Calendar, Reading, Memo, Bell, Headset } from '@element-plus/icons-vue'
+import OrgIcon from './OrgIcon.vue'
 import { LEADERBOARD_IN_MENUS } from '../../shared/main-view'
 import { useUserState } from '../composables/useUserState'
 import { useNavigationState } from '../composables/useNavigationState'
@@ -213,6 +214,8 @@ const handleCommand = async (command: string) => {
       await navigateToSection('events', 'navigation-menu')
     } else if (command === 'my-orgs') {
       await navigateToSection('my-orgs', 'navigation-menu')
+    } else if (command === 'missions') {
+      await navigateToSection('missions', 'navigation-menu')
     } else if (command === 'wiki') {
       await navigateToSection('wiki', 'navigation-menu')
     } else if (command === 'settings') {
@@ -375,7 +378,7 @@ const closeMenu = () => {
                   class="menu-button"
                 >
                   <div class="button-content">
-                    <el-icon :size="24"><OfficeBuilding /></el-icon>
+                    <el-icon :size="24"><OrgIcon /></el-icon>
                     <span>Org</span>
                   </div>
                 </button>
@@ -407,6 +410,16 @@ const closeMenu = () => {
                   <div class="button-content">
                     <el-icon :size="24"><Reading /></el-icon>
                     <span>Wiki</span>
+                  </div>
+                </button>
+                
+                <button 
+                  @click="handleCommand('missions')" 
+                  class="menu-button"
+                >
+                  <div class="button-content">
+                    <el-icon :size="24"><Memo /></el-icon>
+                    <span>Missions</span>
                   </div>
                 </button>
               </div>

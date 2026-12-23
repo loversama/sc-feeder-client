@@ -4,10 +4,11 @@ import UpdateBanner from './UpdateBanner.vue'; // Import the new UpdateBanner co
 import SignedOutNotice from './SignedOutNotice.vue';
 import ConnectionBanner from './ConnectionBanner.vue'; // Import the connection status banner
 import type { IpcRendererEvent } from 'electron'; // Import IpcRendererEvent
-import { Setting, Tickets, User, MapLocation, Reading, OfficeBuilding, Connection, Monitor, Filter, QuestionFilled } from '@element-plus/icons-vue'; // Import icons
+import { Setting, Tickets, User, MapLocation, Reading, Connection, Monitor, Filter, QuestionFilled } from '@element-plus/icons-vue'; // Import icons
 import TelemetryName from './TelemetryName.vue';
 import { useEntityResolver, type ResolvedEntity } from '../composables/useEntityResolver';
 import { useNavigationState } from '../composables/useNavigationState';
+import OrgIcon from './OrgIcon.vue';
 import { LEADERBOARD_IN_MENUS } from '../../shared/main-view';
 import { navigationEventBus } from '../utils/navigation-event-bus';
 
@@ -2194,7 +2195,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
           :class="{ active: isOrgActive }"
           title="Org"
         >
-          <el-icon><OfficeBuilding /></el-icon>
+          <el-icon><OrgIcon /></el-icon>
         </div>
         <div
           @click="openProfile"
