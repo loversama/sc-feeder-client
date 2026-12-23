@@ -59,7 +59,7 @@ li { display: flex; align-items: center; gap: 8px; min-width: 0; height: 28px; }
 .two .pic { width: 52px; }
 /* a narrow card still says the whole name: "In hand" goes under it, inside the same line of the list */
 @container (max-width: 440px) {
-  .two li:has(em:not(.plus)) { display: grid; grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: 16px 11px; align-content: center; column-gap: 8px; }
+  .two li:has(em:not(.plus)) { display: grid; grid-template-columns: 52px minmax(0, 1fr); grid-template-rows: 16px 11px; align-content: center; gap: 0 8px; }
   .two li:has(em:not(.plus)) .pic { grid-row: 1 / 3; }
   .two li:has(em:not(.plus)) em { line-height: 11px; }
 }
