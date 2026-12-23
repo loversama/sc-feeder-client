@@ -336,7 +336,7 @@ window.voidlogTelemetry = {
     if (!p) return;
     if (q.has('watch')) return void friendJumps();
     const live = board(0).players.find((x) => x.userId === p.userId) ?? board(1).players.find((x) => x.userId === p.userId);
-    setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '', ...(q.has('theirship') ? { snapshot: { ...(live as any).snapshot, vehicle: null } } : {}) }, events: [], lastShip: q.has('theirship') ? { shipKey: 'k', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 72, shields: 0, faces: [0, 0, 0, 0], leftAt: Date.now() - 14 * 60_000, lost: false, place: null, live: q.get('theirship') === 'live' } : undefined, kit: q.has('gear') ? kitFromGear({ ...PREVIEW_GEAR, injuries: { armL: 2 } }, previewName) : undefined } : { ok: false, reason: 'not-live', person: p }), 50);
+    setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '', ...(q.has('theirship') ? { snapshot: { ...(live as any).snapshot, vehicle: null } } : {}) }, events: [], lastShip: q.has('theirship') ? { shipKey: 'k', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 72, shields: 0, faces: [0, 0, 0, 0], leftAt: Date.now() - 14 * 60_000, lost: false, place: null, live: q.get('theirship') === 'live' } : undefined, kit: q.has('gear') ? kitFromGear({ ...PREVIEW_GEAR, injuries: { armL: 2 } }, previewName) : kitFromGear((live as { gear?: unknown }).gear, previewName) } : { ok: false, reason: 'not-live', person: p }), 50);
     if (q.has('gone')) setTimeout(() => onPerson({ ok: false, reason: 'not-live', person: p }), 1000);
   },
   onPerson: (cb) => ((onPerson = cb), () => {}),
