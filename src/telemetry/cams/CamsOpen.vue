@@ -442,4 +442,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .open.is-ship.many.dry:not(.blind):has(.job) { grid-template-rows: auto auto minmax(0, 1fr) minmax(0, var(--crew)); }
 }
 @container focus (min-width: 900px) and (max-height: 760px) and (orientation: landscape) { .open.is-foot:not(.blind) .vitals :deep(.void-panel-b) { padding-bottom: 8px; } }
+/* the heart never shrinks, three digits have their room; in a narrow list the picture gives way before a name is cut */
+.mate .hr svg { flex: none; }
+@container (min-width: 260px) and (max-width: 399px) { .mate { grid-template-columns: minmax(0, var(--pic)) minmax(5.6em, 1fr) 42px 52px 52px; } .mate .pic { width: 100%; margin-left: 0; overflow: hidden; } }
+@container (max-width: 259px) { .mate { grid-template-columns: 0 minmax(0, 1fr) 28px 50px 46px; column-gap: 3px !important; padding: 0 4px 0 8px; } }
 </style>
