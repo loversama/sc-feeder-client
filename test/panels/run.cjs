@@ -163,6 +163,57 @@ app.whenReady().then(async () => {
     check(Math.abs(left) <= 1, `a ship opened on cams at ${size}: the side column is filled to its foot`, left);
     win.destroy();
   }
+  // Body cams, the same grid. Wall tiles: edges and columns meet, nothing lies on anything, no state is cut.
+  const room = { scene: 'flight', view: 'cams', room: 'org', rich: '1', orgs: '2', n: '10' };
+  for (const size of ['1078x645', '1078x1225', '1366x768', '1930x1080']) {
+    const win = await page(size, room, '.ctile .in');
+    const { bad, count } = await win.webContents.executeJavaScript(`(() => {
+      const seen = (e) => e && getComputedStyle(e).display !== 'none' && e.getClientRects().length;
+      const box = (e) => e.getBoundingClientRect(), bad = [], tiles = [...document.querySelectorAll('.ctile')];
+      for (const t of tiles) {
+        const name = t.querySelector('header h3').textContent.trim(), grid = t.querySelector('.in'), b = box(grid);
+        const at = (e, side) => Math.round(box(e)[side] - b[side]);
+        const foot = grid.querySelector('.foot'), side = grid.querySelector('.side'), read = grid.querySelector('.read');
+        if (at(side, 'left') !== 14) bad.push(name + ': picture at ' + at(side, 'left'));
+        if (seen(foot) && (at(foot, 'left') !== 14 || at(foot, 'right') !== -14)) bad.push(name + ': foot ' + at(foot, 'left') + '/' + at(foot, 'right'));
+        if (seen(read) && at(read, 'right') !== -14) bad.push(name + ': readings end at ' + at(read, 'right'));
+        const columns = seen(read) && seen(foot) && box(read).left > box(side).right;
+        if (columns && Math.abs(at(foot.querySelector('.rest'), 'left') - at(read, 'left')) > 1) bad.push(name + ': foot off the readings column');
+        const parts = [...grid.querySelectorAll('.pic, .art, .read .bar, .read .vm, .events p, .foot .kv')].filter(seen);
+        for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+          const p = box(parts[i]), q = box(parts[j]);
+          if (!parts[i].contains(parts[j]) && Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) bad.push(name + ': ' + parts[i].className + ' on ' + parts[j].className);
+        }
+        const tag = t.querySelector('header .tag'); if (tag && tag.scrollWidth > tag.clientWidth + 1) bad.push(name + ': state cut');
+      }
+      return { bad, count: tiles.length };
+    })()`);
+    check(count > 0 && !bad.length, `cams wall at ${size}: ${count} tiles on one grid`, bad);
+    win.destroy();
+  }
+  // One person opened: the columns end on one line, and the last panel of each reaches it.
+  for (const size of ['1078x645', '1078x1225', '1366x768', '1930x1080']) {
+    for (const who of ['Test_Bo', 'Me_Test', 'Test_Jo']) {
+      const win = await page(size, { ...room, tap: `${who === 'Test_Jo' ? '.wallpage nav button:nth-of-type(2)|' : ''}.roll button[title*=${who}]` }, '.open.is-foot');
+      const { bad } = await win.webContents.executeJavaScript(`(() => {
+        const box = (e) => e.getBoundingClientRect(), open = document.querySelector('.open.is-foot'), bad = [];
+        if (!open) return { bad: ['not opened'] };
+        const end = box(open).bottom;
+        for (const col of open.querySelectorAll(':scope > .col.b, :scope > .col.c')) {
+          if (getComputedStyle(col).display === 'contents' || !col.lastElementChild) continue;
+          // one above another: only the lower one has to reach the foot
+          const me = box(col);
+          if ([...open.querySelectorAll(':scope > .col.b, :scope > .col.c')].some((o) => o !== col && box(o).top >= me.bottom - 1 && box(o).left < me.right - 1 && box(o).right > me.left + 1)) continue;
+          const last = Math.max(...[...col.children].map((e) => box(e).bottom));
+          if (Math.abs(end - last) > 1 && col.scrollHeight <= col.clientHeight + 1) bad.push(col.className + ' ends ' + Math.round(end - last) + ' short');
+        }
+        for (const li of open.querySelectorAll('.cb li, .cb .guns li')) if (li.scrollWidth > li.clientWidth + 1) bad.push('name cut: ' + li.textContent.trim());
+        return { bad };
+      })()`);
+      check(!bad.length, `cams, ${who} opened at ${size}: no hole and no cut name`, bad);
+      win.destroy();
+    }
+  }
   // Org cards in every state: one grid. Edges, columns and the lines of a row meet, and nothing lies on anything.
   for (const size of ['1078x645', '1078x1225', '1366x768', '1930x1080']) {
     const win = await page(size, { scene: 'flight', view: 'org', rich: '1', sheet: 'cards', orgs: '1' }, '.cards .card');
