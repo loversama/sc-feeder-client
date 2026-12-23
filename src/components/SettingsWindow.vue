@@ -14,6 +14,7 @@ import SharingSettings from './SharingSettings.vue';
 import GameChannels from './GameChannels.vue';
 import UpdateCheck from './UpdateCheck.vue';
 import ReleaseNotes from './ReleaseNotes.vue';
+import AboutLegal from './AboutLegal.vue';
 import '../window-bar.css';
 import SettingsCard from './settings/SettingsCard.vue';
 import SettingRow from './settings/SettingRow.vue';
@@ -882,6 +883,7 @@ const toggleLaunchOnStartup = async () => {
           <template v-if="activeCategory === 'about'">
             <UpdateCheck :version="version" />
             <ReleaseNotes :version="version" />
+            <AboutLegal />
           </template>
         </div>
       </main>
