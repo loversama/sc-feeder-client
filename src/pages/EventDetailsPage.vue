@@ -10,6 +10,7 @@ import { wikiPage } from '../composables/useWikiLinks';
 import { playerAsk } from '../../shared/wiki-names';
 import { useEntityResolver } from '../composables/useEntityResolver';
 import { eventAsks, eventDetails, type DetailPerson } from '../../shared/event-details';
+import { itemName, type ItemNames } from '../../shared/item-names';
 import type { KillEvent } from '../../shared/types';
 
 const event = ref<KillEvent | null>(null);
@@ -42,10 +43,18 @@ onMounted(async () => {
     const e = event.value;
     const { resolveEntity } = useEntityResolver();
     const ids = [...e.killers, ...e.victims, e.vehicleType, e.weapon, (e as any).attackerShip].filter((id): id is string => !!id);
+    const guessed = new Set<string>();
     await Promise.all([...new Set(ids)].map(async (id) => {
       const r = await resolveEntity(id);
       entities.value.set(id, { name: r.displayName, npc: r.isNpc });
+      if (r.matchMethod === 'fallback' || r.matchMethod === 'pattern') guessed.add(id);
     }));
+    // a weapon the server has no name for: the game's own name from the app's list, not a tidied code
+    const code = e.weapon?.replace(/_\d{6,}$/, '');
+    if (code && guessed.has(e.weapon!)) {
+      const list = (await import('../../shared/data/item-names.json')).default as ItemNames;
+      if (list[code.toLowerCase()]) entities.value.set(e.weapon!, { name: itemName(code, list), npc: false });
+    }
     document.title = details.value!.title;
     // the links come after the words: without them everything reads the same
     pages.value = (await window.logMonitorApi.eventPageLinks?.(eventAsks(e, names)).catch(() => ({}))) ?? {};

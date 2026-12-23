@@ -3,7 +3,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch, type StyleValue } from 'vue';
 import { fadeIn, fadeOut, glide, GLIDE, still, subject, type Box } from '../layout/motion';
 import { WIDGETS } from '../widgets/registry';
-import { rowCount, rowHeight, rowRules, shrinkEmpty, SIZES, sizeClass, type LayoutItem, type SizeClass } from '../layout/grid';
+import { roomFor, rowCount, rowHeight, rowRules, shrinkEmpty, SIZES, sizeClass, type LayoutItem, type SizeClass } from '../layout/grid';
 
 const props = withDefaults(defineProps<{ layout: (size: SizeClass) => LayoutItem[]; empty?: ReadonlySet<string>; pace?: number }>(), { empty: undefined, pace: GLIDE });
 
@@ -12,11 +12,18 @@ const NONE: ReadonlySet<string> = new Set();
 const host = ref<HTMLElement | null>(null);
 const box = ref({ w: 0, h: 0 });
 let ro: ResizeObserver | undefined;
-const measure = () => host.value && (box.value = { w: host.value.clientWidth, h: host.value.clientHeight });
+// The observer's box is exact and untouched by the page's zoom; clientHeight is rounded, up as often as down.
+/** For the moments before the observer reports: clientHeight may be rounded up, so half a pixel more is kept back. */
+function measure() {
+  if (!host.value) return;
+  const w = host.value.clientWidth, h = roomFor(host.value.clientHeight - 0.5);
+  if (Math.abs(w - box.value.w) > 1 || Math.abs(h - box.value.h) > 1) box.value = { w, h };
+}
 onMounted(() => {
-  measure();
-  ro = new ResizeObserver(measure);
-  if (host.value) ro.observe(host.value);
+  if (!host.value) return;
+  measure(); // first paint
+  ro = new ResizeObserver(([e]) => (box.value = { w: Math.round(e.contentRect.width), h: roomFor(e.contentRect.height) }));
+  ro.observe(host.value);
 });
 onBeforeUnmount(() => ro?.disconnect());
 

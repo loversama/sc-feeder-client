@@ -181,10 +181,11 @@ const toggleTop = async () => (onTop.value = (await window.voidlogTelemetry?.set
 
 const rail = ref<HTMLElement | null>(null);
 watch(chosen, async () => {
+  if (still()) return;
   const from = rail.value?.querySelector<HTMLElement>('button.on')?.getBoundingClientRect();
   await nextTick();
   const to = rail.value?.querySelector<HTMLElement>('button.on');
-  if (!from || !to || still()) return;
+  if (!from || !to) return;
   const r = to.getBoundingClientRect(), z = r.width / to.offsetWidth || 1;
   to.animate({ transform: [`translate(${(from.left - r.left) / z}px, ${(from.top - r.top) / z}px)`, 'none'] }, { duration: GLIDE, easing: CURVE, pseudoElement: '::before' });
 }, { flush: 'pre' });
