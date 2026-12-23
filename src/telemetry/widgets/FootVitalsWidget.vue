@@ -73,15 +73,18 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 .temp { display: flex; flex-direction: column; gap: 4px; }
 /* a small window: a smaller number, then no trace */
 @container w (max-height: 220px) { .pulse { --vm-font: 20px; } .fv { gap: 6px; } }
-@container w (max-height: 165px) { .fv:not(.low) .line { display: none; } }
+/* little height: the trace runs beside the number; it is never left out */
+@container w (max-height: 220px) {
+  .pulse { flex-direction: row; align-items: center; gap: 10px; }
+  .pulse :deep(.vm) { flex: none; }
+  .line { flex: 1; min-width: 0; height: 28px; }
+}
+@container w (max-width: 340px) { .low .temp { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; } }
 /* the low form */
 .fv.low { gap: 4px; }
 .low .under > div { padding-block: 3px; }
 .low .rings :deep(.vm-row) { gap: 1px 8px; }
 .low .rings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; --vm-size: 16px; }
-.low .pulse { --vm-font: 20px; flex-direction: row; align-items: center; gap: 10px; }
-.low .pulse :deep(.vm) { flex: none; }
-.low .line { flex: 1; min-width: 0; height: 30px; }
 .low .under { grid-template-columns: minmax(0, 1fr) auto; }
 .low .temp { gap: 8px; white-space: nowrap; }
 .low .temp { flex-direction: row; align-items: center; justify-content: space-between; }

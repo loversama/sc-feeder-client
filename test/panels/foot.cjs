@@ -74,7 +74,7 @@ const SCROLLS = `(() => {
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Vitals] .tl-k, .tl-panel[aria-label=Surroundings] .tl-v, .tl-panel[aria-label=Location] .facts .tl-v')) if (e.scrollWidth > e.clientWidth + 1) out.push('cut ' + e.textContent.trim());
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Location] .facts > div')) { const b = e.closest('.tl-panel').getBoundingClientRect(); if (e.getClientRects().length && e.getBoundingClientRect().bottom > b.bottom + 0.5) out.push('cut location cell'); }
   const trace = document.querySelector('.tl-panel[aria-label=Vitals] .line');
-  if (document.querySelector('.wg[data-fitted]') && trace && !trace.getBoundingClientRect().width && document.querySelector('.fv.low')) out.push('no heartbeat line');
+  if (document.querySelector('.wg[data-fitted]') && trace && trace.getBoundingClientRect().width < 40) out.push('no heartbeat line: ' + Math.round(trace.getBoundingClientRect().width));
   if (figure && figure.getBoundingClientRect().bottom > host.getBoundingClientRect().bottom + 0.5) out.push('figure below the page');
   return out;
 })()`;
