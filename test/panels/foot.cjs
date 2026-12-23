@@ -76,7 +76,7 @@ const SCROLLS = `(() => {
 })()`;
 
 app.whenReady().then(async () => {
-  for (const size of ['1905x644', '1913x714', '1930x1080', '2117x1387', '1366x768', '1280x842', '1078x1225', '1915x500']) {
+  for (const size of ['1905x644', '1913x714', '1930x1080', '2117x1387', '1366x768', '1280x842', '1078x1225', '1915x500', '1078x645', '1600x900']) {
     for (const [what, query] of [['your own', { kit: 'real', lastship: '1' }], ['your own without gear', {}]]) {
       const [width, height] = size.split('x').map(Number);
       const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });

@@ -19,7 +19,7 @@ const low = ref(false);
 let sized: ResizeObserver | undefined;
 onMounted(() => {
   if (!box.value || typeof ResizeObserver !== 'function') return;
-  (sized = new ResizeObserver(([e]) => (low.value = e.contentRect.height > 0 && e.contentRect.height < 160))).observe(box.value);
+  (sized = new ResizeObserver(([e]) => (low.value = e.contentRect.height > 0 && e.contentRect.height < 136))).observe(box.value);
 });
 onBeforeUnmount(() => sized?.disconnect());
 // with your game closed nothing is read: a death from earlier says nothing about now
@@ -79,6 +79,8 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 .low .rings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; --vm-size: 16px; }
 .low .pulse { --vm-font: 20px; flex-direction: row; align-items: center; }
 .low .line { display: none; }
+.low .under { grid-template-columns: minmax(0, 1fr) auto; }
+.low .temp { gap: 8px; white-space: nowrap; }
 .low .temp { flex-direction: row; align-items: center; justify-content: space-between; }
 @container w (max-width: 300px) { .under { grid-template-columns: minmax(0, 1fr) 84px; } .rings :deep(.w) { letter-spacing: 0; } }
 </style>
