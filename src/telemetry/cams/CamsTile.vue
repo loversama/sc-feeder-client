@@ -3,6 +3,7 @@
  * One person on the wall, in the grid of the Org and Party cards: picture left, readings right, a foot under both.
  * The picture is their camera; without one the NO SIGNAL strip with the ship's ring or their figure under it.
  */
+import { jumpSpeed } from './rules/ship-trip';
 import { useFilmed } from './place';
 import VitalMark from '../parts/VitalMark.vue';
 import { vitalList } from '../../../shared/telemetry/vitals';
@@ -64,7 +65,7 @@ const speed = computed(() => {
   const r = ship.value?.readouts.find((x) => x.label === 'Speed');
   if (lost.value || !r) return '';
   // In a jump the game reports no speed: unknown, not standing still.
-  return props.trip && !Number(r.value) ? '' : `${r.value} ${r.unit}`;
+  return props.trip && !Number(r.value) ? (jumpSpeed(props.trip) ? `${jumpSpeed(props.trip)} c` : '') : `${r.value} ${r.unit}`;
 });
 const place = computed(() => (props.trip && !lost.value ? `To ${props.trip.to}${props.trip.eta !== null ? `, ${etaText(props.trip.eta)}` : ''}` : (props.note?.place ?? '')));
 /** The middle of the foot: the speed of a ship, or what it is like outside. */

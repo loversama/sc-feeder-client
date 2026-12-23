@@ -3,6 +3,7 @@
  * One person or ship, opened from the wall: the cam large, and around it everything they share, as on our own Telemetry
  * page. Columns of panels: a part nobody shares is simply not there and its neighbours take the room.
  */
+import { jumpSpeed } from './rules/ship-trip';
 import { useFilmed } from './place';
 import { vitalList } from '../../../shared/telemetry/vitals';
 import VitalMark from '../parts/VitalMark.vue';
@@ -49,13 +50,14 @@ const cells = computed(() => {
   if (!s || lost.value) return [];
   const read = (label: string) => s.readouts.find((r) => r.label === label);
   const speed = read('Speed');
+  const going = props.trip && !Number(speed?.value) ? jumpSpeed(props.trip) : '';
   const moving = speed && !(props.trip && !Number(speed.value));
   const height = read('Altitude');
   const guns = s.weapons.reduce((n, w) => n + w.count, 0);
   const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
   return [
     // the full view has the flight panel for these
-    ...(speed && !props.full ? [['Speed', moving ? speed.value : '—', moving ? (speed.unit ?? '') : '']] : []),
+    ...(speed && !props.full ? [['Speed', moving ? speed.value : going || '—', moving ? (speed.unit ?? '') : going ? 'c' : '']] : []),
     ...(s.mode && !props.full ? [['Mode', s.modeLabel, '']] : []),
     ...(height && !props.full ? [['Altitude', height.value, height.unit ?? '']] : []),
     ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),

@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** One ship with its crew, over the full width: their cameras side by side, the ship's cells under them, its ring at the side. */
+import { jumpSpeed } from './rules/ship-trip';
 import { useFilmed } from './place';
 import VitalMark from '../parts/VitalMark.vue';
 import { computed } from 'vue';
@@ -37,13 +38,14 @@ const cells = computed(() => {
   if (lost.value) return [];
   const speed = s.readouts.find((r) => r.label === 'Speed');
   // In a jump the game reports no speed: unknown, not standing still.
+  const going = props.trip && !Number(speed?.value) ? jumpSpeed(props.trip) : '';
   const moving = speed && !(props.trip && !Number(speed.value));
   const guns = s.weapons.reduce((n, w) => n + w.count, 0);
   const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
   const jump = props.trip ? [['Jumping to', props.trip.to, ''], ...(props.trip.eta !== null ? [['Arriving in', etaText(props.trip.eta), '']] : [])] : [];
   return [
     ...jump,
-    ...(speed ? [['Speed', moving ? speed.value : '—', moving ? (speed.unit ?? '') : '']] : []),
+    ...(speed ? [['Speed', moving ? speed.value : going || '—', moving ? (speed.unit ?? '') : going ? 'c' : '']] : []),
     ...(props.note?.place && !props.trip ? [['Place', props.note.place, '']] : []),
     ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),
     ...s.cms.map((c) => [c.label, String(c.amount), '']),
