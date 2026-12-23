@@ -1,7 +1,6 @@
 import fetch from 'node-fetch';
 import * as cheerio from 'cheerio';
 import { store, getFetchProfileData, getProfileCache, setProfileCache } from './config-manager.ts'; // Added .ts
-import { getDetailedUserAgent } from './app-lifecycle';
 import { ProfileData } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 
@@ -253,4 +252,4 @@ export async function fetchRsiProfileData(
 export function clearProfileCache(): void {
     setProfileCache({}); // Set cache to empty object in store
     logger.info(MODULE_NAME, 'Cleared profile cache.');
-}
+}

@@ -1,5 +1,4 @@
 import { app, globalShortcut, BrowserWindow, session } from 'electron'; // Keep base electron imports, add session
-import * as os from 'os'; // Import os for hostname
 import fs from 'node:fs';
 import { autoUpdater } from 'electron-updater';
 import {
@@ -17,6 +16,7 @@ import { endCurrentSession } from './session-manager.ts'; // Added .ts
 import { loadHistoricKillTally } from './csv-logger.ts'; // Added .ts
 import { registerIpcHandlers } from './ipc-handlers.ts'; // Added .ts
 import { startLearnedPlaces } from './learned-places';
+import { userAgent } from './user-agent';
 import { resetParserState } from './log-parser.ts'; // Import reset function - Added .ts
 import { checkLogBackupsAvailable, scanLogBackups } from './log-backup-scanner.ts';
 import * as logger from './logger'; // Import the logger utility
@@ -46,10 +46,7 @@ import { diagnoseStartupSystem, testStartupFunctionality } from './startup-diagn
 import { ipcMain } from 'electron'; // Import ipcMain for login popup
 
 export function getDetailedUserAgent(): string {
-  const appVersion = app.getVersion();
-  const hostname = os.hostname();
-  const clientId = getPersistedClientId(); // Assuming this is synchronous
-  return `VoidLogClient-${appVersion} (User Hostname: ${hostname}, Client ID: ${clientId})`;
+  return userAgent(app.getVersion(), process.platform);
 }
 
 const MODULE_NAME = 'AppLifecycle'; // Define module name for logger
@@ -661,4 +658,4 @@ export function initialize() {
     logger.success(MODULE_NAME, "Initialized.");
 }
 
-// Removed setupCloseHandler as it's no longer needed.
+// Removed setupCloseHandler as it's no longer needed.
