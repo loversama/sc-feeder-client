@@ -223,7 +223,7 @@ export function serverEventToClient(se: any, username: string | null): KillEvent
       eventDescription: '', // formatted by the event processor from the participants
       eventData: {
         correlationId: str(se.correlationId), vehicleId: str(d.vehicleId), reason: str(d.reason),
-        ...Object.fromEntries(['aboard', 'collision', 'deathDetails', 'killedBy', 'pilotDied'].filter((k) => d[k]).map((k) => [k, d[k]])),
+        ...Object.fromEntries(['aboard', 'collision', 'deathDetails', 'killedBy', 'pilotDied', 'deathContext'].filter((k) => d[k]).map((k) => [k, d[k]])),
       },
     };
   }

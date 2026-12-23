@@ -709,6 +709,8 @@ async function tellStory(story: ShipStory, silentMode: boolean): Promise<void> {
             vehicleClass,
             vehicleId,
             reason,
+            // a SelfDestruct line that names neither the owner nor anybody else
+            ...(reason === 'SelfDestruct' && !namedKiller && killerId !== ownerId && !(isOwnShip && killer === currentUsername) ? { deathContext: { cause: 'vehicle_destroyed' } } : {}),
             destroyLevelFrom: parseInt(levelFrom),
             destroyLevelTo: parseInt(levelTo),
             isNpcTarget,

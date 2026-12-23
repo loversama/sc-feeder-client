@@ -8,6 +8,8 @@ export interface KillWordsData {
   isNpcTarget?: boolean;
   pilotDied?: boolean;
   killedBy?: string;
+  /** The server's word for a SelfDestruct line: only 'self_destruct…' is the owner; 'vehicle_destroyed' names nobody. */
+  deathContext?: { cause?: string; killer?: string; unnamedPlayer?: unknown } | null;
   /** People the game's lines put aboard this ship. `died` only where their death is known. */
   aboard?: Aboard[];
   collision?: { parts?: string[]; hitEntity?: string } | null;
@@ -49,7 +51,7 @@ export function shipWords(me: string, killers: string[], victims: string[], ship
   const mine = !!owner && owner === me;
   const whose = mine ? `your ${craft}` : owner ? `${owner}'s ${craft}` : data.isNpcTarget ? `an NPC ${craft}` : `somebody's ${craft}`;
   const Whose = whose.charAt(0).toUpperCase() + whose.slice(1);
-  const by = killers.find(known) ?? (data.killedBy === 'named_killer' ? 'Another player' : undefined);
+  const by = killers.find(known) ?? (data.killedBy === 'named_killer' || data.deathContext?.unnamedPlayer ? 'Another player' : data.deathContext?.cause === 'combat' ? data.deathContext.killer : undefined);
   const aboard = data.aboard?.find((a) => a.name === me);
   // about yourself, said once: the sentence about your own ship, or what follows about your ride
   const you = !aboard || mine ? '' : `. You were aboard${aboard.died ? ' and died' : ''}`;
@@ -58,7 +60,7 @@ export function shipWords(me: string, killers: string[], victims: string[], ship
   if (by && (data.reason === 'Combat' || data.reason === 'SelfDestruct')) return `${by === me ? 'You' : by} destroyed ${whose}${died}${you}`;
   if (data.reason === 'Combat') return `${Whose} was destroyed${died}${you}`;
   if (data.reason === 'SelfDestruct') {
-    if (!killers.includes('Self-Destruct')) return `${Whose} was destroyed${died}${you}`;
+    if (!killers.includes('Self-Destruct') || data.deathContext?.cause === 'vehicle_destroyed') return `${Whose} was destroyed${died}${you}`;
     return `${mine ? `You blew up your own ${craft}` : `${Whose} self-destructed`}${died}${you}`;
   }
   if (data.reason !== 'Collision') return null;

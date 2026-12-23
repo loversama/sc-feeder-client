@@ -742,6 +742,8 @@ test('plain words, from the reader\'s side', () => {
   assert.equal(w('Me', ['Environment'], ['Test_Ava'], { reason: 'Collision', aboard: [{ name: 'Test_Bo', died: true }, { name: 'Me', died: true }] }), "Test_Ava's M80 crashed and took you and Test_Bo with it");
   assert.equal(w('Me', ['Unknown'], ['Me'], { reason: 'Combat' }), 'Your M80 was destroyed');
   assert.equal(w('Me', ['Unknown'], ['Me'], { reason: 'SelfDestruct', killedBy: 'named_killer' }), 'Another player destroyed your M80');
+  assert.equal(w('Me', ['Self-Destruct'], ['Me'], { reason: 'SelfDestruct', deathContext: { cause: 'vehicle_destroyed' } }), 'Your M80 was destroyed');
+  assert.equal(w('Me', ['Unknown'], ['Me'], { reason: 'SelfDestruct', deathContext: { cause: 'combat', unnamedPlayer: true } }), 'Another player destroyed your M80');
   assert.equal(hitWords('UNKNOWN'), '');
 });
 
