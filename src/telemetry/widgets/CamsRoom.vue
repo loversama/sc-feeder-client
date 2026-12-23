@@ -6,6 +6,10 @@ import { useAppWallHost } from '../cams/app-host';
 import { provideWallClock } from '../cams/rules/clock';
 import type { Source } from '../cams/rules/feed';
 import { useCamsWall } from '../cams/useCamsWall';
+import { withOwnGear } from '../cams/rules/tiles';
+import { useTelemetry } from '../useTelemetry';
+import { liveGear } from '../../../shared/telemetry/live-gear';
+import type { LiveKit } from '../../../electron/modules/kit-store';
 import type { SelfCam } from '../../../shared/telemetry/bodycam-types';
 
 const props = defineProps<{ api: NonNullable<NonNullable<Window['voidlogTelemetry']>['wall']> }>();
@@ -31,6 +35,11 @@ const source = computed<Source | Source[] | null>(() => {
 });
 const host = useAppWallHost(props.api);
 const { status, tiles, cams, trips, doing, notes, detail, offered, live, show } = useCamsWall(source, provideWallClock(), host);
+
+/** Your own gear as this PC knows it (nobody else is opened while the wall is on screen). */
+const { kit } = useTelemetry();
+const ownGear = computed(() => (kit.value ? liveGear({ ...(kit.value as LiveKit), injuries: (kit.value as LiveKit).injuries ?? {} }) : undefined));
+const shown = computed(() => withOwnGear(tiles.value, host.selfId(), ownGear.value));
 
 const signedOut = ref(false);
 const offline = ref(false);
@@ -101,7 +110,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <CamsWall :tiles="tiles" :cams="cams" :trips="trips" :doing="doing" :notes="notes" :detail="detail" :offered="offered" :live="live" :tabs="tabs" :tab="tab" :effect="effect" :self="selfText" :self-live="own?.live ?? false" @tab="choose" @live="live = $event" @show="show" @effect="keepEffect">
+  <CamsWall :tiles="shown" :cams="cams" :trips="trips" :doing="doing" :notes="notes" :detail="detail" :offered="offered" :live="live" :tabs="tabs" :tab="tab" :effect="effect" :self="selfText" :self-live="own?.live ?? false" @tab="choose" @live="live = $event" @show="show" @effect="keepEffect">
     <p class="tl-empty">{{ empty }}</p>
   </CamsWall>
 </template>
