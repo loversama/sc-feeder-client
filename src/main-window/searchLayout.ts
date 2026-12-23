@@ -1,0 +1,40 @@
+/** Where the results stand (plans/search-look-1223.md B and C), and so the order the arrow keys walk. Pure. */
+import { bestMatch, groupResults, type ResultGroup, type SearchAnswer, type SearchKind, type SearchResult } from '../../shared/search/searchCore';
+
+export const PER_GROUP = 6;
+export const TILE_KINDS: readonly SearchKind[] = ['ship', 'weapon', 'armour', 'location', 'item'];
+export const columnCount = (width: number): number => (width >= 960 ? 3 : width >= 620 ? 2 : 1);
+
+export type Block = { best: SearchResult; group?: undefined } | { best?: undefined; group: ResultGroup };
+
+const HEAD = 30, ROW = 45, BEST = 252, GAP = 8;
+const height = (b: Block) => (b.best ? BEST : HEAD + b.group.results.length * ROW) + GAP;
+
+/** The best match stands first; panels go one after another into the column that is shortest at that moment. */
+export function layout(answer: SearchAnswer | null, columns: number): Block[][] {
+  const cols: Block[][] = Array.from({ length: columns }, () => []);
+  if (!answer) return cols;
+  // Not large when only a similar name was found: it is a guess.
+  const best = answer.similar ? null : bestMatch(answer);
+  const blocks: Block[] = [...(best ? [{ best }] : []), ...groupResults(answer, best).map((group) => ({ group }))];
+  const tall = cols.map(() => 0);
+  for (const block of blocks) {
+    const at = tall.indexOf(Math.min(...tall));
+    cols[at].push(block);
+    tall[at] += height(block);
+  }
+  return cols;
+}
+
+/** Column by column, top to bottom. */
+export const walkOrder = (cols: Block[][]): SearchResult[] => cols.flat().flatMap((b) => (b.best ? [b.best] : b.group.results));
+
+/** Up/Down: round and round, one picked row at all times. */
+export const step = (at: number, by: 1 | -1, count: number): number => (count ? (at + by + count) % count : 0);
+
+/** Pages of one kind; `more` = there are more than the total says, so a full page has a next one. */
+export function pageCount(kind: { total: number; more: boolean } | undefined, page: number, shown: number, size: number): number {
+  if (!kind) return 1;
+  const known = Math.max(1, Math.ceil(kind.total / size));
+  return Math.min(200, kind.more && shown === size ? Math.max(known, page + 1) : known);
+}

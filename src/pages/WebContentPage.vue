@@ -56,17 +56,14 @@ const busy = computed(() => isWebSection(section.value) && (web.value.busy || we
 const signedIn = ref(false);
 const auth = async () => (signedIn.value = !!(await window.logMonitorApi.authGetStatus?.().catch(() => null))?.isAuthenticated);
 
-/** A narrow window has no room for the long hint. */
-const narrow = window.matchMedia('(max-width: 679px)');
-const isNarrow = ref(narrow.matches);
-const onNarrow = () => (isNarrow.value = narrow.matches);
-narrow.addEventListener('change', onNarrow);
-onBeforeUnmount(() => narrow.removeEventListener('change', onNarrow));
+/** A narrow field has no room for the long hint: it is never cut. */
+const shortHint = ref(false);
 
 const bar = ref<HTMLElement | null>(null);
 const box = ref<HTMLInputElement | null>(null);
 const offs: Array<(() => void) | undefined> = [];
 let ro: ResizeObserver | undefined;
+let fieldRo: ResizeObserver | undefined;
 const online = () => {
   if (web.value.phase === 'error') api?.retry();
   if (search.state.value.phase === 'offline') search.retry();
@@ -98,10 +95,15 @@ onMounted(async () => {
   ready.value = true;
   ro = new ResizeObserver(() => api?.header(height()));
   if (bar.value) ro.observe(bar.value);
+  if (box.value) {
+    fieldRo = new ResizeObserver(() => (shortHint.value = (box.value?.offsetWidth ?? 0) < 230));
+    fieldRo.observe(box.value);
+  }
 });
 onBeforeUnmount(() => {
   offs.forEach((f) => f?.());
   ro?.disconnect();
+  fieldRo?.disconnect();
   window.removeEventListener('online', online);
   window.removeEventListener('keydown', shortcut);
 });
@@ -118,7 +120,7 @@ onBeforeUnmount(() => {
       </nav>
       <div class="find">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5 16 16" /></svg>
-        <input ref="box" v-model="search.query.value" type="search" maxlength="60" :placeholder="isNarrow ? 'Search' : 'Search wiki, players, orgs'" aria-label="Search" spellcheck="false" @input="search.input" @keydown="search.key" @focus="search.input" />
+        <input ref="box" v-model="search.query.value" type="search" maxlength="60" :placeholder="shortHint ? 'Search' : 'Search wiki, players, orgs'" aria-label="Search" spellcheck="false" @input="search.input" @keydown="search.key" @focus="search.input" />
         <button v-if="search.query.value" type="button" class="x" aria-label="Clear search" @click="search.clear"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
       </div>
       <button v-if="signedIn" type="button" class="set" :class="{ on: section === 'profile-settings' }" title="Account settings" aria-label="Account settings" @click="open('profile-settings')">
@@ -141,7 +143,7 @@ onBeforeUnmount(() => {
           <div v-if="web.phase === 'slow'" class="slow" role="status">VOIDLOG.GG is slow to answer. Still loading. <button type="button" @click="api?.retry()">Start again</button></div>
         </template>
       </template>
-      <SearchResults v-if="search.open.value" :state="search.state.value" :query="search.query.value" @open="search.go" @retry="search.retry" />
+      <SearchResults v-if="search.open.value" :search="search" />
     </div>
   </div>
 </template>

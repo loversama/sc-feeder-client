@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { safeSitePath, sectionOfUrl } from '../../shared/main-view';
 import { siteSearch } from '../../electron/modules/search-request';
-import { allResultsPath } from '../../src/main-window/useSearch';
+import { useSearch } from '../../src/main-window/useSearch';
+import { columnCount, layout, pageCount, step, walkOrder } from '../../src/main-window/searchLayout';
+import { readAnswer } from '../../shared/search/searchCore';
 
 const examples: Record<string, any> = JSON.parse(readFileSync('test/search/examples.json', 'utf8'));
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -15,18 +17,21 @@ test('every page in the examples opens in the app, and wiki pages light the Wiki
     assert.equal(safeSitePath(r.page), r.page, r.page);
     if (r.group === 'wiki' && r.kind !== 'mission') assert.equal(sectionOfUrl('https://voidlog.gg' + r.page), r.page.startsWith('/map') ? 'map' : 'wiki', r.page);
   }
-  assert.equal(safeSitePath(allResultsPath(' a&b ', 'ship')), '/search?q=a%26b&kind=ship');
 });
 
-test('the request: the new address, 24 rows and 5 of a kind, no sign-in', async () => {
+test('the request: the new address, up to 6 of a kind, or one kind in pages, no sign-in', async () => {
   const seen: Array<[string, RequestInit]> = [];
   const search = siteSearch((async (url: string, init: RequestInit) => (seen.push([url, init]), reply({ v: 1 }))) as typeof fetch, () => 'https://api.test');
   assert.deepEqual(await search('  p4 ar  '), { success: true, data: { v: 1 } });
-  assert.equal(seen[0][0], 'https://api.test/api/search/all?q=p4+ar&limit=24&per=5');
+  assert.equal(seen[0][0], 'https://api.test/api/search/all?q=p4+ar&limit=50&per=6');
   assert.equal(seen[0][1].headers, undefined);
   assert.ok(seen[0][1].signal, 'it ends by itself');
   await search('x');
   assert.equal(seen.length, 1, 'one letter asks nothing');
+  await search('p4', { kind: 'armour', page: 2 });
+  assert.equal(seen[1][0], 'https://api.test/api/search/all?q=p4&kind=armour&limit=24&page=2');
+  await search('p4', { kind: '../x', page: -3 });
+  assert.equal(seen[2][0], 'https://api.test/api/search/all?q=p4&limit=50&per=6', 'an unknown kind asks for everything');
 });
 
 test('a failure carries no text of the search; a newer search ends the older one', async () => {
@@ -51,4 +56,69 @@ test('no search text in any log', () => {
   assert.equal([...handler.matchAll(/logger\./g)].length, 1);
   assert.doesNotMatch(handler.slice(handler.indexOf('logger.')).split('\n')[0], /query/);
   assert.doesNotMatch(handler, /Authorization|getCurrentAuthTokens/);
+});
+
+const all = () => readAnswer(examples[Object.keys(examples).find((k) => k.startsWith('everything'))!])!;
+
+test('the best match stands first, panels fill the shortest column, arrows walk column by column', () => {
+  const answer = all();
+  for (const n of [1, 2, 3]) {
+    const cols = layout(answer, n);
+    assert.equal(cols.length, n);
+    assert.equal(cols[0][0].best?.name, 'Hurston');
+    const walked = walkOrder(cols);
+    assert.equal(walked.length, answer.results.length, 'every result once, the best one not again in its group');
+    assert.equal(new Set(walked.map((r) => r.id)).size, walked.length);
+  }
+  assert.ok(layout(answer, 3).every((c) => c.length), 'no column stays empty while panels wait');
+  assert.equal(walkOrder(layout({ ...answer, similar: true }, 1))[0], answer.results[0]);
+  assert.equal(layout({ ...answer, similar: true }, 1)[0][0].best, undefined, 'a guess is not shown large');
+  assert.deepEqual(layout(null, 2), [[], []]);
+});
+
+test('columns, the picked row and pages', () => {
+  assert.deepEqual([420, 619, 620, 959, 960, 1600].map(columnCount), [1, 1, 2, 2, 3, 3]);
+  assert.deepEqual([step(0, 1, 3), step(2, 1, 3), step(0, -1, 3), step(0, 1, 0)], [1, 0, 2, 0]);
+  assert.equal(pageCount({ total: 22, more: false }, 1, 22, 24), 1);
+  assert.equal(pageCount({ total: 25, more: false }, 1, 24, 24), 2);
+  assert.equal(pageCount({ total: 50, more: true }, 3, 24, 24), 4, 'more than the total says: a full page has a next one');
+  assert.equal(pageCount(undefined, 1, 0, 24), 1);
+});
+
+test('Enter waits for the answer to what is typed; a filter asks for one kind; typing again drops it', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const asked: unknown[][] = [], opened: string[] = [];
+  const pending: Array<(v: unknown) => void> = [];
+  (globalThis as any).window = { logMonitorApi: { invoke: (_c: string, ...args: unknown[]) => (asked.push(args), new Promise((r) => pending.push(r))) } };
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+  const s = useSearch((p) => opened.push(p));
+  const key = (k: string) => s.key({ key: k, preventDefault() {} } as KeyboardEvent);
+  const answer = async () => { t.mock.timers.tick(300); pending.shift()!({ success: true, data: all() }); await new Promise((r) => setImmediate(r)); };
+  const type = (q: string) => { s.query.value = q; s.input(); };
+
+  type('hurs');
+  await answer();
+  assert.equal(s.picked.value, 0, 'the first row is picked at once');
+  key('ArrowDown');
+  assert.equal(s.picked.value, 1);
+  s.show('armour', 2);
+  await answer();
+  assert.deepEqual(asked.at(-1), ['hurs', { kind: 'armour', page: 2 }]);
+  assert.equal(s.kinds.value.length, all().kinds.length, 'the filter row keeps its numbers');
+  type('hurston');
+  assert.equal(s.kind.value, null);
+  key('Enter');
+  assert.deepEqual(opened, [], 'not a row of the older text');
+  await answer();
+  assert.deepEqual(asked.at(-1), ['hurston', undefined]);
+  assert.deepEqual(opened, ['/location/example-hurston']);
+  assert.equal(s.query.value, '');
+
+  type('hurston');
+  key('Enter');
+  type('hurston x');
+  await answer();
+  assert.equal(opened.length, 1, 'typing on takes the Enter back');
+  key('Escape');
+  assert.equal(s.open.value, false);
 });

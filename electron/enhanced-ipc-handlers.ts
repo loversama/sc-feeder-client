@@ -416,8 +416,8 @@ export function registerEnhancedIPCHandlers(): void {
 
     // Proxy search API calls through Electron main process (bypasses CORS)
     const search = siteSearch(fetch, () => (process.env.NODE_ENV === 'development' ? 'http://localhost:5324' : 'https://api.voidlog.gg'));
-    ipcMain.handle('search-api:query', async (_event, query: unknown) => {
-        const reply = await search(query);
+    ipcMain.handle('search-api:query', async (_event, query: unknown, only?: unknown) => {
+        const reply = await search(query, only);
         // No search text in the log: only that it failed, and how.
         if (!reply.success && !reply.superseded) logger.warn(MODULE_NAME, `Search did not answer (${reply.status ?? 'no connection'})`);
         return reply;
