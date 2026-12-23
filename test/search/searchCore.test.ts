@@ -58,7 +58,7 @@ test('words', () => {
   assert.equal(variantsText({ kind: 'armour', variants: 1 }), '+1 colour');
   assert.equal(variantsText({ kind: 'ship' }), '');
   assert.equal(missingText(['event']), 'Events did not answer');
-  assert.equal(missingText(['player', 'org', 'event']), 'Players, organizations and events did not answer');
+  assert.equal(missingText(['player', 'org', 'event']), 'Players, orgs and events did not answer');
   assert.equal(missingText([]), '');
   assert.equal(eventTimeText('2026-12-20T18:05:00Z', 'Europe/London'), '20 Dec 2026, 18:05');
   assert.equal(eventTimeText(undefined), '');
@@ -112,13 +112,14 @@ test('a late answer is dropped, old rows stay until the new ones are there', asy
   mock.timers.tick(250);
   await b.asked[0]!.answer(P4);
   assert.equal(b.view(), 'results');
-  b.search.move(1);
-  assert.equal(b.search.picked()!.name, P4.results[0].name);
+  assert.equal(b.search.picked()!.name, P4.results[0].name, 'the first row is picked by itself');
 
   b.search.type('gladu');
   assert.equal(b.state().phase, 'loading');
   assert.equal(b.state().answer!.q, 'p4');
-  assert.equal(b.search.picked(), null, 'Enter does not open a dimmed row');
+  assert.equal(b.search.picked(), null, 'a dimmed row is never picked');
+  b.search.move(1);
+  assert.equal(b.state().selected, -1);
   mock.timers.tick(250);
   b.search.type('gladuis');
   assert.ok(b.asked[1]!.signal.aborted);
@@ -127,6 +128,34 @@ test('a late answer is dropped, old rows stay until the new ones are there', asy
   await b.asked[1]!.answer(ALL);
   assert.equal(b.state().answer!.q, 'gladuis');
   assert.equal(b.view(), 'similar');
+  assert.equal(b.search.picked(), null, 'similar names: nothing is picked by itself');
+  b.search.move(1);
+  assert.equal(b.search.picked()!.name, TYPO.results[0].name);
+});
+
+test('Enter before the answer waits for it, one second at most', async (t) => {
+  timers(); t.after(() => mock.timers.reset());
+  const b = box();
+  b.search.type('p4');
+  const first = b.search.enter();
+  mock.timers.tick(250);
+  await b.asked[0]!.answer(P4);
+  assert.equal((await first)!.name, P4.results[0].name);
+
+  b.search.type('hurston');
+  const late = b.search.enter();
+  mock.timers.tick(1000);
+  assert.equal(await late, null, 'no answer in time: all results');
+
+  b.search.type('gladuis');
+  const typedOn = b.search.enter();
+  b.search.type('gladius');
+  assert.equal(await typedOn, undefined, 'typing on cancels the Enter');
+
+  const failed = b.search.enter();
+  mock.timers.tick(250);
+  await b.asked.at(-1)!.fail();
+  assert.equal(await failed, null);
 });
 
 test('nothing found, no answer, try again, offline and the time limit are told apart', async (t) => {

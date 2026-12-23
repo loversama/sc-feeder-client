@@ -34,12 +34,20 @@ export const hasMore = (group: ResultGroup, cols: Block[][]): boolean =>
 /** Column by column, top to bottom. */
 export const walkOrder = (cols: Block[][]): SearchResult[] => cols.flat().flatMap((b) => (b.best ? [b.best] : b.group.results));
 
-/** Up/Down: round and round, one picked row at all times. */
-export const step = (at: number, by: 1 | -1, count: number): number => (count ? (at + by + count) % count : 0);
-
 /** Pages of one kind; `more` = there are more than the total says, so a full page has a next one. */
 export function pageCount(kind: { total: number; more: boolean } | undefined, page: number, shown: number, size: number): number {
   if (!kind) return 1;
   const known = Math.max(1, Math.ceil(kind.total / size));
   return Math.min(200, kind.more && shown === size ? Math.max(known, page + 1) : known);
+}
+
+/** An event's time on a row (the full one is its tooltip): "3 h ago" for a day, then "22 Dec", with the year if not this one. */
+export function shortTime(at: string | undefined, now = new Date()): string {
+  const then = new Date(at ?? '');
+  if (Number.isNaN(then.getTime())) return '';
+  const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  return then.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(then.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }

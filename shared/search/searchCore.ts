@@ -54,6 +54,8 @@ export interface SearchQuery {
 export const MIN_CHARS = 2;
 export const MAX_CHARS = 60;
 export const DEBOUNCE_MS = 250;
+/** How long Enter waits for the answer to what is typed. */
+export const ENTER_WAIT_MS = 1000;
 export const PAGE_SIZE = 24;
 
 /** The search as the server understands it. */
@@ -113,6 +115,18 @@ export function bestMatch(answer: SearchAnswer | null): SearchResult | null {
   return first && first.kind !== 'event' ? first : null;
 }
 
+/** A drop-down: the best match first and large, then the groups without it. Not large when only similar names matched. */
+export function dropdownLayout(answer: SearchAnswer | null): { best: SearchResult | null; groups: ResultGroup[] } {
+  const best = answer && !answer.similar ? bestMatch(answer) : null;
+  return { best, groups: groupResults(answer, best) };
+}
+
+/** The arrow-key order of a drop-down. */
+export function dropdownRows(answer: SearchAnswer | null): SearchResult[] {
+  const { best, groups } = dropdownLayout(answer);
+  return [...(best ? [best] : []), ...groups.flatMap((g) => g.results)];
+}
+
 /** Arrow keys. -1 is the input itself; from the last row on it goes back there. `count` includes a last "All results" row. */
 export function moveSelection(selected: number, step: 1 | -1, count: number): number {
   if (count <= 0) return -1;
@@ -130,7 +144,7 @@ export const KIND_ICON: Record<SearchKind, string> = {
 export const KIND_PLURAL: Record<SearchKind, string> = {
   ship: 'Ships', location: 'Locations', weapon: 'Personal weapons', 'ship-weapon': 'Ship weapons', material: 'Materials',
   armour: 'Armour', npc: 'NPCs', item: 'Items', blueprint: 'Blueprints', mission: 'Missions', player: 'Players',
-  org: 'Organizations', event: 'Events',
+  org: 'Orgs', event: 'Events',
 };
 
 export const totalText = (k: { total: number; more: boolean }): string => `${k.total}${k.more ? '+' : ''}`;
@@ -183,7 +197,7 @@ export interface SearchState {
   q: string;
   /** the last good answer; while loading it may be for an earlier text (draw it dimmed) */
   answer: SearchAnswer | null;
-  /** row the keyboard is on, -1 = the input */
+  /** the picked row, -1 = none. The first one is picked by itself, except when only similar names matched */
   selected: number;
 }
 
@@ -207,6 +221,8 @@ export interface SearchOptions {
   delayMs?: number;
   /** end the request after this long (the app: 6000) */
   timeoutMs?: number;
+  /** the arrow-key order of what is drawn; the groups one after another unless said otherwise */
+  rows?: (answer: SearchAnswer | null) => SearchResult[];
   /** the app says "You are offline" at once */
   isOnline?: () => boolean;
 }
@@ -219,8 +235,13 @@ export interface SearchBox {
   retry: () => void;
   move: (step: 1 | -1, count?: number) => void;
   select: (index: number) => void;
-  /** the row Enter opens, or null: then go to the full results */
+  /** the picked row; never one of an older text */
   picked: () => SearchResult | null;
+  /**
+   * Enter: the row to open, or null = show all results. While the answer to the typed text is still on its way it is
+   * waited for (1 s at most) and its first row is the one. Undefined when typing went on meanwhile: do nothing.
+   */
+  enter: () => Promise<SearchResult | null | undefined>;
   clear: () => void;
   /** when the box leaves the screen */
   stop: () => void;
@@ -232,6 +253,15 @@ export function createSearch(options: SearchOptions): SearchBox {
   let running: AbortController | null = null;
   // only the newest request may change anything
   let latest = 0;
+  // an Enter that came before the answer
+  let waiting: ((row: SearchResult | null | undefined) => void) | null = null;
+  const rowsOf = options.rows ?? orderedResults;
+  const picked = () => (state.phase === 'ready' ? rowsOf(state.answer)[state.selected] ?? null : null);
+  const release = (row: SearchResult | null | undefined) => {
+    const done = waiting;
+    waiting = null;
+    done?.(row);
+  };
 
   const set = (patch: Partial<SearchState>) => {
     state = { ...state, ...patch };
@@ -242,7 +272,13 @@ export function createSearch(options: SearchOptions): SearchBox {
     running?.abort();
     running = null;
     latest += 1;
+    release(undefined);
   };
+
+  function fail(): void {
+    set({ phase: 'error', answer: null, selected: -1 });
+    release(null);
+  }
 
   async function ask(q: string): Promise<void> {
     const mine = ++latest;
@@ -255,9 +291,11 @@ export function createSearch(options: SearchOptions): SearchBox {
         : request);
       if (mine !== latest) return;
       const answer = readAnswer(raw);
-      set(answer ? { phase: 'ready', answer, selected: -1 } : { phase: 'error', answer: null, selected: -1 });
+      if (!answer) return fail();
+      set({ phase: 'ready', answer, selected: !answer.similar && rowsOf(answer).length ? 0 : -1 });
+      release(picked());
     } catch {
-      if (mine === latest) set({ phase: 'error', answer: null, selected: -1 });
+      if (mine === latest) fail();
     } finally {
       clearTimeout(limit);
     }
@@ -287,16 +325,24 @@ export function createSearch(options: SearchOptions): SearchBox {
     retry() {
       if (state.q) start(state.q, 0);
     },
-    move(step, count = orderedResults(state.answer).length) {
-      set({ selected: moveSelection(state.selected, step, count) });
+    move(step, count = rowsOf(state.answer).length) {
+      // old rows under a new text are dimmed: they can be neither picked nor opened
+      if (state.phase === 'ready') set({ selected: moveSelection(state.selected, step, count) });
     },
     select(index) {
-      if (index !== state.selected) set({ selected: index });
+      if (state.phase === 'ready' && index !== state.selected) set({ selected: index });
     },
-    picked() {
-      // old rows under a new text are dimmed, and Enter must not open one of them
-      if (state.phase !== 'ready') return null;
-      return orderedResults(state.answer)[state.selected] ?? null;
+    picked,
+    enter() {
+      if (state.phase !== 'loading') return Promise.resolve(picked());
+      release(undefined);
+      return new Promise((resolve) => {
+        const limit = setTimeout(() => release(null), ENTER_WAIT_MS);
+        waiting = (row) => {
+          clearTimeout(limit);
+          resolve(row);
+        };
+      });
     },
     clear,
     stop: cancel,

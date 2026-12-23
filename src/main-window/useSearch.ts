@@ -1,30 +1,24 @@
 /**
- * The search of the big window. shared/search/searchCore.ts asks and holds the answer; this adds what only the results
- * view has: one kind in pages, the one picked row, and Enter that waits for the answer to what is typed.
+ * The search of the big window. shared/search/searchCore.ts asks, holds the answer and says which row is picked and
+ * what Enter does; this adds what only the results view has: the columns, and one kind in pages.
  */
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { createSearch, emptyState, PAGE_SIZE, type SearchKind, type SearchKindTotal, type SearchState } from '../../shared/search/searchCore';
-import { layout, step, walkOrder } from './searchLayout';
+import { layout, walkOrder } from './searchLayout';
 
 export function useSearch(openPath: (p: string) => void) {
   const query = ref('');
   const shown = ref(false);
   const state = shallowRef<SearchState>(emptyState());
+  /** What is asked for. */
   const kind = ref<SearchKind | null>(null);
   const page = ref(1);
+  /** What the answer on screen was asked for: until the next one is there, it keeps that layout. */
+  const view = shallowRef<{ kind: SearchKind | null; page: number }>({ kind: null, page: 1 });
   const columns = ref(3);
-  /** The filter row keeps its numbers while one kind is shown. */
+  /** The filter row keeps its numbers while one kind is shown, and after an error. */
   const kinds = shallowRef<SearchKindTotal[]>([]);
-  const picked = ref(0);
-  let waiting = false;
 
-  const cols = computed(() => layout(kind.value ? null : state.value.answer, columns.value));
-  const order = computed(() => (kind.value ? state.value.answer?.results ?? [] : walkOrder(cols.value)));
-
-  const go = (path: string) => {
-    clear();
-    openPath(path);
-  };
   const box = createSearch({
     fetch: async (q) => {
       const only = kind.value ? { kind: kind.value, page: page.value } : undefined;
@@ -32,34 +26,37 @@ export function useSearch(openPath: (p: string) => void) {
       if (!reply?.success) throw new Error('no answer');
       return reply.data;
     },
+    /** The order the arrow keys walk; the first of it is picked. Called for a new answer, so by what was asked. */
+    rows: (a) => (kind.value ? a?.results ?? [] : walkOrder(layout(a, columns.value))),
     onChange: (s) => {
-      const fresh = s.answer !== state.value.answer;
-      state.value = s;
-      if (s.phase === 'loading') return;
-      if (s.phase === 'ready' && fresh) {
-        picked.value = 0;
+      if (s.phase === 'ready' && s.answer !== state.value.answer) {
+        view.value = { kind: kind.value, page: page.value };
         if (!kind.value) kinds.value = s.answer!.kinds;
-        if (waiting && order.value[0]) return go(order.value[0].page);
       }
-      waiting = false;
+      state.value = s;
     },
     timeoutMs: 6000,
     isOnline: () => navigator.onLine,
   });
   const open = computed(() => shown.value && state.value.phase !== 'idle');
+  const cols = computed(() => layout(view.value.kind ? null : state.value.answer, columns.value));
+  const order = computed(() => (view.value.kind ? state.value.answer?.results ?? [] : walkOrder(cols.value)));
 
-  function clear() {
-    waiting = false;
+  const clear = () => {
     query.value = '';
     shown.value = false;
     kind.value = null;
     page.value = 1;
+    view.value = { kind: null, page: 1 };
     kinds.value = [];
     box.clear();
-  }
+  };
+  const go = (path: string) => {
+    clear();
+    openPath(path);
+  };
   const input = () => {
     shown.value = true;
-    waiting = false;
     // Another text: the filter and its page belonged to the old one.
     if (query.value.trim() !== state.value.q) {
       kind.value = null;
@@ -73,20 +70,18 @@ export function useSearch(openPath: (p: string) => void) {
     page.value = p;
     box.retry();
   };
-  const move = (by: 1 | -1) => (picked.value = step(picked.value, by, order.value.length));
   const key = (e: KeyboardEvent) => {
     if (e.key === 'Escape') return clear();
     if (!open.value) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      move(e.key === 'ArrowDown' ? 1 : -1);
+      box.move(e.key === 'ArrowDown' ? 1 : -1, order.value.length);
     } else if (e.key === 'Enter') {
-      // Never a row of an older text: wait for the answer to this one.
-      if (state.value.phase === 'loading') waiting = true;
-      else if (state.value.phase === 'ready' && order.value[picked.value]) go(order.value[picked.value].page);
+      // null: nothing picked, the results stay as they are. undefined: typing went on.
+      void box.enter().then((row) => row && go(row.page));
     }
   };
   onBeforeUnmount(() => box.stop());
-  return { query, open, state, kind, page, kinds, cols, columns, order, picked, pageSize: PAGE_SIZE, input, key, show, go, clear, retry: box.retry };
+  return { query, open, state, kind, view, kinds, cols, columns, order, pageSize: PAGE_SIZE, input, key, show, go, clear, retry: box.retry, select: box.select };
 }
 export type Search = ReturnType<typeof useSearch>;

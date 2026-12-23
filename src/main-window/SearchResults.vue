@@ -2,34 +2,40 @@
 /** The results fill the window under the bar (plans/search-look-1223.md). Draws what useSearch holds. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { eventTimeText, missingText, nameParts, totalText, variantsText, viewOf, type SearchKind, type SearchResult } from '../../shared/search/searchCore';
-import { columnCount, hasMore, pageCount, TILE_KINDS } from './searchLayout';
+import { columnCount, hasMore, pageCount, shortTime, TILE_KINDS } from './searchLayout';
 import SearchThumb from './SearchThumb.vue';
 import type { Search } from './useSearch';
 
 const props = defineProps<{ search: Search }>();
 const state = computed(() => props.search.state.value);
 const view = computed(() => viewOf(state.value));
-const kind = computed(() => props.search.kind.value);
+/** The filter that is asked for lights up at once; the rows keep the layout of the answer they came from. */
+const asked = computed(() => props.search.kind.value);
+const kind = computed(() => props.search.view.value.kind);
 const rows = computed(() => (view.value === 'results' || view.value === 'similar' ? props.search.order.value : []));
-const picked = computed(() => rows.value[props.search.picked.value]?.id ?? '');
-const pick = (r: SearchResult) => (props.search.picked.value = rows.value.findIndex((x) => x.id === r.id));
-const open = (r: SearchResult) => props.search.go(r.page);
+const picked = computed(() => rows.value[state.value.selected]?.id ?? '');
+const pick = (r: SearchResult) => props.search.select(rows.value.findIndex((x) => x.id === r.id));
+/** A dimmed row belongs to an older text: it cannot be opened. */
+const open = (r: SearchResult) => !loading.value && props.search.go(r.page);
+/** A click on a filter or a row leaves the keyboard in the search field. */
+const keepFocus = (e: MouseEvent) => (e.target as Element).closest('button') && e.preventDefault();
 /** The first search has nothing to dim: grey rows, but only if it takes a moment. */
 const loading = computed(() => state.value.phase === 'loading');
 const stale = computed(() => loading.value && view.value !== 'searching');
-const kinds = computed(() => (view.value === 'offline' || view.value === 'error' || view.value === 'nothing' ? [] : props.search.kinds.value));
+const kinds = computed(() => props.search.kinds.value);
 const all = computed(() => ({ total: kinds.value.reduce((n, k) => n + k.total, 0), more: kinds.value.some((k) => k.more) }));
 const missing = computed(() => (state.value.phase === 'ready' ? missingText(state.value.answer?.missing ?? []) : ''));
 const tiles = computed(() => !!kind.value && TILE_KINDS.includes(kind.value));
-const pages = computed(() => pageCount(state.value.answer?.kinds.find((k) => k.kind === kind.value), props.search.page.value, rows.value.length, props.search.pageSize));
+const pages = computed(() => pageCount(state.value.answer?.kinds.find((k) => k.kind === kind.value), props.search.view.value.page, rows.value.length, props.search.pageSize));
 const pageList = computed(() => {
-  const at = props.search.page.value, last = pages.value;
+  const at = props.search.view.value.page, last = pages.value;
   const from = Math.max(1, Math.min(at - 2, last - 4));
   return Array.from({ length: Math.min(5, last) }, (_, i) => from + i);
 });
 /** The answer's own word for a kind. */
 const labelOf = (k: SearchKind) => state.value.answer?.kinds.find((x) => x.kind === k)?.label ?? '';
-const side = (r: SearchResult) => (r.at ? eventTimeText(r.at) : variantsText(r));
+const side = (r: SearchResult) => (r.at ? shortTime(r.at) : variantsText(r));
+const when = (r: SearchResult) => (r.at ? eventTimeText(r.at) : undefined);
 
 const root = ref<HTMLElement | null>(null);
 let ro: ResizeObserver | undefined;
@@ -39,12 +45,12 @@ onMounted(() => {
 });
 onBeforeUnmount(() => ro?.disconnect());
 const inView = (selector: string) => void nextTick(() => root.value?.querySelector(selector)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
-watch(() => props.search.picked.value, () => inView('.sel'));
-watch(kind, () => inView('.chips .on'));
+watch(() => state.value.selected, () => inView('.sel'));
+watch(asked, () => inView('.chips .on'));
 </script>
 
 <template>
-  <div class="sr" :aria-busy="loading">
+  <div class="sr" :aria-busy="loading" @mousedown="keepFocus">
     <!-- A ship's picture is its plain top view; this draws it as the website's purple line drawing (ShipHologram.vue). -->
     <svg class="defs" aria-hidden="true">
       <filter id="search-holo" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
@@ -63,8 +69,8 @@ watch(kind, () => inView('.chips .on'));
     <div v-if="loading" class="line" />
     <div ref="root" class="body" aria-live="polite">
       <div v-if="kinds.length" class="chips" role="tablist" aria-label="Result type">
-        <button type="button" role="tab" :aria-selected="!kind" :class="{ on: !kind }" @click="search.show(null)">All<span>{{ totalText(all) }}</span></button>
-        <button v-for="k in kinds" :key="k.kind" type="button" role="tab" :aria-selected="kind === k.kind" :class="{ on: kind === k.kind }" @click="search.show(k.kind)">{{ k.label }}<span>{{ totalText(k) }}</span></button>
+        <button type="button" role="tab" :aria-selected="!asked" :class="{ on: !asked }" @click="search.show(null)">All<span>{{ totalText(all) }}</span></button>
+        <button v-for="k in kinds" :key="k.kind" type="button" role="tab" :aria-selected="asked === k.kind" :class="{ on: asked === k.kind }" @click="search.show(k.kind)">{{ k.label }}<span>{{ totalText(k) }}</span></button>
       </div>
 
       <div v-if="view === 'offline'" class="note mid"><b>You are offline</b><p>Search works again when you are connected.</p></div>
@@ -97,7 +103,7 @@ watch(kind, () => inView('.chips .on'));
                   <button v-for="r in block.group.results" :key="r.id" type="button" class="r" :class="{ sel: r.id === picked }" :data-path="r.page" :title="r.name" @mousemove="pick(r)" @click="open(r)">
                     <SearchThumb :result="r" />
                     <span class="t"><b><template v-for="(part, i) in nameParts(r.name, r.mark)" :key="i"><mark v-if="part.on">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></b><small>{{ r.fact }}</small></span>
-                    <em v-if="side(r)">{{ side(r) }}</em>
+                    <em v-if="side(r)" :title="when(r)">{{ side(r) }}</em>
                   </button>
                 </section>
               </template>
@@ -115,13 +121,13 @@ watch(kind, () => inView('.chips .on'));
                 <b><template v-for="(part, i) in nameParts(r.name, r.mark)" :key="i"><mark v-if="part.on">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></b>
                 <small v-if="!tiles">{{ r.fact }}</small>
               </span>
-              <em v-if="!tiles && side(r)">{{ side(r) }}</em>
+              <em v-if="!tiles && side(r)" :title="when(r)">{{ side(r) }}</em>
             </button>
           </div>
           <nav v-if="pages > 1" class="pg" aria-label="Pages">
-            <button type="button" :disabled="search.page.value <= 1" aria-label="Previous page" @click="search.show(kind, search.page.value - 1)">‹</button>
-            <button v-for="n in pageList" :key="n" type="button" :class="{ on: n === search.page.value }" @click="search.show(kind, n)">{{ n }}</button>
-            <button type="button" :disabled="search.page.value >= pages" aria-label="Next page" @click="search.show(kind, search.page.value + 1)">›</button>
+            <button type="button" :disabled="search.view.value.page <= 1" aria-label="Previous page" @click="search.show(kind, search.view.value.page - 1)">‹</button>
+            <button v-for="n in pageList" :key="n" type="button" :class="{ on: n === search.view.value.page }" @click="search.show(kind, n)">{{ n }}</button>
+            <button type="button" :disabled="search.view.value.page >= pages" aria-label="Next page" @click="search.show(kind, search.view.value.page + 1)">›</button>
           </nav>
         </template>
       </template>
@@ -139,7 +145,7 @@ watch(kind, () => inView('.chips .on'));
 button { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; text-align: left; }
 button:focus-visible { outline: 2px solid var(--hi); outline-offset: -2px; }
 mark { background: none; color: var(--hi); }
-.stale { opacity: 0.45; }
+.stale { opacity: 0.45; pointer-events: none; }
 
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 11px; border: 1px solid var(--l); background: #131317; color: #d6d6de; font-weight: 600; font-size: 12.5px; white-space: nowrap; }
@@ -185,13 +191,19 @@ header button { padding: 3px 8px; color: #fff; background: rgba(132, 132, 252, 0
   background: linear-gradient(rgba(132, 132, 252, 0.055) 1px, transparent 1px) 0 0 / 24px 24px, linear-gradient(90deg, rgba(132, 132, 252, 0.055) 1px, transparent 1px) 0 0 / 24px 24px, radial-gradient(ellipse at 50% 42%, rgba(99, 99, 247, 0.26), transparent 68%), #0d0d12;
   clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
 .best { flex: none; height: 252px; width: 100%; }
+/* The edge is cut off at two corners with the box: the slanted line is drawn there. */
+.panel, .best, .tile { position: relative; }
+.panel::before, .panel::after, .best::before, .best::after, .tile::before, .tile::after { content: ''; position: absolute; z-index: 3; width: 15px; height: 1px; background: rgba(132, 132, 252, 0.5); transform: rotate(-45deg); pointer-events: none; }
+.panel::before, .best::before, .tile::before { left: -3px; top: 3.5px; }
+.panel::after, .best::after, .tile::after { right: -3px; bottom: 3.5px; }
+.best.sel::before, .best.sel::after, .tile.sel::before, .tile.sel::after { height: 2px; background: var(--a); }
 .best.sel, .tile.sel { border-color: var(--a); box-shadow: inset 0 0 0 1px var(--a); }
 .best q { position: absolute; z-index: 1; top: 0; right: 0; quotes: none; padding: 7px 12px 6px 20px; background: var(--a); color: #0b0b0e; font-weight: 800; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%); }
 .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 70px 10px 14px; background: rgba(19, 19, 23, 0.88); border-top: 1px solid var(--l); }
 .cap small { display: block; font-size: 12.5px; color: #a9a9b6; line-height: 17px; }
 .cap b { display: block; font-size: 20px; line-height: 25px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cap mark { color: var(--hi); }
-kbd { position: absolute; right: 14px; bottom: 16px; font: 700 10px/1.35 inherit; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 7px; border: 1px solid rgba(132, 132, 252, 0.55); color: #c7c7ff; background: rgba(132, 132, 252, 0.1); border-radius: 2px; }
+kbd { position: absolute; right: 14px; bottom: 16px; font: 700 10px/1.35 Inter, 'Segoe UI', system-ui, sans-serif; letter-spacing: 0.08em; text-transform: uppercase; padding: 3px 7px; border: 1px solid rgba(132, 132, 252, 0.55); color: #c7c7ff; background: rgba(132, 132, 252, 0.1); border-radius: 2px; }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 8px; }
 .tile { height: 186px; min-width: 0; }

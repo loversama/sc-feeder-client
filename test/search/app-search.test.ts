@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { safeSitePath, sectionOfUrl } from '../../shared/main-view';
 import { siteSearch } from '../../electron/modules/search-request';
 import { useSearch } from '../../src/main-window/useSearch';
-import { columnCount, hasMore, layout, pageCount, step, walkOrder } from '../../src/main-window/searchLayout';
+import { columnCount, hasMore, layout, pageCount, shortTime, walkOrder } from '../../src/main-window/searchLayout';
 import { readAnswer } from '../../shared/search/searchCore';
 
 const examples: Record<string, any> = JSON.parse(readFileSync('test/search/examples.json', 'utf8'));
@@ -78,68 +78,105 @@ test('the best match stands first, panels fill the shortest column, arrows walk 
 
 test('columns, the picked row and pages', () => {
   assert.deepEqual([420, 619, 620, 959, 960, 1600].map(columnCount), [1, 1, 2, 2, 3, 3]);
-  assert.deepEqual([step(0, 1, 3), step(2, 1, 3), step(0, -1, 3), step(0, 1, 0)], [1, 0, 2, 0]);
   assert.equal(pageCount({ total: 22, more: false }, 1, 22, 24), 1);
   assert.equal(pageCount({ total: 25, more: false }, 1, 24, 24), 2);
   assert.equal(pageCount({ total: 50, more: true }, 3, 24, 24), 4, 'more than the total says: a full page has a next one');
   assert.equal(pageCount(undefined, 1, 0, 24), 1);
 });
 
-test('Enter waits for the answer to what is typed; a filter asks for one kind; typing again drops it', async (t) => {
+const named = (start: string) => examples[Object.keys(examples).find((k) => k.startsWith(start))!];
+/** The real useSearch against a server that answers when the test says so. */
+function rig(t: any) {
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  const asked: unknown[][] = [], opened: string[] = [];
-  const pending: Array<(v: unknown) => void> = [];
+  const asked: unknown[][] = [], opened: string[] = [], pending: Array<(v: unknown) => void> = [];
   (globalThis as any).window = { logMonitorApi: { invoke: (_c: string, ...args: unknown[]) => (asked.push(args), new Promise((r) => pending.push(r))) } };
   Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
   const s = useSearch((p) => opened.push(p));
-  const key = (k: string) => s.key({ key: k, preventDefault() {} } as KeyboardEvent);
-  const answer = async () => { t.mock.timers.tick(300); pending.shift()!({ success: true, data: all() }); await new Promise((r) => setImmediate(r)); };
-  const type = (q: string) => { s.query.value = q; s.input(); };
+  const settle = () => new Promise((r) => setImmediate(r));
+  return {
+    s, asked, opened, settle,
+    type: (q: string) => { s.query.value = q; s.input(); },
+    key: (k: string) => s.key({ key: k, preventDefault() {} } as KeyboardEvent),
+    wait: (ms: number) => t.mock.timers.tick(ms),
+    answer: async (data: unknown = all()) => { t.mock.timers.tick(300); pending.shift()!({ success: true, data }); await settle(); },
+    fail: async () => { t.mock.timers.tick(300); pending.shift()!({ success: false }); await settle(); },
+  };
+}
 
-  type('hurs');
-  await answer();
-  assert.equal(s.picked.value, 0, 'the first row is picked at once');
-  key('ArrowDown');
-  assert.equal(s.picked.value, 1);
-  s.show('armour', 2);
-  await answer();
-  assert.deepEqual(asked.at(-1), ['hurs', { kind: 'armour', page: 2 }]);
-  assert.equal(s.kinds.value.length, all().kinds.length, 'the filter row keeps its numbers');
-  type('hurston');
-  assert.equal(s.kind.value, null);
-  key('Enter');
-  assert.deepEqual(opened, [], 'not a row of the older text');
-  await answer();
-  assert.deepEqual(asked.at(-1), ['hurston', undefined]);
-  assert.deepEqual(opened, ['/location/example-hurston']);
-  assert.equal(s.query.value, '');
-
-  type('hurston');
-  key('Enter');
-  type('hurston x');
-  await answer();
-  assert.equal(opened.length, 1, 'typing on takes the Enter back');
-  key('Escape');
-  assert.equal(s.open.value, false);
+test('rows of an older text can be neither picked nor opened', async (t) => {
+  const r = rig(t);
+  r.type('hurs');
+  await r.answer();
+  assert.equal(r.s.state.value.selected, 0, 'the first row is picked at once');
+  r.type('p4');
+  r.key('ArrowDown');
+  r.s.select(2);
+  assert.equal(r.s.state.value.selected, -1);
 });
 
-test('Enter right after a new text opens its row, never one of the older search', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const opened: string[] = [], pending: Array<(v: unknown) => void> = [];
-  (globalThis as any).window = { logMonitorApi: { invoke: () => new Promise((r) => pending.push(r)) } };
-  Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
-  const s = useSearch((p) => opened.push(p));
-  const named = (start: string) => examples[Object.keys(examples).find((k) => k.startsWith(start))!];
-  const type = (q: string) => { s.query.value = q; s.input(); };
-  const answer = async (data: unknown) => { t.mock.timers.tick(300); pending.shift()!({ success: true, data }); await new Promise((r) => setImmediate(r)); };
-  type('gladius');
-  await answer({ ...named('typo'), similar: false });
-  type('p4');
-  s.key({ key: 'Enter' } as KeyboardEvent);
-  assert.deepEqual(opened, []);
-  await answer(named('suggest'));
-  assert.equal(opened.length, 1);
-  assert.match(opened[0], /behr_rifle/);
+test('similar names: Enter opens nothing until a row is picked', async (t) => {
+  const r = rig(t);
+  r.type('gladuis');
+  r.key('Enter');
+  await r.answer(named('typo'));
+  assert.equal(r.s.state.value.selected, -1);
+  r.key('Enter');
+  await r.settle();
+  assert.deepEqual(r.opened, []);
+  r.key('ArrowDown');
+  r.key('Enter');
+  await r.settle();
+  assert.equal(r.opened.length, 1);
+});
+
+test('Enter before the answer waits at most one second, and never opens an older row', async (t) => {
+  const r = rig(t);
+  r.type('gladius');
+  await r.answer({ ...named('typo'), similar: false });
+  r.type('p4');
+  r.key('Enter');
+  assert.deepEqual(r.opened, []);
+  await r.answer(named('suggest'));
+  assert.equal(r.opened.length, 1);
+  assert.match(r.opened[0], /behr_rifle/);
+
+  r.type('hurston');
+  r.key('Enter');
+  r.wait(1100);
+  await r.answer();
+  assert.equal(r.opened.length, 1, 'too late: the rows only appear');
+
+  r.type('gladius');
+  r.key('Enter');
+  r.type('gladius v');
+  await r.answer();
+  assert.equal(r.opened.length, 1, 'typing on takes the Enter back');
+});
+
+test('a filter keeps the old layout until its answer is there, and the filter row outlives an error', async (t) => {
+  const r = rig(t);
+  r.type('hurs');
+  await r.answer();
+  r.s.show('armour', 2);
+  assert.equal(r.s.view.value.kind, null, 'mixed rows are not drawn as armour');
+  await r.answer();
+  assert.deepEqual(r.asked.at(-1), ['hurs', { kind: 'armour', page: 2 }]);
+  assert.deepEqual(r.s.view.value, { kind: 'armour', page: 2 });
+  r.s.show(null);
+  assert.equal(r.s.view.value.kind, 'armour');
+  await r.fail();
+  assert.equal(r.s.kinds.value.length, all().kinds.length);
+  r.type('hurston');
+  assert.equal(r.s.kind.value, null);
+  r.key('Escape');
+  assert.equal(r.s.open.value, false);
+});
+
+test('event times are short', () => {
+  const now = new Date('2026-12-23T12:00:00');
+  const at = (s: string) => shortTime(new Date(s).toISOString(), now);
+  assert.deepEqual(['2026-12-23T11:59:40', '2026-12-23T11:48:00', '2026-12-23T08:30:00', '2026-12-22T11:00:00', '2025-12-01T10:00:00'].map(at), ['just now', '12 min ago', '3 h ago', '22 Dec', '1 Dec 2025']);
+  assert.equal(shortTime('nonsense'), '');
 });
 
 test('a group shows 6 beside the large card and says when there is more', () => {
