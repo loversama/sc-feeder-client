@@ -41,7 +41,7 @@ const place = (i: LayoutItem) => ({ gridColumn: `${i.x + 1} / span ${i.w}`, grid
 
 <template>
   <div ref="host" class="wg-host">
-    <div class="wg" :style="style">
+    <div class="wg" :style="style" :data-fitted="fitted ? '' : undefined">
       <div v-for="i in items" :key="i.id" class="wg-i" :style="place(i)"><component :is="WIDGETS[i.id]" /></div>
     </div>
   </div>

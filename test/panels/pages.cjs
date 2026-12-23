@@ -23,7 +23,7 @@ const LOOK = `new Promise((done) => requestAnimationFrame(() => requestAnimation
   const grid = host.firstElementChild;
   const box = host.getBoundingClientRect();
   const over = Math.max(0, ...[...grid.children].map((c) => c.getBoundingClientRect().bottom - box.bottom));
-  done({ over, sliver, scroll: host.scrollHeight - host.clientHeight, rows: getComputedStyle(grid).gridTemplateRows.split(' ').length });
+  done({ over, sliver, scroll: host.scrollHeight - host.clientHeight, fitted: 'fitted' in grid.dataset, rows: getComputedStyle(grid).gridTemplateRows.split(' ').length });
 }, 30))))`;
 
 app.on('window-all-closed', () => undefined);
@@ -43,7 +43,8 @@ app.whenReady().then(async () => {
         if (!m) continue; // the standby panel: no grid
         grids++;
         // really too small: short by more than the pixel a row that the rows give up
-        const tooSmall = m.over > m.rows - 1;
+        // a page fitted in pixels is never too small
+        const tooSmall = !m.fitted && m.over > m.rows - 1;
         if (m.sliver > 0 || (!tooSmall && (m.over > 0.01 || m.scroll > 0))) bad.push({ size: `${w}x${h}`, ...m });
       }
       console.log(`${bad.length ? 'not ok' : 'ok'} - ${query.scene} ${view}: ${grids} sizes${bad.length ? ` ${JSON.stringify(bad.slice(0, 5))} (${bad.length} in all)` : ''}`);
