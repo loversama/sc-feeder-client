@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /**
  * Ship systems (DESIGN-0332 section 4): the ten warning lights, always in the same places; with room below them the
- * power of each system. Gear, lights and doors are always there; where the list has no room, all power is one cell. Without power readings it is the Warning lights.
+ * power of each system. Lights and doors are always there (gear stands in Flight); where the list has no room, all power is one cell. Without power readings it is the Warning lights.
  * The header names the worst lit lamp and counts the others.
  */
 import { computed } from 'vue';
@@ -75,14 +75,14 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 .lamp.blink { animation: tl-blink 1s steps(2, start) 8; }
 @keyframes tl-blink { 50% { opacity: 0.7; } }
 
-/* the quiet row under the lamps: all power in one cell, then gear, lights and doors */
-.cabin { flex: none; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.9fr); }
+/* the quiet row under the lamps: all power in one cell, then lights and doors with as much room each */
+.cabin { flex: none; grid-template-columns: minmax(0, 0.8fr) repeat(2, minmax(max-content, 1fr)); }
 .cabin > div { padding: 3px 8px; }
 .cabin .tl-k { letter-spacing: 0.08em; }
 .cabin dd { font-size: 12.5px; line-height: 1.25; }
 /* one line each where the cell has the width */
 @container w (min-width: 640px) { .cabin > div { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding-block: 6px; } }
-@container w (max-width: 339px) { .cabin { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cabin .doors { grid-column: 1 / -1; } .cabin > div { padding-inline: 5px; } .sys:not(.alone) .lamps { min-height: 44px; } }
+@container w (max-width: 339px) { .cabin { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cabin .doors { grid-column: 1 / -1; } .cabin > div { padding-inline: 5px; } .sys:not(.alone) .lamps { min-height: 44px; } }
 
 /* item power: the list in one column where it is tall enough, in two where there is width; then the row needs no power cell */
 .items .tl-rows { flex: 1; min-height: 0; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(24px, 1fr); overflow: auto; }
@@ -91,14 +91,12 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
   .sys:not(.alone) .lamps { flex: none; height: 84px; }
   .items { display: flex; }
   .items .tl-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .cabin { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.9fr); }
   .cabin .sum { display: none; }
 }
 @container w (min-height: 360px) {
   .sys:not(.alone) .lamps { flex: none; height: 84px; }
   .items { display: flex; }
   .items .tl-rows { grid-template-columns: minmax(0, 1fr); }
-  .cabin { grid-template-columns: minmax(0, 1fr) minmax(0, 0.9fr) minmax(0, 1.9fr); }
   .cabin .sum { display: none; }
 }
 
@@ -106,7 +104,7 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 
 /* under the list: label and value on one line */
 @container w ((min-width: 420px) and (min-height: 290px)) or ((min-width: 340px) and (min-height: 360px)) {
-  .cabin { grid-template-columns: repeat(2, minmax(max-content, 1fr)) minmax(max-content, 1.7fr); }
+  .cabin { grid-template-columns: repeat(2, minmax(max-content, 1fr)); }
   .cabin > div { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; padding: 7px 6px; }
   .cabin .tl-k { letter-spacing: 0.04em; overflow: visible; }
 }

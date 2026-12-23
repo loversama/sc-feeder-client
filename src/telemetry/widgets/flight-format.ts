@@ -39,7 +39,8 @@ export function quantumState(trip: Trip | null, drive: { spool: number; calibrat
   return { word, hint: text.hint, lit: t.stage !== 'idle' };
 }
 
-export type FlightCell = { key: string; name: string; value: string; unit: string };
+/** `word`: a state said in a word (gear, VTOL), shown like the words of Flight assists. */
+export type FlightCell = { key: string; name: string; value: string; unit: string; word?: boolean };
 const GEAR: Record<string, string> = { deployed: 'Down', retracted: 'Up', deploying: 'Lowering', retracting: 'Raising' };
 const VTOL: Record<string, string> = { deployed: 'On', retracted: 'Off' };
 
@@ -54,6 +55,7 @@ export const speedText = (v: number | null): [string, string] => (v === null ? [
  */
 export function flightCells(s: Ship, o: { split?: boolean } = {}): FlightCell[] {
   const cell = (key: string, name: string, value: string | null, unit = ''): FlightCell => ({ key, name, value: value ?? '—', unit: value === null ? '' : unit });
+  const state = (key: string, name: string, value: string | null): FlightCell => ({ ...cell(key, name, value), ...(value === null ? {} : { word: true }) });
   const height = heightText(s.altitude);
   const climb = s.climb === null ? null : Math.round(s.climb) || 0;
   const heading = s.readouts.find((r) => r.label === 'Heading');
@@ -61,7 +63,23 @@ export function flightCells(s: Ship, o: { split?: boolean } = {}): FlightCell[] 
     ...(o.split ? [] : [cell('alt', 'Altitude', height[1] ? height[0] : null, height[1])]),
     cell('climb', 'Climb', climb === null ? null : fmt(climb), 'm/s'),
     cell('hdg', 'Heading', heading?.value ?? null, heading?.unit),
-    cell('gear', 'Gear', s.gear ? (GEAR[s.gear] ?? s.gear) : null),
-    ...(s.vtol ? [cell('vtol', 'VTOL', VTOL[s.vtol] ?? 'Moving')] : []),
+    state('gear', 'Gear', s.gear ? (GEAR[s.gear] ?? s.gear) : null),
+    ...(s.vtol ? [state('vtol', 'VTOL', VTOL[s.vtol] ?? 'Moving')] : []),
   ];
+}
+
+type Assist = Ship['ifcs'][number];
+export type AssistRow = Assist & { title: string };
+const ASSIST = { proximity: 'Proximity Assist', landing: 'Proximity Assist Landing' };
+/**
+ * The rows of Flight assists. "Proximity Assist Landing" is no row of its own (it reads like the landing gear): its
+ * state is in the hover text of Proximity. A ship that reports it without Proximity keeps the row.
+ */
+export function assistRows(ifcs: Assist[]): AssistRow[] {
+  const landing = ifcs.some((a) => a.label === ASSIST.proximity) ? ifcs.find((a) => a.label === ASSIST.landing) : undefined;
+  return ifcs.filter((a) => a !== landing).map((a) => ({
+    ...a,
+    title: landing && a.label === ASSIST.proximity ? `${a.label}: ${a.state}. Landing: ${landing.state}`
+      : a.state === 'armed' ? `${a.label}: enabled, not acting right now` : a.label,
+  }));
 }
