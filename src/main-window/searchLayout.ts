@@ -34,6 +34,9 @@ export const hasMore = (group: ResultGroup, cols: Block[][]): boolean =>
 /** Column by column, top to bottom. */
 export const walkOrder = (cols: Block[][]): SearchResult[] => cols.flat().flatMap((b) => (b.best ? [b.best] : b.group.results));
 
+/** Up/Down in the results: round and round, first to last and back. From nothing picked: the first, or the last. */
+export const step = (at: number, by: 1 | -1, count: number): number => (!count ? -1 : at < 0 ? (by > 0 ? 0 : count - 1) : (at + by + count) % count);
+
 /** Pages of one kind; `more` = there are more than the total says, so a full page has a next one. */
 export function pageCount(kind: { total: number; more: boolean } | undefined, page: number, shown: number, size: number): number {
   if (!kind) return 1;

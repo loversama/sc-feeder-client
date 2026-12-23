@@ -4,7 +4,7 @@
  */
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { createSearch, emptyState, PAGE_SIZE, type SearchKind, type SearchKindTotal, type SearchState } from '../../shared/search/searchCore';
-import { layout, walkOrder } from './searchLayout';
+import { layout, step, walkOrder } from './searchLayout';
 
 export function useSearch(openPath: (p: string) => void) {
   const query = ref('');
@@ -18,6 +18,8 @@ export function useSearch(openPath: (p: string) => void) {
   const columns = ref(3);
   /** The filter row keeps its numbers while one kind is shown, and after an error. */
   const kinds = shallowRef<SearchKindTotal[]>([]);
+  /** The text those numbers are for. */
+  let kindsFor = '';
 
   const box = createSearch({
     fetch: async (q) => {
@@ -31,8 +33,10 @@ export function useSearch(openPath: (p: string) => void) {
     onChange: (s) => {
       if (s.phase === 'ready' && s.answer !== state.value.answer) {
         view.value = { kind: kind.value, page: page.value };
-        if (!kind.value) kinds.value = s.answer!.kinds;
+        if (!kind.value) [kinds.value, kindsFor] = [s.answer!.kinds, s.q];
       }
+      // No answer for another text: the filters of the one before do not stand over it.
+      if ((s.phase === 'error' || s.phase === 'offline') && s.q !== kindsFor) kinds.value = [];
       state.value = s;
     },
     timeoutMs: 6000,
@@ -75,7 +79,7 @@ export function useSearch(openPath: (p: string) => void) {
     if (!open.value) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      box.move(e.key === 'ArrowDown' ? 1 : -1, order.value.length);
+      box.select(step(state.value.selected, e.key === 'ArrowDown' ? 1 : -1, order.value.length));
     } else if (e.key === 'Enter') {
       // null: nothing picked, the results stay as they are. undefined: typing went on.
       void box.enter().then((row) => row && go(row.page));

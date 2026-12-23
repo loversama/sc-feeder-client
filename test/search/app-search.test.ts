@@ -4,8 +4,8 @@ import { readFileSync } from 'node:fs';
 import { safeSitePath, sectionOfUrl } from '../../shared/main-view';
 import { siteSearch } from '../../electron/modules/search-request';
 import { useSearch } from '../../src/main-window/useSearch';
-import { columnCount, hasMore, layout, pageCount, shortTime, walkOrder } from '../../src/main-window/searchLayout';
-import { readAnswer } from '../../shared/search/searchCore';
+import { columnCount, hasMore, layout, pageCount, shortTime, step, walkOrder } from '../../src/main-window/searchLayout';
+import { readAnswer, viewOf } from '../../shared/search/searchCore';
 
 const examples: Record<string, any> = JSON.parse(readFileSync('test/search/examples.json', 'utf8'));
 const reply = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
@@ -170,6 +170,33 @@ test('a filter keeps the old layout until its answer is there, and the filter ro
   assert.equal(r.s.kind.value, null);
   r.key('Escape');
   assert.equal(r.s.open.value, false);
+});
+
+test('arrows go round; from nothing picked they take the first or the last', async (t) => {
+  assert.deepEqual([step(0, -1, 3), step(2, 1, 3), step(-1, 1, 3), step(-1, -1, 3), step(0, 1, 0)], [2, 0, 0, 2, -1]);
+  const r = rig(t);
+  r.type('gladuis');
+  await r.answer(named('typo'));
+  r.key('ArrowUp');
+  assert.equal(r.s.state.value.selected, r.s.order.value.length - 1);
+  r.key('ArrowDown');
+  assert.equal(r.s.state.value.selected, 0);
+});
+
+test('a server just started (503): "did not answer", never "nothing found", and Try again asks again', async (t) => {
+  const reply = await siteSearch((async () => new Response('Search is not ready yet', { status: 503 })) as typeof fetch, () => 'https://api.test')('hurston');
+  assert.deepEqual(reply, { success: false, status: 503 });
+  const r = rig(t);
+  r.type('hurston');
+  await r.answer();
+  r.type('p4');
+  await r.fail();
+  assert.equal(viewOf(r.s.state.value), 'error');
+  assert.deepEqual(r.s.kinds.value, [], 'no filters of the text before');
+  r.s.retry();
+  await r.answer(named('suggest'));
+  assert.equal(r.asked.length, 3);
+  assert.equal(viewOf(r.s.state.value), 'results');
 });
 
 test('event times are short', () => {
