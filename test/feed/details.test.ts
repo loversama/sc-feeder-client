@@ -61,9 +61,13 @@ test('names with a page are links, the rest stay words', () => {
 });
 
 test('a contract links its mission, a blueprint reward has its own section', () => {
-  const done = eventDetails(event({ eventType: 'mission_complete', missionName: 'Made Up Run', contractDefinitionId: 'abc-123' }), opts);
+  // the website has all of them
+  const found = { ...opts, page: (kind: string, id: string) => `/${kind}/${id}` };
+  // without an answer a mission is words only
+  assert.equal(eventDetails(event({ eventType: 'mission_complete', missionName: 'Made Up Run', contractDefinitionId: 'abc-123' }), opts).sections[0].facts.find((f) => f.label === 'Mission'), undefined);
+  const done = eventDetails(event({ eventType: 'mission_complete', missionName: 'Made Up Run', contractDefinitionId: 'abc-123' }), found);
   assert.equal(done.sections[0].facts.find((f) => f.label === 'Mission')?.to, '/mission/abc-123');
-  const won = eventDetails(event({ eventType: 'reward_earned', eventData: { kind: 'blueprint', reward: 'Made Up Rifle', blueprintKey: 'bp.rifle', likelyFrom: { inferred: true, title: 'Made Up Run', id: 'abc-123' } } }), opts);
+  const won = eventDetails(event({ eventType: 'reward_earned', eventData: { kind: 'blueprint', reward: 'Made Up Rifle', blueprintKey: 'bp.rifle', likelyFrom: { inferred: true, title: 'Made Up Run', id: 'abc-123' } } }), found);
   assert.equal(won.sections[0].title, 'Reward');
   assert.deepEqual(won.sections[0].facts.map((f) => [f.label, f.to]), [['Blueprint', '/blueprint/bp.rifle'], ['Likely from', '/mission/abc-123']]);
   const guess = eventDetails(event({ eventType: 'reward_earned', eventData: { kind: 'blueprint', reward: 'Made Up Rifle', likelyFrom: { title: 'Not inferred' } } }), opts);

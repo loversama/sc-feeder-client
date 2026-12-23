@@ -5,8 +5,10 @@
  */
 import { computed } from 'vue';
 import { useLivePeople } from '../composables/useLivePeople';
+import WikiName from './feed/WikiName.vue';
 
-const props = defineProps<{ id: string }>();
+/** `page`: their page on the website, when they are not live. */
+const props = defineProps<{ id: string; page?: string }>();
 const { find } = useLivePeople();
 const person = computed(() => find(props.id));
 const open = () => person.value && window.voidlogTelemetry?.open({ ...person.value });
@@ -14,7 +16,7 @@ const open = () => person.value && window.voidlogTelemetry?.open({ ...person.val
 
 <template>
   <button v-if="person" type="button" class="tn" :title="`${person.username} is live${person.ship ? ` in a ${person.ship}` : ''}: open their telemetry`" @click.stop="open" @mousedown.stop><slot /><i aria-hidden="true" /></button>
-  <template v-else><slot /></template>
+  <WikiName v-else :page="page"><slot /></WikiName>
 </template>
 
 <style scoped>

@@ -27,6 +27,7 @@ const REQUIRED_APP_FILES = [
   'dist/web-content.html',
   'dist/telemetry.html',
   'dist/map-window.html',
+  'dist/wiki-window.html',
   'dist/overlay.html',
   'dist/party-overlay.html',
   'dist/bodycam-live.html',
