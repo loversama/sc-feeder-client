@@ -2,7 +2,8 @@
 /**
  * Your body while on foot: health, oxygen, water and food as four rings that never move, heart rate with its trace
  * and the body temperature under them. One that runs low takes its colour where it stands. In a low box the rings are
- * four lines with bars, and the heart and the temperature share one line: nothing here ever scrolls.
+ * four lines with bars. Wherever it is low, the heart, its trace and the temperature share one row: the trace is
+ * never left out, and nothing here ever scrolls.
  */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
@@ -71,23 +72,25 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 .pulse.bad { --c: var(--tl-bad); --hi: var(--tl-bad); }
 .line { height: clamp(30px, 24cqh, 90px); color: var(--c); }
 .temp { display: flex; flex-direction: column; gap: 4px; }
-/* a small window: a smaller number, then no trace */
-@container w (max-height: 220px) { .pulse { --vm-font: 20px; } .fv { gap: 6px; } }
-/* little height: the trace runs beside the number; it is never left out */
+/* little height: a smaller number, and the trace runs beside it */
 @container w (max-height: 220px) {
-  .pulse { flex-direction: row; align-items: center; gap: 10px; }
+  .pulse { --vm-font: 20px; flex-direction: row; align-items: center; gap: 10px; }
   .pulse :deep(.vm) { flex: none; }
-  .line { flex: 1; min-width: 0; height: 28px; }
+  .fv { gap: 6px; }
+  .line { flex: 1; min-width: 60px; height: 28px; }
+  .under { grid-template-columns: minmax(0, 1fr) auto; }
 }
-@container w (max-width: 340px) { .fv.low .temp { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; } }
 /* the low form */
 .fv.low { gap: 4px; }
 .low .under > div { padding-block: 3px; }
 .low .rings :deep(.vm-row) { gap: 1px 8px; }
 .low .rings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; --vm-size: 16px; }
 .low .under { grid-template-columns: minmax(0, 1fr) auto; }
-.low .temp { gap: 8px; white-space: nowrap; }
-.low .temp { flex-direction: row; align-items: center; justify-content: space-between; }
+.low .temp { justify-content: center; gap: 0; white-space: nowrap; }
+/* room for it all on one line */
+@container w (min-width: 440px) { .low .temp { flex-direction: row; align-items: center; gap: 8px; } }
+/* too narrow for the trace beside the word: the icon alone says which number it is */
+@container w (max-width: 280px) { .pulse :deep(.w) { display: none; } }
 /* narrow: the temperature takes what its words need */
 @container w (max-width: 340px) { .under { grid-template-columns: minmax(0, 1fr) auto; } }
 @container w (max-width: 300px) { .rings :deep(.w) { letter-spacing: 0; } }

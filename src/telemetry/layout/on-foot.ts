@@ -218,7 +218,7 @@ export function footFit(room: FootRoom, known: FootKnown): Fitted {
   const you = ['footvitals'];
   const side: string[] = [];
   // a panel with nothing in it is there only on the complete page
-  const has = (id: string) => (id === 'timeline' ? true : id === 'foottrends' ? known.trends : !!known[id as keyof FootKnown]) && !(id === 'contract' && known.contractEmpty && height < 640);
+  const has = (id: string) => (id === 'timeline' ? true : id === 'foottrends' ? known.trends : !!known[id as keyof FootKnown]) && !(id === 'contract' && known.contractEmpty && height < 800);
   // once one does not fit, a less important one does not take its place: a higher window never takes a panel away
   const full = new Set<string[]>();
   const add = (to: string[], id: string) => {
