@@ -26,7 +26,7 @@ const CASES = [
   ['fuel', ['160x100', '220x150', '320x170', '330x200', '404x130', '620x400', '684x100'], ['.rows .tl-v']],
   // four rings from about 200 high, lines under that; the strip only from 1200 wide, bars never dropped
   ['vitals', ['396x132', '404x130', '490x125', '494x130', '988x118', '1840x100'], ['.vw .line b', '.health .line .bar', '.food .line .bar', '.temp b']],
-  ['vitals', ['330x200', '488x274', '916x211', '916x237'], ['.vw .ring b', '.heart .line b', '.temp b']],
+  ['vitals', ['330x200', '488x274', '916x211', '916x237'], ['.vw .scope-box b', '.heart .line b', '.temp b']],
   ['ship', ['320x420', '404x270', '494x400', '688x534'], ['.total .tl-v']],
 ];
 
@@ -97,6 +97,83 @@ app.whenReady().then(async () => {
     const stacked = Math.min(m.w, m.h - 240);
     const best = low || (m.w >= 416 && stacked < 1.1 * beside) ? beside : Math.max(beside, stacked);
     check(m.ring >= 0.92 * best && Math.max(m.tall, m.wide) >= 0.85 && !m.out, `ship at ${size}: ring ${Math.round(m.ring)} of ${Math.round(best)} possible, fills ${Math.round(m.tall * 100)} % of the height, ${Math.round(m.wide * 100)} % of the width`, m);
+    win.destroy();
+  }
+  // A jump far out: the number gives way, its unit stays whole.
+  for (const size of FLIGHT_SIZES.concat(['688x208', '900x560'])) {
+    const [width, height] = size.split('x').map(Number);
+    const win = new BrowserWindow({ show: false, width: width + 16, height: height + 16, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
+    await win.loadFile(PAGE, { query: { scene: 'sheet-far', panel: 'flight', tile: size } });
+    for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('[data-cell=far] .tl-v')`)); i++) await sleep(50);
+    await sleep(500);
+    const { cut, text } = await win.webContents.executeJavaScript(`(() => {
+      const of = (c) => document.querySelector('[data-cell=' + c + '] .tl-v');
+      const cut = ['far', 'eta'].filter((c) => { const r = document.createRange(); r.selectNodeContents(of(c)); return r.getBoundingClientRect().right > of(c).closest('.hero').getBoundingClientRect().right + 0.5; });
+      return { cut, text: of('far').textContent + ' / ' + of('eta').textContent };
+    })()`);
+    check(!cut.length && /999,999km/.test(text) && /:\d\d:\d\d/.test(text), `flight jump at ${size}: 999,999 km and an arrival in hours whole`, { cut, text });
+    win.destroy();
+  }
+  // Whole pages in small windows (the app's own bar takes 56 px of a 1078x645 window).
+  const page = async (size, query, ready) => {
+    const [width, height] = size.split('x').map(Number);
+    // the test display is small: the window stays inside it and the page is zoomed out to the size asked
+    const zoom = Math.min(1, 1000 / width, 700 / height);
+    const win = new BrowserWindow({ show: false, width: Math.round(width * zoom), height: Math.round(height * zoom), useContentSize: true, webPreferences: { backgroundThrottling: false } });
+    await win.loadFile(PAGE, { query });
+    win.webContents.setZoomFactor(zoom);
+    for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector(${JSON.stringify(ready)})`)); i++) await sleep(50);
+    await sleep(1200);
+    const got = await win.webContents.executeJavaScript('[innerWidth, innerHeight]');
+    check(Math.abs(got[0] - width) <= 2 && Math.abs(got[1] - height) <= 2, `a page of ${size} to measure in`, got);
+    // the zoom is remembered for the file: put it back before the next window
+    const destroy = () => (win.webContents.setZoomFactor(1), win.destroy());
+    return { webContents: win.webContents, destroy };
+  };
+  for (const size of ['1078x589', '1078x645']) {
+    const win = await page(size, { scene: 'flight', view: 'crew', aboard: '1', open: '2' }, '.crew .mate');
+    const { names, dial } = await win.webContents.executeJavaScript(`(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const names = [...document.querySelectorAll('.crew .mate')].flatMap((m) => {
+        const b = m.querySelector('.who b'), n = box(b), pic = m.querySelector('.pic'), p = box(pic);
+        const under = getComputedStyle(pic).visibility !== 'hidden' && p.width > 0 && p.right > n.left + 0.5 && p.left < n.right;
+        return under || b.scrollWidth > b.clientWidth + 1 ? [b.textContent.trim() + (under ? ' under its picture' : ' cut')] : [];
+      });
+      const d = box(document.querySelector('.vessel .dial')), body = box(document.querySelector('.vessel .void-panel-b'));
+      return { names, dial: [Math.round(d.top), Math.round(d.bottom), Math.round(body.top), Math.round(body.bottom)] };
+    })()`);
+    check(!names.length, `crew, a mate opened at ${size}: every name whole and clear of its picture`, names);
+    check(dial[0] >= dial[2] && dial[1] <= dial[3], `crew, a mate opened at ${size}: the ship's ring inside its panel`, dial);
+    win.destroy();
+  }
+  for (const size of ['1078x589', '1366x712']) {
+    const win = await page(size, { scene: 'sheet-far', view: 'crew' }, '[data-cell=far] .tl-v');
+    const over = await win.webContents.executeJavaScript(`(() => { const v = document.querySelector('[data-cell=far] .tl-v'), r = document.createRange(); r.selectNodeContents(v);
+      const t = r.getBoundingClientRect(), speed = document.querySelector('[data-cell=speed]').getBoundingClientRect(), hero = v.closest('.hero').getBoundingClientRect();
+      const beside = speed.top < t.bottom && speed.bottom > t.top && speed.left > t.left;
+      return [Math.round(t.right - hero.right), beside ? Math.round(t.right - speed.left) : -1, Math.round(t.right), Math.round(hero.right), Math.round(speed.left), Math.round(speed.top), Math.round(t.bottom)]; })()`);
+    check(over[0] <= 0 && over[1] <= 0, `crew in a jump at ${size}: 999,999 km whole and clear of the speed`, over);
+    win.destroy();
+  }
+  for (const size of ['1930x1080', '1078x1225']) {
+    const win = await page(size, { scene: 'flight', view: 'cams', room: 'org', rich: '1', tap: '.row.vessel button' }, '.open .col.d');
+    const left = await win.webContents.executeJavaScript(`(() => { const d = document.querySelector('.open .col.d'); return Math.round(d.getBoundingClientRect().bottom - d.lastElementChild.getBoundingClientRect().bottom); })()`);
+    check(Math.abs(left) <= 1, `a ship opened on cams at ${size}: the side column is filled to its foot`, left);
+    win.destroy();
+  }
+  // The gear split with frames arriving ten times a second: it must come and go about a second after the gear.
+  for (const start of ['up', 'down']) {
+    const win = new BrowserWindow({ show: false, width: 704, height: 445, useContentSize: true, webPreferences: { backgroundThrottling: false } });
+    await win.loadFile(PAGE, { query: { scene: 'flight', panel: 'flight', tile: '688x429', play: '10', gear: start } });
+    const split = () => win.webContents.executeJavaScript(`!!document.querySelector('[data-cell=ground] .tl-v')`);
+    for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector('.tl-panel')`)); i++) await sleep(50);
+    await sleep(2500);
+    check((await split()) === (start === 'down'), `flight, frames running, gear ${start} from the start: ${start === 'down' ? 'split' : 'one reading'}`);
+    for (const gear of start === 'up' ? ['down', 'up'] : ['up']) {
+      await win.webContents.executeJavaScript(`window.__gear = '${gear}'`);
+      await sleep(2500);
+      check((await split()) === (gear === 'down'), `flight, frames running, then gear ${gear}: ${gear === 'down' ? 'split' : 'one reading'}`);
+    }
     win.destroy();
   }
   for (const [scene, must] of Object.entries(FLIGHT)) {

@@ -66,14 +66,14 @@ async function fit(): Promise<void> {
 }
 const watcher = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => void fit());
 watch(box, (el) => { watcher?.disconnect(); if (el) watcher?.observe(el); });
-watch(() => [ship.value?.className, counts.value.length, shields.value.sides.length], () => void fit(), { flush: 'post' });
+watch([() => ship.value?.className, () => counts.value.length, () => shields.value.sides.length], () => void fit(), { flush: 'post' });
 onBeforeUnmount(() => watcher?.disconnect());
 </script>
 
 <template>
   <TlPanel :title="ship?.name ?? 'Ship'" :class="{ trouble }" :tag="tag" :tone="trouble ? 'bad' : 'acc'">
     <div ref="box" class="sw" :class="{ idle: !ship, nosides: tight > 1 }">
-      <div class="ring">
+      <div class="scope-box">
         <div class="dial">
           <ShipScope :class-name="ship?.className" :name="ship?.name" :type-hint="ship?.typeHint" :hull="ship?.hull ?? null" :shields="ship?.shields ?? null" :faces="ship?.faces" :face-states="states" :heading="ship?.heading ?? null" />
           <SeatMarks v-if="seats.length" class="marks" :seats="seats" :people="aboard" :hot="hovered" @hover="hovered = $event" />
@@ -116,7 +116,7 @@ onBeforeUnmount(() => watcher?.disconnect());
 /* in the narrowest panels the trouble says more than the name of the ship */
 @container p (max-width: 259px) { .trouble :deep(header h3) { display: none; } }
 .sw { height: 100%; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr) auto; gap: 8px; }
-.ring { container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0; }
+.scope-box { container-type: size; display: grid; place-items: center; min-width: 0; min-height: 0; }
 .dial { width: min(100cqw, 100cqh); container: dial / inline-size; position: relative; }
 /* a dial too small for circles you can tell apart */
 @container dial (max-width: 140px) { .marks { display: none; } }

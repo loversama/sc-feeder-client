@@ -334,14 +334,15 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   });
   const hovered = ref<string | null>(null);
 
-  // Who shares your ship, and their cameras: asked only while a panel wants them, on your own page, in a ship.
+  // Who shares your ship, and the cameras: asked only while a panel wants them, in a ship. The crew only on your own
+  // page; the cameras also on somebody else's, whose picture stands in their row.
   const crew = shallowRef<CrewMate[]>([]);
   const camWall = shallowRef<CamWall | null>(null);
   const camLive = shallowRef<CamLive | null>(null);
   const opened = ref<string | null>(null);
-  const wanted = (ask: ((on: boolean) => void) | undefined, clear: () => void) => {
+  const wanted = (ask: ((on: boolean) => void) | undefined, clear: () => void, ownOnly: boolean) => {
     const n = ref(0);
-    watch(() => n.value > 0 && looking.value && own.value && !!ship.value, (on) => {
+    watch(() => n.value > 0 && looking.value && (!ownOnly || own.value) && !!ship.value, (on) => {
       ask?.(on);
       if (!on) clear();
     });
@@ -351,8 +352,8 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
       return () => void (done || ((done = true), n.value--));
     };
   };
-  const watchCrew = wanted(api?.crew && ((on) => api.crew!(on)), () => (crew.value = []));
-  const watchCams = wanted(api?.cams && ((on) => api.cams!(on)), () => (camWall.value = null));
+  const watchCrew = wanted(api?.crew && ((on) => api.crew!(on)), () => (crew.value = []), true);
+  const watchCams = wanted(api?.cams && ((on) => api.cams!(on)), () => (camWall.value = null), false);
   const watchCamLive = (userId: string | null) => {
     camLive.value = null;
     void (userId ? api?.camWatch?.(userId) : api?.camUnwatch?.());

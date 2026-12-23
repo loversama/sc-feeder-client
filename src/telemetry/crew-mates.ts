@@ -28,12 +28,12 @@ export type Mate = {
 const OLD_MS = 15_000;
 
 export function useCrewMates() {
-  const { row, ship, own, crew, camWall, now, events } = useTelemetry();
+  const { row, ship, own, person, crew, camWall, now, events } = useTelemetry();
   return computed((): Mate[] => {
     if (!ship.value) return [];
     const cams = new Map((camWall.value?.people ?? []).map((p) => [p.userId, p]));
-    const mate = (id: string, name: string, r: Row, person: TelemetryPerson | null, happened: Mate['events']): Mate => {
-      const c = cams.get(id);
+    const mate = (id: string, name: string, r: Row, person: TelemetryPerson | null, happened: Mate['events'], camId = id): Mate => {
+      const c = cams.get(camId);
       const image = c && r.condition !== 'dead' ? c.image : null;
       const old = c && image ? c.ageMs + now.value - c.listedAt : 0;
       return {
@@ -44,7 +44,7 @@ export function useCrewMates() {
         canLive: !!c?.canLive && r.condition !== 'dead',
       };
     };
-    const me = mate(SELF, own.value ? 'You' : row.value.name, row.value, null, events.value.filter((e) => !isNoiseEvent(e)).slice(0, 5).map((e) => ({ at: e.at, text: eventView(e).text })));
+    const me = mate(SELF, own.value ? 'You' : row.value.name, row.value, null, events.value.filter((e) => !isNoiseEvent(e)).slice(0, 5).map((e) => ({ at: e.at, text: eventView(e).text })), own.value ? SELF : person.value?.userId);
     if (!own.value) return [me];
     return [me, ...crew.value.map((m) => mate(m.id, m.name, m.row, { userId: m.id, username: m.name, org: m.org, ship: '', receivedAt: '' }, m.events))];
   });

@@ -73,7 +73,7 @@ const main = (m: Mate) => [
           <CamShot v-if="!m.self || m.image" class="pic" :image="m.image" />
           <span class="body">
             <span class="head">
-              <span class="who"><b>{{ m.name }}</b><small>{{ m.seat }}</small></span>
+              <span class="who"><b>{{ m.name }}</b><small>{{ m.seat }}</small><em v-if="m.row.condition === 'downed' || m.row.condition === 'dead'">{{ m.row.condition === 'dead' ? 'Dead' : 'Down' }}</em></span>
               <!-- in a low row, water and food only when something is wrong with them -->
               <span v-if="!m.self" class="low">
                 <template v-for="v in needs(m)" :key="v.kind"><VitalMark v-if="v.level === 'warn' || v.level === 'bad'" :kind="v.kind" :value="v.value" :level="v.level" :word="false" /></template>
@@ -119,6 +119,7 @@ ul, h4 { margin: 0; padding: 0; }
 .who { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; line-height: 1.2; }
 .who b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--tl-strong); }
 .who small { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--tl-dim); white-space: nowrap; }
+.who em { flex: none; font-style: normal; font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-bad); white-space: nowrap; }
 .heart { flex: none; --vm-size: 13px; }
 .heart :deep(small) { display: none; }
 .heart:not(.warn, .bad) { --vm-col: var(--tl-acc); }

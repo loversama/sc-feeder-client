@@ -1,0 +1,5 @@
+/* The app's Tailwind looks through the whole project; the preview's root is this folder, so say so. Without it the
+   preview lacks utilities the built app has, and a class that collides with one goes unseen. */
+@import "../../src/style.css";
+@source "../../src";
+@source "../../index.html";

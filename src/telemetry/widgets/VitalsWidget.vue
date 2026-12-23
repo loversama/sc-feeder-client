@@ -23,7 +23,7 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
     <div class="vw">
       <div v-for="g in gauges" :key="g.key" class="c" :class="g.key">
         <VitalMark class="line" shape="row" :kind="g.key" :value="g.pct" :level="g.level" />
-        <VitalMark class="ring" shape="ring" :kind="g.key" :value="g.pct" :level="g.level" />
+        <VitalMark class="scope-box" shape="ring" :kind="g.key" :value="g.pct" :level="g.level" />
       </div>
       <div class="c heart">
         <VitalMark class="line" shape="row" kind="heart" :value="heart.bpm" :level="heart.level" />
@@ -44,7 +44,7 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 .c { display: grid; grid-template-columns: minmax(0, 1fr); align-content: center; gap: 4px; min-width: 0; min-height: 0; }
 .c.health { order: 1; } .c.oxygen { order: 2; } .c.heart { order: 3; } .c.water { order: 4; } .c.food { order: 5; } .c.temp { order: 6; }
 .line { --vm-size: 13px; --vm-font: 15px; column-gap: 6px; }
-.ring { display: none; }
+.scope-box { display: none; }
 .graph { height: clamp(7px, 12cqh, 24px); min-width: 0; }
 .c.temp { grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; column-gap: 6px; }
 .temp .tl-ic { width: 13px; height: 13px; }
@@ -69,7 +69,7 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
   .c.temp { order: 7; grid-column: 4; }
   .c.water { order: 3; } .c.food { order: 4; }
   .health .line, .oxygen .line, .water .line, .food .line { display: none; }
-  .ring { display: flex; justify-self: center; width: 100%; --vm-size: clamp(52px, min(22cqw, calc(100cqh - 68px)), 132px); }
+  .scope-box { display: flex; justify-self: center; width: 100%; --vm-size: clamp(52px, min(22cqw, calc(100cqh - 68px)), 132px); }
   .c.heart .line { grid-template-columns: auto auto auto; }
   .c.heart .line :deep(.n) { grid-column: 3; }
   .graph { height: 28px; }

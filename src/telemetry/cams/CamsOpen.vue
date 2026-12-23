@@ -71,6 +71,7 @@ const air = computed(() => (lost.value ? [] : row.value.env));
 const seat = (m: Mate) => m.row.role || m.row.seat;
 /** Yourself without a camera: Back and your name in one line, no box. */
 const bare = computed(() => props.self && !props.cams.get(row.value.id));
+const fuel = computed(() => tanks.value.length > 0 && !(doing.value === 'landing' && !!ship.value?.landed));
 /** No picture, as `CamsPicture` sees it: the rectangle is small and the telemetry gets the room. */
 const blind = computed(() => {
   const k = props.cams.get(row.value.id)?.kind;
@@ -79,7 +80,7 @@ const blind = computed(() => {
 </script>
 
 <template>
-  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full }]" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
+  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full, dry: !fuel }]" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
     <div class="col a">
       <div :class="bare ? 'big line' : ['big', { named: back }]">
         <CamsPicture v-if="!bare" :id="row.id" :key="row.id" :cams="cams" :name="row.name" :state="who.person.state" :effect="effect" :quiet="!!ship" />
@@ -95,8 +96,8 @@ const blind = computed(() => {
           <span class="who" :class="{ said: WORD[m.person.state] }"><b>{{ m.row.name }}</b><small v-if="seat(m)">{{ seat(m) }}</small><i v-if="WORD[m.person.state]" class="under" :class="m.person.state">{{ WORD[m.person.state] }}</i></span>
           <em v-if="WORD[m.person.state]" :class="m.person.state">{{ WORD[m.person.state] }}</em>
           <span v-if="m.person.bpm" class="hr" :class="m.person.heart"><svg viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ m.person.bpm }}</span>
-          <span v-if="m.row.health !== null && m.person.state !== 'lost'" class="hp"><VitalMark kind="health" :value="m.row.health" :level="lvlVital(m.row.health)" /></span>
-          <span v-if="m.row.oxygen !== null && m.person.state !== 'lost'" class="hp"><VitalMark kind="oxygen" :value="m.row.oxygen" :level="lvlVital(m.row.oxygen)" /></span>
+          <span v-if="m.row.health !== null && m.person.state !== 'lost'" class="hp h"><VitalMark kind="health" :value="m.row.health" :level="lvlVital(m.row.health)" /></span>
+          <span v-if="m.row.oxygen !== null && m.person.state !== 'lost'" class="hp o"><VitalMark kind="oxygen" :value="m.row.oxygen" :level="lvlVital(m.row.oxygen)" /></span>
         </button>
       </CamsPanel>
       <CamsPanel v-if="contract" class="job" title="Contract"><p class="pl"><b>{{ contract.name }}</b><small>{{ contract.objective || contract.organization }}</small></p></CamsPanel>
@@ -122,10 +123,10 @@ const blind = computed(() => {
       <div v-if="full || known || trip" class="col c">
         <div v-if="full" class="grow lead slot"><slot name="lead" /></div>
         <CamsLead v-else class="grow lead" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
-        <CamsPanel v-if="tanks.length && !(doing === 'landing' && ship.landed)" title="Fuel" class="low gas"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
+        <CamsPanel v-if="fuel" title="Fuel" class="low gas"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
       </div>
       <div v-if="!blind && (full || spot || feed.length)" class="col d">
-        <CamsOpenVitals v-if="full" :row="row" :bpm="bpm" :heart="heart" />
+        <CamsOpenVitals v-if="full" :class="{ 'grow fill': !spot && !feed.length }" :row="row" :bpm="bpm" :heart="heart" />
         <CamsPanel v-if="spot" title="Place"><p class="pl"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p></CamsPanel>
         <CamsPanel v-if="feed.length" class="grow feed" title="Last events" flush><div v-for="e in feed" :key="e.key" class="ev" :class="e.severity"><b>{{ e.tag }}</b><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></div></CamsPanel>
       </div>
@@ -154,13 +155,15 @@ const blind = computed(() => {
 .open { --h: var(--tl-acc); position: relative; flex: 1; min-height: 0; display: flex; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .col { flex: 1 1 0; } .a { flex-grow: 1.35; } .blind .a { flex-grow: 1; } .blind .col > .big { flex: none; height: clamp(150px, 24cqh, 230px); } .is-ship .b { flex-grow: 1.3; } .is-ship .c { flex-grow: 1.05; } .is-ship .d { flex-grow: 0.72; } .is-foot .b { flex-grow: 1; } .is-foot .c { flex-grow: 1.1; }
 .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; } .col > * { flex: none; min-width: 0; } .col > .grow, .col > .big { flex: 1; min-height: 0; overflow: hidden; }
+/* the last panel of the side column takes the rest of its height, with or without events */
+.col.d > :last-child { flex-grow: 1; }
 /* Without a cam the picture stays small, so the last panel of that column takes what is left. */
 .blind .a > :last-child:not(.big) { flex-grow: 1; }
 .big { position: relative; display: grid; border: 1px solid var(--tl-line); }
 .tools { position: absolute; z-index: 2; left: 8px; top: 8px; display: flex; flex-wrap: wrap; gap: 8px; max-width: calc(100% - 16px); } .x.more { padding-left: 14px; } .x { min-height: 44px; padding: 0 16px 0 10px; display: flex; align-items: center; gap: 6px; border: 0; background: rgba(5, 5, 7, 0.78); color: var(--tl-text); font: 700 14px Inter, 'Segoe UI', system-ui, sans-serif; cursor: pointer; } .x:hover { background: var(--tl-raise); } .x svg { width: 18px; fill: none; stroke: currentColor; stroke-width: 2.4; } .x:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .named :deep(.name) { top: 58px; }
 small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); } b.ok, span.ok { color: var(--tl-acc-hi); } .warn { color: var(--tl-warn); } .bad { color: var(--tl-bad); }
 .mate { flex: none; width: 100%; display: flex; align-items: center; gap: 14px; min-height: 52px; padding: 0 14px; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; text-align: left; cursor: pointer; } .mate:last-child { border: 0; } .mate.on { background: var(--tl-raise); box-shadow: inset 3px 0 0 var(--tl-acc); } .mate:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; } .mate .pic { flex: none; width: 92px; height: 52px; margin-left: -14px; display: grid; } .who { flex: 1; min-width: 0; } .who b, .who small { display: block; line-height: 1.25; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate em { font-style: normal; font-weight: 800; font-size: 12px; padding: 2px 7px; background: var(--tl-bad); color: #240404; } .mate em.lost { background: none; color: var(--tl-dim); }
-.hr { flex: none; min-width: 58px; font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 6px; color: var(--tl-acc-hi); } .hr svg { width: 14px; fill: currentColor; } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hp { flex: none; min-width: 48px; } .hp small, .hp b { display: block; line-height: 1.15; } .hp b { font-size: 15px; font-weight: 750; } .hp b.ok { color: inherit; }
+.hr { flex: none; min-width: 58px; font-size: 20px; font-weight: 800; display: flex; align-items: center; gap: 6px; color: #fff; } .hr svg { width: 14px; fill: currentColor; color: var(--tl-acc-hi); } .hr.ok { color: #fff; } .hr.warn { color: var(--tl-warn); } .hr.bad { color: var(--tl-bad); } .hr.warn svg, .hr.bad svg { color: inherit; } .hp { flex: none; min-width: 48px; } .hp small, .hp b { display: block; line-height: 1.15; } .hp b { font-size: 15px; font-weight: 750; } .hp b.ok { color: inherit; }
 .pl { margin: 0; } .pl b { display: block; font-size: 17px; line-height: 1.25; } .pl small { font-size: 13px; } .line { display: flex; align-items: baseline; gap: 10px; } .line + .env { margin-top: 8px; }
 .vessel :deep(.void-panel-b) { container: vb / size; }
 .dial { flex: 1; min-height: 72px; container-type: size; display: grid; place-items: center; margin-bottom: 10px; } .dial > * { width: min(100cqw, 100cqh); } .b :deep(.void-panel-b), .c .grow :deep(.void-panel-b), .d .grow :deep(.void-panel-b) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
@@ -187,6 +190,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   /* The ship's ring stands beside the camera with its state and fuel; crew, the leading panel and the events beneath. */
   .is-ship:not(.blind) { --under: max(230px, 36cqh); --low: 104px; --r1: calc(var(--camh) - var(--low) - 8px); grid-template: "cam cam ship ship" var(--r1) "cam cam gas gas" var(--low) "crew lead side side" minmax(0, 1fr) / calc((var(--camw) - 8px) * 0.45) calc((var(--camw) - 8px) * 0.55) minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship:not(.blind):has(.job) { grid-template: "cam cam ship ship" var(--r1) "cam cam gas gas" var(--low) "crew lead side side" minmax(0, 1fr) "job lead side side" auto / calc((var(--camw) - 8px) * 0.45) calc((var(--camw) - 8px) * 0.55) minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship.dry:not(.blind) { grid-template: "cam cam ship ship" var(--camh) "crew lead side side" minmax(0, 1fr) / calc((var(--camw) - 8px) * 0.45) calc((var(--camw) - 8px) * 0.55) minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship.dry:not(.blind):has(.job) { grid-template: "cam cam ship ship" var(--camh) "crew lead side side" minmax(0, 1fr) "job lead side side" auto / calc((var(--camw) - 8px) * 0.45) calc((var(--camw) - 8px) * 0.55) minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship:not(.blind) .b, .is-ship:not(.blind) .c { display: contents; } .is-ship:not(.blind) .vessel { grid-area: ship; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .stat { grid-area: stat; } .is-ship:not(.blind) .gas { grid-area: gas; } .is-ship:not(.blind) .lead { grid-area: lead; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .d { grid-area: side; }
   .is-ship:not(.blind) .col > .low { height: auto; min-height: 0; }
   /* what is said beneath the camera sits in the middle of its panel, larger where there is room */
@@ -203,6 +208,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .is-foot:not(.blind) .b { grid-area: fig; } .is-foot:not(.blind) .c { grid-area: side; }
   .is-ship:not(.blind) { grid-template: "cam cam" auto "ship lead" minmax(0, 1fr) "ship gas" 104px "crew side" minmax(0, 200px) / minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "ship lead" minmax(0, 1fr) "ship gas" 104px "crew side" minmax(0, 200px) / minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship.dry:not(.blind) { grid-template: "cam cam" auto "ship lead" minmax(0, 1fr) "crew side" minmax(0, 200px) / minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship.dry:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "ship lead" minmax(0, 1fr) "crew side" minmax(0, 200px) / minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship:not(.blind) .b, .is-ship:not(.blind) .c { display: contents; } .is-ship:not(.blind) .vessel { grid-area: ship; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .stat { grid-area: stat; } .is-ship:not(.blind) .gas { grid-area: gas; } .is-ship:not(.blind) .lead { grid-area: lead; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .d { grid-area: side; }
   .is-ship:not(.blind) .col > .low { height: auto; min-height: 0; }
   .is-foot.blind { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); } .is-foot.blind .a { grid-area: 1 / 1 / auto / span 2; } .is-foot.blind .b { grid-area: 2 / 1; } .is-foot.blind .c { grid-area: 2 / 2; }
@@ -211,15 +218,16 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 /* the sides only where the ring keeps its room beside them */
 @container vb (max-height: 339px) { .sides { display: none; } }
 /* low and wide: the ring at the left over the whole height, the numbers beside it */
+/* the ring is placed in the body: the body is the box asked about below, so it can't be told that from in there */
+.vessel :deep(.void-panel-b) { position: relative; }
 @container vb (max-height: 259px) and (min-width: 300px) {
   .vessel .dial { position: absolute; left: 6px; top: 4px; bottom: 6px; width: 148px; margin: 0; min-height: 0; }
   .vessel .hs, .vessel .cells { margin-left: 150px; } .vessel .hs { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .vessel .cells { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .vessel .cells small i { display: none; }
-  .vessel :deep(.void-panel-b) { justify-content: center; position: relative; }
 }
 @container (max-width: 119px) or (max-height: 119px) { .dial :deep(.arm), .dial :deep(.labels), .dial :deep(.hdg) { display: none; } }
 /* yourself without a camera: one line */
-.col > .big.line { flex: none; height: auto; display: flex; align-items: center; gap: 12px; border: 0; aspect-ratio: auto; } .line .tools { position: static; flex: none; } .line .x { background: var(--tl-raise); } .me { min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; } .me b { font-size: 17px; }
+.col > .big.line, .blind .col > .big.line { flex: none; height: auto; display: flex; align-items: center; gap: 12px; border: 0; aspect-ratio: auto; } .line .tools { position: static; flex: none; } .line .x { background: var(--tl-raise); } .me { min-width: 0; margin: 0; display: flex; align-items: baseline; gap: 8px; } .me b { font-size: 17px; }
 .lead.slot { display: flex; } .lead.slot > :deep(*) { flex: 1; min-width: 0; min-height: 0; }
 .full .d { overflow-y: auto; scrollbar-width: thin; }
 /* a small picture: NO SIGNAL under the name and the buttons */
@@ -228,15 +236,29 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 /* the maker's name whole, or none */
 .vessel { container: vessel / inline-size; } @container vessel (max-width: 300px) { .maker :deep(.tag) { display: none; } } @container vessel (max-width: 430px) { .maker.long :deep(.tag) { display: none; } }
 .gas { container: gas / inline-size; } @container gas (max-width: 329px) { .full .gas .tri { grid-auto-flow: row; gap: 3px; } }
-/* In the full view the crew's names stay readable: the words of health and oxygen go first, then the picture narrows, then the state takes the seat's line */
-.full .who { min-width: 6.5em; } .under { display: none; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-bad); } .under.lost { color: var(--tl-dim); }
-@container (max-width: 520px) { .full .mate .hp :deep(.w) { display: none; } .full .mate .pic { width: 82px; } .full .mate > em { display: none; } .full .who .under { display: block; } .full .who.said small { display: none; } }
+/* The crew's names stay readable: the words of health and oxygen go first, then the picture narrows, then the state takes the seat's line */
+.who { min-width: 6.5em; } .under { display: none; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-bad); } .under.lost { color: var(--tl-dim); }
+@container (max-width: 520px) { .mate > em { display: none; } .who .under { display: block; } .who.said small { display: none; } }
+/* the crew list: hearts, health and oxygen each in a column of their own, and four people in a low box */
+.mate { display: grid; grid-template-columns: var(--pic) minmax(0, 1fr) auto 68px 82px 82px; column-gap: 14px; flex: 0 1 52px; min-height: 40px; height: 52px; --pic: 92px; }
+.mate > * { grid-row: 1; min-width: 0; } .mate .pic { grid-column: 1; width: auto; height: 100%; min-height: 0; margin-left: -14px; } .mate .who { grid-column: 2; min-width: 0; } .mate > em { grid-column: 3; } .mate .hr { grid-column: 4; min-width: 0; } .mate .hp.h { grid-column: 5; } .mate .hp.o { grid-column: 6; }
+@container (max-width: 520px) {
+  .mate { grid-template-columns: var(--pic) minmax(0, 1fr) 52px 66px 66px; column-gap: 8px; padding-right: 8px; --pic: 78px; }
+  .mate .hr { grid-column: 3; font-size: 16px; gap: 4px; } .mate .hp.h { grid-column: 4; } .mate .hp.o { grid-column: 5; } .mate .hp :deep(.w) { display: none; }
+}
+@container (max-width: 399px) {
+  .mate { grid-template-columns: var(--pic) minmax(0, 1fr) 34px 52px 52px; column-gap: 6px !important; padding: 0 4px; --pic: 46px; }
+  .mate .pic { width: auto; margin-left: -4px; } .mate .hr { font-size: 14px; gap: 2px; } .mate .hr svg { width: 12px; } .mate .hp { --vm-size: 11px; --vm-font: 13px; } .mate .hp :deep(.vm) { column-gap: 2px; }
+}
 /* a narrow crew list: the name over the readings, never cut to a letter */
 .crew { container-type: inline-size; }
 .hp { --vm-size: 14px; --vm-font: 15px; } .cells small i { font-style: normal; }
 /* a narrow list: one row each, icons for the words */
 @container (max-width: 300px) { .mate { min-height: 48px; gap: 4px; padding: 0 4px; } .mate .pic { flex: none; width: 46px; margin-left: -4px; } .mate .who { flex: 1; } .mate .hr { gap: 2px; } .mate { column-gap: 3px !important; } .hp { min-width: 0; } .hp { --vm-font: 13px; --vm-size: 11px; } .hp :deep(.w) { display: none; } .hp :deep(.vm) { column-gap: 3px; } .hp :deep(.ic) { grid-row: auto; } .hr { min-width: 0; font-size: 14px; } .who { min-width: 0; } .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate .who small { display: block; font-size: 9px; letter-spacing: 0.08em; } }
-@container (max-width: 260px) { .full .mate .pic { width: 26px; margin-left: -4px; } .full .mate .hr svg { display: none; } }
+/* narrower still: no room for a picture, names and hearts stay */
+@container (max-width: 259px) { .mate { --pic: 0px; padding-left: 10px; } .mate .pic { visibility: hidden; width: 0; margin: 0; } .mate .hr svg { display: none; } }
+/* the name on a line of its own, the three readings under it */
+@container (max-width: 219px) { .mate { grid-template: auto auto / 44px minmax(0, 1fr) minmax(0, 1fr); align-content: center; row-gap: 2px; padding: 0 10px; } .mate .who { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: baseline; gap: 6px; } .mate .who small { display: none; } .mate .who .under { display: block; flex: none; } .mate .hr { grid-area: 2 / 1; } .mate .hp.h { grid-area: 2 / 2; } .mate .hp.o { grid-area: 2 / 3; } }
 /* one cell left: it takes the row */
 .full .vessel .cells { grid-auto-flow: column; grid-template-columns: none; }
 /* what doesn't fit the crew's box scrolls, nobody drops off it */

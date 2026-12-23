@@ -14,7 +14,7 @@ import { itemName, type ItemNames } from '../../shared/item-names';
 import { kitFromGear, type LiveGear } from '../../shared/telemetry/live-gear';
 import { gearSet, wantedClasses } from '../../shared/telemetry/gear-set';
 import { createApp, h } from 'vue';
-import '../../src/style.css';
+import './preview.css';
 import type { VoidlogTelemetryApi } from '../../src/types/telemetry-page';
 import { PageCrew } from '../../electron/modules/telemetry/page-crew';
 import { TelemetryRoster } from '../../electron/modules/telemetry/page-roster';
@@ -23,6 +23,8 @@ import { startScene } from './scenes';
 const q = new URLSearchParams(location.search);
 localStorage.clear();
 if (q.get('view')) localStorage.setItem('telemetry.view', q.get('view')!);
+// &gear=down|up with &play: the gear as set, also changeable as window.__gear
+if (q.get('gear')) (window as any).__gear = q.get('gear');
 const { feed } = startScene(q.get('scene') ?? 'flight', { play: Number(q.get('play')) || undefined });
 let onFrame: Parameters<VoidlogTelemetryApi['onFrame']>[0] = () => {};
 let onCams: (w: any) => void = () => {};
