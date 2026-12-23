@@ -28,7 +28,7 @@ type Conn = { ws: WebSocket; authed: boolean; token?: string; query: URLSearchPa
 export class FakeVoidlogServer {
   port = 0;
   /** Every handshake token seen, in order. */
-  handshakes: Array<{ token?: string; valid: boolean; at: number }> = [];
+  handshakes: Array<{ token?: string; valid: boolean; at: number; clientId?: unknown; url: string }> = [];
   telemetry: any[] = [];
   logChunks: any[] = [];
   /** When true, authenticated sockets stop being accepted (as if the server lost their session). */
@@ -115,7 +115,7 @@ export class FakeVoidlogServer {
       conn.ws.send(`40/client,${JSON.stringify({ sid: `s${++this.#sid}` })}`);
       const token: string | undefined = auth?.token;
       const valid = !!token && token.startsWith('h.') && tokenExp(token) > Date.now();
-      this.handshakes.push({ token, valid, at: Date.now() });
+      this.handshakes.push({ token, valid, at: Date.now(), clientId: auth?.clientId, url: conn.query.toString() });
       conn.token = token;
       if (!token) this.#send(conn, 'guestToken', { token: makeToken('guest', Date.now() + 3600_000) });
       else if (valid) {

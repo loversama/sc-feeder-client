@@ -73,6 +73,27 @@ test('jwtExpiresAt reads exp, 0 for garbage', () => {
   assert.equal(jwtExpiresAt(null), 0);
 });
 
+test('ServerLink: the install id goes in the handshake, not in the address, also after a server restart', async () => {
+  const server = new FakeVoidlogServer();
+  const port = await server.start();
+  const { prepareAuth } = fakeAuth(server);
+  const { link } = makeLink(port, prepareAuth, { identity: () => ({ clientId: 'test-install' }) });
+  link.start();
+  await until(() => link.authenticated, 3000, 'first auth');
+  await server.stop();
+  await until(() => !link.authenticated, 2000, 'disconnect noticed');
+  await server.start(port);
+  await until(() => link.authenticated, 4000, 're-auth after restart');
+  assert.ok(server.handshakes.length >= 2);
+  for (const h of server.handshakes) {
+    assert.equal(h.clientId, 'test-install');
+    assert.ok(h.token && h.valid, 'with the token beside it');
+    assert.ok(!h.url.includes('test-install') && !h.url.includes('clientId'), h.url);
+  }
+  link.stop();
+  await server.stop();
+});
+
 test('ServerLink: server restart with an access token that expired meanwhile → refresh first, re-auth, uploads resume', async () => {
   const server = new FakeVoidlogServer();
   const port = await server.start();
