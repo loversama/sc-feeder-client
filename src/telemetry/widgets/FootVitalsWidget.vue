@@ -79,7 +79,7 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
   .pulse :deep(.vm) { flex: none; }
   .line { flex: 1; min-width: 0; height: 28px; }
 }
-@container w (max-width: 340px) { .low .temp { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; } }
+@container w (max-width: 340px) { .fv.low .temp { flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; } }
 /* the low form */
 .fv.low { gap: 4px; }
 .low .under > div { padding-block: 3px; }
