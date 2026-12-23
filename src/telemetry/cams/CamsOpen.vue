@@ -246,7 +246,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .mate { grid-template-columns: var(--pic) minmax(0, 1fr) 52px 66px 66px; column-gap: 8px; padding-right: 8px; --pic: 78px; }
   .mate .hr { grid-column: 3; font-size: 16px; gap: 4px; } .mate .hp.h { grid-column: 4; } .mate .hp.o { grid-column: 5; } .mate .hp :deep(.w) { display: none; }
 }
-@container (max-width: 419px) {
+@container (max-width: 399px) {
   .mate { grid-template-columns: var(--pic) minmax(0, 1fr) 34px 52px 52px; column-gap: 6px !important; padding: 0 4px; --pic: 46px; }
   .mate .pic { width: auto; margin-left: -4px; } .mate .hr { font-size: 14px; gap: 2px; } .mate .hr svg { width: 12px; } .mate .hp { --vm-size: 11px; --vm-font: 13px; } .mate .hp :deep(.vm) { column-gap: 2px; }
 }
