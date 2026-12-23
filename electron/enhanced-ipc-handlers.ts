@@ -11,6 +11,8 @@ import { getMainViewState, getSiteContents, noteSiteSignIn, openMainView, regist
 import { registerMapWindowIpc } from './modules/map-window';
 import { isMainSection, type MainSection } from '../shared/main-view';
 import { pageMayHaveSignIn, senderIsOwnPage, senderMayHaveSignIn } from './modules/site-guard';
+import { siteSearch } from './modules/search-request';
+import { searchWith } from './modules/telemetry/page-ipc';
 
 const MODULE_NAME = 'EnhancedIPCHandlers';
 
@@ -414,52 +416,12 @@ export function registerEnhancedIPCHandlers(): void {
     // --- Search API Handlers ---
 
     // Proxy search API calls through Electron main process (bypasses CORS)
-    ipcMain.handle('search-api:query', async (event, query: string) => {
-        try {
-            logger.info(MODULE_NAME, `Search API request for query: "${query}"`);
-            
-            // Determine API base URL - default to production
-            const isDevelopment = process.env.NODE_ENV === 'development';
-            const apiBaseUrl = isDevelopment ? 'http://localhost:5324' : 'https://api.voidlog.gg';
-            
-            // Get authentication token
-            const currentTokens = getCurrentAuthTokens();
-            const headers: Record<string, string> = {
-                'Content-Type': 'application/json'
-            };
-            
-            if (currentTokens?.accessToken) {
-                headers['Authorization'] = `Bearer ${currentTokens.accessToken}`;
-                logger.debug(MODULE_NAME, 'Adding authentication header to search request');
-            }
-            
-            // Make the API call from main process (no CORS restrictions)
-            const url = `${apiBaseUrl}/api/search?term=${encodeURIComponent(query)}`;
-            logger.debug(MODULE_NAME, `Making search API call to: ${url}`);
-            
-            const response = await fetch(url, {
-                method: 'GET',
-                headers
-            });
-            
-            if (!response.ok) {
-                throw new Error(`Search API failed: ${response.status} ${response.statusText}`);
-            }
-            
-            const data = await response.json();
-            logger.info(MODULE_NAME, `Search API returned ${Array.isArray(data) ? data.length : 0} results`);
-            
-            return {
-                success: true,
-                data: data
-            };
-        } catch (error) {
-            logger.error(MODULE_NAME, 'Search API call failed:', error);
-            return {
-                success: false,
-                error: error instanceof Error ? error.message : 'Unknown search error'
-            };
-        }
+    const search = siteSearch(fetch, () => (process.env.NODE_ENV === 'development' ? 'http://localhost:5324' : 'https://api.voidlog.gg'), searchWith);
+    ipcMain.handle('search-api:query', async (_event, query: unknown, only?: unknown) => {
+        const reply = await search(query, only);
+        // No search text in the log: only that it failed, and how.
+        if (!reply.success && !reply.superseded) logger.warn(MODULE_NAME, `Search did not answer (${reply.status ?? 'no connection'})`);
+        return reply;
     });
 
     // --- DOM Bridge Handlers ---

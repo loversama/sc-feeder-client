@@ -13,6 +13,7 @@ import { answerRenewal, withLogin, type SiteLoginDeps } from './site-login';
 import { getLastLoggedInUser, store } from './config-manager';
 import { isSite, limitPermissions, pageMayHaveSignIn, senderMayHaveSignIn, signInAllowedFor, siteUrl } from './site-guard';
 import { noteShowing, shownIn } from './window-places';
+import { clearSearchDrop, hideSearchDrop, layoutSearchDrop, registerSearchDropIpc } from './search-drop';
 import { BACKGROUND_CSS, tellBackgroundNow, watchBackground } from './site-background';
 import { createWebContentWindow, getPreloadPath, getWebContentWindow } from './window-manager';
 import { isMainSection, isWebSection, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, placePath, sectionPath, STALE_PAGE_MS, type MainSection, type MainViewState, type WebProblem, type WebSection } from '../../shared/main-view';
@@ -26,8 +27,6 @@ let win: BrowserWindow | null = null;
 let view: WebContentsView | null = null;
 let sessionReady = false;
 let state: MainViewState = { section: 'profile', opened: 0, web: { phase: 'idle', problem: null, busy: false } };
-/** Search (drawn by the window) is open over the page. */
-let covered = false;
 /** Distance from the top of the window to the content area, as the window reports it. */
 let top = 56;
 /** The page to show, kept so Retry goes where the player was heading. */
@@ -83,7 +82,7 @@ export const getSiteContents = () => (view && !view.webContents.isDestroyed() ? 
 /** The website's top frame; its `url` is the page that is really there, not one still loading. */
 export const siteFrame = () => getSiteContents()?.mainFrame ?? null;
 /** The player is looking at the Map section. */
-export const mapOnScreen = () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && state.section === 'map' && state.web.phase === 'ready' && !covered;
+export const mapOnScreen = () => !!win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && state.section === 'map' && state.web.phase === 'ready';
 
 const username = () => getCurrentAuthTokens()?.user?.username ?? (getLastLoggedInUser() || null);
 
@@ -106,7 +105,8 @@ function layout(): void {
   if (!win || win.isDestroyed() || !view) return;
   const { width, height } = win.getContentBounds();
   view.setBounds({ x: 0, y: top, width, height: Math.max(0, height - top) });
-  view.setVisible(isWebSection(state.section) && state.web.phase === 'ready' && !covered);
+  view.setVisible(isWebSection(state.section) && state.web.phase === 'ready');
+  layoutSearchDrop();
 }
 
 // --- loading ------------------------------------------------------------------------------------
@@ -230,7 +230,17 @@ function ensureView(w: BrowserWindow): WebContentsView {
   v.setVisible(false);
   w.contentView.addChildView(v);
   const wc = v.webContents;
+  // A click on the page closes the search dropdown over it.
+  wc.on('before-mouse-event', (_e, mouse) => mouse.type === 'mouseDown' && hideSearchDrop());
 
+  // Ctrl+K is the window's search also while the website has the keyboard.
+  wc.on('before-input-event', (e, input) => {
+    if (input.type !== 'keyDown' || !(input.control || input.meta) || input.alt || input.shift || input.key.toLowerCase() !== 'k') return;
+    if (!win || win.isDestroyed()) return;
+    e.preventDefault();
+    win.webContents.focus();
+    win.webContents.send('main-view:find');
+  });
   wc.on('did-navigate', (_e, url, status) => {
     if (!isSite(url)) return;
     const problem = problemFromStatus(status, url);
@@ -414,7 +424,6 @@ function attach(w: BrowserWindow): void {
   win = w;
   // Behind the game or not focused: the page's animations pause (site-background.ts).
   watchBackground(w, getSiteContents);
-  covered = false;
   w.on('resize', layout);
   w.once('closed', () => {
     if (win !== w) return;
@@ -459,7 +468,7 @@ export function openFromTelemetry(path: string): boolean {
 }
 
 function goTo(section: MainSection, path?: string): void {
-  covered = false;
+  clearSearchDrop();
   setState({ section, opened: state.opened + 1, back: false });
   broadcastStatus();
   if (isWebSection(section)) void show(path ?? sectionPath(section as WebSection, username()));
@@ -480,7 +489,6 @@ export function registerMainViewIpc(): void {
     const w = getWebContentWindow()!;
     const fresh = win !== w;
     attach(w);
-    covered = false;
     // a window made for a gear page: its first load must be that page, not the section's own
     if (fresh && state.back && gearPage) openFromTelemetry(gearPage);
     else if (fresh || (isWebSection(state.section) && state.web.phase === 'idle')) goTo(state.section);
@@ -508,11 +516,10 @@ export function registerMainViewIpc(): void {
     if ((e.sender !== getSiteContents() && !extraViews.has(e.sender)) || !senderMayHaveSignIn(e)) return null;
     return answerRenewal((await siteRefreshCookies()).map((c) => c.value), siteLogin);
   });
-  /** Search opened or closed over the page. */
-  ipcMain.on('main-view:cover', (e, on: unknown) => {
-    if (!fromWindow(e)) return;
-    covered = on === true;
-    layout();
+  registerSearchDropIpc({
+    window: getWebContentWindow,
+    top: () => top,
+    open: (p) => openMainView(sectionOfUrl(p) ?? (isWebSection(state.section) ? state.section : 'profile'), { path: p }),
   });
   ipcMain.on('main-view:retry', (e) => fromWindow(e) && state.web.phase !== 'ready' && ((attempts = 0), load()));
 }

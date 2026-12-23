@@ -4,6 +4,7 @@
  * person in the Telemetry page's own views; Back returns here, to the same place in the list.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { roomFor } from '../layout/grid';
 import OverviewCard from './OverviewCard.vue';
 import OverviewTable from './OverviewTable.vue';
 import { cardColumns, cardRows, counts, gunsOf, readLines, readingsOf, itemOf, ordered, shown, sorted, type Filter, type SortKey } from './rules';
@@ -143,7 +144,7 @@ const onScroll = () => restored && sessionStorage.setItem(SCROLL_KEY, String(scr
 onMounted(() => {
   leave = clock.look((t) => t - now.value > 4900 && (now.value = t));
   void askOrgs(); // also how the Party page learns that you are signed out
-  if (scroller.value && typeof ResizeObserver === 'function') (sized = new ResizeObserver(([e]) => ([width.value, height.value] = [e.contentRect.width, e.contentRect.height]))).observe(scroller.value);
+  if (scroller.value && typeof ResizeObserver === 'function') (sized = new ResizeObserver(([e]) => ([width.value, height.value] = [e.contentRect.width, roomFor(e.contentRect.height)]))).observe(scroller.value);
   [width.value, height.value] = [scroller.value?.clientWidth ?? 0, scroller.value?.clientHeight ?? 0];
 });
 onBeforeUnmount(() => {

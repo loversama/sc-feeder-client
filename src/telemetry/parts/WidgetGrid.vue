@@ -2,7 +2,7 @@
 /** Places widgets on the grid and stretches the rows so the layout fills the space it is given. */
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { WIDGETS } from '../widgets/registry';
-import { rowCount, rowHeight, rowRules, shrinkEmpty, SIZES, sizeClass, type LayoutItem, type SizeClass } from '../layout/grid';
+import { roomFor, rowCount, rowHeight, rowRules, shrinkEmpty, SIZES, sizeClass, type LayoutItem, type SizeClass } from '../layout/grid';
 
 const props = defineProps<{ layout: (size: SizeClass) => LayoutItem[]; empty?: ReadonlySet<string> }>();
 
@@ -11,11 +11,12 @@ const NONE: ReadonlySet<string> = new Set();
 const host = ref<HTMLElement | null>(null);
 const box = ref({ w: 0, h: 0 });
 let ro: ResizeObserver | undefined;
-const measure = () => host.value && (box.value = { w: host.value.clientWidth, h: host.value.clientHeight });
+// The observer's box is exact and untouched by the page's zoom; clientHeight is rounded, up as often as down.
 onMounted(() => {
-  measure();
-  ro = new ResizeObserver(measure);
-  if (host.value) ro.observe(host.value);
+  if (!host.value) return;
+  box.value = { w: host.value.clientWidth, h: roomFor(host.value.clientHeight - 0.5) }; // first paint
+  ro = new ResizeObserver(([e]) => (box.value = { w: Math.round(e.contentRect.width), h: roomFor(e.contentRect.height) }));
+  ro.observe(host.value);
 });
 onBeforeUnmount(() => ro?.disconnect());
 
