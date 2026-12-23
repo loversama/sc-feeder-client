@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** The overview as tight rows: a ship is a tinted line with its crew under it. Columns step back as it narrows. */
+import { useFilmed } from '../cams/place';
 import VitalMark from '../parts/VitalMark.vue';
 import CamsPicture from '../cams/CamsPicture.vue';
 import CamsFigure from '../cams/CamsFigure.vue';
@@ -14,7 +15,8 @@ import { agoText, IC, lvlHull, lvlVital, shieldFaceColor } from '../../../shared
 
 const props = defineProps<{ items: Item[]; cams: Map<string, Cam>; notes: Map<string, Note>; doing: Map<string, Doing>; trips: Map<string, Trip>; picture: 'auto' | 'camera' | 'ship'; now: number; sort: SortKey | null; down: boolean }>();
 const emit = defineEmits<{ open: [id: string]; sort: [key: SortKey] }>();
-const film = (m: Mate) => props.picture === 'camera' || (props.picture === 'auto' && props.cams.has(m.row.id));
+const filmed = useFilmed(() => props.cams);
+const film = (m: Mate) => props.picture === 'camera' || (props.picture === 'auto' && filmed(m.row.id));
 const note = (id: string) => props.notes.get(id);
 /** Said in the seat column where the oxygen column has stepped back. */
 const lowOxygen = (m: Mate) => m.person.state !== 'lost' && m.row.oxygen !== null && lvlVital(m.row.oxygen) !== 'ok';

@@ -3,6 +3,7 @@
  * One person or ship, opened from the wall: the cam large, and around it everything they share, as on our own Telemetry
  * page. Columns of panels: a part nobody shares is simply not there and its neighbours take the room.
  */
+import { useFilmed } from './place';
 import { vitalList } from '../../../shared/telemetry/vitals';
 import VitalMark from '../parts/VitalMark.vue';
 import CamsBody from './CamsBody.vue';
@@ -68,10 +69,8 @@ const bpm = computed(() => props.who.person.bpm);
 const heart = computed(() => props.who.person.heart);
 /** A lost connection is said by the age of what is shown; NO SIGNAL is only ever the camera. */
 const word = computed(() => (lost.value ? lastSeen(agoText(now.value, row.value.live?.receivedAt ?? '').replace(/ ago$/, '')) : WORD[props.who.person.state]));
-const camera = computed(() => {
-  const k = props.cams.get(row.value.id)?.kind;
-  return !!k && k !== 'lost' && !(lost.value && k !== 'live');
-});
+const filmed = useFilmed(() => props.cams);
+const camera = computed(() => filmed(row.value.id));
 /** A person on foot who shares a camera and nothing else: it takes the page. */
 const solo = computed(() => !ship.value && camera.value && !bpm.value && !rings.value.length && !word.value && !props.who.extra?.gear);
 /** Nothing that lists: what there is takes the room, the vitals in their large form. */
@@ -421,4 +420,15 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .open.is-foot.blind .c { overflow: hidden; } .open.is-foot.blind .c > .feed { flex: 1 1 0; min-height: 62px; }
   .open.is-foot.blind .vitals .beat { height: 44px; } .open.is-foot.blind .surr :deep(.void-panel-b), .open.is-foot.blind .vitals :deep(.void-panel-b) { padding-block: 6px; }
 }
+/* Location starts at the top, like every panel */
+.open.is-foot:not(.blind) .surr :deep(.void-panel-b) { justify-content: flex-start; }
+/* little height: Location gives way first, its values in one row */
+@container focus (min-width: 700px) and (max-height: 760px) and (orientation: landscape) {
+  .open.is-foot.blind .surr .line + .env { margin-top: 4px; }
+  .open.is-foot.blind .surr .env { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px 8px; } .open.is-foot.blind .surr .env small, .open.is-foot.blind .surr .env b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .open.is-foot.blind .surr .env b { font-size: 13px; }
+  .open.is-foot.blind .c > * { flex-shrink: 0; } .open.is-foot.blind .c > .feed { flex-shrink: 1; }
+}
+/* narrower than the values need, Gravity and Pressure leave */
+.surr { container: where / inline-size; }
+@container where (max-width: 419px) { .open.is-foot.blind .env > :nth-child(n + 4) { display: none; } }
 </style>

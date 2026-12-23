@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** One ship with its crew, over the full width: their cameras side by side, the ship's cells under them, its ring at the side. */
+import { useFilmed } from './place';
 import VitalMark from '../parts/VitalMark.vue';
 import { computed } from 'vue';
 import CamsBar from './CamsBar.vue';
@@ -20,10 +21,11 @@ const emit = defineEmits<{ pick: [id: string] }>();
 const ship = computed(() => props.tile.ship as Ship);
 const lost = computed(() => props.tile.state === 'lost');
 /** Room for four pictures: those who have one come first. */
+const filmedNow = useFilmed(() => props.cams);
 const crew = computed(() => {
   const all = props.tile.mates;
   if (all.length <= 4) return all.map((m) => ({ m, film: true }));
-  const has = (id: string) => Number(props.cams.has(id));
+  const has = (id: string) => Number(props.cams.has(id)) * 2 + Number(filmedNow(id));
   const filmed = new Set([...all].sort((a, b) => has(b.row.id) - has(a.row.id)).slice(0, 4).map((m) => m.row.id));
   return all.map((m) => ({ m, film: filmed.has(m.row.id) }));
 });

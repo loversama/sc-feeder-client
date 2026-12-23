@@ -4,9 +4,10 @@
  *   ?state=fight|damage|landing|ground|cruise|jump&open=Halden&n=7&set=trouble&kind=party
  *   &frame=none (without the app around it)&src=http://127.0.0.1:5390 (cam pictures from there)
  */
-import { computed, onMounted, ref, shallowReactive } from 'vue';
+import { computed, onMounted, ref, shallowReactive, provide } from 'vue';
 import { provideTelemetry } from '../../src/telemetry/useTelemetry';
 import CamsWall from '../../src/telemetry/cams/CamsWall.vue';
+import { PLACES } from '../../src/telemetry/cams/place';
 import type { Cam } from '../../src/telemetry/cams/rules/cams';
 import { provideWallClock } from '../../src/telemetry/cams/rules/clock';
 import { fromRoster, fromRow, rowFromRoster, type Roster } from '../../src/telemetry/cams/rules/room';
@@ -44,6 +45,9 @@ const ALL: { n: string; cam?: string; a: Obj; v?: Obj; ship?: string }[] = [
 const ev = (who: string): BoardEvent[] => ([[8, 'shields_down', 'Rear shield down', 'alert'], [21, 'annunciator_warning', 'Power warning', 'warn'], [47, 'vehicle_damaged', 'Hull 71%', 'warn'], [130, 'master_mode_changed', 'Master mode SCM', 'info'], [415, 'took_off', 'Took off', 'info'], [431, 'landing_gear', 'Landing gear retracted', 'info'], [470, 'vehicle_entered', 'Boarded Corsair', 'info']] as const).map(([s, type, summary, severity], i) => ({ id: `${i}`, type, at: new Date(now - s * 1000).toISOString(), severity, summary, userId: who }));
 const evFoot: BoardEvent[] = ([[14, 'low_health', 'Health 44%', 'alert'], [95, 'atmosphere_changed', 'No air outside', 'warn'], [260, 'vehicle_exited', 'Left Cutlass Black', 'info'], [274, 'landed', 'Landed', 'info'], [290, 'landing_gear', 'Landing gear down', 'info'], [655, 'quantum_arrived', 'Arrived at Daymar', 'info'], [790, 'quantum_jump', 'Jump to Daymar', 'info'], [1210, 'vehicle_entered', 'Boarded Cutlass Black', 'info']] as const).map(([s, type, summary, severity], i) => ({ id: `f${i}`, type, at: new Date(now - s * 1000).toISOString(), severity, summary, userId: 'Quillon' }));
 const cams = shallowReactive(new Map<string, Cam>());
+/** `held=1`: the pictures have just gone, their boxes stay. */
+const places = shallowReactive(new Map<string, 'picture' | 'held'>());
+provide(PLACES, places);
 onMounted(async () => {
   const m = new Map<string, Cam>();
   if (q.cams !== '0') for (const [i, p] of ALL.entries()) if (p.cam) m.set(p.n, { kind: i === 5 ? 'still' : 'live', at: Date.now() - (i === 5 ? 6000 : 0), blob: await (await fetch(`${src}/cams/${p.cam}/12.jpg`)).blob(), seq: i + 1 });
@@ -52,6 +56,7 @@ onMounted(async () => {
     for (const [id, c] of m) cams.set(id, { ...c, seq: c.seq + k * 100 });
     await new Promise((r) => setTimeout(r, 350));
   }
+  if (q.held) for (const id of m.keys()) (places.set(id, 'held'), cams.delete(id));
 });
 const EXTRA = ['Dunmore', 'Nine Pell', 'Sablet', 'Ferro Lyle', 'Junebug', 'Vesk', 'Orla Finch', 'Tam Rook', 'Commander_Longname_Of_The_Verse', 'Ilse', 'Pike', 'Renn'];
 const n = Math.max(1, Math.min(19, Number(q.n ?? 7)));

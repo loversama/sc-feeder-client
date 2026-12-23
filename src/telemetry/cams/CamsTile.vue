@@ -3,6 +3,7 @@
  * One person on the wall, in the grid of the Org and Party cards: picture left, readings right, a foot under both.
  * The picture is their camera; without one the NO SIGNAL strip with the ship's ring or their figure under it.
  */
+import { useFilmed } from './place';
 import VitalMark from '../parts/VitalMark.vue';
 import { vitalList } from '../../../shared/telemetry/vitals';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
@@ -48,10 +49,8 @@ const vitals = computed(() => {
   return lost.value ? known.map((v) => ({ ...v, pct: null, level: 'na' as const })) : known;
 });
 /** As `CamsPicture` sees it. */
-const camera = computed(() => {
-  const k = props.cams.get(row.value.id)?.kind;
-  return !!k && k !== 'lost' && !(lost.value && k !== 'live');
-});
+const filmed = useFilmed(() => props.cams);
+const camera = computed(() => filmed(row.value.id));
 /** Stand for the words where two bars in a row leave no room for them. */
 const HULL = 'M12 2l9 5v10l-9 5-9-5V7z';
 const SHIELD = 'M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z';
@@ -177,7 +176,7 @@ const icon = ref<SVGElement | null>(null);
 /* not high enough for the trace and the list */
 @container tile (max-aspect-ratio: 1 / 1) and (max-height: 439px) { .in .trace { display: none !important; } .in .pulse { grid-row: auto !important; } .in .read { grid-auto-rows: 30px; } .in .read > :deep(.bar), .in .vit > :deep(.vm) { grid-column: auto !important; } .in .events { display: none; } .in .pulse { grid-column: auto !important; } .left-ship { display: none; } }
 /* wide but high: beside each other the picture would leave a band under it, so it goes on top, as large as the rest allows */
-@container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 2 / 1) and (min-height: 440px) {
+@container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 3 / 2) and (min-height: 440px) {
   .in.cam { grid-template: 'side' minmax(0, 1fr) 'read' auto 'events' auto 'foot' 46px / minmax(0, 1fr); }
   .in.cam .side { container: shot / size; align-items: center; justify-content: center; }
   .in.cam .pic { width: min(100cqw, 100cqh * 16 / 9); height: auto; }
@@ -196,8 +195,6 @@ const icon = ref<SVGElement | null>(null);
 .cam:not(.vessel) .art { container: art / size; flex: 1; }
 .cam:not(.vessel) .art > * { min-height: 0; }
 @container art (max-height: 75px) { .fig { display: none; } }
-/* narrower than 300px across there is only the picture */
-@container tile (max-width: 271px) { .cam:not(.vessel) .art { display: none; } }
 /* picture on top: figure and readings are neighbours under it, what happened comes last */
 @container tile (max-aspect-ratio: 1 / 1) and (min-width: 272px) and (min-height: 440px) {
   .in.cam:not(.vessel):not(.bare) { grid-template: 'pic pic' auto 'fg read' minmax(190px, 360px) 'events events' minmax(0, 1fr) 'left left' auto 'foot foot' 46px / minmax(100px, min(38%, 150px)) minmax(0, 1fr); }
@@ -209,21 +206,23 @@ const icon = ref<SVGElement | null>(null);
   .in.cam:not(.vessel) .events { grid-area: events; flex-flow: column wrap; overflow: hidden; }
 }
 /* wide but high */
-@container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 2 / 1) and (min-height: 440px) {
+@container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 3 / 2) and (min-height: 440px) {
   .in.cam:not(.vessel):not(.bare) { grid-template: 'pic pic' minmax(0, 1fr) 'fg read' 190px 'events events' auto 'foot foot' 46px / 150px minmax(0, 1fr); }
   .in.cam:not(.vessel):not(.bare) .side { display: contents; }
   .in.cam:not(.vessel):not(.bare) .pic { grid-area: pic; align-self: center; justify-self: center; margin: 8px 0; height: calc(100% - 16px); width: auto; max-width: 100%; aspect-ratio: 16 / 9; min-height: 0; }
   .in.cam:not(.vessel):not(.bare) .art { grid-area: fg; display: grid; }
   .in.cam:not(.vessel):not(.bare) .read { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 38px; }
 }
-@container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 2 / 1) and (min-height: 440px) and (max-height: 559px) { .in.cam:not(.vessel) .events { display: none; } }
-/* low and wide: picture, figure, readings in one line */
-@container tile (min-aspect-ratio: 1 / 1) and (min-width: 488px) and (max-height: 439px) {
-  .in.cam:not(.vessel):not(.bare) { grid-template: 'pic fg read' minmax(0, 1fr) 'events events events' auto 'foot foot foot' 46px / minmax(200px, 1fr) clamp(70px, 18cqw, 140px) minmax(170px, 1fr); }
+@container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 3 / 2) and (min-height: 440px) and (max-height: 559px) { .in.cam:not(.vessel) .events { display: none; } }
+/* wider than one and a half times its height: picture at the left with what happened under it, then the figure over the whole height, then the readings one under another */
+@container tile (min-aspect-ratio: 3 / 2) and (min-width: 488px) {
+  .in.cam:not(.vessel):not(.bare) { grid-template: 'pic fg read' auto 'events fg read' minmax(0, 1fr) 'foot foot foot' 46px / minmax(200px, 2fr) clamp(70px, 18cqw, 180px) minmax(170px, 1fr); }
   .in.cam:not(.vessel):not(.bare) .side { display: contents; }
-  .in.cam:not(.vessel):not(.bare) .pic { grid-area: pic; align-self: start; margin: 10px 0; }
+  .in.cam:not(.vessel):not(.bare) .pic { grid-area: pic; align-self: start; margin: 10px 0 6px; width: min(100%, (100cqh - 62px) * 16 / 9); }
   .in.cam:not(.vessel):not(.bare) .art { grid-area: fg; display: grid; margin: 6px 0; min-height: 0; }
   .in.cam:not(.vessel):not(.bare) .read { grid-area: read; }
+  .in.cam:not(.vessel) .read > :deep(.bar), .in.cam:not(.vessel) .vit > :deep(.vm), .in.cam:not(.vessel) .pulse { grid-column: 1 / -1; }
+  .in.cam:not(.vessel) .events { grid-area: events; height: auto; min-height: 0; margin: 0 0 4px; flex-flow: column wrap; }
 }
 /* very low: picture and readings side by side; the foot goes before a reading does */
 @container tile (max-height: 199px) { .in { grid-template: 'side read' minmax(0, 1fr) / var(--cols); } .foot, .events { display: none; } .side, .read { margin: 6px 0; } .read { grid-auto-rows: minmax(0, 30px); } .vit > :deep(.vm), .pulse { grid-column: auto; } }

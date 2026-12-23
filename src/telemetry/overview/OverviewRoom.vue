@@ -3,7 +3,8 @@
  * The Org or Party tab of one account: everybody as cards or as a table, filtered and searched. A click opens the
  * person in the Telemetry page's own views; Back returns here, to the same place in the list.
  */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { PLACES } from '../cams/place';
+import { computed, onBeforeUnmount, onMounted, ref, watch, provide } from 'vue';
 import { roomFor } from '../layout/grid';
 import OverviewCard from './OverviewCard.vue';
 import OverviewTable from './OverviewTable.vue';
@@ -39,7 +40,8 @@ const source = computed<Source | Source[] | null>(() => {
 });
 const host = useAppWallHost(props.api);
 const clock = provideWallClock();
-const { status, tiles, cams, trips, doing, notes, show, orgOf, live, liveOnly } = useCamsWall(source, clock, host);
+const { status, tiles, cams, place: places, trips, doing, notes, show, orgOf, live, liveOnly } = useCamsWall(source, clock, host);
+provide(PLACES, places);
 /** Still pictures; live only on the card pointed at. */
 liveOnly([]);
 live.value = true;
@@ -76,7 +78,7 @@ const rows = computed(() =>
     list.value.map(({ tile }) => {
       const m = tile.mates[0];
       const faces = tile.ship?.faces.length;
-      return { ship: !!tile.ship, aboard: tile.mates.length, guns: tile.ship ? 0 : gunsOf(m.extra?.gear).length, camera: cams.has(m.row.id), lastShip: !tile.ship && !!m.extra?.lastShip, contract: tile.mates.some((x) => x.extra?.contract), reads: !tile.ship ? readLines(readingsOf(m)) : faces === 4 ? 3 : faces === 2 ? 2 : 1 };
+      return { ship: !!tile.ship, aboard: tile.mates.length, guns: tile.ship ? 0 : gunsOf(m.extra?.gear).length, camera: cams.has(m.row.id) || places.has(m.row.id), lastShip: !tile.ship && !!m.extra?.lastShip, contract: tile.mates.some((x) => x.extra?.contract), reads: !tile.ship ? readLines(readingsOf(m)) : faces === 4 ? 3 : faces === 2 ? 2 : 1 };
     }),
     columns.value,
     height.value,
