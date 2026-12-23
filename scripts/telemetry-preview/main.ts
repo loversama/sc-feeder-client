@@ -346,7 +346,7 @@ window.voidlogTelemetry = {
   },
   onPerson: (cb) => ((onPerson = cb), () => {}),
   // ?kit: made-up gear, so that the On foot page takes its own layout
-  kit: async () => (q.get('kit') === 'real' ? kitFromGear(q.has('hurt') ? { ...PREVIEW_GEAR, injuries: { armL: 1, torso: 2 } } : PREVIEW_GEAR, previewName)! : q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
+  kit: async () => (q.get('kit') === 'real' ? kitFromGear({ ...PREVIEW_GEAR, ...(q.has('hurt') ? { injuries: { armL: 1, torso: 2 } } : {}), ...(q.has('full') ? { slots: { ...PREVIEW_GEAR.slots, primary2: 'behr_rifle_ballistic_01' } } : {}) }, previewName)! : q.has('kit') ? { slots: Object.fromEntries(['helmet', 'core', 'arms', 'legs'].map((k) => [k, { cls: `made_up_${k}`, name: `Sample ${k}`, lost: false }])), helmetAt: 'head', handFrom: null, lost: false, fullAt: null } : null),
   lastWorn: async () => (q.has('lastworn') ? { at: Date.now() - 3 * 3600_000, kit: kitFromGear(PREVIEW_GEAR, previewName)! } : null),
   gear: async (classes: string[]) => {
     const models = q.get('models');

@@ -182,7 +182,7 @@ const BOXES: Record<string, [least: number, want: number, most: number]> = {
   figure: [0, 0, Infinity],
 };
 /** Under this width of a column the Location's cells stand under its name, which takes more height. */
-const NARROW_COLUMN = 400, NARROW_LOCATION = 124;
+const NARROW_COLUMN = 440, NARROW_LOCATION = 124;
 const leastOf = (id: string, column: number) => (id === 'location' && column < NARROW_COLUMN ? NARROW_LOCATION : BOXES[id][0]);
 const least = (ids: string[], column: number) => ids.reduce((n, id) => n + leastOf(id, column), 0) + GAP * Math.max(0, ids.length - 1);
 

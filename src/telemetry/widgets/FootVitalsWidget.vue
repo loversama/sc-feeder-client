@@ -73,16 +73,19 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 .temp { display: flex; flex-direction: column; gap: 4px; }
 /* a small window: a smaller number, then no trace */
 @container w (max-height: 220px) { .pulse { --vm-font: 20px; } .fv { gap: 6px; } }
-@container w (max-height: 165px) { .line { display: none; } }
+@container w (max-height: 165px) { .fv:not(.low) .line { display: none; } }
 /* the low form */
 .fv.low { gap: 4px; }
 .low .under > div { padding-block: 3px; }
 .low .rings :deep(.vm-row) { gap: 1px 8px; }
 .low .rings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; --vm-size: 16px; }
-.low .pulse { --vm-font: 20px; flex-direction: row; align-items: center; }
-.low .line { display: none; }
+.low .pulse { --vm-font: 20px; flex-direction: row; align-items: center; gap: 10px; }
+.low .pulse :deep(.vm) { flex: none; }
+.low .line { flex: 1; min-width: 0; height: 30px; }
 .low .under { grid-template-columns: minmax(0, 1fr) auto; }
 .low .temp { gap: 8px; white-space: nowrap; }
 .low .temp { flex-direction: row; align-items: center; justify-content: space-between; }
-@container w (max-width: 300px) { .under { grid-template-columns: minmax(0, 1fr) 84px; } .rings :deep(.w) { letter-spacing: 0; } }
+/* narrow: the temperature takes what its words need */
+@container w (max-width: 340px) { .under { grid-template-columns: minmax(0, 1fr) auto; } }
+@container w (max-width: 300px) { .rings :deep(.w) { letter-spacing: 0; } }
 </style>

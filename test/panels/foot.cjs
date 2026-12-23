@@ -71,13 +71,17 @@ const SCROLLS = `(() => {
     }
   }
   const figure = document.querySelector('.tl-panel canvas')?.closest('.wg-i');
+  for (const e of document.querySelectorAll('.tl-panel[aria-label=Vitals] .tl-k, .tl-panel[aria-label=Surroundings] .tl-v, .tl-panel[aria-label=Location] .facts .tl-v')) if (e.scrollWidth > e.clientWidth + 1) out.push('cut ' + e.textContent.trim());
+  for (const e of document.querySelectorAll('.tl-panel[aria-label=Location] .facts > div')) { const b = e.closest('.tl-panel').getBoundingClientRect(); if (e.getClientRects().length && e.getBoundingClientRect().bottom > b.bottom + 0.5) out.push('cut location cell'); }
+  const trace = document.querySelector('.tl-panel[aria-label=Vitals] .line');
+  if (document.querySelector('.wg[data-fitted]') && trace && !trace.getBoundingClientRect().width && document.querySelector('.fv.low')) out.push('no heartbeat line');
   if (figure && figure.getBoundingClientRect().bottom > host.getBoundingClientRect().bottom + 0.5) out.push('figure below the page');
   return out;
 })()`;
 
 app.whenReady().then(async () => {
   for (const size of ['1905x644', '1913x714', '1930x1080', '2117x1387', '1366x768', '1280x842', '1078x1225', '1915x500', '1078x645', '1600x900']) {
-    for (const [what, query] of [['your own', { kit: 'real', lastship: '1' }], ['your own without gear', {}]]) {
+    for (const [what, query] of [['your own', { kit: 'real', full: '1', lastship: '1' }], ['your own without gear', {}]]) {
       const [width, height] = size.split('x').map(Number);
       const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
       await win.loadFile(PAGE, { query: { scene: 'contract', view: 'foot', ...query } });
