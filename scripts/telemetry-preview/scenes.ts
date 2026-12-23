@@ -77,6 +77,14 @@ const much = (f: Obj): Obj => ({
     countermeasures: ['DECOY', 'NOISE', 'FLARE', 'CHAFF'].map((t, i) => ({ type: `COUNTERMEASURE_TYPE_${t}`, amount: 24 - i * 7 })),
   },
 });
+/** The Pilot page with everything on it at once: many guns, ten or twelve assists, low fuel, a contract, a long place name. */
+const full = (assists: number) => (f: Obj): Obj => {
+  const d = much(f);
+  const fl = d.vehicle.state.flight;
+  const keys = ['coupled', 'esp', 'gravity_compensation', 'g_safe', 'proximity_assist', 'stability', 'core', 'wind_compensation', 'speed_limiter', 'command', 'cruise', 'auto_precision'].slice(0, assists);
+  return { ...d, vehicle: { state: { ...d.vehicle.state, flight: { ...fl, settings: Object.fromEntries(keys.map((k) => [`ifcs_${k}`, { active: true }])) } } } };
+};
+const BUSY = { actor: { state: { operator: 3, crime: 2, whereabouts: { path: [{ label: 'Stanton System' }, { label: 'Stanton' }, { label: 'ArcCorp' }, { label: 'Riker Memorial Spaceport Landing Services' }], law: { label: 'Hurston Dynamics' } }, contract: { revision: 9, details: { title: 'Clear the bunker', from: 'Sample Security', step: { text: 'Neutralise the hostiles on the lower level' }, done: 2, total: 5, ends: Date.now() + 240_000 } } } } };
 /** A ship without guns or a quantum drive. */
 const bare = (f: Obj): Obj => {
   const d = damaged(f);
@@ -118,6 +126,8 @@ export const SCENES: Record<string, Scene> = {
   lowering: { until: 690, edit: (f) => ({ ...f, vehicle: { state: { ...f.vehicle.state, flight: { ...f.vehicle.state.flight, state: { ...f.vehicle.state.flight.state, gear: 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING' }, instruments: { ...f.vehicle.state.flight.instruments, speed: 62, radar_altitude: 210, vertical_speed_indicator: -8 } } } } }) },
   foot: { until: 430 },
   damaged: { until: 690, edit: damaged },
+  full: { until: 960, edit: full(10), local: BUSY },
+  full12: { until: 960, edit: full(12), local: BUSY },
   much: { until: 690, edit: much },
   // the ships with the most seats
   ...Object.fromEntries(['AEGS_Idris_P', 'AEGS_Idris_M', 'VNCL_Mauler', 'AEGS_Javelin', 'ANVL_Carrack'].map((c) => [`seats-${c.split('_')[1].toLowerCase()}${c.endsWith('_M') ? 'm' : ''}`, { until: 690, edit: (f: Obj): Obj => ({ ...damaged(f), vehicle: { state: { ...damaged(f).vehicle.state, class_name: c, manufacturer: c.startsWith('AEGS') ? 'Aegis Dynamics' : c.startsWith('ANVL') ? 'Anvil Aerospace' : 'Vanduul' } } }) }])),

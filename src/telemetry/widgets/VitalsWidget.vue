@@ -94,4 +94,25 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
   .graph { height: 24px; }
   .c.temp { flex: none; grid-template-columns: auto auto auto; column-gap: 10px; }
 }
+/* the lowest box (the Pilot page's bottom line): all six in one line, each in two of its own: icon and word, then bar
+   and number; the heart's history stands beside its number. It takes a little of the body's padding. */
+@container w (max-height: 44px) {
+  .vw { display: flex; align-items: center; gap: 14px; height: calc(100% + 8px); margin-block: -4px; }
+  .c { flex: 1 1 0; }
+  .c.water { order: 3; } .c.food { order: 4; }
+  .c.heart { order: 5; flex: 1.5 1 0; grid-template-columns: 66px minmax(60px, 1fr); align-items: end; column-gap: 8px; }
+  .c .line { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'ic w w' 'bar bar n'; gap: 2px 4px; --vm-size: 11px; --vm-font: 13px; }
+  .c .line :deep(.ic) { grid-area: ic; }
+  .c .line :deep(.w) { grid-area: w; visibility: visible; font-size: 10px; letter-spacing: 0.02em; line-height: 12px; }
+  .c .line :deep(.bar) { grid-area: bar; height: 4px; align-self: center; }
+  .c .line :deep(.n) { grid-area: n; line-height: 15px; }
+  .c.heart .line { grid-template-columns: auto auto; grid-template-areas: 'ic w' 'n n'; justify-content: start; }
+  .graph { height: 16px; }
+  .c.temp { order: 6; flex: 0 0 auto; grid-template-columns: auto auto; align-items: center; justify-content: start; gap: 2px 4px; }
+  .temp .tl-ic { width: 11px; height: 11px; }
+  .temp .tl-k { display: block; font-size: 10px; letter-spacing: 0.02em; line-height: 12px; }
+  .temp .long { display: none; }
+  .temp b { grid-column: 1 / -1; font-size: 13px; line-height: 15px; }
+}
+@container w (max-width: 649px) and (max-height: 44px) { .vw { gap: 8px; } }
 </style>

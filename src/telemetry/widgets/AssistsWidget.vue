@@ -23,9 +23,9 @@ const WORD = { on: 'On', armed: 'Armed', off: 'Off' } as const;
 
 <template>
   <TlPanel title="Flight assists" :tag="items.length ? 'IFCS' : ''">
-    <div v-if="items.length" class="as">
+    <div v-if="items.length" class="as" :class="{ many: items.length > 10 }">
       <ul class="tl-rows">
-        <li v-for="a in items" :key="a.label" class="tl-st" :class="a.state" :title="a.title">
+        <li v-for="a in items" :key="a.label" class="tl-st" :class="a.state" :title="a.title ?? `${a.label}: ${WORD[a.state]}`">
           <i /><span>{{ SHORT[a.label] ?? a.label }}</span><em>{{ WORD[a.state] }}</em>
         </li>
         <li v-for="i in fill2" :key="`two${i}`" class="fill two" aria-hidden="true" />
@@ -37,10 +37,10 @@ const WORD = { on: 'On', armed: 'Armed', off: 'Off' } as const;
 </template>
 
 <style scoped>
-.as { height: 100%; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-line) transparent; }
+.as { height: 100%; overflow: hidden; }
 .none { height: 100%; display: grid; }
-ul { margin: 0; padding: 0; list-style: none; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(21px, 37px); height: 100%; align-content: start; }
-.as li { min-width: 0; min-height: 21px; padding-block: 0; }
+ul { margin: 0; padding: 0; list-style: none; grid-template-columns: minmax(0, 1fr); grid-auto-rows: minmax(17px, 37px); height: 100%; align-content: start; }
+.as li { min-width: 0; min-height: 17px; padding-block: 0; }
 /* lines round each row, so a short last row leaves no grey block */
 ul.tl-rows { background: none; border: 0; padding: 1px; }
 ul.tl-rows > li { box-shadow: 0 0 0 1px var(--tl-line-soft); }
@@ -49,4 +49,15 @@ ul.tl-rows > .fill { display: none; }
 .as li span { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.15; }
 @container w (min-width: 280px) { ul { grid-template-columns: repeat(2, minmax(0, 1fr)); } ul.tl-rows > .fill.two { display: block; } }
 @container w (min-width: 420px) { ul { grid-template-columns: repeat(3, minmax(0, 1fr)); } ul.tl-rows > .fill.two { display: none; } ul.tl-rows > .fill.three { display: block; } }
+/* a low box: thinner rows, five fit in the Pilot page's lowest; more than ten stand three in a line, where the square
+   alone says the state (the word on hover and for screen readers) */
+@container w (max-height: 110px) {
+  .as li { font-size: 11.5px; }
+  .as li em { font-size: 9px; }
+  .many ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .many ul.tl-rows > .fill.two { display: none; }
+  .many ul.tl-rows > .fill.three { display: block; }
+  .many li { position: relative; }
+  .many li em { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
 </style>

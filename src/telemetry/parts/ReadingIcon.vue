@@ -26,5 +26,5 @@ defineProps<{ kind: string }>();
 </template>
 
 <style scoped>
-.ri { display: inline-block; flex: none; width: 13px; height: 13px; margin: -2px 6px -2px 0; vertical-align: -2px; fill: none; stroke: var(--tl-dim); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.ri { display: inline-block; flex: none; width: 13px; height: 13px; margin: -2px 6px -2px 0; vertical-align: -2px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
 </style>
