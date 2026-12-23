@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lastShipFromBoard } from '../../shared/telemetry/last-ship';
 import { liveGear } from '../../shared/telemetry/live-gear';
-import { cardColumns, counts, gunName, gunsOf, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
+import { cardColumns, cardRows, listLines, readLines, counts, gunName, gunsOf, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
+import type { Need } from '../../src/telemetry/overview/rules';
 import type { Tile } from '../../src/telemetry/cams/rules/tiles';
 
 const mate = (name: string, state = 'ok', health: number | null = 100, bpm = 70) => ({ row: { id: name, name, health, status: 'On foot' }, person: { id: name, name, state, bpm } }) as any;
@@ -74,4 +75,31 @@ test('guns: the kind of weapon at the end is a part of its own, so a long name c
   assert.deepEqual(gunName('Devastator Twin Shotgun'), { name: 'Devastator', kind: 'Twin Shotgun' });
   assert.deepEqual(gunName('Arclight Pistol'), { name: 'Arclight', kind: 'Pistol' });
   assert.deepEqual(gunName('Something Else'), { name: 'Something Else', kind: '' });
+});
+
+const need = (more: Partial<Need> = {}): Need => ({ ship: false, aboard: 1, guns: 0, camera: false, lastShip: false, contract: false, reads: 3, ...more });
+
+test('card list lines: crew, guns two to a line beside a camera, two for a last ship, one for a contract', () => {
+  assert.equal(listLines(need({ ship: true, aboard: 6 }), 4), 4);
+  assert.equal(listLines(need({ ship: true, aboard: 6, contract: true }), 8), 7);
+  assert.equal(listLines(need({ guns: 3, lastShip: true }), 4), 5);
+  assert.equal(listLines(need({ guns: 3, camera: true, lastShip: true }), 4), 4);
+});
+
+test('a row of cards shares its lines; it grows with them, and never past 620', () => {
+  const low = cardRows([need({ ship: true, aboard: 1 }), need({ guns: 3, lastShip: true }), need(), need()], 2, 400);
+  assert.deepEqual(low.map((r) => [r.lines, r.height, r.tall]), [[5, 366, false], [0, 340, false]]);
+  const high = cardRows([need({ ship: true, aboard: 8 }), need()], 2, 1100);
+  assert.deepEqual(high, [{ height: 620, lines: 8, reads: 3, tall: true }]);
+  // no room for all eight and the picture: four are listed
+  const middle = cardRows([need({ ship: true, aboard: 8 }), need()], 2, 560);
+  assert.deepEqual(middle, [{ height: 560, lines: 4, reads: 3, tall: true }]);
+  // a high row is no higher than a picture over the whole width needs: the rest stays under the cards
+  assert.equal(cardRows([need(), need()], 2, 900, 708)[0].height, 31 + 182 + 20 + 94 + 1 + 46);
+  // the rows share the height of the view
+  assert.deepEqual(cardRows([need(), need()], 1, 900).map((r) => r.height), [446, 446]);
+});
+
+test('a person\'s readings under a picture: two to a line, exactly three in one', () => {
+  assert.deepEqual([0, 1, 2, 3, 4, 5].map(readLines), [0, 1, 1, 1, 2, 3]);
 });
