@@ -18,7 +18,7 @@ async function flush(): Promise<void> {
     const found = (await window.logMonitorApi?.eventPageLinks?.(batch)) ?? {};
     for (const [key, page] of Object.entries(found)) pages.set(key, page);
   } catch {
-    for (const a of batch) asked.delete(`${a.kind}:${a.id}`);
+    for (const a of batch) asked.delete(a.proven ? `${a.kind}:${a.id}:proven` : `${a.kind}:${a.id}`);
   }
 }
 
@@ -26,8 +26,10 @@ export function wikiPage(ask: WikiAsk | null | undefined): string | undefined {
   if (!ask?.id) return undefined;
   const key = `${ask.kind}:${ask.id}`;
   const page = pages.get(key);
-  if (!page && !(Date.now() - (asked.get(key) ?? -AGAIN) < AGAIN)) {
-    asked.set(key, Date.now());
+  // the same name with their profile now seen is a new question
+  const question = ask.proven ? `${key}:proven` : key;
+  if (!page && !(Date.now() - (asked.get(question) ?? -AGAIN) < AGAIN)) {
+    asked.set(question, Date.now());
     if (!queue.length) setTimeout(flush, 0);
     queue.push({ kind: ask.kind, id: ask.id, ...(ask.proven ? { proven: true } : {}) });
   }

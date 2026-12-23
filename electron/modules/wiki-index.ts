@@ -1,7 +1,8 @@
 /**
  * Which names have a page on the website. Gear, ships, NPCs and places: the site's own list (`GET /wiki-index`),
  * fetched at most once a day and kept. Organisations: the public directory, once a day. Missions: asked once per id.
- * Players: asked once per handle in the site's search, unless the caller saw their profile (`proven`).
+ * Players: nothing is ever asked about a name. A link only where the profile is already known: it came with the event
+ * (`proven`) or this PC has looked it up before (`knownPlayer`).
  * Without an answer nothing is a link. A name is a link only by its exact id: no guessing and no near match.
  */
 import fs from 'node:fs';
@@ -37,7 +38,7 @@ const strings = (v: unknown): Record<string, string> =>
     ),
   );
 
-export function createWikiIndex(d: { base: string; file: string; warn: (msg: string) => void; fetch?: typeof fetch; now?: () => number }) {
+export function createWikiIndex(d: { base: string; file: string; warn: (msg: string) => void; knownPlayer?: (handle: string) => boolean; fetch?: typeof fetch; now?: () => number }) {
   const ask = d.fetch ?? fetch;
   const now = d.now ?? Date.now;
   let kept: Kept | null = null;
@@ -122,32 +123,6 @@ export function createWikiIndex(d: { base: string; file: string; warn: (msg: str
   }
   const own = (o: Record<string, string> | undefined, k: string) => (o && k && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
 
-  /**
-   * Handles with a profile (true) or without. The search only reads; opening the profile address itself would make
-   * the server fetch and keep a player, which drawing a feed must not do.
-   */
-  const players = new Map<string, boolean>();
-  let lookups: number[] = [];
-  async function hasProfile(handle: string): Promise<boolean> {
-    const key = handle.toLowerCase();
-    const known = players.get(key);
-    if (known !== undefined) return known;
-    // the website counts requests: a long feed of strangers is looked up over several minutes
-    lookups = lookups.filter((t) => now() - t < 60_000);
-    if (lookups.length >= 30) return false;
-    lookups.push(now());
-    try {
-      const found: unknown = await json(`${d.base}/api/search?term=${encodeURIComponent(handle)}`);
-      if (!Array.isArray(found)) return false;
-      // a name RSI did not know is kept too, without a public name or picture
-      const has = found.some((r) => r?.type === 'user' && typeof r.value === 'string' && r.value.toLowerCase() === key && !!(r.displayName || r.pfpUrl));
-      players.set(key, has);
-      return has;
-    } catch {
-      return false;
-    }
-  }
-
   return {
     /** The site path of each of these names that has a page, as the website links them: exact ids only. Keyed `kind:id`. */
     async pages(asks: readonly unknown[]): Promise<Record<string, string>> {
@@ -187,7 +162,7 @@ export function createWikiIndex(d: { base: string; file: string; warn: (msg: str
           if (found) page = `/blueprint/${encodeURIComponent(found)}`;
         } else if (a.kind === 'player') {
           // a handle, not an entity of the game ("NPC_Name_1234567")
-          if (/^[A-Za-z0-9_-]{3,60}$/.test(id) && !INSTANCE.test(id) && (a.proven === true || (await hasProfile(id)))) page = `/user/${id}`;
+          if (/^[A-Za-z0-9_-]{3,60}$/.test(id) && !INSTANCE.test(id) && (a.proven === true || d.knownPlayer?.(id))) page = `/user/${id}`;
         }
         if (page && isWikiPage(page)) out[`${a.kind}:${a.id}`] = page;
       }

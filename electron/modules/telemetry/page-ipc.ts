@@ -11,7 +11,7 @@ import * as logger from '../logger';
 import { getFreshAccessToken, getAuthStatus, getLoggedInUser } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
-import { getTelemetrySettings } from '../config-manager';
+import { getProfileCache, getTelemetrySettings } from '../config-manager';
 import { openFromTelemetry, openMainView, openOwnPlace } from '../main-view';
 import { isWikiPage, isPeoplePage } from '../../../shared/main-view';
 import { siteUrl } from '../site-guard';
@@ -143,7 +143,13 @@ function getFeed(): TelemetryPageFeed | null {
 const pageApi = createPageApi({ base: SERVER_API_URL, token: () => getFreshAccessToken(), warn: (m) => logger.warn(MODULE_NAME, m) });
 
 let wiki: ReturnType<typeof createWikiIndex> | null = null;
-const getWiki = () => (wiki ??= createWikiIndex({ base: siteUrl(), file: path.join(app.getPath('userData'), 'wiki-index.json'), warn: (m) => logger.warn(MODULE_NAME, m) }));
+/** A player this PC has looked up on RSI and found (the feed's profile cache). Nothing is asked anywhere. */
+const knownPlayer = (handle: string): boolean => {
+  const low = handle.toLowerCase();
+  const data = Object.entries(getProfileCache()).find(([name]) => name.toLowerCase() === low)?.[1].data as Record<string, unknown> | undefined;
+  return ['attackerEnlisted', 'victimEnlisted', 'attackerRsiRecord', 'victimRsiRecord'].some((k) => typeof data?.[k] === 'string' && data[k] !== '' && data[k] !== '-');
+};
+const getWiki = () => (wiki ??= createWikiIndex({ base: siteUrl(), file: path.join(app.getPath('userData'), 'wiki-index.json'), knownPlayer, warn: (m) => logger.warn(MODULE_NAME, m) }));
 
 /** The setting was changed: every window that draws the figure hears of it. */
 export function tellFigureColours(): void {
