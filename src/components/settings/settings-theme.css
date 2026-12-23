@@ -155,11 +155,11 @@
 .s-card .el-radio-button__inner { background: var(--s-field); border-color: var(--s-field-line); color: var(--s-text); }
 .s-card .el-radio-button:first-child .el-radio-button__inner { border-left-color: var(--s-field-line); }
 .s-card .el-radio-button.is-active .el-radio-button__inner { background: var(--s-accent); border-color: var(--s-accent); color: #fff; box-shadow: -1px 0 0 0 var(--s-accent); }
-.s-card .el-checkbox { --el-checkbox-input-width: 18px; --el-checkbox-input-height: 18px; --el-checkbox-input-border-color: #8b8b96; --el-checkbox-bg-color: rgba(255, 255, 255, 0.09); --el-checkbox-text-color: var(--s-text); --el-checkbox-checked-text-color: var(--s-text); }
-/* an empty box has to be seen on the dark cards: light border, lighter fill, and the tick drawn for its size */
+.s-card .el-checkbox { --el-checkbox-input-width: 18px; --el-checkbox-input-height: 18px; --el-checkbox-input-border: 1.5px solid #7a7a89; --el-checkbox-bg-color: rgba(255, 255, 255, 0.03); --el-checkbox-input-border-color-hover: var(--s-accent); --el-checkbox-disabled-border-color: #6e6e7c; --el-checkbox-disabled-input-fill: rgba(255, 255, 255, 0.03); --el-checkbox-text-color: var(--s-text); --el-checkbox-checked-text-color: var(--s-text); }
+/* An empty box has to be seen on the dark cards: its edge is 3 to 1 or better. Element draws the edge from
+   --el-checkbox-input-border (all of it), and the tick is sized for the larger box. */
 .s-card .el-checkbox__inner::after { width: 4px; height: 9px; }
-.s-card .el-checkbox:hover .el-checkbox__input:not(.is-disabled, .is-checked) .el-checkbox__inner { border-color: #fff; background: rgba(255, 255, 255, 0.16); }
-.s-card .el-checkbox__input.is-disabled:not(.is-checked) .el-checkbox__inner { border-color: #6c6c7a; background: rgba(255, 255, 255, 0.05); }
+.s-card .el-checkbox:hover .el-checkbox__input:not(.is-disabled) .el-checkbox__inner { border-color: var(--s-accent); }
 .s-card .el-checkbox__original:focus-visible + .el-checkbox__inner { outline: 2px solid var(--s-accent); outline-offset: 2px; }
 .s-card .el-slider { --el-slider-main-bg-color: var(--s-accent); --el-slider-runway-bg-color: #34343a; --el-slider-button-size: 16px; --el-slider-height: 4px; --el-slider-stop-bg-color: #3f3f46; }
 .s-card .el-slider__button { border-width: 2px; background: #fff; }
