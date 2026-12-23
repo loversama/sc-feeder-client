@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { defineProps, defineEmits, ref, onMounted, computed, watch } from 'vue'
 import { ElAvatar, ElMessage } from 'element-plus'
-import { User, Key, Switch, MapLocation, Close, ArrowDown, Trophy, Calendar, DataAnalysis, Bell, Headset } from '@element-plus/icons-vue'
+import { User, Key, Switch, MapLocation, Close, ArrowDown, Trophy, Calendar, Reading, Memo, Bell, Headset } from '@element-plus/icons-vue'
+import OrgIcon from './OrgIcon.vue'
+import { LEADERBOARD_IN_MENUS } from '../../shared/main-view'
 import { useUserState } from '../composables/useUserState'
 import { useNavigationState } from '../composables/useNavigationState'
 
@@ -108,15 +110,15 @@ watch(isAuthenticated, (newVal, oldVal) => {
 })
 
 // Enhanced helper function to open external website with new architecture support
-const openExternalSection = async (section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'account', title?: string) => {
+const openExternalSection = async (section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'account', title?: string) => {
   try {
     // First try the new enhanced WebContentsView system for Steam-like embedded experience
-    if (['profile', 'leaderboard', 'map', 'events', 'stats'].includes(section) && window.logMonitorApi?.openEnhancedWebContentWindow) {
+    if (['profile', 'leaderboard', 'map', 'events', 'stats', 'wiki'].includes(section) && window.logMonitorApi?.openEnhancedWebContentWindow) {
       try {
         console.log(`[Navigation] Attempting enhanced WebContentsView for ${section}`);
         console.log(`[Navigation] This will create/restore/focus the web content window and navigate to ${section}`);
         
-        const result = await window.logMonitorApi.openEnhancedWebContentWindow(section as 'profile' | 'leaderboard' | 'map' | 'events' | 'stats');
+        const result = await window.logMonitorApi.openEnhancedWebContentWindow(section as 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki');
         
         if (result?.success) {
           console.log(`[Navigation] Enhanced WebContentsView opened/focused successfully for ${section}:`, result);
@@ -210,8 +212,12 @@ const handleCommand = async (command: string) => {
       await navigateToSection('map', 'navigation-menu')
     } else if (command === 'events') {
       await navigateToSection('events', 'navigation-menu')
-    } else if (command === 'stats') {
-      await navigateToSection('stats', 'navigation-menu')
+    } else if (command === 'my-orgs') {
+      await navigateToSection('my-orgs', 'navigation-menu')
+    } else if (command === 'missions') {
+      await navigateToSection('missions', 'navigation-menu')
+    } else if (command === 'wiki') {
+      await navigateToSection('wiki', 'navigation-menu')
     } else if (command === 'settings') {
       await window.logMonitorApi?.openSettingsWindow?.()
     } else if (command === 'account-settings') {
@@ -357,12 +363,23 @@ const closeMenu = () => {
                 </button>
                 
                 <button 
+                  v-if="LEADERBOARD_IN_MENUS"
                   @click="handleCommand('leaderboard')" 
                   class="menu-button"
                 >
                   <div class="button-content">
                     <el-icon :size="24"><Trophy /></el-icon>
                     <span>Leaderboard</span>
+                  </div>
+                </button>
+                
+                <button 
+                  @click="handleCommand('my-orgs')" 
+                  class="menu-button"
+                >
+                  <div class="button-content">
+                    <el-icon :size="24"><OrgIcon /></el-icon>
+                    <span>Org</span>
                   </div>
                 </button>
                 
@@ -387,18 +404,25 @@ const closeMenu = () => {
                 </button>
                 
                 <button 
-                  @click="handleCommand('stats')" 
+                  @click="handleCommand('wiki')" 
                   class="menu-button"
                 >
                   <div class="button-content">
-                    <el-icon :size="24"><DataAnalysis /></el-icon>
-                    <span>Stats</span>
+                    <el-icon :size="24"><Reading /></el-icon>
+                    <span>Wiki</span>
+                  </div>
+                </button>
+                
+                <button 
+                  @click="handleCommand('missions')" 
+                  class="menu-button"
+                >
+                  <div class="button-content">
+                    <el-icon :size="24"><Memo /></el-icon>
+                    <span>Missions</span>
                   </div>
                 </button>
               </div>
-              
-              <!-- Spacer to push Quick Settings down -->
-              <div style="flex: 1; min-height: 40px;"></div>
               
               <!-- Quick Settings Section -->
               <div class="menu-section quick-settings-section">
@@ -628,10 +652,10 @@ const closeMenu = () => {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 40px 20px 120px 20px; /* Extra bottom padding for footer */
+  padding: 20px 20px 96px 20px; /* the last row ends above the footer's buttons */
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   padding-left: 10px;
   min-height: calc(100vh - 81px); /* Full height minus nav bar */
 }
@@ -642,7 +666,7 @@ const closeMenu = () => {
   gap: 0;
   width: 100%;
   max-width: 600px;
-  justify-content: space-between;
+  justify-content: flex-start;
   flex: 1;
 }
 
@@ -688,6 +712,7 @@ const closeMenu = () => {
 .full-menu-overlay .menu-section:nth-child(1) .menu-button:nth-of-type(3) { animation-delay: 0.15s; }
 .full-menu-overlay .menu-section:nth-child(1) .menu-button:nth-of-type(4) { animation-delay: 0.2s; }
 .full-menu-overlay .menu-section:nth-child(1) .menu-button:nth-of-type(5) { animation-delay: 0.25s; }
+.full-menu-overlay .menu-section:nth-child(1) .menu-button:nth-of-type(6) { animation-delay: 0.27s; }
 
 .full-menu-overlay .menu-section:nth-child(2) .toggle-item:nth-of-type(1) { animation-delay: 0.3s; }
 .full-menu-overlay .menu-section:nth-child(2) .toggle-item:nth-of-type(2) { animation-delay: 0.35s; }
@@ -771,8 +796,10 @@ const closeMenu = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
   width: 100%;
-  padding: 24px 32px 24px 20px;
+  height: 50px;
+  padding: 0 32px 0 20px;
   background-color: transparent;
   border: 1px solid transparent;
   border-radius: 12px;
@@ -819,24 +846,20 @@ const closeMenu = () => {
 }
 
 /* Section styles */
+/* Rows of 50 and a gap of 2: one every 52px, so the whole menu shows without scrolling in a usual window. */
 .menu-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 2px;
 }
 
 .menu-section:not(:last-child) {
-  margin-bottom: 32px;
-  padding-bottom: 32px;
+  padding-bottom: 16px;
 }
 
 .menu-section.quick-settings-section {
-  margin-top: auto;
-  padding-top: 32px;
+  padding-top: 16px;
   border-top: 1px solid #2a2a2a;
-  border-bottom: 1px solid #2a2a2a;
-  padding-bottom: 32px;
-  margin-bottom: 0;
 }
 
 .menu-section-title {
@@ -845,7 +868,8 @@ const closeMenu = () => {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #737373;
-  margin: 0 20px 8px;
+  margin: 0 20px 6px;
+  line-height: 20px;
   user-select: none;
 }
 
@@ -854,7 +878,9 @@ const closeMenu = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 32px 18px 20px;
+  flex: none;
+  height: 50px;
+  padding: 0 32px 0 20px;
   background-color: transparent;
   border: 1px solid transparent;
   border-radius: 12px;
@@ -922,4 +948,4 @@ const closeMenu = () => {
   transform: scaleY(0);
   opacity: 0;
 }
-</style>
+</style>

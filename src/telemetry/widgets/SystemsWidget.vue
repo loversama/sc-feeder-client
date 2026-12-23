@@ -59,13 +59,15 @@ const summary = computed(() => {
 ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 .items { display: none; flex: 1; flex-direction: column; gap: 8px; min-height: 0; }
 /* five by two */
-.lamps { flex: 1; min-height: 0; max-height: 136px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.lamps { flex: 1; min-height: 0; max-height: 184px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 4px; }
 .lamp { container: lamp / size; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--tl-line-soft); color: var(--tl-faint); }
 .id { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1.1; }
 .id .tl-ic { width: 15px; height: 15px; }
 .lamp b { font-weight: 800; letter-spacing: 0.04em; }
 .lamp em { display: none; font-style: normal; font-size: 10px; line-height: 1.1; font-weight: 600; opacity: 0.9; }
 @container lamp (min-height: 58px) and (min-width: 52px) { .lamp em { display: block; } }
+/* tall lights without the list: icon and words a little larger */
+@container lamp (min-height: 72px) and (min-width: 62px) { .id { font-size: 12.5px; } .id .tl-ic { width: 18px; height: 18px; } .lamp em { font-size: 11px; } }
 .lamp.nominal { color: var(--tl-acc-hi); border-color: color-mix(in srgb, var(--tl-acc) 42%, transparent); }
 .lamp.warn { color: var(--tl-on-warn); background: var(--tl-warn); border-color: var(--tl-warn); }
 .lamp.bad { color: var(--tl-on-bad); background: var(--tl-bad); border-color: var(--tl-bad); }
@@ -76,7 +78,7 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 @keyframes tl-blink { 50% { opacity: 0.7; } }
 
 /* the quiet row under the lamps: all power in one cell, then lights and doors with as much room each */
-.cabin { flex: none; grid-template-columns: minmax(0, 0.8fr) repeat(2, minmax(max-content, 1fr)); }
+.cabin { flex: none; margin-top: auto; grid-template-columns: minmax(0, 0.8fr) repeat(2, minmax(max-content, 1fr)); }
 .cabin > div { padding: 3px 8px; }
 .cabin .tl-k { letter-spacing: 0.08em; }
 .cabin dd { font-size: 12.5px; line-height: 1.25; }
@@ -98,6 +100,17 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
   .items { display: flex; }
   .items .tl-rows { grid-template-columns: minmax(0, 1fr); }
   .cabin .sum { display: none; }
+}
+
+/* not tall enough for one column of items, wide enough for two: the list still shows */
+@container w (min-width: 340px) and (max-width: 419px) and (min-height: 250px) and (max-height: 359px) {
+  .sys:not(.alone) { gap: 8px; }
+  .sys:not(.alone) .lamps { flex: none; height: 76px; }
+  .items { display: flex; gap: 6px; }
+  .items .tl-rows { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(22px, 1fr); }
+  .items .tl-st { gap: 6px; padding-inline: 7px; }
+  .cabin .sum { display: none; }
+  .cabin { grid-template-columns: repeat(2, minmax(max-content, 1fr)); }
 }
 
 @container w (max-height: 109px) or ((max-width: 339px) and (max-height: 129px)) { .cabin { display: none; } }

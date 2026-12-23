@@ -6,7 +6,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 const props = defineProps<{ highlight?: string }>();
 import { ElMessage } from 'element-plus';
 import SettingsCard from './settings/SettingsCard.vue';
-import { shareColumns, sharePatch, type ShareKind as Kind, type ShareSide as Side } from '../../shared/sharing-grid';
+import { isShared, shareColumns, tickPatch, type ShareKind as Kind, type ShareSide as Side } from '../../shared/sharing-grid';
 
 type Sharing = Record<Exclude<Kind, 'gear'>, Side> & { gear?: Side; gameParty?: boolean; availableOrgs: string[]; telemetry: Side & { all: boolean; everyOrg?: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean } };
 
@@ -42,6 +42,10 @@ async function load() {
   if (r.ok && r.sharing?.telemetry) { sharing.value = r.sharing; problem.value = ''; } else problem.value = r.ok ? REASONS.unsupported : REASONS[r.reason] ?? REASONS.failed;
 }
 onMounted(load);
+// The line about party sharing was seen or answered in the main window: the boxes changed on the server.
+let stopListening: unknown;
+onMounted(() => (stopListening = api.onIpcMessage?.('sharing:changed', () => void load())));
+onUnmounted(() => typeof stopListening === 'function' && stopListening());
 let stopCam: unknown;
 onMounted(() => (stopCam = api.onIpcMessage?.('bodycam:settings-changed', () => void load())));
 onUnmounted(() => typeof stopCam === 'function' && stopCam());
@@ -58,7 +62,7 @@ const unavailable = (kind: Kind | 'bodycam', who: string) => kind === 'bodycam' 
 const isOn = (kind: Kind | 'bodycam', who: string): boolean => {
   if (!sharing.value) return false;
   if (kind === 'bodycam') return cam.value.enabled && (who === PARTY ? cam.value.party === true : cam.value.orgs.includes(who));
-  return who === PARTY ? sharing.value[kind]?.party === true : !!sharing.value[kind]?.orgs.includes(who);
+  return isShared(sharing.value, kind, who === PARTY ? { party: true } : { org: who });
 };
 
 async function toggle(kind: Kind | 'bodycam', who: string, on: boolean) {
@@ -75,7 +79,7 @@ async function toggle(kind: Kind | 'bodycam', who: string, on: boolean) {
       const r = await api.invoke('bodycam:set-settings', plain({ orgs, enabled: orgs.length > 0 || party, ...partyPatch }));
       cam.value = { enabled: r.settings.enabled, orgs: r.settings.orgs, party: r.settings.party };
     } else {
-      const r = await api.setSharing(plain(sharePatch(kind, sharing.value[kind]!, who === PARTY ? { party: true } : { org: who }, on)));
+      const r = await api.setSharing(plain(tickPatch(sharing.value, kind, who === PARTY ? { party: true } : { org: who }, on)));
       if (!r.ok) throw new Error(r.reason);
       sharing.value = r.sharing;
     }

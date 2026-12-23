@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import '../window-bar.css';
 import type { MainSection, MainViewState } from '../../shared/main-view';
-import { isWebSection } from '../../shared/main-view';
+import { isWebSection, LEADERBOARD_IN_MENUS } from '../../shared/main-view';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import TelemetryPage from '../telemetry/TelemetryPage.vue';
 import WebSkeleton from '../main-window/WebSkeleton.vue';
@@ -18,12 +18,12 @@ const api = window.voidlogMainView;
 const SECTIONS: { key: MainSection; label: string }[] = [
   { key: 'telemetry', label: 'Telemetry' },
   { key: 'profile', label: 'Profile' },
-  { key: 'leaderboard', label: 'Leaderboard' },
+  ...(LEADERBOARD_IN_MENUS ? [{ key: 'leaderboard', label: 'Leaderboard' } as const] : []),
+  { key: 'my-orgs', label: 'Org' },
   { key: 'map', label: 'Map' },
   { key: 'events', label: 'Events' },
-  { key: 'stats', label: 'Stats' },
-  { key: 'missions', label: 'Missions' },
   { key: 'wiki', label: 'Wiki' },
+  { key: 'missions', label: 'Missions' },
 ];
 
 const view = shallowRef<MainViewState>({ section: 'telemetry', opened: 0, web: { phase: 'idle', problem: null, busy: false } });
@@ -49,6 +49,7 @@ const PROBLEM = {
   offline: { title: 'You are offline', text: 'This section comes from VOIDLOG.GG. It opens by itself once your connection is back. Telemetry keeps working without it.' },
   server: { title: 'VOIDLOG.GG is not available', text: 'The website is down or restarting. Trying again by itself. Telemetry keeps working without it.' },
   timeout: { title: 'VOIDLOG.GG is taking too long', text: 'No answer after half a minute. Trying again by itself. Telemetry keeps working without it.' },
+  missing: { title: 'This page is not available', text: 'VOIDLOG.GG has no page for this tab right now. Telemetry keeps working without it.' },
   internal: { title: 'This section could not be opened', text: 'Try again. If it keeps happening, restart VOIDLOG.GG. Telemetry keeps working without it.' },
 } as const;
 const problem = computed(() => (web.value.phase === 'error' ? PROBLEM[web.value.problem ?? 'server'] : null));
@@ -105,7 +106,7 @@ onBeforeUnmount(() => {
     <header ref="bar" class="mw-bar">
       <i class="window-drag" aria-hidden="true" />
       <div class="brand"><img src="/voidlog-icon-colour.png" alt="" /><span>VOIDLOG<i>.GG</i></span></div>
-      <button v-if="view.back && isWebSection(section)" type="button" class="back" @click="open('telemetry')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Back</button>
+      <button v-if="view.back && isWebSection(section)" type="button" class="back" title="Back to Telemetry" aria-label="Back to Telemetry" @click="open('telemetry')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Telemetry</button>
       <nav class="nav" aria-label="Sections">
         <button v-for="s in SECTIONS" :key="s.key" type="button" :class="{ on: section === s.key && ready && !view.back }" :aria-current="section === s.key && ready && !view.back ? 'page' : undefined" @click="open(s.key)">{{ s.label }}</button>
       </nav>
@@ -206,9 +207,11 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 }
 /* Too narrow for one row: two rows of four, so that no section is out of sight. */
 @media (max-width: 679px) {
-  .nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: auto; overflow: visible; }
+  .nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: auto; overflow: visible; margin-top: 5px; }
   .nav button { height: 30px; padding: 0 2px; font-size: 11.5px; letter-spacing: 0.02em; }
   .nav button.on::after { inset-inline: 18px; }
+  /* The way back takes the logo's room, so the search word stays whole. */
+  .mw-bar:has(.back) .brand { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { .load.busy::after { animation: none; width: 100%; } }
 </style>

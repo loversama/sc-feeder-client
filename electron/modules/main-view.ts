@@ -170,7 +170,8 @@ async function routeTo(path: string): Promise<boolean> {
   setState({ web: { busy: true } });
   const js = `(async () => {
     const r = document.querySelector('#__nuxt')?.__vue_app__?.config?.globalProperties?.$router;
-    if (!r) return false;
+    // A page the site's router does not know is loaded in full, so that its answer is seen.
+    if (!r || !r.resolve(${JSON.stringify(path)}).matched.length) return false;
     const bad = await r.push(${JSON.stringify(path)});
     return !bad || location.pathname === ${JSON.stringify(path.split('?')[0])};
   })()`;
@@ -232,7 +233,7 @@ function ensureView(w: BrowserWindow): WebContentsView {
 
   wc.on('did-navigate', (_e, url, status) => {
     if (!isSite(url)) return;
-    const problem = problemFromStatus(status);
+    const problem = problemFromStatus(status, url);
     if (problem) return fail(problem);
     noteUrl(url);
     void setCookies();
@@ -278,10 +279,15 @@ function noteUrl(url: string): void {
  * The window has its own navigation bar: hide the site's, and the spacer under it. The spacer goes by its own
  * class; `.h-16` only right after the header, or any tall-enough first block of a page would be hidden too.
  */
+// The footer is for the browser, not the app. A scroller the site styles itself keeps its own bar.
 export const SITE_CSS = `
   .modern-navbar, .nav-spacer, .modern-navbar + .h-16 { display: none !important; }
   .sticky-header-container { top: -1px !important; }
+  .vl-foot, .copyright-notice-section { display: none !important; }
+  ::-webkit-scrollbar { width: 10px !important; height: 10px !important; }
   ::-webkit-scrollbar, ::-webkit-scrollbar-thumb, ::-webkit-scrollbar-track { border-radius: 0 !important; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent !important; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22) !important; }
 `;
 
 function prepareSession(): void {

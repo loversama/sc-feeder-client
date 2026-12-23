@@ -3,7 +3,8 @@
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import InjuryFigure from '../figure/InjuryFigure.vue';
-import { wornLabel } from './gear-format';
+import CamsShape from '../cams/CamsShape.vue';
+import { kitKnown, kitShows, wornLabel } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
 const { own, kit, wornAt, now, body, setBody, realColours, figureMissing } = useTelemetry();
@@ -22,11 +23,20 @@ const armour = computed(() => {
         <button v-for="b in (['m', 'f'] as const)" :key="b" type="button" :class="{ on: body === b }" :aria-pressed="body === b" @click="setBody(b)">{{ b === 'm' ? 'Male' : 'Female' }}</button>
       </div>
     </template>
-    <InjuryFigure :kit="kit" :body="body" :real="realColours" :now="now" @available="(yes) => (figureMissing = !yes)" />
+    <!-- a hurt limb is coloured on a plain suit when nothing worn is known; without one, the grey shape -->
+    <div class="who" :class="{ unknown: !kitKnown(kit) }">
+      <InjuryFigure v-if="kitShows(kit)" :kit="kit" :body="body" :real="realColours" :now="now" @available="(yes) => (figureMissing = !yes)" />
+      <CamsShape v-else />
+      <p v-if="!kitKnown(kit)" class="tl-k">Gear not known</p>
+    </div>
   </TlPanel>
 </template>
 
 <style scoped>
+.who { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.unknown { padding: 8px 0; gap: 6px; }
+.who > :first-child { flex: 1; min-height: 0; }
+.who p { margin: 0; text-align: center; }
 /* no room for it beside the title and the switch */
 @container p (max-width: 479px) { .weight { display: none; } }
 .sw { flex: none; display: flex; align-self: stretch; gap: 2px; }

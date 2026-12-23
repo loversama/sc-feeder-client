@@ -83,7 +83,8 @@ export function kitFromGear(raw: unknown, nameOf: (cls: string) => string): Live
     const tier = g.injuries?.[part];
     if (tier === 1 || tier === 2 || tier === 3) injuries[part] = { tier, at: '' };
   }
-  if (!Object.keys(slots).length) return undefined;
+  // hurt limbs are shown also when nothing they wear is known
+  if (!Object.keys(slots).length && !Object.keys(injuries).length) return undefined;
   const helmetAt = g.helmetAt === 'belt' || g.helmetAt === 'hand' ? g.helmetAt : 'head';
   return { slots, helmetAt, handFrom, lost: false, fullAt: null, injuries };
 }
