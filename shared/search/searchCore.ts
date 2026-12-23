@@ -141,6 +141,12 @@ export const KIND_ICON: Record<SearchKind, string> = {
   mission: 'lucide:clipboard-list', player: 'lucide:user', org: 'lucide:users', event: 'lucide:activity',
 };
 /** For lines about a kind that has no results, so no label came with the answer. */
+/** One of them, for the tag over the best match. */
+export const KIND_ONE: Record<SearchKind, string> = {
+  ship: 'Ship', location: 'Location', weapon: 'Personal weapon', 'ship-weapon': 'Ship weapon', material: 'Material', armour: 'Armour',
+  npc: 'NPC', item: 'Item', blueprint: 'Blueprint', mission: 'Mission', player: 'Player', org: 'Org', event: 'Event',
+};
+
 export const KIND_PLURAL: Record<SearchKind, string> = {
   ship: 'Ships', location: 'Locations', weapon: 'Personal weapons', 'ship-weapon': 'Ship weapons', material: 'Materials',
   armour: 'Armour', npc: 'NPCs', item: 'Items', blueprint: 'Blueprints', mission: 'Missions', player: 'Players',
@@ -162,6 +168,25 @@ export function eventTimeText(at: string | undefined, timeZone?: string): string
   if (Number.isNaN(d.getTime())) return '';
   return d.toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone });
 }
+
+/** Beside an event: "12 min ago", "3 h ago" for a day, then "22 Dec", with the year when it is another one. */
+export function whenText(at: string | undefined, now = Date.now(), timeZone?: string): string {
+  const d = new Date(at ?? '');
+  if (Number.isNaN(d.getTime())) return '';
+  const minutes = Math.max(0, Math.floor((now - d.getTime()) / 60000));
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return `${minutes} min ago`;
+  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
+  const year = (t: Date) => t.toLocaleDateString('en-GB', { year: 'numeric', timeZone });
+  return d.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(year(d) === year(new Date(now)) ? {} : { year: 'numeric' }), timeZone });
+}
+
+/** "9" or "60+": everything the search found. */
+export const allTotal = (kinds: SearchKindTotal[]): string => totalText({ total: kinds.reduce((n, k) => n + k.total, 0), more: kinds.some((k) => k.more) });
+
+/** A player's or org's two letters, for when there is no picture. */
+export const initials = (name: string): string =>
+  name.replace(/[^\p{L}\p{N} _]/gu, '').split(/[ _]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join('').toUpperCase();
 
 export function missingText(missing: SearchKind[]): string {
   const names = missing.map((k, i) => (i === 0 || k === 'npc' ? KIND_PLURAL[k] : KIND_PLURAL[k].toLowerCase()));

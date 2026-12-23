@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import {
   SEARCH_KINDS, KIND_ICON, KIND_PLURAL, bestMatch, createSearch, eventTimeText, groupResults, missingText, moveSelection,
-  nameParts, orderedResults, queryParams, readAnswer, totalText, variantsText, viewOf, type SearchState,
+  KIND_ONE, allTotal, initials, nameParts, orderedResults, whenText, queryParams, readAnswer, totalText, variantsText, viewOf, type SearchState,
 } from '../../shared/search/searchCore';
 
 const examples: Record<string, any> = JSON.parse(readFileSync('test/search/examples.json', 'utf8'));
@@ -63,6 +63,21 @@ test('words', () => {
   assert.equal(eventTimeText('2026-12-20T18:05:00Z', 'Europe/London'), '20 Dec 2026, 18:05');
   assert.equal(eventTimeText(undefined), '');
   assert.deepEqual(queryParams({ q: '  p4  ', group: 'wiki', limit: 8 }), { q: 'p4', group: 'wiki', limit: 8 });
+});
+
+test('times, totals, initials', () => {
+  const now = Date.parse('2026-12-23T09:00:00Z');
+  assert.equal(whenText('2026-12-23T08:48:00Z', now), '12 min ago');
+  assert.equal(whenText('2026-12-23T06:00:00Z', now), '3 h ago');
+  assert.equal(whenText('2026-12-22T06:00:00Z', now, 'UTC'), '22 Dec');
+  assert.equal(whenText('2025-05-31T06:00:00Z', now, 'UTC'), '31 May 2025');
+  assert.equal(whenText(undefined, now), '');
+  assert.equal(whenText('2026-12-23T08:59:40Z', now), 'just now');
+  assert.ok(SEARCH_KINDS.every((k) => KIND_ONE[k]));
+  assert.equal(KIND_ONE.weapon, 'Personal weapon');
+  assert.equal(allTotal([{ kind: 'ship', label: 'Ships', total: 3, more: false }, { kind: 'event', label: 'Events', total: 50, more: true }]), '53+');
+  assert.equal(initials('Hurston Example Org'), 'HE');
+  assert.equal(initials('HurstonHauler_Test'), 'HT');
 });
 
 test('highlighted letters', () => {
@@ -197,4 +212,15 @@ test('clearing the box forgets everything, a running request included', async (t
   await b.asked[0]!.answer(P4);
   assert.equal(b.view(), 'hint');
   assert.equal(b.state().answer, null);
+});
+
+test('a server that is just starting (503) reads "did not answer", never "nothing found"', async (t) => {
+  timers(); t.after(() => mock.timers.reset());
+  const b = box();
+  b.search.type('p4');
+  mock.timers.tick(250);
+  await b.asked[0]!.fail();
+  assert.equal(b.view(), 'error');
+  b.search.retry();
+  assert.equal(b.view(), 'searching');
 });

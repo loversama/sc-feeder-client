@@ -4,7 +4,7 @@
  */
 import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
 import { createSearch, emptyState, PAGE_SIZE, type SearchKind, type SearchKindTotal, type SearchState } from '../../shared/search/searchCore';
-import { layout, step, walkOrder } from './searchLayout';
+import { layout, step, walkOrder } from '../../shared/search/searchLayout';
 
 export function useSearch(openPath: (p: string) => void) {
   const query = ref('');

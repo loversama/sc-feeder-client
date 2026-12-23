@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /** The results fill the window under the bar (plans/search-look-1223.md). Draws what useSearch holds. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { eventTimeText, missingText, nameParts, totalText, variantsText, viewOf, type SearchKind, type SearchResult } from '../../shared/search/searchCore';
-import { columnCount, hasMore, pageCount, shortTime, TILE_KINDS } from './searchLayout';
+import { eventTimeText, missingText, nameParts, totalText, variantsText, viewOf, type SearchKind, type SearchResult, KIND_ONE, whenText } from '../../shared/search/searchCore';
+import { columnCount, hasMore, pageCount, TILE_KINDS } from '../../shared/search/searchLayout';
 import SearchThumb from './SearchThumb.vue';
 import type { Search } from './useSearch';
 
@@ -33,8 +33,7 @@ const pageList = computed(() => {
   return Array.from({ length: Math.min(5, last) }, (_, i) => from + i);
 });
 /** The answer's own word for a kind. */
-const labelOf = (k: SearchKind) => state.value.answer?.kinds.find((x) => x.kind === k)?.label ?? '';
-const side = (r: SearchResult) => (r.at ? shortTime(r.at) : variantsText(r));
+const side = (r: SearchResult) => (r.at ? whenText(r.at) : variantsText(r));
 const when = (r: SearchResult) => (r.at ? eventTimeText(r.at) : undefined);
 
 const root = ref<HTMLElement | null>(null);
@@ -87,7 +86,7 @@ watch(asked, () => inView('.chips .on'));
               <template v-for="block in col" :key="block.best ? 'best' : block.group.kind">
                 <button v-if="block.best" type="button" class="best" :class="[block.best.picture?.fit, { sel: block.best.id === picked }]" :data-path="block.best.page" :title="block.best.name" @mousemove="pick(block.best)" @click="open(block.best)">
                   <span class="art"><SearchThumb :result="block.best" :size="64" /></span>
-                  <q>{{ labelOf(block.best.kind) }}</q>
+                  <q>{{ KIND_ONE[block.best.kind] }}</q>
                   <span class="cap">
                     <small>{{ [block.best.fact, side(block.best)].filter(Boolean).join(' · ') }}</small>
                     <b><template v-for="(part, i) in nameParts(block.best.name, block.best.mark)" :key="i"><mark v-if="part.on">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></b>

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { safeSitePath, sectionOfUrl } from '../../shared/main-view';
 import { siteSearch } from '../../electron/modules/search-request';
 import { useSearch } from '../../src/main-window/useSearch';
-import { columnCount, hasMore, layout, pageCount, shortTime, step, walkOrder } from '../../src/main-window/searchLayout';
+import { columnCount, hasMore, layout, pageCount, step, walkOrder } from '../../shared/search/searchLayout';
 import { readAnswer, viewOf } from '../../shared/search/searchCore';
 
 const examples: Record<string, any> = JSON.parse(readFileSync('test/search/examples.json', 'utf8'));
@@ -199,12 +199,6 @@ test('a server just started (503): "did not answer", never "nothing found", and 
   assert.equal(viewOf(r.s.state.value), 'results');
 });
 
-test('event times are short', () => {
-  const now = new Date('2026-12-23T12:00:00');
-  const at = (s: string) => shortTime(new Date(s).toISOString(), now);
-  assert.deepEqual(['2026-12-23T11:59:40', '2026-12-23T11:48:00', '2026-12-23T08:30:00', '2026-12-22T11:00:00', '2025-12-01T10:00:00'].map(at), ['just now', '12 min ago', '3 h ago', '22 Dec', '1 Dec 2025']);
-  assert.equal(shortTime('nonsense'), '');
-});
 
 test('a group shows 6 beside the large card and says when there is more', () => {
   const rows = Array.from({ length: 7 }, (_, i) => ({ ...all().results[0], id: `l${i}` }));

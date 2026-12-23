@@ -39,7 +39,7 @@
     "package:dir": "npm run build && electron-builder --dir --publish never",
     "smoke:packaged": "node scripts/smoke-packaged.mjs",
     "test:cams": "esbuild test/cams/cams.test.ts test/cams/party.test.ts test/cams/tiles.test.ts test/cams/wall.test.ts test/cams/bridge.test.ts test/cams/all.test.ts test/cams/overview.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/cams/.out --out-extension:.js=.mjs --log-level=warning && node --test test/cams/.out/cams.test.mjs test/cams/.out/party.test.mjs test/cams/.out/tiles.test.mjs test/cams/.out/wall.test.mjs test/cams/.out/bridge.test.mjs test/cams/.out/all.test.mjs test/cams/.out/overview.test.mjs",
-    "test:search": "esbuild test/search/searchCore.test.ts test/search/app-search.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/search/.out --out-extension:.js=.mjs --log-level=warning && node --test test/search/.out/searchCore.test.mjs test/search/.out/app-search.test.mjs"
+    "test:search": "esbuild test/search/searchCore.test.ts test/search/searchLayout.test.ts test/search/app-search.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/search/.out --out-extension:.js=.mjs --log-level=warning && node --test test/search/.out/searchCore.test.mjs test/search/.out/searchLayout.test.mjs test/search/.out/app-search.test.mjs"
   },
   "dependencies": {
     "@element-plus/icons-vue": "^2.3.1",

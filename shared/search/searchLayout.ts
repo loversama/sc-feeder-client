@@ -1,5 +1,5 @@
-/** Where the results stand (plans/search-look-1223.md B and C), and so the order the arrow keys walk. Pure. */
-import { bestMatch, groupResults, type ResultGroup, type SearchAnswer, type SearchKind, type SearchResult } from '../../shared/search/searchCore';
+/** Where the results stand (plans/search-look-1223.md B and C), and so the order the arrow keys walk. Pure. The same file in the app and the website. */
+import { bestMatch, groupResults, type ResultGroup, type SearchAnswer, type SearchKind, type SearchResult } from './searchCore';
 
 export const PER_GROUP = 6;
 export const TILE_KINDS: readonly SearchKind[] = ['ship', 'weapon', 'armour', 'location', 'item'];
@@ -42,15 +42,4 @@ export function pageCount(kind: { total: number; more: boolean } | undefined, pa
   if (!kind) return 1;
   const known = Math.max(1, Math.ceil(kind.total / size));
   return Math.min(200, kind.more && shown === size ? Math.max(known, page + 1) : known);
-}
-
-/** An event's time on a row (the full one is its tooltip): "3 h ago" for a day, then "22 Dec", with the year if not this one. */
-export function shortTime(at: string | undefined, now = new Date()): string {
-  const then = new Date(at ?? '');
-  if (Number.isNaN(then.getTime())) return '';
-  const minutes = Math.floor((now.getTime() - then.getTime()) / 60_000);
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} h ago`;
-  return then.toLocaleDateString('en-GB', { day: 'numeric', month: 'short', ...(then.getFullYear() === now.getFullYear() ? {} : { year: 'numeric' }) });
 }
