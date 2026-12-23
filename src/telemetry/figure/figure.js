@@ -213,7 +213,7 @@ export class Figure {
       g.setAttribute('shade', new THREE.BufferAttribute(A, 1, true));
       g.setIndex(new THREE.BufferAttribute(p.n < 65536 ? Uint16Array.from(I) : I, 1));
       g.computeBoundingBox();
-      return { kind: p.kind, g, C, V: S > 12 && V };
+      return { kind: p.kind, g, C, V: S > 12 && V, K: p.col && h.colors && d.subarray(p.col[0], p.col[0] + p.col[1]) };
     });
     return h;
   }
@@ -269,7 +269,7 @@ export class Figure {
       this.geo.set(
         k,
         h.geo.map((part) => {
-          const { kind, g, C } = part,
+          const { kind, g, C, K } = part,
             posed = part.V ? this.pose(h, part, pose, bones) : {};
           const q = new THREE.BufferGeometry();
           for (const n in g.attributes) q.setAttribute(n, posed[n] || g.attributes[n]);
@@ -278,7 +278,7 @@ export class Figure {
           const P = new Uint8Array(C.length * 3),
             T = new Uint8Array(C.length);
           C.forEach((c, i) => {
-            P.set(rgb[c] || [90, 90, 90], i * 3);
+            P.set(K ? [0, 2, 4].map((j) => parseInt(h.colors[K[i]].slice(j, j + 2), 16)) : rgb[c] || [90, 90, 90], i * 3);
             T[i] = tone[c] ?? 200;
           });
           q.setAttribute('paint', new THREE.BufferAttribute(P, 3, true));
@@ -356,7 +356,7 @@ export class Figure {
                   tint: { value: tint },
                   kind: { value: { glass: 1, light: 2 }[p.kind] || 0 },
                   // our own stand-ins have no colours of their own: violet either way
-                  real: e.tint ? { value: 0 } : this.real,
+                  real: e.tint && !h.colors ? { value: 0 } : this.real,
                   lit: { value: e.lit ? 1 : 0 },
                   zones: e.port ? this.none : this.zones,
                 },
