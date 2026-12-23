@@ -23,6 +23,8 @@ export type Ask = { kind: 'ship' | 'npc' | 'item' | 'place' | 'mission' | 'bluep
 /** AI ship instances carry the faction after the class: "DRAK_Cutter_PU_AI_CRIM_…" is a DRAK_Cutter. */
 const AI_SUFFIX = /_(?:pu_)?ai(?:_[a-z0-9]+)*$/;
 const INSTANCE = /_\d{6,}$/;
+/** A contract of the game's data. Only such an id is ever put into a question to the website: never a name. */
+const GAME_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 type Kept = Lists & { at: number };
 
 /**
@@ -153,7 +155,7 @@ export function createWikiIndex(d: { base: string; file: string; warn: (msg: str
           const sid = orgs?.tags.get(id.toLowerCase());
           if (sid) page = `/orgs/${encodeURIComponent(sid)}`;
         } else if (a.kind === 'mission') {
-          if (/^[\w-]{1,80}$/.test(id) && (await hasMission(id))) page = `/mission/${id}`;
+          if (GAME_ID.test(id) && (await hasMission(id))) page = `/mission/${id}`;
         } else if (a.kind === 'blueprint') {
           if (/^[\w.-]{1,120}$/.test(id)) page = `/blueprint/${id}`;
         } else if (a.kind === 'blueprintName') {

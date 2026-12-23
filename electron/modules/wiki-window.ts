@@ -27,12 +27,18 @@ let view: WebContentsView | null = null;
 let wanted = '';
 /** The page could not be shown: the bar says so in the view's place. */
 let failed = false;
+/** The page is on screen: the bar's loading line stops. */
+let shown = false;
+const tellBar = () => {
+  if (win && !win.isDestroyed()) win.webContents.send('wiki-window:failed', failed, shown);
+};
 
 /** The view is on screen only with a page in it, so nothing half-drawn or white shows while it loads. */
 function showPage(on: boolean, problem = false): void {
   failed = problem;
+  shown = on;
   view?.setVisible(on);
-  if (win && !win.isDestroyed()) win.webContents.send('wiki-window:failed', problem);
+  tellBar();
 }
 
 function layout(): void {
@@ -94,6 +100,9 @@ export function openWikiWindow(page: string): boolean {
   const wc = v.webContents;
   v.setVisible(false);
   failed = false;
+  shown = false;
+  // the page can be there before the bar listens
+  w.webContents.on('did-finish-load', tellBar);
   let bad = false;
   wc.on('did-start-navigation', (e) => {
     if (e.isMainFrame && !e.isSameDocument) bad = false;
