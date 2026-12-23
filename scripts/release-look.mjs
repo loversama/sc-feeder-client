@@ -209,6 +209,9 @@ const LOOK = `(() => {
 async function signedIn(env) {
   const { makeToken } = await import('./release-look/.out/made-up.mjs');
   await start(env);
+  // A first start goes into guest mode by itself and clears all sign-ins while doing so (5 s on a slow PC):
+  // a sign-in put in before that has finished is wiped again.
+  await until('the app has finished starting as a guest', () => /Guest mode preference set/.test(log), 30_000).catch(() => {});
   await on(FEED, `window.logMonitorApi.authStoreTokens({ accessToken: '${makeToken('me', Date.now() + 86_400_000)}', refreshToken: 'r', user: { userId: 'me', username: 'Me_Test', roles: ['user'] } })`);
   await on(FEED, `window.logMonitorApi.openEnhancedWebContentWindow('telemetry')`);
   await until('the telemetry page', async () => {
