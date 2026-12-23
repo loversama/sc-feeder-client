@@ -101,6 +101,12 @@ test('places: the jump speed comes from how fast the distance left shrinks', () 
   assert.equal(speed(T0, 1e9), null); // one reading says nothing
   assert.equal(speed(T0 + 1000, 8e8), 2e8);
   assert.equal(speed(T0 + 1000, 8e8), 2e8); // the same reading again is no standstill
+  assert.equal(speed(T0 + 2000, 8e8), 2e8); // nor is a resent distance with a newer time
+  assert.equal(speed(T0 + 3000, 4e8), 2e8); // over the last readings: 6e8 m in 3 s
+  assert.equal(speed(T0 + 4000, 0), 250e6); // speeding up
+  assert.equal(speed(T0 + 5000, 0), 250e6);
+  assert.equal(speed(T0 + 20_000, 1e8), null); // after a silence: nothing until there are two again
+  assert.equal(speed(T0 + 21_000, 0.9e8), 1e7); // slowing down
 });
 
 test('pace: without a graphics card everything moves 4 times a second', () => {

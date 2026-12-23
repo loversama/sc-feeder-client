@@ -45,7 +45,7 @@ const cells = computed(() => {
   const jump = props.trip ? [['Jumping to', props.trip.to, ''], ...(props.trip.eta !== null ? [['Arriving in', etaText(props.trip.eta), '']] : [])] : [];
   return [
     ...jump,
-    ...(speed ? [['Speed', moving ? speed.value : going || '—', moving ? (speed.unit ?? '') : going ? 'c' : '']] : []),
+    ...(speed && (moving || going) ? [['Speed', moving ? speed.value : going, moving ? (speed.unit ?? '') : 'c']] : []),
     ...(props.note?.place && !props.trip ? [['Place', props.note.place, '']] : []),
     ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),
     ...s.cms.map((c) => [c.label, String(c.amount), '']),

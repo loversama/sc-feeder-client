@@ -10,8 +10,11 @@ export type Spot = { here: string; system: string };
 /** An older position says nothing about now. */
 const FRESH_MS = 60_000;
 
-/** The distance left at one reading of a jump, for the speed at the next; kept by the caller. */
-export type JumpSamples = Map<string, { at: number; m: number; speed: number | null }>;
+/** The last readings of the distance left in a jump, for its speed; kept by the caller. */
+export type JumpSamples = Map<string, { at: number; m: number }[]>;
+/** Over this many readings, so that the figure doesn't flicker; after a longer silence it starts again. */
+const KEEP = 4;
+const GAP_MS = 6_000;
 
 export function placesOf(people: MapPerson[], now: number, samples: JumpSamples = new Map()) {
   const by = new Map<string, MapPerson | null>();
@@ -20,13 +23,16 @@ export function placesOf(people: MapPerson[], now: number, samples: JumpSamples 
     by.set(k, by.has(k) ? null : p); // two with one name: neither
   }
   const speedOf = (t: NonNullable<MapPerson['position']['trip']>) => {
-    if (t.remainingM === undefined) return null;
-    const at = Date.parse(t.updatedAt), last = samples.get(t.id);
-    // the same reading again is no standstill: the speed stays what it was
-    if (last && at <= last.at) return last.speed;
-    const speed = last ? Math.max(0, (last.m - t.remainingM) / ((at - last.at) / 1000)) : null;
-    samples.set(t.id, { at, m: t.remainingM, speed });
-    return speed;
+    if (t.joined || t.remainingM === undefined) return null;
+    const at = Date.parse(t.updatedAt);
+    let seen = samples.get(t.id) ?? [];
+    const last = seen[seen.length - 1];
+    if (last && at - last.at > GAP_MS) seen = [];
+    // the same reading or distance again is no standstill: the figure stays what it was
+    if (!seen.length || (at > last.at && t.remainingM !== last.m)) seen = [...seen, { at, m: t.remainingM }].slice(-KEEP);
+    samples.set(t.id, seen);
+    const [from, to] = [seen[0], seen[seen.length - 1]];
+    return to.at > from.at ? Math.max(0, (from.m - to.m) / ((to.at - from.at) / 1000)) : null;
   };
   return (name: string): { spot: Spot | null; trip: Trip | null } => {
     const pos = by.get(name.toLowerCase())?.position;

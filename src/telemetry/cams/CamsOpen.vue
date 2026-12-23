@@ -57,7 +57,7 @@ const cells = computed(() => {
   const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
   return [
     // the full view has the flight panel for these
-    ...(speed && !props.full ? [['Speed', moving ? speed.value : going || '—', moving ? (speed.unit ?? '') : going ? 'c' : '']] : []),
+    ...(speed && (moving || going) && !props.full ? [['Speed', moving ? speed.value : going, moving ? (speed.unit ?? '') : 'c']] : []),
     ...(s.mode && !props.full ? [['Mode', s.modeLabel, '']] : []),
     ...(height && !props.full ? [['Altitude', height.value, height.unit ?? '']] : []),
     ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),
