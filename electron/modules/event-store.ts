@@ -152,7 +152,7 @@ export class EventStore extends EventEmitter {
       const me = (getCurrentUsername() || '').toLowerCase();
       const isMe = (name: string | undefined) => !!me && name?.toLowerCase() === me;
       targetEvent.isPlayerInvolved = isCombatEvent(targetEvent)
-        ? targetEvent.killers.some(isMe) || targetEvent.victims.some(isMe) || !!targetEvent.eventData?.aboard?.some((a: { name: string }) => isMe(a.name))
+        ? targetEvent.killers.some(isMe) || targetEvent.victims.some(isMe) || !!targetEvent.eventData?.aboard?.some((a) => isMe(a.name))
         : !!targetEvent.metadata?.source?.local || isMe(targetEvent.playerHandle);
 
       const cached = this.memoryCache.findIndex((e) => e.id === targetEvent.id);

@@ -1,3 +1,4 @@
+import type { Aboard } from './kill-words';
 // Shared type definitions used across main process modules and potentially renderer
 
 // Top-level event type discriminator — covers both legacy combat and new SC 4.8+ events
@@ -244,7 +245,7 @@ export interface KillEvent {
   channelName?: string;       // VOIP channel name (e.g. "Aegis Retaliator : Player_One")
   visibility?: EventVisibility; // Whether event is public or private on global feed
   missionOrganization?: string; // Mission giver from <CommsNotifications> tags (e.g. "Navy.Baramsco")
-  eventData?: Record<string, unknown>; // Structured extras for SC 4.10 events (shop price/item, vehicle reason, zoneType, phase, ...)
+  eventData?: Record<string, unknown> & { aboard?: Aboard[] }; // Structured extras for SC 4.10 events (shop price/item, vehicle reason, zoneType, phase, ...)
   missionCategory?: MissionCategory; // Classified mission type (bounty, cargo, etc.)
   missionDuration?: number;   // Seconds from accept to complete/fail
   missionId?: string;            // Mission instance UUID from game log

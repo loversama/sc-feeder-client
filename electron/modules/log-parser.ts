@@ -614,7 +614,7 @@ interface ShipStory {
     zone?: string;
     ownerName?: string;
     aboard: Map<string, boolean>; // name -> known to have died
-    base: { gameMode: typeof stableGameMode; gameVersion: string; playerShip: string; location: ReturnType<typeof processLocationDataEnhanced> };
+    base: { gameMode: NonNullable<KillEvent['gameMode']>; gameVersion: string; playerShip: string; location: ReturnType<typeof processLocationDataEnhanced> };
     sent: boolean;
 }
 const shipStories = new Map<string, ShipStory>();
