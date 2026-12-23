@@ -658,4 +658,4 @@ export function initialize() {
     logger.success(MODULE_NAME, "Initialized.");
 }
 
-// Removed setupCloseHandler as it's no longer needed.
+// Removed setupCloseHandler as it's no longer needed.

@@ -252,4 +252,4 @@ export async function fetchRsiProfileData(
 export function clearProfileCache(): void {
     setProfileCache({}); // Set cache to empty object in store
     logger.info(MODULE_NAME, 'Cleared profile cache.');
-}
+}
