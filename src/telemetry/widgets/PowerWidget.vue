@@ -1,8 +1,8 @@
 <script setup lang="ts">
 /**
- * Power and systems: on or off per system (the game sends no power levels), then gear, lights and doors.
+ * Power and systems: on or off per system (the game sends no power levels), then lights and doors (gear stands in Flight).
  * Readable from 210 x 130 (icons and short names); full system names and the cabin icons from 340 px wide.
- * Gear, lights and doors always carry their word: where one line is too short, doors takes the next.
+ * Lights and doors always carry their word and share the line evenly.
  */
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
@@ -51,8 +51,8 @@ li.off { border-left-color: var(--tl-faint); background: transparent; box-shadow
 li.off .tl-ic, li.off em { color: var(--tl-faint); }
 li.unknown { border-left-style: dashed; border-left-color: var(--tl-line); background: transparent; color: var(--tl-faint); }
 li.unknown .tl-ic, li.unknown em { color: var(--tl-faint); }
-.cabin { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 8px; font-size: 11.5px; line-height: 1.2; }
-.cabin div { flex: none; display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.cabin { flex: none; display: grid; grid-template-columns: repeat(2, minmax(max-content, 1fr)); gap: 0 8px; font-size: 11.5px; line-height: 1.2; }
+.cabin div { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
 .cabin .tl-ic { display: none; width: 14px; height: 14px; color: var(--tl-faint); }
 .cabin dt { color: var(--tl-faint); }
 .cabin dd { font-weight: 700; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

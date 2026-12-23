@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildShip, type Obj } from '../../shared/telemetry/live-model';
 import type { Trip } from '../../shared/telemetry/trip';
-import { flightCells, flightMode, gearOut, modeTitle, quantumState } from '../../src/telemetry/widgets/flight-format';
+import { assistRows, flightCells, flightMode, gearOut, modeTitle, quantumState } from '../../src/telemetry/widgets/flight-format';
 
 const ship = (v: Obj = {}, w?: Obj) => buildShip({ class_name: 'RSI_Constellation_Andromeda', flight: { instruments: { speed: 200 }, state: {} }, master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, ...v }, w);
 const trip = (t: Partial<Trip>): Trip => ({ stage: 'travelling', origin: null, target: null, charge: 1, progress: 0.5, eta: 108, distance: 2.31e10, speed: 2.1e8, joined: false, since: 0, ...t });
@@ -45,4 +45,21 @@ test('cells: what the game does not send is not a zero; VTOL only for a ship tha
   assert.deepEqual(read(s), { Altitude: '41.2 km', Climb: '-12 m/s', Heading: '47° NE', Gear: 'Up', VTOL: 'Off' });
   // the height is the big reading then
   assert.deepEqual(Object.keys(read(s, { split: true })), ['Climb', 'Heading', 'Gear', 'VTOL']);
+});
+
+test('gear and VTOL are words; a number or a dash is not', () => {
+  const s = ship({ flight: { instruments: { radar_altitude: 4 }, state: { gear: 'DEPLOYMENT_STATE_DEPLOYED', vtol: 'DEPLOYMENT_STATE_RETRACTED' } } });
+  assert.deepEqual(flightCells(s).filter((c) => c.word).map((c) => `${c.name} ${c.value}`), ['Gear Down', 'VTOL Off']);
+  const bare = buildShip({ class_name: 'RSI_Galaxy', flight: { state: {} } }, undefined);
+  assert.ok(!flightCells(bare).some((c) => c.word));
+});
+
+test('Flight assists: Landing is said on Proximity, and keeps its row without it', () => {
+  const rows = (...a: [string, 'on' | 'armed' | 'off'][]) => assistRows(a.map(([label, state]) => ({ label, state })));
+  const both = rows(['Coupled', 'on'], ['Proximity Assist', 'armed'], ['Proximity Assist Landing', 'off']);
+  assert.deepEqual(both.map((r) => r.label), ['Coupled', 'Proximity Assist']);
+  assert.equal(both[1].title, 'Proximity Assist: armed. Landing: off');
+  const alone = rows(['Proximity Assist Landing', 'armed']);
+  assert.deepEqual(alone.map((r) => r.title), ['Proximity Assist Landing: enabled, not acting right now']);
+  assert.equal(rows(['Proximity Assist', 'on'])[0].title, 'Proximity Assist');
 });

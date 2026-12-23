@@ -6,9 +6,10 @@
 import { computed } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import { useTelemetry } from '../useTelemetry';
+import { assistRows } from './flight-format';
 
 const { ship, own } = useTelemetry();
-const items = computed(() => ship.value?.ifcs ?? []);
+const items = computed(() => assistRows(ship.value?.ifcs ?? []));
 // empty cells that close the last row, for two and for three columns
 const fill2 = computed(() => items.value.length % 2);
 const fill3 = computed(() => (3 - (items.value.length % 3)) % 3);
@@ -24,7 +25,7 @@ const WORD = { on: 'On', armed: 'Armed', off: 'Off' } as const;
   <TlPanel title="Flight assists" :tag="items.length ? 'IFCS' : ''">
     <div v-if="items.length" class="as">
       <ul class="tl-rows">
-        <li v-for="a in items" :key="a.label" class="tl-st" :class="a.state" :title="a.state === 'armed' ? `${a.label}: enabled, not acting right now` : a.label">
+        <li v-for="a in items" :key="a.label" class="tl-st" :class="a.state" :title="a.title">
           <i /><span>{{ SHORT[a.label] ?? a.label }}</span><em>{{ WORD[a.state] }}</em>
         </li>
         <li v-for="i in fill2" :key="`two${i}`" class="fill two" aria-hidden="true" />
