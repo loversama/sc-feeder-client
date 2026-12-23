@@ -77,7 +77,7 @@ const SCROLLS = `(() => {
   const line = trace?.getBoundingClientRect();
   if (document.querySelector('.wg[data-fitted]') && line && (line.width < 74 || line.height < 24 || line.right > document.querySelector('.tl-panel[aria-label=Vitals] .temp').getBoundingClientRect().left)) out.push('heartbeat line ' + Math.round(line.width) + 'x' + Math.round(line.height));
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Vitals] .vm-ring b')) { const ring = e.closest('.dial').getBoundingClientRect().width; if (e.getBoundingClientRect().width > ring * 0.72) out.push('value on the ring: ' + Math.round(e.getBoundingClientRect().width) + ' in ' + Math.round(ring)); }
-  for (const e of document.querySelectorAll('.tl-panel[aria-label=Gear] .arms dd span')) { const r = e.closest('dd'); if (r.getBoundingClientRect().height > 40) out.push('name on three lines: ' + e.textContent.trim()); }
+  for (const e of document.querySelectorAll('.tl-panel[aria-label=Gear] .arms dd span')) { const r = e.closest('dd'); if (r.getBoundingClientRect().height > 40) out.push('name on three lines: ' + e.textContent.trim()); if (getComputedStyle(r).whiteSpace === 'nowrap' && e.closest('.f1, .f2')) out.push('weapon name may not wrap: ' + e.textContent.trim()); }
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Gear] dd span, .tl-panel[aria-label$=haracter] header h3')) { const box = e.closest('dd, h3'); if (box.scrollWidth > box.clientWidth + 1) out.push('cut ' + e.textContent.trim()); }
   if (figure && figure.getBoundingClientRect().bottom > host.getBoundingClientRect().bottom + 0.5) out.push('figure below the page');
   return out;
