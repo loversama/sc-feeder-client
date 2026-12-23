@@ -14,6 +14,7 @@ test('in the zone a lit weapons light reads Locked: faded out of every warning, 
     const s = buildShip(vehicle({ ...all('NOMINAL'), wpn: `ANNUNCIATOR_STATE_${state}` }), guns, true);
     assert.deepEqual([lamp(s, 'wpn').level, lamp(s, 'wpn').word, lamp(s, 'wpn').blink, lamp(s, 'wpn').title], ['locked', 'Locked', false, 'Weapons: locked in the armistice zone']);
     assert.deepEqual(lampRows(s).map((l) => l.key), [...ANNUNCIATORS]);
+    assert.notEqual(lamp(s, 'wpn').icon, lamp(buildShip(vehicle(all('NOMINAL')), guns, true), 'wpn').icon); // a padlock
     assert.deepEqual(s.warnings, []);
     assert.deepEqual(warningWords(lampRows(s), []), []);
     assert.deepEqual(headline(lampRows(s), []), { text: 'All clear', level: 'ok' });

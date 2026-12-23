@@ -17,6 +17,7 @@ const ICON = {
   emit: 'M12 12v9M12 11v.5M8.5 8a5 5 0 0 1 7 0M5.500 5a9 9 0 0 1 13 0',
   gravity: 'M12 3v14M6 12l6 6 6-6M4 21h16',
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z',
+  lock: 'M8 11V7.5a4 4 0 0 1 8 0V11M6 11h12v9H6z',
   door: 'M6.500 21V3h11v18M3.500 21h17M14 12h.5',
 };
 
@@ -33,7 +34,7 @@ export function lampRows(ship: Pick<Ship, 'lamps' | 'hasLamps'> | null): LampRow
     const lamp = ship?.hasLamps ? ship.lamps.find((l) => l.key === key) : undefined;
     const level = lamp?.level ?? 'unknown';
     const title = `${ANN_TITLE[key]}: ${level === 'locked' ? 'locked in the armistice zone' : WORD[level]}`;
-    return { key, short: key.toUpperCase(), name: ANN_TITLE[key], icon: LAMP_ICON[key], level, word: WORD[level], title, blink: !!lamp?.blink };
+    return { key, short: key.toUpperCase(), name: ANN_TITLE[key], icon: level === 'locked' ? ICON.lock : LAMP_ICON[key], level, word: WORD[level], title, blink: !!lamp?.blink };
   });
 }
 

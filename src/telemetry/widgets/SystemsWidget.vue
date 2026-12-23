@@ -71,8 +71,6 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 .lamp.nominal { color: var(--tl-acc-hi); border-color: color-mix(in srgb, var(--tl-acc) 42%, transparent); }
 .lamp.warn { color: var(--tl-on-warn); background: var(--tl-warn); border-color: var(--tl-warn); }
 .lamp.bad { color: var(--tl-on-bad); background: var(--tl-bad); border-color: var(--tl-bad); }
-/* weapons in an armistice zone: there, and quiet */
-.lamp.locked { opacity: 0.6; }
 @media (prefers-reduced-motion: reduce) { .lamp { transition: none; } }
 /* not known looks different from off */
 .lamp.unknown { border-style: dashed; border-color: var(--tl-line); }

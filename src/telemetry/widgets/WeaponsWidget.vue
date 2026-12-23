@@ -49,7 +49,6 @@ li.powered { border-left-style: dashed; background: none; }
 li.off, li.locked { border-left-color: var(--tl-faint); background: none; }
 li.off .name, li.off b, li.locked .name, li.locked b { color: var(--tl-dim); }
 li.off em, li.locked em { color: var(--tl-faint); }
-li.locked { opacity: 0.6; }
 .none-yet { border-left-color: var(--tl-line); background: none; }
 .cms { flex: none; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
 .cms > div { padding: 6px 11px; }
