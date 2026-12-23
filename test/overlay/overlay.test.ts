@@ -34,7 +34,9 @@ for (const c of vectors.cases as Array<{ name: string; roster?: OverlayRoster; l
 }
 
 test('format helpers', () => {
-  assert.match(topViewUrl('RSI_Galaxy') ?? '', /^https:\/\/api\.fleetyards\.net\//);
+  assert.equal(topViewUrl('RSI_Galaxy'), 'https://voidlog.gg/images/ships/top/rsi_galaxy.webp');
+  assert.equal(topViewUrl('ANVL_HM6_Ballista'), topViewUrl('ANVL_Ballista'));
+  assert.equal(topViewUrl('ORIG_M60'), 'https://voidlog.gg/images/ships/top/orig_m60.webp');
   assert.equal(topViewUrl('RSI_Galaxy_Extra_Token'), topViewUrl('RSI_Galaxy'));
   assert.equal(topViewUrl('NOPE_Unknown'), null);
   assert.equal(topViewUrl(''), null);
