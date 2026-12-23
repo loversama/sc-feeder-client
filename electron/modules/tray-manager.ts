@@ -7,7 +7,7 @@ import { createMainWindow, createSettingsWindow, getMainWindow, getIconPath, cre
 import { openMainView } from './main-view';
 import { resetWindowPlaces } from './window-places';
 import { openTelemetry } from './telemetry/page-ipc';
-import type { MainSection } from '../../shared/main-view';
+import { LEADERBOARD_IN_MENUS, type MainSection } from '../../shared/main-view';
 import { setIsQuitting } from './app-lifecycle';
 import { hasActiveAuthSession, getAuthStatus } from './auth-manager';
 import * as logger from './logger';
@@ -235,12 +235,19 @@ function buildTrayMenuTemplate() {
                 navigateWebContentWindow('profile');
             }
         },
-        {
+        ...(LEADERBOARD_IN_MENUS ? [{
             label: 'Leaderboard',
             icon: createSVGIcon('leaderboard'),
             click: () => {
                 logger.info(MODULE_NAME, 'Tray: Leaderboard clicked.');
                 navigateWebContentWindow('leaderboard');
+            }
+        }] : []),
+        {
+            label: 'Org',
+            click: () => {
+                logger.info(MODULE_NAME, 'Tray: Org clicked.');
+                navigateWebContentWindow('my-orgs');
             }
         },
         {
@@ -265,6 +272,13 @@ function buildTrayMenuTemplate() {
             click: () => {
                 logger.info(MODULE_NAME, 'Tray: Wiki clicked.');
                 navigateWebContentWindow('wiki');
+            }
+        },
+        {
+            label: 'Missions',
+            click: () => {
+                logger.info(MODULE_NAME, 'Tray: Missions clicked.');
+                navigateWebContentWindow('missions');
             }
         },
         { type: 'separator' },
