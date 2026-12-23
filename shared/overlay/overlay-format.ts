@@ -5,19 +5,25 @@
  */
 import topviews from './fleetyards-topviews.json';
 
-const SHIPS = (topviews as { ships: Record<string, string> }).ships;
+const SHIPS = new Set((topviews as { ships: string[] }).ships);
+/** Our website's copy of a ship's top view: only the class is in the address. */
+const picture = (k: string) => `https://voidlog.gg/images/ships/top/${k}.webp`;
 
-/** FleetYards top-view URL for a game class name (exact, then trailing tokens dropped), or null. */
+/**
+ * Top-view picture of a game class name (exact, then trailing tokens dropped), from the list the app ships with.
+ * A class that is not in it is asked for as well, so a new ship needs no app update: where there is no picture the
+ * outline stays.
+ */
 export function topViewUrl(className: string | null | undefined): string | null {
-  const key = String(className ?? '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '');
+  const key = String(className ?? '').trim().toLowerCase().replace(/[^a-z0-9_]/g, '').replace(/_\d{5,}$/, '');
   if (!key) return null;
-  const parts = key.split('_');
+  const parts = key.replace('_hm6_', '_').split('_'); // the HM6 names are the same hulls
   for (let n = parts.length; n >= 2; n--) {
     const k = parts.slice(0, n).join('_');
-    const hit = SHIPS[k] ?? SHIPS[`${k}_gs`]; // reworked ships are listed as `..._gs`, the game leaves that off
-    if (hit) return hit;
+    if (SHIPS.has(k)) return picture(k);
+    if (SHIPS.has(`${k}_gs`)) return picture(`${k}_gs`); // reworked ships are listed as `..._gs`, the game leaves that off
   }
-  return null;
+  return parts.length > 1 ? picture(key) : null;
 }
 
 /** RSI_Galaxy → { maker: 'RSI', model: 'Galaxy' }; DRAK_Cutlass_Black → { maker: 'DRAK', model: 'Cutlass Black' } */
