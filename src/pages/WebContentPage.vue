@@ -21,9 +21,8 @@ const SECTIONS: { key: MainSection; label: string }[] = [
   { key: 'leaderboard', label: 'Leaderboard' },
   { key: 'map', label: 'Map' },
   { key: 'events', label: 'Events' },
-  { key: 'stats', label: 'Stats' },
-  { key: 'missions', label: 'Missions' },
   { key: 'wiki', label: 'Wiki' },
+  { key: 'missions', label: 'Missions' },
 ];
 
 const view = shallowRef<MainViewState>({ section: 'telemetry', opened: 0, web: { phase: 'idle', problem: null, busy: false } });

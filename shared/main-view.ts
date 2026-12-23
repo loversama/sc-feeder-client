@@ -49,7 +49,7 @@ export const placePath = (id: unknown): string | null => (typeof id === 'string'
 /** The first part of the address of the pages that belong to a tab with another name. */
 const UNDER: Record<string, WebSection> = {
   mission: 'missions', contracts: 'missions',
-  ship: 'wiki', ships: 'wiki', weapon: 'wiki', weapons: 'wiki', armour: 'wiki', blueprint: 'wiki', blueprints: 'wiki', npc: 'wiki', npcs: 'wiki', location: 'wiki', locations: 'wiki',
+  ship: 'wiki', ships: 'wiki', weapon: 'wiki', weapons: 'wiki', armour: 'wiki', blueprint: 'wiki', blueprints: 'wiki', npc: 'wiki', npcs: 'wiki', location: 'wiki', locations: 'wiki', item: 'wiki', items: 'wiki', material: 'wiki', materials: 'wiki',
 };
 
 /** Which tab a page of the site belongs to; null = none in particular (keep the current one). */

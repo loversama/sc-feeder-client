@@ -163,7 +163,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   
   // Window Actions
   openSettingsWindow: (): Promise<void> => ipcRenderer.invoke('open-settings-window'),
-  openWebContentWindow: (section: 'profile' | 'leaderboard' | 'stats' | 'map' | '/'): Promise<{
+  openWebContentWindow: (section: 'profile' | 'leaderboard' | 'stats' | 'wiki' | 'map' | '/'): Promise<{
     success: boolean;
     architecture?: 'webcontentsview' | 'browserwindow';
     error?: string;
@@ -296,7 +296,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   // --- Enhanced WebContentsView API ---
 
   // Open enhanced WebContentsView window (new architecture)
-  openEnhancedWebContentWindow: (section?: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings'): Promise<{
+  openEnhancedWebContentWindow: (section?: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'missions' | 'profile-settings'): Promise<{
     success: boolean;
     architecture?: string;
     section?: string;
@@ -329,7 +329,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
     ipcRenderer.invoke('get-settings-window-status'),
   getWebContentWindowStatus: (): Promise<{
     isOpen: boolean;
-    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'stats' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'stats' | 'wiki' | '/' | null;
     architecture: 'webcontentsview' | 'browserwindow' | 'unknown';
     error?: string;
   }> => ipcRenderer.invoke('get-web-content-window-status'),
@@ -418,7 +418,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   },
   onWebContentWindowStatus: (callback: (event: IpcRendererEvent, status: {
     isOpen: boolean;
-    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'stats' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'stats' | 'wiki' | '/' | null;
     architecture?: 'webcontentsview' | 'browserwindow' | 'unknown';
   }) => void): (() => void) => {
     ipcRenderer.on('web-content-window-status', callback);
