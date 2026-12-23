@@ -348,7 +348,7 @@ dl, dd { margin: 0; }
   .jump .cells { grid-column: 3 / 5; grid-row: 1; background: none; border: 0; }
   .jump .cells > div { padding: 0; }
   .jump .hero .tl-v, .jump .cells dd { font-size: 24px; line-height: 1.1; }
-  .jump .heroes.two .tl-v { --two: 24px; --room: 22cqw; }
+  .jump .heroes.two .tl-v { --two: 24px; --room: calc(25cqw - 34px); }
   .jump .course { grid-column: 1 / -1; }
 }
 /* very low and wide: the reading left, the cells right of it. Any higher, the cells keep the whole width. */

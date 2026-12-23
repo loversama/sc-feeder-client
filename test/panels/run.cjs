@@ -114,6 +114,53 @@ app.whenReady().then(async () => {
     check(!cut.length && /999,999km/.test(text) && /:\d\d:\d\d/.test(text), `flight jump at ${size}: 999,999 km and an arrival in hours whole`, { cut, text });
     win.destroy();
   }
+  // Whole pages in small windows (the app's own bar takes 56 px of a 1078x645 window).
+  const page = async (size, query, ready) => {
+    const [width, height] = size.split('x').map(Number);
+    // the test display is small: the window stays inside it and the page is zoomed out to the size asked
+    const zoom = Math.min(1, 1000 / width, 700 / height);
+    const win = new BrowserWindow({ show: false, width: Math.round(width * zoom), height: Math.round(height * zoom), useContentSize: true, webPreferences: { backgroundThrottling: false } });
+    await win.loadFile(PAGE, { query });
+    win.webContents.setZoomFactor(zoom);
+    for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector(${JSON.stringify(ready)})`)); i++) await sleep(50);
+    await sleep(1200);
+    const got = await win.webContents.executeJavaScript('[innerWidth, innerHeight]');
+    check(Math.abs(got[0] - width) <= 2 && Math.abs(got[1] - height) <= 2, `a page of ${size} to measure in`, got);
+    // the zoom is remembered for the file: put it back before the next window
+    const destroy = () => (win.webContents.setZoomFactor(1), win.destroy());
+    return { webContents: win.webContents, destroy };
+  };
+  for (const size of ['1078x589', '1078x645']) {
+    const win = await page(size, { scene: 'flight', view: 'crew', aboard: '1', open: '2' }, '.crew .mate');
+    const { names, dial } = await win.webContents.executeJavaScript(`(() => {
+      const box = (e) => e.getBoundingClientRect();
+      const names = [...document.querySelectorAll('.crew .mate')].flatMap((m) => {
+        const b = m.querySelector('.who b'), n = box(b), pic = m.querySelector('.pic'), p = box(pic);
+        const under = getComputedStyle(pic).visibility !== 'hidden' && p.width > 0 && p.right > n.left + 0.5 && p.left < n.right;
+        return under || b.scrollWidth > b.clientWidth + 1 ? [b.textContent.trim() + (under ? ' under its picture' : ' cut')] : [];
+      });
+      const d = box(document.querySelector('.vessel .dial')), body = box(document.querySelector('.vessel .void-panel-b'));
+      return { names, dial: [Math.round(d.top), Math.round(d.bottom), Math.round(body.top), Math.round(body.bottom)] };
+    })()`);
+    check(!names.length, `crew, a mate opened at ${size}: every name whole and clear of its picture`, names);
+    check(dial[0] >= dial[2] && dial[1] <= dial[3], `crew, a mate opened at ${size}: the ship's ring inside its panel`, dial);
+    win.destroy();
+  }
+  for (const size of ['1078x589', '1366x712']) {
+    const win = await page(size, { scene: 'sheet-far', view: 'crew' }, '[data-cell=far] .tl-v');
+    const over = await win.webContents.executeJavaScript(`(() => { const v = document.querySelector('[data-cell=far] .tl-v'), r = document.createRange(); r.selectNodeContents(v);
+      const t = r.getBoundingClientRect(), speed = document.querySelector('[data-cell=speed]').getBoundingClientRect(), hero = v.closest('.hero').getBoundingClientRect();
+      const beside = speed.top < t.bottom && speed.bottom > t.top && speed.left > t.left;
+      return [Math.round(t.right - hero.right), beside ? Math.round(t.right - speed.left) : -1, Math.round(t.right), Math.round(hero.right), Math.round(speed.left), Math.round(speed.top), Math.round(t.bottom)]; })()`);
+    check(over[0] <= 0 && over[1] <= 0, `crew in a jump at ${size}: 999,999 km whole and clear of the speed`, over);
+    win.destroy();
+  }
+  for (const size of ['1930x1080', '1078x1225']) {
+    const win = await page(size, { scene: 'flight', view: 'cams', room: 'org', rich: '1', tap: '.row.vessel button' }, '.open .col.d');
+    const left = await win.webContents.executeJavaScript(`(() => { const d = document.querySelector('.open .col.d'); return Math.round(d.getBoundingClientRect().bottom - d.lastElementChild.getBoundingClientRect().bottom); })()`);
+    check(Math.abs(left) <= 1, `a ship opened on cams at ${size}: the side column is filled to its foot`, left);
+    win.destroy();
+  }
   // The gear split with frames arriving ten times a second: it must come and go about a second after the gear.
   for (const start of ['up', 'down']) {
     const win = new BrowserWindow({ show: false, width: 704, height: 445, useContentSize: true, webPreferences: { backgroundThrottling: false } });

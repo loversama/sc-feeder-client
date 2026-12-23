@@ -155,6 +155,8 @@ const blind = computed(() => {
 .open { --h: var(--tl-acc); position: relative; flex: 1; min-height: 0; display: flex; gap: 8px; font-size: 13px; font-variant-numeric: tabular-nums; }
 .col { flex: 1 1 0; } .a { flex-grow: 1.35; } .blind .a { flex-grow: 1; } .blind .col > .big { flex: none; height: clamp(150px, 24cqh, 230px); } .is-ship .b { flex-grow: 1.3; } .is-ship .c { flex-grow: 1.05; } .is-ship .d { flex-grow: 0.72; } .is-foot .b { flex-grow: 1; } .is-foot .c { flex-grow: 1.1; }
 .col { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 8px; } .col > * { flex: none; min-width: 0; } .col > .grow, .col > .big { flex: 1; min-height: 0; overflow: hidden; }
+/* the last panel of the side column takes the rest of its height, with or without events */
+.col.d > :last-child { flex-grow: 1; }
 /* Without a cam the picture stays small, so the last panel of that column takes what is left. */
 .blind .a > :last-child:not(.big) { flex-grow: 1; }
 .big { position: relative; display: grid; border: 1px solid var(--tl-line); }
@@ -216,11 +218,12 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 /* the sides only where the ring keeps its room beside them */
 @container vb (max-height: 339px) { .sides { display: none; } }
 /* low and wide: the ring at the left over the whole height, the numbers beside it */
+/* the ring is placed in the body: the body is the box asked about below, so it can't be told that from in there */
+.vessel :deep(.void-panel-b) { position: relative; }
 @container vb (max-height: 259px) and (min-width: 300px) {
   .vessel .dial { position: absolute; left: 6px; top: 4px; bottom: 6px; width: 148px; margin: 0; min-height: 0; }
   .vessel .hs, .vessel .cells { margin-left: 150px; } .vessel .hs { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .vessel .cells { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .vessel .cells small i { display: none; }
-  .vessel :deep(.void-panel-b) { justify-content: center; position: relative; }
 }
 @container (max-width: 119px) or (max-height: 119px) { .dial :deep(.arm), .dial :deep(.labels), .dial :deep(.hdg) { display: none; } }
 /* yourself without a camera: one line */
@@ -252,7 +255,10 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .hp { --vm-size: 14px; --vm-font: 15px; } .cells small i { font-style: normal; }
 /* a narrow list: one row each, icons for the words */
 @container (max-width: 300px) { .mate { min-height: 48px; gap: 4px; padding: 0 4px; } .mate .pic { flex: none; width: 46px; margin-left: -4px; } .mate .who { flex: 1; } .mate .hr { gap: 2px; } .mate { column-gap: 3px !important; } .hp { min-width: 0; } .hp { --vm-font: 13px; --vm-size: 11px; } .hp :deep(.w) { display: none; } .hp :deep(.vm) { column-gap: 3px; } .hp :deep(.ic) { grid-row: auto; } .hr { min-width: 0; font-size: 14px; } .who { min-width: 0; } .who b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mate .who small { display: block; font-size: 9px; letter-spacing: 0.08em; } }
-@container (max-width: 259px) { .mate { --pic: 26px; } .mate .hr svg { display: none; } }
+/* narrower still: no room for a picture, names and hearts stay */
+@container (max-width: 259px) { .mate { --pic: 0px; padding-left: 10px; } .mate .pic { visibility: hidden; width: 0; margin: 0; } .mate .hr svg { display: none; } }
+/* the name on a line of its own, the three readings under it */
+@container (max-width: 219px) { .mate { grid-template: auto auto / 44px minmax(0, 1fr) minmax(0, 1fr); align-content: center; row-gap: 2px; padding: 0 10px; } .mate .who { grid-area: 1 / 1 / 2 / -1; display: flex; align-items: baseline; gap: 6px; } .mate .who small { display: none; } .mate .who .under { display: block; flex: none; } .mate .hr { grid-area: 2 / 1; } .mate .hp.h { grid-area: 2 / 2; } .mate .hp.o { grid-area: 2 / 3; } }
 /* one cell left: it takes the row */
 .full .vessel .cells { grid-auto-flow: column; grid-template-columns: none; }
 /* what doesn't fit the crew's box scrolls, nobody drops off it */
