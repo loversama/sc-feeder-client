@@ -18,6 +18,7 @@ import { placeText } from './widgets/local-format';
 import { kitShows } from './widgets/gear-format';
 import { fitsRoom, footFit, footLayout, type FootRoom } from './layout/on-foot';
 import { pilotFit, pilotStep } from './layout/pilot';
+import { crewFit, crewStep } from './layout/crew';
 import CrewOpen from './parts/CrewOpen.vue';
 import WidgetGrid from './parts/WidgetGrid.vue';
 import StandbyPanel from './parts/StandbyPanel.vue';
@@ -67,10 +68,12 @@ watch(view, () => (t.opened.value = null));
 const footKit = computed(() => view.value === 'foot' && kitShows(t.kit.value));
 // Your own also stands without telemetry: the log is enough for the gear, and with the game closed it shows what you wore last.
 const footFromLog = computed(() => footKit.value && own.value && (state.value === 'off' || state.value === 'game-off' || t.wornAt.value !== null));
+// The Crew page's step, the same way.
+let crewAt = -1;
 // The Pilot page's step, kept so that it changes only a little past its border.
 let step = -1;
 let can: ReadonlySet<string> = new Set();
-/** What the fitted Pilot page shows: the header says what has no panel. */
+/** What a fitted Pilot or Crew page shows: the header says what has no panel. */
 const fitted = ref<{ id: string; h: number }[] | null>(null);
 const layout = computed(() => {
   if (view.value === 'pilot') {
@@ -87,6 +90,20 @@ const layout = computed(() => {
       // only what this page could show at all
       fitted.value = made.items;
       can = new Set(built.map((i) => i.id));
+      return made;
+    };
+  }
+  if (view.value === 'crew') {
+    const local = t.hasLocal.value;
+    return (size: SizeClass, room: FootRoom) => {
+      const built = builtInLayout('crew', size, local);
+      crewAt = fitsRoom(size, room) && room.w >= 960 ? crewStep(room.h, crewAt) : -1;
+      fitted.value = null;
+      // the last step is the drawn page
+      if (crewAt < 0 || crewAt > 2) return built;
+      can = new Set(built.map((i) => i.id));
+      const made = crewFit(room, crewAt, can);
+      fitted.value = made.items;
       return made;
     };
   }
@@ -155,7 +172,7 @@ const cells = computed(() => {
 });
 /** Is this panel of the page off it (or lower than it takes to say everything)? */
 function lacks(id: string, height = 0): boolean {
-  if (view.value !== 'pilot' || !fitted.value || !can.has(id)) return false;
+  if ((view.value !== 'pilot' && view.value !== 'crew') || !fitted.value || !can.has(id)) return false;
   return !fitted.value.some((i) => i.id === id && i.h >= height);
 }
 /** With the vitals off the page, a reading that leaves its calm range stands left of the link: two at most, the worst first. */

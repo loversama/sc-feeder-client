@@ -2,12 +2,14 @@
 /**
  * Who is in this ship: you, then everybody aboard who shares with you, one row each (cam, name, seat, heart,
  * health, oxygen), and the other seats of the ship. A click opens a person over the page.
- * Readable from 220 x 90; from five people two columns, more than fit scroll.
+ * Readable from 220 x 90; from five people two columns. Nothing scrolls: the rows get lower (without the camera
+ * picture, then one line each), and who still has no room is one click away.
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import CamShot from '../parts/CamShot.vue';
 import VitalMark from '../parts/VitalMark.vue';
+import MoreList from '../parts/MoreList.vue';
 import { useCrewMates, type Mate } from '../crew-mates';
 import { useTelemetry } from '../useTelemetry';
 import { lvlNeed, lvlVital } from '../../../shared/telemetry/live-model';
@@ -20,7 +22,10 @@ onBeforeUnmount(watchCams());
 const mates = useCrewMates();
 const n = computed(() => mates.value.length);
 
-/** From five people two columns. Rows are 132 at most (92 when alone), 62 at least; more than fit scroll, the last one seen whole. */
+/**
+ * From five people two columns. Rows are 132 at most (92 when alone) and 62 with their camera picture, from 48 without
+ * it, from 34 as one line. More than that: one line says how many, and opens them.
+ */
 const list = ref<HTMLElement | null>(null);
 const box = ref({ w: 0, h: 0 });
 let watcher: ResizeObserver | undefined;
@@ -31,14 +36,6 @@ watch(list, (el) => {
   watcher.observe(el);
 });
 const two = computed(() => n.value >= 5 && box.value.w >= 520);
-const rowHeight = computed(() => {
-  const rows = two.value ? Math.ceil(n.value / 2) : n.value;
-  const h = box.value.h;
-  if (!h) return 92;
-  const fit = Math.max(1, Math.floor(h / 61));
-  return rows <= fit ? Math.min(n.value === 1 ? 92 : 132, h / rows) : h / fit;
-});
-
 /** Seats of this ship nobody we know of sits in: by name where they have a place, the others counted. */
 const free = computed(() => {
   const seats = shipSeats(ship.value?.className);
@@ -51,6 +48,34 @@ const free = computed(() => {
       .filter((l) => l.count > 0),
   ];
 });
+
+/** The line for who has no room, and the one for the other seats when their names have none. */
+const LINE = 26;
+const fit = computed(() => {
+  const columns = two.value ? 2 : 1;
+  const rows = Math.ceil(n.value / columns);
+  const h = box.value.h;
+  if (!h) return { row: 92, form: 'full', shown: n.value };
+  for (const [least, form] of [[61, 'full'], [48, 'slim'], [34, 'line']] as const)
+    if (rows * least <= h) return { row: Math.min(n.value === 1 ? 92 : form === 'full' ? 132 : 60, h / rows), form, shown: n.value };
+  const room = Math.max(1, Math.floor((h - LINE) / 34));
+  return { row: Math.min(48, (h - LINE) / room), form: 'line', shown: Math.min(n.value, room * columns) };
+});
+const rowHeight = computed(() => fit.value.row);
+/** Who stands first when not all fit: who is hurt, then whoever flies, then as they were. */
+const ordered = computed(() => {
+  if (fit.value.shown >= n.value) return mates.value;
+  const rank = (m: Mate) => (m.row.condition === 'downed' || m.row.condition === 'dead' ? 0 : heartState(m.row).level === 'bad' || (m.row.health ?? 100) < 50 ? 1 : /pilot/i.test(m.seat) ? 2 : 3);
+  return [...mates.value].sort((a, b) => rank(a) - rank(b));
+});
+const shown = computed(() => ordered.value.slice(0, fit.value.shown));
+const hidden = computed(() => ordered.value.slice(fit.value.shown));
+/** The seats' names need their own room under the rows; without it they are a line that opens them. */
+const rows = computed(() => Math.ceil(shown.value.length / (two.value ? 2 : 1)));
+const seatsRoom = computed(() => box.value.h - rows.value * rowHeight.value);
+const seatsHigh = computed(() => 30 + Math.ceil(free.value.length / (free.value.length > 4 ? 2 : 1)) * 25);
+const seatsShown = computed(() => !box.value.h || (!hidden.value.length && seatsRoom.value >= seatsHigh.value));
+const freeCount = computed(() => free.value.reduce((sum, f) => sum + f.count, 0));
 
 const needs = (m: Mate) => [
   { kind: 'water' as const, value: m.row.thirst, level: lvlNeed(m.row.thirst) },
@@ -66,11 +91,11 @@ const main = (m: Mate) => [
 <template>
   <TlPanel title="Crew" :tag="n > 1 ? `${n} aboard` : ''">
     <div v-if="n" class="crew">
-      <div ref="list" class="scroll">
+      <div ref="list" class="list" :class="`as-${fit.form}`">
       <div class="people" :class="{ two }" :style="{ '--row': `${rowHeight}px` }">
-      <button v-for="m in mates" :key="m.id" type="button" class="mate" :class="[m.row.condition, { hot: hovered === m.id, self: m.self }]" :aria-label="`Open ${m.name}`" data-test="crew-mate" @click="opened = m.id" @mouseenter="hovered = m.id" @mouseleave="hovered = null">
+      <button v-for="m in shown" :key="m.id" type="button" class="mate" :class="[m.row.condition, { hot: hovered === m.id, self: m.self }]" :aria-label="`Open ${m.name}`" data-test="crew-mate" @click="opened = m.id" @mouseenter="hovered = m.id" @mouseleave="hovered = null">
         <span class="in">
-          <CamShot v-if="!m.self || m.image" class="pic" :image="m.image" />
+          <CamShot v-if="fit.form === 'full' && (!m.self || m.image)" class="pic" :image="m.image" />
           <span class="body">
             <span class="head">
               <span class="who"><b>{{ m.name }}</b><small>{{ m.seat }}</small><em v-if="m.row.condition === 'downed' || m.row.condition === 'dead'">{{ m.row.condition === 'dead' ? 'Dead' : 'Down' }}</em></span>
@@ -88,11 +113,17 @@ const main = (m: Mate) => [
 
       <p v-if="n === 1 && !free.length && box.h - rowHeight >= 30" class="tl-empty lone" data-test="crew-alone">Nobody else shares from this ship</p>
 
-      <div v-if="free.length" class="seats" data-test="crew-seats">
+      <div v-if="free.length && seatsShown" class="seats" data-test="crew-seats">
         <h4 class="tl-k">Other seats</h4>
         <ul :class="{ many: free.length > 4 }"><li v-for="f in free" :key="f.key">{{ f.name }}<template v-if="f.count > 1"> × {{ f.count }}</template></li></ul>
       </div>
       </div>
+      <MoreList v-if="hidden.length" class="rest" :label="`+${hidden.length} more`" title="Crew">
+        <button v-for="m in hidden" :key="m.id" type="button" class="other" data-test="crew-mate" @click="opened = m.id">{{ m.name }}<small>{{ m.seat }}</small></button>
+      </MoreList>
+      <MoreList v-else-if="free.length && !seatsShown && seatsRoom >= 24" class="rest" :label="`${freeCount} other ${freeCount > 1 ? 'seats' : 'seat'}`" title="Other seats">
+        <p v-for="f in free" :key="f.key" class="other">{{ f.name }}<template v-if="f.count > 1"> × {{ f.count }}</template></p>
+      </MoreList>
     </div>
     <p v-else class="tl-empty">The crew shows here in a ship.</p>
   </TlPanel>
@@ -102,7 +133,11 @@ const main = (m: Mate) => [
 .crew { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 ul, h4 { margin: 0; padding: 0; }
 
-.scroll { flex: 1 1 auto; min-height: 0; overflow: auto; scrollbar-width: thin; scrollbar-color: var(--tl-line) transparent; display: flex; flex-direction: column; }
+.list { flex: 1 1 auto; min-height: 0; overflow: hidden; display: flex; flex-direction: column; }
+.rest { flex: none; min-height: 24px; }
+.other { display: flex; align-items: baseline; gap: 8px; width: 100%; margin: 0; padding: 4px 0; border: 0; border-bottom: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; font-size: 12.5px; text-align: left; }
+button.other { cursor: pointer; }
+.other small { font-size: 10.5px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--tl-dim); }
 .lone { flex: 1 0 auto; margin: 0; display: grid; place-items: center; text-align: center; }
 .people { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--row); align-content: start; column-gap: 8px; }
 .people.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -140,6 +175,16 @@ ul, h4 { margin: 0; padding: 0; }
   .who b { flex: 0 1 auto; }
   .who small { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 }
+
+/* without the picture, then one line: name, seat, health, heart */
+.as-slim .in { padding-block: 3px; }
+.as-slim .body { gap: 2px; }
+.as-line .in { padding-block: 0; }
+.as-line .body { flex-direction: row-reverse; align-items: center; gap: 10px; }
+.as-line .head { flex: 1; }
+.as-line .vit { flex: none; grid-template-columns: max-content; }
+.as-line .vit > :nth-child(2), .as-line .low { display: none; }
+.as-line .vit :deep(.w) { display: none; }
 
 /* the other seats: names only */
 .seats { flex: none; }

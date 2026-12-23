@@ -19,10 +19,10 @@ export const pilotStep = (height: number, before = -1): number => {
 };
 
 /** A panel in a column: the lowest it is whole with, what the drawing gives it, and its share of what is left. */
-type Box = [id: string, least: number, want: number, share: number];
+export type Box = [id: string, least: number, want: number, share: number];
 
 /** Heights for one column of `height`: everyone's least first, then up to the wishes, then the rest by share. */
-function column(boxes: Box[], height: number): number[] {
+export function column(boxes: Box[], height: number): number[] {
   const out = boxes.map((b) => b[1]);
   let spare = height - out.reduce((n, h) => n + h, 0) - GAP * (boxes.length - 1);
   boxes.forEach((b, i) => {

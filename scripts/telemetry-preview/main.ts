@@ -138,7 +138,10 @@ const CREW: Who[] = [
   { name: 'Test_Gus', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'COPILOT', hp: null, o2: 12, state: 'downed', hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0, 1, 2] },
   { name: 'Test_Hal_With_A_Very_Long_Name', ship: 'MISC_Prospector', key: 'c', role: 'PILOT', hp: 93, o2: 99, hull: 1, faces: [0.9], late: 40_000, orgs: [0, 1, 2] },
   ...['Ivy', 'Jo', 'Kit', 'Lux', 'Moe', 'Nia', 'Oz', 'Pip', 'Quin', 'Rae', 'Sol', 'Tam'].map((n, i): Who => (i % 3 ? { name: `Test_${n}`, hp: 100 - i * 6, o2: 100 - i * 3, orgs: [i % 3] } : { name: `Test_${n}`, ship: ['DRAK_Cutlass_Black', 'ANVL_Carrack', 'CRUS_Starlifter_C2', 'MISC_Freelancer'][i / 3], key: `k${i}`, role: 'PILOT', hp: 97 - i, o2: 96, hull: 0.9 - i * 0.05, faces: [0.9, 0.8, 0.6, 0.3], orgs: [0] })),
-].slice(0, Number(q.get('n')) || 8);
+].slice(0, Number(q.get('n')) || 8).concat(
+  // &big: a full ship, to see what the crew panel does with more than it has room for
+  q.has('big') ? ['Ali', 'Bea', 'Cal', 'Dot', 'Eve', 'Fox', 'Gil'].map((n): Who => ({ name: `Test_${n}`, ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'TURRET', hp: 100, o2: 100, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0] })) : [],
+);
 // ?aboard=1&mates=8: you and seven others in your ship, nobody else
 if (q.get('mates')) {
   const SEATS = ['Pilot_SCItem_SeatDashboard', 'Copilot_Right_SCItem_SeatDashboard', 'SCItem_Turret_Upper', 'SCItem_Turret_Lower'];
