@@ -297,12 +297,24 @@ async function people() {
     await shot(PAGE.re, 'cams-no-signal');
   }
   if (!has(/holdBox|keepSize|boxHeld/i, ['src/telemetry'])) say('wait', 'Cams: the box keeps the picture size for 30 s', "cams' layout (task 182) is not merged, or uses another name: see the two pictures");
+  cam.on = true;
+  const bad = [];
+  for (const [w, h] of SIZES) {
+    await size(w, h);
+    const r = await on(PAGE.re, LOOK);
+    await shot(PAGE.re, `cams-${w}x${h}`);
+    // many people may scroll as a page
+    if (r.panels.length) bad.push(`${w}x${h} scrolls inside ${r.panels.join(', ')}`);
+    if (r.cut) bad.push(`${w}x${h} figure cut at the feet`);
+  }
+  check(`Cams: only the Timeline scrolls in a panel, feet whole (${SIZES.length} sizes)`, !bad.length, bad.join('; '));
+  await size(1366, 768);
   // ship pictures: the Org board has an Origin M60
   await tab('Org');
   await sleep(4000);
   const org = await look();
   await shot(PAGE.re, 'org-m60');
-  if (has(/fleetyards/i, ['electron', 'shared', 'src'])) say('wait', 'the M60 picture comes from our own site', 'the build still names FleetYards (client #233 is not merged)');
+  if (has(/fleetyards\.net/i, ['electron', 'shared', 'src'])) say('wait', 'the M60 picture comes from our own site', 'the build still names FleetYards (client #233 is not merged)');
   else check('the M60 picture comes from our own site', !org.hosts.some((h) => /fleetyards/i.test(h)), org.hosts.join(' '));
   check('the app quits cleanly', await quit(), log.slice(-600));
   await s.stop();
