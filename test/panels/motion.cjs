@@ -21,9 +21,13 @@ const TOOLS = `
 
 app.on('window-all-closed', () => undefined);
 app.whenReady().then(async () => {
-  const win = new BrowserWindow({ show: false, width: 1930, height: 1080, enableLargerThanScreen: true, useContentSize: true, webPreferences: { backgroundThrottling: false, offscreen: true } });
+  const win = new BrowserWindow({ show: false, width: 1000, height: 700, useContentSize: true, webPreferences: { backgroundThrottling: false, offscreen: true } });
   win.webContents.setFrameRate(60);
+  // the page's size is set here, not the window's: a test machine's screen is often smaller, and a page that scrolls swaps
+  const sized = (width, height) => win.webContents.debugger.sendCommand('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
   await win.loadFile(PAGE, { query: { scene: 'flight', view: 'pilot' } });
+  win.webContents.debugger.attach('1.3');
+  await sized(1930, 1080);
   await sleep(1500);
   const run = (code) => win.webContents.executeJavaScript(code);
   await run(TOOLS);
@@ -33,6 +37,7 @@ app.whenReady().then(async () => {
     if (!ok) failures++;
   };
 
+  check('the page is the size the test needs, and fits it', await run('innerWidth === 1930 && document.querySelector(".wg-host").scrollHeight <= document.querySelector(".wg-host").clientHeight'), await run('[innerWidth, innerHeight]'));
   const start = await run('panels()');
   const first = await run('tab("On foot"), later().then(() => ({ panels: panels(), ends: running() }))');
   check('a click moves panels, the old ones fade', first.ends.length > 1 && Object.values(first.panels).some((p) => p.out), first);
@@ -47,11 +52,10 @@ app.whenReady().then(async () => {
   check('a second click goes on from where the panels are', !jumped.length, { jumped, ...quick });
   await sleep(400);
 
-  win.setContentSize(1737, 1013);
+  await sized(1737, 1013);
   await sleep(80);
   check('nothing moves when the window changes its size', !(await run('running()')).length, await run('panels()'));
 
-  win.webContents.debugger.attach('1.3');
   await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   const calm = await run('tab("On foot"), later().then(() => ({ panels: panels(), ends: running() }))');
   check('reduced motion: the new page is just there', !calm.ends.length && Object.values(calm.panels).every((p) => !p.out), calm);
