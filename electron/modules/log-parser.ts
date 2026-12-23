@@ -452,6 +452,7 @@ const incapRegex = /Logged an incap.! nickname: (?<playerName>[^,]+), causes: \[
 // SUNSET (SC 4.4+): pattern no longer emitted by the game. Kept for old logs.
 const environmentDeathRegex = /<(?<timestamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)>.*?<Actor Death> CActor::Kill: '(?<playerName>[^']+)' .*? damage type '(?<damageType>BleedOut|SuffocationDamage)'/;
 const systemQuitRegex = /<SystemQuit>|System Fast Shutdown/i;
+const NOT_TRACKED = 'Contract no longer tracked';
 const gameWorldLostRegex = /<Channel Disconnected>.*\bgamerules="SC_Default"/;
 
 
@@ -834,14 +835,14 @@ function contractEnded(name: string | undefined, missionId: string | undefined) 
 
 /**
  * The game never says what became of a running contract when the connection is lost, so nothing is called failed:
- * it is just no longer tracked. `say`: add the quiet line (not on a normal quit).
+ * it is just no longer tracked. `say`: the quiet line ('' on a normal quit). "Connection lost" only when the server ended it.
  */
-async function loseContracts(timestamp: string, silentMode: boolean, say: boolean) {
+async function loseContracts(timestamp: string, silentMode: boolean, say: string) {
     if (!silentMode) contractsDropped();
     if (!activeMissions.size) return;
     for (const c of activeMissions.values()) if (c.missionId) lostMissions.add(c.missionId);
     activeMissions.clear();
-    if (say) await emitActivityEvent('session_event', `contracts_lost_${timestamp}`, timestamp, 'Connection lost, contract no longer tracked', {}, silentMode);
+    if (say) await emitActivityEvent('session_event', `contracts_lost_${timestamp}`, timestamp, say, {}, silentMode);
 }
 
 // --- Main Parsing Function ---
@@ -896,17 +897,17 @@ export async function parseLogContent(content: string, silentMode = false) {
                 logger.info(MODULE_NAME, 'Game quit/shutdown detected.');
                 updateStableGameMode('Unknown');
                 currentLocation = "Unknown"; // Set location to Unknown
-                await loseContracts(extractLineTimestamp(line), silentMode, false);
+                await loseContracts(extractLineTimestamp(line), silentMode, '');
             }
             // Out of the game world without an end line (server or game crash, kicked); the menu's own channel is not it.
-            if (gameWorldLostRegex.test(line)) await loseContracts(extractLineTimestamp(line), silentMode, true);
+            if (gameWorldLostRegex.test(line)) await loseContracts(extractLineTimestamp(line), silentMode, /\bisRemote=1\b/.test(line) ? `Connection lost, ${NOT_TRACKED.toLowerCase()}` : NOT_TRACKED);
             // Note: The debounce logic in handleRawModeDetection is now bypassed for these specific lines.
             // Consider removing handleRawModeDetection if no longer needed elsewhere.
 
             // --- Game Version Detection ---
             if (versionPattern.test(line)) { // the command line opens a game session
                 ownKit.clear();
-                await loseContracts(extractLineTimestamp(line), silentMode, true); // still running: the last session crashed
+                await loseContracts(extractLineTimestamp(line), silentMode, NOT_TRACKED); // still running: the last session crashed
             }
             const versionMatch = line.match(versionPattern);
             if (versionMatch?.groups?.gameversion && versionMatch.groups.gameversion !== currentGameVersion) {

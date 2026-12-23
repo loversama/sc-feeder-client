@@ -734,11 +734,11 @@ const MID = 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb';
 const at = (s: string) => `2026-01-01T10:${s}.000Z`;
 const banner = (s: string, n: number, title: string, mid = MID) =>
   `<${at(s)}> [Notice] <SHUDEvent_OnNotification> Added notification "${title}: " [${n}] to queue. New queue size: 1, MissionId: [${mid}], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]`;
-const disconnect = (s: string, rules = 'SC_Default') =>
-  `<${at(s)}> [Notice] <Channel Disconnected> cause=30028 reason="Remote Disconnect - player inactive" map="megamap" gamerules="${rules}" hostType="Replicant" [Team_Network]`;
+const disconnect = (s: string, rules = 'SC_Default', remote = 1) =>
+  `<${at(s)}> [Notice] <Channel Disconnected> cause=30028 reason="Remote Disconnect - player inactive" isRemote=${remote} map="megamap" gamerules="${rules}" hostType="Replicant" [Team_Network]`;
 const quit = (s: string) => `<${at(s)}> [Notice] <SystemQuit> CSystem::Quit invoked with - cause=30016, reason=User closed the application [Team_Unknown][System]`;
 const newSession = (s: string) => `<${at(s)}> Command Line: Bin64\\StarCitizen.exe --system-trace-env-id='pub-sc-alpha-500-1234567'`;
-const lost = () => events().filter(e => e.eventDescription === 'Connection lost, contract no longer tracked');
+const lost = () => events().filter(e => /contract no longer tracked/i.test(e.eventDescription));
 const texts = () => events().map(e => e.eventDescription);
 
 test('placeholder: no new, completed or withdrawn objective entry when the contract is unknown', async () => {
@@ -863,4 +863,15 @@ test('several FatalCollision lines of one crash end up in one event, with every 
   await parse([hit('100', 'Body', 'UNKNOWN'), hit('200', 'Tail', 'Hangar_Door_01_123456'), gone].join('\n') + '\n');
   assert.equal(events().length, 1);
   assert.deepEqual((events()[0].eventData as any).collision, { parts: ['Body', 'Tail'], hitEntity: 'Hangar_Door_01_123456' });
+});
+
+test('the server ended the connection: the line says so', async () => {
+  await parse([banner('00:00', 1, 'Contract Accepted:  Sample Run'), disconnect('05:00')].join('\n'));
+  assert.deepEqual(lost().map(e => e.eventDescription), ['Connection lost, contract no longer tracked']);
+});
+
+test('leaving on purpose or after a crash: only that the contract is no longer tracked', async () => {
+  await parse([banner('00:00', 1, 'Contract Accepted:  Sample Run'), disconnect('05:00', 'SC_Default', 0)].join('\n'));
+  await parse([banner('06:00', 2, 'Contract Accepted:  Other Run'), newSession('07:00')].join('\n'));
+  assert.deepEqual(lost().map(e => e.eventDescription), ['Contract no longer tracked', 'Contract no longer tracked']);
 });
