@@ -171,3 +171,19 @@ test('SHARED: with orgs or a party chosen, only the place and the quantum trip g
     server.forceShutdown();
   }
 });
+
+test('contract: a lost connection, the main menu or a new session forgets it until the game sends it again', () => {
+  const l = new LocalTelemetry();
+  const c = (contract: any, at: number) => l.apply({ actor: { state: { contract } } }, T0 + at);
+  const details = { title: 'Haul', from: 'Someone', step: { text: 'Go' }, total: 3 };
+  c({ revision: 1, details }, 0);
+  l.dropContract();
+  assert.equal(l.snapshot(T0).contract, null);
+  c({ revision: 1 }, 100); // a quick restart starts its revisions over: not the old contract
+  assert.equal(l.snapshot(T0 + 100).contract?.title, '');
+  c({ revision: 1, details }, 200);
+  assert.equal(l.snapshot(T0 + 200).contract?.title, 'Haul');
+  l.apply({ game: { stage: 1, menu: true } }, T0 + 300);
+  c({ revision: 1 }, 400);
+  assert.equal(l.snapshot(T0 + 400).contract?.title, '');
+});

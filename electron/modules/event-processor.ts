@@ -1,6 +1,7 @@
 import { isShipClass } from '../../shared/ship-ids';
 import { shipLabel, shipWords, type KillWordsData } from '../../shared/kill-words';
 import { KillEvent, ProfileData } from '../../shared/types';
+import { withoutPlaceholder } from '../../shared/placeholder.ts';
 import { store, getFeedMode, getLastLoggedInUser } from './config-manager'; // Import necessary config functions
 import { fetchRsiProfileData, defaultProfileData } from './rsi-scraper';
 import { showNotification } from './notification-manager';
@@ -85,6 +86,9 @@ export async function initializeEventProcessor(): Promise<void> {
 
 // Helper to add/update an event using the new EventStore
 export async function addOrUpdateEvent(event: KillEvent, source: 'local' | 'server' | 'merged' = 'local', options: { silent?: boolean } = {}): Promise<{ isNew: boolean, wasPlayerInvolved: boolean, event?: KillEvent }> {
+    const clean = withoutPlaceholder(event); // the game's placeholder is never shown, from the server either
+    if (!clean) return { isNew: false, wasPlayerInvolved: false };
+    event = clean;
     if (!eventStore) {
         logger.warn(MODULE_NAME, 'EventStore not initialized, using legacy behavior');
         return addOrUpdateEventLegacy(event);
@@ -737,4 +741,4 @@ export function getEventStoreStats() {
         return null;
     }
     return eventStore.getStats();
-}
+}

@@ -42,12 +42,18 @@ export class LocalTelemetry {
   apply(f: LocalFrame, now: number, opts: { nav?: boolean } = {}): void {
     if (this.#lastFrameAt && now - this.#lastFrameAt > SESSION_GAP_MS) this.#details = null;
     this.#lastFrameAt = now;
+    if (f.game?.stage === 1) this.dropContract(); // main menu: the game reports the contract again if it keeps it
     if (f.game) this.#game = { stage: GAME_STAGES[f.game.stage ?? 0] ?? '', menu: f.game.menu === true, mode: f.game.mode ?? '' };
     if (f.actor?.state) this.#person(f.actor.state, now);
     const q = f.vehicle?.state?.quantum;
     if (f.vehicle) this.#nav = opts.nav === true;
     if (q) this.#quantum(q, now);
     else if (f.vehicle) this.#q = this.#trip = this.#jump = null;
+  }
+
+  /** The connection or the session is gone: nothing remembered counts until the game reports it again. */
+  dropContract(): void {
+    this.#contract = this.#details = null;
   }
 
   /** For the website's Map page in the app (own-map.ts). null when the game does not say where the player is. */

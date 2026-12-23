@@ -3,7 +3,9 @@ import { showNotification } from './notification-manager.ts'; // Add .ts
 import { getMainWindow } from './window-manager.ts'; // Add .ts
 import { startNewSession } from './session-manager.ts'; // Add .ts
 import { fetchRsiProfileData, defaultProfileData } from './rsi-scraper.ts'; // Add .ts
-import { processKillEvent, addOrUpdateEvent, correlateDeathWithDestruction, formatKillEventDescription, determineDeathType, getKillEvents, getGlobalKillEvents, clearEvents } from './event-processor.ts'; // Import addOrUpdateEvent instead of addOrUpdateGlobalEvent
+import { processKillEvent as deliverEvent, addOrUpdateEvent, correlateDeathWithDestruction, formatKillEventDescription, determineDeathType, getKillEvents, getGlobalKillEvents, clearEvents } from './event-processor.ts'; // Import addOrUpdateEvent instead of addOrUpdateGlobalEvent
+import { isPlaceholder, withoutPlaceholder } from '../../shared/placeholder.ts';
+import { contractsDropped } from './contracts-dropped.ts';
 import { resolveEntityName, getEntityName, isNpcEntity } from './definitionsService.ts'; // Import entity resolution functions
 import { KillEvent, PlayerDeath, GameEventType, EVENT_VISIBILITY_MAP, classifyMission } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
@@ -211,7 +213,9 @@ const NIL_UUID = /^0{8}-0{4}-/;
 const processedNotificationIds = new Set<string>();
 
 // Mission lifecycle tracking — maps mission name → accept timestamp for duration calculation
-const activeMissions = new Map<string, { acceptTime: string; category: string }>();
+const activeMissions = new Map<string, { acceptTime: string; category: string; missionId?: string }>();
+/** Contracts dropped with a lost connection: they run again when the game reports them again. */
+const lostMissions = new Set<string>();
 
 // Mission metadata cache — maps missionId to enriched data from CLocalMissionPhaseMarker
 const missionMetadataCache = new Map<string, { generatorName: string; contractName: string; contractDefinitionId: string }>();
@@ -448,6 +452,8 @@ const incapRegex = /Logged an incap.! nickname: (?<playerName>[^,]+), causes: \[
 // SUNSET (SC 4.4+): pattern no longer emitted by the game. Kept for old logs.
 const environmentDeathRegex = /<(?<timestamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)>.*?<Actor Death> CActor::Kill: '(?<playerName>[^']+)' .*? damage type '(?<damageType>BleedOut|SuffocationDamage)'/;
 const systemQuitRegex = /<SystemQuit>|System Fast Shutdown/i;
+const NOT_TRACKED = 'Contract no longer tracked';
+const gameWorldLostRegex = /<Channel Disconnected>.*\bgamerules="SC_Default"/;
 
 
 // --- Helper Functions for Mode Detection ---
@@ -805,6 +811,40 @@ async function emitMissionComplete(missionId: string, timestamp: string, name: s
     }, silentMode);
 }
 
+/** Every line goes out through the placeholder rule (shared/placeholder.ts). */
+async function processKillEvent(event: Partial<KillEvent>, silentMode: boolean, level = 0) {
+    const clean = withoutPlaceholder(event);
+    if (clean) await deliverEvent(clean, silentMode, level);
+}
+
+/** The contract's title where the line itself only has the game's placeholder. */
+const titleFor = (name: string, missionId: string | undefined) => (isPlaceholder(name) ? missionTitles.get(missionId || '') ?? name : name);
+
+/** An objective line that only has the placeholder says the contract's name instead, when its MissionId is known. */
+function missionOfPlaceholder(text: string, line: string): Partial<KillEvent> {
+    const missionId = isPlaceholder(text) ? line.match(/MissionId:\s*\[([0-9a-fA-F-]{36})\]/)?.[1] : undefined;
+    const missionName = missionTitles.get(missionId || '');
+    return missionName ? { missionId, missionName } : {};
+}
+
+function contractEnded(name: string | undefined, missionId: string | undefined) {
+    if (name) activeMissions.delete(name);
+    for (const [key, c] of activeMissions) if (missionId && c.missionId === missionId) activeMissions.delete(key);
+    if (missionId) lostMissions.delete(missionId);
+}
+
+/**
+ * The game never says what became of a running contract when the connection is lost, so nothing is called failed:
+ * it is just no longer tracked. `say`: the quiet line ('' on a normal quit). "Connection lost" only when the server ended it.
+ */
+async function loseContracts(timestamp: string, silentMode: boolean, say: string) {
+    if (!silentMode) contractsDropped();
+    if (!activeMissions.size) return;
+    for (const c of activeMissions.values()) if (c.missionId) lostMissions.add(c.missionId);
+    activeMissions.clear();
+    if (say) await emitActivityEvent('session_event', `contracts_lost_${timestamp}`, timestamp, say, {}, silentMode);
+}
+
 // --- Main Parsing Function ---
 
 export async function parseLogContent(content: string, silentMode = false) {
@@ -857,12 +897,18 @@ export async function parseLogContent(content: string, silentMode = false) {
                 logger.info(MODULE_NAME, 'Game quit/shutdown detected.');
                 updateStableGameMode('Unknown');
                 currentLocation = "Unknown"; // Set location to Unknown
+                await loseContracts(extractLineTimestamp(line), silentMode, '');
             }
+            // Out of the game world without an end line (server or game crash, kicked); the menu's own channel is not it.
+            if (gameWorldLostRegex.test(line)) await loseContracts(extractLineTimestamp(line), silentMode, /\bisRemote=1\b/.test(line) ? `Connection lost, ${NOT_TRACKED.toLowerCase()}` : NOT_TRACKED);
             // Note: The debounce logic in handleRawModeDetection is now bypassed for these specific lines.
             // Consider removing handleRawModeDetection if no longer needed elsewhere.
 
             // --- Game Version Detection ---
-            if (versionPattern.test(line)) ownKit.clear(); // the command line opens a game session
+            if (versionPattern.test(line)) { // the command line opens a game session
+                ownKit.clear();
+                await loseContracts(extractLineTimestamp(line), silentMode, NOT_TRACKED); // still running: the last session crashed
+            }
             const versionMatch = line.match(versionPattern);
             if (versionMatch?.groups?.gameversion && versionMatch.groups.gameversion !== currentGameVersion) {
                 currentGameVersion = versionMatch.groups.gameversion;
@@ -1375,10 +1421,10 @@ export async function parseLogContent(content: string, silentMode = false) {
                 const { missionName, notifId, missionId, objectiveId } = missionAcceptMatch.groups;
                 if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
                     processedNotificationIds.add(`${notifId}_${lineTs}`);
-                    const cleaned = cleanMissionName(missionName);
+                    const cleaned = titleFor(cleanMissionName(missionName), missionId);
                     const category = classifyMission(cleaned);
-                    activeMissions.set(cleaned, { acceptTime: lineTs, category });
-                    if (missionId && !NIL_UUID.test(missionId)) missionTitles.set(missionId, cleaned);
+                    activeMissions.set(cleaned, { acceptTime: lineTs, category, missionId: missionId && !NIL_UUID.test(missionId) ? missionId : undefined });
+                    if (missionId && !NIL_UUID.test(missionId) && !isPlaceholder(cleaned)) missionTitles.set(missionId, cleaned);
                     logger.info(MODULE_NAME, 'Mission accepted:', { mission: cleaned, category });
                     const locationData = processLocationDataEnhanced(undefined, undefined, 'mission_accepted');
                     const eventId = `mission_accept_${missionId && !NIL_UUID.test(missionId) ? missionId : `${notifId}_${lineTs}`}`;
@@ -1416,15 +1462,15 @@ export async function parseLogContent(content: string, silentMode = false) {
                 const { missionName, notifId, missionId, objectiveId } = missionCompleteMatch.groups;
                 if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
                     processedNotificationIds.add(`${notifId}_${lineTs}`);
-                    const cleaned = cleanMissionName(missionName);
+                    const cleaned = titleFor(cleanMissionName(missionName), missionId);
                     const active = activeMissions.get(cleaned);
                     let duration: number | undefined;
                     let category = classifyMission(cleaned);
                     if (active) {
                         duration = Math.round((new Date(lineTs).getTime() - new Date(active.acceptTime).getTime()) / 1000);
                         category = active.category as any || category;
-                        activeMissions.delete(cleaned);
                     }
+                    contractEnded(cleaned, missionId && !NIL_UUID.test(missionId) ? missionId : undefined);
                     const durationStr = duration ? ` (${Math.floor(duration / 60)}m ${duration % 60}s)` : '';
                     logger.info(MODULE_NAME, 'Mission complete:', { mission: cleaned, duration, category });
                     const locationData = processLocationDataEnhanced(undefined, undefined, 'mission_complete');
@@ -1464,9 +1510,9 @@ export async function parseLogContent(content: string, silentMode = false) {
                 const { missionName, notifId, missionId, objectiveId } = missionSharedMatch.groups;
                 if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
                     processedNotificationIds.add(`${notifId}_${lineTs}`);
-                    const cleaned = cleanMissionName(missionName);
+                    const cleaned = titleFor(cleanMissionName(missionName), missionId);
                     logger.info(MODULE_NAME, 'Mission shared:', { mission: cleaned });
-                    if (missionId && !NIL_UUID.test(missionId)) missionTitles.set(missionId, cleaned);
+                    if (missionId && !NIL_UUID.test(missionId) && !isPlaceholder(cleaned)) missionTitles.set(missionId, cleaned);
                     const eventId = `mission_shared_${missionId && !NIL_UUID.test(missionId) ? missionId : `${notifId}_${lineTs}`}`;
                     const partialEvent: Partial<KillEvent> = {
                         id: eventId,
@@ -1501,15 +1547,15 @@ export async function parseLogContent(content: string, silentMode = false) {
                 const { missionName, notifId, missionId, objectiveId } = missionFailedMatch.groups;
                 if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
                     processedNotificationIds.add(`${notifId}_${lineTs}`);
-                    const cleaned = cleanMissionName(missionName);
+                    const cleaned = titleFor(cleanMissionName(missionName), missionId);
                     const active = activeMissions.get(cleaned);
                     let duration: number | undefined;
                     let category = classifyMission(cleaned);
                     if (active) {
                         duration = Math.round((new Date(lineTs).getTime() - new Date(active.acceptTime).getTime()) / 1000);
                         category = active.category as any || category;
-                        activeMissions.delete(cleaned);
                     }
+                    contractEnded(cleaned, missionId && !NIL_UUID.test(missionId) ? missionId : undefined);
                     const durationStr = duration ? ` (${Math.floor(duration / 60)}m ${duration % 60}s)` : '';
                     logger.info(MODULE_NAME, 'Mission failed:', { mission: cleaned, duration, category });
                     const locationData = processLocationDataEnhanced(undefined, undefined, 'mission_failed');
@@ -1551,6 +1597,8 @@ export async function parseLogContent(content: string, silentMode = false) {
                 if (!processedNotificationIds.has(`obj_${notifId}_${lineTs}`)) {
                     processedNotificationIds.add(`obj_${notifId}_${lineTs}`);
                     logger.info(MODULE_NAME, 'New objective:', { objective: objectiveText.trim() });
+                    const title = missionTitles.get(missionId);
+                    if (title && lostMissions.delete(missionId)) activeMissions.set(title, { acceptTime: lineTs, category: classifyMission(title), missionId });
                     const eventId = `objective_new_${missionId || notifId}_${objectiveId || notifId}_${lineTs}`; // a contract has several objectives
                     const partialEvent: Partial<KillEvent> = {
                         id: eventId,
@@ -1560,6 +1608,7 @@ export async function parseLogContent(content: string, silentMode = false) {
                         deathType: 'Unknown',
                         eventType: 'objective_update' as GameEventType,
                         objectiveText: objectiveText.trim(),
+                        missionName: isPlaceholder(objectiveText) ? title : undefined,
                         missionId: missionId || undefined,
                         objectiveId: objectiveId || undefined,
                         visibility: EVENT_VISIBILITY_MAP['objective_update'],
@@ -1694,7 +1743,7 @@ export async function parseLogContent(content: string, silentMode = false) {
                 const objectiveText = objCompleteMatch.groups.objectiveText.trim();
                 await emitActivityEvent('objective_update', `objective_complete_${lineTs}_${objectiveText.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
                     `Objective Complete: ${objectiveText}`,
-                    { objectiveText, eventData: { completed: true } }, silentMode);
+                    { objectiveText, ...missionOfPlaceholder(objectiveText, line), eventData: { completed: true } }, silentMode);
                 continue;
             }
 
@@ -1703,7 +1752,7 @@ export async function parseLogContent(content: string, silentMode = false) {
                 const objectiveText = cleanMissionName(objWithdrawnMatch.groups.objectiveText.trim());
                 await emitActivityEvent('objective_update', `objective_withdrawn_${lineTs}_${objectiveText.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
                     `Objective Withdrawn: ${objectiveText}`,
-                    { objectiveText, eventData: { withdrawn: true } }, silentMode);
+                    { objectiveText, ...missionOfPlaceholder(objectiveText, line), eventData: { withdrawn: true } }, silentMode);
                 continue;
             }
 
@@ -1737,18 +1786,20 @@ export async function parseLogContent(content: string, silentMode = false) {
             if (endMissionMatch?.groups) {
                 const { missionId, player, completion } = endMissionMatch.groups;
                 const own = !currentUsername || player.trim().toLowerCase() === currentUsername.trim().toLowerCase();
+                const ran = own && !NIL_UUID.test(missionId);
                 // Only results seen in real logs are mapped; anything else stays out rather than guessed.
                 if (own && completion === 'Complete' && !NIL_UUID.test(missionId)) {
                     const name = missionTitles.get(missionId);
                     endedMissions.set(missionId, { ts: lineTs, ms: Date.parse(lineTs), titled: !!name });
                     await emitMissionComplete(missionId, lineTs, name, silentMode);
                 }
+                if (ran) contractEnded(missionTitles.get(missionId), missionId); // however it ended
                 continue;
             }
             const missionTitleMatch = line.match(missionTitleRegex);
             if (missionTitleMatch?.groups) {
                 const ended = endedMissions.get(missionTitleMatch.groups.missionId);
-                if (ended && !ended.titled && Date.parse(lineTs) - ended.ms <= 10_000) {
+                if (ended && !ended.titled && !isPlaceholder(missionTitleMatch.groups.title) && Date.parse(lineTs) - ended.ms <= 10_000) {
                     ended.titled = true;
                     await emitMissionComplete(missionTitleMatch.groups.missionId, ended.ts, cleanMissionName(missionTitleMatch.groups.title), silentMode);
                     continue;
@@ -2021,6 +2072,7 @@ export function resetParserState() {
     recentDeaths.clear();
     processedNotificationIds.clear();
     activeMissions.clear();
+    lostMissions.clear();
     missionMetadataCache.clear();
     missionTitles.clear();
     endedMissions.clear();

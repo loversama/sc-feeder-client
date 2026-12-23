@@ -24,6 +24,7 @@ import { knownSharing, sharesLocationTelemetry, getSharing } from '../sharing';
 import { maybeOfferMapShare } from '../map-share-prompt';
 import { getPersistedClientId } from '../auth-manager';
 import { TelemetryService } from './telemetry-service';
+import { onContractsDropped } from '../contracts-dropped';
 import { flatten, vehicleLabel, type TelemetryEvent } from './telemetry-state';
 import { SCHEMA_GAME_BUILD } from './schema-desc';
 import { getDebugEvents, getUploadCounters, pushDebugEvent, markDebugEventShared } from './debug-bus';
@@ -107,6 +108,8 @@ const debugIds = new Map<string, string>();
 export function getTelemetryService(): TelemetryService | null {
   return service;
 }
+
+onContractsDropped(() => service?.local.dropContract());
 
 /** Tracker of the active channel. */
 export function getLogDiffTracker(): LogDiffTracker | null {
