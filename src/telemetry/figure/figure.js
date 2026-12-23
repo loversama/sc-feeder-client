@@ -316,8 +316,11 @@ export class Figure {
   async show(list, body = 'm', pose = 'stand') {
     const seq = (this.seq = (this.seq || 0) + 1),
       B = this.man.bodies[body],
+      own = this.man.heads?.[body],
+      // the real head where there is one and it can be read; else the body's own. One head either way
+      H = own ? await this.file(own.file).then(() => own, () => B) : B,
       all = [
-        { key: 'head', entry: B, paint: ['3a3843'], tint: '#5d5b80' },
+        { key: 'head', entry: H, paint: ['3a3843'], tint: '#5d5b80' },
         ...list.map((e) => ({ ...e, entry: this.pick(e.id, body), paint: this.man.items[e.id]?.paint })),
       ].filter((e) => e.entry),
       held = (await this.file(B.file)).poses[pose],
