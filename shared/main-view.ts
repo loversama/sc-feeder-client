@@ -18,8 +18,8 @@ export const isWebSection = (s: unknown): s is WebSection => (WEB_SECTIONS as re
 export const isMainSection = (s: unknown): s is MainSection => s === 'telemetry' || isWebSection(s);
 
 /** `offline` = this PC has no connection; `server` = the website failed; `timeout` = no answer in time. */
-/** `internal` = the view itself could not be made. */
-export type WebProblem = 'offline' | 'server' | 'timeout' | 'internal';
+/** `internal` = the view itself could not be made; `missing` = the website has no page for this tab. */
+export type WebProblem = 'offline' | 'server' | 'timeout' | 'internal' | 'missing';
 export type WebPhase =
   | 'idle' // nothing loaded yet
   | 'loading' // first load: the window shows a skeleton
@@ -101,8 +101,14 @@ export function problemFromError(code: number, online: boolean): WebProblem | nu
   return code === -7 || code === -118 ? 'timeout' : 'server';
 }
 
-/** A page that did arrive: 5xx means the site (or the proxy in front of it) is down. 4xx is the site's own page. */
-export const problemFromStatus = (status: number): WebProblem | null => (status >= 500 ? 'server' : null);
+/**
+ * A page that did arrive: 5xx means the site (or the proxy in front of it) is down. 4xx is the site's own
+ * page, except where it is the Org tab's own address: that one gets this window's message and Try again.
+ */
+export function problemFromStatus(status: number, url = ''): WebProblem | null {
+  if (status >= 500) return 'server';
+  return status === 404 && /\/my-orgs\/?($|\?)/.test(url) ? 'missing' : null;
+}
 
 /** A page kept in the background this long is loaded afresh when it is shown again. */
 export const STALE_PAGE_MS = 30 * 60_000;

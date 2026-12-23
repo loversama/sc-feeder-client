@@ -424,9 +424,6 @@ const closeMenu = () => {
                 </button>
               </div>
               
-              <!-- Spacer to push Quick Settings down -->
-              <div style="flex: 1; min-height: 40px;"></div>
-              
               <!-- Quick Settings Section -->
               <div class="menu-section quick-settings-section">
                 <h3 class="menu-section-title">Quick Settings</h3>
@@ -655,10 +652,10 @@ const closeMenu = () => {
   flex: 1;
   overflow-y: auto;
   overflow-x: hidden;
-  padding: 40px 20px 120px 20px; /* Extra bottom padding for footer */
+  padding: 20px 20px 96px 20px; /* the last row ends above the footer's buttons */
   display: flex;
   flex-direction: column;
-  justify-content: space-between;
+  justify-content: flex-start;
   padding-left: 10px;
   min-height: calc(100vh - 81px); /* Full height minus nav bar */
 }
@@ -669,7 +666,7 @@ const closeMenu = () => {
   gap: 0;
   width: 100%;
   max-width: 600px;
-  justify-content: space-between;
+  justify-content: flex-start;
   flex: 1;
 }
 
@@ -715,6 +712,7 @@ const closeMenu = () => {
 .full-menu-overlay .menu-section:nth-child(1) .menu-button:nth-of-type(3) { animation-delay: 0.15s; }
 .full-menu-overlay .menu-section:nth-child(1) .menu-button:nth-of-type(4) { animation-delay: 0.2s; }
 .full-menu-overlay .menu-section:nth-child(1) .menu-button:nth-of-type(5) { animation-delay: 0.25s; }
+.full-menu-overlay .menu-section:nth-child(1) .menu-button:nth-of-type(6) { animation-delay: 0.27s; }
 
 .full-menu-overlay .menu-section:nth-child(2) .toggle-item:nth-of-type(1) { animation-delay: 0.3s; }
 .full-menu-overlay .menu-section:nth-child(2) .toggle-item:nth-of-type(2) { animation-delay: 0.35s; }
@@ -798,8 +796,10 @@ const closeMenu = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  flex: none;
   width: 100%;
-  padding: 24px 32px 24px 20px;
+  height: 50px;
+  padding: 0 32px 0 20px;
   background-color: transparent;
   border: 1px solid transparent;
   border-radius: 12px;
@@ -846,24 +846,20 @@ const closeMenu = () => {
 }
 
 /* Section styles */
+/* Rows of 50 and a gap of 2: one every 52px, so the whole menu shows without scrolling in a usual window. */
 .menu-section {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 2px;
 }
 
 .menu-section:not(:last-child) {
-  margin-bottom: 32px;
-  padding-bottom: 32px;
+  padding-bottom: 16px;
 }
 
 .menu-section.quick-settings-section {
-  margin-top: auto;
-  padding-top: 32px;
+  padding-top: 16px;
   border-top: 1px solid #2a2a2a;
-  border-bottom: 1px solid #2a2a2a;
-  padding-bottom: 32px;
-  margin-bottom: 0;
 }
 
 .menu-section-title {
@@ -872,7 +868,8 @@ const closeMenu = () => {
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #737373;
-  margin: 0 20px 8px;
+  margin: 0 20px 6px;
+  line-height: 20px;
   user-select: none;
 }
 
@@ -881,7 +878,9 @@ const closeMenu = () => {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 32px 18px 20px;
+  flex: none;
+  height: 50px;
+  padding: 0 32px 0 20px;
   background-color: transparent;
   border: 1px solid transparent;
   border-radius: 12px;

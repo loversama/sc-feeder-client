@@ -30,6 +30,13 @@ test('Wiki stands in every menu where Stats stood; the Stats page itself still o
   assert.equal(sectionPath('stats', null), '/stats');
 });
 
+test('a missing Org page gets the window\'s own message, other missing pages stay the site\'s', () => {
+  assert.equal(problemFromStatus(404, 'https://voidlog.gg/my-orgs?source=electron'), 'missing');
+  assert.equal(problemFromStatus(404, 'https://voidlog.gg/user/nobody'), null);
+  assert.equal(problemFromStatus(404, 'https://voidlog.gg/orgs/NOPE'), null);
+  assert.equal(problemFromStatus(503, 'https://voidlog.gg/my-orgs'), 'server');
+});
+
 test('only our own site can be opened in the view', () => {
   assert.equal(safeSitePath('/user/x?tab=1'), '/user/x?tab=1');
   for (const p of ['https://evil.test/', '//evil.test', '/\\evil.test', 'javascript:alert(1)', '', 5, null]) assert.equal(safeSitePath(p), null, String(p));
