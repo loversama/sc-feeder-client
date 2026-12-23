@@ -28,7 +28,7 @@ const CASES = [
   ['vitals', ['396x132', '404x130', '490x125', '494x130', '988x118', '1840x100'], ['.vw .line b', '.health .line .bar', '.food .line .bar', '.temp b']],
   ['vitals', ['330x200', '488x274', '916x211', '916x237'], ['.vw .scope-box b', '.heart .line b', '.temp b']],
   // gear and VTOL in words, whole
-  ['flight', ['330x250', '390x342', '452x352', '486x352', '490x390', '685x429', '916x730'], ['[data-cell=gear] dd']],
+  ['flight', ['276x190', '330x250', '390x342', '452x352', '486x352', '490x390', '685x429', '916x730'], ['[data-cell=gear] dd']],
   ['ship', ['320x420', '404x270', '494x400', '688x534'], ['.total .tl-v']],
 ];
 
@@ -201,6 +201,8 @@ app.whenReady().then(async () => {
       if (full.querySelectorAll('.guns li').length !== 3) cut.push('camera, guns, last ship: ' + full.querySelectorAll('.guns li').length + ' of 3 guns');
       // the kind of a gun wraps out of sight when it does not fit: here both words do, beside "In hand"
       for (const b of full.querySelectorAll('.guns b')) if (b.querySelector('i') && b.querySelector('i').getBoundingClientRect().top > b.getBoundingClientRect().top + 8) cut.push('gun name shortened: ' + b.textContent.trim());
+      // every gun stays inside its own line of the list, "In hand" included
+      for (const li of full.querySelectorAll('.guns li')) for (const e of li.children) if (e.getBoundingClientRect().bottom > li.getBoundingClientRect().bottom + 1.5) cut.push('gun line spills: ' + e.textContent.trim());
       // a shared contract has its line, on a person and on a ship, and nobody else has one
       const jobs = cards.filter((c) => c.querySelector('.job')).map((c) => c.querySelector('header h3').textContent.trim()).sort();
       if (jobs.join() !== 'Cutlass Black,Test_Contract') cut.push('contract on: ' + jobs.join());
