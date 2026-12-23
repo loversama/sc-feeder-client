@@ -12,7 +12,7 @@ import * as logger from './logger';
 import { minimumFor, monitorOf, readPlace, resolvePlace, takePlace, type Monitor, type Place, type Rect } from '../../shared/window-places';
 
 const MODULE_NAME = 'WindowPlaces';
-export type WindowKey = 'feed' | 'main' | 'telemetry' | 'settings' | 'eventDetails' | 'map';
+export type WindowKey = 'feed' | 'main' | 'telemetry' | 'settings' | 'eventDetails' | 'map' | 'wiki';
 type Saved = { place?: Place; open?: boolean; showing?: Record<string, string> };
 
 // A damaged file (power cut while saving) must never keep the app from starting: begin with the defaults.

@@ -1,17 +1,22 @@
 /**
- * Which gear, ships and NPCs have a page on the website: the site's own list (`GET /wiki-index`), fetched at most once a day and kept.
- * Without it nothing is a link. A class is a link only when it is listed: there is no guessing and no near match.
+ * Which names have a page on the website. Gear, ships, NPCs and places: the site's own list (`GET /wiki-index`),
+ * fetched at most once a day and kept. Organisations: the public directory, once a day. Missions: asked once per id.
+ * Without an answer nothing is a link. A name is a link only by its exact id: no guessing and no near match.
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { isWikiPage } from '../../shared/main-view';
 
 const DAY = 24 * 60 * 60_000;
 /** After a failed fetch, so an offline PC is not asked on every change of gear. */
 const AGAIN = 10 * 60_000;
 
-type Lists = { armour: Record<string, string>; weapons: Record<string, string>; ships: Record<string, string>; npcs: Record<string, string> };
-/** A name to look up: a ship or item class, or an NPC's name as shown. */
-export type Ask = { kind: 'ship' | 'npc' | 'item'; id: string };
+type Lists = { armour: Record<string, string>; weapons: Record<string, string>; ships: Record<string, string>; npcs: Record<string, string>; places: Record<string, string> };
+/**
+ * A name to look up: a ship or item class, an NPC's name as shown, a place id (shared/places), a mission or blueprint
+ * id from the server, an organisation's SID, or a player handle the caller knows is real.
+ */
+export type Ask = { kind: 'ship' | 'npc' | 'item' | 'place' | 'mission' | 'blueprint' | 'org' | 'player'; id: string };
 
 /** AI ship instances carry the faction after the class: "DRAK_Cutter_PU_AI_CRIM_…" is a DRAK_Cutter. */
 const AI_SUFFIX = /_(?:pu_)?ai(?:_[a-z0-9]+)*$/;
@@ -32,7 +37,7 @@ export function createWikiIndex(d: { base: string; file: string; warn: (msg: str
   const now = d.now ?? Date.now;
   let kept: Kept | null = null;
   let tried = -Infinity;
-  const lists = (x: any): Lists => ({ armour: strings(x?.armour), weapons: strings(x?.weapons), ships: strings(x?.ships), npcs: strings(x?.npcs) });
+  const lists = (x: any): Lists => ({ armour: strings(x?.armour), weapons: strings(x?.weapons), ships: strings(x?.ships), npcs: strings(x?.npcs), places: strings(x?.places) });
   try {
     const read = JSON.parse(fs.readFileSync(d.file, 'utf8'));
     // a list kept by an older version has no ships yet: it is old at once
@@ -41,6 +46,52 @@ export function createWikiIndex(d: { base: string; file: string; warn: (msg: str
     // none yet
   }
   let going: Promise<void> | null = null;
+
+  async function json(url: string): Promise<any> {
+    const res = await ask(url, { signal: AbortSignal.timeout(10_000) });
+    if (res.status === 404) return null;
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  /** Lower-cased SID -> the SID as written, of every organisation in the directory. */
+  let orgs: { at: number; tags: Map<string, string> } | null = null;
+  let orgsTried = -Infinity;
+  let orgsGoing: Promise<void> | null = null;
+  async function refreshOrgs(): Promise<void> {
+    orgsTried = now();
+    try {
+      const tags = new Map<string, string>();
+      for (let offset = 0; offset < 5000; offset += 100) {
+        const body = await json(`${d.base}/api/leaderboard/orgs?limit=100&offset=${offset}`);
+        const rows: any[] = Array.isArray(body?.data) ? body.data : [];
+        for (const r of rows) if (typeof r?.orgTag === 'string') tags.set(r.orgTag.toLowerCase(), r.orgTag);
+        if (rows.length < 100 || offset + 100 >= Number(body?.total)) break;
+      }
+      if (tags.size) orgs = { at: now(), tags };
+    } catch (err) {
+      d.warn(`Organisation list not fetched: ${(err as Error).message}`);
+    }
+  }
+  async function orgsReady(): Promise<void> {
+    if ((!orgs || now() - orgs.at >= DAY) && now() - orgsTried >= AGAIN) orgsGoing ??= refreshOrgs().finally(() => (orgsGoing = null));
+    if (!orgs) await orgsGoing;
+  }
+
+  /** Mission ids the website has a page for (true) or not. A failed question is asked again later. */
+  const missions = new Map<string, boolean>();
+  async function hasMission(id: string): Promise<boolean> {
+    const known = missions.get(id);
+    if (known !== undefined) return known;
+    try {
+      const has = !!(await json(`${d.base}/api/contracts/${encodeURIComponent(id)}`))?.contractId;
+      missions.set(id, has);
+      return has;
+    } catch (err) {
+      d.warn(`Mission page not checked: ${(err as Error).message}`);
+      return false;
+    }
+  }
 
   async function refresh(): Promise<void> {
     tried = now();
@@ -69,25 +120,41 @@ export function createWikiIndex(d: { base: string; file: string; warn: (msg: str
   return {
     /** The site path of each of these names that has a page, as the website links them: exact ids only. Keyed `kind:id`. */
     async pages(asks: readonly unknown[]): Promise<Record<string, string>> {
-      await ready();
+      const list = (asks.slice(0, 500) as Ask[]).filter((a) => !!a && typeof a.id === 'string');
+      if (list.some((a) => a.kind === 'ship' || a.kind === 'npc' || a.kind === 'item' || a.kind === 'place')) await ready();
+      if (list.some((a) => a.kind === 'org')) await orgsReady();
       const out: Record<string, string> = {};
-      for (const a of asks.slice(0, 64) as Ask[]) {
-        if (!a || typeof a.id !== 'string') continue;
-        const key = a.id.trim().replace(INSTANCE, '').toLowerCase();
+      // one question at a time: a feed names few missions, and the website counts requests
+      for (const a of list) {
+        const id = a.id.trim();
+        const key = id.replace(INSTANCE, '').toLowerCase();
         let page: string | null = null;
         if (a.kind === 'ship') {
-          const id = own(kept?.ships, key) ?? own(kept?.ships, key.replace(AI_SUFFIX, ''));
-          if (id) page = `/ship/${encodeURIComponent(id)}`;
+          const found = own(kept?.ships, key) ?? own(kept?.ships, key.replace(AI_SUFFIX, ''));
+          if (found) page = `/ship/${encodeURIComponent(found)}`;
         } else if (a.kind === 'npc') {
-          const slug = own(kept?.npcs, a.id.trim().toLowerCase());
+          const slug = own(kept?.npcs, id.toLowerCase());
           if (slug) page = `/npc/${slug}`;
         } else if (a.kind === 'item') {
-          for (const [list, base] of [['weapons', '/weapon/'], ['armour', '/armour/']] as const) {
-            const id = own(kept?.[list], key);
-            if (id && !page) page = base + encodeURIComponent(id);
+          for (const [from, base] of [['weapons', '/weapon/'], ['armour', '/armour/']] as const) {
+            const found = own(kept?.[from], key);
+            if (found && !page) page = base + encodeURIComponent(found);
           }
+        } else if (a.kind === 'place') {
+          const record = own(kept?.places, id);
+          if (record) page = `/location/${encodeURIComponent(record)}`;
+        } else if (a.kind === 'org') {
+          const sid = orgs?.tags.get(id.toLowerCase());
+          if (sid) page = `/orgs/${encodeURIComponent(sid)}`;
+        } else if (a.kind === 'mission') {
+          if (/^[\w-]{1,80}$/.test(id) && (await hasMission(id))) page = `/mission/${id}`;
+        } else if (a.kind === 'blueprint') {
+          if (/^[\w.-]{1,120}$/.test(id)) page = `/blueprint/${id}`;
+        } else if (a.kind === 'player') {
+          // a handle, not an entity of the game ("NPC_Name_1234567")
+          if (/^[A-Za-z0-9_-]{3,60}$/.test(id) && !INSTANCE.test(id)) page = `/user/${id}`;
         }
-        if (page) out[`${a.kind}:${a.id}`] = page;
+        if (page && isWikiPage(page)) out[`${a.kind}:${a.id}`] = page;
       }
       return out;
     },

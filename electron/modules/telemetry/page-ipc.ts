@@ -13,9 +13,10 @@ import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { getTelemetrySettings } from '../config-manager';
 import { openFromTelemetry, openMainView, openOwnPlace } from '../main-view';
-import { isEventPage, isPeoplePage, sectionOfUrl } from '../../../shared/main-view';
+import { isWikiPage, isPeoplePage } from '../../../shared/main-view';
 import { siteUrl } from '../site-guard';
 import { createWikiIndex, isGearPage } from '../wiki-index';
+import { openWikiWindow, registerWikiWindowIpc } from '../wiki-window';
 import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
@@ -385,9 +386,10 @@ export function registerTelemetryPageIpc(): void {
   handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => getGear().file(name, again));
   handle('telemetry-page:wiki-paths', (_e, classes: unknown) => getWiki().paths(Array.isArray(classes) ? classes : []));
   handle('telemetry-page:wiki-open', (_e, page: unknown) => isGearPage(page) && openFromTelemetry(page));
-  // The event details window: which of its names have a page, and opening one in the main window.
+  // The feed, the timeline and the event details: which names have a page, and opening one in the wiki window.
+  registerWikiWindowIpc();
   ipcMain.handle('event-page:links', (_e, asks: unknown) => (Array.isArray(asks) ? getWiki().pages(asks) : {}));
-  ipcMain.handle('event-page:open', (_e, page: unknown) => isEventPage(page) && openMainView(sectionOfUrl(page) ?? 'events', { path: page }));
+  ipcMain.handle('event-page:open', (_e, page: unknown) => isWikiPage(page) && openWikiWindow(page));
   handle('telemetry-page:site-open', (_e, page: unknown) => isPeoplePage(page) && openFromTelemetry(page));
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {

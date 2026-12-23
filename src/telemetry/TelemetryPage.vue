@@ -5,6 +5,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
 import './theme.css';
+import LinkedText from '../components/feed/LinkedText.vue';
 import { agoText, clockTime, duration, eventView, foldEvents, IC, isNoiseEvent } from '../../shared/telemetry/live-model';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import { provideTelemetry } from './useTelemetry';
@@ -209,7 +210,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
     <footer v-if="state === 'live' && view !== 'log' && view !== 'org' && view !== 'party'" class="tick">
       <b class="latest">LATEST</b>
       <div class="run">
-        <span v-for="e in ticker" :key="e.key" :class="e.severity"><b>{{ e.tag }}</b>{{ e.text }}<template v-if="e.times > 1"> ×{{ e.times }}</template><time :title="clockTime(e.at)">{{ agoText(now, e.at) }}</time></span>
+        <span v-for="e in ticker" :key="e.key" :class="e.severity"><b>{{ e.tag }}</b><span><LinkedText :text="e.text" :names="e.names" /></span><template v-if="e.times > 1"> ×{{ e.times }}</template><time :title="clockTime(e.at)">{{ agoText(now, e.at) }}</time></span>
         <span v-if="!ticker.length" class="none">{{ own ? 'Events from your session run along here.' : 'Their events run along here.' }}</span>
       </div>
     </footer>
