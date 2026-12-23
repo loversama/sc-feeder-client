@@ -1,98 +1,91 @@
-/** Search box logic: debounce, newest answer wins, results mapped to pages of the site. */
-import { computed, onBeforeUnmount, reactive, ref } from 'vue';
-
-export type Group = 'events' | 'users' | 'organizations';
-export type Result = { title: string; note: string; image: string; path: string };
-export type Found = Record<Group, Result[]>;
-export const GROUPS: { key: Group; label: string }[] = [
-  { key: 'users', label: 'Players' },
-  { key: 'organizations', label: 'Organizations' },
-  { key: 'events', label: 'Events' },
-];
-export const MIN_CHARS = 3;
-/** The website's search page has the rest: ships, places, gear, contracts. */
-export const allResultsPath = (query: string) => `/search?q=${encodeURIComponent(query.trim())}`;
-/** "21 Dec, 12:57" in your own time; '' without a usable time. */
-export const eventTime = (x: unknown): string => {
-  const at = new Date(typeof x === 'string' ? x : NaN);
-  return Number.isNaN(at.getTime()) ? '' : at.toLocaleString('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
-};
-
-const str = (x: unknown) => (typeof x === 'string' ? x : '');
-const http = (x: unknown) => (/^https?:\/\//.test(str(x)) ? str(x) : '');
-
-export function mapResults(items: unknown): Found {
-  const out: Found = { events: [], users: [], organizations: [] };
-  for (const i of Array.isArray(items) ? items : []) {
-    const title = str(i?.label);
-    const id = String(i?.value ?? i?.id ?? '');
-    if (!title && !id) continue;
-    if (i.type === 'user' || i.type === 'player') {
-      const shown = str(i.displayName).trim();
-      const org = i.organizationName ? `${i.organizationName}${i.organizationSid ? ` [${i.organizationSid}]` : ''}` : '';
-      out.users.push({ title, note: [shown.toLowerCase() === title.toLowerCase() ? '' : shown, org].filter(Boolean).join(' · '), image: http(i.pfpUrl), path: `/user/${encodeURIComponent(title || id)}` });
-    }
-    else if (i.type === 'organization' && id) out.organizations.push({ title: title || id, note: `${Number(i.memberCount) || 0} members`, image: http(i.iconUrl), path: `/orgs/${encodeURIComponent(id)}` });
-    else if (i.type === 'event' && id) out.events.push({ title: title || 'Event', note: [eventTime(i.timestamp), i.participants ? `${str(i.participants.attacker) || '?'} and ${str(i.participants.victim) || '?'}` : ''].filter(Boolean).join(' · '), image: '', path: `/event/${encodeURIComponent(id)}` });
-  }
-  return out;
-}
+/**
+ * The search of the big window. shared/search/searchCore.ts asks, holds the answer and says which row is picked and
+ * what Enter does; this adds what only the results view has: the columns, and one kind in pages.
+ */
+import { computed, onBeforeUnmount, ref, shallowRef } from 'vue';
+import { createSearch, emptyState, PAGE_SIZE, type SearchKind, type SearchKindTotal, type SearchState } from '../../shared/search/searchCore';
+import { layout, step, walkOrder } from '../../shared/search/searchLayout';
 
 export function useSearch(openPath: (p: string) => void) {
   const query = ref('');
-  const open = ref(false);
-  const group = ref<Group | 'all'>('all');
-  const status = ref<'searching' | 'done' | 'failed'>('done');
-  const found = reactive<Found>({ events: [], users: [], organizations: [] });
-  const index = ref(-1);
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let seq = 0;
+  const shown = ref(false);
+  const state = shallowRef<SearchState>(emptyState());
+  /** What is asked for. */
+  const kind = ref<SearchKind | null>(null);
+  const page = ref(1);
+  /** What the answer on screen was asked for: until the next one is there, it keeps that layout. */
+  const view = shallowRef<{ kind: SearchKind | null; page: number }>({ kind: null, page: 1 });
+  const columns = ref(3);
+  /** The filter row keeps its numbers while one kind is shown, and after an error. */
+  const kinds = shallowRef<SearchKindTotal[]>([]);
+  /** The text those numbers are for. */
+  let kindsFor = '';
 
-  /** In the order they are drawn, for the arrow keys: "All results" first. */
-  const order = computed(() => [allResultsPath(query.value), ...GROUPS.filter((g) => group.value === 'all' || group.value === g.key).flatMap((g) => (group.value === 'all' ? found[g.key].slice(0, 5) : found[g.key])).map((r) => r.path)]);
-  const selected = computed(() => order.value[index.value] ?? '');
+  const box = createSearch({
+    fetch: async (q) => {
+      const only = kind.value ? { kind: kind.value, page: page.value } : undefined;
+      const reply = (await window.logMonitorApi.invoke('search-api:query', q, only)) as { success?: boolean; data?: unknown } | null;
+      if (!reply?.success) throw new Error('no answer');
+      return reply.data;
+    },
+    /** The order the arrow keys walk; the first of it is picked. Called for a new answer, so by what was asked. */
+    rows: (a) => (kind.value ? a?.results ?? [] : walkOrder(layout(a, columns.value))),
+    onChange: (s) => {
+      if (s.phase === 'ready' && s.answer !== state.value.answer) {
+        view.value = { kind: kind.value, page: page.value };
+        if (!kind.value) [kinds.value, kindsFor] = [s.answer!.kinds, s.q];
+      }
+      // No answer for another text: the filters of the one before do not stand over it.
+      if ((s.phase === 'error' || s.phase === 'offline') && s.q !== kindsFor) kinds.value = [];
+      state.value = s;
+    },
+    timeoutMs: 6000,
+    isOnline: () => navigator.onLine,
+  });
+  const open = computed(() => shown.value && state.value.phase !== 'idle');
+  const cols = computed(() => layout(view.value.kind ? null : state.value.answer, columns.value));
+  const order = computed(() => (view.value.kind ? state.value.answer?.results ?? [] : walkOrder(cols.value)));
 
-  const run = async () => {
-    const mine = ++seq;
-    const q = query.value.trim();
-    status.value = 'searching';
-    const r = (await window.logMonitorApi.invoke('search-api:query', q).catch(() => null)) as { success?: boolean; data?: unknown } | null;
-    if (mine !== seq) return;
-    Object.assign(found, mapResults(r?.success ? r.data : []));
-    status.value = r?.success ? 'done' : 'failed';
-    index.value = -1;
-  };
-  const close = () => {
-    clearTimeout(timer);
-    seq++;
-    open.value = false;
-    index.value = -1;
-  };
   const clear = () => {
     query.value = '';
-    close();
-    Object.assign(found, mapResults([]));
-  };
-  const input = () => {
-    clearTimeout(timer);
-    if (query.value.trim().length < MIN_CHARS) return close();
-    if (!open.value) Object.assign(found, mapResults([]));
-    open.value = true;
-    status.value = 'searching';
-    timer = setTimeout(run, 300);
+    shown.value = false;
+    kind.value = null;
+    page.value = 1;
+    view.value = { kind: null, page: 1 };
+    kinds.value = [];
+    box.clear();
   };
   const go = (path: string) => {
     clear();
     openPath(path);
+  };
+  const input = () => {
+    shown.value = true;
+    // Another text: the filter and its page belonged to the old one.
+    if (query.value.trim() !== state.value.q) {
+      kind.value = null;
+      page.value = 1;
+    }
+    box.type(query.value);
+  };
+  /** A filter, or a page of it. null = everything. */
+  const show = (k: SearchKind | null, p = 1) => {
+    kind.value = k;
+    page.value = p;
+    box.retry();
   };
   const key = (e: KeyboardEvent) => {
     if (e.key === 'Escape') return clear();
     if (!open.value) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
-      index.value = Math.max(-1, Math.min(order.value.length - 1, index.value + (e.key === 'ArrowDown' ? 1 : -1)));
-    } else if (e.key === 'Enter') go(selected.value || allResultsPath(query.value));
+      box.select(step(state.value.selected, e.key === 'ArrowDown' ? 1 : -1, order.value.length));
+    } else if (e.key === 'Enter') {
+      // null: nothing picked, the results stay as they are. undefined: typing went on.
+      void box.enter().then((row) => row && go(row.page));
+    }
   };
-  onBeforeUnmount(() => clearTimeout(timer));
-  return { query, open, group, status, found, selected, input, key, go, close, clear, run };
+  onBeforeUnmount(() => box.stop());
+  return { query, open, state, kind, view, kinds, cols, columns, order, pageSize: PAGE_SIZE, input, key, show, go, clear, retry: box.retry, select: box.select };
 }
+export type Search = ReturnType<typeof useSearch>;

@@ -153,6 +153,9 @@ const knownPlayer = (handle: string): boolean => {
 };
 const getWiki = () => (wiki ??= createWikiIndex({ base: siteUrl(), file: path.join(app.getPath('userData'), 'wiki-index.json'), knownPlayer, warn: (m) => logger.warn(MODULE_NAME, m) }));
 
+/** The kinds the search has to be asked for, from the website's index. */
+export const searchWith = (): string => getWiki().searchWith();
+
 /** The setting was changed: every window that draws the figure hears of it. */
 export function tellFigureColours(): void {
   const colours = getTelemetrySettings().figureColours;

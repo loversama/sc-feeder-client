@@ -3,6 +3,7 @@
  * The main window: one bar of sections over a content area. Telemetry is drawn right here and stays
  * mounted; the website sections live in a view the main process lays over the content area
  * (electron/modules/main-view.ts). What shows underneath it (skeleton, error) is this page's.
+ * The search results are a see-through view over all of it (electron/modules/search-drop.ts); the field is here.
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import '../window-bar.css';
@@ -11,8 +12,7 @@ import { isWebSection, LEADERBOARD_IN_MENUS } from '../../shared/main-view';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import TelemetryPage from '../telemetry/TelemetryPage.vue';
 import WebSkeleton from '../main-window/WebSkeleton.vue';
-import SearchResults from '../main-window/SearchResults.vue';
-import { useSearch } from '../main-window/useSearch';
+import MapSharePrompt from '../components/MapSharePrompt.vue';
 
 const api = window.voidlogMainView;
 const SECTIONS: { key: MainSection; label: string }[] = [
@@ -36,14 +36,29 @@ const player = shallowRef<TelemetryPerson | null>(null);
 watch([section, ready], () => ready.value && section.value === 'telemetry' && (telemetryUsed.value = true));
 
 const open = (s: MainSection) => {
-  search.clear();
+  clearSearch();
   if (s === 'telemetry') player.value = null;
   void api?.open(s);
 };
-const search = useSearch((path) => void api?.open(null, path));
-watch(search.open, (on) => api?.cover(on));
-// The tray or the feed opened something: show it, not the search.
-watch(() => view.value.opened, () => search.clear());
+/** The search field. Its dropdown is told what is typed; it asks, draws and opens (electron/modules/search-drop.ts). */
+const field = window.voidlogSearchField;
+const query = ref('');
+const say = () => field?.text(query.value);
+const clearSearch = () => {
+  query.value = '';
+  field?.close();
+};
+const searchKey = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    clearSearch();
+  } else if (query.value && ['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) {
+    e.preventDefault();
+    field?.key(e.key);
+  }
+};
+/** A click anywhere else in the window closes the dropdown. */
+const outside = (e: PointerEvent) => (e.target as Element).closest?.('.find') || field?.close();
 
 const PROBLEM = {
   offline: { title: 'You are offline', text: 'This section comes from VOIDLOG.GG. It opens by itself once your connection is back. Telemetry keeps working without it.' },
@@ -58,32 +73,39 @@ const busy = computed(() => isWebSection(section.value) && (web.value.busy || we
 const signedIn = ref(false);
 const auth = async () => (signedIn.value = !!(await window.logMonitorApi.authGetStatus?.().catch(() => null))?.isAuthenticated);
 
-/** A narrow window has no room for the long hint. */
-const narrow = window.matchMedia('(max-width: 679px)');
-const isNarrow = ref(narrow.matches);
-const onNarrow = () => (isNarrow.value = narrow.matches);
-narrow.addEventListener('change', onNarrow);
-onBeforeUnmount(() => narrow.removeEventListener('change', onNarrow));
+/** A narrow field has no room for the long hint: it is never cut. */
+const shortHint = ref(false);
 
 const bar = ref<HTMLElement | null>(null);
 const box = ref<HTMLInputElement | null>(null);
 const offs: Array<(() => void) | undefined> = [];
 let ro: ResizeObserver | undefined;
-const online = () => web.value.phase === 'error' && api?.retry();
+let fieldRo: ResizeObserver | undefined;
+const online = () => {
+  if (web.value.phase === 'error') api?.retry();
+};
+const find = () => {
+  box.value?.focus();
+  box.value?.select();
+  say();
+};
 const shortcut = (e: KeyboardEvent) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
-    box.value?.focus();
+    find();
   }
 };
 onMounted(async () => {
   offs.push(
     api?.onState((s) => (view.value = s)),
+    api?.onFind?.(() => find()),
     window.voidlogTelemetry?.onShow((p) => (player.value = p)),
     window.logMonitorApi.onAuthStatusChanged?.(() => void auth()) as (() => void) | undefined,
+    field?.onCleared(() => (query.value = '')),
   );
   window.addEventListener('online', online);
   window.addEventListener('keydown', shortcut);
+  window.addEventListener('pointerdown', outside);
   void auth();
   player.value = (await window.voidlogTelemetry?.takePending().catch(() => null)) ?? null;
   const height = () => bar.value?.offsetHeight ?? 56;
@@ -92,18 +114,26 @@ onMounted(async () => {
   ready.value = true;
   ro = new ResizeObserver(() => api?.header(height()));
   if (bar.value) ro.observe(bar.value);
+  if (box.value) {
+    fieldRo = new ResizeObserver(() => (shortHint.value = (box.value?.offsetWidth ?? 0) < 230));
+    fieldRo.observe(box.value);
+  }
 });
 onBeforeUnmount(() => {
   offs.forEach((f) => f?.());
   ro?.disconnect();
+  fieldRo?.disconnect();
   window.removeEventListener('online', online);
   window.removeEventListener('keydown', shortcut);
+  window.removeEventListener('pointerdown', outside);
 });
 </script>
 
 <template>
   <div class="mw">
-    <header ref="bar" class="mw-bar">
+    <!-- What is above the content area is measured: the website view starts below it. -->
+    <div ref="bar" class="mw-head">
+    <header class="mw-bar">
       <i class="window-drag" aria-hidden="true" />
       <div class="brand"><img src="/voidlog-icon-colour.png" alt="" /><span>VOIDLOG<i>.GG</i></span></div>
       <button v-if="view.back && isWebSection(section)" type="button" class="back" title="Back to Telemetry" aria-label="Back to Telemetry" @click="open('telemetry')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Telemetry</button>
@@ -112,17 +142,19 @@ onBeforeUnmount(() => {
       </nav>
       <div class="find">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5 16 16" /></svg>
-        <input ref="box" v-model="search.query.value" type="search" :placeholder="isNarrow ? 'Search' : 'Search players, organizations, events'" aria-label="Search" spellcheck="false" @input="search.input" @keydown="search.key" @focus="search.input" />
-        <button v-if="search.query.value" type="button" class="x" aria-label="Clear search" @click="search.clear"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+        <input ref="box" v-model="query" type="search" maxlength="60" :placeholder="shortHint ? 'Search' : 'Search wiki, players, orgs'" aria-label="Search" spellcheck="false" @input="say" @keydown="searchKey" @click="say" />
+        <button v-if="query" type="button" class="x" aria-label="Clear search" @click="clearSearch"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
       </div>
       <button v-if="signedIn" type="button" class="set" :class="{ on: section === 'profile-settings' }" title="Account settings" aria-label="Account settings" @click="open('profile-settings')">
         <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg>
       </button>
       <i class="load" :class="{ busy }" aria-hidden="true" />
     </header>
+    <MapSharePrompt />
+    </div>
 
     <div class="mw-body">
-      <div v-if="telemetryUsed" v-show="section === 'telemetry' && !search.open.value" class="fill"><TelemetryPage :active="section === 'telemetry' && !search.open.value" :open-player="player" /></div>
+      <div v-if="telemetryUsed" v-show="section === 'telemetry'" class="fill"><TelemetryPage :active="section === 'telemetry'" :open-player="player" /></div>
       <template v-if="ready && isWebSection(section)">
         <div v-if="problem" class="state" role="alert">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-3-2.1M12 20h.01" /></svg>
@@ -135,7 +167,6 @@ onBeforeUnmount(() => {
           <div v-if="web.phase === 'slow'" class="slow" role="status">VOIDLOG.GG is slow to answer. Still loading. <button type="button" @click="api?.retry()">Start again</button></div>
         </template>
       </template>
-      <SearchResults v-if="search.open.value" :found="search.found" :group="search.group.value" :selected="search.selected.value" :status="search.status.value" :query="search.query.value" @group="(g) => (search.group.value = g)" @open="search.go" @retry="search.run" />
     </div>
   </div>
 </template>
@@ -148,6 +179,7 @@ button:focus-visible { outline: 2px solid #a5a5ff; outline-offset: -2px; }
 svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* 142 px on the right belong to the window buttons (window-bar.css). Dragging works anywhere between the controls. */
+.mw-head { flex: none; }
 .mw-bar { position: relative; flex: none; display: flex; align-items: center; gap: 4px 18px; height: 56px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
 .nav, .find, .set, .back { -webkit-app-region: no-drag; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; color: #fff; }

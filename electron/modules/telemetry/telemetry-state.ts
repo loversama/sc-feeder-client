@@ -29,6 +29,7 @@
  *    throttle in telemetry-service.ts).
  */
 import { crewRoleText } from '../../../shared/telemetry/crew-role';
+import { weaponsLocked } from '../../../shared/telemetry/live-model';
 import type { MapFoot, MapShip } from '../../../shared/telemetry/map-frames';
 import type { ServiceReading } from './ship-service';
 
@@ -194,6 +195,8 @@ export type TelemetryStateOptions = {
   gameEventDedupeMs?: number;
   /** took_off / landed are reported once the new state held this long (default 1500 ms). */
   landedSettleMs?: number;
+  /** The player is in an armistice zone (the game says so on the local stream). */
+  armistice?: (now: number) => boolean;
 };
 
 export class TelemetryState {
@@ -203,6 +206,10 @@ export class TelemetryState {
   #clientId: () => string;
   #dedupeMs: number;
   #settleMs: number;
+  #armistice: (now: number) => boolean;
+  #zoneSeen = -Infinity;
+  /** The weapons light came on while the zone locked the weapons: its line is written if it is still on afterwards. */
+  #wpnOwed = false;
   #lastIdAt = new Map<string, number>();
   #idRepeat = 0;
   #lastGameEventAt = new Map<string, number>();
@@ -229,6 +236,7 @@ export class TelemetryState {
     this.#clientId = opts.clientId ?? (() => 'local');
     this.#dedupeMs = opts.gameEventDedupeMs ?? 1000;
     this.#settleMs = opts.landedSettleMs ?? 1500;
+    this.#armistice = opts.armistice ?? (() => false);
   }
 
   reset(): void {
@@ -242,6 +250,8 @@ export class TelemetryState {
     this.#landedReported = null;
     this.#landedPending = null;
     this.#lowArmed = {};
+    this.#zoneSeen = -Infinity;
+    this.#wpnOwed = false;
     this.frames = 0;
     this.firstFrameAt = 0;
     this.lastFrameAt = 0;
@@ -508,6 +518,8 @@ export class TelemetryState {
     const prev = this.#facts;
     this.#facts = cur;
     if (cur.health !== null) this.#lastHealth = cur.health;
+    const inZone = this.#armistice(now);
+    if (inZone) this.#zoneSeen = now;
     // Wallet: compare real readings only. A frame without the balance keeps the last one, so a change
     // across a gap is still counted once; a new character session starts over.
     const prevBalance = this.#lastBalance;
@@ -599,7 +611,17 @@ export class TelemetryState {
       }
       const powerChanged = POWER_KEYS.filter((k) => prev.power[k] !== cur.power[k]);
       if (powerChanged.length) push('power_changed', 'info', `Power: ${powerChanged.map((k) => `${k.replace(/_/g, ' ')} ${cur.power[k] ? 'on' : 'off'}`).join(', ')}`, { changed: Object.fromEntries(powerChanged.map((k) => [k, cur.power[k]])) });
-      if (newMajors.length) push('annunciator_warning', 'warn', `Warning light: ${newMajors.join(', ').toUpperCase()}`, { annunciators: newMajors });
+      // Weapons locked by an armistice zone are no fault: no line until the lock has ended with the light still on.
+      if (!cur.majorAnnunciators.includes('wpn')) this.#wpnOwed = false;
+      let lines = newMajors;
+      if (weaponsLocked(inZone, this.#zoneSeen, now)) {
+        if (lines.includes('wpn')) this.#wpnOwed = true;
+        lines = lines.filter((a) => a !== 'wpn');
+      } else if (this.#wpnOwed) {
+        this.#wpnOwed = false;
+        lines = [...lines, 'wpn'].sort();
+      }
+      if (lines.length) push('annunciator_warning', 'warn', `Warning light: ${lines.join(', ').toUpperCase()}`, { annunciators: lines });
     }
 
     // Weapons
@@ -628,6 +650,7 @@ export class TelemetryState {
     this.#shieldPowerSeen = !!(cur.power.shield_generators && cur.power.shield_emitters);
     delete this.#lowArmed.low_fuel;
     this.#lastDamageAt = 0;
+    this.#wpnOwed = false;
   }
 
   /** took_off / landed once the new state held for `landedSettleMs` (no flicker while hovering on the pad). */

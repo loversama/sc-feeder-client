@@ -17,22 +17,24 @@ const ICON = {
   emit: 'M12 12v9M12 11v.5M8.5 8a5 5 0 0 1 7 0M5.500 5a9 9 0 0 1 13 0',
   gravity: 'M12 3v14M6 12l6 6 6-6M4 21h16',
   bulb: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-3.500 10.900V15h7v-1.100A6 6 0 0 0 12 3z',
+  lock: 'M8 11V7.5a4 4 0 0 1 8 0V11M6 11h12v9H6z',
   door: 'M6.500 21V3h11v18M3.500 21h17M14 12h.5',
 };
 
-export type LampRow = { key: string; short: string; name: string; icon: string; level: Lamp['level'] | 'unknown'; word: string; blink: boolean };
+export type LampRow = { key: string; short: string; name: string; icon: string; level: Lamp['level']; word: string; /** hover text */ title: string; blink: boolean };
 const LAMP_ICON: Record<string, string> = {
   pwr: IC.bolt, wpn: IC.target, thr: ICON.thruster, shld: IC.shield, cool: ICON.snow, qdrv: ICON.atom,
   radr: IC.radar, prox: ICON.prox, hit: ICON.burst, misl: ICON.missile,
 };
-const WORD: Record<LampRow['level'], string> = { off: 'Off', nominal: 'OK', warn: 'Caution', bad: 'Warning', unknown: '—' };
+const WORD: Record<LampRow['level'], string> = { off: 'Off', nominal: 'OK', warn: 'Caution', bad: 'Warning', unknown: '—', locked: 'Locked' };
 
 /** Always ten, in the cockpit's order. */
 export function lampRows(ship: Pick<Ship, 'lamps' | 'hasLamps'> | null): LampRow[] {
   return ANNUNCIATORS.map((key) => {
     const lamp = ship?.hasLamps ? ship.lamps.find((l) => l.key === key) : undefined;
     const level = lamp?.level ?? 'unknown';
-    return { key, short: key.toUpperCase(), name: ANN_TITLE[key], icon: LAMP_ICON[key], level, word: WORD[level], blink: !!lamp?.blink };
+    const title = `${ANN_TITLE[key]}: ${level === 'locked' ? 'locked in the armistice zone' : WORD[level]}`;
+    return { key, short: key.toUpperCase(), name: ANN_TITLE[key], icon: level === 'locked' ? ICON.lock : LAMP_ICON[key], level, word: WORD[level], title, blink: !!lamp?.blink };
   });
 }
 
@@ -95,13 +97,13 @@ export function cabinRows(ship: Pick<Ship, 'chips' | 'power'> | null): CabinRow[
   ];
 }
 
-export type GunRow = { name: string; count: number; icon: string; text: string; state: 'ready' | 'powered' | 'off' };
-const GUN_WORD = { ready: 'Ready', powered: 'Powered', off: 'No power' } as const;
+export type GunRow = { name: string; count: number; icon: string; text: string; state: 'ready' | 'powered' | 'off' | 'locked' };
+const GUN_WORD = { ready: 'Ready', powered: 'Powered', off: 'No power', locked: 'Locked' } as const;
 /** One row per gun type and state, types in the order the game lists them: a powered and an unpowered gun stay told apart. */
 export function gunRows(ship: Pick<Ship, 'weapons'> | null): GunRow[] {
   const all = ship?.weapons ?? [];
   return [...new Set(all.map((g) => g.name))].flatMap((name) =>
-    (['ready', 'powered', 'off'] as const).flatMap((state): GunRow[] => {
+    (['ready', 'powered', 'off', 'locked'] as const).flatMap((state): GunRow[] => {
       const count = all.filter((g) => g.name === name && g.state === state).reduce((n, g) => n + g.count, 0);
       return count ? [{ name, count, icon: IC.target, text: GUN_WORD[state], state }] : [];
     }));

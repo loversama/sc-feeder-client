@@ -6,7 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolveOverlay, type OverlayLayout, type OverlayRoster } from '../../shared/overlay/overlay-resolve';
-import { healthTone, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } from '../../shared/overlay/overlay-format';
+import topviews from '../../shared/overlay/fleetyards-topviews.json';
+import { healthTone, noPicture, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } from '../../shared/overlay/overlay-format';
 import { shieldFaceColor } from '../../shared/telemetry/live-model';
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
 import { pickedSource, SOURCE_PICKED_KEY, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
@@ -34,9 +35,13 @@ for (const c of vectors.cases as Array<{ name: string; roster?: OverlayRoster; l
 }
 
 test('format helpers', () => {
-  assert.match(topViewUrl('RSI_Galaxy') ?? '', /^https:\/\/api\.fleetyards\.net\//);
+  assert.equal(topViewUrl('RSI_Galaxy'), 'https://voidlog.gg/images/ships/top/rsi_galaxy.webp');
+  assert.equal(topViewUrl('ANVL_HM6_Ballista'), topViewUrl('ANVL_Ballista'));
+  assert.equal(topViewUrl('ORIG_M60'), 'https://voidlog.gg/images/ships/top/orig_m60.webp');
   assert.equal(topViewUrl('RSI_Galaxy_Extra_Token'), topViewUrl('RSI_Galaxy'));
-  assert.equal(topViewUrl('NOPE_Unknown'), null);
+  // a ship the app does not know is asked for at our site; the outline stays if there is no picture
+  assert.equal(topViewUrl('NOPE_Unknown_123456789'), 'https://voidlog.gg/images/ships/top/nope_unknown.webp');
+  assert.equal(topViewUrl('Ship'), null);
   assert.equal(topViewUrl(''), null);
   assert.deepEqual(shipLabel('DRAK_Cutlass_Black'), { maker: 'DRAK', model: 'Cutlass Black' });
   assert.deepEqual(shipLabel('Ship'), { maker: '', model: 'Ship' });
@@ -763,4 +768,19 @@ test('feed: leaving shows no party at once, then subscribes again', async () => 
   assert.deepEqual((await left).ok, true);
   assert.deepEqual([feed.current.status, feed.current.party], ['no-party', null]);
   assert.deepEqual(link.sent[2]?.payload, { scope: 'party' });
+});
+
+test('every listed ship gives an address on our own site', () => {
+  const ships = (topviews as { ships: string[] }).ships;
+  assert.ok(ships.length >= 257 && ['orig_m60', 'rsi_skylark', 'anvl_lightning_f8'].every((k) => ships.includes(k)));
+  for (const k of [...ships, 'anvl_hm6_spartan', 'rsi_skylark']) assert.match(topViewUrl(k) ?? '', /^https:\/\/voidlog\.gg\/images\/ships\/top\/[a-z0-9_]+\.webp$/, k);
+});
+
+test('a ship that has no picture is asked for once; a listed one is asked again', () => {
+  const guess = topViewUrl('RSI_Not_Drawn')!;
+  noPicture(guess);
+  assert.equal(topViewUrl('RSI_Not_Drawn'), null);
+  const listed = topViewUrl('ORIG_M60')!;
+  noPicture(listed); // offline for a moment
+  assert.equal(topViewUrl('ORIG_M60'), listed);
 });

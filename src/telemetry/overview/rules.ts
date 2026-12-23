@@ -155,7 +155,11 @@ export function cardRows(needs: Need[], columns: number, viewHeight: number, vie
     if (at(mid).reduce((a, b) => a + b, 0) <= room) low = mid;
     else high = mid - 1;
   }
-  return at(low).map((height, i) => {
+  // short by under a pixel a row: the rows at their minimum give that pixel up, rather than showing a scrollbar
+  const short = at(low).reduce((a, b) => a + b, 0) - room;
+  const spare = short > 0 && short <= least.filter((m) => m === MIN_ROW).length ? 1 : 0;
+  return at(low).map((h, i) => {
+    const height = h === MIN_ROW ? h - spare : h;
     const reads = Math.max(0, ...rows[i].map((n) => n.reads));
     const fits = (l: number) => height - HEADER - FOOT - (reads * 30 + 4) - l * LINE >= PICTURE;
     // a high row lists everybody aboard, up to eight, if the picture still has its room
@@ -163,6 +167,6 @@ export function cardRows(needs: Need[], columns: number, viewHeight: number, vie
     const some = lines(rows[i], 4);
     const [count, tall] = fits(all) ? [all, true] : [some, fits(some)];
     const needed = HEADER + Math.ceil(((card - 28) * 9) / 16) + 20 + reads * 30 + 4 + count * LINE + 1 + FOOT;
-    return { height: tall && card ? Math.min(height, Math.max(MIN_ROW, needed)) : height, lines: count, reads, tall };
+    return { height: tall && card ? Math.min(height, Math.max(MIN_ROW - spare, needed)) : height, lines: count, reads, tall };
   });
 }

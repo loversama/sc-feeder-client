@@ -11,7 +11,7 @@ import { crewRoleText } from '../../shared/telemetry/crew-role';
 import { flatten } from '../../electron/modules/telemetry/telemetry-state';
 import { bubblePaths, bubbleShip, quadrantPaths, quadrantShip, QUADRANT_ORDER_VERIFIED } from './fixtures/shield-faces';
 import { topViewUrl } from '../../shared/overlay/overlay-format';
-import { pageScale, parseLayout, rowCount, rowHeight, rowRules, shrinkEmpty, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
+import { pageScale, parseLayout, roomFor, rowCount, rowHeight, rowRules, shrinkEmpty, SIZE_ORDER, SIZES, sizeClass } from '../../src/telemetry/layout/grid';
 import { autoView, builtInLayout, LEGEND, VIEW_IDS } from '../../src/telemetry/layout/views';
 import type { PersonFrame, TelemetryPageFrame } from '../../shared/telemetry/page-types';
 
@@ -184,6 +184,12 @@ test('parseLayout refuses shapes that are not rectangles and unknown letters', (
 test('rows fill the window, and stop shrinking where they would get unreadable', () => {
   assert.equal(rowHeight(10, 1000 + 9 * 8, 8, 25), 100);
   assert.equal(rowHeight(10, 100, 8, 25), 25);
+  // short by under a pixel a row: the rows go that much lower, not into a scrollbar
+  assert.equal(rowHeight(10, 241 + 9 * 8, 8, 25), 24.1);
+  assert.equal(rowHeight(10, 239 + 9 * 8, 8, 25), 25);
+  // never more room than the box has, whatever fraction it ends in
+  for (const h of [1041.5, 1042.02, 1042.49, 1042.5, 1042.99, 1043]) assert.ok(roomFor(h) <= h - 0.5 && roomFor(h) > h - 1.5, `${h}`);
+  assert.equal(roomFor(0), 0);
   assert.deepEqual([420, 700, 1280, 1920, 2560, 3440].map((w) => sizeClass(w)), ['narrow', 'small', 'medium', 'large', 'large', 'ultra']);
   assert.deepEqual([pageScale(1920, 1080), pageScale(2560, 1440), pageScale(3440, 1440), pageScale(2560, 1080), pageScale(3840, 2160)], [1, 1.2, 1.2, 1, 1.6]);
 });
@@ -264,8 +270,8 @@ test('shield colours step through the fixed warning colours', () => {
   assert.equal(shieldFaceColor(5), 'var(--tl-bad)');
 });
 test('ship picture found for ships FleetYards lists as reworked', () => {
-  assert.ok(topViewUrl('RSI_Constellation_Andromeda'));
-  assert.equal(topViewUrl('NOPE_Nothing'), null);
+  assert.match(topViewUrl('RSI_Constellation_Andromeda') ?? '', /_gs\.webp$/);
+  assert.match(topViewUrl('NOPE_Nothing') ?? '', /nope_nothing\.webp$/);
 });
 
 test('ground vehicles: no vehicle section, so the seat name tells which one', async () => {

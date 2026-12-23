@@ -2062,7 +2062,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
     <div class="controls-container full-width-search">
       <input
         v-model="searchQuery"
-        placeholder="Search events (Player, Ship, Location, Weapon...)"
+        placeholder="Search your feed"
         class="search-input"
         type="text"
       >

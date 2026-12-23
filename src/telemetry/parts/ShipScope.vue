@@ -19,7 +19,7 @@ import ShipHoloFilter from '../../components/ship-holo/ShipHoloFilter.vue';
 import { resolveShipOutline } from '../../../shared/telemetry/ship-outline';
 import { faceLabel, shieldFaceColor } from '../../../shared/telemetry/live-model';
 import type { ShieldState } from '../../../shared/telemetry/situation';
-import { topViewUrl } from '../../../shared/overlay/overlay-format';
+import { noPicture, topViewUrl } from '../../../shared/overlay/overlay-format';
 
 const FLEETYARDS_ATTRIBUTION = 'Ship image: Star Citizen © Cloud Imperium Games';
 
@@ -141,6 +141,7 @@ watch(
     if (!u) return;
     const img = new Image();
     img.onload = () => url.value === u && (loaded.value = u);
+    img.onerror = () => noPicture(u);
     img.src = u;
   },
   { immediate: true },
