@@ -8,7 +8,7 @@ import { computed } from 'vue';
 import { clockTime } from '../../../shared/telemetry/live-model';
 import type { Trip } from '../../../shared/telemetry/trip';
 import PlaceName from './PlaceName.vue';
-import { etaText, farText, lightText, tripText } from '../widgets/local-format';
+import { etaText, farText, jumpText, tripText } from '../widgets/local-format';
 
 const props = defineProps<{ trip: Trip; now: number; spool: number; calibration: number; big?: boolean }>();
 const text = computed(() => tripText(props.trip, props.spool, props.calibration));
@@ -30,7 +30,7 @@ const arrives = computed(() => (props.trip.eta !== null ? clockTime(props.now + 
     <div v-if="big && moving" class="nums">
       <div class="eta"><span class="tl-k">Arriving in</span><b class="tl-v">{{ etaText(trip.eta) }}</b></div>
       <div><span class="tl-k">Distance left</span><b class="tl-v">{{ far[0] }}<small>{{ far[1] }}</small></b></div>
-      <div><span class="tl-k">Speed</span><b class="tl-v">{{ lightText(trip.speed) }}</b></div>
+      <div v-if="jumpText(trip.speed)"><span class="tl-k">Speed</span><b class="tl-v">{{ jumpText(trip.speed) }}</b></div>
       <div class="opt"><span class="tl-k">At</span><b class="tl-v">{{ arrives || '—' }}</b></div>
     </div>
     <div v-else-if="big" class="say"><b class="tl-v">{{ text.title }}</b><span v-if="text.hint">{{ text.hint }}</span></div>

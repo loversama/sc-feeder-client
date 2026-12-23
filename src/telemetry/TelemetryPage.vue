@@ -3,6 +3,7 @@
  * The native Telemetry page: your ship and character straight from the local game stream.
  * Works with no internet and no login. Shown in the main window and, as `standalone`, in its own window.
  */
+import { flightWord } from './widgets/local-format';
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
 import './theme.css';
 import LinkedText from '../components/feed/LinkedText.vue';
@@ -110,7 +111,7 @@ const cells = computed(() => {
   const r = row.value;
   const out: { k: string; v: string; cls?: string }[] = [];
   if (ship.value && r.role) out.push({ k: 'Role', v: r.role });
-  if (ship.value?.flight) out.push({ k: 'Flight', v: t.trip.value?.stage === 'travelling' ? 'In quantum' : ship.value.flight.label });
+  if (ship.value?.flight) out.push({ k: 'Flight', v: flightWord(ship.value.flight.label, t.trip.value) });
   const l = t.local.value;
   if (l?.crime) out.push({ k: 'CrimeStat', v: String(l.crime), cls: l.crime >= 3 ? 'bad' : 'warn' });
   if (l?.where) out.push({ k: l.where.armistice ? 'Armistice zone' : 'Location', v: placeText(l.where).here });

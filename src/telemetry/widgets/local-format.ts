@@ -21,6 +21,10 @@ export const etaText = (s: number | null) => {
 
 /** Speed in a jump as a share of light speed. */
 export const lightText = (v: number | null) => (v === null || v <= 0 ? '—' : `${(v / 299_792_458).toFixed(2)} c`);
+/** The same, or '' while there is nothing to tell it by: a jump never shows a dash. */
+export const jumpText = (v: number | null | undefined) => (v && v > 0 ? lightText(v) : '');
+/** The page header's word for the flight: in a jump with its speed. */
+export const flightWord = (label: string, t: Pick<Trip, 'stage' | 'speed'> | null) => (t?.stage === 'travelling' ? ['In quantum', jumpText(t.speed)].filter(Boolean).join(' · ') : label);
 
 /** What a trip is doing in plain words: a title, a hint, the right end of the line, and it all in one sentence. */
 export function tripText(t: Trip, spool: number, calibration: number): { title: string; short: string; hint: string; to: string; spoken: string } {
