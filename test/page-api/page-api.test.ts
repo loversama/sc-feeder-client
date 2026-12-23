@@ -154,3 +154,10 @@ test('the live connection is asked for while a wall or the cams widget is on scr
   assert.deepEqual((world as any).renewed, [true]);
   assert.deepEqual(holds(), []);
 });
+
+test("an event's page is not opened without a connection, or for anything but its id", async () => {
+  world.connected = false;
+  assert.equal(await call('event-page:event', '11111111-2222-3333-4444-555555555555'), false);
+  world.connected = true;
+  assert.equal(await call('event-page:event', '../settings'), false);
+});
