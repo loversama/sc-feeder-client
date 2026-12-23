@@ -77,7 +77,7 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
   .pulse { --vm-font: 20px; flex-direction: row; align-items: center; gap: 10px; }
   .pulse :deep(.vm) { flex: none; }
   .fv { gap: 6px; }
-  .line { flex: 1; min-width: 60px; height: 28px; }
+  .line { flex: 1; min-width: 74px; height: 28px; }
   .under { grid-template-columns: minmax(0, 1fr) auto; }
 }
 /* the low form */
@@ -92,6 +92,6 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 /* too narrow for the trace beside the word: the icon alone says which number it is */
 @container w (max-width: 280px) { .pulse :deep(.w) { display: none; } }
 /* narrow: the temperature takes what its words need */
-@container w (max-width: 340px) { .under { grid-template-columns: minmax(0, 1fr) auto; } }
+@container w (max-width: 340px) { .under { grid-template-columns: minmax(0, 1fr) auto; } .low .under > div, .under > div { padding-inline: 8px; } .pulse { gap: 8px; } }
 @container w (max-width: 300px) { .rings :deep(.w) { letter-spacing: 0; } }
 </style>

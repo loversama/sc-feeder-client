@@ -156,7 +156,9 @@ h4 { margin: 12px 0 2px; }
 .f2 dl > div.arm, .f2 dl > div.arm.long { min-height: 40px; }
 .f2 .pic, .f2 .long .pic { max-width: 96px; height: 34px; }
 .f2 .hurt > div, .f2 .worn > div { min-height: 20px; }
-.f2 dd, .f3 dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f2 .worn dd, .f2 .hurt dd, .f3 dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a weapon's name stays whole, on two lines if it has to */
+.f2 .arms dd { line-height: 15px; }
 @container g (min-width: 460px) {
   .f2 .worn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
   .f2 .worn > div { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'k k' 'n w'; align-content: center; min-height: 34px; }
