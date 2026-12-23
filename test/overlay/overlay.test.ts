@@ -772,14 +772,14 @@ test('feed: leaving shows no party at once, then subscribes again', async () => 
 
 test('every listed ship gives an address on our own site', () => {
   const ships = (topviews as { ships: string[] }).ships;
-  assert.ok(ships.length >= 255 && ships.includes('orig_m60'));
+  assert.ok(ships.length >= 257 && ['orig_m60', 'rsi_skylark', 'anvl_lightning_f8'].every((k) => ships.includes(k)));
   for (const k of [...ships, 'anvl_hm6_spartan', 'rsi_skylark']) assert.match(topViewUrl(k) ?? '', /^https:\/\/voidlog\.gg\/images\/ships\/top\/[a-z0-9_]+\.webp$/, k);
 });
 
 test('a ship that has no picture is asked for once; a listed one is asked again', () => {
-  const guess = topViewUrl('RSI_Skylark')!;
+  const guess = topViewUrl('RSI_Not_Drawn')!;
   noPicture(guess);
-  assert.equal(topViewUrl('RSI_Skylark'), null);
+  assert.equal(topViewUrl('RSI_Not_Drawn'), null);
   const listed = topViewUrl('ORIG_M60')!;
   noPicture(listed); // offline for a moment
   assert.equal(topViewUrl('ORIG_M60'), listed);
