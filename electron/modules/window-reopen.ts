@@ -1,23 +1,16 @@
-/** Opens the windows that were open when the app last ended, each showing what it showed. */
+/** Opens the other windows that were open when the app last ended (the feed and the big window: app-windows.ts). */
 import * as logger from './logger';
 import { getInitializedEventStore } from './event-store-manager';
-import { openMainView } from './main-view';
-import { openTelemetry, openTelemetryPopout, savedPerson } from './telemetry/page-ipc';
+import { openTelemetryPopout } from './telemetry/page-ipc';
 import { createEventDetailsWindow, createSettingsWindow } from './window-manager';
 import { getCurrentUsername } from './log-parser';
 import { forgetOpen, shownIn, wasOpen } from './window-places';
 import { openMapWindow } from './map-window';
-import { isMainSection, safeSitePath } from '../../shared/main-view';
 
 const MODULE_NAME = 'WindowReopen';
 
 export function reopenWindows(): void {
   const open: Array<[Parameters<typeof wasOpen>[0], () => unknown]> = [
-    ['main', () => {
-      const s = shownIn('main');
-      if (s.section === 'telemetry') return openTelemetry(savedPerson('main'));
-      return openMainView(isMainSection(s.section) ? s.section : 'profile', { path: safeSitePath(s.path) ?? undefined });
-    }],
     ['telemetry', () => openTelemetryPopout()],
     // The Map pop-out, at the map address it showed (only /map addresses are kept).
     ['map', () => openMapWindow(shownIn('map').path ?? '/map')],

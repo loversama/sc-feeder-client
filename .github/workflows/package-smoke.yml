@@ -133,3 +133,47 @@ jobs:
           else
             npm run test:window-buttons
           fi
+
+  # The search dropdown of the big window in the real app, with the system's own mouse and keyboard, against
+  # stand-ins for the website and the search. The pictures are kept with the run.
+  search-dropdown:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+          cache-dependency-path: package-lock.json
+
+      - name: Install dependencies
+        run: npm ci --legacy-peer-deps
+
+      - name: Build
+        run: npx vite build
+
+      - name: Real input and screen pictures
+        if: matrix.os == 'ubuntu-latest'
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq --no-install-recommends xfwm4 libxtst6 xvfb dbus-x11 ffmpeg
+
+      - name: Search dropdown
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = "Linux" ]; then
+            xvfb-run -a -s "-screen 0 1920x1080x24" dbus-launch --exit-with-session sh -c 'xfwm4 --compositor=off --sm-client-disable >/dev/null 2>&1 & sleep 3; node scripts/search-drop-check.mjs search-drop-shots'
+          else
+            node scripts/search-drop-check.mjs search-drop-shots
+          fi
+
+      - name: Keep the pictures
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: search-dropdown-${{ matrix.os }}
+          path: search-drop-shots
+          retention-days: 7

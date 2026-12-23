@@ -19,7 +19,9 @@ const drawn = ref<boolean | null>(null);
 
 <style scoped>
 .fig { position: relative; min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: 4% 4% 3%; background: radial-gradient(ellipse 70% 52% at 50% 52%, color-mix(in srgb, var(--c) 24%, transparent), transparent); }
+/* small, on the wall: the grey shape lighter than in the opened view, and no glow behind it */
+.fig:has(> .shape) { background: none; } .fig > .shape { filter: brightness(1.7); }
 .fig > * { flex: 1; min-height: 0; width: 100%; }
 .dead > * { filter: grayscale(1) brightness(0.62) sepia(1) hue-rotate(-52deg) saturate(3.6); }
-.lost > * { filter: grayscale(1) brightness(0.62); }
+.lost > * { filter: grayscale(1) brightness(0.62); } .lost > .shape { filter: grayscale(1) brightness(1.2); }
 </style>

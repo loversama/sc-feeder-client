@@ -2,7 +2,7 @@
  * Several orgs on one wall ("All"): one feed and one cam feed per org, read as one. Somebody in two of them is there
  * once, their cam is asked for through the first org that has it, and no more than MAX_LIVE views run altogether.
  */
-import { camFeed, MAX_LIVE, type Cam } from './cams';
+import { camFeed, MAX_LIVE, type Cam, type Place } from './cams';
 import type { commandFeed, FeedStatus, FeedView } from './feed';
 import type { ShipKeys } from './board-ships';
 import type { Mate } from './tiles';
@@ -79,14 +79,18 @@ export function allCameras(cameras: Camera[]): Camera {
     setMost: (n) => cameras.forEach((c) => c.setMost(n)),
     setVisible: (v) => cameras.forEach((c) => c.setVisible(v)),
     read() {
-      const out = { cams: new Map<string, Cam>(), names: new Map<string, string>(), offered: false, live: new Set<string>() };
+      const out = { cams: new Map<string, Cam>(), place: new Map<string, Place>(), names: new Map<string, string>(), offered: false, live: new Set<string>() };
       const next = new Map<string, Camera>();
-      for (const c of cameras) {
-        const r = c.read();
+      const reads = cameras.map((c) => [c, c.read()] as const);
+      // Whose cam: the first that names them. One that only holds an empty box gives way.
+      for (const held of [false, true])
+        for (const [c, r] of reads)
+          for (const [id, name] of r.names) if (!next.has(id) && (held || r.place.get(id) !== 'held')) next.set(id, c), out.names.set(id, name);
+      for (const [c, r] of reads) {
         out.offered ||= r.offered;
-        for (const [id, name] of r.names) if (!next.has(id)) next.set(id, c), out.names.set(id, name);
         for (const id of r.live) out.live.add(id);
         for (const [id, cam] of r.cams) if (next.get(id) === c) out.cams.set(id, cam);
+        for (const [id, place] of r.place) if (next.get(id) === c) out.place.set(id, place);
       }
       const moved = [...next].some(([id, c]) => owner.get(id) !== c) || [...out.live].join() !== [...offering].join();
       owner = next;
