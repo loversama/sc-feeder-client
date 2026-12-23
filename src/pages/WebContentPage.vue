@@ -12,6 +12,7 @@ import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import TelemetryPage from '../telemetry/TelemetryPage.vue';
 import WebSkeleton from '../main-window/WebSkeleton.vue';
 import SearchResults from '../main-window/SearchResults.vue';
+import MapSharePrompt from '../components/MapSharePrompt.vue';
 import { useSearch } from '../main-window/useSearch';
 
 const api = window.voidlogMainView;
@@ -103,7 +104,9 @@ onBeforeUnmount(() => {
 
 <template>
   <div class="mw">
-    <header ref="bar" class="mw-bar">
+    <!-- What is above the content area is measured: the website view starts below it. -->
+    <div ref="bar" class="mw-head">
+    <header class="mw-bar">
       <i class="window-drag" aria-hidden="true" />
       <div class="brand"><img src="/voidlog-icon-colour.png" alt="" /><span>VOIDLOG<i>.GG</i></span></div>
       <button v-if="view.back && isWebSection(section)" type="button" class="back" title="Back to Telemetry" aria-label="Back to Telemetry" @click="open('telemetry')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>Telemetry</button>
@@ -120,6 +123,8 @@ onBeforeUnmount(() => {
       </button>
       <i class="load" :class="{ busy }" aria-hidden="true" />
     </header>
+    <MapSharePrompt />
+    </div>
 
     <div class="mw-body">
       <div v-if="telemetryUsed" v-show="section === 'telemetry' && !search.open.value" class="fill"><TelemetryPage :active="section === 'telemetry' && !search.open.value" :open-player="player" /></div>
@@ -148,6 +153,7 @@ button:focus-visible { outline: 2px solid #a5a5ff; outline-offset: -2px; }
 svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
 
 /* 142 px on the right belong to the window buttons (window-bar.css). Dragging works anywhere between the controls. */
+.mw-head { flex: none; }
 .mw-bar { position: relative; flex: none; display: flex; align-items: center; gap: 4px 18px; height: 56px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
 .nav, .find, .set, .back { -webkit-app-region: no-drag; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; color: #fff; }

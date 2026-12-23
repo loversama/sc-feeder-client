@@ -48,3 +48,6 @@ export function sharesLocationTelemetry(s: MapShareSettings | null | undefined):
   const tele = s.telemetry;
   return s.location.orgs.some((t) => tele.all || tele.orgs.includes(t)) || (s.location.party && (tele.all || tele.party));
 }
+
+/** Which window shows the offered question: the feed; the big window only while the feed isn't open. */
+export const mapSharePromptIn = (where: 'feed' | 'big', offered: boolean, feedOpen: boolean): boolean => offered && (where === 'feed' || !feedOpen);
