@@ -685,7 +685,7 @@ export const getFreshAccessToken = (waitMs?: number): Promise<string | null> => 
 export async function requestAndStoreGuestToken(): Promise<boolean> {
     const currentClientId = await getPersistedClientIdSecure();
     const currentHostname = os.hostname();
-    logger.info(MODULE_NAME, `Requesting guest token for clientId: ${currentClientId}, hostname: ${currentHostname}`);
+    logger.info(MODULE_NAME, 'Requesting guest token.');
 
     try {
         const response = await fetch(`${SERVER_API_URL}/api/auth/register-guest`, {
@@ -933,4 +933,4 @@ export async function initializeAuth(): Promise<boolean> {
     }
     broadcastAuthStatusChange(); // Ensure status is broadcast after initialization
     return connectionReady;
-}
+}

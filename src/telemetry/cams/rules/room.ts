@@ -162,6 +162,8 @@ export function fitGauges(gauges: Gauge[], width: number, ring: number, gap: num
   return { list: gauges.filter(isLow), ring: RING_MIN, gap: Math.min(gap, 4) };
 }
 
+/** A player whose connection is lost is said by how old what is shown is; NO SIGNAL is only ever the camera. */
+export const lastSeen = (age: string) => (age && age !== 'now' ? `Last seen ${age}` : 'Last seen');
 export const WORD: Record<State, string> = { ok: '', hurt: '', down: 'Down', dead: 'Dead', lost: 'No signal' };
 /** What a screen reader hears for a panel. */
 export const spoken = (p: Person) =>

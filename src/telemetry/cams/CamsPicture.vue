@@ -14,7 +14,7 @@ import { WORD, type State } from './rules/room';
  * `cams`: everybody's, by id. The panel around it does not have to know when a new picture comes. `name`: written on
  * the picture. `state`: how the person is; `lost` means an old picture says nothing any more.
  */
-const props = withDefaults(defineProps<{ cams: Map<string, Cam>; id: string; name?: string; state?: State; effect?: boolean; small?: boolean; /** The state is said beside the picture, so not on it. */ quiet?: boolean }>(), { name: '', state: 'ok', effect: false, small: false, quiet: false });
+const props = withDefaults(defineProps<{ cams: Map<string, Cam>; id: string; name?: string; state?: State; effect?: boolean; small?: boolean; /** The state is said beside the picture, so not on it. */ quiet?: boolean; /** Without a picture, a low strip with a camera sign: the ring or figure stands under it. */ strip?: boolean }>(), { name: '', state: 'ok', effect: false, small: false, quiet: false, strip: false });
 const canvas = ref<HTMLCanvasElement | null>(null);
 const cam = () => props.cams.get(props.id);
 const kind = computed(() => {
@@ -88,9 +88,9 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <span class="cam" :class="{ small }">
+  <span class="cam" :class="{ small, strip }">
     <canvas v-show="kind !== 'lost'" ref="canvas" aria-hidden="true" />
-    <span v-if="kind === 'lost'" :title="small ? 'No signal' : undefined" class="none" :class="{ 'cam-named': name && !small }" role="img" aria-label="No signal"><b>No signal</b></span>
+    <span v-if="kind === 'lost'" :title="small ? 'No signal' : undefined" class="none" :class="{ 'cam-named': name && !small }" role="img" aria-label="No signal"><svg v-if="strip" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h12v10H3zM15 11l6-3v8l-6-3M3 3l18 18" /></svg><b>No signal</b></span>
     <b v-if="name" class="name">{{ name }}</b>
     <span :title="small ? stamp : undefined" v-if="kind !== 'lost'" class="stamp" :class="kind"><i v-if="kind === 'live'" />{{ stamp }}</span>
     <span v-if="kind !== 'lost' && !small" class="time">{{ time }}</span>
@@ -107,6 +107,10 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .time { left: 8px; bottom: 8px; font: 600 0.9em/1.2 ui-monospace, Consolas, monospace; }
 .word { right: 8px; bottom: 8px; font-weight: 800; font-size: 1.15em; letter-spacing: 0.12em; text-transform: uppercase; background: var(--tl-bad); color: #240404; }
 .none { position: absolute; inset: 0; display: grid; place-content: center; background: #1b1b20; } .none b { font-size: clamp(11px, 5.4cqw, 24px); font-weight: 700; letter-spacing: 0.2em; margin-right: -0.2em; text-transform: uppercase; white-space: nowrap; color: #a1a1ae; } .small .none b { font-size: 10px; letter-spacing: 0.08em; margin-right: -0.08em; }
+/* the strip: as high as it is given, the words never cut; too narrow for both, the sign goes first */
+.cam.strip { container-type: inline-size; } .strip .none { display: flex; align-items: center; justify-content: center; gap: 7px; }
+.strip .none b { font-size: 11px; letter-spacing: 0.18em; margin: 0; padding: 0; white-space: nowrap; line-height: 1; } .strip .none svg { flex: none; width: 15px; height: 15px; fill: none; stroke: #a1a1ae; stroke-width: 1.8; }
+@container cam (max-width: 130px) { .strip .none svg { display: none; } .strip .none b { letter-spacing: 0.08em; } }
 /* too small for words: a dot says live, an empty grey field says no signal (the words are there on hover) */
 @container cam (max-width: 80px) { .none b, .small .none b, .stamp { font-size: 0; letter-spacing: 0; } .stamp { padding: 3px; gap: 0; } .stamp i { width: 6px; height: 6px; } .stamp.still { display: none; } .name, .word { display: none; } }
 @container cam (max-width: 250px) { .time { display: none; } .name { max-width: calc(100% - 16px); } .stamp { top: auto; bottom: 8px; } .word { bottom: calc(14px + 1.7em); } }

@@ -838,7 +838,11 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
     emit: (event: string, payload: unknown) => ipcRenderer.invoke('telemetry-page:wall-emit', String(event), payload),
     self: () => ipcRenderer.invoke('telemetry-page:wall-self'),
     onEvent: (cb: (event: string, data: unknown) => void) => {
-      const l = (_e: IpcRendererEvent, event: string, data: unknown) => cb(event, data);
+      // board updates come several to a message (wall-bundle.ts); the page gets them one by one, in order
+      const l = (_e: IpcRendererEvent, event: string, data: unknown) => {
+        if (event !== 'bundle') return cb(event, data);
+        for (const [ev, d] of data as Array<[string, unknown]>) cb(ev, d);
+      };
       ipcRenderer.on('telemetry-page:wall-event', l);
       return () => ipcRenderer.removeListener('telemetry-page:wall-event', l);
     },

@@ -11,7 +11,8 @@ import { autoUpdater } from 'electron-updater'; // Import autoUpdater specifical
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as AppLifecycle from './modules/app-lifecycle.ts'; // Added .ts
-import { getMainWindow } from './modules/window-manager.ts'; // Import getMainWindow - Added .ts
+import { bringAppWindows } from './modules/app-windows';
+import { getMainWindow, surfaceFeed } from './modules/window-manager.ts'; // Import getMainWindow - Added .ts
 import * as logger from './modules/logger'; // Import the logger utility
 import { setupTitlebar } from "custom-electron-titlebar/main"; // Import for custom title bar
 import { URL } from 'node:url'; // Import URL for parsing deep links
@@ -126,12 +127,8 @@ export function startApp(): void {
         logger.info(MODULE_NAME, 'No deep link found in command line arguments.');
       }
 
-      // Someone tried to run a second instance, we should focus our window.
-      const mainWindow = getMainWindow(); // Use the imported function
-      if (mainWindow) {
-        if (mainWindow.isMinimized()) mainWindow.restore();
-        mainWindow.focus();
-      }
+      // Someone tried to run a second instance: bring our windows forward.
+      bringAppWindows();
     });
 
     // Before any window: the app only ever shows its own pages and voidlog.gg
@@ -182,7 +179,9 @@ export function startApp(): void {
 
   autoUpdater.on('update-available', (info) => {
     logger.info(MODULE_NAME, `Update available: ${info.version}`);
+    // The offer to update is in the feed window: bring it up (quietly) when the player has it closed.
     const mainWindow = getMainWindow();
+    surfaceFeed();
     if (mainWindow && !mainWindow.isDestroyed()) {
       mainWindow.webContents.send('update-available', {
         version: info.version,
