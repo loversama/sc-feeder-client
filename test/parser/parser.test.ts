@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseLogContent, resetParserState, PARSER_PATTERNS, PARSER_PATTERN_META } from '../../electron/modules/log-parser.ts';
 import { emitted, clearEmitted, deaths } from './stubs/stubs';
 import { Sc50LogTracker, prettyPlace } from '../../electron/modules/sc50-log-events.ts';
+import { withoutPlaceholder } from '../../shared/placeholder.ts';
 import { healedAt, medicalBedIsTheirs, ownHealth, OwnHealth } from '../../electron/modules/medical-bed.ts';
 
 const fixtureDir = process.env.PARSER_FIXTURES ?? path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures'); // run.mjs sets it (the bundle lives in a different folder)
@@ -724,4 +725,67 @@ test('a new game session forgets the kit, also on the same game version', async 
   await feed(session(0), signIn, wear(1, 9000001));
   await feed(session(500), signIn, bodyItem(600, 9000001));
   assert.deepEqual(deaths, []);
+});
+
+// ---- The game's placeholder instead of a mission text, and contracts after a lost connection (made-up lines) ----
+const PH = '<= UNINITIALIZED =>';
+const MID = 'aaaaaaaa-1111-4222-8333-bbbbbbbbbbbb';
+const at = (s: string) => `2026-01-01T10:${s}.000Z`;
+const banner = (s: string, n: number, title: string, mid = MID) =>
+  `<${at(s)}> [Notice] <SHUDEvent_OnNotification> Added notification "${title}: " [${n}] to queue. New queue size: 1, MissionId: [${mid}], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]`;
+const disconnect = (s: string, rules = 'SC_Default') =>
+  `<${at(s)}> [Notice] <Channel Disconnected> cause=30028 reason="Remote Disconnect - player inactive" map="megamap" gamerules="${rules}" hostType="Replicant" [Team_Network]`;
+const quit = (s: string) => `<${at(s)}> [Notice] <SystemQuit> CSystem::Quit invoked with - cause=30016, reason=User closed the application [Team_Unknown][System]`;
+const newSession = (s: string) => `<${at(s)}> Command Line: Bin64\\StarCitizen.exe --system-trace-env-id='pub-sc-alpha-500-1234567'`;
+const lost = () => events().filter(e => e.eventDescription === 'Connection lost, contract no longer tracked');
+const texts = () => events().map(e => e.eventDescription);
+
+test('placeholder: no new, completed or withdrawn objective entry when the contract is unknown', async () => {
+  await parse([banner('00:00', 1, `New Objective: ${PH}`), banner('00:01', 2, `Objective Complete: ${PH}`), banner('00:02', 3, `Objective Withdrawn: ${PH}`), banner('00:03', 4, `Contract Accepted:  ${PH}`)].join('\n'));
+  assert.deepEqual(texts(), []);
+});
+
+test('placeholder: the contract name of the same MissionId stands in', async () => {
+  await parse([banner('00:00', 1, 'Contract Accepted:  Sample Run'), banner('00:01', 2, `New Objective: ${PH}`), banner('00:02', 3, `Objective Complete: ${PH}`), banner('00:03', 4, `Objective Withdrawn: ${PH}`), banner('00:04', 5, `Contract Complete:  ${PH}`)].join('\n'));
+  assert.deepEqual(texts(), ['Contract Accepted: Sample Run', 'New Objective: Sample Run', 'Objective Complete: Sample Run', 'Objective Withdrawn: Sample Run', 'Contract Complete: Sample Run (0m 4s)']);
+  assert.ok(!JSON.stringify(events().map(({ id, ...shown }) => shown)).includes('UNINITIALIZED')); // ids are never shown
+});
+
+test('placeholder: the end of a contract is kept even without a name', async () => {
+  await parse([banner('00:00', 1, `Contract Complete:  ${PH}`), banner('00:01', 2, `Contract Failed:  ${PH}`)].join('\n'));
+  assert.deepEqual(texts(), ['Contract Complete', 'Contract Failed']);
+});
+
+test('placeholder: saved entries are cleaned by the same rule', () => {
+  assert.equal(withoutPlaceholder({ eventType: 'objective_update', objectiveText: PH, eventDescription: `New Objective: ${PH}` }), null);
+  assert.equal(withoutPlaceholder({ eventType: 'mission_accepted', missionName: PH, eventDescription: `Contract Accepted: ${PH}` }), null);
+  assert.equal(withoutPlaceholder({ eventType: 'mission_complete', missionName: PH, eventDescription: `Contract Complete: ${PH}` })?.eventDescription, 'Contract Complete');
+  assert.equal(withoutPlaceholder({ eventType: 'objective_update', missionName: 'Sample Run', objectiveText: PH, eventDescription: `Objective Complete: ${PH}` })?.eventDescription, 'Objective Complete: Sample Run');
+});
+
+test('lost connection to the game world: one quiet line, only when a contract was running, never failed', async () => {
+  await parse([banner('00:00', 1, 'Contract Accepted:  Sample Run'), disconnect('05:00'), disconnect('05:00'), quit('05:03'), newSession('06:00')].join('\n'));
+  assert.equal(lost().length, 1);
+  assert.equal(lost()[0].eventType, 'session_event');
+  assert.ok(!texts().some(t => /fail|abandon/i.test(t)));
+});
+
+test('no line when nothing ran: after an end, at the menu change, or on a normal quit', async () => {
+  await parse([banner('00:00', 1, 'Contract Accepted:  Sample Run'), disconnect('00:30', 'SC_Frontend'), banner('01:00', 2, 'Contract Complete:  Sample Run'), disconnect('05:00')].join('\n'));
+  await parse(`<${at('06:00')}> <EndMission> Ending mission for player. MissionId[${MID}] Player[someone] PlayerId[1] CompletionType[Abandon] Reason[x]`);
+  await parse([banner('07:00', 3, 'Contract Accepted:  Other Run'), quit('08:00'), newSession('09:00')].join('\n'));
+  assert.equal(lost().length, 0);
+});
+
+test('a 5.0 <EndMission> ends a running contract', async () => {
+  await parse([banner('00:00', 1, 'Contract Accepted:  Sample Run'), `<${at('01:00')}> <EndMission> Ending mission for player. MissionId[${MID}] Player[someone] PlayerId[1] CompletionType[Complete] Reason[Mission Ended]`, disconnect('05:00')].join('\n'));
+  assert.equal(lost().length, 0);
+});
+
+test('a game crash shows at the next session; a contract the game reports again runs again', async () => {
+  await parse([banner('00:00', 1, 'Contract Accepted:  Sample Run'), newSession('05:00')].join('\n'));
+  assert.equal(lost().length, 1);
+  await parse([banner('06:00', 2, `New Objective: ${PH}`), disconnect('07:00')].join('\n'));
+  assert.equal(lost().length, 2);
+  assert.ok(texts().includes('New Objective: Sample Run'));
 });
