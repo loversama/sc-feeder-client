@@ -7,14 +7,14 @@ const path = require('node:path');
 
 const PAGE = path.join(__dirname, '.out', 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SCENES = ['sheet-scm', 'sheet-nav', 'sheet-jump', 'sheet-gear', 'wanted', 'wpnlit'];
+const SCENES = ['sheet-scm', 'sheet-nav', 'sheet-jump', 'sheet-gear', 'wanted', 'wpnlit', 'full', 'full12'];
 const SIZES = [[1078, 589], [1078, 645], [1280, 700], [1280, 760], [1280, 842], [1366, 768], [1440, 900], [1915, 500], [1915, 588], [1915, 680], [1915, 760], [1915, 860], [1915, 900], [1930, 1080]];
 
 /** What each panel shows whenever it is on the page: [panel, what, how many at least]. */
 const READINGS = [
   ['Ship systems', '.lamp b', 10],
   ['Warning lights', '.lamp b', 10],
-  ['Flight assists', 'li.tl-st span', 9],
+  ['Flight assists', 'li.tl-st span', 8],
   ['Location', '.facts > div', 3],
   ['Fuel', '[data-tank] .tl-v', 2],
   ['Weapons', '[data-cm] dd', 2],
@@ -54,6 +54,10 @@ const LOOK = `new Promise((done) => requestAnimationFrame(() => requestAnimation
     const shown = [...panel.querySelectorAll(what)].filter((e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden').length;
     if (shown < count) bad.push(name + ': ' + shown + ' of ' + count + ' ' + what);
   }
+  // every assist the ship reports is shown (the overflow check above keeps them inside the panel)
+  const rows = [...document.querySelectorAll('.tl-panel[aria-label="Flight assists"] li.tl-st')];
+  const hidden = rows.filter((e) => !e.getClientRects().length || e.getBoundingClientRect().bottom > e.closest('.body').getBoundingClientRect().bottom + 0.5).length;
+  if (hidden) bad.push('Flight assists: ' + hidden + ' of ' + rows.length + ' rows cut');
   done(bad);
 }, 60))))`;
 
