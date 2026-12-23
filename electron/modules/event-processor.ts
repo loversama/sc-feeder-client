@@ -116,7 +116,7 @@ function addOrUpdateEventLegacy(event: KillEvent): { isNew: boolean, wasPlayerIn
     const currentUsername = getCurrentUsername();
 
     // Recalculate player involvement
-    event.isPlayerInvolved = event.killers.includes(currentUsername || '') || event.victims.includes(currentUsername || '');
+    event.isPlayerInvolved = event.killers.includes(currentUsername || '') || event.victims.includes(currentUsername || '') || !!event.eventData?.aboard?.some((a: { name: string }) => a.name === currentUsername);
 
     let isNew = true;
     let wasPlayerInvolved = false;
