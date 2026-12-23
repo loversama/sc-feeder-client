@@ -29,7 +29,7 @@ import { initPartyOverlay, destroyPartyOverlay } from './overlay/party-overlay-w
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
 import { registerMapSharePrompt } from './map-share-prompt';
-import { reopenWindows } from './window-reopen';
+import { bringAppWindows, startAppWindows } from './app-windows';
 import { initBodycam, registerBodycamIpc, shutdownBodycam } from './bodycam-manager';
 import { initGameControl, shutdownGameControl } from './telemetry/game-control-manager';
 import {
@@ -497,11 +497,12 @@ async function onReady() {
   
   // Check if app should start minimized (launched at startup)
   const startMinimized = shouldStartMinimized();
-  const mainWindow = createMainWindow();
+  const mainWindow = createMainWindow(undefined, { hidden: true });
 
-  // The windows that were open last time. Started hidden with Windows: wait until the player opens the app.
-  if (!startMinimized) mainWindow?.once('show', () => reopenWindows());
-  else setTimeout(() => mainWindow?.once('show', () => reopenWindows()), 1500);
+  // Which of the two windows open, and the others that were open last time. Started with Windows: none
+  // until the player opens the app.
+  if (startMinimized) logger.info(MODULE_NAME, 'Starting in the tray due to startup launch');
+  startAppWindows(startMinimized);
 
   // In-game debug overlay (hidden unless enabled; follows StarCitizen.exe)
   try {
@@ -516,18 +517,6 @@ async function onReady() {
     logger.error(MODULE_NAME, 'Failed to initialise party overlay:', error);
   }
   
-  // If launched at startup, minimize the window after creation
-  if (startMinimized && mainWindow) {
-    logger.info(MODULE_NAME, 'Starting minimized due to startup launch');
-    // Wait a bit for window to be fully ready before minimizing
-    setTimeout(() => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.minimize();
-        mainWindow.hide(); // Also hide from taskbar on Windows
-      }
-    }, 1000);
-  }
-
   // 4. Continue with the rest of the app initialization.
   if (mainWindow) {
     await connectToLogServer(mainWindow, authAlreadyInitialized);
@@ -577,8 +566,7 @@ function onActivate() {
              getMainWindow()?.webContents.send('log-status', 'Log monitoring active.');
         });
     } else {
-        // If window exists, focus it
-        getMainWindow()?.focus();
+        bringAppWindows();
     }
 }
 

@@ -9,7 +9,8 @@ import { KillEvent } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
 import { attachTitlebarToWindow } from "custom-electron-titlebar/main"; // Import for custom title bar
 import { isSite, openInBrowser, pageMayHaveSignIn, signInAllowedFor } from './site-guard';
-import { keepMinimumSize, noteShowing, trackWindow } from './window-places';
+import { keepMinimumSize, noteShowing, trackWindow, noteOpen, hasSavedPlace, startSaved } from './window-places';
+import { firstPlaces, startWindows } from '../../shared/window-start';
 import { SETTINGS_MIN, settingsDefaultBounds } from '../../shared/settings-window';
 import { webContentsViewAuth } from './webcontents-view-auth'; // Import WebContentsView authentication
 import * as AuthManager from './auth-manager'; // Import AuthManager
@@ -707,9 +708,43 @@ export function getPreloadPath(filename: string): string {
 
 // --- Window Creation Functions ---
 
-export function createMainWindow(onFinishLoad?: () => void): BrowserWindow {
+let showFeedWindow: (() => void) | null = null;
+let feedReady = false;
+let feedWaiting: Array<() => void> = [];
+
+/** Show the feed window, as soon as it can be; `then` runs once it is on screen. `quietly`: without taking the focus. */
+export function showFeed(then?: () => void, quietly = false): void {
+    if (!mainWindow || mainWindow.isDestroyed()) createMainWindow(undefined, { hidden: true });
+    const run = () => {
+        const w = mainWindow;
+        if (!w || w.isDestroyed()) return;
+        if (quietly) {
+            w.showInactive(); // the app's doing, not the player's choice: nothing is noted
+        } else {
+            if (showFeedWindow) showFeedWindow(); // the first time: maximised or full screen as it was
+            else {
+                if (w.isMinimized()) w.restore();
+                w.show();
+            }
+            showFeedWindow = null;
+            noteOpen('feed', true);
+            w.focus();
+        }
+        then?.();
+    };
+    if (feedReady) run();
+    else feedWaiting.push(run);
+}
+
+/** Something the player should see is in the feed: bring it up without the focus, if the big window is in use. */
+export function surfaceFeed(): void {
+    if (mainWindow && !mainWindow.isDestroyed() && !mainWindow.isVisible() && getWebContentWindow()?.isVisible()) showFeed(undefined, true);
+}
+
+/** `hidden`: made and loaded, but not shown (started with Windows, or the player had it closed). */
+export function createMainWindow(onFinishLoad?: () => void, opts: { hidden?: boolean } = {}): BrowserWindow {
     if (mainWindow) {
-        mainWindow.focus();
+        if (!opts.hidden) showFeed();
         return mainWindow;
     }
 
@@ -750,7 +785,9 @@ export function createMainWindow(onFinishLoad?: () => void): BrowserWindow {
 
     // Create the window with calculated/saved options
     mainWindow = new BrowserWindow(windowOptions);
-    const showFeed = trackWindow(mainWindow, 'feed', { min: { width: 400, height: 600 }, oldBounds: store.get('windowBounds') });
+    showFeedWindow = trackWindow(mainWindow, 'feed', { min: { width: 400, height: 600 }, oldBounds: store.get('windowBounds') });
+    feedReady = false;
+    feedWaiting = [];
     attachTitlebarToWindow(mainWindow); // Attach the custom title bar
 
     mainWindow.setTitle('VOIDLOG.GG');
@@ -759,8 +796,10 @@ export function createMainWindow(onFinishLoad?: () => void): BrowserWindow {
     // Force DevTools open for main window in development
     setupDevToolsSecurity(mainWindow, 'main window');
 
-    mainWindow.on('ready-to-show', () => {
-        showFeed();
+
+    mainWindow.once('ready-to-show', () => {
+        feedReady = true;
+        for (const run of feedWaiting.splice(0)) run();
         if (mainWindow) {
             injectTitlebarCSS(mainWindow);
         }
@@ -898,6 +937,7 @@ export function createMainWindow(onFinishLoad?: () => void): BrowserWindow {
         if (!isQuitting) {
             logger.info(MODULE_NAME, "Main window close intercepted: Hiding window.");
             event.preventDefault(); // Prevent the window from actually closing
+            noteOpen('feed', false); // the player's choice, kept for the next start
             mainWindow?.hide();     // Hide the window instead
         } else {
             logger.info(MODULE_NAME, "Main window close allowed during quit sequence.");
@@ -1685,6 +1725,15 @@ export function createWebContentWindow(section?: 'telemetry' | 'profile' | 'lead
 
     webContentWindow = new BrowserWindow(webContentWindowOptions);
     const showMain = trackWindow(webContentWindow, 'main', { min: { width: 420, height: 600 }, oldBounds: store.get('webContentWindowBounds') });
+
+    // The first time: beside the feed, never over its window buttons nor under it with its own hidden.
+    const feed = mainWindow;
+    if (feed && !feed.isDestroyed() && !hasSavedPlace(webContentWindow) && (feed.isVisible() || startWindows(startSaved()).feed)) {
+        const at = feed.getBounds();
+        const places = firstPlaces(screen.getDisplayMatching(at).workArea, at, !hasSavedPlace(feed));
+        if (places.feed.x !== at.x) feed.setBounds(places.feed);
+        webContentWindow.setBounds(places.main);
+    }
 
     // Force DevTools open for web content window in development
     setupDevToolsSecurity(webContentWindow, 'web content window');

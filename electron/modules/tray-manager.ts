@@ -3,12 +3,13 @@ import path from 'node:path';
 import fsSync from 'node:fs';
 import { fileURLToPath } from 'node:url';
 // Import necessary window functions
-import { createMainWindow, createSettingsWindow, getMainWindow, getIconPath, createLoginWindow } from './window-manager';
+import { createSettingsWindow, getMainWindow, getIconPath, showFeed, createLoginWindow } from './window-manager';
 import { openMainView } from './main-view';
 import { resetWindowPlaces } from './window-places';
 import { openTelemetry } from './telemetry/page-ipc';
 import { LEADERBOARD_IN_MENUS, type MainSection } from '../../shared/main-view';
 import { setIsQuitting } from './app-lifecycle';
+import { bringAppWindows } from './app-windows';
 import { hasActiveAuthSession, getAuthStatus } from './auth-manager';
 import * as logger from './logger';
 
@@ -101,18 +102,7 @@ export function createTrayMenu() {
         tray.setToolTip(tooltipText());
         tray.setContextMenu(contextMenu);
 
-        tray.on('click', () => {
-            const win = getMainWindow();
-            if (win) {
-                if (win.isVisible() && !win.isMinimized()) {
-                     win.focus();
-                } else {
-                     win.show();
-                }
-            } else {
-                createMainWindow();
-            }
-        });
+        tray.on('click', () => bringAppWindows());
 
         logger.success(MODULE_NAME, "System tray icon created and configured successfully.");
     } else {
@@ -214,12 +204,7 @@ function buildTrayMenuTemplate() {
             label: 'Kill Feed',
             icon: createSVGIcon('kill-feed'),
             click: () => {
-                let win = getMainWindow();
-                if (!win) {
-                    win = createMainWindow();
-                }
-                win.show();
-                setTimeout(() => win?.webContents.send('change-page', 'kill-feed'), 100);
+                showFeed(() => setTimeout(() => getMainWindow()?.webContents.send('change-page', 'kill-feed'), 100));
             }
         },
         { type: 'separator' },
@@ -333,4 +318,4 @@ export function destroyTray() {
         logger.info(MODULE_NAME, "System tray icon destroyed.");
     }
     tray = null;
-}
+}
