@@ -3,6 +3,7 @@
  * The main window: one bar of sections over a content area. Telemetry is drawn right here and stays
  * mounted; the website sections live in a view the main process lays over the content area
  * (electron/modules/main-view.ts). What shows underneath it (skeleton, error) is this page's.
+ * The search results are a see-through view over all of it (electron/modules/search-drop.ts); the field is here.
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import '../window-bar.css';
@@ -11,8 +12,6 @@ import { isWebSection, LEADERBOARD_IN_MENUS } from '../../shared/main-view';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import TelemetryPage from '../telemetry/TelemetryPage.vue';
 import WebSkeleton from '../main-window/WebSkeleton.vue';
-import SearchResults from '../main-window/SearchResults.vue';
-import { useSearch } from '../main-window/useSearch';
 
 const api = window.voidlogMainView;
 const SECTIONS: { key: MainSection; label: string }[] = [
@@ -36,14 +35,29 @@ const player = shallowRef<TelemetryPerson | null>(null);
 watch([section, ready], () => ready.value && section.value === 'telemetry' && (telemetryUsed.value = true));
 
 const open = (s: MainSection) => {
-  search.clear();
+  clearSearch();
   if (s === 'telemetry') player.value = null;
   void api?.open(s);
 };
-const search = useSearch((path) => void api?.open(null, path));
-watch(search.open, (on) => api?.cover(on));
-// The tray or the feed opened something: show it, not the search.
-watch(() => view.value.opened, () => search.clear());
+/** The search field. Its dropdown is told what is typed; it asks, draws and opens (electron/modules/search-drop.ts). */
+const field = window.voidlogSearchField;
+const query = ref('');
+const say = () => field?.text(query.value);
+const clearSearch = () => {
+  query.value = '';
+  field?.close();
+};
+const searchKey = (e: KeyboardEvent) => {
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    clearSearch();
+  } else if (query.value && ['ArrowUp', 'ArrowDown', 'Enter'].includes(e.key)) {
+    e.preventDefault();
+    field?.key(e.key);
+  }
+};
+/** A click anywhere else in the window closes the dropdown. */
+const outside = (e: PointerEvent) => (e.target as Element).closest?.('.find') || field?.close();
 
 const PROBLEM = {
   offline: { title: 'You are offline', text: 'This section comes from VOIDLOG.GG. It opens by itself once your connection is back. Telemetry keeps working without it.' },
@@ -68,11 +82,11 @@ let ro: ResizeObserver | undefined;
 let fieldRo: ResizeObserver | undefined;
 const online = () => {
   if (web.value.phase === 'error') api?.retry();
-  if (search.state.value.phase === 'offline') search.retry();
 };
 const find = () => {
   box.value?.focus();
   box.value?.select();
+  say();
 };
 const shortcut = (e: KeyboardEvent) => {
   if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
@@ -86,9 +100,11 @@ onMounted(async () => {
     api?.onFind?.(() => find()),
     window.voidlogTelemetry?.onShow((p) => (player.value = p)),
     window.logMonitorApi.onAuthStatusChanged?.(() => void auth()) as (() => void) | undefined,
+    field?.onCleared(() => (query.value = '')),
   );
   window.addEventListener('online', online);
   window.addEventListener('keydown', shortcut);
+  window.addEventListener('pointerdown', outside);
   void auth();
   player.value = (await window.voidlogTelemetry?.takePending().catch(() => null)) ?? null;
   const height = () => bar.value?.offsetHeight ?? 56;
@@ -108,6 +124,7 @@ onBeforeUnmount(() => {
   fieldRo?.disconnect();
   window.removeEventListener('online', online);
   window.removeEventListener('keydown', shortcut);
+  window.removeEventListener('pointerdown', outside);
 });
 </script>
 
@@ -122,8 +139,8 @@ onBeforeUnmount(() => {
       </nav>
       <div class="find">
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14zM20.5 20.5 16 16" /></svg>
-        <input ref="box" v-model="search.query.value" type="search" maxlength="60" :placeholder="shortHint ? 'Search' : 'Search wiki, players, orgs'" aria-label="Search" spellcheck="false" @input="search.input" @keydown="search.key" @focus="search.input" />
-        <button v-if="search.query.value" type="button" class="x" aria-label="Clear search" @click="search.clear"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
+        <input ref="box" v-model="query" type="search" maxlength="60" :placeholder="shortHint ? 'Search' : 'Search wiki, players, orgs'" aria-label="Search" spellcheck="false" @input="say" @keydown="searchKey" @click="say" />
+        <button v-if="query" type="button" class="x" aria-label="Clear search" @click="clearSearch"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
       </div>
       <button v-if="signedIn" type="button" class="set" :class="{ on: section === 'profile-settings' }" title="Account settings" aria-label="Account settings" @click="open('profile-settings')">
         <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg>
@@ -132,7 +149,7 @@ onBeforeUnmount(() => {
     </header>
 
     <div class="mw-body">
-      <div v-if="telemetryUsed" v-show="section === 'telemetry' && !search.open.value" class="fill"><TelemetryPage :active="section === 'telemetry' && !search.open.value" :open-player="player" /></div>
+      <div v-if="telemetryUsed" v-show="section === 'telemetry'" class="fill"><TelemetryPage :active="section === 'telemetry'" :open-player="player" /></div>
       <template v-if="ready && isWebSection(section)">
         <div v-if="problem" class="state" role="alert">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-3-2.1M12 20h.01" /></svg>
@@ -145,7 +162,6 @@ onBeforeUnmount(() => {
           <div v-if="web.phase === 'slow'" class="slow" role="status">VOIDLOG.GG is slow to answer. Still loading. <button type="button" @click="api?.retry()">Start again</button></div>
         </template>
       </template>
-      <SearchResults v-if="search.open.value" :search="search" />
     </div>
   </div>
 </template>

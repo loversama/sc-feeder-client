@@ -54,6 +54,8 @@ test('a failure carries no text of the search; a newer search ends the older one
 test('no search text in any log', () => {
   const read = (p: string) => readFileSync(p, 'utf8');
   assert.doesNotMatch(read('electron/modules/search-request.ts'), /logger|console\./);
+  // The dropdown's module sees the text too: its one log line is about the page not loading.
+  assert.equal([...read('electron/modules/search-drop.ts').matchAll(/logger\.|console\./g)].length, 1);
   const handlers = read('electron/enhanced-ipc-handlers.ts');
   const handler = handlers.slice(handlers.indexOf("'search-api:query'"), handlers.indexOf('\n    });', handlers.indexOf("'search-api:query'")));
   assert.equal([...handler.matchAll(/logger\./g)].length, 1);

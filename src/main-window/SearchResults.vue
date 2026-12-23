@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** The results fill the window under the bar (plans/search-look-1223.md). Draws what useSearch holds. */
+/** The panel of the search dropdown (look of the results: plans/search-look-1223.md). Draws what useSearch holds. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { eventTimeText, missingText, nameParts, totalText, variantsText, viewOf, type SearchKind, type SearchResult, KIND_ONE, whenText } from '../../shared/search/searchCore';
 import { columnCount, hasMore, pageCount, TILE_KINDS } from '../../shared/search/searchLayout';
@@ -7,6 +7,8 @@ import SearchThumb from './SearchThumb.vue';
 import type { Search } from './useSearch';
 
 const props = defineProps<{ search: Search }>();
+/** How tall the panel would be with all of it shown: the view it lies in is sized by this. */
+const emit = defineEmits<{ height: [px: number] }>();
 const state = computed(() => props.search.state.value);
 const view = computed(() => viewOf(state.value));
 /** The filter that is asked for lights up at once; the rows keep the layout of the answer they came from. */
@@ -37,12 +39,20 @@ const side = (r: SearchResult) => (r.at ? whenText(r.at) : variantsText(r));
 const when = (r: SearchResult) => (r.at ? eventTimeText(r.at) : undefined);
 
 const root = ref<HTMLElement | null>(null);
+const inner = ref<HTMLElement | null>(null);
 let ro: ResizeObserver | undefined;
+let tall: ResizeObserver | undefined;
 onMounted(() => {
   ro = new ResizeObserver(([e]) => (props.search.columns.value = columnCount(e.contentRect.width)));
   if (root.value) ro.observe(root.value);
+  // The content, the room around it (5 px) and the frame (1 px).
+  tall = new ResizeObserver(() => inner.value && emit('height', inner.value.offsetHeight + 12));
+  if (inner.value) tall.observe(inner.value);
 });
-onBeforeUnmount(() => ro?.disconnect());
+onBeforeUnmount(() => {
+  ro?.disconnect();
+  tall?.disconnect();
+});
 const inView = (selector: string) => void nextTick(() => root.value?.querySelector(selector)?.scrollIntoView({ block: 'nearest', inline: 'nearest' }));
 watch(() => state.value.selected, () => inView('.sel'));
 watch(asked, () => inView('.chips .on'));
@@ -67,6 +77,7 @@ watch(asked, () => inView('.chips .on'));
     </svg>
     <div v-if="loading" class="line" />
     <div ref="root" class="body" aria-live="polite">
+      <div ref="inner" class="inner">
       <div v-if="kinds.length" class="chips" role="tablist" aria-label="Result type">
         <button type="button" role="tab" :aria-selected="!asked" :class="{ on: !asked }" @click="search.show(null)">All<span>{{ totalText(all) }}</span></button>
         <button v-for="k in kinds" :key="k.kind" type="button" role="tab" :aria-selected="asked === k.kind" :class="{ on: asked === k.kind }" @click="search.show(k.kind)">{{ k.label }}<span>{{ totalText(k) }}</span></button>
@@ -130,17 +141,20 @@ watch(asked, () => inView('.chips .on'));
           </nav>
         </template>
       </template>
+      </div>
     </div>
   </div>
 </template>
 
 <style scoped>
-.sr { --a: #8484fc; --hi: #a5a5ff; --l: rgba(255, 255, 255, 0.11); --ls: rgba(255, 255, 255, 0.06); position: absolute; inset: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 1.35;
+.sr { --a: #8484fc; --hi: #a5a5ff; --l: rgba(255, 255, 255, 0.11); --ls: rgba(255, 255, 255, 0.06); max-height: calc(100vh - 12px); display: flex; flex-direction: column; font-size: 13px; line-height: 1.35;
+  border: 1px solid rgba(132, 132, 252, 0.45); box-shadow: 0 4px 8px rgba(0, 0, 0, 0.6);
   background: radial-gradient(60vw 60vh at 85% 8%, rgba(99, 99, 247, 0.16), transparent 70%), linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px) 0 0 / 48px 48px, linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px) 0 0 / 48px 48px, #0b0b0e; }
 .defs { position: absolute; width: 0; height: 0; }
 .line { flex: none; height: 2px; margin-bottom: -2px; z-index: 1; background: linear-gradient(90deg, transparent 10%, var(--a) 30%, transparent 55%), rgba(132, 132, 252, 0.15); }
-.body { flex: 1; min-height: 0; overflow-y: auto; padding: 5px; display: flex; flex-direction: column; gap: 8px; }
-.body > * { flex: none; }
+.body { flex: 0 1 auto; min-height: 0; overflow-y: auto; padding: 5px; }
+.inner { display: flex; flex-direction: column; gap: 8px; }
+.inner > * { flex: none; }
 button { background: none; border: 0; padding: 0; cursor: pointer; color: inherit; font: inherit; text-align: left; }
 button:focus-visible { outline: 2px solid var(--hi); outline-offset: -2px; }
 mark { background: none; color: var(--hi); }
