@@ -20,6 +20,7 @@ import { feedItems } from '../../shared/feed-view';
 import { placeLabel } from '../../shared/place-label';
 import FeedRow from './feed/FeedRow.vue';
 import LinkedText from './feed/LinkedText.vue';
+import { newestFirst, olderPage, timeOf, trimLive } from '../../shared/feed-window';
 import WikiName from './feed/WikiName.vue';
 import { wikiPage } from '../composables/useWikiLinks';
 import { playerAsk } from '../../shared/wiki-names';
@@ -338,8 +339,22 @@ const openExternalSection = async (section: string, customTitle?: string, custom
 
 // --- Computed Properties ---
 
+// While the window cannot be seen (hidden, minimised, covered by the game) the events are still collected, but the
+// rows are not rebuilt: that happens once, when it is looked at again.
+const onScreen = ref(document.visibilityState !== 'hidden');
+let lastEvents: KillEvent[] = [];
+const isAtTop = () => (killFeedListRef.value?.scrollTop ?? 0) < 100;
+const seen = () => {
+  const top = isAtTop();
+  onScreen.value = document.visibilityState !== 'hidden';
+  if (onScreen.value && top) nextTick(() => { if (killFeedListRef.value) killFeedListRef.value.scrollTop = 0; });
+};
+document.addEventListener('visibilitychange', seen);
+onUnmounted(() => document.removeEventListener('visibilitychange', seen));
+
 // Show all events in the kill feed
 const currentEvents = computed(() => {
+  if (!onScreen.value) return lastEvents;
   let events: KillEvent[];
   
   // Determine which event source to use
@@ -367,16 +382,12 @@ const currentEvents = computed(() => {
     });
   }
   
-  return events;
+  return (lastEvents = events);
 });
 
 // For backward compatibility, keep the same computed name but now it just returns currentEvents
 // since searching is handled separately via the EventStore
-const sortedFilteredEvents = computed(() => {
-  return [...currentEvents.value].sort((a, b) => {
-    return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
-  });
-});
+const sortedFilteredEvents = computed(() => newestFirst(currentEvents.value));
 
 // What is on screen: activity rows, runs of small events folded together, kills and deaths
 const myHandle = ref<string>('');
@@ -1519,7 +1530,8 @@ const loadMoreEvents = async () => {
       // Calculate true offset in the overall event stream (window offset + current UI events)
       const trueOffset = currentWindowOffset.value + allEvents.value.length;
       console.log(`[KillFeed] Loading more regular events (UI: ${allEvents.value.length}, window offset: ${currentWindowOffset.value}, true offset: ${trueOffset})`);
-      const results = await window.logMonitorApi.loadMoreEvents(25, trueOffset);
+      const page = olderPage(currentWindowOffset.value, allEvents.value.length);
+      const results = await window.logMonitorApi.loadMoreEvents(page.limit, page.offset);
       
       console.log(`[KillFeed] Received ${results.events.length} events from API (hasMore: ${results.hasMore})`);
       
@@ -1924,14 +1936,18 @@ onMounted(async () => { // Make onMounted async
           setTimeout(() => recentlyUpdatedIds.value.delete(eventId), 1000);
         } else {
           // A re-read Game.log repeats old events: one further back than the rows on screen is not news.
-          const oldestShown = Math.min(...allEvents.value.map((ev) => Date.parse(ev.timestamp)));
-          if (data.isNew === false && allEvents.value.length > 0 && Date.parse(killEvent.timestamp) < oldestShown) return;
+          const at = timeOf(killEvent);
+          if (data.isNew === false && allEvents.value.length > 0 && allEvents.value.every((ev) => at < timeOf(ev))) return;
 
           // Eager resolve entities for the new event BEFORE adding to display
           await eagerResolveEventEntities([killEvent]);
           
           // (the same event may have arrived again while its names were being resolved)
-          allEvents.value = [killEvent, ...allEvents.value.filter((ev) => ev.id !== killEvent!.id)];
+          const list = [killEvent, ...allEvents.value.filter((ev) => ev.id !== killEvent!.id)];
+          const kept = trimLive(list, { atTop: isAtTop(), windowOffset: currentWindowOffset.value, searching: isUsingSearch.value, filtered: eventFilter.value !== 'all' || selectedCategories.value.length > 0 });
+          allEvents.value = kept;
+          // what was cut is saved on this PC and loads again on scrolling down
+          if (kept.length < list.length) hasMoreEvents.value = true;
           wasNewEvent = true;
 
           // Sound only for what just happened, not for history

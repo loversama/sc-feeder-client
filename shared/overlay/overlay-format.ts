@@ -27,30 +27,17 @@ export function shipLabel(className: string | null | undefined): { maker: string
   return { maker: parts[0].toUpperCase(), model: parts.slice(1).join(' ') };
 }
 
-const RAMP: [number, [number, number, number]][] = [
-  [0, [239, 68, 68]],
-  [15, [239, 68, 68]],
-  [32, [249, 115, 22]],
-  [60, [251, 191, 36]],
-  [65, [132, 132, 252]],
-  [100, [132, 132, 252]],
-];
-
-/** Shield face colour for a 0..100 level (same ramp as the website's ShipScope). */
+/**
+ * Shield face colour for a 0..100 level: the app's four steps (shieldFaceColor in the telemetry pages), written
+ * out because the overlay does not load their theme.
+ */
 export function shieldColor(level: number): string {
-  const l = Math.max(0, Math.min(100, level));
-  for (let i = 1; i < RAMP.length; i++) {
-    const [hi, c1] = RAMP[i];
-    if (l <= hi) {
-      const [lo, c0] = RAMP[i - 1];
-      const k = hi === lo ? 0 : (l - lo) / (hi - lo);
-      return `rgb(${c0.map((v, j) => Math.round(v + (c1[j] - v) * k)).join(',')})`;
-    }
-  }
-  return 'rgb(132,132,252)';
+  if (level >= 63) return '#8484fc';
+  if (level >= 45) return '#fbbf24';
+  return level >= 20 ? 'color-mix(in oklab, #fbbf24 45%, #f87171)' : '#f87171';
 }
 
-/** Health bar colour: same ramp as the shields (violet healthy, amber, orange, red critical). */
+/** Health bar colour: same steps as the shields (violet healthy, amber, orange, red critical). */
 export const healthColor = shieldColor;
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'dim';

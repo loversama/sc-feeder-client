@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { resolveOverlay, type OverlayLayout, type OverlayRoster } from '../../shared/overlay/overlay-resolve';
 import { healthTone, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } from '../../shared/overlay/overlay-format';
+import { shieldFaceColor } from '../../shared/telemetry/live-model';
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
 import { pickedSource, SOURCE_PICKED_KEY, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { partySnapshot, SNAPSHOT_MAX_LINES } from '../../shared/party-snapshot';
@@ -39,8 +40,9 @@ test('format helpers', () => {
   assert.equal(topViewUrl(''), null);
   assert.deepEqual(shipLabel('DRAK_Cutlass_Black'), { maker: 'DRAK', model: 'Cutlass Black' });
   assert.deepEqual(shipLabel('Ship'), { maker: '', model: 'Ship' });
-  assert.equal(shieldColor(100), 'rgb(132,132,252)');
-  assert.equal(shieldColor(0), 'rgb(239,68,68)');
+  // one shield scale: at every level the colour the telemetry pages use (their theme's values written out)
+  const theme: Record<string, string> = { 'var(--tl-acc)': '#8484fc', 'var(--tl-warn)': '#fbbf24', 'var(--tl-bad)': '#f87171' };
+  for (let level = 0; level <= 100; level += 0.5) assert.equal(shieldColor(level), shieldFaceColor(level).replace(/var\(--tl-[a-z]+\)/g, (v) => theme[v]), String(level));
   assert.equal(healthTone(null), 'dim');
   assert.equal(healthTone(20), 'bad');
   assert.equal(healthTone(40), 'warn');
