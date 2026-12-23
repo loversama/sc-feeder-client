@@ -13,6 +13,7 @@ import { getSettingsWindow, createSettingsWindow } from './window-manager';
 import { setBodycamTrayState } from './tray-manager';
 import { makeProcessChecker, checkGameWindowForPlatform, hwndFromSourceId, linuxWindowCheckBlocker } from './bodycam-window';
 import { CaptureGate } from './capture-gate';
+import { BodycamSync, takesAway, type SyncAck } from './bodycam-sync';
 import { LiveSharer, type LiveParams, type LiveStatus } from './bodycam-live';
 import { getAuthStatus, getPersistedClientId } from './auth-manager';
 import type { DetectStep } from './game-detect';
@@ -226,49 +227,81 @@ function isOnline(): boolean {
   return getAuthStatus().isAuthenticated && getServerLink().authenticated;
 }
 
+/** A connection that is replaced never calls back: give up after this long. */
+const ACK_GIVE_UP_MS = 15_000;
 function emitAck<T = any>(event: string, payload?: unknown): Promise<T | undefined> {
   return new Promise((resolve) => {
-    const sent = getServerLink().sendWithAck(event, payload ?? {}, (ack) => resolve(ack));
-    if (!sent) resolve(undefined);
+    const t = setTimeout(() => resolve(undefined), ACK_GIVE_UP_MS);
+    const done = (ack: T | undefined) => {
+      clearTimeout(t);
+      resolve(ack);
+    };
+    const sent = getServerLink().sendWithAck(event, payload ?? {}, (ack) => done(ack));
+    if (!sent) done(undefined);
   });
 }
 
 /** The player used "Stop sharing everything" on voidlog.gg: the server refuses this app's saved opt-in until they turn it on again. */
 let stoppedOnWebsite = false;
 
+/** The player's own click is being sent: valid this long, so that a reconnect hours later does not repeat it. */
+const EXPLICIT_MS = 60_000;
+let explicitUntil = 0;
+let sync: BodycamSync | null = null;
+
 /**
- * Tell the server which orgs may see the frames (or stop). The server stores it; this re-syncs after reconnects.
- * `explicit` = the player just turned sharing on here; only that may lift a stop made on the website.
+ * Tell the server which orgs may see the frames (or stop): the newest settings, whatever they are by now. The server
+ * stores it; bodycam-sync.ts repeats it until it is confirmed.
  */
-async function syncServer(explicit = false): Promise<void> {
-  if (!isOnline()) return;
+async function sendSettings(newest: () => boolean): Promise<SyncAck> {
   const s = getBodycamSettings();
-  if (s.enabled && audience(s)) {
-    const ack = await emitAck<{ ok?: boolean; live?: LiveParams | null; stoppedOnWebsite?: boolean; party?: boolean }>('bodycam_config', { orgs: s.orgs, allowLive: s.allowLive, party: s.party, partyLive: s.partyLive, ...(explicit ? { explicit: true } : {}) });
-    // A saved setting never turns the party on: when the server has it off, it is off here too.
-    if (ack?.ok && !explicit && s.party && ack.party === false) {
-      (store as any).delete('bodycamParty');
-      (store as any).delete('bodycamPartyLive');
-      applyRunState();
-      for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('bodycam:settings-changed');
-      return syncServer();
-    }
-    if (ack?.ok && ack.stoppedOnWebsite) {
-      // Stopped on the website: switch off here too, so nothing is captured or uploaded, and say why.
-      stoppedOnWebsite = true;
-      logger.info(MODULE_NAME, 'Body cam was stopped on voidlog.gg; switched off here until turned on again');
-      saveBodycamSettings({ enabled: false });
-      applyRunState();
-      return;
-    }
-    if (ack?.ok) stoppedOnWebsite = false;
-    // A viewer may already be watching (e.g. after a reconnect): the server includes the live params.
-    if (ack?.ok && ack.live) live?.start(ack.live);
-  } else {
+  if (!(s.enabled && audience(s))) {
     live?.stop('sharing off');
-    await emitAck('bodycam_stop');
+    return emitAck('bodycam_stop');
   }
+  const explicit = Date.now() < explicitUntil;
+  const ack = await emitAck<{ ok?: boolean; error?: string; retryInMs?: number; live?: LiveParams | null; stoppedOnWebsite?: boolean; party?: boolean }>('bodycam_config', { orgs: s.orgs, allowLive: s.allowLive, party: s.party, partyLive: s.partyLive, ...(explicit ? { explicit: true } : {}) });
+  if (!ack?.ok || !newest()) return ack;
+  explicitUntil = 0;
+  // A saved setting never turns the party on: when the server has it off, it is off here too.
+  if (!explicit && s.party && ack.party === false) {
+    (store as any).delete('bodycamParty');
+    (store as any).delete('bodycamPartyLive');
+    applyRunState();
+    settingsChanged();
+    void sync?.changed(false);
+  } else if (ack.stoppedOnWebsite) {
+    // Stopped on the website: switch off here too, so nothing is captured or uploaded, and say why.
+    stoppedOnWebsite = true;
+    logger.info(MODULE_NAME, 'Body cam was stopped on voidlog.gg; switched off here until turned on again');
+    saveBodycamSettings({ enabled: false });
+    applyRunState();
+  } else {
+    stoppedOnWebsite = false;
+    // A viewer may already be watching (e.g. after a reconnect): the server includes the live params.
+    if (ack.live) live?.start(ack.live);
+  }
+  return ack;
 }
+
+const toWindows = (channel: string, ...args: unknown[]) => {
+  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send(channel, ...args);
+};
+const settingsChanged = () => toWindows('bodycam:settings-changed');
+
+function serverSync(): BodycamSync {
+  return (sync ??= new BodycamSync({
+    isOnline,
+    send: sendSettings,
+    pending: { get: () => (store as any).get('bodycamOffPending') === true, set: (v) => (store as any).set('bodycamOffPending', v) },
+    onSlow: () => {
+      refreshBanner();
+      settingsChanged();
+    },
+  }));
+}
+/** Something is switched off and no confirmation has arrived: no picture leaves this PC. */
+const held = () => sync?.held === true;
 
 function applyRunState(): void {
   const s = getBodycamSettings();
@@ -279,7 +312,7 @@ function applyRunState(): void {
     refreshBanner();
   } else {
     sharer?.stop();
-    setBodycamTrayState(null);
+    refreshBanner();
   }
   if (!(s.enabled && liveAllowed(s))) live?.stop('live view off');
 }
@@ -287,7 +320,8 @@ function applyRunState(): void {
 /** Tray text: screenshots, or LIVE with the viewer count while a live stream is running. */
 function refreshBanner(): void {
   const s = getBodycamSettings();
-  if (!(s.enabled && audience(s))) return;
+  if (sync?.slow) return setBodycamTrayState({ text: 'Body cam: not switched off yet, trying again', onStop: () => void stopSharing(), live: false });
+  if (!(s.enabled && audience(s))) return setBodycamTrayState(null);
   if (gate.unavailable()) return setBodycamTrayState({ text: 'Body cam is on, but not available: nothing is shared', onStop: () => void stopSharing(), live: false });
   const text = liveStatus.state === 'live' || (live?.active && liveStatus.viewers > 0)
     ? `LIVE - being watched by ${liveStatus.viewers}`
@@ -298,12 +332,15 @@ function refreshBanner(): void {
 
 /** Switch sharing off (tray "Stop", notification action, settings). The server deletes the frame immediately. */
 export async function stopSharing(): Promise<void> {
-  const had = getBodycamSettings().party !== undefined;
-  saveBodycamSettings({ enabled: false, allowLive: false, ...(had ? { party: false, partyLive: false } : {}) });
+  const before = getBodycamSettings();
+  const had = before.party !== undefined;
+  const after = saveBodycamSettings({ enabled: false, allowLive: false, ...(had ? { party: false, partyLive: false } : {}) });
+  explicitUntil = 0;
   live?.stop('stopped');
+  const told = serverSync().changed(takesAway(before, after));
   applyRunState();
-  await syncServer();
-  for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('bodycam:settings-changed');
+  await told;
+  settingsChanged();
 }
 
 /** One-time notice when sharing resumes on its own at app launch. */
@@ -362,11 +399,12 @@ export function initBodycam(): void {
       const v = await isGameWindow(hwnd);
       return v === 'yes' ? true : v === 'no' ? false : 'unknown';
     },
-    resync: () => syncServer(),
+    resync: () => serverSync().sync(),
     isOnline,
     // Window sources only (never 'screen'), small thumbnails, through the gate.
     getWindowSources: (opts) => gate.sources(opts),
-    upload: (frame, capturedAt) => emitAck('submit_bodycam', { clientId: getPersistedClientId(), frame, capturedAt }),
+    // asked again here: something may have been switched off while the picture was taken
+    upload: async (frame, capturedAt) => (held() || !audience(getBodycamSettings()) || !getBodycamSettings().enabled ? undefined : emitAck('submit_bodycam', { clientId: getPersistedClientId(), frame, capturedAt })),
     onStatus: (st) => {
       const was = lastStatus.state;
       lastStatus = st;
@@ -388,7 +426,7 @@ export function initBodycam(): void {
     openCapture,
     grab: grabFrame,
     closeCapture,
-    send: (jpeg) => getServerLink().send('submit_bodycam_live', { frame: jpeg }),
+    send: (jpeg) => !held() && getServerLink().send('submit_bodycam_live', { frame: jpeg }),
     onStatus: (st) => {
       const before = liveStatus.viewers;
       liveStatus = st;
@@ -409,16 +447,18 @@ export function initBodycam(): void {
   watchGame('bodycam'); // shared detector (signals first, slow-tolerant process check)
   getServerLink().on('authenticated', () => {
     sharer?.resume(); // a reconnect clears a "server is not sharing" pause
-    void syncServer();
+    void serverSync().sync();
   });
+  serverSync();
   applyRunState();
   announceAutoResume();
-  void syncServer();
+  void serverSync().sync();
 }
 
 export async function shutdownBodycam(): Promise<void> {
   sharer?.stop();
   live?.stop('shutdown');
+  sync?.stop();
   setBodycamTrayState(null);
   unwatchGame('bodycam');
   // Deliberately keep the opt-in; the frame expires on the server within 120 s.
@@ -435,7 +475,7 @@ export function registerBodycamIpc(): void {
   ipcMain.handle('bodycam:get', async (e) => {
     assertSettingsSender(e);
     const server = isOnline() ? await emitAck('bodycam_get') : undefined;
-    return { settings: publicSettings(), stoppedOnWebsite, status: lastStatus, live: liveStatus, verifyProblem: lastStatus.detail === VERIFY_FAILED_MESSAGE, gameRunning: isGameRunning(), gameDetection: gameDetectionSummary(), online: isOnline(), server: server ?? null };
+    return { settings: publicSettings(), offNotConfirmed: sync?.slow === true, stoppedOnWebsite, status: lastStatus, live: liveStatus, verifyProblem: lastStatus.detail === VERIFY_FAILED_MESSAGE, gameRunning: isGameRunning(), gameDetection: gameDetectionSummary(), online: isOnline(), server: server ?? null };
   });
   ipcMain.handle('bodycam:diagnose', async (e) => {
     assertSettingsSender(e);
@@ -450,8 +490,11 @@ export function registerBodycamIpc(): void {
     // The server turns the party on only for the player's own click.
     const partyOn = next.enabled && ((patch?.party === true && !before.party) || (patch?.partyLive === true && !before.partyLive));
     if (turnedOn) gate.rearm();
+    if (turnedOn || partyOn) explicitUntil = Date.now() + EXPLICIT_MS;
+    // first the hold, then the run state: nothing is captured for the old audience in between
+    const told = serverSync().changed(takesAway(before, next));
     applyRunState();
-    await syncServer(turnedOn || partyOn);
-    return { settings: next, status: lastStatus };
+    await told;
+    return { settings: next, status: lastStatus, offPending: held() };
   });
 }

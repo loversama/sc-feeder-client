@@ -38,7 +38,7 @@ export const allowedPath = (path: unknown, bytes: boolean): path is string =>
 
 /** What the server may tell the wall. */
 export const WALL_EVENTS = [
-  'telemetryBoard', 'telemetryBoardUpdate', 'telemetryBoardShips',
+  'telemetryBoard', 'telemetryBoardUpdate', 'telemetryBoardShips', 'telemetryBoardContracts',
   'overlay_roster', 'overlay_party', 'overlay_party_available',
   'bodycamUpdated', 'bodycamCleared', 'bodycamLiveFrame', 'bodycamLiveEnded',
 ] as const;

@@ -43,7 +43,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
                 'leaderboard': '/leaderboard', 
                 'map': '/map',
                 'events': '/events',
-                'stats': '/stats'
+                'stats': '/stats',
+                'wiki': '/wiki',
+                'my-orgs': '/my-orgs'
             };
             
             const path = sectionPaths[section as keyof typeof sectionPaths] || '/';

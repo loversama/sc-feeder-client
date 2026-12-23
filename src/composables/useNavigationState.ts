@@ -2,7 +2,7 @@ import { ref, computed, watch } from 'vue';
 import type { IpcRendererEvent } from 'electron';
 import { navigationEventBus } from '../utils/navigation-event-bus';
 
-export type NavigationSection = 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings';
+export type NavigationSection = 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'missions' | 'my-orgs' | 'profile-settings';
 
 // Global state - OUTSIDE of the function to ensure singleton behavior
 const currentSection = ref<NavigationSection | null>(null);
@@ -27,6 +27,8 @@ export function useNavigationState() {
   const isMapActive = computed(() => currentSection.value === 'map');
   const isEventsActive = computed(() => currentSection.value === 'events');
   const isStatsActive = computed(() => currentSection.value === 'stats');
+  const isWikiActive = computed(() => currentSection.value === 'wiki');
+  const isOrgActive = computed(() => currentSection.value === 'my-orgs');
   const isProfileSettingsActive = computed(() => currentSection.value === 'profile-settings');
   
   // Navigate to a section
@@ -227,7 +229,7 @@ export function useNavigationState() {
           if (status.activeSection === '/') {
             currentSection.value = 'profile';
             console.log('[NavigationState] Set initial section to profile (from /)');
-          } else if (['telemetry', 'profile', 'leaderboard', 'map', 'events', 'stats', 'profile-settings'].includes(status.activeSection)) {
+          } else if (['telemetry', 'profile', 'leaderboard', 'map', 'events', 'stats', 'wiki', 'missions', 'my-orgs', 'profile-settings'].includes(status.activeSection)) {
             currentSection.value = status.activeSection as NavigationSection;
             console.log('[NavigationState] Set initial section to:', status.activeSection);
           }
@@ -250,7 +252,7 @@ export function useNavigationState() {
             // Map '/' to 'profile'
             if (status.activeSection === '/') {
               currentSection.value = 'profile';
-            } else if (['telemetry', 'profile', 'leaderboard', 'map', 'events', 'stats', 'profile-settings'].includes(status.activeSection)) {
+            } else if (['telemetry', 'profile', 'leaderboard', 'map', 'events', 'stats', 'wiki', 'missions', 'my-orgs', 'profile-settings'].includes(status.activeSection)) {
               currentSection.value = status.activeSection as NavigationSection;
             }
           }
@@ -285,6 +287,8 @@ export function useNavigationState() {
     isMapActive,
     isEventsActive,
     isStatsActive,
+    isWikiActive,
+    isOrgActive,
     isProfileSettingsActive,
     
     // Methods
@@ -321,4 +325,4 @@ if (typeof window !== 'undefined') {
     isEventsActive: computed(() => currentSection.value === 'events'),
     isStatsActive: computed(() => currentSection.value === 'stats')
   };
-}
+}
