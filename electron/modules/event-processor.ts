@@ -1,3 +1,5 @@
+import { isShipClass } from '../../shared/ship-ids';
+import { shipLabel, shipWords, type KillWordsData } from '../../shared/kill-words';
 import { KillEvent, ProfileData } from '../../shared/types';
 import { withoutPlaceholder } from '../../shared/placeholder.ts';
 import { store, getFeedMode, getLastLoggedInUser } from './config-manager'; // Import necessary config functions
@@ -118,7 +120,7 @@ function addOrUpdateEventLegacy(event: KillEvent): { isNew: boolean, wasPlayerIn
     const currentUsername = getCurrentUsername();
 
     // Recalculate player involvement
-    event.isPlayerInvolved = event.killers.includes(currentUsername || '') || event.victims.includes(currentUsername || '');
+    event.isPlayerInvolved = event.killers.includes(currentUsername || '') || event.victims.includes(currentUsername || '') || !!event.eventData?.aboard?.some((a) => a.name === currentUsername);
 
     let isNew = true;
     let wasPlayerInvolved = false;
@@ -191,7 +193,7 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
     const playersToFetch = [
         ...(partialEvent.killers || []),
         ...(partialEvent.victims || [])
-    ].filter(p => p && p !== 'Environment' && p !== 'Self-Destruct' && !p.includes('_') && p.toLowerCase() !== 'unknown'); // Basic filter
+    ].filter(p => p && p !== 'Environment' && p !== 'Self-Destruct' && !isShipClass(p) && !/_PU_|NPC_|_\d{6,}$/.test(p) && p.toLowerCase() !== 'unknown'); // Basic filter
 
     const attackers = (partialEvent.killers || []).filter(p => p && p !== 'Environment' && p !== 'Self-Destruct' && p.toLowerCase() !== 'unknown');
 
@@ -326,6 +328,8 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
             fullEvent.deathType,
             destructionLevel // Pass destruction level for context
         );
+        // Self-destructs, crashes and deaths aboard say what happened, from the game's own fields.
+        fullEvent.eventDescription = shipWords(currentUsername || '', fullEvent.killers, fullEvent.victims, shipLabel(fullEvent.vehicleType, fullEvent.vehicleModel), partialEvent.eventData as KillWordsData) ?? fullEvent.eventDescription;
     }
 
     // Discover and track event category if present

@@ -14,6 +14,7 @@ import { ownVehicle } from './telemetry/own-vehicle';
 import { medicalBedIsTheirs } from './medical-bed';
 import { nameOfItem } from './item-names';
 import { OwnKit } from './own-kit';
+import { bumpWords } from '../../shared/kill-words';
 import { placeLabel, shopLabel } from '../../shared/place-label';
 
 // Enhanced zone hierarchy imports
@@ -48,8 +49,7 @@ const pendingShopRequests: PendingShopRequest[] = [];
 // confirms it against the wallet).
 interface PendingCommodity { ms: number; ts: string; playerId: string; kind: 'sell' | 'buy'; shopName: string; amount: number; scu?: number; }
 const pendingCommodity: PendingCommodity[] = [];
-let lastFatalCollision: { ms: number; vehicle: string; zone: string } | null = null;
-let lastOwnLoss: { ms: number; event: Partial<KillEvent>; level: number; placed: boolean } | null = null; // waits for the pilot's death line, which names the zone
+let lastFatalCollision: { ms: number; vehicle: string; zone: string; parts: string[]; hitEntity?: string; piloted: boolean } | null = null;
 const seenObjectiveProgress = new Set<string>(); // "<objectiveId>|<raw text>" already emitted
 const missionCommsCache = new Map<string, { organization?: string; type?: string }>(); // missionId -> comms tags
 let stableGameMode: 'PU' | 'AC' | 'Unknown' = "Unknown"; // The mode we report and use for events
@@ -142,6 +142,9 @@ const attachmentReceivedRegex =
 // FatalCollision (detailed collision data)
 const fatalCollisionRegex =
   /<(?<timestamp>\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z)>\s+\[Notice\]\s+<FatalCollision>\s+Fatal Collision occured for vehicle (?<vehicle>\S+)\s+\[Part: (?<part>[^,]+), Pos: x: (?<pos_x>[-\d.]+), y: (?<pos_y>[-\d.]+), z: (?<pos_z>[-\d.]+), Zone: (?<zone>[^,]+), PlayerPilot: (?<player_pilot>\d+)\].*?after hitting entity: (?<hit_entity>[^\[]+)\[Zone: (?<hit_zone>[^\s]+).*?\].*?Hit Pos: x: (?<hit_x>[-\d.]+), y: (?<hit_y>[-\d.]+), z: (?<hit_z>[-\d.]+), Distance: (?<distance>[-\d.]+), Relative Vel: x: (?<vel_x>[-\d.]+), y: (?<vel_y>[-\d.]+), z: (?<vel_z>[-\d.]+)/;
+
+// Printed when the game takes a wreck away: who or what was still inside. Players have a 12-digit id starting with 2.
+const ownerRemovedRegex = /<CEntity::OnOwnerRemoved[^>]*> Moving zone hosted child id = (?<childId>\d+) name = (?<child>\S+) to unblock removal of parent id = (?<parentId>\d+) /;
 
 // New Vehicle Destroyed (context-sensitive "Killed by" field)
 const newVehicleDestroyedRegex =
@@ -246,7 +249,7 @@ const COMMODITY_ERROR_WINDOW_MS = 30_000;
 const fundsSentTitleRegex = /^You sent (?<to>.+?):?\s*$/;
 const fundsSentBodyRegex = /^(?:<[^>]+>)?\s*(?<amount>\d[\d,]*(?:\.\d+)?) aUEC\s*"?\s*$/;
 // Where a ship broke up. <Vehicle Destroyed> has no place, and the last zone we heard of can be a system away.
-const fatalCollisionZoneRegex = /<FatalCollision> Fatal Collision occured for vehicle (?<vehicle>\S+)\s+\[Part: [^,]+, Pos: [^\]]*?Zone: (?<zone>[^,\]]+)/;
+const fatalCollisionZoneRegex = /<FatalCollision> Fatal Collision occured for vehicle (?<vehicle>\S+)\s+\[Part: (?<part>[^,]+), Pos: [^\]]*?Zone: (?<zone>[^,\]]+)[^\]]*\](?:.*?after hitting entity: (?<hit>[^\[]+?)\s*\[)?/;
 const OWN_LOSS_DEATH_WINDOW_MS = 3000;
 // Mission comms tags: +Missions.Organization.<org>,Missions.MissionType.<type>,Missions.CommsNotifications.<step>
 const commsNotificationRegex = /<CommsNotifications> SendCommsNotification \+(?<tags>[^ ]+) - \[[^\]]+\] - Mission: \[(?<missionId>[^\]]+)\], Player: (?<player>[^\[]+)\[/;
@@ -593,43 +596,84 @@ function isLocalPlayerId(id: string): boolean {
 }
 
 /**
- * reason [SelfDestruct] names a real killer when someone else destroyed the ship (seen with security turrets:
- * killer 'AIModule_Unmanned_PU_SecurityNetwork_<n>'). Returns that killer, or undefined for a real self-destruct:
- * killer empty/'none'/'unknown', id 0, the ship itself, its owner, its driver, or the local player.
+ * reason [SelfDestruct] names a real killer when somebody else destroyed the ship (security turrets, players, you).
+ * Returns that killer, or undefined for a real self-destruct: killer empty/'none'/'unknown', id 0, the ship or its owner.
  */
 export function selfDestructKiller(g: Record<string, string>): string | undefined {
-    const { killer, killerId, vehicle, vehicleId, ownerId, driverId } = g;
+    const { killer, killerId, vehicle, vehicleId, ownerId } = g;
     if (!killer || /^(none|unknown)$/i.test(killer) || !killerId || killerId === '0') return undefined;
-    if (killer === vehicle || killerId === vehicleId || killerId === ownerId || killerId === driverId) return undefined;
-    if ((!!currentGeid && killerId === currentGeid) || (!!currentUsername && killer === currentUsername)) return undefined;
+    if (killer === vehicle || killerId === vehicleId || killerId === ownerId) return undefined;
+    // your own ship and your own name: you, whatever the id says
+    if (ownerId === currentGeid && !!currentUsername && killer === currentUsername) return undefined;
     return killer;
 }
 
 /**
+ * One story per destroyed ship, told by several lines of Game.log: the destruction, the crash before it, your own death
+ * ("ejected from zone <ship>") and, some seconds later, the people the game moves out of the wreck. They are linked by
+ * the ship's number, never by time alone.
+ */
+interface ShipStory {
+    g: Record<string, string>;
+    collision: { parts: string[]; hitEntity?: string } | null;
+    zone?: string;
+    ownerName?: string;
+    aboard: Map<string, boolean>; // name -> known to have died
+    base: { gameMode: NonNullable<KillEvent['gameMode']>; gameVersion: string; playerShip: string; location: ReturnType<typeof processLocationDataEnhanced> };
+    sent: boolean;
+}
+const shipStories = new Map<string, ShipStory>();
+const STORIES_KEPT = 50;
+let ownThrown: { vehicleId: string; ms: number; zone: string } | null = null;
+
+/**
  * <Vehicle Destroyed> (SC 4.10): killer/victim rules mirror the server contract.
- * Only reason=Combat credits a killer; Collision -> Environment; SelfDestruct -> Self-Destruct unless
- * another killer is named (selfDestructKiller), which makes it a kill by that killer.
- * Only events where the local player is the killer or the ship owner are emitted.
+ * Combat, or a SelfDestruct naming somebody else, credits the killer; Collision never credits anybody.
  */
 async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boolean): Promise<void> {
-    const { ts, vehicle, vehicleId, vehicleClass, ownerId, reason, levelFrom, levelTo, killer, killerId } = g;
+    const { ts, vehicle, vehicleId } = g;
+    const known = shipStories.get(vehicleId);
+    const collision = lastFatalCollision;
+    const own = collision && collision.vehicle === vehicle && Math.abs(Date.parse(ts) - collision.ms) < 5000 ? collision : null;
+    if (own) lastFatalCollision = null; // not a bump: the ship did not survive it
+    const story: ShipStory = {
+        g,
+        collision: own ? { parts: own.parts, ...(own.hitEntity ? { hitEntity: own.hitEntity } : {}) } : null,
+        zone: own && placeLabel(own.zone) ? own.zone : undefined,
+        ownerName: known?.ownerName,
+        aboard: known?.aboard ?? new Map(),
+        base: { gameMode: stableGameMode, gameVersion: currentGameVersion, playerShip: currentPlayerShip, location: processLocationDataEnhanced(undefined, undefined, 'vehicle_destroyed_4_10', ts) },
+        sent: false,
+    };
+    // your death line may come before the wreck's own line
+    if (currentUsername && ownThrown?.vehicleId === vehicleId && Math.abs(Date.parse(ts) - ownThrown.ms) < 5000) {
+        story.aboard.set(currentUsername, true);
+        if (!story.zone && placeLabel(ownThrown.zone)) story.zone = ownThrown.zone;
+    }
+    shipStories.delete(vehicleId);
+    shipStories.set(vehicleId, story);
+    if (shipStories.size > STORIES_KEPT) shipStories.delete(shipStories.keys().next().value as string);
+    await tellStory(story, silentMode);
+}
+
+/** Emit (or update) the story's event, if the local player is its killer, its owner or somebody aboard. */
+async function tellStory(story: ShipStory, silentMode: boolean): Promise<void> {
+    const { ts, vehicle, vehicleId, vehicleClass, ownerId, reason, levelFrom, levelTo, killer, killerId } = story.g;
     const isNpcTarget = ownerId === '0' || vehicleClass.includes('_PU_AI_');
-    const isOwnShip = !isNpcTarget && ((!!currentGeid && ownerId === currentGeid));
-    const killerIsMe = reason === 'Combat' && ((!!currentGeid && killerId === currentGeid) || (!!currentUsername && killer === currentUsername));
-    const isPlayerInvolved = isOwnShip || killerIsMe;
-    if (!isPlayerInvolved) {
+    const isOwnShip = !isNpcTarget && !!currentGeid && ownerId === currentGeid;
+    const namedKiller = reason === 'SelfDestruct' ? selfDestructKiller(story.g) : undefined;
+    const isMe = (!!currentGeid && killerId === currentGeid) || (!!currentUsername && killer === currentUsername);
+    const killerIsMe = (reason === 'Combat' || !!namedKiller) && isMe;
+    const meAboard = !!currentUsername && story.aboard.has(currentUsername);
+    if (!isOwnShip && !killerIsMe && !meAboard) {
         logger.debug(MODULE_NAME, `Skipping Vehicle Destroyed - local player not involved (${vehicleClass}, reason ${reason}).`);
         return;
     }
 
-    const namedKiller = selfDestructKiller(g);
     let killers: string[];
     let deathType: KillEvent['deathType'];
-    if (reason === 'Combat') {
-        killers = [killer && killer !== 'none' ? killer : 'Unknown'];
-        deathType = 'Combat';
-    } else if (reason === 'SelfDestruct' && namedKiller) {
-        killers = [namedKiller]; // the game logs some kills (e.g. security turrets) as SelfDestruct with the real killer named
+    if (reason === 'Combat' || namedKiller) {
+        killers = [namedKiller ?? (killer && killer !== 'none' ? killer : 'Unknown')];
         deathType = 'Combat';
     } else if (reason === 'SelfDestruct') {
         killers = ['Self-Destruct'];
@@ -638,17 +682,14 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
         killers = ['Environment']; // Collision (and unknown reasons) never credit a player
         deathType = reason === 'Collision' ? 'Collision' : 'Hard';
     }
-    const victims = isOwnShip ? [currentUsername || 'Unknown pilot'] : isNpcTarget ? [vehicleClass] : ['Unknown pilot'];
+    const victims = isOwnShip ? [currentUsername || 'Unknown pilot'] : isNpcTarget ? [vehicleClass] : [story.ownerName || 'Unknown pilot'];
     const collisionWith = reason === 'Collision' && killerId !== ownerId && killerId !== '0' && killer && killer !== 'none' ? killer : undefined;
-
     const resolution = resolveEntityName(vehicleClass);
-    const vehicleType = resolution.category === 'npc' ? 'NPC' : resolution.displayName;
-    const collision = lastFatalCollision;
-    const crashZone = collision && collision.vehicle === vehicle && Math.abs(Date.parse(ts) - collision.ms) < 5000 && placeLabel(collision.zone) ? collision.zone : undefined;
-    const locationData = processLocationDataEnhanced(undefined, undefined, 'vehicle_destroyed_4_10', ts);
+    const { location, coordinates } = story.base.location;
     const level = parseInt(levelTo) || 2;
+    const aboard = [...story.aboard].map(([name, died]) => ({ name, died }));
 
-    logger.info(MODULE_NAME, 'Vehicle Destroyed (4.10):', { ship: vehicleClass }, `reason ${reason}`, isOwnShip ? '(own ship lost)' : '(kill)');
+    logger.info(MODULE_NAME, 'Vehicle Destroyed (4.10):', { ship: vehicleClass }, `reason ${reason}`, isOwnShip ? '(own ship lost)' : killerIsMe ? '(kill)' : '(aboard)');
 
     const partialEvent: Partial<KillEvent> = {
         id: `vd410_${vehicleId}_${levelTo}`,
@@ -656,16 +697,16 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
         killers,
         victims,
         deathType,
-        vehicleType,
+        vehicleType: resolution.category === 'npc' ? 'NPC' : resolution.displayName,
         vehicleModel: vehicleClass,
         vehicleId: vehicle,
-        location: crashZone ?? locationData.location,
-        weapon: namedKiller && reason === 'SelfDestruct' ? 'Combat' : reason, // eventData.reason keeps the game's word
-        damageType: namedKiller && reason === 'SelfDestruct' ? 'Combat' : reason,
-        gameMode: stableGameMode,
-        gameVersion: currentGameVersion,
-        playerShip: currentPlayerShip,
-        coordinates: locationData.coordinates,
+        location: story.zone ?? location,
+        weapon: namedKiller ? 'Combat' : reason, // eventData.reason keeps the game's word
+        damageType: namedKiller ? 'Combat' : reason,
+        gameMode: story.base.gameMode,
+        gameVersion: story.base.gameVersion,
+        playerShip: story.base.playerShip,
+        coordinates,
         isPlayerInvolved: true,
         playerHandle: currentUsername || undefined,
         eventData: {
@@ -673,16 +714,33 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
             vehicleClass,
             vehicleId,
             reason,
+            // a SelfDestruct line that names neither the owner nor anybody else
+            ...(reason === 'SelfDestruct' && !namedKiller && killerId !== ownerId && !(isOwnShip && killer === currentUsername) ? { deathContext: { cause: 'vehicle_destroyed' } } : {}),
             destroyLevelFrom: parseInt(levelFrom),
             destroyLevelTo: parseInt(levelTo),
             isNpcTarget,
             ownerGeid: ownerId,
             killerGeid: killerId,
             ...(collisionWith ? { collisionWith } : {}),
+            ...(story.collision ? { collision: story.collision } : {}),
+            ...(aboard.length ? { aboard } : {}),
+            ...(isOwnShip && currentUsername && story.aboard.get(currentUsername) ? { pilotDied: true } : {}),
         },
     };
-    if (isOwnShip) lastOwnLoss = { ms: Date.parse(ts), event: partialEvent, level, placed: !!crashZone };
-    await processKillEvent(partialEvent, silentMode, level);
+    // an update of a story already told never rings again
+    const update = story.sent;
+    story.sent = true;
+    await processKillEvent(partialEvent, silentMode || update, level);
+}
+
+/** A crash the ship survived is a small line of its own, once no destruction followed it. */
+async function flushBump(nowMs: number, silentMode: boolean): Promise<void> {
+    const c = lastFatalCollision;
+    if (!c || !(nowMs - c.ms > 5000)) return;
+    lastFatalCollision = null;
+    if (!c.piloted) return;
+    await emitActivityEvent('ship_bump', `bump_${c.vehicle}_${c.ms}`, new Date(c.ms).toISOString(), bumpWords(c.vehicle, c.parts, c.hitEntity),
+        { eventData: { parts: c.parts, ...(c.hitEntity ? { hitEntity: c.hitEntity } : {}) } }, silentMode);
 }
 
 // Builds + emits a self-only activity event (no killers/victims) in the same shape as the other 4.8+ events.
@@ -885,9 +943,30 @@ export async function parseLogContent(content: string, silentMode = false) {
                 continue; // Session line processed
             }
 
+            if (lastFatalCollision && line.startsWith('<')) await flushBump(Date.parse(extractLineTimestamp(line)), silentMode);
+
             const collisionZoneMatch = line.match(fatalCollisionZoneRegex);
             if (collisionZoneMatch?.groups) {
-                lastFatalCollision = { ms: Date.parse(extractLineTimestamp(line)), vehicle: collisionZoneMatch.groups.vehicle, zone: collisionZoneMatch.groups.zone.trim() };
+                const { vehicle, zone, part, hit } = collisionZoneMatch.groups;
+                const piloted = /PlayerPilot: 1\]/.test(line);
+                const ms = Date.parse(extractLineTimestamp(line));
+                // Several lines of one crash are one crash: every part hit, and whatever of it was named.
+                const same = lastFatalCollision && lastFatalCollision.vehicle === vehicle && Math.abs(ms - lastFatalCollision.ms) < 5000 ? lastFatalCollision : null;
+                const named = hit && !/^unknown$/i.test(hit) ? hit : same?.hitEntity;
+                lastFatalCollision = { ms, vehicle, zone: zone.trim(), piloted, parts: [...new Set([...(same?.parts ?? []), part.trim()])], ...(named ? { hitEntity: named } : {}) };
+            }
+
+            // People the game moves out of a wreck were aboard it (that alone says nothing about their death).
+            const removed = shipStories.size ? line.match(ownerRemovedRegex) : null;
+            if (removed?.groups) {
+                const { childId, child, parentId } = removed.groups;
+                const story = shipStories.get(parentId);
+                if (story && /^2\d{11}$/.test(childId)) {
+                    if (childId === story.g.ownerId) story.ownerName = child;
+                    if (!story.aboard.has(child)) story.aboard.set(child, false);
+                    await tellStory(story, silentMode);
+                }
+                continue;
             }
 
             // --- Vehicle Destroyed (SC 4.10) ---
@@ -1093,11 +1172,15 @@ export async function parseLogContent(content: string, silentMode = false) {
                     deathTimestamp = newActorDeadMatch.groups.timestamp;
                     deathDetected = true;
                     sc50.locationLost(); // the next place is a respawn, not a journey
-                    const loss = lastOwnLoss;
-                    lastOwnLoss = null;
-                    const zone = newActorDeadMatch.groups.to_zone;
-                    if (loss && !loss.placed && Math.abs(Date.parse(deathTimestamp) - loss.ms) <= OWN_LOSS_DEATH_WINDOW_MS && placeLabel(zone)) {
-                        await processKillEvent({ ...loss.event, location: zone }, true, loss.level);
+                    // thrown out of a destroyed ship: the line names that ship by its number
+                    const story = shipStories.get(newActorDeadMatch.groups.from_zone_id);
+                    const thrownOut = /destroyed vehicle/i.test(newActorDeadMatch.groups.reason);
+                    if (thrownOut) ownThrown = { vehicleId: newActorDeadMatch.groups.from_zone_id, ms: Date.parse(deathTimestamp), zone: newActorDeadMatch.groups.to_zone };
+                    if (story && currentUsername && thrownOut) {
+                        story.aboard.set(currentUsername, true);
+                        const zone = newActorDeadMatch.groups.to_zone;
+                        if (!story.zone && placeLabel(zone)) story.zone = zone;
+                        await tellStory(story, silentMode);
                     }
 
                     logger.info(MODULE_NAME, 'NEW FORMAT ActorState Dead detected:', {
@@ -1959,7 +2042,8 @@ export function resetParserState() {
     pendingShopRequests.length = 0;
     pendingCommodity.length = 0;
     lastFatalCollision = null;
-    lastOwnLoss = null;
+    shipStories.clear();
+    ownThrown = null;
     ownKit.clear();
     seenObjectiveProgress.clear();
     sc50.reset();
