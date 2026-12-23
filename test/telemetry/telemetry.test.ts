@@ -126,7 +126,10 @@ test('TelemetryState: a frame without the wallet balance is not an empty wallet 
   assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: undefined }), 100)), [], 'balance missing: no -5000');
   assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: undefined }), 200)), []);
   // back with a reward paid during the gap: counted once, against the last real reading
-  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 7500 }), 300)), [2500]);
+  const after = s.applyFrame(actorFrame(100, { uec_balance: 7500 }), 300);
+  assert.deepEqual(deltas(after), [2500]);
+  // the reading before it: the last frame that had a balance, not the ones without
+  assert.equal(after.find((e) => e.type === 'balance_changed')!.data!.previousReadingAt, new Date(0).toISOString());
   assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 7000 }), 400)), [-500]);
   // a new character session (actor gone) starts over: the first reading is not a change
   s.applyFrame(vehicleFrame(), 5000);
