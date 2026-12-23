@@ -95,11 +95,11 @@ export function seenClock(now: () => number = Date.now) {
  * Nothing else of an org changes. The website sends the same.
  */
 export const PARTY_DECLINE = { location: { party: false }, contracts: { party: false }, status: { party: false }, telemetry: { party: false }, gear: { orgs: [] as string[], party: false } };
-export const PARTY_DECLINED_TEXT = 'Sharing with your party is off, and your orgs do not see your gear.';
+export const PARTY_DECLINED_TEXT = "Sharing with your party is off. Your orgs don't see your gear.";
 /** After a line that named no orgs: the answer speaks of none. */
 export const NOTHING_FOR_PARTY_TEXT = 'Nothing is shared with your party.';
 export const CAM_ONLY_TEXT = 'Only your body cam is still shared with your party.';
-export const CAM_ONLY_ORGS_TEXT = 'Only your body cam is still shared with your party, and your orgs do not see your gear.';
+export const CAM_ONLY_ORGS_TEXT = "Only your body cam is still shared with your party. Your orgs don't see your gear.";
 export const GEAR_DECLINE = { gear: { orgs: [] as string[], party: false } };
 export const GEAR_DECLINED_TEXT = 'Your party and orgs do not see your gear and injuries.';
 const DECLINES = {
