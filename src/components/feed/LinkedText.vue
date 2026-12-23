@@ -15,7 +15,7 @@ type Part = { text: string; ask?: WikiAsk; map?: string };
 const parts = computed(() => {
   const refs: Array<Part> = [
     ...(props.places ?? []).map((p) => ({ text: p.text, ask: { kind: 'place' as const, id: p.id }, map: p.id })),
-    ...(props.names ?? []).map((n) => ({ text: n.text, ask: { kind: n.kind, id: n.id }, ...(n.kind === 'place' ? { map: n.id } : {}) })),
+    ...(props.names ?? []).map((n) => ({ text: n.text, ask: { kind: n.kind, id: n.id, proven: n.proven }, ...(n.kind === 'place' ? { map: n.id } : {}) })),
   ];
   let rest: Part[] = [{ text: props.text }];
   for (const r of refs) {

@@ -84,8 +84,18 @@ export const rowCount = (items: LayoutItem[]) => items.reduce((m, i) => Math.max
  */
 export const rowRules = (panels: number, gap: number, minRow: number) => (panels === 1 ? { gap: 0, minRow: 0 } : { gap, minRow });
 
-/** Row height that makes `rows` rows fill `height`, never below `minRow`. */
+/**
+ * The height there is to fill, from the box's exact height. A little is held back: under the page's zoom every row
+ * and gap is snapped to the screen's grid, and a rounded-up height alone put a scrollbar on a page that fits.
+ */
+export const roomFor = (boxHeight: number) => Math.max(0, Math.floor(boxHeight - 0.5));
+
+/**
+ * Row height that makes `rows` rows fill `height`, never below `minRow`. A page that misses fitting by less than a
+ * pixel a row gets rows that much lower, rather than a scrollbar.
+ */
 export function rowHeight(rows: number, height: number, gap: number, minRow: number): number {
   if (!rows) return minRow;
-  return Math.max(minRow, (height - gap * (rows - 1)) / rows);
+  const fit = (height - gap * (rows - 1)) / rows;
+  return fit >= minRow - 1 ? fit : minRow;
 }

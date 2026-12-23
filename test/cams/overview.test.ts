@@ -98,6 +98,9 @@ test('a row of cards shares its lines; it grows with them, and never past 620', 
   assert.equal(cardRows([need(), need()], 2, 900, 708)[0].height, 31 + 182 + 20 + 94 + 1 + 46);
   // the rows share the height of the view
   assert.deepEqual(cardRows([need(), need()], 1, 900).map((r) => r.height), [446, 446]);
+  // short by a pixel: the lowest rows give it up instead of scrolling; short by more, they keep their size
+  assert.deepEqual(cardRows([need(), need()], 1, 687).map((r) => r.height), [339, 339]);
+  assert.deepEqual(cardRows([need(), need()], 1, 600).map((r) => r.height), [340, 340]);
 });
 
 test('a person\'s readings under a picture: two to a line, exactly three in one', () => {

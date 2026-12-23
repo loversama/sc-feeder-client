@@ -23,13 +23,18 @@ export type Ask = { kind: 'ship' | 'npc' | 'item' | 'place' | 'mission' | 'bluep
 /** AI ship instances carry the faction after the class: "DRAK_Cutter_PU_AI_CRIM_…" is a DRAK_Cutter. */
 const AI_SUFFIX = /_(?:pu_)?ai(?:_[a-z0-9]+)*$/;
 const INSTANCE = /_\d{6,}$/;
-type Kept = Lists & { at: number };
+/** A contract of the game's data. Only such an id is ever put into a question to the website: never a name. */
+const GAME_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+type Kept = Lists & { at: number; searchKinds: string[] };
 
 /**
  * The gear kinds, one row each: the index's list and the address its ids live under. A kind the site adds to its
  * index later (`items`, for /item/) is linked without a new app version.
  */
 const GEAR = [['weapons', '/weapon/'], ['armour', '/armour/'], ['items', '/item/']] as const;
+/** The kinds the search only returns when asked, and whose pages this app can open. */
+const ASKED_KINDS = ['item', 'material'];
+const askedKinds = (v: unknown): string[] => ASKED_KINDS.filter((k) => Array.isArray(v) && v.includes(k));
 /** The site sends ids either as a list (armour) or keyed in lower case (weapons): both become lower case -> as written. */
 const strings = (v: unknown): Record<string, string> =>
   Object.fromEntries(
@@ -47,7 +52,7 @@ export function createWikiIndex(d: { base: string; file: string; warn: (msg: str
   try {
     const read = JSON.parse(fs.readFileSync(d.file, 'utf8'));
     // a list kept by an older version has no ships yet: it is old at once
-    kept = { at: read.ships ? Number(read.at) || 0 : 0, ...lists(read) };
+    kept = { at: read.ships ? Number(read.at) || 0 : 0, ...lists(read), searchKinds: askedKinds(read.searchKinds) };
   } catch {
     // none yet
   }
@@ -108,7 +113,7 @@ export function createWikiIndex(d: { base: string; file: string; warn: (msg: str
       const got = lists(body);
       // an answer with neither list is not the index: keep what is here
       if (!Object.keys(got.armour).length && !Object.keys(got.weapons).length) throw new Error('empty index');
-      kept = { at: now(), ...got };
+      kept = { at: now(), ...got, searchKinds: askedKinds(body.searchKinds) };
       fs.mkdirSync(path.dirname(d.file), { recursive: true });
       fs.writeFileSync(d.file, JSON.stringify(kept));
     } catch (err) {
@@ -124,6 +129,12 @@ export function createWikiIndex(d: { base: string; file: string; warn: (msg: str
   const own = (o: Record<string, string> | undefined, k: string) => (o && k && Object.prototype.hasOwnProperty.call(o, k) ? o[k] : null);
 
   return {
+    /** The search's `with=`: from the list kept here, fetched in the background if it is due. The search never waits. */
+    searchWith(): string {
+      void ready();
+      return kept?.searchKinds.join(',') ?? '';
+    },
+
     /** The site path of each of these names that has a page, as the website links them: exact ids only. Keyed `kind:id`. */
     async pages(asks: readonly unknown[]): Promise<Record<string, string>> {
       const list = (asks.slice(0, 500) as Ask[]).filter((a) => !!a && typeof a.id === 'string');
@@ -153,7 +164,7 @@ export function createWikiIndex(d: { base: string; file: string; warn: (msg: str
           const sid = orgs?.tags.get(id.toLowerCase());
           if (sid) page = `/orgs/${encodeURIComponent(sid)}`;
         } else if (a.kind === 'mission') {
-          if (/^[\w-]{1,80}$/.test(id) && (await hasMission(id))) page = `/mission/${id}`;
+          if (GAME_ID.test(id) && (await hasMission(id))) page = `/mission/${id}`;
         } else if (a.kind === 'blueprint') {
           if (/^[\w.-]{1,120}$/.test(id)) page = `/blueprint/${id}`;
         } else if (a.kind === 'blueprintName') {

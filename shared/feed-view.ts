@@ -48,7 +48,7 @@ export function feedRow(e: KillEvent, me?: string | null): FeedRow | null {
   if (mine) return row;
   const by = e.metadata?.sharedVia ? `${owner} (${e.metadata.sharedVia})` : owner;
   // a VOIDLOG user's own handle: who shared it
-  return { ...row, by, detail: join(by, row.detail), names: [...(row.names ?? []), { text: owner, kind: 'player', id: owner }] };
+  return { ...row, by, detail: join(by, row.detail), names: [...(row.names ?? []), { text: owner, kind: 'player', id: owner, ...(e.metadata?.sharedVia ? { proven: true } : {}) }] };
 }
 
 /** Links the given texts where they name a place we know. */

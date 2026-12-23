@@ -10,7 +10,7 @@ import { getAuthStatus } from './auth-manager';
 import { getBodycamSettings } from './bodycam-manager';
 import { getServerLink } from './server-connection';
 import { answerPartyAll, getSharing, seePartyNotice, setSharing, type SharingResult } from './sharing';
-import { createSettingsWindow, getMainWindow, getSettingsWindow } from './window-manager';
+import { createSettingsWindow, getMainWindow, getSettingsWindow, surfaceFeed } from './window-manager';
 import { isGameParty, offerFor, declineSteps, untilSaved, PARTY_LINE_TEXT, type Offer, type PartyLine, type Sent } from '../../shared/party-default';
 
 const MODULE_NAME = 'PartyWatch';
@@ -31,6 +31,7 @@ function setParty(next: boolean): void {
 
 function offer(line: Offer | null): void {
   due = line;
+  if (line) surfaceFeed(); // it says what a party sees: not to sit unread in a closed window
   const w = getMainWindow();
   if (w && !w.isDestroyed()) w.webContents.send('party-notice', line);
 }
