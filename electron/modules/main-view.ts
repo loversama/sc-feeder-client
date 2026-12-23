@@ -279,10 +279,15 @@ function noteUrl(url: string): void {
  * The window has its own navigation bar: hide the site's, and the spacer under it. The spacer goes by its own
  * class; `.h-16` only right after the header, or any tall-enough first block of a page would be hidden too.
  */
+// The footer is for the browser, not the app. A scroller the site styles itself keeps its own bar.
 export const SITE_CSS = `
   .modern-navbar, .nav-spacer, .modern-navbar + .h-16 { display: none !important; }
   .sticky-header-container { top: -1px !important; }
+  .vl-foot, .copyright-notice-section { display: none !important; }
+  ::-webkit-scrollbar { width: 10px !important; height: 10px !important; }
   ::-webkit-scrollbar, ::-webkit-scrollbar-thumb, ::-webkit-scrollbar-track { border-radius: 0 !important; }
+  ::-webkit-scrollbar-track, ::-webkit-scrollbar-corner { background: transparent !important; }
+  ::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.22) !important; }
 `;
 
 function prepareSession(): void {
