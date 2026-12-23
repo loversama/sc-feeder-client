@@ -347,12 +347,26 @@ declare global {
     /** Local game control bridge (electron/preload.ts). */
     voidlogControl?: import('./types/game-control').VoidlogControlApi;
     /** Main window sections (electron/modules/main-view.ts). */
+    voidlogSearchField?: {
+      text(value: string): void;
+      key(key: string): void;
+      close(): void;
+      onCleared(cb: () => void): () => void;
+    };
+    voidlogSearchDrop?: {
+      ready(): void;
+      size(height: number): void;
+      pick(path: string): void;
+      refocus(): void;
+      onText(cb: (text: string) => void): () => void;
+      onKey(cb: (key: string) => void): () => void;
+    };
     voidlogMainView?: {
       ready(headerHeight: number): Promise<import('../shared/main-view').MainViewState | null>;
       header(height: number): void;
       open(section: import('../shared/main-view').MainSection | null, path?: string): Promise<boolean>;
-      cover(on: boolean): void;
       retry(): void;
+      onFind?(cb: () => void): () => void;
       onState(cb: (s: import('../shared/main-view').MainViewState) => void): () => void;
     };
     /** Native Telemetry page bridge (electron/preload.ts). */

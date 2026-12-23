@@ -79,6 +79,7 @@ export default defineConfig({
         telemetry: path.resolve(__dirname, 'telemetry.html'),
         'map-window': path.resolve(__dirname, 'map-window.html'),
         'wiki-window': path.resolve(__dirname, 'wiki-window.html'),
+        'search-drop': path.resolve(__dirname, 'search-drop.html'),
         login: path.resolve(__dirname, 'login.html'),
         overlay: path.resolve(__dirname, 'overlay.html'),
         partyOverlay: path.resolve(__dirname, 'party-overlay.html'),

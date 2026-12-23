@@ -1,0 +1,429 @@
+{
+ "suggest: /api/search/all?q=p4&limit=8&per=4": {
+  "v": 1,
+  "q": "p4",
+  "similar": false,
+  "kinds": [
+   {
+    "kind": "weapon",
+    "label": "Personal weapons",
+    "total": 1,
+    "more": false
+   },
+   {
+    "kind": "item",
+    "label": "Items",
+    "total": 1,
+    "more": false
+   },
+   {
+    "kind": "blueprint",
+    "label": "Blueprints",
+    "total": 2,
+    "more": false
+   }
+  ],
+  "results": [
+   {
+    "id": "weapon:behr_rifle_ballistic_01",
+    "kind": "weapon",
+    "group": "wiki",
+    "name": "P4-AR Rifle",
+    "fact": "Behring · Rifle",
+    "picture": {
+     "url": "https://api.voidlog.gg/api/example/p4.webp",
+     "fit": "contain"
+    },
+    "page": "/weapon/behr_rifle_ballistic_01",
+    "mark": [
+     [
+      0,
+      2
+     ]
+    ],
+    "variants": 9
+   },
+   {
+    "id": "item:behr_rifle_ballistic_01_mag",
+    "kind": "item",
+    "group": "wiki",
+    "name": "P4-AR Magazine (40 cap)",
+    "fact": "Behring · Magazine",
+    "picture": null,
+    "page": "/item/behr_rifle_ballistic_01_mag",
+    "mark": [
+     [
+      0,
+      2
+     ]
+    ]
+   },
+   {
+    "id": "blueprint:example-1",
+    "kind": "blueprint",
+    "group": "wiki",
+    "name": "P4-AR Rifle",
+    "fact": "Makes a personal weapon",
+    "picture": {
+     "url": "https://api.voidlog.gg/api/example/p4.webp",
+     "fit": "contain"
+    },
+    "page": "/blueprint/example-1",
+    "mark": [
+     [
+      0,
+      2
+     ]
+    ],
+    "variants": 5
+   },
+   {
+    "id": "blueprint:example-2",
+    "kind": "blueprint",
+    "group": "wiki",
+    "name": "P4-AR Magazine (40 cap)",
+    "fact": "Makes a magazine",
+    "picture": null,
+    "page": "/blueprint/example-2",
+    "mark": [
+     [
+      0,
+      2
+     ]
+    ]
+   }
+  ],
+  "missing": []
+ },
+ "typo: /api/search/all?q=gladuis": {
+  "v": 1,
+  "q": "gladuis",
+  "similar": true,
+  "kinds": [
+   {
+    "kind": "ship",
+    "label": "Ships",
+    "total": 3,
+    "more": false
+   }
+  ],
+  "results": [
+   {
+    "id": "ship:AEGS_Gladius",
+    "kind": "ship",
+    "group": "wiki",
+    "name": "Gladius",
+    "fact": "Aegis · Fighter · Small",
+    "picture": {
+     "url": "https://api.voidlog.gg/api/example/gladius.webp",
+     "fit": "contain"
+    },
+    "page": "/ship/AEGS_Gladius",
+    "mark": []
+   },
+   {
+    "id": "ship:AEGS_Gladius_PIR",
+    "kind": "ship",
+    "group": "wiki",
+    "name": "Gladius Pirate",
+    "fact": "Aegis · Fighter · Small",
+    "picture": null,
+    "page": "/ship/AEGS_Gladius_PIR",
+    "mark": []
+   },
+   {
+    "id": "ship:AEGS_Gladius_Valiant",
+    "kind": "ship",
+    "group": "wiki",
+    "name": "Gladius Valiant",
+    "fact": "Aegis · Fighter · Small",
+    "picture": null,
+    "page": "/ship/AEGS_Gladius_Valiant",
+    "mark": []
+   }
+  ],
+  "missing": []
+ },
+ "everything, made-up people: /api/search/all?q=hurston": {
+  "v": 1,
+  "q": "hurston",
+  "similar": false,
+  "kinds": [
+   {
+    "kind": "location",
+    "label": "Locations",
+    "total": 12,
+    "more": false
+   },
+   {
+    "kind": "npc",
+    "label": "NPCs",
+    "total": 1,
+    "more": false
+   },
+   {
+    "kind": "armour",
+    "label": "Armour",
+    "total": 14,
+    "more": false
+   },
+   {
+    "kind": "item",
+    "label": "Items",
+    "total": 1,
+    "more": false
+   },
+   {
+    "kind": "player",
+    "label": "Players",
+    "total": 1,
+    "more": false
+   },
+   {
+    "kind": "org",
+    "label": "Orgs",
+    "total": 1,
+    "more": false
+   },
+   {
+    "kind": "event",
+    "label": "Events",
+    "total": 2,
+    "more": true
+   }
+  ],
+  "results": [
+   {
+    "id": "location:hurston",
+    "kind": "location",
+    "group": "wiki",
+    "name": "Hurston",
+    "fact": "Planet · Stanton",
+    "picture": {
+     "url": "https://api.voidlog.gg/api/example/hurston.webp",
+     "fit": "cover"
+    },
+    "page": "/location/example-hurston",
+    "mark": [
+     [
+      0,
+      7
+     ]
+    ]
+   },
+   {
+    "id": "npc:example",
+    "kind": "npc",
+    "group": "wiki",
+    "name": "Hurston Security",
+    "fact": "Security",
+    "picture": null,
+    "page": "/npc/example",
+    "mark": [
+     [
+      0,
+      7
+     ]
+    ]
+   },
+   {
+    "id": "armour:example",
+    "kind": "armour",
+    "group": "wiki",
+    "name": "ADP Core Hurston Edition",
+    "fact": "Core · Heavy",
+    "picture": {
+     "url": "https://api.voidlog.gg/api/example/adp.webp",
+     "fit": "contain"
+    },
+    "page": "/armour/example",
+    "mark": [
+     [
+      9,
+      7
+     ]
+    ]
+   },
+   {
+    "id": "item:example",
+    "kind": "item",
+    "group": "wiki",
+    "name": "Hurston Hat",
+    "fact": "Hat",
+    "picture": null,
+    "page": "/item/example",
+    "mark": [
+     [
+      0,
+      7
+     ]
+    ]
+   },
+   {
+    "id": "player:HurstonHauler_Test",
+    "kind": "player",
+    "group": "people",
+    "name": "HurstonHauler_Test",
+    "fact": "Example Org",
+    "picture": {
+     "url": "https://api.voidlog.gg/api/example/face.webp",
+     "fit": "face"
+    },
+    "page": "/user/HurstonHauler_Test",
+    "mark": [
+     [
+      0,
+      7
+     ]
+    ]
+   },
+   {
+    "id": "org:HURTEST",
+    "kind": "org",
+    "group": "people",
+    "name": "Hurston Example Org",
+    "fact": "HURTEST · 12 members on VOIDLOG",
+    "picture": {
+     "url": "https://api.voidlog.gg/api/example/org.webp",
+     "fit": "face"
+    },
+    "page": "/orgs/HURTEST",
+    "mark": [
+     [
+      0,
+      7
+     ]
+    ]
+   },
+   {
+    "id": "event:22222222-2222-4222-8222-222222222222",
+    "kind": "event",
+    "group": "events",
+    "name": "Test_Pilot_A killed Test_Pilot_B",
+    "fact": "Player kill · Hurston",
+    "picture": null,
+    "page": "/event/22222222-2222-4222-8222-222222222222",
+    "mark": [],
+    "at": "2026-12-23T06:32:00.000Z"
+   },
+   {
+    "id": "event:33333333-3333-4333-8333-333333333333",
+    "kind": "event",
+    "group": "events",
+    "name": "Test_Pilot_C lost a Gladius",
+    "fact": "Ship destroyed · Hurston",
+    "picture": null,
+    "page": "/event/33333333-3333-4333-8333-333333333333",
+    "mark": [],
+    "at": "2026-12-22T21:05:00.000Z"
+   }
+  ],
+  "missing": []
+ },
+ "one source did not answer": {
+  "v": 1,
+  "q": "polaris",
+  "similar": false,
+  "kinds": [
+   {
+    "kind": "ship",
+    "label": "Ships",
+    "total": 1,
+    "more": false
+   }
+  ],
+  "results": [
+   {
+    "id": "ship:RSI_Polaris",
+    "kind": "ship",
+    "group": "wiki",
+    "name": "Polaris",
+    "fact": "RSI · Capital",
+    "picture": {
+     "url": "https://api.voidlog.gg/api/example/polaris.webp",
+     "fit": "contain"
+    },
+    "page": "/ship/RSI_Polaris",
+    "mark": [
+     [
+      0,
+      7
+     ]
+    ]
+   }
+  ],
+  "missing": [
+   "event"
+  ]
+ },
+ "nothing found": {
+  "v": 1,
+  "q": "port olisar",
+  "similar": false,
+  "kinds": [],
+  "results": [],
+  "missing": []
+ },
+ "too short: /api/search/all?q=x": {
+  "v": 1,
+  "q": "x",
+  "similar": false,
+  "kinds": [],
+  "results": [],
+  "missing": []
+ },
+ "one kind, page 2: /api/search/all?q=morozov&kind=armour&page=2&limit=2": {
+  "v": 1,
+  "q": "morozov",
+  "similar": false,
+  "kinds": [
+   {
+    "kind": "armour",
+    "label": "Armour",
+    "total": 7,
+    "more": false
+   }
+  ],
+  "results": [
+   {
+    "id": "armour:example-3",
+    "kind": "armour",
+    "group": "wiki",
+    "name": "Morozov-SH Legs",
+    "fact": "Legs · Heavy",
+    "picture": {
+     "url": "https://api.voidlog.gg/api/example/m3.webp",
+     "fit": "contain"
+    },
+    "page": "/armour/example-3",
+    "mark": [
+     [
+      0,
+      7
+     ]
+    ],
+    "variants": 39
+   },
+   {
+    "id": "armour:example-4",
+    "kind": "armour",
+    "group": "wiki",
+    "name": "Morozov-SH Helmet",
+    "fact": "Helmet · Heavy",
+    "picture": {
+     "url": "https://api.voidlog.gg/api/example/m4.webp",
+     "fit": "contain"
+    },
+    "page": "/armour/example-4",
+    "mark": [
+     [
+      0,
+      7
+     ]
+    ],
+    "variants": 49
+   }
+  ],
+  "missing": []
+ }
+}
