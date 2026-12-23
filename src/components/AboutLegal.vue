@@ -10,7 +10,7 @@ const open = (page: 'privacy' | 'terms') => void api.openExternal(`https://voidl
 
 <template>
   <section class="about" data-anchor="about-legal">
-    <h3>About</h3>
+    <h3>Legal</h3>
     <p>© {{ year }} VOIDLOG.GG. An unofficial Star Citizen fan site, not affiliated with Cloud Imperium Games.</p>
     <p>Game data: Star Citizen Wiki (scunpacked). Ship and armour models: Star Citizen © Cloud Imperium Games.</p>
     <p>Star Citizen®, Squadron 42®, Roberts Space Industries® and Cloud Imperium® are trademarks of Cloud Imperium Rights LLC.</p>
