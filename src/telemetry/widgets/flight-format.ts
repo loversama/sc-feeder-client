@@ -83,3 +83,6 @@ export function assistRows(ifcs: Assist[]): AssistRow[] {
       : a.state === 'armed' ? `${a.label}: enabled, not acting right now` : a.label,
   }));
 }
+
+/** The speed beside "In flight" for a ship a friend flies. In NAV mode a 0 is most likely a jump, which is not told us: then none. */
+export const lastSpeed = (s: { landed: boolean; speed: number | null; mode: string }) => (s.landed || s.speed === null || (s.mode === 'navigation' && !Math.round(s.speed)) ? '' : `${Math.round(s.speed)} m/s`);

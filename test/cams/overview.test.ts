@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lastShipFromBoard } from '../../shared/telemetry/last-ship';
 import { liveGear } from '../../shared/telemetry/live-gear';
-import { cardColumns, cardRows, listLines, readLines, counts, gunName, gunsOf, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
+import { cardColumns, cardRows, listLines, readLines, counts, flightCell, gunName, gunsOf, inC, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
 import type { Need } from '../../src/telemetry/overview/rules';
 import type { Tile } from '../../src/telemetry/cams/rules/tiles';
 
@@ -105,4 +105,14 @@ test('a row of cards shares its lines; it grows with them, and never past 620', 
 
 test('a person\'s readings under a picture: two to a line, exactly three in one', () => {
   assert.deepEqual([0, 1, 2, 3, 4, 5].map(readLines), [0, 1, 1, 1, 2, 3]);
+});
+
+test('in a jump the Flight cell says the jump speed in c, never 0 m/s, and is not there until it is known', () => {
+  const ship = { landed: false, readouts: [{ label: 'Speed', value: '0', unit: 'm/s' }] };
+  const trip = (speed: number | null) => ({ stage: 'travelling' as const, to: 'Hurston', eta: 60, progress: 0.5, speed });
+  assert.equal(flightCell(ship, trip(209_854_720)), '0.70 c');
+  assert.equal(flightCell(ship, trip(null)), null);
+  assert.equal(flightCell(ship, null), '0 m/s');
+  assert.equal(flightCell({ ...ship, landed: true }, null), 'Landed');
+  assert.equal(inC(null), '');
 });
