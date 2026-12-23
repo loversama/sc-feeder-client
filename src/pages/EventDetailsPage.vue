@@ -7,7 +7,7 @@ import TelemetryName from '../components/TelemetryName.vue';
 import LinkedText from '../components/feed/LinkedText.vue';
 import WikiName from '../components/feed/WikiName.vue';
 import { wikiPage } from '../composables/useWikiLinks';
-import { certainPlayer } from '../../shared/wiki-names';
+import { playerAsk } from '../../shared/wiki-names';
 import { useEntityResolver } from '../composables/useEntityResolver';
 import { eventAsks, eventDetails, type DetailPerson } from '../../shared/event-details';
 import type { KillEvent } from '../../shared/types';
@@ -26,7 +26,7 @@ const names = {
   isNpc: (id: string) => entities.value.get(id)?.npc ?? false,
 };
 const details = computed(() => event.value && eventDetails(event.value, { ...names, me: me.value, page: (kind, id) => pages.value[`${kind}:${id}`] }));
-const playerPage = (p: DetailPerson) => (event.value && certainPlayer(event.value, p.id, p.npc) ? wikiPage({ kind: 'player', id: p.id }) : undefined);
+const playerPage = (p: DetailPerson) => (event.value ? wikiPage(playerAsk(event.value, p.id, p.npc)) : undefined);
 const when = computed(() => (event.value ? new Date(event.value.timestamp).toLocaleString(undefined, { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : ''));
 /** The app's public files sit next to this page (dist/ when installed, the dev server root in development). */
 const logo = new URL('voidlog-icon-colour.png', document.baseURI).href;

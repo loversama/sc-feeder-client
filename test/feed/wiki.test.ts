@@ -7,7 +7,7 @@ import { createWikiIndex } from '../../electron/modules/wiki-index';
 import { logMoment } from '../../electron/modules/telemetry/log-moments';
 import { feedRow } from '../../shared/feed-view';
 import { isWikiPage, withoutAppParams } from '../../shared/main-view';
-import { certainPlayer } from '../../shared/wiki-names';
+import { playerAsk } from '../../shared/wiki-names';
 import { eventView } from '../../shared/telemetry/live-model';
 import type { KillEvent } from '../../shared/types';
 
@@ -19,22 +19,24 @@ test('every kind of name finds its page by its exact id, and nothing else is a l
   const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
   const fake = (async (url: string) => {
     asked.push(url.replace('https://example.invalid', ''));
-    if (url.endsWith('/wiki-index')) return answer({ armour: ['TEST_Helmet'], weapons: { test_rifle: 'TEST_Rifle' }, ships: { test_ship: 'TEST_Ship' }, npcs: { 'test pirate': 'test-pirate' }, places: { 'test-town': 'rec-1' } });
+    if (url.endsWith('/wiki-index')) return answer({ armour: ['TEST_Helmet'], weapons: { test_rifle: 'TEST_Rifle' }, ships: { test_ship: 'TEST_Ship' }, npcs: { 'test pirate': 'test-pirate' }, places: { 'test-town': 'rec-1' }, items: ['TEST_Scope'], blueprints: { 'test helmet': 'bp.test' } });
     if (url.includes('/api/leaderboard/orgs')) return answer({ data: [{ orgTag: 'TESTORG' }], total: 1 });
+    if (url.endsWith('/api/search?term=Test_Pilot')) return answer([{ type: 'user', value: 'test_pilot', displayName: 'Test Pilot' }]);
+    if (url.includes('/api/search?')) return answer([{ type: 'user', value: 'Test_Nobody', displayName: null, pfpUrl: null }]);
     if (url.endsWith('/api/contracts/abc-1')) return answer({ contractId: 'abc-1' });
     return answer({}, 404);
   }) as typeof fetch;
   const index = createWikiIndex({ base: 'https://example.invalid', file: path.join(dir, 'w.json'), warn: () => {}, fetch: fake });
   const asks = [
     { kind: 'ship', id: 'TEST_Ship_1234567' }, { kind: 'item', id: 'test_rifle' }, { kind: 'item', id: 'TEST_Helmet' }, { kind: 'npc', id: 'Test Pirate' },
-    { kind: 'place', id: 'test-town' }, { kind: 'org', id: 'testorg' }, { kind: 'mission', id: 'abc-1' }, { kind: 'mission', id: 'nope' }, { kind: 'player', id: 'Test_Pilot' },
-    { kind: 'blueprint', id: 'bp.test' },
+    { kind: 'place', id: 'test-town' }, { kind: 'org', id: 'testorg' }, { kind: 'mission', id: 'abc-1' }, { kind: 'mission', id: 'nope' }, { kind: 'player', id: 'Test_Pilot' }, { kind: 'player', id: 'Test_Nobody' }, { kind: 'player', id: 'Test_Seen', proven: true },
+    { kind: 'blueprint', id: 'bp.test' }, { kind: 'item', id: 'TEST_Scope' }, { kind: 'blueprintName', id: 'Test  Helmet' }, { kind: 'blueprintName', id: 'Other Helmet' },
     // no page: unknown names, a moon without a record, an org outside the directory, ids that are no ids
     { kind: 'item', id: 'TEST_Drink' }, { kind: 'place', id: 'nowhere' }, { kind: 'org', id: 'OTHER' }, { kind: 'mission', id: '../x' }, { kind: 'player', id: 'a/../b' }, { kind: 'player', id: 'PU_Human_Enemy_1234567' }, { kind: 'blueprint', id: 'x y' },
   ];
   assert.deepEqual(await index.pages(asks), {
     'ship:TEST_Ship_1234567': '/ship/TEST_Ship', 'item:test_rifle': '/weapon/TEST_Rifle', 'item:TEST_Helmet': '/armour/TEST_Helmet', 'npc:Test Pirate': '/npc/test-pirate',
-    'place:test-town': '/location/rec-1', 'org:testorg': '/orgs/TESTORG', 'mission:abc-1': '/mission/abc-1', 'player:Test_Pilot': '/user/Test_Pilot', 'blueprint:bp.test': '/blueprint/bp.test',
+    'place:test-town': '/location/rec-1', 'org:testorg': '/orgs/TESTORG', 'mission:abc-1': '/mission/abc-1', 'player:Test_Pilot': '/user/Test_Pilot', 'player:Test_Seen': '/user/Test_Seen', 'blueprint:bp.test': '/blueprint/bp.test', 'item:TEST_Scope': '/item/TEST_Scope', 'blueprintName:Test  Helmet': '/blueprint/bp.test',
   });
   const before = asked.length;
   await index.pages(asks);
@@ -50,14 +52,14 @@ test('the browser gets the page without what the app adds', () => {
   assert.equal(withoutAppParams('https://voidlog.gg/ship/TEST_Ship?source=electron&embedded=true&auth=true&tab=x'), 'https://voidlog.gg/ship/TEST_Ship?tab=x');
 });
 
-test('a name on a kill is a player page only when it is certain', () => {
+test('a name on a kill is asked for only when it is a player, and proven only with their RSI profile', () => {
   const mine = event({ killers: ['TestPilot'], victims: ['Somebody'], metadata: { source: { local: true } } });
-  assert.equal(certainPlayer(mine, 'TestPilot', false), false, 'from the own log it may be an NPC');
-  assert.equal(certainPlayer(event({ ...mine, attackerEnlisted: 'Jan 1, 2950' }), 'TestPilot', false), true, 'their RSI page was found');
+  assert.equal(playerAsk(mine, 'TestPilot', false), undefined, 'from the own log it may be an NPC');
+  assert.deepEqual(playerAsk(event({ ...mine, attackerEnlisted: 'Jan 1, 2950' }), 'TestPilot', false), { kind: 'player', id: 'TestPilot', proven: true });
   const served = event({ killers: ['TestPilot'], victims: ['Somebody', 'Third'], visibility: 'public', metadata: { source: { local: false } } });
-  assert.equal(certainPlayer(served, 'TestPilot', false), true);
-  assert.equal(certainPlayer(served, 'Third', false), false, 'the profile lists only the first of each side');
-  assert.equal(certainPlayer(served, 'TestPilot', true), false, 'an NPC');
+  assert.deepEqual(playerAsk(served, 'TestPilot', false), { kind: 'player', id: 'TestPilot' });
+  assert.equal(playerAsk(served, 'Third', false), undefined, 'the profile lists only the first of each side');
+  assert.equal(playerAsk(served, 'TestPilot', true), undefined, 'an NPC');
 });
 
 test('feed rows and timeline lines say which of their words have a page', () => {

@@ -3,9 +3,10 @@
  * its place kept and not reopened at start.
  *   npm run build
  *   xvfb-run -a -s "-screen 0 2560x1440x24" node scripts/wiki-window-check.mjs [shots dir]
- * Signed out, the public website, no API.
+ * Signed out, the public website, no API; the last part a stand-in site that answers 503 first.
  */
 import { spawn } from 'node:child_process';
+import http from 'node:http';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -30,12 +31,12 @@ fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePrefer
 const placesFile = path.join(dir, 'window-places.json');
 const saved = () => JSON.parse(fs.readFileSync(placesFile, 'utf8')).windows;
 
-let app, log, port;
+let app, log, port, standIn;
 const start = async () => {
   log = '';
   // VOIDLOG_APP_EXE: a packaged build (release/<v>/linux-unpacked/voidlog.gg-client), which always shows voidlog.gg.
   const exe = process.env.VOIDLOG_APP_EXE;
-  app = spawn(exe || createRequire(import.meta.url)('electron'), [...(exe ? [] : ['.']), '--no-sandbox', '--disable-gpu', `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: root, env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, BROWSER: `${dir}/bin/xdg-open`, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dev/null', NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: process.env.VOIDLOG_WEB_URL || 'https://voidlog.gg' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  app = spawn(exe || createRequire(import.meta.url)('electron'), [...(exe ? [] : ['.']), '--no-sandbox', '--disable-gpu', `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: root, env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, BROWSER: `${dir}/bin/xdg-open`, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/dev/null', NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: standIn || process.env.VOIDLOG_WEB_URL || 'https://voidlog.gg' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   for (const s of [app.stdout, app.stderr]) s.on('data', (d) => (log += d));
   port = await until('devtools', () => log.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)?.[1]);
 };
@@ -108,6 +109,29 @@ await sleep(2500);
 const size = await on(BAR, `[innerWidth, innerHeight]`);
 check('same size again', Math.abs(size[0] - 900) < 3, JSON.stringify([size, saved().wiki?.place]));
 await end();
+// A page that does not load: the window says so, and Try again loads it.
+let up = false;
+const site = http.createServer((q, r) => {
+  r.statusCode = up ? 200 : 503;
+  r.setHeader('content-type', 'text/html');
+  r.end('<body style="margin:0;background:#0b0b0e;color:#fff">stand-in page</body>');
+});
+await new Promise((r) => site.listen(0, '127.0.0.1', r));
+standIn = `http://127.0.0.1:${site.address().port}`;
+await start();
+await find(FEED);
+await sleep(2000);
+await on(FEED, `window.logMonitorApi.openEventPage('/ship/TEST_Ship')`);
+await find(BAR);
+await sleep(4000);
+check('a page that fails says so', (await on(BAR, `document.querySelector('[role=alert]')?.textContent`)) === "This page didn't load.");
+await shot(await find(BAR), 'wiki-window-failed.png');
+up = true;
+await on(BAR, `document.querySelector('[data-test=wiki-retry]').click()`);
+await sleep(4000);
+check('Try again loads it', (await on(BAR, `!document.querySelector('[role=alert]')`)) === true);
+await end();
+site.close();
 fs.rmSync(dir, { recursive: true, force: true });
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);

@@ -25,6 +25,15 @@ let win: BrowserWindow | null = null;
 let view: WebContentsView | null = null;
 /** The page last asked for, until the view has one of its own. */
 let wanted = '';
+/** The page could not be shown: the bar says so in the view's place. */
+let failed = false;
+
+/** The view is on screen only with a page in it, so nothing half-drawn or white shows while it loads. */
+function showPage(on: boolean, problem = false): void {
+  failed = problem;
+  view?.setVisible(on);
+  if (win && !win.isDestroyed()) win.webContents.send('wiki-window:failed', problem);
+}
 
 function layout(): void {
   if (!win || win.isDestroyed() || !view) return;
@@ -50,6 +59,7 @@ export function openWikiWindow(page: string): boolean {
     if (win.isMinimized()) win.restore();
     win.show();
     win.focus();
+    if (failed) showPage(false);
     void load(page);
     return true;
   }
@@ -82,12 +92,28 @@ export function openWikiWindow(page: string): boolean {
   layout();
   w.on('resize', layout);
   const wc = v.webContents;
+  v.setVisible(false);
+  failed = false;
+  let bad = false;
+  wc.on('did-start-navigation', (e) => {
+    if (e.isMainFrame && !e.isSameDocument) bad = false;
+  });
+  // 5xx: the site, or the proxy in front of it, is down. A 4xx page is the site's own and is shown.
+  wc.on('did-navigate', (_e, _url, status) => {
+    if (status >= 500) bad = true;
+  });
   wc.on('dom-ready', () => {
-    void wc.insertCSS(SITE_CSS).catch(() => {});
+    void wc
+      .insertCSS(SITE_CSS)
+      .catch(() => {})
+      .then(() => view === v && showPage(!bad, bad));
     sendAuthTo(wc);
   });
   wc.on('did-fail-load', (_e, code, desc, _url, isMain) => {
-    if (isMain && code !== -3) logger.warn(MODULE_NAME, `The page did not load: ${desc} (${code})`);
+    if (!isMain || code === -3) return; // -3: replaced by another navigation
+    bad = true;
+    logger.warn(MODULE_NAME, `The page did not load: ${desc} (${code})`);
+    showPage(false, true);
   });
 
   w.once('ready-to-show', show);
@@ -101,6 +127,12 @@ export function openWikiWindow(page: string): boolean {
 }
 
 export function registerWikiWindowIpc(): void {
+  ipcMain.handle('wiki-window:retry', (e) => {
+    if (!win || win.isDestroyed() || e.sender !== win.webContents || !senderIsOwnPage(e) || !failed) return false;
+    showPage(false);
+    void load(wanted);
+    return true;
+  });
   ipcMain.handle('wiki-window:browser', (e) => {
     if (!win || win.isDestroyed() || !view || e.sender !== win.webContents || !senderIsOwnPage(e)) return false;
     const address = browserAddress(view.webContents.getURL(), wanted);

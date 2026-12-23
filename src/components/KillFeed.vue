@@ -20,7 +20,7 @@ import FeedRow from './feed/FeedRow.vue';
 import LinkedText from './feed/LinkedText.vue';
 import WikiName from './feed/WikiName.vue';
 import { wikiPage } from '../composables/useWikiLinks';
-import { certainPlayer } from '../../shared/wiki-names';
+import { playerAsk } from '../../shared/wiki-names';
 
 // --- State Refs ---
 const MAX_EVENTS_DISPLAY = 100; // Local constant for display limit
@@ -690,7 +690,7 @@ const shipPage = (id: string | undefined) => (id && isNamed(id) ? wikiPage({ kin
 const itemPage = (id: string | undefined) => (id && isNamed(id) ? wikiPage({ kind: 'item', id }) : undefined);
 const personPage = (event: KillEvent, id: string) => {
   if (isEntityNpc(id)) return wikiPage({ kind: 'npc', id: getEntityDisplayName(id) });
-  return certainPlayer(event, id, false) ? wikiPage({ kind: 'player', id }) : undefined;
+  return wikiPage(playerAsk(event, id, false));
 };
 /** A victim with an underscore that is not an NPC shows the ship's name (see the template). */
 const victimPage = (event: KillEvent, id: string) => (!isEntityNpc(id) && id.includes('_') ? shipPage(event.vehicleType && event.vehicleType !== 'Player' ? event.vehicleType : id) : personPage(event, id));

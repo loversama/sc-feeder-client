@@ -29,7 +29,7 @@ export function wikiPage(ask: WikiAsk | null | undefined): string | undefined {
   if (!page && !(Date.now() - (asked.get(key) ?? -AGAIN) < AGAIN)) {
     asked.set(key, Date.now());
     if (!queue.length) setTimeout(flush, 0);
-    queue.push({ kind: ask.kind, id: ask.id });
+    queue.push({ kind: ask.kind, id: ask.id, ...(ask.proven ? { proven: true } : {}) });
   }
   return page;
 }

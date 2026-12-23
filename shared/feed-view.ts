@@ -152,7 +152,7 @@ function describe(e: KillEvent): FeedRow {
     case 'reward_earned': {
       const name = str(x.reward);
       const key = str(x.blueprintKey ?? (e as KillEvent & Record<string, any>).data?.blueprintKey);
-      return row('reward', name ?? 'Reward', x.kind === 'blueprint' ? 'Blueprint received' : 'Earned', { tone: 'good', ...(name && key && x.kind === 'blueprint' ? { names: [{ text: name, kind: 'blueprint', id: key }] } : {}) });
+      return row('reward', name ?? 'Reward', x.kind === 'blueprint' ? 'Blueprint received' : 'Earned', { tone: 'good', ...(name && x.kind === 'blueprint' ? { names: [{ text: name, ...(key ? { kind: 'blueprint' as const, id: key } : { kind: 'blueprintName' as const, id: name }) }] } : {}) });
     }
     case 'status_effect': return row('status', str(x.effect) ?? 'Status effect', 'You are affected', { tone: 'bad' });
     case 'respawn': return row('medical', 'Respawned', named(e.location) ?? '');

@@ -45,7 +45,7 @@ export type DetailOptions = {
   name: (id: string) => string;
   isNpc: (id: string) => boolean;
   /** The website page of a ship or item class, or of an NPC name; nothing = plain text. */
-  page?: (kind: 'ship' | 'npc' | 'item' | 'mission' | 'blueprint', id: string) => string | undefined;
+  page?: (kind: 'ship' | 'npc' | 'item' | 'mission' | 'blueprint' | 'blueprintName', id: string) => string | undefined;
 };
 
 /** What to ask pages for: the ships, the item, the NPCs and the mission this event names. */
@@ -57,7 +57,7 @@ export function eventAsks(e: KillEvent, o: Pick<DetailOptions, 'name' | 'isNpc'>
     ...ids('item', e.weapon, e.eventData?.item),
     ...[...e.killers, ...e.victims].filter((id) => known(id) && o.isNpc(id)).map((id) => ({ kind: 'npc' as const, id: o.name(id) })),
     ...[missionId(e), likelyFromId(e)].filter(known).map((id) => ({ kind: 'mission' as const, id })),
-    ...[x.eventData?.blueprintKey ?? x.data?.blueprintKey].filter(known).map((id) => ({ kind: 'blueprint' as const, id })),
+    ...blueprintAsk(e),
   ];
 }
 const linked = (label: string, value: unknown, to: string | undefined): DetailFact[] => fact(label, value).map((f) => (to ? { ...f, to } : f));
@@ -68,6 +68,14 @@ const likelyFromId = (e: KillEvent) => {
   return str(from?.canonicalId ?? from?.id);
 };
 const str = (v: unknown) => (typeof v === 'string' ? v : '');
+/** A blueprint reward: by its key, or by its name where the game gave no key. */
+function blueprintAsk(e: KillEvent): WikiAsk[] {
+  const x = e as KillEvent & Record<string, any>;
+  if (x.eventData?.kind !== 'blueprint') return [];
+  const key = str(x.eventData.blueprintKey ?? x.data?.blueprintKey);
+  const name = str(x.eventData.reward ?? x.eventData.name);
+  return key ? [{ kind: 'blueprint', id: key }] : name ? [{ kind: 'blueprintName', id: name }] : [];
+}
 
 const KIND_LABEL: Record<FeedKind, string> = {
   purchase: 'Money', place: 'Arrival', zone: 'Zone', jurisdiction: 'Jurisdiction', quantum: 'Quantum travel', contract: 'Contract', objective: 'Objective', party: 'Party', voice: 'Voice',
@@ -192,7 +200,7 @@ function activity(e: KillEvent, o: DetailOptions): Body {
     const d = e as KillEvent & Record<string, any>;
     const from = x.likelyFrom ?? d.data?.likelyFrom;
     facts = [
-      ...linked(x.kind === 'blueprint' ? 'Blueprint' : 'Reward', x.reward ?? x.name, x.kind === 'blueprint' ? o.page?.('blueprint', str(x.blueprintKey ?? d.data?.blueprintKey)) : undefined),
+      ...linked(x.kind === 'blueprint' ? 'Blueprint' : 'Reward', x.reward ?? x.name, blueprintAsk(e).map((a) => o.page?.(a.kind as 'blueprint', a.id))[0]),
       // the server's guess, said as one
       ...(from?.inferred === true ? linked('Likely from', from.title ?? from.missionName ?? from.name, o.page?.('mission', likelyFromId(e))) : []),
     ];

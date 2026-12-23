@@ -4,8 +4,9 @@
  */
 import type { KillEvent } from './types';
 
-export type WikiKind = 'ship' | 'npc' | 'item' | 'place' | 'mission' | 'blueprint' | 'org' | 'player';
-export type WikiAsk = { kind: WikiKind; id: string };
+export type WikiKind = 'ship' | 'npc' | 'item' | 'place' | 'mission' | 'blueprint' | 'blueprintName' | 'org' | 'player';
+/** `proven`: a player whose RSI profile was seen with the event; others are looked up first. */
+export type WikiAsk = { kind: WikiKind; id: string; proven?: boolean };
 /** `text` as it is shown inside the line. */
 export type NameRef = WikiAsk & { text: string };
 
@@ -20,15 +21,14 @@ export function missionId(e: KillEvent): string {
 }
 
 /**
- * Whether a name in a kill or death is a player who certainly has a profile page: the event came with what was found
- * on their RSI page, or it is a public event from the server and the name is its first attacker or victim (the
- * profile lists those). Anything else may be an NPC the app did not recognise, and stays text.
+ * The page to ask for a name in a kill or death, or nothing where it may be an NPC the app did not recognise: only a
+ * name whose RSI profile came with the event (proven), or the first attacker or victim of a public server event.
  */
-export function certainPlayer(e: KillEvent, id: string, npc: boolean): boolean {
-  if (npc || !id || /^unknown/i.test(id) || id === 'Environment') return false;
+export function playerAsk(e: KillEvent, id: string, npc: boolean): WikiAsk | undefined {
+  if (npc || !id || /^unknown/i.test(id) || id === 'Environment') return undefined;
   const x = e as KillEvent & Record<string, any>;
   const side = e.victims?.[0] === id ? 'victim' : e.killers?.[0] === id ? 'attacker' : null;
-  if (!side) return false;
-  if (filled(x[`${side}Enlisted`]) || filled(x[`${side}RsiRecord`])) return true;
-  return e.visibility === 'public' && !!e.metadata && !e.metadata.source?.local;
+  if (!side) return undefined;
+  if (filled(x[`${side}Enlisted`]) || filled(x[`${side}RsiRecord`])) return { kind: 'player', id, proven: true };
+  return e.visibility === 'public' && !!e.metadata && !e.metadata.source?.local ? { kind: 'player', id } : undefined;
 }
