@@ -10,12 +10,24 @@ export type Spot = { here: string; system: string };
 /** An older position says nothing about now. */
 const FRESH_MS = 60_000;
 
-export function placesOf(people: MapPerson[], now: number) {
+/** The distance left at one reading of a jump, for the speed at the next; kept by the caller. */
+export type JumpSamples = Map<string, { at: number; m: number; speed: number | null }>;
+
+export function placesOf(people: MapPerson[], now: number, samples: JumpSamples = new Map()) {
   const by = new Map<string, MapPerson | null>();
   for (const p of people) {
     const k = p.name.toLowerCase();
     by.set(k, by.has(k) ? null : p); // two with one name: neither
   }
+  const speedOf = (t: NonNullable<MapPerson['position']['trip']>) => {
+    if (t.remainingM === undefined) return null;
+    const at = Date.parse(t.updatedAt), last = samples.get(t.id);
+    // the same reading again is no standstill: the speed stays what it was
+    if (last && at <= last.at) return last.speed;
+    const speed = last ? Math.max(0, (last.m - t.remainingM) / ((at - last.at) / 1000)) : null;
+    samples.set(t.id, { at, m: t.remainingM, speed });
+    return speed;
+  };
   return (name: string): { spot: Spot | null; trip: Trip | null } => {
     const pos = by.get(name.toLowerCase())?.position;
     if (!pos || now - Date.parse(pos.seenAt) > FRESH_MS) return { spot: null, trip: null };
@@ -24,7 +36,7 @@ export function placesOf(people: MapPerson[], now: number) {
     const to = t && (tripEnds(pos).to?.name ?? t.to?.name);
     return {
       spot: here ? { here, system: rest.join(', ') } : null,
-      trip: t?.phase === 'travelling' && to && !tripLost(t, now) ? { stage: 'travelling', to, eta: secondsLeft(t, now), progress: tripProgress(t, now) } : null,
+      trip: t?.phase === 'travelling' && to && !tripLost(t, now) ? { stage: 'travelling', to, eta: secondsLeft(t, now), progress: tripProgress(t, now), speed: speedOf(t) } : null,
     };
   };
 }

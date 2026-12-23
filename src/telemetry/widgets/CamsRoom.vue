@@ -1,6 +1,7 @@
 <script setup lang="ts">
 /** One account's wall: which party or org is shown, what to say when there is nobody, and your own camera. */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { PLACES } from '../cams/place';
+import { computed, onBeforeUnmount, onMounted, ref, watch, provide } from 'vue';
 import CamsWall from '../cams/CamsWall.vue';
 import { useAppWallHost } from '../cams/app-host';
 import { provideWallClock } from '../cams/rules/clock';
@@ -34,7 +35,8 @@ const source = computed<Source | Source[] | null>(() => {
   return tab.value ? { kind: 'org', tag: tab.value.slice(4) } : null;
 });
 const host = useAppWallHost(props.api);
-const { status, tiles, cams, trips, doing, notes, detail, offered, live, show } = useCamsWall(source, provideWallClock(), host);
+const { status, tiles, cams, place: places, trips, doing, notes, detail, offered, live, show } = useCamsWall(source, provideWallClock(), host);
+provide(PLACES, places);
 
 /** Your own gear as this PC knows it (nobody else is opened while the wall is on screen). */
 const { kit } = useTelemetry();

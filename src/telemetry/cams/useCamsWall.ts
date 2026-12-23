@@ -13,7 +13,7 @@ import { doings } from './rules/doing';
 import { commandFeed, type Contract, type FeedStatus, type SocketLike, type Source } from './rules/feed';
 import { hasCard } from './rules/lens';
 import type { MapPerson } from './rules/map';
-import type { placesOf, Spot } from './rules/places';
+import type { JumpSamples, placesOf, Spot } from './rules/places';
 import { sameTiles, strangerMate, tilesOf, type Mate, type Tile } from './rules/tiles';
 import { trends } from './rules/trend';
 import { beatSeen } from '../parts/beat-clock';
@@ -82,6 +82,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   let rules = doings();
   const strangers = new Map<string, Mate>();
   let places: ((now: number) => ReturnType<typeof placesOf>) | null = null;
+  const jumps: JumpSamples = new Map();
   let askedAt = 0;
   let turn = 0;
   let boardAt = 0;
@@ -94,7 +95,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   async function putPlaces(people: MapPerson[], generatedAt: string, mine: number) {
     const { placesOf } = await import('./rules/places');
     const [at, got] = [Date.parse(generatedAt), Date.now()];
-    if (mine === turn) places = (t) => placesOf(people, at + (t - got));
+    if (mine === turn) places = (t) => placesOf(people, at + (t - got), jumps);
   }
   const sources = () => (source.value ? [source.value].flat() : []);
   async function askPlaces(now: number) {
