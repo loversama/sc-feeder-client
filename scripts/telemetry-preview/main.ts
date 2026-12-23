@@ -336,9 +336,10 @@ window.voidlogTelemetry = {
     if (!p) return;
     if (q.has('watch')) return void friendJumps();
     const live = board(0).players.find((x) => x.userId === p.userId) ?? board(1).players.find((x) => x.userId === p.userId);
-    setTimeout(() => onPerson(live ? { ok: true, person: p, live: { ...live, clientId: '', ...(q.has('theirship') ? { snapshot: { ...(live as any).snapshot, vehicle: null } } : {}) }, events: [], lastShip: q.has('theirship') ? { shipKey: 'k', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 72, shields: 0, faces: [0, 0, 0, 0], leftAt: Date.now() - 14 * 60_000, lost: false, place: null, live: q.get('theirship') === 'live' } : undefined, kit: q.has('nogear') ? undefined : q.has('gear') ? kitFromGear({ ...PREVIEW_GEAR, injuries: { armL: 2 } }, previewName) : kitFromGear((live as { gear?: unknown }).gear, previewName) } : { ok: false, reason: 'not-live', person: p }), 50);
+    const answer = live ? { ok: true, person: p, live: { ...live, clientId: '', ...(q.has('theirship') ? { snapshot: { ...(live as any).snapshot, vehicle: null } } : {}) }, events: [], lastShip: q.has('theirship') ? { shipKey: 'k', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 72, shields: 0, faces: [0, 0, 0, 0], leftAt: Date.now() - 14 * 60_000, lost: false, place: null, live: q.get('theirship') === 'live' } : undefined, kit: q.has('nogear') ? undefined : q.has('gear') ? kitFromGear({ ...PREVIEW_GEAR, injuries: { armL: 2 } }, previewName) : kitFromGear((live as { gear?: unknown }).gear, previewName) } : { ok: false, reason: 'not-live', person: p };
+    setTimeout(() => onPerson(answer), 50);
     // &trends: a few more readings follow, so that their graphs have something to draw
-    if (live && q.has('trends')) for (let i = 1; i < 6; i++) setTimeout(() => { const at = new Date().toISOString(); onPerson({ ok: true, person: p, live: { ...live, clientId: '', capturedAt: at, receivedAt: at }, events: [], kit: q.has('nogear') ? undefined : kitFromGear(PREVIEW_GEAR, previewName) }); }, 50 + i * 700);
+    if (answer.ok && q.has('trends')) for (let i = 1; i < 6; i++) setTimeout(() => { const at = new Date().toISOString(); onPerson({ ...answer, live: { ...answer.live, capturedAt: at, receivedAt: at } }); }, 50 + i * 700);
     if (q.has('gone')) setTimeout(() => onPerson({ ok: false, reason: 'not-live', person: p }), 1000);
   },
   onPerson: (cb) => ((onPerson = cb), () => {}),
