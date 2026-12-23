@@ -95,9 +95,11 @@ export function seenClock(now: () => number = Date.now) {
  * Nothing else of an org changes. The website sends the same.
  */
 export const PARTY_DECLINE = { location: { party: false }, contracts: { party: false }, status: { party: false }, telemetry: { party: false }, gear: { orgs: [] as string[], party: false } };
-export const PARTY_DECLINED_TEXT = 'Sharing with your party is off, and your orgs do not see your gear.';
+export const PARTY_DECLINED_TEXT = "Sharing with your party is off. Your orgs don't see your gear.";
 /** After a line that named no orgs: the answer speaks of none. */
 export const NOTHING_FOR_PARTY_TEXT = 'Nothing is shared with your party.';
+export const CAM_ONLY_TEXT = 'Only your body cam is still shared with your party.';
+export const CAM_ONLY_ORGS_TEXT = "Only your body cam is still shared with your party. Your orgs don't see your gear.";
 export const GEAR_DECLINE = { gear: { orgs: [] as string[], party: false } };
 export const GEAR_DECLINED_TEXT = 'Your party and orgs do not see your gear and injuries.';
 const DECLINES = {
@@ -112,7 +114,7 @@ export const declineFor = (line: PartyLine): { patch: object; text: string } =>
  * "Don't share", whichever line was up. `answer`: tell the server it was declined (POST party-notice
  * {partyAll: true, decline: true}), before `patch` is saved (PUT me/sharing; null: nothing to save).
  */
-export function declineSteps(o: Offer): { answer: boolean; patch: object | null; text: string } {
+function steps(o: Offer): { answer: boolean; patch: object | null; text: string } {
   if (typeof o === 'string') return { answer: false, ...declineFor(o) };
   // never chose: the whole party goes off, purchases too
   if (o.kind === 'new') {
@@ -122,6 +124,17 @@ export function declineSteps(o: Offer): { answer: boolean; patch: object | null;
   }
   // had a choice: the answer keeps the party as it was; gear the line named for the orgs has to stay off too
   return { answer: true, patch: o.orgs ? { gear: { orgs: [] } } : null, text: o.orgs ? 'Nothing new is shared with your party or your orgs.' : 'Nothing new is shared with your party.' };
+}
+
+/**
+ * The steps, with words that are true. The body cam is no part of any line and stays as it is, also for somebody who
+ * counts as brand new (it is not a sharing choice). `partyCam`: it is on for the party; then "nothing" would be false.
+ */
+export function declineSteps(o: Offer, partyCam = false): { answer: boolean; patch: object | null; text: string } {
+  const d = steps(o);
+  if (!partyCam) return d;
+  if (d.text === NOTHING_FOR_PARTY_TEXT) return { ...d, text: CAM_ONLY_TEXT };
+  return d.text === PARTY_DECLINED_TEXT ? { ...d, text: CAM_ONLY_ORGS_TEXT } : d;
 }
 
 /** 'retry': not certain it arrived, send it again. 'stop': sending again cannot help (signed out, another account). */

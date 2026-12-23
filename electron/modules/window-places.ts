@@ -13,7 +13,7 @@ import { BOTH_ONCE, type StartSaved } from '../../shared/window-start';
 import { minimumFor, monitorOf, readPlace, resolvePlace, takePlace, type Monitor, type Place, type Rect } from '../../shared/window-places';
 
 const MODULE_NAME = 'WindowPlaces';
-export type WindowKey = 'feed' | 'main' | 'telemetry' | 'settings' | 'eventDetails' | 'map';
+export type WindowKey = 'feed' | 'main' | 'telemetry' | 'settings' | 'eventDetails' | 'map' | 'wiki';
 type Saved = { place?: Place; open?: boolean; showing?: Record<string, string> };
 type File = { version: number; restore: boolean; bothOnce?: number; windows: Partial<Record<WindowKey, Saved>> };
 

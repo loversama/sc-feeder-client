@@ -33,7 +33,7 @@ test('an item nobody knows yet is tidied, never blank and never a raw code', () 
 
 test('a purchase row: item, quantity, shop, price, price each', () => {
   const e = withItemName(ev('shop_transaction', { eventData: { action: 'buy', item: 'klwe_rifle_energy_01_mag', quantity: 60, price: 14880, currency: 'UEC', shopName: 'SCShop_Centermass_NewBabbage' } }));
-  assert.deepEqual(feedRow(e), { kind: 'purchase', title: 'Bought 60 × Gallant Rifle Battery (45 cap)', detail: 'Centermass, New Babbage · 248 each', amount: '14,880 aUEC', tone: 'neutral', places: [{ text: 'New Babbage', id: 'new-babbage' }] });
+  assert.deepEqual(feedRow(e), { kind: 'purchase', title: 'Bought 60 × Gallant Rifle Battery (45 cap)', detail: 'Centermass, New Babbage · 248 each', amount: '14,880 aUEC', tone: 'neutral', places: [{ text: 'New Babbage', id: 'new-babbage' }], names: [{ text: 'Gallant Rifle Battery (45 cap)', kind: 'item', id: 'klwe_rifle_energy_01_mag' }] });
 });
 
 test('shops and places read as names', () => {

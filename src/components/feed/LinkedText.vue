@@ -1,26 +1,37 @@
 <script setup lang="ts">
-/** Text with its place names as links to the map. The one place in the client where such a link is made. */
+/**
+ * Text with its names as links: to their page on voidlog.gg where there is one. A place without a page opens the
+ * map, as it always has.
+ */
 import { computed } from 'vue';
+import WikiName from './WikiName.vue';
+import { wikiPage } from '../../composables/useWikiLinks';
 import type { PlaceRef } from '../../../shared/feed-view';
+import type { NameRef, WikiAsk } from '../../../shared/wiki-names';
 
-const props = defineProps<{ text: string; places?: PlaceRef[] }>();
+const props = defineProps<{ text: string; places?: PlaceRef[]; names?: NameRef[] }>();
 
+type Part = { text: string; ask?: WikiAsk; map?: string };
 const parts = computed(() => {
-  let rest: Array<{ text: string; id?: string }> = [{ text: props.text }];
-  for (const p of props.places ?? []) {
+  const refs: Array<Part> = [
+    ...(props.places ?? []).map((p) => ({ text: p.text, ask: { kind: 'place' as const, id: p.id }, map: p.id })),
+    ...(props.names ?? []).map((n) => ({ text: n.text, ask: { kind: n.kind, id: n.id }, ...(n.kind === 'place' ? { map: n.id } : {}) })),
+  ];
+  let rest: Part[] = [{ text: props.text }];
+  for (const r of refs) {
     rest = rest.flatMap((part) => {
-      const at = part.id ? -1 : part.text.indexOf(p.text);
+      const at = part.ask ? -1 : part.text.indexOf(r.text);
       if (at < 0) return [part];
-      return [{ text: part.text.slice(0, at) }, { text: p.text, id: p.id }, { text: part.text.slice(at + p.text.length) }].filter((x) => x.text);
+      return [{ text: part.text.slice(0, at) }, r, { text: part.text.slice(at + r.text.length) }].filter((x) => x.text);
     });
   }
   return rest;
 });
-const open = (id: string) => { void window.logMonitorApi?.openMapAt?.(id); };
+const openMap = (id: string) => { void window.logMonitorApi?.openMapAt?.(id); };
 </script>
 
 <template>
-  <template v-for="(p, i) in parts" :key="i"><span v-if="p.id" class="place" role="link" tabindex="0" :title="`Show ${p.text} on the map`" @click.stop.prevent="open(p.id)" @keydown.enter.stop.prevent="open(p.id)">{{ p.text }}</span><template v-else>{{ p.text }}</template></template>
+  <template v-for="(p, i) in parts" :key="i"><WikiName v-if="p.ask && wikiPage(p.ask)" :page="wikiPage(p.ask)">{{ p.text }}</WikiName><span v-else-if="p.map" class="place" role="link" tabindex="0" :title="`Show ${p.text} on the map`" @click.stop.prevent="openMap(p.map)" @keydown.enter.stop.prevent="openMap(p.map)">{{ p.text }}</span><template v-else>{{ p.text }}</template></template>
 </template>
 
 <style scoped>
