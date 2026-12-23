@@ -1,7 +1,6 @@
 import EventEmitter from 'events';
 import { io } from 'socket.io-client';
 import * as logger from './logger';
-import os from 'node:os';
 import {
   getAuthStatus,
   getAccessToken,
@@ -13,7 +12,7 @@ import {
   getRefreshToken,
 } from './auth-manager';
 import { getMainWindow } from './window-manager';
-import { getDetailedUserAgent } from './app-lifecycle';
+import { linkQuery } from './user-agent';
 import { processKillEvent } from './event-processor';
 import { getCurrentUsername } from './log-parser';
 import { serverEventToClient } from '../../shared/feed-events';
@@ -58,7 +57,7 @@ const link = new ServerLink({
   io: (url, opts) => io(url, opts) as unknown as LinkSocket,
   prepareAuth,
   onGuestToken: (token) => setGuestToken(token),
-  query: () => ({ hostname: os.hostname(), userAgent: getDetailedUserAgent(), clientId: getPersistedClientId() }),
+  query: () => linkQuery(getPersistedClientId()),
   log: (level, msg) => logger[level](MODULE_NAME, msg),
 });
 
