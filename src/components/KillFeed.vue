@@ -21,6 +21,7 @@ import { placeLabel } from '../../shared/place-label';
 import FeedRow from './feed/FeedRow.vue';
 import LinkedText from './feed/LinkedText.vue';
 import { newestFirst, olderPage, timeOf, trimLive } from '../../shared/feed-window';
+import { isShipClass } from '../../shared/ship-ids';
 import WikiName from './feed/WikiName.vue';
 import { wikiPage } from '../composables/useWikiLinks';
 import { playerAsk } from '../../shared/wiki-names';
@@ -712,7 +713,7 @@ const personPage = (event: KillEvent, id: string) => {
   return wikiPage(playerAsk(event, id, false));
 };
 /** A victim with an underscore that is not an NPC shows the ship's name (see the template). */
-const victimPage = (event: KillEvent, id: string) => (!isEntityNpc(id) && id.includes('_') ? shipPage(event.vehicleType && event.vehicleType !== 'Player' ? event.vehicleType : id) : personPage(event, id));
+const victimPage = (event: KillEvent, id: string) => (!isEntityNpc(id) && isShipClass(id) ? shipPage(event.vehicleType && event.vehicleType !== 'Player' ? event.vehicleType : id) : personPage(event, id));
 
 // Function to play sound effect for new kill events
 const playKillSound = async (killEvent: KillEvent) => {
@@ -2387,7 +2388,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   <span class="player-entry">
                     <!-- Display entity name directly for NPCs, use vehicle logic for ships -->
                     <span class="player-name">
-                      <TelemetryName :id="victim" :page="victimPage(event, victim)">{{ isEntityNpc(victim) ? getEntityDisplayName(victim) : (victim.includes('_') ? getEntityDisplayName(event.vehicleType || victim) : getEntityDisplayName(victim)) }}</TelemetryName>
+                      <TelemetryName :id="victim" :page="victimPage(event, victim)">{{ isEntityNpc(victim) ? getEntityDisplayName(victim) : (isShipClass(victim) ? getEntityDisplayName(event.vehicleType || victim) : getEntityDisplayName(victim)) }}</TelemetryName>
                     </span>
                     <span v-if="isEntityNpc(victim)" class="npc-pip">NPC</span>
                   </span>
@@ -2396,7 +2397,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               </div>
             </template>
             <!-- Show vehicle info only if victim is NOT a ship ID and vehicleType exists and is NOT an NPC -->
-            <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !event.victims[0]?.includes('_') && !isEntityNpc(event.vehicleType) && isNamed(event.vehicleType)">
+            <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !isShipClass(event.victims[0]) && !isEntityNpc(event.vehicleType) && isNamed(event.vehicleType)">
               (<WikiName :page="shipPage(event.vehicleType)">{{ getEntityDisplayName(event.vehicleType) }}</WikiName>)
             </div>
           </div>

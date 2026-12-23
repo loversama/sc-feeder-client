@@ -1,0 +1,39 @@
+name: Body cam memory probe
+
+# Windows: handles and memory of the main process for window lists with pictures against one kept capture.
+# By hand, or when the probe or the capture scripts change on the fix branch. Not part of any release.
+on:
+  workflow_dispatch:
+  push:
+    branches: [fix/cam-memory]
+    paths:
+      - 'test/bodycam/memory-probe/**'
+      - 'electron/modules/capture-page.ts'
+      - '.github/workflows/cam-memory-probe.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Electron and the capture scripts
+        shell: bash
+        run: |
+          mkdir "$RUNNER_TEMP/probe" && cp test/bodycam/memory-probe/* "$RUNNER_TEMP/probe/"
+          cd "$RUNNER_TEMP/probe"
+          npm install --no-save --no-package-lock electron@41.7.1 esbuild@0.25
+          npx esbuild "$GITHUB_WORKSPACE/electron/modules/capture-page.ts" --format=cjs --outfile=capture-page.cjs
+      - name: Probe
+        shell: bash
+        run: |
+          cd "$RUNNER_TEMP/probe"
+          printf '{"name":"cam-memory-probe","main":"main.cjs"}' > package.json
+          timeout 400 ./node_modules/.bin/electron . || true
+          cat result.txt

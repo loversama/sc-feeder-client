@@ -5,6 +5,7 @@
  * Why: the client reads Game.log itself, and the server sends its own copy of the same moment back under
  * a UUID. Both must end up as ONE row, and an event that is not a death must never take a death's shape.
  */
+import { shipLabel, shipWords } from './kill-words';
 import type { GameEventType, KillEvent, SoundPreferences } from './types';
 import { tidyItemCode } from './item-names';
 import { shownPlace } from './game-names';
@@ -223,7 +224,10 @@ export function serverEventToClient(se: any, username: string | null): KillEvent
       weapon: str(d.weapon) ?? str(d.reason) ?? '',
       damageType: str(d.damageType) ?? str(d.reason) ?? '',
       eventDescription: '', // formatted by the event processor from the participants
-      eventData: { correlationId: str(se.correlationId), vehicleId: str(d.vehicleId), reason: str(d.reason) },
+      eventData: {
+        correlationId: str(se.correlationId), vehicleId: str(d.vehicleId), reason: str(d.reason),
+        ...Object.fromEntries(['aboard', 'collision', 'deathDetails', 'killedBy', 'pilotDied', 'deathContext'].filter((k) => d[k]).map((k) => [k, d[k]])),
+      },
     };
   }
 
@@ -278,6 +282,21 @@ const qtPhase = (e: KillEvent) => {
 
 const hangarAction = (e: KillEvent) => String(e.eventData?.action ?? '').replace('ship_retrieved', 'retrieved');
 
+/** The ship's number: of the wreck itself, or of the destroyed ship a death line says somebody was thrown out of. */
+function wreckOf(e: KillEvent): string | undefined {
+  const own = e.eventData?.vehicleId ?? e.data?.vehicleId;
+  if (own) return String(own);
+  const d = e.eventData?.deathDetails ?? e.data?.deathDetails;
+  return /destroyed vehicle/i.test(d?.reason ?? '') ? /_(\d{6,})$/.exec(d?.fromZone ?? '')?.[1] : undefined;
+}
+
+/** Everybody either copy puts aboard; a death known to one of them is known. */
+function bothAboard(a: any[] = [], b: any[] = []) {
+  const all = new Map<string, boolean>();
+  for (const p of [...a, ...b]) if (p?.name) all.set(p.name, !!p.died || !!all.get(p.name));
+  return [...all].map(([name, died]) => ({ name, died }));
+}
+
 const correlationIds = (e: KillEvent) => [e.id, e.eventData?.correlationId].filter((v): v is string => typeof v === 'string' && !!v);
 
 /**
@@ -294,9 +313,9 @@ export function isSameMoment(a: KillEvent, b: KillEvent): boolean {
   const combatA = isCombatEvent(a);
   if (combatA !== isCombatEvent(b)) return false;
   if (combatA) {
-    const va = a.eventData?.vehicleId ?? a.data?.vehicleId;
-    const vb = b.eventData?.vehicleId ?? b.data?.vehicleId;
-    if (va && vb) return String(va) === String(vb);
+    const va = wreckOf(a);
+    const vb = wreckOf(b);
+    if (va && vb) return va === vb;
     const victims = (e: KillEvent) => known(e.victims).sort().join('|');
     const killers = (e: KillEvent) => known(e.killers).filter((k) => k !== 'environment').sort().join('|');
     return victims(a) !== '' && victims(a) === victims(b) && agree(killers(a), killers(b))
@@ -357,11 +376,24 @@ export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillE
   for (const [k, v] of Object.entries(main)) if (v !== undefined && v !== '' && v !== '-') out[k] = v;
   const people = (a: string[] = [], b: string[] = []) => {
     const all = [...new Set([...a, ...b])];
-    return all.some((n) => n !== 'Unknown') ? all.filter((n) => n !== 'Unknown') : all;
+    // "Unknown pilot" is a placeholder too: a name learned later takes its place
+    const named = all.filter((n) => !/^unknown( pilot)?$/i.test(n));
+    return named.length ? named : all;
   };
   if (isCombatEvent(main)) {
     out.killers = people(main.killers, other.killers);
     out.victims = people(main.victims, other.victims);
+  }
+  // A death line's copy joining its wreck: the entry stays the ship's (its owner, its kind); who died is one of those aboard.
+  const isDeathCopy = (e: KillEvent) => !e.eventData?.reason && !!e.eventData?.deathDetails;
+  let thrown: Array<{ name: string; died: boolean }> = [];
+  const [wreck, death] = isDeathCopy(existing) ? [incoming, existing] : [existing, incoming];
+  if (isDeathCopy(death) && wreck.eventData?.reason) {
+    out.killers = wreck.killers;
+    out.victims = wreck.victims;
+    out.deathType = wreck.deathType;
+    out.eventType = wreck.eventType;
+    thrown = known(death.victims).length ? death.victims.map((name) => ({ name, died: true })) : [];
   }
   const s1 = existing.metadata?.source;
   const s2 = incoming.metadata?.source;
@@ -369,6 +401,12 @@ export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillE
   // the latest copy from the server: it can fold an earlier event of its own into a newer one
   if (incoming.serverId) out.serverId = incoming.serverId;
   out.eventData = { ...(other.eventData ?? {}), ...(main.eventData ?? {}) };
+  const aboard = bothAboard(existing.eventData?.aboard, [...(incoming.eventData?.aboard ?? []), ...thrown]);
+  if (aboard.length) out.eventData.aboard = aboard;
+  if (isCombatEvent(main) && out.eventData.reason) {
+    const me = out.playerName || out.playerHandle || '';
+    out.eventDescription = shipWords(me, out.killers, out.victims, shipLabel(out.vehicleType, out.vehicleModel), out.eventData) ?? out.eventDescription;
+  }
   // Selecting a quantum target and the route that follows it are one plan: keep the fuller wording.
   if (main.eventType === 'quantum_travel' && qtPhase(main) === 'plan') {
     const fuller = incoming.eventDescription.length > existing.eventDescription.length ? incoming : existing;

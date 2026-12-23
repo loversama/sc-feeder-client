@@ -155,6 +155,7 @@ function describe(e: KillEvent): FeedRow {
       return row('reward', name ?? 'Reward', x.kind === 'blueprint' ? 'Blueprint received' : 'Earned', { tone: 'good', ...(name && x.kind === 'blueprint' ? { names: [{ text: name, ...(key ? { kind: 'blueprint' as const, id: key } : { kind: 'blueprintName' as const, id: name }) }] } : {}) });
     }
     case 'status_effect': return row('status', str(x.effect) ?? 'Status effect', 'You are affected', { tone: 'bad' });
+    case 'ship_bump': return row('status', e.eventDescription || 'Your ship hit something');
     case 'respawn': return row('medical', 'Respawned', named(e.location) ?? '');
     case 'session_event': return row('session', e.eventDescription || 'Session');
     default: return row('activity', e.eventDescription || 'Activity');
