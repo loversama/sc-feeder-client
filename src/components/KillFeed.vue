@@ -3224,7 +3224,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 }
 
 /* A new row fades in and nothing else moves: the feed is often open beside the game. */
-.feed-item { min-width: 0; animation: feed-in 0.16s ease-out; content-visibility: auto; contain-intrinsic-size: auto 44px; overflow-clip-margin: 12px; /* room for a row's lift and glow */ }
+.feed-item { min-width: 0; animation: feed-in 0.16s ease-out; }
 @keyframes feed-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .feed-item { animation: none; } }
 
