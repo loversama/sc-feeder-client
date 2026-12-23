@@ -9,6 +9,7 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import CamsBar from './CamsBar.vue';
 import CamsFigure from './CamsFigure.vue';
 import CardFoot from '../parts/CardFoot.vue';
+import LastShipMini from '../parts/LastShipMini.vue';
 import CamsPanel from './CamsPanel.vue';
 import CamsPicture from './CamsPicture.vue';
 import CamsTrace from './CamsTrace.vue';
@@ -52,6 +53,8 @@ const camera = computed(() => {
   return !!k && k !== 'lost' && !(lost.value && k !== 'live');
 });
 const gear = computed(() => props.tile.mates[0].extra?.gear);
+/** The ship somebody on foot got out of. */
+const left = computed(() => (ship.value ? undefined : props.tile.mates[0].extra));
 /** Nothing to read beside the camera: it takes the whole tile down to the foot. */
 const bare = computed(() => camera.value && !ship.value && !vitals.value.length && !person.value.bpm);
 const env = (label: string) => (lost.value ? '' : (row.value.env.find((e) => e.label === label)?.value ?? ''));
@@ -98,6 +101,7 @@ const icon = ref<SVGElement | null>(null);
           <div v-if="note?.events?.length" class="events">
             <p v-for="e in note.events" :key="e.key" :class="e.severity"><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></p>
           </div>
+          <LastShipMini v-if="left?.lastShip" class="left-ship" :ship="left.lastShip" :live="left.live" :now="now" />
           <CardFoot :place="place" :flight="middle[1] ? middle[1] : null" :flight-label="middle[0]" :last="last" />
         </div>
       </div>
@@ -142,19 +146,36 @@ const icon = ref<SVGElement | null>(null);
 .events { grid-area: events; display: none; height: 87px; overflow: hidden; flex-flow: column wrap; border-top: 1px solid var(--tl-line-soft); } .events p { margin: 0; width: 100%; display: flex; justify-content: space-between; gap: 10px; height: 29px; align-items: center; font-size: 12.5px; } .events span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .events .warn span { color: var(--tl-warn); } .events .alert span { color: var(--tl-bad); } .events time { color: var(--tl-faint); }
 @container tile (min-height: 420px) { .events { display: flex; } }
 .foot { grid-area: foot; }
+.left-ship { display: none; grid-area: left; border-top: 1px solid var(--tl-line-soft); padding-top: 6px; height: 50px; }
 /* not wide enough for three cells: what it is like outside goes first, the opened view has it */
 @container tile (max-width: 520px) { .in:not(.vessel) .foot :deep(.rest .kv:not(.last)) { display: none; } }
 /* only a camera: over both columns down to the foot */
 .in.bare .side { grid-column: 1 / -1; justify-content: center; } .in.bare .read { display: none; }
-/* high: the picture over the whole width, the readings under it */
+/* high: the picture over the whole width; under it the readings at the left and what happened at the right */
 @container tile (max-aspect-ratio: 1 / 1) {
-  .in { grid-template: 'side' minmax(0, 1fr) 'read' auto 'events' auto 'foot' 46px / minmax(0, 1fr); }
+  .in { grid-template: 'side side' minmax(0, 1fr) 'read events' auto 'left left' auto 'foot foot' 46px / var(--cols); }
+  .in:not(:has(.events)) { grid-template: 'side side' minmax(0, 1fr) 'read read' auto 'left left' auto 'foot foot' 46px / var(--cols); }
   .cam .side { justify-content: center; }
   /* as high as its rows: a container by size would have none */
-  .read { container-type: inline-size; grid-auto-rows: 30px; margin-top: 0; }
-  .read > :deep(.bar), .vit > :deep(.vm), .pulse { grid-column: auto !important; }
-  .trace { display: none !important; } .pulse { grid-row: auto !important; }
-  .in.bare .side { grid-column: 1; }
+  .read { container-type: inline-size; grid-auto-rows: 38px; margin-top: 0; }
+  .events { display: flex; height: auto; min-height: 0; margin: 0 0 6px; border-top: 0; flex-flow: column nowrap; }
+  .pulse { grid-column: 1 / -1 !important; }
+  .in:not(.vessel) .pulse { display: flex; flex-direction: column; }
+  .in:not(.vessel) .trace { display: block; position: relative; height: 34px; color: var(--tl-acc); contain: strict; --trace-bg: var(--tl-panel); } .in:not(.vessel) .pulse { grid-row: span 2; }
+  .in:has(.events) .read > :deep(.bar), .in:has(.events) .vit > :deep(.vm) { grid-column: 1 / -1; }
+  .in.bare .side { grid-column: 1 / -1; }
+  .left-ship { display: flex; }
+}
+/* not high enough for the trace and the list */
+@container tile (max-aspect-ratio: 1 / 1) and (max-height: 439px) { .in .trace { display: none !important; } .in .pulse { grid-row: auto !important; } .in .read { grid-auto-rows: 30px; } .in .read > :deep(.bar), .in .vit > :deep(.vm) { grid-column: auto !important; } .in .events { display: none; } .in .pulse { grid-column: auto !important; } .left-ship { display: none; } }
+/* wide but high: beside each other the picture would leave a band under it, so it goes on top, as large as the rest allows */
+@container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 2 / 1) and (min-height: 440px) {
+  .in.cam { grid-template: 'side' minmax(0, 1fr) 'read' auto 'events' auto 'foot' 46px / minmax(0, 1fr); }
+  .in.cam .side { container: shot / size; align-items: center; justify-content: center; }
+  .in.cam .pic { width: min(100cqw, 100cqh * 16 / 9); height: auto; }
+  .in.cam .read { container-type: inline-size; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 36px; margin-top: 0; }
+  .in.cam .read > :deep(.bar), .in.cam .vit > :deep(.vm), .in.cam .pulse { grid-column: auto; }
+  .in.cam .trace { display: none; } .in.cam .pulse { grid-row: auto; }
 }
 /* very low: picture and readings side by side; the foot goes before a reading does */
 @container tile (max-height: 199px) { .in { grid-template: 'side read' minmax(0, 1fr) / var(--cols); } .foot, .events { display: none; } .side, .read { margin: 6px 0; } .read { grid-auto-rows: minmax(0, 30px); } .vit > :deep(.vm), .pulse { grid-column: auto; } }
