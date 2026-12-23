@@ -6,7 +6,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import OverviewCard from './OverviewCard.vue';
 import OverviewTable from './OverviewTable.vue';
-import { cardColumns, counts, itemOf, ordered, shown, sorted, type Filter, type SortKey } from './rules';
+import { cardColumns, cardRows, counts, gunsOf, readLines, readingsOf, itemOf, ordered, shown, sorted, type Filter, type SortKey } from './rules';
 import { useAppWallHost, type WallApi } from '../cams/app-host';
 import { provideWallClock } from '../cams/rules/clock';
 import type { Source } from '../cams/rules/feed';
@@ -68,6 +68,21 @@ const chosenLayout = ref(localStorage.getItem(LAYOUT_KEY));
 const layout = computed(() => (chosenLayout.value === 'table' || chosenLayout.value === 'cards' ? chosenLayout.value : count.value.all >= 25 ? 'table' : 'cards'));
 const width = ref(0);
 const columns = computed(() => cardColumns(list.value.length, width.value));
+const height = ref(0);
+/** A row of cards shares its lines, so it is worked out here and not in the card. */
+const rows = computed(() =>
+  cardRows(
+    list.value.map(({ tile }) => {
+      const m = tile.mates[0];
+      const faces = tile.ship?.faces.length;
+      return { ship: !!tile.ship, aboard: tile.mates.length, guns: tile.ship ? 0 : gunsOf(m.extra?.gear).length, camera: cams.has(m.row.id), lastShip: !tile.ship && !!m.extra?.lastShip, contract: tile.mates.some((x) => x.extra?.contract), reads: !tile.ship ? readLines(readingsOf(m)) : faces === 4 ? 3 : faces === 2 ? 2 : 1 };
+    }),
+    columns.value,
+    height.value,
+    width.value,
+  ),
+);
+const rowOf = (n: number) => rows.value[Math.floor(n / columns.value)];
 /** The rest of the bar, where it is narrow. */
 const menu = ref(false);
 
@@ -128,8 +143,8 @@ const onScroll = () => restored && sessionStorage.setItem(SCROLL_KEY, String(scr
 onMounted(() => {
   leave = clock.look((t) => t - now.value > 4900 && (now.value = t));
   void askOrgs(); // also how the Party page learns that you are signed out
-  if (scroller.value && typeof ResizeObserver === 'function') (sized = new ResizeObserver(([e]) => (width.value = e.contentRect.width))).observe(scroller.value);
-  width.value = scroller.value?.clientWidth ?? 0;
+  if (scroller.value && typeof ResizeObserver === 'function') (sized = new ResizeObserver(([e]) => ([width.value, height.value] = [e.contentRect.width, e.contentRect.height]))).observe(scroller.value);
+  [width.value, height.value] = [scroller.value?.clientWidth ?? 0, scroller.value?.clientHeight ?? 0];
 });
 onBeforeUnmount(() => {
   gone = true;
@@ -183,8 +198,8 @@ const empty = computed(() => {
       <div ref="scroller" class="scroll" @scroll="onScroll">
         <p v-if="!list.length" class="tl-empty msg" role="status" data-test="ov-empty">{{ empty }}</p>
         <OverviewTable v-else-if="layout === 'table'" :items="list" :cams="cams" :notes="notes" :doing="doing" :trips="trips" :picture="picture" :now="now" :sort="sort" :down="down" @open="open" @sort="sortBy" />
-        <div v-else class="cards" :style="{ '--cols': columns }">
-          <OverviewCard v-for="i in list" :key="i.id" :item="i" :cams="cams" :notes="notes" :doing="doing.get(i.id)" :trip="trips.get(i.id) ?? null" :picture="picture" :now="now" :wide="width ? width / columns - 8 : 0" @open="open" @point="point" />
+        <div v-else class="cards" :style="{ '--cols': columns, gridTemplateRows: rows.map((r) => `${r.height}px`).join(' ') }">
+          <OverviewCard v-for="(i, n) in list" :key="i.id" :item="i" :lines="rowOf(n).lines" :reads="rowOf(n).reads" :tall="rowOf(n).tall" :cams="cams" :notes="notes" :doing="doing.get(i.id)" :trip="trips.get(i.id) ?? null" :picture="picture" :now="now" :wide="width ? width / columns - 8 : 0" @open="open" @point="point" />
         </div>
       </div>
       <aside v-if="panel" class="log" data-test="ov-log">
@@ -220,7 +235,7 @@ input { width: 130px; padding: 0 10px; border: 0; border-left: 1px solid var(--t
 .mid { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: 8px; } .mid.paneled { grid-template-columns: minmax(0, 1fr) 320px; }
 .scroll { min-width: 0; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
 .msg { margin: 40px auto; max-width: 44ch; text-align: center; }
-.cards { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); grid-auto-rows: minmax(340px, 1fr); gap: 8px; min-height: 100%; }
+.cards { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 8px; align-content: start; }
 .log { min-height: 0; display: flex; flex-direction: column; background: var(--tl-panel); border: 1px solid var(--tl-line); }
 .log header { flex: none; display: flex; border-bottom: 1px solid var(--tl-line); } .log button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .log header button { min-height: 36px; padding: 0 14px; font-size: 12px; font-weight: 700; color: var(--tl-dim); } .log header button.on { color: #fff; box-shadow: inset 0 -2px 0 var(--tl-acc); }
