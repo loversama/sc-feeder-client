@@ -299,6 +299,13 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .is-ship:not(.blind) .crew { container: crewbox / size; }
   .is-ship:not(.blind) .mate { flex: none; min-height: 0; height: max(40px, calc((100cqh - 32px) / round(up, tan(atan2(100cqh - 32px, 52px)), 1))); }
 }
+/* little height and a contract: it stands on the right over the events, so the ship keeps its height and the crew its lines */
+@container focus (min-width: 700px) and (max-height: 760px) and (orientation: landscape) {
+  .open.is-ship:not(.blind):has(.job) { grid-template-areas: "cam cam ship ship" "cam cam gas gas" "crew lead job job" "crew lead side side"; grid-template-rows: var(--r1) var(--low) auto minmax(0, 1fr); }
+  .open.is-ship.dry:not(.blind):has(.job) { grid-template-areas: "cam cam ship ship" "crew lead job job" "crew lead side side"; grid-template-rows: var(--camh) auto minmax(0, 1fr); }
+  .is-ship .job :deep(.void-panel-b) { padding-block: 6px; gap: 0; } .is-ship .job :deep(.void-panel-b > *) { min-width: 0; max-width: 100%; }
+  .is-ship .d > :not(.feed) :deep(.void-panel-b) { padding-block: 4px; } .is-ship .job .pl { min-width: 0; width: 100%; } .is-ship .job .pl small { display: block; } .is-ship .d > .feed { min-height: 0; } .is-ship .job .pl b { font-size: 14px; } .is-ship .job .pl b, .is-ship .job .pl small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
 /* thin and ours: with the standard properties set, Chromium draws the system's arrows instead */
 .feed :deep(.void-panel-b)::-webkit-scrollbar, .crew :deep(.void-panel-b)::-webkit-scrollbar { width: 4px; }
 .feed :deep(.void-panel-b)::-webkit-scrollbar-thumb, .crew :deep(.void-panel-b)::-webkit-scrollbar-thumb { background: var(--tl-faint); }
@@ -338,6 +345,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .is-foot.blind.few:not(.solo) .beat { flex: 1; height: auto; min-height: 58px; max-height: 150px; }
 }
 @container focus (min-width: 700px) and (min-height: 760px) and (orientation: landscape) {
+  .is-foot.roomy.blind .dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 16px; justify-items: center; --vm-size: clamp(96px, 16cqh, 170px); } .is-foot.roomy.blind .rg { display: none; }
   .is-foot.blind.few .dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 16px; justify-items: center; --vm-size: clamp(96px, 14cqh, 150px); } .is-foot.blind.few .rg { display: none; }
 }
 @container focus (min-width: 600px) and (min-height: 900px) and (orientation: portrait) {
@@ -356,10 +364,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .is-foot.blind:not(.solo) { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); }
   .is-foot.blind:not(.solo) .a { grid-area: 1 / 1 / auto / span 2; } .is-foot.blind:not(.solo) .b { grid-area: 2 / 1; } .is-foot.blind:not(.solo) .c { grid-area: 2 / 2; }
   /* nothing that lists: the vitals in rings, down to Location at the foot */
-  .is-foot.roomy.blind .c > :last-child { flex-grow: 1; }
   .is-foot.roomy.blind .vitals { flex: 1; min-height: 0; } .is-foot.roomy.blind .vitals :deep(.void-panel-b) { flex: 1; min-height: 0; justify-content: space-evenly; }
-  .is-foot.roomy.blind .dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 16px; justify-items: center; --vm-size: clamp(96px, 18cqh, 170px); }
-  .is-foot.roomy.blind .rg { display: none; } .is-foot.roomy.blind .beat { height: clamp(58px, 12cqh, 120px); } .is-foot.roomy.blind .beat p { font-size: clamp(38px, 7cqh, 72px); }
+  .is-foot.roomy.blind .beat { height: clamp(58px, 12cqh, 120px); } .is-foot.roomy.blind .beat p { font-size: clamp(38px, 7cqh, 72px); }
 }
 @container focus (min-width: 600px) and (orientation: portrait) {
   .is-foot.blind:not(.solo) { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.1fr); }

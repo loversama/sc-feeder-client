@@ -186,6 +186,8 @@ app.whenReady().then(async () => {
         }
         const tag = t.querySelector('header .tag'); if (tag && tag.scrollWidth > tag.clientWidth + 1) bad.push(name + ': state cut');
       }
+      // never sideways
+      for (const e of document.querySelectorAll('.wallpage .rows, .wallpage .low, .wallpage .wall')) if (e.scrollWidth > e.clientWidth + 1) bad.push(e.className + ' scrolls sideways by ' + (e.scrollWidth - e.clientWidth));
       return { bad, count: tiles.length };
     })()`);
     check(count > 0 && !bad.length, `cams wall at ${size}: ${count} tiles on one grid`, bad);
@@ -207,6 +209,8 @@ app.whenReady().then(async () => {
           const last = Math.max(...[...col.children].map((e) => box(e).bottom));
           if (Math.abs(end - last) > 1 && col.scrollHeight <= col.clientHeight + 1) bad.push(col.className + ' ends ' + Math.round(end - last) + ' short');
         }
+        // nothing cut by its panel's lower edge
+        for (const e of open.querySelectorAll('.vitals .vm, .vitals .beat, .surr .pl')) if (e.getClientRects().length && box(e).bottom > box(e.closest('.void-panel')).bottom + 0.5) bad.push('cut ' + e.className);
         for (const li of open.querySelectorAll('.cb li, .cb .guns li')) if (li.scrollWidth > li.clientWidth + 1) bad.push('name cut: ' + li.textContent.trim());
         return { bad };
       })()`);

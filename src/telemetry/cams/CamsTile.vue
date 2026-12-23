@@ -52,6 +52,9 @@ const camera = computed(() => {
   const k = props.cams.get(row.value.id)?.kind;
   return !!k && k !== 'lost' && !(lost.value && k !== 'live');
 });
+/** Stand for the words where two bars in a row leave no room for them. */
+const HULL = 'M12 2l9 5v10l-9 5-9-5V7z';
+const SHIELD = 'M12 3l8 3v6c0 4.5-3.4 8-8 9-4.6-1-8-4.5-8-9V6z';
 const gear = computed(() => props.tile.mates[0].extra?.gear);
 /** The ship somebody on foot got out of. */
 const left = computed(() => (ship.value ? undefined : props.tile.mates[0].extra));
@@ -89,8 +92,8 @@ const icon = ref<SVGElement | null>(null);
           </div>
           <div class="read">
             <template v-if="ship">
-              <CamsBar v-if="ship.hull !== null" label="Hull" :pct="lost ? null : ship.hull" :level="lost ? '' : lvlHull(ship.hull)" />
-              <CamsBar v-if="ship.shields !== null" label="Shields" :level="lost || ship.shields || state.shields !== 'down' ? '' : 'bad'" :pct="lost ? null : ship.shields" :color="!lost && ship.shields ? shieldFaceColor(ship.shields) : ''" :word="lost || ship.shields ? '' : state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : ''" />
+              <CamsBar v-if="ship.hull !== null" label="Hull" :icon="HULL" :pct="lost ? null : ship.hull" :level="lost ? '' : lvlHull(ship.hull)" />
+              <CamsBar v-if="ship.shields !== null" label="Shields" :icon="SHIELD" :level="lost || ship.shields || state.shields !== 'down' ? '' : 'bad'" :pct="lost ? null : ship.shields" :color="!lost && ship.shields ? shieldFaceColor(ship.shields) : ''" :word="lost || ship.shields ? '' : state.shields === 'down' ? 'Down' : state.shields === 'off' ? 'Off' : ''" />
             </template>
             <div v-if="person.bpm || lost" class="pulse" :class="person.heart">
               <VitalMark kind="heart" shape="row" :value="lost ? null : person.bpm" :level="lost ? 'na' : person.heart" />
@@ -111,7 +114,7 @@ const icon = ref<SVGElement | null>(null);
 </template>
 
 <style scoped>
-.ctile { position: relative; display: grid; min-width: 0; min-height: 0; font-variant-numeric: tabular-nums; }
+.ctile { position: relative; display: grid; grid-template-columns: minmax(0, 1fr); min-width: 0; min-height: 0; font-variant-numeric: tabular-nums; }
 .ctile > :first-child { min-height: 0; } .ctile :deep(.void-panel-in), .ctile :deep(.void-panel-b) { min-height: 0; }
 /* the state is never cut: the name gives way */
 .ctile :deep(.void-panel-h .ttl) { flex: 0 1 auto; } .ctile :deep(.void-panel-h .tag) { flex: none; max-width: 75%; }
@@ -122,7 +125,7 @@ const icon = ref<SVGElement | null>(null);
 .side { grid-area: side; display: flex; flex-direction: column; gap: 6px; margin: 10px 0; min-width: 0; min-height: 0; }
 .pic { position: relative; flex: none; display: grid; height: 26px; }
 .cam .pic { height: auto; aspect-ratio: 16 / 9; width: 100%; max-height: 100%; }
-.corner { position: absolute; z-index: 2; right: 4px; bottom: 4px; width: clamp(48px, 13cqw, 96px); height: clamp(48px, 13cqw, 96px); padding: 2px; background: rgba(11, 11, 14, 0.82); border: 1px solid var(--tl-line); }
+.corner { position: absolute; z-index: 2; right: 4px; bottom: 4px; aspect-ratio: 1; height: clamp(48px, 13cqw, 96px); max-height: calc(100% - 34px); padding: 2px; background: rgba(11, 11, 14, 0.82); border: 1px solid var(--tl-line); }
 .pic :deep(.stamp) { top: 8px; bottom: auto; }
 .corner :deep(.arm), .corner :deep(.labels), .corner :deep(.hdg) { display: none; }
 .art { flex: 1; min-height: 0; display: grid; }
@@ -131,13 +134,16 @@ const icon = ref<SVGElement | null>(null);
 @container ring (max-height: 109px) or (max-width: 109px) { .rbox :deep(.arm), .rbox :deep(.labels), .rbox :deep(.hdg) { display: none; } }
 .lost .rbox, .lost .corner { filter: grayscale(1) brightness(0.62); }
 /* readings from the top, sharing the height, at most 44 each */
-.read { grid-area: read; margin: 6px 0; min-width: 0; min-height: 0; overflow: hidden; container: read / size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 44px); align-content: start; align-items: center; gap: 0 12px; --vm-size: 14px; --vm-font: 13px; }
+.read { grid-area: read; margin: 6px 0; min-width: 0; min-height: 0; overflow: hidden; container: read / size; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: minmax(0, 44px); align-content: start; align-items: start; gap: 0 12px; --vm-size: 14px; --vm-font: 13px; }
 .vit { display: contents; }
 .pulse, .vit > :deep(.vm) { grid-column: 1 / -1; min-width: 0; }
 .vessel .vit > :deep([data-vital='water']), .vessel .vit > :deep([data-vital='food']) { grid-column: auto; }
 /* narrow: health and oxygen share a row too; narrower than that, everything has its own */
 @container read (min-width: 130px) and (max-width: 169px) { .vit > :deep([data-vital='health']), .vit > :deep([data-vital='oxygen']) { grid-column: auto; } }
-@container read (max-width: 129px) { .read > :deep(.bar), .vit > :deep(.vm), .vessel .vit > :deep(.vm) { grid-column: 1 / -1; } }
+@container read (max-width: 129px) { .in:not(.vessel) .vit > :deep(.vm) { grid-column: 1 / -1; } }
+/* a ship has more to say: health and oxygen always share a row, water and food too; where the words don't fit, the signs say it */
+.vessel .vit > :deep(.vm) { grid-column: auto; }
+@container read (max-width: 199px) { .vessel .vit :deep(.w) { display: none; } }
 .ctile :deep(.vm.heart.ok) { --vm-col: var(--tl-acc); }
 .trace { display: none; } .beat { display: none; }
 /* on foot with height to spare, the heart has its trace under it */
@@ -151,6 +157,8 @@ const icon = ref<SVGElement | null>(null);
 @container tile (max-width: 520px) { .in:not(.vessel) .foot :deep(.rest .kv:not(.last)) { display: none; } }
 /* only a camera: over both columns down to the foot */
 .in.bare .side { grid-column: 1 / -1; justify-content: center; } .in.bare .read { display: none; }
+/* a ship tile this narrow gives its readings more of the width: they are two to a row */
+@container tile (max-width: 269px) { .in.vessel { --cols: minmax(0, 34fr) minmax(0, 66fr); column-gap: 8px; padding: 0 8px; } }
 /* high: the picture over the whole width; under it the readings at the left and what happened at the right */
 @container tile (max-aspect-ratio: 1 / 1) {
   .in { grid-template: 'side side' minmax(0, 1fr) 'read events' auto 'left left' auto 'foot foot' 46px / var(--cols); }
