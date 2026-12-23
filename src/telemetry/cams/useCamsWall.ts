@@ -7,7 +7,7 @@ import type { BoardEvent } from '../../../shared/telemetry/live-model';
 import type { Doing, Trend, Trip } from './rules/ship-trip';
 import { allCameras, allFeeds } from './rules/all';
 import { happened, type Note } from './rules/note';
-import { camFeed, camOnly, type Cam } from './rules/cams';
+import { camFeed, camOnly, type Cam, type Place } from './rules/cams';
 import type { WallClock } from './rules/clock';
 import { doings } from './rules/doing';
 import { commandFeed, type Contract, type FeedStatus, type SocketLike, type Source } from './rules/feed';
@@ -52,6 +52,8 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   const status = ref<FeedStatus>('connecting');
   const tiles = shallowRef<Tile[]>([]);
   const cams = shallowReactive(new Map<string, Cam>());
+  /** Who has a picture, or the box of one, by person. Absent: the compact line. */
+  const place = shallowReactive(new Map<string, Place>());
   /** Running jumps, by tile. */
   const trips = shallowReactive(new Map<string, Trip>());
   /** What every ship is doing, by tile. */
@@ -152,6 +154,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     if (f.status !== 'live') {
       tiles.value = [];
       cams.clear();
+      place.clear();
       trips.clear();
       doing.clear();
       notes.clear();
@@ -160,6 +163,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     }
     // A cam is only shown on a wall the viewer may see.
     set(cams, c.cams, (a, b) => a === b);
+    set(place, c.place, (a, b) => a === b);
     offered.value = c.offered;
     const only = camOnly(new Set(f.mates.map((m) => m.row.id)), c.names).map(({ id, name }) => {
       if (strangers.get(id)?.row.name !== name) strangers.set(id, strangerMate(id, name));
@@ -235,6 +239,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     status.value = 'connecting';
     tiles.value = [];
     cams.clear();
+    place.clear();
     trips.clear();
     doing.clear();
     notes.clear();
@@ -270,5 +275,5 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     detail.value = { events: picked && feed ? feed.events(picked) : [], trend: null, spot: null, contract: null };
     read();
   };
-  return { status, tiles, cams, trips, doing, notes, detail, offered, live, show, orgOf, liveOnly };
+  return { status, tiles, cams, place, trips, doing, notes, detail, offered, live, show, orgOf, liveOnly };
 }
