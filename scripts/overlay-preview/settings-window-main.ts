@@ -137,7 +137,8 @@ const target: Record<string, unknown> = {
   // Saves merge like the server does, so a switch stays where it was put.
   setSharing: async (patch: Record<string, unknown>) => {
     calls.push({ channel: 'setSharing', arg: patch });
-    Object.assign(sharing, patch);
+    // one level deeper too: a party box names no orgs, and the server keeps them
+    for (const [key, v] of Object.entries(patch)) (sharing as any)[key] = typeof v === 'object' ? { ...(sharing as any)[key], ...(v as object) } : v;
     return { ok: true, sharing: { ...sharing } };
   },
   invoke: async (channel: string, arg?: unknown) => {

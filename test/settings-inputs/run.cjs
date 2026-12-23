@@ -177,6 +177,31 @@ async function main() {
     }
   }
 
+  // Sharing: the party is the first row, and a click anywhere in a cell saves exactly that one thing.
+  {
+    const s = await open({ show: 'sharing' }, { page: WINDOW, ready: '[data-col=gear]', width: 1078, height: 645 });
+    const rows = await s.js(`[...document.querySelectorAll('[data-anchor=sharing] tbody th')].map((t) => t.innerText.trim())`);
+    check(rows.join() === 'My party,VOID,WING', 'sharing: My party is the first row', rows);
+    const sent = async () => (await s.calls()).filter((c) => c.channel === 'setSharing' || c.channel === 'bodycam:set-settings');
+    // near a corner of the cell, well away from the box
+    const click = async (row, cell) => {
+      const at = await s.js(`(() => { const td = document.querySelectorAll('[data-anchor=sharing] tbody tr')[${row}].querySelector('[data-cell=${cell}]'); td.scrollIntoView({ block: 'center' }); const r = td.getBoundingClientRect(); return { x: Math.round(r.left + 5), y: Math.round(r.top + 5) }; })()`);
+      for (const type of ['mouseDown', 'mouseUp']) s.win.webContents.sendInputEvent({ type, ...at, button: 'left', clickCount: 1 });
+      await sleep(400);
+    };
+    for (const [row, cell, name, want] of [
+      [0, 'contracts', 'party contracts', { channel: 'setSharing', arg: { contracts: { party: true } } }],
+      [2, 'location', 'org location', { channel: 'setSharing', arg: { location: { orgs: ['VOID', 'WING'], party: false } } }],
+      [0, 'bodycam', 'party body-cam', { channel: 'bodycam:set-settings', arg: { orgs: [], enabled: true, party: true } }],
+    ]) {
+      const before = (await sent()).length;
+      await click(row, cell);
+      const now = (await sent()).slice(before);
+      check(JSON.stringify(now) === JSON.stringify([want]), `sharing: a click in the cell saves ${name} and nothing else`, now);
+    }
+    s.win.destroy();
+  }
+
   // 8. Esc: clears the search first, then closes the window (not while a dropdown is open).
   await p.type('[data-test=settings-search]', 'sound');
   await p.key('Escape');
