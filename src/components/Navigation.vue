@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { defineProps, defineEmits, ref, onMounted, computed, watch } from 'vue'
 import { ElAvatar, ElMessage } from 'element-plus'
-import { User, Key, Switch, MapLocation, Close, ArrowDown, Trophy, Calendar, DataAnalysis, Bell, Headset } from '@element-plus/icons-vue'
+import { User, Key, Switch, MapLocation, Close, ArrowDown, Trophy, Calendar, Reading, Bell, Headset } from '@element-plus/icons-vue'
 import { useUserState } from '../composables/useUserState'
 import { useNavigationState } from '../composables/useNavigationState'
 
@@ -108,15 +108,15 @@ watch(isAuthenticated, (newVal, oldVal) => {
 })
 
 // Enhanced helper function to open external website with new architecture support
-const openExternalSection = async (section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'account', title?: string) => {
+const openExternalSection = async (section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'account', title?: string) => {
   try {
     // First try the new enhanced WebContentsView system for Steam-like embedded experience
-    if (['profile', 'leaderboard', 'map', 'events', 'stats'].includes(section) && window.logMonitorApi?.openEnhancedWebContentWindow) {
+    if (['profile', 'leaderboard', 'map', 'events', 'stats', 'wiki'].includes(section) && window.logMonitorApi?.openEnhancedWebContentWindow) {
       try {
         console.log(`[Navigation] Attempting enhanced WebContentsView for ${section}`);
         console.log(`[Navigation] This will create/restore/focus the web content window and navigate to ${section}`);
         
-        const result = await window.logMonitorApi.openEnhancedWebContentWindow(section as 'profile' | 'leaderboard' | 'map' | 'events' | 'stats');
+        const result = await window.logMonitorApi.openEnhancedWebContentWindow(section as 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki');
         
         if (result?.success) {
           console.log(`[Navigation] Enhanced WebContentsView opened/focused successfully for ${section}:`, result);
@@ -210,8 +210,8 @@ const handleCommand = async (command: string) => {
       await navigateToSection('map', 'navigation-menu')
     } else if (command === 'events') {
       await navigateToSection('events', 'navigation-menu')
-    } else if (command === 'stats') {
-      await navigateToSection('stats', 'navigation-menu')
+    } else if (command === 'wiki') {
+      await navigateToSection('wiki', 'navigation-menu')
     } else if (command === 'settings') {
       await window.logMonitorApi?.openSettingsWindow?.()
     } else if (command === 'account-settings') {
@@ -387,12 +387,12 @@ const closeMenu = () => {
                 </button>
                 
                 <button 
-                  @click="handleCommand('stats')" 
+                  @click="handleCommand('wiki')" 
                   class="menu-button"
                 >
                   <div class="button-content">
-                    <el-icon :size="24"><DataAnalysis /></el-icon>
-                    <span>Stats</span>
+                    <el-icon :size="24"><Reading /></el-icon>
+                    <span>Wiki</span>
                   </div>
                 </button>
               </div>
@@ -922,4 +922,4 @@ const closeMenu = () => {
   transform: scaleY(0);
   opacity: 0;
 }
-</style>
+</style>
