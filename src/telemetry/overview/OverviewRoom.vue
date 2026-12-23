@@ -79,6 +79,7 @@ const rows = computed(() =>
     }),
     columns.value,
     height.value,
+    width.value,
   ),
 );
 const rowOf = (n: number) => rows.value[Math.floor(n / columns.value)];

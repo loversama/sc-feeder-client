@@ -140,7 +140,9 @@ export const readLines = (readings: number) => (readings === 3 ? 1 : Math.ceil(r
 /** Lines of the list: the crew, or guns (two a line beside a camera) and two for a last ship; one more for a contract. */
 export const listLines = (n: Need, most: number) => (n.ship ? Math.min(most, n.aboard) : Math.min(4, n.camera ? Math.ceil(n.guns / 2) : n.guns) + (n.lastShip ? 2 : 0)) + (n.contract ? 1 : 0);
 
-export function cardRows(needs: Need[], columns: number, viewHeight: number): Row[] {
+export function cardRows(needs: Need[], columns: number, viewHeight: number, viewWidth = 0): Row[] {
+  // a high row ends where a picture over the whole width (16:9, 10 above and below) has its room
+  const card = viewWidth ? (viewWidth - ROW_GAP * (columns - 1)) / columns : 0;
   const rows = Array.from({ length: Math.ceil(needs.length / columns) }, (_, i) => needs.slice(i * columns, (i + 1) * columns));
   const lines = (row: Need[], most: number) => Math.max(0, ...row.map((n) => listLines(n, most)));
   const least = rows.map((r) => Math.max(MIN_ROW, 226 + lines(r, 4) * LINE));
@@ -158,8 +160,9 @@ export function cardRows(needs: Need[], columns: number, viewHeight: number): Ro
     const fits = (l: number) => height - HEADER - FOOT - (reads * 30 + 4) - l * LINE >= PICTURE;
     // a high row lists everybody aboard, up to eight, if the picture still has its room
     const all = lines(rows[i], 8);
-    if (fits(all)) return { height, lines: all, reads, tall: true };
     const some = lines(rows[i], 4);
-    return { height, lines: some, reads, tall: fits(some) };
+    const [count, tall] = fits(all) ? [all, true] : [some, fits(some)];
+    const needed = HEADER + Math.ceil(((card - 28) * 9) / 16) + 20 + reads * 30 + 4 + count * LINE + 1 + FOOT;
+    return { height: tall && card ? Math.min(height, Math.max(MIN_ROW, needed)) : height, lines: count, reads, tall };
   });
 }

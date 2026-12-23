@@ -96,6 +96,10 @@ test('a shared contract stays over live snapshots and goes with a message withou
   assert.deepEqual([r.of(), r.of('b'), r.feed.contract('a')], [undefined, HAUL, null]);
   r.says(undefined, { unknown: true }); // could not look: nothing stays up
   assert.equal(r.of('b'), undefined);
+  r.push('telemetryBoardUpdate', snap(row('b', { contract: HAUL })));
+  assert.equal(r.of('b'), undefined, 'and no row brings them back');
+  r.says({ b: HAUL }); // the next answer that knows
+  assert.deepEqual([r.of('b'), r.feed.contract('b')], [HAUL, HAUL]);
 });
 
 test('a contract goes when the person leaves the board, and with the board', () => {

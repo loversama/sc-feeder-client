@@ -94,6 +94,8 @@ test('a row of cards shares its lines; it grows with them, and never past 620', 
   // no room for all eight and the picture: four are listed
   const middle = cardRows([need({ ship: true, aboard: 8 }), need()], 2, 560);
   assert.deepEqual(middle, [{ height: 560, lines: 4, reads: 3, tall: true }]);
+  // a high row is no higher than a picture over the whole width needs: the rest stays under the cards
+  assert.equal(cardRows([need(), need()], 2, 900, 708)[0].height, 31 + 182 + 20 + 94 + 1 + 46);
   // the rows share the height of the view
   assert.deepEqual(cardRows([need(), need()], 1, 900).map((r) => r.height), [446, 446]);
 });

@@ -9,6 +9,7 @@ import { computed, ref, watch } from 'vue';
 import CamsBar from '../cams/CamsBar.vue';
 import CamsPanel from '../cams/CamsPanel.vue';
 import CamsPicture from '../cams/CamsPicture.vue';
+import CamsShape from '../cams/CamsShape.vue';
 import CardFoot from '../parts/CardFoot.vue';
 import FigureStill from '../figure/FigureStill.vue';
 import LastShipMini from '../parts/LastShipMini.vue';
@@ -35,6 +36,8 @@ const lost = computed(() => props.item.tile.state === 'lost');
 const filmed = computed(() => mates.value.find((m) => props.cams.has(m.row.id)));
 const swapped = ref(false);
 const left = computed(() => (ship.value ? undefined : lead.value.extra));
+/** null = still being drawn: no shape jumps to armour a moment later. */
+const drawn = ref<boolean | null>(null);
 watch(() => props.picture, () => (swapped.value = false));
 const camera = computed(() => (props.picture === 'camera' ? !swapped.value : props.picture === 'ship' ? swapped.value : !!filmed.value !== swapped.value));
 const note = computed(() => props.notes.get(lead.value.row.id));
@@ -97,8 +100,11 @@ const tag = computed(() => {
           </div>
           <div v-else class="art">
             <ShipScope v-if="ship" :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="doing.faces" />
-            <!-- without gear to draw, the place stays empty and the readings stay where they are -->
-            <FigureStill v-else :gear="lead.extra?.gear" />
+            <!-- no gear or no model of it: the grey shape -->
+            <template v-else>
+              <FigureStill v-if="lead.extra?.gear" :gear="lead.extra.gear" @drawn="drawn = $event" />
+              <CamsShape v-if="!lead.extra?.gear || drawn === false" />
+            </template>
             <button v-if="filmed" type="button" class="corner cambtn" title="Show the camera" aria-label="Show the camera" @click.stop="swapped = !swapped">Camera</button>
           </div>
           <div class="read">
@@ -142,7 +148,7 @@ const tag = computed(() => {
 .pic, .art { grid-area: pic; position: relative; margin: 10px 0; min-width: 0; min-height: 0; }
 .pic { container: camp / inline-size; display: grid; align-self: start; width: 100%; aspect-ratio: 16 / 9; max-height: calc(100% - 20px); }
 .art { container-type: size; display: grid; place-items: center; }
-.art > :first-child { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); } .art > img:first-child { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.art > :first-child { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); } .art > img:first-child, .art > img.shape { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
 /* a person stands down to the foot, or to their last ship */
 .in:not(.vessel) .art { grid-row: 1 / 3; }
 .in.under:not(.vessel) .art { margin-bottom: calc(var(--under) + 6px); }
