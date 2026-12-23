@@ -74,6 +74,13 @@ export const isPeoplePage = (p: unknown): p is string => typeof p === 'string' &
 /** The pages a name in the feed, the timeline or an event's details may open. */
 export const isWikiPage = (p: unknown): p is string => typeof p === 'string' && /^\/(ship|weapon|armour|npc|mission|blueprint|location|user|orgs)\/[A-Za-z0-9_.%-]{1,120}$/.test(p) && !p.includes('..');
 
+/** A website address without what the app adds to load it: safe to hand to the player's browser. */
+export function withoutAppParams(url: string): string {
+  const u = new URL(url);
+  for (const k of ['source', 'embedded', 'auth']) u.searchParams.delete(k);
+  return u.href;
+}
+
 /** Only a path on our own site may be opened in the view. */
 export function safeSitePath(p: unknown): string | null {
   if (typeof p !== 'string' || !p.startsWith('/') || p.startsWith('//') || p.includes('\\') || p.length > 500) return null;

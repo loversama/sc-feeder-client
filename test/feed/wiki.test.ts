@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createWikiIndex } from '../../electron/modules/wiki-index';
 import { logMoment } from '../../electron/modules/telemetry/log-moments';
 import { feedRow } from '../../shared/feed-view';
-import { isWikiPage } from '../../shared/main-view';
+import { isWikiPage, withoutAppParams } from '../../shared/main-view';
 import { certainPlayer } from '../../shared/wiki-names';
 import { eventView } from '../../shared/telemetry/live-model';
 import type { KillEvent } from '../../shared/types';
@@ -44,6 +44,10 @@ test('every kind of name finds its page by its exact id, and nothing else is a l
 test('only pages of the kinds we link may be opened', () => {
   for (const ok of ['/user/TestPilot', '/orgs/TESTORG', '/location/rec-1', '/mission/abc-1', '/weapon/TEST_Rifle']) assert.ok(isWikiPage(ok), ok);
   for (const no of ['/settings', '/user/a/b', '/user/..', 'https://example.com/user/x', '//example.com', '/user/x?auth=true', null]) assert.ok(!isWikiPage(no), String(no));
+});
+
+test('the browser gets the page without what the app adds', () => {
+  assert.equal(withoutAppParams('https://voidlog.gg/ship/TEST_Ship?source=electron&embedded=true&auth=true&tab=x'), 'https://voidlog.gg/ship/TEST_Ship?tab=x');
 });
 
 test('a name on a kill is a player page only when it is certain', () => {

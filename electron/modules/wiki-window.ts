@@ -14,7 +14,7 @@ import { addSiteView, sendAuthTo, siteAddress, siteViewPreferences, SITE_CSS } f
 import { isSite, openInBrowser, senderIsOwnPage, siteUrl } from './site-guard';
 import { trackWindow } from './window-places';
 import { getIconPath, getPreloadPath } from './window-manager';
-import { isWikiPage } from '../../shared/main-view';
+import { isWikiPage, withoutAppParams } from '../../shared/main-view';
 
 const MODULE_NAME = 'WikiWindow';
 /** Height of the window's own bar (wiki-window.html), as the Map window's. */
@@ -41,12 +41,7 @@ async function load(path: string): Promise<void> {
 }
 
 /** The address "Open in browser" hands over: the page on screen, without what the app adds to it. */
-export function browserAddress(current: string, asked: string): string {
-  if (!isSite(current)) return `${siteUrl()}${asked}`;
-  const u = new URL(current);
-  for (const k of ['source', 'embedded', 'auth']) u.searchParams.delete(k);
-  return u.href;
-}
+const browserAddress = (current: string, asked: string) => (isSite(current) ? withoutAppParams(current) : `${siteUrl()}${asked}`);
 
 /** Open (or bring forward) the wiki window at one page of the website. */
 export function openWikiWindow(page: string): boolean {
@@ -108,7 +103,9 @@ export function openWikiWindow(page: string): boolean {
 export function registerWikiWindowIpc(): void {
   ipcMain.handle('wiki-window:browser', (e) => {
     if (!win || win.isDestroyed() || !view || e.sender !== win.webContents || !senderIsOwnPage(e)) return false;
-    openInBrowser(browserAddress(view.webContents.getURL(), wanted));
+    const address = browserAddress(view.webContents.getURL(), wanted);
+    logger.info(MODULE_NAME, `Open in browser: ${new URL(address).pathname}`);
+    openInBrowser(address);
     return true;
   });
 }
