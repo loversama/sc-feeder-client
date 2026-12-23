@@ -47,6 +47,7 @@ export async function server() {
   s.handlers.set('overlay_orgs', () => ({ ok: true, orgs: ORGS }));
   s.handlers.set('subscribe_telemetry_board', (d) => (setTimeout(() => s.emitAll('telemetryBoard', { ok: true, scope: 'org', tag: d?.tag, board: board() }), 50), { ok: true }));
   s.handlers.set('subscribe_party_board', () => ({ ok: true, selfId: 'me', roster: party().roster }));
+  s.frontend = true;
   await s.start(5324);
   return { s, cam };
 }
@@ -56,12 +57,12 @@ export function game(address: string) {
   const root = loadTelemetryRoot();
   const req = root.lookupType(`${TELEMETRY_PACKAGE}.TelemetryStreamRequest`);
   const res = root.lookupType(`${TELEMETRY_PACKAGE}.TelemetryStreamResponse`);
-  const state = { at: 'ship' as 'ship' | 'foot' };
+  const state = { at: 'ship' as 'ship' | 'foot', armistice: false, warning: false };
   const frame = () => {
     const foot = state.at === 'foot';
     const f: any = { actor: { vitals, state: foot ? { locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } : { locomotion: 'ACTOR_LOCOMOTION_STATE_SEATED', crew_role: 'ACTOR_CREW_ROLE_PILOT', seat_name: 'Seat_Pilot' } } };
-    if (!foot) f.vehicle = { state: { name: 'ORIG_M60_123456789012', class_name: 'ORIG_M60', manufacturer: 'Origin Jumpworks', type: 'VEHICLE_TYPE_SPACESHIP', health: 0.9, shields: { level: 0.8, faces: [0.8, 0.8, 0.8, 0.8] }, master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, flight: { state: { is_landed: true, gear: `${G}DEPLOYED` }, instruments: { speed: 0, heading: 197, hydrogen_fuel: 0.6, quantum_fuel: 0.74 } } } };
-    return Buffer.from(encodeFull(f, {}));
+    if (!foot) f.vehicle = { state: { name: 'ORIG_M60_123456789012', class_name: 'ORIG_M60', manufacturer: 'Origin Jumpworks', type: 'VEHICLE_TYPE_SPACESHIP', health: 0.9, shields: { level: 0.8, faces: [0.8, 0.8, 0.8, 0.8] }, master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, ...(state.warning ? { annunciators: { wpn: 'ANNUNCIATOR_STATE_MAJOR_ON' } } : {}), flight: { state: { is_landed: true, gear: `${G}DEPLOYED` }, instruments: { speed: 0, heading: 197, hydrogen_fuel: 0.6, quantum_fuel: 0.74 } } } };
+    return Buffer.from(encodeFull(f, { actor: { state: { whereabouts: { path: [{ label: 'Stanton System' }], armistice: state.armistice } } } } as any));
   };
   const srv = new grpc.Server();
   srv.addService(

@@ -23,7 +23,7 @@ const tokenExp = (t: string) => {
   }
 };
 
-type Conn = { ws: WebSocket; authed: boolean; token?: string; query: URLSearchParams };
+type Conn = { ws: WebSocket; authed: boolean; token?: string; query: URLSearchParams; frontend?: boolean };
 
 export class FakeVoidlogServer {
   port = 0;
@@ -37,6 +37,8 @@ export class FakeVoidlogServer {
   handlers = new Map<string, (data: any) => unknown>();
   /** Plain HTTP requests (the REST routes a check needs); none = 404. */
   onHttp: ((req: http.IncomingMessage, res: http.ServerResponse) => void) | null = null;
+  /** Also answer the /frontend namespace (body cam wall, boards): the same handlers and pushes. Off: not answered. */
+  frontend = false;
   #http: http.Server | null = null;
   #wss: WebSocketServer | null = null;
   #conns = new Set<Conn>();
@@ -63,7 +65,10 @@ export class FakeVoidlogServer {
 
   /** Server push to every authenticated socket. */
   emitAll(event: string, data?: unknown): void {
-    for (const c of this.#conns) if (c.authed) this.#send(c, event, data);
+    for (const c of this.#conns) {
+      if (c.authed) this.#send(c, event, data);
+      if (c.frontend) c.ws.send(`42/frontend,${JSON.stringify(data === undefined ? [event] : [event, data])}`);
+    }
   }
 
   get openSockets(): number {
@@ -83,9 +88,25 @@ export class FakeVoidlogServer {
     conn.ws.send(`42/client,${JSON.stringify(data === undefined ? [event] : [event, data])}`);
   }
 
+  #onFrontend(conn: Conn, type: string, ackId: string, json: string): void {
+    if (!this.frontend) return;
+    if (type === '0') {
+      conn.frontend = true;
+      conn.ws.send(`40/frontend,${JSON.stringify({ sid: `f${++this.#sid}` })}`);
+      return;
+    }
+    if (type !== '2') return;
+    const [event, data] = JSON.parse(json);
+    const handler = this.handlers.get(event);
+    const answer = handler?.(data); // the wall subscribes to a board without asking for an answer
+    if (handler && ackId) conn.ws.send(`43/frontend,${ackId}${JSON.stringify([answer])}`);
+  }
+
   #onPacket(conn: Conn, p: string): void {
     if (p === '3') return; // engine.io pong
     if (!p.startsWith('4')) return;
+    const other = p.match(/^4(\d)\/frontend,(\d*)(.*)$/s);
+    if (other) return this.#onFrontend(conn, other[1], other[2], other[3]);
     const m = p.match(/^4(\d)(?:\/client,)?(\d*)(.*)$/s);
     if (!m) return;
     const [, type, ackId, json] = m;

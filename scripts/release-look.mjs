@@ -26,7 +26,7 @@ const check = (name, ok, why = '') => say(ok ? 'ok' : 'FAIL', name, ok ? '' : wh
 const has = (re, dirs = ['src', 'electron', 'shared']) => dirs.some((d) => fs.readdirSync(path.join(root, d), { recursive: true }).some((f) => /\.(ts|vue)$/.test(f) && re.test(fs.readFileSync(path.join(root, d, f), 'utf8'))));
 
 // ---------------------------------------------------------------------------------------------- the runner
-const PARTS = ['windows', 'main', 'telemetry', 'people', 'wiki', 'party'];
+const PARTS = ['windows', 'main', 'telemetry', 'people', 'wiki', 'party', 'search'];
 const part = process.env.LOOK_PART;
 if (!part) {
   if (!fs.existsSync(path.join(root, 'dist/index.html'))) { console.error('No build: npm run build first'); process.exit(2); }
@@ -35,9 +35,23 @@ if (!part) {
   const exe = path.join(out, 'app.sh');
   fs.writeFileSync(exe, `#!/bin/sh\nexec "${electron}" "${root}" "$@"\n`, { mode: 0o755 });
   const xvfb = ['env', '-u', 'WAYLAND_DISPLAY', 'xvfb-run', '-a', '-s', '-screen 0 2560x1440x24', 'node'];
-  const alone = ['unshare', '-r', '-n', 'sh', '-c', 'ip link set lo up && exec "$@"', 'sh', ...xvfb];
+  // a network with no way out; the dummy card keeps the app from calling itself offline
+  const cut = ['unshare', '-r', '-n', 'sh', '-c', 'ip link set lo up && ip link add d0 type dummy && ip addr add 10.9.9.9/24 dev d0 && ip link set d0 up && exec "$@"', 'sh'];
+  const alone = [...cut, ...xvfb];
+  // many real results for the dropdown: the public answer for a word that finds game things only, no people
+  let answer = '';
+  if (!process.argv.slice(3).length || process.argv.slice(3).includes('search')) {
+    try {
+      const found = await (await fetch('https://api.voidlog.gg/api/search/all?q=rifle', { headers: { 'user-agent': 'voidlog-check' } })).json();
+      found.results = found.results.filter((r) => !/player|user|pilot|org/i.test(`${r.kind} ${r.group}`));
+      answer = path.join(out, 'search-answer.json');
+      fs.writeFileSync(answer, JSON.stringify(found));
+    } catch { /* offline: the check's own few results */ }
+  }
+  const desktop = 'xfwm4 --compositor=off --sm-client-disable >/dev/null 2>&1 & sleep 3; exec node scripts/search-drop-check.mjs "$0"';
   const command = (p) =>
-    p === 'wiki' ? { cmd: [...xvfb, 'scripts/wiki-window-check.mjs', path.join(out, 'wiki')] }
+    p === 'search' ? { cmd: [...cut, 'env', '-u', 'WAYLAND_DISPLAY', 'xvfb-run', '-a', '-s', '-screen 0 1920x1080x24', 'dbus-launch', '--exit-with-session', 'sh', '-c', desktop, path.join(out, 'search')], env: answer ? { SEARCH_DROP_ANSWER: answer } : {} }
+    : p === 'wiki' ? { cmd: [...xvfb, 'scripts/wiki-window-check.mjs', path.join(out, 'wiki')] }
     : p === 'party' ? { cmd: [...alone, 'scripts/game-party-check.mjs', exe, path.join(out, 'party')], env: { VARIANT: 'decline' } }
     : { cmd: [...alone, self, out], env: { LOOK_PART: p } };
   const wanted = process.argv.slice(3).length ? process.argv.slice(3) : PARTS;
@@ -142,7 +156,9 @@ async function windows() {
   await start();
   await until('a window', async () => (await pages()).some((p) => BIG.test(p.url) || TELE.test(p.url)));
   w = await open();
-  check('the next start remembers the choice (the feed stays closed)', !w.feed && w.big, `${JSON.stringify(w)} saved after closing: ${closed}`);
+  // a window closed to the tray still calls itself visible on a bare X server: the app's own line and its file decide
+  const said = log.match(/Opening (both windows|the \w+ window)/)?.[1];
+  check('the next start remembers the choice (the feed stays closed)', said === 'the big window' && !places().windows.feed.open && w.big, `the app said "${said}"; saved after closing: ${closed}`);
   await quit();
   // as an older version leaves it: a saved choice, but no mark that both were offered
   const file = path.join(profile, 'window-places.json');
@@ -169,10 +185,6 @@ async function main() {
   await shot(BIG, 'big-window');
   const inSite = await on(/^http:\/\/127\.0\.0\.1:\d+\/(?!.*\.html)/, `[...document.querySelectorAll('.vl-foot, .copyright-notice-section, .modern-navbar')].map((e) => getComputedStyle(e).display).join()`);
   check('no website footer or bar inside the app', inSite === 'none,none,none', String(inSite));
-  if (!fs.existsSync(path.join(root, 'electron/modules/search-drop.ts'))) say('wait', 'search dropdown over a website page and over Telemetry', 'client #215 is not merged');
-  else {
-    say('wait', 'search dropdown over a website page and over Telemetry', 'run scripts/search-drop-check.mjs (#215) and add it here as a part');
-  }
   await quit();
 }
 
@@ -198,7 +210,10 @@ async function signedIn(env) {
   await start(env);
   await on(FEED, `window.logMonitorApi.authStoreTokens({ accessToken: '${makeToken('me', Date.now() + 86_400_000)}', refreshToken: 'r', user: { userId: 'me', username: 'Me_Test', roles: ['user'] } })`);
   await on(FEED, `window.logMonitorApi.openEnhancedWebContentWindow('telemetry')`);
-  await until('the telemetry page', async () => (await pages()).some((p) => TELE.test(p.url) || BIG.test(p.url)));
+  await until('the telemetry page', async () => {
+    const t = (await pages()).find((p) => TELE.test(p.url) || BIG.test(p.url));
+    return t && (await cdp(t, 'Runtime.evaluate', { expression: `document.querySelectorAll('[role=tab]').length`, returnByValue: true }))?.result?.value > 5;
+  });
 }
 const PAGE = { re: TELE };
 const tab = async (label) => {
@@ -224,7 +239,7 @@ async function telemetry() {
       await size(w, h);
       const r = await on(PAGE.re, LOOK);
       await shot(PAGE.re, `${view.replace(' ', '-')}-${w}x${h}`.toLowerCase());
-      seen = Math.max(seen, r.panelCount + (PEOPLE.includes(view) && /Test_/.test(r.text) ? 1 : 0));
+      seen = Math.max(seen, r.panelCount + (PEOPLE.includes(view) && /test_/i.test(r.text) ? 1 : 0));
       // Org, Party and Cams with many people may scroll as a page
       if (r.page.length && !PEOPLE.includes(view)) bad.push(`${w}x${h} page scrolls (${r.page.join(' ')})`);
       if (r.panels.length) bad.push(`${w}x${h} scrolls inside ${r.panels.join(', ')}`);
@@ -236,8 +251,17 @@ async function telemetry() {
   }
   check('landing gear shows in Flight', gearInFlight, 'the gear is down and Flight says nothing about it');
   check('landing gear shows nowhere else', !gearOutside.length, [...new Set(gearOutside)].join(', '));
-  if (!has(/['">]Locked['"<]/, ['src', 'shared'])) say('wait', 'armistice zone: the weapon light reads "Locked"', 'task 223 is not merged');
-  else say('wait', 'armistice zone: the weapon light reads "Locked"', 'merged: the made-up game needs the zone added (made-up.ts)');
+  if (!has(/locked in the armistice zone/, ['shared'])) say('wait', 'armistice zone: the weapon light reads "Locked"', 'task 223 is not merged');
+  else {
+    g.state.at = 'ship';
+    g.state.warning = g.state.armistice = true;
+    await tab('Pilot');
+    await size(1366, 768);
+    await sleep(2500);
+    const locked = await on(PAGE.re, `/locked in the armistice zone/i.test([...document.querySelectorAll('[title],[aria-label]')].map((e) => e.getAttribute('title') || e.getAttribute('aria-label')).join(' ')) || /\\bLocked\\b/i.test(document.body.innerText)`);
+    check('armistice zone: the weapon light reads "Locked"', locked === true, 'no "Locked" on the Pilot page');
+    await shot(PAGE.re, 'armistice-pilot');
+  }
   check('the app quits cleanly', await quit(), log.slice(-600));
   g.stop();
   await s.stop();
@@ -254,7 +278,8 @@ async function people() {
   await sleep(1500);
   await tab('Cams');
   await size(1366, 768);
-  const look = () => on(PAGE.re, `({ pictures: [...document.querySelectorAll('img')].filter((i) => /^(data|blob):/.test(i.src) && i.naturalWidth === 320).length, lost: /no signal/i.test(document.body.innerText), figures: document.querySelectorAll('.fig, [class*=figure]').length, names: /Test_/.test(document.body.innerText), hosts: [...new Set([...document.querySelectorAll('img')].map((i) => { try { return new URL(i.src).host; } catch { return ''; } }))] })`);
+  // Test_Dee's own cam box: the others have no camera and say "No signal" from the start
+  const look = () => on(PAGE.re, `(() => { const whose = (c) => { for (let e = c; e; e = e.parentElement) { const m = e.textContent.match(/Test_\\w+/i); if (m) return m[0]; } return ''; }; const dee = [...document.querySelectorAll('.cam')].filter((c) => /test_dee/i.test(whose(c))); return { pictures: dee.filter((c) => [...c.querySelectorAll('canvas')].some((v) => v.getClientRects().length)).length, lost: dee.some((c) => c.querySelector('[aria-label="No signal"]')), figures: document.querySelectorAll('.fig, [class*=figure]').length, names: /test_/i.test(document.body.innerText), hosts: [...new Set([...document.querySelectorAll('img')].map((i) => { try { return new URL(i.src).host; } catch { return ''; } }))] }; })()`);
   const first = await until('a body cam picture', async () => { const r = await look(); return r.pictures && r; }, 25_000).catch(look);
   check('Cams: people drawn', first.names, 'nobody on the page');
   check('Cams: a figure for people on foot', first.figures > 0, 'no figure');
