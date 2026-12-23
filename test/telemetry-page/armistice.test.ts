@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { ANNUNCIATORS, buildRow, buildShip, weaponsLocked, ZONE_HOLD_MS, type Live, type Obj } from '../../shared/telemetry/live-model';
+import { TelemetryState } from '../../electron/modules/telemetry/telemetry-state';
 import { gunRows, headline, lampRows, systemRows, warningWords } from '../../shared/telemetry/systems';
 
 const all = (state: string) => Object.fromEntries(ANNUNCIATORS.map((k) => [k, `ANNUNCIATOR_STATE_${state}`]));
@@ -47,4 +48,29 @@ test("the master warning goes by it only for your own row; somebody else's row h
   assert.equal(theirs.ship!.lamps.find((l) => l.key === 'wpn')!.level, 'bad');
   assert.equal(theirs.ship!.weapons[0].state, 'off');
   assert.equal(warned(buildRow(p, { now: 0, events: [], locked: true })), false);
+});
+
+/** The timeline's own lines, made on this PC: `[seconds, in the zone, lights on]` per frame. */
+const lines = (steps: Array<[number, boolean, string[]]>) => {
+  let zone = false;
+  const state = new TelemetryState({ armistice: () => zone });
+  return steps.flatMap(([s, inZone, lit]) => {
+    zone = inZone;
+    const ann = { ...all('NOMINAL'), ...Object.fromEntries(lit.map((k) => [k, 'ANNUNCIATOR_STATE_MAJOR_ON'])) };
+    return state.applyFrame({ vehicle: { state: vehicle(ann) } }, 100_000 + s * 1000).filter((e) => e.type === 'annunciator_warning').map((e) => [s, e.summary]);
+  });
+};
+
+test('timeline: into the zone with the light on writes nothing more', () => {
+  assert.deepEqual(lines([[0, false, []], [1, false, ['wpn']], [2, true, ['wpn']], [3, true, []], [4, true, ['wpn']], [5, true, []], [12, false, []]]), [[1, 'Warning light: WPN']]);
+  assert.deepEqual(lines([[0, false, []], [1, false, ['wpn']], [2, true, ['wpn']], [3, false, ['wpn']], [9, false, ['wpn']]]), [[1, 'Warning light: WPN']]);
+});
+
+test('timeline: out of the zone with the light on writes the line when the lock ends, once', () => {
+  assert.deepEqual(lines([[0, true, []], [1, true, ['wpn']], [2, true, ['wpn']], [3, false, ['wpn']], [5, false, ['wpn']], [6, false, ['wpn']], [7, false, ['wpn']]]), [[6, 'Warning light: WPN']]);
+  assert.deepEqual(lines([[0, true, []], [1, true, ['wpn']], [2, true, []], [3, false, []], [9, false, []]]), []);
+});
+
+test('timeline: other lights are written in the zone as ever', () => {
+  assert.deepEqual(lines([[0, true, []], [1, true, ['thr', 'wpn']]]), [[1, 'Warning light: THR']]);
 });
