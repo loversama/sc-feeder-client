@@ -339,8 +339,9 @@ export class Figure {
     for (const [e, { h, parts }] of order) {
       const g = new THREE.Group(),
         carried = e.port && e.key !== 'backpack',
+        // a real head (it has colours of its own) is as light as the armour's mid tones, so it reads when small
         tint = new THREE.Color().setStyle(
-          e.tint || (e.key === 'undersuit' ? '#6f6ca6' : carried && e.key !== 'hook' ? '#d5d3f2' : '#aeaaf8'),
+          (e.key === 'head' && h.colors && '#c4c0ff') || e.tint || (e.key === 'undersuit' ? '#6f6ca6' : carried && e.key !== 'hook' ? '#d5d3f2' : '#aeaaf8'),
           THREE.LinearSRGBColorSpace,
         );
       for (const p of parts)
