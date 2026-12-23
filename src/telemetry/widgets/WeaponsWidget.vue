@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /**
- * One row per gun type and state: count, name, Ready / Powered / No power. The countermeasures as cells below.
+ * One row per gun type and state: count, name, Ready / Powered / No power (Locked in an armistice zone). The countermeasures as cells below.
  * The count is large while there are at most two kinds. Readable from 210 x 130.
  */
 import { computed } from 'vue';
@@ -46,9 +46,9 @@ li b { flex: none; min-width: 2.1ch; font-size: 19px; }
 .name { flex: 1; min-width: 0; font-size: 14px; font-weight: 700; color: var(--tl-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 li em { flex: none; }
 li.powered { border-left-style: dashed; background: none; }
-li.off { border-left-color: var(--tl-faint); background: none; }
-li.off .name, li.off b { color: var(--tl-dim); }
-li.off em { color: var(--tl-faint); }
+li.off, li.locked { border-left-color: var(--tl-faint); background: none; }
+li.off .name, li.off b, li.locked .name, li.locked b { color: var(--tl-dim); }
+li.off em, li.locked em { color: var(--tl-faint); }
 .none-yet { border-left-color: var(--tl-line); background: none; }
 .cms { flex: none; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
 .cms > div { padding: 6px 11px; }

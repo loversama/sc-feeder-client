@@ -193,6 +193,18 @@ try {
   await open('gl');
   check((await shown()).height > 100, 'it hangs over Telemetry the same way');
   picture('3-dropdown-over-telemetry');
+
+  press('Escape');
+  await sleep(600);
+  api.closeAllConnections();
+  api.close();
+  click(...(await inField()));
+  await sleep(400);
+  type('gl');
+  await until('the dropdown saying so', async () => (await shown()).height > 40 && (await drop(`document.body.innerText`)).includes('did not answer'));
+  await sleep(600);
+  check(true, 'a search that cannot be reached is said in the dropdown');
+  picture('4-search-not-reachable');
 } catch (err) {
   check(false, err.message);
   picture('failed');

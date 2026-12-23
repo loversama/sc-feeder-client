@@ -168,7 +168,8 @@ mark { background: none; color: var(--hi); }
 
 .note { padding: 8px 13px; border: 1px solid var(--l); border-left: 2px solid var(--a); background: #131317; color: #c9c9d3; }
 .note b { color: #fff; }
-.note.mid { padding: 26px 22px; text-align: center; border-left-width: 1px; border-color: rgba(132, 132, 252, 0.45); }
+/* A message on its own is the whole dropdown: the dropdown's frame is its frame. */
+.note.mid { padding: 26px 22px; text-align: center; border: 0; background: none; }
 .note.mid b { display: block; font-size: 15px; }
 .note.mid p { margin: 3px 0 0; }
 .go { margin-top: 12px; padding: 8px 16px; background: var(--a); color: #0b0b0e; font-weight: 800; font-size: 11.5px; letter-spacing: 0.12em; text-transform: uppercase; }
