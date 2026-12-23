@@ -9,20 +9,22 @@
 import { app, ipcMain, screen, BrowserWindow } from 'electron';
 import Store from './settings-store';
 import * as logger from './logger';
+import { BOTH_ONCE, type StartSaved } from '../../shared/window-start';
 import { minimumFor, monitorOf, readPlace, resolvePlace, takePlace, type Monitor, type Place, type Rect } from '../../shared/window-places';
 
 const MODULE_NAME = 'WindowPlaces';
 export type WindowKey = 'feed' | 'main' | 'telemetry' | 'settings' | 'eventDetails' | 'map' | 'wiki';
 type Saved = { place?: Place; open?: boolean; showing?: Record<string, string> };
+type File = { version: number; restore: boolean; bothOnce?: number; windows: Partial<Record<WindowKey, Saved>> };
 
 // A damaged file (power cut while saving) must never keep the app from starting: begin with the defaults.
-const store = new Store<{ version: number; restore: boolean; windows: Partial<Record<WindowKey, Saved>> }>({ name: 'window-places', clearInvalidConfig: true, defaults: { version: 1, restore: true, windows: {} } });
+const store = new Store<File>({ name: 'window-places', clearInvalidConfig: true, defaults: { version: 1, restore: true, windows: {} } });
 
 const SAVE_MS = 400;
 /** Windows moves windows about by itself right after a monitor comes or goes. */
 const SETTLE_MS = 2500;
 
-type Tracked = { win: BrowserWindow; key: WindowKey; min: { width: number; height: number }; displaced: boolean; placed: Rect | null; byUser: boolean; timer: NodeJS.Timeout | null };
+type Tracked = { win: BrowserWindow; key: WindowKey; min: { width: number; height: number }; displaced: boolean; placed: Rect | null; fromSaved: boolean; byUser: boolean; timer: NodeJS.Timeout | null };
 const tracked = new Map<number, Tracked>();
 let ending = false;
 let settleUntil = 0;
@@ -47,6 +49,17 @@ export function setRestore(on: boolean): boolean {
   store.set('restore', on === true);
   return isRestoreOn();
 }
+/** The player opened or closed a window that stays alive when closed (the feed). Ignored while the app ends. */
+export function noteOpen(key: WindowKey, open: boolean): void {
+  if (!ending && read(key).open !== open) write(key, { open });
+}
+/** What the start of the app goes by (shared/window-start.ts). */
+export const startSaved = (): StartSaved => ({ once: store.get('bothOnce'), restore: store.get('restore'), feed: read('feed').open, main: read('main').open });
+/** Both windows were offered once: from now on the player's choice counts. */
+export const noteStartDone = (): void => void store.set('bothOnce', BOTH_ONCE);
+/** It was put where the player had it. */
+export const hasSavedPlace = (win: BrowserWindow): boolean => tracked.get(win.id)?.fromSaved === true;
+
 /** What it showed no longer exists: do not try again at the next start. */
 export const forgetOpen = (key: WindowKey): void => write(key, { open: false });
 export const wasOpen = (key: WindowKey): boolean => isRestoreOn() && read(key).open === true;
@@ -78,11 +91,12 @@ function putAt(t: Tracked, r: Rect): void {
  */
 export function trackWindow(win: BrowserWindow, key: WindowKey, o: { min?: { width: number; height: number }; oldBounds?: Rect } = {}): () => void {
   listen();
-  const t: Tracked = { win, key, min: o.min ?? { width: 200, height: 150 }, displaced: false, placed: null, byUser: false, timer: null };
+  const t: Tracked = { win, key, min: o.min ?? { width: 200, height: 150 }, displaced: false, placed: null, fromSaved: false, byUser: false, timer: null };
   tracked.set(win.id, t);
   keepMinimumSize(win, t.min);
   const id = win.id;
   const place = isRestoreOn() ? (readPlace(read(key).place) ?? fromOldBounds(o.oldBounds)) : null;
+  t.fromSaved = !!place;
   if (place) {
     const r = resolvePlace(place, monitors(), t.min);
     t.displaced = r.displaced;

@@ -1,5 +1,4 @@
 import { app, globalShortcut, BrowserWindow, session } from 'electron'; // Keep base electron imports, add session
-import * as os from 'os'; // Import os for hostname
 import fs from 'node:fs';
 import { autoUpdater } from 'electron-updater';
 import {
@@ -17,6 +16,7 @@ import { endCurrentSession } from './session-manager.ts'; // Added .ts
 import { loadHistoricKillTally } from './csv-logger.ts'; // Added .ts
 import { registerIpcHandlers } from './ipc-handlers.ts'; // Added .ts
 import { startLearnedPlaces } from './learned-places';
+import { userAgent } from './user-agent';
 import { resetParserState } from './log-parser.ts'; // Import reset function - Added .ts
 import { checkLogBackupsAvailable, scanLogBackups } from './log-backup-scanner.ts';
 import * as logger from './logger'; // Import the logger utility
@@ -29,7 +29,7 @@ import { initPartyOverlay, destroyPartyOverlay } from './overlay/party-overlay-w
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
 import { registerMapSharePrompt } from './map-share-prompt';
-import { reopenWindows } from './window-reopen';
+import { bringAppWindows, startAppWindows } from './app-windows';
 import { initBodycam, registerBodycamIpc, shutdownBodycam } from './bodycam-manager';
 import { initGameControl, shutdownGameControl } from './telemetry/game-control-manager';
 import {
@@ -46,10 +46,7 @@ import { diagnoseStartupSystem, testStartupFunctionality } from './startup-diagn
 import { ipcMain } from 'electron'; // Import ipcMain for login popup
 
 export function getDetailedUserAgent(): string {
-  const appVersion = app.getVersion();
-  const hostname = os.hostname();
-  const clientId = getPersistedClientId(); // Assuming this is synchronous
-  return `VoidLogClient-${appVersion} (User Hostname: ${hostname}, Client ID: ${clientId})`;
+  return userAgent(app.getVersion(), process.platform);
 }
 
 const MODULE_NAME = 'AppLifecycle'; // Define module name for logger
@@ -497,11 +494,12 @@ async function onReady() {
   
   // Check if app should start minimized (launched at startup)
   const startMinimized = shouldStartMinimized();
-  const mainWindow = createMainWindow();
+  const mainWindow = createMainWindow(undefined, { hidden: true });
 
-  // The windows that were open last time. Started hidden with Windows: wait until the player opens the app.
-  if (!startMinimized) mainWindow?.once('show', () => reopenWindows());
-  else setTimeout(() => mainWindow?.once('show', () => reopenWindows()), 1500);
+  // Which of the two windows open, and the others that were open last time. Started with Windows: none
+  // until the player opens the app.
+  if (startMinimized) logger.info(MODULE_NAME, 'Starting in the tray due to startup launch');
+  startAppWindows(startMinimized);
 
   // In-game debug overlay (hidden unless enabled; follows StarCitizen.exe)
   try {
@@ -516,18 +514,6 @@ async function onReady() {
     logger.error(MODULE_NAME, 'Failed to initialise party overlay:', error);
   }
   
-  // If launched at startup, minimize the window after creation
-  if (startMinimized && mainWindow) {
-    logger.info(MODULE_NAME, 'Starting minimized due to startup launch');
-    // Wait a bit for window to be fully ready before minimizing
-    setTimeout(() => {
-      if (mainWindow && !mainWindow.isDestroyed()) {
-        mainWindow.minimize();
-        mainWindow.hide(); // Also hide from taskbar on Windows
-      }
-    }, 1000);
-  }
-
   // 4. Continue with the rest of the app initialization.
   if (mainWindow) {
     await connectToLogServer(mainWindow, authAlreadyInitialized);
@@ -577,8 +563,7 @@ function onActivate() {
              getMainWindow()?.webContents.send('log-status', 'Log monitoring active.');
         });
     } else {
-        // If window exists, focus it
-        getMainWindow()?.focus();
+        bringAppWindows();
     }
 }
 
@@ -661,4 +646,4 @@ export function initialize() {
     logger.success(MODULE_NAME, "Initialized.");
 }
 
-// Removed setupCloseHandler as it's no longer needed.
+// Removed setupCloseHandler as it's no longer needed.
