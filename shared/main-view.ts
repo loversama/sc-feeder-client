@@ -5,7 +5,12 @@
  * that stays alive while you are elsewhere. That view always paints above the window's own page, so it is
  * shown only when there is really something in it; loading and error states are the window's own.
  */
-export const WEB_SECTIONS = ['profile', 'leaderboard', 'map', 'events', 'stats', 'missions', 'wiki', 'profile-settings'] as const;
+export const WEB_SECTIONS = ['profile', 'leaderboard', 'map', 'events', 'stats', 'missions', 'wiki', 'my-orgs', 'profile-settings'] as const;
+/**
+ * The Leaderboard is out of the app's menus for now (the website keeps it). `true` puts it back in the
+ * window's bar, the feed and the tray; a link or a remembered section opens the page either way.
+ */
+export const LEADERBOARD_IN_MENUS: boolean = false;
 export type WebSection = (typeof WEB_SECTIONS)[number];
 export type MainSection = 'telemetry' | WebSection;
 
@@ -13,8 +18,8 @@ export const isWebSection = (s: unknown): s is WebSection => (WEB_SECTIONS as re
 export const isMainSection = (s: unknown): s is MainSection => s === 'telemetry' || isWebSection(s);
 
 /** `offline` = this PC has no connection; `server` = the website failed; `timeout` = no answer in time. */
-/** `internal` = the view itself could not be made. */
-export type WebProblem = 'offline' | 'server' | 'timeout' | 'internal';
+/** `internal` = the view itself could not be made; `missing` = the website has no page for this tab. */
+export type WebProblem = 'offline' | 'server' | 'timeout' | 'internal' | 'missing';
 export type WebPhase =
   | 'idle' // nothing loaded yet
   | 'loading' // first load: the window shows a skeleton
@@ -49,6 +54,7 @@ export const placePath = (id: unknown): string | null => (typeof id === 'string'
 /** The first part of the address of the pages that belong to a tab with another name. */
 const UNDER: Record<string, WebSection> = {
   mission: 'missions', contracts: 'missions',
+  orgs: 'my-orgs',
   ship: 'wiki', ships: 'wiki', weapon: 'wiki', weapons: 'wiki', armour: 'wiki', blueprint: 'wiki', blueprints: 'wiki', npc: 'wiki', npcs: 'wiki', location: 'wiki', locations: 'wiki', item: 'wiki', items: 'wiki', material: 'wiki', materials: 'wiki',
 };
 
@@ -102,8 +108,14 @@ export function problemFromError(code: number, online: boolean): WebProblem | nu
   return code === -7 || code === -118 ? 'timeout' : 'server';
 }
 
-/** A page that did arrive: 5xx means the site (or the proxy in front of it) is down. 4xx is the site's own page. */
-export const problemFromStatus = (status: number): WebProblem | null => (status >= 500 ? 'server' : null);
+/**
+ * A page that did arrive: 5xx means the site (or the proxy in front of it) is down. 4xx is the site's own
+ * page, except where it is the Org tab's own address: that one gets this window's message and Try again.
+ */
+export function problemFromStatus(status: number, url = ''): WebProblem | null {
+  if (status >= 500) return 'server';
+  return status === 404 && /\/my-orgs\/?($|\?)/.test(url) ? 'missing' : null;
+}
 
 /** A page kept in the background this long is loaded afresh when it is shown again. */
 export const STALE_PAGE_MS = 30 * 60_000;

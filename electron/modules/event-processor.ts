@@ -362,8 +362,6 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
         }
     }
 
-    // Send status update
-    win?.webContents.send('log-status', `Event: ${fullEvent.eventDescription}`);
     // Use structured logging for the processed event message
     logger.info(
         MODULE_NAME,

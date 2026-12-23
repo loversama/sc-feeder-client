@@ -92,7 +92,7 @@ export interface LogMonitorApi {
 
   // Window Actions
   openSettingsWindow: () => Promise<void>;
-  openWebContentWindow: (section: 'profile' | 'leaderboard' | 'stats' | 'wiki' | 'events' | 'map' | '/') => Promise<{
+  openWebContentWindow: (section: 'profile' | 'leaderboard' | 'stats' | 'wiki' | 'my-orgs' | 'events' | 'map' | '/') => Promise<{
     success: boolean;
     architecture?: 'webcontentsview' | 'browserwindow';
     error?: string;
@@ -113,7 +113,7 @@ export interface LogMonitorApi {
   }) => Promise<{ success: boolean; windowId?: number; error?: string }>;
 
   // Enhanced WebContentsView window operations
-  openEnhancedWebContentWindow: (section?: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'missions' | 'profile-settings') => Promise<{
+  openEnhancedWebContentWindow: (section?: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'my-orgs' | 'missions' | 'profile-settings') => Promise<{
     success: boolean;
     architecture?: string;
     section?: string;
@@ -123,13 +123,13 @@ export interface LogMonitorApi {
   closeEnhancedWebContentWindow: () => Promise<boolean>;
   getEnhancedWebContentStatus: () => Promise<{
     isOpen: boolean;
-    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'my-orgs' | null;
     architecture: string;
     authenticationEnabled: boolean;
   }>;
 
   // Additional methods that were missing
-  openAuthenticatedWebContentWindow: (section?: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki') => Promise<{
+  openAuthenticatedWebContentWindow: (section?: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'my-orgs') => Promise<{
     success: boolean;
     error?: string;
   }>;
@@ -176,7 +176,7 @@ export interface LogMonitorApi {
   getSettingsWindowStatus: () => Promise<{ isOpen: boolean }>;
   getWebContentWindowStatus: () => Promise<{
     isOpen: boolean;
-    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'my-orgs' | '/' | null;
     architecture: 'webcontentsview' | 'browserwindow' | 'unknown';
     error?: string;
   }>; // Enhanced with architecture info
@@ -271,12 +271,12 @@ export interface LogMonitorApi {
   onAuthStatusChanged: (callback: (event: IpcRendererEvent, status: { isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean }) => void) => () => void;
   onWebContentWindowStatus: (callback: (event: IpcRendererEvent, status: {
     isOpen: boolean;
-    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'my-orgs' | '/' | null;
     architecture?: 'webcontentsview' | 'browserwindow' | 'unknown';
   }) => void) => () => void;
   onWebContentWindowStatusChanged: (callback: (event: IpcRendererEvent, status: {
     isOpen: boolean;
-    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'my-orgs' | '/' | null;
     architecture?: 'webcontentsview' | 'browserwindow' | 'unknown';
   }) => void) => () => void;
   onNavigateToSection: (callback: (event: IpcRendererEvent, section: string) => void) => () => void;

@@ -31,6 +31,8 @@ export function gearRows(kit: KitView): GearRow[] {
   });
 }
 
+/** Is there anything to draw: something worn, or a hurt limb, which is shown also before anything worn is known. */
+export const kitShows = (kit: (KitView & { injuries?: Injuries }) | null | undefined): boolean => kitKnown(kit) || !!Object.keys(kit?.injuries ?? {}).length;
 /** Has the log said anything about what is worn? */
 export const kitKnown = (kit: KitView | null | undefined): boolean => !!kit && KIT_SLOTS.some((s) => kit.slots[s]);
 

@@ -8,6 +8,8 @@ import { Setting, Tickets, User, MapLocation, Reading, Connection, Monitor, Filt
 import TelemetryName from './TelemetryName.vue';
 import { useEntityResolver, type ResolvedEntity } from '../composables/useEntityResolver';
 import { useNavigationState } from '../composables/useNavigationState';
+import OrgIcon from './OrgIcon.vue';
+import { LEADERBOARD_IN_MENUS } from '../../shared/main-view';
 import { navigationEventBus } from '../utils/navigation-event-bus';
 
 // Using the interface from the main process instead
@@ -108,6 +110,7 @@ const {
   isMapActive,
   isEventsActive,
   isWikiActive,
+  isOrgActive,
   navigateToSection,
   initializeListeners: initNavigationListeners,
   currentSection
@@ -279,6 +282,8 @@ const openEvents = async () => {
     isEventsActive: isEventsActive.value
   });
 };
+
+const openOrg = () => navigateToSection('my-orgs', 'killfeed');
 
 const openWiki = async () => {
   console.log('[KillFeed] Wiki button clicked', {
@@ -2154,7 +2159,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         <span :class="monitoringBadge.class">{{ monitoringBadge.text }}</span>
         <span v-if="modeBadge.text !== '?'" :class="modeBadge.class">{{ modeBadge.text }}</span>
       </div>
-      <!-- Right-aligned Icon Buttons (Order: Wiki, Map, Leaderboard, Profile, Settings) -->
+      <!-- Right-aligned Icon Buttons (Order: Wiki, Map, Org, Profile, Settings; Leaderboard stands before Org when it is in the menus) -->
       <div class="status-icons-container" :key="navButtonsKey">
         <div
           @click="openWiki"
@@ -2183,6 +2188,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
           <el-icon><MapLocation /></el-icon>
         </div>
         <div
+          v-if="LEADERBOARD_IN_MENUS"
           @click="openLeaderboard"
           @keydown.enter.prevent="openLeaderboard"
           @keydown.space.prevent="openLeaderboard"
@@ -2194,6 +2200,19 @@ const getServerSourceTooltip = (event: KillEvent): string => {
           title="Leaderboard"
         >
           <el-icon><Tickets /></el-icon>
+        </div>
+        <div
+          @click="openOrg"
+          @keydown.enter.prevent="openOrg"
+          @keydown.space.prevent="openOrg"
+          role="button"
+          tabindex="0"
+          aria-label="Org"
+          class="status-icon-button"
+          :class="{ active: isOrgActive }"
+          title="Org"
+        >
+          <el-icon><OrgIcon /></el-icon>
         </div>
         <div
           @click="openProfile"
