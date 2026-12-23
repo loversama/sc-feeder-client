@@ -308,7 +308,7 @@ dl, dd { margin: 0; }
 }
 /* low: the graph goes first, then things get tighter, and at last the panel scrolls; no reading goes */
 @container w (max-height: 229px) {
-  .fw { gap: 6px; overflow-y: auto; scrollbar-width: thin; }
+  .fw { gap: 6px; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
   .sub + .heroes .bg { top: 0; height: 100%; }
   .bars { row-gap: 1px; }
   .cells > div { padding-block: 2px; }

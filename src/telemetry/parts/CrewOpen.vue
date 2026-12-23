@@ -83,7 +83,7 @@ watch(() => mates.value.map((x) => [x.id, x.id === m.value?.id ? (live.value ?? 
 
 <style scoped>
 /* it scrolls inside its room and never runs under the line below */
-.co { flex: 1; min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; }
+.co { flex: 1; min-width: 0; min-height: 0; height: 100%; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
 .focus { flex: 1; min-height: 0; display: flex; flex-direction: column; container: focus / inline-size; }
 @media (min-width: 768px) { .focus { container-type: size; } }
 </style>
