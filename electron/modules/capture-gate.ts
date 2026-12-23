@@ -12,6 +12,13 @@
  */
 import { displayInfo } from './linux-display';
 
+/**
+ * Windows: a list with window pictures opens one capture session per open window, and each session leaves graphics
+ * memory behind until the app quits (electron/electron#55180; gigabytes in an evening). So the list is always asked
+ * for without pictures there; pictures come from one kept stream (held-capture.ts).
+ */
+export const listsWithoutPictures = (platform: string): boolean => platform === 'win32';
+
 type Env = Record<string, string | undefined>;
 
 /** Chromium's own rule for "use the portal" (webrtc DesktopCapturer::IsRunningUnderWayland). */
@@ -57,6 +64,8 @@ export class CaptureGate<O, S> {
     const why = this.unavailable();
     if (why) throw new Error(why);
     this.calls++;
+    // the one place every window list goes through, so no caller can ask for pictures on Windows
+    if (listsWithoutPictures(this.#d.platform)) return this.#d.getSources({ ...opts, thumbnailSize: { width: 0, height: 0 } });
     if (this.#d.platform !== 'linux') return this.#d.getSources(opts);
     let t: ReturnType<typeof setTimeout> | undefined;
     try {

@@ -416,9 +416,16 @@ export async function getClientIdStorageStatus(): Promise<{
   };
 }
 
+const authListeners: Array<(signedIn: boolean) => void> = [];
+/** Signing in and out, for the main process (the windows get 'auth-status-changed'). */
+export function onAuthChange(fn: (signedIn: boolean) => void): void {
+  authListeners.push(fn);
+}
+
 // Helper function to broadcast auth status changes to all renderer windows
 function broadcastAuthStatusChange(): void {
   const status = getAuthStatus();
+  for (const fn of authListeners) fn(status.isAuthenticated);
   logger.info(MODULE_NAME, `Broadcasting auth status change: isAuthenticated=${status.isAuthenticated}`);
   const currentAccessToken = getAccessToken();
   const currentUser = getLoggedInUser();
