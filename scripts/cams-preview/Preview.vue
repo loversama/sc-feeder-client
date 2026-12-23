@@ -88,7 +88,7 @@ const mates: Mate[] = ALL.map((p) => {
   }
   const row = { ...buildRow({ userId: p.n, username: p.n, clientId: '', snapshot: { actor: p.a, ...(p.v ? { vehicle: p.v, weapons: guns } : {}) }, capturedAt: new Date(stamp(p.n)).toISOString(), receivedAt: new Date(stamp(p.n)).toISOString() }, { now, events: [] }), ...TROUBLE[p.n] };
   const gear = q.gear !== undefined && (p.n === who || !who) ? { gear: worn(Number(q.gear)) } : {};
-  return { row, person: fromRow(row, q.set === 'trouble' && p.n === 'Dunmore'), extra: gear };
+  return { row, person: fromRow(row, (q.set === 'trouble' && p.n === 'Dunmore') || (!!q.lost && p.n === who)), extra: gear };
 });
 const tiles = tilesOf(mates, keys);
 const titanTile = tiles.find((t) => t.ship?.className === 'AEGS_Avenger_Titan');
