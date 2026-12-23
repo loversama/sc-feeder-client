@@ -74,14 +74,18 @@ const SCROLLS = `(() => {
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Vitals] .tl-k, .tl-panel[aria-label=Surroundings] .tl-v, .tl-panel[aria-label=Location] .facts .tl-v')) if (e.scrollWidth > e.clientWidth + 1) out.push('cut ' + e.textContent.trim());
   for (const e of document.querySelectorAll('.tl-panel[aria-label=Location] .facts > div')) { const b = e.closest('.tl-panel').getBoundingClientRect(); if (e.getClientRects().length && e.getBoundingClientRect().bottom > b.bottom + 0.5) out.push('cut location cell'); }
   const trace = document.querySelector('.tl-panel[aria-label=Vitals] .line');
-  if (document.querySelector('.wg[data-fitted]') && trace && trace.getBoundingClientRect().width < 40) out.push('no heartbeat line: ' + Math.round(trace.getBoundingClientRect().width));
+  const line = trace?.getBoundingClientRect();
+  if (document.querySelector('.wg[data-fitted]') && line && (line.width < 74 || line.height < 24 || line.right > document.querySelector('.tl-panel[aria-label=Vitals] .temp').getBoundingClientRect().left)) out.push('heartbeat line ' + Math.round(line.width) + 'x' + Math.round(line.height));
+  for (const e of document.querySelectorAll('.tl-panel[aria-label=Vitals] .vm-ring b')) { const ring = e.closest('.dial').getBoundingClientRect().width; if (e.getBoundingClientRect().width > ring * 0.72) out.push('value on the ring: ' + Math.round(e.getBoundingClientRect().width) + ' in ' + Math.round(ring)); }
+  for (const e of document.querySelectorAll('.tl-panel[aria-label=Gear] .arms dd span')) { const r = e.closest('dd'); if (r.getBoundingClientRect().height > 40) out.push('name on three lines: ' + e.textContent.trim()); if (getComputedStyle(r).whiteSpace === 'nowrap' && e.closest('.f1, .f2')) out.push('weapon name may not wrap: ' + e.textContent.trim()); }
+  for (const e of document.querySelectorAll('.tl-panel[aria-label=Gear] dd span, .tl-panel[aria-label$=haracter] header h3')) { const box = e.closest('dd, h3'); if (box.scrollWidth > box.clientWidth + 1) out.push('cut ' + e.textContent.trim()); }
   if (figure && figure.getBoundingClientRect().bottom > host.getBoundingClientRect().bottom + 0.5) out.push('figure below the page');
   return out;
 })()`;
 
 app.whenReady().then(async () => {
   for (const size of ['1905x644', '1913x714', '1930x1080', '2117x1387', '1366x768', '1280x842', '1078x1225', '1915x500', '1078x645', '1600x900']) {
-    for (const [what, query] of [['your own', { kit: 'real', full: '1', lastship: '1' }], ['your own without gear', {}]]) {
+    for (const [what, query] of [['your own', { kit: 'real', full: '1', long: '1', lastship: '1' }], ['your own, hurt', { kit: 'real', full: '1', hurt: '1', lastship: '1' }], ['your own without gear', {}]]) {
       const [width, height] = size.split('x').map(Number);
       const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
       await win.loadFile(PAGE, { query: { scene: 'contract', view: 'foot', ...query } });

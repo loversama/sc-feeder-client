@@ -138,10 +138,11 @@ dd { grid-area: n; margin: 0; min-width: 0; font-size: 12.5px; font-weight: 600;
 em { grid-area: w; }
 small { grid-area: w; font-size: 11.5px; color: var(--tl-faint); white-space: nowrap; }
 /* a weapon or tool: its model at the right, beside the name */
-dl > div.arm { grid-template-columns: 86px minmax(0, 1fr) 80px auto; grid-template-areas: 'k n p w'; min-height: 48px; }
-dl > div.arm.long { grid-template-columns: 86px minmax(0, 1fr) 150px auto; min-height: 60px; }
-.pic { grid-area: p; height: 44px; min-width: 0; }
-.long .pic { height: 56px; }
+/* the name first: the picture takes what it leaves */
+dl > div.arm { grid-template-columns: 86px minmax(0, max-content) minmax(72px, 1fr) auto; grid-template-areas: 'k n p w'; min-height: 48px; }
+dl > div.arm.long { min-height: 60px; }
+.pic { grid-area: p; justify-self: end; width: 100%; max-width: 80px; height: 44px; min-width: 0; }
+.long .pic { max-width: 150px; height: 56px; }
 .link { cursor: pointer; }
 .link:hover, .link:focus-visible { background: color-mix(in srgb, var(--tl-acc) 16%, transparent); }
 [tabindex]:focus-visible { outline: 2px solid var(--tl-acc); outline-offset: -2px; }
@@ -152,14 +153,16 @@ dl > div.arm.long { grid-template-columns: 86px minmax(0, 1fr) 150px auto; min-h
 h4 { margin: 12px 0 2px; }
 /* compact: small pictures, the armour two side by side, its word above the name */
 .f2 dl > div { min-height: 22px; }
-.f2 dl > div.arm, .f2 dl > div.arm.long { grid-template-columns: 86px minmax(0, 1fr) 96px auto; min-height: 40px; }
-.f2 .pic, .f2 .long .pic { height: 34px; }
-.f2 .hurt > div, .f2 .worn > div { min-height: 20px; }
-.f2 dd, .f3 dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.f2 dl > div.arm, .f2 dl > div.arm.long { min-height: 40px; }
+.f2 .pic, .f2 .long .pic { max-width: 96px; height: 34px; }
+.f2 dl.hurt > div, .f2 dl.worn > div { min-height: 20px; }
+.f2 dl.worn dd, .f2 dl.hurt dd, .f3 dd { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* a weapon's name stays whole, on two lines if it has to */
+.f2 .arms dd { line-height: 15px; }
 @container g (min-width: 460px) {
-  .f2 .worn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
-  .f2 .worn > div { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'k k' 'n w'; align-content: center; min-height: 34px; }
-  .f2 .worn dt { line-height: 12px; }
+  .f2 dl.worn { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 14px; }
+  .f2 dl.worn > div { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'k k' 'n w'; align-content: center; min-height: 34px; }
+  .f2 dl.worn dt { line-height: 12px; }
 }
 /* smallest: words only */
 .f3 dl > div { min-height: 22px; }
@@ -169,7 +172,7 @@ h4 { margin: 12px 0 2px; }
 .line { min-height: 25px; line-height: 25px; font-size: 12.5px; } .line a { color: inherit; }
 /* a narrow panel: the model under the name */
 @container g (max-width: 299px) {
-  .f1 dl > div.arm, .f1 dl > div.arm.long, .f2 dl > div.arm, .f2 dl > div.arm.long { grid-template-columns: 70px minmax(0, 1fr) 72px auto; }
+  .f1 dl > div.arm, .f1 dl > div.arm.long, .f2 dl > div.arm, .f2 dl > div.arm.long { grid-template-columns: 70px minmax(0, max-content) minmax(56px, 1fr) auto; }
   .f1 .pic, .f2 .pic { height: 28px; }
 }
 </style>
