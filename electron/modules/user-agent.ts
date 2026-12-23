@@ -6,6 +6,3 @@ export function userAgent(version: string, platform: string): string {
   const system = platform === 'win32' ? 'Windows' : platform === 'darwin' ? 'macOS' : 'Linux';
   return `VoidLogClient-${version} (${system})`;
 }
-
-/** The live connection's query. It is part of the address, so only what the server reads from there. */
-export const linkQuery = (clientId: string): Record<string, string> => ({ clientId });
