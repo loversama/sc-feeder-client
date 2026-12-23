@@ -205,7 +205,7 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 }
 /* Too narrow for one row: two rows of four, so that no section is out of sight. */
 @media (max-width: 679px) {
-  .nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: auto; overflow: visible; }
+  .nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: auto; overflow: visible; margin-top: 5px; }
   .nav button { height: 30px; padding: 0 2px; font-size: 11.5px; letter-spacing: 0.02em; }
   .nav button.on::after { inset-inline: 18px; }
 }
