@@ -416,4 +416,9 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .open.is-ship:not(.blind):has(.job) { --under: max(280px, 40cqh); }
   .is-ship .d > :not(.feed) .pl { display: flex; align-items: baseline; gap: 10px; }
 }
+/* inside the column only the events scroll: they take what is left */
+@container focus (min-width: 700px) and (max-height: 760px) and (orientation: landscape) {
+  .open.is-foot.blind .c { overflow: hidden; } .open.is-foot.blind .c > .feed { flex: 1 1 0; min-height: 62px; }
+  .open.is-foot.blind .vitals .beat { height: 44px; } .open.is-foot.blind .surr :deep(.void-panel-b), .open.is-foot.blind .vitals :deep(.void-panel-b) { padding-block: 6px; }
+}
 </style>
