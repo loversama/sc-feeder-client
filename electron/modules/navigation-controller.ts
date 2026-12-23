@@ -23,7 +23,7 @@ const MODULE_NAME = 'NavigationController';
 interface NavigationRequest {
   id: string;
   type: 'open' | 'close' | 'switch';
-  section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'settings' | null;
+  section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'settings' | null;
   timestamp: number;
   resolve: (result: NavigationResult) => void;
   reject: (error: Error) => void;
@@ -239,7 +239,7 @@ async function handleSettingsClose(currentState: NavigationState): Promise<Navig
 
 // Web content window handlers
 async function handleWebContentOpen(
-  section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats',
+  section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki',
   currentState: NavigationState
 ): Promise<NavigationResult> {
   try {
@@ -333,7 +333,7 @@ async function handleWebContentClose(currentState: NavigationState): Promise<Nav
 }
 
 // URL section detection helper
-function detectSectionFromUrl(url: string): 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | null {
+function detectSectionFromUrl(url: string): 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | null {
   if (!url) return null;
   
   const urlLower = url.toLowerCase();
@@ -343,13 +343,14 @@ function detectSectionFromUrl(url: string): 'profile' | 'leaderboard' | 'map' | 
   if (urlLower.includes('/map')) return 'map';
   if (urlLower.includes('/events')) return 'events';
   if (urlLower.includes('/stats')) return 'stats';
+  if (urlLower.includes('/wiki')) return 'wiki';
   
   return null;
 }
 
 // Public API for navigation requests
 export async function requestNavigation(
-  section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'settings'
+  section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'settings'
 ): Promise<NavigationResult> {
   const currentState = getNavigationState();
   
@@ -439,4 +440,4 @@ export function cleanupNavigationController(): void {
   isProcessingRequest = false;
   
   logger.info(MODULE_NAME, 'Navigation controller cleaned up');
-}
+}

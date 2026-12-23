@@ -7,7 +7,7 @@ const MODULE_NAME = 'NavigationStateManager';
 export interface NavigationState {
   webContentWindow: {
     isOpen: boolean;
-    currentSection: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | null;
+    currentSection: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | null;
     currentUrl: string | null;
     architecture: 'webcontentsview' | 'browserwindow' | 'unknown';
     isLoading: boolean;
@@ -15,7 +15,7 @@ export interface NavigationState {
   settingsWindow: {
     isOpen: boolean;
   };
-  activeIcon: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'settings' | null;
+  activeIcon: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'settings' | null;
   lastUpdate: number;
 }
 
@@ -77,7 +77,7 @@ const debouncedBroadcast = debounce((state: NavigationState) => {
 }, 100);
 
 // URL-based section detection
-export function detectSectionFromUrl(url: string): 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | null {
+export function detectSectionFromUrl(url: string): 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | null {
   if (!url) return null;
   
   const urlLower = url.toLowerCase();
@@ -87,6 +87,7 @@ export function detectSectionFromUrl(url: string): 'profile' | 'leaderboard' | '
   if (urlLower.includes('/map')) return 'map';
   if (urlLower.includes('/events')) return 'events';
   if (urlLower.includes('/stats')) return 'stats';
+  if (urlLower.includes('/wiki')) return 'wiki';
   
   return null;
 }
@@ -265,4 +266,4 @@ export function cleanupNavigationStateManager(): void {
   resetNavigationState();
   
   logger.info(MODULE_NAME, 'Navigation state manager cleaned up');
-}
+}

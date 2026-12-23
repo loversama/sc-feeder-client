@@ -17,7 +17,7 @@ interface AuthTokens {
 export class EmbeddedWebContentsManager {
     private separateWindow: BrowserWindow | null = null;
     private webContentView: WebContentsView | null = null;
-    private currentSection: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings' = 'profile';
+    private currentSection: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'profile-settings' = 'profile';
     private isVisible: boolean = false;
     private authenticationEnabled: boolean = true;
     private sessionPartition: string = 'persist:embedded-webcontent';
@@ -396,7 +396,7 @@ export class EmbeddedWebContentsManager {
         logger.info(MODULE_NAME, 'Separate WebContentsView window hidden');
     }
 
-    public async navigateToSection(section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings'): Promise<void> {
+    public async navigateToSection(section: 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'profile-settings'): Promise<void> {
         // If window was closed, recreate it
         if (!this.separateWindow || this.separateWindow.isDestroyed() || !this.webContentView || this.webContentView.webContents.isDestroyed()) {
             logger.info(MODULE_NAME, 'Window or view was closed, recreating...');
@@ -478,6 +478,9 @@ export class EmbeddedWebContentsManager {
             case 'stats':
                 url += '/stats';
                 break;
+            case 'wiki':
+                url += '/wiki';
+                break;
             case 'profile-settings':
                 url += '/settings';
                 break;
@@ -498,7 +501,7 @@ export class EmbeddedWebContentsManager {
         }
     }
 
-    public getCurrentSection(): 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings' {
+    public getCurrentSection(): 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'profile-settings' {
         return this.currentSection;
     }
 
@@ -533,7 +536,7 @@ export class EmbeddedWebContentsManager {
         this.isVisible = false;
     }
     
-    private detectSectionFromUrl(url: string): 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'profile-settings' | null {
+    private detectSectionFromUrl(url: string): 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'profile-settings' | null {
         try {
             // Remove query parameters for clean matching
             const urlWithoutParams = url.split('?')[0];
@@ -542,6 +545,7 @@ export class EmbeddedWebContentsManager {
             if (urlWithoutParams.includes('/map')) return 'map';
             if (urlWithoutParams.includes('/events')) return 'events';
             if (urlWithoutParams.includes('/stats')) return 'stats';
+            if (urlWithoutParams.includes('/wiki')) return 'wiki';
             if (urlWithoutParams.includes('/settings')) return 'profile-settings';
             if (urlWithoutParams.includes('/user/') || urlWithoutParams.includes('/profile') || urlWithoutParams.endsWith('/')) return 'profile';
             
@@ -600,4 +604,4 @@ export function closeEmbeddedWebContentManager(): boolean {
         return true;
     }
     return false;
-}
+}

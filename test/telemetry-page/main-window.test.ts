@@ -1,4 +1,5 @@
 import { test } from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { isPeoplePage, placePath, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath } from '../../shared/main-view';
 import { allResultsPath, mapResults } from '../../src/main-window/useSearch';
@@ -11,10 +12,20 @@ test('sections and paths', () => {
   assert.equal(sectionOfUrl('https://voidlog.gg/event/12'), 'events');
   assert.equal(sectionOfUrl('https://voidlog.gg/orgs/ABC'), null);
   for (const p of ['/missions', '/mission/x', '/contracts?q=1']) assert.equal(sectionOfUrl('https://voidlog.gg' + p), 'missions', p);
-  for (const p of ['/wiki', '/ships', '/ship/x', '/armour/x', '/weapons', '/blueprint/x', '/npcs', '/location/x']) assert.equal(sectionOfUrl('https://voidlog.gg' + p), 'wiki', p);
+  for (const p of ['/wiki', '/ships', '/ship/x', '/armour/x', '/weapons', '/blueprint/x', '/npcs', '/location/x', '/item/x', '/material/x']) assert.equal(sectionOfUrl('https://voidlog.gg' + p), 'wiki', p);
   assert.equal(sectionOfUrl('https://voidlog.gg/constructor'), null);
   assert.equal(sectionOfUrl('https://voidlog.gg/user/mapmaker'), 'profile', 'a name containing a section does not confuse it');
 });
+test('Wiki stands in every menu where Stats stood; the Stats page itself still opens', () => {
+  const read = (p: string) => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8');
+  const tabs = [...read('src/pages/WebContentPage.vue').matchAll(/\{ key: '([a-z-]+)', label:/g)].map((m) => m[1]);
+  assert.deepEqual(tabs, ['telemetry', 'profile', 'leaderboard', 'map', 'events', 'wiki', 'missions']);
+  for (const p of ['electron/modules/tray-manager.ts', 'src/components/Navigation.vue', 'src/components/KillFeed.vue'])
+    assert.doesNotMatch(read(p), /['"]Stats['"]|>Stats<|\('stats'/, p);
+  assert.equal(sectionOfUrl('https://voidlog.gg/stats'), 'stats', 'no other tab is marked on it');
+  assert.equal(sectionPath('stats', null), '/stats');
+});
+
 test('only our own site can be opened in the view', () => {
   assert.equal(safeSitePath('/user/x?tab=1'), '/user/x?tab=1');
   for (const p of ['https://evil.test/', '//evil.test', '/\\evil.test', 'javascript:alert(1)', '', 5, null]) assert.equal(safeSitePath(p), null, String(p));

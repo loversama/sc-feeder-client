@@ -167,12 +167,10 @@ function createSVGIcon(iconType: string): Electron.NativeImage | undefined {
                     <circle cx="12" cy="15" r="2" fill="currentColor"/>
                 </svg>`;
                 break;
-            case 'stats':
-                // Chart/Statistics icon
+            case 'wiki':
+                // Open book (similar to Element Plus Reading)
                 svgContent = `<svg width="16" height="16" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
-                    <rect x="3" y="12" width="4" height="8" fill="currentColor"/>
-                    <rect x="10" y="8" width="4" height="12" fill="currentColor"/>
-                    <rect x="17" y="4" width="4" height="16" fill="currentColor"/>
+                    <path d="M12 7C10 5 7 4.5 3 5v14c4-.5 7 0 9 2 2-2 5-2.5 9-2V5c-4-.5-7 0-9 2v14" stroke="currentColor" stroke-width="2" fill="none"/>
                 </svg>`;
                 break;
             case 'login':
@@ -262,11 +260,11 @@ function buildTrayMenuTemplate() {
             }
         },
         {
-            label: 'Stats',
-            icon: createSVGIcon('stats'),
+            label: 'Wiki',
+            icon: createSVGIcon('wiki'),
             click: () => {
-                logger.info(MODULE_NAME, 'Tray: Stats clicked.');
-                navigateWebContentWindow('stats');
+                logger.info(MODULE_NAME, 'Tray: Wiki clicked.');
+                navigateWebContentWindow('wiki');
             }
         },
         { type: 'separator' },
@@ -321,4 +319,4 @@ export function destroyTray() {
         logger.info(MODULE_NAME, "System tray icon destroyed.");
     }
     tray = null;
-}
+}

@@ -4,7 +4,7 @@ import UpdateBanner from './UpdateBanner.vue'; // Import the new UpdateBanner co
 import SignedOutNotice from './SignedOutNotice.vue';
 import ConnectionBanner from './ConnectionBanner.vue'; // Import the connection status banner
 import type { IpcRendererEvent } from 'electron'; // Import IpcRendererEvent
-import { Setting, Tickets, User, MapLocation, Connection, Monitor, Filter, QuestionFilled } from '@element-plus/icons-vue'; // Import icons
+import { Setting, Tickets, User, MapLocation, Reading, Connection, Monitor, Filter, QuestionFilled } from '@element-plus/icons-vue'; // Import icons
 import TelemetryName from './TelemetryName.vue';
 import { useEntityResolver, type ResolvedEntity } from '../composables/useEntityResolver';
 import { useNavigationState } from '../composables/useNavigationState';
@@ -107,7 +107,7 @@ const {
   isLeaderboardActive,
   isMapActive,
   isEventsActive,
-  isStatsActive,
+  isWikiActive,
   navigateToSection,
   initializeListeners: initNavigationListeners,
   currentSection
@@ -124,7 +124,7 @@ watchEffect(() => {
     isLeaderboardActive: isLeaderboardActive.value,
     isMapActive: isMapActive.value,
     isEventsActive: isEventsActive.value,
-    isStatsActive: isStatsActive.value
+    isWikiActive: isWikiActive.value
   });
   
   // Force re-render of navigation buttons when state changes
@@ -280,23 +280,23 @@ const openEvents = async () => {
   });
 };
 
-const openStats = async () => {
-  console.log('[KillFeed] Stats button clicked', {
+const openWiki = async () => {
+  console.log('[KillFeed] Wiki button clicked', {
     currentSection: currentSection.value,
-    isStatsActive: isStatsActive.value
+    isWikiActive: isWikiActive.value
   });
   
   // Immediately update key to show pending state
   navButtonsKey.value++;
   
-  await navigateToSection('stats', 'killfeed');
+  await navigateToSection('wiki', 'killfeed');
   
   // Update again after navigation completes
   navButtonsKey.value++;
   
   console.log('[KillFeed] After navigation:', {
     currentSection: currentSection.value,
-    isStatsActive: isStatsActive.value
+    isWikiActive: isWikiActive.value
   });
 };
 
@@ -2154,8 +2154,21 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         <span :class="monitoringBadge.class">{{ monitoringBadge.text }}</span>
         <span v-if="modeBadge.text !== '?'" :class="modeBadge.class">{{ modeBadge.text }}</span>
       </div>
-      <!-- Right-aligned Icon Buttons (Order: Map, Leaderboard, Profile, Settings) -->
+      <!-- Right-aligned Icon Buttons (Order: Wiki, Map, Leaderboard, Profile, Settings) -->
       <div class="status-icons-container" :key="navButtonsKey">
+        <div
+          @click="openWiki"
+          @keydown.enter.prevent="openWiki"
+          @keydown.space.prevent="openWiki"
+          role="button"
+          tabindex="0"
+          aria-label="Wiki"
+          class="status-icon-button"
+          :class="{ active: isWikiActive }"
+          title="Wiki"
+        >
+          <el-icon><Reading /></el-icon>
+        </div>
         <div
           @click="openMap"
           @keydown.enter.prevent="openMap"
@@ -2642,6 +2655,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   align-items: center;
   gap: 12px; /* Spacing between icons */
 }
+@media (max-width: 479px) { .status-icons-container { gap: 7px; } }
 
 .status-icon-button {
   color: rgb(163, 163, 163);  /* charcoal-400 */
