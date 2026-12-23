@@ -170,7 +170,8 @@ async function routeTo(path: string): Promise<boolean> {
   setState({ web: { busy: true } });
   const js = `(async () => {
     const r = document.querySelector('#__nuxt')?.__vue_app__?.config?.globalProperties?.$router;
-    if (!r) return false;
+    // A page the site's router does not know is loaded in full, so that its answer is seen.
+    if (!r || !r.resolve(${JSON.stringify(path)}).matched.length) return false;
     const bad = await r.push(${JSON.stringify(path)});
     return !bad || location.pathname === ${JSON.stringify(path.split('?')[0])};
   })()`;
@@ -232,7 +233,7 @@ function ensureView(w: BrowserWindow): WebContentsView {
 
   wc.on('did-navigate', (_e, url, status) => {
     if (!isSite(url)) return;
-    const problem = problemFromStatus(status);
+    const problem = problemFromStatus(status, url);
     if (problem) return fail(problem);
     noteUrl(url);
     void setCookies();
