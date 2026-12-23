@@ -16,7 +16,7 @@ await build({
     name: 'app-stubs',
     setup(b) {
       b.onResolve({ filter: /^(electron|custom-electron-titlebar\/main)$/ }, () => ({ path: stubs }));
-      b.onResolve({ filter: /^\./ }, (a) => (a.importer.includes(`${path.sep}electron${path.sep}`) && STUBBED.has(path.basename(a.path).replace(/\.ts$/, '')) ? { path: stubs } : undefined));
+      b.onResolve({ filter: /^\./ }, (a) => (a.importer.includes(`${path.sep}electron${path.sep}`) && !a.path.includes('shared/') && STUBBED.has(path.basename(a.path).replace(/\.ts$/, '')) ? { path: stubs } : undefined));
     },
   }],
 });
