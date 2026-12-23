@@ -4,7 +4,7 @@
  * (electron/modules/party-watch.ts). The server starts that sharing only after it hears that this line was seen.
  */
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
-import { declineSteps, offerText, PARTY_LINE_TEXT, seenClock, type Offer } from '../../shared/party-default';
+import { offerText, PARTY_LINE_TEXT, seenClock, type Offer } from '../../shared/party-default';
 
 const ipc = (window as any).ipcRenderer;
 const show = ref<Offer | null>(null);
@@ -81,7 +81,7 @@ async function decline() {
   busy.value = trying.value = false;
   // another line has come up meanwhile: this answer is not its answer
   if (!line || !show.value || offerText(show.value) !== offerText(line)) return;
-  if (saved === true) done.value = declineSteps(line).text;
+  if (typeof saved === 'string') done.value = saved;
   // a "no" that did not arrive stays a "no": the line is never counted as seen after it
   else failed.value = true;
 }
