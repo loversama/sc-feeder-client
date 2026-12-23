@@ -274,7 +274,7 @@ for (const line of ['all', 'gear', 'old'] as const)
       assert.equal(text, 'Your party and orgs do not see your gear and injuries.');
     } else {
       assert.deepEqual(Object.keys(patch).sort(), ['contracts', 'gear', 'location', 'status', 'telemetry']);
-      assert.equal(text, 'Sharing with your party is off, and your orgs do not see your gear.');
+      assert.equal(text, line === 'old' ? 'Nothing is shared with your party.' : 'Sharing with your party is off, and your orgs do not see your gear.');
     }
   });
 
@@ -297,15 +297,15 @@ const CHOSE = { partyAllNoticeDue: true, partyNoticeDue: false, gearNoticeDue: f
 const NEW = { ...CHOSE, partyNoticeDue: true, gearNoticeDue: true, gearOrgNoticeDue: true, status: { party: false }, gear: { party: false } };
 
 test('everything-line: somebody new gets the whole sentence; orgs are named only when they get gear with it', () => {
-  assert.deepEqual(everythingLine(NEW), { kind: 'new', orgs: true, text: 'Your party can see your ship, location, missions and purchases; your party and orgs, your gear and injuries.' });
-  assert.deepEqual(everythingLine({ ...NEW, telemetry: { orgs: [] } }), { kind: 'new', orgs: false, text: 'Your party can see your ship, location, missions, purchases, gear and injuries.' });
+  assert.deepEqual(everythingLine(NEW), { kind: 'new', orgs: true, text: 'Your party can see your health, ship, location, contracts and spending; your party and orgs, your gear and injuries.' });
+  assert.deepEqual(everythingLine({ ...NEW, telemetry: { orgs: [] } }), { kind: 'new', orgs: false, text: 'Your party can see your health, ship, location, contracts, spending, gear and injuries.' });
 });
 
 test('everything-line: everybody else is told only what is new for them', () => {
-  assert.deepEqual(everythingLine(CHOSE), { kind: 'more', orgs: false, text: 'Your party can now also see your location, missions and purchases.' });
-  assert.equal(offerText(everythingLine({ ...CHOSE, gear: { party: false } })!), 'Your party can now also see your location, missions, purchases, gear and injuries.');
-  assert.equal(offerText(everythingLine({ ...CHOSE, gear: { party: false }, gearOrgNoticeDue: true })!), 'Your party can now also see your location, missions and purchases; your party and orgs, your gear and injuries.');
-  assert.equal(offerText(everythingLine({ ...CHOSE, gearOrgNoticeDue: true })!), 'Your party can now also see your location, missions and purchases; your orgs, your gear and injuries.');
+  assert.deepEqual(everythingLine(CHOSE), { kind: 'more', orgs: false, text: 'Your party can now also see your location, contracts and spending.' });
+  assert.equal(offerText(everythingLine({ ...CHOSE, gear: { party: false } })!), 'Your party can now also see your location, contracts, spending, gear and injuries.');
+  assert.equal(offerText(everythingLine({ ...CHOSE, gear: { party: false }, gearOrgNoticeDue: true })!), 'Your party can now also see your location, contracts and spending; your party and orgs, your gear and injuries.');
+  assert.equal(offerText(everythingLine({ ...CHOSE, gearOrgNoticeDue: true })!), 'Your party can now also see your location, contracts and spending; your orgs, your gear and injuries.');
   const onlyGear = { ...CHOSE, location: { party: true }, contracts: { party: true }, spending: { party: true }, gear: { party: false } };
   assert.equal(offerText(everythingLine(onlyGear)!), 'Your party can now also see your gear and injuries.');
   assert.equal(offerText(everythingLine({ ...onlyGear, gearOrgNoticeDue: true })!), 'Your party and orgs can now see your gear and injuries.');
@@ -324,13 +324,14 @@ test('everything-line: instead of the older lines in a party; outside one, and f
 
 test("everything-line: Don't share for somebody new takes the whole party; for the others it keeps what was shared", () => {
   assert.deepEqual(declineSteps(everythingLine(NEW)!), { answer: true, patch: { ...PARTY_DECLINE, spending: { party: false } }, text: 'Sharing with your party is off, and your orgs do not see your gear.' });
+  assert.deepEqual(declineSteps(everythingLine({ ...NEW, telemetry: { orgs: [] } })!), { answer: true, patch: { location: { party: false }, contracts: { party: false }, status: { party: false }, telemetry: { party: false }, spending: { party: false } }, text: 'Nothing is shared with your party.' }, 'no org was named: none is spoken of or touched');
   assert.deepEqual(declineSteps(everythingLine(CHOSE)!), { answer: true, patch: null, text: 'Nothing new is shared with your party.' });
   assert.deepEqual(declineSteps(everythingLine({ ...CHOSE, gearOrgNoticeDue: true })!).patch, { gear: { orgs: [] } }, 'gear named for the orgs stays off, the party as it was');
   assert.deepEqual(declineSteps('gear'), { answer: false, ...declineFor('gear') });
 });
 
 test('everything-line: with partyAllItems from the server, only what it turns on is named', () => {
-  assert.equal(offerText(everythingLine({ ...CHOSE, partyAllItems: ['location', 'contracts'] })!), 'Your party can now also see your location and missions.');
+  assert.equal(offerText(everythingLine({ ...CHOSE, partyAllItems: ['location', 'contracts'] })!), 'Your party can now also see your location and contracts.');
   assert.equal(offerText(everythingLine({ ...CHOSE, partyAllItems: ['gear'] })!), 'Your party can now also see your gear and injuries.');
 });
 

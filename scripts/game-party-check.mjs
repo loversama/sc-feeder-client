@@ -168,7 +168,7 @@ if (VARIANT === 'decline') {
 }
 if (ALL) {
   const text = () => feed.eval(`document.querySelector('[data-test=party-notice] p').innerText`);
-  const want = VARIANT === 'all-new' ? 'Your party can see your ship, location, missions, purchases, gear and injuries.' : 'Your party can now also see your location, missions and purchases.';
+  const want = VARIANT === 'all-new' ? 'Your party can see your health, ship, location, contracts, spending, gear and injuries.' : 'Your party can now also see your location, contracts and spending.';
   check(`${VARIANT}: the line`, (await text()).startsWith(want), await text());
   await feed.shot('feed-party-notice');
   await feed.eval(`window.logMonitorApi.openSettingsWindow()`);
@@ -187,12 +187,12 @@ if (ALL) {
     await settings.shot('settings-after-line');
   }
   await feed.eval(`document.querySelector('[data-test=party-notice-decline]').click()`);
-  await until('answered', async () => /is off|Nothing new/.test(await text()), 8000);
+  await until('answered', async () => /Nothing (new )?is shared/.test(await text()), 8000);
   const answer = { partyAll: true, decline: true };
   check("Don't share: the server is told it was declined", JSON.stringify(notices.at(-1)) === JSON.stringify(answer), JSON.stringify(notices));
   if (VARIANT === 'all-new') {
-    check('and the whole party is off, purchases too', puts.length === 1 && ['location', 'contracts', 'status', 'telemetry', 'spending', 'gear'].every((k) => puts[0][k]?.party === false), JSON.stringify(puts));
-    check('says sharing with the party is off', (await text()).startsWith('Sharing with your party is off'), await text());
+    check('and the whole party is off, purchases too', puts.length === 1 && ['location', 'contracts', 'status', 'telemetry', 'spending'].every((k) => puts[0][k]?.party === false) && !puts[0].gear, JSON.stringify(puts));
+    check('says nothing is shared, and names no orgs', (await text()).startsWith('Nothing is shared with your party.'), await text());
   } else {
     await sleep(7000);
     check('and nothing else is saved or told: what was shared stays', puts.length === 0 && notices.length === 1, `${JSON.stringify(puts)} ${JSON.stringify(notices)}`);

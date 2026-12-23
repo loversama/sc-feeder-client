@@ -4,7 +4,7 @@
  * (electron/modules/party-watch.ts). The server starts that sharing only after it hears that this line was seen.
  */
 import { nextTick, onMounted, onUnmounted, ref } from 'vue';
-import { declineSteps, offerText, PARTY_LINE_TEXT, PARTY_NOTICE_WHERE, seenClock, type Offer } from '../../shared/party-default';
+import { declineSteps, offerText, PARTY_LINE_TEXT, seenClock, type Offer } from '../../shared/party-default';
 
 const ipc = (window as any).ipcRenderer;
 const show = ref<Offer | null>(null);
@@ -90,12 +90,12 @@ async function decline() {
 <template>
   <div v-if="show" class="pn" role="region" aria-label="Sharing" data-test="party-notice">
     <p role="status">
-      {{ done || offerText(show) }} {{ PARTY_NOTICE_WHERE }}
+      {{ done || offerText(show) }}
       <span v-if="trying" class="failed">Not saved yet, trying again.</span>
       <span v-else-if="failed" class="failed">Not saved. Try again.</span>
     </p>
     <div class="acts">
-      <button type="button" class="primary" data-test="party-notice-sharing" @click="close(true)">Sharing</button>
+      <button type="button" class="primary" data-test="party-notice-sharing" @click="close(true)">Settings</button>
       <button v-if="!done" type="button" :disabled="busy" data-test="party-notice-decline" @click="decline">Don't share</button>
       <button type="button" data-test="party-notice-ok" @click="close(false)">OK</button>
     </div>
