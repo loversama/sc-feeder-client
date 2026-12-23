@@ -318,4 +318,4 @@ export function destroyTray() {
         logger.info(MODULE_NAME, "System tray icon destroyed.");
     }
     tray = null;
-}
+}
