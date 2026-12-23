@@ -2,7 +2,7 @@
 /** The results fill the window under the bar (plans/search-look-1223.md). Draws what useSearch holds. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { eventTimeText, missingText, nameParts, totalText, variantsText, viewOf, type SearchKind, type SearchResult } from '../../shared/search/searchCore';
-import { columnCount, pageCount, PER_GROUP, TILE_KINDS } from './searchLayout';
+import { columnCount, hasMore, pageCount, TILE_KINDS } from './searchLayout';
 import SearchThumb from './SearchThumb.vue';
 import type { Search } from './useSearch';
 
@@ -27,11 +27,8 @@ const pageList = computed(() => {
   const from = Math.max(1, Math.min(at - 2, last - 4));
   return Array.from({ length: Math.min(5, last) }, (_, i) => from + i);
 });
-/** The tag on the large card: one of a kind, not the kind's name. */
-const ONE: Record<SearchKind, string> = {
-  ship: 'Ship', location: 'Location', weapon: 'Weapon', 'ship-weapon': 'Ship weapon', material: 'Material', armour: 'Armour', npc: 'NPC',
-  item: 'Item', blueprint: 'Blueprint', mission: 'Mission', player: 'Player', org: 'Org', event: 'Event',
-};
+/** The answer's own word for a kind. */
+const labelOf = (k: SearchKind) => state.value.answer?.kinds.find((x) => x.kind === k)?.label ?? '';
 const side = (r: SearchResult) => (r.at ? eventTimeText(r.at) : variantsText(r));
 
 const root = ref<HTMLElement | null>(null);
@@ -48,6 +45,21 @@ watch(kind, () => inView('.chips .on'));
 
 <template>
   <div class="sr" :aria-busy="loading">
+    <!-- A ship's picture is its plain top view; this draws it as the website's purple line drawing (ShipHologram.vue). -->
+    <svg class="defs" aria-hidden="true">
+      <filter id="search-holo" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
+        <feConvolveMatrix in="SourceGraphic" order="3" kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" preserveAlpha="true" result="lap" />
+        <feColorMatrix in="lap" type="matrix" values="0 0 0 0 0.74  0 0 0 0 0.72  0 0 0 0 1  1.6 1.6 1.6 0 -0.12" result="lines" />
+        <feComposite in="lines" in2="SourceAlpha" operator="in" result="linesIn" />
+        <feColorMatrix in="SourceGraphic" type="matrix" values="0 0 0 0 0.45  0 0 0 0 0.43  0 0 0 0 0.98  0.22 0.22 0.22 0 0.02" result="bodyRaw" />
+        <feComposite in="bodyRaw" in2="SourceAlpha" operator="in" result="body" />
+        <feMorphology in="SourceAlpha" operator="dilate" radius="0.6" result="grown" />
+        <feComposite in="grown" in2="SourceAlpha" operator="out" result="edge" />
+        <feFlood flood-color="#c9c9ff" result="edgeFill" />
+        <feComposite in="edgeFill" in2="edge" operator="in" result="edgeLine" />
+        <feMerge><feMergeNode in="body" /><feMergeNode in="linesIn" /><feMergeNode in="edgeLine" /></feMerge>
+      </filter>
+    </svg>
     <div v-if="loading" class="line" />
     <div ref="root" class="body" aria-live="polite">
       <div v-if="kinds.length" class="chips" role="tablist" aria-label="Result type">
@@ -69,7 +81,7 @@ watch(kind, () => inView('.chips .on'));
               <template v-for="block in col" :key="block.best ? 'best' : block.group.kind">
                 <button v-if="block.best" type="button" class="best" :class="[block.best.picture?.fit, { sel: block.best.id === picked }]" :data-path="block.best.page" :title="block.best.name" @mousemove="pick(block.best)" @click="open(block.best)">
                   <span class="art"><SearchThumb :result="block.best" :size="64" /></span>
-                  <q>{{ ONE[block.best.kind] }}</q>
+                  <q>{{ labelOf(block.best.kind) }}</q>
                   <span class="cap">
                     <small>{{ [block.best.fact, side(block.best)].filter(Boolean).join(' · ') }}</small>
                     <b><template v-for="(part, i) in nameParts(block.best.name, block.best.mark)" :key="i"><mark v-if="part.on">{{ part.text }}</mark><template v-else>{{ part.text }}</template></template></b>
@@ -79,7 +91,7 @@ watch(kind, () => inView('.chips .on'));
                 <section v-else class="panel">
                   <header>
                     <s /><h3>{{ block.group.label }}</h3><i />
-                    <button v-if="block.group.more || block.group.total > PER_GROUP" type="button" @click="search.show(block.group.kind)">Show all {{ totalText(block.group) }}</button>
+                    <button v-if="hasMore(block.group, search.cols.value)" type="button" @click="search.show(block.group.kind)">Show all {{ totalText(block.group) }}</button>
                     <em v-else>{{ totalText(block.group) }}</em>
                   </header>
                   <button v-for="r in block.group.results" :key="r.id" type="button" class="r" :class="{ sel: r.id === picked }" :data-path="r.page" :title="r.name" @mousemove="pick(r)" @click="open(r)">
@@ -120,6 +132,7 @@ watch(kind, () => inView('.chips .on'));
 <style scoped>
 .sr { --a: #8484fc; --hi: #a5a5ff; --l: rgba(255, 255, 255, 0.11); --ls: rgba(255, 255, 255, 0.06); position: absolute; inset: 0; display: flex; flex-direction: column; font-size: 13px; line-height: 1.35;
   background: radial-gradient(60vw 60vh at 85% 8%, rgba(99, 99, 247, 0.16), transparent 70%), linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px) 0 0 / 48px 48px, linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px) 0 0 / 48px 48px, #0b0b0e; }
+.defs { position: absolute; width: 0; height: 0; }
 .line { flex: none; height: 2px; margin-bottom: -2px; z-index: 1; background: linear-gradient(90deg, transparent 10%, var(--a) 30%, transparent 55%), rgba(132, 132, 252, 0.15); }
 .body { flex: 1; min-height: 0; overflow-y: auto; padding: 5px; display: flex; flex-direction: column; gap: 8px; }
 .body > * { flex: none; }

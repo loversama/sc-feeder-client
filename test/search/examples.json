@@ -19,7 +19,7 @@
    {
     "kind": "blueprint",
     "label": "Blueprints",
-    "total": 7,
+    "total": 2,
     "more": false
    }
   ],
@@ -69,6 +69,22 @@
      "fit": "contain"
     },
     "page": "/blueprint/example-1",
+    "mark": [
+     [
+      0,
+      2
+     ]
+    ],
+    "variants": 5
+   },
+   {
+    "id": "blueprint:example-2",
+    "kind": "blueprint",
+    "group": "wiki",
+    "name": "P4-AR Magazine (40 cap)",
+    "fact": "Makes a magazine",
+    "picture": null,
+    "page": "/blueprint/example-2",
     "mark": [
      [
       0,
@@ -165,7 +181,7 @@
    },
    {
     "kind": "org",
-    "label": "Organizations",
+    "label": "Orgs",
     "total": 1,
     "more": false
    },

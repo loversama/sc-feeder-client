@@ -10,7 +10,7 @@ export type SearchReply = { success: true; data: unknown } | { success: false; /
 
 export function siteSearch(get: typeof fetch, base: () => string) {
   let running: AbortController | null = null;
-  /** `only`: one kind in pages. Without it everything, up to 6 of a kind. */
+  /** `only`: one kind in pages. Without it everything, 7 of a kind: one may stand large, 6 in its group. */
   return async (text: unknown, only?: unknown): Promise<SearchReply> => {
     const q = cleanQuery(text);
     if (q.length < MIN_CHARS) return { success: false, superseded: true };
@@ -18,7 +18,7 @@ export function siteSearch(get: typeof fetch, base: () => string) {
     const mine = (running = new AbortController());
     try {
       const { kind, page } = (only ?? {}) as { kind?: unknown; page?: unknown };
-      const query = isKind(kind) ? { q, kind, page: Math.min(200, Math.max(1, Math.trunc(Number(page)) || 1)), limit: PAGE_SIZE } : { q, limit: 50, per: 6 };
+      const query = isKind(kind) ? { q, kind, page: Math.min(200, Math.max(1, Math.trunc(Number(page)) || 1)), limit: PAGE_SIZE } : { q, limit: 100, per: 7 };
       const params = new URLSearchParams(Object.entries(queryParams(query)).map(([k, v]) => [k, String(v)]));
       const response = await get(`${base()}/api/search/all?${params}`, { signal: AbortSignal.any([mine.signal, AbortSignal.timeout(SEARCH_TIMEOUT_MS)]) });
       if (!response.ok) return { success: false, status: response.status };

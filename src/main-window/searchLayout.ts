@@ -16,7 +16,8 @@ export function layout(answer: SearchAnswer | null, columns: number): Block[][] 
   if (!answer) return cols;
   // Not large when only a similar name was found: it is a guess.
   const best = answer.similar ? null : bestMatch(answer);
-  const blocks: Block[] = [...(best ? [{ best }] : []), ...groupResults(answer, best).map((group) => ({ group }))];
+  const groups = groupResults(answer, best).map((group) => ({ group: { ...group, results: group.results.slice(0, PER_GROUP) } }));
+  const blocks: Block[] = [...(best ? [{ best }] : []), ...groups];
   const tall = cols.map(() => 0);
   for (const block of blocks) {
     const at = tall.indexOf(Math.min(...tall));
@@ -25,6 +26,10 @@ export function layout(answer: SearchAnswer | null, columns: number): Block[][] 
   }
   return cols;
 }
+
+/** A panel offers "Show all" when the kind has more than what stands on screen, the large card included. */
+export const hasMore = (group: ResultGroup, cols: Block[][]): boolean =>
+  group.more || group.total > group.results.length + (cols[0]?.[0]?.best?.kind === group.kind ? 1 : 0);
 
 /** Column by column, top to bottom. */
 export const walkOrder = (cols: Block[][]): SearchResult[] => cols.flat().flatMap((b) => (b.best ? [b.best] : b.group.results));

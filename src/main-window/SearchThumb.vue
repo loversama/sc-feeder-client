@@ -18,7 +18,7 @@ const initials = computed(() => props.result.name.replace(/[^\p{L}\p{N} _]/gu, '
 </script>
 
 <template>
-  <span class="th" :class="[result.picture?.fit, { person }]">
+  <span class="th" :class="[result.picture?.fit, { person, holo: result.kind === 'ship' }]">
     <img v-if="src" :src="src" alt="" @error="broken = true" />
     <b v-else-if="person && initials">{{ initials }}</b>
     <component :is="ICON[result.kind]" v-else :size="size ?? 18" aria-hidden="true" />
@@ -29,6 +29,7 @@ const initials = computed(() => props.result.name.replace(/[^\p{L}\p{N} _]/gu, '
 .th { flex: none; display: grid; place-items: center; width: 52px; height: 34px; overflow: hidden; background: radial-gradient(ellipse at 50% 50%, rgba(99, 99, 247, 0.3), transparent 75%), #0d0d12; border: 1px solid rgba(255, 255, 255, 0.06); color: #8484fc; }
 img { width: 100%; height: 100%; object-fit: contain; }
 .cover img, .face img { object-fit: cover; }
+.holo img { filter: url(#search-holo); }
 .person { width: 34px; margin: 0 9px; }
 b { font-size: 12px; color: #c7c7ff; }
 </style>

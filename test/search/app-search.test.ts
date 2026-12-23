@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { safeSitePath, sectionOfUrl } from '../../shared/main-view';
 import { siteSearch } from '../../electron/modules/search-request';
 import { useSearch } from '../../src/main-window/useSearch';
-import { columnCount, layout, pageCount, step, walkOrder } from '../../src/main-window/searchLayout';
+import { columnCount, hasMore, layout, pageCount, step, walkOrder } from '../../src/main-window/searchLayout';
 import { readAnswer } from '../../shared/search/searchCore';
 
 const examples: Record<string, any> = JSON.parse(readFileSync('test/search/examples.json', 'utf8'));
@@ -19,11 +19,11 @@ test('every page in the examples opens in the app, and wiki pages light the Wiki
   }
 });
 
-test('the request: the new address, up to 6 of a kind, or one kind in pages, no sign-in', async () => {
+test('the request: the new address, 7 of a kind, or one kind in pages, no sign-in', async () => {
   const seen: Array<[string, RequestInit]> = [];
   const search = siteSearch((async (url: string, init: RequestInit) => (seen.push([url, init]), reply({ v: 1 }))) as typeof fetch, () => 'https://api.test');
   assert.deepEqual(await search('  p4 ar  '), { success: true, data: { v: 1 } });
-  assert.equal(seen[0][0], 'https://api.test/api/search/all?q=p4+ar&limit=50&per=6');
+  assert.equal(seen[0][0], 'https://api.test/api/search/all?q=p4+ar&limit=100&per=7');
   assert.equal(seen[0][1].headers, undefined);
   assert.ok(seen[0][1].signal, 'it ends by itself');
   await search('x');
@@ -31,7 +31,7 @@ test('the request: the new address, up to 6 of a kind, or one kind in pages, no 
   await search('p4', { kind: 'armour', page: 2 });
   assert.equal(seen[1][0], 'https://api.test/api/search/all?q=p4&kind=armour&limit=24&page=2');
   await search('p4', { kind: '../x', page: -3 });
-  assert.equal(seen[2][0], 'https://api.test/api/search/all?q=p4&limit=50&per=6', 'an unknown kind asks for everything');
+  assert.equal(seen[2][0], 'https://api.test/api/search/all?q=p4&limit=100&per=7', 'an unknown kind asks for everything');
 });
 
 test('a failure carries no text of the search; a newer search ends the older one', async () => {
@@ -121,4 +121,33 @@ test('Enter waits for the answer to what is typed; a filter asks for one kind; t
   assert.equal(opened.length, 1, 'typing on takes the Enter back');
   key('Escape');
   assert.equal(s.open.value, false);
+});
+
+test('Enter right after a new text opens its row, never one of the older search', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const opened: string[] = [], pending: Array<(v: unknown) => void> = [];
+  (globalThis as any).window = { logMonitorApi: { invoke: () => new Promise((r) => pending.push(r)) } };
+  Object.defineProperty(globalThis, 'navigator', { value: { onLine: true }, configurable: true });
+  const s = useSearch((p) => opened.push(p));
+  const named = (start: string) => examples[Object.keys(examples).find((k) => k.startsWith(start))!];
+  const type = (q: string) => { s.query.value = q; s.input(); };
+  const answer = async (data: unknown) => { t.mock.timers.tick(300); pending.shift()!({ success: true, data }); await new Promise((r) => setImmediate(r)); };
+  type('gladius');
+  await answer({ ...named('typo'), similar: false });
+  type('p4');
+  s.key({ key: 'Enter' } as KeyboardEvent);
+  assert.deepEqual(opened, []);
+  await answer(named('suggest'));
+  assert.equal(opened.length, 1);
+  assert.match(opened[0], /behr_rifle/);
+});
+
+test('a group shows 6 beside the large card and says when there is more', () => {
+  const rows = Array.from({ length: 7 }, (_, i) => ({ ...all().results[0], id: `l${i}` }));
+  const answer = { ...all(), results: rows, kinds: [{ kind: 'location' as const, label: 'Locations', total: 7, more: false }] };
+  const cols = layout(answer, 1);
+  assert.equal(walkOrder(cols).length, 7);
+  assert.equal(hasMore(cols[0][1].group!, cols), false, 'all 7 are on screen');
+  const eight = layout({ ...answer, kinds: [{ ...answer.kinds[0], total: 8 }] }, 1);
+  assert.equal(hasMore(eight[0][1].group!, eight), true);
 });
