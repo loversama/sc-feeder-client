@@ -39,6 +39,12 @@ const cells = computed(() => {
 /* a low panel: less room around the values, never a value cut */
 /* no height for two rows: one, the columns as wide as their words need, never a value cut */
 @container w (max-height: 100px) { .env { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: auto; } }
+/* narrow and in one row: less air, so that no value ends in dots */
+@container w (max-width: 379px) and (max-height: 100px) {
+  .fit { padding-inline: 8px; }
+  .env > div { padding-inline: 5px; }
+  .env .tl-k { letter-spacing: 0; }
+}
 @container w (max-height: 74px) {
   .env { overflow: hidden; }
   .env > div { padding: 2px 7px; gap: 0; }

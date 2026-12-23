@@ -15,16 +15,29 @@ const SIZES = [[420, 600], [1078, 645], [1078, 1225], [1078, 1871], [1280, 842],
 const EVERY = [...Array(111)].map((_, i) => [2117, 1290 + i]);
 const DENSE = new Set(['flight:pilot', 'flight:foot', 'nogame:foot']);
 
-const LOOK = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
-  // a list (the Org and Party cards) scrolls when it is long, never by a pixel or three
-  const sliver = Math.max(0, ...[...document.querySelectorAll('.tl-panel .scroll')].map((e) => e.scrollHeight - e.clientHeight).filter((d) => d <= 3));
-  const host = document.querySelector('.wg-host');
-  if (!host) return done(null);
-  const grid = host.firstElementChild;
-  const box = host.getBoundingClientRect();
-  const over = Math.max(0, ...[...grid.children].map((c) => c.getBoundingClientRect().bottom - box.bottom));
-  done({ over, sliver, scroll: host.scrollHeight - host.clientHeight, rows: getComputedStyle(grid).gridTemplateRows.split(' ').length });
-}, 30))))`;
+/** Waits until the page has the new size and measures the same in two frames in a row (2 s at most), then answers. */
+const LOOK = (w, h) => `new Promise((done) => {
+  const measure = () => {
+    // a list (the Org and Party cards) scrolls when it is long, never by a pixel or three
+    const sliver = Math.max(0, ...[...document.querySelectorAll('.tl-panel .scroll')].map((e) => e.scrollHeight - e.clientHeight).filter((d) => d <= 3));
+    const host = document.querySelector('.wg-host');
+    if (!host) return null;
+    const grid = host.firstElementChild;
+    const box = host.getBoundingClientRect();
+    const over = Math.max(0, ...[...grid.children].map((c) => c.getBoundingClientRect().bottom - box.bottom));
+    return { over, sliver, scroll: host.scrollHeight - host.clientHeight, fitted: 'fitted' in grid.dataset, rows: getComputedStyle(grid).gridTemplateRows.split(' ').length };
+  };
+  const until = performance.now() + 2000;
+  let before;
+  const look = () => requestAnimationFrame(() => setTimeout(() => {
+    const now = measure();
+    const sized = innerWidth === ${w} && innerHeight === ${h};
+    if ((sized && JSON.stringify(now) === before) || performance.now() > until) return done(now);
+    before = sized ? JSON.stringify(now) : undefined;
+    look();
+  }, 30));
+  look();
+})`;
 
 app.on('window-all-closed', () => undefined);
 app.whenReady().then(async () => {
@@ -38,12 +51,12 @@ app.whenReady().then(async () => {
       let grids = 0;
       for (const [w, h] of [...SIZES, ...(DENSE.has(`${query.scene}:${view}`) ? EVERY : [])]) {
         win.setContentSize(w, h);
-        await sleep(40);
-        const m = await win.webContents.executeJavaScript(LOOK);
+        const m = await win.webContents.executeJavaScript(LOOK(w, h));
         if (!m) continue; // the standby panel: no grid
         grids++;
         // really too small: short by more than the pixel a row that the rows give up
-        const tooSmall = m.over > m.rows - 1;
+        // a page fitted in pixels is never too small
+        const tooSmall = !m.fitted && m.over > m.rows - 1;
         if (m.sliver > 0 || (!tooSmall && (m.over > 0.01 || m.scroll > 0))) bad.push({ size: `${w}x${h}`, ...m });
       }
       console.log(`${bad.length ? 'not ok' : 'ok'} - ${query.scene} ${view}: ${grids} sizes${bad.length ? ` ${JSON.stringify(bad.slice(0, 5))} (${bad.length} in all)` : ''}`);
