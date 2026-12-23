@@ -19,7 +19,7 @@ import { useWallClock } from './rules/clock';
 import { HEART } from './rules/icons';
 import type { Contract } from './rules/feed';
 import type { Spot } from './rules/places';
-import { WORD } from './rules/room';
+import { lastSeen, WORD } from './rules/room';
 import type { Mate, Tile } from './rules/tiles';
 import { agoText, eventView, isNoiseEvent, lvlHull, lvlTank, lvlVital, shieldFaceColor, type BoardEvent } from '../../../shared/telemetry/live-model';
 import type { Doing, Trend, Trip } from './rules/ship-trip';
@@ -66,23 +66,47 @@ const tanks = computed(() => [['Hydrogen', ship.value?.h2], ['Quantum', ship.val
 const rings = computed(() => (lost.value ? [] : vitalList(row.value).filter((v) => v.pct !== null)));
 const bpm = computed(() => props.who.person.bpm);
 const heart = computed(() => props.who.person.heart);
-const word = computed(() => WORD[props.who.person.state]);
+/** A lost connection is said by the age of what is shown; NO SIGNAL is only ever the camera. */
+const word = computed(() => (lost.value ? lastSeen(agoText(now.value, row.value.live?.receivedAt ?? '').replace(/ ago$/, '')) : WORD[props.who.person.state]));
+const camera = computed(() => {
+  const k = props.cams.get(row.value.id)?.kind;
+  return !!k && k !== 'lost' && !(lost.value && k !== 'live');
+});
+/** A person on foot who shares a camera and nothing else: it takes the page. */
+const solo = computed(() => !ship.value && camera.value && !bpm.value && !rings.value.length && !word.value && !props.who.extra?.gear);
+/** Nothing that lists: what there is takes the room, the vitals in their large form. */
+/**
+ * A damage list of a few lines, or fuel alone, doesn't fill a column: it goes under the crew and the ship gets the
+ * width. With a camera the grid has its own places for them.
+ */
+const thin = computed(() => {
+  const s = ship.value;
+  if (!s || props.full || camera.value || props.trip) return false;
+  return (known.value ? doing.value === 'damage' && list.value.length <= 4 && !s.power.some((p) => p.label !== 'Shield emit') : true) && (known.value || fuel.value);
+});
+const roomy = computed(() => !ship.value && !feed.value.length && !props.contract);
+/** A list of a few lines: it is only as high as they are, and the vitals take the large form. */
+const few = computed(() => !ship.value && !roomy.value && feed.value.length <= 6);
+const noVitals = computed(() => !ship.value && !bpm.value && !rings.value.length);
 const air = computed(() => (lost.value ? [] : row.value.env));
 const seat = (m: Mate) => m.row.role || m.row.seat;
 /** Yourself without a camera: Back and your name in one line, no box. */
 const bare = computed(() => props.self && !props.cams.get(row.value.id));
 const fuel = computed(() => tanks.value.length > 0 && !(doing.value === 'landing' && !!ship.value?.landed));
 /** No picture, as `CamsPicture` sees it: the rectangle is small and the telemetry gets the room. */
-const blind = computed(() => {
-  const k = props.cams.get(row.value.id)?.kind;
-  return !k || k === 'lost' || (lost.value && k !== 'live');
-});
+const blind = computed(() => !camera.value);
 </script>
 
 <template>
-  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full, dry: !fuel }]" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
+  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full, dry: !fuel, solo, roomy, few, novit: noVitals, only: noVitals && roomy, nofeed: !feed.length }]" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
     <div class="col a">
-      <div :class="bare ? 'big line' : ['big', { named: back }]">
+      <div v-if="!ship && blind && !bare" class="big strip">
+        <button v-if="back" type="button" class="x" @click="emit('close')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>{{ back }}</button>
+        <b class="nm" :title="row.name">{{ row.name }}</b>
+        <CamsPicture :id="row.id" :key="row.id" :cams="cams" :state="who.person.state" strip />
+        <button v-if="more" type="button" class="x more" @click="emit('more')">{{ more }}</button>
+      </div>
+      <div v-else :class="bare ? 'big line' : ['big', { named: back }]">
         <CamsPicture v-if="!bare" :id="row.id" :key="row.id" :cams="cams" :name="row.name" :state="who.person.state" :effect="effect" :quiet="!!ship" />
         <div v-if="back || more" class="tools">
           <button v-if="back" type="button" class="x" @click="emit('close')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>{{ back }}</button>
@@ -100,7 +124,11 @@ const blind = computed(() => {
           <span v-if="m.row.oxygen !== null && m.person.state !== 'lost'" class="hp o"><VitalMark kind="oxygen" :value="m.row.oxygen" :level="lvlVital(m.row.oxygen)" /></span>
         </button>
       </CamsPanel>
-      <CamsPanel v-if="contract" class="job" title="Contract"><p class="pl"><b>{{ contract.name }}</b><small>{{ contract.objective || contract.organization }}</small></p></CamsPanel>
+      <template v-if="thin && ship">
+        <CamsLead v-if="known" class="short" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
+        <CamsPanel v-if="fuel" title="Fuel" class="gas"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
+      </template>
+      <CamsPanel v-if="contract && ship" class="job" title="Contract"><p class="pl"><b>{{ contract.name }}</b><small>{{ contract.objective || contract.organization }}</small></p></CamsPanel>
       <template v-if="blind && ship">
         <CamsOpenVitals v-if="full" :row="row" :bpm="bpm" :heart="heart" />
         <CamsPanel v-if="spot" title="Place"><p class="pl"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p></CamsPanel>
@@ -120,7 +148,7 @@ const blind = computed(() => {
           <div v-if="cells.length" class="tri cells"><span v-for="[k, v, u] in cells" :key="k"><small>{{ k === 'Guns ready' ? 'Guns' : k }}<i v-if="k === 'Guns ready'"> ready</i></small><b>{{ v }}<u v-if="u">{{ u }}</u></b></span></div>
         </CamsPanel>
       </div>
-      <div v-if="full || known || trip" class="col c">
+      <div v-if="!thin && (full || known || trip)" class="col c">
         <div v-if="full" class="grow lead slot"><slot name="lead" /></div>
         <CamsLead v-else class="grow lead" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
         <CamsPanel v-if="fuel" title="Fuel" class="low gas"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
@@ -132,18 +160,20 @@ const blind = computed(() => {
       </div>
     </template>
 
-    <template v-else-if="bpm || rings.length || word || who.extra?.gear">
+    <template v-else-if="!solo">
       <div class="col b">
-        <CamsPanel class="grow" :title="who.extra?.gear ? 'Gear' : row.name" :tag="word || (row.status === 'Unknown' ? '' : row.status)" :tone="word && !lost ? 'bad' : 'acc'">
-          <div class="body" :class="who.person.state"><CamsBody :key="row.id" :gear="who.extra?.gear" /></div>
+        <CamsPanel class="grow" title="Gear" :tag="word || (row.status === 'Unknown' ? '' : row.status)" :tone="word && !lost ? 'bad' : 'acc'">
+          <div class="body" :class="who.person.state"><CamsBody :key="row.id" :gear="who.extra?.gear" :left="who.extra?.lastShip" :live="who.extra?.live" :now="now" /></div>
         </CamsPanel>
       </div>
       <div class="col c">
         <CamsPanel v-if="bpm || rings.length" class="vitals" title="Vitals" :tone="heart === 'bad' ? 'bad' : 'acc'">
           <div v-if="bpm" class="beat" :class="heart"><p><svg ref="icon" viewBox="0 0 24 24" aria-hidden="true"><path :d="HEART" /></svg>{{ bpm }}</p><div class="trace"><CamsTrace :bpm="bpm" :icon="icon" large /></div></div>
+          <div v-if="roomy || few" class="dials"><VitalMark v-for="v in rings" :key="v.key" :kind="v.key" shape="ring" :value="v.pct" :level="v.level" /></div>
           <div class="rg"><VitalMark v-for="v in rings" :key="v.key" :kind="v.key" shape="row" :value="v.pct" :level="v.level" /></div>
         </CamsPanel>
         <CamsPanel v-if="spot || air.length" class="surr" title="Location"><p v-if="spot" class="pl line"><b>{{ spot.here }}</b><small>{{ spot.system }}</small></p><div v-if="air.length" class="env"><span v-for="e in air" :key="e.label"><small>{{ e.label }}</small><b :class="e.level">{{ e.value }}</b></span></div></CamsPanel>
+        <CamsPanel v-if="contract" class="job" title="Contract"><p class="pl"><b>{{ contract.name }}</b><small>{{ contract.objective || contract.organization }}</small></p></CamsPanel>
         <CamsPanel v-if="feed.length" class="grow feed" title="Last events" flush><div v-for="e in feed" :key="e.key" class="ev" :class="e.severity"><b>{{ e.tag }}</b><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></div></CamsPanel>
       </div>
     </template>
@@ -207,10 +237,10 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .is-foot:not(.blind) { grid-template: "cam cam" auto "fig side" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); }
   .is-foot:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "fig side" minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); }
   .is-foot:not(.blind) .b { grid-area: fig; } .is-foot:not(.blind) .c { grid-area: side; }
-  .is-ship:not(.blind) { grid-template: "cam cam" auto "ship lead" minmax(0, 1fr) "ship gas" 104px "crew side" minmax(0, 200px) / minmax(0, 1fr) minmax(0, 1fr); }
-  .is-ship:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "ship lead" minmax(0, 1fr) "ship gas" 104px "crew side" minmax(0, 200px) / minmax(0, 1fr) minmax(0, 1fr); }
-  .is-ship.dry:not(.blind) { grid-template: "cam cam" auto "ship lead" minmax(0, 1fr) "crew side" minmax(0, 200px) / minmax(0, 1fr) minmax(0, 1fr); }
-  .is-ship.dry:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "ship lead" minmax(0, 1fr) "crew side" minmax(0, 200px) / minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship:not(.blind) { grid-template: "cam cam" auto "ship lead" minmax(0, 1fr) "ship gas" 104px "crew side" minmax(0, 192px) / minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "ship lead" minmax(0, 1fr) "ship gas" 104px "crew side" minmax(0, 192px) / minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship.dry:not(.blind) { grid-template: "cam cam" auto "ship lead" minmax(0, 1fr) "crew side" minmax(0, 192px) / minmax(0, 1fr) minmax(0, 1fr); }
+  .is-ship.dry:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "ship lead" minmax(0, 1fr) "crew side" minmax(0, 192px) / minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship:not(.blind) .b, .is-ship:not(.blind) .c { display: contents; } .is-ship:not(.blind) .vessel { grid-area: ship; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .stat { grid-area: stat; } .is-ship:not(.blind) .gas { grid-area: gas; } .is-ship:not(.blind) .lead { grid-area: lead; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .d { grid-area: side; }
   .is-ship:not(.blind) .col > .low { height: auto; min-height: 0; }
   .is-foot.blind { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); } .is-foot.blind .a { grid-area: 1 / 1 / auto / span 2; } .is-foot.blind .b { grid-area: 2 / 1; } .is-foot.blind .c { grid-area: 2 / 2; }
@@ -264,6 +294,18 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .full .vessel .cells { grid-auto-flow: column; grid-template-columns: none; }
 /* what doesn't fit the crew's box scrolls, nobody drops off it */
 .crew :deep(.void-panel-b) { flex: 1; min-height: 0; overflow-y: auto; }
+/* whole lines only: where the crew's box has its own height, the lines share it, from 40 to 52 each */
+@container focus (min-width: 600px) {
+  .is-ship:not(.blind) .crew { container: crewbox / size; }
+  .is-ship:not(.blind) .mate { flex: none; min-height: 0; height: max(40px, calc((100cqh - 32px) / round(up, tan(atan2(100cqh - 32px, 52px)), 1))); }
+}
+/* little height and a contract: it stands on the right over the events, so the ship keeps its height and the crew its lines */
+@container focus (min-width: 700px) and (max-height: 760px) and (orientation: landscape) {
+  .open.is-ship:not(.blind):has(.job) { grid-template-areas: "cam cam ship ship" "cam cam gas gas" "crew lead job job" "crew lead side side"; grid-template-rows: var(--r1) var(--low) auto minmax(0, 1fr); }
+  .open.is-ship.dry:not(.blind):has(.job) { grid-template-areas: "cam cam ship ship" "crew lead job job" "crew lead side side"; grid-template-rows: var(--camh) auto minmax(0, 1fr); }
+  .is-ship .job :deep(.void-panel-b) { padding-block: 6px; gap: 0; } .is-ship .job :deep(.void-panel-b > *) { min-width: 0; max-width: 100%; }
+  .is-ship .d > :not(.feed) :deep(.void-panel-b) { padding-block: 4px; } .is-ship .job .pl { min-width: 0; width: 100%; } .is-ship .job .pl small { display: block; } .is-ship .d > .feed { min-height: 0; } .is-ship .job .pl b { font-size: 14px; } .is-ship .job .pl b, .is-ship .job .pl small { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+}
 /* thin and ours: with the standard properties set, Chromium draws the system's arrows instead */
 .feed :deep(.void-panel-b)::-webkit-scrollbar, .crew :deep(.void-panel-b)::-webkit-scrollbar { width: 4px; }
 .feed :deep(.void-panel-b)::-webkit-scrollbar-thumb, .crew :deep(.void-panel-b)::-webkit-scrollbar-thumb { background: var(--tl-faint); }
@@ -289,5 +331,48 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .col > .vitals { order: 1; }
   .vessel :deep(.void-panel-b) { container-type: normal; }
   .dial { height: 270px; flex: none; container-type: inline-size; } .dial > * { width: min(100cqw, 270px); } .body { flex: none; height: 340px; }
+}
+/* a list of a few lines: the vitals grow, so that the column ends with the gear's */
+.is-foot.few .c > .vitals { flex: 1 1 auto; } .is-foot.few .vitals :deep(.void-panel-b) { flex: 1; min-height: 0; justify-content: space-evenly; } .is-foot.few .c > .feed { flex: 0 0 auto; min-height: 116px; }
+.rg > :only-child { grid-column: 1 / -1; }
+/* no vitals shared: the gear gets more of the width */
+.is-foot.novit:not(.only) .b { flex-grow: 1.5; }
+@container focus (min-width: 700px) and (orientation: landscape) {
+  .is-foot.blind.novit:not(.only):not(.solo) { grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  /* nothing shared but where they are: the gear over the whole page */
+  .is-foot.blind.only:not(.solo) { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .is-foot.blind.only:not(.solo) .a { grid-area: 1 / 1; } .is-foot.blind.only:not(.solo) .b { grid-area: 2 / 1; } .is-foot.blind.only:not(.solo) .c { grid-area: 3 / 1; }
+  .is-foot.blind.few:not(.solo) .beat { flex: 1; height: auto; min-height: 58px; max-height: 150px; }
+}
+@container focus (min-width: 700px) and (min-height: 760px) and (orientation: landscape) {
+  .is-foot.roomy.blind .dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 16px; justify-items: center; --vm-size: clamp(96px, 16cqh, 170px); } .is-foot.roomy.blind .rg { display: none; }
+  .is-foot.blind.few .dials { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 16px; justify-items: center; --vm-size: clamp(96px, 14cqh, 150px); } .is-foot.blind.few .rg { display: none; }
+}
+@container focus (min-width: 600px) and (min-height: 900px) and (orientation: portrait) {
+  .is-foot.blind.few .dials { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; justify-items: center; --vm-size: clamp(96px, 11cqh, 140px); } .is-foot.blind.few .rg { display: none; } .is-foot.blind.few .beat { height: 96px; }
+}
+/* a short list in the left column: as high as its lines */
+.short :deep(.lead) { flex: none; container-type: inline-size; }
+/* nothing that lists: the picture takes the height that is left, not an empty Place */
+.open.is-ship.blind.nofeed .a { flex-grow: 0.8; } .is-ship.blind.nofeed .a > :last-child:not(.big) { flex-grow: 0; } .is-ship.blind.nofeed .col > .big { flex: 0 1 auto; height: auto; min-height: 104px; aspect-ratio: 16 / 9; } .is-ship.blind.nofeed .a > .crew { flex: 1 1 auto; }
+/* one person on foot */
+.col > .big.strip { flex: none; height: 44px; display: flex; align-items: stretch; gap: 0; border: 0; aspect-ratio: auto; background: #1b1b20; }
+.strip .x { min-height: 44px; background: var(--tl-raise); flex: none; } .strip .nm { align-self: center; min-width: 0; padding: 0 12px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .strip > .cam { flex: 1 0 130px; }
+.dials { display: none; }
+.is-foot.solo .a { flex: 1; justify-content: center; } .open.is-foot.solo .col > .big { flex: none; aspect-ratio: 16 / 9; width: min(100%, calc((100cqh) * 16 / 9)); align-self: center; }
+@container focus (min-width: 700px) and (orientation: landscape) {
+  .is-foot.blind:not(.solo) { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); }
+  .is-foot.blind:not(.solo) .a { grid-area: 1 / 1 / auto / span 2; } .is-foot.blind:not(.solo) .b { grid-area: 2 / 1; } .is-foot.blind:not(.solo) .c { grid-area: 2 / 2; }
+  /* nothing that lists: the vitals in rings, down to Location at the foot */
+  .is-foot.roomy.blind .vitals { flex: 1; min-height: 0; } .is-foot.roomy.blind .vitals :deep(.void-panel-b) { flex: 1; min-height: 0; justify-content: space-evenly; }
+  .is-foot.roomy.blind .beat { height: clamp(58px, 12cqh, 120px); } .is-foot.roomy.blind .beat p { font-size: clamp(38px, 7cqh, 72px); }
+}
+@container focus (min-width: 600px) and (orientation: portrait) {
+  .is-foot.blind:not(.solo) { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.1fr); }
+  .is-foot.blind:not(.solo) .a { grid-area: 1 / 1 / auto / span 2; } .is-foot.blind:not(.solo) .b { grid-area: 2 / 1; } .is-foot.blind:not(.solo) .c { grid-area: 2 / 2; }
+  /* nothing that lists: the gear over the whole width, vitals and location side by side under it, equally high */
+  .is-foot.blind.roomy:not(.solo) { grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr); }
+  .is-foot.blind.roomy:not(.solo) .a { grid-area: 1 / 1; } .is-foot.blind.roomy:not(.solo) .b { grid-area: 2 / 1; }
+  .is-foot.blind.roomy:not(.solo) .c { grid-area: 3 / 1; flex-direction: row; align-items: stretch; } .is-foot.blind.roomy:not(.solo) .c > * { flex: 1 1 0; }
 }
 </style>
