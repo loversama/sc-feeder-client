@@ -19,7 +19,7 @@ import type { Cam } from '../cams/rules/cams';
 import { CALM } from '../cams/rules/doing';
 import { newestText, type Note } from '../cams/rules/note';
 import OverviewGuns from './OverviewGuns.vue';
-import { gunsOf, readingsOf } from './rules';
+import { flightCell, gunsOf, inC, readingsOf } from './rules';
 import { textWidth } from './text-width';
 import { etaText, type Doing, type Trip } from '../cams/rules/ship-trip';
 import type { Item } from './rules';
@@ -43,9 +43,9 @@ const drawn = ref<boolean | null>(null);
 watch(() => props.picture, () => (swapped.value = false));
 const camera = computed(() => (props.picture === 'camera' ? !swapped.value : props.picture === 'ship' ? swapped.value : !!filmed.value !== swapped.value));
 const note = computed(() => props.notes.get(lead.value.row.id));
-const place = computed(() => (props.trip ? `To ${props.trip.to}${props.trip.eta !== null ? `, ${etaText(props.trip.eta)}` : ''}` : (note.value?.place ?? '')));
-const speed = computed(() => ship.value?.readouts.find((r) => r.label === 'Speed'));
-const flight = computed(() => (lost.value || !ship.value ? '' : ship.value.landed ? 'Landed' : speed.value ? `${speed.value.value} ${speed.value.unit}` : ''));
+// without a ship there is no Flight cell: a jump's speed stands with the way then
+const place = computed(() => (props.trip ? [`To ${props.trip.to}${props.trip.eta !== null ? `, ${etaText(props.trip.eta)}` : ''}`, ship.value ? '' : inC(props.trip)].filter(Boolean).join(', ') : (note.value?.place ?? '')));
+const flight = computed(() => (lost.value || !ship.value ? '' : flightCell(ship.value, props.trip)));
 const SIDES: Record<number, string[]> = { 2: ['Front', 'Rear'], 4: ['Front', 'Right', 'Rear', 'Left'] };
 const faces = computed(() => (lost.value || !ship.value ? [] : (SIDES[ship.value.faces.length] ?? []).map((label, i) => ({ label, pct: ship.value!.faces[i], why: props.doing.faces[i] }))));
 /** A zero is never a white number: shot down, or else off. */

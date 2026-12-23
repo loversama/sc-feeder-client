@@ -1,6 +1,6 @@
 /** What the Org and Party overview shows, and in which order. No Vue in here. */
 import { WORD } from '../cams/rules/room';
-import type { Doing } from '../cams/rules/ship-trip';
+import { jumpSpeed, type Doing, type Trip } from '../cams/rules/ship-trip';
 import type { Mate, Tile } from '../cams/rules/tiles';
 import { kitFromGear } from '../../../shared/telemetry/live-gear';
 import { vitalList } from '../../../shared/telemetry/vitals';
@@ -169,4 +169,13 @@ export function cardRows(needs: Need[], columns: number, viewHeight: number, vie
     const needed = HEADER + Math.ceil(((card - 28) * 9) / 16) + 20 + reads * 30 + 4 + count * LINE + 1 + FOOT;
     return { height: tall && card ? Math.min(height, Math.max(MIN_ROW - spare, needed)) : height, lines: count, reads, tall };
   });
+}
+
+/** "0.70 c" in a jump; '' outside one and while there is nothing to tell it by. */
+export const inC = (t: Trip | null | undefined) => (t?.stage === 'travelling' && jumpSpeed(t) ? `${jumpSpeed(t)} c` : '');
+/** A card's Flight cell. In a jump the game reports 0 m/s: the jump's speed, or no cell (null) until it is known. */
+export function flightCell(ship: { landed: boolean; readouts: { label: string; value: string; unit?: string }[] }, trip: Trip | null): string | null {
+  if (trip?.stage === 'travelling') return inC(trip) || null;
+  const speed = ship.readouts.find((r) => r.label === 'Speed');
+  return ship.landed ? 'Landed' : speed ? `${speed.value} ${speed.unit}` : '';
 }
