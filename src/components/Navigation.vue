@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { defineProps, defineEmits, ref, onMounted, computed, watch } from 'vue'
 import { ElAvatar, ElMessage } from 'element-plus'
-import { User, Key, Switch, MapLocation, Close, ArrowDown, Trophy, Calendar, Reading, Bell, Headset } from '@element-plus/icons-vue'
+import { User, Key, Switch, MapLocation, Close, ArrowDown, Trophy, Calendar, Reading, OfficeBuilding, Bell, Headset } from '@element-plus/icons-vue'
+import { LEADERBOARD_IN_MENUS } from '../../shared/main-view'
 import { useUserState } from '../composables/useUserState'
 import { useNavigationState } from '../composables/useNavigationState'
 
@@ -210,6 +211,8 @@ const handleCommand = async (command: string) => {
       await navigateToSection('map', 'navigation-menu')
     } else if (command === 'events') {
       await navigateToSection('events', 'navigation-menu')
+    } else if (command === 'my-orgs') {
+      await navigateToSection('my-orgs', 'navigation-menu')
     } else if (command === 'wiki') {
       await navigateToSection('wiki', 'navigation-menu')
     } else if (command === 'settings') {
@@ -357,12 +360,23 @@ const closeMenu = () => {
                 </button>
                 
                 <button 
+                  v-if="LEADERBOARD_IN_MENUS"
                   @click="handleCommand('leaderboard')" 
                   class="menu-button"
                 >
                   <div class="button-content">
                     <el-icon :size="24"><Trophy /></el-icon>
                     <span>Leaderboard</span>
+                  </div>
+                </button>
+                
+                <button 
+                  @click="handleCommand('my-orgs')" 
+                  class="menu-button"
+                >
+                  <div class="button-content">
+                    <el-icon :size="24"><OfficeBuilding /></el-icon>
+                    <span>Org</span>
                   </div>
                 </button>
                 

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { isPeoplePage, placePath, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath } from '../../shared/main-view';
+import { isPeoplePage, placePath, problemFromError, problemFromStatus, retryDelay, safeSitePath, sectionOfUrl, sectionPath, LEADERBOARD_IN_MENUS } from '../../shared/main-view';
 import { allResultsPath, mapResults } from '../../src/main-window/useSearch';
 
 test('sections and paths', () => {
@@ -10,7 +10,7 @@ test('sections and paths', () => {
   assert.equal(sectionPath('map', null), '/map');
   assert.equal(sectionOfUrl('https://voidlog.gg/user/x?source=electron'), 'profile');
   assert.equal(sectionOfUrl('https://voidlog.gg/event/12'), 'events');
-  assert.equal(sectionOfUrl('https://voidlog.gg/orgs/ABC'), null);
+  for (const p of ['/my-orgs', '/orgs', '/orgs/ABC?tab=members']) assert.equal(sectionOfUrl('https://voidlog.gg' + p), 'my-orgs', p);
   for (const p of ['/missions', '/mission/x', '/contracts?q=1']) assert.equal(sectionOfUrl('https://voidlog.gg' + p), 'missions', p);
   for (const p of ['/wiki', '/ships', '/ship/x', '/armour/x', '/weapons', '/blueprint/x', '/npcs', '/location/x', '/item/x', '/material/x']) assert.equal(sectionOfUrl('https://voidlog.gg' + p), 'wiki', p);
   assert.equal(sectionOfUrl('https://voidlog.gg/constructor'), null);
@@ -19,7 +19,11 @@ test('sections and paths', () => {
 test('Wiki stands in every menu where Stats stood; the Stats page itself still opens', () => {
   const read = (p: string) => readFileSync(new URL(`../../../${p}`, import.meta.url), 'utf8');
   const tabs = [...read('src/pages/WebContentPage.vue').matchAll(/\{ key: '([a-z-]+)', label:/g)].map((m) => m[1]);
-  assert.deepEqual(tabs, ['telemetry', 'profile', 'leaderboard', 'map', 'events', 'wiki', 'missions']);
+  assert.deepEqual(tabs, ['telemetry', 'profile', 'leaderboard', 'my-orgs', 'map', 'events', 'wiki', 'missions']);
+  assert.equal(LEADERBOARD_IN_MENUS, false, 'out of every menu for now');
+  assert.equal(sectionOfUrl('https://voidlog.gg/leaderboard'), 'leaderboard', 'the page still opens, and marks no other tab');
+  assert.equal(sectionPath('my-orgs', null), '/my-orgs');
+  for (const [p, hidden] of [['electron/modules/tray-manager.ts', /\.\.\.\(LEADERBOARD_IN_MENUS \? \[\{\s+label: 'Leaderboard'/], ['src/components/Navigation.vue', /v-if="LEADERBOARD_IN_MENUS"\s+@click="handleCommand\('leaderboard'\)/], ['src/components/KillFeed.vue', /v-if="LEADERBOARD_IN_MENUS"\s+@click="openLeaderboard"/]] as const) assert.match(read(p), hidden, p);
   for (const p of ['electron/modules/tray-manager.ts', 'src/components/Navigation.vue', 'src/components/KillFeed.vue'])
     assert.doesNotMatch(read(p), /['"]Stats['"]|>Stats<|\('stats'/, p);
   assert.equal(sectionOfUrl('https://voidlog.gg/stats'), 'stats', 'no other tab is marked on it');

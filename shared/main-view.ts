@@ -5,7 +5,12 @@
  * that stays alive while you are elsewhere. That view always paints above the window's own page, so it is
  * shown only when there is really something in it; loading and error states are the window's own.
  */
-export const WEB_SECTIONS = ['profile', 'leaderboard', 'map', 'events', 'stats', 'missions', 'wiki', 'profile-settings'] as const;
+export const WEB_SECTIONS = ['profile', 'leaderboard', 'map', 'events', 'stats', 'missions', 'wiki', 'my-orgs', 'profile-settings'] as const;
+/**
+ * The Leaderboard is out of the app's menus for now (the website keeps it). `true` puts it back in the
+ * window's bar, the feed and the tray; a link or a remembered section opens the page either way.
+ */
+export const LEADERBOARD_IN_MENUS: boolean = false;
 export type WebSection = (typeof WEB_SECTIONS)[number];
 export type MainSection = 'telemetry' | WebSection;
 
@@ -49,6 +54,7 @@ export const placePath = (id: unknown): string | null => (typeof id === 'string'
 /** The first part of the address of the pages that belong to a tab with another name. */
 const UNDER: Record<string, WebSection> = {
   mission: 'missions', contracts: 'missions',
+  orgs: 'my-orgs',
   ship: 'wiki', ships: 'wiki', weapon: 'wiki', weapons: 'wiki', armour: 'wiki', blueprint: 'wiki', blueprints: 'wiki', npc: 'wiki', npcs: 'wiki', location: 'wiki', locations: 'wiki', item: 'wiki', items: 'wiki', material: 'wiki', materials: 'wiki',
 };
 

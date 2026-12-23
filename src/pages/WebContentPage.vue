@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import '../window-bar.css';
 import type { MainSection, MainViewState } from '../../shared/main-view';
-import { isWebSection } from '../../shared/main-view';
+import { isWebSection, LEADERBOARD_IN_MENUS } from '../../shared/main-view';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import TelemetryPage from '../telemetry/TelemetryPage.vue';
 import WebSkeleton from '../main-window/WebSkeleton.vue';
@@ -18,7 +18,8 @@ const api = window.voidlogMainView;
 const SECTIONS: { key: MainSection; label: string }[] = [
   { key: 'telemetry', label: 'Telemetry' },
   { key: 'profile', label: 'Profile' },
-  { key: 'leaderboard', label: 'Leaderboard' },
+  ...(LEADERBOARD_IN_MENUS ? [{ key: 'leaderboard', label: 'Leaderboard' } as const] : []),
+  { key: 'my-orgs', label: 'Org' },
   { key: 'map', label: 'Map' },
   { key: 'events', label: 'Events' },
   { key: 'wiki', label: 'Wiki' },
