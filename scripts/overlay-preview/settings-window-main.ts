@@ -136,11 +136,15 @@ const target: Record<string, unknown> = {
   },
   // Saves merge like the server does, so a switch stays where it was put.
   setSharing: async (patch: Record<string, unknown>) => {
+    // as the real bridge: what cannot be copied to the main process (a reactive list) never leaves the page
+    patch = structuredClone(patch);
     calls.push({ channel: 'setSharing', arg: patch });
-    Object.assign(sharing, patch);
+    // one level deeper too: a party box names no orgs, and the server keeps them
+    for (const [key, v] of Object.entries(patch)) (sharing as any)[key] = typeof v === 'object' ? { ...(sharing as any)[key], ...(v as object) } : v;
     return { ok: true, sharing: { ...sharing } };
   },
   invoke: async (channel: string, arg?: unknown) => {
+    arg = structuredClone(arg);
     calls.push({ channel, arg });
     if (channel === 'party-overlay:set-settings' || channel === 'telemetry:set-settings') {
       const key = channel === 'telemetry:set-settings' ? 'telemetry:get-settings' : 'party-overlay:get-settings';
@@ -162,6 +166,7 @@ const target: Record<string, unknown> = {
     if (/^on[A-Z]/.test(name)) return () => () => undefined;
     if (/^remove/.test(name)) return () => undefined;
     return async (arg?: unknown) => {
+      arg = structuredClone(arg);
       calls.push({ channel: name, arg });
       if (/^set/.test(name) && !(name in direct)) return true;
       return direct[name] ?? null;

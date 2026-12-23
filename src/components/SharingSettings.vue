@@ -16,6 +16,13 @@ const REASONS: Record<string, string> = {
   failed: 'Your sharing settings could not be loaded.',
 };
 const PARTY = '\u0000party';
+/** What goes to the main process: a copy. A list read from a ref is Vue's proxy, and that cannot be sent. */
+const plain = <T,>(value: T): T => JSON.parse(JSON.stringify(value));
+/** The player is told that nothing changed; the reason goes to the log. */
+function notSaved(err: unknown) {
+  console.error('[sharing] not saved:', err instanceof Error ? err.message : err);
+  ElMessage.error('Not saved. Your sharing is unchanged.');
+}
 
 const api = (window as any).logMonitorApi;
 const sharing = ref<Sharing | null>(null);
@@ -57,15 +64,15 @@ async function toggle(kind: Kind | 'bodycam', who: string, on: boolean) {
       const orgs = who === PARTY ? current : flip(current);
       const party = who === PARTY ? on : cam.value.enabled && cam.value.party === true;
       const partyPatch = who === PARTY || cam.value.party ? { party, ...(party ? {} : { partyLive: false }) } : {};
-      const r = await api.invoke('bodycam:set-settings', { orgs, enabled: orgs.length > 0 || party, ...partyPatch });
+      const r = await api.invoke('bodycam:set-settings', plain({ orgs, enabled: orgs.length > 0 || party, ...partyPatch }));
       cam.value = { enabled: r.settings.enabled, orgs: r.settings.orgs, party: r.settings.party };
     } else {
-      const r = await api.setSharing(sharePatch(kind, sharing.value[kind]!, who === PARTY ? { party: true } : { org: who }, on));
+      const r = await api.setSharing(plain(sharePatch(kind, sharing.value[kind]!, who === PARTY ? { party: true } : { org: who }, on)));
       if (!r.ok) throw new Error(r.reason);
       sharing.value = r.sharing;
     }
-  } catch {
-    ElMessage.error('Not saved. Your sharing is unchanged.');
+  } catch (err) {
+    notSaved(err);
   } finally {
     busy.value = false;
   }
@@ -79,8 +86,8 @@ async function setGameParty(on: boolean) {
     const r = await api.setSharing({ gameParty: on });
     if (!r.ok) throw new Error(r.reason);
     sharing.value = r.sharing;
-  } catch {
-    ElMessage.error('Not saved. Your sharing is unchanged.');
+  } catch (err) {
+    notSaved(err);
   } finally {
     busy.value = false;
   }
@@ -96,7 +103,8 @@ async function stopAll() {
     sharing.value = r.sharing;
     cam.value = { enabled: c.settings.enabled, orgs: c.settings.orgs, party: c.settings.party };
     ElMessage.success('You no longer share anything.');
-  } catch {
+  } catch (err) {
+    console.error('[sharing] not stopped completely:', err instanceof Error ? err.message : err);
     ElMessage.error('Sharing could not be stopped completely. Check the grid and try again.');
     await load();
   } finally {
