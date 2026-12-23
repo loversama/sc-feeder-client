@@ -46,7 +46,7 @@ const pendingShopRequests: PendingShopRequest[] = [];
 // confirms it against the wallet).
 interface PendingCommodity { ms: number; ts: string; playerId: string; kind: 'sell' | 'buy'; shopName: string; amount: number; scu?: number; }
 const pendingCommodity: PendingCommodity[] = [];
-let lastFatalCollision: { ms: number; vehicle: string; zone: string } | null = null;
+let lastFatalCollision: { ms: number; vehicle: string; zone: string; parts: string[]; hitEntity?: string } | null = null;
 let lastOwnLoss: { ms: number; event: Partial<KillEvent>; level: number; placed: boolean } | null = null; // waits for the pilot's death line, which names the zone
 const seenObjectiveProgress = new Set<string>(); // "<objectiveId>|<raw text>" already emitted
 const missionCommsCache = new Map<string, { organization?: string; type?: string }>(); // missionId -> comms tags
@@ -242,7 +242,7 @@ const COMMODITY_ERROR_WINDOW_MS = 30_000;
 const fundsSentTitleRegex = /^You sent (?<to>.+?):?\s*$/;
 const fundsSentBodyRegex = /^(?:<[^>]+>)?\s*(?<amount>\d[\d,]*(?:\.\d+)?) aUEC\s*"?\s*$/;
 // Where a ship broke up. <Vehicle Destroyed> has no place, and the last zone we heard of can be a system away.
-const fatalCollisionZoneRegex = /<FatalCollision> Fatal Collision occured for vehicle (?<vehicle>\S+)\s+\[Part: [^,]+, Pos: [^\]]*?Zone: (?<zone>[^,\]]+)/;
+const fatalCollisionZoneRegex = /<FatalCollision> Fatal Collision occured for vehicle (?<vehicle>\S+)\s+\[Part: (?<part>[^,]+), Pos: [^\]]*?Zone: (?<zone>[^,\]]+)[^\]]*\](?:.*?after hitting entity: (?<hit>[^\[]+?)\s*\[)?/;
 const OWN_LOSS_DEATH_WINDOW_MS = 3000;
 // Mission comms tags: +Missions.Organization.<org>,Missions.MissionType.<type>,Missions.CommsNotifications.<step>
 const commsNotificationRegex = /<CommsNotifications> SendCommsNotification \+(?<tags>[^ ]+) - \[[^\]]+\] - Mission: \[(?<missionId>[^\]]+)\], Player: (?<player>[^\[]+)\[/;
@@ -639,7 +639,8 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
     const resolution = resolveEntityName(vehicleClass);
     const vehicleType = resolution.category === 'npc' ? 'NPC' : resolution.displayName;
     const collision = lastFatalCollision;
-    const crashZone = collision && collision.vehicle === vehicle && Math.abs(Date.parse(ts) - collision.ms) < 5000 && placeLabel(collision.zone) ? collision.zone : undefined;
+    const ownCrash = collision && collision.vehicle === vehicle && Math.abs(Date.parse(ts) - collision.ms) < 5000 ? collision : undefined;
+    const crashZone = ownCrash && placeLabel(ownCrash.zone) ? ownCrash.zone : undefined;
     const locationData = processLocationDataEnhanced(undefined, undefined, 'vehicle_destroyed_4_10', ts);
     const level = parseInt(levelTo) || 2;
 
@@ -674,6 +675,7 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
             ownerGeid: ownerId,
             killerGeid: killerId,
             ...(collisionWith ? { collisionWith } : {}),
+            ...(ownCrash ? { collision: { parts: ownCrash.parts, ...(ownCrash.hitEntity ? { hitEntity: ownCrash.hitEntity } : {}) } } : {}),
         },
     };
     if (isOwnShip) lastOwnLoss = { ms: Date.parse(ts), event: partialEvent, level, placed: !!crashZone };
@@ -842,7 +844,12 @@ export async function parseLogContent(content: string, silentMode = false) {
 
             const collisionZoneMatch = line.match(fatalCollisionZoneRegex);
             if (collisionZoneMatch?.groups) {
-                lastFatalCollision = { ms: Date.parse(extractLineTimestamp(line)), vehicle: collisionZoneMatch.groups.vehicle, zone: collisionZoneMatch.groups.zone.trim() };
+                const { vehicle, zone, part, hit } = collisionZoneMatch.groups;
+                const ms = Date.parse(extractLineTimestamp(line));
+                // Several lines of one crash are one crash: every part hit, and whatever of it was named.
+                const same = lastFatalCollision && lastFatalCollision.vehicle === vehicle && Math.abs(ms - lastFatalCollision.ms) < 5000 ? lastFatalCollision : null;
+                const named = hit && !/^unknown$/i.test(hit) ? hit : same?.hitEntity;
+                lastFatalCollision = { ms, vehicle, zone: zone.trim(), parts: [...new Set([...(same?.parts ?? []), part.trim()])], ...(named ? { hitEntity: named } : {}) };
             }
 
             // --- Vehicle Destroyed (SC 4.10) ---
@@ -1051,8 +1058,10 @@ export async function parseLogContent(content: string, silentMode = false) {
                     const loss = lastOwnLoss;
                     lastOwnLoss = null;
                     const zone = newActorDeadMatch.groups.to_zone;
-                    if (loss && !loss.placed && Math.abs(Date.parse(deathTimestamp) - loss.ms) <= OWN_LOSS_DEATH_WINDOW_MS && placeLabel(zone)) {
-                        await processKillEvent({ ...loss.event, location: zone }, true, loss.level);
+                    if (loss && Math.abs(Date.parse(deathTimestamp) - loss.ms) <= OWN_LOSS_DEATH_WINDOW_MS) {
+                        // the same event again, now saying that the pilot died with it, and where
+                        const placed = !loss.placed && placeLabel(zone) ? { location: zone } : {};
+                        await processKillEvent({ ...loss.event, ...placed, eventData: { ...loss.event.eventData!, pilotDied: true } }, true, loss.level);
                     }
 
                     logger.info(MODULE_NAME, 'NEW FORMAT ActorState Dead detected:', {

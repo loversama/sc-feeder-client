@@ -13,6 +13,7 @@ import { fileURLToPath } from 'node:url';
 import { parseLogContent, resetParserState, PARSER_PATTERNS, PARSER_PATTERN_META } from '../../electron/modules/log-parser.ts';
 import { emitted, clearEmitted, deaths } from './stubs/stubs';
 import { Sc50LogTracker, prettyPlace } from '../../electron/modules/sc50-log-events.ts';
+import { shipWords, hitWords } from '../../shared/kill-words.ts';
 import { healedAt, medicalBedIsTheirs, ownHealth, OwnHealth } from '../../electron/modules/medical-bed.ts';
 
 const fixtureDir = process.env.PARSER_FIXTURES ?? path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures'); // run.mjs sets it (the bundle lives in a different folder)
@@ -724,4 +725,25 @@ test('a new game session forgets the kit, also on the same game version', async 
   await feed(session(0), signIn, wear(1, 9000001));
   await feed(session(500), signIn, bodyItem(600, 9000001));
   assert.deepEqual(deaths, []);
+});
+
+test('plain words: self-destruct, crash with parts, death aboard, and a named killer stays a kill', () => {
+  assert.equal(shipWords(['Test_Ava'], 'ORIG_m80', ['Self-Destruct'], { reason: 'SelfDestruct' }), "Test_Ava's ORIG m80 self-destructed");
+  assert.equal(shipWords(['Test_Ava'], 'ORIG_m80', ['Test_Bo'], { reason: 'SelfDestruct' }), null);
+  assert.equal(
+    shipWords(['Test_Ava'], 'ORIG_m80', ['Environment'], { reason: 'Collision', pilotDied: true, collision: { parts: ['Body', 'Tail_Left'], hitEntity: 'Hangar_Door_01_123456' } }),
+    "Test_Ava's ORIG m80 crashed into a hangar door (hit: body, tail left), and Test_Ava died in it",
+  );
+  assert.equal(shipWords(['Test_Cy'], 'Player', ['Unknown'], { deathDetails: { fromZone: 'ORIG_m80_9000000000001', reason: 'previous zone being in a destroyed vehicle with detached interior' } }), 'Test_Cy died when the m80 they were in was destroyed');
+  assert.equal(shipWords(['Test_Cy'], 'ORIG_m80', ['Test_Bo'], { reason: 'Combat' }), null);
+  assert.equal(hitWords('UNKNOWN'), '');
+});
+
+test('several FatalCollision lines of one crash end up in one event, with every part', async () => {
+  await login();
+  const hit = (ms: string, part: string, what: string) => `<2026-01-02T03:04:05.${ms}Z> [Notice] <FatalCollision> Fatal Collision occured for vehicle ORIG_m80_9000000000001 [Part: ${part}, Pos: x: 1.0, y: 2.0, z: 3.0, Zone: Stanton2_Orison, PlayerPilot: 1] after hitting entity: ${what} [Zone: none - Class: none] [Team_CGP4]`;
+  const gone = `<2026-01-02T03:04:05.900Z> [Notice] <Vehicle Destroyed> Vehicle 'ORIG_m80_9000000000001' [9000000000001] class 'ORIG_m80' (owner player [${GEID}], driver [0]) destroyed: reason [Collision] level [0] -> [2] flags [2022] killer '<player>' [${GEID}] authority [0] [Team_CGP4][Vehicle]`;
+  await parse([hit('100', 'Body', 'UNKNOWN'), hit('200', 'Tail', 'Hangar_Door_01_123456'), gone].join('\n') + '\n');
+  assert.equal(events().length, 1);
+  assert.deepEqual((events()[0].eventData as any).collision, { parts: ['Body', 'Tail'], hitEntity: 'Hangar_Door_01_123456' });
 });
