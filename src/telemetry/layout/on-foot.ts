@@ -2,6 +2,7 @@
  * The On foot page (DESIGN-0332 section 5), for your own and for another player's. Columns of panels, each with its
  * share of the lines. The lines of one that has nothing to show go to the last ship, else to a list or the figure;
  * the location never grows and the vitals only a little. A column with nothing in it gives its width to the others.
+ * Before the log has named any gear there are two columns, so that no list is left to fill one by itself.
  */
 import { SIZES, type LayoutItem, type SizeClass } from './grid';
 
@@ -28,13 +29,16 @@ const three = (a: number, b: number, c: number, known: FootKnown): Plan => {
   // without a last ship the trends take its place, and the figure grows into their rows
   const up = !known.lastship && known.trends;
   const second: Panel = up ? ['foottrends', 2] : ['lastship', 2];
+  const own: Panel[] = [vitals, ['location', 2], second, ['environment', 1], ['status', 1]];
+  // no gear known: what is left of the other two is one wide column, the trends at their usual height
+  if (!known.gear) return { columns: [[a, own], [b + c, up ? [['timeline', 8], ['contract', 1]] : [['timeline', 6], ['foottrends', 2], ['contract', 1]]]] };
   const middle: Panel[] = known.figure
     ? [['figure', up ? 8 : 6], ...(up ? [] : ([['foottrends', 2]] as Panel[])), ['contract', 1]]
     : // without a figure the timeline takes its place, and the trends go under the gear
       [['timeline', 8], ['contract', 1]];
   const right: Panel[] = known.figure ? [['gear', 5], ['timeline', 4]] : [['gear', 5], ...(up ? ([['timeline', 4]] as Panel[]) : ([['foottrends', 4]] as Panel[]))];
-  if (!known.figure && up) return { columns: [[a, [vitals, ['location', 2], second, ['environment', 1], ['status', 1]]], [b, middle], [c, [['gear', 9]]]] };
-  return { columns: [[a, [vitals, ['location', 2], second, ['environment', 1], ['status', 1]]], [b, middle], [c, right]] };
+  if (!known.figure && up) return { columns: [[a, own], [b, middle], [c, [['gear', 9]]]] };
+  return { columns: [[a, own], [b, middle], [c, right]] };
 };
 
 /** Two halves, for a small window and the upright shapes. */
@@ -80,6 +84,8 @@ function filled(size: SizeClass, known: FootKnown, p: Plan): Plan {
   // what had already moved into this column stays in it
   const top: Panel[] = [['footvitals', p.under ? 4 : 3], ...(known.location ? ([['location', 2]] as Panel[]) : []), ...first[1].filter((x) => x[0] === 'foottrends')];
   const rest = lines - top.reduce((n, panel) => n + panel[1], 0);
+  // no gear either: one column, the trends under the timeline and as high as usual
+  if (!known.gear && known.trends && !top.some((x) => x[0] === 'foottrends')) return { columns: [[first[0], [...top, ['timeline', rest - 2], ['foottrends', 2]]]], under: p.under && { lines: p.under.lines, ids: [] } };
   return {
     columns: [[first[0], [...top, ['timeline', rest]]], ...p.columns.slice(1).map(([w, panels]) => [w, panels.filter((x) => x[0] !== 'timeline')] as [number, Panel[]])],
     under: p.under && { lines: p.under.lines, ids: ['foottrends'] },

@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lastShipFromBoard } from '../../shared/telemetry/last-ship';
 import { liveGear } from '../../shared/telemetry/live-gear';
-import { cardColumns, counts, gunsOf, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
+import { cardColumns, counts, gunName, gunsOf, itemOf, ordered, shown, sorted } from '../../src/telemetry/overview/rules';
 import type { Tile } from '../../src/telemetry/cams/rules/tiles';
 
 const mate = (name: string, state = 'ok', health: number | null = 100, bpm = 70) => ({ row: { id: name, name, health, status: 'On foot' }, person: { id: name, name, state, bpm } }) as any;
@@ -67,4 +67,11 @@ test('a gun picked up from the ground is shared as the one in the hand; a tool i
   assert.deepEqual(gunsOf(liveGear(kit('klwe_pistol_energy_01'))), [{ cls: 'klwe_pistol_energy_01', inHand: true }]);
   assert.deepEqual(gunsOf(liveGear(kit('behr_rifle_ballistic_01'))), [{ cls: 'behr_rifle_ballistic_01', inHand: true }]);
   assert.deepEqual(gunsOf(liveGear(kit('grin_multitool_01'))), []);
+});
+
+test('guns: the kind of weapon at the end is a part of its own, so a long name can leave it out', () => {
+  assert.deepEqual(gunName('P6-LR "Rime" Sniper Rifle'), { name: 'P6-LR "Rime"', kind: 'Sniper Rifle' });
+  assert.deepEqual(gunName('Devastator Twin Shotgun'), { name: 'Devastator', kind: 'Twin Shotgun' });
+  assert.deepEqual(gunName('Arclight Pistol'), { name: 'Arclight', kind: 'Pistol' });
+  assert.deepEqual(gunName('Something Else'), { name: 'Something Else', kind: '' });
 });

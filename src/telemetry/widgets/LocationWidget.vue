@@ -63,6 +63,13 @@ const crime = computed(() => local.value?.crime ?? 0);
 /* one of the two is dropped before either is cut */
 @container w (max-width: 559px) and (max-height: 130px) { .trail .wider { display: none; } }
 @container w (max-height: 100px) and (max-width: 399px) { .lw { gap: 6px; } .here .tl-v { -webkit-line-clamp: 1; } .trail { display: none; } }
+/* low and too narrow to stand side by side: the place on one line, every value on one, and less room when lower */
+@container w (max-width: 399px) and (max-height: 100px) {
+  .lw { gap: 3px; }
+  .facts { grid-template-columns: minmax(max-content, 1.45fr) repeat(2, minmax(max-content, 1fr)); }
+  .facts .tl-v { white-space: nowrap; line-height: 17px; }
+}
+@container w (max-width: 399px) and (max-height: 78px) { .facts > div { padding: 2px 9px; gap: 0; } }
 @container w (max-width: 340px) { .facts { grid-template-columns: minmax(0, 1.4fr) auto auto; } .facts .tl-k { letter-spacing: 0; } .facts > div { padding-inline: 8px; } }
 @container w (max-width: 250px) { .facts { grid-template-columns: repeat(2, minmax(0, 1fr)); } .facts > div:nth-child(2) { display: none; } }
 </style>

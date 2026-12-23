@@ -20,20 +20,35 @@ const cells = computed(() => {
 </script>
 
 <template>
-  <TlPanel title="Surroundings">
-    <div class="tl-cells env">
+  <TlPanel title="Surroundings" flush>
+    <div class="fit"><div class="tl-cells env">
       <div v-for="c in cells" :key="c.label">
         <span class="tl-k">{{ c.label }}</span>
         <b class="tl-v v-fact" :class="c.level" :title="c.value">{{ c.value }}<small v-if="c.unit">{{ c.unit }}</small></b>
       </div>
-    </div>
+    </div></div>
   </TlPanel>
 </template>
 
 <style scoped>
+.fit { height: 100%; display: flex; flex-direction: column; justify-content: center; padding: 2px 12px 0; }
 .env { grid-template-columns: repeat(auto-fit, minmax(98px, 1fr)); max-height: 100%; overflow: auto; }
 .env > div { display: flex; flex-direction: column; gap: 2px; }
 .env .tl-v { overflow: hidden; text-overflow: ellipsis; }
 @container w (max-width: 420px) { .env { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container w (max-height: 60px) { .env > div { padding-block: 3px; } .env .tl-k { font-size: 9px; } }
+/* a low panel: less room around the values, never a value cut */
+/* a low panel: one row, the columns as wide as their words need, never a value cut */
+@container w (max-height: 74px) {
+  .env { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: auto; overflow: hidden; }
+  .env > div { padding: 2px 7px; gap: 0; }
+  .env .tl-k { letter-spacing: 0.08em; }
+}
+/* one line high: smaller print, and no frame */
+@container w (max-height: 30px) {
+  .fit { padding-top: 0; }
+  .env { border: 0; }
+  .env > div { padding-block: 0; }
+  .env .tl-k { font-size: 9px; line-height: 10px; }
+  .env .tl-v { font-size: 12px; line-height: 12px; }
+}
 </style>
