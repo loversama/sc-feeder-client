@@ -65,7 +65,7 @@ const speed = computed(() => {
   const r = ship.value?.readouts.find((x) => x.label === 'Speed');
   if (lost.value || !r) return '';
   // In a jump the game reports no speed: unknown, not standing still.
-  return props.trip && !Number(r.value) ? '—' : `${r.value} ${r.unit}`;
+  return props.trip && !Number(r.value) ? '' : `${r.value} ${r.unit}`;
 });
 const place = computed(() => (props.trip && !lost.value ? `To ${props.trip.to}${props.trip.eta !== null ? `, ${etaText(props.trip.eta)}` : ''}` : (props.note?.place ?? '')));
 /** The middle of the foot: the speed of a ship, or what it is like outside. */
@@ -75,7 +75,7 @@ const icon = ref<SVGElement | null>(null);
 </script>
 
 <template>
-  <div class="ctile">
+  <div class="ctile" :class="{ typed: ship && tag === ship.name }">
     <CamsPanel :title="row.name" :tag="tag" :tone="tone" flush>
       <template #title><span :title="row.name">{{ row.name }}</span></template>
       <div class="box">
@@ -85,7 +85,7 @@ const icon = ref<SVGElement | null>(null);
               <CamsPicture :id="row.id" :key="row.id" :cams="cams" :state="person.state" :effect="effect" strip />
               <span v-if="camera && ship" class="corner"><ShipScope compact :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></span>
             </div>
-            <div v-if="!camera" class="art">
+            <div v-if="!camera || (!ship && !bare)" class="art">
               <div v-if="ship" class="rbox"><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="state.faces" /></div>
               <CamsFigure v-else :person="person" :gear="gear" />
             </div>
@@ -184,6 +184,46 @@ const icon = ref<SVGElement | null>(null);
   .in.cam .read { container-type: inline-size; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 36px; margin-top: 0; }
   .in.cam .read > :deep(.bar), .in.cam .vit > :deep(.vm), .in.cam .pulse { grid-column: auto; }
   .in.cam .trace { display: none; } .in.cam .pulse { grid-row: auto; }
+}
+/* a ship's type is not a state: the name stays whole and the type gives way */
+.ctile.typed :deep(.void-panel-h .ttl) { flex: none; max-width: 75%; } .ctile.typed :deep(.void-panel-h .tag) { flex: 0 1 auto; min-width: 0; max-width: none; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+/* either every reading has its word or none has */
+@container read (max-width: 199px) { .vessel .pulse :deep(.w) { display: none; } }
+/*
+ * The figure of somebody on foot stands with the camera: the picture leads and the figure takes the room that is empty,
+ * under the picture or between picture and readings. It never costs a reading; where it doesn't fit, the picture wins.
+ */
+.cam:not(.vessel) .art { container: art / size; flex: 1; }
+.cam:not(.vessel) .art > * { min-height: 0; }
+@container art (max-height: 75px) { .fig { display: none; } }
+/* narrower than 300px across there is only the picture */
+@container tile (max-width: 271px) { .cam:not(.vessel) .art { display: none; } }
+/* picture on top: figure and readings are neighbours under it, what happened comes last */
+@container tile (max-aspect-ratio: 1 / 1) and (min-width: 272px) and (min-height: 440px) {
+  .in.cam:not(.vessel):not(.bare) { grid-template: 'pic pic' auto 'fg read' minmax(190px, 360px) 'events events' minmax(0, 1fr) 'left left' auto 'foot foot' 46px / minmax(100px, min(38%, 150px)) minmax(0, 1fr); }
+  .in.cam:not(.vessel):not(.bare) .side { display: contents; }
+  .in.cam:not(.vessel):not(.bare) .pic { grid-area: pic; margin: 10px 0 8px; }
+  .in.cam:not(.vessel):not(.bare) .art { grid-area: fg; display: grid; margin-bottom: 6px; }
+  .in.cam:not(.vessel):not(.bare) .read { grid-area: read; }
+  .in.cam:not(.vessel) .read > :deep(.bar), .in.cam:not(.vessel) .vit > :deep(.vm), .in.cam:not(.vessel) .pulse { grid-column: 1 / -1 !important; }
+  .in.cam:not(.vessel) .events { grid-area: events; flex-flow: column wrap; overflow: hidden; }
+}
+/* wide but high */
+@container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 2 / 1) and (min-height: 440px) {
+  .in.cam:not(.vessel):not(.bare) { grid-template: 'pic pic' minmax(0, 1fr) 'fg read' 190px 'events events' auto 'foot foot' 46px / 150px minmax(0, 1fr); }
+  .in.cam:not(.vessel):not(.bare) .side { display: contents; }
+  .in.cam:not(.vessel):not(.bare) .pic { grid-area: pic; align-self: center; justify-self: center; margin: 8px 0; height: calc(100% - 16px); width: auto; max-width: 100%; aspect-ratio: 16 / 9; min-height: 0; }
+  .in.cam:not(.vessel):not(.bare) .art { grid-area: fg; display: grid; }
+  .in.cam:not(.vessel):not(.bare) .read { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 38px; }
+}
+@container tile (min-aspect-ratio: 1 / 1) and (max-aspect-ratio: 2 / 1) and (min-height: 440px) and (max-height: 559px) { .in.cam:not(.vessel) .events { display: none; } }
+/* low and wide: picture, figure, readings in one line */
+@container tile (min-aspect-ratio: 1 / 1) and (min-width: 488px) and (max-height: 439px) {
+  .in.cam:not(.vessel):not(.bare) { grid-template: 'pic fg read' minmax(0, 1fr) 'events events events' auto 'foot foot foot' 46px / minmax(200px, 1fr) clamp(70px, 18cqw, 140px) minmax(170px, 1fr); }
+  .in.cam:not(.vessel):not(.bare) .side { display: contents; }
+  .in.cam:not(.vessel):not(.bare) .pic { grid-area: pic; align-self: start; margin: 10px 0; }
+  .in.cam:not(.vessel):not(.bare) .art { grid-area: fg; display: grid; margin: 6px 0; min-height: 0; }
+  .in.cam:not(.vessel):not(.bare) .read { grid-area: read; }
 }
 /* very low: picture and readings side by side; the foot goes before a reading does */
 @container tile (max-height: 199px) { .in { grid-template: 'side read' minmax(0, 1fr) / var(--cols); } .foot, .events { display: none; } .side, .read { margin: 6px 0; } .read { grid-auto-rows: minmax(0, 30px); } .vit > :deep(.vm), .pulse { grid-column: auto; } }
