@@ -138,7 +138,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   
   // New Sound Preferences API
   openMapAt: (placeId: string): Promise<any> => ipcRenderer.invoke('open-map-at', placeId),
-  eventPageLinks: (asks: { kind: string; id: string }[]): Promise<Record<string, string>> => ipcRenderer.invoke('event-page:links', asks),
+  eventPageLinks: (asks: { kind: string; id: string; proven?: boolean }[]): Promise<Record<string, string>> => ipcRenderer.invoke('event-page:links', asks),
   openEventPage: (page: string): Promise<boolean> => ipcRenderer.invoke('event-page:open', page),
   stopSharing: (): Promise<any> => ipcRenderer.invoke('stop-sharing'),
   getSharing: (): Promise<any> => ipcRenderer.invoke('get-sharing'),

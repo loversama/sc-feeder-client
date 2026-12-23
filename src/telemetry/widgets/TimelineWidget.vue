@@ -2,6 +2,7 @@
 /** What happened, newest first. The filters stand in the header, in a narrow panel in a row under it. */
 import { computed, ref } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
+import LinkedText from '../../components/feed/LinkedText.vue';
 import { agoText, clockTime, eventView, foldEvents, isNoiseEvent } from '../../../shared/telemetry/live-model';
 import { useTelemetry } from '../useTelemetry';
 
@@ -37,7 +38,7 @@ const ANSWERED = { yes: 'Counted as ship services.', no: 'Not ship services.' } 
       </div>
       <ol v-if="shown.length" class="list">
         <li v-for="e in shown" :key="e.key" :class="e.severity">
-          <time :title="clockTime(e.at)">{{ clockTime(e.at) }}</time><span class="tg">{{ e.tag }}</span><span class="tx">{{ e.text }}<b v-if="e.times > 1">×{{ e.times }}</b><span v-if="e.service" class="svc"><template v-if="e.service.answer">{{ ANSWERED[e.service.answer] }} <button type="button" @click="answer(e.service.id, null)">Undo</button></template><template v-else>Ship services? <button type="button" @click="answer(e.service.id, 'yes')">Yes, it was</button><button type="button" @click="answer(e.service.id, 'no')">No</button></template></span></span><span class="ag">{{ agoText(now, e.at) }}</span>
+          <time :title="clockTime(e.at)">{{ clockTime(e.at) }}</time><span class="tg">{{ e.tag }}</span><span class="tx"><LinkedText :text="e.text" :names="e.names" /><b v-if="e.times > 1">×{{ e.times }}</b><span v-if="e.service" class="svc"><template v-if="e.service.answer">{{ ANSWERED[e.service.answer] }} <button type="button" @click="answer(e.service.id, null)">Undo</button></template><template v-else>Ship services? <button type="button" @click="answer(e.service.id, 'yes')">Yes, it was</button><button type="button" @click="answer(e.service.id, 'no')">No</button></template></span></span><span class="ag">{{ agoText(now, e.at) }}</span>
         </li>
       </ol>
       <p v-else class="tl-empty">{{ views.length ? 'Nothing in this filter.' : 'Nothing has happened yet.' }}</p>
