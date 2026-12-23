@@ -279,7 +279,7 @@ async function people() {
   await tab('Cams');
   await size(1366, 768);
   // Test_Dee's own cam box: the others have no camera and say "No signal" from the start
-  const look = () => on(PAGE.re, `(() => { const whose = (c) => { for (let e = c; e; e = e.parentElement) { const m = e.textContent.match(/Test_\\w+/i); if (m) return m[0]; } return ''; }; const dee = [...document.querySelectorAll('.cam')].filter((c) => /test_dee/i.test(whose(c))); return { pictures: dee.filter((c) => [...c.querySelectorAll('canvas')].some((v) => v.getClientRects().length)).length, lost: dee.some((c) => c.querySelector('[aria-label="No signal"]')), figures: document.querySelectorAll('.fig, [class*=figure]').length, names: /test_/i.test(document.body.innerText), hosts: [...new Set([...document.querySelectorAll('img')].map((i) => { try { return new URL(i.src).host; } catch { return ''; } }))] }; })()`);
+  const look = () => on(PAGE.re, `(() => { const whose = (c) => { for (let e = c; e; e = e.parentElement) { const m = e.textContent.match(/Test_\\w+/i); if (m) return m[0]; } return ''; }; const dee = [...document.querySelectorAll('.cam')].filter((c) => /test_dee/i.test(whose(c))); return { pictures: dee.filter((c) => [...c.querySelectorAll('canvas')].some((v) => v.getClientRects().length)).length, lost: dee.some((c) => c.querySelector('[aria-label="No signal"]')), height: Math.round(dee[0]?.getBoundingClientRect().height ?? 0), figures: document.querySelectorAll('.fig, [class*=figure]').length, names: /test_/i.test(document.body.innerText), hosts: [...new Set([...document.querySelectorAll('img')].map((i) => { try { return new URL(i.src).host; } catch { return ''; } }))] }; })()`);
   const first = await until('a body cam picture', async () => { const r = await look(); return r.pictures && r; }, 25_000).catch(look);
   check('Cams: people drawn', first.names, 'nobody on the page');
   check('Cams: a figure for people on foot', first.figures > 0, 'no figure');
@@ -295,8 +295,17 @@ async function people() {
     check('Cams: then NO SIGNAL', !!lost, 'the old picture stayed for 90 s');
     if (lost) say('ok', `Cams: NO SIGNAL came after ${Math.round((Date.now() - t0) / 1000)} s`);
     await shot(PAGE.re, 'cams-no-signal');
+    if (lost) {
+      // the empty box keeps the picture's size for 30 s, then the compact line
+      const near = (a, b) => Math.abs(a - b) <= 2;
+      await sleep(20_000);
+      const still = await look();
+      await sleep(15_000);
+      const after = await look();
+      check('Cams: the box keeps the picture size for 30 s, then closes up', near(still.height, first.height) && after.height < first.height - 8, `picture ${first.height} px, after 20 s without it ${still.height}, after 35 s ${after.height}`);
+      await shot(PAGE.re, 'cams-compact');
+    }
   }
-  if (!has(/holdBox|keepSize|boxHeld/i, ['src/telemetry'])) say('wait', 'Cams: the box keeps the picture size for 30 s', "cams' layout (task 182) is not merged, or uses another name: see the two pictures");
   cam.on = true;
   const bad = [];
   for (const [w, h] of SIZES) {
