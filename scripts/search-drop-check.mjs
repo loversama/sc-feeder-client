@@ -22,7 +22,9 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // --- stand-ins ----------------------------------------------------------------------------------
 const examples = JSON.parse(fs.readFileSync(path.join(root, 'test/search/examples.json'), 'utf8'));
-const answer = Object.values(examples).find((a) => a.results?.length >= 3 && !a.similar);
+// SEARCH_DROP_ANSWER: a saved search answer, to see the dropdown with many results (release-look.mjs)
+const many = process.env.SEARCH_DROP_ANSWER;
+const answer = many ? JSON.parse(fs.readFileSync(many, 'utf8')) : Object.values(examples).find((a) => a.results?.length >= 3 && !a.similar);
 const serve = (port, handler) => new Promise((r) => { const s = http.createServer(handler).listen(port, '127.0.0.1', () => r(s)); });
 const json = (res, body) => { res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(body)); };
 const site = await serve(0, (q, res) => {
@@ -196,6 +198,18 @@ try {
 
   press('Escape');
   await sleep(600);
+  // the player's usual window, and the narrowest
+  for (const [width, height] of [[1280, 842], [420, 842]]) {
+    await main(`(window.resizeTo(${width}, ${height}), window.moveTo(0, 0), 1)`);
+    await sleep(1500);
+    await open('gl');
+    const at = await shown();
+    const room = await main(`[innerWidth, innerHeight]`);
+    check(at.rows > 0 && at.width <= room[0] + 1 && at.height <= room[1], `the dropdown fits the window at ${room.join(' x ')}: ${at.rows} rows, ${at.width} x ${at.height}`);
+    picture(`4-dropdown-${width}x${height}`);
+    press('Escape');
+    await sleep(600);
+  }
   api.closeAllConnections();
   api.close();
   click(...(await inField()));
