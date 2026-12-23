@@ -8,7 +8,7 @@ import { etaText, jumpSpeed, type Trend, type Trip } from './rules/ship-trip';
 import type { Problem, Situation } from '../../../shared/telemetry/situation';
 
 const props = withDefaults(defineProps<{ ship: Ship; now: Situation; clock: number; list: Problem[]; trip?: Trip | null; trend?: Trend | null }>(), { trip: null, trend: null });
-const GUN = { ready: 'Ready', powered: 'Not ready', off: 'No power' } as const;
+const GUN = { ready: 'Ready', powered: 'Not ready', off: 'No power', locked: 'Locked' } as const;
 const get = (k: string) => props.ship.readouts.find((r) => r.label === k);
 const cells = (...ks: string[]) => ks.flatMap((k) => get(k) ?? []);
 /** Too few points say nothing yet. */

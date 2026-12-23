@@ -14,7 +14,7 @@ import { stepSituation, type SituationState } from '../../../shared/telemetry/si
 import { lampRows, warningWords } from '../../../shared/telemetry/systems';
 import { useTelemetry } from '../useTelemetry';
 
-const { local, own, now, looking, openPerson, lastShipLive, theirLastShip, watchLastShip } = useTelemetry();
+const { local, own, now, locked, looking, openPerson, lastShipLive, theirLastShip, watchLastShip } = useTelemetry();
 // yours from this PC, another player's from their board: the same panel
 const theirs = computed(() => (own.value ? null : theirLastShip.value));
 const last = computed(() => {
@@ -36,8 +36,10 @@ onBeforeUnmount(() => watchLastShip(false));
 const live = computed(() => {
   const l = own.value ? lastShipLive.value : null;
   if (!l || gone.value || !left.value) return null;
+  // Your own ship, standing where you are: in an armistice zone its weapons are locked like yours.
   const s = buildShip(l.vehicle, undefined);
-  return s.className === left.value.className ? { ...l, ship: s } : null;
+  const stands = locked.value && !!s.flight && s.landed;
+  return s.className === left.value.className ? { ...l, ship: stands ? buildShip(l.vehicle, undefined, true) : s } : null;
 });
 const ship = computed(() => live.value?.ship ?? left.value);
 const open = () => live.value?.person && openPerson(live.value.person, true);
