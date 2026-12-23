@@ -111,6 +111,8 @@ let n = await a.named();
 console.log('     feed', box(n.feed?.b), 'big', box(n.big?.b), 'focus on', n.feed?.focused ? 'feed' : n.big?.focused ? 'big' : 'neither');
 const times = await a.main('globalThis.__shown');
 for (const [url, at] of times ?? []) console.log(`     ${url} on screen ${at - a.t0} ms after the start`);
+const edges = (b) => `top ${b?.y} bottom ${b ? b.y + b.height : '-'}`;
+check('same top and bottom edge', edges(n.big?.b), edges(n.feed?.b));
 await a.picture(`first-start-${size}`);
 await a.quit();
 
