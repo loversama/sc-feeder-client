@@ -40,7 +40,8 @@ function ensure(w: BrowserWindow): void {
   drop();
   win = w;
   view = new WebContentsView({
-    webPreferences: { nodeIntegration: false, contextIsolation: true, spellcheck: false, devTools: !app.isPackaged, preload: getPreloadPath('preload.mjs') },
+    // Loading its page must not take the keyboard from the field that asked for it.
+    webPreferences: { nodeIntegration: false, contextIsolation: true, spellcheck: false, devTools: !app.isPackaged, preload: getPreloadPath('preload.mjs'), focusOnNavigation: false },
   });
   view.setBackgroundColor('#00000000');
   view.setVisible(false);
