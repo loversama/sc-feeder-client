@@ -13,8 +13,8 @@ const path = require('node:path');
 const TITLE = 'cam memory probe source';
 const OLD = Number(process.env.PROBE_OLD ?? 100);
 const PICTURES = Number(process.env.PROBE_PICTURES ?? 300);
-/** Stop before the graphics memory of this process gets anywhere near a problem. */
-const GPU_LIMIT_MB = 1500;
+/** Stop before the memory of this process gets anywhere near a problem (one list can add a few hundred MB). */
+const LIMIT_MB = 1200;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const out = path.join(__dirname, 'result.txt');
 const say = (s) => {
@@ -27,7 +27,7 @@ if (process.argv.includes('--source')) {
   app.setPath('userData', path.join(os.tmpdir(), 'cam-probe-source'));
   app.whenReady().then(() => {
     const made = [TITLE, 'probe other 1', 'probe other 2', 'probe other 3'].map((title, i) => {
-      const w = new BrowserWindow({ x: 40 + i * 30, y: 40 + i * 30, width: i ? 800 : 960, height: i ? 500 : 540, title, show: false, focusable: false });
+      const w = new BrowserWindow({ x: 40 + i * 30, y: 40 + i * 30, width: i ? 800 : 960, height: i ? 500 : 540, title, show: false });
       w.loadURL(`data:text/html,<title>${title}</title><body style="background:%23246;color:white;font:80px sans-serif"><div id=t></div><script>let n=0;setInterval(()=>t.textContent=++n,200)</script>`);
       w.once('ready-to-show', () => w.showInactive());
       return w;
@@ -48,12 +48,13 @@ if (process.argv.includes('--source')) {
   const measure = () =>
     JSON.parse(execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command',
       `$p=Get-Process -Id ${process.pid}; $g=@{}; try { $c=[Diagnostics.PerformanceCounterCategory]::new('GPU Process Memory').ReadCategory(); foreach($n in 'dedicated usage','total committed'){ $s=0; foreach($v in $c[$n].Values){ if($v.InstanceName -like 'pid_${process.pid}_*'){ $s+=$v.Sample.RawValue } }; $g[$n]=[long]($s/1MB) } } catch {}; @{ handles=$p.HandleCount; private=[long]($p.PrivateMemorySize64/1MB); gpu=$g['dedicated usage']; committed=$g['total committed'] } | ConvertTo-Json -Compress`], { encoding: 'utf8' }));
+  const line = (what, m) => say(`${what}: handles ${m.handles}, private ${m.private} MB, graphics ${m.gpu ?? 'n/a'} MB (committed ${m.committed ?? 'n/a'} MB)`);
   const show = (what) => {
     const m = measure();
-    say(`${what}: handles ${m.handles}, private ${m.private} MB, graphics ${m.gpu ?? 'n/a'} MB (committed ${m.committed ?? 'n/a'} MB)`);
-    if (m.gpu > GPU_LIMIT_MB) throw new Error('graphics memory limit reached');
+    line(what, m);
     return m;
   };
+  const why = (e) => (e && (e.stack || `${e.name}: ${e.message}`)) || String(e);
   const list = (w, h) => desktopCapturer.getSources({ types: ['window'], thumbnailSize: { width: w, height: h }, fetchWindowIcons: false });
   /** CPU of all this app's processes over `ms`, in percent of one core. */
   const cpu = async (ms) => {
@@ -84,7 +85,22 @@ if (process.argv.includes('--source')) {
       if (!s) throw new Error('the source window is not in the list');
       say(`CPU without a capture: ${await cpu(8000)} %`);
 
-      // ---- the fix: one kept capture, the app's own scripts
+      // ---- first what 0.4.0 does: a list with pictures for every picture sent
+      const before = measure();
+      for (let i = 1; i <= OLD; i++) {
+        await list(640, 360);
+        await sleep(200);
+        const m = measure();
+        if (i <= 3 || i % 10 === 0 || i === OLD) line(`after ${i} lists WITH pictures (0.4.0)`, m);
+        // without a graphics counter on a PC with a real card: only a few
+        if (m.gpu > LIMIT_MB || m.private - before.private > LIMIT_MB || (m.gpu == null && !process.env.CI && i >= 3)) {
+          line(`stopped after ${i} lists with pictures (limit)`, m);
+          break;
+        }
+      }
+      await sleep(5000);
+      show('5 s after the last list with pictures');
+      // ---- then the fix: one kept capture, the app's own scripts
       const host = new BrowserWindow({ show: false, width: 640, height: 360, webPreferences: { sandbox: true, contextIsolation: true, backgroundThrottling: false } });
       host.webContents.session.setPermissionRequestHandler((_w, p, cb) => cb(p === 'media'));
       await host.loadFile(path.join(__dirname, 'host.html'));
@@ -123,17 +139,9 @@ if (process.argv.includes('--source')) {
       await sleep(3000);
       show('capture closed');
 
-      // ---- what 0.4.0 does: a list with pictures for every picture sent
-      for (let i = 1; i <= OLD; i++) {
-        await list(640, 360);
-        await sleep(200);
-        if (i <= 3 || i % 20 === 0) show(`after ${i} lists WITH pictures (0.4.0)`);
-      }
-      await sleep(5000);
-      show('5 s after the last list');
       finish(0);
     } catch (e) {
-      say('failed: ' + ((e && e.stack) || e));
+      say('failed: ' + why(e));
       finish(1);
     }
   });
