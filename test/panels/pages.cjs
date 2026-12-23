@@ -1,0 +1,54 @@
+/**
+ * Every Telemetry page in a real (hidden) Electron window: no scrollbar where the page fits, and the lowest panel
+ * ends inside it. A grid may only be taller than its box when it is short by more than a pixel a row (the window is
+ * then really too small). Draws them with the telemetry preview; part of npm run test:panels.
+ */
+const { app, BrowserWindow } = require('electron');
+const path = require('node:path');
+
+const PAGE = path.join(__dirname, '.out', 'index.html');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const VIEWS = ['auto', 'pilot', 'crew', 'foot', 'minimal', 'log', 'org', 'party', 'cams'];
+const SCENES = [{ scene: 'flight' }, { scene: 'nogame', kit: 'real', lastworn: '1' }];
+const SIZES = [[420, 600], [1078, 645], [1078, 1225], [1078, 1871], [1280, 842], [1366, 768], [1737, 1013], [1930, 1080], [2117, 1332], [2117, 1387], [2560, 1440]];
+/** Where the fault was found: the page is zoomed here, and every height rounds differently. */
+const EVERY = [...Array(111)].map((_, i) => [2117, 1290 + i]);
+const DENSE = new Set(['flight:pilot', 'flight:foot', 'nogame:foot']);
+
+const LOOK = `new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(() => {
+  // a list (the Org and Party cards) scrolls when it is long, never by a pixel or three
+  const sliver = Math.max(0, ...[...document.querySelectorAll('.tl-panel .scroll')].map((e) => e.scrollHeight - e.clientHeight).filter((d) => d <= 3));
+  const host = document.querySelector('.wg-host');
+  if (!host) return done(null);
+  const grid = host.firstElementChild;
+  const box = host.getBoundingClientRect();
+  const over = Math.max(0, ...[...grid.children].map((c) => c.getBoundingClientRect().bottom - box.bottom));
+  done({ over, sliver, scroll: host.scrollHeight - host.clientHeight, rows: getComputedStyle(grid).gridTemplateRows.split(' ').length });
+}, 30))))`;
+
+app.on('window-all-closed', () => undefined);
+app.whenReady().then(async () => {
+  let failures = 0;
+  for (const query of SCENES)
+    for (const view of VIEWS) {
+      const win = new BrowserWindow({ show: false, width: 1280, height: 842, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false, offscreen: true } });
+      await win.loadFile(PAGE, { query: { ...query, view } });
+      await sleep(1500);
+      const bad = [];
+      let grids = 0;
+      for (const [w, h] of [...SIZES, ...(DENSE.has(`${query.scene}:${view}`) ? EVERY : [])]) {
+        win.setContentSize(w, h);
+        await sleep(40);
+        const m = await win.webContents.executeJavaScript(LOOK);
+        if (!m) continue; // the standby panel: no grid
+        grids++;
+        // really too small: short by more than the pixel a row that the rows give up
+        const tooSmall = m.over > m.rows - 1;
+        if (m.sliver > 0 || (!tooSmall && (m.over > 0.01 || m.scroll > 0))) bad.push({ size: `${w}x${h}`, ...m });
+      }
+      console.log(`${bad.length ? 'not ok' : 'ok'} - ${query.scene} ${view}: ${grids} sizes${bad.length ? ` ${JSON.stringify(bad.slice(0, 5))} (${bad.length} in all)` : ''}`);
+      if (bad.length || (DENSE.has(`${query.scene}:${view}`) && grids < 100)) failures++;
+      win.destroy();
+    }
+  app.exit(failures ? 1 : 0);
+});
