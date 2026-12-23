@@ -25,8 +25,8 @@ const place = (i: Item) => {
 const last = (id: string) => {
   return newestText([id], props.notes, props.now);
 };
-/** Without a signal: grey, and how old what is shown is, as on the card. */
-const stateOf = (i: Item) => (i.tile.state === 'lost' ? `No signal ${agoText(props.now, i.tile.mates[0].row.live?.receivedAt ?? '')}`.trim() : i.tag);
+/** Connection lost: grey, and how old what is shown is, as on the card. */
+const stateOf = (i: Item) => (i.tile.state === 'lost' ? `Last seen ${agoText(props.now, i.tile.mates[0].row.live?.receivedAt ?? '').replace(/ ago$/, '')}`.trim() : i.tag);
 const shieldOff = (i: Item) => (props.doing.get(i.id)?.shields === 'down' ? 'Down' : 'Off');
 const COLUMNS: Array<[string, SortKey | null, string]> = [['Name', 'name', 'name'], ['Seat or state', null, 'state'], ['Place', null, 'place'], ['Heart', 'heart', 'heart'], ['Health', 'health', 'health'], ['Oxygen', null, 'oxygen'], ['Hull', null, 'hull'], ['Shields', null, 'shields'], ['Last', null, 'last']];
 /** The ship somebody on foot got out of, in a few words. */

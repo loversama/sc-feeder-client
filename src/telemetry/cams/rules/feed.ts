@@ -145,7 +145,8 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
     const lastShip = lastShips[id] as { shipKey?: unknown } | undefined;
     const gear = players.get(id)?.live.gear;
     const live = !!lastShip?.shipKey && Object.entries(keys).some(([other, key]) => other !== id && key === lastShip.shipKey);
-    return { ...(lastShip ? { lastShip, live } : {}), ...(gear ? { gear } : {}) };
+    const contract = source.kind === 'org' || roster?.members.some((m) => m.userId === id) ? players.get(id)?.live.contract : undefined;
+    return { ...(lastShip ? { lastShip, live } : {}), ...(gear ? { gear } : {}), ...(contract ? { contract } : {}) };
   }
 
   function mateOf(id: string, from: unknown, lost: boolean, t: number, make: () => { row: Row; person: Person }): Mate {
