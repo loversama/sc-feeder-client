@@ -4,7 +4,8 @@ import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { WIDGETS } from '../widgets/registry';
 import { roomFor, rowCount, rowHeight, rowRules, shrinkEmpty, SIZES, sizeClass, type LayoutItem, type SizeClass } from '../layout/grid';
 
-const props = defineProps<{ layout: (size: SizeClass) => LayoutItem[]; empty?: ReadonlySet<string> }>();
+/** A layout is told the space it has. One that measures itself answers in pixels down, on its own number of columns. */
+const props = defineProps<{ layout: (size: SizeClass, room: { w: number; h: number }) => LayoutItem[] | { items: LayoutItem[]; cols: number }; empty?: ReadonlySet<string> }>();
 
 const GAP = 8;
 const NONE: ReadonlySet<string> = new Set();
@@ -21,16 +22,26 @@ onMounted(() => {
 onBeforeUnmount(() => ro?.disconnect());
 
 const size = computed(() => sizeClass(box.value.w, box.value.h));
-const items = computed(() => (box.value.w ? shrinkEmpty(props.layout(size.value).filter((i) => WIDGETS[i.id]), props.empty ?? NONE, SIZES[size.value].cols) : []));
+const made = computed(() => (box.value.w ? props.layout(size.value, box.value) : []));
+const fitted = computed(() => (Array.isArray(made.value) ? null : made.value));
+const items = computed(() => {
+  const all = Array.isArray(made.value) ? made.value : made.value.items;
+  const shown = all.filter((i) => WIDGETS[i.id]);
+  return fitted.value ? shown : shrinkEmpty(shown, props.empty ?? NONE, SIZES[size.value].cols);
+});
 const rules = computed(() => rowRules(items.value.length, GAP, SIZES[size.value].minRow));
 const row = computed(() => rowHeight(rowCount(items.value), box.value.h, rules.value.gap, rules.value.minRow));
-const style = computed(() => ({ gridTemplateColumns: `repeat(${SIZES[size.value].cols}, minmax(0, 1fr))`, gridAutoRows: `${row.value}px`, gap: `${rules.value.gap}px ${GAP}px` }));
+const style = computed(() => ({
+  gridTemplateColumns: `repeat(${fitted.value?.cols ?? SIZES[size.value].cols}, minmax(0, 1fr))`,
+  gridAutoRows: fitted.value ? '1px' : `${row.value}px`,
+  gap: `${fitted.value ? 0 : rules.value.gap}px ${GAP}px`,
+}));
 const place = (i: LayoutItem) => ({ gridColumn: `${i.x + 1} / span ${i.w}`, gridRow: `${i.y + 1} / span ${i.h}` });
 </script>
 
 <template>
   <div ref="host" class="wg-host">
-    <div class="wg" :style="style">
+    <div class="wg" :style="style" :data-fitted="fitted ? '' : undefined">
       <div v-for="i in items" :key="i.id" class="wg-i" :style="place(i)"><component :is="WIDGETS[i.id]" /></div>
     </div>
   </div>

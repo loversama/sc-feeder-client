@@ -1,9 +1,11 @@
 <script setup lang="ts">
 /**
  * Your body while on foot: health, oxygen, water and food as four rings that never move, heart rate with its trace
- * and the body temperature under them. One that runs low takes its colour where it stands.
+ * and the body temperature under them. One that runs low takes its colour where it stands. In a low box the rings are
+ * four lines with bars. Wherever it is low, the heart, its trace and the temperature share one row: the trace is
+ * never left out, and nothing here ever scrolls.
  */
-import { computed } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import HeartLine from '../parts/HeartLine.vue';
 import VitalMark from '../parts/VitalMark.vue';
@@ -12,6 +14,15 @@ import { heartState, panelTone, vitalList } from '../../../shared/telemetry/vita
 import { useTelemetry } from '../useTelemetry';
 
 const { row, own, looking, state } = useTelemetry();
+const box = ref<HTMLElement | null>(null);
+/** Under the height the rings are whole in. */
+const low = ref(false);
+let sized: ResizeObserver | undefined;
+onMounted(() => {
+  if (!box.value || typeof ResizeObserver !== 'function') return;
+  (sized = new ResizeObserver(([e]) => (low.value = e.contentRect.height > 0 && e.contentRect.height < 136))).observe(box.value);
+});
+onBeforeUnmount(() => sized?.disconnect());
 // with your game closed nothing is read: a death from earlier says nothing about now
 const off = computed(() => own.value && state.value !== 'live');
 const heart = computed(() => (off.value ? { mode: 'none' as const, bpm: null, level: 'na' as const } : heartState(row.value)));
@@ -33,9 +44,9 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 
 <template>
   <TlPanel title="Vitals" :tag="tag" :tone="tone">
-    <div class="fv">
+    <div ref="box" class="fv" :class="{ low }">
       <div class="rings">
-        <VitalMark v-for="v in vitals" :key="v.key" :kind="v.key" :value="v.pct" :level="v.level" shape="ring" />
+        <VitalMark v-for="v in vitals" :key="v.key" :kind="v.key" :value="v.pct" :level="v.level" :shape="low ? 'row' : 'ring'" />
       </div>
       <div class="tl-cells under">
         <div class="pulse" :class="heart.level">
@@ -52,17 +63,35 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 </template>
 
 <style scoped>
-.fv { height: 100%; display: flex; flex-direction: column; gap: var(--tl-block, 11px); min-height: 0; overflow: hidden auto; }
+.fv { height: 100%; display: flex; flex-direction: column; gap: var(--tl-block, 11px); min-height: 0; overflow: hidden; }
 /* the rings grow with the room up to 110 px, then it ends: nothing here is stretched */
-.rings { --vm-size: clamp(62px, min(21cqw, 34cqh), 110px); flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rings { --vm-size: clamp(62px, min(21cqw, max(34cqh, 72px), 100cqh - 96px), 110px); flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .under { flex: none; grid-template-columns: minmax(0, 1fr) 116px; }
 .pulse { --vm-size: 20px; --vm-font: 32px; --c: var(--tl-acc); --hi: var(--tl-acc-hi); display: flex; flex-direction: column; gap: 4px; }
 .pulse.warn { --c: var(--tl-warn); --hi: var(--tl-warn); }
 .pulse.bad { --c: var(--tl-bad); --hi: var(--tl-bad); }
 .line { height: clamp(30px, 24cqh, 90px); color: var(--c); }
 .temp { display: flex; flex-direction: column; gap: 4px; }
-/* a small window: a smaller number, then no trace */
-@container w (max-height: 220px) { .pulse { --vm-font: 20px; } .fv { gap: 6px; } }
-@container w (max-height: 165px) { .line { display: none; } }
-@container w (max-width: 300px) { .under { grid-template-columns: minmax(0, 1fr) 84px; } .rings :deep(.w) { letter-spacing: 0; } }
+/* little height: a smaller number, and the trace runs beside it */
+@container w (max-height: 220px) {
+  .pulse { --vm-font: 20px; flex-direction: row; align-items: center; gap: 10px; }
+  .pulse :deep(.vm) { flex: none; }
+  .fv { gap: 6px; }
+  .line { flex: 1; min-width: 74px; height: 28px; }
+  .under { grid-template-columns: minmax(0, 1fr) auto; }
+}
+/* the low form */
+.fv.low { gap: 4px; }
+.low .under > div { padding-block: 3px; }
+.low .rings :deep(.vm-row) { gap: 1px 8px; }
+.low .rings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; --vm-size: 16px; }
+.low .under { grid-template-columns: minmax(0, 1fr) auto; }
+.low .temp { justify-content: center; gap: 0; white-space: nowrap; }
+/* room for it all on one line */
+@container w (min-width: 440px) { .low .temp { flex-direction: row; align-items: center; gap: 8px; } }
+/* too narrow for the trace beside the word: the icon alone says which number it is */
+@container w (max-width: 280px) { .pulse :deep(.w) { display: none; } }
+/* narrow: the temperature takes what its words need */
+@container w (max-width: 340px) { .under { grid-template-columns: minmax(0, 1fr) auto; } .low .under > div, .under > div { padding-inline: 8px; } .pulse { gap: 8px; } }
+@container w (max-width: 300px) { .rings :deep(.w) { letter-spacing: 0; } }
 </style>

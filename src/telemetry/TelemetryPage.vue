@@ -14,7 +14,7 @@ import { autoView, builtInLayout, PEOPLE_VIEWS, VIEW_IDS, VIEWS, type ViewId } f
 import { isPortrait, pageScale, type SizeClass } from './layout/grid';
 import { placeText } from './widgets/local-format';
 import { kitShows } from './widgets/gear-format';
-import { footLayout } from './layout/on-foot';
+import { fitsRoom, footFit, footLayout, type FootRoom } from './layout/on-foot';
 import CrewOpen from './parts/CrewOpen.vue';
 import WidgetGrid from './parts/WidgetGrid.vue';
 import StandbyPanel from './parts/StandbyPanel.vue';
@@ -79,8 +79,9 @@ const layout = computed(() => {
     // without a single reading the panel is not there
     environment: !!row.value.env.length,
     trends: own.value || t.trend.value.length > 1,
+    contractEmpty: !t.local.value?.contract,
   };
-  return (size: SizeClass) => footLayout(size, known);
+  return (size: SizeClass, room: FootRoom) => (fitsRoom(size, room) ? footFit(room, known) : footLayout(size, known));
 });
 
 // --- header ------------------------------------------------------------------------------------------
