@@ -161,6 +161,52 @@ app.whenReady().then(async () => {
     check(Math.abs(left) <= 1, `a ship opened on cams at ${size}: the side column is filled to its foot`, left);
     win.destroy();
   }
+  // Org cards in every state: one grid. Edges, columns and the lines of a row meet, and nothing lies on anything.
+  for (const size of ['1078x645', '1078x1225', '1366x768', '1930x1080']) {
+    const win = await page(size, { scene: 'flight', view: 'org', rich: '1', sheet: 'cards', orgs: '1' }, '.cards .card');
+    const { edges, lines, over, cut, count } = await win.webContents.executeJavaScript(`(() => {
+      const seen = (e) => e && getComputedStyle(e).display !== 'none' && e.getClientRects().length;
+      const box = (e) => e.getBoundingClientRect();
+      const cards = [...document.querySelectorAll('.cards .card')], rows = {};
+      const edges = [], lines = [], over = [], cut = [];
+      for (const c of cards) {
+        const name = c.querySelector('header h3').textContent.trim(), b = box(c.querySelector('.in')), of = (q) => c.querySelector(q);
+        const at = (e, side) => Math.round(box(e)[side] - b[side]);
+        const lists = [...c.querySelectorAll('.in > .crew, .in > .job, .in > .left-ship')];
+        for (const e of [of('.foot'), ...lists]) if (at(e, 'left') !== 14 || at(e, 'right') !== -14) edges.push(name + ' ' + e.className + ' ' + at(e, 'left') + '/' + at(e, 'right'));
+        const left = of('.in > .art') || of('.in > .pic');
+        if (!of('.in.tall') && !of('.in.bare') && at(left, 'left') !== 14) edges.push(name + ' picture ' + at(left, 'left'));
+        const row = (rows[Math.round(box(c).top)] ||= { foot: new Set(), list: new Set(), read: new Set(), flight: new Set() });
+        row.foot.add(Math.round(box(of('.foot')).top));
+        const list = of('.in > .crew') || of('.in.cam > .guns-list');
+        if (list) row.list.add(Math.round(box(list).top));
+        if (seen(of('.read'))) row.read.add(at(of('.read'), 'left'));
+        row.flight.add(at(of('.foot .rest'), 'left'));
+        const parts = [...c.querySelectorAll('.in > .art img, .in > .art .dial, .in > .pic, .read .bar, .read .vm, .mate, .job, .guns li, .in > .left-ship, .foot .kv')].filter(seen);
+        for (let i = 0; i < parts.length; i++) for (let j = i + 1; j < parts.length; j++) {
+          if (parts[i].contains(parts[j]) || parts[j].contains(parts[i])) continue;
+          const p = box(parts[i]), q = box(parts[j]);
+          if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) over.push(name + ': ' + parts[i].className + ' on ' + parts[j].className);
+        }
+        for (const p of parts) { const r = box(p); if (r.bottom > box(c).bottom + 0.5 || r.right > box(c).right + 0.5 || r.height < 2) cut.push(name + ': ' + p.className + ' out'); }
+        const tag = of('header .tag'); if (tag && tag.scrollWidth > tag.clientWidth + 1) cut.push(name + ': state cut');
+        const ship = of('.in > .left-ship'); if (ship && !(box(ship.querySelector('b')).width > 20)) cut.push(name + ': last ship without its name');
+      }
+      for (const [top, r] of Object.entries(rows)) for (const [k, v] of Object.entries(r)) if (v.size > 1) lines.push(top + ' ' + k + ' ' + [...v].join(','));
+      const of = (n) => cards.find((c) => c.querySelector('header h3').textContent.trim() === n);
+      // the fullest case: a camera, three guns and the last ship, all there
+      const full = of('Test_Cam_Guns_Ship');
+      if (full.querySelectorAll('.guns li').length !== 3) cut.push('camera, guns, last ship: ' + full.querySelectorAll('.guns li').length + ' of 3 guns');
+      // a shared contract has its line, on a person and on a ship, and nobody else has one
+      const jobs = cards.filter((c) => c.querySelector('.job')).map((c) => c.querySelector('header h3').textContent.trim()).sort();
+      if (jobs.join() !== 'Cutlass Black,Test_Contract') cut.push('contract on: ' + jobs.join());
+      return { edges, lines, over: over.slice(0, 6), cut: cut.slice(0, 6), count: cards.length };
+    })()`);
+    check(count > 10 && !edges.length, `org cards at ${size}: everything at one inset`, edges.slice(0, 6));
+    check(!lines.length, `org cards at ${size}: the cards of a row share their lines and columns`, lines.slice(0, 6));
+    check(!over.length && !cut.length, `org cards at ${size}: nothing lies on anything, nothing is cut away`, { over, cut });
+    win.destroy();
+  }
   // The gear split with frames arriving ten times a second: it must come and go about a second after the gear.
   for (const start of ['up', 'down']) {
     const win = new BrowserWindow({ show: false, width: 704, height: 445, useContentSize: true, webPreferences: { backgroundThrottling: false } });

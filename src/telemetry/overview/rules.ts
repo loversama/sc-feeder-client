@@ -122,3 +122,38 @@ export function cardColumns(cards: number, width: number): number {
   for (let c = most - 1; c > 1; c--) if (Math.ceil(cards / c) === rows && c * rows - cards < best * rows - cards) best = c;
   return best;
 }
+
+/** One grid for the cards: what one needs, and what its row then gives every card in it. */
+export type Need = { ship: boolean; /** People aboard. */ aboard: number; guns: number; camera: boolean; lastShip: boolean; contract: boolean; /** Lines of readings, two readings to a line. */ reads: number };
+export type Row = { height: number; /** List lines, the same for every card of the row. */ lines: number; reads: number; /** The picture over the whole width, the readings under it. */ tall: boolean };
+export const LINE = 28;
+const MIN_ROW = 340, MAX_ROW = 620, ROW_GAP = 8;
+/** Under the header, the readings and the list, at least this much must be left for a picture on top. */
+const HEADER = 31, FOOT = 46, PICTURE = 225;
+
+/** Lines of the list: the crew, or guns (two a line beside a camera) and two for a last ship; one more for a contract. */
+export const listLines = (n: Need, most: number) => (n.ship ? Math.min(most, n.aboard) : Math.min(4, n.camera ? Math.ceil(n.guns / 2) : n.guns) + (n.lastShip ? 2 : 0)) + (n.contract ? 1 : 0);
+
+export function cardRows(needs: Need[], columns: number, viewHeight: number): Row[] {
+  const rows = Array.from({ length: Math.ceil(needs.length / columns) }, (_, i) => needs.slice(i * columns, (i + 1) * columns));
+  const lines = (row: Need[], most: number) => Math.max(1, ...row.map((n) => listLines(n, most)));
+  const least = rows.map((r) => Math.max(MIN_ROW, 226 + lines(r, 4) * LINE));
+  // the rows share the view's height; one that needs more takes it, none grows past the most
+  const room = viewHeight - ROW_GAP * (rows.length - 1);
+  let low = MIN_ROW, high = MAX_ROW;
+  const at = (level: number) => least.map((m) => Math.max(m, level));
+  while (high > low) {
+    const mid = Math.ceil((low + high) / 2);
+    if (at(mid).reduce((a, b) => a + b, 0) <= room) low = mid;
+    else high = mid - 1;
+  }
+  return at(low).map((height, i) => {
+    const reads = Math.max(1, ...rows[i].map((n) => n.reads));
+    const fits = (l: number) => height - HEADER - FOOT - (reads * 30 + 4) - l * LINE >= PICTURE;
+    // a high row lists everybody aboard, up to eight, if the picture still has its room
+    const all = lines(rows[i], 8);
+    if (fits(all)) return { height, lines: all, reads, tall: true };
+    const some = lines(rows[i], 4);
+    return { height, lines: some, reads, tall: fits(some) };
+  });
+}
