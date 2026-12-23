@@ -157,17 +157,6 @@ watch([webviewRef, accessToken], ([webview, token]) => {
 // Computed property for the final iframe URL
 const webviewSrc = computed(() => {
   let url: string | null = null; // Define url variable
-  // Temporarily disable token-based URL for logged-in users
-  // if (accessToken.value) {
-  //   // Construct the client-init URL with the token
-  //   const initUrl = new URL('/auth/client-init', webAppBaseUrl);
-  //   initUrl.searchParams.set('token', accessToken.value);
-  //   // Append the original target path (profile) as a hash or query param if needed by the web app
-  //   // For now, just redirecting to client-init which should handle session and redirect
-  //   // If the web app needs to know the target, adjust here:
-  //   // initUrl.hash = '#profile'; // Example if using hash routing on web app side
-  //   url = initUrl.toString();
-  // } else {
   // Determine the username to use in the URL
   const usernameToUse = accessToken.value ? currentUsername.value : lastUsername.value;
 

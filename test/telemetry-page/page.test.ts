@@ -270,8 +270,8 @@ test('shield colours step through the fixed warning colours', () => {
   assert.equal(shieldFaceColor(5), 'var(--tl-bad)');
 });
 test('ship picture found for ships FleetYards lists as reworked', () => {
-  assert.ok(topViewUrl('RSI_Constellation_Andromeda'));
-  assert.equal(topViewUrl('NOPE_Nothing'), null);
+  assert.match(topViewUrl('RSI_Constellation_Andromeda') ?? '', /_gs\.webp$/);
+  assert.match(topViewUrl('NOPE_Nothing') ?? '', /nope_nothing\.webp$/);
 });
 
 test('ground vehicles: no vehicle section, so the seat name tells which one', async () => {
