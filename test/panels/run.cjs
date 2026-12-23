@@ -201,6 +201,8 @@ app.whenReady().then(async () => {
       if (full.querySelectorAll('.guns li').length !== 3) cut.push('camera, guns, last ship: ' + full.querySelectorAll('.guns li').length + ' of 3 guns');
       // the kind of a gun wraps out of sight when it does not fit: here both words do, beside "In hand"
       for (const b of full.querySelectorAll('.guns b')) if (b.querySelector('i') && b.querySelector('i').getBoundingClientRect().top > b.getBoundingClientRect().top + 8) cut.push('gun name shortened: ' + b.textContent.trim());
+      // every gun stays inside its own line of the list, "In hand" included
+      for (const li of full.querySelectorAll('.guns li')) for (const e of li.children) if (e.getBoundingClientRect().bottom > li.getBoundingClientRect().bottom + 1.5) cut.push('gun line spills: ' + e.textContent.trim());
       // a shared contract has its line, on a person and on a ship, and nobody else has one
       const jobs = cards.filter((c) => c.querySelector('.job')).map((c) => c.querySelector('header h3').textContent.trim()).sort();
       if (jobs.join() !== 'Cutlass Black,Test_Contract') cut.push('contract on: ' + jobs.join());
