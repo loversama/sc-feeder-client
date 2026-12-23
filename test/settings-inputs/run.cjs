@@ -227,6 +227,30 @@ async function main() {
     s.win.destroy();
   }
 
+  // Sharing: every box, party and org, on and off, gets across to the main process, also with body-cam already on.
+  {
+    const s = await open({ show: 'sharing', bodycam: '1' }, { page: WINDOW, ready: '[data-col=gear]', width: 1040, height: 780 });
+    const state = () => s.js(`({ boxes: [...document.querySelectorAll('[data-anchor=sharing] tbody tr')].map((tr) => [...tr.querySelectorAll('td .el-checkbox')].map((b) => (b.classList.contains('is-checked') ? '+' : '-')).join('')), error: document.querySelector('.el-message--error')?.innerText ?? null })`);
+    const saves = async () => (await s.calls()).filter((c) => c.channel === 'setSharing' || c.channel === 'bodycam:set-settings').length;
+    const size = await s.js(`[...document.querySelectorAll('[data-anchor=sharing] tbody tr')].map((tr) => tr.querySelectorAll('td .el-checkbox').length)`);
+    const failed = [];
+    for (let row = 0; row < size.length; row++) {
+      for (let col = 0; col < size[row]; col++) {
+        // once and back: on and off, or off and on
+        for (let n = 0; n < 2; n++) {
+          const was = (await state()).boxes[row][col];
+          const before = await saves();
+          await s.js(`document.querySelectorAll('[data-anchor=sharing] tbody tr')[${row}].querySelectorAll('td .el-checkbox input')[${col}].click()`);
+          await sleep(120);
+          const now = await state();
+          if ((await saves()) !== before + 1 || now.boxes[row][col] === was || now.error) failed.push({ row, col, was, error: now.error });
+        }
+      }
+    }
+    check(size.length === 3 && !failed.length, `sharing: every box saves, on and off (${size.join('+')})`, failed);
+    s.win.destroy();
+  }
+
   // 8. Esc: clears the search first, then closes the window (not while a dropdown is open).
   await p.type('[data-test=settings-search]', 'sound');
   await p.key('Escape');
