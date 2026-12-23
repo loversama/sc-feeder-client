@@ -141,7 +141,7 @@ test('gear list: the largest form that fits, and nothing needs a scrollbar', () 
 });
 
 /** What each panel is whole with at the least, px. */
-const LEAST: Record<string, number> = { footvitals: 146, location: 100, lastship: 150, environment: 80, status: 80, foottrends: 100, contract: 80, timeline: 140, gear: 0, figure: 0 };
+const LEAST: Record<string, number> = { footvitals: 156, location: 100, lastship: 150, environment: 80, status: 80, foottrends: 100, contract: 80, timeline: 140, gear: 0, figure: 0 };
 const boxes = (w: number, h: number, k: FootKnown) => footFit({ w, h }, k);
 const byId = (w: number, h: number, k: FootKnown) => Object.fromEntries(boxes(w, h, k).items.map((i) => [i.id, i]));
 
@@ -189,7 +189,7 @@ test('on foot, fitted: the steps of a wide window', () => {
 test('on foot, fitted: three columns take back what fits, in order of importance', () => {
   const at = (h: number) => boxes(1100, h, ALL).items.map((i) => `${i.x}:${i.id}`);
   assert.deepEqual(at(400), ['0:footvitals', '0:location', '1:figure', '2:gear']);
-  assert.deepEqual(at(500), ['0:footvitals', '0:location', '0:lastship', '0:environment', '1:figure', '2:gear']);
+  assert.deepEqual(at(500), ['0:footvitals', '0:location', '0:lastship', '1:figure', '2:gear']);
   assert.deepEqual(at(560), ['0:footvitals', '0:location', '0:lastship', '0:environment', '1:figure', '2:gear', '2:timeline']);
   assert.deepEqual(at(1100), ['0:footvitals', '0:location', '0:lastship', '0:environment', '0:foottrends', '1:figure', '2:gear', '2:timeline', '2:contract', '2:status']);
 });

@@ -170,7 +170,7 @@ export const fitsRoom = (size: SizeClass, room: FootRoom): boolean =>
 const GAP = 8;
 /** Heights of a panel, px: the least it is whole with, what it is happy with, and the most it can use. */
 const BOXES: Record<string, [least: number, want: number, most: number]> = {
-  footvitals: [146, 200, 330],
+  footvitals: [156, 200, 330],
   location: [100, 100, 200],
   lastship: [150, 165, 260],
   environment: [80, 80, 120],
@@ -181,19 +181,22 @@ const BOXES: Record<string, [least: number, want: number, most: number]> = {
   gear: [390, 520, Infinity],
   figure: [0, 0, Infinity],
 };
-const least = (ids: string[]) => ids.reduce((n, id) => n + BOXES[id][0], 0) + GAP * Math.max(0, ids.length - 1);
+/** Under this width of a column the Location's cells stand under its name, which takes more height. */
+const NARROW_COLUMN = 400, NARROW_LOCATION = 124;
+const leastOf = (id: string, column: number) => (id === 'location' && column < NARROW_COLUMN ? NARROW_LOCATION : BOXES[id][0]);
+const least = (ids: string[], column: number) => ids.reduce((n, id) => n + leastOf(id, column), 0) + GAP * Math.max(0, ids.length - 1);
 
 /** The heights of one column, which is filled to the last pixel. */
-function stack(ids: string[], height: number): number[] {
-  const out = ids.map((id) => BOXES[id][0]);
-  let spare = height - least(ids);
+function stack(ids: string[], height: number, column: number): number[] {
+  const out = ids.map((id) => leastOf(id, column));
+  let spare = height - least(ids, column);
   const give = (i: number, up: number) => {
     const n = Math.max(0, Math.min(spare, up - out[i]));
     out[i] += n;
     spare -= n;
     return n;
   };
-  ids.forEach((id, i) => give(i, BOXES[id][1]));
+  ids.forEach((id, i) => give(i, Math.max(out[i], BOXES[id][1])));
   // then in equal steps, until each has its most
   for (let moved = 1; spare > 0 && moved; ) {
     const step = Math.max(1, Math.floor(spare / ids.length));
@@ -211,6 +214,7 @@ function stack(ids: string[], height: number): number[] {
 export function footFit(room: FootRoom, known: FootKnown): Fitted {
   const height = Math.floor(room.h);
   const four = room.w >= 1480;
+  const column = room.w / (four ? 4 : 3);
   const you = ['footvitals'];
   const side: string[] = [];
   // a panel with nothing in it is there only on the complete page
@@ -219,7 +223,7 @@ export function footFit(room: FootRoom, known: FootKnown): Fitted {
   const full = new Set<string[]>();
   const add = (to: string[], id: string) => {
     if (!has(id) || full.has(to)) return;
-    if (least([...to, id]) <= height) to.push(id);
+    if (least([...to, id], column) <= height) to.push(id);
     else full.add(to);
   };
   if (height >= 300) add(you, 'location');
@@ -233,7 +237,7 @@ export function footFit(room: FootRoom, known: FootKnown): Fitted {
     }
     if (height >= 640) add(you, 'status');
     // neither a place nor a ship: no column stands half empty, the timeline and what goes with it move under the vitals
-    if (!known.location && !known.lastship && least([...you, ...side]) <= height) you.push(...side.splice(0));
+    if (!known.location && !known.lastship && least([...you, ...side], column) <= height) you.push(...side.splice(0));
   } else {
     if (known.gear) side.push('gear');
     add(you, 'lastship');
@@ -247,7 +251,7 @@ export function footFit(room: FootRoom, known: FootKnown): Fitted {
   const columns = [you, known.figure ? ['figure'] : [], four && known.gear ? ['gear'] : [], side].filter((c) => c.length);
   const items = columns.flatMap((ids, x) => {
     let y = 0;
-    return stack(ids, height).map((h, i) => {
+    return stack(ids, height, column).map((h, i) => {
       const item = { id: ids[i], x, y, w: 1, h };
       y += h + GAP;
       return item;

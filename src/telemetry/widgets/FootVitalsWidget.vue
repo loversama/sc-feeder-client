@@ -64,7 +64,7 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 <style scoped>
 .fv { height: 100%; display: flex; flex-direction: column; gap: var(--tl-block, 11px); min-height: 0; overflow: hidden; }
 /* the rings grow with the room up to 110 px, then it ends: nothing here is stretched */
-.rings { --vm-size: clamp(62px, min(21cqw, 34cqh), 110px); flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.rings { --vm-size: clamp(52px, min(21cqw, 34cqh, 100cqh - 96px), 110px); flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .under { flex: none; grid-template-columns: minmax(0, 1fr) 116px; }
 .pulse { --vm-size: 20px; --vm-font: 32px; --c: var(--tl-acc); --hi: var(--tl-acc-hi); display: flex; flex-direction: column; gap: 4px; }
 .pulse.warn { --c: var(--tl-warn); --hi: var(--tl-warn); }
@@ -75,8 +75,10 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 @container w (max-height: 220px) { .pulse { --vm-font: 20px; } .fv { gap: 6px; } }
 @container w (max-height: 165px) { .line { display: none; } }
 /* the low form */
-.fv.low { gap: 8px; }
-.low .rings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 14px; --vm-size: 16px; }
+.fv.low { gap: 4px; }
+.low .under > div { padding-block: 3px; }
+.low .rings :deep(.vm-row) { gap: 1px 8px; }
+.low .rings { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; --vm-size: 16px; }
 .low .pulse { --vm-font: 20px; flex-direction: row; align-items: center; }
 .low .line { display: none; }
 .low .under { grid-template-columns: minmax(0, 1fr) auto; }

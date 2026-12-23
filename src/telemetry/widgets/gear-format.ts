@@ -83,7 +83,7 @@ export function gearHeight(shape: GearShape, form: GearForm, width: number): num
   const { weapons, worn, injuries } = shape;
   const sum = (of: Record<'long' | 'short' | 'plain', number>) => weapons.reduce((n, w) => n + of[w], 0);
   if (form === 1) return sum({ long: 61, short: 49, plain: 26 }) + worn * (LINE + 1) + (injuries ? HEAD + injuries * (LINE + 1) : 0);
-  if (form === 2) return sum({ long: 41, short: 41, plain: 23 }) + (width >= 380 ? Math.ceil(worn / 2) * 35 : worn * 21) + injuries * 21;
+  if (form === 2) return sum({ long: 41, short: 41, plain: 23 }) + (width >= 460 ? Math.ceil(worn / 2) * 35 : worn * 21) + injuries * 21;
   return weapons.length * 23 + (worn ? 27 : 0) + (injuries ? 27 : 0);
 }
 
