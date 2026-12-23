@@ -6,7 +6,7 @@ import { wantedClasses } from '../../../shared/telemetry/gear-set';
  */
 import { ref, watch, type Ref } from 'vue';
 import { kitFromGear } from '../../../shared/telemetry/live-gear';
-import type { GearBody } from '../../../shared/telemetry/gear-set';
+import type { GearBody, GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure } from './figure.js';
 import type { GearSource } from './weapon-shot';
 
@@ -70,8 +70,12 @@ async function draw(gear: unknown, from: GearSource, body: GearBody, real: boole
 const UNDERSUIT = 'cds_undersuit_01_02_02';
 const SHAPE = { fill: '#2c2b3a', edge: '#4b4966' };
 
+/** Nobody's gear is known here, so nobody's face either: the shape keeps the body's own plain head, never a real one. */
+export const withoutHeads = ({ items, bodies }: GearSet): GearSet => ({ items, bodies });
+
 async function drawShape(from: GearSource, body: GearBody): Promise<string | null> {
-  const set = await from.set(wantedClasses([]));
+  // dropped from the answer, not from what is asked: the app adds the heads to every question by itself
+  const set = withoutHeads(await from.set(wantedClasses([])));
   // the model of the body is the head; the rest of it is the undersuit's
   if (!set.bodies[body] || !set.items[UNDERSUIT]) return null;
   const code = await import('./figure.js');
