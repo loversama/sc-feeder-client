@@ -5,7 +5,7 @@ export const FEED_LIVE_MAX = 250;
 /** Rows asked for again below the last one held, so that none is skipped; the doubles are dropped by id. */
 export const FEED_PAGE_OVERLAP = 10;
 
-type Timed = { timestamp: string };
+type Timed = { timestamp: string; id?: string };
 const times = new WeakMap<Timed, number>();
 /** An event's time, parsed once. */
 export function timeOf(e: Timed): number {
@@ -13,7 +13,19 @@ export function timeOf(e: Timed): number {
   if (t === undefined) times.set(e, (t = Date.parse(e.timestamp) || 0));
   return t;
 }
-export const newestFirst = <T extends Timed>(list: readonly T[]): T[] => [...list].sort((a, b) => timeOf(b) - timeOf(a));
+/** By when it happened. Equal times go by id, so the order is the same after every start, whatever came in first. */
+export const byTime = (a: Timed, b: Timed): number => timeOf(b) - timeOf(a) || (a.id ?? '').localeCompare(b.id ?? '');
+export const newestFirst = <T extends Timed>(list: readonly T[]): T[] => [...list].sort(byTime);
+
+/** A row's content, whatever order its fields were written in; empty fields count as absent. */
+export function rowSignature(row: unknown): string {
+  return JSON.stringify(row, (_key, v) => {
+    if (v === null || v === '') return undefined;
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return v;
+    const kept = Object.keys(v).sort().filter((k) => v[k] !== undefined && v[k] !== null && v[k] !== '');
+    return kept.length ? Object.fromEntries(kept.map((k) => [k, v[k]])) : undefined;
+  }) ?? '';
+}
 
 /**
  * The list after a live event came in. Cut to the newest rows only when nobody can be looking at what goes: the
