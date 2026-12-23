@@ -56,7 +56,7 @@ export const EVENT_VISIBILITY_MAP: Record<GameEventType, EventVisibility> = {
   funds_transfer: 'private',
   status_effect: 'private',
   reward_earned: 'private',
-  ship_bump: 'private',
+  ship_bump: 'public',
   emergency_services: 'private',
   party_invite: 'private',
   incapacitated: 'private',

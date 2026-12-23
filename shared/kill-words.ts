@@ -7,6 +7,7 @@ export interface KillWordsData {
   reason?: string;
   isNpcTarget?: boolean;
   pilotDied?: boolean;
+  killedBy?: string;
   /** People the game's lines put aboard this ship. `died` only where their death is known. */
   aboard?: Aboard[];
   collision?: { parts?: string[]; hitEntity?: string } | null;
@@ -16,7 +17,7 @@ export interface KillWordsData {
 
 /** Game class or instance name as words: the number at the end and the maker's code go, underscores become spaces. */
 export const shipName = (s: string): string =>
-  s.replace(/_\d{6,}$/, '').replace(/_PU_AI_.*$/, '').replace(/^(AEGS|ANVL|ARGO|BANU|CNOU|CRUS|DRAK|ESPR|GAMA|GLSN|GRIN|KRIG|MISC|MRAI|ORIG|RSI|TMBL|VNCL|XIAN|XNAA)[_ ]/i, '').replace(/_/g, ' ').trim();
+  s.replace(/_\d{6,}$/, '').replace(/_PU_AI_.*$/, '').replace(/^(AEGS|ANVL|ARGO|BANU|CNOU|CRUS|DRAK|ESPR|GAMA|GLSN|GRIN|KRIG|MISC|MRAI|ORIG|RSI|TMBL|VNCL|XIAN|XNAA)[_ ]/i, '').replace(/_/g, ' ').trim().replace(/^[a-z]/, (c) => c.toUpperCase());
 
 /** What was hit, when it can be said: a door, or a name. Ids of things we can't name are left out. */
 export function hitWords(hit: string | undefined): string {
@@ -28,6 +29,12 @@ export function hitWords(hit: string | undefined): string {
 }
 
 const partWords = (parts: string[] | undefined) => [...new Set((parts ?? []).map((p) => p.replace(/^geo_/i, '').replace(/_/g, ' ').toLowerCase()))];
+/** The ship of an event for a sentence: the app's name for it, else its game class. */
+export const shipLabel = (type: string | undefined, model: string | undefined): string =>
+  type && !/^(npc|player|unknown)$/i.test(type) ? type : model || 'Unknown';
+
+const list = (n: string[]) => (n.length > 1 ? `${n.slice(0, -1).join(', ')} and ${n[n.length - 1]}` : n[0]);
+
 const known = (n: string | undefined): n is string => !!n && !/^(unknown( pilot)?|environment|self-destruct)$/i.test(n);
 
 export function shipWords(me: string, killers: string[], victims: string[], ship: string, data: KillWordsData | undefined): string | null {
@@ -40,21 +47,30 @@ export function shipWords(me: string, killers: string[], victims: string[], ship
   const craft = ship && !/^(unknown|player|npc)$/i.test(ship) ? shipName(ship) : 'ship';
   const owner = data.isNpcTarget ? undefined : victims.find((v) => known(v) && v !== ship);
   const mine = !!owner && owner === me;
-  const whose = mine ? `your ${craft}` : owner ? `${owner}'s ${craft}` : data.isNpcTarget ? `an NPC ${craft}` : `a ${craft}`;
+  const whose = mine ? `your ${craft}` : owner ? `${owner}'s ${craft}` : data.isNpcTarget ? `an NPC ${craft}` : `somebody's ${craft}`;
   const Whose = whose.charAt(0).toUpperCase() + whose.slice(1);
-  const by = killers.find(known);
+  const by = killers.find(known) ?? (data.killedBy === 'named_killer' ? 'Another player' : undefined);
   const aboard = data.aboard?.find((a) => a.name === me);
-  // about yourself, said once: the sentence about your own ship, or a second one about your ride
+  // about yourself, said once: the sentence about your own ship, or what follows about your ride
   const you = !aboard || mine ? '' : `. You were aboard${aboard.died ? ' and died' : ''}`;
   const died = mine && (data.pilotDied || aboard?.died) ? ' and died' : '';
 
   if (by && (data.reason === 'Combat' || data.reason === 'SelfDestruct')) return `${by === me ? 'You' : by} destroyed ${whose}${died}${you}`;
-  if (data.reason === 'SelfDestruct') return `${mine ? `You blew up your own ${craft}` : `${Whose} self-destructed`}${died}${you}`;
+  if (data.reason === 'Combat') return `${Whose} was destroyed${died}${you}`;
+  if (data.reason === 'SelfDestruct') {
+    if (!killers.includes('Self-Destruct')) return `${Whose} was destroyed${died}${you}`;
+    return `${mine ? `You blew up your own ${craft}` : `${Whose} self-destructed`}${died}${you}`;
+  }
   if (data.reason !== 'Collision') return null;
   const hit = hitWords(data.collision?.hitEntity) || hitWords(data.collisionWith);
   const parts = partWords(data.collision?.parts);
   const how = `${hit ? ` into ${hit}` : ''}${parts.length ? ` (hit: ${parts.join(', ')})` : ''}`;
-  return `${mine ? `You crashed your ${craft}` : `${Whose} crashed`}${how}${died}${you}`;
+  const crashed = `${mine ? `You crashed your ${craft}` : `${Whose} crashed`}${how}`;
+  // the others whose death is known went with it; you come first
+  const lost = (data.aboard ?? []).filter((a) => a.died && a.name !== owner).map((a) => (a.name === me ? 'you' : a.name));
+  lost.sort((a, b) => Number(b === 'you') - Number(a === 'you'));
+  const took = lost.length ? ` and took ${list(lost)} with ${mine ? 'you' : 'it'}` : '';
+  return `${crashed}${died}${took}${aboard && !aboard.died && !mine ? '. You were aboard' : ''}`;
 }
 
 /** A bump the ship survived. */

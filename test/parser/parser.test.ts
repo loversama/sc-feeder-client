@@ -729,16 +729,19 @@ test('a new game session forgets the kit, also on the same game version', async 
 
 test('plain words, from the reader\'s side', () => {
   const w = (me: string, killers: string[], victims: string[], data: any) => shipWords(me, killers, victims, 'ORIG_m80', data);
-  assert.equal(w('Me', ['Me'], ['Test_Ava'], { reason: 'SelfDestruct' }), "You destroyed Test_Ava's m80");
-  assert.equal(w('Me', ['Test_Bo'], ['Me'], { reason: 'Combat' }), 'Test_Bo destroyed your m80');
-  assert.equal(w('Me', ['Self-Destruct'], ['Me'], { reason: 'SelfDestruct' }), 'You blew up your own m80');
-  assert.equal(w('Me', ['Environment'], ['Test_Ava'], { reason: 'Collision', aboard: [{ name: 'Me', died: true }] }), "Test_Ava's m80 crashed. You were aboard and died");
-  assert.equal(w('Me', ['Environment'], ['Unknown pilot'], { reason: 'Collision', aboard: [{ name: 'Me', died: false }] }), 'A m80 crashed. You were aboard');
+  assert.equal(w('Me', ['Me'], ['Test_Ava'], { reason: 'SelfDestruct' }), "You destroyed Test_Ava's M80");
+  assert.equal(w('Me', ['Test_Bo'], ['Me'], { reason: 'Combat' }), 'Test_Bo destroyed your M80');
+  assert.equal(w('Me', ['Self-Destruct'], ['Me'], { reason: 'SelfDestruct' }), 'You blew up your own M80');
+  assert.equal(w('Me', ['Environment'], ['Test_Ava'], { reason: 'Collision', aboard: [{ name: 'Me', died: true }] }), "Test_Ava's M80 crashed and took you with it");
+  assert.equal(w('Me', ['Environment'], ['Unknown pilot'], { reason: 'Collision', aboard: [{ name: 'Me', died: false }] }), "Somebody's M80 crashed. You were aboard");
   assert.equal(
     w('Me', ['Environment'], ['Me'], { reason: 'Collision', pilotDied: true, collision: { parts: ['geo_nose'], hitEntity: 'HangarDoor_SmallFront-002' } }),
-    'You crashed your m80 into a hangar door (hit: nose) and died',
+    'You crashed your M80 into a hangar door (hit: nose) and died',
   );
-  assert.equal(shipWords('Me', ['Unknown'], ['Test_Cy'], 'Player', { deathDetails: { fromZone: 'ORIG_m80_9000000000001', reason: 'previous zone being in a destroyed vehicle with detached interior' } }), 'Test_Cy died when the m80 they were in was destroyed');
+  assert.equal(shipWords('Me', ['Unknown'], ['Test_Cy'], 'Player', { deathDetails: { fromZone: 'ORIG_m80_9000000000001', reason: 'previous zone being in a destroyed vehicle with detached interior' } }), 'Test_Cy died when the M80 they were in was destroyed');
+  assert.equal(w('Me', ['Environment'], ['Test_Ava'], { reason: 'Collision', aboard: [{ name: 'Test_Bo', died: true }, { name: 'Me', died: true }] }), "Test_Ava's M80 crashed and took you and Test_Bo with it");
+  assert.equal(w('Me', ['Unknown'], ['Me'], { reason: 'Combat' }), 'Your M80 was destroyed');
+  assert.equal(w('Me', ['Unknown'], ['Me'], { reason: 'SelfDestruct', killedBy: 'named_killer' }), 'Another player destroyed your M80');
   assert.equal(hitWords('UNKNOWN'), '');
 });
 
@@ -763,6 +766,13 @@ test('a ride: your death and the people moved out of the wreck belong to that sh
   assert.equal(new Set(events().map((e) => e.id)).size, 1, 'one story');
   assert.deepEqual(last().victims, ['Test_Ava']);
   assert.deepEqual((last().eventData as any).aboard, [{ name: '<player>', died: true }, { name: 'Test_Bo', died: false }, { name: 'Test_Ava', died: false }]);
+});
+
+test('your death line first, the wreck line after it: still one story that knows you were in it', async () => {
+  await login();
+  await run(thrown(), gone('Collision', 'none', '0'));
+  assert.equal(events().length, 1);
+  assert.deepEqual((last().eventData as any).aboard, [{ name: '<player>', died: true }]);
 });
 
 test("another ship's wreck says nothing about you", async () => {

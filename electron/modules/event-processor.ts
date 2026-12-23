@@ -1,5 +1,5 @@
 import { isShipClass } from '../../shared/ship-ids';
-import { shipWords, type KillWordsData } from '../../shared/kill-words';
+import { shipLabel, shipWords, type KillWordsData } from '../../shared/kill-words';
 import { KillEvent, ProfileData } from '../../shared/types';
 import { store, getFeedMode, getLastLoggedInUser } from './config-manager'; // Import necessary config functions
 import { fetchRsiProfileData, defaultProfileData } from './rsi-scraper';
@@ -325,7 +325,7 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
             destructionLevel // Pass destruction level for context
         );
         // Self-destructs, crashes and deaths aboard say what happened, from the game's own fields.
-        fullEvent.eventDescription = shipWords(currentUsername || '', fullEvent.killers, fullEvent.victims, fullEvent.vehicleModel || 'Unknown', partialEvent.eventData as KillWordsData) ?? fullEvent.eventDescription;
+        fullEvent.eventDescription = shipWords(currentUsername || '', fullEvent.killers, fullEvent.victims, shipLabel(fullEvent.vehicleType, fullEvent.vehicleModel), partialEvent.eventData as KillWordsData) ?? fullEvent.eventDescription;
     }
 
     // Discover and track event category if present

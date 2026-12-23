@@ -619,6 +619,7 @@ interface ShipStory {
 }
 const shipStories = new Map<string, ShipStory>();
 const STORIES_KEPT = 50;
+let ownThrown: { vehicleId: string; ms: number; zone: string } | null = null;
 
 /**
  * <Vehicle Destroyed> (SC 4.10): killer/victim rules mirror the server contract.
@@ -639,6 +640,11 @@ async function handleVehicleDestroyed(g: Record<string, string>, silentMode: boo
         base: { gameMode: stableGameMode, gameVersion: currentGameVersion, playerShip: currentPlayerShip, location: processLocationDataEnhanced(undefined, undefined, 'vehicle_destroyed_4_10', ts) },
         sent: false,
     };
+    // your death line may come before the wreck's own line
+    if (currentUsername && ownThrown?.vehicleId === vehicleId && Math.abs(Date.parse(ts) - ownThrown.ms) < 5000) {
+        story.aboard.set(currentUsername, true);
+        if (!story.zone && placeLabel(ownThrown.zone)) story.zone = ownThrown.zone;
+    }
     shipStories.delete(vehicleId);
     shipStories.set(vehicleId, story);
     if (shipStories.size > STORIES_KEPT) shipStories.delete(shipStories.keys().next().value as string);
@@ -890,6 +896,8 @@ export async function parseLogContent(content: string, silentMode = false) {
                 continue; // Session line processed
             }
 
+            if (lastFatalCollision && line.startsWith('<')) await flushBump(Date.parse(extractLineTimestamp(line)), silentMode);
+
             const collisionZoneMatch = line.match(fatalCollisionZoneRegex);
             if (collisionZoneMatch?.groups) {
                 const { vehicle, zone, part, hit } = collisionZoneMatch.groups;
@@ -900,8 +908,6 @@ export async function parseLogContent(content: string, silentMode = false) {
                 const named = hit && !/^unknown$/i.test(hit) ? hit : same?.hitEntity;
                 lastFatalCollision = { ms, vehicle, zone: zone.trim(), piloted, parts: [...new Set([...(same?.parts ?? []), part.trim()])], ...(named ? { hitEntity: named } : {}) };
             }
-
-            if (lastFatalCollision && line.startsWith('<')) await flushBump(Date.parse(extractLineTimestamp(line)), silentMode);
 
             // People the game moves out of a wreck were aboard it (that alone says nothing about their death).
             const removed = shipStories.size ? line.match(ownerRemovedRegex) : null;
@@ -1121,7 +1127,9 @@ export async function parseLogContent(content: string, silentMode = false) {
                     sc50.locationLost(); // the next place is a respawn, not a journey
                     // thrown out of a destroyed ship: the line names that ship by its number
                     const story = shipStories.get(newActorDeadMatch.groups.from_zone_id);
-                    if (story && currentUsername && /destroyed vehicle/i.test(newActorDeadMatch.groups.reason)) {
+                    const thrownOut = /destroyed vehicle/i.test(newActorDeadMatch.groups.reason);
+                    if (thrownOut) ownThrown = { vehicleId: newActorDeadMatch.groups.from_zone_id, ms: Date.parse(deathTimestamp), zone: newActorDeadMatch.groups.to_zone };
+                    if (story && currentUsername && thrownOut) {
                         story.aboard.set(currentUsername, true);
                         const zone = newActorDeadMatch.groups.to_zone;
                         if (!story.zone && placeLabel(zone)) story.zone = zone;
@@ -1983,6 +1991,7 @@ export function resetParserState() {
     pendingCommodity.length = 0;
     lastFatalCollision = null;
     shipStories.clear();
+    ownThrown = null;
     ownKit.clear();
     seenObjectiveProgress.clear();
     sc50.reset();
