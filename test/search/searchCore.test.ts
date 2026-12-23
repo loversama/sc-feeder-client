@@ -214,6 +214,11 @@ test('clearing the box forgets everything, a running request included', async (t
   assert.equal(b.state().answer, null);
 });
 
+test('the kinds the caller has pages for are sent only when there are some', () => {
+  assert.equal(queryParams({ q: 'p4', with: '' }).with, undefined);
+  assert.equal(queryParams({ q: 'p4', with: 'item,material' }).with, 'item,material');
+});
+
 test('a server that is just starting (503) reads "did not answer", never "nothing found"', async (t) => {
   timers(); t.after(() => mock.timers.reset());
   const b = box();

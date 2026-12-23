@@ -7,7 +7,7 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
 import '../window-bar.css';
 import type { MainSection, MainViewState } from '../../shared/main-view';
-import { isWebSection } from '../../shared/main-view';
+import { isWebSection, LEADERBOARD_IN_MENUS } from '../../shared/main-view';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import TelemetryPage from '../telemetry/TelemetryPage.vue';
 import WebSkeleton from '../main-window/WebSkeleton.vue';
@@ -18,7 +18,8 @@ const api = window.voidlogMainView;
 const SECTIONS: { key: MainSection; label: string }[] = [
   { key: 'telemetry', label: 'Telemetry' },
   { key: 'profile', label: 'Profile' },
-  { key: 'leaderboard', label: 'Leaderboard' },
+  ...(LEADERBOARD_IN_MENUS ? [{ key: 'leaderboard', label: 'Leaderboard' } as const] : []),
+  { key: 'my-orgs', label: 'Org' },
   { key: 'map', label: 'Map' },
   { key: 'events', label: 'Events' },
   { key: 'wiki', label: 'Wiki' },
@@ -48,6 +49,7 @@ const PROBLEM = {
   offline: { title: 'You are offline', text: 'This section comes from VOIDLOG.GG. It opens by itself once your connection is back. Telemetry keeps working without it.' },
   server: { title: 'VOIDLOG.GG is not available', text: 'The website is down or restarting. Trying again by itself. Telemetry keeps working without it.' },
   timeout: { title: 'VOIDLOG.GG is taking too long', text: 'No answer after half a minute. Trying again by itself. Telemetry keeps working without it.' },
+  missing: { title: 'This page is not available', text: 'VOIDLOG.GG has no page for this tab right now. Telemetry keeps working without it.' },
   internal: { title: 'This section could not be opened', text: 'Try again. If it keeps happening, restart VOIDLOG.GG. Telemetry keeps working without it.' },
 } as const;
 const problem = computed(() => (web.value.phase === 'error' ? PROBLEM[web.value.problem ?? 'server'] : null));

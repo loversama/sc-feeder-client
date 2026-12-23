@@ -25,7 +25,9 @@ test("another player's gear reads back as it was on their page, without any time
 
 test('what makes no sense in their gear is left out', () => {
   const name = (c: string) => c;
-  for (const raw of [undefined, null, 'x', 7, {}, { slots: {} }, { slots: { core: 12 } }, { slots: { core: 'core_600000000001' } }, { injuries: { head: 1 } }]) assert.equal(kitFromGear(raw, name), undefined, JSON.stringify(raw));
+  for (const raw of [undefined, null, 'x', 7, {}, { slots: {} }, { slots: { core: 12 } }, { slots: { core: 'core_600000000001' } }, { injuries: { wing: 1 } }]) assert.equal(kitFromGear(raw, name), undefined, JSON.stringify(raw));
+  // a hurt limb with nothing worn known is kept
+  assert.deepEqual(kitFromGear(liveGear({ ...KIT, slots: {}, injuries: { armL: { tier: 2, at: '' } } }), name)!.injuries, { armL: { tier: 2, at: '' } });
   const some = kitFromGear({ slots: { core: 'core_a', tail: 'core_b' }, hand: 'legs', helmetAt: 'moon', injuries: { head: 9, wing: 1, torso: 3 } }, name)!;
   assert.deepEqual(Object.keys(some.slots), ['core']);
   assert.deepEqual([some.helmetAt, some.handFrom, Object.keys(some.injuries)], ['head', null, ['torso']]);

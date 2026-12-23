@@ -12,6 +12,7 @@ import { registerMapWindowIpc } from './modules/map-window';
 import { isMainSection, type MainSection } from '../shared/main-view';
 import { pageMayHaveSignIn, senderIsOwnPage, senderMayHaveSignIn } from './modules/site-guard';
 import { siteSearch } from './modules/search-request';
+import { searchWith } from './modules/telemetry/page-ipc';
 
 const MODULE_NAME = 'EnhancedIPCHandlers';
 
@@ -415,7 +416,7 @@ export function registerEnhancedIPCHandlers(): void {
     // --- Search API Handlers ---
 
     // Proxy search API calls through Electron main process (bypasses CORS)
-    const search = siteSearch(fetch, () => (process.env.NODE_ENV === 'development' ? 'http://localhost:5324' : 'https://api.voidlog.gg'));
+    const search = siteSearch(fetch, () => (process.env.NODE_ENV === 'development' ? 'http://localhost:5324' : 'https://api.voidlog.gg'), searchWith);
     ipcMain.handle('search-api:query', async (_event, query: unknown, only?: unknown) => {
         const reply = await search(query, only);
         // No search text in the log: only that it failed, and how.

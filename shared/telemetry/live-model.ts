@@ -18,6 +18,7 @@ export { seatName };
 
 export type Obj = Record<string, any>;
 export type Live = { userId: string; username?: string; clientId: string; snapshot: Obj; capturedAt: string; receivedAt: string; fps?: number; channel?: string; gear?: unknown };
+import type { NameRef } from '../wiki-names';
 export type BoardEvent = {
   id: string;
   type: string;
@@ -509,7 +510,17 @@ export type EventView = {
   key: string; type: string; kind: EventKind; tag: string; text: string; at: string; severity: 'info' | 'warn' | 'alert'; user: string;
   /** A possible ship service he can answer (own events only). */
   service?: { id: string; answer?: 'yes' | 'no' };
+  /** Names inside `text` that may have a page on the website. */
+  names?: NameRef[];
 };
+/** The names a Game.log line came with, and the ship of a telemetry line by its class. */
+function namesOf(e: BoardEvent): NameRef[] | undefined {
+  const own = e.data?.names;
+  const list: NameRef[] = e.type.startsWith('log_') && Array.isArray(own) ? (own as NameRef[]) : [];
+  const ship = e.vehicle;
+  if (ship?.name && ship.className) return [...list, { text: ship.name, kind: 'ship', id: ship.className }];
+  return list.length ? list : undefined;
+}
 export const eventView = (e: BoardEvent): EventView => ({
   key: `${e.userId}:${e.id}:${e.at}`,
   type: e.type,
@@ -519,6 +530,7 @@ export const eventView = (e: BoardEvent): EventView => ({
   at: e.at,
   severity: e.severity === 'alert' ? 'alert' : e.severity === 'warn' ? 'warn' : 'info',
   user: e.username ?? '',
+  ...(namesOf(e) ? { names: namesOf(e) } : {}),
   ...(e.type === 'ship_service_possible' && typeof e.data?.serviceId === 'string'
     ? { service: { id: e.data.serviceId, ...(e.data.answer === 'yes' || e.data.answer === 'no' ? { answer: e.data.answer } : {}) } }
     : {}),

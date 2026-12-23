@@ -5,13 +5,14 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
 import './theme.css';
+import LinkedText from '../components/feed/LinkedText.vue';
 import { agoText, clockTime, duration, eventView, foldEvents, IC, isNoiseEvent } from '../../shared/telemetry/live-model';
 import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import { provideTelemetry } from './useTelemetry';
 import { autoView, builtInLayout, PEOPLE_VIEWS, VIEW_IDS, VIEWS, type ViewId } from './layout/views';
 import { isPortrait, pageScale, type SizeClass } from './layout/grid';
 import { placeText } from './widgets/local-format';
-import { kitKnown } from './widgets/gear-format';
+import { kitShows } from './widgets/gear-format';
 import { footLayout } from './layout/on-foot';
 import CrewOpen from './parts/CrewOpen.vue';
 import WidgetGrid from './parts/WidgetGrid.vue';
@@ -59,16 +60,17 @@ const view = computed<ViewId>(() => (chosen.value === 'auto' ? auto.value : chos
 // another page leaves the full view
 watch(view, () => (t.opened.value = null));
 // The On foot page with a figure: your own once the log has named your gear, another player's when they share theirs.
-const footKit = computed(() => view.value === 'foot' && kitKnown(t.kit.value));
+const footKit = computed(() => view.value === 'foot' && kitShows(t.kit.value));
 // Your own also stands without telemetry: the log is enough for the gear, and with the game closed it shows what you wore last.
 const footFromLog = computed(() => footKit.value && own.value && (state.value === 'off' || state.value === 'game-off' || t.wornAt.value !== null));
 const layout = computed(() => {
   if (view.value !== 'foot') return (size: SizeClass) => builtInLayout(view.value, size, t.hasLocal.value);
-  const gear = kitKnown(t.kit.value);
+  const gear = kitShows(t.kit.value);
   // your own panels keep their places, whatever they can read just now; of another player only what they share stands
   const known = {
     gear,
-    figure: gear && !t.figureMissing.value,
+    // another player whose gear isn't known: the grey shape stands there, where the layout has a place for it
+    figure: gear ? !t.figureMissing.value : !own.value,
     lastship: own.value ? !!t.local.value?.lastShip : !!t.theirLastShip.value,
     location: own.value || !!t.personPlace.value,
     contract: own.value,
@@ -209,7 +211,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
     <footer v-if="state === 'live' && view !== 'log' && view !== 'org' && view !== 'party'" class="tick">
       <b class="latest">LATEST</b>
       <div class="run">
-        <span v-for="e in ticker" :key="e.key" :class="e.severity"><b>{{ e.tag }}</b>{{ e.text }}<template v-if="e.times > 1"> ×{{ e.times }}</template><time :title="clockTime(e.at)">{{ agoText(now, e.at) }}</time></span>
+        <span v-for="e in ticker" :key="e.key" :class="e.severity"><b>{{ e.tag }}</b><span><LinkedText :text="e.text" :names="e.names" /></span><template v-if="e.times > 1"> ×{{ e.times }}</template><time :title="clockTime(e.at)">{{ agoText(now, e.at) }}</time></span>
         <span v-if="!ticker.length" class="none">{{ own ? 'Events from your session run along here.' : 'Their events run along here.' }}</span>
       </div>
     </footer>

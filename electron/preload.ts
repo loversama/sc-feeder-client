@@ -138,7 +138,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   
   // New Sound Preferences API
   openMapAt: (placeId: string): Promise<any> => ipcRenderer.invoke('open-map-at', placeId),
-  eventPageLinks: (asks: { kind: string; id: string }[]): Promise<Record<string, string>> => ipcRenderer.invoke('event-page:links', asks),
+  eventPageLinks: (asks: { kind: string; id: string; proven?: boolean }[]): Promise<Record<string, string>> => ipcRenderer.invoke('event-page:links', asks),
   openEventPage: (page: string): Promise<boolean> => ipcRenderer.invoke('event-page:open', page),
   stopSharing: (): Promise<any> => ipcRenderer.invoke('stop-sharing'),
   getSharing: (): Promise<any> => ipcRenderer.invoke('get-sharing'),
@@ -163,7 +163,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   
   // Window Actions
   openSettingsWindow: (): Promise<void> => ipcRenderer.invoke('open-settings-window'),
-  openWebContentWindow: (section: 'profile' | 'leaderboard' | 'stats' | 'wiki' | 'map' | '/'): Promise<{
+  openWebContentWindow: (section: 'profile' | 'leaderboard' | 'stats' | 'wiki' | 'my-orgs' | 'map' | '/'): Promise<{
     success: boolean;
     architecture?: 'webcontentsview' | 'browserwindow';
     error?: string;
@@ -296,7 +296,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   // --- Enhanced WebContentsView API ---
 
   // Open enhanced WebContentsView window (new architecture)
-  openEnhancedWebContentWindow: (section?: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'missions' | 'profile-settings'): Promise<{
+  openEnhancedWebContentWindow: (section?: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'events' | 'stats' | 'wiki' | 'my-orgs' | 'missions' | 'profile-settings'): Promise<{
     success: boolean;
     architecture?: string;
     section?: string;
@@ -329,7 +329,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
     ipcRenderer.invoke('get-settings-window-status'),
   getWebContentWindowStatus: (): Promise<{
     isOpen: boolean;
-    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'stats' | 'wiki' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'stats' | 'wiki' | 'my-orgs' | '/' | null;
     architecture: 'webcontentsview' | 'browserwindow' | 'unknown';
     error?: string;
   }> => ipcRenderer.invoke('get-web-content-window-status'),
@@ -418,7 +418,7 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   },
   onWebContentWindowStatus: (callback: (event: IpcRendererEvent, status: {
     isOpen: boolean;
-    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'stats' | 'wiki' | '/' | null;
+    activeSection: 'telemetry' | 'profile' | 'leaderboard' | 'map' | 'stats' | 'wiki' | 'my-orgs' | '/' | null;
     architecture?: 'webcontentsview' | 'browserwindow' | 'unknown';
   }) => void): (() => void) => {
     ipcRenderer.on('web-content-window-status', callback);

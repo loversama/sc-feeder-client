@@ -8,6 +8,8 @@ import { Setting, Tickets, User, MapLocation, Reading, Connection, Monitor, Filt
 import TelemetryName from './TelemetryName.vue';
 import { useEntityResolver, type ResolvedEntity } from '../composables/useEntityResolver';
 import { useNavigationState } from '../composables/useNavigationState';
+import OrgIcon from './OrgIcon.vue';
+import { LEADERBOARD_IN_MENUS } from '../../shared/main-view';
 import { navigationEventBus } from '../utils/navigation-event-bus';
 
 // Using the interface from the main process instead
@@ -18,6 +20,10 @@ import { feedItems } from '../../shared/feed-view';
 import { placeLabel } from '../../shared/place-label';
 import FeedRow from './feed/FeedRow.vue';
 import LinkedText from './feed/LinkedText.vue';
+import { newestFirst, olderPage, timeOf, trimLive } from '../../shared/feed-window';
+import WikiName from './feed/WikiName.vue';
+import { wikiPage } from '../composables/useWikiLinks';
+import { playerAsk } from '../../shared/wiki-names';
 
 // --- State Refs ---
 const MAX_EVENTS_DISPLAY = 100; // Local constant for display limit
@@ -105,6 +111,7 @@ const {
   isMapActive,
   isEventsActive,
   isWikiActive,
+  isOrgActive,
   navigateToSection,
   initializeListeners: initNavigationListeners,
   currentSection
@@ -277,6 +284,8 @@ const openEvents = async () => {
   });
 };
 
+const openOrg = () => navigateToSection('my-orgs', 'killfeed');
+
 const openWiki = async () => {
   console.log('[KillFeed] Wiki button clicked', {
     currentSection: currentSection.value,
@@ -330,8 +339,22 @@ const openExternalSection = async (section: string, customTitle?: string, custom
 
 // --- Computed Properties ---
 
+// While the window cannot be seen (hidden, minimised, covered by the game) the events are still collected, but the
+// rows are not rebuilt: that happens once, when it is looked at again.
+const onScreen = ref(document.visibilityState !== 'hidden');
+let lastEvents: KillEvent[] = [];
+const isAtTop = () => (killFeedListRef.value?.scrollTop ?? 0) < 100;
+const seen = () => {
+  const top = isAtTop();
+  onScreen.value = document.visibilityState !== 'hidden';
+  if (onScreen.value && top) nextTick(() => { if (killFeedListRef.value) killFeedListRef.value.scrollTop = 0; });
+};
+document.addEventListener('visibilitychange', seen);
+onUnmounted(() => document.removeEventListener('visibilitychange', seen));
+
 // Show all events in the kill feed
 const currentEvents = computed(() => {
+  if (!onScreen.value) return lastEvents;
   let events: KillEvent[];
   
   // Determine which event source to use
@@ -359,16 +382,12 @@ const currentEvents = computed(() => {
     });
   }
   
-  return events;
+  return (lastEvents = events);
 });
 
 // For backward compatibility, keep the same computed name but now it just returns currentEvents
 // since searching is handled separately via the EventStore
-const sortedFilteredEvents = computed(() => {
-  return [...currentEvents.value].sort((a, b) => {
-    return new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime();
-  });
-});
+const sortedFilteredEvents = computed(() => newestFirst(currentEvents.value));
 
 // What is on screen: activity rows, runs of small events folded together, kills and deaths
 const myHandle = ref<string>('');
@@ -677,6 +696,20 @@ const placeRefs = (raw: string | undefined) => {
   return p?.id ? [{ text: p.text.replace(/^Near /, '').split(',')[0], id: p.id }] : [];
 };
 const isNamed = (name: string | undefined): boolean => !!name && !/^unknown/i.test(name);
+
+// The website page of a name on a kill card; nothing = plain text.
+const orgPage = (event: KillEvent) => {
+  const sid = (event as KillEvent & { victimOrgSid?: string }).victimOrgSid;
+  return sid && sid !== '-' ? wikiPage({ kind: 'org', id: sid }) : undefined;
+};
+const shipPage = (id: string | undefined) => (id && isNamed(id) ? wikiPage({ kind: 'ship', id }) : undefined);
+const itemPage = (id: string | undefined) => (id && isNamed(id) ? wikiPage({ kind: 'item', id }) : undefined);
+const personPage = (event: KillEvent, id: string) => {
+  if (isEntityNpc(id)) return wikiPage({ kind: 'npc', id: getEntityDisplayName(id) });
+  return wikiPage(playerAsk(event, id, false));
+};
+/** A victim with an underscore that is not an NPC shows the ship's name (see the template). */
+const victimPage = (event: KillEvent, id: string) => (!isEntityNpc(id) && id.includes('_') ? shipPage(event.vehicleType && event.vehicleType !== 'Player' ? event.vehicleType : id) : personPage(event, id));
 
 // Function to play sound effect for new kill events
 const playKillSound = async (killEvent: KillEvent) => {
@@ -1497,7 +1530,8 @@ const loadMoreEvents = async () => {
       // Calculate true offset in the overall event stream (window offset + current UI events)
       const trueOffset = currentWindowOffset.value + allEvents.value.length;
       console.log(`[KillFeed] Loading more regular events (UI: ${allEvents.value.length}, window offset: ${currentWindowOffset.value}, true offset: ${trueOffset})`);
-      const results = await window.logMonitorApi.loadMoreEvents(25, trueOffset);
+      const page = olderPage(currentWindowOffset.value, allEvents.value.length);
+      const results = await window.logMonitorApi.loadMoreEvents(page.limit, page.offset);
       
       console.log(`[KillFeed] Received ${results.events.length} events from API (hasMore: ${results.hasMore})`);
       
@@ -1902,14 +1936,18 @@ onMounted(async () => { // Make onMounted async
           setTimeout(() => recentlyUpdatedIds.value.delete(eventId), 1000);
         } else {
           // A re-read Game.log repeats old events: one further back than the rows on screen is not news.
-          const oldestShown = Math.min(...allEvents.value.map((ev) => Date.parse(ev.timestamp)));
-          if (data.isNew === false && allEvents.value.length > 0 && Date.parse(killEvent.timestamp) < oldestShown) return;
+          const at = timeOf(killEvent);
+          if (data.isNew === false && allEvents.value.length > 0 && allEvents.value.every((ev) => at < timeOf(ev))) return;
 
           // Eager resolve entities for the new event BEFORE adding to display
           await eagerResolveEventEntities([killEvent]);
           
           // (the same event may have arrived again while its names were being resolved)
-          allEvents.value = [killEvent, ...allEvents.value.filter((ev) => ev.id !== killEvent!.id)];
+          const list = [killEvent, ...allEvents.value.filter((ev) => ev.id !== killEvent!.id)];
+          const kept = trimLive(list, { atTop: isAtTop(), windowOffset: currentWindowOffset.value, searching: isUsingSearch.value, filtered: eventFilter.value !== 'all' || selectedCategories.value.length > 0 });
+          allEvents.value = kept;
+          // what was cut is saved on this PC and loads again on scrolling down
+          if (kept.length < list.length) hasMoreEvents.value = true;
           wasNewEvent = true;
 
           // Sound only for what just happened, not for history
@@ -2137,7 +2175,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
         <span :class="monitoringBadge.class">{{ monitoringBadge.text }}</span>
         <span v-if="modeBadge.text !== '?'" :class="modeBadge.class">{{ modeBadge.text }}</span>
       </div>
-      <!-- Right-aligned Icon Buttons (Order: Wiki, Map, Leaderboard, Profile, Settings) -->
+      <!-- Right-aligned Icon Buttons (Order: Wiki, Map, Org, Profile, Settings; Leaderboard stands before Org when it is in the menus) -->
       <div class="status-icons-container" :key="navButtonsKey">
         <div
           @click="openWiki"
@@ -2166,6 +2204,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
           <el-icon><MapLocation /></el-icon>
         </div>
         <div
+          v-if="LEADERBOARD_IN_MENUS"
           @click="openLeaderboard"
           @keydown.enter.prevent="openLeaderboard"
           @keydown.space.prevent="openLeaderboard"
@@ -2177,6 +2216,19 @@ const getServerSourceTooltip = (event: KillEvent): string => {
           title="Leaderboard"
         >
           <el-icon><Tickets /></el-icon>
+        </div>
+        <div
+          @click="openOrg"
+          @keydown.enter.prevent="openOrg"
+          @keydown.space.prevent="openOrg"
+          role="button"
+          tabindex="0"
+          aria-label="Org"
+          class="status-icon-button"
+          :class="{ active: isOrgActive }"
+          title="Org"
+        >
+          <el-icon><OrgIcon /></el-icon>
         </div>
         <div
           @click="openProfile"
@@ -2303,7 +2355,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               <div class="victims">
                 <template v-for="(victim, index) in event.victims" :key="victim">
                   <span class="victim">
-                    <TelemetryName :id="victim">{{ getEntityDisplayName(victim) }}</TelemetryName>
+                    <TelemetryName :id="victim" :page="personPage(event, victim)">{{ getEntityDisplayName(victim) }}</TelemetryName>
                   </span>
                   <span v-if="isEntityNpc(victim)" class="npc-pip">NPC</span>
                   <span v-if="index < event.victims.length - 1" class="operator"> + </span>
@@ -2320,7 +2372,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               <div v-if="event.killers.some(isNamed)" class="attackers player-info">
                 <span v-for="(attacker, index) in event.killers" :key="attacker" class="player-entry">
                   <span class="player-name">
-                    <TelemetryName :id="attacker">{{ getEntityDisplayName(attacker) }}</TelemetryName>
+                    <TelemetryName :id="attacker" :page="personPage(event, attacker)">{{ getEntityDisplayName(attacker) }}</TelemetryName>
                   </span>
                   <span v-if="isEntityNpc(attacker)" class="npc-pip">NPC</span>
                   <span v-if="index < event.killers.length - 1" class="operator"> + </span>
@@ -2332,7 +2384,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   <span class="player-entry">
                     <!-- Display entity name directly for NPCs, use vehicle logic for ships -->
                     <span class="player-name">
-                      <TelemetryName :id="victim">{{ isEntityNpc(victim) ? getEntityDisplayName(victim) : (victim.includes('_') ? getEntityDisplayName(event.vehicleType || victim) : getEntityDisplayName(victim)) }}</TelemetryName>
+                      <TelemetryName :id="victim" :page="victimPage(event, victim)">{{ isEntityNpc(victim) ? getEntityDisplayName(victim) : (victim.includes('_') ? getEntityDisplayName(event.vehicleType || victim) : getEntityDisplayName(victim)) }}</TelemetryName>
                     </span>
                     <span v-if="isEntityNpc(victim)" class="npc-pip">NPC</span>
                   </span>
@@ -2342,17 +2394,17 @@ const getServerSourceTooltip = (event: KillEvent): string => {
             </template>
             <!-- Show vehicle info only if victim is NOT a ship ID and vehicleType exists and is NOT an NPC -->
             <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !event.victims[0]?.includes('_') && !isEntityNpc(event.vehicleType) && isNamed(event.vehicleType)">
-              ({{ getEntityDisplayName(event.vehicleType) }})
+              (<WikiName :page="shipPage(event.vehicleType)">{{ getEntityDisplayName(event.vehicleType) }}</WikiName>)
             </div>
           </div>
           <!-- Optional: Display Weapon/Damage -->
            <div class="event-details" v-if="event.weapon && event.weapon !== 'unknown' && event.weapon !== 'Collision'">
-             <span class="detail-label">Method:</span> {{ getEntityDisplayName(event.weapon) }}
+             <span class="detail-label">Method:</span> <WikiName :page="itemPage(event.weapon)">{{ getEntityDisplayName(event.weapon) }}</WikiName>
              <span v-if="event.damageType && event.damageType !== event.weapon">({{ getEntityDisplayName(event.damageType) }})</span>
            </div>
            <!-- Optional: Display RSI Info -->
            <div class="event-details rsi-details" v-if="event.victimOrg || event.victimRsiRecord">
-              <span v-if="event.victimOrg && event.victimOrg !== '-'">[ {{ event.victimOrg }} ]</span>
+              <span v-if="event.victimOrg && event.victimOrg !== '-'">[ <WikiName :page="orgPage(event)">{{ event.victimOrg }}</WikiName> ]</span>
               <span v-if="event.victimRsiRecord && event.victimRsiRecord !== '-'">{{ event.victimRsiRecord }}</span>
            </div>
          </div>

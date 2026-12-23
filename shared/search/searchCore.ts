@@ -49,6 +49,8 @@ export interface SearchQuery {
   limit?: number;
   per?: number;
   page?: number;
+  /** item | material, comma separated: the kinds the caller has pages for (utils/search/searchKinds.ts) */
+  with?: string;
 }
 
 export const MIN_CHARS = 2;
@@ -65,9 +67,9 @@ export const isSearchable = (q: string): boolean => cleanQuery(q).length >= MIN_
 /** Only the parameters that are set, so no "undefined" reaches the server. */
 export function queryParams(query: SearchQuery): Record<string, string | number> {
   const out: Record<string, string | number> = { q: cleanQuery(query.q) };
-  for (const key of ['group', 'kind', 'limit', 'per', 'page'] as const) {
+  for (const key of ['group', 'kind', 'limit', 'per', 'page', 'with'] as const) {
     const value = query[key];
-    if (value !== undefined) out[key] = value;
+    if (value !== undefined && value !== '') out[key] = value;
   }
   return out;
 }
@@ -140,13 +142,13 @@ export const KIND_ICON: Record<SearchKind, string> = {
   material: 'lucide:gem', armour: 'lucide:shield', npc: 'lucide:bot', item: 'lucide:package', blueprint: 'lucide:scroll-text',
   mission: 'lucide:clipboard-list', player: 'lucide:user', org: 'lucide:users', event: 'lucide:activity',
 };
-/** For lines about a kind that has no results, so no label came with the answer. */
 /** One of them, for the tag over the best match. */
 export const KIND_ONE: Record<SearchKind, string> = {
   ship: 'Ship', location: 'Location', weapon: 'Personal weapon', 'ship-weapon': 'Ship weapon', material: 'Material', armour: 'Armour',
   npc: 'NPC', item: 'Item', blueprint: 'Blueprint', mission: 'Mission', player: 'Player', org: 'Org', event: 'Event',
 };
 
+/** For lines about a kind that has no results, so no label came with the answer. */
 export const KIND_PLURAL: Record<SearchKind, string> = {
   ship: 'Ships', location: 'Locations', weapon: 'Personal weapons', 'ship-weapon': 'Ship weapons', material: 'Materials',
   armour: 'Armour', npc: 'NPCs', item: 'Items', blueprint: 'Blueprints', mission: 'Missions', player: 'Players',

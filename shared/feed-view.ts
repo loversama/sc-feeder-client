@@ -7,6 +7,7 @@ import { isCombatEvent, plainPlace, quietDeathLine } from './feed-events';
 import { placeLabel, shopLabel } from './place-label';
 import { tidyItemCode } from './item-names';
 import { shownPlace } from './game-names';
+import { missionId, type NameRef } from './wiki-names';
 
 export type FeedKind =
   | 'purchase' | 'place' | 'zone' | 'jurisdiction' | 'quantum' | 'contract' | 'objective' | 'party' | 'voice'
@@ -15,11 +16,13 @@ export type FeedKind =
 export type RowTone = 'neutral' | 'good' | 'bad';
 /** `places`: names inside title / detail that are places, with their map id, so the feed can link them. `by`: whose event it is, when not the user's own (already in `detail`). */
 export type PlaceRef = { text: string; id: string };
-export type FeedRow = { kind: FeedKind; title: string; detail: string; amount?: string; tone: RowTone; places?: PlaceRef[]; by?: string };
+export type FeedRow = { kind: FeedKind; title: string; detail: string; amount?: string; tone: RowTone; places?: PlaceRef[]; by?: string; names?: NameRef[] };
 
 const str = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : undefined);
 const named = (v: unknown) => { const s = str(v); return s && !/^\d+$/.test(s) ? placeLabel(s)?.text ?? shownPlace(s) : undefined; };
+/** A real player's handle, from the game's own party, transfer and channel lines. */
+const player = (name: unknown): NameRef[] => { const n = str(name); return n ? [{ text: n, kind: 'player', id: n }] : []; };
 const join = (...parts: Array<string | undefined>) => parts.filter(Boolean).join(' · ');
 
 /** The game logs "UEC"; players know it as aUEC. */
@@ -44,7 +47,8 @@ export function feedRow(e: KillEvent, me?: string | null): FeedRow | null {
   const mine = e.metadata?.source?.local || !owner || !me || owner.toLowerCase() === me.toLowerCase();
   if (mine) return row;
   const by = e.metadata?.sharedVia ? `${owner} (${e.metadata.sharedVia})` : owner;
-  return { ...row, by, detail: join(by, row.detail) };
+  // a VOIDLOG user's own handle: who shared it
+  return { ...row, by, detail: join(by, row.detail), names: [...(row.names ?? []), { text: owner, kind: 'player', id: owner }] };
 }
 
 /** Links the given texts where they name a place we know. */
@@ -75,11 +79,13 @@ function describe(e: KillEvent): FeedRow {
         return withPlaces(row('purchase', title, join(shop.text, x.confirmed === false ? 'not confirmed by the game' : undefined), { amount: price !== undefined ? `${sold ? '+' : ''}${formatMoney(price, str(x.currency))}` : undefined, tone: sold ? 'good' : 'neutral' }), [shop.at]);
       }
       const title = `${x.action === 'rent' ? 'Rented' : 'Bought'} ${qty > 1 ? `${qty} × ` : ''}${name}`;
-      return withPlaces(row('purchase', title, join(shop.text, each), { amount: price !== undefined ? formatMoney(price, str(x.currency)) : undefined }), [shop.at]);
+      const item = str(x.item);
+      return withPlaces(row('purchase', title, join(shop.text, each), { amount: price !== undefined ? formatMoney(price, str(x.currency)) : undefined, ...(item ? { names: [{ text: name, kind: 'item', id: item }] } : {}) }), [shop.at]);
     }
     case 'funds_transfer': {
       const amount = num(x.amount);
-      return row('purchase', `Sent aUEC${str(x.to) ? ` to ${x.to}` : ''}`, 'Transfer', { amount: amount !== undefined ? formatMoney(amount, str(x.currency)) : undefined });
+      const to = str(x.to);
+      return row('purchase', `Sent aUEC${to ? ` to ${to}` : ''}`, 'Transfer', { amount: amount !== undefined ? formatMoney(amount, str(x.currency)) : undefined, ...(to ? { names: player(to) } : {}) });
     }
     case 'location_change': {
       const leave = x.action === 'leave';
@@ -110,21 +116,24 @@ function describe(e: KillEvent): FeedRow {
     case 'mission_accepted':
     case 'mission_complete':
     case 'mission_failed':
-    case 'mission_shared':
+    case 'mission_shared': {
+      const mission = missionId(e);
       return row('contract', e.missionName || 'Contract', join(MISSION_VERB[e.eventType], formatDuration(e.missionDuration)), {
+        ...(mission && e.missionName ? { names: [{ text: e.missionName, kind: 'mission', id: mission }] } : {}),
         tone: e.eventType === 'mission_complete' ? 'good' : e.eventType === 'mission_failed' ? 'bad' : 'neutral',
       });
+    }
     case 'objective_update':
       return row('objective', e.objectiveText || 'Objective', x.completed ? 'Objective complete' : x.withdrawn ? 'Objective withdrawn' : 'New objective', { tone: x.completed ? 'good' : 'neutral' });
-    case 'party_join': return row('party', e.partyMember || 'Party member', 'Joined the party');
-    case 'party_leave': return row('party', e.partyMember || 'Party member', 'Left the party');
-    case 'party_invite': return row('party', e.partyMember || 'Party invite', 'Invited you to a party');
+    case 'party_join': return row('party', e.partyMember || 'Party member', 'Joined the party', { names: player(e.partyMember) });
+    case 'party_leave': return row('party', e.partyMember || 'Party member', 'Left the party', { names: player(e.partyMember) });
+    case 'party_invite': return row('party', e.partyMember || 'Party invite', 'Invited you to a party', { names: player(e.partyMember) });
     case 'party_disband': return row('party', 'Party disbanded');
     case 'voip_channel': {
       const ship = str(x.shipName);
       const who = x.self ? 'You' : e.partyMember || 'Someone';
       const joined = x.action === 'joined';
-      return row('voice', ship ? `${ship} channel` : e.channelName || 'Voice channel', `${who} ${joined ? 'joined' : 'left'}`);
+      return row('voice', ship ? `${ship} channel` : e.channelName || 'Voice channel', `${who} ${joined ? 'joined' : 'left'}`, x.self ? {} : { names: player(e.partyMember) });
     }
     case 'hangar': {
       if (x.action === 'queued') return row('hangar', 'Hangar queue', 'Waiting for a hangar');
@@ -140,7 +149,11 @@ function describe(e: KillEvent): FeedRow {
       const n = num(x.items) ?? 0;
       return row('loadout', 'Gear changed', n ? `${n} ${n === 1 ? 'item' : 'items'} attached` : '');
     }
-    case 'reward_earned': return row('reward', str(x.reward) ?? 'Reward', x.kind === 'blueprint' ? 'Blueprint received' : 'Earned', { tone: 'good' });
+    case 'reward_earned': {
+      const name = str(x.reward);
+      const key = str(x.blueprintKey ?? (e as KillEvent & Record<string, any>).data?.blueprintKey);
+      return row('reward', name ?? 'Reward', x.kind === 'blueprint' ? 'Blueprint received' : 'Earned', { tone: 'good', ...(name && x.kind === 'blueprint' ? { names: [{ text: name, ...(key ? { kind: 'blueprint' as const, id: key } : { kind: 'blueprintName' as const, id: name }) }] } : {}) });
+    }
     case 'status_effect': return row('status', str(x.effect) ?? 'Status effect', 'You are affected', { tone: 'bad' });
     case 'respawn': return row('medical', 'Respawned', named(e.location) ?? '');
     case 'session_event': return row('session', e.eventDescription || 'Session');

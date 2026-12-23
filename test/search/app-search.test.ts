@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { createWikiIndex } from '../../electron/modules/wiki-index';
 import { safeSitePath, sectionOfUrl } from '../../shared/main-view';
 import { siteSearch } from '../../electron/modules/search-request';
 import { useSearch } from '../../src/main-window/useSearch';
@@ -208,4 +211,42 @@ test('a group shows 6 beside the large card and says when there is more', () => 
   assert.equal(hasMore(cols[0][1].group!, cols), false, 'all 7 are on screen');
   const eight = layout({ ...answer, kinds: [{ ...answer.kinds[0], total: 8 }] }, 1);
   assert.equal(hasMore(eight[0][1].group!, eight), true);
+});
+
+test("with=: the kinds the website's index names, known ones only, and the search never waits for them", async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'kinds-')), 'wiki-index.json');
+  let index: unknown = 'down', clock = 0, release: (() => void) | null = null;
+  const seen: string[] = [];
+  const fetch_ = (async (url: string) => {
+    if (!url.endsWith('/wiki-index')) return (seen.push(new URL(url).searchParams.get('with') ?? '-'), reply({ v: 1 }));
+    if (index === 'down') throw new Error('unreachable');
+    if (index === 'slow') await new Promise<void>((done) => { release = done; });
+    return reply({ armour: ['TEST_Helmet'], weapons: {}, ...(index === 'none' || index === 'slow' ? {} : { searchKinds: index }) });
+  }) as typeof fetch;
+  const wiki = createWikiIndex({ base: 'https://site.test', file, warn: () => {}, fetch: fetch_, now: () => clock });
+  const search = siteSearch(fetch_, () => 'https://api.test', () => wiki.searchWith());
+  const nextDay = () => { clock += 25 * 3_600_000; };
+  const settle = () => new Promise((done) => setTimeout(done, 20));
+  const ask = async (only?: unknown) => { await search('p4', only); await settle(); return seen.at(-1); };
+
+  assert.equal(await ask(), '-', 'site unreachable');
+  index = ['material', 'ship', '../x', 7, 'item'];
+  nextDay();
+  assert.equal(await ask(), '-', 'not loaded yet: the search does not wait');
+  assert.equal(await ask(), 'item,material', 'only known kinds');
+  assert.equal(await ask({ kind: 'armour', page: 2 }), 'item,material', 'one kind in pages sends the same');
+  index = 'down';
+  nextDay();
+  assert.equal(await ask(), 'item,material');
+  assert.equal(await ask(), 'item,material', 'a failed daily read keeps the last good list');
+  index = 'slow';
+  nextDay();
+  assert.equal(await ask(), 'item,material', 'a slow index holds nothing up');
+  release!();
+  await settle();
+  assert.equal(await ask(), '-', 'the site no longer names any');
+  index = 'nonsense';
+  nextDay();
+  await ask();
+  assert.equal(await ask(), '-', 'not a list');
 });

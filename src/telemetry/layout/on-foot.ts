@@ -2,6 +2,7 @@
  * The On foot page (DESIGN-0332 section 5), for your own and for another player's. Columns of panels, each with its
  * share of the lines. The lines of one that has nothing to show go to the last ship, else to a list or the figure;
  * the location never grows and the vitals only a little. A column with nothing in it gives its width to the others.
+ * Somebody who shares little has a page of their own: see `little`.
  * Before the log has named any gear there are two columns, so that no list is left to fill one by itself.
  */
 import { SIZES, type LayoutItem, type SizeClass } from './grid';
@@ -64,21 +65,64 @@ const narrow = (known: FootKnown): Plan => {
 const plan = (size: SizeClass, known: FootKnown): Plan =>
   size === 'large' ? three(5, 6, 5, known) : size === 'medium' ? three(4, 4, 4, known) : size === 'ultra' ? three(7, 10, 7, known) : size === 'narrow' ? narrow(known) : halves(known);
 
-/**
- * Of another player there can be next to nothing under the vitals: then their timeline stands there, and the
- * column they would share it with keeps the gear.
- */
 /** Who takes the lines of a missing panel, first the last ship, then the lists. */
 const TAKERS = ['lastship', 'timeline', 'gear', 'figure', 'foottrends'];
+/** The most lines the last ship can use; the figure or the gear takes what is over. */
+const SHIP_MOST = 4;
+
+/** At most one of these: the page of somebody who shares little. */
+const UNDER = ['lastship', 'environment', 'status', 'contract'] as const;
+const sparse = (known: FootKnown) => UNDER.filter((id) => known[id]).length <= 1;
+
+/**
+ * Somebody who shares little, with a figure (with gear not known it is the grey shape): no panel gets more lines than
+ * it can use, and what is over goes to the figure.
+ */
+function little(known: FootKnown, p: Plan): Plan {
+  const count = (panels: Panel[]) => panels.reduce((n, x) => n + x[1], 0);
+  const extra: Panel[] = UNDER.filter((id) => known[id]).map((id) => [id, id === 'lastship' ? 3 : 2]);
+  const location: Panel[] = known.location ? [['location', 2]] : [];
+  const trends = (lines: number): Panel[] => (known.trends ? [['foottrends', lines]] : []);
+  const [first, second, third] = p.columns.map((c) => c[0]);
+  if (p.under) {
+    const head: Panel[] = [['footvitals', 5], ...location, ...extra];
+    if (known.gear) {
+      // the trends go where there is more room to spare: under the gear, unless the ship or the place already stand there
+      const spare = !location.length && !extra.length;
+      const left: Panel[] = [...head, ['gear', 9], ...(spare ? trends(3) : [])];
+      const tr = spare ? [] : trends(3);
+      // an empty list does not grow with the column beside it
+      const timeline = Math.min(5, count(left) - 8 - count(tr));
+      return { columns: [[first, left], [second, [['figure', count(left) - timeline - count(tr)], ['timeline', timeline], ...tr]]] };
+    }
+    const T = Math.max(12, count(head) + count(trends(3)) + 3);
+    return { columns: [[first, [...head, ...trends(3), ['timeline', T - count(head) - count(trends(3))]]], [second, [['figure', T]]]] };
+  }
+  // with the place above it the last ship is two lines: one more and the page scrolls at 768 high
+  const head: Panel[] = [['footvitals', 4], ...location, ...extra.map(([id, lines]): Panel => [id, location.length ? 2 : lines])];
+  const T = Math.max(9, count(head) + (known.trends ? (known.gear ? 2 : 5) : 3));
+  let left: Panel[];
+  if (known.trends && known.gear) {
+    // what is over: the last ship up to its most, then the graphs
+    const ship = head.find((x) => x[0] === 'lastship');
+    if (ship) ship[1] += Math.min(SHIP_MOST - ship[1], T - count(head) - 2);
+    left = [...head, ...trends(T - count(head))];
+  } else left = [...head, ['timeline', T - count(head) - count(trends(2))], ...trends(2)];
+  if (!known.gear) return { columns: [[first, left], [second + (third ?? 0), [['figure', T]]]] };
+  const right: Panel[] = known.trends ? [['gear', T - 3], ['timeline', 3]] : [['gear', T]];
+  return { columns: [[first, left], [second, [['figure', T]]], [third, right]] };
+}
 
 /**
  * Of another player there can be next to nothing under the vitals: then their timeline stands there, and the
  * column they would share it with keeps the gear.
  */
 function filled(size: SizeClass, known: FootKnown, p: Plan): Plan {
-  const under = ['lastship', 'environment', 'status', 'contract'] as const;
-  // one column scrolls; in the others the timeline moves under the vitals, from wherever it stands
-  if (size === 'narrow' || under.some((id) => known[id])) return p;
+  // one column scrolls
+  if (size === 'narrow' || !sparse(known)) return p;
+  if (known.figure) return little(known, p);
+  if (UNDER.some((id) => known[id])) return p;
+  // without a figure: the timeline moves under the vitals, from wherever it stands
   const first = p.columns[0];
   const lines = p.columns[0][1].reduce((n, panel) => n + panel[1], 0);
   // what had already moved into this column stays in it
@@ -92,7 +136,9 @@ function filled(size: SizeClass, known: FootKnown, p: Plan): Plan {
   };
 }
 
-export function footLayout(size: SizeClass, known: FootKnown): LayoutItem[] {
+export function footLayout(size: SizeClass, facts: FootKnown): LayoutItem[] {
+  // without gear a figure (the grey shape) stands only on the page of somebody who shares little
+  const known = facts.gear || sparse(facts) ? facts : { ...facts, figure: false };
   const has = (id: string) => (id === 'footvitals' || id === 'timeline' ? true : id === 'foottrends' ? known.trends : known[id as keyof FootKnown]);
   const { columns, under } = filled(size, known, plan(size, known));
   const cols = SIZES[size].cols;
@@ -104,7 +150,12 @@ export function footLayout(size: SizeClass, known: FootKnown): LayoutItem[] {
       if (size === 'narrow') owed = 0;
       if (owed && kept.length) {
         const taker = TAKERS.map((id) => kept.find((p) => p[0] === id)).find((p) => p);
-        if (taker) taker[1] += owed;
+        if (taker?.[0] === 'lastship') {
+          const give = Math.min(owed, Math.max(0, SHIP_MOST - taker[1]));
+          taker[1] += give;
+          const next = ['figure', 'gear', 'timeline', 'foottrends'].map((id) => kept.find((p) => p[0] === id)).find((p) => p) ?? taker;
+          next[1] += owed - give;
+        } else if (taker) taker[1] += owed;
         else {
           const own = kept.find((p) => p[0] === 'footvitals');
           const more = own ? Math.min(owed, Math.max(0, 6 - own[1])) : 0;
