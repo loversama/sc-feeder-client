@@ -122,7 +122,7 @@ if (q.get('org')) localStorage.setItem('telemetry.orgShown', q.get('org')!);
 // ?scroll=600: the list opens that far down, for pictures of what stands below
 if (q.get('scroll')) for (const k of ['org', 'party']) sessionStorage.setItem(`telemetry.overview.scroll.${k}`, q.get('scroll')!);
 const ORGS = [{ tag: 'TESTORG', name: 'Test Organization' }, { tag: 'WINGS', name: 'Made-up Wings' }, { tag: 'HAULERS', name: 'Invented Haulers' }].slice(0, Number(q.get('orgs')) || 2);
-type Who = { seat?: string; name: string; ship?: string; key?: string; role?: string; hp?: number | null; o2?: number; hull?: number; faces?: number[]; state?: 'downed' | 'dead'; late?: number; orgs?: number[] };
+type Who = { seat?: string; name: string; ship?: string; key?: string; role?: string; hp?: number | null; o2?: number; hull?: number; faces?: number[]; state?: 'downed' | 'dead'; late?: number; orgs?: number[]; /** the card sheet */ cam?: boolean; gear?: LiveGear; left?: string; place?: string; said?: string; silent?: boolean };
 const CREW: Who[] = [
   { name: 'Test_Ava', seat: 'RSI_Constellation_GS_Pilot_SCItem_SeatDashboard', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'PILOT', hp: 100, o2: 98, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0, 1] },
   { name: 'Test_Bo', hp: null, o2: 61, state: 'downed', orgs: [0] },
@@ -143,8 +143,31 @@ if (q.get('mates')) {
   })));
 }
 const me: Who = { name: 'Me_Test', ...(q.get('aboard') ? { ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'ENGINEER', hp: 100, o2: 100, hull: 0.82, faces: [1, 0.7, 0.15, 0.55] } : { hp: 100, o2: 100 }), orgs: [0, 1, 2] };
+// &sheet=cards: one card for every state of the Org and Party tabs (needs &view=org&rich=1)
+function cardSheet(): Who[] {
+  const guns = PREVIEW_GEAR;
+  const hurt: LiveGear = { ...PREVIEW_GEAR, injuries: { armL: 2, legR: 1 } };
+  const vit = { hp: 100, o2: 98, orgs: [0] };
+  const ship = (key: string, cls: string, names: string[], cam: boolean): Who[] =>
+    names.map((name, i): Who => ({ ...vit, name, ship: cls, key, role: ['PILOT', 'COPILOT', 'TURRET', 'TURRET', 'ENGINEER', 'TURRET'][i], hp: i === 1 ? 46 : 100 - i, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], cam: cam && !i }));
+  return [
+    ...ship('s1', 'RSI_Constellation_Andromeda', ['Test_Ava'], true),
+    ...ship('s2', 'AEGS_Gladius', ['Test_Bo'], false),
+    ...ship('s3', 'DRAK_Cutlass_Black', ['Test_Cy', 'Test_Dee'], true),
+    ...ship('s4', 'ANVL_Carrack', ['Test_Eli', 'Test_Fen', 'Test_Gus', 'Test_Hal'], false),
+    ...ship('s5', 'CRUS_Starlifter_C2', ['Test_Ivy', 'Test_Jo', 'Test_Kit', 'Test_Lux', 'Test_Moe', 'Test_Nia'], true),
+    ...ship('s6', 'MISC_Prospector', ['Test_Pilot_With_A_Very_Long_Name_Indeed', 'Test_Copilot_Also_Very_Long'], false).map((w): Who => ({ ...w, place: 'Klescher Rehabilitation Facility' })),
+    { ...vit, name: 'Test_Cam_Guns_Ship', cam: true, gear: guns, left: 'Cutlass Black' },
+    { ...vit, name: 'Test_Cam_Only', cam: true, silent: true },
+    { ...vit, name: 'Test_Figure_Guns', gear: guns },
+    { ...vit, name: 'Test_No_Gear' },
+    { ...vit, name: 'Test_Injured', hp: 46, gear: hurt },
+    { ...vit, name: 'Test_No_Signal', gear: guns, late: 35_000 },
+    { ...vit, name: 'Test_Person_With_A_Very_Long_Name_Indeed', gear: guns, left: 'Constellation Andromeda', place: 'Klescher Rehabilitation Facility', said: 'Now under the law of a very long made-up jurisdiction' },
+  ];
+}
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-const everyone = [me, ...CREW];
+const everyone = q.get('sheet') === 'cards' ? cardSheet() : [me, ...CREW];
 const board = (i: number) => {
   const here = rosterMode === 'empty' ? [] : everyone.filter((w) => w.orgs!.some((o) => o % ORGS.length === i));
   return {
@@ -152,14 +175,14 @@ const board = (i: number) => {
       userId: w.name, username: w.name, clientId: '', // three guns, the pistol drawn; one gun without a model; armour only
       ...(w.name === 'Me_Test' ? { gear: { ...PREVIEW_GEAR, hand: 'sidearm', slots: { ...PREVIEW_GEAR.slots, primary2: 'behr_rifle_ballistic_01' } } } : {}),
       ...(w.name === 'Test_Bo' ? { gear: { ...PREVIEW_GEAR, slots: { ...PREVIEW_GEAR.slots, primary1: 'made_up_rifle_01', sidearm: undefined } } } : {}),
-      ...(w.name === 'Test_Fen' ? { gear: { slots: { ...PREVIEW_GEAR.slots, primary1: undefined, sidearm: undefined } } } : {}), ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
+      ...(w.name === 'Test_Fen' && !q.get('sheet') ? { gear: { slots: { ...PREVIEW_GEAR.slots, primary1: undefined, sidearm: undefined } } } : {}), ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.gear ? { gear: w.gear } : {}), ...(w.left ? { lastShip: { shipKey: 'gone', name: w.left, className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
       // ?little=1: one shares only the camera, and one ship has no shields
-      snapshot: q.get('little') && w.name === 'Test_Ivy' ? {} : {
+      snapshot: w.silent || (q.get('little') && w.name === 'Test_Ivy') ? {} : {
         actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78, thirst: { max: 100, current: 71 }, hunger: { max: 100, current: 64 } }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
         ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, ...(q.get('little') && w.name === 'Test_Eli' ? {} : { shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } }), master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, flight: { state: {}, instruments: { speed: 214, heading: 72, altitude: 5184 } } } } } : {}),
       },
     })),
-    timeline: here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name })),
+    timeline: [...here.filter((w) => w.said).map((w) => ({ id: `said-${w.name}`, type: 'note', at: ago(30_000), summary: w.said!, userId: w.name })), ...here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name }))],
   };
 };
 const partyBody = () => {
@@ -254,9 +277,9 @@ const wallFake = {
   get: async (path: string) => {
     if (wallMode === 'offline') return null;
     if (wallMode === 'signed-out') return { status: 401, body: null };
-    if (path.startsWith('/starmap/people') && q.get('rich')) return { status: 200, body: { generatedAt: new Date().toISOString(), people: everyone.map((w) => ({ id: w.name, name: w.name, via: [], position: { seenAt: new Date().toISOString(), place: { id: 'Daymar', name: 'Daymar' } } })) } };
+    if (path.startsWith('/starmap/people') && q.get('rich')) return { status: 200, body: { generatedAt: new Date().toISOString(), people: everyone.map((w) => ({ id: w.name, name: w.name, via: [], position: { seenAt: new Date().toISOString(), place: { id: w.place ?? 'Daymar', name: w.place ?? 'Daymar' } } })) } };
     if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: ORGS } };
-    if (path.startsWith('/telemetry/bodycam/') && q.get('rich') && !path.includes('party')) return { status: 200, body: { frames: ['Test_Ava', 'Test_Dee', 'Test_Ivy'].map((n) => ({ userId: n, username: n, ageMs: 3000, live: true })) } };
+    if (path.startsWith('/telemetry/bodycam/') && q.get('rich') && !path.includes('party')) return { status: 200, body: { frames: (q.get('sheet') ? everyone.filter((w) => w.cam).map((w) => w.name) : ['Test_Ava', 'Test_Dee', 'Test_Ivy']).map((n) => ({ userId: n, username: n, ageMs: 3000, live: true })) } };
     if (path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: WALL.filter((_, i) => i !== 3).map((p) => ({ userId: p.userId, username: p.username, ageMs: 3000, live: true })) } };
     return { status: 404, body: null };
   },
