@@ -189,7 +189,7 @@ async function main() {
 }
 
 // ---------------------------------------------------------------------------------------------- telemetry
-const SIZES = [[1280, 842], [1078, 645], [1078, 1225], [1366, 768], [1913, 714], [1915, 588], [2117, 1387]];
+const SIZES = [[1280, 842], [1078, 645], [1078, 1225], [1366, 768], [1905, 644], [1913, 714], [1915, 588], [2117, 1387]];
 const PEOPLE = ['Org', 'Party', 'Cams'];
 /** What scrolls, what is cut off the figure, which panels speak of the landing gear. */
 const LOOK = `(() => {
