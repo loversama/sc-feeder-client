@@ -15,6 +15,8 @@ export const BODYCAM_THUMB = { width: 640, height: 360 } as const;
 export const BODYCAM_MIN_INTERVAL_S = 5;
 export const BODYCAM_MAX_INTERVAL_S = 60;
 export const BODYCAM_DEFAULT_INTERVAL_S = 15;
+/** Windows: a kept capture ends when the server has been gone this long. */
+export const BODYCAM_OFFLINE_RELEASE_MS = 60_000;
 /** Server hard cap is 80 KB; we aim for < 40 KB and never send more than this. */
 export const BODYCAM_MAX_BYTES = 70 * 1024;
 export const BODYCAM_TARGET_BYTES = 40 * 1024;
@@ -163,6 +165,7 @@ export class BodycamSharer {
   #resynced = false;
   #paused = false;
   #stops = 0;
+  #offlineSince: number | null = null;
   status: BodycamStatus = { state: 'off', lastSentAt: null, framesSent: 0, lastBytes: null };
 
   constructor(deps: BodycamDeps) {
@@ -232,12 +235,18 @@ export class BodycamSharer {
         this.#d.releaseStill?.();
         this.#set({ state: 'game-not-running', detail: this.#d.gameDetail?.() });
       } else if (!this.#d.isOnline()) {
+        // gone for a while: nobody gets pictures, so nothing stays captured (a short drop keeps it, opening costs memory)
+        this.#offlineSince ??= now;
+        if (now - this.#offlineSince >= BODYCAM_OFFLINE_RELEASE_MS) this.#d.releaseStill?.();
         this.#set({ state: 'offline' }); // drop: no backlog
       } else if (this.#paused) {
+        this.#d.releaseStill?.();
         this.#set({ state: 'rejected', detail: 'paused: the server is not sharing your frames. Re-toggle sharing or reconnect' });
       } else if (now < this.#backoffUntil) {
+        this.#offlineSince = null;
         /* server asked us to slow down */
       } else {
+        this.#offlineSince = null;
         const sources = await this.#d.getWindowSources({ types: ['window'], thumbnailSize: { ...BODYCAM_THUMB }, fetchWindowIcons: false });
         const matcher = makeTitleMatcher(s.titlePattern);
         const candidates = matchingWindows(sources, matcher);

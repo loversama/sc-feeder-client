@@ -6,9 +6,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { HeldCapture, OPEN_RETRY_MS } from '../../electron/modules/held-capture';
+import { HeldCapture, OPEN_RETRY_MS, MAX_OPENS, CANNOT_CAPTURE, TOO_MANY_OPENS } from '../../electron/modules/held-capture';
+import { drawScript, MAX_FRAME_AGE_MS } from '../../electron/modules/capture-page';
 import { CaptureGate } from '../../electron/modules/capture-gate';
-import { BodycamSharer, type BodycamDeps, type CamImage, type CamSource } from '../../electron/modules/bodycam';
+import { BodycamSharer, BODYCAM_OFFLINE_RELEASE_MS, type BodycamDeps, type CamImage, type CamSource } from '../../electron/modules/bodycam';
 
 function held(fail: () => boolean = () => false) {
   const log: string[] = [];
@@ -46,7 +47,8 @@ test('released while opening: it does not stay open', async () => {
   h.release();
   await assert.rejects(opening, /no longer wanted/);
   assert.equal(h.sourceId, null);
-  assert.deepEqual(log, ['open window:1:0', 'close']);
+  // closed at once, and once more when the open came through after all
+  assert.deepEqual(log, ['open window:1:0', 'close', 'close']);
 });
 
 test('a failing open is retried rarely and then not at all, until the body cam is switched on again', async () => {
@@ -150,4 +152,62 @@ test('switched off while the picture was being taken: nothing is sent', async ()
   const made = sharer({ still: async () => (made.s.stop(), picture()) });
   await made.s.tick();
   assert.equal(made.seen.uploads, 0);
+});
+
+test('after the last retry there is a reason to show; off and on tries again', async () => {
+  const { h, pass } = held(() => true);
+  for (let i = 0; i <= OPEN_RETRY_MS.length; i++) {
+    assert.equal(h.blocked, null);
+    await h.ensure('a').catch(() => {});
+    pass(700_000);
+  }
+  assert.equal(h.blocked, CANNOT_CAPTURE);
+  h.reset();
+  assert.equal(h.blocked, null);
+});
+
+test('opens are limited per app run, also across off and on', async () => {
+  const { h, log } = held();
+  for (let i = 0; i < MAX_OPENS + 20; i++) {
+    await h.ensure(`window:${i}:0`).catch(() => {});
+    h.reset();
+  }
+  assert.equal(log.filter((l) => l.startsWith('open')).length, MAX_OPENS);
+  assert.equal(h.blocked, TOO_MANY_OPENS);
+});
+
+test('stopped while opening: closed at once and not counted as a failure', async () => {
+  let finish!: () => void;
+  let closed = 0;
+  const h = new HeldCapture({ open: () => new Promise<void>((_, no) => (finish = () => no(new Error('window gone')))), close: () => closed++ });
+  for (let i = 0; i < 10; i++) {
+    const opening = h.ensure('a');
+    h.release();
+    assert.equal(closed, i + 1);
+    finish();
+    await assert.rejects(opening);
+  }
+  assert.equal(h.blocked, null);
+});
+
+test('server gone: the stream is kept for a short drop and let go after a minute', async () => {
+  let now = 0;
+  const made = sharer({ isOnline: () => false, now: () => now });
+  await made.s.tick();
+  now = BODYCAM_OFFLINE_RELEASE_MS - 1;
+  await made.s.tick();
+  assert.equal(made.seen.released, 0);
+  now++;
+  await made.s.tick();
+  assert.equal(made.seen.released, 1);
+});
+
+test('a frame is sent only while it is fresh; an ended stream says so', () => {
+  const run = (bc: any, at: number) => new Function('window', 'performance', `return ${drawScript(60, { width: 640, height: 360 }, false)}`)({ __bc: bc }, { now: () => at });
+  const c = { width: 0, height: 0, toDataURL: () => 'data:image/jpeg;base64,AA==' };
+  const stream = { ended: false, v: null, frame: { displayWidth: 1920, displayHeight: 1080 }, at: 1000, c, ctx: { fillRect() {}, drawImage() {} } };
+  assert.equal(run(stream, 1000 + MAX_FRAME_AGE_MS), 'data:image/jpeg;base64,AA==');
+  assert.equal(run(stream, 1001 + MAX_FRAME_AGE_MS), 'stale');
+  assert.equal(run({ ...stream, frame: null }, 1000), 'stale');
+  assert.equal(run({ ...stream, ended: true }, 1000), 'ended');
 });
