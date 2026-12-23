@@ -4,14 +4,15 @@
  * slim row; a bump is one line. What there is more of opens below. No timers: a hidden feed costs nothing.
  */
 import { computed, ref, useId, watch } from 'vue';
-import { ShieldOff, Skull, Target, User, Bomb, ArrowRightToLine, ArrowDownToLine, ChevronDown } from 'lucide-vue-next';
+import { ShieldOff, Skull, Target, User, Bomb, ArrowRightToLine, ChevronDown, Lock } from 'lucide-vue-next';
+import CrashIcon from './CrashIcon.vue';
 import StoryName from './StoryName.vue';
 import StoryPlace from './StoryPlace.vue';
 import { noPicture, topViewUrl } from '../../../shared/overlay/overlay-format';
 import { hasMore, heading, insideWord, people, sentence, startsOpen, took, toneOf, type Story } from './story';
 
 /** `open`: what the player chose, kept by the list; `atTop`: only then may a later death open an entry by itself. */
-const props = withDefaults(defineProps<{ story: Story; time: string; open?: boolean; atTop?: boolean }>(), { open: undefined, atTop: true });
+const props = withDefaults(defineProps<{ story: Story; time: string; open?: boolean; atTop?: boolean; private?: boolean }>(), { open: undefined, atTop: true });
 const emit = defineEmits<{ open: []; toggle: [open: boolean] }>();
 
 const tone = computed(() => toneOf(props.story));
@@ -53,7 +54,7 @@ const pictureFailed = () => {
 const icon = computed(() => {
   switch (props.story.kind) {
     case 'destroyed': return tone.value === 'loss' ? ShieldOff : Target;
-    case 'crash': return ArrowDownToLine;
+    case 'crash': return CrashIcon;
     case 'own-blown': return Bomb;
     default: return Skull;
   }
@@ -85,7 +86,7 @@ const key = (e: KeyboardEvent) => {
       <span class="head-place" :title="story.place?.name"><StoryPlace v-if="story.place" :named="story.place" kind="place" /><template v-else>{{ heading(story) }}</template></span>
       <i class="hatch" aria-hidden="true"></i>
       <span v-if="story.mode === 'AC'" class="mode">Arena Commander</span>
-      <time>{{ time }}</time>
+      <time><Lock v-if="private" :size="11" class="lock" aria-label="Private, only visible to you" />{{ time }}</time>
     </div>
 
     <div class="body">
@@ -101,12 +102,13 @@ const key = (e: KeyboardEvent) => {
       <div class="text">
         <div class="first">
           <div class="sentence"><template v-for="(p, i) in words" :key="i"><b v-if="'you' in p" class="you">{{ p.you }}</b><StoryName v-else-if="'person' in p" :person="p.person" :possessive="p.possessive" /><StoryPlace v-else-if="'ship' in p" :named="p.ship" kind="ship" /><StoryPlace v-else-if="'thing' in p" :named="p.thing" kind="place" /><template v-else>{{ p.text }}</template></template></div>
-          <time v-if="!card">{{ time }}</time>
+          <time v-if="!card"><Lock v-if="private" :size="11" class="lock" aria-label="Private, only visible to you" />{{ time }}</time>
         </div>
-        <div v-if="story.cause || story.weapon || withIt || expandable || (!card && (story.place || story.mode))" class="second">
+        <div v-if="story.cause || story.weapon || story.inShip || withIt || expandable || (!card && (story.place || story.mode))" class="second">
           <div class="facts">
             <span v-if="story.cause">{{ story.cause }}</span>
             <span v-if="story.weapon">with <StoryPlace :named="story.weapon" kind="item" /></span>
+            <span v-if="story.inShip">in a <StoryPlace :named="story.inShip" kind="ship" /></span>
             <span v-if="!card && story.place"><StoryPlace :named="story.place" kind="place" /></span>
             <span v-if="withIt" class="took" :class="{ hidden: opened }"><template v-for="(p, i) in withIt" :key="i"><b v-if="'you' in p" class="you">{{ p.you }}</b><StoryName v-else-if="'person' in p" :person="p.person" /><template v-else-if="'text' in p">{{ p.text }}</template></template></span>
             <span v-if="!card && story.mode === 'AC'"><span class="mode">Arena Commander</span></span>
@@ -214,6 +216,7 @@ time { flex: none; margin-left: auto; font-size: 11px; font-weight: 500; line-he
 .ship { position: relative; flex: none; width: 86px; height: 62px; }
 .half { position: absolute; top: -5px; left: 4px; width: 72px; height: 72px; object-fit: contain; }
 .defs { position: absolute; }
+.lock { margin-right: 4px; vertical-align: -1px; }
 .fore { clip-path: polygon(-20% -40%, 60% -40%, 50% 32%, 57% 55%, 42% 140%, -20% 140%); transform: translate(-3px, 1px) rotate(-5deg); }
 .aft { clip-path: polygon(60% -40%, 130% -40%, 130% 140%, 42% 140%, 57% 55%, 50% 32%); transform: translate(4px, -1px) rotate(6deg); }
 

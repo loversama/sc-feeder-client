@@ -5,7 +5,6 @@ import SignedOutNotice from './SignedOutNotice.vue';
 import ConnectionBanner from './ConnectionBanner.vue'; // Import the connection status banner
 import type { IpcRendererEvent } from 'electron'; // Import IpcRendererEvent
 import { Setting, Tickets, User, MapLocation, Reading, Connection, Monitor, Filter, QuestionFilled } from '@element-plus/icons-vue'; // Import icons
-import TelemetryName from './TelemetryName.vue';
 import { useEntityResolver, type ResolvedEntity } from '../composables/useEntityResolver';
 import { useNavigationState } from '../composables/useNavigationState';
 import OrgIcon from './OrgIcon.vue';
@@ -15,16 +14,12 @@ import { navigationEventBus } from '../utils/navigation-event-bus';
 // Using the interface from the main process instead
 // Importing type only, no runtime dependency
 import type { KillEvent, EventCategory } from '../../shared/types'; // Import from the new shared types file
-import { deathLabel, isCombatEvent, plainPlace, soundKeyFor, withAllSounds } from '../../shared/feed-events';
+import { isCombatEvent, soundKeyFor, withAllSounds } from '../../shared/feed-events';
 import { feedItems } from '../../shared/feed-view';
-import { placeLabel } from '../../shared/place-label';
 import FeedRow from './feed/FeedRow.vue';
-import LinkedText from './feed/LinkedText.vue';
 import { newestFirst, olderPage, timeOf, trimLive } from '../../shared/feed-window';
-import { isShipClass } from '../../shared/ship-ids';
-import WikiName from './feed/WikiName.vue';
-import { wikiPage } from '../composables/useWikiLinks';
-import { playerAsk } from '../../shared/wiki-names';
+import StoryEntry from './feed/StoryEntry.vue';
+import { bumpStory, eventStory } from './feed/from-event';
 
 // --- State Refs ---
 const MAX_EVENTS_DISPLAY = 100; // Local constant for display limit
@@ -679,38 +674,13 @@ const loadKillEvents = async () => {
 };
 
 // --- Kills and deaths: card colour by cause (activity rows are drawn by FeedRow) ---
-const getEventClass = (event: KillEvent): string => {
-  switch (event.deathType) {
-    case 'Combat': return 'combat-event';
-    case 'Soft': return 'soft-death-event';
-    case 'Hard': return 'hard-death-event';
-    case 'Collision': return 'collision-event';
-    case 'Crash': return 'crash-event';
-    case 'BleedOut': return 'bleedout-event';
-    case 'Suffocation': return 'suffocation-event';
-    default: return 'unknown-event';
-  }
+// What a story needs from this window; `openChoices`: what the player opened or closed, kept while the app runs.
+const storyOptions = {
+  get me() { return myHandle.value; },
+  name: (id: string) => getEntityDisplayName(id),
+  isNpc: (id: string) => isEntityNpc(id),
 };
-
-const placeRefs = (raw: string | undefined) => {
-  const p = placeLabel(raw);
-  return p?.id ? [{ text: p.text.replace(/^Near /, '').split(',')[0], id: p.id }] : [];
-};
-const isNamed = (name: string | undefined): boolean => !!name && !/^unknown/i.test(name);
-
-// The website page of a name on a kill card; nothing = plain text.
-const orgPage = (event: KillEvent) => {
-  const sid = (event as KillEvent & { victimOrgSid?: string }).victimOrgSid;
-  return sid && sid !== '-' ? wikiPage({ kind: 'org', id: sid }) : undefined;
-};
-const shipPage = (id: string | undefined) => (id && isNamed(id) ? wikiPage({ kind: 'ship', id }) : undefined);
-const itemPage = (id: string | undefined) => (id && isNamed(id) ? wikiPage({ kind: 'item', id }) : undefined);
-const personPage = (event: KillEvent, id: string) => {
-  if (isEntityNpc(id)) return wikiPage({ kind: 'npc', id: getEntityDisplayName(id) });
-  return wikiPage(playerAsk(event, id, false));
-};
-/** A victim with an underscore that is not an NPC shows the ship's name (see the template). */
-const victimPage = (event: KillEvent, id: string) => (!isEntityNpc(id) && isShipClass(id) ? shipPage(event.vehicleType && event.vehicleType !== 'Player' ? event.vehicleType : id) : personPage(event, id));
+const openChoices = new Map<string, boolean>();
 
 // Function to play sound effect for new kill events
 const playKillSound = async (killEvent: KillEvent) => {
@@ -2016,26 +1986,6 @@ onUnmounted(() => {
   cleanupFunctions.forEach(cleanup => cleanup());
 });
 
-// Generate dynamic tooltip for server source indicator
-const getServerSourceTooltip = (event: KillEvent): string => {
-  const hasServer = event.metadata?.source?.server;
-  const hasLocal = event.metadata?.source?.local;
-  const hasExternal = event.metadata?.source?.external;
-  const isPlayerInvolved = event.isPlayerInvolved && isAuthenticated.value;
-  
-  // Priority order for tooltip messages
-  if (hasServer && hasLocal) {
-    return "Server confirmed this local event";
-  } else if (hasServer && !hasLocal) {
-    return "Event from another client";
-  } else if (hasExternal) {
-    return "External event";
-  } else if (isPlayerInvolved) {
-    return "Player-involved event";
-  } else {
-    return "Event source";
-  }
-};
 </script>
 
 <template>
@@ -2296,121 +2246,24 @@ const getServerSourceTooltip = (event: KillEvent): string => {
             <FeedRow v-for="i in item.items" :key="i.event.id" nested v-bind="i.row" :time="formatTime(i.event.timestamp)" />
           </template>
         </div>
+        <!-- A crash the ship survived -->
+        <StoryEntry v-else-if="item.event.eventType === 'ship_bump'" :story="bumpStory(item.event, storyOptions)" :time="formatTime(item.event.timestamp)" @open="openEventDetails(item.event)" />
         <!-- One activity row -->
         <div v-else-if="item.row" class="activity-item" :class="{ updated: recentlyUpdatedIds.has(item.event.id) }">
           <FeedRow v-bind="item.row" :time="formatTime(item.event.timestamp)" />
         </div>
         <!-- A kill, death or ship loss -->
-        <template v-else v-for="event in [item.event]" :key="event.id">
-        <div
-          class="kill-event-item clickable"
-          :class="[
-          getEventClass(event),
-          // Highlight player events when viewing global feed (if authenticated)
-          { 'player-involved': event.isPlayerInvolved && isAuthenticated },
-            { 'updated': recentlyUpdatedIds.has(event.id) } // Add class if ID is recently updated
-          ]"
-          @click="openEventDetails(event)"
-        >
-          <!-- Server Source Indicator (positioned at mid-height of event item) -->
-          <div v-if="(event.metadata?.source?.server || event.metadata?.source?.external) || (event.isPlayerInvolved && isAuthenticated)"
-               class="server-source-pip-container">
-            <span class="server-source-pip"
-                  :title="getServerSourceTooltip(event)">
-              <svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor">
-                <path d="M12 2C6.477 2 2 6.477 2 12s4.477 10 10 10 10-4.477 10-10S17.523 2 12 2zM6.838 12.434c.068 1.217.347 2.358.784 3.364l.952-.952c-.225-.627-.359-1.329-.41-2.102h-1.326zm1.326-1.668c.051-.773.185-1.475.41-2.102l-.952-.952c-.437 1.006-.716 2.147-.784 3.364h1.326zm1.979-4.515l.952.952c.627-.225 1.329-.359 2.102-.41V5.467c-1.217.068-2.358.347-3.364.784zm3.857.41c.773.051 1.475.185 2.102.41l.952-.952c-1.006-.437-2.147-.716-3.364-.784v1.326zm4.515 1.979l-.952.952c.225.627.359 1.329.41 2.102h1.326c-.068-1.217-.347-2.358-.784-3.364zm-.41 3.857c-.051.773-.185 1.475-.41 2.102l.952.952c.437-1.006.716-2.147.784-3.364h-1.326zm-1.979 4.515l-.952-.952c-.627.225-1.329.359-2.102.41v1.326c1.217-.068 2.358-.347 3.364-.784zm-3.857-.41c-.773-.051-1.475-.185-2.102-.41l-.952.952c1.006.437 2.147.716 3.364.784v-1.326zM12 8c-2.206 0-4 1.794-4 4s1.794 4 4 4 4-1.794 4-4-1.794-4-4-4z"/>
-              </svg>
-            </span>
-          </div>
-
-          <!-- Privacy indicator for private events -->
-          <span v-if="event.visibility === 'private'" class="privacy-indicator" title="Private — only visible to you">🔒</span>
-
-          <div class="event-header">
-          <!-- <span class="event-icon">{{ getEventIcon(event) }}</span> -->
-          <span class="event-icon-blank"></span>
-          <span class="event-death-type">
-              {{ deathLabel(event.deathType) }}
-              <!-- Display secondary death type if merged -->
-              <span v-if="event.data?.secondaryDeathType" class="secondary-death-type">
-                + {{ event.data?.secondaryDeathType }}
-              </span>
-          </span>
-          <!-- Game Mode Pill -->
-          <span v-if="event.gameMode && event.gameMode !== 'Unknown'"
-                class="event-mode-pill"
-                :class="{
-                  'mode-pu': event.gameMode === 'PU',
-                  'mode-ac': event.gameMode === 'AC'
-                }">{{ event.gameMode }}</span>
-          <span class="event-location" v-if="placeLabel(event.location) || plainPlace(event.location)"><LinkedText v-if="placeLabel(event.location)" :text="placeLabel(event.location)!.text" :places="placeRefs(event.location)" /><template v-else>{{ plainPlace(getEntityDisplayName(event.location)) }}</template></span>
-          <div class="event-time-container">
-            <span class="event-time">{{ formatTime(event.timestamp) }}</span>
-          </div>
-        </div>
-
-        <div class="event-content">
-          <div class="player-names">
-            <!-- Special layout for environmental deaths or crashes -->
-            <template v-if="event.killers[0] === 'Environment' || event.deathType === 'Crash'">
-              <div class="victims">
-                <template v-for="(victim, index) in event.victims" :key="victim">
-                  <span class="victim">
-                    <TelemetryName :id="victim" :page="personPage(event, victim)">{{ getEntityDisplayName(victim) }}</TelemetryName>
-                  </span>
-                  <span v-if="isEntityNpc(victim)" class="npc-pip">NPC</span>
-                  <span v-if="index < event.victims.length - 1" class="operator"> + </span>
-                </template>
-              </div>
-              <span class="separator">&rarr;</span>
-              <!-- Show death type for environment/crash -->
-              <div class="env-cause">
-                <span>{{ event.deathType }}</span>
-              </div>
-            </template>
-            <!-- Standard layout for events with distinct attackers -->
-            <template v-else>
-              <div v-if="event.killers.some(isNamed)" class="attackers player-info">
-                <span v-for="(attacker, index) in event.killers" :key="attacker" class="player-entry">
-                  <span class="player-name">
-                    <TelemetryName :id="attacker" :page="personPage(event, attacker)">{{ getEntityDisplayName(attacker) }}</TelemetryName>
-                  </span>
-                  <span v-if="isEntityNpc(attacker)" class="npc-pip">NPC</span>
-                  <span v-if="index < event.killers.length - 1" class="operator"> + </span>
-                </span>
-              </div>
-              <span v-if="event.killers.some(isNamed) && event.victims.some(isNamed)" class="separator">&rarr;</span>
-              <div v-if="event.victims.some(isNamed)" class="victims player-info">
-                <template v-for="(victim, index) in event.victims" :key="victim">
-                  <span class="player-entry">
-                    <!-- Display entity name directly for NPCs, use vehicle logic for ships -->
-                    <span class="player-name">
-                      <TelemetryName :id="victim" :page="victimPage(event, victim)">{{ isEntityNpc(victim) ? getEntityDisplayName(victim) : (isShipClass(victim) ? getEntityDisplayName(event.vehicleType || victim) : getEntityDisplayName(victim)) }}</TelemetryName>
-                    </span>
-                    <span v-if="isEntityNpc(victim)" class="npc-pip">NPC</span>
-                  </span>
-                  <span v-if="index < event.victims.length - 1" class="operator"> + </span>
-                </template>
-              </div>
-            </template>
-            <!-- Show vehicle info only if victim is NOT a ship ID and vehicleType exists and is NOT an NPC -->
-            <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !isShipClass(event.victims[0]) && !isEntityNpc(event.vehicleType) && isNamed(event.vehicleType)">
-              (<WikiName :page="shipPage(event.vehicleType)">{{ getEntityDisplayName(event.vehicleType) }}</WikiName>)
-            </div>
-          </div>
-          <!-- Optional: Display Weapon/Damage -->
-           <div class="event-details" v-if="event.weapon && event.weapon !== 'unknown' && event.weapon !== 'Collision'">
-             <span class="detail-label">Method:</span> <WikiName :page="itemPage(event.weapon)">{{ getEntityDisplayName(event.weapon) }}</WikiName>
-             <span v-if="event.damageType && event.damageType !== event.weapon">({{ getEntityDisplayName(event.damageType) }})</span>
-           </div>
-           <!-- Optional: Display RSI Info -->
-           <div class="event-details rsi-details" v-if="event.victimOrg || event.victimRsiRecord">
-              <span v-if="event.victimOrg && event.victimOrg !== '-'">[ <WikiName :page="orgPage(event)">{{ event.victimOrg }}</WikiName> ]</span>
-              <span v-if="event.victimRsiRecord && event.victimRsiRecord !== '-'">{{ event.victimRsiRecord }}</span>
-           </div>
-         </div>
-        </div>
-        </template>
+        <StoryEntry
+          v-else
+          :class="{ updated: recentlyUpdatedIds.has(item.event.id) }"
+          :story="eventStory(item.event, storyOptions)"
+          :time="formatTime(item.event.timestamp)"
+          :private="item.event.visibility === 'private'"
+          :open="openChoices.get(item.event.id)"
+          :at-top="isAtTop()"
+          @toggle="openChoices.set(item.event.id, $event)"
+          @open="openEventDetails(item.event)"
+        />
        </div> <!-- End of v-for element -->
        </div>
        
@@ -2920,101 +2773,6 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   border-radius: 0;
 }
 
-/* Individual Event Item */
-.kill-event-item {
-  background-color: #222;
-  border-left: 4px solid; /* Slightly thicker border */
-  border-radius: 3px;
-  padding: 10px 12px; /* Adjusted padding */
-  font-size: 0.9em;
-  transition: background-color 0.3s ease;
-  line-height: 1.4;
-  margin-bottom: 5px; /* Reduced spacing between items from 8px to 5px */
-  position: relative; /* For positioning the player-involved indicator */
-  display: flex;
-  flex-direction: column;
-}
-
-/* Style for player-involved events in global view */
-.kill-event-item.player-involved {
-  background-color: rgba(231, 76, 60, 0.15); /* Light red background */
-  box-shadow: 0 0 3px rgba(231, 76, 60, 0.3);
-}
-
-.kill-event-item.player-involved:hover {
-  background-color: rgba(231, 76, 60, 0.2); /* Slightly darker on hover */
-}
-
-/* Player involved badge */
-.player-involved-badge {
-  background-color: #e74c3c;
-  color: white;
-  padding: 1px 4px;
-  border-radius: 4px;
-  font-size: 0.7em;
-  font-weight: bold;
-  margin-left: 5px;
-}
-
-/* Event time container - holds timestamp and world icon */
-.event-time-container {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 2px;
-  margin-left: auto; /* Pushes time container to the right */
-  padding-left: 10px; /* Ensure space from other elements */
-}
-
-/* Server source indicator pip container - positioned at mid-height of event item */
-.server-source-pip-container {
-  position: absolute;
-  top: 50%;
-  right: 12px; /* Match the padding of the event item */
-  transform: translateY(-50%); /* Center vertically */
-  display: flex;
-  justify-content: flex-end;
-  z-index: 1; /* Ensure it appears above other content */
-}
-
-/* Server source indicator (world icon pip under timestamp) */
-.server-source-pip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 14px;
-  height: 14px;
-  background-color: rgba(243, 156, 18, 0.2); /* Semi-transparent orange background */
-  color: #f39c12; /* Orange color for icon */
-  border: 1px solid #f39c12;
-  border-radius: 50%;
-  font-size: 0.6em;
-  opacity: 0.8;
-  transition: all 0.3s ease;
-  cursor: help;
-}
-
-.server-source-pip:hover {
-  opacity: 1;
-  background-color: rgba(243, 156, 18, 0.3);
-  transform: scale(1.1);
-}
-
-.server-source-pip svg {
-  width: 8px;
-  height: 8px;
-}
-
-.privacy-indicator {
-  position: absolute;
-  top: 4px;
-  left: 4px;
-  font-size: 10px;
-  opacity: 0.4;
-  z-index: 2;
-  cursor: help;
-}
-
 /* Subtle animation when pip appears (server confirmation) */
 @keyframes subtle-pulse {
   0% {
@@ -3029,17 +2787,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
     opacity: 0.8;
     transform: scale(1);
   }
-}
-
-/* Event Type Styling */
-.combat-event { border-left-color: #e74c3c; } /* Red */
-.soft-death-event { border-left-color: #f39c12; } /* Orange */
-.hard-death-event { border-left-color: #c0392b; } /* Darker Red */
-.collision-event { border-left-color: #dbca34; } /* Yellow */
-.crash-event { border-left-color: #9b59b6; } /* Purple */
-.bleedout-event { border-left-color: #a94442; } /* Dark Red/Brown */
-.suffocation-event { border-left-color: #31708f; } /* Dark Blue/Teal */
-.unknown-event { border-left-color: #7f8c8d; } /* Gray */
+} /* Gray */
 
 .activity-item { background: #222; border-radius: 3px; overflow: hidden; }
 .activity-item.updated { animation: highlight 1s ease-out; }
@@ -3085,185 +2833,9 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   color: #ccc;
 }
 
-.event-header {
-  display: flex;
-  align-items: center;
-  margin-bottom: 6px; /* Increased spacing */
-  gap: 8px; /* One line: a long place is shortened, the time stays */
-  padding-right: 2px;
-}
-
-.event-icon {
-  margin-right: 3px;
-  font-size: 1.1em;
-}
-
-.event-icon-blank {
-  margin-right: -3px;
-  font-size: 1.1em;
-}
-
-.event-death-type {
-  color: #bbb;
-  font-weight: bold;
-  font-size: 0.9em;
-}
-
-.event-mode-pill {
-  padding: 1px 6px;
-  border-radius: 3px;
-  font-size: 0.75em;
-  font-weight: bold;
-  text-transform: uppercase;
-  white-space: nowrap;
-  border: 1px solid;
-  letter-spacing: 0.5px;
-  vertical-align: middle;
-  transition: all 0.2s ease;
-}
-
-/* PU Mode - Green */
-.event-mode-pill.mode-pu {
-  background-color: rgba(34, 197, 94, 0.15);
-  color: #22c55e;
-  border-color: rgba(34, 197, 94, 0.3);
-}
-
-.event-mode-pill.mode-pu:hover {
-  background-color: rgba(34, 197, 94, 0.25);
-  border-color: rgba(34, 197, 94, 0.5);
-}
-
-/* AC Mode - Orange */
-.event-mode-pill.mode-ac {
-  background-color: rgba(245, 158, 11, 0.15);
-  color: #F59E0B;
-  border-color: rgba(245, 158, 11, 0.3);
-}
-
-.event-mode-pill.mode-ac:hover {
-  background-color: rgba(245, 158, 11, 0.25);
-  border-color: rgba(245, 158, 11, 0.5);
-}
-
-/* Fallback for unknown modes */
-.event-mode-pill:not(.mode-pu):not(.mode-ac) {
-  background-color: #555;
-  color: #eee;
-  border-color: #777;
-}
-
-.event-death-type { white-space: nowrap; flex-shrink: 0; }
-
-.event-location {
-  color: #88a;
-  font-size: 0.85em;
-  min-width: 0;
-  /* Removed max-width to allow wrapping */
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap; /* Keep location on one line if possible */
-}
-
-.event-time {
-  color: #888;
-  font-size: 0.85em;
-  white-space: nowrap;
-}
-
-.event-content {
-  padding-left: 5px; /* Restore original padding */
-  flex: 1; /* Allow content to expand within the flex container */
-}
-
-.player-names {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 5px;
-  margin-bottom: 4px;
-}
-
-/* Styling for containers of attackers and victims to align avatar and name */
-.player-info { /* This class is applied to .attackers and .victims divs in the template */
-  display: flex;
-  align-items: center;
-  flex-wrap: nowrap;
-  overflow: hidden;
-}
-
-.player-entry {
-  display: flex;
-  align-items: center;
-}
-
 .avatar {
   margin-right: 6px;
   flex-shrink: 0;
-}
-
-.player-name {
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.attackers, .victims { /* These divs now have .player-info class */
-  /* .player-info handles main flex properties. This rule can refine gaps or specific alignments for these containers. */
-  display: flex; /* Explicitly ensure flex, though .player-info also has it */
-  align-items: center;
-  gap: 0 5px; /* For spacing between multiple player entries or operators */
-}
-
-.env-cause span {
-  color: #9b59b6;
-  font-weight: bold;
-}
-
-.attackers .player-name {
-  color: #ff8a80; /* Reddish for attackers */
-  font-weight: 500;
-}
-
-.victims .player-name {
-  color: #80cbc4; /* Bluish-green for victims */
-  font-weight: 500;
-}
-
-.operator {
-  color: #666;
-  font-weight: normal;
-  margin: 0 4px; /* Added margin for operator spacing */
-}
-
-.separator {
-  color: #888;
-  font-size: 1.1em;
-  margin: 0 8px; /* Added margin for separator spacing */
-}
-
-.vehicle-info {
-  color: #888;
-  font-size: 0.85em;
-  font-style: italic;
-  margin-left: 5px; /* Space after names */
-}
-
-.event-details {
-  font-size: 0.85em;
-  color: #999;
-  margin-top: 3px;
-  text-align: left; /* Explicitly align left */
-}
-.detail-label {
-  font-weight: bold;
-  color: #aaa;
-}
-.rsi-details {
-  display: flex;
-  gap: 10px;
-  color: #a8a; /* Different color for RSI info */
-  text-align: left; /* Ensure RSI details are also left-aligned */
 }
 
 /* The rows */
@@ -3279,30 +2851,9 @@ const getServerSourceTooltip = (event: KillEvent): string => {
 @keyframes feed-in { from { opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .feed-item { animation: none; } }
 
-/* --- Update Blink/Highlight Animation --- */
-.kill-event-item.updated {
-  animation: highlight 1s ease-out;
-}
-
 @keyframes highlight {
   0% { background-color: rgba(255, 255, 0, 0.3); } /* Start yellow highlight */
   100% { background-color: inherit; } /* Fade back to original */
-}
-
-/* Clickable event styling */
-.kill-event-item.clickable {
-  cursor: pointer;
-  transition: transform 0.1s ease-in-out, box-shadow 0.2s ease-in-out, background-color 0.3s ease;
-}
-
-.kill-event-item.clickable:hover {
-  transform: translateY(-2px);
-  box-shadow: 0 4px 8px rgba(0, 0, 0, 0.2);
-  background-color: #2a2a2a;
-}
-
-.kill-event-item.clickable:active {
-  transform: translateY(0);
 }
 
 /* Loading and status indicators */
@@ -3415,32 +2966,9 @@ const getServerSourceTooltip = (event: KillEvent): string => {
   text-orientation: mixed;
 }
 
-/* NPC Pip Styling - matches game mode pills but with dark grey theme */
-.npc-pip {
-  display: inline-block;
-  padding: 1px 6px;
-  border-radius: 3px;
-  font-size: 0.75em;
-  font-weight: bold;
-  text-transform: uppercase;
-  white-space: nowrap;
-  border: 1px solid;
-  letter-spacing: 0.5px;
-  vertical-align: middle;
-  transition: all 0.2s ease;
-  margin-left: 6px;
-  
-  /* Dark grey color scheme */
-  background-color: rgba(64, 64, 64, 0.2);
-  color: #999;
-  border-color: rgba(64, 64, 64, 0.4);
-}
-
-/* Hover effect for NPC pips */
-.npc-pip:hover {
-  background-color: rgba(64, 64, 64, 0.3);
-  border-color: rgba(64, 64, 64, 0.6);
-  color: #bbb;
-}
-
+/* The feed stands on the dark of the telemetry pages, with square corners. */
+.kill-feed-scroll-area { background: #0b0b0e; }
+.feed-items-container { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px; }
+.activity-item { background: #131317; }
+.story.updated { animation: highlight 1s ease-out; }
 </style>

@@ -2,6 +2,7 @@
 /** A person in a story: org and NPC tag, and the name as a link to their page where there is one. */
 import { computed } from 'vue';
 import WikiName from './WikiName.vue';
+import TelemetryName from '../TelemetryName.vue';
 import { wikiPage } from '../../composables/useWikiLinks';
 import type { Person } from './story';
 
@@ -12,7 +13,7 @@ const page = computed(() =>
 );
 </script>
 
-<template><i v-if="person.org" class="tag"><WikiName :page="orgPage">{{ person.org }}</WikiName></i><WikiName :page="page">{{ person.name }}</WikiName><i v-if="person.npc" class="tag after">NPC</i><template v-if="possessive">’s</template></template>
+<template><i v-if="person.org" class="tag"><WikiName :page="orgPage">{{ person.org }}</WikiName></i><WikiName v-if="person.npc" :page="page">{{ person.name }}</WikiName><TelemetryName v-else :id="person.id ?? person.name" :page="page">{{ person.name }}</TelemetryName><i v-if="person.npc" class="tag after">NPC</i><template v-if="possessive">’s</template></template>
 
 <style scoped>
 .tag { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .08em; color: #a9a9b6; border: 1px solid rgba(255, 255, 255, .2); padding: 1px 4px; margin-right: 5px; vertical-align: 1.5px; white-space: nowrap; }

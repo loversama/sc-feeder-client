@@ -4,7 +4,7 @@
  */
 
 /** `id`: what its page is asked for (ship: class code, weapon: item code, place: map id). No id, no link. */
-export type Named = { name: string; id?: string };
+export type Named = { name: string; id?: string; npc?: boolean };
 /** `id`: handle, or the NPC's code. `proven`: known to have a profile page. */
 export type Person = { name: string; id?: string; org?: string; npc?: boolean; you?: boolean; proven?: boolean };
 
@@ -19,6 +19,11 @@ export type Story = {
   who?: Person;
   /** Who it was done to (destroyed: the ship's owner). */
   whom?: Person;
+  /** When the game names more than one on a side. */
+  whoAlso?: Person[];
+  whomAlso?: Person[];
+  /** The ship somebody was flying when they were killed or died (not the lost ship of a wreck). */
+  inShip?: Named;
   /** The ship that was lost; in a bump, the ship that hit. */
   ship?: Named;
   /** What was crashed into or hit. `thing` without an id is plain words ("the ground"). */
@@ -61,12 +66,13 @@ export type Piece =
 const t = (text: string): Piece => ({ text });
 const subject = (p: Person): Piece => (p.you ? { you: 'You' } : { person: p });
 const object = (p: Person): Piece => (p.you ? { you: 'you' } : { person: p });
-/** "your Gladius", "Brack's Gladius", "a Gladius" (no owner known). */
+/** "your Gladius", "Brack's Gladius", "somebody's Gladius", "an NPC Gladius". */
 function owned(owner: Person | undefined, ship: Named | undefined, start = false): Piece[] {
   const what: Piece = ship ? { ship } : t('ship');
   if (owner?.you) return [{ you: start ? 'Your' : 'your' }, t(' '), what];
   if (owner) return [{ person: owner, possessive: true }, t(' '), what];
-  return [t(start ? 'A ' : 'a '), what];
+  if (ship?.npc) return [t(start ? 'An NPC ' : 'an NPC '), what];
+  return [t(start ? 'Somebody’s ' : 'somebody’s '), what];
 }
 
 function target(into: Story['into']): Piece[] {
@@ -79,11 +85,12 @@ function target(into: Story['into']): Piece[] {
 export function sentence(s: Story): Piece[] {
   const { who, whom, ship } = s;
   const into = target(s.into);
+  const more = (list: Person[] | undefined) => (list ?? []).flatMap((p) => [t(' and '), object(p)]);
   switch (s.kind) {
     case 'killed':
-      if (who && whom) return [subject(who), t(' killed '), object(whom)];
-      if (whom) return [subject(whom), t(' died')];
-      return who ? [subject(who), t(' killed somebody')] : [t('Somebody died')];
+      if (who && whom) return [subject(who), ...more(s.whoAlso), t(' killed '), object(whom), ...more(s.whomAlso)];
+      if (whom) return [subject(whom), ...more(s.whomAlso), t(' died')];
+      return who ? [subject(who), ...more(s.whoAlso), t(' killed somebody')] : [t('Somebody died')];
     case 'destroyed':
       if (who) return [subject(who), t(' destroyed '), ...owned(whom, ship)];
       return [...owned(whom, ship, true), t(' was destroyed')];
