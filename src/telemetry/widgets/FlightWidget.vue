@@ -9,6 +9,7 @@ import TlPanel from '../parts/TlPanel.vue';
 import TlSpark from '../parts/TlSpark.vue';
 import TlBar from '../parts/TlBar.vue';
 import PlaceName from '../parts/PlaceName.vue';
+import ReadingIcon from '../parts/ReadingIcon.vue';
 import { flightCells, flightMode, gearOut, heightText, modeTitle, quantumState, speedText } from './flight-format';
 import { etaText, farText, lightText, tripText } from './local-format';
 import { clockTime } from '../../../shared/telemetry/live-model';
@@ -128,7 +129,7 @@ const jump = computed(() => {
     <div v-if="jump" key="jump" class="fw jump">
       <div v-if="jump.big.length" class="heroes" :class="{ two: jump.big.length > 1 }">
         <div v-for="b in jump.big" :key="b.key" class="hero" :data-cell="b.key" :style="{ '--chars': b.value.length + b.unit.length * 0.5 }">
-          <span class="tl-k">{{ b.name }}</span>
+          <span class="tl-k"><ReadingIcon :kind="b.key" />{{ b.name }}</span>
           <b class="tl-v">{{ b.value }}<small v-if="b.unit">{{ b.unit }}</small></b>
         </div>
       </div>
@@ -140,7 +141,7 @@ const jump = computed(() => {
         </div>
       </div>
       <dl v-if="jump.cells.length" class="cells">
-        <div v-for="c in jump.cells" :key="c.key" :data-cell="c.key"><dt class="tl-k">{{ c.name }}</dt><dd class="tl-v">{{ c.value }}<small v-if="c.unit">{{ c.unit }}</small></dd></div>
+        <div v-for="c in jump.cells" :key="c.key" :data-cell="c.key"><dt class="tl-k"><ReadingIcon :kind="c.key" />{{ c.name }}</dt><dd class="tl-v">{{ c.value }}<small v-if="c.unit">{{ c.unit }}</small></dd></div>
       </dl>
     </div>
     <div v-else-if="s" key="ship" class="fw" :class="{ charging }">
@@ -163,12 +164,12 @@ const jump = computed(() => {
       <div class="heroes" :class="{ split }">
         <div class="hero" data-cell="speed">
           <TlSpark v-if="line.length" class="bg" :points="line" />
-          <span class="tl-k">Speed</span>
+          <span class="tl-k"><ReadingIcon kind="speed" />Speed</span>
           <b class="tl-v">{{ speed[0] }}<small>{{ speed[1] }}</small></b>
         </div>
         <div class="hero ground" data-cell="ground" :aria-hidden="!split">
           <template v-if="split">
-            <span class="tl-k">Above ground</span>
+            <span class="tl-k"><ReadingIcon kind="alt" />Above ground</span>
             <b class="tl-v">{{ height[0] }}<small>{{ height[1] }}</small></b>
           </template>
         </div>
@@ -179,11 +180,11 @@ const jump = computed(() => {
         <div class="g"><span>Calibration</span><TlBar :pct="quantum.calibration" /><b>{{ Math.round(quantum.calibration) }}%</b></div>
       </div>
       <div class="bars flying">
-        <div class="g"><span>G-force</span><TlBar :pct="s.g === null ? null : Math.min(100, (Math.abs(s.g) / 9) * 100)" /><b>{{ s.g === null ? '—' : s.g.toFixed(1) }}</b></div>
-        <div class="g"><span>{{ s.boosting ? 'Boosting' : 'Boost' }}</span><TlBar :pct="s.boost" :tone="s.boost !== null && s.boost < 10 ? 'warn' : ''" /><b>{{ s.boost === null ? '—' : `${s.boost}%` }}</b></div>
+        <div class="g"><span><ReadingIcon kind="g" />G-force</span><TlBar :pct="s.g === null ? null : Math.min(100, (Math.abs(s.g) / 9) * 100)" /><b>{{ s.g === null ? '—' : s.g.toFixed(1) }}</b></div>
+        <div class="g"><span><ReadingIcon kind="boost" />{{ s.boosting ? 'Boosting' : 'Boost' }}</span><TlBar :pct="s.boost" :tone="s.boost !== null && s.boost < 10 ? 'warn' : ''" /><b>{{ s.boost === null ? '—' : `${s.boost}%` }}</b></div>
       </div>
       <dl class="cells">
-        <div v-for="c in cells" :key="c.key" :data-cell="c.key"><dt class="tl-k">{{ c.name }}</dt><dd class="tl-v" :class="{ unknown: c.value === '—' }"><span v-if="c.word" class="word">{{ c.value }}</span><template v-else>{{ c.value }}</template><small v-if="c.unit">{{ c.unit }}</small></dd></div>
+        <div v-for="c in cells" :key="c.key" :data-cell="c.key"><dt class="tl-k"><ReadingIcon :kind="c.key" />{{ c.name }}</dt><dd class="tl-v" :class="{ unknown: c.value === '—' }"><span v-if="c.word" class="word">{{ c.value }}</span><template v-else>{{ c.value }}</template><small v-if="c.unit">{{ c.unit }}</small></dd></div>
       </dl>
     </div>
     <div v-else key="none" class="none"><p class="tl-empty">{{ ship ? 'No flight readings in this seat' : 'No ship' }}</p></div>
@@ -269,9 +270,13 @@ dl, dd { margin: 0; }
 .ends b.no { font-weight: 400; color: var(--tl-faint); }
 
 .cells { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); }
-.cells > div { min-width: 0; padding: clamp(4px, 1.6cqh, 8px) 11px; overflow: hidden; background: var(--tl-panel); }
+.cells > div { container: cell / inline-size; min-width: 0; padding: clamp(4px, 1.6cqh, 8px) 11px; overflow: hidden; background: var(--tl-panel); }
 .cells dd { margin-top: 2px; font-size: 21px; overflow: hidden; text-overflow: ellipsis; }
 .cells dd small { font-size: 11px; margin-left: 0.2em; }
+.cells dt { white-space: nowrap; }
+/* the name is never cut: in a narrow cell the drawing goes */
+@container cell (max-width: 77px) { .cells .ri { display: none; } }
+@container w (max-width: 339px) { .bars .ri { display: none; } }
 .cells dd.unknown { color: var(--tl-faint); }
 /* gear and VTOL: the words of Flight assists (caps, spaced, purple), large enough to read, on the numbers' line */
 .cells .word { font-size: 0.72em; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-acc-hi); }

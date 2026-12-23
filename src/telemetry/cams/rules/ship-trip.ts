@@ -5,7 +5,9 @@ import type { SituationState } from '../../../../shared/telemetry/situation';
 export type TripStage = 'none' | 'idle' | 'charging' | 'ready' | 'aligning' | 'travelling' | 'arrived' | 'interrupted';
 
 /** A quantum trip. Other people only share where to, how long and how far along; both may be missing. */
-export type Trip = { stage: TripStage; to: string; eta: number | null; progress: number | null };
+export type Trip = { stage: TripStage; to: string; eta: number | null; progress: number | null; /** m/s, from how fast the distance left shrinks */ speed?: number | null };
+/** "0.70", a share of the speed of light; '' while there is nothing to tell it by. */
+export const jumpSpeed = (t: Trip | null | undefined) => (t?.speed ? (t.speed / 299_792_458).toFixed(2) : '');
 export type Trend = { speed: (number | null)[]; shields: (number | null)[]; altitude: (number | null)[] };
 /** What the rules say about a ship right now, without their memory. */
 export type Doing = Pick<SituationState, 'now' | 'shields' | 'faces' | 'problems'>;

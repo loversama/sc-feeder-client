@@ -3,10 +3,12 @@
  * One person or ship, opened from the wall: the cam large, and around it everything they share, as on our own Telemetry
  * page. Columns of panels: a part nobody shares is simply not there and its neighbours take the room.
  */
+import { jumpSpeed } from './rules/ship-trip';
+import { useFilmed } from './place';
 import { vitalList } from '../../../shared/telemetry/vitals';
 import VitalMark from '../parts/VitalMark.vue';
 import CamsBody from './CamsBody.vue';
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import CamsPicture from './CamsPicture.vue';
 import CamsTrace from './CamsTrace.vue';
 import CamsPanel from './CamsPanel.vue';
@@ -48,13 +50,14 @@ const cells = computed(() => {
   if (!s || lost.value) return [];
   const read = (label: string) => s.readouts.find((r) => r.label === label);
   const speed = read('Speed');
+  const going = props.trip && !Number(speed?.value) ? jumpSpeed(props.trip) : '';
   const moving = speed && !(props.trip && !Number(speed.value));
   const height = read('Altitude');
   const guns = s.weapons.reduce((n, w) => n + w.count, 0);
   const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
   return [
     // the full view has the flight panel for these
-    ...(speed && !props.full ? [['Speed', moving ? speed.value : '—', moving ? (speed.unit ?? '') : '']] : []),
+    ...(speed && !props.full ? [['Speed', moving ? speed.value : going || '—', moving ? (speed.unit ?? '') : going ? 'c' : '']] : []),
     ...(s.mode && !props.full ? [['Mode', s.modeLabel, '']] : []),
     ...(height && !props.full ? [['Altitude', height.value, height.unit ?? '']] : []),
     ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),
@@ -68,10 +71,8 @@ const bpm = computed(() => props.who.person.bpm);
 const heart = computed(() => props.who.person.heart);
 /** A lost connection is said by the age of what is shown; NO SIGNAL is only ever the camera. */
 const word = computed(() => (lost.value ? lastSeen(agoText(now.value, row.value.live?.receivedAt ?? '').replace(/ ago$/, '')) : WORD[props.who.person.state]));
-const camera = computed(() => {
-  const k = props.cams.get(row.value.id)?.kind;
-  return !!k && k !== 'lost' && !(lost.value && k !== 'live');
-});
+const filmed = useFilmed(() => props.cams);
+const camera = computed(() => filmed(row.value.id));
 /** A person on foot who shares a camera and nothing else: it takes the page. */
 const solo = computed(() => !ship.value && camera.value && !bpm.value && !rings.value.length && !word.value && !props.who.extra?.gear);
 /** Nothing that lists: what there is takes the room, the vitals in their large form. */
@@ -87,6 +88,12 @@ const thin = computed(() => {
 const roomy = computed(() => !ship.value && !feed.value.length && !props.contract);
 /** A list of a few lines: it is only as high as they are, and the vitals take the large form. */
 const few = computed(() => !ship.value && !roomy.value && feed.value.length <= 6);
+/**
+ * No camera, on foot: the vitals stand under the figure when there is something for the other column. Decided when the
+ * person is opened and kept, so that one more event doesn't move them.
+ */
+const stack = ref(false);
+watch(() => row.value.id, () => (stack.value = !ship.value && (!!props.contract || feed.value.length >= 4)), { immediate: true });
 const noVitals = computed(() => !ship.value && !bpm.value && !rings.value.length);
 const air = computed(() => (lost.value ? [] : row.value.env));
 const seat = (m: Mate) => m.row.role || m.row.seat;
@@ -98,7 +105,7 @@ const blind = computed(() => !camera.value);
 </script>
 
 <template>
-  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full, dry: !fuel, solo, roomy, few, novit: noVitals, only: noVitals && roomy, nofeed: !feed.length }]" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
+  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full, dry: !fuel, solo, roomy, few, stack, many: !!ship && tile.mates.length > 4, novit: noVitals, only: noVitals && roomy, nofeed: !feed.length }]" :style="{ '--crew': `${34 + tile.mates.length * 44}px` }" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
     <div class="col a">
       <div v-if="!ship && blind && !bare" class="big strip">
         <button v-if="back" type="button" class="x" @click="emit('close')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>{{ back }}</button>
@@ -375,4 +382,64 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .is-foot.blind.roomy:not(.solo) .a { grid-area: 1 / 1; } .is-foot.blind.roomy:not(.solo) .b { grid-area: 2 / 1; }
   .is-foot.blind.roomy:not(.solo) .c { grid-area: 3 / 1; flex-direction: row; align-items: stretch; } .is-foot.blind.roomy:not(.solo) .c > * { flex: 1 1 0; }
 }
+/*
+ * Somebody on foot: figure and vitals are always neighbours, the vitals under the figure where the page allows it.
+ * With a camera in a wide page: the picture and what is around them on the left, gear and vitals on the right.
+ */
+@container focus (min-width: 900px) and (orientation: landscape) {
+  .open.is-foot:not(.blind) { --under: max(200px, 30cqh); --vit: clamp(150px, 27cqh, 190px); --camh: min(calc(100cqh - var(--under) - 8px), calc((100cqw - 388px) * 9 / 16)); grid-template: "cam cam fig" var(--camh) "sur feed fig" minmax(0, 1fr) "sur feed vit" var(--vit) / calc((var(--camw) - 8px) / 2) calc((var(--camw) - 8px) / 2) minmax(0, 1fr); }
+  .open.is-foot:not(.blind):has(.job) { grid-template: "cam cam fig" var(--camh) "job feed fig" auto "sur feed fig" minmax(0, 1fr) "sur feed vit" var(--vit) / calc((var(--camw) - 8px) / 2) calc((var(--camw) - 8px) / 2) minmax(0, 1fr); }
+  .open.is-foot.nofeed:not(.blind) .surr { grid-column: 1 / span 2; }
+  .open.is-foot.novit:not(.blind) .b { grid-row: 1 / -1; }
+  .open.is-foot:not(.blind) .vitals :deep(.void-panel-b) { padding-block: 6px; justify-content: space-evenly; }
+  .open.is-foot:not(.blind) .vitals .beat { height: clamp(44px, 7cqh, 64px); } .open.is-foot:not(.blind) .vitals .beat p { font-size: clamp(32px, 4.5cqh, 44px); }
+  .open.is-foot:not(.blind) .vitals .rg { display: grid; margin-top: 0; gap: 8px 20px; } .open.is-foot:not(.blind) .vitals .dials { display: none; }
+}
+@container focus (min-width: 600px) and (orientation: portrait) {
+  .open.is-foot:not(.blind) { grid-template: "cam cam" auto "fig sur" auto "fig feed" minmax(0, 1fr) "vit feed" auto / minmax(0, 1fr) minmax(0, 1.2fr); }
+  .open.is-foot:not(.blind):has(.job) { grid-template: "cam cam" auto "fig sur" auto "fig job" auto "fig feed" minmax(0, 1fr) "vit feed" auto / minmax(0, 1fr) minmax(0, 1.2fr); }
+  .open.is-foot:not(.blind) .c { display: contents; }
+  .open.is-foot:not(.blind) .b { grid-area: fig; min-height: 0; } .open.is-foot:not(.blind) .vitals { grid-area: vit; } .open.is-foot:not(.blind) .surr { grid-area: sur; } .open.is-foot:not(.blind) .c > .feed { grid-area: feed; min-height: 0; }
+  .open.is-foot.novit:not(.blind) .b { grid-row: 2 / -1; }
+  .open.is-foot:not(.blind) .vitals .dials { display: none; } .open.is-foot:not(.blind) .vitals .rg { display: grid; }
+}
+/* no camera: the same, when there is something for the other column and the page is high enough */
+@container focus (min-width: 600px) and (min-height: 610px) {
+  .open.is-foot.blind.stack:not(.solo):not(.roomy) { grid-template: "top top" auto "fig sur" auto "fig job" auto "fig feed" minmax(0, 1fr) "vit feed" auto / minmax(0, 1fr) minmax(0, 1.2fr); }
+  .open.is-foot.blind.stack:not(.solo):not(.roomy) .c { display: contents; }
+  .open.is-foot.blind.stack:not(.solo):not(.roomy) .a { grid-area: top; } .open.is-foot.blind.stack:not(.solo):not(.roomy) .b { grid-area: fig; min-height: 0; }
+  .open.is-foot.blind.stack:not(.solo):not(.roomy) .vitals { grid-area: vit; } .open.is-foot.blind.stack:not(.solo):not(.roomy) .surr { grid-area: sur; }
+  .open.is-foot.blind.stack:not(.solo):not(.roomy) .job { grid-area: job; } .open.is-foot.blind.stack:not(.solo):not(.roomy) .c > .feed { grid-area: feed; min-height: 0; }
+  .open.is-foot.blind.stack.novit:not(.solo) .b { grid-row: 2 / -1; }
+}
+/* little height and a contract aboard: one line for the place, and the events get three */
+@container focus (min-width: 700px) and (max-height: 760px) and (orientation: landscape) {
+  .open.is-ship:not(.blind):has(.job) { --under: max(280px, 40cqh); }
+  .is-ship .d > :not(.feed) .pl { display: flex; align-items: baseline; gap: 10px; }
+}
+/* inside the column only the events scroll: they take what is left */
+@container focus (min-width: 700px) and (max-height: 760px) and (orientation: landscape) {
+  .open.is-foot.blind .c { overflow: hidden; } .open.is-foot.blind .c > .feed { flex: 1 1 0; min-height: 62px; }
+  .open.is-foot.blind .vitals .beat { height: 44px; } .open.is-foot.blind .surr :deep(.void-panel-b), .open.is-foot.blind .vitals :deep(.void-panel-b) { padding-block: 6px; }
+}
+/* Location starts at the top, like every panel */
+.open.is-foot:not(.blind) .surr :deep(.void-panel-b) { justify-content: flex-start; }
+/* little height: Location gives way first, its values in one row */
+@container focus (min-width: 700px) and (max-height: 760px) and (orientation: landscape) {
+  .open.is-foot.blind .surr .line + .env { margin-top: 4px; }
+  .open.is-foot.blind .surr .env { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 4px 8px; } .open.is-foot.blind .surr .env small, .open.is-foot.blind .surr .env b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .open.is-foot.blind .surr .env b { font-size: 13px; }
+  .open.is-foot.blind .c > * { flex-shrink: 0; } .open.is-foot.blind .c > .feed { flex-shrink: 1; }
+}
+/* narrower than the values need, Gravity and Pressure leave */
+.surr { container: where / inline-size; }
+@container where (max-width: 419px) { .open.is-foot.blind .env > :nth-child(n + 4) { display: none; } }
+/* a big crew: all of them stand, the camera gives up the height for it */
+@container focus (min-width: 600px) and (orientation: portrait) {
+  .open.is-ship.many:not(.blind) .big { aspect-ratio: auto; height: calc(56.25cqw - (var(--crew) - 192px)); min-height: 240px; }
+  .open.is-ship.many:not(.blind) { grid-template-rows: auto minmax(0, 1fr) 104px minmax(0, var(--crew)); }
+  .open.is-ship.many.dry:not(.blind) { grid-template-rows: auto minmax(0, 1fr) minmax(0, var(--crew)); }
+  .open.is-ship.many:not(.blind):has(.job) { grid-template-rows: auto auto minmax(0, 1fr) 104px minmax(0, var(--crew)); }
+  .open.is-ship.many.dry:not(.blind):has(.job) { grid-template-rows: auto auto minmax(0, 1fr) minmax(0, var(--crew)); }
+}
+@container focus (min-width: 900px) and (max-height: 760px) and (orientation: landscape) { .open.is-foot:not(.blind) .vitals :deep(.void-panel-b) { padding-bottom: 8px; } }
 </style>
