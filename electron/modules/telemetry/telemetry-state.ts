@@ -210,6 +210,8 @@ export class TelemetryState {
   #lastDamageAt = 0;
   #downedAt = 0;
   #lastBalance: number | null = null;
+  /** When the game last sent that balance. */
+  #lastBalanceAt = 0;
   /** When the character last died: a DOWNED after it is the same death (the game sends DEAD + DOWNED in one frame). */
   #deadAt = 0;
   #lastHealth: number | null = null;
@@ -511,8 +513,12 @@ export class TelemetryState {
     // Wallet: compare real readings only. A frame without the balance keeps the last one, so a change
     // across a gap is still counted once; a new character session starts over.
     const prevBalance = this.#lastBalance;
+    const prevBalanceAt = this.#lastBalanceAt;
     if (!cur.hasActor) this.#lastBalance = null;
-    else if (cur.balance !== '') this.#lastBalance = num(cur.balance);
+    else if (cur.balance !== '') {
+      this.#lastBalance = num(cur.balance);
+      this.#lastBalanceAt = this.#sections.get('actor')?.at ?? now;
+    }
     if (!prev) {
       if (cur.hasVehicle) this.#enterVehicle(cur);
       return [];
@@ -539,7 +545,7 @@ export class TelemetryState {
       if (cur.breathable !== prev.breathable) push('atmosphere_changed', 'info', cur.breathable ? 'Breathable atmosphere' : 'Non-breathable atmosphere', { breathable: cur.breathable });
       if (cur.balance !== '' && prevBalance !== null && num(cur.balance) !== prevBalance) {
         const delta = num(cur.balance) - prevBalance;
-        push('balance_changed', 'info', `aUEC ${delta >= 0 ? '+' : ''}${delta.toLocaleString('en-US')}`, { delta, localOnly: true });
+        push('balance_changed', 'info', `aUEC ${delta >= 0 ? '+' : ''}${delta.toLocaleString('en-US')}`, { delta, previousReadingAt: new Date(prevBalanceAt).toISOString(), localOnly: true });
       }
     }
 
