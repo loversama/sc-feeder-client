@@ -145,6 +145,8 @@ time { flex: none; margin-left: auto; font-size: 11px; font-weight: 500; line-he
 .card { --edge: color-mix(in srgb, var(--tone) 42%, #131317); margin: 2px 0; border: 1px solid var(--edge); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); background: linear-gradient(135deg, var(--edge) 7.5px, transparent 0), linear-gradient(-45deg, var(--edge) 7.5px, transparent 0), #131317; }
 .head { display: flex; align-items: center; gap: 8px; height: 25px; padding: 0 11px 0 13px; font-size: 10px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; color: var(--ink); background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 30%, transparent), color-mix(in srgb, var(--tone) 9%, transparent)); white-space: nowrap; }
 .head time { color: #c3c3cd; }
+.head .mode { margin-left: auto; }
+.head .mode + time { margin-left: 0; }
 .diamond { flex: none; width: 6px; height: 6px; background: var(--tone); transform: rotate(45deg); }
 .head-place { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; padding: 3px 0; }
 .hatch { flex: 1 1 0; min-width: 0; max-width: 110px; height: 8px; background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--tone) 55%, transparent) 0 1px, transparent 1px 6px); mask-image: linear-gradient(90deg, #000, transparent); }
