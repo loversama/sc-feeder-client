@@ -6,6 +6,7 @@ import type { KillEvent } from './types';
 import { deathLabel, isCombatEvent, plainPlace } from './feed-events';
 import { feedRow, formatDuration, formatMoney, type FeedKind, type PlaceRef } from './feed-view';
 import { placeLabel } from './place-label';
+import { missionId, type WikiAsk } from './wiki-names';
 
 export type DetailPerson = {
   role: 'Attacker' | 'Caused by' | 'Pilot' | 'Owner' | 'Killed' | 'Died';
@@ -44,23 +45,37 @@ export type DetailOptions = {
   name: (id: string) => string;
   isNpc: (id: string) => boolean;
   /** The website page of a ship or item class, or of an NPC name; nothing = plain text. */
-  page?: (kind: 'ship' | 'npc' | 'item', id: string) => string | undefined;
+  page?: (kind: 'ship' | 'npc' | 'item' | 'mission' | 'blueprint' | 'blueprintName', id: string) => string | undefined;
 };
 
-/** What to ask pages for: the ships, the item and the NPCs this event names. */
-export function eventAsks(e: KillEvent, o: Pick<DetailOptions, 'name' | 'isNpc'>): { kind: 'ship' | 'npc' | 'item'; id: string }[] {
+/** What to ask pages for: the ships, the item, the NPCs and the mission this event names. */
+export function eventAsks(e: KillEvent, o: Pick<DetailOptions, 'name' | 'isNpc'>): WikiAsk[] {
   const x = e as KillEvent & Record<string, any>;
   const ids = (kind: 'ship' | 'item', ...v: unknown[]) => v.filter(known).map((id) => ({ kind, id }));
   return [
     ...ids('ship', e.vehicleType, x.attackerShip),
     ...ids('item', e.weapon, e.eventData?.item),
     ...[...e.killers, ...e.victims].filter((id) => known(id) && o.isNpc(id)).map((id) => ({ kind: 'npc' as const, id: o.name(id) })),
+    ...[missionId(e), likelyFromId(e)].filter(known).map((id) => ({ kind: 'mission' as const, id })),
+    ...blueprintAsk(e),
   ];
 }
 const linked = (label: string, value: unknown, to: string | undefined): DetailFact[] => fact(label, value).map((f) => (to ? { ...f, to } : f));
-/** Mission and blueprint pages by the ids the data carries, in the website's addresses. */
-const missionPage = (id: unknown) => (typeof id === 'string' && /^[\w-]{1,80}$/.test(id) ? `/mission/${id}` : undefined);
-const blueprintPage = (key: unknown) => (typeof key === 'string' && /^[\w.-]{1,120}$/.test(key) ? `/blueprint/${key}` : undefined);
+/** The mission a reward probably came from (the server's guess). */
+const likelyFromId = (e: KillEvent) => {
+  const x = e as KillEvent & Record<string, any>;
+  const from = x.eventData?.likelyFrom ?? x.data?.likelyFrom;
+  return str(from?.canonicalId ?? from?.id);
+};
+const str = (v: unknown) => (typeof v === 'string' ? v : '');
+/** A blueprint reward: by its key, or by its name where the game gave no key. */
+function blueprintAsk(e: KillEvent): WikiAsk[] {
+  const x = e as KillEvent & Record<string, any>;
+  if (x.eventData?.kind !== 'blueprint') return [];
+  const key = str(x.eventData.blueprintKey ?? x.data?.blueprintKey);
+  const name = str(x.eventData.reward ?? x.eventData.name);
+  return key ? [{ kind: 'blueprint', id: key }] : name ? [{ kind: 'blueprintName', id: name }] : [];
+}
 
 const KIND_LABEL: Record<FeedKind, string> = {
   purchase: 'Money', place: 'Arrival', zone: 'Zone', jurisdiction: 'Jurisdiction', quantum: 'Quantum travel', contract: 'Contract', objective: 'Objective', party: 'Party', voice: 'Voice',
@@ -170,7 +185,7 @@ function activity(e: KillEvent, o: DetailOptions): Body {
     ];
     const d = e as KillEvent & Record<string, any>;
     const link = x.missionLink ?? d.data?.missionLink;
-    const to = missionPage(link?.canonicalId ?? link?.id ?? e.contractDefinitionId);
+    const to = missionId(e) ? o.page?.('mission', missionId(e)) : undefined;
     if (to) facts.unshift({ label: 'Mission', value: e.missionName || link?.title || 'Mission page', to });
   } else if (e.eventType === 'quantum_travel') {
     section = 'Trip';
@@ -185,9 +200,9 @@ function activity(e: KillEvent, o: DetailOptions): Body {
     const d = e as KillEvent & Record<string, any>;
     const from = x.likelyFrom ?? d.data?.likelyFrom;
     facts = [
-      ...linked(x.kind === 'blueprint' ? 'Blueprint' : 'Reward', x.reward ?? x.name, x.kind === 'blueprint' ? blueprintPage(x.blueprintKey ?? d.data?.blueprintKey) : undefined),
+      ...linked(x.kind === 'blueprint' ? 'Blueprint' : 'Reward', x.reward ?? x.name, blueprintAsk(e).map((a) => o.page?.(a.kind as 'blueprint', a.id))[0]),
       // the server's guess, said as one
-      ...(from?.inferred === true ? linked('Likely from', from.title ?? from.missionName ?? from.name, missionPage(from.canonicalId ?? from.id)) : []),
+      ...(from?.inferred === true ? linked('Likely from', from.title ?? from.missionName ?? from.name, o.page?.('mission', likelyFromId(e))) : []),
     ];
   } else if (row.kind === 'purchase') {
     section = 'Purchase';

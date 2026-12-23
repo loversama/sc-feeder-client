@@ -7,6 +7,7 @@ import * as logger from './logger';
 import { isInGameParty, setInGameParty } from './party-state';
 import { sendPartySnapshot } from './party-snapshot';
 import { getAuthStatus } from './auth-manager';
+import { getBodycamSettings } from './bodycam-manager';
 import { getServerLink } from './server-connection';
 import { answerPartyAll, getSharing, seePartyNotice, setSharing, type SharingResult } from './sharing';
 import { createSettingsWindow, getMainWindow, getSettingsWindow, surfaceFeed } from './window-manager';
@@ -118,7 +119,7 @@ export function initPartyWatch(changed: () => void): void {
     else sharingChanged();
     return r.ok;
   });
-  /** "Don't share": saved as the player's own choice. Answers true, or null when it was not saved. */
+  /** "Don't share": saved as the player's own choice. Answers what is true now, or null when it was not saved. */
   // The window names the line it shows: it can still be up after the party it was offered for is gone.
   ipcMain.handle('party-notice:decline', async (e, line: unknown) => {
     const shown = asOffer(line);
@@ -127,7 +128,9 @@ export function initPartyWatch(changed: () => void): void {
     sharingChanged();
     if (!saved) return null;
     due = null;
-    return true;
+    // the words to show: only this process knows whether the body cam is on for the party
+    const cam = getBodycamSettings();
+    return declineSteps(shown, cam.enabled && cam.party === true).text;
   });
   ipcMain.handle('party-notice:close', (e, open: unknown) => {
     if (!fromMainWindow(e)) return false;

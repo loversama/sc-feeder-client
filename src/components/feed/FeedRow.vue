@@ -7,8 +7,9 @@ import {
 } from 'lucide-vue-next';
 import LinkedText from './LinkedText.vue';
 import type { FeedKind, PlaceRef, RowTone } from '../../../shared/feed-view';
+import type { NameRef } from '../../../shared/wiki-names';
 
-defineProps<{ kind: FeedKind; title: string; detail?: string; amount?: string; tone?: RowTone; places?: PlaceRef[]; time: string; count?: number; open?: boolean; nested?: boolean }>();
+defineProps<{ kind: FeedKind; title: string; detail?: string; amount?: string; tone?: RowTone; places?: PlaceRef[]; names?: NameRef[]; time: string; count?: number; open?: boolean; nested?: boolean }>();
 
 const ICONS: Record<FeedKind, Component> = {
   purchase: ShoppingCart, place: MapPin, zone: ShieldCheck, jurisdiction: Landmark, quantum: Zap, contract: ClipboardList, objective: Target,
@@ -20,7 +21,7 @@ const ICONS: Record<FeedKind, Component> = {
 <template>
   <div class="row" :class="[`k-${kind}`, `t-${tone ?? 'neutral'}`, { nested }]" :title="[title, detail, amount].filter(Boolean).join(' · ')">
     <component :is="ICONS[kind]" :size="13" class="icon" aria-hidden="true" />
-    <span class="text"><span class="title"><LinkedText :text="title" :places="places" /></span><span v-if="detail" class="detail"><LinkedText :text="detail" :places="places" /></span></span>
+    <span class="text"><span class="title"><LinkedText :text="title" :places="places" :names="names" /></span><span v-if="detail" class="detail"><LinkedText :text="detail" :places="places" :names="names" /></span></span>
     <span v-if="count" class="count" :class="{ open }">{{ count }}<ChevronDown :size="11" aria-hidden="true" /></span>
     <span v-if="amount" class="amount">{{ amount }}</span>
     <span class="time">{{ time }}</span>

@@ -8,7 +8,8 @@
  */
 import type { KillEvent } from '../../../shared/types';
 import type { PageEvent } from '../../../shared/telemetry/page-types';
-import { feedRow } from '../../../shared/feed-view';
+import { feedRow, type FeedRow } from '../../../shared/feed-view';
+import type { NameRef } from '../../../shared/wiki-names';
 
 /** Kept for the page; older moments drop off (the telemetry side keeps about the same). */
 export const LOG_MOMENTS_MAX = 100;
@@ -33,6 +34,11 @@ function moneyCause(e: PageEvent): string | undefined {
   }
 }
 
+function names(row: FeedRow): { names?: NameRef[] } {
+  const all: NameRef[] = [...(row.names ?? []), ...(row.places ?? []).map((p) => ({ text: p.text, kind: 'place' as const, id: p.id }))];
+  return all.length ? { names: all } : {};
+}
+
 /** The page's line for a Game.log row, or null for rows the telemetry already tells better (or that are noise). */
 export function logMoment(e: KillEvent): PageEvent | null {
   const type = e.eventType;
@@ -52,7 +58,8 @@ export function logMoment(e: KillEvent): PageEvent | null {
     at: e.timestamp,
     severity,
     summary,
-    data: { tag: TAG[type], title: row.title, ...(x.action ? { action: String(x.action) } : {}) },
+    // what in the line may have a page: its names, and its places (the page's own windows link them)
+    data: { tag: TAG[type], title: row.title, ...(x.action ? { action: String(x.action) } : {}), ...names(row) },
     category: 'log',
   };
 }

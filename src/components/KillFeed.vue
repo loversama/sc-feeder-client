@@ -20,6 +20,9 @@ import { feedItems } from '../../shared/feed-view';
 import { placeLabel } from '../../shared/place-label';
 import FeedRow from './feed/FeedRow.vue';
 import LinkedText from './feed/LinkedText.vue';
+import WikiName from './feed/WikiName.vue';
+import { wikiPage } from '../composables/useWikiLinks';
+import { playerAsk } from '../../shared/wiki-names';
 
 // --- State Refs ---
 const MAX_EVENTS_DISPLAY = 100; // Local constant for display limit
@@ -682,6 +685,20 @@ const placeRefs = (raw: string | undefined) => {
   return p?.id ? [{ text: p.text.replace(/^Near /, '').split(',')[0], id: p.id }] : [];
 };
 const isNamed = (name: string | undefined): boolean => !!name && !/^unknown/i.test(name);
+
+// The website page of a name on a kill card; nothing = plain text.
+const orgPage = (event: KillEvent) => {
+  const sid = (event as KillEvent & { victimOrgSid?: string }).victimOrgSid;
+  return sid && sid !== '-' ? wikiPage({ kind: 'org', id: sid }) : undefined;
+};
+const shipPage = (id: string | undefined) => (id && isNamed(id) ? wikiPage({ kind: 'ship', id }) : undefined);
+const itemPage = (id: string | undefined) => (id && isNamed(id) ? wikiPage({ kind: 'item', id }) : undefined);
+const personPage = (event: KillEvent, id: string) => {
+  if (isEntityNpc(id)) return wikiPage({ kind: 'npc', id: getEntityDisplayName(id) });
+  return wikiPage(playerAsk(event, id, false));
+};
+/** A victim with an underscore that is not an NPC shows the ship's name (see the template). */
+const victimPage = (event: KillEvent, id: string) => (!isEntityNpc(id) && id.includes('_') ? shipPage(event.vehicleType && event.vehicleType !== 'Player' ? event.vehicleType : id) : personPage(event, id));
 
 // Function to play sound effect for new kill events
 const playKillSound = async (killEvent: KillEvent) => {
@@ -2322,7 +2339,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               <div class="victims">
                 <template v-for="(victim, index) in event.victims" :key="victim">
                   <span class="victim">
-                    <TelemetryName :id="victim">{{ getEntityDisplayName(victim) }}</TelemetryName>
+                    <TelemetryName :id="victim" :page="personPage(event, victim)">{{ getEntityDisplayName(victim) }}</TelemetryName>
                   </span>
                   <span v-if="isEntityNpc(victim)" class="npc-pip">NPC</span>
                   <span v-if="index < event.victims.length - 1" class="operator"> + </span>
@@ -2339,7 +2356,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
               <div v-if="event.killers.some(isNamed)" class="attackers player-info">
                 <span v-for="(attacker, index) in event.killers" :key="attacker" class="player-entry">
                   <span class="player-name">
-                    <TelemetryName :id="attacker">{{ getEntityDisplayName(attacker) }}</TelemetryName>
+                    <TelemetryName :id="attacker" :page="personPage(event, attacker)">{{ getEntityDisplayName(attacker) }}</TelemetryName>
                   </span>
                   <span v-if="isEntityNpc(attacker)" class="npc-pip">NPC</span>
                   <span v-if="index < event.killers.length - 1" class="operator"> + </span>
@@ -2351,7 +2368,7 @@ const getServerSourceTooltip = (event: KillEvent): string => {
                   <span class="player-entry">
                     <!-- Display entity name directly for NPCs, use vehicle logic for ships -->
                     <span class="player-name">
-                      <TelemetryName :id="victim">{{ isEntityNpc(victim) ? getEntityDisplayName(victim) : (victim.includes('_') ? getEntityDisplayName(event.vehicleType || victim) : getEntityDisplayName(victim)) }}</TelemetryName>
+                      <TelemetryName :id="victim" :page="victimPage(event, victim)">{{ isEntityNpc(victim) ? getEntityDisplayName(victim) : (victim.includes('_') ? getEntityDisplayName(event.vehicleType || victim) : getEntityDisplayName(victim)) }}</TelemetryName>
                     </span>
                     <span v-if="isEntityNpc(victim)" class="npc-pip">NPC</span>
                   </span>
@@ -2361,17 +2378,17 @@ const getServerSourceTooltip = (event: KillEvent): string => {
             </template>
             <!-- Show vehicle info only if victim is NOT a ship ID and vehicleType exists and is NOT an NPC -->
             <div class="vehicle-info" v-if="event.vehicleType && event.vehicleType !== 'Player' && !event.victims[0]?.includes('_') && !isEntityNpc(event.vehicleType) && isNamed(event.vehicleType)">
-              ({{ getEntityDisplayName(event.vehicleType) }})
+              (<WikiName :page="shipPage(event.vehicleType)">{{ getEntityDisplayName(event.vehicleType) }}</WikiName>)
             </div>
           </div>
           <!-- Optional: Display Weapon/Damage -->
            <div class="event-details" v-if="event.weapon && event.weapon !== 'unknown' && event.weapon !== 'Collision'">
-             <span class="detail-label">Method:</span> {{ getEntityDisplayName(event.weapon) }}
+             <span class="detail-label">Method:</span> <WikiName :page="itemPage(event.weapon)">{{ getEntityDisplayName(event.weapon) }}</WikiName>
              <span v-if="event.damageType && event.damageType !== event.weapon">({{ getEntityDisplayName(event.damageType) }})</span>
            </div>
            <!-- Optional: Display RSI Info -->
            <div class="event-details rsi-details" v-if="event.victimOrg || event.victimRsiRecord">
-              <span v-if="event.victimOrg && event.victimOrg !== '-'">[ {{ event.victimOrg }} ]</span>
+              <span v-if="event.victimOrg && event.victimOrg !== '-'">[ <WikiName :page="orgPage(event)">{{ event.victimOrg }}</WikiName> ]</span>
               <span v-if="event.victimRsiRecord && event.victimRsiRecord !== '-'">{{ event.victimRsiRecord }}</span>
            </div>
          </div>
