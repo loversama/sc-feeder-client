@@ -4,6 +4,7 @@ import { getEventDatabase, type EventDatabase, type EventQuery, type EventSearch
 import { getMainWindow } from './window-manager';
 import { getCurrentUsername } from './log-parser';
 import * as logger from './logger';
+import { byTime, newestFirst, rowSignature } from '../../shared/feed-window';
 import { isCombatEvent, isSameMoment, justHappened, mergeSameMoment } from '../../shared/feed-events';
 
 const MODULE_NAME = 'EventStore';
@@ -140,6 +141,8 @@ export class EventStore extends EventEmitter {
         return { isNew: false, event: incoming }; // a row the upgrade took out of the feed, sent again
       }
       const isNew = !existing;
+      // Read before the merge can touch it: a log read again or a repeated server copy often changes nothing.
+      const before = existing ? rowSignature(existing) : '';
       const targetEvent = existing ? mergeSameMoment(existing, incoming) : incoming;
       if (existing && existing.id !== incoming.id) {
         logger.info(MODULE_NAME, `Same moment: ${incoming.id} folded into ${existing.id}`);
@@ -171,7 +174,8 @@ export class EventStore extends EventEmitter {
       this.emitStats();
 
       // Send to renderer (skip during backup scanning)
-      if (!this._suppressRendererUpdates) {
+      // Nothing to tell the feed when the row reads as it did (it would flash, or roll in while the feed is loading).
+      if (!this._suppressRendererUpdates && (isNew || rowSignature(targetEvent) !== before)) {
         this.sendEventToRenderer(targetEvent, source, isNew, isNew && !options.silent && justHappened(targetEvent));
       }
 
@@ -289,7 +293,7 @@ export class EventStore extends EventEmitter {
     const byId = new Map<string, KillEvent>();
     for (const e of this.isInitialized ? this.database.getEvents({ limit }).events : []) byId.set(e.id, e);
     for (const e of this.memoryCache) byId.set(e.id, e); // includes anything that could not be saved
-    return [...byId.values()].sort((a, b) => Date.parse(b.timestamp) - Date.parse(a.timestamp)).slice(0, limit);
+    return newestFirst([...byId.values()]).slice(0, limit);
   }
 
   /**
@@ -394,8 +398,9 @@ export class EventStore extends EventEmitter {
    * Add event to memory cache with size management
    */
   private addToMemoryCache(event: KillEvent): void {
-    // Add to beginning (most recent first)
-    this.memoryCache.unshift(event);
+    // Newest first by when it happened: a late or re-read event goes to its own place, and the trim drops the oldest.
+    const at = this.memoryCache.findIndex((e) => byTime(event, e) < 0);
+    this.memoryCache.splice(at === -1 ? this.memoryCache.length : at, 0, event);
     
     // Trim if exceeds max size
     if (this.memoryCache.length > this.MAX_MEMORY_EVENTS) {

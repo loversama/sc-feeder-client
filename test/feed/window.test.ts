@@ -32,3 +32,8 @@ test('the next older page starts inside what is held: no gap, and the doubles go
     assert.deepEqual([...shown, ...added], history.slice(skipped, skipped + held + 25));
   }
 });
+
+test('equal times keep one order, whatever came in first', () => {
+  const [a, b] = [{ ...at(3), id: 'a' }, { ...at(3), id: 'b' }];
+  assert.deepEqual(newestFirst([b, a]).map((e) => e.id), newestFirst([a, b]).map((e) => e.id));
+});
