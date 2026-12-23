@@ -251,7 +251,7 @@ function friendJumps() {
   const send = () => {
     const at = new Date().toISOString();
     const gone = (Date.now() - start) / 1000;
-    const snapshot = { vehicle: { state: { ...LEFT, health: 1, master_mode: { mode: 'VEHICLE_MASTER_MODE_NAVIGATION' }, shields: { level: 0, faces: [0, 0, 0, 0] }, power: { shield_generators: true }, flight: { state: {}, instruments: { speed: 0, heading: 197, hydrogen_fuel: 0.71, quantum_fuel: 0.4 } } } } };
+    const snapshot = { vehicle: { state: { ...LEFT, health: 1, master_mode: { mode: 'VEHICLE_MASTER_MODE_NAVIGATION' }, shields: { level: 0, faces: [0, 0, 0, 0] }, power: { shield_generators: true }, ...(q.has('wpnlit') ? { annunciators: { wpn: 'ANNUNCIATOR_STATE_MINOR_ON' } } : {}), flight: { state: {}, instruments: { speed: 0, heading: 197, hydrogen_fuel: 0.71, quantum_fuel: 0.4 } } } } };
     // &end=interrupted|arrived: the jump has just ended
     const end = q.get('end') as 'interrupted' | 'arrived' | null;
     const trip = { stage: end ?? ('travelling' as const), origin: { id: 'Baijini Point', name: 'Baijini Point' }, target: q.get('jump') === 'unknown' ? null : { id: 'Hurston', name: 'Hurston' }, near: true as const, charge: 1, progress: 0.29 + gone / 800, eta: 224 - gone, distance: 4.26e10 - gone * 2.1e8, speed: 2.1e8, joined: false, since: 0 };

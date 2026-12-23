@@ -56,6 +56,14 @@ const drive = (q: Obj): Obj => ({ ...HERE, vehicle: { state: { quantum: q } } })
 const LEFT = 42.6e9;
 const LIGHT = 209_855_721;
 const gun = (name: string, more: Obj) => ({ name, ...more });
+const weaponsDown = (f: Obj): Obj => {
+  const d = damaged(f);
+  return {
+    ...d,
+    vehicle: { state: { ...d.vehicle.state, annunciators: { ...d.vehicle.state.annunciators, wpn: 'ANNUNCIATOR_STATE_MINOR_ON', hit: 'ANNUNCIATOR_STATE_NOMINAL', shld: 'ANNUNCIATOR_STATE_NOMINAL' } } },
+    weapons: { ...d.weapons, weapons: [gun('KLWE_LaserRepeater_S3', {}), gun('KLWE_LaserRepeater_S3', {}), gun('BEHR_LaserCannon_S4', {}), gun('GATS_BallisticGatling_S2', { is_powered: true })] },
+  };
+};
 /** Much of everything: five kinds of guns in three states, four countermeasure kinds, a ship with many turret seats. */
 const much = (f: Obj): Obj => ({
   ...damaged(f),
@@ -97,6 +105,9 @@ export const SCENES: Record<string, Scene> = {
   'sheet-landed': { until: 690, edit: sheet(false, 'DEPLOYED', { speed: 0, heading: 173, radar_altitude: 0, vertical_speed_indicator: 0 }, { landed: true }), then: [{ ago: 0, local: drive({ phase: 2 }) }] },
 
   flight: { until: 690 },
+  // weapons down with their light lit: outside, and in an armistice zone
+  wpnlit: { until: 690, edit: weaponsDown, local: { actor: { state: { whereabouts: { path: [{ label: 'Stanton System' }, { id: 'microtech', label: 'microTech' }] } } } } },
+  armistice: { until: 690, edit: weaponsDown, local: { actor: { state: { whereabouts: { path: [{ label: 'Stanton System' }, { id: 'microtech', label: 'microTech' }], armistice: true } } } } },
   quantum: { until: 566 },
   // the app was started in the middle of the jump
   joined: { from: 560, until: 566 },

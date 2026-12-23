@@ -31,7 +31,7 @@ const summary = computed(() => {
   <TlPanel :title="power.length ? 'Ship systems' : 'Warning lights'" :class="{ said: head }" :tag="head?.text ?? ''" :tone="tone">
     <div v-if="ship" class="sys" :class="{ alone: !power.length }">
       <ul class="lamps">
-        <li v-for="l in lamps" :key="l.key" class="lamp" :class="[l.level, { blink: l.blink }]" :data-lamp="l.key" :title="`${l.name}: ${l.word}`" :aria-label="`${l.name}: ${l.level === 'unknown' ? 'not known' : l.word}`">
+        <li v-for="l in lamps" :key="l.key" class="lamp" :class="[l.level, { blink: l.blink }]" :data-lamp="l.key" :title="l.title" :aria-label="l.level === 'unknown' ? `${l.name}: not known` : l.title">
           <span class="id"><svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="l.icon" /></svg><b>{{ l.short }}</b></span>
           <em>{{ l.word }}</em>
         </li>
@@ -60,7 +60,7 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 .items { display: none; flex: 1; flex-direction: column; gap: 8px; min-height: 0; }
 /* five by two */
 .lamps { flex: 1; min-height: 0; max-height: 184px; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 4px; }
-.lamp { container: lamp / size; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--tl-line-soft); color: var(--tl-faint); }
+.lamp { container: lamp / size; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 0; overflow: hidden; border: 1px solid var(--tl-line-soft); color: var(--tl-faint); transition: background-color 0.2s, border-color 0.2s, color 0.2s, opacity 0.2s; }
 .id { display: flex; align-items: center; gap: 6px; font-size: 11px; line-height: 1.1; }
 .id .tl-ic { width: 15px; height: 15px; }
 .lamp b { font-weight: 800; letter-spacing: 0.04em; }
@@ -71,6 +71,7 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 .lamp.nominal { color: var(--tl-acc-hi); border-color: color-mix(in srgb, var(--tl-acc) 42%, transparent); }
 .lamp.warn { color: var(--tl-on-warn); background: var(--tl-warn); border-color: var(--tl-warn); }
 .lamp.bad { color: var(--tl-on-bad); background: var(--tl-bad); border-color: var(--tl-bad); }
+@media (prefers-reduced-motion: reduce) { .lamp { transition: none; } }
 /* not known looks different from off */
 .lamp.unknown { border-style: dashed; border-color: var(--tl-line); }
 /* Eight blinks, then steady: an endless one redraws the window at the monitor's full rate. Never too dim to read. */

@@ -134,7 +134,7 @@ export class TelemetryService extends EventEmitter {
 
   constructor(opts: TelemetryServiceOptions = {}) {
     super();
-    this.state = new TelemetryState({ clientId: opts.clientId });
+    this.state = new TelemetryState({ clientId: opts.clientId, armistice: (now) => !!this.local.snapshot(now).where?.armistice });
     this.#address = opts.address ?? DEFAULT_TELEMETRY_ADDRESS;
     this.#opts = {
       upload: opts.upload,
