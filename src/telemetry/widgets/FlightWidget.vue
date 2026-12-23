@@ -183,7 +183,7 @@ const jump = computed(() => {
         <div class="g"><span>{{ s.boosting ? 'Boosting' : 'Boost' }}</span><TlBar :pct="s.boost" :tone="s.boost !== null && s.boost < 10 ? 'warn' : ''" /><b>{{ s.boost === null ? '—' : `${s.boost}%` }}</b></div>
       </div>
       <dl class="cells">
-        <div v-for="c in cells" :key="c.key" :data-cell="c.key"><dt class="tl-k">{{ c.name }}</dt><dd class="tl-v" :class="{ unknown: c.value === '—' }">{{ c.value }}<small v-if="c.unit">{{ c.unit }}</small></dd></div>
+        <div v-for="c in cells" :key="c.key" :data-cell="c.key"><dt class="tl-k">{{ c.name }}</dt><dd class="tl-v" :class="{ unknown: c.value === '—' }"><span v-if="c.word" class="word">{{ c.value }}</span><template v-else>{{ c.value }}</template><small v-if="c.unit">{{ c.unit }}</small></dd></div>
       </dl>
     </div>
     <div v-else key="none" class="none"><p class="tl-empty">{{ ship ? 'No flight readings in this seat' : 'No ship' }}</p></div>
@@ -273,11 +273,14 @@ dl, dd { margin: 0; }
 .cells dd { margin-top: 2px; font-size: 21px; overflow: hidden; text-overflow: ellipsis; }
 .cells dd small { font-size: 11px; margin-left: 0.2em; }
 .cells dd.unknown { color: var(--tl-faint); }
+/* gear and VTOL: the words of Flight assists (caps, spaced, purple), large enough to read, on the numbers' line */
+.cells .word { font-size: 0.72em; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-acc-hi); }
 
 @container w (max-width: 479px) {
   .cells > div { padding-inline: 7px; }
   .cells dt { letter-spacing: 0.06em; }
   .cells dd { font-size: 19px; }
+  .cells .word { letter-spacing: 0.08em; }
   .bars { gap: 4px 14px; }
   .g { font-size: 11.5px; gap: 6px; }
   .modes > * { padding-inline: 10px; }
@@ -287,6 +290,7 @@ dl, dd { margin: 0; }
   .cells > div { padding-inline: 6px; }
   .cells dt { font-size: 9.5px; letter-spacing: 0.02em; }
   .cells dd { font-size: 15px; }
+  .cells .word { font-size: 0.78em; letter-spacing: 0.02em; }
   .modes .dest, .sub.to .h { display: none; }
   .sub[data-idle].to { display: block; }
   .sub .d { display: block; }

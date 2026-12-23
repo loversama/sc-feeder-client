@@ -151,7 +151,7 @@ const board = (i: number) => {
     players: here.map((w) => ({
       userId: w.name, username: w.name, clientId: '', // three guns, the pistol drawn; one gun without a model; armour only
       ...(w.name === 'Me_Test' ? { gear: { ...PREVIEW_GEAR, hand: 'sidearm', slots: { ...PREVIEW_GEAR.slots, primary2: 'behr_rifle_ballistic_01' } } } : {}),
-      ...(w.name === 'Test_Bo' ? { gear: { ...PREVIEW_GEAR, slots: { ...PREVIEW_GEAR.slots, primary1: 'made_up_rifle_01', sidearm: undefined } } } : {}),
+      ...(w.name === 'Test_Bo' ? { gear: { ...PREVIEW_GEAR, injuries: { armL: 2, legR: 1 }, slots: { ...PREVIEW_GEAR.slots, primary1: 'made_up_rifle_01', sidearm: undefined } } } : {}),
       ...(w.name === 'Test_Fen' ? { gear: { slots: { ...PREVIEW_GEAR.slots, primary1: undefined, sidearm: undefined } } } : {}), ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
       // ?little=1: one shares only the camera, and one ship has no shields
       snapshot: q.get('little') && w.name === 'Test_Ivy' ? {} : {
@@ -249,7 +249,7 @@ const wallBoard = () => {
 };
 const jpegBytes = (url: string) => Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0));
 const wallFake = {
-  open: async () => ({ connected: true, selfId: 'me' }),
+  open: async () => ({ connected: true, selfId: q.get('rich') ? me.name : 'me' }),
   close: () => {},
   get: async (path: string) => {
     if (wallMode === 'offline') return null;

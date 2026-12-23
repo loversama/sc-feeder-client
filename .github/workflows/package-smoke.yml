@@ -39,10 +39,48 @@ jobs:
           npx electron-builder --dir --publish never
           --${{ matrix.os == 'macos-latest' && 'mac' || matrix.os == 'windows-latest' && 'win' || 'linux' }}
 
+      # The packaged app has crashed now and then while exiting (0xC0000005). Windows keeps a small dump of
+      # it, uploaded only when the smoke test fails, so the next one names the module.
+      - name: Keep a crash dump of the app
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $key = 'HKLM:\SOFTWARE\Microsoft\Windows\Windows Error Reporting\LocalDumps\VOIDLOG.GG.exe'
+          New-Item -Path $key -Force | Out-Null
+          New-ItemProperty $key -Name DumpFolder -PropertyType ExpandString -Value "$env:RUNNER_TEMP\crash-dumps" -Force | Out-Null
+          New-ItemProperty $key -Name DumpType -PropertyType DWord -Value 1 -Force | Out-Null
+          New-ItemProperty $key -Name DumpCount -PropertyType DWord -Value 3 -Force | Out-Null
+
       - name: Smoke test packaged app
+        id: smoke
         shell: bash
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a npm run smoke:packaged; else npm run smoke:packaged; fi
+
+      # This repository is public, so artifacts are too: a dump with anything that looks like a token is not uploaded.
+      - name: Check the crash dump for tokens
+        id: dump
+        if: failure() && runner.os == 'Windows' && steps.smoke.outcome == 'failure'
+        shell: pwsh
+        run: |
+          $dumps = @(Get-ChildItem "$env:RUNNER_TEMP\crash-dumps\*.dmp" -ErrorAction SilentlyContinue)
+          if (-not $dumps) { Write-Host 'No crash dump was written.'; exit 0 }
+          $token = 'gh[pousr]_[A-Za-z0-9]{30}|github_pat_[A-Za-z0-9_]{30}|eyJ[A-Za-z0-9_-]{10,}\.eyJ|ACTIONS_(RUNTIME|ID_TOKEN_REQUEST)_TOKEN'
+          foreach ($d in $dumps) {
+            $bytes = [IO.File]::ReadAllBytes($d.FullName)
+            # plain, and both alignments of UTF-16
+            $texts = [Text.Encoding]::GetEncoding(28591).GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes), [Text.Encoding]::Unicode.GetString($bytes, 1, $bytes.Length - 1)
+            if ($texts -cmatch $token) { Write-Host "::warning::$($d.Name) holds something that looks like a token: not uploaded."; exit 0 }
+          }
+          "upload=true" >> $env:GITHUB_OUTPUT
+
+      - name: Upload the crash dump
+        if: failure() && steps.dump.outputs.upload == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: smoke-crash-dump-${{ github.run_attempt }}
+          path: ${{ runner.temp }}\crash-dumps\*.dmp
+          retention-days: 5
 
       - name: Parser + telemetry tests
         if: matrix.os == 'ubuntu-latest'

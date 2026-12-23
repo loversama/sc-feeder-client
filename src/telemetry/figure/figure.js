@@ -213,7 +213,7 @@ export class Figure {
       g.setAttribute('shade', new THREE.BufferAttribute(A, 1, true));
       g.setIndex(new THREE.BufferAttribute(p.n < 65536 ? Uint16Array.from(I) : I, 1));
       g.computeBoundingBox();
-      return { kind: p.kind, g, C, V: S > 12 && V };
+      return { kind: p.kind, g, C, V: S > 12 && V, K: p.col && h.colors && d.subarray(p.col[0], p.col[0] + p.col[1]) };
     });
     return h;
   }
@@ -269,7 +269,7 @@ export class Figure {
       this.geo.set(
         k,
         h.geo.map((part) => {
-          const { kind, g, C } = part,
+          const { kind, g, C, K } = part,
             posed = part.V ? this.pose(h, part, pose, bones) : {};
           const q = new THREE.BufferGeometry();
           for (const n in g.attributes) q.setAttribute(n, posed[n] || g.attributes[n]);
@@ -278,7 +278,7 @@ export class Figure {
           const P = new Uint8Array(C.length * 3),
             T = new Uint8Array(C.length);
           C.forEach((c, i) => {
-            P.set(rgb[c] || [90, 90, 90], i * 3);
+            P.set(K ? [0, 2, 4].map((j) => parseInt(h.colors[K[i]].slice(j, j + 2), 16)) : rgb[c] || [90, 90, 90], i * 3);
             T[i] = tone[c] ?? 200;
           });
           q.setAttribute('paint', new THREE.BufferAttribute(P, 3, true));
@@ -316,8 +316,11 @@ export class Figure {
   async show(list, body = 'm', pose = 'stand') {
     const seq = (this.seq = (this.seq || 0) + 1),
       B = this.man.bodies[body],
+      own = this.man.heads?.[body],
+      // the real head where there is one and it can be read; else the body's own. One head either way
+      H = own ? await this.file(own.file).then(() => own, () => B) : B,
       all = [
-        { key: 'head', entry: B, paint: ['3a3843'], tint: '#5d5b80' },
+        { key: 'head', entry: H, paint: ['3a3843'], tint: '#5d5b80' },
         ...list.map((e) => ({ ...e, entry: this.pick(e.id, body), paint: this.man.items[e.id]?.paint })),
       ].filter((e) => e.entry),
       held = (await this.file(B.file)).poses[pose],
@@ -339,8 +342,9 @@ export class Figure {
     for (const [e, { h, parts }] of order) {
       const g = new THREE.Group(),
         carried = e.port && e.key !== 'backpack',
+        // a real head (it has colours of its own) is as light as the armour's mid tones, so it reads when small
         tint = new THREE.Color().setStyle(
-          e.tint || (e.key === 'undersuit' ? '#6f6ca6' : carried && e.key !== 'hook' ? '#d5d3f2' : '#aeaaf8'),
+          (e.key === 'head' && h.colors && '#c4c0ff') || e.tint || (e.key === 'undersuit' ? '#6f6ca6' : carried && e.key !== 'hook' ? '#d5d3f2' : '#aeaaf8'),
           THREE.LinearSRGBColorSpace,
         );
       for (const p of parts)
@@ -356,7 +360,7 @@ export class Figure {
                   tint: { value: tint },
                   kind: { value: { glass: 1, light: 2 }[p.kind] || 0 },
                   // our own stand-ins have no colours of their own: violet either way
-                  real: e.tint ? { value: 0 } : this.real,
+                  real: e.tint && !h.colors ? { value: 0 } : this.real,
                   lit: { value: e.lit ? 1 : 0 },
                   zones: e.port ? this.none : this.zones,
                 },

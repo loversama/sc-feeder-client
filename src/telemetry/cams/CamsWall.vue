@@ -226,7 +226,7 @@ onBeforeUnmount(() => {
       <div v-if="low.length" class="low">
         <template v-for="t in low" :key="t.id">
           <CamsShip v-if="t.ship" :tile="t" :state="doing.get(t.id)" size="strip" @pick="pick" />
-          <CamsPerson v-else :person="t.mates[0].person" size="strip" @pick="pick" />
+          <CamsPerson v-else :person="t.mates[0].person" :gear="t.mates[0].extra?.gear" size="strip" @pick="pick" />
         </template>
       </div>
     </div>

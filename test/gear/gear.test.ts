@@ -7,7 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { createGearModels, localGearModels } from '../../electron/modules/gear-models';
 import { createWikiIndex, isGearPage } from '../../electron/modules/wiki-index';
-import { gearSet, wantedClasses, BODY_CLASS, STAND_IN, type ServerGearItem } from '../../shared/telemetry/gear-set';
+import { gearSet, wantedClasses, BODY_CLASS, HEAD_CLASS, STAND_IN, type ServerGearItem } from '../../shared/telemetry/gear-set';
 
 const bytes = (s: string) => new TextEncoder().encode(s);
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -26,7 +26,10 @@ const KNOWN: Record<string, ServerGearItem> = { made_up_helmet: helmet, made_up_
 const CONTENT = ['male helmet', 'female helmet', 'a rifle', 'bare m', 'bare f'];
 const nameOf = (f: { url: string }) => f.url.split('/').pop()!;
 
-function server(change: { status?: number; down?: boolean; content?: (s: string) => string } = {}) {
+const head: ServerGearItem = { slot: 'body', files: [file('body_m', 'm', 'head m'), file('body_f', 'f', 'head f')] };
+
+function server(change: { status?: number; down?: boolean; content?: (s: string) => string; known?: Record<string, ServerGearItem>; gone?: string[] } = {}) {
+  const known = change.known ?? KNOWN;
   const asked: string[] = [];
   const fetcher = (async (url: string) => {
     asked.push(url);
@@ -35,12 +38,12 @@ function server(change: { status?: number; down?: boolean; content?: (s: string)
     const u = new URL(url);
     if (u.pathname.startsWith('/api/gear-models/f/')) {
       const name = u.pathname.split('/').pop()!;
-      const content = CONTENT.find((c) => name.includes(sha(c).slice(0, 12)));
+      const content = [...CONTENT, 'head m', 'head f'].find((c) => name.includes(sha(c).slice(0, 12)) && !change.gone?.includes(c));
       return content ? new Response(bytes(change.content?.(content) ?? content)) : new Response('', { status: 404 });
     }
     const classes = u.searchParams.get('classes')!.split(',');
     assert.ok(classes.length <= 32);
-    return Response.json({ items: Object.fromEntries(classes.filter((c) => KNOWN[c]).map((c) => [c, KNOWN[c]])) });
+    return Response.json({ items: Object.fromEntries(classes.filter((c) => known[c]).map((c) => [c, known[c]])) });
   }) as unknown as typeof fetch;
   return { asked, fetcher };
 }
@@ -50,7 +53,7 @@ const make = (dir: string, s: ReturnType<typeof server>, warnings: string[] = []
   createGearModels({ base: 'https://example.invalid/', dir, warn: (m) => warnings.push(m), fetch: s.fetcher });
 
 test('asks for the bodies and the stand-in too, each class once, and nothing that is not a class', () => {
-  assert.deepEqual(wantedClasses(['Made_Up_Helmet', 'made_up_helmet', 'a b', '../x', 5, null]), [BODY_CLASS, STAND_IN, 'made_up_helmet']);
+  assert.deepEqual(wantedClasses(['Made_Up_Helmet', 'made_up_helmet', 'a b', '../x', 5, null]), [BODY_CLASS, HEAD_CLASS, STAND_IN, 'made_up_helmet']);
 });
 
 test('the server answer becomes the figure set: shared meshes, bodies apart, odd addresses dropped', () => {
@@ -203,3 +206,36 @@ test('wiki links: only a gear page may be opened', () => {
   assert.equal(isGearPage('/armour/made_up_helmet'), true);
   for (const bad of ['/settings', '/weapon/', '/weapon/../settings', '//example.invalid/armour/x', 'https://example.invalid/', '/weapon/a?b=1', 7]) assert.equal(isGearPage(bad), false, String(bad));
 });
+
+test('real heads: offered beside the plain bodies, never as an item, so there is one head either way', async () => {
+  const s = server({ known: { ...KNOWN, [HEAD_CLASS]: head } });
+  const set = await make(await tmp(), s).set(['made_up_helmet']);
+  assert.equal(set.heads?.m?.file, nameOf(head.files[0]));
+  assert.equal(set.heads?.f?.file, nameOf(head.files[1]));
+  // the body is still what it was (its poses are used, and it is what an older app draws)
+  assert.equal(set.bodies.m?.file, nameOf(body.files[0]));
+  assert.deepEqual(Object.keys(set.items), ['made_up_helmet']);
+});
+
+test('no heads in the list: the set is as before, and no warning about it', async () => {
+  const warnings: string[] = [];
+  const set = await make(await tmp(), server(), warnings).set(['made_up_helmet']);
+  assert.equal(set.heads, undefined);
+  assert.equal(set.bodies.m?.file, nameOf(body.files[0]));
+  assert.ok(!warnings.some((w) => w.includes(HEAD_CLASS)));
+});
+
+test('a head listed whose file is missing is not offered, the body stays', async () => {
+  const s = server({ known: { ...KNOWN, [HEAD_CLASS]: head }, gone: ['head f'] });
+  const set = await make(await tmp(), s).set([]);
+  assert.equal(set.heads?.m?.file, nameOf(head.files[0]));
+  assert.equal(set.heads?.f, undefined);
+  assert.equal(set.bodies.f?.file, nameOf(body.files[1]));
+});
+
+test('an older app asks for body only and gets exactly what it got before the heads were listed', () => {
+  const answer = (list: Record<string, ServerGearItem>, asked: string[]) => gearSet(new Map(asked.filter((c) => list[c]).map((c) => [c, list[c]])));
+  const old = [BODY_CLASS, STAND_IN, 'made_up_helmet'];
+  assert.deepEqual(answer({ ...KNOWN, [HEAD_CLASS]: head }, old), answer(KNOWN, old));
+});
+

@@ -38,16 +38,16 @@ test('eight systems in fixed places; what is not sent is not "off"', () => {
   assert.equal(systemRows(ship({ power: { gravity_generators: true } })).at(-1)!.name, 'Gravity');
 });
 
-test('gear, lights and doors', () => {
+test('lights and doors (the gear stands in Flight only)', () => {
   const values = (v: Obj) => cabinRows(ship(v)).map((c) => c.value);
-  assert.deepEqual(values({}), ['—', '—', '—']);
+  assert.deepEqual(values({}), ['—', '—']);
   assert.deepEqual(values({
     power: { powerplants: true }, lights_enabled: true,
     flight: { state: { gear: 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_RETRACTED' } },
     doors: { open_state: 'DOOR_OPEN_STATE_CLOSED', lock_state: 'DOOR_LOCK_STATE_UNLOCKED' },
-  }), ['Up', 'On', 'Closed, unlocked']);
-  assert.deepEqual(values({ power: { powerplants: true }, doors: { open_state: 'DOOR_OPEN_STATE_OPENED' } }), ['—', 'Off', 'Open']);
-  assert.equal(cabinRows(null).map((c) => c.value).join(''), '———');
+  }), ['On', 'Closed, unlocked']);
+  assert.deepEqual(values({ power: { powerplants: true }, doors: { open_state: 'DOOR_OPEN_STATE_OPENED' } }), ['Off', 'Open']);
+  assert.equal(cabinRows(null).map((c) => c.value).join(''), '——');
 });
 
 test('one row per gun type and state', () => {

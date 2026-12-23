@@ -4,7 +4,8 @@
  *   ?state=fight|damage|landing|ground|cruise|jump&open=Halden&n=7&set=trouble&kind=party
  *   &frame=none (without the app around it)&src=http://127.0.0.1:5390 (cam pictures from there)
  */
-import { computed, onMounted, shallowReactive } from 'vue';
+import { computed, onMounted, ref, shallowReactive } from 'vue';
+import { provideTelemetry } from '../../src/telemetry/useTelemetry';
 import CamsWall from '../../src/telemetry/cams/CamsWall.vue';
 import type { Cam } from '../../src/telemetry/cams/rules/cams';
 import { provideWallClock } from '../../src/telemetry/cams/rules/clock';
@@ -15,6 +16,8 @@ import { doings } from '../../src/telemetry/cams/rules/doing';
 import { buildRow, IC, type BoardEvent, type Obj } from '../../shared/telemetry/live-model';
 
 provideWallClock();
+// the opened view draws people from the page's gear source
+provideTelemetry(ref(true));
 const q = Object.fromEntries(new URLSearchParams(location.search)) as Record<string, string>;
 const src = q.src ?? 'http://127.0.0.1:5390';
 const now = Date.now();
