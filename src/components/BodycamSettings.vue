@@ -78,10 +78,11 @@ async function load() {
 async function save(patch: Partial<Settings>) {
   busy.value = true;
   try {
-    const r = await api.invoke('bodycam:set-settings', patch);
+    const r = await api.invoke('bodycam:set-settings', JSON.parse(JSON.stringify(patch))); // a copy: a list of Vue's cannot be sent
     if (info.value) info.value = { ...info.value, settings: r.settings, status: r.status };
     await load();
   } catch (err) {
+    console.error('[bodycam] not saved:', (err as Error).message);
     ElMessage.error(`Could not save: ${(err as Error).message}`);
   } finally {
     busy.value = false;
