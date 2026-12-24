@@ -2971,7 +2971,7 @@ onUnmounted(() => {
 
 /* The feed stands on the dark of the telemetry pages, with square corners. */
 .kill-feed-scroll-area { background: #0b0b0e; }
-.feed-items-container { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; padding: 8px; }
+.feed-items-container { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
 .activity-item { background: #131317; }
 .story.updated { animation: highlight 1s ease-out; }
 </style>
