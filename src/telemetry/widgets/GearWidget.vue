@@ -164,11 +164,11 @@ h4 { margin: 12px 0 2px; }
 .f0 dl.arms .pic, .f0 dl.arms .long .pic { position: relative; align-self: stretch; justify-self: stretch; max-width: none; height: auto; min-height: 0; }
 .f0 dl.arms .pic :deep(.shot) { position: absolute; inset: 0; max-height: 170px; margin: auto; object-position: center; }
 .f0 > dl.worn { flex: 2 0 auto; display: grid; grid-auto-rows: minmax(42px, 1fr); column-gap: 14px; }
-.f0 > dl.worn > div { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; grid-template-areas: 'p k w' 'p n w'; column-gap: 10px; }
+.f0 > dl.worn > div { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-rows: 1fr auto auto 1fr; grid-template-areas: 'p . .' 'p k w' 'p n w' 'p . .'; column-gap: 10px; }
 .f0 dl.worn dt { line-height: 14px; }
 .f0 dl.worn dd { line-height: 16px; }
 .f0 dl.worn em { grid-area: w; }
-.f0 dl.worn .pic { position: relative; height: 100%; min-height: 42px; align-self: stretch; justify-self: stretch; max-width: none; height: auto; min-height: 0; }
+.f0 dl.worn .pic { position: relative; min-height: 42px; align-self: stretch; justify-self: stretch; max-width: none; height: auto; min-height: 0; }
 .f0 dl.worn .pic :deep(.shot) { position: absolute; inset: 2px 0; height: calc(100% - 4px); max-height: 76px; margin: auto; object-position: center; }
 @container g (min-width: 430px) { .f0 > dl.worn { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container g (max-width: 559px) { .f0 > dl.worn > div { grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 6px; } }
