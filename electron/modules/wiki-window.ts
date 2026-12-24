@@ -4,7 +4,7 @@
  * reopened at start.
  *
  * The page is a view that shares the main window's website session (main-view.ts), so the sign-in is the same.
- * Only paths of `isWikiPage` are loaded from outside; inside the page the site guard holds as everywhere.
+ * Only paths of `isWikiPage` and `isEventPage` are loaded from outside; inside the page the site guard holds as everywhere.
  */
 import { app, BrowserWindow, ipcMain, WebContentsView } from 'electron';
 import nodePath from 'node:path';
@@ -14,7 +14,7 @@ import { addSiteView, sendAuthTo, siteAddress, siteViewPreferences, SITE_CSS } f
 import { isSite, openInBrowser, senderIsOwnPage, siteUrl } from './site-guard';
 import { trackWindow } from './window-places';
 import { getIconPath, getPreloadPath } from './window-manager';
-import { isWikiPage, withoutAppParams } from '../../shared/main-view';
+import { isEventPage, isWikiPage, withoutAppParams } from '../../shared/main-view';
 
 const MODULE_NAME = 'WikiWindow';
 /** Height of the window's own bar (wiki-window.html), as the Map window's. */
@@ -60,7 +60,7 @@ const browserAddress = (current: string, asked: string) => (isSite(current) ? wi
 
 /** Open (or bring forward) the wiki window at one page of the website. */
 export function openWikiWindow(page: string): boolean {
-  if (!isWikiPage(page)) return false;
+  if (!isWikiPage(page) && !isEventPage(page)) return false;
   if (win && !win.isDestroyed()) {
     if (win.isMinimized()) win.restore();
     win.show();

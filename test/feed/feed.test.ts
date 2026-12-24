@@ -13,6 +13,7 @@ import Database from 'better-sqlite3';
 import { parseLogContent, resetParserState } from '../../electron/modules/log-parser';
 import { initializeEventProcessor, getGlobalKillEvents, getCurrentEventStore, loadMoreEvents } from '../../electron/modules/event-processor';
 import '../../electron/modules/server-connection';
+import { mergeSameMoment, serverEventToClient } from '../../shared/feed-events';
 import { seen } from './stubs/app-modules';
 import { feedRow } from '../../shared/feed-view';
 import { placeLabel } from '../../shared/place-label';
@@ -268,4 +269,17 @@ test("contract end: an org mate's copy says whose it is; an old-style titled row
   const done = (await rows()).filter((e) => e.missionId === M);
   assert.equal(done.length, 1, JSON.stringify(done.map((e) => e.eventDescription)));
   assert.equal(done[0].eventDescription, 'Contract Complete: Sample Escort');
+});
+
+test("the server's id stays with a local event when its copy comes back", () => {
+  const id = '11111111-2222-3333-4444-555555555555';
+  const local = { id: 'env_death_TestPilot_1', timestamp: '2026-12-23T10:00:00.000Z', killers: ['Unknown'], victims: ['TestPilot'], deathType: 'Unknown', eventType: 'death', metadata: { source: { local: true, server: false, external: false } } } as any;
+  const copy = serverEventToClient({ id, correlationId: local.id, type: 'death', timestamp: local.timestamp, data: { victims: ['TestPilot'], location: 'Orison' } }, 'TestPilot')!;
+  assert.equal(copy.serverId, id);
+  assert.equal(mergeSameMoment(local, copy).serverId, id);
+  // the parser reading it again does not take it away
+  assert.equal(mergeSameMoment(mergeSameMoment(local, copy), local).serverId, id);
+  // the server's copy first
+  assert.equal(mergeSameMoment(copy, local).serverId, id);
+  assert.equal(serverEventToClient({ id: 'not-a-uuid', type: 'death', data: { victims: ['TestPilot'] } }, null)!.serverId, undefined);
 });

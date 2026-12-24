@@ -168,6 +168,9 @@ const openEventDetails = async (event: KillEvent) => {
     return;
   }
 
+  // An event voidlog.gg has opens its page there; any other, or with no connection, the details window.
+  if (event.serverId && (await window.logMonitorApi.openServerEvent?.(event.serverId).catch(() => false))) return;
+
   // A plain copy: Vue's reactive objects cannot cross to the main process.
   const plain: KillEvent = JSON.parse(JSON.stringify(event));
 

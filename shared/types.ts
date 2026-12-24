@@ -232,6 +232,7 @@ export interface SoundConfig {
 // Defines the structure for a processed kill/destruction event
 export interface KillEvent {
   id: string;                 // Unique identifier (e.g., timestamp + random)
+  serverId?: string;          // voidlog.gg's own id for it, once the server sent it back: its page is /event/<serverId>
   timestamp: string;          // ISO timestamp string when the event occurred
   killers: string[];          // Names of players/entities who caused the kill/destruction
   victims: string[];          // Names of players/entities who were killed/destroyed
