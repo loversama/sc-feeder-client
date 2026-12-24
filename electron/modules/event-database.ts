@@ -1,4 +1,5 @@
 import Database from 'better-sqlite3';
+import { withoutPlaceholder } from '../../shared/placeholder.ts';
 import { app } from 'electron';
 import path from 'path';
 import fs from 'fs';
@@ -733,7 +734,8 @@ export class EventDatabase {
   private parseRows(rows: EventRow[]): KillEvent[] {
     return rows.flatMap((row) => {
       try {
-        return [this.parseEventRow(row)];
+        const event = withoutPlaceholder(this.parseEventRow(row)); // entries saved before the rule
+        return event ? [event] : [];
       } catch {
         return []; // logged by parseEventRow
       }

@@ -43,6 +43,7 @@ export interface LogMonitorApi {
 
   // Event Details
   openEventDetailsWindow: (eventData: KillEvent) => Promise<boolean>;
+  openServerEvent?: (id: string) => Promise<boolean>; // the website's page of it; false = not now
   getPassedEventData: () => Promise<KillEvent | null>;
   closeCurrentWindow: () => Promise<boolean>;
 

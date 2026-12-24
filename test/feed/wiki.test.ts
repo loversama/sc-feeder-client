@@ -6,7 +6,7 @@ import path from 'node:path';
 import { createWikiIndex } from '../../electron/modules/wiki-index';
 import { logMoment, withBalanceCauses } from '../../electron/modules/telemetry/log-moments';
 import { feedRow } from '../../shared/feed-view';
-import { isWikiPage, withoutAppParams } from '../../shared/main-view';
+import { isEventPage, isWikiPage, withoutAppParams } from '../../shared/main-view';
 import { playerAsk } from '../../shared/wiki-names';
 import { eventView } from '../../shared/telemetry/live-model';
 import type { KillEvent } from '../../shared/types';
@@ -87,4 +87,9 @@ test('the timeline moments that carry names stay on this PC: only the page\u2019
   const [shown] = withBalanceCauses([own], [moment]);
   assert.equal(shown.data?.names, undefined);
   assert.deepEqual(own, { id: 'b', type: 'balance_changed', at: '2026-01-01T00:00:01.000Z', summary: 'aUEC +10', severity: 'info' });
+});
+
+test("an event's page is exactly /event/<uuid>", () => {
+  assert.ok(isEventPage('/event/11111111-2222-3333-4444-555555555555'));
+  for (const no of ['/event/1', '/event/11111111-2222-3333-4444-555555555555/x', '/event/11111111-2222-3333-4444-555555555555?auth=1', '/events', 'https://example.com/event/11111111-2222-3333-4444-555555555555', null]) assert.ok(!isEventPage(no), String(no));
 });

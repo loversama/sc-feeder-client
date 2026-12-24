@@ -7,7 +7,7 @@ import './preview.css';
 
 import { summarizeSpending, type Purchase } from '../../shared/spending';
 
-const events: any[] = await (await fetch('./events.json')).json();
+const events: any[] = await fetch('./events.json').then((r) => r.json()).catch(() => []);
 const pretty = (id: string) => id.replace(/^(ORIG|CRUS|RSI|AEGS|DRAK|ANVL|MISC|GAMA)_/, '').replace(/_/g, ' ');
 
 /** Spending view: the session's purchases plus invented ones over the two weeks before it. */
@@ -49,6 +49,7 @@ async function spending() {
 
 let sharing: any = { telemetry: { orgs: ['TESTORG'], party: true, all: false }, bodycam: { enabled: true, orgs: [], allowLive: false }, location: { orgs: ['TESTORG'], party: true }, contracts: { orgs: ['TESTORG'], party: false }, status: { orgs: [], party: false }, spending: { orgs: [], party: false }, availableOrgs: ['TESTORG', 'WINGS'] };
 const api: Record<string, unknown> = {
+  eventPageLinks: async (asks: Array<{ kind: string; id: string }>) => Object.fromEntries(asks.map((a) => [`${a.kind}:${a.id}`, '/made-up'])),
   invoke: async (c: string) => (c === 'bodycam:get' ? { settings: { enabled: true, orgs: ['TESTORG'] } } : c === 'telemetry:get-settings' ? { telemetryShare: true, telemetryEnabled: true } : null),
   getSharing: async () => ({ ok: true, sharing }),
   setSharing: async (p: any) => ({ ok: true, sharing: (sharing = { ...sharing, ...p }) }),
@@ -81,7 +82,7 @@ const anything = new Proxy(api, {
 Object.assign(window, { logMonitorApi: anything, ipcRenderer: { on() {}, off() {}, removeListener() {}, invoke: async () => null, send() {} } });
 
 const view = new URLSearchParams(location.search).get('view');
-const { default: Root } = view === 'sharing' ? await import('../../src/components/SharingSettings.vue') : view === 'spending' ? await import('../../src/pages/SpendingPage.vue') : view === 'sounds' ? await import('../../src/components/SoundPreferences.vue') : await import('../../src/pages/KillFeedPage.vue');
+const { default: Root } = view === 'stories' ? await import('./StoryPreview.vue') : view === 'sharing' ? await import('../../src/components/SharingSettings.vue') : view === 'spending' ? await import('../../src/pages/SpendingPage.vue') : view === 'sounds' ? await import('../../src/components/SoundPreferences.vue') : await import('../../src/pages/KillFeedPage.vue');
 const app = createApp(Root);
 for (const [k, c] of Object.entries(Icons)) app.component(k, c as any);
 app.use(createPinia()).use(ElementPlus).mount('#app');
