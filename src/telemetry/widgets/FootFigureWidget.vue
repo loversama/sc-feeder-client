@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** The figure, its body switch, and a label at each injured part. */
-import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, type ComputedRef } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import InjuryFigure from '../figure/InjuryFigure.vue';
 import CamsShape from '../cams/CamsShape.vue';
@@ -8,6 +8,8 @@ import { kitKnown, kitShows, wornLabel } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
 const { own, kit, wornAt, now, body, setBody, realColours, figureMissing } = useTelemetry();
+/** On the large page: the most the figure's box is high, px. */
+const most = inject<ComputedRef<number | undefined>>('tlFigure', computed(() => undefined));
 /** The weight of the armour worn, read from the chest piece's class; '' = not known. */
 const armour = computed(() => {
   const m = /_(light|medium|heavy)_/.exec(kit.value?.slots.core?.cls.toLowerCase() ?? '');
@@ -33,8 +35,8 @@ onBeforeUnmount(() => sized?.disconnect());
       </div>
     </template>
     <!-- a hurt limb is coloured on a plain suit when nothing worn is known; without one, the grey shape -->
-    <div ref="who" class="who" :class="{ unknown: !kitKnown(kit) }">
-      <InjuryFigure v-if="kitShows(kit)" :kit="kit" :body="body" :real="realColours" :now="now" @available="(yes) => (figureMissing = !yes)" />
+    <div ref="who" class="who" :class="{ unknown: !kitKnown(kit), capped: most }" :style="most ? { '--most': `${most}px` } : undefined">
+      <InjuryFigure v-if="kitShows(kit)" :kit="kit" :body="body" :real="realColours" :tight="!!most" :now="now" @available="(yes) => (figureMissing = !yes)" />
       <CamsShape v-else />
       <p v-if="!kitKnown(kit)" class="tl-k">Gear not known</p>
     </div>
@@ -43,6 +45,8 @@ onBeforeUnmount(() => sized?.disconnect());
 
 <style scoped>
 .who { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+/* higher than the figure needs: it stands a little below the middle */
+.capped { position: relative; height: min(100%, var(--most)); top: calc((100% - min(100%, var(--most))) * 0.6); }
 .unknown { padding: 8px 0; gap: 6px; }
 .who > :first-child { flex: 1; min-height: 0; }
 .who p { margin: 0; text-align: center; }

@@ -406,13 +406,16 @@ export class Figure {
     this.r.dispose();
     this.r.forceContextLoss();
   }
-  resize(w, h, wide = 1.5) {
+  // aside: how far right of the middle the view is taken, of the height; none for picture()
+  resize(w, h, wide = 1.5, aside = 0) {
     this.size = [w, h];
     this.r.setSize(w, h, false);
     this.cam.aspect = w / h;
     const need = Math.max(2.02, wide / this.cam.aspect);
     this.cam.position.set(0, 0.97, need / 2 / Math.tan((this.cam.fov * Math.PI) / 360) + 0.3);
     this.cam.lookAt(0, 0.93, 0);
+    if (aside) this.cam.setViewOffset(w, h, aside * h, 0, w, h);
+    else this.cam.clearViewOffset();
     this.cam.updateProjectionMatrix();
     this.draw();
   }

@@ -82,6 +82,7 @@ const layout = computed(() => {
     contractEmpty: !t.local.value?.contract,
     // with a signal the events line is there, and the banner of somebody down (52 px with its gap)
     taken: state.value === 'live' ? EVENTS_LINE + (row.value.condition === 'ok' ? 0 : 52) : 0,
+    zoom: zoom.value,
   };
   return (size: SizeClass, room: FootRoom) => (fitsRoom(size, room) ? footFit(room, known) : footLayout(size, known));
 });

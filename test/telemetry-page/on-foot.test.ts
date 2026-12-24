@@ -275,10 +275,21 @@ test('on foot, large: small panels and timeline, the figure, gear with trends an
 test('on foot, large: the figure has a column little wider than itself, text columns stay readable', () => {
   for (const [w, h] of ROOMS) {
     const [left, figure, ...rest] = boxes(w, h, ALL).widths!;
-    assert.ok(figure >= 540 && figure <= Math.max(540, h * 0.45 + 1), `${w}x${h}: figure ${figure}`);
+    // about the figure's own width: at most a fifth of the column is air beside it (as far as the head allows)
+    const drawn = Math.min(h - 31, 1100) * 0.432;
+    assert.ok(figure >= 430 && figure <= Math.max(430, drawn + 61), `${w}x${h}: figure ${figure}`);
     assert.ok(left >= 380 && left <= 600, `${w}x${h}: left ${left}`);
     assert.ok(rest[0] >= 480, `${w}x${h}: gear ${rest[0]}`);
   }
+});
+
+test('on foot, large: the figure stops growing, and under a very high page the trends take what is left', () => {
+  const at = (h: number, zoom?: number) => footFit({ w: 2000, h }, { ...ALL, zoom });
+  assert.deepEqual([at(1000).figure, at(1600).figure, at(1100, 1.2).figure], [969, 1100, 917]);
+  const column = (h: number) => at(h).items.filter((i) => i.x === 1).map((i) => i.id);
+  assert.deepEqual([column(1200), column(1400)], [['figure'], ['figure', 'foottrends']]);
+  // the column is the same whatever is worn or held, and no wider on a very wide window
+  assert.equal(at(1200).widths![1], footFit({ w: 3400, h: 1200 }, ALL).widths![1]);
 });
 
 test('gear list, large: big rows when the page is large and the box holds them', () => {
