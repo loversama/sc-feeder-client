@@ -61,7 +61,7 @@ const units = computed<Unit[]>(() =>
         if (ship.h2 !== null || ship.qt !== null) has.add('fuel');
         if (ship.power.length || ship.lamps.some((l) => l.level !== 'unknown')) has.add('systems');
       }
-    } else if (t.mates[0].extra?.gear || t.mates[0].extra?.lastShip || hasVitals(t.mates[0])) has.add('gear');
+    } else if (t.mates[0].extra?.gear || t.mates[0].extra?.lastShip) has.add('gear');
     if (eventsOf(t).length) has.add('log');
     if (placeOf(t) || contractOf(t) || (!ship && air(t.mates[0])) || tripOf(t) || newestText(t.mates.map((m) => m.row.id), props.notes, props.now)) has.add('foot');
     return { guns: ship ? gunRows(ship).length : 0, crew: t.mates.length, vitals: t.mates.flatMap((m, i) => (hasVitals(m) ? [i] : [])), has };

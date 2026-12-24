@@ -282,7 +282,7 @@ dl, dd { margin: 0; }
 .cells dd small { font-size: 11px; margin-left: 0.2em; }
 .cells dt { white-space: nowrap; }
 /* half of a narrow panel: the drawing goes before "Distance left" is cut */
-@container w (max-width: 289px) { .jump .hero .ri { display: none; } .jump .hero .tl-k { letter-spacing: 0.06em; } }
+@container w (max-width: 289px) { .jump .hero .ri { display: none; } .hero .tl-k { letter-spacing: 0.06em; } }
 /* the name is never cut: in a narrow cell the drawing goes */
 @container cell (max-width: 77px) { .cells .ri { display: none; } }
 @container w (max-width: 339px) { .bars .ri { display: none; } }

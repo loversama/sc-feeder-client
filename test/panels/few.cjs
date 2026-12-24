@@ -10,7 +10,7 @@ const fs = require('node:fs');
 
 const PAGE = path.join(process.env.PAGES || path.join(__dirname, '.out'), 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SIZES = ['1806x1241', '1280x842', '1078x1225', '1913x714', '420x600'];
+const SIZES = process.env.SIZES?.split(',') ?? ['1806x1241', '1280x842', '1078x1225', '1913x714', '420x600'];
 const SETS = ['f1s', 'f1f', 'f1n', 'f1c', 'f1j', 'f2', 'f2n', 'f2s', 'f2l', 'f3', 'f3n', 'f3l', 'f3c', 'f4'];
 let failures = 0, windows = 0;
 // real figures need WebGL: drawn by the processor, the graphics card stays untouched
@@ -27,6 +27,7 @@ const MEASURE = `(() => {
       const s = getComputedStyle(e);
       if (e.closest('svg') || e.closest('.list')) continue;
       const by = ['auto', 'scroll'];
+      if (s.textOverflow === 'ellipsis' && e.clientWidth && e.scrollWidth > e.clientWidth + 1 && !e.matches('header *, h3')) bad.push('cut ' + what(b) + ' ' + e.textContent.trim().slice(0, 30) + ' ' + e.scrollWidth + '>' + e.clientWidth + ' in ' + Math.round(r(b).width));
       if ((by.includes(s.overflowY) && e.scrollHeight > e.clientHeight + 1) || (by.includes(s.overflowX) && e.scrollWidth > e.clientWidth + 1)) bad.push('scrolls ' + what(b) + ' .' + e.className);
     }
   }

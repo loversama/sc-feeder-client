@@ -13,7 +13,7 @@ export type Block = { unit: number; kind: Kind; /** which aboard, for cam and vi
 export type Page = { height: number; blocks: Block[] };
 
 export const VITALS_H = 150;
-const FOOT_H = 46, LOG_MIN = 110, NAME_H = 74, FUEL_H = 90;
+const FOOT_H = 46, LOG_MIN = 110, NAME_H = 74, FUEL_H = 100;
 /** A crew member's own camera and vitals, side by side with the others', are no narrower than this. */
 const MATE_MIN = 170;
 /** Weapons never scrolls: every row of guns has its room, the countermeasures under them. */
@@ -22,6 +22,8 @@ const gunsHigh = (u: Unit) => Math.max(150, 96 + 38 * u.guns);
 const COLUMN_MIN = 340;
 
 type Range = [min: number, max: number];
+/** Under this width Flight puts its cells in two lines. */
+const FLIGHT_NARROW = 280, FLIGHT_HIGH = 290;
 const RANGE: Record<Exclude<Kind, 'cam' | 'vitals'>, Range> = {
   ship: [230, 440], gear: [330, 600], flight: [230, 390], weapons: [130, 230], fuel: [90, 230], systems: [130, 300], log: [LOG_MIN, 4000], foot: [FOOT_H, FOOT_H],
 };
@@ -36,7 +38,7 @@ const camRange = (w: number, across: number, filmed: boolean): Range => {
  * `aboard`: the largest crew; theirs stand side by side, each one's vitals under their camera.
  */
 function rowsFor(w: number, h: number, aboard: number): Kind[][] {
-  if (aboard > 1 && w / aboard >= MATE_MIN) return [['cam'], ['vitals'], ...(w >= 480 ? [['ship', 'flight'], ['weapons', 'fuel', 'systems']] : [['ship'], ['flight'], ['weapons', 'fuel'], ['systems']]) as Kind[][]];
+  if (aboard > 1 && w / aboard >= MATE_MIN) return [['cam'], ['vitals'], ...(w >= 720 ? [['ship', 'flight'], ['weapons', 'fuel', 'systems']] : w >= 480 ? [['ship', 'flight'], ['weapons', 'systems']] : [['ship'], ['flight'], ['weapons', 'fuel'], ['systems']]) as Kind[][]];
   if (w >= 880 && h < 900) return [['cam', 'ship', 'flight'], ['vitals', 'weapons', 'fuel', 'systems']];
   if (w >= 540 && h < 700) return [['cam', 'vitals', 'systems'], ['ship', 'flight'], ['weapons', 'fuel']];
   // under 720 wide, three side by side would cut the guns' names: Fuel goes under Weapons
@@ -88,6 +90,7 @@ function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
           const least = u.has.has('weapons') ? gunsHigh(u) + under : FUEL_H;
           return [least, Math.max(least, RANGE.weapons[1] + under)];
         }
+        if (k === 'flight' && cw / row.length < FLIGHT_NARROW) return [FLIGHT_HIGH, RANGE.flight[1]];
         return RANGE[k as keyof typeof RANGE];
       }),
     );
@@ -164,6 +167,8 @@ function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
   return { height, blocks };
 }
 
+const PAIR = 440;
+
 /** One alone on a wide page: cam and vitals | ship or figure and its guns | Flight and systems. */
 function lanes(u: Unit, w: number, h: number, filmed: boolean): Page {
   const foot = u.has.has('foot') ? FOOT_H + GAP : 0;
@@ -175,7 +180,7 @@ function lanes(u: Unit, w: number, h: number, filmed: boolean): Page {
   const arms: Kind[] = (['weapons', 'fuel'] as const).filter((k) => u.has.has(k));
   const plan: Item[][] = walks
     ? [crew, [['gear']], one('log')]
-    : [[...crew, ...one('log')], [...one('ship'), ...(arms.length ? [arms] : [])], [...one('flight'), ...one('systems')]];
+    : [[...crew, ...one('log')], [...one('ship'), ...(arms.length > 1 && w / 3 < PAIR ? arms.map((k): Item => [k]) : arms.length ? [arms] : [])], [...one('flight'), ...one('systems')]];
   const there = plan.filter((l) => l.length);
   const width = Math.floor((w - (there.length - 1) * GAP) / there.length);
   const across = Math.min(u.crew, Math.max(1, Math.floor(width / MATE_MIN)));
