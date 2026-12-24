@@ -21,7 +21,7 @@ provide(PLACES, new Map());
 const q = Object.fromEntries(new URLSearchParams(location.search)) as Record<string, string>;
 const now = Date.now();
 const list = (v: string | undefined, all: string) => (v ?? all).split(',');
-const BOXES = list(q.boxes, '228x540,291x593,391x593,391x637,460x505,471x566,600x750,587x312,900x390,388x256,491x283,957x250,590x380,783x587,1250x320,290x385').map((b) => b.split('x').map(Number));
+const BOXES = list(q.boxes, '228x540,291x593,391x593,391x637,460x505,471x566,600x750,587x312,900x390,388x256,491x283,957x250,590x380,783x587,1250x320,290x385,292x383').map((b) => b.split('x').map(Number));
 const CASES = list(q.cases, 'ship,shipcam,foot,footcam,nothing,lost,jump,land,crew2,crew4,crew8');
 
 const actor = (role: string, o: Obj = {}): Obj => ({ vitals: { health: { current: o.hp ?? 100, max: 100 }, oxygen: { current: 0.97, max: 1 }, hunger: { current: 78, max: 100 }, thirst: { current: 71, max: 100 }, body_temperature: { current: 36.6, max: 100 }, heart_rate: o.bpm ?? 118, gravity: 0.98, pressure: 1 }, state: { locomotion: `ACTOR_LOCOMOTION_STATE_${role ? 'SEATED' : 'ON_FOOT'}`, ...(role ? { crew_role: `ACTOR_CREW_ROLE_${role}` } : {}) }, environment: { external_temperature: -18.4, breathable_atmosphere: false } });
@@ -53,7 +53,7 @@ function make(name: string, key: string): Made {
   const m = mate(who, snapshot, extra, name === 'lost');
   return { tile: tilesOf([m], { [who]: null })[0], cam: name.endsWith('cam') ? [who] : [], trip: name === 'jump' ? { stage: 'travelling', to: 'Hurston', eta: 80, progress: 0.64, speed: 0.7 * 299_792_458, distance: 1.68e10 } : null };
 }
-const boxes = BOXES.flatMap(([w, h]) => CASES.filter((c) => !(w === 290 && c.startsWith('crew'))).map((name) => ({ w, h, name, ...make(name, `${w}x${h}${name}`) })));
+const boxes = BOXES.flatMap(([w, h]) => CASES.filter((c) => !((w === 290 || w === 292) && c.startsWith('crew'))).map((name) => ({ w, h, name, ...make(name, `${w}x${h}${name}`) })));
 const speeds = new Map(boxes.filter((b) => b.tile.ship).map((b) => [b.tile.id, Array.from({ length: 120 }, (_, i) => [now / 1000 - 120 + i, 200 + 60 * Math.sin(i / 13)] as [number, number])]));
 const notes = new Map(boxes.flatMap((b) => b.tile.mates.map((m) => [m.row.id, { place: 'Port Olisar', events: [{ key: '1', text: 'Health 44%', tag: '', severity: 'alert' as const, at: new Date(now - 24_000).toISOString() }, { key: '2', text: 'Left Cutlass Black', tag: '', severity: 'info' as const, at: new Date(now - 90_000).toISOString() }] }] as const)));
 const cams = shallowReactive(new Map<string, Cam>());

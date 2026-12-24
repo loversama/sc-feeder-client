@@ -27,7 +27,7 @@ provide(KEY, {
 <template><div class="fl"><FlightWidget brief /></div></template>
 
 <style scoped>
-.fl { min-width: 0; min-height: 0; height: 100%; container: fl / size; }
+.fl { min-width: 0; min-height: 0; container: fl / size; }
 .fl :deep(.sec) { padding: 0 14px 6px 0; box-sizing: border-box; }
 .fl :deep(.w), .fl :deep(.fw) { overflow: hidden; }
 /* no box inside the panel */
@@ -40,8 +40,10 @@ provide(KEY, {
 @container fl (max-width: 275px) { .fl :deep(.fw .cells) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .fl :deep(.hero .tl-k) { letter-spacing: 0.02em; } .fl :deep(.hero .tl-k svg) { display: none; } }
 @container fl (max-width: 200px) { .fl :deep(.jump .hero) { padding-inline: 2px; } .fl :deep(.jump .hero .tl-v) { font-size: 17px; } .fl :deep(.jump .hero small) { font-size: 10px; margin-left: 1px; } }
 /* too low for all of it: whole rows are left out, the least needed first */
-@container fl (max-height: 164px) { .fl :deep(.fw .cells) { display: none; } }
+@container fl (max-height: 169px) { .fl :deep(.fw .cells) { display: none; } }
 @container fl (max-height: 234px) and (max-width: 275px) { .fl :deep(.fw .cells) { display: none; } }
 @container fl (max-height: 149px) { .fl :deep(.fw .bars), .fl :deep(.fw.jump .course) { display: none; } }
 @container fl (max-height: 114px) { .fl :deep(.fw .modes) { display: none; } }
+@container fl (max-height: 80px) { .fl :deep(.fw:not(.jump) .hero) { padding-top: 0; } .fl :deep(.fw:not(.jump) .hero .tl-v) { font-size: 22px; } }
+@container fl (max-height: 62px) { .fl :deep(.sec) { display: none; } }
 </style>
