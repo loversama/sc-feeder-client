@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://voidlog.gg;" />
+  <title>Overlay effects film</title>
+  <style>
+    html, body { margin: 0; overflow: hidden; width: 720px; height: 720px; }
+    body {
+      background:
+        radial-gradient(ellipse 900px 340px at 30% 112%, #3b4a5e 0%, #1d2633 40%, transparent 72%),
+        radial-gradient(circle at 8% 14%, rgba(255,255,255,.55) 0 1px, transparent 2px),
+        radial-gradient(circle at 16% 52%, rgba(255,255,255,.4) 0 1px, transparent 2px),
+        radial-gradient(circle at 22% 30%, rgba(255,255,255,.35) 0 1px, transparent 2px),
+        linear-gradient(180deg, #05070c 0%, #0b1220 55%, #1a2230 100%);
+    }
+    #caption { position: absolute; left: 20px; bottom: 18px; width: 210px; font: 600 15px/1.4 system-ui, sans-serif; color: rgba(120, 220, 255, .75); }
+    #stage { position: absolute; right: 16px; top: 24px; width: 300px; transform: scale(1.55); transform-origin: top right; }
+  </style>
+</head>
+<body>
+  <div id="caption"></div>
+  <div id="stage"></div>
+  <script type="module" src="./film.ts"></script>
+</body>
+</html>

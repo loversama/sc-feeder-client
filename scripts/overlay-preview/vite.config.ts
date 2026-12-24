@@ -13,6 +13,6 @@ export default defineConfig({
   build: {
     outDir: process.env.OVERLAY_PREVIEW_OUT || path.resolve(__dirname, '.out'),
     emptyOutDir: true,
-    rollupOptions: { input: { index: path.resolve(__dirname, 'index.html'), settings: path.resolve(__dirname, 'settings.html'), 'settings-window': path.resolve(__dirname, 'settings-window.html') } },
+    rollupOptions: { input: { index: path.resolve(__dirname, 'index.html'), settings: path.resolve(__dirname, 'settings.html'), 'settings-window': path.resolve(__dirname, 'settings-window.html'), film: path.resolve(__dirname, 'film.html') } },
   },
 });

@@ -14,8 +14,13 @@ import { isCollapsed, overlayCard, planFit, visibleSections, type FitPlan, type 
 import MemberRow from './MemberRow.vue';
 import type { PartyOverlayState } from './types';
 import ShipHead from './ShipHead.vue';
+import type { OverlayLive } from '../../../shared/overlay/overlay-own';
+import type { Subject } from '../../../shared/overlay/overlay-effects';
+import { personSubject, shipSubject } from './subjects';
+import { useOverlayFx } from './useOverlayFx';
 
-const props = defineProps<{ state: PartyOverlayState }>();
+/** `hidden`: the window is not on screen, so nothing runs and what comes next are first values. */
+const props = defineProps<{ state: PartyOverlayState; live?: (OverlayLive & { hidden?: boolean }) | null }>();
 
 const rawSections = computed<OverlaySectionState[]>(() => {
   const st = props.state;
@@ -62,6 +67,21 @@ async function refit() {
 }
 watch(() => [sections.value, props.state.maxHeight, props.state.compact, card.value], () => void refit(), { flush: 'post', immediate: true });
 
+const subjects = computed<Subject[] | null>(() => {
+  if (props.state.status !== 'live' || props.live?.hidden) return null;
+  return sections.value.flatMap((sec) =>
+    sec.rows.flatMap((row): Subject[] => {
+      if (row.kind === 'member') return [personSubject(`${sec.key}|${row.member.userId}`, row.member)];
+      const mine = row.crew.some((m) => m.userId === sec.selfId) ? (props.live?.own ?? null) : null;
+      return [
+        shipSubject(`${sec.key}|${row.ship.key}`, row.ship, mine, props.live?.trips[`${sec.key}:${row.ship.key}`] ?? null),
+        ...row.crew.map((m) => personSubject(`${sec.key}|${m.userId}`, m)),
+      ];
+    }),
+  );
+});
+const { fx, now, calm } = useOverlayFx(() => subjects.value, () => props.state.effects);
+
 const compact = computed(() => props.state.compact || plan.value.compact);
 const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.length);
 </script>
@@ -85,12 +105,12 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
     <div v-else class="list">
       <template v-for="row in sec.rows" :key="row.key">
         <section v-if="row.kind === 'ship'" class="ship" :class="{ collapsed: !row.expanded }">
-          <ShipHead :ship="row.ship" :crew="row.crew.length" :names="row.expanded ? '' : row.crew.map((m) => m.name).join(' · ')" :compact="compact" />
+          <ShipHead :ship="row.ship" :crew="row.crew.length" :names="row.expanded ? '' : row.crew.map((m) => m.name).join(' · ')" :compact="compact" :fx="fx[`${sec.key}|${row.ship.key}`]" :calm="calm" :now="now" />
           <div v-if="row.expanded" class="crew">
-            <MemberRow v-for="m in row.crew" :key="m.userId" :member="m" :compact="compact" :self="m.userId === sec.selfId" nested />
+            <MemberRow v-for="m in row.crew" :key="m.userId" :member="m" :compact="compact" :self="m.userId === sec.selfId" :fx="fx[`${sec.key}|${m.userId}`]" :calm="calm" nested />
           </div>
         </section>
-        <MemberRow v-else :member="row.member" :compact="compact" :self="row.member.userId === sec.selfId" />
+        <MemberRow v-else :member="row.member" :compact="compact" :self="row.member.userId === sec.selfId" :fx="fx[`${sec.key}|${row.member.userId}`]" :calm="calm" />
       </template>
     </div>
     </section>
