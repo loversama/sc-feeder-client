@@ -251,7 +251,7 @@ const statusClass = computed(() => `st-${state.value?.telemetry.status ?? 'disab
 .warn { color: #f2c14e; }
 .err { color: #ff7a7a; }
 .lbl { color: #7cc8ff; margin-right: 4px; }
-.hint { margin: 3px 0; padding: 3px 5px; background: rgba(242, 193, 78, 0.1); border-left: 2px solid #f2c14e; white-space: normal; }
+.hint { margin: 4px 0; color: #f2c14e; white-space: normal; }
 code { color: #f2c14e; }
 .sec-title { margin-top: 5px; color: #7cc8ff; font-weight: 700; border-bottom: 1px solid rgba(124, 200, 255, 0.18); }
 .sec-title.stale, .grid.stale { opacity: 0.45; }

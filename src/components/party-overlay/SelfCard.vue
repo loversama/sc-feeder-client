@@ -21,12 +21,15 @@ const { fx, now, calm } = useOverlayFx(() => subjects.value, () => props.effects
 
 <template>
   <div class="self-card" data-test="self-card">
-    <div v-if="ship" class="ship"><ShipHead :ship="ship" :crew="1" :fx="fx[key]" :calm="calm" :now="now" own /></div>
-    <MemberRow :member="me" :fx="fx.me" :calm="calm" self />
+    <div v-if="ship" class="ship">
+      <ShipHead :ship="ship" :crew="1" :fx="fx[key]" :calm="calm" :now="now" own />
+      <MemberRow :member="me" :fx="fx.me" :calm="calm" self nested />
+    </div>
+    <MemberRow v-else :member="me" :fx="fx.me" :calm="calm" self />
   </div>
 </template>
 
 <style scoped>
-.self-card { width: 300px; flex: none; margin-bottom: 6px; display: flex; flex-direction: column; gap: 2px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: normal; font-variant-numeric: tabular-nums; color: #ececf1; text-shadow: none; }
-.ship { border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(11, 11, 14, 0.9); }
+.self-card { width: 300px; flex: none; margin-bottom: 6px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: normal; font-variant-numeric: tabular-nums; color: #ececf1; text-shadow: none; }
+.ship { padding-bottom: 2px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(11, 11, 14, 0.9); }
 </style>

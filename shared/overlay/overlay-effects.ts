@@ -91,7 +91,17 @@ export type Jump = {
   /** 0..100, your own ship only: another player's drive says no numbers */
   spool?: number;
   calibration?: number;
+  /** the line never goes back below this */
+  floor: number;
 };
+
+/** Where the line of a jump stands now: from the last report on with the time left, as the countdown does. */
+export function wayAt(j: Jump, now: number): number | null {
+  const { stage, progress, eta } = j.trip;
+  if (progress === null || stage !== 'travelling' || !eta || eta <= 0) return progress;
+  const gone = Math.max(0, Math.min(1, (now - j.at) / 1000 / eta));
+  return Math.max(j.floor, progress + (1 - progress) * gone);
+}
 export type Fx = {
   side?: Start & { faces: number[]; down: boolean };
   hull?: Start & { strength: 1 | 2 };
@@ -101,6 +111,8 @@ export type Fx = {
   nav: number;
   ready: number;
   jump?: Jump;
+  /** a ship: shields at nothing now are off (NAV, the drive), not shot down */
+  quiet?: boolean;
 };
 
 type Memo = {
@@ -164,7 +176,8 @@ export function stepEffects(prev: EffectsState | null, now: number, subjects: Su
       memo.mode = s.mode ?? '';
       for (const hit of shipHits(m?.ship, memo.ship)) hits.push({ key: s.key, hit });
       if (memo.mode === 'navigation' && m?.mode && m.mode !== 'navigation') out.nav++;
-      jump(s, m, memo, out, now);
+      jump(s, m, memo, out, before?.jump, now);
+      out.quiet = !!memo.ship.harmless || !!out.jump;
       if (memo.until > now) nextAt = Math.min(nextAt ?? Infinity, memo.until);
     }
     if (!out.jump) delete out.jump;
@@ -190,19 +203,20 @@ export function stepEffects(prev: EffectsState | null, now: number, subjects: Su
 }
 
 /** What of a trip is on screen. An end is only told to somebody who saw the jump, and only for a moment. */
-function jump(s: Extract<Subject, { kind: 'ship' }>, m: Memo | undefined, memo: Memo, out: Fx, now: number): void {
+function jump(s: Extract<Subject, { kind: 'ship' }>, m: Memo | undefined, memo: Memo, out: Fx, last: Jump | undefined, now: number): void {
   const trip = s.trip;
   if (!trip) return;
   memo.stage = trip.stage;
   if (trip.stage === 'arrived' || trip.stage === 'interrupted') {
     if (m?.stage === trip.stage) memo.until = m.until;
     else if (m?.stage === 'travelling' || (m?.stage === 'aligning' && trip.stage === 'arrived')) memo.until = now + ENDED_MS;
-    if (memo.until > now) out.jump = { trip, at: now };
+    if (memo.until > now) out.jump = { trip, at: now, floor: 0 };
     return;
   }
   if (trip.stage === 'none' || trip.stage === 'cooldown') return;
   if (trip.stage === 'ready' && m && m.stage !== 'ready') out.ready++;
   memo.eta = trip.eta;
   memo.at = m && m.stage === trip.stage && m.eta === trip.eta ? m.at : now;
-  out.jump = { trip, at: memo.at, ...(s.spool === undefined ? {} : { spool: s.spool, calibration: s.calibration ?? 0 }) };
+  const same = last?.trip.stage === 'travelling' && trip.stage === 'travelling' && last.trip.target?.id === trip.target?.id;
+  out.jump = { trip, at: memo.at, floor: same ? (wayAt(last, now) ?? 0) : 0, ...(s.spool === undefined ? {} : { spool: s.spool, calibration: s.calibration ?? 0 }) };
 }
