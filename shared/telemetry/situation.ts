@@ -63,13 +63,15 @@ const lit = (s: Ship, key: string) => s.lamps.some((l) => l.key === key && l.lev
 const LOW_M = 100;
 const grounded = (s: Ship) => s.landed || s.gear === 'deployed' || s.gear === 'deploying';
 
+/** NAV mode and the quantum drive take the shields down: that is not being shot down (the overlays ask this too). */
+export const drivePowersShieldsDown = (mode: string, trip: TripStage | null) => mode === 'navigation' || (!!trip && JUMP.has(trip));
+
 function shieldState(s: Ship, before: ShieldState, trip: TripStage | null): ShieldState {
   if (s.shields === null) return 'unknown';
   const gen = powered(s, 'Shield gen');
   if (gen === false) return 'off';
   if (s.shields > 0) return 'up';
-  // NAV mode and the quantum drive take them down: that is not being shot down
-  if (s.mode === 'navigation' || (trip && JUMP.has(trip))) return 'off';
+  if (drivePowersShieldsDown(s.mode, trip)) return 'off';
   return gen && (before === 'up' || before === 'down') ? 'down' : 'empty';
 }
 

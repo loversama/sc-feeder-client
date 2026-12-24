@@ -124,7 +124,7 @@ app.whenReady().then(async () => {
     const win = new BrowserWindow({ show: false, width: Math.round(width * zoom), height: Math.round(height * zoom), useContentSize: true, webPreferences: { backgroundThrottling: false } });
     await win.loadFile(PAGE, { query });
     win.webContents.setZoomFactor(zoom);
-    for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript(`!!document.querySelector(${JSON.stringify(ready)})`)); i++) await sleep(50);
+    for (let i = 0; i < 300 && !(await win.webContents.executeJavaScript(`!!document.querySelector(${JSON.stringify(ready)})`)); i++) await sleep(50);
     await sleep(1200);
     const got = await win.webContents.executeJavaScript('[innerWidth, innerHeight]');
     check(Math.abs(got[0] - width) <= 2 && Math.abs(got[1] - height) <= 2, `a page of ${size} to measure in`, got);

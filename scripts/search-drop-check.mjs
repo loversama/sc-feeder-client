@@ -136,9 +136,10 @@ try {
   let drop = null;
   const shown = async () => {
     drop ??= await connect(/search-drop\.html/);
-    return drop(`({ rows: document.querySelectorAll('[data-path]').length, width: innerWidth, height: innerHeight, first: document.querySelector('.sel')?.dataset.path ?? '' })`);
+    return drop(`({ rows: document.querySelectorAll('[data-path]').length, width: innerWidth, height: innerHeight, hidden: document.hidden, first: document.querySelector('.sel')?.dataset.path ?? '' })`);
   };
-  const closed = async () => (await shown()).height <= 1;
+  // a page that is hidden at once may never hear of its last size
+  const closed = async () => (({ rows, height, hidden }) => height <= 1 || (hidden && rows === 0))(await shown());
   const open = async (text) => {
     click(...(await inField()));
     await sleep(400);

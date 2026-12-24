@@ -19,7 +19,7 @@ export const JUMP_FRESH_MS = 15_000;
 
 const found = (r?: Ref) => (r ? ((resolvePlace(r.id) ?? resolvePlace(r.name))?.place ?? null) : null);
 /** A place as shown: our own name for it, else the game's; an id without a name says nothing. */
-const named = (r?: Ref): TripPlace | null => {
+export const named = (r?: Ref): TripPlace | null => {
   if (!r) return null;
   const name = found(r)?.name ?? r.name;
   return name ? { id: r.id, name } : null;

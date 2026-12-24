@@ -229,7 +229,7 @@ export function serverEventToClient(se: any, username: string | null): KillEvent
       eventDescription: '', // formatted by the event processor from the participants
       eventData: {
         correlationId: str(se.correlationId), vehicleId: str(d.vehicleId), reason: str(d.reason),
-        ...Object.fromEntries(['aboard', 'collision', 'deathDetails', 'killedBy', 'pilotDied', 'deathContext', 'shipOwner', 'isNpcTarget', 'vehicleClass', 'driverName'].filter((k) => d[k]).map((k) => [k, d[k]])),
+        ...Object.fromEntries(['aboard', 'collision', 'collisionWith', 'deathDetails', 'killedBy', 'pilotDied', 'deathContext', 'shipOwner', 'isNpcTarget', 'vehicleClass', 'driverName'].filter((k) => d[k]).map((k) => [k, d[k]])),
         // the owner was in the pilot seat: only a matching number is proof of it
         ...(d.driverGeid && d.driverGeid !== '0' && d.driverGeid === d.ownerGeid ? { ownerFlew: true } : {}),
       },

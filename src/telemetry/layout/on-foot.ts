@@ -22,6 +22,8 @@ export type FootKnown = {
   contractEmpty?: boolean;
   /** px of the window that the events line and the Down banner take from the page just now; as with a signal when not said. */
   taken?: number;
+  /** The page's zoom; 1 when not said. */
+  zoom?: number;
 };
 
 type Panel = [id: string, lines: number];
@@ -163,7 +165,7 @@ export function footLayout(size: SizeClass, facts: FootKnown): LayoutItem[] {
 /** The space for the panels, CSS px. */
 export type FootRoom = { w: number; h: number };
 /** Boxes in pixels down, on `cols` columns that are all as wide as each other; with `widths` (px) each has its own. */
-export type Fitted = { items: LayoutItem[]; cols: number; widths?: number[] };
+export type Fitted = { items: LayoutItem[]; cols: number; widths?: number[]; figure?: number };
 
 /**
  * From this size on the columns have their own widths: see `footLarge`. `h` is the room with a signal; what the events
@@ -176,6 +178,13 @@ const ULTRA = 2400;
 /** The most each of these can use on the large page, px. The figure, the gear and the timeline take what is over. */
 export const USES: Record<string, number> = { footvitals: 300, location: 150, lastship: 200, environment: 90, status: 90, foottrends: 130, contract: 120 };
 const FILLERS = ['figure', 'gear', 'timeline'];
+/**
+ * The figure on the large page: the most its box is high on the screen (it is drawn about 0.9 of that), its width to
+ * that height with a hand out (the widest it stands; measured), the air beside it, and the panel's head.
+ */
+const FIGURE_MOST = 1100, FIGURE_WIDE = 0.432, FIGURE_AIR = 60, HEAD = 31;
+/** The narrowest its column can be with the title and the body switch whole. */
+const FIGURE_LEAST = 430;
 
 /** The windows in which the page never scrolls: from 960 wide at any height, from 640 when it is low and wide. */
 export const fitsRoom = (size: SizeClass, room: FootRoom): boolean =>
@@ -251,11 +260,13 @@ function footLarge(width: number, height: number, known: FootKnown): Fitted {
   // gear not known: the list has a column of its own only where the small panels fill half of theirs
   else if (!known.figure || small.reduce((n, id) => n + USES[id] + GAP, -GAP) >= height / 2) columns = [small, ...figure, ['timeline', ...under]];
   else columns = [[...small, 'timeline', ...under], ...figure];
+  // the figure stops growing with the page
+  const box = Math.round(Math.min(height - HEAD, FIGURE_MOST / (known.zoom ?? 1)));
 
   const inner = width - GAP * (columns.length - 1);
   const between = (least: number, n: number, most: number) => Math.round(Math.max(least, Math.min(n, most)));
-  // the figure's column goes by its height: all of it with a little air, and no more
-  const middle = between(540, height * 0.45, inner * 0.4);
+  // the figure's column goes by the figure's own width and no more: the same whatever it wears or holds
+  const middle = between(FIGURE_LEAST, box * FIGURE_WIDE + FIGURE_AIR, inner * 0.4);
   const left = between(380, inner * (columns.length > 3 ? 0.2 : 0.29), 600);
   let widths = [left, inner - left];
   if (columns.length === 2 && known.figure) widths = [inner - middle, middle];
@@ -266,7 +277,7 @@ function footLarge(width: number, height: number, known: FootKnown): Fitted {
   }
   // the vitals have two forms: the high one only where the timeline under them still has lines enough
   const uses = columns[0].includes('timeline') && height < 1150 ? { ...USES, footvitals: 206 } : USES;
-  return { items: columnsOf(columns, height, widths, uses), cols: columns.length, widths };
+  return { items: columnsOf(columns, height, widths, uses), cols: columns.length, widths, figure: known.figure ? box : undefined };
 }
 
 /**

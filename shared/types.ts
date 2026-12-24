@@ -154,6 +154,7 @@ export interface StoreSchema {
   partyOverlayOffsetY: number;
   partyOverlayDisplayId: number;
   partyOverlaySwitchHotkey: string;
+  partyOverlayEffects: 'on' | 'calm' | 'off';
   logDiffEnabled: boolean;
   telemetryRecord: boolean;
   logFilePath: string;
