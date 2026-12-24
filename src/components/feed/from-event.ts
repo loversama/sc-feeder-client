@@ -28,11 +28,10 @@ const parts = (list: unknown): string | undefined => {
  * A player's handle as it is written. Without a name from the game's lists the window's own fallback only swaps
  * underscores for spaces, which is right for an item and wrong for a handle.
  */
+/** A player's name is shown as the game writes it; only an id of a game entity is read as words. */
 function handle(id: string, o: StoryOptions): string {
-  const named = o.name(id);
-  // the window's fallback also drops a number at the end
-  const guesses = [id, id.replace(/^(.+?)_\d+$/, '$1')].map((g) => g.replace(/_/g, ' '));
-  return guesses.includes(named) && !/_\d{6,}$/.test(id) && !isShipClass(id) ? id : named;
+  const entity = /_PU_|_AI_|^(PU|AI|NPC|AIModule)_|_\d{6,}$/.test(id) || isShipClass(id);
+  return entity ? o.name(id) : id;
 }
 
 /** A ship read from its class name (orig_m80 → "m80") starts with a capital. */
@@ -77,7 +76,7 @@ const base = (e: KillEvent): Pick<Story, 'id' | 'at' | 'place' | 'mode'> => ({
 export function bumpStory(e: KillEvent, o: StoryOptions): Story {
   const d = (e.eventData ?? {}) as Record<string, any>;
   // the event store writes 'Player' where an event names no vehicle: the id has the ship
-  const model = (known(e.vehicleModel) ? str(e.vehicleModel) : '') || /^bump_(.+)_\d+$/.exec(e.id)?.[1] || '';
+  const model = (known(e.vehicleModel) ? str(e.vehicleModel) : '') || /^bump_(.+?)_\d{6,}(?:_\d+)?$/.exec(e.id)?.[1] || '';
   const hit = hitWords(str(d.hitEntity));
   const mine = !e.playerHandle || !o.me || same(e.playerHandle, o.me);
   return {
