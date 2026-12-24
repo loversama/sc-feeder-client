@@ -95,6 +95,10 @@ const from = computed(() => (charging.value && !ended.value ? (shown.value?.orig
 // the percent stands on the bar already
 const hint = computed(() => (ended.value || s.value?.landed ? '' : (state.value?.hint ?? '').replace(/^\d+%, (.)/, (_, c: string) => c.toUpperCase())));
 
+/** The graph is never scaled to less, m/s: standing still is a flat line, not noise blown up. */
+const SPEED_SCALE = 50;
+/** A little air over the fastest, so that a steady speed doesn't run along the top. */
+const scale = computed(() => Math.max(SPEED_SCALE, ...line.value.map((v) => (v ?? 0) * 1.25)));
 const speed = computed(() => speedText(s.value?.speed ?? null));
 const height = computed(() => heightText(s.value?.altitude ?? null));
 // from the first speed there is, so little history still fills the width; none before there are ten seconds of it
@@ -166,7 +170,7 @@ const jump = computed(() => {
       </p>
       <div class="heroes" :class="{ split }">
         <div class="hero" data-cell="speed">
-          <TlSpark v-if="line.length" class="bg" :points="line" />
+          <TlSpark v-if="line.length" class="bg" :points="line" :max="scale" />
           <span class="tl-k"><ReadingIcon kind="speed" />Speed</span>
           <b class="tl-v">{{ speed[0] }}<small>{{ speed[1] }}</small></b>
         </div>
@@ -277,6 +281,8 @@ dl, dd { margin: 0; }
 .cells dd { margin-top: 2px; font-size: 21px; overflow: hidden; text-overflow: ellipsis; }
 .cells dd small { font-size: 11px; margin-left: 0.2em; }
 .cells dt { white-space: nowrap; }
+/* half of a narrow panel: the drawing goes before "Distance left" is cut */
+@container w (max-width: 289px) { .jump .hero .ri { display: none; } .jump .hero .tl-k { letter-spacing: 0.06em; } }
 /* the name is never cut: in a narrow cell the drawing goes */
 @container cell (max-width: 77px) { .cells .ri { display: none; } }
 @container w (max-width: 339px) { .bars .ri { display: none; } }

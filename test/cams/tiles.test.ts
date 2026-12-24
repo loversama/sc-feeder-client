@@ -137,9 +137,10 @@ test("somebody else's Flight gets their ship and jump, and nothing of the viewer
   assert.deepEqual([source.trip?.target?.name, source.trip?.distance, source.trip?.speed, source.trip?.origin], ['Hurston', 5e9, 2e8, null]);
   assert.deepEqual(source.trend, [[1, 100, null, null, null, null, null], [2, 120, null, null, null, null, null]]);
   assert.equal(flightSource(ship, null, undefined).trip, null);
-  // the speed's history: nothing while it stands still or nothing is read, all of it once it has moved
+  // the speed's history: a flat line while it stands still, nothing only when nothing is read
   const trend = (...speeds: (number | null)[]) => flightSource(ship, null, speeds.map((v, i) => [i, v])).trend.map((s) => s[1]);
-  assert.deepEqual([trend(), trend(214), trend(214, null, 214), trend(null, null)], [[], [], [], []]);
+  assert.deepEqual([trend(), trend(null, null)], [[], []]);
+  assert.deepEqual(trend(0, null, 0), [0, null, 0]);
   assert.deepEqual(trend(214, null, 230), [214, null, 230]);
   const component = readFileSync('src/telemetry/people/FlightOf.vue', 'utf8');
   assert.ok(!/useTelemetry\(|\.\.\.page/.test(component), "it never reads the page's own data");
