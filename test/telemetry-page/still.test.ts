@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { nextTick, reactive } from 'vue';
-import { shapeOf, stillOf, useStill, withoutHeads } from '../../src/telemetry/figure/still';
+import { bounds, shapeOf, stillOf, useStill, withoutHeads } from '../../src/telemetry/figure/still';
 import type { GearSource } from '../../src/telemetry/figure/weapon-shot';
 import type { GearSet } from '../../shared/telemetry/gear-set';
 
@@ -99,4 +99,12 @@ test('the made-up suit is gone from the app', () => {
   const found = readdirSync('src', { recursive: true, encoding: 'utf8' }).filter((f) => /\.(vue|ts)$/.test(f) && readFileSync(`src/${f}`, 'utf8').includes('suit.webp'));
   assert.deepEqual(found, []);
   assert.equal(existsSync('src/telemetry/cams/suit.webp'), false);
+});
+
+test('a still is cut to what is drawn, so that the helmet is at the top of it', () => {
+  const rgba = new Uint8Array(6 * 8 * 4);
+  for (const [x, y] of [[2, 3], [4, 3], [3, 6]]) rgba[(y * 6 + x) * 4 + 3] = 255;
+  rgba[3] = 4; // next to nothing is nothing
+  assert.deepEqual(bounds(rgba, 6, 8), [2, 3, 3, 4]);
+  assert.equal(bounds(new Uint8Array(16), 2, 2), null);
 });

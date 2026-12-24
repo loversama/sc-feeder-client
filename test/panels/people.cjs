@@ -7,7 +7,7 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 
-const BOXES = ['228x540', '291x593', '391x593', '391x637', '460x505', '471x566', '600x750', '587x312', '900x390', '388x256', '491x283', '957x250'];
+const BOXES = ['228x540', '291x593', '391x593', '391x637', '460x505', '471x566', '600x750', '587x312', '900x390', '388x256', '491x283', '957x250', '590x380'];
 const PAGE = path.join(__dirname, '.out-people', 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -57,13 +57,33 @@ const MEASURE = `(() => {
     if (!has('header .ttl')) say('no name');
     if (/^crew/.test(fig.dataset.case)) { if (!has('.mate')) say('no crew row'); }
     else if (!['nothing', 'lost'].includes(fig.dataset.case) && !has('.pulse, .vm')) say('no vitals');
+    if (/^foot/.test(fig.dataset.case)) level(panel, say);
+    // a camera is a picture, never a sliver
+    const pic = panel.matches('.pp') && panel.querySelector('.in > .pic');
+    if (pic && shown(pic) && r(pic).height < 60) say('camera ' + Math.round(r(pic).height) + ' high');
     if (/^foot/.test(fig.dataset.case)) {
-      const figure = panel.querySelector('.art.fig');
+      const figure = panel.querySelector('.art .fig');
       if (figure && shown(figure) && r(figure).height < 109) say('figure ' + Math.round(r(figure).height) + ' high');
       if (fig.dataset.box === '587x312' && !has('.arms')) say('no guns');
     }
   }
   return bad;
+
+  // a figure beside rows starts where the first row starts, and what follows comes right under the taller of the two
+  function level(panel, say) {
+    const art = panel.querySelector('.art .fig'), img = art && art.querySelector('img');
+    if (!img || !shown(art)) { if (art && shown(art)) say('no figure picture'); return; }
+    const box = r(img), high = Math.min(box.height, box.width * img.naturalHeight / img.naturalWidth);
+    const top = box.top + (box.height - high) * parseFloat(getComputedStyle(img).objectPosition.split(' ')[1]) / 100;
+    const rows = [...panel.querySelectorAll('.body .vm')].filter(shown).map(r);
+    const beside = rows.filter((a) => (a.left >= box.right - 4 || a.right <= box.left + 4) && a.bottom > box.top && a.top < box.bottom);
+    if (!beside.length) return;
+    const first = Math.min(...beside.map((a) => a.top));
+    if (Math.abs(top - first) > 4) say('figure starts ' + Math.round(top - first) + ' below the first row');
+    const block = Math.max(top + high, ...beside.map((a) => a.bottom));
+    const under = [...panel.querySelectorAll('.arms, .left, .job, .events')].filter(shown).map(r).filter((a) => a.left < box.right && a.right > box.left && a.top > top);
+    if (under.length && Math.min(...under.map((a) => a.top)) - block > 20) say('hole of ' + Math.round(Math.min(...under.map((a) => a.top)) - block) + ' under the figure');
+  }
 })()`;
 
 /** SHOTS=<folder>: a picture of every size, to look at. */

@@ -19,5 +19,5 @@ const src = useStill(() => [props.gear ?? null, body.value, realColours.value], 
 </template>
 
 <style scoped>
-.still { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; }
+.still { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; object-position: var(--fig-at, 50% 50%); }
 </style>

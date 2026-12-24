@@ -146,5 +146,8 @@ const gauges = computed(() => fit.value.list);
 .tall.with-cam .in { grid-template: min(56.25cqw, 52cqh) minmax(0, 1fr) / minmax(0, 36%) minmax(0, 1fr); } .tall.with-cam .cam { grid-column: span 2; } .tall.with-cam .mon { border-top: 0; border-left: 1px solid color-mix(in srgb, var(--c) 34%, transparent); }
 .at-strip.with-cam .in { grid-template: minmax(0, 1fr) / 1.15fr 1fr; }
 .only .in { grid-template: minmax(0, 1fr) / 1fr !important; }
+/* a figure beside the readings starts where they start */
+.sol:not(.tall) .fig, .tall.with-cam .fig { --fig-at: 50% 0; }
+.sol:not(.cam-strip):not(.tall) .fig { padding-top: clamp(7px, 3.4cqh, 20px); }
 @media (prefers-reduced-motion: reduce) { .hd i { animation: none !important; } }
 </style>
