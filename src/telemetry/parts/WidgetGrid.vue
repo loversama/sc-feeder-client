@@ -5,7 +5,7 @@ import { WIDGETS } from '../widgets/registry';
 import { roomFor, rowCount, rowHeight, rowRules, shrinkEmpty, SIZES, sizeClass, type LayoutItem, type SizeClass } from '../layout/grid';
 
 /** A layout is told the space it has. One that measures itself answers in pixels down, on its own number of columns. */
-const props = defineProps<{ layout: (size: SizeClass, room: { w: number; h: number }) => LayoutItem[] | { items: LayoutItem[]; cols: number; widths?: number[] }; empty?: ReadonlySet<string> }>();
+const props = defineProps<{ layout: (size: SizeClass, room: { w: number; h: number }) => LayoutItem[] | { items: LayoutItem[]; cols: number; widths?: number[]; figure?: number }; empty?: ReadonlySet<string> }>();
 
 const GAP = 8;
 const NONE: ReadonlySet<string> = new Set();
@@ -26,6 +26,8 @@ const made = computed(() => (box.value.w ? props.layout(size.value, box.value) :
 const fitted = computed(() => (Array.isArray(made.value) ? null : made.value));
 // a page with columns of their own widths has room for a panel's large form
 provide('tlLarge', computed(() => !!fitted.value?.widths));
+// and there the figure's box stops growing: px
+provide('tlFigure', computed(() => fitted.value?.figure));
 const items = computed(() => {
   const all = Array.isArray(made.value) ? made.value : made.value.items;
   const shown = all.filter((i) => WIDGETS[i.id]);

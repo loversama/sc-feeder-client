@@ -25,7 +25,7 @@ import type { KitView } from '../../../shared/telemetry/kit';
 import type { GearBody, GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure, Injuries, Zone } from './figure.js';
 
-const props = defineProps<{ kit: KitView; body: GearBody; injuries?: Injuries; real?: boolean }>();
+const props = defineProps<{ kit: KitView; body: GearBody; injuries?: Injuries; real?: boolean; tight?: boolean }>();
 const emit = defineEmits<{
   /** false: there are no models to draw from. */
   (e: 'available', yes: boolean): void;
@@ -89,7 +89,9 @@ function fit(): void {
   const el = box.value;
   if (!figure || !el?.clientWidth || !el.clientHeight) return;
   // 1.05 m across: in a narrow box the figure keeps its height, and only the air beside the arms goes
-  figure.resize(el.clientWidth, el.clientHeight, 1.05);
+  // tight: a box made to the figure's width (On foot, large); the hand out is brought inside by looking a bit right
+  if (props.tight) figure.resize(el.clientWidth, el.clientHeight, 0.92, 0.0345);
+  else figure.resize(el.clientWidth, el.clientHeight, 1.05);
   report();
 }
 
@@ -123,6 +125,8 @@ watch(
     report();
   },
 );
+
+watch(() => props.tight, fit);
 
 watch(
   () => props.real,
