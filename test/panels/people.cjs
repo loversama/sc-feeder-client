@@ -58,6 +58,35 @@ const MEASURE = `(() => {
     if (/^crew/.test(fig.dataset.case)) { if (!has('.mate')) say('no crew row'); }
     else if (!['nothing', 'lost'].includes(fig.dataset.case) && !has('.pulse, .vm')) say('no vitals');
     if (/^foot/.test(fig.dataset.case)) level(panel, say);
+    // one column of readings is evenly spaced, the heart like the rest
+    const lines = panel.matches('.pp') ? [...panel.querySelectorAll('.body .vm')].filter(shown).map(r) : [];
+    if (lines.length > 2 && lines.every((a) => Math.abs(a.left - lines[0].left) < 30)) {
+      const mid = lines.map((a) => a.top + a.height / 2), gaps = mid.slice(1).map((v, i) => v - mid[i]);
+      if (Math.max(...gaps) - Math.min(...gaps) > 6) say('uneven rows ' + gaps.map(Math.round).join('/'));
+    }
+    const trace = panel.querySelector('.pp .trace, .body .trace');
+    if (trace && shown(trace) && r(trace).width < 58) say('heart line ' + Math.round(r(trace).width) + ' wide');
+    // the ship is a ring one can read, level with the readings beside it, hull and shields under it
+    const ring = panel.matches('.pp') && panel.querySelector('.in:not(.cam) > .art.compass > :last-child');
+    if (ring && shown(ring) && ['228x540', '600x750'].includes(fig.dataset.box)) {
+      if (r(ring).height < 90) say('ship ring ' + Math.round(r(ring).height) + ' high');
+      const first = panel.querySelector('.body .vm'), hs = panel.querySelector('.hs');
+      if (fig.dataset.box === '600x750' && first && Math.abs(r(ring).top - r(first).top) > 10) say('ship ring starts ' + Math.round(r(ring).top - r(first).top) + ' below the first row');
+      if (fig.dataset.box === '600x750' && hs && r(hs).top - r(ring).bottom > 20) say('hole of ' + Math.round(r(hs).top - r(ring).bottom) + ' above hull');
+    }
+    // Flight's readings keep air above whatever comes under them
+    for (const cells of [...panel.querySelectorAll('.fl .cells')].filter(shown)) {
+      const c = r(cells);
+      const under = [...panel.querySelectorAll('.end, .evs, .more, .ft, .pics, footer')].filter((e) => shown(e) && !e.contains(cells)).map(r)
+        .filter((b) => b.top >= c.top + c.height / 2 && b.left < c.right - 2 && b.right > c.left + 2);
+      const gap = under.length ? Math.min(...under.map((b) => b.top)) - c.bottom : 99;
+      if (gap < 5) say('Flight ' + Math.round(gap) + ' above the line below');
+    }
+    // the ship's name stands above its ring, and the readings keep clear of the guns under them
+    const tag = ring && panel.querySelector('.in:not(.cam) > .art.compass > .type'), hdg = ring && ring.querySelector('.hdg-k');
+    if (tag && hdg && shown(tag) && shown(hdg) && r(tag).bottom > r(hdg).top + 1 && r(tag).right > r(hdg).left && r(tag).left < r(hdg).right) say('ship name over the heading');
+    const arms = panel.querySelector('.pp .arms');
+    for (const v of [...panel.querySelectorAll('.pp .body .vm')].filter(shown)) if (arms && shown(arms) && v.getBoundingClientRect().left < r(arms).right - 2 && r(v).right > r(arms).left + 2 && r(v).bottom > r(arms).top + 2 && r(v).top < r(arms).bottom) say('reading ' + Math.round(r(v).bottom - r(arms).top) + ' into the guns');
     // a camera is a picture, never a sliver
     const pic = panel.matches('.pp') && panel.querySelector('.in > .pic');
     if (pic && shown(pic) && r(pic).height < 60) say('camera ' + Math.round(r(pic).height) + ' high');
