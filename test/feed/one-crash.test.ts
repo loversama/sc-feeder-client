@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { isSameMoment, serverEventToClient } from '../../shared/feed-events';
+import { isSameMoment, plainPlace, serverEventToClient } from '../../shared/feed-events';
+import { placeLabel } from '../../shared/place-label';
+import { capitalised } from '../../shared/game-names';
 import { parseLogContent, resetParserState } from '../../electron/modules/log-parser';
 import { getGlobalKillEvents, initializeEventProcessor, processKillEvent } from '../../electron/modules/event-processor';
 import { getEventDatabase } from '../../electron/modules/event-database';
@@ -144,6 +146,40 @@ test('a later corrected copy replaces the wrong place of the same server event',
   const rows = await rowsOf(c);
   assert.equal(rows.length, 1);
   assert.equal(rows[0].location, 'Nyx Levski');
+});
+
+test('the city the log names, not whose law applies there; also for an entry already saved with that', async () => {
+  const c = crash(102);
+  const log = c.log.replaceAll('Stanton4_NewBabbage', 'levski_all-001'), names = c.names.replaceAll('Stanton4_NewBabbage', 'levski_all-001');
+  const law = `<${c.at(-60_000)}> [Notice] <SHUDEvent_OnNotification> Added notification "Entered People's Alliance Jurisdiction: " [8] to queue. New queue size: 1, MissionId: [00000000-0000-0000-0000-000000000000], ObjectiveId: [] [Team_CoreGameplayFeatures][Missions][Comms]\n`;
+  const place = async () => { const wrecks = (await rowsOf(c)).filter((e) => e.eventData?.reason); assert.equal(wrecks.length, 1); return placeLabel(wrecks[0].location)?.text; };
+  await parseLogContent(law + log + names, false);
+  assert.equal(await place(), 'Levski, Delamar');
+
+  const saved = crash(103);
+  getEventDatabase().insertEvent({
+    id: `vd410_${saved.ship}_2`, timestamp: saved.at(637), killers: ['Environment'], victims: ['Test_Owner'], deathType: 'Collision', vehicleType: 'ORIG_m80', vehicleModel: 'ORIG_m80', playerName: 'TestPilot',
+    eventDescription: "You died when Test_Owner's M80 crashed", location: "People'S Alliance Jurisdiction", isPlayerInvolved: true, metadata: { source: { local: true, server: true } },
+    eventData: { reason: 'Collision', vehicleId: saved.ship, aboard: [{ name: 'TestPilot', died: true }] },
+  } as any, 'both');
+  resetParserState();
+  await parseLogContent(login() + saved.log.replaceAll('Stanton4_NewBabbage', 'levski_all-001'), true);
+  const [e] = await rowsOf(saved);
+  assert.equal(placeLabel(e.location)?.text, 'Levski, Delamar');
+});
+
+test('place names keep their small s; parts of a city are the city, nothing else is guessed', () => {
+  assert.equal(plainPlace("People'S Alliance Jurisdiction"), "People's Alliance Jurisdiction");
+  assert.equal(capitalised("People's alliance"), "People's Alliance");
+  assert.equal(placeLabel('levski_v2_refindeck')?.text, 'Levski, Delamar');
+  assert.equal(placeLabel('levskiish_1'), undefined);
+  assert.equal(placeLabel("People's Alliance Jurisdiction"), undefined);
+});
+
+test('since when the owner plays is not part of a crash', () => {
+  const crashed = { ...serverEventToClient(crash(104).owners, 'TestPilot')!, victimRsiRecord: '#1', victimEnlisted: 'Oct 1 2016' } as any;
+  assert.equal(eventStory(crashed, o).about, undefined);
+  assert.equal(eventStory({ ...crashed, victimOrg: 'Test Org', victimOrgSid: 'TST' }, o).about?.org?.name, 'Test Org');
 });
 
 test('a dogfight: ships of one class destroyed within seconds stay apart', () => {

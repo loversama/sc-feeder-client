@@ -5,6 +5,7 @@
  * categories and provides resolution logic for zone hierarchy determination.
  */
 
+import { capitalised } from '../../shared/game-names';
 import {
   ZoneClassification,
   SystemType,
@@ -271,11 +272,7 @@ export class ZoneClassifier {
     }
     
     // Generic cleanup for unknown zones
-    return cleanId
-      .replace(/^OOC_/, '')
-      .replace(/_/g, ' ')
-      .replace(/\b\w/g, l => l.toUpperCase())
-      .trim();
+    return capitalised(cleanId.replace(/^OOC_/, '').replace(/_/g, ' ')).trim();
   }
   
   /**
