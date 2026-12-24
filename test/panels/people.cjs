@@ -7,7 +7,7 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 
-const BOXES = ['228x540', '291x593', '391x593', '391x637', '460x505', '471x566', '600x750', '587x312', '900x390', '388x256', '491x283', '957x250', '590x380'];
+const BOXES = ['228x540', '291x593', '391x593', '391x637', '460x505', '471x566', '600x750', '587x312', '900x390', '388x256', '491x283', '957x250', '590x380', '783x587', '1250x320', '290x385'];
 const PAGE = path.join(__dirname, '.out-people', 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

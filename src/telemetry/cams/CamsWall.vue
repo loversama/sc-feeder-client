@@ -60,7 +60,10 @@ const rows = computed(() => {
   const top = list.value.slice(0, TOP);
   const n = top.length;
   const upright = space.value.h > space.value.w;
-  const across = upright ? (n <= 2 ? 1 : 2) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+  // beside a ship's own row, up to four people stand in one row where each still has room: no one left alone under it
+  const singles = top.filter((t) => !crewed(t)).length;
+  const inOne = !upright && singles < n && singles >= 2 && singles <= 4 && space.value.w / singles >= 290;
+  const across = inOne ? singles : upright ? (n <= 2 ? 1 : 2) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
   const out: Tile[][] = [];
   columns.value = across;
   let open: Tile[] | null = null;

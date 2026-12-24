@@ -26,7 +26,8 @@ const lost = computed(() => props.m.person.state === 'lost');
   </button>
 </template>
 <style scoped>
-.mate { container: mate / size; min-width: 0; min-height: 0; padding: 0; text-align: left; font: inherit; color: inherit; background: color-mix(in srgb, var(--tl-raise) 45%, transparent); border: 1px solid var(--tl-line-soft); cursor: pointer; }
+.mate { container: mate / size; min-width: 0; min-height: 0; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-top: 1px solid var(--tl-line-soft); cursor: pointer; }
+.pic :deep(.stamp) { inset: auto 4px 4px auto; }
 .mate.down { box-shadow: inset 3px 0 0 var(--tl-bad); } .mate.hurt { box-shadow: inset 3px 0 0 var(--tl-warn); }
 .in { height: 100%; display: flex; align-items: center; gap: 14px; padding: 8px 12px 8px 8px; }
 .pic { flex: none; aspect-ratio: 16 / 9; height: min(100%, calc(38cqw * 9 / 16)); display: grid; }
@@ -47,5 +48,8 @@ const lost = computed(() => props.m.person.state === 'lost');
 /* a narrow row: the name keeps its place, the heart is its number, the seat and the moving line go */
 @container mate (max-width: 400px) { .in { gap: 8px; padding-right: 8px; } .pic { height: min(100%, calc(26cqw * 9 / 16)); } .trace, .head small { display: none; } .body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 2px 8px; } .vit { grid-column: 1 / -1; gap: 3px 10px; } .pulse { --vm-size: 12px; --vm-font: 13px; } .pulse :deep(.vm.vm-row) { container-type: normal; display: flex; align-items: center; gap: 5px; } .pulse :deep(.bar) { display: none; } }
 @container mate (max-width: 260px) { .vit { grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 6px; --vm-size: 11px; --vm-font: 12px; } .vit :deep(.vm.vm-row) { column-gap: 2px; } .vit :deep(small) { margin-left: 0; font-size: 9px; } .in { gap: 5px; padding-inline: 4px 5px; } .pic :deep(.none b) { font-size: 7.5px; letter-spacing: 0; } .vit :deep([data-vital='water']:not(.warn, .bad)), .vit :deep([data-vital='food']:not(.warn, .bad)) { display: none; } }
+/* room beside the name for the heart's line, and under it for the vitals with their words, two by two */
+@container mate (min-width: 440px) and (min-height: 68px) and (max-height: 104px) { .body { grid-template-columns: auto minmax(0, 1fr); } .trace { display: block; } .head small { display: inline; } .pulse :deep(.vm.vm-row) { justify-content: space-between; } .vit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 18px; } .vit :deep(.w) { display: inline; } .vit :deep([data-vital]) { display: grid; } }
+@container mate ((max-width: 320px) or ((max-width: 400px) and (min-height: 68px))) { .vit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 3px 8px; } }
 @container mate (max-aspect-ratio: 4 / 3) and (min-height: 320px) { .in { flex-direction: column; padding: 10px; align-items: stretch; } .pic { width: 100%; height: auto; max-height: 62cqh; } .body { gap: 16px; } .head b { font-size: 16px; } .pulse { --vm-size: 18px; --vm-font: 22px; } .vit { gap: 14px 22px; --vm-size: 15px; --vm-font: 15px; } }
 </style>

@@ -67,7 +67,7 @@ function fit() {
   const el = inner.value;
   if (!el) return;
   delete el.dataset.drop;
-  for (let n = 1; n < 3 && el.scrollHeight > el.clientHeight + 1; n++) el.dataset.drop = String(n);
+  for (let n = 1; n < 4 && el.scrollHeight > el.clientHeight + 1; n++) el.dataset.drop = String(n);
 }
 let sized: ResizeObserver | undefined;
 onMounted(() => {
@@ -75,7 +75,7 @@ onMounted(() => {
   (sized = new ResizeObserver(fit)).observe(inner.value);
 });
 // what stands inside is drawn by the frame around it, so this component hears of no update of its own
-watch(() => [camera.value, lost.value, props.now, m.value], fit, { flush: 'post' });
+watch(() => [camera.value, lost.value, !!ship.value, guns.value, p.value.state === 'dead', !!p.value.bpm, vit.value.length, !!m.value.extra?.lastShip, !!m.value.extra?.contract, events.value.length].join(), fit, { flush: 'post' });
 onBeforeUnmount(() => sized?.disconnect());
 </script>
 <template>
@@ -104,7 +104,7 @@ onBeforeUnmount(() => sized?.disconnect());
             </div>
             <div v-if="vit.length" class="vit"><VitalMark v-for="v in vit" :key="v.key" :kind="v.key" shape="row" :value="v.pct" :level="v.level" /></div>
           </div>
-          <FlightOf v-if="ship && !lost" class="flight" :ship="ship" :trip="trip" :speeds="speeds?.get(tile.id)" />
+          <FlightOf v-if="ship && !lost" class="flight" :class="{ said: !!trip }" :ship="ship" :trip="trip" :speeds="speeds?.get(tile.id)" />
           <div v-if="guns" class="arms" :style="{ '--guns': guns }"><OverviewGuns :gear="m.extra?.gear" /></div>
           <div v-if="!ship && events.length" class="events"><p v-for="e in events" :key="e.key" :class="e.severity"><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></p></div>
           <LastShipMini v-if="!ship && m.extra?.lastShip" class="left" :ship="m.extra.lastShip" :live="m.extra.live" :now="now" />
@@ -154,10 +154,10 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .events { display: none; margin: 0 var(--pad); padding: 4px 0; border-top: 1px solid var(--tl-line-soft); overflow: hidden; flex-flow: column wrap; }
 .events p { margin: 0; width: 100%; display: flex; justify-content: space-between; gap: 10px; height: 27px; align-items: center; font-size: 12.5px; } .events span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .events .warn span { color: var(--tl-warn); } .events .alert span { color: var(--tl-bad); } .events time { color: var(--tl-faint); white-space: nowrap; }
 .vessel .events { display: none; }
-.in.in[data-drop] .events.events.events { display: none !important; } .in[data-drop] .job.job { display: none; } .in[data-drop='2'] .left.left { display: none !important; }
+.in.in[data-drop] .events.events.events { display: none !important; } .in[data-drop] .job.job { display: none; } .in[data-drop='2'] .left.left, .in[data-drop='3'] .left.left, .in.in.in[data-drop='3'] > .arms { display: none !important; }
 /* on foot: figure and vitals side by side under the camera, the heart over both. The figure's row takes what the figure can use, the rest is the events' */
 .walk.cam { --figcol: calc(clamp(124px, 44cqw, 250px) + 14px + var(--pad)); --artmin: 150px; --foot: 46px; display: grid; grid-template: 'pic pic' auto 'pulse pulse' auto 'art vit' minmax(min-content, min(536px, calc((100cqw - var(--figcol) - var(--pad)) * 2 + 16px))) 'guns guns' auto 'left left' auto 'job job' auto 'ev ev' 1fr 'ft ft' var(--foot) / minmax(0, 1fr) var(--figcol); }
-.walk.cam > .pic { grid-area: pic; } .walk.cam > .body { display: contents; } .walk.cam .pulse { grid-area: pulse; margin: 0 var(--pad); border-bottom: 1px solid var(--tl-line-soft); }
+.walk.cam > .pic { grid-area: pic; } .walk.cam > .body { display: contents; } .walk.cam .pulse { grid-area: pulse; height: 34px; margin: 0 var(--pad); border-bottom: 1px solid var(--tl-line-soft); }
 .walk.cam .art { grid-area: art; margin: 8px 0 8px var(--pad); contain: size; min-height: var(--artmin); } .walk.cam .vit { grid-area: vit; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; margin: 8px var(--pad) 8px 14px; }
 .walk .arms { grid-area: guns; height: calc(var(--guns) * 28px + 7px); } .walk .left { grid-area: left; } .walk .job { grid-area: job; } .walk .ft { grid-area: ft; } .walk .events { grid-area: ev; align-self: start; }
 /* on foot without a camera: the figure is the picture */
@@ -213,8 +213,9 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   /* a camera: the picture over both, so that figure and vitals start on one line under it */
   .walk.cam { grid-template: 'pic pic' auto 'art body' minmax(min-content, 1fr) 'art guns' auto 'art left' auto 'job job' auto 'ft ft' 44px / minmax(0, 43fr) minmax(0, 57fr); }
   .walk.cam > .pic { margin-right: 12px; } .walk.cam .art { min-height: 0; }
-  .walk:not(.cam) { grid-template-rows: 0 minmax(0, 1fr) auto auto auto 44px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); } .walk:not(.cam) .art { grid-row: 1 / 5; --fig-at: 50% 0; margin-top: 8px; contain: size; min-height: 0; }
-  .walk.walk .pulse { align-items: start; flex: 0 0 40px; } .walk.walk .trace { top: 13px; }
+  .walk:not(.cam) { grid-template-rows: 0 minmax(0, 1fr) auto auto auto 44px; grid-template-columns: minmax(0, 1.5fr) minmax(170px, 1fr); } .walk:not(.cam) .art { grid-row: 1 / 5; --fig-at: 50% 0; margin-top: 8px; contain: size; min-height: 0; }
+  /* the heart's line as high as a vital's, so the gap under it is the others' */
+  .walk.walk .pulse.pulse.pulse { align-items: start; flex: 0 0 auto; height: 24px; margin-bottom: 8px; }
   .walk:not(.cam) .nosig { grid-area: pic; margin: 8px 0 0 12px; }
   .walk:not(.cam):has(.nosig) { grid-template-rows: auto minmax(0, 1fr) auto auto auto 44px; } .walk:not(.cam):has(.nosig) .art { grid-row: 2 / 5; } .walk:not(.cam) .nosig { grid-column: 1 / -1; } .walk:not(.cam):has(.nosig) > .body { grid-row: 2; }
   .vessel, .vessel.cam { grid-template: 'pic body' auto 'art fl' minmax(0, 1fr) 'hs fl' auto 'job job' auto 'ft ft' 44px / minmax(0, 43fr) minmax(0, 57fr); }
@@ -222,7 +223,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .vessel .vit { grid-template-columns: minmax(0, 1fr); gap: 5px; flex: 0 1 auto; } .vessel .body { padding-bottom: 10px; justify-content: center; } .vessel .pulse { flex: 0 0 40px; }
   .vessel .vit :deep(.vm-row) { grid-template-columns: 15px 62px minmax(0, 1fr) 46px; } .vessel .vit :deep(.vm-row .bar) { grid-column: 3; grid-row: 1; } .vessel .vit :deep(.vm-row .n) { grid-column: 4; text-align: right; }
   .vessel .hs, .vessel.cam .hs { grid-area: hs; grid-template-columns: repeat(2, minmax(0, 1fr)); padding: 0 0 12px 12px; gap: 6px 16px; }
-  .vessel .flight { grid-area: fl; margin: 0 0 0 14px; border-left: 1px solid var(--tl-line-soft); }
+  .vessel .flight { grid-area: fl; margin: 12px 0 0 14px; }
+  .vessel.cam { grid-template: 'pic body' auto 'hs fl' auto 'art fl' minmax(0, 1fr) 'job job' auto 'ft ft' 44px / minmax(0, 43fr) minmax(0, 57fr); }
   .ft { grid-area: ft; height: 44px; --cols: minmax(0, 43fr) minmax(0, 57fr); } .job { grid-area: job; }
   .events { display: none !important; }
   /* the picture never pushes the foot out: it is cropped instead */
@@ -233,7 +235,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 /* wide and high: what happened stands under the vitals */
 @container person (min-aspect-ratio: 7 / 10) and (min-width: 400px) and (min-height: 660px) {
   .walk.cam, .walk:not(.cam) { grid-template: 'pic pic' auto 'art body' auto 'art guns' auto 'art left' auto 'art ev' minmax(0, 1fr) 'job job' auto 'ft ft' 44px / minmax(0, 43fr) minmax(0, 57fr); }
-  .walk:not(.cam) { grid-template-rows: 0 auto auto auto minmax(0, 1fr) auto 44px; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); }
+  .walk:not(.cam) { grid-template-rows: 0 auto auto auto minmax(0, 1fr) auto 44px; grid-template-columns: minmax(0, 1.5fr) minmax(170px, 1fr); }
   .walk.walk.walk:not(.cam) > .art { grid-row-end: 6; }
   .walk.walk .vit.vit { flex: none; } .walk.walk .events.events { display: flex !important; height: auto; align-self: stretch; min-height: 35px; margin: 0 14px 6px 18px; }
 }
@@ -246,11 +248,11 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .walk .arms.arms { margin: 0 0 0 12px; border-top: 0; padding: 0; height: calc(var(--guns) * 28px); } .walk .left.left, .walk .job.job { margin: 0 0 0 12px; } .walk .events.events { display: flex !important; height: auto; align-self: stretch; min-height: 35px; margin: 0 0 4px 12px; }
   .corner.corner { width: 10cqw; }
   .walk.walk.walk .nosig { grid-area: pic; } .walk.walk.walk > .body.body { grid-area: body; }
-  .vessel.vessel.vessel { display: grid; grid-template: 'pic body fl' auto 'art body fl' minmax(0, 1fr) 'hs body fl' auto 'job body fl' auto 'ft ft ft' 42px / minmax(0, 37fr) minmax(0, 26fr) minmax(0, 37fr); }
+  .vessel.vessel.vessel { display: grid; grid-template: 'pic body fl' auto 'hs body fl' auto 'art body fl' minmax(0, 1fr) 'job body fl' auto 'ft ft ft' 42px / minmax(0, 1fr) minmax(0, min(320px, 26cqw)) minmax(0, 37cqw); }
   .vessel.vessel .pic, .vessel .nosig { grid-area: pic; margin: 10px 0 6px 12px; width: auto; } .vessel.vessel.vessel > .compass { display: grid; grid-area: art; margin: 6px 0 4px 12px; } .vessel.vessel.cam .corner { display: block; } .vessel.vessel.vessel.cam > .compass { display: none; }
-  .vessel.vessel .hs.hs { grid-area: hs; padding: 2px 0 10px 12px; align-self: end; } .vessel.vessel .body.body { grid-area: body; padding: 6px 4px 8px 16px; display: flex; flex-direction: column; justify-content: flex-start; } .vessel.vessel .vit.vit { flex: 1 1 0; align-content: start; gap: 8px; }
+  .vessel.vessel .hs.hs { grid-area: hs; padding: 2px 0 10px 12px; align-self: start; } .vessel.vessel .body.body { grid-area: body; padding: 6px 4px 8px 16px; display: flex; flex-direction: column; justify-content: flex-start; } .vessel.vessel .vit.vit { flex: 1 1 0; align-content: start; gap: 8px; }
   .vessel.vessel .vit.vit :deep(.vm-row) { grid-template-columns: auto minmax(0, 1fr) auto; } .vessel.vessel .vit.vit :deep(.vm-row .bar) { grid-column: 1 / -1; grid-row: 2; } .vessel.vessel .vit.vit :deep(.vm-row .n) { grid-column: 3; } .vessel .vit.vit :deep(.w) { visibility: visible; }
-  .vessel.vessel .flight.flight { grid-area: fl; margin: 0 0 0 12px; }
+  .vessel.vessel .flight.flight { grid-area: fl; margin: 10px 0 0 12px; }
   .ft.ft { height: 42px; --cols: minmax(0, 37fr) minmax(0, 63fr); }
   .vessel .face.face { display: none; }
   .walk.walk.walk.in:not(#_) > .pic { aspect-ratio: auto; height: min(37cqw * 9 / 16, 100cqh - 62px - var(--guns, 0) * 28px); }
@@ -278,6 +280,12 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .ft:not(.air) :deep(.rest .kv:not(.last)) { display: none; }
 @container person (max-height: 250px) { .ft.ft:not(.air) :deep(.rest .kv:not(.last)) { display: flex; } .walk.walk.cam .art { display: none; } }
 @container person (max-height: 280px) { .walk.walk.walk .events.events { display: none !important; } }
+/* one column and not high (four in a row under a ship): the picture gives way, Flight's speed goes to the foot */
+@container person (min-height: 251px) and (max-height: 420px) and (max-aspect-ratio: 1 / 1) and (max-width: 399px) {
+  .in:not(#_) > .pic { aspect-ratio: auto; height: min(100cqw * 9 / 16, 26cqh); } .in > .pic :deep(img) { object-fit: cover; }
+  .walk.walk:not(.cam) > .art { min-height: 110px; }
+  .vessel.vessel.vessel > .flight { display: none; } .ft.ft:not(.air) :deep(.rest .kv:not(.last)) { display: flex; }
+}
 /* a wide camera in a low panel must not push the end out */
 @container person (min-width: 320px) and (max-height: 620px) and (max-aspect-ratio: 7 / 10) { .walk.cam > .pic { aspect-ratio: auto; height: 172px; } .walk.cam > .pic :deep(img) { object-fit: cover; } }
 </style>
