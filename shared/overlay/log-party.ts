@@ -120,7 +120,8 @@ export function createLogParty() {
       return;
     }
     if (/^Party Disbanded/.test(text)) {
-      clear(); // the "X left" lines before it stay
+      clear();
+      events = []; // the party is over: nobody's row is kept
       leftAt = at;
       version++;
       return;

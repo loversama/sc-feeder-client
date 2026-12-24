@@ -6,6 +6,7 @@ import { PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, runPartyOverlaySplit,
 import { createLogParty, type LogParty } from '../../shared/overlay/log-party';
 import { partyView, NOTICE_MS } from '../../shared/overlay/party-view';
 import { partyNames } from '../../shared/overlay/party-names';
+import { drawSections, goneRows, keepPlaces, partyWords, withGone, type Place } from '../../shared/overlay/party-words';
 import { EMPTY_ORG_GRACE_MS, visibleSections, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
 // ---- settings ----
@@ -83,7 +84,7 @@ test('own log: who left goes, their marker too; kicked, disbanded and a new part
   assert.deepEqual(out.state(), { names: [], left: [], marked: 0, events: [] });
   assert.deepEqual(read(...lines, notice(90_000, 'You have been kicked from the party')).state().names, []);
   const disbanded = read(...lines, hasLeft(90_000, 'Test_Bo'), notice(90_001, 'Party Disbanded'));
-  assert.deepEqual([names(disbanded.state()), disbanded.state().marked, disbanded.state().events.at(-1)?.kind], [[], 0, 'left'], 'the "left" line survives the party ending');
+  assert.deepEqual([names(disbanded.state()), disbanded.state().marked, disbanded.state().events.length], [[], 0, 0], 'the party is over: no row is kept');
   t.reset();
   assert.deepEqual(t.state(), { names: [], left: [], marked: 0, events: [] }, 'another Game.log');
 });
@@ -441,4 +442,61 @@ test('invite: a used one is spent, and a late one from before a party that was l
   assert.deepEqual(namesAfter(asks(0, 'Test_Ava'), quits(100), accepts(400)), []);
   assert.deepEqual(namesAfter(asks(200, 'Test_Ava'), quits(100), accepts(400)), ['Test_Ava']);
   assert.deepEqual(namesAfter(asks(0, 'Test_Ava'), quits(390), accepts(390)), ['Test_Ava'], 'leaving and joining in one moment');
+});
+
+// ---- "Joined" / "Left" by the name (A9) ----
+const line = (kind: 'joined' | 'left', name: string, id = 1) => ({ id, kind, name, until: 6000 });
+const seat = (name: string, shipKey: string | null = null) => ({ userId: name, name, status: 'foot' as const, health: 90, o2: 100, shipKey });
+
+test('words: the newest one per person, and who left keeps the place they had', () => {
+  const words = partyWords([line('joined', 'Test_Ava', 1), line('left', 'Test_Ava', 2)]);
+  assert.deepEqual([...words.values()].map((w) => w.text), ['Left']);
+  const places = new Map<string, Place>();
+  keepPlaces(places, [{ kind: 'member', key: 'a', member: seat('Test_Bo') }, { kind: 'member', key: 'b', member: seat('Test_Ava') }], [{ name: 'Test_Cy' }], 1000);
+  const gone = goneRows(words, places, new Set(['test_bo']), new Map());
+  assert.deepEqual(gone.map((g) => [g.name, g.index, g.quiet]), [['Test_Ava', 1, false]]);
+  assert.deepEqual(withGone(['Bo', 'Dee'], gone.map((g) => ({ index: g.index, entry: g.name }))), ['Bo', 'Test_Ava', 'Dee']);
+});
+
+test('words: never a second entry for somebody listed elsewhere; a place is remembered for a while only', () => {
+  const words = partyWords([line('left', 'Test_Ava')]);
+  const places = new Map<string, Place>();
+  keepPlaces(places, [], [{ name: 'Test_Ava' }], 1000);
+  assert.deepEqual(goneRows(words, places, new Set(['test_ava']), new Map()), []);
+  keepPlaces(places, [], [], 20_000);
+  assert.equal(goneRows(words, places, new Set(), new Map())[0].quiet, true);
+  keepPlaces(places, [], [], 60_000);
+  assert.equal(places.size, 0);
+});
+
+test('words: party over keeps no row', () => {
+  const party = createLogParty();
+  for (const l of [...asks(0, 'Test_Ava'), ...accepts(5), shown(100, 'Test_Ava has left the party.').replace('Added notification "', 'Added notification "\n'), shown(101, 'Party Disbanded')].join('\n').split('\n')) party.line(l);
+  assert.deepEqual(party.state().events, []);
+});
+
+test('words: one entry per person at every moment, with and without an org, and the count of a crew leaves out who left', () => {
+  const ship = { key: '1', model: 'RSI Galaxy', name: null } as never;
+  const crew = (...names: string[]) => ({ kind: 'ship' as const, key: '1', ship, crew: names.map((n) => seat(n, '1')), expanded: true });
+  const solo = (name: string) => ({ kind: 'member' as const, key: name, member: seat(name) });
+  const party = (rows: unknown[], quiet: string[], notices: ReturnType<typeof line>[]) => ({ rows: rows as never[], party: { quiet: quiet.map((n) => ({ key: n, name: n })), notices } });
+  const everybody = (drawn: ReturnType<typeof drawSections>) =>
+    drawn.flatMap((s) => [...s.rows.flatMap((r) => (r.kind === 'member' ? [r.member.name] : r.crew.map((m) => m.name))), ...s.quiet.map((q) => q.name)]);
+  const once = (list: string[]) => assert.equal(new Set(list).size, list.length, list.join(' '));
+  for (const [before, after] of [
+    [party([crew('Test_Me', 'Test_Ava')], [], []), party([crew('Test_Me')], [], [line('left', 'Test_Ava', 2)])],
+    [party([solo('Test_Ava'), solo('Test_Me')], [], []), party([solo('Test_Me')], [], [line('left', 'Test_Ava', 2)])],
+    [party([solo('Test_Me')], ['Test_Ava'], []), party([solo('Test_Me')], [], [line('left', 'Test_Ava', 2)])],
+  ]) {
+    for (const org of [[], [{ rows: [solo('Test_Ava')] as never[] }]]) {
+      const places = new Map<string, Place>();
+      once(everybody(drawSections([before] as never[], places, 1000)));
+      // long after the last redraw: the place is still known
+      const drawn = drawSections([after, ...org] as never[], places, 120_000);
+      once(everybody(drawn));
+      assert.ok(everybody(drawn).includes('Test_Ava'), 'still there for the word');
+      const said = drawn.map((s) => s.wordOf('Test_Ava')?.text).filter(Boolean);
+      assert.deepEqual(said, org.length ? ['Left', 'Left party'] : ['Left']);
+    }
+  }
 });

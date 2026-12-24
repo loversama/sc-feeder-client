@@ -18,6 +18,8 @@ import { resolveOverlay } from '../../../shared/overlay/overlay-resolve';
 import { isCollapsed, overlayCard, planFit, visibleSections, type FitPlan, type OrgSeenMap, type OverlaySectionState } from '../../../shared/overlay/overlay-sections';
 import MemberRow from './MemberRow.vue';
 import type { PartyOverlayState } from './types';
+import PartyWordTag from './PartyWord.vue';
+import { drawSections, isGone, type PartyWord, type Place } from '../../../shared/overlay/party-words';
 import ShipHead from './ShipHead.vue';
 import type { OverlayLive } from '../../../shared/overlay/overlay-own';
 import type { Subject } from '../../../shared/overlay/overlay-effects';
@@ -129,6 +131,18 @@ const subjects = computed<Subject[] | null>(() => {
     }),
   );
 });
+const places = new Map<string, Place>();
+const drawnSections = computed(() => drawSections(sections.value, places, Date.now()));
+// worked out once per word: a redraw must not shift a running animation
+const delays = new Map<number, string>();
+function leaving(word?: PartyWord) {
+  if (!word) return undefined;
+  if (!delays.has(word.id)) delays.set(word.id, `${Math.max(0, word.until - Date.now() - 300)}ms`);
+  return { animationDelay: delays.get(word.id) };
+}
+/** Somebody kept in a crew after leaving. */
+const goneWord = (sec: { wordOf: (n: string) => PartyWord | undefined }, m: { userId: string; name: string }) => (isGone(m) ? sec.wordOf(m.name) : undefined);
+
 const { fx, now, calm } = useOverlayFx(() => subjects.value, () => props.state.effects);
 
 const compact = computed(() => props.state.compact || plan.value.compact);
@@ -137,30 +151,27 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
 
 <template>
   <div ref="root" class="po" :class="{ compact }">
-    <section v-for="(sec, i) in sections" :key="sec.key" class="sec" :class="{ folded: collapsed(i), appear: fading.get(sec.key) }" data-test="overlay-section">
+    <section v-for="(sec, i) in drawnSections" :key="sec.key" class="sec" :class="{ folded: collapsed(i), appear: fading.get(sec.key) }" data-test="overlay-section">
     <header class="head">
       <span class="label">{{ sec.source.scope === 'party' ? 'Party' : 'Org' }}</span>
       <span class="title">{{ sec.source.label }}</span>
       <span class="count">{{ sec.party ? `${sec.party.size} in party` : `${sec.online} online` }}</span>
     </header>
-    <div v-if="sec.party?.notices.length" class="notices">
-      <div v-for="n in sec.party.notices" :key="n.id" class="notice" :class="n.kind" data-test="party-notice-line"><b>{{ n.name }}</b> {{ n.kind }}</div>
-    </div>
     <div v-if="collapsed(i)" class="more" data-test="overlay-more">{{ sec.shownOnline ? `+${sec.shownOnline} more online` : 'Nobody else online' }}</div>
 
     <div v-else-if="sec.rows.length" class="list">
       <template v-for="row in sec.rows" :key="row.key">
         <section v-if="row.kind === 'ship'" class="ship" :class="{ collapsed: !row.expanded }">
-          <ShipHead :ship="row.ship" :crew="row.crew.length" :names="row.expanded ? '' : row.crew.map((m) => m.name).join(' · ')" :compact="compact" :fx="fx[`${sec.key}|${row.ship.key}`]" :calm="calm" :now="now" />
+          <ShipHead :ship="row.ship" :crew="row.crew.filter((m) => !isGone(m)).length" :names="row.expanded ? '' : row.crew.map((m) => [m.name, sec.wordOf(m.name)?.text.toLowerCase()].filter(Boolean).join(' ')).join(' · ')" :compact="compact" :fx="fx[`${sec.key}|${row.ship.key}`]" :calm="calm" :now="now" />
           <div v-if="row.expanded" class="crew">
-            <MemberRow v-for="m in row.crew" :key="m.userId" :member="m" :compact="compact" :self="m.userId === sec.selfId" :fx="fx[`${sec.key}|${m.userId}`]" :calm="calm" nested />
+            <MemberRow v-for="m in row.crew" :key="m.userId" :member="m" :compact="compact" :self="m.userId === sec.selfId" :fx="fx[`${sec.key}|${m.userId}`]" :calm="calm" :word="sec.wordOf(m.name)" :gone="!!goneWord(sec, m)" :class="{ leaving: goneWord(sec, m) }" :style="leaving(goneWord(sec, m))" nested />
           </div>
         </section>
-        <MemberRow v-else :member="row.member" :compact="compact" :self="row.member.userId === sec.selfId" :fx="fx[`${sec.key}|${row.member.userId}`]" :calm="calm" />
+        <MemberRow v-else :member="row.member" :compact="compact" :self="row.member.userId === sec.selfId" :fx="fx[`${sec.key}|${row.member.userId}`]" :calm="calm" :word="row.gone?.word ?? sec.wordOf(row.member.name)" :gone="!!row.gone" :class="{ leaving: row.gone }" :style="leaving(row.gone?.word)" />
       </template>
     </div>
-    <div v-if="sec.party && (sec.party.quiet.length || sec.party.more)" class="quiet" data-test="party-quiet">
-      <div v-for="m in sec.party.quiet" :key="m.key" class="quiet-name">{{ m.name }}</div>
+    <div v-if="sec.party && (sec.quiet.length || sec.party.more)" class="quiet" data-test="party-quiet">
+      <div v-for="m in sec.quiet" :key="m.key" class="quiet-name" :class="{ gone: m.gone, leaving: m.gone }" :style="m.gone ? leaving(m.word) : undefined"><span>{{ m.name }}</span><PartyWordTag v-if="m.word" :key="m.word.id" :word="m.word" /></div>
       <div v-if="sec.party.more" class="quiet-more">{{ sec.party.more }} more</div>
     </div>
     </section>
@@ -246,7 +257,6 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
   text-transform: uppercase;
   color: #a1a1ae;
 }
-.notices,
 .quiet {
   margin-top: 4px;
   padding: 3px 10px 4px;
@@ -255,21 +265,36 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
   font-size: 12px;
   line-height: 1.45;
 }
-.notices {
-  border-left: 2px solid rgb(132, 132, 252);
-  animation: sec-in 0.4s ease-out;
-}
-.notice,
 .quiet-name {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  min-width: 0;
+}
+.quiet-name > span:first-child {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.notice {
-  color: #a1a1ae;
+/* who left: the row closes as the word ends */
+.leaving {
+  overflow: hidden;
+  animation: close 0.3s ease-in forwards;
 }
-.notice b {
-  color: #ececf1;
+.quiet-name.gone {
+  opacity: 0.7;
+}
+@keyframes close {
+  from {
+    max-height: 48px;
+  }
+  to {
+    max-height: 0;
+    padding-top: 0;
+    padding-bottom: 0;
+    border-width: 0;
+    opacity: 0;
+  }
 }
 .quiet {
   color: #8b8b99;
@@ -280,7 +305,6 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
 .quiet-more {
   font-size: 11px;
 }
-.compact .notices,
 .compact .quiet {
   margin-top: 2px;
   padding: 1px 8px 2px;

@@ -17,6 +17,8 @@ const CASES = [
   ...['org', 'joined', 'more'].flatMap((p) => [[`p-${p}-small`, `p=${p}&scale=0.75&compact=1`], [`p-${p}-large`, `p=${p}&scale=1.5`]]),
   ['p-two-light', 'p=more&bg=light'], ['p-none', 'p=none'],
   ...['five', 'all', 'shared'].map((p) => [`a8-${p}`, `p=${p}`]),
+  ...['card', 'ship', 'name', 'left', 'leftship', 'leftorg'].map((w) => [`a9-${w}`, `w=${w}`]),
+  ['a9-card-small', 'w=card&scale=0.75&compact=1'], ['a9-card-large', 'w=card&scale=1.5'],
 ];
 app.whenReady().then(async () => {
   fs.mkdirSync(out, { recursive: true });

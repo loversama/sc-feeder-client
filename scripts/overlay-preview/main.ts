@@ -6,7 +6,7 @@
  *   ?bg=light    bright backdrop (readability check)   ?self=<userId>  'you' marker (default u-kit)
  * Build: npx vite build --config scripts/overlay-preview/vite.config.ts
  */
-import { createApp, h } from 'vue';
+import { createApp, h, shallowRef } from 'vue';
 import PartyOverlay from '../../src/components/party-overlay/PartyOverlay.vue';
 import type { PartyOverlayState } from '../../src/components/party-overlay/types';
 import { previewLayout, previewParty, previewRoster } from './fixtures';
@@ -123,11 +123,34 @@ if (p) {
   Object.assign(state, { status: 'live', partySection: party3 ?? server, view, orgOn: orgOn || nobody, selfId: 'u-kit', sections: orgs, source: null, roster: null, layout: null });
 }
 
+// ?w=<scene>: "Joined" / "Left" by the name. The row is drawn first, then the log says it, as in game.
+//   card (joined, on foot), ship (joined, aboard), name (joined, no telemetry), left, leftship, leftorg (now in the org below)
+const w = q.get('w');
+const shownState = shallowRef<PartyOverlayState>(state);
+if (w) {
+  const man = (userId: string, name: string, status: 'foot' | 'ship' | 'offline', shipKey: string | null = null, crewRole?: string) => ({ userId, name, status, health: status === 'offline' ? null : 62, o2: status === 'offline' ? null : 100, shipKey, crewRole });
+  const aboard = w === 'ship' || w === 'leftship';
+  const me = aboard ? man('me', 'KitVance', 'ship', '1', 'PILOT') : man('me', 'KitVance', 'foot');
+  const ava = aboard ? man('a', 'AvaNightjar', 'ship', '1', 'TURRET') : w === 'name' ? man('a', 'AvaNightjar', 'offline') : man('a', 'AvaNightjar', 'foot');
+  const cy = man('c', 'Cy_Runner', 'foot');
+  const vids = { me: 'v-me', a: 'v-a', c: 'v-c' };
+  const at = (members: (typeof me)[]) => ({ source: { scope: 'party' as const, id: 'g1', label: 'Party' }, selfId: 'me', layout: null, vids, roster: { scope: 'party' as const, id: 'g1', generatedAt: '', ships: previewRoster.ships.slice(0, 1).map((x) => ({ ...x, key: '1' })), members } });
+  const org = { source: { scope: 'org' as const, id: 'VOID', label: '[VOID] Voidrunners' }, selfId: 'me', layout: null, vids, roster: { scope: 'org' as const, id: 'VOID', generatedAt: '', ships: [], members: [me, ava, man('d', 'DeeHollow', 'foot')] } };
+  const orgs = w === 'leftorg' ? [org] : [];
+  const make = (members: (typeof me)[], log: Parameters<typeof partyView>[1]): PartyOverlayState => ({ status: 'live', partySection: at(members), view: partyView(at(members), log, orgs, Date.now()), orgOn: orgs.length > 0, sections: orgs, compact, source: null, roster: null, layout: null, selfId: 'me' });
+  const leaving = w.startsWith('left');
+  shownState.value = make([me, ava, cy], null);
+  setTimeout(() => {
+    const event = { id: 1, kind: leaving ? ('left' as const) : ('joined' as const), name: 'AvaNightjar', at: Date.now() };
+    shownState.value = make(leaving ? [me, cy] : [me, ava, cy], { names: [], left: leaving ? ['avanightjar'] : [], marked: 0, events: [event] });
+  }, 300);
+}
+
 createApp({
   render: () =>
     h('div', { class: 'stage', style: screenH ? { width: `${Math.round((screenH * 16) / 9)}px`, height: `${screenH}px` } : {} }, [
       h('div', { class: 'overlay-frame', style: { width: `${300 * scale}px`, ...(maxHeight ? { top: `${Math.round(screenH! * 0.18)}px`, height: `${maxHeight * scale}px`, outline: '1px dashed rgba(251,191,36,.6)', overflow: 'hidden' } : {}) } }, [
-        h('div', { style: { width: '300px', transform: `scale(${scale})`, transformOrigin: 'top left' } }, [h(PartyOverlay, { state })]),
+        h('div', { style: { width: '300px', transform: `scale(${scale})`, transformOrigin: 'top left' } }, [h(PartyOverlay, { state: shownState.value })]),
       ]),
     ]),
 }).mount('#app');

@@ -108,9 +108,11 @@ export function partyView(
     if (now < since + NOTICE_MS) notices.push({ id: e.id, kind: e.kind, name: e.name, until: since + NOTICE_MS });
   }
   if (!others && !more && !notices.length) return null;
+  // somebody who joined and left again within the time: only the newest word
+  const latest = [...new Map(notices.map((n) => [low(n.name), n])).values()];
   quiet.sort((a, b) => a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }));
   const roster: OverlayRoster | null = carded.length
     ? { scope: 'party', id: server?.source.id ?? 'log', generatedAt: server?.roster?.generatedAt ?? '', members: carded, ships: [...ships.values()] }
     : null;
-  return { roster, quiet, more, notices: notices.slice(-4), size: 1 + others + more, selfId, taken };
+  return { roster, quiet, more, notices: latest.slice(-8), size: 1 + others + more, selfId, taken };
 }
