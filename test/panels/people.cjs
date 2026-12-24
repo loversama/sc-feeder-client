@@ -7,7 +7,7 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 
-const BOXES = ['228x540', '291x593', '391x593', '391x637', '460x505', '471x566', '600x750', '587x312', '900x390', '388x256', '491x283', '957x250', '590x380', '783x587', '1250x320', '290x385'];
+const BOXES = ['228x540', '291x593', '391x593', '391x637', '460x505', '471x566', '600x750', '587x312', '900x390', '388x256', '491x283', '957x250', '590x380', '783x587', '1250x320', '290x385', '292x383'];
 const PAGE = path.join(__dirname, '.out-people', 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -87,6 +87,14 @@ const MEASURE = `(() => {
     if (tag && hdg && shown(tag) && shown(hdg) && r(tag).bottom > r(hdg).top + 1 && r(tag).right > r(hdg).left && r(tag).left < r(hdg).right) say('ship name over the heading');
     const arms = panel.querySelector('.pp .arms');
     for (const v of [...panel.querySelectorAll('.pp .body .vm')].filter(shown)) if (arms && shown(arms) && v.getBoundingClientRect().left < r(arms).right - 2 && r(v).right > r(arms).left + 2 && r(v).bottom > r(arms).top + 2 && r(v).top < r(arms).bottom) say('reading ' + Math.round(r(v).bottom - r(arms).top) + ' into the guns');
+    // the foot stands at the bottom, and hull and shields clear of the heart under them
+    const ft = panel.matches('.pp') && panel.querySelector('.in > .ft');
+    if (ft && shown(ft) && panel.getBoundingClientRect().bottom - r(ft).bottom > 8) say('foot ' + Math.round(panel.getBoundingClientRect().bottom - r(ft).bottom) + ' above the bottom');
+    const hulls = panel.querySelector('.pp .hs'), beat = panel.querySelector('.pp .pulse');
+    if (hulls && beat && shown(hulls) && shown(beat) && r(beat).left < r(hulls).right - 2 && r(beat).right > r(hulls).left + 2) {
+      const low = Math.max(...[...hulls.children].filter(shown).map((e) => r(e).bottom));
+      if (r(beat).top >= r(hulls).top && low > r(beat).top + 2) say('hull ' + Math.round(low - r(beat).top) + ' into the heart');
+    }
     // a camera is a picture, never a sliver
     const pic = panel.matches('.pp') && panel.querySelector('.in > .pic');
     if (pic && shown(pic) && r(pic).height < 60) say('camera ' + Math.round(r(pic).height) + ' high');

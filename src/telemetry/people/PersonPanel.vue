@@ -154,7 +154,7 @@ button.corner, .back { z-index: 4; cursor: pointer; font: inherit; color: inheri
 .left, .job { flex: none; margin: 0 var(--pad); border-top: 1px solid var(--tl-line-soft); }
 .left { height: 50px; } .job { display: flex; align-items: center; gap: 10px; height: 30px; min-width: 0; } .job b { min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); }
-.ft { flex: none; height: 46px; margin: 0 var(--pad); --cols: minmax(0, 40fr) minmax(0, 60fr); }
+.ft { flex: none; height: 46px; margin: auto var(--pad) 0; --cols: minmax(0, 40fr) minmax(0, 60fr); }
 .events { display: none; margin: 0 var(--pad); padding: 4px 0; border-top: 1px solid var(--tl-line-soft); overflow: hidden; flex-flow: column wrap; }
 .events p { margin: 0; width: 100%; display: flex; justify-content: space-between; gap: 10px; height: 27px; align-items: center; font-size: 12.5px; } .events span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .events .warn span { color: var(--tl-warn); } .events .alert span { color: var(--tl-bad); } .events time { color: var(--tl-faint); white-space: nowrap; }
 .vessel .events { display: none; }
@@ -189,6 +189,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .left { display: grid !important; grid-template: 20px 20px / 40px auto auto minmax(0, 1fr); column-gap: 8px; align-content: center; } .left :deep(.scope-box) { grid-row: 1 / 3; } .left > :deep(b:first-of-type) { grid-column: 2 / -1; } .left :deep(em) { text-align: right; }
   .vessel .vit, .walk:not(.cam) .vit { grid-template-columns: minmax(0, 1fr); gap: 5px; } .vit :deep(.w) { visibility: visible !important; letter-spacing: 0.06em; }
   .vessel .pulse.pulse.pulse, .walk:not(.cam) .pulse.pulse.pulse { flex: 0 0 auto; height: 22px; margin-bottom: 2px; --vm-font: 18px; --vm-size: 16px; }
+  .vessel .trace.trace, .walk:not(.cam) .trace.trace { height: 22px; margin-top: -11px; } .vessel .hs { flex: none; padding-bottom: 3px; }
   .vessel .vit :deep(.vm-row), .walk:not(.cam) .vit :deep(.vm-row) { grid-template-columns: 15px 58px minmax(0, 1fr) 44px; } .vessel .vit :deep(.vm-row .bar), .walk:not(.cam) .vit :deep(.vm-row .bar) { grid-column: 3; grid-row: 1; } .vessel .vit :deep(.vm-row .n), .walk:not(.cam) .vit :deep(.vm-row .n) { grid-column: 4; text-align: right; }
   .walk.cam .vit { --vm-size: 13px; --vm-font: 14px; margin-left: 8px; gap: 10px; } .walk.cam .vit :deep(.vm-row) { gap: 3px 5px; } .walk.cam .vit :deep(.w) { font-size: 9.5px; letter-spacing: 0.02em; }
   .pic :deep(.stamp) { font-size: 11px; top: 6px; right: 6px; padding: 2px 6px; }
