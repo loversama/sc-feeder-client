@@ -66,6 +66,11 @@ export class FakeVoidlogServer {
     for (const c of this.#conns) if (c.authed) this.#send(c, event, data);
   }
 
+  /** The engine's ping: without it the app gives the connection up after 45 s. */
+  ping(): void {
+    for (const c of this.#conns) c.ws.send('2');
+  }
+
   get openSockets(): number {
     return this.#conns.size;
   }
@@ -85,6 +90,14 @@ export class FakeVoidlogServer {
 
   #onPacket(conn: Conn, p: string): void {
     if (p === '3') return; // engine.io pong
+    // an event with a binary part (a body cam picture): the header names it, the bytes follow and are not kept
+    const bin = /^45\d+-\/client,(\d*)(\[.*)$/s.exec(p);
+    if (bin) {
+      const [event, data] = JSON.parse(bin[2]);
+      const handler = this.handlers.get(event);
+      if (handler && conn.authed && bin[1]) conn.ws.send(`43/client,${bin[1]}${JSON.stringify([handler(data)])}`);
+      return;
+    }
     if (!p.startsWith('4')) return;
     const m = p.match(/^4(\d)(?:\/client,)?(\d*)(.*)$/s);
     if (!m) return;
