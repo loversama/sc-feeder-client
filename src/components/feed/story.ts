@@ -105,7 +105,8 @@ export function sentence(s: Story): Piece[] {
     }
     case 'bump': {
       const hit = into.length ? into : [t('something')];
-      if (ship) return [...owned(who, ship, true), ...(s.part ? [t(`’s ${s.part}`)] : []), t(' hit '), ...hit];
+      // a part is somebody's ship's part, also when the ship has no name
+      if (ship || s.part) return [...owned(who, ship, true), ...(s.part ? [t(`’s ${s.part}`)] : []), t(' hit '), ...hit];
       return [who ? subject(who) : t('Something'), t(' hit '), ...hit];
     }
   }

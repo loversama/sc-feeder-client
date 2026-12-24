@@ -67,3 +67,22 @@ test('a bump names the ship although the event store wrote Player', () => {
   assert.match(read(s), /^Your (F7A |Hornet)[^’]*’s wing hit something$/);
   assert.doesNotMatch(read(s), /Player/);
 });
+
+test('a bump id without the trailing time still names the ship; without any class it is your ship', () => {
+  const bump = (id: string) => bumpStory(ev({ id, eventType: 'ship_bump', vehicleModel: 'Unknown', eventData: { parts: ['Wing'] } }), o);
+  assert.match(read(bump('bump_ANVL_Hornet_F7A_9000000000007')), /^Your Hornet F7A’s wing hit something$/);
+  assert.equal(read(bump('bump_1')), 'Your ship’s wing hit something');
+});
+
+test('a player name is never rewritten', () => {
+  const spaced = { ...o, name: (id: string) => id.replace(/_\d+$/, '').replace(/_/g, ' ') };
+  for (const name of ['Test_Ava', 'Name_123']) {
+    assert.equal(eventStory(ev({ victims: [name], deathType: 'Crash' }), spaced).whom?.name, name);
+  }
+  assert.equal(eventStory(ev({ victims: ['AIModule_Guard_12'], deathType: 'Crash' }), spaced).whom?.name, 'AIModule Guard');
+});
+
+test('a ship name that starts with a number stays', () => {
+  const s = eventStory(ev({ victims: ['TestPilot'], vehicleType: '100i', vehicleModel: 'ORIG_100i', eventData: { reason: 'Collision' } }), o);
+  assert.equal(s.ship?.name, '100i');
+});
