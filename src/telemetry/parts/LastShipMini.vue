@@ -27,7 +27,7 @@ const state = computed(() => (s.value?.lost ? 'Lost' : props.live ? 'Live' : sho
 </template>
 
 <style scoped>
-.lsm { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-rows: repeat(2, 20px); align-content: center; align-items: center; column-gap: 7px; height: 44px; min-width: 0; }
+.lsm { container: lsm / inline-size; display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-rows: repeat(2, 20px); align-content: center; align-items: center; column-gap: 7px; height: 44px; min-width: 0; }
 .scope-box { grid-row: 1 / 3; width: 40px; height: 40px; overflow: hidden; }
 .top { grid-column: 2 / -1; display: flex; align-items: center; gap: 7px; min-width: 0; }
 .name { flex: 1; min-width: 0; font-size: 12.5px; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -35,4 +35,6 @@ const state = computed(() => (s.value?.lost ? 'Lost' : props.live ? 'Live' : sho
 p { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 5px; margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; } p .tl-k { font-size: 9px; letter-spacing: 0.04em; } p .tl-k ~ .tl-k { margin-left: 4px; } p b { font-size: 12px; }
 .faded .name, .faded p b { color: var(--tl-dim) !important; }
 .lsm.lost em { color: var(--tl-bad); }
+/* too narrow for both: the words stay, the ring goes */
+@container lsm (max-width: 189px) { .scope-box { display: none; } .top, p { grid-column: 1 / -1; } }
 </style>

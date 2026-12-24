@@ -81,10 +81,10 @@ watch(settled, (now) => {
 const size = computed<Size>(() => chosen.value ?? auto.value ?? 'large');
 
 /** What the page shows. Small draws at most once a second; whatever stops being shared is gone at once. */
-type Frame = { tiles: Tile[]; notes: typeof notes; doing: typeof doing; trips: typeof trips };
-const latest = () => ({ tiles: settled.value, notes: new Map(notes), doing: new Map(doing), trips: new Map(trips) });
+type Frame = { tiles: Tile[]; order: string[]; notes: typeof notes; doing: typeof doing; trips: typeof trips };
+const latest = () => ({ tiles: settled.value, order: order.value, notes: new Map(notes), doing: new Map(doing), trips: new Map(trips) });
 const still = shallowRef<Frame | null>(null);
-const frame = computed<Frame>(() => still.value ?? { tiles: settled.value, notes, doing, trips });
+const frame = computed<Frame>(() => still.value ?? { tiles: settled.value, order: order.value, notes, doing, trips });
 const people = (f: Frame) => f.tiles.flatMap((t) => t.mates.map((mate) => ({ mate, place: f.notes.get(mate.row.id)?.place })));
 let drawnAt = 0;
 let later: ReturnType<typeof setTimeout> | undefined;
@@ -117,7 +117,8 @@ function sortBy(key: SortKey) {
   else sort.value = null;
 }
 const list = computed(() => {
-  const at = new Map(order.value.map((id, i) => [id, i]));
+  // the places drawn with those panels: a panel doesn't move before it changes
+  const at = new Map(frame.value.order.map((id, i) => [id, i]));
   const some = shown(items.value, filter.value, search.value).sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
   return size.value === 'table' && sort.value ? sorted(some, sort.value, down.value) : some;
 });

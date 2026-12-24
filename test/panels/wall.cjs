@@ -135,9 +135,16 @@ app.whenReady().then(async () => {
     await sleep(1200);
     const early = await names();
     await run(change(''));
-    await sleep(3200);
-    const late = await names();
+    // Small draws at most once a second, so it may be that much later; until it goes, a panel stands where it stood
+    const moved = [];
+    let late = early;
+    for (let i = 0; i < 20; i++) {
+      await sleep(250);
+      late = await names();
+      if (late.includes('Brack') && late.indexOf('Brack') !== early.indexOf('Brack')) moved.push(late);
+    }
     check(early.includes('Brack') && !late.includes('Brack'), `org, ${layout}: getting into a ship joins the panels only after 3 seconds`, { early, late });
+    check(!moved.length, `org, ${layout}: and no panel moves before it changes`, moved[0]);
     await run(change(`made.splice(made.findIndex((m) => m.name === 'Quillon'), 1)`));
     await sleep(900);
     const gone = await run(`!document.querySelector('.ov .scroll').textContent.includes('Quillon')`);
