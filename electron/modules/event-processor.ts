@@ -277,6 +277,9 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
         attackerOrg: attackerRsiData.attackerOrg || '-',
         attackerPfpUrl: attackerRsiData.attackerPfpUrl || defaultProfileData.attackerPfpUrl,
 
+        // voidlog.gg's id of this event: its page (the server's copy brings it, ours may come first)
+        serverId: partialEvent.serverId || existingEvent?.serverId,
+
         // Added for details window context
         playerName: currentUsername || '',
 
