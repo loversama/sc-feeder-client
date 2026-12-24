@@ -16,6 +16,8 @@ import { clockTime } from '../../../shared/telemetry/live-model';
 import type { Trip } from '../../../shared/telemetry/trip';
 import { useTelemetry } from '../useTelemetry';
 
+/** `brief`: the shorter words of a narrow box, where this panel is a part of somebody's panel. */
+const { brief } = defineProps<{ brief?: boolean }>();
 const { ship, trend, local, trip, now, own } = useTelemetry();
 const s = computed(() => (ship.value?.flight ? ship.value : null));
 const quantum = computed(() => local.value?.quantum ?? null);
@@ -109,7 +111,7 @@ const jump = computed(() => {
   return {
     big: [
       ...(t.eta === null ? [] : [{ key: 'eta', name: 'Arriving in', value: etaText(t.eta), unit: '' }]),
-      ...(t.distance === null ? [] : [{ key: 'far', name: 'Distance left', value: far, unit: short(unit) }]),
+      ...(t.distance === null ? [] : [{ key: 'far', name: brief ? 'Distance' : 'Distance left', value: far, unit: short(unit) }]),
     ],
     cells: [
       ...(t.speed ? [{ key: 'speed', name: 'Speed', value: lightText(t.speed).replace(' c', ''), unit: 'c' }] : []),
@@ -169,7 +171,7 @@ const jump = computed(() => {
         </div>
         <div class="hero ground" data-cell="ground" :aria-hidden="!split">
           <template v-if="split">
-            <span class="tl-k"><ReadingIcon kind="alt" />Above ground</span>
+            <span class="tl-k"><ReadingIcon kind="alt" />{{ brief ? 'Height' : 'Above ground' }}</span>
             <b class="tl-v">{{ height[0] }}<small>{{ height[1] }}</small></b>
           </template>
         </div>

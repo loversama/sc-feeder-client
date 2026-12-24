@@ -36,7 +36,7 @@ export function placesOf(people: MapPerson[], now: number, samples: JumpSamples 
     const to = t && (tripEnds(pos).to?.name ?? t.to?.name);
     return {
       spot: here ? { here, system: rest.join(', ') } : null,
-      trip: t?.phase === 'travelling' && to && !tripLost(t, now) ? { stage: 'travelling', to, eta: secondsLeft(t, now), progress: tripProgress(t, now), speed: speedOf(t) } : null,
+      trip: t?.phase === 'travelling' && to && !tripLost(t, now) ? { stage: 'travelling', to, eta: secondsLeft(t, now), progress: tripProgress(t, now), distance: t.remainingM ?? null, speed: speedOf(t) } : null,
     };
   };
 }

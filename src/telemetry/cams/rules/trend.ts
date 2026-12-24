@@ -30,6 +30,11 @@ export function trends() {
       const k = tracks.get(id);
       return k ? { speed: [...k.speed], shields: [...k.shields], altitude: k.altitude.slice(-60) } : null;
     },
+    /** The speed with its seconds, as the Flight panel draws it. */
+    speeds: (id: string): [number, number | null][] => {
+      const k = tracks.get(id);
+      return k ? k.speed.map((v, i) => [k.at - k.speed.length + 1 + i, v]) : [];
+    },
     /** Whoever is gone. */
     keep(ids: Set<string>) {
       for (const id of tracks.keys()) if (!ids.has(id)) tracks.delete(id);

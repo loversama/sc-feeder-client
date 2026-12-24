@@ -102,7 +102,7 @@ export type TelemetryCtx = {
 };
 
 const BODY_KEY = 'telemetry.body';
-const KEY: InjectionKey<TelemetryCtx> = Symbol('telemetry');
+export const KEY: InjectionKey<TelemetryCtx> = Symbol('telemetry');
 
 export const useTelemetry = (): TelemetryCtx => {
   const ctx = inject(KEY);
