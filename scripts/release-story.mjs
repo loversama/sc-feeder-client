@@ -173,6 +173,14 @@ try {
   await sleep(3000);
   write(aboard(FRIEND, 'Test_Ava', M80, 'ORIG_m80'));
   await sleep(2000);
+  // the server's copies of the others' logs: no ship number, and their own idea of the place
+  const M80_DOWN = { reason: 'previous zone being in a destroyed vehicle with detached interior', fromZone: 'ORIG_m80' };
+  const crashedAt = stamp(-4000);
+  server.emitAll('shared_event', { via: { type: 'party' }, event: { id: '55555555-2222-4333-8444-555555555551', type: 'vehicle_destruction', timestamp: crashedAt, data: { reason: 'Collision', vehicleClass: 'ORIG_m80', vehicle: 'ORIG_m80', victims: ['Test_Ava'], killers: ['Environment'], playerHandle: 'Test_Ava', ownLoss: true, pilotDied: true, location: 'Area18', deathDetails: M80_DOWN } } });
+  server.emitAll('shared_event', { via: { type: 'party' }, event: { id: '55555555-2222-4333-8444-555555555552', type: 'death', timestamp: crashedAt, data: { victims: ['Test_Cid'], killers: ['Environment'], playerHandle: 'Test_Cid', shipOwner: 'Test_Ava', location: 'Lorville', deathDetails: M80_DOWN } } });
+  // the server's copy of our own death reaches the app after the restart
+  missed.push({ id: '55555555-2222-4333-8444-555555555553', type: 'death', timestamp: crashedAt, data: { victims: ['Me_Test'], killers: ['Environment'], playerHandle: 'Me_Test', shipOwner: 'Test_Ava', location: 'Orison', deathDetails: { ...M80_DOWN, fromZone: `ORIG_m80_${M80}` } } });
+  await sleep(2000);
   write(bump(OTHER, 'ANVL_Hornet_F7A'));
   await sleep(2000);
   // your own ship, with somebody aboard
@@ -183,6 +191,8 @@ try {
   let text = await show('after the first part');
   check('own kill is told', /You destroyed/.test(text), 'no "You destroyed"');
   check('the crash with a passenger is told as one entry', count(text.toLowerCase(), 'm80 crashed') === 1 && /Test_Ava.s M80 crashed/.test(text), `${count(text.toLowerCase(), 'm80 crashed')} entries`);
+  const oneCrash = (t) => /You and 2 others died when\s+Test_Ava.s\s+M80\s+crashed/i.test(t) && !/crashed your\s+(Origin )?M80/i.test(t) && !/Test_Cid died|Area18|Lorville/.test(t);
+  check('one crash: everybody in one entry, the right owner and place', oneCrash(text), 'see the feed above');
   check('the bump names the ship', !/Your Player/.test(text), 'it says "Your Player\'s"');
   check('the bump shows', /hangar door|Hornet/i.test(text), 'nothing about the collision');
   check('the contract shows', /Sample Run/.test(text), 'no contract');
@@ -210,6 +220,7 @@ try {
   text = await show('after a restart');
   check('restart: nothing doubled', count(text, 'crashed') === count(before, 'crashed') && count(text, 'You destroyed') === count(before, 'You destroyed') && count(text, 'Contract accepted') === count(before, 'Contract accepted'), 'a count changed');
   const order = (t) => ['Contract accepted', 'm80 crashed', 'You destroyed'].map((w) => t.toLowerCase().indexOf(w.toLowerCase()));
+  check('restart: one crash is still one entry with the right owner', oneCrash(text), 'see the feed above');
   check('restart: newest still on top', order(text).every((i, n, a) => i >= 0 && (!n || i > a[n - 1])), JSON.stringify(order(text)));
 
   check('restart: the app asks from before it was closed', askedSince.length >= 2 && Date.parse(askedSince.at(-1)) < closedAt, JSON.stringify(askedSince));
