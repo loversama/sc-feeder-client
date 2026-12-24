@@ -29,7 +29,7 @@ export class Figure {
   resize(width: number, height: number, wide?: number): void;
   draw(): void;
   render(): void;
-  turntable(entry: GearFile, paint: string[] | undefined, width: number, height: number): Promise<Turntable | null>;
+  turntable(entry: GearFile, paint: string[] | undefined, width: number, height: number, worn?: { body: GearFile; yaw: number }): Promise<Turntable | null>;
   anchor(key: string, zone?: number): [number, number] | null;
   injuryPoint(zone: Zone): [number, number] | null | undefined;
   picture(width: number, height: number, wide?: number, type?: string, quality?: number): Promise<Blob | null>;

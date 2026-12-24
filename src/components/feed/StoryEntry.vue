@@ -186,7 +186,9 @@ time { flex: none; margin-left: auto; font-size: 11px; font-weight: 500; line-he
 .value { min-width: 0; line-height: 22px; font-size: 12.5px; color: #ececf1; }
 .value small { font-size: 12px; color: #a9a9b6; }
 
-.slim { padding: 9px 11px 10px 10px; border-left: 2px solid rgba(255, 255, 255, .16); }
+/* somebody else's: a grey that stands off the feed, without a colour of its own */
+.slim { padding: 9px 11px 10px 10px; border-left: 2px solid rgba(255, 255, 255, .28); background: #212129; }
+.slim:not(.win, .loss) :is(time, .mark) { color: #b4b4c0; }
 .slim.win, .slim.loss { border-left: 3px solid var(--tone); background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 24%, #131317), color-mix(in srgb, var(--tone) 7%, #131317) 70%); }
 .slim.other .sentence { font-size: 13px; font-weight: 500; color: #d5d5de; }
 .mark { flex: none; width: 28px; height: 28px; display: grid; place-items: center; color: var(--ink); border: 1px solid rgba(255, 255, 255, .11); box-sizing: border-box; }

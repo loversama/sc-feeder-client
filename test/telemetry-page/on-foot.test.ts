@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { shieldFaceColor } from '../../shared/telemetry/live-model';
 import { test } from 'node:test';
 import { rowCount, rowHeight, SIZES, type SizeClass } from '../../src/telemetry/layout/grid';
-import { fitsRoom, footFit, footLayout, type FootKnown } from '../../src/telemetry/layout/on-foot';
+import { fitsRoom, footFit, footLayout, LARGE, USES, type FootKnown } from '../../src/telemetry/layout/on-foot';
 import { gearFit, gearHeight, gearRows, injuryRows, kitKnown, TIER_COLOURS } from '../../src/telemetry/widgets/gear-format';
 
 const KEYS = ['figure', 'gear', 'lastship', 'location', 'contract', 'status', 'environment', 'trends'] as const;
@@ -154,6 +154,7 @@ test('on foot, fitted: every column is filled to the last pixel, the figure whol
   for (const width of [640, 960, 1100, 1276, 1480, 1700, 1825, 2600])
     for (let height = 240; height <= 1400; height += 20)
       for (const k of EVERY) {
+        if (width >= LARGE.w && height >= LARGE.h) continue;
         const { items, cols } = boxes(width, height, k);
         const where = `${width}x${height} ${JSON.stringify(k)}`;
         assert.equal(new Set(items.map((i) => i.id)).size, items.length, `${where}: once each`);
@@ -213,4 +214,84 @@ test('on foot, fitted: without a place or a ship no column stands half empty', (
   assert.equal(cols, 3);
   assert.deepEqual(items.filter((i) => i.x === 0).map((i) => i.id), ['footvitals', 'timeline', 'foottrends']);
   assert.equal(boxes(1825, 800, { ...theirs, gear: false, figure: false }).cols, 1);
+});
+
+/** Sizes of the large page: the switch itself, the user's window, 1.2 times zoomed monitors, ultrawide. */
+const ROOMS = [[1480, 860], [1700, 960], [1910, 1226], [2040, 1050], [2400, 1000], [2776, 1050], [2000, 1600]] as const;
+
+test('on foot, large: from this width and height on, columns of their own widths', () => {
+  assert.equal(boxes(LARGE.w - 1, 1200, ALL).widths, undefined);
+  assert.equal(boxes(1900, LARGE.h - 1, ALL).widths, undefined);
+  assert.equal(boxes(LARGE.w, LARGE.h, ALL).widths?.length, 3);
+});
+
+test('on foot, large: a window keeps its arrangement without a signal and with somebody down', () => {
+  // the same window: the events line gone, or the Down banner there as well
+  for (const [taken, more] of [[0, 36], [36, 0], [88, -52]]) {
+    assert.equal(boxes(1600, LARGE.h + more, { ...ALL, taken }).widths?.length, 3, `${taken}`);
+    assert.equal(boxes(1600, LARGE.h + more - 1, { ...ALL, taken }).widths, undefined, `${taken}`);
+  }
+});
+
+test('on foot, large: no panel above what it can use, figure, gear and timeline take the rest, no column half empty', () => {
+  for (const [w, h] of ROOMS)
+    for (const k of EVERY) {
+      const { items, cols, widths } = boxes(w, h, k);
+      const where = `${w}x${h} ${JSON.stringify(k)}`;
+      assert.equal(widths!.length, cols, where);
+      assert.equal(widths!.reduce((a, b) => a + b, 0) + 8 * (cols - 1), w, `${where}: widths`);
+      assert.equal(new Set(items.map((i) => i.id)).size, items.length, `${where}: once each`);
+      const want = ['footvitals', 'timeline', ...KEYS.filter((id) => k[id]).map((id) => (id === 'trends' ? 'foottrends' : id))];
+      assert.deepEqual(items.map((i) => i.id).sort(), want.sort(), `${where}: every panel`);
+      for (let x = 0; x < cols; x++) {
+        const column = items.filter((i) => i.x === x);
+        let y = 0;
+        for (const i of column) {
+          assert.equal(i.y, y, `${where}/${i.id}: no hole`);
+          assert.ok(i.h >= LEAST[i.id], `${where}/${i.id}: ${i.h} px`);
+          assert.ok(i.h <= (USES[i.id] ?? Infinity), `${where}/${i.id}: ${i.h} px is more than it can use`);
+          y += i.h + 8;
+        }
+        const filled = column.some((i) => ['figure', 'gear', 'timeline'].includes(i.id));
+        if (filled) assert.equal(y - 8, h, `${where}: column ${x} ends with the page`);
+        // your own page before any gear was ever named has nothing beside the small panels
+        else assert.ok(y - 8 <= h && (!k.figure || y - 8 >= h / 2), `${where}: column ${x} ${y - 8}`);
+      }
+    }
+});
+
+test('on foot, large: small panels and timeline, the figure, gear with trends and contract', () => {
+  const ids = (w: number, h: number, k: FootKnown) => boxes(w, h, k).items.map((i) => `${i.x}:${i.id}`);
+  assert.deepEqual(ids(1910, 1226, ALL), ['0:footvitals', '0:location', '0:lastship', '0:environment', '0:status', '0:timeline', '1:figure', '2:gear', '2:foottrends', '2:contract']);
+  // no signal: no surroundings and no ship, everything else where it was
+  assert.deepEqual(ids(1910, 1226, { ...ALL, lastship: false, environment: false, contractEmpty: true }), ['0:footvitals', '0:location', '0:status', '0:timeline', '1:figure', '2:gear', '2:foottrends', '2:contract']);
+  // somebody who shares next to nothing
+  const little = { ...ALL, location: false, lastship: false, contract: false, status: false, environment: false };
+  assert.deepEqual(ids(1910, 1226, little), ['0:footvitals', '0:timeline', '1:figure', '2:gear', '2:foottrends']);
+  assert.deepEqual(ids(1910, 1226, { ...little, gear: false }), ['0:footvitals', '0:timeline', '0:foottrends', '1:figure']);
+  assert.deepEqual(ids(2776, 1050, ALL), ['0:footvitals', '0:location', '0:lastship', '0:environment', '0:status', '0:foottrends', '1:figure', '2:gear', '3:timeline', '3:contract']);
+});
+
+test('on foot, large: the figure has a column little wider than itself, text columns stay readable', () => {
+  for (const [w, h] of ROOMS) {
+    const [left, figure, ...rest] = boxes(w, h, ALL).widths!;
+    assert.ok(figure >= 540 && figure <= Math.max(540, h * 0.45 + 1), `${w}x${h}: figure ${figure}`);
+    assert.ok(left >= 380 && left <= 600, `${w}x${h}: left ${left}`);
+    assert.ok(rest[0] >= 480, `${w}x${h}: gear ${rest[0]}`);
+  }
+});
+
+test('gear list, large: big rows when the page is large and the box holds them', () => {
+  const shape = { weapons: ['plain', 'long', 'long', 'short', 'plain'] as Array<'long' | 'short' | 'plain'>, worn: 6, injuries: 0 };
+  assert.equal(gearFit(shape, 900, 780, 1, true).form, 0);
+  assert.equal(gearFit(shape, 900, 780).form, 1);
+  assert.equal(gearFit(shape, 400, 780, 1, true).form, 1);
+  assert.equal(gearFit(shape, 900, 400, 1, true).form, 1);
+  // the lowest large page: a gear box of about 600 by 530
+  assert.equal(gearFit({ ...shape, injuries: 2 }, 600, 529, 1, true).form, 0);
+});
+
+test('gear list: what the hand holds reads "Nothing" before the log says anything', () => {
+  const rows = gearRows({ slots: {}, helmetAt: 'head', handFrom: null, lost: false, fullAt: null });
+  assert.deepEqual([rows[0].name, rows[0].state, rows[1].name], ['Nothing', 'unknown', '—']);
 });
