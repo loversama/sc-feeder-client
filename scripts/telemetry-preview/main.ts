@@ -279,7 +279,10 @@ const madeBoard = () => {
   const b = board(0);
   // a party's board says where its members are, and the jump they are on
   const at = new Date().toISOString();
-  const where = (w: Member) => ({ source: 'telemetry', seenAt: at, place: { id: w.place ?? 'Daymar', name: w.place ?? 'Daymar' }, ...(w.jump ? { trip: { id: w.name, phase: 'travelling', to: { id: w.jump, name: w.jump }, startedAt: new Date(Date.now() - 140_000).toISOString(), updatedAt: at, etaSeconds: 80, remainingM: 1.68e10 } } : {}) });
+  // &noplace=1: nobody's place is known. &moving=1: the ships' speed changes from one message to the next
+  // (copies: the made-up vehicles are the same objects every time)
+  if (q.has('moving')) b.players = b.players.map((p: any) => { const c = structuredClone(p); const i = c.snapshot.vehicle?.state.flight.instruments; if (i?.speed) i.speed = Math.round(i.speed * (0.75 + 0.25 * Math.sin(Date.now() / 7000))); return c; });
+  const where = (w: Member) => ({ source: 'telemetry', seenAt: at, ...(q.has('noplace') ? {} : { place: { id: w.place ?? 'Daymar', name: w.place ?? 'Daymar' } }), ...(w.jump ? { trip: { id: w.name, phase: 'travelling', to: { id: w.jump, name: w.jump }, startedAt: new Date(Date.now() - 140_000).toISOString(), updatedAt: at, etaSeconds: 80, remainingM: 1.68e10 } } : {}) });
   return { generatedAt: at, ...b, players: b.players.map((p) => ({ ...p, position: where(made!.find((w) => w.name === p.userId)!) })) };
 };
 const wallBoard = () => {
@@ -296,7 +299,7 @@ const wallFake = {
     (window as any).__camCalls.push(`get:${path}`);
     if (wallMode === 'offline') return null;
     if (wallMode === 'signed-out') return { status: 401, body: null };
-    if (path.startsWith('/starmap/people') && q.get('rich')) return { status: 200, body: { generatedAt: new Date().toISOString(), people: everyone.map((w) => ({ id: w.name, name: w.name, via: [], position: { seenAt: new Date().toISOString(), place: { id: w.place ?? 'Daymar', name: w.place ?? 'Daymar' }, ...(w.jump ? { trip: { id: w.name, phase: 'travelling', to: { id: w.jump, name: w.jump }, startedAt: new Date(Date.now() - 140_000).toISOString(), updatedAt: new Date().toISOString(), etaSeconds: made ? 80 : 720, ...(made ? { remainingM: 1.68e10 } : {}) } } : {}) } })) } };
+    if (path.startsWith('/starmap/people') && q.get('rich')) return { status: 200, body: { generatedAt: new Date().toISOString(), people: everyone.map((w) => ({ id: w.name, name: w.name, via: [], position: { seenAt: new Date().toISOString(), ...(q.has('noplace') ? {} : { place: { id: w.place ?? 'Daymar', name: w.place ?? 'Daymar' } }), ...(w.jump ? { trip: { id: w.name, phase: 'travelling', to: { id: w.jump, name: w.jump }, startedAt: new Date(Date.now() - 140_000).toISOString(), updatedAt: new Date().toISOString(), etaSeconds: made ? 80 : 720, ...(made ? { remainingM: 1.68e10 } : {}) } } : {}) } })) } };
     if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: ORGS } };
     if (made && path === '/telemetry/board/party') return { status: 200, body: madeBoard() };
     if (made && path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: (q.has('nocam') ? [] : made.filter((w) => w.cam)).map((w) => ({ userId: w.name, username: w.name, ageMs: 3000, live: true })) } };

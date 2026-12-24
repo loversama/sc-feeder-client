@@ -17,8 +17,8 @@ const state = computed(() => (s.value?.lost ? 'Lost' : props.live ? 'Live' : sho
 <template>
   <div v-if="s" class="lsm" :class="{ faded: !live && !s.lost, lost: s.lost }">
     <div class="scope-box"><ShipScope :class-name="s.className" :name="s.name" :hull="s.hull" :shields="s.shields" :faces="s.faces" compact /></div>
-    <b class="name" :title="s.name">{{ s.name }}</b>
-    <em class="tl-state">{{ state }}</em>
+    <!-- one box: the person panel places the parts of this strip itself when it is narrow -->
+    <div class="top"><b class="name" :title="s.name">{{ s.name }}</b><em class="tl-state">{{ state }}</em></div>
     <p>
       <template v-if="s.hull !== null"><span class="tl-k">Hull</span><b class="tl-v v-row" :class="lvlHull(s.hull)">{{ s.hull }}<small>%</small></b></template>
       <template v-if="s.shields !== null"><span class="tl-k">Shields</span><b class="tl-v v-row"><template v-if="s.shields === 0">{{ s.lost ? 'Down' : 'Off' }}</template><template v-else>{{ s.shields }}<small>%</small></template></b></template>
@@ -29,9 +29,10 @@ const state = computed(() => (s.value?.lost ? 'Lost' : props.live ? 'Live' : sho
 <style scoped>
 .lsm { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; grid-template-rows: repeat(2, 20px); align-content: center; align-items: center; column-gap: 7px; height: 44px; min-width: 0; }
 .scope-box { grid-row: 1 / 3; width: 40px; height: 40px; overflow: hidden; }
-.name { min-width: 0; font-size: 12.5px; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.top { grid-column: 2 / -1; display: flex; align-items: center; gap: 7px; min-width: 0; }
+.name { flex: 1; min-width: 0; font-size: 12.5px; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .faded .scope-box { opacity: 0.55; }
-p { grid-column: 2 / 4; display: flex; align-items: baseline; gap: 5px; margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; } p .tl-k { font-size: 9px; letter-spacing: 0.04em; } p .tl-k ~ .tl-k { margin-left: 4px; } p b { font-size: 12px; }
+p { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 5px; margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; } p .tl-k { font-size: 9px; letter-spacing: 0.04em; } p .tl-k ~ .tl-k { margin-left: 4px; } p b { font-size: 12px; }
 .faded .name, .faded p b { color: var(--tl-dim) !important; }
 .lsm.lost em { color: var(--tl-bad); }
 </style>
