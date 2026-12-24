@@ -1,6 +1,6 @@
 <script setup lang="ts">
 /** What is worn and carried, and the injuries the game reported. It never scrolls: a small box gets a smaller form. */
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
+import { computed, inject, onBeforeUnmount, onMounted, ref, watch, type Ref } from 'vue';
 import MoreList from '../parts/MoreList.vue';
 import TlPanel from '../parts/TlPanel.vue';
 import WeaponShot from '../figure/WeaponShot.vue';
@@ -45,10 +45,12 @@ onMounted(() => {
   (sized = new ResizeObserver(([e]) => (room.value = { w: e.contentRect.width, h: e.contentRect.height }))).observe(box.value);
 });
 onBeforeUnmount(() => sized?.disconnect());
+/** The page is one with room for the large form (WidgetGrid). */
+const large = inject<Ref<boolean> | null>('tlLarge', null);
 let before: GearForm = 1;
 const fit = computed(() => {
   const shape = { weapons: weapons.value.map((r) => (!pictured(r) ? 'plain' : r.slot === 'primary1' || r.slot === 'primary2' ? 'long' : 'short') as 'plain' | 'long' | 'short'), worn: worn.value.length, injuries: hurt.value.length };
-  const now = gearFit(shape, room.value.h, room.value.w, before);
+  const now = gearFit(shape, room.value.h, room.value.w, before, !!large?.value);
   before = now.form;
   return now;
 });
@@ -63,7 +65,7 @@ function open(cls?: string): void {
 
 <template>
   <TlPanel title="Gear" :tag="hurt.length ? `${hurt.length} ${hurt.length > 1 ? 'injuries' : 'injury'}` : wornAt ? wornLabel(wornAt, now) : ''" :tone="hurt.length ? 'warn' : 'acc'">
-    <div ref="box" class="gw" :class="`f${fit.form}`">
+    <div ref="box" class="gw" :class="[`f${fit.form}`, { roomy: large && fit.form === 1 }]">
       <dl class="arms">
         <div
           v-for="r in shown"
@@ -82,7 +84,7 @@ function open(cls?: string): void {
         >
           <dt class="tl-k">{{ r.label }}</dt>
           <dd><span>{{ r.name }}</span></dd>
-          <span v-if="pictured(r) && fit.form < 3" class="pic"><WeaponShot :cls="r.cls!" :turning="over === r.slot" @none="without(r.cls!)" /></span>
+          <span v-if="pictured(r) && fit.form < 3" class="pic"><WeaponShot :cls="r.cls!" :size="fit.form ? 'row' : 'large'" :turning="over === r.slot" @none="without(r.cls!)" /></span>
           <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}</em>
         </div>
       </dl>
@@ -93,7 +95,7 @@ function open(cls?: string): void {
       <template v-if="hurt.length">
         <p v-if="fit.form === 3" class="worst" :style="{ '--tier': TIER_COLOURS[hurt[0].tier] }" :title="TIER_NOTE">{{ hurt.length }} {{ hurt.length > 1 ? 'injuries' : 'injury' }} <span>worst: {{ hurt[0].name.toLowerCase() }}, tier {{ hurt[0].tier }}</span></p>
         <template v-else>
-          <h4 v-if="fit.form === 1" class="tl-sub">Injuries</h4>
+          <h4 v-if="fit.form <= 1" class="tl-sub">Injuries</h4>
           <dl class="hurt">
             <div v-for="i in hurt" :key="i.part" :style="{ '--tier': TIER_COLOURS[i.tier] }">
               <dt class="tl-k tier" :title="TIER_NOTE">Tier {{ i.tier }}</dt>
@@ -115,6 +117,7 @@ function open(cls?: string): void {
           @keydown.enter.prevent="open(r.cls)"
           @keydown.space.prevent="open(r.cls)"
         >
+          <span v-if="!fit.form && r.cls && !bare.has(r.cls)" class="pic"><WeaponShot :cls="r.cls" size="worn" @none="without(r.cls!)" /></span>
           <dt class="tl-k">{{ r.label }}</dt>
           <dd><span>{{ r.name }}</span></dd>
           <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}</em>
@@ -151,6 +154,29 @@ dl > div.arm.long { min-height: 60px; }
 .empty dd, .unknown dd, .lost dd { color: var(--tl-faint); font-weight: 400; }
 .tier { color: var(--tier); }
 h4 { margin: 12px 0 2px; }
+/* large: the rows share the whole height, a weapon's picture under its name */
+.f0 { display: flex; flex-direction: column; }
+.f0 > * { flex: none; }
+.f0 > dl.arms { flex: 3 0 auto; display: flex; flex-direction: column; }
+.f0 > dl.arms > div { flex: none; min-height: 33px; }
+.f0 > dl.arms > div.arm, .f0 > dl.arms > div.arm.long { flex: 1 0 84px; grid-template-columns: 86px minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr); grid-template-areas: 'k n w' 'p p p'; padding-block: 6px 4px; row-gap: 2px; }
+.f0 dl.arms dd { font-size: 14px; }
+.f0 dl.arms .pic, .f0 dl.arms .long .pic { position: relative; align-self: stretch; justify-self: stretch; max-width: none; height: auto; min-height: 0; }
+.f0 dl.arms .pic :deep(.shot) { position: absolute; inset: 0; max-height: 170px; margin: auto; object-position: center; }
+.f0 > dl.worn { flex: 2 0 auto; display: grid; grid-auto-rows: minmax(42px, 1fr); column-gap: 14px; }
+.f0 > dl.worn > div { grid-template-columns: 64px minmax(0, 1fr) auto; grid-template-rows: auto auto; align-content: center; grid-template-areas: 'p k w' 'p n w'; column-gap: 10px; }
+.f0 dl.worn dt { line-height: 14px; }
+.f0 dl.worn dd { line-height: 16px; }
+.f0 dl.worn em { grid-area: w; }
+.f0 dl.worn .pic { position: relative; height: 100%; min-height: 42px; align-self: stretch; justify-self: stretch; max-width: none; height: auto; min-height: 0; }
+.f0 dl.worn .pic :deep(.shot) { position: absolute; inset: 2px 0; height: calc(100% - 4px); max-height: 76px; margin: auto; object-position: center; }
+@container g (min-width: 430px) { .f0 > dl.worn { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container g (max-width: 559px) { .f0 > dl.worn > div { grid-template-columns: 44px minmax(0, 1fr) auto; column-gap: 6px; } }
+/* the large page in a box too small for that: the lines share what would be left empty */
+.roomy { display: flex; flex-direction: column; }
+.roomy > * { flex: none; }
+.roomy > dl { flex: 1 0 auto; display: flex; flex-direction: column; }
+.roomy > dl > div { flex: 1 0 auto; max-height: 76px; }
 /* compact: small pictures, the armour two side by side, its word above the name */
 .f2 dl > div { min-height: 22px; }
 .f2 dl > div.arm, .f2 dl > div.arm.long { min-height: 40px; }

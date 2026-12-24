@@ -443,8 +443,11 @@ export class Figure {
   }
   // one item by itself, seen from its right side in its own colours: up is up, the muzzle points right.
   // frame(angle) draws it turned about the upright and gives the canvas; done() lets its materials go.
-  async turntable(entry, paint, w, h) {
-    const { h: head, parts } = await this.load(entry, paint ?? [], 'side', 'stand', {}),
+  // worn: { body, yaw } for an armour piece: posed as it stands on that body, and first turned by yaw
+  async turntable(entry, paint, w, h, worn) {
+    const bones = worn ? (await this.file(worn.body.file)).poses.stand.bones : {},
+      yaw = worn?.yaw ?? 0,
+      { h: head, parts } = await this.load(entry, paint ?? [], 'side', 'stand', bones),
       g = new THREE.Group(),
       box = new THREE.Box3();
     if (!head) return null;
@@ -471,8 +474,10 @@ export class Figure {
     }
     const size = box.getSize(new THREE.Vector3()),
       mid = box.getCenter(new THREE.Vector3()),
+      // metres across as it is turned at first
+      across = Math.abs(Math.sin(yaw)) * size.x + Math.abs(Math.cos(yaw)) * size.y,
       // metres across and up: the item and a little air; the picture takes its shape, as large as fits w x h
-      wide = 1.06 * size.y,
+      wide = 1.06 * across,
       high = 1.06 * size.z,
       scale = Math.min(w / wide, h / high),
       cam = new THREE.OrthographicCamera(-wide / 2, wide / 2, high / 2, -high / 2, 0.1, 10),
@@ -487,7 +492,7 @@ export class Figure {
     about.add(g);
     return {
       frame: (angle = 0) => {
-        about.rotation.z = angle;
+        about.rotation.z = yaw + angle;
         this.r.setSize(w, h, false);
         this.r.render(about, cam);
         return this.canvas;

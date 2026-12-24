@@ -6,8 +6,11 @@
 import type { GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure, Turntable } from './figure.js';
 
-/** The most a picture may measure (twice the size it is shown at). */
-const SHOT = { width: 300, height: 120 };
+/** The most a picture may measure: a list row's, the large form's, and an armour piece's. */
+const SIZES = { row: { width: 300, height: 120 }, large: { width: 760, height: 220 }, worn: { width: 160, height: 160 } };
+export type ShotSize = keyof typeof SIZES;
+/** A worn piece is seen from the front, a little from its right: radians about the upright. */
+const FRONT = -Math.PI / 2 + 0.55;
 /** Radians a second. */
 const TURN = 0.9;
 
@@ -30,16 +33,19 @@ function rest(): void {
   }, 5000);
 }
 
-async function table(cls: string, from: GearSource): Promise<Turntable | null> {
+async function table(cls: string, from: GearSource, size: ShotSize): Promise<Turntable | null> {
   const set = await from.set([cls]);
   const item = set.items[cls];
   const file = item?.files.s ?? item?.files.m ?? item?.files.f;
   if (!file) return null;
+  // an armour piece is shaped to the body it is worn on
+  const body = size === 'worn' ? set.bodies[item.files.m || item.files.s ? 'm' : 'f'] : undefined;
+  if (size === 'worn' && !body) return null;
   const { Figure } = await import('./figure.js');
   clearTimeout(idle);
   drawer ??= new Figure(document.createElement('canvas'), set, { read: from.file, ratio: 1, live: false });
   try {
-    return await drawer.turntable(file, item.paint, SHOT.width, SHOT.height);
+    return await drawer.turntable(file, item.paint, SIZES[size].width, SIZES[size].height, body && { body, yaw: FRONT });
   } finally {
     rest();
   }
@@ -63,12 +69,12 @@ function copy(shot: HTMLCanvasElement, to: HTMLCanvasElement): void {
 }
 
 /** null: there is no model of it (asked again the next time). */
-export function weaponShot(cls: string, from: GearSource): Promise<HTMLCanvasElement | null> {
-  const key = cls.toLowerCase();
+export function weaponShot(cls: string, from: GearSource, size: ShotSize = 'row'): Promise<HTMLCanvasElement | null> {
+  const name = cls.toLowerCase(), key = `${size}:${name}`;
   let shot = kept.get(key);
   if (!shot) {
     shot = inTurn(async () => {
-      const t = await table(key, from);
+      const t = await table(name, from, size);
       if (!t) return null;
       const out = document.createElement('canvas');
       copy(t.frame(0), out);
@@ -82,7 +88,7 @@ export function weaponShot(cls: string, from: GearSource): Promise<HTMLCanvasEle
 }
 
 /** Turns this one in `canvas` until the returned function is called; it then shows its still picture again. */
-export function turnWeapon(cls: string, from: GearSource, canvas: HTMLCanvasElement): () => void {
+export function turnWeapon(cls: string, from: GearSource, canvas: HTMLCanvasElement, size: ShotSize = 'row'): () => void {
   stopTurning?.();
   let over = false;
   let frame = 0;
@@ -93,11 +99,11 @@ export function turnWeapon(cls: string, from: GearSource, canvas: HTMLCanvasElem
     if (stopTurning === stop) stopTurning = null;
     cancelAnimationFrame(frame);
     turning?.done();
-    void weaponShot(cls, from).then((s) => s && stopTurning === null && copy(s, canvas));
+    void weaponShot(cls, from, size).then((s) => s && stopTurning === null && copy(s, canvas));
   };
   stopTurning = stop;
   void inTurn(async () => {
-    const t = await table(cls.toLowerCase(), from);
+    const t = await table(cls.toLowerCase(), from, size);
     if (over || !t) return t?.done();
     turning = t;
     const start = performance.now();
