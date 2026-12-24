@@ -121,7 +121,9 @@ export function eventStory(e: KillEvent, o: StoryOptions): Story {
   const shipVictim = !reason && victims.length === 1 && isShipClass(victims[0]) && !o.isNpc(victims[0]);
   if (reason || shipVictim) {
     const ownerName = npcShip || shipVictim ? undefined : victims.find((v) => v !== model);
-    const owner = ownerName ? person(e, ownerName, o) : undefined;
+    // found by the server where the game names nobody: an owner only, never put aboard below
+    const found = npcShip || shipVictim || !known(d.shipOwner) ? undefined : str(d.shipOwner);
+    const owner = ownerName || found ? person(e, (ownerName ?? found)!, o) : undefined;
     const lost: Named | undefined = shipVictim
       ? { name: known(type) ? shipCalled(type, o) : shipName(victims[0]), id: model || victims[0] }
       : ship && npcShip ? { ...ship, npc: true } : ship;

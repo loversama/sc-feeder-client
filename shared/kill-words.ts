@@ -6,6 +6,8 @@ export interface Aboard { name: string; died: boolean }
 export interface KillWordsData {
   reason?: string;
   isNpcTarget?: boolean;
+  /** Whose ship it was, found by the server where the game's line names nobody. An owner only: not aboard, not dead. */
+  shipOwner?: string;
   pilotDied?: boolean;
   killedBy?: string;
   /** The server's word for a SelfDestruct line: only 'self_destruct…' is the owner; 'vehicle_destroyed' names nobody. */
@@ -47,7 +49,7 @@ export function shipWords(me: string, killers: string[], victims: string[], ship
     return zone && /destroyed vehicle/i.test(data.deathDetails?.reason ?? '') ? `${victims[0] || 'Someone'} died when the ${shipName(zone)} they were in was destroyed` : null;
   }
   const craft = ship && !/^(unknown|player|npc)$/i.test(ship) ? shipName(ship) : 'ship';
-  const owner = data.isNpcTarget ? undefined : victims.find((v) => known(v) && v !== ship);
+  const owner = data.isNpcTarget ? undefined : victims.find((v) => known(v) && v !== ship) ?? (known(data.shipOwner) ? data.shipOwner : undefined);
   const mine = !!owner && owner === me;
   const whose = mine ? `your ${craft}` : owner ? `${owner}'s ${craft}` : data.isNpcTarget ? `an NPC ${craft}` : `somebody's ${craft}`;
   const Whose = whose.charAt(0).toUpperCase() + whose.slice(1);
