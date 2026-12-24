@@ -145,7 +145,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .events { display: none; margin: 0 var(--pad); padding: 4px 0; border-top: 1px solid var(--tl-line-soft); overflow: hidden; flex-flow: column wrap; }
 .events p { margin: 0; width: 100%; display: flex; justify-content: space-between; gap: 10px; height: 27px; align-items: center; font-size: 12.5px; } .events span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .events .warn span { color: var(--tl-warn); } .events .alert span { color: var(--tl-bad); } .events time { color: var(--tl-faint); white-space: nowrap; }
 .vessel .events { display: none; }
-.in[data-drop] .job.job { display: none; } .in[data-drop='2'] .left.left { display: none !important; }
+.in.in[data-drop] .events.events.events { display: none !important; } .in[data-drop] .job.job { display: none; } .in[data-drop='2'] .left.left { display: none !important; }
 /* on foot: figure and vitals side by side under the camera, the heart over both */
 .walk.cam { display: grid; grid-template: 'pic pic' auto 'pulse pulse' auto 'art vit' minmax(150px, 1fr) 'guns guns' auto 'ev ev' auto 'left left' auto 'job job' auto 'ft ft' 46px / minmax(76px, 38%) minmax(0, 1fr); }
 .walk.cam > .pic { grid-area: pic; } .walk.cam > .body { display: contents; } .walk.cam .pulse { grid-area: pulse; margin: 0 var(--pad); border-bottom: 1px solid var(--tl-line-soft); }

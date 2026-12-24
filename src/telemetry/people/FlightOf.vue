@@ -40,7 +40,7 @@ provide(KEY, {
 .fl :deep(.fw .cells) { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); }
 @container fl (max-width: 275px) { .fl :deep(.fw .cells) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .fl :deep(.hero .tl-k) { letter-spacing: 0.02em; } .fl :deep(.hero .tl-k svg) { display: none; } }
 /* too low for all of it: whole rows are left out, the least needed first */
-@container fl (max-height: 199px) { .fl :deep(.fw .cells) { display: none; } }
+@container fl (max-height: 164px) { .fl :deep(.fw .cells) { display: none; } }
 @container fl (max-height: 234px) and (max-width: 275px) { .fl :deep(.fw .cells) { display: none; } }
 @container fl (max-height: 149px) { .fl :deep(.fw .bars), .fl :deep(.fw.jump .course) { display: none; } }
 @container fl (max-height: 114px) { .fl :deep(.fw .modes) { display: none; } }

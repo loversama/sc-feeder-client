@@ -105,7 +105,7 @@ const blind = computed(() => !camera.value);
 </script>
 
 <template>
-  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full, dry: !fuel, solo, roomy, few, stack, many: !!ship && tile.mates.length > 4, novit: noVitals, only: noVitals && roomy, nofeed: !feed.length }]" :style="{ '--crew': `${34 + tile.mates.length * 44}px` }" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
+  <section class="open" :class="[ship ? 'is-ship' : 'is-foot', { blind, full, dry: !fuel, solo, roomy, few, stack, many: !!ship && tile.mates.length > 4, one: !!ship && tile.mates.length === 1, novit: noVitals, only: noVitals && roomy, nofeed: !feed.length }]" :style="{ '--crew': `${34 + tile.mates.length * 44}px` }" :aria-label="ship ? `${row.name}, ${ship.name}` : row.name">
     <div class="col a">
       <div v-if="!ship && blind && !bare" class="big strip">
         <button v-if="back" type="button" class="x" @click="emit('close')"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" /></svg>{{ back }}</button>
@@ -121,7 +121,7 @@ const blind = computed(() => !camera.value);
         </div>
         <p v-if="bare" class="me"><b>{{ row.name }}</b><small v-if="seat(who)">{{ seat(who) }}</small></p>
       </div>
-      <CamsPanel v-if="ship" title="Crew" :tag="`${tile.mates.length} aboard`" class="crew" flush>
+      <CamsPanel v-if="ship && tile.mates.length > 1" title="Crew" :tag="`${tile.mates.length} aboard`" class="crew" flush>
         <button v-for="m in tile.mates" :key="m.row.id" type="button" class="mate" :class="{ on: m.row.id === row.id }" :aria-pressed="m.row.id === row.id" @click="emit('mate', m.row.id)">
           <span class="pic"><CamsPicture :id="m.row.id" :cams="cams" :state="m.person.state" :effect="effect" small quiet /></span>
           <span class="who" :class="{ said: WORD[m.person.state] }"><b>{{ m.row.name }}</b><small v-if="seat(m)">{{ seat(m) }}</small><i v-if="WORD[m.person.state]" class="under" :class="m.person.state">{{ WORD[m.person.state] }}</i></span>
@@ -442,4 +442,6 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .open.is-ship.many.dry:not(.blind):has(.job) { grid-template-rows: auto auto minmax(0, 1fr) minmax(0, var(--crew)); }
 }
 @container focus (min-width: 900px) and (max-height: 760px) and (orientation: landscape) { .open.is-foot:not(.blind) .vitals :deep(.void-panel-b) { padding-bottom: 8px; } }
+/* one aboard: no crew to list, what stands beside it takes its place */
+.open.open.is-ship.one:not(.blind) .lead { grid-column: 1 / 3; }
 </style>

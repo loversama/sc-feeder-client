@@ -6,12 +6,11 @@
  */
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
-import CamShot from '../parts/CamShot.vue';
-import VitalMark from '../parts/VitalMark.vue';
-import { useCrewMates, type Mate } from '../crew-mates';
+import CrewRow from '../people/CrewRow.vue';
+import { useCrewCams, wallMate } from '../parts/crew-wall';
+import { provideWallClock } from '../cams/rules/clock';
+import { useCrewMates } from '../crew-mates';
 import { useTelemetry } from '../useTelemetry';
-import { lvlNeed, lvlVital } from '../../../shared/telemetry/live-model';
-import { heartState } from '../../../shared/telemetry/vitals';
 import { seatId, shipSeats } from '../../../shared/telemetry/seats';
 
 const { opened, hovered, ship, watchCrew, watchCams } = useTelemetry();
@@ -19,6 +18,8 @@ onBeforeUnmount(watchCrew());
 onBeforeUnmount(watchCams());
 const mates = useCrewMates();
 const n = computed(() => mates.value.length);
+provideWallClock();
+const cams = useCrewCams(() => mates.value);
 
 /** From five people two columns. Rows are 132 at most (92 when alone), 62 at least; more than fit scroll, the last one seen whole. */
 const list = ref<HTMLElement | null>(null);
@@ -52,15 +53,7 @@ const free = computed(() => {
   ];
 });
 
-const needs = (m: Mate) => [
-  { kind: 'water' as const, value: m.row.thirst, level: lvlNeed(m.row.thirst) },
-  { kind: 'food' as const, value: m.row.hunger, level: lvlNeed(m.row.hunger) },
-];
 onBeforeUnmount(() => watcher?.disconnect());
-const main = (m: Mate) => [
-  { kind: 'health' as const, value: m.row.health, level: lvlVital(m.row.health) },
-  { kind: 'oxygen' as const, value: m.row.oxygen, level: lvlVital(m.row.oxygen) },
-];
 </script>
 
 <template>
@@ -68,22 +61,7 @@ const main = (m: Mate) => [
     <div v-if="n" class="crew">
       <div ref="list" class="scroll">
       <div class="people" :class="{ two }" :style="{ '--row': `${rowHeight}px` }">
-      <button v-for="m in mates" :key="m.id" type="button" class="mate" :class="[m.row.condition, { hot: hovered === m.id, self: m.self }]" :aria-label="`Open ${m.name}`" data-test="crew-mate" @click="opened = m.id" @mouseenter="hovered = m.id" @mouseleave="hovered = null">
-        <span class="in">
-          <CamShot v-if="!m.self || m.image" class="pic" :image="m.image" />
-          <span class="body">
-            <span class="head">
-              <span class="who"><b>{{ m.name }}</b><small>{{ m.seat }}</small><em v-if="m.row.condition === 'downed' || m.row.condition === 'dead'">{{ m.row.condition === 'dead' ? 'Dead' : 'Down' }}</em></span>
-              <!-- in a low row, water and food only when something is wrong with them -->
-              <span v-if="!m.self" class="low">
-                <template v-for="v in needs(m)" :key="v.kind"><VitalMark v-if="v.level === 'warn' || v.level === 'bad'" :kind="v.kind" :value="v.value" :level="v.level" :word="false" /></template>
-              </span>
-              <VitalMark class="heart" kind="heart" :value="m.row.condition === 'dead' ? 0 : m.row.heartRate" :level="heartState(m.row).level" :word="false" />
-            </span>
-            <span class="vit"><VitalMark v-for="v in main(m)" :key="v.kind" :kind="v.kind" :value="v.value" :level="v.level" shape="row" :title="v.kind" /></span>
-          </span>
-        </span>
-      </button>
+      <CrewRow v-for="m in mates" :key="m.id" :m="wallMate(m)" :cams="cams" :no-cam="m.self && !m.image" class="row" :class="[m.row.condition, { hot: hovered === m.id, self: m.self }]" :aria-label="`Open ${m.name}`" data-test="crew-mate" @open="opened = m.id" @point="(on: boolean) => (hovered = on ? m.id : null)" />
       </div>
 
       <p v-if="n === 1 && !free.length && box.h - rowHeight >= 30" class="tl-empty lone" data-test="crew-alone">Nobody else shares from this ship</p>
@@ -107,39 +85,11 @@ ul, h4 { margin: 0; padding: 0; }
 .people { flex: none; display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-rows: var(--row); align-content: start; column-gap: 8px; }
 .people.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 
-.mate { container: mate / size; min-width: 0; min-height: 0; padding: 0; text-align: left; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px solid var(--tl-line-soft); box-shadow: inset 2px 0 0 transparent; cursor: pointer; }
-.mate.self { background: color-mix(in srgb, var(--tl-raise) 62%, transparent); }
-.mate.downed, .mate.dead { box-shadow: inset 2px 0 0 var(--tl-bad); }
-.mate.hot { outline: 1px solid var(--tl-acc); outline-offset: -1px; }
-.in { height: 100%; display: flex; align-items: center; gap: 12px; padding: 6px 10px; }
-.pic { flex: none; width: 128px; aspect-ratio: 16 / 9; max-height: 100%; }
-.pic :deep(span) { font-size: 10px; }
-.body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
-.head { display: flex; align-items: center; gap: 10px; min-width: 0; }
-.who { flex: 1; min-width: 0; display: flex; align-items: baseline; flex-wrap: wrap; column-gap: 8px; line-height: 1.2; }
-.who b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--tl-strong); }
-.who small { font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--tl-dim); white-space: nowrap; }
-.who em { flex: none; font-style: normal; font-size: 10.5px; font-weight: 800; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-bad); white-space: nowrap; }
-.heart { flex: none; --vm-size: 13px; }
-.heart :deep(small) { display: none; }
-.heart:not(.warn, .bad) { --vm-col: var(--tl-acc); }
-.low { flex: none; display: flex; gap: 8px; --vm-size: 13px; }
-.vit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 14px; --vm-size: 13px; }
-@container mate (min-width: 560px) { .pic { width: 196px; } }
-/* narrow: the icons alone, the word on hover */
-@container mate (max-width: 459px) { .vit :deep(.w) { display: none; } }
-@container mate (max-width: 399px) { .pic { width: 92px; } }
-@container mate (max-width: 299px) { .pic { display: none; } }
-
-/* low rows: smaller all round, the seat on the name's line and shortened there */
-@container mate (max-height: 91px) {
-  .in { padding-block: 5px; }
-  .pic { width: 88px; }
-  .body { gap: 4px; }
-  .who { flex-wrap: nowrap; }
-  .who b { flex: 0 1 auto; }
-  .who small { flex: 0 1000 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
-}
+/* a list: the rows stand on lines, not in boxes */
+.row { background: none; border-width: 0 0 1px; }
+.row.self { background: color-mix(in srgb, var(--tl-raise) 62%, transparent); }
+.row.hot { outline: 1px solid var(--tl-acc); outline-offset: -1px; }
+.row.downed, .row.dead { box-shadow: inset 2px 0 0 var(--tl-bad); }
 
 /* the other seats: names only */
 .seats { flex: none; }

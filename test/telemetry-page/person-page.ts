@@ -14,6 +14,9 @@ const node = (tag: string, text = ''): N => ({
   addEventListener() {}, removeEventListener() {}, setAttribute() {}, contains: () => false,
   getBoundingClientRect: () => ({ top: 0, left: 0, right: 1280, bottom: 720, width: 1280, height: 720 }),
   getContext: () => null,
+  // for the heart's moving line, which builds its own drawing
+  appendChild() {}, append() {}, remove() {}, replaceChildren() {},
+  ownerDocument: { createElementNS: () => node('svg'), createElement: () => node('i') },
 });
 const take = (n: N) => n.up && (n.up.kids.splice(n.up.kids.indexOf(n), 1), (n.up = null));
 const renderer = createRenderer<N, N>({
@@ -67,7 +70,8 @@ let onCams: (w: unknown) => void = () => {};
 const theirCam = { status: 'ready', people: [{ userId: 'them', org: 'TESTORG', username: 'Test_Ava', ship: '', ageMs: 1000, listedAt: Date.now(), image: 'data:image/png;base64,AA==', canLive: false, vitals: null }], self: null, stale: false };
 const g = globalThis as any;
 g.localStorage = { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v), removeItem: (k: string) => void store.delete(k) };
-g.document = { visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, body: node('body'), querySelector: () => null };
+g.createImageBitmap = async () => ({ width: 16, height: 9, close() {} });
+g.document = { createElement: (tag: string) => node(tag), createElementNS: (_: string, tag: string) => node(tag), visibilityState: 'visible', addEventListener() {}, removeEventListener() {}, body: node('body'), querySelector: () => null };
 g.ResizeObserver = class { observe() {} disconnect() {} };
 g.IntersectionObserver = class { observe() {} disconnect() {} };
 g.Image = class { src = ''; decode = async () => {}; };

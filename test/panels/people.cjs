@@ -77,9 +77,24 @@ async function shots(strip) {
   }
 }
 
+let port;
+function served() {
+  const fs = require('fs'), types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html' };
+  port ??= new Promise((done) => {
+    const server = require('http').createServer((q, r) => {
+      const file = path.join(path.dirname(PAGE), path.basename(path.dirname(q.url.split('?')[0])), path.basename(q.url.split('?')[0]));
+      if (!fs.existsSync(file)) return r.writeHead(404).end();
+      r.writeHead(200, { 'content-type': types[path.extname(file)] ?? 'application/octet-stream' }).end(fs.readFileSync(file));
+    }).listen(4640, '127.0.0.1', () => done(server.address().port));
+  });
+  return port;
+}
+
 async function open(query, width, height) {
   const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false, offscreen: true } });
-  await win.loadFile(PAGE, { query });
+  // the models answer only a page that came over http
+  if (query.models) await win.loadURL(`http://127.0.0.1:${await served()}/index.html?${new URLSearchParams(query)}`);
+  else await win.loadFile(PAGE, { query });
   for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript('document.body.dataset.ready === "1"')); i++) await sleep(100);
   await sleep(1200);
   return win;
