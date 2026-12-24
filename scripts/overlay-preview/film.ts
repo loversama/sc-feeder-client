@@ -91,6 +91,20 @@ if (scene === 'nav') {
   at(11, 'and is back', () => Object.assign(members[1], { status: 'ship', shipKey: '2', health: 100 }));
   at(13, 'Bo is down', () => Object.assign(bo, { status: 'downed', health: null }));
   at(16, null, () => {});
+} else if (scene === 'join') {
+  // as the app has it: the party above, the org below; Ava and Bo move up into the party and back
+  const all = members.map((m) => ({ ...m }));
+  const show = (inParty: string[]) => {
+    const org = { source: { scope: 'org' as const, id: 'VOID', label: '[VOID]' }, roster: { scope: 'org' as const, id: 'VOID', generatedAt: '', ships, members: all }, layout: null, selfId: 'kit' };
+    const server = inParty.length ? { source: { scope: 'party' as const, id: 'p', label: 'Party' }, roster: { scope: 'party' as const, id: 'p', generatedAt: '', ships, members: all.filter((m) => m.userId === 'kit' || inParty.includes(m.userId)) }, layout: null, selfId: 'kit' } : null;
+    state.value = { status: 'live', effects, compact: false, source: null, roster: null, layout: null, sections: [org], partySection: server, view: partyView(server, null, [org], Date.now()) };
+  };
+  script.push([0.2, () => (say('No party: the org lists everybody'), show([]))]);
+  script.push([2, () => (say('Bo joins your party'), show(['bo']))]);
+  script.push([4.5, () => (say('Ava joins too: the org has nobody left'), show(['bo', 'ava']))]);
+  script.push([7, () => (say('Ava leaves the party'), show(['bo']))]);
+  script.push([9.5, () => (say('Party ends'), show([]))]);
+  script.push([12, () => {}]);
 } else if (scene === 'hits') {
   at(0.2, 'Quiet', () => {});
   at(1.5, 'Front shield hit', () => faces(0, 70, 90, 90, 90));

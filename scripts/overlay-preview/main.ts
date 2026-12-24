@@ -107,8 +107,20 @@ if (p) {
     events: p === 'joined' ? [event('joined', 'HalBrenner')] : p === 'left' ? [event('left', 'cy-runner')] : [],
   };
   const orgOn = p === 'org' || p === 'none';
-  const view = partyView(server, log, orgOn ? [voidSection] : [], Date.now());
-  Object.assign(state, { status: 'live', partySection: server, view, orgOn, selfId: 'u-kit', sections: p === 'org' ? [voidSection] : [], source: null, roster: null, layout: null });
+  // ?p=five (org of five, three of them in your party), all (the whole org is in the party), shared (one ship)
+  const nobody = p === 'five' || p === 'all' || p === 'shared';
+  const aboard = (userId: string, name: string, role: string) => man(userId, name, 'ship', 90, '1', role);
+  const ship = previewRoster.ships.slice(0, 1).map((x) => ({ ...x, key: '1' }));
+  const cy = man('c', 'Cy_Runner', 'foot', 80);
+  const dee = man('d', 'DeeHollow', 'foot', 71);
+  const inParty = p === 'shared' ? [aboard('me', 'KitVance', 'PILOT'), ava] : [me, ava, { ...bo, status: 'foot' as const, health: 88, o2: 100 }];
+  const orgList = p === 'all' ? inParty : p === 'shared' ? [aboard('me', 'KitVance', 'PILOT'), ava, aboard('c', 'Cy_Runner', 'TURRET'), dee] : [...inParty, cy, dee];
+  const vids = (list: { userId: string; name: string }[]) => Object.fromEntries(list.map((m) => [m.userId, `v-${m.name}`]));
+  const org = { source: { scope: 'org' as const, id: 'VOID', label: '[VOID] Voidrunners' }, selfId: 'me', layout: null, vids: vids(orgList), roster: { scope: 'org' as const, id: 'VOID', generatedAt: previewRoster.generatedAt, ships: p === 'shared' ? ship : [], members: orgList } };
+  const party3 = nobody ? { source: { scope: 'party' as const, id: 'g1', label: 'Party' }, selfId: 'me', layout: null, vids: vids(inParty), roster: { scope: 'party' as const, id: 'g1', generatedAt: previewRoster.generatedAt, ships: p === 'shared' ? ship : [], members: inParty } } : null;
+  const orgs = nobody ? [org] : orgOn ? [voidSection] : [];
+  const view = partyView(party3 ?? server, nobody ? null : log, orgs, Date.now());
+  Object.assign(state, { status: 'live', partySection: party3 ?? server, view, orgOn: orgOn || nobody, selfId: 'u-kit', sections: orgs, source: null, roster: null, layout: null });
 }
 
 createApp({

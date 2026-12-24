@@ -71,6 +71,18 @@ const sections = computed(() => {
   return [...party, ...v.sections.map((s) => ({ ...s, party: null, key: `${s.source.scope}:${s.source.id}`, tripKey: `${s.source.scope}:${s.source.id}`, rows: s.roster ? resolveOverlay(s.roster, s.layout) : [] }))];
 });
 onUnmounted(() => graceTimer && clearTimeout(graceTimer));
+/**
+ * A section fades in only when nobody in it was on screen a moment ago: people who move into the party, or back to
+ * their org, are never dimmed on the way. Decided once, when the section is made.
+ */
+let drawn = new Set<string>();
+let fades = new Map<string, boolean>();
+const fading = computed(() => {
+  const names = (s: (typeof sections.value)[number]) => [...s.rows.flatMap((r) => (r.kind === 'member' ? [r.member.name] : r.crew.map((m) => m.name))), ...(s.party?.quiet.map((q) => q.name) ?? [])];
+  fades = new Map(sections.value.map((s) => [s.key, fades.get(s.key) ?? !names(s).some((n) => drawn.has(n.toLowerCase()))]));
+  drawn = new Set(sections.value.flatMap(names).map((n) => n.toLowerCase()));
+  return fades;
+});
 /** Status cards are about the orgs: none with the org overlay off, and no "waiting" hint over a party. */
 const card = computed(() => {
   if (props.state.orgOn === false) return null;
@@ -125,7 +137,7 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
 
 <template>
   <div ref="root" class="po" :class="{ compact }">
-    <section v-for="(sec, i) in sections" :key="sec.key" class="sec" :class="{ folded: collapsed(i) }" data-test="overlay-section">
+    <section v-for="(sec, i) in sections" :key="sec.key" class="sec" :class="{ folded: collapsed(i), appear: fading.get(sec.key) }" data-test="overlay-section">
     <header class="head">
       <span class="label">{{ sec.source.scope === 'party' ? 'Party' : 'Org' }}</span>
       <span class="title">{{ sec.source.label }}</span>
@@ -204,8 +216,8 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
 .count.warn {
   color: #fbbf24;
 }
-.sec {
-  /* a section appearing fades in instead of popping, the party's and an org's alike; once, when it is made */
+.sec.appear {
+  /* a section of people not seen a moment ago fades in instead of popping, the party's and an org's alike */
   animation: sec-in 0.6s ease-out;
 }
 .sec + .sec {
