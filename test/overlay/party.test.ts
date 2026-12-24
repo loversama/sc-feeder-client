@@ -5,6 +5,7 @@ import { PartyOverlayFeed, PARTY_HOLD_MS, type PartyOverlayState } from '../../e
 import { PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, runPartyOverlaySplit, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { createLogParty, type LogParty } from '../../shared/overlay/log-party';
 import { partyView, NOTICE_MS } from '../../shared/overlay/party-view';
+import { partyNames } from '../../shared/overlay/party-names';
 import { EMPTY_ORG_GRACE_MS, visibleSections, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
 // ---- settings ----
@@ -383,4 +384,26 @@ test('nobody twice: a name from the own log is matched against the sections', ()
   assert.deepEqual(r.v.roster!.members.map((m) => m.name), ['Test_Cy', 'Test_Me']);
   assert.deepEqual(r.v.quiet.map((q) => q.name), ['Test_Zed']);
   assert.deepEqual(r.rows, [['Test_Ava', 'Test_Bo', 'Test_Di']]);
+});
+
+// ---- the Party page ----
+const board = (over: object = {}) => ({ status: 200, body: { players: [{ userId: 'me', username: 'Test_Me', you: true }, { userId: 'a', username: 'Test_Ava' }], ...over } });
+
+test('party page: those without telemetry by name, from the server and the own log, never twice', () => {
+  const r = partyNames(board({ quiet: [{ userId: 'b', name: 'Test_Bo' }] }), log({ names: ['test_ava', 'Test_Bo', 'Test_Cy'], marked: 4 }));
+  assert.deepEqual([r.names, r.more, r.alone], [['Test_Bo', 'Test_Cy'], 1, false]);
+  assert.deepEqual(partyNames(board(), null).names, [], 'an older server: no quiet field');
+});
+
+test('party page: the server says no party but the own log has one', () => {
+  const r = partyNames({ status: 403, body: null }, log({ names: ['Test_Cy'], marked: 2 }));
+  assert.deepEqual([r.alone, r.names, r.more], [true, ['Test_Cy'], 1]);
+  assert.equal(partyNames({ status: 403, body: null }, log()).alone, false);
+  assert.equal(partyNames({ status: 403, body: null }, null).alone, false);
+  assert.equal(partyNames(null, log({ names: ['Test_Cy'] })).alone, false, 'no answer says nothing');
+});
+
+test('party page: the name played under, never listed as somebody else', () => {
+  const r = partyNames(board({ playingAs: 'Test_Alt' }), log({ names: ['Test_Alt'] }));
+  assert.deepEqual([r.playingAs, r.names], ['Test_Alt', []]);
 });

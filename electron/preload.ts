@@ -770,6 +770,9 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   wikiPaths: (classes: string[]) => ipcRenderer.invoke('telemetry-page:wiki-paths', classes),
   openWiki: (page: string) => ipcRenderer.invoke('telemetry-page:wiki-open', page),
   sitePage: (page: string) => ipcRenderer.invoke('telemetry-page:site-open', page),
+  /** The party as this PC's Game.log says it (null: the game is not running), and "Not you?". */
+  ownParty: () => ipcRenderer.invoke('telemetry-page:own-party'),
+  notMe: (name: string) => ipcRenderer.invoke('telemetry-page:party-not-me', String(name)),
   onKit: (cb: (k: unknown) => void) => {
     const l = (_e: IpcRendererEvent, k: unknown) => cb(k);
     ipcRenderer.on('telemetry-page:kit-changed', l);

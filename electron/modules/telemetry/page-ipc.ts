@@ -40,6 +40,7 @@ import { PageCrew } from './page-crew';
 import { BodycamWall } from './page-bodycams';
 import { LastShipLive } from './page-lastship';
 import { shareParty } from './page-party-board';
+import { getLogParty } from '../log-party';
 import { createWallBridge } from './page-wall-bridge';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
@@ -408,6 +409,10 @@ export function registerTelemetryPageIpc(): void {
     return isEventPage(page) && net.isOnline() && isConnected() && openWikiWindow(page);
   });
   handle('telemetry-page:site-open', (_e, page: unknown) => isPeoplePage(page) && openFromTelemetry(page));
+  // The own log's party, for the Party page: these names go to that window and nowhere else.
+  handle('telemetry-page:own-party', () => (isGameRunning() ? getLogParty() : null));
+  // "Not you?": the name is the one the server itself said this account plays under.
+  handle('telemetry-page:party-not-me', (_e, name: unknown) => typeof name === 'string' && name.length > 0 && name.length <= 64 && pageApi.post('/telemetry/board/party/not-me', { name }));
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {
     const wc = e.sender;

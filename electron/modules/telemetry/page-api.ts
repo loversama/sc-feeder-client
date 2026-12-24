@@ -63,6 +63,20 @@ export function createPageApi(d: PageApiDeps) {
   }
 
   return {
+    /** A change the player asked for. True = the server took it. */
+    post: async (path: string, body: unknown): Promise<boolean> => {
+      const token = await d.token();
+      if (!token) return false;
+      try {
+        const res = await (d.fetch ?? fetch)(apiUrl(d.base, path), { method: 'POST', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(d.timeoutMs ?? 10_000) });
+        void res.body?.cancel().catch(() => undefined);
+        if (!res.ok) d.warn(`POST ${routeOf(path)} failed: HTTP ${res.status}`);
+        return res.ok;
+      } catch {
+        d.warn(`POST ${routeOf(path)} failed: no answer`);
+        return false;
+      }
+    },
     get: async (path: string): Promise<{ status: number; body: any } | null> => {
       const r = await request(path, (res) => res.json());
       return r && { status: r.status, body: r.data };
