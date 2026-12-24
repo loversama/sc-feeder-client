@@ -1,7 +1,7 @@
 /**
  * One run through the built app with a made-up Game.log: own kill, a crash with passengers, a bump, a restart in the
  * middle of the session, a lost connection with a running contract, a click on an event, body cam on and off.
- *   npm run build && node scripts/release-041-story.mjs [out dir]
+ *   npm run build && node scripts/release-story.mjs [out dir]
  * SHIP_PICTURES=<dir of voidlog.gg's public ships/top/*.webp> serves them as voidlog.gg (else the entries have none).
  * Linux only (xvfb, unshare, x11-utils): nothing leaves the PC, all names are made up. Lines: ok / FAIL / wait (not in
  * this build). The feed's full text is printed after each step: read it, the checks only look for the key sentences.
@@ -19,7 +19,7 @@ import { WebSocket } from 'ws';
 const self = fileURLToPath(import.meta.url);
 const root = path.resolve(path.dirname(self), '..');
 const electron = createRequire(import.meta.url)('electron');
-const out = path.resolve(process.argv[2] ?? 'release-041-story');
+const out = path.resolve(process.argv[2] ?? 'release-story');
 fs.mkdirSync(out, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -57,6 +57,9 @@ server.handlers.set('bodycam_config', () => (cam.push([Date.now(), 'bodycam_conf
 server.handlers.set('bodycam_get', () => ({ ok: true }));
 server.handlers.set('submit_bodycam', () => (cam.push([Date.now(), 'submit_bodycam']), { ok: true }));
 server.handlers.set('bodycam_stop', () => (cam.push([Date.now(), 'bodycam_stop']), { ok: true }));
+const missed = []; // what the server saved while the app was closed
+const askedSince = [];
+server.handlers.set('missed_events', (data) => (askedSince.push(data?.since), { ok: true, now: new Date().toISOString(), events: missed.splice(0) }));
 server.onHttp = (q, r) => {
   // the sign-in is renewed, so the app stays signed in over the restart
   if (q.url.startsWith('/api/auth/refresh')) return r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ access_token: makeToken('me', Date.now() + 86_400_000), refresh_token: 'r2', user: { id: 'me', username: 'Me_Test', roles: ['user'] } }));
@@ -191,6 +194,13 @@ try {
   // a restart in the middle of the session
   const before = text;
   check('the app quits cleanly', await quit(), log.slice(-500));
+  // while it is closed: somebody destroys a ship, and an old event the feed must sort in below
+  const closedAt = Date.now();
+  missed.push(
+    { id: '33333333-2222-4333-8444-555555555555', type: 'player_kill', timestamp: stamp(-3_600_000), data: { killers: ['Test_Old'], victims: ['Me_Test'], weapon: 'klwe_pistol_energy_01' } },
+    { id: '44444444-2222-4333-8444-555555555555', type: 'player_kill', timestamp: stamp(), data: { killers: ['Me_Test'], victims: ['Test_Missed'], weapon: 'klwe_pistol_energy_01' } },
+  );
+  await sleep(1500);
   await start();
   await find(FEED);
   const since = Date.now();
@@ -201,6 +211,10 @@ try {
   check('restart: nothing doubled', count(text, 'crashed') === count(before, 'crashed') && count(text, 'You destroyed') === count(before, 'You destroyed') && count(text, 'Contract accepted') === count(before, 'Contract accepted'), 'a count changed');
   const order = (t) => ['Contract accepted', 'm80 crashed', 'You destroyed'].map((w) => t.toLowerCase().indexOf(w.toLowerCase()));
   check('restart: newest still on top', order(text).every((i, n, a) => i >= 0 && (!n || i > a[n - 1])), JSON.stringify(order(text)));
+
+  check('restart: the app asks from before it was closed', askedSince.length >= 2 && Date.parse(askedSince.at(-1)) < closedAt, JSON.stringify(askedSince));
+  check('restart: what happened while closed is in the feed, once', count(text, 'Test_Missed') === 1 && count(text, 'Test_Old') === 1, `${count(text, 'Test_Missed')} and ${count(text, 'Test_Old')}`);
+  check('restart: each at its own time', text.indexOf('Test_Missed') < text.indexOf('You destroyed') && text.indexOf('Test_Old') > text.indexOf('You destroyed'), 'wrong order');
 
   // a lost connection with a running contract
   write(disconnect());
