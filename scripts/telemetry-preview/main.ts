@@ -386,4 +386,15 @@ if (q.get('open')) setTimeout(() => (document.querySelectorAll('[data-test=crew-
 document.documentElement.dataset.ready = '1';
 // &turn=N: the figure turned by N presses of the left arrow
 if (q.has('turn')) setTimeout(() => { const c = document.querySelector('.figure canvas'); for (let i = 0; i < Number(q.get('turn')); i++) c?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); }, 4000);
-q.get('tap')?.split('|').forEach((s, i) => setTimeout(() => (document.querySelector(s) as HTMLElement | null)?.click(), 800 * (i + 1)));
+void (async () => {
+  // each click waits for what it clicks: on a busy PC the page before it may not be drawn yet
+  for (const s of q.get('tap')?.split('|') ?? []) {
+    await new Promise((r) => setTimeout(r, 800));
+    let el = document.querySelector<HTMLElement>(s);
+    for (let i = 0; !el && i < 100; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      el = document.querySelector<HTMLElement>(s);
+    }
+    el?.click();
+  }
+})();
