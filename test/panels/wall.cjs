@@ -59,6 +59,9 @@ const BESIDE = `[...document.querySelectorAll('.ov .sm, .ov .pp')].flatMap((p) =
   return [[p.querySelector('header .ttl, header h3')?.textContent.trim() ?? '', Math.round(top - b.top)]];
 })`;
 
+/** Figures that don't say their picture goes to the top: heads in neighbouring panels would not be on one line. */
+const LOW = `[...document.querySelectorAll('.ov .art .fig')].filter((f) => getComputedStyle(f).getPropertyValue('--fig-at').trim() !== '50% 0').map((f) => f.closest('.sm, .pp').querySelector('header .ttl, header h3')?.textContent.trim())`;
+
 /** Panels with their size; size, set, panels, which way it scrolls. */
 const SIZES = [
   ['1280x842', 'p3', 3, ''], ['1280x842', 'p5', 5, ''], ['1280x842', 'p8', 8, 'down'], ['1280x842', 'one', 1, ''], ['1280x842', 'two', 2, ''], ['1280x842', 'p1s', 1, ''],
@@ -77,6 +80,8 @@ app.whenReady().then(async () => {
     beside += got.length;
     const off = got.filter(([, d]) => Math.abs(d) > 4);
     check(!off.length, `${what}: a figure beside rows starts level with the first row`, off);
+    const low = await run(LOW);
+    check(!low.length, `${what}: every figure starts at the top of its place`, low);
   };
   for (const [size, set, panels, way] of SIZES) {
     const { win, run } = await open(size, { view: 'party', set });
