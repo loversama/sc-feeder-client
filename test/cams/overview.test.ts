@@ -195,11 +195,32 @@ test('nobody vanishes while two people change places', () => {
     assert.deepEqual(ids(s.tiles), ['ann', 'bo', 'cy'], JSON.stringify([names(first), names(then)]));
     assert.deepEqual(ids(settle(s.seats, third, 200).tiles), ['ann', 'bo', 'cy'], JSON.stringify([names(first), names(then), names(third)]));
   }
-  // two pilots swap ships: both stay where they were for three seconds
-  let s = settle(noSeats(), [crewed('a', 'ann'), crewed('b', 'bo')], 0);
-  s = settle(s.seats, [crewed('a', 'bo'), crewed('b', 'ann')], 1000);
-  assert.deepEqual(names(s.tiles), ['+ann', '+bo']);
-  assert.deepEqual(names(settle(s.seats, [crewed('a', 'bo'), crewed('b', 'ann')], 4000).tiles), ['+bo', '+ann']);
+  // two pilots swap ships, or one gets out as another gets in: nobody stays on either, so nobody is held there
+  const s = settle(noSeats(), [crewed('a', 'ann'), crewed('b', 'bo')], 0);
+  assert.deepEqual(names(settle(s.seats, [crewed('a', 'bo'), crewed('b', 'ann')], 1000).tiles), ['+bo', '+ann']);
+  const t = settle(noSeats(), [crewed('x', 'ann'), foot('cy')], 0);
+  // ann is on foot at once; cy stays where they were for three seconds
+  assert.deepEqual(names(settle(t.seats, [crewed('x', 'cy'), foot('ann')], 1000).tiles).sort(), ['ann', 'cy']);
+});
+
+test('after every step each person of the reading is in exactly one panel', () => {
+  let seed = 1;
+  const roll = (n: number) => (seed = (seed * 48271) % 2147483647) % n;
+  const people = ['ann', 'bo', 'cy', 'dee', 'eli', 'fay'];
+  // 0..2 a ship, 3 on foot, 4 dead, 5 not sharing
+  const where = people.map(() => 3);
+  let seats = noSeats();
+  for (let step = 0, now = 0; step < 2000; step++, now += roll(1500)) {
+    for (let i = 1 + roll(3); i > 0; i--) where[roll(people.length)] = roll(6);
+    const tiles = [
+      ...['a', 'b', 'c'].map((id, i) => [id, people.filter((_, p) => where[p] === i)] as const).filter(([, c]) => c.length).map(([id, c]) => crewed(id, ...c)),
+      ...people.filter((_, p) => where[p] === 3 || where[p] === 4).map((p) => foot(p, where[people.indexOf(p)] === 4 ? 'dead' : 'ok')),
+    ];
+    const s = settle(seats, tiles, now);
+    seats = s.seats;
+    assert.deepEqual(s.tiles.flatMap((t) => t.mates.map((m) => m.row.id)).sort(), people.filter((_, p) => where[p] !== 5), `step ${step}: ${names(tiles).join(' ')} -> ${names(s.tiles).join(' ')}`);
+    assert.equal(new Set(s.tiles.map((t) => t.id)).size, s.tiles.length, `step ${step}: a panel twice`);
+  }
 });
 
 test('places: ships first, by name, newcomers at the end; one person keeps theirs getting in and out', () => {

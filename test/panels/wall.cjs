@@ -188,6 +188,30 @@ app.whenReady().then(async () => {
     check(await run(`document.querySelector('[data-test=ov-large]').getAttribute('aria-pressed') === 'true'`), 'six people and nothing chosen: large');
     win.destroy();
   }
+  // The page says why it is empty.
+  for (const [what, query, words] of [
+    ['signed out', { view: 'org', wall: 'signed-out' }, 'Sign in to see your party'],
+    ['offline', { view: 'org', wall: 'offline' }, 'No connection to VOIDLOG.GG'],
+    ['in no party', { view: 'party', wall: 'no-party' }, 'party'],
+  ]) {
+    const { win, run } = await open('1280x842', query);
+    const said = await run(`document.querySelector('[data-test=ov-empty]')?.textContent.trim() ?? ''`);
+    check(said.includes(words), `${what}: the page says so`, said);
+    win.destroy();
+  }
+  {
+    const { win, run } = await open('2560x720', { view: 'party', set: 'p8' });
+    await run(`document.querySelector('.ov .scroll').scrollLeft = 600`);
+    await sleep(800);
+    const at = await run(`Math.round(document.querySelector('.ov .scroll').scrollLeft)`);
+    await run(`[...document.querySelectorAll('.ov .cell .hit')].find((h) => h.getBoundingClientRect().left > 200).click()`);
+    await sleep(800);
+    await run(`document.querySelector('[data-test=person-back]').click()`);
+    await sleep(2000);
+    const back = await run(`Math.round(document.querySelector('.ov .scroll').scrollLeft)`);
+    check(at > 100 && back === at, 'Back returns to the same place sideways too', { at, back });
+    win.destroy();
+  }
   console.log(failures ? `${failures} failed` : 'all passed');
   app.exit(failures ? 1 : 0);
 });

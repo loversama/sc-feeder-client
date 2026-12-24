@@ -93,8 +93,8 @@ export function settle(was: Seats, tiles: Tile[], now: number): { tiles: Tile[];
   for (const [id, tile] of at) {
     const old = was.panel.get(id);
     let seat = tile.id;
-    // their own panel on foot, or a ship that somebody else still reports
-    if (old !== undefined && old !== tile.id && mates.get(id)!.person.state !== 'dead' && (old === id || byId.get(old)?.mates.some((m) => m.row.id !== id))) {
+    // their own panel on foot, or a ship where somebody really stays: a whole new crew doesn't keep them
+    if (old !== undefined && old !== tile.id && mates.get(id)!.person.state !== 'dead' && (old === id || byId.get(old)?.mates.some((m) => was.panel.get(m.row.id) === old))) {
       const pending = was.waiting.get(id);
       const since = pending?.to === tile.id ? pending.since : now;
       if (now - since < HOLD_MS) {
@@ -112,8 +112,7 @@ export function settle(was: Seats, tiles: Tile[], now: number): { tiles: Tile[];
     const stay = t.mates.filter((m) => seats.panel.get(m.row.id) === t.id);
     const back = held.filter((id) => seats.panel.get(id) === t.id).map((id) => mates.get(id)!);
     if (stay.length === t.mates.length && !back.length) out.push(t);
-    // also when everybody aboard now is still shown where they came from: those held here must not vanish
-    else if (stay.length || back.length) out.push({ ...t, mates: [...stay, ...back] });
+    else if (stay.length) out.push({ ...t, mates: [...stay, ...back] });
   }
   // back on their own panel on foot, for the moment
   for (const id of held) {
