@@ -174,7 +174,7 @@ export type Fitted = { items: LayoutItem[]; cols: number; widths?: number[]; fig
 export const LARGE = { w: 1480, h: 860 };
 export const EVENTS_LINE = 36;
 /** From this width the timeline has a column of its own beside the gear. */
-const ULTRA = 2200;
+const ULTRA = 2400;
 /** The most each of these can use on the large page, px. The figure, the gear and the timeline take what is over. */
 export const USES: Record<string, number> = { footvitals: 300, location: 150, lastship: 200, environment: 90, status: 90, foottrends: 130, contract: 120 };
 const FILLERS = ['figure', 'gear', 'timeline'];
@@ -183,8 +183,8 @@ const FILLERS = ['figure', 'gear', 'timeline'];
  * that height with a hand out (the widest it stands; measured), the air beside it, and the panel's head.
  */
 const FIGURE_MOST = 1100, FIGURE_WIDE = 0.432, FIGURE_AIR = 60, HEAD = 31;
-/** The narrowest its column can be with the title and the body switch whole, and the widest a gear list reads well. */
-const FIGURE_LEAST = 430, GEAR_MOST = 900;
+/** The narrowest its column can be with the title and the body switch whole. */
+const FIGURE_LEAST = 430;
 
 /** The windows in which the page never scrolls: from 960 wide at any height, from 640 when it is low and wide. */
 export const fitsRoom = (size: SizeClass, room: FootRoom): boolean =>
@@ -260,22 +260,19 @@ function footLarge(width: number, height: number, known: FootKnown): Fitted {
   // gear not known: the list has a column of its own only where the small panels fill half of theirs
   else if (!known.figure || small.reduce((n, id) => n + USES[id] + GAP, -GAP) >= height / 2) columns = [small, ...figure, ['timeline', ...under]];
   else columns = [[...small, 'timeline', ...under], ...figure];
-  // the figure's box stops growing; where that leaves much of a very high page, the trends stand under the figure
+  // the figure stops growing with the page
   const box = Math.round(Math.min(height - HEAD, FIGURE_MOST / (known.zoom ?? 1)));
-  if (known.figure && known.trends && height - HEAD - box >= 200) columns = columns.map((c) => (c[0] === 'figure' ? ['figure', 'foottrends'] : c.filter((id) => id !== 'foottrends')));
 
   const inner = width - GAP * (columns.length - 1);
   const between = (least: number, n: number, most: number) => Math.round(Math.max(least, Math.min(n, most)));
   // the figure's column goes by the figure's own width and no more: the same whatever it wears or holds
   const middle = between(FIGURE_LEAST, box * FIGURE_WIDE + FIGURE_AIR, inner * 0.4);
-  let left = between(380, inner * (columns.length > 3 ? 0.2 : 0.29), 600);
-  // what that frees is the gear's first; wider than it reads well, the column beside takes more
-  if (columns.length === 3) left = Math.max(left, Math.min(600, inner - middle - GEAR_MOST));
+  const left = between(380, inner * (columns.length > 3 ? 0.2 : 0.29), 600);
   let widths = [left, inner - left];
   if (columns.length === 2 && known.figure) widths = [inner - middle, middle];
   else if (columns.length === 3) widths = [left, middle, inner - left - middle];
   else if (columns.length === 4) {
-    const gear = Math.min(GEAR_MOST, Math.round((inner - left - middle) * 0.57));
+    const gear = Math.round((inner - left - middle) * 0.57);
     widths = [left, middle, gear, inner - left - middle - gear];
   }
   // the vitals have two forms: the high one only where the timeline under them still has lines enough
