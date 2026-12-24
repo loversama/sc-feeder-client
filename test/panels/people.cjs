@@ -7,7 +7,7 @@
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
 
-const BOXES = ['228x540', '291x593', '391x593', '391x637', '460x505', '471x566', '600x750', '587x312', '900x390', '388x256', '491x283', '957x250', '590x380', '783x587', '1250x320', '290x385', '292x383'];
+const BOXES = ['228x540', '291x593', '391x593', '391x637', '460x505', '471x566', '600x750', '587x312', '900x390', '388x256', '491x283', '957x250', '590x380', '783x587', '1250x320', '290x385', '292x383', '240x970', '790x620'];
 const PAGE = path.join(__dirname, '.out-people', 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -95,6 +95,11 @@ const MEASURE = `(() => {
       const low = Math.max(...[...hulls.children].filter(shown).map((e) => r(e).bottom));
       if (r(beat).top >= r(hulls).top && low > r(beat).top + 2) say('hull ' + Math.round(low - r(beat).top) + ' into the heart');
     }
+    // Flight does not stick to the panel's edge, and two aboard do not stand side by side
+    const flight = panel.querySelector('.fl .sec');
+    if (flight && shown(flight) && r(flight).left - panel.getBoundingClientRect().left < 8) say('Flight ' + Math.round(r(flight).left - panel.getBoundingClientRect().left) + ' from the edge');
+    const two = [...panel.querySelectorAll('.crew .mate')].filter(shown).map(r);
+    if (two.length === 2 && !panel.querySelector('.more-crew') && Math.abs(two[0].top - two[1].top) < 4 && r(panel.querySelector('.crew')).width < 800) say('two aboard side by side');
     // a camera is a picture, never a sliver
     const pic = panel.matches('.pp') && panel.querySelector('.in > .pic');
     if (pic && shown(pic) && r(pic).height < 60) say('camera ' + Math.round(r(pic).height) + ' high');

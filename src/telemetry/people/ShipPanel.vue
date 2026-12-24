@@ -92,14 +92,14 @@ const shown = computed(() => (mates.value.length > fit.value ? mates.value.slice
 .crew { grid-area: crew; min-height: 0; padding: 10px 12px; display: grid; gap: 8px; grid-auto-rows: minmax(0, 190px); align-content: center; grid-template-columns: minmax(0, 1fr); }
 .ft { grid-area: ft; margin: 0 14px; }
 @container ship (min-width: 560px) { .in:not(.n1, .n2, .n3) .crew { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container ship (min-width: 760px) { .crew { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@container ship (min-width: 760px) { .in:not(.n2) .crew { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container ship (max-width: 520px) { .more div { padding-inline: 6px; } .more dt { letter-spacing: 0; font-size: 9px; } }
 @container ship (max-height: 600px) { .face { display: none; } }
 /* too narrow for the ring beside Flight: hull and shields say it */
-@container ship (max-width: 360px) { .in { grid-template: 'hs' auto 'fl' minmax(0, 1fr) 'crew' minmax(0, 1.15fr) 'job' auto 'ft' 44px / minmax(0, 1fr); } .compass, .more { display: none; } .flight { margin: 0; } .hs { padding: 10px 14px; } }
+@container ship (max-width: 360px) { .in { grid-template: 'hs' auto 'fl' minmax(0, 1fr) 'crew' minmax(0, 1.15fr) 'job' auto 'ft' 44px / minmax(0, 1fr); } .compass, .more { display: none; } .flight { margin: 0 0 0 14px; } .hs { padding: 10px 14px; } }
 @container ship (max-height: 600px) and (max-aspect-ratio: 7 / 5) { .more { display: none; } }
 /* flat but not that wide: Flight beside the crew, the ring is left out */
-@container ship (min-aspect-ratio: 7 / 5) and (max-width: 859px) and (max-height: 480px) { .in { grid-template: 'hs crew' auto 'fl crew' minmax(0, 1fr) 'job job' auto 'ft ft' 44px / minmax(0, 44fr) minmax(0, 56fr); } .compass, .more { display: none; } .flight { margin: 0; } .hs { padding: 10px 14px; } .crew { grid-template-columns: minmax(0, 1fr) !important; } }
+@container ship (min-aspect-ratio: 7 / 5) and (max-width: 859px) and (max-height: 480px) { .in { grid-template: 'hs crew' auto 'fl crew' minmax(0, 1fr) 'job job' auto 'ft ft' 44px / minmax(0, 44fr) minmax(0, 56fr); } .compass, .more { display: none; } .flight { margin: 0 0 0 14px; } .hs { padding: 10px 14px; } .crew { grid-template-columns: minmax(0, 1fr) !important; } }
 /* wide: compass | Flight | crew, all as high as the panel */
 @container ship (min-aspect-ratio: 7 / 5) and (min-width: 860px) {
   .in { grid-template: 'compass fl crew' minmax(0, 1fr) 'hs fl crew' auto 'more more crew' auto 'job job job' auto 'ft ft ft' 44px / minmax(0, 25fr) minmax(0, 27fr) minmax(0, 48fr); }

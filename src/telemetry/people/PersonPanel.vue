@@ -150,6 +150,7 @@ button.corner, .back { z-index: 4; cursor: pointer; font: inherit; color: inheri
 .vit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 22px; --vm-size: 15px; --vm-font: 15px; }
 .hs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 22px; padding: 0 var(--pad); }
 .flight { flex: 1 1 0; min-height: 0; margin-top: 12px; }
+.in > .flight { margin-left: var(--pad); }
 .arms { flex: 0 1 calc(var(--guns) * 28px + 9px); min-height: 0; display: flex; flex-direction: column; margin: 0 var(--pad); padding-top: 6px; border-top: 1px solid var(--tl-line-soft); overflow: hidden; }
 .left, .job { flex: none; margin: 0 var(--pad); border-top: 1px solid var(--tl-line-soft); }
 .left { height: 50px; } .job { display: flex; align-items: center; gap: 10px; height: 30px; min-width: 0; } .job b { min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -165,7 +166,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .walk.cam .art { grid-area: art; margin: 8px 0 8px var(--pad); contain: size; min-height: var(--artmin); } .walk.cam .vit { grid-area: vit; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; margin: 8px var(--pad) 8px 14px; }
 .walk .arms { grid-area: guns; height: calc(var(--guns) * 28px + 7px); } .walk .left { grid-area: left; } .walk .job { grid-area: job; } .walk .ft { grid-area: ft; } .walk .events { grid-area: ev; align-self: start; }
 /* on foot without a camera: the figure is the picture */
-.walk:not(.cam) .art { flex: 1 1 0; margin: 10px var(--pad) 0; --fig-at: 50% 50%; }
+.walk:not(.cam) .art { flex: 1 1 0; margin: 10px var(--pad) 0; --fig-at: 50% 0; }
 .walk:not(.cam) .body, .vessel .body { flex: none; padding-bottom: 12px; }
 .walk:not(.cam) .pulse, .vessel .pulse { margin-bottom: 4px; }
 /* in a ship */
@@ -279,7 +280,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 /* narrow and high: figure over the vitals, or it stays tiny beside them */
 @container person (min-height: 760px) and (max-width: 330px) {
   .walk.walk.cam { grid-template: 'pic' auto 'art' minmax(0, 1fr) 'pulse' auto 'vit' auto 'guns' auto 'ev' auto 'left' auto 'job' auto 'ft' 46px / minmax(0, 1fr); }
-  .walk.walk.cam .pulse { border: 0; } .walk.walk.cam .art { margin: 10px var(--pad) 0; --fig-at: 50% 50%; min-height: 0; } .walk.walk.cam .vit { gap: 6px; margin: 4px var(--pad) 14px; --vm-size: 15px; --vm-font: 15px; }
+  .walk.walk.cam .pulse { border: 0; height: 22px; } .walk.walk.cam .trace.trace { height: 22px; margin-top: -11px; } .walk.walk.cam .art { margin: 10px var(--pad) 0; --fig-at: 50% 0; min-height: 0; } .walk.walk.cam .vit { gap: 6px; margin: 4px var(--pad) 14px; --vm-size: 15px; --vm-font: 15px; }
   .walk.walk.cam .vit :deep(.vm-row) { grid-template-columns: 15px 58px minmax(0, 1fr) 44px; gap: 3px 8px; } .walk.walk.cam .vit :deep(.bar) { grid-column: 3; grid-row: 1; } .walk.walk.cam .vit :deep(.n) { grid-column: 4; text-align: right; } .walk.walk.cam .vit :deep(.w) { font-size: 10.5px; }
 }
 /* what it is like outside: from 560 wide on, else in the opened view */
