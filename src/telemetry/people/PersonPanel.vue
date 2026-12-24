@@ -19,6 +19,7 @@ import type { Speeds } from './flight-of';
 import { gunsOf } from '../overview/rules';
 import { useFilmed } from '../cams/place';
 import type { Cam } from '../cams/rules/cams';
+import { jumpSpeed } from '../cams/rules/ship-trip';
 import { CALM } from '../cams/rules/doing';
 import { lastText, type Note } from '../cams/rules/note';
 import { lastSeen, spoken, WORD } from '../cams/rules/room';
@@ -52,6 +53,14 @@ const faces = computed(() => (lost.value || !ship.value ? [] : (SIDES[ship.value
 const air = computed(() => ['Outside', 'Atmosphere'].map((l) => row.value.env.find((e) => e.label === l)?.value).filter(Boolean).join(' · ') || null);
 const events = computed(() => props.note?.events ?? []);
 
+/** For the foot of a panel too low for Flight. */
+const speed = computed(() => {
+  const r = ship.value?.readouts.find((x) => x.label === 'Speed');
+  if (lost.value || !r) return null;
+  // In a jump the game reports no speed: unknown, not standing still.
+  if (props.trip && !Number(r.value)) return jumpSpeed(props.trip) ? `${jumpSpeed(props.trip)} c` : null;
+  return `${r.value} ${r.unit}`;
+});
 /** Not room for all of it: the contract goes first, then the last ship. Never a part of one. */
 const inner = ref<HTMLElement | null>(null);
 function fit() {
@@ -100,7 +109,7 @@ onBeforeUnmount(() => sized?.disconnect());
           <div v-if="!ship && events.length" class="events"><p v-for="e in events" :key="e.key" :class="e.severity"><span>{{ e.text }}</span><time>{{ agoText(now, e.at) }}</time></p></div>
           <LastShipMini v-if="!ship && m.extra?.lastShip" class="left" :ship="m.extra.lastShip" :live="m.extra.live" :now="now" />
           <p v-if="m.extra?.contract" class="job"><small>Contract</small><b>{{ m.extra.contract.name }}</b></p>
-          <CardFoot class="ft" :class="{ air: !ship }" :flight="!ship && !lost ? air : null" flight-label="Outside" :place="trip && !lost ? `To ${trip.to}` : (note?.place ?? '')" :last="events[0] ? lastText(events[0], now) : ''" />
+          <CardFoot class="ft" :class="{ air: !ship }" :flight="lost ? null : ship ? speed : air" :flight-label="ship ? 'Speed' : 'Outside'" :place="trip && !lost ? `To ${trip.to}` : (note?.place ?? '')" :last="events[0] ? lastText(events[0], now) : ''" />
         </div>
       </div>
     </CamsPanel>
@@ -202,6 +211,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .walk.cam .vit, .vit { flex: 1 1 0; margin: 0; padding: 0; grid-template-columns: minmax(0, 1fr); align-content: start; gap: 10px; }
   .arms { margin: 0 14px 6px 18px; } .left { margin: 0 14px 0 18px; }
   .walk:not(.cam) { grid-template-rows: 0 minmax(0, 1fr) auto auto auto 44px; } .walk:not(.cam) .art { grid-row: 1 / 5; }
+  .walk:not(.cam) .nosig { grid-area: pic; margin: 8px 0 0 12px; }
+  .walk:not(.cam):has(.nosig) { grid-template-rows: auto minmax(0, 1fr) auto auto auto 44px; } .walk:not(.cam):has(.nosig) .art { grid-row: 2 / 5; }
   .vessel, .vessel.cam { grid-template: 'pic body' auto 'art fl' minmax(0, 1fr) 'hs fl' auto 'job job' auto 'ft ft' 44px / minmax(0, 43fr) minmax(0, 57fr); }
   .vessel:not(.cam) { grid-template: 'art body' auto 'art fl' minmax(0, 1fr) 'hs fl' auto 'job job' auto 'ft ft' 44px / minmax(0, 43fr) minmax(0, 57fr); }
   .vessel .vit { grid-template-columns: minmax(0, 1fr); gap: 5px; flex: 0 1 auto; } .vessel .body { padding-bottom: 10px; justify-content: center; } .vessel .pulse { flex: 0 0 40px; }
@@ -254,6 +265,9 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 /* a very low panel holds the readings and the foot: what else there is stands in the opened view */
 @container person (max-height: 250px) { .walk.walk.walk .arms, .walk.walk.walk .left, .walk.walk.walk .job, .walk.walk.walk .events.events { display: none !important; } }
 @container person (max-height: 250px) { .vessel.vessel.vessel .flight { display: none; } .trace.trace.trace { display: none; } .body.body.body { padding-block: 2px; } .vit.vit.vit.vit { gap: 6px; } .pulse.pulse.pulse.pulse { flex: 0 0 30px; height: 30px; } }
+/* Flight says the speed; where it has no room the foot does */
+.ft:not(.air) :deep(.rest .kv:not(.last)) { display: none; }
+@container person (max-height: 250px) { .ft.ft:not(.air) :deep(.rest .kv:not(.last)) { display: flex; } .walk.walk.cam .art { display: none; } }
 @container person (max-height: 280px) { .walk.walk.walk .events.events { display: none !important; } }
 /* a wide camera in a low panel must not push the end out */
 @container person (min-width: 320px) and (max-height: 620px) and (max-aspect-ratio: 7 / 10) { .walk.cam > .pic { aspect-ratio: auto; height: 172px; } .walk.cam > .pic :deep(img) { object-fit: cover; } }
