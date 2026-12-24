@@ -150,3 +150,23 @@ test('search follows inserts, updates and deletes', async () => {
   assert.equal(again.getEventCount(), 0);
   again.close();
 });
+
+test('older pages reach every saved event: equal times, rows with nothing to show, no doubles', async () => {
+  const junk = '<= UNINITIALIZED =>';
+  v1(Array.from({ length: 400 }, (_, i) => event(`e_${String(i).padStart(3, '0')}`, Math.floor(i / 7) * 60_000, i % 3 ? {} : { eventType: 'mission_objective', killers: [], victims: [], objectiveText: junk, eventDescription: junk })));
+  const db = await open();
+  const all = db.getEvents({ limit: 1000 }).events.map((e) => e.id);
+  const got: any[] = db.getEvents({ limit: 25 }).events;
+  for (let more = true, pages = 0; more; pages++) {
+    assert.ok(pages < 60, 'it never ends');
+    const time = Math.min(...got.map((e) => Date.parse(e.timestamp)));
+    const page = db.getEventsBefore({ time, ids: got.filter((e) => Date.parse(e.timestamp) === time).map((e) => e.id) }, 10);
+    assert.ok(page.events.length === 10 || !page.hasMore);
+    got.push(...page.events);
+    more = page.hasMore;
+  }
+  assert.equal(new Set(got.map((e) => e.id)).size, got.length);
+  assert.deepEqual(got.map((e) => e.id).sort(), all.sort());
+  assert.ok(all.length < 400 && all.length > 200);
+  db.close();
+});

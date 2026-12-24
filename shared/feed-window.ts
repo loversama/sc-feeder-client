@@ -2,8 +2,6 @@
 
 /** Rows the live list keeps while the player is at its top. Older ones are still saved and load again on scrolling down. */
 export const FEED_LIVE_MAX = 250;
-/** Rows asked for again below the last one held, so that none is skipped; the doubles are dropped by id. */
-export const FEED_PAGE_OVERLAP = 10;
 
 type Timed = { timestamp: string; id?: string };
 const times = new WeakMap<Timed, number>();
@@ -36,8 +34,9 @@ export function trimLive<T extends Timed>(list: T[], view: { atTop: boolean; win
   return newestFirst(list).slice(0, FEED_LIVE_MAX);
 }
 
-/** The next page of older events when the list holds `held` rows below the `skipped` newest ones. */
-export function olderPage(skipped: number, held: number, size = 25): { limit: number; offset: number } {
-  const offset = Math.max(0, skipped + held - FEED_PAGE_OVERLAP);
-  return { limit: size + (skipped + held - offset), offset };
+/** Where the next older page starts: the oldest moment held, and the rows held of that very moment. */
+export function olderThan<T extends Timed>(list: readonly T[]): { time: number; ids: string[] } | null {
+  if (!list.length) return null;
+  const time = list.reduce((min, e) => Math.min(min, timeOf(e)), Infinity);
+  return { time, ids: list.filter((e) => timeOf(e) === time).map((e) => e.id ?? '') };
 }

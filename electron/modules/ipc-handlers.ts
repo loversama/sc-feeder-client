@@ -169,6 +169,12 @@ export function registerIpcHandlers() {
         }
     });
 
+    ipcMain.handle('load-events-before', async (_event, time: unknown, ids: unknown) => {
+        if (typeof time !== 'number' || !Number.isFinite(time)) return { events: [], hasMore: false, totalLoaded: 0 };
+        const shown = Array.isArray(ids) ? ids.filter((id): id is string => typeof id === 'string').slice(0, 500) : [];
+        return EventProcessor.loadEventsBefore({ time, ids: shown }, 50);
+    });
+
     ipcMain.handle('get-spending', async () => {
         await getOrInitializeEventStore();
         return getSpending();

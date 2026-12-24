@@ -38,6 +38,8 @@ export interface LogMonitorApi {
 
   // EventStore Search and Pagination
   searchEvents: (query: string, limit?: number, offset?: number) => Promise<{ events: KillEvent[]; total: number; hasMore: boolean }>;
+  loadEventsBefore: (time: number, ids: string[]) => Promise<{ events: KillEvent[]; hasMore: boolean; totalLoaded: number }>;
+  onFeedReload: (callback: () => void) => () => void;
   loadMoreEvents: (limit?: number, offset?: number) => Promise<{ events: KillEvent[]; hasMore: boolean; totalLoaded: number }>;
   getEventStoreStats: () => Promise<{ memoryEvents: number; databaseEvents: number; playerEvents: number; sources: Record<string, number>; oldestEvent: Date | null; newestEvent: Date | null } | null>;
 

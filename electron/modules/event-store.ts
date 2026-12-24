@@ -248,6 +248,12 @@ export class EventStore extends EventEmitter {
     }
   }
 
+  /** The next older events for the feed (see EventDatabase.getEventsBefore). */
+  getEventsBefore(before: { time: number; ids: string[] }, limit?: number): LoadMoreResult {
+    const page = this.database.getEventsBefore(before, limit);
+    return { ...page, totalLoaded: page.events.length };
+  }
+
   /**
    * Search events using full-text search
    */

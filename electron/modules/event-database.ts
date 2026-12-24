@@ -540,6 +540,26 @@ export class EventDatabase {
     }
   }
 
+  /**
+   * The next `limit` events that happened at or before `before.time`, newest first, without the ones in `before.ids`
+   * (what the feed already shows of that moment). Rows that have nothing to show are passed over and never end a page.
+   */
+  getEventsBefore(before: { time: number; ids: string[] }, limit = 25): { events: KillEvent[]; hasMore: boolean } {
+    if (!this.isInitialized) throw new Error('Database not initialized');
+    const have = new Set(before.ids);
+    const events: KillEvent[] = [];
+    const stmt = this.db.prepare('SELECT * FROM events WHERE hidden = 0 AND timestamp <= ? ORDER BY timestamp DESC, id ASC LIMIT ? OFFSET ?');
+    const size = limit + have.size + 1;
+    for (let offset = 0; ; offset += size) {
+      const rows = stmt.all(before.time, size, offset) as EventRow[];
+      for (const event of this.parseRows(rows.filter((r) => !have.has(r.id)))) {
+        if (events.length === limit) return { events, hasMore: true };
+        events.push(event);
+      }
+      if (rows.length < size) return { events, hasMore: false };
+    }
+  }
+
   /** Every event of one type, newest first. */
   getEventsOfType(type: string): KillEvent[] {
     if (!this.isInitialized) return [];

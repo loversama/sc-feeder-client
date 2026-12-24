@@ -48,3 +48,4 @@ export class ServerLink {
 export class ZoneHistoryManager { constructor() { throw new Error('stub'); } }
 export const ZoneResolver: any = { initialize() {} };
 export const ZoneClassifier: any = {};
+export const getFeedCaughtUp = () => undefined, setFeedCaughtUp = () => {};
