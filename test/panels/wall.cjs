@@ -42,6 +42,23 @@ const LOOK = `(() => {
   };
 })()`;
 
+/**
+ * Where a figure or a ship stands beside rows: how far its visible top is from the top of the first row. A still
+ * picture is cut to the figure, so its visible top is where the picture itself lies in its box. The test has no
+ * models: there a figure is its box, which has to say that the picture goes to its top (--fig-at).
+ */
+const BESIDE = `[...document.querySelectorAll('.ov .sm, .ov .pp')].flatMap((p) => {
+  const art = p.querySelector('.art img') ?? p.querySelector('.art .fig') ?? (p.classList.contains('sm') ? p.querySelector('.art svg') : null);
+  const rows = p.classList.contains('sm') ? p.querySelector('.one, ul') : p.querySelector('.pulse') || p.querySelector('.vit');
+  if (!art || !rows) return [];
+  const a = art.getBoundingClientRect(), b = rows.getBoundingClientRect();
+  if (!a.height || b.left < a.right - 2) return [];
+  let top = a.top;
+  if (art.matches('.fig') && getComputedStyle(art).getPropertyValue('--fig-at').trim() !== '50% 0') top = a.top + a.height / 2;
+  if (art.naturalWidth) top += (a.height - art.naturalHeight * Math.min(a.width / art.naturalWidth, a.height / art.naturalHeight)) * (parseFloat(getComputedStyle(art).objectPosition.split(' ')[1]) / 100);
+  return [[p.querySelector('header .ttl, header h3')?.textContent.trim() ?? '', Math.round(top - b.top)]];
+})`;
+
 /** Panels with their size; size, set, panels, which way it scrolls. */
 const SIZES = [
   ['1280x842', 'p3', 3, ''], ['1280x842', 'p5', 5, ''], ['1280x842', 'p8', 8, 'down'], ['1280x842', 'one', 1, ''], ['1280x842', 'two', 2, ''], ['1280x842', 'p1s', 1, ''],
@@ -54,10 +71,18 @@ const change = (js) => `(() => { const made = window.__wall.made, of = (n) => ma
 
 app.on('window-all-closed', () => undefined);
 app.whenReady().then(async () => {
+  let beside = 0;
+  const level = async (run, what) => {
+    const got = await run(BESIDE);
+    beside += got.length;
+    const off = got.filter(([, d]) => Math.abs(d) > 4);
+    check(!off.length, `${what}: a figure beside rows starts level with the first row`, off);
+  };
   for (const [size, set, panels, way] of SIZES) {
     const { win, run } = await open(size, { view: 'party', set });
     const got = await run(LOOK);
     check(got.boxes.length === panels && got.down === (way === 'down') && got.side === (way === 'side'), `party, ${set} at ${size}: ${panels} panels, ${way ? `scrolls ${way === 'down' ? 'down' : 'sideways'} only` : 'no scrolling'}`, got);
+    await level(run, `party, ${set} at ${size}`);
     if (set === 'p8' && way === 'side') {
       const left = await run(`new Promise((done) => { const s = document.querySelector('.ov .scroll'); s.dispatchEvent(new WheelEvent('wheel', { deltaY: 400, bubbles: true, cancelable: true })); setTimeout(() => done(s.scrollLeft), 300); })`);
       check(left > 100, 'the wheel moves the low wide page sideways', left);
@@ -188,6 +213,12 @@ app.whenReady().then(async () => {
     check(await run(`document.querySelector('[data-test=ov-large]').getAttribute('aria-pressed') === 'true'`), 'six people and nothing chosen: large');
     win.destroy();
   }
+  for (const size of ['1280x842', '1078x1225', '2560x720']) {
+    const { win, run } = await open(size, { view: 'org', set: 'o30', layout: 'small' });
+    await level(run, `org, thirty small at ${size}`);
+    win.destroy();
+  }
+  check(beside > 0, 'and there were figures beside rows to measure', beside);
   // The page says why it is empty.
   for (const [what, query, words] of [
     ['signed out', { view: 'org', wall: 'signed-out' }, 'Sign in to see your party'],

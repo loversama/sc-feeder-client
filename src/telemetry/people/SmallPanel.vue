@@ -95,7 +95,7 @@ const say = (m: Mate) => [m.row.name, m.person.bpm ? `${m.person.bpm} beats a mi
 .hit { position: absolute; inset: 0; z-index: 1; border: 0; padding: 0; background: none; cursor: pointer; } .hit:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -3px; }
 .in { flex: 1; min-height: 0; display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; padding: 5px 10px 5px 8px; }
 /* beside rows: the ring or the figure starts where the first row does, never halfway down */
-.art { min-height: 0; min-width: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); } .in:not(.foot) .art { height: 72px; align-self: start; } .art :deep(*) { transition: none !important; } .art :deep(.fig) { padding: 0; }
+.art { --fig-at: 50% 0; min-height: 0; min-width: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); } .in:not(.foot) .art { height: 72px; align-self: start; } .art :deep(*) { transition: none !important; } .art :deep(.fig) { padding: 0; }
 .lost .art { filter: grayscale(1) brightness(0.62); }
 .one { min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: space-between; } .cv { height: 54px; } .cv :deep(.in) { justify-content: flex-start; }
 p { margin: 0; height: 18px; flex: none; display: flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--tl-dim); white-space: nowrap; overflow: hidden; }
