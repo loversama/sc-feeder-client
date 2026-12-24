@@ -5,7 +5,7 @@
 import { onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch, type Ref } from 'vue';
 import type { BoardEvent } from '../../../shared/telemetry/live-model';
 import type { Doing, Trend, Trip } from './rules/ship-trip';
-import { allCameras, allFeeds } from './rules/all';
+import { allCameras, allFeeds, type AllCamera, type AllFeed } from './rules/all';
 import { happened, type Note } from './rules/note';
 import { FEW } from '../people/few';
 import { camFeed, camOnly, type Cam, type Place } from './rules/cams';
@@ -47,8 +47,8 @@ export function onceEach(lists: MapPerson[][]): MapPerson[] {
   });
 }
 
-/** `source` as a list: several orgs on one wall. */
-export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallClock, host: WallHost) {
+/** `source` as a list: several groups on one wall. `watchParty`: say in `inParty` whether there is one, shown or not. */
+export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallClock, host: WallHost, watchParty = false) {
   const socketRef = host.socket;
   const status = ref<FeedStatus>('connecting');
   const tiles = shallowRef<Tile[]>([]);
@@ -76,11 +76,16 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   };
   let opened: string | null = null;
   const fetchers = { json: host.json, blob: host.blob };
-  let feed: ReturnType<typeof commandFeed> | null = null;
+  let feed: AllFeed | null = null;
+  /** The party's own feed and cams, where the party is shown; `aside`: listened to only. */
+  let party: ReturnType<typeof commandFeed> | null = null, partyCam: ReturnType<typeof camFeed> | null = null;
+  let aside: ReturnType<typeof commandFeed> | null = null;
+  const inParty = ref<boolean>();
+  let boardPeople: MapPerson[] = [], otherPeople: MapPerson[] = [];
   let boards: Array<{ tag: string; has: (id: string) => boolean }> = [];
   /** Which org's board has somebody: what their page is opened through. '' = the party. */
   const orgOf = (id: string) => boards.find((b) => b.has(id))?.tag ?? '';
-  let camera: ReturnType<typeof camFeed> | null = null;
+  let camera: AllCamera | null = null;
   let history = trends();
   let rules = doings();
   const strangers = new Map<string, Mate>();
@@ -102,16 +107,17 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   }
   const sources = () => (source.value ? [source.value].flat() : []);
   async function askPlaces(now: number) {
-    const from = sources();
-    // The party's board brings the places along.
-    if (!from.length || hasBoard || now - askedAt < PLACES_MS) return;
+    // The party's board brings its places along.
+    const from = sources().filter((s) => !hasBoard || s.kind === 'org');
+    if (!from.length || now - askedAt < PLACES_MS) return;
     askedAt = now;
     const mine = turn;
     const answers = await Promise.all(from.map((s) => host.json(`/starmap/people?${new URLSearchParams(s.kind === 'org' ? { scope: 'org', tag: s.tag } : { scope: 'party' })}`).catch(() => null)));
-    if (hasBoard) return;
+    if (mine !== turn) return;
     const got = answers.filter(Boolean);
-    if (got.length) await putPlaces(onceEach(got.map((r) => r.people ?? [])), got[0].generatedAt, mine);
-    else if (mine === turn) places = null; // no map for this viewer: the wall works without it
+    otherPeople = onceEach(got.map((r) => r.people ?? []));
+    if (got.length) await putPlaces(onceEach([boardPeople, otherPeople]), got[0].generatedAt, mine);
+    else if (!hasBoard) places = null; // no map for this viewer: the wall works without it
   }
   async function askBoard(now: number) {
     if (noBoard || boardBusy || now - boardAt < BOARD_MS) return;
@@ -123,7 +129,8 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
       if (mine !== turn || !feed) return;
       feed.full(board);
       hasBoard = true;
-      await putPlaces(feed.positions(), board.generatedAt, mine);
+      boardPeople = feed.positions();
+      await putPlaces(onceEach([boardPeople, otherPeople]), board.generatedAt, mine);
     } catch (e: any) {
       if (mine !== turn) return;
       const code = e?.statusCode ?? e?.status ?? e?.response?.status;
@@ -132,6 +139,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
       if (code === 403 || code === 404) {
         feed?.full(null);
         hasBoard = false;
+        boardPeople = [];
         places = null;
       }
     } finally {
@@ -150,9 +158,16 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   function read(now = Date.now()) {
     if (!feed || !camera || document.hidden) return;
     const f = feed.read();
-    const party = sources()[0]?.kind === 'party';
-    if (party) camera.setSelf(feed.self());
-    if (party && f.status === 'live') void askBoard(now);
+    const own = (party ?? aside)?.read().status;
+    if (own && own !== 'connecting') {
+      const is = own === 'live';
+      // a party that ends takes its pictures along; one that begins is asked who shares
+      if (inParty.value === true && !is) partyCam?.forget(), (noBoard = hasBoard = false), (boardPeople = []);
+      if (inParty.value === false && is) partyCam?.refresh();
+      inParty.value = is;
+    }
+    if (party) partyCam!.setSelf(party.self());
+    if (party && own === 'live') void askBoard(now);
     const c = camera.read();
     if (status.value !== f.status) status.value = f.status;
     if (f.status !== 'live') {
@@ -233,7 +248,10 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     waiting.clear();
     feed?.stop();
     camera?.stop();
-    feed = camera = null;
+    aside?.stop();
+    feed = camera = party = aside = null;
+    partyCam = null;
+    boardPeople = otherPeople = [];
     places = null;
     askedAt = boardAt = 0;
     boardBusy = noBoard = hasBoard = false;
@@ -253,11 +271,17 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     notes.clear();
     offered.value = false;
     const socket = socketRef.value, from = sources();
-    if (!socket || !from.length) return;
+    if (!socket) return;
+    if (watchParty && !from.some((s) => s.kind === 'party')) aside = commandFeed(socket, { kind: 'party' });
+    if (!from.length) return;
     const each = from.map((s) => commandFeed(socket, s));
     boards = from.flatMap((s, i) => (s.kind === 'org' ? [{ tag: s.tag, has: each[i].has }] : []));
     feed = allFeeds(each);
-    camera = allCameras(from.map((s) => camFeed(socket, s, fetchers, s.kind === 'org' ? host.selfId() : null, Date.now, picture)));
+    const lenses = from.map((s) => camFeed(socket, s, fetchers, s.kind === 'org' ? host.selfId() : null, Date.now, (id, cam) => picture(camera?.canon?.(id) ?? id, cam)));
+    const at = from.findIndex((s) => s.kind === 'party');
+    party = each[at] ?? null;
+    partyCam = lenses[at] ?? null;
+    camera = allCameras(lenses, () => feed?.who?.() ?? { same: new Map(), names: new Map() });
     camera.setOnly(only);
     camera.setLive(live.value);
   };
@@ -283,5 +307,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     detail.value = { events: picked && feed ? feed.events(picked) : [], trend: null, spot: null, contract: null };
     read();
   };
-  return { status, tiles, cams, place, trips, speeds, doing, notes, detail, offered, live, show, orgOf, liveOnly };
+  /** The id somebody is shown under, for an id another group knows them by. */
+  const shownAs = (id: string) => feed?.who?.().same.get(id) ?? id;
+  return { status, tiles, cams, place, trips, speeds, doing, notes, detail, offered, live, show, orgOf, liveOnly, inParty, shownAs };
 }

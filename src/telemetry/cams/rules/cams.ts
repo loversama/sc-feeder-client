@@ -297,6 +297,10 @@ export function camFeed(socket: SocketLike, source: Source, fetchers: Fetchers, 
       update();
       if (moved && watches.size) beat();
     },
+    /** The group is gone (a party that ended): none of its pictures stays. */
+    forget: () => (dropAll(), holds.clear(), names.clear()),
+    /** The group is there (again): ask who shares. */
+    refresh: (): void => void list(),
     /** Your own id in this room: your cam is never asked for live. */
     setSelf(id: string | null) {
       self = id;

@@ -5,6 +5,8 @@
 import type { LiveGear } from '../../shared/telemetry/live-gear';
 
 export type Member = {
+  /** In the orgs only, not in the party. */
+  noParty?: boolean;
   name: string; ship?: string; key?: string; role?: string; seat?: string; hp?: number | null; o2?: number; bpm?: number; water?: number; food?: number; hull?: number; faces?: number[];
   state?: 'downed' | 'dead'; late?: number; orgs?: number[]; cam?: boolean; gear?: LiveGear; left?: string; place?: string; jump?: string; said?: string; job?: string; silent?: boolean;
   /** The whole vehicle of the reading, instead of the preview's own. */
@@ -88,7 +90,11 @@ const FEW: Record<string, Member[]> = {
   f3: [HALDEN, QUILLON, VEYRA], f3n: [SYULEN, BRACK, DUNMORE], f3l: [CORVANE, LITTLE, VEYRA], f3c: [ONE[0], ONE[1], QUILLON], f1j: [VEYRA], f4: [HALDEN, QUILLON, VEYRA, BRACK],
 };
 
+/** Body cams with a party and two orgs: one in both, one only in the party, two only in orgs, two in one ship. */
+const MIXED: Member[] = [HALDEN, { ...ONE[1], orgs: [1] }, { ...QUILLON, orgs: [] }, { ...VEYRA, cam: true, noParty: true, orgs: [1] }, { ...CORVANE, noParty: true, orgs: [0, 1] }];
+
 export const SETS: Record<string, Member[]> = {
+  d: MIXED,
   ...FEW,
   p1: [QUILLON], p1s: [HALDEN], p3: [HALDEN, QUILLON, VEYRA], p5: [HALDEN, QUILLON, VEYRA, BRACK, DUNMORE], p8: [HALDEN, QUILLON, VEYRA, BRACK, CORVANE, TANSY, SYULEN, DUNMORE],
   one: ONE, two: TWO, o6: [...ONE.slice(0, 2), QUILLON, VEYRA, BRACK, CORVANE], o30: ORG30,
