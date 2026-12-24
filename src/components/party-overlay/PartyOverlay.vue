@@ -221,6 +221,7 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
 .compact .list {
   gap: 2px;
 }
+/* one box per ship: the crew stand in it with space between them, no boxes of their own */
 .ship {
   border: 1px solid rgba(255, 255, 255, 0.1);
   background: rgba(11, 11, 14, 0.9);
@@ -228,10 +229,6 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
 .crew {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  padding: 0 0 4px 12px;
-}
-.crew :deep(.row) {
-  border-right: none;
+  padding: 0 0 2px;
 }
 </style>
