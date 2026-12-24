@@ -192,7 +192,7 @@ const board = (i: number) => {
         ...(w.vehicle ? { vehicle: w.vehicle, weapons: SHIP_GUNS } : w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, ...(q.get('little') && w.name === 'Test_Eli' ? {} : { shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } }), master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, flight: { state: {}, instruments: { speed: 214, heading: 72, altitude: 5184 } } } } } : {}),
       },
     })),
-    timeline: [...here.flatMap((w) => (w.events ?? []).map((summary, i) => ({ id: `${w.name}-${i}`, type: 'note', at: ago(24_000 + i * 90_000), severity: i ? 'info' : 'alert', summary, userId: w.name }))), ...here.filter((w) => w.said).map((w) => ({ id: `said-${w.name}`, type: 'note', at: ago(30_000), summary: w.said!, userId: w.name })), ...here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name }))],
+    timeline: [...here.flatMap((w) => (w.events ?? []).map((summary, i) => ({ id: `${w.name}-${i}`, type: 'note', at: ago(24_000 + i * 90_000), severity: made ? (/^(Health|No air)/.test(summary) ? 'warn' : 'info') : i ? 'info' : 'alert', summary, userId: w.name }))), ...here.filter((w) => w.said).map((w) => ({ id: `said-${w.name}`, type: 'note', at: ago(30_000), summary: w.said!, userId: w.name })), ...here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name }))],
   };
 };
 const partyBody = () => {

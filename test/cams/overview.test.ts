@@ -180,6 +180,28 @@ test('whoever stops sharing is gone at once, and no ship is kept that nobody abo
   assert.deepEqual(names(settle(s.seats, [crewed('a', 'ann'), foot('bo', 'dead', 0)], 100).tiles), ['+ann', 'bo']);
 });
 
+test('nobody vanishes while two people change places', () => {
+  const ids = (tiles: Tile[]) => tiles.flatMap((t) => t.mates.map((m) => m.row.id)).sort();
+  // every step of every change among three people and two ships shows each of them exactly once
+  const all: Tile[][] = [];
+  for (const where of [...Array(27)].map((_, i) => [i % 3, Math.floor(i / 3) % 3, Math.floor(i / 9)])) {
+    const people = ['ann', 'bo', 'cy'];
+    const crews = ['a', 'b'].map((id, i) => [id, people.filter((_, p) => where[p] === i)] as const);
+    all.push([...crews.filter(([, c]) => c.length).map(([id, c]) => crewed(id, ...c)), ...people.filter((_, p) => where[p] === 2).map((p) => foot(p))]);
+  }
+  for (const first of all) for (const then of all) for (const third of all) {
+    let s = settle(noSeats(), first, 0);
+    s = settle(s.seats, then, 100);
+    assert.deepEqual(ids(s.tiles), ['ann', 'bo', 'cy'], JSON.stringify([names(first), names(then)]));
+    assert.deepEqual(ids(settle(s.seats, third, 200).tiles), ['ann', 'bo', 'cy'], JSON.stringify([names(first), names(then), names(third)]));
+  }
+  // two pilots swap ships: both stay where they were for three seconds
+  let s = settle(noSeats(), [crewed('a', 'ann'), crewed('b', 'bo')], 0);
+  s = settle(s.seats, [crewed('a', 'bo'), crewed('b', 'ann')], 1000);
+  assert.deepEqual(names(s.tiles), ['+ann', '+bo']);
+  assert.deepEqual(names(settle(s.seats, [crewed('a', 'bo'), crewed('b', 'ann')], 4000).tiles), ['+bo', '+ann']);
+});
+
 test('places: ships first, by name, newcomers at the end; one person keeps theirs getting in and out', () => {
   const first = [foot('cy'), foot('bo'), crewed('a', 'zed')];
   const order = places([], [], first);

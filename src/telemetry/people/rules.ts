@@ -112,7 +112,8 @@ export function settle(was: Seats, tiles: Tile[], now: number): { tiles: Tile[];
     const stay = t.mates.filter((m) => seats.panel.get(m.row.id) === t.id);
     const back = held.filter((id) => seats.panel.get(id) === t.id).map((id) => mates.get(id)!);
     if (stay.length === t.mates.length && !back.length) out.push(t);
-    else if (stay.length) out.push({ ...t, mates: [...stay, ...back] });
+    // also when everybody aboard now is still shown where they came from: those held here must not vanish
+    else if (stay.length || back.length) out.push({ ...t, mates: [...stay, ...back] });
   }
   // back on their own panel on foot, for the moment
   for (const id of held) {
