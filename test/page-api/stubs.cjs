@@ -7,8 +7,6 @@ module.exports = {
   handlers, listeners, world,
   app: { getAppPath: () => '/app', getPath: () => '/nonexistent/voidlog-page-api', isPackaged: true },
   BrowserWindow: class {},
-  net: { isOnline: () => true },
-  isConnected: () => !!world.connected,
   ipcMain: { handle: (c, f) => handlers.set(c, f), on: (c, f) => listeners.set(c, [...(listeners.get(c) ?? []), f]) },
   attachTitlebarToWindow() {},
   info() {}, debug() {}, error() {}, warn: (_m, msg) => world.log.push(String(msg)),

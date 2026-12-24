@@ -3,18 +3,17 @@
  * The page lives in the main content window (web-content.html) and in the pop-out (telemetry.html);
  * only those two, showing our own files, are answered.
  */
-import { app, BrowserWindow, ipcMain, net, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { app, BrowserWindow, ipcMain, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
-import { isConnected } from '../server-connection';
 import { getFreshAccessToken, getAuthStatus, getLoggedInUser } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { getLastLoggedInUser, getProfileCache, getTelemetrySettings } from '../config-manager';
 import { openFromTelemetry, openMainView, openOwnPlace } from '../main-view';
-import { isEventPage, isWikiPage, isPeoplePage } from '../../../shared/main-view';
+import { isWikiPage, isPeoplePage } from '../../../shared/main-view';
 import { siteUrl } from '../site-guard';
 import { createWikiIndex, isGearPage } from '../wiki-index';
 import { openWikiWindow, registerWikiWindowIpc } from '../wiki-window';
@@ -402,11 +401,6 @@ export function registerTelemetryPageIpc(): void {
   registerWikiWindowIpc();
   ipcMain.handle('event-page:links', (_e, asks: unknown) => (Array.isArray(asks) ? getWiki().pages(asks) : {}));
   ipcMain.handle('event-page:open', (_e, page: unknown) => isWikiPage(page) && openWikiWindow(page));
-  // A feed entry's own page. False without a connection to the server: the feed then opens its details window.
-  ipcMain.handle('event-page:event', (_e, id: unknown) => {
-    const page = `/event/${String(id)}`;
-    return isEventPage(page) && net.isOnline() && isConnected() && openWikiWindow(page);
-  });
   handle('telemetry-page:site-open', (_e, page: unknown) => isPeoplePage(page) && openFromTelemetry(page));
 
   handle('telemetry-page:watch', (e, p: TelemetryPerson | null) => {

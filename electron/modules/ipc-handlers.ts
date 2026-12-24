@@ -1,5 +1,5 @@
 import { isWebLink } from '../../shared/site-scope';
-import { ipcMain, dialog, BrowserWindow, app, shell } from 'electron'; // Import app and shell
+import { ipcMain, dialog, BrowserWindow, app, net, shell } from 'electron'; // Import app and shell
 import path from 'node:path';
 import fs from 'node:fs';
 import { autoUpdater } from 'electron-updater';
@@ -40,7 +40,9 @@ import {
 } from './window-manager.ts';
 
 import { setGuestModeAndRemember } from './auth-manager';
-import { connectToServer, reconnectNow } from './server-connection';
+import { connectToServer, isConnected, reconnectNow } from './server-connection';
+import { openWikiWindow } from './wiki-window';
+import { isEventPage } from '../../shared/main-view';
 import * as SessionManager from './session-manager.ts'; // Added .ts
 import * as EventProcessor from './event-processor.ts'; // Added .ts
 import * as LogWatcher from './log-watcher.ts'; // Added .ts
@@ -601,6 +603,12 @@ try {
     // --- Window Management Handlers ---
     ipcMain.handle('open-settings-window', () => {
         createSettingsWindow();
+    });
+
+    // A feed entry's own page. False without a connection to the server: the feed then opens its details window.
+    ipcMain.handle('event-page:event', (_e, id: unknown) => {
+        const page = `/event/${String(id)}`;
+        return isEventPage(page) && net.isOnline() && isConnected() && openWikiWindow(page);
     });
 
     ipcMain.handle('open-event-details-window', async (event, eventData) => {
