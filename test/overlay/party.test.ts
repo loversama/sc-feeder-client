@@ -407,3 +407,11 @@ test('party page: the name played under, never listed as somebody else', () => {
   const r = partyNames(board({ playingAs: 'Test_Alt' }), log({ names: ['Test_Alt'] }));
   assert.deepEqual([r.playingAs, r.names], ['Test_Alt', []]);
 });
+
+test('party page: a name RSI did not bear out, also from the refusal', () => {
+  const body = { statusCode: 403, message: 'You are not in a party', playingAs: 'Test_Alt', playingAsOk: false };
+  const r = partyNames({ status: 403, body }, log({ names: ['Test_Cy'] }));
+  assert.deepEqual([r.playingAs, r.playingAsOk, r.alone, r.names], ['Test_Alt', false, true, ['Test_Cy']]);
+  assert.equal(partyNames({ status: 403, body }, null).playingAs, 'Test_Alt');
+  assert.deepEqual([partyNames(board({ playingAs: 'Test_Alt', playingAsOk: false }), null).playingAsOk, partyNames(board({ playingAs: 'Test_Alt', playingAsOk: true }), null).playingAsOk], [false, true]);
+});

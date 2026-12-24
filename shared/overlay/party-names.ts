@@ -12,27 +12,32 @@ export type PartyNames = {
   alone: boolean;
   /** The name the server says we are in the party under, when it is not our own handle. */
   playingAs: string | null;
+  /** false: RSI's pages did not bear that name out, so the party does not go by it. */
+  playingAsOk: boolean;
 };
 
 const low = (s: string) => s.toLowerCase();
 
 /** `answer`: GET /telemetry/board/party (null = no answer). `log`: null = the game is not running. */
 export function partyNames(answer: { status: number; body: any } | null, log: LogParty | null): PartyNames {
-  const none: PartyNames = { names: [], more: 0, alone: false, playingAs: null };
+  const none: PartyNames = { names: [], more: 0, alone: false, playingAs: null, playingAsOk: true };
+  const text = (x: unknown): x is string => typeof x === 'string' && x !== '';
+  const playingAs = text(answer?.body?.playingAs) ? answer!.body.playingAs : null;
+  const playingAsOk = answer?.body?.playingAsOk !== false;
   if (answer?.status === 403) {
     const marked = log?.marked ?? 0;
     const names = log?.names ?? [];
-    return names.length || marked ? { ...none, alone: true, names, more: Math.max(0, marked - names.length) } : none;
+    // a refused name is normally in no party, and the refusal says so
+    const refused = playingAsOk ? none : { ...none, playingAs, playingAsOk };
+    return names.length || marked ? { ...refused, alone: true, names, more: Math.max(0, marked - names.length) } : refused;
   }
   if (answer?.status !== 200 || !answer.body) return none;
-  const text = (x: unknown): x is string => typeof x === 'string' && x !== '';
   const players: any[] = Array.isArray(answer.body.players) ? answer.body.players : [];
   const carded = players.filter((p) => !p?.you).map((p) => p?.username).filter(text);
   const gone = new Set(log?.left);
   const quiet: string[] = (Array.isArray(answer.body.quiet) ? answer.body.quiet : []).map((q: any) => q?.name).filter((n: unknown): n is string => text(n) && !gone.has(low(n)));
-  const playingAs = text(answer.body.playingAs) ? answer.body.playingAs : null;
   const listed = new Set([...carded, ...quiet, ...players.filter((p) => p?.you).map((p) => p?.username).filter(text), ...(playingAs ? [playingAs] : [])].map(low));
   const own = (log?.names ?? []).filter((n) => !listed.has(low(n)));
   const others = players.filter((p) => !p?.you).length + quiet.length + own.length;
-  return { names: [...quiet, ...own], more: Math.max(0, (log?.marked ?? 0) - others), alone: false, playingAs };
+  return { names: [...quiet, ...own], more: Math.max(0, (log?.marked ?? 0) - others), alone: false, playingAs, playingAsOk };
 }

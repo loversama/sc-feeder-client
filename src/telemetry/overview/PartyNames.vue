@@ -11,10 +11,11 @@ const props = defineProps<{ api: Pick<WallApi, 'get'> }>();
 const emit = defineEmits<{ alone: [boolean] }>();
 
 const SEEN_KEY = 'telemetry.party.playingAs';
-const view = ref<PartyNames>({ names: [], more: 0, alone: false, playingAs: null });
+const view = ref<PartyNames>({ names: [], more: 0, alone: false, playingAs: null, playingAsOk: true });
 const answered = ref<string[]>(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]'));
 const failed = ref(false);
-const ask = computed(() => (view.value.playingAs && !answered.value.includes(view.value.playingAs.toLowerCase()) ? view.value.playingAs : null));
+const refused = computed(() => (view.value.playingAsOk ? null : view.value.playingAs));
+const ask = computed(() => (view.value.playingAsOk && view.value.playingAs && !answered.value.includes(view.value.playingAs.toLowerCase()) ? view.value.playingAs : null));
 watch(() => view.value.alone, (v) => emit('alone', v));
 
 function done(name: string) {
@@ -44,6 +45,9 @@ onBeforeUnmount(() => ((gone = true), clearTimeout(timer)));
     <button type="button" data-test="party-not-me" @click="notMe(ask)">Not me</button>
     <button type="button" data-test="party-is-me" @click="done(ask)">It's me</button>
     <em v-if="failed">Could not save that. Try again.</em>
+  </div>
+  <div v-if="refused" class="ask" role="status" data-test="party-name-refused">
+    <span>Your game log plays as <b>{{ refused }}</b>, but RSI's pages did not confirm that name, so the party does not go by it. You can prove it with the bio code on voidlog.gg.</span>
   </div>
   <p v-if="view.alone" class="alone" role="status" data-test="party-alone">You're in a party. Nobody else in it is using VOIDLOG with party sharing on.</p>
   <ul v-if="view.names.length || view.more" class="names" data-test="party-names" aria-label="In the party without telemetry">

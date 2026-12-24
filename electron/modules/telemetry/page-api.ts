@@ -49,6 +49,8 @@ export function createPageApi(d: PageApiDeps) {
     }
     if (!res.ok) {
       note(path, `HTTP ${res.status}`);
+      // A refused party says why in its body; no other refusal is read.
+      if (res.status === 403 && path === '/telemetry/board/party') return { status: res.status, data: (await res.json().catch(() => null)) as T | null };
       void res.body?.cancel().catch(() => undefined);
       return { status: res.status, data: null };
     }
