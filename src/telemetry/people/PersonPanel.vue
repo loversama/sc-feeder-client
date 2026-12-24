@@ -3,7 +3,7 @@
  * One person (alone in a ship, or on foot), laid out by its own box: the subject on top, then the heart,
  * the vitals, then what fits them: Flight in a ship, guns and last ship on foot; place and last at the foot.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import CamsBar from '../cams/CamsBar.vue';
 import CamsFigure from '../cams/CamsFigure.vue';
 import CamsPanel from '../cams/CamsPanel.vue';
@@ -26,7 +26,7 @@ import type { Doing, Trip } from '../cams/rules/ship-trip';
 import type { Tile } from '../cams/rules/tiles';
 import { vitalList } from '../../../shared/telemetry/vitals';
 import { agoText, lvlHull, lvlVital, shieldFaceColor } from '../../../shared/telemetry/live-model';
-const props = withDefaults(defineProps<{ tile: Tile; cams: Map<string, Cam>; note?: Note | null; doing?: Doing; trip?: Trip | null; /** by tile */ speeds?: Map<string, Speeds>; picture?: 'auto' | 'camera' | 'ship'; /** the Cams page: without a camera the strip says NO SIGNAL */ strip?: boolean; now: number }>(), { note: null, doing: () => CALM, trip: null, speeds: undefined, picture: 'auto' });
+const props = withDefaults(defineProps<{ tile: Tile; cams: Map<string, Cam>; note?: Note | null; doing?: Doing; trip?: Trip | null; /** by tile */ speeds?: Map<string, Speeds>; picture?: 'auto' | 'camera' | 'ship'; /** the helmet cam look */ effect?: boolean; /** the Cams page: without a camera the strip says NO SIGNAL */ strip?: boolean; now: number }>(), { note: null, doing: () => CALM, trip: null, speeds: undefined, picture: 'auto', effect: false });
 const emit = defineEmits<{ open: [id: string]; point: [id: string | null] }>();
 const m = computed(() => props.tile.mates[0]);
 const row = computed(() => m.value.row);
@@ -51,19 +51,36 @@ const SIDES: Record<number, string[]> = { 2: ['Front', 'Rear'], 4: ['Front', 'Ri
 const faces = computed(() => (lost.value || !ship.value ? [] : (SIDES[ship.value.faces.length] ?? []).map((label, i) => ({ label, pct: ship.value!.faces[i], why: props.doing.faces[i] }))));
 const air = computed(() => ['Outside', 'Atmosphere'].map((l) => row.value.env.find((e) => e.label === l)?.value).filter(Boolean).join(' · ') || null);
 const events = computed(() => props.note?.events ?? []);
+
+/** Not room for all of it: the contract goes first, then the last ship. Never a part of one. */
+const inner = ref<HTMLElement | null>(null);
+function fit() {
+  const el = inner.value;
+  if (!el) return;
+  delete el.dataset.drop;
+  for (let n = 1; n < 3 && el.scrollHeight > el.clientHeight + 1; n++) el.dataset.drop = String(n);
+}
+let sized: ResizeObserver | undefined;
+onMounted(() => {
+  if (typeof ResizeObserver !== 'function' || !inner.value) return;
+  (sized = new ResizeObserver(fit)).observe(inner.value);
+});
+// what stands inside is drawn by the frame around it, so this component hears of no update of its own
+watch(() => [camera.value, lost.value, props.now, m.value], fit, { flush: 'post' });
+onBeforeUnmount(() => sized?.disconnect());
 </script>
 <template>
-  <div class="pp" @pointerenter="emit('point', row.id)" @pointerleave="emit('point', null)" @focusin="emit('point', row.id)" @focusout="emit('point', null)">
+  <div class="pp" @click="emit('open', row.id)" @pointerenter="emit('point', row.id)" @pointerleave="emit('point', null)" @focusin="emit('point', row.id)" @focusout="emit('point', null)">
     <CamsPanel :title="row.name" :tag="tag" :tone="tone" flush>
       <template #title><span :title="row.name">{{ row.name }}</span></template>
       <div class="box">
-        <div class="in" :class="{ cam: camera, vessel: ship, walk: !ship, lost, armed: guns, dead: !ship && p.state === 'dead' }">
+        <div ref="inner" class="in" :class="{ cam: camera, vessel: ship, walk: !ship, lost, armed: guns, dead: !ship && p.state === 'dead' }">
           <div v-if="camera" class="pic">
-            <CamsPicture :id="row.id" :key="row.id" :cams="cams" :state="p.state" quiet />
+            <CamsPicture :id="row.id" :key="row.id" :cams="cams" :state="p.state" quiet :effect="effect" />
             <span v-if="ship" class="type"><b>{{ type[0] }}</b><i>{{ type[1] }}</i></span>
             <button v-if="ship" type="button" class="corner" title="Show the ship" aria-label="Show the ship" @click.stop="swapped = !swapped"><ShipScope compact :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="doing.faces" /></button>
           </div>
-          <div v-else-if="strip" class="nosig"><CamsPicture :id="row.id" :cams="cams" :state="p.state" strip quiet /></div>
+          <div v-else-if="strip" class="nosig"><CamsPicture :id="row.id" :cams="cams" :state="p.state" strip quiet :effect="effect" /></div>
           <div v-if="ship" class="art compass"><button v-if="swappable && !camera" type="button" class="back" @click.stop="swapped = !swapped">Camera</button><span class="type"><b>{{ type[0] }}</b><i>{{ type[1] }}</i></span><ShipScope :class-name="ship.className" :name="ship.name" :type-hint="ship.typeHint" :hull="ship.hull" :shields="ship.shields" :faces="ship.faces" :heading="ship.heading" :face-states="doing.faces" /></div>
           <div v-else class="art"><CamsFigure :person="p" :gear="m.extra?.gear" /></div>
           <div v-if="ship" class="hs">
@@ -87,7 +104,7 @@ const events = computed(() => props.note?.events ?? []);
         </div>
       </div>
     </CamsPanel>
-    <button type="button" class="hit" :aria-label="spoken(p)" @click="emit('open', row.id)" />
+    <button type="button" class="hit" :aria-label="spoken(p)" />
   </div>
 </template>
 <style scoped>
@@ -95,7 +112,9 @@ const events = computed(() => props.note?.events ?? []);
 .pp > :first-child { min-height: 0; } .pp :deep(.void-panel-in), .pp :deep(.void-panel-b) { min-height: 0; }
 .pp :deep(.void-panel) { container: head / inline-size; } .pp :deep(.void-panel-h .ttl) { flex: 0 1 auto; } .pp :deep(.void-panel-h .tag) { flex: none; max-width: 70%; }
 @container head (max-width: 320px) { .pp :deep(.void-panel-h) { gap: 6px; padding: 0 9px 0 12px; } .pp :deep(.void-panel-h .ttl) { letter-spacing: 0.06em; } .pp :deep(.void-panel-h .tag) { letter-spacing: 0.02em; } }
-.hit { position: absolute; inset: 0; z-index: 3; border: 0; padding: 0; background: none; cursor: pointer; } .hit:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -3px; }
+.pp { cursor: pointer; }
+/* for the keyboard: a click anywhere lands on the panel itself */
+.hit { position: absolute; inset: 0; z-index: 3; border: 0; padding: 0; background: none; pointer-events: none; } .hit:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -3px; }
 button.corner, .back { z-index: 4; cursor: pointer; font: inherit; color: inherit; }
 .back { position: absolute; right: 0; top: 0; padding: 3px 8px; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-dim); background: var(--tl-raise); border: 1px solid var(--tl-line); }
 .box { flex: 1; min-width: 0; min-height: 0; container: person / size; }
@@ -126,6 +145,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .events { display: none; margin: 0 var(--pad); padding: 4px 0; border-top: 1px solid var(--tl-line-soft); overflow: hidden; flex-flow: column wrap; }
 .events p { margin: 0; width: 100%; display: flex; justify-content: space-between; gap: 10px; height: 27px; align-items: center; font-size: 12.5px; } .events span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .events .warn span { color: var(--tl-warn); } .events .alert span { color: var(--tl-bad); } .events time { color: var(--tl-faint); white-space: nowrap; }
 .vessel .events { display: none; }
+.in[data-drop] .job.job { display: none; } .in[data-drop='2'] .left.left { display: none !important; }
 /* on foot: figure and vitals side by side under the camera, the heart over both */
 .walk.cam { display: grid; grid-template: 'pic pic' auto 'pulse pulse' auto 'art vit' minmax(150px, 1fr) 'guns guns' auto 'ev ev' auto 'left left' auto 'job job' auto 'ft ft' 46px / minmax(76px, 38%) minmax(0, 1fr); }
 .walk.cam > .pic { grid-area: pic; } .walk.cam > .body { display: contents; } .walk.cam .pulse { grid-area: pulse; margin: 0 var(--pad); border-bottom: 1px solid var(--tl-line-soft); }

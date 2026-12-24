@@ -8,15 +8,15 @@ import type { Mate } from '../cams/rules/tiles';
 import { WORD } from '../cams/rules/room';
 import { computed } from 'vue';
 import { vitalList } from '../../../shared/telemetry/vitals';
-const props = defineProps<{ m: Mate; cams: Map<string, Cam> }>();
+const props = defineProps<{ m: Mate; cams: Map<string, Cam>; effect?: boolean }>();
 const vit = computed(() => vitalList(props.m.row).filter((v) => v.pct !== null));
 const emit = defineEmits<{ open: []; point: [on: boolean] }>();
 const lost = computed(() => props.m.person.state === 'lost');
 </script>
 <template>
-  <button type="button" class="mate" :class="m.person.state" :aria-label="[m.row.name, WORD[m.person.state]].filter(Boolean).join(', ')" @click="emit('open')" @pointerenter="emit('point', true)" @focus="emit('point', true)" @pointerleave="emit('point', false)" @blur="emit('point', false)">
+  <button type="button" class="mate" :class="m.person.state" :aria-label="[m.row.name, WORD[m.person.state]].filter(Boolean).join(', ')" @click.stop="emit('open')" @pointerenter="emit('point', true)" @focus="emit('point', true)" @pointerleave="emit('point', false)" @blur="emit('point', false)">
     <span class="in">
-      <span class="pic"><CamsPicture :id="m.row.id" :cams="cams" :state="m.person.state" quiet /></span>
+      <span class="pic"><CamsPicture :id="m.row.id" :cams="cams" :state="m.person.state" quiet :effect="effect" /></span>
       <span class="body">
         <span class="head"><b>{{ m.row.name }}</b><small>{{ m.row.role || m.row.seat || 'Crew' }}</small><em v-if="WORD[m.person.state]">{{ WORD[m.person.state] }}</em></span>
         <span v-if="m.person.bpm && !lost" class="pulse" :class="m.person.heart"><VitalMark kind="heart" shape="row" :value="m.person.bpm" :level="m.person.heart" :word="false" /><span class="trace"><CamsTrace :bpm="m.person.bpm" /></span></span>
@@ -42,5 +42,7 @@ const lost = computed(() => props.m.person.state === 'lost');
 @container mate (max-height: 104px) { .vit :deep([data-vital='water']), .vit :deep([data-vital='food']) { display: none; } }
 @container mate (max-width: 460px) { .pic { height: min(100%, calc(34cqw * 9 / 16)); } .vit :deep(.w) { display: none; } }
 @container mate (max-height: 74px) { .in { padding: 4px 10px 4px 5px; } .body { display: grid; grid-template-columns: minmax(0, 1fr) minmax(110px, 42%); align-content: center; gap: 2px 18px; } .vit { grid-column: 1 / -1; } }
+/* a narrow row: the name keeps its place, the heart is its number, the seat and the moving line go */
+@container mate (max-width: 340px) { .in { gap: 8px; padding-right: 8px; } .pic { height: min(100%, calc(26cqw * 9 / 16)); } .trace, .head small { display: none; } .body { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-content: center; gap: 2px 8px; } .vit { grid-column: 1 / -1; gap: 3px 10px; } .pulse { --vm-size: 12px; --vm-font: 13px; } .pulse :deep(.vm.vm-row) { container-type: normal; display: flex; align-items: center; gap: 5px; } .pulse :deep(.bar) { display: none; } }
 @container mate (max-aspect-ratio: 4 / 3) and (min-height: 320px) { .in { flex-direction: column; padding: 10px; align-items: stretch; } .pic { width: 100%; height: auto; max-height: 62cqh; } .body { gap: 16px; } .head b { font-size: 16px; } .pulse { --vm-size: 18px; --vm-font: 22px; } .vit { gap: 14px 22px; --vm-size: 15px; --vm-font: 15px; } }
 </style>

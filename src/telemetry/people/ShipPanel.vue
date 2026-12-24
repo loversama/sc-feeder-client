@@ -15,7 +15,7 @@ import { WORD } from '../cams/rules/room';
 import type { Doing, Trip } from '../cams/rules/ship-trip';
 import type { Tile } from '../cams/rules/tiles';
 import { lvlHull, shieldFaceColor } from '../../../shared/telemetry/live-model';
-const props = withDefaults(defineProps<{ tile: Tile; cams: Map<string, Cam>; notes: Map<string, Note>; doing?: Doing; trip?: Trip | null; /** by tile */ speeds?: Map<string, Speeds>; picture?: 'auto' | 'camera' | 'ship'; now: number }>(), { doing: () => CALM, trip: null, speeds: undefined, picture: 'auto' });
+const props = withDefaults(defineProps<{ tile: Tile; cams: Map<string, Cam>; notes: Map<string, Note>; doing?: Doing; trip?: Trip | null; /** by tile */ speeds?: Map<string, Speeds>; picture?: 'auto' | 'camera' | 'ship'; effect?: boolean; now: number }>(), { doing: () => CALM, trip: null, speeds: undefined, picture: 'auto', effect: false });
 const emit = defineEmits<{ open: [id: string]; point: [id: string | null] }>();
 const ship = computed(() => props.tile.ship!);
 const mates = computed(() => props.tile.mates);
@@ -44,7 +44,7 @@ const fit = computed(() => (size.value.h > 0 ? Math.max(1, Math.floor((size.valu
 const shown = computed(() => (mates.value.length > fit.value ? mates.value.slice(0, Math.max(0, fit.value - 1)) : mates.value));
 </script>
 <template>
-  <div class="sp" @pointerleave="emit('point', null)">
+  <div class="sp" @click="emit('open', mates[0].row.id)" @pointerleave="emit('point', null)">
     <CamsPanel :title="ship.name" :tag="tag" :tone="tone" flush>
       <div class="box">
         <div class="in" :class="`n${Math.min(9, n)}`" :style="{ '--n': n }">
@@ -62,22 +62,23 @@ const shown = computed(() => (mates.value.length > fit.value ? mates.value.slice
             <div v-if="ship.qt !== null"><dt>Quantum</dt><dd>{{ ship.qt }}<u>%</u></dd></div>
           </dl>
           <div ref="crewBox" class="crew">
-            <CrewRow v-for="m in shown" :key="m.row.id" :m="m" :cams="cams" @open="emit('open', m.row.id)" @point="(on: boolean) => emit('point', on ? m.row.id : null)" />
-            <button v-if="shown.length < n" type="button" class="more-crew" @click="emit('open', mates[0].row.id)">+{{ n - shown.length }} more</button>
+            <CrewRow v-for="m in shown" :key="m.row.id" :m="m" :cams="cams" :effect="effect" @open="emit('open', m.row.id)" @point="(on: boolean) => emit('point', on ? m.row.id : null)" />
+            <button v-if="shown.length < n" type="button" class="more-crew" @click.stop="emit('open', mates[0].row.id)">+{{ n - shown.length }} more</button>
           </div>
           <p v-if="contract" class="job"><small>Contract</small><b :title="contract.name">{{ contract.name }}</b></p>
           <CardFoot class="ft" :place="trip ? `To ${trip.to}` : (notes.get(mates[0].row.id)?.place ?? '')" :last="last" />
         </div>
       </div>
     </CamsPanel>
-    <button type="button" class="hit" :aria-label="`Open ${ship.name}`" @click="emit('open', mates[0].row.id)" />
+    <button type="button" class="hit" :aria-label="`Open ${ship.name}`" />
   </div>
 </template>
 <style scoped>
 .sp { position: relative; grid-template-columns: minmax(0, 1fr); display: grid; min-width: 0; min-height: 0; font-variant-numeric: tabular-nums; }
 .sp > :first-child { min-height: 0; } .sp :deep(.void-panel-in), .sp :deep(.void-panel-b) { min-height: 0; }
-.hit { position: absolute; inset: 0; z-index: 1; border: 0; padding: 0; background: none; cursor: pointer; } .hit:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -3px; }
-.crew > *, .flight :deep(button) { position: relative; z-index: 2; }
+.sp { cursor: pointer; }
+/* for the keyboard: a click anywhere lands on the panel itself */
+.hit { position: absolute; inset: 0; z-index: 1; border: 0; padding: 0; background: none; pointer-events: none; } .hit:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -3px; }
 .more-crew { min-height: 0; border: 1px solid var(--tl-line-soft); background: none; font: inherit; font-weight: 700; color: var(--tl-dim); cursor: pointer; }
 .job { grid-area: job; margin: 0 14px; display: flex; align-items: center; gap: 10px; height: 30px; min-width: 0; border-top: 1px solid var(--tl-line-soft); } .job small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); } .job b { min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .box { flex: 1; min-width: 0; min-height: 0; container: ship / size; }
@@ -92,9 +93,13 @@ const shown = computed(() => (mates.value.length > fit.value ? mates.value.slice
 .ft { grid-area: ft; margin: 0 14px; }
 @container ship (min-width: 560px) { .in:not(.n1, .n2, .n3) .crew { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @container ship (min-width: 760px) { .crew { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@container ship (max-width: 520px) { .more div { padding-inline: 8px; } .more dt { letter-spacing: 0.04em; } }
+@container ship (max-width: 520px) { .more div { padding-inline: 6px; } .more dt { letter-spacing: 0; font-size: 9px; } }
 @container ship (max-height: 600px) { .face { display: none; } }
+/* too narrow for the ring beside Flight: hull and shields say it */
+@container ship (max-width: 360px) { .in { grid-template: 'hs' auto 'fl' minmax(0, 1fr) 'crew' minmax(0, 1.15fr) 'job' auto 'ft' 44px / minmax(0, 1fr); } .compass, .more { display: none; } .flight { margin: 0; border: 0; } .hs { padding: 10px 14px; } }
 @container ship (max-height: 600px) and (max-aspect-ratio: 7 / 5) { .more { display: none; } }
+/* flat but not that wide: Flight beside the crew, the ring is left out */
+@container ship (min-aspect-ratio: 7 / 5) and (max-width: 859px) { .in { grid-template: 'hs crew' auto 'fl crew' minmax(0, 1fr) 'job job' auto 'ft ft' 44px / minmax(0, 44fr) minmax(0, 56fr); } .compass, .more { display: none; } .flight { margin: 0; border: 0; } .hs { padding: 10px 14px; } .crew { border-left: 1px solid var(--tl-line-soft); grid-template-columns: minmax(0, 1fr) !important; } }
 /* wide: compass | Flight | crew, all as high as the panel */
 @container ship (min-aspect-ratio: 7 / 5) and (min-width: 860px) {
   .in { grid-template: 'compass fl crew' minmax(0, 1fr) 'hs fl crew' auto 'more more crew' auto 'job job job' auto 'ft ft ft' 44px / minmax(0, 25fr) minmax(0, 27fr) minmax(0, 48fr); }
