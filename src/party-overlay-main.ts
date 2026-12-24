@@ -6,11 +6,15 @@
 import { createApp, h, nextTick, ref } from 'vue';
 import PartyOverlay from './components/party-overlay/PartyOverlay.vue';
 import type { PartyOverlayState } from './components/party-overlay/types';
+import type { OverlayLive } from '../shared/overlay/overlay-own';
 
 type Pushed = PartyOverlayState & { scale?: number };
 
-const api = (window as any).partyOverlayApi as { onState(cb: (s: Pushed) => void): () => void; reportHeight(h: number): void } | undefined;
+type Live = OverlayLive & { hidden?: boolean };
+const api = (window as any).partyOverlayApi as { onState(cb: (s: Pushed) => void): () => void; onLive(cb: (l: Live) => void): () => void; reportHeight(h: number): void } | undefined;
 const state = ref<Pushed | null>(null);
+/** Its own channel: it changes several times a second and must not re-fit the panel. */
+const live = ref<Live | null>(null);
 let lastHeight = -1;
 
 createApp({
@@ -29,10 +33,14 @@ createApp({
       state.value = s;
       void nextTick(report);
     });
+    api?.onLive((l) => {
+      live.value = l;
+      void nextTick(report);
+    });
     return () =>
       state.value && state.value.status !== 'off'
         ? h('div', { style: { width: '300px', transform: `scale(${state.value.scale ?? 1})`, transformOrigin: 'top left' } }, [
-            h('div', { ref: root }, [h(PartyOverlay, { state: state.value })]),
+            h('div', { ref: root }, [h(PartyOverlay, { state: state.value, live: live.value })]),
           ])
         : null;
   },

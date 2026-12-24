@@ -29,6 +29,8 @@ export type PartyOverlaySettings = {
   partyOverlayDisplayId: number;
   /** Hotkey that switches the overlay between Party and Org (the choice is remembered). */
   partyOverlaySwitchHotkey: string;
+  /** Motion in both overlays: blink, shake and the jump; calm = colour changes and the jump only. */
+  partyOverlayEffects: 'on' | 'calm' | 'off';
 };
 
 export const PARTY_OVERLAY_DEFAULTS: PartyOverlaySettings = {
@@ -43,6 +45,7 @@ export const PARTY_OVERLAY_DEFAULTS: PartyOverlaySettings = {
   partyOverlayOffsetY: 18,
   partyOverlayDisplayId: 0,
   partyOverlaySwitchHotkey: 'CommandOrControl+Alt+Shift+P',
+  partyOverlayEffects: 'on',
 };
 
 export const PARTY_OVERLAY_KEYS = Object.keys(PARTY_OVERLAY_DEFAULTS) as (keyof PartyOverlaySettings)[];
@@ -59,6 +62,8 @@ export function sanitizePartyOverlaySetting<K extends keyof PartyOverlaySettings
     case 'partyOverlayCompact':
     case 'partyOverlayShowEmptyOrgs':
       return (typeof value === 'boolean' ? value : undefined) as PartyOverlaySettings[K] | undefined;
+    case 'partyOverlayEffects':
+      return (value === 'on' || value === 'calm' || value === 'off' ? value : undefined) as PartyOverlaySettings[K] | undefined;
     case 'partyOverlaySource':
       return (value === 'org' || value === 'party' ? value : undefined) as PartyOverlaySettings[K] | undefined;
     case 'partyOverlayOrgTag': {

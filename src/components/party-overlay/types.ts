@@ -17,6 +17,8 @@ export type PartyOverlayState = {
   roster: OverlayRoster | null;
   layout: OverlayLayout | null;
   compact: boolean;
+  /** Settings "Effects". Absent (the Telemetry page, an older push) = on. */
+  effects?: 'on' | 'calm' | 'off';
   /** Settings "Show orgs with nobody online": every ticked org, not only the main one + orgs with someone on. */
   showEmptyOrgs?: boolean;
   /** Our opaque member id in the subscribed room ("you" marker); member ids are room-scoped. */

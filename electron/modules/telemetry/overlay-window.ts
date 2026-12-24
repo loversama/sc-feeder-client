@@ -16,7 +16,7 @@ import { fileURLToPath } from 'node:url';
 import * as logger from '../logger';
 import { getPreloadPath } from '../window-manager';
 import { getTelemetrySettings, getPartyOverlaySettings } from '../config-manager';
-import { getOverlayState } from './telemetry-manager';
+import { getOverlayState, getOverlayOwn } from './telemetry-manager';
 import { pushDebugEvent } from './debug-bus';
 import { checkSoon } from '../overlay/overlay-check';
 import { watchGame, unwatchGame, isGameRunning, onGamePoll } from '../game-state';
@@ -99,7 +99,8 @@ function startPush(): void {
   pushTimer = setInterval(() => {
     if (!overlay || overlay.isDestroyed() || !overlay.isVisible()) return;
     try {
-      overlay.webContents.send('overlay-state', { ...getOverlayState(), gameRunning: isGameRunning(), hotkey: registeredHotkey });
+      const effects = getPartyOverlaySettings().partyOverlayEffects;
+      overlay.webContents.send('overlay-state', { ...getOverlayState(), own: effects === 'off' ? null : getOverlayOwn(), effects, gameRunning: isGameRunning(), hotkey: registeredHotkey });
     } catch (err) {
       logger.debug(MODULE_NAME, `overlay push failed: ${err}`);
     }
@@ -130,6 +131,7 @@ export function refreshOverlay(): void {
       overlay = null;
       stopPush();
     } else if (overlay.isVisible()) {
+      overlay.webContents.send('overlay-state', null); // shown again later: first values, nothing to announce
       overlay.hide();
       stopPush();
     }

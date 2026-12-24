@@ -6,11 +6,25 @@
  *  - dead: greyed name, red label, no bar fill
  *  - "you" marker for the viewer
  */
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
+import { LOW_HEALTH, type Fx } from '../../../shared/overlay/overlay-effects';
+import { blink, shake, tint, useReplay } from './useOverlayFx';
 import type { OverlayMember } from '../../../shared/overlay/overlay-resolve';
 import { healthColor } from '../../../shared/overlay/overlay-format';
 
-const props = withDefaults(defineProps<{ member: OverlayMember; compact?: boolean; nested?: boolean; self?: boolean }>(), { compact: false, nested: false, self: false });
+const props = withDefaults(defineProps<{ member: OverlayMember; compact?: boolean; nested?: boolean; self?: boolean; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean }>(), { compact: false, nested: false, self: false, fx: undefined, calm: false });
+
+const row = ref<Element | null>(null);
+const hurt = ref<Element | null>(null);
+const fallen = ref<Element | null>(null);
+useReplay(() => props.fx?.health?.n, hurt, (el) => {
+  const h = props.fx!.health!;
+  if (!props.calm) shake(row.value!, h.strength === 2 ? 3 : 2);
+  if (props.calm || !h.blink) tint(el);
+  else blink(el, 2, 320, h.strength === 2 ? 1 : 0.8);
+});
+useReplay(() => props.fx?.down?.n, fallen, (el) => (props.calm || !props.fx!.down!.blink ? tint(el, 0.8) : blink(el, 1, 900, 1)));
+const low = computed(() => !!props.fx && props.member.health !== null && props.member.health < LOW_HEALTH && (props.member.status === 'foot' || props.member.status === 'ship'));
 
 const ROLE: Record<string, string> = { PILOT: 'Pilot', COPILOT: 'Co-pilot', TURRET: 'Turret', GUNNER: 'Gunner', ENGINEER: 'Engineer' };
 const STATUS: Record<string, { label: string; tone: string }> = {
@@ -30,7 +44,7 @@ const fill = computed(() => {
 </script>
 
 <template>
-  <div class="mrow" :class="{ compact, nested, self, inactive: m.status === 'offline' || m.status === 'dead' }">
+  <div ref="row" class="mrow" :class="{ compact, nested, self, inactive: m.status === 'offline' || m.status === 'dead' }">
     <div class="line">
       <span v-if="self" class="you">You</span>
       <span class="name">{{ m.name }}</span>
@@ -39,11 +53,15 @@ const fill = computed(() => {
     </div>
     <div v-if="m.status === 'downed'" class="downed"><span>Needs revive</span></div>
     <div v-else class="bar"><i v-if="fill" :style="fill" /></div>
+    <i v-if="low" class="low fx-beat" :class="{ calm }" data-fx="low" />
+    <i v-if="fx?.health" ref="hurt" class="hit" data-fx="health" />
+    <i v-if="fx?.down" ref="fallen" class="hit" data-fx="down" />
   </div>
 </template>
 
 <style scoped>
 .mrow {
+  position: relative;
   padding: 6px 10px 7px;
   background: rgba(11, 11, 14, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.1);
@@ -142,5 +160,30 @@ const fill = computed(() => {
   letter-spacing: 0.14em;
   text-transform: uppercase;
   color: #fbbf24;
+}
+.hit,
+.low {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+}
+/* over the whole row, the name stays readable through it */
+.hit {
+  background: rgba(239, 68, 68, 0.42);
+  box-shadow: inset 0 0 0 1px #f87171;
+}
+.low {
+  box-shadow: inset 0 0 0 1px #f87171, inset 0 0 14px rgba(239, 68, 68, 0.6);
+  opacity: 0.25;
+}
+:global(html[data-beat='1'] .fx-beat) {
+  opacity: 0.55;
+}
+:global(html[data-beat='2'] .fx-beat) {
+  opacity: 0.9;
+}
+.low.calm {
+  opacity: 0.8;
 }
 </style>

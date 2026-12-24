@@ -21,6 +21,11 @@ import { isGameRunning, onGamePoll, syncOverlayFeature } from '../telemetry/over
 import { PartyOverlayFeed, type PartyOverlayState } from './party-overlay-feed';
 import { checkOverlay, checkSoon, type OverlayCheck } from './overlay-check';
 import { partyOverlayBounds, pickDisplay, type PartyOverlaySettings } from './party-overlay-settings';
+import { OverlayTrips } from './party-overlay-trips';
+import { getOverlayOwn } from '../telemetry/telemetry-manager';
+import { createPageApi } from '../telemetry/page-api';
+import { getFreshAccessToken } from '../auth-manager';
+import { SERVER_API_URL } from '../server-config';
 import { WAITING_CARD_MS } from '../../../shared/overlay/overlay-sections';
 
 const MODULE_NAME = 'PartyOverlay';
@@ -41,6 +46,41 @@ const TEST_MS = 15_000;
 const testing = () => Date.now() < testUntil;
 /** When the game was last seen starting (for the overlay's "Waiting for Star Citizen" card). */
 let gameSeenAt: number | null = null;
+
+/** Your own drive is read this often while the overlay shows; a message goes out only when it changed. */
+const OWN_MS = 500;
+let ownTimer: NodeJS.Timeout | null = null;
+let trips: OverlayTrips | null = null;
+let lastLive = '';
+
+/** Your own drive and the shared jumps: their own channel, so the panel is not re-fitted for them. */
+function sendLive(): void {
+  if (!win || win.isDestroyed() || !win.isVisible()) return;
+  const off = getPartyOverlaySettings().partyOverlayEffects === 'off';
+  const live = { own: off || testing() ? null : getOverlayOwn(), trips: off || testing() ? {} : (trips?.trips ?? {}) };
+  const json = JSON.stringify(live);
+  if (json === lastLive) return;
+  lastLive = json;
+  win.webContents.send('party-overlay-live', live);
+}
+
+/** Start or stop what the effects need: only while the window is on screen and the effects are on. */
+function syncLive(): void {
+  const on = !!win && !win.isDestroyed() && win.isVisible() && getPartyOverlaySettings().partyOverlayEffects !== 'off';
+  if (on && !ownTimer) ownTimer = setInterval(sendLive, OWN_MS);
+  else if (!on && ownTimer) {
+    clearInterval(ownTimer);
+    ownTimer = null;
+  }
+  trips?.watch(on && !testing() && lastState?.status === 'live' ? lastState.sections : null);
+  sendLive();
+}
+
+/** Off the screen: the renderer forgets what it saw, so showing again triggers nothing. */
+function hideLive(): void {
+  if (win && !win.isDestroyed()) win.webContents.send('party-overlay-live', { own: null, trips: {}, hidden: true });
+  lastLive = '';
+}
 
 
 function bounds() {
@@ -83,9 +123,14 @@ function createWindow(): BrowserWindow {
   const devServerUrl = process.env['VITE_DEV_SERVER_URL'];
   const load = devServerUrl ? w.loadURL(`${devServerUrl}/party-overlay.html`) : w.loadFile(path.join(app.getAppPath(), 'dist', 'party-overlay.html'));
   load.catch((err) => logger.error(MODULE_NAME, `Failed to load party-overlay.html: ${err}`));
-  w.webContents.on('did-finish-load', () => sendCurrent());
+  w.webContents.on('did-finish-load', () => {
+    lastLive = '';
+    sendCurrent();
+    syncLive();
+  });
   w.on('closed', () => {
     win = null;
+    syncLive();
   });
   return w;
 }
@@ -134,7 +179,7 @@ function send(state: PartyOverlayState): void {
     // Room the panel may use (screen minus top offset), in CSS px before scaling: the renderer auto-fits to it.
     const display = pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), s.partyOverlayDisplayId);
     const maxHeight = Math.floor(partyOverlayBounds(display.bounds, s).height / s.partyOverlayScale) - 2;
-    win.webContents.send('party-overlay-state', { ...state, compact: s.partyOverlayCompact, showEmptyOrgs: s.partyOverlayShowEmptyOrgs, scale: s.partyOverlayScale, maxHeight, gameSinceMs: gameSeenAt === null ? null : Date.now() - gameSeenAt });
+    win.webContents.send('party-overlay-state', { ...state, compact: s.partyOverlayCompact, showEmptyOrgs: s.partyOverlayShowEmptyOrgs, scale: s.partyOverlayScale, effects: s.partyOverlayEffects, maxHeight, gameSinceMs: gameSeenAt === null ? null : Date.now() - gameSeenAt });
   } catch (err) {
     logger.debug(MODULE_NAME, `push failed: ${err}`);
   }
@@ -160,11 +205,16 @@ export function refreshPartyOverlay(): void {
       sendCurrent();
       checkSoon(() => win, 'Party overlay');
     }
+    syncLive();
   } else if (win && !win.isDestroyed()) {
     if (!s.partyOverlayEnabled) {
       win.destroy(); // switched off: no hidden window stays behind
       win = null;
-    } else if (win.isVisible()) win.hide();
+    } else if (win.isVisible()) {
+      hideLive();
+      win.hide();
+    }
+    syncLive();
   }
 }
 
@@ -237,10 +287,14 @@ export function initPartyOverlay(): void {
       isSignedIn: () => getAuthStatus().isAuthenticated,
       push: (state) => {
         lastState = state;
-        if (!testing()) send(state);
+        if (testing()) return;
+        send(state);
+        syncLive();
       },
       log: (level, msg) => logger[level](MODULE_NAME, msg),
     });
+    const api = createPageApi({ base: SERVER_API_URL, token: () => getFreshAccessToken(), warn: (m) => logger.warn(MODULE_NAME, m) });
+    trips = new OverlayTrips({ get: api.get, push: () => sendLive() });
     onGamePoll(() => refreshPartyOverlay());
     ipcMain.on('party-overlay:content-height', (e, h: unknown) => {
       if (!win || e.sender !== win.webContents || typeof h !== 'number' || !Number.isFinite(h)) return;
@@ -284,4 +338,5 @@ export function destroyPartyOverlay(): void {
   registeredSwitchHotkey = null;
   if (win && !win.isDestroyed()) win.destroy();
   win = null;
+  syncLive();
 }

@@ -424,6 +424,20 @@ export class TelemetryState {
     return { foot: { health: health === null ? null : Math.round(health), heartRate: Number.isFinite(hr) && hr > 0 ? Math.round(hr) : null, downed, dead } };
   }
 
+  /** What the in-game overlays add to self(): the drive's side of the ship, and your health also when seated. */
+  flight(now = Date.now()): { mode: string; shieldPower: boolean | null; health: number | null; o2: number | null } {
+    const v = obj(this.section('vehicle', now)?.state);
+    const vitals = obj(obj(this.section('actor', now)).vitals);
+    const power = obj(v.power);
+    const round = (x: number | null) => (x === null ? null : Math.round(x));
+    return {
+      mode: enumShort(obj(v.master_mode).mode, 'VEHICLE_MASTER_MODE_').toLowerCase(),
+      shieldPower: Object.keys(power).length ? !!(power.shield_generators && power.shield_emitters) : null,
+      health: round(pct(vitals.health)),
+      o2: round(pct(vitals.oxygen)),
+    };
+  }
+
   /** What ship-service.ts watches. A value the game did not send stays missing (a parked ship with its systems off sends no fuel). */
   serviceReading(now = Date.now()): ServiceReading {
     const v = obj(this.section('vehicle', now)?.state);
