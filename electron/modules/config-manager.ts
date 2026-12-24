@@ -67,6 +67,8 @@ const schema = {
     type: 'boolean',
     default: true // Enable by default
   },
+  // The small broken ship on your own entries in the kill feed
+  feedShipPictures: { type: 'boolean', default: true },
   eventFilter: {
     type: 'string',
     default: 'all' // 'all' or 'local'
@@ -329,6 +331,14 @@ export function setCsvLogPath(newPath: string): boolean {
         return true;
     }
     return false;
+}
+
+export function getFeedShipPictures(): boolean {
+    return store.get('feedShipPictures');
+}
+
+export function setFeedShipPictures(value: boolean): void {
+    store.set('feedShipPictures', value);
 }
 
 export function getFetchProfileData(): boolean {

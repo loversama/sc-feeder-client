@@ -8,7 +8,7 @@ export type CategoryId = 'general' | 'killfeed' | 'notifications' | 'data_api' |
 /** `group`: the small uppercase label the sidebar shows above a run of categories (as the map's sidebar does). */
 export const CATEGORIES: Array<{ id: CategoryId; name: string; description: string; icon: string; group: string }> = [
   { id: 'general', group: 'App', name: 'General', description: 'Game folder, start-up and windows', icon: 'settings' },
-  { id: 'killfeed', group: 'App', name: 'Kill Feed', description: 'Player lookups and event sounds', icon: 'crosshairs' },
+  { id: 'killfeed', group: 'App', name: 'Kill Feed', description: 'Ship pictures, player lookups and sounds', icon: 'crosshairs' },
   { id: 'notifications', group: 'App', name: 'Notifications', description: 'Desktop notifications', icon: 'bell' },
   { id: 'data_api', group: 'App', name: 'Data & API', description: 'Server connection, CSV export and old logs', icon: 'database' },
   { id: 'telemetry', group: 'Game', name: 'Telemetry & Overlay', description: "Star Citizen's local telemetry, the in-game overlays and Game.log change tracking", icon: 'pulse' },
@@ -26,6 +26,7 @@ export const SEARCH_INDEX: SearchItem[] = [
   { category: 'general', title: 'Launch on startup', anchor: 'startup', words: 'windows login tray autostart' },
   { category: 'general', title: 'Reopen windows where they were', anchor: 'window-places', words: 'monitor position size reset' },
   { category: 'general', title: 'Last signed-in user', anchor: 'last-user', words: 'player handle' },
+  { category: 'killfeed', title: 'Ship pictures', anchor: 'ship-pictures', words: 'kill feed picture image icon' },
   { category: 'killfeed', title: 'Fetch profile data', anchor: 'profile-data', words: 'rsi enlistment organization org' },
   { category: 'killfeed', title: 'Event sounds', anchor: 'sounds', words: 'sound volume custom audio play' },
   { category: 'notifications', title: 'Kill notifications', anchor: 'kill-notifications', words: 'desktop deaths toast' },

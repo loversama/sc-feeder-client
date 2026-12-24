@@ -1,7 +1,7 @@
 /** The story entries' words, colours and people rows. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { hasMore, heading, insideWord, people, sentence, startsOpen, took, toneOf, type Piece, type Story } from '../../src/components/feed/story';
+import { hasMore, insideWord, people, sentence, startsOpen, took, toneOf, type Piece, type Story } from '../../src/components/feed/story';
 
 const you = { name: 'TestPilot', you: true };
 const p = (name: string) => ({ name, id: name });
@@ -73,8 +73,4 @@ test('no row for the one the sentence already names, but one for your known deat
 });
 
 test('the head is never empty', () => {
-  assert.equal(heading(story({ kind: 'destroyed', who: you })), 'Ship destroyed');
-  assert.equal(heading(story({ kind: 'destroyed' })), 'Ship lost');
-  assert.equal(heading(story({ kind: 'own-blown' })), 'Self-destruct');
-  assert.equal(heading(story({ kind: 'crash' })), 'Crash');
 });

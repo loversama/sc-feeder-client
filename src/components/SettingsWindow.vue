@@ -113,6 +113,7 @@ const playSoundEffects = ref<boolean>(true);
 const offlineMode = ref<boolean>(false);
 const csvLogPath = ref<string>('');
 const fetchProfileData = ref<boolean>(true);
+const feedShipPictures = ref<boolean>(true);
 const launchOnStartup = ref<boolean>(true);
 const version = ref<string>('Loading...');
 
@@ -326,6 +327,8 @@ onMounted(async () => {
     console.error('Failed to get notification settings:', error)
   }
 
+  feedShipPictures.value = (await window.logMonitorApi?.getFeedShipPictures?.().catch(() => true)) !== false;
+
   // Load profile data settings
   try {
      if (window.logMonitorApi?.getFetchProfileData) {
@@ -491,6 +494,15 @@ const saveCsvPath = async () => {
 }
 
 // Toggle fetch profile data setting
+const toggleFeedShipPictures = async (on: string | number | boolean) => {
+  try {
+    feedShipPictures.value = await window.logMonitorApi.setFeedShipPictures(!!on);
+    setStatus(feedShipPictures.value ? 'Ship pictures shown' : 'Ship pictures hidden');
+  } catch {
+    setStatus('Failed to update ship pictures');
+  }
+};
+
 const toggleFetchProfileData = async () => {
   if (!window.logMonitorApi?.setFetchProfileData) return;
   try {
@@ -698,6 +710,11 @@ const toggleLaunchOnStartup = async () => {
 
           <!-- Kill Feed -->
           <template v-if="activeCategory === 'killfeed'">
+            <SettingsCard anchor="ship-pictures">
+              <SettingRow label="Ship pictures" help="Shows the ship on your own kills, crashes and losses.">
+                <el-switch :model-value="feedShipPictures" aria-label="Ship pictures" @change="toggleFeedShipPictures" />
+              </SettingRow>
+            </SettingsCard>
             <SettingsCard anchor="profile-data">
               <SettingRow label="Fetch profile data" help="Looks up a player's enlistment date and organisation on the RSI website. Needs an internet connection.">
                 <el-switch :model-value="fetchProfileData" aria-label="Fetch profile data" @change="toggleFetchProfileData" />
