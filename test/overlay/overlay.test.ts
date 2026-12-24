@@ -12,9 +12,9 @@ import topviews from '../../shared/overlay/fleetyards-topviews.json';
 import { healthTone, noPicture, o2Tone, shieldArcs, shieldColor, shipLabel, topViewUrl } from '../../shared/overlay/overlay-format';
 import { shieldFaceColor } from '../../shared/telemetry/live-model';
 import { normalizeOrgTag, sanitizeOrgChoices } from '../../shared/overlay/org-tag';
-import { pickedSource, SOURCE_PICKED_KEY, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
+import { runPartyOverlaySplit, markOverlaySwitchTouched, partyOverlayBounds, partyOverlayDefaultOnMigration, pickDisplay, PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { partySnapshot, SNAPSHOT_MAX_LINES } from '../../shared/party-snapshot';
-import { PARTY_DECLINE, declineFor, declineSteps, everythingLine, untilSaved, offerFor, offerText, noticeToOffer, PARTY_LINE_TEXT, isGameParty, overlaySource, partyLine, seenClock } from '../../shared/party-default';
+import { PARTY_DECLINE, declineFor, declineSteps, everythingLine, untilSaved, offerFor, offerText, noticeToOffer, PARTY_LINE_TEXT, isGameParty, partyLine, seenClock } from '../../shared/party-default';
 import { PartyOverlayFeed, type FeedLink, type PartyOverlayState } from '../../electron/modules/overlay/party-overlay-feed';
 import { EMPTY_ORG_GRACE_MS, fitPlans, isCollapsed, mergeSections, overlayCard, planFit, selectedOrgTags, toggleOrg, visibleSections, WAITING_CARD_MS, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
@@ -69,7 +69,7 @@ test('shield arcs: a face at 0 is a gap; one face is a full ring; none = nothing
 test('settings validation', () => {
   assert.equal(sanitizePartyOverlaySetting('partyOverlayEnabled', 'yes'), undefined);
   assert.equal(sanitizePartyOverlaySetting('partyOverlayEnabled', true), true);
-  assert.equal(sanitizePartyOverlaySetting('partyOverlaySource', 'guild'), undefined);
+  assert.equal(sanitizePartyOverlaySetting('partyOverlayPartyEnabled', 'yes'), undefined);
   assert.equal(sanitizePartyOverlaySetting('partyOverlayOrgTag', ' void '), 'VOID');
   assert.equal(sanitizePartyOverlaySetting('partyOverlayOrgTag', 'bad tag!'), undefined);
   assert.equal(sanitizePartyOverlaySetting('partyOverlayScale', 9), 1.5);
@@ -110,7 +110,7 @@ class FakeLink implements FeedLink {
 
 function makeFeed(over: Partial<PartyOverlaySettings> = {}) {
   const link = new FakeLink();
-  let settings: PartyOverlaySettings = { ...PARTY_OVERLAY_DEFAULTS, partyOverlayEnabled: true, partyOverlayOrgTag: 'VOID', ...over };
+  let settings: PartyOverlaySettings = { ...PARTY_OVERLAY_DEFAULTS, partyOverlayEnabled: true, partyOverlayPartyEnabled: false, partyOverlayOrgTag: 'VOID', ...over };
   const pushes: PartyOverlayState[] = [];
   let t = 0;
   const timers: Array<{ at: number; fn: () => void }> = [];
@@ -210,7 +210,7 @@ test('feed re-subscribes on authenticated; stale acks are ignored; errors map to
 });
 
 test('feed: party source, removal from the party, offline link', () => {
-  const { link, feed, setSettings } = makeFeed({ partyOverlaySource: 'party' });
+  const { link, feed, setSettings } = makeFeed({ partyOverlayEnabled: false, partyOverlayPartyEnabled: true });
   feed.resubscribe();
   assert.deepEqual(link.sent[0].payload, { scope: 'party' });
   link.sent[0].ack!({ ...ackOk(), source: { scope: 'party', id: 'p1', label: 'Wing' }, party: { id: 'p1', name: 'Wing', code: 'ABCDEF', ownerId: 'u1', members: [] } });
@@ -223,7 +223,7 @@ test('feed: party source, removal from the party, offline link', () => {
 });
 
 test('feed: selfId from the ack stays on the party across broadcasts; a broadcast asks for nothing', () => {
-  const { link, feed } = makeFeed({ partyOverlaySource: 'party' });
+  const { link, feed } = makeFeed({ partyOverlayEnabled: false, partyOverlayPartyEnabled: true });
   feed.resubscribe();
   const party = { id: 'g1', name: 'In-game party', source: 'game', ownerId: '', members: [{ userId: 'aa11', name: 'Bo' }] };
   link.sent[0].ack!({ ...ackOk(), source: { scope: 'party', id: 'g1', label: 'In-game party' }, selfId: 'aa11', party: { ...party, selfId: 'aa11' } });
@@ -233,18 +233,7 @@ test('feed: selfId from the ack stays on the party across broadcasts; a broadcas
   assert.equal(link.sent.length, 1);
 });
 
-test('overlay source: the party while in one, else the org, unless the player picked', () => {
-  assert.equal(overlaySource(null, true), 'party');
-  assert.equal(overlaySource(null, false), 'org');
-  assert.equal(overlaySource('org', true), 'org');
-  assert.equal(overlaySource('party', false), 'party');
-  // the store holds the default 'org' for everyone: that alone is not a pick
-  assert.equal(pickedSource('org', undefined), null);
-  assert.equal(pickedSource('org', true), 'org');
-  assert.equal(pickedSource('party', undefined), 'party');
-  const stored = new Map<string, unknown>();
-  markOverlaySwitchTouched({ get: (k: string) => stored.get(k), set: (k: string, v: unknown) => void stored.set(k, v) }, { partyOverlaySource: 'org' });
-  assert.equal(stored.get(SOURCE_PICKED_KEY), true);
+test('a party from the game is told apart from an invite-code one', () => {
   assert.equal(isGameParty({ source: 'game' }), true);
   assert.equal(isGameParty({ source: 'code' }), false);
   assert.equal(isGameParty(null), false);
@@ -597,9 +586,9 @@ test('auto-fit: full if it fits, else compact, else collapse the lowest sections
 
 // --- 0.3.7: on by default -----------------------------------------------------------------------
 
-test('defaults (fresh install): overlay on, source Org, every verified org ticked', () => {
+test('defaults (fresh install): both overlays on, every verified org ticked', () => {
   assert.equal(PARTY_OVERLAY_DEFAULTS.partyOverlayEnabled, true);
-  assert.equal(PARTY_OVERLAY_DEFAULTS.partyOverlaySource, 'org');
+  assert.equal(PARTY_OVERLAY_DEFAULTS.partyOverlayPartyEnabled, true);
   assert.deepEqual(PARTY_OVERLAY_DEFAULTS.partyOverlayOrgsUnticked, []);
 });
 
@@ -733,8 +722,8 @@ test('org sections: the player is listed in every shown org (as you), other shar
   assert.deepEqual(v.sections.map((x) => x.shownOnline), [1, 1, 0], '"+N more online" counts other members only');
 });
 
-test('feed: an in-game party becomes available -> subscribe again; not when it is already shown, or in org mode', () => {
-  const { link, feed, setSettings } = makeFeed({ partyOverlaySource: 'party' });
+test('feed: an in-game party becomes available -> subscribe again; not when it is already shown, or with the party overlay off', () => {
+  const { link, feed, setSettings } = makeFeed({ partyOverlayEnabled: false, partyOverlayPartyEnabled: true });
   feed.resubscribe();
   link.sent[0].ack!({ ok: false, error: 'no-party' });
   assert.equal(feed.current.status, 'no-party');
@@ -753,15 +742,15 @@ test('feed: an in-game party becomes available -> subscribe again; not when it i
   link.handlers.get('overlay_party_available')!({ id: 'p7', source: 'code' });
   assert.deepEqual(link.sent[2]?.payload, { scope: 'party' });
   // org mode or overlay off: ignored
-  setSettings({ partyOverlaySource: 'org' });
+  setSettings({ partyOverlayPartyEnabled: false });
   link.handlers.get('overlay_party_available')!({ id: 'g2' });
-  setSettings({ partyOverlaySource: 'party', partyOverlayEnabled: false });
+  setSettings({ partyOverlayPartyEnabled: false, partyOverlayEnabled: true });
   link.handlers.get('overlay_party_available')!({ id: 'g2' });
   assert.equal(link.sent.length, 3);
 });
 
 test('feed: leaving shows no party at once, then subscribes again', async () => {
-  const { link, feed } = makeFeed({ partyOverlaySource: 'party' });
+  const { link, feed } = makeFeed({ partyOverlayEnabled: false, partyOverlayPartyEnabled: true });
   feed.resubscribe();
   const game = { id: 'g1', name: 'In-game party', source: 'game', ownerId: '', members: [{ userId: 'm1', name: 'Test_Ava' }], selfId: 'm1', isOwner: false };
   link.sent[0].ack!({ ...ackOk(), source: { scope: 'party', id: 'g1', label: 'In-game party' }, selfId: 'm1', party: game });

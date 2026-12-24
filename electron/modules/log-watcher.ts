@@ -11,6 +11,7 @@ import { logIdentity, recordSent, toUpload } from './log-upload';
 import { getLogUploads, setLogUploads } from './config-manager';
 import { getPersistedClientId } from './auth-manager';
 import { noteLogBegin, noteLogChunk } from './telemetry/telemetry-manager';
+import { noteLogPartyBegin, noteLogPartyChunk } from './log-party';
 import { channelsReady, getActiveChannelName, initChannels, onActiveChannelChange } from './channel-manager';
 import { kitStore } from './kit-live';
 import type { ChannelInfo } from './game-channels';
@@ -37,6 +38,7 @@ function fromTheStart(): void {
     lastReadSize = 0;
     isInitialReadComplete = false;
     changes.stop();
+    noteLogPartyBegin();
 }
 /** The log being read, as the server knows it (this client + this log). Empty until the log is long enough to tell. */
 let uploadId = '';
@@ -108,6 +110,8 @@ async function _readNewLogContentImpl(isInitialScan: boolean = false) {
                 win?.webContents.send('log-update', newContent); // Send raw content
                 if (lastReadSize === 0) noteLogBegin(logPath, channel); // new / replaced Game.log: start a new diff session
                 noteLogChunk(newContent); // telemetry hints + Game.log diff
+                if (lastReadSize === 0) noteLogPartyBegin();
+                noteLogPartyChunk(newContent); // who is in the party, for the overlay (stays on this PC)
 
                 // Determine silent mode:
                 // - Silent if it's the initial scan AND we haven't completed the first full read yet.
@@ -321,6 +325,8 @@ export async function rescanLogFile() {
              if (content) {
                  noteLogBegin(logPath, watchChannel || getActiveChannelName());
                  noteLogChunk(content);
+                 noteLogPartyBegin();
+                 noteLogPartyChunk(content);
                  // Parse with silentMode = false to process all events from the full file
                  await parseLogContent(content, false);
                  lastReadSize = bytes.length;

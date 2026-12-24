@@ -3,9 +3,10 @@
  * Stored in electron-store next to the telemetry settings (config-manager.ts).
  */
 export type PartyOverlaySettings = {
+  /** The org overlay (the key's name is from when it was the only switch). */
   partyOverlayEnabled: boolean;
-  /** Which list to show: an org (by tag) or the user's current party. */
-  partyOverlaySource: 'org' | 'party';
+  /** The party overlay: shows by itself while the player is in a party. */
+  partyOverlayPartyEnabled: boolean;
   /** Legacy single org tag (0.3.4/0.3.5). Only used when the server cannot list the user's orgs. */
   partyOverlayOrgTag: string;
   /**
@@ -27,7 +28,7 @@ export type PartyOverlaySettings = {
   partyOverlayOffsetY: number;
   /** Electron display id to draw on; 0 = primary display (also the fallback when that display is gone). */
   partyOverlayDisplayId: number;
-  /** Hotkey that switches the overlay between Party and Org (the choice is remembered). */
+  /** Hotkey that switches the org overlay on and off (remembered); the party overlay stays. */
   partyOverlaySwitchHotkey: string;
   /** Motion in both overlays: blink, shake and the jump; calm = colour changes and the jump only. */
   partyOverlayEffects: 'on' | 'calm' | 'off';
@@ -35,7 +36,7 @@ export type PartyOverlaySettings = {
 
 export const PARTY_OVERLAY_DEFAULTS: PartyOverlaySettings = {
   partyOverlayEnabled: true, // on by default since 0.3.7: shows by itself when Star Citizen is detected
-  partyOverlaySource: 'org',
+  partyOverlayPartyEnabled: true,
   partyOverlayOrgTag: '',
   partyOverlayOrgsUnticked: [],
   partyOverlayShowEmptyOrgs: false,
@@ -59,13 +60,12 @@ const clamp = (n: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, n
 export function sanitizePartyOverlaySetting<K extends keyof PartyOverlaySettings>(key: K, value: unknown): PartyOverlaySettings[K] | undefined {
   switch (key) {
     case 'partyOverlayEnabled':
+    case 'partyOverlayPartyEnabled':
     case 'partyOverlayCompact':
     case 'partyOverlayShowEmptyOrgs':
       return (typeof value === 'boolean' ? value : undefined) as PartyOverlaySettings[K] | undefined;
     case 'partyOverlayEffects':
       return (value === 'on' || value === 'calm' || value === 'off' ? value : undefined) as PartyOverlaySettings[K] | undefined;
-    case 'partyOverlaySource':
-      return (value === 'org' || value === 'party' ? value : undefined) as PartyOverlaySettings[K] | undefined;
     case 'partyOverlayOrgTag': {
       if (typeof value !== 'string') return undefined;
       const tag = value.trim().toUpperCase();
@@ -104,13 +104,6 @@ export function partyOverlayDefaultOnMigration(stored: { migrated: unknown; touc
 /** Store keys of the 0.3.7 default-on migration. */
 export const OVERLAY_MIGRATED_KEY = 'partyOverlayDefaultOnMigrated';
 export const OVERLAY_TOUCHED_KEY = 'partyOverlayEnabledTouched';
-export const SOURCE_PICKED_KEY = 'partyOverlaySourcePicked';
-
-/** The source the player picked, or null. The store holds the default 'org' for everyone, so that alone is no pick. */
-export function pickedSource(value: unknown, picked: unknown): 'org' | 'party' | null {
-  if (value === 'party') return 'party';
-  return picked === true && value === 'org' ? 'org' : null;
-}
 type Kv = { get(key: string): unknown; set(key: string, value: unknown): void };
 
 /** Run the default-on migration against a store (electron-store in the app, a Map in tests). True = switched on. */
@@ -122,10 +115,26 @@ export function runPartyOverlayMigration(kv: Kv): boolean {
   return !!writes.partyOverlayEnabled;
 }
 
+/** Store key of the old Org/Party choice (read once, by the split) and of the split itself. */
+export const OLD_SOURCE_KEY = 'partyOverlaySource';
+export const OVERLAY_SPLIT_KEY = 'partyOverlaySplitDone';
+
+/**
+ * 0.4.6: party and org overlay have a switch each. The party one starts on for everybody (its default). Who had
+ * chosen "Party" in the old Org/Party setting wanted no org list: that switch goes off. Once. True = it did.
+ */
+export function runPartyOverlaySplit(kv: Kv): boolean {
+  if (kv.get(OVERLAY_SPLIT_KEY) === true) return false;
+  kv.set(OVERLAY_SPLIT_KEY, true);
+  if (kv.get(OLD_SOURCE_KEY) !== 'party') return false;
+  kv.set('partyOverlayEnabled', false);
+  kv.set(OVERLAY_TOUCHED_KEY, true); // the 0.3.7 default-on migration must not undo it
+  return true;
+}
+
 /** A settings patch from the user: remember that they used the on/off switch. */
 export function markOverlaySwitchTouched(kv: Kv, patch: Partial<PartyOverlaySettings> | null | undefined): void {
   if (patch && typeof patch.partyOverlayEnabled === 'boolean') kv.set(OVERLAY_TOUCHED_KEY, true);
-  if (patch?.partyOverlaySource) kv.set(SOURCE_PICKED_KEY, true);
 }
 
 /** Window geometry on a display: right edge, `MARGIN` px in, top at offsetY %, height capped. */

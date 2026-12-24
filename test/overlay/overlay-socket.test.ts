@@ -57,7 +57,7 @@ test('feed over a real socket: subscribe, pushes, server restart → re-subscrib
   const pushes: PartyOverlayState[] = [];
   const feed = new PartyOverlayFeed({
     link,
-    getSettings: () => ({ ...PARTY_OVERLAY_DEFAULTS, partyOverlayEnabled: true, partyOverlayOrgTag: 'VOID' }),
+    getSettings: () => ({ ...PARTY_OVERLAY_DEFAULTS, partyOverlayEnabled: true, partyOverlayPartyEnabled: false, partyOverlayOrgTag: 'VOID' }),
     isSignedIn: () => true,
     push: (s) => pushes.push(s),
     minPushMs: 20,

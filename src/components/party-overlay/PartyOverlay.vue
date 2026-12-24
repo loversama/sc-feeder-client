@@ -4,7 +4,10 @@
  * MMO-style list: members with health bars and status; members seated in the same ship are grouped
  * under a mini ship dial (top view + shield ring). Order and expanded/collapsed come from the central
  * layout edited on the website; the only local override is "compact".
- * Org mode: the main org always; another ticked org only while another member of it is online (kept for a
+ * The party comes first, only while there is one (no "not in a party" card): members with telemetry as below, then
+ * those without by name, "N more" for those only the game marks, and "X joined" / "X left" for a few seconds. Whoever
+ * is listed there is not listed again in an org.
+ * Orgs: the main org always; another ticked org only while another member of it is online (kept for a
  * short grace after they leave), unless "Show orgs with nobody online" is on. The player is in every shown
  * org (marked as you); another member in several of them is listed once, in the first. Without a live roster a small status card says why.
  */
@@ -27,6 +30,22 @@ const rawSections = computed<OverlaySectionState[]>(() => {
   if (st.sections?.length) return st.sections;
   return st.source ? [{ source: st.source, roster: st.roster, layout: st.layout, selfId: st.selfId ?? null }] : [];
 });
+const view = computed(() => props.state.view ?? null);
+const onlineOf = (s: OverlaySectionState) => s.roster?.members.filter((m) => m.status !== 'offline').length ?? 0;
+const partySec = computed(() => {
+  const v = view.value;
+  if (!v) return null;
+  const server = props.state.partySection ?? null;
+  return {
+    key: `party:${server?.source.id ?? 'log'}`,
+    party: v,
+    source: { scope: 'party' as const, id: server?.source.id ?? 'log', label: '' },
+    selfId: server?.selfId ?? null,
+    rows: v.roster ? resolveOverlay(v.roster, server?.layout) : [],
+    online: v.size,
+    shownOnline: v.size - 1,
+  };
+});
 /** When each org last had another member online (survives pushes and resubscribes: keyed by org). */
 let seen: OrgSeenMap = {};
 /** Bumped when a grace period runs out, so the section goes without waiting for new data. */
@@ -34,16 +53,30 @@ const tick = ref(0);
 let graceTimer: ReturnType<typeof setTimeout> | null = null;
 const sections = computed(() => {
   void tick.value;
-  if (props.state.status !== 'live') return [];
+  const party = partySec.value ? [partySec.value] : [];
+  if (props.state.status !== 'live' || props.state.orgOn === false) return party;
   const now = Date.now();
-  const v = visibleSections(rawSections.value, { showEmpty: !!props.state.showEmptyOrgs, now, seen });
+  // Listed in the party already: not again below (the header keeps the org's real count).
+  const listed = new Set(view.value?.listed ?? []);
+  const orgs = rawSections.value.map((s) => (listed.size && s.roster ? { ...s, roster: { ...s.roster, members: s.roster.members.filter((m) => !listed.has(m.name.toLowerCase())) } } : s));
+  const v = visibleSections(orgs, { showEmpty: !!props.state.showEmptyOrgs, now, seen });
   seen = v.seen;
   if (graceTimer) clearTimeout(graceTimer);
   graceTimer = v.nextCheckAt === null ? null : setTimeout(() => tick.value++, Math.max(0, v.nextCheckAt - now) + 50);
-  return v.sections.map((s) => ({ ...s, key: `${s.source.scope}:${s.source.id}`, rows: s.roster ? resolveOverlay(s.roster, s.layout) : [] }));
+  const shown = v.sections.map((s) => {
+    const raw = rawSections.value.find((r) => r.source.id === s.source.id);
+    return { ...s, party: null, online: raw ? onlineOf(raw) : s.online, key: `${s.source.scope}:${s.source.id}`, rows: s.roster ? resolveOverlay(s.roster, s.layout) : [] };
+  });
+  // An org with nobody left to list below a party says nothing.
+  return [...party, ...shown.filter((s) => !party.length || props.state.showEmptyOrgs || s.rows.length)];
 });
 onUnmounted(() => graceTimer && clearTimeout(graceTimer));
-const card = computed(() => overlayCard({ status: props.state.status, message: props.state.message, sections: rawSections.value }, props.state.gameSinceMs ?? null));
+/** Status cards are about the orgs: none with the org overlay off, and no "waiting" hint over a party. */
+const card = computed(() => {
+  if (props.state.orgOn === false) return null;
+  if (view.value && props.state.status === 'live') return null;
+  return overlayCard({ status: props.state.status, message: props.state.message, sections: rawSections.value }, props.state.gameSinceMs ?? null);
+});
 /** Which orgs / party a status card is about (not shown once live: the section headers say it). */
 const cardLabel = computed(() => (props.state.status === 'live' || props.state.status === 'no-source' ? null : rawSections.value.map((s) => s.source.label).join(' · ') || null));
 
@@ -68,7 +101,7 @@ async function refit() {
 watch(() => [sections.value, props.state.maxHeight, props.state.compact, card.value], () => void refit(), { flush: 'post', immediate: true });
 
 const subjects = computed<Subject[] | null>(() => {
-  if (props.state.status !== 'live' || props.live?.hidden) return null;
+  if (props.live?.hidden) return null;
   return sections.value.flatMap((sec) =>
     sec.rows.flatMap((row): Subject[] => {
       if (row.kind === 'member') return [personSubject(`${sec.key}|${row.member.userId}`, row.member)];
@@ -88,21 +121,18 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
 
 <template>
   <div ref="root" class="po" :class="{ compact }">
-    <div v-if="card" class="card" :class="card.tone" data-test="overlay-card">
-      <div class="card-title">{{ card.title }}</div>
-      <div v-if="card.detail" class="card-detail">{{ card.detail }}</div>
-      <div v-if="cardLabel" class="card-src">{{ cardLabel }}</div>
-    </div>
-
     <section v-for="(sec, i) in sections" :key="sec.key" class="sec" :class="{ folded: collapsed(i) }" data-test="overlay-section">
     <header class="head">
       <span class="label">{{ sec.source.scope === 'party' ? 'Party' : 'Org' }}</span>
       <span class="title">{{ sec.source.label }}</span>
-      <span class="count">{{ sec.online }} online</span>
+      <span class="count">{{ sec.party ? `${sec.party.size} in party` : `${sec.online} online` }}</span>
     </header>
+    <div v-if="sec.party?.notices.length" class="notices">
+      <div v-for="n in sec.party.notices" :key="n.id" class="notice" :class="n.kind" data-test="party-notice-line"><b>{{ n.name }}</b> {{ n.kind }}</div>
+    </div>
     <div v-if="collapsed(i)" class="more" data-test="overlay-more">{{ sec.shownOnline ? `+${sec.shownOnline} more online` : 'Nobody else online' }}</div>
 
-    <div v-else class="list">
+    <div v-else-if="sec.rows.length" class="list">
       <template v-for="row in sec.rows" :key="row.key">
         <section v-if="row.kind === 'ship'" class="ship" :class="{ collapsed: !row.expanded }">
           <ShipHead :ship="row.ship" :crew="row.crew.length" :names="row.expanded ? '' : row.crew.map((m) => m.name).join(' · ')" :compact="compact" :fx="fx[`${sec.key}|${row.ship.key}`]" :calm="calm" :now="now" />
@@ -113,7 +143,17 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
         <MemberRow v-else :member="row.member" :compact="compact" :self="row.member.userId === sec.selfId" :fx="fx[`${sec.key}|${row.member.userId}`]" :calm="calm" />
       </template>
     </div>
+    <div v-if="sec.party && (sec.party.quiet.length || sec.party.more)" class="quiet" data-test="party-quiet">
+      <div v-for="m in sec.party.quiet" :key="m.key" class="quiet-name">{{ m.name }}</div>
+      <div v-if="sec.party.more" class="quiet-more">{{ sec.party.more }} more</div>
+    </div>
     </section>
+
+    <div v-if="card" class="card" :class="card.tone" data-test="overlay-card">
+      <div class="card-title">{{ card.title }}</div>
+      <div v-if="card.detail" class="card-detail">{{ card.detail }}</div>
+      <div v-if="cardLabel" class="card-src">{{ cardLabel }}</div>
+    </div>
   </div>
 </template>
 
@@ -183,6 +223,49 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
   letter-spacing: 0.16em;
   text-transform: uppercase;
   color: #a1a1ae;
+}
+.notices,
+.quiet {
+  margin-top: 4px;
+  padding: 3px 10px 4px;
+  background: rgba(11, 11, 14, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.notices {
+  border-left: 2px solid rgb(132, 132, 252);
+  animation: sec-in 0.4s ease-out;
+}
+.notice,
+.quiet-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notice {
+  color: #a1a1ae;
+}
+.notice b {
+  color: #ececf1;
+}
+.quiet {
+  color: #8b8b99;
+}
+.quiet-name {
+  font-weight: 600;
+}
+.quiet-more {
+  font-size: 11px;
+}
+.compact .notices,
+.compact .quiet {
+  margin-top: 2px;
+  padding: 1px 8px 2px;
+  font-size: 11px;
+}
+.sec + .card {
+  margin-top: 8px;
 }
 .card {
   padding: 8px 10px;

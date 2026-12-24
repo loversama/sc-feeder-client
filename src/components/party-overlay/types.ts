@@ -1,13 +1,20 @@
 import type { OverlayLayout, OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import type { OverlaySectionState } from '../../../shared/overlay/overlay-sections';
+import type { PartyView } from '../../../shared/overlay/party-view';
 
 /** State pushed by the main process (electron/modules/overlay/party-overlay-feed.ts). */
 export type PartyOverlayState = {
   /** live | connecting | signed-out | no-access | no-party | no-source | error */
   status: string;
   message?: string;
-  /** One per subscribed room in display order (several in multi-org mode). */
+  /** One per subscribed org in display order. */
   sections?: OverlaySectionState[];
+  /** The party's room on the server, for its layout. */
+  partySection?: OverlaySectionState | null;
+  /** The party section; null / absent = not in a party (or the party overlay is off). */
+  view?: PartyView | null;
+  /** false = the org overlay is off: no org sections and no status cards. Absent = on. */
+  orgOn?: boolean;
   /** ms since Star Citizen was detected (null = not running / unknown): drives the "waiting" card. */
   gameSinceMs?: number | null;
   /** Height the panel may use (screen minus the top offset), CSS px before scaling: drives auto-fit. */
