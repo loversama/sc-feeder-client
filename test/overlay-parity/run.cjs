@@ -8,12 +8,16 @@ const path = require('node:path');
 app.disableHardwareAcceleration();
 app.on('window-all-closed', () => {});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SCENES = ['move', 'hits', 'foot', 'nav'];
+const SCENES = ['move', 'hits', 'foot', 'nav', 'move&compact=1'];
 
 /** The rows of each column as drawn, and what moves on them. */
 const LOOK = `(() => [...document.querySelectorAll('.col')].map((col) => {
   const lists = [...col.querySelectorAll('.list')];
+  // the header's words differ, its height, baselines and where the rows start do not
+  const top = col.getBoundingClientRect().y;
+  const box = (e) => { const r = e.getBoundingClientRect(); return Math.round((r.y - top) * 100) / 100 + '+' + Math.round(r.height * 100) / 100; };
   return {
+    head: [...col.querySelectorAll('.head, .head .label, .head .count'), ...lists].slice(0, 4).map(box).join(' '),
     html: lists.map((l) => l.innerHTML.replace(/<!--[^>]*-->/g, '').replace(/(sc-dial-[a-z-]+?)-v-?\\d+/g, '$1')).join(''),
     moving: lists.flatMap((l) => l.getAnimations({ subtree: true }).map((a) => (a.animationName || 'fx') + ':' + a.effect.target.className + ':' + a.effect.getTiming().duration)).sort(),
   };
@@ -25,7 +29,7 @@ const steady = (html) => html.replace(GLIDE, '$1');
 const glides = (html) => [...html.matchAll(GLIDE)].map((m) => Number(m[2]) * (m[1] === 'scaleX(' ? 100 : 1));
 function same(a, b) {
   const [x, y] = [glides(a.html), glides(b.html)];
-  return steady(a.html) === steady(b.html) && x.every((v, i) => Math.abs(v - y[i]) <= Math.max(0.5, v / 100)) && a.moving.join() === b.moving.join();
+  return steady(a.html) === steady(b.html) && x.every((v, i) => Math.abs(v - y[i]) <= Math.max(0.5, v / 100)) && a.head === b.head && a.moving.join() === b.moving.join();
 }
 
 app.whenReady().then(async () => {
@@ -56,7 +60,7 @@ app.whenReady().then(async () => {
       const [a, b] = [differs.party.html, differs.org.html].map(steady);
       let n = 0;
       while (n < a.length && a[n] === b[n]) n++;
-      console.log(`  at "${differs.at}"\n  party moving: ${differs.party.moving}\n  org moving:   ${differs.org.moving}\n  party: …${a.slice(n - 250, n + 250)}\n  org:   …${b.slice(n - 250, n + 250)}`);
+      console.log(`  at "${differs.at}"\n  party header: ${differs.party.head}\\n  org header:   ${differs.org.head}\\n  party moving: ${differs.party.moving}\n  org moving:   ${differs.org.moving}\n  party: …${a.slice(n - 250, n + 250)}\n  org:   …${b.slice(n - 250, n + 250)}`);
     }
   }));
   app.exit(failed ? 1 : 0);

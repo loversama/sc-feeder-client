@@ -200,6 +200,10 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
 .label {
   color: rgb(132, 132, 252);
 }
+.title::before {
+  /* the party has no title: the line keeps the height and baseline an org's header has */
+  content: '\200b';
+}
 .title {
   flex: 1;
   min-width: 0;
