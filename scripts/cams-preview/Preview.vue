@@ -100,6 +100,7 @@ const titanTile = tiles.find((t) => t.ship?.className === 'AEGS_Avenger_Titan');
 const corsair = tiles.find((t) => t.ship?.className === 'DRAK_Corsair');
 const trip: Trip = { stage: 'travelling', to: 'Hurston', eta: 80, progress: 0.64, speed: 0.7 * 299_792_458 };
 const wave = (n: number, f: (i: number) => number) => Array.from({ length: n }, (_, i) => f(i));
+const speeds = new Map(tiles.filter((t) => t.ship).map((t) => [t.id, wave(120, (i) => [now / 1000 - 120 + i, 200 + 60 * Math.sin(i / 13) + 25 * Math.sin(i / 4)] as [number, number])]));
 const trend = { speed: wave(120, (i) => 560 + 50 * Math.sin(i / 14)), shields: wave(120, (i) => (i < 45 ? 100 : i < 62 ? 100 - (i - 45) * 3.6 : i < 72 ? 39 : i < 84 ? 39 + (i - 72) * 3.4 : 80 - (i - 84) * 0.75)), altitude: wave(60, (i) => 84 + (60 - i) ** 1.6) };
 const trips = new Map<string, Trip>([...(titanTile ? [[titanTile.id, trip] as const] : []), ...(corsair && state === 'jump' ? [[corsair.id, trip] as const] : [])]);
 const rules = doings();
@@ -120,7 +121,7 @@ const TABS = [['Auto', IC.auto], ['Pilot', IC.ship], ['Crew', IC.user], ['On foo
 <template>
   <div class="tl host" :class="{ app }">
     <aside v-if="app" class="rail"><button v-for="[l, d] in TABS" :key="l" type="button" :class="{ on: l === 'Cams' }"><svg viewBox="0 0 24 24"><path :d="d" /></svg>{{ l }}</button></aside>
-    <CamsWall :tiles="tiles" :cams="cams" :trips="trips" :doing="doing" :notes="notes" :detail="detail" :picked="q.open" :tabs="[{ key: 'party', label: 'Party' }, { key: 'org:NWATCH', label: 'NWATCH' }, { key: 'org:TEST', label: 'TEST' }]" :tab="q.kind === 'party' ? 'party' : 'org:NWATCH'" live offered />
+    <CamsWall :tiles="tiles" :cams="cams" :trips="trips" :speeds="speeds" :doing="doing" :notes="notes" :detail="detail" :picked="q.open" :tabs="[{ key: 'party', label: 'Party' }, { key: 'org:NWATCH', label: 'NWATCH' }, { key: 'org:TEST', label: 'TEST' }]" :tab="q.kind === 'party' ? 'party' : 'org:NWATCH'" live offered />
   </div>
 </template>
 

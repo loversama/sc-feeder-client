@@ -1,0 +1,100 @@
+/**
+ * PersonPanel and ShipPanel at the sizes they have to hold, in a real (hidden) Electron window: nothing is cut,
+ * covered or scrolls, the figure is whole and large enough, guns show in a flat box. Draws with scripts/people-preview.
+ *
+ *   npm run test:panels
+ */
+const { app, BrowserWindow } = require('electron');
+const path = require('node:path');
+
+const BOXES = ['228x540', '291x593', '391x593', '391x637', '460x505', '471x566', '600x750', '587x312', '900x390'];
+const PAGE = path.join(__dirname, '.out-people', 'index.html');
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+const MEASURE = `(() => {
+  const bad = [];
+  const r = (e) => e.getBoundingClientRect();
+  const shown = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden' && r(e).width > 0 && r(e).height > 0;
+  for (const fig of document.querySelectorAll('figure')) {
+    const name = fig.dataset.box + ' ' + fig.dataset.case, panel = fig.querySelector('.cell > *'), cell = r(fig.querySelector('.cell'));
+    const say = (what) => bad.push(name + ': ' + what);
+    const label = (e) => (e.getAttribute('class') || e.tagName) + ' "' + (e.textContent || '').trim().slice(0, 24) + '"';
+    const all = [...panel.querySelectorAll('*')].filter(shown);
+    // what is read or looked at: text of its own, and whole drawings
+    const parts = all.filter((e) => !e.closest('.layer') && (!e.closest('svg:not(:scope)') || e.tagName === 'svg')).filter((e) => ['svg', 'CANVAS', 'IMG'].includes(e.tagName) || [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim()));
+    const whole = [];
+    for (const e of parts) {
+      const a = r(e);
+      let area = cell, hidden = false, cut = false;
+      for (let box = e.parentElement; box && box !== panel.parentElement; box = box.parentElement) {
+        if (box.tagName === 'svg' || e.closest('.bg, .layer') || getComputedStyle(box).overflow === 'visible') continue;
+        const b = r(box);
+        // a line of text is as high as its font, a little more than the box of its line
+        const by = getComputedStyle(e).display === 'inline' || e.tagName === 'svg' ? 4 : 1;
+        if (a.right <= b.left + 1 || a.left >= b.right - 1 || a.bottom <= b.top + 1 || a.top >= b.bottom - 1) hidden = true;
+        else if (a.top < b.top - by || a.bottom > b.bottom + by || a.left < b.left - 1 || a.right > b.right + 1) cut = true;
+      }
+      // left out as a whole is allowed, a part of it is not
+      if (hidden) continue;
+      if (cut || a.top < cell.top - 1 || a.bottom > cell.bottom + 1 || a.left < cell.left - 1 || a.right > cell.right + 1) say('cut ' + label(e));
+      else whole.push(e);
+    }
+    for (const e of all) {
+      const s = getComputedStyle(e);
+      if (e.closest('svg') || s.overflow === 'visible') continue;
+      if ((s.overflowY === 'auto' || s.overflowY === 'scroll' || s.overflowX === 'auto' || s.overflowX === 'scroll') && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1)) say('scrolls ' + label(e));
+      // names, contracts and event texts may end in dots; nothing else
+      if (e.scrollWidth > e.clientWidth + 1 && e.textContent.trim() && !e.closest('.job, .events, .last, .ttl, .lsm b, .arms, .head b') && [...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) say('text cut ' + label(e));
+    }
+    const free = whole.filter((e) => !e.closest('.pic, .corner, .trace, .compass .type, .bg') && !(e.tagName === 'svg' && e.closest('.sc, .scope')));
+    for (let i = 0; i < free.length; i++) for (let j = i + 1; j < free.length; j++) {
+      const [x, y] = [free[i], free[j]];
+      if (x.contains(y) || y.contains(x)) continue;
+      const a = r(x), b = r(y);
+      if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 2 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 3) say('covered ' + label(x) + ' by ' + label(y));
+    }
+    const has = (sel) => [...panel.querySelectorAll(sel)].some((e) => shown(e) && r(e).bottom <= cell.bottom + 1 && r(e).top >= cell.top - 1);
+    if (!has('header .ttl')) say('no name');
+    if (/^crew/.test(fig.dataset.case)) { if (!has('.mate')) say('no crew row'); }
+    else if (!['nothing', 'lost'].includes(fig.dataset.case) && !has('.pulse, .vm')) say('no vitals');
+    if (/^foot/.test(fig.dataset.case)) {
+      const figure = panel.querySelector('.art.fig');
+      if (figure && shown(figure) && r(figure).height < 109) say('figure ' + Math.round(r(figure).height) + ' high');
+      if (fig.dataset.box === '587x312' && !has('.arms')) say('no guns');
+    }
+  }
+  return bad;
+})()`;
+
+/** SHOTS=<folder>: a picture of every size, to look at. */
+async function shots(strip) {
+  for (const box of BOXES) {
+    const [w, h] = box.split('x').map(Number), cols = Math.max(1, Math.floor(2000 / (w + 10))), rows = Math.ceil(10 / cols);
+    // MODELS=<site>: with real figures and guns, for a person to look at
+    const win = await open({ boxes: box, ...(strip ? { strip: '1' } : {}), ...(process.env.MODELS ? { models: process.env.MODELS } : {}) }, cols * (w + 10) + 10, rows * (h + 25) + 10);
+    require('fs').writeFileSync(path.join(process.env.SHOTS, `box-${box}${strip ? '-cams' : ''}.png`), (await win.webContents.capturePage()).toPNG());
+    win.destroy();
+  }
+}
+
+async function open(query, width, height) {
+  const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false, offscreen: true } });
+  await win.loadFile(PAGE, { query });
+  for (let i = 0; i < 100 && !(await win.webContents.executeJavaScript('document.body.dataset.ready === "1"')); i++) await sleep(100);
+  await sleep(1200);
+  return win;
+}
+
+app.whenReady().then(async () => {
+  let failures = 0;
+  for (const strip of [0, 1]) {
+    const win = await open(strip ? { strip: '1' } : {}, 1400, 900);
+    const bad = await win.webContents.executeJavaScript(MEASURE);
+    failures += bad.length;
+    console.log(`${bad.length ? 'not ok' : 'ok'} - people panels at their sizes, ${strip ? 'Body cams' : 'Party and Org'}${bad.length ? `\n  ${bad.join('\n  ')}` : ''}`);
+    win.destroy();
+    if (process.env.SHOTS) await shots(strip);
+  }
+  app.exit(failures ? 1 : 0);
+});
+app.on('window-all-closed', () => {});

@@ -35,7 +35,7 @@ const source = computed<Source | Source[] | null>(() => {
   return tab.value ? { kind: 'org', tag: tab.value.slice(4) } : null;
 });
 const host = useAppWallHost(props.api);
-const { status, tiles, cams, place: places, trips, doing, notes, detail, offered, live, show } = useCamsWall(source, provideWallClock(), host);
+const { status, tiles, cams, place: places, trips, speeds, doing, notes, detail, offered, live, show } = useCamsWall(source, provideWallClock(), host);
 provide(PLACES, places);
 
 /** Your own gear as this PC knows it (nobody else is opened while the wall is on screen). */
@@ -112,7 +112,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <CamsWall :tiles="shown" :cams="cams" :trips="trips" :doing="doing" :notes="notes" :detail="detail" :offered="offered" :live="live" :tabs="tabs" :tab="tab" :effect="effect" :self="selfText" :self-live="own?.live ?? false" @tab="choose" @live="live = $event" @show="show" @effect="keepEffect">
+  <CamsWall :tiles="shown" :cams="cams" :trips="trips" :speeds="speeds" :doing="doing" :notes="notes" :detail="detail" :offered="offered" :live="live" :tabs="tabs" :tab="tab" :effect="effect" :self="selfText" :self-live="own?.live ?? false" @tab="choose" @live="live = $event" @show="show" @effect="keepEffect">
     <p class="tl-empty">{{ empty }}</p>
   </CamsWall>
 </template>
