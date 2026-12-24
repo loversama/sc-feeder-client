@@ -56,6 +56,8 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   const place = shallowReactive(new Map<string, Place>());
   /** Running jumps, by tile. */
   const trips = shallowReactive(new Map<string, Trip>());
+  /** Speed over the last two minutes, by tile. */
+  const speeds = shallowReactive(new Map<string, [number, number | null][]>());
   /** What every ship is doing, by tile. */
   const doing = shallowReactive(new Map<string, Doing>());
   /** Place and last event, by person. */
@@ -157,6 +159,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
       cams.clear();
       place.clear();
       trips.clear();
+      speeds.clear();
       doing.clear();
       notes.clear();
       offered.value = false;
@@ -177,6 +180,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     const here = new Set(next.map((t) => t.id));
     history.keep(here);
     rules.keep(here);
+    set(speeds, new Map(next.flatMap((t) => (t.ship ? [[t.id, history.speeds(t.id)] as const] : []))), (a, b) => a.length === b.length && a[a.length - 1]?.[0] === b[b.length - 1]?.[0]);
     if (next.length) void askPlaces(now);
     const placed = places?.(now) ?? null;
     const running = new Map<string, Trip>();
@@ -242,6 +246,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     cams.clear();
     place.clear();
     trips.clear();
+    speeds.clear();
     doing.clear();
     notes.clear();
     offered.value = false;
@@ -276,5 +281,5 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     detail.value = { events: picked && feed ? feed.events(picked) : [], trend: null, spot: null, contract: null };
     read();
   };
-  return { status, tiles, cams, place, trips, doing, notes, detail, offered, live, show, orgOf, liveOnly };
+  return { status, tiles, cams, place, trips, speeds, doing, notes, detail, offered, live, show, orgOf, liveOnly };
 }

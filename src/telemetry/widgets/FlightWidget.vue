@@ -6,6 +6,7 @@
  */
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
+import SectionHead from '../parts/SectionHead.vue';
 import TlSpark from '../parts/TlSpark.vue';
 import TlBar from '../parts/TlBar.vue';
 import PlaceName from '../parts/PlaceName.vue';
@@ -16,6 +17,8 @@ import { clockTime } from '../../../shared/telemetry/live-model';
 import type { Trip } from '../../../shared/telemetry/trip';
 import { useTelemetry } from '../useTelemetry';
 
+/** `brief`: a part of somebody's panel: shorter words, and a section head where the Pilot page has a panel. */
+const { brief } = defineProps<{ brief?: boolean }>();
 const { ship, trend, local, trip, now, own } = useTelemetry();
 const s = computed(() => (ship.value?.flight ? ship.value : null));
 const quantum = computed(() => local.value?.quantum ?? null);
@@ -109,7 +112,7 @@ const jump = computed(() => {
   return {
     big: [
       ...(t.eta === null ? [] : [{ key: 'eta', name: 'Arriving in', value: etaText(t.eta), unit: '' }]),
-      ...(t.distance === null ? [] : [{ key: 'far', name: 'Distance left', value: far, unit: short(unit) }]),
+      ...(t.distance === null ? [] : [{ key: 'far', name: brief ? 'Distance' : 'Distance left', value: far, unit: short(unit) }]),
     ],
     cells: [
       ...(t.speed ? [{ key: 'speed', name: 'Speed', value: lightText(t.speed).replace(' c', ''), unit: 'c' }] : []),
@@ -124,7 +127,7 @@ const jump = computed(() => {
 </script>
 
 <template>
-  <TlPanel title="Flight" :tag="title" :tone="interrupted ? 'warn' : 'acc'">
+  <component :is="brief ? SectionHead : TlPanel" title="Flight" :tag="title" :tone="interrupted ? 'warn' : 'acc'">
     <Transition name="swap" mode="out-in">
     <div v-if="jump" key="jump" class="fw jump">
       <div v-if="jump.big.length" class="heroes" :class="{ two: jump.big.length > 1 }">
@@ -169,7 +172,7 @@ const jump = computed(() => {
         </div>
         <div class="hero ground" data-cell="ground" :aria-hidden="!split">
           <template v-if="split">
-            <span class="tl-k"><ReadingIcon kind="alt" />Above ground</span>
+            <span class="tl-k"><ReadingIcon kind="alt" />{{ brief ? 'Height' : 'Above ground' }}</span>
             <b class="tl-v">{{ height[0] }}<small>{{ height[1] }}</small></b>
           </template>
         </div>
@@ -189,7 +192,7 @@ const jump = computed(() => {
     </div>
     <div v-else key="none" class="none"><p class="tl-empty">{{ ship ? 'No flight readings in this seat' : 'No ship' }}</p></div>
     </Transition>
-  </TlPanel>
+  </component>
 </template>
 
 <style scoped>

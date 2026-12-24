@@ -4,14 +4,13 @@
  * the crew beside it to switch, their vitals, and the ship's own Flight panel. Back returns to the same page. Live where
  * their cam allows it.
  */
-import { computed, onBeforeUnmount, shallowReactive, watch } from 'vue';
+import { computed, onBeforeUnmount, watch } from 'vue';
 import CamsOpen from '../cams/CamsOpen.vue';
 import FlightWidget from '../widgets/FlightWidget.vue';
 import { provideWallClock } from '../cams/rules/clock';
-import type { Cam } from '../cams/rules/cams';
-import { fromRow } from '../cams/rules/room';
-import type { Mate, Tile } from '../cams/rules/tiles';
-import { useCrewMates, type Mate as CrewRow } from '../crew-mates';
+import type { Tile } from '../cams/rules/tiles';
+import { useCrewMates } from '../crew-mates';
+import { useCrewCams, wallMate } from './crew-wall';
 import { useTelemetry } from '../useTelemetry';
 import type { BoardEvent } from '../../../shared/telemetry/live-model';
 
@@ -30,12 +29,7 @@ onBeforeUnmount(() => watchCamLive(null));
 watch(m, (now, before) => before && !now && (opened.value = null));
 
 // the wall's parts know people by their row's id
-const wall = (x: CrewRow): Mate => {
-  // the seat as the Crew panel says it
-  const row = { ...x.row, id: x.id, name: x.name, seat: x.seat, role: x.seat };
-  return { row, person: fromRow(row, false) };
-};
-const all = computed(() => mates.value.map(wall));
+const all = computed(() => mates.value.map(wallMate));
 const who = computed(() => all.value.find((x) => x.row.id === m.value?.id) ?? null);
 const tile = computed<Tile | null>(() => (who.value ? { id: 'crew', state: who.value.person.state, mates: all.value, ship: ship.value } : null));
 const happened = computed<BoardEvent[]>(() => {
@@ -44,30 +38,7 @@ const happened = computed<BoardEvent[]>(() => {
   return m.value.events.map((e, i) => ({ id: `${i}-${e.at}`, type: 'log_crew', data: { tag: e.tag ?? '' }, at: e.at, severity: 'info', summary: e.text }) as unknown as BoardEvent);
 });
 
-/** The cam pictures as the wall takes them. */
-const cams = shallowReactive(new Map<string, Cam>());
-const seen = new Map<string, string>();
-let seq = 0;
-function blobOf(url: string): Blob {
-  const comma = url.indexOf(',');
-  const bytes = Uint8Array.from(atob(url.slice(comma + 1)), (c) => c.charCodeAt(0));
-  return new Blob([bytes], { type: url.slice(5, url.indexOf(';')) });
-}
-watch(() => mates.value.map((x) => [x.id, x.id === m.value?.id ? (live.value ?? x.image) : x.image, x.at] as const), (list) => {
-  for (const [id, url, at] of list) {
-    if (!url) {
-      cams.delete(id);
-      seen.delete(id);
-    } else if (seen.get(id) !== url) {
-      seen.set(id, url);
-      try {
-        cams.set(id, { kind: id === m.value?.id && live.value ? 'live' : 'still', at: id === m.value?.id && live.value ? Date.now() : (at ?? Date.now()), blob: blobOf(url), seq: ++seq });
-      } catch {
-        /* not a picture we can read */
-      }
-    }
-  }
-}, { immediate: true });
+const cams = useCrewCams(() => mates.value, () => (m.value && live.value ? { id: m.value.id, image: live.value } : null));
 </script>
 
 <template>

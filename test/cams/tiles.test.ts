@@ -6,6 +6,8 @@ import { placesOf } from '../../src/telemetry/cams/rules/places';
 import { rowFromRoster, type Roster } from '../../src/telemetry/cams/rules/room';
 import { sameTiles, strangerMate, tilesOf, type Mate } from '../../src/telemetry/cams/rules/tiles';
 import { altitudeOf, trends, TREND_S } from '../../src/telemetry/cams/rules/trend';
+import { readFileSync } from 'node:fs';
+import { flightSource } from '../../src/telemetry/people/flight-of';
 
 const T0 = Date.parse('2026-12-22T20:00:00Z');
 const iso = (ms: number) => new Date(ms).toISOString();
@@ -101,8 +103,40 @@ test('places: the jump speed comes from how fast the distance left shrinks', () 
   assert.equal(speed(T0, 1e9), null); // one reading says nothing
   assert.equal(speed(T0 + 1000, 8e8), 2e8);
   assert.equal(speed(T0 + 1000, 8e8), 2e8); // the same reading again is no standstill
+  assert.equal(speed(T0 + 2000, 8e8), 2e8); // nor is a resent distance with a newer time
+  assert.equal(speed(T0 + 3000, 4e8), 2e8); // over the last readings: 6e8 m in 3 s
+  assert.equal(speed(T0 + 4000, 0), 250e6); // speeding up
+  assert.equal(speed(T0 + 5000, 0), 250e6);
+  assert.equal(speed(T0 + 20_000, 1e8), null); // after a silence: nothing until there are two again
+  assert.equal(speed(T0 + 21_000, 0.9e8), 1e7); // slowing down
 });
 
 test('pace: without a graphics card everything moves 4 times a second', () => {
   assert.deepEqual([[true, true], [true, false], [false, true], [false, false]].map(([c, l]) => Math.round(1000 / stepMs(c, l))), [12, 6, 4, 4]);
+});
+
+test('the speed history keeps its seconds, and the jump keeps the metres left', () => {
+  const h = trends();
+  const ship = (speed: number) => ({ readouts: [], speed, shields: 1 }) as any;
+  h.add('a', ship(10), T0);
+  h.add('a', ship(20), T0 + 1000);
+  const t = Math.floor(T0 / 1000);
+  assert.deepEqual(h.speeds('a'), [[t, 10], [t + 1, 20]]);
+  assert.deepEqual(h.speeds('nobody'), []);
+  const jump = { id: 't', phase: 'travelling' as const, to: { id: 'x', name: 'Hurston' }, startedAt: iso(T0), updatedAt: iso(T0), remainingM: 5e9 };
+  assert.equal(placesOf([{ id: 'a', name: 'Ada', via: [], position: { source: 'telemetry', seenAt: iso(T0), trip: jump } }], T0)('Ada').trip?.distance, 5e9);
+});
+
+test("somebody else's Flight gets their ship and jump, and nothing of the viewer's own", () => {
+  const ship = { speed: 0, readouts: [] } as any;
+  const source = flightSource(ship, { stage: 'travelling', to: 'Hurston', eta: 80, progress: 0.5, distance: 5e9, speed: 2e8 }, [[1, 100]]);
+  assert.deepEqual(Object.keys(source).sort(), ['local', 'own', 'ship', 'trend', 'trip']);
+  assert.equal(source.local, null);
+  assert.equal(source.own, false);
+  assert.equal(source.ship, ship);
+  assert.deepEqual([source.trip?.target?.name, source.trip?.distance, source.trip?.speed, source.trip?.origin], ['Hurston', 5e9, 2e8, null]);
+  assert.deepEqual(source.trend, [[1, 100, null, null, null, null, null]]);
+  assert.equal(flightSource(ship, null, undefined).trip, null);
+  const component = readFileSync('src/telemetry/people/FlightOf.vue', 'utf8');
+  assert.ok(!/useTelemetry\(|\.\.\.page/.test(component), "it never reads the page's own data");
 });
