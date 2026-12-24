@@ -4,13 +4,18 @@
  * view of the ship (nose up) as the same line drawing as the big scope, inside a perfect circle, the shield faces as separate ring segments with
  * visible gaps (a face at 0 is left out), and N/E/S/W letters outside the ring (no heading in the
  * roster, so the bezel rests with N up). Deliberately cheap: the drawing is its own layer, so it is filtered once
- * per ship and hull state and a shield change does not repaint it; no animation.
+ * per ship and hull state and a shield change does not repaint it. What moves lies over it (ShipDialFx.vue).
  */
 import { computed, ref, useId, watch } from 'vue';
+import type { Fx } from '../../../shared/overlay/overlay-effects';
+import ShipDialFx from './ShipDialFx.vue';
+import { shake, useReplay } from './useOverlayFx';
 import ShipHoloFilter from '../ship-holo/ShipHoloFilter.vue';
 import { noPicture, shieldArcs, topViewUrl } from '../../../shared/overlay/overlay-format';
 
-const props = defineProps<{ className: string; faces: number[]; shields: number | null; hull: number | null; size: number }>();
+const props = defineProps<{ className: string; faces: number[]; shields: number | null; hull: number | null; size: number; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean }>();
+const dial = ref<Element | null>(null);
+useReplay(() => props.fx?.hull?.n, dial, (el) => props.calm || shake(el, props.fx!.hull!.strength === 2 ? 3 : 2));
 
 const url = computed(() => topViewUrl(props.className));
 const failed = ref(false);
@@ -27,7 +32,7 @@ const LETTERS = [
 </script>
 
 <template>
-  <div class="dial" :class="{ critical: hullBad }" :style="{ width: `${size}px`, height: `${size}px` }">
+  <div ref="dial" class="dial" :class="{ critical: hullBad }" :style="{ width: `${size}px`, height: `${size}px` }">
     <svg viewBox="0 0 100 100" class="dial-svg" aria-hidden="true">
       <circle cx="50" cy="50" r="40" class="track" />
       <circle cx="50" cy="50" r="34" class="face" :class="{ bad: hullBad }" />
@@ -46,6 +51,7 @@ const LETTERS = [
         <path d="M20 4 L27 30 L20 26 L13 30 Z" />
       </svg>
     </div>
+    <ShipDialFx v-if="fx" :fx="fx" :calm="!!calm" :faces="faces" :shields="shields" :hull="hull" />
   </div>
 </template>
 

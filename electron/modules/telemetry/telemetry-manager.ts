@@ -5,6 +5,7 @@
  *   127.0.0.1:2942 ──gRPC──▶ TelemetryService ──▶ server-connection.sendTelemetry ('submit_telemetry')
  *                                         └────▶ debug-bus ──▶ overlay window (bottom-right, click-through)
  */
+import type { OwnNow } from '../../../shared/overlay/overlay-own';
 import { getWalletHistory, initWalletHistory } from '../wallet-history';
 import { isPaymentInLog } from '../spending';
 import type { ShipService } from './ship-service';
@@ -419,6 +420,27 @@ export type OverlayState = {
     newPatterns: string[];
   };
 };
+
+/** Your own ship, drive or health, for your own overlay windows. null = the game says nothing right now. */
+export function getOverlayOwn(now = Date.now()): OwnNow | null {
+  const s = service;
+  if (!s) return null;
+  const { ship, foot } = s.state.self(now);
+  if (!ship && !foot) return null;
+  const { mode, shieldPower, health, o2 } = s.state.flight(now);
+  const { trip, quantum } = s.local.snapshot(now);
+  return {
+    mode: ship ? mode : '',
+    shieldPower: ship ? shieldPower : null,
+    trip: ship ? trip : null,
+    spool: quantum?.spool ?? 0,
+    calibration: quantum?.calibration ?? 0,
+    ship: ship ? { className: ship.className, hull: ship.hull, shields: ship.shields, faces: ship.faces } : null,
+    status: foot?.dead ? 'dead' : foot?.downed ? 'downed' : ship ? 'ship' : 'foot',
+    health,
+    o2,
+  };
+}
 
 export function getOverlayState(opts: { maxRowsPerSection?: number } = {}): OverlayState {
   const settings = getTelemetrySettings();

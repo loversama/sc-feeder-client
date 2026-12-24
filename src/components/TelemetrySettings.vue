@@ -31,6 +31,7 @@ type PartySettings = {
   partyOverlayOffsetY: number;
   partyOverlayDisplayId: number;
   partyOverlaySwitchHotkey: string;
+  partyOverlayEffects: 'on' | 'calm' | 'off';
 };
 type DisplayRow = { id: number; label: string; width: number; height: number; primary: boolean };
 type PartyStatus = {
@@ -366,6 +367,13 @@ onUnmounted(() => clearInterval(timer));
       <h4 class="s-sublabel">Look</h4>
       <SettingRow label="Compact" help="Only for you.">
         <el-switch :model-value="party.partyOverlayCompact" aria-label="Compact" @change="(v: boolean) => saveParty({ partyOverlayCompact: v })" />
+      </SettingRow>
+      <SettingRow label="Effects" help="Both overlays: blinking and shaking on hits, NAV and jumps. Calm: colour changes and the jump only.">
+        <el-radio-group :model-value="party.partyOverlayEffects" size="small" data-test="overlay-effects" @change="(v: any) => saveParty({ partyOverlayEffects: v })">
+          <el-radio-button value="on">On</el-radio-button>
+          <el-radio-button value="calm">Calm</el-radio-button>
+          <el-radio-button value="off">Off</el-radio-button>
+        </el-radio-group>
       </SettingRow>
       <SettingRow label="Size">
         <el-slider v-model="drafts.scale" :min="0.75" :max="1.5" :step="0.05" aria-label="Size" @change="(v: any) => saveParty({ partyOverlayScale: Number(v) })" />

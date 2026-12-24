@@ -87,5 +87,7 @@ p { margin: 0; } small { display: block; font-size: 10px; font-weight: 700; lett
 @container (max-height: 190px) { .hero.top { display: none; } .guns > div { min-height: 26px; } }
 /* a low panel: a smaller number beside its word, never over the switch or the cells */
 @container (max-height: 170px) { .lead.is-cruise { gap: 4px; } .is-cruise .modes span { padding-block: 2px; } .is-cruise .hero { overflow: hidden; min-height: 26px; } .is-cruise .hero p { display: flex; align-items: baseline; gap: 8px; } .is-cruise .hero p b { font-size: clamp(22px, 20cqh, 34px); } .is-cruise .cells span { padding-block: 2px; } .is-cruise .cells b { font-size: 16px; } }
+/* a low jump panel: the countdown stays clear of the destination */
+@container (max-height: 240px) { .is-jump .eta b { font-size: clamp(36px, min(26cqh, 30cqw), 64px); } }
 @container (max-width: 270px) { .sys em { display: none; } .sys div { font-size: 12px; } .guns > div { gap: 8px; padding: 2px 8px; } }
 </style>

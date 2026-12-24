@@ -14,6 +14,6 @@ watch(body, async (b) => (src.value = await shapeOf(gearSource, b)), { immediate
 </template>
 
 <style scoped>
-.shape { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; animation: in 0.25s ease-out; }
+.shape { display: block; width: 100%; height: 100%; min-height: 0; object-fit: contain; object-position: var(--fig-at, 50% 50%); animation: in 0.25s ease-out; }
 @keyframes in { from { opacity: 0; } }
 </style>

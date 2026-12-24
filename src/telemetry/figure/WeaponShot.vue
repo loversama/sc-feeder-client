@@ -3,12 +3,12 @@
 </template>
 
 <script setup lang="ts">
-/** The picture of one weapon or tool; it turns while `turning`. Nothing shows when there is no model of it. */
+/** The picture of one weapon, tool or armour piece; it turns while `turning`. Nothing shows when there is no model of it. */
 import { onBeforeUnmount, ref, watch } from 'vue';
-import { turnWeapon, weaponShot } from './weapon-shot';
+import { turnWeapon, weaponShot, type ShotSize } from './weapon-shot';
 import { useTelemetry } from '../useTelemetry';
 
-const props = defineProps<{ cls: string; turning?: boolean }>();
+const props = withDefaults(defineProps<{ cls: string; turning?: boolean; size?: ShotSize }>(), { size: 'row' });
 const emit = defineEmits<{ (e: 'none'): void }>();
 const canvas = ref<HTMLCanvasElement>();
 const drawn = ref(false);
@@ -17,13 +17,13 @@ let stop: (() => void) | null = null;
 const still = () => (stop?.(), (stop = null));
 
 watch(
-  () => [props.cls, canvas.value] as const,
-  async ([cls, el]) => {
+  () => [props.cls, canvas.value, props.size] as const,
+  async ([cls, el, size]) => {
     if (!el) return;
     still();
     drawn.value = false;
-    const shot = await weaponShot(cls, gearSource);
-    if (cls !== props.cls) return;
+    const shot = await weaponShot(cls, gearSource, size);
+    if (cls !== props.cls || size !== props.size) return;
     if (!shot) return emit('none');
     el.width = shot.width;
     el.height = shot.height;
@@ -37,7 +37,7 @@ watch(
   (on) => {
     still();
     // not for those who asked for less movement
-    if (on && canvas.value && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) stop = turnWeapon(props.cls, gearSource, canvas.value);
+    if (on && canvas.value && !window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) stop = turnWeapon(props.cls, gearSource, canvas.value, props.size);
   },
 );
 onBeforeUnmount(still);

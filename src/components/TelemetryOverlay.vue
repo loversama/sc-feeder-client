@@ -8,6 +8,9 @@
  */
 import { eventText } from '../../shared/telemetry/live-model';
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
+import SelfCard from './party-overlay/SelfCard.vue';
+import type { EffectsMode } from '../../shared/overlay/overlay-effects';
+import type { OwnNow } from '../../shared/overlay/overlay-own';
 
 type Row = [string, string];
 type Section = { name: string; ageMs: number; stale: boolean; frames: number; rows: Row[] };
@@ -16,6 +19,8 @@ type State = {
   at: number;
   gameRunning: boolean;
   hotkey: string | null;
+  own?: OwnNow | null;
+  effects?: EffectsMode;
   telemetry: {
     enabled: boolean; status: string; address: string; fps: number; frames: number; bytesReceived: number;
     lastError: string | null; connectAttempts: number; schemaBuild: string; sections: Section[];
@@ -47,7 +52,8 @@ const SECTION_ORDER = ['actor', 'vehicle', 'weapons', 'turret', 'events', 'force
 const MAX_ROWS: Record<string, number> = { actor: 16, vehicle: 20, weapons: 10, turret: 2, events: 2, force_feedback: 4 };
 
 onMounted(() => {
-  off = (window as any).overlayApi?.onState((s: State) => {
+  off = (window as any).overlayApi?.onState((s: State | null) => {
+    if (!s) return void (state.value = null); // hidden
     const now = Date.now();
     for (const sec of s.telemetry.sections) {
       for (const [k, v] of sec.rows) {
@@ -114,6 +120,7 @@ const statusClass = computed(() => `st-${state.value?.telemetry.status ?? 'disab
 
 <template>
   <div class="wrap">
+    <SelfCard v-if="state?.own && state.effects !== 'off'" :own="state.own" :effects="state.effects ?? 'on'" />
     <div v-if="state" class="panel">
       <!-- header -->
       <div class="hdr">
@@ -221,6 +228,7 @@ const statusClass = computed(() => `st-${state.value?.telemetry.status ?? 'disab
 .panel {
   width: 100%;
   max-height: 100%;
+  min-height: 0;
   overflow: hidden;
   box-sizing: border-box;
   padding: 8px 10px;
@@ -243,7 +251,7 @@ const statusClass = computed(() => `st-${state.value?.telemetry.status ?? 'disab
 .warn { color: #f2c14e; }
 .err { color: #ff7a7a; }
 .lbl { color: #7cc8ff; margin-right: 4px; }
-.hint { margin: 3px 0; padding: 3px 5px; background: rgba(242, 193, 78, 0.1); border-left: 2px solid #f2c14e; white-space: normal; }
+.hint { margin: 4px 0; color: #f2c14e; white-space: normal; }
 code { color: #f2c14e; }
 .sec-title { margin-top: 5px; color: #7cc8ff; font-weight: 700; border-bottom: 1px solid rgba(124, 200, 255, 0.18); }
 .sec-title.stale, .grid.stale { opacity: 0.45; }

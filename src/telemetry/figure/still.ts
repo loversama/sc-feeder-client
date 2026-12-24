@@ -51,18 +51,38 @@ async function draw(gear: unknown, from: GearSource, body: GearBody, real: boole
     drawer.trim(60);
     // a file that could not be had leaves a hole in them: not shown, and asked again the next time
     if (failed || !shot) return null;
-    return await new Promise<string>((done, fail) => {
-      const reader = new FileReader();
-      reader.onload = () => done(reader.result as string);
-      reader.onerror = () => fail(reader.error);
-      reader.readAsDataURL(shot);
-    });
+    return trimmed(await createImageBitmap(shot), 'image/webp', 0.9);
   } finally {
     idle = window.setTimeout(() => {
       drawer?.dispose();
       drawer = null;
     }, 5000);
   }
+}
+
+/** The box round everything that is drawn; null when nothing is. */
+export function bounds(rgba: ArrayLike<number>, width: number, height: number): [x: number, y: number, w: number, h: number] | null {
+  let [left, top, right, bottom] = [width, height, -1, -1];
+  for (let y = 0; y < height; y++)
+    for (let x = 0; x < width; x++) {
+      if (rgba[(y * width + x) * 4 + 3] <= 8) continue;
+      [left, top, right, bottom] = [Math.min(left, x), Math.min(top, y), Math.max(right, x), Math.max(bottom, y)];
+    }
+  return right < 0 ? null : [left, top, right - left + 1, bottom - top + 1];
+}
+
+/** Without the empty edge round the figure, so that its place in a panel is the helmet's place. */
+function trimmed(from: HTMLCanvasElement | ImageBitmap, type: string, quality?: number): string | null {
+  const all = document.createElement('canvas');
+  [all.width, all.height] = [from.width, from.height];
+  const g = all.getContext('2d')!;
+  g.drawImage(from, 0, 0);
+  const box = bounds(g.getImageData(0, 0, all.width, all.height).data, all.width, all.height);
+  if (!box) return null;
+  const out = document.createElement('canvas');
+  [out.width, out.height] = [box[2], box[3]];
+  out.getContext('2d')!.drawImage(all, ...box, 0, 0, box[2], box[3]);
+  return out.toDataURL(type, quality);
 }
 
 /** Somebody whose gear is not known: head and body under the armour as one flat shape with a thin lighter edge, nobody's armour. */
@@ -115,7 +135,7 @@ async function drawShape(from: GearSource, body: GearBody): Promise<string | nul
     const edge = flat(SHAPE.edge);
     for (const [x, y] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) g.drawImage(edge, x, y);
     g.drawImage(flat(SHAPE.fill), 0, 0);
-    return out.toDataURL('image/png');
+    return trimmed(out, 'image/png');
   } finally {
     idle = window.setTimeout(() => {
       drawer?.dispose();

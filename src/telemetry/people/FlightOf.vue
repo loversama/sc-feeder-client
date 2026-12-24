@@ -39,6 +39,7 @@ provide(KEY, {
 /* the cells stand in one row, or two by two: never three and one */
 .fl :deep(.fw .cells) { grid-auto-flow: column; grid-template-columns: none; grid-auto-columns: minmax(0, 1fr); }
 @container fl (max-width: 275px) { .fl :deep(.fw .cells) { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .fl :deep(.hero .tl-k) { letter-spacing: 0.02em; } .fl :deep(.hero .tl-k svg) { display: none; } }
+@container fl (max-width: 200px) { .fl :deep(.jump .hero) { padding-inline: 2px; } .fl :deep(.jump .hero .tl-v) { font-size: 17px; } .fl :deep(.jump .hero small) { font-size: 10px; margin-left: 1px; } }
 /* too low for all of it: whole rows are left out, the least needed first */
 @container fl (max-height: 164px) { .fl :deep(.fw .cells) { display: none; } }
 @container fl (max-height: 234px) and (max-width: 275px) { .fl :deep(.fw .cells) { display: none; } }

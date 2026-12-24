@@ -8,7 +8,7 @@ import type { GearBody } from '../../../shared/telemetry/gear-set';
 import type { BodyPart, Injuries } from '../../../shared/telemetry/injuries';
 import { injuryRows, TIER_COLOURS, TIER_NOTE } from '../widgets/gear-format';
 
-const props = defineProps<{ kit: (KitView & { injuries?: Injuries }) | null; body: GearBody; real?: boolean; now: number }>();
+const props = defineProps<{ kit: (KitView & { injuries?: Injuries }) | null; body: GearBody; real?: boolean; now: number; tight?: boolean }>();
 const emit = defineEmits<{ (e: 'available', yes: boolean): void }>();
 
 const ZONE: Record<BodyPart, Zone> = { head: 'head', torso: 'torso', armL: 'leftArm', armR: 'rightArm', legL: 'leftLeg', legR: 'rightLeg' };
@@ -42,7 +42,7 @@ const labels = computed(() => {
 
 <template>
     <div ref="box" class="fw">
-      <FigureView v-if="kit" :kit="kit" :body="body" :injuries="kit.injuries" :real="real" @points="take" @available="(yes) => emit('available', yes)" />
+      <FigureView v-if="kit" :kit="kit" :body="body" :injuries="kit.injuries" :real="real" :tight="tight" @points="take" @available="(yes) => emit('available', yes)" />
       <svg class="lines" aria-hidden="true">
         <g v-for="l in labels" :key="l.part" :style="{ color: TIER_COLOURS[l.tier] }">
           <path :d="`M${l.x} ${l.y}L${l.left ? 96 : size.w - 96} ${l.top}H${l.left ? 82 : size.w - 82}`" />

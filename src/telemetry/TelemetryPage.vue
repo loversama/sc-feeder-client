@@ -14,7 +14,7 @@ import { autoView, builtInLayout, PEOPLE_VIEWS, VIEW_IDS, VIEWS, type ViewId } f
 import { isPortrait, pageScale, type SizeClass } from './layout/grid';
 import { placeText } from './widgets/local-format';
 import { kitShows } from './widgets/gear-format';
-import { fitsRoom, footFit, footLayout, type FootRoom } from './layout/on-foot';
+import { EVENTS_LINE, fitsRoom, footFit, footLayout, type FootRoom } from './layout/on-foot';
 import CrewOpen from './parts/CrewOpen.vue';
 import WidgetGrid from './parts/WidgetGrid.vue';
 import StandbyPanel from './parts/StandbyPanel.vue';
@@ -80,6 +80,9 @@ const layout = computed(() => {
     environment: !!row.value.env.length,
     trends: own.value || t.trend.value.length > 1,
     contractEmpty: !t.local.value?.contract,
+    // with a signal the events line is there, and the banner of somebody down (52 px with its gap)
+    taken: state.value === 'live' ? EVENTS_LINE + (row.value.condition === 'ok' ? 0 : 52) : 0,
+    zoom: zoom.value,
   };
   return (size: SizeClass, room: FootRoom) => (fitsRoom(size, room) ? footFit(room, known) : footLayout(size, known));
 });

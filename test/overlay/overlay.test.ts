@@ -2,6 +2,8 @@
  * Party overlay: shared resolver vectors (same file as the server / website), display helpers,
  * settings validation and the main-process feed (fake link). Run: npm run test:overlay
  */
+import './effects.test';
+import './trips.test';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
