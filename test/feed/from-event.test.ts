@@ -2,6 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bumpStory, eventStory } from '../../src/components/feed/from-event';
+import { shipWords } from '../../shared/kill-words';
 import { sentence, toneOf, type Story } from '../../src/components/feed/story';
 
 const o = { me: 'TestPilot', name: (id: string) => id.replace(/^(AEGS|DRAK)_/, '').replace(/_/g, ' '), isNpc: (id: string) => id.startsWith('PU_') };
@@ -85,4 +86,14 @@ test('a player name is never rewritten', () => {
 test('a ship name that starts with a number stays', () => {
   const s = eventStory(ev({ victims: ['TestPilot'], vehicleType: '100i', vehicleModel: 'ORIG_100i', eventData: { reason: 'Collision' } }), o);
   assert.equal(s.ship?.name, '100i');
+});
+
+test('an owner the server found by their number is named, but not put aboard', () => {
+  const found = { reason: 'SelfDestruct', killedBy: 'named_killer', shipOwner: 'Test_Found', pilotDied: true };
+  const s = wreck(found, { killers: ['TestPilot'], victims: ['Unknown pilot'] });
+  assert.equal(read(s), 'You destroyed Test_Found’s Gladius');
+  assert.equal(s.aboard, undefined);
+  assert.equal(read(wreck(found, { killers: ['TestPilot'], victims: ['Marrow'] })), 'You destroyed Marrow’s Gladius');
+  assert.equal(read(wreck({ ...found, isNpcTarget: true }, { killers: ['TestPilot'], victims: ['AEGS_Gladius'] })), 'You destroyed an NPC Gladius');
+  assert.equal(shipWords('TestPilot', ['TestPilot'], ['Unknown pilot'], 'Gladius', found), "You destroyed Test_Found's Gladius");
 });
