@@ -17,7 +17,7 @@ import type { KillEvent, EventCategory } from '../../shared/types'; // Import fr
 import { isCombatEvent, soundKeyFor, withAllSounds } from '../../shared/feed-events';
 import { feedItems } from '../../shared/feed-view';
 import FeedRow from './feed/FeedRow.vue';
-import { newestFirst, olderPage, timeOf, trimLive } from '../../shared/feed-window';
+import { newestFirst, olderThan, timeOf, trimLive } from '../../shared/feed-window';
 import StoryEntry from './feed/StoryEntry.vue';
 import { bumpStory, eventStory } from './feed/from-event';
 
@@ -90,7 +90,7 @@ const dismissCombatBanner = () => {
 
 // Sliding window state management
 const currentWindowOffset = ref<number>(0); // Tracks position in overall event stream
-const MAX_UI_EVENTS = 250; // Maximum events in UI at once
+const MAX_UI_EVENTS = 1000; // Maximum events in UI at once
 const RESET_THRESHOLD = 200; // Events deep before triggering reset on scroll-to-top
 const pendingUnload = ref<boolean>(false); // Track pending unload operations
 
@@ -354,6 +354,11 @@ onUnmounted(() => document.removeEventListener('visibilitychange', seen));
 /** The small broken ship on your own entries: a setting, followed at once. */
 const shipPictures = ref(true);
 void window.logMonitorApi?.getFeedShipPictures?.().then((on) => (shipPictures.value = on !== false), () => {});
+// Old game logs were read, or the server sent what was missed: the newest rows again, unless the player is reading further down.
+const stopReload = window.logMonitorApi?.onFeedReload?.(() => {
+  if (isAtTop() && !isUsingSearch.value && currentWindowOffset.value === 0) void loadKillEvents().then(fillList);
+});
+onUnmounted(() => stopReload?.());
 const stopShipPictures = window.logMonitorApi?.onFeedShipPictures?.((on) => (shipPictures.value = on));
 onUnmounted(() => stopShipPictures?.());
 
@@ -643,10 +648,8 @@ const loadKillEvents = async () => {
       }, 1000);
     }
 
-    // Check if there are more events available by trying to load one more batch
-    // This determines if infinite scroll should be enabled
-    const moreEventsCheck = await window.logMonitorApi.loadMoreEvents(1, serverEvents.length);
-    hasMoreEvents.value = moreEventsCheck.hasMore || moreEventsCheck.events.length > 0;
+    // The first older page says whether there is more.
+    hasMoreEvents.value = serverEvents.length > 0;
 
     console.log(`[KillFeed] ✅ Initial load complete: ${serverEvents.length} events, hasMoreEvents: ${hasMoreEvents.value}`);
 
@@ -1405,7 +1408,7 @@ const validateScrollContainer = () => {
 watch(killFeedListRef, (list, _before, onCleanup) => {
   if (!list) return;
   list.addEventListener('scroll', handleScroll, { passive: true });
-  const observer = new ResizeObserver(() => { validateScrollContainer(); });
+  const observer = new ResizeObserver(() => { validateScrollContainer(); void fillList(); });
   observer.observe(list);
   scrollDetectionEnabled.value = true;
   onCleanup(() => {
@@ -1478,6 +1481,27 @@ const handleScroll = (event: Event) => {
   }
 };
 
+/**
+ * Rows load on scrolling, but a list shorter than its window cannot scroll, and a page that folds into one group
+ * leaves it as short as it was: load on until the list reaches past the window's end.
+ */
+let filling = false;
+const fillList = async () => {
+  if (filling) return;
+  filling = true;
+  try {
+    for (let i = 0; i < 40; i++) {
+      await nextTick();
+      const el = killFeedListRef.value;
+      if (!el || !onScreen.value || isLoadingMore.value || !hasMoreEvents.value || allEvents.value.length >= MAX_UI_EVENTS) return;
+      if (el.scrollHeight - el.scrollTop - el.clientHeight > 200) return;
+      await loadMoreEvents();
+    }
+  } finally {
+    filling = false;
+  }
+};
+
 const loadMoreEvents = async () => {
   if (isLoadingMore.value || !hasMoreEvents.value) {
     return;
@@ -1507,14 +1531,9 @@ const loadMoreEvents = async () => {
       console.log(`[KillFeed] Loaded ${results.events.length} more search results (hasMore: ${results.hasMore})`);
     } else {
       // Load more regular events via EventStore
-      // Calculate true offset in the overall event stream (window offset + current UI events)
-      const trueOffset = currentWindowOffset.value + allEvents.value.length;
-      console.log(`[KillFeed] Loading more regular events (UI: ${allEvents.value.length}, window offset: ${currentWindowOffset.value}, true offset: ${trueOffset})`);
-      const page = olderPage(currentWindowOffset.value, allEvents.value.length);
-      const results = await window.logMonitorApi.loadMoreEvents(page.limit, page.offset);
-      
-      console.log(`[KillFeed] Received ${results.events.length} events from API (hasMore: ${results.hasMore})`);
-      
+      const from = olderThan(allEvents.value);
+      const results = from ? await window.logMonitorApi.loadEventsBefore(from.time, from.ids) : { events: [], hasMore: false };
+
       // Add new events to existing array (avoiding duplicates) - BACK TO ORIGINAL FAST METHOD
       const newEventIds = new Set(allEvents.value.map(e => e.id));
       const uniqueNewEvents = results.events.filter(e => !newEventIds.has(e.id));
@@ -1542,6 +1561,7 @@ const loadMoreEvents = async () => {
     // Re-validate container after loading new events
     nextTick(() => {
       validateScrollContainer();
+      void fillList();
     });
     
   } catch (error) {

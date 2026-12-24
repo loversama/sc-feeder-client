@@ -140,6 +140,7 @@ const schema = {
   gameControlFavourites: { type: 'array', default: [] as string[] },
   /** action name → accelerator */
   gameControlHotkeys: { type: 'object', default: {} as Record<string, string> },
+  feedCaughtUp: { type: 'object', default: {} as Record<string, string> }, // account -> up to when the feed has the server's events
   logUploads: { type: 'object', default: {} as UploadRecords }, // how much of each Game.log the server has
   /** The one-time question about showing the player on the map (shared/map-share-prompt.ts). */
   mapSharePrompt: { type: 'object', default: { notNow: 0, nextAt: 0, chosen: false } },
@@ -379,6 +380,10 @@ export function getSoundPreferences(): SoundPreferences {
 
     return withAllSounds(prefs);
 }
+
+const feedCaughtUp = () => (store.get('feedCaughtUp') ?? {}) as Record<string, string>;
+export const getFeedCaughtUp = (userId: string): string | undefined => feedCaughtUp()[userId];
+export const setFeedCaughtUp = (userId: string, at: string): void => store.set('feedCaughtUp', { ...feedCaughtUp(), [userId]: at });
 
 export const getLogUploads = (): UploadRecords => store.get('logUploads') ?? {};
 export const setLogUploads = (records: UploadRecords): void => store.set('logUploads', records);

@@ -215,6 +215,13 @@ export class ServerLink extends EventEmitter {
     return true;
   }
 
+  /** Ask once and get the answer, or undefined. A server that does not know the question is no reason to sign in again. */
+  ask(event: string, payload: unknown, timeoutMs = 20_000): Promise<any | undefined> {
+    const s = this.#socket;
+    if (!s || !this.authenticated) return Promise.resolve(undefined);
+    return new Promise((resolve) => s.timeout(timeoutMs).emit(event, payload, (err: unknown, ack: any) => resolve(err ? undefined : ack)));
+  }
+
   /**
    * Emit with an acknowledgement watchdog (the server must ack every such message).
    * `onAck` gets the ack, or `undefined` on timeout.

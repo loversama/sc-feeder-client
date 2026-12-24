@@ -92,6 +92,12 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   // EventStore Search and Pagination API
   searchEvents: (query: string, limit?: number, offset?: number): Promise<{ events: KillEvent[]; total: number; hasMore: boolean }> => 
     ipcRenderer.invoke('search-events', query, limit, offset),
+  loadEventsBefore: (time: number, ids: string[]): Promise<{ events: KillEvent[]; hasMore: boolean; totalLoaded: number }> => ipcRenderer.invoke('load-events-before', time, ids),
+  onFeedReload: (callback: () => void): (() => void) => {
+    const listener = () => callback();
+    ipcRenderer.on('feed-reload', listener);
+    return () => ipcRenderer.removeListener('feed-reload', listener);
+  },
   loadMoreEvents: (limit?: number, offset?: number): Promise<{ events: KillEvent[]; hasMore: boolean; totalLoaded: number }> => 
     ipcRenderer.invoke('load-more-events', limit, offset),
   getEventStoreStats: (): Promise<{ memoryEvents: number; databaseEvents: number; playerEvents: number; sources: Record<string, number>; oldestEvent: Date | null; newestEvent: Date | null } | null> => 

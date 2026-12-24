@@ -197,7 +197,8 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
 
     const attackers = (partialEvent.killers || []).filter(p => p && p !== 'Environment' && p !== 'Self-Destruct' && p.toLowerCase() !== 'unknown');
 
-    if (playersToFetch.length > 0) {
+    // (many old events at once are no reason to look everybody up)
+    if (playersToFetch.length > 0 && !(silentMode && source === 'server')) {
         try {
             profileDataMap = await fetchRsiProfileData(playersToFetch, attackers);
         } catch (err) {
@@ -716,6 +717,12 @@ export async function searchEvents(query: string, limit = 25, offset = 0) {
         // Return empty results instead of throwing
         return { events: [], total: 0, hasMore: false };
     }
+}
+
+/** Events older than what the feed shows. */
+export async function loadEventsBefore(before: { time: number; ids: string[] }, limit = 25) {
+    eventStore ??= await getOrInitializeEventStore();
+    return eventStore.getEventsBefore(before, limit);
 }
 
 export async function loadMoreEvents(limit = 25, offset = 0) {

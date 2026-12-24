@@ -12,7 +12,9 @@ import {
   getRefreshToken,
 } from './auth-manager';
 import { getMainWindow } from './window-manager';
-import { processKillEvent } from './event-processor';
+import { processKillEvent, setSuppressRendererUpdates } from './event-processor';
+import { FeedCatchUp } from './feed-catch-up';
+import { getFeedCaughtUp, setFeedCaughtUp } from './config-manager';
 import { getCurrentUsername } from './log-parser';
 import { serverEventToClient } from '../../shared/feed-events';
 import { SERVER_URL } from './server-config';
@@ -72,8 +74,22 @@ link.on('authenticated', () => {
   everAuthenticated = true;
   connectionEvents.emit('authenticated');
   flushLogBuffer();
+  void catchUp.connected().then((n) => { if (n) logger.info(MODULE_NAME, `Feed: ${n} events from while VOIDLOG was closed or offline`); });
 });
-link.on('unauthenticated', () => connectionEvents.emit('unauthenticated'));
+link.on('unauthenticated', () => {
+  catchUp.disconnected();
+  connectionEvents.emit('unauthenticated');
+});
+
+const catchUp = new FeedCatchUp({
+  userId: () => { const s = getAuthStatus(); return s.isAuthenticated ? s.userId : null; },
+  ask: (since) => link.ask('missed_events', { since }),
+  caughtUp: getFeedCaughtUp,
+  setCaughtUp: setFeedCaughtUp,
+  take: (event) => handleProcessedServerEvent(event, true),
+  hold: setSuppressRendererUpdates,
+  reload: () => getMainWindow()?.webContents.send('feed-reload'),
+});
 
 type UploadHooks = { onSent?: () => void; onDropped?: () => void };
 let logChunkBuffer: Array<{ chunk: string; channel?: string } & UploadHooks> = []; // chunks waiting for an authenticated socket (tagged with their game channel)
@@ -200,7 +216,8 @@ export function ensureConnectedAndSendLogChunk(chunk: string, channel?: string, 
 
 link.onServer('processed_event', (event: any) => {
   logger.info(MODULE_NAME, `Processed event received from server: ${event?.type} ${event?.id}`);
-  handleProcessedServerEvent(event);
+  void handleProcessedServerEvent(event);
+  catchUp.live();
 });
 
 /** An org or party member shares this with us: { event, via: { type: 'org', tag } | { type: 'party' } }. */
@@ -220,7 +237,7 @@ link.onServer('shared_event', async (payload: any) => {
  * The server's processed events: mostly its copy of a moment this client already read from Game.log, which
  * the event store folds into the existing row; the rest are events of other players the server shares with us.
  */
-async function handleProcessedServerEvent(serverEvent: any) {
+async function handleProcessedServerEvent(serverEvent: any, silent = false) {
   try {
     const clientEvent = serverEventToClient(serverEvent, getCurrentUsername());
     if (!clientEvent) {
@@ -229,7 +246,7 @@ async function handleProcessedServerEvent(serverEvent: any) {
     }
     clientEvent.metadata = { ...(clientEvent.metadata ?? {}), source: { server: true, local: false, external: true } };
     pushDebugEvent({ source: 'server', type: String(serverEvent?.type ?? 'event'), summary: clientEvent.eventDescription || String(serverEvent?.type ?? 'server event') });
-    await processKillEvent(clientEvent, false, 0, 'server');
+    await processKillEvent(clientEvent, silent, 0, 'server');
   } catch (error) {
     logger.error(MODULE_NAME, `Could not process server event ${serverEvent?.type} ${serverEvent?.id}:`, error);
   }

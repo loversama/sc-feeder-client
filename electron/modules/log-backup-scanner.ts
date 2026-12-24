@@ -276,6 +276,7 @@ export async function scanLogBackups(): Promise<boolean> {
     // Resume live feed updates and reset parser state
     setSuppressRendererUpdates(false);
     resetParserState();
+    getMainWindow()?.webContents.send('feed-reload'); // the open feed shows what the old logs added
 
     logger.info(MODULE_NAME, `LogBackups scan complete. Processed ${filesToProcess.length} files, ${(globalBytesProcessed / 1024 / 1024).toFixed(1)} MB.`);
     sendProgressToRenderer({
