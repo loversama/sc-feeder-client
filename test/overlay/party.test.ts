@@ -415,3 +415,30 @@ test('party page: a name RSI did not bear out, also from the refusal', () => {
   assert.equal(partyNames({ status: 403, body }, null).playingAs, 'Test_Alt');
   assert.deepEqual([partyNames(board({ playingAs: 'Test_Alt', playingAsOk: false }), null).playingAsOk, partyNames(board({ playingAs: 'Test_Alt', playingAsOk: true }), null).playingAsOk], [false, true]);
 });
+
+// ---- whose invite (the server's rule) ----
+const clockAt = (s: number) => new Date(Date.UTC(2026, 0, 1, 12, 0, 0) + s * 1000).toISOString();
+const shown = (s: number, text: string) => `<${clockAt(s)}> [Notice] <SHUDEvent_OnNotification> Added notification "${text}: " [1] to queue.`;
+const asks = (s: number, who: string) => [shown(s, `${who}`).replace(': " [1]', '\nParty Invite Received: " [1]')];
+const accepts = (s: number) => [shown(s, 'You have joined\n    party')];
+const quits = (s: number) => [shown(s, 'You have left the party')];
+const namesAfter = (...lines: string[][]) => {
+  const party = createLogParty();
+  for (const l of lines.flat().join('\n').split('\n')) party.line(l);
+  return party.state().names;
+};
+
+test('invite: accepted late still names the one who invited, up to 15 minutes', () => {
+  assert.deepEqual(namesAfter(asks(0, 'Test_Ava'), accepts(390)), ['Test_Ava']);
+  assert.deepEqual(namesAfter(asks(0, 'Test_Ava'), accepts(901)), []);
+  assert.deepEqual(namesAfter(asks(0, 'Test_Ava'), asks(60, 'Test_Bo'), accepts(390)), [], 'two late ones: nobody knows');
+  assert.deepEqual(namesAfter(asks(0, 'Test_Ava'), asks(350, 'Test_Bo'), accepts(390)), ['Test_Bo'], 'a fresh one before a late one');
+  assert.deepEqual(namesAfter(asks(350, 'Test_Ava'), asks(360, 'Test_Bo'), accepts(390)), []);
+});
+
+test('invite: a used one is spent, and a late one from before a party that was left does not count', () => {
+  assert.deepEqual(namesAfter(asks(0, 'Test_Ava'), accepts(10), quits(100), accepts(400)), []);
+  assert.deepEqual(namesAfter(asks(0, 'Test_Ava'), quits(100), accepts(400)), []);
+  assert.deepEqual(namesAfter(asks(200, 'Test_Ava'), quits(100), accepts(400)), ['Test_Ava']);
+  assert.deepEqual(namesAfter(asks(0, 'Test_Ava'), quits(390), accepts(390)), ['Test_Ava'], 'leaving and joining in one moment');
+});

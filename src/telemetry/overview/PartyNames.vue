@@ -16,7 +16,10 @@ const answered = ref<string[]>(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]'
 const failed = ref(false);
 const refused = computed(() => (view.value.playingAsOk ? null : view.value.playingAs));
 const ask = computed(() => (view.value.playingAsOk && view.value.playingAs && !answered.value.includes(view.value.playingAs.toLowerCase()) ? view.value.playingAs : null));
-watch(() => view.value.alone, (v) => emit('alone', v));
+/** Alone, or refused: "you are not in a party" below would not be true. */
+watch(() => view.value.alone || !!refused.value, (v) => emit('alone', v));
+const account = ref<string | null>(null);
+const prove = () => window.voidlogTelemetry?.sitePage?.('/settings/account');
 
 function done(name: string) {
   answered.value = [...answered.value, name.toLowerCase()].slice(-20);
@@ -30,8 +33,13 @@ async function notMe(name: string) {
 let timer: ReturnType<typeof setTimeout> | undefined;
 let gone = false;
 async function look() {
-  const [answer, log] = await Promise.all([props.api.get('/telemetry/board/party').catch(() => null), window.voidlogTelemetry?.ownParty?.().catch(() => null) ?? null]);
+  const [answer, log, handle] = await Promise.all([
+    props.api.get('/telemetry/board/party').catch(() => null),
+    window.voidlogTelemetry?.ownParty?.().catch(() => null) ?? null,
+    window.voidlogTelemetry?.accountHandle?.().catch(() => null) ?? null,
+  ]);
   if (gone) return;
+  account.value = handle ?? null;
   view.value = partyNames(answer, log ?? null);
   timer = setTimeout(look, 5000); // as often as the board may be asked
 }
@@ -47,9 +55,10 @@ onBeforeUnmount(() => ((gone = true), clearTimeout(timer)));
     <em v-if="failed">Could not save that. Try again.</em>
   </div>
   <div v-if="refused" class="ask" role="status" data-test="party-name-refused">
-    <span>Your game log plays as <b>{{ refused }}</b>, but RSI's pages did not confirm that name, so the party does not go by it. You can prove it with the bio code on voidlog.gg.</span>
+    <span>You're playing as <b>{{ refused }}</b>, but your VOIDLOG account is <b>{{ account ?? 'another name' }}</b>. Verify {{ refused }} on your profile and your party shows up here.</span>
+    <button type="button" data-test="party-verify" @click="prove">Verify on voidlog.gg</button>
   </div>
-  <p v-if="view.alone" class="alone" role="status" data-test="party-alone">You're in a party. Nobody else in it is using VOIDLOG with party sharing on.</p>
+  <p v-if="view.alone && !refused" class="alone" role="status" data-test="party-alone">You're in a party. Nobody else in it shows up on VOIDLOG yet.</p>
   <ul v-if="view.names.length || view.more" class="names" data-test="party-names" aria-label="In the party without telemetry">
     <li v-for="n in view.names" :key="n">{{ n }}</li>
     <li v-if="view.more" class="more">{{ view.more }} more</li>

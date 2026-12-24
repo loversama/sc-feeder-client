@@ -772,6 +772,7 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   sitePage: (page: string) => ipcRenderer.invoke('telemetry-page:site-open', page),
   /** The party as this PC's Game.log says it (null: the game is not running), and "Not you?". */
   ownParty: () => ipcRenderer.invoke('telemetry-page:own-party'),
+  accountHandle: () => ipcRenderer.invoke('telemetry-page:account-handle'),
   notMe: (name: string) => ipcRenderer.invoke('telemetry-page:party-not-me', String(name)),
   onKit: (cb: (k: unknown) => void) => {
     const l = (_e: IpcRendererEvent, k: unknown) => cb(k);

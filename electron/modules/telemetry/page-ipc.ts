@@ -9,7 +9,7 @@ import { pathToFileURL } from 'node:url';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
 import { isConnected } from '../server-connection';
-import { getFreshAccessToken, getAuthStatus, getLoggedInUser } from '../auth-manager';
+import { getFreshAccessToken, getAuthStatus, getLoggedInUser, getAccountHandle } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { getLastLoggedInUser, getProfileCache, getTelemetrySettings } from '../config-manager';
@@ -411,6 +411,7 @@ export function registerTelemetryPageIpc(): void {
   handle('telemetry-page:site-open', (_e, page: unknown) => isPeoplePage(page) && openFromTelemetry(page));
   // The own log's party, for the Party page: these names go to that window and nowhere else.
   handle('telemetry-page:own-party', () => (isGameRunning() ? getLogParty() : null));
+  handle('telemetry-page:account-handle', () => getAccountHandle());
   // "Not you?": the name is the one the server itself said this account plays under.
   handle('telemetry-page:party-not-me', (_e, name: unknown) => typeof name === 'string' && name.length > 0 && name.length <= 64 && pageApi.post('/telemetry/board/party/not-me', { name }));
 
