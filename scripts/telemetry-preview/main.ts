@@ -19,6 +19,7 @@ import type { VoidlogTelemetryApi } from '../../src/types/telemetry-page';
 import { PageCrew } from '../../electron/modules/telemetry/page-crew';
 import { TelemetryRoster } from '../../electron/modules/telemetry/page-roster';
 import { startScene } from './scenes';
+import { SETS, SHIP_GUNS, type Member } from './people';
 
 const q = new URLSearchParams(location.search);
 localStorage.clear();
@@ -127,7 +128,9 @@ if (q.get('org')) localStorage.setItem('telemetry.orgShown', q.get('org')!);
 // ?scroll=600: the list opens that far down, for pictures of what stands below
 if (q.get('scroll')) for (const k of ['org', 'party']) sessionStorage.setItem(`telemetry.overview.scroll.${k}`, q.get('scroll')!);
 const ORGS = [{ tag: 'TESTORG', name: 'Test Organization' }, { tag: 'WINGS', name: 'Made-up Wings' }, { tag: 'HAULERS', name: 'Invented Haulers' }].slice(0, Number(q.get('orgs')) || 2);
-type Who = { seat?: string; name: string; ship?: string; key?: string; role?: string; hp?: number | null; o2?: number; hull?: number; faces?: number[]; state?: 'downed' | 'dead'; late?: number; orgs?: number[]; /** the card sheet */ cam?: boolean; gear?: LiveGear; left?: string; place?: string; jump?: string; said?: string; job?: string; silent?: boolean };
+type Who = Member;
+// &set=p5: a named party or org of ./people.ts, on the Org and Party tabs
+const made = SETS[q.get('set') ?? ''];
 const CREW: Who[] = [
   { name: 'Test_Ava', seat: 'RSI_Constellation_GS_Pilot_SCItem_SeatDashboard', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'PILOT', hp: 100, o2: 98, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0, 1] },
   { name: 'Test_Bo', hp: null, o2: 61, state: 'downed', orgs: [0] },
@@ -174,7 +177,7 @@ function cardSheet(): Who[] {
   ];
 }
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
-const everyone = q.get('sheet') === 'cards' ? cardSheet() : [me, ...CREW];
+const everyone = made ?? (q.get('sheet') === 'cards' ? cardSheet() : [me, ...CREW]);
 const board = (i: number) => {
   const here = rosterMode === 'empty' ? [] : everyone.filter((w) => w.orgs!.some((o) => o % ORGS.length === i));
   return {
@@ -185,15 +188,15 @@ const board = (i: number) => {
       ...(w.name === 'Test_Fen' && !q.get('sheet') ? { gear: { slots: { ...PREVIEW_GEAR.slots, primary1: undefined, sidearm: undefined } } } : {}), ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.gear ? { gear: w.gear } : {}), ...(w.job ? { contract: { name: w.job, objective: 'Made-up objective' } } : {}), ...(w.left ? { lastShip: { shipKey: 'gone', name: w.left, className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
       // ?little=1: one shares only the camera, and one ship has no shields
       snapshot: w.silent || (q.get('little') && w.name === 'Test_Ivy') ? {} : {
-        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: 78, thirst: { max: 100, current: 71 }, hunger: { max: 100, current: 64 } }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
-        ...(w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, ...(q.get('little') && w.name === 'Test_Eli' ? {} : { shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } }), master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, flight: { state: {}, instruments: { speed: 214, heading: 72, altitude: 5184 } } } } } : {}),
+        actor: { vitals: { health: { max: 100, ...(w.hp === null ? {} : { current: w.hp }) }, oxygen: { max: 100, current: w.o2 }, heart_rate: w.bpm ?? 78, thirst: { max: 100, current: w.water ?? 71 }, hunger: { max: 100, current: w.food ?? 64 } }, state: { seat_name: w.seat ? `${w.seat}_700000000001` : undefined, crew_role: w.role ? `ACTOR_CREW_ROLE_${w.role}` : undefined, locomotion: 'ACTOR_LOCOMOTION_STATE_ON_FOOT' } },
+        ...(w.vehicle ? { vehicle: w.vehicle, weapons: SHIP_GUNS } : w.ship ? { vehicle: { state: { class_name: w.ship, name: w.ship, health: w.hull, ...(q.get('little') && w.name === 'Test_Eli' ? {} : { shields: { level: w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length, faces: w.faces } }), master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, flight: { state: {}, instruments: { speed: 214, heading: 72, altitude: 5184 } } } } } : {}),
       },
     })),
-    timeline: [...here.filter((w) => w.said).map((w) => ({ id: `said-${w.name}`, type: 'note', at: ago(30_000), summary: w.said!, userId: w.name })), ...here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name }))],
+    timeline: [...here.flatMap((w) => (w.events ?? []).map((summary, i) => ({ id: `${w.name}-${i}`, type: 'note', at: ago(24_000 + i * 90_000), severity: made ? (/^(Health|No air)/.test(summary) ? 'warn' : 'info') : i ? 'info' : 'alert', summary, userId: w.name }))), ...here.filter((w) => w.said).map((w) => ({ id: `said-${w.name}`, type: 'note', at: ago(30_000), summary: w.said!, userId: w.name })), ...here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name }))],
   };
 };
 const partyBody = () => {
-  const who = rosterMode === 'empty' ? [me] : [...everyone, ...(q.get('n') ? [] : [{ name: 'Test_Away' } as Who])];
+  const who = rosterMode === 'empty' ? [me] : [...everyone, ...(q.get('n') || made ? [] : [{ name: 'Test_Away' } as Who])];
   return {
     selfId: me.name, party: { id: 'p', name: 'Test party', source: 'game' },
     roster: {
@@ -271,6 +274,17 @@ let onPerson: Parameters<VoidlogTelemetryApi['onPerson']>[0] = () => {};
 let tellWall: (event: string, data: unknown) => void = () => {};
 const wallMode = q.get('wall') ?? 'ready';
 const WALL = NAMES.slice(0, camN).map((name, i) => ({ userId: `c${i + 1}`, username: name, shipKey: i < 2 && camN > 2 ? 'a' : null }));
+/** The named set, as the wall's own boards say it. */
+const madeBoard = () => {
+  const b = board(0);
+  // a party's board says where its members are, and the jump they are on
+  const at = new Date().toISOString();
+  // &noplace=1: nobody's place is known. &moving=1: the ships' speed changes from one message to the next
+  // (copies: the made-up vehicles are the same objects every time)
+  if (q.has('moving')) b.players = b.players.map((p: any) => { const c = structuredClone(p); const i = c.snapshot.vehicle?.state.flight.instruments; if (i?.speed) i.speed = Math.round(i.speed * (0.75 + 0.25 * Math.sin(Date.now() / 7000))); return c; });
+  const where = (w: Member) => ({ source: 'telemetry', seenAt: at, ...(q.has('noplace') ? {} : { place: { id: w.place ?? 'Daymar', name: w.place ?? 'Daymar' } }), ...(w.jump ? { trip: { id: w.name, phase: 'travelling', to: { id: w.jump, name: w.jump }, startedAt: new Date(Date.now() - 140_000).toISOString(), updatedAt: at, etaSeconds: 80, remainingM: 1.68e10 } } : {}) });
+  return { generatedAt: at, ...b, players: b.players.map((p) => ({ ...p, position: where(made!.find((w) => w.name === p.userId)!) })) };
+};
 const wallBoard = () => {
   const iso = new Date().toISOString();
   const frame: any = feed.snapshot();
@@ -282,22 +296,29 @@ const wallFake = {
   open: async () => ({ connected: true, selfId: q.get('rich') ? me.name : 'me' }),
   close: () => {},
   get: async (path: string) => {
+    (window as any).__camCalls.push(`get:${path}`);
     if (wallMode === 'offline') return null;
     if (wallMode === 'signed-out') return { status: 401, body: null };
-    if (path.startsWith('/starmap/people') && q.get('rich')) return { status: 200, body: { generatedAt: new Date().toISOString(), people: everyone.map((w) => ({ id: w.name, name: w.name, via: [], position: { seenAt: new Date().toISOString(), place: { id: w.place ?? 'Daymar', name: w.place ?? 'Daymar' }, ...(w.jump ? { trip: { id: w.name, phase: 'travelling', to: { id: w.jump, name: w.jump }, startedAt: new Date().toISOString(), updatedAt: new Date().toISOString(), etaSeconds: 720 } } : {}) } })) } };
+    if (path.startsWith('/starmap/people') && q.get('rich')) return { status: 200, body: { generatedAt: new Date().toISOString(), people: everyone.map((w) => ({ id: w.name, name: w.name, via: [], position: { seenAt: new Date().toISOString(), ...(q.has('noplace') ? {} : { place: { id: w.place ?? 'Daymar', name: w.place ?? 'Daymar' } }), ...(w.jump ? { trip: { id: w.name, phase: 'travelling', to: { id: w.jump, name: w.jump }, startedAt: new Date(Date.now() - 140_000).toISOString(), updatedAt: new Date().toISOString(), etaSeconds: made ? 80 : 720, ...(made ? { remainingM: 1.68e10 } : {}) } } : {}) } })) } };
     if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: ORGS } };
+    if (made && path === '/telemetry/board/party') return { status: 200, body: madeBoard() };
+    if (made && path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: (q.has('nocam') ? [] : made.filter((w) => w.cam)).map((w) => ({ userId: w.name, username: w.name, ageMs: 3000, live: true })) } };
     if (path.startsWith('/telemetry/bodycam/') && q.get('rich') && !path.includes('party')) return { status: 200, body: { frames: (q.get('sheet') ? everyone.filter((w) => w.cam).map((w) => w.name) : ['Test_Ava', 'Test_Dee', 'Test_Ivy']).map((n) => ({ userId: n, username: n, ageMs: 3000, live: true })) } };
     if (path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: WALL.filter((_, i) => i !== 3).map((p) => ({ userId: p.userId, username: p.username, ageMs: 3000, live: true })) } };
     return { status: 404, body: null };
   },
   bytes: async (path: string) => {
-    const i = Number(/c(\d+)\/frame$/.exec(path)?.[1] ?? 1);
+    (window as any).__camCalls.push(`bytes:${path}`);
+    const at = made?.findIndex((w) => path.endsWith(`/${encodeURIComponent(w.name)}/frame`)) ?? -1;
+    const i = at >= 0 ? at + 1 : Number(/c(\d+)\/frame$/.exec(path)?.[1] ?? 1);
     return { status: 200, bytes: jpegBytes(shot(`TEST CAM ${i}`, (i * 47) % 360)) };
   },
   emit: async (event: string, payload: any) => {
+    (window as any).__camCalls.push(`emit:${event}`);
     if (event === 'subscribe_telemetry_board') setTimeout(() => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: payload.tag, board: q.get('rich') ? { generatedAt: new Date().toISOString(), ...board(Math.max(0, ORGS.findIndex((o) => o.tag === payload.tag))) } : wallBoard() }), 30);
     if (event === 'subscribe_party_board') {
       if (wallMode === 'no-party') return { ok: false, error: 'no-party' };
+      if (made) return { ok: true, selfId: 'me', roster: partyBody().roster };
       return { ok: true, selfId: 'me', roster: { id: 'p', members: WALL.map((p) => ({ userId: p.userId, name: p.username, status: 'foot', health: 90, o2: 100, shipKey: null, heartRate: 77 })), ships: [] } };
     }
     return { ok: true };
@@ -306,7 +327,16 @@ const wallFake = {
   onEvent: (cb: (event: string, data: unknown) => void) => ((tellWall = cb), () => {}),
 };
 if (q.get('room') === 'org') localStorage.setItem('telemetry.cams.room', 'org:TESTORG');
-localStorage.setItem('telemetry.overview.layout', q.get('layout') ?? 'cards');
+// &layout=large|small|table: chosen; &layout=auto: nothing chosen yet
+if (q.get('layout') !== 'auto') localStorage.setItem('telemetry.overview.layout', q.get('layout') ?? 'cards');
+// for the tests: what was asked for, and a way to send the org's board again, changed
+(window as any).__wall = {
+  calls: (window as any).__camCalls,
+  made: made as Member[] | undefined,
+  push: () => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: q.get('org') ?? 'TESTORG', board: madeBoard() }),
+};
+// a board is only as fresh as its last message: the made-up org sends its board again, unless a test does it (&still=1)
+if (made && !q.has('still')) setInterval(() => (window as any).__wall.push(), 3000);
 window.voidlogTelemetry = {
   wall: wallFake,
   cams: (v: boolean) => {

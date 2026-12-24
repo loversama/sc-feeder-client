@@ -1,19 +1,20 @@
 <script setup lang="ts">
 /**
- * The Org or Party tab of one account: everybody as cards or as a table, filtered and searched. A click opens the
- * person in the Telemetry page's own views; Back returns here, to the same place in the list.
+ * The Org or Party tab of one account: everybody as large or small panels or as a table, filtered and searched. A
+ * click opens the person in the Telemetry page's own views; Back returns here, to the same place in the list.
  */
 import { PLACES } from '../cams/place';
-import { computed, onBeforeUnmount, onMounted, ref, watch, provide } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, provide } from 'vue';
 import { roomFor } from '../layout/grid';
-import OverviewCard from './OverviewCard.vue';
+import PeopleWall from '../people/PeopleWall.vue';
 import OverviewTable from './OverviewTable.vue';
-import { cardColumns, cardRows, counts, gunsOf, readLines, readingsOf, itemOf, ordered, shown, sorted, type Filter, type SortKey } from './rules';
+import { counts, itemOf, shown, sorted, type Filter, type SortKey } from './rules';
+import { autoSize, noSeats, places, settle, storedSize, takenAway, wallOf, type Size } from '../people/rules';
 import { useAppWallHost, type WallApi } from '../cams/app-host';
 import { provideWallClock } from '../cams/rules/clock';
 import type { Source } from '../cams/rules/feed';
-import { keepPlaces } from '../cams/rules/room';
 import { useCamsWall } from '../cams/useCamsWall';
+import type { Tile } from '../cams/rules/tiles';
 import { useTelemetry } from '../useTelemetry';
 import { agoText } from '../../../shared/telemetry/live-model';
 
@@ -23,6 +24,9 @@ const props = defineProps<{ api: WallApi; kind: 'org' | 'party' }>();
 const ORG_KEY = 'telemetry.orgShown';
 const LAYOUT_KEY = 'telemetry.overview.layout';
 const PICTURE_KEY = 'telemetry.overview.picture';
+/** Large, Small or Table, remembered for Org and for Party; LAYOUT_KEY is what both had before. */
+const SIZE_KEY = `${LAYOUT_KEY}.${props.kind}`;
+const AUTO_KEY = `telemetry.overview.auto.${props.kind}`;
 
 const orgs = ref<string[]>([]);
 const tag = ref(localStorage.getItem(ORG_KEY) ?? '');
@@ -40,16 +44,67 @@ const source = computed<Source | Source[] | null>(() => {
 });
 const host = useAppWallHost(props.api);
 const clock = provideWallClock();
-const { status, tiles, cams, place: held, trips, doing, notes, show, orgOf, live, liveOnly } = useCamsWall(source, clock, host);
+const { status, tiles, cams, place: held, trips, speeds, doing, notes, detail, show, orgOf, live, liveOnly } = useCamsWall(source, clock, host);
 provide(PLACES, held);
-/** Still pictures; live only on the card pointed at. */
+/** Still pictures; live only on the panel pointed at, and on a person who has the page. */
 liveOnly([]);
 live.value = true;
-const point = (id: string | null) => liveOnly(id ? [id] : []);
 
-const places = ref<string[]>([]);
-watch(tiles, (now) => (places.value = keepPlaces(places.value, now.map((t) => ({ id: t.id, name: t.mates[0].row.name, first: !!t.ship })))), { immediate: true });
-const items = computed(() => tiles.value.map((t) => itemOf(t, doing.get(t.id))));
+/** Who stands where: joined and split only when the new state holds, the order never changed by what happens. */
+let seats = noSeats();
+let waiting: ReturnType<typeof setTimeout> | undefined;
+const settled = shallowRef<Tile[]>([]);
+const order = ref<string[]>([]);
+function seat() {
+  clearTimeout(waiting);
+  const now = Date.now();
+  const s = settle(seats, tiles.value, now);
+  seats = s.seats;
+  order.value = places(order.value, settled.value, s.tiles);
+  settled.value = s.tiles;
+  if (s.next !== null) waiting = setTimeout(seat, s.next - now);
+}
+watch(tiles, seat, { immediate: true });
+
+const chosen = ref<Size | null>(storedSize(localStorage.getItem(SIZE_KEY) ?? localStorage.getItem(LAYOUT_KEY)));
+/** Without a choice: decided as the page opens (or another org is picked), never while somebody looks at it. */
+const auto = ref<'large' | 'small' | null>(null);
+let decidedAt = 0;
+watch(settled, (now) => {
+  // the boards of several orgs arrive one after the other
+  if (!now.length || (auto.value && Date.now() - decidedAt > 1500)) return;
+  if (!auto.value) decidedAt = Date.now();
+  const was = localStorage.getItem(AUTO_KEY);
+  auto.value = autoSize(now.length, was === 'small' || was === 'large' ? was : null);
+  localStorage.setItem(AUTO_KEY, auto.value);
+}, { immediate: true });
+const size = computed<Size>(() => chosen.value ?? auto.value ?? 'large');
+
+/** What the page shows. Small draws at most once a second; whatever stops being shared is gone at once. */
+type Frame = { tiles: Tile[]; order: string[]; notes: typeof notes; doing: typeof doing; trips: typeof trips };
+const latest = () => ({ tiles: settled.value, order: order.value, notes: new Map(notes), doing: new Map(doing), trips: new Map(trips) });
+const still = shallowRef<Frame | null>(null);
+const frame = computed<Frame>(() => still.value ?? { tiles: settled.value, order: order.value, notes, doing, trips });
+const people = (f: Frame) => f.tiles.flatMap((t) => t.mates.map((mate) => ({ mate, place: f.notes.get(mate.row.id)?.place })));
+let drawnAt = 0;
+let later: ReturnType<typeof setTimeout> | undefined;
+function draw() {
+  clearTimeout(later);
+  later = undefined;
+  drawnAt = Date.now();
+  still.value = latest();
+}
+watch(
+  () => (size.value === 'small' ? latest() : null),
+  (next) => {
+    if (!next) return void (clearTimeout(later), (later = undefined), (still.value = null));
+    const wait = drawnAt + 1000 - Date.now();
+    if (wait <= 0 || !still.value || takenAway(people(still.value), people(next))) draw();
+    else later ??= setTimeout(draw, wait);
+  },
+  { immediate: true },
+);
+const items = computed(() => frame.value.tiles.map((t) => itemOf(t, frame.value.doing.get(t.id))));
 const count = computed(() => counts(items.value));
 const filter = ref<Filter>('all');
 const search = ref('');
@@ -62,53 +117,51 @@ function sortBy(key: SortKey) {
   else sort.value = null;
 }
 const list = computed(() => {
-  const some = ordered(shown(items.value, filter.value, search.value), places.value);
-  return layout.value === 'table' && sort.value ? sorted(some, sort.value, down.value) : some;
+  // the places drawn with those panels: a panel doesn't move before it changes
+  const at = new Map(frame.value.order.map((id, i) => [id, i]));
+  const some = shown(items.value, filter.value, search.value).sort((a, b) => (at.get(a.id) ?? 1e9) - (at.get(b.id) ?? 1e9));
+  return size.value === 'table' && sort.value ? sorted(some, sort.value, down.value) : some;
 });
 
-const chosenLayout = ref(localStorage.getItem(LAYOUT_KEY));
-/** Cards first; with very many people the table is the first choice. */
-const layout = computed(() => (chosenLayout.value === 'table' || chosenLayout.value === 'cards' ? chosenLayout.value : count.value.all >= 25 ? 'table' : 'cards'));
 const width = ref(0);
-const columns = computed(() => cardColumns(list.value.length, width.value));
 const height = ref(0);
-/** A row of cards shares its lines, so it is worked out here and not in the card. */
-const rows = computed(() =>
-  cardRows(
-    list.value.map(({ tile }) => {
-      const m = tile.mates[0];
-      const faces = tile.ship?.faces.length;
-      return { ship: !!tile.ship, aboard: tile.mates.length, guns: tile.ship ? 0 : gunsOf(m.extra?.gear).length, camera: cams.has(m.row.id) || held.has(m.row.id), lastShip: !tile.ship && !!m.extra?.lastShip, contract: tile.mates.some((x) => x.extra?.contract), reads: !tile.ship ? readLines(readingsOf(m)) : faces === 4 ? 3 : faces === 2 ? 2 : 1 };
-    }),
-    columns.value,
-    height.value,
-    width.value,
-  ),
-);
-const rowOf = (n: number) => rows.value[Math.floor(n / columns.value)];
+const upright = ref(window.innerHeight > window.innerWidth);
+const onShape = () => (upright.value = window.innerHeight > window.innerWidth);
+const listed = computed(() => list.value.map((i) => i.tile));
+const wall = computed(() => wallOf(listed.value, width.value, height.value, items.value.length === 1, upright.value));
+const sideways = computed(() => size.value === 'large' && wall.value.sideways);
 /** The rest of the bar, where it is narrow. */
 const menu = ref(false);
 
 /** What happened to anybody listed, the newest first. */
 const happenedHere = computed(() =>
   list.value
-    .flatMap((i) => i.tile.mates.flatMap((m) => (notes.get(m.row.id)?.events ?? []).map((e) => ({ ...e, id: m.row.id, key: `${m.row.id}:${e.key}`, who: m.row.name }))))
+    .flatMap((i) => i.tile.mates.flatMap((m) => (frame.value.notes.get(m.row.id)?.events ?? []).map((e) => ({ ...e, id: m.row.id, key: `${m.row.id}:${e.key}`, who: m.row.name }))))
     .sort((a, b) => Date.parse(b.at) - Date.parse(a.at)),
 );
 const panel = ref(false);
 const alerts = ref(false);
 const inPanel = computed(() => (alerts.value ? happenedHere.value.filter((e) => e.severity !== 'info') : happenedHere.value).slice(0, 60));
 
-const setLayout = (l: 'cards' | 'table') => localStorage.setItem(LAYOUT_KEY, (chosenLayout.value = l));
+const setSize = (s: Size) => localStorage.setItem(SIZE_KEY, (chosen.value = s));
 const PICTURES = ['auto', 'camera', 'ship'] as const;
 const PICTURE_WORD = { auto: 'Auto', camera: 'Camera', ship: 'Ship' };
-const LAYOUT_WORD = { cards: 'Cards', table: 'Table' };
+const SIZE_WORD = { large: 'Large', small: 'Small', table: 'Table' };
 const picture = ref<(typeof PICTURES)[number]>(PICTURES.find((p) => p === localStorage.getItem(PICTURE_KEY)) ?? 'auto');
 const setPicture = (p: (typeof PICTURES)[number]) => localStorage.setItem(PICTURE_KEY, (picture.value = p));
-const pickOrg = (t: string) => localStorage.setItem(ORG_KEY, (tag.value = t));
+function pickOrg(t: string) {
+  if (t !== tag.value) auto.value = null;
+  localStorage.setItem(ORG_KEY, (tag.value = t));
+}
 
-/** Still pictures only, and only of those listed. */
-watch(() => list.value.flatMap((i) => i.tile.mates.slice(0, 4).map((m) => m.row.id)).join('\n'), (ids) => show(ids ? ids.split('\n') : [], null), { immediate: true });
+/** Who has the page to themselves. */
+const solo = computed(() => (size.value === 'large' && (wall.value.mode === 'foot' || wall.value.mode === 'ship') ? (listed.value[0]?.mates[0].row.id ?? null) : null));
+watch(solo, (id) => liveOnly(id ? [id] : []));
+const point = (id: string | null) => liveOnly(id ? [id] : solo.value ? [solo.value] : []);
+/** Still pictures of those in a filled panel or a row of the table; Small asks for none. */
+const sighted = ref<string[]>([]);
+const wanted = computed(() => (size.value === 'large' ? sighted.value : size.value === 'table' ? list.value.flatMap((i) => i.tile.mates.slice(0, 4).map((m) => m.row.id)) : []).join('\n'));
+watch([wanted, solo], ([ids, picked]) => show(ids ? ids.split('\n') : [], picked), { immediate: true });
 
 const { openPerson } = useTelemetry();
 function open(id: string) {
@@ -133,26 +186,40 @@ async function askOrgs() {
   orgs.value = [...new Set(listed.map((o: any) => String(o?.tag ?? '').toUpperCase()).filter(Boolean))];
   answered.value = true;
 }
-/** Where the list was, to come back to it after somebody was opened. */
+/** Where the list was, to come back to it after somebody was opened: how far down, and how far sideways. */
 const scroller = ref<HTMLElement | null>(null);
 const SCROLL_KEY = `telemetry.overview.scroll.${props.kind}`;
 let restored = false;
 watch(list, () => {
   if (restored || !list.value.length) return;
   restored = true;
-  requestAnimationFrame(() => scroller.value && (scroller.value.scrollTop = Number(sessionStorage.getItem(SCROLL_KEY)) || 0));
+  // after the panels have their sizes
+  requestAnimationFrame(() => requestAnimationFrame(() => {
+    const [top, left] = String(sessionStorage.getItem(SCROLL_KEY) ?? '').split(' ').map(Number);
+    scroller.value?.scrollTo(left || 0, top || 0);
+  }));
 }, { immediate: true, flush: 'post' });
-const onScroll = () => restored && sessionStorage.setItem(SCROLL_KEY, String(scroller.value?.scrollTop ?? 0));
+const onScroll = () => restored && sessionStorage.setItem(SCROLL_KEY, `${scroller.value?.scrollTop ?? 0} ${scroller.value?.scrollLeft ?? 0}`);
+/** A wheel has only one direction: on the page that goes sideways it goes that way. */
+function onWheel(e: WheelEvent) {
+  if (!sideways.value || e.ctrlKey || Math.abs(e.deltaY) <= Math.abs(e.deltaX) || (e.target as HTMLElement).closest('.log')) return;
+  e.preventDefault();
+  scroller.value!.scrollLeft += e.deltaMode ? e.deltaY * 40 : e.deltaY;
+}
 onMounted(() => {
   leave = clock.look((t) => t - now.value > 4900 && (now.value = t));
   void askOrgs(); // also how the Party page learns that you are signed out
   if (scroller.value && typeof ResizeObserver === 'function') (sized = new ResizeObserver(([e]) => ([width.value, height.value] = [e.contentRect.width, roomFor(e.contentRect.height)]))).observe(scroller.value);
   [width.value, height.value] = [scroller.value?.clientWidth ?? 0, scroller.value?.clientHeight ?? 0];
+  window.addEventListener('resize', onShape);
 });
 onBeforeUnmount(() => {
   gone = true;
   sized?.disconnect();
   clearTimeout(again);
+  clearTimeout(waiting);
+  clearTimeout(later);
+  window.removeEventListener('resize', onShape);
   leave?.();
 });
 
@@ -181,7 +248,7 @@ const empty = computed(() => {
           <button v-for="[k, label] in FILTERS" :key="k" type="button" :class="{ on: filter === k, help: k === 'help' && count.help }" :aria-pressed="filter === k" :data-test="`ov-filter-${k}`" @click="filter = k">{{ label }} <i>{{ count[k] }}</i></button>
         </div>
         <div role="group" aria-label="Layout">
-          <button v-for="l in ['cards', 'table'] as const" :key="l" type="button" :class="{ on: layout === l }" :aria-pressed="layout === l" :data-test="`ov-${l}`" @click="setLayout(l)">{{ LAYOUT_WORD[l] }}</button>
+          <button v-for="s in ['large', 'small', 'table'] as const" :key="s" type="button" :class="{ on: size === s }" :aria-pressed="size === s" :data-test="`ov-${s}`" @click="setSize(s)">{{ SIZE_WORD[s] }}</button>
         </div>
         <div class="menu">
           <div role="group" aria-label="Picture">
@@ -198,12 +265,10 @@ const empty = computed(() => {
       </div>
     </header>
     <div class="mid" :class="{ paneled: panel }">
-      <div ref="scroller" class="scroll" @scroll="onScroll">
+      <div ref="scroller" class="scroll" :class="{ sideways }" @scroll="onScroll" @wheel="onWheel">
         <p v-if="!list.length" class="tl-empty msg" role="status" data-test="ov-empty">{{ empty }}</p>
-        <OverviewTable v-else-if="layout === 'table'" :items="list" :cams="cams" :notes="notes" :doing="doing" :trips="trips" :picture="picture" :now="now" :sort="sort" :down="down" @open="open" @sort="sortBy" />
-        <div v-else class="cards" :style="{ '--cols': columns, gridTemplateRows: rows.map((r) => `${r.height}px`).join(' ') }">
-          <OverviewCard v-for="(i, n) in list" :key="i.id" :item="i" :lines="rowOf(n).lines" :reads="rowOf(n).reads" :tall="rowOf(n).tall" :cams="cams" :notes="notes" :doing="doing.get(i.id)" :trip="trips.get(i.id) ?? null" :picture="picture" :now="now" :wide="width ? width / columns - 8 : 0" @open="open" @point="point" />
-        </div>
+        <OverviewTable v-else-if="size === 'table'" :items="list" :cams="cams" :notes="frame.notes" :doing="frame.doing" :trips="frame.trips" :picture="picture" :now="now" :sort="sort" :down="down" @open="open" @sort="sortBy" />
+        <PeopleWall v-else-if="width" :tiles="listed" :wall="wall" :small="size === 'small'" :cams="cams" :notes="frame.notes" :doing="frame.doing" :trips="frame.trips" :speeds="speeds" :picture="picture" :now="now" :detail="detail" :root="scroller" @open="open" @point="point" @seen="sighted = $event" />
       </div>
       <aside v-if="panel" class="log" data-test="ov-log">
         <header>
@@ -236,9 +301,8 @@ nav, .tools, .tools > div, .menu > div { display: flex; } .view { display: none;
 .bar button i { margin-left: 4px; font-style: normal; color: var(--tl-faint); }
 input { width: 130px; padding: 0 10px; border: 0; border-left: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; font-size: 12px; }
 .mid { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: 8px; } .mid.paneled { grid-template-columns: minmax(0, 1fr) 320px; }
-.scroll { min-width: 0; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; }
+.scroll { min-width: 0; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .scroll.sideways { overflow: auto hidden; }
 .msg { margin: 40px auto; max-width: 44ch; text-align: center; }
-.cards { display: grid; grid-template-columns: repeat(var(--cols), minmax(0, 1fr)); gap: 8px; align-content: start; }
 .log { min-height: 0; display: flex; flex-direction: column; background: var(--tl-panel); border: 1px solid var(--tl-line); }
 .log header { flex: none; display: flex; border-bottom: 1px solid var(--tl-line); } .log button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }
 .log header button { min-height: 36px; padding: 0 14px; font-size: 12px; font-weight: 700; color: var(--tl-dim); } .log header button.on { color: #fff; box-shadow: inset 0 -2px 0 var(--tl-acc); }
