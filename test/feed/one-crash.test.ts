@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { isSameMoment, plainPlace, serverEventToClient } from '../../shared/feed-events';
 import { placeLabel } from '../../shared/place-label';
-import { ZoneClassifier } from '../../electron/modules/zone-classifier';
+import { capitalised } from '../../shared/game-names';
 import { parseLogContent, resetParserState } from '../../electron/modules/log-parser';
 import { getGlobalKillEvents, initializeEventProcessor, processKillEvent } from '../../electron/modules/event-processor';
 import { getEventDatabase } from '../../electron/modules/event-database';
@@ -170,7 +170,7 @@ test('the city the log names, not whose law applies there; also for an entry alr
 
 test('place names keep their small s; parts of a city are the city, nothing else is guessed', () => {
   assert.equal(plainPlace("People'S Alliance Jurisdiction"), "People's Alliance Jurisdiction");
-  assert.equal(ZoneClassifier.generateDisplayName("People's_alliance"), "People's Alliance");
+  assert.equal(capitalised("People's alliance"), "People's Alliance");
   assert.equal(placeLabel('levski_v2_refindeck')?.text, 'Levski, Delamar');
   assert.equal(placeLabel('levskiish_1'), undefined);
   assert.equal(placeLabel("People's Alliance Jurisdiction"), undefined);

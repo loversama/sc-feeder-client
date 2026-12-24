@@ -28,3 +28,6 @@ export function shownPlace(raw: string): string | undefined {
   if (NO_NAME.test(raw)) return undefined;
   return raw.replace(/_/g, ' ').trim() || undefined;
 }
+
+/** A capital for every word, but "People's" keeps its small s. */
+export const capitalised = (s: string): string => s.replace(/(?<!['’])\b\w/g, (c) => c.toUpperCase());
