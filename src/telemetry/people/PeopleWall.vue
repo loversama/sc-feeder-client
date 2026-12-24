@@ -113,7 +113,7 @@ function onKey(e: KeyboardEvent) {
 .wall { display: grid; gap: 8px; grid-template-columns: repeat(var(--wall-n), minmax(0, 1fr)); grid-auto-rows: var(--wall-h); }
 /* low and wide: one row that goes on to the right */
 .wall.sideways { width: max-content; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: var(--wall-w); }
-.cell { min-width: 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.cell { min-width: 0; min-height: 0; overflow: clip; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .small { display: grid; grid-template-columns: repeat(auto-fill, minmax(228px, 1fr)); grid-auto-rows: 116px; grid-auto-flow: dense; gap: 8px; align-content: start; }
 .small > .big { grid-column: span 2; }
 @container ov (max-width: 463px) { .small > .big { grid-column: span 1; } }
