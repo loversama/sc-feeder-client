@@ -5,7 +5,7 @@
  */
 import { computed } from 'vue';
 import type { Fx } from '../../../shared/overlay/overlay-effects';
-import { LOW_HULL, wayAt } from '../../../shared/overlay/overlay-effects';
+import { LOW_HULL, farAt, wayAt } from '../../../shared/overlay/overlay-effects';
 import { shipLabel } from '../../../shared/overlay/overlay-format';
 import { etaText, farText, jumpText } from '../../telemetry/widgets/local-format';
 import type { OverlayShip } from '../../../shared/overlay/overlay-resolve';
@@ -31,8 +31,9 @@ const trip = computed(() => {
   const j = props.fx?.jump;
   const t = j?.trip;
   if (!t || (t.stage !== 'travelling' && t.stage !== 'arrived' && t.stage !== 'interrupted')) return null;
-  const [far, unit] = farText(t.distance);
-  const distance = t.distance ? `${far} ${unit.replace('million', 'M')}` : '';
+  const left = farAt(j!, props.now ?? j!.at);
+  const [far, unit] = farText(left);
+  const distance = left ? `${far} ${unit.replace('million', 'M')}` : '';
   const goal = t.target ? `${t.near ? 'near ' : ''}${t.target.name}` : '';
   // hull trouble is said during a jump too: the numbers it stands in for are covered
   const hurt = props.ship.hull !== null && props.ship.hull < LOW_HULL ? `Hull ${pct(props.ship.hull)}` : '';

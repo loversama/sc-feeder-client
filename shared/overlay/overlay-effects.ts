@@ -93,7 +93,17 @@ export type Jump = {
   calibration?: number;
   /** the line never goes back below this */
   floor: number;
+  /** and the distance left never goes back above this */
+  cap: number;
 };
+
+/** The distance left now: down to nothing when the countdown is, evenly between reports. */
+export function farAt(j: Jump, now: number): number | null {
+  const { stage, distance, eta } = j.trip;
+  if (distance === null || stage !== 'travelling' || !eta || eta <= 0) return distance;
+  const gone = Math.max(0, Math.min(1, (now - j.at) / 1000 / eta));
+  return Math.min(j.cap, distance * (1 - gone));
+}
 
 /** Where the line of a jump stands now: from the last report on with the time left, as the countdown does. */
 export function wayAt(j: Jump, now: number): number | null {
@@ -210,7 +220,7 @@ function jump(s: Extract<Subject, { kind: 'ship' }>, m: Memo | undefined, memo: 
   if (trip.stage === 'arrived' || trip.stage === 'interrupted') {
     if (m?.stage === trip.stage) memo.until = m.until;
     else if (m?.stage === 'travelling' || (m?.stage === 'aligning' && trip.stage === 'arrived')) memo.until = now + ENDED_MS;
-    if (memo.until > now) out.jump = { trip, at: now, floor: 0 };
+    if (memo.until > now) out.jump = { trip, at: now, floor: 0, cap: Infinity };
     return;
   }
   if (trip.stage === 'none' || trip.stage === 'cooldown') return;
@@ -218,5 +228,5 @@ function jump(s: Extract<Subject, { kind: 'ship' }>, m: Memo | undefined, memo: 
   memo.eta = trip.eta;
   memo.at = m && m.stage === trip.stage && m.eta === trip.eta ? m.at : now;
   const same = last?.trip.stage === 'travelling' && trip.stage === 'travelling' && last.trip.target?.id === trip.target?.id;
-  out.jump = { trip, at: memo.at, floor: same ? (wayAt(last, now) ?? 0) : 0, ...(s.spool === undefined ? {} : { spool: s.spool, calibration: s.calibration ?? 0 }) };
+  out.jump = { trip, at: memo.at, floor: same ? (wayAt(last, now) ?? 0) : 0, cap: same ? (farAt(last, now) ?? Infinity) : Infinity, ...(s.spool === undefined ? {} : { spool: s.spool, calibration: s.calibration ?? 0 }) };
 }
