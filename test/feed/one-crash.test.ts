@@ -197,3 +197,11 @@ test('a dogfight: ships of one class destroyed within seconds stay apart', () =>
   assert.equal(isSameMoment(death('Marrow', 'Quillon', 0), wreck('Quillon', 1000, { vehicleClass: 'AEGS_Gladius', vehicle: 'AEGS_Gladius' })), false, 'another class');
   assert.equal(isSameMoment(death('Marrow', 'Quillon', 0), wreck('Quillon', 1000)), true);
 });
+
+test('the server\'s copy of a crash keeps what the ship flew into', () => {
+  const e = serverEventToClient({
+    id: 'hit-1', type: 'vehicle_destruction', timestamp: new Date(START).toISOString(),
+    data: { victims: ['Test_Jo'], killers: [], vehicle: 'ORIG_m80', vehicleClass: 'ORIG_m80', reason: 'Collision', collisionWith: 'HangarDoor_Large_123456' },
+  }, 'Test_Jo');
+  assert.equal(e?.eventData?.collisionWith, 'HangarDoor_Large_123456');
+});
