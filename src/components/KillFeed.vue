@@ -1916,6 +1916,10 @@ onMounted(async () => { // Make onMounted async
           currentPlayerShip.value = killEvent.playerShip;
         }
 
+        // entries that turned out to be this same moment leave the list
+        const folded = new Set(killEvent.metadata?.mergedFrom);
+        if (allEvents.value.some((ev) => folded.has(ev.id))) allEvents.value = allEvents.value.filter((ev) => !folded.has(ev.id));
+
         // Find existing event by ID in unified event array
         const existingIndex = allEvents.value.findIndex((ev: KillEvent) => ev.id === killEvent!.id);
 

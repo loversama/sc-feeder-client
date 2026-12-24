@@ -34,6 +34,8 @@ export type Story = {
   /** The part of the ship that hit, e.g. "tail". */
   part?: string;
   aboard?: Array<Person & { died?: boolean }>;
+  /** The owner is known to have been flying. */
+  flew?: boolean;
   place?: Named;
   /** 'AC' shows as a badge; 'PU' only as a row of the opened entry. */
   mode?: 'AC' | 'PU';
@@ -82,7 +84,28 @@ function target(into: Story['into']): Piece[] {
   return into.thing ? [{ thing: into.thing }] : [];
 }
 
+/** Whose ship the story is about. */
+const ownerOf = (s: Story) => (s.kind === 'destroyed' ? s.whom : s.who);
+
+/** Somebody else's ship you were in: "You and 2 others died when …". null = the usual sentence. */
+function ride(s: Story): Piece[] | null {
+  const me = s.aboard?.find((p) => p.you);
+  const owner = ownerOf(s);
+  if (!me || owner?.you || s.kind === 'killed' || s.kind === 'bump' || (s.kind === 'destroyed' && s.who?.you)) return null;
+  const others = deaths(s).filter((p) => !p.you);
+  const lead: Piece[] = !me.died
+    ? [t('You were aboard when ')]
+    : [{ you: 'You' }, ...(others.length === 1 ? [t(' and '), object(others[0])] : others.length ? [t(` and ${others.length} others`)] : []), t(' died when ')];
+  const ship: Piece = s.ship ? { ship: s.ship } : t('ship');
+  if (s.kind === 'destroyed') return [...lead, ...owned(owner, s.ship), t(' was destroyed'), ...(s.who ? [t(' by '), object(s.who)] : [])];
+  if (s.kind === 'own-blown') return [...lead, ...owned(owner, s.ship), t(' self-destructed')];
+  const into = target(s.into);
+  return [...lead, ...(s.flew && owner ? [subject(owner), t(' crashed their '), ship] : [...owned(owner, s.ship), t(' crashed')]), ...(into.length ? [t(' into '), ...into] : [])];
+}
+
 export function sentence(s: Story): Piece[] {
+  const mineToTell = ride(s);
+  if (mineToTell) return mineToTell;
   const { who, whom, ship } = s;
   const into = target(s.into);
   const more = (list: Person[] | undefined) => (list ?? []).flatMap((p) => [t(' and '), object(p)]);
@@ -152,7 +175,7 @@ export const startsOpen = (s: Story): boolean => toneOf(s) !== 'other' && deaths
 
 /** "Took you and Marrow with it": a crash whose owner is known to have died, and somebody else with them. */
 export function took(s: Story): Piece[] | null {
-  if (s.kind !== 'crash' || !s.who) return null;
+  if (s.kind !== 'crash' || !s.who || ride(s)) return null; // the sentence already says who
   const dead = deaths(s);
   if (!dead.some((p) => same(p, s.who))) return null;
   const others = dead.filter((p) => !same(p, s.who)).sort((a, b) => Number(!!b.you) - Number(!!a.you));

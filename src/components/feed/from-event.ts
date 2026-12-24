@@ -146,6 +146,7 @@ export function eventStory(e: KillEvent, o: StoryOptions): Story {
       ...base(e),
       ...(lost ? { ship: lost } : {}),
       ...(aboard.size ? { aboard: [...aboard.values()] } : {}),
+      ...(d.ownerFlew || (str(d.driverName) && str(d.driverName) === (ownerName ?? found)) ? { flew: true } : {}),
       ...arms,
     };
     if (reason === 'Collision') {

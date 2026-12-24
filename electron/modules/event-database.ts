@@ -614,6 +614,23 @@ export class EventDatabase {
     }
   }
 
+  /** The stored events close enough to `event` to be the same moment, closest first. */
+  getEventsNear(event: KillEvent): KillEvent[] {
+    if (!this.isInitialized) return [];
+    const at = new Date(event.timestamp).getTime();
+    const rows = this.db.prepare(`
+      SELECT * FROM events
+      WHERE timestamp BETWEEN ? AND ? AND hidden = 0
+      ORDER BY ABS(timestamp - ?) LIMIT 100
+    `).all(at - MATCH_WINDOW_MS, at + MATCH_WINDOW_MS, at) as EventRow[];
+    return this.parseRows(rows);
+  }
+
+  /** Takes a row folded into another out of the feed. Hidden, not deleted: the server may send its id again. */
+  hideEvent(id: string): void {
+    if (this.isInitialized) this.db.prepare('UPDATE events SET hidden = 1 WHERE id = ?').run(id);
+  }
+
   /** The stored event that is the same moment as `event` (see isSameMoment), closest in time first. */
   findSimilarEvent(event: KillEvent): KillEvent | null {
     if (!this.isInitialized) {
@@ -624,18 +641,9 @@ export class EventDatabase {
       const correlationId = event.eventData?.correlationId;
       if (typeof correlationId === 'string') {
         const byId = this.getEventById(correlationId);
-        if (byId) return byId;
+        if (byId && !this.isHidden(correlationId)) return byId;
       }
-      const at = new Date(event.timestamp).getTime();
-      const rows = this.db.prepare(`
-        SELECT * FROM events
-        WHERE timestamp BETWEEN ? AND ? AND hidden = 0
-        ORDER BY ABS(timestamp - ?) LIMIT 100
-      `).all(at - MATCH_WINDOW_MS, at + MATCH_WINDOW_MS, at) as EventRow[];
-      for (const candidate of this.parseRows(rows)) {
-        if (isSameMoment(candidate, event)) return candidate;
-      }
-      return null;
+      return this.getEventsNear(event).find((candidate) => isSameMoment(candidate, event)) ?? null;
     } catch (error) {
       logger.error(MODULE_NAME, 'Failed to find similar event:', error);
       return null;

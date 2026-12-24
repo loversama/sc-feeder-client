@@ -9,6 +9,9 @@ export interface KillWordsData {
   /** Whose ship it was, found by the server where the game's line names nobody. An owner only: not aboard, not dead. */
   shipOwner?: string;
   pilotDied?: boolean;
+  /** The owner was in the pilot seat: a matching driver number, or the server's name for the driver. */
+  ownerFlew?: boolean;
+  driverName?: string;
   killedBy?: string;
   /** The server's word for a SelfDestruct line: only 'self_destruct…' is the owner; 'vehicle_destroyed' names nobody. */
   deathContext?: { cause?: string; killer?: string; unnamedPlayer?: unknown } | null;
@@ -55,6 +58,21 @@ export function shipWords(me: string, killers: string[], victims: string[], ship
   const Whose = whose.charAt(0).toUpperCase() + whose.slice(1);
   const by = killers.find(known) ?? (data.killedBy === 'named_killer' || data.deathContext?.unnamedPlayer ? 'Another player' : data.deathContext?.cause === 'combat' ? data.deathContext.killer : undefined);
   const aboard = data.aboard?.find((a) => a.name === me);
+  // somebody else's ship you were in: your side of it comes first
+  if (aboard && !mine && by !== me) {
+    const others = [...new Set([...(data.aboard ?? []).filter((a) => a.died).map((a) => a.name), ...(data.pilotDied && owner ? [owner] : [])])].filter((n) => n !== me);
+    const lead = !aboard.died ? 'You were aboard' : `You${others.length === 1 ? ` and ${others[0]}` : others.length ? ` and ${others.length} others` : ''} died`;
+    let what: string;
+    if (data.reason === 'Collision') {
+      const into = hitWords(data.collision?.hitEntity) || hitWords(data.collisionWith);
+      const flew = owner && (data.ownerFlew || data.driverName === owner);
+      what = `${flew ? `${owner} crashed their ${craft}` : `${whose} crashed`}${into ? ` into ${into}` : ''}`;
+    } else if (data.reason === 'Combat' || data.reason === 'SelfDestruct') {
+      const blown = data.reason === 'SelfDestruct' && !by && killers.includes('Self-Destruct') && data.deathContext?.cause !== 'vehicle_destroyed';
+      what = blown ? `${whose} self-destructed` : `${whose} was destroyed${by ? ` by ${by}` : ''}`;
+    } else return null;
+    return `${lead} when ${what}`;
+  }
   // about yourself, said once: the sentence about your own ship, or what follows about your ride
   const you = !aboard || mine ? '' : `. You were aboard${aboard.died ? ' and died' : ''}`;
   const died = mine && (data.pilotDied || aboard?.died) ? ' and died' : '';
