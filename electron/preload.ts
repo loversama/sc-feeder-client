@@ -131,6 +131,13 @@ contextBridge.exposeInMainWorld('logMonitorApi', {
   setNotificationSettings: (value: boolean): Promise<boolean> => ipcRenderer.invoke('set-notification-settings', value),
   getLastActivePage: (): Promise<string> => ipcRenderer.invoke('get-last-active-page'),
   setLastActivePage: (page: string): Promise<string> => ipcRenderer.invoke('set-last-active-page', page),
+  getFeedShipPictures: (): Promise<boolean> => ipcRenderer.invoke('get-feed-ship-pictures'),
+  setFeedShipPictures: (value: boolean): Promise<boolean> => ipcRenderer.invoke('set-feed-ship-pictures', value),
+  onFeedShipPictures: (callback: (on: boolean) => void): (() => void) => {
+    const listener = (_event: Electron.IpcRendererEvent, on: boolean) => callback(on);
+    ipcRenderer.on('feed-ship-pictures', listener);
+    return () => ipcRenderer.removeListener('feed-ship-pictures', listener);
+  },
   getFetchProfileData: (): Promise<boolean> => ipcRenderer.invoke('get-fetch-profile-data'),
   setFetchProfileData: (value: boolean): Promise<boolean> => ipcRenderer.invoke('set-fetch-profile-data', value),
   getSoundEffects: (): Promise<boolean> => ipcRenderer.invoke('get-sound-effects'),

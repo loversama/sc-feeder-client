@@ -351,6 +351,12 @@ const seen = () => {
 document.addEventListener('visibilitychange', seen);
 onUnmounted(() => document.removeEventListener('visibilitychange', seen));
 
+/** The small broken ship on your own entries: a setting, followed at once. */
+const shipPictures = ref(true);
+void window.logMonitorApi?.getFeedShipPictures?.().then((on) => (shipPictures.value = on !== false), () => {});
+const stopShipPictures = window.logMonitorApi?.onFeedShipPictures?.((on) => (shipPictures.value = on));
+onUnmounted(() => stopShipPictures?.());
+
 // Show all events in the kill feed
 const currentEvents = computed(() => {
   if (!onScreen.value) return lastEvents;
@@ -2262,6 +2268,7 @@ onUnmounted(() => {
           :story="eventStory(item.event, storyOptions)"
           :time="formatTime(item.event.timestamp)"
           :private="item.event.visibility === 'private'"
+          :pictures="shipPictures"
           :open="openChoices.get(item.event.id)"
           :at-top="isAtTop()"
           @toggle="openChoices.set(item.event.id, $event)"

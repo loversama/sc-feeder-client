@@ -112,13 +112,6 @@ export function sentence(s: Story): Piece[] {
   }
 }
 
-/** What the panel's head says when the place is not known. */
-export function heading(s: Story): string {
-  if (s.kind === 'own-blown') return 'Self-destruct';
-  if (s.kind === 'crash') return 'Crash';
-  return s.kind === 'destroyed' && s.who ? 'Ship destroyed' : 'Ship lost';
-}
-
 export type Aboard = { died: Person[]; alive: Person[] };
 
 /** The person the sentence is about losing something: their row would only repeat it. */

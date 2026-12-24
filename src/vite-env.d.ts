@@ -80,6 +80,9 @@ declare global {
       setNotificationSettings: (value: boolean) => Promise<boolean>;
       getLastActivePage: () => Promise<string>;
       setLastActivePage: (page: string) => Promise<string>;
+      getFeedShipPictures: () => Promise<boolean>;
+      setFeedShipPictures: (value: boolean) => Promise<boolean>;
+      onFeedShipPictures: (callback: (on: boolean) => void) => () => void;
       getFetchProfileData: () => Promise<boolean>; // Get profile data fetching setting
       setFetchProfileData: (value: boolean) => Promise<boolean>; // Set profile data fetching setting
       getSoundEffects: () => Promise<boolean>; // Get sound effects setting

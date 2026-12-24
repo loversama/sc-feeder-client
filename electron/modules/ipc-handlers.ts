@@ -273,6 +273,14 @@ export function registerIpcHandlers() {
         return !!value;
     });
 
+    ipcMain.handle('get-feed-ship-pictures', () => ConfigManager.getFeedShipPictures());
+    ipcMain.handle('set-feed-ship-pictures', (_event, value: boolean) => {
+        ConfigManager.setFeedShipPictures(!!value);
+        // the feed follows at once
+        for (const w of BrowserWindow.getAllWindows()) if (!w.isDestroyed()) w.webContents.send('feed-ship-pictures', !!value);
+        return !!value;
+    });
+
     ipcMain.handle('get-sound-effects', () => {
         return ConfigManager.getPlaySoundEffects();
     });

@@ -53,6 +53,9 @@ export interface LogMonitorApi {
   setNotificationSettings: (value: boolean) => Promise<boolean>;
   getLastActivePage: () => Promise<string>;
   setLastActivePage: (page: string) => Promise<string>;
+  getFeedShipPictures: () => Promise<boolean>;
+  setFeedShipPictures: (value: boolean) => Promise<boolean>;
+  onFeedShipPictures: (callback: (on: boolean) => void) => () => void;
   getFetchProfileData: () => Promise<boolean>;
   setFetchProfileData: (value: boolean) => Promise<boolean>;
   getSoundEffects: () => Promise<boolean>;

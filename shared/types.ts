@@ -168,6 +168,8 @@ export interface StoreSchema {
   // apiKey: string; // Removed
   offlineMode: boolean;
   csvLogPath: string;
+  // The small broken ship on your own entries in the kill feed
+  feedShipPictures: boolean;
   // Profile data fetching setting
   fetchProfileData: boolean;
   // Profile data cache

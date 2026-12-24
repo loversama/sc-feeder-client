@@ -13,6 +13,7 @@ import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import TelemetryPage from '../telemetry/TelemetryPage.vue';
 import WebSkeleton from '../main-window/WebSkeleton.vue';
 import MapSharePrompt from '../components/MapSharePrompt.vue';
+import { CircleUser, Settings } from 'lucide-vue-next';
 
 const api = window.voidlogMainView;
 const SECTIONS: { key: MainSection; label: string }[] = [
@@ -35,6 +36,8 @@ const telemetryUsed = ref(false);
 const player = shallowRef<TelemetryPerson | null>(null);
 watch([section, ready], () => ready.value && section.value === 'telemetry' && (telemetryUsed.value = true));
 
+/** The app's settings, the same window as the feed's cog. */
+const openSettings = () => void window.logMonitorApi.openSettingsWindow();
 const open = (s: MainSection) => {
   clearSearch();
   if (s === 'telemetry') player.value = null;
@@ -145,9 +148,14 @@ onBeforeUnmount(() => {
         <input ref="box" v-model="query" type="search" maxlength="60" :placeholder="shortHint ? 'Search' : 'Search wiki, players, orgs'" aria-label="Search" spellcheck="false" @input="say" @keydown="searchKey" @click="say" />
         <button v-if="query" type="button" class="x" aria-label="Clear search" @click="clearSearch"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button>
       </div>
-      <button v-if="signedIn" type="button" class="set" :class="{ on: section === 'profile-settings' }" title="Account settings" aria-label="Account settings" @click="open('profile-settings')">
-        <svg viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 17h3M11 17h9M15 4.5v5M9 14.5v5" /></svg>
+      <div class="tools">
+      <button type="button" class="set" title="Settings" aria-label="Settings" @click="openSettings">
+        <Settings :size="18" aria-hidden="true" />
       </button>
+      <button v-if="signedIn" type="button" class="set" :class="{ on: section === 'profile-settings' }" title="Account settings" aria-label="Account settings" @click="open('profile-settings')">
+        <CircleUser :size="18" aria-hidden="true" />
+      </button>
+      </div>
       <i class="load" :class="{ busy }" aria-hidden="true" />
     </header>
     <MapSharePrompt />
@@ -181,7 +189,7 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 /* 142 px on the right belong to the window buttons (window-bar.css). Dragging works anywhere between the controls. */
 .mw-head { flex: none; }
 .mw-bar { position: relative; flex: none; display: flex; align-items: center; gap: 4px 18px; height: 56px; padding: 0 142px 0 16px; background: #131317; border-bottom: 1px solid rgba(255, 255, 255, 0.1); }
-.nav, .find, .set, .back { -webkit-app-region: no-drag; }
+.nav, .find, .tools, .back { -webkit-app-region: no-drag; }
 .brand { display: flex; align-items: center; gap: 10px; font-size: 15px; font-weight: 700; color: #fff; }
 .brand img { width: 24px; height: 24px; }
 .brand i { font-style: normal; color: #8484fc; }
@@ -201,6 +209,7 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
 .find input::-webkit-search-cancel-button { display: none; }
 .x { position: absolute; right: 2px; top: 2px; width: 30px; height: 30px; display: grid; place-items: center; }
 .x svg { width: 13px; height: 13px; }
+.tools { flex: none; display: flex; gap: 2px; margin-left: -8px; }
 .set { width: 34px; height: 34px; display: grid; place-items: center; color: #b4b4bf; }
 .set:hover, .set.on { color: #fff; }
 
@@ -230,9 +239,8 @@ svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width:
   .brand { order: 0; }
   .back { order: 0; }
   .find { order: 1; max-width: none; margin: 0; }
-  .set { order: 2; margin-right: 130px; }
-  .find:last-of-type { margin-right: 130px; }
-  .set ~ .load { order: 4; }
+  .tools { order: 2; margin-right: 130px; }
+  .tools ~ .load { order: 4; }
   .nav { order: 3; width: 100%; height: 36px; overflow-x: auto; scrollbar-width: none; }
   .nav button { padding: 0 10px; font-size: 12px; }
   .nav button.on::after { inset-inline: 10px; }
