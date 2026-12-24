@@ -36,7 +36,7 @@ test('a kill and a death', () => {
   assert.equal(kill.weapon?.id, 'rifle_01');
   assert.equal(kill.cause, 'In combat');
   const died = eventStory(ev({ killers: ['Environment'], victims: ['Test_Moss'], deathType: 'Crash' }), o);
-  assert.equal(read(died), 'Test Moss died');
+  assert.equal(read(died), 'Test_Moss died', 'a handle keeps its underscore');
   assert.equal(died.whom?.id, 'Test_Moss');
 });
 
@@ -47,4 +47,23 @@ test('a survived bump', () => {
 
 test('nothing is ever said as unknown', () => {
   assert.doesNotMatch(read(wreck({ reason: 'Combat' }, { killers: ['Unknown'], victims: ['Unknown pilot'], vehicleType: undefined, vehicleModel: undefined })), /unknown|undefined/i);
+});
+
+test('handles as written; an item and a numbered NPC id still read as words', () => {
+  const kill = eventStory(ev({ killers: ['A_Raven_7'], victims: ['TestPilot'], deathType: 'Combat', weapon: 'behr_rifle' }), o);
+  assert.equal(read(kill), 'A_Raven_7 killed you');
+  assert.equal(kill.weapon?.name, 'behr rifle');
+  assert.equal(eventStory(ev({ victims: ['Human_Guard_123456789'], deathType: 'Crash' }), o).whom?.name, 'Human Guard 123456789');
+});
+
+test('a ship read from its class starts with a capital', () => {
+  assert.equal(read(wreck({ reason: 'Combat' }, { killers: ['Brack'], vehicleType: 'orig_m80', vehicleModel: 'ORIG_m80' })), 'Brack destroyed your Orig m80');
+  const bare = eventStory(ev({ victims: ['TestPilot'], vehicleType: 'm80', vehicleModel: 'ORIG_m80', eventData: { reason: 'Collision' } }), o);
+  assert.equal(bare.ship?.name, 'M80');
+});
+
+test('a bump names the ship although the event store wrote Player', () => {
+  const s = bumpStory(ev({ id: 'bump_ANVL_Hornet_F7A_9000000000007_1798070000000', eventType: 'ship_bump', vehicleModel: 'Player', eventData: { parts: ['Wing'] } }), o);
+  assert.match(read(s), /^Your (F7A |Hornet)[^’]*’s wing hit something$/);
+  assert.doesNotMatch(read(s), /Player/);
 });

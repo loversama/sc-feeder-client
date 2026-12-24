@@ -24,13 +24,27 @@ const parts = (list: unknown): string | undefined => {
   return words.join(' and ') || undefined;
 };
 
+/**
+ * A player's handle as it is written. Without a name from the game's lists the window's own fallback only swaps
+ * underscores for spaces, which is right for an item and wrong for a handle.
+ */
+function handle(id: string, o: StoryOptions): string {
+  const named = o.name(id);
+  // the window's fallback also drops a number at the end
+  const guesses = [id, id.replace(/^(.+?)_\d+$/, '$1')].map((g) => g.replace(/_/g, ' '));
+  return guesses.includes(named) && !/_\d{6,}$/.test(id) && !isShipClass(id) ? id : named;
+}
+
+/** A ship read from its class name (orig_m80 → "m80") starts with a capital. */
+const shipCalled = (id: string, o: StoryOptions): string => o.name(id).replace(/^[a-z]/, (c) => c.toUpperCase());
+
 function person(e: KillEvent, id: string, o: StoryOptions): Person {
   if (same(id, o.me)) return { name: id, id, you: true };
   if (o.isNpc(id)) return { name: o.name(id), id: o.name(id), npc: true };
   const x = e as KillEvent & Record<string, any>;
   const side = e.victims?.[0] === id ? 'victim' : e.killers?.[0] === id ? 'attacker' : null;
   const sid = side ? str(x[`${side}OrgSid`]) : '';
-  return { name: o.name(id), id, ...(sid && sid !== '-' ? { org: sid } : {}), ...(playerAsk(e, id, false)?.proven ? { proven: true } : {}) };
+  return { name: handle(id, o), id, ...(sid && sid !== '-' ? { org: sid } : {}), ...(playerAsk(e, id, false)?.proven ? { proven: true } : {}) };
 }
 
 /** The other side's RSI details, for the opened entry. */
@@ -62,7 +76,8 @@ const base = (e: KillEvent): Pick<Story, 'id' | 'at' | 'place' | 'mode'> => ({
 /** A bump the ship survived. */
 export function bumpStory(e: KillEvent, o: StoryOptions): Story {
   const d = (e.eventData ?? {}) as Record<string, any>;
-  const model = str(e.vehicleModel) || /^bump_(.+)_\d+$/.exec(e.id)?.[1] || '';
+  // the event store writes 'Player' where an event names no vehicle: the id has the ship
+  const model = (known(e.vehicleModel) ? str(e.vehicleModel) : '') || /^bump_(.+)_\d+$/.exec(e.id)?.[1] || '';
   const hit = hitWords(str(d.hitEntity));
   const mine = !e.playerHandle || !o.me || same(e.playerHandle, o.me);
   return {
@@ -82,7 +97,7 @@ export function eventStory(e: KillEvent, o: StoryOptions): Story {
   const killers = (e.killers ?? []).filter(known);
   const model = str(e.vehicleModel) || str(e.vehicleType);
   const type = str(e.vehicleType);
-  const shipNamed = known(type) ? o.name(type) : known(model) ? shipName(model) : '';
+  const shipNamed = known(type) ? shipCalled(type, o) : known(model) ? shipName(model) : '';
   const ship: Named | undefined = shipNamed ? { name: shipNamed, id: model || type } : undefined;
   const weapon = str(e.weapon);
   const damage = str(e.damageType);
@@ -98,7 +113,7 @@ export function eventStory(e: KillEvent, o: StoryOptions): Story {
     return {
       ...s,
       ...(details ? { about: details } : {}),
-      ...(win && known(own) && own !== s.ship?.id ? { yourShip: { name: o.name(own), id: own } } : {}),
+      ...(win && known(own) && own !== s.ship?.id ? { yourShip: { name: shipCalled(own, o), id: own } } : {}),
     };
   };
 
@@ -109,7 +124,7 @@ export function eventStory(e: KillEvent, o: StoryOptions): Story {
     const ownerName = npcShip || shipVictim ? undefined : victims.find((v) => v !== model);
     const owner = ownerName ? person(e, ownerName, o) : undefined;
     const lost: Named | undefined = shipVictim
-      ? { name: known(type) ? o.name(type) : shipName(victims[0]), id: model || victims[0] }
+      ? { name: known(type) ? shipCalled(type, o) : shipName(victims[0]), id: model || victims[0] }
       : ship && npcShip ? { ...ship, npc: true } : ship;
     const unnamed = d.killedBy === 'named_killer' || !!d.deathContext?.unnamedPlayer;
     const named = killers.find((k) => k !== model);
