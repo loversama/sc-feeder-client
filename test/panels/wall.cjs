@@ -24,7 +24,7 @@ async function open(size, query) {
   win.setContentSize(width, height - 55);
   await win.loadFile(PAGE, { query: { scene: 'flight', rich: '1', still: '1', ...query } });
   const run = (js) => win.webContents.executeJavaScript(js);
-  for (let i = 0; i < 100 && !(await run(`!!document.querySelector('.ov .cell > *, .ov .small > *, .ov [data-test=wall-foot] .open')`)); i++) await sleep(100);
+  for (let i = 0; i < 100 && !(await run(`!!document.querySelector('.ov .cell > *, .ov .small > *, .ov [data-test=wall-few] > .blk')`)); i++) await sleep(100);
   await sleep(1500);
   return { win, run };
 }
@@ -64,7 +64,8 @@ const LOW = `[...document.querySelectorAll('.ov .art .fig')].filter((f) => getCo
 
 /** Panels with their size; size, set, panels, which way it scrolls. */
 const SIZES = [
-  ['1280x842', 'p3', 3, ''], ['1280x842', 'p5', 5, ''], ['1280x842', 'p8', 8, 'down'], ['1280x842', 'one', 1, ''], ['1280x842', 'two', 2, ''], ['1280x842', 'p1s', 1, ''],
+  // one to three people have their own layout: few.cjs
+  ['1280x842', 'p5', 5, ''], ['1280x842', 'p8', 8, 'down'], ['1280x842', 'one', 1, ''], ['1280x842', 'two', 2, ''],
   ['1913x1000', 'p5', 5, ''], ['2000x1347', 'p8', 8, ''], ['1078x1225', 'p8', 8, 'down'], ['1078x1225', 'one', 1, ''],
   ['2560x720', 'p8', 8, 'side'], ['2560x720', 'two', 2, ''],
 ];
@@ -106,7 +107,7 @@ app.whenReady().then(async () => {
   }
   {
     const { win, run } = await open('1280x842', { view: 'party', set: 'p1' });
-    check(await run(`!!document.querySelector('[data-test=wall-foot] .open') && !document.querySelector('.ov .cell') && !document.querySelector('[data-test=person-back]')`), 'one person on foot: their own full page, without Back');
+    check(await run(`!!document.querySelector('[data-test=wall-few] > .blk[data-kind=gear]') && !document.querySelector('.ov .cell') && !document.querySelector('[data-test=person-back]')`), 'one person on foot: their panels, without Back');
     win.destroy();
   }
 

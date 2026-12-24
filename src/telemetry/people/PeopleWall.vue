@@ -5,14 +5,14 @@
  * One person alone gets the page. Where everything stands is decided in ./rules.ts.
  */
 import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
-import CamsOpen from '../cams/CamsOpen.vue';
+import FewWall from './FewWall.vue';
+import { FEW } from './few';
 import PersonPanel from './PersonPanel.vue';
 import ShipPanel from './ShipPanel.vue';
 import SmallPanel from './SmallPanel.vue';
 import type { Speeds } from './flight-of';
 import { unit, type Wall } from './rules';
 import type { Cam } from '../cams/rules/cams';
-import { CALM } from '../cams/rules/doing';
 import type { Note } from '../cams/rules/note';
 import type { Doing, Trip } from '../cams/rules/ship-trip';
 import type { Tile } from '../cams/rules/tiles';
@@ -29,15 +29,19 @@ const props = defineProps<{
   speeds: Map<string, Speeds>;
   picture: 'auto' | 'camera' | 'ship';
   now: number;
-  /** What the opened view of one person on foot shows besides the panel's data. */
+  /** What is known besides the panel's data about one person alone. */
   detail: Detail;
+  /** The room for panels. */
+  width: number;
+  height: number;
   /** The box that scrolls, to know what is in sight. */
   root: HTMLElement | null;
 }>();
 const emit = defineEmits<{ open: [id: string]; point: [id: string | null]; /** who is in a panel that is filled */ seen: [ids: string[]] }>();
 
-const only = computed(() => (!props.small && (props.wall.mode === 'foot' || props.wall.mode === 'ship') ? props.tiles[0] : null));
-const vessel = (t: Tile) => !!t.ship && (t.mates.length > 1 || props.wall.mode === 'ship');
+/** One to three people: the Pilot page's own panels for each. */
+const few = computed(() => !props.small && props.tiles.length > 0 && props.tiles.reduce((n, t) => n + t.mates.length, 0) <= FEW);
+const vessel = (t: Tile) => !!t.ship && t.mates.length > 1;
 
 // ---- in sight ----
 const cells = new Map<string, Element>();
@@ -73,7 +77,7 @@ watch(
 );
 onBeforeUnmount(() => watcher?.disconnect());
 const filled = (id: string) => blind || inSight.has(id);
-const seen = computed(() => (props.small ? [] : only.value ? only.value.mates : props.tiles.filter((t) => filled(t.id)).flatMap((t) => t.mates)).map((m) => m.row.id).join('\n'));
+const seen = computed(() => (props.small ? [] : props.tiles.filter((t) => few.value || filled(t.id)).flatMap((t) => t.mates)).map((m) => m.row.id).join('\n'));
 watch(seen, (ids) => emit('seen', ids ? ids.split('\n') : []), { immediate: true });
 
 /** Sideways, the arrow keys go from panel to panel; the focus brings it into view. */
@@ -92,9 +96,7 @@ function onKey(e: KeyboardEvent) {
 </script>
 
 <template>
-  <div v-if="only && wall.mode === 'foot'" class="focus" data-test="wall-foot">
-    <CamsOpen :who="only.mates[0]" :tile="only" :cams="cams" :events="detail.events" :spot="detail.spot" :contract="detail.contract" :state="doing.get(only.id) ?? CALM" back="" />
-  </div>
+  <FewWall v-if="few" :tiles="tiles" :cams="cams" :notes="notes" :doing="doing" :trips="trips" :speeds="speeds" :picture="picture" :now="now" :width="width" :height="height" :spot="detail.spot" @open="emit('open', $event)" @point="emit('point', $event)" />
   <div v-else-if="small" class="small" data-test="wall-small">
     <SmallPanel v-for="t in tiles" :key="t.id" :data-id="t.id" :tile="t" :note="notes.get(t.mates[0].row.id)" :doing="doing.get(t.id)" :trip="trips.get(t.id)" :now="now" @open="emit('open', $event)" />
   </div>
@@ -109,7 +111,6 @@ function onKey(e: KeyboardEvent) {
 </template>
 
 <style scoped>
-.focus { height: 100%; display: flex; flex-direction: column; container: focus / size; }
 .wall { display: grid; gap: 8px; grid-template-columns: repeat(var(--wall-n), minmax(0, 1fr)); grid-auto-rows: var(--wall-h); }
 /* low and wide: one row that goes on to the right */
 .wall.sideways { width: max-content; grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: var(--wall-w); }

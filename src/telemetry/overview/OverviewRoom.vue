@@ -7,6 +7,7 @@ import { PLACES } from '../cams/place';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, provide } from 'vue';
 import { roomFor } from '../layout/grid';
 import PeopleWall from '../people/PeopleWall.vue';
+import { FEW } from '../people/few';
 import OverviewTable from './OverviewTable.vue';
 import { counts, itemOf, shown, sorted, type Filter, type SortKey } from './rules';
 import { autoSize, noSeats, places, settle, storedSize, takenAway, wallOf, type Size } from '../people/rules';
@@ -129,7 +130,7 @@ const upright = ref(window.innerHeight > window.innerWidth);
 const onShape = () => (upright.value = window.innerHeight > window.innerWidth);
 const listed = computed(() => list.value.map((i) => i.tile));
 const wall = computed(() => wallOf(listed.value, width.value, height.value, items.value.length === 1, upright.value));
-const sideways = computed(() => size.value === 'large' && wall.value.sideways);
+const sideways = computed(() => size.value === 'large' && wall.value.sideways && items.value.reduce((n, i) => n + i.tile.mates.length, 0) > FEW);
 /** The rest of the bar, where it is narrow. */
 const menu = ref(false);
 
@@ -268,7 +269,7 @@ const empty = computed(() => {
       <div ref="scroller" class="scroll" :class="{ sideways }" @scroll="onScroll" @wheel="onWheel">
         <p v-if="!list.length" class="tl-empty msg" role="status" data-test="ov-empty">{{ empty }}</p>
         <OverviewTable v-else-if="size === 'table'" :items="list" :cams="cams" :notes="frame.notes" :doing="frame.doing" :trips="frame.trips" :picture="picture" :now="now" :sort="sort" :down="down" @open="open" @sort="sortBy" />
-        <PeopleWall v-else-if="width" :tiles="listed" :wall="wall" :small="size === 'small'" :cams="cams" :notes="frame.notes" :doing="frame.doing" :trips="frame.trips" :speeds="speeds" :picture="picture" :now="now" :detail="detail" :root="scroller" @open="open" @point="point" @seen="sighted = $event" />
+        <PeopleWall v-else-if="width" :tiles="listed" :wall="wall" :small="size === 'small'" :cams="cams" :notes="frame.notes" :doing="frame.doing" :trips="frame.trips" :speeds="speeds" :picture="picture" :now="now" :detail="detail" :width="width" :height="height" :root="scroller" @open="open" @point="point" @seen="sighted = $event" />
       </div>
       <aside v-if="panel" class="log" data-test="ov-log">
         <header>

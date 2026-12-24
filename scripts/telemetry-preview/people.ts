@@ -73,7 +73,23 @@ const ORG30: Member[] = [
   foot('Kestrel', { hp: 0, bpm: 41, state: 'downed', gear: gear(A), place: 'Daymar' }), foot('Moss Alder', { place: 'Orison', gear: gear(C) }),
 ];
 
+/** One to three people, for test/panels/few.cjs: ship, on foot, cameras or none, little shared, a jump, two aboard. */
+const NOCAM = (m: Member): Member => ({ ...m, cam: false });
+const SET_DOWN = (landed: boolean) => {
+  const v = vehicle({ cls: 'DRAK_Corsair', hull: 0.71, faces: [0.9, 0.38, 0, 0.82], speed: landed ? 0 : 14, alt: landed ? 0 : 46, climb: landed ? 0 : -3, gear: true, landed, h2: 0.62, qt: 0.64 });
+  return v;
+};
+const LITTLE: Member = { name: 'Orrin', hp: 100, o2: 97, bpm: 72, water: 71, food: 78, orgs: [0], cam: false, events: [] };
+const FEW: Record<string, Member[]> = {
+  f1s: [HALDEN], f1f: [QUILLON], f1n: [NOCAM(SYULEN)], f1c: [ONE[0], ONE[1]],
+  f2: [HALDEN, QUILLON], f2n: [NOCAM(HALDEN), BRACK], f2s: [HALDEN, CORVANE], f2l: [HALDEN, LITTLE],
+  // on the ground, and coming in with the gear out
+  f1p: [{ ...HALDEN, vehicle: SET_DOWN(true) }], f1g: [{ ...HALDEN, vehicle: SET_DOWN(false) }],
+  f3: [HALDEN, QUILLON, VEYRA], f3n: [SYULEN, BRACK, DUNMORE], f3l: [CORVANE, LITTLE, VEYRA], f3c: [ONE[0], ONE[1], QUILLON], f1j: [VEYRA], f4: [HALDEN, QUILLON, VEYRA, BRACK],
+};
+
 export const SETS: Record<string, Member[]> = {
+  ...FEW,
   p1: [QUILLON], p1s: [HALDEN], p3: [HALDEN, QUILLON, VEYRA], p5: [HALDEN, QUILLON, VEYRA, BRACK, DUNMORE], p8: [HALDEN, QUILLON, VEYRA, BRACK, CORVANE, TANSY, SYULEN, DUNMORE],
   one: ONE, two: TWO, o6: [...ONE.slice(0, 2), QUILLON, VEYRA, BRACK, CORVANE], o30: ORG30,
 };

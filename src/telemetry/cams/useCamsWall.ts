@@ -7,6 +7,7 @@ import type { BoardEvent } from '../../../shared/telemetry/live-model';
 import type { Doing, Trend, Trip } from './rules/ship-trip';
 import { allCameras, allFeeds } from './rules/all';
 import { happened, type Note } from './rules/note';
+import { FEW } from '../people/few';
 import { camFeed, camOnly, type Cam, type Place } from './rules/cams';
 import type { WallClock } from './rules/clock';
 import { doings } from './rules/doing';
@@ -194,7 +195,8 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     set(trips, running, tell);
     set(doing, new Map(next.flatMap((t) => (t.ship ? [[t.id, rules.step(t.id, t.ship, running.get(t.id) ?? null, now)] as const] : []))), tell);
 
-    set(notes, new Map(next.flatMap((t) => t.mates.map((m) => [m.row.id, { place: placed?.(m.row.name).spot?.here, events: happened(feed!.events(m.row.id)) }] as const))), tell);
+    const small = next.reduce((n, t) => n + t.mates.length, 0) <= FEW;
+    set(notes, new Map(next.flatMap((t) => t.mates.map((m) => [m.row.id, { place: placed?.(m.row.name).spot?.here, events: happened(feed!.events(m.row.id)), ...(small ? { log: feed!.events(m.row.id).slice(0, 40) } : {}) }] as const))), tell);
 
     if (!opened) return;
     const tile = next.find((t) => t.mates.some((m) => m.row.id === opened));

@@ -2,7 +2,7 @@
 import { agoText, eventView, isNoiseEvent, type BoardEvent } from '../../../../shared/telemetry/live-model';
 
 export type Happened = { key: string; text: string; tag: string; severity: string; at: string };
-export type Note = { place?: string; /** The newest first. */ events?: Happened[] };
+export type Note = { place?: string; /** The newest first. */ events?: Happened[]; /** The same as they came, for a Timeline; only while few people are listed. */ log?: BoardEvent[] };
 /** The newest events worth saying. */
 export const happened = (events: BoardEvent[], most = 8): Happened[] =>
   events
