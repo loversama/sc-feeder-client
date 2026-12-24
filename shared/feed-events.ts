@@ -226,7 +226,9 @@ export function serverEventToClient(se: any, username: string | null): KillEvent
       eventDescription: '', // formatted by the event processor from the participants
       eventData: {
         correlationId: str(se.correlationId), vehicleId: str(d.vehicleId), reason: str(d.reason),
-        ...Object.fromEntries(['aboard', 'collision', 'deathDetails', 'killedBy', 'pilotDied', 'deathContext', 'shipOwner', 'isNpcTarget'].filter((k) => d[k]).map((k) => [k, d[k]])),
+        ...Object.fromEntries(['aboard', 'collision', 'deathDetails', 'killedBy', 'pilotDied', 'deathContext', 'shipOwner', 'isNpcTarget', 'vehicleClass', 'driverName'].filter((k) => d[k]).map((k) => [k, d[k]])),
+        // the owner was in the pilot seat: only a matching number is proof of it
+        ...(d.driverGeid && d.driverGeid !== '0' && d.driverGeid === d.ownerGeid ? { ownerFlew: true } : {}),
       },
     };
   }
@@ -290,6 +292,31 @@ function wreckOf(e: KillEvent): string | undefined {
   return /destroyed vehicle/i.test(d?.reason ?? '') ? /_(\d{6,})$/.exec(d?.fromZone ?? '')?.[1] : undefined;
 }
 
+const deathDetailsOf = (e: KillEvent) => e.eventData?.deathDetails ?? e.data?.deathDetails;
+/** The destroyed ship itself (its line, or a server copy of it), not a death line about somebody who was in it. */
+const isWreck = (e: KillEvent) => !!e.eventData?.reason && e.eventType !== 'death' && e.eventType !== 'kill';
+export const aboutWreck = (e: KillEvent) => isWreck(e) || /destroyed vehicle/i.test(deathDetailsOf(e)?.reason ?? '');
+const shipClassOf = (e: KillEvent) =>
+  norm(String(e.eventData?.vehicleClass ?? e.data?.vehicleClass ?? (isWreck(e) ? e.vehicleModel : deathDetailsOf(e)?.fromZone) ?? '').replace(/_\d{6,}$/, '')).replace(/^(player|unknown|npc)$/, '');
+const isPilotName = (n: string | undefined): n is string => !!n && !/^(unknown( pilot)?|environment)$/i.test(n);
+/** A wreck's victims are its owner (an NPC ship has none to name). */
+const ownersIn = (e: KillEvent) => (e.eventData?.isNpcTarget ? [] : (e.victims ?? []).filter((n) => isPilotName(n) && n !== e.vehicleModel));
+const ownerOf = (e: KillEvent) => norm((isWreck(e) ? ownersIn(e)[0] : undefined) ?? e.eventData?.shipOwner);
+const peopleOf = (e: KillEvent) =>
+  [...(e.eventData?.aboard ?? []).map((a: any) => a?.name), ...(e.eventData?.isNpcTarget ? [] : e.victims ?? []), e.eventData?.shipOwner].filter(isPilotName).map(norm);
+
+/** Copies of other people's lines come without the ship's number: the ship's class, its owner and who was in it decide. */
+function sameShip(a: KillEvent, b: KillEvent): boolean {
+  if (shipClassOf(a) !== shipClassOf(b)) return false;
+  const [oa, ob] = [ownerOf(a), ownerOf(b)];
+  if (oa && ob) return oa === ob;
+  if (a.eventData?.isNpcTarget || b.eventData?.isNpcTarget) return false;
+  const inB = peopleOf(b);
+  if (peopleOf(a).some((n) => inB.includes(n))) return true;
+  const rodeIn = (e: KillEvent) => !!e.playerName && peopleOf(e).includes(norm(e.playerName));
+  return (!oa && rodeIn(a)) || (!ob && rodeIn(b));
+}
+
 /** Everybody either copy puts aboard; a death known to one of them is known. */
 function bothAboard(a: any[] = [], b: any[] = []) {
   const all = new Map<string, boolean>();
@@ -316,6 +343,7 @@ export function isSameMoment(a: KillEvent, b: KillEvent): boolean {
     const va = wreckOf(a);
     const vb = wreckOf(b);
     if (va && vb) return va === vb;
+    if (aboutWreck(a) && aboutWreck(b) && shipClassOf(a) && shipClassOf(b)) return dt <= 5000 && sameShip(a, b);
     const victims = (e: KillEvent) => known(e.victims).sort().join('|');
     const killers = (e: KillEvent) => known(e.killers).filter((k) => k !== 'environment').sort().join('|');
     return victims(a) !== '' && victims(a) === victims(b) && agree(killers(a), killers(b))
@@ -385,22 +413,37 @@ export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillE
     out.victims = people(main.victims, other.victims);
   }
   // A death line's copy joining its wreck: the entry stays the ship's (its owner, its kind); who died is one of those aboard.
-  const isDeathCopy = (e: KillEvent) => !e.eventData?.reason && !!e.eventData?.deathDetails;
-  let thrown: Array<{ name: string; died: boolean }> = [];
-  const [wreck, death] = isDeathCopy(existing) ? [incoming, existing] : [existing, incoming];
-  if (isDeathCopy(death) && wreck.eventData?.reason) {
-    out.killers = wreck.killers;
-    out.victims = wreck.victims;
-    out.deathType = wreck.deathType;
-    out.eventType = wreck.eventType;
-    thrown = known(death.victims).length ? death.victims.map((name) => ({ name, died: true })) : [];
+  const thrown: Array<{ name: string; died: boolean }> = [];
+  const wrecks = [existing, incoming].filter(isWreck);
+  const wreck = wrecks.length === 1 ? wrecks[0] : undefined;
+  if (wreck) {
+    const death = wreck === existing ? incoming : existing;
+    for (const k of ['killers', 'victims', 'deathType', 'eventType', 'vehicleType', 'vehicleModel', 'vehicleId'] as const) out[k] = wreck[k];
+    thrown.push(...(death.victims ?? []).filter(isPilotName).map((name) => ({ name, died: true })));
+  } else if (wrecks.length === 2) {
+    // two copies of the wreck: the owner this PC read from its own log, else the other's
+    let fromOther = ownersIn(other);
+    // the log says the ship is not the player's (it would name them): an older entry that did was wrong
+    if (isLocal(main) && main.eventData?.ownerGeid) fromOther = fromOther.filter((n) => !sameName(n, main.playerName));
+    const owners = ownersIn(main).length ? ownersIn(main) : fromOther;
+    out.victims = owners.length ? owners : main.victims;
+  }
+  for (const w of wrecks) if (w.eventData?.pilotDied) thrown.push(...ownersIn(w).map((name) => ({ name, died: true })));
+  // The place: this PC's own log, then the player's own copy, then anybody's; a corrected copy replaces its older self.
+  if (isCombatEvent(main)) {
+    const rank = (e: KillEvent) => (isLocal(e) ? 2 : sameName(e.playerHandle, e.playerName) ? 1 : 0);
+    const later = rank(incoming) - rank(existing) || (main === incoming || (!!incoming.serverId && incoming.serverId === existing.serverId) ? 1 : -1);
+    const [first, second] = later > 0 ? [incoming, existing] : [existing, incoming];
+    out.location = [first, second].find((e) => plainPlace(e.location))?.location ?? out.location;
+    if (rank(first) === 1) out.playerHandle = first.playerHandle;
   }
   const s1 = existing.metadata?.source;
   const s2 = incoming.metadata?.source;
   out.id = existing.id;
   // the latest copy from the server: it can fold an earlier event of its own into a newer one
   if (incoming.serverId) out.serverId = incoming.serverId;
-  out.eventData = { ...(other.eventData ?? {}), ...(main.eventData ?? {}) };
+  if (wreck?.serverId) out.serverId = wreck.serverId; // the ship's page, not one passenger's
+  out.eventData = { ...(other.eventData ?? {}), ...(main.eventData ?? {}), ...(wreck ? { reason: wreck.eventData!.reason } : {}) };
   const aboard = bothAboard(existing.eventData?.aboard, [...(incoming.eventData?.aboard ?? []), ...thrown]);
   if (aboard.length) out.eventData.aboard = aboard;
   if (isCombatEvent(main) && out.eventData.reason) {
@@ -418,7 +461,7 @@ export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillE
     ...(other.metadata ?? {}), ...(main.metadata ?? {}),
     source: { server: !!(s1?.server || s2?.server), local: !!(s1?.local || s2?.local), external: !!(s1?.external || s2?.external) && !(s1?.local || s2?.local) },
     ...(existing.id !== incoming.id || existing.metadata?.mergedFrom
-      ? { mergedFrom: [...new Set([...(existing.metadata?.mergedFrom ?? []), ...(existing.id !== incoming.id ? [incoming.id] : [])])] }
+      ? { mergedFrom: [...new Set([...(existing.metadata?.mergedFrom ?? []), ...(existing.id !== incoming.id ? [incoming.id, ...(incoming.metadata?.mergedFrom ?? [])] : [])])] }
       : {}),
   };
   return out as KillEvent;

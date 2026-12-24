@@ -5,7 +5,7 @@ import { getMainWindow } from './window-manager';
 import { getCurrentUsername } from './log-parser';
 import * as logger from './logger';
 import { byTime, newestFirst, rowSignature } from '../../shared/feed-window';
-import { isCombatEvent, isSameMoment, justHappened, mergeSameMoment } from '../../shared/feed-events';
+import { aboutWreck, isCombatEvent, isSameMoment, justHappened, mergeSameMoment } from '../../shared/feed-events';
 
 const MODULE_NAME = 'EventStore';
 
@@ -143,7 +143,7 @@ export class EventStore extends EventEmitter {
       const isNew = !existing;
       // Read before the merge can touch it: a log read again or a repeated server copy often changes nothing.
       const before = existing ? rowSignature(existing) : '';
-      const targetEvent = existing ? mergeSameMoment(existing, incoming) : incoming;
+      const { event: targetEvent, gone } = this.foldSameWreck(existing ? mergeSameMoment(existing, incoming) : incoming);
       if (existing && existing.id !== incoming.id) {
         logger.info(MODULE_NAME, `Same moment: ${incoming.id} folded into ${existing.id}`);
       }
@@ -175,7 +175,7 @@ export class EventStore extends EventEmitter {
 
       // Send to renderer (skip during backup scanning)
       // Nothing to tell the feed when the row reads as it did (it would flash, or roll in while the feed is loading).
-      if (!this._suppressRendererUpdates && (isNew || rowSignature(targetEvent) !== before)) {
+      if (!this._suppressRendererUpdates && (isNew || gone || rowSignature(targetEvent) !== before)) {
         this.sendEventToRenderer(targetEvent, source, isNew, isNew && !options.silent && justHappened(targetEvent));
       }
 
@@ -184,6 +184,29 @@ export class EventStore extends EventEmitter {
       logger.error(MODULE_NAME, `Failed to add event ${event.id}:`, error);
       return { isNew: true, event };
     }
+  }
+
+  /**
+   * An update can show that entries already saved are one destroyed ship (the owner's name comes seconds later).
+   * They become one; the window drops the others by `mergedFrom`.
+   */
+  private foldSameWreck(event: KillEvent): { event: KillEvent; gone: boolean } {
+    const done = new Set<string>();
+    while (aboutWreck(event)) {
+      const other = [...this.memoryCache, ...this.database.getEventsNear(event)].find(
+        (e) => e.id !== event.id && !done.has(e.id) && aboutWreck(e) && isSameMoment(event, e),
+      );
+      if (!other) break;
+      // the row the log finds again by its id stays
+      const ownLine = (e: KillEvent) => e.id.startsWith('vd410_');
+      const [keep, drop] = ownLine(other) && !ownLine(event) ? [other, event] : [event, other];
+      event = mergeSameMoment(keep, drop);
+      done.add(drop.id);
+      this.database.hideEvent(drop.id);
+      this.memoryCache = this.memoryCache.filter((e) => e.id !== drop.id);
+      logger.info(MODULE_NAME, `Same wreck: ${drop.id} folded into ${keep.id}`);
+    }
+    return { event, gone: done.size > 0 };
   }
 
   /**

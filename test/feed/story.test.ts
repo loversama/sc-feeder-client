@@ -23,14 +23,14 @@ test('a ride that ends in a crash is one row that grows', async () => {
       `<${at(80)}> [Notice] <[ActorState] Dead> [ACTOR STATE][CSCActorControlStateDead::PrePhysicsUpdate] Actor 'TestPilot' [${ME}] ejected from zone 'ORIG_m80_${SHIP}' [${SHIP}] to zone 'Stanton2_Orison' [9000000000003] due to previous zone being in a destroyed vehicle with detached interior. [Team_ActorFeatures][Actor]\n`,
   );
   const mine = async () => ((await getGlobalKillEvents(50)) as any[]).filter((e) => e.eventData?.vehicleId === SHIP);
-  assert.equal((await mine())[0].eventDescription, "Somebody's M80 crashed and took you with it");
+  assert.equal((await mine())[0].eventDescription, "You died when somebody's M80 crashed");
   const rung = seen.notifications.length;
   await read(
     `<${at(9500)}> [Notice] <CEntity::OnOwnerRemoved - unblock removal> Moving zone hosted child id = ${OWNER} name = Test_Ava to unblock removal of parent id = ${SHIP} name = ORIG_m80_${SHIP} into zone host id = 9000000000003 name = Stanton2_Orison [Team_EntitySystemTech]\n`,
   );
   const rows = await mine();
   assert.equal(rows.length, 1);
-  assert.equal(rows[0].eventDescription, "Test_Ava's M80 crashed and took you with it");
+  assert.equal(rows[0].eventDescription, "You died when Test_Ava's M80 crashed");
   assert.deepEqual(rows[0].victims, ['Test_Ava'], 'the placeholder gives way to the name');
   assert.equal(seen.notifications.length, rung, 'an update does not ring again');
 
@@ -39,7 +39,7 @@ test('a ride that ends in a crash is one row that grows', async () => {
   await addOrUpdateEvent(death, 'server');
   const all = (await getGlobalKillEvents(50)) as any[];
   assert.equal(all.length, 1, all.map((e) => e.eventDescription).join(' | '));
-  assert.equal(all[0].eventDescription, "Test_Ava's M80 crashed and took you with it");
+  assert.equal(all[0].eventDescription, "You died when Test_Ava's M80 crashed");
 
   // a restart in the middle of the session: the whole log again, silently, changes nothing on screen
   const before = JSON.stringify(all[0]);

@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { bumpStory, eventStory } from '../../src/components/feed/from-event';
 import { shipWords } from '../../shared/kill-words';
+import { serverEventToClient } from '../../shared/feed-events';
 import { sentence, toneOf, type Story } from '../../src/components/feed/story';
 
 const o = { me: 'TestPilot', name: (id: string) => id.replace(/^(AEGS|DRAK)_/, '').replace(/_/g, ' '), isNpc: (id: string) => id.startsWith('PU_') };
@@ -96,4 +97,18 @@ test('an owner the server found by their number is named, but not put aboard', (
   assert.equal(read(wreck(found, { killers: ['TestPilot'], victims: ['Marrow'] })), 'You destroyed Marrow’s Gladius');
   assert.equal(read(wreck({ ...found, isNpcTarget: true }, { killers: ['TestPilot'], victims: ['AEGS_Gladius'] })), 'You destroyed an NPC Gladius');
   assert.equal(shipWords('TestPilot', ['TestPilot'], ['Unknown pilot'], 'Gladius', found), "You destroyed Test_Found's Gladius");
+});
+
+test('a crash says the owner crashed it only when they are known to have flown', () => {
+  const data = { reason: 'Collision', aboard: [{ name: 'TestPilot', died: true }, { name: 'Test_Owner', died: true }] };
+  const x = { victims: ['Test_Owner'] };
+  assert.equal(read(wreck(data, x)), 'You and Test_Owner died when Test_Owner’s Gladius crashed');
+  for (const proof of [{ ownerFlew: true }, { driverName: 'Test_Owner' }]) {
+    assert.equal(read(wreck({ ...data, ...proof }, x)), 'You and Test_Owner died when Test_Owner crashed their Gladius');
+    assert.equal(shipWords('TestPilot', [], x.victims, 'Gladius', { ...data, ...proof }), 'You and Test_Owner died when Test_Owner crashed their Gladius');
+  }
+  const server = serverEventToClient({ id: 'x', type: 'vehicle_destruction', data: { victims: ['Test_Owner'], reason: 'Collision', ownerGeid: '7', driverGeid: '0', unpiloted: false } }, 'TestPilot')!;
+  assert.equal(server.eventData?.ownerFlew, undefined);
+  assert.equal(shipWords('TestPilot', ['Raven'], x.victims, 'Gladius', { ...data, reason: 'Combat' }), "You and Test_Owner died when Test_Owner's Gladius was destroyed by Raven");
+  assert.equal(shipWords('TestPilot', [], x.victims, 'Gladius', { reason: 'Collision', aboard: [{ name: 'TestPilot', died: false }] }), "You were aboard when Test_Owner's Gladius crashed");
 });

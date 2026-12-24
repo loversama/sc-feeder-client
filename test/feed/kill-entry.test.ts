@@ -40,11 +40,24 @@ const dead = (name: string) => ({ ...p(name), died: true });
 const meDead = { ...you, died: true };
 const words = (x: Piece[] | null) => x && x.map((q) => ('you' in q ? q.you : 'person' in q ? q.person.name : 'text' in q ? q.text : '')).join('');
 
+test('a ship that was not yours and you were in it: your side first', () => {
+  const crash = (x: Partial<Story>, ...aboard: Story['aboard'] & {}) => story({ kind: 'crash', who: p('Halden'), ship, aboard, ...x });
+  assert.equal(read(crash({}, meDead)), 'You died when Halden’s Gladius crashed');
+  assert.equal(read(crash({}, meDead, dead('Marrow'))), 'You and Marrow died when Halden’s Gladius crashed');
+  assert.equal(read(crash({}, meDead, dead('Marrow'), dead('Halden'))), 'You and 2 others died when Halden’s Gladius crashed');
+  assert.equal(read(crash({ flew: true }, meDead, dead('Halden'))), 'You and Halden died when Halden crashed their Gladius');
+  assert.equal(read(crash({ into: { thing: { name: 'the ground' } } }, you, dead('Halden'))), 'You were aboard when Halden’s Gladius crashed into the ground');
+  assert.equal(read(story({ kind: 'destroyed', who: p('Raven'), whom: p('Halden'), ship, aboard: [meDead] })), 'You died when Halden’s Gladius was destroyed by Raven');
+  assert.equal(read(story({ kind: 'crash', ship, aboard: [meDead] })), 'You died when somebody’s Gladius crashed');
+  assert.equal(read(story({ kind: 'crash', who: you, ship, aboard: [meDead, dead('Marrow')] })), 'You crashed your Gladius');
+});
+
 test('took ... with it: only when the owner is known to have died and somebody else too', () => {
   const crash = (...aboard: Story['aboard'] & {}) => story({ kind: 'crash', who: p('Halden'), aboard });
-  assert.equal(words(took(crash(dead('Halden'), dead('Marrow'), meDead))), 'Took you and Marrow with it');
+  assert.equal(words(took(crash(dead('Halden'), dead('Marrow'), dead('A')))), 'Took Marrow and A with it');
+  assert.equal(took(crash(dead('Halden'), dead('Marrow'), meDead)), null, 'you were aboard: the sentence says who');
   assert.equal(words(took(crash(dead('Halden'), dead('Dunmore')))), 'Took Dunmore with it');
-  assert.equal(words(took(crash(dead('Halden'), dead('A'), dead('B'), dead('C'), meDead))), 'Took you and 3 others with it');
+  assert.equal(words(took(crash(dead('Halden'), dead('A'), dead('B'), dead('C')))), 'Took A and 2 others with it');
   assert.equal(took(crash(p('Halden'), dead('A'), dead('B'))), null);
   assert.equal(took(crash(dead('Halden'), p('A'))), null);
 });

@@ -720,6 +720,7 @@ async function tellStory(story: ShipStory, silentMode: boolean): Promise<void> {
             destroyLevelFrom: parseInt(levelFrom),
             destroyLevelTo: parseInt(levelTo),
             isNpcTarget,
+            ...(ownerId !== '0' && story.g.driverId === ownerId ? { ownerFlew: true } : {}),
             ownerGeid: ownerId,
             killerGeid: killerId,
             ...(collisionWith ? { collisionWith } : {}),
