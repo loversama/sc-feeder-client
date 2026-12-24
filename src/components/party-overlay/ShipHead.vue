@@ -5,7 +5,7 @@
  */
 import { computed } from 'vue';
 import type { Fx } from '../../../shared/overlay/overlay-effects';
-import { LOW_HULL } from '../../../shared/overlay/overlay-effects';
+import { LOW_HULL, farAt, wayAt } from '../../../shared/overlay/overlay-effects';
 import { shipLabel } from '../../../shared/overlay/overlay-format';
 import { etaText, farText, jumpText } from '../../telemetry/widgets/local-format';
 import type { OverlayShip } from '../../../shared/overlay/overlay-resolve';
@@ -31,8 +31,9 @@ const trip = computed(() => {
   const j = props.fx?.jump;
   const t = j?.trip;
   if (!t || (t.stage !== 'travelling' && t.stage !== 'arrived' && t.stage !== 'interrupted')) return null;
-  const [far, unit] = farText(t.distance);
-  const distance = t.distance ? `${far} ${unit.replace('million', 'M')}` : '';
+  const left = farAt(j!, props.now ?? j!.at);
+  const [far, unit] = farText(left);
+  const distance = left ? `${far} ${unit.replace('million', 'M')}` : '';
   const goal = t.target ? `${t.near ? 'near ' : ''}${t.target.name}` : '';
   // hull trouble is said during a jump too: the numbers it stands in for are covered
   const hurt = props.ship.hull !== null && props.ship.hull < LOW_HULL ? `Hull ${pct(props.ship.hull)}` : '';
@@ -42,16 +43,22 @@ const trip = computed(() => {
     stage: t.stage,
     title: goal || 'Quantum travel',
     clock: t.eta === null ? '' : etaText(t.eta - Math.max(0, props.now - j!.at) / 1000),
-    way: t.progress,
+    way: wayAt(j!, props.now),
     line: [distance, jumpText(t.speed)].filter(Boolean).join(' · '),
     hurt,
   };
+});
+
+/** the dial's ring of the way stands where the line stands */
+const dialFx = computed(() => {
+  const j = props.fx?.jump;
+  return j ? { ...props.fx!, jump: { ...j, trip: { ...j.trip, progress: wayAt(j, props.now ?? j.at) } } } : props.fx;
 });
 </script>
 
 <template>
   <div class="ship-head" :class="{ compact }">
-    <ShipDial :class-name="ship.className" :faces="ship.faces" :shields="ship.shields" :hull="ship.hull" :size="compact ? 40 : 64" :fx="fx" :calm="calm" />
+    <ShipDial :class-name="ship.className" :faces="ship.faces" :shields="ship.shields" :hull="ship.hull" :size="compact ? 40 : 64" :fx="dialFx" :calm="calm" />
     <div class="ship-info" :class="{ jumping: trip }">
       <div class="ship-name">
         <span class="model" :title="shipLabel(ship.className).model">{{ shipLabel(ship.className).model }}</span>
@@ -61,7 +68,7 @@ const trip = computed(() => {
       </div>
       <div class="ship-stats">
         <span><b>Hull</b> <em :class="{ bad: ship.hull !== null && ship.hull < 25 }">{{ pct(ship.hull) }}</em></span>
-        <span><b>Shld</b> <em :class="{ bad: ship.shields !== null && ship.shields <= 0 }">{{ pct(ship.shields) }}</em></span>
+        <span><b>Shld</b> <em :class="{ bad: ship.shields !== null && ship.shields <= 0 && !fx?.quiet, off: ship.shields !== null && ship.shields <= 0 && fx?.quiet }">{{ pct(ship.shields) }}</em></span>
       </div>
       <div v-if="names" class="crew-inline">{{ names }}</div>
       <div v-if="trip" class="trip" :class="trip.stage" data-test="trip">
@@ -111,6 +118,7 @@ const trip = computed(() => {
 .ship-stats b { color: var(--sh-faint, #6c6c7a); margin-right: 2px; }
 .ship-stats em { font-style: normal; font-size: 12px; font-weight: 600; color: var(--sh-text, #ececf1); }
 .ship-stats em.bad { color: var(--sh-bad, #f87171); }
+.ship-stats em.off { color: var(--sh-dim, #a1a1ae); }
 .compact .ship-stats { margin-top: 1px; }
 .crew-inline { margin-top: 3px; font-size: 11px; color: var(--sh-dim, #a1a1ae); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 </style>

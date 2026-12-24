@@ -69,13 +69,17 @@ const fill = computed(() => {
 .mrow.compact {
   padding: 3px 8px 4px;
 }
-.mrow.nested {
-  background: rgba(19, 19, 23, 0.9);
-  border-left: 2px solid rgba(132, 132, 252, 0.45);
-  border-right: none;
-}
 .mrow.self {
   border-left: 2px solid rgb(132, 132, 252);
+}
+/* in a ship's box already: no box or line of its own ("You" says who you are) */
+.mrow.nested {
+  padding: 3px 10px 5px;
+  background: none;
+  border: 0;
+}
+.mrow.nested.compact {
+  padding: 2px 8px 3px;
 }
 .mrow.inactive .name {
   color: #6c6c7a;

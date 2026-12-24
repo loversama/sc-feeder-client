@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FLASH_LIMIT, personHits, shipHits, stepEffects, type Subject } from '../../shared/overlay/overlay-effects';
+import { FLASH_LIMIT, personHits, shipHits, stepEffects, farAt, wayAt, type Subject } from '../../shared/overlay/overlay-effects';
 import type { Trip } from '../../shared/telemetry/trip';
 
 const ship = (over: Partial<{ hull: number | null; shields: number | null; faces: number[]; harmless: boolean }> = {}) => ({ hull: 100, shields: 80, faces: [80, 80, 80, 80], ...over });
@@ -140,4 +140,34 @@ test('effects: your own values may trail the end of NAV: still no hit for a mome
   s = stepEffects(s, 5000, at([60, 80, 80, 80], false));
   s = stepEffects(s, 6000, at([40, 80, 80, 80], false));
   assert.equal(s.fx.s.side!.n, 1);
+});
+
+test('effects: NAV and a jump say the shields are off, not shot down', () => {
+  let s = stepEffects(null, 0, [shipSubject({ shields: 0, faces: [0, 0, 0, 0], harmless: true }, { mode: 'navigation' })]);
+  assert.equal(s.fx.s.quiet, true);
+  s = stepEffects(s, 5000, [shipSubject({ shields: 0, faces: [0, 0, 0, 0], harmless: false })]);
+  assert.equal(s.fx.s.quiet, false);
+  s = stepEffects(null, 0, jumping(trip('travelling')));
+  assert.equal(s.fx.s.quiet, true, "another player's jump");
+});
+
+test('effects: the line of a jump moves with the countdown between reports, and never goes back', () => {
+  let s = stepEffects(null, 0, jumping(trip('travelling', { progress: 0.2, eta: 40 })));
+  assert.equal(wayAt(s.fx.s.jump!, 0), 0.2);
+  assert.equal(wayAt(s.fx.s.jump!, 20_000)!.toFixed(3), '0.600');
+  assert.equal(wayAt(s.fx.s.jump!, 90_000), 1);
+  s = stepEffects(s, 20_000, jumping(trip('travelling', { progress: 0.5, eta: 22 })));
+  assert.equal(wayAt(s.fx.s.jump!, 20_000)!.toFixed(3), '0.600', 'a report a little behind does not pull it back');
+  s = stepEffects(s, 21_000, jumping(trip('travelling', { progress: 0.1, eta: 90, target: { id: 'y', name: 'Else' } })));
+  assert.equal(wayAt(s.fx.s.jump!, 21_000), 0.1, 'another jump starts afresh');
+  assert.equal(wayAt({ trip: trip('travelling', { progress: null }), at: 0, floor: 0, cap: Infinity }, 5000), null);
+});
+
+test('effects: the distance falls evenly with the countdown, and never goes back up', () => {
+  let s = stepEffects(null, 0, jumping(trip('travelling', { distance: 40e6, eta: 40 })));
+  assert.equal(farAt(s.fx.s.jump!, 10_000), 30e6);
+  assert.equal(farAt(s.fx.s.jump!, 40_000), 0, 'nothing left only when the countdown is at nothing');
+  s = stepEffects(s, 10_000, jumping(trip('travelling', { distance: 33e6, eta: 31 })));
+  assert.equal(farAt(s.fx.s.jump!, 10_000), 30e6, 'a report a little behind does not push it back');
+  assert.equal(farAt({ trip: trip('travelling', { distance: null }), at: 0, floor: 0, cap: Infinity }, 5000), null);
 });
