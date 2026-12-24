@@ -32,9 +32,12 @@ const isKnown = (v: string | undefined | null): v is string => !!v && !/^unknown
 
 /** "Stanton4 NewBabbage" -> "New Babbage". Nothing for a missing or unknown place. */
 export function plainPlace(raw: string | undefined | null): string | undefined {
-  const s = (shownPlace((raw ?? '').replace(/^OOC_/i, '')) ?? '').replace(/^(?:Stanton|Pyro|Nyx) ?\d[a-f]? +(?=\S)/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\bmicro Tech\b/g, 'microTech').trim();
+  const s = (shownPlace((raw ?? '').replace(/^OOC_/i, '')) ?? '').replace(/^(?:Stanton|Pyro|Nyx) ?\d[a-f]? +(?=\S)/i, '').replace(/([a-z])([A-Z])/g, '$1 $2').replace(/\bmicro Tech\b/g, 'microTech').replace(/(['’])S\b/g, '$1s').trim();
   return isKnown(s) && !/^\d+$/.test(s) && !/^RR /.test(s) ? s : undefined; // "RR MIC LEO" is a code, not a name
 }
+
+/** Whose law applies, not where it is: any real place says more. */
+const isJurisdiction = (raw: string | undefined) => /\bjurisdiction$/i.test((raw ?? '').trim());
 
 /**
  * The one quiet line for somebody else's death we know next to nothing about: "<name> died", "Death near New
@@ -434,7 +437,8 @@ export function mergeSameMoment(existing: KillEvent, incoming: KillEvent): KillE
     const rank = (e: KillEvent) => (isLocal(e) ? 2 : sameName(e.playerHandle, e.playerName) ? 1 : 0);
     const later = rank(incoming) - rank(existing) || (main === incoming || (!!incoming.serverId && incoming.serverId === existing.serverId) ? 1 : -1);
     const [first, second] = later > 0 ? [incoming, existing] : [existing, incoming];
-    out.location = [first, second].find((e) => plainPlace(e.location))?.location ?? out.location;
+    const placed = [first, second].filter((e) => plainPlace(e.location));
+    out.location = (placed.find((e) => !isJurisdiction(e.location)) ?? placed[0])?.location ?? out.location;
     if (rank(first) === 1) out.playerHandle = first.playerHandle;
   }
   const s1 = existing.metadata?.source;

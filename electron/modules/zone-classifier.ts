@@ -274,7 +274,7 @@ export class ZoneClassifier {
     return cleanId
       .replace(/^OOC_/, '')
       .replace(/_/g, ' ')
-      .replace(/\b\w/g, l => l.toUpperCase())
+      .replace(/(?<!['’])\b\w/g, l => l.toUpperCase())
       .trim();
   }
   

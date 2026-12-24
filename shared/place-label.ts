@@ -23,7 +23,9 @@ export function placeLabel(raw: string | undefined | null): PlaceLabel | undefin
   if (!s || /^(unknown|invalid_location_id)$/i.test(s)) return undefined;
   // Zone ids of a Lagrange point ("OOC_Stanton4_L1") are the space around its station, not the station.
   const point = /^(?:OOC_)?Stanton_?([1-4])(?:_[A-Za-z]+)?_L([1-5])$/i.exec(s);
-  const hit = resolvePlace(point ? `${PLANET_CODE[Number(point[1])]}-L${point[2]}` : s);
+  // A part of a city names the city first: "levski_all-001", "levski_v2_refindeck".
+  const city = /^(levski|lorville|orison|area18|newbabbage|grimhex)_/i.exec(s);
+  const hit = resolvePlace(point ? `${PLANET_CODE[Number(point[1])]}-L${point[2]}` : s) ?? (city ? resolvePlace(city[1]) : null);
   if (!hit) return undefined;
   const near = !!point || hit.match === 'area';
   const name = nameOf(hit.place);

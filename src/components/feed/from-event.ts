@@ -107,7 +107,9 @@ export function eventStory(e: KillEvent, o: StoryOptions): Story {
   const mine = (s: Story): Story => {
     const win = !!s.who?.you && !s.whom?.you;
     const other = win ? s.whom : s.whom?.you ? s.who : s.whom ?? s.who;
-    const details = about(e, other);
+    const found = about(e, other);
+    // Since when somebody plays belongs to an opponent, not to the owner of a ship that crashed.
+    const details = found && (s.kind === 'crash' || s.kind === 'own-blown') ? (found.org ? { name: found.name, org: found.org } : undefined) : found;
     const own = str(e.playerShip);
     return {
       ...s,
