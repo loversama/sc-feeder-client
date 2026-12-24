@@ -10,6 +10,7 @@ import { createApp, h } from 'vue';
 import PartyOverlay from '../../src/components/party-overlay/PartyOverlay.vue';
 import type { PartyOverlayState } from '../../src/components/party-overlay/types';
 import { previewLayout, previewParty, previewRoster } from './fixtures';
+import { partyView } from '../../shared/overlay/party-view';
 
 const q = new URLSearchParams(location.search);
 const compact = q.get('compact') === '1';
@@ -87,6 +88,28 @@ const state: PartyOverlayState = q.get('mode') === 'orgs'
   : party
   ? { status, message, gameSinceMs, source: { scope: 'party', id: 'p1', label: "Bo_Kestrel's party" }, roster: previewParty, layout: null, compact, selfId: 'u-bo' }
   : { status, message, gameSinceMs, maxHeight, ...voidSection, sections: q.get('mode') === 'big' ? [voidSection, trdrSection, mineSection] : multi ? [voidSection, trdrSection] : [voidSection], compact };
+
+// ?p=<scene>: the party section as the app builds it. none, two (both with telemetry), quiet (one without), ship (two in a
+// ship), org (party above an org), joined, left, more (1 more), log (nobody else uses VOIDLOG).
+const p = q.get('p');
+if (p) {
+  const man = (userId: string, name: string, status: 'foot' | 'ship' | 'offline', health: number | null = 90, shipKey: string | null = null, crewRole?: string) => ({ userId, name, status, health, o2: health === null ? null : 100, shipKey, crewRole });
+  const me = man('me', 'KitVance', 'foot', 100);
+  const ava = man('a', 'AvaNightjar', 'foot', 62);
+  const bo = man('b', 'Bo_Kestrel', 'offline', null);
+  const members = p === 'quiet' ? [me, bo] : p === 'ship' ? [{ ...me, status: 'ship' as const, shipKey: '1', crewRole: 'PILOT' }, { ...ava, status: 'ship' as const, shipKey: '1', crewRole: 'TURRET' }] : p === 'log' || p === 'more' ? [me, ava] : [me, ava];
+  const server = p === 'none' || p === 'log' ? null : { source: { scope: 'party' as const, id: 'g1', label: 'Party' }, selfId: 'me', layout: null, roster: { scope: 'party' as const, id: 'g1', generatedAt: previewRoster.generatedAt, ships: p === 'ship' ? previewRoster.ships.slice(0, 1).map((x) => ({ ...x, key: '1' })) : [], members } };
+  const event = (kind: 'joined' | 'left', name: string) => ({ id: 1, kind, name, at: Date.now() });
+  const log = p === 'none' ? null : {
+    names: p === 'joined' ? ['AvaNightjar', 'HalBrenner'] : p === 'log' ? ['HalBrenner'] : p === 'more' ? ['HalBrenner'] : p === 'org' ? ['HalBrenner'] : [],
+    left: p === 'left' ? ['cy-runner'] : [],
+    marked: p === 'more' ? 3 : p === 'log' ? 2 : 0,
+    events: p === 'joined' ? [event('joined', 'HalBrenner')] : p === 'left' ? [event('left', 'cy-runner')] : [],
+  };
+  const orgOn = p === 'org' || p === 'none';
+  const view = partyView(server, log, orgOn ? [voidSection] : [], Date.now());
+  Object.assign(state, { status: 'live', partySection: server, view, orgOn, selfId: 'u-kit', sections: p === 'org' ? [voidSection] : [], source: null, roster: null, layout: null });
+}
 
 createApp({
   render: () =>

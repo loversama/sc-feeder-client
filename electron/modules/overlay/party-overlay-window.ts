@@ -159,7 +159,8 @@ function testState(): PartyOverlayState {
     more: 0,
     notices: [],
     size: 3,
-    listed: [],
+    selfId: 'self',
+    taken: {},
   };
   return { status: 'live', sections: [{ source, roster, layout: null, selfId: null }], orgs: null, source, roster, layout: null, party: null, partySection: null, view, selfId: null, compact: false } as PartyOverlayState;
 }

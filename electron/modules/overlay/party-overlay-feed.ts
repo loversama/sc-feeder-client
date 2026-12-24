@@ -48,6 +48,8 @@ export type PartyOverlayState = {
   partySection: OverlaySectionState | null;
   /** What the party section shows; null = no party section. Made new for every push. */
   view: PartyView | null;
+  /** The server confirms the party section now (false while it is only held over a gap). */
+  partyLive?: boolean;
   /** The fields below mirror the first org section. */
   source: { scope: 'org' | 'party'; id: string; label: string } | null;
   roster: OverlayRoster | null;
@@ -367,6 +369,7 @@ export class PartyOverlayFeed {
           this.schedulePush();
         }, Math.max(0, next - this.lastPush) + 20)
       : null;
+    this.state.partyLive = !!this.state.partySection && !this.holdTimer && this.d.link.authenticated;
     this.d.push(this.state);
   }
 

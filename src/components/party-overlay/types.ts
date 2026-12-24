@@ -13,6 +13,8 @@ export type PartyOverlayState = {
   partySection?: OverlaySectionState | null;
   /** The party section; null / absent = not in a party (or the party overlay is off). */
   view?: PartyView | null;
+  /** false = the party shown is the last one the server told us, not a current one. */
+  partyLive?: boolean;
   /** false = the org overlay is off: no org sections and no status cards. Absent = on. */
   orgOn?: boolean;
   /** ms since Star Citizen was detected (null = not running / unknown): drives the "waiting" card. */

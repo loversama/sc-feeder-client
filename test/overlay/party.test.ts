@@ -5,7 +5,7 @@ import { PartyOverlayFeed, PARTY_HOLD_MS, type PartyOverlayState } from '../../e
 import { PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, runPartyOverlaySplit, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { createLogParty, type LogParty } from '../../shared/overlay/log-party';
 import { partyView, NOTICE_MS } from '../../shared/overlay/party-view';
-import type { OverlaySectionState } from '../../shared/overlay/overlay-sections';
+import { EMPTY_ORG_GRACE_MS, visibleSections, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
 // ---- settings ----
 const store = (init: Record<string, unknown>) => {
@@ -122,7 +122,7 @@ test('view: who the log says left is gone, also while the server still lists the
   const v = partyView(room([member('me', 'Test_Me'), member('a', 'Test_Ava'), member('b', 'Test_Bo')]), log({ names: ['Test_Cy'], left: ['test_bo'] }), [org], 0)!;
   assert.deepEqual(v.roster!.members.map((m) => m.name), ['Test_Me', 'Test_Ava', 'Test_Cy']);
   assert.deepEqual(v.quiet, []);
-  assert.ok(v.listed.includes('test_cy'));
+  assert.deepEqual(v.taken, { 'org:VOID': ['o1'] });
 });
 
 test('view: a notice runs about 6 seconds from when it is first shown; old lines are not announced', () => {
@@ -311,4 +311,76 @@ test('names from the own log are never sent to the server', async () => {
   assert.ok(m.pushes.some((p) => p.view?.quiet.some((q) => q.name === 'Test_Quiet')), 'the overlay does show them');
   const sent = JSON.stringify(m.link.sent.map((s) => [s.event, s.payload]));
   assert.doesNotMatch(sent, /quiet|silent|2000001/i);
+});
+
+// ---- nobody twice ----
+const orgOf = (tag: string, rows: ReturnType<typeof member>[], ships: any[] = []): OverlaySectionState => ({
+  source: { scope: 'org', id: tag, label: `[${tag}]` },
+  selfId: `${tag}-me`,
+  layout: null,
+  vids: Object.fromEntries(rows.map((m) => [m.userId, `v-${m.name}`])),
+  roster: { scope: 'org', id: tag, generatedAt: 'x', ships, members: rows },
+});
+const party3: OverlaySectionState = { ...room([member('me', 'Test_Me'), member('a', 'Test_Ava'), member('b', 'Test_Bo', 'offline')]), vids: { me: 'v-Test_Me', a: 'v-Test_Ava', b: 'v-Test_Bo' } };
+const five = () => orgOf('VOID', [member('VOID-me', 'Test_Me'), member('o-a', 'Test_Ava'), member('o-b', 'Test_Bo'), member('o-c', 'Test_Cy'), member('o-d', 'Test_Di')]);
+/** The sections under the party, as the window draws them. */
+function below(server: OverlaySectionState | null, orgs: OverlaySectionState[], before = { seen: {} as OrgSeenMap, others: {} as Record<string, string[]> }, now = 0, showEmpty = false, l: LogParty | null = log()) {
+  const v = partyView(server, l, orgs, now)!;
+  const shown = visibleSections(orgs, { showEmpty, now, seen: before.seen, party: { taken: v.taken, others: before.others } });
+  return { v, shown, rows: shown.sections.map((s) => s.roster!.members.map((m) => m.name)), online: shown.sections.map((s) => s.roster!.members.filter((m) => m.status !== 'offline').length), seen: shown };
+}
+
+test('nobody twice: party of 3 above, the org shows the OTHER 2 and counts 2; you are only above', () => {
+  const r = below(party3, [five()]);
+  assert.deepEqual(r.v.roster!.members.map((m) => m.name), ['Test_Me', 'Test_Ava', 'Test_Bo'], 'Bo has no party telemetry: the org card moved up');
+  assert.deepEqual(r.v.quiet, []);
+  assert.deepEqual(r.rows, [['Test_Cy', 'Test_Di']]);
+  assert.deepEqual(r.online, [2]);
+  assert.equal(r.v.size, 3);
+});
+
+test('nobody twice: an org whose online members are all in the party has no section, the main org neither; it comes back', () => {
+  const only = orgOf('VOID', [member('VOID-me', 'Test_Me'), member('o-a', 'Test_Ava'), member('o-b', 'Test_Bo', 'offline')]);
+  assert.deepEqual(below(party3, [only]).rows, []);
+  assert.deepEqual(below(party3, [only], undefined, 0, true).rows, [], 'also with "show empty orgs": it is not empty, it is above');
+  const more = orgOf('VOID', [...only.roster!.members, member('o-c', 'Test_Cy')]);
+  const back = below(party3, [more]);
+  assert.deepEqual(back.rows, [['Test_Bo', 'Test_Cy']].map(() => ['Test_Cy']));
+  // Cy drops for a moment: the same grace as ever
+  const gone = orgOf('VOID', [...only.roster!.members, member('o-c', 'Test_Cy', 'offline')]);
+  const held = below(party3, [gone], back.shown, 1000);
+  assert.equal(held.rows.length, 1);
+  assert.equal(below(party3, [gone], held.shown, 1000 + EMPTY_ORG_GRACE_MS).rows.length, 0);
+});
+
+test('nobody twice: somebody joining the party moves up in one step, and back when they leave', () => {
+  const two = room([member('me', 'Test_Me'), member('a', 'Test_Ava')]);
+  const org = orgOf('VOID', [member('VOID-me', 'Test_Me'), member('o-a', 'Test_Ava'), member('o-c', 'Test_Cy')]);
+  const solo = orgOf('VOID', [member('VOID-me', 'Test_Me'), member('o-c', 'Test_Cy')]);
+  const before = below(two, [org]);
+  assert.deepEqual(before.rows, [['Test_Cy']]);
+  const joined = below(room([...two.roster!.members, member('c', 'Test_Cy')]), [org], before.shown, 1);
+  assert.ok(joined.v.roster!.members.some((m) => m.name === 'Test_Cy'));
+  assert.deepEqual(joined.rows, [], 'at once, no empty section left behind for the grace time');
+  const left = below(two, [solo], joined.shown, 2);
+  assert.deepEqual(left.rows, [['Test_Cy']]);
+});
+
+test('nobody twice: one ship is one ship, with the org mate aboard it, and they are not listed again', () => {
+  const ship = { key: 's1', className: 'ANVL_Arrow', name: 'ANVL_Arrow', hull: 100, shields: 100, faces: [100] };
+  const aboard = (id: string, name: string) => ({ ...member(id, name, 'ship'), shipKey: 's1' });
+  const server = room([aboard('me', 'Test_Me'), aboard('a', 'Test_Ava')]);
+  server.roster!.ships = [ship];
+  const r = below(server, [orgOf('VOID', [aboard('VOID-me', 'Test_Me'), aboard('o-c', 'Test_Cy'), member('o-d', 'Test_Di')], [ship]), orgOf('WING', [aboard('w-c', 'Test_Cy')], [ship])]);
+  assert.deepEqual(r.v.roster!.members.map((m) => m.name), ['Test_Me', 'Test_Ava', 'Test_Cy']);
+  assert.equal(r.v.roster!.ships.length, 1);
+  assert.deepEqual(r.rows, [['Test_Di']]);
+  assert.equal(r.v.size, 2, 'an org mate aboard is not a party member');
+});
+
+test('nobody twice: a name from the own log is matched against the sections', () => {
+  const r = below(null, [five()], undefined, 0, false, log({ names: ['test_cy', 'Test_Zed'] }));
+  assert.deepEqual(r.v.roster!.members.map((m) => m.name), ['Test_Cy', 'Test_Me']);
+  assert.deepEqual(r.v.quiet.map((q) => q.name), ['Test_Zed']);
+  assert.deepEqual(r.rows, [['Test_Ava', 'Test_Bo', 'Test_Di']]);
 });

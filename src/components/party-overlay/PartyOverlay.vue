@@ -6,7 +6,9 @@
  * layout edited on the website; the only local override is "compact".
  * The party comes first, only while there is one (no "not in a party" card): members with telemetry as below, then
  * those without by name, "N more" for those only the game marks, and "X joined" / "X left" for a few seconds. Whoever
- * is listed there is not listed again in an org.
+ * is listed there (you too) is not listed again in an org, an org with nobody left has no section, and a ship with
+ * party members aboard is drawn once, up there, with its whole crew. Party and org rows are the same rows with the
+ * same motion.
  * Orgs: the main org always; another ticked org only while another member of it is online (kept for a
  * short grace after they leave), unless "Show orgs with nobody online" is on. The player is in every shown
  * org (marked as you); another member in several of them is listed once, in the first. Without a live roster a small status card says why.
@@ -37,10 +39,13 @@ const partySec = computed(() => {
   if (!v) return null;
   const server = props.state.partySection ?? null;
   return {
-    key: `party:${server?.source.id ?? 'log'}`,
+    // One key whatever the room is called: the party's rows are not drawn anew when the server's answer arrives.
+    key: 'party',
+    /** As the shared jumps are keyed (party-overlay-trips.ts). */
+    tripKey: `party:${server?.source.id ?? 'log'}`,
     party: v,
     source: { scope: 'party' as const, id: server?.source.id ?? 'log', label: '' },
-    selfId: server?.selfId ?? null,
+    selfId: v.selfId,
     rows: v.roster ? resolveOverlay(v.roster, server?.layout) : [],
     online: v.size,
     shownOnline: v.size - 1,
@@ -51,24 +56,19 @@ let seen: OrgSeenMap = {};
 /** Bumped when a grace period runs out, so the section goes without waiting for new data. */
 const tick = ref(0);
 let graceTimer: ReturnType<typeof setTimeout> | null = null;
+/** Who else was online in each org last time (below a party). */
+let othersBefore: Record<string, string[]> = {};
 const sections = computed(() => {
   void tick.value;
   const party = partySec.value ? [partySec.value] : [];
   if (props.state.status !== 'live' || props.state.orgOn === false) return party;
   const now = Date.now();
-  // Listed in the party already: not again below (the header keeps the org's real count).
-  const listed = new Set(view.value?.listed ?? []);
-  const orgs = rawSections.value.map((s) => (listed.size && s.roster ? { ...s, roster: { ...s.roster, members: s.roster.members.filter((m) => !listed.has(m.name.toLowerCase())) } } : s));
-  const v = visibleSections(orgs, { showEmpty: !!props.state.showEmptyOrgs, now, seen });
+  const v = visibleSections(rawSections.value, { showEmpty: !!props.state.showEmptyOrgs, now, seen, party: view.value ? { taken: view.value.taken, others: othersBefore } : undefined });
   seen = v.seen;
+  othersBefore = v.others;
   if (graceTimer) clearTimeout(graceTimer);
   graceTimer = v.nextCheckAt === null ? null : setTimeout(() => tick.value++, Math.max(0, v.nextCheckAt - now) + 50);
-  const shown = v.sections.map((s) => {
-    const raw = rawSections.value.find((r) => r.source.id === s.source.id);
-    return { ...s, party: null, online: raw ? onlineOf(raw) : s.online, key: `${s.source.scope}:${s.source.id}`, rows: s.roster ? resolveOverlay(s.roster, s.layout) : [] };
-  });
-  // An org with nobody left to list below a party says nothing.
-  return [...party, ...shown.filter((s) => !party.length || props.state.showEmptyOrgs || s.rows.length)];
+  return [...party, ...v.sections.map((s) => ({ ...s, party: null, key: `${s.source.scope}:${s.source.id}`, tripKey: `${s.source.scope}:${s.source.id}`, rows: s.roster ? resolveOverlay(s.roster, s.layout) : [] }))];
 });
 onUnmounted(() => graceTimer && clearTimeout(graceTimer));
 /** Status cards are about the orgs: none with the org overlay off, and no "waiting" hint over a party. */
@@ -100,14 +100,18 @@ async function refit() {
 }
 watch(() => [sections.value, props.state.maxHeight, props.state.compact, card.value], () => void refit(), { flush: 'post', immediate: true });
 
+/** A jump of a ship, asked for by any section that shows it (an org mate's ship may stand in the party's box). */
+const tripOf = (tripKey: string, ship: string) => props.live?.trips[`${tripKey}:${ship}`] ?? (tripKey.startsWith('party:') ? rawSections.value.map((s) => props.live?.trips[`${s.source.scope}:${s.source.id}:${ship}`]).find((t) => t) : undefined) ?? null;
 const subjects = computed<Subject[] | null>(() => {
   if (props.live?.hidden) return null;
-  return sections.value.flatMap((sec) =>
+  // Only what the server confirms now: after a gap the first values are new ones, for the party as for an org.
+  const current = sections.value.filter((s) => (s.party ? props.state.partyLive !== false : props.state.status === 'live'));
+  return current.flatMap((sec) =>
     sec.rows.flatMap((row): Subject[] => {
       if (row.kind === 'member') return [personSubject(`${sec.key}|${row.member.userId}`, row.member)];
       const mine = row.crew.some((m) => m.userId === sec.selfId) ? (props.live?.own ?? null) : null;
       return [
-        shipSubject(`${sec.key}|${row.ship.key}`, row.ship, mine, props.live?.trips[`${sec.key}:${row.ship.key}`] ?? null),
+        shipSubject(`${sec.key}|${row.ship.key}`, row.ship, mine, tripOf(sec.tripKey, row.ship.key)),
         ...row.crew.map((m) => personSubject(`${sec.key}|${m.userId}`, m)),
       ];
     }),
@@ -200,10 +204,12 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
 .count.warn {
   color: #fbbf24;
 }
+.sec {
+  /* a section appearing fades in instead of popping, the party's and an org's alike; once, when it is made */
+  animation: sec-in 0.6s ease-out;
+}
 .sec + .sec {
   margin-top: 8px;
-  /* another org appearing (someone came online) fades in instead of popping */
-  animation: sec-in 0.6s ease-out;
 }
 @keyframes sec-in {
   from {
