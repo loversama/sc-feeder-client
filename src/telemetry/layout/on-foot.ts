@@ -258,7 +258,7 @@ function footLarge(width: number, height: number, known: FootKnown): Fitted {
   const middle = between(540, height * 0.45, inner * 0.4);
   const left = between(380, inner * (columns.length > 3 ? 0.2 : 0.29), 600);
   let widths = [left, inner - left];
-  if (columns.length === 2 && known.figure) widths = [inner - Math.round(inner / 2), Math.round(inner / 2)];
+  if (columns.length === 2 && known.figure) widths = [inner - middle, middle];
   else if (columns.length === 3) widths = [left, middle, inner - left - middle];
   else if (columns.length === 4) {
     const gear = Math.round((inner - left - middle) * 0.57);
