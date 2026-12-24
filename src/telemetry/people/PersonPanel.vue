@@ -74,7 +74,7 @@ onBeforeUnmount(() => sized?.disconnect());
     <CamsPanel :title="row.name" :tag="tag" :tone="tone" flush>
       <template #title><span :title="row.name">{{ row.name }}</span></template>
       <div class="box">
-        <div ref="inner" class="in" :class="{ cam: camera, vessel: ship, walk: !ship, lost, armed: guns, dead: !ship && p.state === 'dead' }">
+        <div ref="inner" class="in" :class="{ cam: camera, vessel: ship, walk: !ship, lost, armed: guns, dead: !ship && p.state === 'dead' }" :style="{ '--guns': guns }">
           <div v-if="camera" class="pic">
             <CamsPicture :id="row.id" :key="row.id" :cams="cams" :state="p.state" quiet :effect="effect" />
             <span v-if="ship" class="type"><b>{{ type[0] }}</b><i>{{ type[1] }}</i></span>
@@ -193,7 +193,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 /* low and long: tighter, nothing goes */
 @container person (max-height: 540px) { .pulse { height: 36px; --vm-font: 18px; --vm-size: 16px; } .vit { gap: 8px 18px; } .flight { margin-top: 8px; } .walk.cam { grid-template-rows: auto auto minmax(128px, 1fr) auto auto auto auto 40px; } .ft { height: 40px; } }
 /* ---- wide: two columns. Pictures left, readings right ---- */
-@container person (min-aspect-ratio: 7 / 10) and (min-width: 400px) {
+@container person (((min-aspect-ratio: 7 / 10) and (min-width: 400px)) or ((min-aspect-ratio: 1 / 1) and (min-width: 300px) and (max-height: 400px))) {
   .in, .walk.cam, .vessel.cam { display: grid; grid-template: 'pic body' auto 'art body' minmax(0, 1fr) 'art guns' auto 'art left' auto 'job job' auto 'ft ft' 44px / minmax(0, 43fr) minmax(0, 57fr); }
   .pic { grid-area: pic; margin: 12px 0 0 12px; width: auto; } .art, .walk.cam .art, .vessel.cam > .compass { grid-area: art; display: grid; margin: 8px 0 8px 12px; }
   .vessel.cam .corner, .vessel.cam > .compass .type { display: none; }
@@ -210,8 +210,10 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .vessel .flight { grid-area: fl; margin: 0 0 0 14px; border-left: 1px solid var(--tl-line-soft); }
   .ft { grid-area: ft; height: 44px; --cols: minmax(0, 43fr) minmax(0, 57fr); } .job { grid-area: job; }
   .events { display: none !important; }
+  /* the picture never pushes the foot out: it is cropped instead */
+  .in:not(#_) .pic { aspect-ratio: auto; height: min(43cqw * 9 / 16, 100cqh - 90px - var(--guns, 0) * 28px); }
 }
-@container person (min-aspect-ratio: 7 / 10) and (min-width: 400px) and (max-height: 439px) { .vessel .face { display: none; } .arms { flex-shrink: 1; } }
+@container person (((min-aspect-ratio: 7 / 10) and (min-width: 400px)) or ((min-aspect-ratio: 1 / 1) and (min-width: 300px) and (max-height: 400px))) and (max-height: 439px) { .vessel .face { display: none; } .arms { flex-shrink: 1; } }
 /* wide and high: what happened stands under the vitals */
 @container person (min-aspect-ratio: 7 / 10) and (min-width: 400px) and (min-height: 660px) {
   .walk.cam, .walk:not(.cam) { grid-template: 'pic body' auto 'art body' 110px 'art ev' minmax(0, 1fr) 'art guns' auto 'art left' auto 'job job' auto 'ft ft' 44px / minmax(0, 43fr) minmax(0, 57fr); }
@@ -232,7 +234,10 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .vessel.vessel .flight.flight { grid-area: fl; margin: 0 0 0 12px; }
   .ft.ft { height: 42px; --cols: minmax(0, 37fr) minmax(0, 63fr); }
   .vessel .face.face { display: none; }
+  .walk.walk .pic.pic.pic { aspect-ratio: auto; height: min(37cqw * 9 / 16, 100cqh - 62px - var(--guns, 0) * 28px); }
+  .vessel.vessel .pic.pic.pic { aspect-ratio: auto; height: min(37cqw * 9 / 16, 100cqh - 96px); }
 }
+@container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-width: 600px) { .vessel.vessel .body.body { padding-left: 10px; } .vessel.vessel .vit.vit :deep(.w) { letter-spacing: 0; font-size: 9.5px; } }
 @container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-width: 700px) { .vessel .pulse :deep(.w) { visibility: hidden; } .vessel .pulse .trace { left: 26px; right: 66px; } .vessel .pulse { --vm-font: 18px; } }
 /* room for the ring under the camera */
 @container person (min-aspect-ratio: 3 / 2) and (min-width: 760px) and (min-height: 440px) { .vessel.vessel.vessel.cam > .compass { display: grid; } .vessel.vessel.cam .corner { display: none; } }
@@ -246,6 +251,10 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 }
 /* what it is like outside: from 560 wide on, else in the opened view */
 @container person (max-width: 559px) { .ft.air :deep(.rest .kv:not(.last)) { display: none; } }
+/* a very low panel holds the readings and the foot: what else there is stands in the opened view */
+@container person (max-height: 250px) { .walk.walk.walk .arms, .walk.walk.walk .left, .walk.walk.walk .job, .walk.walk.walk .events.events { display: none !important; } }
+@container person (max-height: 250px) { .vessel.vessel.vessel .flight { display: none; } .trace.trace.trace { display: none; } .body.body.body { padding-block: 2px; } .vit.vit.vit.vit { gap: 6px; } .pulse.pulse.pulse.pulse { flex: 0 0 30px; height: 30px; } }
+@container person (max-height: 280px) { .walk.walk.walk .events.events { display: none !important; } }
 /* a wide camera in a low panel must not push the end out */
 @container person (min-width: 320px) and (max-height: 620px) and (max-aspect-ratio: 7 / 10) { .walk.cam > .pic { aspect-ratio: auto; height: 172px; } .walk.cam > .pic :deep(img) { object-fit: cover; } }
 </style>

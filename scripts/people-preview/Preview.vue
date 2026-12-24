@@ -21,7 +21,7 @@ provide(PLACES, new Map());
 const q = Object.fromEntries(new URLSearchParams(location.search)) as Record<string, string>;
 const now = Date.now();
 const list = (v: string | undefined, all: string) => (v ?? all).split(',');
-const BOXES = list(q.boxes, '228x540,291x593,391x593,391x637,460x505,471x566,600x750,587x312,900x390').map((b) => b.split('x').map(Number));
+const BOXES = list(q.boxes, '228x540,291x593,391x593,391x637,460x505,471x566,600x750,587x312,900x390,388x256,491x283,957x250').map((b) => b.split('x').map(Number));
 const CASES = list(q.cases, 'ship,shipcam,foot,footcam,nothing,lost,jump,land,crew4,crew8');
 
 const actor = (role: string, o: Obj = {}): Obj => ({ vitals: { health: { current: o.hp ?? 100, max: 100 }, oxygen: { current: 0.97, max: 1 }, hunger: { current: 78, max: 100 }, thirst: { current: 71, max: 100 }, body_temperature: { current: 36.6, max: 100 }, heart_rate: o.bpm ?? 118, gravity: 0.98, pressure: 1 }, state: { locomotion: `ACTOR_LOCOMOTION_STATE_${role ? 'SEATED' : 'ON_FOOT'}`, ...(role ? { crew_role: `ACTOR_CREW_ROLE_${role}` } : {}) }, environment: { external_temperature: -18.4, breathable_atmosphere: false } });
