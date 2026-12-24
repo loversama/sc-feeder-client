@@ -9,7 +9,8 @@ import type { Trip } from '../cams/rules/ship-trip';
 import { flightSource, type Speeds } from './flight-of';
 import { onBeforeUnmount } from 'vue';
 
-const props = defineProps<{ ship: Ship; trip?: Trip | null; speeds?: Speeds }>();
+/** `panel`: the Pilot page's panel itself, with its own header; without it a part of somebody's panel. */
+const props = defineProps<{ ship: Ship; trip?: Trip | null; speeds?: Speeds; panel?: boolean }>();
 const source = computed(() => flightSource(props.ship, props.trip, props.speeds));
 /** For the arrival time. */
 const now = ref(Date.now());
@@ -24,9 +25,13 @@ provide(KEY, {
 } as unknown as TelemetryCtx);
 </script>
 
-<template><div class="fl"><FlightWidget brief /></div></template>
+<template>
+  <div v-if="panel" class="fp"><FlightWidget /></div>
+  <div v-else class="fl"><FlightWidget brief /></div>
+</template>
 
 <style scoped>
+.fp { min-width: 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .fl { min-width: 0; min-height: 0; container: fl / size; }
 .fl :deep(.sec) { padding: 0 14px 6px 0; box-sizing: border-box; }
 .fl :deep(.w), .fl :deep(.fw) { overflow: hidden; }

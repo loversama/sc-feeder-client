@@ -16,6 +16,8 @@ import CamsBar from './CamsBar.vue';
 import CamsOpenVitals from './CamsOpenVitals.vue';
 import ShipScope from '../parts/ShipScope.vue';
 import CamsLead from './CamsLead.vue';
+import FlightOf from '../people/FlightOf.vue';
+import type { Speeds } from '../people/flight-of';
 import type { Cam } from './rules/cams';
 import { useWallClock } from './rules/clock';
 import { HEART } from './rules/icons';
@@ -44,6 +46,13 @@ const known = computed(() => !!ship.value?.flight && !lost.value);
 const feed = computed(() => props.events.filter((e) => !isNoiseEvent(e)).slice(0, 20).map(eventView));
 const list = computed(() => (ship.value && !lost.value ? props.state.problems : []));
 const doing = computed(() => props.state.now);
+/** The leading panel is the Pilot page's Flight; a fight and damage have their own, which say what Flight doesn't. */
+const flying = computed(() => doing.value !== 'fight' && doing.value !== 'damage');
+const speeds = computed<Speeds>(() => props.trend?.speed.map((v, i) => [i, v]) ?? []);
+/** Decoys and noise, beside the tanks. */
+const counts = computed(() => (lost.value ? [] : (ship.value?.cms ?? [])));
+const countText = computed(() => counts.value.map((c) => `${c.label === 'Decoy' ? 'Decoys' : c.label} ${c.amount}`).join(' · '));
+const countTone = computed(() => (counts.value.some((c) => c.amount === 0) ? 'bad' : counts.value.some((c) => c.amount <= 5) ? 'warn' : 'acc'));
 /** Opened shows no less than the tile: speed, mode, height and guns, whatever the leading panel is about. */
 const cells = computed(() => {
   const s = ship.value;
@@ -55,11 +64,12 @@ const cells = computed(() => {
   const height = read('Altitude');
   const guns = s.weapons.reduce((n, w) => n + w.count, 0);
   const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
+  const said = props.full || (flying.value && (known.value || !!props.trip));
   return [
-    // the full view has the flight panel for these
-    ...(speed && (moving || going) && !props.full ? [['Speed', moving ? speed.value : going, moving ? (speed.unit ?? '') : 'c']] : []),
-    ...(s.mode && !props.full ? [['Mode', s.modeLabel, '']] : []),
-    ...(height && !props.full ? [['Altitude', height.value, height.unit ?? '']] : []),
+    // the flight panel says these
+    ...(speed && (moving || going) && !said ? [['Speed', moving ? speed.value : going, moving ? (speed.unit ?? '') : 'c']] : []),
+    ...(s.mode && !said ? [['Mode', s.modeLabel, '']] : []),
+    ...(height && !said ? [['Altitude', height.value, height.unit ?? '']] : []),
     ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),
   ];
 });
@@ -83,7 +93,7 @@ const solo = computed(() => !ship.value && camera.value && !bpm.value && !rings.
 const thin = computed(() => {
   const s = ship.value;
   if (!s || props.full || camera.value || props.trip) return false;
-  return (known.value ? doing.value === 'damage' && list.value.length <= 4 && !s.power.some((p) => p.label !== 'Shield emit') : true) && (known.value || fuel.value);
+  return known.value ? doing.value === 'damage' && list.value.length <= 4 && !s.power.some((p) => p.label !== 'Shield emit') : fuel.value;
 });
 const roomy = computed(() => !ship.value && !feed.value.length && !props.contract);
 /** A list of a few lines: it is only as high as they are, and the vitals take the large form. */
@@ -99,7 +109,7 @@ const air = computed(() => (lost.value ? [] : row.value.env));
 const seat = (m: Mate) => m.row.role || m.row.seat;
 /** Yourself without a camera: Back and your name in one line, no box. */
 const bare = computed(() => props.self && !props.cams.get(row.value.id));
-const fuel = computed(() => tanks.value.length > 0 && !(doing.value === 'landing' && !!ship.value?.landed));
+const fuel = computed(() => tanks.value.length > 0 || counts.value.length > 0);
 /** No picture, as `CamsPicture` sees it: the rectangle is small and the telemetry gets the room. */
 const blind = computed(() => !camera.value);
 </script>
@@ -133,7 +143,7 @@ const blind = computed(() => !camera.value);
       </CamsPanel>
       <template v-if="thin && ship">
         <CamsLead v-if="known" class="short" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
-        <CamsPanel v-if="fuel" title="Fuel" class="gas"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
+        <CamsPanel v-if="fuel" title="Fuel" class="gas" :tag="countText" :tone="countTone"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
       </template>
       <CamsPanel v-if="contract && ship" class="job" title="Contract"><p class="pl"><b>{{ contract.name }}</b><small>{{ contract.objective || contract.organization }}</small></p></CamsPanel>
       <template v-if="blind && ship">
@@ -157,8 +167,9 @@ const blind = computed(() => !camera.value);
       </div>
       <div v-if="!thin && (full || known || trip)" class="col c">
         <div v-if="full" class="grow lead slot"><slot name="lead" /></div>
+        <div v-else-if="flying" class="grow lead slot"><FlightOf panel :ship="ship" :trip="trip" :speeds="speeds" /></div>
         <CamsLead v-else class="grow lead" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
-        <CamsPanel v-if="fuel" title="Fuel" class="low gas"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
+        <CamsPanel v-if="fuel" title="Fuel" class="low gas" :tag="countText" :tone="countTone"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
       </div>
       <div v-if="!blind && (full || spot || feed.length)" class="col d">
         <CamsOpenVitals v-if="full" :class="{ 'grow fill': !spot && !feed.length }" :row="row" :bpm="bpm" :heart="heart" />
@@ -204,7 +215,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .pl { margin: 0; } .pl b { display: block; font-size: 17px; line-height: 1.25; } .pl small { font-size: 13px; } .line { display: flex; align-items: baseline; gap: 10px; } .line + .env { margin-top: 8px; }
 .vessel :deep(.void-panel-b) { container: vb / size; }
 .dial { flex: 1; min-height: 72px; container-type: size; display: grid; place-items: center; margin-bottom: 10px; } .dial > * { width: min(100cqw, 100cqh); } .b :deep(.void-panel-b), .c .grow :deep(.void-panel-b), .d .grow :deep(.void-panel-b) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.hs, .sides { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; } b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 600; color: var(--tl-dim); }
+.hs, .sides { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; } .cells span:only-child { grid-column: 1 / -1; }
+b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 600; color: var(--tl-dim); }
 .col > .low { height: 104px; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .tri.cells { gap: 1px; } .cells { flex: none; gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); } .cells span { min-width: 0; overflow: hidden; padding: 4px 8px; background: var(--tl-panel); } .cells small { display: block; letter-spacing: 0.1em; } .cells b { font-size: 16px; font-weight: 700; color: #fff; white-space: nowrap; } .cells u { text-decoration: none; margin-left: 3px; font-size: 11px; color: var(--tl-dim); } .low :deep(.void-panel-b) { flex: 1; display: grid; align-content: center; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .st { display: grid; gap: 5px; } .st b { --c: var(--tl-warn); padding-left: 10px; border-left: 3px solid var(--c); font-size: 15px; line-height: 1.25; color: var(--tl-text); } .st .bad { --c: var(--tl-bad); } .fine { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tl-dim); } .fine svg { width: 16px; fill: none; stroke: var(--tl-acc-hi); stroke-width: 2; }
 .col > .feed { min-height: 116px; } .is-foot .c { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .feed :deep(.void-panel-b) { overflow-y: auto; } .crew { container-type: inline-size; } @container (max-width: 400px) { .mate { gap: 8px; padding-right: 8px; } .hr { min-width: 46px; font-size: 16px; } .hp { min-width: 40px; } .hp small { letter-spacing: 0.04em; } .mate .pic { width: 60px; } .who small { display: none; } } .ev { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--tl-line-soft); line-height: 1.35; } .ev b { color: var(--tl-acc-hi); font-weight: 650; } .ev.warn b { color: var(--tl-warn); } .ev.alert b { color: var(--tl-bad); } .ev.warn { color: inherit; } .ev time { color: var(--tl-dim); }
 .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(ellipse 70% 50% at 50% 40%, color-mix(in srgb, var(--tl-acc) 20%, transparent), transparent); }
