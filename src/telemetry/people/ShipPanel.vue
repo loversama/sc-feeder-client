@@ -86,9 +86,9 @@ const shown = computed(() => (mates.value.length > fit.value ? mates.value.slice
 .in { height: 100%; min-height: 0; display: grid; grid-template: 'compass fl' minmax(0, 1fr) 'hs fl' auto 'more more' auto 'crew crew' minmax(0, 1.15fr) 'job job' auto 'ft ft' 44px / minmax(0, 44fr) minmax(0, 56fr); }
 .compass { grid-area: compass; min-height: 0; margin: 12px 0 8px 14px; container-type: size; display: grid; place-items: center; } .compass > * { width: min(100cqw, 100cqh); height: min(100cqw, 100cqh); } .compass :deep(*) { transition: none !important; }
 .hs { grid-area: hs; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 18px; padding: 0 0 12px 14px; }
-.flight { grid-area: fl; margin-left: 14px; border-left: 1px solid var(--tl-line-soft); }
-.more { grid-area: more; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 1px; background: var(--tl-line-soft); border-block: 1px solid var(--tl-line-soft); }
-.more div { min-width: 0; padding: 6px 14px; background: var(--tl-panel); } .more dt { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .more dd { margin: 0; font-size: 16px; font-weight: 700; color: #fff; } .more u { text-decoration: none; margin-left: 3px; font-size: 11px; font-weight: 600; color: var(--tl-dim); }
+.flight { grid-area: fl; margin: 12px 0 0 14px; }
+.more { grid-area: more; margin: 0; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); border-top: 1px solid var(--tl-line-soft); }
+.more div { min-width: 0; padding: 6px 14px; } .more dt { font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .more dd { margin: 0; font-size: 16px; font-weight: 700; color: #fff; } .more u { text-decoration: none; margin-left: 3px; font-size: 11px; font-weight: 600; color: var(--tl-dim); }
 .crew { grid-area: crew; min-height: 0; padding: 10px 12px; display: grid; gap: 8px; grid-auto-rows: minmax(0, 190px); align-content: center; grid-template-columns: minmax(0, 1fr); }
 .ft { grid-area: ft; margin: 0 14px; }
 @container ship (min-width: 560px) { .in:not(.n1, .n2, .n3) .crew { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -96,14 +96,14 @@ const shown = computed(() => (mates.value.length > fit.value ? mates.value.slice
 @container ship (max-width: 520px) { .more div { padding-inline: 6px; } .more dt { letter-spacing: 0; font-size: 9px; } }
 @container ship (max-height: 600px) { .face { display: none; } }
 /* too narrow for the ring beside Flight: hull and shields say it */
-@container ship (max-width: 360px) { .in { grid-template: 'hs' auto 'fl' minmax(0, 1fr) 'crew' minmax(0, 1.15fr) 'job' auto 'ft' 44px / minmax(0, 1fr); } .compass, .more { display: none; } .flight { margin: 0; border: 0; } .hs { padding: 10px 14px; } }
+@container ship (max-width: 360px) { .in { grid-template: 'hs' auto 'fl' minmax(0, 1fr) 'crew' minmax(0, 1.15fr) 'job' auto 'ft' 44px / minmax(0, 1fr); } .compass, .more { display: none; } .flight { margin: 0; } .hs { padding: 10px 14px; } }
 @container ship (max-height: 600px) and (max-aspect-ratio: 7 / 5) { .more { display: none; } }
 /* flat but not that wide: Flight beside the crew, the ring is left out */
-@container ship (min-aspect-ratio: 7 / 5) and (max-width: 859px) { .in { grid-template: 'hs crew' auto 'fl crew' minmax(0, 1fr) 'job job' auto 'ft ft' 44px / minmax(0, 44fr) minmax(0, 56fr); } .compass, .more { display: none; } .flight { margin: 0; border: 0; } .hs { padding: 10px 14px; } .crew { border-left: 1px solid var(--tl-line-soft); grid-template-columns: minmax(0, 1fr) !important; } }
+@container ship (min-aspect-ratio: 7 / 5) and (max-width: 859px) and (max-height: 480px) { .in { grid-template: 'hs crew' auto 'fl crew' minmax(0, 1fr) 'job job' auto 'ft ft' 44px / minmax(0, 44fr) minmax(0, 56fr); } .compass, .more { display: none; } .flight { margin: 0; } .hs { padding: 10px 14px; } .crew { grid-template-columns: minmax(0, 1fr) !important; } }
 /* wide: compass | Flight | crew, all as high as the panel */
 @container ship (min-aspect-ratio: 7 / 5) and (min-width: 860px) {
   .in { grid-template: 'compass fl crew' minmax(0, 1fr) 'hs fl crew' auto 'more more crew' auto 'job job job' auto 'ft ft ft' 44px / minmax(0, 25fr) minmax(0, 27fr) minmax(0, 48fr); }
-  .crew { border-left: 1px solid var(--tl-line-soft); grid-template-columns: minmax(0, 1fr) !important; grid-auto-rows: minmax(0, 260px); }
+  .crew { grid-template-columns: minmax(0, 1fr) !important; grid-auto-rows: minmax(0, 260px); }
   .in:is(.n5, .n6, .n7, .n8, .n9) .crew { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
     .in.n1 .crew { grid-auto-rows: minmax(0, 1fr); }
   .face { display: grid; } .more { border-bottom: 0; } .more div { padding-inline: 10px; } .more dt { letter-spacing: 0.04em; }

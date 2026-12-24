@@ -60,7 +60,10 @@ const rows = computed(() => {
   const top = list.value.slice(0, TOP);
   const n = top.length;
   const upright = space.value.h > space.value.w;
-  const across = upright ? (n <= 2 ? 1 : 2) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
+  // beside a ship's own row, up to four people stand in one row where each still has room: no one left alone under it
+  const singles = top.filter((t) => !crewed(t)).length;
+  const inOne = !upright && singles < n && singles >= 2 && singles <= 4 && space.value.w / singles >= 290;
+  const across = inOne ? singles : upright ? (n <= 2 ? 1 : 2) : n <= 1 ? 1 : n <= 4 ? 2 : n <= 9 ? 3 : 4;
   const out: Tile[][] = [];
   columns.value = across;
   let open: Tile[] | null = null;
@@ -77,7 +80,9 @@ function vesselStyle(r: Tile[]) {
   const t = r[0];
   if (!crewed(t) || rows.value.length < 2) return undefined;
   const { w, h } = space.value;
-  const high = Math.round(Math.min(Math.max(280, ((w * 0.74) / Math.min(4, t.mates.length)) * 0.5625 + 215), h * 0.62));
+  // one ship over one row of people: it leaves them room for their figure, so that the page is full and does not scroll
+  const under = rows.value.length === 2 && rows.value[1].length > 1 && !crewed(rows.value[1][0]) ? Math.max(300, h - 328) : h;
+  const high = Math.round(Math.min(Math.max(280, ((w * 0.74) / Math.min(4, t.mates.length)) * 0.5625 + 215), h * 0.62, under));
   return { flex: `0 0 ${high}px` };
 }
 /** A panel left over keeps the width of its column; in two columns it may take the row. */
