@@ -56,7 +56,8 @@ const T = (stage: Trip['stage'], over: Partial<Trip> = {}): Trip => ({ stage, or
 /** Ava's shared jump, as either room would give it. */
 const shared = (t: Trip): OverlayLive['trips'] => ({ 'party:p:2': t, 'org:VOID:2': t });
 const say = (text: string) => (document.getElementById('caption')!.textContent = text);
-const faces = (n: number, ...f: number[]) => Object.assign(ships[n], { faces: f, shields: Math.round(f.reduce((a, b) => a + b, 0) / f.length) });
+// &up=1: the shields stay up through NAV and the jump
+const faces = (n: number, ...f: number[]) => q.get('up') !== '1' && Object.assign(ships[n], { faces: f, shields: Math.round(f.reduce((a, b) => a + b, 0) / f.length) });
 
 /** [seconds, what happens] */
 const script: Array<[number, () => void]> = [];
