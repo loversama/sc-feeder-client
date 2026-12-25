@@ -13,7 +13,7 @@ export type Speeds = [number, number | null][];
 export const flightTrip = (t: Trip | null | undefined): OwnTrip | null =>
   t ? { stage: t.stage, origin: null, target: { id: t.to, name: t.to }, charge: 1, progress: t.progress, eta: t.eta, distance: t.distance ?? null, speed: t.speed ?? null, joined: false, since: 0 } : null;
 
-/** No history line while the speed hasn't changed: it would be a flat stroke that says nothing. */
-const trendOf = (speeds: Speeds): TrendSample[] => (new Set(speeds.flatMap(([, v]) => (v === null ? [] : [v]))).size > 1 ? speeds.map(([at, v]) => [at, v, null, null, null, null, null]) : []);
+/** Standing still is a flat line, not an empty place; with nothing read there is no line. */
+const trendOf = (speeds: Speeds): TrendSample[] => (speeds.some(([, v]) => v !== null) ? speeds.map(([at, v]) => [at, v, null, null, null, null, null]) : []);
 
 export const flightSource = (ship: Ship, trip: Trip | null | undefined, speeds: Speeds | undefined) => ({ ship, trip: flightTrip(trip), trend: trendOf(speeds ?? []), local: null, own: false });

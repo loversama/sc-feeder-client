@@ -37,12 +37,13 @@ li.bad .tl-k { color: var(--tl-bad); }
 /* not reported: a dashed line, not an empty bar */
 .nobar { height: 7px; border-top: 1px dashed var(--tl-line); }
 .unknown .tl-v { color: var(--tl-faint); }
-@container w (max-width: 259px) { .long { display: none; } }
+@container w (max-width: 299px) { .long { display: none; } }
 .rows.one { grid-template-columns: minmax(0, 1fr); }
 /* two blocks */
 @container w (min-height: 120px) { .rows { grid-template-columns: minmax(0, 1fr); align-content: space-evenly; gap: var(--tl-block); } }
 @container w (max-width: 199px) { .rows { gap: 0 10px; } .rows .tl-k { font-size: 9px; letter-spacing: 0; } .rows .ri { display: none; } }
 @container w (max-height: 54px) and (min-width: 260px) { li { grid-template-columns: minmax(0, 1fr) auto; align-items: baseline; gap: 4px 6px; } li .tl-bar, .nobar { grid-column: 1 / -1; } .long { display: none; } }
+@container w (max-height: 54px) and (max-width: 339px) { .rows .ri { display: none; } .rows .tl-k { letter-spacing: 0.02em; } }
 /* wide and low: label, bar and percent on one line, twice */
 @container w (min-width: 520px) and (max-height: 119px) {
   .rows { height: 100%; align-content: center; gap: 0 22px; }

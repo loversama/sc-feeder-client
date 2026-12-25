@@ -1,5 +1,5 @@
 <script setup lang="ts">
-/** One account's wall: which party or org is shown, what to say when there is nobody, and your own camera. */
+/** One account's wall: which party and orgs are shown, what to say when there is nobody, and your own camera. */
 import { PLACES } from '../cams/place';
 import { computed, onBeforeUnmount, onMounted, ref, watch, provide } from 'vue';
 import CamsWall from '../cams/CamsWall.vue';
@@ -7,6 +7,7 @@ import { useAppWallHost } from '../cams/app-host';
 import { provideWallClock } from '../cams/rules/clock';
 import type { Source } from '../cams/rules/feed';
 import { useCamsWall } from '../cams/useCamsWall';
+import { effective, marked, pick, saved, sourcesOf } from '../cams/rules/rooms';
 import { withOwnGear } from '../cams/rules/tiles';
 import { useTelemetry } from '../useTelemetry';
 import { liveGear } from '../../../shared/telemetry/live-gear';
@@ -15,33 +16,39 @@ import type { SelfCam } from '../../../shared/telemetry/bodycam-types';
 
 const props = defineProps<{ api: NonNullable<NonNullable<Window['voidlogTelemetry']>['wall']> }>();
 
-const PARTY = 'party';
-/** Every org together. */
-const ALL = 'all';
+/** The groups picked, as saved; `ROOM_KEY` is what an earlier version kept. */
+const PICK_KEY = 'telemetry.cams.groups';
 const ROOM_KEY = 'telemetry.cams.room';
 const EFFECT_KEY = 'voidlog.bodycams.effect';
 
 const orgs = ref<string[]>([]);
-const tab = ref('');
-/** Nothing chosen yet: without a party the first org is shown. */
-let open = false;
-const tabs = computed(() => {
-  const all = orgs.value.length > 1 ? [{ key: ALL, label: 'All orgs' }] : [];
-  return [{ key: PARTY, label: 'Party' }, ...all, ...orgs.value.map((o) => ({ key: `org:${o}`, label: o }))];
-});
-const source = computed<Source | Source[] | null>(() => {
-  if (tab.value === PARTY) return { kind: 'party' };
-  if (tab.value === ALL) return orgs.value.map((tag): Source => ({ kind: 'org', tag }));
-  return tab.value ? { kind: 'org', tag: tab.value.slice(4) } : null;
-});
+const picked = ref<string[]>([]);
+/** The orgs are known: nothing is opened before. */
+const known = ref(false);
+/** Whether there is a party, once it is known. */
+const party = ref<boolean>();
+const chosen = computed(() => effective(picked.value, orgs.value, party.value));
+/** As text, so that the wall is only opened again when what it shows changes. */
+const wanted = computed(() => (known.value ? JSON.stringify(sourcesOf(chosen.value, orgs.value)) : ''));
+const source = computed<Source[] | null>(() => (wanted.value ? JSON.parse(wanted.value) : null));
 const host = useAppWallHost(props.api);
-const { status, tiles, cams, place: places, trips, speeds, doing, notes, detail, offered, live, show } = useCamsWall(source, provideWallClock(), host);
+const { status, tiles, cams, place: places, trips, speeds, doing, notes, detail, offered, live, show, inParty, shownAs } = useCamsWall(source, provideWallClock(), host, true);
+watch(inParty, (is) => (party.value = is));
 provide(PLACES, places);
+const tabs = computed(() => [
+  { key: 'all', label: 'All' },
+  ...(party.value ? [{ key: 'party', label: 'Party' }] : []),
+  ...(orgs.value.length > 1 ? [{ key: 'orgs', label: 'All orgs' }] : []),
+  ...orgs.value.map((o) => ({ key: `org:${o}`, label: o })),
+]);
 
 /** Your own gear as this PC knows it (nobody else is opened while the wall is on screen). */
 const { kit } = useTelemetry();
 const ownGear = computed(() => (kit.value ? liveGear({ ...(kit.value as LiveKit), injuries: (kit.value as LiveKit).injuries ?? {} }) : undefined));
-const shown = computed(() => withOwnGear(tiles.value, host.selfId(), ownGear.value));
+const shown = computed(() => {
+  const me = host.selfId();
+  return withOwnGear(tiles.value, me && shownAs(me), ownGear.value);
+});
 
 const signedOut = ref(false);
 const offline = ref(false);
@@ -49,20 +56,15 @@ const empty = computed(() => {
   if (signedOut.value) return 'Sign in to see your party and your org mates here.';
   if (offline.value) return 'No connection to VOIDLOG.GG. The wall shows again once it is back.';
   if (status.value === 'connecting') return 'Connecting';
-  if (tab.value === PARTY) return status.value === 'none' ? 'You are not in a party. Join one in the game and it opens here.' : 'Party members appear while they play with the app running.';
-  return status.value === 'denied' ? 'Only verified members can open this org.' : 'Nobody here right now. Members appear while they play and share live telemetry with this org.';
+  if (chosen.value.length === 1 && chosen.value[0] === 'party') return 'Party members appear while they play with the app running.';
+  if (status.value === 'denied') return 'Only verified members can open this org.';
+  return orgs.value.length ? 'Nobody here right now. People appear while they play and share with your party or org.' : 'Your party members and org mates appear here while they play with the app running.';
 });
 
 function choose(key: string) {
-  open = false;
-  tab.value = key;
-  localStorage.setItem(ROOM_KEY, key);
+  picked.value = pick(chosen.value, key, orgs.value);
+  localStorage.setItem(PICK_KEY, JSON.stringify(picked.value));
 }
-watch(status, (now) => {
-  if (!open || now === 'connecting') return;
-  open = false;
-  if (now === 'none' && orgs.value.length) tab.value = `org:${orgs.value[0]}`;
-});
 
 const effect = ref<boolean | undefined>(localStorage.getItem(EFFECT_KEY) === null ? undefined : localStorage.getItem(EFFECT_KEY) === 'on');
 function keepEffect(on: boolean) {
@@ -97,12 +99,8 @@ async function askOrgs() {
   if (offline.value) return void (again = setTimeout(askOrgs, 10_000));
   const listed: unknown[] = Array.isArray(r!.body?.orgs) ? r!.body.orgs : [];
   orgs.value = [...new Set(listed.map((o: any) => String(o?.tag ?? '').toUpperCase()).filter(Boolean))];
-  const kept = localStorage.getItem(ROOM_KEY) ?? '';
-  if (tabs.value.some((t) => t.key === kept)) tab.value = kept;
-  else {
-    open = true;
-    tab.value = PARTY;
-  }
+  picked.value = saved(localStorage.getItem(PICK_KEY), localStorage.getItem(ROOM_KEY), orgs.value);
+  known.value = true;
 }
 onBeforeUnmount(() => {
   gone = true;
@@ -112,7 +110,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <CamsWall :tiles="shown" :cams="cams" :trips="trips" :speeds="speeds" :doing="doing" :notes="notes" :detail="detail" :offered="offered" :live="live" :tabs="tabs" :tab="tab" :effect="effect" :self="selfText" :self-live="own?.live ?? false" @tab="choose" @live="live = $event" @show="show" @effect="keepEffect">
+  <CamsWall :tiles="shown" :cams="cams" :trips="trips" :speeds="speeds" :doing="doing" :notes="notes" :detail="detail" :offered="offered" :live="live" :tabs="tabs" :tab="wanted" :on="marked(chosen, orgs)" :effect="effect" :self="selfText" :self-live="own?.live ?? false" @tab="choose" @live="live = $event" @show="show" @effect="keepEffect">
     <p class="tl-empty">{{ empty }}</p>
   </CamsWall>
 </template>

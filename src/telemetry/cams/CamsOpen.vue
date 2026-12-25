@@ -16,6 +16,8 @@ import CamsBar from './CamsBar.vue';
 import CamsOpenVitals from './CamsOpenVitals.vue';
 import ShipScope from '../parts/ShipScope.vue';
 import CamsLead from './CamsLead.vue';
+import FlightOf from '../people/FlightOf.vue';
+import type { Speeds } from '../people/flight-of';
 import type { Cam } from './rules/cams';
 import { useWallClock } from './rules/clock';
 import { HEART } from './rules/icons';
@@ -44,6 +46,13 @@ const known = computed(() => !!ship.value?.flight && !lost.value);
 const feed = computed(() => props.events.filter((e) => !isNoiseEvent(e)).slice(0, 20).map(eventView));
 const list = computed(() => (ship.value && !lost.value ? props.state.problems : []));
 const doing = computed(() => props.state.now);
+/** The leading panel is the Pilot page's Flight; a fight and damage have their own, which say what Flight doesn't. */
+const flying = computed(() => doing.value !== 'fight' && doing.value !== 'damage');
+const speeds = computed<Speeds>(() => props.trend?.speed.map((v, i) => [i, v]) ?? []);
+/** Decoys and noise, beside the tanks. */
+const counts = computed(() => (lost.value ? [] : (ship.value?.cms ?? [])));
+const countText = computed(() => counts.value.map((c) => `${c.label === 'Decoy' ? 'Decoys' : c.label} ${c.amount}`).join(' · '));
+const countTone = computed(() => (counts.value.some((c) => c.amount === 0) ? 'bad' : counts.value.some((c) => c.amount <= 5) ? 'warn' : 'acc'));
 /** Opened shows no less than the tile: speed, mode, height and guns, whatever the leading panel is about. */
 const cells = computed(() => {
   const s = ship.value;
@@ -55,11 +64,12 @@ const cells = computed(() => {
   const height = read('Altitude');
   const guns = s.weapons.reduce((n, w) => n + w.count, 0);
   const ready = s.weapons.reduce((n, w) => n + (w.state === 'ready' ? w.count : 0), 0);
+  const said = props.full || (flying.value && (known.value || !!props.trip));
   return [
-    // the full view has the flight panel for these
-    ...(speed && (moving || going) && !props.full ? [['Speed', moving ? speed.value : going, moving ? (speed.unit ?? '') : 'c']] : []),
-    ...(s.mode && !props.full ? [['Mode', s.modeLabel, '']] : []),
-    ...(height && !props.full ? [['Altitude', height.value, height.unit ?? '']] : []),
+    // the flight panel says these
+    ...(speed && (moving || going) && !said ? [['Speed', moving ? speed.value : going, moving ? (speed.unit ?? '') : 'c']] : []),
+    ...(s.mode && !said ? [['Mode', s.modeLabel, '']] : []),
+    ...(height && !said ? [['Altitude', height.value, height.unit ?? '']] : []),
     ...(guns ? [['Guns ready', String(ready), `/ ${guns}`]] : []),
   ];
 });
@@ -83,7 +93,7 @@ const solo = computed(() => !ship.value && camera.value && !bpm.value && !rings.
 const thin = computed(() => {
   const s = ship.value;
   if (!s || props.full || camera.value || props.trip) return false;
-  return (known.value ? doing.value === 'damage' && list.value.length <= 4 && !s.power.some((p) => p.label !== 'Shield emit') : true) && (known.value || fuel.value);
+  return known.value ? doing.value === 'damage' && list.value.length <= 4 && !s.power.some((p) => p.label !== 'Shield emit') : fuel.value;
 });
 const roomy = computed(() => !ship.value && !feed.value.length && !props.contract);
 /** A list of a few lines: it is only as high as they are, and the vitals take the large form. */
@@ -99,7 +109,7 @@ const air = computed(() => (lost.value ? [] : row.value.env));
 const seat = (m: Mate) => m.row.role || m.row.seat;
 /** Yourself without a camera: Back and your name in one line, no box. */
 const bare = computed(() => props.self && !props.cams.get(row.value.id));
-const fuel = computed(() => tanks.value.length > 0 && !(doing.value === 'landing' && !!ship.value?.landed));
+const fuel = computed(() => tanks.value.length > 0 || counts.value.length > 0);
 /** No picture, as `CamsPicture` sees it: the rectangle is small and the telemetry gets the room. */
 const blind = computed(() => !camera.value);
 </script>
@@ -133,7 +143,7 @@ const blind = computed(() => !camera.value);
       </CamsPanel>
       <template v-if="thin && ship">
         <CamsLead v-if="known" class="short" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
-        <CamsPanel v-if="fuel" title="Fuel" class="gas"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
+        <CamsPanel v-if="fuel" title="Fuel" class="gas" :tag="countText" :tone="countTone"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div><p v-if="countText" class="cnt" :class="countTone">{{ countText }}</p></CamsPanel>
       </template>
       <CamsPanel v-if="contract && ship" class="job" title="Contract"><p class="pl"><b>{{ contract.name }}</b><small>{{ contract.objective || contract.organization }}</small></p></CamsPanel>
       <template v-if="blind && ship">
@@ -157,8 +167,9 @@ const blind = computed(() => !camera.value);
       </div>
       <div v-if="!thin && (full || known || trip)" class="col c">
         <div v-if="full" class="grow lead slot"><slot name="lead" /></div>
+        <div v-else-if="flying" class="grow lead slot"><FlightOf panel :ship="ship" :trip="trip" :speeds="speeds" /></div>
         <CamsLead v-else class="grow lead" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
-        <CamsPanel v-if="fuel" title="Fuel" class="low gas"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
+        <CamsPanel v-if="fuel" title="Fuel" class="low gas" :tag="countText" :tone="countTone"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div><p v-if="countText" class="cnt" :class="countTone">{{ countText }}</p></CamsPanel>
       </div>
       <div v-if="!blind && (full || spot || feed.length)" class="col d">
         <CamsOpenVitals v-if="full" :class="{ 'grow fill': !spot && !feed.length }" :row="row" :bpm="bpm" :heart="heart" />
@@ -204,7 +215,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .pl { margin: 0; } .pl b { display: block; font-size: 17px; line-height: 1.25; } .pl small { font-size: 13px; } .line { display: flex; align-items: baseline; gap: 10px; } .line + .env { margin-top: 8px; }
 .vessel :deep(.void-panel-b) { container: vb / size; }
 .dial { flex: 1; min-height: 72px; container-type: size; display: grid; place-items: center; margin-bottom: 10px; } .dial > * { width: min(100cqw, 100cqh); } .b :deep(.void-panel-b), .c .grow :deep(.void-panel-b), .d .grow :deep(.void-panel-b) { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.hs, .sides { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; } b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 600; color: var(--tl-dim); }
+.hs, .sides { flex: none; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; } .cells span:only-child { grid-column: 1 / -1; }
+b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 600; color: var(--tl-dim); }
 .col > .low { height: 104px; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .tri.cells { gap: 1px; } .cells { flex: none; gap: 1px; background: var(--tl-line-soft); border: 1px solid var(--tl-line-soft); } .cells span { min-width: 0; overflow: hidden; padding: 4px 8px; background: var(--tl-panel); } .cells small { display: block; letter-spacing: 0.1em; } .cells b { font-size: 16px; font-weight: 700; color: #fff; white-space: nowrap; } .cells u { text-decoration: none; margin-left: 3px; font-size: 11px; color: var(--tl-dim); } .low :deep(.void-panel-b) { flex: 1; display: grid; align-content: center; } .tri { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 16px; } .st { display: grid; gap: 5px; } .st b { --c: var(--tl-warn); padding-left: 10px; border-left: 3px solid var(--c); font-size: 15px; line-height: 1.25; color: var(--tl-text); } .st .bad { --c: var(--tl-bad); } .fine { margin: 0; display: flex; align-items: center; gap: 10px; font-size: 14px; color: var(--tl-dim); } .fine svg { width: 16px; fill: none; stroke: var(--tl-acc-hi); stroke-width: 2; }
 .col > .feed { min-height: 116px; } .is-foot .c { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .feed :deep(.void-panel-b) { overflow-y: auto; } .crew { container-type: inline-size; } @container (max-width: 400px) { .mate { gap: 8px; padding-right: 8px; } .hr { min-width: 46px; font-size: 16px; } .hp { min-width: 40px; } .hp small { letter-spacing: 0.04em; } .mate .pic { width: 60px; } .who small { display: none; } } .ev { display: grid; grid-template-columns: 66px minmax(0, 1fr) auto; gap: 10px; padding: 8px 14px; border-bottom: 1px solid var(--tl-line-soft); line-height: 1.35; } .ev b { color: var(--tl-acc-hi); font-weight: 650; } .ev.warn b { color: var(--tl-warn); } .ev.alert b { color: var(--tl-bad); } .ev.warn { color: inherit; } .ev time { color: var(--tl-dim); }
 .body { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 8px; background: radial-gradient(ellipse 70% 50% at 50% 40%, color-mix(in srgb, var(--tl-acc) 20%, transparent), transparent); }
@@ -249,6 +261,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .is-ship.dry:not(.blind) { grid-template: "cam cam" auto "ship lead" minmax(0, 1fr) "crew side" minmax(0, 192px) / minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship.dry:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "ship lead" minmax(0, 1fr) "crew side" minmax(0, 192px) / minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship:not(.blind) .b, .is-ship:not(.blind) .c { display: contents; } .is-ship:not(.blind) .vessel { grid-area: ship; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .stat { grid-area: stat; } .is-ship:not(.blind) .gas { grid-area: gas; } .is-ship:not(.blind) .lead { grid-area: lead; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .d { grid-area: side; }
+  /* the camera gives up some height where the Flight panel under it would be too low to be read */
+  .is-ship:not(.blind):not(.dry) .big { width: 100%; max-height: max(180px, calc(100cqh - 610px)); }
   .is-ship:not(.blind) .col > .low { height: auto; min-height: 0; }
   .is-foot.blind { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); } .is-foot.blind .a { grid-area: 1 / 1 / auto / span 2; } .is-foot.blind .b { grid-area: 2 / 1; } .is-foot.blind .c { grid-area: 2 / 2; }
   .is-ship.blind { grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); } .is-ship.blind .a { grid-area: 1 / 1 / span 2; } .is-ship.blind .b { grid-area: 1 / 2; } .is-ship.blind .c { grid-area: 2 / 2; }
@@ -259,8 +273,10 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 /* the ring is placed in the body: the body is the box asked about below, so it can't be told that from in there */
 .vessel :deep(.void-panel-b) { position: relative; }
 @container vb (max-height: 259px) and (min-width: 300px) {
-  .vessel .dial { position: absolute; left: 6px; top: 4px; bottom: 6px; width: 148px; margin: 0; min-height: 0; }
-  .vessel .hs, .vessel .cells { margin-left: 150px; } .vessel .hs { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  /* the ring grows with the room; the bars and cells stand in the middle beside it */
+  .vessel .dial { position: absolute; left: 6px; top: 4px; bottom: 6px; width: clamp(148px, 38cqw, 260px); margin: 0; min-height: 0; }
+  .vessel .hs, .vessel .cells { margin-left: calc(clamp(148px, 38cqw, 260px) + 2px); }
+  .vessel .hs { margin-top: auto; } .vessel .cells { margin-bottom: auto; } .vessel .hs { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .vessel .cells { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .vessel .cells small i { display: none; }
 }
 @container (max-width: 119px) or (max-height: 119px) { .dial :deep(.arm), .dial :deep(.labels), .dial :deep(.hdg) { display: none; } }
@@ -273,6 +289,9 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .full.blind .a { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .full .col > .low.gas { height: auto; min-height: 0; }
 /* the maker's name whole, or none */
 .vessel { container: vessel / inline-size; } @container vessel (max-width: 300px) { .maker :deep(.tag) { display: none; } } @container vessel (max-width: 430px) { .maker.long :deep(.tag) { display: none; } }
+/* a narrow Fuel panel: decoys and noise would be cut in its header, so they stand under the bars */
+.cnt { display: none; margin: 8px 0 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+@container gas (max-width: 239px) { .gas :deep(header .tag) { display: none; } .cnt { display: block; } }
 .gas { container: gas / inline-size; } @container gas (max-width: 329px) { .full .gas .tri { grid-auto-flow: row; gap: 3px; } }
 /* The crew's names stay readable: the words of health and oxygen go first, then the picture narrows, then the state takes the seat's line */
 .who { min-width: 6.5em; } .under { display: none; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-bad); } .under.lost { color: var(--tl-dim); }
@@ -443,10 +462,28 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 }
 @container focus (min-width: 900px) and (max-height: 760px) and (orientation: landscape) { .open.is-foot:not(.blind) .vitals :deep(.void-panel-b) { padding-bottom: 8px; } }
 /* one aboard: no crew to list, what stands beside it takes its place */
-.open.open.is-ship.one:not(.blind) .lead { grid-column: 1 / 3; }
+@container focus (min-width: 700px) and (orientation: landscape) { .open.open.is-ship.one:not(.blind) .lead { grid-column: 1 / 3; } }
+/* one aboard, upright: the ship takes the crew's room too */
+@container focus (min-width: 600px) and (orientation: portrait) { .open.open.is-ship.one:not(.blind) .vessel { grid-row: ship-start / crew-end; } }
+/*
+ * A low, wide page: the ship gets its room first, the whole height of the camera beside it. Crew, Flight, fuel and what
+ * happened share what is left beneath.
+ */
+@container focus (min-width: 700px) and (max-height: 499px) and (orientation: landscape) {
+  .open.open.is-ship:not(.blind) { --under: 200px; --col: minmax(0, 1fr); grid-template: "cam cam ship ship" var(--camh) "crew gas lead side" minmax(0, 1fr) / 180px calc(var(--camw) - 188px) var(--col) var(--col); }
+  .open.open.is-ship.dry:not(.blind) { grid-template-areas: "cam cam ship ship" "crew lead lead side"; }
+  .open.open.is-ship:not(.blind):has(.job) { grid-template: "cam cam ship ship" var(--camh) "crew gas lead job" auto "crew gas lead side" minmax(0, 1fr) / 180px calc(var(--camw) - 188px) var(--col) var(--col); }
+  .open.open.is-ship.dry:not(.blind):has(.job) { grid-template-areas: "cam cam ship ship" "crew lead lead job" "crew lead lead side"; }
+  .open.open.is-ship:not(.blind) .gas .tri { grid-auto-flow: row; gap: 6px; }
+  .open.open.is-ship:not(.blind) .d > .feed { min-height: 0; }
+  /* one aboard: fuel takes the crew's place, Flight keeps its own */
+  .open.open.open.is-ship.one:not(.blind) .lead { grid-column: lead; }
+  .open.open.open.is-ship.one:not(.blind) .gas { grid-column: 1 / 3; }
+  .open.open.open.is-ship.one.dry:not(.blind) .lead { grid-column: 1 / 4; }
+}
 
 /* the heart never shrinks, three digits have their room; in a narrow list the picture gives way before a name is cut */
 .mate .hr svg { flex: none; }
 @container (min-width: 260px) and (max-width: 399px) { .mate { grid-template-columns: minmax(0, var(--pic)) minmax(5.6em, 1fr) 42px 52px 52px; } .mate .pic { width: 100%; margin-left: 0; overflow: hidden; } }
-@container (max-width: 259px) { .mate { grid-template-columns: 0 minmax(0, 1fr) 28px 50px 46px; column-gap: 3px !important; padding: 0 4px 0 8px; } }
+@container (min-width: 220px) and (max-width: 259px) { .mate { grid-template-columns: 0 minmax(0, 1fr) 28px 50px 46px; column-gap: 3px !important; padding: 0 4px 0 8px; } }
 </style>

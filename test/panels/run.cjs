@@ -184,7 +184,7 @@ app.whenReady().then(async () => {
   // One person opened: the columns end on one line, and the last panel of each reaches it.
   for (const size of ['1078x645', '1078x1225', '1366x768', '1930x1080']) {
     for (const who of ['Test_Bo', 'Me_Test', 'Test_Jo']) {
-      const win = await page(size, { ...room, tap: `${who === 'Test_Jo' ? '.wallpage nav button:nth-of-type(2)|' : ''}.roll button[title*=${who}]` }, '.open.is-foot');
+      const win = await page(size, { ...room, tap: `${who === 'Test_Jo' ? '.wallpage nav button:nth-of-type(3)|' : ''}.roll button[title*=${who}]` }, '.open.is-foot');
       const { bad } = await win.webContents.executeJavaScript(`(() => {
         const box = (e) => e.getBoundingClientRect(), open = document.querySelector('.open.is-foot'), bad = [];
         if (!open) return { bad: ['not opened'] };

@@ -35,6 +35,8 @@ const state = computed(() => (s.value?.lost ? 'Lost' : props.live ? 'Live' : sho
 p { grid-column: 2 / -1; display: flex; align-items: baseline; gap: 5px; margin: 0; min-width: 0; white-space: nowrap; overflow: hidden; } p .tl-k { font-size: 9px; letter-spacing: 0.04em; } p .tl-k ~ .tl-k { margin-left: 4px; } p b { font-size: 12px; }
 .faded .name, .faded p b { color: var(--tl-dim) !important; }
 .lsm.lost em { color: var(--tl-bad); }
+/* too narrow for hull and shields whole: one line, the ship and its age */
+@container lsm (max-width: 169px) { p { display: none; } .top { grid-row: 1 / 3; } }
 /* too narrow for both: the words stay, the ring goes */
 @container lsm (max-width: 189px) { .scope-box { display: none; } .top, p { grid-column: 1 / -1; } }
 </style>

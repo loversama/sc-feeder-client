@@ -5,6 +5,8 @@
 import type { LiveGear } from '../../shared/telemetry/live-gear';
 
 export type Member = {
+  /** In the orgs only, not in the party. */
+  noParty?: boolean;
   name: string; ship?: string; key?: string; role?: string; seat?: string; hp?: number | null; o2?: number; bpm?: number; water?: number; food?: number; hull?: number; faces?: number[];
   state?: 'downed' | 'dead'; late?: number; orgs?: number[]; cam?: boolean; gear?: LiveGear; left?: string; place?: string; jump?: string; said?: string; job?: string; silent?: boolean;
   /** The whole vehicle of the reading, instead of the preview's own. */
@@ -15,8 +17,9 @@ export type Member = {
 type Ship = { cls: string; hull: number; faces: number[]; speed?: number; alt?: number; climb?: number; g?: number; hdg?: number; nav?: boolean; h2?: number; qt?: number; landed?: boolean; gear?: boolean };
 const SHIPS: Record<string, Ship> = {
   corsair: { cls: 'DRAK_Corsair', hull: 0.71, faces: [0.9, 0.38, 0, 0.82], speed: 214, alt: 5184, g: 4.1, climb: 12, h2: 0.62 },
-  andro: { cls: 'RSI_Constellation_Andromeda', hull: 1, faces: [1, 1, 0.92, 1], speed: 612, alt: 18400, climb: 34, nav: true, hdg: 318 },
-  titan: { cls: 'AEGS_Avenger_Titan', hull: 1, faces: [1], speed: 0, nav: true, h2: 0.91, hdg: 200 },
+  // in NAV mode and in a jump shields are always down
+  andro: { cls: 'RSI_Constellation_Andromeda', hull: 1, faces: [0, 0, 0, 0], speed: 612, alt: 18400, climb: 34, nav: true, hdg: 318 },
+  titan: { cls: 'AEGS_Avenger_Titan', hull: 1, faces: [0], speed: 0, nav: true, h2: 0.91, hdg: 200 },
   gladius: { cls: 'AEGS_Gladius', hull: 0.93, faces: [0.88], speed: 184, alt: 2310, g: 2.2, climb: 6, hdg: 41 },
   cutter: { cls: 'DRAK_Cutter', hull: 1, faces: [1], speed: 21, alt: 84, climb: -6, gear: true, hdg: 128 },
   freel: { cls: 'MISC_Freelancer', hull: 0.84, faces: [1, 0.9, 1, 1], speed: 331, alt: 9200, hdg: 256 },
@@ -73,7 +76,29 @@ const ORG30: Member[] = [
   foot('Kestrel', { hp: 0, bpm: 41, state: 'downed', gear: gear(A), place: 'Daymar' }), foot('Moss Alder', { place: 'Orison', gear: gear(C) }),
 ];
 
+/** One to three people, for test/panels/few.cjs: ship, on foot, cameras or none, little shared, a jump, two aboard. */
+const NOCAM = (m: Member): Member => ({ ...m, cam: false });
+const SET_DOWN = (landed: boolean) => {
+  const v = vehicle({ cls: 'DRAK_Corsair', hull: 0.71, faces: [0.9, 0.38, 0, 0.82], speed: landed ? 0 : 14, alt: landed ? 0 : 46, climb: landed ? 0 : -3, gear: true, landed, h2: 0.62, qt: 0.64 });
+  return v;
+};
+const LITTLE: Member = { name: 'Orrin', hp: 100, o2: 97, bpm: 72, water: 71, food: 78, orgs: [0], cam: false, events: [] };
+const FEW: Record<string, Member[]> = {
+  f1s: [HALDEN], f1f: [QUILLON], f1n: [NOCAM(SYULEN)], f1c: [ONE[0], ONE[1]],
+  f2: [HALDEN, QUILLON], f2n: [NOCAM(HALDEN), BRACK], f2s: [HALDEN, CORVANE], f2l: [HALDEN, LITTLE],
+  // on the ground, and coming in with the gear out
+  f1p: [{ ...HALDEN, vehicle: SET_DOWN(true) }], f1g: [{ ...HALDEN, vehicle: SET_DOWN(false) }],
+  // all on foot; and one still aboard the set-down ship with somebody standing beside it
+  f2o: [QUILLON, BRACK], f3o: [QUILLON, BRACK, DUNMORE], f1b: [{ ...HALDEN, vehicle: SET_DOWN(true) }, { ...TANSY, ship: HALDEN.ship, key: HALDEN.key, hull: HALDEN.hull, faces: HALDEN.faces, vehicle: SET_DOWN(true) }],
+  f3: [HALDEN, QUILLON, VEYRA], f3n: [SYULEN, BRACK, DUNMORE], f3l: [CORVANE, LITTLE, VEYRA], f3c: [ONE[0], ONE[1], QUILLON], f1j: [VEYRA], f4: [HALDEN, QUILLON, VEYRA, BRACK],
+};
+
+/** Body cams with a party and two orgs: one in both, one only in the party, two only in orgs, two in one ship. */
+const MIXED: Member[] = [HALDEN, { ...ONE[1], orgs: [1] }, { ...QUILLON, orgs: [] }, { ...VEYRA, cam: true, noParty: true, orgs: [1] }, { ...CORVANE, noParty: true, orgs: [0, 1] }];
+
 export const SETS: Record<string, Member[]> = {
+  d: MIXED,
+  ...FEW,
   p1: [QUILLON], p1s: [HALDEN], p3: [HALDEN, QUILLON, VEYRA], p5: [HALDEN, QUILLON, VEYRA, BRACK, DUNMORE], p8: [HALDEN, QUILLON, VEYRA, BRACK, CORVANE, TANSY, SYULEN, DUNMORE],
   one: ONE, two: TWO, o6: [...ONE.slice(0, 2), QUILLON, VEYRA, BRACK, CORVANE], o30: ORG30,
 };

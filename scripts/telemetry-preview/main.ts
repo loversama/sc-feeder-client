@@ -22,7 +22,8 @@ import { startScene } from './scenes';
 import { SETS, SHIP_GUNS, type Member } from './people';
 
 const q = new URLSearchParams(location.search);
-localStorage.clear();
+// &keep=1: what was chosen stays over a reload
+if (!new URLSearchParams(location.search).has('keep')) localStorage.clear();
 if (q.get('view')) localStorage.setItem('telemetry.view', q.get('view')!);
 // &gear=down|up with &play: the gear as set, also changeable as window.__gear
 if (q.get('gear')) (window as any).__gear = q.get('gear');
@@ -179,7 +180,8 @@ function cardSheet(): Who[] {
 const ago = (ms: number) => new Date(Date.now() - ms).toISOString();
 const everyone = made ?? (q.get('sheet') === 'cards' ? cardSheet() : [me, ...CREW]);
 const board = (i: number) => {
-  const here = rosterMode === 'empty' ? [] : everyone.filter((w) => w.orgs!.some((o) => o % ORGS.length === i));
+  // i < 0: the party's
+  const here = rosterMode === 'empty' ? [] : everyone.filter((w) => (i < 0 ? !w.noParty : w.orgs!.some((o) => o % ORGS.length === i)));
   return {
     players: here.map((w) => ({
       userId: w.name, username: w.name, clientId: '', // three guns, the pistol drawn; one gun without a model; armour only
@@ -195,12 +197,14 @@ const board = (i: number) => {
     timeline: [...here.flatMap((w) => (w.events ?? []).map((summary, i) => ({ id: `${w.name}-${i}`, type: 'note', at: ago(24_000 + i * 90_000), severity: made ? (/^(Health|No air)/.test(summary) ? 'warn' : 'info') : i ? 'info' : 'alert', summary, userId: w.name }))), ...here.filter((w) => w.said).map((w) => ({ id: `said-${w.name}`, type: 'note', at: ago(30_000), summary: w.said!, userId: w.name })), ...here.filter((w) => w.state).map((w) => ({ id: w.name, type: w.state === 'dead' ? 'player_dead' : 'player_downed', at: ago(20_000), summary: w.state === 'dead' ? 'Died' : 'Downed', userId: w.name }))],
   };
 };
+// &pids=1: a party has its own ids, like the server's
+const pid = (name: string) => (q.has('pids') ? `pid-${name}` : name);
 const partyBody = () => {
-  const who = rosterMode === 'empty' ? [me] : [...everyone, ...(q.get('n') || made ? [] : [{ name: 'Test_Away' } as Who])];
+  const who = rosterMode === 'empty' ? [me] : [...everyone.filter((w) => !w.noParty), ...(q.get('n') || made ? [] : [{ name: 'Test_Away' } as Who])];
   return {
     selfId: me.name, party: { id: 'p', name: 'Test party', source: 'game' },
     roster: {
-      members: who.map((w) => ({ userId: w.name, name: w.name, status: w.name === 'Test_Away' ? 'offline' : w.state ?? (w.ship ? 'ship' : 'foot'), health: w.hp ?? null, o2: w.o2 ?? null, shipKey: w.state === 'dead' ? null : w.key ?? null, crewRole: w.role })),
+      members: who.map((w) => ({ userId: pid(w.name), name: w.name, status: w.name === 'Test_Away' ? 'offline' : w.state ?? (w.ship ? 'ship' : 'foot'), health: w.hp ?? null, o2: w.o2 ?? null, shipKey: w.state === 'dead' ? null : w.key ?? null, crewRole: w.role })),
       ships: [...new Map(who.filter((w) => w.key).map((w) => [w.key, { key: w.key, className: w.ship, name: w.ship, hull: w.hull! * 100, shields: (w.faces!.reduce((a, b) => a + b, 0) / w.faces!.length) * 100, faces: w.faces!.map((f) => f * 100) }])).values()],
     },
   };
@@ -275,8 +279,8 @@ let tellWall: (event: string, data: unknown) => void = () => {};
 const wallMode = q.get('wall') ?? 'ready';
 const WALL = NAMES.slice(0, camN).map((name, i) => ({ userId: `c${i + 1}`, username: name, shipKey: i < 2 && camN > 2 ? 'a' : null }));
 /** The named set, as the wall's own boards say it. */
-const madeBoard = () => {
-  const b = board(0);
+const madeBoard = (i = 0) => {
+  const b = board(i);
   // a party's board says where its members are, and the jump they are on
   const at = new Date().toISOString();
   // &noplace=1: nobody's place is known. &moving=1: the ships' speed changes from one message to the next
@@ -292,6 +296,7 @@ const wallBoard = () => {
   return { generatedAt: iso, players: WALL.map((p, i) => ({ ...p, clientId: '', snapshot: p.shipKey || i === 0 ? frame?.snapshot : onFoot, capturedAt: iso, receivedAt: iso })), timeline: [] };
 };
 const jpegBytes = (url: string) => Uint8Array.from(atob(url.split(',')[1]), (c) => c.charCodeAt(0));
+let partyOff = wallMode === 'no-party';
 const wallFake = {
   open: async () => ({ connected: true, selfId: q.get('rich') ? me.name : 'me' }),
   close: () => {},
@@ -301,8 +306,12 @@ const wallFake = {
     if (wallMode === 'signed-out') return { status: 401, body: null };
     if (path.startsWith('/starmap/people') && q.get('rich')) return { status: 200, body: { generatedAt: new Date().toISOString(), people: everyone.map((w) => ({ id: w.name, name: w.name, via: [], position: { seenAt: new Date().toISOString(), ...(q.has('noplace') ? {} : { place: { id: w.place ?? 'Daymar', name: w.place ?? 'Daymar' } }), ...(w.jump ? { trip: { id: w.name, phase: 'travelling', to: { id: w.jump, name: w.jump }, startedAt: new Date(Date.now() - 140_000).toISOString(), updatedAt: new Date().toISOString(), etaSeconds: made ? 80 : 720, ...(made ? { remainingM: 1.68e10 } : {}) } } : {}) } })) } };
     if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: ORGS } };
-    if (made && path === '/telemetry/board/party') return { status: 200, body: madeBoard() };
-    if (made && path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: (q.has('nocam') ? [] : made.filter((w) => w.cam)).map((w) => ({ userId: w.name, username: w.name, ageMs: 3000, live: true })) } };
+    if (made && path === '/telemetry/board/party') {
+      const b = madeBoard(-1);
+      return { status: 200, body: { ...b, players: b.players.map((p: any) => ({ ...p, userId: pid(p.userId) })), timeline: b.timeline.map((e: any) => ({ ...e, userId: e.userId && pid(e.userId) })), ...(q.has('quiet') ? { quiet: [{ userId: 'q1', name: 'Rell Ambrin' }, { userId: 'q2', name: 'Juno Sable' }] } : {}) } };
+    }
+    if (partyOff && path.startsWith('/telemetry/bodycam/party')) return { status: 404, body: null };
+    if (made && path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: (q.has('nocam') ? [] : made.filter((w) => w.cam && (path.endsWith('/party') ? !w.noParty : w.orgs!.some((o) => path.endsWith(`/${ORGS[o % ORGS.length].tag}`))))).map((w) => ({ userId: path.endsWith('/party') ? pid(w.name) : w.name, username: w.name, ageMs: 3000, live: true })) } };
     if (path.startsWith('/telemetry/bodycam/') && q.get('rich') && !path.includes('party')) return { status: 200, body: { frames: (q.get('sheet') ? everyone.filter((w) => w.cam).map((w) => w.name) : ['Test_Ava', 'Test_Dee', 'Test_Ivy']).map((n) => ({ userId: n, username: n, ageMs: 3000, live: true })) } };
     if (path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: WALL.filter((_, i) => i !== 3).map((p) => ({ userId: p.userId, username: p.username, ageMs: 3000, live: true })) } };
     return { status: 404, body: null };
@@ -317,7 +326,7 @@ const wallFake = {
     (window as any).__camCalls.push(`emit:${event}`);
     if (event === 'subscribe_telemetry_board') setTimeout(() => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: payload.tag, board: q.get('rich') ? { generatedAt: new Date().toISOString(), ...board(Math.max(0, ORGS.findIndex((o) => o.tag === payload.tag))) } : wallBoard() }), 30);
     if (event === 'subscribe_party_board') {
-      if (wallMode === 'no-party') return { ok: false, error: 'no-party' };
+      if (partyOff) return { ok: false, error: 'no-party' };
       if (made) return { ok: true, selfId: 'me', roster: partyBody().roster };
       return { ok: true, selfId: 'me', roster: { id: 'p', members: WALL.map((p) => ({ userId: p.userId, name: p.username, status: 'foot', health: 90, o2: 100, shipKey: null, heartRate: 77 })), ships: [] } };
     }
@@ -333,6 +342,8 @@ if (q.get('layout') !== 'auto') localStorage.setItem('telemetry.overview.layout'
 (window as any).__wall = {
   calls: (window as any).__camCalls,
   made: made as Member[] | undefined,
+  // the party begins or ends while the page is open
+  party: (on: boolean) => ((partyOff = !on), tellWall(on ? 'overlay_party_available' : 'overlay_party', on ? {} : null)),
   push: () => tellWall('telemetryBoard', { ok: true, scope: 'org', tag: q.get('org') ?? 'TESTORG', board: madeBoard() }),
 };
 // a board is only as fresh as its last message: the made-up org sends its board again, unless a test does it (&still=1)

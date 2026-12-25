@@ -42,6 +42,8 @@ const sheet = (nav: boolean, gear: 'DEPLOYED' | 'RETRACTED', ins: Obj, o: { vtol
       ...f.vehicle.state,
       master_mode: { mode: nav ? 'VEHICLE_MASTER_MODE_NAVIGATION' : 'VEHICLE_MASTER_MODE_SCM' },
       lights_enabled: undefined,
+      // in NAV mode and in a jump shields are always down
+      ...(nav ? { shields: { level: 0, faces: [0, 0, 0, 0] } } : {}),
       flight: {
         ...f.vehicle.state.flight,
         state: { gear: GEAR + gear, is_landed: !!o.landed, ...(o.vtol ? { vtol: GEAR + o.vtol } : {}) },

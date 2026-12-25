@@ -231,7 +231,7 @@ export function commandFeed(socket: SocketLike, source: Source, now: () => numbe
               const row = { ...buildRow(e.live, { now: t, events }), name: m.name };
               return { row, person: fromRow(row, cut) };
             }));
-          else if (person) mates.push(mateOf(m.userId, roster, cut, t, () => ({ row: rowFromRoster(roster!, m, t), person })));
+          else if (person) mates.push(mateOf(m.userId, roster, cut, t, () => ({ row: rowFromRoster(roster!, m, t), person, basic: true })));
         }
         return { status, mates, keys: Object.fromEntries((roster?.members ?? []).map((m) => [m.userId, m.shipKey])) };
       }

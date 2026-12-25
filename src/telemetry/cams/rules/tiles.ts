@@ -7,7 +7,8 @@ import type { Person, State } from './room';
 
 /** What a board says besides the readings: the ship somebody on foot got out of (`live`: somebody aboard still reports), and the gear they share. */
 export type Extra = { lastShip?: unknown; live?: boolean; gear?: unknown; contract?: { name: string; organization?: string; objective?: string } };
-export type Mate = { row: Row; person: Person; extra?: Extra };
+/** `basic`: only what the party's list says, no readings of their own. */
+export type Mate = { row: Row; person: Person; extra?: Extra; basic?: boolean };
 export type Tile = {
   id: string;
   /** The worst state of anybody in it. */
