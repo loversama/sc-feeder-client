@@ -286,20 +286,20 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 }
 /* low and no camera: the readings have the room, in two columns so that they never reach the foot */
 @container person (((min-aspect-ratio: 1 / 1) and (min-width: 300px) and (max-height: 400px)) or ((min-aspect-ratio: 3 / 2) and (min-width: 480px))) {
-  .walk.walk.walk.nofig:not(.cam) { grid-template: 'pic body' auto 'art body' minmax(0, 1fr) 'guns body' auto 'ev body' auto 'left body' auto 'job body' auto 'ft ft' 42px / minmax(150px, 40fr) minmax(0, 60fr); }
+  .walk.walk.walk.nofig:not(.cam) { grid-template: 'pic body' auto 'art body' minmax(0, 1fr) 'guns body' auto 'ev body' auto 'left body' auto 'job body' auto 'ft ft' auto / minmax(150px, 40fr) minmax(0, 60fr); }
   .walk.walk.walk.nofig:not(.cam) .vit.vit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
 }
 /* a low one with a figure: two columns of bars too */
 @container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-height: 300px) { .walk.walk.walk:not(.cam) .vit.vit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; } }
 /* nothing but the readings: they have the whole width, in every wide panel */
 @container person (((min-aspect-ratio: 7 / 10) and (min-width: 400px)) or ((min-aspect-ratio: 1 / 1) and (min-width: 300px) and (max-height: 400px))) {
-  .walk.walk.walk.bare:not(.cam) { grid-template: 'pic' auto 'body' minmax(0, 1fr) 'ft' 42px / minmax(0, 1fr); }
+  .walk.walk.walk.bare:not(.cam) { grid-template: 'pic' auto 'body' minmax(0, 1fr) 'ft' auto / minmax(0, 1fr); }
   .walk.walk.walk.bare:not(.cam) > .art { display: none; }
   .walk.walk.walk.bare:not(.cam) .vit.vit { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
 }
 /* low and narrow as well: the readings take the whole width, or their names would have to go */
 @container person (max-width: 559px) and (min-width: 400px) and (max-height: 300px) and (min-aspect-ratio: 3 / 2) {
-  .walk.walk.walk:not(.cam) { grid-template: 'pic' auto 'body' minmax(0, 1fr) 'ft' 42px / minmax(0, 1fr); }
+  .walk.walk.walk:not(.cam) { grid-template: 'pic' auto 'body' minmax(0, 1fr) 'ft' auto / minmax(0, 1fr); }
   .walk.walk.walk:not(.cam) > .art, .walk.walk.walk:not(.cam) > .arms, .walk.walk.walk:not(.cam) > .left, .walk.walk.walk:not(.cam) > .job, .walk.walk.walk:not(.cam) > .events.events { display: none !important; }
   .walk.walk.walk:not(.cam) .nosig { margin: 6px 12px 0; }
 }
