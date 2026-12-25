@@ -74,8 +74,8 @@ export function sectionOfUrl(url: string): WebSection | null {
   return isWebSection(first) ? first : null;
 }
 
-/** The pages the Telemetry page may open besides gear: your party, and one org's overlay layout. */
-export const isPeoplePage = (p: unknown): p is string => typeof p === 'string' && (p === '/party' || /^\/orgs\/[A-Za-z0-9_-]{1,32}\?tab=overlay$/.test(p));
+/** The pages the Telemetry page may open besides gear: your party, proving your handle, and one org's overlay layout. */
+export const isPeoplePage = (p: unknown): p is string => typeof p === 'string' && (p === '/party' || p === '/settings/account' || /^\/orgs\/[A-Za-z0-9_-]{1,32}\?tab=overlay$/.test(p));
 
 /** The website's page of one event: exactly its id. */
 export const isEventPage = (p: unknown): p is string => typeof p === 'string' && /^\/event\/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(p);

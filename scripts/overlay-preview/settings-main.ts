@@ -29,7 +29,7 @@ const fixtures: Record<string, unknown> = {
   'telemetry:get-state': null,
   'party-overlay:get-settings': {
     partyOverlayEnabled: true,
-    partyOverlaySource: 'party',
+    partyOverlayPartyEnabled: true,
     partyOverlayOrgTag: 'VOID',
     partyOverlayHotkey: 'CommandOrControl+Alt+P',
     partyOverlayCompact: false,
@@ -54,7 +54,6 @@ fixtures['party-overlay:orgs'] = q.get('orgs') === 'none' ? [] : q.get('orgs') =
   { tag: 'TRDR', name: 'Night Traders', primary: false },
 ];
 if (q.get('source') === 'org') {
-  (fixtures['party-overlay:get-settings'] as any).partyOverlaySource = 'org';
   (fixtures['party-overlay:status'] as any) = {
     status: 'live', message: null, source: { scope: 'org', id: 'VOID', label: '[VOID] Voidrunners' }, party: null, selfId: null, online: 3,
     sections: [{ source: { scope: 'org', id: 'VOID', label: '[VOID] Voidrunners' }, online: 3 }, { source: { scope: 'org', id: 'TRDR', label: '[TRDR] Night Traders' }, online: 1 }],

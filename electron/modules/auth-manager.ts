@@ -495,6 +495,11 @@ export function getGuestToken(): string | null {
     return guestToken;
 }
 
+/** The name the VOIDLOG account plays under, as far as the sign-in told. */
+export function getAccountHandle(): string | null {
+    return loggedInUser?.rsiHandle || loggedInUser?.username || null;
+}
+
 export function getAuthStatus(): { isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean } {
     // Consider user authenticated if they have an active session
     // This handles cases where server is offline but user has valid refresh token

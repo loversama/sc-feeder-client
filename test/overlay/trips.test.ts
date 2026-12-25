@@ -66,6 +66,15 @@ test('shared jumps: a line-up that was called off shows nothing; a refusal drops
   t.watch(null);
 });
 
+test('shared jumps: the party is asked on top of three orgs, none of them loses its own', async () => {
+  const org = (id: string): OverlaySectionState => ({ ...section([aboard('a', 'Kit')]), source: { scope: 'org', id, label: id } });
+  const { t, asked } = make(() => answer(null));
+  t.watch([section([aboard('a', 'Kit')]), org('AAA'), org('BBB'), org('CCC'), org('DDD')]);
+  await settle();
+  assert.deepEqual(asked, ['/starmap/people?scope=party', '/starmap/people?scope=org&tag=AAA', '/starmap/people?scope=org&tag=BBB', '/starmap/people?scope=org&tag=CCC']);
+  t.watch(null);
+});
+
 test('effects setting: on by default, only the three words', () => {
   assert.equal(PARTY_OVERLAY_DEFAULTS.partyOverlayEffects, 'on');
   assert.equal(sanitizePartyOverlaySetting('partyOverlayEffects', 'calm'), 'calm');

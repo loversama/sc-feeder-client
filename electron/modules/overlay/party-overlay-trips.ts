@@ -9,7 +9,10 @@ import type { Trip } from '../../../shared/telemetry/trip';
 
 export const TRIPS_POLL_MS = 5000;
 const BACKOFF_MS = 60_000;
-/** The server limits requests: at most this many orgs are asked, the first ones shown (the main org first). */
+/**
+ * The server limits requests (per user and route: 30 in 10 s, 100 a minute): at most this many orgs are asked, the
+ * first ones shown (the main org first), and the party on top of them. Four rooms are 48 a minute.
+ */
 const MAX_ROOMS = 3;
 /** A line-up that was not reported again for this long says nothing about now. */
 const ALIGN_FRESH_MS = 30_000;
@@ -25,7 +28,7 @@ type Room = { key: string; path: string; ships: Array<{ key: string; names: stri
 
 /** Rooms with somebody else aboard a ship; the pilot's word first. */
 function roomsOf(sections: OverlaySectionState[]): Room[] {
-  return sections.flatMap((s): Room[] => {
+  const rooms = sections.flatMap((s): Room[] => {
     const ships = new Map<string, string[]>();
     for (const m of s.roster?.members ?? []) {
       if (!m.shipKey || m.status === 'offline' || m.userId === s.selfId) continue;
@@ -37,7 +40,9 @@ function roomsOf(sections: OverlaySectionState[]): Room[] {
     if (!ships.size) return [];
     const query = s.source.scope === 'party' ? 'scope=party' : `scope=org&tag=${encodeURIComponent(s.source.id)}`;
     return [{ key: `${s.source.scope}:${s.source.id}`, path: `/starmap/people?${query}`, ships: [...ships].map(([key, names]) => ({ key, names })) }];
-  }).slice(0, MAX_ROOMS);
+  });
+  const party = rooms.filter((r) => r.path.endsWith('scope=party'));
+  return [...party, ...rooms.filter((r) => !party.includes(r)).slice(0, MAX_ROOMS)];
 }
 
 const RANK: Partial<Record<Trip['stage'], number>> = { travelling: 0, arrived: 1, interrupted: 1, aligning: 2 };

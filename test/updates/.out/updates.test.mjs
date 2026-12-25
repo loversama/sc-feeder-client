@@ -26,6 +26,26 @@ function nextUpdateStatus(s, e) {
   }
 }
 
+// shared/release-notes.ts
+var plain = (s) => s.replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/(\*\*|__|`)/g, "").trim();
+function noteLines(body) {
+  const out = [];
+  for (const raw of body.split(/\r?\n/)) {
+    const line = raw.trim();
+    if (!line || /^(-{3,}|<!--.*-->)$/.test(line)) continue;
+    if (!out.length && /^#+\s*(what'?s new|voidlog(\.gg)?\s+v?\d)/i.test(line)) continue;
+    const heading = /^#+\s+(.*)$/.exec(line) ?? /^\*\*([^*]+)\*\*:?$/.exec(line);
+    const item = /^[-*+]\s+(.*)$/.exec(line);
+    const text = plain((heading ?? item)?.[1] ?? line);
+    if (text) out.push({ kind: heading ? "heading" : item ? "item" : "text", text });
+  }
+  return out;
+}
+function releasesFrom(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter((r) => r && !r.draft && typeof r.tag_name === "string" && typeof r.body === "string").map((r) => ({ version: r.tag_name.replace(/^v/, ""), publishedAt: String(r.published_at ?? ""), lines: noteLines(r.body) })).filter((r) => r.lines.length).sort((a, b) => b.publishedAt.localeCompare(a.publishedAt));
+}
+
 // test/updates/updates.test.ts
 var run = (...e) => e.reduce(nextUpdateStatus, { state: "idle" });
 var found = { kind: "found", version: "1.2.0", at: 5, autoDownload: true };
@@ -47,3 +67,18 @@ test("a newer version replaces one that was ready", () => {
   assert.equal(s.version, "1.3.0");
 });
 test("after a failure the player can check again", () => assert.equal(run({ kind: "check" }, { kind: "error" }, { kind: "check" }).state, "checking"));
+test("release notes: headings, items and text, no Markdown marks, no repeated title", () => {
+  assert.deepEqual(noteLines("## VOIDLOG.GG 1.2.0\r\n\r\n### Map\r\n- **Pop out:** the [button](https://example.test) moved\r\n\r\n**Linux**\r\nNothing else changes."), [
+    { kind: "heading", text: "Map" },
+    { kind: "item", text: "Pop out: the button moved" },
+    { kind: "heading", text: "Linux" },
+    { kind: "text", text: "Nothing else changes." }
+  ]);
+  assert.deepEqual(noteLines("## What's new\n- One"), [{ kind: "item", text: "One" }]);
+});
+test("release list: newest first, drafts and empty notes left out, a bad answer is empty", () => {
+  const r = (tag_name, published_at, extra = {}) => ({ tag_name, published_at, body: "- x", ...extra });
+  const list = releasesFrom([r("v1.0.0", "2026-01-01"), r("v1.2.0", "2026-03-01"), r("v1.3.0", "2026-04-01", { draft: true }), r("v1.1.0", "2026-02-01", { body: "" })]);
+  assert.deepEqual(list.map((x) => x.version), ["1.2.0", "1.0.0"]);
+  assert.deepEqual(releasesFrom({ message: "rate limited" }), []);
+});

@@ -7,6 +7,7 @@ import { PLACES } from '../cams/place';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, provide } from 'vue';
 import { roomFor } from '../layout/grid';
 import PeopleWall from '../people/PeopleWall.vue';
+import PartyNames from './PartyNames.vue';
 import OverviewTable from './OverviewTable.vue';
 import { counts, itemOf, shown, sorted, type Filter, type SortKey } from './rules';
 import { autoSize, noSeats, places, settle, storedSize, takenAway, wallOf, type Size } from '../people/rules';
@@ -29,6 +30,8 @@ const SIZE_KEY = `${LAYOUT_KEY}.${props.kind}`;
 const AUTO_KEY = `telemetry.overview.auto.${props.kind}`;
 
 const orgs = ref<string[]>([]);
+/** Party: only the own log knows of one; PartyNames says so instead of "not in a party". */
+const alone = ref(false);
 const tag = ref(localStorage.getItem(ORG_KEY) ?? '');
 const answered = ref(props.kind === 'party');
 const signedOut = ref(false);
@@ -264,9 +267,10 @@ const empty = computed(() => {
         </div>
       </div>
     </header>
+    <PartyNames v-if="kind === 'party' && !signedOut" :api="api" @alone="alone = $event" />
     <div class="mid" :class="{ paneled: panel }">
       <div ref="scroller" class="scroll" :class="{ sideways }" @scroll="onScroll" @wheel="onWheel">
-        <p v-if="!list.length" class="tl-empty msg" role="status" data-test="ov-empty">{{ empty }}</p>
+        <p v-if="!list.length" v-show="!alone" class="tl-empty msg" role="status" data-test="ov-empty">{{ empty }}</p>
         <OverviewTable v-else-if="size === 'table'" :items="list" :cams="cams" :notes="frame.notes" :doing="frame.doing" :trips="frame.trips" :picture="picture" :now="now" :sort="sort" :down="down" @open="open" @sort="sortBy" />
         <PeopleWall v-else-if="width" :tiles="listed" :wall="wall" :small="size === 'small'" :cams="cams" :notes="frame.notes" :doing="frame.doing" :trips="frame.trips" :speeds="speeds" :picture="picture" :now="now" :detail="detail" :root="scroller" @open="open" @point="point" @seen="sighted = $event" />
       </div>

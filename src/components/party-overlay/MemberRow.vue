@@ -11,8 +11,10 @@ import { LOW_HEALTH, type Fx } from '../../../shared/overlay/overlay-effects';
 import { blink, shake, tint, useReplay } from './useOverlayFx';
 import type { OverlayMember } from '../../../shared/overlay/overlay-resolve';
 import { healthColor } from '../../../shared/overlay/overlay-format';
+import PartyWordTag from './PartyWord.vue';
+import type { PartyWord } from '../../../shared/overlay/party-words';
 
-const props = withDefaults(defineProps<{ member: OverlayMember; compact?: boolean; nested?: boolean; self?: boolean; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean }>(), { compact: false, nested: false, self: false, fx: undefined, calm: false });
+const props = withDefaults(defineProps<{ member: OverlayMember; compact?: boolean; nested?: boolean; self?: boolean; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean; word?: PartyWord; /** left the party: the row stays for the word, without values */ gone?: boolean }>(), { compact: false, nested: false, self: false, fx: undefined, calm: false, word: undefined, gone: false });
 
 const row = ref<Element | null>(null);
 const hurt = ref<Element | null>(null);
@@ -44,12 +46,12 @@ const fill = computed(() => {
 </script>
 
 <template>
-  <div ref="row" class="mrow" :class="{ compact, nested, self, inactive: m.status === 'offline' || m.status === 'dead' }">
+  <div ref="row" class="mrow" :class="{ compact, nested, self, gone, inactive: m.status === 'offline' || m.status === 'dead' }">
     <div class="line">
       <span v-if="self" class="you">You</span>
-      <span class="name">{{ m.name }}</span>
+      <span class="who"><span class="name">{{ m.name }}</span><PartyWordTag v-if="word" :key="word.id" :word="word" /></span>
       <span v-if="o2" class="lbl" :class="o2">O2 {{ Math.round(m.o2!) }}%</span>
-      <span class="lbl" :class="status.tone">{{ status.label }}</span>
+      <span v-if="!gone" class="lbl" :class="status.tone">{{ status.label }}</span>
     </div>
     <div v-if="m.status === 'downed'" class="downed"><span>Needs revive</span></div>
     <div v-else class="bar"><i v-if="fill" :style="fill" /></div>
@@ -84,14 +86,26 @@ const fill = computed(() => {
 .mrow.inactive .name {
   color: #6c6c7a;
 }
+/* the row keeps its height */
+.mrow.gone .bar {
+  visibility: hidden;
+}
 .line {
   display: flex;
   align-items: baseline;
   gap: 6px;
   min-width: 0;
 }
-.name {
+/* the name gives way, never the word beside it */
+.who {
   flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+}
+.name {
+  flex: 0 1 auto;
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;

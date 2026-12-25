@@ -1,6 +1,8 @@
 /**
  * The overlay's effects on a script, for films (film.cjs): ?scene=nav|hits|foot  &effects=on|calm|off
  * &compact=1  &self=1 shows the telemetry overlay's card of yourself instead of the party panel.
+ * &as=both plays the same script through a party section (left) and an org section (right), for the films and
+ * test/overlay-parity. ?scene=move: boarding, leaving, telemetry going and coming.
  */
 import { createApp, h, ref, shallowRef } from 'vue';
 import PartyOverlay from '../../src/components/party-overlay/PartyOverlay.vue';
@@ -9,10 +11,12 @@ import type { PartyOverlayState } from '../../src/components/party-overlay/types
 import type { OverlayLive, OwnNow } from '../../shared/overlay/overlay-own';
 import type { OverlayMember, OverlayShip } from '../../shared/overlay/overlay-resolve';
 import type { Trip } from '../../shared/telemetry/trip';
+import { partyView } from '../../shared/overlay/party-view';
 
 const q = new URLSearchParams(location.search);
 const scene = q.get('scene') ?? 'nav';
 const effects = (q.get('effects') ?? 'on') as 'on' | 'calm' | 'off';
+const both = q.get('as') === 'both';
 
 const ships: OverlayShip[] = [
   { key: '1', className: 'DRAK_Cutlass_Black', name: 'DRAK_Cutlass_Black', hull: 100, shields: 90, faces: [90, 90, 90, 90] },
@@ -28,17 +32,29 @@ if (scene === 'foot') Object.assign(members[0], { status: 'foot', shipKey: null 
 let trips: OverlayLive['trips'] = {};
 
 const state = shallowRef<PartyOverlayState>(null as never);
+const asParty = shallowRef<PartyOverlayState>(null as never);
+const asOrg = shallowRef<PartyOverlayState>(null as never);
 const live = shallowRef<OverlayLive | null>(null);
 const self = ref<OwnNow>(own);
 function push() {
   if (own.ship) Object.assign(own.ship, { hull: ships[0].hull, shields: ships[0].shields, faces: [...ships[0].faces] });
   const roster = { scope: 'party' as const, id: 'p', generatedAt: '', ships: ships.map((s) => ({ ...s, faces: [...s.faces] })), members: members.map((m) => ({ ...m })) };
   state.value = { status: 'live', effects, compact: q.get('compact') === '1', source: { scope: 'party', id: 'p', label: 'Night flight' }, roster, layout: null, selfId: 'kit', sections: [{ source: { scope: 'party', id: 'p', label: 'Night flight' }, roster, layout: null, selfId: 'kit' }] };
+  if (both) {
+    // as the app gets them: the party's room lists everybody, an org's only those online
+    const server = { source: { scope: 'party' as const, id: 'p', label: 'Party' }, roster, layout: null, selfId: 'kit' };
+    const org = { source: { scope: 'org' as const, id: 'VOID', label: '[VOID]' }, roster: { ...roster, scope: 'org' as const, id: 'VOID', members: roster.members.filter((m) => m.status !== 'offline') }, layout: null, selfId: 'kit' };
+    const base = { status: 'live', effects, compact: q.get('compact') === '1', source: null, roster: null, layout: null };
+    asParty.value = { ...base, orgOn: false, sections: [], partySection: server, view: partyView(server, null, [], Date.now()) };
+    asOrg.value = { ...base, sections: [org] };
+  }
   self.value = { ...own, ship: own.ship ? { ...own.ship } : null };
   live.value = { own: self.value, trips: { ...trips } };
 }
 
 const T = (stage: Trip['stage'], over: Partial<Trip> = {}): Trip => ({ stage, origin: null, target: { id: 'a', name: 'Port Tressler' }, charge: 0, progress: null, eta: null, distance: null, speed: null, joined: false, since: 0, ...over });
+/** Ava's shared jump, as either room would give it. */
+const shared = (t: Trip): OverlayLive['trips'] => ({ 'party:p:2': t, 'org:VOID:2': t });
 const say = (text: string) => (document.getElementById('caption')!.textContent = text);
 const faces = (n: number, ...f: number[]) => Object.assign(ships[n], { faces: f, shields: Math.round(f.reduce((a, b) => a + b, 0) / f.length) });
 
@@ -54,17 +70,41 @@ if (scene === 'nav') {
   for (let i = 0; i <= 8; i++) at(3.6 + i * 0.45, i === 0 ? 'Spooling' : null, () => ((own.spool = i * 12.5), (own.trip = T('charging', { target: null, charge: (i * 12.5) / 200 }))));
   for (let i = 1; i <= 4; i++) at(7.2 + i * 0.4, i === 1 ? 'Calibrating' : null, () => ((own.calibration = i * 25), (own.trip = T('charging', { charge: 0.5 + i * 0.125 }))));
   at(9.6, 'Ready', () => (own.trip = T('ready', { charge: 1 })));
-  at(11.4, 'Lining up (Ava: state only, from the map)', () => ((own.trip = T('aligning', { charge: 1 })), (trips = { 'party:p:2': T('aligning', { charge: 1, target: { id: 'b', name: 'Everus Harbor' } }) })));
+  at(11.4, 'Lining up (Ava: state only, from the map)', () => ((own.trip = T('aligning', { charge: 1 })), (trips = shared(T('aligning', { charge: 1, target: { id: 'b', name: 'Everus Harbor' } })))));
   const jump = (t: number, i: number, n: number) => {
     const done = i / n;
     own.trip = T('travelling', { charge: 1, progress: done, eta: n - i, distance: 41e9 * (1 - done) + 1e8, speed: 5.4e7 });
-    if (t) trips = { 'party:p:2': T('travelling', { charge: 1, target: { id: 'b', name: 'Everus Harbor' }, progress: Math.floor(done * 3) / 3, eta: 20 - i, distance: 22e9 * (1 - done), speed: 6.1e7 }) };
+    if (t) trips = shared(T('travelling', { charge: 1, target: { id: 'b', name: 'Everus Harbor' }, progress: Math.floor(done * 3) / 3, eta: 20 - i, distance: 22e9 * (1 - done), speed: 6.1e7 }));
   };
   for (let i = 0; i <= 9; i++) at(14 + i, i === 0 ? 'Jumping: counts down each second' : null, () => jump(i === 0 || i === 5 ? 1 : 0, i, 10));
-  at(24, 'Arrived', () => ((own.trip = T('arrived', { progress: 1, distance: 0 })), (trips = { 'party:p:2': T('interrupted', { target: { id: 'b', name: 'Everus Harbor' }, progress: 0.66, distance: 7.4e9 }) })));
+  at(24, 'Arrived', () => ((own.trip = T('arrived', { progress: 1, distance: 0 })), (trips = shared(T('interrupted', { target: { id: 'b', name: 'Everus Harbor' }, progress: 0.66, distance: 7.4e9 })))));
   at(31, 'Back to the ship', () => ((own.mode = 'scm'), (own.trip = null), (trips = {})));
   at(33, null, () => faces(0, 90, 90, 90, 90));
   at(35, null, () => {});
+} else if (scene === 'move') {
+  const bo = members[2];
+  at(0.2, 'Bo on foot', () => {});
+  at(1.5, 'Bo boards your ship', () => Object.assign(bo, { status: 'ship', shipKey: '1', crewRole: 'TURRET' }));
+  at(4, 'Hit: everybody aboard sees it', () => faces(0, 40, 90, 90, 90));
+  at(6, 'Bo leaves the ship', () => Object.assign(bo, { status: 'foot', shipKey: null, crewRole: undefined }));
+  at(8, "Ava's telemetry stops", () => Object.assign(members[1], { status: 'offline', shipKey: null, health: null }));
+  at(11, 'and is back', () => Object.assign(members[1], { status: 'ship', shipKey: '2', health: 100 }));
+  at(13, 'Bo is down', () => Object.assign(bo, { status: 'downed', health: null }));
+  at(16, null, () => {});
+} else if (scene === 'join') {
+  // as the app has it: the party above, the org below; Ava and Bo move up into the party and back
+  const all = members.map((m) => ({ ...m }));
+  const show = (inParty: string[]) => {
+    const org = { source: { scope: 'org' as const, id: 'VOID', label: '[VOID]' }, roster: { scope: 'org' as const, id: 'VOID', generatedAt: '', ships, members: all }, layout: null, selfId: 'kit' };
+    const server = inParty.length ? { source: { scope: 'party' as const, id: 'p', label: 'Party' }, roster: { scope: 'party' as const, id: 'p', generatedAt: '', ships, members: all.filter((m) => m.userId === 'kit' || inParty.includes(m.userId)) }, layout: null, selfId: 'kit' } : null;
+    state.value = { status: 'live', effects, compact: false, source: null, roster: null, layout: null, sections: [org], partySection: server, view: partyView(server, null, [org], Date.now()) };
+  };
+  script.push([0.2, () => (say('No party: the org lists everybody'), show([]))]);
+  script.push([2, () => (say('Bo joins your party'), show(['bo']))]);
+  script.push([4.5, () => (say('Ava joins too: the org has nobody left'), show(['bo', 'ava']))]);
+  script.push([7, () => (say('Ava leaves the party'), show(['bo']))]);
+  script.push([9.5, () => (say('Party ends'), show([]))]);
+  script.push([12, () => {}]);
 } else if (scene === 'hits') {
   at(0.2, 'Quiet', () => {});
   at(1.5, 'Front shield hit', () => faces(0, 70, 90, 90, 90));
@@ -98,7 +138,9 @@ if (scene === 'nav') {
 push();
 const app = q.get('self') === '1'
   ? { render: () => h(SelfCard, { own: self.value, effects }) }
-  : { render: () => h(PartyOverlay, { state: state.value, live: live.value }) };
+  : both
+    ? { render: () => h('div', { class: 'pair' }, [asParty.value, asOrg.value].map((s) => h('div', { class: 'col' }, [h(PartyOverlay, { state: s, live: live.value })]))) }
+    : { render: () => h(PartyOverlay, { state: state.value, live: live.value }) };
 createApp(app).mount('#stage');
 const t0 = performance.now();
 let next = 0;

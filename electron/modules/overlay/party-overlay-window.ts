@@ -1,6 +1,9 @@
 /**
  * In-game party / org overlay window (OVERLAY-SPEC.md).
  *
+ * The party and the orgs have a switch each and share this window, the party first. With the org overlay off there is
+ * only a window while there is a party to show.
+ *
  * Separate from the debug overlay: a transparent, frameless, non-focusable, click-through,
  * always-on-top window on the RIGHT edge of the primary display. Nothing is injected into the game;
  * it shows in Borderless / Windowed mode only. Shown while StarCitizen.exe runs (shared process poll
@@ -19,6 +22,7 @@ import { getAuthStatus } from '../auth-manager';
 import { getServerLink } from '../server-connection';
 import { isGameRunning, onGamePoll, syncOverlayFeature } from '../telemetry/overlay-window';
 import { PartyOverlayFeed, type PartyOverlayState } from './party-overlay-feed';
+import { getLogParty, onLogParty } from '../log-party';
 import { checkOverlay, checkSoon, type OverlayCheck } from './overlay-check';
 import { partyOverlayBounds, pickDisplay, type PartyOverlaySettings } from './party-overlay-settings';
 import { OverlayTrips } from './party-overlay-trips';
@@ -72,7 +76,8 @@ function syncLive(): void {
     clearInterval(ownTimer);
     ownTimer = null;
   }
-  trips?.watch(on && !testing() && lastState?.status === 'live' ? lastState.sections : null);
+  const rooms = lastState ? [...(lastState.partySection ? [lastState.partySection] : []), ...(lastState.status === 'live' ? lastState.sections : [])] : [];
+  trips?.watch(on && !testing() && rooms.length ? rooms : null);
   sendLive();
 }
 
@@ -148,7 +153,16 @@ function testState(): PartyOverlayState {
       { userId: 't2', name: 'Test on foot', status: 'foot' as const, health: 55, o2: 80, shipKey: null },
     ],
   };
-  return { status: 'live', sections: [{ source, roster, layout: null, selfId: null }], orgs: null, source, roster, layout: null, party: null, selfId: null, compact: false } as PartyOverlayState;
+  const view = {
+    roster: { scope: 'party' as const, id: 'TEST', generatedAt: roster.generatedAt, ships: [], members: [{ userId: 'p1', name: 'Test wingman', status: 'foot' as const, health: 80, o2: 100, shipKey: null }] },
+    quiet: [{ key: 'p2', name: 'Test friend' }],
+    more: 0,
+    notices: [],
+    size: 3,
+    selfId: 'self',
+    taken: {},
+  };
+  return { status: 'live', sections: [{ source, roster, layout: null, selfId: null }], orgs: null, source, roster, layout: null, party: null, partySection: null, view, selfId: null, compact: false } as PartyOverlayState;
 }
 
 function sendCurrent(): void {
@@ -179,7 +193,9 @@ function send(state: PartyOverlayState): void {
     // Room the panel may use (screen minus top offset), in CSS px before scaling: the renderer auto-fits to it.
     const display = pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), s.partyOverlayDisplayId);
     const maxHeight = Math.floor(partyOverlayBounds(display.bounds, s).height / s.partyOverlayScale) - 2;
-    win.webContents.send('party-overlay-state', { ...state, compact: s.partyOverlayCompact, showEmptyOrgs: s.partyOverlayShowEmptyOrgs, scale: s.partyOverlayScale, effects: s.partyOverlayEffects, maxHeight, gameSinceMs: gameSeenAt === null ? null : Date.now() - gameSeenAt });
+    const orgOn = testing() || s.partyOverlayEnabled;
+    const sections = orgOn ? state.sections : [];
+    win.webContents.send('party-overlay-state', { ...state, sections, orgOn, compact: s.partyOverlayCompact, showEmptyOrgs: s.partyOverlayShowEmptyOrgs, scale: s.partyOverlayScale, effects: s.partyOverlayEffects, maxHeight, gameSinceMs: gameSeenAt === null ? null : Date.now() - gameSeenAt });
   } catch (err) {
     logger.debug(MODULE_NAME, `push failed: ${err}`);
   }
@@ -195,7 +211,8 @@ export function refreshPartyOverlay(): void {
     // re-send after the waiting window so the card goes away even when nothing else changes
     setTimeout(() => sendCurrent(), WAITING_CARD_MS + 500).unref?.();
   } else if (!running) gameSeenAt = null;
-  const shouldShow = testing() || (s.partyOverlayEnabled && !hiddenByHotkey && (running || alwaysShow));
+  const content = s.partyOverlayEnabled || (s.partyOverlayPartyEnabled && !!lastState?.view);
+  const shouldShow = testing() || (content && !hiddenByHotkey && (running || alwaysShow));
   if (shouldShow) {
     if (!win || win.isDestroyed()) win = createWindow();
     win.setBounds(bounds());
@@ -207,10 +224,11 @@ export function refreshPartyOverlay(): void {
     }
     syncLive();
   } else if (win && !win.isDestroyed()) {
-    if (!s.partyOverlayEnabled) {
+    if (!anyOn(s)) {
       win.destroy(); // switched off: no hidden window stays behind
       win = null;
     } else if (win.isVisible()) {
+      send(lastState ?? testState()); // the party that is gone must not flash up when the window returns
       hideLive();
       win.hide();
     }
@@ -219,34 +237,39 @@ export function refreshPartyOverlay(): void {
 }
 
 export function togglePartyOverlay(): boolean {
-  if (!getPartyOverlaySettings().partyOverlayEnabled) return false;
+  if (!anyOn(getPartyOverlaySettings())) return false;
   hiddenByHotkey = !hiddenByHotkey;
   refreshPartyOverlay();
   return !hiddenByHotkey;
 }
 
-/** Switch hotkey: Party <-> Org, remembered in settings (the overlay itself is click-through). */
-export function switchPartyOverlaySource(): PartyOverlaySettings {
-  const s = getPartyOverlaySettings();
-  return applyPartyOverlaySettings({ partyOverlaySource: s.partyOverlaySource === 'org' ? 'party' : 'org' });
+const anyOn = (s: PartyOverlaySettings) => s.partyOverlayEnabled || s.partyOverlayPartyEnabled;
+/** The hotkey switched the orgs off: it stays registered, to switch them on again. */
+let orgOffByHotkey = false;
+
+/** Switch hotkey: the org list on or off, remembered in settings. The party overlay comes and goes by itself. */
+export function switchPartyOverlayOrgs(): PartyOverlaySettings {
+  const on = !getPartyOverlaySettings().partyOverlayEnabled;
+  orgOffByHotkey = !on;
+  return applyPartyOverlaySettings({ partyOverlayEnabled: on });
 }
 
 function syncSwitchHotkey(s: PartyOverlaySettings): void {
-  const want = s.partyOverlayEnabled ? s.partyOverlaySwitchHotkey : '';
+  const want = anyOn(s) || orgOffByHotkey ? s.partyOverlaySwitchHotkey : '';
   if (registeredSwitchHotkey === want) return;
   if (registeredSwitchHotkey) globalShortcut.unregister(registeredSwitchHotkey);
   registeredSwitchHotkey = null;
   if (!want) return;
   try {
-    if (globalShortcut.register(want, () => switchPartyOverlaySource())) registeredSwitchHotkey = want;
-    else logger.warn(MODULE_NAME, `Party/Org switch hotkey ${want} is in use by another app`);
+    if (globalShortcut.register(want, () => switchPartyOverlayOrgs())) registeredSwitchHotkey = want;
+    else logger.warn(MODULE_NAME, `Org overlay switch hotkey ${want} is in use by another app`);
   } catch (err) {
-    logger.warn(MODULE_NAME, `Invalid party/org switch hotkey ${want}: ${err}`);
+    logger.warn(MODULE_NAME, `Invalid org overlay switch hotkey ${want}: ${err}`);
   }
 }
 
 function syncHotkey(s: PartyOverlaySettings): void {
-  const want = s.partyOverlayEnabled ? s.partyOverlayHotkey : '';
+  const want = anyOn(s) ? s.partyOverlayHotkey : '';
   if (registeredHotkey === want) return;
   if (registeredHotkey) globalShortcut.unregister(registeredHotkey);
   registeredHotkey = null;
@@ -264,9 +287,9 @@ export function syncPartyOverlay(): void {
   const s = getPartyOverlaySettings();
   syncHotkey(s);
   syncSwitchHotkey(s);
-  if (!s.partyOverlayEnabled) hiddenByHotkey = false;
+  if (!anyOn(s)) hiddenByHotkey = false;
   if (feed) {
-    if (s.partyOverlayEnabled) feed.resubscribe();
+    if (anyOn(s)) feed.resubscribe();
     else if (feed.current.status !== 'off') feed.unsubscribe();
   }
   syncOverlayFeature(); // starts / stops the shared StarCitizen.exe poll
@@ -278,16 +301,22 @@ export function getPartyOverlayFeed(): PartyOverlayFeed | null {
 }
 
 export function initPartyOverlay(): void {
-  if (migratePartyOverlayDefaults()) logger.info(MODULE_NAME, 'Overlay switched on by default (0.3.7 upgrade; the Settings switch turns it off)');
+  const migrated = migratePartyOverlayDefaults();
+  if (migrated.switchedOn) logger.info(MODULE_NAME, 'Overlay switched on by default (0.3.7 upgrade; the Settings switch turns it off)');
+  if (migrated.orgOff) logger.info(MODULE_NAME, 'Party was chosen before: party overlay on, org overlay off');
   if (!feed) {
     const link = getServerLink();
     feed = new PartyOverlayFeed({
       link,
       getSettings: getPartyOverlaySettings,
       isSignedIn: () => getAuthStatus().isAuthenticated,
+      // What the own log says is only worth something while the game runs.
+      logParty: () => (isGameRunning() || getTelemetrySettings().overlayAlwaysShow ? getLogParty() : null),
       push: (state) => {
+        const had = !!lastState?.view;
         lastState = state;
         if (testing()) return;
+        if (had !== !!state.view) refreshPartyOverlay(); // a party came or went: show or hide the window
         send(state);
         syncLive();
       },
@@ -295,7 +324,11 @@ export function initPartyOverlay(): void {
     });
     const api = createPageApi({ base: SERVER_API_URL, token: () => getFreshAccessToken(), warn: (m) => logger.warn(MODULE_NAME, m) });
     trips = new OverlayTrips({ get: api.get, push: () => sendLive() });
-    onGamePoll(() => refreshPartyOverlay());
+    onGamePoll(() => {
+      refreshPartyOverlay();
+      feed?.poke();
+    });
+    onLogParty(() => feed?.poke());
     ipcMain.on('party-overlay:content-height', (e, h: unknown) => {
       if (!win || e.sender !== win.webContents || typeof h !== 'number' || !Number.isFinite(h)) return;
       const next = Math.round(h);

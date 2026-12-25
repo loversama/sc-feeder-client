@@ -144,7 +144,7 @@ export interface StoreSchema {
   overlayAlwaysShow: boolean;
   overlayHotkey: string;
   partyOverlayEnabled: boolean;
-  partyOverlaySource: 'org' | 'party';
+  partyOverlayPartyEnabled: boolean;
   partyOverlayOrgTag: string;
   partyOverlayOrgsUnticked: string[];
   partyOverlayShowEmptyOrgs: boolean;
