@@ -302,6 +302,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .walk.walk.walk:not(.cam) { grid-template: 'pic' auto 'body' minmax(0, 1fr) 'ft' auto / minmax(0, 1fr); }
   .walk.walk.walk:not(.cam) > .art, .walk.walk.walk:not(.cam) > .arms, .walk.walk.walk:not(.cam) > .left, .walk.walk.walk:not(.cam) > .job, .walk.walk.walk:not(.cam) > .events.events { display: none !important; }
   .walk.walk.walk:not(.cam) .nosig { margin: 6px 12px 0; }
+  .walk.walk.walk:not(.cam) .vit.vit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; }
 }
 /* low: the guns stand under the picture, where their names have room; a low figure's box is asked about its own height */
 @container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-height: 359px) {
