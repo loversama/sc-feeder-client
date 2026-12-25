@@ -4,7 +4,7 @@
  */
 import type { KillEvent } from '../../../shared/types';
 import { plainPlace } from '../../../shared/feed-events';
-import { hitWords, shipName } from '../../../shared/kill-words';
+import { aiShipName, hitWords, shipName } from '../../../shared/kill-words';
 import { placeLabel } from '../../../shared/place-label';
 import { isShipClass } from '../../../shared/ship-ids';
 import { playerAsk } from '../../../shared/wiki-names';
@@ -119,7 +119,8 @@ export function eventStory(e: KillEvent, o: StoryOptions): Story {
   };
 
   // A wreck: the game's own reason says what kind of story it is.
-  const npcShip = !!d.isNpcTarget;
+  const ai = aiShipName(model, type, str(d.vehicleClass));
+  const npcShip = !!d.isNpcTarget || !!ai;
   const shipVictim = !reason && victims.length === 1 && isShipClass(victims[0]) && !o.isNpc(victims[0]);
   if (reason || shipVictim) {
     const ownerName = npcShip || shipVictim ? undefined : victims.find((v) => v !== model);
@@ -128,6 +129,7 @@ export function eventStory(e: KillEvent, o: StoryOptions): Story {
     const owner = ownerName || found ? person(e, (ownerName ?? found)!, o) : undefined;
     const lost: Named | undefined = shipVictim
       ? { name: known(type) ? shipCalled(type, o) : shipName(victims[0]), id: model || victims[0] }
+      : ai ? { name: ai, id: model || type, npc: true }
       : ship && npcShip ? { ...ship, npc: true } : ship;
     const unnamed = d.killedBy === 'named_killer' || !!d.deathContext?.unnamedPlayer;
     const named = killers.find((k) => k !== model);

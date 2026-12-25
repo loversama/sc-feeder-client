@@ -20,6 +20,9 @@ export interface VoidlogTelemetryApi {
   openWiki(page: string): Promise<boolean>;
   /** Your party, or an org's overlay layout, on the website inside the app. */
   sitePage(page: string): Promise<boolean>;
+  ownParty(): Promise<import('../../shared/overlay/log-party').LogParty | null>;
+  accountHandle(): Promise<string | null>;
+  notMe(name: string): Promise<boolean>;
   subscribe(visible: boolean): void;
   unsubscribe(): void;
   onFrame(cb: (f: TelemetryPageFrame) => void): () => void;

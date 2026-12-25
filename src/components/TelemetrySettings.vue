@@ -21,7 +21,7 @@ type Settings = {
 
 type PartySettings = {
   partyOverlayEnabled: boolean;
-  partyOverlaySource: 'org' | 'party';
+  partyOverlayPartyEnabled: boolean;
   partyOverlayOrgTag: string;
   partyOverlayOrgsUnticked: string[];
   partyOverlayShowEmptyOrgs: boolean;
@@ -68,9 +68,10 @@ const inGame = computed(() => partyStatus.value?.party?.source === 'game');
 /** "[VOID] 3 online · [WING] 1 online" (every section), for the status line. */
 const liveSummary = computed(() => {
   const st = partyStatus.value;
-  const secs = st?.sections?.length ? st.sections : st?.source ? [{ source: st.source, online: st.online }] : [];
+  const secs = st?.sections?.length ? st.sections : st?.source?.scope === 'org' ? [{ source: st.source, online: st.online }] : [];
   return secs.map((x) => `${x.source.label} ${x.online} online`).join(' · ');
 });
+const anyOverlay = computed(() => !!party.value && (party.value.partyOverlayEnabled || party.value.partyOverlayPartyEnabled));
 /** The user's verified orgs from VOIDLOG.GG (null while loading). */
 const orgs = ref<OrgChoice[] | null>(null);
 const orgsError = ref(false);
@@ -294,28 +295,25 @@ onUnmounted(() => clearInterval(timer));
     </SettingsCard>
 
     <!-- Party / org overlay -->
-    <SettingsCard v-if="party" title="In-game party / org overlay" anchor="party-overlay" description="MMO-style party list on the right side of the game: names, health and status, with members in the same ship grouped under a ship dial. An org's order and grouping follow its layout on voidlog.gg. Click-through; Borderless or Windowed mode only.">
-      <template #action>
-        <el-switch :model-value="party.partyOverlayEnabled" data-test="party-overlay-switch" aria-label="In-game party / org overlay" @change="(v: boolean) => saveParty({ partyOverlayEnabled: v })" />
-      </template>
+    <SettingsCard v-if="party" title="In-game party and org overlay" anchor="party-overlay" description="Lists on the right side of the game: names, health and status, with members in the same ship grouped under a ship dial. With both on, your party is on top and your orgs below. Click-through; Borderless or Windowed mode only.">
       <p v-if="displayBlock" class="s-warn">{{ displayBlock }}</p>
+      <SettingRow label="Party overlay" help="Appears by itself while you are in a party and goes when you leave.">
+        <el-switch :model-value="party.partyOverlayPartyEnabled" data-test="party-overlay-switch" aria-label="Party overlay" @change="(v: boolean) => saveParty({ partyOverlayPartyEnabled: v })" />
+      </SettingRow>
+      <SettingRow label="Org overlay" help="Your orgs, shown while you play.">
+        <el-switch :model-value="party.partyOverlayEnabled" data-test="org-overlay-switch" aria-label="Org overlay" @change="(v: boolean) => saveParty({ partyOverlayEnabled: v })" />
+      </SettingRow>
       <div class="s-actions">
         <el-button size="small" data-test="overlay-test" :loading="testingOverlay" @click="testOverlay">Show test overlay</el-button>
         <span v-if="overlayTest" class="s-note" :class="overlayTest.ok ? 's-ok' : 's-warn'">{{ overlayTest.text }} {{ overlayTest.ok ? 'If you cannot see it over the game, set the game to Borderless.' : '' }}</span>
         <span v-else class="s-note">Two made-up players for 15 seconds, also without the game.</span>
       </div>
-      <p v-if="party.partyOverlayEnabled && live && !live.gameRunning" class="s-warn">Waiting for Star Citizen to start<template v-if="live.gameDetection?.message"> ({{ live.gameDetection.message }})</template></p>
+      <p v-if="anyOverlay && live && !live.gameRunning" class="s-warn">Waiting for Star Citizen to start<template v-if="live.gameDetection?.message"> ({{ live.gameDetection.message }})</template></p>
       <p v-if="party.partyOverlayEnabled && partyStatus" :class="partyStatus.status === 'live' ? 's-ok' : 's-warn'">
         {{ partyStatus.status === 'live' ? `Live: ${liveSummary}` : (partyStatus.message || partyStatus.status) }}
       </p>
-      <h4 class="s-sublabel">Who is shown</h4>
-      <SettingRow label="Show">
-        <el-radio-group :model-value="party.partyOverlaySource" size="small" @change="(v: any) => saveParty({ partyOverlaySource: v })">
-          <el-radio-button value="org">Org</el-radio-button>
-          <el-radio-button value="party">Party</el-radio-button>
-        </el-radio-group>
-      </SettingRow>
-      <div v-if="party.partyOverlaySource === 'org'" class="s-group" data-test="org-list">
+      <div v-if="party.partyOverlayEnabled" class="s-group" data-test="org-list">
+        <h4 class="s-sublabel">Orgs</h4>
         <div class="org-head">
           <span class="s-row__label">Orgs to show</span>
           <div v-if="orgs && orgs.length" class="s-actions">
@@ -347,7 +345,8 @@ onUnmounted(() => clearInterval(timer));
           </SettingRow>
         </template>
       </div>
-      <div v-else class="s-group">
+      <div v-if="party.partyOverlayPartyEnabled" class="s-group" data-test="party-group">
+        <h4 class="s-sublabel">Party</h4>
         <div v-if="partyStatus?.party" class="s-inset party-box">
           <div class="party-head">
             <span class="party-name">{{ partyStatus.party.name }} · {{ partyStatus.party.members.length }}/{{ partyStatus.party.max ?? 10 }}</span>
@@ -388,10 +387,10 @@ onUnmounted(() => clearInterval(timer));
         </el-select>
       </SettingRow>
       <h4 class="s-sublabel">Hotkeys</h4>
-      <SettingRow label="Party / Org switch hotkey">
+      <SettingRow label="Org overlay on/off hotkey">
         <el-input v-model="drafts.switchHotkey" class="hotkey" data-test="switch-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+Shift+P" @change="(v: string) => saveParty({ partyOverlaySwitchHotkey: v.trim() })" />
       </SettingRow>
-      <SettingRow label="Hide/show hotkey" help="While the overlay is enabled.">
+      <SettingRow label="Hide/show hotkey" help="Hides or shows both.">
         <el-input v-model="drafts.partyHotkey" class="hotkey" data-test="party-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+P" @change="(v: string) => saveParty({ partyOverlayHotkey: v.trim() })" />
       </SettingRow>
     </SettingsCard>

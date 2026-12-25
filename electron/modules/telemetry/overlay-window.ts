@@ -43,7 +43,8 @@ export { isGameRunning, onGamePoll };
 
 /** Poll the game process while either overlay is enabled. */
 function pollWanted(): boolean {
-  return getTelemetrySettings().overlayEnabled || getPartyOverlaySettings().partyOverlayEnabled;
+  const party = getPartyOverlaySettings();
+  return getTelemetrySettings().overlayEnabled || party.partyOverlayEnabled || party.partyOverlayPartyEnabled;
 }
 
 function overlayBounds() {

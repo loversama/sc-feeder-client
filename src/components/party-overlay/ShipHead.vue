@@ -48,17 +48,11 @@ const trip = computed(() => {
     hurt,
   };
 });
-
-/** the dial's ring of the way stands where the line stands */
-const dialFx = computed(() => {
-  const j = props.fx?.jump;
-  return j ? { ...props.fx!, jump: { ...j, trip: { ...j.trip, progress: wayAt(j, props.now ?? j.at) } } } : props.fx;
-});
 </script>
 
 <template>
   <div class="ship-head" :class="{ compact }">
-    <ShipDial :class-name="ship.className" :faces="ship.faces" :shields="ship.shields" :hull="ship.hull" :size="compact ? 40 : 64" :fx="dialFx" :calm="calm" />
+    <ShipDial :class-name="ship.className" :faces="ship.faces" :shields="ship.shields" :hull="ship.hull" :size="compact ? 40 : 64" :fx="fx" :calm="calm" />
     <div class="ship-info" :class="{ jumping: trip }">
       <div class="ship-name">
         <span class="model" :title="shipLabel(ship.className).model">{{ shipLabel(ship.className).model }}</span>

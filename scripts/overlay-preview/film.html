@@ -16,6 +16,11 @@
     }
     #caption { position: absolute; left: 20px; bottom: 18px; width: 210px; font: 600 15px/1.4 system-ui, sans-serif; color: rgba(120, 220, 255, .75); }
     #stage { position: absolute; right: 16px; top: 24px; width: 300px; transform: scale(1.55); transform-origin: top right; }
+    /* &as=both: the party's section and the org's, side by side */
+    .pair { display: flex; gap: 12px; align-items: flex-start; }
+    .col { width: 300px; }
+    #stage:has(.pair) { width: 612px; transform: scale(1.1); }
+    body:has(.pair) #caption { width: 660px; }
   </style>
 </head>
 <body>

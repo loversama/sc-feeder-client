@@ -61,10 +61,10 @@ async function open(query, { page = OUT, ready = 'h3', width = 1280, height = 16
 }
 
 async function main() {
-  // 0. Fresh install (real defaults): overlay switched on, showing Org, every verified org ticked.
+  // 0. Fresh install (real defaults): both overlays on, every verified org ticked.
   let p = await open({ fresh: '1' });
-  check(await p.js(`document.querySelector('[data-test=party-overlay-switch]')?.classList.contains('is-checked') === true`), 'fresh install: party/org overlay is ON');
-  check(await p.js(`document.querySelector('.el-radio-button.is-active')?.innerText.trim() === 'Org'`), 'fresh install: shows Org');
+  check(await p.js(`document.querySelector('[data-test=party-overlay-switch]')?.classList.contains('is-checked') === true`), 'fresh install: party overlay is ON');
+  check(await p.js(`document.querySelector('[data-test=org-overlay-switch]')?.classList.contains('is-checked') === true`), 'fresh install: org overlay is ON');
   check(await p.js(`[...document.querySelectorAll('.el-checkbox[data-test^=org-]')].every((e) => e.classList.contains('is-checked'))`), 'fresh install: every verified org ticked');
   p.win.destroy();
 

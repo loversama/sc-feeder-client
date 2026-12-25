@@ -27,6 +27,8 @@ export const isConnected = () => true;
 export const getPersistedClientId = () => 'test';
 export const noteLogBegin = () => {};
 export const noteLogChunk = () => {};
+export const noteLogPartyBegin = () => {};
+export const noteLogPartyChunk = () => {};
 export const channelsReady = () => true;
 export const initChannels = async () => {};
 export const getActiveChannelName = () => 'LIVE';

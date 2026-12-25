@@ -153,10 +153,5 @@ export async function untilSaved(sends: Array<() => Promise<Sent>>, wait: (ms: n
   }
 }
 
-/** The overlay shows the party while in one, otherwise the org, unless the player picked one. */
-export function overlaySource(picked: 'org' | 'party' | null, inParty: boolean): 'org' | 'party' {
-  return picked ?? (inParty ? 'party' : 'org');
-}
-
 /** A reply to `overlay_party`: is this the party from the game? */
 export const isGameParty = (party: unknown): boolean => !!party && typeof party === 'object' && (party as { source?: unknown }).source === 'game';

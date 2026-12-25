@@ -7,10 +7,8 @@ import { withAllSounds } from '../../shared/feed-events';
 import type { UploadRecords } from './log-upload';
 import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
-import { overlaySource } from '../../shared/party-default';
 import { ProfileCacheFile, type Profiles } from './profile-cache';
-import { isInGameParty } from './party-state';
-import { markOverlaySwitchTouched, pickedSource, SOURCE_PICKED_KEY, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
+import { markOverlaySwitchTouched, runPartyOverlaySplit, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
 
 /** Built-in Game.log location, used only until the player's own install is detected or chosen. */
 export const DEFAULT_LOG_FILE_PATH = process.platform === 'linux' ? linuxDefaultLogPath(os.homedir()) : 'C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log';
@@ -120,7 +118,8 @@ const schema = {
   overlayHotkey: { type: 'string', default: 'CommandOrControl+Alt+O' },
   // --- In-game party / org overlay (right side; see electron/modules/overlay) ---
   partyOverlayEnabled: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayEnabled },
-  partyOverlaySource: { type: 'string', default: PARTY_OVERLAY_DEFAULTS.partyOverlaySource },
+  partyOverlaySource: { type: 'string', default: 'org' }, // old Org/Party choice, read once by the split
+  partyOverlayPartyEnabled: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayPartyEnabled },
   partyOverlayOrgTag: { type: 'string', default: PARTY_OVERLAY_DEFAULTS.partyOverlayOrgTag },
   partyOverlayOrgsUnticked: { type: 'array', items: { type: 'string' }, default: PARTY_OVERLAY_DEFAULTS.partyOverlayOrgsUnticked },
   partyOverlayShowEmptyOrgs: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayShowEmptyOrgs },
@@ -464,8 +463,6 @@ export function getPartyOverlaySettings(): PartyOverlaySettings {
     const v = (store as any).get(k);
     out[k] = sanitizePartyOverlaySetting(k, v) ?? PARTY_OVERLAY_DEFAULTS[k];
   }
-  // Nobody picked: the party while in one, else the org.
-  out.partyOverlaySource = overlaySource(pickedSource((store as any).get('partyOverlaySource'), (store as any).get(SOURCE_PICKED_KEY)), isInGameParty());
   return out as PartyOverlaySettings;
 }
 
@@ -481,8 +478,9 @@ export function setPartyOverlaySettings(patch: Partial<PartyOverlaySettings>): P
 }
 
 /** One-time 0.3.7 upgrade: overlay on for everyone who never used its switch (see partyOverlayDefaultOnMigration). */
-export function migratePartyOverlayDefaults(): boolean {
-  return runPartyOverlayMigration(store as any);
+export function migratePartyOverlayDefaults(): { switchedOn: boolean; orgOff: boolean } {
+  const switchedOn = runPartyOverlayMigration(store as any);
+  return { switchedOn, orgOff: runPartyOverlaySplit(store as any) };
 }
 
 export function setTelemetrySettings(patch: Partial<TelemetrySettings>): TelemetrySettings {

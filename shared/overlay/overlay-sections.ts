@@ -86,42 +86,54 @@ const sectionKey = (s: OverlaySectionState) => `${s.source.scope}:${s.source.id}
  * - once its last other member goes offline it stays for `graceMs` (relogs and short drops do not flicker),
  *   but an org that was never on screen gets no grace;
  * - `showEmpty` (Settings: "Show orgs with nobody online") keeps every ticked org.
- * Party mode and single sections pass through unchanged. Pure: `seen` is the caller's memory, returned
+ * A single section passes through unchanged. Below a party section (`party`: who of each org is shown up there,
+ * and who else was online last time) the main org is like the others, one without anybody left has no section, and
+ * there is no grace for people who only moved up into the party. Pure: `seen` is the caller's memory, returned
  * updated; `nextCheckAt` is when a hidden-by-grace decision changes without any new data (null = never).
  */
 export function visibleSections(
   sections: OverlaySectionState[],
-  opts: { showEmpty: boolean; now: number; seen: OrgSeenMap; graceMs?: number },
-): { sections: ReturnType<typeof mergeSections>; seen: OrgSeenMap; nextCheckAt: number | null } {
+  opts: { showEmpty: boolean; now: number; seen: OrgSeenMap; graceMs?: number; party?: { taken: Record<string, string[]>; others: Record<string, string[]> } },
+): { sections: ReturnType<typeof mergeSections>; seen: OrgSeenMap; nextCheckAt: number | null; others: Record<string, string[]> } {
   const grace = opts.graceMs ?? EMPTY_ORG_GRACE_MS;
   const seen: OrgSeenMap = {};
-  if (sections.length < 2 || sections.some((s) => s.source.scope !== 'org') || opts.showEmpty) {
-    return { sections: mergeSections(sections), seen: { ...opts.seen }, nextCheckAt: null };
+  const party = opts.party;
+  const othersNow: Record<string, string[]> = {};
+  if (!party && (sections.length < 2 || sections.some((s) => s.source.scope !== 'org') || opts.showEmpty)) {
+    return { sections: mergeSections(sections), seen: { ...opts.seen }, nextCheckAt: null, others: othersNow };
   }
   const listed = new Set<string>();
   const kept: OverlaySectionState[] = [];
   let nextCheckAt = null as number | null;
   sections.forEach((s, i) => {
     const key = sectionKey(s);
-    const members = s.roster?.members ?? [];
+    const up = new Set(party?.taken[key]);
+    const all = s.roster?.members ?? [];
+    const members = up.size ? all.filter((m) => !up.has(m.userId)) : all;
     const vid = (id: string) => s.vids?.[id];
-    const others = members.filter((m) => m.status !== 'offline' && m.userId !== s.selfId && !(vid(m.userId) && listed.has(vid(m.userId)!))).length;
+    const otherIds = members.filter((m) => m.status !== 'offline' && m.userId !== s.selfId && !(vid(m.userId) && listed.has(vid(m.userId)!))).map((m) => m.userId);
+    const others = otherIds.length;
+    othersNow[key] = otherIds;
+    // Everybody else who was here is in the party now (or nobody ever was): nothing to wait for.
+    const movedUp = !!party && !others && up.size > 0 && (party.others[key] ?? []).every((id) => up.has(id));
     const prev = opts.seen[key];
     // The grace starts when we first see the org empty, however long ago the last push with someone was.
     const emptySince = prev === 'on' ? opts.now : prev;
     if (others > 0) seen[key] = 'on';
-    else if (emptySince !== undefined && opts.now - emptySince < grace) seen[key] = emptySince;
+    else if (!movedUp && emptySince !== undefined && opts.now - emptySince < grace) seen[key] = emptySince;
     const mark = seen[key];
-    const show = i === 0 || mark !== undefined;
+    // "Show orgs with nobody online" keeps one that has nobody on, not one whose people are all in the party above.
+    const emptied = !others && all.some((m) => up.has(m.userId) && m.userId !== s.selfId && m.status !== 'offline');
+    const show = (opts.showEmpty && !emptied) || (!party && i === 0) || mark !== undefined;
     if (!show) return;
-    if (i > 0 && typeof mark === 'number') nextCheckAt = Math.min(nextCheckAt ?? Infinity, mark + grace);
+    if ((party || i > 0) && typeof mark === 'number') nextCheckAt = Math.min(nextCheckAt ?? Infinity, mark + grace);
     for (const m of members) {
       const v = vid(m.userId);
       if (v) listed.add(v);
     }
-    kept.push(s);
+    kept.push(up.size && s.roster ? { ...s, roster: { ...s.roster, members } } : s);
   });
-  return { sections: mergeSections(kept), seen, nextCheckAt };
+  return { sections: mergeSections(kept), seen, nextCheckAt, others: othersNow };
 }
 
 /**
