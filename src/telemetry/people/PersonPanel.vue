@@ -239,16 +239,25 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .events { display: none !important; }
   /* the picture never pushes the foot out: it is cropped instead */
   .in:not(#_) .pic { aspect-ratio: auto; height: min(43cqw * 9 / 16, 100cqh - 90px - var(--guns, 0) * 28px); }
-  .walk.cam.in:not(#_) > .pic { height: min((100cqw - 24px) * 9 / 16, 100cqh - 290px - var(--guns, 0) * 28px); } .walk.cam > .pic :deep(img) { object-fit: cover; }
+  .walk.cam.in:not(#_) > .pic { aspect-ratio: 16 / 9; height: auto; justify-self: center; margin-inline: 12px; width: min(100cqw - 24px, max(150px, (100cqh - 290px - var(--guns, 0) * 28px) * 16 / 9)); } .walk.cam > .pic :deep(img) { object-fit: cover; }
 }
 @container person (((min-aspect-ratio: 7 / 10) and (min-width: 400px)) or ((min-aspect-ratio: 1 / 1) and (min-width: 300px) and (max-height: 400px))) and (max-height: 439px) { .vessel .face { display: none; } .arms { flex-shrink: 1; } }
+/*
+ * Somebody on foot with a camera in a wide, low panel: the picture stays a picture (16:9, never under 150 px) and stands
+ * beside the vitals, as a pilot's does. The figure gives way first, then the guns.
+ */
+@container person (((min-aspect-ratio: 7 / 10) and (min-width: 400px)) or ((min-aspect-ratio: 1 / 1) and (min-width: 300px) and (max-height: 400px))) and (max-height: 439px) {
+  .walk.walk.cam { grid-template: 'pic body' auto 'art body' minmax(0, 1fr) 'guns body' minmax(0, auto) 'left body' auto 'job job' auto 'ft ft' 44px / minmax(150px, 43fr) minmax(0, 57fr); }
+  .walk.walk.cam.in:not(#_) > .pic { aspect-ratio: 16 / 9; width: auto; height: auto; justify-self: stretch; align-self: start; margin: 8px 0 0 12px; }
+  .walk.walk.cam .arms { margin: 0 0 6px 12px; min-height: 0; } .walk.walk.cam .left { margin: 0 0 0 12px; }
+}
 /* wide and high: what happened stands under the vitals */
 @container person (min-aspect-ratio: 7 / 10) and (min-width: 400px) and (min-height: 660px) {
   .walk.cam, .walk:not(.cam) { grid-template: 'pic pic' auto 'art body' auto 'art guns' auto 'art left' auto 'art ev' minmax(0, 1fr) 'job job' auto 'ft ft' 44px / minmax(0, 43fr) minmax(0, 57fr); }
   .walk:not(.cam) { grid-template-rows: 0 auto auto auto minmax(0, 1fr) auto 44px; grid-template-columns: minmax(0, 1.5fr) minmax(170px, 1fr); }
   .walk.walk.walk:not(.cam) > .art { grid-row-end: 6; }
   .walk.walk .vit.vit { flex: none; } .walk.walk .events.events { display: flex !important; height: auto; align-self: stretch; min-height: 35px; margin: 0 14px 6px 18px; }
-  .walk.walk.cam.in:not(#_) > .pic { height: min((100cqw - 24px) * 9 / 16, 100cqh - 360px - var(--guns, 0) * 28px); }
+  .walk.walk.cam.in:not(#_) > .pic { height: auto; width: min(100cqw - 24px, max(150px, (100cqh - 360px - var(--guns, 0) * 28px) * 16 / 9)); }
 }
 /* ---- flat: three columns (the Cams page's own grid). Picture | figure | readings, or picture | vitals | Flight ---- */
 .nosig { flex: none; height: 26px; margin: 10px var(--pad) 0; display: grid; }
@@ -267,10 +276,18 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .vessel.vessel .flight.flight { grid-area: fl; margin: 10px 0 0 12px; }
   .ft.ft { height: 42px; --cols: minmax(0, 37fr) minmax(0, 63fr); }
   .vessel .face.face { display: none; }
-  .walk.walk.walk.in:not(#_) > .pic { aspect-ratio: auto; height: min(37cqw * 9 / 16, 100cqh - 62px - var(--guns, 0) * 28px); }
-  .walk.walk .pic.pic.pic { aspect-ratio: auto; height: min(37cqw * 9 / 16, 100cqh - 62px - var(--guns, 0) * 28px); }
+  /* on foot: the picture's column is as wide as a whole 16:9 picture needs, the figure has what is left */
+  .walk.walk.walk.cam { --camw: max(150px, min(37cqw, (100cqh - 62px - var(--guns, 0) * 28px) * 16 / 9)); grid-template-columns: calc(var(--camw) + 12px) minmax(0, 1fr) minmax(150px, min(320px, 37cqw)); }
+  .walk.walk.walk.cam.in:not(#_) > .pic { aspect-ratio: 16 / 9; width: auto; height: auto; justify-self: stretch; align-self: start; margin-inline: 12px 0; }
+  .walk.walk.walk:not(.cam).in:not(#_) > .pic { height: auto; }
   .vessel.vessel .pic.pic.pic { aspect-ratio: auto; height: min(37cqw * 9 / 16, 100cqh - 96px); }
 }
+@container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-height: 359px) {
+  .walk.walk.walk.cam { --camw: max(150px, min(37cqw, (100cqh - 62px) * 16 / 9)); grid-template-areas: 'pic art body' 'pic guns body' 'pic ev body' 'pic left body' 'pic job body' 'ft ft ft'; grid-template-rows: minmax(0, 1fr) minmax(0, auto) 0 auto auto 42px; }
+  .walk.walk.walk.cam .arms { margin: 0 0 0 10px; min-height: 0; } .walk.walk.walk.cam .events.events { display: none !important; }
+}
+/* so low that the figure has left: the vitals have its room */
+@container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-height: 250px) { .walk.walk.walk.cam { grid-template: 'pic body' minmax(0, 1fr) 'ft ft' 42px / calc(var(--camw) + 12px) minmax(0, 1fr); } }
 @container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-width: 600px) { .vessel.vessel .body.body { padding-left: 10px; } .vessel.vessel .vit.vit :deep(.w) { letter-spacing: 0; font-size: 9.5px; } }
 @container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-width: 700px) { .vessel .pulse :deep(.w) { visibility: hidden; } .vessel .pulse .trace { left: 26px; right: 66px; } .vessel .pulse { --vm-font: 18px; } }
 /* room for the ring under the camera */
@@ -283,6 +300,8 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .walk.walk.cam .pulse { border: 0; height: 22px; } .walk.walk.cam .trace.trace { height: 22px; margin-top: -11px; } .walk.walk.cam .art { margin: 10px var(--pad) 0; --fig-at: 50% 0; min-height: 0; } .walk.walk.cam .vit { gap: 6px; margin: 4px var(--pad) 14px; --vm-size: 15px; --vm-font: 15px; }
   .walk.walk.cam .vit :deep(.vm-row) { grid-template-columns: 15px 58px minmax(0, 1fr) 44px; gap: 3px 8px; } .walk.walk.cam .vit :deep(.bar) { grid-column: 3; grid-row: 1; } .walk.walk.cam .vit :deep(.n) { grid-column: 4; text-align: right; } .walk.walk.cam .vit :deep(.w) { font-size: 10.5px; }
 }
+/* a ring too small to be read is left out */
+@container (max-width: 59px) or (max-height: 59px) { .compass > :last-child { display: none; } }
 /* what it is like outside: from 560 wide on, else in the opened view */
 @container person (max-width: 559px) { .ft.air :deep(.rest .kv:not(.last)) { display: none; } }
 /* a very low panel holds the readings and the foot: what else there is stands in the opened view */
