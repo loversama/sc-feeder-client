@@ -26,12 +26,11 @@ const fill = computed(() => {
 });
 
 const travelling = computed(() => stage.value === 'travelling');
-/** With shields up in a jump their arcs stay as they are, and the breathing ring lies outside them. */
-const shieldsUp = computed(() => (props.faces.length ? props.faces.some((f) => f > 0) : (props.shields ?? 0) > 0));
 
 /** The arcs of the sides that were hit, whole, also for one that is now gone. */
 const hitArcs = computed(() => {
   const side = props.fx.side;
+  if (travelling.value) return []; // no shields in a jump
   const n = props.faces.length || (props.shields === null ? 0 : 1);
   if (!side || !n) return [];
   const all = shieldArcs(Array(n).fill(100), 100, 50, 40, 14);
@@ -69,7 +68,7 @@ useReplay(() => props.fx.hull?.n, hit, (el) => {
   <Transition name="qt">
     <div v-if="travelling" class="layer" data-fx="quantum">
       <svg class="layer breathe" :class="{ calm }" viewBox="0 0 100 100" aria-hidden="true">
-        <circle cx="50" cy="50" :r="shieldsUp ? 43.8 : 40" class="qtring" :class="{ outside: shieldsUp }" />
+        <circle cx="50" cy="50" r="40" class="qtring" />
       </svg>
     </div>
   </Transition>
@@ -113,7 +112,6 @@ circle, path { fill: none; }
 @keyframes running { 0% { opacity: 0.2; transform: translateY(3px); } 50% { opacity: 1; } 100% { opacity: 0.2; transform: translateY(-5px); } }
 .align.run.calm svg { animation: none; }
 .qtring { stroke: #fff; stroke-width: 4.5; }
-.qtring.outside { stroke-width: 2; }
 .breathe { animation: breathe 1.6s steps(6) infinite; will-change: opacity; }
 @keyframes breathe { 0%, 100% { opacity: 0.25; } 50% { opacity: 0.9; } }
 .breathe.calm { animation: none; opacity: 0.9; }

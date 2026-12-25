@@ -8,7 +8,7 @@ const path = require('node:path');
 app.disableHardwareAcceleration();
 app.on('window-all-closed', () => {});
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const SCENES = ['move', 'hits', 'foot', 'nav', 'nav&up=1', 'move&compact=1'];
+const SCENES = ['move', 'hits', 'foot', 'nav', 'move&compact=1'];
 
 /** The rows of each column as drawn, and what moves on them. */
 const LOOK = `(() => [...document.querySelectorAll('.col')].map((col) => {
@@ -41,7 +41,7 @@ app.whenReady().then(async () => {
     let moved = 0;
     let differs = null;
     // the jump script: what the dials showed on the way
-    const jump = { full: false, running: false, ring: false, outside: false, inside: false, way: false, late: 0, arrivedAt: 0 };
+    const jump = { full: false, running: false, ring: false, arcs: false, way: false, late: 0, arrivedAt: 0 };
     for (let done = false; !done && !differs; ) {
       await sleep(100);
       // read twice: a look taken in the middle of a redraw is not a difference
@@ -58,8 +58,8 @@ app.whenReady().then(async () => {
         jump.full ||= caption.startsWith('Lining up') && html.includes('spool full') && !html.includes('qtring');
         jump.running ||= /align[^"]* run/.test(html);
         jump.ring ||= html.includes('qtring');
-        jump.inside ||= html.includes('class="qtring"');
-        jump.outside ||= html.includes('qtring outside');
+        // Ava's ship keeps its old shield values through the jump: none of them may be drawn
+        jump.arcs ||= await win.webContents.executeJavaScript(`[...document.querySelectorAll('.dial')].some((d) => d.querySelector('[data-fx="quantum"]:not(.qt-leave-active)') && d.querySelector('.dial-svg [stroke-width="5"]'))`);
         jump.way ||= html.includes('data-fx="way"');
         if (caption === 'Arrived') {
           jump.arrivedAt ||= Date.now();
@@ -71,7 +71,7 @@ app.whenReady().then(async () => {
     }
     const wrong = !scene.startsWith('nav')
       ? []
-      : [!jump.full && 'no full still ring while lining up', !jump.running && 'arrows not running in the jump', !jump.ring && 'no ring in the jump', scene.includes('up=1') ? (jump.inside || !jump.outside) && 'ring not outside shields that are up' : !jump.inside && 'no ring where the shields are down', jump.way && 'the way is drawn on the dial', jump.late && 'the ring stays after arriving'].filter(Boolean);
+      : [!jump.full && 'no full still ring while lining up', !jump.running && 'arrows not running in the jump', !jump.ring && 'no ring in the jump', jump.arcs && 'shield arcs in a jump', jump.way && 'the way is drawn on the dial', jump.late && 'the ring stays after arriving'].filter(Boolean);
     if (wrong.length) console.log(`FAIL ${scene}: ${wrong.join(', ')}`);
     const ok = !differs && !wrong.length && looks > 20 && moved > 0;
     if (!ok) failed++;
