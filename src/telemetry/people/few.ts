@@ -24,6 +24,8 @@ const COLUMN_MIN = 340;
 type Range = [min: number, max: number];
 /** Under this width Flight puts its cells in two lines. */
 const FLIGHT_NARROW = 280, FLIGHT_HIGH = 290;
+/** The lowest the ring and Flight stay readable. */
+const SQUEEZED = 190;
 const RANGE: Record<Exclude<Kind, 'cam' | 'vitals'>, Range> = {
   ship: [230, 440], gear: [330, 600], flight: [230, 390], weapons: [130, 230], fuel: [90, 230], systems: [130, 300], log: [LOG_MIN, 4000], foot: [FOOT_H, FOOT_H],
 };
@@ -40,7 +42,8 @@ const camRange = (w: number, across: number, filmed: boolean): Range => {
  */
 function rowsFor(w: number, h: number, aboard: number, walks: boolean): Kind[][] {
   if (aboard > 1 && w / aboard >= MATE_MIN) return [['cam'], ['vitals'], ...(w >= 720 ? [['ship', 'flight'], ['weapons', 'fuel', 'systems']] : w >= 480 ? [['ship', 'flight'], ['weapons', 'systems']] : [['ship'], ['flight'], ['weapons', 'fuel'], ['systems']]) as Kind[][]];
-  if (w >= 880 && h < 900 && !walks) return [['cam', 'ship', 'flight'], ['vitals', 'weapons', 'fuel', 'systems']];
+  // (`h` 0: one of several standing one after another; their vitals belong at the top)
+  if (w >= 880 && h > 0 && h < 900 && !walks) return [['cam', 'ship', 'flight'], ['vitals', 'weapons', 'fuel', 'systems']];
   if (w >= 540 && h < 700) return [['cam', 'vitals', 'systems'], ['ship', 'flight'], ['weapons', 'fuel']];
   // under 720 wide, three side by side would cut the guns' names: Fuel goes under Weapons
   if (w >= 480 && w < 720) return [['cam', 'vitals'], ['ship', 'flight'], ['weapons', 'systems']];
@@ -113,6 +116,10 @@ function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
     const all = sizes.reduce((a, s) => a + s, 0);
     sizes.forEach((s, i) => (sizes[i] += Math.floor((rest * s) / all)));
   }
+  // a little too high (the names row above the wall takes its room): the ring's row gives way rather than the page scrolling
+  const over = fixed() - GAP - h;
+  const ring = used.findIndex((row) => row.includes('ship'));
+  if (over > 0 && ring >= 0 && sizes[ring] - over >= SQUEEZED) sizes[ring] -= over;
   const height = Math.max(h, fixed() - GAP);
   const end = height - foot;
   const top = sizes.map((_, i) => sizes.slice(0, i).reduce((a, s) => a + s + GAP, 0));
