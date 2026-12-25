@@ -282,10 +282,13 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .walk.walk.walk:not(.cam).in:not(#_) > .pic { height: auto; }
   .vessel.vessel .pic.pic.pic { aspect-ratio: auto; height: min(37cqw * 9 / 16, 100cqh - 96px); }
 }
+/* low: the guns stand under the picture, where their names have room; a low figure's box is asked about its own height */
 @container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-height: 359px) {
-  .walk.walk.walk.cam { --camw: max(150px, min(37cqw, (100cqh - 62px) * 16 / 9)); grid-template-areas: 'pic art body' 'pic guns body' 'pic ev body' 'pic left body' 'pic job body' 'ft ft ft'; grid-template-rows: minmax(0, 1fr) minmax(0, auto) 0 auto auto 42px; }
-  .walk.walk.walk.cam .arms { margin: 0 0 0 10px; min-height: 0; } .walk.walk.walk.cam .events.events { display: none !important; }
+  .walk.walk.walk.cam .art { container-type: size; }
+  .walk.walk.walk.cam .events.events { display: none !important; }
 }
+/* a figure that would be tiny is left out altogether */
+@container (max-height: 119px) { .walk.cam .art > * { display: none; } }
 /* so low that the figure has left: the vitals have its room */
 @container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-height: 250px) { .walk.walk.walk.cam { grid-template: 'pic body' minmax(0, 1fr) 'ft ft' 42px / calc(var(--camw) + 12px) minmax(0, 1fr); } }
 @container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-width: 600px) { .vessel.vessel .body.body { padding-left: 10px; } .vessel.vessel .vit.vit :deep(.w) { letter-spacing: 0; font-size: 9.5px; } }
