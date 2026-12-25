@@ -261,6 +261,8 @@ b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 
   .is-ship.dry:not(.blind) { grid-template: "cam cam" auto "ship lead" minmax(0, 1fr) "crew side" minmax(0, 192px) / minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship.dry:not(.blind):has(.job) { grid-template: "cam cam" auto "job job" auto "ship lead" minmax(0, 1fr) "crew side" minmax(0, 192px) / minmax(0, 1fr) minmax(0, 1fr); }
   .is-ship:not(.blind) .b, .is-ship:not(.blind) .c { display: contents; } .is-ship:not(.blind) .vessel { grid-area: ship; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .stat { grid-area: stat; } .is-ship:not(.blind) .gas { grid-area: gas; } .is-ship:not(.blind) .lead { grid-area: lead; min-height: 0; overflow: hidden; } .is-ship:not(.blind) .d { grid-area: side; }
+  /* the camera gives up some height where the Flight panel under it would be too low to be read */
+  .is-ship:not(.blind):not(.dry) .big { width: 100%; max-height: max(180px, calc(100cqh - 610px)); }
   .is-ship:not(.blind) .col > .low { height: auto; min-height: 0; }
   .is-foot.blind { grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) minmax(0, 1.2fr); } .is-foot.blind .a { grid-area: 1 / 1 / auto / span 2; } .is-foot.blind .b { grid-area: 2 / 1; } .is-foot.blind .c { grid-area: 2 / 2; }
   .is-ship.blind { grid-template-rows: minmax(0, 1.3fr) minmax(0, 1fr); } .is-ship.blind .a { grid-area: 1 / 1 / span 2; } .is-ship.blind .b { grid-area: 1 / 2; } .is-ship.blind .c { grid-area: 2 / 2; }

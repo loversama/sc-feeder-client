@@ -31,7 +31,18 @@ provide(KEY, {
 </template>
 
 <style scoped>
-.fp { min-width: 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
+.fp { min-width: 0; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); container: fp / size; }
+/* a low box: everything closer together, so that nothing has to scroll */
+@container fp (max-height: 300px) {
+  .fp :deep(.sec > .void-panel-b), .fp :deep(.sec > .in > .body) { padding-block: 6px; }
+  .fp :deep(.fw) { gap: 3px; }
+  .fp :deep(.fw:not(.jump) .hero) { padding-top: 0; justify-content: center; }
+  .fp :deep(.fw:not(.jump) .hero .tl-v) { font-size: 24px; }
+  .fp :deep(.fw .modes > *) { padding-block: 2px; }
+  .fp :deep(.fw .bars) { padding-block: 2px 0; gap: 1px 10px; }
+  .fp :deep(.fw .cells > div) { padding-block: 1px; }
+  .fp :deep(.fw .cells dd) { margin-top: 0; font-size: 14px; }
+}
 .fl { min-width: 0; min-height: 0; container: fl / size; }
 .fl :deep(.sec) { padding: 0 14px 6px 0; box-sizing: border-box; }
 .fl :deep(.w), .fl :deep(.fw) { overflow: hidden; }
