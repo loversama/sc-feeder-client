@@ -21,7 +21,8 @@ const url = computed(() => topViewUrl(props.className));
 const failed = ref(false);
 const holo = `sc-dial-holo-${useId()}`;
 watch(url, () => (failed.value = false));
-const arcs = computed(() => shieldArcs(props.faces, props.shields, 50, 40, 14));
+// shields are always down in a jump: old values the data may still carry are not drawn
+const arcs = computed(() => (props.fx?.jump?.trip.stage === 'travelling' ? [] : shieldArcs(props.faces, props.shields, 50, 40, 14)));
 const hullBad = computed(() => props.hull !== null && props.hull < 25);
 const LETTERS = [
   { l: 'N', x: 50, y: 2.5 },

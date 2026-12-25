@@ -40,6 +40,8 @@ app.whenReady().then(async () => {
     let looks = 0;
     let moved = 0;
     let differs = null;
+    // the jump script: what the dials showed on the way
+    const jump = { full: false, running: false, ring: false, arcs: false, way: false, late: 0, arrivedAt: 0 };
     for (let done = false; !done && !differs; ) {
       await sleep(100);
       // read twice: a look taken in the middle of a redraw is not a difference
@@ -50,10 +52,28 @@ app.whenReady().then(async () => {
         if (!same(party, org)) differs = { party, org, at: await win.webContents.executeJavaScript(`document.getElementById('caption').textContent`) };
       }
       looks++;
+      if (scene.startsWith('nav')) {
+        const html = party.html;
+        const caption = await win.webContents.executeJavaScript(`document.getElementById('caption').textContent`);
+        jump.full ||= caption.startsWith('Lining up') && html.includes('spool full') && !html.includes('qtring');
+        jump.running ||= /align[^"]* run/.test(html);
+        jump.ring ||= html.includes('qtring');
+        // Ava's ship keeps its old shield values through the jump: none of them may be drawn
+        jump.arcs ||= await win.webContents.executeJavaScript(`[...document.querySelectorAll('.dial')].some((d) => d.querySelector('[data-fx="quantum"]:not(.qt-leave-active)') && d.querySelector('.dial-svg [stroke-width="5"]'))`);
+        jump.way ||= html.includes('data-fx="way"');
+        if (caption === 'Arrived') {
+          jump.arrivedAt ||= Date.now();
+          if (Date.now() - jump.arrivedAt > 800 && html.includes('qtring')) jump.late++;
+        }
+      }
       moved += party.moving.length ? 1 : 0;
       done = await win.webContents.executeJavaScript('!!window.done');
     }
-    const ok = !differs && looks > 20 && moved > 0;
+    const wrong = !scene.startsWith('nav')
+      ? []
+      : [!jump.full && 'no full still ring while lining up', !jump.running && 'arrows not running in the jump', !jump.ring && 'no ring in the jump', jump.arcs && 'shield arcs in a jump', jump.way && 'the way is drawn on the dial', jump.late && 'the ring stays after arriving'].filter(Boolean);
+    if (wrong.length) console.log(`FAIL ${scene}: ${wrong.join(', ')}`);
+    const ok = !differs && !wrong.length && looks > 20 && moved > 0;
     if (!ok) failed++;
     console.log(`${ok ? 'ok' : 'FAIL'} ${scene}: ${looks} looks, something moving in ${moved}`);
     if (differs) {
