@@ -85,7 +85,7 @@ onBeforeUnmount(() => sized?.disconnect());
     <CamsPanel :title="row.name" :tag="tag" :tone="tone" flush>
       <template #title><span :title="row.name">{{ row.name }}</span></template>
       <div class="box">
-        <div ref="inner" class="in" :class="{ cam: camera, vessel: ship, walk: !ship, lost, bare, armed: guns, dead: !ship && p.state === 'dead' }" :style="{ '--guns': guns }">
+        <div ref="inner" class="in" :class="{ cam: camera, vessel: ship, walk: !ship, lost, bare, nofig: !ship && !m.extra?.gear, armed: guns, dead: !ship && p.state === 'dead' }" :style="{ '--guns': guns }">
           <div v-if="camera" class="pic">
             <CamsPicture :id="row.id" :key="row.id" :cams="cams" :state="p.state" quiet :effect="effect" />
             <span v-if="ship" class="type"><b>{{ type[0] }}</b><i>{{ type[1] }}</i></span>
@@ -286,9 +286,11 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 }
 /* low and no camera: the readings have the room, in two columns so that they never reach the foot */
 @container person (((min-aspect-ratio: 1 / 1) and (min-width: 300px) and (max-height: 400px)) or ((min-aspect-ratio: 3 / 2) and (min-width: 480px))) {
-  .walk.walk.walk:not(.cam) { grid-template: 'pic body' auto 'art body' minmax(0, 1fr) 'guns body' auto 'ev body' auto 'left body' auto 'job body' auto 'ft ft' 42px / minmax(150px, 40fr) minmax(0, 60fr); }
-  .walk.walk.walk:not(.cam) .vit.vit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+  .walk.walk.walk.nofig:not(.cam) { grid-template: 'pic body' auto 'art body' minmax(0, 1fr) 'guns body' auto 'ev body' auto 'left body' auto 'job body' auto 'ft ft' 42px / minmax(150px, 40fr) minmax(0, 60fr); }
+  .walk.walk.walk.nofig:not(.cam) .vit.vit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
 }
+/* a low one with a figure: two columns of bars too */
+@container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-height: 300px) { .walk.walk.walk:not(.cam) .vit.vit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 12px; } }
 /* nothing but the readings: they have the whole width, in every wide panel */
 @container person (((min-aspect-ratio: 7 / 10) and (min-width: 400px)) or ((min-aspect-ratio: 1 / 1) and (min-width: 300px) and (max-height: 400px))) {
   .walk.walk.walk.bare:not(.cam) { grid-template: 'pic' auto 'body' minmax(0, 1fr) 'ft' 42px / minmax(0, 1fr); }
