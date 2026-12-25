@@ -112,3 +112,21 @@ test('a crash says the owner crashed it only when they are known to have flown',
   assert.equal(shipWords('TestPilot', ['Raven'], x.victims, 'Gladius', { ...data, reason: 'Combat' }), "You and Test_Owner died when Test_Owner's Gladius was destroyed by Raven");
   assert.equal(shipWords('TestPilot', [], x.victims, 'Gladius', { reason: 'Collision', aboard: [{ name: 'TestPilot', died: false }] }), "You were aboard when Test_Owner's Gladius crashed");
 });
+
+test('a computer-flown ship is an NPC’s, with its maker, however its class is written and whether or not the event says so', () => {
+  const said = (vehicle: string, data: Record<string, unknown> = {}, x: Record<string, unknown> = {}) =>
+    wreck({ reason: 'Combat', ...data }, { vehicleType: vehicle, vehicleModel: vehicle, victims: ['Unknown pilot'], killers: ['TestPilot'], ...x });
+  for (const vehicle of ['DRAK_Cutter_PU_AI_CRIM_6001234567890', 'DRAK Cutter PU AI CRIM 6001234567890', 'DRAK_Cutter_PU_AI_CRIM'])
+    assert.equal(read(said(vehicle)), 'You destroyed an NPC Drake Cutter', vehicle);
+  assert.equal(read(said('DRAK_Cutter_PU_AI_CRIM_6001234567890', { isNpcTarget: true }, { vehicleType: 'NPC', victims: ['DRAK_Cutter_PU_AI_CRIM_6001234567890'] })), 'You destroyed an NPC Drake Cutter');
+  assert.equal(said('ORIG_m80_PU_AI_CIV').ship?.name, 'Origin M80');
+  // the server's copy of it, and the plain sentence for the notification
+  const copy = serverEventToClient({ id: 'ai-1', type: 'vehicle_destruction', timestamp: '2026-12-23T10:00:00Z', data: { victims: ['DRAK_Cutter_PU_AI_CRIM'], killers: ['TestPilot'], vehicle: 'DRAK_Cutter_PU_AI_CRIM', reason: 'Combat' } }, 'TestPilot')!;
+  assert.equal(read(eventStory(copy, o)), 'You destroyed an NPC Drake Cutter');
+  assert.equal(shipWords('TestPilot', ['TestPilot'], ['Unknown pilot'], 'DRAK Cutter PU AI CRIM 6001234567890', { reason: 'Combat' }), 'You destroyed an NPC Drake Cutter');
+});
+
+test('the server’s copy of a crash into a door says so', () => {
+  const copy = serverEventToClient({ id: 'hit-2', type: 'vehicle_destruction', timestamp: '2026-12-23T10:00:00Z', data: { victims: ['TestPilot'], killers: [], vehicle: 'AEGS_Gladius', reason: 'Collision', collisionWith: 'HangarDoor_Large_123456' } }, 'TestPilot')!;
+  assert.equal(read(eventStory(copy, o)), 'You crashed your Gladius into a hangar door');
+});

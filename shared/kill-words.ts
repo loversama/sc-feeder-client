@@ -26,6 +26,25 @@ export interface KillWordsData {
 export const shipName = (s: string): string =>
   s.replace(/_\d{6,}$/, '').replace(/_PU_AI_.*$/, '').replace(/^(AEGS|ANVL|ARGO|BANU|CNOU|CRUS|DRAK|ESPR|GAMA|GLSN|GRIN|KRIG|MISC|MRAI|ORIG|RSI|TMBL|VNCL|XIAN|XNAA)[_ ]/i, '').replace(/_/g, ' ').trim().replace(/^[a-z]/, (c) => c.toUpperCase());
 
+const MAKERS: Record<string, string> = {
+  AEGS: 'Aegis', ANVL: 'Anvil', ARGO: 'Argo', BANU: 'Banu', CNOU: 'C.O.', CRUS: 'Crusader', DRAK: 'Drake', ESPR: 'Esperia', GAMA: 'Gatac',
+  GRIN: 'Greycat', KRIG: 'Kruger', MISC: 'MISC', MRAI: 'Mirai', ORIG: 'Origin', RSI: 'RSI', TMBL: 'Tumbril', VNCL: 'Vanduul', XIAN: 'Aopoa',
+};
+// the game's class of a computer-flown ship ("DRAK_Cutter_PU_AI_CRIM_6001…"), also written with spaces
+const AI_SHIP = /^([A-Z]{3,4})[_ ](.+?)[_ ](?:PU[_ ])?AI(?:[_ ].*)?$/;
+
+/** A computer-flown ship as the website names it ("Drake Cutter"); '' for every other ship. */
+export function aiShipName(...raw: Array<string | undefined>): string {
+  for (const s of raw) {
+    const m = s ? AI_SHIP.exec(s) : null;
+    if (!m) continue;
+    const model = m[2].replace(/_/g, ' ');
+    const own = m[1] === 'ORIG' ? model.replace(/\bm(?=\d)/g, 'M').replace(/(\d)x\b/g, '$1X') : model;
+    return MAKERS[m[1]] ? `${MAKERS[m[1]]} ${own}` : own;
+  }
+  return '';
+}
+
 /** What was hit, when it can be said: a door, or a name. Ids of things we can't name are left out. */
 export function hitWords(hit: string | undefined): string {
   if (!hit || /^(unknown|none)$/i.test(hit)) return '';
@@ -51,10 +70,13 @@ export function shipWords(me: string, killers: string[], victims: string[], ship
   if (!data.reason) {
     return zone && /destroyed vehicle/i.test(data.deathDetails?.reason ?? '') ? `${victims[0] || 'Someone'} died when the ${shipName(zone)} they were in was destroyed` : null;
   }
-  const craft = ship && !/^(unknown|player|npc)$/i.test(ship) ? shipName(ship) : 'ship';
-  const owner = data.isNpcTarget ? undefined : victims.find((v) => known(v) && v !== ship) ?? (known(data.shipOwner) ? data.shipOwner : undefined);
+  // nobody owns a computer-flown ship, whether or not the event says it is one
+  const ai = aiShipName(ship, (data as { vehicleClass?: string }).vehicleClass);
+  const npcShip = !!data.isNpcTarget || !!ai;
+  const craft = ai || (ship && !/^(unknown|player|npc)$/i.test(ship) ? shipName(ship) : 'ship');
+  const owner = npcShip ? undefined : victims.find((v) => known(v) && v !== ship) ?? (known(data.shipOwner) ? data.shipOwner : undefined);
   const mine = !!owner && owner === me;
-  const whose = mine ? `your ${craft}` : owner ? `${owner}'s ${craft}` : data.isNpcTarget ? `an NPC ${craft}` : `somebody's ${craft}`;
+  const whose = mine ? `your ${craft}` : owner ? `${owner}'s ${craft}` : npcShip ? `an NPC ${craft}` : `somebody's ${craft}`;
   const Whose = whose.charAt(0).toUpperCase() + whose.slice(1);
   const by = killers.find(known) ?? (data.killedBy === 'named_killer' || data.deathContext?.unnamedPlayer ? 'Another player' : data.deathContext?.cause === 'combat' ? data.deathContext.killer : undefined);
   const aboard = data.aboard?.find((a) => a.name === me);
