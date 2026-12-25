@@ -21,7 +21,7 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 <template>
   <TlPanel title="Vitals" :tag="own ? '' : row.name" :tone="row.condition !== 'ok' ? 'bad' : 'acc'">
     <div class="vw">
-      <div v-for="g in gauges" :key="g.key" class="c" :class="g.key">
+      <div v-for="g in gauges" :key="g.key" class="c" :class="[g.key, { none: g.pct === null }]">
         <VitalMark class="line" shape="row" :kind="g.key" :value="g.pct" :level="g.level" />
         <VitalMark class="scope-box" shape="ring" :kind="g.key" :value="g.pct" :level="g.level" />
       </div>
@@ -62,8 +62,9 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
 @container w (max-height: 99px) { .vw { row-gap: 2px; } .c { gap: 1px; } .line { row-gap: 1px; --vm-font: 14px; } .graph { height: 5px; } }
 /* three rows in a low box: a little thinner, so that they fit */
 @container w (max-width: 399px) and (max-height: 99px) { .line :deep(.bar) { height: 5px; } }
-/* a tall box: four rings, heart rate with its line and body temperature under them */
-@container w (min-height: 145px) {
+/* a tall box: four rings, heart rate with its line and body temperature under them; narrower than that, a ring and
+   its whole name don't fit, and the rows stay */
+@container w (min-height: 145px) and (min-width: 300px) {
   .vw { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr) auto; gap: 14px 12px; }
   .c.heart { order: 6; grid-column: 1 / span 3; grid-template-columns: 150px minmax(0, 1fr); align-items: center; column-gap: 12px; }
   .c.temp { order: 7; grid-column: 4; }
@@ -75,7 +76,7 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
   .graph { height: 28px; }
 }
 /* narrow as well: temperature takes its own half */
-@container w (min-height: 145px) and (max-width: 399px) {
+@container w (min-height: 145px) and (min-width: 300px) and (max-width: 399px) {
   .c.heart { grid-column: 1 / span 3; grid-template-columns: 130px minmax(0, 1fr); column-gap: 6px; }
   .c.temp { grid-column: 4; grid-template-columns: auto auto; justify-content: end; }
   .c.temp .tl-k { display: none; }

@@ -48,6 +48,8 @@ const type = computed(() => (ship.value ? [ship.value.name, row.value.role].filt
 const tone = computed(() => (lost.value ? 'neutral' : p.value.state === 'down' || p.value.state === 'dead' || problem.value?.level === 'bad' ? 'bad' : low.value || problem.value || p.value.state === 'hurt' ? 'warn' : 'acc'));
 const vit = computed(() => vitalList(row.value).filter((v) => v.pct !== null).map((v) => (lost.value ? { ...v, pct: null, level: 'na' as const } : v)));
 const guns = computed(() => (ship.value ? 0 : gunsOf(m.value.extra?.gear).length));
+/** On foot with nothing but the readings: they have the whole panel. */
+const bare = computed(() => !ship.value && !m.value.extra?.gear && !m.value.extra?.lastShip && !m.value.extra?.contract && !props.note?.events?.length);
 const SIDES: Record<number, string[]> = { 2: ['Front', 'Rear'], 4: ['Front', 'Right', 'Rear', 'Left'] };
 const faces = computed(() => (lost.value || !ship.value ? [] : (SIDES[ship.value.faces.length] ?? []).map((label, i) => ({ label, pct: ship.value!.faces[i], why: props.doing.faces[i] }))));
 const air = computed(() => ['Outside', 'Atmosphere'].map((l) => row.value.env.find((e) => e.label === l)?.value).filter(Boolean).join(' · ') || null);
@@ -83,7 +85,7 @@ onBeforeUnmount(() => sized?.disconnect());
     <CamsPanel :title="row.name" :tag="tag" :tone="tone" flush>
       <template #title><span :title="row.name">{{ row.name }}</span></template>
       <div class="box">
-        <div ref="inner" class="in" :class="{ cam: camera, vessel: ship, walk: !ship, lost, armed: guns, dead: !ship && p.state === 'dead' }" :style="{ '--guns': guns }">
+        <div ref="inner" class="in" :class="{ cam: camera, vessel: ship, walk: !ship, lost, bare, armed: guns, dead: !ship && p.state === 'dead' }" :style="{ '--guns': guns }">
           <div v-if="camera" class="pic">
             <CamsPicture :id="row.id" :key="row.id" :cams="cams" :state="p.state" quiet :effect="effect" />
             <span v-if="ship" class="type"><b>{{ type[0] }}</b><i>{{ type[1] }}</i></span>
@@ -281,6 +283,23 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
   .walk.walk.walk.cam.in:not(#_) > .pic { aspect-ratio: 16 / 9; width: auto; height: auto; justify-self: stretch; align-self: start; margin-inline: 12px 0; }
   .walk.walk.walk:not(.cam).in:not(#_) > .pic { height: auto; }
   .vessel.vessel .pic.pic.pic { aspect-ratio: auto; height: min(37cqw * 9 / 16, 100cqh - 96px); }
+}
+/* low and no camera: the readings have the room, in two columns so that they never reach the foot */
+@container person (((min-aspect-ratio: 1 / 1) and (min-width: 300px) and (max-height: 400px)) or ((min-aspect-ratio: 3 / 2) and (min-width: 480px))) {
+  .walk.walk.walk:not(.cam) { grid-template: 'pic body' auto 'art body' minmax(0, 1fr) 'guns body' auto 'ev body' auto 'left body' auto 'job body' auto 'ft ft' 42px / minmax(150px, 40fr) minmax(0, 60fr); }
+  .walk.walk.walk:not(.cam) .vit.vit { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+}
+/* nothing but the readings: they have the whole width, in every wide panel */
+@container person (((min-aspect-ratio: 7 / 10) and (min-width: 400px)) or ((min-aspect-ratio: 1 / 1) and (min-width: 300px) and (max-height: 400px))) {
+  .walk.walk.walk.bare:not(.cam) { grid-template: 'pic' auto 'body' minmax(0, 1fr) 'ft' 42px / minmax(0, 1fr); }
+  .walk.walk.walk.bare:not(.cam) > .art { display: none; }
+  .walk.walk.walk.bare:not(.cam) .vit.vit { flex: none; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 16px; }
+}
+/* low and narrow as well: the readings take the whole width, or their names would have to go */
+@container person (max-width: 559px) and (min-width: 400px) and (max-height: 300px) and (min-aspect-ratio: 3 / 2) {
+  .walk.walk.walk:not(.cam) { grid-template: 'pic' auto 'body' minmax(0, 1fr) 'ft' 42px / minmax(0, 1fr); }
+  .walk.walk.walk:not(.cam) > .art, .walk.walk.walk:not(.cam) > .arms, .walk.walk.walk:not(.cam) > .left, .walk.walk.walk:not(.cam) > .job, .walk.walk.walk:not(.cam) > .events.events { display: none !important; }
+  .walk.walk.walk:not(.cam) .nosig { margin: 6px 12px 0; }
 }
 /* low: the guns stand under the picture, where their names have room; a low figure's box is asked about its own height */
 @container person (min-aspect-ratio: 3 / 2) and (min-width: 480px) and (max-height: 359px) {

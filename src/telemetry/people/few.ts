@@ -8,15 +8,17 @@ export const GAP = 8;
 
 export type Kind = 'cam' | 'vitals' | 'ship' | 'gear' | 'flight' | 'weapons' | 'fuel' | 'systems' | 'log' | 'foot';
 /** What one column has to show. `crew`: how many cam and vitals panels; `vitals`: which of them share any. */
-export type Unit = { crew: number; vitals: number[]; has: ReadonlySet<Kind>; /** rows in its Weapons panel */ guns: number };
+export type Unit = { crew: number; vitals: number[]; has: ReadonlySet<Kind>; /** which aboard have no picture to show */ dark: number[]; /** rows in its Weapons panel */ guns: number };
 export type Block = { unit: number; kind: Kind; /** which aboard, for cam and vitals */ n: number; x: number; y: number; w: number; h: number };
 export type Page = { height: number; blocks: Block[] };
 
 export const VITALS_H = 150;
+const LOW_VITALS = 112;
 const FOOT_H = 46, LOG_MIN = 110, NAME_H = 74, FUEL_H = 112;
 /** A crew member's own camera and vitals, side by side with the others', are no narrower than this. */
 const MATE_MIN = 170;
 /** Weapons never scrolls: every row of guns has its room, the countermeasures under them. */
+const dim = (u: Unit) => u.dark.length === u.crew;
 const gunsHigh = (u: Unit) => Math.max(150, 96 + 38 * u.guns);
 /** A column narrower than this cannot stand beside another one. */
 const COLUMN_MIN = 340;
@@ -40,7 +42,13 @@ const camRange = (w: number, across: number, filmed: boolean): Range => {
  * `aboard`: the largest crew; theirs stand side by side, each one's vitals under their camera.
  * `walks`: somebody is on foot. Their figure reaches down from the ship's row, so no name or vitals may stand there.
  */
-function rowsFor(w: number, h: number, aboard: number, walks: boolean): Kind[][] {
+function rowsFor(w: number, h: number, aboard: number, walks: boolean, blind: boolean): Kind[][] {
+  // nobody has a picture: the names are low strips across the column, and the room is everything else's
+  if (blind && !(aboard > 1 && w / aboard >= MATE_MIN) && w >= 480) {
+    if (w >= 880 && h > 0 && h < 900 && !walks) return [['cam'], ['vitals', 'ship', 'flight'], ['weapons', 'fuel', 'systems']];
+    if (w >= 540 && h < 700) return [['cam'], ['vitals', 'systems'], ['ship', 'flight'], ['weapons', 'fuel']];
+    return [['cam'], ['vitals'], ['ship', 'flight'], w < 720 ? ['weapons', 'systems'] : ['weapons', 'fuel', 'systems']];
+  }
   if (aboard > 1 && w / aboard >= MATE_MIN) return [['cam'], ['vitals'], ...(w >= 720 ? [['ship', 'flight'], ['weapons', 'fuel', 'systems']] : w >= 480 ? [['ship', 'flight'], ['weapons', 'systems']] : [['ship'], ['flight'], ['weapons', 'fuel'], ['systems']]) as Kind[][]];
   // (`h` 0: one of several standing one after another; their vitals belong at the top)
   if (w >= 880 && h > 0 && h < 900 && !walks) return [['cam', 'ship', 'flight'], ['vitals', 'weapons', 'fuel', 'systems']];
@@ -65,12 +73,37 @@ function grow(sizes: number[], ranges: Range[], spare: number): number {
   return left;
 }
 
+/**
+ * No picture beside people who have one: a low strip with the name, never a grey box. Their vitals move up under it,
+ * or take the room beside and under it.
+ */
+function strips(blocks: Block[], u: Unit, unit: number) {
+  const of = (kind: Kind, n: number) => blocks.find((b) => b.unit === unit && b.kind === kind && b.n === n);
+  for (const n of u.dark) {
+    const cam = of('cam', n), v = of('vitals', n);
+    if (!cam || !v || cam.h <= NAME_H) continue;
+    const y = cam.y + NAME_H + GAP;
+    if (v.x === cam.x && v.y > cam.y && !blocks.some((b) => b.unit === unit && b.x === cam.x && b.y > cam.y && b.y < v.y)) {
+      v.h += v.y - y;
+    } else if (v.y === cam.y && u.crew === 1) {
+      const x = Math.min(cam.x, v.x);
+      cam.w = v.w = Math.max(cam.x + cam.w, v.x + v.w) - x;
+      cam.x = v.x = x;
+      v.h -= NAME_H + GAP;
+    } else continue;
+    v.y = y;
+    cam.h = NAME_H;
+  }
+}
+
 /** One column of rows, or several side by side that share the rows' heights. */
 function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
   const cw = Math.floor((w - (units.length - 1) * GAP) / units.length);
   const aboard = Math.max(...units.map((u) => u.crew));
-  const rows = rowsFor(cw, h, aboard, units.some((u) => u.has.has('gear')));
-  const stacked = rows[0].length === 1;
+  const rows = rowsFor(cw, h, aboard, units.some((u) => u.has.has('gear')), !filmed);
+  const mates = aboard > 1 && cw / aboard >= MATE_MIN;
+  // one narrow column (not the strips over two columns that a page without pictures has)
+  const stacked = rows[0].length === 1 && (filmed || mates || cw < 480);
   const abreast = cw / aboard >= MATE_MIN && stacked;
   const paired = !rows.some((row) => row.includes('fuel'));
   const many = (u: Unit) => (abreast ? VITALS_H : u.vitals.length * VITALS_H + Math.max(0, u.vitals.length - 1) * GAP);
@@ -84,22 +117,27 @@ function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
     });
   const used = rows.filter((row) => units.some((u) => kindsIn(u, row).length));
   // the figure of somebody on foot reaches over the rows where a ship has its ring and Flight
+  const half = units.some((u) => u.dark.length);
   const range = used.map((row): Range => {
     const each = units.flatMap((u) =>
       kindsIn(u, row).filter((k) => k !== 'gear').map((k): Range => {
         if (k === 'cam') return camRange(cw / row.length, u.crew, filmed);
-        if (k === 'vitals') return [many(u), many(u)];
+        // without pictures the bars may stand lower, so that the page needn't scroll
+        if (k === 'vitals') return [!filmed && !stacked && u.vitals.length === 1 ? LOW_VITALS : many(u), many(u)];
         if (k === 'weapons') {
           const under = paired && u.has.has('fuel') ? FUEL_H + GAP : 0;
           const least = u.has.has('weapons') ? gunsHigh(u) + under : FUEL_H;
           return [least, Math.max(least, RANGE.weapons[1] + under)];
         }
         if (k === 'flight' && cw / row.length < FLIGHT_NARROW) return [FLIGHT_HIGH, RANGE.flight[1]];
+        if (k === 'systems' && !filmed && !stacked) return [LOW_VITALS, RANGE.systems[1]];
         return RANGE[k as keyof typeof RANGE];
       }),
     );
     if (!each.length) each.push([230, RANGE.gear[1]]); // the figure shrinks before the page scrolls
-    return [Math.max(...each.map((r) => r[0])), Math.max(...each.map((r) => r[1]))];
+    // somebody without a picture beside others with one: their strip stands over their vitals, in the same room
+    const least = filmed && half && row.includes('cam') && row.includes('vitals') ? NAME_H + GAP + VITALS_H : 0;
+    return [Math.max(least, ...each.map((r) => r[0])), Math.max(least, ...each.map((r) => r[1]))];
   });
   const sizes = range.map((r) => r[0]);
   const logs = units.some((u) => u.has.has('log'));
@@ -111,20 +149,24 @@ function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
   if (cam >= 0) sizes[cam] += Math.max(0, Math.min(range[cam][1] - sizes[cam], h - fixed() - (logs ? LOG_MIN : 0)));
   grow(sizes, range, h - fixed() - (logs ? LOG_MIN : 0));
   // too little left for what happened: the panels take it, so that no hole stays
-  const rest = h - fixed() + (foot ? GAP : 0);
+  // (`fixed` counts one gap more than there are)
+  const rest = h - fixed() + GAP;
   if (rest > 0 && (!logs || rest < LOG_MIN + GAP)) {
-    const all = sizes.reduce((a, s) => a + s, 0);
-    sizes.forEach((s, i) => (sizes[i] += Math.floor((rest * s) / all)));
+    // a strip of names stays one
+    const names = filmed ? -1 : used.findIndex((row) => row.length === 1 && row[0] === 'cam');
+    const all = sizes.reduce((a, s, i) => a + (i === names ? 0 : s), 0);
+    sizes.forEach((s, i) => (sizes[i] += i === names ? 0 : Math.floor((rest * s) / all)));
   }
   // a little too high (the names row above the wall takes its room): the ring's row gives way rather than the page scrolling
   const over = fixed() - GAP - h;
   const ring = used.findIndex((row) => row.includes('ship'));
   if (over > 0 && ring >= 0 && sizes[ring] - over >= SQUEEZED) sizes[ring] -= over;
   const height = Math.max(h, fixed() - GAP);
-  const end = height - foot;
   const top = sizes.map((_, i) => sizes.slice(0, i).reduce((a, s) => a + s + GAP, 0));
   const blocks: Block[] = [];
   units.forEach((u, unit) => {
+    // somebody without a foot has its room too: all columns end on one line
+    const end = height - (u.has.has('foot') ? foot : 0);
     const x0 = unit * (cw + GAP);
     const put = (kind: Kind, x: number, y: number, bw: number, bh: number, n = 0) => blocks.push({ unit, kind, n, x: x0 + x, y, w: bw, h: bh });
     const walks = u.has.has('gear');
@@ -171,9 +213,10 @@ function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
       else if (under) put('log', 0, y + high + GAP, cw, room - high - GAP);
     } else if (u.has.has('log') && end - next >= LOG_MIN) put('log', 0, next, cw, end - next);
     // somebody who shares little: their last row reaches down to the others' foot, no hole stays under it
+    if (filmed) strips(blocks, u, unit);
     const own = blocks.filter((b) => b.unit === unit);
     const low = Math.max(...own.map((b) => b.y + b.h));
-    if (end - low > GAP) for (const b of own) if (b.y + b.h === low) b.h = end - b.y;
+    if (end > low) for (const b of own) if (b.y + b.h === low && !(b.kind === 'cam' && u.dark.includes(b.n))) b.h = end - b.y;
     if (u.has.has('foot')) put('foot', 0, height - FOOT_H, cw, FOOT_H);
   });
   return { height, blocks };
@@ -219,7 +262,7 @@ function lanes(u: Unit, w: number, h: number, filmed: boolean): Page {
     const sizes = ranges.map((r) => r[0]);
     const left = grow(sizes, ranges.map((r, j): Range => (lane[j][0] === 'log' ? [r[0], r[0]] : r)), height - foot - need(lane));
     // what is left goes to the one that can use it: what happened, else the ring or figure, else the last
-    const filler = ['log', 'ship', 'gear', 'flight', 'systems', 'cam'].map((k) => lane.findIndex(([x]) => x === k)).find((j) => j >= 0) ?? lane.length - 1;
+    const filler = ['log', 'ship', 'gear', 'flight', 'systems', filmed ? 'cam' : 'vitals'].map((k) => lane.findIndex(([x]) => x === k)).find((j) => j >= 0) ?? lane.length - 1;
     sizes[filler] += left;
     let y = 0;
     lane.forEach((item, j) => {
@@ -241,18 +284,20 @@ function lanes(u: Unit, w: number, h: number, filmed: boolean): Page {
     });
   });
   if (u.has.has('foot')) blocks.push({ unit: 0, kind: 'foot', n: 0, x: 0, y: height - FOOT_H, w, h: FOOT_H });
+  if (filmed) strips(blocks, u, 0);
   return { height, blocks };
 }
 
 export function fewPage(units: Unit[], w: number, h: number, filmed: boolean): Page {
   if (!units.length || w <= 0) return { height: h, blocks: [] };
+  filmed &&= !units.every(dim);
   if (units.length === 1 && w >= 1100) return lanes(units[0], w, h, filmed);
   if (units.length === 1 || (w - (units.length - 1) * GAP) / units.length >= COLUMN_MIN) return columns(units, w, h, filmed);
   // too narrow for them side by side: one after the other, the page scrolls
   let y = 0;
   const blocks: Block[] = [];
   units.forEach((u, unit) => {
-    const page = columns([u], w, 0, filmed);
+    const page = columns([u], w, 0, filmed && !dim(u));
     blocks.push(...page.blocks.map((b) => ({ ...b, unit, y: b.y + y })));
     y += page.height + 2 * GAP;
   });

@@ -64,7 +64,8 @@ const units = computed<Unit[]>(() =>
     } else if (t.mates[0].extra?.gear || t.mates[0].extra?.lastShip) has.add('gear');
     if (eventsOf(t).length) has.add('log');
     if (placeOf(t) || contractOf(t) || (!ship && air(t.mates[0])) || tripOf(t) || newestText(t.mates.map((m) => m.row.id), props.notes, props.now)) has.add('foot');
-    return { guns: ship ? gunRows(ship).length : 0, crew: t.mates.length, vitals: t.mates.flatMap((m, i) => (hasVitals(m) ? [i] : [])), has };
+    const dark = t.mates.flatMap((m, i) => (props.picture !== 'ship' && filmed(m.row.id) ? [] : [i]));
+    return { dark, guns: ship ? gunRows(ship).length : 0, crew: t.mates.length, vitals: t.mates.flatMap((m, i) => (hasVitals(m) ? [i] : [])), has };
   }),
 );
 const page = computed(() => fewPage(units.value, props.width, props.height, camera.value));
@@ -148,6 +149,18 @@ const sourceOf = (t: Tile) => flightSource(t.ship!, tripOf(t), props.speeds.get(
 /* a low one: the names stand beside the figure, so that neither is cut; with no room beside it, the names go first */
 @container cb (max-height: 399px) and (min-width: 260px) { .body :deep(.in) { flex-direction: row; } .body :deep(.side) { flex: 0 1 62%; max-height: none; justify-content: center; } .body :deep(ul) { grid-template-columns: minmax(0, 1fr); font-size: 12px; gap: 1px; } }
 @container cb (max-height: 399px) and (max-width: 259px) { .body :deep(ul) { display: none; } }
+/* vitals in a high panel stand at its top, never adrift in the middle of it */
+.blk.vitals :deep(.vw) { max-height: 220px; }
+/* what isn't shared takes less room than what is */
+.blk.vitals :deep(.c.none .bar) { display: none; }
+@container p (max-width: 399px) { .blk.vitals :deep(.vw:has(.water.none):has(.food.none)) { grid-template-rows: minmax(0, 1.4fr) minmax(0, 0.6fr) minmax(0, 1fr); } }
+@container w (min-height: 145px) and (min-width: 300px) {
+  .blk.vitals :deep(.vw:has(.water.none):has(.food.none)) { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 46px 46px; grid-template-rows: minmax(0, 1fr) auto; }
+  .blk.vitals :deep(.vw:has(.water.none):has(.food.none) .c.heart) { grid-column: 1 / span 2; }
+  .blk.vitals :deep(.vw:has(.water.none):has(.food.none) .c.temp) { grid-column: 3 / span 2; justify-content: end; }
+  .blk.vitals :deep(.vw:has(.water.none):has(.food.none) .c.temp .long) { display: none; }
+  .blk.vitals :deep(.c.none .scope-box) { --vm-size: 40px; }
+}
 /* four rings in a narrow panel: their names stay whole */
 @container p (max-width: 260px) { .blk :deep(.vm-ring .w) { letter-spacing: 0; font-size: 9.5px; } }
 .pic { height: 100%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
