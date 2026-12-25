@@ -7,7 +7,7 @@ import type { LiveGear } from '../../shared/telemetry/live-gear';
 export type Member = {
   /** In the orgs only, not in the party. */
   noParty?: boolean;
-  name: string; ship?: string; key?: string; role?: string; seat?: string; hp?: number | null; o2?: number; bpm?: number; water?: number; food?: number; hull?: number; faces?: number[];
+  name: string; ship?: string; key?: string; role?: string; seat?: string; hp?: number | null; o2?: number; bpm?: number; water?: number | null; food?: number | null; hull?: number; faces?: number[];
   state?: 'downed' | 'dead'; late?: number; orgs?: number[]; cam?: boolean; gear?: LiveGear; left?: string; place?: string; jump?: string; said?: string; job?: string; silent?: boolean;
   /** The whole vehicle of the reading, instead of the preview's own. */
   vehicle?: Record<string, unknown>;
@@ -83,7 +83,13 @@ const SET_DOWN = (landed: boolean) => {
   return v;
 };
 const LITTLE: Member = { name: 'Orrin', hp: 100, o2: 97, bpm: 72, water: 71, food: 78, orgs: [0], cam: false, events: [] };
+/** Shares health and oxygen, nothing else of the body. */
+const BODY: Partial<Member> = { water: null, food: null, bpm: 0 };
+
 const FEW: Record<string, Member[]> = {
+  // nobody with a camera (the usual party): two aboard, little shared, and the Org tab (an `o` set is an org)
+  f2c: [NOCAM(ONE[0]), NOCAM(ONE[1])], f2h: [{ ...NOCAM(HALDEN), ...BODY }, { ...NOCAM(BRACK), ...BODY, gear: undefined, events: [] }],
+  o2n: [NOCAM(CORVANE), { ...LITTLE, ...BODY }],
   f1s: [HALDEN], f1f: [QUILLON], f1n: [NOCAM(SYULEN)], f1c: [ONE[0], ONE[1]],
   f2: [HALDEN, QUILLON], f2n: [NOCAM(HALDEN), BRACK], f2s: [HALDEN, CORVANE], f2l: [HALDEN, LITTLE],
   // on the ground, and coming in with the gear out

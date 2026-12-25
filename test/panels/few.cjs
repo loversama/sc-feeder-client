@@ -11,7 +11,7 @@ const fs = require('node:fs');
 const PAGE = path.join(process.env.PAGES || path.join(__dirname, '.out'), 'index.html');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const SIZES = process.env.SIZES?.split(',') ?? ['1806x1241', '1280x842', '1078x1225', '1913x714', '420x600'];
-const SETS = ['f1s', 'f1f', 'f1n', 'f1c', 'f1j', 'f2', 'f2n', 'f2s', 'f2l', 'f3', 'f3n', 'f3l', 'f3c', 'f4'];
+const SETS = ['f1s', 'f1f', 'f1n', 'f1c', 'f1j', 'f2', 'f2n', 'f2s', 'f2l', 'f2c', 'f2h', 'o2n', 'f3', 'f3n', 'f3l', 'f3c', 'f4'];
 let failures = 0, windows = 0;
 // real figures need WebGL: drawn by the processor, the graphics card stays untouched
 if (process.env.MODELS) for (const [k, v] of [['use-angle', 'swiftshader'], ['enable-unsafe-swiftshader']]) app.commandLine.appendSwitch(k, v);
@@ -28,7 +28,7 @@ const MEASURE = `(() => {
       if (e.closest('svg') || e.closest('.list')) continue;
       const by = ['auto', 'scroll'];
       if (s.textOverflow === 'ellipsis' && e.clientWidth && e.scrollWidth > e.clientWidth + 1 && !e.matches('header *, h3')) bad.push('cut ' + what(b) + ' ' + e.textContent.trim().slice(0, 30) + ' ' + e.scrollWidth + '>' + e.clientWidth + ' in ' + Math.round(r(b).width));
-      if ((by.includes(s.overflowY) && e.scrollHeight > e.clientHeight + 1) || (by.includes(s.overflowX) && e.scrollWidth > e.clientWidth + 1)) bad.push('scrolls ' + what(b) + ' .' + e.className);
+      if ((by.includes(s.overflowY) && e.scrollHeight > e.clientHeight) || (by.includes(s.overflowX) && e.scrollWidth > e.clientWidth + 1)) bad.push('scrolls ' + what(b) + ' .' + e.className);
     }
   }
   for (let i = 0; i < blocks.length; i++) for (let j = i + 1; j < blocks.length; j++) {
@@ -36,12 +36,34 @@ const MEASURE = `(() => {
     if (Math.min(a.right, b.right) - Math.max(a.left, b.left) > 1 && Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top) > 1) bad.push('overlap ' + what(blocks[i]) + ' ' + what(blocks[j]));
   }
   if (scroll.scrollWidth > scroll.clientWidth + 1) bad.push('page scrolls sideways');
+  // without a picture the name is a low strip, never a grey box (28 px of header, at most 90 under it)
+  const dark = new Set(blocks.filter((b) => b.dataset.kind === 'cam' && b.querySelector('[aria-label="No signal"]')).map((b) => b.dataset.unit));
+  for (const b of blocks) if (b.dataset.kind === 'cam' && b.querySelector('[aria-label="No signal"]') && r(b).height > 119) bad.push('grey box ' + what(b) + ' ' + Math.round(r(b).height));
+  // a ring's number stands inside it, and its name is whole
+  for (const ring of document.querySelectorAll('.ov [data-test=wall-few] .vm-ring')) {
+    if (!ring.getClientRects().length) continue;
+    const dial = r(ring.querySelector('.dial')), n = r(ring.querySelector('.mid b')), word = ring.querySelector('.w');
+    if (n.width > dial.width * 0.8) bad.push('number over ring ' + Math.round(n.width) + ' in ' + Math.round(dial.width));
+    if (word && word.scrollWidth > word.clientWidth + 1) bad.push('cut ring name ' + word.textContent);
+  }
+  // no line of the body's readings lies on another
+  for (const b of blocks) {
+    const lines = [...b.querySelectorAll('.vm-row')].filter((e) => e.getClientRects().length).map(r);
+    for (let i = 0; i < lines.length; i++) for (let j = i + 1; j < lines.length; j++) {
+      const a = lines[i], c = lines[j];
+      if (Math.min(a.right, c.right) - Math.max(a.left, c.left) > 1 && Math.min(a.bottom, c.bottom) - Math.max(a.top, c.top) > 1) bad.push('readings overprint ' + what(b));
+    }
+  }
+  // one foot for all
+  const feet = [...new Set(blocks.map((b) => b.dataset.unit))].map((u) => Math.round(Math.max(...blocks.filter((b) => b.dataset.unit === u).map((b) => r(b).bottom))));
+  const sideBySide = new Set(blocks.map((b) => b.dataset.unit + ':' + Math.round(r(blocks.find((x) => x.dataset.unit === b.dataset.unit)).top))).size === feet.length && new Set(blocks.map((b) => Math.round(r(blocks.find((x) => x.dataset.unit === b.dataset.unit)).top))).size === 1;
+  if (sideBySide && Math.max(...feet) - Math.min(...feet) > 1) bad.push('feet differ ' + feet.join(' '));
   // side by side: the same kind starts on one line and is as high
   const units = [...new Set(blocks.map((b) => b.dataset.unit))];
   const lefts = units.map((u) => Math.min(...blocks.filter((b) => b.dataset.unit === u).map((b) => r(b).left)));
   if (new Set(lefts.map(Math.round)).size === units.length && units.length > 1) {
     for (const kind of ['cam', 'vitals', 'ship', 'flight', 'weapons', 'fuel', 'systems', 'foot']) {
-      const first = units.map((u) => blocks.find((b) => b.dataset.unit === u && b.dataset.kind === kind)).filter(Boolean).map(r);
+      const first = units.filter((u) => !(dark.size && dark.size < units.length && (kind === 'cam' || kind === 'vitals'))).map((u) => blocks.find((b) => b.dataset.unit === u && b.dataset.kind === kind)).filter(Boolean).map(r);
       const last = units.map((u) => Math.max(...blocks.filter((b) => b.dataset.unit === u && b.dataset.kind !== 'foot').map((b) => r(b).bottom)));
       if (first.some((a, i) => Math.abs(a.top - first[0].top) > 1 || (Math.abs(a.height - first[0].height) > 1 && !last.some((y) => Math.abs(a.bottom - y) < 2 || Math.abs(first[0].bottom - y) < 2)))) bad.push('not in line: ' + kind + ' ' + first.map((a) => Math.round(a.top) + '/' + Math.round(a.height)).join(' '));
     }
@@ -55,7 +77,7 @@ const MEASURE = `(() => {
     for (const kind of ['cam', 'vitals']) {
       const found = own.filter((b) => b.dataset.kind === kind);
       if (!found.length) bad.push('no ' + kind + ' for ' + unit);
-      for (const b of found) if (r(b).height < (kind === 'cam' ? 60 : 110) || r(b).width < 150) bad.push('too small: ' + kind + ' ' + Math.round(r(b).width) + 'x' + Math.round(r(b).height));
+      for (const b of found) if (r(b).height < (kind === 'cam' ? 50 : 110) || r(b).width < 150) bad.push('too small: ' + kind + ' ' + Math.round(r(b).width) + 'x' + Math.round(r(b).height));
     }
   }
   // the first ones stand in the first view, where the window has any height
@@ -90,7 +112,7 @@ app.whenReady().then(async () => {
     const [width, height] = size.split('x').map(Number);
     const win = new BrowserWindow({ show: false, width, height: height - 55, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false, offscreen: true, partition: `few${windows++}` } });
     win.setContentSize(width, height - 55);
-    const query = { scene: 'flight', rich: '1', still: '1', view: 'party', set };
+    const query = { scene: 'flight', rich: '1', still: '1', view: set.startsWith('o') ? 'org' : 'party', set };
     if (process.env.MODELS) query.models = process.env.MODELS;
     if (process.env.MODELS) await win.loadURL(`http://127.0.0.1:${await served()}/index.html?${new URLSearchParams(query)}`);
     else await win.loadFile(PAGE, { query });
