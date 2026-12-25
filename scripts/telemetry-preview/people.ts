@@ -17,8 +17,9 @@ export type Member = {
 type Ship = { cls: string; hull: number; faces: number[]; speed?: number; alt?: number; climb?: number; g?: number; hdg?: number; nav?: boolean; h2?: number; qt?: number; landed?: boolean; gear?: boolean };
 const SHIPS: Record<string, Ship> = {
   corsair: { cls: 'DRAK_Corsair', hull: 0.71, faces: [0.9, 0.38, 0, 0.82], speed: 214, alt: 5184, g: 4.1, climb: 12, h2: 0.62 },
-  andro: { cls: 'RSI_Constellation_Andromeda', hull: 1, faces: [1, 1, 0.92, 1], speed: 612, alt: 18400, climb: 34, nav: true, hdg: 318 },
-  titan: { cls: 'AEGS_Avenger_Titan', hull: 1, faces: [1], speed: 0, nav: true, h2: 0.91, hdg: 200 },
+  // in NAV mode and in a jump shields are always down
+  andro: { cls: 'RSI_Constellation_Andromeda', hull: 1, faces: [0, 0, 0, 0], speed: 612, alt: 18400, climb: 34, nav: true, hdg: 318 },
+  titan: { cls: 'AEGS_Avenger_Titan', hull: 1, faces: [0], speed: 0, nav: true, h2: 0.91, hdg: 200 },
   gladius: { cls: 'AEGS_Gladius', hull: 0.93, faces: [0.88], speed: 184, alt: 2310, g: 2.2, climb: 6, hdg: 41 },
   cutter: { cls: 'DRAK_Cutter', hull: 1, faces: [1], speed: 21, alt: 84, climb: -6, gear: true, hdg: 128 },
   freel: { cls: 'MISC_Freelancer', hull: 0.84, faces: [1, 0.9, 1, 1], speed: 331, alt: 9200, hdg: 256 },
