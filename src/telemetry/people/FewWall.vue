@@ -151,6 +151,9 @@ const sourceOf = (t: Tile) => flightSource(t.ship!, tripOf(t), props.speeds.get(
 @container cb (max-height: 399px) and (max-width: 259px) { .body :deep(ul) { display: none; } }
 /* vitals in a high panel stand at its top, never adrift in the middle of it */
 .blk.vitals :deep(.vw) { max-height: 220px; }
+/* a low one: less air around the three lines, so that none lies on the next */
+.blk.vitals { container: vb / size; }
+@container vb (max-height: 159px) { .blk.vitals :deep(.body) { padding: 7px 12px; } }
 /* what isn't shared takes less room than what is */
 .blk.vitals :deep(.c.none .bar) { display: none; }
 @container p (max-width: 399px) { .blk.vitals :deep(.vw:has(.water.none):has(.food.none)) { grid-template-rows: minmax(0, 1.4fr) minmax(0, 0.6fr) minmax(0, 1fr); } }

@@ -13,7 +13,9 @@ export type Block = { unit: number; kind: Kind; /** which aboard, for cam and vi
 export type Page = { height: number; blocks: Block[] };
 
 export const VITALS_H = 150;
-const LOW_VITALS = 112;
+const LOW_VITALS = 126;
+/** A name over NO SIGNAL: header and one line. */
+const STRIP = 56;
 const FOOT_H = 46, LOG_MIN = 110, NAME_H = 74, FUEL_H = 112;
 /** A crew member's own camera and vitals, side by side with the others', are no narrower than this. */
 const MATE_MIN = 170;
@@ -27,12 +29,12 @@ type Range = [min: number, max: number];
 /** Under this width Flight puts its cells in two lines. */
 const FLIGHT_NARROW = 280, FLIGHT_HIGH = 290;
 /** The lowest the ring and Flight stay readable. */
-const SQUEEZED = 190;
+const SQUEEZED = 198;
 const RANGE: Record<Exclude<Kind, 'cam' | 'vitals'>, Range> = {
   ship: [230, 440], gear: [330, 600], flight: [230, 390], weapons: [130, 230], fuel: [90, 230], systems: [130, 300], log: [LOG_MIN, 4000], foot: [FOOT_H, FOOT_H],
 };
 const camRange = (w: number, across: number, filmed: boolean): Range => {
-  if (!filmed) return [NAME_H, NAME_H];
+  if (!filmed) return [STRIP, STRIP];
   const whole = Math.round(((w - (across - 1) * GAP) / across) * (9 / 16)) + 30;
   return [Math.min(170, whole), Math.min(400, whole)];
 };
@@ -81,18 +83,18 @@ function strips(blocks: Block[], u: Unit, unit: number) {
   const of = (kind: Kind, n: number) => blocks.find((b) => b.unit === unit && b.kind === kind && b.n === n);
   for (const n of u.dark) {
     const cam = of('cam', n), v = of('vitals', n);
-    if (!cam || !v || cam.h <= NAME_H) continue;
-    const y = cam.y + NAME_H + GAP;
+    if (!cam || !v || cam.h <= STRIP) continue;
+    const y = cam.y + STRIP + GAP;
     if (v.x === cam.x && v.y > cam.y && !blocks.some((b) => b.unit === unit && b.x === cam.x && b.y > cam.y && b.y < v.y)) {
       v.h += v.y - y;
     } else if (v.y === cam.y && u.crew === 1) {
       const x = Math.min(cam.x, v.x);
       cam.w = v.w = Math.max(cam.x + cam.w, v.x + v.w) - x;
       cam.x = v.x = x;
-      v.h -= NAME_H + GAP;
+      v.h -= STRIP + GAP;
     } else continue;
     v.y = y;
-    cam.h = NAME_H;
+    cam.h = STRIP;
   }
 }
 
@@ -136,7 +138,7 @@ function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
     );
     if (!each.length) each.push([230, RANGE.gear[1]]); // the figure shrinks before the page scrolls
     // somebody without a picture beside others with one: their strip stands over their vitals, in the same room
-    const least = filmed && half && row.includes('cam') && row.includes('vitals') ? NAME_H + GAP + VITALS_H : 0;
+    const least = filmed && half && row.includes('cam') && row.includes('vitals') ? STRIP + GAP + LOW_VITALS : 0;
     return [Math.max(least, ...each.map((r) => r[0])), Math.max(least, ...each.map((r) => r[1]))];
   });
   const sizes = range.map((r) => r[0]);
