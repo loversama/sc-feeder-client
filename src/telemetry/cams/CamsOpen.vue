@@ -143,7 +143,7 @@ const blind = computed(() => !camera.value);
       </CamsPanel>
       <template v-if="thin && ship">
         <CamsLead v-if="known" class="short" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
-        <CamsPanel v-if="fuel" title="Fuel" class="gas" :tag="countText" :tone="countTone"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
+        <CamsPanel v-if="fuel" title="Fuel" class="gas" :tag="countText" :tone="countTone"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div><p v-if="countText" class="cnt" :class="countTone">{{ countText }}</p></CamsPanel>
       </template>
       <CamsPanel v-if="contract && ship" class="job" title="Contract"><p class="pl"><b>{{ contract.name }}</b><small>{{ contract.objective || contract.organization }}</small></p></CamsPanel>
       <template v-if="blind && ship">
@@ -169,7 +169,7 @@ const blind = computed(() => !camera.value);
         <div v-if="full" class="grow lead slot"><slot name="lead" /></div>
         <div v-else-if="flying" class="grow lead slot"><FlightOf panel :ship="ship" :trip="trip" :speeds="speeds" /></div>
         <CamsLead v-else class="grow lead" :ship="ship" :now="doing" :clock="now" :list="list" :trip="trip" :trend="trend" />
-        <CamsPanel v-if="fuel" title="Fuel" class="low gas" :tag="countText" :tone="countTone"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div></CamsPanel>
+        <CamsPanel v-if="fuel" title="Fuel" class="low gas" :tag="countText" :tone="countTone"><div class="tri"><CamsBar v-for="[k, p] in tanks" :key="k" :label="k" :pct="p" :level="lvlTank(p)" /></div><p v-if="countText" class="cnt" :class="countTone">{{ countText }}</p></CamsPanel>
       </div>
       <div v-if="!blind && (full || spot || feed.length)" class="col d">
         <CamsOpenVitals v-if="full" :class="{ 'grow fill': !spot && !feed.length }" :row="row" :bpm="bpm" :heart="heart" />
@@ -273,8 +273,10 @@ b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 
 /* the ring is placed in the body: the body is the box asked about below, so it can't be told that from in there */
 .vessel :deep(.void-panel-b) { position: relative; }
 @container vb (max-height: 259px) and (min-width: 300px) {
-  .vessel .dial { position: absolute; left: 6px; top: 4px; bottom: 6px; width: 148px; margin: 0; min-height: 0; }
-  .vessel .hs, .vessel .cells { margin-left: 150px; } .vessel .hs { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+  /* the ring grows with the room; the bars and cells stand in the middle beside it */
+  .vessel .dial { position: absolute; left: 6px; top: 4px; bottom: 6px; width: clamp(148px, 38cqw, 260px); margin: 0; min-height: 0; }
+  .vessel .hs, .vessel .cells { margin-left: calc(clamp(148px, 38cqw, 260px) + 2px); }
+  .vessel .hs { margin-top: auto; } .vessel .cells { margin-bottom: auto; } .vessel .hs { grid-template-columns: minmax(0, 1fr); gap: 4px; }
   .vessel .cells { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); } .vessel .cells small i { display: none; }
 }
 @container (max-width: 119px) or (max-height: 119px) { .dial :deep(.arm), .dial :deep(.labels), .dial :deep(.hdg) { display: none; } }
@@ -287,6 +289,9 @@ b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 
 .full.blind .a { overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .full .col > .low.gas { height: auto; min-height: 0; }
 /* the maker's name whole, or none */
 .vessel { container: vessel / inline-size; } @container vessel (max-width: 300px) { .maker :deep(.tag) { display: none; } } @container vessel (max-width: 430px) { .maker.long :deep(.tag) { display: none; } }
+/* a narrow Fuel panel: decoys and noise would be cut in its header, so they stand under the bars */
+.cnt { display: none; margin: 8px 0 0; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+@container gas (max-width: 239px) { .gas :deep(header .tag) { display: none; } .cnt { display: block; } }
 .gas { container: gas / inline-size; } @container gas (max-width: 329px) { .full .gas .tri { grid-auto-flow: row; gap: 3px; } }
 /* The crew's names stay readable: the words of health and oxygen go first, then the picture narrows, then the state takes the seat's line */
 .who { min-width: 6.5em; } .under { display: none; font-style: normal; font-weight: 800; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-bad); } .under.lost { color: var(--tl-dim); }
@@ -457,10 +462,28 @@ b > u { text-decoration: none; margin-left: 3px; font-size: 0.5em; font-weight: 
 }
 @container focus (min-width: 900px) and (max-height: 760px) and (orientation: landscape) { .open.is-foot:not(.blind) .vitals :deep(.void-panel-b) { padding-bottom: 8px; } }
 /* one aboard: no crew to list, what stands beside it takes its place */
-.open.open.is-ship.one:not(.blind) .lead { grid-column: 1 / 3; }
+@container focus (min-width: 700px) and (orientation: landscape) { .open.open.is-ship.one:not(.blind) .lead { grid-column: 1 / 3; } }
+/* one aboard, upright: the ship takes the crew's room too */
+@container focus (min-width: 600px) and (orientation: portrait) { .open.open.is-ship.one:not(.blind) .vessel { grid-row: ship-start / crew-end; } }
+/*
+ * A low, wide page: the ship gets its room first, the whole height of the camera beside it. Crew, Flight, fuel and what
+ * happened share what is left beneath.
+ */
+@container focus (min-width: 700px) and (max-height: 499px) and (orientation: landscape) {
+  .open.open.is-ship:not(.blind) { --under: 200px; --col: minmax(0, 1fr); grid-template: "cam cam ship ship" var(--camh) "crew gas lead side" minmax(0, 1fr) / 180px calc(var(--camw) - 188px) var(--col) var(--col); }
+  .open.open.is-ship.dry:not(.blind) { grid-template-areas: "cam cam ship ship" "crew lead lead side"; }
+  .open.open.is-ship:not(.blind):has(.job) { grid-template: "cam cam ship ship" var(--camh) "crew gas lead job" auto "crew gas lead side" minmax(0, 1fr) / 180px calc(var(--camw) - 188px) var(--col) var(--col); }
+  .open.open.is-ship.dry:not(.blind):has(.job) { grid-template-areas: "cam cam ship ship" "crew lead lead job" "crew lead lead side"; }
+  .open.open.is-ship:not(.blind) .gas .tri { grid-auto-flow: row; gap: 6px; }
+  .open.open.is-ship:not(.blind) .d > .feed { min-height: 0; }
+  /* one aboard: fuel takes the crew's place, Flight keeps its own */
+  .open.open.open.is-ship.one:not(.blind) .lead { grid-column: lead; }
+  .open.open.open.is-ship.one:not(.blind) .gas { grid-column: 1 / 3; }
+  .open.open.open.is-ship.one.dry:not(.blind) .lead { grid-column: 1 / 4; }
+}
 
 /* the heart never shrinks, three digits have their room; in a narrow list the picture gives way before a name is cut */
 .mate .hr svg { flex: none; }
 @container (min-width: 260px) and (max-width: 399px) { .mate { grid-template-columns: minmax(0, var(--pic)) minmax(5.6em, 1fr) 42px 52px 52px; } .mate .pic { width: 100%; margin-left: 0; overflow: hidden; } }
-@container (max-width: 259px) { .mate { grid-template-columns: 0 minmax(0, 1fr) 28px 50px 46px; column-gap: 3px !important; padding: 0 4px 0 8px; } }
+@container (min-width: 220px) and (max-width: 259px) { .mate { grid-template-columns: 0 minmax(0, 1fr) 28px 50px 46px; column-gap: 3px !important; padding: 0 4px 0 8px; } }
 </style>
