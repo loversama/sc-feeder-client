@@ -308,7 +308,7 @@ const wallFake = {
     if (path === '/overlay/my-orgs') return { status: 200, body: { orgs: ORGS } };
     if (made && path === '/telemetry/board/party') {
       const b = madeBoard(-1);
-      return { status: 200, body: { ...b, players: b.players.map((p: any) => ({ ...p, userId: pid(p.userId) })), timeline: b.timeline.map((e: any) => ({ ...e, userId: e.userId && pid(e.userId) })) } };
+      return { status: 200, body: { ...b, players: b.players.map((p: any) => ({ ...p, userId: pid(p.userId) })), timeline: b.timeline.map((e: any) => ({ ...e, userId: e.userId && pid(e.userId) })), ...(q.has('quiet') ? { quiet: [{ userId: 'q1', name: 'Rell Ambrin' }, { userId: 'q2', name: 'Juno Sable' }] } : {}) } };
     }
     if (partyOff && path.startsWith('/telemetry/bodycam/party')) return { status: 404, body: null };
     if (made && path.startsWith('/telemetry/bodycam/')) return { status: 200, body: { frames: (q.has('nocam') ? [] : made.filter((w) => w.cam && (path.endsWith('/party') ? !w.noParty : w.orgs!.some((o) => path.endsWith(`/${ORGS[o % ORGS.length].tag}`))))).map((w) => ({ userId: path.endsWith('/party') ? pid(w.name) : w.name, username: w.name, ageMs: 3000, live: true })) } };
