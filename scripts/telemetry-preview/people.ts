@@ -87,6 +87,8 @@ const FEW: Record<string, Member[]> = {
   f2: [HALDEN, QUILLON], f2n: [NOCAM(HALDEN), BRACK], f2s: [HALDEN, CORVANE], f2l: [HALDEN, LITTLE],
   // on the ground, and coming in with the gear out
   f1p: [{ ...HALDEN, vehicle: SET_DOWN(true) }], f1g: [{ ...HALDEN, vehicle: SET_DOWN(false) }],
+  // all on foot; and one still aboard the set-down ship with somebody standing beside it
+  f2o: [QUILLON, BRACK], f3o: [QUILLON, BRACK, DUNMORE], f1b: [{ ...HALDEN, vehicle: SET_DOWN(true) }, { ...TANSY, ship: HALDEN.ship, key: HALDEN.key, hull: HALDEN.hull, faces: HALDEN.faces, vehicle: SET_DOWN(true) }],
   f3: [HALDEN, QUILLON, VEYRA], f3n: [SYULEN, BRACK, DUNMORE], f3l: [CORVANE, LITTLE, VEYRA], f3c: [ONE[0], ONE[1], QUILLON], f1j: [VEYRA], f4: [HALDEN, QUILLON, VEYRA, BRACK],
 };
 

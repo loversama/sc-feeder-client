@@ -42,7 +42,7 @@ function rowsFor(w: number, h: number, aboard: number): Kind[][] {
   if (w >= 880 && h < 900) return [['cam', 'ship', 'flight'], ['vitals', 'weapons', 'fuel', 'systems']];
   if (w >= 540 && h < 700) return [['cam', 'vitals', 'systems'], ['ship', 'flight'], ['weapons', 'fuel']];
   // under 720 wide, three side by side would cut the guns' names: Fuel goes under Weapons
-  if (w >= 480 && w < 720 && h >= 780) return [['cam', 'vitals'], ['ship', 'flight'], ['weapons', 'systems']];
+  if (w >= 480 && w < 720) return [['cam', 'vitals'], ['ship', 'flight'], ['weapons', 'systems']];
   if (w >= 480) return [['cam', 'vitals'], ['ship', 'flight'], ['weapons', 'fuel', 'systems']];
   return [['cam'], ['vitals'], ['ship'], ['flight'], ['weapons', 'fuel'], ['systems']];
 }
