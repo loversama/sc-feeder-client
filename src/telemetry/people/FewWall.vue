@@ -141,6 +141,15 @@ const sourceOf = (t: Tile) => flightSource(t.ship!, tripOf(t), props.speeds.get(
 .blk > * { height: 100%; min-width: 0; min-height: 0; }
 .who { position: relative; cursor: pointer; }
 .hit { position: absolute; inset: 0; border: 0; padding: 0; background: none; pointer-events: none; }
+/* a narrow Warning lights keeps its title; "All clear" gives way */
+@container p (max-width: 299px) { .blk :deep(.said header h3) { display: block; } .blk :deep(.said header .tag) { display: none; } }
+/* a tall Gear panel: the figure and the names stand at its top, not far down in the middle */
+.body :deep(.in) { flex: 0 1 440px; }
+/* a low one: the names stand beside the figure, so that neither is cut; with no room beside it, the names go first */
+@container cb (max-height: 399px) and (min-width: 260px) { .body :deep(.in) { flex-direction: row; } .body :deep(.side) { flex: 0 1 62%; max-height: none; justify-content: center; } .body :deep(ul) { grid-template-columns: minmax(0, 1fr); font-size: 12px; gap: 1px; } }
+@container cb (max-height: 399px) and (max-width: 259px) { .body :deep(ul) { display: none; } }
+/* four rings in a narrow panel: their names stay whole */
+@container p (max-width: 260px) { .blk :deep(.vm-ring .w) { letter-spacing: 0; font-size: 9.5px; } }
 .pic { height: 100%; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 .body { height: 100%; min-height: 0; display: flex; flex-direction: column; gap: 8px; }
 .body.dead :deep(.fig) { filter: grayscale(1) brightness(0.62) sepia(1) hue-rotate(-52deg) saturate(3.6); } .body.lost :deep(.fig) { filter: grayscale(1) brightness(0.62); }

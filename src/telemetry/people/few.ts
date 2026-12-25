@@ -13,7 +13,7 @@ export type Block = { unit: number; kind: Kind; /** which aboard, for cam and vi
 export type Page = { height: number; blocks: Block[] };
 
 export const VITALS_H = 150;
-const FOOT_H = 46, LOG_MIN = 110, NAME_H = 74, FUEL_H = 100;
+const FOOT_H = 46, LOG_MIN = 110, NAME_H = 74, FUEL_H = 112;
 /** A crew member's own camera and vitals, side by side with the others', are no narrower than this. */
 const MATE_MIN = 170;
 /** Weapons never scrolls: every row of guns has its room, the countermeasures under them. */
@@ -36,10 +36,11 @@ const camRange = (w: number, across: number, filmed: boolean): Range => {
 /**
  * Rows of kinds, top to bottom, for a column this wide. Where Fuel is named in no row, it stands under Weapons.
  * `aboard`: the largest crew; theirs stand side by side, each one's vitals under their camera.
+ * `walks`: somebody is on foot. Their figure reaches down from the ship's row, so no name or vitals may stand there.
  */
-function rowsFor(w: number, h: number, aboard: number): Kind[][] {
+function rowsFor(w: number, h: number, aboard: number, walks: boolean): Kind[][] {
   if (aboard > 1 && w / aboard >= MATE_MIN) return [['cam'], ['vitals'], ...(w >= 720 ? [['ship', 'flight'], ['weapons', 'fuel', 'systems']] : w >= 480 ? [['ship', 'flight'], ['weapons', 'systems']] : [['ship'], ['flight'], ['weapons', 'fuel'], ['systems']]) as Kind[][]];
-  if (w >= 880 && h < 900) return [['cam', 'ship', 'flight'], ['vitals', 'weapons', 'fuel', 'systems']];
+  if (w >= 880 && h < 900 && !walks) return [['cam', 'ship', 'flight'], ['vitals', 'weapons', 'fuel', 'systems']];
   if (w >= 540 && h < 700) return [['cam', 'vitals', 'systems'], ['ship', 'flight'], ['weapons', 'fuel']];
   // under 720 wide, three side by side would cut the guns' names: Fuel goes under Weapons
   if (w >= 480 && w < 720) return [['cam', 'vitals'], ['ship', 'flight'], ['weapons', 'systems']];
@@ -65,7 +66,7 @@ function grow(sizes: number[], ranges: Range[], spare: number): number {
 function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
   const cw = Math.floor((w - (units.length - 1) * GAP) / units.length);
   const aboard = Math.max(...units.map((u) => u.crew));
-  const rows = rowsFor(cw, h, aboard);
+  const rows = rowsFor(cw, h, aboard, units.some((u) => u.has.has('gear')));
   const stacked = rows[0].length === 1;
   const abreast = cw / aboard >= MATE_MIN && stacked;
   const paired = !rows.some((row) => row.includes('fuel'));
@@ -94,7 +95,7 @@ function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
         return RANGE[k as keyof typeof RANGE];
       }),
     );
-    if (!each.length) each.push(RANGE.gear);
+    if (!each.length) each.push([230, RANGE.gear[1]]); // the figure shrinks before the page scrolls
     return [Math.max(...each.map((r) => r[0])), Math.max(...each.map((r) => r[1]))];
   });
   const sizes = range.map((r) => r[0]);
@@ -143,7 +144,7 @@ function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
           }
         } else if (kind === 'vitals') {
           // beside the camera they share its height, else each has its own
-          const one = stacked || row.length > 3 || !row.includes('cam') ? VITALS_H : Math.floor((sizes[r] - (u.vitals.length - 1) * GAP) / u.vitals.length);
+          const one = stacked ? VITALS_H : Math.floor((sizes[r] - (u.vitals.length - 1) * GAP) / u.vitals.length);
           u.vitals.forEach((n, j) => put(kind, x, top[r] + j * (one + GAP), bw, one, n));
         }
         else put(kind, x, top[r], bw, sizes[r]);
@@ -162,6 +163,10 @@ function columns(units: Unit[], w: number, h: number, filmed: boolean): Page {
       if (beside) put('log', half + GAP, y, cw - half - GAP, high);
       else if (under) put('log', 0, y + high + GAP, cw, room - high - GAP);
     } else if (u.has.has('log') && end - next >= LOG_MIN) put('log', 0, next, cw, end - next);
+    // somebody who shares little: their last row reaches down to the others' foot, no hole stays under it
+    const own = blocks.filter((b) => b.unit === unit);
+    const low = Math.max(...own.map((b) => b.y + b.h));
+    if (end - low > GAP) for (const b of own) if (b.y + b.h === low) b.h = end - b.y;
     if (u.has.has('foot')) put('foot', 0, height - FOOT_H, cw, FOOT_H);
   });
   return { height, blocks };

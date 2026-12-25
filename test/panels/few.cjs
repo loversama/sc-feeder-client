@@ -42,10 +42,29 @@ const MEASURE = `(() => {
   if (new Set(lefts.map(Math.round)).size === units.length && units.length > 1) {
     for (const kind of ['cam', 'vitals', 'ship', 'flight', 'weapons', 'fuel', 'systems', 'foot']) {
       const first = units.map((u) => blocks.find((b) => b.dataset.unit === u && b.dataset.kind === kind)).filter(Boolean).map(r);
-      if (first.some((a) => Math.abs(a.top - first[0].top) > 1 || Math.abs(a.height - first[0].height) > 1)) bad.push('not in line: ' + kind + ' ' + first.map((a) => Math.round(a.top) + '/' + Math.round(a.height)).join(' '));
+      const last = units.map((u) => Math.max(...blocks.filter((b) => b.dataset.unit === u && b.dataset.kind !== 'foot').map((b) => r(b).bottom)));
+      if (first.some((a, i) => Math.abs(a.top - first[0].top) > 1 || (Math.abs(a.height - first[0].height) > 1 && !last.some((y) => Math.abs(a.bottom - y) < 2 || Math.abs(first[0].bottom - y) < 2)))) bad.push('not in line: ' + kind + ' ' + first.map((a) => Math.round(a.top) + '/' + Math.round(a.height)).join(' '));
     }
     const gear = blocks.filter((b) => b.dataset.kind === 'gear'), ship = blocks.filter((b) => b.dataset.kind === 'ship');
     if (gear.length && ship.length && gear.some((g) => Math.abs(r(g).top - r(ship[0]).top) > 1)) bad.push('not in line: figure and ship');
+  }
+  // everybody listed has their name and their vitals (all of these share them), in every size
+  const top = scroll.getBoundingClientRect().top;
+  for (const unit of new Set(blocks.map((b) => b.dataset.unit))) {
+    const own = blocks.filter((b) => b.dataset.unit === unit);
+    for (const kind of ['cam', 'vitals']) {
+      const found = own.filter((b) => b.dataset.kind === kind);
+      if (!found.length) bad.push('no ' + kind + ' for ' + unit);
+      for (const b of found) if (r(b).height < (kind === 'cam' ? 60 : 110) || r(b).width < 150) bad.push('too small: ' + kind + ' ' + Math.round(r(b).width) + 'x' + Math.round(r(b).height));
+    }
+  }
+  // the first ones stand in the first view, where the window has any height
+  if (scroll.clientHeight >= 400) for (const b of blocks) if ((b.dataset.kind === 'cam' || b.dataset.kind === 'vitals') && b.dataset.unit === '0' && r(b).bottom > top + scroll.clientHeight + 1) bad.push('below the first view: ' + what(b));
+  // nothing ends below its own panel
+  for (const b of blocks) if (b.dataset.kind !== 'log') for (const e of b.querySelectorAll('*')) {
+    if (e.childElementCount || e.closest('svg, .list') || !e.getClientRects().length || getComputedStyle(e).visibility === 'hidden') continue;
+    const box = r(e);
+    if (box.height && box.bottom > r(b).bottom + 0.5) { bad.push('cut below: ' + what(b) + ' .' + e.className); break; }
   }
   return { bad, blocks: blocks.length, over: scroll.scrollHeight - scroll.clientHeight, kinds: blocks.map(what) };
 })()`;
