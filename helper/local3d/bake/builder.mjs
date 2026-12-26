@@ -230,7 +230,8 @@ export async function openBuilder(work, parts = {}) {
         if (helper.stopped()) throw helper.stopped();
         const base = { cls: BASE, how: 'worn', body: piece.body };
         if (piece.body !== 's' && piece.cls !== BASE && !(await current(base))) {
-          await build(base);
+          // said as the body's: what is missing there says nothing about the piece that was asked for
+          await build(base).catch((e) => { throw Error(`body: ${e.message}`); });
           continue; // something may have been put to the front meanwhile
         }
         waiting.splice(waiting.indexOf(next), 1);
