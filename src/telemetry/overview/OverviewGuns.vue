@@ -3,7 +3,8 @@
  * The guns somebody shares, under their readings: a picture of the real model and its name, as many whole rows as
  * there is room for. It takes only what is left over; the readings never move for it.
  */
-import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
+import { gearBuilt, stillBare } from '../figure/built';
 import GunShot from './GunShot.vue';
 import { itemName, type ItemNames } from '../../../shared/item-names';
 import { gunName, gunsOf } from './rules';
@@ -19,6 +20,7 @@ void import('../../../shared/data/item-names.json').then((m) => (names.value = m
 const guns = computed(() => gunsOf(props.gear));
 const parts = (cls: string) => gunName(itemName(cls, names.value!));
 const bare = ref(new Set<string>());
+watch(gearBuilt, ({ classes }) => (bare.value = stillBare(bare.value, classes)));
 const without = (cls: string) => (bare.value = new Set([...bare.value, cls]));
 
 const box = ref<HTMLElement | null>(null);

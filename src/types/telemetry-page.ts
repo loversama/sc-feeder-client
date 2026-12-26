@@ -12,7 +12,9 @@ export interface VoidlogTelemetryApi {
   lastWorn(): Promise<LastWorn | null>;
   onKit(cb: (kit: LiveKit) => void): () => void;
   /** The figure's models for these item classes (main fetches and keeps them), then one of their files. */
-  gear(classes: string[]): Promise<GearSet>;
+  gear(classes: string[], body?: 'm' | 'f'): Promise<GearSet>;
+  /** Development only: models built on this PC arrived (figure/built.ts). */
+  onGearBuilt?(cb: (classes: string[]) => void): () => void;
   gearFile(name: string, again?: boolean): Promise<Uint8Array | null>;
   figureColours(): Promise<'voidlog' | 'real'>;
   onFigureColours(cb: (colours: 'voidlog' | 'real') => void): () => void;

@@ -6,6 +6,7 @@ import TlPanel from '../parts/TlPanel.vue';
 import WeaponShot from '../figure/WeaponShot.vue';
 import { gearFit, gearRows, injuryRows, PICTURED, TIER_COLOURS, TIER_NOTE, wornLabel, type GearForm, type GearRow } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
+import { gearBuilt, stillBare } from '../figure/built';
 
 const { kit, wornAt, now, wikiPaths, openWiki } = useTelemetry();
 const rows = computed(() => (kit.value ? gearRows(kit.value) : []));
@@ -24,6 +25,7 @@ watch(
 const over = ref('');
 /** Classes without a model: their rows are plain, as high as any other. */
 const bare = ref(new Set<string>());
+watch(gearBuilt, ({ classes }) => (bare.value = stillBare(bare.value, classes)));
 const pictured = (r: { slot: (typeof rows.value)[number]['slot']; cls?: string }) => !!r.cls && PICTURED.has(r.slot) && !bare.value.has(r.cls);
 const without = (cls: string) => (bare.value = new Set([...bare.value, cls]));
 const pageOf = (cls?: string) => (cls ? pages.value[cls] : undefined);

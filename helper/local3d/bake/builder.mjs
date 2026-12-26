@@ -100,6 +100,10 @@ function startHelper(work) {
       child.stdin.end();
       return closed;
     },
+    abort() {
+      child.kill();
+      return closed;
+    },
   };
 }
 
@@ -190,6 +194,12 @@ export async function openBuilder(work) {
       }
       busy ??= Promise.resolve().then(run);
       return item.promise;
+    },
+    /** Ends at once, in the middle of a piece: every waiting piece is rejected. */
+    async abort() {
+      await helper.abort();
+      await busy;
+      clear();
     },
     async close() {
       await busy;

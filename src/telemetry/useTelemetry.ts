@@ -7,6 +7,7 @@ import { beatSeen } from './parts/beat-clock';
 import type { BoardLastShip, LiveShip } from '../../shared/telemetry/last-ship';
 import type { GearBody } from '../../shared/telemetry/gear-set';
 import type { GearSource } from './figure/weapon-shot';
+import { gearBuilt } from './figure/built';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import { buildRow, weaponsLocked, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
 import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
@@ -135,7 +136,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   let offColours: (() => void) | undefined;
   // what the gear panel asks of the app: panels themselves call nothing outside the page
   const gearSource: GearSource = {
-    set: async (classes) => (await api?.gear?.(classes)) ?? { items: {}, bodies: {} },
+    set: async (classes) => (await api?.gear?.(classes, body.value)) ?? { items: {}, bodies: {} },
     file: async (name, again) => (await api?.gearFile?.(name, again)) ?? null,
   };
   const wikiPaths = async (classes: string[]): Promise<Record<string, string>> => (await api?.wikiPaths?.(classes)?.catch(() => ({}))) ?? {};
@@ -321,6 +322,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     },
   );
   watch(state, (s) => s === 'live' && drawAgain());
+  watch(gearBuilt, drawAgain);
   onMounted(() => window.addEventListener?.('online', drawAgain));
   onBeforeUnmount(() => {
     window.removeEventListener?.('online', drawAgain);

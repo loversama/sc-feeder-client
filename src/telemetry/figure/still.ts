@@ -9,6 +9,7 @@ import { kitFromGear } from '../../../shared/telemetry/live-gear';
 import type { GearBody, GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure } from './figure.js';
 import type { GearSource } from './weapon-shot';
+import { gearBuilt, onForget } from './built';
 
 /** Twice the size a card shows. */
 const SIZE = { width: 240, height: 400 };
@@ -20,6 +21,7 @@ let drawer: Figure | null = null;
 let failed = false;
 let idle = 0;
 let queue: Promise<unknown> = Promise.resolve();
+onForget(() => kept.clear());
 
 async function draw(gear: unknown, from: GearSource, body: GearBody, real: boolean): Promise<string | null> {
   const kit = kitFromGear(gear, () => '');
@@ -178,15 +180,20 @@ export function stillOf(gear: unknown, from: GearSource, body: GearBody, real: b
 export function useStill(wanted: () => [gear: unknown, body: GearBody, real: boolean], from: GearSource, drawn: (yes: boolean) => void, draw = stillOf): Ref<string | null> {
   const src = ref<string | null>(null);
   let latest = 0;
+  let shown = '';
   // the board is read again and again: the same content asks nothing
   watch(
-    () => JSON.stringify(wanted()),
+    () => JSON.stringify([wanted(), gearBuilt.value.n]),
     async () => {
       const run = ++latest;
       const [gear, body, real] = wanted();
       // gone gear takes its picture away at once
       const still = gear ? await draw(gear, from, body, real) : null;
       if (run !== latest) return;
+      const of = JSON.stringify([gear, body, real]);
+      // drawn again for a new model and it did not work: the picture there is still true
+      if (!still && src.value && of === shown) return;
+      shown = of;
       src.value = still;
       drawn(!!still);
     },

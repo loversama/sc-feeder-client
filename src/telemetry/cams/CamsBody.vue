@@ -3,7 +3,8 @@
  * One opened person on foot: in the gear worn as on the On foot page (the only 3D view on the wall, given back when
  * they are closed), their guns as on the Org card and the rest by name. Gear not known: the grey shape.
  */
-import { computed, ref, shallowRef } from 'vue';
+import { computed, ref, shallowRef, watch } from 'vue';
+import { gearBuilt } from '../figure/built';
 import InjuryFigure from '../figure/InjuryFigure.vue';
 import OverviewGuns from '../overview/OverviewGuns.vue';
 import { gunsOf } from '../overview/rules';
@@ -24,6 +25,7 @@ void import('../../../shared/data/item-names.json').then((m) => (names.value = m
 const kit = computed(() => kitFromGear(props.gear, (cls) => (names.value ? itemName(cls, names.value) : '')) ?? null);
 const worn = computed(() => (kit.value ? gearRows(kit.value).filter((r) => r.state === 'worn' && r.name && !PICTURED.has(r.slot)) : []));
 const missing = ref(false);
+watch(gearBuilt, () => (missing.value = false));
 /** Every gun gets its line. */
 const guns = computed(() => gunsOf(props.gear).length);
 /** Without a figure the injuries are listed. */

@@ -24,6 +24,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { KitView } from '../../../shared/telemetry/kit';
 import type { GearBody, GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure, Injuries, Zone } from './figure.js';
+import { gearBuilt } from './built';
 
 const props = defineProps<{ kit: KitView; body: GearBody; injuries?: Injuries; real?: boolean; tight?: boolean }>();
 const emit = defineEmits<{
@@ -61,7 +62,7 @@ async function dress(): Promise<void> {
   const run = ++latest;
   const classes = Object.values(props.kit.slots).flatMap((item) => (item?.cls ? [item.cls] : []));
   try {
-    const set: GearSet = await api().gear(classes);
+    const set: GearSet = await api().gear(classes, props.body);
     code ??= await import('./figure.js');
     if (gone || run !== latest) return;
     if (!set.bodies[props.body]) return emit('available', false);
@@ -127,6 +128,8 @@ watch(
 );
 
 watch(() => props.tight, fit);
+// a model arrived: the figure on show stays until the fuller one is ready
+watch(gearBuilt, () => void dress());
 
 watch(
   () => props.real,

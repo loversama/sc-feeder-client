@@ -1,0 +1,184 @@
+/** The development source that builds models on this PC (gear-build.ts), with a made-up builder. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { readFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { builtGearModels, gearBuildOn, pieceOf, type Piece } from '../../electron/modules/gear-build';
+import { STAND_IN } from '../../shared/telemetry/gear-set';
+
+const HELMET = 'made_up_heavy_helmet_01';
+const RIFLE = 'made_up_rifle_01';
+const sleep = (ms = 25) => new Promise((done) => setTimeout(done, ms));
+
+/** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
+function rig(change: { running?: boolean; idleMs?: number } = {}) {
+  const queue: Array<{ piece: Piece; done: () => void; fail: (e: Error) => void; promise: Promise<unknown> }> = [];
+  const waitingFor = (piece: Piece) => {
+    const item = { piece } as (typeof queue)[number];
+    item.promise = new Promise((resolve, reject) => Object.assign(item, { done: () => resolve('made'), fail: reject }));
+    return item;
+  };
+  const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], told: [] as string[][], warned: [] as string[] };
+  const manifest: { items: Record<string, { slot: string; paint: string[]; files: Record<string, unknown> }>; bodies: Record<string, unknown> } = { items: {}, bodies: {} };
+  const game = { running: change.running ?? false };
+  const dir = path.join(os.tmpdir(), `vl-built-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  const write = async () => (await fs.mkdir(dir, { recursive: true }), fs.writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest)));
+  const models = builtGearModels({
+    models: dir,
+    idleMs: change.idleMs ?? 10_000,
+    tellMs: 1,
+    gameRunning: () => game.running,
+    built: (classes) => log.told.push(classes),
+    warn: (m) => log.warned.push(m),
+    open: async () => {
+      log.opened++;
+      return {
+        piece: (piece, options) =>
+          {
+            // one promise a piece, as the real one: asking again only moves it
+            const at = queue.findIndex((q) => q.piece.cls === piece.cls && q.piece.body === piece.body);
+            const item = at >= 0 ? queue.splice(at, 1)[0] : waitingFor(piece);
+            if (options?.front) queue.unshift(item);
+            else queue.push(item);
+            return item.promise;
+          },
+        close: async () => void log.closed++,
+        abort: async () => void (log.aborted++, queue.splice(0).forEach((q) => q.fail(Error('helper ended with null')))),
+      };
+    },
+  });
+  const step = async (error?: string) => {
+    const next = queue.shift()!;
+    if (error) next.fail(Error(error));
+    else {
+      const { cls, body } = next.piece;
+      const item = (manifest.items[cls] ??= { slot: 'x', paint: [], files: {} });
+      item.files[body] = { file: `${cls}.000000000000.bin` };
+      if (cls === STAND_IN) manifest.bodies[body] = { file: `body_${body}.lod0.000000000000.bin` };
+      log.built.push(`${cls}.${body}`);
+      await write();
+      next.done();
+    }
+    await sleep();
+  };
+  const waiting = () => queue.map((q) => `${q.piece.cls}.${q.piece.body}`);
+  return { models, step, waiting, log, game, dir };
+}
+
+test('the switch: off unless asked for, and never in a packaged app', () => {
+  assert.equal(gearBuildOn(false, {}), false);
+  assert.equal(gearBuildOn(false, { VOIDLOG_GEAR_BUILD: '0' }), false);
+  assert.equal(gearBuildOn(false, { VOIDLOG_GEAR_BUILD: '1' }), true);
+  assert.equal(gearBuildOn(true, { VOIDLOG_GEAR_BUILD: '1' }), false);
+  // the builder is not shipped: nothing of helper/ is among the files of a release
+  assert.doesNotMatch(readFileSync('electron-builder.json5', 'utf8'), /helper/);
+});
+
+test('worn pieces are built for a body, carried ones once', () => {
+  assert.deepEqual(pieceOf(HELMET, 'f'), { cls: HELMET, how: 'worn', body: 'f' });
+  assert.deepEqual(pieceOf('made_up_heavy_backpack_01', 'f'), { cls: 'made_up_heavy_backpack_01', how: 'rigid', body: 's' });
+  assert.deepEqual(pieceOf(RIFLE, 'm'), { cls: RIFLE, how: 'rigid', body: 's' });
+});
+
+test('a view gets what is built at once; the rest is asked for, the body first, and told when it is there', async () => {
+  const r = rig();
+  assert.deepEqual(await r.models.set([HELMET, RIFLE], 'm'), { items: {}, bodies: {}, heads: undefined });
+  await sleep();
+  assert.deepEqual(r.waiting(), [`${STAND_IN}.m`, `${HELMET}.m`, `${RIFLE}.s`]);
+  await r.step();
+  await r.step();
+  assert.deepEqual(r.log.told, [[STAND_IN], [HELMET]]);
+  const set = await r.models.set([HELMET, RIFLE], 'm');
+  assert.deepEqual(Object.keys(set.items), [STAND_IN, HELMET]);
+  assert.ok(set.bodies.m);
+  assert.deepEqual(r.waiting(), [`${RIFLE}.s`], 'not asked twice');
+  await r.models.dispose();
+});
+
+test('what is asked for last goes to the front, and the other body is built when a view wants it', async () => {
+  const r = rig();
+  await r.models.set([HELMET], 'm');
+  await sleep();
+  await r.step();
+  await r.step();
+  await r.models.set([RIFLE], 'm');
+  const female = await r.models.set([HELMET], 'f');
+  await sleep();
+  // the male shape is never drawn on the female body
+  assert.equal(female.items[HELMET], undefined);
+  assert.deepEqual(r.waiting(), [`${STAND_IN}.f`, `${HELMET}.f`, `${RIFLE}.s`]);
+  await r.models.dispose();
+});
+
+test('nothing is built while the game runs; it is afterwards', async () => {
+  const r = rig({ running: true });
+  await r.models.set([HELMET], 'm');
+  await sleep();
+  assert.equal(r.log.opened, 0);
+  r.game.running = false;
+  r.models.gameChanged(false);
+  await sleep();
+  assert.equal(r.log.opened, 1);
+  assert.deepEqual(r.waiting(), [`${STAND_IN}.m`, `${HELMET}.m`]);
+  await r.models.dispose();
+});
+
+test('the helper stopping for the game loses nothing: the next builder takes it up', async () => {
+  const r = rig();
+  await r.models.set([HELMET], 'm');
+  await sleep();
+  r.game.running = true;
+  r.models.gameChanged(true);
+  // told again at the next look: once is enough
+  r.models.gameChanged(true);
+  await sleep();
+  assert.equal(r.log.aborted, 1);
+  assert.equal(r.log.closed, 0, 'not finished off first');
+  r.game.running = false;
+  r.models.gameChanged(false);
+  await sleep();
+  assert.equal(r.log.opened, 2);
+  assert.deepEqual(r.waiting().sort(), [`${HELMET}.m`, `${STAND_IN}.m`].sort());
+  await r.models.dispose();
+});
+
+test('a piece that cannot be built is said once and not asked for again; an idle builder is closed and reopened', async () => {
+  const r = rig({ idleMs: 40 });
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  await r.step();
+  await r.step('no entity record');
+  assert.equal(r.log.warned.length, 1);
+  await sleep(100);
+  assert.equal(r.log.closed, 1);
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  assert.equal(r.log.opened, 1, 'nothing left to build');
+  await r.models.set([HELMET], 'm');
+  await sleep();
+  assert.equal(r.log.opened, 2);
+  await r.models.dispose();
+});
+
+test('files come from the folder of built models only', async () => {
+  const r = rig();
+  await fs.mkdir(r.dir, { recursive: true });
+  await fs.writeFile(path.join(r.dir, 'body_m.0123456789ab.bin'), 'x');
+  assert.equal((await r.models.file('body_m.0123456789ab.bin'))?.length, 1);
+  for (const bad of ['../body_m.0123456789ab.bin', 'manifest.json', 'gone.0123456789ab.bin', 5]) assert.equal(await r.models.file(bad), null);
+});
+
+test('a helper that keeps ending on its own is given up after three tries', async () => {
+  const r = rig();
+  for (let n = 0; n < 5; n++) {
+    await r.models.set([RIFLE], 'm');
+    await sleep();
+    while (r.waiting().length) await r.step('helper ended with 9');
+    r.models.gameChanged(false);
+    await sleep();
+  }
+  assert.equal(r.log.opened, 3);
+  await r.models.dispose();
+});

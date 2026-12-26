@@ -43,3 +43,28 @@ of the app shows the result with `VOIDLOG_GEAR_DIR=<workDir>/models`.
 
 With the base undersuit in the set, `bake/head.mjs` also makes the real head of that body (`heads` in the manifest).
 A set with both bodies (the undersuit once as `m` and once as `f`) gives both.
+
+### In the app (development only)
+
+`VOIDLOG_GEAR_BUILD=1` makes a development run of the app take its gear models from this builder instead of the server.
+It is off by default, and a packaged app ignores it (the builder is not packed either). `VOIDLOG_GEAR_WORK` sets
+where the models go (default: `gear-local` in the app's data folder). Names and pictures of items still come from the
+server.
+
+On foot, Org, Party and Body cams draw what is built and ask for the rest; the newest request is built first, and the
+page redraws when a piece arrives. The helper is closed after 30 s without work.
+
+**Nothing is built while the game runs.** Somebody met in gear that was never built shows, until the game is closed,
+what the app shows today for a missing model: the figure without that piece (a bare head for a missing helmet), a
+plain outline for a gun. With no body built yet there is no figure at all. Meeting unknown gear mid-game is the normal
+case, so this needs an answer before it can ship. The app takes a recently written game log for a running game, so
+building starts about two to three minutes after the game is closed.
+
+**Memory** while building: the helper peaks at 1.56 GB and the baker at 0.55 to 0.74 GB, about 2.3 GB together on top
+of the app; an idle helper holds about 0.9 GB. On a PC with 8 GB this happens only with the game closed, but other
+programs can leave less than that free. The helper has a limit of 2500 MB and stops rather than grows past it (the app
+tries three times); the baker has no limit. Not tried on an 8 GB PC, and nothing is tuned yet.
+
+`check/app-build-shot.mjs` runs the built app with the switch on against a made-up server and writes down every request.
+
+Built models are not thrown away when the game gets an update; that is still to do.

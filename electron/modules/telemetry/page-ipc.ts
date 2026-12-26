@@ -21,7 +21,7 @@ import { openWikiWindow, registerWikiWindowIpc } from '../wiki-window';
 import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
-import { isGameRunning, unwatchGame, watchGame } from '../game-state';
+import { isGameRunning, onGamePoll, unwatchGame, watchGame } from '../game-state';
 import { kitStore } from '../kit-live';
 import { answerShipService, getTelemetryService, getUserCfgStatus } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
@@ -34,6 +34,7 @@ import { LastWornStore } from '../last-worn';
 import { ONLY_PLAYER, wornFromBackups } from '../worn-backups';
 import { nameOfItem } from '../item-names';
 import { createGearModels, localGearModels, type GearModels } from '../gear-models';
+import { builtGearModels, gearBuildOn, type Builder } from '../gear-build';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { PageCrew } from './page-crew';
@@ -164,8 +165,28 @@ export function tellFigureColours(): void {
   for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:figure-colours-changed', colours);
 }
 
+/** Development only, behind VOIDLOG_GEAR_BUILD=1: models built here from the player's game files (gear-build.ts). */
+function builtGear(): GearModels {
+  const work = process.env.VOIDLOG_GEAR_WORK || path.join(app.getPath('userData'), 'gear-local');
+  // not bundled and not packaged: the builder is read from the source tree
+  const builder = pathToFileURL(path.join(app.getAppPath(), 'helper', 'local3d', 'bake', 'builder.mjs')).href;
+  const models = builtGearModels({
+    models: path.join(work, 'models'),
+    open: async () => ((await import(/* @vite-ignore */ builder)) as { openBuilder(work: string): Promise<Builder> }).openBuilder(work),
+    gameRunning: isGameRunning,
+    built: (classes) => {
+      for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-built', classes);
+    },
+    warn: (m) => logger.warn(MODULE_NAME, m),
+  });
+  watchGame('gear-build');
+  onGamePoll((running) => models.gameChanged(running));
+  return models;
+}
+
 /** A development build can draw from a folder of extracted models instead (VOIDLOG_GEAR_DIR). */
 function getGear(): GearModels {
+  if (!gear && gearBuildOn(app.isPackaged, process.env)) gear = builtGear();
   const local = !app.isPackaged && process.env.VOIDLOG_GEAR_DIR;
   return (gear ??= local
     ? localGearModels(local)
@@ -395,7 +416,7 @@ export function registerTelemetryPageIpc(): void {
 
   /** Models of the gear worn, for the figure: fetched by class, kept on this PC (gear-models.ts). */
   handle('telemetry-page:figure-colours', () => getTelemetrySettings().figureColours);
-  handle('telemetry-page:gear', (_e, classes: unknown) => getGear().set(Array.isArray(classes) ? classes.slice(0, 64) : []));
+  handle('telemetry-page:gear', (_e, classes: unknown, body: unknown) => getGear().set(Array.isArray(classes) ? classes.slice(0, 64) : [], body));
   handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => getGear().file(name, again));
   handle('telemetry-page:wiki-paths', (_e, classes: unknown) => getWiki().paths(Array.isArray(classes) ? classes : []));
   handle('telemetry-page:wiki-open', (_e, page: unknown) => isGearPage(page) && openFromTelemetry(page));
