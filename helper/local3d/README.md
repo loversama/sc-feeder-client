@@ -33,6 +33,7 @@ The job list has one job per line, fields separated by a tab:
 | `values` | item class, `worn`, `rigid` or `base`, body | nothing written; the job's `data` is what the piece takes from the game database |
 | `reads` | none | `data`: `[entry, sum]` of every entry read since the last `reads` |
 | `sums` | entry names | `data`: the sum of each now, `null` for one that is gone |
+| `memory` | none | `data`: what the helper holds in memory now, in MB |
 | `station` | file name of a container (`.socpak`) | `station/<name>.json`: `rows` of `[container, mesh, 3x4 matrix, class guid, mesh taken from the class]`, `failed` (containers below it that could not be read, left out), `no_geometry` (rows that have no mesh anywhere) |
 
 Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 error, 2 some jobs failed,

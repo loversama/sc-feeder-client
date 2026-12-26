@@ -322,6 +322,8 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
             "sums" => {
                 done.data = Some(job[1..].iter().map(|name| ctx.archive.entry(name).map(sum)).collect::<Vec<_>>().into());
             }
+            // what this process holds, so that whoever keeps it open knows when to begin it anew
+            "memory" => done.data = Some((crate::sys::memory_now() >> 20).into()),
             // what a piece takes from the game database
             "values" => {
                 let (class, how, body) = (plain(field(1)?)?, field(2)?, field(3)?);

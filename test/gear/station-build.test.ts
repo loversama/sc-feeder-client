@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
-import { residentMB, stepShare, unlike } from '../../electron/modules/station-run';
+import { helperMB, stepShare, unlike } from '../../electron/modules/station-run';
 import { exportStation, glbHeader, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
@@ -315,9 +315,12 @@ test('a batch\'s files go to the job that carries their name, and to every job w
   assert.deepEqual(b.map((r) => r[1]), [2, 3]);
 });
 
-test('memory held by a process is told where the system can, 0 otherwise', async () => {
-  assert.equal(await residentMB(undefined), 0);
-  if (process.platform === 'linux') assert.ok((await residentMB(process.pid)) > 10);
+test('the helper says what it holds itself; an answer without it counts as nothing', async () => {
+  const asked: string[][] = [];
+  const says = (ok: boolean, data?: unknown) => ({ send: async (lines: string[]) => (asked.push(lines), [{ ok, data }]) }) as Parameters<typeof helperMB>[0];
+  assert.equal(await helperMB(says(true, 512)), 512);
+  assert.equal(await helperMB(says(false)), 0);
+  assert.deepEqual(asked, [['memory'], ['memory']]);
 });
 
 test('the head of a mesh is read without its corners', async () => {

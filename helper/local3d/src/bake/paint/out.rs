@@ -778,6 +778,8 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         let sky = Sky { sun: by_day.sun, fill: by_day.fill, ..Sky::new(night, [0.0; 3], true) };
         resize(&painting.above(top_size * 2, &sky), top_size, top_size)
     });
+    // how much of the top picture there is something in: the app refuses a station that came out nearly empty
+    let covered = one.data.chunks_exact(4).filter(|p| p[3] > 127).count() as f64 / (one.data.len() / 4).max(1) as f64;
     let ((top, top_small), (atlas_png, dark)) = rayon::join(
         || rayon::join(|| encode_png(&one), || encode_png(&small)),
         || rayon::join(|| encode_png(&sheet), || dark.as_ref().map(encode_png).transpose()),
@@ -877,7 +879,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     std::fs::write(d.a.out.join("publish.json"), format!("{}\n", serde_json::to_string_pretty(&json!({ "version": 1, "bodies": { id: files } }))?))?;
     times.lap("write");
     let report = json!({
-        "id": id, "radius": r.round() as i64, "textures": d.surfaces.pictures.len(),
+        "id": id, "radius": r.round() as i64, "textures": d.surfaces.pictures.len(), "covered": (covered * 1e4).round() / 1e4,
         "triangles": { "near": d.soup.surf.len(), "mid": mid_tris, "far": far_tris }, "corners": near.len(),
     });
     Ok((sizes, report))
