@@ -377,7 +377,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
     fn rigid_glb(&mut self, class: &str, tag: Option<&str>) -> R<Vec<u8>> {
         let db = self.ctx.db.ok_or("no database")?;
         let records = self.records.get_or_insert_with(|| EntityIndex::new(db));
-        let record = records.find_record(class).ok_or("no entity record")?;
+        let record = records.find_record(class).ok_or(NO_RECORD)?;
         let tree = resolve_loadout_indexed(records, record);
         let options = starbreaker_3d::ExportOptions {
             material_mode: starbreaker_3d::MaterialMode::Colors,
@@ -421,6 +421,14 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 wanted.push(path);
             }
         }
+        // a recolour of a shape that is built already takes its colours from the materials: no picture is looked at
+        if class != BASE {
+            let _turn = ctx.baking.lock().unwrap_or_else(|e| e.into_inner());
+            let write = |parts: &[&str], data: &[u8]| ctx.out.write(parts, data);
+            if Baker::open(ctx.out.root(), &write)?.shape_known(&Piece { class, how, body }, &glb)? {
+                wanted.clear();
+            }
+        }
         let made: Vec<_> = wanted.into_par_iter().map(|path| {
             let picture = ctx.picture(&path, 1024, &mut Done::default()).map_err(|e| e.to_string());
             (path, picture)
@@ -459,6 +467,40 @@ fn baking_textures(glb: &[u8]) -> R<Vec<String>> {
         }
     }
     Ok(paths)
+}
+
+/// The two failures of a gear job that are about the piece itself, in the words the app has always known.
+pub const NO_RECORD: &str = "no entity record";
+pub const NOTHING_TO_DRAW: &str = "nothing to draw";
+
+/// Why a piece can never be built, as a word the app can rely on: `no-record`, `empty` or `not-worn`. Nothing for a
+/// failure that may pass, so that the piece is tried again.
+pub fn never_code(error: &str, class: &str) -> Option<&'static str> {
+    if error == NO_RECORD {
+        return Some("no-record");
+    }
+    if error == NOTHING_TO_DRAW {
+        return Some("empty");
+    }
+    // only when it is this piece that cannot be worn, not the undersuit it is put on over
+    let said = error.strip_prefix("not worn: ")?.to_lowercase();
+    let class = class.to_lowercase();
+    ["no such wearable item", "no male mesh", "no female mesh"].iter().any(|why| said.contains(&format!("\"{class}: {why}\""))).then_some("not-worn")
+}
+
+#[cfg(test)]
+mod code_tests {
+    use super::*;
+
+    #[test]
+    fn only_a_piece_that_can_never_be_built_gets_a_code() {
+        assert_eq!(never_code(NO_RECORD, "a_helmet"), Some("no-record"));
+        assert_eq!(never_code(NOTHING_TO_DRAW, "a_gun"), Some("empty"));
+        assert_eq!(never_code("not worn: [\"A_Helmet: no female mesh\"]", "a_helmet"), Some("not-worn"));
+        assert_eq!(never_code("not worn: [\"the_undersuit: no such wearable item\"]", "a_helmet"), None);
+        assert_eq!(never_code("not worn: [\"a_helmet: no free port accepts it\"]", "a_helmet"), None);
+        assert_eq!(never_code("the disk is full", "a_helmet"), None);
+    }
 }
 
 /// The larger levels of a texture are separate entries beside it.

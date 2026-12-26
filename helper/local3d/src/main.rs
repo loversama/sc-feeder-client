@@ -212,8 +212,15 @@ fn run() -> R<usize> {
                             "packed": d.packed, "raw": d.raw, "written": d.written, "data": d.data, "textures": one_by_one.then_some(textures) })),
                         Err(e) => {
                             failed.fetch_add(1, Ordering::SeqCst);
-                            say(json!({ "event": "job", "i": i, "kind": job[0], "name": job.get(1), "ok": false, "ms": ms,
-                                "error": e.to_string(), "textures": one_by_one.then_some(textures) }));
+                            let error = e.to_string();
+                            let mut line = json!({ "event": "job", "i": i, "kind": job[0], "name": job.get(1), "ok": false, "ms": ms,
+                                "error": error, "textures": one_by_one.then_some(textures) });
+                            if job[0] == "gear" || job[0] == "values" {
+                                if let Some(code) = jobs::never_code(&error, job.get(1).copied().unwrap_or("")) {
+                                    line["code"] = code.into();
+                                }
+                            }
+                            say(line);
                         }
                     }
                 }

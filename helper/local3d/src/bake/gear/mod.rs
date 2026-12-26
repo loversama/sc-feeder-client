@@ -76,6 +76,25 @@ pub fn head_textures(body: &str) -> [&'static str; 4] {
 pub type Write<'w> = dyn Fn(&[&str], &[u8]) -> R<()> + 'w;
 
 /// What earlier pieces left in the folder, carried from piece to piece.
+struct Looked {
+    shared: Shared,
+    key: String,
+    hit: Option<Value>,
+}
+
+/// The meshes that belong to the piece itself: what is worn comes exported on a body, with a head and hair.
+fn shown_nodes(d: &Doc, piece: &Piece, slot: &str) -> Vec<usize> {
+    let mut nodes: Vec<usize> = (0..d.nodes.len()).filter(|&i| d.nodes[i].mesh.is_some()).collect();
+    if piece.how == "worn" {
+        let base = format!("{}_cds_undersuit_armor_01", piece.body);
+        nodes.retain(|&i| !regex!("^[mf]_body$|_head$|_eyes$|_teeth$|eyedetails$|brows|lashes|facial_hair|scalp|snoopy|_hair").is_match(&d.nodes[i].name));
+        if slot != "undersuit" {
+            nodes.retain(|&i| d.nodes[i].name != base);
+        }
+    }
+    nodes
+}
+
 pub struct Baker<'w> {
     write: &'w Write<'w>,
     work: PathBuf,
@@ -286,6 +305,28 @@ impl<'w> Baker<'w> {
         Ok(())
     }
 
+    /// What is already known of a piece: the colour places of its class, the name of its shape, and the model if
+    /// that shape is built.
+    fn look_up(&self, piece: &Piece, d: &Doc, world: &[Mat], nodes: &[usize], slot: &str) -> Looked {
+        let keys_name = format!("#keys {}", piece.class);
+        let had = self.manifest["items"][piece.class]["paint"].clone();
+        let known = &self.state[keys_name.as_str()];
+        let shared = if known.is_array() && had.is_array() { Shared { keys: strings(known), paint: strings(&had) } } else { Shared::default() };
+        let prefix = if piece.how == "worn" { "#geo " } else { "#geo2 " };
+        let key = format!("{prefix}{}", shape::geometry_key(d, world, nodes, slot, piece.body, piece.how, &shared.keys));
+        let hit = self.state.get(&key).cloned().filter(|h| h["rec"]["file"].as_str().is_some_and(|f| self.work.join("models").join(f).exists()));
+        Looked { shared, key, hit }
+    }
+
+    /// Whether `bake` will find this piece's shape built already, and so need none of its pictures.
+    pub fn shape_known(&self, piece: &Piece, data: &[u8]) -> R<bool> {
+        let d = Doc::read(data)?;
+        let slot = slot_of(piece.class);
+        let world = worlds(&d, None, None);
+        let nodes = shown_nodes(&d, piece, slot);
+        Ok(!nodes.is_empty() && self.look_up(piece, &d, &world, &nodes, slot).hit.is_some())
+    }
+
     /// One piece from its GLB. `textures`: its pictures by the game's path; `poses`: the GLBs of the poses, for the
     /// undersuit. Says what it made.
     pub fn bake(&mut self, piece: &Piece, data: &[u8], textures: Vec<(String, shape::Source)>, poses: &[(String, Vec<u8>)]) -> R<String> {
@@ -295,19 +336,12 @@ impl<'w> Baker<'w> {
         let slot = slot_of(piece.class);
         let worn = piece.how == "worn";
         let world = worlds(&d, None, None);
-        let mut nodes: Vec<usize> = (0..d.nodes.len()).filter(|&i| d.nodes[i].mesh.is_some()).collect();
-        if worn {
-            let base = format!("{}_cds_undersuit_armor_01", piece.body);
-            nodes.retain(|&i| !regex!("^[mf]_body$|_head$|_eyes$|_teeth$|eyedetails$|brows|lashes|facial_hair|scalp|snoopy|_hair").is_match(&d.nodes[i].name));
-            if slot != "undersuit" {
-                nodes.retain(|&i| d.nodes[i].name != base);
-            }
-        }
+        let nodes = shown_nodes(&d, piece, slot);
         if piece.class == BASE {
             self.body(&d, &world, piece.body, &mut pictures, poses)?;
         }
         if nodes.is_empty() {
-            return Err("nothing to draw".into());
+            return Err(crate::jobs::NOTHING_TO_DRAW.into());
         }
         let mut head = String::new();
         if !worn {
@@ -321,12 +355,7 @@ impl<'w> Baker<'w> {
         }
 
         // recolours of one mesh: same shape in, same file out. Only the colours are worked out again
-        let keys_name = format!("#keys {}", piece.class);
-        let had = self.manifest["items"][piece.class]["paint"].clone();
-        let known = &self.state[keys_name.as_str()];
-        let mut shared = if known.is_array() && had.is_array() { Shared { keys: strings(known), paint: strings(&had) } } else { Shared::default() };
-        let key = format!("{}{}", if worn { "#geo " } else { "#geo2 " }, shape::geometry_key(&d, &world, &nodes, slot, piece.body, piece.how, &shared.keys));
-        let hit = self.state.get(&key).cloned().filter(|h| h["rec"]["file"].as_str().is_some_and(|f| self.work.join("models").join(f).exists()));
+        let Looked { mut shared, key, hit } = self.look_up(piece, &d, &world, &nodes, slot);
         let (record, paint, made) = if let Some(hit) = hit {
             let now = shape::colours_by_key(&d);
             for (i, k) in strings(&hit["keys"]).into_iter().enumerate() {
@@ -345,6 +374,10 @@ impl<'w> Baker<'w> {
             let mut c = shape::collect(&d, &world, &nodes, slot, &Skeleton { names: skeletons.as_deref() }, &mut pictures)?;
             let loose = if worn { 0 } else { shape::drop_loose(&mut c.groups) };
             let p = pack(&c, Thin::Within(detail() / 1000.0), &head, &mut shared);
+            // a model without a single triangle is none
+            if p.triangles == 0 {
+                return Err(crate::jobs::NOTHING_TO_DRAW.into());
+            }
             let low = d.nodes[nodes[0]].name.to_lowercase();
             let mut name = regex!("[^a-z0-9_-]").replace_all(&low, "_").into_owned();
             if name == "root" {

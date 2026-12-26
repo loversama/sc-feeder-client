@@ -48,7 +48,7 @@ pub fn of(archive: &MappedP4k, db: &Database, class: &str, how: &str, body: &str
     // a worn piece is put on over the undersuit
     let classes: &[&str] = if how == "worn" { &[BASE, class] } else { &[class] };
     for name in classes {
-        let record = index.find_record(name).ok_or("no entity record")?;
+        let record = index.find_record(name).ok_or(crate::jobs::NO_RECORD)?;
         node_values(db, &resolve_loadout_indexed(&index, record).root, &mut out);
     }
     if how == "base" {
