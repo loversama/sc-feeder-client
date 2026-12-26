@@ -69,7 +69,7 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
     now: () => clock.at,
     stopped: () => void clock.stopped++,
   });
-  return { root, stations, log, world, clock, die: async (why: string) => (die?.(why), sleep()), step: async () => (finish?.(), sleep()), building: () => !!finish };
+  return { root, stations, log, world, clock, die: async (why: string) => (die?.(why), sleep()), step: async () => (await until(() => !!finish), finish!(), sleep()), building: () => !!finish };
 }
 
 test('a station looked at is built once, told and served; own gear comes before it', async () => {
@@ -79,9 +79,10 @@ test('a station looked at is built once, told and served; own gear comes before 
   assert.equal(r.building(), false);
   r.world.gear = false;
   r.stations.tick();
-  await sleep();
+  await until(() => r.building());
   assert.deepEqual(r.log.held, [true]);
   await r.step();
+  await until(() => r.log.held.length === 2);
   const ready = await r.stations.station('alpha');
   assert.equal(ready.state, 'ready');
   assert.equal(String(await r.stations.file(ready.files!.far.file)), 'alpha');
@@ -94,9 +95,10 @@ test('a station looked at is built once, told and served; own gear comes before 
 test('the one looked at goes first, then the rest; the game stops it and it goes on afterwards', async () => {
   const r = rig({ everything: true, sums: { alpha: 'p1', beta: 'p1', gamma: 'p1' } });
   await r.stations.station('gamma');
-  await sleep();
+  await until(() => r.building());
   r.world.waits = 'game';
-  await sleep(60);
+  // given up only when its hold on the gear list ends
+  await until(() => r.log.held.at(-1) === false);
   assert.deepEqual(r.log.built, []);
   r.world.waits = null;
   r.stations.tick();
@@ -104,6 +106,8 @@ test('the one looked at goes first, then the rest; the game stops it and it goes
   await r.step();
   await r.step();
   await r.step();
+  await until(() => r.log.built.length === 3);
+  await sleep();
   assert.deepEqual(r.log.built, ['gamma', 'alpha', 'beta']);
   assert.deepEqual(await r.stations.progress(), { done: 3, total: 3, current: '' });
 });
@@ -193,8 +197,9 @@ test('one that cannot be built is not tried again until something changes', asyn
   const r = rig();
   r.world.fail = 'alpha';
   await r.stations.station('alpha');
-  await sleep();
   await r.step();
+  await until(() => r.log.warned.length === 1);
+  await sleep();
   assert.equal((await r.stations.station('alpha')).state, 'unavailable');
   assert.equal(r.building(), false);
   assert.equal(r.log.warned.length, 1);
