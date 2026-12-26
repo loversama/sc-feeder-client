@@ -26,6 +26,8 @@ pub struct Piece<'a> {
     pub how: &'a str,
     /// `m`, `f` or `s` (carried).
     pub body: &'a str,
+    /// What the pictures that decide the shape hold, as far as the caller knows it.
+    pub masks: &'a str,
 }
 
 /// The slot of a class name, from the words the game itself uses in it (`bake/kinds.mjs`).
@@ -313,7 +315,8 @@ impl<'w> Baker<'w> {
         let known = &self.state[keys_name.as_str()];
         let shared = if known.is_array() && had.is_array() { Shared { keys: strings(known), paint: strings(&had) } } else { Shared::default() };
         let prefix = if piece.how == "worn" { "#geo " } else { "#geo2 " };
-        let key = format!("{prefix}{}", shape::geometry_key(d, world, nodes, slot, piece.body, piece.how, &shared.keys));
+        let shape = shape::geometry_key(d, world, nodes, slot, piece.body, piece.how, &shared.keys);
+        let key = format!("{prefix}{shape}{}", piece.masks);
         let hit = self.state.get(&key).cloned().filter(|h| h["rec"]["file"].as_str().is_some_and(|f| self.work.join("models").join(f).exists()));
         Looked { shared, key, hit }
     }

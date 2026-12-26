@@ -122,7 +122,7 @@ fn gear(rest: &[String]) -> R<usize> {
     let mut failed = 0;
     for p in &pieces {
         let word = |k: &str| p[k].as_str().unwrap_or("");
-        let piece = bake::gear::Piece { class: word("cls"), how: word("how"), body: word("body") };
+        let piece = bake::gear::Piece { class: word("cls"), how: word("how"), body: word("body"), masks: "" };
         let textures = p["textures"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), bake::gear::Picture::File(work.join("tex").join(v.as_str().unwrap_or(""))))).collect();
         let mut poses = Vec::new();
         for name in ["stockedneutral", "pistolneutral"] {

@@ -10,6 +10,7 @@ use serde_json::json;
 use std::time::Instant;
 use rayon::prelude::*;
 
+use sha2::{Digest, Sha256};
 use crate::{R, say};
 use crate::bake::gear::{Baker, Picture, Piece};
 use crate::guard::Out;
@@ -390,6 +391,21 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
         Ok(result.bundled_bytes().ok_or("no bytes")?.to_vec())
     }
 
+    /// The entries behind some textures: each one and the files beside it that hold its larger levels.
+    fn picture_entries(&self, paths: &[String]) -> Vec<&'a P4kEntry> {
+        let mut entries = Vec::new();
+        for path in paths {
+            let mut base = data_path(path);
+            if let Some(i) = base.rfind('.') {
+                base.truncate(i);
+            }
+            base.push_str(".dds");
+            let beside = (1..16).map(|level| format!("{base}.{level}"));
+            entries.extend(std::iter::once(base.clone()).chain(beside).filter_map(|name| self.ctx.entry(&name).ok()));
+        }
+        entries
+    }
+
     /// Exports and bakes one piece (`how`: worn or rigid; `body`: m, f or s), the undersuit with its poses, heads
     /// and skeleton. Answers with what was made and the list of models as it now stands.
     fn gear(&mut self, class: &str, how: &str, body: &str, done: &mut Done) -> R<()> {
@@ -421,12 +437,19 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 wanted.push(path);
             }
         }
+        // The pictures that decide the shape go into its name by content, not only by path: after a game patch a
+        // picture changed under its old name must not find the old shape.
+        let shaping = self.picture_entries(&baking_textures(&glb)?);
+        let masks = digest(shaping.iter().map(|e| (e.name.as_str(), sum(e))));
+        let piece = Piece { class, how, body, masks: &masks };
         // a recolour of a shape that is built already takes its colours from the materials: no picture is looked at
         if class != BASE {
             let _turn = ctx.baking.lock().unwrap_or_else(|e| e.into_inner());
             let write = |parts: &[&str], data: &[u8]| ctx.out.write(parts, data);
-            if Baker::open(ctx.out.root(), &write)?.shape_known(&Piece { class, how, body }, &glb)? {
+            if Baker::open(ctx.out.root(), &write)?.shape_known(&piece, &glb)? {
                 wanted.clear();
+                // still part of what this piece is made from: a patch that changes one of them builds it again
+                ctx.wearers.lock().unwrap().reads.extend(shaping.iter().map(|e| e.name.clone()));
             }
         }
         let made: Vec<_> = wanted.into_par_iter().map(|path| {
@@ -444,7 +467,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
         let _turn = ctx.baking.lock().unwrap_or_else(|e| e.into_inner());
         let write = |parts: &[&str], data: &[u8]| ctx.out.write(parts, data);
         let mut baker = Baker::open(ctx.out.root(), &write)?;
-        let made = baker.bake(&Piece { class, how, body }, &glb, textures, &poses)?;
+        let made = baker.bake(&piece, &glb, textures, &poses)?;
         done.data = Some(json!({ "made": made, "manifest": baker.manifest }));
         Ok(())
     }
@@ -501,6 +524,16 @@ mod code_tests {
         assert_eq!(never_code("not worn: [\"a_helmet: no free port accepts it\"]", "a_helmet"), None);
         assert_eq!(never_code("the disk is full", "a_helmet"), None);
     }
+}
+
+/// One short name for a list of entries and their checksums.
+fn digest<'n>(entries: impl Iterator<Item = (&'n str, String)>) -> String {
+    let mut hash = Sha256::new();
+    for (name, sum) in entries {
+        hash.update(name.as_bytes());
+        hash.update(sum.as_bytes());
+    }
+    hash.finalize().iter().take(8).map(|b| format!("{b:02x}")).collect()
 }
 
 /// The larger levels of a texture are separate entries beside it.
