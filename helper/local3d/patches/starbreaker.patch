@@ -38,10 +38,10 @@ index c7e4c92..67a7be6 100644
          .iter()
          .flat_map(|ports| match ports {
 diff --git a/crates/starbreaker-3d/src/lib.rs b/crates/starbreaker-3d/src/lib.rs
-index 1658157..e66422d 100644
+index 1658157..f652c4c 100644
 --- a/crates/starbreaker-3d/src/lib.rs
 +++ b/crates/starbreaker-3d/src/lib.rs
-@@ -48,7 +48,7 @@ pub use pipeline::{
+@@ -48,11 +48,12 @@ pub use pipeline::{
      DecomposedExport, ExportFormat, ExportKind, ExportOptions, TextureContainer, ExportResult, ExportedFile,
      ExportedFileKind, MaterialMode,
      assemble_glb_with_loadout, assemble_glb_with_loadout_with_progress,
@@ -50,6 +50,11 @@ index 1658157..e66422d 100644
      resolve_loadout_meshes, resolve_material, socpaks_to_decomposed_blend,
      socpaks_to_decomposed_blend_with_progress, socpaks_to_glb, SocpakExportProgress,
      SocpakHierarchyNode,
+     EntityLight, LightCatalogue, VehicleLightPort, entity_light_catalogue, texture_p4k_path,
++    query_geometry_variant_palette, query_tint_palette,
+ };
+ pub use types::Mesh;
+ pub use validation::{ValidationReport, validate_decomposed_export};
 diff --git a/crates/starbreaker-3d/src/pipeline/entity_export.rs b/crates/starbreaker-3d/src/pipeline/entity_export.rs
 index b18a472..54f86a9 100644
 --- a/crates/starbreaker-3d/src/pipeline/entity_export.rs
@@ -177,9 +182,27 @@ index 6a9a11d..899c4de 100644
      p4k: &MappedP4k,
      socpak_path: &str,
 diff --git a/crates/starbreaker-3d/src/pipeline/palette.rs b/crates/starbreaker-3d/src/pipeline/palette.rs
-index 7853f5c..a80dffe 100644
+index 7853f5c..2ca3504 100644
 --- a/crates/starbreaker-3d/src/pipeline/palette.rs
 +++ b/crates/starbreaker-3d/src/pipeline/palette.rs
+@@ -652,7 +652,7 @@ fn read_rgb_value_field(
+ 
+ /// Query the default tint palette colors from a DataCore entity.
+ ///
+-pub(crate) fn query_geometry_variant_palette(
++pub fn query_geometry_variant_palette(
+     db: &Database,
+     record: &Record,
+     tag: &str,
+@@ -677,7 +677,7 @@ pub(crate) fn query_geometry_variant_palette(
+ /// 1. The entity's `TintPaletteRef` (`tint_palette_from_ref`: RootRecord tree,
+ ///    ChildPath node, SwizzleOverride), when RootRecord is populated.
+ /// 2. Fallback: search for a TintPaletteTree record matching the entity name.
+-pub(crate) fn query_tint_palette(db: &Database, record: &Record) -> Option<mtl::TintPalette> {
++pub fn query_tint_palette(db: &Database, record: &Record) -> Option<mtl::TintPalette> {
+     let entity_name = db.resolve_string2(record.name_offset);
+     let short_name = entity_name
+         .rsplit('.')
 @@ -688,6 +688,14 @@ pub(crate) fn query_tint_palette(db: &Database, record: &Record) -> Option<mtl::
      // Strategy 1: the entity's own `TintPaletteRef`
      // (Components[SGeometryResourceParams].Geometry.Geometry.Palette), with its
@@ -388,3 +411,45 @@ index 5b322ca..d52ccd4 100644
 +    let lost: Vec<&str> = failed.iter().map(|(path, _)| path.as_str()).collect();
 +    assert_eq!(lost, ["Data/Sys/mesh_only.socpak", "Data/Sys/gone.socpak"]);
 +}
+diff --git a/crates/starbreaker-p4k/src/owned.rs b/crates/starbreaker-p4k/src/owned.rs
+index 98aec17..51ed528 100644
+--- a/crates/starbreaker-p4k/src/owned.rs
++++ b/crates/starbreaker-p4k/src/owned.rs
+@@ -24,6 +24,8 @@ pub struct MappedP4k {
+     sorted_index: Vec<u32>,
+     lowercase_names: Vec<String>,
+     sorted_lower_index: Vec<u32>,
++    /// VoidLog: the names of the entries read since [`MappedP4k::take_reads`] was last asked.
++    reads: Mutex<std::collections::BTreeSet<String>>,
+ }
+ 
+ impl MappedP4k {
+@@ -51,6 +53,7 @@ impl MappedP4k {
+             sorted_index,
+             lowercase_names,
+             sorted_lower_index,
++            reads: Mutex::default(),
+         })
+     }
+ 
+@@ -66,6 +69,8 @@ impl MappedP4k {
+     /// only contended path; the read itself runs unlocked. Each concurrent
+     /// caller ends up with its own handle once the pool stabilises.
+     pub fn read(&self, entry: &P4kEntry) -> Result<Vec<u8>, P4kError> {
++        self.reads.lock().insert(entry.name.clone());
++
+         let file = self
+             .file_pool
+             .lock()
+@@ -80,6 +85,11 @@ impl MappedP4k {
+         result
+     }
+ 
++    /// VoidLog: what was read since this was last asked, by entry name.
++    pub fn take_reads(&self) -> std::collections::BTreeSet<String> {
++        std::mem::take(&mut self.reads.lock())
++    }
++
+     /// Get all entries.
+     pub fn entries(&self) -> &[P4kEntry] {
+         &self.entries

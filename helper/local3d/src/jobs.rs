@@ -13,7 +13,7 @@ use crate::{R, say};
 use crate::guard::Out;
 
 /// What a worn piece is put on over.
-const BASE: &str = "cds_undersuit_01_02_02";
+pub(crate) const BASE: &str = "cds_undersuit_01_02_02";
 
 pub struct Ctx<'a> {
     archive: &'a MappedP4k,
@@ -46,6 +46,14 @@ pub struct Done {
     pub packed: u64,
     pub raw: u64,
     pub written: u64,
+    /// What a job answers with, beside what it writes.
+    pub data: Option<serde_json::Value>,
+}
+
+/// What the archive's index says about an entry's content. An entry without a checksum is told apart by its date too.
+fn sum(e: &P4kEntry) -> String {
+    let date = if e.crc32 == 0 { e.last_modified } else { 0 };
+    format!("{:08x}:{}:{}:{date}", e.crc32, e.uncompressed_size, e.compressed_size)
 }
 
 impl<'a> Ctx<'a> {
@@ -96,7 +104,7 @@ fn data_path(path: &str) -> String {
     if p.to_ascii_lowercase().starts_with("data\\") { p } else { format!("Data\\{p}") }
 }
 
-fn gender(body: &str) -> R<Gender> {
+pub(crate) fn gender(body: &str) -> R<Gender> {
     match body {
         "m" => Ok(Gender::Male),
         "f" => Ok(Gender::Female),
@@ -234,6 +242,23 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 ctx.out.write(&["pose", &format!("{name}.{body}.glb")], &glb)?;
                 done.written = glb.len() as u64;
             }
+            // what was read from the archive since the last time, with each entry's sum
+            "reads" => {
+                let read: Vec<_> = ctx.archive.take_reads().into_iter()
+                    .filter_map(|name| ctx.archive.entry(&name).map(|e| json!([name, sum(e)])))
+                    .collect();
+                done.data = Some(read.into());
+            }
+            // the sums of these entries now, null for one that is gone
+            "sums" => {
+                done.data = Some(job[1..].iter().map(|name| ctx.archive.entry(name).map(sum)).collect::<Vec<_>>().into());
+            }
+            // what a piece takes from the game database
+            "values" => {
+                let (class, how, body) = (plain(field(1)?)?, field(2)?, field(3)?);
+                let db = ctx.db.ok_or("no database")?;
+                done.data = Some(crate::values::of(ctx.archive, db, class, how, body)?.into());
+            }
             other => return Err(format!("unknown job {other}").into()),
         }
         Ok(done)
@@ -308,5 +333,74 @@ impl starbreaker_dds::ReadSibling for Siblings<'_, '_> {
     fn read_sibling(&self, suffix: &str) -> Option<Vec<u8>> {
         let e = self.ctx.archive.entry_case_insensitive(&format!("{}{suffix}", self.base))?;
         self.ctx.archive.read(e).ok()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A made-up archive: a plain zip with stored entries, name, content and checksum as given.
+    fn archive(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
+        let (mut file, mut directory) = (Vec::new(), Vec::new());
+        for (name, data, crc) in entries {
+            let offset = file.len() as u32;
+            // version, flags, method, time and date, then crc, both sizes, name and extra length
+            let mut common = vec![20, 0, 0, 0, 0, 0, 0, 0, 0x21, 0x5a];
+            common.extend(crc.to_le_bytes());
+            common.extend((data.len() as u32).to_le_bytes());
+            common.extend((data.len() as u32).to_le_bytes());
+            common.extend((name.len() as u16).to_le_bytes());
+            common.extend(0u16.to_le_bytes());
+            file.extend(0x04034b50u32.to_le_bytes());
+            file.extend(&common);
+            file.extend(name.as_bytes());
+            file.extend(*data);
+            directory.extend(0x02014b50u32.to_le_bytes());
+            directory.extend(20u16.to_le_bytes());
+            directory.extend(&common);
+            directory.extend([0; 10]); // comment, disk, attributes
+            directory.extend(offset.to_le_bytes());
+            directory.extend(name.as_bytes());
+        }
+        let (at, size, count) = (file.len() as u32, directory.len() as u32, entries.len() as u16);
+        file.extend(directory);
+        file.extend(0x06054b50u32.to_le_bytes());
+        file.extend([0; 4]);
+        file.extend(count.to_le_bytes());
+        file.extend(count.to_le_bytes());
+        file.extend(size.to_le_bytes());
+        file.extend(at.to_le_bytes());
+        file.extend(0u16.to_le_bytes());
+        file
+    }
+
+    #[test]
+    fn says_what_it_read_and_whether_that_changed() {
+        let base = std::env::temp_dir().join(format!("local3d-reads-{}", std::process::id()));
+        std::fs::create_dir_all(base.join("game")).unwrap();
+        let path = base.join("game").join("Data.p4k");
+        let ask = |content: &[(&str, &[u8], u32)], jobs: &[&[&str]]| {
+            std::fs::write(&path, archive(content)).unwrap();
+            let p4k = MappedP4k::open(&path).unwrap();
+            let out = Out::create(&base.join("out"), &path).unwrap();
+            let ctx = Ctx::new(&p4k, None, &out, true);
+            let mut worker = ctx.worker();
+            jobs.iter().map(|job| worker.run(job).unwrap().data).collect::<Vec<_>>()
+        };
+        let (a, b) = ("Data\\Objects\\a.bin", "Data\\Objects\\b.bin");
+        let got = ask(&[(a, b"one", 1), (b, b"two", 2)], &[&["entry", "objects/a.bin"], &["reads"], &["reads"], &["sums", a, b, "Data\\gone"]]);
+        let read = got[1].clone().unwrap();
+        assert_eq!(read.as_array().unwrap().len(), 1, "only what was read: {read}");
+        assert_eq!(read[0][0], a);
+        assert_eq!(got[2], Some(json!([])), "told once");
+        let before = got[3].clone().unwrap();
+        assert_eq!(before[0], read[0][1]);
+        assert_eq!(before[2], json!(null));
+        // after an update: the same size with other content is told apart, the untouched one is not
+        let after = ask(&[(a, b"new", 7), (b, b"two", 2)], &[&["sums", a, b]])[0].clone().unwrap();
+        assert_ne!(after[0], before[0]);
+        assert_eq!(after[1], before[1]);
+        std::fs::remove_dir_all(&base).unwrap();
     }
 }

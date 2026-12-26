@@ -3,6 +3,7 @@
 mod guard;
 mod jobs;
 mod sys;
+mod values;
 
 use serde_json::{Value, json};
 use std::io::{BufRead, Write};
@@ -86,7 +87,7 @@ fn run() -> R<usize> {
     say(json!({ "event": "open", "ms": t.elapsed().as_millis() as u64, "entries": archive.len(), "peak_mb": sys::peak_memory().0 >> 20 }));
 
     let t = Instant::now();
-    let needed = list.as_deref().is_none_or(|l| lines(l).any(|j| matches!(j.split('\t').next(), Some("worn" | "rigid" | "pose" | "station"))));
+    let needed = list.as_deref().is_none_or(|l| lines(l).any(|j| matches!(j.split('\t').next(), Some("worn" | "rigid" | "pose" | "station" | "values"))));
     let data = if needed {
         Some(archive.read_file("Data\\Game2.dcb")?)
     } else {
@@ -97,6 +98,8 @@ fn run() -> R<usize> {
         say(json!({ "event": "database", "ms": t.elapsed().as_millis() as u64, "peak_mb": sys::peak_memory().0 >> 20 }));
     }
 
+    // the database is read for every run: it is not one of a piece's files
+    archive.take_reads();
     let ctx = jobs::Ctx::new(&archive, db.as_ref(), &out, one_by_one);
     let (send, receive) = std::sync::mpsc::channel::<String>();
     let receive = Mutex::new(receive);
@@ -123,7 +126,7 @@ fn run() -> R<usize> {
                     let textures = worker.take_textures();
                     match done {
                         Ok(d) => say(json!({ "event": "job", "i": i, "kind": job[0], "ok": true, "ms": ms, "read_ms": d.read_ms,
-                            "packed": d.packed, "raw": d.raw, "written": d.written, "textures": one_by_one.then_some(textures) })),
+                            "packed": d.packed, "raw": d.raw, "written": d.written, "data": d.data, "textures": one_by_one.then_some(textures) })),
                         Err(e) => {
                             failed.fetch_add(1, Ordering::SeqCst);
                             say(json!({ "event": "job", "i": i, "kind": job[0], "name": job.get(1), "ok": false, "ms": ms,
