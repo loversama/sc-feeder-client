@@ -1,11 +1,11 @@
 <script setup lang="ts">
 /** A person in 2D: our own drawn figure, never somebody else's armour. */
 import PersonShape from '../figure/PersonShape.vue';
-import { useTelemetry } from '../useTelemetry';
+import type { GearBody } from '../../../shared/telemetry/gear-set';
 import type { Injuries } from '../../../shared/telemetry/injuries';
 
-defineProps<{ injuries?: Injuries; /** Something of their gear is known: the list beside it says it. */ known?: boolean }>();
-const { body } = useTelemetry();
+/** `body`: that person's, never the viewer's. */
+defineProps<{ body: GearBody; injuries?: Injuries; /** Something of their gear is known: the list beside it says it. */ known?: boolean }>();
 </script>
 
 <template>

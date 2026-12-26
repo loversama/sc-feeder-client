@@ -37,6 +37,7 @@ import { readGamePassphrase } from './passphrase';
 import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY, cfgFlag, enableCfgFlag, readCfgForEdit } from './user-cfg';
 import { kitStore } from '../kit-live';
 import { liveGear } from '../../../shared/telemetry/live-gear';
+import { figureBody } from '../body-choice-app';
 
 const MODULE_NAME = 'Telemetry';
 
@@ -131,7 +132,7 @@ export function initTelemetry(): void {
     ...(!app.isPackaged && process.env.VOIDLOG_TELEMETRY_ADDRESS ? { address: process.env.VOIDLOG_TELEMETRY_ADDRESS } : {}),
     isSharingEnabled: () => getTelemetrySettings().telemetryShare,
     includeBalance: () => getTelemetrySettings().telemetryShareBalance,
-    gear: () => liveGear(kitStore.kit),
+    gear: () => liveGear(kitStore.kit, figureBody().chosen()),
     upload: (payload) => sendTelemetry(payload, channelNow(), payload.kind === 'map' ? () => service?.pauseMap() : undefined),
     // Position and quantum trips go to the star map only for players who chose orgs or a party for live telemetry.
     shareMap: () => sharesLocationTelemetry(knownSharing()),

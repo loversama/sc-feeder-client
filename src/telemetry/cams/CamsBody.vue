@@ -9,14 +9,16 @@ import InjuryFigure from '../figure/InjuryFigure.vue';
 import OverviewGuns from '../overview/OverviewGuns.vue';
 import { gunsOf } from '../overview/rules';
 import CamsShape from './CamsShape.vue';
+import { useBodyOf } from './self-body';
 import LastShipMini from '../parts/LastShipMini.vue';
 import { useTelemetry } from '../useTelemetry';
 import { gearRows, injuryRows, kitKnown, PICTURED } from '../widgets/gear-format';
 import { itemName, type ItemNames } from '../../../shared/item-names';
 import { kitFromGear } from '../../../shared/telemetry/live-gear';
 
-const props = defineProps<{ gear?: unknown; /** The ship they got out of, and whether somebody is still in it. */ left?: unknown; live?: boolean; now?: number }>();
-const { body, realColours } = useTelemetry();
+const props = defineProps<{ gear?: unknown; /** Who this is. */ who?: string; /** It is you. */ self?: boolean; /** The ship they got out of, and whether somebody is still in it. */ left?: unknown; live?: boolean; now?: number }>();
+const { realColours } = useTelemetry();
+const body = useBodyOf(() => ({ id: props.who, gear: props.gear, self: props.self }));
 
 /** The game's names, loaded when the first person is opened. */
 const names = shallowRef<ItemNames | null>(null);
@@ -35,7 +37,7 @@ const hurt = computed(() => (local3d.value.on ? [] : injuryRows(kit.value?.injur
     <div class="in" :class="{ known: kit }">
       <div class="fig">
         <InjuryFigure v-if="kit" :kit="kit" :body="body" :real="realColours" :now="0" />
-        <CamsShape v-else :known="kitKnown(kit)" />
+        <CamsShape v-else :body="body" :known="kitKnown(kit)" />
       </div>
       <div class="side">
         <p v-if="!kitKnown(kit)" class="unknown">Gear not known</p>

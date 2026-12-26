@@ -13,7 +13,7 @@ import type { GearBody } from '../../../shared/telemetry/gear-set';
 import type { BodyPart, Injuries } from '../../../shared/telemetry/injuries';
 import { injuryRows, TIER_COLOURS, TIER_NOTE } from '../widgets/gear-format';
 
-const props = defineProps<{ kit: (KitView & { injuries?: Injuries }) | null; body: GearBody; real?: boolean; now: number; tight?: boolean }>();
+const props = defineProps<{ kit: (KitView & { injuries?: Injuries }) | null; body: GearBody; real?: boolean; now: number; tight?: boolean; mine?: boolean }>();
 
 const ZONE: Record<BodyPart, Zone> = { head: 'head', torso: 'torso', armL: 'leftArm', armR: 'rightArm', legL: 'leftLeg', legR: 'rightLeg' };
 const box = ref<HTMLElement>();
@@ -67,8 +67,8 @@ const labels = computed(() => {
 <template>
     <div ref="box" class="fw">
       <!-- it is drawn underneath while the drawn person stands in its place: asking for it is what gets it built -->
-      <FigureView v-if="kit && local3d.on" :key="attempt" class="model" :class="{ behind: flat }" :kit="kit" :body="body" :injuries="kit.injuries" :real="real" :tight="tight" @points="take" @available="available" />
-      <CamsShape v-if="flat" class="flat" :injuries="kit?.injuries" known />
+      <FigureView v-if="kit && local3d.on" :key="attempt" class="model" :class="{ behind: flat }" :kit="kit" :body="body" :mine="mine" :injuries="kit.injuries" :real="real" :tight="tight" @points="take" @available="available" />
+      <CamsShape v-if="flat" class="flat" :body="body" :injuries="kit?.injuries" known />
       <svg class="lines" aria-hidden="true">
         <g v-for="l in labels" :key="l.part" :style="{ color: TIER_COLOURS[l.tier] }">
           <path :d="`M${l.x} ${l.y}L${l.left ? 96 : size.w - 96} ${l.top}H${l.left ? 82 : size.w - 82}`" />

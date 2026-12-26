@@ -3,7 +3,7 @@
  * renderer for all of them: each picture is drawn once and kept, only one turns at a time, and the graphics context
  * is given back shortly after the last drawing, so no row holds a live 3D view.
  */
-import type { GearSet } from '../../../shared/telemetry/gear-set';
+import type { GearSet, GearBody } from '../../../shared/telemetry/gear-set';
 import type { Figure, Turntable } from './figure.js';
 
 /** The most a picture may measure: a list row's, the large form's, and an armour piece's. */
@@ -15,7 +15,13 @@ const FRONT = -Math.PI / 2 + 0.55;
 const TURN = 0.9;
 
 /** Where the models come from (the app's loader, by way of useTelemetry). */
-export type GearSource = { set: (classes: string[]) => Promise<GearSet>; file: (name: string, again?: boolean) => Promise<Uint8Array | null> };
+export type GearSource = {
+  /** `of`: the body of somebody else; left out: your own. */
+  set: (classes: string[], of?: GearBody) => Promise<GearSet>;
+  file: (name: string, again?: boolean) => Promise<Uint8Array | null>;
+  /** Your own figure's body: armour is pictured on it. */
+  body?: () => GearBody;
+};
 
 const kept = new Map<string, Promise<HTMLCanvasElement | null>>();
 let drawer: Figure | null = null;
@@ -36,10 +42,11 @@ function rest(): void {
 async function table(cls: string, from: GearSource, size: ShotSize): Promise<Turntable | null> {
   const set = await from.set([cls]);
   const item = set.items[cls];
-  const file = item?.files.s ?? item?.files.m ?? item?.files.f;
+  const mine = from.body?.() ?? 'm';
+  const file = item?.files.s ?? item?.files[mine] ?? item?.files.m ?? item?.files.f;
   if (!file) return null;
   // an armour piece is shaped to the body it is worn on
-  const body = size === 'worn' ? set.bodies[item.files.m || item.files.s ? 'm' : 'f'] : undefined;
+  const body = size === 'worn' ? set.bodies[file === item.files.f ? 'f' : 'm'] : undefined;
   if (size === 'worn' && !body) return null;
   const { Figure } = await import('./figure.js');
   clearTimeout(idle);
@@ -70,7 +77,7 @@ function copy(shot: HTMLCanvasElement, to: HTMLCanvasElement): void {
 
 /** null: there is no model of it (asked again the next time). */
 export function weaponShot(cls: string, from: GearSource, size: ShotSize = 'row'): Promise<HTMLCanvasElement | null> {
-  const name = cls.toLowerCase(), key = `${size}:${name}`;
+  const name = cls.toLowerCase(), key = `${size}:${size === 'worn' ? from.body?.() ?? 'm' : ''}:${name}`;
   let shot = kept.get(key);
   if (!shot) {
     shot = inTurn(async () => {

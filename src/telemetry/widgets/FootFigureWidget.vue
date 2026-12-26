@@ -8,7 +8,9 @@ import Local3dButton from '../../local3d/Local3dButton.vue';
 import { kitKnown, kitShows } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { own, kit, now, body, setBody, realColours, wornAt } = useTelemetry();
+const { own, kit, now, body, personBody, setBody, realColours, wornAt } = useTelemetry();
+/** THEIR body while you look at somebody, never yours. */
+const shownBody = computed(() => (own.value ? body.value : personBody.value));
 const classes = computed(() => Object.values(kit.value?.slots ?? {}).flatMap((item) => (item?.cls ? [item.cls] : [])));
 /** On the large page: the most the figure's box is high, px. */
 const most = inject<ComputedRef<number | undefined>>('tlFigure', computed(() => undefined));
@@ -32,16 +34,16 @@ onBeforeUnmount(() => sized?.disconnect());
   <TlPanel :title="own && !narrow ? 'Your character' : 'Character'" flush>
     <template #actions>
       <span v-if="!wornAt && armour" class="tl-k weight">{{ armour }}</span>
-      <div class="sw" role="group" aria-label="Body">
+      <div v-if="own" class="sw" role="group" aria-label="Body" title="Others see this too.">
         <button v-for="b in (['m', 'f'] as const)" :key="b" type="button" :class="{ on: body === b }" :aria-pressed="body === b" @click="setBody(b)">{{ b === 'm' ? 'Male' : 'Female' }}</button>
       </div>
     </template>
     <!-- a hurt limb is coloured on a plain suit when nothing worn is known; without one, the grey shape -->
     <div ref="who" class="who" :class="{ unknown: !kitKnown(kit), capped: most }" :style="most ? { '--most': `${most}px` } : undefined">
-      <InjuryFigure v-if="kitShows(kit)" class="man" :kit="kit" :body="body" :real="realColours" :tight="!!most" :now="now" />
-      <CamsShape v-else class="man" :known="kitKnown(kit)" />
+      <InjuryFigure v-if="kitShows(kit)" class="man" :kit="kit" :body="shownBody" :mine="own" :real="realColours" :tight="!!most" :now="now" />
+      <CamsShape v-else class="man" :body="shownBody" :known="kitKnown(kit)" />
       <p v-if="!kitKnown(kit)" class="tl-k">Gear not known</p>
-      <Local3dButton :classes="classes" :body="body" :own="own" />
+      <Local3dButton :classes="classes" :body="shownBody" :own="own" />
     </div>
   </TlPanel>
 </template>

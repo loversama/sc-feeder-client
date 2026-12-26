@@ -43,8 +43,8 @@ const tabs = computed(() => [
 ]);
 
 /** Your own gear as this PC knows it (nobody else is opened while the wall is on screen). */
-const { kit } = useTelemetry();
-const ownGear = computed(() => (kit.value ? liveGear({ ...(kit.value as LiveKit), injuries: (kit.value as LiveKit).injuries ?? {} }) : undefined));
+const { kit, body } = useTelemetry();
+const ownGear = computed(() => (kit.value ? liveGear({ ...(kit.value as LiveKit), injuries: (kit.value as LiveKit).injuries ?? {} }, body.value) : undefined));
 const shown = computed(() => {
   const me = host.selfId();
   return withOwnGear(tiles.value, me && shownAs(me), ownGear.value);

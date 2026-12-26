@@ -2,6 +2,7 @@
  * The live people, ships and cams of one body cam wall. Looks twice a second at what has arrived; a panel only gets
  * new data when something on it changed. Stands still while the page is hidden.
  */
+import { useSelfIds } from './self-body';
 import { onBeforeUnmount, onMounted, ref, shallowReactive, shallowRef, watch, type Ref } from 'vue';
 import type { BoardEvent } from '../../../shared/telemetry/live-model';
 import type { Doing, Trend, Trip } from './rules/ship-trip';
@@ -309,5 +310,10 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
   };
   /** The id somebody is shown under, for an id another group knows them by. */
   const shownAs = (id: string) => feed?.who?.().same.get(id) ?? id;
+  useSelfIds(() => {
+    void tiles.value; // the id is known once the first board is in
+    const id = host.selfId();
+    return id ? [id, shownAs(id)] : [];
+  });
   return { status, tiles, cams, place, trips, speeds, doing, notes, detail, offered, live, show, orgOf, liveOnly, inParty, shownAs };
 }
