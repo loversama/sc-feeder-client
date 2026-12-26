@@ -74,6 +74,7 @@ export function stationRunner(d: {
             helperDir,
             cache,
             source: entry.source,
+            raw: true,
             // the pictures are most of the reading
             step: (name, done, total) => step(name === 'meshes' ? 10 : name === 'materials' ? 30 : 30 + Math.round((40 * done) / Math.max(total, 1)), 100),
           });

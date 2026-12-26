@@ -6,4 +6,5 @@ export function exportStation(o: {
   cache: string;
   source: { container: string; outside?: string; hull?: string; reach?: number };
   step?: (name: 'meshes' | 'materials' | 'pictures', done: number, total: number) => void;
+  raw?: boolean;
 }): Promise<{ placements: string; failed: Record<string, string[]>; rows: number }>;

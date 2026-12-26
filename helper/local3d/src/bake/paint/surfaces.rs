@@ -1,7 +1,7 @@
 //! What each surface looks like: our paint over what the player's material file says, and the sheet of the pictures
 //! the surfaces use, as factors on the paint (stored halved).
 
-use super::input::{Files, Node, Xml, decode_png, resize};
+use super::input::{Files, Node, Xml, decode_picture, resize};
 use crate::R;
 use serde_json::Value;
 use std::collections::HashMap;
@@ -152,7 +152,7 @@ impl<'a> Surfaces<'a> {
             self.tiles.insert(key, 0);
             return Ok(0);
         };
-        let picture = resize(&decode_png(&files.bytes(&path)?)?, CELL, CELL);
+        let picture = resize(&decode_picture(&files.bytes(&path)?)?, CELL, CELL);
         let mut rgb = vec![0f32; CELL * CELL * 3];
         for i in 0..CELL * CELL {
             for c in 0..3 {

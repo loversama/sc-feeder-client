@@ -243,6 +243,19 @@ pub struct Picture {
     pub data: Vec<u8>,
 }
 
+/// A picture as a PNG, or as the helper wrote it: width, height (u32 little endian) and RGBA.
+pub fn decode_picture(bytes: &[u8]) -> R<Picture> {
+    if !bytes.starts_with(b"\x89PNG") {
+        let side = |at: usize| bytes.get(at..at + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+        let (width, height) = (side(0), side(4));
+        if width.checked_mul(height).and_then(|n| n.checked_mul(4)).is_none_or(|n| n == 0 || n + 8 != bytes.len()) {
+            return Err("not a picture".into());
+        }
+        return Ok(Picture { width, height, data: bytes[8..].to_vec() });
+    }
+    decode_png(bytes)
+}
+
 pub fn decode_png(bytes: &[u8]) -> R<Picture> {
     let mut d = png::Decoder::new(std::io::Cursor::new(bytes));
     d.set_transformations(png::Transformations::EXPAND);

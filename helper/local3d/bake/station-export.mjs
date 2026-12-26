@@ -42,9 +42,10 @@ export function inFrame(whole, shell, name) {
 
 /**
  * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?, hull?, reach?}. Fills
- * `cache` and answers with the placements file and what could not be read.
+ * `cache` and answers with the placements file and what could not be read. `raw`: the pictures stay as the helper wrote
+ * them, under their .png name; the helper's own painter reads that, the script one does not.
  */
-export async function exportStation({ helper, helperDir, cache, source, step = () => {} }) {
+export async function exportStation({ helper, helperDir, cache, source, step = () => {}, raw: pixels = false }) {
   const outside = source.outside ? new RegExp(source.outside) : OUTSIDE;
   fs.mkdirSync(cache, { recursive: true });
   const failed = {};
@@ -154,15 +155,19 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
       if (file && /\bMap="TexSlot1"/.test(m[0])) pictures.add(file.replace(/\\/g, '/').replace(/^data\//i, ''));
     }
   }
-  let read = 0;
+  let pictured = 0;
   for (const picture of pictures) {
-    step('pictures', read++, pictures.size);
+    step('pictures', pictured++, pictures.size);
     await jobs('texture', [{ line: `tex\t${picture}\t65536` }], async (j, done) => {
       for (const n of Object.values(done.textures ?? {})) {
         const raw = path.join(helperDir, 'tex', `${n}.rgba`);
-        const b = fs.readFileSync(raw);
         const to = path.join(data, picture.replace(/\.\w+$/, '.png'));
         fs.mkdirSync(path.dirname(to), { recursive: true });
+        if (pixels) {
+          fs.renameSync(raw, to);
+          continue;
+        }
+        const b = fs.readFileSync(raw);
         fs.writeFileSync(to, await encodePng(b.readUInt32LE(0), b.readUInt32LE(4), b.subarray(8)));
         fs.rmSync(raw);
       }
