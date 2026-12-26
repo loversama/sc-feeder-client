@@ -374,9 +374,9 @@ impl<'w> Baker<'w> {
             let mut c = shape::collect(&d, &world, &nodes, slot, &Skeleton { names: skeletons.as_deref() }, &mut pictures)?;
             let loose = if worn { 0 } else { shape::drop_loose(&mut c.groups) };
             let p = pack(&c, Thin::Within(detail() / 1000.0), &head, &mut shared);
-            // a model without a single triangle is none
+            // meshes there, and not one triangle in them (Yormandi_Weapon): no model, and the app says so
             if p.triangles == 0 {
-                return Err(crate::jobs::NOTHING_TO_DRAW.into());
+                return Err("nothing to draw".into());
             }
             let low = d.nodes[nodes[0]].name.to_lowercase();
             let mut name = regex!("[^a-z0-9_-]").replace_all(&low, "_").into_owned();
