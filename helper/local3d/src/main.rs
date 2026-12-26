@@ -30,7 +30,7 @@ struct Args {
 }
 
 fn args() -> R<Args> {
-    let (mut archive, mut out, mut list, mut threads, mut max_memory_mb, mut also) = (None, None, None, 4, 6000, Vec::new());
+    let (mut archive, mut out, mut list, mut threads, mut max_memory_mb, mut also) = (None, None, None, 4, 2500, Vec::new());
     let mut it = std::env::args().skip(1);
     while let Some(flag) = it.next() {
         let value = it.next().ok_or_else(|| format!("{flag} needs a value"))?;

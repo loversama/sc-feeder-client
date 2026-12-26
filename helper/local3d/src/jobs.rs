@@ -3,11 +3,12 @@
 use starbreaker_3d::character::{Gender, chf_to_character_glb, clips::CharacterAnimation, default_wearer_chf, wear::dress_entries};
 use starbreaker_datacore::{Database, loadout::{EntityIndex, resolve_loadout_indexed}};
 use starbreaker_p4k::{MappedP4k, P4kEntry};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
+use serde_json::json;
 use std::time::Instant;
 
-use crate::R;
+use crate::{R, say};
 use crate::guard::Out;
 
 /// What a worn piece is put on over.
@@ -17,7 +18,14 @@ pub struct Ctx<'a> {
     archive: &'a MappedP4k,
     db: Option<&'a Database<'a>>,
     out: &'a Out,
-    textures: Mutex<BTreeMap<String, usize>>,
+    textures: Mutex<Textures>,
+}
+
+/// Each texture is made once, whichever job asks first.
+#[derive(Default)]
+struct Textures {
+    asked: BTreeSet<String>,
+    made: BTreeMap<String, usize>,
 }
 
 pub struct Worker<'a, 'c> {
@@ -36,7 +44,7 @@ pub struct Done {
 
 impl<'a> Ctx<'a> {
     pub fn new(archive: &'a MappedP4k, db: Option<&'a Database<'a>>, out: &'a Out) -> Self {
-        Ctx { archive, db, out, textures: Mutex::new(BTreeMap::new()) }
+        Ctx { archive, db, out, textures: Mutex::new(Textures::default()) }
     }
 
     pub fn worker<'c>(&'c self) -> Worker<'a, 'c> {
@@ -46,8 +54,8 @@ impl<'a> Ctx<'a> {
     /// Writes the list of textures made.
     pub fn finish(&self) -> R<()> {
         let textures = self.textures.lock().unwrap();
-        if !textures.is_empty() {
-            self.out.write(&["tex", "index.json"], &serde_json::to_vec(&*textures)?)?;
+        if !textures.made.is_empty() {
+            self.out.write(&["tex", "index.json"], &serde_json::to_vec(&textures.made)?)?;
         }
         Ok(())
     }
@@ -141,8 +149,9 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                     return Err(format!("not worn: {:?}", dressed.unplaced.iter().map(|x| x.to_string()).collect::<Vec<_>>()).into());
                 }
                 let glb = chf_to_character_glb(&chf, ctx.archive, db, &CharacterAnimation::default(), &dressed.entries)?;
+                self.textures_of(&glb, &mut done)?;
                 ctx.out.write(&["gear", &format!("{class}.{body}.glb")], &glb)?;
-                done.written = glb.len() as u64;
+                done.written += glb.len() as u64;
             }
             "rigid" => {
                 let class = plain(field(1)?)?;
@@ -159,8 +168,9 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 };
                 let result = starbreaker_3d::assemble_glb_with_loadout_with_progress(db, ctx.archive, record, &tree, &options, None, None, None, None)?;
                 let glb = result.bundled_bytes().ok_or("no bytes")?;
+                self.textures_of(glb, &mut done)?;
                 ctx.out.write(&["gear", &format!("{class}.s.glb")], glb)?;
-                done.written = glb.len() as u64;
+                done.written += glb.len() as u64;
             }
             "pose" => {
                 let (name, body, source, clip) = (plain(field(1)?)?, field(2)?, field(3)?, field(4)?);
@@ -180,9 +190,35 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
         Ok(done)
     }
 
+    /// The textures a model needs to be baked (which paint covers where, and the built-in shadow), so that the
+    /// archive is opened once. One that cannot be made is reported and left out.
+    fn textures_of(&mut self, glb: &[u8], done: &mut Done) -> R<()> {
+        let length = glb.get(12..16).ok_or("not a glb")?;
+        let length = u32::from_le_bytes(length.try_into()?) as usize;
+        let json: serde_json::Value = serde_json::from_slice(glb.get(20..20 + length).ok_or("not a glb")?)?;
+        for material in json["materials"].as_array().into_iter().flatten() {
+            for slot in material["extras"]["semantic"]["texture_slots"].as_array().into_iter().flatten() {
+                let wanted = matches!(slot["role"].as_str(), Some("blend_mask" | "hal_control"));
+                if let (true, false, Some(path)) = (wanted, slot["is_virtual"].as_bool().unwrap_or(false), slot["path"].as_str())
+                    && let Err(e) = self.texture(path, done)
+                {
+                    say(json!({ "event": "texture", "ok": false, "name": path, "error": e.to_string() }));
+                }
+            }
+        }
+        Ok(())
+    }
+
     /// A texture as width, height (u32 little endian) and RGBA, at most 1024 wide.
     fn texture(&mut self, path: &str, done: &mut Done) -> R<()> {
         let ctx = self.ctx;
+        let n = {
+            let mut textures = ctx.textures.lock().unwrap();
+            if !textures.asked.insert(path.to_string()) {
+                return Ok(());
+            }
+            textures.asked.len() - 1
+        };
         let mut base = data_path(path);
         if let Some(i) = base.rfind('.') {
             base.truncate(i);
@@ -200,13 +236,9 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
         file.extend(width.to_le_bytes());
         file.extend(height.to_le_bytes());
         file.extend(pixels);
-        let n = {
-            let mut textures = ctx.textures.lock().unwrap();
-            let next = textures.len();
-            *textures.entry(path.to_string()).or_insert(next)
-        };
         ctx.out.write(&["tex", &format!("{n}.rgba")], &file)?;
-        done.written = file.len() as u64;
+        ctx.textures.lock().unwrap().made.insert(path.to_string(), n);
+        done.written += file.len() as u64;
         Ok(())
     }
 }

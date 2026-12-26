@@ -14,7 +14,7 @@ program). `patches/starbreaker.patch` holds our changes.
 ```
 node fetch-starbreaker.mjs
 cargo build --release --locked
-voidlog-local3d --archive <archive> --out <folder> --list <jobs.tsv> [--threads 4] [--max-memory-mb 6000] [--also-stop-for name.exe]
+voidlog-local3d --archive <archive> --out <folder> --list <jobs.tsv> [--threads 4] [--max-memory-mb 2500] [--also-stop-for name.exe]
 ```
 
 The job list has one job per line, fields separated by a tab:
@@ -24,8 +24,8 @@ The job list has one job per line, fields separated by a tab:
 | `entry` | archive path | `entry/<path>` |
 | `mesh` | archive path of a mesh (`.cgfm` or `.cgf`) | `mesh/<path>.glb` |
 | `tex` | texture path | `tex/<n>.rgba`, listed in `tex/index.json` |
-| `worn` | item class, `m` or `f`, optionally `undersuit` | `gear/<class>.<body>.glb` |
-| `rigid` | item class, `s`, -, optionally a geometry tag | `gear/<class>.s.glb` |
+| `worn` | item class, `m` or `f`, optionally `undersuit` | `gear/<class>.<body>.glb`, and its textures in `tex/` |
+| `rigid` | item class, `s`, -, optionally a geometry tag | `gear/<class>.s.glb`, and its textures in `tex/` |
 | `pose` | name, `m` or `f`, animation path, clip name | `pose/<name>.<body>.glb` |
 
 Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 error, 2 some jobs failed,

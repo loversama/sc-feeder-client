@@ -34,6 +34,15 @@ const jobFile = path.join(work, 'jobs.tsv');
 fs.writeFileSync(jobFile, jobs.join('\n'));
 const report = await timed('export_ms', () => helper(jobFile, work));
 await timed('poses_ms', () => poses(path.join(work, 'pose')));
+const size = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).reduce((n, e) => n + fs.statSync(path.join(e.parentPath, e.name)).size, 0) : 0;
+const bytes = Object.fromEntries(['gear', 'pose', 'tex'].map((d) => [d, size(path.join(work, d))]));
+// everything exported on the way goes as soon as it has been used; only the models stay
+const keep = !!process.env.VOIDLOG_KEEP;
+if (!keep) for (const f of fs.readdirSync(path.join(work, 'pose'))) if (f.endsWith('.glb')) fs.rmSync(path.join(work, 'pose', f));
+// the helper made the textures while it had the archive open; gear.mjs looks them up by file name
+const index = path.join(work, 'tex', 'index.json');
+const textures = JSON.parse(fs.readFileSync(index, 'utf8'));
+fs.writeFileSync(index, JSON.stringify(Object.fromEntries(Object.entries(textures).map(([p, n]) => [p, `${n}.rgba`]))));
 
 // the undersuit first: it gives the body and the skeleton
 const rows = [...items].sort((a, b) => (b[0] === BASE) - (a[0] === BASE));
@@ -44,8 +53,6 @@ await timed('bake_ms', () => {
   if (r.status !== 0) throw Error('baking failed');
 });
 
-const size = (dir) => fs.existsSync(dir) ? fs.readdirSync(dir, { recursive: true, withFileTypes: true }).filter((e) => e.isFile()).reduce((n, e) => n + fs.statSync(path.join(e.parentPath, e.name)).size, 0) : 0;
-const bytes = Object.fromEntries(['gear', 'pose', 'tex', 'models'].map((d) => [d, size(path.join(work, d))]));
-// what was exported on the way is much larger than the models; only the models stay
-if (!process.env.VOIDLOG_KEEP) for (const d of ['gear', 'pose', 'tex']) fs.rmSync(path.join(work, d), { recursive: true, force: true });
+bytes.models = size(path.join(work, 'models'));
+if (!keep) for (const d of ['gear', 'pose', 'tex']) fs.rmSync(path.join(work, d), { recursive: true, force: true });
 console.log(JSON.stringify({ times, bytes, helper: report.filter((l) => l.event !== 'job') }));
