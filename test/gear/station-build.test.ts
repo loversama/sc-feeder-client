@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
 import { residentMB, stepShare, unlike } from '../../electron/modules/station-run';
-import { exportStation, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
+import { exportStation, glbHeader, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
 
@@ -318,4 +318,19 @@ test('a batch\'s files go to the job that carries their name, and to every job w
 test('memory held by a process is told where the system can, 0 otherwise', async () => {
   assert.equal(await residentMB(undefined), 0);
   if (process.platform === 'linux') assert.ok((await residentMB(process.pid)) > 10);
+});
+
+test('the head of a mesh is read without its corners', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'glb-'));
+  const text = Buffer.from(JSON.stringify({ accessors: [{ min: [0, 0, 0] }] }).padEnd(48));
+  const head = Buffer.alloc(20);
+  head.write('glTF');
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(20 + text.length + 100, 8);
+  head.writeUInt32LE(text.length, 12);
+  head.write('JSON', 16);
+  const file = path.join(dir, 'a.glb');
+  await fs.writeFile(file, Buffer.concat([head, text, Buffer.alloc(100, 1)]));
+  assert.deepEqual(glbHeader(file), { accessors: [{ min: [0, 0, 0] }] });
+  await fs.rm(dir, { recursive: true });
 });

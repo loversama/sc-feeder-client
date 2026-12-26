@@ -65,6 +65,23 @@ export function readsByLine(lines, reads) {
 }
 
 /**
+ * The description at the head of a .glb, without the corners behind it. Read whole, the meshes of a large station
+ * piled up hundreds of MB in the app before they were let go.
+ */
+export function glbHeader(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const head = Buffer.alloc(20);
+    fs.readSync(fd, head, 0, 20, 0);
+    const text = Buffer.alloc(head.readUInt32LE(12));
+    fs.readSync(fd, text, 0, text.length, 20);
+    return JSON.parse(text);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
+/**
  * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?, hull?, reach?}. Fills
  * `cache` and answers with the placements file and what could not be read. `raw`: the pictures stay as the helper wrote
  * them, under their .png name; the helper's own painter reads that, the script one does not. `shared`: one object
@@ -155,8 +172,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   function widest(base) {
     const f = cached('', base);
     if (!fs.existsSync(f)) return Infinity; // only a coarser level may exist: ask for them
-    const b = fs.readFileSync(f);
-    const json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
+    const json = glbHeader(f);
     const lo = [Infinity, Infinity, Infinity];
     const hi = [-Infinity, -Infinity, -Infinity];
     for (const m of json.meshes ?? []) {
