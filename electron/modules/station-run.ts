@@ -11,8 +11,19 @@ const THREADS = '4';
 /** About as long as painting takes. */
 const CREEP_MS = 20_000;
 
+/** How far the painter says it is (0 to 1), or null for every other line. */
+export function stepShare(line: string): number | null {
+  if (!line.startsWith('{"event":"step"')) return null;
+  try {
+    const { done, total } = JSON.parse(line) as { done: number; total: number };
+    return total > 0 && done >= 0 ? Math.min(done / total, 1) : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Ends with the helper's painter; its last line is the report. */
-function paintWith(program: string, args: string[], signal: AbortSignal): Promise<void> {
+function paintWith(program: string, args: string[], signal: AbortSignal, step: (share: number) => void): Promise<void> {
   return new Promise((resolve, reject) => {
     const child = spawn(program, ['paint', ...args], { stdio: ['ignore', 'pipe', 'pipe'], signal, windowsHide: true });
     // the helper lowers itself on Windows; elsewhere it is done for it
@@ -26,6 +37,16 @@ function paintWith(program: string, args: string[], signal: AbortSignal): Promis
     let said = '';
     const keep = (b: Buffer) => (said = (said + b.toString()).slice(-2000));
     child.stdout.on('data', keep);
+    // `{"event":"step","done":2,"total":7}`, one line each, from a painter that says how far it is
+    let line = '';
+    child.stdout.on('data', (b: Buffer) => {
+      const lines = (line + b.toString()).split('\n');
+      line = lines.pop() ?? '';
+      for (const said of lines) {
+        const share = stepShare(said);
+        if (share !== null) step(share);
+      }
+    });
     child.stderr.on('data', keep);
     child.on('error', reject);
     child.on('close', (status) => (status === 0 ? resolve() : reject(Error(`the painter ended with ${status}: ${said.trim().split('\n').pop()}`))));
@@ -84,11 +105,14 @@ export function stationRunner(d: {
         });
         step(70, 100);
         await fs.mkdir(out, { recursive: true });
-        // the painter says nothing until it is through: the bar creeps towards the end, slower the longer it takes
+        // the bar follows the painter's steps; until the first one it creeps, slower the longer it takes
         const began = Date.now();
         const creep = setInterval(() => step(70 + Math.floor(29 * (1 - Math.exp((began - Date.now()) / CREEP_MS))), 100), 1000);
         try {
-          await paintWith(d.program(), [path.join(paint.dir, 'data', 'paint'), id, placements, cache, out, THREADS], signal);
+          await paintWith(d.program(), [path.join(paint.dir, 'data', 'paint'), id, placements, cache, out, THREADS], signal, (share) => {
+            clearInterval(creep);
+            step(70 + Math.floor(29 * share), 100);
+          });
         } finally {
           clearInterval(creep);
         }

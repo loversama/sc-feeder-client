@@ -1,10 +1,13 @@
 /** The station builder's queue (station-build.ts) and our paint files (station-paint.ts), with a made-up runner. */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
+import { stepShare } from '../../electron/modules/station-run';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
 
@@ -179,4 +182,43 @@ test('switched off by the site: nothing is built, what is there stays; Pyro hull
   assert.deepEqual([one.off('alpha'), one.off('beta')], [false, true]);
   assert.deepEqual(sourceOf({ source: { container: 'a.socpak', hull: 'b.socpak', reach: 3000 } }), { container: 'a.socpak', hull: 'b.socpak', reach: 3000 });
   assert.equal(sourceOf({ source: { container: 'a.socpak', hull: '../b' } }), null);
+});
+
+test('every builder script loads (the app and the helper scripts import them)', () => {
+  const folder = 'helper/local3d/bake';
+  const scripts = readdirSync(folder).filter((name) => name.endsWith('.mjs'));
+  assert.ok(scripts.includes('station-export.mjs'));
+  for (const name of scripts) execFileSync(process.execPath, ['--check', path.join(folder, name)], { stdio: 'pipe' });
+});
+
+test('a bundle that cannot be fetched or read keeps the last good one; with none there is nothing, and no error', async () => {
+  const dir = folder();
+  const warned: string[] = [];
+  const bad = [async () => Promise.reject(Error('503')), async () => '<html>not found</html>', async () => '{"v":2}', async () => '{"v":1,"files":{"a.json":'];
+  for (const fetchText of bad) assert.equal(await loadPaint(dir, fetchText, (m) => warned.push(m)), null);
+  await loadPaint(dir, async () => JSON.stringify({ v: 1, files: PAINT }), () => {});
+  for (const fetchText of bad) assert.deepEqual([...(await loadPaint(dir, fetchText, () => {}))!.stations.keys()], ['alpha']);
+  assert.equal(warned.length, bad.length);
+
+  const nothing = stationBuilder({
+    root: folder(),
+    paint: async () => null,
+    runner: { build: async () => assert.fail('built without paint'), same: async () => true },
+    waits: () => null,
+    gearFirst: () => false,
+    game: async () => 'g1',
+    everything: true,
+    changed: () => {},
+    warn: () => assert.fail('told the player'),
+  });
+  assert.equal((await nothing.station('alpha')).state, 'unavailable');
+  nothing.tick();
+  await sleep();
+  await nothing.dispose();
+});
+
+test('the painter may say how far it is', () => {
+  assert.equal(stepShare('{"event":"step","done":2,"total":8}'), 0.25);
+  assert.equal(stepShare('{"event":"done","total_ms":5}'), null);
+  assert.equal(stepShare('{"event":"step","done":'), null);
 });
