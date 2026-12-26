@@ -195,3 +195,48 @@ test('a carried thing that arrives is added: the figure is never taken down and 
   assert.ok(fake.shown.has('gun2'));
   assert.deepEqual([drawn, fake.yaw], [[before, before + 1], 2.5]);
 });
+
+test('a long gun hangs on the back itself until the backpack is built, then on the backpack', async () => {
+  const at = (x: number, y: number, z: number) => new THREE.Matrix4().makeTranslation(x, y, z).toArray();
+  const PACK = 'backpack_attach_1_override',
+    GUN = 'wep_stocked_attach_2_override';
+  const built = new Set(['made_up_rifle']);
+  let broken = false;
+  const ports: Record<string, number[]> = { [PACK]: at(0, -0.13, 1.44), [GUN]: at(-0.12, -0.13, 1.47) };
+  const drawer = Object.assign(Object.create(Figure.prototype), {
+    man: {
+      bodies: { m: { file: 'body' } },
+      items: { made_up_rifle: { files: { s: 'rifle' } }, made_up_pack: { files: { s: 'pack' } } },
+    },
+    shown: new Map(),
+    up: new THREE.Group(),
+    none: null,
+    zones: null,
+    real: null,
+    draw() {},
+    pick: (id: string) => (built.has(id) ? { file: id } : undefined),
+    file: async () => ({ poses: { stand: { bones: { RightArm: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] }, ports } } }),
+    load: async (entry: { file: string }) => {
+      if (broken && entry.file === 'made_up_pack') throw new Error('made up');
+      return { h: entry.file === 'made_up_pack' ? { loc: { [GUN]: at(0, -0.2, 0.05) } } : {}, parts: [] };
+    },
+  });
+  const carried = [
+    { key: 'gun2', id: 'made_up_rifle', port: GUN, loc: [] },
+    { key: 'backpack', id: 'made_up_pack', port: PACK, loc: [] },
+  ];
+  const gun = async () => {
+    await drawer.show(carried);
+    const g = drawer.shown.get('gun2');
+    return g && new THREE.Vector3().setFromMatrixPosition(g.matrix).toArray().map((v) => Math.round(v * 100) / 100);
+  };
+  assert.deepEqual(await gun(), [-0.12, -0.13, 1.47]);
+  built.add('made_up_pack');
+  assert.deepEqual(await gun(), [0, -0.33, 1.49]);
+  // the pack's file cannot be had: back on the body's own point
+  broken = true;
+  assert.deepEqual(await gun(), [-0.12, -0.13, 1.47]);
+  // no point for it anywhere: left out, not drawn at the feet
+  delete ports[GUN];
+  assert.equal(await gun(), undefined);
+});
