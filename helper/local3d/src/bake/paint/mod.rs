@@ -228,13 +228,15 @@ pub fn run(a: &Args) -> R<Value> {
         boxed: bool,
     }
     let boxed = if family["boxed"].is_null() { None } else { Some(regex(&family["boxed"]["mesh"])?) };
+    // `finer`: meshes whose coarsest level loses their shape (a station's big rock seen from close by)
+    let finer = if station["finer"].is_null() { None } else { Some(regex(&station["finer"])?) };
     let loaded: Vec<R<Option<Loaded>>> = groups
         .par_iter()
         .map(|g| -> R<Option<Loaded>> {
             if left(&g.base) || g.places.iter().all(Option::is_none) {
                 return Ok(None);
             }
-            let order = if g.base.contains("core_c_ring") { ["_lod3", "_lod2", "_lod4", ""] } else { ["_lod4", "_lod3", "_lod2", ""] };
+            let order = if g.base.contains("core_c_ring") { ["_lod3", "_lod2", "_lod4", ""] } else if finer.as_ref().is_some_and(|re| re.is_match(&g.base)) { ["_lod2", "_lod3", "_lod4", ""] } else { ["_lod4", "_lod3", "_lod2", ""] };
             let Some(mut prims) = meshes.first(&g.base, order)? else { return Ok(None) };
             let mut lo = [f64::INFINITY; 3];
             let mut hi = [f64::NEG_INFINITY; 3];

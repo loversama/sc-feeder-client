@@ -1,9 +1,8 @@
 /** The programs behind one station: the helper reads it out of the game archive, then the helper paints it. */
-import { execFile, spawn } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { promisify } from 'node:util';
 import { startHelper } from '../../helper/local3d/bake/builder.mjs';
 import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
 import type { Listed, StationRunner } from './station-build';
@@ -17,19 +16,10 @@ const MAX_SHARED = 12;
 /** Holding more than this between two stations, the helper is begun anew: painting a large one takes about 1.2 GB on top, and all of it has to stay under 2. */
 export const KEEP_MB = 700;
 
-/** What a process holds in memory, or 0 where it cannot be told. */
-export async function residentMB(pid: number | undefined): Promise<number> {
-  if (!pid) return 0;
-  try {
-    if (process.platform === 'linux') return Math.round(Number(/VmRSS:\s+(\d+)/.exec(await fs.readFile(`/proc/${pid}/status`, 'utf8'))?.[1] ?? 0) / 1024);
-    if (process.platform !== 'win32') return 0;
-    // "name","pid","session","#","123,456 K", with the thousands as the system writes them
-    const { stdout } = await promisify(execFile)('tasklist', ['/FI', `PID eq ${pid}`, '/FO', 'CSV', '/NH'], { windowsHide: true, timeout: 5000 });
-    const last = stdout.trim().split('","').pop() ?? '';
-    return Math.round(Number(last.replace(/\D/g, '')) / 1024);
-  } catch {
-    return 0;
-  }
+/** What the helper holds in memory, in MB: it says so itself, no other program is asked. */
+export async function helperMB(helper: Pick<ReturnType<typeof startHelper>, 'send'>): Promise<number> {
+  const [answer] = await helper.send(['memory']);
+  return answer.ok ? Number(answer.data) || 0 : 0;
 }
 
 /** Less of the top picture than this is nothing to look at (a long thin station covers a few percent). */
@@ -105,8 +95,6 @@ export function stationRunner(d: {
   archive: () => string;
   /** Scratch space, emptied when a run of stations ends. */
   work: string;
-  /** What a process holds, in MB. */
-  memory?: (pid: number | undefined) => Promise<number>;
 }): StationRunner {
   /** One helper and one folder for the stations built one after another: what they share is read once. */
   type Reading = {
@@ -126,7 +114,7 @@ export function stationRunner(d: {
   }
 
   async function reading(signal: AbortSignal): Promise<Reading> {
-    if (open && open.stations < MAX_SHARED && (await (d.memory ?? residentMB)(open.helper.pid)) <= KEEP_MB) return open;
+    if (open && open.stations < MAX_SHARED && (await helperMB(open.helper)) <= KEEP_MB) return open;
     await close();
     await fs.mkdir(d.work, { recursive: true });
     signal.throwIfAborted();
@@ -165,6 +153,7 @@ export function stationRunner(d: {
     async build(id, paint, out, signal, step) {
       const entry = paint.stations.get(id)!;
       return withReading(signal, async (at) => {
+        console.log(`[station] ${id}: the helper holds ${await helperMB(at.helper)} MB, ${at.stations} read before`);
         const made = await exportStation({
           helper: at.helper,
           helperDir: at.dir,
