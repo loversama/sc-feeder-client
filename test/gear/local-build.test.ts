@@ -368,8 +368,9 @@ test('paused stays paused over a restart, and goes on where it was', async () =>
   await look(first);
   await first.step();
   await first.models.pause(true);
-  await first.step();
-  assert.deepEqual(first.waiting(), [], 'the piece being built is finished, no other is started');
+  await sleep();
+  assert.deepEqual(first.waiting(), [], 'the piece being built is stopped too, and no other is started');
+  assert.equal(first.log.aborted, 1);
   await first.models.dispose();
   const second = rig({ everything: [HELMET, RIFLE], work: first.work });
   Object.assign(second.manifest, first.manifest);
@@ -520,4 +521,67 @@ test('after a game update a piece is built again when a file, a value or the bui
   writePacked(record, { ...readPacked(record, {}), builder: BUILDER - 1 });
   await b.run(true);
   assert.equal(b.game.baked.length, 5, 'an older builder');
+});
+
+test('pause stops what is on screen too and says so; Resume goes on with it', async () => {
+  const r = rig();
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  await r.models.pause(true);
+  await sleep();
+  assert.deepEqual(r.waiting(), []);
+  assert.deepEqual(r.log.waiting, ['paused']);
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  assert.deepEqual(r.waiting(), [], 'asking again starts nothing');
+  await r.models.pause(false);
+  await sleep();
+  assert.deepEqual(r.waiting().sort(), [`${STAND_IN}.m`, `${RIFLE}.s`].sort());
+  assert.deepEqual(r.log.waiting, ['paused', null]);
+  await r.models.dispose();
+});
+
+test('switched off nothing is built; switched on again the list goes on', async () => {
+  const r = rig({ everything: [RIFLE] });
+  await look(r);
+  r.models.setOn(false);
+  await sleep();
+  assert.deepEqual(r.waiting(), []);
+  await look(r);
+  assert.deepEqual(r.waiting(), []);
+  r.models.setOn(true);
+  await sleep();
+  assert.deepEqual(r.waiting(), [`${STAND_IN}.m`]);
+  await r.models.dispose();
+});
+
+test('after the builder stopped three times, Try again starts it at once', async () => {
+  const r = rig();
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  for (let n = 0; n < 3; n++) {
+    await r.step('helper stopped with 1');
+    while (r.waiting().length) await r.step('helper stopped with 1');
+    await r.models.set([RIFLE], 'm');
+    await sleep();
+  }
+  assert.equal(r.log.waiting.at(-1), 'helper');
+  assert.deepEqual(r.waiting(), []);
+  r.models.retry();
+  await sleep();
+  assert.ok(r.waiting().length);
+  await r.models.dispose();
+});
+
+test('how far everything is: counted from what is built, with the piece at hand', async () => {
+  const r = rig({ everything: [HELMET, RIFLE] });
+  await look(r);
+  assert.deepEqual(await r.models.progress(), { done: 0, total: 3, current: STAND_IN });
+  await r.step();
+  await r.step('no entity record');
+  const after = await r.models.progress();
+  assert.equal(after!.done, 2, 'what cannot be built is dealt with');
+  await r.step();
+  assert.deepEqual(await r.models.progress(), { done: 3, total: 3, current: '' });
+  await r.models.dispose();
 });

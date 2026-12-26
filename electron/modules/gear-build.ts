@@ -10,6 +10,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { stampId } from '../../helper/local3d/bake/kinds.mjs';
 import { BODY_CLASS, HEAD_CLASS, STAND_IN, wantedClasses, type GearBody, type GearSet } from '../../shared/telemetry/gear-set';
+import { MIN_FREE_DISK_BYTES, type Local3dWait } from '../../shared/local3d';
 import type { GearModels } from './gear-models';
 import { gearQueue } from './gear-queue';
 
@@ -54,16 +55,14 @@ export function buildWaits(d: { verdict: () => { running: boolean; via: string |
 /** Free memory below which no builder is started: it takes about 2.3 GB while it builds. */
 export const MIN_FREE_BYTES = 4e9;
 
-/** Free disk space below which nothing is built. */
-export const MIN_FREE_DISK_BYTES = 3e9;
+export { MIN_FREE_DISK_BYTES };
 
 /** The game files must have stayed as they are this long: a launcher patches them over many minutes. */
 export const SETTLE_MS = 120_000;
 /** Seen for the first time and not written for this long, they are not being patched. */
 const LONG_STILL_MS = 3_600_000;
 
-/** Why nothing is being built although something waits. */
-export type BuildWait = 'nogame' | 'game' | 'update' | 'memory' | 'disk' | 'helper';
+export type BuildWait = Local3dWait;
 
 /** The builder's own names: mesh and the start of the checksum, without the server's variant. */
 const BUILT_FILE_RE = /^[a-z0-9_-]{1,100}\.[0-9a-f]{12}\.bin$/;
@@ -75,8 +74,14 @@ const MAX_STOPS = 3;
 
 export type BuiltGearModels = GearModels & {
   gameChanged(running: boolean): void;
-  /** Stops or goes on with what is built without being asked for; kept over a restart. What is on screen is built either way. */
+  /** Pause stops everything, the piece at hand too; kept over a restart. */
   pause(paused: boolean): Promise<void>;
+  /** 3D switched off: nothing is built. What is built stays. */
+  setOn(on: boolean): void;
+  /** The builder had stopped too often: tried again at once. */
+  retry(): void;
+  /** How much of everything is built, and the class being built now ('' = none). */
+  progress(): Promise<{ done: number; total: number; current: string } | null>;
   dispose(): Promise<void>;
 };
 
@@ -108,6 +113,8 @@ export function builtGearModels(d: {
   freeBytes?: () => number;
   /** Free space where the models are kept. */
   freeDisk?: () => number;
+  /** Something that `progress` or `waiting` tells of has changed. */
+  changed?: () => void;
   warn: (msg: string) => void;
   idleMs?: number;
   tellMs?: number;
@@ -124,6 +131,9 @@ export function builtGearModels(d: {
   let stops = 0;
   let gameOn = false;
   let why: BuildWait | null = null;
+  let on = true;
+  /** Without a queue to keep it in (no yes: development only). */
+  let pausedHere = false;
   const now = d.now ?? Date.now;
   /** The game files as last looked at; undefined before the first look. */
   let files: string | null | undefined;
@@ -202,9 +212,12 @@ export function builtGearModels(d: {
 
   const stopped = (e: unknown) => /helper (stopped|ended)|baking ended/.test((e as Error).message);
 
+  const paused = () => (queue ? queue.state.paused : pausedHere);
+
   /** What keeps a builder from being given work. */
   const blocked = (): BuildWait | null =>
-    d.gameRunning() ? 'game'
+    paused() ? 'paused'
+    : d.gameRunning() ? 'game'
     : files === null ? 'nogame'
     : !settled() ? 'update'
     : stops >= MAX_STOPS ? 'helper'
@@ -235,7 +248,7 @@ export function builtGearModels(d: {
     feeding = true;
     try {
       await queue.loaded;
-      if (queue.state.paused || wanted.size || inFlight.size || blocked()) return;
+      if (!on || wanted.size || inFlight.size || blocked()) return;
       const next = await nextPiece();
       more = !!next;
       if (next && !inFlight.size) {
@@ -250,14 +263,15 @@ export function builtGearModels(d: {
   }
 
   function flush(): void {
-    const reason = wanted.size || (queue && more && !queue.state.paused) ? blocked() : null;
+    const reason = on && (wanted.size || inFlight.size || (queue && more)) ? blocked() : null;
     if (reason !== why) {
       why = reason;
       if (reason === 'memory') d.warn('Gear models wait: less than 4 GB of memory is free');
       if (reason === 'disk') d.warn('Gear models wait: less than 3 GB of disk space is free');
       d.waiting?.(reason);
+      d.changed?.();
     }
-    if (reason || !wanted.size) return;
+    if (!on || reason || !wanted.size) return;
     clearTimeout(idle);
     builder ??= closing.then(d.open);
     const using = builder;
@@ -276,6 +290,7 @@ export function builtGearModels(d: {
               tellPending();
               if (onView.has(key)) arrived(piece.cls);
               done(key);
+              d.changed?.();
             },
             (e) => {
               // the body may have been built on the way
@@ -296,6 +311,7 @@ export function builtGearModels(d: {
                 if (onView.has(key)) arrived(piece.cls);
               }
               done(key);
+              d.changed?.();
             },
           );
         }
@@ -308,6 +324,7 @@ export function builtGearModels(d: {
         if (builder === using) builder = null;
         stops = stopped(e) ? stops + 1 : MAX_STOPS;
         d.warn(`Gear models are not being built: ${(e as Error).message}`);
+        flush();
       },
     );
   }
@@ -360,16 +377,50 @@ export function builtGearModels(d: {
     async tidy() {},
     // told at every look for the game, not only when it changes
     gameChanged(running) {
-      if (running) void drop('abort');
-      else {
+      if (running) {
+        void drop('abort');
+        flush();
+      } else {
         if (gameOn) stops = 0;
         void look().then(flush).then(feed);
       }
       gameOn = running;
     },
-    async pause(paused) {
-      await queue?.pause(paused);
-      if (!paused) await feed();
+    async pause(stop) {
+      pausedHere = stop;
+      await queue?.pause(stop);
+      if (stop) void drop('abort');
+      flush();
+      d.changed?.();
+      if (!stop) await feed();
+    },
+    setOn(yes) {
+      if (on === yes) return;
+      on = yes;
+      if (!on) void drop('abort');
+      flush();
+      if (on) void look().then(flush).then(feed);
+    },
+    retry() {
+      stops = 0;
+      flush();
+      void look().then(flush).then(feed);
+    },
+    async progress() {
+      if (!queue) return null;
+      await queue.loaded;
+      todo ??= queue.order(await d.everything!.classes(), d.everything!.own());
+      const { have, from } = await onDisk();
+      const all = [...new Set([STAND_IN, ...todo])];
+      let done = 0;
+      for (const cls of all) {
+        const piece = pieceOf(cls, queue.state.body);
+        const key = `${cls}.${piece.body}`;
+        // what cannot be built counts as dealt with: the count must be able to reach its end
+        if ((have.items[cls]?.files[piece.body] && (files == null || from[key] === files)) || failed.has(key) || queue.state.failed[key] === (files ?? '')) done++;
+      }
+      const [first] = inFlight;
+      return { done, total: all.length, current: first?.slice(0, first.lastIndexOf('.')) ?? '' };
     },
     async dispose() {
       clearTimeout(tell);
