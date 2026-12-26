@@ -87,7 +87,7 @@ export async function local3dState(): Promise<Local3dState> {
     yes: getLocal3dYes(),
     on: isOn(),
     found: !!devFolder() || !!archive(),
-    why: isOn() ? why : null,
+    why: isOn() ? (why ?? (stations.gaveUp() ? 'helper' : null)) : null,
     progress: at ? { done: at.done, total: at.total } : null,
     current: at?.current ? nameOfItem(at.current) : '',
     space: await space(),
@@ -185,6 +185,7 @@ const stations = localStations({
   changed: (state) => {
     for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && isSite(wc.getURL())) wc.send('local3d:station-changed', state);
   },
+  stopped: () => changed(),
   warn: (m) => logger.warn(MODULE_NAME, m),
 });
 const buildWaitsNow = buildWaits({ verdict: getGameDetection, check: diagnoseGame });
@@ -259,7 +260,10 @@ export function startLocal3d(tell: (channel: string, value: unknown) => void): v
   });
   ipcMain.handle('local3d:pause', (e, paused: unknown) => (mayUse(e) ? (stations.pause(paused === true), builder?.pause(paused === true)) : undefined));
   ipcMain.handle('local3d:retry', (e) => {
-    if (senderIsOwnPage(e)) builder?.retry();
+    if (!senderIsOwnPage(e)) return;
+    stations.retry();
+    builder?.retry();
+    changed();
   });
   ipcMain.handle('local3d:delete', (e) => (senderIsOwnPage(e) ? remove() : undefined));
   ipcMain.handle('local3d:choose-folder', async (e) => {

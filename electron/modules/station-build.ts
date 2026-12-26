@@ -14,6 +14,8 @@ export const STATION_BUILDER = 1;
 const WATCH_MS = 1000;
 /** A helper that ends on its own this often in a row cannot work here: no more tries this run. */
 const MAX_STOPS = 3;
+const FOR_GAME = /helper stopped: (game running|archive changed)/;
+const GAME_HOLD_MS = 30_000;
 const FILE = /^[a-z0-9-]{1,60}\.[A-Za-z]{1,12}\.[0-9a-f]{12}\.(bin|png|webp)$/;
 
 export type Listed = Record<string, { file: string; bytes: number }>;
@@ -49,6 +51,9 @@ export type Stations = {
   tick(): void;
   /** How much of all there is has been dealt with. */
   progress(): Promise<{ done: number; total: number; current: string }>;
+  /** The helper stopped too often: nothing is built until retry(). */
+  gaveUp(): boolean;
+  retry(): void;
   dispose(): Promise<void>;
 };
 
@@ -70,6 +75,9 @@ export function stationBuilder(d: {
   changed: (state: StationState) => void;
   warn: (message: string) => void;
   watchMs?: number;
+  /** The helper has stopped too often just now. */
+  stopped?: () => void;
+  now?: () => number;
 }): Stations {
   const indexFile = path.join(d.root, 'index.json');
   let index: Index = { built: {}, failed: {} };
@@ -88,6 +96,9 @@ export function stationBuilder(d: {
   type Job = { id: string; stop: AbortController; done?: number; total?: number; promise: Promise<void> };
   let running: Job | null = null;
   let stops = 0;
+  const now = d.now ?? Date.now;
+  /** The helper saw the game before the app did: nothing is started until the app has had time to see it. */
+  let heldUntil = 0;
   let disposed = false;
   /** The game files the runner was last used on. */
   let usedOn = '';
@@ -153,7 +164,7 @@ export function stationBuilder(d: {
     const paint = await d.paint();
     const game = await d.game();
     if (disposed || running) return;
-    if (!paint || !game || d.waits() || d.gearFirst() || stops >= MAX_STOPS) return void rest();
+    if (!paint || !game || d.waits() || d.gearFirst() || stops >= MAX_STOPS || now() < heldUntil) return void rest();
     const id = await next(paint, game);
     // another look may have started one meanwhile
     if (running || disposed) return;
@@ -178,7 +189,12 @@ export function stationBuilder(d: {
       async (e: Error) => {
         // stopped by us or by the game starting: it stays wanted
         if (stop.signal.aborted) return;
-        if (/helper (stopped|ended)/.test(e.message)) return void stops++;
+        // the game or a patch is a reason to wait, never a crash of the helper
+        if (FOR_GAME.test(e.message)) return void (heldUntil = now() + GAME_HOLD_MS);
+        if (/helper (stopped|ended)/.test(e.message)) {
+          if (++stops === MAX_STOPS) d.stopped?.();
+          return;
+        }
         d.warn(`station ${id} not built: ${e.message}`);
         index.failed[id] = stampOf(game, paint.stations.get(id)!.sum);
         await save();
@@ -210,6 +226,12 @@ export function stationBuilder(d: {
       return id ? fs.readFile(path.join(d.root, id, name)).catch(() => null) : null;
     },
     tick: () => void look(),
+    gaveUp: () => stops >= MAX_STOPS,
+    retry() {
+      stops = 0;
+      heldUntil = 0;
+      void look();
+    },
     async progress() {
       await loaded;
       const paint = await d.paint();

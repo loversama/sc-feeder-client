@@ -38,6 +38,8 @@ export function localStations(d: {
   gameRunning: () => boolean;
   freeDisk: () => number;
   changed: (state: StationState) => void;
+  /** The station builder gave up on its helper. */
+  stopped?: () => void;
   warn: (message: string) => void;
 }) {
   let builder: Stations | null = null;
@@ -134,6 +136,7 @@ export function localStations(d: {
       },
       everything: d.everything(),
       changed: d.changed,
+      stopped: d.stopped,
       warn: d.warn,
     });
     timer = setInterval(() => made.tick(), TICK_MS);
@@ -148,6 +151,8 @@ export function localStations(d: {
     station: async (id: string): Promise<StationState> => (await get()?.station(id)) ?? { id, state: 'unavailable' },
     file: async (name: unknown): Promise<Buffer | null> => (await get()?.file(name)) ?? null,
     tick: () => get()?.tick(),
+    gaveUp: () => builder?.gaveUp() ?? false,
+    retry: () => builder?.retry(),
     pause(stop: boolean) {
       paused = stop;
       get()?.tick();
