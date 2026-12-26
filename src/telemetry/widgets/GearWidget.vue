@@ -26,7 +26,8 @@ const over = ref('');
 /** Classes without a model: their rows are plain, as high as any other. */
 const bare = ref(new Set<string>());
 watch(gearBuilt, ({ classes }) => (bare.value = stillBare(bare.value, classes)));
-const pictured = (r: { slot: (typeof rows.value)[number]['slot']; cls?: string }) => !!r.cls && PICTURED.has(r.slot) && !bare.value.has(r.cls);
+// a weapon that is not built yet keeps its picture's place, with a dashed outline in it
+const pictured = (r: { slot: (typeof rows.value)[number]['slot']; cls?: string }) => !!r.cls && PICTURED.has(r.slot) && (waits(r.cls, body.value) || !bare.value.has(r.cls));
 const without = (cls: string) => (bare.value = new Set([...bare.value, cls]));
 const pageOf = (cls?: string) => (cls ? pages.value[cls] : undefined);
 
@@ -86,8 +87,10 @@ function open(cls?: string): void {
         >
           <dt class="tl-k">{{ r.label }}</dt>
           <dd><span>{{ r.name }}</span></dd>
-          <span v-if="pictured(r) && fit.form < 3" class="pic"><WeaponShot :cls="r.cls!" :size="fit.form ? 'row' : 'large'" :turning="over === r.slot" @none="without(r.cls!)" /></span>
-          <span v-else-if="waits(r.cls, body) && PICTURED.has(r.slot) && fit.form < 3" class="pic ghost" aria-hidden="true"><svg viewBox="0 0 72 26"><path d="M4 9h44v-2h16v5H48l-2 3H32l-3 7h-6l2-7H16l-6 5H4z" /></svg></span>
+          <span v-if="pictured(r) && fit.form < 3" class="pic" :class="{ ghost: waits(r.cls, body) }">
+            <svg v-if="waits(r.cls, body)" viewBox="0 0 72 26" aria-hidden="true"><path d="M4 9h44v-2h16v5H48l-2 3H32l-3 7h-6l2-7H16l-6 5H4z" /></svg>
+            <WeaponShot v-else :cls="r.cls!" :size="fit.form ? 'row' : 'large'" :turning="over === r.slot" @none="without(r.cls!)" />
+          </span>
           <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}<small v-if="waits(r.cls, body)" class="unbuilt">not built yet</small></em>
         </div>
       </dl>
@@ -194,7 +197,8 @@ h4 { margin: 12px 0 2px; }
   .f2 dl.worn dt { line-height: 12px; }
 }
 .unbuilt { grid-area: auto; margin-left: 6px; font-style: normal; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--tl-faint); }
-.ghost svg { width: 100%; height: 100%; fill: none; stroke: var(--tl-faint); stroke-width: 1; stroke-dasharray: 3 2; }
+.pic.ghost { position: relative; }
+.ghost svg { position: absolute; inset: 0; width: 100%; height: 100%; max-height: 52px; margin: auto; fill: none; stroke: var(--tl-faint); stroke-width: 1; stroke-dasharray: 3 2; }
 /* smallest: words only */
 .f3 dl > div { min-height: 22px; }
 .worst, .pieces :deep(.more), .rest :deep(.more) { min-height: 26px; line-height: 26px; }

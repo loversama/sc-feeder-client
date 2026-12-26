@@ -190,7 +190,8 @@ function builtGear(): GearModels {
       const s = await stat(process.env.VOIDLOG_ARCHIVE ?? '').catch(() => null);
       return s && { id: `${s.size}:${Math.round(s.mtimeMs)}`, writtenAt: s.mtimeMs };
     },
-    freeBytes: freemem,
+    // to see the waiting state: pretend this much memory is free
+    freeBytes: () => Number(process.env.VOIDLOG_GEAR_FREE_BYTES || freemem()),
     warn: (m) => logger.warn(MODULE_NAME, m),
   });
   watchGame('gear-build');

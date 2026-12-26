@@ -66,7 +66,13 @@ helper has a limit of 2500 MB and stops rather than grows past it. The baker's l
 memory, not the buffers of the files it reads, so it is not a hard one. Not tried on an 8 GB PC.
 
 **Game updates:** `built-from.json` beside the models says which game files each was built from. A piece from older
-ones is shown as it is until it has been built again, when a view asks for it.
+ones is shown as it is until it has been built again. While a launcher patches, the builder waits until the game files
+have been still for two minutes, and ends before the next piece when they change; what could not be built is then tried
+again. So far every piece built from older files is rebuilt, changed or not.
+
+A piece that could not be built no longer says "not built yet": it is drawn like any piece without a model. Why the
+builder waits (`game`, `update`, `memory`, or `helper` when it gave up) reaches the page, for the popup and the
+settings to come. `VOIDLOG_GEAR_FREE_BYTES=1` in a development run shows the waiting state.
 
 `check/app-build-shot.mjs` runs the built app with the switch on against a made-up server and writes down every request.
 
