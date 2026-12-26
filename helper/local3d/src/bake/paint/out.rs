@@ -222,7 +222,6 @@ fn paint_mesh(corners: &[Near], mut idx: Vec<u32>, ext: f64, city: bool) -> Mesh
     }
 }
 
-/// A coarse level: the same corners, welded by place and thinned.
 /// The average of a picture's cell on the sheet, as the factor on the paint it stands for.
 fn cell_mean(atlas: &[f32], tile: usize) -> [f64; 3] {
     let (cx, cy) = ((tile - 1) % ACROSS * CELL, (tile - 1) / ACROSS * CELL);
@@ -238,6 +237,7 @@ fn cell_mean(atlas: &[f32], tile: usize) -> [f64; 3] {
     sum.map(|v| v * 2.0 / (CELL * CELL) as f64)
 }
 
+/// A coarse level: the same corners, welded by place and thinned.
 /// `pictures`: the sheet, when the paint file asks for `farPicture`.
 fn thin(near: &[Near], index: &[u32], target: usize, pictures: Option<&[f32]>) -> (Vec<Near>, Vec<u32>) {
     // a small station can have fewer triangles than the level asks for
