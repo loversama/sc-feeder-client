@@ -30,3 +30,10 @@ The job list has one job per line, fields separated by a tab:
 
 Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 error, 2 some jobs failed,
 10 stopped (game running or archive changed).
+
+## Gear
+
+`bake/build-gear.mjs <set.tsv> <workDir>` builds a set of armour and guns: the helper exports them, `bake/gear.mjs`
+turns them into the small files the figure draws. The set file has one item per line: class, `worn` or `rigid`,
+`m`, `f` or `s`. Set `VOIDLOG_LOCAL3D` to the helper and `VOIDLOG_ARCHIVE` to the game archive. A development build
+of the app shows the result with `VOIDLOG_GEAR_DIR=<workDir>/models`.
