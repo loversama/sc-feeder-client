@@ -43,20 +43,25 @@ export function inFrame(whole, shell, name) {
 /**
  * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?, hull?, reach?}. Fills
  * `cache` and answers with the placements file and what could not be read. `raw`: the pictures stay as the helper wrote
- * them, under their .png name; the helper's own painter reads that, the script one does not.
+ * them, under their .png name; the helper's own painter reads that, the script one does not. `shared`: one object
+ * passed to several stations built into the same `cache`; what they have in common is then read once.
  */
-export async function exportStation({ helper, helperDir, cache, source, step = () => {}, raw: pixels = false }) {
+export async function exportStation({ helper, helperDir, cache, source, step = () => {}, raw: pixels = false, shared }) {
   const outside = source.outside ? new RegExp(source.outside) : OUTSIDE;
   fs.mkdirSync(cache, { recursive: true });
   const failed = {};
   /** Sends jobs, `after` is told about each as it ends; what one made is moved away before the next batch. */
   async function jobs(kind, lines, after) {
-    for (let at = 0; at < lines.length; at += 16) {
-      const batch = lines.slice(at, at + 16);
+    const asked = shared ? (shared.asked ??= new Set()) : null;
+    const todo = asked ? lines.filter((l) => !asked.has(l.line)) : lines;
+    for (let at = 0; at < todo.length; at += 16) {
+      const batch = todo.slice(at, at + 16);
       const done = await helper.send(batch.map((l) => l.line));
       for (let i = 0; i < done.length; i++) {
         if (done[i].ok) await after?.(batch[i], done[i]);
         else (failed[kind] ??= []).push(batch[i].line.split('\t')[1]);
+        // where the containers stand is asked every time: the answer is a file that goes with the station
+        if (kind !== 'station') asked?.add(batch[i].line);
       }
     }
   }
@@ -128,12 +133,14 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
 
   // ---- which materials a mesh names (in its .cgf), those files as text, and the pictures they name ----
   const mtlmap = {};
+  const named = shared ? (shared.named ??= {}) : {};
   await jobs('cgf', large.map((base) => ({ base, line: `entry\t${base.slice(0, -1)}` })), (j) => {
     const f = made('entry', j.base.slice(0, -1));
     const names = (fs.readFileSync(f, 'latin1').match(/[A-Za-z0-9_/]+/g) ?? []).map((s) => s.toLowerCase()).filter((s) => /^objects\/.*\//.test(s));
-    if (names.length) mtlmap[j.base] = [...new Set(names)].sort().slice(0, 4);
+    if (names.length) named[j.base] = [...new Set(names)].sort().slice(0, 4);
     fs.rmSync(f);
   });
+  for (const base of large) if (named[base]) mtlmap[base] = named[base];
   fs.writeFileSync(path.join(cache, 'mtlmap.json'), JSON.stringify(mtlmap));
   const data = path.join(cache, 'x', 'Data');
   const texts = new Map();
@@ -144,6 +151,11 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
       move(made('xml', `${j.n}.mtl`), to);
       texts.set(j.n.toLowerCase(), fs.readFileSync(to, 'utf8'));
     });
+    // read for a station before this one
+    for (const n of wanted) {
+      const there = path.join(data, `${n.replace(/^data\//i, '')}.mtl`);
+      if (!texts.has(n.toLowerCase()) && fs.existsSync(there)) texts.set(n.toLowerCase(), fs.readFileSync(there, 'utf8'));
+    }
   }
   await materials(Object.values(mtlmap).map((m) => m[0]));
   const layersOf = (xml) => [...xml.matchAll(/<Layer\b[^>]*\bName="Primary"[^>]*>/g)].map((m) => m[0].match(/\bPath="([^"]+)"/)?.[1]).filter(Boolean);
@@ -158,7 +170,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   let pictured = 0;
   for (const picture of pictures) {
     step('pictures', pictured++, pictures.size);
-    await jobs('texture', [{ line: `tex\t${picture}\t65536` }], async (j, done) => {
+    await jobs('texture', [{ line: `tex\t${picture}\t65536${pixels ? '\t256' : ''}` }], async (j, done) => {
       for (const n of Object.values(done.textures ?? {})) {
         const raw = path.join(helperDir, 'tex', `${n}.rgba`);
         const to = path.join(data, picture.replace(/\.\w+$/, '.png'));

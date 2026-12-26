@@ -256,7 +256,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 ctx.write_as_entry("mesh", name, ".glb", &glb, &mut done)?;
             }
             // a texture at its full size as well, for builders that shrink it themselves
-            "tex" => self.texture(field(1)?, job.get(2).map(|w| w.parse()).transpose()?.unwrap_or(1024), &mut done)?,
+            "tex" => self.texture(field(1)?, job.get(2).map(|w| w.parse()).transpose()?.unwrap_or(1024), job.get(3).map(|s| s.parse()).transpose()?, &mut done)?,
             // a text file of the game, which may be stored as binary XML
             "xml" => {
                 let e = ctx.entry(field(1)?)?;
@@ -336,15 +336,16 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
     /// is reported and left out.
     fn textures_of(&mut self, glb: &[u8], done: &mut Done) -> R<()> {
         for path in baking_textures(glb)? {
-            if let Err(e) = self.texture(&path, 1024, done) {
+            if let Err(e) = self.texture(&path, 1024, None, done) {
                 say(json!({ "event": "texture", "ok": false, "name": path, "error": e.to_string() }));
             }
         }
         Ok(())
     }
 
-    /// A texture as width, height (u32 little endian) and RGBA, at most `widest` wide.
-    fn texture(&mut self, path: &str, widest: u32, done: &mut Done) -> R<()> {
+    /// A texture as width, height (u32 little endian) and RGBA, at most `widest` wide. `side`: brought to that many
+    /// pixels square, as the painter would do it itself.
+    fn texture(&mut self, path: &str, widest: u32, side: Option<usize>, done: &mut Done) -> R<()> {
         let ctx = self.ctx;
         let new = if ctx.one_by_one {
             self.own.asked.insert(path.to_string())
@@ -355,7 +356,14 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
             return Ok(());
         }
         let n = ctx.next_texture.fetch_add(1, Ordering::SeqCst);
-        let file = ctx.picture(path, widest, done)?;
+        let mut file = ctx.picture(path, widest, done)?;
+        if let Some(side) = side {
+            let whole = crate::bake::paint::input::decode_picture(&file)?;
+            let mut small = crate::bake::paint::input::resize(&whole, side, side);
+            // the painter takes only the colour; opaque, so that its own pass over these pixels leaves them as they are
+            small.data.chunks_exact_mut(4).for_each(|p| p[3] = 255);
+            file = [(side as u32).to_le_bytes().as_slice(), &(side as u32).to_le_bytes(), &small.data].concat();
+        }
         ctx.out.write(&["tex", &format!("{n}.rgba")], &file)?;
         if ctx.one_by_one {
             self.own.made.insert(path.to_string(), n);

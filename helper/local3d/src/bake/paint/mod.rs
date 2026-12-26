@@ -2,7 +2,7 @@
 //! textures plus our paint files give the files the map loads. Nothing this writes is ever uploaded or committed.
 
 mod ground;
-mod input;
+pub(crate) mod input;
 pub(crate) mod mesh;
 mod out;
 mod shape;
