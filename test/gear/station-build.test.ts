@@ -1,10 +1,14 @@
 /** The station builder's queue (station-build.ts) and our paint files (station-paint.ts), with a made-up runner. */
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { readdirSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
+import { residentMB, stepShare, unlike } from '../../electron/modules/station-run';
+import { exportStation, glbHeader, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
 
@@ -20,7 +24,7 @@ const paintOf = (sums: Record<string, string>, off: string[] = []): Paint => ({
 
 function rig(change: { root?: string; everything?: boolean; sums?: Record<string, string> } = {}) {
   const root = change.root ?? folder();
-  const log = { built: [] as string[], same: 0, held: [] as boolean[], told: [] as StationState[], warned: [] as string[] };
+  const log = { built: [] as string[], same: 0, closed: 0, held: [] as boolean[], told: [] as StationState[], warned: [] as string[] };
   const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '', off: [] as string[] };
   let finish: (() => void) | null = null;
   const runner: StationRunner = {
@@ -37,6 +41,7 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
         };
       }),
     same: async () => (log.same++, world.same),
+    close: async () => void log.closed++,
   };
   const stations = stationBuilder({
     root,
@@ -119,6 +124,12 @@ test('after a restart nothing is built twice; a game update rebuilds only what c
   again.stations.tick();
   await sleep();
   assert.equal(again.building(), true);
+  const before = again.log.built.length;
+  await again.step();
+  again.stations.tick();
+  await sleep();
+  assert.deepEqual(again.log.built.slice(before), ['alpha'], 'only the station whose paint changed');
+  assert.equal(again.building(), false);
   await again.stations.dispose();
 });
 
@@ -179,4 +190,147 @@ test('switched off by the site: nothing is built, what is there stays; Pyro hull
   assert.deepEqual([one.off('alpha'), one.off('beta')], [false, true]);
   assert.deepEqual(sourceOf({ source: { container: 'a.socpak', hull: 'b.socpak', reach: 3000 } }), { container: 'a.socpak', hull: 'b.socpak', reach: 3000 });
   assert.equal(sourceOf({ source: { container: 'a.socpak', hull: '../b' } }), null);
+});
+
+test('every builder script loads (the app and the helper scripts import them)', () => {
+  const folder = 'helper/local3d/bake';
+  const scripts = readdirSync(folder).filter((name) => name.endsWith('.mjs'));
+  assert.ok(scripts.includes('station-export.mjs'));
+  for (const name of scripts) execFileSync(process.execPath, ['--check', path.join(folder, name)], { stdio: 'pipe' });
+});
+
+test('a bundle that cannot be fetched or read keeps the last good one; with none there is nothing, and no error', async () => {
+  const dir = folder();
+  const warned: string[] = [];
+  const bad = [async () => Promise.reject(Error('503')), async () => '<html>not found</html>', async () => '{"v":2}', async () => '{"v":1,"files":{"a.json":'];
+  for (const fetchText of bad) assert.equal(await loadPaint(dir, fetchText, (m) => warned.push(m)), null);
+  await loadPaint(dir, async () => JSON.stringify({ v: 1, files: PAINT }), () => {});
+  for (const fetchText of bad) assert.deepEqual([...(await loadPaint(dir, fetchText, () => {}))!.stations.keys()], ['alpha']);
+  assert.equal(warned.length, bad.length);
+
+  const nothing = stationBuilder({
+    root: folder(),
+    paint: async () => null,
+    runner: { build: async () => assert.fail('built without paint'), same: async () => true, close: async () => {} },
+    waits: () => null,
+    gearFirst: () => false,
+    game: async () => 'g1',
+    everything: true,
+    changed: () => {},
+    warn: () => assert.fail('told the player'),
+  });
+  assert.equal((await nothing.station('alpha')).state, 'unavailable');
+  nothing.tick();
+  await sleep();
+  await nothing.dispose();
+});
+
+test('the painter may say how far it is', () => {
+  assert.equal(stepShare('{"event":"step","done":2,"total":8}'), 0.25);
+  assert.equal(stepShare('{"event":"done","total_ms":5}'), null);
+  assert.equal(stepShare('{"event":"step","done":'), null);
+});
+
+test('one reading serves the queue and is given back when there is nothing to build or the game runs', async () => {
+  const r = rig({ everything: true });
+  r.stations.tick();
+  await sleep();
+  await r.step();
+  await sleep();
+  assert.equal(r.log.closed, 0, 'kept open between two stations');
+  await r.step();
+  await sleep();
+  assert.deepEqual(r.log.built, ['alpha', 'beta']);
+  assert.ok(r.log.closed > 0, 'given back after the last one');
+
+  const g = rig({ everything: true });
+  g.stations.tick();
+  await sleep();
+  g.world.waits = 'game' as Local3dWait;
+  await sleep(80);
+  g.stations.tick();
+  await sleep();
+  assert.ok(g.log.closed > 0, 'given back while the game runs');
+});
+
+test('a build that is empty or far from the approved one does not count', () => {
+  const good = { parts: 5370, radius: 300, covered: 0.21, triangles: { near: 433892, mid: 29916, far: 6688 } };
+  const approved = { parts: 5370, radius: 300, covered: 0.21, near: 433892, mid: 29916, far: 6688 };
+  assert.equal(unlike(good, approved), null);
+  assert.equal(unlike(good), null, 'a paint file without numbers');
+  assert.equal(unlike({ ...good, triangles: { near: 90217, mid: 0, far: 0 } }), 'nothing drawn at mid');
+  assert.equal(unlike({}), 'nothing drawn at near');
+  assert.equal(unlike({ ...good, covered: 0.001 }), 'the picture is almost empty');
+  assert.match(unlike({ ...good, triangles: { ...good.triangles, near: 1993600 } }, approved)!, /^near is 1993600/);
+  assert.match(unlike({ ...good, parts: 1658 }, approved)!, /^parts is 1658/);
+  assert.match(unlike({ ...good, covered: undefined }, approved)!, /^covered is unknown/);
+  assert.equal(unlike({ ...good, parts: 4400, radius: 380 }, approved), null, 'within -20 and +30 %');
+});
+
+test('two stations in one reading: each lists what it is made from, also the part read for the other', async () => {
+  const dir = folder();
+  const asked: string[] = [];
+  let fresh: string[] = [];
+  const helper = {
+    send: async (lines: string[]) => {
+      if (lines[0] === 'reads') return [{ ok: true, data: fresh.splice(0).map((name) => [name, 1]) }];
+      return Promise.all(
+        lines.map(async (line) => {
+          asked.push(line);
+          const [kind, name] = line.split('\t');
+          fresh.push(name);
+          if (kind === 'station') {
+            const at = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]];
+            // both meshes are asked for in one batch by the first station
+            const rows = [['alpha', 'data/shared.cgf', at], ...(name.startsWith('alpha') ? [['alpha', 'data/only-alpha.cgf', at]] : [])];
+            await fs.mkdir(path.join(dir, 'station'), { recursive: true });
+            await fs.writeFile(path.join(dir, 'station', `${name.replace('.socpak', '')}.json`), JSON.stringify({ rows, failed: [] }));
+            return { ok: true };
+          }
+          return { ok: false };
+        }),
+      );
+    },
+  };
+  const shared = {};
+  const read = (container: string) =>
+    exportStation({ helper: helper as never, helperDir: dir, cache: path.join(dir, 'cache'), source: { container, outside: 'alpha' }, raw: true, shared });
+  const names = (made: { reads?: Array<[string, unknown]> }) => made.reads!.map(([name]) => name);
+  const first = names(await read('alpha.socpak'));
+  const second = names(await read('beta.socpak'));
+  const part = 'data/shared.cgfm';
+  assert.ok(first.includes(part) && second.includes(part), `${first} | ${second}`);
+  assert.equal(asked.filter((line) => line === `mesh\t${part}`).length, 1);
+  assert.ok(!second.includes('alpha.socpak'), 'nothing that is only the other one');
+  // a file only the first one uses changes: the second has no record of it and stays
+  assert.ok(first.includes('data/only-alpha.cgfm') && !second.includes('data/only-alpha.cgfm'), `${first} | ${second}`);
+});
+
+test('a batch\'s files go to the job that carries their name, and to every job when none does', () => {
+  const [a, b] = readsByLine(
+    ['mesh\tdata/x/hull_lod2.cgfm', 'tex\tobjects/x/plate.tif\t65536'],
+    [['Data\\X\\Hull.cgf', 1], ['Data\\Objects\\X\\plate.dds.3', 2], ['data/x/shared.mtl', 3]],
+  );
+  assert.deepEqual(a.map((r) => r[1]), [1, 3]);
+  assert.deepEqual(b.map((r) => r[1]), [2, 3]);
+});
+
+test('memory held by a process is told where the system can, 0 otherwise', async () => {
+  assert.equal(await residentMB(undefined), 0);
+  if (process.platform === 'linux') assert.ok((await residentMB(process.pid)) > 10);
+});
+
+test('the head of a mesh is read without its corners', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'glb-'));
+  const text = Buffer.from(JSON.stringify({ accessors: [{ min: [0, 0, 0] }] }).padEnd(48));
+  const head = Buffer.alloc(20);
+  head.write('glTF');
+  head.writeUInt32LE(2, 4);
+  head.writeUInt32LE(20 + text.length + 100, 8);
+  head.writeUInt32LE(text.length, 12);
+  head.write('JSON', 16);
+  const file = path.join(dir, 'a.glb');
+  await fs.writeFile(file, Buffer.concat([head, text, Buffer.alloc(100, 1)]));
+  assert.deepEqual(glbHeader(file), { accessors: [{ min: [0, 0, 0] }] });
+  await fs.rm(dir, { recursive: true });
 });

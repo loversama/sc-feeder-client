@@ -40,6 +40,47 @@ export function inFrame(whole, shell, name) {
   return whole.map(([container, mesh, M, ...rest]) => [container, mesh, into(M), ...rest]);
 }
 
+/** A file's path without `data/`, its endings and the level of detail, however it is spelt. */
+const stem = (name) =>
+  name
+    .toLowerCase()
+    .replace(/\\/g, '/')
+    .replace(/^data\//, '')
+    .replace(/\.[^/]*$/, '')
+    .replace(/_lod\d$/, '');
+
+/**
+ * Which of a batch's files each of its jobs read: the files that carry the job's name (mesh.cgf with mesh.cgfm, a
+ * picture with its mip files). One that carries none of the names goes to every job, so nothing is ever left out.
+ */
+export function readsByLine(lines, reads) {
+  const own = lines.map(() => []);
+  const asked = lines.map((line) => stem(line.split('\t')[1] ?? ''));
+  for (const read of reads) {
+    const is = stem(read[0]);
+    const of = asked.flatMap((name, i) => (name === is ? [i] : []));
+    for (const i of of.length ? of : own.keys()) own[i].push(read);
+  }
+  return own;
+}
+
+/**
+ * The description at the head of a .glb, without the corners behind it. Read whole, the meshes of a large station
+ * piled up hundreds of MB in the app before they were let go.
+ */
+export function glbHeader(file) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const head = Buffer.alloc(20);
+    fs.readSync(fd, head, 0, 20, 0);
+    const text = Buffer.alloc(head.readUInt32LE(12));
+    fs.readSync(fd, text, 0, text.length, 20);
+    return JSON.parse(text);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
+
 /**
  * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?, hull?, reach?}. Fills
  * `cache` and answers with the placements file and what could not be read. `raw`: the pictures stay as the helper wrote
@@ -52,13 +93,27 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   const outside = source.outside ? new RegExp(source.outside) : OUTSIDE;
   fs.mkdirSync(cache, { recursive: true });
   const failed = {};
+  // With `shared`: what of the archive this station is made from, also what an earlier one read for it. The helper is
+  // asked after every batch, so a patch concerns the stations that use the changed part and not the whole queue.
+  const mine = shared ? new Map() : null;
+  const readsOf = shared ? (shared.readsOf ??= new Map()) : null;
+  const note = (reads) => {
+    for (const [name, sum] of reads) mine.set(name, sum);
+  };
   /** Sends jobs, `after` is told about each as it ends; what one made is moved away before the next batch. */
   async function jobs(kind, lines, after) {
     const asked = shared ? (shared.asked ??= new Set()) : null;
     const todo = asked ? lines.filter((l) => !asked.has(l.line)) : lines;
+    if (asked) for (const l of lines) if (asked.has(l.line)) note(readsOf.get(l.line) ?? []);
     for (let at = 0; at < todo.length; at += 16) {
       const batch = todo.slice(at, at + 16);
       const done = await helper.send(batch.map((l) => l.line));
+      if (shared) {
+        const [answer] = await helper.send(['reads']);
+        const reads = (answer.ok && answer.data) || [];
+        note(reads);
+        if (kind !== 'station') readsByLine(batch.map((l) => l.line), reads).forEach((own, i) => readsOf.set(batch[i].line, own));
+      }
       for (let i = 0; i < done.length; i++) {
         if (done[i].ok) await after?.(batch[i], done[i]);
         else (failed[kind] ??= []).push(batch[i].line.split('\t')[1]);
@@ -117,8 +172,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   function widest(base) {
     const f = cached('', base);
     if (!fs.existsSync(f)) return Infinity; // only a coarser level may exist: ask for them
-    const b = fs.readFileSync(f);
-    const json = JSON.parse(b.subarray(20, 20 + b.readUInt32LE(12)));
+    const json = glbHeader(f);
     const lo = [Infinity, Infinity, Infinity];
     const hi = [-Infinity, -Infinity, -Infinity];
     for (const m of json.meshes ?? []) {
@@ -189,5 +243,5 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
       }
     });
   }
-  return { placements, failed, rows: rows.length };
+  return { placements, failed, rows: rows.length, reads: mine ? [...mine] : undefined };
 }

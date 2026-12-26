@@ -25,7 +25,7 @@ export type StationState = {
   files?: Listed;
 };
 /** `[archive entry, sum]` of everything a station was made from. */
-type Reads = Array<[string, unknown]>;
+export type Reads = Array<[string, unknown]>;
 export type Made = { files: Listed; reads: Reads };
 
 export type StationRunner = {
@@ -33,6 +33,8 @@ export type StationRunner = {
   build(id: string, paint: Paint, out: string, signal: AbortSignal, step: (done: number, total: number) => void): Promise<Made>;
   /** Whether every entry still has its sum, in the game files as they are now. */
   same(reads: Reads, signal: AbortSignal): Promise<boolean>;
+  /** Gives back the helper, its memory and its scratch space: nothing is to be built for now. */
+  close(): Promise<void>;
 };
 
 type Built = { files: Listed; reads: Reads; game: string; paint: string; builder: number };
@@ -87,6 +89,10 @@ export function stationBuilder(d: {
   let running: Job | null = null;
   let stops = 0;
   let disposed = false;
+  /** The game files the runner was last used on. */
+  let usedOn = '';
+  let closing: Promise<void> = Promise.resolve();
+  const rest = () => (closing = closing.then(() => d.runner.close()).catch((e: Error) => d.warn(`station scratch space: ${e.message}`)));
 
   /** What a station is built from now; a built one with another is stale. */
   const stampOf = (game: string, paint: string) => `${game}|${paint}|${STATION_BUILDER}`;
@@ -146,10 +152,17 @@ export function stationBuilder(d: {
     await loaded;
     const paint = await d.paint();
     const game = await d.game();
-    if (disposed || running || !paint || !game || d.waits() || d.gearFirst() || stops >= MAX_STOPS) return;
+    if (disposed || running) return;
+    if (!paint || !game || d.waits() || d.gearFirst() || stops >= MAX_STOPS) return void rest();
     const id = await next(paint, game);
     // another look may have started one meanwhile
-    if (!id || running || disposed) return;
+    if (running || disposed) return;
+    if (!id) return void rest();
+    // a helper opened before a game update still reads the old list of the archive
+    if (usedOn && usedOn !== game) rest();
+    usedOn = game;
+    await closing;
+    if (running || disposed) return;
     const stop = new AbortController();
     const job: Job = { id, stop, promise: Promise.resolve() };
     running = job;
@@ -209,6 +222,7 @@ export function stationBuilder(d: {
       disposed = true;
       running?.stop.abort();
       await running?.promise;
+      await rest();
     },
   };
 }
