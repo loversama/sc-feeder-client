@@ -9,7 +9,8 @@
 // Header: stride, lo, size, parts[{kind, n, i, vb, ib}], loc{attach points}, bones[names]. Paint = index into the item's own colour list (manifest).
 // Body file (bare head) also has poses{stand, rifle, pistol}: { bones{name: 3x4 from rest}, ports{name: 4x4} }.
 import fs from 'node:fs'; import path from 'node:path'; import { createHash } from 'node:crypto';
-import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'; import { slotOf, BASE } from './kinds.mjs'; import { realHead } from './head.mjs';
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer';
+import { readJson, writeJson } from './files.mjs'; import { slotOf, BASE } from './kinds.mjs'; import { realHead } from './head.mjs';
 await MeshoptEncoder.ready; await MeshoptSimplifier.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
 // the folders of the piece being baked (one at a time, see createBaker)
 let WORK, RAW, OUT, TEX, SK;
@@ -84,15 +85,13 @@ function plainHead(d, W, node) { const c = collect(d, W, [node], 'helmet').group
 const HEAD = /^[mf]_body$|_head$|_eyes$|_teeth$|eyedetails$|brows|lashes|facial_hair|scalp|snoopy|_hair/, meshNodes = d => d.getRoot().listNodes().filter(n => n.getMesh()), r5 = m => Array.from(m, x => +x.toFixed(5));
 // a texture by its file name, as the heads ask for them
 const named = name => { const t = tex(Object.keys(texIndex).find(p => p.endsWith('/' + name + '.tif'))); if (!t) throw Error('no texture ' + name); return (u, v) => { const o = (Math.min(t.h - 1, Math.floor((v - Math.floor(v)) * t.h)) * t.w + Math.min(t.w - 1, Math.floor((u - Math.floor(u)) * t.w))) * 4; return [t.d[o], t.d[o + 1], t.d[o + 2], t.d[o + 3]] } };
-const save = (file, data) => { fs.writeFileSync(file + '.tmp', JSON.stringify(data)); fs.renameSync(file + '.tmp', file) };
 
 /** Bakes piece by piece into <work>/models; what earlier pieces left there (manifest, skeletons, shapes) is kept. */
 export function createBaker(work) {
   const at = { WORK: work, RAW: path.join(work, 'gear'), OUT: path.join(work, 'models'), TEX: path.join(work, 'tex'), SK: path.join(work, 'skeleton.json') };
   fs.mkdirSync(at.OUT, { recursive: true });
-  const read = (file, empty) => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : empty;
   const manifest = path.join(at.OUT, 'manifest.json'), deps = path.join(work, 'deps.json');
-  const man = read(manifest, { items: {}, bodies: {} }), state = read(deps, {}), skel = read(at.SK, {});
+  const man = readJson(manifest, { items: {}, bodies: {} }), state = readJson(deps, {}), skel = readJson(at.SK, {});
   const put = (name, p) => { const sha = createHash('sha256').update(p.data).digest('hex'), file = `${name}.${sha.slice(0, 12)}.bin`; fs.writeFileSync(`${OUT}/${file}`, p.data); return { file, bytes: p.data.length, sha256: sha, triangles: p.tris } };
   let looseCut = 0;
   // textures: { game path: file name in <work>/tex } of this piece
@@ -101,7 +100,7 @@ export function createBaker(work) {
     const r = { ...piece, slot: piece.slot || slotOf(piece.cls) };
     bodyNow = r.body; const t0 = Date.now(), d = await io.read(`${RAW}/${r.cls}.${r.body}.glb`), worn = r.how === 'worn', W = worlds(d); let nodes = meshNodes(d); const base = `${r.body}_cds_undersuit_armor_01`;
   if (worn) { nodes = nodes.filter(n => !HEAD.test(n.getName())); if (r.slot !== 'undersuit') nodes = nodes.filter(n => n.getName() !== base) }
-  if (r.cls === BASE) { const N = d.getRoot().listNodes().filter(n => n.getName()), clips = JSON.parse(fs.readFileSync(path.join(WORK, 'pose', 'poses.json')))[r.body], J = new Set(meshNodes(d).flatMap(n => n.getSkin()?.listJoints() || [])), names = [...J].filter(n => !NOBONE.test(n.getName())); skeletons[r.body] = names.map(n => n.getName()); save(SK, skeletons); const poses = {};
+  if (r.cls === BASE) { const N = d.getRoot().listNodes().filter(n => n.getName()), clips = JSON.parse(fs.readFileSync(path.join(WORK, 'pose', 'poses.json')))[r.body], J = new Set(meshNodes(d).flatMap(n => n.getSkin()?.listJoints() || [])), names = [...J].filter(n => !NOBONE.test(n.getName())); skeletons[r.body] = names.map(n => n.getName()); writeJson(SK, skeletons); const poses = {};
     for (const [k, o] of Object.entries({ stand: { turn: POSE }, rifle: { clip: clips.stockedneutral }, pistol: { clip: clips.pistolneutral } })) { const P = worlds(d, o), bones = {}, ports = {}; for (const n of names) { const m = mul(P.get(n), invR(W.get(n))); bones[n.getName()] = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14].map(i => +m[i].toFixed(4)) } for (const n of N) if (/attach|WeaponBone/.test(n.getName())) ports[n.getName()] = r5(P.get(n)); poses[k] = { bones, ports } }
     const p = pack(plainHead(d, W, meshNodes(d).find(n => /_head$/.test(n.getName()))), 1800, { poses }); man.bodies[r.body] = { ...put('body_' + r.body, p), paint: p.paint }
     // without the real head the plain one stays
@@ -113,7 +112,7 @@ export function createBaker(work) {
   else { const c = collect(d, W, nodes, r.slot), cut = looseCut = worn ? 0 : dropLoose(c.groups), p = pack(c, BUDGET[r.slot] ?? 5000, worn ? {} : { loc }, sh); paint = p.paint; it.files[r.body] = put(nodes[0].getName().toLowerCase().replace(/[^a-z0-9_-]/g, '_').replace(/^root$/, r.slot).slice(0, 80) || 'mesh', p); state[gk] = { rec: it.files[r.body], keys: [...sh.keys] } }
   it.slot = r.slot; it.paint = paint; state[kk] = sh.keys; state[r.cls] = [...new Set([...(state[r.cls] || []), ...d.getRoot().listMaterials().flatMap(m => [m.getExtras()?.semantic?.source_material_path, ...(m.getExtras()?.semantic?.texture_slots || []).map(t => !t.is_virtual && t.path)]).filter(Boolean)])];
   const made = hit ? 'same shape' : `${it.files[r.body].triangles} tris, ${it.files[r.body].bytes} B${looseCut ? `, loose triangles out: ${looseCut}` : ''}`;
-    looseCut = 0; save(manifest, man); save(deps, state);
+    looseCut = 0; writeJson(manifest, man); writeJson(deps, state);
     return `${made}, ${Date.now() - t0} ms`;
   }
   return { bake, manifest: man };

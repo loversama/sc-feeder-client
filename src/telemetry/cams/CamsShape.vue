@@ -16,7 +16,7 @@ watch([body, gearBuilt], async ([b], [was]) => {
 <template>
   <img v-if="src" class="shape" :src="src" alt="A person whose gear is not known" />
   <!-- this PC has not built the body yet: our own drawn shape holds its place -->
-  <svg v-else-if="bodyWaits()" class="shape drawn" viewBox="0 0 100 240" aria-label="A person; the figure is not built yet">
+  <svg v-else-if="bodyWaits(body)" class="shape drawn" viewBox="0 0 100 240" aria-label="A person; the figure is not built yet">
     <circle cx="50" cy="24" r="15" />
     <path d="M38 42h24l14 8 8 62-9 2-9-46-2 40 5 46-4 78H55l-3-68h-4l-3 68H33l-4-78 5-46-2-40-9 46-9-2 8-62z" />
   </svg>

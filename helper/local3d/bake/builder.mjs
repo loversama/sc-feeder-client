@@ -13,6 +13,7 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
+import { readJson, stampOf, writeJson } from './files.mjs';
 import { BASE } from './kinds.mjs';
 import { poses } from './poses.mjs';
 import { HEAD_TEXTURES } from './head.mjs';
@@ -119,23 +120,15 @@ export async function openBuilder(work) {
   const baker = startBaker(work);
   helper.closed.then(() => baker.stop(helper.stopped()));
   const listed = path.join(work, 'models', 'manifest.json');
-  let manifest = fs.existsSync(listed) ? JSON.parse(fs.readFileSync(listed, 'utf8')) : { items: {}, bodies: {} };
+  let manifest = readJson(listed, { items: {}, bodies: {} });
   const waiting = [];
   const asked = new Map();
   let busy = null;
 
   // which game files each piece was built from: after an update it is built again
-  const stamp = () => {
-    try {
-      const s = fs.statSync(process.env.VOIDLOG_ARCHIVE);
-      return `${s.size}:${Math.round(s.mtimeMs)}`;
-    } catch {
-      return '';
-    }
-  };
-  const archive = stamp();
+  const archive = stampOf(process.env.VOIDLOG_ARCHIVE);
   const fromFile = path.join(work, 'built-from.json');
-  const builtFrom = fs.existsSync(fromFile) ? JSON.parse(fs.readFileSync(fromFile, 'utf8')) : {};
+  const builtFrom = readJson(fromFile, {});
 
   const has = (p) => {
     if (builtFrom[`${p.cls}.${p.body}`] !== archive) return false;
@@ -163,7 +156,7 @@ export async function openBuilder(work) {
       const baked = await baker.bake({ cls, how, body }, textures);
       manifest = baked.manifest;
       builtFrom[`${cls}.${body}`] = archive;
-      fs.writeFileSync(fromFile, JSON.stringify(builtFrom));
+      writeJson(fromFile, builtFrom);
       return baked.made;
     } finally {
       clear();
@@ -175,6 +168,8 @@ export async function openBuilder(work) {
       const next = waiting[0];
       const { piece } = next;
       try {
+        // a patch may be writing the game files: nothing more is read from them by this builder
+        if (stampOf(process.env.VOIDLOG_ARCHIVE) !== archive) await helper.abort();
         if (helper.stopped()) throw helper.stopped();
         const base = { cls: BASE, how: 'worn', body: piece.body };
         if (piece.body !== 's' && piece.cls !== BASE && !has(base)) {

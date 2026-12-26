@@ -52,6 +52,14 @@ export function buildWaits(d: { verdict: () => { running: boolean; via: string |
 /** Free memory below which no builder is started: it takes about 2.3 GB while it builds. */
 export const MIN_FREE_BYTES = 4e9;
 
+/** The game files must have stayed as they are this long: a launcher patches them over many minutes. */
+export const SETTLE_MS = 120_000;
+/** Seen for the first time and not written for this long, they are not being patched. */
+const LONG_STILL_MS = 3_600_000;
+
+/** Why nothing is being built although something waits. */
+export type BuildWait = 'game' | 'update' | 'memory' | 'helper';
+
 /** The builder's own names: mesh and the start of the checksum, without the server's variant. */
 const BUILT_FILE_RE = /^[a-z0-9_-]{1,100}\.[0-9a-f]{12}\.bin$/;
 const IDLE_MS = 30_000;
@@ -69,10 +77,19 @@ export function builtGearModels(d: {
   gameRunning: () => boolean;
   /** Classes that have a model now. */
   built: (classes: string[]) => void;
-  /** Classes asked for that have no model yet (waiting, being built, or could not be built). */
-  pending?: (classes: string[]) => void;
-  /** The game files there are now; a model built from others is built again, and shown until then. */
-  archiveId?: () => Promise<string | null>;
+  /**
+   * `cls.body` (`.s` for one mesh for both) of what waits or is being built. What could not be built is left out,
+   * except the body: without it there is no figure to show.
+   */
+  pending?: (keys: string[]) => void;
+  /** Told when the reason changes; null when nothing keeps the builder waiting. */
+  waiting?: (why: BuildWait | null) => void;
+  /**
+   * The game files there are now, and when they were last written. A model built from others is built again, and
+   * shown until then.
+   */
+  archive?: () => Promise<{ id: string; writtenAt: number } | null>;
+  now?: () => number;
   freeBytes?: () => number;
   warn: (msg: string) => void;
   idleMs?: number;
@@ -81,7 +98,7 @@ export function builtGearModels(d: {
   /** Asked for and not yet handed to a builder: kept while the game runs. In the order to build. */
   let wanted = new Map<string, Piece>();
   const inFlight = new Set<string>();
-  const failed = new Set<string>();
+  const failed = new Map<string, Piece>();
   const told = new Set<string>();
   let builder: Promise<Builder> | null = null;
   let closing: Promise<void> = Promise.resolve();
@@ -89,10 +106,31 @@ export function builtGearModels(d: {
   let tell: ReturnType<typeof setTimeout> | undefined;
   let stops = 0;
   let gameOn = false;
-  let shortOfMemory = false;
+  let why: BuildWait | null = null;
+  const now = d.now ?? Date.now;
+  /** The game files as last looked at; undefined before the first look. */
+  let files: string | null | undefined;
+  let since = -Infinity;
   /** `cls.body` of every piece without a model, with its class. */
   const open = new Map<string, string>();
-  const tellPending = () => d.pending?.([...new Set(open.values())]);
+  const tellPending = () => d.pending?.([...open].filter(([key, cls]) => cls === STAND_IN || !failed.has(key)).map(([key]) => key));
+
+  async function look(): Promise<void> {
+    if (!d.archive) return;
+    const at = await d.archive().catch(() => null);
+    const id = at?.id ?? null;
+    if (id === files) return;
+    since = files === undefined && at && now() - at.writtenAt > LONG_STILL_MS ? -Infinity : now();
+    if (files !== undefined) {
+      // other game files: what could not be built may be buildable now, and a builder on the old ones ends
+      for (const [key, piece] of failed) wanted.set(key, piece);
+      failed.clear();
+      stops = 0;
+      void drop('abort');
+    }
+    files = id;
+  }
+  const settled = () => !d.archive || (files != null && now() - since >= SETTLE_MS);
   const read = async <T,>(name: string, none: T): Promise<T> => {
     try {
       return JSON.parse(await fs.readFile(path.join(d.models, '..', name), 'utf8')) as T;
@@ -130,14 +168,19 @@ export function builtGearModels(d: {
   const stopped = (e: unknown) => /helper (stopped|ended)|baking ended/.test((e as Error).message);
 
   function flush(): void {
-    if (!wanted.size || d.gameRunning() || stops >= MAX_STOPS) return;
-    // waits for other programs to give memory back instead of starting and failing
-    if (!builder && d.freeBytes && d.freeBytes() < MIN_FREE_BYTES) {
-      if (!shortOfMemory) d.warn('Gear models wait: less than 4 GB of memory is free');
-      shortOfMemory = true;
-      return;
+    // short of memory: waits for other programs to give it back instead of starting and failing
+    const reason: BuildWait | null = !wanted.size ? null
+      : d.gameRunning() ? 'game'
+      : !settled() ? 'update'
+      : stops >= MAX_STOPS ? 'helper'
+      : !builder && d.freeBytes && d.freeBytes() < MIN_FREE_BYTES ? 'memory'
+      : null;
+    if (reason !== why) {
+      why = reason;
+      if (reason === 'memory') d.warn('Gear models wait: less than 4 GB of memory is free');
+      d.waiting?.(reason);
     }
-    shortOfMemory = false;
+    if (reason || !wanted.size) return;
     clearTimeout(idle);
     builder ??= closing.then(d.open);
     const using = builder;
@@ -165,8 +208,11 @@ export function builtGearModels(d: {
                   void drop();
                 }
               } else if (!failed.has(key)) {
-                failed.add(key);
+                failed.set(key, piece);
                 d.warn(`Gear model not built for ${piece.cls}: ${(e as Error).message}`);
+                tellPending();
+                // drawn again, now as a piece without a model
+                arrived(piece.cls);
               }
               done(key);
             },
@@ -195,7 +241,7 @@ export function builtGearModels(d: {
       const who: GearBody = body === 'f' ? 'f' : 'm';
       const have = await manifest();
       const from = await read<Record<string, string>>('built-from.json', {});
-      const now = (await d.archiveId?.()) ?? null;
+      await look();
       const found: GearSet = { items: {}, bodies: have.bodies, heads: have.heads };
       const missing: Array<[string, Piece]> = [];
       // the stand-in undersuit is the one that brings the body: first
@@ -207,7 +253,7 @@ export function builtGearModels(d: {
         // never the other body's shape on this one
         const key = `${cls}.${piece.body}`;
         // built from the game as it was before an update: shown until the new one is there
-        const stale = built && now !== null && from[key] !== now;
+        const stale = built && files != null && from[key] !== files;
         if (built) {
           found.items[cls] = item;
           open.delete(key);
@@ -232,7 +278,7 @@ export function builtGearModels(d: {
       if (running) void drop('abort');
       else {
         if (gameOn) stops = 0;
-        flush();
+        void look().then(flush);
       }
       gameOn = running;
     },

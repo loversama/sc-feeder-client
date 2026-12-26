@@ -65,7 +65,7 @@ async function dress(): Promise<void> {
     let set: GearSet = await api().gear(classes, props.body);
     // a helmet that is worn but not built yet: the plain head, so that nobody reads it as "no helmet"
     const helmet = props.kit.slots.helmet;
-    if (helmet && !helmet.lost && waits(helmet.cls) && !['hand', 'belt'].includes(props.kit.helmetAt ?? '')) set = { items: set.items, bodies: set.bodies };
+    if (helmet && !helmet.lost && waits(helmet.cls, props.body) && !['hand', 'belt'].includes(props.kit.helmetAt ?? '')) set = { items: set.items, bodies: set.bodies };
     code ??= await import('./figure.js');
     if (gone || run !== latest) return;
     if (!set.bodies[props.body]) return emit('available', false);

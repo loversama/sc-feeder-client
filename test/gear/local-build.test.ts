@@ -5,7 +5,8 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { builtGearModels, buildWaits, gearBuildOn, pieceOf, type Piece } from '../../electron/modules/gear-build';
+import { builtGearModels, buildWaits, gearBuildOn, pieceOf, SETTLE_MS, type Piece } from '../../electron/modules/gear-build';
+import { readJson, stampOf, writeJson } from '../../helper/local3d/bake/files.mjs';
 import { STAND_IN } from '../../shared/telemetry/gear-set';
 
 const HELMET = 'made_up_heavy_helmet_01';
@@ -13,15 +14,15 @@ const RIFLE = 'made_up_rifle_01';
 const sleep = (ms = 25) => new Promise((done) => setTimeout(done, ms));
 
 /** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
-function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string } = {}) {
+function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string; writtenAt?: number } = {}) {
   const queue: Array<{ piece: Piece; done: () => void; fail: (e: Error) => void; promise: Promise<unknown> }> = [];
   const waitingFor = (piece: Piece) => {
     const item = { piece } as (typeof queue)[number];
     item.promise = new Promise((resolve, reject) => Object.assign(item, { done: () => resolve('made'), fail: reject }));
     return item;
   };
-  const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], told: [] as string[][], warned: [] as string[], pending: [] as string[] };
-  const machine = { free: change.free ?? 16e9 };
+  const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], told: [] as string[][], warned: [] as string[], pending: [] as string[], waiting: [] as Array<string | null> };
+  const machine = { free: change.free ?? 16e9, archive: change.archive ?? 'now', writtenAt: change.writtenAt ?? 0, time: 1e9 };
   const manifest: { items: Record<string, { slot: string; paint: string[]; files: Record<string, unknown> }>; bodies: Record<string, unknown> } = { items: {}, bodies: {} };
   const game = { running: change.running ?? false };
   const work = path.join(os.tmpdir(), `vl-built-${process.pid}-${Math.random().toString(36).slice(2)}`);
@@ -34,8 +35,10 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     tellMs: 1,
     gameRunning: () => game.running,
     built: (classes) => log.told.push(classes),
-    pending: (classes) => (log.pending = classes),
-    archiveId: async () => change.archive ?? 'now',
+    pending: (keys) => (log.pending = keys),
+    waiting: (why) => log.waiting.push(why),
+    archive: async () => ({ id: machine.archive, writtenAt: machine.writtenAt }),
+    now: () => machine.time,
     freeBytes: () => machine.free,
     warn: (m) => log.warned.push(m),
     open: async () => {
@@ -64,7 +67,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
       item.files[body] = { file: `${cls}.000000000000.bin` };
       if (cls === STAND_IN) manifest.bodies[body] = { file: `body_${body}.lod0.000000000000.bin` };
       log.built.push(`${cls}.${body}`);
-      builtFrom[`${cls}.${body}`] = change.archive ?? 'now';
+      builtFrom[`${cls}.${body}`] = machine.archive;
       await write();
       await fs.writeFile(path.join(work, 'built-from.json'), JSON.stringify(builtFrom));
       next.done();
@@ -191,17 +194,69 @@ test('a helper that keeps ending on its own is given up after three tries', asyn
   await r.models.dispose();
 });
 
-test('the views are told which pieces have no model yet, until each is there', async () => {
+test('the views are told what still waits; what cannot be built no longer reads as waiting, except the body', async () => {
   const r = rig();
   await r.models.set([HELMET], 'm');
-  assert.deepEqual(r.log.pending.sort(), [STAND_IN, HELMET].sort());
+  assert.deepEqual(r.log.pending.sort(), [`${HELMET}.m`, `${STAND_IN}.m`].sort());
+  await sleep();
+  await r.step('no entity record');
+  assert.deepEqual(r.log.pending.sort(), [`${HELMET}.m`, `${STAND_IN}.m`].sort(), 'the grey figure stays without a body');
+  await r.step('no entity record');
+  assert.deepEqual(r.log.pending, [`${STAND_IN}.m`], 'the helmet is drawn as any piece without a model');
+  await r.models.set([HELMET], 'm');
+  assert.deepEqual(r.log.pending, [`${STAND_IN}.m`]);
+  await r.models.dispose();
+});
+
+test('nothing starts while the game files are being written; what failed is tried again once they changed', async () => {
+  const r = rig();
+  await r.models.set([RIFLE], 'm');
   await sleep();
   await r.step();
-  assert.deepEqual(r.log.pending, [HELMET]);
-  await r.step('no entity record');
-  await r.models.set([HELMET], 'm');
-  assert.deepEqual(r.log.pending, [HELMET], 'what cannot be built never reads as not worn');
+  await r.step('half a file');
+  assert.deepEqual(r.waiting(), []);
+  // the launcher starts to patch: no game process, the archive changes look after look
+  r.machine.archive = 'patching';
+  r.machine.writtenAt = r.machine.time;
+  r.models.gameChanged(false);
+  await sleep();
+  r.machine.time += SETTLE_MS - 1;
+  r.models.gameChanged(false);
+  await sleep();
+  assert.equal(r.log.opened, 1, 'not yet');
+  assert.equal(r.log.closed + r.log.aborted, 1, 'the builder on the old files ended');
+  assert.equal(r.log.waiting.at(-1), 'update');
+  r.machine.time += 1;
+  r.models.gameChanged(false);
+  await sleep();
+  assert.equal(r.log.opened, 2);
+  assert.deepEqual(r.waiting(), [`${RIFLE}.s`]);
+  assert.equal(r.log.waiting.at(-1), null);
   await r.models.dispose();
+});
+
+test('files written a moment before the app started wait out the two minutes too', async () => {
+  const r = rig({ writtenAt: 1e9 - 60_000 });
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  assert.equal(r.log.opened, 0);
+  assert.deepEqual(r.log.waiting, ['update']);
+  r.machine.time += SETTLE_MS;
+  r.models.gameChanged(false);
+  await sleep();
+  assert.equal(r.log.opened, 1);
+  await r.models.dispose();
+});
+
+test('half a file left by a crash counts as empty, and files are written beside and renamed', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vl-files-'));
+  const file = path.join(dir, 'built-from.json');
+  await fs.writeFile(file, '{"a.s":"1');
+  assert.deepEqual(readJson(file, {}), {});
+  writeJson(file, { a: 1 });
+  assert.deepEqual(readJson(file, {}), { a: 1 });
+  assert.deepEqual(await fs.readdir(dir), ['built-from.json']);
+  assert.equal(stampOf(path.join(dir, 'gone')), '');
 });
 
 test('after a game update the old piece is shown until the new one is built', async () => {
@@ -226,6 +281,7 @@ test('with little memory free the builder waits instead of starting', async () =
   await sleep();
   assert.equal(r.log.opened, 0);
   assert.equal(r.log.warned.length, 1, 'said once');
+  assert.deepEqual(r.log.waiting, ['memory']);
   r.machine.free = 8e9;
   r.models.gameChanged(false);
   await sleep();

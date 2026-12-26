@@ -36,7 +36,7 @@ const hurt = computed(() => (missing.value ? injuryRows(kit.value?.injuries, 0) 
   <div class="cb">
     <div class="in" :class="{ known: kit }">
       <div class="fig">
-        <InjuryFigure v-if="kit && !missing && !bodyWaits()" :kit="kit" :body="body" :real="realColours" :now="0" @available="(yes) => (missing = !yes)" />
+        <InjuryFigure v-if="kit && !missing && !bodyWaits(body)" :kit="kit" :body="body" :real="realColours" :now="0" @available="(yes) => (missing = !yes)" />
         <CamsShape v-else />
       </div>
       <div class="side">

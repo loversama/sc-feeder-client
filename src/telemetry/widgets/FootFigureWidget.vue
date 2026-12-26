@@ -37,7 +37,7 @@ onBeforeUnmount(() => sized?.disconnect());
     </template>
     <!-- a hurt limb is coloured on a plain suit when nothing worn is known; without one, the grey shape -->
     <div ref="who" class="who" :class="{ unknown: !kitKnown(kit), capped: most }" :style="most ? { '--most': `${most}px` } : undefined">
-      <InjuryFigure v-if="kitShows(kit) && !bodyWaits()" :kit="kit" :body="body" :real="realColours" :tight="!!most" :now="now" @available="(yes) => (figureMissing = !yes)" />
+      <InjuryFigure v-if="kitShows(kit) && !bodyWaits(body)" :kit="kit" :body="body" :real="realColours" :tight="!!most" :now="now" @available="(yes) => (figureMissing = !yes)" />
       <CamsShape v-else />
       <p v-if="!kitKnown(kit)" class="tl-k">Gear not known</p>
     </div>

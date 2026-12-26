@@ -179,12 +179,16 @@ function builtGear(): GearModels {
     built: (classes) => {
       for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-built', classes);
     },
-    pending: (classes) => {
-      for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-pending', classes);
+    pending: (keys) => {
+      for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-pending', keys);
     },
-    archiveId: async () => {
+    // only the state for now: the popup and the settings will show it
+    waiting: (why) => {
+      for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-waiting', why);
+    },
+    archive: async () => {
       const s = await stat(process.env.VOIDLOG_ARCHIVE ?? '').catch(() => null);
-      return s && `${s.size}:${Math.round(s.mtimeMs)}`;
+      return s && { id: `${s.size}:${Math.round(s.mtimeMs)}`, writtenAt: s.mtimeMs };
     },
     freeBytes: freemem,
     warn: (m) => logger.warn(MODULE_NAME, m),

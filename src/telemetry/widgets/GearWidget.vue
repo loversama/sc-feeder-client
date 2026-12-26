@@ -8,7 +8,7 @@ import { gearFit, gearRows, injuryRows, PICTURED, TIER_COLOURS, TIER_NOTE, wornL
 import { useTelemetry } from '../useTelemetry';
 import { gearBuilt, stillBare, waits } from '../figure/built';
 
-const { kit, wornAt, now, wikiPaths, openWiki } = useTelemetry();
+const { kit, wornAt, now, body, wikiPaths, openWiki } = useTelemetry();
 const rows = computed(() => (kit.value ? gearRows(kit.value) : []));
 const hurt = computed(() => injuryRows(kit.value?.injuries, now.value));
 
@@ -87,8 +87,8 @@ function open(cls?: string): void {
           <dt class="tl-k">{{ r.label }}</dt>
           <dd><span>{{ r.name }}</span></dd>
           <span v-if="pictured(r) && fit.form < 3" class="pic"><WeaponShot :cls="r.cls!" :size="fit.form ? 'row' : 'large'" :turning="over === r.slot" @none="without(r.cls!)" /></span>
-          <span v-else-if="waits(r.cls) && PICTURED.has(r.slot) && fit.form < 3" class="pic ghost" aria-hidden="true"><svg viewBox="0 0 72 26"><path d="M4 9h44v-2h16v5H48l-2 3H32l-3 7h-6l2-7H16l-6 5H4z" /></svg></span>
-          <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}<small v-if="waits(r.cls)" class="unbuilt">not built yet</small></em>
+          <span v-else-if="waits(r.cls, body) && PICTURED.has(r.slot) && fit.form < 3" class="pic ghost" aria-hidden="true"><svg viewBox="0 0 72 26"><path d="M4 9h44v-2h16v5H48l-2 3H32l-3 7h-6l2-7H16l-6 5H4z" /></svg></span>
+          <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}<small v-if="waits(r.cls, body)" class="unbuilt">not built yet</small></em>
         </div>
       </dl>
       <MoreList v-if="hidden" class="rest" :label="`+${hidden} more`" title="All weapons">
@@ -123,7 +123,7 @@ function open(cls?: string): void {
           <span v-if="!fit.form && r.cls && !bare.has(r.cls)" class="pic"><WeaponShot :cls="r.cls" size="worn" @none="without(r.cls!)" /></span>
           <dt class="tl-k">{{ r.label }}</dt>
           <dd><span>{{ r.name }}</span></dd>
-          <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}<small v-if="waits(r.cls)" class="unbuilt">not built yet</small></em>
+          <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}<small v-if="waits(r.cls, body)" class="unbuilt">not built yet</small></em>
         </div>
       </dl>
       <MoreList v-else-if="worn.length" class="pieces" label="" title="Armour and pack">

@@ -15,8 +15,10 @@ export interface VoidlogTelemetryApi {
   gear(classes: string[], body?: 'm' | 'f'): Promise<GearSet>;
   /** Development only: models built on this PC arrived (figure/built.ts). */
   onGearBuilt?(cb: (classes: string[]) => void): () => void;
-  /** Development only as well: the classes asked for that have no model yet. */
-  onGearPending?(cb: (classes: string[]) => void): () => void;
+  /** Development only as well: `cls.body` of what has no model yet and is going to get one (and a missing body). */
+  onGearPending?(cb: (keys: string[]) => void): () => void;
+  /** Why the builder waits, or null. */
+  onGearWaiting?(cb: (why: 'game' | 'update' | 'memory' | 'helper' | null) => void): () => void;
   gearFile(name: string, again?: boolean): Promise<Uint8Array | null>;
   figureColours(): Promise<'voidlog' | 'real'>;
   onFigureColours(cb: (colours: 'voidlog' | 'real') => void): () => void;

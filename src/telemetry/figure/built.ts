@@ -3,7 +3,7 @@
  * so in any other run nothing here ever changes. What was drawn without them is drawn again, over the old picture.
  */
 import { shallowRef } from 'vue';
-import { STAND_IN } from '../../../shared/telemetry/gear-set';
+import { STAND_IN, type GearBody } from '../../../shared/telemetry/gear-set';
 
 export const gearBuilt = shallowRef<{ n: number; classes: readonly string[] }>({ n: 0, classes: [] });
 const forgets: Array<() => void> = [];
@@ -19,13 +19,20 @@ export function arrived(classes: readonly string[]): void {
 /** `bare` (classes a view found no model for) without the ones that have one now. */
 export const stillBare = (bare: ReadonlySet<string>, built: readonly string[]): Set<string> => new Set([...bare].filter((cls) => !built.includes(cls.toLowerCase())));
 
-/** Classes that are known but have no model yet. Empty unless this PC builds its own models. */
+/** `cls.body` of what is known but has no model yet. Empty unless this PC builds its own models. */
 export const gearPending = shallowRef<ReadonlySet<string>>(new Set());
-export const waits = (cls?: string): boolean => !!cls && gearPending.value.has(cls.toLowerCase());
+/** Why the builder waits; for the popup and the settings to come. */
+export const gearWaiting = shallowRef<'game' | 'update' | 'memory' | 'helper' | null>(null);
+export function waits(cls?: string, body?: GearBody): boolean {
+  if (!cls) return false;
+  const c = cls.toLowerCase();
+  return [body ?? 'm', body ?? 'f', 's'].some((b) => gearPending.value.has(`${c}.${b}`));
+}
 /** The stand-in undersuit brings the body: while it is missing there is no figure to draw at all. */
-export const bodyWaits = (): boolean => waits(STAND_IN);
+export const bodyWaits = (body: GearBody): boolean => waits(STAND_IN, body);
 
 if (typeof window !== 'undefined') {
   window.voidlogTelemetry?.onGearBuilt?.(arrived);
-  window.voidlogTelemetry?.onGearPending?.((classes) => (gearPending.value = new Set(classes)));
+  window.voidlogTelemetry?.onGearPending?.((keys) => (gearPending.value = new Set(keys)));
+  window.voidlogTelemetry?.onGearWaiting?.((why) => (gearWaiting.value = why));
 }
