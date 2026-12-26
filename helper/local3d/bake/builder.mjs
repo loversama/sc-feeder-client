@@ -154,7 +154,8 @@ export async function openBuilder(work, parts = {}) {
   async function build({ cls, how, body }) {
     await helper.send(['reads']);
     const [done] = await helper.send([`gear\t${cls}\t${how}\t${body}`]);
-    if (!done.ok) throw Error(done.error);
+    // `code`: the helper's word that the game has nothing to build this piece from
+    if (!done.ok) throw Object.assign(Error(done.error), { code: done.code });
     manifest = done.data.manifest;
     await keep({ cls, how, body }, `${cls}.${body}`);
     stamp(`${cls}.${body}`);

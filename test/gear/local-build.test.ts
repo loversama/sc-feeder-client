@@ -66,7 +66,8 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
   });
   const step = async (error?: string) => {
     const next = queue.shift()!;
-    if (error) next.fail(Error(error));
+    // the helper's word beside its text, as jobs.rs says it
+    if (error) next.fail(Object.assign(Error(error), { code: { 'no entity record': 'no-record', 'nothing to draw': 'empty' }[error] }));
     else {
       const { cls, body } = next.piece;
       const item = (manifest.items[cls] ??= { slot: 'x', paint: [], files: {} });
@@ -455,17 +456,10 @@ test('what cannot be built is not tried again after a restart, until the game fi
   await second.models.dispose();
 });
 
-test('only what the game files cannot give is named as never built', () => {
-  assert.ok(neverBuilt('no entity record', RIFLE));
-  assert.ok(neverBuilt('nothing to draw', RIFLE));
-  assert.ok(neverBuilt(`not worn: ["${HELMET}: no such wearable item"]`, HELMET));
-  assert.ok(neverBuilt(`not worn: ["${HELMET}: no Female mesh"]`, HELMET));
-  assert.ok(!neverBuilt(`not worn: ["${STAND_IN}: no such wearable item"]`, HELMET), 'the figure underneath');
-  assert.ok(!neverBuilt(`not worn: ["${HELMET}: no free port accepts Char_Armor_Helmet"]`, HELMET));
-  assert.ok(!neverBuilt('body: nothing to draw', HELMET));
-  assert.ok(!neverBuilt('helper stopped: game running', HELMET));
-  assert.ok(!neverBuilt('ENOSPC: no space left on device, write', HELMET));
-  assert.ok(!neverBuilt('no texture x', HELMET));
+test('only the helper\'s word makes a piece never built, whatever the text says', () => {
+  for (const code of ['no-record', 'empty', 'not-worn']) assert.ok(neverBuilt(Object.assign(Error('any words'), { code })), code);
+  for (const text of ['no entity record', 'nothing to draw', 'body: nothing to draw', 'helper stopped: game running', 'no texture x']) assert.ok(!neverBuilt(Error(text)), text);
+  assert.ok(!neverBuilt(Object.assign(Error('a new word'), { code: 'something-else' })));
 });
 
 test('a view is told which pieces will never have a model, also after a restart; a passing fault is not one', async () => {
@@ -622,6 +616,15 @@ test('after a game update a piece is built again when a file, a value or the bui
   writePacked(record, { ...readPacked(record, {}), builder: BUILDER - 1 });
   await b.run(true);
   assert.equal(b.game.baked.length, 5, 'an older builder');
+});
+
+test('builder.mjs hands the helper\'s word on, but not one about the figure underneath', async () => {
+  const b = await madeUp();
+  const helper = { ...b.helper, send: async (lines: string[]) => lines.map((line) => (/^(gear|worn|rigid)\t/.test(line) ? { ok: false, error: 'nothing to draw', code: 'empty' } : { ok: true, data: [] })) };
+  const builder = await openBuilder(b.work, { helper });
+  const code = (piece: Piece) => builder.piece(piece).then(() => 'built', (e: Error & { code?: string }) => e.code);
+  assert.equal(await code({ cls: RIFLE, how: 'rigid', body: 's' }), 'empty');
+  assert.equal(await code({ cls: HELMET, how: 'worn', body: 'm' }), undefined);
 });
 
 test('builder.mjs says which piece the helper died on', async () => {

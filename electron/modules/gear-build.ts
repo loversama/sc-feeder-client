@@ -92,11 +92,10 @@ export type BuiltGearModels = GearModels & {
 };
 
 /**
- * Whether this piece can never be built from these game files: it is not in the game data, or has nothing to draw.
- * Anything else may have been a passing fault. `body: …` is about the figure underneath, not this piece.
+ * The helper's word (jobs.rs) that these game files hold nothing to build this piece from: no record, nothing to draw,
+ * or not wearable. Anything else may have been a passing fault; a fault of the figure underneath carries no word.
  */
-export const neverBuilt = (error: string, cls: string): boolean =>
-  error === 'no entity record' || error === 'nothing to draw' || (error.startsWith('not worn: ') && new RegExp(`"${cls}: no (such wearable item|(fe)?male mesh)"`, 'i').test(error));
+export const neverBuilt = (error: unknown): boolean => ['no-record', 'empty', 'not-worn'].includes((error as { code?: string }).code ?? '');
 
 /** After a write found the disk full, this long until it is tried again. */
 export const FULL_WAIT_MS = 60_000;
@@ -362,7 +361,7 @@ export function builtGearModels(d: {
                 flush();
               } else if (!failed.has(key)) {
                 failed.set(key, piece);
-                const never = neverBuilt((e as Error).message, piece.cls);
+                const never = neverBuilt(e);
                 if (never) hopeless.set(key, files ?? '');
                 void queue?.failed(key, files ?? '', never);
                 d.warn(`Gear model not built for ${piece.cls}: ${(e as Error).message}`);
