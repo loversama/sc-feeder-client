@@ -589,7 +589,7 @@ async function madeUp() {
     assert.equal(answer.from[`${RIFLE}.s`], stampId(stampOf(archive)), 'marked as built from the files there are');
     return answer;
   };
-  return { work, game, run };
+  return { work, game, run, helper };
 }
 
 test('after a game update a piece whose files and values are the same is kept and marked anew', async () => {
@@ -623,6 +623,34 @@ test('after a game update a piece is built again when a file, a value or the bui
   writePacked(record, { ...readPacked(record, {}), builder: BUILDER - 1 });
   await b.run(true);
   assert.equal(b.game.baked.length, 5, 'an older builder');
+});
+
+test('a baking thread that dies of one piece fails that piece only; one that cannot start is the builder\'s fault', async () => {
+  const b = await madeUp();
+  const script = path.join(b.work, 'worker.mjs');
+  await fs.writeFile(script, `
+    import { parentPort } from 'node:worker_threads';
+    parentPort.postMessage({ ready: true });
+    parentPort.on('message', ({ piece }) => {
+      if (piece.cls === '${HELMET}') throw Error('out of memory');
+      parentPort.postMessage({ made: 'baked', manifest: { items: {}, bodies: {} } });
+    });
+  `);
+  // closing the helper ends the thread, as the real one's end does
+  const helper = () => {
+    let end = () => {};
+    const closed = new Promise<void>((resolve) => (end = resolve));
+    return { ...b.helper, closed, close: async () => end() };
+  };
+  const builder = await openBuilder(b.work, { helper: helper(), workerFile: script });
+  await assert.rejects(builder.piece({ cls: HELMET, how: 'rigid', body: 's' }), { message: 'out of memory' });
+  assert.equal(((await builder.piece({ cls: RIFLE, how: 'rigid', body: 's' })) as { made: unknown }).made, 'baked');
+  await builder.close();
+
+  await fs.writeFile(script, "throw Error('no such module');");
+  const broken = await openBuilder(b.work, { helper: helper(), workerFile: script });
+  for (const cls of [HELMET, RIFLE]) await assert.rejects(broken.piece({ cls, how: 'rigid', body: 's' }), /baking ended: no such module/);
+  await broken.close();
 });
 
 test('pause stops what is on screen too and says so; Resume goes on with it', async () => {
