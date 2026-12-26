@@ -22,6 +22,36 @@ export const gearBuildOn = (isPackaged: boolean, env: Record<string, string | un
 export const pieceOf = (cls: string, body: GearBody): Piece =>
   !/_backpack_/.test(cls) && /_(helmet|core|arms|legs)_|undersuit|flightsuit/.test(cls) ? { cls, how: 'worn', body } : { cls, how: 'rigid', body: 's' };
 
+/**
+ * Whether the builder has to wait for the game. A recently written Game.log alone counts as running for the rest of
+ * the app, but right after a start of the app there is nothing to wait for when no game process is there: the check
+ * of the processes decides. Once this run has seen the game, the log keeps it waiting as usual.
+ */
+export function buildWaits(d: { verdict: () => { running: boolean; via: string | null }; check: () => Promise<{ steps: Array<{ step: string; ok: boolean; found: boolean }> }>; now?: () => number }): () => boolean {
+  const now = d.now ?? Date.now;
+  let seen = false;
+  let absent = false;
+  let checkedAt = -Infinity;
+  return () => {
+    const { running, via } = d.verdict();
+    if (!running) return false;
+    if (via !== 'game-log') seen = true;
+    if (seen) return true;
+    if (now() - checkedAt >= 30_000) {
+      checkedAt = now();
+      void d.check().then(({ steps }) => {
+        const processes = steps.filter((s) => s.step === 'tasklist' || s.step === 'powershell' || s.step === 'proc');
+        if (processes.some((s) => s.found)) seen = true;
+        absent = processes.some((s) => s.ok) && !processes.some((s) => s.found);
+      }, () => undefined);
+    }
+    return !absent;
+  };
+}
+
+/** Free memory below which no builder is started: it takes about 2.3 GB while it builds. */
+export const MIN_FREE_BYTES = 4e9;
+
 /** The builder's own names: mesh and the start of the checksum, without the server's variant. */
 const BUILT_FILE_RE = /^[a-z0-9_-]{1,100}\.[0-9a-f]{12}\.bin$/;
 const IDLE_MS = 30_000;
@@ -39,6 +69,11 @@ export function builtGearModels(d: {
   gameRunning: () => boolean;
   /** Classes that have a model now. */
   built: (classes: string[]) => void;
+  /** Classes asked for that have no model yet (waiting, being built, or could not be built). */
+  pending?: (classes: string[]) => void;
+  /** The game files there are now; a model built from others is built again, and shown until then. */
+  archiveId?: () => Promise<string | null>;
+  freeBytes?: () => number;
   warn: (msg: string) => void;
   idleMs?: number;
   tellMs?: number;
@@ -54,6 +89,17 @@ export function builtGearModels(d: {
   let tell: ReturnType<typeof setTimeout> | undefined;
   let stops = 0;
   let gameOn = false;
+  let shortOfMemory = false;
+  /** `cls.body` of every piece without a model, with its class. */
+  const open = new Map<string, string>();
+  const tellPending = () => d.pending?.([...new Set(open.values())]);
+  const read = async <T,>(name: string, none: T): Promise<T> => {
+    try {
+      return JSON.parse(await fs.readFile(path.join(d.models, '..', name), 'utf8')) as T;
+    } catch {
+      return none;
+    }
+  };
 
   const manifest = async (): Promise<GearSet> => {
     try {
@@ -85,6 +131,13 @@ export function builtGearModels(d: {
 
   function flush(): void {
     if (!wanted.size || d.gameRunning() || stops >= MAX_STOPS) return;
+    // waits for other programs to give memory back instead of starting and failing
+    if (!builder && d.freeBytes && d.freeBytes() < MIN_FREE_BYTES) {
+      if (!shortOfMemory) d.warn('Gear models wait: less than 4 GB of memory is free');
+      shortOfMemory = true;
+      return;
+    }
+    shortOfMemory = false;
     clearTimeout(idle);
     builder ??= closing.then(d.open);
     const using = builder;
@@ -98,6 +151,8 @@ export function builtGearModels(d: {
           void b.piece(piece, { front: true }).then(
             () => {
               stops = 0;
+              open.delete(key);
+              tellPending();
               arrived(piece.cls);
               done(key);
             },
@@ -139,6 +194,8 @@ export function builtGearModels(d: {
     async set(worn, body) {
       const who: GearBody = body === 'f' ? 'f' : 'm';
       const have = await manifest();
+      const from = await read<Record<string, string>>('built-from.json', {});
+      const now = (await d.archiveId?.()) ?? null;
       const found: GearSet = { items: {}, bodies: have.bodies, heads: have.heads };
       const missing: Array<[string, Piece]> = [];
       // the stand-in undersuit is the one that brings the body: first
@@ -148,9 +205,16 @@ export function builtGearModels(d: {
         const item = have.items[cls];
         const built = !!item?.files[piece.body] && (cls !== STAND_IN || !!have.bodies[who]);
         // never the other body's shape on this one
-        if (built) found.items[cls] = item;
-        else if (!failed.has(`${cls}.${piece.body}`)) missing.push([`${cls}.${piece.body}`, piece]);
+        const key = `${cls}.${piece.body}`;
+        // built from the game as it was before an update: shown until the new one is there
+        const stale = built && now !== null && from[key] !== now;
+        if (built) {
+          found.items[cls] = item;
+          open.delete(key);
+        } else open.set(key, cls);
+        if ((!built || stale) && !failed.has(key)) missing.push([key, piece]);
       }
+      tellPending();
       if (missing.length) {
         // what was asked for last is what is on screen: ahead of what still waits
         wanted = new Map([...missing, ...[...wanted].filter(([key]) => !missing.some(([k]) => k === key))]);

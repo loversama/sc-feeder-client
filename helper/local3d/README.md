@@ -54,20 +54,28 @@ server.
 On foot, Org, Party and Body cams draw what is built and ask for the rest; the newest request is built first, and the
 page redraws when a piece arrives. The helper is closed after 30 s without work.
 
-**Nothing is built while the game runs.** Somebody met in gear that was never built shows, until the game is closed,
-what the app shows today for a missing model: the figure without that piece (a bare head for a missing helmet), a
-plain outline for a gun. With no body built yet there is no figure at all. Meeting unknown gear mid-game is the normal
-case, so this needs an answer before it can ship. The app takes a recently written game log for a running game, so
-building starts about two to three minutes after the game is closed.
+**Nothing is built while the game runs.** A piece that is worn but not built yet never reads as not worn: a missing
+helmet shows the plain head instead of the face, and the gear lists say "not built yet" (a gun gets an outline). With
+no body built yet a grey figure of our own drawing holds the place. Right after a start of the app a recently written
+game log alone does not keep the builder waiting when no game process is there.
 
 **Memory** while building: the helper peaks at 1.56 GB and the baker at 0.55 to 0.74 GB, about 2.3 GB together on top
-of the app; an idle helper holds about 0.9 GB. On a PC with 8 GB this happens only with the game closed, but other
-programs can leave less than that free. The helper has a limit of 2500 MB and stops rather than grows past it (the app
-tries three times); the baker has no limit. Not tried on an 8 GB PC, and nothing is tuned yet.
+of the app; an idle helper holds about 0.9 GB. The builder is not started with less than 4 GB free; it waits. The
+helper has a limit of 2500 MB and stops rather than grows past it. The baker's limit (1 GB) covers the script's own
+memory, not the buffers of the files it reads, so it is not a hard one. Not tried on an 8 GB PC.
+
+**Game updates:** `built-from.json` beside the models says which game files each was built from. A piece from older
+ones is shown as it is until it has been built again, when a view asks for it.
 
 `check/app-build-shot.mjs` runs the built app with the switch on against a made-up server and writes down every request.
 
-Built models are not thrown away when the game gets an update; that is still to do.
+### Decided, not built yet
+
+All gear is built in the background while the game is closed, once the player has said yes: own gear first, then the
+gear of friends and org members seen lately, then the rest. It can be paused and goes on after a restart. That is the
+answer to gear met during the game that was never built.
+
+Still to check: Windows as the app's side of this, a film of the swap, Org and Body cams in the built app.
 
 ## A station (`bake/station.mjs`)
 

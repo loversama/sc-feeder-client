@@ -6,7 +6,7 @@ import TlPanel from '../parts/TlPanel.vue';
 import WeaponShot from '../figure/WeaponShot.vue';
 import { gearFit, gearRows, injuryRows, PICTURED, TIER_COLOURS, TIER_NOTE, wornLabel, type GearForm, type GearRow } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
-import { gearBuilt, stillBare } from '../figure/built';
+import { gearBuilt, stillBare, waits } from '../figure/built';
 
 const { kit, wornAt, now, wikiPaths, openWiki } = useTelemetry();
 const rows = computed(() => (kit.value ? gearRows(kit.value) : []));
@@ -87,7 +87,8 @@ function open(cls?: string): void {
           <dt class="tl-k">{{ r.label }}</dt>
           <dd><span>{{ r.name }}</span></dd>
           <span v-if="pictured(r) && fit.form < 3" class="pic"><WeaponShot :cls="r.cls!" :size="fit.form ? 'row' : 'large'" :turning="over === r.slot" @none="without(r.cls!)" /></span>
-          <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}</em>
+          <span v-else-if="waits(r.cls) && PICTURED.has(r.slot) && fit.form < 3" class="pic ghost" aria-hidden="true"><svg viewBox="0 0 72 26"><path d="M4 9h44v-2h16v5H48l-2 3H32l-3 7h-6l2-7H16l-6 5H4z" /></svg></span>
+          <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}<small v-if="waits(r.cls)" class="unbuilt">not built yet</small></em>
         </div>
       </dl>
       <MoreList v-if="hidden" class="rest" :label="`+${hidden} more`" title="All weapons">
@@ -122,7 +123,7 @@ function open(cls?: string): void {
           <span v-if="!fit.form && r.cls && !bare.has(r.cls)" class="pic"><WeaponShot :cls="r.cls" size="worn" @none="without(r.cls!)" /></span>
           <dt class="tl-k">{{ r.label }}</dt>
           <dd><span>{{ r.name }}</span></dd>
-          <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}</em>
+          <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}<small v-if="waits(r.cls)" class="unbuilt">not built yet</small></em>
         </div>
       </dl>
       <MoreList v-else-if="worn.length" class="pieces" label="" title="Armour and pack">
@@ -192,6 +193,8 @@ h4 { margin: 12px 0 2px; }
   .f2 dl.worn > div { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'k k' 'n w'; align-content: center; min-height: 34px; }
   .f2 dl.worn dt { line-height: 12px; }
 }
+.unbuilt { grid-area: auto; margin-left: 6px; font-style: normal; font-weight: 400; letter-spacing: 0; text-transform: none; color: var(--tl-faint); }
+.ghost svg { width: 100%; height: 100%; fill: none; stroke: var(--tl-faint); stroke-width: 1; stroke-dasharray: 3 2; }
 /* smallest: words only */
 .f3 dl > div { min-height: 22px; }
 .worst, .pieces :deep(.more), .rest :deep(.more) { min-height: 26px; line-height: 26px; }

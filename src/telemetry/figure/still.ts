@@ -9,7 +9,7 @@ import { kitFromGear } from '../../../shared/telemetry/live-gear';
 import type { GearBody, GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure } from './figure.js';
 import type { GearSource } from './weapon-shot';
-import { gearBuilt, onForget } from './built';
+import { gearBuilt, onForget, waits } from './built';
 
 /** Twice the size a card shows. */
 const SIZE = { width: 240, height: 400 };
@@ -27,7 +27,9 @@ async function draw(gear: unknown, from: GearSource, body: GearBody, real: boole
   const kit = kitFromGear(gear, () => '');
   if (!kit) return null;
   const classes = Object.values(kit.slots).flatMap((item) => (item?.cls ? [item.cls] : []));
-  const set = await from.set(classes);
+  let set = await from.set(classes);
+  // worn but not built yet: the plain head instead of the face, as on the figure that turns
+  if (waits(kit.slots.helmet?.cls) && !['hand', 'belt'].includes(kit.helmetAt ?? '')) set = withoutHeads(set);
   // never a stand-in suit for somebody: without a model of anything they wear there is no picture
   const worn = ARMOUR.some((slot) => !!set.items[kit.slots[slot]?.cls?.toLowerCase() ?? '']);
   if (!worn || !set.bodies[body]) return null;

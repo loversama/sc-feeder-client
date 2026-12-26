@@ -24,7 +24,7 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import type { KitView } from '../../../shared/telemetry/kit';
 import type { GearBody, GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure, Injuries, Zone } from './figure.js';
-import { gearBuilt } from './built';
+import { gearBuilt, waits } from './built';
 
 const props = defineProps<{ kit: KitView; body: GearBody; injuries?: Injuries; real?: boolean; tight?: boolean }>();
 const emit = defineEmits<{
@@ -62,7 +62,10 @@ async function dress(): Promise<void> {
   const run = ++latest;
   const classes = Object.values(props.kit.slots).flatMap((item) => (item?.cls ? [item.cls] : []));
   try {
-    const set: GearSet = await api().gear(classes, props.body);
+    let set: GearSet = await api().gear(classes, props.body);
+    // a helmet that is worn but not built yet: the plain head, so that nobody reads it as "no helmet"
+    const helmet = props.kit.slots.helmet;
+    if (helmet && !helmet.lost && waits(helmet.cls) && !['hand', 'belt'].includes(props.kit.helmetAt ?? '')) set = { items: set.items, bodies: set.bodies };
     code ??= await import('./figure.js');
     if (gone || run !== latest) return;
     if (!set.bodies[props.body]) return emit('available', false);

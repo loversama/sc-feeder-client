@@ -4,7 +4,7 @@
  * they are closed), their guns as on the Org card and the rest by name. Gear not known: the grey shape.
  */
 import { computed, ref, shallowRef, watch } from 'vue';
-import { gearBuilt } from '../figure/built';
+import { bodyWaits, gearBuilt } from '../figure/built';
 import InjuryFigure from '../figure/InjuryFigure.vue';
 import OverviewGuns from '../overview/OverviewGuns.vue';
 import { gunsOf } from '../overview/rules';
@@ -36,7 +36,7 @@ const hurt = computed(() => (missing.value ? injuryRows(kit.value?.injuries, 0) 
   <div class="cb">
     <div class="in" :class="{ known: kit }">
       <div class="fig">
-        <InjuryFigure v-if="kit && !missing" :kit="kit" :body="body" :real="realColours" :now="0" @available="(yes) => (missing = !yes)" />
+        <InjuryFigure v-if="kit && !missing && !bodyWaits()" :kit="kit" :body="body" :real="realColours" :now="0" @available="(yes) => (missing = !yes)" />
         <CamsShape v-else />
       </div>
       <div class="side">

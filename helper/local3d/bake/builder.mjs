@@ -19,7 +19,8 @@ import { HEAD_TEXTURES } from './head.mjs';
 
 /** Bakes on its own thread; `stop` ends it in the middle of a piece. */
 function startBaker(work) {
-  const worker = new Worker(new URL('./bake-worker.mjs', import.meta.url), { workerData: { work } });
+  // the cap covers the script's own memory, not the buffers of the files it reads (0.55 to 0.74 GB at peak in all)
+  const worker = new Worker(new URL('./bake-worker.mjs', import.meta.url), { workerData: { work }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
   let pending = null;
   let broken = null;
   const fail = (e) => {
@@ -123,7 +124,21 @@ export async function openBuilder(work) {
   const asked = new Map();
   let busy = null;
 
+  // which game files each piece was built from: after an update it is built again
+  const stamp = () => {
+    try {
+      const s = fs.statSync(process.env.VOIDLOG_ARCHIVE);
+      return `${s.size}:${Math.round(s.mtimeMs)}`;
+    } catch {
+      return '';
+    }
+  };
+  const archive = stamp();
+  const fromFile = path.join(work, 'built-from.json');
+  const builtFrom = fs.existsSync(fromFile) ? JSON.parse(fs.readFileSync(fromFile, 'utf8')) : {};
+
   const has = (p) => {
+    if (builtFrom[`${p.cls}.${p.body}`] !== archive) return false;
     const file = manifest.items[p.cls]?.files[p.body];
     return !!file && fs.existsSync(path.join(work, 'models', file.file)) && (p.cls !== BASE || !!manifest.bodies[p.body]);
   };
@@ -147,6 +162,8 @@ export async function openBuilder(work) {
       const textures = Object.fromEntries(done.flatMap((e) => Object.entries(e.textures ?? {})).map(([p, n]) => [p, `${n}.rgba`]));
       const baked = await baker.bake({ cls, how, body }, textures);
       manifest = baked.manifest;
+      builtFrom[`${cls}.${body}`] = archive;
+      fs.writeFileSync(fromFile, JSON.stringify(builtFrom));
       return baked.made;
     } finally {
       clear();

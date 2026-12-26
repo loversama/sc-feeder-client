@@ -4,6 +4,8 @@
  * only those two, showing our own files, are answered.
  */
 import { app, BrowserWindow, ipcMain, net, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { stat } from 'node:fs/promises';
+import { freemem } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
@@ -21,7 +23,7 @@ import { openWikiWindow, registerWikiWindowIpc } from '../wiki-window';
 import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
-import { isGameRunning, onGamePoll, unwatchGame, watchGame } from '../game-state';
+import { diagnoseGame, getGameDetection, isGameRunning, onGamePoll, unwatchGame, watchGame } from '../game-state';
 import { kitStore } from '../kit-live';
 import { answerShipService, getTelemetryService, getUserCfgStatus } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
@@ -34,7 +36,7 @@ import { LastWornStore } from '../last-worn';
 import { ONLY_PLAYER, wornFromBackups } from '../worn-backups';
 import { nameOfItem } from '../item-names';
 import { createGearModels, localGearModels, type GearModels } from '../gear-models';
-import { builtGearModels, gearBuildOn, type Builder } from '../gear-build';
+import { builtGearModels, buildWaits, gearBuildOn, type Builder } from '../gear-build';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { PageCrew } from './page-crew';
@@ -173,10 +175,18 @@ function builtGear(): GearModels {
   const models = builtGearModels({
     models: path.join(work, 'models'),
     open: async () => ((await import(/* @vite-ignore */ builder)) as { openBuilder(work: string): Promise<Builder> }).openBuilder(work),
-    gameRunning: isGameRunning,
+    gameRunning: buildWaits({ verdict: getGameDetection, check: diagnoseGame }),
     built: (classes) => {
       for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-built', classes);
     },
+    pending: (classes) => {
+      for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-pending', classes);
+    },
+    archiveId: async () => {
+      const s = await stat(process.env.VOIDLOG_ARCHIVE ?? '').catch(() => null);
+      return s && `${s.size}:${Math.round(s.mtimeMs)}`;
+    },
+    freeBytes: freemem,
     warn: (m) => logger.warn(MODULE_NAME, m),
   });
   watchGame('gear-build');

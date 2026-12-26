@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { builtGearModels, gearBuildOn, pieceOf, type Piece } from '../../electron/modules/gear-build';
+import { builtGearModels, buildWaits, gearBuildOn, pieceOf, type Piece } from '../../electron/modules/gear-build';
 import { STAND_IN } from '../../shared/telemetry/gear-set';
 
 const HELMET = 'made_up_heavy_helmet_01';
@@ -13,24 +13,30 @@ const RIFLE = 'made_up_rifle_01';
 const sleep = (ms = 25) => new Promise((done) => setTimeout(done, ms));
 
 /** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
-function rig(change: { running?: boolean; idleMs?: number } = {}) {
+function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string } = {}) {
   const queue: Array<{ piece: Piece; done: () => void; fail: (e: Error) => void; promise: Promise<unknown> }> = [];
   const waitingFor = (piece: Piece) => {
     const item = { piece } as (typeof queue)[number];
     item.promise = new Promise((resolve, reject) => Object.assign(item, { done: () => resolve('made'), fail: reject }));
     return item;
   };
-  const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], told: [] as string[][], warned: [] as string[] };
+  const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], told: [] as string[][], warned: [] as string[], pending: [] as string[] };
+  const machine = { free: change.free ?? 16e9 };
   const manifest: { items: Record<string, { slot: string; paint: string[]; files: Record<string, unknown> }>; bodies: Record<string, unknown> } = { items: {}, bodies: {} };
   const game = { running: change.running ?? false };
-  const dir = path.join(os.tmpdir(), `vl-built-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  const work = path.join(os.tmpdir(), `vl-built-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  const dir = path.join(work, 'models');
   const write = async () => (await fs.mkdir(dir, { recursive: true }), fs.writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest)));
+  const builtFrom: Record<string, string> = {};
   const models = builtGearModels({
     models: dir,
     idleMs: change.idleMs ?? 10_000,
     tellMs: 1,
     gameRunning: () => game.running,
     built: (classes) => log.told.push(classes),
+    pending: (classes) => (log.pending = classes),
+    archiveId: async () => change.archive ?? 'now',
+    freeBytes: () => machine.free,
     warn: (m) => log.warned.push(m),
     open: async () => {
       log.opened++;
@@ -58,13 +64,15 @@ function rig(change: { running?: boolean; idleMs?: number } = {}) {
       item.files[body] = { file: `${cls}.000000000000.bin` };
       if (cls === STAND_IN) manifest.bodies[body] = { file: `body_${body}.lod0.000000000000.bin` };
       log.built.push(`${cls}.${body}`);
+      builtFrom[`${cls}.${body}`] = change.archive ?? 'now';
       await write();
+      await fs.writeFile(path.join(work, 'built-from.json'), JSON.stringify(builtFrom));
       next.done();
     }
     await sleep();
   };
   const waiting = () => queue.map((q) => `${q.piece.cls}.${q.piece.body}`);
-  return { models, step, waiting, log, game, dir };
+  return { models, step, waiting, log, game, dir, machine, manifest, work, write };
 }
 
 test('the switch: off unless asked for, and never in a packaged app', () => {
@@ -181,4 +189,67 @@ test('a helper that keeps ending on its own is given up after three tries', asyn
   }
   assert.equal(r.log.opened, 3);
   await r.models.dispose();
+});
+
+test('the views are told which pieces have no model yet, until each is there', async () => {
+  const r = rig();
+  await r.models.set([HELMET], 'm');
+  assert.deepEqual(r.log.pending.sort(), [STAND_IN, HELMET].sort());
+  await sleep();
+  await r.step();
+  assert.deepEqual(r.log.pending, [HELMET]);
+  await r.step('no entity record');
+  await r.models.set([HELMET], 'm');
+  assert.deepEqual(r.log.pending, [HELMET], 'what cannot be built never reads as not worn');
+  await r.models.dispose();
+});
+
+test('after a game update the old piece is shown until the new one is built', async () => {
+  const r = rig({ archive: 'after' });
+  r.manifest.items[RIFLE] = { slot: 'x', paint: [], files: { s: { file: 'old.000000000000.bin' } } };
+  r.manifest.items[STAND_IN] = { slot: 'x', paint: [], files: { m: { file: 'u.000000000000.bin' } } };
+  r.manifest.bodies.m = { file: 'body_m.lod0.000000000000.bin' };
+  await r.write();
+  await fs.writeFile(path.join(r.work, 'built-from.json'), JSON.stringify({ [`${RIFLE}.s`]: 'before', [`${STAND_IN}.m`]: 'after' }));
+  const set = await r.models.set([RIFLE], 'm');
+  assert.ok(set.items[RIFLE], 'the old one is served');
+  assert.deepEqual(r.log.pending, [], 'and does not read as missing');
+  await sleep();
+  assert.deepEqual(r.waiting(), [`${RIFLE}.s`], 'only what is from before');
+  await r.models.dispose();
+});
+
+test('with little memory free the builder waits instead of starting', async () => {
+  const r = rig({ free: 2e9 });
+  await r.models.set([RIFLE], 'm');
+  for (let n = 0; n < 5; n++) r.models.gameChanged(false);
+  await sleep();
+  assert.equal(r.log.opened, 0);
+  assert.equal(r.log.warned.length, 1, 'said once');
+  r.machine.free = 8e9;
+  r.models.gameChanged(false);
+  await sleep();
+  assert.equal(r.log.opened, 1);
+  await r.models.dispose();
+});
+
+test('a fresh start does not wait for a game that is only a recently written log', async () => {
+  let verdict = { running: true, via: 'game-log' as string | null };
+  let found = false;
+  let time = 0;
+  const waits = buildWaits({ verdict: () => verdict, check: async () => ({ steps: [{ step: 'tasklist', ok: true, found }] }), now: () => time });
+  assert.equal(waits(), true, 'until the processes were looked at');
+  await sleep();
+  assert.equal(waits(), false);
+  // the game starts: a process is found, and from then on a written log keeps it waiting
+  found = true;
+  time += 31_000;
+  waits();
+  await sleep();
+  assert.equal(waits(), true);
+  found = false;
+  time += 31_000;
+  assert.equal(waits(), true);
+  verdict = { running: false, via: null };
+  assert.equal(waits(), false);
 });

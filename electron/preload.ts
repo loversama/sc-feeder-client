@@ -764,6 +764,11 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
     ipcRenderer.on('telemetry-page:gear-built', l);
     return () => ipcRenderer.removeListener('telemetry-page:gear-built', l);
   },
+  onGearPending: (cb: (classes: string[]) => void) => {
+    const l = (_e: unknown, classes: string[]) => cb(classes);
+    ipcRenderer.on('telemetry-page:gear-pending', l);
+    return () => ipcRenderer.removeListener('telemetry-page:gear-pending', l);
+  },
   gearFile: (name: string, again?: boolean) => ipcRenderer.invoke('telemetry-page:gear-file', name, again),
   /** The "Figure colours" setting, and hearing of its change. */
   figureColours: () => ipcRenderer.invoke('telemetry-page:figure-colours'),

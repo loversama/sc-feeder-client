@@ -4,7 +4,7 @@
  * there is room for. It takes only what is left over; the readings never move for it.
  */
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue';
-import { gearBuilt, stillBare } from '../figure/built';
+import { gearBuilt, stillBare, waits } from '../figure/built';
 import GunShot from './GunShot.vue';
 import { itemName, type ItemNames } from '../../../shared/item-names';
 import { gunName, gunsOf } from './rules';
@@ -44,7 +44,7 @@ const shown = computed(() => guns.value.slice(0, room.value));
         <li v-for="(g, i) in shown" :key="`${i}:${g.cls}`" :title="itemName(g.cls, names)">
           <span class="pic"><GunShot v-if="!bare.has(g.cls)" :cls="g.cls" @none="without(g.cls)" /><svg v-else viewBox="0 0 72 26" aria-hidden="true"><path d="M4 9h44v-2h16v5H48l-2 3H32l-3 7h-6l2-7H16l-6 5H4z" /></svg></span>
           <b><span>{{ parts(g.cls).name }}</span><i v-if="parts(g.cls).kind">{{ parts(g.cls).kind }}</i></b>
-          <em v-if="g.inHand">In hand</em><em v-if="i === shown.length - 1 && guns.length > shown.length" class="plus">+{{ guns.length - shown.length }} more</em>
+          <em v-if="waits(g.cls)" class="unbuilt">not built yet</em><em v-if="g.inHand">In hand</em><em v-if="i === shown.length - 1 && guns.length > shown.length" class="plus">+{{ guns.length - shown.length }} more</em>
         </li>
       </ul>
     </template>
@@ -71,5 +71,6 @@ b { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; column-gap: 0.28em; h
 b span { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 i { font-style: normal; }
 em { flex: none; font-style: normal; font-size: 9.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-acc); }
+.unbuilt { color: var(--tl-faint); font-weight: 400; letter-spacing: 0; text-transform: none; font-size: 11px; }
 .plus { color: var(--tl-dim); letter-spacing: 0; text-transform: none; font-size: 11px; }
 </style>
