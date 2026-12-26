@@ -71,7 +71,11 @@ export function stationBuilder(d: {
 }): Stations {
   const indexFile = path.join(d.root, 'index.json');
   let index: Index = { built: {}, failed: {} };
-  const loaded = fs.readFile(indexFile, 'utf8').then((t) => void (index = { ...index, ...(JSON.parse(t) as Index) })).catch(() => undefined);
+  const loaded = (async () => {
+    // what a build that was cut off by the app closing left behind
+    for (const name of await fs.readdir(d.root).catch(() => [])) if (name.endsWith('.new')) await fs.rm(path.join(d.root, name), { recursive: true, force: true });
+    index = { ...index, ...(JSON.parse(await fs.readFile(indexFile, 'utf8')) as Index) };
+  })().catch(() => undefined);
   const save = async () => {
     await fs.mkdir(d.root, { recursive: true });
     await fs.writeFile(`${indexFile}.tmp`, JSON.stringify(index));

@@ -2,7 +2,7 @@
  * The station builder as the app runs it: where its files are, where the paint comes from, and what it waits for.
  * local3d.ts gives it the app's own answers.
  */
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { freemem } from 'node:os';
 import path from 'node:path';
 import { MIN_FREE_DISK_BYTES, type Local3dWait } from '../../shared/local3d';
@@ -103,7 +103,10 @@ export function localStations(d: {
   }
 
   function make(): Stations {
-    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: path.join(d.work(), 'station-work') });
+    const scratch = path.join(d.work(), 'station-work');
+    // left over when the app closed during a build
+    rmSync(scratch, { recursive: true, force: true });
+    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch });
     const busy = async <T>(job: () => Promise<T>) => {
       working = true;
       try {
