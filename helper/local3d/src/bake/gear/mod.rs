@@ -400,7 +400,7 @@ impl<'w> Baker<'w> {
         object(object(item).entry("files").or_insert(json!({}))).insert(piece.body.to_string(), record);
         item["slot"] = json!(slot);
         item["paint"] = json!(paint);
-        object(&mut self.state).insert(keys_name, json!(shared.keys));
+        object(&mut self.state).insert(format!("#keys {}", piece.class), json!(shared.keys));
         let mut taken = strings(&self.state[piece.class]);
         for m in &d.materials {
             let semantic = &m.extras["semantic"];
