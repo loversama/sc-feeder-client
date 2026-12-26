@@ -132,6 +132,8 @@ export function stationRunner(d: {
           cache: at.cache,
           shared: at.shared,
           source: entry.source,
+          // parts narrower than this are not painted with their own material: the painter goes by the same number
+          nearMin: entry.nearMin,
           raw: true,
           // the pictures are most of the reading
           step: (name, done, total) => step(name === 'meshes' ? 10 : name === 'materials' ? 30 : 30 + Math.round((40 * done) / Math.max(total, 1)), 100),

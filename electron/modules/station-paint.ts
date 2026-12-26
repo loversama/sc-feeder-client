@@ -17,7 +17,7 @@ export type Paint = {
   /** What VOIDLOG_PAINT names for the painter. */
   dir: string;
   /** By station id: what to read from the game, and the sum of the paint it is painted with. */
-  stations: Map<string, { source: PaintSource; sum: string }>;
+  stations: Map<string, { source: PaintSource; sum: string; nearMin?: number }>;
   /** Stations the site has switched off: nothing is built for them. */
   off: (id: string) => boolean;
 };
@@ -78,7 +78,7 @@ async function layOut(bundle: Bundle, folder: string): Promise<Paint> {
   for (const [name, file] of Object.entries(bundle.files)) {
     const source = sourceOf(file);
     const family = bundle.files[`family-${String(file.family)}.json`];
-    if (source && family) stations.set(name.slice(0, -5), { source, sum: sum([file, family]) });
+    if (source && family) stations.set(name.slice(0, -5), { source, nearMin: typeof file.nearMin === 'number' ? file.nearMin : undefined, sum: sum([file, family]) });
   }
   const { off } = bundle;
   return { dir, stations, off: (id) => (Array.isArray(off) ? off.includes(id) : off === true) };
