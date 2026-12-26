@@ -93,6 +93,24 @@ test('a PC whose clock is wrong: a click still counts, and the account’s time 
   assert.deepEqual(sent, ['2099-01-01T00:00:00.000Z', '2026-12-26T10:00:00.000Z']);
 });
 
+test('a click before anything was read, on a PC that is behind: offered once more, and the switch stays', async () => {
+  const s = server();
+  s.accounts.set('ava', { body: 'm', at: '2026-12-27T00:00:00.000Z' });
+  const behind = await pc(s);
+  await behind.store.choose('f'); // nothing known of the account yet
+  assert.equal(behind.store.current(), 'f');
+  assert.deepEqual(s.accounts.get('ava'), { body: 'f', at: '2026-12-27T00:00:00.001Z' });
+  assert.equal(s.offered.length, 2);
+  assert.deepEqual(behind.told, ['f'], 'never jumps back');
+  // not a click: the first read after a sign-in keeps "newest wins"
+  const other = await pc(s, null);
+  await other.store.choose('m');
+  other.who.id = 'ava';
+  await other.store.sync();
+  assert.equal(other.store.current(), 'f');
+  assert.equal(s.accounts.get('ava')!.body, 'f');
+});
+
 test('chosen signed out: goes with whoever signs in next; another account never gets it', async () => {
   const s = server();
   const a = await pc(s, null);

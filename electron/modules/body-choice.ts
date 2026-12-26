@@ -67,19 +67,27 @@ export function bodyChoiceStore(d: {
     tell();
   }
 
+  /** A click not yet offered to the account: it must not lose to a clock. */
+  let click: Choice | undefined;
+
   async function exchange(): Promise<void> {
     const user = d.userId();
+    const offered = mine();
+    const clicked = !!offered && offered === click;
     if (user) {
-      const offered = mine();
-      const answer = await d.account(offered).catch(() => null);
-      // another account meanwhile: the answer is not theirs
-      if (d.userId() === user && isChoice(answer)) {
-        // chosen again while this was on its way: that one stays and goes next
-        const best = newest(answer, kept.by[user] === offered ? undefined : kept.by[user])!;
+      let answer = await d.account(offered).catch(() => null);
+      // refused although just clicked: this PC's clock is behind the one that made the kept choice. Once more, after it
+      if (clicked && click === offered && d.userId() === user && isChoice(answer) && answer.body !== offered!.body) {
+        answer = await d.account({ body: offered!.body, at: new Date(Date.parse(answer.at) + 1).toISOString() }).catch(() => null);
+      }
+      // another account meanwhile: the answer is not theirs. Clicked again meanwhile: that one stays and goes next
+      if (d.userId() === user && isChoice(answer) && (!click || click === offered)) {
         if (kept.by[''] && kept.by[''] === offered) delete kept.by[''];
-        put(user, { body: best.body, at: best.at });
+        put(user, { body: answer.body, at: answer.at });
       }
     }
+    // offered, or nobody to offer it to: from here on the newest choice wins
+    if (clicked && click === offered) click = undefined;
     tell();
   }
   let queue: Promise<void> = Promise.resolve();
@@ -94,7 +102,8 @@ export function bodyChoiceStore(d: {
       if (body !== 'm' && body !== 'f') return queue;
       // made now, so newer than the one it replaces, also when this PC's clock is behind the one that made that
       const at = Math.max((d.now ?? Date.now)(), Date.parse(mine()?.at ?? OLD) + 1);
-      put(d.userId() ?? '', { body, at: new Date(at).toISOString() });
+      click = { body, at: new Date(at).toISOString() };
+      put(d.userId() ?? '', click);
       return sync();
     },
     /** What the page had kept by itself before the update; taken only while nothing else is known. */
