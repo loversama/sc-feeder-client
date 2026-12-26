@@ -47,6 +47,51 @@ function decodePng(b) {
 
 // ---- the deck's lines and the lamps of a type, from its mesh and pieces
 
+/**
+ * The largest rectangle that lies on the deck all over: a box round everything at deck height also takes in side
+ * platforms and ramps, and the painted line would run across them. Small gaps (fittings let into the deck) count
+ * as deck.
+ */
+function largestRect(on, cell = 0.5) {
+  const xs = on.flatMap((f) => f.slice(0, 3).map((p) => p[0])), ys = on.flatMap((f) => f.slice(0, 3).map((p) => p[1]));
+  const x0 = xs.reduce((a, b) => Math.min(a, b)), y0 = ys.reduce((a, b) => Math.min(a, b));
+  const W = Math.ceil((xs.reduce((a, b) => Math.max(a, b)) - x0) / cell), H = Math.ceil((ys.reduce((a, b) => Math.max(a, b)) - y0) / cell);
+  let grid = new Uint8Array(W * H);
+  const side = (a, b, x, y) => (b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]);
+  for (const [a, b, c] of on) {
+    const lo = (k, o) => Math.max(0, Math.floor((Math.min(a[k], b[k], c[k]) - o) / cell)), hi = (k, o, n) => Math.min(n - 1, Math.floor((Math.max(a[k], b[k], c[k]) - o) / cell));
+    for (let j = lo(1, y0); j <= hi(1, y0, H); j++)
+      for (let i = lo(0, x0); i <= hi(0, x0, W); i++) {
+        const x = x0 + (i + 0.5) * cell, y = y0 + (j + 0.5) * cell, u = side(a, b, x, y), v = side(b, c, x, y), w = side(c, a, x, y);
+        if ((u >= 0 && v >= 0 && w >= 0) || (u <= 0 && v <= 0 && w <= 0)) grid[j * W + i] = 1;
+      }
+  }
+  // Grow by two cells and shrink by two: gaps under 2 m close, the outline stays.
+  for (const want of [1, 1, 0, 0]) {
+    const next = grid.slice();
+    for (let j = 0; j < H; j++)
+      for (let i = 0; i < W; i++)
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]])
+          if ((grid[(j + dj) * W + i + di] && i + di >= 0 && i + di < W ? 1 : 0) === want) next[j * W + i] = want;
+    grid = next;
+  }
+  // Rows of filled cells above each column, and the widest rectangle under them.
+  const tall = new Array(W + 1).fill(0);
+  let best = 0, box = null;
+  for (let j = 0; j < H; j++) {
+    for (let i = 0; i < W; i++) tall[i] = grid[j * W + i] ? tall[i] + 1 : 0;
+    const stack = [];
+    for (let i = 0; i <= W; i++) {
+      while (stack.length && tall[stack.at(-1)] >= tall[i]) {
+        const h = tall[stack.pop()], left = stack.length ? stack.at(-1) + 1 : 0;
+        if (h * (i - left) > best) (best = h * (i - left)), (box = [x0 + left * cell, y0 + (j + 1 - h) * cell, x0 + i * cell, y0 + (j + 1) * cell]);
+      }
+      stack.push(i);
+    }
+  }
+  return box;
+}
+
 /** `mesh`: decoded corners (32 bytes each, painter's x, height, -y) and triangles; `reach`: metres of 32767. */
 function markOf(bytes, index, reach) {
   const v = new DataView(bytes.buffer, bytes.byteOffset), at = (i) => [v.getInt16(i * 32, true), -v.getInt16(i * 32 + 4, true), v.getInt16(i * 32 + 2, true)].map((q) => (q / 32767) * reach);
@@ -63,15 +108,8 @@ function markOf(bytes, index, reach) {
   const deck = [...area].sort((a, b) => b[1] - a[1])[0];
   if (!deck || deck[1] < 200) return null;
   const on = flat.filter((f) => Math.abs(f[3] - deck[0]) < 0.3);
-  // The deck's box without stragglers: the outer 2 % of the area on each side don't count.
-  const edge = (k, sign) => {
-    const list = on.map((f) => [sign * Math.min(...f.slice(0, 3).map((p) => sign * p[k])), f[4]]).sort((a, b) => sign * (a[0] - b[0]));
-    let sum = 0;
-    const want = on.reduce((s, f) => s + f[4], 0) * 0.02;
-    for (const [x, a] of list) if ((sum += a) >= want) return x;
-    return list[0][0];
-  };
-  const box = [edge(0, 1), edge(1, 1), edge(0, -1), edge(1, -1)];
+  const box = largestRect(on);
+  if (!box) return null;
   const w = box[2] - box[0], h = box[3] - box[1];
   return { z: deck[0], box: box.map((x) => +x.toFixed(2)), ring: [+((box[0] + box[2]) / 2).toFixed(2), +((box[1] + box[3]) / 2).toFixed(2), +(Math.min(w, h) * 0.3).toFixed(2)] };
 }
