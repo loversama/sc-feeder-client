@@ -279,6 +279,7 @@ export function startLocal3d(tell: (channel: string, value: unknown) => void, wh
   onPageAnswer((route, data) => {
     if (getLocal3dYes() && isOn()) wish().answer(route, data);
   });
+  app.on('before-quit', () => void wishes?.flush());
   app.on('before-quit', () => void stopLocal3d());
 
   ipcMain.handle('local3d:state', async (e) => {

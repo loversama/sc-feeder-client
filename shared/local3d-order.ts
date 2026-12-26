@@ -16,7 +16,6 @@ export const RANK = {
   shapes: 7,
   colours: 7.5,
   otherSystems: 8,
-  otherBody: 9,
 } as const;
 
 /** What somebody else wears and where they are or go: piece keys (`cls.body`) and place ids, never who. */
@@ -62,7 +61,8 @@ export function gearRank(p: GearPiece, s: Situation): number {
   if (!p.otherBody && s.own.has(p.cls)) return RANK.own;
   if (s.party.gear.has(p.key)) return RANK.partyGear;
   if (s.others.gear.has(p.key)) return RANK.othersGear;
-  if (p.otherBody) return RANK.otherBody;
+  // the other body only as far as somebody around wears it: all of it would nearly double time and disk
+  if (p.otherBody) return Infinity;
   return p.firstColour ? RANK.shapes : RANK.colours;
 }
 

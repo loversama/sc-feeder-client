@@ -13,14 +13,15 @@ const RIFLE = 'bbb_rifle_energy_01';
 const piece = (cls: string, over: Partial<{ key: string; otherBody: boolean; firstColour: boolean }> = {}) => ({ cls, key: `${cls}.m`, otherBody: false, firstColour: true, ...over });
 const rankOf = (id: string, s: Situation) => placeRank(id, getPlace(id)?.system, s);
 
-test('the order of gear: own, party, others, then shapes, colours, and the other body last', () => {
+test('the order of gear: own, party, others, then shapes, then colours; the other body only when worn around', () => {
   const s: Situation = { ...nothingKnown(), own: new Set([HELMET]), party: { gear: new Set(['p_core.f']), places: new Set() }, others: { gear: new Set(['o_core.m']), places: new Set() } };
   assert.equal(gearRank(piece(HELMET), s), RANK.own);
   assert.equal(gearRank(piece('p_core', { key: 'p_core.f', otherBody: true }), s), RANK.partyGear, 'their body, not mine');
   assert.equal(gearRank(piece('o_core'), s), RANK.othersGear);
   assert.equal(gearRank(piece('x_core'), s), RANK.shapes);
   assert.equal(gearRank(piece(BLUE, { firstColour: false }), s), RANK.colours);
-  assert.equal(gearRank(piece(HELMET, { key: `${HELMET}.f`, otherBody: true }), s), RANK.otherBody, 'my own armour on the other body');
+  assert.equal(gearRank(piece(HELMET, { key: `${HELMET}.f`, otherBody: true }), s), Infinity, 'my own armour on the other body');
+  assert.equal(gearRank(piece('x_core', { key: 'x_core.f', otherBody: true }), s), Infinity, 'nobody around wears it');
 });
 
 test('colours of one shape are one family, and one of each comes first', () => {
@@ -98,7 +99,7 @@ test('party and others are remembered for a day, as piece and place names only',
   const r = rig();
   r.wishes.answer('/telemetry/board/party', { players: [{ userId: 'Test_Ava', name: 'Test_Ava', gear: { body: 'm', core: { cls: 'p_armor_core_01_01_01' } } }] });
   r.wishes.answer('/starmap/people?scope=party', { people: [{ name: 'Test_Ava', position: { place: { id: PYRO, name: 'x' } } }] });
-  await r.wishes.settled();
+  await r.wishes.flush();
   const written = readFileSync(r.file, 'utf8');
   assert.ok(written.includes('p_armor_core_01_01_01.m') && written.includes(PYRO));
   assert.ok(!written.includes('Test_Ava'), 'no people');
@@ -116,4 +117,23 @@ test('names that are not in the places data, and gear that is not gear, count fo
   assert.deepEqual(gearKeys(null), []);
   assert.deepEqual(gearKeys({ body: 'f', note: 'two words', n: 3 }), []);
   assert.deepEqual(placeIds({ id: TRESSLER })[0], getPlace(TRESSLER) && placeIds(TRESSLER)[0]);
+});
+
+test('the file is not written again and again while you play', async () => {
+  const r = rig();
+  const answer = (cls: string) => r.wishes.answer('/telemetry/board/party', { players: [{ gear: { body: 'm', core: { cls } } }] });
+  const written = () => readFileSync(r.file, 'utf8');
+  answer('p_core_01');
+  await new Promise((done) => setTimeout(done, 50));
+  const first = written();
+  for (let i = 0; i < 5; i++) {
+    r.later(5000);
+    answer('p_core_01');
+  }
+  r.later(5000);
+  answer('p_core_02');
+  await new Promise((done) => setTimeout(done, 50));
+  assert.equal(written(), first, 'the same again, and a new name within the minute, wait');
+  await r.wishes.flush();
+  assert.ok(written().includes('p_core_02.m'));
 });

@@ -290,8 +290,15 @@ export function builtGearModels(d: {
     }
     // stable: within one rank the queue's own order, and the figure's stand-in before what is worn on it
     list.sort((a, b) => a.rank - b.rank);
-    planned = { list, version, todo: todo!, body };
-    return list;
+    // what ranks nowhere is not built; the other body's stand-in comes with the first piece that is worn on it
+    const kept = list.filter((p) => p.rank !== Infinity);
+    for (const p of list) {
+      if (p.cls !== STAND_IN || p.rank !== Infinity) continue;
+      const first = kept.find((k) => k.body === p.body && k.piece.body === p.piece.body);
+      if (first) kept.splice(kept.indexOf(first), 0, { ...p, rank: first.rank });
+    }
+    planned = { list: kept, version, todo: todo!, body };
+    return kept;
   }
 
   /** The next piece nobody asked for that is not built from these game files yet. */

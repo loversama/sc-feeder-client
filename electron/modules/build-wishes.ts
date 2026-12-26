@@ -13,6 +13,9 @@ import { pieceOf } from './gear-build';
 
 /** Forgotten after this long. */
 export const KEPT_MS = 24 * 3_600_000;
+/** The file is written for a new piece or place at most this often, and for nothing but newer times far less. */
+export const WRITE_MS = 60_000;
+export const REFRESH_MS = 30 * 60_000;
 /** A change is passed on at most this often; a change of the player's own gear at once. */
 export const SETTLE_MS = 3000;
 const MAX_KEPT = 400;
@@ -65,12 +68,33 @@ export function buildWishes(d: {
   let made: { at: number; own: string; situation: Situation } | null = null;
   let version = 0;
   let writing: Promise<void> = Promise.resolve();
-  const save = () =>
-    (writing = writing.then(async () => {
+  // what the file holds, leaving out the times
+  const names = () => JSON.stringify([kept.system, kept.here, ...[kept.party, kept.others].flatMap((g) => [Object.keys(g.gear).sort(), Object.keys(g.places).sort()])]);
+  let written = names();
+  let writtenAt = -Infinity;
+  let later: ReturnType<typeof setTimeout> | undefined;
+  function write(): void {
+    clearTimeout(later);
+    later = undefined;
+    written = names();
+    writtenAt = now();
+    // where a jump was going says nothing after a restart
+    const text = JSON.stringify({ ...kept, to: [] });
+    writing = writing.then(async () => {
       await fs.mkdir(path.dirname(d.file), { recursive: true });
-      await fs.writeFile(`${d.file}.tmp`, JSON.stringify(kept));
+      await fs.writeFile(`${d.file}.tmp`, text);
       await fs.rename(`${d.file}.tmp`, d.file);
-    }).catch(() => undefined));
+    }).catch(() => undefined);
+  }
+  function save(): void {
+    const differs = names() !== written;
+    const wait = writtenAt + (differs ? WRITE_MS : REFRESH_MS) - now();
+    if (wait <= 0) return write();
+    if (differs && !later) {
+      later = setTimeout(write, wait);
+      later.unref?.();
+    }
+  }
 
   const fresh = (times: Times): Times =>
     Object.fromEntries(Object.entries(times).filter(([, at]) => now() - at < KEPT_MS).sort((a, b) => b[1] - a[1]).slice(0, MAX_KEPT));
@@ -133,7 +157,11 @@ export function buildWishes(d: {
       this.situation();
       return version;
     },
-    settled: () => writing,
+    /** Writes what waits (the app is quitting). */
+    flush(): Promise<void> {
+      if (later || names() !== written) write();
+      return writing;
+    },
   };
 }
 

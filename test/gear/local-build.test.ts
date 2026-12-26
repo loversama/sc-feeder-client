@@ -1,3 +1,4 @@
+import { gearRank, nothingKnown } from '../../shared/local3d-order';
 /** The development source that builds models on this PC (gear-build.ts), with a made-up builder. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -18,7 +19,7 @@ const RIFLE = 'made_up_rifle_01';
 const sleep = (ms = 25) => new Promise((done) => setTimeout(done, ms));
 
 /** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
-function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string | null; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number } = {}) {
+function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string | null; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number; around?: string[]; station?: () => number } = {}) {
   const queue: Array<{ piece: Piece; done: () => void; fail: (e: Error) => void; promise: Promise<unknown> }> = [];
   const waitingFor = (piece: Piece) => {
     const item = { piece } as (typeof queue)[number];
@@ -45,6 +46,11 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     now: () => machine.time,
     everything: change.everything && { classes: async () => change.everything!, own: () => change.own ?? [] },
     freeBytes: () => machine.free,
+    order: change.around && {
+      version: () => 0,
+      rank: () => ({ key, otherBody }) => gearRank({ cls: '', key, otherBody, firstColour: true }, { ...nothingKnown(), party: { gear: new Set(change.around), places: new Set() } }),
+    },
+    stationRank: change.station,
     freeDisk: () => machine.disk,
     warn: (m) => log.warned.push(m),
     open: async () => {
@@ -720,4 +726,27 @@ test('for the station builder: busy is own or on screen, waits is the reason, ho
   r.game.running = true;
   assert.equal(r.models.waits(), 'game');
   await r.models.dispose();
+});
+
+test('with the one order: the other body only for what is worn around, its stand-in with it, and a place needed sooner goes first', async () => {
+  let station = Infinity;
+  const r = rig({ everything: [HELMET, RIFLE], around: [`${HELMET}.f`], station: () => station });
+  await look(r);
+  const built: string[] = [];
+  while (r.waiting().length) {
+    built.push(r.waiting()[0]);
+    await r.step();
+  }
+  assert.deepEqual(built, [`${STAND_IN}.f`, `${HELMET}.f`, `${STAND_IN}.m`, `${HELMET}.m`, `${RIFLE}.s`]);
+  assert.equal(r.models.rank(), Infinity);
+  await r.models.dispose();
+  station = 3;
+  const second = rig({ everything: [RIFLE], around: [], station: () => station });
+  await look(second);
+  assert.deepEqual(second.waiting(), [], 'the place the player is at goes first');
+  station = Infinity;
+  second.models.gameChanged(false);
+  await sleep();
+  assert.equal(second.waiting().length, 1);
+  await second.models.dispose();
 });
