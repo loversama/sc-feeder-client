@@ -77,7 +77,6 @@ pub fn head_textures(body: &str) -> [&'static str; 4] {
 /// Writes a file of the output folder, named part by part.
 pub type Write<'w> = dyn Fn(&[&str], &[u8]) -> R<()> + 'w;
 
-/// What earlier pieces left in the folder, carried from piece to piece.
 struct Looked {
     shared: Shared,
     key: String,
@@ -97,6 +96,7 @@ fn shown_nodes(d: &Doc, piece: &Piece, slot: &str) -> Vec<usize> {
     nodes
 }
 
+/// What earlier pieces left in the folder, carried from piece to piece.
 pub struct Baker<'w> {
     write: &'w Write<'w>,
     work: PathBuf,
@@ -379,7 +379,7 @@ impl<'w> Baker<'w> {
             let p = pack(&c, Thin::Within(detail() / 1000.0), &head, &mut shared);
             // meshes there, and not one triangle in them (Yormandi_Weapon): no model, and the app says so
             if p.triangles == 0 {
-                return Err("nothing to draw".into());
+                return Err(crate::jobs::NOTHING_TO_DRAW.into());
             }
             let low = d.nodes[nodes[0]].name.to_lowercase();
             let mut name = regex!("[^a-z0-9_-]").replace_all(&low, "_").into_owned();
