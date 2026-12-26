@@ -35,6 +35,7 @@ import { LastWornStore } from '../last-worn';
 import { ONLY_PLAYER, wornFromBackups } from '../worn-backups';
 import { nameOfItem } from '../item-names';
 import { local3dGear, startLocal3d } from '../local3d';
+import { getCurrentLocation } from '../log-parser';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { PageCrew } from './page-crew';
@@ -289,6 +290,10 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
 export function registerTelemetryPageIpc(): void {
   startLocal3d((channel, value) => {
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send(channel, value);
+  }, () => {
+    const now = getTelemetryService()?.local.snapshot(Date.now());
+    const log = getCurrentLocation();
+    return { here: now?.where?.path.slice(-1)[0] ?? (log === 'Unknown' ? null : log), to: now?.trip?.target ?? null };
   });
   handle('telemetry-page:get', async () => {
     await refreshCfg();

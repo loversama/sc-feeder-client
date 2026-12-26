@@ -27,7 +27,7 @@ const paintOf = (sums: Record<string, string>, off: string[] = []): Paint => ({
   stations: new Map(Object.entries(sums).map(([id, sum]) => [id, { source: { container: `${id}.socpak` }, sum }])),
 });
 
-function rig(change: { root?: string; everything?: boolean; sums?: Record<string, string> } = {}) {
+function rig(change: { root?: string; everything?: boolean; sums?: Record<string, string>; order?: { of: (id: string) => number; gear: () => number } } = {}) {
   const root = change.root ?? folder();
   const log = { built: [] as string[], same: 0, closed: 0, held: [] as boolean[], told: [] as StationState[], warned: [] as string[] };
   const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '', off: [] as string[] };
@@ -60,6 +60,7 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
     runner,
     waits: () => world.waits,
     gearFirst: () => world.gear,
+    order: change.order,
     holdGear: (on) => log.held.push(on),
     game: async () => world.game,
     everything: change.everything ?? false,
@@ -392,4 +393,32 @@ test('the head of a mesh is read without its corners', async () => {
   await fs.writeFile(file, Buffer.concat([head, text, Buffer.alloc(100, 1)]));
   assert.deepEqual(glbHeader(file), { accessors: [{ min: [0, 0, 0] }] });
   await fs.rm(dir, { recursive: true });
+});
+
+test('one order for gear and places: the best ranked place first, and it waits only for gear that ranks before it', async () => {
+  const at = { alpha: 6, beta: 3, gear: 4 };
+  const r = rig({ everything: true, order: { of: (id) => at[id as 'alpha' | 'beta'], gear: () => at.gear } });
+  r.stations.tick();
+  await sleep();
+  assert.equal(r.stations.rank(), 3, 'the place the player is at, before the party\'s gear');
+  await r.step();
+  assert.deepEqual(r.log.built, ['beta']);
+  assert.equal(r.building(), false, 'the other place of the system waits for that gear');
+  assert.equal(r.stations.rank(), 6);
+  at.gear = 7;
+  r.stations.tick();
+  await sleep();
+  assert.equal(r.building(), true);
+  await r.step();
+  assert.deepEqual(r.log.built, ['beta', 'alpha']);
+  assert.equal(r.stations.rank(), Infinity);
+  assert.deepEqual(r.log.held, [false, false], 'the list of gear is never held: the ranks say who goes');
+});
+
+test('a place looked at counts as on screen', async () => {
+  const r = rig({ everything: true, order: { of: () => 6, gear: () => 4 } });
+  await r.stations.station('beta');
+  await sleep();
+  assert.equal(r.building(), true);
+  assert.equal(r.stations.rank(), 2);
 });

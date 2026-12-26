@@ -6,6 +6,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Local3dWait } from '../../shared/local3d';
+import { RANK } from '../../shared/local3d-order';
 import type { Paint } from './station-paint';
 
 /** Put up by one whenever the export or the painter would make something else of the same game files and paint. */
@@ -51,6 +52,8 @@ export type Stations = {
   tick(): void;
   /** How much of all there is has been dealt with. */
   progress(): Promise<{ done: number; total: number; current: string }>;
+  /** The rank of the station being built or waiting (the lower, the sooner); Infinity when none can be. */
+  rank(): number;
   /** The helper stopped too often: nothing is built until retry(). */
   gaveUp(): boolean;
   retry(): void;
@@ -66,6 +69,11 @@ export function stationBuilder(d: {
   waits: () => Local3dWait | null;
   /** True while gear that is the player's own or on screen waits: it comes first. */
   gearFirst: () => boolean;
+  /**
+   * The one order for gear and places (`shared/local3d-order.ts`), instead of `gearFirst`: `of` ranks a station,
+   * `gear` is the rank of the gear that waits.
+   */
+  order?: { of: (id: string) => number; gear: () => number };
   /** Holds back the background list of gear while a station somebody looks at is built. */
   holdGear?: (on: boolean) => void;
   /** The game files there are now; null when they are not found. */
@@ -124,8 +132,14 @@ export function stationBuilder(d: {
 
   const tell = (id: string) => void stateOf(id).then(d.changed);
 
+  /** A station looked at this run is as good as on screen. */
+  const rankOf = (id: string) => (asked.includes(id) ? Math.min(RANK.screen, d.order!.of(id)) : d.order!.of(id));
+  let waiting = Infinity;
+
   async function next(paint: Paint, game: string): Promise<string | null> {
     const ids = [...new Set([...asked, ...(d.everything ? paint.stations.keys() : [])])];
+    // stable: within one rank the latest looked at first, then the paint's own order
+    if (d.order) ids.sort((a, b) => rankOf(a) - rankOf(b));
     for (const id of ids) {
       const entry = paint.stations.get(id);
       if (!entry || paint.off(id) || index.failed[id] === stampOf(game, entry.sum)) continue;
@@ -164,11 +178,20 @@ export function stationBuilder(d: {
     const paint = await d.paint();
     const game = await d.game();
     if (disposed || running) return;
-    if (!paint || !game || d.waits() || d.gearFirst() || stops >= MAX_STOPS || now() < heldUntil) return void rest();
+    if (!paint || !game || d.waits() || (!d.order && d.gearFirst()) || stops >= MAX_STOPS || now() < heldUntil) {
+      waiting = Infinity;
+      return void rest();
+    }
     const id = await next(paint, game);
     // another look may have started one meanwhile
     if (running || disposed) return;
+    waiting = id && d.order ? rankOf(id) : Infinity;
     if (!id) return void rest();
+    // gear that is needed sooner; at the same rank up to what is on screen, the gear: it is the quicker one
+    if (d.order) {
+      const gear = d.order.gear();
+      if (gear < waiting || (gear === waiting && gear <= RANK.screen)) return void rest();
+    }
     // a helper opened before a game update still reads the old list of the archive
     if (usedOn && usedOn !== game) rest();
     usedOn = game;
@@ -179,7 +202,7 @@ export function stationBuilder(d: {
     running = job;
     const watch = setInterval(() => d.waits() && stop.abort(), d.watchMs ?? WATCH_MS);
     watch.unref?.();
-    if (asked.includes(id)) d.holdGear?.(true);
+    if (!d.order && asked.includes(id)) d.holdGear?.(true);
     job.promise = one(id, paint, game, stop, (done, total) => {
       job.done = done;
       job.total = total;
@@ -225,6 +248,7 @@ export function stationBuilder(d: {
       const id = Object.keys(index.built).find((key) => Object.values(index.built[key].files).some((f) => f.file === name));
       return id ? fs.readFile(path.join(d.root, id, name)).catch(() => null) : null;
     },
+    rank: () => (running && d.order ? rankOf(running.id) : waiting),
     tick: () => void look(),
     gaveUp: () => stops >= MAX_STOPS,
     retry() {

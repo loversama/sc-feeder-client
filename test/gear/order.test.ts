@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { firstColours, gearRank, nothingKnown, placeRank, RANK, shapeFamily, type Situation } from '../../shared/local3d-order';
+import { buildWishes, gearKeys, KEPT_MS, placeIds, SETTLE_MS } from '../../electron/modules/build-wishes';
+import { getPlace } from '../../shared/places';
+
+const HELMET = 'aaa_armor_heavy_helmet_01_01_01';
+const BLUE = 'aaa_armor_heavy_helmet_01_01_02';
+const RIFLE = 'bbb_rifle_energy_01';
+const piece = (cls: string, over: Partial<{ key: string; otherBody: boolean; firstColour: boolean }> = {}) => ({ cls, key: `${cls}.m`, otherBody: false, firstColour: true, ...over });
+const rankOf = (id: string, s: Situation) => placeRank(id, getPlace(id)?.system, s);
+
+test('the order of gear: own, party, others, then shapes, colours, and the other body last', () => {
+  const s: Situation = { ...nothingKnown(), own: new Set([HELMET]), party: { gear: new Set(['p_core.f']), places: new Set() }, others: { gear: new Set(['o_core.m']), places: new Set() } };
+  assert.equal(gearRank(piece(HELMET), s), RANK.own);
+  assert.equal(gearRank(piece('p_core', { key: 'p_core.f', otherBody: true }), s), RANK.partyGear, 'their body, not mine');
+  assert.equal(gearRank(piece('o_core'), s), RANK.othersGear);
+  assert.equal(gearRank(piece('x_core'), s), RANK.shapes);
+  assert.equal(gearRank(piece(BLUE, { firstColour: false }), s), RANK.colours);
+  assert.equal(gearRank(piece(HELMET, { key: `${HELMET}.f`, otherBody: true }), s), RANK.otherBody, 'my own armour on the other body');
+});
+
+test('colours of one shape are one family, and one of each comes first', () => {
+  assert.equal(shapeFamily(HELMET), shapeFamily(BLUE));
+  assert.deepEqual([...firstColours([BLUE, RIFLE, HELMET])].sort(), [HELMET, RIFLE]);
+});
+
+const TRESSLER = 'port-tressler';
+const EVERUS = 'everus-harbor';
+const PYRO = 'ruin-station';
+
+function rig() {
+  const root = mkdtempSync(path.join(os.tmpdir(), 'wishes-'));
+  const world = { at: 1_000_000, own: [HELMET], here: null as unknown, to: null as unknown };
+  const file = path.join(root, 'wishes.json');
+  const make = () =>
+    buildWishes({ file, own: () => world.own, where: () => ({ here: world.here, to: world.to }), now: () => world.at });
+  const later = (ms = SETTLE_MS) => void (world.at += ms);
+  return { world, wishes: make(), make, later, file };
+}
+
+test('a change of the own gear counts at once, anything else after a moment', () => {
+  const r = rig();
+  assert.equal(gearRank(piece(HELMET), r.wishes.situation()), RANK.own);
+  const version = r.wishes.version();
+  r.world.own = [RIFLE];
+  assert.equal(gearRank(piece(RIFLE), r.wishes.situation()), RANK.own);
+  assert.equal(gearRank(piece(HELMET), r.wishes.situation()), RANK.shapes);
+  assert.equal(r.wishes.version(), version + 1);
+  r.world.here = TRESSLER;
+  assert.equal(r.wishes.version(), version + 1, 'not looked at again yet');
+  r.later();
+  assert.equal(r.wishes.version(), version + 2);
+});
+
+test('where the player is, a jump that starts, and leaving the system', () => {
+  const r = rig();
+  assert.equal(rankOf(EVERUS, r.wishes.situation()), RANK.mySystem, 'nothing known: Stanton');
+  assert.equal(rankOf(PYRO, r.wishes.situation()), RANK.otherSystems);
+  r.world.here = TRESSLER;
+  r.later();
+  assert.equal(rankOf(TRESSLER, r.wishes.situation()), RANK.here);
+  r.world.to = EVERUS;
+  r.later();
+  assert.equal(rankOf(EVERUS, r.wishes.situation()), RANK.jumping);
+  r.world.here = PYRO;
+  r.world.to = null;
+  r.later();
+  const s = r.wishes.situation();
+  assert.equal(s.system, 'pyro');
+  assert.equal(rankOf(PYRO, s), RANK.here);
+  assert.equal(rankOf(EVERUS, s), RANK.otherSystems);
+  r.world.here = null;
+  r.later();
+  assert.equal(r.wishes.situation().system, 'pyro', 'unknown: the last known one');
+});
+
+test('a party member joins in another system: their gear and place move up, others after them', () => {
+  const r = rig();
+  assert.equal(rankOf(PYRO, r.wishes.situation()), RANK.otherSystems);
+  r.wishes.answer('/telemetry/board/party', { players: [{ userId: 'Test_Ava', gear: { body: 'f', core: { cls: 'P_Armor_Core_01_01_01' } } }] });
+  r.wishes.answer('/starmap/people?scope=party', { people: [{ name: 'Test_Ava', position: { place: { id: PYRO, name: 'x' } } }, { name: 'Test_Me', you: true, position: { place: { id: EVERUS, name: 'x' } } }] });
+  r.wishes.answer('/telemetry/board/org/TEST', { players: [{ userId: 'Test_Bo', gear: { weapons: [{ cls: RIFLE }] } }] });
+  r.wishes.answer('/starmap/people', { people: [{ name: 'Test_Bo', position: { trip: { to: { id: TRESSLER, name: 'x' } } } }] });
+  r.later();
+  const s = r.wishes.situation();
+  assert.equal(rankOf(PYRO, s), RANK.partyPlaces);
+  assert.equal(rankOf(TRESSLER, s), RANK.othersPlaces);
+  assert.equal(rankOf(EVERUS, s), RANK.mySystem, 'the player themself is nobody else');
+  assert.equal(gearRank(piece('p_armor_core_01_01_01', { key: 'p_armor_core_01_01_01.f', otherBody: true }), s), RANK.partyGear);
+  assert.equal(gearRank(piece(RIFLE, { key: `${RIFLE}.s` }), s), RANK.othersGear);
+});
+
+test('party and others are remembered for a day, as piece and place names only', async () => {
+  const r = rig();
+  r.wishes.answer('/telemetry/board/party', { players: [{ userId: 'Test_Ava', name: 'Test_Ava', gear: { body: 'm', core: { cls: 'p_armor_core_01_01_01' } } }] });
+  r.wishes.answer('/starmap/people?scope=party', { people: [{ name: 'Test_Ava', position: { place: { id: PYRO, name: 'x' } } }] });
+  await r.wishes.settled();
+  const written = readFileSync(r.file, 'utf8');
+  assert.ok(written.includes('p_armor_core_01_01_01.m') && written.includes(PYRO));
+  assert.ok(!written.includes('Test_Ava'), 'no people');
+  r.later(KEPT_MS - 10_000);
+  assert.equal(rankOf(PYRO, r.make().situation()), RANK.partyPlaces);
+  r.later(20_000);
+  const s = r.make().situation();
+  assert.equal(rankOf(PYRO, s), RANK.otherSystems);
+  assert.equal(s.party.gear.size, 0);
+});
+
+test('names that are not in the places data, and gear that is not gear, count for nothing', () => {
+  assert.deepEqual(placeIds('nowhere at all'), []);
+  assert.deepEqual(placeIds(undefined), []);
+  assert.deepEqual(gearKeys(null), []);
+  assert.deepEqual(gearKeys({ body: 'f', note: 'two words', n: 3 }), []);
+  assert.deepEqual(placeIds({ id: TRESSLER })[0], getPlace(TRESSLER) && placeIds(TRESSLER)[0]);
+});
