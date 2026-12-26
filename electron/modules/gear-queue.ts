@@ -39,11 +39,11 @@ export function gearQueue(file: string, now: () => number = Date.now) {
       await save();
     },
     /** A view asked for these; `own` is what the player wears now. */
-    async asked(classes: readonly string[], own: readonly string[], body: 'm' | 'f'): Promise<void> {
+    async asked(classes: readonly string[], own: readonly string[], body: 'm' | 'f', mine = true): Promise<void> {
       await loaded;
       if (own.length) state.own = [...own];
       // the body the player's own gear was last asked for on
-      if (classes.some((c) => state.own.includes(c))) state.body = body;
+      if (mine && classes.some((c) => state.own.includes(c))) state.body = body;
       for (const cls of classes) if (!state.own.includes(cls)) state.seen[cls] = now();
       const recent = Object.entries(state.seen).filter(([, at]) => now() - at < SEEN_MS).sort((a, b) => b[1] - a[1]);
       state.seen = Object.fromEntries(recent.slice(0, SEEN_MAX));

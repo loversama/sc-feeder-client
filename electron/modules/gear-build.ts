@@ -147,6 +147,8 @@ export function builtGearModels(d: {
   let more = true;
   /** What a view asked for this run: only that is worth drawing again when it is built. */
   const onView = new Set<string>();
+  /** Those of the player's own figure: ahead of anybody else's. */
+  const own = new Set<string>();
   const tellPending = () => d.pending?.([...open].filter(([key, cls]) => cls === STAND_IN || !failed.has(key)).map(([key]) => key));
 
   async function look(): Promise<void> {
@@ -280,9 +282,9 @@ export function builtGearModels(d: {
     for (const [key] of pieces) inFlight.add(key);
     void using.then(
       (b) => {
-        // each goes to the front, so the last one handed over is built first
-        for (const [key, piece] of pieces.reverse()) {
-          void b.piece(piece, { front: true }).then(
+        // your own go to the front (the last handed over is built first), others' behind what the builder has
+        for (const [key, piece] of [...pieces.filter(([k]) => own.has(k)).reverse(), ...pieces.filter(([k]) => !own.has(k))]) {
+          void b.piece(piece, { front: own.has(key) }).then(
             (answer) => {
               relist(answer);
               stops = 0;
@@ -338,7 +340,7 @@ export function builtGearModels(d: {
   }
 
   return {
-    async set(worn, body) {
+    async set(worn, body, mine = true) {
       const who: GearBody = body === 'f' ? 'f' : 'm';
       const { have, from } = await onDisk();
       await look();
@@ -346,7 +348,8 @@ export function builtGearModels(d: {
       const missing: Array<[string, Piece]> = [];
       // the stand-in undersuit is the one that brings the body: first
       const classes = wantedClasses(worn).filter((c) => c !== BODY_CLASS && c !== HEAD_CLASS);
-      await queue?.asked(classes.filter((c) => c !== STAND_IN), d.everything!.own(), who);
+      // the background build keeps to the player's own body, whoever else is looked at
+      await queue?.asked(classes.filter((c) => c !== STAND_IN), d.everything!.own(), who, mine);
       for (const cls of classes) {
         const piece = pieceOf(cls, who);
         const item = have.items[cls];
@@ -354,6 +357,7 @@ export function builtGearModels(d: {
         // never the other body's shape on this one
         const key = `${cls}.${piece.body}`;
         onView.add(key);
+        if (mine) own.add(key);
         // built from the game as it was before an update: shown until the new one is there
         const stale = built && files != null && from[key] !== files;
         if (built) {
@@ -364,8 +368,9 @@ export function builtGearModels(d: {
       }
       tellPending();
       if (missing.length) {
-        // what was asked for last is what is on screen: ahead of what still waits
-        wanted = new Map([...missing, ...[...wanted].filter(([key]) => !missing.some(([k]) => k === key))]);
+        // what was asked for last is what is on screen: ahead of what still waits, but your own figure ahead of others'
+        const next = [...missing, ...[...wanted].filter(([key]) => !missing.some(([k]) => k === key))];
+        wanted = new Map([...next.filter(([key]) => own.has(key)), ...next.filter(([key]) => !own.has(key))]);
         flush();
       }
       return found;

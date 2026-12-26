@@ -181,7 +181,7 @@ const blind = computed(() => !camera.value);
     <template v-else-if="!solo">
       <div class="col b">
         <CamsPanel class="grow" title="Gear" :tag="word || (row.status === 'Unknown' ? '' : row.status)" :tone="word && !lost ? 'bad' : 'acc'">
-          <div class="body" :class="who.person.state"><CamsBody :key="row.id" :gear="who.extra?.gear" :left="who.extra?.lastShip" :live="who.extra?.live" :now="now" /></div>
+          <div class="body" :class="who.person.state"><CamsBody :key="row.id" :who="who.person.id" :gear="who.extra?.gear" :left="who.extra?.lastShip" :live="who.extra?.live" :now="now" /></div>
         </CamsPanel>
       </div>
       <div class="col c">

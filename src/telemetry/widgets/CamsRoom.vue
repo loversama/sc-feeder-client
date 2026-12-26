@@ -11,6 +11,7 @@ import { effective, marked, pick, saved, sourcesOf } from '../cams/rules/rooms';
 import { withOwnGear } from '../cams/rules/tiles';
 import { useTelemetry } from '../useTelemetry';
 import { liveGear } from '../../../shared/telemetry/live-gear';
+import { SELF_BODY } from '../cams/self-body';
 import type { LiveKit } from '../../../electron/modules/kit-store';
 import type { SelfCam } from '../../../shared/telemetry/bodycam-types';
 
@@ -43,8 +44,9 @@ const tabs = computed(() => [
 ]);
 
 /** Your own gear as this PC knows it (nobody else is opened while the wall is on screen). */
-const { kit } = useTelemetry();
-const ownGear = computed(() => (kit.value ? liveGear({ ...(kit.value as LiveKit), injuries: (kit.value as LiveKit).injuries ?? {} }) : undefined));
+const { kit, body } = useTelemetry();
+const ownGear = computed(() => (kit.value ? liveGear({ ...(kit.value as LiveKit), injuries: (kit.value as LiveKit).injuries ?? {} }, body.value) : undefined));
+provide(SELF_BODY, { id: computed(() => (tiles.value, host.selfId() ? shownAs(host.selfId()!) : null)), body });
 const shown = computed(() => {
   const me = host.selfId();
   return withOwnGear(tiles.value, me && shownAs(me), ownGear.value);

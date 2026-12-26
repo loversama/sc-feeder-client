@@ -25,7 +25,7 @@ const still = () => (stop?.(), (stop = null));
 
 let latest = 0;
 watch(
-  () => [props.cls, canvas.value, props.size, local3d.value.on && !waits(props.cls), gearBuilt.value.n] as const,
+  () => [props.cls, canvas.value, props.size, local3d.value.on && !waits(props.cls), gearBuilt.value.n, gearSource.body?.()] as const,
   async ([cls, el, size, model]) => {
     if (!el) return;
     const run = ++latest;

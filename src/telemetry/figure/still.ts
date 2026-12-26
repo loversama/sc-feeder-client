@@ -26,9 +26,9 @@ async function draw(gear: unknown, from: GearSource, body: GearBody, real: boole
   const kit = kitFromGear(gear, () => '');
   if (!kit) return null;
   const classes = Object.values(kit.slots).flatMap((item) => (item?.cls ? [item.cls] : []));
-  let set = await from.set(classes);
+  let set = await from.set(classes, body);
   // asked for, and some of it still being built: the drawn person stands there meanwhile
-  if (classes.some((cls) => waits(cls)) || bodyWaits(body)) return null;
+  if (classes.some((cls) => waits(cls, body)) || bodyWaits(body)) return null;
   // worn but not built yet: the plain head instead of the face, as on the figure that turns
   if (waits(kit.slots.helmet?.cls, body) && !['hand', 'belt'].includes(kit.helmetAt ?? '')) set = withoutHeads(set);
   // never a stand-in suit for somebody: without a model of anything they wear there is no picture

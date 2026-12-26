@@ -597,3 +597,13 @@ test('how far everything is: counted from what is built, with the piece at hand'
   assert.deepEqual(await r.models.progress(), { done: 3, total: 3, current: '' });
   await r.models.dispose();
 });
+
+test('your own figure comes before anybody else\'s, whoever was looked at last', async () => {
+  const r = rig();
+  await r.models.set([HELMET], 'f', true);
+  await r.models.set([RIFLE], 'm', false);
+  await sleep();
+  const at = (cls: string) => r.waiting().findIndex((k) => k.startsWith(`${cls}.`));
+  assert.ok(at(HELMET) >= 0 && at(RIFLE) >= 0, String(r.waiting()));
+  assert.ok(at(HELMET) < at(RIFLE), String(r.waiting()));
+});

@@ -4,6 +4,7 @@
  */
 import type { LiveKit } from '../../electron/modules/kit-store';
 import type { KitView, KitViewItem } from './kit';
+import type { GearBody } from './gear-set';
 
 const SLOTS = ['helmet', 'core', 'arms', 'legs', 'undersuit', 'backpack', 'primary1', 'primary2', 'sidearm', 'gadget'] as const;
 type Slot = (typeof SLOTS)[number];
@@ -18,13 +19,18 @@ export type LiveGear = {
   hand?: Slot | null;
   /** Treatment tier per part. Left out = not known; the log can never say that nobody is hurt, so never {}. */
   injuries?: Partial<Record<'head' | 'torso' | 'armL' | 'armR' | 'legL' | 'legR', 1 | 2 | 3>>;
+  /** Which figure the player chose for themselves. Left out = never chose (and older apps). */
+  body?: GearBody;
 };
+
+/** The figure a person is drawn with, from what they send: THEIRS, never the viewer's. Nothing known = male. */
+export const bodyOf = (gear: unknown): GearBody => ((gear as { body?: unknown } | null | undefined)?.body === 'f' ? 'f' : 'm');
 
 const GUN = /_(pistol|rifle|smg|lmg|shotgun|sniper|launcher|crossbow)(_|$)/;
 const classOf = (cls: string): string | undefined => (CLASS.test(cls.toLowerCase()) ? cls.toLowerCase() : undefined);
 
 /** undefined: nothing is known, so nothing is sent. */
-export function liveGear(kit: LiveKit): LiveGear | undefined {
+export function liveGear(kit: LiveKit, body?: GearBody): LiveGear | undefined {
   const slots: LiveGear['slots'] = {};
   for (const slot of SLOTS) {
     const item = kit.slots[slot];
@@ -51,7 +57,10 @@ export function liveGear(kit: LiveKit): LiveGear | undefined {
 
   const injuries = Object.entries(kit.injuries).map(([part, i]) => [part, i.tier] as const);
   if (injuries.length) out.injuries = Object.fromEntries(injuries);
-  return Object.keys(slots).length || out.hand !== undefined || out.injuries ? out : undefined;
+  // the body never goes alone: apps from before it would draw an empty figure
+  if (!Object.keys(slots).length && out.hand === undefined && !out.injuries) return undefined;
+  if (body) out.body = body;
+  return out;
 }
 
 const PARTS = ['head', 'torso', 'armL', 'armR', 'legL', 'legR'] as const;

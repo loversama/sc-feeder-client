@@ -774,7 +774,17 @@ contextBridge.exposeInMainWorld('voidlogTelemetry', {
   get: () => ipcRenderer.invoke('telemetry-page:get'),
   kit: () => ipcRenderer.invoke('telemetry-page:kit'),
   lastWorn: () => ipcRenderer.invoke('telemetry-page:last-worn'),
-  gear: (classes: string[], body?: string) => ipcRenderer.invoke('telemetry-page:gear', classes, body),
+  /** `mine`: the classes are on your own figure (false: somebody else's, built after your own). */
+  gear: (classes: string[], body?: string, mine?: boolean) => ipcRenderer.invoke('telemetry-page:gear', classes, body, mine),
+  /** Your male/female choice (null: never chose). */
+  body: () => ipcRenderer.invoke('telemetry-page:body'),
+  chooseBody: (body: 'm' | 'f') => ipcRenderer.invoke('telemetry-page:body-choose', body),
+  oldBody: (body: 'm' | 'f') => ipcRenderer.invoke('telemetry-page:body-old', body),
+  onBody: (cb: (body: 'm' | 'f' | null) => void) => {
+    const l = (_e: IpcRendererEvent, body: 'm' | 'f' | null) => cb(body);
+    ipcRenderer.on('telemetry-page:body-changed', l);
+    return () => ipcRenderer.removeListener('telemetry-page:body-changed', l);
+  },
   /** Development only (gear-build.ts): these classes have a model now. Never sent otherwise. */
   onGearBuilt: (cb: (classes: string[]) => void) => {
     const l = (_e: IpcRendererEvent, classes: string[]) => cb(classes);
