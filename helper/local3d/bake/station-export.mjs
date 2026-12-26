@@ -46,8 +46,9 @@ export function inFrame(whole, shell, name) {
  * them, under their .png name; the helper's own painter reads that, the script one does not. `shared`: one object
  * passed to several stations built into the same `cache`; what they have in common is then read once.
  * `nearMin`: from how wide a part on its materials are read; a ground building's parts are smaller than a station's.
+ * `levels`: which coarser meshes of those parts are read too; a ground building is painted from the near one alone.
  */
-export async function exportStation({ helper, helperDir, cache, source, step = () => {}, raw: pixels = false, shared, nearMin = NEAR_MIN }) {
+export async function exportStation({ helper, helperDir, cache, source, step = () => {}, raw: pixels = false, shared, nearMin = NEAR_MIN, levels = ['_lod2', '_lod3', '_lod4'] }) {
   const outside = source.outside ? new RegExp(source.outside) : OUTSIDE;
   fs.mkdirSync(cache, { recursive: true });
   const failed = {};
@@ -129,7 +130,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
     return hi[0] >= lo[0] ? Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
   }
   const large = bases.filter((b) => widest(b) >= nearMin);
-  for (const level of ['_lod2', '_lod3', '_lod4']) await jobs('mesh level', meshJobs(large, level), keep);
+  for (const level of levels) await jobs('mesh level', meshJobs(large, level), keep);
   step('materials', 0, 1);
 
   // ---- which materials a mesh names (in its .cgf), those files as text, and the pictures they name ----
