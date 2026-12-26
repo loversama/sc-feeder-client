@@ -9,4 +9,6 @@ export function exportStation(o: {
   raw?: boolean;
   /** One object for all stations built into one cache: what they share is read once. */
   shared?: Record<string, unknown>;
+  /** The paint file's or its family's `nearMin`: no narrower mesh is painted with its own material. */
+  nearMin?: number;
 }): Promise<{ placements: string; failed: Record<string, string[]>; rows: number }>;
