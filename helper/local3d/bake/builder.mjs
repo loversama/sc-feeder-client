@@ -25,34 +25,49 @@ import { BASE, BUILDER, stampId } from './kinds.mjs';
 import { poses } from './poses.mjs';
 import { HEAD_TEXTURES } from './head.mjs';
 
-/** Bakes on its own thread; `stop` ends it in the middle of a piece. */
+/**
+ * Bakes on its own thread; `stop` ends it in the middle of a piece. A thread that dies of one piece (the memory cap)
+ * fails that piece only: the next one gets a new thread.
+ */
 function startBaker(work, script) {
-  // the cap covers the script's own memory, not the buffers of the files it reads (0.55 to 0.74 GB at peak in all)
-  const worker = new Worker(script ?? path.join(import.meta.dirname, 'bake-worker.mjs'), { workerData: { work }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
+  let worker = null;
   let pending = null;
-  let broken = null;
-  const fail = (e) => {
-    broken ??= e;
-    pending?.reject(broken);
+  let stopped = null;
+  const settle = (error, value) => {
+    if (error) pending?.reject(error);
+    else pending?.resolve(value);
     pending = null;
   };
-  worker.on('message', (m) => {
-    if (m.ready) return;
-    if (m.error) pending?.reject(Error(m.error));
-    else pending?.resolve(m);
-    pending = null;
-  });
-  worker.on('error', fail);
-  worker.on('exit', () => fail(Error('baking ended')));
+  function start() {
+    // the cap covers the script's own memory, not the buffers of the files it reads (0.55 to 0.74 GB at peak in all)
+    const thread = new Worker(script ?? path.join(import.meta.dirname, 'bake-worker.mjs'), { workerData: { work }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
+    let ready = false;
+    const gone = (e) => {
+      if (worker !== thread) return;
+      worker = null;
+      // one that never got going would not for the next piece either: the builder's fault, not the piece's
+      settle(ready ? e : Error(`baking ended: ${e.message}`));
+    };
+    thread.on('message', (m) => {
+      if (m.ready) ready = true;
+      else if (worker === thread) settle(m.error && Error(m.error), m);
+    });
+    thread.on('error', gone);
+    thread.on('exit', () => gone(Error('the baking thread died')));
+    return thread;
+  }
+  worker = start();
   return {
     bake: (piece, textures) => new Promise((resolve, reject) => {
-      if (broken) return reject(broken);
+      if (stopped) return reject(stopped);
+      worker ??= start();
       pending = { resolve, reject };
       worker.postMessage({ piece, textures });
     }),
     stop(why) {
-      fail(why);
-      return worker.terminate();
+      stopped ??= why;
+      settle(stopped);
+      return worker?.terminate();
     },
   };
 }
