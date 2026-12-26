@@ -50,6 +50,12 @@ const cells = computed(() => {
   .env > div { padding: 2px 7px; gap: 0; }
   .env .tl-k { letter-spacing: 0.08em; }
 }
+/* narrow and low: four words side by side only fit with less air still */
+@container w (max-width: 379px) and (max-height: 74px) {
+  .fit { padding-inline: 6px; }
+  .env > div { padding-inline: 3px; }
+  .env .tl-k { letter-spacing: 0; }
+}
 /* one line high: smaller print, and no frame */
 @container w (max-height: 30px) {
   .fit { padding-top: 0; }
