@@ -30,6 +30,9 @@ The job list has one job per line, fields separated by a tab:
 | `worn` | item class, `m` or `f`, optionally `undersuit` | `gear/<class>.<body>.glb`, and its textures in `tex/` |
 | `rigid` | item class, `s`, -, optionally a geometry tag | `gear/<class>.s.glb`, and its textures in `tex/` |
 | `pose` | name, `m` or `f`, animation path, clip name | `pose/<name>.<body>.glb` |
+| `values` | item class, `worn`, `rigid` or `base`, body | nothing written; the job's `data` is what the piece takes from the game database |
+| `reads` | none | `data`: `[entry, sum]` of every entry read since the last `reads` |
+| `sums` | entry names | `data`: the sum of each now, `null` for one that is gone |
 | `station` | file name of a container (`.socpak`) | `station/<name>.json`: `rows` of `[container, mesh, 3x4 matrix, class guid, mesh taken from the class]`, `failed` (containers below it that could not be read, left out), `no_geometry` (rows that have no mesh anywhere) |
 
 Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 error, 2 some jobs failed,
@@ -65,13 +68,18 @@ of the app; an idle helper holds about 0.9 GB. The builder is not started with l
 helper has a limit of 2500 MB and stops rather than grows past it. The baker's limit (1 GB) covers the script's own
 memory, not the buffers of the files it reads, so it is not a hard one. Not tried on an 8 GB PC.
 
-**Game updates:** `built-from.json` beside the models says which game files each was built from. A piece from older
-ones is shown as it is until it has been built again. While a launcher patches, the builder waits until the game files
-have been still for two minutes, and ends before the next piece when they change; what could not be built is then tried
-again. So far every piece built from older files is rebuilt, changed or not.
+**Game updates:** `built-from.json` beside the models says which game files (and which builder) each piece was built
+from, and `built-from/<piece>.json` what it took from them: every archive entry read, with its checksum and sizes from
+the archive's index, and the values from the game database (meshes, materials, tints, ports). After an update the
+builder opens the archive once and compares: a piece of which nothing differs is marked as built from the new files,
+the others are built again. A piece from older files is shown as it is until then. While a launcher patches, the
+builder waits until the game files have been still for two minutes, and ends before the next piece when they change.
+
+`BUILDER` in `bake/kinds.mjs` goes up by one whenever the helper or the baker would make something else of the same
+game files: then every piece is built again, and what could not be built is tried once more.
 
 A piece that could not be built no longer says "not built yet": it is drawn like any piece without a model. Why the
-builder waits (`game`, `update`, `memory`, or `helper` when it gave up) reaches the page, for the popup and the
+builder waits (`game`, `update`, `memory`, `disk` below 3 GB free, or `helper` when it gave up) reaches the page, for the popup and the
 settings to come. `VOIDLOG_GEAR_FREE_BYTES=1` in a development run shows the waiting state.
 
 `check/app-build-shot.mjs` runs the built app with the switch on against a made-up server and writes down every request.

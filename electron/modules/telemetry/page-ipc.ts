@@ -4,6 +4,7 @@
  * only those two, showing our own files, are answered.
  */
 import { app, BrowserWindow, ipcMain, net, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { existsSync, statfsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { freemem } from 'node:os';
 import path from 'node:path';
@@ -200,6 +201,16 @@ function builtGear(): GearModels {
       : undefined,
     // to see the waiting state: pretend this much memory is free
     freeBytes: () => Number(process.env.VOIDLOG_GEAR_FREE_BYTES || freemem()),
+    // the models' folder may not be there yet: the app's data folder is on the same drive unless VOIDLOG_GEAR_WORK is set
+    freeDisk: () => {
+      if (process.env.VOIDLOG_GEAR_FREE_DISK) return Number(process.env.VOIDLOG_GEAR_FREE_DISK);
+      try {
+        const s = statfsSync(existsSync(work) ? work : path.dirname(work));
+        return s.bavail * s.bsize;
+      } catch {
+        return Infinity;
+      }
+    },
     warn: (m) => logger.warn(MODULE_NAME, m),
   });
   watchGame('gear-build');

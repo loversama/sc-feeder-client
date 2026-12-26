@@ -17,7 +17,7 @@ const builder = await openBuilder(work);
 const times = { open_ms: since() };
 let failed = 0;
 await Promise.all(items.map(([cls, how, body]) => builder.piece({ cls, how, body }).then(
-  (made) => console.log(cls, body, `done at ${since()} ms:`, made),
+  ({ made }) => console.log(cls, body, `done at ${since()} ms:`, made),
   (e) => (failed++, console.log(`FAIL\t${cls}\t${body}\t${e.message}`)),
 )));
 await builder.close();

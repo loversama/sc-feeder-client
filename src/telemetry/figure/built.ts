@@ -22,7 +22,7 @@ export const stillBare = (bare: ReadonlySet<string>, built: readonly string[]): 
 /** `cls.body` of what is known but has no model yet. Empty unless this PC builds its own models. */
 export const gearPending = shallowRef<ReadonlySet<string>>(new Set());
 /** Why the builder waits; for the popup and the settings to come. */
-export const gearWaiting = shallowRef<'game' | 'update' | 'memory' | 'helper' | null>(null);
+export const gearWaiting = shallowRef<'game' | 'update' | 'memory' | 'disk' | 'helper' | null>(null);
 export function waits(cls?: string, body?: GearBody): boolean {
   if (!cls) return false;
   const c = cls.toLowerCase();

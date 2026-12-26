@@ -7,6 +7,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { builtGearModels, buildWaits, gearBuildOn, pieceOf, SETTLE_MS, type Piece } from '../../electron/modules/gear-build';
 import { readJson, stampOf, writeJson } from '../../helper/local3d/bake/files.mjs';
+import { openBuilder } from '../../helper/local3d/bake/builder.mjs';
+import { BUILDER, stampId } from '../../helper/local3d/bake/kinds.mjs';
 import { allGear } from '../../electron/modules/gear-queue';
 import { STAND_IN } from '../../shared/telemetry/gear-set';
 
@@ -15,7 +17,7 @@ const RIFLE = 'made_up_rifle_01';
 const sleep = (ms = 25) => new Promise((done) => setTimeout(done, ms));
 
 /** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
-function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string; writtenAt?: number; everything?: string[]; own?: string[]; work?: string } = {}) {
+function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number } = {}) {
   const queue: Array<{ piece: Piece; done: () => void; fail: (e: Error) => void; promise: Promise<unknown> }> = [];
   const waitingFor = (piece: Piece) => {
     const item = { piece } as (typeof queue)[number];
@@ -23,7 +25,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     return item;
   };
   const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], told: [] as string[][], warned: [] as string[], pending: [] as string[], waiting: [] as Array<string | null> };
-  const machine = { free: change.free ?? 16e9, archive: change.archive ?? 'now', writtenAt: change.writtenAt ?? 0, time: 1e9 };
+  const machine = { disk: change.disk ?? 100e9, free: change.free ?? 16e9, archive: change.archive ?? 'now', writtenAt: change.writtenAt ?? 0, time: 1e9 };
   const manifest: { items: Record<string, { slot: string; paint: string[]; files: Record<string, unknown> }>; bodies: Record<string, unknown> } = { items: {}, bodies: {} };
   const game = { running: change.running ?? false };
   const work = change.work ?? path.join(os.tmpdir(), `vl-built-${process.pid}-${Math.random().toString(36).slice(2)}`);
@@ -42,6 +44,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     now: () => machine.time,
     everything: change.everything && { classes: async () => change.everything!, own: () => change.own ?? [] },
     freeBytes: () => machine.free,
+    freeDisk: () => machine.disk,
     warn: (m) => log.warned.push(m),
     open: async () => {
       log.opened++;
@@ -69,7 +72,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
       item.files[body] = { file: `${cls}.000000000000.bin` };
       if (cls === STAND_IN) manifest.bodies[body] = { file: `body_${body}.lod0.000000000000.bin` };
       log.built.push(`${cls}.${body}`);
-      builtFrom[`${cls}.${body}`] = machine.archive;
+      builtFrom[`${cls}.${body}`] = stampId(machine.archive);
       await write();
       await fs.writeFile(path.join(work, 'built-from.json'), JSON.stringify(builtFrom));
       next.done();
@@ -267,7 +270,7 @@ test('after a game update the old piece is shown until the new one is built', as
   r.manifest.items[STAND_IN] = { slot: 'x', paint: [], files: { m: { file: 'u.000000000000.bin' } } };
   r.manifest.bodies.m = { file: 'body_m.lod0.000000000000.bin' };
   await r.write();
-  await fs.writeFile(path.join(r.work, 'built-from.json'), JSON.stringify({ [`${RIFLE}.s`]: 'before', [`${STAND_IN}.m`]: 'after' }));
+  await fs.writeFile(path.join(r.work, 'built-from.json'), JSON.stringify({ [`${RIFLE}.s`]: stampId('before'), [`${STAND_IN}.m`]: stampId('after') }));
   const set = await r.models.set([RIFLE], 'm');
   assert.ok(set.items[RIFLE], 'the old one is served');
   assert.deepEqual(r.log.pending, [], 'and does not read as missing');
@@ -374,4 +377,125 @@ test('what cannot be built is not tried again after a restart, until the game fi
   await look(second);
   assert.deepEqual(second.waiting(), [`${STAND_IN}.m`]);
   await second.models.dispose();
+});
+
+test('with little disk space left the builder waits instead of starting', async () => {
+  const r = rig({ disk: 2e9 });
+  await r.models.set([RIFLE], 'm');
+  r.models.gameChanged(false);
+  await sleep();
+  assert.equal(r.log.opened, 0);
+  assert.deepEqual(r.log.waiting, ['disk']);
+  assert.equal(r.log.warned.length, 1, 'said once');
+  r.machine.disk = 4e9;
+  r.models.gameChanged(false);
+  await sleep();
+  assert.equal(r.log.opened, 1);
+  await r.models.dispose();
+});
+
+test('what an older builder could not build is tried again by a newer one', async () => {
+  const first = rig({ everything: [RIFLE] });
+  await look(first);
+  await first.step();
+  await first.step('no entity record');
+  await first.models.dispose();
+  const file = path.join(first.work, 'queue.json');
+  const state = JSON.parse(await fs.readFile(file, 'utf8'));
+  assert.equal(state.failed[`${RIFLE}.s`], stampId('now'));
+  state.failed[`${RIFLE}.s`] = stampId('now', BUILDER - 1);
+  await fs.writeFile(file, JSON.stringify(state));
+  const second = rig({ everything: [RIFLE], work: first.work });
+  Object.assign(second.manifest, first.manifest);
+  await look(second);
+  assert.deepEqual(second.waiting(), [`${RIFLE}.s`]);
+  await second.models.dispose();
+});
+
+/**
+ * builder.mjs itself, with a made-up helper and baker: `game` is what the archive's index and the database hold.
+ * The helper answers as the real one does (jobs.rs: values, reads, sums).
+ */
+async function madeUp() {
+  const work = await fs.mkdtemp(path.join(os.tmpdir(), 'vl-builder-'));
+  const archive = path.join(work, 'Data.p4k');
+  await fs.writeFile(archive, 'made up');
+  process.env.VOIDLOG_ARCHIVE = archive;
+  const game = { sums: { mesh: '1', paint: '1', other: '1' } as Record<string, string>, tint: 'red', baked: [] as string[], jobs: [] as string[] };
+  let read: string[] = [];
+  const helper = {
+    started: Promise.resolve(),
+    events: [],
+    stopped: () => null,
+    closed: new Promise<void>(() => {}),
+    send: async (lines: string[]) =>
+      lines.map((line) => {
+        const [kind, ...rest] = line.split('\t');
+        game.jobs.push(kind);
+        let data: unknown;
+        if (kind === 'rigid') read.push('mesh', 'paint');
+        if (kind === 'values') data = [`tint ${game.tint}`];
+        if (kind === 'reads') [data, read] = [read.map((name) => [name, game.sums[name]]), []];
+        if (kind === 'sums') data = rest.map((name) => game.sums[name] ?? null);
+        return { ok: true, kind, data };
+      }),
+    close: async () => {},
+    abort: async () => {},
+  };
+  const manifest = { items: {} as Record<string, unknown>, bodies: {} };
+  const baker = {
+    bake: async ({ cls, body }: Piece) => {
+      game.baked.push(cls);
+      await fs.mkdir(path.join(work, 'models'), { recursive: true });
+      await fs.writeFile(path.join(work, 'models', `${cls}.bin`), 'x');
+      manifest.items[cls] = { files: { [body]: { file: `${cls}.bin` } } };
+      writeJson(path.join(work, 'models', 'manifest.json'), manifest);
+      return { made: {}, manifest };
+    },
+    stop: async () => {},
+  };
+  /** One run of the builder; `patched` as after a game update. */
+  const run = async (patched = false) => {
+    if (patched) await fs.appendFile(archive, '.');
+    const builder = await openBuilder(work, { helper, baker });
+    game.jobs.length = 0;
+    const answer = (await builder.piece({ cls: RIFLE, how: 'rigid', body: 's' })) as { made: unknown; from: Record<string, string> };
+    await builder.close();
+    assert.equal(answer.from[`${RIFLE}.s`], stampId(stampOf(archive)), 'marked as built from the files there are');
+    return answer;
+  };
+  return { work, game, run };
+}
+
+test('after a game update a piece whose files and values are the same is kept and marked anew', async () => {
+  const b = await madeUp();
+  await b.run();
+  assert.equal(b.game.baked.length, 1);
+  assert.equal((await b.run()).made, 'already there');
+  assert.deepEqual(b.game.jobs, [], 'same game files: nothing is even asked');
+  // the update touches something this piece does not take
+  b.game.sums.other = '2';
+  assert.equal((await b.run(true)).made, 'already there');
+  assert.deepEqual(b.game.jobs, ['values', 'sums']);
+  assert.equal(b.game.baked.length, 1);
+});
+
+test('after a game update a piece is built again when a file, a value or the builder differs, or a file is gone', async () => {
+  const b = await madeUp();
+  await b.run();
+  await b.run(true);
+  assert.equal(b.game.baked.length, 1, 'nothing differs');
+  b.game.sums.paint = '2';
+  await b.run(true);
+  assert.equal(b.game.baked.length, 2, 'a file');
+  b.game.tint = 'blue';
+  await b.run(true);
+  assert.equal(b.game.baked.length, 3, 'a tint in the database');
+  delete b.game.sums.mesh;
+  await b.run(true);
+  assert.equal(b.game.baked.length, 4, 'gone from the archive');
+  const record = path.join(b.work, 'built-from', `${RIFLE}.s.json`);
+  writeJson(record, { ...readJson(record, {}), builder: BUILDER - 1 });
+  await b.run(true);
+  assert.equal(b.game.baked.length, 5, 'an older builder');
 });

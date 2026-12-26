@@ -66,6 +66,8 @@
     "vuex": "^4.1.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
     "@swc/core": "^1.0.0",
     "@types/better-sqlite3": "^7.6.10",
     "@types/cheerio": "^0.22.35",

@@ -6,6 +6,10 @@
 //   await builder.piece({ cls, how: 'worn'|'rigid', body: 'm'|'f'|'s' }, { front: true });
 //   await builder.close();
 //
+// built-from.json keeps which game files each piece was built from, and built-from/<piece>.json what it took from
+// them: every archive entry read, with its sum from the archive's index, and the values from the game database. After
+// an update a piece of which neither differs is kept and marked as built from the new files.
+//
 // Either body can be asked for at any time: the undersuit of that body (body, head, skeleton) is built first when
 // it is missing. When the helper stops (the game started, the archive changed) every waiting piece is rejected.
 import fs from 'node:fs';
@@ -14,7 +18,7 @@ import readline from 'node:readline';
 import { spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
 import { readJson, stampOf, writeJson } from './files.mjs';
-import { BASE } from './kinds.mjs';
+import { BASE, BUILDER, stampId } from './kinds.mjs';
 import { poses } from './poses.mjs';
 import { HEAD_TEXTURES } from './head.mjs';
 
@@ -109,15 +113,16 @@ export function startHelper(work) {
   };
 }
 
-export async function openBuilder(work) {
+/** `helper` and `baker` are for tests; both are otherwise started here. */
+export async function openBuilder(work, parts = {}) {
   const folders = ['gear', 'pose', 'tex'].map((d) => path.join(work, d));
   // everything exported on the way goes as soon as it has been used; only the models stay
   const clear = () => process.env.VOIDLOG_KEEP || folders.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
   fs.mkdirSync(work, { recursive: true });
   clear(); // left by a run that was ended
-  const helper = startHelper(work);
+  const helper = parts.helper ?? startHelper(work);
   await helper.started;
-  const baker = startBaker(work);
+  const baker = parts.baker ?? startBaker(work);
   helper.closed.then(() => baker.stop(helper.stopped()));
   const listed = path.join(work, 'models', 'manifest.json');
   let manifest = readJson(listed, { items: {}, bodies: {} });
@@ -125,16 +130,48 @@ export async function openBuilder(work) {
   const asked = new Map();
   let busy = null;
 
-  // which game files each piece was built from: after an update it is built again
-  const archive = stampOf(process.env.VOIDLOG_ARCHIVE);
+  // which game files each piece was built from: after an update it is looked at again
+  const files = stampOf(process.env.VOIDLOG_ARCHIVE);
+  const id = stampId(files);
   const fromFile = path.join(work, 'built-from.json');
   const builtFrom = readJson(fromFile, {});
+  const recordFile = (key) => path.join(work, 'built-from', `${key}.json`);
+  const stamp = (key) => {
+    builtFrom[key] = id;
+    writeJson(fromFile, builtFrom);
+  };
+  const valuesJob = (p) => `values\t${p.cls}\t${p.cls === BASE ? 'base' : p.how}\t${p.body}`;
 
-  const has = (p) => {
-    if (builtFrom[`${p.cls}.${p.body}`] !== archive) return false;
+  const there = (p) => {
     const file = manifest.items[p.cls]?.files[p.body];
     return !!file && fs.existsSync(path.join(work, 'models', file.file)) && (p.cls !== BASE || !!manifest.bodies[p.body]);
   };
+
+  /** Built from these game files, or from ones in which nothing this piece takes has changed. */
+  async function current(p) {
+    const key = `${p.cls}.${p.body}`;
+    if (!there(p)) return false;
+    if (builtFrom[key] === id) return true;
+    const record = readJson(recordFile(key), null);
+    if (record?.builder !== BUILDER) return false;
+    const [[values], [sums]] = await Promise.all([
+      helper.send([valuesJob(p)]),
+      helper.send([['sums', ...record.entries.map(([name]) => name)].join('\t')]),
+    ]);
+    if (!values.ok || !sums.ok || JSON.stringify(values.data) !== JSON.stringify(record.values)) return false;
+    if (!record.entries.every(([, sum], i) => sums.data[i] === sum)) return false;
+    stamp(key);
+    return true;
+  }
+
+  /** What the piece just built took from the game, kept for the next update. Without it the piece is built again. */
+  async function keep(piece, key) {
+    const [values] = await helper.send([valuesJob(piece)]);
+    const [reads] = await helper.send(['reads']);
+    if (!values.ok || !reads.ok) return fs.rmSync(recordFile(key), { force: true });
+    fs.mkdirSync(path.join(work, 'built-from'), { recursive: true });
+    writeJson(recordFile(key), { builder: BUILDER, entries: reads.data, values: values.data });
+  }
 
   async function build({ cls, how, body }) {
     const jobs = [];
@@ -148,6 +185,8 @@ export async function openBuilder(work) {
     }
     jobs.push(how === 'worn' ? `worn\t${cls}\t${body}${cls === BASE ? '\tundersuit' : ''}` : `rigid\t${cls}\t${body}`);
     try {
+      // forgotten: what was read before this piece, by a check or a piece that failed
+      await helper.send(['reads']);
       const done = await helper.send(jobs);
       const bad = done.find((e) => !e.ok && e.kind !== 'tex');
       if (bad) throw Error(bad.error);
@@ -155,8 +194,8 @@ export async function openBuilder(work) {
       const textures = Object.fromEntries(done.flatMap((e) => Object.entries(e.textures ?? {})).map(([p, n]) => [p, `${n}.rgba`]));
       const baked = await baker.bake({ cls, how, body }, textures);
       manifest = baked.manifest;
-      builtFrom[`${cls}.${body}`] = archive;
-      writeJson(fromFile, builtFrom);
+      await keep({ cls, how, body }, `${cls}.${body}`);
+      stamp(`${cls}.${body}`);
       return baked.made;
     } finally {
       clear();
@@ -169,15 +208,17 @@ export async function openBuilder(work) {
       const { piece } = next;
       try {
         // a patch may be writing the game files: nothing more is read from them by this builder
-        if (stampOf(process.env.VOIDLOG_ARCHIVE) !== archive) await helper.abort();
+        if (stampOf(process.env.VOIDLOG_ARCHIVE) !== files) await helper.abort();
         if (helper.stopped()) throw helper.stopped();
         const base = { cls: BASE, how: 'worn', body: piece.body };
-        if (piece.body !== 's' && piece.cls !== BASE && !has(base)) {
+        if (piece.body !== 's' && piece.cls !== BASE && !(await current(base))) {
           await build(base);
           continue; // something may have been put to the front meanwhile
         }
         waiting.splice(waiting.indexOf(next), 1);
-        next.resolve(has(piece) ? 'already there' : await build(piece));
+        const made = (await current(piece)) ? 'already there' : await build(piece);
+        // with what is listed now, so that nobody has to read it from disk again
+        next.resolve({ made, manifest, from: builtFrom });
       } catch (e) {
         if (waiting.includes(next)) waiting.splice(waiting.indexOf(next), 1);
         next.reject(e);

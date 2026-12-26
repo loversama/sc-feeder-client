@@ -8,6 +8,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { stampId } from '../../helper/local3d/bake/kinds.mjs';
 import { BODY_CLASS, HEAD_CLASS, STAND_IN, wantedClasses, type GearBody, type GearSet } from '../../shared/telemetry/gear-set';
 import type { GearModels } from './gear-models';
 import { gearQueue } from './gear-queue';
@@ -53,13 +54,16 @@ export function buildWaits(d: { verdict: () => { running: boolean; via: string |
 /** Free memory below which no builder is started: it takes about 2.3 GB while it builds. */
 export const MIN_FREE_BYTES = 4e9;
 
+/** Free disk space below which nothing is built. */
+export const MIN_FREE_DISK_BYTES = 3e9;
+
 /** The game files must have stayed as they are this long: a launcher patches them over many minutes. */
 export const SETTLE_MS = 120_000;
 /** Seen for the first time and not written for this long, they are not being patched. */
 const LONG_STILL_MS = 3_600_000;
 
 /** Why nothing is being built although something waits. */
-export type BuildWait = 'game' | 'update' | 'memory' | 'helper';
+export type BuildWait = 'game' | 'update' | 'memory' | 'disk' | 'helper';
 
 /** The builder's own names: mesh and the start of the checksum, without the server's variant. */
 const BUILT_FILE_RE = /^[a-z0-9_-]{1,100}\.[0-9a-f]{12}\.bin$/;
@@ -102,6 +106,8 @@ export function builtGearModels(d: {
    */
   everything?: { classes: () => Promise<string[]>; own: () => string[] };
   freeBytes?: () => number;
+  /** Free space where the models are kept. */
+  freeDisk?: () => number;
   warn: (msg: string) => void;
   idleMs?: number;
   tellMs?: number;
@@ -136,7 +142,8 @@ export function builtGearModels(d: {
   async function look(): Promise<void> {
     if (!d.archive) return;
     const at = await d.archive().catch(() => null);
-    const id = at?.id ?? null;
+    // with the builder's version: what a newer builder has not tried is tried again
+    const id = at ? stampId(at.id) : null;
     if (id === files) return;
     since = files === undefined && at && now() - at.writtenAt > LONG_STILL_MS ? -Infinity : now();
     if (files !== undefined) {
@@ -167,6 +174,14 @@ export function builtGearModels(d: {
     }
   };
 
+  /** manifest.json and built-from.json, read once and then taken from what the builder says it wrote. */
+  let listed: Promise<{ have: GearSet; from: Record<string, string> }> | null = null;
+  const onDisk = () => (listed ??= Promise.all([manifest(), read<Record<string, string>>('built-from.json', {})]).then(([have, from]) => ({ have, from })));
+  const relist = (answer: unknown) => {
+    const now = answer as { manifest?: GearSet; from?: Record<string, string> } | undefined;
+    listed = now?.manifest && now.from ? Promise.resolve({ have: now.manifest, from: now.from }) : null;
+  };
+
   function drop(how: 'close' | 'abort' = 'close'): Promise<void> {
     clearTimeout(idle);
     const old = builder;
@@ -192,6 +207,7 @@ export function builtGearModels(d: {
     d.gameRunning() ? 'game'
     : !settled() ? 'update'
     : stops >= MAX_STOPS ? 'helper'
+    : d.freeDisk && d.freeDisk() < MIN_FREE_DISK_BYTES ? 'disk'
     // short of memory: waits for other programs to give it back instead of starting and failing
     : !builder && d.freeBytes && d.freeBytes() < MIN_FREE_BYTES ? 'memory'
     : null;
@@ -200,8 +216,7 @@ export function builtGearModels(d: {
   async function nextPiece(): Promise<[string, Piece] | null> {
     await queue!.loaded;
     todo ??= queue!.order(await d.everything!.classes(), d.everything!.own());
-    const have = await manifest();
-    const from = await read<Record<string, string>>('built-from.json', {});
+    const { have, from } = await onDisk();
     const body = queue!.state.body;
     // the stand-in undersuit brings the body: before anything that is worn
     for (const cls of [STAND_IN, ...todo]) {
@@ -238,6 +253,7 @@ export function builtGearModels(d: {
     if (reason !== why) {
       why = reason;
       if (reason === 'memory') d.warn('Gear models wait: less than 4 GB of memory is free');
+      if (reason === 'disk') d.warn('Gear models wait: less than 3 GB of disk space is free');
       d.waiting?.(reason);
     }
     if (reason || !wanted.size) return;
@@ -252,7 +268,8 @@ export function builtGearModels(d: {
         // each goes to the front, so the last one handed over is built first
         for (const [key, piece] of pieces.reverse()) {
           void b.piece(piece, { front: true }).then(
-            () => {
+            (answer) => {
+              relist(answer);
               stops = 0;
               open.delete(key);
               tellPending();
@@ -260,6 +277,8 @@ export function builtGearModels(d: {
               done(key);
             },
             (e) => {
+              // the body may have been built on the way
+              relist(undefined);
               if (stopped(e)) {
                 // the game started, a patch, or the helper died: wanted again, by the next builder
                 wanted.set(key, piece);
@@ -303,8 +322,7 @@ export function builtGearModels(d: {
   return {
     async set(worn, body) {
       const who: GearBody = body === 'f' ? 'f' : 'm';
-      const have = await manifest();
-      const from = await read<Record<string, string>>('built-from.json', {});
+      const { have, from } = await onDisk();
       await look();
       const found: GearSet = { items: {}, bodies: have.bodies, heads: have.heads };
       const missing: Array<[string, Piece]> = [];
