@@ -8,6 +8,6 @@ export const BASE = 'cds_undersuit_01_02_02';
  * Put up by one whenever the helper or the baker would make something else of the same game files: every piece is then
  * built again, and what could not be built is tried once more.
  */
-export const BUILDER = 1;
+export const BUILDER = 2;
 /** What a piece was built from, or could not be built from: the game files and the builder. '' when unknown. */
 export const stampId = (files, builder = BUILDER) => (files ? `${files}|b${builder}` : '');
