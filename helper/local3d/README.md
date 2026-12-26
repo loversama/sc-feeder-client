@@ -30,6 +30,7 @@ The job list has one job per line, fields separated by a tab:
 | `worn` | item class, `m` or `f`, optionally `undersuit` | `gear/<class>.<body>.glb`, and its textures in `tex/` |
 | `rigid` | item class, `s`, -, optionally a geometry tag | `gear/<class>.s.glb`, and its textures in `tex/` |
 | `pose` | name, `m` or `f`, animation path, clip name | `pose/<name>.<body>.glb` |
+| `station` | file name of a container (`.socpak`) | `station/<name>.json`: `rows` of `[container, mesh, 3x4 matrix, class guid, mesh taken from the class]`, `failed` (containers below it that could not be read, left out), `no_geometry` (rows that have no mesh anywhere) |
 
 Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 error, 2 some jobs failed,
 10 stopped (game running or archive changed).

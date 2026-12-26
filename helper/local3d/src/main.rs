@@ -86,7 +86,7 @@ fn run() -> R<usize> {
     say(json!({ "event": "open", "ms": t.elapsed().as_millis() as u64, "entries": archive.len(), "peak_mb": sys::peak_memory().0 >> 20 }));
 
     let t = Instant::now();
-    let needed = list.as_deref().is_none_or(|l| lines(l).any(|j| matches!(j.split('\t').next(), Some("worn" | "rigid" | "pose"))));
+    let needed = list.as_deref().is_none_or(|l| lines(l).any(|j| matches!(j.split('\t').next(), Some("worn" | "rigid" | "pose" | "station"))));
     let data = if needed {
         Some(archive.read_file("Data\\Game2.dcb")?)
     } else {

@@ -38,7 +38,7 @@ index c7e4c92..67a7be6 100644
          .iter()
          .flat_map(|ports| match ports {
 diff --git a/crates/starbreaker-3d/src/lib.rs b/crates/starbreaker-3d/src/lib.rs
-index 1658157..4ead26c 100644
+index 1658157..e66422d 100644
 --- a/crates/starbreaker-3d/src/lib.rs
 +++ b/crates/starbreaker-3d/src/lib.rs
 @@ -48,7 +48,7 @@ pub use pipeline::{
@@ -46,7 +46,7 @@ index 1658157..4ead26c 100644
      ExportedFileKind, MaterialMode,
      assemble_glb_with_loadout, assemble_glb_with_loadout_with_progress,
 -    dump_hierarchy, inspect_socpak_hierarchy, load_invisible_ports, query_animation_controller_source,
-+    dump_hierarchy, inspect_socpak_hierarchy, socpak_placements, Placement, load_invisible_ports, query_animation_controller_source,
++    dump_hierarchy, inspect_socpak_hierarchy, socpak_placements, Placement, Placements, load_invisible_ports, query_animation_controller_source,
      resolve_loadout_meshes, resolve_material, socpaks_to_decomposed_blend,
      socpaks_to_decomposed_blend_with_progress, socpaks_to_glb, SocpakExportProgress,
      SocpakHierarchyNode,
@@ -80,11 +80,33 @@ index b18a472..54f86a9 100644
          .unwrap_or(material_path);
      let (mut mesh, mtl_file, textures, mut nmc) = load_single_mesh(
          p4k,
+diff --git a/crates/starbreaker-3d/src/pipeline/interiors.rs b/crates/starbreaker-3d/src/pipeline/interiors.rs
+index edeba26..027ecad 100644
+--- a/crates/starbreaker-3d/src/pipeline/interiors.rs
++++ b/crates/starbreaker-3d/src/pipeline/interiors.rs
+@@ -1247,7 +1247,7 @@ pub(crate) fn resolve_named_entity_record<'db>(
+     exact_match.or_else(|| prefix_match.map(|(record, _)| record))
+ }
+ 
+-fn resolve_record_geometry(
++pub(crate) fn resolve_record_geometry(
+     db: &Database,
+     record: &Record,
+     geom_compiled: Option<&starbreaker_datacore::query::compile::CompiledPath>,
+@@ -1284,7 +1284,7 @@ fn resolve_record_geometry(
+     Some((geom_path, mtl_path))
+ }
+ 
+-fn is_automatic_door_portal_entity(db: &Database, record: &Record) -> bool {
++pub(crate) fn is_automatic_door_portal_entity(db: &Database, record: &Record) -> bool {
+     let Ok(compiled) = db.compile_path::<Value>(
+         record.struct_id(),
+         "Components[SCItemDoorParams].PortalMode",
 diff --git a/crates/starbreaker-3d/src/pipeline/mod.rs b/crates/starbreaker-3d/src/pipeline/mod.rs
-index 6a9a11d..b1a7a67 100644
+index 6a9a11d..899c4de 100644
 --- a/crates/starbreaker-3d/src/pipeline/mod.rs
 +++ b/crates/starbreaker-3d/src/pipeline/mod.rs
-@@ -76,6 +76,36 @@ pub(crate) mod blend_assembly;
+@@ -76,6 +76,69 @@ pub(crate) mod blend_assembly;
  pub(crate) use blend_assembly::mesh_to_blend;
  pub use self::blend_assembly::write_decomposed_export_blend;
  
@@ -92,30 +114,63 @@ index 6a9a11d..b1a7a67 100644
 +pub struct Placement {
 +    /// The container that holds it.
 +    pub container: String,
-+    /// The mesh as authored; empty for an entity that names its geometry only through its class.
++    /// The mesh as authored, or the one its class names; empty when there is none.
 +    pub mesh: String,
 +    pub entity_class_guid: Option<String>,
++    /// The mesh came from the entity's class, not from the container.
++    pub from_class: bool,
 +    /// Column-major.
 +    pub transform: [[f32; 4]; 4],
 +}
 +
-+pub fn socpak_placements(p4k: &MappedP4k, socpak_path: &str) -> Result<Vec<Placement>, Error> {
++#[derive(Default)]
++pub struct Placements {
++    pub rows: Vec<Placement>,
++    /// Child containers that could not be read, and so are left out, with why.
++    pub failed: Vec<(String, String)>,
++    /// Rows without a mesh of their own whose class names none either.
++    pub no_geometry: usize,
++}
++
++/// With a database, an entity that names its geometry only through its class gets its mesh from there, as in a full
++/// export. What a class carries in its loadout is not followed.
++pub fn socpak_placements(p4k: &MappedP4k, socpak_path: &str, db: Option<&Database>) -> Result<Placements, Error> {
 +    let identity = glam::Mat4::IDENTITY.to_cols_array_2d();
-+    let payloads = crate::socpak::load_interior_tree_from_socpak_filtered_with_progress(
-+        p4k, socpak_path, identity, identity, std::slice::from_ref(&identity), None, &mut |_| {})?;
-+    Ok(payloads
-+        .into_iter()
-+        .flat_map(|payload| {
-+            let outer = glam::Mat4::from_cols_array_2d(&payload.container_transform);
-+            let name = payload.name;
-+            payload.meshes.into_iter().map(move |m| Placement {
-+                container: name.clone(),
-+                mesh: m.cgf_path,
++    let mut found = Placements::default();
++    let payloads = crate::socpak::load_interior_tree_from_socpak_reporting(
++        p4k, socpak_path, identity, identity, std::slice::from_ref(&identity), None, &mut |_| {}, &mut found.failed)?;
++    let compiled = |path: &str| db.and_then(|db| db.compile_rooted::<String>(path).ok());
++    let geometry = compiled("EntityClassDefinition.Components[SGeometryResourceParams].Geometry.Geometry.Geometry.path");
++    let material = compiled("EntityClassDefinition.Components[SGeometryResourceParams].Geometry.Geometry.Material.path");
++    for payload in payloads {
++        let outer = glam::Mat4::from_cols_array_2d(&payload.container_transform);
++        for m in payload.meshes {
++            let mut mesh = m.cgf_path;
++            let mut from_class = false;
++            if mesh.is_empty() && let Some(db) = db {
++                let resolved = if let Some(guid) = &m.entity_class_guid {
++                    resolve_guid_geometry(db, guid, geometry.as_ref(), material.as_ref())
++                } else {
++                    m.entity_class_name.as_ref()
++                        .and_then(|name| resolve_named_entity_record(db, name))
++                        .filter(|record| !is_automatic_door_portal_entity(db, record))
++                        .and_then(|record| resolve_record_geometry(db, record, geometry.as_ref(), material.as_ref()))
++                };
++                match resolved {
++                    Some((path, _)) if !path.is_empty() => (mesh, from_class) = (path, true),
++                    _ => found.no_geometry += 1,
++                }
++            }
++            found.rows.push(Placement {
++                container: payload.name.clone(),
++                mesh,
 +                entity_class_guid: m.entity_class_guid,
++                from_class,
 +                transform: (outer * glam::Mat4::from_cols_array_2d(&m.transform)).to_cols_array_2d(),
-+            })
-+        })
-+        .collect())
++            });
++        }
++    }
++    Ok(found)
 +}
 +
  pub fn inspect_socpak_hierarchy(
@@ -140,3 +195,196 @@ index 7853f5c..a80dffe 100644
      let palette_ref = db
          .compile_path::<Value>(record.struct_id(), "Components[SGeometryResourceParams].Geometry.Geometry.Palette")
          .ok()
+diff --git a/crates/starbreaker-3d/src/socpak.rs b/crates/starbreaker-3d/src/socpak.rs
+index daf89ac..9b43ccf 100644
+--- a/crates/starbreaker-3d/src/socpak.rs
++++ b/crates/starbreaker-3d/src/socpak.rs
+@@ -233,10 +233,37 @@ pub fn load_interior_from_socpak(
+         .filter(|e| e.name.to_lowercase().ends_with(".soc"))
+         .collect();
+ 
+-    if soc_entries.is_empty() {
++    // A container may hold no `.soc`: a wrapper that only lists other
++    // containers, or one with nothing to draw. Both load as an empty payload
++    // (the wrapper's children are still followed). One that has no children
++    // yet holds a mesh is something we fail to read, and says so.
++    let holds_mesh = || {
++        inner.entries().iter().any(|e| {
++            let name = e.name.to_ascii_lowercase();
++            [".cgf", ".cgfm", ".cga", ".cgam", ".skin"].iter().any(|end| name.ends_with(end))
++        })
++    };
++    if soc_entries.is_empty() && holds_mesh() && read_child_socpak_refs(p4k, socpak_path)?.is_empty() {
+         return Err(Error::MissingSocpak(format!("No .soc in {p4k_path}")));
+     }
+ 
++    if soc_entries.is_empty() {
++        return Ok(InteriorPayload {
++            name,
++            parent_entity_name: None,
++            parent_node_name: None,
++            meshes: Vec::new(),
++            lights: Vec::new(),
++            environment_probes: Vec::new(),
++            fog_volumes: Vec::new(),
++            room_volumes: Vec::new(),
++            projectors: Vec::new(),
++            projector_refusals: Vec::new(),
++            container_transform,
++            tint_palette_names: Vec::new(),
++        });
++    }
++
+     // Transit destinations authored in the socpak's metadata sidecar
+     // (`<name>/metadata/sctransitdestination.xml`): floor positions + loc
+     // keys, socpak-pivot-relative — the SAME raw space as the `.soc` entity
+@@ -388,6 +415,35 @@ pub(crate) fn load_interior_tree_from_socpak_filtered_with_progress<F>(
+     path_filter: Option<&HashSet<String>>,
+     progress: &mut F,
+ ) -> Result<Vec<InteriorPayload>, Error>
++where
++    F: FnMut(SocpakTreeProgress),
++{
++    load_interior_tree_from_socpak_reporting(
++        p4k,
++        socpak_path,
++        container_transform,
++        non_item_port_transform_delta,
++        root_item_port_reference_candidates,
++        path_filter,
++        progress,
++        &mut Vec::new(),
++    )
++}
++
++/// As above, and names every child container that could not be loaded (with
++/// why) in `failed`. Such a child is left out; the rest of the tree is kept.
++/// Only a failure of the root container itself is an error.
++#[allow(clippy::too_many_arguments)]
++pub(crate) fn load_interior_tree_from_socpak_reporting<F>(
++    p4k: &MappedP4k,
++    socpak_path: &str,
++    container_transform: [[f32; 4]; 4],
++    non_item_port_transform_delta: [[f32; 4]; 4],
++    root_item_port_reference_candidates: &[[[f32; 4]; 4]],
++    path_filter: Option<&HashSet<String>>,
++    progress: &mut F,
++    failed: &mut Vec<(String, String)>,
++) -> Result<Vec<InteriorPayload>, Error>
+ where
+     F: FnMut(SocpakTreeProgress),
+ {
+@@ -407,6 +463,7 @@ where
+         &mut containers_loaded,
+         path_filter,
+         progress,
++        failed,
+     )?;
+     Ok(payloads)
+ }
+@@ -512,6 +569,7 @@ fn collect_interior_tree_from_socpak<F>(
+     containers_loaded: &mut usize,
+     path_filter: Option<&HashSet<String>>,
+     progress: &mut F,
++    failed: &mut Vec<(String, String)>,
+ ) -> Result<(), Error>
+ where
+     F: FnMut(SocpakTreeProgress),
+@@ -574,7 +632,7 @@ where
+         let parent = glam::Mat4::from_cols_array_2d(&container_transform);
+         let local = glam::Mat4::from_cols_array_2d(&child.local_transform);
+         let child_transform = (parent * local).to_cols_array_2d();
+-        collect_interior_tree_from_socpak(
++        if let Err(error) = collect_interior_tree_from_socpak(
+             p4k,
+             &child.socpak_path,
+             child_transform,
+@@ -587,7 +645,12 @@ where
+             containers_loaded,
+             path_filter,
+             progress,
+-        )?;
++            failed,
++        ) {
++            log::warn!("failed to load child {} of {socpak_path}: {error}", child.socpak_path);
++            ancestors.remove(&normalize_socpak_path(&child.socpak_path).to_ascii_lowercase());
++            failed.push((child.socpak_path.clone(), error.to_string()));
++        }
+     }
+ 
+     ancestors.remove(&normalized_path);
+diff --git a/crates/starbreaker-3d/src/socpak/child_manifest_tests.rs b/crates/starbreaker-3d/src/socpak/child_manifest_tests.rs
+index 5b322ca..d52ccd4 100644
+--- a/crates/starbreaker-3d/src/socpak/child_manifest_tests.rs
++++ b/crates/starbreaker-3d/src/socpak/child_manifest_tests.rs
+@@ -2,7 +2,7 @@
+ //! manifest lists the children of its children inline, and a socpak tree
+ //! export loads them with the parent transform composed in, at any depth.
+ use super::child_manifest::parse_child_socpak_refs_from_text_xml;
+-use super::load_interior_tree_from_socpak_filtered_with_progress;
++use super::{load_interior_tree_from_socpak_filtered_with_progress, load_interior_tree_from_socpak_reporting};
+ use starbreaker_p4k::MappedP4k;
+ 
+ /// Synthetic system manifest: `planet` (90 degrees about +Z, at x = 100)
+@@ -210,3 +210,61 @@ fn live_system_inline_lists_add_to_the_child_manifest() {
+     assert!(inline_lists > 0, "no system manifest lists children inline: {systems:?}");
+     assert!(overlaps.is_empty(), "inline lists repeat own-manifest instances: {overlaps:?}");
+ }
++
++/// Manifest listing the named children of `Data\Sys`.
++fn listing(children: &[&str]) -> String {
++    let entries: String = children
++        .iter()
++        .map(|stem| format!(r#"<Child external="1" name="Data/Sys/{stem}.socpak" entityName="{stem}" />"#))
++        .collect();
++    format!("<ObjectContainer><ChildObjectContainers>{entries}</ChildObjectContainers></ObjectContainer>")
++}
++
++/// A socpak that lists children and holds no `.soc`.
++fn wrapper(stem: &str, children: &[&str]) -> Vec<u8> {
++    let (xml, manifest) = (format!("{stem}.xml"), listing(children));
++    crate::shader_graph::tests::stored_zip(&[(xml.as_str(), manifest.as_bytes())])
++}
++
++#[test]
++fn a_list_only_container_is_followed_and_a_bad_child_is_named_not_fatal() {
++    // `tile` lists a wrapper (which lists itself too), two containers with
++    // neither `.soc` nor children (one holding nothing, one holding a mesh),
++    // one that is not in the archive, and a good one.
++    let packs = [
++        ("tile", socpak("tile", Some(&listing(&["wrap", "hollow", "mesh_only", "gone", "good"])))),
++        ("wrap", wrapper("wrap", &["inner", "wrap"])),
++        ("inner", socpak("inner", None)),
++        ("hollow", wrapper("hollow", &[])),
++        ("mesh_only", crate::shader_graph::tests::stored_zip(&[("mesh_only/brush/a.cgf", b"mesh".as_slice())])),
++        ("good", socpak("good", None)),
++    ];
++    let names: Vec<String> = packs.iter().map(|(stem, _)| format!(r"Data\Sys\{stem}.socpak")).collect();
++    let files: Vec<(&str, &[u8])> =
++        names.iter().zip(&packs).map(|(name, (_, bytes))| (name.as_str(), bytes.as_slice())).collect();
++    let dir = std::env::temp_dir().join(format!("sb-socpak-wrapper-{}", std::process::id()));
++    std::fs::remove_dir_all(&dir).ok();
++    std::fs::create_dir_all(&dir).unwrap();
++    std::fs::write(dir.join("Data.p4k"), crate::shader_graph::tests::stored_zip(&files)).unwrap();
++    let p4k = MappedP4k::open(dir.join("Data.p4k")).unwrap();
++
++    let identity = glam::Mat4::IDENTITY.to_cols_array_2d();
++    let mut failed = Vec::new();
++    let payloads = load_interior_tree_from_socpak_reporting(
++        &p4k,
++        "Data/Sys/tile.socpak",
++        identity,
++        identity,
++        &[identity],
++        None,
++        &mut |_| {},
++        &mut failed,
++    )
++    .unwrap();
++    std::fs::remove_dir_all(dir).ok();
++
++    let loaded: Vec<&str> = payloads.iter().map(|payload| payload.name.as_str()).collect();
++    assert_eq!(loaded, ["tile", "wrap", "inner", "hollow", "good"]);
++    let lost: Vec<&str> = failed.iter().map(|(path, _)| path.as_str()).collect();
++    assert_eq!(lost, ["Data/Sys/mesh_only.socpak", "Data/Sys/gone.socpak"]);
++}

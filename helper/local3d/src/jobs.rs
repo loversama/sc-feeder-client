@@ -172,13 +172,16 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                     .filter(|n| n.to_ascii_lowercase().ends_with(&end)).collect();
                 found.sort_unstable();
                 let root = *found.first().ok_or_else(|| format!("not in the archive: {file}"))?;
-                let rows: Vec<_> = starbreaker_3d::socpak_placements(ctx.archive, root)?.into_iter().map(|p| {
+                let found_here = starbreaker_3d::socpak_placements(ctx.archive, root, ctx.db)?;
+                let rows: Vec<_> = found_here.rows.into_iter().map(|p| {
                     let t = p.transform;
                     let row = |r: usize| [t[0][r], t[1][r], t[2][r], t[3][r]];
-                    json!([p.container, p.mesh, [row(0), row(1), row(2)], p.entity_class_guid])
+                    json!([p.container, p.mesh, [row(0), row(1), row(2)], p.entity_class_guid, p.from_class])
                 }).collect();
-                let data = serde_json::to_vec(&rows)?;
-                ctx.out.write(&["station", "tree.json"], &data)?;
+                // one file a container, so that one run can take many
+                let name = file.rsplit_once('.').map_or(file, |(stem, _)| stem).to_ascii_lowercase();
+                let data = serde_json::to_vec(&json!({ "rows": rows, "failed": found_here.failed, "no_geometry": found_here.no_geometry }))?;
+                ctx.out.write(&["station", &format!("{name}.json")], &data)?;
                 done.written += data.len() as u64;
             }
             "worn" => {

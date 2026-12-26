@@ -78,7 +78,10 @@ function made(top, rel) {
 
 // ---- where everything stands ----
 await jobs('station', [{ line: `station\t${source.container}` }]);
-const tree = JSON.parse(fs.readFileSync(path.join(helperDir, 'station', 'tree.json'), 'utf8'));
+const placed = JSON.parse(fs.readFileSync(path.join(helperDir, 'station', `${source.container.replace(/\.[^.]*$/, '').toLowerCase()}.json`), 'utf8'));
+for (const [container, why] of placed.failed) console.warn(`left out, could not be read: ${container}: ${why}`);
+// the map's station files were painted without the meshes that only an entity's class names
+const tree = placed.rows.filter((row) => !row[4]);
 const rows = [];
 for (const [container, mesh, matrix] of tree) {
   if (!mesh || !OUTSIDE.test(container)) continue;
