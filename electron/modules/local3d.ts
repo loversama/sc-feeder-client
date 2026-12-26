@@ -22,10 +22,10 @@ import { gearPictures } from './gear-pictures';
 import { gameArchive, helperProgram } from './local3d-paths';
 import { stopLocal3d, whenStopping } from './local3d-stop';
 import { openAsk, registerAskIpc, fromAsk } from './local3d-ask';
-import { isSite, senderIsOwnPage } from './site-guard';
+import { isOwnPage, isSite, senderIsOwnPage } from './site-guard';
 import { SERVER_API_URL } from './server-config';
 import itemNames from '../../shared/data/item-names.json';
-import { LOCAL3D_OFF, type Local3dState } from '../../shared/local3d';
+import { LOCAL3D_OFF, forSite, type Local3dState } from '../../shared/local3d';
 
 const MODULE_NAME = 'Local3d';
 /** What the builder leaves in its folder; "Delete" takes these and nothing else. */
@@ -100,7 +100,13 @@ function changed(): void {
   telling ??= setTimeout(() => {
     telling = undefined;
     void local3dState().then((s) => {
-      for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('local3d:changed', s);
+      // the app's own pages get it whole, the website its part, anything else nothing
+      for (const wc of webContents.getAllWebContents()) {
+        if (wc.isDestroyed()) continue;
+        const url = wc.getURL();
+        if (isOwnPage(url)) wc.send('local3d:changed', s);
+        else if (isSite(url)) wc.send('local3d:changed', forSite(s));
+      }
     });
   }, TELL_MS);
 }
@@ -119,7 +125,10 @@ function makeBuilder(): BuiltGearModels {
       });
     },
     gameRunning: buildWaits({ verdict: getGameDetection, check: diagnoseGame }),
-    built: (classes) => send('telemetry-page:gear-built', classes),
+    built: (classes) => {
+      send('telemetry-page:gear-built', classes);
+      for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && isSite(wc.getURL())) wc.send('local3d:built', classes);
+    },
     pending: (keys) => send('telemetry-page:gear-pending', keys),
     waiting: (reason) => {
       why = reason;
@@ -207,7 +216,15 @@ export function startLocal3d(tell: (channel: string, value: unknown) => void): v
   });
   app.on('before-quit', () => void stopLocal3d());
 
-  ipcMain.handle('local3d:state', (e) => (mayUse(e) || fromAsk(e) ? local3dState() : null));
+  ipcMain.handle('local3d:state', async (e) => {
+    if (senderIsOwnPage(e) || fromAsk(e)) return local3dState();
+    return mayUse(e) ? forSite(await local3dState()) : null;
+  });
+  // for the website: what is built of these pieces, and one file of it; nothing while 3D is off
+  ipcMain.handle('local3d:gear', (e, classes: unknown, body: unknown) => (mayUse(e) ? local3dGear().set(Array.isArray(classes) ? classes.slice(0, 64) : [], body) : null));
+  ipcMain.handle('local3d:file', (e, name: unknown) => (mayUse(e) ? local3dGear().file(name) : null));
+  // no station builder in the app yet: the answer's shape is fixed (helper/local3d/README.md)
+  ipcMain.handle('local3d:station', (e, id: unknown) => (mayUse(e) && typeof id === 'string' ? { id, state: 'unavailable' as const } : null));
   ipcMain.handle('local3d:picture', (e, cls: unknown) => (senderIsOwnPage(e) ? pictures.picture(cls) : null));
   ipcMain.handle('local3d:ask', (e) => {
     if (mayUse(e) && offered()) openAsk(e.sender);

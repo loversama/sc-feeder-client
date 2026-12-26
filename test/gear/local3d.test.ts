@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { gearPictures } from '../../electron/modules/gear-pictures';
-import { figureStatus, gigabytes, LOCAL3D_OFF, sizeWords, waitStatus, type Local3dState } from '../../shared/local3d';
+import { figureStatus, forSite, gigabytes, LOCAL3D_OFF, sizeWords, waitStatus, type Local3dState } from '../../shared/local3d';
 
 const on: Local3dState = { ...LOCAL3D_OFF, offered: true, yes: true, on: true, found: true, free: 100e9 };
 
@@ -79,4 +79,8 @@ test('a picture that is not the expected one is neither given nor kept, and no o
   assert.equal(await pictures.picture('../x'), null);
   assert.equal(await pictures.picture(7), null);
   await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('the website is told nothing about the drive', () => {
+  assert.deepEqual(Object.keys(forSite({ ...on, space: 5, free: 6, drive: 'C:' })).sort(), ['current', 'found', 'offered', 'on', 'progress', 'why', 'yes']);
 });

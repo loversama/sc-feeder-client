@@ -109,6 +109,39 @@ Still to check: Windows as the app's side of this, a film of the swap, Org and B
 
 `check/app-3d-shot.mjs` runs the built app as a player gets it (2D first) and takes pictures of the button, the question, building, pause, the settings card, off, delete, Party and Body cams.
 
+## The website inside the app (`window.voidlogLocal3d`)
+
+Only the app's website view has it: no object means a browser or an older app, and the page stays as it is. The website
+never builds, never says yes and never names a path; the app answers its own top page only.
+
+| Call | Answer |
+|---|---|
+| `state()` | `State`, or null |
+| `onState(cb)` | `cb(State)` on every change (gathered to 250 ms); returns the function that stops it |
+| `ask()` | opens the app's one question over the page. The answer arrives through `onState`; "Not now" changes nothing |
+| `setOn(on)` | the one on/off of the whole app; ignored before the yes |
+| `pause(paused)` | stops or goes on with all building |
+| `gear(classes, body)` | what is built of up to 64 item classes for `'m'` or `'f'`: `{ items, bodies, heads }`, the shape of `GET /api/gear-models`. A piece that is missing is being built (or can't be) and comes by `onBuilt`. Asking moves it to the front. Empty while 3D is off |
+| `file(name)` | the bytes of one file named in that answer, or null |
+| `onBuilt(cb)` | `cb(classes)`: ask `gear` again for these |
+| `station(id)` | `{ id, state }`; `state` is `'unavailable'` until the app has the station builder, later also `'waiting'`, `'building'` (with `done`, `total`) and `'ready'`; files through `file(name)` |
+| `onStation(cb)` | `cb({ id, state, done?, total? })` |
+
+```ts
+type State = {
+  offered: boolean; // false: show no 3D button at all (Mac)
+  yes: boolean; // false: the button calls ask(), with aria-haspopup="dialog"
+  on: boolean; // false: everything is 2D and nothing 3D is loaded
+  found: boolean; // the game was found
+  why: null | 'paused' | 'nogame' | 'game' | 'update' | 'memory' | 'disk' | 'helper'; // why the builder waits
+  progress: null | { done: number; total: number }; // the whole list; for one figure or ship count what gear() returns
+  current: string; // the name of the piece at hand
+};
+```
+
+The words for each state are `figureStatus` and `waitStatus` in `shared/local3d.ts`; the website uses the same ones.
+Nothing under `gear` or `file` may be uploaded.
+
 ## A station (`bake/station.mjs`)
 
 `node bake/station.mjs <station id> <work folder>` builds one orbital station with the website's painter:
