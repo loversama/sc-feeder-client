@@ -101,7 +101,7 @@ export function stationBuilder(d: {
     if (built) return { id, state: 'ready', files: built.files };
     if (running?.id === id) return { id, state: 'building', done: running.done, total: running.total };
     const game = entry && (await d.game());
-    if (!entry || !game || index.failed[id] === stampOf(game, entry.sum)) return { id, state: 'unavailable' };
+    if (!entry || !game || paint!.off(id) || index.failed[id] === stampOf(game, entry.sum)) return { id, state: 'unavailable' };
     return { id, state: 'waiting' };
   }
 
@@ -111,7 +111,7 @@ export function stationBuilder(d: {
     const ids = [...new Set([...asked, ...(d.everything ? paint.stations.keys() : [])])];
     for (const id of ids) {
       const entry = paint.stations.get(id);
-      if (!entry || index.failed[id] === stampOf(game, entry.sum)) continue;
+      if (!entry || paint.off(id) || index.failed[id] === stampOf(game, entry.sum)) continue;
       if (!current(index.built[id], game, entry.sum)) return id;
     }
     return null;
@@ -201,7 +201,7 @@ export function stationBuilder(d: {
       await loaded;
       const paint = await d.paint();
       const game = await d.game();
-      const ids = [...(paint?.stations.keys() ?? [])];
+      const ids = [...(paint?.stations.keys() ?? [])].filter((id) => !paint!.off(id));
       const done = ids.filter((id) => game && (current(index.built[id], game, paint!.stations.get(id)!.sum) || index.failed[id] === stampOf(game, paint!.stations.get(id)!.sum))).length;
       return { done, total: ids.length, current: running?.id ?? '' };
     },

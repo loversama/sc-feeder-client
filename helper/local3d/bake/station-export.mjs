@@ -8,10 +8,40 @@ import { encodePng } from './png.mjs';
 const OUTSIDE = /^(rs_ext_|secdock_(cradle|attach)|station_ext_|wpn_pltfrm_|docking_(ext|arm|ring))|^docking_int_001_overlay/;
 /** Approach buoys, kilometres out; the painter leaves this layer out. */
 const BUOY = /addon_hngr_beacon/;
+/** Pyro's hull modules; a paint file asks for them with `source.hull`, the container that holds them. */
+const HULL = /^(util_001_|rstop_arm_secondary|rstop_viewroom)/;
 const NEAR_MIN = 150;
 
 /**
- * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?}. Fills
+ * The rows of the whole layout in the frame of the outside shell, found by the container both readings hold. An
+ * L-point station's whole layout stands in the system's coordinates.
+ */
+export function inFrame(whole, shell, name) {
+  const own = whole.filter((row) => row[0].toLowerCase() === name && row[1]);
+  const local = shell.filter((row) => row[0].toLowerCase() === name && row[1]);
+  if (!own.length || own.length !== local.length || own[0][1] !== local[0][1]) throw Error(`${name}: the two readings differ`);
+  const [W, L] = [own[0][2], local[0][2]];
+  const inverse = ([[a, b, c], [d, e, f], [g, h, i]]) => {
+    const det = a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g);
+    return [[e * i - f * h, c * h - b * i, b * f - c * e], [f * g - d * i, a * i - c * g, c * d - a * f], [d * h - e * g, b * g - a * h, a * e - b * d]]
+      .map((r) => r.map((v) => v / det));
+  };
+  const times = (a, b) => [0, 1, 2].map((r) => [0, 1, 2, 3].map((c) => a[r][0] * b[0][c] + a[r][1] * b[1][c] + a[r][2] * b[2][c]));
+  const square = (m) => m.map((r) => [r[0], r[1], r[2], 0]);
+  const turnW = W.map((r) => r.slice(0, 3));
+  const turnL = L.map((r) => r.slice(0, 3));
+  const turn = times(square(turnW), square(inverse(turnL))).map((r) => r.slice(0, 3)); // shell -> world
+  const back = inverse(turn);
+  const shift = [0, 1, 2].map((r) => W[r][3] - (turn[r][0] * L[0][3] + turn[r][1] * L[1][3] + turn[r][2] * L[2][3]));
+  const into = (M) => times(back.map((r) => [...r, 0]), M.map((r, i) => [r[0], r[1], r[2], r[3] - shift[i]]));
+  const last = local.length - 1;
+  const off = into(own[last][2]).flatMap((r, i) => r.map((v, c) => Math.abs(v - local[last][2][i][c])));
+  if (Math.max(...off) > 2) throw Error(`${name}: the frames do not agree (${Math.max(...off)})`);
+  return whole.map(([container, mesh, M, ...rest]) => [container, mesh, into(M), ...rest]);
+}
+
+/**
+ * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?, hull?, reach?}. Fills
  * `cache` and answers with the placements file and what could not be read.
  */
 export async function exportStation({ helper, helperDir, cache, source, step = () => {} }) {
@@ -45,14 +75,20 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   }
 
   // ---- where everything stands ----
-  await jobs('station', [{ line: `station\t${source.container}` }]);
-  const placed = JSON.parse(fs.readFileSync(path.join(helperDir, 'station', `${source.container.replace(/\.[^.]*$/, '').toLowerCase()}.json`), 'utf8'));
-  for (const [container, why] of placed.failed) console.warn(`left out, could not be read: ${container}: ${why}`);
-  // the map's station files were painted without the meshes that only an entity's class names
-  const tree = placed.rows.filter((row) => !row[4]);
+  async function read(container) {
+    await jobs('station', [{ line: `station\t${container}` }]);
+    const placed = JSON.parse(fs.readFileSync(path.join(helperDir, 'station', `${container.replace(/\.[^.]*$/, '').toLowerCase()}.json`), 'utf8'));
+    for (const [name, why] of placed.failed) console.warn(`left out, could not be read: ${name}: ${why}`);
+    return placed.rows;
+  }
+  const shell = await read(source.container);
+  const placed = source.hull ? inFrame(await read(source.hull), shell, source.container.replace(/\.[^.]*$/, '').toLowerCase()) : shell;
+  const tree = placed.filter((row) => !row[4]);
   const rows = [];
   for (const [container, mesh, matrix] of tree) {
-    if (!mesh || !outside.test(container)) continue;
+    if (!mesh || !(outside.test(container) || (source.hull && HULL.test(container)))) continue;
+    // turret platforms and strays stand kilometres out: not part of the shape
+    if (source.reach && Math.hypot(matrix[0][3], matrix[1][3], matrix[2][3]) > source.reach) continue;
     let base = mesh.toLowerCase().replace(/\\/g, '/').replace(/\.cgf$/, '.cgfm').replace(/\.cga$/, '.cgam');
     if (!base.startsWith('data/')) base = `data/${base}`;
     rows.push([BUOY.test(base) ? 'Beacons' : 'Structure', base, matrix]);

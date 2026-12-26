@@ -12,15 +12,18 @@ const MAX_BYTES = 2_000_000;
 const NAME = /^[a-z0-9-]{1,60}\.json$/;
 const CONTAINER = /^[a-z0-9_-]{1,80}\.socpak$/i;
 
-export type PaintSource = { container: string; outside?: string };
+export type PaintSource = { container: string; outside?: string; hull?: string; reach?: number };
 export type Paint = {
   /** What VOIDLOG_PAINT names for the painter. */
   dir: string;
   /** By station id: what to read from the game, and the sum of the paint it is painted with. */
   stations: Map<string, { source: PaintSource; sum: string }>;
+  /** Stations the site has switched off: nothing is built for them. */
+  off: (id: string) => boolean;
 };
 
-type Bundle = { v: 1; files: Record<string, Record<string, unknown>> };
+/** `off`: the site's switch against building, for everything or for stations by id. */
+type Bundle = { v: 1; off?: boolean | string[]; files: Record<string, Record<string, unknown>> };
 
 const sum = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 
@@ -28,15 +31,26 @@ const sum = (value: unknown) => createHash('sha256').update(JSON.stringify(value
 export function sourceOf(paint: Record<string, unknown>): PaintSource | null {
   const source = paint.source as PaintSource | undefined;
   if (!source || typeof source.container !== 'string' || !CONTAINER.test(source.container)) return null;
-  const { outside } = source;
-  if (outside === undefined) return { container: source.container };
-  if (typeof outside !== 'string' || outside.length > 200) return null;
-  try {
-    new RegExp(outside);
-  } catch {
-    return null;
+  const { outside, hull, reach } = source;
+  const out: PaintSource = { container: source.container };
+  if (hull !== undefined) {
+    if (typeof hull !== 'string' || !CONTAINER.test(hull)) return null;
+    out.hull = hull;
   }
-  return { container: source.container, outside };
+  if (reach !== undefined) {
+    if (typeof reach !== 'number' || !(reach > 0)) return null;
+    out.reach = reach;
+  }
+  if (outside !== undefined) {
+    if (typeof outside !== 'string' || outside.length > 200) return null;
+    try {
+      new RegExp(outside);
+    } catch {
+      return null;
+    }
+    out.outside = outside;
+  }
+  return out;
 }
 
 export function readBundle(text: string): Bundle | null {
@@ -46,6 +60,9 @@ export function readBundle(text: string): Bundle | null {
     if (bundle?.v !== 1 || !bundle.files || typeof bundle.files !== 'object') return null;
     // a name is a file name of ours and nothing else: it is written to disk
     if (!Object.entries(bundle.files).every(([name, file]) => NAME.test(name) && !!file && typeof file === 'object')) return null;
+    // a switch that cannot be understood counts as off
+    const { off } = bundle;
+    if (off !== undefined && typeof off !== 'boolean' && !Array.isArray(off)) bundle.off = true;
     return bundle;
   } catch {
     return null;
@@ -63,7 +80,8 @@ async function layOut(bundle: Bundle, folder: string): Promise<Paint> {
     const family = bundle.files[`family-${String(file.family)}.json`];
     if (source && family) stations.set(name.slice(0, -5), { source, sum: sum([file, family]) });
   }
-  return { dir, stations };
+  const { off } = bundle;
+  return { dir, stations, off: (id) => (Array.isArray(off) ? off.includes(id) : off === true) };
 }
 
 /** `fetchText` answers with the bundle's text, or throws; the kept one is used then. null when there is neither. */

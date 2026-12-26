@@ -4,6 +4,6 @@ export function exportStation(o: {
   helper: ReturnType<typeof startHelper>;
   helperDir: string;
   cache: string;
-  source: { container: string; outside?: string };
+  source: { container: string; outside?: string; hull?: string; reach?: number };
   step?: (name: 'meshes' | 'materials' | 'pictures', done: number, total: number) => void;
 }): Promise<{ placements: string; failed: Record<string, string[]>; rows: number }>;

@@ -159,7 +159,8 @@ Nothing under `gear` or `file` may be uploaded.
 
 A station is built from the player's archive and our paint files: `bake/station-export.mjs` reads it out, the helper's
 `paint` command makes the map's files, both kept in `<work>/stations/<id>`. The paint files come from
-`<site>/paint.json` (`{ "v": 1, "files": { "<name>.json": … } }`; the last good one is kept for a start offline). A
+`<site>/paint.json` (`{ "v": 1, "off": false, "files": { "<name>.json": … } }`; `off` `true` or a list of station ids stops building
+them without an app update; the last good bundle is kept for a start offline). A
 station is built when the map asks for it, and after the yes all of them, one at a time, after own gear and only while
 the game is closed. It is built again when its paint, the builder (`STATION_BUILDER`) or a game file it was made from
 changes. Orbital stations only: a city needs a reader of its own. In development `VOIDLOG_STATION_PAINT` names a
