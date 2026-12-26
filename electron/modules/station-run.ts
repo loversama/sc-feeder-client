@@ -8,6 +8,8 @@ import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
 import type { Listed, StationRunner } from './station-build';
 
 const THREADS = '4';
+/** About as long as painting takes. */
+const CREEP_MS = 20_000;
 
 /** Ends with the helper's painter; its last line is the report. */
 function paintWith(program: string, args: string[], signal: AbortSignal): Promise<void> {
@@ -81,7 +83,14 @@ export function stationRunner(d: {
         });
         step(70, 100);
         await fs.mkdir(out, { recursive: true });
-        await paintWith(d.program(), [path.join(paint.dir, 'data', 'paint'), id, placements, cache, out, THREADS], signal);
+        // the painter says nothing until it is through: the bar creeps towards the end, slower the longer it takes
+        const began = Date.now();
+        const creep = setInterval(() => step(70 + Math.floor(29 * (1 - Math.exp((began - Date.now()) / CREEP_MS))), 100), 1000);
+        try {
+          await paintWith(d.program(), [path.join(paint.dir, 'data', 'paint'), id, placements, cache, out, THREADS], signal);
+        } finally {
+          clearInterval(creep);
+        }
         const published = JSON.parse(await fs.readFile(path.join(out, 'publish.json'), 'utf8')) as { bodies: Record<string, Listed> };
         const files = published.bodies[id];
         if (!files) throw Error('the painter listed no files');

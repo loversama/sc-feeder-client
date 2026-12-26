@@ -12,7 +12,8 @@ const sleep = (ms = 30) => new Promise((done) => setTimeout(done, ms));
 const folder = () => path.join(os.tmpdir(), `vl-station-${process.pid}-${Math.random().toString(36).slice(2)}`);
 const FILE = (id: string) => `${id}.far.0123456789ab.bin`;
 
-const paintOf = (sums: Record<string, string>): Paint => ({
+const paintOf = (sums: Record<string, string>, off: string[] = []): Paint => ({
+  off: (id) => off.includes(id),
   dir: '/paint',
   stations: new Map(Object.entries(sums).map(([id, sum]) => [id, { source: { container: `${id}.socpak` }, sum }])),
 });
@@ -20,7 +21,7 @@ const paintOf = (sums: Record<string, string>): Paint => ({
 function rig(change: { root?: string; everything?: boolean; sums?: Record<string, string> } = {}) {
   const root = change.root ?? folder();
   const log = { built: [] as string[], same: 0, held: [] as boolean[], told: [] as StationState[], warned: [] as string[] };
-  const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '' };
+  const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '', off: [] as string[] };
   let finish: (() => void) | null = null;
   const runner: StationRunner = {
     build: (id, _paint, out, signal) =>
@@ -39,7 +40,7 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
   };
   const stations = stationBuilder({
     root,
-    paint: async () => paintOf(world.sums),
+    paint: async () => paintOf(world.sums, world.off),
     runner,
     waits: () => world.waits,
     gearFirst: () => world.gear,
@@ -153,4 +154,29 @@ test('paint files: only our own plain names, kept for a start without a connecti
   assert.equal(readBundle('<html>'), null);
   assert.equal(sourceOf({ source: { container: '..\\x.socpak' } }), null);
   assert.equal(sourceOf({ source: { container: 'a.socpak', outside: '(' } }), null);
+});
+
+test('switched off by the site: nothing is built, what is there stays; Pyro hull and reach are read', async () => {
+  const r = rig();
+  r.world.off = ['alpha'];
+  assert.equal((await r.stations.station('alpha')).state, 'unavailable');
+  assert.equal(r.building(), false);
+  r.world.off = [];
+  await r.stations.station('alpha');
+  await sleep();
+  await r.step();
+  r.world.off = ['alpha'];
+  r.world.sums = { alpha: 'p2', beta: 'p1' };
+  r.stations.tick();
+  await sleep();
+  assert.equal(r.building(), false);
+  assert.equal((await r.stations.station('alpha')).state, 'ready');
+
+  const dir = folder();
+  const all = (await loadPaint(dir, async () => JSON.stringify({ v: 1, off: true, files: PAINT }), () => {}))!;
+  assert.equal(all.off('alpha'), true);
+  const one = (await loadPaint(dir, async () => JSON.stringify({ v: 1, off: ['beta'], files: PAINT }), () => {}))!;
+  assert.deepEqual([one.off('alpha'), one.off('beta')], [false, true]);
+  assert.deepEqual(sourceOf({ source: { container: 'a.socpak', hull: 'b.socpak', reach: 3000 } }), { container: 'a.socpak', hull: 'b.socpak', reach: 3000 });
+  assert.equal(sourceOf({ source: { container: 'a.socpak', hull: '../b' } }), null);
 });
