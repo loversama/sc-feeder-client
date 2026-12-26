@@ -18,6 +18,13 @@ fn a_recipe_without_a_colour_is_refused() {
 }
 
 #[test]
+fn rivers_are_read_from_the_rules_file_and_nothing_else_is() {
+    let rules = b"CrCh\0\0{\"a\": 1, \"riverParams\": {\"data\": [{\"value\": {\"nodes\": [{\"position\": [10, 0, 0]}, {\"position\": [0, 10, 0]}]}}]}, \"rest\": [ cut";
+    assert_eq!(rivers_of(rules).unwrap(), vec![vec![[0.0, 0.5], [0.25, 0.5]]]);
+    assert!(rivers_of(b"no rivers here").unwrap().is_empty());
+}
+
+#[test]
 fn blur_keeps_a_flat_map_flat() {
     assert!(blur(&vec![5.0; 64], 8).iter().all(|&v| (v - 5.0).abs() < 1e-4));
 }
@@ -54,6 +61,7 @@ fn real_maps() {
         soil: dds("soil_color"),
         rock: dds("rock_color"),
         clouds: dds("cloud_global_property"),
+        rivers: super::rivers_of(&std::env::var("PLANET_RULES").map(|p| std::fs::read(p).unwrap()).unwrap_or_default()).unwrap(),
     };
     let look = Recipe::read(&std::fs::read_to_string(std::env::var("PLANET_RECIPE").unwrap()).unwrap()).unwrap();
     let started = std::time::Instant::now();

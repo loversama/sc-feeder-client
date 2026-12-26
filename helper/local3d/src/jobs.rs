@@ -274,6 +274,15 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 let look = crate::bake::planet::Recipe::read(field(3)?)?;
                 let path = |map: &str| format!("data/textures/planets/global/{system}/{body}/{body}_{map}.dds");
                 let heights = crate::bake::planet::heights_of(&ctx.read(ctx.entry(&path("elev"))?, &mut done)?)?;
+                let rivers = match look.river {
+                    Some(_) => {
+                        let container = ctx.read(ctx.entry(&format!("data/objectcontainers/pu/system/{system}/{body}.socpak"))?, &mut done)?;
+                        let inner = starbreaker_p4k::P4kArchive::from_bytes(&container)?;
+                        let rules = inner.entry_case_insensitive(&format!("{body}.ale")).ok_or("the planet's rules file is not in its container")?;
+                        crate::bake::planet::rivers_of(&inner.read(rules)?)?
+                    }
+                    None => Vec::new(),
+                };
                 let mut map = |name: &str| -> R<_> { crate::bake::paint::input::decode_picture(&ctx.picture(&path(name), 4096, &mut done)?) };
                 let maps = crate::bake::planet::Maps {
                     heights,
@@ -281,6 +290,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                     soil: map("soil_color")?,
                     rock: map("rock_color")?,
                     clouds: map("cloud_global_property")?,
+                    rivers,
                 };
                 let made = crate::bake::planet::far(&maps, &look)?;
                 for (file, data) in &made.files {

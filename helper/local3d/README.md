@@ -57,7 +57,8 @@ It is not yet called by the app.
 Job `planet-far <system> <body> <recipe>` (tab separated, the recipe as JSON on one line) reads the planet's global maps and
 writes `planet/<body>/height.bin`, `climate.bin`, `terrain.png` and `weather.png`, the names the map's planet engine
 loads. The recipe holds our own colours and the planet's height range (`check/planet-recipe.json` is an example); no
-planet is named in the code. The job answers with the share of land and of cloud, to check a build by.
+planet is named in the code. With a `river` colour the rivers are drawn too, from the planet's rules file in its own
+container (at this map size they are a few pixels each). The job answers with the share of land and of cloud, to check a build by.
 
 ## In the installer
 

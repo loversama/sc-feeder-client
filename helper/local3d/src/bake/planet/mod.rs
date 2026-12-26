@@ -26,6 +26,8 @@ pub struct Recipe {
     deep: Rgb,
     shallow: Rgb,
     ice: Rgb,
+    /// None for a planet without rivers to draw.
+    pub river: Option<Rgb>,
 }
 
 impl Recipe {
@@ -46,6 +48,7 @@ impl Recipe {
             deep: rgb(&v["deep"])?,
             shallow: rgb(&v["shallow"])?,
             ice: rgb(&v["ice"])?,
+            river: (!v["river"].is_null()).then(|| rgb(&v["river"])).transpose()?,
         })
     }
 }
@@ -57,12 +60,53 @@ pub struct Maps {
     pub soil: Picture,
     pub rock: Picture,
     pub clouds: Picture,
+    /// Each river's course, as parts of the map's width and height.
+    pub rivers: Vec<Vec<[f64; 2]>>,
 }
 
 /// The height map file: raw 16 bit values behind the header.
 pub fn heights_of(file: &[u8]) -> R<Vec<u16>> {
     let body = file.get(128..).filter(|b| b.len() == W * H * 2 && file.starts_with(b"DDS ")).ok_or("not the height map")?;
     Ok(body.as_chunks::<2>().0.iter().map(|&b| u16::from_le_bytes(b)).collect())
+}
+
+/// The rivers in the planet's rules file (`<body>.ale`): a chunk file whose large part is one JSON text, of which only
+/// `riverParams` is read. A file without it has no rivers.
+pub fn rivers_of(rules: &[u8]) -> R<Vec<Vec<[f64; 2]>>> {
+    let key = b"\"riverParams\"";
+    let Some(at) = rules.windows(key.len()).position(|w| w == key) else { return Ok(Vec::new()) };
+    let from = at + key.len() + rules[at + key.len()..].iter().position(|&b| b == b'{').ok_or("the rivers are cut off")?;
+    // the first value from here; what follows it is not looked at
+    let value = serde_json::Deserializer::from_slice(&rules[from..]).into_iter::<Value>().next().ok_or("the rivers are cut off")??;
+    let course = |river: &Value| -> Vec<[f64; 2]> {
+        river["value"]["nodes"].as_array().into_iter().flatten().filter_map(|node| {
+            let p = &node["position"];
+            let [x, y, z] = [p[0].as_f64()?, p[1].as_f64()?, p[2].as_f64()?];
+            let r = (x * x + y * y + z * z).sqrt();
+            (r > 0.0).then(|| [(y.atan2(x) / std::f64::consts::TAU).rem_euclid(1.0), 0.5 - (z / r).asin() / std::f64::consts::PI])
+        }).collect()
+    };
+    Ok(value["data"].as_array().into_iter().flatten().map(course).collect())
+}
+
+/// Lines one pixel wide. A step that runs over the map's edge is left out.
+fn draw_rivers(map: &mut [f32], rivers: &[Vec<[f64; 2]>], colour: Rgb) {
+    for river in rivers {
+        for step in river.windows(2) {
+            let [a, b] = [step[0], step[1]];
+            if (b[0] - a[0]).abs() >= 0.02 {
+                continue;
+            }
+            let (dx, dy) = ((b[0] - a[0]) * W as f64, (b[1] - a[1]) * H as f64);
+            let parts = dx.abs().max(dy.abs()).ceil().max(1.0) as usize;
+            for i in 0..=parts {
+                let t = i as f64 / parts as f64;
+                let x = ((a[0] * W as f64 + dx * t) as usize).min(W - 1);
+                let y = ((a[1] * H as f64 + dy * t) as usize).min(H - 1);
+                map[(y * W + x) * 3..][..3].copy_from_slice(&colour);
+            }
+        }
+    }
 }
 
 /// The files the engine loads, and the two numbers a build is checked by.
@@ -267,6 +311,9 @@ fn ground(maps: &Maps, look: &Recipe) -> Vec<f32> {
             }
         }
     });
+    if let Some(colour) = look.river {
+        draw_rivers(&mut out, &maps.rivers, colour);
+    }
     close(&mut out, W, 3, 5, 6);
     out
 }
