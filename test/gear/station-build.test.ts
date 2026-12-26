@@ -13,6 +13,11 @@ import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modu
 import type { Local3dWait } from '../../shared/local3d';
 
 const sleep = (ms = 30) => new Promise((done) => setTimeout(done, ms));
+/** For a slow PC: the next build starts after files were cleared. */
+const until = async (is: () => boolean) => {
+  for (let i = 0; i < 300 && !is(); i++) await sleep(10);
+  assert.ok(is());
+};
 const folder = () => path.join(os.tmpdir(), `vl-station-${process.pid}-${Math.random().toString(36).slice(2)}`);
 const FILE = (id: string) => `${id}.far.0123456789ab.bin`;
 
@@ -27,12 +32,18 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
   const log = { built: [] as string[], same: 0, closed: 0, held: [] as boolean[], told: [] as StationState[], warned: [] as string[] };
   const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '', off: [] as string[] };
   let finish: (() => void) | null = null;
+  let die: ((why: string) => void) | null = null;
+  const clock = { at: 0, stopped: 0 };
   const runner: StationRunner = {
     build: (id, _paint, out, signal) =>
       new Promise((resolve, reject) => {
         signal.addEventListener('abort', () => reject(Error('helper ended')));
+        die = (why) => {
+          finish = die = null;
+          reject(Error(why));
+        };
         finish = () => {
-          finish = null;
+          finish = die = null;
           if (world.fail === id) return reject(Error('no meshes'));
           void fs.mkdir(out, { recursive: true }).then(() => fs.writeFile(path.join(out, FILE(id)), id)).then(() => {
             log.built.push(id);
@@ -55,8 +66,10 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
     changed: (s) => log.told.push(s),
     warn: (m) => log.warned.push(m),
     watchMs: 10,
+    now: () => clock.at,
+    stopped: () => void clock.stopped++,
   });
-  return { root, stations, log, world, step: async () => (finish?.(), sleep()), building: () => !!finish };
+  return { root, stations, log, world, clock, die: async (why: string) => (die?.(why), sleep()), step: async () => (finish?.(), sleep()), building: () => !!finish };
 }
 
 test('a station looked at is built once, told and served; own gear comes before it', async () => {
@@ -131,6 +144,49 @@ test('after a restart nothing is built twice; a game update rebuilds only what c
   assert.deepEqual(again.log.built.slice(before), ['alpha'], 'only the station whose paint changed');
   assert.equal(again.building(), false);
   await again.stations.dispose();
+});
+
+test('the helper seeing the game first is no crash: it waits, then carries on by itself', async () => {
+  const r = rig();
+  await r.stations.station('alpha');
+  // far more than the three crashes that are allowed: the app has not seen the game yet
+  for (let i = 0; i < 6; i++) {
+    await until(r.building);
+    await r.die(i % 2 ? 'helper stopped: archive changed' : 'helper stopped: game running');
+    assert.equal(r.building(), false);
+    r.stations.tick();
+    await sleep();
+    assert.equal(r.building(), false, 'not started again at once');
+    r.clock.at += 30_001;
+    r.stations.tick();
+    await until(r.building);
+  }
+  assert.equal(r.stations.gaveUp(), false);
+  await r.step();
+  assert.equal((await r.stations.station('alpha')).state, 'ready');
+  assert.equal(r.clock.stopped, 0);
+  await r.stations.dispose();
+});
+
+test('three real crashes: said once, nothing more until Try again', async () => {
+  const r = rig();
+  await r.stations.station('alpha');
+  for (let i = 0; i < 3; i++) {
+    await until(r.building);
+    await r.die('helper ended with 3221226505');
+  }
+  await until(() => r.stations.gaveUp());
+  assert.equal(r.clock.stopped, 1);
+  r.clock.at += 3_600_000;
+  r.stations.tick();
+  await sleep();
+  assert.equal(r.building(), false);
+  r.stations.retry();
+  await until(r.building);
+  assert.equal(r.stations.gaveUp(), false);
+  await r.step();
+  assert.equal((await r.stations.station('alpha')).state, 'ready');
+  await r.stations.dispose();
 });
 
 test('one that cannot be built is not tried again until something changes', async () => {
