@@ -657,3 +657,27 @@ test('startup guard: sandboxed preloads must be self-contained', () => {
   assert.deepEqual(preloadBundleProblems('const n=require("electron");const t=await R(()=>import("./index.mjs"),[]);'), ["import('./index.mjs')"]);
   assert.deepEqual(preloadBundleProblems('const a=require("./chunk.mjs");'), ["require('./chunk.mjs')"]);
 });
+
+test('TelemetryService: another body goes out with the next snapshot, the gear unchanged', async () => {
+  const { port, server } = await startFakeGame([{ ...actorFrame() }]);
+  const uploads: TelemetryUploadPayload[] = [];
+  let body: 'm' | 'f' = 'm';
+  const svc = new TelemetryService({
+    address: `127.0.0.1:${port}`,
+    isSharingEnabled: () => true,
+    upload: (p) => (uploads.push(p), true),
+    gear: () => ({ slots: { core: 'test_core' }, body }),
+    snapshotIntervalMs: 50,
+    heartbeatMs: 60_000,
+  });
+  svc.start();
+  await wait(500);
+  const bodies = () => uploads.flatMap((u) => (u.kind === 'snapshot' ? [u.gear?.body] : []));
+  const before = bodies().length;
+  assert.equal(bodies().at(-1), 'm');
+  body = 'f';
+  await wait(300);
+  assert.deepEqual(bodies().slice(before), ['f']);
+  svc.stop();
+  server.forceShutdown();
+});

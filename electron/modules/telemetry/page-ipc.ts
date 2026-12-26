@@ -22,6 +22,7 @@ import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
 import { diagnoseGame, getGameDetection, isGameRunning, onGamePoll, unwatchGame, watchGame } from '../game-state';
+import { figureBody } from '../body-choice-app';
 import { kitStore } from '../kit-live';
 import { answerShipService, getTelemetryService, getUserCfgStatus } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
@@ -389,7 +390,14 @@ export function registerTelemetryPageIpc(): void {
 
   /** Models of the gear worn, for the figure: fetched by class, kept on this PC (gear-models.ts). */
   handle('telemetry-page:figure-colours', () => getTelemetrySettings().figureColours);
-  handle('telemetry-page:gear', (_e, classes: unknown, body: unknown) => local3dGear().set(Array.isArray(classes) ? classes.slice(0, 64) : [], body));
+  handle('telemetry-page:gear', (_e, classes: unknown, body: unknown, mine: unknown) => local3dGear().set(Array.isArray(classes) ? classes.slice(0, 64) : [], body, mine !== false));
+  // Male or female: the player's own choice, kept with the account (body-choice.ts).
+  handle('telemetry-page:body', () => {
+    void figureBody().sync();
+    return figureBody().current();
+  });
+  handle('telemetry-page:body-choose', (_e, body: unknown) => void figureBody().choose(body));
+  handle('telemetry-page:body-old', (_e, body: unknown) => void figureBody().takeOld(body));
   handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => local3dGear().file(name, again));
   handle('telemetry-page:wiki-paths', (_e, classes: unknown) => getWiki().paths(Array.isArray(classes) ? classes : []));
   handle('telemetry-page:wiki-open', (_e, page: unknown) => isGearPage(page) && openFromTelemetry(page));

@@ -13,7 +13,14 @@ export interface VoidlogTelemetryApi {
   lastWorn(): Promise<LastWorn | null>;
   onKit(cb: (kit: LiveKit) => void): () => void;
   /** The figure's models for these item classes (main fetches and keeps them), then one of their files. */
-  gear(classes: string[], body?: 'm' | 'f'): Promise<GearSet>;
+  /** `mine`: they are on your own figure (false: somebody else's, built after your own). */
+  gear(classes: string[], body?: 'm' | 'f', mine?: boolean): Promise<GearSet>;
+  /** Your male/female choice, kept with your account (null: never chose). */
+  body?(): Promise<'m' | 'f' | null>;
+  chooseBody?(body: 'm' | 'f'): Promise<void>;
+  /** The choice the page kept by itself before the update. */
+  oldBody?(body: 'm' | 'f'): Promise<void>;
+  onBody?(cb: (body: 'm' | 'f' | null) => void): () => void;
   /** Development only: models built on this PC arrived (figure/built.ts). */
   onGearBuilt?(cb: (classes: string[]) => void): () => void;
   /** Development only as well: `cls.body` of what has no model yet and is going to get one (and a missing body). */
