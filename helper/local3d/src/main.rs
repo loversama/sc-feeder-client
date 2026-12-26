@@ -5,7 +5,7 @@ mod jobs;
 mod sys;
 
 use serde_json::{Value, json};
-use std::io::Write;
+use std::io::{BufRead, Write};
 use std::path::PathBuf;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
@@ -65,23 +65,29 @@ fn main() {
     });
 }
 
+fn lines(list: &str) -> impl Iterator<Item = &str> {
+    list.lines().filter(|l| !l.trim().is_empty())
+}
+
 fn run() -> R<usize> {
     let start = Instant::now();
     let a = args()?;
     let limited = sys::be_modest(a.max_memory_mb * 1024 * 1024);
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
     let out = guard::Out::create(&a.out, &a.archive)?;
-    let list = std::fs::read_to_string(&a.list)?;
-    let jobs: Vec<Vec<&str>> = list.lines().filter(|l| !l.trim().is_empty()).map(|l| l.split('\t').collect()).collect();
+    // `--list -`: jobs arrive on standard input, one per line, until it is closed
+    let one_by_one = a.list.as_os_str() == "-";
+    let list = if one_by_one { None } else { Some(std::fs::read_to_string(&a.list)?) };
     guard::watch(&a.also_stop_for, &a.archive, out.clone(), start)?;
-    say(json!({ "event": "start", "jobs": jobs.len(), "threads": a.threads, "memory_limit_mb": limited.then_some(a.max_memory_mb) }));
+    say(json!({ "event": "start", "jobs": list.as_deref().map(|l| lines(l).count()), "threads": a.threads, "memory_limit_mb": limited.then_some(a.max_memory_mb) }));
 
     let t = Instant::now();
     let archive = starbreaker_p4k::MappedP4k::open(&a.archive)?;
     say(json!({ "event": "open", "ms": t.elapsed().as_millis() as u64, "entries": archive.len(), "peak_mb": sys::peak_memory().0 >> 20 }));
 
     let t = Instant::now();
-    let data = if jobs.iter().any(|j| matches!(j[0], "worn" | "rigid" | "pose")) {
+    let needed = list.as_deref().is_none_or(|l| lines(l).any(|j| matches!(j.split('\t').next(), Some("worn" | "rigid" | "pose"))));
+    let data = if needed {
         Some(archive.read_file("Data\\Game2.dcb")?)
     } else {
         None
@@ -91,38 +97,59 @@ fn run() -> R<usize> {
         say(json!({ "event": "database", "ms": t.elapsed().as_millis() as u64, "peak_mb": sys::peak_memory().0 >> 20 }));
     }
 
-    let ctx = jobs::Ctx::new(&archive, db.as_ref(), &out);
-    let next = AtomicUsize::new(0);
-    let failed = Mutex::new(0usize);
+    let ctx = jobs::Ctx::new(&archive, db.as_ref(), &out, one_by_one);
+    let (send, receive) = std::sync::mpsc::channel::<String>();
+    let receive = Mutex::new(receive);
+    let count = AtomicUsize::new(0);
+    let failed = AtomicUsize::new(0);
     let t = Instant::now();
     std::thread::scope(|s| {
         for _ in 0..a.threads {
             s.spawn(|| {
                 let mut worker = ctx.worker();
                 loop {
-                    let i = next.fetch_add(1, Ordering::SeqCst);
-                    let Some(job) = jobs.get(i) else { break };
+                    // taking the line and its number together, so numbers follow the order sent
+                    let next = {
+                        let receive = receive.lock().unwrap_or_else(|e| e.into_inner());
+                        receive.recv().map(|line| (count.fetch_add(1, Ordering::SeqCst), line))
+                    };
+                    let Ok((i, line)) = next else { break };
+                    let job: Vec<&str> = line.split('\t').collect();
                     let t = Instant::now();
                     // a panic in one job must not take the others with it
-                    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| worker.run(job)))
+                    let done = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| worker.run(&job)))
                         .unwrap_or_else(|_| Err("panicked".into()));
                     let ms = t.elapsed().as_millis() as u64;
+                    let textures = worker.take_textures();
                     match done {
                         Ok(d) => say(json!({ "event": "job", "i": i, "kind": job[0], "ok": true, "ms": ms, "read_ms": d.read_ms,
-                            "packed": d.packed, "raw": d.raw, "written": d.written })),
+                            "packed": d.packed, "raw": d.raw, "written": d.written, "textures": one_by_one.then_some(textures) })),
                         Err(e) => {
-                            *failed.lock().unwrap() += 1;
-                            say(json!({ "event": "job", "i": i, "kind": job[0], "name": job.get(1), "ok": false, "ms": ms, "error": e.to_string() }));
+                            failed.fetch_add(1, Ordering::SeqCst);
+                            say(json!({ "event": "job", "i": i, "kind": job[0], "name": job.get(1), "ok": false, "ms": ms,
+                                "error": e.to_string(), "textures": one_by_one.then_some(textures) }));
                         }
                     }
                 }
             });
         }
+        match &list {
+            Some(list) => lines(list).for_each(|l| drop(send.send(l.to_string()))),
+            None => {
+                say(json!({ "event": "ready", "peak_mb": sys::peak_memory().0 >> 20 }));
+                for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+                    if !line.trim().is_empty() {
+                        let _ = send.send(line);
+                    }
+                }
+            }
+        }
+        drop(send);
     });
     ctx.finish()?;
-    let failed = failed.into_inner()?;
+    let failed = failed.into_inner();
     let (working_set, commit) = sys::peak_memory();
-    say(json!({ "event": "done", "jobs": jobs.len(), "failed": failed, "jobs_ms": t.elapsed().as_millis() as u64,
+    say(json!({ "event": "done", "jobs": count.into_inner(), "failed": failed, "jobs_ms": t.elapsed().as_millis() as u64,
         "total_ms": start.elapsed().as_millis() as u64, "written_bytes": out.written(),
         "peak_working_set_mb": working_set >> 20, "peak_commit_mb": commit >> 20 }));
     Ok(failed)

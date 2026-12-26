@@ -5,6 +5,7 @@ use starbreaker_datacore::{Database, loadout::{EntityIndex, resolve_loadout_inde
 use starbreaker_p4k::{MappedP4k, P4kEntry};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use serde_json::json;
 use std::time::Instant;
 
@@ -18,10 +19,14 @@ pub struct Ctx<'a> {
     archive: &'a MappedP4k,
     db: Option<&'a Database<'a>>,
     out: &'a Out,
+    /// A list is one run: each texture is made once. Jobs sent one at a time are cleared away after each, so each
+    /// job makes (and reports) its own.
+    one_by_one: bool,
     textures: Mutex<Textures>,
+    next_texture: AtomicUsize,
 }
 
-/// Each texture is made once, whichever job asks first.
+/// The textures asked for and made, by one job or by the whole list.
 #[derive(Default)]
 struct Textures {
     asked: BTreeSet<String>,
@@ -31,6 +36,7 @@ struct Textures {
 pub struct Worker<'a, 'c> {
     ctx: &'c Ctx<'a>,
     records: Option<EntityIndex<'c>>,
+    own: Textures,
 }
 
 /// What one job took and made.
@@ -43,12 +49,12 @@ pub struct Done {
 }
 
 impl<'a> Ctx<'a> {
-    pub fn new(archive: &'a MappedP4k, db: Option<&'a Database<'a>>, out: &'a Out) -> Self {
-        Ctx { archive, db, out, textures: Mutex::new(Textures::default()) }
+    pub fn new(archive: &'a MappedP4k, db: Option<&'a Database<'a>>, out: &'a Out, one_by_one: bool) -> Self {
+        Ctx { archive, db, out, one_by_one, textures: Mutex::new(Textures::default()), next_texture: AtomicUsize::new(0) }
     }
 
     pub fn worker<'c>(&'c self) -> Worker<'a, 'c> {
-        Worker { ctx: self, records: None }
+        Worker { ctx: self, records: None, own: Textures::default() }
     }
 
     /// Writes the list of textures made.
@@ -108,6 +114,11 @@ fn plain(name: &str) -> R<&str> {
 }
 
 impl<'a: 'c, 'c> Worker<'a, 'c> {
+    /// The textures the last job made (one-by-one only), and forgets what it asked for.
+    pub fn take_textures(&mut self) -> BTreeMap<String, usize> {
+        std::mem::take(&mut self.own).made
+    }
+
     pub fn run(&mut self, job: &[&str]) -> R<Done> {
         let field = |i: usize| job.get(i).copied().ok_or_else(|| format!("job {} needs more fields", job[0]));
         let ctx = self.ctx;
@@ -212,13 +223,15 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
     /// A texture as width, height (u32 little endian) and RGBA, at most 1024 wide.
     fn texture(&mut self, path: &str, done: &mut Done) -> R<()> {
         let ctx = self.ctx;
-        let n = {
-            let mut textures = ctx.textures.lock().unwrap();
-            if !textures.asked.insert(path.to_string()) {
-                return Ok(());
-            }
-            textures.asked.len() - 1
+        let new = if ctx.one_by_one {
+            self.own.asked.insert(path.to_string())
+        } else {
+            ctx.textures.lock().unwrap().asked.insert(path.to_string())
         };
+        if !new {
+            return Ok(());
+        }
+        let n = ctx.next_texture.fetch_add(1, Ordering::SeqCst);
         let mut base = data_path(path);
         if let Some(i) = base.rfind('.') {
             base.truncate(i);
@@ -237,7 +250,11 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
         file.extend(height.to_le_bytes());
         file.extend(pixels);
         ctx.out.write(&["tex", &format!("{n}.rgba")], &file)?;
-        ctx.textures.lock().unwrap().made.insert(path.to_string(), n);
+        if ctx.one_by_one {
+            self.own.made.insert(path.to_string(), n);
+        } else {
+            ctx.textures.lock().unwrap().made.insert(path.to_string(), n);
+        }
         done.written += file.len() as u64;
         Ok(())
     }

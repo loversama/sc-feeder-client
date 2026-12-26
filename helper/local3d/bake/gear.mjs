@@ -1,16 +1,18 @@
 // Bakes the helper's GLBs into the small files the figure uses, on the player's PC.
-//   node gear.mjs <list.tsv> <workDir>   (reads <workDir>/gear and /pose, writes <workDir>/models and /tex)
-// The rules are those the hosted models were built with; build-gear.mjs runs the helper and then this.
-// list lines: class \t worn|rigid \t m|f|s \t slot   (body "_body": bare head + skeleton ports of a body)
+//   createBaker(workDir).bake(piece, textures)   reads <workDir>/gear, /pose and /tex, writes <workDir>/models
+// The rules are those the hosted models were built with; builder.mjs has the helper export a piece and then this.
+// A piece is { cls, how: worn|rigid, body: m|f|s, slot? }. The undersuit of a body comes first: it gives the body,
+// the head and the skeleton the other worn pieces are measured against.
 //
 // File: u32 header length, JSON header, meshopt buffers. Vertex: 3 x u16 position, u8 paint, u8 zone, 3 x i8 normal, u8 shadow (12 bytes);
 // worn pieces add 4 x u8 bone, 4 x u8 weight (20 bytes) and are stored in the skeleton's rest pose.
 // Header: stride, lo, size, parts[{kind, n, i, vb, ib}], loc{attach points}, bones[names]. Paint = index into the item's own colour list (manifest).
 // Body file (bare head) also has poses{stand, rifle, pistol}: { bones{name: 3x4 from rest}, ports{name: 4x4} }.
-import fs from 'node:fs'; import path from 'node:path'; import { spawnSync } from 'node:child_process'; import { createHash } from 'node:crypto';
-import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'; import { slotOf, BASE } from './kinds.mjs'; import { helper } from './helper.mjs'; import { realHead } from './head.mjs';
+import fs from 'node:fs'; import path from 'node:path'; import { createHash } from 'node:crypto';
+import { NodeIO } from '@gltf-transform/core'; import { ALL_EXTENSIONS } from '@gltf-transform/extensions'; import { MeshoptEncoder, MeshoptSimplifier } from 'meshoptimizer'; import { slotOf, BASE } from './kinds.mjs'; import { realHead } from './head.mjs';
 await MeshoptEncoder.ready; await MeshoptSimplifier.ready; const io = new NodeIO().registerExtensions(ALL_EXTENSIONS);
-const [listFile, WORK] = process.argv.slice(2), RAW = path.join(WORK, 'gear'), OUT = path.join(WORK, 'models'), TEX = path.join(WORK, 'tex'); fs.mkdirSync(OUT, { recursive: true }); fs.mkdirSync(TEX, { recursive: true });
+// the folders of the piece being baked (one at a time, see createBaker)
+let WORK, RAW, OUT, TEX, SK;
 export const ZONES = ['none', 'head', 'torso', 'leftArm', 'rightArm', 'leftLeg', 'rightLeg'];
 const BUDGET = { undersuit: 10000, core: 11000, helmet: 7000, arms: 10000, legs: 10000, backpack: 7000, gun: 7000, sidearm: 4000, gadget: 4000 };
 const mul = (a, b) => { const o = new Float64Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let x = 0; for (let k = 0; k < 4; k++) x += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = x } return o };
@@ -21,14 +23,14 @@ function worlds(d, over) { const par = parents(d), W = new Map(), w = n => { if 
 const trs = ({ t, r: [x, y, z, w], s }) => [(1 - 2 * (y * y + z * z)) * s[0], 2 * (x * y + z * w) * s[0], 2 * (x * z - y * w) * s[0], 0, 2 * (x * y - z * w) * s[1], (1 - 2 * (x * x + z * z)) * s[1], 2 * (y * z + x * w) * s[1], 0, 2 * (x * z + y * w) * s[2], 2 * (y * z - x * w) * s[2], (1 - 2 * (x * x + y * y)) * s[2], 0, ...t, 1];
 const invR = a => { const i = [a[0], a[4], a[8], 0, a[1], a[5], a[9], 0, a[2], a[6], a[10], 0, 0, 0, 0, 1]; return mul(i, T(-a[12], -a[13], -a[14])) };
 // the skeleton both bodies share: extra joints of an item count as the nearest of these above them
-const SK = path.join(WORK, 'skeleton.json'); let bodyNow = 'm'; const skeletons = fs.existsSync(SK) ? JSON.parse(fs.readFileSync(SK)) : {}; const NOBONE = /IK|sIk|Target|Cam$|pcap|Plane|attach|_override|WeaponBone|ItemPort|_loc$|^LookIK|GroundAl|Aim/;
+let bodyNow = 'm', skeletons = {}; const NOBONE = /IK|sIk|Target|Cam$|pcap|Plane|attach|_override|WeaponBone|ItemPort|_loc$|^LookIK|GroundAl|Aim/;
 const boneOf = (n, par) => { for (; n; n = par.get(n)) if (skeletons[bodyNow].includes(n.getName())) return n.getName(); return 'Hips' };
 // zone of a joint: the first of the six main bones on the way up
 function zoneOf(n, par) { for (; n; n = par.get(n)) { const s = n.getName(); if (/^(Head|Neck)$/.test(s)) return 1; if (/^Left(Arm|ForeArm|Hand)$/.test(s)) return 3; if (/^Right(Arm|ForeArm|Hand)$/.test(s)) return 4; if (/^Left(UpLeg|Leg|Foot)$/.test(s)) return 5; if (/^Right(UpLeg|Leg|Foot)$/.test(s)) return 6; if (/^(Hips|Spine\d?)$/.test(s)) return 2 } return 2 }
 const kindOf = m => { const s = (m?.getName() || '').toLowerCase().split('_mtl_').pop(); if (/nodraw|proxy|decal|_?poms?_|stencil/.test(s) || /decal|uiplane|nodraw|hologram|particle|beam/i.test(m?.getExtras()?.semantic?.shader_family || '') || m?.getExtras()?.semantic?.is_decal || m?.getExtras()?.semantic?.is_hidden) return null; if (m?.getExtension('KHR_materials_transmission') || /glass|visor/.test(s)) return 'glass'; if (m && Math.max(...m.getEmissiveFactor()) > 0) return 'light'; return 'solid' };
 const hex = c => c.map(x => Math.round(255 * Math.min(1, Math.max(0, x <= .0031308 ? 12.92 * x : 1.055 * x ** (1 / 2.4) - .055))).toString(16).padStart(2, '0')).join('');
 // ---- paint: which of the four layers covers a point (the game's LayerBlend_V2 rule: R, then G, then B, else the fourth)
-let texIndex = fs.existsSync(TEX + '/index.json') ? JSON.parse(fs.readFileSync(TEX + '/index.json')) : {}; const texCache = new Map();
+let texIndex = {}; const texCache = new Map();
 const tex = p => { if (!p || !(p in texIndex)) return null; if (texCache.has(p)) return texCache.get(p); const b = fs.readFileSync(`${TEX}/${texIndex[p]}`), t = { w: b.readUInt32LE(0), h: b.readUInt32LE(4), d: b.subarray(8) }; if (texCache.size > 40) texCache.delete(texCache.keys().next().value); texCache.set(p, t); return t };
 const slotTex = (m, role) => m?.getExtras()?.semantic?.texture_slots?.find(s => s.role === role && !s.is_virtual)?.path;
 const texel = (t, u, v, c) => { const x = Math.min(t.w - 1, Math.floor((u - Math.floor(u)) * t.w)), y = Math.min(t.h - 1, Math.floor((v - Math.floor(v)) * t.h)); return t.d[(y * t.w + x) * 4 + c] / 255 };
@@ -80,26 +82,39 @@ function plainHead(d, W, node) { const c = collect(d, W, [node], 'helmet').group
   for (let it = 0; it < 7; it++) rings = rings.map((r, i) => i && i < N ? [r[0], ...[1, 2, 3].map(k => (rings[i - 1][k] + 2 * r[k] + rings[i + 1][k]) / 4)] : r); const last = rings[N]; last[1] *= .02; last[2] = last[3] = (rings[N - 1][2] + rings[N - 1][3]) / 2; const g = { pos: [], nor: [], paint: [], zone: [], ao: [], bone: [], idx: [] };
   for (let k = 0; k <= N; k++) for (let s = 0; s < S; s++) { const a = s / S * 2 * Math.PI, [z, rx, y0, y1] = rings[k], [zb, rb] = rings[Math.max(0, k - 1)], [zt, rt] = rings[Math.min(N, k + 1)], ry = (y1 - y0) / 2, sl = -(rt - rb) / Math.max(1e-4, zt - zb), n = [Math.cos(a), Math.sin(a), sl], l = Math.hypot(...n); g.pos.push(Math.cos(a) * rx, (y0 + y1) / 2 + Math.sin(a) * ry, z); g.nor.push(...n.map(x => x / l)); g.paint.push(0); g.zone.push(1); g.ao.push(1); { const w = Math.min(1, Math.max(0, (z - z0 - .05) / .1)); g.bone.push(top4(new Map([[0, 1 - w], [1, w]]))) } if (k < N) { const i = k * S + s, j = k * S + (s + 1) % S; g.idx.push(i, j, i + S, j, j + S, i + S) } } const cut = rings.findIndex(r => r[0] > z0 + .13), nk = { ...g, idx: [] }, up = { ...g, idx: [] }; for (let t = 0; t < g.idx.length; t += 3) (Math.min(g.idx[t], g.idx[t + 1], g.idx[t + 2]) < cut * S ? nk : up).idx.push(g.idx[t], g.idx[t + 1], g.idx[t + 2]); return { groups: { solid: up, neck: nk }, paint: ['6b6674'], bones: ['Neck', 'Head'] } }
 const HEAD = /^[mf]_body$|_head$|_eyes$|_teeth$|eyedetails$|brows|lashes|facial_hair|scalp|snoopy|_hair/, meshNodes = d => d.getRoot().listNodes().filter(n => n.getMesh()), r5 = m => Array.from(m, x => +x.toFixed(5));
-const rows = fs.readFileSync(listFile, 'utf8').trim().split('\n').map(l => { const [cls, how, body, slot] = l.split('\t'); return { cls, how, body, slot: slot || slotOf(cls) } }).filter(r => fs.existsSync(`${RAW}/${r.cls}.${r.body}.glb`));
-// textures first, in one go
-{ const need = new Set(); for (const r of rows) { const b = Buffer.alloc(20), f = fs.openSync(`${RAW}/${r.cls}.${r.body}.glb`), jl = (fs.readSync(f, b, 0, 20, 0), b.readUInt32LE(12)), j = Buffer.alloc(jl); fs.readSync(f, j, 0, jl, 20); fs.closeSync(f); for (const m of JSON.parse(j).materials || []) for (const s of m.extras?.semantic?.texture_slots || []) if (['blend_mask', 'hal_control'].includes(s.role) && !s.is_virtual && s.path && !(s.path in texIndex)) need.add(s.path) }
-  if (need.size) { const tmp = `${TEX}/new-${Date.now()}`; fs.mkdirSync(tmp); fs.writeFileSync(tmp + '.tsv', [...need].map(p => 'tex\t' + p).join('\n')); const t = Date.now(); helper(tmp + '.tsv', tmp); const ix = JSON.parse(fs.readFileSync(tmp + '/tex/index.json')); for (const [p, i] of Object.entries(ix)) texIndex[p] = `${path.basename(tmp)}/tex/${i}.rgba`; fs.writeFileSync(TEX + '/index.json', JSON.stringify(texIndex)); console.log(`textures ${need.size}, missing ${need.size - Object.keys(ix).length}, ${Date.now() - t} ms`) } }
 // a texture by its file name, as the heads ask for them
 const named = name => { const t = tex(Object.keys(texIndex).find(p => p.endsWith('/' + name + '.tif'))); if (!t) throw Error('no texture ' + name); return (u, v) => { const o = (Math.min(t.h - 1, Math.floor((v - Math.floor(v)) * t.h)) * t.w + Math.min(t.w - 1, Math.floor((u - Math.floor(u)) * t.w))) * 4; return [t.d[o], t.d[o + 1], t.d[o + 2], t.d[o + 3]] } };
-const mPath = OUT + '/manifest.json', man = fs.existsSync(mPath) ? JSON.parse(fs.readFileSync(mPath)) : { items: {}, bodies: {} }, save = () => fs.writeFileSync(mPath, JSON.stringify(man)), put = (name, p) => { const sha = createHash('sha256').update(p.data).digest('hex'), file = `${name}.${sha.slice(0, 12)}.bin`; fs.writeFileSync(`${OUT}/${file}`, p.data); return { file, bytes: p.data.length, sha256: sha, triangles: p.tris } };
-let done = 0, hits = 0, looseCut = 0; const sPath = path.join(OUT, '../deps.json'), state = fs.existsSync(sPath) ? JSON.parse(fs.readFileSync(sPath)) : {};
-for (const r of rows) try { if (process.env.UNTIL && Date.now() > +process.env.UNTIL) { console.log('CUT'); break } bodyNow = r.body; const t0 = Date.now(), d = await io.read(`${RAW}/${r.cls}.${r.body}.glb`), worn = r.how === 'worn', W = worlds(d); let nodes = meshNodes(d); const base = `${r.body}_cds_undersuit_armor_01`;
+const save = (file, data) => { fs.writeFileSync(file + '.tmp', JSON.stringify(data)); fs.renameSync(file + '.tmp', file) };
+
+/** Bakes piece by piece into <work>/models; what earlier pieces left there (manifest, skeletons, shapes) is kept. */
+export function createBaker(work) {
+  const at = { WORK: work, RAW: path.join(work, 'gear'), OUT: path.join(work, 'models'), TEX: path.join(work, 'tex'), SK: path.join(work, 'skeleton.json') };
+  fs.mkdirSync(at.OUT, { recursive: true });
+  const read = (file, empty) => fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : empty;
+  const manifest = path.join(at.OUT, 'manifest.json'), deps = path.join(work, 'deps.json');
+  const man = read(manifest, { items: {}, bodies: {} }), state = read(deps, {}), skel = read(at.SK, {});
+  const put = (name, p) => { const sha = createHash('sha256').update(p.data).digest('hex'), file = `${name}.${sha.slice(0, 12)}.bin`; fs.writeFileSync(`${OUT}/${file}`, p.data); return { file, bytes: p.data.length, sha256: sha, triangles: p.tris } };
+  let looseCut = 0;
+  // textures: { game path: file name in <work>/tex } of this piece
+  async function bake(piece, textures) {
+    ({ WORK, RAW, OUT, TEX, SK } = at); skeletons = skel; texIndex = textures; texCache.clear();
+    const r = { ...piece, slot: piece.slot || slotOf(piece.cls) };
+    bodyNow = r.body; const t0 = Date.now(), d = await io.read(`${RAW}/${r.cls}.${r.body}.glb`), worn = r.how === 'worn', W = worlds(d); let nodes = meshNodes(d); const base = `${r.body}_cds_undersuit_armor_01`;
   if (worn) { nodes = nodes.filter(n => !HEAD.test(n.getName())); if (r.slot !== 'undersuit') nodes = nodes.filter(n => n.getName() !== base) }
-  if (r.cls === BASE) { const N = d.getRoot().listNodes().filter(n => n.getName()), clips = JSON.parse(fs.readFileSync(path.join(WORK, 'pose', 'poses.json')))[r.body], J = new Set(meshNodes(d).flatMap(n => n.getSkin()?.listJoints() || [])), names = [...J].filter(n => !NOBONE.test(n.getName())); skeletons[r.body] = names.map(n => n.getName()); fs.writeFileSync(SK, JSON.stringify(skeletons)); const poses = {};
+  if (r.cls === BASE) { const N = d.getRoot().listNodes().filter(n => n.getName()), clips = JSON.parse(fs.readFileSync(path.join(WORK, 'pose', 'poses.json')))[r.body], J = new Set(meshNodes(d).flatMap(n => n.getSkin()?.listJoints() || [])), names = [...J].filter(n => !NOBONE.test(n.getName())); skeletons[r.body] = names.map(n => n.getName()); save(SK, skeletons); const poses = {};
     for (const [k, o] of Object.entries({ stand: { turn: POSE }, rifle: { clip: clips.stockedneutral }, pistol: { clip: clips.pistolneutral } })) { const P = worlds(d, o), bones = {}, ports = {}; for (const n of names) { const m = mul(P.get(n), invR(W.get(n))); bones[n.getName()] = [0, 1, 2, 4, 5, 6, 8, 9, 10, 12, 13, 14].map(i => +m[i].toFixed(4)) } for (const n of N) if (/attach|WeaponBone/.test(n.getName())) ports[n.getName()] = r5(P.get(n)); poses[k] = { bones, ports } }
     const p = pack(plainHead(d, W, meshNodes(d).find(n => /_head$/.test(n.getName()))), 1800, { poses }); man.bodies[r.body] = { ...put('body_' + r.body, p), paint: p.paint }
     // without the real head the plain one stays
     try { (man.heads ??= {})[r.body] = put('body_' + r.body, realHead(d, r.body, { skeletons, tex: named, poses })) } catch (e) { console.log(`HEADFAIL\t${r.body}\t${e.message}`) } }
-  if (!nodes.length) { console.log('EMPTY', r.cls, r.body); continue } const loc = {}; if (!worn) for (const n of d.getRoot().listNodes()) if (/attach|grip_/i.test(n.getName())) loc[n.getName()] ??= r5(W.get(n));
+  if (!nodes.length) throw Error('nothing to draw'); const loc = {}; if (!worn) for (const n of d.getRoot().listNodes()) if (/attach|grip_/i.test(n.getName())) loc[n.getName()] ??= r5(W.get(n));
   // recolours of one mesh: same shape in, same file out. Only the colours are worked out again
   const kk = '#keys ' + r.cls, had = man.items[r.cls]?.paint, sh = state[kk] && had ? { keys: state[kk], paint: had } : { keys: [], paint: [] }, gk = (worn ? '#geo ' : '#geo2 ') + geoKey(d, W, nodes, r, sh.keys), hit = state[gk], it = man.items[r.cls] ??= { slot: r.slot, files: {} }; let paint;
-  if (hit && fs.existsSync(`${OUT}/${hit.rec.file}`)) { const P = new Map(); for (const m of d.getRoot().listMaterials()) paints(m).forEach((c, k) => P.set(matKey(d, m) + ':' + k, hex(c))); hit.keys.forEach((k, i) => { if (P.has(k)) sh.paint[i] = P.get(k); sh.keys[i] = k }); paint = sh.paint; it.files[r.body] = hit.rec; hits++ }
+  if (hit && fs.existsSync(`${OUT}/${hit.rec.file}`)) { const P = new Map(); for (const m of d.getRoot().listMaterials()) paints(m).forEach((c, k) => P.set(matKey(d, m) + ':' + k, hex(c))); hit.keys.forEach((k, i) => { if (P.has(k)) sh.paint[i] = P.get(k); sh.keys[i] = k }); paint = sh.paint; it.files[r.body] = hit.rec }
   else { const c = collect(d, W, nodes, r.slot), cut = looseCut = worn ? 0 : dropLoose(c.groups), p = pack(c, BUDGET[r.slot] ?? 5000, worn ? {} : { loc }, sh); paint = p.paint; it.files[r.body] = put(nodes[0].getName().toLowerCase().replace(/[^a-z0-9_-]/g, '_').replace(/^root$/, r.slot).slice(0, 80) || 'mesh', p); state[gk] = { rec: it.files[r.body], keys: [...sh.keys] } }
   it.slot = r.slot; it.paint = paint; state[kk] = sh.keys; state[r.cls] = [...new Set([...(state[r.cls] || []), ...d.getRoot().listMaterials().flatMap(m => [m.getExtras()?.semantic?.source_material_path, ...(m.getExtras()?.semantic?.texture_slots || []).map(t => !t.is_virtual && t.path)]).filter(Boolean)])];
-  if (process.env.VERBOSE) console.log(r.cls, r.body, hit ? 'same shape' : it.files[r.body].triangles + ' tris, ' + it.files[r.body].bytes + ' B' + (hit || !looseCut ? '' : ', loose triangles out: ' + looseCut), `${Date.now() - t0} ms`); done++; if (!process.env.VOIDLOG_KEEP) fs.rmSync(`${RAW}/${r.cls}.${r.body}.glb`) } catch (e) { console.log(`BAKEFAIL\t${r.cls}\t${r.body}\t${e.message}`) }
-save(); fs.writeFileSync(sPath, JSON.stringify(state)); console.log(`baked ${done} of ${rows.length}, same shape ${hits}`);
+  const made = hit ? 'same shape' : `${it.files[r.body].triangles} tris, ${it.files[r.body].bytes} B${looseCut ? `, loose triangles out: ${looseCut}` : ''}`;
+    looseCut = 0; save(manifest, man); save(deps, state);
+    return `${made}, ${Date.now() - t0} ms`;
+  }
+  return { bake, manifest: man };
+}
