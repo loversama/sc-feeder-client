@@ -1,12 +1,12 @@
 <script setup lang="ts">
 /**
  * The figure to turn, with a label at each injured part (On foot, and a person opened on the body cams). In 2D, and
- * until everything it wears is built, the drawn person stands there with the hurt limbs coloured.
+ * until everything it wears is built (not what it carries), the drawn person stands there with the hurt limbs coloured.
  */
 import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import FigureView from './FigureView.vue';
 import CamsShape from '../cams/CamsShape.vue';
-import { bodyWaits, local3d, waits } from './built';
+import { holdsBack, local3d } from './built';
 import type { Zone } from './figure.js';
 import type { KitView } from '../../../shared/telemetry/kit';
 import type { GearBody } from '../../../shared/telemetry/gear-set';
@@ -22,7 +22,7 @@ const size = ref({ w: 0, h: 0 });
 /** The model has been drawn at least once since 3D was switched on. */
 const ready = ref(false);
 watch(() => local3d.value.on, () => ((ready.value = false), (points.value = {})));
-const building = computed(() => bodyWaits(props.body) || Object.values(props.kit?.slots ?? {}).some((item) => waits(item?.cls, props.body)));
+const building = computed(() => holdsBack(props.kit, props.body));
 const flat = computed(() => !local3d.value.on || !props.kit || !ready.value || building.value);
 /**
  * A model that could not be drawn is no reason to take the figure away: the drawn person stands there, and it is

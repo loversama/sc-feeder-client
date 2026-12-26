@@ -5,7 +5,10 @@ import { nextTick, reactive } from 'vue';
 import { bounds, stillOf, useStill, withoutHeads } from '../../src/telemetry/figure/still';
 import type { GearSource } from '../../src/telemetry/figure/weapon-shot';
 import type { GearSet } from '../../shared/telemetry/gear-set';
-import { arrived, stillBare } from '../../src/telemetry/figure/built';
+import { arrived, gearPending, holdsBack, stillBare } from '../../src/telemetry/figure/built';
+import { Figure, fromKit, outfit } from '../../src/telemetry/figure/figure.js';
+import { kitFromGear } from '../../shared/telemetry/live-gear';
+import * as THREE from 'three';
 
 /** A source that knows these classes, and notes what was asked of it. */
 const source = (known: string[]) => {
@@ -126,4 +129,69 @@ test('kept pictures are forgotten when a model arrives, and rows without a model
   arrived(['made_up_core_2']);
   assert.notEqual(stillOf(gear, s.from, 'm', false), first);
   assert.deepEqual([...stillBare(new Set(['Made_Up_Gun', 'other']), ['made_up_gun'])], ['other']);
+});
+
+const KIT = { slots: { core: 'made_up_core', legs: 'made_up_legs', backpack: 'made_up_pack', primary1: 'made_up_rifle', sidearm: 'made_up_pistol', gadget: 'made_up_tool' } };
+const pending = (...classes: string[]) => (gearPending.value = new Set(classes.map((c) => `${c}.m`)));
+
+test('a carried thing that is not built never turns the figure flat', () => {
+  const kit = kitFromGear(KIT, () => '')!;
+  for (const cls of ['made_up_pack', 'made_up_rifle', 'made_up_pistol', 'made_up_tool']) {
+    pending(cls);
+    assert.equal(holdsBack(kit, 'm'), false, cls);
+  }
+  // a helmet on the belt is carried
+  pending('made_up_helmet');
+  const belt = kitFromGear({ slots: { ...KIT.slots, helmet: 'made_up_helmet' }, helmetAt: 'belt' }, () => '')!;
+  assert.equal(belt.helmetAt, 'belt');
+  assert.equal(holdsBack(belt, 'm'), false);
+  pending();
+});
+
+test('something worn that is not built keeps the drawn person, on the cards too', async () => {
+  for (const [slot, cls] of [['core', 'made_up_core'], ['legs', 'made_up_legs'], ['helmet', 'made_up_helmet'], ['undersuit', 'made_up_suit']]) {
+    pending(cls);
+    const gear = { slots: { ...KIT.slots, [slot]: cls } };
+    assert.equal(holdsBack(kitFromGear(gear, () => '')!, 'm'), true, slot);
+    const s = source(['made_up_core', 'made_up_legs', 'made_up_helmet', 'made_up_suit']);
+    assert.equal(await stillOf({ ...gear }, s.from, 'm', false), null);
+    assert.equal(s.files(), 0);
+  }
+  pending();
+});
+
+test('a carried thing that arrives is added: the figure is never taken down and keeps its angle', async () => {
+  const man = { items: {} as Record<string, unknown>, bodies: { m: { file: 'body' } } };
+  const item = (slot: string) => ({ slot, m: {} });
+  man.items.made_up_core = item('core');
+  let letGo = () => {};
+  let wait = Promise.resolve();
+  const drawn: number[] = [];
+  const fake = {
+    man,
+    shown: new Map(),
+    up: new THREE.Group(),
+    yaw: 2.5,
+    file: async () => ({ poses: { stand: { bones: { RightArm: [1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 0] }, ports: {} } } }),
+    pick: () => ({}),
+    load: async () => (await wait, { h: {}, parts: [{ kind: 'solid', g: new THREE.BufferGeometry() }] }),
+    place: () => new THREE.Matrix4(),
+    draw: () => drawn.push(fake.up.children.length),
+  };
+  const show = async () => {
+    const { list, pose } = outfit(fromKit(kitFromGear({ slots: { core: 'made_up_core', primary1: 'made_up_rifle' } }, () => '')!), man, (cls: string) => !!man.items[cls] && cls);
+    await Figure.prototype.show.call(fake, list, 'm', pose);
+  };
+  await show();
+  const before = fake.up.children.length;
+  assert.ok(!fake.shown.has('gun2'));
+  man.items.made_up_rifle = item('gun');
+  wait = new Promise<void>((done) => (letGo = done));
+  const next = show();
+  await new Promise((done) => setImmediate(done));
+  assert.equal(fake.up.children.length, before, 'the old figure stays while the gun is read');
+  letGo();
+  await next;
+  assert.ok(fake.shown.has('gun2'));
+  assert.deepEqual([drawn, fake.yaw], [[before, before + 1], 2.5]);
 });
