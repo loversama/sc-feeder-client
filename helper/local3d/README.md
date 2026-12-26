@@ -14,7 +14,7 @@ program). `patches/starbreaker.patch` holds our changes.
 ```
 node fetch-starbreaker.mjs
 cargo build --release --locked
-voidlog-local3d --archive <archive> --out <folder> --list <jobs.tsv> [--threads 4] [--max-memory-mb 2500] [--also-stop-for name.exe]
+voidlog-local3d --archive <archive> --out <folder> --list <jobs.tsv> [--threads 4|auto] [--max-memory-mb 2500] [--also-stop-for name.exe]
 ```
 
 With `--list -` the archive is opened once and the jobs are read from standard input, one per line, until it is
@@ -44,6 +44,7 @@ Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 e
 ```
 voidlog-local3d paint <paint folder> <id> <placements.json> <cache> <out> [threads]
 voidlog-local3d light <in> <out> [threads]
+voidlog-local3d plan
 ```
 
 `paint` is the website's painter (`scripts/paint/build.mjs` with `light.mjs` and `city.mjs`) in Rust: same inputs
@@ -51,6 +52,10 @@ voidlog-local3d light <in> <out> [threads]
 third of the memory. It does not open the game archive. The scripts stay the reference: a change there is made here
 too, and `check/speed` compares the two. `light` does only the shade, for the script (`bake/light-native.mjs`).
 It is not yet called by the app.
+
+`auto` for the threads is worked out from this PC (`src/plan.rs`): three quarters of the cores (half of that on
+battery), and memory planned within a quarter of what is free, never over 4 GB; under 8 GB free one painter within
+2 GB and four threads. `plan` prints it. It also says how many painters may run at once; the app still runs one.
 
 ## In the installer
 
