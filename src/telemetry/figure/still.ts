@@ -1,4 +1,3 @@
-import { wantedClasses } from '../../../shared/telemetry/gear-set';
 /**
  * Still pictures of other players in their gear, for cards. One renderer for all of them, one picture per set of
  * gear, injuries, body and colours, drawn one after the other; the graphics context is given back shortly after
@@ -9,7 +8,7 @@ import { kitFromGear } from '../../../shared/telemetry/live-gear';
 import type { GearBody, GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure } from './figure.js';
 import type { GearSource } from './weapon-shot';
-import { gearBuilt, onForget, waits } from './built';
+import { bodyWaits, gearBuilt, onForget, waits } from './built';
 
 /** Twice the size a card shows. */
 const SIZE = { width: 240, height: 400 };
@@ -28,6 +27,8 @@ async function draw(gear: unknown, from: GearSource, body: GearBody, real: boole
   if (!kit) return null;
   const classes = Object.values(kit.slots).flatMap((item) => (item?.cls ? [item.cls] : []));
   let set = await from.set(classes);
+  // asked for, and some of it still being built: the drawn person stands there meanwhile
+  if (classes.some((cls) => waits(cls)) || bodyWaits(body)) return null;
   // worn but not built yet: the plain head instead of the face, as on the figure that turns
   if (waits(kit.slots.helmet?.cls, body) && !['hand', 'belt'].includes(kit.helmetAt ?? '')) set = withoutHeads(set);
   // never a stand-in suit for somebody: without a model of anything they wear there is no picture
@@ -89,77 +90,8 @@ function trimmed(from: HTMLCanvasElement | ImageBitmap, type: string, quality?: 
   return out.toDataURL(type, quality);
 }
 
-/** Somebody whose gear is not known: head and body under the armour as one flat shape with a thin lighter edge, nobody's armour. */
-/** The stand-in worn under everything (`wantedClasses` always asks for it). */
-const UNDERSUIT = 'cds_undersuit_01_02_02';
-const SHAPE = { fill: '#2c2b3a', edge: '#4b4966' };
-
-/** Nobody's gear is known here, so nobody's face either: the shape keeps the body's own plain head, never a real one. */
+/** Nobody's gear is known here, so nobody's face either: the body keeps its own plain head, never a real one. */
 export const withoutHeads = ({ items, bodies }: GearSet): GearSet => ({ items, bodies });
-
-async function drawShape(from: GearSource, body: GearBody): Promise<string | null> {
-  // dropped from the answer, not from what is asked: the app adds the heads to every question by itself
-  const set = withoutHeads(await from.set(wantedClasses([])));
-  // the model of the body is the head; the rest of it is the undersuit's
-  if (!set.bodies[body] || !set.items[UNDERSUIT]) return null;
-  const code = await import('./figure.js');
-  clearTimeout(idle);
-  drawer ??= new code.Figure(document.createElement('canvas'), set, {
-    read: async (name, again) => {
-      const data = await from.file(name, again);
-      if (!data) failed = true;
-      return data;
-    },
-    ratio: 1,
-    live: false,
-  });
-  try {
-    failed = false;
-    drawer.man = set;
-    drawer.injuries([]);
-    const { list, pose } = code.outfit(new Map(), set, () => false);
-    await drawer.show(list, body, pose);
-    const shot = await drawer.picture(SIZE.width, SIZE.height, 1.05, 'image/png');
-    drawer.trim(60);
-    if (failed || !shot) return null;
-    const bitmap = await createImageBitmap(shot);
-    const flat = (colour: string) => {
-      const c = document.createElement('canvas');
-      [c.width, c.height] = [bitmap.width, bitmap.height];
-      const g = c.getContext('2d')!;
-      g.drawImage(bitmap, 0, 0);
-      g.globalCompositeOperation = 'source-in';
-      g.fillStyle = colour;
-      g.fillRect(0, 0, c.width, c.height);
-      return c;
-    };
-    const out = document.createElement('canvas');
-    [out.width, out.height] = [bitmap.width, bitmap.height];
-    const g = out.getContext('2d')!;
-    const edge = flat(SHAPE.edge);
-    for (const [x, y] of [[-2, 0], [2, 0], [0, -2], [0, 2]]) g.drawImage(edge, x, y);
-    g.drawImage(flat(SHAPE.fill), 0, 0);
-    return trimmed(out, 'image/png');
-  } finally {
-    idle = window.setTimeout(() => {
-      drawer?.dispose();
-      drawer = null;
-    }, 5000);
-  }
-}
-
-/** One picture for everybody, in the same queue and cache as the armour. */
-export function shapeOf(from: GearSource, body: GearBody): Promise<string | null> {
-  const key = `shape:${body}`;
-  let still = kept.get(key);
-  if (!still) {
-    still = queue.then(() => drawShape(from, body)).catch((err) => (console.warn('[figure] no grey shape', err), null));
-    queue = still;
-    kept.set(key, still);
-    void still.then((s) => s || kept.delete(key));
-  }
-  return still;
-}
 
 /** A picture as a data address, or null when there is nothing true to show. */
 export function stillOf(gear: unknown, from: GearSource, body: GearBody, real: boolean): Promise<string | null> {

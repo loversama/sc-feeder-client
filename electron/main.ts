@@ -31,6 +31,7 @@ const REQUIRED_APP_FILES = [
   'dist/map-window.html',
   'dist/wiki-window.html',
   'dist/search-drop.html',
+  'dist/local3d-ask.html',
   'dist/overlay.html',
   'dist/party-overlay.html',
   'dist/bodycam-live.html',

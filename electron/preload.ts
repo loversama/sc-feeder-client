@@ -753,6 +753,23 @@ contextBridge.exposeInMainWorld('voidlogMainView', {
 });
 
 // --- Native Telemetry page (main content window + its pop-out). The main process checks the sender. ---
+// 3D from the player's own game files (electron/modules/local3d.ts), for the app's own pages
+contextBridge.exposeInMainWorld('voidlogLocal3d', {
+  state: () => ipcRenderer.invoke('local3d:state'),
+  onState: (cb: (state: unknown) => void) => listen('local3d:changed', cb),
+  ask: () => ipcRenderer.invoke('local3d:ask'),
+  setOn: (on: boolean) => ipcRenderer.invoke('local3d:set-on', on),
+  pause: (paused: boolean) => ipcRenderer.invoke('local3d:pause', paused),
+  retry: () => ipcRenderer.invoke('local3d:retry'),
+  remove: () => ipcRenderer.invoke('local3d:delete'),
+  chooseFolder: () => ipcRenderer.invoke('local3d:choose-folder'),
+  picture: (cls: string) => ipcRenderer.invoke('local3d:picture', cls),
+  /** The question's own page only (electron/modules/local3d-ask.ts). */
+  yes: () => ipcRenderer.invoke('local3d-ask:yes'),
+  close: () => ipcRenderer.send('local3d-ask:close'),
+  link: (which: 'tos' | 'eula') => ipcRenderer.send('local3d-ask:link', which),
+});
+
 contextBridge.exposeInMainWorld('voidlogTelemetry', {
   get: () => ipcRenderer.invoke('telemetry-page:get'),
   kit: () => ipcRenderer.invoke('telemetry-page:kit'),

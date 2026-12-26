@@ -1,0 +1,233 @@
+/**
+ * 3D from the player's own game files, as the app sees it: the yes, on and off, what the views draw from, and what
+ * the button, the question and the settings are told (design: BUILD.md, "one button, one question").
+ *
+ * Everybody starts in 2D and nothing is built, or fetched as a model, before the player's yes. All paths are decided
+ * here; no page hands one in.
+ */
+import { app, ipcMain, webContents, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
+import { existsSync, statfsSync } from 'node:fs';
+import fs from 'node:fs/promises';
+import { freemem } from 'node:os';
+import path from 'node:path';
+import * as logger from './logger';
+import { getCurrentLogPath, getGameRoot, getLocal3dOn, getLocal3dYes, setLocal3dOn, setLocal3dYes } from './config-manager';
+import { diagnoseGame, getGameDetection, onGamePoll, watchGame } from './game-state';
+import { kitStore } from './kit-live';
+import { nameOfItem } from './item-names';
+import { localGearModels, type GearModels } from './gear-models';
+import { builtGearModels, buildWaits, gearBuildOn, type BuiltGearModels, type BuildWait } from './gear-build';
+import { allGear } from './gear-queue';
+import { gearPictures } from './gear-pictures';
+import { gameArchive, helperProgram } from './local3d-paths';
+import { stopLocal3d, whenStopping } from './local3d-stop';
+import { openAsk, registerAskIpc, fromAsk } from './local3d-ask';
+import { isSite, senderIsOwnPage } from './site-guard';
+import { SERVER_API_URL } from './server-config';
+import itemNames from '../../shared/data/item-names.json';
+import { LOCAL3D_OFF, type Local3dState } from '../../shared/local3d';
+
+const MODULE_NAME = 'Local3d';
+/** What the builder leaves in its folder; "Delete" takes these and nothing else. */
+const LEFT_BEHIND = ['models', 'built-from', 'built-from.json', 'deps.json', 'skeleton.json', 'queue.json', 'gear', 'pose', 'tex'];
+/** Changes close together are told as one. */
+const TELL_MS = 250;
+/** The models' size is counted again at most this often. */
+const SIZE_MS = 10_000;
+
+const work = () => (!app.isPackaged && process.env.VOIDLOG_GEAR_WORK) || path.join(app.getPath('userData'), 'gear-local');
+const archive = () => (!app.isPackaged && process.env.VOIDLOG_ARCHIVE) || gameArchive({ root: getGameRoot(), logPath: getCurrentLogPath(), exists: existsSync });
+/** A development run may draw from a folder of built models, or build without a yes. */
+const devFolder = () => (!app.isPackaged ? process.env.VOIDLOG_GEAR_DIR : undefined);
+const forced = () => !!devFolder() || gearBuildOn(app.isPackaged, process.env);
+/** There is no game on a Mac. */
+const offered = () => process.platform !== 'darwin' || forced();
+const isOn = () => forced() || (getLocal3dYes() && getLocal3dOn());
+
+let builder: BuiltGearModels | null = null;
+let folderModels: GearModels | null = null;
+let why: BuildWait | null = null;
+let send: (channel: string, value: unknown) => void = () => {};
+
+/** 2D: no model is asked for, from anywhere. */
+const NONE: GearModels = { set: async () => ({ items: {}, bodies: {} }), file: async () => null, tidy: async () => {} };
+
+function freeDisk(): number {
+  if (!app.isPackaged && process.env.VOIDLOG_GEAR_FREE_DISK) return Number(process.env.VOIDLOG_GEAR_FREE_DISK);
+  try {
+    // the models' folder may not be there yet: the app's data folder is on the same drive
+    const s = statfsSync(existsSync(work()) ? work() : app.getPath('userData'));
+    return s.bavail * s.bsize;
+  } catch {
+    return Infinity;
+  }
+}
+
+async function folderSize(folder: string): Promise<number> {
+  const entries = await fs.readdir(folder, { withFileTypes: true }).catch(() => []);
+  let total = 0;
+  for (const e of entries) {
+    const file = path.join(folder, e.name);
+    total += e.isDirectory() ? await folderSize(file) : ((await fs.stat(file).catch(() => null))?.size ?? 0);
+  }
+  return total;
+}
+let measured = { at: -Infinity, bytes: 0 };
+async function space(): Promise<number> {
+  if (Date.now() - measured.at > SIZE_MS) measured = { at: Date.now(), bytes: await folderSize(work()) };
+  return measured.bytes;
+}
+
+export async function local3dState(): Promise<Local3dState> {
+  if (!offered()) return LOCAL3D_OFF;
+  const at = builder && (await builder.progress().catch(() => null));
+  return {
+    offered: true,
+    yes: getLocal3dYes(),
+    on: isOn(),
+    found: !!devFolder() || !!archive(),
+    why: isOn() ? why : null,
+    progress: at ? { done: at.done, total: at.total } : null,
+    current: at?.current ? nameOfItem(at.current) : '',
+    space: await space(),
+    free: freeDisk(),
+    drive: process.platform === 'win32' ? path.parse(work()).root.slice(0, 2) : '',
+  };
+}
+
+let telling: ReturnType<typeof setTimeout> | undefined;
+function changed(): void {
+  telling ??= setTimeout(() => {
+    telling = undefined;
+    void local3dState().then((s) => {
+      for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed()) wc.send('local3d:changed', s);
+    });
+  }, TELL_MS);
+}
+
+function makeBuilder(): BuiltGearModels {
+  const models = builtGearModels({
+    models: path.join(work(), 'models'),
+    open: async () => {
+      const found = archive();
+      if (!found) throw new Error('the game archive was not found');
+      const { openBuilder } = await import('../../helper/local3d/bake/builder.mjs');
+      return openBuilder(work(), {
+        program: helperProgram({ packaged: app.isPackaged, resources: process.resourcesPath, appPath: app.getAppPath(), env: process.env }),
+        archive: found,
+        workerFile: path.join(app.getAppPath(), 'dist-electron', 'bake-worker.mjs'),
+      });
+    },
+    gameRunning: buildWaits({ verdict: getGameDetection, check: diagnoseGame }),
+    built: (classes) => send('telemetry-page:gear-built', classes),
+    pending: (keys) => send('telemetry-page:gear-pending', keys),
+    waiting: (reason) => {
+      why = reason;
+      send('telemetry-page:gear-waiting', reason);
+    },
+    changed,
+    archive: async () => {
+      const found = archive();
+      const s = found ? await fs.stat(found).catch(() => null) : null;
+      return s && { id: `${s.size}:${Math.round(s.mtimeMs)}`, writtenAt: s.mtimeMs };
+    },
+    // after the yes: every piece of gear, not only what a view shows (VOIDLOG_GEAR_ALL stands in for it in development)
+    everything: getLocal3dYes() || process.env.VOIDLOG_GEAR_ALL === '1'
+      ? {
+          classes: async () => allGear(Object.keys(itemNames)),
+          own: () => Object.values(kitStore.kit.slots).flatMap((item) => (item?.cls ? [item.cls.toLowerCase()] : [])),
+        }
+      : undefined,
+    // to see the waiting state: pretend this much memory is free
+    freeBytes: () => Number(process.env.VOIDLOG_GEAR_FREE_BYTES || freemem()),
+    freeDisk,
+    warn: (m) => logger.warn(MODULE_NAME, m),
+  });
+  models.setOn(isOn());
+  watchGame('gear-build');
+  whenStopping(() => models.dispose());
+  // the game poll starts it, and keeps it waiting while the game runs
+  return models;
+}
+
+/** What the figure and the guns are drawn from. */
+export function local3dGear(): GearModels {
+  const folder = devFolder();
+  if (folder) return (folderModels ??= localGearModels(folder));
+  if (!offered() || !(getLocal3dYes() || forced())) return NONE;
+  return (builder ??= makeBuilder());
+}
+
+/** The yes: kept, 3D on, and building starts at once. */
+async function yes(): Promise<void> {
+  setLocal3dYes(true);
+  setLocal3dOn(true);
+  // one made before the yes (development) knows nothing of the whole list
+  await builder?.dispose();
+  builder = null;
+  local3dGear();
+  changed();
+}
+
+function setOn(on: boolean): void {
+  if (!getLocal3dYes()) return;
+  setLocal3dOn(on);
+  if (on) local3dGear();
+  builder?.setOn(isOn());
+  if (!isOn()) why = null;
+  changed();
+}
+
+/** Everything built goes and 3D is off; the yes stays. */
+async function remove(): Promise<void> {
+  setLocal3dOn(false);
+  await builder?.dispose();
+  builder = null;
+  why = null;
+  for (const name of LEFT_BEHIND) await fs.rm(path.join(work(), name), { recursive: true, force: true }).catch(() => undefined);
+  measured = { at: -Infinity, bytes: 0 };
+  changed();
+}
+
+/** Our own pages, or the website itself at the top of its view. */
+const mayUse = (e: IpcMainEvent | IpcMainInvokeEvent) => senderIsOwnPage(e) || (!!e.senderFrame && e.senderFrame.parent === null && isSite(e.senderFrame.url));
+
+let registered = false;
+/** `tell`: sends to the app's own pages that draw the figure. */
+export function startLocal3d(tell: (channel: string, value: unknown) => void): void {
+  send = tell;
+  if (registered) return;
+  registered = true;
+  const pictures = gearPictures({ base: SERVER_API_URL, dir: path.join(app.getPath('userData'), 'gear-pictures'), warn: (m) => logger.warn(MODULE_NAME, m) });
+  onGamePoll((running) => {
+    builder?.gameChanged(running);
+    // the free space and the folder are not told by anything else
+    if (why) changed();
+  });
+  app.on('before-quit', () => void stopLocal3d());
+
+  ipcMain.handle('local3d:state', (e) => (mayUse(e) || fromAsk(e) ? local3dState() : null));
+  ipcMain.handle('local3d:picture', (e, cls: unknown) => (senderIsOwnPage(e) ? pictures.picture(cls) : null));
+  ipcMain.handle('local3d:ask', (e) => {
+    if (mayUse(e) && offered()) openAsk(e.sender);
+  });
+  ipcMain.handle('local3d:set-on', (e, on: unknown) => {
+    if (mayUse(e)) setOn(on === true);
+  });
+  ipcMain.handle('local3d:pause', (e, paused: unknown) => (mayUse(e) ? builder?.pause(paused === true) : undefined));
+  ipcMain.handle('local3d:retry', (e) => {
+    if (senderIsOwnPage(e)) builder?.retry();
+  });
+  ipcMain.handle('local3d:delete', (e) => (senderIsOwnPage(e) ? remove() : undefined));
+  ipcMain.handle('local3d:choose-folder', async (e) => {
+    if (!senderIsOwnPage(e)) return null;
+    // loaded here: the telemetry module starts this one
+    const chosen = await (await import('./telemetry/telemetry-ipc')).chooseGameRoot();
+    changed();
+    return chosen && { ok: chosen.ok };
+  });
+  registerAskIpc({ yes });
+
+  // after a restart with 3D on, the rest goes on without any page being opened
+  if (isOn() && !devFolder()) local3dGear();
+}

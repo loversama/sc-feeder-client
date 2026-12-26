@@ -1,6 +1,7 @@
 import type { LiveKit } from '../../electron/modules/kit-store';
 import type { LastWorn } from '../../shared/telemetry/page-types';
 import type { GearSet } from '../../shared/telemetry/gear-set';
+import type { Local3dState, Local3dWait } from '../../shared/local3d';
 import type { PersonFrame, TelemetryPageFrame, TelemetryPerson } from '../../shared/telemetry/page-types';
 
 /** `window.voidlogTelemetry` (electron/preload.ts). */
@@ -18,7 +19,7 @@ export interface VoidlogTelemetryApi {
   /** Development only as well: `cls.body` of what has no model yet and is going to get one (and a missing body). */
   onGearPending?(cb: (keys: string[]) => void): () => void;
   /** Why the builder waits, or null. */
-  onGearWaiting?(cb: (why: 'nogame' | 'game' | 'update' | 'memory' | 'disk' | 'helper' | null) => void): () => void;
+  onGearWaiting?(cb: (why: Local3dWait | null) => void): () => void;
   gearFile(name: string, again?: boolean): Promise<Uint8Array | null>;
   figureColours(): Promise<'voidlog' | 'real'>;
   onFigureColours(cb: (colours: 'voidlog' | 'real') => void): () => void;
@@ -62,3 +63,20 @@ export interface VoidlogTelemetryApi {
   setOnTop(on: boolean): Promise<boolean>;
   onPopoutChanged(cb: (open: boolean) => void): () => void;
 }
+
+/** 3D from the player's own game files, for the app's own pages (electron/preload.ts). */
+export type VoidlogLocal3d = {
+  state(): Promise<Local3dState | null>;
+  onState(cb: (state: Local3dState) => void): () => void;
+  /** Opens the one question. */
+  ask(): Promise<void>;
+  setOn(on: boolean): Promise<void>;
+  pause(paused: boolean): Promise<void>;
+  retry(): Promise<void>;
+  remove(): Promise<void>;
+  chooseFolder(): Promise<{ ok: boolean } | null>;
+  picture(cls: string): Promise<Uint8Array | null>;
+  yes(): Promise<void>;
+  close(): void;
+  link(which: 'tos' | 'eula'): void;
+};

@@ -4,10 +4,7 @@
  * only those two, showing our own files, are answered.
  */
 import { app, BrowserWindow, ipcMain, net, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import { existsSync, statfsSync } from 'node:fs';
-import { stat } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
-import { freemem } from 'node:os';
 import path from 'node:path';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
@@ -15,7 +12,7 @@ import { isConnected } from '../server-connection';
 import { getFreshAccessToken, getAuthStatus, getLoggedInUser, getAccountHandle } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
-import { getCurrentLogPath, getGameRoot, getLastLoggedInUser, getLocal3dYes, getProfileCache, getTelemetrySettings } from '../config-manager';
+import { getLastLoggedInUser, getProfileCache, getTelemetrySettings } from '../config-manager';
 import { openFromTelemetry, openMainView, openOwnPlace } from '../main-view';
 import { isEventPage, isWikiPage, isPeoplePage } from '../../../shared/main-view';
 import { siteUrl } from '../site-guard';
@@ -36,12 +33,7 @@ import { createPageApi } from './page-api';
 import { LastWornStore } from '../last-worn';
 import { ONLY_PLAYER, wornFromBackups } from '../worn-backups';
 import { nameOfItem } from '../item-names';
-import { createGearModels, localGearModels, type GearModels } from '../gear-models';
-import { builtGearModels, buildWaits, gearBuildOn, type Builder } from '../gear-build';
-import { allGear } from '../gear-queue';
-import { gameArchive, helperProgram } from '../local3d-paths';
-import { stopLocal3d, whenStopping } from '../local3d-stop';
-import itemNames from '../../../shared/data/item-names.json';
+import { local3dGear, startLocal3d } from '../local3d';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { PageCrew } from './page-crew';
@@ -69,7 +61,6 @@ let roster: TelemetryRoster | null = null;
 let cams: BodycamWall | null = null;
 /** The ship you left, live while a friend is in it (only while a page shows the ship). */
 let lastShipLive: LastShipLive | null = null;
-let gear: GearModels | null = null;
 let accountChanged = () => {};
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
@@ -170,75 +161,6 @@ export const searchWith = (): string => getWiki().searchWith();
 export function tellFigureColours(): void {
   const colours = getTelemetrySettings().figureColours;
   for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:figure-colours-changed', colours);
-}
-
-/** Models built here from the player's own game files (gear-build.ts). `yes`: the player asked for it. */
-function builtGear(yes: boolean): GearModels {
-  const work = process.env.VOIDLOG_GEAR_WORK || path.join(app.getPath('userData'), 'gear-local');
-  const archive = () => (!app.isPackaged && process.env.VOIDLOG_ARCHIVE) || gameArchive({ root: getGameRoot(), logPath: getCurrentLogPath(), exists: existsSync });
-  const models = builtGearModels({
-    models: path.join(work, 'models'),
-    open: async () => {
-      const found = archive();
-      if (!found) throw new Error('the game archive was not found');
-      const { openBuilder } = await import('../../../helper/local3d/bake/builder.mjs');
-      return openBuilder(work, {
-        program: helperProgram({ packaged: app.isPackaged, resources: process.resourcesPath, appPath: app.getAppPath(), env: process.env }),
-        archive: found,
-        workerFile: path.join(app.getAppPath(), 'dist-electron', 'bake-worker.mjs'),
-      });
-    },
-    gameRunning: buildWaits({ verdict: getGameDetection, check: diagnoseGame }),
-    built: (classes) => {
-      for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-built', classes);
-    },
-    pending: (keys) => {
-      for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-pending', keys);
-    },
-    // only the state for now: the popup and the settings will show it
-    waiting: (why) => {
-      for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-waiting', why);
-    },
-    archive: async () => {
-      const found = archive();
-      const s = found ? await stat(found).catch(() => null) : null;
-      return s && { id: `${s.size}:${Math.round(s.mtimeMs)}`, writtenAt: s.mtimeMs };
-    },
-    // after the yes: every piece of gear, not only what a view shows (VOIDLOG_GEAR_ALL stands in for it in development)
-    everything: yes || process.env.VOIDLOG_GEAR_ALL === '1'
-      ? {
-          classes: async () => allGear(Object.keys(itemNames)),
-          own: () => Object.values(kitStore.kit.slots).flatMap((item) => (item?.cls ? [item.cls.toLowerCase()] : [])),
-        }
-      : undefined,
-    // to see the waiting state: pretend this much memory is free
-    freeBytes: () => Number(process.env.VOIDLOG_GEAR_FREE_BYTES || freemem()),
-    // the models' folder may not be there yet: the app's data folder is on the same drive unless VOIDLOG_GEAR_WORK is set
-    freeDisk: () => {
-      if (process.env.VOIDLOG_GEAR_FREE_DISK) return Number(process.env.VOIDLOG_GEAR_FREE_DISK);
-      try {
-        const s = statfsSync(existsSync(work) ? work : path.dirname(work));
-        return s.bavail * s.bsize;
-      } catch {
-        return Infinity;
-      }
-    },
-    warn: (m) => logger.warn(MODULE_NAME, m),
-  });
-  watchGame('gear-build');
-  onGamePoll((running) => models.gameChanged(running));
-  whenStopping(() => models.dispose());
-  app.on('before-quit', () => void stopLocal3d());
-  return models;
-}
-
-/** A development build can draw from a folder of extracted models instead (VOIDLOG_GEAR_DIR). */
-function getGear(): GearModels {
-  if (!gear && gearBuildOn(app.isPackaged, process.env, getLocal3dYes())) gear = builtGear(getLocal3dYes());
-  const local = !app.isPackaged && process.env.VOIDLOG_GEAR_DIR;
-  return (gear ??= local
-    ? localGearModels(local)
-    : createGearModels({ base: SERVER_API_URL, dir: path.join(app.getPath('userData'), 'gear-models'), warn: (m) => logger.warn(MODULE_NAME, m) }));
 }
 
 let boards: ReturnType<typeof shareParty> | null = null;
@@ -364,6 +286,9 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
 }
 
 export function registerTelemetryPageIpc(): void {
+  startLocal3d((channel, value) => {
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send(channel, value);
+  });
   handle('telemetry-page:get', async () => {
     await refreshCfg();
     return getFeed()?.snapshot() ?? null;
@@ -464,8 +389,8 @@ export function registerTelemetryPageIpc(): void {
 
   /** Models of the gear worn, for the figure: fetched by class, kept on this PC (gear-models.ts). */
   handle('telemetry-page:figure-colours', () => getTelemetrySettings().figureColours);
-  handle('telemetry-page:gear', (_e, classes: unknown, body: unknown) => getGear().set(Array.isArray(classes) ? classes.slice(0, 64) : [], body));
-  handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => getGear().file(name, again));
+  handle('telemetry-page:gear', (_e, classes: unknown, body: unknown) => local3dGear().set(Array.isArray(classes) ? classes.slice(0, 64) : [], body));
+  handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => local3dGear().file(name, again));
   handle('telemetry-page:wiki-paths', (_e, classes: unknown) => getWiki().paths(Array.isArray(classes) ? classes : []));
   handle('telemetry-page:wiki-open', (_e, page: unknown) => isGearPage(page) && openFromTelemetry(page));
   // The feed, the timeline and the event details: which names have a page, and opening one in the wiki window.
