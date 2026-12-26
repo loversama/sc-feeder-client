@@ -4,9 +4,11 @@ import { ref } from 'vue';
 import FigureStill from '../figure/FigureStill.vue';
 import CamsShape from './CamsShape.vue';
 import { local3d } from '../figure/built';
+import { useBodyOf } from './self-body';
 import type { Person } from './rules/room';
 
-defineProps<{ person: Person; gear?: unknown }>();
+const props = defineProps<{ person: Person; gear?: unknown }>();
+const body = useBodyOf(() => ({ id: props.person.id, gear: props.gear }));
 /** null = still being drawn: the place stays empty, so that no shape jumps to armour a moment later. */
 const drawn = ref<boolean | null>(null);
 </script>
@@ -14,7 +16,7 @@ const drawn = ref<boolean | null>(null);
 <template>
   <span class="fig" :class="person.state">
     <FigureStill v-if="gear && local3d.on" :gear="gear" @drawn="drawn = $event" />
-    <CamsShape v-if="!gear || !local3d.on || drawn === false" :known="!!gear" />
+    <CamsShape v-if="!gear || !local3d.on || drawn === false" :body="body" :known="!!gear" />
   </span>
 </template>
 

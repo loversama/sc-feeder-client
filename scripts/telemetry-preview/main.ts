@@ -6,6 +6,7 @@
  *   &orgs=1..3 &n=1..20 people &org=WINGS one org picked &nokey=1 the server does not say who shares a ship
  *   The real TelemetryRoster runs here against made-up answers.
  *   &tap=<css selector[|selector...]> clicks after the start, one after the other, e.g. to open a party member; &gone: they stop sharing a second later
+ *   &bodies=fm a party of you and one other: your figure's body, then theirs (their app sends it). `&bodies=f-`: theirs sends none
  *   &vit=hr:110,o2:12,water:8,food:30,hp:20,temp:41  &vit=dead  &vit=hr:0 (no reading); window.__vitals changes them live
  * (made-up players; the pictures are drawn here, never real ones)
  */
@@ -131,7 +132,16 @@ if (q.get('scroll')) for (const k of ['org', 'party']) sessionStorage.setItem(`t
 const ORGS = [{ tag: 'TESTORG', name: 'Test Organization' }, { tag: 'WINGS', name: 'Made-up Wings' }, { tag: 'HAULERS', name: 'Invented Haulers' }].slice(0, Number(q.get('orgs')) || 2);
 type Who = Member;
 // &set=p5: a named party or org of ./people.ts, on the Org and Party tabs
-const made = SETS[q.get('set') ?? ''];
+// &bodies=fm: you (first letter) and one other (second letter, '-': their app says none)
+const bodies = q.get('bodies');
+if (bodies) localStorage.setItem('telemetry.body', bodies[0]);
+const PAIR: Who[] | undefined = bodies
+  ? [
+      { name: 'Me_Test', hp: 100, o2: 100, orgs: [0], gear: { ...PREVIEW_GEAR, body: bodies[0] as 'm' | 'f' } },
+      { name: 'Test_Bo', hp: 92, o2: 98, orgs: [0], gear: { ...PREVIEW_GEAR, ...(bodies[1] === '-' ? {} : { body: bodies[1] as 'm' | 'f' }) } },
+    ]
+  : undefined;
+const made = PAIR ?? SETS[q.get('set') ?? ''];
 const CREW: Who[] = [
   { name: 'Test_Ava', seat: 'RSI_Constellation_GS_Pilot_SCItem_SeatDashboard', ship: 'RSI_Constellation_Andromeda', key: 'a', role: 'PILOT', hp: 100, o2: 98, hull: 0.82, faces: [1, 0.7, 0.15, 0.55], orgs: [0, 1] },
   { name: 'Test_Bo', hp: null, o2: 61, state: 'downed', orgs: [0] },
@@ -185,8 +195,8 @@ const board = (i: number) => {
   return {
     players: here.map((w) => ({
       userId: w.name, username: w.name, clientId: '', // three guns, the pistol drawn; one gun without a model; armour only
-      ...(w.name === 'Me_Test' ? { gear: { ...PREVIEW_GEAR, hand: 'sidearm', slots: { ...PREVIEW_GEAR.slots, primary2: 'behr_rifle_ballistic_01' } } } : {}),
-      ...(w.name === 'Test_Bo' ? { gear: { ...PREVIEW_GEAR, injuries: { armL: 2, legR: 1 }, slots: { ...PREVIEW_GEAR.slots, primary1: 'made_up_rifle_01', sidearm: undefined } } } : {}),
+      ...(w.name === 'Me_Test' && !bodies ? { gear: { ...PREVIEW_GEAR, hand: 'sidearm', slots: { ...PREVIEW_GEAR.slots, primary2: 'behr_rifle_ballistic_01' } } } : {}),
+      ...(w.name === 'Test_Bo' && !bodies ? { gear: { ...PREVIEW_GEAR, injuries: { armL: 2, legR: 1 }, slots: { ...PREVIEW_GEAR.slots, primary1: 'made_up_rifle_01', sidearm: undefined } } } : {}),
       ...(w.name === 'Test_Fen' && !q.get('sheet') ? { gear: { slots: { ...PREVIEW_GEAR.slots, primary1: undefined, sidearm: undefined } } } : {}), ...(w.name === 'Test_Dee' || w.name === 'Me_Test' ? { lastShip: { shipKey: w.name === 'Test_Dee' ? 'a' : 'gone', name: 'Cutlass Black', className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), capturedAt: ago(w.late ?? 0), receivedAt: ago(w.late ?? 0), ...(w.gear ? { gear: w.gear } : {}), ...(w.job ? { contract: { name: w.job, objective: 'Made-up objective' } } : {}), ...(w.left ? { lastShip: { shipKey: 'gone', name: w.left, className: 'DRAK_Cutlass_Black', hull: 64, shields: 48, faces: [0.5, 0.5, 0.4, 0.5], leftAt: ago(240_000) } } : {}), ...(w.key && !q.get('nokey') ? { shipKey: w.key } : {}),
       // ?little=1: one shares only the camera, and one ship has no shields
       snapshot: w.silent || (q.get('little') && w.name === 'Test_Ivy') ? {} : {

@@ -26,7 +26,7 @@ import type { GearBody, GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure, Injuries, Zone } from './figure.js';
 import { gearBuilt, waits } from './built';
 
-const props = defineProps<{ kit: KitView; body: GearBody; injuries?: Injuries; real?: boolean; tight?: boolean }>();
+const props = defineProps<{ kit: KitView; body: GearBody; injuries?: Injuries; real?: boolean; tight?: boolean; /** Your own figure: built ahead of others'. */ mine?: boolean }>();
 const emit = defineEmits<{
   /** false: there are no models to draw from. */
   (e: 'available', yes: boolean): void;
@@ -62,7 +62,7 @@ async function dress(): Promise<void> {
   const run = ++latest;
   const classes = Object.values(props.kit.slots).flatMap((item) => (item?.cls ? [item.cls] : []));
   try {
-    let set: GearSet = await api().gear(classes, props.body);
+    let set: GearSet = await api().gear(classes, props.body, !!props.mine);
     // a helmet that is worn but not built yet: the plain head, so that nobody reads it as "no helmet"
     const helmet = props.kit.slots.helmet;
     if (helmet && !helmet.lost && waits(helmet.cls, props.body) && !['hand', 'belt'].includes(props.kit.helmetAt ?? '')) set = { items: set.items, bodies: set.bodies };

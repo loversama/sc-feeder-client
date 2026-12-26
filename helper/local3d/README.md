@@ -121,7 +121,7 @@ never builds, never says yes and never names a path; the app answers its own top
 | `ask()` | opens the app's one question over the page. The answer arrives through `onState`; "Not now" changes nothing |
 | `setOn(on)` | the one on/off of the whole app; ignored before the yes |
 | `pause(paused)` | stops or goes on with all building |
-| `gear(classes, body)` | what is built of up to 64 item classes for `'m'` or `'f'`: `{ items, bodies, heads }`, the shape of `GET /api/gear-models`. A piece that is missing is being built (or can't be) and comes by `onBuilt`. Asking moves it to the front. Empty while 3D is off |
+| `gear(classes, body)` | what is built of up to 64 item classes for `'m'` or `'f'`: `{ items, bodies, heads }` as in `GearSet` (`shared/telemetry/gear-set.ts`), **not** the server's `GET /api/gear-models` shape: `items[class] = { slot, paint, files: { m \| f \| s: { file } } }`, `bodies` and `heads` are `{ m \| f: { file } }`; `file` names go to `file(name)`. A piece that is missing is being built (or can't be) and comes by `onBuilt`. Asking moves it to the front. Empty while 3D is off |
 | `file(name)` | the bytes of one file named in that answer, or null |
 | `onBuilt(cb)` | `cb(classes)`: ask `gear` again for these |
 | `station(id)` | `{ id, state }`; `state` is `'unavailable'` until the app has the station builder, later also `'waiting'`, `'building'` (with `done`, `total`) and `'ready'`; files through `file(name)` |
