@@ -1,5 +1,6 @@
 //! voidlog-local3d: opens the game archive once, read only, and builds what a job list asks for. See README.md.
 
+mod bake;
 mod guard;
 mod jobs;
 mod sys;
@@ -70,8 +71,27 @@ fn lines(list: &str) -> impl Iterator<Item = &str> {
     list.lines().filter(|l| !l.trim().is_empty())
 }
 
+/// `light <in> <out> [threads]`: the light of a station from a file of triangles; the game archive isn't touched.
+fn light(rest: &[String]) -> R<usize> {
+    let start = Instant::now();
+    let [input, output, more @ ..] = rest else { return Err("light <in> <out> [threads]".into()) };
+    let threads = more.first().map_or(Ok(4), |t| t.parse::<usize>())?.clamp(1, 32);
+    sys::be_modest(2500 << 20);
+    rayon::ThreadPoolBuilder::new().num_threads(threads).build_global()?;
+    let mut times = Vec::new();
+    let out = bake::light::run(&std::fs::read(input)?, &mut times)?;
+    std::fs::write(output, out)?;
+    let times: serde_json::Map<_, _> = times.into_iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+    say(json!({ "event": "done", "total_ms": start.elapsed().as_millis() as u64, "times_ms": times, "cpu_s": bake::cpu_seconds(), "peak_working_set_mb": sys::peak_memory().0 >> 20 }));
+    Ok(0)
+}
+
 fn run() -> R<usize> {
     let start = Instant::now();
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().is_some_and(|a| a == "light") {
+        return light(&argv[1..]);
+    }
     let a = args()?;
     let limited = sys::be_modest(a.max_memory_mb * 1024 * 1024);
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
