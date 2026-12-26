@@ -17,17 +17,20 @@ export const EXPECTED = ['parts', 'near', 'mid', 'far', 'covered', 'radius'] as 
 export type Expected = Partial<Record<(typeof EXPECTED)[number], number>>;
 
 export type PaintSource = { container: string; outside?: string; hull?: string; reach?: number };
+/** A planet whose far view is built: where its maps are and what colours it. */
+export type Planet = { system: string; body: string; recipe: Record<string, unknown>; expect?: { land?: number; cloud?: number } };
 export type Paint = {
   /** What VOIDLOG_PAINT names for the painter. */
   dir: string;
   /** By station id: what to read from the game, and the sum of the paint it is painted with. */
-  stations: Map<string, { source: PaintSource; sum: string; nearMin?: number; expect?: Expected }>;
+  stations: Map<string, { source?: PaintSource; planet?: Planet; sum: string; nearMin?: number; expect?: Expected }>;
   /** Stations the site has switched off: nothing is built for them. */
   off: (id: string) => boolean;
 };
 
 /** `off`: the site's switch against building, for everything or for stations by id. */
-type Bundle = { v: 1; off?: boolean | string[]; files: Record<string, Record<string, unknown>> };
+/** `planets`: by id; app versions that don't know it leave it alone. */
+type Bundle = { v: 1; off?: boolean | string[]; files: Record<string, Record<string, unknown>>; planets?: Record<string, unknown> };
 
 const sum = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex').slice(0, 16);
 
@@ -55,6 +58,17 @@ export function sourceOf(paint: Record<string, unknown>): PaintSource | null {
     out.outside = outside;
   }
   return out;
+}
+
+const ID = /^[a-z0-9-]{1,60}$/;
+const FOLDER = /^[a-z0-9_]{1,40}$/;
+
+/** A planet this app can build, or null: the two names become part of a path in the game archive. */
+export function planetOf(value: unknown): Planet | null {
+  const p = value as Partial<Planet> | null;
+  if (!p || typeof p.system !== 'string' || typeof p.body !== 'string' || !FOLDER.test(p.system) || !FOLDER.test(p.body)) return null;
+  if (!p.recipe || typeof p.recipe !== 'object') return null;
+  return { system: p.system, body: p.body, recipe: p.recipe, expect: p.expect };
 }
 
 /** Only the numbers it knows, and only real ones. */
@@ -90,6 +104,10 @@ async function layOut(bundle: Bundle, folder: string): Promise<Paint> {
     const source = sourceOf(file);
     const family = bundle.files[`family-${String(file.family)}.json`];
     if (source && family) stations.set(name.slice(0, -5), { source, nearMin: typeof file.nearMin === 'number' ? file.nearMin : undefined, sum: sum([file, family]), expect: expectedOf(file.expect) });
+  }
+  for (const [id, value] of Object.entries(bundle.planets ?? {})) {
+    const planet = planetOf(value);
+    if (planet && ID.test(id) && !stations.has(id)) stations.set(id, { planet, sum: sum(value) });
   }
   const { off } = bundle;
   return { dir, stations, off: (id) => (Array.isArray(off) ? off.includes(id) : off === true) };
