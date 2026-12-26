@@ -117,7 +117,14 @@ impl<'a> Ctx<'a> {
         if !undersuit {
             worn.insert(0, BASE.into());
         }
-        let dressed = dress_entries(db, wearer.chf(), &[], &worn)?;
+        let mut dressed = dress_entries(db, wearer.chf(), &[], &worn)?;
+        // another undersuit finds no free port on the base one: it is worn in its place
+        if !dressed.unplaced.is_empty() && !undersuit {
+            let alone = dress_entries(db, wearer.chf(), &[], &[class.to_string()])?;
+            if alone.unplaced.is_empty() {
+                dressed = alone;
+            }
+        }
         if !dressed.unplaced.is_empty() {
             return Err(format!("not worn: {:?}", dressed.unplaced.iter().map(|x| x.to_string()).collect::<Vec<_>>()).into());
         }
