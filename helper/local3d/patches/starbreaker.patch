@@ -1,3 +1,15 @@
+diff --git a/crates/starbreaker-3d/src/character/blendshapes.rs b/crates/starbreaker-3d/src/character/blendshapes.rs
+index a999af5..c58bb15 100644
+--- a/crates/starbreaker-3d/src/character/blendshapes.rs
++++ b/crates/starbreaker-3d/src/character/blendshapes.rs
+@@ -77,6 +77,7 @@ pub struct MorphTarget {
+ 
+ /// Decoded set of all blendshapes for a head mesh.
+ #[derive(Debug)]
++#[derive(Clone)]
+ pub struct BlendShapes {
+     pub num_blendshapes: u32,
+     pub num_vertices: u32,
 diff --git a/crates/starbreaker-3d/src/character/carry.rs b/crates/starbreaker-3d/src/character/carry.rs
 index a6c2f47..f5352f9 100644
 --- a/crates/starbreaker-3d/src/character/carry.rs
@@ -11,6 +23,75 @@ index a6c2f47..f5352f9 100644
      Ok(values
          .iter()
          .flat_map(|ports| match ports {
+diff --git a/crates/starbreaker-3d/src/character/mod.rs b/crates/starbreaker-3d/src/character/mod.rs
+index e90e17b..a67b9b7 100644
+--- a/crates/starbreaker-3d/src/character/mod.rs
++++ b/crates/starbreaker-3d/src/character/mod.rs
+@@ -169,6 +169,64 @@ pub fn chf_to_character_glb(
+     assets.character_rig(&chf.dna, &items, &outfit, animation, shared::Covered::Removed)?.to_glb()
+ }
+ 
++/// The default character of one body, read once, to dress again and again.
++/// [`chf_to_character_glb`] reads the head, its items and its hundreds of
++/// blendshapes anew for every piece of armour; an exported piece needs none of
++/// that twice, and no blendshapes at all. The character is shaped once and
++/// copied; only what the piece covers differs.
++pub struct Wearer {
++    chf: starbreaker_chf::ChfData,
++    items: Vec<items::HeadItemMesh>,
++    assets: identity_context::HeadAssets,
++    /// At rest with every item: the head's own parts, then `items`.
++    rig: shared::CharacterRig,
++}
++
++impl Wearer {
++    pub fn load(chf_bytes: &[u8], p4k: &MappedP4k, db: &starbreaker_datacore::Database) -> Result<Wearer, CharacterError> {
++        let chf_file = starbreaker_chf::ChfFile::from_chf(chf_bytes)?;
++        let chf = chf_file.parse().map_err(|e| CharacterError::Chf(e.into()))?;
++        let mut defs = items::resolve_head_items(db, &chf.itemport, gender_tag(chf.dna.gender_hash));
++        defs.extend(items::head_item_variants(&defs));
++        let items = items::load_head_items(p4k, &defs);
++        let mut assets = identity_context::HeadAssets::load(p4k, chf.dna.gender_hash, chf.dna.variant_hash)?;
++        assets.bind_part_materials(p4k, &items::default_loadout_parts(p4k, db, &chf.itemport, gender_tag(chf.dna.gender_hash)))?;
++        let rig = assets.rig_state(&chf.dna, true, false, &items)?;
++        Ok(Wearer { chf, items, assets, rig })
++    }
++
++    pub fn chf(&self) -> &starbreaker_chf::ChfData {
++        &self.chf
++    }
++
++    /// The character at rest wearing `loadout`, as a GLB without blendshapes.
++    pub fn glb(
++        &self,
++        p4k: &MappedP4k,
++        db: &starbreaker_datacore::Database,
++        animation: &clips::CharacterAnimation<'_>,
++        loadout: &[loadout::LoadoutEntry],
++    ) -> Result<Vec<u8>, CharacterError> {
++        let outfit = outfit::Outfit::load(p4k, db, &self.chf, loadout);
++        let mut rig = self.rig.clone();
++        let own = rig.parts.len() - self.items.len();
++        let mut i = 0;
++        rig.parts.retain(|_| {
++            let keep = i < own || outfit.wears(&self.items[i - own]);
++            i += 1;
++            keep
++        });
++        if outfit.hides_geometry(self.assets.head_skin_path()) {
++            rig.hide_head(|part| self.assets.is_head_submesh(part));
++        }
++        rig.dress(&outfit);
++        if let Some(clip) = animation.body {
++            rig.add_body_clip(clip);
++        }
++        rig.to_glb()
++    }
++}
++
+ /// A character's gender: picks gendered meshes (DataCore sub-geometry tags
+ /// `Male` / `Female`) and the actor skeleton.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 diff --git a/crates/starbreaker-3d/src/character/rigid.rs b/crates/starbreaker-3d/src/character/rigid.rs
 index 69f69e7..98c37a5 100644
 --- a/crates/starbreaker-3d/src/character/rigid.rs
@@ -24,6 +105,26 @@ index 69f69e7..98c37a5 100644
      Ok(values
          .iter()
          .flat_map(|ports| match ports {
+diff --git a/crates/starbreaker-3d/src/character/shared.rs b/crates/starbreaker-3d/src/character/shared.rs
+index ee77c35..19f224d 100644
+--- a/crates/starbreaker-3d/src/character/shared.rs
++++ b/crates/starbreaker-3d/src/character/shared.rs
+@@ -57,6 +57,7 @@ pub(crate) enum Covered {
+ /// A character part (CDF sub-mesh or CHF item) at the character's rest pose,
+ /// skinned to the joints of its own `skeleton` (bound by name). Bones the
+ /// character skeleton lacks (an item's hair braids) join it ([`CharacterRig::bones`]).
++#[derive(Clone)]
+ pub(crate) struct CharacterPart {
+     pub name: String,
+     /// The part's shape for this character (positions, normals, skin).
+@@ -81,6 +82,7 @@ impl CharacterPart {
+ }
+ 
+ /// One character at one pose (see the module docs).
++#[derive(Clone)]
+ pub(crate) struct CharacterRig {
+     /// Root node / entity name.
+     pub name: String,
 diff --git a/crates/starbreaker-3d/src/character/wear.rs b/crates/starbreaker-3d/src/character/wear.rs
 index c7e4c92..67a7be6 100644
 --- a/crates/starbreaker-3d/src/character/wear.rs

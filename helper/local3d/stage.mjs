@@ -39,5 +39,7 @@ fs.mkdirSync(dist, { recursive: true });
 fs.copyFileSync(built, path.join(dist, program));
 fs.chmodSync(path.join(dist, program), 0o755);
 fs.copyFileSync(path.join(here, 'LICENSE-StarBreaker'), path.join(dist, 'LICENSE-StarBreaker'));
-fs.writeFileSync(path.join(dist, 'THIRD-PARTY-NOTICES.txt'), `Software built into ${program}\n\n${texts.join('\n\n')}\n`);
+// the C++ library inside the meshopt package carries its own notice, which the package leaves out
+const meshoptimizer = fs.readFileSync(path.join(here, 'LICENSE-meshoptimizer'), 'utf8').trim();
+fs.writeFileSync(path.join(dist, 'THIRD-PARTY-NOTICES.txt'), `Software built into ${program}\n\n${[...texts, `## ${meshoptimizer}`].join('\n\n')}\n`);
 console.log(`staged ${program} (${(fs.statSync(built).size / 1e6).toFixed(1)} MB) and notices for ${texts.length} packages in ${dist}`);

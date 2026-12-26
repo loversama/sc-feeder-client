@@ -1,10 +1,10 @@
 //! The job kinds. Archive paths and class names in a job list are not trusted: output names are checked.
 
-use starbreaker_3d::character::{Gender, chf_to_character_glb, clips::CharacterAnimation, default_wearer_chf, wear::dress_entries};
+use starbreaker_3d::character::{Gender, Wearer, clips::CharacterAnimation, default_wearer_chf, wear::dress_entries};
 use starbreaker_datacore::{Database, loadout::{EntityIndex, resolve_loadout_indexed}};
 use starbreaker_p4k::{MappedP4k, P4kEntry};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use serde_json::json;
 use std::time::Instant;
@@ -24,6 +24,15 @@ pub struct Ctx<'a> {
     one_by_one: bool,
     textures: Mutex<Textures>,
     next_texture: AtomicUsize,
+    /// The default character of each body, read once.
+    wearers: Mutex<Wearers>,
+}
+
+#[derive(Default)]
+struct Wearers {
+    made: Vec<(Gender, Arc<Wearer>, BTreeSet<String>)>,
+    /// Read for a piece but no longer in the archive's own list, for the next "reads".
+    reads: BTreeSet<String>,
 }
 
 /// The textures asked for and made, by one job or by the whole list.
@@ -58,7 +67,7 @@ fn sum(e: &P4kEntry) -> String {
 
 impl<'a> Ctx<'a> {
     pub fn new(archive: &'a MappedP4k, db: Option<&'a Database<'a>>, out: &'a Out, one_by_one: bool) -> Self {
-        Ctx { archive, db, out, one_by_one, textures: Mutex::new(Textures::default()), next_texture: AtomicUsize::new(0) }
+        Ctx { archive, db, out, one_by_one, textures: Mutex::new(Textures::default()), next_texture: AtomicUsize::new(0), wearers: Mutex::new(Wearers::default()) }
     }
 
     pub fn worker<'c>(&'c self) -> Worker<'a, 'c> {
@@ -72,6 +81,33 @@ impl<'a> Ctx<'a> {
             self.out.write(&["tex", "index.json"], &serde_json::to_vec(&textures.made)?)?;
         }
         Ok(())
+    }
+
+    /// The default character of `body`. What it was read from counts for every piece worn on it.
+    fn wearer(&self, body: Gender, db: &Database) -> R<Arc<Wearer>> {
+        let mut all = self.wearers.lock().unwrap();
+        if let Some(i) = all.made.iter().position(|(g, ..)| *g == body) {
+            let (_, wearer, reads) = &all.made[i];
+            let (wearer, reads) = (wearer.clone(), reads.clone());
+            all.reads.extend(reads);
+            return Ok(wearer);
+        }
+        let before = self.archive.take_reads();
+        all.reads.extend(before);
+        let chf = default_wearer_chf(self.archive, body)?;
+        let wearer = Arc::new(Wearer::load(&chf, self.archive, db)?);
+        let reads = self.archive.take_reads();
+        all.reads.extend(reads.iter().cloned());
+        // (textures are no part of the character; any read meanwhile were other jobs')
+        all.made.push((body, wearer.clone(), reads.into_iter().filter(|n| !n.to_ascii_lowercase().contains(".dds")).collect()));
+        Ok(wearer)
+    }
+
+    /// What was read from the archive since this was last asked.
+    fn take_reads(&self) -> BTreeSet<String> {
+        let mut reads = std::mem::take(&mut self.wearers.lock().unwrap().reads);
+        reads.extend(self.archive.take_reads());
+        reads
     }
 
     fn entry(&self, path: &str) -> R<&'a P4kEntry> {
@@ -195,17 +231,16 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
             "worn" => {
                 let (class, body) = (plain(field(1)?)?, field(2)?);
                 let db = ctx.db.ok_or("no database")?;
-                let chf = default_wearer_chf(ctx.archive, gender(body)?)?;
-                let parsed = starbreaker_chf::ChfFile::from_chf(&chf)?.parse()?;
+                let wearer = ctx.wearer(gender(body)?, db)?;
                 let mut worn = vec![class.to_string()];
                 if job.get(3) != Some(&"undersuit") {
                     worn.insert(0, BASE.into());
                 }
-                let dressed = dress_entries(db, &parsed, &[], &worn)?;
+                let dressed = dress_entries(db, wearer.chf(), &[], &worn)?;
                 if !dressed.unplaced.is_empty() {
                     return Err(format!("not worn: {:?}", dressed.unplaced.iter().map(|x| x.to_string()).collect::<Vec<_>>()).into());
                 }
-                let glb = chf_to_character_glb(&chf, ctx.archive, db, &CharacterAnimation::default(), &dressed.entries)?;
+                let glb = wearer.glb(ctx.archive, db, &CharacterAnimation::default(), &dressed.entries)?;
                 self.textures_of(&glb, &mut done)?;
                 ctx.out.write(&["gear", &format!("{class}.{body}.glb")], &glb)?;
                 done.written += glb.len() as u64;
@@ -235,16 +270,15 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 let e = ctx.entry(source)?;
                 let data = ctx.read(e, &mut done)?;
                 let clip = starbreaker_3d::character::clips::load_body_clip(&data, &e.name, (!clip.is_empty()).then_some(clip))?;
-                let chf = default_wearer_chf(ctx.archive, gender(body)?)?;
-                let parsed = starbreaker_chf::ChfFile::from_chf(&chf)?.parse()?;
-                let dressed = dress_entries(db, &parsed, &[], &[BASE.to_string()])?;
-                let glb = chf_to_character_glb(&chf, ctx.archive, db, &CharacterAnimation { face: None, body: Some(&clip) }, &dressed.entries)?;
+                let wearer = ctx.wearer(gender(body)?, db)?;
+                let dressed = dress_entries(db, wearer.chf(), &[], &[BASE.to_string()])?;
+                let glb = wearer.glb(ctx.archive, db, &CharacterAnimation { face: None, body: Some(&clip) }, &dressed.entries)?;
                 ctx.out.write(&["pose", &format!("{name}.{body}.glb")], &glb)?;
                 done.written = glb.len() as u64;
             }
             // what was read from the archive since the last time, with each entry's sum
             "reads" => {
-                let read: Vec<_> = ctx.archive.take_reads().into_iter()
+                let read: Vec<_> = ctx.take_reads().into_iter()
                     .filter_map(|name| ctx.archive.entry(&name).map(|e| json!([name, sum(e)])))
                     .collect();
                 done.data = Some(read.into());
