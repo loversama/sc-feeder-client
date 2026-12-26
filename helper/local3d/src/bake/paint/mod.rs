@@ -47,6 +47,14 @@ struct Group {
     seen: HashMap<[u64; 12], usize>,
 }
 
+/// How many times `lap` is called in a whole painting.
+const STEPS: usize = 8;
+
+/// One line for the app's progress bar. Written by hand: the app looks for "event" at the start of the line.
+fn step_line(done: usize) -> String {
+    format!("{{\"event\":\"step\",\"done\":{},\"total\":{STEPS}}}", done.min(STEPS))
+}
+
 struct Times {
     at: std::time::Instant,
     all: serde_json::Map<String, Value>,
@@ -56,6 +64,7 @@ impl Times {
     fn lap(&mut self, name: &str) {
         self.all.insert(name.to_string(), json!(self.at.elapsed().as_millis() as f64 / 1000.0));
         self.at = std::time::Instant::now();
+        println!("{}", step_line(self.all.len()));
     }
 }
 
@@ -508,7 +517,12 @@ pub fn run(a: &Args) -> R<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::far_middle;
+    use super::{STEPS, far_middle, step_line};
+
+    #[test]
+    fn a_step_line_starts_the_way_the_app_reads_it() {
+        assert_eq!(step_line(2), format!("{{\"event\":\"step\",\"done\":2,\"total\":{STEPS}}}"));
+    }
 
     fn at(x: f64) -> [[f64; 4]; 3] {
         [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]
