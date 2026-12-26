@@ -1,0 +1,88 @@
+diff --git a/crates/starbreaker-3d/src/character/carry.rs b/crates/starbreaker-3d/src/character/carry.rs
+index a6c2f47..f5352f9 100644
+--- a/crates/starbreaker-3d/src/character/carry.rs
++++ b/crates/starbreaker-3d/src/character/carry.rs
+@@ -216,7 +216,7 @@ pub fn port_infos(db: &Database, record: &Record) -> Result<Vec<PortInfo>, Chara
+     };
+     let values = db
+         .query::<Value>(&path, record)
+-        .map_err(|e| CharacterError::Loadout(format!("item ports of {}: {e}", record.id)))?;
++        .or_else(|e| if e.to_string().contains("limit exceeded") { Ok(Vec::new()) } else { Err(CharacterError::Loadout(format!("item ports of {}: {e}", record.id))) })?;
+     Ok(values
+         .iter()
+         .flat_map(|ports| match ports {
+diff --git a/crates/starbreaker-3d/src/character/rigid.rs b/crates/starbreaker-3d/src/character/rigid.rs
+index 69f69e7..98c37a5 100644
+--- a/crates/starbreaker-3d/src/character/rigid.rs
++++ b/crates/starbreaker-3d/src/character/rigid.rs
+@@ -82,7 +82,7 @@ pub fn port_mount(db: &Database, record: &Record, name: &str, tags: &[String]) -
+     };
+     let values = db
+         .query::<Value>(&path, record)
+-        .map_err(|e| CharacterError::Loadout(format!("item ports of {}: {e}", record.id)))?;
++        .or_else(|e| if e.to_string().contains("limit exceeded") { Ok(Vec::new()) } else { Err(CharacterError::Loadout(format!("item ports of {}: {e}", record.id))) })?;
+     Ok(values
+         .iter()
+         .flat_map(|ports| match ports {
+diff --git a/crates/starbreaker-3d/src/character/wear.rs b/crates/starbreaker-3d/src/character/wear.rs
+index c7e4c92..67a7be6 100644
+--- a/crates/starbreaker-3d/src/character/wear.rs
++++ b/crates/starbreaker-3d/src/character/wear.rs
+@@ -235,7 +235,7 @@ fn ports(db: &Database, record: &Record) -> Result<Vec<PortDef>, CharacterError>
+     };
+     let values = db
+         .query::<Value>(&path, record)
+-        .map_err(|e| CharacterError::Loadout(format!("item ports of {}: {e}", record.id)))?;
++        .or_else(|e| if e.to_string().contains("limit exceeded") { Ok(Vec::new()) } else { Err(CharacterError::Loadout(format!("item ports of {}: {e}", record.id))) })?;
+     Ok(values
+         .iter()
+         .flat_map(|ports| match ports {
+diff --git a/crates/starbreaker-3d/src/pipeline/entity_export.rs b/crates/starbreaker-3d/src/pipeline/entity_export.rs
+index b18a472..54f86a9 100644
+--- a/crates/starbreaker-3d/src/pipeline/entity_export.rs
++++ b/crates/starbreaker-3d/src/pipeline/entity_export.rs
+@@ -118,8 +118,14 @@ pub(crate) fn entity_geometry_paths(
+     let (geometry_path, material_path) = super::geometry_variant::resolve(
+         db, record, opts.geometry_tag.as_deref(), geometry_path, material_path,
+     )?;
+-
+-    Ok((geometry_path, material_path))
++    // VoidLog: an item's own material block (recoloured backpacks) goes over the geometry's material.
++    let own = db
++        .compile_path::<String>(record.struct_id(), "Components[SGeometryResourceParams].Material.Material.path")
++        .ok()
++        .and_then(|c| db.query_single::<String>(&c, record).ok().flatten())
++        .filter(|p| !p.is_empty() && opts.geometry_tag.is_none());
++
++    Ok((geometry_path, own.unwrap_or(material_path)))
+ }
+ 
+ fn export_entity_payload_cached(
+@@ -270,6 +276,8 @@ fn load_geometry_parts(
+     let effective_material = resolved.parts[0]
+         .material_override
+         .as_deref()
++        // VoidLog: a chosen colour variant's own material goes over the one in the .cdf.
++        .filter(|_| opts.geometry_tag.is_none() || material_path.is_empty())
+         .unwrap_or(material_path);
+     let (mut mesh, mtl_file, textures, mut nmc) = load_single_mesh(
+         p4k,
+diff --git a/crates/starbreaker-3d/src/pipeline/palette.rs b/crates/starbreaker-3d/src/pipeline/palette.rs
+index 7853f5c..a80dffe 100644
+--- a/crates/starbreaker-3d/src/pipeline/palette.rs
++++ b/crates/starbreaker-3d/src/pipeline/palette.rs
+@@ -688,6 +688,14 @@ pub(crate) fn query_tint_palette(db: &Database, record: &Record) -> Option<mtl::
+     // Strategy 1: the entity's own `TintPaletteRef`
+     // (Components[SGeometryResourceParams].Geometry.Geometry.Palette), with its
+     // ChildPath and SwizzleOverride applied.
++    // VoidLog: the item's own material block first (recoloured backpacks).
++    let own = db
++        .compile_path::<Value>(record.struct_id(), "Components[SGeometryResourceParams].Material.Palette")
++        .ok()
++        .and_then(|compiled| db.query_single::<Value>(&compiled, record).ok().flatten());
++    if let Some(palette) = own.and_then(|r| tint_palette_from_ref(&r, Some(short_name.clone()))) {
++        return Some(palette);
++    }
+     let palette_ref = db
+         .compile_path::<Value>(record.struct_id(), "Components[SGeometryResourceParams].Geometry.Geometry.Palette")
+         .ok()

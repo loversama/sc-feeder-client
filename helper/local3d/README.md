@@ -1,0 +1,32 @@
+# voidlog-local3d
+
+A small helper that builds 3D input from the player's own game files, on the player's PC.
+
+- Reads the game archive with ordinary file reads (no memory mapping). It never writes to the game folder.
+- Writes only into the output folder it is given.
+- Has no network code.
+- Does nothing while the game runs, and stops if it starts or if the archive changes.
+- Runs at the lowest priority, with a thread limit and a memory limit.
+
+Built on [StarBreaker](https://github.com/diogotr7/StarBreaker) (MIT, `LICENSE-StarBreaker`; the text ships with the
+program). `patches/starbreaker.patch` holds our changes.
+
+```
+node fetch-starbreaker.mjs
+cargo build --release --locked
+voidlog-local3d --archive <archive> --out <folder> --list <jobs.tsv> [--threads 4] [--max-memory-mb 6000] [--also-stop-for name.exe]
+```
+
+The job list has one job per line, fields separated by a tab:
+
+| Job | Fields | Output |
+|---|---|---|
+| `entry` | archive path | `entry/<path>` |
+| `mesh` | archive path of a mesh (`.cgfm` or `.cgf`) | `mesh/<path>.glb` |
+| `tex` | texture path | `tex/<n>.rgba`, listed in `tex/index.json` |
+| `worn` | item class, `m` or `f`, optionally `undersuit` | `gear/<class>.<body>.glb` |
+| `rigid` | item class, `s`, -, optionally a geometry tag | `gear/<class>.s.glb` |
+| `pose` | name, `m` or `f`, animation path, clip name | `pose/<name>.<body>.glb` |
+
+Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 error, 2 some jobs failed,
+10 stopped (game running or archive changed).

@@ -1,0 +1,225 @@
+//! The job kinds. Archive paths and class names in a job list are not trusted: output names are checked.
+
+use starbreaker_3d::character::{Gender, chf_to_character_glb, clips::CharacterAnimation, default_wearer_chf, wear::dress_entries};
+use starbreaker_datacore::{Database, loadout::{EntityIndex, resolve_loadout_indexed}};
+use starbreaker_p4k::{MappedP4k, P4kEntry};
+use std::collections::BTreeMap;
+use std::sync::Mutex;
+use std::time::Instant;
+
+use crate::R;
+use crate::guard::Out;
+
+/// What a worn piece is put on over.
+const BASE: &str = "cds_undersuit_01_02_02";
+
+pub struct Ctx<'a> {
+    archive: &'a MappedP4k,
+    db: Option<&'a Database<'a>>,
+    out: &'a Out,
+    textures: Mutex<BTreeMap<String, usize>>,
+}
+
+pub struct Worker<'a, 'c> {
+    ctx: &'c Ctx<'a>,
+    records: Option<EntityIndex<'c>>,
+}
+
+/// What one job took and made.
+#[derive(Default)]
+pub struct Done {
+    pub read_ms: u64,
+    pub packed: u64,
+    pub raw: u64,
+    pub written: u64,
+}
+
+impl<'a> Ctx<'a> {
+    pub fn new(archive: &'a MappedP4k, db: Option<&'a Database<'a>>, out: &'a Out) -> Self {
+        Ctx { archive, db, out, textures: Mutex::new(BTreeMap::new()) }
+    }
+
+    pub fn worker<'c>(&'c self) -> Worker<'a, 'c> {
+        Worker { ctx: self, records: None }
+    }
+
+    /// Writes the list of textures made.
+    pub fn finish(&self) -> R<()> {
+        let textures = self.textures.lock().unwrap();
+        if !textures.is_empty() {
+            self.out.write(&["tex", "index.json"], &serde_json::to_vec(&*textures)?)?;
+        }
+        Ok(())
+    }
+
+    fn entry(&self, path: &str) -> R<&'a P4kEntry> {
+        self.archive.entry_case_insensitive(&data_path(path)).ok_or_else(|| format!("not in the archive: {path}").into())
+    }
+
+    fn read(&self, entry: &P4kEntry, done: &mut Done) -> R<Vec<u8>> {
+        let t = Instant::now();
+        let data = self.archive.read(entry)?;
+        done.read_ms += t.elapsed().as_millis() as u64;
+        done.packed += entry.compressed_size;
+        done.raw += data.len() as u64;
+        Ok(data)
+    }
+
+    /// Writes under `top/` with the entry's own folders.
+    fn write_as_entry(&self, top: &str, name: &str, suffix: &str, data: &[u8], done: &mut Done) -> R<()> {
+        let file = format!("{name}{suffix}");
+        let mut parts: Vec<&str> = vec![top];
+        parts.extend(file.split('\\'));
+        self.out.write(&parts, data)?;
+        done.written += data.len() as u64;
+        Ok(())
+    }
+}
+
+/// Archive paths use backslashes and start with Data.
+fn data_path(path: &str) -> String {
+    let p = path.replace('/', "\\");
+    if p.to_ascii_lowercase().starts_with("data\\") { p } else { format!("Data\\{p}") }
+}
+
+fn gender(body: &str) -> R<Gender> {
+    match body {
+        "m" => Ok(Gender::Male),
+        "f" => Ok(Gender::Female),
+        _ => Err(format!("body must be m or f, not {body}").into()),
+    }
+}
+
+/// Item classes and clip names become file names.
+fn plain(name: &str) -> R<&str> {
+    if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+        Ok(name)
+    } else {
+        Err(format!("not a name: {name}").into())
+    }
+}
+
+impl<'a: 'c, 'c> Worker<'a, 'c> {
+    pub fn run(&mut self, job: &[&str]) -> R<Done> {
+        let field = |i: usize| job.get(i).copied().ok_or_else(|| format!("job {} needs more fields", job[0]));
+        let ctx = self.ctx;
+        let mut done = Done::default();
+        match job[0] {
+            "entry" => {
+                let e = ctx.entry(field(1)?)?;
+                let data = ctx.read(e, &mut done)?;
+                ctx.write_as_entry("entry", &e.name, "", &data, &mut done)?;
+            }
+            "mesh" => {
+                // the vertex data is in the entry ending in "m" (.cgfm), the header in the one without
+                let listed = ctx.entry(field(1)?)?;
+                let name = listed.name.as_str();
+                let (vertices, header) = match name.strip_suffix(['m', 'M']) {
+                    Some(short) => (listed, ctx.entry(short).ok()),
+                    None => match ctx.entry(&format!("{name}m")) {
+                        Ok(vertices) => (vertices, Some(listed)),
+                        Err(_) => (listed, None),
+                    },
+                };
+                let data = ctx.read(vertices, &mut done)?;
+                let header = header.map(|e| ctx.read(e, &mut done)).transpose()?;
+                let glb = starbreaker_3d::skin_to_glb(&data, header.as_deref())?;
+                ctx.write_as_entry("mesh", name, ".glb", &glb, &mut done)?;
+            }
+            "tex" => self.texture(field(1)?, &mut done)?,
+            "worn" => {
+                let (class, body) = (plain(field(1)?)?, field(2)?);
+                let db = ctx.db.ok_or("no database")?;
+                let chf = default_wearer_chf(ctx.archive, gender(body)?)?;
+                let parsed = starbreaker_chf::ChfFile::from_chf(&chf)?.parse()?;
+                let mut worn = vec![class.to_string()];
+                if job.get(3) != Some(&"undersuit") {
+                    worn.insert(0, BASE.into());
+                }
+                let dressed = dress_entries(db, &parsed, &[], &worn)?;
+                if !dressed.unplaced.is_empty() {
+                    return Err(format!("not worn: {:?}", dressed.unplaced.iter().map(|x| x.to_string()).collect::<Vec<_>>()).into());
+                }
+                let glb = chf_to_character_glb(&chf, ctx.archive, db, &CharacterAnimation::default(), &dressed.entries)?;
+                ctx.out.write(&["gear", &format!("{class}.{body}.glb")], &glb)?;
+                done.written = glb.len() as u64;
+            }
+            "rigid" => {
+                let class = plain(field(1)?)?;
+                let db = ctx.db.ok_or("no database")?;
+                let records = self.records.get_or_insert_with(|| EntityIndex::new(db));
+                let record = records.find_record(class).ok_or("no entity record")?;
+                let tree = resolve_loadout_indexed(records, record);
+                let options = starbreaker_3d::ExportOptions {
+                    material_mode: starbreaker_3d::MaterialMode::Colors,
+                    lod_level: 0,
+                    include_interior: false,
+                    geometry_tag: job.get(4).filter(|t| !t.is_empty()).map(|t| t.to_string()),
+                    ..Default::default()
+                };
+                let result = starbreaker_3d::assemble_glb_with_loadout_with_progress(db, ctx.archive, record, &tree, &options, None, None, None, None)?;
+                let glb = result.bundled_bytes().ok_or("no bytes")?;
+                ctx.out.write(&["gear", &format!("{class}.s.glb")], glb)?;
+                done.written = glb.len() as u64;
+            }
+            "pose" => {
+                let (name, body, source, clip) = (plain(field(1)?)?, field(2)?, field(3)?, field(4)?);
+                let db = ctx.db.ok_or("no database")?;
+                let e = ctx.entry(source)?;
+                let data = ctx.read(e, &mut done)?;
+                let clip = starbreaker_3d::character::clips::load_body_clip(&data, &e.name, (!clip.is_empty()).then_some(clip))?;
+                let chf = default_wearer_chf(ctx.archive, gender(body)?)?;
+                let parsed = starbreaker_chf::ChfFile::from_chf(&chf)?.parse()?;
+                let dressed = dress_entries(db, &parsed, &[], &[BASE.to_string()])?;
+                let glb = chf_to_character_glb(&chf, ctx.archive, db, &CharacterAnimation { face: None, body: Some(&clip) }, &dressed.entries)?;
+                ctx.out.write(&["pose", &format!("{name}.{body}.glb")], &glb)?;
+                done.written = glb.len() as u64;
+            }
+            other => return Err(format!("unknown job {other}").into()),
+        }
+        Ok(done)
+    }
+
+    /// A texture as width, height (u32 little endian) and RGBA, at most 1024 wide.
+    fn texture(&mut self, path: &str, done: &mut Done) -> R<()> {
+        let ctx = self.ctx;
+        let mut base = data_path(path);
+        if let Some(i) = base.rfind('.') {
+            base.truncate(i);
+        }
+        base.push_str(".dds");
+        let data = ctx.read(ctx.entry(&base)?, done)?;
+        let dds = starbreaker_dds::DdsFile::from_split(&data, &Siblings { ctx, base })?;
+        let mut mip = 0;
+        while mip + 1 < dds.mip_count() && dds.dimensions(mip).0.max(dds.dimensions(mip).1) > 1024 {
+            mip += 1;
+        }
+        let (width, height) = dds.dimensions(mip);
+        let pixels = dds.decode_rgba(mip)?;
+        let mut file = Vec::with_capacity(8 + pixels.len());
+        file.extend(width.to_le_bytes());
+        file.extend(height.to_le_bytes());
+        file.extend(pixels);
+        let n = {
+            let mut textures = ctx.textures.lock().unwrap();
+            let next = textures.len();
+            *textures.entry(path.to_string()).or_insert(next)
+        };
+        ctx.out.write(&["tex", &format!("{n}.rgba")], &file)?;
+        done.written = file.len() as u64;
+        Ok(())
+    }
+}
+
+/// The larger levels of a texture are separate entries beside it.
+struct Siblings<'a, 'c> {
+    ctx: &'c Ctx<'a>,
+    base: String,
+}
+
+impl starbreaker_dds::ReadSibling for Siblings<'_, '_> {
+    fn read_sibling(&self, suffix: &str) -> Option<Vec<u8>> {
+        let e = self.ctx.archive.entry_case_insensitive(&format!("{}{suffix}", self.base))?;
+        self.ctx.archive.read(e).ok()
+    }
+}
