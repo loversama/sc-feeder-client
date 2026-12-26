@@ -70,6 +70,29 @@ test('the newest choice wins, also one made offline', async () => {
   assert.equal(again.store.current(), 'f');
 });
 
+test('a PC whose clock is wrong: a click still counts, and the account’s time is taken over', async () => {
+  const s = server();
+  s.accounts.set('ava', { body: 'm', at: '2026-12-27T00:00:00.000Z' });
+  const behind = await pc(s);
+  await behind.store.sync();
+  await behind.store.choose('f');
+  assert.equal(behind.store.current(), 'f');
+  assert.equal(s.accounts.get('ava')!.body, 'f');
+  // ahead: the server cuts the time to its own, and this PC keeps that one, so it does not offer the future again
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vl-body-'));
+  const sent: string[] = [];
+  const ahead = bodyChoiceStore({
+    file: path.join(dir, 'b.json'),
+    userId: () => 'ava',
+    account: async (c) => (c && sent.push(c.at), { body: 'f', at: '2026-12-26T10:00:00.000Z' }),
+    changed: () => {},
+    now: () => Date.parse('2099-01-01T00:00:00Z'),
+  });
+  await ahead.choose('f');
+  await ahead.sync();
+  assert.deepEqual(sent, ['2099-01-01T00:00:00.000Z', '2026-12-26T10:00:00.000Z']);
+});
+
 test('chosen signed out: goes with whoever signs in next; another account never gets it', async () => {
   const s = server();
   const a = await pc(s, null);

@@ -92,7 +92,9 @@ export function bodyChoiceStore(d: {
     chosen: (): GearBody | undefined => mine()?.body,
     choose(body: unknown): Promise<void> {
       if (body !== 'm' && body !== 'f') return queue;
-      put(d.userId() ?? '', { body, at: new Date((d.now ?? Date.now)()).toISOString() });
+      // made now, so newer than the one it replaces, also when this PC's clock is behind the one that made that
+      const at = Math.max((d.now ?? Date.now)(), Date.parse(mine()?.at ?? OLD) + 1);
+      put(d.userId() ?? '', { body, at: new Date(at).toISOString() });
       return sync();
     },
     /** What the page had kept by itself before the update; taken only while nothing else is known. */
