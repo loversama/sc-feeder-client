@@ -1,0 +1,484 @@
+//! The painter of a station or a city, as `scripts/paint/build.mjs` does it: the player's meshes, materials and
+//! textures plus our paint files give the files the map loads. Nothing this writes is ever uploaded or committed.
+
+mod ground;
+mod input;
+mod mesh;
+mod out;
+mod shape;
+mod surfaces;
+
+use super::bvh::Bvh;
+use super::js::hypot;
+use super::light::{Light, Soup, Split, direction, join, refine, shade};
+use crate::R;
+use input::{Files, Meshes, Prim, json};
+use rayon::prelude::*;
+use regex::Regex;
+use serde_json::{Value, json};
+use shape::Matrix;
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+use surfaces::{Surface, Surfaces, hex, plain};
+
+pub struct Args<'a> {
+    /// the folder of our paint files
+    pub paint: &'a Path,
+    pub id: &'a str,
+    pub placements: &'a Path,
+    /// `glb/`, `glb_lod2..4/`, `mtlmap.json`, `x/Data/`
+    pub cache: &'a Path,
+    pub out: &'a Path,
+}
+
+fn f(v: &Value) -> f64 {
+    v.as_f64().unwrap_or(f64::NAN)
+}
+
+fn regex(v: &Value) -> R<Regex> {
+    Ok(Regex::new(v.as_str().ok_or("a pattern of the paint file is not text")?)?)
+}
+
+/// A mesh of the placements and where it stands, in the order the file names them.
+struct Group {
+    base: String,
+    layer: String,
+    places: Vec<Option<Matrix>>,
+    seen: HashMap<[u64; 12], usize>,
+}
+
+struct Times {
+    at: std::time::Instant,
+    all: serde_json::Map<String, Value>,
+}
+
+impl Times {
+    fn lap(&mut self, name: &str) {
+        self.all.insert(name.to_string(), json!(self.at.elapsed().as_millis() as f64 / 1000.0));
+        self.at = std::time::Instant::now();
+    }
+}
+
+/// The triangles of one mesh part in its own frame: place, direction and picture spot of every corner, ready to put
+/// wherever the mesh stands.
+struct Part {
+    corners: Vec<[f64; 8]>,
+    surface: Surface,
+    kind: i32,
+}
+
+fn place(part: &Part, m: &Matrix, p: &mut [f64], n: &mut [f64], uv: &mut [f64]) {
+    let det = m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+    let turn: [usize; 3] = if det < 0.0 { [0, 2, 1] } else { [0, 1, 2] };
+    let mut at = 0;
+    for tri in part.corners.chunks_exact(3) {
+        for c in turn {
+            let [x, y, z, nx, ny, nz, u, v] = tri[c];
+            for r in 0..3 {
+                p[at * 3 + r] = m[r][0] * x + m[r][1] * y + m[r][2] * z + m[r][3];
+            }
+            let w: [f64; 3] = std::array::from_fn(|r| m[r][0] * nx + m[r][1] * ny + m[r][2] * nz);
+            let l = hypot(w);
+            let l = if l > 0.0 { l } else { 1.0 };
+            for r in 0..3 {
+                n[at * 3 + r] = w[r] / l;
+            }
+            uv[at * 2] = u * part.surface.scale;
+            uv[at * 2 + 1] = v * part.surface.scale;
+            at += 1;
+        }
+    }
+}
+
+pub fn run(a: &Args) -> R<Value> {
+    let start = std::time::Instant::now();
+    let mut times = Times { at: start, all: serde_json::Map::new() };
+    let station = json(&a.paint.join(format!("{}.json", a.id)))?;
+    let family = json(&a.paint.join(format!("family-{}.json", station["family"].as_str().ok_or("the paint file names no family")?)))?;
+    let out_rules: Vec<&Value> = [&family, &station].iter().flat_map(|v| v["leaveOut"].as_array().into_iter().flatten()).collect();
+    let leave_out = out_rules.iter().filter(|v| v.is_string()).map(|v| regex(v)).collect::<R<Vec<_>>>()?;
+    let left_pieces = out_rules.iter().filter(|v| !v.is_string()).map(|v| Ok((regex(&v["mesh"])?, *v))).collect::<R<Vec<_>>>()?;
+    let left = |base: &str| leave_out.iter().any(|re| re.is_match(base));
+
+    let mut files = Files::new(a.cache);
+    let meshes = Meshes::new(a.cache);
+    let beside = a.placements.with_file_name("mtlmap.json");
+    let mtlmap = json(&if beside.exists() { beside } else { a.cache.join("mtlmap.json") })?;
+
+    // ---- where everything stands ----
+    let text = json(a.placements)?;
+    let finish = Regex::new(r"_(armor|ochre|inset|seal|lamp|blue|ember)\.cgfm$").unwrap();
+    let mut groups: Vec<Group> = Vec::new();
+    let mut by_base: HashMap<String, usize> = HashMap::new();
+    let mut rows: Vec<(&str, &str, Matrix)> = Vec::new();
+    for row in text.as_array().ok_or("placements are a list")? {
+        let layer = row[0].as_str().unwrap_or_default();
+        if layer == "Beacons" {
+            continue;
+        }
+        let path = row[1].as_str().ok_or("a placement without a mesh")?;
+        let m: Matrix = std::array::from_fn(|r| std::array::from_fn(|c| f(&row[2][r][c])));
+        rows.push((layer, path, m));
+        if left_pieces.iter().any(|(mesh, q)| {
+            let d: [f64; 3] = std::array::from_fn(|r| m[r][3] - f(&q["at"][r]));
+            mesh.is_match(path) && hypot(d) <= q["within"].as_f64().unwrap_or(2.0)
+        }) {
+            continue;
+        }
+        let base = finish.replace(path, ".cgfm").into_owned();
+        let at = *by_base.entry(base.clone()).or_insert_with(|| {
+            groups.push(Group { base, layer: String::new(), places: Vec::new(), seen: HashMap::new() });
+            groups.len() - 1
+        });
+        let g = &mut groups[at];
+        g.layer = layer.to_string();
+        let key: [u64; 12] = std::array::from_fn(|i| (m[i / 4][i % 4] + 0.0).to_bits());
+        match g.seen.get(&key) {
+            Some(&i) => g.places[i] = Some(m),
+            None => {
+                g.seen.insert(key, g.places.len());
+                g.places.push(Some(m));
+            }
+        }
+    }
+    // the paint file may move the middle: a station that isn't built round its own origin is framed by what is drawn
+    let (mid_x, mid_y) = (station["centre"][0].as_f64().unwrap_or(0.0), station["centre"][1].as_f64().unwrap_or(0.0));
+    if mid_x != 0.0 || mid_y != 0.0 {
+        for m in groups.iter_mut().flat_map(|g| g.places.iter_mut().flatten()) {
+            m[0][3] -= mid_x;
+            m[1][3] -= mid_y;
+        }
+    }
+    let palette_of = family["paletteBy"].as_array().ok_or("no paletteBy")?.iter().map(|r| Ok((regex(&r[0])?, r[1].as_str().unwrap_or_default()))).collect::<R<Vec<_>>>()?;
+    let near_min = station["nearMin"].as_f64().unwrap_or(150.0);
+    let bit = station["bit"].as_f64().unwrap_or(45.0);
+
+    // sizes of everything at once
+    groups.par_iter().try_for_each(|g| -> R<()> { meshes.size(&g.base).map(drop) })?;
+
+    // ---- only what hangs on the station, of the meshes the paint file names ----
+    let rule = &station["onlyAttached"];
+    if !rule.is_null() {
+        let near = rule["within"].as_f64().unwrap_or(12.0);
+        let some = rule["meshes"].as_array().into_iter().flatten().map(regex).collect::<R<Vec<_>>>()?;
+        let mut core: HashSet<i64> = HashSet::new();
+        let mut waiting = Vec::new();
+        for (i, g) in groups.iter().enumerate() {
+            if left(&g.base) {
+                continue;
+            }
+            let loose = some.iter().any(|re| re.is_match(&g.base));
+            if !loose && meshes.size(&g.base)? < near_min {
+                continue;
+            }
+            let Some(prims) = meshes.first(&g.base, ["_lod4", "_lod3", "_lod2", ""])? else { continue };
+            for (k, m) in g.places.iter().enumerate() {
+                let Some(m) = m else { continue };
+                let mine = shape::cells(&prims, m, near);
+                if loose { waiting.push((i, k, mine, false)) } else { core.extend(mine) }
+            }
+        }
+        let mut found = true;
+        while found {
+            found = false;
+            for w in waiting.iter_mut() {
+                let touches = |&c: &i64| (-1..=1).any(|x| (-1..=1).any(|y| (-1..=1).any(|z| core.contains(&(c + x * 4096 * 4096 + y * 4096 + z)))));
+                if !w.3 && w.2.iter().any(touches) {
+                    w.3 = true;
+                    found = true;
+                    core.extend(w.2.iter().copied());
+                }
+            }
+        }
+        for (i, k, _, done) in waiting {
+            if !done {
+                groups[i].places[k] = None;
+            }
+        }
+    }
+
+    // ---- the meshes, read and cut down to what is drawn, on every thread ----
+    struct Loaded {
+        prims: Vec<Prim>,
+        keep: Vec<Vec<usize>>,
+        lo: [f64; 3],
+        hi: [f64; 3],
+        drawn: bool,
+        boxed: bool,
+    }
+    let boxed = if family["boxed"].is_null() { None } else { Some(regex(&family["boxed"]["mesh"])?) };
+    let loaded: Vec<R<Option<Loaded>>> = groups
+        .par_iter()
+        .map(|g| -> R<Option<Loaded>> {
+            if left(&g.base) || g.places.iter().all(Option::is_none) {
+                return Ok(None);
+            }
+            let order = if g.base.contains("core_c_ring") { ["_lod3", "_lod2", "_lod4", ""] } else { ["_lod4", "_lod3", "_lod2", ""] };
+            let Some(mut prims) = meshes.first(&g.base, order)? else { return Ok(None) };
+            let mut lo = [f64::INFINITY; 3];
+            let mut hi = [f64::NEG_INFINITY; 3];
+            for pr in &prims {
+                for q in pr.p.chunks_exact(3) {
+                    for c in 0..3 {
+                        lo[c] = lo[c].min(q[c]);
+                        hi[c] = hi[c].max(q[c]);
+                    }
+                }
+            }
+            if meshes.size(&g.base)? < near_min {
+                return Ok(Some(Loaded { prims: Vec::new(), keep: Vec::new(), lo, hi, drawn: false, boxed: false }));
+            }
+            // `bits`: a layer's own size under which loose bits go
+            let bit = station["bits"][&g.layer].as_f64().unwrap_or(bit);
+            if !station["thin"].is_null() {
+                prims = shape::thinned(prims, station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0));
+            }
+            let is_boxed = boxed.as_ref().is_some_and(|re| re.is_match(&g.base));
+            let keep = if is_boxed {
+                prims = vec![shape::plain_boxes(&prims, bit)];
+                vec![(0..prims[0].idx.len() / 3).map(|i| i * 3).collect()]
+            } else {
+                shape::solid(&prims, bit).keep
+            };
+            Ok(Some(Loaded { prims, keep, lo, hi, drawn: true, boxed: is_boxed }))
+        })
+        .collect();
+
+    // ---- what each part looks like, one after the other: the pictures and kinds are numbered as they come ----
+    let mut surfaces = Surfaces::new(&family, &station);
+    let mut parts: Vec<(usize, Part)> = Vec::new();
+    let mut boxes: HashMap<usize, ([f64; 3], [f64; 3])> = HashMap::new();
+    let mut box_surfaces: HashMap<&str, (Surface, i32)> = HashMap::new();
+    let (mut missing, mut gone) = (0, Vec::new());
+    for (i, (g, l)) in groups.iter().zip(loaded).enumerate() {
+        let places = g.places.iter().flatten().count();
+        if left(&g.base) || places == 0 {
+            continue;
+        }
+        let Some(l) = l? else {
+            missing += 1;
+            let some = meshes.file(&g.base, "").is_some() || meshes.file(&g.base, "_lod4").is_some();
+            gone.push(format!("{} ({places}{})", g.base, if some { ", empty" } else { "" }));
+            continue;
+        };
+        boxes.insert(i, (l.lo, l.hi));
+        if !l.drawn {
+            continue;
+        }
+        let mtl = mtlmap[&g.base][0].as_str().unwrap_or("objects/buildingsets/human/station/utilitarian/station_util_a");
+        let pal = palette_of.iter().find(|(re, _)| re.is_match(&g.base)).ok_or_else(|| format!("no palette for {}", g.base))?.1;
+        for (at, pr) in l.prims.iter().enumerate() {
+            let surface = if l.boxed {
+                let slot = family["boxed"]["slot"].as_str().map_or_else(|| family["boxed"]["slot"].to_string(), str::to_string);
+                Some(*box_surfaces.entry(pal).or_insert_with(|| {
+                    let s = surfaces.family_painted(hex(family["palettes"][pal][&slot].as_str().unwrap_or("")));
+                    (s, surfaces.add(s))
+                }))
+            } else {
+                surfaces.of(&mut files, &g.base, mtl, pr.material, pal)?
+            };
+            let Some((surface, kind)) = surface else { continue };
+            let mut corners = Vec::with_capacity(l.keep[at].len() * 3);
+            for &t in &l.keep[at] {
+                for k in 0..3 {
+                    let v = pr.idx[t + k] as usize;
+                    let uv = pr.uv.as_ref().map_or([0.0, 0.0], |uv| [uv[v * 2], uv[v * 2 + 1]]);
+                    corners.push([pr.p[v * 3], pr.p[v * 3 + 1], pr.p[v * 3 + 2], pr.n[v * 3], pr.n[v * 3 + 1], pr.n[v * 3 + 2], uv[0], uv[1]]);
+                }
+            }
+            parts.push((i, Part { corners, surface, kind }));
+        }
+    }
+
+    // ---- every part everywhere it stands, on every thread ----
+    let sizes: Vec<usize> = parts.iter().map(|(i, part)| part.corners.len() * groups[*i].places.iter().flatten().count()).collect();
+    let total: usize = sizes.iter().sum();
+    let mut soup = Soup { p: vec![0.0; total * 3], n: vec![0.0; total * 3], uv: vec![0.0; total * 2], surf: vec![0; total / 3] };
+    {
+        let mut jobs = Vec::new();
+        let (mut p, mut n, mut uv, mut surf) = (&mut soup.p[..], &mut soup.n[..], &mut soup.uv[..], &mut soup.surf[..]);
+        for (i, part) in &parts {
+            let corners = part.corners.len();
+            for m in groups[*i].places.iter().flatten() {
+                let (a, b) = std::mem::take(&mut p).split_at_mut(corners * 3);
+                let (c, d) = std::mem::take(&mut n).split_at_mut(corners * 3);
+                let (e, g) = std::mem::take(&mut uv).split_at_mut(corners * 2);
+                let (h, j) = std::mem::take(&mut surf).split_at_mut(corners / 3);
+                (p, n, uv, surf) = (b, d, g, j);
+                jobs.push((part, m, a, c, e, h));
+            }
+        }
+        jobs.into_par_iter().with_min_len(8).for_each(|(part, m, p, n, uv, surf)| {
+            place(part, m, p, n, uv);
+            surf.fill(part.kind);
+        });
+    }
+    // which group each stretch of the soup belongs to, for a city's ground
+    let laid: Vec<(usize, usize)> = parts.iter().zip(&sizes).map(|((i, _), &size)| (*i, size)).collect();
+    drop(parts);
+    let push = |soup: &mut Soup, p: [f64; 3], n: [f64; 3]| {
+        soup.p.extend(p);
+        soup.n.extend(n);
+        soup.uv.extend([0.0, 0.0]);
+    };
+
+    // a city's ground, through what stands on the layers that stand on it
+    let built = soup.surf.len();
+    let mut ground = None;
+    let mut split = Split::default();
+    if let Some(v) = station["split"]["edge"].as_f64() {
+        split.edge = v;
+    }
+    if let Some(v) = station["split"]["area"].as_f64() {
+        split.area = v;
+    }
+    if let Some(v) = station["split"]["blade"].as_f64() {
+        split.blade = v;
+    }
+    let g = &station["ground"];
+    if !g.is_null() {
+        let layers: Vec<&str> = g["under"].as_array().into_iter().flatten().filter_map(Value::as_str).collect();
+        let mut under = Vec::new();
+        let mut at = 0;
+        // the parts lie in the soup one after the other, each in all its places
+        for &(group, size) in &laid {
+            if layers.contains(&groups[group].layer.as_str()) {
+                under.extend_from_slice(&soup.p[at * 3..(at + size) * 3]);
+            }
+            at += size;
+        }
+        let made = ground::city_ground(&under, g);
+        // two sorts of one snow: near the city its corners are close together, so that shadows have somewhere to land
+        let mut snow = plain(hex(g["colour"].as_str().unwrap_or("")));
+        snow.rough = 0.85;
+        snow.ground = true;
+        let open = surfaces.add(snow);
+        let lawn = surfaces.add(snow);
+        split.lawn = Some(lawn);
+        for tri in made.index.chunks_exact(3) {
+            let near = tri.iter().any(|&v| made.apart(made.at[v as usize * 3] as f64, made.at[v as usize * 3 + 1] as f64) < 500.0);
+            for &v in tri {
+                let v = v as usize * 3;
+                push(&mut soup, std::array::from_fn(|c| made.at[v + c] as f64), std::array::from_fn(|c| made.normal[v + c] as f64));
+            }
+            soup.surf.push(if near { lawn } else { open });
+        }
+        // heights are counted from the middle of the ground, so that the map's table lies in it
+        for q in soup.p.chunks_exact_mut(3) {
+            q[2] -= made.base;
+        }
+        ground = Some(made);
+    }
+    times.lap("read and place");
+
+    // ---- the hangars' own light and the lamps: places from the game, colours and strengths from the paint ----
+    let mut lamps: Vec<[f64; 4]> = Vec::new();
+    let mut hangars: Vec<[f64; 3]> = Vec::new();
+    let mut hang = None;
+    for (i, g) in groups.iter().enumerate() {
+        if !g.base.contains("addon_hangar_canopy_a") {
+            continue;
+        }
+        let Some(&(lo, hi)) = boxes.get(&i) else { continue };
+        for m in g.places.iter().flatten() {
+            let mut wlo = [f64::INFINITY; 3];
+            let mut whi = [f64::NEG_INFINITY; 3];
+            for k in 0..8 {
+                let q = [if k & 1 != 0 { hi[0] } else { lo[0] }, if k & 2 != 0 { hi[1] } else { lo[1] }, if k & 4 != 0 { hi[2] } else { lo[2] }];
+                for r in 0..3 {
+                    let v = m[r][0] * q[0] + m[r][1] * q[1] + m[r][2] * q[2] + m[r][3];
+                    wlo[r] = wlo[r].min(v);
+                    whi[r] = whi[r].max(v);
+                }
+            }
+            let c: [f64; 3] = std::array::from_fn(|i| (wlo[i] + whi[i]) / 2.0);
+            let r = c[0].hypot(c[1]);
+            let outw = [c[0] / r, c[1] / r, 0.0];
+            let side = [-outw[1], outw[0], 0.0];
+            let far = [wlo[0], whi[0]].into_iter().flat_map(|x| [wlo[1], whi[1]].map(|y| x * outw[0] + y * outw[1])).fold(f64::NEG_INFINITY, f64::max);
+            hangars.push([outw[0] * (far - 25.0), outw[1] * (far - 25.0), wlo[2] + 6.0]);
+            let quad = [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[sx, sz]: [f64; 2]| {
+                [outw[0] * (far - 8.0) + side[0] * sx * 45.0, outw[1] * (far - 8.0) + side[1] * sx * 45.0, c[2] + sz * 9.0]
+            });
+            let kind = *hang.get_or_insert_with(|| {
+                let h = &family["glow"]["hangar"];
+                let mut s = plain([0.02, 0.02, 0.02]);
+                s.glow = f(&h["panel"]);
+                s.glow_colour = Some(hex(h["colour"].as_str().unwrap_or("")));
+                surfaces.add(s)
+            });
+            for tri in [[0, 1, 2], [0, 2, 3]] {
+                for k in tri {
+                    push(&mut soup, quad[k], outw);
+                }
+                soup.surf.push(kind);
+            }
+            lamps.push([outw[0] * (far + 6.0), outw[1] * (far + 6.0), c[2], 0.0]);
+            for s in [-1.0, 1.0] {
+                lamps.push([outw[0] * (far + 6.0) + side[0] * s * 70.0, outw[1] * (far + 6.0) + side[1] * s * 70.0, whi[2] + 4.0, 1.0]);
+            }
+        }
+    }
+    // the library splits a beacon by colour; in the game it is one mesh
+    let beacon = Regex::new(r"secdock_beacon_[a-z](_lamp)?\.cgfm$").unwrap();
+    for (_, path, m) in &rows {
+        if beacon.is_match(path) {
+            lamps.push([m[0][3], m[1][3], m[2][3], 0.0]);
+        }
+    }
+    let own = out::own_lamps(a, &station, &family, &mut files, &soup.p, (mid_x, mid_y), ground.as_ref().map_or(0.0, |g| g.base))?;
+
+    // ---- how open each corner is and what light reaches it ----
+    let l = &family["light"];
+    let rays = station["shadows"]["rays"].as_u64().unwrap_or(32) as usize;
+    let sun = direction(f(&l["sun"]["az"]), f(&l["sun"]["el"]));
+    let tree = Bvh::new(&soup.p);
+    times.lap("ray tree");
+    // the rays of the heights and of the place of "you are here" go against what stands there, before it is halved
+    let radius = station["radius"].as_f64().filter(|&r| r != 0.0);
+    let outer = out::outer_rays(&tree, radius);
+    let lit = Light::new(
+        f(&l["sun"]["az"]),
+        f(&l["sun"]["el"]),
+        rays,
+        station["shadows"]["suns"].as_u64().unwrap_or(7) as usize,
+        station["shadows"]["grain"].as_f64().unwrap_or(3.0),
+        split,
+    );
+    if rays > 0 {
+        soup = refine(&tree, &lit, &soup);
+    }
+    times.lap("halve");
+    let (index, corners) = join(&soup);
+    times.lap("join");
+    let shade = shade(&tree, &lit, &soup, &corners, &hangars, f(&family["glow"]["hangar"]["power"]));
+    drop(tree);
+    times.lap("occlusion");
+
+    let done = out::Done {
+        a,
+        station: &station,
+        family: &family,
+        soup,
+        index,
+        corners,
+        shade,
+        surfaces,
+        ground,
+        built,
+        lamps,
+        own,
+        sun,
+        outer,
+    };
+    let (files_written, mut report) = out::write(done, &mut times)?;
+    report["seconds"] = Value::Object(times.all);
+    report["total"] = json!(start.elapsed().as_millis() as f64 / 1000.0);
+    report["gameFiles"] = json!(files.read.len());
+    report["gameMB"] = json!((files.read.values().sum::<usize>() as f64 / 1e5).round() / 10.0);
+    report["meshesMissing"] = json!(missing);
+    report["missing"] = json!(gone);
+    report["occlusionRays"] = json!(rays);
+    report["kB"] = Value::Object(files_written);
+    Ok(report)
+}

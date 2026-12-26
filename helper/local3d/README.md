@@ -38,6 +38,19 @@ The job list has one job per line, fields separated by a tab:
 Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 error, 2 some jobs failed,
 10 stopped (game running or archive changed).
 
+## Painting a station or a city (`paint`)
+
+```
+voidlog-local3d paint <paint folder> <id> <placements.json> <cache> <out> [threads]
+voidlog-local3d light <in> <out> [threads]
+```
+
+`paint` is the website's painter (`scripts/paint/build.mjs` with `light.mjs` and `city.mjs`) in Rust: same inputs
+(our paint files, the cache of meshes, materials and pictures), same output files, several times sooner and in about a
+third of the memory. It does not open the game archive. The scripts stay the reference: a change there is made here
+too, and `check/speed` compares the two. `light` does only the shade, for the script (`bake/light-native.mjs`).
+It is not yet called by the app.
+
 ## In the installer
 
 `node stage.mjs` after a release build puts the program, StarBreaker's licence and the licence texts of every Rust

@@ -11,6 +11,7 @@
 //! triangle, u32), open, star, hangar light (f32, side by side); other rays' hits (f64).
 
 use super::bvh::{Bvh, Want};
+use super::js::{hypot, round};
 use crate::R;
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -50,42 +51,38 @@ impl Hasher for Mix {
 }
 type Map<K, V> = HashMap<K, V, BuildHasherDefault<Mix>>;
 
-/// JavaScript's `Math.round`: halves go up.
-fn round(v: f64) -> i64 {
-    (v + 0.5).floor() as i64
-}
-
-/// JavaScript's `Math.hypot`, to the last bit: two edges of one length must come out in the same order.
-fn hypot(v: [f64; 3]) -> f64 {
-    let most = v[0].abs().max(v[1].abs()).max(v[2].abs());
-    if !(most > 0.0) {
-        return most;
-    }
-    let (mut sum, mut lost) = (0.0f64, 0.0f64);
-    for x in v {
-        let n = x.abs() / most;
-        let add = n * n - lost;
-        let next = sum + add;
-        lost = (next - sum) - add;
-        sum = next;
-    }
-    sum.sqrt() * most
-}
-
 /// A direction from the paint file's angles, in the model's frame (z up).
-fn direction(az: f64, el: f64) -> [f64; 3] {
+pub fn direction(az: f64, el: f64) -> [f64; 3] {
     let (a, e) = (az * PI / 180.0, el * PI / 180.0);
     [a.cos() * e.cos(), -a.sin() * e.cos(), e.sin()]
 }
 
-struct Light {
+/// When a large triangle is halved; `lawn` is the surface that is split until a shadow has corners to land on.
+#[derive(Clone, Copy)]
+pub struct Split {
+    pub edge: f64,
+    pub area: f64,
+    pub blade: f64,
+    pub lawn: Option<i32>,
+}
+
+impl Default for Split {
+    fn default() -> Split {
+        Split { edge: EDGE, area: WIDE, blade: f64::INFINITY, lawn: None }
+    }
+}
+
+pub struct Light {
     sun: [f64; 3],
     soft: Vec<[f64; 3]>,
     dome: Vec<[f64; 3]>,
+    /// metres within which corners share an answer
+    grain: f64,
+    split: Split,
 }
 
 impl Light {
-    fn new(az: f64, el: f64, rays: usize) -> Light {
+    pub fn new(az: f64, el: f64, rays: usize, suns: usize, grain: f64, split: Split) -> Light {
         let dome = (0..rays)
             .map(|i| {
                 let u = (i as f64 + 0.5) / rays as f64;
@@ -95,8 +92,8 @@ impl Light {
             })
             .collect();
         // a few directions in a narrow cone, or the shadow's edge runs in teeth from corner to corner
-        let soft = [[0.0, 0.0], [2.0, 0.0], [-2.0, 0.0], [0.0, 2.0], [0.0, -2.0], [1.4, 1.4], [-1.4, -1.4]].map(|[a, e]| direction(az + a, el + e)).to_vec();
-        Light { sun: direction(az, el), soft, dome }
+        let soft = [[0.0, 0.0], [2.0, 0.0], [-2.0, 0.0], [0.0, 2.0], [0.0, -2.0], [1.4, 1.4], [-1.4, -1.4]].map(|[a, e]| direction(az + a, el + e))[..suns.min(7)].to_vec();
+        Light { sun: direction(az, el), soft, dome, grain, split }
     }
 }
 
@@ -115,7 +112,8 @@ impl Sampler<'_> {
         if self.light.dome.is_empty() {
             return (o, (1.0, 1.0));
         }
-        let key = [round(o[0] / 3.0), round(o[1] / 3.0), round(o[2] / 3.0), round(n[0] * 6.0), round(n[1] * 6.0), round(n[2] * 6.0)];
+        let g = self.light.grain;
+        let key = [round(o[0] / g), round(o[1] / g), round(o[2] / g), round(n[0] * 6.0), round(n[1] * 6.0), round(n[2] * 6.0)];
         if let Some(&got) = self.known.get(&key) {
             return (o, got);
         }
@@ -151,11 +149,11 @@ impl Sampler<'_> {
 
 /// The triangles: nine places, nine normals and six picture spots each, and the surface.
 #[derive(Default)]
-struct Soup {
-    p: Vec<f64>,
-    n: Vec<f64>,
-    uv: Vec<f64>,
-    surf: Vec<i32>,
+pub struct Soup {
+    pub p: Vec<f64>,
+    pub n: Vec<f64>,
+    pub uv: Vec<f64>,
+    pub surf: Vec<i32>,
 }
 
 type Corner = [f64; 8];
@@ -166,7 +164,9 @@ fn halve(s: &mut Sampler, out: &mut Soup, a: Corner, b: Corner, c: Corner, k: i3
     let longest = if e[0] >= e[1] && e[0] >= e[2] { 0 } else if e[1] >= e[2] { 1 } else { 2 };
     let half = (e[0] + e[1] + e[2]) / 2.0;
     let area = (half * (half - e[0]) * (half - e[1]) * (half - e[2])).max(0.0).sqrt();
-    if e[longest] > EDGE && area > WIDE && depth < 8 {
+    let split = s.light.split;
+    let fine = split.lawn == Some(k) && e[longest] > split.blade && depth < 10;
+    if fine || (e[longest] > split.edge && area > split.area && depth < 8) {
         let mean = |x: &Corner, y: &Corner| -> Corner { std::array::from_fn(|i| (x[i] + y[i]) / 2.0) };
         let mid: [f64; 3] = std::array::from_fn(|i| (a[i] + b[i] + c[i]) / 3.0);
         let mut lo = [f64::INFINITY; 2];
@@ -180,7 +180,7 @@ fn halve(s: &mut Sampler, out: &mut Soup, a: Corner, b: Corner, c: Corner, k: i3
                 hi[j] = hi[j].max(x);
             }
         }
-        if (0..2).any(|j| !broken[j] && hi[j] - lo[j] > 0.2) {
+        if fine || (0..2).any(|j| !broken[j] && hi[j] - lo[j] > 0.2) {
             let [x, y, z] = [[a, b, c], [b, c, a], [c, a, b]][longest];
             let m = mean(&x, &y);
             halve(s, out, x, m, z, k, depth + 1);
@@ -196,7 +196,7 @@ fn halve(s: &mut Sampler, out: &mut Soup, a: Corner, b: Corner, c: Corner, k: i3
     out.surf.push(k);
 }
 
-fn refine(tree: &Bvh, light: &Light, from: &Soup) -> Soup {
+pub fn refine(tree: &Bvh, light: &Light, from: &Soup) -> Soup {
     let tris = from.surf.len();
     let parts: Vec<Soup> = (0..tris.div_ceil(PIECE))
         .into_par_iter()
@@ -223,7 +223,7 @@ fn refine(tree: &Bvh, light: &Light, from: &Soup) -> Soup {
 }
 
 /// One corner per place, direction, surface and picture spot: the index, and each one's first vertex and triangle.
-fn join(s: &Soup) -> (Vec<u32>, Vec<[u32; 2]>) {
+pub fn join(s: &Soup) -> (Vec<u32>, Vec<[u32; 2]>) {
     let tris = s.surf.len();
     let mut keys: Map<[i64; 9], u32> = Map::default();
     let mut corners = Vec::new();
@@ -253,7 +253,7 @@ fn join(s: &Soup) -> (Vec<u32>, Vec<[u32; 2]>) {
     (index, corners)
 }
 
-fn shade(tree: &Bvh, light: &Light, s: &Soup, corners: &[[u32; 2]], hangars: &[[f64; 3]], power: f64) -> Vec<f32> {
+pub fn shade(tree: &Bvh, light: &Light, s: &Soup, corners: &[[u32; 2]], hangars: &[[f64; 3]], power: f64) -> Vec<f32> {
     let mut out = vec![0f32; corners.len() * 3];
     out.par_chunks_mut(PIECE * 3).zip(corners.par_chunks(PIECE)).for_each(|(out, corners)| {
         let mut sampler = Sampler { tree, light, known: Map::default() };
@@ -321,7 +321,7 @@ pub fn run(input: &[u8], times: &mut Vec<(&'static str, u64)>) -> R<Vec<u8>> {
     lap("read", times);
     let tree = Bvh::new(&soup.p);
     lap("tree", times);
-    let light = Light::new(head[0], head[1], rays);
+    let light = Light::new(head[0], head[1], rays, 7, 3.0, Split::default());
     let hits: Vec<f64> = others
         .par_chunks_exact(8)
         .map(|r| tree.ray([r[0], r[1], r[2]], [r[3], r[4], r[5]], r[6], if r[7] == 1.0 { Want::Farthest } else { Want::Nearest }))

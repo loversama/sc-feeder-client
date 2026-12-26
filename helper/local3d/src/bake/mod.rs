@@ -2,7 +2,9 @@
 //! take over from.
 
 pub mod bvh;
+mod js;
 pub mod light;
+pub mod paint;
 
 /// CPU seconds this process has used, all threads.
 #[cfg(windows)]

@@ -86,11 +86,36 @@ fn light(rest: &[String]) -> R<usize> {
     Ok(0)
 }
 
+/// `paint <paint folder> <id> <placements.json> <cache> <out> [threads]`: a station or city from meshes, materials
+/// and pictures already taken out of the game, painted by our paint files.
+fn paint(rest: &[String]) -> R<usize> {
+    let [paint, id, placements, cache, out, more @ ..] = rest else { return Err("paint <paint folder> <id> <placements.json> <cache> <out> [threads]".into()) };
+    let threads = more.first().map_or(Ok(4), |t| t.parse::<usize>())?.clamp(1, 32);
+    sys::be_modest(3500 << 20);
+    rayon::ThreadPoolBuilder::new().num_threads(threads).build_global()?;
+    let mut report = bake::paint::run(&bake::paint::Args {
+        paint: paint.as_ref(),
+        id,
+        placements: placements.as_ref(),
+        cache: cache.as_ref(),
+        out: out.as_ref(),
+    })?;
+    report["threads"] = json!(threads);
+    report["peakMB"] = json!(sys::peak_memory().0 >> 20);
+    report["cpu_s"] = json!(bake::cpu_seconds());
+    std::fs::write(PathBuf::from(out).join("report.json"), serde_json::to_string_pretty(&report)?)?;
+    say(report);
+    Ok(0)
+}
+
 fn run() -> R<usize> {
     let start = Instant::now();
     let argv: Vec<String> = std::env::args().skip(1).collect();
     if argv.first().is_some_and(|a| a == "light") {
         return light(&argv[1..]);
+    }
+    if argv.first().is_some_and(|a| a == "paint") {
+        return paint(&argv[1..]);
     }
     let a = args()?;
     let limited = sys::be_modest(a.max_memory_mb * 1024 * 1024);
