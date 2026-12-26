@@ -52,6 +52,13 @@ third of the memory. It does not open the game archive. The scripts stay the ref
 too, and `check/speed` compares the two. `light` does only the shade, for the script (`bake/light-native.mjs`).
 It is not yet called by the app.
 
+## A planet's far view (`planet-far`)
+
+Job `planet-far <system> <body> <recipe>` (tab separated, the recipe as JSON on one line) reads the planet's global maps and
+writes `planet/<body>/height.bin`, `climate.bin`, `terrain.png` and `weather.png`, the names the map's planet engine
+loads. The recipe holds our own colours and the planet's height range (`check/planet-recipe.json` is an example); no
+planet is named in the code. The job answers with the share of land and of cloud, to check a build by.
+
 ## In the installer
 
 `node stage.mjs` after a release build puts the program, StarBreaker's licence and the licence texts of every Rust

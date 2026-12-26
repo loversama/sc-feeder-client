@@ -268,6 +268,27 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 };
                 ctx.write_as_entry("xml", &e.name, "", &data, &mut done)?;
             }
+            // a planet's far view from the maps in the game, coloured by the caller's recipe
+            "planet-far" => {
+                let (system, body) = (plain(field(1)?)?, plain(field(2)?)?);
+                let look = crate::bake::planet::Recipe::read(field(3)?)?;
+                let path = |map: &str| format!("data/textures/planets/global/{system}/{body}/{body}_{map}.dds");
+                let heights = crate::bake::planet::heights_of(&ctx.read(ctx.entry(&path("elev"))?, &mut done)?)?;
+                let mut map = |name: &str| -> R<_> { crate::bake::paint::input::decode_picture(&ctx.picture(&path(name), 4096, &mut done)?) };
+                let maps = crate::bake::planet::Maps {
+                    heights,
+                    climate: map("hum_temp")?,
+                    soil: map("soil_color")?,
+                    rock: map("rock_color")?,
+                    clouds: map("cloud_global_property")?,
+                };
+                let made = crate::bake::planet::far(&maps, &look)?;
+                for (file, data) in &made.files {
+                    ctx.out.write(&["planet", body, file], data)?;
+                    done.written += data.len() as u64;
+                }
+                done.data = Some(json!({ "land": made.land, "cloud": made.cloud }));
+            }
             // where a station container and its children place each mesh
             "station" => {
                 let file = plain_file(field(1)?)?;
