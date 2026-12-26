@@ -139,6 +139,8 @@ export function builtGearModels(d: {
   let wanted = new Map<string, Piece>();
   const inFlight = new Set<string>();
   const failed = new Map<string, Piece>();
+  /** How often the helper died while on a piece. */
+  const deaths = new Map<string, number>();
   /** `cls.body` of what can never be built, with the game files that was found in. */
   const hopeless = new Map<string, string>();
   let fullAt = -Infinity;
@@ -187,6 +189,7 @@ export function builtGearModels(d: {
       // other game files: what could not be built may be buildable now, and a builder on the old ones ends
       for (const [key, piece] of failed) wanted.set(key, piece);
       failed.clear();
+      deaths.clear();
       stops = 0;
       todo = null;
       more = true;
@@ -240,6 +243,9 @@ export function builtGearModels(d: {
   const stopped = (e: unknown) => /helper (stopped|ended)|baking ended/.test((e as Error).message);
 
   const forGame = (e: unknown) => /helper stopped: game running/.test((e as Error).message);
+
+  /** The helper crashed (no word why it stops: out of memory, a fault) while on this piece. */
+  const diedOn = (e: unknown) => (e as { during?: boolean }).during === true && /helper ended with/.test((e as Error).message);
 
   const paused = () => (queue ? queue.state.paused : pausedHere);
 
@@ -315,6 +321,7 @@ export function builtGearModels(d: {
             (answer) => {
               relist(answer);
               stops = 0;
+              deaths.delete(key);
               open.delete(key);
               tellPending();
               if (onView.has(key)) arrived(piece.cls);
@@ -326,12 +333,27 @@ export function builtGearModels(d: {
               relist(undefined);
               if (stopped(e)) {
                 // the game started, a patch, or the helper died: wanted again, by the next builder
-                wanted.set(key, piece);
+                let twice = false;
                 if (builder === using) {
                   // the game is a reason to wait, never a failure of the helper
                   if (forGame(e)) helperSawGame = true;
-                  else if (!d.gameRunning()) stops++;
+                  else if (!d.gameRunning()) {
+                    const times = diedOn(e) ? (deaths.get(key) ?? 0) + 1 : 0;
+                    if (times) deaths.set(key, times);
+                    // one more try; a second death is the piece's, and one piece counts once towards giving up
+                    twice = times >= 2;
+                    if (!twice) stops++;
+                  }
                   void drop();
+                }
+                if (!twice) wanted.set(key, piece);
+                else {
+                  // for this run only: it may have been memory, so a restart tries again
+                  deaths.delete(key);
+                  failed.set(key, piece);
+                  d.warn(`Gear model not built for ${piece.cls}: the builder ended twice on it`);
+                  tellPending();
+                  if (onView.has(key)) arrived(piece.cls);
                 }
               } else if (/ENOSPC|no space left|os error (28|112)\b/i.test((e as Error).message)) {
                 // a full disk says nothing about the piece: it waits and is tried again
