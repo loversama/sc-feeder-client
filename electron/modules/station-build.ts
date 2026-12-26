@@ -7,6 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Local3dWait } from '../../shared/local3d';
 import type { Paint } from './station-paint';
+import { gameRuns, pcInTheWay } from './local3d-errors';
 
 /** Put up by one whenever the export or the painter would make something else of the same game files and paint. */
 export const STATION_BUILDER = 1;
@@ -14,8 +15,10 @@ export const STATION_BUILDER = 1;
 const WATCH_MS = 1000;
 /** A helper that ends on its own this often in a row cannot work here: no more tries this run. */
 const MAX_STOPS = 3;
-const FOR_GAME = /helper stopped: (game running|archive changed)/;
+const forPatch = (message: string) => /helper stopped: archive changed/.test(message);
 const GAME_HOLD_MS = 30_000;
+/** After the PC was in the way (disk, a locked or blocked file), this long until it is tried again. */
+const PC_HOLD_MS = 5 * 60_000;
 const FILE = /^[a-z0-9-]{1,60}\.[A-Za-z]{1,12}\.[0-9a-f]{12}\.(bin|png|webp)$/;
 
 export type Listed = Record<string, { file: string; bytes: number }>;
@@ -164,6 +167,8 @@ export function stationBuilder(d: {
     const paint = await d.paint();
     const game = await d.game();
     if (disposed || running) return;
+    // a game session ends what went wrong before it
+    if (d.waits() === 'game') stops = 0;
     if (!paint || !game || d.waits() || d.gearFirst() || stops >= MAX_STOPS || now() < heldUntil) return void rest();
     const id = await next(paint, game);
     // another look may have started one meanwhile
@@ -190,8 +195,12 @@ export function stationBuilder(d: {
         // stopped by us or by the game starting: it stays wanted
         if (stop.signal.aborted) return;
         // the game or a patch is a reason to wait, never a crash of the helper
-        if (FOR_GAME.test(e.message)) return void (heldUntil = now() + GAME_HOLD_MS);
-        if (/helper (stopped|ended)/.test(e.message)) {
+        if (gameRuns(e.message) || forPatch(e.message)) return void (heldUntil = now() + GAME_HOLD_MS);
+        // neither says anything about the station: it stays wanted, and after three in a row the page says so
+        const inTheWay = pcInTheWay(e.message);
+        if (inTheWay) heldUntil = now() + PC_HOLD_MS;
+        if (inTheWay || /helper (stopped|ended)/.test(e.message)) {
+          d.warn(`station ${id} will be tried again: ${e.message}`);
           if (++stops === MAX_STOPS) d.stopped?.();
           return;
         }

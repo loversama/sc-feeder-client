@@ -208,6 +208,49 @@ test('one that cannot be built is not tried again until something changes', asyn
   await r.stations.dispose();
 });
 
+test('a full disk or a locked file fails no station: it waits, says so after three, and Try again goes on', async () => {
+  const r = rig();
+  await r.stations.station('alpha');
+  const trouble = ['ENOSPC: no space left on device', 'EBUSY: resource busy or locked', 'spawn EPERM'];
+  for (const [i, why] of trouble.entries()) {
+    await until(() => r.building());
+    await r.die(why);
+    await until(() => r.log.warned.length === i + 1);
+    r.stations.tick();
+    await sleep();
+    assert.equal(r.building(), false, 'held back for a while');
+    r.clock.at += 6 * 60_000;
+    r.stations.tick();
+  }
+  await sleep();
+  assert.equal(r.building(), false);
+  assert.equal(r.clock.stopped, 1);
+  assert.equal(r.stations.gaveUp(), true);
+  r.stations.retry();
+  await r.step();
+  await until(() => r.log.built.length === 1);
+  await r.stations.dispose();
+});
+
+test('a game session ends what went wrong before it', async () => {
+  const r = rig();
+  await r.stations.station('alpha');
+  for (let i = 0; i < 3; i++) {
+    await until(() => r.building());
+    await r.die('helper ended');
+    r.stations.tick();
+  }
+  await until(() => r.stations.gaveUp());
+  r.world.waits = 'game';
+  r.stations.tick();
+  await until(() => !r.stations.gaveUp());
+  r.world.waits = null;
+  r.stations.tick();
+  await r.step();
+  await until(() => r.log.built.length === 1);
+  await r.stations.dispose();
+});
+
 const PAINT = {
   'family-stanton.json': { family: 'stanton' },
   'alpha.json': { family: 'stanton', source: { container: 'rs_ext_alpha.socpak' } },

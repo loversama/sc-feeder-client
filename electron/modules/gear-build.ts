@@ -13,6 +13,7 @@ import { BODY_CLASS, HEAD_CLASS, STAND_IN, wantedClasses, type GearBody, type Ge
 import { MIN_FREE_DISK_BYTES, type Local3dWait } from '../../shared/local3d';
 import type { GearModels } from './gear-models';
 import { gearQueue } from './gear-queue';
+import { diskFull, gameRuns } from './local3d-errors';
 
 export type Piece = { cls: string; how: 'worn' | 'rigid'; body: GearBody | 's' };
 /** helper/local3d/bake/builder.mjs, as far as it is used here. */
@@ -239,7 +240,7 @@ export function builtGearModels(d: {
 
   const stopped = (e: unknown) => /helper (stopped|ended)|baking ended/.test((e as Error).message);
 
-  const forGame = (e: unknown) => /helper stopped: game running/.test((e as Error).message);
+  const forGame = (e: unknown) => gameRuns((e as Error).message);
 
   const paused = () => (queue ? queue.state.paused : pausedHere);
 
@@ -333,7 +334,7 @@ export function builtGearModels(d: {
                   else if (!d.gameRunning()) stops++;
                   void drop();
                 }
-              } else if (/ENOSPC|no space left|os error (28|112)\b/i.test((e as Error).message)) {
+              } else if (diskFull((e as Error).message)) {
                 // a full disk says nothing about the piece: it waits and is tried again
                 wanted.set(key, piece);
                 fullAt = now();
