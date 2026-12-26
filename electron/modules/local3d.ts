@@ -22,14 +22,15 @@ import { gearPictures } from './gear-pictures';
 import { gameArchive, helperProgram } from './local3d-paths';
 import { stopLocal3d, whenStopping } from './local3d-stop';
 import { openAsk, registerAskIpc, fromAsk } from './local3d-ask';
-import { isOwnPage, isSite, senderIsOwnPage } from './site-guard';
+import { localStations } from './station-app';
+import { isOwnPage, isSite, senderIsOwnPage, siteUrl } from './site-guard';
 import { SERVER_API_URL } from './server-config';
 import itemNames from '../../shared/data/item-names.json';
 import { LOCAL3D_OFF, forSite, type Local3dState } from '../../shared/local3d';
 
 const MODULE_NAME = 'Local3d';
 /** What the builder leaves in its folder; "Delete" takes these and nothing else. */
-const LEFT_BEHIND = ['models', 'built-from', 'built-from.json', 'deps.json', 'skeleton.json', 'queue.json', 'gear', 'pose', 'tex'];
+const LEFT_BEHIND = ['stations', 'station-work', 'station-paint', 'models', 'built-from', 'built-from.json', 'deps.json', 'skeleton.json', 'queue.json', 'gear', 'pose', 'tex'];
 /** Changes close together are told as one. */
 const TELL_MS = 250;
 /** The models' size is counted again at most this often. */
@@ -168,6 +169,26 @@ export function local3dGear(): GearModels {
   return (builder ??= makeBuilder());
 }
 
+/** Stations, built after own gear with the same yes and the same reasons to wait. */
+const stations = localStations({
+  work,
+  archive,
+  program: () => helperProgram({ packaged: app.isPackaged, resources: process.resourcesPath, appPath: app.getAppPath(), env: process.env }),
+  paintUrl: () => `${siteUrl()}/paint.json`,
+  paintFolder: () => (!app.isPackaged ? process.env.VOIDLOG_STATION_PAINT : undefined),
+  on: () => offered() && isOn(),
+  everything: () => getLocal3dYes(),
+  gear: () => builder,
+  gearWhy: () => why,
+  gameRunning: () => buildWaitsNow(),
+  freeDisk,
+  changed: (state) => {
+    for (const wc of webContents.getAllWebContents()) if (!wc.isDestroyed() && isSite(wc.getURL())) wc.send('local3d:station-changed', state);
+  },
+  warn: (m) => logger.warn(MODULE_NAME, m),
+});
+const buildWaitsNow = buildWaits({ verdict: getGameDetection, check: diagnoseGame });
+
 /** The yes: kept, 3D on, and building starts at once. */
 async function yes(): Promise<void> {
   setLocal3dYes(true);
@@ -184,7 +205,10 @@ function setOn(on: boolean): void {
   setLocal3dOn(on);
   if (on) local3dGear();
   builder?.setOn(isOn());
-  if (!isOn()) why = null;
+  if (!isOn()) {
+    why = null;
+    void stations.stop();
+  }
   changed();
 }
 
@@ -192,6 +216,7 @@ function setOn(on: boolean): void {
 async function remove(): Promise<void> {
   setLocal3dOn(false);
   await builder?.dispose();
+  await stations.stop();
   builder = null;
   why = null;
   for (const name of LEFT_BEHIND) await fs.rm(path.join(work(), name), { recursive: true, force: true }).catch(() => undefined);
@@ -211,6 +236,7 @@ export function startLocal3d(tell: (channel: string, value: unknown) => void): v
   const pictures = gearPictures({ base: SERVER_API_URL, dir: path.join(app.getPath('userData'), 'gear-pictures'), warn: (m) => logger.warn(MODULE_NAME, m) });
   onGamePoll((running) => {
     builder?.gameChanged(running);
+    stations.tick();
     // the free space and the folder are not told by anything else
     if (why) changed();
   });
@@ -222,9 +248,8 @@ export function startLocal3d(tell: (channel: string, value: unknown) => void): v
   });
   // for the website: what is built of these pieces, and one file of it; nothing while 3D is off
   ipcMain.handle('local3d:gear', (e, classes: unknown, body: unknown) => (mayUse(e) ? local3dGear().set(Array.isArray(classes) ? classes.slice(0, 64) : [], body) : null));
-  ipcMain.handle('local3d:file', (e, name: unknown) => (mayUse(e) ? local3dGear().file(name) : null));
-  // no station builder in the app yet: the answer's shape is fixed (helper/local3d/README.md)
-  ipcMain.handle('local3d:station', (e, id: unknown) => (mayUse(e) && typeof id === 'string' ? { id, state: 'unavailable' as const } : null));
+  ipcMain.handle('local3d:file', async (e, name: unknown) => (mayUse(e) ? ((await local3dGear().file(name)) ?? stations.file(name)) : null));
+  ipcMain.handle('local3d:station', (e, id: unknown) => (mayUse(e) && typeof id === 'string' ? stations.station(id) : null));
   ipcMain.handle('local3d:picture', (e, cls: unknown) => (senderIsOwnPage(e) ? pictures.picture(cls) : null));
   ipcMain.handle('local3d:ask', (e) => {
     if (mayUse(e) && offered()) openAsk(e.sender);
@@ -232,7 +257,7 @@ export function startLocal3d(tell: (channel: string, value: unknown) => void): v
   ipcMain.handle('local3d:set-on', (e, on: unknown) => {
     if (mayUse(e)) setOn(on === true);
   });
-  ipcMain.handle('local3d:pause', (e, paused: unknown) => (mayUse(e) ? builder?.pause(paused === true) : undefined));
+  ipcMain.handle('local3d:pause', (e, paused: unknown) => (mayUse(e) ? (stations.pause(paused === true), builder?.pause(paused === true)) : undefined));
   ipcMain.handle('local3d:retry', (e) => {
     if (senderIsOwnPage(e)) builder?.retry();
   });
@@ -247,5 +272,8 @@ export function startLocal3d(tell: (channel: string, value: unknown) => void): v
   registerAskIpc({ yes });
 
   // after a restart with 3D on, the rest goes on without any page being opened
-  if (isOn() && !devFolder()) local3dGear();
+  if (isOn() && !devFolder()) {
+    local3dGear();
+    stations.tick();
+  }
 }
