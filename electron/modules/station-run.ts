@@ -8,7 +8,8 @@ import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
 import type { Listed, StationRunner } from './station-build';
 import { EXPECTED, type Expected } from './station-paint';
 
-const THREADS = '4';
+// the helper works it out from this PC's cores and free memory
+const THREADS = 'auto';
 /** About as long as painting takes. */
 const CREEP_MS = 20_000;
 /** After so many stations one reading is closed and begun anew: what it keeps grows with every one. */

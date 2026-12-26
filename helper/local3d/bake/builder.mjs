@@ -24,7 +24,7 @@ import { BASE, BUILDER, stampId } from './kinds.mjs';
 
 /** The helper in one-by-one mode. `send` answers with the progress lines of the jobs sent. */
 export function startHelper(work, { program = process.env.VOIDLOG_LOCAL3D, archive = process.env.VOIDLOG_ARCHIVE } = {}) {
-  const { VOIDLOG_THREADS: threads = '4' } = process.env;
+  const { VOIDLOG_THREADS: threads = 'auto' } = process.env;
   if (!program || !archive) throw Error('set VOIDLOG_LOCAL3D and VOIDLOG_ARCHIVE');
   const extra = process.env.VOIDLOG_STOP_FOR ? ['--also-stop-for', process.env.VOIDLOG_STOP_FOR] : [];
   const child = spawn(program, ['--archive', archive, '--out', work, '--list', '-', '--threads', threads, ...extra], { stdio: ['pipe', 'pipe', 'inherit'] });
