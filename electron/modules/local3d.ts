@@ -122,7 +122,6 @@ function makeBuilder(): BuiltGearModels {
       return openBuilder(work(), {
         program: helperProgram({ packaged: app.isPackaged, resources: process.resourcesPath, appPath: app.getAppPath(), env: process.env }),
         archive: found,
-        workerFile: path.join(app.getAppPath(), 'dist-electron', 'bake-worker.mjs'),
       });
     },
     gameRunning: buildWaits({ verdict: getGameDetection, check: diagnoseGame }),

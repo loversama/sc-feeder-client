@@ -1,7 +1,7 @@
 /** The development source that builds models on this PC (gear-build.ts), with a made-up builder. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -488,8 +488,8 @@ test('what an older builder could not build is tried again by a newer one', asyn
 });
 
 /**
- * builder.mjs itself, with a made-up helper and baker: `game` is what the archive's index and the database hold.
- * The helper answers as the real one does (jobs.rs: values, reads, sums).
+ * builder.mjs itself, with a made-up helper: `game` is what the archive's index and the database hold.
+ * The helper answers as the real one does (jobs.rs: gear, values, reads, sums).
  */
 async function madeUp() {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'vl-builder-'));
@@ -498,6 +498,7 @@ async function madeUp() {
   process.env.VOIDLOG_ARCHIVE = archive;
   const game = { sums: { mesh: '1', paint: '1', other: '1' } as Record<string, string>, tint: 'red', baked: [] as string[], jobs: [] as string[] };
   let read: string[] = [];
+  const manifest = { items: {} as Record<string, unknown>, bodies: {} };
   const helper = {
     started: Promise.resolve(),
     events: [],
@@ -508,7 +509,16 @@ async function madeUp() {
         const [kind, ...rest] = line.split('\t');
         game.jobs.push(kind);
         let data: unknown;
-        if (kind === 'rigid') read.push('mesh', 'paint');
+        if (kind === 'gear') {
+          const [cls, , body] = rest;
+          read.push('mesh', 'paint');
+          game.baked.push(cls);
+          mkdirSync(path.join(work, 'models'), { recursive: true });
+          writeFileSync(path.join(work, 'models', `${cls}.bin`), 'x');
+          manifest.items[cls] = { files: { [body]: { file: `${cls}.bin` } } };
+          writeJson(path.join(work, 'models', 'manifest.json'), manifest);
+          data = { made: {}, manifest };
+        }
         if (kind === 'values') data = [`tint ${game.tint}`];
         if (kind === 'reads') [data, read] = [read.map((name) => [name, game.sums[name]]), []];
         if (kind === 'sums') data = rest.map((name) => game.sums[name] ?? null);
@@ -517,22 +527,10 @@ async function madeUp() {
     close: async () => {},
     abort: async () => {},
   };
-  const manifest = { items: {} as Record<string, unknown>, bodies: {} };
-  const baker = {
-    bake: async ({ cls, body }: Piece) => {
-      game.baked.push(cls);
-      await fs.mkdir(path.join(work, 'models'), { recursive: true });
-      await fs.writeFile(path.join(work, 'models', `${cls}.bin`), 'x');
-      manifest.items[cls] = { files: { [body]: { file: `${cls}.bin` } } };
-      writeJson(path.join(work, 'models', 'manifest.json'), manifest);
-      return { made: {}, manifest };
-    },
-    stop: async () => {},
-  };
   /** One run of the builder; `patched` as after a game update. */
   const run = async (patched = false) => {
     if (patched) await fs.appendFile(archive, '.');
-    const builder = await openBuilder(work, { helper, baker });
+    const builder = await openBuilder(work, { helper });
     game.jobs.length = 0;
     const answer = (await builder.piece({ cls: RIFLE, how: 'rigid', body: 's' })) as { made: unknown; from: Record<string, string> };
     await builder.close();
