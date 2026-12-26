@@ -238,7 +238,8 @@ fn cell_mean(atlas: &[f32], tile: usize) -> [f64; 3] {
     sum.map(|v| v * 2.0 / (CELL * CELL) as f64)
 }
 
-fn thin(near: &[Near], index: &[u32], target: usize, atlas: &[f32]) -> (Vec<Near>, Vec<u32>) {
+/// `pictures`: the sheet, when the paint file asks for `farPicture`.
+fn thin(near: &[Near], index: &[u32], target: usize, pictures: Option<&[f32]>) -> (Vec<Near>, Vec<u32>) {
     // a small station can have fewer triangles than the level asks for
     let target = target.min(index.len() / 3);
     let mut at: HashMap<[i64; 3], u32> = HashMap::new();
@@ -268,9 +269,9 @@ fn thin(near: &[Near], index: &[u32], target: usize, atlas: &[f32]) -> (Vec<Near
             *used.entry(k).or_insert_with(|| {
                 let mut c = near[rep[k as usize] as usize];
                 if c.s.tile != 0 {
-                    // the picture is left out from here on: its average stays on the paint, or a dark floor turns
-                    // grey further away. Windows keep the bare colour, which is what they show at night
-                    if !c.s.windows {
+                    // the picture is left out from here on. With `farPicture` its average stays on the paint, or a
+                    // dark floor turns grey further away. Windows keep the bare colour, which they show at night
+                    if let Some(atlas) = pictures.filter(|_| !c.s.windows) {
                         let mean = cell_mean(atlas, c.s.tile);
                         c.s.colour = std::array::from_fn(|j| c.s.colour[j] * mean[j]);
                     }
@@ -726,8 +727,10 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     let city = d.ground.is_some();
     let target = |name: &str, other: usize| station[name].as_u64().map_or(other, |v| v as usize);
     let (mid_target, far_target) = (target("mid", 30000), target("far", 8000));
+    // off unless asked for: the stations as approved show the bare paint further away
+    let pictures = station["farPicture"].as_bool().or_else(|| family["farPicture"].as_bool()).unwrap_or(false).then_some(&atlas[..]);
     let ((mid, far_level), near_mesh) = rayon::join(
-        || rayon::join(|| thin(&near, &d.index, mid_target, &atlas), || thin(&near, &d.index, far_target, &atlas)),
+        || rayon::join(|| thin(&near, &d.index, mid_target, pictures), || thin(&near, &d.index, far_target, pictures)),
         || paint_mesh(&near, d.index.clone(), ext, city),
     );
     let (mid_tris, far_tris) = (mid.1.len() / 3, far_level.1.len() / 3);
