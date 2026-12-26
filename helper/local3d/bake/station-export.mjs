@@ -45,8 +45,9 @@ export function inFrame(whole, shell, name) {
  * `cache` and answers with the placements file and what could not be read. `raw`: the pictures stay as the helper wrote
  * them, under their .png name; the helper's own painter reads that, the script one does not. `shared`: one object
  * passed to several stations built into the same `cache`; what they have in common is then read once.
+ * `nearMin`: from how wide a part on its materials are read; a ground building's parts are smaller than a station's.
  */
-export async function exportStation({ helper, helperDir, cache, source, step = () => {}, raw: pixels = false, shared }) {
+export async function exportStation({ helper, helperDir, cache, source, step = () => {}, raw: pixels = false, shared, nearMin = NEAR_MIN }) {
   const outside = source.outside ? new RegExp(source.outside) : OUTSIDE;
   fs.mkdirSync(cache, { recursive: true });
   const failed = {};
@@ -127,7 +128,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
     }
     return hi[0] >= lo[0] ? Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) : 0;
   }
-  const large = bases.filter((b) => widest(b) >= NEAR_MIN);
+  const large = bases.filter((b) => widest(b) >= nearMin);
   for (const level of ['_lod2', '_lod3', '_lod4']) await jobs('mesh level', meshJobs(large, level), keep);
   step('materials', 0, 1);
 
@@ -145,7 +146,9 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   const data = path.join(cache, 'x', 'Data');
   const texts = new Map();
   async function materials(names) {
-    const wanted = [...new Set(names.map((n) => n.replace(/\\/g, '/').replace(/\.mtl$/i, '')))].filter((n) => !texts.has(n.toLowerCase()));
+    // one file whatever the spelling: two jobs for it would write over each other
+    const spelt = new Map(names.map((n) => n.replace(/\\/g, '/').replace(/\.mtl$/i, '')).map((n) => [n.replace(/^data\//i, '').toLowerCase(), n]));
+    const wanted = [...spelt.values()].filter((n) => !texts.has(n.toLowerCase()));
     await jobs('material', wanted.map((n) => ({ n, line: `xml\t${n}.mtl` })), (j) => {
       const to = path.join(data, `${j.n.replace(/^data\//i, '')}.mtl`);
       move(made('xml', `${j.n}.mtl`), to);
