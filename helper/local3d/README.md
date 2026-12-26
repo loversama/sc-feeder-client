@@ -76,11 +76,14 @@ settings to come. `VOIDLOG_GEAR_FREE_BYTES=1` in a development run shows the wai
 
 `check/app-build-shot.mjs` runs the built app with the switch on against a made-up server and writes down every request.
 
-### Decided, not built yet
+### Everything in the background
 
-All gear is built in the background while the game is closed, once the player has said yes: own gear first, then the
-gear of friends and org members seen lately, then the rest. It can be paused and goes on after a restart. That is the
-answer to gear met during the game that was never built.
+`VOIDLOG_GEAR_ALL=1` (beside `VOIDLOG_GEAR_BUILD=1`) stands in for the player's yes until the popup asks. While
+nothing on screen waits, the builder then works through every armour piece, backpack and handheld gun, one at a time:
+the player's own, then what a view asked for in the last 60 days, then the rest; armour for the body the player's own
+gear was last shown on. It waits for the same things as on demand, can be paused (`pause` in `gear-build.ts`; no
+button yet), and goes on after a restart: `queue.json` beside the models keeps the pause, the own and seen classes and
+what could not be built from these game files. A friend's gear counts as seen only when a view showed it.
 
 Still to check: Windows as the app's side of this, a film of the swap, Org and Body cams in the built app.
 

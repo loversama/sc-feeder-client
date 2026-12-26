@@ -4,7 +4,7 @@
  * only those two, showing our own files, are answered.
  */
 import { app, BrowserWindow, ipcMain, net, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import { stat } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { freemem } from 'node:os';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -37,6 +37,7 @@ import { ONLY_PLAYER, wornFromBackups } from '../worn-backups';
 import { nameOfItem } from '../item-names';
 import { createGearModels, localGearModels, type GearModels } from '../gear-models';
 import { builtGearModels, buildWaits, gearBuildOn, type Builder } from '../gear-build';
+import { allGear } from '../gear-queue';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { PageCrew } from './page-crew';
@@ -190,6 +191,13 @@ function builtGear(): GearModels {
       const s = await stat(process.env.VOIDLOG_ARCHIVE ?? '').catch(() => null);
       return s && { id: `${s.size}:${Math.round(s.mtimeMs)}`, writtenAt: s.mtimeMs };
     },
+    // stands in for the player's yes until the popup asks: every piece of gear, not only what a view shows
+    everything: process.env.VOIDLOG_GEAR_ALL === '1'
+      ? {
+          classes: async () => allGear(Object.keys(JSON.parse(await readFile(path.join(app.getAppPath(), 'shared', 'data', 'item-names.json'), 'utf8')) as object)),
+          own: () => Object.values(kitStore.kit.slots).flatMap((item) => (item?.cls ? [item.cls.toLowerCase()] : [])),
+        }
+      : undefined,
     // to see the waiting state: pretend this much memory is free
     freeBytes: () => Number(process.env.VOIDLOG_GEAR_FREE_BYTES || freemem()),
     warn: (m) => logger.warn(MODULE_NAME, m),

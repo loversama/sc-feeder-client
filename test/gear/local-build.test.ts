@@ -7,6 +7,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { builtGearModels, buildWaits, gearBuildOn, pieceOf, SETTLE_MS, type Piece } from '../../electron/modules/gear-build';
 import { readJson, stampOf, writeJson } from '../../helper/local3d/bake/files.mjs';
+import { allGear } from '../../electron/modules/gear-queue';
 import { STAND_IN } from '../../shared/telemetry/gear-set';
 
 const HELMET = 'made_up_heavy_helmet_01';
@@ -14,7 +15,7 @@ const RIFLE = 'made_up_rifle_01';
 const sleep = (ms = 25) => new Promise((done) => setTimeout(done, ms));
 
 /** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
-function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string; writtenAt?: number } = {}) {
+function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string; writtenAt?: number; everything?: string[]; own?: string[]; work?: string } = {}) {
   const queue: Array<{ piece: Piece; done: () => void; fail: (e: Error) => void; promise: Promise<unknown> }> = [];
   const waitingFor = (piece: Piece) => {
     const item = { piece } as (typeof queue)[number];
@@ -25,7 +26,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
   const machine = { free: change.free ?? 16e9, archive: change.archive ?? 'now', writtenAt: change.writtenAt ?? 0, time: 1e9 };
   const manifest: { items: Record<string, { slot: string; paint: string[]; files: Record<string, unknown> }>; bodies: Record<string, unknown> } = { items: {}, bodies: {} };
   const game = { running: change.running ?? false };
-  const work = path.join(os.tmpdir(), `vl-built-${process.pid}-${Math.random().toString(36).slice(2)}`);
+  const work = change.work ?? path.join(os.tmpdir(), `vl-built-${process.pid}-${Math.random().toString(36).slice(2)}`);
   const dir = path.join(work, 'models');
   const write = async () => (await fs.mkdir(dir, { recursive: true }), fs.writeFile(path.join(dir, 'manifest.json'), JSON.stringify(manifest)));
   const builtFrom: Record<string, string> = {};
@@ -39,6 +40,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     waiting: (why) => log.waiting.push(why),
     archive: async () => ({ id: machine.archive, writtenAt: machine.writtenAt }),
     now: () => machine.time,
+    everything: change.everything && { classes: async () => change.everything!, own: () => change.own ?? [] },
     freeBytes: () => machine.free,
     warn: (m) => log.warned.push(m),
     open: async () => {
@@ -308,4 +310,68 @@ test('a fresh start does not wait for a game that is only a recently written log
   assert.equal(waits(), true);
   verdict = { running: false, via: null };
   assert.equal(waits(), false);
+});
+
+const OTHER = 'made_up_rifle_02';
+const look = async (r: ReturnType<typeof rig>) => (r.models.gameChanged(false), await sleep());
+
+test('the whole list: armour, backpacks and guns, no magazines or boxes', () => {
+  assert.deepEqual(allGear(['made_up_rifle_01_mag', 'carryable_pistol_case', 'made_up_hat_01', RIFLE, HELMET]), [HELMET, RIFLE]);
+});
+
+test('after the yes, everything is built one piece at a time: own first, then what was seen, then the rest', async () => {
+  const r = rig({ everything: [HELMET, OTHER, RIFLE], own: [RIFLE] });
+  await look(r);
+  assert.deepEqual(r.waiting(), [`${STAND_IN}.m`], 'the body before anything');
+  await r.step();
+  assert.deepEqual(r.waiting(), [`${RIFLE}.s`]);
+  // somebody is met: what is on screen goes ahead of the list
+  await r.models.set([OTHER], 'm');
+  await sleep();
+  assert.deepEqual(r.waiting(), [`${OTHER}.s`, `${RIFLE}.s`]);
+  await r.step();
+  await r.step();
+  assert.deepEqual(r.waiting(), [`${HELMET}.m`]);
+  assert.deepEqual(r.log.told.flat(), [OTHER], 'views hear only of what they asked for');
+  await r.step();
+  assert.deepEqual(r.waiting(), []);
+  await r.models.dispose();
+});
+
+test('paused stays paused over a restart, and goes on where it was', async () => {
+  const first = rig({ everything: [HELMET, RIFLE] });
+  await look(first);
+  await first.step();
+  await first.models.pause(true);
+  await first.step();
+  assert.deepEqual(first.waiting(), [], 'the piece being built is finished, no other is started');
+  await first.models.dispose();
+  const second = rig({ everything: [HELMET, RIFLE], work: first.work });
+  Object.assign(second.manifest, first.manifest);
+  await fs.copyFile(path.join(first.work, 'built-from.json'), path.join(first.work, 'kept.json'));
+  await look(second);
+  assert.deepEqual(second.waiting(), []);
+  await second.models.pause(false);
+  await sleep();
+  assert.equal(second.waiting().length, 1, 'what is left');
+  await second.models.dispose();
+});
+
+test('what cannot be built is not tried again after a restart, until the game files change', async () => {
+  const first = rig({ everything: [RIFLE] });
+  await look(first);
+  await first.step();
+  await first.step('no entity record');
+  await first.models.dispose();
+  const second = rig({ everything: [RIFLE], work: first.work });
+  Object.assign(second.manifest, first.manifest);
+  await look(second);
+  assert.deepEqual(second.waiting(), []);
+  second.machine.archive = 'patched';
+  second.machine.writtenAt = second.machine.time;
+  await look(second);
+  second.machine.time += SETTLE_MS;
+  await look(second);
+  assert.deepEqual(second.waiting(), [`${STAND_IN}.m`]);
+  await second.models.dispose();
 });
