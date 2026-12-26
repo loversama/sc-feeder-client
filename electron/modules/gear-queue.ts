@@ -10,14 +10,14 @@ import path from 'node:path';
 const SEEN_MS = 60 * 86_400_000;
 const SEEN_MAX = 500;
 
-export type QueueState = { paused: boolean; body: 'm' | 'f'; own: string[]; seen: Record<string, number>; failed: Record<string, string> };
+export type QueueState = { paused: boolean; body: 'm' | 'f'; own: string[]; seen: Record<string, number>; failed: Record<string, string>; /** Of those: nothing in the game to build them from. */ never: Record<string, string> };
 
 /** Every class of armour, backpack and handheld gun among the game's item names. */
 export const allGear = (classes: readonly string[]): string[] =>
   classes.filter((c) => (/_(helmet|core|arms|legs|backpack)_|undersuit|flightsuit/.test(c) || /_(rifle|pistol|smg|shotgun|sniper|lmg|hmg|glauncher)_/.test(c)) && !/_mag(_|$)|^carryable_/.test(c)).sort();
 
 export function gearQueue(file: string, now: () => number = Date.now) {
-  let state: QueueState = { paused: false, body: 'm', own: [], seen: {}, failed: {} };
+  let state: QueueState = { paused: false, body: 'm', own: [], seen: {}, failed: {}, never: {} };
   let writing: Promise<void> = Promise.resolve();
   const loaded = fs.readFile(file, 'utf8').then((text) => void (state = { ...state, ...(JSON.parse(text) as QueueState) })).catch(() => undefined);
   // written beside and renamed over, one write after the other
@@ -49,9 +49,10 @@ export function gearQueue(file: string, now: () => number = Date.now) {
       state.seen = Object.fromEntries(recent.slice(0, SEEN_MAX));
       await save();
     },
-    async failed(key: string, files: string): Promise<void> {
+    async failed(key: string, files: string, never = false): Promise<void> {
       await loaded;
       state.failed[key] = files;
+      if (never) state.never[key] = files;
       await save();
     },
     /** In the order to build: own, seen lately (the latest first), the rest. */

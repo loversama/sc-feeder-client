@@ -5,7 +5,7 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { builtGearModels, buildWaits, gearBuildOn, pieceOf, SETTLE_MS, type Piece } from '../../electron/modules/gear-build';
+import { builtGearModels, buildWaits, FULL_WAIT_MS, gearBuildOn, neverBuilt, pieceOf, SETTLE_MS, type Piece } from '../../electron/modules/gear-build';
 import { readJson, readPacked, stampOf, writeJson, writePacked } from '../../helper/local3d/bake/files.mjs';
 import { openBuilder } from '../../helper/local3d/bake/builder.mjs';
 import { BUILDER, stampId } from '../../helper/local3d/bake/kinds.mjs';
@@ -452,6 +452,56 @@ test('what cannot be built is not tried again after a restart, until the game fi
   await look(second);
   assert.deepEqual(second.waiting(), [`${STAND_IN}.m`]);
   await second.models.dispose();
+});
+
+test('only what the game files cannot give is named as never built', () => {
+  assert.ok(neverBuilt('no entity record', RIFLE));
+  assert.ok(neverBuilt('nothing to draw', RIFLE));
+  assert.ok(neverBuilt(`not worn: ["${HELMET}: no such wearable item"]`, HELMET));
+  assert.ok(neverBuilt(`not worn: ["${HELMET}: no Female mesh"]`, HELMET));
+  assert.ok(!neverBuilt(`not worn: ["${STAND_IN}: no such wearable item"]`, HELMET), 'the figure underneath');
+  assert.ok(!neverBuilt(`not worn: ["${HELMET}: no free port accepts Char_Armor_Helmet"]`, HELMET));
+  assert.ok(!neverBuilt('body: nothing to draw', HELMET));
+  assert.ok(!neverBuilt('helper stopped: game running', HELMET));
+  assert.ok(!neverBuilt('ENOSPC: no space left on device, write', HELMET));
+  assert.ok(!neverBuilt('no texture x', HELMET));
+});
+
+test('a view is told which pieces will never have a model, also after a restart; a passing fault is not one', async () => {
+  const first = rig({ everything: [RIFLE, 'made_up_rifle_02'] });
+  await look(first);
+  await first.models.set([RIFLE, 'made_up_rifle_02'], 'm');
+  await sleep();
+  for (let i = 0; i < 4 && first.waiting().length; i++) {
+    const cls = first.waiting()[0]!;
+    await first.step(cls.startsWith(RIFLE) ? 'no entity record' : cls.startsWith('made_up_rifle_02') ? 'something broke' : undefined);
+  }
+  const found = await first.models.set([RIFLE, 'made_up_rifle_02'], 'm');
+  assert.deepEqual(found.none, [RIFLE]);
+  assert.ok(first.log.told.flat().includes(RIFLE), 'told, so that the view asks again');
+  await first.models.dispose();
+  const second = rig({ everything: [RIFLE], work: first.work });
+  Object.assign(second.manifest, first.manifest);
+  await look(second);
+  assert.deepEqual((await second.models.set([RIFLE], 'm')).none, [RIFLE]);
+  await sleep();
+  assert.ok(!second.waiting().includes(`${RIFLE}.s`), 'not tried again');
+  await second.models.dispose();
+});
+
+test('a full disk loses nothing: the piece waits and is tried again', async () => {
+  const r = rig();
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  await r.step();
+  await r.step('ENOSPC: no space left on device, write');
+  assert.equal((await r.models.set([RIFLE], 'm')).none, undefined);
+  assert.equal(r.log.waiting.at(-1), 'disk');
+  r.machine.time += FULL_WAIT_MS;
+  r.models.gameChanged(false);
+  await sleep();
+  assert.deepEqual(r.waiting(), [`${RIFLE}.s`]);
+  await r.models.dispose();
 });
 
 test('with little disk space left the builder waits instead of starting', async () => {
