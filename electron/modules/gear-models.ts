@@ -16,8 +16,8 @@ const DAY_MS = 86_400_000;
 const UNUSED_MS = 60 * DAY_MS;
 
 export type GearModels = {
-  /** The models for these classes; those without one are left out. */
-  set(worn: readonly unknown[]): Promise<GearSet>;
+  /** The models for these classes; those without one are left out. `body`: the one they will be drawn on. */
+  set(worn: readonly unknown[], body?: unknown): Promise<GearSet>;
   /** One file of a set, or null. `again`: the kept copy could not be decoded, so drop it and fetch it once more. */
   file(name: unknown, again?: unknown): Promise<Uint8Array | null>;
   /** Removes kept files that no known item names, or that nobody has drawn for 60 days. */

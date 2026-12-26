@@ -377,6 +377,8 @@ declare global {
     };
     /** Native Telemetry page bridge (electron/preload.ts). */
     voidlogTelemetry?: import('./types/telemetry-page').VoidlogTelemetryApi;
+    /** 3D from the player's own game files (electron/preload.ts). */
+    voidlogLocal3d?: import('./types/telemetry-page').VoidlogLocal3d;
     // For webview preload to communicate back to Electron host (WebContentPage.vue)
     electronAuthBridge: { // Changed to required as it's always exposed
       getStoredAuthData: () => Promise<AuthData>; // Added

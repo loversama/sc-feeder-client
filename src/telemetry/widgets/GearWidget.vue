@@ -6,8 +6,9 @@ import TlPanel from '../parts/TlPanel.vue';
 import WeaponShot from '../figure/WeaponShot.vue';
 import { gearFit, gearRows, injuryRows, PICTURED, TIER_COLOURS, TIER_NOTE, wornLabel, type GearForm, type GearRow } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
+import { gearBuilt, local3d, stillBare, waits } from '../figure/built';
 
-const { kit, wornAt, now, wikiPaths, openWiki } = useTelemetry();
+const { kit, wornAt, now, body, wikiPaths, openWiki } = useTelemetry();
 const rows = computed(() => (kit.value ? gearRows(kit.value) : []));
 const hurt = computed(() => injuryRows(kit.value?.injuries, now.value));
 
@@ -24,7 +25,10 @@ watch(
 const over = ref('');
 /** Classes without a model: their rows are plain, as high as any other. */
 const bare = ref(new Set<string>());
+watch(gearBuilt, ({ classes }) => (bare.value = stillBare(bare.value, classes)));
 const pictured = (r: { slot: (typeof rows.value)[number]['slot']; cls?: string }) => !!r.cls && PICTURED.has(r.slot) && !bare.value.has(r.cls);
+/** Armour is shown by name in 2D, and until its model is built. */
+const modelled = (cls?: string) => !!cls && local3d.value.on && !waits(cls, body.value) && !bare.value.has(cls);
 const without = (cls: string) => (bare.value = new Set([...bare.value, cls]));
 const pageOf = (cls?: string) => (cls ? pages.value[cls] : undefined);
 
@@ -84,7 +88,9 @@ function open(cls?: string): void {
         >
           <dt class="tl-k">{{ r.label }}</dt>
           <dd><span>{{ r.name }}</span></dd>
-          <span v-if="pictured(r) && fit.form < 3" class="pic"><WeaponShot :cls="r.cls!" :size="fit.form ? 'row' : 'large'" :turning="over === r.slot" @none="without(r.cls!)" /></span>
+          <span v-if="pictured(r) && fit.form < 3" class="pic">
+            <WeaponShot :cls="r.cls!" :size="fit.form ? 'row' : 'large'" :turning="over === r.slot" @none="without(r.cls!)" />
+          </span>
           <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}</em>
         </div>
       </dl>
@@ -117,7 +123,7 @@ function open(cls?: string): void {
           @keydown.enter.prevent="open(r.cls)"
           @keydown.space.prevent="open(r.cls)"
         >
-          <span v-if="!fit.form && r.cls && !bare.has(r.cls)" class="pic"><WeaponShot :cls="r.cls" size="worn" @none="without(r.cls!)" /></span>
+          <span v-if="!fit.form && modelled(r.cls)" class="pic"><WeaponShot :cls="r.cls!" size="worn" @none="without(r.cls!)" /></span>
           <dt class="tl-k">{{ r.label }}</dt>
           <dd><span>{{ r.name }}</span></dd>
           <em class="tl-state" :class="{ off: r.state === 'lost' }">{{ r.note }}</em>

@@ -569,8 +569,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
 // --- Custom Title Bar Initialization ---
 window.addEventListener('DOMContentLoaded', async () => {
-  // The search dropdown is a bare see-through view over the window: no title bar of its own.
-  if (location.pathname.endsWith('/search-drop.html')) return;
+  // The search dropdown and the 3D question are bare see-through views over the window: no title bar of their own.
+  if (location.pathname.endsWith('/search-drop.html') || location.pathname.endsWith('/local3d-ask.html')) return;
   console.log('DOMContentLoaded - attempting to load titlebar...');
   try {
     // Dynamic import to avoid module resolution issues
@@ -753,11 +753,44 @@ contextBridge.exposeInMainWorld('voidlogMainView', {
 });
 
 // --- Native Telemetry page (main content window + its pop-out). The main process checks the sender. ---
+// 3D from the player's own game files (electron/modules/local3d.ts), for the app's own pages
+contextBridge.exposeInMainWorld('voidlogLocal3d', {
+  state: () => ipcRenderer.invoke('local3d:state'),
+  onState: (cb: (state: unknown) => void) => listen('local3d:changed', cb),
+  ask: () => ipcRenderer.invoke('local3d:ask'),
+  setOn: (on: boolean) => ipcRenderer.invoke('local3d:set-on', on),
+  pause: (paused: boolean) => ipcRenderer.invoke('local3d:pause', paused),
+  retry: () => ipcRenderer.invoke('local3d:retry'),
+  remove: () => ipcRenderer.invoke('local3d:delete'),
+  chooseFolder: () => ipcRenderer.invoke('local3d:choose-folder'),
+  picture: (cls: string) => ipcRenderer.invoke('local3d:picture', cls),
+  /** The question's own page only (electron/modules/local3d-ask.ts). */
+  yes: () => ipcRenderer.invoke('local3d-ask:yes'),
+  close: () => ipcRenderer.send('local3d-ask:close'),
+  link: (which: 'tos' | 'eula') => ipcRenderer.send('local3d-ask:link', which),
+});
+
 contextBridge.exposeInMainWorld('voidlogTelemetry', {
   get: () => ipcRenderer.invoke('telemetry-page:get'),
   kit: () => ipcRenderer.invoke('telemetry-page:kit'),
   lastWorn: () => ipcRenderer.invoke('telemetry-page:last-worn'),
-  gear: (classes: string[]) => ipcRenderer.invoke('telemetry-page:gear', classes),
+  gear: (classes: string[], body?: string) => ipcRenderer.invoke('telemetry-page:gear', classes, body),
+  /** Development only (gear-build.ts): these classes have a model now. Never sent otherwise. */
+  onGearBuilt: (cb: (classes: string[]) => void) => {
+    const l = (_e: IpcRendererEvent, classes: string[]) => cb(classes);
+    ipcRenderer.on('telemetry-page:gear-built', l);
+    return () => ipcRenderer.removeListener('telemetry-page:gear-built', l);
+  },
+  onGearPending: (cb: (classes: string[]) => void) => {
+    const l = (_e: unknown, classes: string[]) => cb(classes);
+    ipcRenderer.on('telemetry-page:gear-pending', l);
+    return () => ipcRenderer.removeListener('telemetry-page:gear-pending', l);
+  },
+  onGearWaiting: (cb: (why: string | null) => void) => {
+    const l = (_e: unknown, why: string | null) => cb(why);
+    ipcRenderer.on('telemetry-page:gear-waiting', l);
+    return () => ipcRenderer.removeListener('telemetry-page:gear-waiting', l);
+  },
   gearFile: (name: string, again?: boolean) => ipcRenderer.invoke('telemetry-page:gear-file', name, again),
   /** The "Figure colours" setting, and hearing of its change. */
   figureColours: () => ipcRenderer.invoke('telemetry-page:figure-colours'),

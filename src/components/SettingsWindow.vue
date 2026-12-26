@@ -17,6 +17,7 @@ import ReleaseNotes from './ReleaseNotes.vue';
 import AboutLegal from './AboutLegal.vue';
 import '../window-bar.css';
 import SettingsCard from './settings/SettingsCard.vue';
+import Local3dSettings from './settings/Local3dSettings.vue';
 import SettingRow from './settings/SettingRow.vue';
 import { CATEGORIES, searchSettings, type CategoryId, type SearchItem } from './settings/settings-index';
 import { useUserState } from '../composables/useUserState';
@@ -689,6 +690,8 @@ const toggleLaunchOnStartup = async () => {
             <SettingsCard title="Star Citizen folder" anchor="game-folder">
               <GameChannels @single-file="handleSelectLogDirectory" />
             </SettingsCard>
+
+            <Local3dSettings />
 
             <SettingsCard anchor="startup">
               <SettingRow label="Launch on startup" help="Start VOIDLOG when you sign in to your computer, minimised to the tray.">

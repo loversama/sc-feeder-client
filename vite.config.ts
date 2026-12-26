@@ -68,6 +68,17 @@ export default defineConfig({
         : {},
     }),
     electronEntries(preloadBuilds),
+    // The 3D baker runs on a thread of its own, from its own file: built on its own, everything it needs bundled in.
+    electronEntries({
+      vite: {
+        build: {
+          rollupOptions: {
+            input: { 'bake-worker': path.join(__dirname, 'helper/local3d/bake/bake-worker.mjs') },
+            output: { format: 'es' as const, inlineDynamicImports: true, entryFileNames: '[name].mjs', chunkFileNames: 'bake-[name].mjs' },
+          },
+        },
+      },
+    }),
   ],
   build: {
     rollupOptions: {
@@ -80,6 +91,7 @@ export default defineConfig({
         'map-window': path.resolve(__dirname, 'map-window.html'),
         'wiki-window': path.resolve(__dirname, 'wiki-window.html'),
         'search-drop': path.resolve(__dirname, 'search-drop.html'),
+        'local3d-ask': path.resolve(__dirname, 'local3d-ask.html'),
         login: path.resolve(__dirname, 'login.html'),
         overlay: path.resolve(__dirname, 'overlay.html'),
         partyOverlay: path.resolve(__dirname, 'party-overlay.html'),

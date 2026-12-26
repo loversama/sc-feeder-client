@@ -23,6 +23,7 @@ module.exports = {
   isGameRunning: () => false, unwatchGame() {}, watchGame() {},
   answerShipService: () => false, getTelemetryService: () => null, getUserCfgStatus: async () => ({ enabled: true }),
   getCurrentEventStore: () => null, getGlobalKillEvents: async () => [],
+  local3dGear: () => ({ set: async () => ({ items: {}, bodies: {} }), file: async () => null }), startLocal3d() {},
   getFrontendSocket: () => null,
   needFrontend: (who, on) => void (world.holds ??= new Set())[on ? 'add' : 'delete'](who),
   renewFrontend: (signedIn) => void (world.renewed ??= []).push(signedIn),

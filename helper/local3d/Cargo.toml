@@ -1,0 +1,36 @@
+[package]
+name = "voidlog-local3d"
+version = "0.0.1"
+edition = "2024"
+license = "MIT"
+publish = false
+
+[workspace]
+# the fetched sources keep their own workspace
+exclude = ["vendor"]
+
+# StarBreaker is fetched at a fixed commit and patched by fetch-starbreaker.mjs.
+[dependencies]
+starbreaker-3d = { path = "vendor/StarBreaker/crates/starbreaker-3d" }
+starbreaker-p4k = { path = "vendor/StarBreaker/crates/starbreaker-p4k" }
+starbreaker-datacore = { path = "vendor/StarBreaker/crates/starbreaker-datacore" }
+starbreaker-dds = { path = "vendor/StarBreaker/crates/starbreaker-dds" }
+starbreaker-chf = { path = "vendor/StarBreaker/crates/starbreaker-chf" }
+starbreaker-cryxml = { path = "vendor/StarBreaker/crates/starbreaker-cryxml" }
+serde_json = "1"
+rayon = "1.12"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61", features = [
+  "Win32_Foundation",
+  "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_JobObjects",
+  "Win32_System_ProcessStatus",
+  "Win32_System_Threading",
+  "Win32_Security",
+] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+strip = true

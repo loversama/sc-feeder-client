@@ -16,7 +16,7 @@
     "test:updates": "esbuild test/updates/updates.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/updates/.out/updates.test.mjs --log-level=warning && node --test test/updates/.out/updates.test.mjs",
     "test:site-scope": "esbuild test/site-scope/site-scope.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/site-scope/.out/site-scope.test.mjs --log-level=warning && node --test test/site-scope/.out/site-scope.test.mjs",
     "test:settings-store": "esbuild test/settings-store/settings-store.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/settings-store/.out/settings-store.test.mjs --log-level=warning && node --test test/settings-store/.out/settings-store.test.mjs",
-    "test:gear": "esbuild test/gear/gear.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/gear/.out/gear.test.mjs --log-level=warning && node --test test/gear/.out/gear.test.mjs",
+    "test:gear": "esbuild test/gear/gear.test.ts test/gear/local-build.test.ts test/gear/station-files.test.ts test/gear/local3d.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/gear/.out --out-extension:.js=.mjs --log-level=warning && node --test test/gear/.out/gear.test.mjs test/gear/.out/local-build.test.mjs test/gear/.out/station-files.test.mjs test/gear/.out/local3d.test.mjs",
     "test:places": "esbuild test/places/learned.test.ts --bundle --platform=node --format=esm --packages=external --outfile=test/places/.out/learned.test.mjs --log-level=warning && node --test test/places/.out/learned.test.mjs",
     "test:window-places": "esbuild test/window-places/window-places.test.ts test/window-places/map-window.test.ts test/window-places/window-start.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/window-places/.out --out-extension:.js=.mjs --log-level=warning && node --test test/window-places/.out/window-places.test.mjs test/window-places/.out/map-window.test.mjs test/window-places/.out/window-start.test.mjs",
     "test:bodycam": "esbuild test/bodycam/bodycam.test.ts test/bodycam/bodycam-window.test.ts test/bodycam/bodycam-live.test.ts test/bodycam/game-detect.test.ts test/bodycam/capture-gate.test.ts test/bodycam/bodycam-sync.test.ts test/bodycam/held-capture.test.ts --bundle --platform=node --format=esm --packages=external --outdir=test/bodycam/.out --out-extension:.js=.mjs && node --test test/bodycam/.out/bodycam.test.mjs test/bodycam/.out/bodycam-window.test.mjs test/bodycam/.out/bodycam-live.test.mjs test/bodycam/.out/game-detect.test.mjs test/bodycam/.out/capture-gate.test.mjs test/bodycam/.out/bodycam-sync.test.mjs test/bodycam/.out/held-capture.test.mjs",
@@ -66,6 +66,8 @@
     "vuex": "^4.1.0"
   },
   "devDependencies": {
+    "@gltf-transform/core": "4.5.1",
+    "@gltf-transform/extensions": "4.5.1",
     "@swc/core": "^1.0.0",
     "@types/better-sqlite3": "^7.6.10",
     "@types/cheerio": "^0.22.35",

@@ -277,7 +277,7 @@ test('a figure that could not be drawn is tried again', async (t) => {
   try {
     const first = answers.drawn;
     assert.ok(first > 0);
-    assert.doesNotMatch(textOf(p.root), /Female/, 'the figure panel is gone');
+    assert.match(textOf(p.root), /Female/, 'the figure panel stays, with the drawn person in it');
     t.mock.timers.tick(29_000);
     await settle();
     assert.equal(answers.drawn, first);

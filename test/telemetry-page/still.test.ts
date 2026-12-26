@@ -2,9 +2,10 @@ import assert from 'node:assert/strict';
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { nextTick, reactive } from 'vue';
-import { bounds, shapeOf, stillOf, useStill, withoutHeads } from '../../src/telemetry/figure/still';
+import { bounds, stillOf, useStill, withoutHeads } from '../../src/telemetry/figure/still';
 import type { GearSource } from '../../src/telemetry/figure/weapon-shot';
 import type { GearSet } from '../../shared/telemetry/gear-set';
+import { arrived, stillBare } from '../../src/telemetry/figure/built';
 
 /** A source that knows these classes, and notes what was asked of it. */
 const source = (known: string[]) => {
@@ -83,14 +84,7 @@ test('still figure on a card: a slow picture of gear that is gone never appears'
   assert.equal(src.value, null);
 });
 
-test('grey shape: without the body model there is none, and it asks for no gear', async () => {
-  const asked: string[][] = [];
-  const from = { set: async (classes: string[]) => (asked.push(classes), { items: {}, bodies: {} }), file: async () => null } as GearSource;
-  assert.equal(await shapeOf(from, 'f'), null);
-  assert.deepEqual(asked, [['body', 'body_head', 'cds_undersuit_01_02_02']]);
-});
-
-test('grey shape: a real head in the answer is not drawn, the plain body and its head stay', () => {
+test('a real head in the answer is left out, the plain body and its head stay', () => {
   const set: GearSet = { items: {}, bodies: { m: { file: 'body' } }, heads: { m: { file: 'face' } } };
   assert.deepEqual(withoutHeads(set), { items: {}, bodies: { m: { file: 'body' } } });
 });
@@ -107,4 +101,29 @@ test('a still is cut to what is drawn, so that the helmet is at the top of it', 
   rgba[3] = 4; // next to nothing is nothing
   assert.deepEqual(bounds(rgba, 6, 8), [2, 3, 3, 4]);
   assert.equal(bounds(new Uint8Array(16), 2, 2), null);
+});
+
+test('still figure on a card: drawn again when a model arrives, the old picture kept if that fails', async () => {
+  const s = source([]);
+  const settled = async () => (await nextTick(), await new Promise((done) => setImmediate(done)));
+  const pictures = ['data:half', 'data:whole', null];
+  const src = useStill(() => [{ slots: { core: 'made_up_core' } }, 'm', false], s.from, () => {}, async () => pictures.shift() ?? null);
+  await settled();
+  assert.equal(src.value, 'data:half');
+  arrived(['made_up_core']);
+  await settled();
+  assert.equal(src.value, 'data:whole');
+  arrived(['made_up_arms']);
+  await settled();
+  assert.equal(src.value, 'data:whole');
+});
+
+test('kept pictures are forgotten when a model arrives, and rows without a model get another try', async () => {
+  const s = source(['made_up_rifle']);
+  const gear = { slots: { core: 'made_up_core_2', primary1: 'made_up_rifle' } };
+  const first = stillOf(gear, s.from, 'm', false);
+  assert.equal(stillOf(gear, s.from, 'm', false), first);
+  arrived(['made_up_core_2']);
+  assert.notEqual(stillOf(gear, s.from, 'm', false), first);
+  assert.deepEqual([...stillBare(new Set(['Made_Up_Gun', 'other']), ['made_up_gun'])], ['other']);
 });

@@ -6,12 +6,13 @@
  */
 import { useTelemetry } from '../useTelemetry';
 import { useStill } from './still';
+import { local3d } from './built';
 
 const props = defineProps<{ gear?: unknown }>();
 const emit = defineEmits<{ (e: 'drawn', yes: boolean): void }>();
 
 const { gearSource, body, realColours } = useTelemetry();
-const src = useStill(() => [props.gear ?? null, body.value, realColours.value], gearSource, (yes) => emit('drawn', yes));
+const src = useStill(() => [(local3d.value.on && props.gear) || null, body.value, realColours.value], gearSource, (yes) => emit('drawn', yes));
 </script>
 
 <template>

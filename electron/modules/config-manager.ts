@@ -142,6 +142,10 @@ const schema = {
   gameControlHotkeys: { type: 'object', default: {} as Record<string, string> },
   feedCaughtUp: { type: 'object', default: {} as Record<string, string> }, // account -> up to when the feed has the server's events
   logUploads: { type: 'object', default: {} as UploadRecords }, // how much of each Game.log the server has
+  /** The player said yes to 3D built from their own game files. */
+  local3dYes: { type: 'boolean', default: false },
+  /** 3D on or off, one for the whole app. */
+  local3dOn: { type: 'boolean', default: false },
   /** The one-time question about showing the player on the map (shared/map-share-prompt.ts). */
   mapSharePrompt: { type: 'object', default: { notNow: 0, nextAt: 0, chosen: false } },
   scannedLogBackups: {
@@ -384,6 +388,11 @@ export function getSoundPreferences(): SoundPreferences {
 const feedCaughtUp = () => (store.get('feedCaughtUp') ?? {}) as Record<string, string>;
 export const getFeedCaughtUp = (userId: string): string | undefined => feedCaughtUp()[userId];
 export const setFeedCaughtUp = (userId: string, at: string): void => store.set('feedCaughtUp', { ...feedCaughtUp(), [userId]: at });
+
+export const getLocal3dYes = (): boolean => (store as any).get('local3dYes') === true;
+export const setLocal3dYes = (yes: boolean): void => (store as any).set('local3dYes', yes);
+export const getLocal3dOn = (): boolean => (store as any).get('local3dOn') === true;
+export const setLocal3dOn = (on: boolean): void => (store as any).set('local3dOn', on);
 
 export const getLogUploads = (): UploadRecords => store.get('logUploads') ?? {};
 export const setLogUploads = (records: UploadRecords): void => store.set('logUploads', records);

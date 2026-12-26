@@ -71,7 +71,7 @@ const layout = computed(() => {
   const known = {
     gear,
     // another player whose gear isn't known: the grey shape stands there, where the layout has a place for it
-    figure: gear ? !t.figureMissing.value : !own.value,
+    figure: gear || !own.value,
     lastship: own.value ? !!t.local.value?.lastShip : !!t.theirLastShip.value,
     location: own.value || !!t.personPlace.value,
     contract: own.value,

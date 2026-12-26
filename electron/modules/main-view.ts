@@ -6,6 +6,7 @@
  * between website sections uses the site's own router: the old page stays until the new one is there.
  */
 import { app, BrowserWindow, ipcMain, net, session, WebContentsView } from 'electron';
+import { stationAnswer, stationDir } from './station-files';
 import * as logger from './logger';
 import { getAuthStatus, getCurrentAuthTokens, getFreshAccessToken, getRefreshToken } from './auth-manager';
 import { ownerOf } from './login-keeper';
@@ -305,6 +306,19 @@ function prepareSession(): void {
   sessionReady = true;
   const ses = session.fromPartition(PARTITION);
   limitPermissions(ses);
+
+  // Development only: stations built on this PC stand in for the server's body files.
+  const stations = stationDir(app.isPackaged, process.env);
+  if (stations) {
+    // The map lists the files on the website and fetches them from the API host, so both are answered.
+    const handle = (request: Request) => {
+      const own = stationAnswer(stations, new URL(request.url).pathname);
+      if (!own) return net.fetch(request, { bypassCustomProtocolHandlers: true });
+      return new Response(new Uint8Array(own.body), { headers: { 'content-type': own.type, 'access-control-allow-origin': new URL(siteUrl()).origin } });
+    };
+    ses.protocol.handle('http', handle);
+    ses.protocol.handle('https', handle);
+  }
   ses.webRequest.onBeforeSendHeaders((d, cb) => {
     // The address may name the player's own place: no request says which page it came from in detail.
     for (const k of Object.keys(d.requestHeaders)) if (k.toLowerCase() === 'referer') d.requestHeaders[k] = d.requestHeaders[k].split('?')[0];

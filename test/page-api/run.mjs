@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const stubs = path.join(here, 'stubs.cjs');
-const STUBBED = new Set(['logger', 'auth-manager', 'server-config', 'window-manager', 'main-view', 'window-places', 'channel-manager', 'game-state', 'telemetry-manager', 'event-processor', 'frontend-connection', 'bodycam-manager', 'config-manager', 'server-connection']);
+const STUBBED = new Set(['logger', 'auth-manager', 'server-config', 'window-manager', 'main-view', 'window-places', 'channel-manager', 'game-state', 'telemetry-manager', 'event-processor', 'frontend-connection', 'bodycam-manager', 'config-manager', 'server-connection', 'local3d']);
 const out = path.join(here, '.out', 'page-api.test.mjs');
 await build({
   entryPoints: [path.join(here, 'page-api.test.ts')],
