@@ -725,3 +725,27 @@ test('your own figure comes before anybody else\'s, whoever was looked at last',
   assert.ok(at(HELMET) >= 0 && at(RIFLE) >= 0, String(r.waiting()));
   assert.ok(at(HELMET) < at(RIFLE), String(r.waiting()));
 });
+
+test('for the station builder: busy is own or on screen, waits is the reason, hold stops the list', async () => {
+  const r = rig({ everything: [HELMET, RIFLE] });
+  await look(r);
+  assert.deepEqual(r.waiting(), [`${STAND_IN}.m`]);
+  assert.equal(r.models.busy(), false, 'the list of everything is no reason for a station to wait');
+  assert.equal(r.models.waits(), null);
+  r.models.hold(true);
+  await r.step();
+  assert.deepEqual(r.waiting(), [], 'held: nothing of the list is started');
+  // what is on screen is built all the same
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  assert.equal(r.models.busy(), true);
+  await r.step();
+  assert.equal(r.models.busy(), false);
+  assert.deepEqual(r.waiting(), []);
+  r.models.hold(false);
+  await sleep();
+  assert.deepEqual(r.waiting(), [`${HELMET}.m`]);
+  r.game.running = true;
+  assert.equal(r.models.waits(), 'game');
+  await r.models.dispose();
+});
