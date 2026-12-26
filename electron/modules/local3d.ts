@@ -15,6 +15,7 @@ import { getCurrentLogPath, getGameRoot, getLocal3dOn, getLocal3dYes, setLocal3d
 import { diagnoseGame, getGameDetection, onGamePoll, watchGame } from './game-state';
 import { kitStore } from './kit-live';
 import { buildWishes } from './build-wishes';
+import { partyReader } from './party-read';
 import { firstColours, gearRank, placeRank } from '../../shared/local3d-order';
 import { getPlace } from '../../shared/places';
 import { onPageAnswer } from './telemetry/page-api';
@@ -261,9 +262,16 @@ const mayUse = (e: IpcMainEvent | IpcMainInvokeEvent) => senderIsOwnPage(e) || (
 
 let registered = false;
 /** `tell`: sends to the app's own pages that draw the figure. */
-export function startLocal3d(tell: (channel: string, value: unknown) => void, where?: () => { here: unknown; to: unknown }): void {
+/** What the telemetry module can say for the build order; it starts this one. */
+type Telemetry = {
+  where: () => { here: unknown; to: unknown };
+  /** The party's list, as the Party page reads it; who the log has in the party, and when that changes. */
+  party: { read: () => Promise<{ status: number } | null>; members: () => string; changed: (fn: () => void) => void };
+};
+
+export function startLocal3d(tell: (channel: string, value: unknown) => void, telemetry?: Telemetry): void {
   send = tell;
-  whereNow = where ?? whereNow;
+  whereNow = telemetry?.where ?? whereNow;
   if (registered) return;
   registered = true;
   const pictures = gearPictures({ base: SERVER_API_URL, dir: path.join(app.getPath('userData'), 'gear-pictures'), warn: (m) => logger.warn(MODULE_NAME, m) });
@@ -279,6 +287,13 @@ export function startLocal3d(tell: (channel: string, value: unknown) => void, wh
   onPageAnswer((route, data) => {
     if (getLocal3dYes() && isOn()) wish().answer(route, data);
   });
+  if (telemetry) {
+    const { read, members, changed: partyChanged } = telemetry.party;
+    const look = partyReader({ on: () => getLocal3dYes() && isOn(), read, members });
+    partyChanged(() => void look());
+    setTimeout(() => void look(), 15_000).unref?.();
+    setInterval(() => void look(), 60_000).unref?.();
+  }
   app.on('before-quit', () => void wishes?.flush());
   app.on('before-quit', () => void stopLocal3d());
 

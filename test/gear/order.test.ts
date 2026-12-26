@@ -5,6 +5,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { firstColours, gearRank, nothingKnown, placeRank, RANK, shapeFamily, type Situation } from '../../shared/local3d-order';
 import { buildWishes, gearKeys, KEPT_MS, placeIds, SETTLE_MS } from '../../electron/modules/build-wishes';
+import { EVERY_MS, MIN_GAP_MS, partyReader } from '../../electron/modules/party-read';
 import { getPlace } from '../../shared/places';
 
 const HELMET = 'aaa_armor_heavy_helmet_01_01_01';
@@ -136,4 +137,38 @@ test('the file is not written again and again while you play', async () => {
   assert.equal(written(), first, 'the same again, and a new name within the minute, wait');
   await r.wishes.flush();
   assert.ok(written().includes('p_core_02.m'));
+});
+
+test('the party list is read at the start, when somebody joins or leaves, and every ten minutes while in a party', async () => {
+  const world = { at: 1_000_000, on: true, members: '', status: 403 as number | null, reads: 0 };
+  const look = partyReader({
+    on: () => world.on,
+    members: () => world.members,
+    now: () => world.at,
+    read: async () => (world.reads++, world.status === null ? null : { status: world.status }),
+  });
+  const after = async (ms: number) => {
+    world.at += ms;
+    await look();
+    return world.reads;
+  };
+  world.on = false;
+  assert.equal(await after(0), 0, '3D off: nothing is read');
+  world.on = true;
+  assert.equal(await after(0), 1);
+  assert.equal(await after(EVERY_MS * 3), 1, 'in no party: not again');
+  world.members = 'Test_Ava|1';
+  world.status = 200;
+  assert.equal(await after(0), 2, 'somebody joined');
+  assert.equal(await after(MIN_GAP_MS), 2, 'nothing changed');
+  assert.equal(await after(EVERY_MS), 3);
+  world.members = 'Test_Ava,Test_Bo|2';
+  assert.equal(await after(1000), 3, 'not sooner than a minute');
+  assert.equal(await after(MIN_GAP_MS), 4);
+  world.status = null;
+  world.members = '';
+  assert.equal(await after(MIN_GAP_MS), 5);
+  world.status = 403;
+  assert.equal(await after(MIN_GAP_MS), 6, 'a failed read is tried again');
+  assert.equal(await after(EVERY_MS), 6);
 });

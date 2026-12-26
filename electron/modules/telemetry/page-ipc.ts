@@ -31,6 +31,7 @@ import { LogMoments } from './log-moments';
 import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
 import type { KillEvent } from '../../../shared/types';
 import { createPageApi } from './page-api';
+import { PARTY_BOARD } from './page-party-board';
 import { LastWornStore } from '../last-worn';
 import { ONLY_PLAYER, wornFromBackups } from '../worn-backups';
 import { nameOfItem } from '../item-names';
@@ -42,7 +43,7 @@ import { PageCrew } from './page-crew';
 import { BodycamWall } from './page-bodycams';
 import { LastShipLive } from './page-lastship';
 import { shareParty } from './page-party-board';
-import { getLogParty } from '../log-party';
+import { getLogParty, onLogParty } from '../log-party';
 import { createWallBridge } from './page-wall-bridge';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
@@ -290,10 +291,20 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
 export function registerTelemetryPageIpc(): void {
   startLocal3d((channel, value) => {
     for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send(channel, value);
-  }, () => {
-    const now = getTelemetryService()?.local.snapshot(Date.now());
-    const log = getCurrentLocation();
-    return { here: now?.where?.path.slice(-1)[0] ?? (log === 'Unknown' ? null : log), to: now?.trip?.target ?? null };
+  }, {
+    where: () => {
+      const now = getTelemetryService()?.local.snapshot(Date.now());
+      const log = getCurrentLocation();
+      return { here: now?.where?.path.slice(-1)[0] ?? (log === 'Unknown' ? null : log), to: now?.trip?.target ?? null };
+    },
+    party: {
+      read: () => (getAuthStatus().isAuthenticated ? pageApi.get(PARTY_BOARD) : Promise.resolve(null)),
+      members: () => {
+        const { names, marked } = getLogParty();
+        return names.length || marked ? `${[...names].sort().join()}|${marked}` : '';
+      },
+      changed: onLogParty,
+    },
   });
   handle('telemetry-page:get', async () => {
     await refreshCfg();
