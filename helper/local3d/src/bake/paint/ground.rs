@@ -1,7 +1,7 @@
 //! What a city needs that a station doesn't: ground under it (the game makes its planet's ground while you fly, so none
 //! comes with the city's files). Worked out from the player's own pieces, as `scripts/paint/city.mjs` does it.
 
-use super::super::js::hypot;
+use super::super::js::{hypot, sin};
 use super::mesh::simplify_locked;
 use rayon::prelude::*;
 use serde_json::Value;
@@ -110,7 +110,7 @@ pub fn city_ground(p: &[f64], g: &Value) -> Ground {
         }
     }
     let fract = |v: f64| v - v.floor();
-    let dice = |i: f64, j: f64| fract((i * 127.1 + j * 311.7).sin() * 43758.5453);
+    let dice = |i: f64, j: f64| fract(sin(i * 127.1 + j * 311.7) * 43758.5453);
     let noise = |x: f64, y: f64, w: f64| {
         let (i, j) = ((x / w).floor(), (y / w).floor());
         let e = |t: f64| t * t * (3.0 - 2.0 * t);

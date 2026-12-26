@@ -2,7 +2,7 @@
 //! sheet, in the format of `utils/starmap/bodies/format.ts`.
 
 use super::super::bvh::{Bvh, Want};
-use super::super::js::{byte, round};
+use super::super::js::{byte, cos, exp, round, sin};
 use super::super::light::{Soup, direction};
 use super::ground::Ground;
 use super::input::{Files, Picture, encode_png, resize};
@@ -115,7 +115,7 @@ pub fn outer_rays(tree: &Bvh, radius: Option<f64>) -> Outer {
     let mut spot = None;
     let mut r = radius.map_or(1500.0, |v| v * 0.6);
     while r > if radius.is_some() { 0.0 } else { 900.0 } {
-        let (x, y) = (r * ((-25.0 * PI) / 180.0).cos(), r * ((-25.0 * PI) / 180.0).sin());
+        let (x, y) = (r * cos((-25.0 * PI) / 180.0), r * sin((-25.0 * PI) / 180.0));
         let t = tree.ray([x, y, 400.0], [0.0, 0.0, -1.0], 1e5, Want::Nearest);
         if t > 0.0 && 400.0 - t > -150.0 {
             spot = Some([x, y, 400.0 - t]);
@@ -306,7 +306,7 @@ impl Sky {
     fn tone(&self, v: f64) -> f64 {
         let mut x = (v * self.exposure).max(0.0);
         if x >= 0.6 {
-            x = 0.6 + 0.4 * (1.0 - (-(x - 0.6) / 0.4).exp());
+            x = 0.6 + 0.4 * (1.0 - exp(-(x - 0.6) / 0.4));
         }
         srgb(x)
     }
@@ -316,7 +316,7 @@ fn fract(v: f64) -> f64 {
     v - v.floor()
 }
 fn hash(x: f64, y: f64, z: f64) -> f64 {
-    fract((x * 127.1 + y * 311.7 + z * 74.7).sin() * 43758.5453)
+    fract(sin(x * 127.1 + y * 311.7 + z * 74.7) * 43758.5453)
 }
 fn noise(x: f64, y: f64, z: f64) -> f64 {
     let (i, j, k) = (x.floor(), y.floor(), z.floor());
@@ -602,7 +602,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         let g = &station["ground"];
         let (from, to) = (f(&g["edge"][0]), f(&g["edge"][1]));
         let (out, gone) = (f(&g["fade"][0]), f(&g["fade"][1]));
-        let wave = |x: f64, y: f64| (x / 730.0 + 2.0 * (y / 1130.0).sin()).sin() * 0.6 + (y / 410.0 + 1.7 * (x / 530.0).sin()).sin() * 0.4;
+        let wave = |x: f64, y: f64| sin(x / 730.0 + 2.0 * sin(y / 1130.0)) * 0.6 + sin(y / 410.0 + 1.7 * sin(x / 530.0)) * 0.4;
         for i in 0..count {
             if !surf_of(i).ground {
                 continue;
@@ -771,7 +771,13 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     }
     let sheet = Picture { width: side, height: side, data: sheet };
     let night = &family["night"];
-    let dark = (!night.is_null()).then(|| resize(&painting.above(top_size * 2, &Sky::new(night, [0.0; 3], true)), top_size, top_size));
+    // The night picture takes the night's colours and strengths, but its sun and fill light stand where the day's do:
+    // the script's `shade` reads the day's two directions for both pictures.
+    let dark = (!night.is_null()).then(|| {
+        let by_day = Sky::new(&family["light"], hangar, false);
+        let sky = Sky { sun: by_day.sun, fill: by_day.fill, ..Sky::new(night, [0.0; 3], true) };
+        resize(&painting.above(top_size * 2, &sky), top_size, top_size)
+    });
     let ((top, top_small), (atlas_png, dark)) = rayon::join(
         || rayon::join(|| encode_png(&one), || encode_png(&small)),
         || rayon::join(|| encode_png(&sheet), || dark.as_ref().map(encode_png).transpose()),
@@ -783,7 +789,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     let tips = if station["tips"].is_null() {
         // up, down, and sixteen ways round: a long arm lying crosswise is the farthest along no single axis
         let mut ways = vec![[0.0, 1.0, 0.0], [0.0, -1.0, 0.0]];
-        ways.extend((0..16).map(|i| [((i as f64 * PI) / 8.0).cos(), 0.0, ((i as f64 * PI) / 8.0).sin()]));
+        ways.extend((0..16).map(|i| [cos((i as f64 * PI) / 8.0), 0.0, sin((i as f64 * PI) / 8.0)]));
         let mut far: Vec<[f64; 3]> = Vec::new();
         for way in ways {
             let along = |c: &Near| c.p[0] * way[0] + c.p[1] * way[1] + c.p[2] * way[2];

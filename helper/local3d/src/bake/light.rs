@@ -11,7 +11,7 @@
 //! triangle, u32), open, star, hangar light (f32, side by side); other rays' hits (f64).
 
 use super::bvh::{Bvh, Want};
-use super::js::{hypot, round};
+use super::js::{cos, hypot, round, sin};
 use crate::R;
 use rayon::prelude::*;
 use std::collections::HashMap;
@@ -54,7 +54,7 @@ type Map<K, V> = HashMap<K, V, BuildHasherDefault<Mix>>;
 /// A direction from the paint file's angles, in the model's frame (z up).
 pub fn direction(az: f64, el: f64) -> [f64; 3] {
     let (a, e) = (az * PI / 180.0, el * PI / 180.0);
-    [a.cos() * e.cos(), -a.sin() * e.cos(), e.sin()]
+    [cos(a) * cos(e), -sin(a) * cos(e), sin(e)]
 }
 
 /// When a large triangle is halved; `lawn` is the surface that is split until a shadow has corners to land on.
@@ -88,7 +88,7 @@ impl Light {
                 let u = (i as f64 + 0.5) / rays as f64;
                 let a = i as f64 * PI * (3.0 - 5f64.sqrt());
                 let r = u.sqrt();
-                [r * a.cos(), r * a.sin(), (1.0 - u).sqrt()]
+                [r * cos(a), r * sin(a), (1.0 - u).sqrt()]
             })
             .collect();
         // a few directions in a narrow cone, or the shadow's edge runs in teeth from corner to corner
