@@ -83,6 +83,12 @@ export type BuiltGearModels = GearModels & {
   /** How much of everything is built, and the class being built now ('' = none). */
   progress(): Promise<{ done: number; total: number; current: string } | null>;
   dispose(): Promise<void>;
+  /** For the station builder, which shares the PC with this one: the player's own gear or gear on screen waits. */
+  busy(): boolean;
+  /** Why nothing is built at the moment, also when there is nothing to do. */
+  waits(): BuildWait | null;
+  /** A station somebody looks at is being built: the list of everything stands still. */
+  hold(on: boolean): void;
 };
 
 export function builtGearModels(d: {
@@ -136,6 +142,8 @@ export function builtGearModels(d: {
   let on = true;
   /** Ended for good: the app quits or installs an update, and the helper's file must stay free. */
   let ended = false;
+  /** The list of everything stands still for a station. */
+  let held = false;
   /** Without a queue to keep it in (no yes: development only). */
   let pausedHere = false;
   const now = d.now ?? Date.now;
@@ -256,7 +264,7 @@ export function builtGearModels(d: {
     feeding = true;
     try {
       await queue.loaded;
-      if (!on || wanted.size || inFlight.size || blocked()) return;
+      if (!on || held || wanted.size || inFlight.size || blocked()) return;
       const next = await nextPiece();
       more = !!next;
       if (next && !inFlight.size) {
@@ -347,7 +355,7 @@ export function builtGearModels(d: {
     inFlight.delete(key);
     if (inFlight.size) return;
     clearTimeout(idle);
-    idle = setTimeout(() => void drop(), d.idleMs ?? IDLE_MS);
+    idle = setTimeout(() => void drop(), held ? 0 : (d.idleMs ?? IDLE_MS));
     void feed();
   }
 
@@ -442,6 +450,15 @@ export function builtGearModels(d: {
       }
       const [first] = inFlight;
       return { done, total: all.length, current: first?.slice(0, first.lastIndexOf('.')) ?? '' };
+    },
+    busy: () => on && [...wanted.keys(), ...inFlight].some((key) => onView.has(key)),
+    waits: blocked,
+    hold(yes) {
+      if (held === yes) return;
+      held = yes;
+      if (!held) void feed();
+      // nothing of its own at hand: the helper's memory is the station's
+      else if (!wanted.size && !inFlight.size) void drop();
     },
     async dispose() {
       ended = true;
