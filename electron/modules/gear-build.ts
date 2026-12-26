@@ -91,6 +91,16 @@ export type BuiltGearModels = GearModels & {
   hold(on: boolean): void;
 };
 
+/**
+ * Whether this piece can never be built from these game files: it is not in the game data, or has nothing to draw.
+ * Anything else may have been a passing fault. `body: …` is about the figure underneath, not this piece.
+ */
+export const neverBuilt = (error: string, cls: string): boolean =>
+  error === 'no entity record' || error === 'nothing to draw' || (error.startsWith('not worn: ') && new RegExp(`"${cls}: no (such wearable item|(fe)?male mesh)"`, 'i').test(error));
+
+/** After a write found the disk full, this long until it is tried again. */
+export const FULL_WAIT_MS = 60_000;
+
 export function builtGearModels(d: {
   /** Where the builder leaves its models and manifest.json. */
   models: string;
@@ -129,6 +139,9 @@ export function builtGearModels(d: {
   let wanted = new Map<string, Piece>();
   const inFlight = new Set<string>();
   const failed = new Map<string, Piece>();
+  /** `cls.body` of what can never be built, with the game files that was found in. */
+  const hopeless = new Map<string, string>();
+  let fullAt = -Infinity;
   const told = new Set<string>();
   let builder: Promise<Builder> | null = null;
   let closing: Promise<void> = Promise.resolve();
@@ -237,7 +250,7 @@ export function builtGearModels(d: {
     : files === null ? 'nogame'
     : !settled() ? 'update'
     : stops >= MAX_STOPS ? 'helper'
-    : d.freeDisk && d.freeDisk() < MIN_FREE_DISK_BYTES ? 'disk'
+    : (d.freeDisk && d.freeDisk() < MIN_FREE_DISK_BYTES) || now() - fullAt < FULL_WAIT_MS ? 'disk'
     // short of memory: waits for other programs to give it back instead of starting and failing
     : !builder && d.freeBytes && d.freeBytes() < MIN_FREE_BYTES ? 'memory'
     : null;
@@ -320,9 +333,16 @@ export function builtGearModels(d: {
                   else if (!d.gameRunning()) stops++;
                   void drop();
                 }
+              } else if (/ENOSPC|no space left|os error (28|112)\b/i.test((e as Error).message)) {
+                // a full disk says nothing about the piece: it waits and is tried again
+                wanted.set(key, piece);
+                fullAt = now();
+                flush();
               } else if (!failed.has(key)) {
                 failed.set(key, piece);
-                void queue?.failed(key, files ?? '');
+                const never = neverBuilt((e as Error).message, piece.cls);
+                if (never) hopeless.set(key, files ?? '');
+                void queue?.failed(key, files ?? '', never);
                 d.warn(`Gear model not built for ${piece.cls}: ${(e as Error).message}`);
                 tellPending();
                 // drawn again, now as a piece without a model
@@ -370,6 +390,7 @@ export function builtGearModels(d: {
       const classes = wantedClasses(worn).filter((c) => c !== BODY_CLASS && c !== HEAD_CLASS);
       // the background build keeps to the player's own body, whoever else is looked at
       await queue?.asked(classes.filter((c) => c !== STAND_IN), d.everything!.own(), who, mine);
+      const none: string[] = [];
       for (const cls of classes) {
         const piece = pieceOf(cls, who);
         const item = have.items[cls];
@@ -380,12 +401,15 @@ export function builtGearModels(d: {
         if (mine) own.add(key);
         // built from the game as it was before an update: shown until the new one is there
         const stale = built && files != null && from[key] !== files;
-        if (built) {
-          found.items[cls] = item;
-          open.delete(key);
-        } else open.set(key, cls);
-        if ((!built || stale) && !failed.has(key)) missing.push([key, piece]);
+        // without the body there is no figure: that one is asked for and shown as waiting whatever it said
+        const never = cls !== STAND_IN && (hopeless.get(key) === (files ?? '') || queue?.state.never[key] === (files ?? ''));
+        if (built) found.items[cls] = item;
+        else if (never) none.push(cls);
+        if (built || never) open.delete(key);
+        else open.set(key, cls);
+        if ((!built || stale) && !never && !failed.has(key)) missing.push([key, piece]);
       }
+      if (none.length) found.none = none;
       tellPending();
       if (missing.length) {
         // what was asked for last is what is on screen: ahead of what still waits, but your own figure ahead of others'

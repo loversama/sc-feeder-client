@@ -6,7 +6,7 @@ export type GearBody = 'm' | 'f';
 export type GearFile = { file: string; bytes?: number; sha256?: string };
 /** `s` = one mesh for both bodies (weapons, packs). */
 export type GearItem = { slot: string; name?: string; paint: string[]; files: Partial<Record<GearBody | 's', GearFile>> };
-export type GearSet = { items: Record<string, GearItem>; bodies: Partial<Record<GearBody, GearFile>>; heads?: Partial<Record<GearBody, GearFile>> };
+export type GearSet = { items: Record<string, GearItem>; bodies: Partial<Record<GearBody, GearFile>>; heads?: Partial<Record<GearBody, GearFile>>; /** Asked classes that can never be built from these game files. */ none?: string[] };
 
 /** One item of `GET /api/gear-models?classes=…`. */
 export type ServerGearItem = {
