@@ -48,7 +48,7 @@ function startBaker(work) {
 }
 
 /** The helper in one-by-one mode. `send` answers with the progress lines of the jobs sent. */
-function startHelper(work) {
+export function startHelper(work) {
   const { VOIDLOG_LOCAL3D: program, VOIDLOG_ARCHIVE: archive, VOIDLOG_THREADS: threads = '4' } = process.env;
   if (!program || !archive) throw Error('set VOIDLOG_LOCAL3D and VOIDLOG_ARCHIVE');
   const extra = process.env.VOIDLOG_STOP_FOR ? ['--also-stop-for', process.env.VOIDLOG_STOP_FOR] : [];

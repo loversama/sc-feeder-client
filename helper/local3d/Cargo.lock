@@ -1496,6 +1496,7 @@ dependencies = [
  "serde_json",
  "starbreaker-3d",
  "starbreaker-chf",
+ "starbreaker-cryxml",
  "starbreaker-datacore",
  "starbreaker-dds",
  "starbreaker-p4k",

@@ -37,6 +37,19 @@ index c7e4c92..67a7be6 100644
      Ok(values
          .iter()
          .flat_map(|ports| match ports {
+diff --git a/crates/starbreaker-3d/src/lib.rs b/crates/starbreaker-3d/src/lib.rs
+index 1658157..4ead26c 100644
+--- a/crates/starbreaker-3d/src/lib.rs
++++ b/crates/starbreaker-3d/src/lib.rs
+@@ -48,7 +48,7 @@ pub use pipeline::{
+     DecomposedExport, ExportFormat, ExportKind, ExportOptions, TextureContainer, ExportResult, ExportedFile,
+     ExportedFileKind, MaterialMode,
+     assemble_glb_with_loadout, assemble_glb_with_loadout_with_progress,
+-    dump_hierarchy, inspect_socpak_hierarchy, load_invisible_ports, query_animation_controller_source,
++    dump_hierarchy, inspect_socpak_hierarchy, socpak_placements, Placement, load_invisible_ports, query_animation_controller_source,
+     resolve_loadout_meshes, resolve_material, socpaks_to_decomposed_blend,
+     socpaks_to_decomposed_blend_with_progress, socpaks_to_glb, SocpakExportProgress,
+     SocpakHierarchyNode,
 diff --git a/crates/starbreaker-3d/src/pipeline/entity_export.rs b/crates/starbreaker-3d/src/pipeline/entity_export.rs
 index b18a472..54f86a9 100644
 --- a/crates/starbreaker-3d/src/pipeline/entity_export.rs
@@ -67,6 +80,47 @@ index b18a472..54f86a9 100644
          .unwrap_or(material_path);
      let (mut mesh, mtl_file, textures, mut nmc) = load_single_mesh(
          p4k,
+diff --git a/crates/starbreaker-3d/src/pipeline/mod.rs b/crates/starbreaker-3d/src/pipeline/mod.rs
+index 6a9a11d..b1a7a67 100644
+--- a/crates/starbreaker-3d/src/pipeline/mod.rs
++++ b/crates/starbreaker-3d/src/pipeline/mod.rs
+@@ -76,6 +76,36 @@ pub(crate) mod blend_assembly;
+ pub(crate) use blend_assembly::mesh_to_blend;
+ pub use self::blend_assembly::write_decomposed_export_blend;
+ 
++/// Every static placement of a container and its child containers, in the root container's frame (z up).
++pub struct Placement {
++    /// The container that holds it.
++    pub container: String,
++    /// The mesh as authored; empty for an entity that names its geometry only through its class.
++    pub mesh: String,
++    pub entity_class_guid: Option<String>,
++    /// Column-major.
++    pub transform: [[f32; 4]; 4],
++}
++
++pub fn socpak_placements(p4k: &MappedP4k, socpak_path: &str) -> Result<Vec<Placement>, Error> {
++    let identity = glam::Mat4::IDENTITY.to_cols_array_2d();
++    let payloads = crate::socpak::load_interior_tree_from_socpak_filtered_with_progress(
++        p4k, socpak_path, identity, identity, std::slice::from_ref(&identity), None, &mut |_| {})?;
++    Ok(payloads
++        .into_iter()
++        .flat_map(|payload| {
++            let outer = glam::Mat4::from_cols_array_2d(&payload.container_transform);
++            let name = payload.name;
++            payload.meshes.into_iter().map(move |m| Placement {
++                container: name.clone(),
++                mesh: m.cgf_path,
++                entity_class_guid: m.entity_class_guid,
++                transform: (outer * glam::Mat4::from_cols_array_2d(&m.transform)).to_cols_array_2d(),
++            })
++        })
++        .collect())
++}
++
+ pub fn inspect_socpak_hierarchy(
+     p4k: &MappedP4k,
+     socpak_path: &str,
 diff --git a/crates/starbreaker-3d/src/pipeline/palette.rs b/crates/starbreaker-3d/src/pipeline/palette.rs
 index 7853f5c..a80dffe 100644
 --- a/crates/starbreaker-3d/src/pipeline/palette.rs

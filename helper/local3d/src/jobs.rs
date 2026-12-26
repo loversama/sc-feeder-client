@@ -104,6 +104,12 @@ fn gender(body: &str) -> R<Gender> {
     }
 }
 
+/// A container is named by its file name alone.
+fn plain_file(name: &str) -> R<&str> {
+    plain(name.strip_suffix(".socpak").ok_or("not a container")?)?;
+    Ok(name)
+}
+
 /// Item classes and clip names become file names.
 fn plain(name: &str) -> R<&str> {
     if !name.is_empty() && name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
@@ -145,7 +151,36 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 let glb = starbreaker_3d::skin_to_glb(&data, header.as_deref())?;
                 ctx.write_as_entry("mesh", name, ".glb", &glb, &mut done)?;
             }
-            "tex" => self.texture(field(1)?, &mut done)?,
+            // a texture at its full size as well, for builders that shrink it themselves
+            "tex" => self.texture(field(1)?, job.get(2).map(|w| w.parse()).transpose()?.unwrap_or(1024), &mut done)?,
+            // a text file of the game, which may be stored as binary XML
+            "xml" => {
+                let e = ctx.entry(field(1)?)?;
+                let data = ctx.read(e, &mut done)?;
+                let data = if starbreaker_cryxml::is_cryxmlb(&data) {
+                    starbreaker_cryxml::from_bytes(&data)?.to_string().into_bytes()
+                } else {
+                    data
+                };
+                ctx.write_as_entry("xml", &e.name, "", &data, &mut done)?;
+            }
+            // where a station container and its children place each mesh
+            "station" => {
+                let file = plain_file(field(1)?)?;
+                let end = format!("\\{}", file.to_ascii_lowercase());
+                let mut found: Vec<&str> = ctx.archive.entries().iter().map(|e| e.name.as_str())
+                    .filter(|n| n.to_ascii_lowercase().ends_with(&end)).collect();
+                found.sort_unstable();
+                let root = *found.first().ok_or_else(|| format!("not in the archive: {file}"))?;
+                let rows: Vec<_> = starbreaker_3d::socpak_placements(ctx.archive, root)?.into_iter().map(|p| {
+                    let t = p.transform;
+                    let row = |r: usize| [t[0][r], t[1][r], t[2][r], t[3][r]];
+                    json!([p.container, p.mesh, [row(0), row(1), row(2)], p.entity_class_guid])
+                }).collect();
+                let data = serde_json::to_vec(&rows)?;
+                ctx.out.write(&["station", "tree.json"], &data)?;
+                done.written += data.len() as u64;
+            }
             "worn" => {
                 let (class, body) = (plain(field(1)?)?, field(2)?);
                 let db = ctx.db.ok_or("no database")?;
@@ -211,7 +246,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
             for slot in material["extras"]["semantic"]["texture_slots"].as_array().into_iter().flatten() {
                 let wanted = matches!(slot["role"].as_str(), Some("blend_mask" | "hal_control"));
                 if let (true, false, Some(path)) = (wanted, slot["is_virtual"].as_bool().unwrap_or(false), slot["path"].as_str())
-                    && let Err(e) = self.texture(path, done)
+                    && let Err(e) = self.texture(path, 1024, done)
                 {
                     say(json!({ "event": "texture", "ok": false, "name": path, "error": e.to_string() }));
                 }
@@ -220,8 +255,8 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
         Ok(())
     }
 
-    /// A texture as width, height (u32 little endian) and RGBA, at most 1024 wide.
-    fn texture(&mut self, path: &str, done: &mut Done) -> R<()> {
+    /// A texture as width, height (u32 little endian) and RGBA, at most `widest` wide.
+    fn texture(&mut self, path: &str, widest: u32, done: &mut Done) -> R<()> {
         let ctx = self.ctx;
         let new = if ctx.one_by_one {
             self.own.asked.insert(path.to_string())
@@ -240,7 +275,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
         let data = ctx.read(ctx.entry(&base)?, done)?;
         let dds = starbreaker_dds::DdsFile::from_split(&data, &Siblings { ctx, base })?;
         let mut mip = 0;
-        while mip + 1 < dds.mip_count() && dds.dimensions(mip).0.max(dds.dimensions(mip).1) > 1024 {
+        while mip + 1 < dds.mip_count() && dds.dimensions(mip).0.max(dds.dimensions(mip).1) > widest {
             mip += 1;
         }
         let (width, height) = dds.dimensions(mip);

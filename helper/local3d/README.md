@@ -68,3 +68,15 @@ tries three times); the baker has no limit. Not tried on an 8 GB PC, and nothing
 `check/app-build-shot.mjs` runs the built app with the switch on against a made-up server and writes down every request.
 
 Built models are not thrown away when the game gets an update; that is still to do.
+
+## A station (`bake/station.mjs`)
+
+`node bake/station.mjs <station id> <work folder>` builds one orbital station with the website's painter:
+the helper's `station` job reads where everything stands, `mesh`, `entry`, `xml` and `tex` lay out the cache the
+painter reads, and the painter writes the map's body files. `VOIDLOG_PAINT` names a folder holding the website's
+`scripts/paint` and `data/paint` (with `meshoptimizer` installed); `VOIDLOG_LOCAL3D` and `VOIDLOG_ARCHIVE` as above.
+
+Which of a station's containers count as its outside is a rule of ours, by name (`OUTSIDE` in the script).
+
+An unpackaged app run with `VOIDLOG_STATION_DIR=<work folder>/out` shows these files in its map in place of the
+server's. `check/app-map-shot.mjs` takes a picture of that.
