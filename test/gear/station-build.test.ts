@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
 import { helperMB, stepShare, unlike } from '../../electron/modules/station-run';
 import { exportStation, glbHeader, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
+import { PAUSES_MS } from '../../electron/modules/local3d-errors';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
 
@@ -208,29 +209,41 @@ test('one that cannot be built is not tried again until something changes', asyn
   await r.stations.dispose();
 });
 
-test('a full disk or a locked file fails no station: it waits, says so after three, and Try again goes on', async () => {
-  const r = rig();
-  await r.stations.station('alpha');
-  const trouble = ['ENOSPC: no space left on device', 'EBUSY: resource busy or locked', 'spawn EPERM'];
-  for (const [i, why] of trouble.entries()) {
+const CAUSES = { 'a full disk': 'ENOSPC: no space left on device', 'a locked archive': 'os error 32: being used by another process', 'a blocked helper': 'spawn EPERM', 'no memory': 'os error 14: out of memory' };
+for (const [cause, why] of Object.entries(CAUSES))
+  test(`${cause} fails no station: longer pauses, said after three, at once on Try again, forgotten by a restart`, async () => {
+    const r = rig();
+    await r.stations.station('alpha');
+    for (const [i, pause] of PAUSES_MS.slice(0, 3).entries()) {
+      await until(() => r.building());
+      await r.die(why);
+      await until(() => r.log.warned.length === i + 1);
+      r.clock.at += pause - 1;
+      r.stations.tick();
+      await sleep();
+      assert.equal(r.building(), false, 'still held back');
+      r.clock.at += 1;
+      r.stations.tick();
+    }
+    // by itself again, though the page has been offering Try again
     await until(() => r.building());
+    assert.equal(r.stations.gaveUp(), true);
+    assert.equal(r.clock.stopped, 1);
     await r.die(why);
-    await until(() => r.log.warned.length === i + 1);
-    r.stations.tick();
-    await sleep();
-    assert.equal(r.building(), false, 'held back for a while');
-    r.clock.at += 6 * 60_000;
-    r.stations.tick();
-  }
-  await sleep();
-  assert.equal(r.building(), false);
-  assert.equal(r.clock.stopped, 1);
-  assert.equal(r.stations.gaveUp(), true);
-  r.stations.retry();
-  await r.step();
-  await until(() => r.log.built.length === 1);
-  await r.stations.dispose();
-});
+    await until(() => r.log.warned.length === 4);
+    r.stations.retry();
+    await until(() => r.building());
+    assert.equal(r.stations.gaveUp(), false);
+    await r.die(why);
+    await until(() => r.log.warned.length === 5);
+    await r.stations.dispose();
+
+    const again = rig({ root: r.root });
+    assert.equal((await again.stations.station('alpha')).state, 'building');
+    await again.step();
+    await until(() => again.log.built.length === 1);
+    await again.stations.dispose();
+  });
 
 test('a game session ends what went wrong before it', async () => {
   const r = rig();

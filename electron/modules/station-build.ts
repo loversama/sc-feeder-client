@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Local3dWait } from '../../shared/local3d';
 import type { Paint } from './station-paint';
-import { gameRuns, pcInTheWay } from './local3d-errors';
+import { gameRuns, inTheWay, pauses } from './local3d-errors';
 
 /** Put up by one whenever the export or the painter would make something else of the same game files and paint. */
 export const STATION_BUILDER = 1;
@@ -17,8 +17,6 @@ const WATCH_MS = 1000;
 const MAX_STOPS = 3;
 const forPatch = (message: string) => /helper stopped: archive changed/.test(message);
 const GAME_HOLD_MS = 30_000;
-/** After the PC was in the way (disk, a locked or blocked file), this long until it is tried again. */
-const PC_HOLD_MS = 5 * 60_000;
 const FILE = /^[a-z0-9-]{1,60}\.[A-Za-z]{1,12}\.[0-9a-f]{12}\.(bin|png|webp)$/;
 
 export type Listed = Record<string, { file: string; bytes: number }>;
@@ -100,6 +98,9 @@ export function stationBuilder(d: {
   let running: Job | null = null;
   let stops = 0;
   const now = d.now ?? Date.now;
+  /** The PC in the way (disk, memory, a locked or blocked file): longer pauses, never for good. */
+  const wait = pauses(now);
+  const gaveUp = () => stops >= MAX_STOPS || wait.count() >= MAX_STOPS;
   /** The helper saw the game before the app did: nothing is started until the app has had time to see it. */
   let heldUntil = 0;
   let disposed = false;
@@ -168,8 +169,11 @@ export function stationBuilder(d: {
     const game = await d.game();
     if (disposed || running) return;
     // a game session ends what went wrong before it
-    if (d.waits() === 'game') stops = 0;
-    if (!paint || !game || d.waits() || d.gearFirst() || stops >= MAX_STOPS || now() < heldUntil) return void rest();
+    if (d.waits() === 'game') {
+      stops = 0;
+      wait.clear();
+    }
+    if (!paint || !game || d.waits() || d.gearFirst() || stops >= MAX_STOPS || wait.held() || now() < heldUntil) return void rest();
     const id = await next(paint, game);
     // another look may have started one meanwhile
     if (running || disposed) return;
@@ -190,18 +194,25 @@ export function stationBuilder(d: {
       job.total = total;
       tell(id);
     }).then(
-      () => void (stops = 0),
+      () => {
+        const said = gaveUp();
+        stops = 0;
+        wait.clear();
+        if (said) d.stopped?.();
+      },
       async (e: Error) => {
         // stopped by us or by the game starting: it stays wanted
         if (stop.signal.aborted) return;
         // the game or a patch is a reason to wait, never a crash of the helper
         if (gameRuns(e.message) || forPatch(e.message)) return void (heldUntil = now() + GAME_HOLD_MS);
         // neither says anything about the station: it stays wanted, and after three in a row the page says so
-        const inTheWay = pcInTheWay(e.message);
-        if (inTheWay) heldUntil = now() + PC_HOLD_MS;
-        if (inTheWay || /helper (stopped|ended)/.test(e.message)) {
+        const pc = inTheWay(e.message);
+        if (pc || /helper (stopped|ended)/.test(e.message)) {
           d.warn(`station ${id} will be tried again: ${e.message}`);
-          if (++stops === MAX_STOPS) d.stopped?.();
+          const said = gaveUp();
+          if (pc) wait.hit();
+          else stops++;
+          if (!said && gaveUp()) d.stopped?.();
           return;
         }
         d.warn(`station ${id} not built: ${e.message}`);
@@ -235,9 +246,10 @@ export function stationBuilder(d: {
       return id ? fs.readFile(path.join(d.root, id, name)).catch(() => null) : null;
     },
     tick: () => void look(),
-    gaveUp: () => stops >= MAX_STOPS,
+    gaveUp,
     retry() {
       stops = 0;
+      wait.clear();
       heldUntil = 0;
       void look();
     },

@@ -13,7 +13,7 @@ import { BODY_CLASS, HEAD_CLASS, STAND_IN, wantedClasses, type GearBody, type Ge
 import { MIN_FREE_DISK_BYTES, type Local3dWait } from '../../shared/local3d';
 import type { GearModels } from './gear-models';
 import { gearQueue } from './gear-queue';
-import { diskFull, gameRuns } from './local3d-errors';
+import { gameRuns, inTheWay, pauses } from './local3d-errors';
 
 export type Piece = { cls: string; how: 'worn' | 'rigid'; body: GearBody | 's' };
 /** helper/local3d/bake/builder.mjs, as far as it is used here. */
@@ -99,9 +99,6 @@ export type BuiltGearModels = GearModels & {
 export const neverBuilt = (error: string, cls: string): boolean =>
   error === 'no entity record' || error === 'nothing to draw' || (error.startsWith('not worn: ') && new RegExp(`"${cls}: no (such wearable item|(fe)?male mesh)"`, 'i').test(error));
 
-/** After a write found the disk full, this long until it is tried again. */
-export const FULL_WAIT_MS = 60_000;
-
 export function builtGearModels(d: {
   /** Where the builder leaves its models and manifest.json. */
   models: string;
@@ -142,7 +139,8 @@ export function builtGearModels(d: {
   const failed = new Map<string, Piece>();
   /** `cls.body` of what can never be built, with the game files that was found in. */
   const hopeless = new Map<string, string>();
-  let fullAt = -Infinity;
+  /** Why the last tries failed where the PC was in the way; nothing of it is remembered. */
+  let trouble: ReturnType<typeof inTheWay> = null;
   const told = new Set<string>();
   let builder: Promise<Builder> | null = null;
   let closing: Promise<void> = Promise.resolve();
@@ -161,6 +159,7 @@ export function builtGearModels(d: {
   /** Without a queue to keep it in (no yes: development only). */
   let pausedHere = false;
   const now = d.now ?? Date.now;
+  const wait = pauses(now);
   /** The game files as last looked at; undefined before the first look. */
   let files: string | null | undefined;
   let since = -Infinity;
@@ -189,6 +188,7 @@ export function builtGearModels(d: {
       for (const [key, piece] of failed) wanted.set(key, piece);
       failed.clear();
       stops = 0;
+      wait.clear();
       todo = null;
       more = true;
       void drop('abort');
@@ -251,7 +251,9 @@ export function builtGearModels(d: {
     : files === null ? 'nogame'
     : !settled() ? 'update'
     : stops >= MAX_STOPS ? 'helper'
-    : (d.freeDisk && d.freeDisk() < MIN_FREE_DISK_BYTES) || now() - fullAt < FULL_WAIT_MS ? 'disk'
+    : d.freeDisk && d.freeDisk() < MIN_FREE_DISK_BYTES ? 'disk'
+    // after three in a row the page offers Try again; it is tried again by itself all the same
+    : wait.held() ? (trouble !== 'disk' && wait.count() >= MAX_STOPS ? 'helper' : trouble)
     // short of memory: waits for other programs to give it back instead of starting and failing
     : !builder && d.freeBytes && d.freeBytes() < MIN_FREE_BYTES ? 'memory'
     : null;
@@ -319,6 +321,7 @@ export function builtGearModels(d: {
               open.delete(key);
               tellPending();
               if (onView.has(key)) arrived(piece.cls);
+              wait.clear();
               done(key);
               d.changed?.();
             },
@@ -334,10 +337,12 @@ export function builtGearModels(d: {
                   else if (!d.gameRunning()) stops++;
                   void drop();
                 }
-              } else if (diskFull((e as Error).message)) {
-                // a full disk says nothing about the piece: it waits and is tried again
+              } else if (inTheWay((e as Error).message)) {
+                // says nothing about the piece: it waits and is tried again
                 wanted.set(key, piece);
-                fullAt = now();
+                trouble = inTheWay((e as Error).message);
+                if (!wait.held()) wait.hit();
+                d.warn(`Gear models wait: ${(e as Error).message}`);
                 flush();
               } else if (!failed.has(key)) {
                 failed.set(key, piece);
@@ -364,7 +369,9 @@ export function builtGearModels(d: {
         if (builder === using) builder = null;
         if (forGame(e)) helperSawGame = true;
         else {
-          stops = stopped(e) ? stops + 1 : MAX_STOPS;
+          trouble = inTheWay((e as Error).message);
+          if (trouble) wait.hit();
+          else stops = stopped(e) ? stops + 1 : MAX_STOPS;
           d.warn(`Gear models are not being built: ${(e as Error).message}`);
         }
         flush();
@@ -435,7 +442,10 @@ export function builtGearModels(d: {
         flush();
       } else {
         helperSawGame = false;
-        if (gameOn) stops = 0;
+        if (gameOn) {
+          stops = 0;
+          wait.clear();
+        }
         void look().then(flush).then(feed);
       }
       gameOn = running;
@@ -457,6 +467,7 @@ export function builtGearModels(d: {
     },
     retry() {
       stops = 0;
+      wait.clear();
       flush();
       void look().then(flush).then(feed);
     },
