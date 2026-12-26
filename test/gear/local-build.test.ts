@@ -316,6 +316,18 @@ test('with little memory free the builder waits instead of starting', async () =
   await r.models.dispose();
 });
 
+test('a look that only rests on a recently written log does not throw the piece at hand away', async () => {
+  const r = rig();
+  await r.models.set([HELMET], 'm');
+  await sleep();
+  // the poll says running, the judgement the builder waits by says not
+  r.models.gameChanged(true);
+  await sleep();
+  assert.equal(r.log.aborted, 0);
+  assert.equal(r.log.opened, 1);
+  await r.models.dispose();
+});
+
 test('a fresh start does not wait for a game that is only a recently written log', async () => {
   let verdict = { running: true, via: 'game-log' as string | null };
   let found = false;

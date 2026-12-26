@@ -107,6 +107,8 @@ what could not be built from these game files. A friend's gear counts as seen on
 
 Still to check: Windows as the app's side of this, a film of the swap, Org and Body cams in the built app.
 
+`check/app-3d-shot.mjs` runs the built app as a player gets it (2D first) and takes pictures of the button, the question, building, pause, the settings card, off, delete, Party and Body cams.
+
 ## A station (`bake/station.mjs`)
 
 `node bake/station.mjs <station id> <work folder>` builds one orbital station with the website's painter:

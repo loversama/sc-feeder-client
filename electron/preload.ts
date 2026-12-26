@@ -569,8 +569,8 @@ contextBridge.exposeInMainWorld('electronAPI', {
 
 // --- Custom Title Bar Initialization ---
 window.addEventListener('DOMContentLoaded', async () => {
-  // The search dropdown is a bare see-through view over the window: no title bar of its own.
-  if (location.pathname.endsWith('/search-drop.html')) return;
+  // The search dropdown and the 3D question are bare see-through views over the window: no title bar of their own.
+  if (location.pathname.endsWith('/search-drop.html') || location.pathname.endsWith('/local3d-ask.html')) return;
   console.log('DOMContentLoaded - attempting to load titlebar...');
   try {
     // Dynamic import to avoid module resolution issues

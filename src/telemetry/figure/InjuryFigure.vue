@@ -3,7 +3,7 @@
  * The figure to turn, with a label at each injured part (On foot, and a person opened on the body cams). In 2D, and
  * until everything it wears is built, the drawn person stands there with the hurt limbs coloured.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, ref, watch, onBeforeUnmount } from 'vue';
 import FigureView from './FigureView.vue';
 import CamsShape from '../cams/CamsShape.vue';
 import { bodyWaits, local3d, waits } from './built';
@@ -14,7 +14,6 @@ import type { BodyPart, Injuries } from '../../../shared/telemetry/injuries';
 import { injuryRows, TIER_COLOURS, TIER_NOTE } from '../widgets/gear-format';
 
 const props = defineProps<{ kit: (KitView & { injuries?: Injuries }) | null; body: GearBody; real?: boolean; now: number; tight?: boolean }>();
-const emit = defineEmits<{ (e: 'available', yes: boolean): void }>();
 
 const ZONE: Record<BodyPart, Zone> = { head: 'head', torso: 'torso', armL: 'leftArm', armR: 'rightArm', legL: 'leftLeg', legR: 'rightLeg' };
 const box = ref<HTMLElement>();
@@ -25,10 +24,21 @@ const ready = ref(false);
 watch(() => local3d.value.on, () => ((ready.value = false), (points.value = {})));
 const building = computed(() => bodyWaits(props.body) || Object.values(props.kit?.slots ?? {}).some((item) => waits(item?.cls, props.body)));
 const flat = computed(() => !local3d.value.on || !props.kit || !ready.value || building.value);
+/**
+ * A model that could not be drawn is no reason to take the figure away: the drawn person stands there, and it is
+ * tried again a while later (something built in the meantime is drawn at once, by itself).
+ */
+const RETRY_MS = [30_000, 120_000, 600_000];
+const attempt = ref(0);
+let tries = 0;
+let retry: ReturnType<typeof setTimeout> | undefined;
 function available(yes: boolean): void {
-  if (yes) ready.value = true;
-  emit('available', yes);
+  ready.value = yes;
+  clearTimeout(retry);
+  if (yes) tries = 0;
+  else retry = setTimeout(() => (attempt.value += 1), RETRY_MS[Math.min(tries++, RETRY_MS.length - 1)]);
 }
+onBeforeUnmount(() => clearTimeout(retry));
 function take(p: Partial<Record<Zone, [number, number]>>): void {
   points.value = p;
   size.value = { w: box.value?.clientWidth ?? 0, h: box.value?.clientHeight ?? 0 };
@@ -57,7 +67,7 @@ const labels = computed(() => {
 <template>
     <div ref="box" class="fw">
       <!-- it is drawn underneath while the drawn person stands in its place: asking for it is what gets it built -->
-      <FigureView v-if="kit && local3d.on" class="model" :class="{ behind: flat }" :kit="kit" :body="body" :injuries="kit.injuries" :real="real" :tight="tight" @points="take" @available="available" />
+      <FigureView v-if="kit && local3d.on" :key="attempt" class="model" :class="{ behind: flat }" :kit="kit" :body="body" :injuries="kit.injuries" :real="real" :tight="tight" @points="take" @available="available" />
       <CamsShape v-if="flat" class="flat" :injuries="kit?.injuries" known />
       <svg class="lines" aria-hidden="true">
         <g v-for="l in labels" :key="l.part" :style="{ color: TIER_COLOURS[l.tier] }">

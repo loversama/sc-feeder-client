@@ -8,7 +8,7 @@ import Local3dButton from '../../local3d/Local3dButton.vue';
 import { kitKnown, kitShows } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { own, kit, now, body, setBody, realColours, figureMissing, wornAt } = useTelemetry();
+const { own, kit, now, body, setBody, realColours, wornAt } = useTelemetry();
 const classes = computed(() => Object.values(kit.value?.slots ?? {}).flatMap((item) => (item?.cls ? [item.cls] : [])));
 /** On the large page: the most the figure's box is high, px. */
 const most = inject<ComputedRef<number | undefined>>('tlFigure', computed(() => undefined));
@@ -38,7 +38,7 @@ onBeforeUnmount(() => sized?.disconnect());
     </template>
     <!-- a hurt limb is coloured on a plain suit when nothing worn is known; without one, the grey shape -->
     <div ref="who" class="who" :class="{ unknown: !kitKnown(kit), capped: most }" :style="most ? { '--most': `${most}px` } : undefined">
-      <InjuryFigure v-if="kitShows(kit)" class="man" :kit="kit" :body="body" :real="realColours" :tight="!!most" :now="now" @available="(yes) => (figureMissing = !yes)" />
+      <InjuryFigure v-if="kitShows(kit)" class="man" :kit="kit" :body="body" :real="realColours" :tight="!!most" :now="now" />
       <CamsShape v-else class="man" :known="kitKnown(kit)" />
       <p v-if="!kitKnown(kit)" class="tl-k">Gear not known</p>
       <Local3dButton :classes="classes" :body="body" :own="own" />

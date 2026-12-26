@@ -154,7 +154,8 @@ function makeBuilder(): BuiltGearModels {
 export function local3dGear(): GearModels {
   const folder = devFolder();
   if (folder) return (folderModels ??= localGearModels(folder));
-  if (!offered() || !(getLocal3dYes() || forced())) return NONE;
+  // off is off: nothing is served, and after "Delete" no page brings the builder back
+  if (!offered() || !isOn()) return NONE;
   return (builder ??= makeBuilder());
 }
 

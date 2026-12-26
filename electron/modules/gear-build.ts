@@ -376,7 +376,10 @@ export function builtGearModels(d: {
     },
     async tidy() {},
     // told at every look for the game, not only when it changes
-    gameChanged(running) {
+    gameChanged(detected) {
+      // a log that was only just written is no game: the same judgement as before starting, or every look would
+      // throw the piece at hand away
+      const running = detected && d.gameRunning();
       if (running) {
         void drop('abort');
         flush();

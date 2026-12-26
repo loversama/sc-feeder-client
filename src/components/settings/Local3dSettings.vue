@@ -91,7 +91,7 @@ async function remove(): Promise<void> {
       <el-button type="danger" plain data-test="local3d-delete-yes" @click="remove">Delete</el-button>
       <el-button ref="keep" @click="keepThem">Keep</el-button>
     </SettingRow>
-    <SettingRow v-else-if="state.space > 0 && state.yes" label="Space used" :help="sizeWords(state.space)">
+    <SettingRow v-else-if="state.space >= 5e5 && state.yes" label="Space used" :help="sizeWords(state.space)">
       <el-button ref="del" data-test="local3d-delete" @click="askDelete">Delete</el-button>
     </SettingRow>
   </SettingsCard>
