@@ -69,8 +69,8 @@ helper has a limit of 2500 MB and stops rather than grows past it. The baker's l
 memory, not the buffers of the files it reads, so it is not a hard one. Not tried on an 8 GB PC.
 
 **Game updates:** `built-from.json` beside the models says which game files (and which builder) each piece was built
-from, and `built-from/<piece>.json` what it took from them: every archive entry read, with its checksum and sizes from
-the archive's index, and the values from the game database (meshes, materials, tints, ports). After an update the
+from, and `built-from/<piece>.json.gz` what it took from them: every archive entry read, with its checksum and sizes from
+the archive's index, and a sum of the values from the game database (meshes, materials, tints, ports). After an update the
 builder opens the archive once and compares: a piece of which nothing differs is marked as built from the new files,
 the others are built again. A piece from older files is shown as it is until then. While a launcher patches, the
 builder waits until the game files have been still for two minutes, and ends before the next piece when they change.

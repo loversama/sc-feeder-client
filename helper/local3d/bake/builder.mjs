@@ -6,8 +6,8 @@
 //   await builder.piece({ cls, how: 'worn'|'rigid', body: 'm'|'f'|'s' }, { front: true });
 //   await builder.close();
 //
-// built-from.json keeps which game files each piece was built from, and built-from/<piece>.json what it took from
-// them: every archive entry read, with its sum from the archive's index, and the values from the game database. After
+// built-from.json keeps which game files each piece was built from, and built-from/<piece>.json.gz what it took from
+// them: every archive entry read, with its sum from the archive's index, and a sum of the values from the game database. After
 // an update a piece of which neither differs is kept and marked as built from the new files.
 //
 // Either body can be asked for at any time: the undersuit of that body (body, head, skeleton) is built first when
@@ -15,9 +15,10 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import readline from 'node:readline';
+import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { Worker } from 'node:worker_threads';
-import { readJson, stampOf, writeJson } from './files.mjs';
+import { readJson, readPacked, stampOf, writeJson, writePacked } from './files.mjs';
 import { BASE, BUILDER, stampId } from './kinds.mjs';
 import { poses } from './poses.mjs';
 import { HEAD_TEXTURES } from './head.mjs';
@@ -135,11 +136,13 @@ export async function openBuilder(work, parts = {}) {
   const id = stampId(files);
   const fromFile = path.join(work, 'built-from.json');
   const builtFrom = readJson(fromFile, {});
-  const recordFile = (key) => path.join(work, 'built-from', `${key}.json`);
+  const recordFile = (key) => path.join(work, 'built-from', `${key}.json.gz`);
   const stamp = (key) => {
     builtFrom[key] = id;
     writeJson(fromFile, builtFrom);
   };
+  // the values run to 100 KB a piece: only their sum is kept
+  const sumOf = (values) => createHash('sha256').update(JSON.stringify(values)).digest('hex');
   const valuesJob = (p) => `values\t${p.cls}\t${p.cls === BASE ? 'base' : p.how}\t${p.body}`;
 
   const there = (p) => {
@@ -152,13 +155,13 @@ export async function openBuilder(work, parts = {}) {
     const key = `${p.cls}.${p.body}`;
     if (!there(p)) return false;
     if (builtFrom[key] === id) return true;
-    const record = readJson(recordFile(key), null);
+    const record = readPacked(recordFile(key), null);
     if (record?.builder !== BUILDER) return false;
     const [[values], [sums]] = await Promise.all([
       helper.send([valuesJob(p)]),
       helper.send([['sums', ...record.entries.map(([name]) => name)].join('\t')]),
     ]);
-    if (!values.ok || !sums.ok || JSON.stringify(values.data) !== JSON.stringify(record.values)) return false;
+    if (!values.ok || !sums.ok || sumOf(values.data) !== record.values) return false;
     if (!record.entries.every(([, sum], i) => sums.data[i] === sum)) return false;
     stamp(key);
     return true;
@@ -170,7 +173,7 @@ export async function openBuilder(work, parts = {}) {
     const [reads] = await helper.send(['reads']);
     if (!values.ok || !reads.ok) return fs.rmSync(recordFile(key), { force: true });
     fs.mkdirSync(path.join(work, 'built-from'), { recursive: true });
-    writeJson(recordFile(key), { builder: BUILDER, entries: reads.data, values: values.data });
+    writePacked(recordFile(key), { builder: BUILDER, entries: reads.data, values: sumOf(values.data) });
   }
 
   async function build({ cls, how, body }) {
