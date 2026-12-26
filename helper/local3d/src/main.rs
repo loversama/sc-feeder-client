@@ -1,5 +1,6 @@
 //! voidlog-local3d: opens the game archive once, read only, and builds what a job list asks for. See README.md.
 
+mod bake;
 mod guard;
 mod jobs;
 mod sys;
@@ -70,8 +71,90 @@ fn lines(list: &str) -> impl Iterator<Item = &str> {
     list.lines().filter(|l| !l.trim().is_empty())
 }
 
+/// `light <in> <out> [threads]`: the light of a station from a file of triangles; the game archive isn't touched.
+fn light(rest: &[String]) -> R<usize> {
+    let start = Instant::now();
+    let [input, output, more @ ..] = rest else { return Err("light <in> <out> [threads]".into()) };
+    let threads = more.first().map_or(Ok(4), |t| t.parse::<usize>())?.clamp(1, 32);
+    sys::be_modest(2500 << 20);
+    rayon::ThreadPoolBuilder::new().num_threads(threads).build_global()?;
+    let mut times = Vec::new();
+    let out = bake::light::run(&std::fs::read(input)?, &mut times)?;
+    std::fs::write(output, out)?;
+    let times: serde_json::Map<_, _> = times.into_iter().map(|(k, v)| (k.to_string(), json!(v))).collect();
+    say(json!({ "event": "done", "total_ms": start.elapsed().as_millis() as u64, "times_ms": times, "cpu_s": bake::cpu_seconds(), "peak_working_set_mb": sys::peak_memory().0 >> 20 }));
+    Ok(0)
+}
+
+/// `paint <paint folder> <id> <placements.json> <cache> <out> [threads]`: a station or city from meshes, materials
+/// and pictures already taken out of the game, painted by our paint files.
+fn paint(rest: &[String]) -> R<usize> {
+    let [paint, id, placements, cache, out, more @ ..] = rest else { return Err("paint <paint folder> <id> <placements.json> <cache> <out> [threads]".into()) };
+    let threads = more.first().map_or(Ok(4), |t| t.parse::<usize>())?.clamp(1, 32);
+    sys::be_modest(3500 << 20);
+    rayon::ThreadPoolBuilder::new().num_threads(threads).build_global()?;
+    let mut report = bake::paint::run(&bake::paint::Args {
+        paint: paint.as_ref(),
+        id,
+        placements: placements.as_ref(),
+        cache: cache.as_ref(),
+        out: out.as_ref(),
+    })?;
+    report["threads"] = json!(threads);
+    report["peakMB"] = json!(sys::peak_memory().0 >> 20);
+    report["cpu_s"] = json!(bake::cpu_seconds());
+    std::fs::write(PathBuf::from(out).join("report.json"), serde_json::to_string_pretty(&report)?)?;
+    say(report);
+    Ok(0)
+}
+
+/// `gear <work> <pieces.json> [threads]`: bakes GLBs already exported into <work>/gear, /pose and /tex. The list:
+/// `[{"cls", "how", "body", "textures": {game path: file in <work>/tex}}]`, the undersuit of a body first.
+fn gear(rest: &[String]) -> R<usize> {
+    let start = Instant::now();
+    let [work, pieces, ..] = rest else { return Err("gear <work> <pieces.json>".into()) };
+    sys::be_modest(2500 << 20);
+    let work = PathBuf::from(work);
+    let pieces: Vec<Value> = serde_json::from_slice(&std::fs::read(pieces)?)?;
+    std::fs::create_dir_all(work.join("models"))?;
+    let write = |parts: &[&str], data: &[u8]| -> R<()> { Ok(std::fs::write(parts.iter().fold(work.clone(), |p, x| p.join(x)), data)?) };
+    let mut baker = bake::gear::Baker::open(&work, &write)?;
+    let mut failed = 0;
+    for p in &pieces {
+        let word = |k: &str| p[k].as_str().unwrap_or("");
+        let piece = bake::gear::Piece { class: word("cls"), how: word("how"), body: word("body") };
+        let textures = p["textures"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), bake::gear::Picture::File(work.join("tex").join(v.as_str().unwrap_or(""))))).collect();
+        let mut poses = Vec::new();
+        for name in ["stockedneutral", "pistolneutral"] {
+            if let Ok(data) = std::fs::read(work.join("pose").join(format!("{name}.{}.glb", piece.body))) {
+                poses.push((name.to_string(), data));
+            }
+        }
+        let data = std::fs::read(work.join("gear").join(format!("{}.{}.glb", piece.class, piece.body)));
+        match data.map_err(Into::into).and_then(|data| baker.bake(&piece, &data, textures, &poses)) {
+            Ok(made) => say(json!({ "event": "baked", "name": piece.class, "made": made })),
+            Err(e) => {
+                failed += 1;
+                say(json!({ "event": "baked", "name": piece.class, "error": e.to_string() }));
+            }
+        }
+    }
+    say(json!({ "event": "done", "total_ms": start.elapsed().as_millis() as u64, "cpu_s": bake::cpu_seconds(), "peak_working_set_mb": sys::peak_memory().0 >> 20 }));
+    Ok(failed)
+}
+
 fn run() -> R<usize> {
     let start = Instant::now();
+    let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().is_some_and(|a| a == "light") {
+        return light(&argv[1..]);
+    }
+    if argv.first().is_some_and(|a| a == "gear") {
+        return gear(&argv[1..]);
+    }
+    if argv.first().is_some_and(|a| a == "paint") {
+        return paint(&argv[1..]);
+    }
     let a = args()?;
     let limited = sys::be_modest(a.max_memory_mb * 1024 * 1024);
     rayon::ThreadPoolBuilder::new().num_threads(a.threads).build_global()?;
@@ -87,7 +170,7 @@ fn run() -> R<usize> {
     say(json!({ "event": "open", "ms": t.elapsed().as_millis() as u64, "entries": archive.len(), "peak_mb": sys::peak_memory().0 >> 20 }));
 
     let t = Instant::now();
-    let needed = list.as_deref().is_none_or(|l| lines(l).any(|j| matches!(j.split('\t').next(), Some("worn" | "rigid" | "pose" | "station" | "values"))));
+    let needed = list.as_deref().is_none_or(|l| lines(l).any(|j| matches!(j.split('\t').next(), Some("worn" | "rigid" | "pose" | "gear" | "station" | "values"))));
     let data = if needed {
         Some(archive.read_file("Data\\Game2.dcb")?)
     } else {

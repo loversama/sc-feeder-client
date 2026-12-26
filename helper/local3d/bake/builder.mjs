@@ -138,7 +138,9 @@ export async function openBuilder(work, parts = {}) {
   clear(); // left by a run that was ended
   const helper = parts.helper ?? startHelper(work, { program: parts.program, archive });
   await helper.started;
-  const baker = parts.baker ?? startBaker(work, parts.workerFile);
+  // the helper can shape a piece itself, straight from the export; the baker on a thread is then not needed
+  const native = parts.native ?? !!process.env.VOIDLOG_NATIVE_BAKE;
+  const baker = parts.baker ?? (native ? { stop() {} } : startBaker(work, parts.workerFile));
   helper.closed.then(() => baker.stop(helper.stopped()));
   const listed = path.join(work, 'models', 'manifest.json');
   let manifest = readJson(listed, { items: {}, bodies: {} });
@@ -191,7 +193,18 @@ export async function openBuilder(work, parts = {}) {
     writePacked(recordFile(key), { builder: BUILDER, entries: reads.data, values: sumOf(values.data) });
   }
 
+  async function buildNative({ cls, how, body }) {
+    await helper.send(['reads']);
+    const [done] = await helper.send([`gear\t${cls}\t${how}\t${body}`]);
+    if (!done.ok) throw Error(done.error);
+    manifest = done.data.manifest;
+    await keep({ cls, how, body }, `${cls}.${body}`);
+    stamp(`${cls}.${body}`);
+    return done.data.made;
+  }
+
   async function build({ cls, how, body }) {
+    if (native) return buildNative({ cls, how, body });
     const jobs = [];
     if (cls === BASE) {
       // the two ways a gun or pistol is held, from the game's own animations; and what the real head is coloured from

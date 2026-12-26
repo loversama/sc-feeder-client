@@ -38,6 +38,19 @@ The job list has one job per line, fields separated by a tab:
 Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 error, 2 some jobs failed,
 10 stopped (game running or archive changed).
 
+## Painting a station or a city (`paint`)
+
+```
+voidlog-local3d paint <paint folder> <id> <placements.json> <cache> <out> [threads]
+voidlog-local3d light <in> <out> [threads]
+```
+
+`paint` is the website's painter (`scripts/paint/build.mjs` with `light.mjs` and `city.mjs`) in Rust: same inputs
+(our paint files, the cache of meshes, materials and pictures), same output files, several times sooner and in about a
+third of the memory. It does not open the game archive. The scripts stay the reference: a change there is made here
+too, and `check/speed` compares the two. `light` does only the shade, for the script (`bake/light-native.mjs`).
+It is not yet called by the app.
+
 ## In the installer
 
 `node stage.mjs` after a release build puts the program, StarBreaker's licence and the licence texts of every Rust
@@ -124,7 +137,7 @@ never builds, never says yes and never names a path; the app answers its own top
 | `gear(classes, body)` | what is built of up to 64 item classes for `'m'` or `'f'`: `{ items, bodies, heads }` as in `GearSet` (`shared/telemetry/gear-set.ts`), **not** the server's `GET /api/gear-models` shape: `items[class] = { slot, paint, files: { m \| f \| s: { file } } }`, `bodies` and `heads` are `{ m \| f: { file } }`; `file` names go to `file(name)`. A piece that is missing is being built (or can't be) and comes by `onBuilt`. Asking moves it to the front. Empty while 3D is off |
 | `file(name)` | the bytes of one file named in that answer, or null |
 | `onBuilt(cb)` | `cb(classes)`: ask `gear` again for these |
-| `station(id)` | `{ id, state }`; `state` is `'unavailable'` until the app has the station builder, later also `'waiting'`, `'building'` (with `done`, `total`) and `'ready'`; files through `file(name)` |
+| `station(id)` | `{ id, state }` with `state` `'unavailable'`, `'waiting'`, `'building'` (with `done`, `total`) or `'ready'` (with `files`: `far`, `mid`, `near`, `nearTex`, `top`, `topSmall`, `topNight?`, each `{ file, bytes, sha256 }`; bytes through `file(name)`). Asking moves the station to the front |
 | `onStation(cb)` | `cb({ id, state, done?, total? })` |
 
 ```ts
@@ -142,6 +155,17 @@ type State = {
 The words for each state are `figureStatus` and `waitStatus` in `shared/local3d.ts`; the website uses the same ones.
 Nothing under `gear` or `file` may be uploaded.
 
+## Stations in the app (`electron/modules/station-*.ts`)
+
+A station is built from the player's archive and our paint files: `bake/station-export.mjs` reads it out, the helper's
+`paint` command makes the map's files, both kept in `<work>/stations/<id>`. The paint files come from
+`<site>/paint.json` (`{ "v": 1, "off": false, "files": { "<name>.json": … } }`; `off` `true` or a list of station ids stops building
+them without an app update; the last good bundle is kept for a start offline). A
+station is built when the map asks for it, and after the yes all of them, one at a time, after own gear and only while
+the game is closed. It is built again when its paint, the builder (`STATION_BUILDER`) or a game file it was made from
+changes. Orbital stations only: a city needs a reader of its own. In development `VOIDLOG_STATION_PAINT` names a
+folder of paint files instead of the site's.
+
 ## A station (`bake/station.mjs`)
 
 `node bake/station.mjs <station id> <work folder>` builds one orbital station with the website's painter:
@@ -149,7 +173,8 @@ the helper's `station` job reads where everything stands, `mesh`, `entry`, `xml`
 painter reads, and the painter writes the map's body files. `VOIDLOG_PAINT` names a folder holding the website's
 `scripts/paint` and `data/paint` (with `meshoptimizer` installed); `VOIDLOG_LOCAL3D` and `VOIDLOG_ARCHIVE` as above.
 
-Which of a station's containers count as its outside is a rule of ours, by name (`OUTSIDE` in the script).
+Which of a station's containers count as its outside is a rule of ours, by name (`OUTSIDE` in
+`bake/station-export.mjs`, or the paint file's `source.outside`).
 
 An unpackaged app run with `VOIDLOG_STATION_DIR=<work folder>/out` shows these files in its map in place of the
 server's. `check/app-map-shot.mjs` takes a picture of that.

@@ -1,0 +1,214 @@
+/**
+ * Stations built on this PC from the player's own game files and our paint files: the one on screen first, then the
+ * rest. Own gear comes before any of them. Each is built once and kept, and again only when what it takes from the
+ * game, its paint or the builder has changed. Nothing built here is ever uploaded.
+ */
+import fs from 'node:fs/promises';
+import path from 'node:path';
+import type { Local3dWait } from '../../shared/local3d';
+import type { Paint } from './station-paint';
+
+/** Put up by one whenever the export or the painter would make something else of the same game files and paint. */
+export const STATION_BUILDER = 1;
+/** How often a running build looks whether it has to stop. */
+const WATCH_MS = 1000;
+/** A helper that ends on its own this often in a row cannot work here: no more tries this run. */
+const MAX_STOPS = 3;
+const FILE = /^[a-z0-9-]{1,60}\.[A-Za-z]{1,12}\.[0-9a-f]{12}\.(bin|png|webp)$/;
+
+export type Listed = Record<string, { file: string; bytes: number }>;
+export type StationState = {
+  id: string;
+  state: 'unavailable' | 'waiting' | 'building' | 'ready';
+  done?: number;
+  total?: number;
+  files?: Listed;
+};
+/** `[archive entry, sum]` of everything a station was made from. */
+type Reads = Array<[string, unknown]>;
+export type Made = { files: Listed; reads: Reads };
+
+export type StationRunner = {
+  /** Builds into `out`; ends early and throws when `signal` fires. */
+  build(id: string, paint: Paint, out: string, signal: AbortSignal, step: (done: number, total: number) => void): Promise<Made>;
+  /** Whether every entry still has its sum, in the game files as they are now. */
+  same(reads: Reads, signal: AbortSignal): Promise<boolean>;
+};
+
+type Built = { files: Listed; reads: Reads; game: string; paint: string; builder: number };
+type Index = { built: Record<string, Built>; failed: Record<string, string> };
+
+export type Stations = {
+  /** What a view asks: it moves the station to the front. */
+  station(id: string): Promise<StationState>;
+  /** One file of a built station, or null. */
+  file(name: unknown): Promise<Buffer | null>;
+  /** Looks whether there is something to do; called often. */
+  tick(): void;
+  /** How much of all there is has been dealt with. */
+  progress(): Promise<{ done: number; total: number; current: string }>;
+  dispose(): Promise<void>;
+};
+
+export function stationBuilder(d: {
+  /** Kept here: index.json and one folder per station. */
+  root: string;
+  paint: () => Promise<Paint | null>;
+  runner: StationRunner;
+  /** Why nothing may be built now (the game runs, paused, a patch, no disk or memory), or null. */
+  waits: () => Local3dWait | null;
+  /** True while gear that is the player's own or on screen waits: it comes first. */
+  gearFirst: () => boolean;
+  /** Holds back the background list of gear while a station somebody looks at is built. */
+  holdGear?: (on: boolean) => void;
+  /** The game files there are now; null when they are not found. */
+  game: () => Promise<string | null>;
+  /** After the yes: every station, not only those looked at. */
+  everything: boolean;
+  changed: (state: StationState) => void;
+  warn: (message: string) => void;
+  watchMs?: number;
+}): Stations {
+  const indexFile = path.join(d.root, 'index.json');
+  let index: Index = { built: {}, failed: {} };
+  const loaded = (async () => {
+    // what a build that was cut off by the app closing left behind
+    for (const name of await fs.readdir(d.root).catch(() => [])) if (name.endsWith('.new')) await fs.rm(path.join(d.root, name), { recursive: true, force: true });
+    index = { ...index, ...(JSON.parse(await fs.readFile(indexFile, 'utf8')) as Index) };
+  })().catch(() => undefined);
+  const save = async () => {
+    await fs.mkdir(d.root, { recursive: true });
+    await fs.writeFile(`${indexFile}.tmp`, JSON.stringify(index));
+    await fs.rename(`${indexFile}.tmp`, indexFile);
+  };
+  /** Looked at this run, the latest first. */
+  const asked: string[] = [];
+  type Job = { id: string; stop: AbortController; done?: number; total?: number; promise: Promise<void> };
+  let running: Job | null = null;
+  let stops = 0;
+  let disposed = false;
+
+  /** What a station is built from now; a built one with another is stale. */
+  const stampOf = (game: string, paint: string) => `${game}|${paint}|${STATION_BUILDER}`;
+  const current = (built: Built | undefined, game: string, paint: string) => !!built && stampOf(built.game, built.paint) === stampOf(game, paint) && built.builder === STATION_BUILDER;
+
+  async function stateOf(id: string): Promise<StationState> {
+    await loaded;
+    const paint = await d.paint();
+    const entry = paint?.stations.get(id);
+    const built = index.built[id];
+    // one from older game files is shown until the new one is there
+    if (built) return { id, state: 'ready', files: built.files };
+    if (running?.id === id) return { id, state: 'building', done: running.done, total: running.total };
+    const game = entry && (await d.game());
+    if (!entry || !game || paint!.off(id) || index.failed[id] === stampOf(game, entry.sum)) return { id, state: 'unavailable' };
+    return { id, state: 'waiting' };
+  }
+
+  const tell = (id: string) => void stateOf(id).then(d.changed);
+
+  async function next(paint: Paint, game: string): Promise<string | null> {
+    const ids = [...new Set([...asked, ...(d.everything ? paint.stations.keys() : [])])];
+    for (const id of ids) {
+      const entry = paint.stations.get(id);
+      if (!entry || paint.off(id) || index.failed[id] === stampOf(game, entry.sum)) continue;
+      if (!current(index.built[id], game, entry.sum)) return id;
+    }
+    return null;
+  }
+
+  async function one(id: string, paint: Paint, game: string, stop: AbortController, step: (done: number, total: number) => void): Promise<void> {
+    const entry = paint.stations.get(id)!;
+    const old = index.built[id];
+    // a game update that touched nothing this station takes: kept
+    if (old && old.paint === entry.sum && old.builder === STATION_BUILDER && old.reads.length && (await d.runner.same(old.reads, stop.signal))) {
+      old.game = game;
+      return save();
+    }
+    const out = path.join(d.root, `${id}.new`);
+    const at = path.join(d.root, id);
+    await fs.rm(out, { recursive: true, force: true });
+    try {
+      // stopped while the folders were cleared: the runner is not started at all
+      stop.signal.throwIfAborted();
+      const made = await d.runner.build(id, paint, out, stop.signal, step);
+      await fs.rm(at, { recursive: true, force: true });
+      await fs.rename(out, at);
+      index.built[id] = { ...made, game, paint: entry.sum, builder: STATION_BUILDER };
+      delete index.failed[id];
+      await save();
+    } finally {
+      await fs.rm(out, { recursive: true, force: true });
+    }
+  }
+
+  async function look(): Promise<void> {
+    await loaded;
+    const paint = await d.paint();
+    const game = await d.game();
+    if (disposed || running || !paint || !game || d.waits() || d.gearFirst() || stops >= MAX_STOPS) return;
+    const id = await next(paint, game);
+    // another look may have started one meanwhile
+    if (!id || running || disposed) return;
+    const stop = new AbortController();
+    const job: Job = { id, stop, promise: Promise.resolve() };
+    running = job;
+    const watch = setInterval(() => d.waits() && stop.abort(), d.watchMs ?? WATCH_MS);
+    watch.unref?.();
+    if (asked.includes(id)) d.holdGear?.(true);
+    job.promise = one(id, paint, game, stop, (done, total) => {
+      job.done = done;
+      job.total = total;
+      tell(id);
+    }).then(
+      () => void (stops = 0),
+      async (e: Error) => {
+        // stopped by us or by the game starting: it stays wanted
+        if (stop.signal.aborted) return;
+        if (/helper (stopped|ended)/.test(e.message)) return void stops++;
+        d.warn(`station ${id} not built: ${e.message}`);
+        index.failed[id] = stampOf(game, paint.stations.get(id)!.sum);
+        await save();
+      },
+    ).finally(() => {
+      clearInterval(watch);
+      running = null;
+      d.holdGear?.(false);
+      tell(id);
+      if (!disposed) void look();
+    });
+    tell(id);
+  }
+
+  return {
+    async station(id) {
+      const paint = await d.paint();
+      if (!paint?.stations.has(id)) return { id, state: 'unavailable' };
+      const i = asked.indexOf(id);
+      if (i >= 0) asked.splice(i, 1);
+      asked.unshift(id);
+      await look();
+      return stateOf(id);
+    },
+    async file(name) {
+      if (typeof name !== 'string' || !FILE.test(name)) return null;
+      await loaded;
+      const id = Object.keys(index.built).find((key) => Object.values(index.built[key].files).some((f) => f.file === name));
+      return id ? fs.readFile(path.join(d.root, id, name)).catch(() => null) : null;
+    },
+    tick: () => void look(),
+    async progress() {
+      await loaded;
+      const paint = await d.paint();
+      const game = await d.game();
+      const ids = [...(paint?.stations.keys() ?? [])].filter((id) => !paint!.off(id));
+      const done = ids.filter((id) => game && (current(index.built[id], game, paint!.stations.get(id)!.sum) || index.failed[id] === stampOf(game, paint!.stations.get(id)!.sum))).length;
+      return { done, total: ids.length, current: running?.id ?? '' };
+    },
+    async dispose() {
+      disposed = true;
+      running?.stop.abort();
+      await running?.promise;
+    },
+  };
+}
