@@ -2,7 +2,7 @@
  * The built app in development mode on its own throwaway data folder, with a made-up Game.log that wears the set:
  * opens On foot and takes a picture. Models come from the given folder (VOIDLOG_GEAR_DIR). Linux, after
  * `npx vite build`, from the repository root:
- *   xvfb-run -a -s "-screen 0 1920x1200x24" node helper/local3d/check/onfoot-shot.mjs <modelsDir> <out.png> [set.tsv] [nohelmet]
+ *   xvfb-run -a -s "-screen 0 1920x1200x24" node helper/local3d/check/onfoot-shot.mjs <modelsDir> <out.png> [nohelmet|on] [m|f]
  * Reaches no real website or server and draws without the graphics card.
  */
 import { spawn } from 'node:child_process';
@@ -13,7 +13,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { WebSocket } from 'ws';
 
-const [models, picture, mode = ''] = process.argv.slice(2);
+const [models, picture, mode = '', body = 'm'] = process.argv.slice(2);
 const root = path.resolve(import.meta.dirname, '../../..');
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const site = http.createServer((q, r) => r.writeHead(404, { 'content-type': 'application/json' }).end('{}')).listen(0, '127.0.0.1');
@@ -71,6 +71,7 @@ try {
   await until('the pages', () => run(MAIN, `[...document.querySelectorAll('button')].some((b) => /on foot/i.test(b.textContent))`));
   await run(MAIN, `[...document.querySelectorAll('button')].find((b) => /on foot/i.test(b.textContent)).click()`);
   await until('the figure', () => run(MAIN, `!!document.querySelector('.tl-panel canvas')`), 15_000).catch((e) => console.log(e.message));
+  if (body === 'f') await run(MAIN, `[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Female').click()`);
   await sleep(8000);
   console.log(await run(MAIN, `[...document.querySelectorAll('.tl-panel')].map((p) => p.getAttribute('aria-label') + ': ' + p.innerText.replace(/\\s+/g, ' ').slice(0, 300)).join('\\n')`));
   const shot = await cdp(MAIN, 'Page.captureScreenshot', { format: 'png' });

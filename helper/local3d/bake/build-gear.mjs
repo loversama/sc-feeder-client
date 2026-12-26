@@ -9,6 +9,7 @@ import { performance } from 'node:perf_hooks';
 import { BASE } from './kinds.mjs';
 import { helper } from './helper.mjs';
 import { poses } from './poses.mjs';
+import { HEAD_TEXTURES } from './head.mjs';
 
 const [setFile, work] = process.argv.slice(2);
 const times = {};
@@ -30,6 +31,8 @@ for (const body of new Set(items.map((i) => i[2]).filter((b) => b !== 's'))) {
   }
 }
 for (const [cls, how, body] of items) jobs.push(how === 'worn' ? `worn\t${cls}\t${body}${cls === BASE ? '\tundersuit' : ''}` : `rigid\t${cls}\t${body}`);
+// the undersuit gives the body; its real head needs its own textures
+for (const [cls, , body] of items) if (cls === BASE) for (const p of HEAD_TEXTURES[body]) jobs.push(`tex\t${p}`);
 const jobFile = path.join(work, 'jobs.tsv');
 fs.writeFileSync(jobFile, jobs.join('\n'));
 const report = await timed('export_ms', () => helper(jobFile, work));

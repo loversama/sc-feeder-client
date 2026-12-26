@@ -37,3 +37,6 @@ Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 e
 turns them into the small files the figure draws. The set file has one item per line: class, `worn` or `rigid`,
 `m`, `f` or `s`. Set `VOIDLOG_LOCAL3D` to the helper and `VOIDLOG_ARCHIVE` to the game archive. A development build
 of the app shows the result with `VOIDLOG_GEAR_DIR=<workDir>/models`.
+
+With the base undersuit in the set, `bake/head.mjs` also makes the real head of that body (`heads` in the manifest).
+A set with both bodies (the undersuit once as `m` and once as `f`) gives both.
