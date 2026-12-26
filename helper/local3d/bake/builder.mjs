@@ -1,6 +1,7 @@
 // Builds pieces of gear one at a time: the helper is started once and keeps the game archive open, each piece is
-// exported, baked into <work>/models, and what was exported for it is deleted before the next. Paths come from the
-// environment: VOIDLOG_LOCAL3D (the helper) and VOIDLOG_ARCHIVE (the game archive).
+// exported, baked into <work>/models, and what was exported for it is deleted before the next. The app says where the
+// helper, the game archive and the baker's script are; run from a terminal they come from the environment:
+// VOIDLOG_LOCAL3D (the helper) and VOIDLOG_ARCHIVE (the game archive).
 //
 //   const builder = await openBuilder(work);
 //   await builder.piece({ cls, how: 'worn'|'rigid', body: 'm'|'f'|'s' }, { front: true });
@@ -13,6 +14,7 @@
 // Either body can be asked for at any time: the undersuit of that body (body, head, skeleton) is built first when
 // it is missing. When the helper stops (the game started, the archive changed) every waiting piece is rejected.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import readline from 'node:readline';
 import { createHash } from 'node:crypto';
@@ -24,9 +26,9 @@ import { poses } from './poses.mjs';
 import { HEAD_TEXTURES } from './head.mjs';
 
 /** Bakes on its own thread; `stop` ends it in the middle of a piece. */
-function startBaker(work) {
+function startBaker(work, script) {
   // the cap covers the script's own memory, not the buffers of the files it reads (0.55 to 0.74 GB at peak in all)
-  const worker = new Worker(new URL('./bake-worker.mjs', import.meta.url), { workerData: { work }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
+  const worker = new Worker(script ?? path.join(import.meta.dirname, 'bake-worker.mjs'), { workerData: { work }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
   let pending = null;
   let broken = null;
   const fail = (e) => {
@@ -35,6 +37,7 @@ function startBaker(work) {
     pending = null;
   };
   worker.on('message', (m) => {
+    if (m.ready) return;
     if (m.error) pending?.reject(Error(m.error));
     else pending?.resolve(m);
     pending = null;
@@ -55,11 +58,19 @@ function startBaker(work) {
 }
 
 /** The helper in one-by-one mode. `send` answers with the progress lines of the jobs sent. */
-export function startHelper(work) {
-  const { VOIDLOG_LOCAL3D: program, VOIDLOG_ARCHIVE: archive, VOIDLOG_THREADS: threads = '4' } = process.env;
+export function startHelper(work, { program = process.env.VOIDLOG_LOCAL3D, archive = process.env.VOIDLOG_ARCHIVE } = {}) {
+  const { VOIDLOG_THREADS: threads = '4' } = process.env;
   if (!program || !archive) throw Error('set VOIDLOG_LOCAL3D and VOIDLOG_ARCHIVE');
   const extra = process.env.VOIDLOG_STOP_FOR ? ['--also-stop-for', process.env.VOIDLOG_STOP_FOR] : [];
   const child = spawn(program, ['--archive', archive, '--out', work, '--list', '-', '--threads', threads, ...extra], { stdio: ['pipe', 'pipe', 'inherit'] });
+  // the helper lowers itself on Windows; elsewhere it is done for it
+  if (process.platform !== 'win32' && child.pid) {
+    try {
+      os.setPriority(child.pid, os.constants.priority.PRIORITY_LOW);
+    } catch {
+      // already gone
+    }
+  }
   const events = [];
   const waiting = new Map();
   let sent = 0;
@@ -114,16 +125,20 @@ export function startHelper(work) {
   };
 }
 
-/** `helper` and `baker` are for tests; both are otherwise started here. */
+/**
+ * `program`, `archive` and `workerFile` say where things are; without them the environment and this folder do.
+ * `helper` and `baker` are for tests; both are otherwise started here.
+ */
 export async function openBuilder(work, parts = {}) {
+  const archive = parts.archive ?? process.env.VOIDLOG_ARCHIVE;
   const folders = ['gear', 'pose', 'tex'].map((d) => path.join(work, d));
   // everything exported on the way goes as soon as it has been used; only the models stay
   const clear = () => process.env.VOIDLOG_KEEP || folders.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
   fs.mkdirSync(work, { recursive: true });
   clear(); // left by a run that was ended
-  const helper = parts.helper ?? startHelper(work);
+  const helper = parts.helper ?? startHelper(work, { program: parts.program, archive });
   await helper.started;
-  const baker = parts.baker ?? startBaker(work);
+  const baker = parts.baker ?? startBaker(work, parts.workerFile);
   helper.closed.then(() => baker.stop(helper.stopped()));
   const listed = path.join(work, 'models', 'manifest.json');
   let manifest = readJson(listed, { items: {}, bodies: {} });
@@ -132,7 +147,7 @@ export async function openBuilder(work, parts = {}) {
   let busy = null;
 
   // which game files each piece was built from: after an update it is looked at again
-  const files = stampOf(process.env.VOIDLOG_ARCHIVE);
+  const files = stampOf(archive);
   const id = stampId(files);
   const fromFile = path.join(work, 'built-from.json');
   const builtFrom = readJson(fromFile, {});
@@ -211,7 +226,7 @@ export async function openBuilder(work, parts = {}) {
       const { piece } = next;
       try {
         // a patch may be writing the game files: nothing more is read from them by this builder
-        if (stampOf(process.env.VOIDLOG_ARCHIVE) !== files) await helper.abort();
+        if (stampOf(archive) !== files) await helper.abort();
         if (helper.stopped()) throw helper.stopped();
         const base = { cls: BASE, how: 'worn', body: piece.body };
         if (piece.body !== 's' && piece.cls !== BASE && !(await current(base))) {

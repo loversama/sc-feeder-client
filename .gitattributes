@@ -1,0 +1,2 @@
+# applied with git to the fetched sources: their line endings must stay as written
+helper/local3d/patches/*.patch -text

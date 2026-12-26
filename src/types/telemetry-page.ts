@@ -18,7 +18,7 @@ export interface VoidlogTelemetryApi {
   /** Development only as well: `cls.body` of what has no model yet and is going to get one (and a missing body). */
   onGearPending?(cb: (keys: string[]) => void): () => void;
   /** Why the builder waits, or null. */
-  onGearWaiting?(cb: (why: 'game' | 'update' | 'memory' | 'disk' | 'helper' | null) => void): () => void;
+  onGearWaiting?(cb: (why: 'nogame' | 'game' | 'update' | 'memory' | 'disk' | 'helper' | null) => void): () => void;
   gearFile(name: string, again?: boolean): Promise<Uint8Array | null>;
   figureColours(): Promise<'voidlog' | 'real'>;
   onFigureColours(cb: (colours: 'voidlog' | 'real') => void): () => void;

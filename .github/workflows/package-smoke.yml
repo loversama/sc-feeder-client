@@ -13,7 +13,48 @@ permissions:
   contents: read
 
 jobs:
+  # The program that builds 3D from the player's own game files (helper/local3d, Rust), for the systems the game runs
+  # on. The built folder is kept by a sum of its sources, so it is compiled only when those change.
+  helper:
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        # an old Linux, so that the program also runs on older distributions
+        os: [ubuntu-22.04, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/cache@v4
+        id: built
+        with:
+          path: helper/local3d/dist
+          key: local3d-${{ matrix.os }}-${{ hashFiles('helper/local3d/src/**', 'helper/local3d/patches/**', 'helper/local3d/Cargo.*', 'helper/local3d/.cargo/**', 'helper/local3d/*.mjs', 'helper/local3d/LICENSE-StarBreaker') }}
+
+      - uses: actions/setup-node@v4
+        if: steps.built.outputs.cache-hit != 'true'
+        with:
+          node-version: '22'
+
+      - name: Build and test the helper
+        if: steps.built.outputs.cache-hit != 'true'
+        working-directory: helper/local3d
+        shell: bash
+        run: |
+          rustup toolchain install stable --profile minimal
+          node fetch-starbreaker.mjs
+          cargo +stable test --release --locked
+          cargo +stable build --release --locked
+          node stage.mjs
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: local3d-${{ runner.os }}
+          path: helper/local3d/dist
+          retention-days: 5
+
   smoke:
+    needs: helper
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -33,6 +74,18 @@ jobs:
 
       - name: Build
         run: npm run build
+
+      - name: The 3D helper for the package
+        if: matrix.os != 'macos-latest'
+        uses: actions/download-artifact@v4
+        with:
+          name: local3d-${{ runner.os }}
+          path: helper/local3d/dist
+
+      # an artifact does not keep the right to run
+      - name: Let the helper run
+        if: matrix.os == 'ubuntu-latest'
+        run: chmod +x helper/local3d/dist/voidlog-local3d
 
       - name: Package app (unpacked)
         run: >-
@@ -54,6 +107,8 @@ jobs:
       - name: Smoke test packaged app
         id: smoke
         shell: bash
+        env:
+          VOIDLOG_SMOKE_HELPER: ${{ matrix.os != 'macos-latest' && '1' || '' }}
         run: |
           if [ "$RUNNER_OS" = "Linux" ]; then xvfb-run -a npm run smoke:packaged; else npm run smoke:packaged; fi
 

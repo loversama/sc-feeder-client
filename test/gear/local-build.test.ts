@@ -10,6 +10,7 @@ import { readJson, readPacked, stampOf, writeJson, writePacked } from '../../hel
 import { openBuilder } from '../../helper/local3d/bake/builder.mjs';
 import { BUILDER, stampId } from '../../helper/local3d/bake/kinds.mjs';
 import { allGear } from '../../electron/modules/gear-queue';
+import { gameArchive } from '../../electron/modules/local3d-paths';
 import { STAND_IN } from '../../shared/telemetry/gear-set';
 
 const HELMET = 'made_up_heavy_helmet_01';
@@ -17,7 +18,7 @@ const RIFLE = 'made_up_rifle_01';
 const sleep = (ms = 25) => new Promise((done) => setTimeout(done, ms));
 
 /** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
-function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number } = {}) {
+function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string | null; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number } = {}) {
   const queue: Array<{ piece: Piece; done: () => void; fail: (e: Error) => void; promise: Promise<unknown> }> = [];
   const waitingFor = (piece: Piece) => {
     const item = { piece } as (typeof queue)[number];
@@ -25,7 +26,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     return item;
   };
   const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], told: [] as string[][], warned: [] as string[], pending: [] as string[], waiting: [] as Array<string | null> };
-  const machine = { disk: change.disk ?? 100e9, free: change.free ?? 16e9, archive: change.archive ?? 'now', writtenAt: change.writtenAt ?? 0, time: 1e9 };
+  const machine = { disk: change.disk ?? 100e9, free: change.free ?? 16e9, archive: change.archive === undefined ? 'now' : change.archive, writtenAt: change.writtenAt ?? 0, time: 1e9 };
   const manifest: { items: Record<string, { slot: string; paint: string[]; files: Record<string, unknown> }>; bodies: Record<string, unknown> } = { items: {}, bodies: {} };
   const game = { running: change.running ?? false };
   const work = change.work ?? path.join(os.tmpdir(), `vl-built-${process.pid}-${Math.random().toString(36).slice(2)}`);
@@ -40,7 +41,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     built: (classes) => log.told.push(classes),
     pending: (keys) => (log.pending = keys),
     waiting: (why) => log.waiting.push(why),
-    archive: async () => ({ id: machine.archive, writtenAt: machine.writtenAt }),
+    archive: async () => (machine.archive === null ? null : { id: machine.archive, writtenAt: machine.writtenAt }),
     now: () => machine.time,
     everything: change.everything && { classes: async () => change.everything!, own: () => change.own ?? [] },
     freeBytes: () => machine.free,
@@ -72,7 +73,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
       item.files[body] = { file: `${cls}.000000000000.bin` };
       if (cls === STAND_IN) manifest.bodies[body] = { file: `body_${body}.lod0.000000000000.bin` };
       log.built.push(`${cls}.${body}`);
-      builtFrom[`${cls}.${body}`] = stampId(machine.archive);
+      builtFrom[`${cls}.${body}`] = stampId(machine.archive!);
       await write();
       await fs.writeFile(path.join(work, 'built-from.json'), JSON.stringify(builtFrom));
       next.done();
@@ -88,8 +89,29 @@ test('the switch: off unless asked for, and never in a packaged app', () => {
   assert.equal(gearBuildOn(false, { VOIDLOG_GEAR_BUILD: '0' }), false);
   assert.equal(gearBuildOn(false, { VOIDLOG_GEAR_BUILD: '1' }), true);
   assert.equal(gearBuildOn(true, { VOIDLOG_GEAR_BUILD: '1' }), false);
-  // the builder is not shipped: nothing of helper/ is among the files of a release
-  assert.doesNotMatch(readFileSync('electron-builder.json5', 'utf8'), /helper/);
+  // a packaged app builds after the stored yes, and only then
+  assert.equal(gearBuildOn(true, {}, true), true);
+});
+
+test('the game archive is found from what the app already knows', () => {
+  const root = path.join('games', 'StarCitizen');
+  const live = path.join(root, 'LIVE', 'Data.p4k');
+  const ptu = path.join(root, 'PTU', 'Data.p4k');
+  const logPath = path.join(root, 'PTU', 'Game.log');
+  const there = (...files: string[]) => (file: string) => files.includes(file);
+  assert.equal(gameArchive({ root, logPath, exists: there(live, ptu) }), live, 'LIVE before the channel last played');
+  assert.equal(gameArchive({ root, logPath, exists: there(ptu) }), ptu);
+  assert.equal(gameArchive({ root: '', logPath, exists: there(live, ptu) }), ptu, 'a single Game.log, no game folder');
+  assert.equal(gameArchive({ root, logPath, exists: there() }), null);
+});
+
+test('without a game archive the builder says so and starts nothing', async () => {
+  const r = rig({ archive: null });
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  assert.equal(r.log.opened, 0);
+  assert.deepEqual(r.log.waiting, ['nogame']);
+  await r.models.dispose();
 });
 
 test('worn pieces are built for a body, carried ones once', () => {

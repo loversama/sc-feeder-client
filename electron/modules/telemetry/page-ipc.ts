@@ -5,17 +5,17 @@
  */
 import { app, BrowserWindow, ipcMain, net, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { existsSync, statfsSync } from 'node:fs';
-import { readFile, stat } from 'node:fs/promises';
+import { stat } from 'node:fs/promises';
+import { pathToFileURL } from 'node:url';
 import { freemem } from 'node:os';
 import path from 'node:path';
-import { pathToFileURL } from 'node:url';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
 import { isConnected } from '../server-connection';
 import { getFreshAccessToken, getAuthStatus, getLoggedInUser, getAccountHandle } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
-import { getLastLoggedInUser, getProfileCache, getTelemetrySettings } from '../config-manager';
+import { getCurrentLogPath, getGameRoot, getLastLoggedInUser, getLocal3dYes, getProfileCache, getTelemetrySettings } from '../config-manager';
 import { openFromTelemetry, openMainView, openOwnPlace } from '../main-view';
 import { isEventPage, isWikiPage, isPeoplePage } from '../../../shared/main-view';
 import { siteUrl } from '../site-guard';
@@ -39,6 +39,9 @@ import { nameOfItem } from '../item-names';
 import { createGearModels, localGearModels, type GearModels } from '../gear-models';
 import { builtGearModels, buildWaits, gearBuildOn, type Builder } from '../gear-build';
 import { allGear } from '../gear-queue';
+import { gameArchive, helperProgram } from '../local3d-paths';
+import { stopLocal3d, whenStopping } from '../local3d-stop';
+import itemNames from '../../../shared/data/item-names.json';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { PageCrew } from './page-crew';
@@ -169,14 +172,22 @@ export function tellFigureColours(): void {
   for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:figure-colours-changed', colours);
 }
 
-/** Development only, behind VOIDLOG_GEAR_BUILD=1: models built here from the player's game files (gear-build.ts). */
-function builtGear(): GearModels {
+/** Models built here from the player's own game files (gear-build.ts). `yes`: the player asked for it. */
+function builtGear(yes: boolean): GearModels {
   const work = process.env.VOIDLOG_GEAR_WORK || path.join(app.getPath('userData'), 'gear-local');
-  // not bundled and not packaged: the builder is read from the source tree
-  const builder = pathToFileURL(path.join(app.getAppPath(), 'helper', 'local3d', 'bake', 'builder.mjs')).href;
+  const archive = () => (!app.isPackaged && process.env.VOIDLOG_ARCHIVE) || gameArchive({ root: getGameRoot(), logPath: getCurrentLogPath(), exists: existsSync });
   const models = builtGearModels({
     models: path.join(work, 'models'),
-    open: async () => ((await import(/* @vite-ignore */ builder)) as { openBuilder(work: string): Promise<Builder> }).openBuilder(work),
+    open: async () => {
+      const found = archive();
+      if (!found) throw new Error('the game archive was not found');
+      const { openBuilder } = await import('../../../helper/local3d/bake/builder.mjs');
+      return openBuilder(work, {
+        program: helperProgram({ packaged: app.isPackaged, resources: process.resourcesPath, appPath: app.getAppPath(), env: process.env }),
+        archive: found,
+        workerFile: path.join(app.getAppPath(), 'dist-electron', 'bake-worker.mjs'),
+      });
+    },
     gameRunning: buildWaits({ verdict: getGameDetection, check: diagnoseGame }),
     built: (classes) => {
       for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-built', classes);
@@ -189,13 +200,14 @@ function builtGear(): GearModels {
       for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:gear-waiting', why);
     },
     archive: async () => {
-      const s = await stat(process.env.VOIDLOG_ARCHIVE ?? '').catch(() => null);
+      const found = archive();
+      const s = found ? await stat(found).catch(() => null) : null;
       return s && { id: `${s.size}:${Math.round(s.mtimeMs)}`, writtenAt: s.mtimeMs };
     },
-    // stands in for the player's yes until the popup asks: every piece of gear, not only what a view shows
-    everything: process.env.VOIDLOG_GEAR_ALL === '1'
+    // after the yes: every piece of gear, not only what a view shows (VOIDLOG_GEAR_ALL stands in for it in development)
+    everything: yes || process.env.VOIDLOG_GEAR_ALL === '1'
       ? {
-          classes: async () => allGear(Object.keys(JSON.parse(await readFile(path.join(app.getAppPath(), 'shared', 'data', 'item-names.json'), 'utf8')) as object)),
+          classes: async () => allGear(Object.keys(itemNames)),
           own: () => Object.values(kitStore.kit.slots).flatMap((item) => (item?.cls ? [item.cls.toLowerCase()] : [])),
         }
       : undefined,
@@ -215,12 +227,14 @@ function builtGear(): GearModels {
   });
   watchGame('gear-build');
   onGamePoll((running) => models.gameChanged(running));
+  whenStopping(() => models.dispose());
+  app.on('before-quit', () => void stopLocal3d());
   return models;
 }
 
 /** A development build can draw from a folder of extracted models instead (VOIDLOG_GEAR_DIR). */
 function getGear(): GearModels {
-  if (!gear && gearBuildOn(app.isPackaged, process.env)) gear = builtGear();
+  if (!gear && gearBuildOn(app.isPackaged, process.env, getLocal3dYes())) gear = builtGear(getLocal3dYes());
   const local = !app.isPackaged && process.env.VOIDLOG_GEAR_DIR;
   return (gear ??= local
     ? localGearModels(local)

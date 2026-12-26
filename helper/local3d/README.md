@@ -38,6 +38,14 @@ The job list has one job per line, fields separated by a tab:
 Progress is one JSON object per line on standard output. Exit codes: 0 done, 1 error, 2 some jobs failed,
 10 stopped (game running or archive changed).
 
+## In the installer
+
+`node stage.mjs` after a release build puts the program, StarBreaker's licence and the licence texts of every Rust
+package in it into `dist/`. electron-builder copies that folder to `resources/local3d/` beside app.asar (Windows and
+Linux; there is no game on a Mac). The builder's scripts are part of the app's own bundle, the baker as
+`dist-electron/bake-worker.mjs`. CI builds the helper only when its sources changed (`package-smoke.yml`), and the
+packaged smoke test starts both.
+
 ## Gear
 
 `bake/builder.mjs` builds armour and guns one piece at a time: the helper stays open, exports a piece, `bake/gear.mjs`
@@ -48,12 +56,16 @@ of the app shows the result with `VOIDLOG_GEAR_DIR=<workDir>/models`.
 With the base undersuit in the set, `bake/head.mjs` also makes the real head of that body (`heads` in the manifest).
 A set with both bodies (the undersuit once as `m` and once as `f`) gives both.
 
-### In the app (development only)
+### In the app
 
-`VOIDLOG_GEAR_BUILD=1` makes a development run of the app take its gear models from this builder instead of the server.
-It is off by default, and a packaged app ignores it (the builder is not packed either). `VOIDLOG_GEAR_WORK` sets
-where the models go (default: `gear-local` in the app's data folder). Names and pictures of items still come from the
-server.
+A packaged app builds its gear models this way only after the player's stored yes (`local3dYes` in the settings file,
+false until the popup to come asks). `VOIDLOG_GEAR_BUILD=1` does the same in a development run; `VOIDLOG_GEAR_WORK`
+sets where the models go (default: `gear-local` in the app's data folder). Names and pictures of items still come from
+the server. The game archive is found without asking: `Data.p4k` of LIVE under the game folder the app follows, else
+beside the Game.log it reads (`electron/modules/local3d-paths.ts`); with neither, the builder says `nogame`.
+
+The builder ends before the app quits and before an update is installed. Only gear is built in the app so far; the
+station builder below needs the website's painter and is not packed.
 
 On foot, Org, Party and Body cams draw what is built and ask for the rest; the newest request is built first, and the
 page redraws when a piece arrives. The helper is closed after 30 s without work.
@@ -79,7 +91,7 @@ builder waits until the game files have been still for two minutes, and ends bef
 game files: then every piece is built again, and what could not be built is tried once more.
 
 A piece that could not be built no longer says "not built yet": it is drawn like any piece without a model. Why the
-builder waits (`game`, `update`, `memory`, `disk` below 3 GB free, or `helper` when it gave up) reaches the page, for the popup and the
+builder waits (`game`, `update`, `memory`, `disk` below 3 GB free, `nogame`, or `helper` when it gave up) reaches the page, for the popup and the
 settings to come. `VOIDLOG_GEAR_FREE_BYTES=1` in a development run shows the waiting state.
 
 `check/app-build-shot.mjs` runs the built app with the switch on against a made-up server and writes down every request.

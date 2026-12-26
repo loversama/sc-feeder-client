@@ -1,6 +1,6 @@
 /**
- * Development only: gear models built on this PC from the player's own game files (helper/local3d), in place of the
- * server's. Behind VOIDLOG_GEAR_BUILD=1; a packaged app never takes it, and helper/ is not part of one.
+ * Gear models built on this PC from the player's own game files (helper/local3d), in place of the server's. A packaged
+ * app does so only after the player's stored yes; a development run also behind VOIDLOG_GEAR_BUILD=1.
  *
  * A view asks for a set as it always does and gets what is built, at once. What is missing goes to the front of the
  * builder; `built` says when something arrived, and the views ask again. Nothing is built while the game runs.
@@ -18,7 +18,7 @@ export type Piece = { cls: string; how: 'worn' | 'rigid'; body: GearBody | 's' }
 /** `close` finishes what was asked for first; `abort` does not. */
 export type Builder = { piece(piece: Piece, options?: { front?: boolean }): Promise<unknown>; close(): Promise<void>; abort(): Promise<void> };
 
-export const gearBuildOn = (isPackaged: boolean, env: Record<string, string | undefined>): boolean => !isPackaged && env.VOIDLOG_GEAR_BUILD === '1';
+export const gearBuildOn = (isPackaged: boolean, env: Record<string, string | undefined>, yes = false): boolean => yes || (!isPackaged && env.VOIDLOG_GEAR_BUILD === '1');
 
 /** Worn pieces are shaped to a body; everything else is one mesh for both. The words are the game's own. */
 export const pieceOf = (cls: string, body: GearBody): Piece =>
@@ -63,7 +63,7 @@ export const SETTLE_MS = 120_000;
 const LONG_STILL_MS = 3_600_000;
 
 /** Why nothing is being built although something waits. */
-export type BuildWait = 'game' | 'update' | 'memory' | 'disk' | 'helper';
+export type BuildWait = 'nogame' | 'game' | 'update' | 'memory' | 'disk' | 'helper';
 
 /** The builder's own names: mesh and the start of the checksum, without the server's variant. */
 const BUILT_FILE_RE = /^[a-z0-9_-]{1,100}\.[0-9a-f]{12}\.bin$/;
@@ -205,6 +205,7 @@ export function builtGearModels(d: {
   /** What keeps a builder from being given work. */
   const blocked = (): BuildWait | null =>
     d.gameRunning() ? 'game'
+    : files === null ? 'nogame'
     : !settled() ? 'update'
     : stops >= MAX_STOPS ? 'helper'
     : d.freeDisk && d.freeDisk() < MIN_FREE_DISK_BYTES ? 'disk'
