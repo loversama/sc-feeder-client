@@ -16,6 +16,7 @@ import { diagnoseGame, getGameDetection, onGamePoll, watchGame } from './game-st
 import { kitStore } from './kit-live';
 import { buildWishes } from './build-wishes';
 import { partyReader } from './party-read';
+import { PARTY_BOARD } from './telemetry/page-party-board';
 import { firstColours, gearRank, placeRank } from '../../shared/local3d-order';
 import { getPlace } from '../../shared/places';
 import { onPageAnswer } from './telemetry/page-api';
@@ -291,6 +292,7 @@ export function startLocal3d(tell: (channel: string, value: unknown) => void, te
     const { read, members, changed: partyChanged } = telemetry.party;
     const look = partyReader({ on: () => getLocal3dYes() && isOn(), read, members });
     partyChanged(() => void look());
+    onPageAnswer((route) => void (route === PARTY_BOARD && look.heard()));
     setTimeout(() => void look(), 15_000).unref?.();
     setInterval(() => void look(), 60_000).unref?.();
   }
