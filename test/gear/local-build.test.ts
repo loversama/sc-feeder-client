@@ -208,6 +208,20 @@ test('the helper seeing the game before the app does is no failure: it waits for
   await r.models.dispose();
 });
 
+test('once ended (quit, update install) no helper is ever started again', async () => {
+  const r = rig();
+  await r.models.set([HELMET], 'm');
+  await sleep();
+  assert.equal(r.log.opened, 1);
+  await r.models.dispose();
+  // the game poll and a view are still there for a moment
+  r.models.gameChanged(false);
+  await r.models.set([HELMET], 'f');
+  r.models.setOn(true);
+  await sleep();
+  assert.equal(r.log.opened, 1);
+});
+
 test('a piece that cannot be built is said once and not asked for again; an idle builder is closed and reopened', async () => {
   const r = rig({ idleMs: 40 });
   await r.models.set([RIFLE], 'm');

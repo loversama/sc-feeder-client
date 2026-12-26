@@ -134,6 +134,8 @@ export function builtGearModels(d: {
   let helperSawGame = false;
   let why: BuildWait | null = null;
   let on = true;
+  /** Ended for good: the app quits or installs an update, and the helper's file must stay free. */
+  let ended = false;
   /** Without a queue to keep it in (no yes: development only). */
   let pausedHere = false;
   const now = d.now ?? Date.now;
@@ -269,7 +271,7 @@ export function builtGearModels(d: {
   }
 
   function flush(): void {
-    const reason = on && (wanted.size || inFlight.size || (queue && more)) ? blocked() : null;
+    const reason = on && !ended && (wanted.size || inFlight.size || (queue && more)) ? blocked() : null;
     if (reason !== why) {
       why = reason;
       if (reason === 'memory') d.warn('Gear models wait: less than 4 GB of memory is free');
@@ -277,7 +279,7 @@ export function builtGearModels(d: {
       d.waiting?.(reason);
       d.changed?.();
     }
-    if (!on || reason || !wanted.size) return;
+    if (!on || ended || reason || !wanted.size) return;
     clearTimeout(idle);
     builder ??= closing.then(d.open);
     const using = builder;
@@ -442,6 +444,7 @@ export function builtGearModels(d: {
       return { done, total: all.length, current: first?.slice(0, first.lastIndexOf('.')) ?? '' };
     },
     async dispose() {
+      ended = true;
       clearTimeout(tell);
       await drop('abort');
       await queue?.settled();
