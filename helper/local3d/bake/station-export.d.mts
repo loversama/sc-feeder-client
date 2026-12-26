@@ -1,5 +1,8 @@
 import type { startHelper } from './builder.mjs';
 
+/** For each job line of one batch, the `[archive entry, sum]` pairs that are its own. */
+export function readsByLine(lines: string[], reads: Array<[string, unknown]>): Array<Array<[string, unknown]>>;
+
 export function exportStation(o: {
   helper: ReturnType<typeof startHelper>;
   helperDir: string;

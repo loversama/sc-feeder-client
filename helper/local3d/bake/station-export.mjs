@@ -40,6 +40,30 @@ export function inFrame(whole, shell, name) {
   return whole.map(([container, mesh, M, ...rest]) => [container, mesh, into(M), ...rest]);
 }
 
+/** A file's path without `data/`, its endings and the level of detail, however it is spelt. */
+const stem = (name) =>
+  name
+    .toLowerCase()
+    .replace(/\\/g, '/')
+    .replace(/^data\//, '')
+    .replace(/\.[^/]*$/, '')
+    .replace(/_lod\d$/, '');
+
+/**
+ * Which of a batch's files each of its jobs read: the files that carry the job's name (mesh.cgf with mesh.cgfm, a
+ * picture with its mip files). One that carries none of the names goes to every job, so nothing is ever left out.
+ */
+export function readsByLine(lines, reads) {
+  const own = lines.map(() => []);
+  const asked = lines.map((line) => stem(line.split('\t')[1] ?? ''));
+  for (const read of reads) {
+    const is = stem(read[0]);
+    const of = asked.flatMap((name, i) => (name === is ? [i] : []));
+    for (const i of of.length ? of : own.keys()) own[i].push(read);
+  }
+  return own;
+}
+
 /**
  * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?, hull?, reach?}. Fills
  * `cache` and answers with the placements file and what could not be read. `raw`: the pictures stay as the helper wrote
@@ -70,7 +94,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
         const [answer] = await helper.send(['reads']);
         const reads = (answer.ok && answer.data) || [];
         note(reads);
-        if (kind !== 'station') for (const l of batch) readsOf.set(l.line, reads);
+        if (kind !== 'station') readsByLine(batch.map((l) => l.line), reads).forEach((own, i) => readsOf.set(batch[i].line, own));
       }
       for (let i = 0; i < done.length; i++) {
         if (done[i].ok) await after?.(batch[i], done[i]);

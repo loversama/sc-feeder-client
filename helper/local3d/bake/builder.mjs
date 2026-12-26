@@ -103,6 +103,7 @@ export function startHelper(work, { program = process.env.VOIDLOG_LOCAL3D, archi
     }
   });
   return {
+    pid: child.pid,
     started,
     events,
     stopped: () => ended,

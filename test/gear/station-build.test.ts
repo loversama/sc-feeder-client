@@ -7,8 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
-import { stepShare, unlike } from '../../electron/modules/station-run';
-import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
+import { residentMB, stepShare, unlike } from '../../electron/modules/station-run';
+import { exportStation, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
 
@@ -280,7 +280,9 @@ test('two stations in one reading: each lists what it is made from, also the par
           const [kind, name] = line.split('\t');
           fresh.push(name);
           if (kind === 'station') {
-            const rows = [['alpha', 'data/shared.cgf', [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]]];
+            const at = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]];
+            // both meshes are asked for in one batch by the first station
+            const rows = [['alpha', 'data/shared.cgf', at], ...(name.startsWith('alpha') ? [['alpha', 'data/only-alpha.cgf', at]] : [])];
             await fs.mkdir(path.join(dir, 'station'), { recursive: true });
             await fs.writeFile(path.join(dir, 'station', `${name.replace('.socpak', '')}.json`), JSON.stringify({ rows, failed: [] }));
             return { ok: true };
@@ -300,4 +302,20 @@ test('two stations in one reading: each lists what it is made from, also the par
   assert.ok(first.includes(part) && second.includes(part), `${first} | ${second}`);
   assert.equal(asked.filter((line) => line === `mesh\t${part}`).length, 1);
   assert.ok(!second.includes('alpha.socpak'), 'nothing that is only the other one');
+  // a file only the first one uses changes: the second has no record of it and stays
+  assert.ok(first.includes('data/only-alpha.cgfm') && !second.includes('data/only-alpha.cgfm'), `${first} | ${second}`);
+});
+
+test('a batch\'s files go to the job that carries their name, and to every job when none does', () => {
+  const [a, b] = readsByLine(
+    ['mesh\tdata/x/hull_lod2.cgfm', 'tex\tobjects/x/plate.tif\t65536'],
+    [['Data\\X\\Hull.cgf', 1], ['Data\\Objects\\X\\plate.dds.3', 2], ['data/x/shared.mtl', 3]],
+  );
+  assert.deepEqual(a.map((r) => r[1]), [1, 3]);
+  assert.deepEqual(b.map((r) => r[1]), [2, 3]);
+});
+
+test('memory held by a process is told where the system can, 0 otherwise', async () => {
+  assert.equal(await residentMB(undefined), 0);
+  if (process.platform === 'linux') assert.ok((await residentMB(process.pid)) > 10);
 });
