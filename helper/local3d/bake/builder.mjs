@@ -166,6 +166,7 @@ export async function openBuilder(work, parts = {}) {
     while (waiting.length) {
       const next = waiting[0];
       const { piece } = next;
+      let atHand = false;
       try {
         // a patch may be writing the game files: nothing more is read from them by this builder
         if (stampOf(archive) !== files) await helper.abort();
@@ -177,12 +178,14 @@ export async function openBuilder(work, parts = {}) {
           continue; // something may have been put to the front meanwhile
         }
         waiting.splice(waiting.indexOf(next), 1);
+        atHand = true;
         const made = (await current(piece)) ? 'already there' : await build(piece);
         // with what is listed now, so that nobody has to read it from disk again
         next.resolve({ made, manifest, from: builtFrom });
       } catch (e) {
         if (waiting.includes(next)) waiting.splice(waiting.indexOf(next), 1);
-        next.reject(e);
+        // says which piece the helper was on when it ended: the others only waited
+        next.reject(atHand && helper.stopped() ? Object.assign(Error(e.message), { during: true }) : e);
       }
     }
     busy = null;
