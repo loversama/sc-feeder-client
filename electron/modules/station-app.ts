@@ -118,7 +118,7 @@ export function localStations(d: {
     const made = stationBuilder({
       root: path.join(d.work(), 'stations'),
       paint: currentPaint,
-      runner: { build: (...args) => busy(() => run.build(...args)), same: (...args) => busy(() => run.same(...args)) },
+      runner: { build: (...args) => busy(() => run.build(...args)), same: (...args) => busy(() => run.same(...args)), close: run.close },
       waits,
       gearFirst: () => gear()?.busy?.() ?? false,
       holdGear: (on) => gear()?.hold?.(on),

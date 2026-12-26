@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
-import { stepShare } from '../../electron/modules/station-run';
+import { somethingDrawn, stepShare } from '../../electron/modules/station-run';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
 
@@ -23,7 +23,7 @@ const paintOf = (sums: Record<string, string>, off: string[] = []): Paint => ({
 
 function rig(change: { root?: string; everything?: boolean; sums?: Record<string, string> } = {}) {
   const root = change.root ?? folder();
-  const log = { built: [] as string[], same: 0, held: [] as boolean[], told: [] as StationState[], warned: [] as string[] };
+  const log = { built: [] as string[], same: 0, closed: 0, held: [] as boolean[], told: [] as StationState[], warned: [] as string[] };
   const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '', off: [] as string[] };
   let finish: (() => void) | null = null;
   const runner: StationRunner = {
@@ -40,6 +40,7 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
         };
       }),
     same: async () => (log.same++, world.same),
+    close: async () => void log.closed++,
   };
   const stations = stationBuilder({
     root,
@@ -203,7 +204,7 @@ test('a bundle that cannot be fetched or read keeps the last good one; with none
   const nothing = stationBuilder({
     root: folder(),
     paint: async () => null,
-    runner: { build: async () => assert.fail('built without paint'), same: async () => true },
+    runner: { build: async () => assert.fail('built without paint'), same: async () => true, close: async () => {} },
     waits: () => null,
     gearFirst: () => false,
     game: async () => 'g1',
@@ -221,4 +222,32 @@ test('the painter may say how far it is', () => {
   assert.equal(stepShare('{"event":"step","done":2,"total":8}'), 0.25);
   assert.equal(stepShare('{"event":"done","total_ms":5}'), null);
   assert.equal(stepShare('{"event":"step","done":'), null);
+});
+
+test('one reading serves the queue and is given back when there is nothing to build or the game runs', async () => {
+  const r = rig({ everything: true });
+  r.stations.tick();
+  await sleep();
+  await r.step();
+  await sleep();
+  assert.equal(r.log.closed, 0, 'kept open between two stations');
+  await r.step();
+  await sleep();
+  assert.deepEqual(r.log.built, ['alpha', 'beta']);
+  assert.ok(r.log.closed > 0, 'given back after the last one');
+
+  const g = rig({ everything: true });
+  g.stations.tick();
+  await sleep();
+  g.world.waits = 'game' as Local3dWait;
+  await sleep(80);
+  g.stations.tick();
+  await sleep();
+  assert.ok(g.log.closed > 0, 'given back while the game runs');
+});
+
+test('a result with nothing to show at some distance does not count', () => {
+  assert.equal(somethingDrawn({ triangles: { near: 152628, mid: 29475, far: 7846 } }), true);
+  assert.equal(somethingDrawn({ triangles: { near: 90217, mid: 0, far: 0 } }), false);
+  assert.equal(somethingDrawn({}), false);
 });

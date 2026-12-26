@@ -90,6 +90,21 @@ fn place(part: &Part, m: &Matrix, p: &mut [f64], n: &mut [f64], uv: &mut [f64]) 
     }
 }
 
+/// The middle of what stands thousands of kilometres out, else nothing.
+fn far_middle(places: impl Iterator<Item = Matrix>) -> [f64; 3] {
+    let places: Vec<Matrix> = places.collect();
+    let middle: [f64; 3] = std::array::from_fn(|axis| {
+        let mut along: Vec<f64> = places.iter().map(|m| m[axis][3]).collect();
+        along.sort_by(f64::total_cmp);
+        along.get(along.len() / 2).copied().unwrap_or(0.0)
+    });
+    if middle.iter().any(|v| v.abs() > 50_000.0) {
+        middle
+    } else {
+        [0.0; 3]
+    }
+}
+
 pub fn run(a: &Args) -> R<Value> {
     let start = std::time::Instant::now();
     let mut times = Times { at: start, all: serde_json::Map::new() };
@@ -141,12 +156,18 @@ pub fn run(a: &Args) -> R<Value> {
             }
         }
     }
+    // A container may stand thousands of kilometres from its own origin (an asteroid base): then its own middle is the
+    // origin, or 32-bit corners lose the metres.
+    let away = far_middle(rows.iter().map(|r| r.2));
     // the paint file may move the middle: a station that isn't built round its own origin is framed by what is drawn
     let (mid_x, mid_y) = (station["centre"][0].as_f64().unwrap_or(0.0), station["centre"][1].as_f64().unwrap_or(0.0));
-    if mid_x != 0.0 || mid_y != 0.0 {
-        for m in groups.iter_mut().flat_map(|g| g.places.iter_mut().flatten()) {
-            m[0][3] -= mid_x;
-            m[1][3] -= mid_y;
+    let shift = [away[0] + mid_x, away[1] + mid_y, away[2]];
+    if shift != [0.0; 3] {
+        let places = groups.iter_mut().flat_map(|g| g.places.iter_mut().flatten());
+        for m in places.chain(rows.iter_mut().map(|r| &mut r.2)) {
+            for (row, by) in m.iter_mut().zip(shift) {
+                row[3] -= by;
+            }
         }
     }
     let palette_of = family["paletteBy"].as_array().ok_or("no paletteBy")?.iter().map(|r| Ok((regex(&r[0])?, r[1].as_str().unwrap_or_default()))).collect::<R<Vec<_>>>()?;
@@ -481,4 +502,19 @@ pub fn run(a: &Args) -> R<Value> {
     report["occlusionRays"] = json!(rays);
     report["kB"] = Value::Object(files_written);
     Ok(report)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::far_middle;
+
+    fn at(x: f64) -> [[f64; 4]; 3] {
+        [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]
+    }
+
+    #[test]
+    fn only_a_container_far_from_its_origin_is_moved() {
+        assert_eq!(far_middle([at(10.0), at(20.0), at(3000.0)].into_iter()), [0.0; 3]);
+        assert_eq!(far_middle([at(17e6), at(17e6 + 5.0), at(17e6 + 90.0)].into_iter()), [17e6 + 5.0, 0.0, 0.0]);
+    }
 }

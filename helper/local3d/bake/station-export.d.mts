@@ -7,4 +7,6 @@ export function exportStation(o: {
   source: { container: string; outside?: string; hull?: string; reach?: number };
   step?: (name: 'meshes' | 'materials' | 'pictures', done: number, total: number) => void;
   raw?: boolean;
+  /** One object for all stations built into one cache: what they share is read once. */
+  shared?: Record<string, unknown>;
 }): Promise<{ placements: string; failed: Record<string, string[]>; rows: number }>;

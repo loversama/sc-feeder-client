@@ -5,11 +5,19 @@ import os from 'node:os';
 import path from 'node:path';
 import { startHelper } from '../../helper/local3d/bake/builder.mjs';
 import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
-import type { Listed, StationRunner } from './station-build';
+import type { Listed, Reads, StationRunner } from './station-build';
 
 const THREADS = '4';
 /** About as long as painting takes. */
 const CREEP_MS = 20_000;
+/** After so many stations one reading is closed and begun anew: what it keeps grows with every one. */
+const MAX_SHARED = 12;
+
+/** True when the painter made something to show at every distance. */
+export function somethingDrawn(report: unknown): boolean {
+  const triangles = (report as { triangles?: Record<string, number> } | null)?.triangles;
+  return !!triangles && ['near', 'mid', 'far'].every((level) => triangles[level] > 0);
+}
 
 /** How far the painter says it is (0 to 1), or null for every other line. */
 export function stepShare(line: string): number | null {
@@ -56,73 +64,102 @@ function paintWith(program: string, args: string[], signal: AbortSignal, step: (
 export function stationRunner(d: {
   program: () => string;
   archive: () => string;
-  /** Scratch space, emptied after every station. */
+  /** Scratch space, emptied when a run of stations ends. */
   work: string;
 }): StationRunner {
-  /** Runs `use` with a helper on the archive; the helper and its folder are gone afterwards. */
-  async function withHelper<T>(signal: AbortSignal, use: (helper: ReturnType<typeof startHelper>, dir: string) => Promise<T>): Promise<T> {
-    const dir = path.join(d.work, 'helper');
+  /** One helper and one folder for the stations built one after another: what they share is read once. */
+  type Reading = {
+    helper: ReturnType<typeof startHelper>;
+    dir: string;
+    cache: string;
+    shared: Record<string, unknown>;
+    /** Everything read since it was opened: a later station took the shared part from an earlier reading. */
+    reads: Map<string, unknown>;
+    stations: number;
+  };
+  let open: Reading | null = null;
+
+  async function close(): Promise<void> {
+    const was = open;
+    open = null;
+    await was?.helper.abort();
     await fs.rm(d.work, { recursive: true, force: true });
+  }
+
+  async function reading(signal: AbortSignal): Promise<Reading> {
+    if (open && open.stations < MAX_SHARED) return open;
+    await close();
     await fs.mkdir(d.work, { recursive: true });
     signal.throwIfAborted();
+    const dir = path.join(d.work, 'helper');
     const helper = startHelper(dir, { program: d.program(), archive: d.archive() });
-    const stop = () => void helper.abort();
+    open = { helper, dir, cache: path.join(d.work, 'cache'), shared: {}, reads: new Map(), stations: 0 };
+    return open;
+  }
+
+  /** Runs `use` with the helper; when it fails or is stopped, everything is closed and the next one begins anew. */
+  async function withReading<T>(signal: AbortSignal, use: (at: Reading) => Promise<T>): Promise<T> {
+    const stop = () => void open?.helper.abort();
     signal.addEventListener('abort', stop);
     try {
-      await helper.started;
-      return await use(helper, dir);
+      const at = await reading(signal);
+      await at.helper.started;
+      signal.throwIfAborted();
+      return await use(at);
+    } catch (e) {
+      await close();
+      throw e;
     } finally {
       signal.removeEventListener('abort', stop);
-      await helper.abort();
     }
   }
 
   return {
+    close,
     async same(reads, signal) {
-      return withHelper(signal, async (helper) => {
+      return withReading(signal, async ({ helper }) => {
         const [sums] = await helper.send([['sums', ...reads.map(([name]) => name)].join('\t')]);
         const now = sums.data as unknown[] | undefined;
         return !!sums.ok && !!now && reads.every(([, sum], i) => now[i] === sum);
       });
     },
     async build(id, paint, out, signal, step) {
-      const cache = path.join(d.work, 'cache');
-      try {
-        const entry = paint.stations.get(id)!;
-        const { placements, reads } = await withHelper(signal, async (helper, helperDir) => {
-          const made = await exportStation({
-            helper,
-            helperDir,
-            cache,
-            source: entry.source,
-            raw: true,
-            // the pictures are most of the reading
-            step: (name, done, total) => step(name === 'meshes' ? 10 : name === 'materials' ? 30 : 30 + Math.round((40 * done) / Math.max(total, 1)), 100),
-          });
-          const [answer] = await helper.send(['reads']);
-          if (!made.rows) throw Error('nothing of it is in the game files');
-          return { placements: made.placements, reads: (answer.ok ? answer.data : []) as Array<[string, unknown]> };
+      const entry = paint.stations.get(id)!;
+      return withReading(signal, async (at) => {
+        const made = await exportStation({
+          helper: at.helper,
+          helperDir: at.dir,
+          cache: at.cache,
+          shared: at.shared,
+          source: entry.source,
+          raw: true,
+          // the pictures are most of the reading
+          step: (name, done, total) => step(name === 'meshes' ? 10 : name === 'materials' ? 30 : 30 + Math.round((40 * done) / Math.max(total, 1)), 100),
         });
+        const [answer] = await at.helper.send(['reads']);
+        if (!made.rows) throw Error('nothing of it is in the game files');
+        for (const [name, sum] of (answer.ok ? answer.data : []) as Reads) at.reads.set(name, sum);
+        at.stations++;
+        signal.throwIfAborted();
         step(70, 100);
         await fs.mkdir(out, { recursive: true });
         // the bar follows the painter's steps; until the first one it creeps, slower the longer it takes
         const began = Date.now();
         const creep = setInterval(() => step(70 + Math.floor(29 * (1 - Math.exp((began - Date.now()) / CREEP_MS))), 100), 1000);
         try {
-          await paintWith(d.program(), [path.join(paint.dir, 'data', 'paint'), id, placements, cache, out, THREADS], signal, (share) => {
+          await paintWith(d.program(), [path.join(paint.dir, 'data', 'paint'), id, made.placements, at.cache, out, THREADS], signal, (share) => {
             clearInterval(creep);
             step(70 + Math.floor(29 * share), 100);
           });
         } finally {
           clearInterval(creep);
         }
+        if (!somethingDrawn(JSON.parse(await fs.readFile(path.join(out, 'report.json'), 'utf8')))) throw Error('the painter drew nothing of it');
         const published = JSON.parse(await fs.readFile(path.join(out, 'publish.json'), 'utf8')) as { bodies: Record<string, Listed> };
         const files = published.bodies[id];
         if (!files) throw Error('the painter listed no files');
-        return { files, reads };
-      } finally {
-        await fs.rm(d.work, { recursive: true, force: true });
-      }
+        return { files, reads: [...at.reads] as Reads };
+      });
     },
   };
 }
