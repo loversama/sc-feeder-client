@@ -6,13 +6,14 @@ import { readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { builtGearModels, buildWaits, FULL_WAIT_MS, gearBuildOn, neverBuilt, pieceOf, SETTLE_MS, type Piece } from '../../electron/modules/gear-build';
+import { builtGearModels, buildWaits, gearBuildOn, neverBuilt, pieceOf, SETTLE_MS, type Piece } from '../../electron/modules/gear-build';
 import { readJson, readPacked, stampOf, writeJson, writePacked } from '../../helper/local3d/bake/files.mjs';
 import { openBuilder } from '../../helper/local3d/bake/builder.mjs';
 import { BUILDER, stampId } from '../../helper/local3d/bake/kinds.mjs';
 import { allGear } from '../../electron/modules/gear-queue';
 import { gameArchive } from '../../electron/modules/local3d-paths';
 import { STAND_IN } from '../../shared/telemetry/gear-set';
+import { inTheWay, PAUSES_MS } from '../../electron/modules/local3d-errors';
 
 const HELMET = 'made_up_heavy_helmet_01';
 const RIFLE = 'made_up_rifle_01';
@@ -503,12 +504,44 @@ test('a full disk loses nothing: the piece waits and is tried again', async () =
   await r.step('ENOSPC: no space left on device, write');
   assert.equal((await r.models.set([RIFLE], 'm')).none, undefined);
   assert.equal(r.log.waiting.at(-1), 'disk');
-  r.machine.time += FULL_WAIT_MS;
+  r.machine.time += PAUSES_MS[0];
   r.models.gameChanged(false);
   await sleep();
   assert.deepEqual(r.waiting(), [`${RIFLE}.s`]);
   await r.models.dispose();
 });
+
+const CAUSES = { disk: 'ENOSPC: no space left on device, write', update: 'os error 32: being used by another process', helper: 'spawn EPERM', memory: 'os error 14: out of memory' } as const;
+for (const [kind, why] of Object.entries(CAUSES))
+  test(`a ${kind} trouble fails no piece: longer pauses, at once on Try again, forgotten by a restart`, async () => {
+    assert.equal(inTheWay(why), kind);
+    const r = rig({ everything: [RIFLE] });
+    await r.models.set([RIFLE], 'm');
+    await sleep();
+    await r.step();
+    for (const [i, pause] of PAUSES_MS.slice(0, 3).entries()) {
+      await r.step(why);
+      assert.deepEqual(r.waiting(), [], 'held back');
+      assert.equal(r.log.waiting.at(-1), i < 2 || kind === 'disk' ? kind : 'helper');
+      r.machine.time += pause - 1;
+      r.models.gameChanged(false);
+      await sleep();
+      assert.deepEqual(r.waiting(), [], 'not before its time');
+      r.machine.time += 1;
+      r.models.gameChanged(false);
+      await sleep();
+      assert.deepEqual(r.waiting(), [`${RIFLE}.s`]);
+    }
+    await r.step(why);
+    r.models.retry();
+    await sleep();
+    assert.deepEqual(r.waiting(), [`${RIFLE}.s`]);
+    await r.step(why);
+    assert.equal((await r.models.set([RIFLE], 'm')).none, undefined);
+    await r.models.dispose();
+    const state = JSON.parse(await fs.readFile(path.join(r.work, 'queue.json'), 'utf8').catch(() => '{}'));
+    assert.deepEqual(state.failed ?? {}, {});
+  });
 
 test('with little disk space left the builder waits instead of starting', async () => {
   const r = rig({ disk: 2e9 });

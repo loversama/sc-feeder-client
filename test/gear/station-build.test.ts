@@ -9,6 +9,7 @@ import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
 import { helperMB, stepShare, unlike } from '../../electron/modules/station-run';
 import { exportStation, glbHeader, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
+import { PAUSES_MS } from '../../electron/modules/local3d-errors';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
 
@@ -70,7 +71,7 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
     now: () => clock.at,
     stopped: () => void clock.stopped++,
   });
-  return { root, stations, log, world, clock, die: async (why: string) => (die?.(why), sleep()), step: async () => (finish?.(), sleep()), building: () => !!finish };
+  return { root, stations, log, world, clock, die: async (why: string) => (die?.(why), sleep()), step: async () => (await until(() => !!finish), finish!(), sleep()), building: () => !!finish };
 }
 
 test('a station looked at is built once, told and served; own gear comes before it', async () => {
@@ -80,9 +81,10 @@ test('a station looked at is built once, told and served; own gear comes before 
   assert.equal(r.building(), false);
   r.world.gear = false;
   r.stations.tick();
-  await sleep();
+  await until(() => r.building());
   assert.deepEqual(r.log.held, [true]);
   await r.step();
+  await until(() => r.log.held.length === 2);
   const ready = await r.stations.station('alpha');
   assert.equal(ready.state, 'ready');
   assert.equal(String(await r.stations.file(ready.files!.far.file)), 'alpha');
@@ -95,9 +97,10 @@ test('a station looked at is built once, told and served; own gear comes before 
 test('the one looked at goes first, then the rest; the game stops it and it goes on afterwards', async () => {
   const r = rig({ everything: true, sums: { alpha: 'p1', beta: 'p1', gamma: 'p1' } });
   await r.stations.station('gamma');
-  await sleep();
+  await until(() => r.building());
   r.world.waits = 'game';
-  await sleep(60);
+  // given up only when its hold on the gear list ends
+  await until(() => r.log.held.at(-1) === false);
   assert.deepEqual(r.log.built, []);
   r.world.waits = null;
   r.stations.tick();
@@ -105,6 +108,8 @@ test('the one looked at goes first, then the rest; the game stops it and it goes
   await r.step();
   await r.step();
   await r.step();
+  await until(() => r.log.built.length === 3);
+  await sleep();
   assert.deepEqual(r.log.built, ['gamma', 'alpha', 'beta']);
   assert.deepEqual(await r.stations.progress(), { done: 3, total: 3, current: '' });
 });
@@ -194,13 +199,69 @@ test('one that cannot be built is not tried again until something changes', asyn
   const r = rig();
   r.world.fail = 'alpha';
   await r.stations.station('alpha');
-  await sleep();
   await r.step();
+  await until(() => r.log.warned.length === 1);
+  await sleep();
   assert.equal((await r.stations.station('alpha')).state, 'unavailable');
   assert.equal(r.building(), false);
   assert.equal(r.log.warned.length, 1);
   r.world.game = 'g2';
   assert.equal((await r.stations.station('alpha')).state, 'building');
+  await r.stations.dispose();
+});
+
+const CAUSES = { 'a full disk': 'ENOSPC: no space left on device', 'a locked archive': 'os error 32: being used by another process', 'a blocked helper': 'spawn EPERM', 'no memory': 'os error 14: out of memory' };
+for (const [cause, why] of Object.entries(CAUSES))
+  test(`${cause} fails no station: longer pauses, said after three, at once on Try again, forgotten by a restart`, async () => {
+    const r = rig();
+    await r.stations.station('alpha');
+    for (const [i, pause] of PAUSES_MS.slice(0, 3).entries()) {
+      await until(() => r.building());
+      await r.die(why);
+      await until(() => r.log.warned.length === i + 1);
+      r.clock.at += pause - 1;
+      r.stations.tick();
+      await sleep();
+      assert.equal(r.building(), false, 'still held back');
+      r.clock.at += 1;
+      r.stations.tick();
+    }
+    // by itself again, though the page has been offering Try again
+    await until(() => r.building());
+    assert.equal(r.stations.gaveUp(), true);
+    assert.equal(r.clock.stopped, 1);
+    await r.die(why);
+    await until(() => r.log.warned.length === 4);
+    r.stations.retry();
+    await until(() => r.building());
+    assert.equal(r.stations.gaveUp(), false);
+    await r.die(why);
+    await until(() => r.log.warned.length === 5);
+    await r.stations.dispose();
+
+    const again = rig({ root: r.root });
+    assert.equal((await again.stations.station('alpha')).state, 'building');
+    await again.step();
+    await until(() => again.log.built.length === 1);
+    await again.stations.dispose();
+  });
+
+test('a game session ends what went wrong before it', async () => {
+  const r = rig();
+  await r.stations.station('alpha');
+  for (let i = 0; i < 3; i++) {
+    await until(() => r.building());
+    await r.die('helper ended');
+    r.stations.tick();
+  }
+  await until(() => r.stations.gaveUp());
+  r.world.waits = 'game';
+  r.stations.tick();
+  await until(() => !r.stations.gaveUp());
+  r.world.waits = null;
+  r.stations.tick();
+  await r.step();
+  await until(() => r.log.built.length === 1);
   await r.stations.dispose();
 });
 
