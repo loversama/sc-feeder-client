@@ -5,7 +5,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { startHelper } from '../../helper/local3d/bake/builder.mjs';
 import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
-import type { Listed, Reads, StationRunner } from './station-build';
+import type { Listed, StationRunner } from './station-build';
+import { EXPECTED, type Expected } from './station-paint';
 
 const THREADS = '4';
 /** About as long as painting takes. */
@@ -13,10 +14,30 @@ const CREEP_MS = 20_000;
 /** After so many stations one reading is closed and begun anew: what it keeps grows with every one. */
 const MAX_SHARED = 12;
 
-/** True when the painter made something to show at every distance. */
-export function somethingDrawn(report: unknown): boolean {
-  const triangles = (report as { triangles?: Record<string, number> } | null)?.triangles;
-  return !!triangles && ['near', 'mid', 'far'].every((level) => triangles[level] > 0);
+/** Less of the top picture than this is nothing to look at (a long thin station covers a few percent). */
+const MIN_COVERED = 0.005;
+/** How far a build may be from the approved one, in every number the paint file gives. */
+const LEAST = 0.8;
+const MOST = 1.3;
+
+type Report = { parts?: number; radius?: number; covered?: number; triangles?: { near?: number; mid?: number; far?: number } };
+
+/**
+ * Why what was built is not the station, or null. Nobody looks at a player's build: it has to have something at every
+ * distance, and be about what was approved (`expect`, the paint file's numbers). A game patch that moves or renames
+ * parts shows up here too.
+ */
+export function unlike(report: Report, expect?: Expected): string | null {
+  const is = { ...report.triangles, parts: report.parts, radius: report.radius, covered: report.covered };
+  for (const level of ['near', 'mid', 'far'] as const) if (!((is[level] ?? 0) > 0)) return `nothing drawn at ${level}`;
+  if (is.covered !== undefined && is.covered < MIN_COVERED) return 'the picture is almost empty';
+  for (const key of EXPECTED) {
+    const approved = expect?.[key];
+    if (approved === undefined) continue;
+    const got = is[key];
+    if (got === undefined || got < approved * LEAST || got > approved * MOST) return `${key} is ${got ?? 'unknown'}, approved ${approved}`;
+  }
+  return null;
 }
 
 /** How far the painter says it is (0 to 1), or null for every other line. */
@@ -73,8 +94,6 @@ export function stationRunner(d: {
     dir: string;
     cache: string;
     shared: Record<string, unknown>;
-    /** Everything read since it was opened: a later station took the shared part from an earlier reading. */
-    reads: Map<string, unknown>;
     stations: number;
   };
   let open: Reading | null = null;
@@ -93,7 +112,7 @@ export function stationRunner(d: {
     signal.throwIfAborted();
     const dir = path.join(d.work, 'helper');
     const helper = startHelper(dir, { program: d.program(), archive: d.archive() });
-    open = { helper, dir, cache: path.join(d.work, 'cache'), shared: {}, reads: new Map(), stations: 0 };
+    open = { helper, dir, cache: path.join(d.work, 'cache'), shared: {}, stations: 0 };
     return open;
   }
 
@@ -138,9 +157,7 @@ export function stationRunner(d: {
           // the pictures are most of the reading
           step: (name, done, total) => step(name === 'meshes' ? 10 : name === 'materials' ? 30 : 30 + Math.round((40 * done) / Math.max(total, 1)), 100),
         });
-        const [answer] = await at.helper.send(['reads']);
         if (!made.rows) throw Error('nothing of it is in the game files');
-        for (const [name, sum] of (answer.ok ? answer.data : []) as Reads) at.reads.set(name, sum);
         at.stations++;
         signal.throwIfAborted();
         step(70, 100);
@@ -156,11 +173,12 @@ export function stationRunner(d: {
         } finally {
           clearInterval(creep);
         }
-        if (!somethingDrawn(JSON.parse(await fs.readFile(path.join(out, 'report.json'), 'utf8')))) throw Error('the painter drew nothing of it');
+        const wrong = unlike({ ...(JSON.parse(await fs.readFile(path.join(out, 'report.json'), 'utf8')) as Report), parts: made.rows }, entry.expect);
+        if (wrong) throw Error(wrong);
         const published = JSON.parse(await fs.readFile(path.join(out, 'publish.json'), 'utf8')) as { bodies: Record<string, Listed> };
         const files = published.bodies[id];
         if (!files) throw Error('the painter listed no files');
-        return { files, reads: [...at.reads] as Reads };
+        return { files, reads: made.reads ?? [] };
       });
     },
   };

@@ -7,7 +7,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
-import { somethingDrawn, stepShare } from '../../electron/modules/station-run';
+import { stepShare, unlike } from '../../electron/modules/station-run';
+import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
 
@@ -252,8 +253,51 @@ test('one reading serves the queue and is given back when there is nothing to bu
   assert.ok(g.log.closed > 0, 'given back while the game runs');
 });
 
-test('a result with nothing to show at some distance does not count', () => {
-  assert.equal(somethingDrawn({ triangles: { near: 152628, mid: 29475, far: 7846 } }), true);
-  assert.equal(somethingDrawn({ triangles: { near: 90217, mid: 0, far: 0 } }), false);
-  assert.equal(somethingDrawn({}), false);
+test('a build that is empty or far from the approved one does not count', () => {
+  const good = { parts: 5370, radius: 300, covered: 0.21, triangles: { near: 433892, mid: 29916, far: 6688 } };
+  const approved = { parts: 5370, radius: 300, covered: 0.21, near: 433892, mid: 29916, far: 6688 };
+  assert.equal(unlike(good, approved), null);
+  assert.equal(unlike(good), null, 'a paint file without numbers');
+  assert.equal(unlike({ ...good, triangles: { near: 90217, mid: 0, far: 0 } }), 'nothing drawn at mid');
+  assert.equal(unlike({}), 'nothing drawn at near');
+  assert.equal(unlike({ ...good, covered: 0.001 }), 'the picture is almost empty');
+  assert.match(unlike({ ...good, triangles: { ...good.triangles, near: 1993600 } }, approved)!, /^near is 1993600/);
+  assert.match(unlike({ ...good, parts: 1658 }, approved)!, /^parts is 1658/);
+  assert.match(unlike({ ...good, covered: undefined }, approved)!, /^covered is unknown/);
+  assert.equal(unlike({ ...good, parts: 4400, radius: 380 }, approved), null, 'within -20 and +30 %');
+});
+
+test('two stations in one reading: each lists what it is made from, also the part read for the other', async () => {
+  const dir = folder();
+  const asked: string[] = [];
+  let fresh: string[] = [];
+  const helper = {
+    send: async (lines: string[]) => {
+      if (lines[0] === 'reads') return [{ ok: true, data: fresh.splice(0).map((name) => [name, 1]) }];
+      return Promise.all(
+        lines.map(async (line) => {
+          asked.push(line);
+          const [kind, name] = line.split('\t');
+          fresh.push(name);
+          if (kind === 'station') {
+            const rows = [['alpha', 'data/shared.cgf', [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]]]];
+            await fs.mkdir(path.join(dir, 'station'), { recursive: true });
+            await fs.writeFile(path.join(dir, 'station', `${name.replace('.socpak', '')}.json`), JSON.stringify({ rows, failed: [] }));
+            return { ok: true };
+          }
+          return { ok: false };
+        }),
+      );
+    },
+  };
+  const shared = {};
+  const read = (container: string) =>
+    exportStation({ helper: helper as never, helperDir: dir, cache: path.join(dir, 'cache'), source: { container, outside: 'alpha' }, raw: true, shared });
+  const names = (made: { reads?: Array<[string, unknown]> }) => made.reads!.map(([name]) => name);
+  const first = names(await read('alpha.socpak'));
+  const second = names(await read('beta.socpak'));
+  const part = 'data/shared.cgfm';
+  assert.ok(first.includes(part) && second.includes(part), `${first} | ${second}`);
+  assert.equal(asked.filter((line) => line === `mesh\t${part}`).length, 1);
+  assert.ok(!second.includes('alpha.socpak'), 'nothing that is only the other one');
 });

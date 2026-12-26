@@ -51,13 +51,27 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   const outside = source.outside ? new RegExp(source.outside) : OUTSIDE;
   fs.mkdirSync(cache, { recursive: true });
   const failed = {};
+  // With `shared`: what of the archive this station is made from, also what an earlier one read for it. The helper is
+  // asked after every batch, so a patch concerns the stations that use the changed part and not the whole queue.
+  const mine = shared ? new Map() : null;
+  const readsOf = shared ? (shared.readsOf ??= new Map()) : null;
+  const note = (reads) => {
+    for (const [name, sum] of reads) mine.set(name, sum);
+  };
   /** Sends jobs, `after` is told about each as it ends; what one made is moved away before the next batch. */
   async function jobs(kind, lines, after) {
     const asked = shared ? (shared.asked ??= new Set()) : null;
     const todo = asked ? lines.filter((l) => !asked.has(l.line)) : lines;
+    if (asked) for (const l of lines) if (asked.has(l.line)) note(readsOf.get(l.line) ?? []);
     for (let at = 0; at < todo.length; at += 16) {
       const batch = todo.slice(at, at + 16);
       const done = await helper.send(batch.map((l) => l.line));
+      if (shared) {
+        const [answer] = await helper.send(['reads']);
+        const reads = (answer.ok && answer.data) || [];
+        note(reads);
+        if (kind !== 'station') for (const l of batch) readsOf.set(l.line, reads);
+      }
       for (let i = 0; i < done.length; i++) {
         if (done[i].ok) await after?.(batch[i], done[i]);
         else (failed[kind] ??= []).push(batch[i].line.split('\t')[1]);
@@ -188,5 +202,5 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
       }
     });
   }
-  return { placements, failed, rows: rows.length };
+  return { placements, failed, rows: rows.length, reads: mine ? [...mine] : undefined };
 }

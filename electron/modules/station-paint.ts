@@ -12,12 +12,16 @@ const MAX_BYTES = 2_000_000;
 const NAME = /^[a-z0-9-]{1,60}\.json$/;
 const CONTAINER = /^[a-z0-9_-]{1,80}\.socpak$/i;
 
+/** What the approved build of a station came to (the paint file's `expect`); a build far from it does not count. */
+export const EXPECTED = ['parts', 'near', 'mid', 'far', 'covered', 'radius'] as const;
+export type Expected = Partial<Record<(typeof EXPECTED)[number], number>>;
+
 export type PaintSource = { container: string; outside?: string; hull?: string; reach?: number };
 export type Paint = {
   /** What VOIDLOG_PAINT names for the painter. */
   dir: string;
   /** By station id: what to read from the game, and the sum of the paint it is painted with. */
-  stations: Map<string, { source: PaintSource; sum: string; nearMin?: number }>;
+  stations: Map<string, { source: PaintSource; sum: string; nearMin?: number; expect?: Expected }>;
   /** Stations the site has switched off: nothing is built for them. */
   off: (id: string) => boolean;
 };
@@ -53,6 +57,13 @@ export function sourceOf(paint: Record<string, unknown>): PaintSource | null {
   return out;
 }
 
+/** Only the numbers it knows, and only real ones. */
+function expectedOf(value: unknown): Expected | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const all = value as Record<string, unknown>;
+  return Object.fromEntries(EXPECTED.filter((key) => typeof all[key] === 'number' && (all[key] as number) > 0).map((key) => [key, all[key]]));
+}
+
 export function readBundle(text: string): Bundle | null {
   if (text.length > MAX_BYTES) return null;
   try {
@@ -78,7 +89,7 @@ async function layOut(bundle: Bundle, folder: string): Promise<Paint> {
   for (const [name, file] of Object.entries(bundle.files)) {
     const source = sourceOf(file);
     const family = bundle.files[`family-${String(file.family)}.json`];
-    if (source && family) stations.set(name.slice(0, -5), { source, nearMin: typeof file.nearMin === 'number' ? file.nearMin : undefined, sum: sum([file, family]) });
+    if (source && family) stations.set(name.slice(0, -5), { source, nearMin: typeof file.nearMin === 'number' ? file.nearMin : undefined, sum: sum([file, family]), expect: expectedOf(file.expect) });
   }
   const { off } = bundle;
   return { dir, stations, off: (id) => (Array.isArray(off) ? off.includes(id) : off === true) };

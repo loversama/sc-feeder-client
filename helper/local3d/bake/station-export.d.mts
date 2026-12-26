@@ -11,4 +11,4 @@ export function exportStation(o: {
   shared?: Record<string, unknown>;
   /** The paint file's or its family's `nearMin`: no narrower mesh is painted with its own material. */
   nearMin?: number;
-}): Promise<{ placements: string; failed: Record<string, string[]>; rows: number }>;
+}): Promise<{ placements: string; failed: Record<string, string[]>; rows: number; /** With `shared`: `[archive entry, sum]` of everything this station is made from. */ reads?: Array<[string, unknown]> }>;
