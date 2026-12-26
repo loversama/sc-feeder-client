@@ -16,9 +16,9 @@ import { gearRows, injuryRows, kitKnown, PICTURED } from '../widgets/gear-format
 import { itemName, type ItemNames } from '../../../shared/item-names';
 import { kitFromGear } from '../../../shared/telemetry/live-gear';
 
-const props = defineProps<{ gear?: unknown; /** Who this is. */ who?: string; /** The ship they got out of, and whether somebody is still in it. */ left?: unknown; live?: boolean; now?: number }>();
+const props = defineProps<{ gear?: unknown; /** Who this is. */ who?: string; /** It is you. */ self?: boolean; /** The ship they got out of, and whether somebody is still in it. */ left?: unknown; live?: boolean; now?: number }>();
 const { realColours } = useTelemetry();
-const body = useBodyOf(() => ({ id: props.who, gear: props.gear }));
+const body = useBodyOf(() => ({ id: props.who, gear: props.gear, self: props.self }));
 
 /** The game's names, loaded when the first person is opened. */
 const names = shallowRef<ItemNames | null>(null);

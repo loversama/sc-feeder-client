@@ -5,7 +5,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
+import { createApp, effectScope, ref } from 'vue';
 import { bodyChoiceStore, type Choice } from '../../electron/modules/body-choice';
+import { SELF_BODY, selfBody, useBodyOf, useSelfIds } from '../../src/telemetry/cams/self-body';
 import { bodyOf, kitFromGear, liveGear } from '../../shared/telemetry/live-gear';
 import { gearQueue } from '../../electron/modules/gear-queue';
 
@@ -194,6 +196,31 @@ test('each person is drawn with their own body, whoever looks', () => {
   for (const gear of [liveGear(KIT), undefined, null, 'f', { body: 'x' }, { slots: {} }]) assert.equal(bodyOf(gear), 'm');
   assert.ok(kitFromGear(liveGear(KIT, 'f'), () => ''));
   assert.equal(kitFromGear({ slots: {}, body: 'f' }, () => ''), undefined, 'a body alone draws nothing');
+});
+
+test('your own card without gear has your body, wherever it stands; nobody else’s does', () => {
+  const body = ref<'m' | 'f'>('f');
+  const app = createApp({});
+  const me = selfBody(body);
+  app.provide(SELF_BODY, me);
+  const wall = effectScope();
+  const drawn = app.runWithContext(() => ({
+    mine: wall.run(() => useBodyOf(() => ({ id: 'ava-in-party' })))!,
+    crew: useBodyOf(() => ({ id: 'ava', self: true })),
+    other: useBodyOf(() => ({ id: 'bo' })),
+    geared: useBodyOf(() => ({ id: 'ava-in-party', gear: { slots: {}, body: 'm' } })),
+  }));
+  assert.equal(drawn.mine.value, 'm', 'nobody has said yet which card is yours');
+  const second = effectScope();
+  app.runWithContext(() => second.run(() => useSelfIds(() => ['ava', 'ava-in-party'])));
+  assert.equal(drawn.mine.value, 'f');
+  assert.equal(drawn.crew.value, 'f');
+  assert.equal(drawn.other.value, 'm');
+  assert.equal(drawn.geared.value, 'm', 'what the gear says goes first');
+  body.value = 'm';
+  assert.equal(drawn.crew.value, 'm');
+  second.stop();
+  assert.equal(me.ids.size, 0);
 });
 
 test('looking at somebody does not move the background build to their body', async () => {

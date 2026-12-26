@@ -7,6 +7,7 @@ import { beatSeen } from './parts/beat-clock';
 import type { BoardLastShip, LiveShip } from '../../shared/telemetry/last-ship';
 import type { GearBody } from '../../shared/telemetry/gear-set';
 import type { GearSource } from './figure/weapon-shot';
+import { SELF_BODY, selfBody } from './cams/self-body';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import { buildRow, weaponsLocked, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
 import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
@@ -134,6 +135,8 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     void api?.chooseBody?.(b);
   };
   const takeBody = (b: GearBody | null) => (body.value = b === 'f' ? 'f' : 'm');
+  // your own card among the others, wherever on the page it stands
+  provide(SELF_BODY, selfBody(body));
   let offBody: (() => void) | undefined;
   // the figure's paint, from Settings: ours (violet, the default) or the armour's own
   const realColours = ref(false);
