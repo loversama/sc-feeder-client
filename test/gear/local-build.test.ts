@@ -182,6 +182,32 @@ test('the helper stopping for the game loses nothing: the next builder takes it 
   await r.models.dispose();
 });
 
+test('the helper seeing the game before the app does is no failure: it waits for the next look', async () => {
+  const r = rig();
+  await r.models.set([HELMET], 'm');
+  await sleep();
+  // the app has not looked yet: it still takes the game for closed
+  await r.step('helper stopped: game running');
+  await sleep();
+  assert.equal(r.log.opened, 1, 'not started again at once');
+  assert.equal(r.log.waiting.at(-1), 'game');
+  assert.equal(r.log.warned.length, 0);
+  // the next look finds no game after all: taken up again
+  r.models.gameChanged(false);
+  await sleep();
+  assert.equal(r.log.opened, 2);
+  // however often this happens, the builder is never given up
+  for (let i = 0; i < 5; i++) {
+    await r.step('helper stopped: game running');
+    r.models.gameChanged(false);
+    await sleep();
+  }
+  assert.equal(r.log.opened, 7);
+  assert.ok(!r.log.waiting.includes('helper'));
+  assert.ok(r.waiting().includes(`${HELMET}.m`) || r.waiting().includes(`${STAND_IN}.m`));
+  await r.models.dispose();
+});
+
 test('a piece that cannot be built is said once and not asked for again; an idle builder is closed and reopened', async () => {
   const r = rig({ idleMs: 40 });
   await r.models.set([RIFLE], 'm');

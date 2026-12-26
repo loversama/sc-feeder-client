@@ -130,6 +130,8 @@ export function builtGearModels(d: {
   let tell: ReturnType<typeof setTimeout> | undefined;
   let stops = 0;
   let gameOn = false;
+  /** The helper quit because it saw the game; the app's own look may be seconds behind. Until the next look. */
+  let helperSawGame = false;
   let why: BuildWait | null = null;
   let on = true;
   /** Without a queue to keep it in (no yes: development only). */
@@ -212,12 +214,14 @@ export function builtGearModels(d: {
 
   const stopped = (e: unknown) => /helper (stopped|ended)|baking ended/.test((e as Error).message);
 
+  const forGame = (e: unknown) => /helper stopped: game running/.test((e as Error).message);
+
   const paused = () => (queue ? queue.state.paused : pausedHere);
 
   /** What keeps a builder from being given work. */
   const blocked = (): BuildWait | null =>
     paused() ? 'paused'
-    : d.gameRunning() ? 'game'
+    : d.gameRunning() || helperSawGame ? 'game'
     : files === null ? 'nogame'
     : !settled() ? 'update'
     : stops >= MAX_STOPS ? 'helper'
@@ -299,7 +303,9 @@ export function builtGearModels(d: {
                 // the game started, a patch, or the helper died: wanted again, by the next builder
                 wanted.set(key, piece);
                 if (builder === using) {
-                  if (!d.gameRunning()) stops++;
+                  // the game is a reason to wait, never a failure of the helper
+                  if (forGame(e)) helperSawGame = true;
+                  else if (!d.gameRunning()) stops++;
                   void drop();
                 }
               } else if (!failed.has(key)) {
@@ -311,6 +317,7 @@ export function builtGearModels(d: {
                 if (onView.has(key)) arrived(piece.cls);
               }
               done(key);
+              if (helperSawGame) flush();
               d.changed?.();
             },
           );
@@ -322,8 +329,11 @@ export function builtGearModels(d: {
           wanted.set(key, piece);
         }
         if (builder === using) builder = null;
-        stops = stopped(e) ? stops + 1 : MAX_STOPS;
-        d.warn(`Gear models are not being built: ${(e as Error).message}`);
+        if (forGame(e)) helperSawGame = true;
+        else {
+          stops = stopped(e) ? stops + 1 : MAX_STOPS;
+          d.warn(`Gear models are not being built: ${(e as Error).message}`);
+        }
         flush();
       },
     );
@@ -384,6 +394,7 @@ export function builtGearModels(d: {
         void drop('abort');
         flush();
       } else {
+        helperSawGame = false;
         if (gameOn) stops = 0;
         void look().then(flush).then(feed);
       }
