@@ -118,7 +118,7 @@ const sourceOf = (t: Tile) => flightSource(t.ship!, tripOf(t), props.speeds.get(
       </div>
       <FewCtx v-else-if="b.kind === 'vitals'" :mate="b.mate" :tile="b.tile" :doing="doing.get(b.tile.id) ?? CALM" :trend="hearts.get(b.mate.row.id)" :now="now"><VitalsWidget /></FewCtx>
       <TlPanel v-else-if="b.kind === 'gear'" title="Gear">
-        <div class="body" :class="b.mate.person.state"><CamsBody :key="b.mate.row.id" :gear="b.mate.extra?.gear" :left="b.mate.extra?.lastShip" :live="b.mate.extra?.live" :now="now" /></div>
+        <div class="body" :class="b.mate.person.state"><CamsBody :key="b.mate.row.id" :who="b.mate.person.id" :gear="b.mate.extra?.gear" :left="b.mate.extra?.lastShip" :live="b.mate.extra?.live" :now="now" /></div>
       </TlPanel>
       <div v-else-if="b.kind === 'foot'" class="end">
         <p v-if="contractOf(b.tile)" class="job"><small>Contract</small><b :title="contractOf(b.tile)!.name">{{ contractOf(b.tile)!.name }}</b></p>

@@ -123,6 +123,12 @@ test('after a restart nothing is built twice; a game update rebuilds only what c
   again.stations.tick();
   await sleep();
   assert.equal(again.building(), true);
+  const before = again.log.built.length;
+  await again.step();
+  again.stations.tick();
+  await sleep();
+  assert.deepEqual(again.log.built.slice(before), ['alpha'], 'only the station whose paint changed');
+  assert.equal(again.building(), false);
   await again.stations.dispose();
 });
 

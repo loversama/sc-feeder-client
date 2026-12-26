@@ -130,8 +130,12 @@ export function builtGearModels(d: {
   let tell: ReturnType<typeof setTimeout> | undefined;
   let stops = 0;
   let gameOn = false;
+  /** The helper quit because it saw the game; the app's own look may be seconds behind. Until the next look. */
+  let helperSawGame = false;
   let why: BuildWait | null = null;
   let on = true;
+  /** Ended for good: the app quits or installs an update, and the helper's file must stay free. */
+  let ended = false;
   /** Without a queue to keep it in (no yes: development only). */
   let pausedHere = false;
   const now = d.now ?? Date.now;
@@ -147,6 +151,8 @@ export function builtGearModels(d: {
   let more = true;
   /** What a view asked for this run: only that is worth drawing again when it is built. */
   const onView = new Set<string>();
+  /** Those of the player's own figure: ahead of anybody else's. */
+  const own = new Set<string>();
   const tellPending = () => d.pending?.([...open].filter(([key, cls]) => cls === STAND_IN || !failed.has(key)).map(([key]) => key));
 
   async function look(): Promise<void> {
@@ -212,12 +218,14 @@ export function builtGearModels(d: {
 
   const stopped = (e: unknown) => /helper (stopped|ended)|baking ended/.test((e as Error).message);
 
+  const forGame = (e: unknown) => /helper stopped: game running/.test((e as Error).message);
+
   const paused = () => (queue ? queue.state.paused : pausedHere);
 
   /** What keeps a builder from being given work. */
   const blocked = (): BuildWait | null =>
     paused() ? 'paused'
-    : d.gameRunning() ? 'game'
+    : d.gameRunning() || helperSawGame ? 'game'
     : files === null ? 'nogame'
     : !settled() ? 'update'
     : stops >= MAX_STOPS ? 'helper'
@@ -263,7 +271,7 @@ export function builtGearModels(d: {
   }
 
   function flush(): void {
-    const reason = on && (wanted.size || inFlight.size || (queue && more)) ? blocked() : null;
+    const reason = on && !ended && (wanted.size || inFlight.size || (queue && more)) ? blocked() : null;
     if (reason !== why) {
       why = reason;
       if (reason === 'memory') d.warn('Gear models wait: less than 4 GB of memory is free');
@@ -271,7 +279,7 @@ export function builtGearModels(d: {
       d.waiting?.(reason);
       d.changed?.();
     }
-    if (!on || reason || !wanted.size) return;
+    if (!on || ended || reason || !wanted.size) return;
     clearTimeout(idle);
     builder ??= closing.then(d.open);
     const using = builder;
@@ -280,9 +288,9 @@ export function builtGearModels(d: {
     for (const [key] of pieces) inFlight.add(key);
     void using.then(
       (b) => {
-        // each goes to the front, so the last one handed over is built first
-        for (const [key, piece] of pieces.reverse()) {
-          void b.piece(piece, { front: true }).then(
+        // your own go to the front (the last handed over is built first), others' behind what the builder has
+        for (const [key, piece] of [...pieces.filter(([k]) => own.has(k)).reverse(), ...pieces.filter(([k]) => !own.has(k))]) {
+          void b.piece(piece, { front: own.has(key) }).then(
             (answer) => {
               relist(answer);
               stops = 0;
@@ -299,7 +307,9 @@ export function builtGearModels(d: {
                 // the game started, a patch, or the helper died: wanted again, by the next builder
                 wanted.set(key, piece);
                 if (builder === using) {
-                  if (!d.gameRunning()) stops++;
+                  // the game is a reason to wait, never a failure of the helper
+                  if (forGame(e)) helperSawGame = true;
+                  else if (!d.gameRunning()) stops++;
                   void drop();
                 }
               } else if (!failed.has(key)) {
@@ -311,6 +321,7 @@ export function builtGearModels(d: {
                 if (onView.has(key)) arrived(piece.cls);
               }
               done(key);
+              if (helperSawGame) flush();
               d.changed?.();
             },
           );
@@ -322,8 +333,11 @@ export function builtGearModels(d: {
           wanted.set(key, piece);
         }
         if (builder === using) builder = null;
-        stops = stopped(e) ? stops + 1 : MAX_STOPS;
-        d.warn(`Gear models are not being built: ${(e as Error).message}`);
+        if (forGame(e)) helperSawGame = true;
+        else {
+          stops = stopped(e) ? stops + 1 : MAX_STOPS;
+          d.warn(`Gear models are not being built: ${(e as Error).message}`);
+        }
         flush();
       },
     );
@@ -338,7 +352,7 @@ export function builtGearModels(d: {
   }
 
   return {
-    async set(worn, body) {
+    async set(worn, body, mine = true) {
       const who: GearBody = body === 'f' ? 'f' : 'm';
       const { have, from } = await onDisk();
       await look();
@@ -346,7 +360,8 @@ export function builtGearModels(d: {
       const missing: Array<[string, Piece]> = [];
       // the stand-in undersuit is the one that brings the body: first
       const classes = wantedClasses(worn).filter((c) => c !== BODY_CLASS && c !== HEAD_CLASS);
-      await queue?.asked(classes.filter((c) => c !== STAND_IN), d.everything!.own(), who);
+      // the background build keeps to the player's own body, whoever else is looked at
+      await queue?.asked(classes.filter((c) => c !== STAND_IN), d.everything!.own(), who, mine);
       for (const cls of classes) {
         const piece = pieceOf(cls, who);
         const item = have.items[cls];
@@ -354,6 +369,7 @@ export function builtGearModels(d: {
         // never the other body's shape on this one
         const key = `${cls}.${piece.body}`;
         onView.add(key);
+        if (mine) own.add(key);
         // built from the game as it was before an update: shown until the new one is there
         const stale = built && files != null && from[key] !== files;
         if (built) {
@@ -364,8 +380,9 @@ export function builtGearModels(d: {
       }
       tellPending();
       if (missing.length) {
-        // what was asked for last is what is on screen: ahead of what still waits
-        wanted = new Map([...missing, ...[...wanted].filter(([key]) => !missing.some(([k]) => k === key))]);
+        // what was asked for last is what is on screen: ahead of what still waits, but your own figure ahead of others'
+        const next = [...missing, ...[...wanted].filter(([key]) => !missing.some(([k]) => k === key))];
+        wanted = new Map([...next.filter(([key]) => own.has(key)), ...next.filter(([key]) => !own.has(key))]);
         flush();
       }
       return found;
@@ -384,6 +401,7 @@ export function builtGearModels(d: {
         void drop('abort');
         flush();
       } else {
+        helperSawGame = false;
         if (gameOn) stops = 0;
         void look().then(flush).then(feed);
       }
@@ -426,6 +444,7 @@ export function builtGearModels(d: {
       return { done, total: all.length, current: first?.slice(0, first.lastIndexOf('.')) ?? '' };
     },
     async dispose() {
+      ended = true;
       clearTimeout(tell);
       await drop('abort');
       await queue?.settled();

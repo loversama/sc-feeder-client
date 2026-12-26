@@ -7,6 +7,7 @@ import { beatSeen } from './parts/beat-clock';
 import type { BoardLastShip, LiveShip } from '../../shared/telemetry/last-ship';
 import type { GearBody } from '../../shared/telemetry/gear-set';
 import type { GearSource } from './figure/weapon-shot';
+import { SELF_BODY, selfBody } from './cams/self-body';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import { buildRow, weaponsLocked, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
 import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
@@ -15,6 +16,7 @@ import type { LastWorn, LocalPageData, PersonFrame, TelemetryPageFrame, Telemetr
 
 import type { CrewMate } from '../../shared/telemetry/crew';
 import type { CamLive, CamWall } from '../../shared/telemetry/bodycam-types';
+import { bodyOf } from '../../shared/telemetry/live-gear';
 export const SELF = 'self';
 /** Somebody in the ship on this page. `seat` is the game's id of their seat, '' when they are in none. */
 export type Aboard = { id: string; name: string; seat: string; self?: boolean; level: '' | 'warn' | 'bad' };
@@ -84,6 +86,8 @@ export type TelemetryCtx = {
   wornAt: ComputedRef<number | null>;
   /** The figure's body. The log does not say which it is: its body and head classes are the same for every player. */
   body: Ref<GearBody>;
+  /** The opened person's body, from what they send. */
+  personBody: ComputedRef<GearBody>;
   setBody: (b: GearBody) => void;
   realColours: Ref<boolean>;
   gearSource: GearSource;
@@ -122,18 +126,27 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const ownKit = shallowRef<LiveKit | null>(null);
   const lastWorn = shallowRef<LastWorn | null>(null);
   const askWorn = () => void api?.lastWorn?.()?.then((w) => (lastWorn.value = w));
-  const body = ref<GearBody>(localStorage.getItem(BODY_KEY) === 'f' ? 'f' : 'm');
+  // Your own figure's body. The app keeps the choice with the account; the page's own copy shows it at once.
+  const kept = localStorage.getItem(BODY_KEY);
+  const body = ref<GearBody>(kept === 'f' ? 'f' : 'm');
   const setBody = (b: GearBody) => {
     body.value = b;
     localStorage.setItem(BODY_KEY, b);
+    void api?.chooseBody?.(b);
   };
+  const takeBody = (b: GearBody | null) => (body.value = b === 'f' ? 'f' : 'm');
+  // your own card among the others, wherever on the page it stands
+  provide(SELF_BODY, selfBody(body));
+  let offBody: (() => void) | undefined;
   // the figure's paint, from Settings: ours (violet, the default) or the armour's own
   const realColours = ref(false);
   const takeColours = (c: string | undefined) => (realColours.value = c === 'real');
   let offColours: (() => void) | undefined;
   // what the gear panel asks of the app: panels themselves call nothing outside the page
   const gearSource: GearSource = {
-    set: async (classes) => (await api?.gear?.(classes, body.value)) ?? { items: {}, bodies: {} },
+    // `of`: somebody else's body, whose pieces are built after your own
+    set: async (classes, of) => (await api?.gear?.(classes, of ?? body.value, !of)) ?? { items: {}, bodies: {} },
+    body: () => body.value,
     file: async (name, again) => (await api?.gearFile?.(name, again)) ?? null,
   };
   const wikiPaths = async (classes: string[]): Promise<Record<string, string>> => (await api?.wikiPaths?.(classes)?.catch(() => ({}))) ?? {};
@@ -155,6 +168,14 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   };
   onMounted(() => {
     offColours = api?.onFigureColours?.(takeColours);
+    offBody = api?.onBody?.(takeBody);
+    void (async () => {
+      // the choice made before the update is taken over, once
+      if (kept === 'm' || kept === 'f') await api?.oldBody?.(kept);
+      const b = await api?.body?.();
+      // an app without the bridge (tests, previews) says nothing
+      if (b !== undefined) takeBody(b);
+    })();
     void api?.figureColours?.()?.then(takeColours);
     offKit = api?.onKit?.(takeKit);
     void api?.kit?.()?.then((k) => ownKit.value ?? takeKit(k));
@@ -162,6 +183,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   onBeforeUnmount(() => {
     offKit?.();
     offColours?.();
+    offBody?.();
   });
 
   /** When your own game last said you are in an armistice zone. */
@@ -296,6 +318,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   const gameOff = computed(() => own.value && (state.value === 'no-game' || (state.value === 'off' && !frame.value?.setup.gameRunning)));
   watch(gameOff, (off) => off && askWorn(), { immediate: true });
   const wornAt = computed(() => (gameOff.value ? (lastWorn.value?.at ?? null) : null));
+  const personBody = computed(() => bodyOf(personFrame.value?.ok ? (personFrame.value.live as { gear?: unknown }).gear : null));
   const kit = computed(() => {
     if (person.value) return personFrame.value?.ok ? (personFrame.value.kit ?? null) : null;
     return gameOff.value && lastWorn.value ? lastWorn.value.kit : ownKit.value;
@@ -343,7 +366,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   onBeforeUnmount(() => offCrew.forEach((f) => f?.()));
   watch(person, () => (opened.value = null));
 
-  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, personPlace, kit, wornAt, body, setBody, realColours, gearSource, wikiPaths, openWiki, locked, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, watchLastShip, looking };
+  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, personPlace, kit, wornAt, body, personBody, setBody, realColours, gearSource, wikiPaths, openWiki, locked, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }
