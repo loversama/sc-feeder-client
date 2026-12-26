@@ -1,6 +1,6 @@
 //! A worn or carried item's shape, painted by its material layers and packed small: what `bake/gear.mjs` does.
 
-use super::glb::{Doc, Mat, Prim, mul};
+use super::glb::{Array, Doc, Mat, Prim, mul};
 use crate::R;
 use crate::bake::js::{hypot, round};
 use crate::bake::paint::mesh;
@@ -19,7 +19,13 @@ macro_rules! regex {
 }
 pub(crate) use regex;
 
-/// A decoded picture: width, height, then four bytes a point.
+/// Where a piece's picture is: width, height (u32 little endian), then four bytes a point.
+pub enum Source {
+    File(PathBuf),
+    Held(Vec<u8>),
+}
+
+/// A decoded picture, ready to be read.
 pub struct Picture {
     pub w: usize,
     pub h: usize,
@@ -27,8 +33,11 @@ pub struct Picture {
 }
 
 impl Picture {
-    fn read(file: &PathBuf) -> R<Picture> {
-        let mut data = std::fs::read(file)?;
+    fn read(source: Source) -> R<Picture> {
+        let mut data = match source {
+            Source::File(file) => std::fs::read(file)?,
+            Source::Held(data) => data,
+        };
         let word = |d: &[u8], at: usize| d.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
         let (w, h) = (word(&data, 0).ok_or("picture cut short")?, word(&data, 4).ok_or("picture cut short")?);
         data.drain(..8);
@@ -49,13 +58,13 @@ impl Picture {
 
 /// The pictures of one piece, by the game's path, in the order the jobs named them.
 pub struct Pictures {
-    pub files: Vec<(String, PathBuf)>,
+    pub files: Vec<(String, Option<Source>)>,
     read: HashMap<String, Rc<Picture>>,
 }
 
 impl Pictures {
-    pub fn new(files: Vec<(String, PathBuf)>) -> Self {
-        Pictures { files, read: HashMap::new() }
+    pub fn new(files: Vec<(String, Source)>) -> Self {
+        Pictures { files: files.into_iter().map(|(p, s)| (p, Some(s))).collect(), read: HashMap::new() }
     }
 
     pub fn get(&mut self, path: Option<&str>) -> R<Option<Rc<Picture>>> {
@@ -63,8 +72,8 @@ impl Pictures {
         if let Some(p) = self.read.get(path) {
             return Ok(Some(p.clone()));
         }
-        let Some((_, file)) = self.files.iter().find(|(p, _)| p == path) else { return Ok(None) };
-        let picture = Rc::new(Picture::read(file)?);
+        let Some(source) = self.files.iter_mut().find(|(p, _)| p == path).and_then(|(_, s)| s.take()) else { return Ok(None) };
+        let picture = Rc::new(Picture::read(source)?);
         self.read.insert(path.to_string(), picture.clone());
         Ok(Some(picture))
     }
@@ -257,14 +266,20 @@ enum Corner {
     Cut(Rc<Between>),
 }
 
-/// One primitive's corners, standing in the rest pose, in 32-bit numbers as the script keeps them.
-struct Stood {
+/// Corners standing in the rest pose, in 32-bit numbers as the script keeps them. Primitives that share their
+/// numbers share these.
+struct Standing {
     x: Vec<f32>,
     q: Vec<f32>,
-    uv: Vec<f32>,
     zone: Vec<u8>,
-    ao: Vec<f32>,
     bone: Vec<Option<Weights>>,
+}
+
+/// One primitive's corners.
+struct Stood {
+    at: Rc<Standing>,
+    uv: Vec<f32>,
+    ao: Vec<f32>,
 }
 
 impl Stood {
@@ -272,12 +287,12 @@ impl Stood {
         match c {
             Corner::Cut(b) => b.clone(),
             &Corner::Own(i) => Rc::new(Between {
-                p: [0, 1, 2].map(|r| self.x[i * 3 + r] as f64),
-                n: [0, 1, 2].map(|r| self.q[i * 3 + r] as f64),
+                p: [0, 1, 2].map(|r| self.at.x[i * 3 + r] as f64),
+                n: [0, 1, 2].map(|r| self.at.q[i * 3 + r] as f64),
                 uv: [self.uv[i * 2] as f64, self.uv[i * 2 + 1] as f64],
-                z: self.zone[i],
+                z: self.at.zone[i],
                 a: self.ao[i] as f64,
-                b: self.bone[i].clone(),
+                b: self.at.bone[i].clone(),
             }),
         }
     }
@@ -300,11 +315,11 @@ impl Cutter<'_> {
         match c {
             &Corner::Own(i) => {
                 let s = self.s;
-                let p = [0, 1, 2].map(|r| s.x[i * 3 + r] as f64);
-                let n = [0, 1, 2].map(|r| s.q[i * 3 + r] as f64);
+                let p = [0, 1, 2].map(|r| s.at.x[i * 3 + r] as f64);
+                let n = [0, 1, 2].map(|r| s.at.q[i * 3 + r] as f64);
                 let j = *self.o.map.entry(corner_key(p, n, paint)).or_insert(next);
                 if j == next {
-                    self.push(p, n, paint, s.zone[i], s.ao[i] as f64, s.bone[i].clone());
+                    self.push(p, n, paint, s.at.zone[i], s.ao[i] as f64, s.at.bone[i].clone());
                 }
                 j
             }
@@ -402,6 +417,7 @@ pub fn collect(d: &Doc, world: &[Mat], nodes: &[usize], slot: &str, skeleton: &S
                 bones.len() - 1
             })
         }).collect());
+        let mut standing: HashMap<[usize; 6], Rc<Standing>> = HashMap::new();
         for p in &d.meshes[mesh] {
             let Some(kind) = kind_of(d, p.material).filter(|_| p.mode == 4) else { continue };
             let at = groups.iter().position(|g| g.0 == kind).unwrap_or_else(|| {
@@ -419,8 +435,11 @@ pub fn collect(d: &Doc, world: &[Mat], nodes: &[usize], slot: &str, skeleton: &S
             }).collect();
             let blend = if colours.len() > 1 { pictures.get(slot_texture(d, p.material, "blend_mask"))? } else { None };
             let hal = pictures.get(slot_texture(d, p.material, "hal_control"))?;
-            let stood = stand(p, &world[n], matrices.as_deref(), zones.as_deref(), joint_bones.as_deref(), slot, hal.as_deref());
-            let count = stood.zone.len();
+            let id = |a: Option<&Rc<Array>>| a.map_or(0, |a| Rc::as_ptr(a) as usize);
+            let shared = [Some(&p.position), Some(&p.normal), p.joints[0].as_ref(), p.joints[1].as_ref(), p.weights[0].as_ref(), p.weights[1].as_ref()].map(id);
+            let at_rest = standing.entry(shared).or_insert_with(|| Rc::new(stand(p, &world[n], matrices.as_deref(), zones.as_deref(), joint_bones.as_deref(), slot))).clone();
+            let count = at_rest.zone.len();
+            let stood = shaded(p, at_rest, hal.as_deref());
             let distinct = colours.iter().collect::<HashSet<_>>().len() > 1;
             let cut = blend.is_some() && distinct;
             let first = colours[0];
@@ -439,15 +458,28 @@ pub fn collect(d: &Doc, world: &[Mat], nodes: &[usize], slot: &str, skeleton: &S
     Ok(Collected { groups, paint: pal, keys, bones })
 }
 
-fn stand(p: &Prim, own: &Mat, matrices: Option<&[Mat]>, zones: Option<&[u8]>, joint_bones: Option<&[usize]>, slot: &str, hal: Option<&Picture>) -> Stood {
-    let count = p.position.count();
-    let mut s = Stood { x: vec![0.0; count * 3], q: vec![0.0; count * 3], uv: vec![0.0; count * 2], zone: vec![0; count], ao: vec![1.0; count], bone: vec![None; count] };
-    if let Some(uv) = &p.uv {
+/// A primitive's texture coordinates and built-in shade.
+fn shaded(p: &Prim, at: Rc<Standing>, hal: Option<&Picture>) -> Stood {
+    let count = at.zone.len();
+    let mut uv = vec![0f32; count * 2];
+    if let Some(from) = &p.uv {
         for i in 0..count {
-            s.uv[i * 2] = uv.at(i, 0) as f32;
-            s.uv[i * 2 + 1] = uv.at(i, 1) as f32;
+            uv[i * 2] = from.at(i, 0) as f32;
+            uv[i * 2 + 1] = from.at(i, 1) as f32;
         }
     }
+    let mut ao = vec![1f32; count];
+    if let Some(hal) = hal {
+        for i in 0..count {
+            ao[i] = (hal.texel(uv[i * 2] as f64, uv[i * 2 + 1] as f64)[1] as f64 / 255.0) as f32;
+        }
+    }
+    Stood { at, uv, ao }
+}
+
+fn stand(p: &Prim, own: &Mat, matrices: Option<&[Mat]>, zones: Option<&[u8]>, joint_bones: Option<&[usize]>, slot: &str) -> Standing {
+    let count = p.position.count();
+    let mut s = Standing { x: vec![0.0; count * 3], q: vec![0.0; count * 3], zone: vec![0; count], bone: vec![None; count] };
     let sets: Vec<_> = if matrices.is_some() {
         (0..2).filter_map(|i| Some((p.joints[i].as_ref()?, p.weights[i].as_ref()?))).collect()
     } else {
@@ -504,9 +536,6 @@ fn stand(p: &Prim, own: &Mat, matrices: Option<&[Mat]>, zones: Option<&[u8]>, jo
                 "core" => s.zone[i] = 2,
                 _ => {}
             }
-        }
-        if let Some(hal) = hal {
-            s.ao[i] = (hal.texel(s.uv[i * 2] as f64, s.uv[i * 2 + 1] as f64)[1] as f64 / 255.0) as f32;
         }
     }
     s

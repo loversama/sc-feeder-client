@@ -116,14 +116,22 @@ fn gear(rest: &[String]) -> R<usize> {
     sys::be_modest(2500 << 20);
     let work = PathBuf::from(work);
     let pieces: Vec<Value> = serde_json::from_slice(&std::fs::read(pieces)?)?;
-    let mut baker = bake::gear::Baker::open(&work)?;
+    std::fs::create_dir_all(work.join("models"))?;
+    let write = |parts: &[&str], data: &[u8]| -> R<()> { Ok(std::fs::write(parts.iter().fold(work.clone(), |p, x| p.join(x)), data)?) };
+    let mut baker = bake::gear::Baker::open(&work, &write)?;
     let mut failed = 0;
     for p in &pieces {
         let word = |k: &str| p[k].as_str().unwrap_or("");
         let piece = bake::gear::Piece { class: word("cls"), how: word("how"), body: word("body") };
-        let textures = p["textures"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), work.join("tex").join(v.as_str().unwrap_or("")))).collect();
+        let textures = p["textures"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), bake::gear::Picture::File(work.join("tex").join(v.as_str().unwrap_or(""))))).collect();
+        let mut poses = Vec::new();
+        for name in ["stockedneutral", "pistolneutral"] {
+            if let Ok(data) = std::fs::read(work.join("pose").join(format!("{name}.{}.glb", piece.body))) {
+                poses.push((name.to_string(), data));
+            }
+        }
         let data = std::fs::read(work.join("gear").join(format!("{}.{}.glb", piece.class, piece.body)));
-        match data.map_err(Into::into).and_then(|data| baker.bake(&piece, &data, textures)) {
+        match data.map_err(Into::into).and_then(|data| baker.bake(&piece, &data, textures, &poses)) {
             Ok(made) => say(json!({ "event": "baked", "name": piece.class, "made": made })),
             Err(e) => {
                 failed += 1;
@@ -162,7 +170,7 @@ fn run() -> R<usize> {
     say(json!({ "event": "open", "ms": t.elapsed().as_millis() as u64, "entries": archive.len(), "peak_mb": sys::peak_memory().0 >> 20 }));
 
     let t = Instant::now();
-    let needed = list.as_deref().is_none_or(|l| lines(l).any(|j| matches!(j.split('\t').next(), Some("worn" | "rigid" | "pose" | "station" | "values"))));
+    let needed = list.as_deref().is_none_or(|l| lines(l).any(|j| matches!(j.split('\t').next(), Some("worn" | "rigid" | "pose" | "gear" | "station" | "values"))));
     let data = if needed {
         Some(archive.read_file("Data\\Game2.dcb")?)
     } else {

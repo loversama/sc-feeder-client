@@ -3,6 +3,8 @@
 use crate::R;
 use crate::bake::js;
 use serde_json::Value;
+use std::collections::HashMap;
+use std::rc::Rc;
 
 /// A 4x4 matrix, column after column.
 pub type Mat = [f64; 16];
@@ -126,11 +128,12 @@ impl Array {
 pub struct Prim {
     pub material: Option<usize>,
     pub mode: u64,
-    pub position: Array,
-    pub normal: Array,
-    pub uv: Option<Array>,
-    pub joints: [Option<Array>; 2],
-    pub weights: [Option<Array>; 2],
+    /// Many primitives of a mesh draw from the same numbers: each is read once.
+    pub position: Rc<Array>,
+    pub normal: Rc<Array>,
+    pub uv: Option<Rc<Array>>,
+    pub joints: [Option<Rc<Array>>; 2],
+    pub weights: [Option<Rc<Array>>; 2],
     pub indices: Option<Vec<u32>>,
 }
 
@@ -242,11 +245,20 @@ impl Doc {
             }
         }).collect();
 
+        let mut read: HashMap<usize, Rc<Array>> = HashMap::new();
         let mut meshes = Vec::new();
         for mesh in list(&json["meshes"]) {
             let mut prims = Vec::new();
             for p in list(&mesh["primitives"]) {
-                let attribute = |name: &str| -> R<Option<Array>> { p["attributes"][name].as_u64().map(|i| array(&json, bin, i as usize)).transpose() };
+                let mut attribute = |name: &str| -> R<Option<Rc<Array>>> {
+                    let Some(i) = p["attributes"][name].as_u64().map(|i| i as usize) else { return Ok(None) };
+                    if let Some(a) = read.get(&i) {
+                        return Ok(Some(a.clone()));
+                    }
+                    let a = Rc::new(array(&json, bin, i)?);
+                    read.insert(i, a.clone());
+                    Ok(Some(a))
+                };
                 prims.push(Prim {
                     material: p["material"].as_u64().map(|v| v as usize),
                     mode: p["mode"].as_u64().unwrap_or(4),

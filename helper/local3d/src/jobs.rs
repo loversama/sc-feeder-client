@@ -8,8 +8,10 @@ use std::sync::{Arc, Mutex};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use serde_json::json;
 use std::time::Instant;
+use rayon::prelude::*;
 
 use crate::{R, say};
+use crate::bake::gear::{Baker, Picture, Piece};
 use crate::guard::Out;
 
 /// What a worn piece is put on over.
@@ -26,6 +28,7 @@ pub struct Ctx<'a> {
     next_texture: AtomicUsize,
     /// The default character of each body, read once.
     wearers: Mutex<Wearers>,
+    baking: Mutex<()>,
 }
 
 #[derive(Default)]
@@ -67,7 +70,7 @@ fn sum(e: &P4kEntry) -> String {
 
 impl<'a> Ctx<'a> {
     pub fn new(archive: &'a MappedP4k, db: Option<&'a Database<'a>>, out: &'a Out, one_by_one: bool) -> Self {
-        Ctx { archive, db, out, one_by_one, textures: Mutex::new(Textures::default()), next_texture: AtomicUsize::new(0), wearers: Mutex::new(Wearers::default()) }
+        Ctx { archive, db, out, one_by_one, textures: Mutex::new(Textures::default()), next_texture: AtomicUsize::new(0), wearers: Mutex::new(Wearers::default()), baking: Mutex::new(()) }
     }
 
     pub fn worker<'c>(&'c self) -> Worker<'a, 'c> {
@@ -98,9 +101,59 @@ impl<'a> Ctx<'a> {
         let wearer = Arc::new(Wearer::load(&chf, self.archive, db)?);
         let reads = self.archive.take_reads();
         all.reads.extend(reads.iter().cloned());
-        // (textures are no part of the character; any read meanwhile were other jobs')
-        all.made.push((body, wearer.clone(), reads.into_iter().filter(|n| !n.to_ascii_lowercase().contains(".dds")).collect()));
+        // (textures and clips are no part of the character; any read meanwhile were other jobs')
+        let part = |n: &String| {
+            let n = n.to_ascii_lowercase();
+            !n.contains(".dds") && !n.ends_with(".caf") && !n.ends_with(".dba")
+        };
+        all.made.push((body, wearer.clone(), reads.into_iter().filter(part).collect()));
         Ok(wearer)
+    }
+
+    fn worn_glb(&self, class: &str, body: &str, undersuit: bool) -> R<Vec<u8>> {
+        let db = self.db.ok_or("no database")?;
+        let wearer = self.wearer(gender(body)?, db)?;
+        let mut worn = vec![class.to_string()];
+        if !undersuit {
+            worn.insert(0, BASE.into());
+        }
+        let dressed = dress_entries(db, wearer.chf(), &[], &worn)?;
+        if !dressed.unplaced.is_empty() {
+            return Err(format!("not worn: {:?}", dressed.unplaced.iter().map(|x| x.to_string()).collect::<Vec<_>>()).into());
+        }
+        Ok(wearer.glb(self.archive, db, &CharacterAnimation::default(), &dressed.entries)?)
+    }
+
+    fn pose_glb(&self, body: &str, source: &str, clip: &str, done: &mut Done) -> R<Vec<u8>> {
+        let db = self.db.ok_or("no database")?;
+        let e = self.entry(source)?;
+        let data = self.read(e, done)?;
+        let clip = starbreaker_3d::character::clips::load_body_clip(&data, &e.name, (!clip.is_empty()).then_some(clip))?;
+        let wearer = self.wearer(gender(body)?, db)?;
+        let dressed = dress_entries(db, wearer.chf(), &[], &[BASE.to_string()])?;
+        Ok(wearer.glb(self.archive, db, &CharacterAnimation { face: None, body: Some(&clip) }, &dressed.entries)?)
+    }
+
+    /// A texture as width, height (u32 little endian) and RGBA, at most `widest` wide.
+    fn picture(&self, path: &str, widest: u32, done: &mut Done) -> R<Vec<u8>> {
+        let mut base = data_path(path);
+        if let Some(i) = base.rfind('.') {
+            base.truncate(i);
+        }
+        base.push_str(".dds");
+        let data = self.read(self.entry(&base)?, done)?;
+        let dds = starbreaker_dds::DdsFile::from_split(&data, &Siblings { ctx: self, base })?;
+        let mut mip = 0;
+        while mip + 1 < dds.mip_count() && dds.dimensions(mip).0.max(dds.dimensions(mip).1) > widest {
+            mip += 1;
+        }
+        let (width, height) = dds.dimensions(mip);
+        let pixels = dds.decode_rgba(mip)?;
+        let mut file = Vec::with_capacity(8 + pixels.len());
+        file.extend(width.to_le_bytes());
+        file.extend(height.to_le_bytes());
+        file.extend(pixels);
+        Ok(file)
     }
 
     /// What was read from the archive since this was last asked.
@@ -230,52 +283,26 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
             }
             "worn" => {
                 let (class, body) = (plain(field(1)?)?, field(2)?);
-                let db = ctx.db.ok_or("no database")?;
-                let wearer = ctx.wearer(gender(body)?, db)?;
-                let mut worn = vec![class.to_string()];
-                if job.get(3) != Some(&"undersuit") {
-                    worn.insert(0, BASE.into());
-                }
-                let dressed = dress_entries(db, wearer.chf(), &[], &worn)?;
-                if !dressed.unplaced.is_empty() {
-                    return Err(format!("not worn: {:?}", dressed.unplaced.iter().map(|x| x.to_string()).collect::<Vec<_>>()).into());
-                }
-                let glb = wearer.glb(ctx.archive, db, &CharacterAnimation::default(), &dressed.entries)?;
+                let glb = ctx.worn_glb(class, body, job.get(3) == Some(&"undersuit"))?;
                 self.textures_of(&glb, &mut done)?;
                 ctx.out.write(&["gear", &format!("{class}.{body}.glb")], &glb)?;
                 done.written += glb.len() as u64;
             }
             "rigid" => {
                 let class = plain(field(1)?)?;
-                let db = ctx.db.ok_or("no database")?;
-                let records = self.records.get_or_insert_with(|| EntityIndex::new(db));
-                let record = records.find_record(class).ok_or("no entity record")?;
-                let tree = resolve_loadout_indexed(records, record);
-                let options = starbreaker_3d::ExportOptions {
-                    material_mode: starbreaker_3d::MaterialMode::Colors,
-                    lod_level: 0,
-                    include_interior: false,
-                    geometry_tag: job.get(4).filter(|t| !t.is_empty()).map(|t| t.to_string()),
-                    ..Default::default()
-                };
-                let result = starbreaker_3d::assemble_glb_with_loadout_with_progress(db, ctx.archive, record, &tree, &options, None, None, None, None)?;
-                let glb = result.bundled_bytes().ok_or("no bytes")?;
-                self.textures_of(glb, &mut done)?;
-                ctx.out.write(&["gear", &format!("{class}.s.glb")], glb)?;
+                let glb = self.rigid_glb(class, job.get(4).copied())?;
+                self.textures_of(&glb, &mut done)?;
+                ctx.out.write(&["gear", &format!("{class}.s.glb")], &glb)?;
                 done.written += glb.len() as u64;
             }
             "pose" => {
                 let (name, body, source, clip) = (plain(field(1)?)?, field(2)?, field(3)?, field(4)?);
-                let db = ctx.db.ok_or("no database")?;
-                let e = ctx.entry(source)?;
-                let data = ctx.read(e, &mut done)?;
-                let clip = starbreaker_3d::character::clips::load_body_clip(&data, &e.name, (!clip.is_empty()).then_some(clip))?;
-                let wearer = ctx.wearer(gender(body)?, db)?;
-                let dressed = dress_entries(db, wearer.chf(), &[], &[BASE.to_string()])?;
-                let glb = wearer.glb(ctx.archive, db, &CharacterAnimation { face: None, body: Some(&clip) }, &dressed.entries)?;
+                let glb = ctx.pose_glb(body, source, clip, &mut done)?;
                 ctx.out.write(&["pose", &format!("{name}.{body}.glb")], &glb)?;
                 done.written = glb.len() as u64;
             }
+            // a piece from the archive to its small file in one go: nothing is written and read back in between
+            "gear" => self.gear(plain(field(1)?)?, field(2)?, field(3)?, &mut done)?,
             // what was read from the archive since the last time, with each entry's sum
             "reads" => {
                 let read: Vec<_> = ctx.take_reads().into_iter()
@@ -298,20 +325,12 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
         Ok(done)
     }
 
-    /// The textures a model needs to be baked (which paint covers where, and the built-in shadow), so that the
-    /// archive is opened once. One that cannot be made is reported and left out.
+    /// Writes the textures a model needs to be baked, so that the archive is opened once. One that cannot be made
+    /// is reported and left out.
     fn textures_of(&mut self, glb: &[u8], done: &mut Done) -> R<()> {
-        let length = glb.get(12..16).ok_or("not a glb")?;
-        let length = u32::from_le_bytes(length.try_into()?) as usize;
-        let json: serde_json::Value = serde_json::from_slice(glb.get(20..20 + length).ok_or("not a glb")?)?;
-        for material in json["materials"].as_array().into_iter().flatten() {
-            for slot in material["extras"]["semantic"]["texture_slots"].as_array().into_iter().flatten() {
-                let wanted = matches!(slot["role"].as_str(), Some("blend_mask" | "hal_control"));
-                if let (true, false, Some(path)) = (wanted, slot["is_virtual"].as_bool().unwrap_or(false), slot["path"].as_str())
-                    && let Err(e) = self.texture(path, 1024, done)
-                {
-                    say(json!({ "event": "texture", "ok": false, "name": path, "error": e.to_string() }));
-                }
+        for path in baking_textures(glb)? {
+            if let Err(e) = self.texture(&path, 1024, done) {
+                say(json!({ "event": "texture", "ok": false, "name": path, "error": e.to_string() }));
             }
         }
         Ok(())
@@ -329,23 +348,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
             return Ok(());
         }
         let n = ctx.next_texture.fetch_add(1, Ordering::SeqCst);
-        let mut base = data_path(path);
-        if let Some(i) = base.rfind('.') {
-            base.truncate(i);
-        }
-        base.push_str(".dds");
-        let data = ctx.read(ctx.entry(&base)?, done)?;
-        let dds = starbreaker_dds::DdsFile::from_split(&data, &Siblings { ctx, base })?;
-        let mut mip = 0;
-        while mip + 1 < dds.mip_count() && dds.dimensions(mip).0.max(dds.dimensions(mip).1) > widest {
-            mip += 1;
-        }
-        let (width, height) = dds.dimensions(mip);
-        let pixels = dds.decode_rgba(mip)?;
-        let mut file = Vec::with_capacity(8 + pixels.len());
-        file.extend(width.to_le_bytes());
-        file.extend(height.to_le_bytes());
-        file.extend(pixels);
+        let file = ctx.picture(path, widest, done)?;
         ctx.out.write(&["tex", &format!("{n}.rgba")], &file)?;
         if ctx.one_by_one {
             self.own.made.insert(path.to_string(), n);
@@ -355,6 +358,92 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
         done.written += file.len() as u64;
         Ok(())
     }
+
+    fn rigid_glb(&mut self, class: &str, tag: Option<&str>) -> R<Vec<u8>> {
+        let db = self.ctx.db.ok_or("no database")?;
+        let records = self.records.get_or_insert_with(|| EntityIndex::new(db));
+        let record = records.find_record(class).ok_or("no entity record")?;
+        let tree = resolve_loadout_indexed(records, record);
+        let options = starbreaker_3d::ExportOptions {
+            material_mode: starbreaker_3d::MaterialMode::Colors,
+            lod_level: 0,
+            include_interior: false,
+            geometry_tag: tag.filter(|t| !t.is_empty()).map(|t| t.to_string()),
+            ..Default::default()
+        };
+        let result = starbreaker_3d::assemble_glb_with_loadout_with_progress(db, self.ctx.archive, record, &tree, &options, None, None, None, None)?;
+        Ok(result.bundled_bytes().ok_or("no bytes")?.to_vec())
+    }
+
+    /// Exports and bakes one piece (`how`: worn or rigid; `body`: m, f or s), the undersuit with its poses, heads
+    /// and skeleton. Answers with what was made and the list of models as it now stands.
+    fn gear(&mut self, class: &str, how: &str, body: &str, done: &mut Done) -> R<()> {
+        let ctx = self.ctx;
+        let mut poses = Vec::new();
+        let mut wanted: Vec<String> = Vec::new();
+        let glb = if how != "worn" {
+            self.rigid_glb(class, None)?
+        } else if class != BASE {
+            ctx.worn_glb(class, body, false)?
+        } else {
+            // the two ways a gun or pistol is held, from the game's own animations
+            let who = if body == "f" { "female_v2" } else { "male_v7" };
+            let pose = |clip: &str| {
+                let path = format!("Animations/Characters/Human/{who}/interaction/carry_lowered/{clip}_neutral_stand_idle_carry_01.caf");
+                ctx.pose_glb(body, &path, "", &mut Done::default()).map_err(|e| e.to_string())
+            };
+            let (glb, (stocked, pistol)) = rayon::join(
+                || ctx.worn_glb(class, body, true).map_err(|e| e.to_string()),
+                || rayon::join(|| pose("stocked"), || pose("pistol")),
+            );
+            poses = vec![("stockedneutral".to_string(), stocked?), ("pistolneutral".to_string(), pistol?)];
+            // and what the real head is coloured from
+            wanted.extend(crate::bake::gear::head_textures(body).iter().map(|t| t.to_string()));
+            glb?
+        };
+        for path in baking_textures(&glb)? {
+            if !wanted.contains(&path) {
+                wanted.push(path);
+            }
+        }
+        let made: Vec<_> = wanted.into_par_iter().map(|path| {
+            let picture = ctx.picture(&path, 1024, &mut Done::default()).map_err(|e| e.to_string());
+            (path, picture)
+        }).collect();
+        let mut textures = Vec::new();
+        for (path, picture) in made {
+            match picture {
+                Ok(data) => textures.push((path, Picture::Held(data))),
+                Err(e) => say(json!({ "event": "texture", "ok": false, "name": path, "error": e })),
+            }
+        }
+        // one baker at a time: each carries the lists on from the one before
+        let _turn = ctx.baking.lock().unwrap_or_else(|e| e.into_inner());
+        let write = |parts: &[&str], data: &[u8]| ctx.out.write(parts, data);
+        let mut baker = Baker::open(ctx.out.root(), &write)?;
+        let made = baker.bake(&Piece { class, how, body }, &glb, textures, &poses)?;
+        done.data = Some(json!({ "made": made, "manifest": baker.manifest }));
+        Ok(())
+    }
+}
+
+/// The textures a model needs to be baked: which paint covers where, and the built-in shadow.
+fn baking_textures(glb: &[u8]) -> R<Vec<String>> {
+    let length = glb.get(12..16).ok_or("not a glb")?;
+    let length = u32::from_le_bytes(length.try_into()?) as usize;
+    let json: serde_json::Value = serde_json::from_slice(glb.get(20..20 + length).ok_or("not a glb")?)?;
+    let mut paths: Vec<String> = Vec::new();
+    for material in json["materials"].as_array().into_iter().flatten() {
+        for slot in material["extras"]["semantic"]["texture_slots"].as_array().into_iter().flatten() {
+            let wanted = matches!(slot["role"].as_str(), Some("blend_mask" | "hal_control"));
+            if let (true, false, Some(path)) = (wanted, slot["is_virtual"].as_bool().unwrap_or(false), slot["path"].as_str())
+                && !paths.iter().any(|p| p == path)
+            {
+                paths.push(path.to_string());
+            }
+        }
+    }
+    Ok(paths)
 }
 
 /// The larger levels of a texture are separate entries beside it.

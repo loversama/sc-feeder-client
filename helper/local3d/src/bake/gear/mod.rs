@@ -8,6 +8,8 @@ mod glb;
 mod head;
 mod shape;
 
+pub use shape::Source as Picture;
+
 use crate::R;
 use glb::{Doc, Mat, Trs, moved, mul, turned, worlds};
 use serde_json::{Map, Value, json};
@@ -61,8 +63,25 @@ fn budget(slot: &str) -> usize {
     }
 }
 
+/// The textures a head is coloured from: skin, brows, cropped hair, eyes (`bake/head.mjs`).
+pub fn head_textures(body: &str) -> [&'static str; 4] {
+    const HAIR: &str = "Objects/Characters/Human/heads/shared/hair_v2/sc/female/textures/f_hair_03_scalp.tif";
+    const EYES: &str = "Objects/Characters/Human/heads/shared/eyes/textures/human_eye_brown_diff.tif";
+    if body == "f" {
+        ["Objects/Characters/Human/heads/female/npc/female01/textures/female01_t2_head_diff.tif",
+            "objects/characters/human/heads/shared/brows/male/npc/m_brows_001/textures/brows_001_opac.tif", HAIR, EYES]
+    } else {
+        ["Objects/Characters/Human/heads/male/npc/male02/textures/male02_t2_head_diff.tif",
+            "objects/characters/human/heads/shared/brows/male/npc/m_brows_002/textures/brows_002_opac.tif", HAIR, EYES]
+    }
+}
+
+/// Writes a file of the output folder, named part by part.
+pub type Write<'w> = dyn Fn(&[&str], &[u8]) -> R<()> + 'w;
+
 /// What earlier pieces left in the folder, carried from piece to piece.
-pub struct Baker {
+pub struct Baker<'w> {
+    write: &'w Write<'w>,
     work: PathBuf,
     pub manifest: Value,
     state: Value,
@@ -71,14 +90,6 @@ pub struct Baker {
 
 fn read_json(file: &Path, otherwise: Value) -> Value {
     std::fs::read(file).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(otherwise)
-}
-
-/// Written beside and renamed over, so that a crash in the middle leaves the old file.
-fn write_json(file: &Path, data: &Value) -> R<()> {
-    let beside = file.with_extension("json.tmp");
-    std::fs::write(&beside, serde_json::to_vec(data)?)?;
-    std::fs::rename(beside, file)?;
-    Ok(())
 }
 
 fn object(v: &mut Value) -> &mut Map<String, Value> {
@@ -109,16 +120,10 @@ fn five(m: &Mat) -> String {
 }
 
 /// The first frame of each pose the helper exported for `body`: every joint's move, turn and stretch.
-fn poses_of(dir: &Path, body: &str) -> R<std::collections::HashMap<String, std::collections::HashMap<String, Trs>>> {
+fn poses_of(exported: &[(String, Vec<u8>)]) -> R<std::collections::HashMap<String, std::collections::HashMap<String, Trs>>> {
     let mut out = std::collections::HashMap::new();
-    for entry in std::fs::read_dir(dir)? {
-        let file = entry?.file_name().to_string_lossy().into_owned();
-        let mut words = file.split('.');
-        let (Some(name), Some(of), Some("glb")) = (words.next(), words.next(), words.next()) else { continue };
-        if of != body {
-            continue;
-        }
-        let doc = Doc::read(&std::fs::read(dir.join(&file))?)?;
+    for (name, data) in exported {
+        let doc = Doc::read(data)?;
         let mut joints = std::collections::HashMap::new();
         for (node, path, value) in &doc.first_keys {
             let n = &doc.nodes[*node];
@@ -129,7 +134,7 @@ fn poses_of(dir: &Path, body: &str) -> R<std::collections::HashMap<String, std::
                 _ => joint.s.copy_from_slice(value),
             }
         }
-        out.insert(name.to_string(), joints);
+        out.insert(name.clone(), joints);
     }
     Ok(out)
 }
@@ -206,10 +211,10 @@ fn plain_head(d: &Doc, world: &[Mat], node: usize) -> R<Collected> {
     Ok(Collected { groups: vec![("solid", upper), ("neck", neck)], paint: vec!["6b6674".into()], keys: Vec::new(), bones: vec!["Neck".into(), "Head".into()] })
 }
 
-impl Baker {
-    pub fn open(work: &Path) -> R<Baker> {
-        std::fs::create_dir_all(work.join("models"))?;
+impl<'w> Baker<'w> {
+    pub fn open(work: &Path, write: &'w Write<'w>) -> R<Self> {
         Ok(Baker {
+            write,
             work: work.to_path_buf(),
             manifest: read_json(&work.join("models").join("manifest.json"), json!({ "items": {}, "bodies": {} })),
             state: read_json(&work.join("deps.json"), json!({})),
@@ -221,13 +226,13 @@ impl Baker {
     fn put(&self, name: &str, p: &Packed) -> R<Value> {
         let sha: String = Sha256::digest(&p.data).iter().map(|b| format!("{b:02x}")).collect();
         let file = format!("{name}.{}.bin", &sha[..12]);
-        std::fs::write(self.work.join("models").join(&file), &p.data)?;
+        (self.write)(&["models", &file], &p.data)?;
         Ok(json!({ "file": file, "bytes": p.data.len(), "sha256": sha, "triangles": p.triangles }))
     }
 
     /// Takes the body's skeleton and poses from the undersuit, and writes its bare and its real head.
-    fn body(&mut self, d: &Doc, world: &[Mat], body: &str, pictures: &mut Pictures) -> R<()> {
-        let clips = poses_of(&self.work.join("pose"), body)?;
+    fn body(&mut self, d: &Doc, world: &[Mat], body: &str, pictures: &mut Pictures, exported: &[(String, Vec<u8>)]) -> R<()> {
+        let clips = poses_of(exported)?;
         let mut joints = Vec::new();
         let mut seen = vec![false; d.nodes.len()];
         for n in d.nodes.iter().filter(|n| n.mesh.is_some()) {
@@ -239,7 +244,7 @@ impl Baker {
         }
         let names: Vec<String> = joints.iter().map(|&j| d.nodes[j].name.clone()).collect();
         object(&mut self.skeletons).insert(body.to_string(), json!(names));
-        write_json(&self.work.join("skeleton.json"), &self.skeletons)?;
+        (self.write)(&["skeleton.json"], &serde_json::to_vec(&self.skeletons)?)?;
         // arms a little out from the sides, elbows a little bent
         let stand: [(&str, Mat); 4] = [("LeftArm", turned(false, -34.0)), ("RightArm", turned(false, 34.0)), ("LeftForeArm", turned(true, -12.0)), ("RightForeArm", turned(true, -12.0))];
         let turn = |name: &str| stand.iter().find(|x| x.0 == name).map(|x| x.1);
@@ -285,8 +290,9 @@ impl Baker {
         Ok(())
     }
 
-    /// One piece from its GLB. `textures`: the pictures its jobs made, by the game's path. Says what it made.
-    pub fn bake(&mut self, piece: &Piece, data: &[u8], textures: Vec<(String, PathBuf)>) -> R<String> {
+    /// One piece from its GLB. `textures`: its pictures by the game's path; `poses`: the GLBs of the poses, for the
+    /// undersuit. Says what it made.
+    pub fn bake(&mut self, piece: &Piece, data: &[u8], textures: Vec<(String, shape::Source)>, poses: &[(String, Vec<u8>)]) -> R<String> {
         let start = std::time::Instant::now();
         let mut pictures = Pictures::new(textures);
         let d = Doc::read(data)?;
@@ -302,7 +308,7 @@ impl Baker {
             }
         }
         if piece.class == BASE {
-            self.body(&d, &world, piece.body, &mut pictures)?;
+            self.body(&d, &world, piece.body, &mut pictures, poses)?;
         }
         if nodes.is_empty() {
             return Err("nothing to draw".into());
@@ -375,8 +381,8 @@ impl Baker {
             }
         }
         object(&mut self.state).insert(piece.class.to_string(), json!(taken));
-        write_json(&self.work.join("models").join("manifest.json"), &self.manifest)?;
-        write_json(&self.work.join("deps.json"), &self.state)?;
+        (self.write)(&["models", "manifest.json"], &serde_json::to_vec(&self.manifest)?)?;
+        (self.write)(&["deps.json"], &serde_json::to_vec(&self.state)?)?;
         Ok(format!("{made}, {} ms", start.elapsed().as_millis()))
     }
 }
