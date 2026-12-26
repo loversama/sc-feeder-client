@@ -3,7 +3,7 @@
 
 mod ground;
 mod input;
-mod mesh;
+pub(crate) mod mesh;
 mod out;
 mod shape;
 mod surfaces;

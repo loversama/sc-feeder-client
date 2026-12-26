@@ -108,11 +108,41 @@ fn paint(rest: &[String]) -> R<usize> {
     Ok(0)
 }
 
+/// `gear <work> <pieces.json> [threads]`: bakes GLBs already exported into <work>/gear, /pose and /tex. The list:
+/// `[{"cls", "how", "body", "textures": {game path: file in <work>/tex}}]`, the undersuit of a body first.
+fn gear(rest: &[String]) -> R<usize> {
+    let start = Instant::now();
+    let [work, pieces, ..] = rest else { return Err("gear <work> <pieces.json>".into()) };
+    sys::be_modest(2500 << 20);
+    let work = PathBuf::from(work);
+    let pieces: Vec<Value> = serde_json::from_slice(&std::fs::read(pieces)?)?;
+    let mut baker = bake::gear::Baker::open(&work)?;
+    let mut failed = 0;
+    for p in &pieces {
+        let word = |k: &str| p[k].as_str().unwrap_or("");
+        let piece = bake::gear::Piece { class: word("cls"), how: word("how"), body: word("body") };
+        let textures = p["textures"].as_object().into_iter().flatten().map(|(k, v)| (k.clone(), work.join("tex").join(v.as_str().unwrap_or("")))).collect();
+        let data = std::fs::read(work.join("gear").join(format!("{}.{}.glb", piece.class, piece.body)));
+        match data.map_err(Into::into).and_then(|data| baker.bake(&piece, &data, textures)) {
+            Ok(made) => say(json!({ "event": "baked", "name": piece.class, "made": made })),
+            Err(e) => {
+                failed += 1;
+                say(json!({ "event": "baked", "name": piece.class, "error": e.to_string() }));
+            }
+        }
+    }
+    say(json!({ "event": "done", "total_ms": start.elapsed().as_millis() as u64, "cpu_s": bake::cpu_seconds(), "peak_working_set_mb": sys::peak_memory().0 >> 20 }));
+    Ok(failed)
+}
+
 fn run() -> R<usize> {
     let start = Instant::now();
     let argv: Vec<String> = std::env::args().skip(1).collect();
     if argv.first().is_some_and(|a| a == "light") {
         return light(&argv[1..]);
+    }
+    if argv.first().is_some_and(|a| a == "gear") {
+        return gear(&argv[1..]);
     }
     if argv.first().is_some_and(|a| a == "paint") {
         return paint(&argv[1..]);

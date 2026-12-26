@@ -2,6 +2,7 @@
 //! take over from.
 
 pub mod bvh;
+pub mod gear;
 mod js;
 pub mod light;
 pub mod paint;
