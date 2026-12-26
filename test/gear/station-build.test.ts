@@ -1,0 +1,156 @@
+/** The station builder's queue (station-build.ts) and our paint files (station-paint.ts), with a made-up runner. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
+import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
+import type { Local3dWait } from '../../shared/local3d';
+
+const sleep = (ms = 30) => new Promise((done) => setTimeout(done, ms));
+const folder = () => path.join(os.tmpdir(), `vl-station-${process.pid}-${Math.random().toString(36).slice(2)}`);
+const FILE = (id: string) => `${id}.far.0123456789ab.bin`;
+
+const paintOf = (sums: Record<string, string>): Paint => ({
+  dir: '/paint',
+  stations: new Map(Object.entries(sums).map(([id, sum]) => [id, { source: { container: `${id}.socpak` }, sum }])),
+});
+
+function rig(change: { root?: string; everything?: boolean; sums?: Record<string, string> } = {}) {
+  const root = change.root ?? folder();
+  const log = { built: [] as string[], same: 0, held: [] as boolean[], told: [] as StationState[], warned: [] as string[] };
+  const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '' };
+  let finish: (() => void) | null = null;
+  const runner: StationRunner = {
+    build: (id, _paint, out, signal) =>
+      new Promise((resolve, reject) => {
+        signal.addEventListener('abort', () => reject(Error('helper ended')));
+        finish = () => {
+          finish = null;
+          if (world.fail === id) return reject(Error('no meshes'));
+          void fs.mkdir(out, { recursive: true }).then(() => fs.writeFile(path.join(out, FILE(id)), id)).then(() => {
+            log.built.push(id);
+            resolve({ files: { far: { file: FILE(id), bytes: id.length } }, reads: [['a.cgf', 1]] });
+          });
+        };
+      }),
+    same: async () => (log.same++, world.same),
+  };
+  const stations = stationBuilder({
+    root,
+    paint: async () => paintOf(world.sums),
+    runner,
+    waits: () => world.waits,
+    gearFirst: () => world.gear,
+    holdGear: (on) => log.held.push(on),
+    game: async () => world.game,
+    everything: change.everything ?? false,
+    changed: (s) => log.told.push(s),
+    warn: (m) => log.warned.push(m),
+    watchMs: 10,
+  });
+  return { root, stations, log, world, step: async () => (finish?.(), sleep()), building: () => !!finish };
+}
+
+test('a station looked at is built once, told and served; own gear comes before it', async () => {
+  const r = rig();
+  r.world.gear = true;
+  assert.equal((await r.stations.station('alpha')).state, 'waiting');
+  assert.equal(r.building(), false);
+  r.world.gear = false;
+  r.stations.tick();
+  await sleep();
+  assert.deepEqual(r.log.held, [true]);
+  await r.step();
+  const ready = await r.stations.station('alpha');
+  assert.equal(ready.state, 'ready');
+  assert.equal(String(await r.stations.file(ready.files!.far.file)), 'alpha');
+  assert.equal(await r.stations.file('../index.json'), null);
+  assert.equal(r.building(), false);
+  assert.deepEqual(r.log.built, ['alpha']);
+  assert.equal((await r.stations.station('no-such')).state, 'unavailable');
+});
+
+test('the one looked at goes first, then the rest; the game stops it and it goes on afterwards', async () => {
+  const r = rig({ everything: true, sums: { alpha: 'p1', beta: 'p1', gamma: 'p1' } });
+  await r.stations.station('gamma');
+  await sleep();
+  r.world.waits = 'game';
+  await sleep(60);
+  assert.deepEqual(r.log.built, []);
+  r.world.waits = null;
+  r.stations.tick();
+  await sleep();
+  await r.step();
+  await r.step();
+  await r.step();
+  assert.deepEqual(r.log.built, ['gamma', 'alpha', 'beta']);
+  assert.deepEqual(await r.stations.progress(), { done: 3, total: 3, current: '' });
+});
+
+test('after a restart nothing is built twice; a game update rebuilds only what changed, new paint always', async () => {
+  const first = rig();
+  await first.stations.station('alpha');
+  await sleep();
+  await first.step();
+  await first.stations.dispose();
+
+  const again = rig({ root: first.root });
+  assert.equal((await again.stations.station('alpha')).state, 'ready');
+  assert.equal(again.building(), false);
+
+  again.world.game = 'g2';
+  again.stations.tick();
+  await sleep();
+  assert.equal(again.log.same, 1);
+  assert.equal(again.building(), false);
+
+  again.world.game = 'g3';
+  again.world.same = false;
+  again.stations.tick();
+  await sleep();
+  assert.equal(again.building(), true);
+  assert.equal((await again.stations.station('alpha')).state, 'ready', 'the old one is shown meanwhile');
+  await again.step();
+
+  again.world.sums = { alpha: 'p2', beta: 'p1' };
+  again.stations.tick();
+  await sleep();
+  assert.equal(again.building(), true);
+  await again.stations.dispose();
+});
+
+test('one that cannot be built is not tried again until something changes', async () => {
+  const r = rig();
+  r.world.fail = 'alpha';
+  await r.stations.station('alpha');
+  await sleep();
+  await r.step();
+  assert.equal((await r.stations.station('alpha')).state, 'unavailable');
+  assert.equal(r.building(), false);
+  assert.equal(r.log.warned.length, 1);
+  r.world.game = 'g2';
+  assert.equal((await r.stations.station('alpha')).state, 'building');
+  await r.stations.dispose();
+});
+
+const PAINT = {
+  'family-stanton.json': { family: 'stanton' },
+  'alpha.json': { family: 'stanton', source: { container: 'rs_ext_alpha.socpak' } },
+  'city.json': { family: 'stanton', source: { container: 'loc/flagship/city' } },
+};
+
+test('paint files: only our own plain names, kept for a start without a connection', async () => {
+  const dir = folder();
+  const text = JSON.stringify({ v: 1, files: PAINT });
+  const paint = (await loadPaint(dir, async () => text, () => {}))!;
+  assert.deepEqual([...paint.stations.keys()], ['alpha']);
+  assert.ok(await fs.stat(path.join(paint.dir, 'data', 'paint', 'family-stanton.json')));
+  const offline = (await loadPaint(dir, async () => Promise.reject(Error('offline')), () => {}))!;
+  assert.equal(offline.stations.get('alpha')!.sum, paint.stations.get('alpha')!.sum);
+  assert.equal(readBundle(JSON.stringify({ v: 1, files: { '../evil.json': {} } })), null);
+  assert.equal(readBundle('<html>'), null);
+  assert.equal(sourceOf({ source: { container: '..\\x.socpak' } }), null);
+  assert.equal(sourceOf({ source: { container: 'a.socpak', outside: '(' } }), null);
+});
