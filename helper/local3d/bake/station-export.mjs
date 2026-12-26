@@ -158,7 +158,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   let pictured = 0;
   for (const picture of pictures) {
     step('pictures', pictured++, pictures.size);
-    await jobs('texture', [{ line: `tex\t${picture}\t65536` }], async (j, done) => {
+    await jobs('texture', [{ line: `tex\t${picture}\t65536${pixels ? '\t256' : ''}` }], async (j, done) => {
       for (const n of Object.values(done.textures ?? {})) {
         const raw = path.join(helperDir, 'tex', `${n}.rgba`);
         const to = path.join(data, picture.replace(/\.\w+$/, '.png'));
