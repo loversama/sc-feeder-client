@@ -13,7 +13,7 @@ const props = defineProps<{
   height: number;
   /** m/s downwards; null = not known. */
   sink: number | null;
-  /** The rate is worked out from the heights, not sent by the game: never red. */
+  /** The rate is worked out from the heights, not sent by the game: no colour from it. */
   worked: boolean;
   landed: boolean;
   /** The height the ship stands at is not known yet, or the rate is worked out: the time is only about right. */

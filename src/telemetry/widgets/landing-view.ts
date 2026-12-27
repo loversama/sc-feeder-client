@@ -24,11 +24,11 @@ export const HOLD_MS = 500;
 /** What an ordinary landing sinks at most at this height, m/s. */
 export const easySink = (h: number): number => QUICK.base + h * QUICK.perMetre;
 
-/** Yellow when low and quicker than that, red when lower and half as quick again, green on the ground. A rate that is `worked` out never turns red. */
+/** Yellow when low and quicker than that, red when lower and half as quick again, green on the ground. A rate that is `worked` out gives no colour. */
 export function landingTone(h: number, sink: number | null, landed: boolean, worked = false): Tone {
   if (landed) return 'ok';
-  if (sink === null || sink <= easySink(h) || h > QUICK.below) return 'calm';
-  return !worked && h <= TOO_FAST.below && sink > easySink(h) * TOO_FAST.times ? 'bad' : 'warn';
+  if (worked || sink === null || sink <= easySink(h) || h > QUICK.below) return 'calm';
+  return h <= TOO_FAST.below && sink > easySink(h) * TOO_FAST.times ? 'bad' : 'warn';
 }
 
 /** [ms, height as the game reads it, the ship's speed], oldest first. */

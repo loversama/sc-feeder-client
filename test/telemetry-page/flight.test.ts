@@ -153,7 +153,8 @@ test('landing: without a sink rate from the game it is worked out from the heigh
   assert.equal(sinkFromHeights(fall(9, 11, undefined, 3)), null, 'quicker than the ship flies: the ground falls away');
   assert.equal(sinkFromHeights([...fall(5), [3500, 60, 12]]), null, 'a gap');
   assert.equal(keepHeight(fall(5, 40), [8000, 40, 12]).length, 11, 'two seconds are kept');
-  assert.equal(landingTone(25, 24, false, true), 'warn', 'never red from it');
+  assert.equal(landingTone(25, 24, false, true), 'calm', 'no colour from it');
+  assert.equal(landingTone(0, 24, true, true), 'ok');
 });
 
 test('landing: the worked out rate goes at once when the ground jumps and comes back after a calm second', () => {
