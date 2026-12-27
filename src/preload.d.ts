@@ -369,7 +369,7 @@ declare global {
     };
     voidlogMainView?: {
       ready(headerHeight: number): Promise<import('../shared/main-view').MainViewState | null>;
-      header(height: number): void;
+      header(height: number, bar?: number): void;
       open(section: import('../shared/main-view').MainSection | null, path?: string): Promise<boolean>;
       retry(): void;
       onFind?(cb: () => void): () => void;

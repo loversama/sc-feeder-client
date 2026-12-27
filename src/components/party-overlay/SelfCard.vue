@@ -26,10 +26,12 @@ const { fx, now, calm } = useOverlayFx(() => subjects.value, () => props.effects
       <MemberRow :member="me" :fx="fx.me" :calm="calm" self nested />
     </div>
     <MemberRow v-else :member="me" :fx="fx.me" :calm="calm" self />
+    <div v-if="own.quietS" class="quiet" data-test="self-quiet">Last seen {{ own.quietS }}s ago</div>
   </div>
 </template>
 
 <style scoped>
 .self-card { width: 300px; flex: none; margin-bottom: 6px; font-family: 'Inter', 'Segoe UI', system-ui, sans-serif; font-size: 13px; line-height: normal; font-variant-numeric: tabular-nums; color: #ececf1; text-shadow: none; }
+.quiet { padding: 2px 8px; font-size: 11px; color: #9a9aa6; background: rgba(11, 11, 14, 0.9); }
 .ship { padding-bottom: 2px; border: 1px solid rgba(255, 255, 255, 0.1); background: rgba(11, 11, 14, 0.9); }
 </style>
