@@ -885,3 +885,18 @@ test('with the one order: the other body only for what is worn around, its stand
   assert.equal(second.waiting().length, 1);
   await second.models.dispose();
 });
+
+test('a log that was just written and is no longer: no wait while no game process was ever seen', async () => {
+  let time = 1e9;
+  let verdict = { running: true, via: 'game-log' };
+  const waits = buildWaits({ verdict: () => verdict, check: async () => ({ steps: [{ step: 'tasklist', ok: true, found: false }] }), now: () => time });
+  waits();
+  await sleep();
+  assert.equal(waits(), false);
+  // the watcher keeps its last yes for a minute after the log goes quiet
+  verdict = { running: true, via: 'cached' };
+  time += 5_000;
+  assert.equal(waits(), false);
+  verdict = { running: true, via: 'game-log' };
+  assert.equal(waits(), false, 'and a later written log is still looked into');
+});

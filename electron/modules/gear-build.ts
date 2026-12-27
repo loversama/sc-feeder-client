@@ -40,7 +40,8 @@ export function buildWaits(d: { verdict: () => { running: boolean; via: string |
   return () => {
     const { running, via } = d.verdict();
     if (!running) return false;
-    if (via !== 'game-log') seen = true;
+    // 'cached' is the watcher holding on to its last yes for a minute, which may have been the log alone
+    if (via !== 'game-log' && via !== 'cached') seen = true;
     if (seen) return true;
     if (now() - checkedAt >= 30_000) {
       checkedAt = now();
