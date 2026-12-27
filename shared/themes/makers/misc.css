@@ -4,10 +4,14 @@
   --k-ground: linear-gradient(170deg, #12181d, var(--th-bg) 55%);
   --k-bar: #10161b; --k-edge: #4d4636; --k-round: 5px;
   --k-own: linear-gradient(90deg, #1f5341, #15231f 75%); --k-lost: linear-gradient(90deg, #571f20, #211618 75%);
-  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M10.500 1H55A4 4 0 0 1 59 5V49.500L49.500 59H5A4 4 0 0 1 1 55V10.500Z' fill='$panel' fill-opacity='.96' stroke='$line' stroke-width='1.8'/></svg>`);
-  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M10.500 1H55A4 4 0 0 1 59 5V49.500L49.500 59H5A4 4 0 0 1 1 55V10.500Z' fill='#191a16' fill-opacity='.96' stroke='#fbbf24' stroke-width='1.8'/></svg>`);
-  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M10.500 1H55A4 4 0 0 1 59 5V49.500L49.500 59H5A4 4 0 0 1 1 55V10.500Z' fill='#1c1417' fill-opacity='.96' stroke='$alarm' stroke-width='1.8'/></svg>`);
-  --clip: polygon(9px -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% - 9px), calc(100% - 9px) calc(100% + 1px), -1px calc(100% + 1px), -1px 9px);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M10 .75H50M10 59.250H50' stroke='#5d5038' stroke-width='1.5'/><g stroke='#d9bd84' stroke-width='2.4'><path d='M12 1.750H10A8.25 8.25 0 0 0 1.750 10V50A8.25 8.25 0 0 0 10 58.250H12'/><path transform='rotate(180 30 30)' d='M12 1.750H10A8.25 8.25 0 0 0 1.750 10V50A8.25 8.25 0 0 0 10 58.250H12'/></g></svg>`);
+  --frame-large: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M14 .75H46M14 59.250H46' stroke='#5d5038' stroke-width='1.5'/><g stroke='#d9bd84' stroke-width='3.5'><path d='M16 1.750H14A12.25 12.25 0 0 0 1.750 14V46A12.25 12.25 0 0 0 14 58.250H16'/><path transform='rotate(180 30 30)' d='M16 1.750H14A12.25 12.25 0 0 0 1.750 14V46A12.25 12.25 0 0 0 14 58.250H16'/></g></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none' stroke='#fbbf24'><path d='M10 .75H50M10 59.250H50' stroke-width='1.5'/><path d='M12 1.750H10A8.250 8.250 0 0 0 1.750 10V50A8.250 8.250 0 0 0 10 58.250H12M48 1.750H50A8.250 8.250 0 0 1 58.250 10V50A8.250 8.250 0 0 1 50 58.250H48' stroke-width='2.4'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none' stroke='$alarm'><path d='M10 .75H50M10 59.250H50' stroke-width='1.5'/><path d='M12 1.750H10A8.250 8.250 0 0 0 1.750 10V50A8.250 8.250 0 0 0 10 58.250H12M48 1.750H50A8.250 8.250 0 0 1 58.250 10V50A8.250 8.250 0 0 1 50 58.250H48' stroke-width='2.4'/></svg>`);
+  /* long hull bands in two close greys */
+  --surface: repeating-linear-gradient(180deg, #11181d 0 46px, #0d1317 46px 47px, #161e23 47px 92px, #0d1317 92px 93px);
+  --surface-warn: #191a16; --surface-bad: #1c1417;
+  --clip: inset(-1px round 11px);
 
   /* ---- letters: values in gold ---- */
   & .tl .th-title { font-size: 12px; font-weight: 700; letter-spacing: 0.13em; }
@@ -46,7 +50,10 @@
 
   /* ---- rows, cells, guns ---- */
   & .tl :is(.tl-cells, .tl-rows, .guns > li) { border-radius: 5px; overflow: hidden; }
-  & .tl :is(.tl-cells, .tl-rows) { border-color: var(--k-edge); }
+  /* rows in two tones, no lines */
+  & .tl :is(.tl-cells, .tl-rows) { background: none; border-color: transparent; }
+  & .tl :is(.tl-cells, .tl-rows) > * { background: rgba(217, 189, 132, 0.1); box-shadow: none; }
+  & .tl .tl-rows > :nth-child(even), & .tl .tl-cells > :nth-child(even) { background: rgba(217, 189, 132, 0.03); }
   & .tl .guns > li:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(90deg, #1e4a3a, #141b1d 80%); }
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -9px -20px; pointer-events: none; border: 1px solid var(--th-line); border-block-color: transparent; border-radius: 9px; } }
 
@@ -64,7 +71,8 @@
   & .tl .scope:has(.labels) > svg:last-of-type { background: notches() center / 100% 100% no-repeat; }
 
   /* ---- kill feed ---- */
-  & .story { border-radius: 6px; }
+  & .story { border-radius: 10px; }
+  & .story.win { box-shadow: inset -3px 0 0 #d9bd84; }
   & .story:is(.win, .loss) { border-left-color: var(--tone); }
   & .story:not(.win, .loss) { background: #13191d; box-shadow: inset 0 0 0 1px var(--th-line-soft); & .mark { color: var(--gold); } }
   & :is(.activity-item .row):not(.t-bad, .t-good) { --c: var(--gold); }

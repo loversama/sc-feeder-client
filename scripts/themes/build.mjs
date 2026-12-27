@@ -90,6 +90,40 @@ ${one('.zero', theme.color.line)}
 ${one('.down', theme.color.alarm)}
 }`;
 };
+/** Aopoa's facets: triangles 36 wide and 31 high, six tones to a set, one tile of 6 x 4 that repeats without a seam. */
+export const FACETS = {
+  // where no words stand: two of the six catch the light
+  lit: ['#0f3a55', '#16506f', '#1d6488', '#2f8ab5', '#134761', '#5cb4d8'],
+  // behind words: the lightest stays dark enough for every text colour, alarm red included
+  calm: ['#07151d', '#0a1f2a', '#0c2835', '#0e2f3f', '#09222d', '#0d303f'],
+};
+/** Which blue: no two that touch are the same, and none comes more often. */
+const FACET_MAP = ['423504102032', '154123534040', '104521201352', '451305354213'];
+const facets = (set) => {
+  let body = '';
+  for (let row = 0; row < 4; row++) for (let i = -1; i < 13; i++) {
+    const x = i * 18, up = (i + row) % 2 === 0, n = (((i % 12) + 12) % 12);
+    const [top, low] = [row * 31, row * 31 + 31];
+    body += `<path d='${up ? `M${x} ${low}H${x + 36}L${x + 18} ${top}Z` : `M${x} ${top}H${x + 36}L${x + 18} ${low}Z`}' fill='${FACETS[set][FACET_MAP[row][n]]}'/>`;
+  }
+  return `<svg viewBox='0 0 216 124' width='216' height='124' stroke='${set === 'lit' ? '#0a2233' : '#06121a'}' stroke-width='.8'>${body}</svg>`;
+};
+/** Gatac's fitted stone: angular slabs in close violets with dark joints. The joints run on over the edge of the tile, so no seam shows. */
+const STONE = { w: 264, h: 176, cols: 4, rows: 4, tones: ['#1d1231', '#191028', '#211539', '#170e25', '#1f1435', '#1a102b', '#20143a', '#180f27'] };
+/** how far each corner is pushed off the plain grid, row by row */
+const PUSH = [[-9, 7, 14, -8, -4, 11, 10, -6], [12, -9, -13, 6, 9, 10, -7, -11], [-6, 12, 11, -7, -14, -5, 13, 8], [10, 5, -8, -12, 12, 9, -11, 6]];
+const stone = () => {
+  const { w, h, cols, rows, tones } = STONE;
+  const wrap = (n, of) => ((n % of) + of) % of;
+  const at = (c, r) => { const p = PUSH[wrap(r, rows)], k = wrap(c, cols) * 2; return `${(c * w) / cols + (wrap(r, 2) ? w / cols / 2 : 0) + p[k]} ${(r * h) / rows + p[k + 1]}`; };
+  let body = '';
+  for (let r = -1; r <= rows; r++) for (let c = -2; c <= cols; c++) {
+    // rows stand half a slab apart, so each slab meets two below it
+    const under = wrap(r, 2) ? 1 : 0;
+    body += `<path d='M${at(c, r)}L${at(c + 1, r)}L${at(c + under, r + 1)}L${at(c + under - 1, r + 1)}Z' fill='${tones[(wrap(c, cols) * 3 + wrap(r, rows) * 5) % tones.length]}'/>`;
+  }
+  return `<svg viewBox='0 0 ${w} ${h}' width='${w}' height='${h}' stroke='#0a0612' stroke-width='1.6' stroke-linejoin='round'>${body}</svg>`;
+};
 /** Drake, Origin and Kruger draw everything themselves. */
 const WITHOUT_KIT = ['drake', 'origin', 'kruger'];
 
@@ -111,6 +145,8 @@ const draw = (css, { id, color }) => css
   .replace(/wings\(\)/g, () => `svg(\`${wings(color.line)}\`)`)
   .replace(/tray\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${tray(Number(mid), color[k], k === 'alarm')}\`)`)
   .replace(/side\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${side(Number(mid), color[k], k === 'alarm')}\`)`)
+  .replace(/stone\(\)/g, () => `svg(\`${stone()}\`)`)
+  .replace(/facets\((lit|calm)\)/g, (_, set) => `svg(\`${facets(set)}\`)`)
   .replace(/degrees\(\)/g, () => `svg(\`${degrees(color.acc2)}\`)`)
   .replace(/cases\(\)/g, () => `svg(\`${cases(color.acc2)}\`)`)
   .replace(/louvres\(\)/g, () => `svg(\`${louvres(color.acc2, color.line)}\`)`)
