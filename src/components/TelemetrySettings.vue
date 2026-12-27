@@ -183,7 +183,7 @@ async function enableCfg(channel: string = 'all') {
     const r = await api.invoke('telemetry:enable-user-cfg', channel);
     if (r?.ok) {
       const done = (r.results ?? []).filter((x: any) => x.changed).map((x: any) => x.channel);
-      ElMessage.success(done.length ? `Enabled in ${done.join(', ')}. Restart Star Citizen.` : 'Already enabled in user.cfg');
+      ElMessage.success(done.length ? `Enabled in ${done.join(', ')}. ${live.value?.gameRunning ? 'In the running game, switch on Options > Comms, FOIP, VR & Head Tracking > Game Telemetry.' : 'Now start the game.'}` : 'Already enabled in user.cfg');
     }
     else ElMessage.error(`Could not update user.cfg: ${r?.error ?? 'unknown error'}`);
     cfg.value = await api.invoke('telemetry:user-cfg-status');

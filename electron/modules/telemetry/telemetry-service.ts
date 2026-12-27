@@ -70,6 +70,10 @@ export type TelemetryServiceOptions = {
   log?: (level: 'info' | 'warn' | 'debug', msg: string) => void;
   /** Current telemetry passphrase (read for every connection; never kept or logged here). */
   passphrase?: PassphraseProvider;
+  /** The game has just refused the passphrase it was sent. */
+  passphraseRefused?: () => void;
+  /** True while somebody is likely waiting (the game runs): then never more than `EAGER_MS` between two tries. */
+  eager?: () => boolean;
   /** Override for tests */
   clientFactory?: (address: string) => Pick<TelemetryClient, 'openStream' | 'close'>;
   retryMs?: number[];
@@ -101,6 +105,9 @@ const JITTER_FIELDS: Array<{ path: string[]; step: number; maxAgeMs: number }> =
   { path: ['actor', 'vitals', 'body_temperature', 'current'], step: 0.3, maxAgeMs: 30_000 },
 ];
 
+/** How long at most between two tries while the game runs. */
+export const EAGER_MS = 1500;
+
 export class TelemetryService extends EventEmitter {
   readonly state: TelemetryState;
   /** Fields that never leave this PC; read by the Telemetry page only. Nothing in this class passes them on. */
@@ -117,7 +124,7 @@ export class TelemetryService extends EventEmitter {
   recentEvents: Array<TelemetryEvent & { shared?: boolean }> = [];
   lastSharedSnapshot: { at: string; bytes: number; snapshot: Obj } | null = null;
 
-  #opts: Required<Omit<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'address' | 'clientId' | 'passphrase'>> & Pick<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'passphrase'>;
+  #opts: Required<Omit<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'address' | 'clientId' | 'passphrase' | 'passphraseRefused'>> & Pick<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'passphrase' | 'passphraseRefused'>;
   #address: string;
   #client: Pick<TelemetryClient, 'openStream' | 'close'> | null = null;
   #stream: StreamHandle | null = null;
@@ -143,6 +150,8 @@ export class TelemetryService extends EventEmitter {
       upload: opts.upload,
       clientFactory: opts.clientFactory,
       passphrase: opts.passphrase,
+      passphraseRefused: opts.passphraseRefused,
+      eager: opts.eager ?? (() => false),
       isSharingEnabled: opts.isSharingEnabled ?? (() => false),
       includeBalance: opts.includeBalance ?? (() => false),
       gear: opts.gear ?? (() => undefined),
@@ -357,6 +366,7 @@ export class TelemetryService extends EventEmitter {
     if (handle !== this.#stream) return;
     this.#stream = null;
     const rejected = isPassphraseRejected(err);
+    if (rejected) this.#opts.passphraseRefused?.();
     if (err) {
       const msg = rejected ? PASSPHRASE_HELP : err.message || String(err);
       // UNAVAILABLE / ECONNREFUSED is the normal "game not running" case: keep it quiet.
@@ -375,7 +385,7 @@ export class TelemetryService extends EventEmitter {
   #scheduleRetry(): void {
     if (!this.#running) return;
     const r = this.#opts.retryMs;
-    const delay = r[Math.min(this.#attempt, r.length - 1)];
+    const delay = Math.min(r[Math.min(this.#attempt, r.length - 1)], this.#opts.eager() ? EAGER_MS : Infinity);
     this.#attempt++;
     this.#retryTimer = setTimeout(() => this.#open(), delay);
   }

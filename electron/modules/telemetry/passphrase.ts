@@ -12,6 +12,7 @@
  */
 import fs from 'node:fs';
 import path from 'node:path';
+import { cfgValue, PASSPHRASE_CFG_KEY } from './user-cfg';
 
 const ATTR = 'GameTelemetryPassphrase';
 const MAX_PROFILE_BYTES = 4 * 1024 * 1024;
@@ -26,17 +27,24 @@ function decodeXml(s: string): string {
   });
 }
 
-/** Passphrase in an attributes.xml text, or null when absent, empty or not usable in a gRPC header. */
-export function parsePassphrase(xml: string): string | null {
+/** A value usable in a gRPC header (printable ASCII), or null. */
+const usable = (value: string | null) => {
+  const v = (value ?? '').trim();
+  return /^[\x20-\x7e]+$/.test(v) ? v : null;
+};
+
+/** `value` of `<Attr name="...">` in an attributes.xml text; null when the attribute is not there. */
+function attr(xml: string, name: string): string | null {
   for (const tag of xml.match(/<Attr\b[^>]*>/gi) ?? []) {
-    if (!new RegExp(`\\bname\\s*=\\s*(["'])${ATTR}\\1`, 'i').test(tag)) continue;
+    if (!new RegExp(`\\bname\\s*=\\s*(["'])${name}\\1`, 'i').test(tag)) continue;
     const v = tag.match(/\bvalue\s*=\s*(?:"([^"]*)"|'([^']*)')/i);
-    const pass = decodeXml(v?.[1] ?? v?.[2] ?? '').trim();
-    // gRPC metadata values are printable ASCII
-    return /^[\x20-\x7e]+$/.test(pass) ? pass : null;
+    return decodeXml(v?.[1] ?? v?.[2] ?? '');
   }
   return null;
 }
+
+/** Passphrase in an attributes.xml text, or null when absent, empty or not usable. */
+export const parsePassphrase = (xml: string): string | null => usable(attr(xml, ATTR));
 
 /** Child directory by name, ignoring case (the game writes `user` or `USER` depending on version). */
 function child(dir: string, name: string): string | null {
@@ -44,8 +52,8 @@ function child(dir: string, name: string): string | null {
   return hit ? path.join(dir, hit) : null;
 }
 
-/** Read the passphrase of the install in `channelDir` (the folder holding Game.log). Newest profile wins. */
-export function readGamePassphrase(channelDir: string): string | null {
+/** The first answer the profiles of the install in `channelDir` (the folder holding Game.log) give, newest first. */
+function fromProfiles<T>(channelDir: string, read: (xml: string) => T | null): T | null {
   try {
     let dir: string | null = channelDir;
     for (const part of ['user', 'client', '0', 'profiles']) {
@@ -61,13 +69,49 @@ export function readGamePassphrase(channelDir: string): string | null {
       if (st.size <= MAX_PROFILE_BYTES) files.push({ file, mtime: st.mtimeMs });
     }
     for (const { file } of files.sort((a, b) => b.mtime - a.mtime)) {
-      const pass = parsePassphrase(fs.readFileSync(file, 'utf8'));
-      if (pass) return pass;
+      const found = read(fs.readFileSync(file, 'utf8'));
+      if (found !== null) return found;
     }
   } catch {
     // Missing folder, or the game is writing the file right now: the next connection attempt reads it again.
   }
   return null;
+}
+
+/** What the game saved itself. */
+export const readGamePassphrase = (channelDir: string): string | null => fromProfiles(channelDir, parsePassphrase);
+
+/** The game's own switch (Options > Comms > Game Telemetry), as saved in the profile. */
+export const readGameSwitch = (channelDir: string): boolean =>
+  fromProfiles(channelDir, (xml) => {
+    const v = attr(xml, 'GameTelemetryEnabled');
+    return v === null ? null : /^(1|true)$/i.test(v.trim());
+  }) === true;
+
+/** Every passphrase there is for this install: the game's own, then the one in user.cfg. Never logged or kept. */
+export function readGamePassphrases(channelDir: string): string[] {
+  let cfg: string | null = null;
+  try {
+    cfg = usable(cfgValue(fs.readFileSync(path.join(channelDir, 'user.cfg'), 'utf8'), PASSPHRASE_CFG_KEY));
+  } catch {
+    // no user.cfg
+  }
+  return [...new Set([readGamePassphrase(channelDir), cfg].filter((p): p is string => !!p))];
+}
+
+/** Which of them to send: the next one each time the game has refused. Holds a count, never a passphrase. */
+export class PassphraseChoice {
+  #refusals = 0;
+  constructor(private read: () => string[]) {}
+
+  get(): string | null {
+    const all = this.read();
+    return all.length ? all[this.#refusals % all.length] : null;
+  }
+
+  refused(): void {
+    this.#refusals++;
+  }
 }
 
 /** True only for this PC (127.0.0.0/8): the passphrase is never sent anywhere else. */

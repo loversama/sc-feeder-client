@@ -14,6 +14,15 @@ export function cfgFlag(text: string, key: string): boolean {
   return !!m && /^(1|true)$/i.test(m[1]);
 }
 
+/** The passphrase a player or one of their tools put into user.cfg; the game uses it instead of making one. */
+export const PASSPHRASE_CFG_KEY = 'server.game.telemetry.passphrase';
+
+/** The rest of `key`'s line, without quotes around it; null when the key is not there or empty. */
+export function cfgValue(text: string, key: string): string | null {
+  const m = text.match(new RegExp(`^[ \\t]*${escapeRe(key)}[ \\t]*=[ \\t]*([^\\r\\n]*)`, 'im'));
+  return m?.[1].trim().replace(/^(["'])(.*)\1$/, '$2') || null;
+}
+
 /**
  * Set `key=1`. Appends when missing (keeping the file's line endings); when the key exists with
  * another value only that line changes; no-op when already enabled.
