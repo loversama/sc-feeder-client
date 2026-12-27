@@ -18,10 +18,10 @@ test('a route is checked field by field and refused as a whole', () => {
   const good = route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 2) }]);
   assert.deepEqual(sanitizeRoute(good), good);
   assert.equal(sanitizeRoute({ ...good, steps: [{ ...good.steps[0], say: `a\nb${'x'.repeat(90)}` }] })!.steps[0].say.length, 60);
-  const bad = [null, 7, { ...good, v: 2 }, { ...good, id: 'Short' }, { ...good, steps: [] }, { ...good, steps: Array(9).fill(good.steps[0]) },
+  const bad = [null, 7, { ...good, v: 2 }, { ...good, id: 'Short' }, { ...good, steps: [] }, { ...good, steps: Array(65).fill(good.steps[0]) },
     { ...good, steps: [{ ...good.steps[0], kind: 'walk' }] }, { ...good, steps: [{ ...good.steps[0], to: at(91, 0) }] },
     { ...good, steps: [{ ...good.steps[0], to: { name: 'x', system: 'stanton' } }] }, { ...good, steps: [{ ...good.steps[0], to: { ...at(1, 2), body: 'nowhere' } }] },
-    { ...good, extra: 'x'.repeat(5000) }];
+    { ...good, extra: 'x'.repeat(33_000) }];
   for (const b of bad) assert.equal(sanitizeRoute(b), null, JSON.stringify(b)?.slice(0, 80));
 });
 
@@ -96,7 +96,7 @@ test('the holder: same route keeps its step, two a second at most, a person\'s r
 });
 
 test('the words of the box', () => {
-  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 0) }]), T);
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: { ...at(1, 0), alt: 0 } }]), T);
   const i = input({ me: me(0, 0), speed: 100 });
   const ahead = boxState(run.view(i), 0, 'F9');
   assert.equal(ahead.title, 'Fly heading 000°');
@@ -106,7 +106,7 @@ test('the words of the box', () => {
   assert.deepEqual([behind.title, behind.small], ['Turn left to 000°', '']);
   const gate = new RouteRun(route([{ kind: 'gate', say: 'Go through the gateway', to: { ...station, system: 'pyro' } }]), T);
   assert.equal(boxState(gate.view(input()), null, 'F9').detail, 'To Pyro');
-  const later = boxState(gate.view(input({ now: T + CONFIRM_MS })), null, 'F9');
+  const later = boxState(gate.view(input({ now: T + CONFIRM_MS, byHand: true })), null, 'F9');
   assert.deepEqual([later.detail, later.key], ['Through? Press', 'F9']);
   assert.deepEqual([farText(12), farText(24.6e9), farText(1.25e6)], ['10 m', '24.6 Gm', '1.3 Mm']);
   assert.equal(cutMiddle('Jump to Shubin Mining Facility SCD-1', ['Shubin Mining Facility SCD-1'], (t) => t.length <= 30), 'Jump to Shubin Mining F… SCD-1');
@@ -166,4 +166,62 @@ test('with the game closed the route is looked at once a second', () => {
   assert.equal(tickDue(T + 100, T, true), true);
   assert.equal(tickDue(T + 900, T, false), false);
   assert.equal(tickDue(T + 1000, T, false), true);
+});
+
+test('a long way is taken whole, each step counted, with what comes after it named', () => {
+  const steps: Route['steps'] = Array.from({ length: 21 }, (_, i) => ({ kind: 'quantum', say: `Quantum to stop ${i + 1}`, to: station }));
+  const run = new RouteRun(sanitizeRoute(route(steps))!, T);
+  run.next(T);
+  run.next(T);
+  const box = boxState(run.view(input()), null, 'F9');
+  assert.equal(box.stepLine, 'STEP 3 OF 21');
+  assert.equal(box.then, 'then: Quantum to stop 4');
+  for (let n = 0; n < 18; n++) run.next(T);
+  assert.equal(boxState(run.view(input()), null, 'F9').then, '', 'nothing after the last');
+});
+
+test('a climb away is over by height, or when the jump starts; a way round only by the jump', () => {
+  const ground = { ...at(0, 0), alt: 0 };
+  const way = (say: string) => route([{ kind: 'climb', say, to: ground }, { kind: 'quantum', say: 'Quantum to Station', to: station }, { kind: 'arrive', say: 'Fly in', to: station }]);
+  const low = new RouteRun(way('Take off and climb away'), T);
+  low.advance(input({ me: me(0, 0, { height: 3000 }) }));
+  assert.equal(low.index, 0);
+  assert.equal(low.view(input({ me: me(0, 0) })).distance, null);
+  low.advance(input({ me: me(0, 0, { height: 6000 }) }));
+  assert.equal(low.index, 1);
+  const jumping = input({ jump: { phase: 'travelling', distance: 5000, eta: 4 } });
+  const round = new RouteRun(way('Go round first'), T);
+  round.advance(input({ me: me(0, 0, { height: 60_000 }) }));
+  assert.equal(round.index, 0);
+  round.advance(jumping);
+  assert.equal(round.index, 1);
+  assert.equal(round.view(jumping).stage, 'jumping');
+});
+
+test('arrived with no name in the log and no reading for two minutes: a reading is asked for, never the key', () => {
+  const run = new RouteRun(route([{ kind: 'quantum', say: 'Quantum to Station', to: station, match: ['Some Station'] }, { kind: 'arrive', say: 'Fly in', to: station }]), T);
+  const jumping = input({ jump: { phase: 'travelling', distance: 5000, eta: 4 }, auto: '' });
+  run.advance(jumping);
+  const over = T + 10_000;
+  for (let t = 0; t <= 120_000; t += 5000) {
+    const i = input({ now: over + t, auto: '', fetching: t < 60_000 });
+    run.advance(i);
+    const box = boxState(run.view(i), null, 'Insert');
+    assert.equal(box.key, '', `after ${t} ms`);
+    assert.equal(box.detail, 'Checking your position', `after ${t} ms: ${box.title} ${run.index}`);
+  }
+  assert.equal(run.doubtSince, over, 'the route wants a reading newer than the end of the jump');
+  const read = input({ now: over + 121_000, auto: '', me: me(0, 0, { point: { x: 1000, y: 0, z: 0 }, bodyId: null, fixAt: over + 121_000 }) });
+  run.advance(read);
+  assert.equal(run.index, 1);
+});
+
+test('the key is named only when nothing asks by itself, a minute after, and goes with a reading', () => {
+  const steps: Route['steps'] = [{ kind: 'arrive', say: 'Fly in', to: station }];
+  const run = new RouteRun(route(steps), T);
+  const far = (fixAt: number) => me(0, 0, { point: { x: 90_000, y: 0, z: 0 }, fixAt, estimate: true });
+  assert.equal(run.view(input({ now: T + CONFIRM_MS, me: far(T - 1) })).confirm, false, 'automatic position is on');
+  assert.equal(run.view(input({ now: T + CONFIRM_MS - 1, byHand: true, me: far(T - 1) })).confirm, false, 'not yet');
+  assert.equal(run.view(input({ now: T + CONFIRM_MS, byHand: true, me: far(T - 1) })).confirm, true);
+  assert.equal(run.view(input({ now: T + CONFIRM_MS, byHand: true, me: far(T + 1) })).confirm, false, 'a reading has come');
 });

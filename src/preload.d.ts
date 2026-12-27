@@ -367,6 +367,8 @@ declare global {
       onText(cb: (text: string) => void): () => void;
       onKey(cb: (key: string) => void): () => void;
     };
+    /** The What's new page (electron/modules/whats-new.ts). */
+    voidlogWhatsNew?: { open(): Promise<boolean>; done(): Promise<boolean>; earlier(): Promise<boolean> };
     voidlogMainView?: {
       ready(headerHeight: number): Promise<import('../shared/main-view').MainViewState | null>;
       header(height: number, bar?: number): void;

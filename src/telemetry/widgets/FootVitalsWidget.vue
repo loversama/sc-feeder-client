@@ -67,7 +67,7 @@ const tag = computed(() => worst.value || (own.value ? '' : row.value.name));
 /* the rings grow with the room up to 110 px, then it ends: nothing here is stretched */
 .rings { --vm-size: clamp(62px, min(21cqw, max(34cqh, 72px), 100cqh - 96px), 110px); flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
 .under { flex: none; grid-template-columns: minmax(0, 1fr) 116px; }
-.pulse { --vm-size: 20px; --vm-font: 32px; --c: var(--tl-acc); --hi: var(--tl-acc-hi); display: flex; flex-direction: column; gap: 4px; }
+.pulse { --vm-size: 20px; --vm-font: 32px; --c: var(--tl-heart); --hi: var(--tl-heart-hi); display: flex; flex-direction: column; gap: 4px; }
 .pulse.warn { --c: var(--tl-warn); --hi: var(--tl-warn); }
 .pulse.bad { --c: var(--tl-bad); --hi: var(--tl-bad); }
 .line { height: clamp(30px, 24cqh, 90px); color: var(--c); }

@@ -402,9 +402,7 @@ export async function getClientIdStorageStatus(): Promise<{
   storageStatus: {
     hasSecureStorage: boolean;
     hasElectronStore: boolean;
-    hasValidation: boolean;
     isEncryptionAvailable: boolean;
-    lastValidationTime: number | null;
   };
 }> {
   const { SecureClientIdManager } = await import('./secure-client-id-manager');

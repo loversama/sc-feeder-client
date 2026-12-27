@@ -5,7 +5,7 @@
  */
 import './route.css';
 import { wrap180 } from '../../shared/location/geo';
-import { headingText, joinMarkers, KIND_RANK, markerFar, markerName, ticks, type CompassMarker } from '../../shared/location/compass';
+import { cardinal, headingText, joinMarkers, KIND_RANK, markerFar, markerName, ticks, type CompassMarker, type CompassState } from '../../shared/location/compass';
 import { cutMiddle, type RouteBoxState, type RouteGlyph } from '../../shared/location/route-words';
 
 const OUT = 'cubic-bezier(.2,.8,.2,1)';
@@ -27,18 +27,19 @@ const GLYPHS: Record<RouteGlyph, string> = {
   spool: `${RING}<div class="half r"><i></i></div><div class="half l"><i></i></div>${chev('')}`,
   run: `<div class="breathe" style="position:absolute;inset:0">${full()}</div>${chev('chev')}`,
   gate: `${RING}<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="9.5"/><path d="M18.5 24l3.5-3.5 3.5 3.5"/></svg>`,
-  ground: `${RING}<svg class="ptr" viewBox="0 0 44 44"><path d="M22 9.5l7.5 22L22 27l-7.5 4.5z" style="fill:#fff;stroke:rgba(0,0,0,.7);stroke-width:1"/></svg>`,
+  ground: `${RING}<svg class="ptr" viewBox="0 0 44 44"><path d="M22 9.5l7.5 22L22 27l-7.5 4.5z" style="fill:#fff;stroke:rgba(0,0,0,.7);stroke-width:1"/></svg><svg class="aim" viewBox="0 0 44 44"><circle cx="22" cy="22" r="7.5" style="stroke:#a5a5ff"/><circle cx="22" cy="22" r="3" style="stroke:none;fill:#fff"/></svg><b class="letters"></b>`,
   ended: `${full(1.4)}<svg viewBox="0 0 44 44"><path d="M17 17h10v10H17z"/></svg>`,
   done: `${full()}<svg class="tk" viewBox="0 0 44 44"><path d="M14 22.5l5.5 5.5L30 17" style="stroke-width:3"/></svg>`,
   lost: `${RING}<svg viewBox="0 0 44 44"><path d="M12.5 22h5M20 22h4M26.5 22h5" style="stroke:#b4b4c0;stroke-width:3"/></svg>`,
 };
+const WALKER = '<svg class="walker" viewBox="0 0 12 14"><circle cx="7" cy="2" r="1.7"/><path d="M7 4.5L5.5 8.5l2 2V13.5M5.5 8.5L3.5 13M6.5 5.5L3.5 7v2M7 5.5l1.5 2 2 1"/></svg>';
 const EDGE = '<svg viewBox="0 0 18 18"><path d="M11 3L5 9l6 6"/><path d="M11 3L5 9l6 6"/></svg>';
 const NAMES: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
 const HTML = `
 <div class="tapebg"></div><div class="tape"><div class="reel"></div><div class="needle"></div></div>
 <div class="lane"><div class="lanebg" style="opacity:0"></div><div class="mark greyable" style="opacity:0"><i></i><i class="full"></i><b class="pulse"></b></div><div class="edge l">${EDGE}</div><div class="edge r">${EDGE}</div><div class="chip"></div></div>
 <div class="body"><div class="bodybg" style="opacity:0"></div><div class="topline"></div><div class="dial" style="opacity:0"></div>
-<div class="mid"><div class="steps" style="opacity:0"><div class="words"></div><div class="segs"></div></div><div class="title" style="opacity:0"></div><div class="detail" style="opacity:0"></div></div>
+<div class="mid"><div class="steps" style="opacity:0"><div class="words"></div><div class="segs"></div></div><div class="title" style="opacity:0"></div><div class="detail" style="opacity:0"></div><div class="then" style="opacity:0"></div></div>
 <div class="num greyable" style="opacity:0"><div class="big"></div><div class="small"></div></div></div>`;
 
 type Pin = { el: HTMLElement; marker: CompassMarker; x: number; on: boolean; side: number; level: number; push: number; w?: [number, number]; text: string };
@@ -97,16 +98,29 @@ export class RouteBox {
     this.#root.classList.toggle('less', less);
   }
 
-  /** Heading (null = open space or a jump) and the other marks. */
-  compass(heading: number | null, markers: CompassMarker[]): void {
-    this.#setSpace(heading === null);
-    if (heading === null) return;
+  #kind: CompassState['strip'] = 'nose';
+
+  /** The strip above the box (null = the compass is switched off): its direction and the other marks. */
+  compass(state: CompassState | null): void {
+    this.#setSpace(state === null);
+    this.#kind = state?.strip ?? 'none';
+    this.#root.classList.toggle('walked', this.#kind === 'walked');
+    this.#root.classList.toggle('rest', !!state && state.strip === 'none');
+    if (!state) return;
+    const heading = state.heading;
+    // with no direction the marks are in the list under the box
+    const markers = state.strip === 'none' ? [] : state.markers;
     const reel = this.#$('.reel');
     const wrapped = Math.abs(heading - this.#heading) > 180;
     this.#heading = heading;
     reel.style.transition = wrapped ? 'none' : '';
     reel.style.transform = `translateX(${-heading * PX}px)`;
-    this.#$('.chip').textContent = headingText(heading);
+    const chip = this.#$('.chip');
+    if (this.#kind === 'walked' && state.ship) chip.textContent = `Ship faced ${cardinal(heading)}`;
+    else if (this.#kind === 'walked') {
+      chip.innerHTML = WALKER;
+      chip.append(`Walking ${cardinal(heading)}`);
+    } else chip.textContent = headingText(heading);
     this.#marks(joinMarkers(heading, markers));
   }
 
@@ -173,7 +187,9 @@ export class RouteBox {
       p.push = 0;
       if (p.on) {
         const rects = [...names, ...ring, ...dots(p, pins)];
-        for (const l of [2, 1]) for (const k of [p.side, -p.side]) if (!side && clear(box(p, k, l), rects, l > p.level || k !== p.side ? PLAY : 2)) [side, level] = [k, l];
+        // a person's words go where they leave a goal's sign free; where there is no such room the sign gives way (below)
+        const clearOfGoals = [...names, ...ring, ...dots(p, pins.filter((o) => o.marker.kind !== 'mission'))];
+        for (const l of [2, 1]) for (const free of [rects, clearOfGoals]) for (const k of [p.side, -p.side]) if (!side && clear(box(p, k, l), free, l > p.level || k !== p.side ? PLAY : 2)) [side, level] = [k, l];
         if (!side && p.marker.kind === 'party') {
           // a party member gives way only to another one; the name moves out from under the target's ring
           const past = (k: number) => {
@@ -201,7 +217,8 @@ export class RouteBox {
       p.level = p.on ? level : -1;
       if (level) names.push(box(p, p.side, level));
       p.el.style.transform = `translateX(${p.x}px)`;
-      p.el.style.opacity = p.on ? '1' : '0';
+      const covered = p.marker.kind === 'mission' && !level && names.some(([l, r]) => p.x + 6 > l && p.x - 6 < r);
+      p.el.style.opacity = p.on && !covered ? '1' : '0';
       p.el.classList.toggle('flip', p.side < 0);
       p.el.classList.toggle('bare', !level);
       p.el.classList.toggle('short', level < 2);
@@ -211,11 +228,13 @@ export class RouteBox {
   /** The target's ring on the strip, and the dial's arrow. */
   #aim(bearing: number | null): void {
     const mark = this.#$('.mark');
-    const d = bearing === null || this.#space ? null : wrap180(bearing - this.#heading);
+    const d = bearing === null || this.#space || this.#kind !== 'nose' ? null : wrap180(bearing - this.#heading);
     mark.style.opacity = d === null ? '0' : '';
-    // no heading: the dial has no arrow either, "straight up" would read as "straight ahead"
+    // no heading: the dial has no arrow either ("straight up" would read as "straight ahead"), it shows the target's sign
     const ptr = this.#root.querySelector<SVGElement>('.glyph:last-child .ptr');
     if (ptr) ptr.style.display = d === null ? 'none' : '';
+    const sign = this.#root.querySelector<SVGElement>('.glyph:last-child .aim');
+    if (sign) sign.style.display = d === null ? '' : 'none';
     if (d === null) {
       this.#side = 0;
       this.#locked = false;
@@ -284,6 +303,7 @@ export class RouteBox {
 
   #segs(of: number, done: number, now: number): void {
     const host = this.#$('.segs');
+    host.style.gap = of > 20 ? '1px' : '';
     while (host.children.length < of) host.append(document.createElement('u'));
     while (host.children.length > of) host.lastElementChild!.remove();
     [...(host.children as unknown as HTMLElement[])].forEach((u, i) => {
@@ -307,6 +327,7 @@ export class RouteBox {
       this.#glyph('done');
       this.#segs(s.of, this.#step + 1, -1);
       this.#swap(this.#$('.detail'), '');
+      this.#swap(this.#$('.then'), '');
       this.#swap(this.#$('.big'), '');
       this.#swap(this.#$('.small'), '');
       this.#step = s.step;
@@ -329,6 +350,9 @@ export class RouteBox {
     this.#fit(this.#$('.title'), s.names, '14px');
     this.#swap(this.#$('.detail'), s.detail, dir, s.key);
     if (!s.key) this.#fit(this.#$('.detail'), s.names);
+    this.#root.classList.toggle('more', !!s.then);
+    this.#swap(this.#$('.then'), s.then, dir);
+    this.#fit(this.#$('.then'), s.names);
     this.#swap(this.#$('.small'), s.small);
     // the distance is written as it is: it runs, it does not swap
     const big = this.#$('.big');
@@ -338,16 +362,23 @@ export class RouteBox {
       span.dataset.h = `${s.big}|`;
     } else this.#swap(big, s.big, dir);
     this.#root.classList.toggle('lost', s.stage === 'lost');
+    this.#root.classList.toggle('busy', !!s.busy);
     const halves = [this.#root.querySelector<HTMLElement>('.glyph:last-child .half.r i'), this.#root.querySelector<HTMLElement>('.glyph:last-child .half.l i')];
     if (halves[0] && halves[1]) {
       halves[0].style.transform = `rotate(${45 + Math.min(s.spool, 0.5) * 360}deg)`;
       halves[1].style.transform = `rotate(${45 + Math.max(0, s.spool - 0.5) * 360}deg)`;
     }
     this.#aim(s.bearing);
+    // on foot the dial says the way in letters, in place of the target's sign
+    const letters = this.#root.querySelector<HTMLElement>('.glyph:last-child .letters');
+    if (letters) {
+      letters.textContent = s.letters ?? '';
+      if (s.letters) this.#root.querySelector<SVGElement>('.glyph:last-child .aim')!.style.display = 'none';
+    }
     this.#words();
   }
 
-  #parts = () => ['.dial', '.steps', '.title', '.detail', '.num'].map((s) => this.#$(s));
+  #parts = () => ['.dial', '.steps', '.title', '.detail', '.then', '.num'].map((s) => this.#$(s));
 
   #strip(on: boolean): void {
     if (!this.#space) this.#animate(this.#$('.tapebg'), on ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], on ? 130 : 80, on ? 0 : 280, 'linear');

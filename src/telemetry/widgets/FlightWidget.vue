@@ -10,6 +10,9 @@ import SectionHead from '../parts/SectionHead.vue';
 import TlSpark from '../parts/TlSpark.vue';
 import TlBar from '../parts/TlBar.vue';
 import PlaceName from '../parts/PlaceName.vue';
+import LandingView from '../parts/LandingView.vue';
+import { flies } from '../../../shared/telemetry/ship-side';
+import { NO_HEIGHTS, QUIET_MS, stepHeights, STOOD_MS, standing } from './landing-view';
 import ReadingIcon from '../parts/ReadingIcon.vue';
 import { flightCells, flightMode, gearOut, heightText, modeTitle, quantumState, speedText } from './flight-format';
 import { etaText, farText, lightText, tripText } from './local-format';
@@ -19,7 +22,7 @@ import { useTelemetry } from '../useTelemetry';
 
 /** `brief`: a part of somebody's panel: shorter words, and a section head where the Pilot page has a panel. */
 const { brief } = defineProps<{ brief?: boolean }>();
-const { ship, highestG, trend, local, trip, now, own } = useTelemetry();
+const { heard, ship, highestG, trend, local, trip, now, own } = useTelemetry();
 const s = computed(() => (ship.value?.flight ? ship.value : null));
 const quantum = computed(() => local.value?.quantum ?? null);
 // the second big reading comes and goes once the new gear state has held for a second, so a waver never flickers
@@ -62,6 +65,44 @@ const interrupted = computed(() => !jumping.value && shown.value?.stage === 'int
 /** No height, no split. */
 const split = computed(() => mode.value === 'landing' && s.value?.altitude != null);
 
+/** On the ground for some seconds: only then is the height it stands at worth remembering. */
+const stood = ref(false);
+let standsStill: ReturnType<typeof setTimeout> | undefined;
+watch([() => s.value?.vehicleKey, () => !!s.value?.landed], ([, down]) => {
+  clearTimeout(standsStill);
+  stood.value = false;
+  if (down) standsStill = setTimeout(() => (stood.value = true), STOOD_MS);
+}, { immediate: true });
+onBeforeUnmount(() => clearTimeout(standsStill));
+
+/** The heights of the last seconds, for a ship that sends no sink rate. */
+const heights = shallowRef(NO_HEIGHTS);
+watch([() => s.value?.vehicleKey, () => heard.value.at], ([key, at], [before]) => {
+  const v = s.value;
+  if (key !== before || !v || v.altitude === null || v.climb !== null || !at) heights.value = NO_HEIGHTS;
+  if (v && v.altitude !== null && v.climb === null && at) heights.value = stepHeights(heights.value, [at, v.altitude, v.speed]);
+});
+
+/**
+ * The landing display: with the gear out, and half a minute on after touchdown. Heights in it are under the gear.
+ * Only for ships that fly: a ground vehicle or a hoverbike keeps the panel as it is.
+ * Your own game only: another player's numbers arrive every few seconds, too late to land by.
+ */
+const landing = computed(() => {
+  const v = s.value;
+  if (brief || !own.value || !v || v.altitude === null || jumping.value || !v.gear || !flies(v.className)) return null;
+  const rest = standing(v.className, v.landed && stood.value ? v.altitude : undefined) ?? (v.landed ? v.altitude : null);
+  const samples = trend.value.slice(-90);
+  // the app keeps the last values for a minute when the game goes silent: from the last frame on nothing is known
+  const quiet = heard.value.silent > QUIET_MS;
+  const end = Math.min(samples[samples.length - 1]?.[0] ?? 0, Math.round((heard.value.at || now.value) / 1000));
+  const past = samples.flatMap((p): Array<[number, number]> => (p[6] === null || p[0] > end ? [] : [[end - p[0], Math.max(0, p[6] - (rest ?? 0))]]));
+  if (v.landed ? !past.some(([ago, h]) => ago <= 30 && h > 3) : !split.value) return null;
+  const worked = v.climb === null;
+  const sink = v.climb === null ? heights.value.sink : -v.climb;
+  return { height: v.landed ? 0 : Math.max(0, v.altitude - (rest ?? 0)), sink, worked, landed: v.landed, about: rest === null || worked, quiet: quiet && !v.landed, past, className: v.className };
+});
+
 // a ship that is off sends no mode: the last one it said stays lit, else SCM
 const last = ref('');
 watch([() => s.value?.vehicleKey, () => s.value?.mode], ([key, m], [before]) => {
@@ -100,7 +141,7 @@ const SPEED_SCALE = 50;
 /** A little air over the fastest, so that a steady speed doesn't run along the top. */
 const scale = computed(() => Math.max(SPEED_SCALE, ...line.value.map((v) => (v ?? 0) * 1.25)));
 const speed = computed(() => speedText(s.value?.speed ?? null));
-const height = computed(() => heightText(s.value?.altitude ?? null));
+const height = computed(() => heightText(landing.value?.height ?? s.value?.altitude ?? null));
 // from the first speed there is, so little history still fills the width; none before there are ten seconds of it
 const line = computed(() => {
   const all = trend.value.slice(-180);
@@ -110,7 +151,7 @@ const line = computed(() => {
 const gPct = (g: number) => Math.min(100, (Math.abs(g) / 9) * 100);
 /** Marked on the g bar; not while the bar itself stands there. */
 const highest = computed(() => (highestG.value !== null && highestG.value > Math.abs(s.value?.g ?? 0) + 0.1 ? highestG.value : null));
-const cells = computed(() => (s.value ? flightCells(s.value, { split: split.value }) : []));
+const cells = computed(() => (s.value ? flightCells(s.value, { split: split.value || !!landing.value }) : []));
 
 const jump = computed(() => {
   const t = trip.value;
@@ -171,18 +212,19 @@ const jump = computed(() => {
         <span class="h"><template v-if="from">from <PlaceName :id="from.id" :name="from.name" /><template v-if="hint"> · </template></template>{{ hint }}</span>
         <span v-if="dest" class="d"><PlaceName v-if="dest.to" :id="dest.id" :name="dest.to" /><template v-if="dest.to && dest.far"> · </template>{{ dest.far }}</span>
       </p>
-      <div class="heroes" :class="{ split }">
+      <div class="heroes" :class="{ split: split || landing, land: landing }">
         <div class="hero" data-cell="speed">
-          <TlSpark v-if="line.length" class="bg" :points="line" :max="scale" />
+          <TlSpark v-if="line.length && !landing" class="bg" :points="line" :max="scale" />
           <span class="tl-k"><ReadingIcon kind="speed" />Speed</span>
           <b class="tl-v">{{ speed[0] }}<small>{{ speed[1] }}</small></b>
         </div>
-        <div class="hero ground" data-cell="ground" :aria-hidden="!split">
-          <template v-if="split">
+        <div class="hero ground" data-cell="ground" :aria-hidden="!split && !landing">
+          <template v-if="split || landing">
             <span class="tl-k"><ReadingIcon kind="alt" />{{ brief ? 'Height' : 'Above ground' }}</span>
             <b class="tl-v">{{ height[0] }}<small>{{ height[1] }}</small></b>
           </template>
         </div>
+        <div v-if="landing" class="pic"><LandingView v-bind="landing" /></div>
       </div>
       </div>
       <div v-if="charging && quantum" class="bars drive">
@@ -257,6 +299,14 @@ dl, dd { margin: 0; }
 .ground { visibility: hidden; opacity: 0; transition: opacity 0.2s ease, visibility 0.2s; }
 .split .ground, .two .hero + .hero { border-left: 1px solid var(--tl-line-soft); padding-left: clamp(8px, 3cqw, 22px); }
 .split .ground { visibility: visible; opacity: 1; }
+/* landing: the speed stays where it is, the height stands under it, the drawing has the graph's place */
+.land .pic { display: none; }
+@container w (min-width: 345px) and (min-height: 275px) {
+.heroes.land { --big: inherit; position: relative; grid-template-columns: minmax(0, 1fr) minmax(0, 0fr); }
+.fw:not(.jump) .land .ground { position: absolute; left: 0; bottom: 8px; padding: 0; border: 0; visibility: visible; opacity: 1; }
+.fw:not(.jump) .land .ground .tl-v { font-size: min(var(--big), 52px, calc(50cqh - 84px - var(--big) / 2)); }
+.land .pic { display: block; position: absolute; top: 0; bottom: 0; right: 0; left: max(118px, calc(var(--big) * 2.9)); }
+}
 .jump .heroes { border: 0; }
 /* two numbers never wider than their half: a digit is about 0.62 of the size. The unit stays whole. */
 .jump .hero .tl-v { white-space: nowrap; }
@@ -378,6 +428,14 @@ dl, dd { margin: 0; }
   .jump .hero .tl-v, .jump .cells dd { font-size: 24px; line-height: 1.1; }
   .jump .heroes.two .tl-v { --two: 24px; --room: calc(25cqw - 34px); }
   .jump .course { grid-column: 1 / -1; }
+}
+/* landing in a low, wide panel: the two readings in two lines at the left, the drawing beside them */
+@container w (min-width: 600px) and (min-height: 190px) and (max-height: 274px) {
+  .heroes.land { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: repeat(2, minmax(0, 1fr)); }
+  .fw:not(.jump) .land .hero { flex-direction: row; justify-content: flex-start; align-items: center; gap: 12px; padding: 0; border: 0; }
+  .fw:not(.jump) .land .hero .tl-k { flex: none; width: 128px; }
+  .fw:not(.jump) .land .hero .tl-v { font-size: 30px; }
+  .land .pic { display: block; position: absolute; inset: 0 0 0 270px; }
 }
 /* very low and wide: the reading left, the cells right of it. Any higher, the cells keep the whole width. */
 @container w (max-height: 129px) and (min-width: 480px) {

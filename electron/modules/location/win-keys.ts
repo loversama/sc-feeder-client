@@ -5,18 +5,25 @@
  */
 import { createRequire } from 'node:module';
 import * as logger from '../logger';
-import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS } from './clipboard-guard';
+import { ASKING_FORMATS, clipboardPart, MAX_CLIPBOARD_BYTES, namedOnce, noteAllows, PRIVATE_FORMATS, type ClipEntry, type Refusal } from './clipboard-guard';
 
 export type WinKeys = {
   send(scan: number, up: boolean): boolean;
   pasteScan(): number | null;
+  /** The key left of 1, which opens the game's console: its code on the layout of the window in front. */
+  consoleVk(): number;
   down(vk: number): boolean;
-  anyHeld(): boolean;
+  anyHeld(except?: readonly number[]): boolean;
+  mouseHeld(): boolean;
+  now(): number;
   capsLock(): boolean;
   clipboardSeq(): number;
   clipboardFormats(): number;
   /** Every kind of content listed, '#n' for Windows' own numbers; null when the clipboard could not be opened. */
   clipboardFormatNames(): string[] | null;
+  /** Every kind of content with its bytes; why not when one cannot be copied, null when it could not be opened. */
+  clipboardTake(): ClipEntry[] | Refusal | null;
+  clipboardPut(entries: ClipEntry[]): boolean;
   /** The copied content is marked as not to be kept, or its mark cannot be read right now. */
   clipboardPrivate(): boolean;
   /** Program name (lower case) and title of the window in front. */
@@ -59,6 +66,8 @@ function load(koffi: any): WinKeys {
   const GetKeyState = user32.func('short __stdcall GetKeyState(int vKey)');
   const GetClipboardSequenceNumber = user32.func('uint32_t __stdcall GetClipboardSequenceNumber()');
   const CountClipboardFormats = user32.func('int __stdcall CountClipboardFormats()');
+  const MapVirtualKeyExW = user32.func('uint32_t __stdcall MapVirtualKeyExW(uint32_t uCode, uint32_t uMapType, uintptr_t layout)');
+  const GetKeyboardLayout = user32.func('uintptr_t __stdcall GetKeyboardLayout(uint32_t thread)');
   const GetForegroundWindow = user32.func('uintptr_t __stdcall GetForegroundWindow()');
   const GetWindowThreadProcessId = user32.func('uint32_t __stdcall GetWindowThreadProcessId(uintptr_t hWnd, _Out_ uint32_t *pid)');
   const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(uintptr_t hWnd, _Out_ uint8_t *text, int max)');
@@ -72,6 +81,13 @@ function load(koffi: any): WinKeys {
   const GlobalSize = kernel32.func('size_t __stdcall GlobalSize(void *h)');
   const GlobalLock = kernel32.func('void * __stdcall GlobalLock(void *h)');
   const GlobalUnlock = kernel32.func('int __stdcall GlobalUnlock(void *h)');
+  const EmptyClipboard = user32.func('int __stdcall EmptyClipboard()');
+  const SetClipboardData = user32.func('void * __stdcall SetClipboardData(uint32_t format, void *h)');
+  const CreateWindowExW = user32.func('uintptr_t __stdcall CreateWindowExW(uint32_t ex, const char16_t *cls, const char16_t *name, uint32_t style, int x, int y, int w, int h, intptr_t parent, uintptr_t menu, uintptr_t instance, void *param)');
+  const GlobalAlloc = kernel32.func('void * __stdcall GlobalAlloc(uint32_t flags, size_t bytes)');
+  const GlobalFree = kernel32.func('void * __stdcall GlobalFree(void *h)');
+  const copyOut = kernel32.func('void __stdcall RtlMoveMemory(_Out_ uint8_t *to, void *from, size_t bytes)');
+  const copyIn = kernel32.func('void __stdcall RtlMoveMemory(void *to, const uint8_t *from, size_t bytes)');
   const OpenProcess = kernel32.func('void * __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)');
   const QueryFullProcessImageNameW = kernel32.func('int __stdcall QueryFullProcessImageNameW(void *h, uint32_t flags, _Out_ uint8_t *name, _Inout_ uint32_t *size)');
   const CloseHandle = kernel32.func('int __stdcall CloseHandle(void *h)');
@@ -115,6 +131,88 @@ function load(koffi: any): WinKeys {
     }
   }
 
+  /**
+   * Windows lets nothing be put on a clipboard that was opened without a window: a message-only one of our own (parent
+   * -3), answered by the main process's message loop.
+   */
+  let owner = 0;
+  const ownWindow = () => (owner ||= CreateWindowExW(0, 'STATIC', '', 0, 0, 0, 0, 0, -3, 0, 0, null));
+
+  const nameBuffer = Buffer.alloc(512);
+  /** '' for Windows' own numbers (below 0xC000), else the name a program registered. */
+  const nameOf = (f: number) => (f < 0xc000 ? '' : nameBuffer.toString('utf16le', 0, GetClipboardFormatNameW(f, nameBuffer, 256) * 2));
+  function listed(): number[] {
+    const all: number[] = [];
+    for (let f = EnumClipboardFormats(0); f && all.length < 100; f = EnumClipboardFormats(f)) all.push(f);
+    return all;
+  }
+
+  function take(): ClipEntry[] | Refusal {
+    const all = listed();
+    if (all.length >= 100) return { why: 'too many kinds (100)', read: true };
+    const kind = (f: number) => nameOf(f) || `#${f}`;
+    const mb = (bytes: number) => `${Math.ceil(bytes / 1024 / 1024)} MB`;
+    const entries: ClipEntry[] = [];
+    let total = 0;
+    for (const format of all) {
+      const part = clipboardPart(format, nameOf(format));
+      // of CF_DIB and CF_DIBV5 the one listed later is what Windows made of the first: put back as content of its own it
+      // comes out shifted, so it is left to Windows again
+      const dib = format === 8 || format === 17;
+      if (part === 'skip' || (dib && entries.some((e) => e.format === 8 || e.format === 17))) continue;
+      if (part === 'refuse') return { why: `kind not known (${kind(format)})`, read: true };
+      const h = GetClipboardData(format);
+      const size = h ? Number(GlobalSize(h)) : 0;
+      const failed = () => ({ why: `empty read (${kind(format)}, of ${all.map(kind).join(', ')})`, read: false });
+      if (!size) return failed();
+      if (total + size > MAX_CLIPBOARD_BYTES) return { why: `too large (${kind(format)}, ${mb(total + size)})`, read: true };
+      const p = GlobalLock(h);
+      if (!p) return failed();
+      try {
+        const data = Buffer.allocUnsafe(size);
+        copyOut(data, p, size);
+        entries.push({ format, data });
+      } finally {
+        GlobalUnlock(h);
+      }
+      total += size;
+    }
+    return entries;
+  }
+
+  function put(entries: ClipEntry[]): boolean {
+    // the memory first: nothing is emptied unless all of it can be put back
+    const blocks: Array<{ format: number; h: unknown }> = [];
+    for (const { format, data } of entries) {
+      const h = GlobalAlloc(2 /* GMEM_MOVEABLE */, data.length);
+      const p = h ? GlobalLock(h) : null;
+      if (!p) {
+        for (const b of blocks) GlobalFree(b.h);
+        if (h) GlobalFree(h);
+        return false;
+      }
+      copyIn(p, data, data.length);
+      GlobalUnlock(h);
+      blocks.push({ format, h });
+    }
+    // another program (clipboard history) may be reading what was just written
+    let open = OpenClipboard(ownWindow());
+    for (let i = 0; !open && i < 20; i++) {
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10);
+      open = OpenClipboard(ownWindow());
+    }
+    let all = !!open && !!EmptyClipboard();
+    for (const b of blocks) {
+      // what Windows has taken is its own from then on
+      if (!all || !SetClipboardData(b.format, b.h)) {
+        GlobalFree(b.h);
+        all = false;
+      }
+    }
+    if (open) CloseClipboard();
+    return all;
+  }
+
   function programOf(pid: number): string {
     // "query limited" gives the program's name and nothing else
     const h = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) : null;
@@ -136,9 +234,16 @@ function load(koffi: any): WinKeys {
       return SendInput(1, [{ type: INPUT_KEYBOARD, u: { ki } }], koffi.sizeof(INPUT)) === 1;
     },
     pasteScan: () => MapVirtualKeyW('V'.charCodeAt(0), 0) || null,
+    // by where the key is, not by its character: on a UK keyboard the code of US ` is the apostrophe
+    consoleVk() {
+      const thread = GetWindowThreadProcessId(GetForegroundWindow(), [0]);
+      return MapVirtualKeyExW(0x29, 1 /* scan code to key */, GetKeyboardLayout(thread)) || 0xc0;
+    },
     down,
-    anyHeld() {
-      for (let vk = 1; vk < 0xff; vk++) if (!NOT_HELD.has(vk) && down(vk)) return true;
+    mouseHeld: () => [1, 2, 4, 5, 6].some(down),
+    now: () => performance.now(),
+    anyHeld(except?: readonly number[]) {
+      for (let vk = 1; vk < 0xff; vk++) if (!NOT_HELD.has(vk) && !except?.includes(vk) && down(vk)) return true;
       return false;
     },
     capsLock: () => (GetKeyState(VK_CAPITAL) & 1) !== 0,
@@ -147,18 +252,20 @@ function load(koffi: any): WinKeys {
     clipboardFormatNames() {
       if (!OpenClipboard(0)) return null;
       try {
-        const names: string[] = [];
-        const name = Buffer.alloc(512);
-        for (let f = EnumClipboardFormats(0); f && names.length < 100; f = EnumClipboardFormats(f)) {
-          // below 0xC000 are Windows' own numbers, above them names a program registered
-          const n = f < 0xc000 ? 0 : GetClipboardFormatNameW(f, name, 256);
-          names.push(n > 0 ? name.toString('utf16le', 0, n * 2) : `#${f}`);
-        }
-        return names;
+        return listed().map((f) => nameOf(f) || `#${f}`);
       } finally {
         CloseClipboard();
       }
     },
+    clipboardTake() {
+      if (!OpenClipboard(ownWindow())) return null;
+      try {
+        return take();
+      } finally {
+        CloseClipboard();
+      }
+    },
+    clipboardPut: put,
     clipboardPrivate: () => privateFormats.some(there) || keptOut(),
     foreground() {
       const hwnd = GetForegroundWindow();

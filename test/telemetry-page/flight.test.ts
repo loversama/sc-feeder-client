@@ -1,3 +1,5 @@
+import { flies, shipSide } from '../../shared/telemetry/ship-side';
+import { NO_HEIGHTS, QUIET_MS, landingTone, keepHeight, secondsLeft, silentFor, sinkFromHeights, stepHeights, type HeightSample } from '../../src/telemetry/widgets/landing-view';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildShip, type Obj } from '../../shared/telemetry/live-model';
@@ -65,6 +67,57 @@ test('Flight assists: Landing is said on Proximity, and keeps its row without it
   assert.equal(rows(['Proximity Assist', 'on'])[0].title, 'Proximity Assist');
 });
 
+test('landing: calm, yellow and red follow height and sink rate; an ordinary landing never alarms', () => {
+  assert.equal(landingTone(600, 40, false), 'calm');
+  assert.equal(landingTone(60, 5, false), 'calm');
+  assert.equal(landingTone(40, 20, false), 'warn');
+  assert.equal(landingTone(25, 24, false), 'bad');
+  assert.equal(landingTone(60, 60, false), 'warn', 'red only under 50 m');
+  assert.equal(landingTone(25, null, false), 'calm', 'no sink rate, no alarm');
+  assert.equal(landingTone(0, 30, true), 'ok');
+  // the quickest of 24 recorded landings, none of which hurt the ship: [height, sink rate]
+  for (const [h, v] of [[2, 13.6], [7, 15.7], [20, 16.9], [40, 17.9], [75, 20]]) assert.notEqual(landingTone(h, v, false), 'bad');
+});
+
+test('climb: not sent in the air is unknown, not sent on the ground is standing still', () => {
+  assert.equal(ship().climb, null);
+  assert.equal(ship({ flight: { instruments: { vertical_speed_indicator: -3 }, state: {} } }).climb, -3);
+  assert.equal(ship({ flight: { instruments: {}, state: { is_landed: true } } }).climb, 0);
+});
+
+test('landing: a time only while it sinks and the rate is known', () => {
+  assert.equal(secondsLeft(60, 5), 12);
+  assert.equal(secondsLeft(60, 0), null);
+  assert.equal(secondsLeft(60, -4), null);
+  assert.equal(secondsLeft(60, null), null);
+});
+
+test('landing: the picture is of this very ship, or none', () => {
+  assert.match(shipSide('AEGS_Gladius_877609015558')!.url, /\/aegs_gladius\.[0-9a-f]{8}\.webp$/);
+  assert.match(shipSide('RSI_Constellation_Andromeda')!.url, /\/rsi_constellation_andromeda_gs\.[0-9a-f]{8}\.webp$/);
+  // these fold, turn or stand up for landing: the picture would show them as they fly
+  for (const c of ['MISC_Reliant', 'XIAN_Scout', 'XNAA_SanTokYai', 'GAMA_Syulen', 'RSI_Scorpius_Antares', 'DRAK_Corsair']) assert.equal(shipSide(c), null, c);
+  assert.equal(shipSide('XXXX_Unknown'), null);
+  assert.equal(shipSide(''), null);
+  assert.equal(shipSide(null), null);
+});
+
+test('landing: ground vehicles and hoverbikes never get the display', () => {
+  for (const c of ['TMBL_Cyclone', 'ANVL_Ballista', 'RSI_Ursa_Rover', 'GRIN_ROC', 'ORIG_X1', 'DRAK_Dragonfly_Yellow']) assert.ok(!flies(c) && !shipSide(c), c);
+  for (const c of ['AEGS_Gladius', 'MISC_Reliant', 'DRAK_Cutter', 'GRIN_Cydnus', 'XXXX_Unknown', '']) assert.ok(flies(c), c);
+});
+
+test('landing: "No new data" is about the game, not about a slow PC', () => {
+  assert.ok(silentFor(10_000, 9_900, 10_100) < QUIET_MS);
+  // the update was made in time, the page only got round to it 4 s later
+  assert.ok(silentFor(10_000, 9_900, 14_000) < QUIET_MS);
+  // the app still sends every 2 s, the game no longer does
+  assert.ok(silentFor(12_100, 9_900, 12_100) > QUIET_MS);
+  // the app itself is stuck
+  assert.ok(silentFor(10_000, 9_900, 15_200) > QUIET_MS);
+  assert.equal(silentFor(10_000, 0, 10_000), 0, 'nothing heard yet is no silence');
+});
+
 test("the highest g counts from getting in, not the game's own, which stays with the ship", () => {
   let was: HighestG | null = null;
   const at = (key: string | null, g: number | null, games: number | null) => (was = stepHighestG(was, key, g, games))?.highest ?? null;
@@ -84,4 +137,31 @@ test("the highest g counts from getting in, not the game's own, which stays with
   assert.equal(at('me|b', 1, 7.3), 7.3);
   // the game counts anew
   assert.equal(at('me|b', 1, 1), 1);
+});
+
+test('landing: without a sink rate from the game it is worked out from the heights, or left unknown', () => {
+  const fall = (rate: number, n = 11, jump = (_i: number) => 0, speed: number | null = 12): HeightSample[] => {
+    let w: HeightSample[] = [];
+    for (let i = 0; i < n; i++) w = keepHeight(w, [i * 200, 80 - rate * i * 0.2 + jump(i), speed]);
+    return w;
+  };
+  assert.ok(Math.abs(sinkFromHeights(fall(5))! - 5) < 0.01);
+  assert.equal(sinkFromHeights(fall(0)), 0);
+  assert.equal(sinkFromHeights(fall(5, 4)), null, 'too short a time');
+  assert.equal(sinkFromHeights(fall(5, 11, (i) => (i > 6 ? -9 : 0))), null, 'over the edge of a pad');
+  assert.equal(sinkFromHeights(fall(5, 11, (i) => (i % 2 ? 1.5 : 0))), null, 'rough ground');
+  assert.equal(sinkFromHeights(fall(9, 11, undefined, 3)), null, 'quicker than the ship flies: the ground falls away');
+  assert.equal(sinkFromHeights([...fall(5), [3500, 60, 12]]), null, 'a gap');
+  assert.equal(keepHeight(fall(5, 40), [8000, 40, 12]).length, 11, 'two seconds are kept');
+  assert.equal(landingTone(25, 24, false, true), 'calm', 'no colour from it');
+  assert.equal(landingTone(0, 24, true, true), 'ok');
+});
+
+test('landing: the worked out rate goes at once when the ground jumps and comes back after a calm second', () => {
+  let was = NO_HEIGHTS;
+  const shown: number[] = [];
+  for (let i = 0; i <= 60; i++) if ((was = stepHeights(was, [i * 200, 90 - i - (i >= 25 ? 12 : 0), 12])).sink !== null) shown.push(i);
+  assert.equal(shown[0], 11, 'enough heights after 1.2 s, then a second calm');
+  assert.ok(shown.includes(24) && !shown.includes(25), 'gone with the jump');
+  assert.equal(shown.find((i) => i > 25), 40, 'two seconds for the jump to pass, then a second calm');
 });

@@ -16,6 +16,7 @@ import { navigationEventBus } from '../utils/navigation-event-bus';
 import type { KillEvent, EventCategory } from '../../shared/types'; // Import from the new shared types file
 import { isCombatEvent, soundKeyFor, withAllSounds } from '../../shared/feed-events';
 import { feedItems } from '../../shared/feed-view';
+import '../../shared/themes/fonts.css';
 import FeedRow from './feed/FeedRow.vue';
 import { newestFirst, olderThan, timeOf, trimLive } from '../../shared/feed-window';
 import StoryEntry from './feed/StoryEntry.vue';
@@ -2322,38 +2323,38 @@ onUnmounted(() => {
 
 /* Style the Element Plus select to match app theme */
 .event-filter-select :deep(.el-input__wrapper) {
-  background-color: rgba(26, 26, 26, 0.8);
-  border-color: rgba(163, 163, 163, 0.2);
+  background-color: color-mix(in srgb, var(--th-panel, #1a1a1a) 80%, transparent);
+  border-color: var(--th-line, rgba(163, 163, 163, 0.2));
   box-shadow: none;
 }
 
 .event-filter-select :deep(.el-input__inner) {
-  color: rgb(163, 163, 163);
+  color: var(--th-dim, rgb(163, 163, 163));
   font-size: 0.75rem;
   font-weight: 500;
 }
 
 .event-filter-select :deep(.el-input__wrapper:hover) {
-  border-color: rgba(99, 99, 247, 0.5);
+  border-color: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 50%, transparent);
 }
 
 .event-filter-select :deep(.el-input__wrapper.is-focus) {
-  border-color: rgb(99, 99, 247);
+  border-color: var(--th-acc, rgb(99, 99, 247));
 }
 
 .event-filter-select :deep(.el-select__caret) {
-  color: rgb(163, 163, 163);
+  color: var(--th-dim, rgb(163, 163, 163));
 }
 
 .event-filter-select :deep(.el-select__placeholder) {
-  color: rgba(163, 163, 163, 0.6);
+  color: var(--th-faint, rgba(163, 163, 163, 0.6));
 }
 
 /* Category Filter Button */
 .category-filter-button {
-  background-color: rgba(26, 26, 26, 0.8) !important;
-  border-color: rgba(163, 163, 163, 0.2) !important;
-  color: rgb(163, 163, 163) !important;
+  background-color: color-mix(in srgb, var(--th-panel, #1a1a1a) 80%, transparent) !important;
+  border-color: var(--th-line, rgba(163, 163, 163, 0.2)) !important;
+  color: var(--th-dim, rgb(163, 163, 163)) !important;
   font-size: 0.75rem;
   font-weight: 500;
   height: 32px;
@@ -2361,14 +2362,14 @@ onUnmounted(() => {
 }
 
 .category-filter-button:hover {
-  border-color: rgba(99, 99, 247, 0.5) !important;
-  background-color: rgba(26, 26, 26, 0.9) !important;
+  border-color: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 50%, transparent) !important;
+  background-color: color-mix(in srgb, var(--th-panel, #1a1a1a) 90%, transparent) !important;
 }
 
 .category-filter-button.el-button--primary {
-  background-color: rgba(99, 99, 247, 0.15) !important;
-  border-color: rgba(99, 99, 247, 0.5) !important;
-  color: rgb(99, 99, 247) !important;
+  background-color: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 15%, transparent) !important;
+  border-color: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 50%, transparent) !important;
+  color: var(--th-acc, rgb(99, 99, 247)) !important;
 }
 
 .category-filter-button .category-count {
@@ -2378,22 +2379,22 @@ onUnmounted(() => {
 
 /* Fix Element Plus dropdown selected item background */
 :global(.el-select-dropdown) {
-  background-color: #1a1a1a !important;
-  border: 1px solid rgba(163, 163, 163, 0.2) !important;
+  background-color: var(--th-panel, #1a1a1a) !important;
+  border: 1px solid var(--th-line, rgba(163, 163, 163, 0.2)) !important;
 }
 
 :global(.el-select-dropdown__item) {
-  color: rgb(163, 163, 163) !important;
+  color: var(--th-dim, rgb(163, 163, 163)) !important;
   background-color: transparent !important;
 }
 
 :global(.el-select-dropdown__item:hover) {
-  background-color: rgba(99, 99, 247, 0.1) !important;
+  background-color: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 10%, transparent) !important;
 }
 
 :global(.el-select-dropdown__item.selected) {
-  color: rgb(99, 99, 247) !important;
-  background-color: rgba(99, 99, 247, 0.15) !important;
+  color: var(--th-acc, rgb(99, 99, 247)) !important;
+  background-color: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 15%, transparent) !important;
   font-weight: 600;
 }
 
@@ -2403,8 +2404,8 @@ onUnmounted(() => {
 
 /* Category Filter Popover Content */
 .category-filter-content {
-  background-color: #1a1a1a;
-  color: rgb(163, 163, 163);
+  background-color: var(--th-panel, #1a1a1a);
+  color: var(--th-dim, rgb(163, 163, 163));
 }
 
 .category-filter-header {
@@ -2413,14 +2414,14 @@ onUnmounted(() => {
   align-items: center;
   margin-bottom: 12px;
   padding-bottom: 8px;
-  border-bottom: 1px solid rgba(163, 163, 163, 0.1);
+  border-bottom: 1px solid var(--th-line, rgba(163, 163, 163, 0.1));
 }
 
 .category-filter-header h4 {
   margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: rgb(163, 163, 163);
+  color: var(--th-dim, rgb(163, 163, 163));
 }
 
 .category-filter-list {
@@ -2437,7 +2438,7 @@ onUnmounted(() => {
 }
 
 .category-filter-item:hover {
-  background-color: rgba(163, 163, 163, 0.1);
+  background-color: var(--th-line-soft, rgba(163, 163, 163, 0.1));
 }
 
 .category-filter-item .el-checkbox {
@@ -2446,7 +2447,7 @@ onUnmounted(() => {
 
 .category-filter-item .el-checkbox__label {
   width: 100%;
-  color: rgb(163, 163, 163) !important;
+  color: var(--th-dim, rgb(163, 163, 163)) !important;
 }
 
 .category-name {
@@ -2464,7 +2465,7 @@ onUnmounted(() => {
 .category-count-badge {
   margin-left: auto;
   padding: 2px 6px;
-  background-color: rgba(163, 163, 163, 0.2);
+  background-color: var(--th-line-soft, rgba(163, 163, 163, 0.2));
   border-radius: 10px;
   font-size: 11px;
   font-weight: 500;
@@ -2472,51 +2473,51 @@ onUnmounted(() => {
 
 /* Dark theme for dropdown menu matching app colors */
 :global(.el-select-dropdown) {
-  background-color: #1a1a1a !important;
-  border-color: rgba(163, 163, 163, 0.2) !important;
+  background-color: var(--th-panel, #1a1a1a) !important;
+  border-color: var(--th-line, rgba(163, 163, 163, 0.2)) !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
 }
 
 /* Dark theme for popover */
 :global(.el-popover.el-popper) {
-  background-color: #1a1a1a !important;
-  border-color: rgba(163, 163, 163, 0.2) !important;
+  background-color: var(--th-panel, #1a1a1a) !important;
+  border-color: var(--th-line, rgba(163, 163, 163, 0.2)) !important;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5) !important;
 }
 
 :global(.el-popper__arrow::before) {
-  background-color: #1a1a1a !important;
-  border-color: rgba(163, 163, 163, 0.2) !important;
+  background-color: var(--th-panel, #1a1a1a) !important;
+  border-color: var(--th-line, rgba(163, 163, 163, 0.2)) !important;
 }
 
 :global(.el-select-dropdown__item) {
-  color: rgb(163, 163, 163) !important;
+  color: var(--th-dim, rgb(163, 163, 163)) !important;
   font-size: 0.75rem !important;
   transition: all 0.2s ease !important;
 }
 
 :global(.el-select-dropdown__item:hover) {
-  background-color: rgba(99, 99, 247, 0.15) !important;
-  color: rgb(99, 99, 247) !important;
+  background-color: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 15%, transparent) !important;
+  color: var(--th-acc, rgb(99, 99, 247)) !important;
 }
 
 :global(.el-select-dropdown__item.selected) {
-  color: rgb(77, 77, 234) !important;
-  background-color: rgba(77, 77, 234, 0.1) !important;
+  color: var(--th-acc, rgb(77, 77, 234)) !important;
+  background-color: color-mix(in srgb, var(--th-acc, rgb(77, 77, 234)) 10%, transparent) !important;
   font-weight: 600 !important;
 }
 
 :global(.el-select-dropdown__item.selected:hover) {
-  color: rgb(99, 99, 247) !important;
-  background-color: rgba(99, 99, 247, 0.15) !important;
+  color: var(--th-acc, rgb(99, 99, 247)) !important;
+  background-color: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 15%, transparent) !important;
 }
 
 /* Status as quiet words, like the state words on the Telemetry page. */
-.feed-state { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: #858594; white-space: nowrap; }
+.feed-state { display: inline-flex; align-items: center; gap: 6px; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--th-faint, #858594); white-space: nowrap; }
 .feed-state::before { content: ''; flex: none; width: 7px; height: 7px; background: currentColor; }
 .feed-state.ok { color: #4ade80; }
 .feed-state.warn { color: #fbbf24; }
-.feed-state.mode { color: #a5a5ff; }
+.feed-state.mode { color: var(--th-acc-hi, #a5a5ff); }
 .feed-state.mode::before { display: none; }
 /* the narrowest window: closer set, so the words stay beside the icons */
 @media (max-width: 479px) {
@@ -2528,8 +2529,8 @@ onUnmounted(() => {
 .status-bar {
   display: flex;
   padding: 8px 15px;
-  background-color: #171717;  /* charcoal-900 */
-  border-bottom: 1px solid #262626;  /* charcoal-800 */
+  background-color: var(--th-bg, #171717);  /* charcoal-900 */
+  border-bottom: 1px solid var(--th-line, #262626);  /* charcoal-800 */
   justify-content: space-between;
   font-size: 0.8em;
   flex-shrink: 0;
@@ -2545,7 +2546,7 @@ onUnmounted(() => {
 @media (max-width: 479px) { .status-icons-container { gap: 7px; } }
 
 .status-icon-button {
-  color: rgb(163, 163, 163);  /* charcoal-400 */
+  color: var(--th-dim, rgb(163, 163, 163));  /* charcoal-400 */
   font-size: 1.3em;
   cursor: pointer;
   transition: color 0.2s ease;
@@ -2554,18 +2555,18 @@ onUnmounted(() => {
 }
 
 .status-icon-button:focus-visible {
-  outline: 2px solid rgb(99, 99, 247);
+  outline: 2px solid var(--th-acc, rgb(99, 99, 247));
   outline-offset: 2px;
 }
 
 .status-icon-button:hover {
-  color: rgb(99, 99, 247);  /* primary-500 */
+  color: var(--th-acc, rgb(99, 99, 247));  /* primary-500 */
 }
 
 .status-icon-button.active {
-  color: rgb(99, 99, 247);  /* primary-500 */
-  background-color: rgba(99, 99, 247, 0.1);
-  border: 1px solid rgba(99, 99, 247, 0.3);
+  color: var(--th-acc, rgb(99, 99, 247));  /* primary-500 */
+  background-color: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 30%, transparent);
 }
 .kill-feed-container {
   display: flex;
@@ -2573,7 +2574,7 @@ onUnmounted(() => {
   height: 100%; /* Use parent's full height */
   width: 100%;
   margin: 0;
-  background-color: #1a1a1a;
+  background-color: var(--th-panel, #1a1a1a);
   padding: 0;
   overflow: hidden;
   box-sizing: border-box;
@@ -2587,12 +2588,12 @@ onUnmounted(() => {
 }
 
 .update-banner-container {
-  background-color: #171717;
+  background-color: var(--th-bg, #171717);
   flex-shrink: 0;
 }
 
 .connection-banner-container {
-  background-color: #171717;
+  background-color: var(--th-bg, #171717);
   flex-shrink: 0;
 }
 
@@ -2600,8 +2601,8 @@ onUnmounted(() => {
 .controls-container {
   display: flex;
   padding: 12px 15px;
-  background-color: #171717; /* charcoal-900 to match web content */
-  border-bottom: 1px solid #262626; /* charcoal-800 to match web content */
+  background-color: var(--th-bg, #171717); /* charcoal-900 to match web content */
+  border-bottom: 1px solid var(--th-line, #262626); /* charcoal-800 to match web content */
   flex-shrink: 0;
   align-items: center;
 }
@@ -2617,12 +2618,12 @@ onUnmounted(() => {
 
 .toggle-label {
   font-size: 0.85em;
-  color: #999;
+  color: var(--th-dim, #999);
   transition: color 0.3s;
 }
 
 .toggle-label.active {
-  color: #fff;
+  color: var(--th-strong, #fff);
   font-weight: 600;
 }
 
@@ -2630,7 +2631,7 @@ onUnmounted(() => {
   position: relative;
   width: 42px;
   height: 20px;
-  background-color: #333;
+  background-color: var(--th-raise, #333);
   border-radius: 12px;
   border: none;
   cursor: pointer;
@@ -2655,26 +2656,26 @@ onUnmounted(() => {
 
 .toggle-button.global-active .toggle-slider {
   transform: translateX(22px);
-  background-color: #fff;
+  background-color: var(--th-strong, #fff);
 }
 
 /* Search input takes available space */
 .search-input {
   flex-grow: 1;
   padding: 8px 12px;
-  background-color: #262626; /* charcoal-800 */
-  border: 1px solid #404040; /* charcoal-700 */
-  color: white;
+  background-color: var(--th-raise, #262626); /* charcoal-800 */
+  border: 1px solid var(--th-line, #404040); /* charcoal-700 */
+  color: var(--th-strong, white);
   border-radius: 4px;
   font-size: 0.9em;
 }
 .search-input:focus {
   outline: none;
-  border-color: rgb(99, 99, 247); /* primary-500 */
-  box-shadow: 0 0 0 1px rgba(99, 99, 247, 0.2);
+  border-color: var(--th-acc, rgb(99, 99, 247)); /* primary-500 */
+  box-shadow: 0 0 0 1px color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 20%, transparent);
 }
 .search-input::placeholder {
-  color: #777;
+  color: var(--th-faint, #777);
 }
 
 /* Ensure search input takes full width when toggle is removed */
@@ -2702,7 +2703,7 @@ onUnmounted(() => {
   justify-content: center;
   font-size: 0.7em;
   font-weight: bold;
-  color: white;
+  color: var(--th-strong, white);
   text-shadow: 1px 1px 1px rgba(0,0,0,0.5);
   line-height: 1; /* Ensure text fits vertically */
   overflow: hidden; /* Hide overflow text */
@@ -2734,7 +2735,7 @@ onUnmounted(() => {
 
 /* Event List Area */
 .no-events {
-  color: #888;
+  color: var(--th-faint, #888);
   text-align: center;
   padding: 30px;
   font-style: italic;
@@ -2762,12 +2763,12 @@ onUnmounted(() => {
 }
 
 .kill-feed-scroll-area::-webkit-scrollbar-track {
-  background: #222;
+  background: var(--th-panel, #222);
 }
 
 /* Make scrollbar thumb rectangular */
 .kill-feed-scroll-area::-webkit-scrollbar-thumb {
-  background-color: #444;
+  background-color: var(--th-raise, #444);
   border-radius: 0;
 }
 
@@ -2787,11 +2788,11 @@ onUnmounted(() => {
   }
 } /* Gray */
 
-.activity-item { background: #222; border-radius: 3px; overflow: hidden; }
+.activity-item { background: var(--th-panel, #222); border-radius: 3px; overflow: hidden; }
 .activity-item.updated { animation: highlight 1s ease-out; }
 .row-button { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.row-button:hover { background: #2a2a2a; }
-.row-button:focus-visible { outline: 2px solid rgb(99, 99, 247); outline-offset: -2px; }
+.row-button:hover { background: var(--th-raise, #2a2a2a); }
+.row-button:focus-visible { outline: 2px solid var(--th-acc, rgb(99, 99, 247)); outline-offset: -2px; }
 
 .avatar {
   margin-right: 6px;
@@ -2824,7 +2825,7 @@ onUnmounted(() => {
   align-items: center;
   justify-content: center;
   padding: 16px;
-  color: #a1a1aa;
+  color: var(--th-dim, #a1a1aa);
   font-size: 0.9em;
   gap: 8px;
 }
@@ -2832,8 +2833,8 @@ onUnmounted(() => {
 .loading-spinner {
   width: 16px;
   height: 16px;
-  border: 2px solid #404040;
-  border-top: 2px solid #6366f1;
+  border: 2px solid var(--th-line, #404040);
+  border-top: 2px solid var(--th-acc, #6366f1);
   border-radius: 50%;
   animation: spin 1s linear infinite;
 }
@@ -2849,12 +2850,12 @@ onUnmounted(() => {
 }
 
 .search-indicator {
-  background-color: rgba(99, 102, 241, 0.1);
+  background-color: color-mix(in srgb, var(--th-acc, #6366f1) 10%, transparent);
   border-radius: 8px;
 }
 
 .loading-indicator {
-  background-color: rgba(64, 64, 64, 0.1);
+  background-color: var(--th-line-soft, rgba(64, 64, 64, 0.1));
   border-radius: 8px;
 }
 
@@ -2865,10 +2866,10 @@ onUnmounted(() => {
   right: 20px;
   width: 48px;
   height: 48px;
-  background-color: #2a2a2a;
-  border: 2px solid #444;
+  background-color: var(--th-raise, #2a2a2a);
+  border: 2px solid var(--th-line, #444);
   border-radius: 50%;
-  color: #fff;
+  color: var(--th-strong, #fff);
   font-size: 20px;
   font-weight: bold;
   cursor: pointer;
@@ -2881,14 +2882,14 @@ onUnmounted(() => {
 }
 
 .scroll-to-top-button:hover {
-  background-color: #3a3a3a;
-  border-color: #666;
+  background-color: var(--th-raise, #3a3a3a);
+  border-color: var(--th-line, #666);
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.4);
   transform: translateY(-2px);
 }
 
 .scroll-to-top-button:active {
-  background-color: #1a1a1a;
+  background-color: var(--th-panel, #1a1a1a);
   transform: translateY(0px);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
 }
@@ -2912,12 +2913,12 @@ onUnmounted(() => {
   top: 50%;
   right: 10px;
   transform: translateY(-50%);
-  background-color: rgba(42, 42, 42, 0.9);
-  border: 1px solid #444;
+  background-color: color-mix(in srgb, var(--th-raise, #2a2a2a) 90%, transparent);
+  border: 1px solid var(--th-line, #444);
   border-radius: 4px;
   padding: 4px 8px;
   font-size: 11px;
-  color: #aaa;
+  color: var(--th-dim, #aaa);
   font-family: monospace;
   z-index: 999;
   pointer-events: none;
@@ -2927,8 +2928,8 @@ onUnmounted(() => {
 }
 
 /* The feed stands on the dark of the telemetry pages, with square corners. */
-.kill-feed-scroll-area { background: #0b0b0e; }
+.kill-feed-scroll-area { background: var(--th-bg, #0b0b0e); }
 .feed-items-container { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; }
-.activity-item { background: #131317; }
+.activity-item { background: var(--th-panel, #131317); }
 .story.updated { animation: highlight 1s ease-out; }
 </style>
