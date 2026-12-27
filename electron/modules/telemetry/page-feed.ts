@@ -213,7 +213,8 @@ export class TelemetryPageFeed {
       v.shields ? pct(obj(v.shields).level ?? 0) : null,
       num(health.max) > 0 && health.current !== undefined ? Math.round((num(health.current) / num(health.max)) * 100) : null,
       num(obj(actor?.vitals).heart_rate) ? Math.round(num(obj(actor?.vitals).heart_rate)) : null,
-      inShip && alt > 0 && alt < 1e9 ? Math.round(alt) : null,
+      // a height kept from before a silence is no height now
+      inShip && alt > 0 && alt < 1e9 && now - st.lastFrameAt < 2000 ? Math.round(alt * 10) / 10 : null,
     ]);
     if (this.#trend.length > TREND_MAX) this.#trend.splice(0, this.#trend.length - TREND_MAX);
     this.#trendRev++;
