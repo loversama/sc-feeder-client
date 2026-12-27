@@ -35,7 +35,7 @@ export const forSite = ({ offered, yes, on, found, why, progress, current }: Loc
 
 // The disk figures: what the question says and asks for, and what a build that is under way is held to.
 /** What stays on the disk once everything is built. */
-export const MODELS_SIZE_BYTES = 6.5e8;
+export const MODELS_SIZE_BYTES = 6.6e8;
 /** Free disk space needed to begin: below it the question cannot be answered with yes. */
 export const MIN_FREE_DISK_BYTES = 2e9;
 /**
