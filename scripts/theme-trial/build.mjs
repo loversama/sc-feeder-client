@@ -46,6 +46,13 @@ const tray = (mid, c, alarm) => {
   const [a, b] = [mid - 41.5, mid + 41.5];
   return `<svg viewBox='-17 -17 234 234' fill='${alarm ? c : 'none'}' fill-opacity='.28' stroke='${c}' stroke-width='1.2'><path d='M${at(a, 89)}A89 89 0 0 1 ${at(b, 89)}L${at(b, 79)}A79 79 0 0 0 ${at(a, 79)}Z'/></svg>`;
 };
+const arcOf = (a, b, r) => {
+  const at = (deg) => `${(100 + r * Math.sin((deg * Math.PI) / 180)).toFixed(2)} ${(100 - r * Math.cos((deg * Math.PI) / 180)).toFixed(2)}`;
+  return `M${at(a)}A${r} ${r} 0 ${b - a > 180 ? 1 : 0} 1 ${at(b)}`;
+};
+/** Crusader's rail inside a shield side; where the side is down, a red band takes its place. */
+const rim = (mid, c, alarm) => `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}' stroke-linecap='round'><path d='${arcOf(mid - 36, mid + 36, 77.5)}' stroke-width='1.1' stroke-opacity='.75'/>${alarm ? `<path d='${arcOf(mid - 38, mid + 38, 84)}' stroke-width='6.5' stroke-opacity='.32'/>` : ''}</svg>`;
+const wings = (c) => `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}'><path d='${arcOf(70, 110, 104)}${arcOf(250, 290, 104)}' stroke-width='3.4'/></svg>`;
 const FIRST = ['drake', 'origin', 'kruger'];
 const ALL = [...FIRST, 'aegis', 'anvil', 'rsi', 'crusader', 'misc', 'argo', 'mirai', 'co', 'greycat', 'tumbril', 'gatac', 'esperia', 'vanduul', 'banu', 'aopoa'];
 for (const id of ALL) {
@@ -55,6 +62,8 @@ for (const id of ALL) {
   const vars = Object.entries(theme.color).map(([k, v]) => `--th-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${v};`).join(' ');
   const draw = (css) => css
     .replace(/corners\((var\([^)]+\)|[^,()]+), ([^,]+), ([^)]+)\)/g, corners)
+    .replace(/rim\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${rim(Number(mid), theme.color[k], k === 'alarm')}\`)`)
+    .replace(/wings\(\)/g, () => `svg(\`${wings(theme.color.line)}\`)`)
     .replace(/tray\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${tray(Number(mid), theme.color[k], k === 'alarm')}\`)`)
     .replace(/side\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${side(Number(mid), theme.color[k], k === 'alarm')}\`)`)
     .replace(/degrees\(\)/g, () => `svg(\`${degrees(theme.color.acc2)}\`)`)

@@ -23,5 +23,6 @@ export const FACES: Record<FaceId, { family: string; tracking: string }> = {
   electrolize: { family: face('Electrolize'), tracking: '0.2em' },
   orbital: { family: face('Orbitron'), tracking: '0.2em' },
   'jetbrains-mono': { family: face('JetBrains Mono'), tracking: '0.1em' },
+  'exo-2': { family: face('Exo 2'), tracking: '0.1em' },
   'test-wide': { family: INTER, tracking: '0.62em' },
 };
