@@ -3,6 +3,7 @@
  * start with the computer, and the XWayland relaunch. Every folder is a made-up one in a temporary directory.
  * Run with: npm run test:linux
  */
+import { findWindowsGame, launcherRoots } from '../../electron/modules/windows-game-paths';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -277,4 +278,23 @@ test('an AppImage that only starts unpacked says so in its entry, and keeps sayi
   } finally {
     await fs.promises.rm(home, { recursive: true, force: true });
   }
+});
+
+test('windows: the game is found on whichever drive it is, the one played last first', async () => {
+  const base = await (await import('node:fs/promises')).mkdtemp((await import('node:path')).join((await import('node:os')).tmpdir(), 'vl-win-'));
+  const fs = await import('node:fs/promises');
+  const make = async (dir: string, age: number) => {
+    await fs.mkdir(`${base}/${dir}/LIVE`, { recursive: true });
+    await fs.writeFile(`${base}/${dir}/LIVE/Game.log`, 'x');
+    const at = new Date(Date.now() - age);
+    await fs.utimes(`${base}/${dir}/LIVE/Game.log`, at, at);
+  };
+  assert.equal(await findWindowsGame({ drives: [`${base}/c`, `${base}/e`] }), null);
+  await make('c/Program Files/Roberts Space Industries/StarCitizen', 90 * 86_400_000);
+  await make('e/StarCitizen', 1000);
+  assert.deepEqual(await findWindowsGame({ drives: [`${base}/c`, `${base}/e`, `${base}/none`] }), { root: `${base}/e/StarCitizen`, logPath: `${base}/e/StarCitizen/LIVE/Game.log` });
+});
+
+test('windows: the folders the launcher names, however its log writes them', () => {
+  assert.deepEqual(launcherRoots('x "Launching Star Citizen LIVE from (F:\\\\My Games\\\\StarCitizen\\\\LIVE)" y D:/SC/StarCitizen/PTU/Bin64'), ['F:\\My Games\\StarCitizen', 'D:\\SC\\StarCitizen']);
 });
