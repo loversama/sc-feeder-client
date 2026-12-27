@@ -1,6 +1,7 @@
 import type { startHelper } from './builder.mjs';
 
 /** For each job line of one batch, the `[archive entry, sum]` pairs that are its own. */
+export function sound(matrix: Array<Array<number | null>>): boolean;
 export function readsByLine(lines: string[], reads: Array<[string, unknown]>): Array<Array<[string, unknown]>>;
 
 /** The description at the head of a .glb file. */
