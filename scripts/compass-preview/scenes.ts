@@ -2,7 +2,7 @@
 import { compassState, type OtherPosition } from '../../electron/modules/location/compass-state';
 import { boxState } from '../../shared/location/route-words';
 import type { LivePosition } from '../../shared/location/carry';
-import { step, bodyById } from '../../shared/location/geo';
+import { step, bodyById, pointOf } from '../../shared/location/geo';
 
 const NOW = Date.UTC(2026, 11, 27, 17);
 const radius = bodyById('daymar')!.radius;
@@ -31,7 +31,7 @@ const inSpace = compassState(null, mine, { x: 0, y: 0, z: 0 }, [space('Test_Ava'
 const onFoot = list([at('Test_Ava', 0, 40), at('Test_Bo', 90, 650), at('Test_Cy', 180, 2_100, { stale: true }), at('Test_Dee', 270, 9_000), at('Test_Eli', 45, 15_000), at('Test_Fay', 10, 30_000)]);
 
 export const SCENES = [
-  { title: 'Strip: two on the same planet, one on another', compass: strip([six[0], at('Test_Ava', 90, 850, { estimate: true }), far('Test_Cy')]), route: null },
+  { title: 'Strip: two on the same planet, one on another', compass: strip([six[0], at('Test_Ava', 90, 850, { estimate: true }), space('Test_Cy', 0, { space: pointOf(bodyById('daymar')!, { ...step(me, 122, (radius * Math.PI) / 2, radius), height: 5e8 }, NOW) })]), route: null },
   { title: 'Strip: 6 people (estimated, old, from an org)', compass: strip(six, true), route: null },
   { title: 'Strip: 12 people', compass: strip(twelve), route: null },
   { title: 'Strip: crowded in one direction', compass: strip(crowd), route: null },

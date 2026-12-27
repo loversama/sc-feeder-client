@@ -213,6 +213,9 @@ export class RouteBox {
     const mark = this.#$('.mark');
     const d = bearing === null || this.#space ? null : wrap180(bearing - this.#heading);
     mark.style.opacity = d === null ? '0' : '';
+    // no heading: the dial has no arrow either, "straight up" would read as "straight ahead"
+    const ptr = this.#root.querySelector<SVGElement>('.glyph:last-child .ptr');
+    if (ptr) ptr.style.display = d === null ? 'none' : '';
     if (d === null) {
       this.#side = 0;
       this.#locked = false;
@@ -226,7 +229,6 @@ export class RouteBox {
         this.#pulsedAt = performance.now();
         this.#$('.pulse').animate([{ opacity: 0.9, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(2.6)' }], { duration: 600, easing: 'ease-out' });
       }
-      const ptr = this.#root.querySelector<SVGElement>('.glyph:last-child .ptr');
       if (ptr) ptr.style.transform = `rotate(${d}deg)`;
     }
     this.#root.classList.toggle('side-l', this.#side < 0);
