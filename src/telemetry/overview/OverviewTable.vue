@@ -10,7 +10,7 @@ import type { Cam } from '../cams/rules/cams';
 import { newestText, type Note } from '../cams/rules/note';
 import { etaText, type Doing, type Trip } from '../cams/rules/ship-trip';
 import type { Mate } from '../cams/rules/tiles';
-import type { Item, SortKey } from './rules';
+import { inC, type Item, type SortKey } from './rules';
 import { agoText, IC, lvlHull, lvlVital, shieldFaceColor } from '../../../shared/telemetry/live-model';
 
 const props = defineProps<{ items: Item[]; cams: Map<string, Cam>; notes: Map<string, Note>; doing: Map<string, Doing>; trips: Map<string, Trip>; picture: 'auto' | 'camera' | 'ship'; now: number; sort: SortKey | null; down: boolean }>();
@@ -22,7 +22,7 @@ const note = (id: string) => props.notes.get(id);
 const lowOxygen = (m: Mate) => m.person.state !== 'lost' && m.row.oxygen !== null && lvlVital(m.row.oxygen) !== 'ok';
 const place = (i: Item) => {
   const t = props.trips.get(i.id);
-  return t ? `To ${t.to}${t.eta !== null ? `, ${etaText(t.eta)}` : ''}` : (note(i.tile.mates[0].row.id)?.place ?? '');
+  return t ? [`To ${t.to}${t.eta !== null ? `, ${etaText(t.eta)}` : ''}`, inC(t)].filter(Boolean).join(', ') : (note(i.tile.mates[0].row.id)?.place ?? '');
 };
 const last = (id: string) => {
   return newestText([id], props.notes, props.now);
