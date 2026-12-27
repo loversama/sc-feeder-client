@@ -31,6 +31,7 @@ import { initCompass, destroyCompass } from './location/compass-window';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
 import { registerMapSharePrompt } from './map-share-prompt';
+import { registerWhatsNew } from './whats-new';
 import { bringAppWindows, startAppWindows } from './app-windows';
 import { initBodycam, registerBodycamIpc, shutdownBodycam } from './bodycam-manager';
 import { initGameControl, shutdownGameControl } from './telemetry/game-control-manager';
@@ -44,7 +45,6 @@ import {
   shouldStartMinimized as enhancedShouldStartMinimized,
   getStartupStatus 
 } from './enhanced-startup-manager';
-import { diagnoseStartupSystem, testStartupFunctionality } from './startup-diagnostics';
 import { ipcMain } from 'electron'; // Import ipcMain for login popup
 
 export function getDetailedUserAgent(): string {
@@ -284,29 +284,8 @@ async function initializeLaunchOnStartup(): Promise<void> {
       );
     }
 
-    // Run diagnostics if there are issues
-    if (result.errors.length > 0 || result.warnings.length > 0) {
-      logger.info(MODULE_NAME, 'Running startup diagnostics due to issues...');
-      try {
-        await testStartupFunctionality();
-      } catch (diagError) {
-        logger.error(MODULE_NAME, 'Startup diagnostics failed:', diagError);
-      }
-    }
-
   } catch (error) {
     logger.error(MODULE_NAME, 'Critical failure in startup initialization:', error);
-    
-    // Fallback to basic diagnostics
-    try {
-      const diagnostic = await diagnoseStartupSystem();
-      logger.error(MODULE_NAME, 'Diagnostic results:', {
-        errors: diagnostic.errors.length,
-        warnings: diagnostic.warnings.length
-      });
-    } catch (diagError) {
-      logger.error(MODULE_NAME, 'Even basic diagnostics failed:', diagError);
-    }
   }
 }
 
@@ -380,6 +359,7 @@ async function onReady() {
   try {
     registerIpcHandlers();
     registerMapSharePrompt();
+    registerWhatsNew();
     logger.success(MODULE_NAME, 'IPC handlers registered successfully');
   } catch (error) {
     logger.error(MODULE_NAME, 'Failed to register IPC handlers:', error);

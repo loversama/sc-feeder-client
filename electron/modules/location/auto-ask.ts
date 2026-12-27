@@ -134,6 +134,8 @@ export class AutoAsk {
   #broken = 0;
   /** The one try in flight before the game has answered (a quick take-off). */
   #triedFlying = false;
+  /** And the arrival whose one try in flight has been used. */
+  #triedArrival: number | null = null;
 
   constructor(deps: AutoDeps) {
     this.#d = deps;
@@ -160,14 +162,19 @@ export class AutoAsk {
   }
 
   /** Would it ask on its own, for somebody doing this? */
-  willAsk(situation: Situation, fixAt: number | null): boolean {
-    return this.#d.on() && !this.#stopped && this.#allowed(situation, fixAt);
+  willAsk(situation: Situation, fixAt: number | null, arrivedAt: number | null = null): boolean {
+    return this.#d.on() && !this.#stopped && this.#allowed(situation, fixAt, arrivedAt);
   }
 
-  /** Until the game has answered once: standing or on foot, and one try in open flight while there is no position yet. */
-  #allowed(situation: Situation, fixAt: number | null): boolean {
+  /**
+   * Until the game has answered once: standing or on foot, and in open flight one try while there is no position yet,
+   * and one after each quantum jump (a ship that drifts there may not stand again for a long time).
+   */
+  #allowed(situation: Situation, fixAt: number | null, arrivedAt: number | null): boolean {
     if (this.#answered || situation === 'standing' || situation === 'foot') return true;
-    return (situation === 'flying' || situation === 'space') && fixAt === null && !this.#triedFlying;
+    if (situation !== 'flying' && situation !== 'space') return false;
+    if (arrivedAt !== null && arrivedAt !== this.#triedArrival && (fixAt === null || fixAt < arrivedAt)) return true;
+    return fixAt === null && !this.#triedFlying;
   }
 
   /** The player's own key: once, as soon as the moment is good. */
@@ -204,6 +211,7 @@ export class AutoAsk {
       this.#retryAt = 0;
       this.#retriesFor = null;
       this.#triedFlying = false;
+      this.#triedArrival = null;
       this.#answered = false;
       this.#tries = [];
       this.#broken = 0;
@@ -248,7 +256,7 @@ export class AutoAsk {
     let reason: AskReason | null = null;
     const input = { ...situation, now, lastAskAt: this.#lastAskAt, routeSince: d.routeSince?.() ?? null };
     if (!once) {
-      if (!this.#allowed(situation.situation, situation.fixAt)) return this.#wait('the first try needs standing still or on foot');
+      if (!this.#allowed(situation.situation, situation.fixAt, situation.arrivedAt)) return this.#wait('the first try needs standing still or on foot');
       this.#tries = this.#tries.filter((t) => now - t < 60_000);
       reason = needAsk({ ...input, hurry: this.#failures === 0 && this.#tries.length < URGENT_PER_MIN });
       if (!reason) return this.#unblock();
@@ -276,7 +284,10 @@ export class AutoAsk {
     this.#onceUntil = 0;
     const before = this.#lastAskAt;
     this.#lastAskAt = now;
-    if (takeOff) this.#triedFlying = true;
+    if (takeOff) {
+      this.#triedFlying = true;
+      this.#triedArrival = situation.arrivedAt;
+    }
     this.#tries.push(now);
     try {
       // nothing reached the game: right after a jump such a try does not count against the gap, a few times

@@ -1,13 +1,17 @@
 <script setup lang="ts">
 /** Settings > About: what changed in each version, as published with the releases. */
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import type { ReleaseNotes } from '../../shared/release-notes';
+import { releaseFor, withOwnNotes } from '../../shared/whats-new';
 import SettingsCard from './settings/SettingsCard.vue';
 
-defineProps<{ version: string }>();
+const props = defineProps<{ version: string }>();
 const api = (window as any).logMonitorApi;
 const releases = ref<ReleaseNotes[] | null>(null);
 const loading = ref(true);
+/** The app's own notes are there without a connection; the older ones come from GitHub. */
+const all = computed(() => withOwnNotes(releases.value ?? [], props.version));
+const page = computed(() => !!window.voidlogWhatsNew && !!releaseFor(props.version));
 const day = (iso: string) => (iso ? new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }) : '');
 
 async function load() {
@@ -15,29 +19,34 @@ async function load() {
   releases.value = (await api.invoke('updates:releases').catch(() => null)) ?? null;
   loading.value = false;
 }
+const openPage = () => void window.voidlogWhatsNew?.open();
 onMounted(load);
 </script>
 
 <template>
   <SettingsCard title="What's new" anchor="changelog">
-    <p v-if="loading" class="note" role="status">Loading the release notes…</p>
-    <div v-else-if="!releases?.length" class="note" role="status">
+    <el-button v-if="page" class="open" data-test="open-whats-new" @click="openPage">Show the page for {{ releaseFor(version)?.version }}</el-button>
+    <p v-if="loading && !all.length" class="note" role="status">Loading the release notes…</p>
+    <div v-else-if="!all.length" class="note" role="status">
       <p>The release notes could not be loaded. Check your internet connection.</p>
       <el-button @click="load">Try again</el-button>
     </div>
     <div v-else class="log" tabindex="0" role="region" aria-label="Release notes" data-test="changelog">
-      <section v-for="r in releases" :key="r.version">
+      <section v-for="r in all" :key="r.version">
         <h4><span class="s-mono">{{ r.version }}</span><span v-if="r.version === version" class="here">Installed</span><time :datetime="r.publishedAt">{{ day(r.publishedAt) }}</time></h4>
         <template v-for="(l, i) in r.lines" :key="i">
           <h5 v-if="l.kind === 'heading'">{{ l.text }}</h5>
           <p v-else :class="{ item: l.kind === 'item' }">{{ l.text }}</p>
         </template>
       </section>
+      <p v-if="!loading && !releases?.length" class="more">Older versions could not be loaded. <el-button link @click="load">Try again</el-button></p>
     </div>
   </SettingsCard>
 </template>
 
 <style scoped>
+.open { margin-bottom: 12px; }
+.more { margin-top: 14px; color: #a3a3a3; }
 .note { margin: 0; color: #a3a3a3; font-size: 13px; }
 .note p { margin: 0 0 10px; }
 .log { max-height: 320px; overflow-y: auto; padding-right: 10px; font-size: 13px; line-height: 1.5; color: #c9c9c9; }

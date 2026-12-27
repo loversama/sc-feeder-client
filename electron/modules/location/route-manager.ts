@@ -33,7 +33,7 @@ export const getRouteView = (): RouteView | null => view;
 /** Since when the route says it has no position. */
 let lostSince: number | null = null;
 /** A reading newer than this is wanted by the route: since its step began, or since it has had no position. */
-export const routeNeedsReading = (): number | null => (holder.run?.status === 'running' ? (lostSince ?? holder.run.stepSince) : null);
+export const routeNeedsReading = (): number | null => (holder.run?.status === 'running' ? (lostSince ?? holder.run.doubtSince) : null);
 
 function mapFrames(): Electron.WebFrameMain[] {
   return [siteFrame(), mapWindowContents()?.mainFrame ?? null].filter((f): f is Electron.WebFrameMain => !!f && isMapPage(f.url));

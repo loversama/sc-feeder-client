@@ -39,7 +39,7 @@ const HTML = `
 <div class="tapebg"></div><div class="tape"><div class="reel"></div><div class="needle"></div></div>
 <div class="lane"><div class="lanebg" style="opacity:0"></div><div class="mark greyable" style="opacity:0"><i></i><i class="full"></i><b class="pulse"></b></div><div class="edge l">${EDGE}</div><div class="edge r">${EDGE}</div><div class="chip"></div></div>
 <div class="body"><div class="bodybg" style="opacity:0"></div><div class="topline"></div><div class="dial" style="opacity:0"></div>
-<div class="mid"><div class="steps" style="opacity:0"><div class="words"></div><div class="segs"></div></div><div class="title" style="opacity:0"></div><div class="detail" style="opacity:0"></div></div>
+<div class="mid"><div class="steps" style="opacity:0"><div class="words"></div><div class="segs"></div></div><div class="title" style="opacity:0"></div><div class="detail" style="opacity:0"></div><div class="then" style="opacity:0"></div></div>
 <div class="num greyable" style="opacity:0"><div class="big"></div><div class="small"></div></div></div>`;
 
 type Pin = { el: HTMLElement; marker: CompassMarker; x: number; on: boolean; side: number; level: number; push: number; w?: [number, number]; text: string };
@@ -303,6 +303,7 @@ export class RouteBox {
 
   #segs(of: number, done: number, now: number): void {
     const host = this.#$('.segs');
+    host.style.gap = of > 20 ? '1px' : '';
     while (host.children.length < of) host.append(document.createElement('u'));
     while (host.children.length > of) host.lastElementChild!.remove();
     [...(host.children as unknown as HTMLElement[])].forEach((u, i) => {
@@ -326,6 +327,7 @@ export class RouteBox {
       this.#glyph('done');
       this.#segs(s.of, this.#step + 1, -1);
       this.#swap(this.#$('.detail'), '');
+      this.#swap(this.#$('.then'), '');
       this.#swap(this.#$('.big'), '');
       this.#swap(this.#$('.small'), '');
       this.#step = s.step;
@@ -348,6 +350,9 @@ export class RouteBox {
     this.#fit(this.#$('.title'), s.names, '14px');
     this.#swap(this.#$('.detail'), s.detail, dir, s.key);
     if (!s.key) this.#fit(this.#$('.detail'), s.names);
+    this.#root.classList.toggle('more', !!s.then);
+    this.#swap(this.#$('.then'), s.then, dir);
+    this.#fit(this.#$('.then'), s.names);
     this.#swap(this.#$('.small'), s.small);
     // the distance is written as it is: it runs, it does not swap
     const big = this.#$('.big');
@@ -373,7 +378,7 @@ export class RouteBox {
     this.#words();
   }
 
-  #parts = () => ['.dial', '.steps', '.title', '.detail', '.num'].map((s) => this.#$(s));
+  #parts = () => ['.dial', '.steps', '.title', '.detail', '.then', '.num'].map((s) => this.#$(s));
 
   #strip(on: boolean): void {
     if (!this.#space) this.#animate(this.#$('.tapebg'), on ? [{ opacity: 0 }, { opacity: 1 }] : [{ opacity: 1 }, { opacity: 0 }], on ? 130 : 80, on ? 0 : 280, 'linear');

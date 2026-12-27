@@ -30,7 +30,7 @@ const api = http.createServer((q, r) => {
 await listen(api, 5324); // fails when a development server is running: stop it first
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-signin-'));
-fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false }));
+fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false }));
 let app, log, port;
 const until = async (what, fn, ms = 30_000) => {
   for (const end = Date.now() + ms; ; await sleep(150)) {

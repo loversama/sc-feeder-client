@@ -47,7 +47,7 @@ const game = spawn(process.execPath, [gameJs, String(gamePort), 'session'], { st
 
 // --- the app -------------------------------------------------------------------------------------------
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-check-'));
-fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: true, telemetryShare: false }));
+fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: true, telemetryShare: false }));
 const electron = createRequire(import.meta.url)('electron');
 const appProc = spawn(electron, ['.', '--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`, '--remote-debugging-port=0'], {
   cwd: root,
