@@ -9,7 +9,7 @@ withDefaults(defineProps<{ label: string; pct: number | null; level?: string; wo
 <template>
   <div class="bar" :class="[level, { iconed: icon }]" :title="label">
     <p><svg v-if="icon" viewBox="0 0 24 24" role="img" :aria-label="label"><path :d="icon" /></svg><small>{{ label }}</small><b :style="color ? { color } : undefined">{{ word || (pct === null ? '—' : `${pct}%`) }}</b></p>
-    <i><s :style="{ width: `${pct ?? 0}%`, background: color || undefined }" /></i>
+    <i class="th-bar"><s :style="{ width: `${pct ?? 0}%`, background: color || undefined }" /></i>
   </div>
 </template>
 
@@ -18,7 +18,7 @@ withDefaults(defineProps<{ label: string; pct: number | null; level?: string; wo
 small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--tl-faint); white-space: nowrap; }
 b { font-size: 12.5px; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; }
 svg { display: none; flex: none; width: 13px; height: 13px; fill: none; stroke: var(--tl-faint); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-i { display: block; height: 7px; background: var(--tl-track); -webkit-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
+i { display: block; height: 7px; background: var(--tl-track); -webkit-mask: var(--th-bar-mask, repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%)); mask: var(--th-bar-mask, repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%)); }
 s { display: block; height: 100%; background: var(--tl-data, #ececf1); }
 .warn b { color: var(--tl-warn); } .warn s { background: var(--tl-warn); } .bad b { color: var(--tl-bad); } .bad s { background: var(--tl-bad); }
 @container (max-width: 104px) { .iconed small { display: none; } .iconed svg { display: block; } }

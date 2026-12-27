@@ -63,7 +63,7 @@ export function goalPlace(x: number, y: number, z: number, contract: string, sys
   for (const [, , on, lat, lon, fromCentre] of places) {
     const body = bodyById(on);
     if (!body || (system && body.system !== system) || !(fromCentre ? Math.abs(r - fromCentre) <= PLACE_M : fits(body, r))) continue;
-    if (groundDistance(at, { lat, lon }, fromCentre ?? body.radius) <= PLACE_M) found.add(on);
+    if (groundDistance(at, { lat, lon }, fromCentre || body.radius) <= PLACE_M) found.add(on);
   }
   if (found.size > 1) return 'two places could be meant';
   const named = contractBody(contract);

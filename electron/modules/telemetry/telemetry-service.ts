@@ -70,6 +70,14 @@ export type TelemetryServiceOptions = {
   log?: (level: 'info' | 'warn' | 'debug', msg: string) => void;
   /** Current telemetry passphrase (read for every connection; never kept or logged here). */
   passphrase?: PassphraseProvider;
+  /** The game has just refused the passphrase it was sent. */
+  passphraseRefused?: () => void;
+  /** True when refusing has gone on: say what to do, and stop trying in a hurry. */
+  passphraseStuck?: () => boolean;
+  /** True while somebody is likely waiting (the game runs): then never more than `EAGER_MS` between two tries, for `EAGER_FOR_MS`. */
+  eager?: () => boolean;
+  /** A stamp of the game's settings files: when it changes while not connected, try at once. */
+  gameFiles?: () => string;
   /** Override for tests */
   clientFactory?: (address: string) => Pick<TelemetryClient, 'openStream' | 'close'>;
   retryMs?: number[];
@@ -101,6 +109,13 @@ const JITTER_FIELDS: Array<{ path: string[]; step: number; maxAgeMs: number }> =
   { path: ['actor', 'vitals', 'body_temperature', 'current'], step: 0.3, maxAgeMs: 30_000 },
 ];
 
+/** How long at most between two tries while the game runs, and for how long after the game started or its files changed. */
+export const EAGER_MS = 1500;
+export const EAGER_FOR_MS = 5 * 60_000;
+
+const PASSPHRASE_STUCK =
+  'Star Citizen keeps refusing the telemetry passphrase. In the game, open Options > Comms and make a new one; if user.cfg has a server.game.telemetry.passphrase line, remove it.';
+
 export class TelemetryService extends EventEmitter {
   readonly state: TelemetryState;
   /** Fields that never leave this PC; read by the Telemetry page only. Nothing in this class passes them on. */
@@ -117,11 +132,14 @@ export class TelemetryService extends EventEmitter {
   recentEvents: Array<TelemetryEvent & { shared?: boolean }> = [];
   lastSharedSnapshot: { at: string; bytes: number; snapshot: Obj } | null = null;
 
-  #opts: Required<Omit<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'address' | 'clientId' | 'passphrase'>> & Pick<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'passphrase'>;
+  #opts: Required<Omit<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'address' | 'clientId' | 'passphrase' | 'passphraseRefused' | 'gameFiles'>> & Pick<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'passphrase' | 'passphraseRefused' | 'gameFiles'>;
   #address: string;
   #client: Pick<TelemetryClient, 'openStream' | 'close'> | null = null;
   #stream: StreamHandle | null = null;
   #retryTimer: NodeJS.Timeout | null = null;
+  #eagerSince: number | null = null;
+  #filesStamp: string | null = null;
+  #ticks = 0;
   #tickTimer: NodeJS.Timeout | null = null;
   #uploadTimer: NodeJS.Timeout | null = null;
   #eventTimer: NodeJS.Timeout | null = null;
@@ -143,6 +161,10 @@ export class TelemetryService extends EventEmitter {
       upload: opts.upload,
       clientFactory: opts.clientFactory,
       passphrase: opts.passphrase,
+      passphraseRefused: opts.passphraseRefused,
+      passphraseStuck: opts.passphraseStuck ?? (() => false),
+      eager: opts.eager ?? (() => false),
+      gameFiles: opts.gameFiles,
       isSharingEnabled: opts.isSharingEnabled ?? (() => false),
       includeBalance: opts.includeBalance ?? (() => false),
       gear: opts.gear ?? (() => undefined),
@@ -357,8 +379,9 @@ export class TelemetryService extends EventEmitter {
     if (handle !== this.#stream) return;
     this.#stream = null;
     const rejected = isPassphraseRejected(err);
+    if (rejected) this.#opts.passphraseRefused?.();
     if (err) {
-      const msg = rejected ? PASSPHRASE_HELP : err.message || String(err);
+      const msg = rejected ? (this.#opts.passphraseStuck() ? PASSPHRASE_STUCK : PASSPHRASE_HELP) : err.message || String(err);
       // UNAVAILABLE / ECONNREFUSED is the normal "game not running" case: keep it quiet.
       if (msg !== this.lastError) this.#opts.log(/UNAVAILABLE|ECONNREFUSED|No connection established/i.test(msg) ? 'debug' : 'warn', `Telemetry stream ended: ${msg}`);
       this.lastError = msg;
@@ -375,12 +398,27 @@ export class TelemetryService extends EventEmitter {
   #scheduleRetry(): void {
     if (!this.#running) return;
     const r = this.#opts.retryMs;
-    const delay = r[Math.min(this.#attempt, r.length - 1)];
+    const now = this.#opts.now();
+    this.#eagerSince = this.#opts.eager() ? (this.#eagerSince ?? now) : null;
+    const eager = this.#eagerSince !== null && now - this.#eagerSince < EAGER_FOR_MS && !this.#opts.passphraseStuck();
+    const delay = Math.min(r[Math.min(this.#attempt, r.length - 1)], eager ? EAGER_MS : Infinity);
     this.#attempt++;
     this.#retryTimer = setTimeout(() => this.#open(), delay);
   }
 
+  /** Every 2 s while not connected: the game has written its settings, so try at once. */
+  #watchGameFiles(): void {
+    if (!this.#opts.gameFiles || ++this.#ticks % 4 || this.status === 'streaming' || this.status === 'connected') return;
+    const stamp = this.#opts.gameFiles();
+    const changed = this.#filesStamp !== null && stamp !== this.#filesStamp;
+    this.#filesStamp = stamp;
+    if (!changed || !this.#retryTimer) return;
+    this.#eagerSince = null;
+    this.kick("the game's settings changed");
+  }
+
   #tick(): void {
+    this.#watchGameFiles();
     const now = this.#opts.now();
     if (this.#stream && now - this.#lastActivity >= this.#opts.silenceMs) {
       // Stream accepted but silent (opened before spawn, or game froze): restart it.

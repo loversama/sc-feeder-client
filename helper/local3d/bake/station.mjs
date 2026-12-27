@@ -15,7 +15,7 @@ import { exportStation } from './station-export.mjs';
 const [id, work] = process.argv.slice(2);
 const paint = process.env.VOIDLOG_PAINT;
 if (!work || !paint) throw Error('usage: station.mjs <station id> <workDir>, with VOIDLOG_PAINT set');
-const { source } = JSON.parse(fs.readFileSync(path.join(paint, 'data/paint', `${id}.json`), 'utf8'));
+const { source, gameLamps } = JSON.parse(fs.readFileSync(path.join(paint, 'data/paint', `${id}.json`), 'utf8'));
 
 const cache = path.join(work, 'cache');
 fs.rmSync(work, { recursive: true, force: true });
@@ -42,7 +42,7 @@ const helperDir = path.join(work, 'helper');
 const helper = startHelper(helperDir);
 await helper.started;
 lap('open the archive');
-const { placements, failed, rows } = await exportStation({ helper, helperDir, cache, source });
+const { placements, failed, rows } = await exportStation({ helper, helperDir, cache, source: { ...source, lamps: gameLamps === true } });
 lap('export');
 await helper.close();
 const helperDone = helper.events.find((e) => e.event === 'done');

@@ -48,15 +48,18 @@ function input(now: number): RouteInput {
   const phase = snap?.quantum?.phase;
   const position = getLivePosition();
   const carry = getCarried();
+  const motion = s ? motionOf(s.state, now, false) : null;
   const body = position?.bodyId ? bodyById(position.bodyId) : null;
   return {
     now,
     telemetry: s?.status === 'streaming',
     system: ['stanton', 'pyro', 'nyx'].find((n) => root.includes(n)) ?? null,
     path: path.flatMap((p) => [p.id, p.name]).filter(Boolean),
-    jump: { phase: phase === 'travelling' ? 'travelling' : phase === 'aligning' ? 'aligning' : 'idle', distance: snap?.trip?.distance ?? null, eta: snap?.trip?.eta ?? null, spool: snap?.quantum?.spool ?? 0 },
-    me: position && carry ? { system: position.system || (['stanton', 'pyro', 'nyx'].find((n) => root.includes(n)) ?? ''), bodyId: position.bodyId, lat: position.lat, lon: position.lon, height: position.height, point: body ? pointOf(body, position, now) : carry.point, error: position.error, estimate: position.estimate, fixAt: position.fixAt } : null,
-    speed: s ? (motionOf(s.state, now, false)?.speed ?? null) : null,
+    jump: { phase: phase === 'travelling' ? 'travelling' : phase === 'aligning' ? 'aligning' : 'idle', distance: snap?.trip?.distance ?? null, eta: snap?.trip?.eta ?? null, spool: snap?.quantum?.spool ?? 0, trip: snap?.trip ?? null },
+    me: position && carry ? { system: position.system || (['stanton', 'pyro', 'nyx'].find((n) => root.includes(n)) ?? ''), bodyId: position.bodyId, lat: position.lat, lon: position.lon, height: position.height, point: body ? pointOf(body, position, now) : carry.point, error: carry.error, estimate: position.estimate, fixAt: position.fixAt } : null,
+    speed: motion?.speed ?? null,
+    foot: !!motion && !motion.aboard,
+    landed: !!motion?.landed,
     ...positionOnItsWay(now),
   };
 }
@@ -65,7 +68,7 @@ function input(now: number): RouteInput {
 function tell(): void {
   const run = holder.run;
   // stale: the map says "last known" too, not a frozen exact number
-  const state = run ? { v: 1, id: run.route.id, rev: run.route.rev, step: run.index, status: run.status, ...(view?.stage === 'lost' ? { stale: true } : {}) } : null;
+  const state = run ? { v: 1, id: run.route.id, rev: run.route.rev, step: run.index, status: run.status, ...(view?.stage === 'lost' || view?.waiting ? { stale: true } : {}) } : null;
   const json = JSON.stringify(state);
   if (json === told) return;
   // gone: told once as ended, so the page forgets it too
@@ -97,7 +100,7 @@ function tick(win: WinKeys | null): void {
   if (i) holder.run!.advance(i);
   holder.tick(now, running);
   view = i && holder.run ? holder.run.view(i) : null;
-  lostSince = view?.stage === 'lost' || view?.fetching ? (lostSince ?? now) : null;
+  lostSince = view?.stage === 'lost' || view?.waiting ? (lostSince ?? now) : null;
   keep();
   tell();
   if (!holder.run) stopTicking();

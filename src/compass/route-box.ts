@@ -338,6 +338,7 @@ export class RouteBox {
       span.dataset.h = `${s.big}|`;
     } else this.#swap(big, s.big, dir);
     this.#root.classList.toggle('lost', s.stage === 'lost');
+    this.#root.classList.toggle('busy', !!s.busy);
     const halves = [this.#root.querySelector<HTMLElement>('.glyph:last-child .half.r i'), this.#root.querySelector<HTMLElement>('.glyph:last-child .half.l i')];
     if (halves[0] && halves[1]) {
       halves[0].style.transform = `rotate(${45 + Math.min(s.spool, 0.5) * 360}deg)`;
