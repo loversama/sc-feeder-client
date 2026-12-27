@@ -38,7 +38,7 @@ defineProps<{ state: CompassState; under: boolean }>();
 }
 /* under the route box */
 .list.under {
-  top: 130px;
+  top: 98px;
   margin-top: 0;
 }
 .rows {

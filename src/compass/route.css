@@ -44,6 +44,8 @@
 .less.busy .num::after { animation: none; opacity: .7; }
 /* the way walked is calmer than the nose; with no direction the strip rests */
 .walked .reel { opacity: .75; } .walked .needle { background: #9a9aa8; } .rest .reel { opacity: .4; } .rest .needle { background: #6d6d78; } .rest .chip { display: none; }
+/* resting, the people are in the list under the box: no empty row of marks between strip and box */
+.rest .lane { visibility: hidden; } .rest .body { translate: 0 -32px; }
 .walked .chip { width: auto; padding: 0 7px; margin-left: 0; transform: translateX(-50%); white-space: nowrap; letter-spacing: .02em; }
 .walker { width: 9px; height: 11px; margin-right: 4px; vertical-align: -1px; fill: #ececf1; stroke: #ececf1; stroke-width: 1.4; } .walker path { fill: none; }
 /* position lost: calm grey, nothing moves */

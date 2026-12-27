@@ -27,7 +27,7 @@ const GLYPHS: Record<RouteGlyph, string> = {
   spool: `${RING}<div class="half r"><i></i></div><div class="half l"><i></i></div>${chev('')}`,
   run: `<div class="breathe" style="position:absolute;inset:0">${full()}</div>${chev('chev')}`,
   gate: `${RING}<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="9.5"/><path d="M18.5 24l3.5-3.5 3.5 3.5"/></svg>`,
-  ground: `${RING}<svg class="ptr" viewBox="0 0 44 44"><path d="M22 9.5l7.5 22L22 27l-7.5 4.5z" style="fill:#fff;stroke:rgba(0,0,0,.7);stroke-width:1"/></svg>`,
+  ground: `${RING}<svg class="ptr" viewBox="0 0 44 44"><path d="M22 9.5l7.5 22L22 27l-7.5 4.5z" style="fill:#fff;stroke:rgba(0,0,0,.7);stroke-width:1"/></svg><svg class="aim" viewBox="0 0 44 44"><circle cx="22" cy="22" r="7.5" style="stroke:#a5a5ff"/><circle cx="22" cy="22" r="3" style="stroke:none;fill:#fff"/></svg>`,
   ended: `${full(1.4)}<svg viewBox="0 0 44 44"><path d="M17 17h10v10H17z"/></svg>`,
   done: `${full()}<svg class="tk" viewBox="0 0 44 44"><path d="M14 22.5l5.5 5.5L30 17" style="stroke-width:3"/></svg>`,
   lost: `${RING}<svg viewBox="0 0 44 44"><path d="M12.5 22h5M20 22h4M26.5 22h5" style="stroke:#b4b4c0;stroke-width:3"/></svg>`,
@@ -226,9 +226,11 @@ export class RouteBox {
     const mark = this.#$('.mark');
     const d = bearing === null || this.#space || this.#kind !== 'nose' ? null : wrap180(bearing - this.#heading);
     mark.style.opacity = d === null ? '0' : '';
-    // no heading: the dial has no arrow either, "straight up" would read as "straight ahead"
+    // no heading: the dial has no arrow either ("straight up" would read as "straight ahead"), it shows the target's sign
     const ptr = this.#root.querySelector<SVGElement>('.glyph:last-child .ptr');
     if (ptr) ptr.style.display = d === null ? 'none' : '';
+    const sign = this.#root.querySelector<SVGElement>('.glyph:last-child .aim');
+    if (sign) sign.style.display = d === null ? '' : 'none';
     if (d === null) {
       this.#side = 0;
       this.#locked = false;
