@@ -69,18 +69,18 @@ container (at this map size they are a few pixels each). The job answers with th
 
 `node stage.mjs` after a release build puts the program, StarBreaker's licence and the licence texts of every Rust
 package in it into `dist/`. electron-builder copies that folder to `resources/local3d/` beside app.asar (Windows and
-Linux; there is no game on a Mac). The builder's scripts are part of the app's own bundle, the baker as
-`dist-electron/bake-worker.mjs`. CI builds the helper only when its sources changed (`package-smoke.yml`), and the
-packaged smoke test starts both.
+Linux; there is no game on a Mac). The builder's scripts are part of the app's own bundle. CI builds the helper only when its sources changed (`package-smoke.yml`), and the
+packaged smoke test starts the helper.
 
 ## Gear
 
-`bake/builder.mjs` builds armour and guns one piece at a time: the helper stays open, exports a piece, `bake/gear.mjs`
-turns them into the small files the figure draws. `bake/build-gear.mjs <set.tsv> <workDir>` builds a whole set this way. The set file has one item per line: class, `worn` or `rigid`,
+`bake/builder.mjs` builds armour and guns one piece at a time: the helper stays open, and for each piece exports it and shapes
+it into the small files the figure draws (`src/bake/gear/`). Nothing is thinned to a fixed number of triangles: the
+surface moves no further than a set number of millimetres, so fine trim stays. `bake/build-gear.mjs <set.tsv> <workDir>` builds a whole set this way. The set file has one item per line: class, `worn` or `rigid`,
 `m`, `f` or `s`. Set `VOIDLOG_LOCAL3D` to the helper and `VOIDLOG_ARCHIVE` to the game archive. A development build
 of the app shows the result with `VOIDLOG_GEAR_DIR=<workDir>/models`.
 
-With the base undersuit in the set, `bake/head.mjs` also makes the real head of that body (`heads` in the manifest).
+With the base undersuit in the set, the helper also makes the real head of that body (`heads` in the manifest).
 A set with both bodies (the undersuit once as `m` and once as `f`) gives both.
 
 ### In the app

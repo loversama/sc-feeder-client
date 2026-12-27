@@ -672,8 +672,18 @@ pub fn file(header: String, buffers: &[Vec<u8>]) -> Vec<u8> {
     out
 }
 
-/// Thins each kind to its share of `budget` and packs it. `head`: what else the header says (`,"loc":{…}`).
-pub fn pack(c: &Collected, budget: usize, head: &str, shared: &mut Shared) -> Packed {
+/// How far a shape is thinned.
+#[derive(Clone, Copy)]
+pub enum Thin {
+    /// To this many triangles, shared among the kinds by their size (the plain head).
+    Triangles(usize),
+    /// As far as nothing moves more than this many metres: a simple piece gets small by itself, a rich one keeps
+    /// what it needs.
+    Within(f64),
+}
+
+/// Thins each kind and packs it. `head`: what else the header says (`,"loc":{…}`).
+pub fn pack(c: &Collected, thin: Thin, head: &str, shared: &mut Shared) -> Packed {
     let groups: Vec<_> = c.groups.iter().filter(|g| !g.1.idx.is_empty()).collect();
     let total = groups.iter().map(|g| g.1.idx.len()).sum::<usize>() / 3;
     let (mut lo, mut hi) = ([1e9; 3], [-1e9; 3]);
@@ -702,11 +712,16 @@ pub fn pack(c: &Collected, budget: usize, head: &str, shared: &mut Shared) -> Pa
             let rgb = [0.37, 0.61, 0.83].map(|f| (p as f64 * f % 1.0) as f32);
             attributes.extend([g.nor[i * 3] as f32, g.nor[i * 3 + 1] as f32, g.nor[i * 3 + 2] as f32, g.ao[i] as f32, rgb[0], rgb[1], rgb[2]]);
         }
-        let glass = kind == "glass";
-        let share = (budget as f64 * idx.len() as f64 / 3.0 / total as f64).floor() as usize;
-        let want = share.max(if glass { 900 } else { 150 }) * 3;
-        if idx.len() > want {
-            idx = simplify(&idx, &positions, &attributes, &[1.2, 1.2, 1.2, 0.12, 0.3, 0.3, 0.3], want, if glass { 0.004 } else { 0.025 });
+        match thin {
+            Thin::Triangles(budget) => {
+                let glass = kind == "glass";
+                let share = (budget as f64 * idx.len() as f64 / 3.0 / total as f64).floor() as usize;
+                let want = share.max(if glass { 900 } else { 150 }) * 3;
+                if idx.len() > want {
+                    idx = simplify(&idx, &positions, &attributes, &[1.2, 1.2, 1.2, 0.12, 0.3, 0.3, 0.3], want, if glass { 0.004 } else { 0.025 });
+                }
+            }
+            Thin::Within(metres) => idx = simplify_within(&idx, &positions, &attributes, metres as f32),
         }
         if idx.is_empty() {
             continue;
@@ -785,6 +800,57 @@ pub fn simplify(indices: &[u32], positions: &[f32], attributes: &[f32], weights:
     out
 }
 
+/// What counts as much as the largest movement: a normal, shade or paint off by this. The number for normals is far
+/// under the turn that shows: the thinner spreads an error over all it touches, and at 0.25 large flat plates came
+/// out with big dark triangles.
+const NORMAL_OFF: f32 = 0.01;
+const SHADE_OFF: f32 = 0.2;
+const PAINT_OFF: f32 = 0.3;
+/// Normals further apart than this cosine at one place are a hard edge.
+const HARD_EDGE: f32 = 0.7;
+
+/// Thins as far as the surface moves no more than `metres` (meshoptimizer's measure, not a strict largest distance).
+/// `attributes`: normal, shade and paint, seven for every position. Hard edges stay.
+pub fn simplify_within(indices: &[u32], positions: &[f32], attributes: &[f32], metres: f32) -> Vec<u32> {
+    const ERROR_ABSOLUTE: u32 = 4;
+    const PERMISSIVE: u32 = 32;
+    const PROTECT: u8 = 2;
+    let n = positions.len() / 3;
+    if indices.is_empty() || n == 0 {
+        return Vec::new();
+    }
+    // meshoptimizer weighs attributes against positions scaled to the shape's own size
+    let mut extent = 0f32;
+    for k in 0..3 {
+        let axis = positions.iter().skip(k).step_by(3);
+        extent = extent.max(axis.clone().copied().fold(f32::MIN, f32::max) - axis.copied().fold(f32::MAX, f32::min));
+    }
+    let unit = metres / extent.max(1e-6);
+    let weights = [NORMAL_OFF, NORMAL_OFF, NORMAL_OFF, SHADE_OFF, PAINT_OFF, PAINT_OFF, PAINT_OFF].map(|off| unit / off);
+    let normal = |i: usize| [attributes[i * 7], attributes[i * 7 + 1], attributes[i * 7 + 2]];
+    let mut first: HashMap<[u32; 3], Vec<usize>> = HashMap::new();
+    for i in 0..n {
+        first.entry([0, 1, 2].map(|k| positions[i * 3 + k].to_bits())).or_default().push(i);
+    }
+    let mut lock = vec![0u8; n];
+    for same in first.values() {
+        let a = normal(same[0]);
+        if same.iter().any(|&i| normal(i).iter().zip(a).map(|(x, y)| x * y).sum::<f32>() < HARD_EDGE) {
+            for &i in same {
+                lock[i] = PROTECT;
+            }
+        }
+    }
+    let mut out = vec![0u32; indices.len()];
+    // SAFETY: `out` holds as many indices as go in; seven attributes and one lock byte for every position
+    let count = unsafe {
+        ffi::meshopt_simplifyWithAttributes(out.as_mut_ptr(), indices.as_ptr(), indices.len(), positions.as_ptr(), n, 12,
+            attributes.as_ptr(), 7 * 4, weights.as_ptr(), 7, lock.as_ptr(), 0, metres, ERROR_ABSOLUTE | PERMISSIVE, std::ptr::null_mut())
+    };
+    out.truncate(count);
+    out
+}
+
 /// Every material's layer colours, by the name they are kept under: for a recolour of a shape already made.
 pub fn colours_by_key(d: &Doc) -> HashMap<String, String> {
     let keys = material_keys(d);
@@ -833,4 +899,38 @@ pub fn geometry_key(d: &Doc, world: &[Mat], nodes: &[usize], slot: &str, body: &
         }
     }
     h.finalize().iter().map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::simplify_within;
+
+    /// A square of 0.2 m, `n` by `n` cells, lifted by `high` along its middle line.
+    fn sheet(n: usize, high: f32) -> (Vec<u32>, Vec<f32>, Vec<f32>) {
+        let (mut idx, mut pos, mut at) = (Vec::new(), Vec::new(), Vec::new());
+        for y in 0..=n {
+            for x in 0..=n {
+                pos.extend([x as f32 / n as f32 * 0.2, y as f32 / n as f32 * 0.2, if x == n / 2 { high } else { 0.0 }]);
+                at.extend([0.0, 0.0, 1.0, 1.0, 0.0, 0.0, 0.0]);
+            }
+        }
+        for y in 0..n {
+            for x in 0..n {
+                let a = (y * (n + 1) + x) as u32;
+                let up = n as u32 + 1;
+                idx.extend([a, a + 1, a + up, a + 1, a + up + 1, a + up]);
+            }
+        }
+        (idx, pos, at)
+    }
+
+    #[test]
+    fn a_flat_sheet_gets_small_and_thin_trim_stays() {
+        let (idx, pos, at) = sheet(20, 0.0);
+        assert!(simplify_within(&idx, &pos, &at, 0.0006).len() / 3 < 20);
+        let (idx, pos, at) = sheet(20, 0.003);
+        let out = simplify_within(&idx, &pos, &at, 0.0006);
+        assert!(out.len() < idx.len() / 2);
+        assert!(out.iter().any(|&i| pos[i as usize * 3 + 2] > 0.0), "the raised line is still there");
+    }
 }

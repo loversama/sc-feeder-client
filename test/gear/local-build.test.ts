@@ -2,7 +2,7 @@ import { gearRank, nothingKnown } from '../../shared/local3d-order';
 /** The development source that builds models on this PC (gear-build.ts), with a made-up builder. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -20,14 +20,14 @@ const RIFLE = 'made_up_rifle_01';
 const sleep = (ms = 25) => new Promise((done) => setTimeout(done, ms));
 
 /** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
-function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string | null; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number; around?: string[]; station?: () => number } = {}) {
+function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string | null; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number; around?: string[]; station?: () => number; atOnce?: number } = {}) {
   const queue: Array<{ piece: Piece; done: () => void; fail: (e: Error) => void; promise: Promise<unknown> }> = [];
   const waitingFor = (piece: Piece) => {
     const item = { piece } as (typeof queue)[number];
     item.promise = new Promise((resolve, reject) => Object.assign(item, { done: () => resolve('made'), fail: reject }));
     return item;
   };
-  const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], told: [] as string[][], warned: [] as string[], pending: [] as string[], waiting: [] as Array<string | null> };
+  const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], atOnce: [] as number[], told: [] as string[][], warned: [] as string[], pending: [] as string[], waiting: [] as Array<string | null> };
   const machine = { disk: change.disk ?? 100e9, free: change.free ?? 16e9, archive: change.archive === undefined ? 'now' : change.archive, writtenAt: change.writtenAt ?? 0, time: 1e9 };
   const manifest: { items: Record<string, { slot: string; paint: string[]; files: Record<string, unknown> }>; bodies: Record<string, unknown> } = { items: {}, bodies: {} };
   const game = { running: change.running ?? false };
@@ -54,8 +54,10 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     stationRank: change.station,
     freeDisk: () => machine.disk,
     warn: (m) => log.warned.push(m),
-    open: async () => {
+    atOnce: change.atOnce,
+    open: async (atOnce) => {
       log.opened++;
+      log.atOnce.push(atOnce);
       return {
         piece: (piece, options) =>
           {
@@ -88,7 +90,8 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     await sleep();
   };
   const waiting = () => queue.map((q) => `${q.piece.cls}.${q.piece.body}`);
-  return { models, step, waiting, log, game, dir, machine, manifest, work, write };
+  const die = () => queue.splice(0).forEach((q, i) => q.fail(Object.assign(Error('helper ended with 134'), { during: i === 0 })));
+  return { models, step, die, waiting, log, game, dir, machine, manifest, work, write };
 }
 
 test('the switch: off unless asked for, and never in a packaged app', () => {
@@ -422,6 +425,50 @@ test('after the yes, everything is built one piece at a time: own first, then wh
   await r.models.dispose();
 });
 
+const MANY = ['made_up_a_rifle_01', 'made_up_b_rifle_01', 'made_up_c_rifle_01', 'made_up_d_rifle_01', 'made_up_e_rifle_01'];
+
+test('several side by side: as many as the builder works on, none twice', async () => {
+  const r = rig({ everything: MANY, atOnce: 4 });
+  await look(r);
+  // the builder itself builds the body before anything that is worn
+  assert.deepEqual(r.waiting(), [`${STAND_IN}.m`, ...MANY.slice(0, 3).map((c) => `${c}.s`)]);
+  await r.step();
+  assert.deepEqual(r.waiting(), MANY.slice(0, 4).map((c) => `${c}.s`));
+  await r.step();
+  assert.deepEqual(r.waiting(), MANY.slice(1).map((c) => `${c}.s`), 'the next one takes the free place, none twice');
+  for (let i = 0; i < 4; i++) await r.step();
+  assert.deepEqual(r.waiting(), []);
+  assert.deepEqual(r.log.atOnce, [4]);
+  await r.models.dispose();
+});
+
+test('a helper that dies with several pieces in it: one at a time after that, and only the piece at fault is left out', async () => {
+  const r = rig({ everything: MANY, atOnce: 4 });
+  await look(r);
+  await r.step();
+  // the second of the four ends the helper: all four only know that it ended
+  const all = async () => {
+    r.die();
+    await sleep();
+    r.models.gameChanged(false);
+    await sleep();
+  };
+  await all();
+  assert.deepEqual(r.log.atOnce, [4, 1]);
+  assert.equal(r.waiting().length, 4, 'none lost');
+  // the first of them is built, the next ends the helper twice on its own
+  await r.step();
+  const bad = r.waiting()[0];
+  await all();
+  assert.equal(r.waiting()[0], bad, 'once more');
+  await all();
+  assert.ok(!r.waiting().includes(bad), 'its second death');
+  assert.equal(r.log.warned.filter((m) => m.includes('ended twice')).length, 1);
+  while (r.waiting().length) await r.step();
+  assert.equal(r.log.built.length, 5, 'the body and the four others');
+  await r.models.dispose();
+});
+
 test('paused stays paused over a restart, and goes on where it was', async () => {
   const first = rig({ everything: [HELMET, RIFLE] });
   await look(first);
@@ -577,8 +624,8 @@ test('what an older builder could not build is tried again by a newer one', asyn
 });
 
 /**
- * builder.mjs itself, with a made-up helper and baker: `game` is what the archive's index and the database hold.
- * The helper answers as the real one does (jobs.rs: values, reads, sums).
+ * builder.mjs itself, with a made-up helper: `game` is what the archive's index and the database hold.
+ * The helper answers as the real one does (jobs.rs: gear, values, reads, sums).
  */
 async function madeUp() {
   const work = await fs.mkdtemp(path.join(os.tmpdir(), 'vl-builder-'));
@@ -587,6 +634,7 @@ async function madeUp() {
   process.env.VOIDLOG_ARCHIVE = archive;
   const game = { sums: { mesh: '1', paint: '1', other: '1' } as Record<string, string>, tint: 'red', baked: [] as string[], jobs: [] as string[] };
   let read: string[] = [];
+  const manifest = { items: {} as Record<string, unknown>, bodies: {} };
   const helper = {
     started: Promise.resolve(),
     events: [],
@@ -597,38 +645,36 @@ async function madeUp() {
         const [kind, ...rest] = line.split('\t');
         game.jobs.push(kind);
         let data: unknown;
-        if (kind === 'rigid') read.push('mesh', 'paint');
+        if (kind === 'gear') {
+          const [cls, , body] = rest;
+          read.push('mesh', 'paint');
+          game.baked.push(cls);
+          mkdirSync(path.join(work, 'models'), { recursive: true });
+          writeFileSync(path.join(work, 'models', `${cls}.bin`), 'x');
+          manifest.items[cls] = { files: { [body]: { file: `${cls}.bin` } } };
+          writeJson(path.join(work, 'models', 'manifest.json'), manifest);
+          // what was read for it comes with the piece, and its place in the order of the lists
+          data = { made: {}, manifest, turn: game.baked.length, reads: read.map((name) => [name, game.sums[name]]) };
+          read = [];
+        }
         if (kind === 'values') data = [`tint ${game.tint}`];
-        if (kind === 'reads') [data, read] = [read.map((name) => [name, game.sums[name]]), []];
         if (kind === 'sums') data = rest.map((name) => game.sums[name] ?? null);
         return { ok: true, kind, data };
       }),
     close: async () => {},
     abort: async () => {},
   };
-  const manifest = { items: {} as Record<string, unknown>, bodies: {} };
-  const baker = {
-    bake: async ({ cls, body }: Piece) => {
-      game.baked.push(cls);
-      await fs.mkdir(path.join(work, 'models'), { recursive: true });
-      await fs.writeFile(path.join(work, 'models', `${cls}.bin`), 'x');
-      manifest.items[cls] = { files: { [body]: { file: `${cls}.bin` } } };
-      writeJson(path.join(work, 'models', 'manifest.json'), manifest);
-      return { made: {}, manifest };
-    },
-    stop: async () => {},
-  };
   /** One run of the builder; `patched` as after a game update. */
   const run = async (patched = false) => {
     if (patched) await fs.appendFile(archive, '.');
-    const builder = await openBuilder(work, { helper, baker });
+    const builder = await openBuilder(work, { helper });
     game.jobs.length = 0;
     const answer = (await builder.piece({ cls: RIFLE, how: 'rigid', body: 's' })) as { made: unknown; from: Record<string, string> };
     await builder.close();
     assert.equal(answer.from[`${RIFLE}.s`], stampId(stampOf(archive)), 'marked as built from the files there are');
     return answer;
   };
-  return { work, game, run };
+  return { work, game, run, helper };
 }
 
 test('after a game update a piece whose files and values are the same is kept and marked anew', async () => {
@@ -664,6 +710,22 @@ test('after a game update a piece is built again when a file, a value or the bui
   assert.equal(b.game.baked.length, 5, 'an older builder');
 });
 
+test('builder.mjs says which piece the helper died on', async () => {
+  const b = await madeUp();
+  let ended: Error | null = null;
+  const helper = {
+    ...b.helper,
+    stopped: () => ended,
+    send: async () => {
+      ended = Error('helper ended with 134');
+      throw ended;
+    },
+  };
+  const builder = await openBuilder(b.work, { helper });
+  const pieces = [RIFLE, 'made_up_rifle_02'].map((cls) => builder.piece({ cls, how: 'rigid', body: 's' }).then(() => null, (e: Error & { during?: boolean }) => !!e.during));
+  assert.deepEqual(await Promise.all(pieces), [true, false]);
+});
+
 test('pause stops what is on screen too and says so; Resume goes on with it', async () => {
   const r = rig();
   await r.models.set([RIFLE], 'm');
@@ -693,6 +755,46 @@ test('switched off nothing is built; switched on again the list goes on', async 
   r.models.setOn(true);
   await sleep();
   assert.deepEqual(r.waiting(), [`${STAND_IN}.m`]);
+  await r.models.dispose();
+});
+
+/** The helper crashes on the piece at hand: that one is told so, the others only that it ended. */
+async function crash(r: ReturnType<typeof rig>) {
+  r.die();
+  await sleep();
+  // the next look for the game
+  r.models.gameChanged(false);
+  await sleep();
+}
+
+test('a helper that dies on the second of five pieces: it gets one more try, the other four are built', async () => {
+  const r = rig();
+  const others = ['made_up_rifle_01', 'made_up_rifle_02', 'made_up_rifle_03'];
+  await r.models.set([HELMET, ...others], 'm');
+  await sleep();
+  assert.equal(r.waiting().length, 5);
+  await r.step();
+  const second = r.waiting()[0];
+  await crash(r);
+  assert.equal(r.waiting()[0], second, 'first again');
+  await crash(r);
+  while (r.waiting().length) await r.step();
+  assert.equal(r.log.built.length, 4);
+  assert.ok(!r.log.built.includes(second));
+  assert.ok(!r.log.waiting.includes('helper'));
+  assert.deepEqual(r.log.warned, [`Gear model not built for ${second.split('.')[0]}: the builder ended twice on it`]);
+  assert.deepEqual(r.log.pending, []);
+  await r.models.dispose();
+});
+
+test('a helper that dies on whatever it is given is given up on, with no more than two pieces failed', async () => {
+  const r = rig();
+  await r.models.set([HELMET, 'made_up_rifle_01', 'made_up_rifle_02'], 'm');
+  await sleep();
+  for (let n = 0; n < 5; n++) await crash(r);
+  assert.equal(r.log.waiting.at(-1), 'helper');
+  assert.deepEqual(r.waiting(), []);
+  assert.equal(r.log.warned.filter((m) => m.includes('ended twice')).length, 2);
   await r.models.dispose();
 });
 
@@ -782,4 +884,19 @@ test('with the one order: the other body only for what is worn around, its stand
   await sleep();
   assert.equal(second.waiting().length, 1);
   await second.models.dispose();
+});
+
+test('a log that was just written and is no longer: no wait while no game process was ever seen', async () => {
+  let time = 1e9;
+  let verdict = { running: true, via: 'game-log' };
+  const waits = buildWaits({ verdict: () => verdict, check: async () => ({ steps: [{ step: 'tasklist', ok: true, found: false }] }), now: () => time });
+  waits();
+  await sleep();
+  assert.equal(waits(), false);
+  // the watcher keeps its last yes for a minute after the log goes quiet
+  verdict = { running: true, via: 'cached' };
+  time += 5_000;
+  assert.equal(waits(), false);
+  verdict = { running: true, via: 'game-log' };
+  assert.equal(waits(), false, 'and a later written log is still looked into');
 });

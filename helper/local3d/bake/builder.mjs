@@ -1,6 +1,6 @@
-// Builds pieces of gear one at a time: the helper is started once and keeps the game archive open, each piece is
-// exported, baked into <work>/models, and what was exported for it is deleted before the next. The app says where the
-// helper, the game archive and the baker's script are; run from a terminal they come from the environment:
+// Builds pieces of gear one at a time: the helper is started once and keeps the game archive open, and for each piece
+// exports and shapes it into <work>/models. The app says where the helper and the game archive are; run from a
+// terminal they come from the environment:
 // VOIDLOG_LOCAL3D (the helper) and VOIDLOG_ARCHIVE (the game archive).
 //
 //   const builder = await openBuilder(work);
@@ -19,43 +19,8 @@ import path from 'node:path';
 import readline from 'node:readline';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
-import { Worker } from 'node:worker_threads';
 import { readJson, readPacked, stampOf, writeJson, writePacked } from './files.mjs';
 import { BASE, BUILDER, stampId } from './kinds.mjs';
-import { poses } from './poses.mjs';
-import { HEAD_TEXTURES } from './head.mjs';
-
-/** Bakes on its own thread; `stop` ends it in the middle of a piece. */
-function startBaker(work, script) {
-  // the cap covers the script's own memory, not the buffers of the files it reads (0.55 to 0.74 GB at peak in all)
-  const worker = new Worker(script ?? path.join(import.meta.dirname, 'bake-worker.mjs'), { workerData: { work }, resourceLimits: { maxOldGenerationSizeMb: 1024 } });
-  let pending = null;
-  let broken = null;
-  const fail = (e) => {
-    broken ??= e;
-    pending?.reject(broken);
-    pending = null;
-  };
-  worker.on('message', (m) => {
-    if (m.ready) return;
-    if (m.error) pending?.reject(Error(m.error));
-    else pending?.resolve(m);
-    pending = null;
-  });
-  worker.on('error', fail);
-  worker.on('exit', () => fail(Error('baking ended')));
-  return {
-    bake: (piece, textures) => new Promise((resolve, reject) => {
-      if (broken) return reject(broken);
-      pending = { resolve, reject };
-      worker.postMessage({ piece, textures });
-    }),
-    stop(why) {
-      fail(why);
-      return worker.terminate();
-    },
-  };
-}
 
 /** The helper in one-by-one mode. `send` answers with the progress lines of the jobs sent. */
 export function startHelper(work, { program = process.env.VOIDLOG_LOCAL3D, archive = process.env.VOIDLOG_ARCHIVE } = {}) {
@@ -126,27 +91,21 @@ export function startHelper(work, { program = process.env.VOIDLOG_LOCAL3D, archi
 }
 
 /**
- * `program`, `archive` and `workerFile` say where things are; without them the environment and this folder do.
- * `helper` and `baker` are for tests; both are otherwise started here.
+ * `program` and `archive` say where things are; without them the environment does. `helper` is for tests; it is
+ * otherwise started here.
  */
 export async function openBuilder(work, parts = {}) {
   const archive = parts.archive ?? process.env.VOIDLOG_ARCHIVE;
-  const folders = ['gear', 'pose', 'tex'].map((d) => path.join(work, d));
-  // everything exported on the way goes as soon as it has been used; only the models stay
-  const clear = () => process.env.VOIDLOG_KEEP || folders.forEach((d) => fs.rmSync(d, { recursive: true, force: true }));
   fs.mkdirSync(work, { recursive: true });
-  clear(); // left by a run that was ended
   const helper = parts.helper ?? startHelper(work, { program: parts.program, archive });
   await helper.started;
-  // the helper can shape a piece itself, straight from the export; the baker on a thread is then not needed
-  const native = parts.native ?? !!process.env.VOIDLOG_NATIVE_BAKE;
-  const baker = parts.baker ?? (native ? { stop() {} } : startBaker(work, parts.workerFile));
-  helper.closed.then(() => baker.stop(helper.stopped()));
   const listed = path.join(work, 'models', 'manifest.json');
   let manifest = readJson(listed, { items: {}, bodies: {} });
   const waiting = [];
   const asked = new Map();
   let busy = null;
+  let turn = 0;
+  const atOnce = parts.atOnce ?? 1;
 
   // which game files each piece was built from: after an update it is looked at again
   const files = stampOf(archive);
@@ -185,56 +144,56 @@ export async function openBuilder(work, parts = {}) {
   }
 
   /** What the piece just built took from the game, kept for the next update. Without it the piece is built again. */
-  async function keep(piece, key) {
+  async function keep(piece, key, reads) {
     const [values] = await helper.send([valuesJob(piece)]);
-    const [reads] = await helper.send(['reads']);
-    if (!values.ok || !reads.ok) return fs.rmSync(recordFile(key), { force: true });
+    if (!values.ok || !reads) return fs.rmSync(recordFile(key), { force: true });
     fs.mkdirSync(path.join(work, 'built-from'), { recursive: true });
-    writePacked(recordFile(key), { builder: BUILDER, entries: reads.data, values: sumOf(values.data) });
+    writePacked(recordFile(key), { builder: BUILDER, entries: reads, values: sumOf(values.data) });
   }
 
-  async function buildNative({ cls, how, body }) {
-    await helper.send(['reads']);
+  /** The helper exports and shapes the piece in one job. */
+  async function build({ cls, how, body }) {
     const [done] = await helper.send([`gear\t${cls}\t${how}\t${body}`]);
     if (!done.ok) throw Error(done.error);
-    manifest = done.data.manifest;
-    await keep({ cls, how, body }, `${cls}.${body}`);
+    // several jobs answer as they end: only a later list takes the place of the one at hand
+    if (done.data.turn > turn) {
+      turn = done.data.turn;
+      manifest = done.data.manifest;
+    }
+    await keep({ cls, how, body }, `${cls}.${body}`, done.data.reads);
     stamp(`${cls}.${body}`);
     return done.data.made;
   }
 
-  async function build({ cls, how, body }) {
-    if (native) return buildNative({ cls, how, body });
-    const jobs = [];
-    if (cls === BASE) {
-      // the two ways a gun or pistol is held, from the game's own animations; and what the real head is coloured from
-      const who = body === 'f' ? 'female_v2' : 'male_v7';
-      for (const [name, clip] of [['stockedneutral', 'stocked'], ['pistolneutral', 'pistol']]) {
-        jobs.push(`pose\t${name}\t${body}\tAnimations/Characters/Human/${who}/interaction/carry_lowered/${clip}_neutral_stand_idle_carry_01.caf\t`);
-      }
-      for (const texture of HEAD_TEXTURES[body]) jobs.push(`tex\t${texture}`);
-    }
-    jobs.push(how === 'worn' ? `worn\t${cls}\t${body}${cls === BASE ? '\tundersuit' : ''}` : `rigid\t${cls}\t${body}`);
+  /** The pieces at work, up to `atOnce`. */
+  const working = new Set();
+  let wake = () => {};
+  /** Bodies the helper has read: the first piece of one is built alone, so that the others do not read it over. */
+  const read = new Set();
+
+  async function one(next, piece) {
     try {
-      // forgotten: what was read before this piece, by a check or a piece that failed
-      await helper.send(['reads']);
-      const done = await helper.send(jobs);
-      const bad = done.find((e) => !e.ok && e.kind !== 'tex');
-      if (bad) throw Error(bad.error);
-      if (cls === BASE) await poses(path.join(work, 'pose'));
-      const textures = Object.fromEntries(done.flatMap((e) => Object.entries(e.textures ?? {})).map(([p, n]) => [p, `${n}.rgba`]));
-      const baked = await baker.bake({ cls, how, body }, textures);
-      manifest = baked.manifest;
-      await keep({ cls, how, body }, `${cls}.${body}`);
-      stamp(`${cls}.${body}`);
-      return baked.made;
-    } finally {
-      clear();
+      const made = (await current(piece)) ? 'already there' : await build(piece);
+      if (made !== 'already there') read.add(piece.body);
+      // with what is listed now, so that nobody has to read it from disk again
+      next.resolve({ made, manifest, from: builtFrom });
+    } catch (e) {
+      // says which piece the helper was on when it ended: the others only waited
+      next.reject(helper.stopped() ? Object.assign(Error(e.message), { during: true }) : e);
     }
   }
 
+  const room = () => new Promise((resolve) => {
+    wake = resolve;
+    for (const piece of working) void piece.then(resolve);
+  });
+
   async function run() {
-    while (waiting.length) {
+    while (waiting.length || working.size) {
+      if (!waiting.length || working.size >= atOnce) {
+        await room();
+        continue;
+      }
       const next = waiting[0];
       const { piece } = next;
       try {
@@ -242,15 +201,22 @@ export async function openBuilder(work, parts = {}) {
         if (stampOf(archive) !== files) await helper.abort();
         if (helper.stopped()) throw helper.stopped();
         const base = { cls: BASE, how: 'worn', body: piece.body };
-        if (piece.body !== 's' && piece.cls !== BASE && !(await current(base))) {
+        const needsBase = piece.body !== 's' && piece.cls !== BASE && !(await current(base));
+        const alone = needsBase || (piece.body !== 's' && !read.has(piece.body));
+        if (alone && working.size) {
+          await room();
+          continue;
+        }
+        if (needsBase) {
           // said as the body's: what is missing there says nothing about the piece that was asked for
           await build(base).catch((e) => { throw Error(`body: ${e.message}`); });
+          read.add(piece.body);
           continue; // something may have been put to the front meanwhile
         }
         waiting.splice(waiting.indexOf(next), 1);
-        const made = (await current(piece)) ? 'already there' : await build(piece);
-        // with what is listed now, so that nobody has to read it from disk again
-        next.resolve({ made, manifest, from: builtFrom });
+        const job = one(next, piece).finally(() => working.delete(job));
+        working.add(job);
+        if (alone) await job;
       } catch (e) {
         if (waiting.includes(next)) waiting.splice(waiting.indexOf(next), 1);
         next.reject(e);
@@ -273,6 +239,7 @@ export async function openBuilder(work, parts = {}) {
         asked.set(key, item);
         if (front) waiting.unshift(item);
         else waiting.push(item);
+        wake();
       } else if (front && waiting.includes(item)) {
         waiting.splice(waiting.indexOf(item), 1);
         waiting.unshift(item);
@@ -284,12 +251,10 @@ export async function openBuilder(work, parts = {}) {
     async abort() {
       await helper.abort();
       await busy;
-      clear();
     },
     async close() {
       await busy;
       await helper.close();
-      clear();
     },
   };
 }

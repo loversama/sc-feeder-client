@@ -40,7 +40,8 @@ export function buildWaits(d: { verdict: () => { running: boolean; via: string |
   return () => {
     const { running, via } = d.verdict();
     if (!running) return false;
-    if (via !== 'game-log') seen = true;
+    // 'cached' is the watcher holding on to its last yes for a minute, which may have been the log alone
+    if (via !== 'game-log' && via !== 'cached') seen = true;
     if (seen) return true;
     if (now() - checkedAt >= 30_000) {
       checkedAt = now();
@@ -105,7 +106,10 @@ export const neverBuilt = (error: string, cls: string): boolean =>
 export function builtGearModels(d: {
   /** Where the builder leaves its models and manifest.json. */
   models: string;
-  open: () => Promise<Builder>;
+  /** A builder that works on `atOnce` pieces side by side. */
+  open: (atOnce: number) => Promise<Builder>;
+  /** How many pieces that is; one when left out. */
+  atOnce?: number;
   gameRunning: () => boolean;
   /** Classes that have a model now. */
   built: (classes: string[]) => void;
@@ -147,12 +151,17 @@ export function builtGearModels(d: {
   let wanted = new Map<string, Piece>();
   const inFlight = new Set<string>();
   const failed = new Map<string, Piece>();
+  /** How often the helper died while on a piece. */
+  const deaths = new Map<string, number>();
   /** `cls.body` of what can never be built, with the game files that was found in. */
   const hopeless = new Map<string, string>();
   /** Why the last tries failed where the PC was in the way; nothing of it is remembered. */
   let trouble: ReturnType<typeof inTheWay> = null;
   const told = new Set<string>();
   let builder: Promise<Builder> | null = null;
+  /** The helper died with several pieces in it: one at a time from then on, so that the piece at fault is known. */
+  let alone = false;
+  const atOnce = () => (alone ? 1 : (d.atOnce ?? 1));
   let closing: Promise<void> = Promise.resolve();
   let idle: ReturnType<typeof setTimeout> | undefined;
   let tell: ReturnType<typeof setTimeout> | undefined;
@@ -197,6 +206,7 @@ export function builtGearModels(d: {
       // other game files: what could not be built may be buildable now, and a builder on the old ones ends
       for (const [key, piece] of failed) wanted.set(key, piece);
       failed.clear();
+      deaths.clear();
       stops = 0;
       wait.clear();
       todo = null;
@@ -251,6 +261,9 @@ export function builtGearModels(d: {
   const stopped = (e: unknown) => /helper (stopped|ended)|baking ended/.test((e as Error).message);
 
   const forGame = (e: unknown) => gameRuns((e as Error).message);
+
+  /** The helper crashed (no word why it stops: out of memory, a fault) while on this piece. */
+  const diedOn = (e: unknown) => (e as { during?: boolean }).during === true && /helper ended with/.test((e as Error).message);
 
   const paused = () => (queue ? queue.state.paused : pausedHere);
 
@@ -312,7 +325,7 @@ export function builtGearModels(d: {
     const list = plan(queue!.state.body);
     const wants = ({ cls, piece, key, body }: Planned) => {
       const built = !!have.items[cls]?.files[piece.body] && (cls !== STAND_IN || !!have.bodies[body]) && (files == null || from[key] === files);
-      return !built && !failed.has(key) && queue!.state.failed[key] !== (files ?? '');
+      return !built && !failed.has(key) && !wanted.has(key) && !inFlight.has(key) && queue!.state.failed[key] !== (files ?? '');
     };
     let next = list.find(wants);
     // the stand-in undersuit brings the body: before anything that is worn on it
@@ -325,21 +338,27 @@ export function builtGearModels(d: {
     return next ? [next.key, next.piece] : null;
   }
 
-  /** One piece at a time, so that what a view asks for is at most one piece away. */
+  /** No more in the builder than it works on at once, so that what a view asks for is at most one piece away. */
   async function feed(): Promise<void> {
     if (!queue || feeding) return;
     feeding = true;
     try {
       await queue.loaded;
-      if (!on || held || wanted.size || inFlight.size || blocked()) return;
-      const next = await nextPiece();
-      more = !!next;
-      // a place that is needed sooner: it has the PC to itself
-      if (next && (d.stationRank?.() ?? Infinity) < listRank) return void drop(); // and its memory
-      if (next && !inFlight.size) {
+      let added = false;
+      while (on && !held && !blocked() && wanted.size + inFlight.size < atOnce()) {
+        const next = await nextPiece();
+        more = !!next || wanted.size + inFlight.size > 0;
+        // a view may have asked meanwhile
+        if (!next || wanted.size + inFlight.size >= atOnce()) break;
+        // a place that is needed sooner: it has the PC to itself once the pieces in work are done
+        if ((d.stationRank?.() ?? Infinity) < listRank) {
+          if (!wanted.size && !inFlight.size) return void drop(); // and its memory
+          break;
+        }
         wanted.set(...next);
-        flush();
+        added = true;
       }
+      if (added) flush();
     } catch (e) {
       d.warn(`Gear models: the list of everything could not be made: ${(e as Error).message}`);
     } finally {
@@ -358,7 +377,7 @@ export function builtGearModels(d: {
     }
     if (!on || ended || reason || !wanted.size) return;
     clearTimeout(idle);
-    builder ??= closing.then(d.open);
+    builder ??= closing.then(() => d.open(atOnce()));
     const using = builder;
     const pieces = [...wanted];
     wanted = new Map();
@@ -371,6 +390,7 @@ export function builtGearModels(d: {
             (answer) => {
               relist(answer);
               stops = 0;
+              deaths.delete(key);
               open.delete(key);
               tellPending();
               if (onView.has(key)) arrived(piece.cls);
@@ -383,12 +403,29 @@ export function builtGearModels(d: {
               relist(undefined);
               if (stopped(e)) {
                 // the game started, a patch, or the helper died: wanted again, by the next builder
-                wanted.set(key, piece);
+                let twice = false;
                 if (builder === using) {
                   // the game is a reason to wait, never a failure of the helper
                   if (forGame(e)) helperSawGame = true;
-                  else if (!d.gameRunning()) stops++;
+                  else if (!d.gameRunning()) {
+                    const several = atOnce() > 1 && inFlight.size > 1;
+                    if (several && diedOn(e)) alone = true;
+                    const times = !several && diedOn(e) ? (deaths.get(key) ?? 0) + 1 : 0;
+                    if (times) deaths.set(key, times);
+                    // one more try; a second death is the piece's, and one piece counts once towards giving up
+                    twice = times >= 2;
+                    if (!twice) stops++;
+                  }
                   void drop();
+                }
+                if (!twice) wanted.set(key, piece);
+                else {
+                  // for this run only: it may have been memory, so a restart tries again
+                  deaths.delete(key);
+                  failed.set(key, piece);
+                  d.warn(`Gear model not built for ${piece.cls}: the builder ended twice on it`);
+                  tellPending();
+                  if (onView.has(key)) arrived(piece.cls);
                 }
               } else if (inTheWay((e as Error).message)) {
                 // says nothing about the piece: it waits and is tried again
@@ -434,7 +471,7 @@ export function builtGearModels(d: {
 
   function done(key: string): void {
     inFlight.delete(key);
-    if (inFlight.size) return;
+    if (inFlight.size) return void feed();
     clearTimeout(idle);
     idle = setTimeout(() => void drop(), held ? 0 : (d.idleMs ?? IDLE_MS));
     void feed();
