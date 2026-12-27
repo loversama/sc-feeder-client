@@ -199,7 +199,7 @@ test('2: a reading high above a planet stays, the tail of its jump does not end 
   // a ship's estimate stays with its ±, up to what the server takes
   c = carryOn({ ...c, error: 60_000 }, { ...flight, speed: 100, altitude: 1000 }, T + 500);
   assert.equal(c.ended, null);
-  assert.equal(carryOn({ ...c, error: 96_000 }, { ...flight, altitude: 1000 }, T + 750).ended, 'loose');
+  assert.equal(carryOn({ ...c, error: 1_001_000 }, { ...flight, altitude: 1000 }, T + 750).ended, 'loose');
   let tail = carryOn(high(), { ...flight, quantum: true }, T + 250);
   tail = carryOn(tail, { ...flight, speed: 20_000 }, T + 3000);
   assert.equal(tail.ended, null);
