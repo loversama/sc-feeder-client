@@ -3,6 +3,7 @@
 
 pub mod cover;
 pub mod ground;
+pub mod sites;
 
 use crate::R;
 use crate::bake::paint::input::{Picture, encode_png};
