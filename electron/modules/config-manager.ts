@@ -489,8 +489,8 @@ export function getTelemetrySettings(): TelemetrySettings {
 
 /** The one-time line about the automatic /showlocation: seen (before that nothing is typed) and answered. */
 /** The route under way, kept over a restart (never a person's). Stays on this PC. */
-export const getSavedRoute = (): { route: unknown; step: unknown } | null => (store as any).get('locationRoute') ?? null;
-export function setSavedRoute(saved: { route: unknown; step: number } | null): void {
+export const getSavedRoute = (): { route: unknown; step: unknown; at?: unknown } | null => (store as any).get('locationRoute') ?? null;
+export function setSavedRoute(saved: { route: unknown; step: number; at: number } | null): void {
   if (saved) (store as any).set('locationRoute', saved);
   else (store as any).delete('locationRoute');
 }

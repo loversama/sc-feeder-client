@@ -3,10 +3,11 @@
  * read it (the main window's and the pop-out's, top frame at <our site>/map). It stays on this PC.
  */
 import { ipcMain } from 'electron';
-import { RouteHolder, type RouteInput, type RouteView } from '../../../shared/location/route';
+import { RouteHolder, tickDue, type RouteInput, type RouteView } from '../../../shared/location/route';
 import { bodyById, pointOf } from '../../../shared/location/geo';
 import { getSavedRoute, getTelemetrySettings, setSavedRoute } from '../config-manager';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
+import { isGameRunning } from '../game-state';
 import { siteFrame } from '../main-view';
 import { mapWindowContents } from '../map-window';
 import { isMapPage } from '../site-guard';
@@ -15,6 +16,8 @@ import { motionOf } from './motion';
 import { isGameWindow, type WinKeys } from './win-keys';
 
 const TICK_MS = 100;
+/** The time of the last progress is stored this coarsely: a running game must not rewrite the settings all the time. */
+const AT_STEP_MS = 5 * 60_000;
 
 const holder = new RouteHolder();
 let timer: NodeJS.Timeout | null = null;
@@ -22,6 +25,7 @@ let view: RouteView | null = null;
 let told = '';
 let saved = '';
 let keyDown = false;
+let lastTick = 0;
 
 /** What the compass window draws; null = no route. */
 export const getRouteView = (): RouteView | null => view;
@@ -66,7 +70,7 @@ function tell(): void {
 
 function keep(): void {
   const run = holder.run;
-  const next = run && run.status === 'running' && run.route.target.kind !== 'person' ? { route: run.route, step: run.index } : null;
+  const next = run && run.status === 'running' && run.route.target.kind !== 'person' ? { route: run.route, step: run.index, at: Math.floor(holder.at / AT_STEP_MS) * AT_STEP_MS } : null;
   const json = JSON.stringify(next);
   if (json === saved) return;
   saved = json;
@@ -75,13 +79,17 @@ function keep(): void {
 
 function tick(win: WinKeys | null): void {
   const now = Date.now();
-  const vk = getTelemetrySettings().routeNextKey;
+  const running = isGameRunning();
+  if (!tickDue(now, lastTick, running)) return;
+  lastTick = now;
+  // no game, no key to look at
+  const vk = running ? getTelemetrySettings().routeNextKey : 0;
   const down = !!vk && !!win?.down(vk);
   if (down && !keyDown && isGameWindow(win!.foreground())) holder.run?.next(now);
   keyDown = down;
   const i = holder.run ? input(now) : null;
   if (i) holder.run!.advance(i);
-  holder.tick(now);
+  holder.tick(now, running);
   view = i && holder.run ? holder.run.view(i) : null;
   keep();
   tell();
@@ -89,6 +97,11 @@ function tick(win: WinKeys | null): void {
 }
 
 let keys: WinKeys | null = null;
+/** The page's own word is acted on at once, whether the game runs or not. */
+function tickNow(): void {
+  lastTick = 0;
+  tick(keys);
+}
 function startTicking(): void {
   timer ??= setInterval(() => tick(keys), TICK_MS);
 }
@@ -100,12 +113,13 @@ function stopTicking(): void {
 export function initRoute(win: WinKeys | null): void {
   keys = win;
   const kept = getSavedRoute();
-  if (kept) holder.restore(kept.route, kept.step, Date.now());
+  if (kept) holder.restore(kept.route, kept.step, kept.at, Date.now());
   if (holder.run) startTicking();
+  else if (kept) setSavedRoute(null); // too old or no longer readable
   ipcMain.on('voidlog-map:route-set', (e, route: unknown, why: unknown) => {
     if (!fromMap(e.senderFrame) || !holder.set(route, Date.now(), why)) return;
     if (holder.run) startTicking();
-    else tick(keys); // ended by the page: forgotten at once
+    tickNow(); // also the end: forgotten at once
   });
   ipcMain.handle('voidlog-map:route-current', (e) => {
     const run = holder.run;

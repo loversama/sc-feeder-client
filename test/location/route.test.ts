@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, CONFIRM_MS, DONE_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
+import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, ROUTE_KEEP_MS, tickDue, CONFIRM_MS, DONE_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
 import { ALL_BODIES, pointOf } from '../../shared/location/geo';
 import { boxState, cutMiddle, farText } from '../../shared/location/route-words';
 
@@ -83,9 +83,9 @@ test('the holder: same route keeps its step, two a second at most, a person\'s r
   assert.equal(h.run!.status, 'ended');
   h.tick(T + 2000 + PERSON_MS + DONE_MS);
   assert.equal(h.run, null);
-  h.restore(r, 1, T);
+  h.restore(r, 1, T, T);
   assert.equal(h.run, null, "a person's route is not kept");
-  h.restore({ ...r, target: { ...r.target, kind: 'ground' } }, 1, T);
+  h.restore({ ...r, target: { ...r.target, kind: 'ground' } }, 1, T, T);
   assert.equal(h.run!.index, 1);
 });
 
@@ -121,4 +121,43 @@ test('a new rev keeps the step; leaving the steps is said, not guessed', () => {
   const view = holder.run!.view(input({ system: 'nyx' }));
   assert.equal(view.stage, 'off');
   assert.equal(boxState(view, null, 'Insert').title, 'Off the route');
+});
+
+test('a route with no progress for 12 hours is dropped, at the start and while the app runs', () => {
+  const H = 3600_000;
+  const r = route([{ kind: 'ground', say: 'Go', to: at(1, 0) }, { kind: 'ground', say: 'Go on', to: at(2, 0) }]);
+  assert.equal(ROUTE_KEEP_MS, 12 * H);
+  const kept = new RouteHolder();
+  kept.restore(r, 1, T - 11 * H, T);
+  assert.equal(kept.run!.index, 1);
+  const old = new RouteHolder();
+  old.restore(r, 1, T - 13 * H, T);
+  assert.equal(old.run, null);
+  old.restore(r, 1, undefined, T);
+  assert.equal(old.run, null, 'stored without a time');
+
+  const h = new RouteHolder();
+  h.set(r, T);
+  h.tick(T + 11 * H);
+  assert.ok(h.run, 'game closed for 11 h');
+  h.tick(T + 13 * H, true);
+  assert.equal(h.run, null, 'woken after 13 h, game or not');
+
+  const g = new RouteHolder();
+  g.set(r, T);
+  g.tick(T + 11 * H, true);
+  g.tick(T + 22 * H);
+  assert.ok(g.run, 'the running game counted as progress');
+  g.run!.next(T + 22 * H);
+  g.tick(T + 22 * H);
+  g.tick(T + 33 * H);
+  assert.ok(g.run, 'so did the step');
+  g.tick(T + 35 * H);
+  assert.equal(g.run, null);
+});
+
+test('with the game closed the route is looked at once a second', () => {
+  assert.equal(tickDue(T + 100, T, true), true);
+  assert.equal(tickDue(T + 900, T, false), false);
+  assert.equal(tickDue(T + 1000, T, false), true);
 });

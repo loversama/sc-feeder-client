@@ -280,12 +280,21 @@ export const SET_GAP_MS = 500;
 /** "Arrived" or "Route ended" stays this long. */
 export const DONE_MS = 4000;
 
+/** A route with no progress for this long is last week's: it must not stand in the game days later. */
+export const ROUTE_KEEP_MS = 12 * 3600_000;
+/** With the game closed there is nothing to follow: once a second is enough. */
+export const IDLE_TICK_MS = 1000;
+export const tickDue = (now: number, last: number, running: boolean): boolean => running || now - last >= IDLE_TICK_MS;
+
 /** The one route the app holds. */
 export class RouteHolder {
   run: RouteRun | null = null;
   #setAt = -Infinity;
   #heardAt = 0;
   #overSince: number | null = null;
+  /** The last progress: the page set it, a step was done, or the game was running with it. */
+  at = 0;
+  #step = 0;
 
   /** `raw` null ends the route; 'unshared': the person stopped sharing, which is said for a moment. False: refused. */
   set(raw: unknown, now: number, why?: unknown): boolean {
@@ -299,6 +308,7 @@ export class RouteHolder {
     if (!route) return false;
     this.#setAt = this.#heardAt = now;
     const held = this.run?.route;
+    this.at = now;
     // the same route said again keeps its step
     if (held && held.id === route.id && held.rev === route.rev) return true;
     if (held && held.id === route.id && this.run!.status === 'running') this.run!.update(route, now);
@@ -313,17 +323,27 @@ export class RouteHolder {
   }
 
   /** What was kept over a restart of the app. */
-  restore(raw: unknown, index: unknown, now: number): void {
+  restore(raw: unknown, index: unknown, at: unknown, now: number): void {
     const route = sanitizeRoute(raw);
     if (!route || route.target.kind === 'person') return;
+    if (typeof at !== 'number' || !Number.isFinite(at) || now - at >= ROUTE_KEEP_MS) return;
+    this.at = Math.min(at, now);
     this.run = new RouteRun(route, now);
     if (typeof index === 'number' && Number.isInteger(index) && index > 0 && index < route.steps.length) this.run.index = index;
+    this.#step = this.run.index;
   }
 
-  /** Time passing: a person's route that went quiet ends, and what is over is let go. */
-  tick(now: number): void {
+  /** Time passing: a person's route that went quiet ends, an old one is dropped, and what is over is let go. */
+  tick(now: number, gameRunning = false): void {
     const run = this.run;
     if (!run) return;
+    // asked before the game counts: a PC woken after a night's sleep has an old route, game or not
+    if (now - this.at >= ROUTE_KEEP_MS) {
+      this.run = null;
+      return;
+    }
+    if (gameRunning || run.index !== this.#step) this.at = now;
+    this.#step = run.index;
     if (run.status === 'running' && run.route.target.kind === 'person' && now - this.#heardAt >= PERSON_MS) this.#end(now);
     if (run.status !== 'running') {
       this.#overSince ??= now;
