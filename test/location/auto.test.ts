@@ -1,10 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
+import { needAsk, clampGap, noticeSeenBy, type AskInput } from '../../shared/location/ask';
 import { badMoment, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
 import { AutoAsk, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
+import { namedOnce, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
 import { PositionSender, type Position, type Source } from '../../electron/modules/location/position-sender';
 
 const T = 1_000_000_000;
@@ -26,8 +27,11 @@ test('need: never sooner than the gap, which stays between 10 and 30 s', () => {
 });
 
 test('need: one reading where the ship stands, then none until it moves', () => {
-  assert.equal(needAsk({ ...base, fixAt: T - 60_000 }), 'standing');
-  assert.equal(needAsk({ ...base, fixAt: T - 1000 }), null);
+  const position = { error: 30, height: 0 };
+  assert.equal(needAsk({ ...base, position, fixAt: T - 60_000 }), 'standing');
+  assert.equal(needAsk({ ...base, position, fixAt: T - 1000 }), null);
+  // landed so long that the position has ended: asked again, so the player stays on the exact map
+  assert.equal(needAsk({ ...base, fixAt: T - 31 * 60_000, standingSince: T - 40 * 60_000 }), 'lost');
 });
 
 test('need: none during a jump, one after it', () => {
@@ -252,12 +256,64 @@ test('auto: the own key does it once, also with the switch off', async () => {
   assert.deepEqual(f.sent, ['/showlocation']);
 });
 
+test('auto: switched off, no key is read and no window looked at; the own key alone brings them back for its try', async () => {
+  const { a, f, state, got } = auto({ on: false });
+  const reads = { keys: 0, front: 0 };
+  const down = state.down.has.bind(state.down);
+  state.down.has = (vk) => (reads.keys++, down(vk));
+  Object.defineProperty(f, 'held', { get: () => (reads.keys++, false) });
+  Object.defineProperty(f, 'front', { get: () => (reads.front++, true) });
+  await a.tick();
+  await a.tick();
+  assert.deepEqual([reads.keys, reads.front, got.length, f.pressed.length], [0, 0, 0, 0]);
+  a.askOnce();
+  await a.tick();
+  assert.ok(reads.keys > 0);
+  assert.equal(got.length, 1);
+});
+
+test('auto: with the notice not yet seen nothing is read either; turning the switch on in the settings counts', () => {
+  assert.equal(noticeSeenBy({ locationAutoAsk: true }), true);
+  assert.equal(noticeSeenBy({ locationAutoAsk: false }), false);
+  assert.equal(noticeSeenBy({}), false);
+});
+
+function board(formats: string[], text = 'note') {
+  const seen = { reads: 0, written: [] as unknown[] };
+  const read = () => (seen.reads++, text);
+  return { seen, b: { availableFormats: () => formats, readText: read, readHTML: read, readRTF: read, write: (d: unknown) => void seen.written.push(d), clear: () => void seen.written.push('clear') } };
+}
+
+test('clipboard: a password marked private is never read, so no try is made with it', () => {
+  assert.deepEqual([...PRIVATE_FORMATS], ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard', 'Clipboard Viewer Ignore']);
+  const marked = { clipboardPrivate: () => true, clipboardFormats: () => 2 };
+  const { b, seen } = board(['text/plain'], 'hunter2');
+  assert.equal(saveClipboard(b, marked), null);
+  assert.equal(readOpenText(b, marked), '');
+  assert.equal(seen.reads, 0);
+  const open = { clipboardPrivate: () => false, clipboardFormats: () => 1 };
+  saveClipboard(b, open)!.restore();
+  assert.deepEqual(seen.written, [{ text: 'hunter2' }]);
+  assert.equal(saveClipboard(board(['image/png']).b, open), null);
+});
+
+test('window in front: its program is asked for once per window and process, not every look', () => {
+  const asked: number[] = [];
+  const exe = namedOnce((pid) => (asked.push(pid), pid === 7 ? 'starcitizen.exe' : 'other.exe'));
+  for (let i = 0; i < 100; i++) assert.equal(exe(1, 7), 'starcitizen.exe');
+  exe(2, 8);
+  assert.equal(exe(1, 7), 'starcitizen.exe');
+  assert.deepEqual(asked, [7, 8]);
+  exe(1, 9);
+  assert.deepEqual(asked, [7, 8, 9], 'a new process behind the window');
+});
+
 test('auto: an open chat is left alone', async () => {
-  const { a, f, state } = auto({ on: false });
+  const { a, f, state } = auto({ kind: 'space' });
   state.down.add(VK.enter);
   await a.tick();
   state.down.clear();
-  state.on = true;
+  state.kind = 'standing';
   state.now += 2000;
   await a.tick();
   assert.deepEqual(f.pressed, []);

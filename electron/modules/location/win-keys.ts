@@ -5,6 +5,7 @@
  */
 import { createRequire } from 'node:module';
 import * as logger from '../logger';
+import { namedOnce, PRIVATE_FORMATS } from './clipboard-guard';
 
 export type WinKeys = {
   send(scan: number, up: boolean): boolean;
@@ -14,6 +15,8 @@ export type WinKeys = {
   capsLock(): boolean;
   clipboardSeq(): number;
   clipboardFormats(): number;
+  /** The copied content is marked as not to be kept (PRIVATE_FORMATS). */
+  clipboardPrivate(): boolean;
   /** Program name (lower case) and title of the window in front. */
   foreground(): { exe: string; title: string };
 };
@@ -54,20 +57,22 @@ function load(koffi: any): WinKeys {
   const GetKeyState = user32.func('short __stdcall GetKeyState(int vKey)');
   const GetClipboardSequenceNumber = user32.func('uint32_t __stdcall GetClipboardSequenceNumber()');
   const CountClipboardFormats = user32.func('int __stdcall CountClipboardFormats()');
-  const GetForegroundWindow = user32.func('void * __stdcall GetForegroundWindow()');
-  const GetWindowThreadProcessId = user32.func('uint32_t __stdcall GetWindowThreadProcessId(void *hWnd, _Out_ uint32_t *pid)');
-  const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(void *hWnd, _Out_ uint8_t *text, int max)');
+  const GetForegroundWindow = user32.func('uintptr_t __stdcall GetForegroundWindow()');
+  const GetWindowThreadProcessId = user32.func('uint32_t __stdcall GetWindowThreadProcessId(uintptr_t hWnd, _Out_ uint32_t *pid)');
+  const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(uintptr_t hWnd, _Out_ uint8_t *text, int max)');
+  const RegisterClipboardFormatW = user32.func('uint32_t __stdcall RegisterClipboardFormatW(const char16_t *name)');
+  const IsClipboardFormatAvailable = user32.func('int __stdcall IsClipboardFormatAvailable(uint32_t format)');
   const OpenProcess = kernel32.func('void * __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)');
   const QueryFullProcessImageNameW = kernel32.func('int __stdcall QueryFullProcessImageNameW(void *h, uint32_t flags, _Out_ uint8_t *name, _Inout_ uint32_t *size)');
   const CloseHandle = kernel32.func('int __stdcall CloseHandle(void *h)');
 
   const down = (vk: number) => (GetAsyncKeyState(vk) & 0x8000) !== 0;
 
-  function exeOf(hwnd: unknown): string {
-    const pid = [0];
-    GetWindowThreadProcessId(hwnd, pid);
+  const privateFormats: number[] = PRIVATE_FORMATS.map((name) => RegisterClipboardFormatW(name)).filter(Boolean);
+
+  function programOf(pid: number): string {
     // "query limited" gives the program's name and nothing else
-    const h = pid[0] ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid[0]) : null;
+    const h = pid ? OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) : null;
     if (!h) return '';
     try {
       const name = Buffer.alloc(2048);
@@ -78,6 +83,7 @@ function load(koffi: any): WinKeys {
       CloseHandle(h);
     }
   }
+  const exeOf = namedOnce(programOf);
 
   return {
     send(scan, up) {
@@ -93,12 +99,15 @@ function load(koffi: any): WinKeys {
     capsLock: () => (GetKeyState(VK_CAPITAL) & 1) !== 0,
     clipboardSeq: () => GetClipboardSequenceNumber(),
     clipboardFormats: () => CountClipboardFormats(),
+    clipboardPrivate: () => privateFormats.some((f) => IsClipboardFormatAvailable(f) !== 0),
     foreground() {
       const hwnd = GetForegroundWindow();
       if (!hwnd) return { exe: '', title: '' };
       const text = Buffer.alloc(512);
       const n = GetWindowTextW(hwnd, text, 256);
-      return { exe: exeOf(hwnd), title: text.toString('utf16le', 0, Math.max(0, n) * 2) };
+      const pid = [0];
+      GetWindowThreadProcessId(hwnd, pid);
+      return { exe: exeOf(hwnd, pid[0]), title: text.toString('utf16le', 0, Math.max(0, n) * 2) };
     },
   };
 }

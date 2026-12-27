@@ -6,7 +6,8 @@ import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-mana
 import type { LivePosition } from '../../../shared/location/carry';
 import type { Situation } from '../../../shared/location/ask';
 import { LocationService } from './location-service';
-import { AutoAsk, type AutoDeps, type Saved } from './auto-ask';
+import { AutoAsk, type AutoDeps } from './auto-ask';
+import { readOpenText, saveClipboard } from './clipboard-guard';
 import { motionOf } from './motion';
 import { initRoute, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
@@ -20,8 +21,6 @@ const MODULE_NAME = 'ShowLocation';
 /** How often the player's keys are looked at. */
 const AUTO_TICK_MS = 50;
 const FIGHT = new Set(['vehicle_damaged', 'shields_down', 'countermeasure_used', 'player_downed', 'low_health']);
-/** Only text is put back for certain. With anything else on the clipboard (a picture, files), nothing is typed. */
-const RESTORABLE = new Set(['text/plain', 'text/html', 'text/rtf']);
 
 const streaming = () => getTelemetryService()?.status === 'streaming';
 const snapshot = (now: number) => getTelemetryService()?.local.snapshot(now);
@@ -31,7 +30,7 @@ const motion = (now: number) => {
 };
 
 const service = new LocationService({
-  readClipboard: () => clipboard.readText(),
+  readClipboard: () => readOpenText(clipboard, winKeys()),
   clipboardSeq: () => winKeys()?.clipboardSeq() ?? null,
   enabled: () => getTelemetrySettings().locationFromClipboard,
   onRead: () => auto?.playerRead(),
@@ -93,17 +92,6 @@ function moment(now: number): ReturnType<AutoDeps['moment']> {
   };
 }
 
-function saveClipboard(win: WinKeys): Saved | null {
-  const formats = clipboard.availableFormats();
-  if (formats.some((f) => !RESTORABLE.has(f)) || (!formats.length && win.clipboardFormats() > 0)) return null;
-  // held in memory for this moment only
-  const data: Electron.Data = {};
-  if (formats.includes('text/plain')) data.text = clipboard.readText();
-  if (formats.includes('text/html')) data.html = clipboard.readHTML();
-  if (formats.includes('text/rtf')) data.rtf = clipboard.readRTF();
-  return { restore: () => (formats.length ? clipboard.write(data) : clipboard.clear()) };
-}
-
 function autoAsk(win: WinKeys): AutoAsk {
   return new AutoAsk({
     keys: {
@@ -126,8 +114,8 @@ function autoAsk(win: WinKeys): AutoAsk {
     gameRunning: isGameRunning,
     situation,
     moment,
-    readClipboard: () => clipboard.readText(),
-    saveClipboard: () => saveClipboard(win),
+    readClipboard: () => readOpenText(clipboard, win),
+    saveClipboard: () => saveClipboard(clipboard, win),
     take: (p, at) => service.take(p, at),
     ignoreClipboard: () => service.ignoreClipboard(),
     status: (text) => (autoStatus = text),
@@ -185,7 +173,9 @@ export function initLocation(): void {
   if (!win) return;
   auto = autoAsk(win);
   autoTimer = setInterval(() => {
-    const vk = getTelemetrySettings().locationAskKey;
+    const settings = getTelemetrySettings();
+    // with reading positions switched off altogether the own key is not looked at either
+    const vk = settings.locationFromClipboard ? settings.locationAskKey : 0;
     const down = !!vk && win.down(vk);
     if (down && !keyDown && isGameWindow(win.foreground())) auto?.askOnce();
     keyDown = down;
