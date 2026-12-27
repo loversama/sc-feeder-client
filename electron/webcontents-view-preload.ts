@@ -1,4 +1,8 @@
 import { ipcRenderer, contextBridge } from 'electron';
+import { dressPage } from './theme-dress';
+
+// Default until the main process lets the website's pages have the look (SITE_READY in modules/theme.ts)
+dressPage({ seeThrough: false });
 
 const MODULE_NAME = 'WebContentsViewPreload';
 console.log(`${MODULE_NAME}: Enhanced WebContentsView preload script loaded`);

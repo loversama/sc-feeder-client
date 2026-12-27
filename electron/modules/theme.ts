@@ -12,7 +12,7 @@ import { AUTO_READY, followsSeat, NO_SEAT, seatedNow, stepSeat, themeNow, type S
 import { THEME_LIST } from '../../shared/themes/list';
 import type { Dress } from '../theme-dress';
 import { getThemeChoice, setThemeChoice } from './config-manager';
-import { isOwnPage, senderIsOwnPage } from './site-guard';
+import { isOwnPage, isSite, senderIsOwnPage } from './site-guard';
 import { setGround } from './theme-ground';
 import { readSeat } from './theme-seat';
 
@@ -42,8 +42,29 @@ function cssOf(id: string): string {
   return css;
 }
 
+/** The website can't load the app's files, and must never be asked for them: the fonts go along inside the style. */
+const embedded = new Map<string, string>();
+function withFonts(id: string): string {
+  let css = embedded.get(id);
+  if (css === undefined) {
+    css = cssOf(id).replace(/url\(fonts\/([\w-]+\.woff2)\)/g, (_m, file: string) => {
+      try {
+        return `url(data:font/woff2;base64,${fs.readFileSync(path.join(folder(), 'fonts', file)).toString('base64')})`;
+      } catch {
+        return 'url(data:,)';
+      }
+    });
+    embedded.set(id, css);
+  }
+  return css;
+}
+
 function dressFor(url: string): Dress {
-  const css = isOwnPage(url) || SITE_READY ? cssOf(worn) : '';
+  if (!isOwnPage(url)) {
+    const css = SITE_READY && isSite(url) ? withFonts(worn) : '';
+    return { id: css ? worn : 'default', css, base: 'about:blank' };
+  }
+  const css = cssOf(worn);
   return { id: css ? worn : 'default', css, base: devServer() ? new URL('themes/', devServer()).href : pathToFileURL(folder() + path.sep).href };
 }
 
@@ -54,7 +75,7 @@ function wear(): void {
   setGround(worn === 'default' ? null : (THEME_LIST.find((t) => t.id === worn)?.color.bg ?? null));
   for (const wc of webContents.getAllWebContents()) {
     if (wc.isDestroyed()) continue;
-    if (isOwnPage(wc.getURL()) || SITE_READY) wc.send('theme:changed', dressFor(wc.getURL()));
+    if (isOwnPage(wc.getURL()) || (SITE_READY && isSite(wc.getURL()))) wc.send('theme:changed', dressFor(wc.getURL()));
   }
 }
 
