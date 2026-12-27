@@ -17,6 +17,8 @@ use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
 const GRID: usize = 32;
+/// A baked skin's picture spots lie in the soup as this many steps across its picture, so that corners are told apart.
+pub const UV_STEPS: f64 = 4096.0;
 
 fn f(v: &Value) -> f64 {
     v.as_f64().unwrap_or(f64::NAN)
@@ -146,6 +148,8 @@ pub struct Done<'a> {
     pub outer: Outer,
     /// the drill ring's middle and radius, metres
     pub ring: Option<([f64; 3], f64)>,
+    /// a melted rock with its own baked picture: the soup's triangles from here on, and the picture
+    pub rock: Option<(usize, Picture)>,
 }
 
 /// One corner as the map gets it.
@@ -219,6 +223,44 @@ fn paint_mesh(corners: &[Near], mut idx: Vec<u32>, ext: f64, city: bool) -> Mesh
     }
     Mesh {
         info: json!({ "verts": unique, "stride": STRIDE, "count": idx.len(), "scale": ext, "has": "paint" }),
+        v: mesh::encode_vertices(&bytes, unique, STRIDE),
+        t: mesh::encode_indices(&idx),
+    }
+}
+
+/// A baked rock, 12 bytes a corner: place (3 x int16, one spare), then its spot on the picture (2 x uint16), or with
+/// `sheet` the colour there (rgba). The map draws both as they are, like the bodies it hosts.
+fn rock_mesh(corners: &[Near], mut idx: Vec<u32>, ext: f64, sheet: Option<&Picture>) -> Mesh {
+    const STRIDE: usize = 12;
+    let (remap, unique) = mesh::reorder(&mut idx);
+    let mut bytes = vec![0u8; unique * STRIDE];
+    for (i, c) in corners.iter().enumerate() {
+        let Some(&to) = remap.get(i) else { break };
+        if to == u32::MAX {
+            continue;
+        }
+        let b = &mut bytes[to as usize * STRIDE..(to as usize + 1) * STRIDE];
+        for j in 0..3 {
+            b[j * 2..j * 2 + 2].copy_from_slice(&(round((c.p[j] / ext) * 32767.0) as i16).to_le_bytes());
+        }
+        let uv = c.uv.map(|v| (v / UV_STEPS).clamp(0.0, 1.0));
+        match sheet {
+            None => {
+                for k in 0..2 {
+                    b[8 + k * 2..10 + k * 2].copy_from_slice(&(round(uv[k] * 65535.0) as u16).to_le_bytes());
+                }
+            }
+            Some(picture) => {
+                let colour = super::sheet::sample(picture, uv);
+                for k in 0..3 {
+                    b[8 + k] = byte(colour[k] * 255.0);
+                }
+                b[11] = 255;
+            }
+        }
+    }
+    Mesh {
+        info: json!({ "verts": unique, "stride": STRIDE, "count": idx.len(), "scale": ext, "has": if sheet.is_some() { "colour" } else { "uv" } }),
         v: mesh::encode_vertices(&bytes, unique, STRIDE),
         t: mesh::encode_indices(&idx),
     }
@@ -357,6 +399,7 @@ struct Painting<'a> {
     /// a city's picture runs out in a soft round
     round: bool,
     snow: [f64; 3],
+    rock: Option<&'a (usize, Picture)>,
 }
 
 impl Painting<'_> {
@@ -420,6 +463,16 @@ impl Painting<'_> {
                             continue;
                         }
                         z[k] = depth as f32;
+                        // a baked rock is its picture, lit already
+                        if let Some((_, picture)) = self.rock.filter(|r| t >= r.0) {
+                            let spot = std::array::from_fn(|j| (u * corners[0].uv[j] + v * corners[1].uv[j] + q * corners[2].uv[j]) / UV_STEPS);
+                            let colour = super::sheet::sample(picture, spot);
+                            for j in 0..3 {
+                                px[k * 4 + j] = byte(colour[j] * 255.0);
+                            }
+                            px[k * 4 + 3] = 255;
+                            continue;
+                        }
                         let mix = |g: &dyn Fn(&Near) -> f64| u * g(corners[0]) + v * g(corners[1]) + q * g(corners[2]);
                         let mut texel = [1.0; 3];
                         if s.tile != 0 {
@@ -694,12 +747,30 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     let city = d.ground.is_some();
     let target = |name: &str, other: usize| station[name].as_u64().map_or(other, |v| v as usize);
     let (mid_target, far_target) = (target("mid", 30000), target("far", 8000));
+    // with a baked rock: `body` is the rock in the map's baked kind, `port` the station, painted
+    let split = d.rock.as_ref().map_or(d.index.len(), |r| r.0 * 3);
+    let (station_index, rock_index) = d.index.split_at(split);
+    let rock_mid = target("rockMid", 7000);
+    let rock_far = target("rockFar", 1800);
+    let level = |index: &[u32], target: usize| thin(&near, index, target);
     let ((mid, far_level), near_mesh) = rayon::join(
-        || rayon::join(|| thin(&near, &d.index, mid_target), || thin(&near, &d.index, far_target)),
-        || paint_mesh(&near, d.index.clone(), ext, city),
+        || rayon::join(|| level(station_index, mid_target), || level(station_index, far_target)),
+        || paint_mesh(&near, station_index.to_vec(), ext, city),
     );
-    let (mid_tris, far_tris) = (mid.1.len() / 3, far_level.1.len() / 3);
+    let (mut mid_tris, mut far_tris) = (mid.1.len() / 3, far_level.1.len() / 3);
     let (mid_mesh, far_mesh) = rayon::join(|| paint_mesh(&mid.0, mid.1, ext, city), || paint_mesh(&far_level.0, far_level.1, ext, city));
+    let rocks = d.rock.as_ref().map(|(_, picture)| {
+        let coarse = |target: usize| {
+            let (corners, index) = level(rock_index, target);
+            let tris = index.len() / 3;
+            (rock_mesh(&corners, index, ext, Some(picture)), tris)
+        };
+        (rock_mesh(&near, rock_index.to_vec(), ext, None), coarse(rock_mid), coarse(rock_far))
+    });
+    if let Some((_, mid, far)) = &rocks {
+        mid_tris += mid.1;
+        far_tris += far.1;
+    }
     times.lap("levels");
 
     // ---- heights: how far out the surface is, in every direction (a grid on the six sides of a cube) ----
@@ -754,6 +825,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         own: &d.own,
         half,
         round: !station["ground"].is_null(),
+        rock: d.rock.as_ref(),
         snow: if family["light"]["snow"].is_null() { [1.0; 3] } else { three(&family["light"]["snow"]) },
     };
     let top_size = station["topSize"].as_u64().unwrap_or(1024) as usize;
@@ -873,10 +945,23 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         files.insert(key.into(), json!({ "file": name, "bytes": data.len(), "sha256": sha256 }));
         Ok(())
     };
-    keep("far", bin(head, &[("body", &far_mesh)], &[("heights", &heights)])?, "bin")?;
-    keep("mid", bin(Map::new(), &[("body", &mid_mesh)], &[])?, "bin")?;
-    keep("near", bin(Map::new(), &[("body", &near_mesh)], &[])?, "bin")?;
-    keep("nearTex", atlas_png?, "png")?;
+    match &rocks {
+        None => {
+            keep("far", bin(head, &[("body", &far_mesh)], &[("heights", &heights)])?, "bin")?;
+            keep("mid", bin(Map::new(), &[("body", &mid_mesh)], &[])?, "bin")?;
+            keep("near", bin(Map::new(), &[("body", &near_mesh)], &[])?, "bin")?;
+            keep("nearTex", atlas_png?, "png")?;
+        }
+        Some((near_rock, mid_rock, far_rock)) => {
+            keep("far", bin(head, &[("body", &far_rock.0), ("port", &far_mesh)], &[("heights", &heights)])?, "bin")?;
+            keep("mid", bin(Map::new(), &[("body", &mid_rock.0), ("port", &mid_mesh)], &[])?, "bin")?;
+            keep("near", bin(Map::new(), &[("body", near_rock), ("port", &near_mesh)], &[])?, "bin")?;
+            let picture = &d.rock.as_ref().ok_or("no picture of the rock")?.1;
+            keep("nearTex", encode_png(picture)?, "png")?;
+            // the station's own pictures, which `port` is painted with
+            keep("portTex", atlas_png?, "png")?;
+        }
+    }
     keep("top", top?, "png")?;
     keep("topSmall", top_small?, "png")?;
     if let Some(dark) = dark? {
@@ -886,7 +971,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     times.lap("write");
     let report = json!({
         "id": id, "radius": r.round() as i64, "textures": d.surfaces.pictures.len(), "covered": (covered * 1e4).round() / 1e4,
-        "triangles": { "near": d.soup.surf.len(), "mid": mid_tris, "far": far_tris }, "corners": near.len(),
+        "triangles": { "near": d.soup.surf.len(), "rock": rock_index.len() / 3, "mid": mid_tris, "far": far_tris }, "corners": near.len(),
     });
     Ok((sizes, report))
 }

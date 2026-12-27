@@ -2,10 +2,12 @@
 //! textures plus our paint files give the files the map loads. Nothing this writes is ever uploaded or committed.
 
 mod ground;
+mod lamps;
 pub(crate) mod input;
 pub(crate) mod mesh;
 mod out;
 mod shape;
+mod sheet;
 mod skin;
 mod surfaces;
 
@@ -66,6 +68,8 @@ struct Part {
     corners: Vec<[f64; 8]>,
     surface: Surface,
     kind: i32,
+    /// a piece to melt: its sub-material
+    material: usize,
 }
 
 fn place(part: &Part, m: &Matrix, p: &mut [f64], n: &mut [f64], uv: &mut [f64]) {
@@ -110,7 +114,11 @@ pub fn run(a: &Args) -> R<Value> {
     let start = std::time::Instant::now();
     let mut times = Times { at: start, all: serde_json::Map::new() };
     let station = json(&a.paint.join(format!("{}.json", a.id)))?;
-    let family = json(&a.paint.join(format!("family-{}.json", station["family"].as_str().ok_or("the paint file names no family")?)))?;
+    let mut family = json(&a.paint.join(format!("family-{}.json", station["family"].as_str().ok_or("the paint file names no family")?)))?;
+    // `light`: the parts of its family's light a station has otherwise
+    for (name, value) in station["light"].as_object().into_iter().flatten() {
+        family["light"][name] = value.clone();
+    }
     let out_rules: Vec<&Value> = [&family, &station].iter().flat_map(|v| v["leaveOut"].as_array().into_iter().flatten()).collect();
     let leave_out = out_rules.iter().filter(|v| v.is_string()).map(|v| regex(v)).collect::<R<Vec<_>>>()?;
     let left_pieces = out_rules.iter().filter(|v| !v.is_string()).map(|v| Ok((regex(&v["mesh"])?, *v))).collect::<R<Vec<_>>>()?;
@@ -195,6 +203,9 @@ pub fn run(a: &Args) -> R<Value> {
     };
     let palette_of = family["paletteBy"].as_array().ok_or("no paletteBy")?.iter().map(|r| Ok((regex(&r[0])?, r[1].as_str().unwrap_or_default()))).collect::<R<Vec<_>>>()?;
     let near_min = station["nearMin"].as_f64().unwrap_or(150.0);
+    // `keep`: meshes drawn whole whatever their size (the plates of a drill ring)
+    let keep_whole = if station["keep"].is_null() { None } else { Some(regex(&station["keep"])?) };
+    let kept = |base: &str| keep_whole.as_ref().is_some_and(|re| re.is_match(base));
     let bit = station["bit"].as_f64().unwrap_or(45.0);
 
     // sizes of everything at once
@@ -274,7 +285,7 @@ pub fn run(a: &Args) -> R<Value> {
                     }
                 }
             }
-            if meshes.size(&g.base)? < near_min {
+            if meshes.size(&g.base)? < near_min && !kept(&g.base) {
                 return Ok(Some(Loaded { prims: Vec::new(), keep: Vec::new(), lo, hi, drawn: false, boxed: false }));
             }
             // `bits`: a layer's own size under which loose bits go
@@ -283,7 +294,7 @@ pub fn run(a: &Args) -> R<Value> {
                 let keep = prims.iter().map(|p| (0..p.idx.len() / 3).map(|i| i * 3).collect()).collect();
                 return Ok(Some(Loaded { prims, keep, lo, hi, drawn: true, boxed: false }));
             }
-            if !station["thin"].is_null() {
+            if !station["thin"].is_null() && !kept(&g.base) {
                 prims = shape::thinned(prims, station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0));
             }
             let is_boxed = boxed.as_ref().is_some_and(|re| re.is_match(&g.base));
@@ -291,7 +302,7 @@ pub fn run(a: &Args) -> R<Value> {
                 prims = vec![shape::plain_boxes(&prims, bit)];
                 vec![(0..prims[0].idx.len() / 3).map(|i| i * 3).collect()]
             } else {
-                shape::solid(&prims, bit).keep
+                shape::solid(&prims, if kept(&g.base) { bit.min(8.0) } else { bit }).keep
             };
             Ok(Some(Loaded { prims, keep, lo, hi, drawn: true, boxed: is_boxed }))
         })
@@ -339,20 +350,46 @@ pub fn run(a: &Args) -> R<Value> {
                     corners.push([pr.p[v * 3], pr.p[v * 3 + 1], pr.p[v * 3 + 2], pr.n[v * 3], pr.n[v * 3 + 1], pr.n[v * 3 + 2], uv[0], uv[1]]);
                 }
             }
-            parts.push((i, Part { corners, surface, kind }));
+            parts.push((i, Part { corners, surface, kind, material: pr.material }));
         }
     }
 
     // ---- the pieces to melt, everywhere they stand, leave the list of parts ----
     let (molten, parts): (Vec<_>, Vec<_>) = parts.into_iter().partition(|(i, _)| melts(&groups[*i].base));
     let rock = molten.first().map(|(_, part)| part.kind);
-    let mut pieces = Vec::new();
+    // `skin.picture`: the skin gets a baked picture of this many pixels square, lit from the pieces as they are
+    let picture = station["skin"]["picture"].as_u64().map(|v| v.clamp(64, 2048) as usize);
+    let mut pieces = sheet::Pieces::default();
+    let mut worn: HashMap<(String, usize), u32> = HashMap::new();
     for (i, part) in &molten {
         let count = part.corners.len();
+        let mtl = mtlmap[&groups[*i].base][0].as_str().unwrap_or_default();
+        let map = match worn.get(&(mtl.to_string(), part.material)) {
+            _ if picture.is_none() => 0,
+            Some(&m) => m,
+            None => {
+                let (colour, normal) = surfaces.pictures_of(&mut files, mtl, part.material)?;
+                let mut read = |name: Option<String>| -> R<Option<input::Picture>> {
+                    let Some(path) = name.and_then(|n| files.find(&n)) else { return Ok(None) };
+                    Ok(Some(input::decode_picture(&files.bytes(&path)?)?))
+                };
+                let colour = read(colour)?.unwrap_or_else(|| {
+                    // no picture of its own: the paint's colour
+                    let [r, g, b] = part.surface.colour.map(|v| super::js::byte(surfaces::srgb(v) * 255.0));
+                    input::Picture { width: 1, height: 1, data: vec![r, g, b, 255] }
+                });
+                pieces.maps.push(sheet::Maps { colour, normal: read(normal)? });
+                worn.insert((mtl.to_string(), part.material), pieces.maps.len() as u32 - 1);
+                pieces.maps.len() as u32 - 1
+            }
+        };
         for m in groups[*i].places.iter().flatten() {
-            let at = pieces.len();
-            pieces.resize(at + count * 3, 0.0);
-            place(part, m, &mut pieces[at..], &mut vec![0.0; count * 3], &mut vec![0.0; count * 2]);
+            let (at, uv) = (pieces.p.len(), pieces.uv.len());
+            pieces.p.resize(at + count * 3, 0.0);
+            pieces.n.resize(at + count * 3, 0.0);
+            pieces.uv.resize(uv + count * 2, 0.0);
+            place(part, m, &mut pieces.p[at..], &mut pieces.n[at..], &mut pieces.uv[uv..]);
+            pieces.map.extend(std::iter::repeat_n(map, count / 3));
         }
     }
     drop(molten);
@@ -390,19 +427,23 @@ pub fn run(a: &Args) -> R<Value> {
     };
 
     let mut skinned = Value::Null;
+    let mut baked: Option<(skin::Skin, i32)> = None;
     if let Some(kind) = rock {
         times.lap("read and place");
         let v = &station["skin"];
-        let made = skin::melt(&pieces, v["cell"].as_f64().unwrap_or(13.0), v["tris"].as_u64().unwrap_or(40_000) as usize, v["drop"].as_f64().unwrap_or(250_000.0))
+        let made = skin::melt(&pieces.p, v["cell"].as_f64().unwrap_or(13.0), v["tris"].as_u64().unwrap_or(40_000) as usize, v["drop"].as_f64().unwrap_or(250_000.0), v["loose"]["near"].as_f64().map(|near| skin::Loose { near, main: v["loose"]["main"].as_f64().unwrap_or(5e6) }))
             .ok_or("nothing came of the pieces to melt")?;
-        for &i in &made.index {
-            push(&mut soup, made.p[i as usize], made.n[i as usize]);
+        skinned = json!({ "pieceTriangles": pieces.p.len() / 9, "cell": made.cell, "gridPoints": made.points, "full": made.full, "triangles": made.index.len() / 3 });
+        if picture.is_some() {
+            baked = Some((made, kind));
+        } else {
+            for &i in &made.index {
+                push(&mut soup, made.p[i as usize], made.n[i as usize]);
+            }
+            soup.surf.extend(std::iter::repeat_n(kind, made.index.len() / 3));
         }
-        soup.surf.extend(std::iter::repeat_n(kind, made.index.len() / 3));
-        skinned = json!({ "pieceTriangles": pieces.len() / 9, "cell": made.cell, "gridPoints": made.points, "full": made.full, "triangles": made.index.len() / 3 });
         times.lap("skin");
     }
-    drop(pieces);
 
     // a city's ground, through what stands on the layers that stand on it
     let built = soup.surf.len();
@@ -510,13 +551,29 @@ pub fn run(a: &Args) -> R<Value> {
             lamps.push([m[0][3], m[1][3], m[2][3], 0.0]);
         }
     }
+    // `skin.lamps`: as on the map's own bodies; every fifth also throws its amber on the rock
+    let rule = &station["skin"]["lamps"];
+    let mut glows: Vec<[f64; 3]> = Vec::new();
+    if baked.is_some() && !rule.is_null() {
+        let made = lamps::place(rule, rows.iter().map(|(_, path, m)| (*path, [m[0][3], m[1][3], m[2][3]])), &soup.p)?;
+        glows = made.iter().step_by(5).map(|l| [l[0], l[1], l[2] + 24.0]).collect();
+        lamps.extend(made);
+    }
     let own = out::own_lamps(a, &station, &family, &mut files, &soup.p, (mid_x, mid_y), ground.as_ref().map_or(0.0, |g| g.base))?;
 
     // ---- how open each corner is and what light reaches it ----
     let l = &family["light"];
     let rays = station["shadows"]["rays"].as_u64().unwrap_or(32) as usize;
     let sun = direction(f(&l["sun"]["az"]), f(&l["sun"]["el"]));
-    let tree = Bvh::new(&soup.p);
+    // the baked skin is bright and dark by itself: it throws shadows and counts for the frame, but is never halved
+    let tree = match &baked {
+        None => Bvh::new(&soup.p),
+        Some((made, _)) => {
+            let mut all = soup.p.clone();
+            all.extend(made.index.iter().flat_map(|&i| made.p[i as usize]));
+            Bvh::new(&all)
+        }
+    };
     times.lap("ray tree");
     // the rays of the heights and of the place of "you are here" go against what stands there, before it is halved
     let radius = station["radius"].as_f64().filter(|&r| r != 0.0);
@@ -533,6 +590,28 @@ pub fn run(a: &Args) -> R<Value> {
         soup = refine(&tree, &lit, &soup);
     }
     times.lap("halve");
+    let mut rock_sheet = None;
+    if let (Some((made, kind)), Some(size)) = (baked, picture) {
+        let others = Bvh::new(&soup.p);
+        let unwrapped = sheet::unwrap(&made, size);
+        let v = &station["skin"]["sun"];
+        let mut lights = sheet::baked_lights(v["az"].as_f64().unwrap_or(38.0), v["el"].as_f64().unwrap_or(22.0));
+        // `skin.fill`: the weak lights and the sky, so many times as strong
+        lights.soften(station["skin"]["fill"].as_f64().unwrap_or(1.0));
+        lights.points = glows.iter().map(|&at| (at, sheet::AMBER.map(|v| v * sheet::GLOW))).collect();
+        let gain = station["skin"]["gain"].as_f64().unwrap_or(sheet::GAIN);
+        let drawn = sheet::paint(&made, &unwrapped, &pieces, &others, &lights, size, gain);
+        rock_sheet = Some((soup.surf.len(), drawn));
+        for &i in &unwrapped.index {
+            let v = unwrapped.vertex[i as usize] as usize;
+            soup.p.extend(made.p[v]);
+            soup.n.extend(made.n[v]);
+            soup.uv.extend(unwrapped.uv[i as usize].map(|q| q * out::UV_STEPS));
+        }
+        soup.surf.extend(std::iter::repeat_n(kind, unwrapped.index.len() / 3));
+        times.lap("sheet");
+    }
+    drop(pieces);
     let (index, corners) = join(&soup);
     times.lap("join");
     let shade = shade(&tree, &lit, &soup, &corners, &hangars, f(&family["glow"]["hangar"]["power"]));
@@ -555,6 +634,7 @@ pub fn run(a: &Args) -> R<Value> {
         sun,
         outer,
         ring,
+        rock: rock_sheet,
     };
     let (files_written, mut report) = out::write(done, &mut times)?;
     report["seconds"] = Value::Object(times.all);

@@ -238,8 +238,16 @@ fn surface(g: &Grid, value: &[f32]) -> (Vec<V>, Vec<u32>) {
     (p, index)
 }
 
-/// The triangles of the parts that hold at least `least` cubic metres.
-fn big_parts(p: &[V], index: &[u32], least: f64) -> Vec<u32> {
+/// The small parts that hang in the open: with `near` metres and `main` cubic metres, a part that holds less than
+/// `main` stays only if one that holds that much comes within `near` of it.
+#[derive(Clone, Copy)]
+pub struct Loose {
+    pub near: f64,
+    pub main: f64,
+}
+
+/// The triangles of the parts that hold at least `least` cubic metres and are not loose.
+fn big_parts(p: &[V], index: &[u32], least: f64, loose: Option<Loose>) -> Vec<u32> {
     fn root(up: &mut [u32], mut i: u32) -> u32 {
         while up[i as usize] != i {
             up[i as usize] = up[up[i as usize] as usize];
@@ -259,7 +267,23 @@ fn big_parts(p: &[V], index: &[u32], least: f64) -> Vec<u32> {
         let [a, b, c] = [t[0], t[1], t[2]].map(|i| p[i as usize]);
         volume[root(&mut up, t[0]) as usize] += dot(a, cross(b, c)) / 6.0;
     }
-    index.chunks_exact(3).filter(|t| volume[root(&mut up, t[0]) as usize] >= least).flatten().copied().collect()
+    let part: Vec<usize> = (0..p.len() as u32).map(|i| root(&mut up, i) as usize).collect();
+    let mut stays: Vec<bool> = part.iter().map(|&r| volume[r] >= least).collect();
+    if let Some(Loose { near, main }) = loose {
+        let cell = |q: V| q.map(|v| (v / near.max(1.0)).floor() as i64);
+        let mains: std::collections::HashSet<[i64; 3]> = (0..p.len()).filter(|&i| volume[part[i]] >= main).map(|i| cell(p[i])).collect();
+        let mut close = vec![false; p.len()];
+        for i in 0..p.len() {
+            let [x, y, z] = cell(p[i]);
+            if (-1..=1).any(|a| (-1..=1).any(|b| (-1..=1).any(|c| mains.contains(&[x + a, y + b, z + c])))) {
+                close[part[i]] = true;
+            }
+        }
+        for i in 0..p.len() {
+            stays[i] &= close[part[i]];
+        }
+    }
+    index.chunks_exact(3).filter(|t| stays[t[0] as usize]).flatten().copied().collect()
 }
 
 /// Normals of a mesh, each vertex the mean of its triangles by their size.
@@ -281,7 +305,7 @@ fn normals(p: &[V], index: &[u32]) -> Vec<V> {
 
 /// `tris`: nine numbers a triangle, metres. `cell`: the grid's; what is thinner than about two cells may close up.
 /// `target`: triangles of the skin. `least`: parts holding less than this many cubic metres are dropped.
-pub fn melt(tris: &[f64], cell: f64, target: usize, least: f64) -> Option<Skin> {
+pub fn melt(tris: &[f64], cell: f64, target: usize, least: f64, loose: Option<Loose>) -> Option<Skin> {
     if tris.len() < 9 {
         return None;
     }
@@ -316,7 +340,7 @@ pub fn melt(tris: &[f64], cell: f64, target: usize, least: f64) -> Option<Skin> 
     drop(d);
     let (mut p, index) = surface(&g, &value);
     drop(value);
-    let index = big_parts(&p, &index, least);
+    let index = big_parts(&p, &index, least, loose);
     // The surface stands one shell outside the pieces: back onto them, to the nearest point of the triangles the grid
     // points round each vertex know.
     let [nx, ny, _] = g.n;
@@ -409,7 +433,7 @@ mod tests {
 
     #[test]
     fn overlapping_pieces_become_one_closed_skin() {
-        let skin = melt(&overlapping(), 1.0, 100_000, 100.0).unwrap();
+        let skin = melt(&overlapping(), 1.0, 100_000, 100.0, None).unwrap();
         assert!(closed(&skin.index));
         // two cubes of 8000 less their overlap (8 x 17 x 19); the inner cube adds nothing, the crumb is gone
         let union = 16000.0 - 8.0 * 17.0 * 19.0;
@@ -423,8 +447,8 @@ mod tests {
 
     #[test]
     fn the_skin_is_reduced_and_stays_closed() {
-        let full = melt(&overlapping(), 1.0, 1_000_000, 100.0).unwrap();
-        let few = melt(&overlapping(), 1.0, 300, 100.0).unwrap();
+        let full = melt(&overlapping(), 1.0, 1_000_000, 100.0, None).unwrap();
+        let few = melt(&overlapping(), 1.0, 300, 100.0, None).unwrap();
         assert!(few.index.len() / 3 <= 330 && full.index.len() / 3 > 2000);
         assert!(closed(&few.index));
     }
@@ -433,7 +457,7 @@ mod tests {
     fn the_same_with_any_number_of_threads() {
         let run = |threads| {
             let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
-            let skin = pool.install(|| melt(&overlapping(), 0.7, 500, 100.0).unwrap());
+            let skin = pool.install(|| melt(&overlapping(), 0.7, 500, 100.0, None).unwrap());
             (skin.p.iter().flatten().map(|v| v.to_bits()).collect::<Vec<_>>(), skin.index)
         };
         assert_eq!(run(1), run(7));
