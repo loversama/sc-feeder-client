@@ -64,30 +64,6 @@ const containerReady = ref<boolean>(false); // Track if container is properly si
 const showScrollToTop = ref<boolean>(false);
 const SCROLL_TO_TOP_THRESHOLD = 4000; // Show button after ~50 events worth of scrolling
 
-// Combat data unavailability banner dismissed state
-const combatBannerDismissed = ref<boolean>(false);
-
-// Load combat banner dismissed state from localStorage
-const loadCombatBannerState = () => {
-  try {
-    const stored = localStorage.getItem('sc-feeder-combat-banner-dismissed');
-    if (stored === 'true') {
-      combatBannerDismissed.value = true;
-    }
-  } catch (error) {
-    // Ignore localStorage errors
-  }
-};
-
-const dismissCombatBanner = () => {
-  combatBannerDismissed.value = true;
-  try {
-    localStorage.setItem('sc-feeder-combat-banner-dismissed', 'true');
-  } catch (error) {
-    // Ignore localStorage errors
-  }
-};
-
 // Sliding window state management
 const currentWindowOffset = ref<number>(0); // Tracks position in overall event stream
 const MAX_UI_EVENTS = 1000; // Maximum events in UI at once
@@ -1743,9 +1719,6 @@ onMounted(async () => { // Make onMounted async
     }
   }
   
-  // Load combat banner dismissed state
-  loadCombatBannerState();
-
   // Load discovered categories and selected filters
   await loadDiscoveredCategories();
   await loadSelectedCategories();
@@ -2258,15 +2231,6 @@ onUnmounted(() => {
          ref="killFeedListRef"
          tabindex="0"
          style="outline: none;">
-        <!-- Combat data unavailability notice -->
-        <div v-if="!combatBannerDismissed" class="combat-unavailable-banner">
-          <div class="combat-unavailable-content">
-            <span class="combat-unavailable-text" title="Ship destruction and gameplay events are still tracked.">
-              No kills in the game log since late 2025.
-            </span>
-            <button class="combat-unavailable-dismiss" @click.stop="dismissCombatBanner" title="Dismiss">&times;</button>
-          </div>
-        </div>
         <!-- No transition-group: it measured and moved every row for each new one, also while minimised. -->
         <div class="feed-items-container">
         <div v-for="item in items" :key="item.type === 'group' ? item.id : item.event.id" class="feed-item">
@@ -2828,44 +2792,6 @@ onUnmounted(() => {
 .row-button { display: block; width: 100%; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .row-button:hover { background: #2a2a2a; }
 .row-button:focus-visible { outline: 2px solid rgb(99, 99, 247); outline-offset: -2px; }
-
-/* Combat data unavailability banner */
-.combat-unavailable-banner {
-  margin-bottom: 8px;
-  flex-shrink: 0;
-}
-
-.combat-unavailable-content {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border-left: 2px solid #fbbf24;
-  border-radius: 0;
-  padding: 4px 10px 4px 12px;
-}
-
-.combat-unavailable-text {
-  color: #a9a9b6;
-  font-size: 12.5px;
-  line-height: 1.4;
-  flex: 1;
-}
-
-.combat-unavailable-dismiss {
-  background: none;
-  border: none;
-  color: #888;
-  font-size: 1.1em;
-  cursor: pointer;
-  padding: 0 2px;
-  line-height: 1;
-  flex-shrink: 0;
-  transition: color 0.2s;
-}
-
-.combat-unavailable-dismiss:hover {
-  color: #ccc;
-}
 
 .avatar {
   margin-right: 6px;
