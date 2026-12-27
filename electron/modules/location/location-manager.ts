@@ -126,9 +126,11 @@ function autoAsk(win: WinKeys): AutoAsk {
     take: (p, at) => {
       // asked the moment a jump ends, the game could still name the place it left: not a tenth of the way from there
       const old = service.carried;
-      if (old?.ended === 'quantum' && jumped > EARLY_JUMP_M && Math.hypot(p.x - old.point.x, p.y - old.point.y, p.z - old.point.z) < jumped / 10) return false;
-      service.take(p, at);
+      // said once only: a second answer from there is believed, the jump's length may be what is wrong
+      const length = jumped;
       jumped = 0;
+      if (old?.ended === 'quantum' && length > EARLY_JUMP_M && Math.hypot(p.x - old.point.x, p.y - old.point.y, p.z - old.point.z) < length / 10) return false;
+      service.take(p, at);
       return true;
     },
     ignoreClipboard: () => service.ignoreClipboard(),

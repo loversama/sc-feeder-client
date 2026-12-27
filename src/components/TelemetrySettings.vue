@@ -335,8 +335,8 @@ onUnmounted(() => clearInterval(timer));
           </el-select>
         </SettingRow>
         <p v-if="droppedKeyNote(settings.locationAskKeyDropped)" class="s-warn">{{ droppedKeyNote(settings.locationAskKeyDropped) }}</p>
-        <p v-if="autoAsk.status" class="s-warn">{{ autoAsk.status }}</p>
-        <SettingRow v-if="settings.locationAutoAsk" :label="autoAsk.reason ?? ''" :help="lastTry">
+        <p v-if="autoAsk.status && autoAsk.status !== autoAsk.reason" class="s-warn">{{ autoAsk.status }}</p>
+        <SettingRow v-if="settings.locationAutoAsk" label="What it is doing" :help="`${autoAsk.reason ?? ''} ${lastTry}`">
           <el-button size="small" @click="copyHistory">Copy what happened</el-button>
         </SettingRow>
         <SettingRow label="Key for the next step" help="With a route from the map: go on by hand when a step cannot be seen.">

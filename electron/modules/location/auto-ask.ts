@@ -321,7 +321,7 @@ export class AutoAsk {
       this.#heldSince = null;
       if (this.#heldSaid) {
         this.#heldSaid = false;
-        d.status('');
+        d.status(this.#stopped ? STOPPED_TEXT : '');
       }
     }
     if (this.#heldSince !== null && !this.#heldSaid && now - this.#heldSince >= HELD_SAY_MS) {
