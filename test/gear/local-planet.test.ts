@@ -32,6 +32,32 @@ test('the paint bundle brings planets beside stations, and the off switch holds 
   await fs.rm(dir, { recursive: true, force: true });
 });
 
+test('the settlements\' own files are kept for the painter of their buildings, all of them or none', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'planet-'));
+  const helperDir = path.join(dir, 'helper');
+  const keep = path.join(dir, 'keep');
+  const kept = path.join(keep, 'planet', 'body1', 'sites');
+  let numbers = [3, 7];
+  const helper = {
+    async send([job]: string[]) {
+      if (job === 'reads') return [{ ok: true, data: [] }];
+      await fs.mkdir(path.join(helperDir, 'planet', 'body1', 'sites'), { recursive: true });
+      for (const name of Object.values(PLANET_FILES)) await fs.writeFile(path.join(helperDir, 'planet', 'body1', name), name);
+      for (const n of numbers) await fs.writeFile(path.join(helperDir, 'planet', 'body1', 'sites', `${n}.json`), '{}');
+      return [{ ok: true, data: { land: 0.5, cloud: 0.2 } }];
+    },
+  };
+  const named = { ...planet, recipe: { settlements: { a: 'A' } } };
+  await buildPlanet('far-1', named, helper, helperDir, path.join(dir, 'out'), keep);
+  assert.deepEqual((await fs.readdir(kept)).sort(), ['3.json', '7.json']);
+  // a later build replaces them as a whole
+  numbers = [9];
+  await buildPlanet('far-1', named, helper, helperDir, path.join(dir, 'out'), keep);
+  assert.deepEqual(await fs.readdir(kept), ['9.json']);
+  assert.deepEqual(await fs.readdir(path.dirname(kept)), ['sites']);
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
 test('the files are listed by what is in them, and a failed job builds nothing', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'planet-'));
   const helperDir = path.join(dir, 'helper');
@@ -43,11 +69,11 @@ test('the files are listed by what is in them, and a failed job builds nothing',
       return [{ ok: true, data: { land: 0.5, cloud: 0.2 } }];
     },
   };
-  const made = await buildPlanet('far-1', planet, helper, helperDir, path.join(dir, 'out'));
+  const made = await buildPlanet('far-1', planet, helper, helperDir, path.join(dir, 'out'), path.join(dir, 'keep'));
   assert.deepEqual(Object.keys(made.files), ['height', 'climate', 'depth', 'cover', 'ecology', 'sites', 'terrain', 'weather', 'soil', 'leaves', 'crown', 'tree0', 'tree1']);
   assert.match(made.files.height.file, /^far-1\.height\.[0-9a-f]{12}\.bin$/);
   assert.equal((await fs.readdir(path.join(dir, 'out'))).length, 13);
   assert.deepEqual(made.reads, [['a.dds', 'sum']]);
-  await assert.rejects(buildPlanet('far-1', planet, { send: async () => [{ ok: false, error: 'no such entry' }] }, helperDir, dir), /no such entry/);
+  await assert.rejects(buildPlanet('far-1', planet, { send: async () => [{ ok: false, error: 'no such entry' }] }, helperDir, dir, dir), /no such entry/);
   await fs.rm(dir, { recursive: true, force: true });
 });

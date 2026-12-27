@@ -60,7 +60,7 @@ battery), and memory planned within a quarter of what is free, never over 4 GB; 
 ## A planet's far view (`planet-far`)
 
 Job `planet-far <system> <body> <recipe>` (tab separated, the recipe as JSON on one line) reads the planet's global maps and
-writes `planet/<body>/height.bin`, `climate.bin`, `depth.bin`, `terrain.png` and `weather.png` (with a `radius` in the recipe also `coverage.bin`, `ecology.json` and `sites.json`, where the forests and the settlements are; with `closeUp` also the soil, the leaf and crown pictures and the tree: `soil.png`, `birch.png`, `crown.png`, `birch0.json`, `birch1.json`), the names the map's planet engine
+writes `planet/<body>/height.bin`, `climate.bin`, `depth.bin`, `terrain.png` and `weather.png` (with a `radius` in the recipe also `coverage.bin`, `ecology.json` and `sites.json`, where the forests and the settlements are; with `settlements` in the recipe, our name of a place to what the game calls it, also `sites/<number>.json` for each, the buildings the painter puts there; with `closeUp` also the soil, the leaf and crown pictures and the tree: `soil.png`, `birch.png`, `crown.png`, `birch0.json`, `birch1.json`), the names the map's planet engine
 loads. The recipe holds our own colours and the planet's height range (`check/planet-recipe.json` is an example); no
 planet is named in the code. With a `river` colour the rivers are drawn too, from the planet's rules file in its own
 container (at this map size they are a few pixels each). The job answers with the share of land and of cloud, to check a build by.

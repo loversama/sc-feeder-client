@@ -89,11 +89,63 @@ fn climate_at(map: &Picture, u: f64, v: f64) -> [f64; 2] {
     [map.data[at] as f64 / 255.0, map.data[at + 1] as f64 / 255.0]
 }
 
+fn found(root: &Node) -> Vec<Site> {
+    let mut sites = Vec::new();
+    walk(root, [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]], None, &mut sites);
+    sites
+}
+
+/// A container's name without folders and ending.
+fn stem(file: &str) -> &str {
+    let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
+    name.rsplit_once('.').map_or(name, |(stem, _)| stem)
+}
+
+/// The 4x4 matrix, row by row, that puts `part` into the frame of the place at `of`.
+fn within(of: &Place, part: &Place) -> [[f64; 4]; 4] {
+    let mut back = [[0.0; 4]; 3];
+    for r in 0..3 {
+        for c in 0..3 {
+            back[r][c] = of[c][r];
+        }
+        back[r][3] = -(0..3).map(|i| of[i][r] * of[i][3]).sum::<f64>();
+    }
+    let m = then(&back, part);
+    [m[0], m[1], m[2], [0.0, 0.0, 0.0, 1.0]]
+}
+
+/// One file for each settlement the recipe names, for the painter of its buildings: `(number, {"id", "place", "at",
+/// "tiles"})`. `wanted` is `(our name of the place, what the game calls it)`; `at` is the way to it from the planet's
+/// middle; a tile is `[container, matrix]` in the place's own frame.
+pub fn settlements(root: &Node, wanted: &[(String, String)]) -> R<Vec<(usize, Vec<u8>)>> {
+    let sites = found(root);
+    let mut out = Vec::new();
+    for (place, title) in wanted {
+        let mut named = sites.iter().enumerate().filter(|(_, s)| &s.title == title);
+        let (Some((number, site)), None) = (named.next(), named.next()) else {
+            return Err(format!("the planet's list does not have exactly one place called {title}").into());
+        };
+        let tiles: Vec<Value> = site
+            .parts
+            .iter()
+            .filter(|(file, _)| stem(file).starts_with("tile_"))
+            .map(|(file, at)| json!([stem(file), within(&site.at, at)]))
+            .collect();
+        if tiles.is_empty() {
+            return Err(format!("{title} has no buildings").into());
+        }
+        let p = [site.at[0][3], site.at[1][3], site.at[2][3]];
+        let from_middle = p.iter().map(|v| v * v).sum::<f64>().sqrt();
+        let file = json!({ "id": number, "place": place, "at": p.map(|c| round(c / from_middle, 7)), "tiles": tiles });
+        out.push((number, serde_json::to_vec(&file)?));
+    }
+    Ok(out)
+}
+
 /// `sites.json` as the engine reads it: one row a place, `[number, name, u, v, height, wet, warmth, buildings, turn, kind]`,
 /// a building as `[east, north, up, width, turn, sort]` in metres from the place.
 pub fn sites(root: &Node, radius: f64, climate: &Picture) -> R<Vec<u8>> {
-    let mut found = Vec::new();
-    walk(root, [[1.0, 0.0, 0.0, 0.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]], None, &mut found);
+    let found = found(root);
     let mut rows: Vec<Value> = Vec::new();
     // the number counts every place, also the ones left out: the builder's other files go by it
     for (number, site) in found.iter().enumerate() {
@@ -121,8 +173,7 @@ pub fn sites(root: &Node, radius: f64, climate: &Picture) -> R<Vec<u8>> {
             if l.iter().map(|v| v * v).sum::<f64>().sqrt() >= 700.0 {
                 continue;
             }
-            let name = file.rsplit(['/', '\\']).next().unwrap_or(file);
-            let name = name.rsplit_once('.').map_or(name, |(stem, _)| stem);
+            let name = stem(file);
             let sort = name.split('_').nth(3).unwrap_or("site");
             parts.push(json!([l[0] as i64, l[1] as i64, l[2] as i64, width(name).min(110), round(heading(at), 3), sort]));
         }
@@ -193,6 +244,33 @@ mod tests {
         // the place's own container and the deck 20 m north and 3 m up; the one 900 m off is not there
         assert_eq!(row[7].as_array().unwrap().len(), 2);
         assert_eq!(row[7][1], json!([0, 20, 3, 40, row[7][1][4], "depot"]));
+    }
+
+    #[test]
+    fn a_settlement_gets_its_tiles_in_its_own_frame() {
+        let mut deck = child("a/tile_ht_a_depot_040m_001.socpak", "", "", [3.0, 0.0, 0.0], vec![]);
+        deck.turn = [1.0, 0.0, 0.0, 0.0];
+        let rock = child("rock.socpak", "", "", [9.0, 0.0, 0.0], vec![]);
+        let mut place = child("x.socpak", "Sector (Test Depot)", "3", [1000.0, 0.0, 0.0], vec![deck, rock]);
+        // a quarter turn about z
+        place.turn = [std::f64::consts::FRAC_1_SQRT_2, 0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2];
+        let root = Node { children: vec![place], ..Node::default() };
+        let wanted = [("test-depot".to_string(), "Test Depot".to_string())];
+        let out = settlements(&root, &wanted).unwrap();
+        let (number, data) = &out[0];
+        let file: Value = serde_json::from_slice(data).unwrap();
+        assert_eq!((*number, file["id"].as_u64(), file["place"].as_str()), (0, Some(0), Some("test-depot")));
+        assert_eq!(file["at"], json!([1.0, 0.0, 0.0]));
+        // the rock is no building
+        assert_eq!(file["tiles"].as_array().unwrap().len(), 1);
+        let tile = &file["tiles"][0];
+        assert_eq!(tile[0], "tile_ht_a_depot_040m_001");
+        for (r, row) in [[1.0, 0.0, 0.0, 3.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0], [0.0, 0.0, 0.0, 1.0]].iter().enumerate() {
+            for (c, want) in row.iter().enumerate() {
+                assert!((tile[1][r][c].as_f64().unwrap() - want).abs() < 1e-9);
+            }
+        }
+        assert!(settlements(&root, &[("y".to_string(), "Nowhere".to_string())]).is_err());
     }
 
     #[test]

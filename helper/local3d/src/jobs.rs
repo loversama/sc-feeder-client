@@ -321,6 +321,10 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 if let Some((radius, list)) = &list {
                     let list = crate::bake::planet::sites::read(list)?;
                     made.files.push(("sites.json", crate::bake::planet::sites::sites(&list, *radius, &maps.climate)?));
+                    for (number, data) in crate::bake::planet::sites::settlements(&list, &look.settlements)? {
+                        ctx.out.write(&["planet", body, "sites", &format!("{number}.json")], &data)?;
+                        done.written += data.len() as u64;
+                    }
                 }
                 if let Some(files) = &look.close_up {
                     let named = |key: &str| files[key].as_str().ok_or_else(|| format!("the planet's recipe lacks closeUp.{key}"));

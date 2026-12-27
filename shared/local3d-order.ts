@@ -75,6 +75,23 @@ export function placeRank(id: string, system: string | undefined, s: Situation):
   return system === s.system ? RANK.mySystem : RANK.otherSystems;
 }
 
+/** A settlement of a planet: its number, our name of the place, and the way to it from the planet's middle. */
+export type Settlement = { id: number | string; place?: string; at?: number[] };
+
+/**
+ * In which order a planet's settlements are painted, by number: those the player is at, jumps to or has somebody at,
+ * then the rest from the nearest of the first of them outwards. None of them known: empty, and the painter's own order.
+ */
+export function settlementOrder(settlements: readonly Settlement[], s: Situation): string[] {
+  const rank = (x: Settlement) => placeRank(x.place ?? '', undefined, s);
+  const named = settlements.filter((x) => rank(x) <= RANK.othersPlaces).sort((a, b) => rank(a) - rank(b));
+  if (!named.length) return [];
+  const from = named[0]!.at;
+  const near = (x: Settlement) => (x.at && from ? x.at.reduce((sum, v, i) => sum + v * from[i]!, 0) : -2);
+  const rest = settlements.filter((x) => !named.includes(x)).sort((a, b) => near(b) - near(a));
+  return [...named, ...rest].map((x) => String(x.id));
+}
+
 /**
  * A planet's pieces (`nyx-i-far`, `nyx-i-tiles`) go by the planet: at it, jumping there, or a party member there.
  * Otherwise they wait like a place of another system.

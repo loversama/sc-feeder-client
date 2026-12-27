@@ -13,6 +13,7 @@ import { Worker } from 'node:worker_threads';
 import { startHelper } from '../../helper/local3d/bake/builder.mjs';
 import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
 import { inTheWay } from './local3d-errors';
+import type { Settlement } from '../../shared/local3d-order';
 import type { Listed, Made } from './station-build';
 import type { Planet } from './station-paint';
 
@@ -24,7 +25,7 @@ const OUTSIDE = '^(?!.*_int(_|$))';
 /** A settlement that becomes complete is listed at once, but the files are put together no oftener than this. */
 const PUT_TOGETHER_MS = 20_000;
 
-type Site = { id: number | string; tiles: Array<[string, unknown]> };
+type Site = Settlement & { tiles: Array<[string, unknown]> };
 type Definition = { family?: string; nearMin?: number; source?: { container?: string } };
 type Type = { name: string; container: string; nearMin: number; sum: string };
 
