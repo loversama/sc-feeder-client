@@ -777,3 +777,16 @@ test('TelemetryService: another body goes out with the next snapshot, the gear u
   svc.stop();
   server.forceShutdown();
 });
+
+test('recorder: a /showlocation reading is written beside the telemetry, only while a session is open', async () => {
+  const r = await recorderRig();
+  const fix = { x: 1, y: 2, z: 3, at: Date.parse('2026-11-21T19:05:01.000Z'), system: 'stanton', body: null };
+  r.rec.notePosition(fix); // nothing is open yet
+  r.status('streaming');
+  r.frame({ actor: { vitals: { heart_rate: 70 } } });
+  r.rec.notePosition(fix);
+  r.status('waiting_for_game');
+  const rows = (await r.lines())[0].rows.filter((x: any) => x.kind === 'position');
+  assert.equal(rows.length, 1);
+  assert.deepEqual([rows[0].x, rows[0].y, rows[0].z, rows[0].readAt, rows[0].system], [1, 2, 3, '2026-11-21T19:05:01.000Z', 'stanton']);
+});

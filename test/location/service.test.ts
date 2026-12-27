@@ -124,3 +124,11 @@ test('with the change counter the same line copied again is a fresh reading, and
   clip = 'something';
   assert.ok(s.position(), 'a reading our own try brought counts even before the first look');
 });
+
+test('every reading taken is handed on to be kept, as it was read', () => {
+  const fixes: { x: number; at: number; system: string; body: string | null }[] = [];
+  const s = new LocationService({ readClipboard: () => '', enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => null, system: () => 'stanton', onFix: (f) => fixes.push(f), now: () => T });
+  const p = pointOf(daymar, { lat: 1, lon: 2, height: 10 }, T);
+  s.take(p, T);
+  assert.deepEqual(fixes, [{ ...p, at: T, system: 'stanton', body: 'daymar' }]);
+});

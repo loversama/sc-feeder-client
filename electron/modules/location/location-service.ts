@@ -38,6 +38,8 @@ export type LocationDeps = {
   onEnded?(why: Ended): void;
   /** How good the carried position was when the next reading came: distances and times only, no place. */
   onReading?(r: { off: number; said: number; seconds: number; speed: number; course: boolean }): void;
+  /** Every reading taken, as read: kept on this PC with the telemetry recording, to measure the carried position against. */
+  onFix?(fix: { x: number; y: number; z: number; at: number; system: string; body: string | null }): void;
   now?(): number;
 };
 
@@ -137,6 +139,7 @@ export class LocationService {
       c.lon = c.from.lon = wrap180(c.lon + turn);
       c.checked = true;
     }
+    this.#d.onFix?.({ x: p.x, y: p.y, z: p.z, at, system: c.system, body: c.bodyId });
     const before = this.#carry;
     if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId && at > before.fixAt) {
       const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);

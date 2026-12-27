@@ -11,6 +11,7 @@
  *                  (default 4/s), so a burst of frames is coalesced into one line.
  *   event          derived telemetry events
  *   game_event     the game's own `events` section
+ *   position       a position the player read with /showlocation: metres in the system, and when
  *   session_end    counters: frames, fpsAvg, fieldsSeen, neverNonDefault (accuracy signal)
  *
  * force_feedback is not recorded (noise). Writes are buffered + async (never block the main
@@ -319,6 +320,13 @@ export class TelemetryRecorder {
     const at = Date.parse(line.match(/^<(\d{4}-\d{2}-\d{2}T[\d:.]+Z)>/)?.[1] ?? '');
     if (Number.isFinite(at) && at < this.#session.startedAt - MARKER_SLACK_MS) return;
     this.#write({ kind: 'log_marker', marker, line: line.replace(/\r?\n$/, '').slice(0, 200) });
+  }
+
+  /** A position read with /showlocation, beside the telemetry it belongs to. Only while a session is open. */
+  notePosition(fix: { x: number; y: number; z: number; at: number; system: string; body: string | null }): void {
+    if (!this.#session || !this.#enabled()) return;
+    const { at, ...rest } = fix;
+    this.#write({ kind: 'position', readAt: new Date(at).toISOString(), ...rest });
   }
 
   /** Diff the current state against the last recorded one (normally on the change timer). */
