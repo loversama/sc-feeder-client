@@ -7,7 +7,7 @@ import { carryOn, learnFrom, livePosition, startCarry, SITE_M, type Carry, type 
 import { needAsk } from '../../shared/location/ask';
 import { ALL_BODIES, bodyById, groundDistance, pointOf, siteNamed, step } from '../../shared/location/geo';
 import { LocationService, SETTLE_MS } from '../../electron/modules/location/location-service';
-import { MAX_SENT_ERROR, positionOf } from '../../electron/modules/location/position-sender';
+import { MAX_SENT_ERROR, positionOf, PositionSender } from '../../electron/modules/location/position-sender';
 import { KeyWatch, MENU_WAIT_MS, SCREEN_WAIT_MS, VK } from '../../shared/location/moment';
 import { RouteRun, type Route, type RouteInput } from '../../shared/location/route';
 
@@ -236,7 +236,7 @@ test('five minutes in open space at 0, 200 and 1,000 m/s: there all the time, as
   assert.equal(needAsk({ ...moving, situation: 'standing', standingSince: T - 90_000 }), null, 'none while standing');
 });
 
-test('open space: a huge ± is sent as the most the server takes, and the system is remembered', () => {
+test('open space: a big ± is sent as it is, and the system is remembered', () => {
   let system: string | null = 'nyx';
   const o = { now: T };
   const s = new LocationService({ readClipboard: () => '', enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => ({ ...flight, heading: null, speed: 1000 }), system: () => system, now: () => o.now });
@@ -246,7 +246,25 @@ test('open space: a huge ± is sent as the most the server takes, and the system
   s.take({ x: nyx.centre.x + 40_000_000, y: nyx.centre.y, z: 0 }, o.now);
   run(600);
   const position = s.position()!;
-  assert.ok(position.error > MAX_SENT_ERROR);
+  assert.ok(position.error > 100_000 && position.error < MAX_SENT_ERROR);
   const sent = positionOf({ position, point: s.carried!.point, heading: null, speed: 1000, aboard: true }, o.now)!;
-  assert.deepEqual([sent.system, sent.error], ['nyx', MAX_SENT_ERROR]);
+  assert.deepEqual([sent.system, sent.error], ['nyx', position.error]);
+});
+
+test('the message carries what is needed to carry on the same way, and says why there is no position', () => {
+  const got: unknown[] = [];
+  const sender = new PositionSender((p, _r, reason) => (got.push([p, reason]), true));
+  const c = carryOn(read('daymar', 10, 20, 2000, T), { ...flight, speed: 500, climb: 12.4, altitude: 2000 }, T + 250);
+  const source = { position: livePosition(c, T + 250)!, point: c.point, heading: 90, speed: 500, aboard: true, climb: c.climb, course: c.course, drift: c.drift };
+  sender.tick(source, true, T + 250);
+  const sent = (got[0] as [Record<string, unknown>])[0];
+  assert.deepEqual([sent.climb, sent.course, sent.drift], [12, 90, 0.15]);
+  // nothing new: told once; then the switch: told again, so that the server lets go at once
+  for (const [gone, shared] of [['none', true], ['none', true], ['off', false], ['off', false]] as const) sender.tick(null, shared, T + 5000, gone);
+  assert.deepEqual(got.slice(1), [[null, 'none'], [null, 'off']]);
+  // a turning ship: no course, the point is held
+  const turning = carryOn(carryOn(read('daymar', 10, 20, 2000, T), flight, T + 250), { ...flight, heading: 140, speed: 500 }, T + 500);
+  assert.equal(turning.course, undefined);
+  // a ± beyond what may be sent: nothing rather than a wrong number
+  assert.equal(positionOf({ ...source, position: { ...source.position, error: MAX_SENT_ERROR + 1 } }, T), null);
 });

@@ -11,7 +11,7 @@ import { SituationWatch } from './situation';
 import { motionOf } from './motion';
 import { initRoute, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
-import { PositionSender, type Source } from './position-sender';
+import { PositionSender, type Gone, type Source } from './position-sender';
 import { sendTelemetry } from '../server-connection';
 import { getActiveChannelName } from '../channel-manager';
 import * as logger from '../logger';
@@ -118,7 +118,15 @@ function autoAsk(win: WinKeys): AutoAsk {
   });
 }
 
-const sender = new PositionSender((position, onRefused) => sendTelemetry({ kind: 'position', position }, getActiveChannelName(), onRefused));
+const sender = new PositionSender((position, onRefused, reason) =>
+  sendTelemetry({ kind: 'position', position, ...(reason ? { reason } : {}) }, getActiveChannelName(), onRefused));
+
+/** Why there is no position to send, should there be none. */
+function gone(): Gone {
+  if (!getTelemetrySettings().locationFromClipboard || !sharesPosition()) return 'off';
+  if (!isGameRunning()) return 'closed';
+  return service.carried?.ended === 'quantum' || motion(Date.now())?.quantum ? 'jump' : 'none';
+}
 let sendTimer: NodeJS.Timeout | null = null;
 
 function source(): Source {
@@ -126,7 +134,7 @@ function source(): Source {
   const carry = service.carried;
   if (!position || !carry) return null;
   const m = motion(Date.now());
-  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard };
+  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard, climb: carry.climb, course: carry.course, drift: carry.drift };
 }
 
 function registerIpc(): void {
@@ -145,7 +153,7 @@ export function initLocation(): void {
   service.start();
   initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
-  sendTimer = setInterval(() => sender.tick(source(), streaming() && sharesPosition(), Date.now()), 500);
+  sendTimer = setInterval(() => sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone()), 500);
   const win = winKeys();
   if (!win) return;
   auto = autoAsk(win);
@@ -168,7 +176,7 @@ export function stopLocation(): void {
   auto = null;
   if (sendTimer) clearInterval(sendTimer);
   sendTimer = null;
-  sender.tick(null, false, Date.now());
+  sender.tick(null, false, Date.now(), 'closed');
   stopRoute();
   service.stop();
   unwatchGame('location');

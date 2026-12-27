@@ -5,7 +5,8 @@
  * What it cannot know: heading is where the nose points (sliding, strafing and reversing are not seen) and telemetry has
  * nothing at all on foot. So every carried position says how far off it may be, and it ends when that is too loose.
  */
-import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, step, wrap180, type NearPlace, type Site, type Vec } from './geo';
+import { advance } from './advance';
+import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, mod, wrap180, type NearPlace, type Site, type Vec } from './geo';
 
 /** A reading is this exact: metres. */
 export const FIX_ERROR = 30;
@@ -96,6 +97,10 @@ export type Carry = {
   from: { lat: number; lon: number; steady: boolean; speed: number | null };
   /** Direction of travel less the nose, measured between two readings, and the nose it was measured at. */
   track: { offset: number; heading: number } | null;
+  /** For the message: where the point moves along (absent = held), how fast the ± grows with it, and the climb. */
+  course?: number;
+  drift?: number;
+  climb: number;
   /** Set while the ship was seen to fly where its nose points and neither nose nor speed has changed since. */
   tight: { heading: number; speed: number } | null;
   /** The body's turn was checked at known sites. */
@@ -109,7 +114,7 @@ export function startCarry(p: Vec, at: number, system?: string | null): Carry {
   return {
     system: body?.system ?? system ?? '', bodyId: body?.id ?? null, point: p, lat: s.lat, lon: s.lon, height: s.height,
     fixAt: at, at, error: FIX_ERROR, altitude0: null, height0: s.height, speed: 0, calm: false, ended: null,
-    readAt: at, walked: 0, heading: null, steadyS: 0, from: { lat: s.lat, lon: s.lon, steady: true, speed: null }, track: null, tight: null, checked: false,
+    readAt: at, walked: 0, heading: null, steadyS: 0, from: { lat: s.lat, lon: s.lon, steady: true, speed: null }, track: null, tight: null, checked: false, climb: 0,
   };
 }
 
@@ -151,7 +156,8 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   }
   n.calm = true;
   if (!m.aboard) {
-    n.speed = 0;
+    n.speed = n.climb = 0;
+    n.course = n.drift = undefined;
     n.error += FOOT_SPEED * dt;
     n.walked += FOOT_SPEED * dt;
     n.heading = null;
@@ -171,19 +177,22 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   n.from = { ...c.from, speed: speed0 };
   if (!m.landed && ((n.speed > 0.5 && n.steadyS <= 0) || !sameSpeed(n.speed, speed0))) n.from.steady = false;
   if (n.tight && (m.landed || n.steadyS < SETTLE_S || m.heading === null || Math.abs(wrap180(m.heading - n.tight.heading)) > TRACK_HOLD_DEG || !sameSpeed(n.speed, n.tight.speed))) n.tight = null;
+  n.course = n.drift = undefined;
+  n.climb = 0;
   if (!m.landed) {
     const climb = sane(m.climb) ? m.climb : 0;
-    const ground = Math.sqrt(Math.max(0, n.speed * n.speed - climb * climb)) * stepS;
     const body = c.bodyId ? bodyById(c.bodyId) : null;
-    if (!body) n.error += n.speed * stepS;
-    else if (n.steadyS < SETTLE_S || m.heading === null) n.error += ground;
-    else if (ground > 0.05) {
+    if (body && n.steadyS >= SETTLE_S && m.heading !== null) {
       const track = c.track && Math.abs(wrap180(m.heading - c.track.heading)) <= TRACK_HOLD_DEG ? c.track.offset : 0;
-      const to = step(c, m.heading + track, ground, body.radius + Math.max(0, c.height));
-      n.lat = to.lat;
-      n.lon = to.lon;
-      n.error += ground * (n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : BLIND_PER_METRE);
+      n.course = mod(m.heading + track, 360);
+      n.drift = n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : BLIND_PER_METRE;
     }
+    n.climb = climb;
+    // the one rule the server and the map carry on with, too
+    const moved = advance({ radius: body?.radius, lat: n.lat, lon: n.lon, alt: c.height, speed: n.speed, climb, course: n.course, drift: n.drift, error: n.error }, stepS);
+    n.lat = moved.lat!;
+    n.lon = moved.lon!;
+    n.error = moved.error;
     n.height += climb * stepS;
   }
   // The game's own altitude beats adding up the climb: its change since the reading is added to the reading's height.
