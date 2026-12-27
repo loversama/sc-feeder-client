@@ -41,6 +41,30 @@ pub struct Unwrapped {
 /// Room round every chart, pixels.
 const PAD: f64 = 2.0;
 
+/// Sine and cosine of 0, 5, ... 85 degrees, written out: each system's maths library rounds the last bit its own way, and
+/// one bit is enough to lay a chart somewhere else on the sheet, so Windows and Linux would not paint the same bytes.
+#[allow(clippy::approx_constant, clippy::excessive_precision)]
+const TURNS: [(f64, f64); 18] = [
+    (0.0, 1.0),
+    (0.08715574274765817, 0.9961946980917455),
+    (0.17364817766693033, 0.984807753012208),
+    (0.25881904510252074, 0.9659258262890683),
+    (0.3420201433256687, 0.9396926207859084),
+    (0.42261826174069944, 0.9063077870366499),
+    (0.49999999999999994, 0.8660254037844387),
+    (0.573576436351046, 0.8191520442889918),
+    (0.6427876096865393, 0.766044443118978),
+    (0.7071067811865475, 0.7071067811865476),
+    (0.766044443118978, 0.6427876096865394),
+    (0.8191520442889918, 0.5735764363510462),
+    (0.8660254037844386, 0.5000000000000001),
+    (0.9063077870366499, 0.42261826174069944),
+    (0.9396926207859083, 0.3420201433256688),
+    (0.9659258262890683, 0.25881904510252074),
+    (0.984807753012208, 0.17364817766693041),
+    (0.9961946980917455, 0.08715574274765814),
+];
+
 /// Turns a flat chart to the angle at which the box round it is smallest.
 fn turn_tight(points: &mut [[f64; 2]]) {
     let turned = |q: [f64; 2], (sin, cos): (f64, f64)| [q[0] * cos - q[1] * sin, q[0] * sin + q[1] * cos];
@@ -53,7 +77,7 @@ fn turn_tight(points: &mut [[f64; 2]]) {
         }
         (hi[0] - lo[0]) * (hi[1] - lo[1])
     };
-    let best = (0..18).map(|k| (f64::from(k) * 5.0).to_radians().sin_cos()).map(|way| (area(way), way)).min_by(|a, b| a.0.total_cmp(&b.0));
+    let best = TURNS.iter().map(|&way| (area(way), way)).min_by(|a, b| a.0.total_cmp(&b.0));
     if let Some((_, way)) = best {
         for q in points {
             *q = turned(*q, way);
@@ -436,7 +460,7 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
         }
         let low = |i: usize| (a[i].min(b[i]).min(c[i]) - 1.0).floor().max(0.0) as usize;
         let high = |i: usize| (a[i].max(b[i]).max(c[i]) + 1.0).ceil().min(size as f64 - 1.0) as usize;
-        let long = |p: [f64; 2], q: [f64; 2]| (p[0] - q[0]).hypot(p[1] - q[1]).max(1e-9);
+        let long = |p: [f64; 2], q: [f64; 2]| ((p[0] - q[0]) * (p[0] - q[0]) + (p[1] - q[1]) * (p[1] - q[1])).sqrt().max(1e-9);
         let sides = [long(b, c), long(c, a), long(a, b)];
         for y in low(1)..=high(1) {
             for x in low(0)..=high(0) {
