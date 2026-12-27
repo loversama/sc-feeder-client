@@ -189,6 +189,8 @@ type Facts = {
 
 export type TelemetryStateOptions = {
   staleMs?: number;
+  /** How much longer than that a section may stay away before the event lines call it gone. */
+  dropoutGraceMs?: number;
   /** Client id used in event ids (`tm_<clientId>_<type>_<ms>`). */
   clientId?: () => string;
   /** Identical game events closer than this are one event (default 1000 ms). */
@@ -201,6 +203,8 @@ export type TelemetryStateOptions = {
 
 export class TelemetryState {
   readonly staleMs: number;
+  /** A section quiet this long is gone for the event lines. The game drops out for a moment now and then: that is no leaving. */
+  readonly goneMs: number;
   #sections = new Map<string, SectionEntry>();
   #facts: Facts | null = null;
   #clientId: () => string;
@@ -233,6 +237,7 @@ export class TelemetryState {
 
   constructor(opts: TelemetryStateOptions = {}) {
     this.staleMs = opts.staleMs ?? 3000;
+    this.goneMs = this.staleMs + (opts.dropoutGraceMs ?? 2000);
     this.#clientId = opts.clientId ?? (() => 'local');
     this.#dedupeMs = opts.gameEventDedupeMs ?? 1000;
     this.#settleMs = opts.landedSettleMs ?? 1500;
@@ -259,9 +264,9 @@ export class TelemetryState {
   }
 
   /** Latest value of a section if fresh, else undefined. */
-  section(name: TelemetrySectionName, now = Date.now()): Obj | undefined {
+  section(name: TelemetrySectionName, now = Date.now(), maxAgeMs = this.staleMs): Obj | undefined {
     const s = this.#sections.get(name);
-    if (!s || now - s.at >= this.staleMs) return undefined;
+    if (!s || now - s.at >= maxAgeMs) return undefined;
     return s.value;
   }
 
@@ -468,9 +473,9 @@ export class TelemetryState {
   }
 
   #readFacts(now: number): Facts {
-    const actor = this.section('actor', now);
-    const vehicleFrame = this.section('vehicle', now);
-    const weapons = this.section('weapons', now);
+    const actor = this.section('actor', now, this.goneMs);
+    const vehicleFrame = this.section('vehicle', now, this.goneMs);
+    const weapons = this.section('weapons', now, this.goneMs);
     const vitals = obj(actor?.vitals);
     const astate = obj(actor?.state);
     const env = obj(actor?.environment);
@@ -575,8 +580,8 @@ export class TelemetryState {
       push('vehicle_entered', 'info', `Entered ${vehicleLabel(cur.vehicleName, cur.vehicleClass)}`, { name: cur.vehicleName, className: cur.vehicleClass });
     }
     if (prev.hasVehicle && !cur.hasVehicle) {
-      // The vehicle section only goes stale ~3 s after leaving the seat: date it at the game's LEAVE_SEAT.
-      const left = this.#lastLeaveSeatAt && now - this.#lastLeaveSeatAt <= this.staleMs + 3000 ? this.#lastLeaveSeatAt : now;
+      // The vehicle section only counts as gone ~5 s after leaving the seat: date it at the game's LEAVE_SEAT.
+      const left = this.#lastLeaveSeatAt && now - this.#lastLeaveSeatAt <= this.goneMs + 3000 ? this.#lastLeaveSeatAt : now;
       push('vehicle_exited', 'info', `Left ${vehicleLabel(prev.vehicleName, prev.vehicleClass)}`, { name: prev.vehicleName, className: prev.vehicleClass }, { vehicle: vehicleRef(prev.vehicleName, prev.vehicleClass) }, left);
       this.#landedReported = null;
       this.#landedPending = null;

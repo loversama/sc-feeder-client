@@ -144,6 +144,7 @@ test/site-scope/.out/
 test/settings-store/.out/
 test/window-places/.out/
 test/log-pace/.out/
+test/log-backups/.out/
 test/feed/.out/
 test/login/.out/
 test/linux/.out/

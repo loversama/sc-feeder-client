@@ -4,8 +4,7 @@ import { MAX_FLYING_SPEED } from '../../../shared/location/carry';
 import { num, obj, type Obj } from '../telemetry/telemetry-state';
 
 type Sections = {
-  section(name: string, now?: number): Obj | undefined;
-  sections?(now?: number): Array<{ name: string; value: Obj; ageMs: number }>;
+  sections(now?: number): Array<{ name: string; value: Obj; ageMs: number }>;
 };
 /** The game drops out for a few seconds now and then: the last frame still counts this long, so nothing flickers. */
 const HOLD_MS = 5000;
@@ -15,7 +14,8 @@ const truthy = (x: unknown) => x === true || x === 'true';
 const read = (x: unknown) => (x !== undefined && x !== null && Math.abs(num(x)) < 1e9 ? num(x) : null);
 
 export function motionOf(state: Sections, now: number, jumping: boolean): Motion | null {
-  const last = (name: string) => state.section(name, now) ?? state.sections?.(now).find((s) => s.name === name && s.ageMs < HOLD_MS)?.value;
+  // by the clock on the wall: the state keeps sections through a silence, the compass says "Position lost"
+  const last = (name: string) => state.sections(now).find((s) => s.name === name && s.ageMs < HOLD_MS)?.value;
   const vehicle = last('vehicle');
   if (!last('actor') && !vehicle) return null;
   const flight = obj(obj(vehicle?.state).flight);

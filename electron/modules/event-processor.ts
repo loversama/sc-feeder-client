@@ -37,7 +37,6 @@ export function setSuppressRendererUpdates(suppress: boolean): void {
     if (eventStore) {
         eventStore.setSuppressRendererUpdates(suppress);
     }
-    logger.info(MODULE_NAME, `Renderer updates ${suppress ? 'suppressed' : 'resumed'}`);
 }
 
 // --- Helper Functions ---

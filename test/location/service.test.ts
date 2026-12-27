@@ -67,9 +67,9 @@ test('other text changes nothing, and closing the game forgets where you were', 
 });
 
 test('motion from the telemetry sections', () => {
-  const state = (v: unknown) => ({ section: (n: string) => (n === 'actor' ? {} : v ? { state: v } : undefined) });
-  assert.equal(motionOf({ section: () => undefined }, T, false), null);
-  const quiet = (ageMs: number) => ({ section: () => undefined, sections: () => [{ name: 'vehicle', ageMs, value: { state: { flight: { instruments: { speed: 100, heading: 45 } } } } }] });
+  const state = (v: unknown) => ({ sections: () => [{ name: 'actor', ageMs: 0, value: {} }, ...(v ? [{ name: 'vehicle', ageMs: 0, value: { state: v } }] : [])] });
+  assert.equal(motionOf({ sections: () => [] }, T, false), null);
+  const quiet = (ageMs: number) => ({ sections: () => [{ name: 'vehicle', ageMs, value: { state: { flight: { instruments: { speed: 100, heading: 45 } } } } }] });
   assert.equal(motionOf(quiet(4000), T, false)!.heading, 45, 'a short dropout keeps the last frame');
   assert.equal(motionOf(quiet(5000), T, false), null);
   assert.equal(motionOf(state(null), T, false)!.aboard, false);
