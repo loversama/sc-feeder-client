@@ -14,6 +14,8 @@ type Info = {
   stoppedOnWebsite?: boolean;
   /** Something was switched off and the server has not confirmed it yet. */
   offNotConfirmed?: boolean;
+  /** "My party" is on here but the server does not have it. */
+  partyNotShared?: boolean;
   status: Status;
   live?: Live;
   gameRunning: boolean;
@@ -127,6 +129,7 @@ onUnmounted(() => {
       You stopped sharing on voidlog.gg, so it is off here too. Switch it on above to share again.
     </p>
     <p v-if="info?.offNotConfirmed" class="s-warn" role="status" data-test="bodycam-off-pending">Not switched off yet, trying again.</p>
+    <p v-if="info?.partyNotShared && settings.enabled" class="s-warn" data-test="bodycam-party-not-shared">Your party can't see your pictures. Switch My party off and on again.</p>
     <p v-if="serverOff" class="s-warn">Body-cam is not enabled on the VOIDLOG.GG server yet.</p>
 
     <SettingRow v-if="settings.enabled" label="My party">

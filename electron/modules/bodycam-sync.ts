@@ -10,6 +10,16 @@ export const SYNC_RETRY_MS = [1000, 2000, 5000, 10_000];
 /** After this long without a confirmation the pages say so. */
 export const SYNC_SLOW_MS = 5000;
 
+/**
+ * The server's answer about "my party" to a choice the app sent by itself. Only `turned-off` (the player did that) may
+ * remove the choice kept on this PC. `not-shared`: the server does not share with the party and cannot say why, so the
+ * choice stays and the settings say so.
+ */
+export function partyAnswer(explicit: boolean, mine: boolean | undefined, ack: { party?: boolean; partyOff?: boolean }): 'stands' | 'turned-off' | 'not-shared' {
+  if (explicit || !mine || ack.party !== false) return 'stands';
+  return ack.partyOff === true ? 'turned-off' : 'not-shared';
+}
+
 type Shared = { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean; partyLive?: boolean };
 
 /** Does `after` take anything from anybody who had it `before`? */
