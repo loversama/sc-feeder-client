@@ -106,7 +106,7 @@ test('the words of the box', () => {
   assert.deepEqual([behind.title, behind.small], ['Turn left to 000°', '']);
   const gate = new RouteRun(route([{ kind: 'gate', say: 'Go through the gateway', to: { ...station, system: 'pyro' } }]), T);
   assert.equal(boxState(gate.view(input()), null, 'F9').detail, 'To Pyro');
-  const later = boxState(gate.view(input({ now: T + CONFIRM_MS })), null, 'F9');
+  const later = boxState(gate.view(input({ now: T + CONFIRM_MS, byHand: true })), null, 'F9');
   assert.deepEqual([later.detail, later.key], ['Through? Press', 'F9']);
   assert.deepEqual([farText(12), farText(24.6e9), farText(1.25e6)], ['10 m', '24.6 Gm', '1.3 Mm']);
   assert.equal(cutMiddle('Jump to Shubin Mining Facility SCD-1', ['Shubin Mining Facility SCD-1'], (t) => t.length <= 30), 'Jump to Shubin Mining F… SCD-1');
@@ -196,4 +196,32 @@ test('a climb away is over by height, or when the jump starts; a way round only 
   round.advance(jumping);
   assert.equal(round.index, 1);
   assert.equal(round.view(jumping).stage, 'jumping');
+});
+
+test('arrived with no name in the log and no reading for two minutes: a reading is asked for, never the key', () => {
+  const run = new RouteRun(route([{ kind: 'quantum', say: 'Quantum to Station', to: station, match: ['Some Station'] }, { kind: 'arrive', say: 'Fly in', to: station }]), T);
+  const jumping = input({ jump: { phase: 'travelling', distance: 5000, eta: 4 }, auto: '' });
+  run.advance(jumping);
+  const over = T + 10_000;
+  for (let t = 0; t <= 120_000; t += 5000) {
+    const i = input({ now: over + t, auto: '', fetching: t < 60_000 });
+    run.advance(i);
+    const box = boxState(run.view(i), null, 'Insert');
+    assert.equal(box.key, '', `after ${t} ms`);
+    assert.equal(box.detail, 'Checking your position', `after ${t} ms: ${box.title} ${run.index}`);
+  }
+  assert.equal(run.doubtSince, over, 'the route wants a reading newer than the end of the jump');
+  const read = input({ now: over + 121_000, auto: '', me: me(0, 0, { point: { x: 1000, y: 0, z: 0 }, bodyId: null, fixAt: over + 121_000 }) });
+  run.advance(read);
+  assert.equal(run.index, 1);
+});
+
+test('the key is named only when nothing asks by itself, a minute after, and goes with a reading', () => {
+  const steps: Route['steps'] = [{ kind: 'arrive', say: 'Fly in', to: station }];
+  const run = new RouteRun(route(steps), T);
+  const far = (fixAt: number) => me(0, 0, { point: { x: 90_000, y: 0, z: 0 }, fixAt, estimate: true });
+  assert.equal(run.view(input({ now: T + CONFIRM_MS, me: far(T - 1) })).confirm, false, 'automatic position is on');
+  assert.equal(run.view(input({ now: T + CONFIRM_MS - 1, byHand: true, me: far(T - 1) })).confirm, false, 'not yet');
+  assert.equal(run.view(input({ now: T + CONFIRM_MS, byHand: true, me: far(T - 1) })).confirm, true);
+  assert.equal(run.view(input({ now: T + CONFIRM_MS, byHand: true, me: far(T + 1) })).confirm, false, 'a reading has come');
 });

@@ -117,6 +117,8 @@ export type RouteInput = {
   auto?: string;
   /** What it is waiting on, in the log's words; '' = nothing. */
   why?: string;
+  /** Automatic position is off, or has stopped after two tries without an answer: only the player can get a reading. */
+  byHand?: boolean;
   /** Not in a vehicle. */
   foot?: boolean;
   /** The ship is on the ground. */
@@ -129,8 +131,11 @@ export const CLIMBED_M = 5000;
 export const NEAR = { quantum: 100_000, ground: 200, arrive: 1000, below: 5000 };
 /** A named site is several hundred metres wide: there at any speed, or a little farther out when stopping. */
 export const SITE = { there: 500, stopping: 1000, slow: 20 };
-/** A gate or a last stretch shows its key after this long. */
-export const CONFIRM_MS = 5000;
+/**
+ * The key is a last resort: named only when nothing asks for a reading by itself any more, this long after the step
+ * could have ended.
+ */
+export const CONFIRM_MS = 60_000;
 /** Without a position for this long it is called lost; the game itself goes silent for a few seconds. */
 export const LOST_MS = 5000;
 /** A position asked for takes this long at most before the box says what is in the way. */
@@ -193,8 +198,10 @@ export type RouteView = {
   targetBearing: number | null;
   /** 0..100 */
   spool: number;
-  /** The game may not say when this step is over: name the key. */
+  /** The game did not say this step is over and no reading is to come by itself: name the key. */
   confirm: boolean;
+  /** The step may be over, and a reading that tells is being got. */
+  checking?: boolean;
   /** Metres; null = not known. */
   distance: number | null;
   /** Compass degrees to the step's end, only over the ground. */
@@ -227,6 +234,8 @@ export class RouteRun {
   #noPositionSince: number | null = null;
   #lastDistance: number | null = null;
   #stepSince = 0;
+  /** When the jump that may have ended this step was over. */
+  #jumpOverAt: number | null = null;
   /** Of the jump under way or just ended: its length, and how far this step's end was when it began. */
   #jumpLength: number | null = null;
   #jumpGap: number | null = null;
@@ -239,6 +248,11 @@ export class RouteRun {
   /** When the step being flown began (or the route was set). */
   get stepSince(): number {
     return this.#stepSince;
+  }
+
+  /** Since when a reading could say this step is over: its begin, or the end of its jump. */
+  get doubtSince(): number {
+    return this.#jumpOverAt ?? this.#stepSince;
   }
 
   constructor(public route: Route, now: number) {
@@ -264,6 +278,7 @@ export class RouteRun {
     this.#noPositionSince = this.#lastDistance = this.#jumpLength = this.#jumpGap = null;
     this.#line = '';
     this.#missed = false;
+    this.#jumpOverAt = null;
     this.#stepSince = now;
   }
 
@@ -315,7 +330,8 @@ export class RouteRun {
         if (this.#jumpEndedThere(step, i)) return true;
         return this.#arrivedJump && !!me && me.fixAt > this.#stepSince && (dist3(me.point, pointAt(to, i.now)) < NEAR.quantum || (!!me.bodyId && me.bodyId === (to.body ?? bodyItself(to))));
       case 'gate':
-        return i.system === to.system && (!step.match || onPath(step, i.path));
+        // the log's change of system says it
+        return i.system === to.system;
       case 'descend':
         return !!me && me.bodyId === to.body && me.height < NEAR.below;
       case 'ground': {
@@ -355,12 +371,14 @@ export class RouteRun {
       }
       this.#jumped = this.#afterJump = true;
       this.#arrivedJump = false;
+      this.#jumpOverAt = null;
       this.#jumpLength ??= i.jump.distance;
       // what was measured before a jump is nothing after it
       this.#lastDistance = this.#noPositionSince = null;
       this.#line = '';
     } else if (this.#jumped) {
       this.#arrivedJump = true;
+      this.#jumpOverAt ??= i.now;
       const t = i.jump.trip, step = this.route.steps[this.index];
       // the game holds its word for a few seconds only: kept here
       if (t?.stage === 'interrupted' || (t?.stage === 'arrived' && t.target && step.kind === 'quantum' && !jumpsTo(step, t.target))) this.#missed = true;
@@ -377,13 +395,18 @@ export class RouteRun {
       target: this.route.target.name, distance: null, bearing: null, rise: null, seconds: null, needsReading: false,
       targetPlace: this.route.target.body ? (bodyById(this.route.target.body)?.name ?? '') : '',
       to: to.name, toSystem: to.system, from: i.system ?? '', targetBearing: null, spool: i.jump.spool ?? 0,
-      confirm: (this.#arrivedJump && !this.#missed) || ((step.kind === 'gate' || step.kind === 'arrive') && i.now - this.#stepSince >= CONFIRM_MS),
+      confirm: false,
       ...(i.foot ? { foot: true } : {}),
     };
     const target = this.route.target;
     if (i.me && target.body === i.me.bodyId) out.targetBearing = bearing(i.me, { lat: target.lat!, lon: target.lon! });
     if (this.status !== 'running') return { ...out, stage: this.status };
     const me = i.me && (i.me.system || i.system || to.system) === to.system ? i.me : null;
+    // may the step be over without the game having said so, with no reading since to tell?
+    const jumpOver = this.#arrivedJump && !this.#missed;
+    const unsure = (jumpOver || step.kind === 'gate' || step.kind === 'arrive') && !(i.me && i.me.fixAt > this.doubtSince);
+    out.confirm = unsure && !!i.byHand && i.now - this.doubtSince >= CONFIRM_MS;
+    if (jumpOver && unsure && !i.byHand && (i.auto !== undefined || !!i.fetching)) out.checking = true;
     if (this.#off(step, i)) {
       // no wrong step: only the way to the target
       const t = i.me && i.me.system === target.system ? i.me : null;
@@ -433,7 +456,7 @@ export class RouteRun {
     // with another window in front the box stays as it was
     if (i.why !== AWAY) {
       if (!busy) this.#line = BY_HAND;
-      else if (i.now - this.#noPositionSince >= SAY_WHY_MS) this.#line = HELP[i.why ?? ''] ?? BY_HAND;
+      else if (i.now - this.#noPositionSince >= SAY_WHY_MS) this.#line = HELP[i.why ?? ''] ?? '';
       else this.#line = '';
     }
     return { busy, line: this.#line };
