@@ -13,15 +13,15 @@
   }
   /* ---- letters: blue words, white values ---- */
   & .tl :is(.tl-k, .cells > .cell > span, span.w, .g > span, small, .modes q) { color: var(--th-dim); }
-  & .tl :is(h2, h3, .ttl) { font-weight: 600; letter-spacing: 0.09em; font-size-adjust: none; }
-  & .tl :is(.tl-k, .tl-sub, .tl-state, .tag, .cells > .cell > span, .rail button, .link, .latest, small, span.w, .tg, .run b, .tl-st > em, .chip) { letter-spacing: 0.08em; font-weight: 500; }
+  & .tl :is(h2, h3, .th-title) { font-weight: 600; letter-spacing: 0.09em; font-size-adjust: none; }
+  & .tl :is(.tl-k, .tl-sub, .tl-state, .th-tag, .tag, .cells > .cell > span, .rail button, .link, .latest, small, span.w, .tg, .run b, .tl-st > em, .chip) { letter-spacing: 0.08em; font-weight: 500; }
   & .tl :is(.tl-v, .id b, .cells > .cell > b, .kv b, .vm b) { font-weight: 500; }
   & .tl .hero .tl-v { font-family: 'Glass Tall', Inter, sans-serif; letter-spacing: 0; }
   & .tl .bar .id b { letter-spacing: 0.1em; text-transform: uppercase; color: var(--th-acc-hi); font-weight: 400; }
   & .tl :is(.tl-v small, .n small) { color: var(--th-dim); }
 
   /* ---- frame: round corners, straight left, right side slanted by a few fixed px ---- */
-  & .tl :is(.tl-panel > .in, .void-panel > .void-panel-in) {
+  & .tl .th-in {
     clip-path: inset(-1px round 15px 9px 14px 7px);
     &::before {
       border: 0 solid transparent;
@@ -30,43 +30,43 @@
     }
   }
   @container p (min-width: 480px) {
-    & .tl .tl-panel > .in::before {
+    & .tl .tl-panel > .th-in::before {
       border-image: svg(`<svg viewBox='0 0 120 120' width='120' height='120' fill='none'><defs><linearGradient id='g' x2='0' y2='1'><stop stop-color='#0d1a24' stop-opacity='.92'/><stop offset='1' stop-color='#050a0e' stop-opacity='.92'/></linearGradient></defs>
         <path d='M.75 14.75A14 14 0 0 1 14.75 .75H111.25A8 8 0 0 1 119.25 8.75V20L111.25 100V103.25A16 16 0 0 1 95.25 119.25H6.75A6 6 0 0 1 .75 113.25Z' fill='url(#g)' stroke='#6f9acb' stroke-width='1.3'/>
         <path d='M5 40V15A10 10 0 0 1 15 5H46' stroke='$line' stroke-width='1'/></svg>`) 20 fill / 20px / 0 stretch;
     }
   }
   /* a person's panel is narrow and its last line runs to the edge: half the slant */
-  & .tl .void-panel > .void-panel-in::before {
+  & .tl .void-panel > .th-in::before {
     border-image: svg(`<svg viewBox='0 0 120 120' width='120' height='120' fill='none'><defs><linearGradient id='g' x2='0' y2='1'><stop stop-color='#0d1a24' stop-opacity='.92'/><stop offset='1' stop-color='#050a0e' stop-opacity='.92'/></linearGradient></defs>
       <path d='M.75 14.75A14 14 0 0 1 14.75 .75H111.25A8 8 0 0 1 119.25 8.75V20L116.25 100V107.25A12 12 0 0 1 104.25 119.25H6.75A6 6 0 0 1 .75 113.25Z' fill='url(#g)' stroke='$line' stroke-width='1.2'/></svg>`) 20 fill / 20px / 0 stretch;
   }
   /* lists run to the edge: their right side stays straight */
-  & .tl :is(.tl-panel > .in:has(> .body.flush))::before {
+  & .tl .tl-panel > .th-in:has(> .body.flush)::before {
     border-image: svg(`<svg viewBox='0 0 120 120' width='120' height='120' fill='none'><defs><linearGradient id='g' x2='0' y2='1'><stop stop-color='#0d1a24' stop-opacity='.92'/><stop offset='1' stop-color='#050a0e' stop-opacity='.92'/></linearGradient></defs>
       <path d='M.75 14.75A14 14 0 0 1 14.75 .75H111.25A8 8 0 0 1 119.25 8.75V103.25A16 16 0 0 1 103.25 119.25H6.75A6 6 0 0 1 .75 113.25Z' fill='url(#g)' stroke='$line' stroke-width='1.2'/></svg>`) 20 fill / 20px / 0 stretch !important;
   }
   /* alarm: the whole frame and the title piece */
-  & .tl :is(.tl-panel, .void-panel).t-bad > *::before { filter: none; }
-  & .tl :is(.tl-panel.t-bad > .in, .void-panel.t-bad > .void-panel-in)::before {
+  & .tl .th-panel.t-bad > *::before { filter: none; }
+  & .tl .th-panel.t-bad > .th-in::before {
     border-image: svg(`<svg viewBox='0 0 120 120' width='120' height='120' fill='none'><path d='M.75 14.75A14 14 0 0 1 14.75 .75H111.25A8 8 0 0 1 119.25 8.75V20L113.25 100V103.25A16 16 0 0 1 97.25 119.25H6.75A6 6 0 0 1 .75 113.25Z' fill='#0a0c11' fill-opacity='.92' stroke='$alarm' stroke-width='1.4'/></svg>`) 20 fill / 20px / 0 stretch !important;
   }
-  & .tl :is(.tl-panel.t-warn > .in, .void-panel.t-warn > .void-panel-in)::before {
+  & .tl .th-panel.t-warn > .th-in::before {
     border-image: svg(`<svg viewBox='0 0 120 120' width='120' height='120' fill='none'><path d='M.75 14.75A14 14 0 0 1 14.75 .75H111.25A8 8 0 0 1 119.25 8.75V20L113.25 100V103.25A16 16 0 0 1 97.25 119.25H6.75A6 6 0 0 1 .75 113.25Z' fill='#0a0c11' fill-opacity='.92' stroke='#fbbf24' stroke-width='1.2'/></svg>`) 20 fill / 20px / 0 stretch !important;
   }
 
-  & .tl .void-panel:is(.t-warn, .t-bad) > .void-panel-in::before { border-image-source: svg(`<svg viewBox='0 0 120 120' width='120' height='120' fill='none'><path d='M.75 14.75A14 14 0 0 1 14.75 .75H111.25A8 8 0 0 1 119.25 8.75V20L116.25 100V107.25A12 12 0 0 1 104.25 119.25H6.75A6 6 0 0 1 .75 113.25Z' fill='#0a0c11' fill-opacity='.92' stroke='#fbbf24' stroke-width='1.3'/></svg>`) !important; }
-  & .tl .void-panel.t-bad > .void-panel-in::before { border-image-source: svg(`<svg viewBox='0 0 120 120' width='120' height='120' fill='none'><path d='M.75 14.75A14 14 0 0 1 14.75 .75H111.25A8 8 0 0 1 119.25 8.75V20L116.25 100V107.25A12 12 0 0 1 104.25 119.25H6.75A6 6 0 0 1 .75 113.25Z' fill='#0a0c11' fill-opacity='.92' stroke='$alarm' stroke-width='1.4'/></svg>`) !important; }
+  & .tl .void-panel:is(.t-warn, .t-bad) > .th-in::before { border-image-source: svg(`<svg viewBox='0 0 120 120' width='120' height='120' fill='none'><path d='M.75 14.75A14 14 0 0 1 14.75 .75H111.25A8 8 0 0 1 119.25 8.75V20L116.25 100V107.25A12 12 0 0 1 104.25 119.25H6.75A6 6 0 0 1 .75 113.25Z' fill='#0a0c11' fill-opacity='.92' stroke='#fbbf24' stroke-width='1.3'/></svg>`) !important; }
+  & .tl .void-panel.t-bad > .th-in::before { border-image-source: svg(`<svg viewBox='0 0 120 120' width='120' height='120' fill='none'><path d='M.75 14.75A14 14 0 0 1 14.75 .75H111.25A8 8 0 0 1 119.25 8.75V20L116.25 100V107.25A12 12 0 0 1 104.25 119.25H6.75A6 6 0 0 1 .75 113.25Z' fill='#0a0c11' fill-opacity='.92' stroke='$alarm' stroke-width='1.4'/></svg>`) !important; }
 
   /* ---- title row ---- */
-  & .tl :is(.tl-panel > .in > header, .void-panel-h) {
-    & .mk { width: 4px; height: 11px; background: var(--th-acc); transform: skewX(-18deg); }
-    & .hatch { height: 10px; opacity: 0.42; background: repeating-linear-gradient(108deg, var(--th-line) 0 5px, transparent 5px 9px); }
-    & .tag { color: var(--th-acc-hi); }
+  & .tl .th-head {
+    & .th-mark { width: 4px; height: 11px; background: var(--th-acc); transform: skewX(-18deg); }
+    & .th-pattern { height: 10px; opacity: 0.42; background: repeating-linear-gradient(108deg, var(--th-line) 0 5px, transparent 5px 9px); }
+    & .th-tag { color: var(--th-acc-hi); }
   }
-  & .tl :is(.tl-panel, .void-panel).t-bad > * > header :is(h3, .ttl) { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 8px var(--th-alarm); clip-path: polygon(-1px -5px, calc(100% + 7px) -5px, calc(100% + 1px) calc(100% + 5px), -7px calc(100% + 5px)); }
-  & .tl :is(.tl-panel, .void-panel).t-bad > * > header { & .mk { background: var(--th-alarm); } & .tag { background: var(--th-alarm); color: var(--th-on-alarm); font-weight: 700; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); padding: 4px 10px; margin: -4px -4px -4px -10px; } }
-  & .tl :is(.tl-panel, .void-panel).t-warn > * > header { & .mk { background: var(--tl-warn); } & .tag { color: var(--tl-warn); } }
+  & .tl .th-panel.t-bad .th-head .th-title { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 8px var(--th-alarm); clip-path: polygon(-1px -5px, calc(100% + 7px) -5px, calc(100% + 1px) calc(100% + 5px), -7px calc(100% + 5px)); }
+  & .tl .th-panel.t-bad .th-head { & .th-mark { background: var(--th-alarm); } & .th-tag { background: var(--th-alarm); color: var(--th-on-alarm); font-weight: 700; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); padding: 4px 10px; margin: -4px -4px -4px -10px; } }
+  & .tl .th-panel.t-warn .th-head { & .th-mark { background: var(--tl-warn); } & .th-tag { color: var(--tl-warn); } }
   & .tl .tl-sub { color: var(--th-strong); }
   & .tl .sec > header > i { background: repeating-linear-gradient(108deg, var(--th-line) 0 5px, transparent 5px 9px); }
 
@@ -170,7 +170,7 @@
   }
   /* a slanted right side as on the pages, drawn behind the entry */
   & .story.slim { border-left-color: transparent; background: svg(`<svg viewBox='0 0 120 60' width='120' height='60'><path d='M0 0' /></svg>`), #070d12; border-radius: 13px 4px 14px 4px; box-shadow: inset 0 0 0 1px var(--th-line-soft); }
-  & .story.win { --tone: var(--th-acc); --ink: var(--th-acc); background: linear-gradient(96deg, #1c3a5c, #0a1620 72%); box-shadow: inset 0 0 0 1.2px #6f9acb; & .ship { filter: hue-rotate(-25deg) saturate(0.85) brightness(1.2); }
+  & .story.win { --tone: var(--th-acc); --ink: var(--th-acc); background: linear-gradient(96deg, #1c3a5c, #0a1620 72%); box-shadow: inset 0 0 0 1.2px #6f9acb;
     & .mark { color: var(--th-on-acc); background: svg(`<svg viewBox='0 0 28 28'><path d='M5 0H24A4 4 0 0 1 28 4.6L24.6 24A4 4 0 0 1 20.600 28H0L3.500 3Z' fill='$acc'/></svg>`) center / 100% 100% no-repeat; } }
   & .story.loss { --tone: var(--th-alarm); --ink: #ff9aa0; background: linear-gradient(96deg, #561a22, #170b10 72%); box-shadow: inset 0 0 0 1.2px color-mix(in srgb, var(--th-alarm) 65%, transparent);
     & .mark { color: var(--th-on-alarm); background: svg(`<svg viewBox='0 0 28 28'><path d='M5 0H24A4 4 0 0 1 28 4.6L24.6 24A4 4 0 0 1 20.600 28H0L3.500 3Z' fill='$alarm'/></svg>`) center / 100% 100% no-repeat; } }

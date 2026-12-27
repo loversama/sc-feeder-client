@@ -1,24 +1,17 @@
 /*
- * What every trial theme shares: colour names, and the frame drawn on a layer of its own, so that a theme never
+ * What the trial themes share on top of the shared panel classes (parts/frame.css): the frame drawn on a layer of its own, so that a theme never
  * needs room. Nothing here or in a theme sets a width, height, padding, gap or position of content.
- * P = panel, IN = its inside, H = its title row (telemetry panels and person panels have two sets of names).
  */
 :root[data-theme] {
   & .tl {
-    --tl-acc: var(--th-acc); --tl-acc-hi: var(--th-acc-hi); --tl-on-acc: var(--th-on-acc);
-    --tl-bg: var(--th-bg); --tl-panel: var(--th-panel); --tl-raise: var(--th-raise);
-    --tl-strong: var(--th-strong); --tl-text: var(--th-text); --tl-dim: var(--th-dim); --tl-faint: var(--th-faint);
-    --tl-line: var(--th-line); --tl-line-soft: var(--th-line-soft); --tl-track: var(--th-track); --tl-data: var(--th-data);
     --tl-bad: var(--th-alarm); --tl-on-bad: var(--th-on-alarm);
   }
   /* a healthy shield has its own colour: the accent of a warm theme would read as a weak one */
   & .tl :is(.face, .labels text, .sides > div, .total .tl-v, .total .tl-bar, .hs) { --tl-acc: var(--th-shield); }
-  & .tl :is(.tl-panel, .void-panel) { background: none; clip-path: none; }
-  & .tl :is(.tl-panel > .in, .void-panel > .void-panel-in) { position: relative; isolation: isolate; clip-path: none; background: none; }
-  & .tl :is(.tl-panel > .in, .void-panel > .void-panel-in)::before { content: ''; position: absolute; inset: -1px; z-index: -1; pointer-events: none; }
-  & .tl :is(.tl-panel > .in > header, .void-panel-h) { background: none; border-bottom-color: transparent; }
-  & .tl .void-panel :is(.ttl) { color: var(--th-title); }
-  & .tl .tl-panel > .in > header h3 { color: var(--th-title); }
+  & .tl .th-panel { background: none; clip-path: none; }
+  & .tl .th-in { position: relative; isolation: isolate; clip-path: none; background: none; }
+  & .tl .th-in::before { content: ''; position: absolute; inset: -1px; z-index: -1; pointer-events: none; }
+  & .tl .th-head { background: none; border-bottom-color: transparent; }
   /* literal whites of the shared person panels */
   & .tl :is(.bar b, .type b, .kv b, .bar button.on, .bar button:hover) { color: var(--th-strong); }
   & .tl .bar.warn b { color: var(--tl-warn); }

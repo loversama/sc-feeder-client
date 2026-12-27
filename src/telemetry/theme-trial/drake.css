@@ -20,7 +20,7 @@
     background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.34) 0 1px, transparent 1px 3px), radial-gradient(ellipse at 50% 40%, #21170c, var(--th-bg) 78%);
   }
   /* ---- letters ('.w' is a vital's name and also the box of every widget: rows take the large cut from there) ---- */
-  & .tl :is(h2, h3, .ttl, .tl-k, .tl-sub, .tl-state, .tl-empty, .tag, .chip, .id span, .cells > .cell > span, .link, .rail button, .latest, .run b, small, em, .w, .tg, .ticker b, .bar button, .type i, dt, .counts b) { font-family: 'Term Label', Inter, sans-serif; letter-spacing: 0.03em; }
+  & .tl :is(h2, h3, .th-title, .tl-k, .tl-sub, .tl-state, .tl-empty, .th-tag, .tag, .chip, .id span, .cells > .cell > span, .link, .rail button, .latest, .run b, small, em, .w, .tg, .ticker b, .bar button, .type i, dt, .counts b) { font-family: 'Term Label', Inter, sans-serif; letter-spacing: 0.03em; }
   & .tl :is(.tl-v, .modes > span, .modes > b, .id b, .cells > .cell > b, .lamp b, .vm b, .bar p b, .sides b, .name, .type b, .arms b, .kv b) { font-family: 'Term', Inter, sans-serif; letter-spacing: 0; }
   /* capitals everywhere, names too: nothing changes case in the middle of a line */
   & .tl { text-transform: uppercase; }
@@ -30,7 +30,7 @@
   & .tl :is(.tl-v small, .n small) { font-family: 'Term', Inter, sans-serif; text-transform: none; }
   & .tl .last div > em { font-family: 'Term Text', Inter, sans-serif !important; text-transform: none; }
   & .tl .tl-st > em { letter-spacing: 0.03em; }
-  & .tl :is(h3, .ttl, .bar .id b) { text-shadow: 0 0 9px color-mix(in srgb, var(--th-acc) 55%, transparent); }
+  & .tl :is(h3, .th-title, .bar .id b) { text-shadow: 0 0 9px color-mix(in srgb, var(--th-acc) 55%, transparent); }
   & .tl :is(.hdg-k, .hdg-v, .labels text) { letter-spacing: 0; }
 
   /* whole sentences stay as wide as they are in Inter, so no line breaks anew */
@@ -39,23 +39,23 @@
   & .tl .g > span { letter-spacing: -0.05em; }
 
   /* ---- frame: a copper line, on large panels with a second one inside it ---- */
-  & .tl :is(.tl-panel > .in, .void-panel > .void-panel-in)::before { border: 1px solid var(--fr); }
-  @container p (min-width: 480px) { & .tl .tl-panel > .in::before { outline: 1px solid color-mix(in srgb, var(--fr) 42%, transparent); outline-offset: -5px; } }
+  & .tl .th-in::before { border: 1px solid var(--fr); }
+  @container p (min-width: 480px) { & .tl .tl-panel > .th-in::before { outline: 1px solid color-mix(in srgb, var(--fr) 42%, transparent); outline-offset: -5px; } }
   & .tl :is(.bar, .rail, .tick, .ticker, .log) { background: none; border-color: var(--th-acc2); }
-  & .tl :is(.tl-panel, .void-panel).t-bad { --fr: var(--th-alarm); }
-  & .tl :is(.tl-panel, .void-panel).t-warn { --fr: var(--tl-warn); }
+  & .tl .th-panel.t-bad { --fr: var(--th-alarm); }
+  & .tl .th-panel.t-warn { --fr: var(--tl-warn); }
 
   /* ---- title row: = < TITLE > ===== ---- */
-  & .tl :is(.tl-panel > .in > header, .void-panel-h) {
-    & :is(.mk, .hatch) { height: 5px; background: var(--rule2); transform: none; opacity: 1; -webkit-mask-image: none; mask-image: none; }
-    & .mk { flex: 0 0 14px; }
-    & :is(h3, .ttl)::before { content: '<\a0'; color: var(--fr); }
-    & :is(h3, .ttl)::after { content: '\a0>'; color: var(--fr); }
-    & .tag { color: var(--th-acc-hi); }
+  & .tl .th-head {
+    & :is(.th-mark, .th-pattern) { height: 5px; background: var(--rule2); transform: none; opacity: 1; -webkit-mask-image: none; mask-image: none; }
+    & .th-mark { flex: 0 0 14px; }
+    & .th-title::before { content: '<\a0'; color: var(--fr); }
+    & .th-title::after { content: '\a0>'; color: var(--fr); }
+    & .th-tag { color: var(--th-acc-hi); }
   }
-  & .tl :is(.tl-panel, .void-panel).t-bad > * > header :is(h3, .ttl) { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 4px var(--th-alarm); text-shadow: none; &::before, &::after { color: inherit; } }
-  & .tl :is(.tl-panel, .void-panel).t-bad > * > header .tag { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 4px var(--th-alarm); }
-  & .tl :is(.tl-panel, .void-panel).t-warn > * > header .tag { color: var(--tl-warn); }
+  & .tl .th-panel.t-bad .th-head .th-title { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 4px var(--th-alarm); text-shadow: none; &::before, &::after { color: inherit; } }
+  & .tl .th-panel.t-bad .th-head .th-tag { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 4px var(--th-alarm); }
+  & .tl .th-panel.t-warn .th-head .th-tag { color: var(--tl-warn); }
   & .tl .tl-sub { --fr: var(--th-acc2); }
   & .tl .tlp > .bar .cells::after, & .tl.tlp > .bar .cells::after { content: ''; flex: 1; align-self: center; height: 5px; margin: 0 14px; background: linear-gradient(var(--th-line) 0 1px, transparent 1px 4px, var(--th-line) 4px 5px); }
   & .tl .tl-sub::after, & .tl .sec > header .ln { height: 5px; background: var(--rule2); opacity: 0.6; }
@@ -147,7 +147,7 @@
   }
   & .story.slim { background: none; border-left-color: transparent; box-shadow: inset 0 0 0 1px var(--th-line-soft); }
   /* yours: the solid orange mark in a copper frame */
-  & .story.win { --tone: var(--th-acc); --ink: var(--th-strong); background: linear-gradient(90deg, #4a2f12, #22170b 75%); box-shadow: inset 0 0 0 1px var(--th-acc2); border-left-color: var(--th-acc); & .mark { color: var(--th-on-acc); } & .sentence { color: var(--th-title); } & .ship { filter: hue-rotate(154deg) saturate(0.9) brightness(1.15); } }
+  & .story.win { --tone: var(--th-acc); --ink: var(--th-strong); background: linear-gradient(90deg, #4a2f12, #22170b 75%); box-shadow: inset 0 0 0 1px var(--th-acc2); border-left-color: var(--th-acc); & .mark { color: var(--th-on-acc); } & .sentence { color: var(--th-title); } }
   /* against you: red, as everywhere */
   & .story.loss { --tone: var(--th-alarm); --ink: #ff9c92; background: linear-gradient(90deg, #4d1512, #1f0d09 75%); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--th-alarm) 55%, transparent); border-left-color: var(--th-alarm); & .mark { color: var(--th-on-alarm); background: var(--th-alarm); border-color: var(--th-alarm); } & .sentence { color: #ffc9b0; } }
 }

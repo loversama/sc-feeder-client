@@ -1,4 +1,4 @@
-import type { Theme } from './types';
+import type { Theme } from '../../../shared/themes/types';
 
 /** Kruger: a fine instrument maker. Mint title plates outlined in ivory, a double-ringed dial, louvres, capsules. */
 export const KRUGER: Theme = {
@@ -16,8 +16,10 @@ export const KRUGER: Theme = {
   keys: { style: 'capsule', selected: 'fill' },
   bars: 'framed',
   lamps: 'capsule',
+  capitals: false,
+  lowValues: 'boxed',
   graph: 'area',
-  ring: { shape: 'circle', line: 'double', turning: true, ticks: 'degree', ornament: 'contour', shields: 'arcs' },
+  ring: { shape: 'circle', line: 'double', turning: true, ticks: 'degree', ornament: 'contour', shields: 'cased-arcs', numbers: 'underlined' },
   face: { title: 'inter', value: 'inter', text: 'inter', number: 'inter' },
   ground: 'none',
   empty: 'box',
