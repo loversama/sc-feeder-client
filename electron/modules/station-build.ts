@@ -18,7 +18,8 @@ const WATCH_MS = 1000;
 const MAX_STOPS = 3;
 const forPatch = (message: string) => /helper stopped: archive changed/.test(message);
 const GAME_HOLD_MS = 30_000;
-const FILE = /^[a-z0-9-]{1,60}\.[A-Za-z]{1,12}\.[0-9a-f]{12}\.(bin|png|webp)$/;
+// a plain name in the middle; it is only ever looked up among the files that were built
+const FILE = /^[a-z0-9-]{1,60}\.[A-Za-z0-9_.-]{1,80}\.[0-9a-f]{12}\.(bin|png|webp|json)$/;
 
 export type Listed = Record<string, { file: string; bytes: number }>;
 export type StationState = {
@@ -34,7 +35,9 @@ export type Made = { files: Listed; reads: Reads };
 
 export type StationRunner = {
   /** Builds into `out`; ends early and throws when `signal` fires. */
-  build(id: string, paint: Paint, out: string, signal: AbortSignal, step: (done: number, total: number) => void): Promise<Made>;
+  build(id: string, paint: Paint, out: string, signal: AbortSignal, step: (done: number, total: number) => void, part?: (files: Listed) => void): Promise<Made>;
+  /** Whether what it is built from is there; when absent, always. */
+  ready?(id: string, paint: Paint): Promise<boolean>;
   /** Whether every entry still has its sum, in the game files as they are now. */
   same(reads: Reads, signal: AbortSignal): Promise<boolean>;
   /** Gives back the helper, its memory and its scratch space: nothing is to be built for now. */
@@ -81,6 +84,8 @@ export function stationBuilder(d: {
   game: () => Promise<string | null>;
   /** After the yes: every station, not only those looked at. */
   everything: boolean;
+  /** The app's version: a station that needed a newer app is tried again after an update. */
+  version?: string;
   changed: (state: StationState) => void;
   warn: (message: string) => void;
   watchMs?: number;
@@ -102,7 +107,8 @@ export function stationBuilder(d: {
   };
   /** Looked at this run, the latest first. */
   const asked: string[] = [];
-  type Job = { id: string; stop: AbortController; done?: number; total?: number; promise: Promise<void> };
+  /** `files`: what is already there of one that is still being built, in `dir`. */
+  type Job = { id: string; stop: AbortController; done?: number; total?: number; files?: Listed; dir?: string; promise: Promise<void> };
   let running: Job | null = null;
   let stops = 0;
   const now = d.now ?? Date.now;
@@ -121,6 +127,9 @@ export function stationBuilder(d: {
   const stampOf = (game: string, paint: string) => `${game}|${paint}|${STATION_BUILDER}`;
   const current = (built: Built | undefined, game: string, paint: string) => !!built && stampOf(built.game, built.paint) === stampOf(game, paint) && built.builder === STATION_BUILDER;
 
+  /** Failed for good with these game files and this paint; `needs a newer app` only until the app is another one. */
+  const gaveUpOn = (id: string, game: string, sum: string) => index.failed[id] === stampOf(game, sum) || index.failed[id] === `${stampOf(game, sum)}|${d.version}`;
+
   async function stateOf(id: string): Promise<StationState> {
     await loaded;
     const paint = await d.paint();
@@ -128,9 +137,9 @@ export function stationBuilder(d: {
     const built = index.built[id];
     // one from older game files is shown until the new one is there
     if (built) return { id, state: 'ready', files: built.files };
-    if (running?.id === id) return { id, state: 'building', done: running.done, total: running.total };
+    if (running?.id === id) return { id, state: 'building', done: running.done, total: running.total, files: running.files };
     const game = entry && (await d.game());
-    if (!entry || !game || paint!.off(id) || index.failed[id] === stampOf(game, entry.sum)) return { id, state: 'unavailable' };
+    if (!entry || !game || paint!.off(id) || gaveUpOn(id, game, entry.sum)) return { id, state: 'unavailable' };
     return { id, state: 'waiting' };
   }
 
@@ -146,13 +155,14 @@ export function stationBuilder(d: {
     if (d.order) ids.sort((a, b) => rankOf(a) - rankOf(b));
     for (const id of ids) {
       const entry = paint.stations.get(id);
-      if (!entry || paint.off(id) || index.failed[id] === stampOf(game, entry.sum)) continue;
+      if (!entry || paint.off(id) || gaveUpOn(id, game, entry.sum)) continue;
+      if (d.runner.ready && !(await d.runner.ready(id, paint))) continue;
       if (!current(index.built[id], game, entry.sum)) return id;
     }
     return null;
   }
 
-  async function one(id: string, paint: Paint, game: string, stop: AbortController, step: (done: number, total: number) => void): Promise<void> {
+  async function one(id: string, paint: Paint, game: string, stop: AbortController, step: (done: number, total: number) => void, part: (files: Listed, dir: string) => void): Promise<void> {
     const entry = paint.stations.get(id)!;
     const old = index.built[id];
     // a game update that touched nothing this station takes: kept
@@ -166,7 +176,7 @@ export function stationBuilder(d: {
     try {
       // stopped while the folders were cleared: the runner is not started at all
       stop.signal.throwIfAborted();
-      const made = await d.runner.build(id, paint, out, stop.signal, step);
+      const made = await d.runner.build(id, paint, out, stop.signal, step, (files) => part(files, out));
       await fs.rm(at, { recursive: true, force: true });
       await fs.rename(out, at);
       index.built[id] = { ...made, game, paint: entry.sum, builder: STATION_BUILDER };
@@ -212,11 +222,22 @@ export function stationBuilder(d: {
     const watch = setInterval(() => stopsWhatRuns(d.waits()) && stop.abort(), d.watchMs ?? WATCH_MS);
     watch.unref?.();
     if (!d.order && asked.includes(id)) d.holdGear?.(true);
-    job.promise = one(id, paint, game, stop, (done, total) => {
-      job.done = done;
-      job.total = total;
-      tell(id);
-    }).then(
+    job.promise = one(
+      id,
+      paint,
+      game,
+      stop,
+      (done, total) => {
+        job.done = done;
+        job.total = total;
+        tell(id);
+      },
+      (files, dir) => {
+        job.files = files;
+        job.dir = dir;
+        tell(id);
+      },
+    ).then(
       () => {
         const said = gaveUp();
         stops = 0;
@@ -239,7 +260,8 @@ export function stationBuilder(d: {
           return;
         }
         d.warn(`station ${id} not built: ${e.message}`);
-        index.failed[id] = stampOf(game, paint.stations.get(id)!.sum);
+        const stamp = stampOf(game, paint.stations.get(id)!.sum);
+        index.failed[id] = /needs a newer app/.test(e.message) ? `${stamp}|${d.version}` : stamp;
         await save();
       },
     ).finally(() => {
@@ -265,8 +287,10 @@ export function stationBuilder(d: {
     async file(name) {
       if (typeof name !== 'string' || !FILE.test(name)) return null;
       await loaded;
-      const id = Object.keys(index.built).find((key) => Object.values(index.built[key].files).some((f) => f.file === name));
-      return id ? fs.readFile(path.join(d.root, id, name)).catch(() => null) : null;
+      const has = (files?: Listed) => Object.values(files ?? {}).some((f) => f.file === name);
+      const id = Object.keys(index.built).find((key) => has(index.built[key].files));
+      if (id) return fs.readFile(path.join(d.root, id, name)).catch(() => null);
+      return running?.dir && has(running.files) ? fs.readFile(path.join(running.dir, name)).catch(() => null) : null;
     },
     rank: () => (running && d.order ? rankOf(running.id) : waiting),
     tick: () => void look(),
@@ -282,7 +306,7 @@ export function stationBuilder(d: {
       const paint = await d.paint();
       const game = await d.game();
       const ids = [...(paint?.stations.keys() ?? [])].filter((id) => !paint!.off(id));
-      const done = ids.filter((id) => game && (current(index.built[id], game, paint!.stations.get(id)!.sum) || index.failed[id] === stampOf(game, paint!.stations.get(id)!.sum))).length;
+      const done = ids.filter((id) => game && (current(index.built[id], game, paint!.stations.get(id)!.sum) || gaveUpOn(id, game, paint!.stations.get(id)!.sum))).length;
       return { done, total: ids.length, current: running?.id ?? '' };
     },
     async dispose() {

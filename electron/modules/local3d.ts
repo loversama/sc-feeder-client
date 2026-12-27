@@ -208,6 +208,7 @@ export function local3dGear(): GearModels {
 
 /** Stations, built after own gear with the same yes and the same reasons to wait. */
 const stations = localStations({
+  tiles: path.join(app.getAppPath(), 'dist-electron', 'planet-tiles.mjs'),
   work,
   archive,
   program: () => helperProgram({ packaged: app.isPackaged, resources: process.resourcesPath, appPath: app.getAppPath(), env: process.env }),
@@ -215,8 +216,10 @@ const stations = localStations({
   paintFolder: () => (!app.isPackaged ? process.env.VOIDLOG_STATION_PAINT : undefined),
   on: () => offered() && isOn(),
   everything: () => getLocal3dYes(),
+  version: app.getVersion(),
   gear: () => builder,
   order: stationRank,
+  situation: () => wish().situation(),
   gearWhy: () => why,
   gameRunning: () => buildWaitsNow(),
   freeDisk,

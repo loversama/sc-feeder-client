@@ -320,13 +320,17 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 let look = crate::bake::planet::Recipe::read(field(3)?)?;
                 let path = |map: &str| format!("data/textures/planets/global/{system}/{body}/{body}_{map}.dds");
                 let heights = crate::bake::planet::heights_of(&ctx.read(ctx.entry(&path("elev"))?, &mut done)?)?;
-                let rules = if look.river.is_some() || look.radius.is_some() {
+                let (rules, list) = if look.river.is_some() || look.radius.is_some() {
                     let container = ctx.read(ctx.entry(&format!("data/objectcontainers/pu/system/{system}/{body}.socpak"))?, &mut done)?;
                     let inner = starbreaker_p4k::P4kArchive::from_bytes(&container)?;
                     let entry = inner.entry_case_insensitive(&format!("{body}.ale")).ok_or("the planet's rules file is not in its container")?;
-                    inner.read(entry)?
+                    let listed = look.radius.map(|radius| -> R<_> {
+                        let entry = inner.entry_case_insensitive(&format!("{body}.xml")).ok_or("the planet's list of places is not in its container")?;
+                        Ok((radius, inner.read(entry)?))
+                    });
+                    (inner.read(entry)?, listed.transpose()?)
                 } else {
-                    Vec::new()
+                    (Vec::new(), None)
                 };
                 let rivers = match look.river {
                     Some(_) => crate::bake::planet::rivers_of(&rules)?,
@@ -360,6 +364,17 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                     plants,
                 };
                 let mut made = crate::bake::planet::far(&maps, &look)?;
+                let mut missing = Vec::new();
+                if let Some((radius, list)) = &list {
+                    let list = crate::bake::planet::sites::read(list)?;
+                    made.files.push(("sites.json", crate::bake::planet::sites::sites(&list, *radius, &maps.climate)?));
+                    let (settlements, unknown) = crate::bake::planet::sites::settlements(&list, &look.settlements)?;
+                    missing = unknown;
+                    for (number, data) in settlements {
+                        ctx.out.write(&["planet", body, "sites", &format!("{number}.json")], &data)?;
+                        done.written += data.len() as u64;
+                    }
+                }
                 if let Some(files) = &look.close_up {
                     let named = |key: &str| files[key].as_str().ok_or_else(|| format!("the planet's recipe lacks closeUp.{key}"));
                     let mut picture = |key: &str, widest: u32| -> R<_> {
@@ -376,7 +391,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                     ctx.out.write(&["planet", body, file], data)?;
                     done.written += data.len() as u64;
                 }
-                done.data = Some(json!({ "land": made.land, "cloud": made.cloud }));
+                done.data = Some(json!({ "land": made.land, "cloud": made.cloud, "missing": missing }));
             }
             // where a station container and its children place each mesh
             "station" => {

@@ -8,8 +8,8 @@ const SMALL_PC_MB: u64 = 2048;
 const SMALL_MB: u64 = 8192;
 /// What the helper that reads the game holds beside the painters (about 1.1 GB measured).
 const READING_MB: u64 = 1200;
-/// What one more painter needs: stations took up to 600 MB, the measured three together stayed within this each.
-const PAINTER_MB: u64 = 900;
+/// What one more painter may need: the largest building type of Nyx I took 1.4 GB, stations up to 0.6 GB.
+const PAINTER_MB: u64 = 1400;
 /// A painter gets no fewer threads than this when several run.
 const PAINTER_THREADS: usize = 4;
 /// More threads reading than this were not measured, and each holds memory of its own.
@@ -63,14 +63,14 @@ mod tests {
 
     #[test]
     fn a_big_pc_is_held_back_by_the_four_gigabytes() {
-        assert_eq!(of(32, 64, false), (24, 8, 3, 4096));
-        assert_eq!(of(64, 200, false), (32, 8, 3, 4096));
+        assert_eq!(of(32, 64, false), (24, 8, 2, 4096));
+        assert_eq!(of(64, 200, false), (32, 8, 2, 4096));
     }
 
     #[test]
     fn a_quarter_of_what_is_free_and_never_less_than_one_painter() {
         assert_eq!(of(16, 8, false), (12, 8, 1, 2048));
-        assert_eq!(of(16, 12, false), (12, 8, 2, 3072));
+        assert_eq!(of(16, 12, false), (12, 8, 1, 3072));
     }
 
     #[test]
@@ -88,7 +88,7 @@ mod tests {
 
     #[test]
     fn fewer_on_battery() {
-        assert_eq!(of(32, 64, true), (12, 8, 3, 4096));
+        assert_eq!(of(32, 64, true), (12, 8, 2, 4096));
         assert_eq!(of(8, 64, true), (3, 3, 1, 4096));
         assert_eq!(of(1, 64, true), (1, 1, 1, 4096));
     }

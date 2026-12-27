@@ -39,12 +39,72 @@ fn regex(v: &Value) -> R<Regex> {
     Ok(Regex::new(v.as_str().ok_or("a pattern of the paint file is not text")?)?)
 }
 
+/// Every key of a paint file that the painter, the app or the tile maker reads or that only says something about the
+/// file. We stream paint files, so an older app meets newer ones: a key that isn't here must stop the build instead of
+/// being passed over, or the place comes out wrong with no error.
+const KEYS: &[&str] = &[
+    "bit", "bits", "boxed", "centre", "expect", "far", "farError", "farPicture", "family", "finer", "game", "glow", "ground", "id", "lamps",
+    "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "painted", "paletteBy", "palettes",
+    "radius", "ring", "shadows", "source", "split", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
+];
+/// The same for one entry of `surfaces`, and for one placed piece of `leaveOut`.
+const SURFACE_KEYS: &[&str] = &["colour", "glow", "ground", "hidden", "light", "material", "mesh", "metal", "night", "plain", "rough", "scale", "snow", "stone", "sub", "texture"];
+const PIECE_KEYS: &[&str] = &["at", "mesh", "within"];
+
+/// The app knows an error by these first words.
+pub const NEWER: &str = "needs a newer app";
+
+fn known(file: &Value) -> R<()> {
+    let check = |of: &Value, keys: &[&str], inside: &str| match of.as_object().and_then(|o| o.keys().find(|k| !keys.contains(&k.as_str()))) {
+        Some(k) => Err(format!("{NEWER}: the paint file has a setting this one does not know: {inside}{k}")),
+        None => Ok(()),
+    };
+    check(file, KEYS, "")?;
+    for entry in file["surfaces"].as_array().into_iter().flatten() {
+        check(entry, SURFACE_KEYS, "surfaces.")?;
+    }
+    for entry in file["leaveOut"].as_array().into_iter().flatten() {
+        check(entry, PIECE_KEYS, "leaveOut.")?;
+    }
+    Ok(())
+}
+
+/// `turn`, a 3x3 matrix (rows): the resting attitude of a station that does not stand the right way up in the game's
+/// frame. Without the key, the unit matrix is not applied at all, so that no number changes in its last bit.
+fn turn_of(station: &Value) -> Option<[[f64; 3]; 3]> {
+    station["turn"].is_array().then(|| std::array::from_fn(|r| std::array::from_fn(|c| f(&station["turn"][r][c]))))
+}
+
+fn turned(t: &[[f64; 3]; 3], m: &Matrix) -> Matrix {
+    std::array::from_fn(|r| std::array::from_fn(|c| t[r][0] * m[0][c] + t[r][1] * m[1][c] + t[r][2] * m[2][c]))
+}
+
+/// `ring`: the middle of the meshes that make up a station's drill ring and its middle size, from where they stand.
+fn ring_of(places: &[[f64; 3]]) -> Option<([f64; 3], f64)> {
+    let n = places.len();
+    if n == 0 {
+        return None;
+    }
+    let mid: [f64; 3] = std::array::from_fn(|i| places.iter().fold(0.0, |sum, p| sum + p[i]) / n as f64);
+    let mut apart: Vec<f64> = places.iter().map(|p| hypot(std::array::from_fn(|i| p[i] - mid[i]))).collect();
+    apart.sort_by(f64::total_cmp);
+    Some((mid, apart[n >> 1]))
+}
+
 /// A mesh of the placements and where it stands, in the order the file names them.
 struct Group {
     base: String,
     layer: String,
     places: Vec<Option<Matrix>>,
     seen: HashMap<[u64; 12], usize>,
+}
+
+/// How many times `lap` is called in a whole painting.
+const STEPS: usize = 8;
+
+/// One line for the app's progress bar. Written by hand: the app looks for "event" at the start of the line.
+fn step_line(done: usize) -> String {
+    format!("{{\"event\":\"step\",\"done\":{},\"total\":{STEPS}}}", done.min(STEPS))
 }
 
 struct Times {
@@ -56,6 +116,7 @@ impl Times {
     fn lap(&mut self, name: &str) {
         self.all.insert(name.to_string(), json!(self.at.elapsed().as_millis() as f64 / 1000.0));
         self.at = std::time::Instant::now();
+        println!("{}", step_line(self.all.len()));
     }
 }
 
@@ -110,6 +171,9 @@ pub fn run(a: &Args) -> R<Value> {
     let mut times = Times { at: start, all: serde_json::Map::new() };
     let station = json(&a.paint.join(format!("{}.json", a.id)))?;
     let family = json(&a.paint.join(format!("family-{}.json", station["family"].as_str().ok_or("the paint file names no family")?)))?;
+    known(&station)?;
+    known(&family)?;
+    let turn = turn_of(&station);
     let out_rules: Vec<&Value> = [&family, &station].iter().flat_map(|v| v["leaveOut"].as_array().into_iter().flatten()).collect();
     let leave_out = out_rules.iter().filter(|v| v.is_string()).map(|v| regex(v)).collect::<R<Vec<_>>>()?;
     let left_pieces = out_rules.iter().filter(|v| !v.is_string()).map(|v| Ok((regex(&v["mesh"])?, *v))).collect::<R<Vec<_>>>()?;
@@ -133,6 +197,7 @@ pub fn run(a: &Args) -> R<Value> {
         }
         let path = row[1].as_str().ok_or("a placement without a mesh")?;
         let m: Matrix = std::array::from_fn(|r| std::array::from_fn(|c| f(&row[2][r][c])));
+        let m = turn.as_ref().map_or(m, |t| turned(t, &m));
         rows.push((layer, path, m));
         if left_pieces.iter().any(|(mesh, q)| {
             let d: [f64; 3] = std::array::from_fn(|r| m[r][3] - f(&q["at"][r]));
@@ -170,6 +235,13 @@ pub fn run(a: &Args) -> R<Value> {
             }
         }
     }
+    let ring = match station["ring"].as_str() {
+        Some(part) => {
+            let places: Vec<[f64; 3]> = groups.iter().filter(|g| g.base.contains(part)).flat_map(|g| g.places.iter().flatten().map(|m| [m[0][3], m[1][3], m[2][3]])).collect();
+            Some(ring_of(&places).ok_or_else(|| format!("no placements for the ring: {part}"))?)
+        }
+        None => None,
+    };
     let palette_of = family["paletteBy"].as_array().ok_or("no paletteBy")?.iter().map(|r| Ok((regex(&r[0])?, r[1].as_str().unwrap_or_default()))).collect::<R<Vec<_>>>()?;
     let near_min = station["nearMin"].as_f64().unwrap_or(150.0);
     let bit = station["bit"].as_f64().unwrap_or(45.0);
@@ -226,6 +298,9 @@ pub fn run(a: &Args) -> R<Value> {
         hi: [f64; 3],
         drawn: bool,
         boxed: bool,
+        /// Metres to thin to (the paint file's `thin`), and the size under which loose bits go.
+        thin: Option<f64>,
+        bit: f64,
     }
     let boxed = if family["boxed"].is_null() { None } else { Some(regex(&family["boxed"]["mesh"])?) };
     // `finer`: meshes whose coarsest level loses their shape (a station's big rock seen from close by)
@@ -237,7 +312,7 @@ pub fn run(a: &Args) -> R<Value> {
                 return Ok(None);
             }
             let order = if g.base.contains("core_c_ring") { ["_lod3", "_lod2", "_lod4", ""] } else if finer.as_ref().is_some_and(|re| re.is_match(&g.base)) { ["_lod2", "_lod3", "_lod4", ""] } else { ["_lod4", "_lod3", "_lod2", ""] };
-            let Some(mut prims) = meshes.first(&g.base, order)? else { return Ok(None) };
+            let Some(prims) = meshes.first(&g.base, order)? else { return Ok(None) };
             let mut lo = [f64::INFINITY; 3];
             let mut hi = [f64::NEG_INFINITY; 3];
             for pr in &prims {
@@ -249,27 +324,19 @@ pub fn run(a: &Args) -> R<Value> {
                 }
             }
             if meshes.size(&g.base)? < near_min {
-                return Ok(Some(Loaded { prims: Vec::new(), keep: Vec::new(), lo, hi, drawn: false, boxed: false }));
+                return Ok(Some(Loaded { prims: Vec::new(), keep: Vec::new(), lo, hi, drawn: false, boxed: false, thin: None, bit: 0.0 }));
             }
             // `bits`: a layer's own size under which loose bits go
             let bit = station["bits"][&g.layer].as_f64().unwrap_or(bit);
-            if !station["thin"].is_null() {
-                prims = shape::thinned(prims, station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0));
-            }
-            let is_boxed = boxed.as_ref().is_some_and(|re| re.is_match(&g.base));
-            let keep = if is_boxed {
-                prims = vec![shape::plain_boxes(&prims, bit)];
-                vec![(0..prims[0].idx.len() / 3).map(|i| i * 3).collect()]
-            } else {
-                shape::solid(&prims, bit).keep
-            };
-            Ok(Some(Loaded { prims, keep, lo, hi, drawn: true, boxed: is_boxed }))
+            let thin = (!station["thin"].is_null()).then(|| station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0));
+            let boxed = boxed.as_ref().is_some_and(|re| re.is_match(&g.base));
+            Ok(Some(Loaded { prims, keep: Vec::new(), lo, hi, drawn: true, boxed, thin, bit }))
         })
         .collect();
 
     // ---- what each part looks like, one after the other: the pictures and kinds are numbered as they come ----
     let mut surfaces = Surfaces::new(&family, &station);
-    let mut parts: Vec<(usize, Part)> = Vec::new();
+    let mut described: Vec<(usize, Loaded, Vec<Option<(Surface, i32)>>)> = Vec::new();
     let mut boxes: HashMap<usize, ([f64; 3], [f64; 3])> = HashMap::new();
     let mut box_surfaces: HashMap<&str, (Surface, i32)> = HashMap::new();
     let (mut missing, mut gone) = (0, Vec::new());
@@ -290,8 +357,9 @@ pub fn run(a: &Args) -> R<Value> {
         }
         let mtl = mtlmap[&g.base][0].as_str().unwrap_or("objects/buildingsets/human/station/utilitarian/station_util_a");
         let pal = palette_of.iter().find(|(re, _)| re.is_match(&g.base)).ok_or_else(|| format!("no palette for {}", g.base))?.1;
-        for (at, pr) in l.prims.iter().enumerate() {
-            let surface = if l.boxed {
+        let mut looks = Vec::with_capacity(l.prims.len());
+        for pr in &l.prims {
+            looks.push(if l.boxed {
                 let slot = family["boxed"]["slot"].as_str().map_or_else(|| family["boxed"]["slot"].to_string(), str::to_string);
                 Some(*box_surfaces.entry(pal).or_insert_with(|| {
                     let s = surfaces.family_painted(hex(family["palettes"][pal][&slot].as_str().unwrap_or("")));
@@ -299,8 +367,30 @@ pub fn run(a: &Args) -> R<Value> {
                 }))
             } else {
                 surfaces.of(&mut files, &g.base, mtl, pr.material, pal)?
-            };
-            let Some((surface, kind)) = surface else { continue };
+            });
+        }
+        described.push((i, l, looks));
+    }
+
+    // ---- thinned and cut down to what is solid, on every thread: what shows a picture is thinned with its picture spots ----
+    let pictures = station["thinKeepsPictures"].as_bool().or(family["thinKeepsPictures"].as_bool()).unwrap_or(false);
+    described.par_iter_mut().for_each(|(_, l, looks)| {
+        if let Some(metres) = l.thin {
+            let pictured: Vec<bool> = looks.iter().map(|look| pictures && !l.boxed && look.is_some_and(|(s, _)| s.tile != 0)).collect();
+            l.prims = shape::thinned(std::mem::take(&mut l.prims), metres, &pictured);
+        }
+        l.keep = if l.boxed {
+            l.prims = vec![shape::plain_boxes(&l.prims, l.bit)];
+            vec![(0..l.prims[0].idx.len() / 3).map(|i| i * 3).collect()]
+        } else {
+            shape::solid(&l.prims, l.bit).keep
+        };
+    });
+
+    let mut parts: Vec<(usize, Part)> = Vec::new();
+    for (i, l, looks) in described {
+        for (at, (pr, look)) in l.prims.iter().zip(looks).enumerate() {
+            let Some((surface, kind)) = look else { continue };
             let mut corners = Vec::with_capacity(l.keep[at].len() * 3);
             for &t in &l.keep[at] {
                 for k in 0..3 {
@@ -392,6 +482,11 @@ pub fn run(a: &Args) -> R<Value> {
         }
         ground = Some(made);
     }
+    // a type a game patch has emptied, or one with nothing that is drawn: nothing to build, which is no fault
+    if soup.p.is_empty() {
+        std::fs::create_dir_all(a.out)?;
+        return Ok(json!({ "nothing": true, "gameFiles": files.read.len(), "meshesMissing": missing, "missing": gone }));
+    }
     times.lap("read and place");
 
     // ---- the hangars' own light and the lamps: places from the game, colours and strengths from the paint ----
@@ -449,7 +544,7 @@ pub fn run(a: &Args) -> R<Value> {
             lamps.push([m[0][3], m[1][3], m[2][3], 0.0]);
         }
     }
-    let own = out::own_lamps(a, &station, &family, &mut files, &soup.p, (mid_x, mid_y), ground.as_ref().map_or(0.0, |g| g.base))?;
+    let own = out::own_lamps(a, &station, &family, &mut files, &soup.p, (mid_x, mid_y), ground.as_ref().map_or(0.0, |g| g.base), turn.as_ref())?;
 
     // ---- how open each corner is and what light reaches it ----
     let l = &family["light"];
@@ -493,6 +588,7 @@ pub fn run(a: &Args) -> R<Value> {
         own,
         sun,
         outer,
+        ring,
     };
     let (files_written, mut report) = out::write(done, &mut times)?;
     report["seconds"] = Value::Object(times.all);
@@ -508,10 +604,49 @@ pub fn run(a: &Args) -> R<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::far_middle;
+    use super::{Args, STEPS, far_middle, known, ring_of, run, step_line, turned};
+    use serde_json::json;
+
+    #[test]
+    fn a_step_line_starts_the_way_the_app_reads_it() {
+        assert_eq!(step_line(2), format!("{{\"event\":\"step\",\"done\":2,\"total\":{STEPS}}}"));
+    }
 
     fn at(x: f64) -> [[f64; 4]; 3] {
         [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]
+    }
+
+    #[test]
+    fn with_nothing_to_paint_it_says_so_and_writes_no_files() {
+        let dir = std::env::temp_dir().join(format!("voidlog-nothing-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("cache")).unwrap();
+        let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        write("empty.json", r#"{"family":"a"}"#);
+        write("family-a.json", r#"{"paletteBy":[]}"#);
+        write("placements.json", "[]");
+        write("cache/mtlmap.json", "{}");
+        let (cache, placements, out) = (dir.join("cache"), dir.join("placements.json"), dir.join("out"));
+        let report = run(&Args { paint: &dir, id: "empty", placements: &placements, cache: &cache, out: &out }).unwrap();
+        assert_eq!(report["nothing"], json!(true));
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn a_setting_it_does_not_know_stops_the_build() {
+        assert!(known(&json!({ "family": "a", "turn": [], "surfaces": [{ "mesh": "*", "stone": true }] })).is_ok());
+        assert!(known(&json!({ "tilt": 1 })).unwrap_err().to_string().starts_with("needs a newer app"));
+        assert!(known(&json!({ "surfaces": [{ "mesh": "*", "gloss": 1 }] })).unwrap_err().to_string().ends_with("surfaces.gloss"));
+        assert!(known(&json!({ "leaveOut": ["a", { "mesh": "a", "beyond": 1 }] })).is_err());
+    }
+
+    #[test]
+    fn a_turned_station_keeps_its_length_and_its_ring_has_a_middle() {
+        let t = [[1.0, 0.0, 0.0], [0.0, 0.0, 1.0], [0.0, -1.0, 0.0]];
+        let m = turned(&t, &[[1.0, 0.0, 0.0, 1.0], [0.0, 1.0, 0.0, 2.0], [0.0, 0.0, 1.0, 3.0]]);
+        assert_eq!([m[0][3], m[1][3], m[2][3]], [1.0, 3.0, -2.0]);
+        assert_eq!(ring_of(&[[-2.0, 0.0, 0.0], [2.0, 0.0, 0.0]]), Some(([0.0; 3], 2.0)));
+        assert_eq!(ring_of(&[]), None);
     }
 
     #[test]

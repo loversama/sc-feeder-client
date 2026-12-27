@@ -11,6 +11,11 @@ const BUOY = /addon_hngr_beacon/;
 /** Pyro's hull modules; a paint file asks for them with `source.hull`, the container that holds them. */
 const HULL = /^(util_001_|rstop_arm_secondary|rstop_viewroom)/;
 const NEAR_MIN = 150;
+/** Named by the game's own files and not in the archive: nothing is wrong when these cannot be read. */
+const ABSENT = new Set(['objects/buildingsets/human/universal/prop/storage/ammo.mtl', 'textures/pu/metals/foil/foil_padding_a_diff.tif']);
+
+/** Brushes of the Nyx settlement buildings that their containers name and the archive does not hold. */
+const ABSENT_BRUSH = /\/brush\/designer_(3185|6408|6409|6410|6411|6412|6413|7244|7245|7247|7248|10888|10889|12373)\.cgfm?$/;
 
 /**
  * The rows of the whole layout in the frame of the outside shell, found by the container both readings hold. An
@@ -115,8 +120,9 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
         if (kind !== 'station') readsByLine(batch.map((l) => l.line), reads).forEach((own, i) => readsOf.set(batch[i].line, own));
       }
       for (let i = 0; i < done.length; i++) {
+        const name = batch[i].line.split('\t')[1];
         if (done[i].ok) await after?.(batch[i], done[i]);
-        else (failed[kind] ??= []).push(batch[i].line.split('\t')[1]);
+        else if (!ABSENT.has(name.toLowerCase().replace(/^data\//, '')) && !ABSENT_BRUSH.test(name.toLowerCase())) (failed[kind] ??= []).push(name);
         // where the containers stand is asked every time: the answer is a file that goes with the station
         if (kind !== 'station') asked?.add(batch[i].line);
       }
@@ -138,28 +144,59 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   }
 
   // ---- where everything stands ----
-  async function read(container) {
-    await jobs('station', [{ line: `station\t${container}` }]);
+  const many = source.containers;
+  const stationOf = (container) => `station\t${container}`;
+  const placedIn = (container) => {
     const placed = JSON.parse(fs.readFileSync(path.join(helperDir, 'station', `${container.replace(/\.[^.]*$/, '').toLowerCase()}.json`), 'utf8'));
     for (const [name, why] of placed.failed) console.warn(`left out, could not be read: ${name}: ${why}`);
     return placed.rows;
+  };
+  async function read(container) {
+    await jobs('station', [{ line: stationOf(container) }]);
+    return placedIn(container);
   }
-  const shell = await read(source.container);
-  const placed = source.hull ? inFrame(await read(source.hull), shell, source.container.replace(/\.[^.]*$/, '').toLowerCase()) : shell;
-  const tree = placed.filter((row) => !row[4]);
-  const rows = [];
-  for (const [container, mesh, matrix] of tree) {
-    if (!mesh || !(outside.test(container) || (source.hull && HULL.test(container)))) continue;
-    // turret platforms and strays stand kilometres out: not part of the shape
-    if (source.reach && Math.hypot(matrix[0][3], matrix[1][3], matrix[2][3]) > source.reach) continue;
-    let base = mesh.toLowerCase().replace(/\\/g, '/').replace(/\.cgf$/, '.cgfm').replace(/\.cga$/, '.cgam');
-    if (!base.startsWith('data/')) base = `data/${base}`;
-    rows.push([BUOY.test(base) ? 'Beacons' : 'Structure', base, matrix]);
+  /** The rows the painter gets, of where everything stands. */
+  function outsideRows(placed) {
+    const rows = [];
+    // the map's station files were painted without the meshes that only an entity's class names
+    for (const [container, mesh, matrix] of placed.filter((row) => !row[4])) {
+      if (!mesh || !(outside.test(container) || (source.hull && HULL.test(container)))) continue;
+      // turret platforms and strays stand kilometres out: not part of the shape
+      if (source.reach && Math.hypot(matrix[0][3], matrix[1][3], matrix[2][3]) > source.reach) continue;
+      let base = mesh.toLowerCase().replace(/\\/g, '/').replace(/\.cgf$/, '.cgfm').replace(/\.cga$/, '.cgam');
+      if (!base.startsWith('data/')) base = `data/${base}`;
+      rows.push([BUOY.test(base) ? 'Beacons' : 'Structure', base, matrix]);
+    }
+    return rows;
   }
-  const placements = path.join(cache, 'placements.json');
+  /** By container, for `source.containers`; a container that could not be read is missing. */
+  const each = new Map();
+  let rows = [];
+  if (many) {
+    const unread = new Set();
+    await jobs('station', many.map((container) => ({ container, line: stationOf(container) })));
+    for (const name of failed.station ?? []) unread.add(name);
+    for (const container of many) if (!unread.has(container)) each.set(container, outsideRows(placedIn(container)));
+    for (const own of each.values()) for (const row of own) rows.push(row);
+  } else {
+    const shell = await read(source.container);
+    const placed = source.hull ? inFrame(await read(source.hull), shell, source.container.replace(/\.[^.]*$/, '').toLowerCase()) : shell;
+    rows = outsideRows(placed);
+  }
+  let placements = path.join(cache, 'placements.json');
   // The painter takes a dock beacon's lamp from the name its own lists give it (one row per finish, ending `_lamp`);
   // the game has one mesh for all of them, so the row says `_lamp` and the painter strips it again.
-  fs.writeFileSync(placements, JSON.stringify(rows.map(([layer, base, m]) => [layer, base.replace(/(secdock_beacon_[a-z])\.cgfm$/, '$1_lamp.cgfm'), m])));
+  const written = (own) => JSON.stringify(own.map(([layer, base, m]) => [layer, base.replace(/(secdock_beacon_[a-z])\.cgfm$/, '$1_lamp.cgfm'), m]));
+  const perContainer = {};
+  if (many) {
+    placements = undefined;
+    fs.mkdirSync(path.join(cache, 'placements'), { recursive: true });
+    for (const [container, own] of each) {
+      const file = path.join(cache, 'placements', `${container.replace(/\.[^.]*$/, '').toLowerCase()}.json`);
+      fs.writeFileSync(file, written(own));
+      perContainer[container] = { placements: file, rows: own.length };
+    }
+  } else fs.writeFileSync(placements, written(rows));
   const bases = [...new Set(rows.filter((r) => r[0] !== 'Beacons').map((r) => r[1]))].sort();
   step('meshes', 0, bases.length);
 
@@ -226,22 +263,32 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
     }
   }
   let pictured = 0;
-  for (const picture of pictures) {
-    step('pictures', pictured++, pictures.size);
-    await jobs('texture', [{ line: `tex\t${picture}\t65536${pixels ? '\t256' : ''}` }], async (j, done) => {
-      for (const n of Object.values(done.textures ?? {})) {
-        const raw = path.join(helperDir, 'tex', `${n}.rgba`);
-        const to = path.join(data, picture.replace(/\.\w+$/, '.png'));
-        fs.mkdirSync(path.dirname(to), { recursive: true });
-        if (pixels) {
-          fs.renameSync(raw, to);
-          continue;
-        }
-        const b = fs.readFileSync(raw);
-        fs.writeFileSync(to, await encodePng(b.readUInt32LE(0), b.readUInt32LE(4), b.subarray(8)));
-        fs.rmSync(raw);
+  const keepPicture = (picture) => async (j, done) => {
+    for (const n of Object.values(done.textures ?? {})) {
+      const raw = path.join(helperDir, 'tex', `${n}.rgba`);
+      const to = path.join(data, picture.replace(/\.\w+$/, '.png'));
+      fs.mkdirSync(path.dirname(to), { recursive: true });
+      if (pixels) {
+        fs.renameSync(raw, to);
+        continue;
       }
+      const b = fs.readFileSync(raw);
+      fs.writeFileSync(to, await encodePng(b.readUInt32LE(0), b.readUInt32LE(4), b.subarray(8)));
+      fs.rmSync(raw);
+    }
+  };
+  const asking = (picture) => ({ picture, line: `tex\t${picture}\t65536${pixels ? '\t256' : ''}` });
+  // many containers at once, left as pixels: the helper reads several pictures side by side
+  if (many && pixels) {
+    await jobs('texture', [...pictures].map(asking), (j, done) => {
+      step('pictures', pictured++, pictures.size);
+      return keepPicture(j.picture)(j, done);
     });
+  } else {
+    for (const picture of pictures) {
+      step('pictures', pictured++, pictures.size);
+      await jobs('texture', [asking(picture)], keepPicture(picture));
+    }
   }
-  return { placements, failed, rows: rows.length, reads: mine ? [...mine] : undefined };
+  return { placements, containers: many ? perContainer : undefined, failed, rows: rows.length, reads: mine ? [...mine] : undefined };
 }

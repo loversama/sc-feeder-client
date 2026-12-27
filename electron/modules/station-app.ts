@@ -2,12 +2,13 @@
  * The station builder as the app runs it: where its files are, where the paint comes from, and what it waits for.
  * local3d.ts gives it the app's own answers.
  */
-import { readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { freemem } from 'node:os';
 import path from 'node:path';
 import { noRoomToBuild, type Local3dWait } from '../../shared/local3d';
 import { stationBuilder, type StationState, type Stations } from './station-build';
 import { loadPaint, type Paint } from './station-paint';
+import type { Situation } from '../../shared/local3d-order';
 import { stationRunner } from './station-run';
 import { whenStopping } from './local3d-stop';
 
@@ -22,20 +23,25 @@ const MIN_FREE_BYTES = 4e9;
  * What the gear builder says about itself, as far as it can: `busy` while the player's own gear or gear on screen
  * waits, `waits` why it is held back, `hold` keeps its background list still.
  */
-type Gear = Partial<{ busy(): boolean; waits(): Local3dWait | null; hold(on: boolean): void; rank(): number }>;
+type Gear = Partial<{ busy(): boolean; working(): boolean; waits(): Local3dWait | null; hold(on: boolean): void; apart(on: boolean): void; owed(): Promise<boolean>; rank(): number }>;
 
 export function localStations(d: {
   work: () => string;
   archive: () => string | null | undefined;
   program: () => string;
+  /** `planet-tiles.mjs` as built with the app. */
+  tiles: string;
   paintUrl: () => string;
   /** Development: paint files straight from a folder (a website worktree's data/paint). */
   paintFolder: () => string | undefined;
   on: () => boolean;
   everything: () => boolean;
+  version?: string;
   gear: () => object | null;
   /** The one build order: a station's rank, and whether it is in use (after the yes). */
   order?: (id: string) => number;
+  /** Where the player and their party are: which of a planet's settlements are painted first. */
+  situation?: () => Situation;
   gearWhy: () => Local3dWait | null;
   gameRunning: () => boolean;
   freeDisk: () => number;
@@ -53,6 +59,9 @@ export function localStations(d: {
   const fetchPaint = async (): Promise<string> => {
     const folder = d.paintFolder();
     if (folder) {
+      // a whole bundle of one's own, planets included: website scripts/paint/local-bundle.mjs
+      const whole = path.join(folder, 'paint.json');
+      if (existsSync(whole)) return readFileSync(whole, 'utf8');
       const names = readdirSync(folder).filter((n) => n.endsWith('.json'));
       return JSON.stringify({ v: 1, files: Object.fromEntries(names.map((n) => [n, JSON.parse(readFileSync(path.join(folder, n), 'utf8'))])) });
     }
@@ -110,7 +119,7 @@ export function localStations(d: {
     const scratch = path.join(d.work(), 'station-work');
     // left over when the app closed during a build
     rmSync(scratch, { recursive: true, force: true });
-    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch });
+    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch, keep: d.work(), tiles: d.tiles, gearWorking: () => gear()?.working?.() ?? false, gearApart: (on) => gear()?.apart?.(on), gearOwed: async () => (await gear()?.owed?.()) ?? false, situation: d.situation });
     const busy = async <T>(job: () => Promise<T>) => {
       working = true;
       try {
@@ -122,7 +131,7 @@ export function localStations(d: {
     const made = stationBuilder({
       root: path.join(d.work(), 'stations'),
       paint: currentPaint,
-      runner: { build: (...args) => busy(() => run.build(...args)), same: (...args) => busy(() => run.same(...args)), close: run.close },
+      runner: { build: (...args) => busy(() => run.build(...args)), same: (...args) => busy(() => run.same(...args)), ready: run.ready, close: run.close },
       waits,
       gearFirst: () => gear()?.busy?.() ?? false,
       order: d.order && { of: d.order, gear: () => gear()?.rank?.() ?? Infinity },
@@ -138,6 +147,7 @@ export function localStations(d: {
         }
       },
       everything: d.everything(),
+      version: d.version,
       changed: d.changed,
       stopped: d.stopped,
       warn: d.warn,

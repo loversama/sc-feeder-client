@@ -87,10 +87,16 @@ export type BuiltGearModels = GearModels & {
   dispose(): Promise<void>;
   /** For the station builder, which shares the PC with this one: the player's own gear or gear on screen waits. */
   busy(): boolean;
+  /** True while pieces are being built or are about to be: the builder's memory is taken. */
+  working(): boolean;
   /** Why nothing is built at the moment, also when there is nothing to do. */
   waits(): BuildWait | null;
   /** A station somebody looks at is being built: the list of everything stands still. */
   hold(on: boolean): void;
+  /** The buildings' files are being read: no piece is begun, the pieces in work are finished. */
+  apart(on: boolean): void;
+  /** The player's or the party's gear, or gear on screen, is still to be built: a reading waits for it. */
+  owed(): Promise<boolean>;
   /** The rank of the best piece that waits or is being built (the lower, the sooner); Infinity when none can be. */
   rank(): number;
 };
@@ -174,6 +180,9 @@ export function builtGearModels(d: {
   let ended = false;
   /** The list of everything stands still for a station. */
   let held = false;
+  let reading = false;
+  /** A reading waits for the player's and the party's gear: no place goes before those. */
+  let owing = false;
   /** Without a queue to keep it in (no yes: development only). */
   let pausedHere = false;
   const now = d.now ?? Date.now;
@@ -344,13 +353,13 @@ export function builtGearModels(d: {
     try {
       await queue.loaded;
       let added = false;
-      while (on && !held && !blocked() && wanted.size + inFlight.size < atOnce()) {
+      while (on && !held && !reading && !blocked() && wanted.size + inFlight.size < atOnce()) {
         const next = await nextPiece();
         more = !!next || wanted.size + inFlight.size > 0;
         // a view may have asked meanwhile
         if (!next || wanted.size + inFlight.size >= atOnce()) break;
         // a place that is needed sooner: it has the PC to itself once the pieces in work are done
-        if ((d.stationRank?.() ?? Infinity) < listRank) {
+        if (!(owing && listRank <= RANK.partyGear) && (d.stationRank?.() ?? Infinity) < listRank) {
           if (!wanted.size && !inFlight.size) return void drop(); // and its memory
           break;
         }
@@ -374,7 +383,7 @@ export function builtGearModels(d: {
       d.waiting?.(reason);
       d.changed?.();
     }
-    if (!on || ended || reason || !wanted.size) return;
+    if (!on || ended || reason || reading || !wanted.size) return;
     clearTimeout(idle);
     builder ??= closing.then(() => d.open(atOnce()));
     const using = builder;
@@ -472,7 +481,7 @@ export function builtGearModels(d: {
     inFlight.delete(key);
     if (inFlight.size) return void feed();
     clearTimeout(idle);
-    idle = setTimeout(() => void drop(), held ? 0 : (d.idleMs ?? IDLE_MS));
+    idle = setTimeout(() => void drop(), held || reading ? 0 : (d.idleMs ?? IDLE_MS));
     void feed();
   }
 
@@ -575,11 +584,12 @@ export function builtGearModels(d: {
       return { done, total: all.length, current: first?.slice(0, first.lastIndexOf('.')) ?? '' };
     },
     busy: () => on && [...wanted.keys(), ...inFlight].some((key) => onView.has(key)),
+    working: () => on && !blocked() && inFlight.size + (reading ? 0 : wanted.size) > 0,
     rank() {
       if (!on || blocked()) return Infinity;
       const asked = [...wanted.keys(), ...inFlight].filter((key) => onView.has(key));
       if (asked.length) return asked.some((key) => own.has(key)) ? RANK.own : RANK.screen;
-      return queue && more && !held ? listRank : Infinity;
+      return queue && more && !held && !reading ? listRank : Infinity;
     },
     waits: blocked,
     hold(yes) {
@@ -588,6 +598,22 @@ export function builtGearModels(d: {
       if (!held) void feed();
       // nothing of its own at hand: the helper's memory is the station's
       else if (!wanted.size && !inFlight.size) void drop();
+    },
+    async owed() {
+      let due = on && !blocked() && [...wanted.keys(), ...inFlight].some((key) => onView.has(key));
+      // known by the order, not asked for by a view: still in the list
+      if (!due && on && !blocked() && !held && queue && d.order) due = !!(await nextPiece()) && listRank <= RANK.partyGear;
+      owing = due;
+      if (due) void feed();
+      return due;
+    },
+    apart(yes) {
+      if (reading === yes) return;
+      reading = yes;
+      if (!reading) {
+        flush();
+        void feed();
+      } else if (!inFlight.size) void drop();
     },
     async dispose() {
       ended = true;

@@ -898,6 +898,19 @@ test('your own figure comes before anybody else\'s, whoever was looked at last',
   assert.ok(at(HELMET) < at(RIFLE), String(r.waiting()));
 });
 
+test('while the buildings are read no piece is begun, not even one on screen; after it they are', async () => {
+  const r = rig({ everything: [HELMET] });
+  r.models.apart(true);
+  await look(r);
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  assert.deepEqual(r.waiting(), []);
+  assert.equal(r.models.working(), false, 'nothing is in work, so the reading may begin');
+  r.models.apart(false);
+  await sleep();
+  assert.ok(r.waiting().length, 'begun after the reading');
+});
+
 test('for the station builder: busy is own or on screen, waits is the reason, hold stops the list', async () => {
   const r = rig({ everything: [HELMET, RIFLE] });
   await look(r);
@@ -945,6 +958,24 @@ test('with the one order: the other body only for what is worn around, its stand
   second.models.gameChanged(false);
   await until(() => second.waiting().length === 1);
   await second.models.dispose();
+});
+
+test('a reading waits for the party gear, a place wanted or not, and for nothing further off', async () => {
+  let station = Infinity;
+  const r = rig({ everything: [HELMET, RIFLE], around: [`${HELMET}.f`], station: () => station });
+  station = 3;
+  await look(r);
+  assert.deepEqual(r.waiting(), [], 'the place goes first as long as nothing reads');
+  const built: string[] = [];
+  // as a reading does: owed gear first, then what is in work
+  while ((await r.models.owed()) || r.models.working()) {
+    await sleep();
+    built.push(r.waiting()[0]);
+    await r.step();
+  }
+  assert.deepEqual(built, [`${STAND_IN}.f`, `${HELMET}.f`]);
+  assert.deepEqual(r.waiting(), [], 'the rest is not waited for');
+  await r.models.dispose();
 });
 
 test('a log that was just written and is no longer: no wait while no game process was ever seen', async () => {

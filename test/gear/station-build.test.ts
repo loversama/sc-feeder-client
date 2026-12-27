@@ -39,10 +39,10 @@ const paintOf = (sums: Record<string, string>, off: string[] = []): Paint => ({
   stations: new Map(Object.entries(sums).map(([id, sum]) => [id, { source: { container: `${id}.socpak` }, sum }])),
 });
 
-function rig(change: { root?: string; everything?: boolean; sums?: Record<string, string>; order?: { of: (id: string) => number; gear: () => number } } = {}) {
+function rig(change: { root?: string; everything?: boolean; sums?: Record<string, string>; order?: { of: (id: string) => number; gear: () => number }; version?: string } = {}) {
   const root = change.root ?? folder();
   const log = { built: [] as string[], same: 0, closed: 0, held: [] as boolean[], told: [] as StationState[], warned: [] as string[] };
-  const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '', off: [] as string[] };
+  const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '', why: 'no meshes', off: [] as string[] };
   let finish: (() => void) | null = null;
   let die: ((why: string) => void) | null = null;
   const clock = { at: 0, stopped: 0 };
@@ -56,7 +56,7 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
         };
         finish = () => {
           finish = die = null;
-          if (world.fail === id) return reject(Error('no meshes'));
+          if (world.fail === id) return reject(Error(world.why));
           void fs.mkdir(out, { recursive: true }).then(() => fs.writeFile(path.join(out, FILE(id)), id)).then(() => {
             log.built.push(id);
             resolve({ files: { far: { file: FILE(id), bytes: id.length } }, reads: [['a.cgf', 1]] });
@@ -76,6 +76,7 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
     holdGear: (on) => log.held.push(on),
     game: async () => world.game,
     everything: change.everything ?? false,
+    version: change.version,
     changed: (s) => log.told.push(s),
     warn: (m) => log.warned.push(m),
     watchMs: 10,
@@ -516,4 +517,21 @@ test('a place looked at counts as on screen', async () => {
   await sleep();
   assert.equal(r.building(), true);
   assert.equal(r.stations.rank(), 2);
+});
+
+test('a station whose paint needs a newer app is tried again by the next app, other failures are not', async () => {
+  const r = rig({ version: '1.0.0' });
+  r.world.fail = 'alpha';
+  r.world.why = 'the painter ended with 1: needs a newer app: tilt';
+  await r.stations.station('alpha');
+  await r.step();
+  await until(() => r.log.warned.length === 1);
+  assert.equal((await r.stations.station('alpha')).state, 'unavailable');
+  await r.stations.dispose();
+  const same = rig({ root: r.root, version: '1.0.0' });
+  assert.equal((await same.stations.station('alpha')).state, 'unavailable');
+  await same.stations.dispose();
+  const next = rig({ root: r.root, version: '1.0.1' });
+  assert.notEqual((await next.stations.station('alpha')).state, 'unavailable');
+  await next.stations.dispose();
 });
