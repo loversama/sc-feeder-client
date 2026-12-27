@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { StickWatch } from '../../shared/location/sticks';
 import { busyWith, Steady, type ShipSample } from '../../shared/location/good-moment';
 import { AutoAsk, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
@@ -124,4 +125,35 @@ test('half an hour of play: not one try while the player is doing something', as
   assert.deepEqual(bad, []);
   assert.ok(tries.some((t) => t.part === 'long steady cruise'), JSON.stringify(tries));
   assert.ok(tries.some((t) => t.part === 'landed, sitting'), JSON.stringify(tries));
+});
+
+test('away from planets under way: right after a jump, or 20 s unchanged and untouched', () => {
+  const away = { arrivedAt: null, steadyLong: true, lastInputAt: 50_000 };
+  const at = { now: 100_000, aboard: true, ship: { ...cruise, heading: null, radar: null }, steady: true, away };
+  assert.equal(busyWith(at), null);
+  assert.equal(busyWith({ ...at, away: { ...away, steadyLong: false } }), 'steering');
+  assert.equal(busyWith({ ...at, away: { ...away, lastInputAt: 90_000 } }), 'steering');
+  assert.equal(busyWith({ ...at, away: { arrivedAt: 95_000, steadyLong: false, lastInputAt: 90_000 } }), null);
+  assert.equal(busyWith({ ...at, ship: { ...at.ship, speed: 0 }, away: { ...away, steadyLong: false } }), null, 'standing as before');
+});
+
+test('sticks: a move or a held button is input; noise and a switch left on are left out', () => {
+  const stick = (x: number, buttons = 0, pov = 0xffff) => [{ id: 0, axes: [x], buttons, pov }];
+  const w = new StickWatch();
+  assert.equal(w.look(stick(30_000), 0), false, 'where it rests');
+  assert.equal(w.look(stick(30_500), 100), false, 'noise');
+  assert.equal(w.look(stick(33_000), 200), true);
+  assert.equal(w.look(stick(33_000), 300), false, 'held still: the ship shows it');
+  assert.equal(w.look(stick(33_000, 4), 400), true);
+  assert.equal(w.look(stick(33_000, 0, 9000), 500), true);
+  // a switch that stays on
+  assert.equal(w.look(stick(33_000, 2), 1000), true);
+  assert.equal(w.look(stick(33_000, 2), 61_000), false);
+  assert.equal(w.ignored, true);
+  assert.equal(w.look(stick(33_000, 3), 61_100), true, 'another button still counts');
+  // an axis that never rests
+  const n = new StickWatch();
+  let used = true;
+  for (let t = 0; t <= 61_000; t += 100) used = n.look(stick(t % 200 ? 10_000 : 20_000), t);
+  assert.equal(used, false);
 });

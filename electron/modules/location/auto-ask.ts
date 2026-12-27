@@ -4,7 +4,7 @@
  */
 import { needAsk, urgentAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
 import { badMoment, KeyWatch, QUIET_MS, SCREEN_WAIT_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
-import { BROKEN_AGAIN_MS, BROKEN_REST_MS, busyWith, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, Steady, unchanged, type ShipSample } from '../../../shared/location/good-moment';
+import { BROKEN_AGAIN_MS, BROKEN_REST_MS, busyWith, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, SPACE_STEADY_MS, Steady, unchanged, type ShipSample } from '../../../shared/location/good-moment';
 import { parseShowLocation, type Vec } from '../../../shared/location/geo';
 import { sendShowLocation, type Keys } from './typer';
 
@@ -179,6 +179,8 @@ export class AutoAsk {
   #owed = false;
   #steady = new Steady();
   #isSteady = false;
+  #steadyLong = new Steady(SPACE_STEADY_MS);
+  #isSteadyLong = false;
   #lastShotAt: number | null = null;
   /** Input up to here was our own typing. */
   #ownUntil = 0;
@@ -326,6 +328,8 @@ export class AutoAsk {
       this.#owed = false;
       this.#steady.next(undefined, 0);
       this.#isSteady = false;
+      this.#steadyLong.next(undefined, 0);
+      this.#isSteadyLong = false;
       this.#lastShotAt = null;
       this.#brokenAt = null;
       this.#triedFlying = false;
@@ -381,8 +385,11 @@ export class AutoAsk {
     // the mouse moving counts as much as a key: somebody is looking, aiming or steering
     const idle = d.keys.inputIdleMs?.();
     if (inFront && idle !== undefined && now - idle > this.#ownUntil) this.#lastKeyAt = Math.max(this.#lastKeyAt ?? 0, now - idle);
+    // a stick or pad counts like a key; looked at only while the game is in front
+    if (inFront && d.keys.sticks?.()) this.#lastKeyAt = now;
     const seen = d.moment(now);
     this.#isSteady = this.#steady.next(seen.ship, now);
+    this.#isSteadyLong = this.#steadyLong.next(seen.ship, now);
     if (inFront && seen.ship && seen.ship.speed >= 1 && d.keys.down(VK_LBUTTON)) this.#lastShotAt = now;
     if (this.#brokenAt !== null && seen.menu) {
       if (now - this.#brokenAt < 1000) this.note('the menu showed right after a broken try');
@@ -446,7 +453,7 @@ export class AutoAsk {
     const bad = badMoment({ ...facts, clipboardSafe: true });
     if (bad) return this.#wait(WAITING[bad] ?? bad);
     // the player's own key is their own choice of moment
-    const busy = once ? null : busyWith({ now, aboard: !onFoot, ship: seen.ship, steady: this.#isSteady, turret: seen.turret, gunInHand: seen.gunInHand, lastFightAt: seen.lastFightAt, lastShotAt: this.#lastShotAt });
+    const busy = once ? null : busyWith({ now, aboard: !onFoot, ship: seen.ship, steady: this.#isSteady, away: situation.situation === 'space' ? { arrivedAt: situation.arrivedAt, steadyLong: this.#isSteadyLong, lastInputAt: this.#lastKeyAt } : undefined, turret: seen.turret, gunInHand: seen.gunInHand, lastFightAt: seen.lastFightAt, lastShotAt: this.#lastShotAt });
     if (busy) return this.#wait(busy);
     // looked at last: reading the clipboard is only worth it when everything else is right
     const saved = d.saveClipboard();

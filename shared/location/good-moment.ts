@@ -6,6 +6,10 @@
 
 /** In a ship: heading, speed, climb and gear the same for this long. */
 export const STEADY_MS = 3000;
+/** Away from planets the game gives no heading, so a turn can't be seen: this long unchanged and untouched. */
+export const SPACE_STEADY_MS = 20_000;
+/** This long after a jump it may ask there without that. */
+export const AFTER_ARRIVAL_MS = 15_000;
 /** Under way and nearer to the ground than this: never. */
 export const LOW_M = 300;
 /** A ship: this long after a hit or a shot. On foot: after a hit. */
@@ -35,6 +39,8 @@ export function unchanged(a: ShipSample, b: ShipSample): boolean {
 export class Steady {
   #seen: { at: number; s: ShipSample }[] = [];
 
+  constructor(private readonly ms = STEADY_MS) {}
+
   next(s: ShipSample | undefined, now: number): boolean {
     const last = this.#seen[this.#seen.length - 1];
     // a hole in the telemetry says nothing about what happened in it
@@ -42,8 +48,8 @@ export class Steady {
     if (!s) return false;
     this.#seen.push({ at: now, s });
     // one sample from at least STEADY_MS ago is kept
-    while (this.#seen.length > 1 && now - this.#seen[1].at >= STEADY_MS) this.#seen.shift();
-    return now - this.#seen[0].at >= STEADY_MS && this.#seen.every((x) => unchanged(x.s, s));
+    while (this.#seen.length > 1 && now - this.#seen[1].at >= this.ms) this.#seen.shift();
+    return now - this.#seen[0].at >= this.ms && this.#seen.every((x) => unchanged(x.s, s));
   }
 }
 
@@ -52,6 +58,8 @@ export type CalmInput = {
   aboard: boolean;
   ship?: ShipSample;
   steady: boolean;
+  /** Set away from planets and moons. */
+  away?: { arrivedAt: number | null; steadyLong: boolean; lastInputAt: number | null };
   /** A turret or a station that is being worked. */
   turret?: boolean;
   gunInHand?: boolean;
@@ -68,5 +76,8 @@ export function busyWith(i: CalmInput): 'turret' | 'gun in hand' | 'in a fight' 
   if (within(i.lastFightAt, SHIP_FIGHT_MS) || within(i.lastShotAt, SHIP_FIGHT_MS)) return 'in a fight';
   const s = i.ship;
   if (s && !s.landed && s.speed >= 1 && s.radar !== null && s.radar < LOW_M) return 'low';
-  return s && !i.steady ? 'steering' : null;
+  if (s && !i.steady) return 'steering';
+  const a = i.away;
+  if (s && a && s.speed >= 1 && !within(a.arrivedAt, AFTER_ARRIVAL_MS) && (!a.steadyLong || within(a.lastInputAt, SPACE_STEADY_MS))) return 'steering';
+  return null;
 }

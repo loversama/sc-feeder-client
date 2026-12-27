@@ -122,6 +122,7 @@ function autoAsk(win: WinKeys): AutoAsk {
       mouseHeld: win.mouseHeld,
       now: win.now,
       inputIdleMs: win.inputIdleMs,
+      sticks: win.sticks ?? undefined,
       capsLock: win.capsLock,
       clipboardSeq: win.clipboardSeq,
       writeClipboard: (text) => clipboard.writeText(text),
