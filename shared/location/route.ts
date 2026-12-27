@@ -15,17 +15,19 @@ export type RouteSpot = {
   alt?: number;
   space?: Vec;
 };
-export type StepKind = 'quantum' | 'gate' | 'descend' | 'ground' | 'arrive';
+export type StepKind = 'climb' | 'quantum' | 'gate' | 'descend' | 'ground' | 'arrive';
 export type TargetKind = 'place' | 'ground' | 'space' | 'person';
 export type RouteStep = { kind: StepKind; say: string; to: RouteSpot; match?: string[] };
 export type Route = { v: 1; id: string; rev: number; target: RouteSpot & { kind: TargetKind }; steps: RouteStep[] };
 export type RouteStatus = 'running' | 'arrived' | 'ended';
 
-export const MAX_BYTES = 4096;
-export const MAX_STEPS = 8;
+export const MAX_BYTES = 32_768;
+export const MAX_STEPS = 64;
+/** Told to the page: what this app takes. An app that says nothing takes 8 steps, 4096 bytes and no 'climb'. */
+export const TAKES = { steps: MAX_STEPS, bytes: MAX_BYTES, climb: true } as const;
 
 const SYSTEMS = ['stanton', 'pyro', 'nyx'];
-const STEP_KINDS = ['quantum', 'gate', 'descend', 'ground', 'arrive'];
+const STEP_KINDS = ['climb', 'quantum', 'gate', 'descend', 'ground', 'arrive'];
 const TARGET_KINDS = ['place', 'ground', 'space', 'person'];
 
 class Bad extends Error {}
@@ -121,6 +123,8 @@ export type RouteInput = {
   landed?: boolean;
 };
 
+/** This far above where it began, a climb away is done. */
+export const CLIMBED_M = 5000;
 /** How near counts as there, metres. */
 export const NEAR = { quantum: 100_000, ground: 200, arrive: 1000, below: 5000 };
 /** A named site is several hundred metres wide: there at any speed, or a little farther out when stopping. */
@@ -175,6 +179,8 @@ export type RouteView = {
   of: number;
   kind: StepKind;
   say: string;
+  /** What the step after this one says; '' on the last. */
+  then: string;
   target: string;
   /** The body the target is on, by name; '' elsewhere. */
   targetPlace: string;
@@ -296,6 +302,13 @@ export class RouteRun {
     // a point in open space may come without a system: taken as the telemetry's, or the step's
     const me = i.me && (i.me.system || i.system || to.system) === to.system ? i.me : null;
     switch (step.kind) {
+      case 'climb': {
+        // off the body; "Take off" also by height, a way round only ends with the jump
+        if (!me) return false;
+        if (me.bodyId !== to.body) return true;
+        const h = heightOf(to);
+        return step.say.startsWith('Take off') && h !== undefined && me.height - h > CLIMBED_M;
+      }
       case 'quantum':
         // there already, or a jump that ended and something says it ended there
         if (onPath(step, i.path) && i.jump.phase !== 'travelling') return true;
@@ -332,6 +345,8 @@ export class RouteRun {
 
   advance(i: RouteInput): void {
     if (this.status !== 'running') return;
+    // a jump under way says the climb is over, and belongs to the step after it
+    if (i.jump.phase === 'travelling' && this.route.steps[this.index].kind === 'climb') this.next(i.now);
     if (i.jump.phase === 'travelling') {
       if (!this.#jumped) {
         this.#jumpGap = this.#lastDistance;
@@ -358,7 +373,7 @@ export class RouteRun {
     const step = this.route.steps[this.index];
     const to = step.to;
     const out: RouteView = {
-      id: this.route.id, stage: 'go', step: this.index, of: this.route.steps.length, kind: step.kind, say: step.say,
+      id: this.route.id, stage: 'go', step: this.index, of: this.route.steps.length, kind: step.kind, say: step.say, then: this.route.steps[this.index + 1]?.say ?? '',
       target: this.route.target.name, distance: null, bearing: null, rise: null, seconds: null, needsReading: false,
       targetPlace: this.route.target.body ? (bodyById(this.route.target.body)?.name ?? '') : '',
       to: to.name, toSystem: to.system, from: i.system ?? '', targetBearing: null, spool: i.jump.spool ?? 0,
@@ -380,6 +395,8 @@ export class RouteRun {
       if (i.jump.phase === 'travelling') return { ...out, stage: 'jumping', distance: i.jump.distance, seconds: i.jump.eta };
       out.stage = i.jump.phase === 'aligning' ? 'aligning' : out.spool > 0 && out.spool < 100 ? 'spooling' : 'set';
     }
+    // getting away from somewhere has no distance to go
+    if (step.kind === 'climb') return out;
     if (me) {
       const overGround = step.kind === 'ground' && me.bodyId === to.body;
       out.distance = overGround ? groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius) : dist3(me.point, pointAt(to, i.now));

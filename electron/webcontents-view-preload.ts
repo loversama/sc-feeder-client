@@ -156,6 +156,7 @@ contextBridge.exposeInMainWorld('voidlogLocal3d', {
 contextBridge.exposeInMainWorld('voidlogMap', {
     // A route for the step line under the compass (electron/modules/location/route-manager.ts checks who asks and what).
     route: {
+        takes: { steps: 64, bytes: 32_768, climb: true },
         set: (route: unknown, why?: unknown): void => ipcRenderer.send('voidlog-map:route-set', route, why),
         current: (): Promise<unknown> => ipcRenderer.invoke('voidlog-map:route-current'),
         onState: (callback: (state: unknown) => void): (() => void) => {

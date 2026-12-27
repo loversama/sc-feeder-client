@@ -12,6 +12,8 @@ export type RouteBoxState = {
   stepLine: string;
   title: string;
   detail: string;
+  /** "then: ..." under it; '' = no line. */
+  then: string;
   /** A key to name after the detail ("Through? Press F9"). */
   key: string;
   big: string;
@@ -65,7 +67,7 @@ export function cutMiddle(text: string, names: string[], fits: (t: string) => bo
 
 export function boxState(v: RouteView, heading: number | null, keyName: string): RouteBoxState {
   const out: RouteBoxState = {
-    id: v.id, stage: v.stage, step: v.step, of: v.of, stepLine: `STEP ${v.step + 1} OF ${v.of}`, title: v.say, detail: '', key: '',
+    id: v.id, stage: v.stage, step: v.step, of: v.of, stepLine: `STEP ${v.step + 1} OF ${v.of}`, title: v.say, detail: '', then: v.then && (v.stage === 'go' || v.stage === 'set' || v.stage === 'spooling' || v.stage === 'aligning' || v.stage === 'jumping') ? `then: ${v.then}` : '', key: '',
     big: v.distance === null ? '' : farText(v.distance), small: '', glyph: 'jump', spool: v.spool / 100, bearing: v.targetBearing, names: [v.to, v.target].filter(Boolean),
   };
   if (v.stage === 'arrived') return { ...out, stepLine: 'ROUTE', title: 'Arrived', detail: [v.target, v.targetPlace].filter(Boolean).join(' · '), big: '', glyph: 'done', bearing: null };
@@ -79,7 +81,9 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
   if (v.stage === 'off') return { ...out, stepLine: 'ROUTE', title: 'Off the route', detail: `To ${v.target}`, glyph: v.bearing === null ? 'jump' : 'ground', bearing: v.bearing ?? v.targetBearing };
   if (v.stage === 'jumping') return { ...out, title: `Jumping to ${v.to}`, detail: 'In quantum', small: v.seconds === null ? '' : `${Math.max(0, Math.round(v.seconds))} s left`, glyph: 'run' };
   const confirm = v.confirm && keyName ? keyName : '';
-  if (v.kind === 'quantum') {
+  if (v.kind === 'climb') {
+    out.glyph = 'jump';
+  } else if (v.kind === 'quantum') {
     out.glyph = v.stage === 'set' ? 'jump' : 'spool';
     out.detail = v.stage === 'aligning' ? 'Lining up' : v.stage === 'spooling' ? 'Drive spooling' : 'Set it as your quantum target';
     out.small = out.big && v.from ? `from ${capital(v.from)}` : '';

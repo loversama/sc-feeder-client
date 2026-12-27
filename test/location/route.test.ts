@@ -18,10 +18,10 @@ test('a route is checked field by field and refused as a whole', () => {
   const good = route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 2) }]);
   assert.deepEqual(sanitizeRoute(good), good);
   assert.equal(sanitizeRoute({ ...good, steps: [{ ...good.steps[0], say: `a\nb${'x'.repeat(90)}` }] })!.steps[0].say.length, 60);
-  const bad = [null, 7, { ...good, v: 2 }, { ...good, id: 'Short' }, { ...good, steps: [] }, { ...good, steps: Array(9).fill(good.steps[0]) },
+  const bad = [null, 7, { ...good, v: 2 }, { ...good, id: 'Short' }, { ...good, steps: [] }, { ...good, steps: Array(65).fill(good.steps[0]) },
     { ...good, steps: [{ ...good.steps[0], kind: 'walk' }] }, { ...good, steps: [{ ...good.steps[0], to: at(91, 0) }] },
     { ...good, steps: [{ ...good.steps[0], to: { name: 'x', system: 'stanton' } }] }, { ...good, steps: [{ ...good.steps[0], to: { ...at(1, 2), body: 'nowhere' } }] },
-    { ...good, extra: 'x'.repeat(5000) }];
+    { ...good, extra: 'x'.repeat(33_000) }];
   for (const b of bad) assert.equal(sanitizeRoute(b), null, JSON.stringify(b)?.slice(0, 80));
 });
 
@@ -166,4 +166,34 @@ test('with the game closed the route is looked at once a second', () => {
   assert.equal(tickDue(T + 100, T, true), true);
   assert.equal(tickDue(T + 900, T, false), false);
   assert.equal(tickDue(T + 1000, T, false), true);
+});
+
+test('a long way is taken whole, each step counted, with what comes after it named', () => {
+  const steps: Route['steps'] = Array.from({ length: 21 }, (_, i) => ({ kind: 'quantum', say: `Quantum to stop ${i + 1}`, to: station }));
+  const run = new RouteRun(sanitizeRoute(route(steps))!, T);
+  run.next(T);
+  run.next(T);
+  const box = boxState(run.view(input()), null, 'F9');
+  assert.equal(box.stepLine, 'STEP 3 OF 21');
+  assert.equal(box.then, 'then: Quantum to stop 4');
+  for (let n = 0; n < 18; n++) run.next(T);
+  assert.equal(boxState(run.view(input()), null, 'F9').then, '', 'nothing after the last');
+});
+
+test('a climb away is over by height, or when the jump starts; a way round only by the jump', () => {
+  const ground = { ...at(0, 0), alt: 0 };
+  const way = (say: string) => route([{ kind: 'climb', say, to: ground }, { kind: 'quantum', say: 'Quantum to Station', to: station }, { kind: 'arrive', say: 'Fly in', to: station }]);
+  const low = new RouteRun(way('Take off and climb away'), T);
+  low.advance(input({ me: me(0, 0, { height: 3000 }) }));
+  assert.equal(low.index, 0);
+  assert.equal(low.view(input({ me: me(0, 0) })).distance, null);
+  low.advance(input({ me: me(0, 0, { height: 6000 }) }));
+  assert.equal(low.index, 1);
+  const jumping = input({ jump: { phase: 'travelling', distance: 5000, eta: 4 } });
+  const round = new RouteRun(way('Go round first'), T);
+  round.advance(input({ me: me(0, 0, { height: 60_000 }) }));
+  assert.equal(round.index, 0);
+  round.advance(jumping);
+  assert.equal(round.index, 1);
+  assert.equal(round.view(jumping).stage, 'jumping');
 });
