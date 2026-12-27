@@ -82,7 +82,7 @@ export function glbHeader(file) {
 }
 
 /**
- * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?, hull?, reach?}. Fills
+ * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?, hull?, reach?, rockPictures?}. Fills
  * `cache` and answers with the placements file and what could not be read. `raw`: the pictures stay as the helper wrote
  * them, under their .png name; the helper's own painter reads that, the script one does not. `shared`: one object
  * passed to several stations built into the same `cache`; what they have in common is then read once.
@@ -219,10 +219,12 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   const layersOf = (xml) => [...xml.matchAll(/<Layer\b[^>]*\bName="Primary"[^>]*>/g)].map((m) => m[0].match(/\bPath="([^"]+)"/)?.[1]).filter(Boolean);
   await materials([...texts.values()].flatMap(layersOf));
   const pictures = new Set();
-  for (const xml of texts.values()) {
+  for (const [name, xml] of texts) {
+    // a station with a baked rock paints it from the rock's own colour and normal pictures, which lie in other slots
+    const slots = source.rockPictures && /space\/3d\/asteroid\//.test(name) ? /\bMap="TexSlot[123]"/ : /\bMap="TexSlot1"/;
     for (const m of xml.matchAll(/<Texture\b[^>]*>/g)) {
       const file = m[0].match(/\bFile="([^"]+)"/)?.[1];
-      if (file && /\bMap="TexSlot1"/.test(m[0])) pictures.add(file.replace(/\\/g, '/').replace(/^data\//i, ''));
+      if (file && slots.test(m[0])) pictures.add(file.replace(/\\/g, '/').replace(/^data\//i, ''));
     }
   }
   let pictured = 0;
