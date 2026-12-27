@@ -29,12 +29,27 @@ const cases = (c) => {
   const at = (deg, r) => `${(100 + r * Math.sin((deg * Math.PI) / 180)).toFixed(2)} ${(100 - r * Math.cos((deg * Math.PI) / 180)).toFixed(2)}`;
   return `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}' stroke-width='.8'>${[0, 90, 180, 270].map((m) => `<path d='M${at(m - 34.8, 88)}A88 88 0 0 1 ${at(m + 34.8, 88)}L${at(m + 34.8, 80)}A80 80 0 0 0 ${at(m - 34.8, 80)}Z'/>`).join('')}</svg>`;
 };
-for (const id of ['drake', 'origin', 'kruger']) {
+/** Four brackets on the corners of a box, as background layers: corners(colour, length, thickness). */
+const corners = (_, c, len, w) => ['0 0', '100% 0', '0 100%', '100% 100%'].flatMap((at) => [`linear-gradient(${c}, ${c}) ${at} / ${len} ${w} no-repeat`, `linear-gradient(${c}, ${c}) ${at} / ${w} ${len} no-repeat`]).join(', ');
+/** Aegis' bracket round one shield side, in the dial's own measure. In alarm the empty side is washed red. */
+const side = (mid, c, alarm) => {
+  const at = (deg, r) => `${(100 + r * Math.sin((deg * Math.PI) / 180)).toFixed(2)} ${(100 - r * Math.cos((deg * Math.PI) / 180)).toFixed(2)}`;
+  const [a, b] = [mid - 41.5, mid + 41.5];
+  return `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}' stroke-width='1.3'>${alarm ? `<path d='M${at(a, 90)}A90 90 0 0 1 ${at(b, 90)}L${at(b, 77)}A77 77 0 0 0 ${at(a, 77)}Z' fill='${c}' fill-opacity='.26' stroke='none'/>` : ''}<path d='M${at(a, 77)}L${at(a, 90)}A90 90 0 0 1 ${at(b, 90)}L${at(b, 77)}'/></svg>`;
+};
+const shared = await build({ entryPoints: [path.resolve(dir, '../../../shared/themes/faces.ts')], bundle: true, write: false, format: 'esm' });
+const { FACES } = await import(`data:text/javascript;base64,${Buffer.from(shared.outputFiles[0].text).toString('base64')}`);
+const themeFaces = (theme) => Object.entries(theme.face).map(([k, f]) => `--th-face-${k}: ${FACES[f].family};`).join(' ');
+const FIRST = ['drake', 'origin', 'kruger'];
+const ALL = [...FIRST, 'aegis', 'anvil', 'rsi', 'crusader', 'misc', 'argo', 'mirai', 'co', 'greycat', 'tumbril', 'gatac', 'esperia', 'vanduul', 'banu', 'aopoa'];
+for (const id of ALL) {
   if (!fs.existsSync(path.join(dir, `${id}.css`))) continue;
   const js = await build({ entryPoints: [path.join(dir, `${id}.ts`)], bundle: true, write: false, format: 'esm' });
   const theme = Object.values(await import(`data:text/javascript;base64,${Buffer.from(js.outputFiles[0].text).toString('base64')}`))[0];
   const vars = Object.entries(theme.color).map(([k, v]) => `--th-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${v};`).join(' ');
   const draw = (css) => css
+    .replace(/corners\((var\([^)]+\)|[^,()]+), ([^,]+), ([^)]+)\)/g, corners)
+    .replace(/side\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${side(Number(mid), theme.color[k], k === 'alarm')}\`)`)
     .replace(/degrees\(\)/g, () => `svg(\`${degrees(theme.color.acc2)}\`)`)
     .replace(/cases\(\)/g, () => `svg(\`${cases(theme.color.acc2)}\`)`)
     .replace(/louvres\(\)/g, () => `svg(\`${louvres(theme.color.acc2, theme.color.line)}\`)`)
@@ -43,6 +58,7 @@ for (const id of ['drake', 'origin', 'kruger']) {
       return `url("data:image/svg+xml,${encodeURIComponent(body.replace('<svg ', "<svg xmlns='http://www.w3.org/2000/svg' ")).replace(/'/g, '%27')}")`;
     })
     .replace(/url\((fonts\/[^)]+)\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.resolve(import.meta.dirname, '../../shared/themes', f)).toString('base64')})`);
+  const faces = FIRST.includes(id) ? '' : themeFaces(theme);
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
-  fs.writeFileSync(path.join(out, `${id}.css`), `:root[data-theme='${id}'] { ${vars} }\n${read('base.css')}\n${draw(read(`${id}.css`))}`);
+  fs.writeFileSync(path.join(out, `${id}.css`), `:root[data-theme='${id}'] { ${vars} ${faces} }\n${read('base.css')}\n${FIRST.includes(id) ? '' : `${draw(read('../../../shared/themes/fonts.css').replace(/url\('\.\/(fonts\/[^']+)'\)/g, 'url($1)'))}\n${read('kit.css').replaceAll('@id', id)}`}\n${draw(read(`${id}.css`))}`);
 }

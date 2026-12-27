@@ -25,6 +25,10 @@ const SHOTS = {
   'small-420': ['tele', 'scene=picked&view=pilot', 420, 600],
   'nogame': ['tele', 'scene=nogame&view=pilot', 1280, 842],
 };
+// `crew@1078x645`: any page at any size, only compared, no picture. `sweep` stands for all of them
+const VIEWS = ['pilot', 'crew', 'foot', 'minimal', 'log', 'org', 'party', 'cams'];
+const SIZES = ['420x600', '1078x645', '1280x842', '1366x768', '1913x714', '1930x1080', '2117x1387', '1078x1871', '2560x720'];
+const sweep = (name) => { const [view, w, h] = name.split(/[@x]/); return ['tele', `scene=${view === 'foot' ? 'foot' : 'damaged'}&view=${view}`, Number(w), Number(h), true]; };
 const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.png': 'image/png', '.woff2': 'font/woff2' };
 const serve = async (dir) => {
   const root = path.resolve(dir);
@@ -78,21 +82,23 @@ const compare = (a, b) => {
   return bad;
 };
 
-for (const name of (only ? only.split(',') : ['pilot-1280', 'pilot-1930', 'party-240', 'feed-470'])) {
-  const [site, query, w, h] = SHOTS[name];
+for (const name of (only === 'sweep' ? VIEWS.flatMap((v) => SIZES.map((z) => `${v}@${z}`)) : only ? only.split(',') : ['pilot-1280', 'pilot-1930', 'party-240', 'feed-470'])) {
+  const [site, query, w, h] = SHOTS[name] ?? sweep(name);
   for (const theme of themes.split(',')) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: Number(process.env.SCALE ?? 1), mobile: false });
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await cdp('Page.navigate', { url: `http://127.0.0.1:${servers[site].address().port}/?${query}` });
-    await wait(site === 'feed' ? 6500 : 2200);
+    await wait(site === 'feed' ? 6500 : name.startsWith('party') ? 3600 : 2200);
     if (process.env.OPEN && site === 'feed') await run(process.env.OPEN);
     if (theme !== 'default') {
       const before = await run(MEASURE);
       const css = fs.readFileSync(path.join(cssDir, `${theme}.css`), 'utf8');
       await run(`(async () => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(css)}; document.head.append(s); document.documentElement.dataset.theme = ${JSON.stringify(theme)}; document.body.offsetHeight; await Promise.all([...document.fonts].map((f) => f.load().catch(() => 0))); await document.fonts.ready; await new Promise((r) => setTimeout(r, 700)); })()`);
-      const bad = compare(before, await run(MEASURE));
+      const bad = compare(before, await run(MEASURE)).filter((b) => !name.includes('@') || /CUT|HIDDEN/.test(b));
       console.log(`${theme}-${name}: ${bad.length ? `${bad.length} differences\n   ${[...new Set(bad)].slice(0, Number(process.env.MAX ?? 25)).join('\n   ')}` : 'nothing moved, hidden or cut'}`);
     }
+    if (name.includes('@') && !process.env.KEEP) continue;
+    if (process.env.PROBE) console.log(JSON.stringify(await run(process.env.PROBE), null, 1));
     fs.mkdirSync(out, { recursive: true });
     const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
     fs.writeFileSync(path.join(out, `${theme}-${name}.png`), Buffer.from(data, 'base64'));

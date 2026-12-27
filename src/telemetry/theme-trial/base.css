@@ -37,6 +37,8 @@
     &::after { content: ''; position: absolute; left: -3px; right: -3px; top: 50%; height: calc(0.72em + 5px); translate: 0 -50%; border: 1px solid currentColor; pointer-events: none; }
   }
   & :is(.tl-v.bad, .vm.bad b, b[style*='--tl-bad']):not(.sides .tl-bar.bad + b, .cms .tl-v.bad)::after { background: color-mix(in srgb, currentColor 20%, transparent); }
+  /* the box is as wide as the value, also where the value fills its cell */
+  & :is(.tl-v.warn, .tl-v.bad, .vm-cell.warn > b, .vm-cell.bad > b) { width: fit-content; max-width: 100%; }
   & :is(.total > .tl-v, .rows .tl-v) { justify-self: start; }
   & .sides .tl-v { justify-self: end; }
   & .labels text:is([style*='--tl-warn'], [style*='--tl-bad']) { text-decoration: underline; }

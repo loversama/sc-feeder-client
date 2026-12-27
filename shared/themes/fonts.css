@@ -10,3 +10,7 @@
 @font-face { font-family: 'Barlow Semi Condensed'; src: url('./fonts/barlow-semi-condensed-500.woff2') format('woff2'); font-weight: 500; font-display: block; }
 @font-face { font-family: 'Barlow Semi Condensed'; src: url('./fonts/barlow-semi-condensed-600.woff2') format('woff2'); font-weight: 600 900; font-display: block; }
 @font-face { font-family: 'Share Tech'; src: url('./fonts/share-tech-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+/* taller than Inter by itself: its line is set to Inter's, so no row grows */
+@font-face { font-family: 'Titillium Web'; src: url('./fonts/titillium-web-400.woff2') format('woff2'); font-weight: 100 500; font-display: block; ascent-override: 97%; descent-override: 24%; line-gap-override: 0%; }
+@font-face { font-family: 'Titillium Web'; src: url('./fonts/titillium-web-600.woff2') format('woff2'); font-weight: 600; font-display: block; ascent-override: 97%; descent-override: 24%; line-gap-override: 0%; }
+@font-face { font-family: 'Titillium Web'; src: url('./fonts/titillium-web-700.woff2') format('woff2'); font-weight: 700 900; font-display: block; ascent-override: 97%; descent-override: 24%; line-gap-override: 0%; }
