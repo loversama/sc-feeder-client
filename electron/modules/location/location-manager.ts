@@ -107,7 +107,7 @@ function autoAsk(win: WinKeys): AutoAsk {
     situation,
     moment,
     readClipboard: () => readOpenText(clipboard, win),
-    saveClipboard: () => saveClipboard(clipboard, win),
+    saveClipboard: () => saveClipboard(win),
     routeSince: routeNeedsReading,
     clipboardPrivate: () => win.clipboardPrivate(),
     clipboardEmpty: () => clipboardEmpty(clipboard, win),
