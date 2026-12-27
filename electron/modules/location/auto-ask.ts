@@ -2,18 +2,42 @@
  * The automatic /showlocation: by need (shared/location/ask.ts), only in a good moment (shared/location/moment.ts),
  * sent by typer.ts, and the player's copied text given back. No Electron or native import.
  */
-import { needAsk, type AskInput } from '../../../shared/location/ask';
-import { badMoment, KeyWatch, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
+import { needAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
+import { ARRIVAL_QUIET_MS, badMoment, KeyWatch, SCREEN_WAIT_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
 import { parseShowLocation, type Vec } from '../../../shared/location/geo';
 import { sendShowLocation, type Keys } from './typer';
 
 /** The game copies the line almost at once; this long without it and the try failed. */
 export const ANSWER_MS = 3000;
 const ANSWER_POLL_MS = 50;
+const VK_ALT = 0x12;
 /** The player's own key waits this long for a good moment, then it is forgotten: nothing is queued. */
 export const ONCE_MS = 5000;
+/** This long after a jump the position is urgent: shorter quiet, and a try that was not sent is made again. */
+export const ARRIVAL_MS = 60_000;
+/** Between two such tries, and how many of them: each may have opened the chat for a moment. */
+export const RETRY_MS = 2000;
+export const RETRIES = 3;
+/** Something the player can change has been in the way this long: the settings say which. */
+export const BLOCKED_SAY_MS = 20_000;
 
-export type Saved = { restore(): void };
+/** false: what was put back is not what was there. */
+export type Saved = { restore(): boolean | void };
+
+const CLIPBOARD_WAIT = 'the clipboard holds something that could not be put back';
+const NOT_IN_FRONT = 'game not in front';
+/** By the reason as logged. */
+export const BLOCKED_TEXT: Record<string, string> = {
+  'menu open': 'Waiting: a menu is open in the game.',
+  'menu or map probably open': 'Waiting: a menu or map seems to be open in the game (Esc closes it).',
+  'chat probably open': "Waiting: the game's chat seems to be open.",
+  'chat hidden (F12)': "Waiting: the game's chat is hidden (F12).",
+  'console probably open': "Waiting: the game's console seems to be open.",
+  'camera mode': 'Waiting: the camera mode is on.',
+  'caps lock': 'Waiting: Caps Lock is on.',
+  [NOT_IN_FRONT]: 'Waiting: the game is not the window in front.',
+  [CLIPBOARD_WAIT]: "Waiting: what is on your clipboard (files, a see-through picture, or something private) can't be given back. Copy some text.",
+};
 
 /** `badMoment`'s reasons in the log's words. The two about keys are one, so that flying does not fill the log. */
 const WAITING: Record<string, string> = {
@@ -43,6 +67,12 @@ export type AutoDeps = {
   readClipboard(): string;
   /** null when the clipboard holds something that cannot be put back. */
   saveClipboard(): Saved | null;
+  /** What is on it is marked private (and so reads as ''). */
+  clipboardPrivate(): boolean;
+  /** Nothing at all is on it. */
+  clipboardEmpty(): boolean;
+  /** The names of the kinds of content on it, for the log: never the content. */
+  clipboardKinds?(): string;
   /** A reading that came from a try. */
   take(p: Vec, at: number): void;
   /** What lies on the clipboard now is ours or old: it is not a new reading. */
@@ -54,23 +84,45 @@ export type AutoDeps = {
 };
 
 export const STOPPED_TEXT =
-  'Stopped: no coordinates came back. Is the chat hidden (F12)? Press your /showlocation key, or type /showlocation once, to start again.';
+  'Stopped: twice no coordinates came back. Is the chat hidden (F12)? It tries again after your next landing or jump, or type /showlocation once.';
+/** Before the one try in flight that nothing has proven yet. */
+export const TAKE_OFF_QUIET_MS = 3000;
 
 export class AutoAsk {
   #d: AutoDeps;
   #watch = new KeyWatch();
   #held = new Set<number>();
+  /** The game was seen not to be the window in front. */
+  #away = false;
   #lastKeyAt: number | null = null;
   #lastAskAt: number | null = null;
   /** The player's own key, until this time. */
   #onceUntil = 0;
   #busy = false;
-  /** Set after a try the game did not answer: no more on its own. */
+  /** Set after two tries the game did not answer: no more on its own until a landing, an arrival or a new game. */
   #stopped = false;
+  /** Tries without an answer in a row, not counting one a menu or map explains. */
+  #failures = 0;
+  #explained = false;
+  /** Waiting for the menu or map to shut, at the latest until then. */
+  #holdUntil = 0;
+  /** When it stopped for want of an answer, and whether the ship has moved since. */
+  #stoppedAt: number | null = null;
+  #moved = false;
+  #menu = false;
   /** A try has worked and nothing since could have hidden the chat: until then only tries while standing still. */
   #answered = false;
   /** Why it is waiting, as last written to the log. */
   #waiting = '';
+  /** Since when the current reason has been in the way, and whether the settings say it. */
+  #blocked: { why: string; since: number; said: boolean } | null = null;
+  /** Not before this: a try that was not sent after a jump. */
+  #retryAt = 0;
+  #retries = 0;
+  /** The arrival those tries belong to. */
+  #retriesFor: number | null = null;
+  /** The one try in flight before the game has answered (a quick take-off). */
+  #triedFlying = false;
 
   constructor(deps: AutoDeps) {
     this.#d = deps;
@@ -78,6 +130,28 @@ export class AutoAsk {
 
   get stopped(): boolean {
     return this.#stopped;
+  }
+
+  /** A try is under way. */
+  get asking(): boolean {
+    return this.#busy;
+  }
+
+  /** What has been in the way long enough to be named, in a few words; '' = nothing. */
+  get inTheWay(): string {
+    const b = this.#blocked;
+    return b?.said ? BLOCKED_TEXT[b.why].replace(/^Waiting: /, '').replace(/ \(.*$|, or something.*$|\.$/g, '') : '';
+  }
+
+  /** Would it ask on its own, for somebody doing this? */
+  willAsk(situation: Situation, fixAt: number | null): boolean {
+    return this.#d.on() && !this.#stopped && this.#allowed(situation, fixAt);
+  }
+
+  /** Until the game has answered once: standing or on foot, and one try in open flight while there is no position yet. */
+  #allowed(situation: Situation, fixAt: number | null): boolean {
+    if (this.#answered || situation === 'standing' || situation === 'foot') return true;
+    return (situation === 'flying' || situation === 'space') && fixAt === null && !this.#triedFlying;
   }
 
   /** The player's own key: once, as soon as the moment is good. */
@@ -90,7 +164,15 @@ export class AutoAsk {
     if (!this.#busy) this.#d.log('coordinates read, not from a try');
     this.#answered = true;
     if (this.#stopped) this.#d.status('');
+    this.#clearFailures();
+  }
+
+  #clearFailures(): void {
     this.#stopped = false;
+    this.#stoppedAt = null;
+    this.#failures = 0;
+    this.#explained = false;
+    this.#holdUntil = 0;
   }
 
   /** Call often (every 50 ms or so) while the game runs: it follows the keys. */
@@ -102,9 +184,13 @@ export class AutoAsk {
       this.#lastAskAt = null;
       this.#onceUntil = 0;
       this.#waiting = '';
+      this.#blocked = null;
+      this.#retryAt = 0;
+      this.#retriesFor = null;
+      this.#triedFlying = false;
       this.#answered = false;
       if (this.#stopped) d.status('');
-      this.#stopped = false;
+      this.#clearFailures();
       return;
     }
     const now = d.now();
@@ -115,64 +201,133 @@ export class AutoAsk {
       this.#held.clear();
       this.#lastKeyAt = null;
       this.#answered = false;
+      this.#unblock();
       return this.#wait('switched off');
     }
     const inFront = d.keys.gameInFront();
     for (const vk of WATCHED_KEYS) {
       const down = d.keys.down(vk);
       // only presses the game saw change its chat and screens
-      if (down && !this.#held.has(vk) && inFront && this.#watch.press(vk, now)) this.#answered = false;
+      // Tab with Alt is the player leaving for another window, not a map
+      if (down && !this.#held.has(vk) && inFront && !(vk === VK.tab && d.keys.down(VK_ALT)) && this.#watch.press(vk, now)) this.#answered = false;
       if (down) this.#held.add(vk);
       else this.#held.delete(vk);
     }
     const keyHeld = d.keys.anyHeld();
-    if (keyHeld) this.#lastKeyAt = now;
+    // keys used elsewhere don't count; back in the game, the quiet starts from there
+    if (inFront && (keyHeld || this.#away)) this.#lastKeyAt = now;
+    this.#away = !inFront;
 
     const once = now < this.#onceUntil;
-    if (!once && this.#stopped) return; // said when it stopped
+    const menu = d.moment(now).menu;
+    if (this.#menu && !menu) this.#watch.screenShut();
+    this.#menu = menu;
     const situation = d.situation(now);
+    if (this.#stopped && situation) this.#startAgain(situation);
+    if (!once && this.#stopped) return; // said when it stopped
     if (!situation) return this.#wait('no live telemetry');
+    if (!once && now < this.#holdUntil && this.#watch.screenMaybeOpen) return this.#wait(WAITING.screen);
+    let reason: AskReason | null = null;
     if (!once) {
-      if (!this.#answered && situation.situation !== 'standing' && situation.situation !== 'foot') return this.#wait('the first try needs standing still or on foot');
-      if (!needAsk({ ...situation, now, lastAskAt: this.#lastAskAt })) return;
+      if (!this.#allowed(situation.situation, situation.fixAt)) return this.#wait('the first try needs standing still or on foot');
+      reason = needAsk({ ...situation, now, lastAskAt: this.#lastAskAt });
+      if (!reason) return this.#unblock();
+      if (now < this.#retryAt) return;
     }
+    const urgent = (reason === 'arrived' || reason === 'lost') && situation.arrivedAt !== null && now - situation.arrivedAt < ARRIVAL_MS;
 
-    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...d.moment(now) };
+    const flying = situation.situation === 'flying' || situation.situation === 'space';
+    const takeOff = !once && !this.#answered && flying;
+    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : urgent ? ARRIVAL_QUIET_MS : undefined, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...d.moment(now) };
     const bad = badMoment({ ...facts, clipboardSafe: true });
     if (bad) return this.#wait(WAITING[bad] ?? bad);
     // looked at last: reading the clipboard is only worth it when everything else is right
     const saved = d.saveClipboard();
-    if (!saved) return this.#wait('the clipboard holds something that could not be put back');
+    if (!saved) return this.#wait(CLIPBOARD_WAIT);
 
     this.#waiting = '';
+    this.#unblock();
     d.log(`asked (${once ? 'own key, ' : ''}${situation.situation})`);
     this.#busy = true;
     this.#onceUntil = 0;
+    const before = this.#lastAskAt;
     this.#lastAskAt = now;
+    if (takeOff) this.#triedFlying = true;
     try {
-      await this.#ask(saved);
+      // nothing reached the game: right after a jump such a try does not count against the gap, a few times
+      if (this.#retriesFor !== situation.arrivedAt) {
+        this.#retriesFor = situation.arrivedAt;
+        this.#retries = 0;
+      }
+      if ((await this.#ask(saved)) === 'not sent' && urgent && this.#answered && this.#retries < RETRIES) {
+        this.#retries++;
+        this.#lastAskAt = before;
+        this.#retryAt = d.now() + RETRY_MS;
+      }
     } finally {
       this.#busy = false;
     }
   }
 
-  #wait(why: string): void {
-    if (why === this.#waiting) return;
-    this.#waiting = why;
-    this.#d.log(`waiting: ${why}`);
+  /** Stopped for want of an answer: the next landing or arrival is worth one more try. */
+  #startAgain(s: { situation: Situation; standingSince: number | null; arrivedAt: number | null }): void {
+    if (this.#stoppedAt === null) return;
+    if (s.situation === 'flying' || s.situation === 'space' || s.situation === 'quantum') this.#moved = true;
+    const landed = this.#moved && s.situation === 'standing';
+    const arrived = s.arrivedAt !== null && s.arrivedAt > this.#stoppedAt;
+    if (!landed && !arrived) return;
+    this.#clearFailures();
+    this.#failures = 1; // one try: without an answer it stops again
+    this.#d.status('');
+    this.#d.log(`${landed ? 'landed' : 'arrived'}: trying again`);
   }
 
-  async #ask(saved: Saved): Promise<void> {
+  #wait(why: string): void {
+    this.#block(why);
+    if (why === this.#waiting) return;
+    this.#waiting = why;
+    const kinds = why === CLIPBOARD_WAIT ? this.#d.clipboardKinds?.() : '';
+    this.#d.log(`waiting: ${why}${kinds ? ` (${kinds})` : ''}`);
+  }
+
+  #block(why: string): void {
+    const b = this.#blocked;
+    // looking at the settings takes the game from the front: what was said stays
+    if (b?.said && why === NOT_IN_FRONT) return;
+    const now = this.#d.now();
+    if (b?.why !== why) {
+      this.#unblock();
+      this.#blocked = { why, since: now, said: false };
+    } else if (!b.said && BLOCKED_TEXT[why] && now - b.since >= BLOCKED_SAY_MS) {
+      b.said = true;
+      this.#d.status(BLOCKED_TEXT[why]);
+    }
+  }
+
+  #unblock(): void {
+    if (this.#blocked?.said) this.#d.status('');
+    this.#blocked = null;
+  }
+
+  async #ask(saved: Saved): Promise<'not sent' | void> {
     const d = this.#d;
+    const restore = () => {
+      if (saved.restore() === false) d.log('the clipboard did not come back as it was');
+    };
     const result = await sendShowLocation(d.keys, this.#answered);
     // After our own write the clipboard holds the command: anything newer is the game's answer or the player's own.
     const giveBack = () => {
-      if (d.readClipboard() === '/showlocation') saved.restore();
+      const now = d.readClipboard();
+      // empty: the game clears it before it writes, and then nothing of anybody's is there
+      if (now === '/showlocation' || (now === '' && d.clipboardEmpty())) restore();
       d.ignoreClipboard();
     };
     if (result !== 'typed') {
       giveBack();
-      if (result === 'interrupted') return d.log('interrupted (a key, another window or a copy), not sent');
+      if (result === 'interrupted' || result === 'away') {
+        d.log(result === 'away' ? 'interrupted, the game is not in front: nothing more pressed, the chat may be open' : 'interrupted (a key, another window or a copy), not sent');
+        return 'not sent';
+      }
       this.#stopped = true;
       d.log(result === 'layout' ? 'stopped: no paste key on this keyboard layout' : 'stopped: the key presses were refused');
       d.status(result === 'layout' ? 'Stopped: the paste key was not found on this keyboard layout.' : 'Stopped: Windows or the game refused the key presses.');
@@ -181,7 +336,8 @@ export class AutoAsk {
     for (let waited = 0; waited <= ANSWER_MS; waited += ANSWER_POLL_MS) {
       await d.keys.sleep(ANSWER_POLL_MS);
       const text = d.readClipboard();
-      if (text === '/showlocation') continue;
+      // empty or not readable just now: the game empties the clipboard before it writes
+      if (text === '/showlocation' || (text === '' && !d.clipboardPrivate())) continue;
       const p = parseShowLocation(text);
       if (!p) {
         d.ignoreClipboard(); // the player copied something themselves: theirs stays
@@ -189,17 +345,26 @@ export class AutoAsk {
         return;
       }
       d.take(p, d.now() - ANSWER_POLL_MS / 2);
-      saved.restore();
+      restore();
       d.ignoreClipboard();
       this.#answered = true;
-      this.#stopped = false;
+      this.#clearFailures();
       d.status('');
       d.log(`answered after ${waited + ANSWER_POLL_MS} ms`);
       return;
     }
-    this.#stopped = true;
-    d.log('no answer, stopped');
     giveBack();
+    // a map or menu that may be open swallows the keys: that is no reason to stop, once
+    if (this.#watch.screenMaybeOpen && !this.#explained) {
+      this.#explained = true;
+      this.#holdUntil = d.now() + SCREEN_WAIT_MS;
+      return d.log('no answer, a menu or map may be open: once more when it is shut');
+    }
+    if (++this.#failures < 2) return d.log('no answer');
+    this.#stopped = true;
+    this.#stoppedAt = d.now();
+    this.#moved = false;
+    d.log('no answer twice, stopped');
     d.status(STOPPED_TEXT);
   }
 }

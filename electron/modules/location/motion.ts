@@ -23,7 +23,9 @@ export function motionOf(state: Sections, now: number, jumping: boolean): Motion
   const aboard = !!flight.instruments;
   // Inside a section the game leaves a zero out, so a missing speed is 0. A missing heading is "no compass here".
   const speed = aboard ? num(ins.speed) : null;
+  const coupled = obj(obj(flight.settings).ifcs_coupled);
   return {
+    coupled: truthy(coupled.active),
     aboard,
     heading: read(ins.heading),
     speed,
