@@ -4,6 +4,7 @@ import os from 'node:os';
 import { linuxDefaultLogPath } from './linux-game-paths';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
+import { pickKey } from '../../shared/location/keys';
 import type { UploadRecords } from './log-upload';
 import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
@@ -116,6 +117,18 @@ const schema = {
   /** Show the overlay even when StarCitizen.exe isn't detected (for testing) */
   overlayAlwaysShow: { type: 'boolean', default: false },
   overlayHotkey: { type: 'string', default: 'CommandOrControl+Alt+O' },
+  /** Read the game's /showlocation line from the clipboard (only while the game runs) */
+  locationFromClipboard: { type: 'boolean', default: true },
+  /** Compass strip at the top of the game */
+  compassOverlay: { type: 'boolean', default: true },
+  /** Send /showlocation in the game by itself (Windows) */
+  locationAutoAsk: { type: 'boolean', default: true },
+  /** Smallest time between two, seconds (10..30) */
+  locationAskGap: { type: 'number', default: 30 },
+  /** Virtual key code of the player's own "ask once" key; 0 = none */
+  locationAskKey: { type: 'number', default: 0 },
+  routeNextKey: { type: 'number', default: 0x2d }, // Insert: free in the game's default bindings
+  locationAskKeyDropped: { type: 'number', default: 0 },
   // --- In-game party / org overlay (right side; see electron/modules/overlay) ---
   partyOverlayEnabled: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayEnabled },
   partyOverlaySource: { type: 'string', default: 'org' }, // old Org/Party choice, read once by the split
@@ -142,6 +155,10 @@ const schema = {
   gameControlHotkeys: { type: 'object', default: {} as Record<string, string> },
   feedCaughtUp: { type: 'object', default: {} as Record<string, string> }, // account -> up to when the feed has the server's events
   logUploads: { type: 'object', default: {} as UploadRecords }, // how much of each Game.log the server has
+  /** The player said yes to 3D built from their own game files. */
+  local3dYes: { type: 'boolean', default: false },
+  /** 3D on or off, one for the whole app. */
+  local3dOn: { type: 'boolean', default: false },
   /** The one-time question about showing the player on the map (shared/map-share-prompt.ts). */
   mapSharePrompt: { type: 'object', default: { notNow: 0, nextAt: 0, chosen: false } },
   scannedLogBackups: {
@@ -153,6 +170,12 @@ const schema = {
 // Initialize the store with our schema
 // Explicitly type the store instance with StoreSchema
 export const store = new Store<StoreSchema>({ schema });
+// the keys for one /showlocation and the next route step: one of the game's own keys, stored by an earlier test version, is let go
+if (store.get('locationAskKey') !== pickKey(store.get('locationAskKey'))) {
+  store.set('locationAskKeyDropped', store.get('locationAskKey')); // the settings say why the field is empty
+  store.set('locationAskKey', 0);
+}
+if (store.get('routeNextKey') !== pickKey(store.get('routeNextKey'))) store.set('routeNextKey', 0);
 
 // --- Helper Functions ---
 
@@ -385,6 +408,11 @@ const feedCaughtUp = () => (store.get('feedCaughtUp') ?? {}) as Record<string, s
 export const getFeedCaughtUp = (userId: string): string | undefined => feedCaughtUp()[userId];
 export const setFeedCaughtUp = (userId: string, at: string): void => store.set('feedCaughtUp', { ...feedCaughtUp(), [userId]: at });
 
+export const getLocal3dYes = (): boolean => (store as any).get('local3dYes') === true;
+export const setLocal3dYes = (yes: boolean): void => (store as any).set('local3dYes', yes);
+export const getLocal3dOn = (): boolean => (store as any).get('local3dOn') === true;
+export const setLocal3dOn = (on: boolean): void => (store as any).set('local3dOn', on);
+
 export const getLogUploads = (): UploadRecords => store.get('logUploads') ?? {};
 export const setLogUploads = (records: UploadRecords): void => store.set('logUploads', records);
 
@@ -444,16 +472,31 @@ export type TelemetrySettings = {
   logDiffEnabled: boolean;
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
+  locationFromClipboard: boolean;
+  compassOverlay: boolean;
+  locationAutoAsk: boolean;
+  locationAskGap: number;
+  locationAskKey: number;
+  locationAskKeyDropped: number;
+  routeNextKey: number;
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {
   const out: any = {};
   for (const k of TELEMETRY_SETTING_KEYS) out[k] = (store as any).get(k);
   return out as TelemetrySettings;
+}
+
+/** The one-time line about the automatic /showlocation: seen (before that nothing is typed) and answered. */
+/** The route under way, kept over a restart (never a person's). Stays on this PC. */
+export const getSavedRoute = (): { route: unknown; step: unknown; at?: unknown } | null => (store as any).get('locationRoute') ?? null;
+export function setSavedRoute(saved: { route: unknown; step: number; at: number } | null): void {
+  if (saved) (store as any).set('locationRoute', saved);
+  else (store as any).delete('locationRoute');
 }
 
 // --- Party / org overlay settings (validated by party-overlay-settings.ts) ---
@@ -487,8 +530,9 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
   for (const k of TELEMETRY_SETTING_KEYS) {
     if (patch[k] === undefined) continue;
     const v = patch[k];
-    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : typeof v === 'boolean';
-    if (ok) (store as any).set(k, v);
+    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' || k === 'locationAskKeyDropped' || k === 'routeNextKey' ? Number.isInteger(v) : typeof v === 'boolean';
+    if (ok) (store as any).set(k, k === 'locationAskKey' || k === 'routeNextKey' ? pickKey(v) : v);
+    if (ok && k === 'locationAskKey') (store as any).set('locationAskKeyDropped', 0); // a choice was made
   }
   return getTelemetrySettings();
 }

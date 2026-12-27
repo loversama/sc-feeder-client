@@ -10,7 +10,10 @@
     "**/*.node",
     "node_modules/better-sqlite3/**",
     "node_modules/bindings/**",
-    "node_modules/file-uri-to-path/**"
+    "node_modules/file-uri-to-path/**",
+    // koffi: the Windows calls behind the automatic /showlocation; its binary comes in @koromix/*
+    "node_modules/koffi/**",
+    "node_modules/@koromix/**"
   ],
   "productName": "VOIDLOG.GG",
   "directories": {
@@ -20,7 +23,8 @@
     "dist/**/*",          // Include built renderer code
     "dist-electron/**/*", // Include built main process code
     "package.json",
-    "public/**/*"         // Include contents of the public directory (icons, sounds, etc.)
+    "public/**/*",        // Include contents of the public directory (icons, sounds, etc.)
+    "!node_modules/koffi/{vendor,doc,lib}/**" // only needed to build koffi from source
   ],
   // --- Add this publish block ---
   "publish": {
@@ -29,7 +33,9 @@
     "repo": "sc-feeder-client"
   },
   // -----------------------------
+  // koffi only runs on Windows: not shipped elsewhere
   "mac": {
+    "files": ["!node_modules/koffi/**", "!node_modules/@koromix/**"],
     "target": [
       "dmg"
     ],
@@ -59,7 +65,9 @@
         "from": "node_modules/electron/dist/libGLESv2.dll",
         "to": "libGLESv2.dll"
       }
-    ]
+    ],
+    // the 3D builder's own program and its licence texts, outside app.asar: it has to be started (helper/local3d/stage.mjs)
+    "extraResources": [{ "from": "helper/local3d/dist", "to": "local3d" }]
   },
   "nsis": {
     // removes resources\app left by pre-asar installs (Electron would prefer it over app.asar)
@@ -70,9 +78,11 @@
     "deleteAppDataOnUninstall": false
   },
   "linux": {
+    "files": ["!node_modules/koffi/**", "!node_modules/@koromix/**"],
     "target": [
       "AppImage"
     ],
-    "artifactName": "${productName}-Linux-${version}.${ext}"
+    "artifactName": "${productName}-Linux-${version}.${ext}",
+    "extraResources": [{ "from": "helper/local3d/dist", "to": "local3d" }]
   }
 }

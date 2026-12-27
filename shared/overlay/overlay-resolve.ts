@@ -50,6 +50,8 @@ export type OverlayMember = {
   shipKey: string | null;
   /** e.g. PILOT, COPILOT, TURRET, NONE */
   crewRole?: string;
+  /** Exact position (LIVE-LOCATION format); only for viewers who get this member's location. `at` is server time. */
+  position?: { at: string; body?: string; lat?: number; lon?: number; alt?: number };
 };
 
 export type OverlayRoster = {

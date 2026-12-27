@@ -20,12 +20,21 @@ import { registerTelemetryPageIpc, tellFigureColours } from './page-ipc';
 import { syncOverlayFeature, toggleOverlay, isGameRunning } from './overlay-window';
 import { gameDetectionSummary } from '../game-state';
 import { getPartyOverlaySettings } from '../config-manager';
-import { applyPartyOverlaySettings, getPartyOverlayFeed, listPartyOverlayDisplays, testPartyOverlay, togglePartyOverlay } from '../overlay/party-overlay-window';
+import { applyPartyOverlaySettings, getPartyOverlayFeed, listPartyOverlayDisplays, syncPartyOverlay, testPartyOverlay, togglePartyOverlay } from '../overlay/party-overlay-window';
 import { renderMarkdown } from '../log-diff/log-diff-tracker';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 
 const MODULE_NAME = 'TelemetryIPC';
+
+/** The folder dialog for the Star Citizen folder; null when it was closed without a folder. */
+export async function chooseGameRoot() {
+  const r = await dialog.showOpenDialog({ title: 'Select your Star Citizen folder (the one containing LIVE, PTU, ...)', defaultPath: getGameRoot() || undefined, properties: ['openDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return null;
+  const res = await selectGameRoot(r.filePaths[0]);
+  if (res.ok) await applyGameRootChange();
+  return { ...res, state: getChannelsState() };
+}
 
 export function registerTelemetryIpc(): void {
   registerTelemetryPageIpc();
@@ -34,6 +43,7 @@ export function registerTelemetryIpc(): void {
   ipcMain.handle('telemetry:set-settings', (_e, patch: Partial<TelemetrySettings>) => {
     const s = applyTelemetrySettings(patch ?? {});
     syncOverlayFeature();
+    if (patch?.compassOverlay !== undefined) syncPartyOverlay(); // the compass reads the party's roster
     if (patch?.figureColours !== undefined) tellFigureColours();
     return s;
   });
@@ -52,13 +62,7 @@ export function registerTelemetryIpc(): void {
 
   // --- Star Citizen channels (LIVE / PTU / ...) ---
   ipcMain.handle('channels:get', () => getChannelsState());
-  ipcMain.handle('channels:select-root', async () => {
-    const r = await dialog.showOpenDialog({ title: 'Select your Star Citizen folder (the one containing LIVE, PTU, ...)', defaultPath: getGameRoot() || undefined, properties: ['openDirectory'] });
-    if (r.canceled || !r.filePaths[0]) return null;
-    const res = await selectGameRoot(r.filePaths[0]);
-    if (res.ok) await applyGameRootChange();
-    return { ...res, state: getChannelsState() };
-  });
+  ipcMain.handle('channels:select-root', () => chooseGameRoot());
   ipcMain.handle('channels:rescan', async () => {
     await initChannels();
     return getChannelsState();

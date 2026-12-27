@@ -4,8 +4,8 @@
  * only those two, showing our own files, are answered.
  */
 import { app, BrowserWindow, ipcMain, net, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
-import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import path from 'node:path';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
 import { isConnected } from '../server-connection';
@@ -21,7 +21,8 @@ import { openWikiWindow, registerWikiWindowIpc } from '../wiki-window';
 import { placeLink } from '../../../shared/places';
 import { noteShowing, shownIn, trackWindow, type WindowKey } from '../window-places';
 import { getActiveChannelName } from '../channel-manager';
-import { isGameRunning, unwatchGame, watchGame } from '../game-state';
+import { diagnoseGame, getGameDetection, isGameRunning, onGamePoll, unwatchGame, watchGame } from '../game-state';
+import { figureBody } from '../body-choice-app';
 import { kitStore } from '../kit-live';
 import { answerShipService, getTelemetryService, getUserCfgStatus } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
@@ -30,17 +31,19 @@ import { LogMoments } from './log-moments';
 import { getCurrentEventStore, getGlobalKillEvents } from '../event-processor';
 import type { KillEvent } from '../../../shared/types';
 import { createPageApi } from './page-api';
+import { PARTY_BOARD } from './page-party-board';
 import { LastWornStore } from '../last-worn';
 import { ONLY_PLAYER, wornFromBackups } from '../worn-backups';
 import { nameOfItem } from '../item-names';
-import { createGearModels, localGearModels, type GearModels } from '../gear-models';
+import { local3dGear, startLocal3d } from '../local3d';
+import { getCurrentLocation } from '../log-parser';
 import { TelemetryPeople } from './page-people';
 import { TelemetryRoster } from './page-roster';
 import { PageCrew } from './page-crew';
 import { BodycamWall } from './page-bodycams';
 import { LastShipLive } from './page-lastship';
 import { shareParty } from './page-party-board';
-import { getLogParty } from '../log-party';
+import { getLogParty, onLogParty } from '../log-party';
 import { createWallBridge } from './page-wall-bridge';
 import { camVitals, type CamVitals } from '../../../shared/telemetry/bodycam-types';
 import { buildRow, type BoardEvent, type Live } from '../../../shared/telemetry/live-model';
@@ -61,7 +64,6 @@ let roster: TelemetryRoster | null = null;
 let cams: BodycamWall | null = null;
 /** The ship you left, live while a friend is in it (only while a page shows the ship). */
 let lastShipLive: LastShipLive | null = null;
-let gear: GearModels | null = null;
 let accountChanged = () => {};
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
@@ -162,14 +164,6 @@ export const searchWith = (): string => getWiki().searchWith();
 export function tellFigureColours(): void {
   const colours = getTelemetrySettings().figureColours;
   for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send('telemetry-page:figure-colours-changed', colours);
-}
-
-/** A development build can draw from a folder of extracted models instead (VOIDLOG_GEAR_DIR). */
-function getGear(): GearModels {
-  const local = !app.isPackaged && process.env.VOIDLOG_GEAR_DIR;
-  return (gear ??= local
-    ? localGearModels(local)
-    : createGearModels({ base: SERVER_API_URL, dir: path.join(app.getPath('userData'), 'gear-models'), warn: (m) => logger.warn(MODULE_NAME, m) }));
 }
 
 let boards: ReturnType<typeof shareParty> | null = null;
@@ -295,6 +289,23 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
 }
 
 export function registerTelemetryPageIpc(): void {
+  startLocal3d((channel, value) => {
+    for (const w of [getWebContentWindow(), popout]) if (w && !w.isDestroyed()) w.webContents.send(channel, value);
+  }, {
+    where: () => {
+      const now = getTelemetryService()?.local.snapshot(Date.now());
+      const log = getCurrentLocation();
+      return { here: now?.where?.path.slice(-1)[0] ?? (log === 'Unknown' ? null : log), to: now?.trip?.target ?? null };
+    },
+    party: {
+      read: () => (getAuthStatus().isAuthenticated ? pageApi.get(PARTY_BOARD) : Promise.resolve(null)),
+      members: () => {
+        const { names, marked } = getLogParty();
+        return names.length || marked ? `${[...names].sort().join()}|${marked}` : '';
+      },
+      changed: onLogParty,
+    },
+  });
   handle('telemetry-page:get', async () => {
     await refreshCfg();
     return getFeed()?.snapshot() ?? null;
@@ -395,8 +406,15 @@ export function registerTelemetryPageIpc(): void {
 
   /** Models of the gear worn, for the figure: fetched by class, kept on this PC (gear-models.ts). */
   handle('telemetry-page:figure-colours', () => getTelemetrySettings().figureColours);
-  handle('telemetry-page:gear', (_e, classes: unknown) => getGear().set(Array.isArray(classes) ? classes.slice(0, 64) : []));
-  handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => getGear().file(name, again));
+  handle('telemetry-page:gear', (_e, classes: unknown, body: unknown, mine: unknown) => local3dGear().set(Array.isArray(classes) ? classes.slice(0, 64) : [], body, mine !== false));
+  // Male or female: the player's own choice, kept with the account (body-choice.ts).
+  handle('telemetry-page:body', () => {
+    void figureBody().sync();
+    return figureBody().current();
+  });
+  handle('telemetry-page:body-choose', (_e, body: unknown) => void figureBody().choose(body));
+  handle('telemetry-page:body-old', (_e, body: unknown) => void figureBody().takeOld(body));
+  handle('telemetry-page:gear-file', (_e, name: unknown, again: unknown) => local3dGear().file(name, again));
   handle('telemetry-page:wiki-paths', (_e, classes: unknown) => getWiki().paths(Array.isArray(classes) ? classes : []));
   handle('telemetry-page:wiki-open', (_e, page: unknown) => isGearPage(page) && openFromTelemetry(page));
   // The feed, the timeline and the event details: which names have a page, and opening one in the wiki window.

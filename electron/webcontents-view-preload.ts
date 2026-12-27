@@ -131,7 +131,39 @@ try {
 } catch {
     /* an app without it */
 }
+/*
+ * 3D built on the player's own PC, for the website inside the app (contract: helper/local3d/README.md). The main
+ * process answers the website's own top page only, and only it can show the question and say yes.
+ */
+const hear = <T>(channel: string, callback: (value: T) => void): (() => void) => {
+    const listener = (_: unknown, value: T) => callback(value);
+    ipcRenderer.on(channel, listener);
+    return () => ipcRenderer.removeListener(channel, listener);
+};
+contextBridge.exposeInMainWorld('voidlogLocal3d', {
+    state: (): Promise<unknown> => ipcRenderer.invoke('local3d:state'),
+    onState: (callback: (state: unknown) => void) => hear('local3d:changed', callback),
+    ask: (): Promise<void> => ipcRenderer.invoke('local3d:ask'),
+    setOn: (on: boolean): Promise<void> => ipcRenderer.invoke('local3d:set-on', on === true),
+    pause: (paused: boolean): Promise<void> => ipcRenderer.invoke('local3d:pause', paused === true),
+    gear: (classes: string[], body?: 'm' | 'f'): Promise<unknown> => ipcRenderer.invoke('local3d:gear', classes, body),
+    file: (name: string): Promise<Uint8Array | null> => ipcRenderer.invoke('local3d:file', name),
+    onBuilt: (callback: (classes: string[]) => void) => hear('local3d:built', callback),
+    station: (id: string): Promise<unknown> => ipcRenderer.invoke('local3d:station', id),
+    onStation: (callback: (station: unknown) => void) => hear('local3d:station-changed', callback),
+});
+
 contextBridge.exposeInMainWorld('voidlogMap', {
+    // A route for the step line under the compass (electron/modules/location/route-manager.ts checks who asks and what).
+    route: {
+        set: (route: unknown, why?: unknown): void => ipcRenderer.send('voidlog-map:route-set', route, why),
+        current: (): Promise<unknown> => ipcRenderer.invoke('voidlog-map:route-current'),
+        onState: (callback: (state: unknown) => void): (() => void) => {
+            const listener = (_: unknown, state: unknown) => callback(state);
+            ipcRenderer.on('voidlog-map:route-state', listener);
+            return () => void ipcRenderer.removeListener('voidlog-map:route-state', listener);
+        },
+    },
     ...(popOutOffered === 'main' ? { popOut: (): Promise<boolean> => ipcRenderer.invoke('voidlog-map:pop-out') } : {}),
     ...(popOutOffered === 'popout' ? { isPopout: true } : {}),
     onFrame: (callback: (frame: unknown) => void): (() => void) => {

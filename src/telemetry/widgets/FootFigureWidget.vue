@@ -4,10 +4,14 @@ import { computed, inject, onBeforeUnmount, onMounted, ref, type ComputedRef } f
 import TlPanel from '../parts/TlPanel.vue';
 import InjuryFigure from '../figure/InjuryFigure.vue';
 import CamsShape from '../cams/CamsShape.vue';
-import { kitKnown, kitShows, wornLabel } from './gear-format';
+import Local3dButton from '../../local3d/Local3dButton.vue';
+import { kitKnown, kitShows } from './gear-format';
 import { useTelemetry } from '../useTelemetry';
 
-const { own, kit, wornAt, now, body, setBody, realColours, figureMissing } = useTelemetry();
+const { own, kit, now, body, personBody, setBody, realColours, wornAt } = useTelemetry();
+/** THEIR body while you look at somebody, never yours. */
+const shownBody = computed(() => (own.value ? body.value : personBody.value));
+const classes = computed(() => Object.values(kit.value?.slots ?? {}).flatMap((item) => (item?.cls ? [item.cls] : [])));
 /** On the large page: the most the figure's box is high, px. */
 const most = inject<ComputedRef<number | undefined>>('tlFigure', computed(() => undefined));
 /** The weight of the armour worn, read from the chest piece's class; '' = not known. */
@@ -27,28 +31,31 @@ onBeforeUnmount(() => sized?.disconnect());
 </script>
 
 <template>
-  <TlPanel :title="own && !narrow ? 'Your character' : 'Character'" :tag="wornAt ? wornLabel(wornAt, now) : ''" flush>
+  <TlPanel :title="own && !narrow ? 'Your character' : 'Character'" flush>
     <template #actions>
       <span v-if="!wornAt && armour" class="tl-k weight">{{ armour }}</span>
-      <div class="sw" role="group" aria-label="Body">
+      <div v-if="own" class="sw" role="group" aria-label="Body" title="Others see this too.">
         <button v-for="b in (['m', 'f'] as const)" :key="b" type="button" :class="{ on: body === b }" :aria-pressed="body === b" @click="setBody(b)">{{ b === 'm' ? 'Male' : 'Female' }}</button>
       </div>
     </template>
     <!-- a hurt limb is coloured on a plain suit when nothing worn is known; without one, the grey shape -->
     <div ref="who" class="who" :class="{ unknown: !kitKnown(kit), capped: most }" :style="most ? { '--most': `${most}px` } : undefined">
-      <InjuryFigure v-if="kitShows(kit)" :kit="kit" :body="body" :real="realColours" :tight="!!most" :now="now" @available="(yes) => (figureMissing = !yes)" />
-      <CamsShape v-else />
+      <InjuryFigure v-if="kitShows(kit)" class="man" :kit="kit" :body="shownBody" :mine="own" :real="realColours" :tight="!!most" :now="now" />
+      <CamsShape v-else class="man" :body="shownBody" :known="kitKnown(kit)" />
       <p v-if="!kitKnown(kit)" class="tl-k">Gear not known</p>
+      <Local3dButton :classes="classes" :body="shownBody" :own="own" />
     </div>
   </TlPanel>
 </template>
 
 <style scoped>
-.who { height: 100%; min-height: 0; display: flex; flex-direction: column; }
+.who { position: relative; height: 100%; min-height: 0; display: flex; flex-direction: column; }
+/* while words stand beside the button the figure starts below them */
+.who:has(.x3:not(.quiet)) > .man { margin-top: 62px; }
 /* higher than the figure needs: it stands a little below the middle */
-.capped { position: relative; height: min(100%, var(--most)); top: calc((100% - min(100%, var(--most))) * 0.6); }
+.capped { height: min(100%, var(--most)); top: calc((100% - min(100%, var(--most))) * 0.6); }
 .unknown { padding: 8px 0; gap: 6px; }
-.who > :first-child { flex: 1; min-height: 0; }
+.who > .man { flex: 1; min-height: 0; }
 .who p { margin: 0; text-align: center; }
 /* no room for it beside the title and the switch */
 @container p (max-width: 479px) { .weight { display: none; } }

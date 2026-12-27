@@ -5,7 +5,7 @@
  *   127.0.0.1:2942 ──gRPC──▶ TelemetryService ──▶ server-connection.sendTelemetry ('submit_telemetry')
  *                                         └────▶ debug-bus ──▶ overlay window (bottom-right, click-through)
  */
-import type { OwnNow } from '../../../shared/overlay/overlay-own';
+import { quietSeconds, type OwnNow } from '../../../shared/overlay/overlay-own';
 import { getWalletHistory, initWalletHistory } from '../wallet-history';
 import { isPaymentInLog } from '../spending';
 import type { ShipService } from './ship-service';
@@ -37,6 +37,7 @@ import { readGamePassphrase } from './passphrase';
 import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY, cfgFlag, enableCfgFlag, readCfgForEdit } from './user-cfg';
 import { kitStore } from '../kit-live';
 import { liveGear } from '../../../shared/telemetry/live-gear';
+import { figureBody } from '../body-choice-app';
 
 const MODULE_NAME = 'Telemetry';
 
@@ -53,6 +54,8 @@ let initialized = false;
 
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_') || 'unknown';
 const channelNow = () => activeChannel ?? getActiveChannelName();
+/** Location goes to the server only while telemetry is shared and an org or party was chosen for it. */
+export const sharesPosition = (): boolean => getTelemetrySettings().telemetryShare && sharesLocationTelemetry(knownSharing());
 
 function trackerFor(channel: string): LogDiffTracker {
   let t = trackers.get(channel);
@@ -131,7 +134,7 @@ export function initTelemetry(): void {
     ...(!app.isPackaged && process.env.VOIDLOG_TELEMETRY_ADDRESS ? { address: process.env.VOIDLOG_TELEMETRY_ADDRESS } : {}),
     isSharingEnabled: () => getTelemetrySettings().telemetryShare,
     includeBalance: () => getTelemetrySettings().telemetryShareBalance,
-    gear: () => liveGear(kitStore.kit),
+    gear: () => liveGear(kitStore.kit, figureBody().chosen()),
     upload: (payload) => sendTelemetry(payload, channelNow(), payload.kind === 'map' ? () => service?.pauseMap() : undefined),
     // Position and quantum trips go to the star map only for players who chose orgs or a party for live telemetry.
     shareMap: () => sharesLocationTelemetry(knownSharing()),
@@ -439,6 +442,7 @@ export function getOverlayOwn(now = Date.now()): OwnNow | null {
     status: foot?.dead ? 'dead' : foot?.downed ? 'downed' : ship ? 'ship' : 'foot',
     health,
     o2,
+    quietS: quietSeconds(now, s.state.lastFrameAt),
   };
 }
 

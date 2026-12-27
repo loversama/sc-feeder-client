@@ -15,6 +15,7 @@ const PRELOADS: Record<string, string> = {
   'webcontents-view-preload': 'electron/webcontents-view-preload.ts',
   'overlay-preload': 'electron/overlay-preload.ts', // in-game telemetry overlay
   'party-overlay-preload': 'electron/party-overlay-preload.ts', // in-game party / org overlay
+  'compass-preload': 'electron/compass-preload.ts', // in-game compass strip
 }
 
 const preloadBuilds = Object.entries(PRELOADS).map(([name, file]) => ({
@@ -58,7 +59,7 @@ export default defineConfig({
               // Native modules ONLY (see CLAUDE.md "Packaging rules"): everything else is bundled into
               // dist-electron so a half-written node_modules can never break startup.
               // scripts/check-externals.mjs fails the build on any other bare import.
-              external: ['better-sqlite3', 'bindings', 'node-gyp-build'],
+              external: ['better-sqlite3', 'bindings', 'node-gyp-build', 'koffi'],
             },
           },
         },
@@ -68,6 +69,17 @@ export default defineConfig({
         : {},
     }),
     electronEntries(preloadBuilds),
+    // The planet's building files are put together on a thread of their own, too.
+    electronEntries({
+      vite: {
+        build: {
+          rollupOptions: {
+            input: { 'planet-tiles': path.join(__dirname, 'helper/local3d/bake/planet-tiles.mjs') },
+            output: { format: 'es' as const, inlineDynamicImports: true, entryFileNames: '[name].mjs' },
+          },
+        },
+      },
+    }),
   ],
   build: {
     rollupOptions: {
@@ -80,9 +92,11 @@ export default defineConfig({
         'map-window': path.resolve(__dirname, 'map-window.html'),
         'wiki-window': path.resolve(__dirname, 'wiki-window.html'),
         'search-drop': path.resolve(__dirname, 'search-drop.html'),
+        'local3d-ask': path.resolve(__dirname, 'local3d-ask.html'),
         login: path.resolve(__dirname, 'login.html'),
         overlay: path.resolve(__dirname, 'overlay.html'),
         partyOverlay: path.resolve(__dirname, 'party-overlay.html'),
+        compass: path.resolve(__dirname, 'compass.html'),
         bodycamLive: path.resolve(__dirname, 'bodycam-live.html'),
       },
       output: {

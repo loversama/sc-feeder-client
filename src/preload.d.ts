@@ -369,7 +369,7 @@ declare global {
     };
     voidlogMainView?: {
       ready(headerHeight: number): Promise<import('../shared/main-view').MainViewState | null>;
-      header(height: number): void;
+      header(height: number, bar?: number): void;
       open(section: import('../shared/main-view').MainSection | null, path?: string): Promise<boolean>;
       retry(): void;
       onFind?(cb: () => void): () => void;
@@ -377,6 +377,8 @@ declare global {
     };
     /** Native Telemetry page bridge (electron/preload.ts). */
     voidlogTelemetry?: import('./types/telemetry-page').VoidlogTelemetryApi;
+    /** 3D from the player's own game files (electron/preload.ts). */
+    voidlogLocal3d?: import('./types/telemetry-page').VoidlogLocal3d;
     // For webview preload to communicate back to Electron host (WebContentPage.vue)
     electronAuthBridge: { // Changed to required as it's always exposed
       getStoredAuthData: () => Promise<AuthData>; // Added

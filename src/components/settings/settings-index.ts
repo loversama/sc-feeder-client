@@ -22,6 +22,7 @@ export type SearchItem = { category: CategoryId; title: string; anchor: string; 
 
 export const SEARCH_INDEX: SearchItem[] = [
   { category: 'general', title: 'Star Citizen folder', anchor: 'game-folder', words: 'game.log path channel live ptu directory' },
+  { category: 'general', title: '3D models', anchor: 'local3d', words: '3d models armour map disk space delete' },
   { category: 'general', title: 'Theme', anchor: 'theme', words: 'dark light' },
   { category: 'general', title: 'Launch on startup', anchor: 'startup', words: 'windows login tray autostart' },
   { category: 'general', title: 'Reopen windows where they were', anchor: 'window-places', words: 'monitor position size reset' },
