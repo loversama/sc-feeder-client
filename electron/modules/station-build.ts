@@ -74,7 +74,7 @@ export function stationBuilder(d: {
    * The one order for gear and places (`shared/local3d-order.ts`), instead of `gearFirst`: `of` ranks a station,
    * `gear` is the rank of the gear that waits.
    */
-  order?: { of: (id: string, planetSystem?: string) => number; gear: () => number };
+  order?: { of: (id: string) => number; gear: () => number };
   /** Holds back the background list of gear while a station somebody looks at is built. */
   holdGear?: (on: boolean) => void;
   /** The game files there are now; null when they are not found. */
@@ -137,15 +137,10 @@ export function stationBuilder(d: {
   const tell = (id: string) => void stateOf(id).then(d.changed);
 
   /** A station looked at this run is as good as on screen. */
-  let known: Paint | null = null;
-  const rankOf = (id: string) => {
-    const rank = d.order!.of(id, known?.stations.get(id)?.planet?.system);
-    return asked.includes(id) ? Math.min(RANK.screen, rank) : rank;
-  };
+  const rankOf = (id: string) => (asked.includes(id) ? Math.min(RANK.screen, d.order!.of(id)) : d.order!.of(id));
   let waiting = Infinity;
 
   async function next(paint: Paint, game: string): Promise<string | null> {
-    known = paint;
     const ids = [...new Set([...asked, ...(d.everything ? paint.stations.keys() : [])])];
     // stable: within one rank the latest looked at first, then the paint's own order
     if (d.order) ids.sort((a, b) => rankOf(a) - rankOf(b));

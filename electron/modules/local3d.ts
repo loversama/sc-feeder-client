@@ -140,8 +140,10 @@ const gearOrder = {
     return ({ cls, key, otherBody }: { cls: string; key: string; otherBody: boolean }) => gearRank({ cls, key, otherBody, firstColour: first.has(cls) }, situation);
   },
 };
-const stationRank = (id: string, planetSystem?: string) =>
-  planetSystem ? planetRank(planetSystem, wish().situation()) : placeRank(id, getPlace(id)?.system, wish().situation());
+const stationRank = (id: string) => {
+  const place = getPlace(id);
+  return place ? placeRank(id, place.system, wish().situation()) : planetRank(id, wish().situation());
+};
 
 function makeBuilder(): BuiltGearModels {
   const models = builtGearModels({

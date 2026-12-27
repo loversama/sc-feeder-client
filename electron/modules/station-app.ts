@@ -35,7 +35,7 @@ export function localStations(d: {
   everything: () => boolean;
   gear: () => object | null;
   /** The one build order: a station's rank, and whether it is in use (after the yes). */
-  order?: (id: string, planetSystem?: string) => number;
+  order?: (id: string) => number;
   gearWhy: () => Local3dWait | null;
   gameRunning: () => boolean;
   freeDisk: () => number;
