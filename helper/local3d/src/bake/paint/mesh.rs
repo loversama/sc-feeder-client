@@ -20,10 +20,10 @@ pub fn simplify(indices: &[u32], positions: &[f32], target: usize, error: f32, o
 pub fn simplify_pictures(indices: &[u32], positions: &[f32], spots: &[f32], weight: f32, error: f32) -> Vec<u32> {
     let mut out = vec![0u32; indices.len()];
     let weights = [weight, weight];
-    // SAFETY: two spots for every position, no corner locked; ErrorAbsolute, Prune and Permissive
+    // SAFETY: two spots for every position, no corner locked; ErrorAbsolute and Prune (Permissive tears holes into roofs and walls)
     let n = unsafe {
         ffi::meshopt_simplifyWithAttributes(out.as_mut_ptr(), indices.as_ptr(), indices.len(), positions.as_ptr(), positions.len() / 3, 12,
-            spots.as_ptr(), 8, weights.as_ptr(), 2, std::ptr::null(), 0, error, 4 | 8 | 32, null_mut())
+            spots.as_ptr(), 8, weights.as_ptr(), 2, std::ptr::null(), 0, error, 4 | 8, null_mut())
     };
     out.truncate(n);
     out
