@@ -232,7 +232,8 @@ export const QUIET_MS = 10_000;
 
 /**
  * Turning not yet confirmed by a real reading there: latitude and longitude may be this far off (metres). Only said
- * with the position; it does not make the app ask for readings more often. Remove an entry once it is confirmed.
+ * with the position; it does not make the app ask for readings more often. Remove an entry once it is confirmed
+ * (Nyx I is: a landing at a named site, Dec 27).
  */
 export const UNCONFIRMED_M = 4000;
 /**
@@ -241,7 +242,7 @@ export const UNCONFIRMED_M = 4000;
  */
 export const TURN_DOUBT_M: Record<string, number> = { yela: 16_000, adir: 270_000, vuur: 145_000, fuego: Math.round(Math.PI * 465_670) };
 function unconfirmed(c: Carry): number {
-  if (!c.bodyId || c.checked) return 0;
+  if (!c.bodyId || c.checked || c.bodyId === 'nyx-i') return 0;
   return TURN_DOUBT_M[c.bodyId] ?? (c.bodyId === 'hurston' || c.system === 'pyro' || c.system === 'nyx' ? UNCONFIRMED_M : 0);
 }
 

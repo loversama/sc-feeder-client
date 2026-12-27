@@ -300,7 +300,8 @@ export function buildShip(v: Obj, w: Obj | undefined, locked = false): Ship {
     altitude: alt,
     g: ins.g_meter ? num(ins.g_meter.current) : null,
     gPeak: ins.g_meter && has(ins.g_meter.max) ? num(ins.g_meter.max) : null,
-    climb: fl.instruments ? num(ins.vertical_speed_indicator) : null,
+    // in the air a ship at a station may send none at all: unknown, never 0. On the ground none means standing still
+    climb: !fl.instruments ? null : has(ins.vertical_speed_indicator) ? num(ins.vertical_speed_indicator) : landed ? 0 : null,
     density: fl.instruments ? num(ins.atmospheric_density) : null,
     h2: fl.instruments && has(ins.hydrogen_fuel) ? ratioPct(ins.hydrogen_fuel) : null,
     // Sent since 5.0.205; older builds leave it out, which means unknown, never 0%.

@@ -177,6 +177,21 @@ impl<'a> Surfaces<'a> {
         Ok(self.pictures.len())
     }
 
+    /// The colour and normal pictures a sub-material names, by their endings.
+    pub fn pictures_of(&mut self, files: &mut Files, mtl: &str, index: usize) -> R<(Option<String>, Option<String>)> {
+        let subs = self.sub_materials(files, mtl)?;
+        let Some(sub) = subs.as_ref().and_then(|s| s.get(index)) else { return Ok((None, None)) };
+        let mut all = Vec::new();
+        sub.all("Texture", &mut all);
+        let named = |endings: &[&str]| {
+            all.iter().filter_map(|t| t.attr("File")).find_map(|file| {
+                let stem = file.rsplit_once('.').map_or(file, |f| f.0);
+                endings.iter().any(|e| stem.to_ascii_lowercase().ends_with(e)).then(|| format!("{stem}.png"))
+            })
+        };
+        Ok((named(&["_diff"]), named(&["_ddna", "_ddn"])))
+    }
+
     fn describe(&mut self, files: &mut Files, mtl: &str, index: usize, pal: &str) -> R<Option<(String, Surface)>> {
         let family = self.family;
         let palette = &family["palettes"][pal];
