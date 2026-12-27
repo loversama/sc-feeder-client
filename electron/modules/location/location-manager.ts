@@ -141,15 +141,19 @@ function source(): Source {
   return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard };
 }
 
-/** The line is due until the player answers it: only where the automatic part exists and is on. */
-const noticeDue = () => !!winKeys() && getTelemetrySettings().locationAutoAsk && !getLocationNotice().done;
+/** The one-time lines, until answered: about the automatic part where it exists and is on, and about the more exact sharing. */
+function notice(): { auto: boolean; sharing: boolean } | null {
+  if (getLocationNotice().done) return null;
+  const n = { auto: !!winKeys() && getTelemetrySettings().locationAutoAsk, sharing: sharesPosition() };
+  return n.auto || n.sharing ? n : null;
+}
 
 function registerIpc(): void {
-  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), notice: noticeDue(), status: autoStatus }));
+  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), notice: notice(), status: autoStatus }));
   // Only counts when the window asking is really on screen.
   ipcMain.handle('location:notice-seen', (e) => {
     const w = BrowserWindow.fromWebContents(e.sender);
-    if (noticeDue() && w?.isVisible() && !w.isMinimized()) setLocationNotice({ shown: true });
+    if (notice()?.auto && w?.isVisible() && !w.isMinimized()) setLocationNotice({ shown: true });
     return getLocationNotice().shown;
   });
   ipcMain.handle('location:notice-answer', (_e, answer: unknown) => {

@@ -130,6 +130,13 @@ export type LivePosition = {
 /** Telemetry quiet longer than this: nothing is shown until it is back. */
 export const QUIET_MS = 10_000;
 
+/**
+ * Turning not yet confirmed by a real reading there: latitude and longitude may be this far off (metres). Only said
+ * with the position; it does not make the app ask for readings more often. Remove an entry once it is confirmed.
+ */
+export const UNCONFIRMED_M = 4000;
+const unconfirmed = (c: Carry) => (c.bodyId && (c.bodyId === 'hurston' || c.system === 'pyro' || c.system === 'nyx') ? UNCONFIRMED_M : 0);
+
 export function livePosition(c: Carry | null, now: number): LivePosition | null {
   if (!c || c.ended || now - c.fixAt > MAX_AGE_MS) return null;
   if (now - c.at > QUIET_MS && now - c.fixAt > QUIET_MS) return null;
@@ -137,7 +144,7 @@ export function livePosition(c: Carry | null, now: number): LivePosition | null 
   const moved = c.error > FIX_ERROR + 1;
   return {
     system: c.system, bodyId: c.bodyId, bodyName: body?.name ?? '', lat: c.lat, lon: c.lon, height: c.height,
-    estimate: moved, error: Math.round(c.error), fixAt: c.fixAt, near: body ? nearestPlace(body, c) : null,
+    estimate: moved, error: Math.round(c.error + unconfirmed(c)), fixAt: c.fixAt, near: body ? nearestPlace(body, c) : null,
   };
 }
 

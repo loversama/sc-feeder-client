@@ -6,13 +6,14 @@
 import { onMounted, onUnmounted, ref } from 'vue';
 
 const ipc = (window as any).ipcRenderer;
-const show = ref(false);
+/** Which of the two lines are due; null = nothing to say. */
+const show = ref<{ auto: boolean; sharing: boolean } | null>(null);
 let timer: ReturnType<typeof setInterval> | null = null;
 
 /** Tells the app only when this window is really on screen; asks again until it was. */
 async function look() {
   const state = await ipc?.invoke('location:auto').catch(() => null);
-  show.value = state?.notice === true;
+  show.value = state?.notice ?? null;
   if (show.value && document.visibilityState === 'visible' && (await ipc.invoke('location:notice-seen').catch(() => false))) stop();
 }
 const stop = () => {
@@ -28,17 +29,20 @@ onUnmounted(stop);
 
 async function answer(a: 'ok' | 'off') {
   stop();
-  show.value = false;
+  show.value = null;
   await ipc?.invoke('location:notice-answer', a).catch(() => false);
 }
 </script>
 
 <template>
   <div v-if="show" class="ln" role="region" aria-label="Automatic /showlocation">
-    <p>VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs.</p>
+    <p>
+      <span v-if="show.auto">VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs.</span>
+      <span v-if="show.sharing"> The people who already see your location now see it exactly.</span>
+    </p>
     <div class="acts">
       <button type="button" @click="answer('ok')">OK</button>
-      <button type="button" @click="answer('off')">Turn off</button>
+      <button v-if="show.auto" type="button" @click="answer('off')">Turn off</button>
     </div>
   </div>
 </template>

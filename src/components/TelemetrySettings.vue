@@ -303,7 +303,7 @@ onUnmounted(() => clearInterval(timer));
       </SettingRow>
     </SettingsCard>
 
-    <SettingsCard title="Your position" anchor="position" description="Type /showlocation in the game once. VOIDLOG reads the copied line and follows you from there with telemetry.">
+    <SettingsCard title="Your position" anchor="position" description="Type /showlocation in the game once. VOIDLOG reads the copied line and follows you from there with telemetry. People who see your location see this exact one.">
       <SettingRow label="Read /showlocation from the clipboard" help="Only while Star Citizen runs. Nothing but the coordinates line is kept.">
         <el-switch :model-value="settings.locationFromClipboard" aria-label="Read /showlocation from the clipboard" @change="(v: boolean) => save({ locationFromClipboard: v })" />
       </SettingRow>
