@@ -187,10 +187,20 @@ export function straightFrom(before: Carry, after: Carry): Carry['straight'] {
 export function learnFrom(before: Carry, after: Carry): Carry {
   const track = trackFrom(before, after);
   const tight = track && Math.abs(track.offset) <= NOSE_DEG ? { heading: track.heading, speed: before.speed } : null;
-  return { ...after, track, tight, straight: straightFrom(before, after) };
+  return { ...after, track, tight, straight: straightFrom(before, after) ?? keptWay(before, after) };
 }
 
-const heldSpeed = (a: number, b: number) => Math.abs(a - b) <= Math.max(10, 0.1 * b);
+/**
+ * Decoupled, a reading says where the ship is, not that it now goes another way: the direction is kept. Two readings
+ * with the ship decoupled all the way between them give a newer one, even when the speed changed.
+ */
+function keptWay(before: Carry, after: Carry): Carry['straight'] {
+  const s = before.straight;
+  if (!s?.held || before.ended || before.system !== after.system || before.bodyId !== after.bodyId) return null;
+  const body = after.bodyId ? bodyById(after.bodyId) : null;
+  return body && before.off && groundDistance(before.from, after, body.radius) > 200 ? { ...s, course: bearing(before.from, after) } : s;
+}
+
 const sameSpeed = (a: number, b: number) => Math.abs(a - b) <= Math.max(10, SAME_SPEED * b);
 
 export function carryOn(c: Carry, m: Motion, now: number): Carry {
@@ -229,13 +239,14 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   if (!sameSpeed(n.speed, speed0) || m.landed) n.even = false;
   if (m.coupled !== false) n.off = false;
   const s = n.straight;
+  // decoupled and still moving: the ship goes on the way it had, whatever the nose does
+  const drifting = !coupled && !m.landed && n.speed >= HOVER_SPEED;
   if (s) {
-    const over = s.held ? m.landed || !heldSpeed(n.speed, s.speed) : !n.even || !sameSpeed(n.speed, s.speed) || now - c.fixAt > STRAIGHT_MS;
-    if (over || (s.course !== undefined && coupled)) n.straight = null;
-  } else if (!coupled && !m.landed && c.course !== undefined && c.speed >= STRAIGHT_SPEED && heldSpeed(n.speed, c.speed)) {
-    // just decoupled: the ship keeps the way it had, whatever the nose does from here on
-    n.straight = { speed: c.speed, course: c.course, held: true };
-  }
+    if (coupled && (s.course !== undefined || s.held)) n.straight = null;
+    else if (s.held) {
+      if (!drifting) n.straight = null;
+    } else if (!n.even || !sameSpeed(n.speed, s.speed) || now - c.fixAt > STRAIGHT_MS) n.straight = drifting ? { ...s, held: true } : null;
+  } else if (drifting && c.course !== undefined) n.straight = { speed: c.speed, course: c.course, held: true };
   if (!m.landed && ((n.speed > 0.5 && n.steadyS <= 0) || !sameSpeed(n.speed, speed0))) n.from.steady = false;
   if (n.tight && (m.landed || n.steadyS < SETTLE_S || m.heading === null || Math.abs(wrap180(m.heading - n.tight.heading)) > TRACK_HOLD_DEG || !sameSpeed(n.speed, n.tight.speed))) n.tight = null;
   n.course = n.drift = undefined;
@@ -271,7 +282,9 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     n.height += climb * stepS;
     const v = !body ? n.straight?.v : undefined;
     if (v) {
-      n.point = { x: n.point.x + v.x * stepS, y: n.point.y + v.y * stepS, z: n.point.z + v.z * stepS };
+      // kept through a change of speed: the same direction, at the speed flown now
+      const t = n.straight!.held ? (stepS * n.speed) / n.straight!.speed : stepS;
+      n.point = { x: n.point.x + v.x * t, y: n.point.y + v.y * t, z: n.point.z + v.z * t };
       // the same upper bound as with a course: the ship may have turned where nothing shows it
       n.error += n.speed * stepS * (BLIND_PER_METRE - 1);
     }
