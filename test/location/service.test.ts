@@ -83,8 +83,11 @@ test('motion from the telemetry sections', () => {
   assert.equal(motionOf(quiet(5000), T, false), null);
   assert.equal(motionOf(state(null), T, false)!.aboard, false);
   const m = motionOf(state({ flight: { state: {}, instruments: { speed: 120, heading: 90, altitude: 3.4e38, radar_altitude: 5 } } }), T, false)!;
-  assert.deepEqual(m, { coupled: false, aboard: true, heading: 90, speed: 120, climb: 0, altitude: null, landed: false, quantum: false });
+  assert.deepEqual(m, { aboard: true, heading: 90, speed: 120, climb: 0, altitude: null, landed: false, quantum: false });
   assert.equal(motionOf(state({ flight: { instruments: { speed: 30_000 } } }), T, false)!.quantum, true);
+  // the game sends the switch empty when it is off
+  const coupled = (ifcs_coupled: unknown) => motionOf(state({ flight: { instruments: {}, settings: { ifcs_coupled } } }), T, false)!.coupled;
+  assert.deepEqual([coupled({}), coupled({ active: true, enabled: true })], [false, true]);
 });
 
 test('the compass: heading, then the people and the nearest place when you are somewhere known', () => {
