@@ -40,7 +40,7 @@ try {
         const w = Math.round(520 * zoom) + 80;
         const png = await page.screenshot({ clip: { x: (width - w) / 2, y: 0, width: w, height: Math.round(235 * zoom) } });
         shots.push({ ground, title: `${i + 1}. ${scene.title} (${ground})`, png: png.toString('base64'), w });
-        if (i === 2 && ground === 'sky') await page.screenshot({ path: path.join(dir, `full-${width}x${height}.png`) });
+        if (i === 0 && ground === 'sky') await page.screenshot({ path: path.join(dir, `full-${width}x${height}.png`) });
         await page.close();
       }
     }

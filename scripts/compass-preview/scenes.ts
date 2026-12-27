@@ -2,7 +2,7 @@
 import { compassState, type OtherPosition } from '../../electron/modules/location/compass-state';
 import { boxState } from '../../shared/location/route-words';
 import type { LivePosition } from '../../shared/location/carry';
-import { step, bodyById } from '../../shared/location/geo';
+import { step, bodyById, pointOf } from '../../shared/location/geo';
 
 const NOW = Date.UTC(2026, 11, 27, 17);
 const radius = bodyById('daymar')!.radius;
@@ -24,15 +24,19 @@ const route = (heading: number | null) =>
     distance: 48_200, bearing: 100, targetBearing: 100, rise: null, seconds: 240, needsReading: false, spool: 0, confirm: false,
   }, heading, 'Insert');
 
+const space = (name: string, metres: number, x: Partial<OtherPosition> = {}): OtherPosition => at(name, 0, 0, { bodyId: null, space: { x: metres, y: 0, z: 0 }, ...x });
+const mine: LivePosition = { ...me, bodyId: null, bodyName: '', estimate: true };
+const inSpace = compassState(null, mine, { x: 0, y: 0, z: 0 }, [space('Test_Ava', 4_200), space('Test_Bo', 180_000, { estimate: true }), far('Test_Cy')], NOW);
+// on foot: the ground you stand on is known, a direction is not
+const onFoot = list([at('Test_Ava', 0, 40), at('Test_Bo', 90, 650), at('Test_Cy', 180, 2_100, { stale: true }), at('Test_Dee', 270, 9_000), at('Test_Eli', 45, 15_000), at('Test_Fay', 10, 30_000)]);
+
 export const SCENES = [
-  { title: 'Near a planet, nobody', compass: strip([], true), route: null },
-  { title: 'Near a planet, 1 person', compass: strip([six[0]], true), route: null },
-  { title: 'Near a planet, 6 people (one estimated, one old, one from an org)', compass: strip(six, true), route: null },
-  { title: 'Near a planet, 12 people (some on another planet)', compass: strip(twelve), route: null },
-  { title: 'Crowded in one direction', compass: strip(crowd), route: null },
-  { title: 'With a route', compass: strip(six.slice(0, 3)), route: route(90) },
-  { title: 'No compass (space, on foot), 1 person', compass: list([six[0]]), route: null },
-  { title: 'No compass, 6 people', compass: list(six), route: null },
-  { title: 'No compass, 12 people, some on another planet', compass: list(twelve), route: null },
-  { title: 'No compass, with a route', compass: list(six.slice(0, 3)), route: route(null) },
+  { title: 'Strip: two on the same planet, one on another', compass: strip([six[0], at('Test_Ava', 90, 850, { estimate: true }), space('Test_Cy', 0, { space: pointOf(bodyById('daymar')!, { ...step(me, 122, (radius * Math.PI) / 2, radius), height: 5e8 }, NOW) })]), route: null },
+  { title: 'Strip: 6 people (estimated, old, from an org)', compass: strip(six, true), route: null },
+  { title: 'Strip: 12 people', compass: strip(twelve), route: null },
+  { title: 'Strip: crowded in one direction', compass: strip(crowd), route: null },
+  { title: 'List in open space', compass: inSpace, route: null },
+  { title: 'List on foot, 6 people', compass: onFoot, route: null },
+  { title: 'Strip with a route', compass: strip(six.slice(0, 3)), route: route(90) },
+  { title: 'List under the route box', compass: list(six.slice(0, 3)), route: route(null) },
 ];
