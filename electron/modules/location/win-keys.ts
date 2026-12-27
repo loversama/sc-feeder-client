@@ -5,7 +5,7 @@
  */
 import { createRequire } from 'node:module';
 import * as logger from '../logger';
-import { ASKING_FORMATS, clipboardPart, MAX_CLIPBOARD_BYTES, namedOnce, noteAllows, PRIVATE_FORMATS, type ClipEntry } from './clipboard-guard';
+import { ASKING_FORMATS, clipboardPart, MAX_CLIPBOARD_BYTES, namedOnce, noteAllows, PRIVATE_FORMATS, type ClipEntry, type Refusal } from './clipboard-guard';
 
 export type WinKeys = {
   send(scan: number, up: boolean): boolean;
@@ -17,8 +17,8 @@ export type WinKeys = {
   clipboardFormats(): number;
   /** Every kind of content listed, '#n' for Windows' own numbers; null when the clipboard could not be opened. */
   clipboardFormatNames(): string[] | null;
-  /** Every kind of content with its bytes; 'refused' when one cannot be copied, null when it could not be opened. */
-  clipboardTake(): ClipEntry[] | 'refused' | null;
+  /** Every kind of content with its bytes; why not when one cannot be copied, null when it could not be opened. */
+  clipboardTake(): ClipEntry[] | Refusal | null;
   clipboardPut(entries: ClipEntry[]): boolean;
   /** The copied content is marked as not to be kept, or its mark cannot be read right now. */
   clipboardPrivate(): boolean;
@@ -141,9 +141,11 @@ function load(koffi: any): WinKeys {
     return all;
   }
 
-  function take(): ClipEntry[] | 'refused' {
+  function take(): ClipEntry[] | Refusal {
     const all = listed();
-    if (all.length >= 100) return 'refused';
+    if (all.length >= 100) return { why: 'too many kinds (100)', read: true };
+    const kind = (f: number) => nameOf(f) || `#${f}`;
+    const mb = (bytes: number) => `${Math.ceil(bytes / 1024 / 1024)} MB`;
     const entries: ClipEntry[] = [];
     let total = 0;
     for (const format of all) {
@@ -152,12 +154,14 @@ function load(koffi: any): WinKeys {
       // comes out shifted, so it is left to Windows again
       const dib = format === 8 || format === 17;
       if (part === 'skip' || (dib && entries.some((e) => e.format === 8 || e.format === 17))) continue;
-      const h = part === 'copy' ? GetClipboardData(format) : null;
+      if (part === 'refuse') return { why: `kind not known (${kind(format)})`, read: true };
+      const h = GetClipboardData(format);
       const size = h ? Number(GlobalSize(h)) : 0;
-      if (!size) return 'refused';
-      if (total + size > MAX_CLIPBOARD_BYTES) return 'refused';
+      const failed = () => ({ why: `empty read (${kind(format)}, of ${all.map(kind).join(', ')})`, read: false });
+      if (!size) return failed();
+      if (total + size > MAX_CLIPBOARD_BYTES) return { why: `too large (${kind(format)}, ${mb(total + size)})`, read: true };
       const p = GlobalLock(h);
-      if (!p) return 'refused';
+      if (!p) return failed();
       try {
         const data = Buffer.allocUnsafe(size);
         copyOut(data, p, size);

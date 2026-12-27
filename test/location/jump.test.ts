@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AutoAsk, BLOCKED_SAY_MS, BLOCKED_TEXT, RETRIES, type AutoDeps } from '../../electron/modules/location/auto-ask';
-import { clipboardEmpty, clipboardPart, LOOK_AGAIN_MS, readOpenText, saveClipboard, type Board, type Marks } from '../../electron/modules/location/clipboard-guard';
+import { clipboardEmpty, clipboardPart, AFTER_FAILED_READ_MS, LOOK_AGAIN_MS, readOpenText, saveClipboard, type Board, type Marks } from '../../electron/modules/location/clipboard-guard';
 import { LocationService } from '../../electron/modules/location/location-service';
 import { SituationWatch } from '../../electron/modules/location/situation';
 import { SCAN, COMMAND } from '../../electron/modules/location/typer';
@@ -35,7 +35,7 @@ function clipboard(start: Content) {
   const marks: Marks = {
     clipboardPrivate: () => !!c.now.private,
     clipboardFormats: () => formats().length,
-    clipboardTake: () => (c.now.files ? 'refused' : formats().length ? [{ format: 1, data: Buffer.from(JSON.stringify(c.now)) }] : []),
+    clipboardTake: () => (c.now.files ? { why: 'kind not known (#15)', read: true } : formats().length ? [{ format: 1, data: Buffer.from(JSON.stringify(c.now)) }] : []),
     clipboardPut: (entries) => (set(entries.length ? (JSON.parse(Buffer.from(entries[0].data).toString()) as Content) : {}), true),
     clipboardSeq: () => c.seq,
   };
@@ -221,11 +221,28 @@ test('3: what was there is given back; files and private content mean no typing'
   let looked = 0;
   const q = clipboard({ files: true });
   const counting = { ...q.marks, clipboardTake: () => (looked++, q.marks.clipboardTake()) };
-  assert.equal(saveClipboard(counting), null);
-  assert.equal(saveClipboard(counting), null);
+  const said: string[] = [];
+  const log = (l: string) => said.push(l);
+  assert.equal(saveClipboard(counting, log, 0), null);
+  assert.equal(saveClipboard(counting, log, LOOK_AGAIN_MS - 1), null);
   assert.equal(looked, 1, 'a refused copy is not looked through again');
-  assert.equal(saveClipboard(counting, Date.now() + LOOK_AGAIN_MS + 1), null);
+  assert.equal(saveClipboard(counting, log, LOOK_AGAIN_MS), null);
   assert.equal(looked, 2, 'but a few seconds later');
+  assert.deepEqual(said, ['clipboard not taken: kind not known (#15)'], 'said once for the copy');
+  // a read that came back empty is no verdict on the copy: a second later, and then it is there
+  let reads = 0;
+  const slow = { ...q.marks, clipboardTake: () => (++reads < 3 ? { why: 'empty read (#8)', read: false } : []) };
+  assert.equal(saveClipboard(slow, log, 0), null);
+  assert.equal(saveClipboard(slow, log, AFTER_FAILED_READ_MS - 1), null);
+  assert.equal(reads, 1);
+  assert.equal(saveClipboard(slow, log, AFTER_FAILED_READ_MS), null);
+  assert.ok(saveClipboard(slow, log, 2 * AFTER_FAILED_READ_MS));
+  assert.deepEqual(said.slice(1), ['clipboard not taken: empty read (#8)']);
+  const secret: string[] = [];
+  const marked = clipboard({ text: 'x', private: true }).marks;
+  saveClipboard(marked, (l) => secret.push(l));
+  saveClipboard(marked, (l) => secret.push(l));
+  assert.deepEqual(secret, ['clipboard not taken: marked private']);
   const busy = clipboard({ text: 'x' });
   assert.equal(saveClipboard({ ...busy.marks, clipboardTake: () => null, clipboardSeq: () => 91 }), null);
   assert.ok(saveClipboard({ ...busy.marks, clipboardSeq: () => 91 }), 'a busy clipboard is tried again');

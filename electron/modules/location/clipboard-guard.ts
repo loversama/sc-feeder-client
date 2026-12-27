@@ -42,12 +42,18 @@ export function clipboardPart(format: number, name: string): 'copy' | 'skip' | '
   return NOT_BYTES.test(name) ? 'refuse' : 'copy';
 }
 
+/**
+ * Why a copy was not taken, in kinds and sizes only. `read`: the clipboard answered, so asking again soon would say the
+ * same; false = a kind came back empty or not at all, which the program that copied it may only have been busy over.
+ */
+export type Refusal = { why: string; read: boolean };
+
 export type Board = { availableFormats(): string[]; readText(): string };
 export type Marks = {
   clipboardPrivate(): boolean;
   clipboardFormats(): number;
-  /** Everything on it (`clipboardPart`); 'refused' when it cannot all be copied, null when it could not be opened. */
-  clipboardTake(): ClipEntry[] | 'refused' | null;
+  /** Everything on it (`clipboardPart`); a `Refusal` when it cannot all be copied, null when it could not be opened. */
+  clipboardTake(): ClipEntry[] | Refusal | null;
   /** Empties it and puts these back; false when not all of it went. */
   clipboardPut(entries: ClipEntry[]): boolean;
   clipboardSeq?(): number;
@@ -59,20 +65,30 @@ export const readOpenText = (board: Pick<Board, 'readText'>, win: Pick<Marks, 'c
 export const clipboardEmpty = (board: Pick<Board, 'availableFormats'>, win: Pick<Marks, 'clipboardPrivate' | 'clipboardFormats'>): boolean =>
   !win.clipboardPrivate() && !board.availableFormats().length && win.clipboardFormats() === 0;
 
-/** The copy that was refused is looked through again only this much later: the program that made it may have been busy. */
+/** A copy that was refused is looked through again only this much later; after an empty or failed read, sooner. */
 export const LOOK_AGAIN_MS = 5000;
-const refused = new WeakMap<Marks, { seq: number; at: number }>();
+export const AFTER_FAILED_READ_MS = 1000;
+const refused = new WeakMap<Marks, { seq: number | undefined; until: number; said: string }>();
 
 /** What lies on the clipboard, to be given back; null when that could not be done safely. */
-export function saveClipboard(win: Marks, now = Date.now()): Saved | null {
-  // never read at all
-  if (win.clipboardPrivate()) return null;
+export function saveClipboard(win: Marks, log: (line: string) => void = () => {}, now = Date.now()): Saved | null {
   const seq = win.clipboardSeq?.();
   const last = refused.get(win);
-  if (last && last.seq === seq && now - last.at < LOOK_AGAIN_MS) return null;
+  const same = !!last && last.seq === seq;
+  /** Said once for each copy and reason, however often it is looked at. */
+  const refuse = (why: string, wait: number) => {
+    if (!same || last!.said !== why) log(`clipboard not taken: ${why}`);
+    refused.set(win, { seq, until: now + wait, said: why });
+    return null;
+  };
+  // never read at all
+  if (win.clipboardPrivate()) return refuse('marked private', 0);
+  if (same && now < last!.until) return null;
   const entries = win.clipboardTake();
-  if (entries === 'refused' && seq !== undefined) refused.set(win, { seq, at: now });
-  return Array.isArray(entries) ? { restore: () => win.clipboardPut(entries) } : null;
+  if (!entries) return null;
+  if (!Array.isArray(entries)) return refuse(entries.why, entries.read ? LOOK_AGAIN_MS : AFTER_FAILED_READ_MS);
+  refused.delete(win);
+  return { restore: () => win.clipboardPut(entries) };
 }
 
 /**
