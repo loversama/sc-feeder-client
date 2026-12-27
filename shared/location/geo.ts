@@ -116,6 +116,19 @@ export function nearestPlace(body: Body, s: Spot): NearPlace | null {
 
 export type Site = { id: string; name: string; body: Body; lat: number; lon: number; height: number };
 
+/** How near a reading must be to a site, and how near its height, to count as taken there without its name. */
+export const AT_SITE_M = 1500;
+export const AT_SITE_UP_M = 100;
+
+/** The one listed place of `body` that a reading on the ground was taken at; null when none or more than one is near. */
+export function siteAt(body: Body, s: Spot): Site | null {
+  const near = SURFACE_PLACES.filter(([, , on, lat, lon]) => on === body.id && groundDistance(s, { lat, lon }, body.radius) <= AT_SITE_M);
+  if (near.length !== 1) return null;
+  const [id, name, , lat, lon, dist] = near[0];
+  if (!dist || Math.abs(dist - body.radius - s.height) > AT_SITE_UP_M) return null;
+  return { id, name, body, lat, lon, height: dist - body.radius };
+}
+
 /** Names that say what kind of place it is, not which one. */
 const ANY_OF_A_KIND = new Set(['privateproperty', 'derelictoutpost']);
 

@@ -454,3 +454,35 @@ test('route: at most three quick tries a minute, and none after a try without an
   assert.equal(needAsk({ ...lost, hurry: true }), 'lost');
 });
 
+test('route: after one unanswered try the next waits the normal gap, then needs no longer quiet', async () => {
+  const g = await standing();
+  g.answers(2);
+  g.o.game = [];
+  g.o.routeSince = g.o.now;
+  await g.until(g.o.now + 5000);
+  assert.match(g.lines.join(' | '), /no answer/);
+  g.answers(2);
+  const start = g.o.now;
+  // a key every 900 ms from here on: never 1.5 s of quiet
+  while (g.o.now < start + 40_000) {
+    g.o.held = (g.o.now - start) % 900 < 100;
+    await g.step();
+  }
+  assert.equal(tries(g.lines), 2, g.lines.join(' | '));
+  assert.match(g.lines.join(' | '), /no answer.*asked.*answered/);
+});
+
+test('out of a ship: one reading at once, the second 15 s later, then every 30 s', () => {
+  const watch = new SituationWatch();
+  const facts = { gapS: 30, liveSince: T - 60_000, inTown: false };
+  const carry = (readAt: number) => ({ ...startCarry(pointOf(nyx, { lat: 0, lon: 0, height: 0 }, T), readAt, 'nyx') });
+  const at = (now: number, m: Motion, readAt: number, lastAskAt: number) => needAsk({ ...watch.next(m, carry(readAt), facts, now), now, lastAskAt, hurry: true });
+  const foot = { ...flight, aboard: false, speed: 0 };
+  assert.equal(at(T, { ...flight, landed: true, speed: 0 }, T - 5000, T - 5000), null);
+  assert.equal(at(T + 6000, foot, T - 5000, T - 5000), 'foot', 'got out: at once');
+  assert.equal(at(T + 16_000, foot, T + 7000, T + 7000), null);
+  assert.equal(at(T + 22_000, foot, T + 7000, T + 7000), 'foot', 'the second, 15 s after the first');
+  assert.equal(at(T + 40_000, foot, T + 23_000, T + 23_000), null);
+  assert.equal(at(T + 53_000, foot, T + 23_000, T + 23_000), 'foot', 'then every 30 s');
+});
+

@@ -6,7 +6,7 @@
  * This file never writes the clipboard (the automatic /showlocation does, and gives the player's text back).
  */
 import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
-import { groundDistance, parseShowLocation, rad, siteNamed, wrap180, type Site, type Vec } from '../../../shared/location/geo';
+import { bodyById, groundDistance, parseShowLocation, rad, siteAt, siteNamed, wrap180, type Site, type Vec } from '../../../shared/location/geo';
 
 /** A reading is stamped when it is seen, and a second of turning is up to 700 m: look often. */
 export const POLL_MS = 250;
@@ -14,6 +14,8 @@ export const POLL_MS = 250;
 export const SETTLE_MS = 20_000;
 /** Two sites must say the same turn of a body this closely before it is used, degrees. */
 export const TURN_AGREES_DEG = 0.2;
+/** A reading at a site the game did not name only counts when it agrees this closely, degrees. */
+export const CONFIRMS_DEG = 0.1;
 
 export type LocationDeps = {
   readClipboard(): string;
@@ -29,7 +31,7 @@ export type LocationDeps = {
   /** The names of where the game says the player is, outermost first. */
   places?(now: number): string[];
   /** A reading taken at a named site, less the site: degrees of latitude and longitude, never where. */
-  onTurn?(body: string, latitude: number, longitude: number, used: boolean): void;
+  onTurn?(body: string, latitude: number, longitude: number, used: boolean, unnamed?: boolean): void;
   /** A new reading arrived on the clipboard. */
   onRead?(): void;
   /** The carried position has just ended, and why. */
@@ -50,6 +52,8 @@ export class LocationService {
   /** What each body's turn is off by, as first seen, and once two sites agree. */
   #turnSeen = new Map<string, { site: string; degrees: number }>();
   #turn = new Map<string, number>();
+  /** Bodies whose turn a reading at a site without a name has confirmed. */
+  #confirmed = new Set<string>();
   /** The system last named by the game: in open space it does not always say. */
   #system: string | null = null;
 
@@ -125,6 +129,7 @@ export class LocationService {
     const fresh = startCarry(p, at, this.#systemNow(at));
     const c = this.#carry ? learnFrom(this.#carry, fresh) : fresh;
     this.#checkTurn(c, at);
+    if (c.bodyId && this.#confirmed.has(c.bodyId)) c.checked = true;
     const turn = c.bodyId ? this.#turn.get(c.bodyId) : undefined;
     if (turn !== undefined) {
       c.lon = c.from.lon = wrap180(c.lon + turn);
@@ -156,7 +161,8 @@ export class LocationService {
    */
   #checkTurn(c: Carry, at: number): void {
     const site = this.#site(at);
-    if (!site || c.bodyId !== site.body.id) return;
+    if (!site) return this.#checkUnnamed(c, at);
+    if (c.bodyId !== site.body.id) return;
     const north = site.lat - c.lat, degrees = wrap180(site.lon - c.lon);
     const here = Math.abs(rad(north)) * site.body.radius <= SITE_M;
     const seen = this.#turnSeen.get(site.body.id);
@@ -164,6 +170,21 @@ export class LocationService {
     if (used) this.#turn.set(site.body.id, degrees);
     else if (here && !seen) this.#turnSeen.set(site.body.id, { site: site.id, degrees });
     this.#d.onTurn?.(site.body.id, Math.round(north * 100) / 100, Math.round(degrees * 100) / 100, used);
+  }
+
+  /**
+   * The game names no site, but the reading was taken on the ground right at one. Weaker: it can say that a body's turn
+   * is right, never turn it.
+   */
+  #checkUnnamed(c: Carry, at: number): void {
+    const motion = this.#d.motion(at);
+    const body = c.bodyId ? bodyById(c.bodyId) : null;
+    if (!body || !motion || (motion.aboard && !motion.landed) || this.#turn.has(body.id)) return;
+    const site = siteAt(body, c);
+    if (!site) return;
+    const north = site.lat - c.lat, degrees = wrap180(site.lon - c.lon);
+    if (Math.abs(north) < CONFIRMS_DEG && Math.abs(degrees) < CONFIRMS_DEG) this.#confirmed.add(body.id);
+    this.#d.onTurn?.(body.id, Math.round(north * 100) / 100, Math.round(degrees * 100) / 100, false, true);
   }
 
   /** What lies on the clipboard now is not a new reading. */

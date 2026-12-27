@@ -255,7 +255,8 @@ export class AutoAsk {
       if (now < this.#retryAt) return;
     }
     // somebody waiting for it (a route, a lost position), or just arrived: the first moment without a held key
-    const waited = !!reason && this.#failures === 0 && this.#tries.length < URGENT_PER_MIN && !!urgentAsk(input);
+    // one unanswered try keeps the short quiet (the next one is only further off): hands are rarely still for longer
+    const waited = !!reason && this.#tries.length < URGENT_PER_MIN && !!urgentAsk(input);
     const arrived = (reason === 'arrived' || reason === 'lost') && situation.arrivedAt !== null && now - situation.arrivedAt < ARRIVAL_MS;
     const urgent = waited || arrived;
 

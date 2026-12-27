@@ -39,7 +39,7 @@ const service = new LocationService({
   streaming,
   motion,
   places: (now) => snapshot(now)?.where?.path.map((x) => x.name) ?? [],
-  onTurn: (body, latitude, longitude, used) => logger.info(MODULE_NAME, `site check on ${body}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
+  onTurn: (body, latitude, longitude, used, unnamed) => logger.info(MODULE_NAME, `site check on ${body}${unnamed ? ' (on the ground at a site the game did not name)' : ''}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
   system: (now) => {
     const id = snapshot(now)?.where?.path[0]?.id?.toLowerCase() ?? '';
     return ['stanton', 'pyro', 'nyx'].find((n) => id.includes(n)) ?? null;

@@ -9,6 +9,8 @@ export const MIN_GAP_S = 10;
 export const MAX_GAP_S = 30;
 /** On foot telemetry says nothing about movement. */
 export const FOOT_EVERY_MS = 30_000;
+/** Out of a ship: the second reading this long after the first, so that the two show which way the player walks. */
+export const FOOT_SECOND_MS = 15_000;
 /** Moving in open space: telemetry has no direction there. */
 export const SPACE_EVERY_MS = 60_000;
 /** Flying at a body: too loose beyond this many metres, or this share of the height, whichever is more. */
@@ -41,13 +43,17 @@ export type AskInput = {
   routeSince?: number | null;
   /** May a waiting route or lost position be asked for sooner than the gap? Not after a try without an answer. */
   hurry?: boolean;
+  /** Readings since the player left a ship; null or absent = they were in none. */
+  footFixes?: number | null;
 };
 
 export type AskReason = 'first' | 'arrived' | 'standing' | 'loose' | 'lost' | 'space' | 'foot' | 'route';
 
 /** Is somebody waiting for this one? */
-export function urgentAsk(i: AskInput): 'route' | 'lost' | null {
+export function urgentAsk(i: AskInput): 'route' | 'lost' | 'foot' | null {
   if (i.routeSince !== undefined && i.routeSince !== null && (i.fixAt === null || i.fixAt < i.routeSince)) return 'route';
+  if (i.situation === 'foot' && !i.inTown && i.footFixes === 0) return 'foot';
+  if (i.situation === 'foot' && !i.inTown && i.footFixes === 1 && i.fixAt !== null && i.now - i.fixAt >= FOOT_SECOND_MS) return 'foot';
   if (i.fixAt === null || i.position) return null;
   return i.situation === 'foot' || i.situation === 'quantum' ? null : 'lost';
 }
@@ -71,7 +77,7 @@ export function needAsk(i: AskInput): AskReason | null {
       // one reading where it stands, then none until it moves
       return i.standingSince !== null && i.fixAt < i.standingSince ? 'standing' : null;
     case 'foot':
-      return i.now - i.fixAt >= FOOT_EVERY_MS ? 'foot' : null;
+      return urgentAsk(i) === 'foot' || i.now - i.fixAt >= FOOT_EVERY_MS ? 'foot' : null;
     case 'flying':
       if (!i.position) return 'lost';
       return i.position.error > Math.max(LOOSE_METRES, LOOSE_OF_HEIGHT * i.position.height) ? 'loose' : null;
