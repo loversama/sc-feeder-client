@@ -3,12 +3,12 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carryOn, livePosition, startCarry, SITE_M, type Carry, type Motion } from '../../shared/location/carry';
+import { carryOn, learnFrom, livePosition, startCarry, SITE_M, type Carry, type Motion } from '../../shared/location/carry';
 import { needAsk } from '../../shared/location/ask';
 import { ALL_BODIES, bodyById, groundDistance, pointOf, siteNamed, step } from '../../shared/location/geo';
 import { LocationService, SETTLE_MS } from '../../electron/modules/location/location-service';
 import { MAX_SENT_ERROR, positionOf } from '../../electron/modules/location/position-sender';
-import { KeyWatch, MENU_WAIT_MS, VK } from '../../shared/location/moment';
+import { KeyWatch, MENU_WAIT_MS, SCREEN_WAIT_MS, VK } from '../../shared/location/moment';
 import { RouteRun, type Route, type RouteInput } from '../../shared/location/route';
 
 const T = Date.UTC(2026, 11, 27, 15, 45, 0);
@@ -160,15 +160,56 @@ test('a point in open space without a system is not "no position" for the route'
   assert.ok(v.distance! > 0);
 });
 
-test('one press of a menu or map key is waited for ten seconds at most, however many there were', () => {
-  for (const vk of [VK.escape, VK.f1, VK.f2, VK.i, VK.f11, VK.tab]) {
+test('menu and map keys: shut again, ten seconds; possibly open, a minute at most', () => {
+  for (const vk of [VK.f1, VK.f2, VK.i, VK.f11, VK.tab]) {
     const w = new KeyWatch();
-    for (let presses = 1; presses <= 3; presses++) {
+    for (let presses = 1; presses <= 4; presses++) {
       w.press(vk, T + presses * 1000);
-      assert.equal(w.open(T + presses * 1000 + MENU_WAIT_MS), null, `key ${vk}, ${presses} presses`);
+      const wait = presses % 2 ? SCREEN_WAIT_MS : MENU_WAIT_MS;
+      assert.equal(w.open(T + presses * 1000 + wait - 1), 'screen', `key ${vk}, ${presses} presses`);
+      assert.equal(w.open(T + presses * 1000 + wait), null, `key ${vk}, ${presses} presses`);
     }
   }
-  assert.equal(MENU_WAIT_MS, 10_000);
+  assert.deepEqual([MENU_WAIT_MS, SCREEN_WAIT_MS], [10_000, 60_000]);
+});
+
+test('a place name matches however it is written', () => {
+  for (const name of ['baltz\u2019s main site', "BALTZ'S  MAINSITE", 'Baltz`s Main Site']) assert.equal(siteNamed([name], 'nyx')?.id, site.id, name);
+});
+
+/** Two readings on a straight course, then what `then` does: how far the truth is off and what the ± says. */
+function afterTwoReadings(then: Leg) {
+  const body = bodyById('daymar')!;
+  let truth = { lat: 10, lon: 20 }, now = T, worst = 0;
+  let c = read('daymar', 10, 20, 2000, T);
+  const go = (leg: Leg) => {
+    for (let t = 0; t < leg.s * 10; t++) {
+      now += 100;
+      truth = step(truth, leg.course ?? 90, leg.speed / 10, body.radius + 2000);
+      c = carryOn(c, { ...flight, speed: leg.speed, altitude: 2000 }, now);
+      worst = Math.max(worst, groundDistance(truth, c, body.radius + 2000) - c.error);
+    }
+  };
+  go({ s: 30, speed: 150 });
+  c = learnFrom(c, read('daymar', truth.lat, truth.lon, 2000, now));
+  assert.ok(c.tight, 'flies where the nose points');
+  go(then);
+  return { error: c.error, worst, tight: !!c.tight };
+}
+
+test('two good readings make the ± tight in straight flight, until something changes', () => {
+  const straight = afterTwoReadings({ s: 60, speed: 150 });
+  console.log(`# after two readings, 60 s straight at 150 m/s: ±${Math.round(straight.error)} m (without them ±18030 m)`);
+  assert.ok(straight.error < 3000 && straight.worst <= 1);
+  assert.equal(afterTwoReadings({ s: 10, speed: 60 }).tight, false, 'speed changed');
+});
+
+test('what telemetry cannot see: drifting off without turning the nose right after two good readings', () => {
+  for (const [name, course] of [['sideways', 180], ['backwards', 270]] as const) {
+    const r = afterTwoReadings({ s: 30, speed: 150, course });
+    console.log(`# drift ${name} for 30 s at 150 m/s with the tight ±: truth up to ${Math.round(r.worst)} m outside ±${Math.round(r.error)} m`);
+    assert.ok(r.worst > 0 && r.worst < 2 * 150 * 30);
+  }
 });
 
 test('five minutes in open space at 0, 200 and 1,000 m/s: there all the time, asked every minute while moving', () => {

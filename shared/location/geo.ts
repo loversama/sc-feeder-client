@@ -118,10 +118,12 @@ export type Site = { id: string; name: string; body: Body; lat: number; lon: num
 
 /** The listed place the game names, in that system; `names` from the outermost to the innermost. */
 export function siteNamed(names: string[], system: string | null): Site | null {
+  // however the game writes it: capitals, which apostrophe, spaces
+  const plain = (s: string) => s.toLowerCase().replace(/['\u2019\u2018`\u00b4\s]/g, '');
   for (let i = names.length - 1; i >= 0; i--) {
-    const wanted = names[i].trim().toLowerCase();
+    const wanted = plain(names[i]);
     for (const [id, name, on, lat, lon, dist] of SURFACE_PLACES) {
-      if (name.toLowerCase() !== wanted) continue;
+      if (plain(name) !== wanted) continue;
       const body = bodyById(on);
       if (body && (!system || body.system === system)) return { id, name, body, lat, lon, height: dist ? dist - body.radius : 0 };
     }

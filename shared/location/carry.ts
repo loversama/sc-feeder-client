@@ -23,6 +23,11 @@ export const TURN_PER_S = 3;
 export const SETTLE_S = 3;
 /** A direction measured between two readings holds while the nose stays this near to where it was, degrees. */
 export const TRACK_HOLD_DEG = 10;
+/** Two readings show the ship flies where its nose points within this: then the ± is tight while nothing changes. */
+export const NOSE_DEG = 15;
+export const TIGHT_PER_METRE = 0.3;
+/** Speed counts as unchanged within this share (and at least 10 m/s). */
+export const SAME_SPEED = 0.15;
 /** How fast somebody can get away on foot, m/s. */
 export const FOOT_SPEED = 5;
 /** Faster than this is quantum travel, not flying, m/s. */
@@ -88,9 +93,11 @@ export type Carry = {
   heading: number | null;
   steadyS: number;
   /** Where the reading was, and whether the nose has been still and the ship coupled ever since. */
-  from: { lat: number; lon: number; steady: boolean };
+  from: { lat: number; lon: number; steady: boolean; speed: number | null };
   /** Direction of travel less the nose, measured between two readings, and the nose it was measured at. */
   track: { offset: number; heading: number } | null;
+  /** Set while the ship was seen to fly where its nose points and neither nose nor speed has changed since. */
+  tight: { heading: number; speed: number } | null;
   /** The body's turn was checked at known sites. */
   checked: boolean;
   ended: Ended | null;
@@ -102,7 +109,7 @@ export function startCarry(p: Vec, at: number, system?: string | null): Carry {
   return {
     system: body?.system ?? system ?? '', bodyId: body?.id ?? null, point: p, lat: s.lat, lon: s.lon, height: s.height,
     fixAt: at, at, error: FIX_ERROR, altitude0: null, height0: s.height, speed: 0, calm: false, ended: null,
-    readAt: at, walked: 0, heading: null, steadyS: 0, from: { lat: s.lat, lon: s.lon, steady: true }, track: null, checked: false,
+    readAt: at, walked: 0, heading: null, steadyS: 0, from: { lat: s.lat, lon: s.lon, steady: true, speed: null }, track: null, tight: null, checked: false,
   };
 }
 
@@ -124,6 +131,15 @@ export function trackFrom(before: Carry, after: Carry): Carry['track'] {
 const sane = (n: number | null): n is number => n !== null && Number.isFinite(n) && Math.abs(n) < 1e9;
 
 /** One telemetry frame at time `now`. Returns a new state. */
+/** What a new reading keeps of the carry before it: the direction of travel, and whether that is where the nose is. */
+export function learnFrom(before: Carry, after: Carry): Carry {
+  const track = trackFrom(before, after);
+  const tight = track && Math.abs(track.offset) <= NOSE_DEG ? { heading: track.heading, speed: before.speed } : null;
+  return { ...after, track, tight };
+}
+
+const sameSpeed = (a: number, b: number) => Math.abs(a - b) <= Math.max(10, SAME_SPEED * b);
+
 export function carryOn(c: Carry, m: Motion, now: number): Carry {
   if (c.ended || now <= c.at) return c;
   const dt = (now - c.at) / 1000;
@@ -151,7 +167,10 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   // the first frame has nothing to compare with: it counts as settled
   n.steadyS = !still || !m.coupled ? 0 : c.heading === null && c.at === c.fixAt ? SETTLE_S : c.steadyS + stepS;
   n.heading = m.heading;
-  if (!m.landed && n.speed > 0.5 && n.steadyS <= 0) n.from = { ...c.from, steady: false };
+  const speed0 = c.from.speed ?? n.speed;
+  n.from = { ...c.from, speed: speed0 };
+  if (!m.landed && ((n.speed > 0.5 && n.steadyS <= 0) || !sameSpeed(n.speed, speed0))) n.from.steady = false;
+  if (n.tight && (m.landed || n.steadyS < SETTLE_S || m.heading === null || Math.abs(wrap180(m.heading - n.tight.heading)) > TRACK_HOLD_DEG || !sameSpeed(n.speed, n.tight.speed))) n.tight = null;
   if (!m.landed) {
     const climb = sane(m.climb) ? m.climb : 0;
     const ground = Math.sqrt(Math.max(0, n.speed * n.speed - climb * climb)) * stepS;
@@ -163,7 +182,7 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
       const to = step(c, m.heading + track, ground, body.radius + Math.max(0, c.height));
       n.lat = to.lat;
       n.lon = to.lon;
-      n.error += ground * (n.speed >= FAST_SPEED ? DRIFT_PER_METRE : BLIND_PER_METRE);
+      n.error += ground * (n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : BLIND_PER_METRE);
     }
     n.height += climb * stepS;
   }

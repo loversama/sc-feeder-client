@@ -186,7 +186,7 @@ test('1: an emptied clipboard is waited out; private content and other text end 
   g.o.motion = { ...flight };
   g.o.game = [{ ms: 100, put: () => ({}) }];
   await g.until(at(45, 40));
-  assert.match(g.lines.join(' | '), /no answer, stopped/);
+  assert.match(g.lines.join(' | '), /no answer/);
   assert.equal(g.clip.c.now.text, 'my note');
   // a picture or files copied meanwhile are not written over
   const h = app();

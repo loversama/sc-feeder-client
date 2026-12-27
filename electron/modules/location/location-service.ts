@@ -5,7 +5,7 @@
  * while. Text that is not exactly the game's coordinates line is dropped where it is read: never kept, logged or sent.
  * This file never writes the clipboard (the automatic /showlocation does, and gives the player's text back).
  */
-import { carryOn, livePosition, SITE_M, siteCarry, startCarry, trackFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
+import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
 import { groundDistance, parseShowLocation, rad, siteNamed, wrap180, type Site, type Vec } from '../../../shared/location/geo';
 
 /** A reading is stamped when it is seen, and a second of turning is up to 700 m: look often. */
@@ -122,8 +122,8 @@ export class LocationService {
   /** A real reading: the position starts again from here. */
   take(p: Vec, at: number): void {
     this.#line = p;
-    const c = startCarry(p, at, this.#systemNow(at));
-    if (this.#carry) c.track = trackFrom(this.#carry, c);
+    const fresh = startCarry(p, at, this.#systemNow(at));
+    const c = this.#carry ? learnFrom(this.#carry, fresh) : fresh;
     this.#checkTurn(c, at);
     const turn = c.bodyId ? this.#turn.get(c.bodyId) : undefined;
     if (turn !== undefined) {
