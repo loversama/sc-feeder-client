@@ -35,8 +35,6 @@ export type AutoDeps = {
   now(): number;
   /** The switches are on. */
   on(): boolean;
-  /** The line with "Turn off" has really been on this player's screen. */
-  noticeShown(): boolean;
   gameRunning(): boolean;
   /** What the need is worked out from; `lastAskAt` is filled in here. null = no live telemetry. */
   situation(now: number): Omit<AskInput, 'now' | 'lastAskAt'> | null;
@@ -112,12 +110,12 @@ export class AutoAsk {
     const now = d.now();
     // Switched off and the own key not pressed: no key is read and no window looked at. What the chat does meanwhile
     // is unknown, so afterwards it is as before the first answer.
-    if (now >= this.#onceUntil && !(d.on() && d.noticeShown())) {
+    if (now >= this.#onceUntil && !d.on()) {
       this.#watch.reset();
       this.#held.clear();
       this.#lastKeyAt = null;
       this.#answered = false;
-      return this.#wait(d.on() ? 'the notice line has not been on screen' : 'switched off');
+      return this.#wait('switched off');
     }
     const inFront = d.keys.gameInFront();
     for (const vk of WATCHED_KEYS) {

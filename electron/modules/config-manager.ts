@@ -5,7 +5,6 @@ import { linuxDefaultLogPath } from './linux-game-paths';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
 import { pickKey } from '../../shared/location/keys';
-import { noticeSeenBy } from '../../shared/location/ask';
 import type { UploadRecords } from './log-upload';
 import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
@@ -124,10 +123,6 @@ const schema = {
   compassOverlay: { type: 'boolean', default: true },
   /** Send /showlocation in the game by itself (Windows) */
   locationAutoAsk: { type: 'boolean', default: true },
-  /** The line saying so, with "Turn off", has been on screen: before that nothing is ever typed */
-  locationAutoNotice: { type: 'boolean', default: false },
-  /** The player answered that line */
-  locationAutoNoticeDone: { type: 'boolean', default: false },
   /** Smallest time between two, seconds (10..30) */
   locationAskGap: { type: 'number', default: 30 },
   /** Virtual key code of the player's own "ask once" key; 0 = none */
@@ -503,11 +498,6 @@ export function setSavedRoute(saved: { route: unknown; step: number; at: number 
   if (saved) (store as any).set('locationRoute', saved);
   else (store as any).delete('locationRoute');
 }
-export const getLocationNotice = (): { shown: boolean; done: boolean } => ({ shown: (store as any).get('locationAutoNotice') === true, done: (store as any).get('locationAutoNoticeDone') === true });
-export function setLocationNotice(patch: { shown?: true; done?: true }): void {
-  if (patch.shown) (store as any).set('locationAutoNotice', true);
-  if (patch.done) (store as any).set('locationAutoNoticeDone', true);
-}
 
 // --- Party / org overlay settings (validated by party-overlay-settings.ts) ---
 export function getPartyOverlaySettings(): PartyOverlaySettings {
@@ -544,7 +534,6 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
     if (ok) (store as any).set(k, k === 'locationAskKey' || k === 'routeNextKey' ? pickKey(v) : v);
     if (ok && k === 'locationAskKey') (store as any).set('locationAskKeyDropped', 0); // a choice was made
   }
-  if (noticeSeenBy(patch)) setLocationNotice({ shown: true });
   return getTelemetrySettings();
 }
 
