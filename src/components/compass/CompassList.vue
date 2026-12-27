@@ -10,7 +10,7 @@ defineProps<{ state: CompassState; under: boolean }>();
     <div class="rows">
       <div v-for="m in state.markers" :key="m.key" class="row" :class="[m.kind, { stale: m.stale }]">
         <b />
-        <span class="name">{{ cutName(m.label, 20) }}</span>
+        <span class="name">{{ cutName(m.label, 20) }}<template v-if="m.more"> +{{ m.more }}</template></span>
         <span class="far"><template v-if="m.dir">{{ m.dir }} · </template>{{ markerFar(m) }}</span>
       </div>
       <div v-if="state.more" class="rest">+{{ state.more }}</div>
@@ -60,6 +60,15 @@ defineProps<{ state: CompassState; under: boolean }>();
   transform: rotate(45deg);
   background: #4ade80;
   box-shadow: 0 0 0 1px #000;
+}
+.row.mission b {
+  width: 9px;
+  height: 8px;
+  margin: 0 -1.5px;
+  transform: none;
+  background: #fbbf24;
+  box-shadow: none;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
 }
 .row.place b {
   background: #a1a1ae;

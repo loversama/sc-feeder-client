@@ -13,7 +13,7 @@ export type CompassMarker = {
   /** Metres. */
   distance: number;
   /** `route` and `marker` are not on the strip yet: room for the map's own markers. */
-  kind: 'party' | 'org' | 'place' | 'route' | 'marker';
+  kind: 'party' | 'org' | 'mission' | 'place' | 'route' | 'marker';
   /** One of the two positions is an estimate. */
   approx?: boolean;
   /** No news for a while: drawn grey. */
@@ -41,8 +41,10 @@ export const cardinal = (deg: number) => CARDINALS[Math.round(mod(deg, 360) / 45
 export const PEOPLE_MAX = 6;
 /** And in the list. */
 export const LIST_MAX = 4;
+/** Mission goals at once, nearest first; people and the route's target come before them. */
+export const GOALS_MAX = 3;
 /** Who gets room first. */
-export const KIND_RANK: Record<CompassMarker['kind'], number> = { route: 0, party: 1, org: 2, marker: 3, place: 4 };
+export const KIND_RANK: Record<CompassMarker['kind'], number> = { route: 0, party: 1, org: 2, mission: 3, marker: 4, place: 5 };
 
 export type Tick = { deg: number; x: number; label: string; major: boolean };
 /**
@@ -80,6 +82,8 @@ export const ROWS = 3;
 export const JOIN_PX = 12;
 /** A mark without room for its words is counted to a named one no farther than this. */
 const CROWD_PX = 90;
+/** Words in one row keep this far apart. */
+const WORD_GAP = 4 / STRIP_PX;
 /** A person's name is not cut shorter than this. */
 const NAME_MIN = 9;
 
@@ -105,6 +109,8 @@ const x = (heading: number, bearing: number, view: number) => {
   return { x: off === 0 ? 0.5 + d / view : off < 0 ? 0 : 1, off };
 };
 
+const countsWith = (m: CompassMarker, on: CompassMarker) => m.kind !== 'place' && (m.kind === 'mission') === (on.kind === 'mission');
+
 /**
  * Markers that would lie on each other (also the ones waiting at the same edge) become one: the first in rank and
  * distance, with a count of the others. A place under a person is left out.
@@ -115,12 +121,15 @@ export function joinMarkers(heading: number, markers: CompassMarker[], view = VI
     const at = x(heading, m.bearing, view);
     const under = out.find((o) => o.at.off === at.off && Math.abs(o.at.x - at.x) * STRIP_PX < JOIN_PX);
     if (!under) out.push({ ...m, at });
-    else if (m.kind !== 'place') under.more = (under.more ?? 0) + 1;
+    // a count means more of the same: a goal under a person is not one more player
+    else if (countsWith(m, under)) under.more = (under.more ?? 0) + 1 + (m.kind === 'mission' ? (m.more ?? 0) : 0);
   }
   return out.map(({ at: _, ...m }) => m);
 }
 
-export const markerName = (m: CompassMarker, name = m.label) => (m.more ? `${name} +${m.more}` : name);
+/** A mission's name is long: cut in the middle, so that its start and its end stay. */
+export const GOAL_NAME_MAX = 24;
+export const markerName = (m: CompassMarker, name = m.kind === 'mission' ? cutName(m.label, GOAL_NAME_MAX) : m.label) => (m.more ? `${name} +${m.more}` : name);
 
 /**
  * Markers on the strip; one that is out of view waits at the edge it is nearer to. People come before places and
@@ -133,12 +142,12 @@ export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG
   const words = (m: Placed, label: string): boolean => {
     const person = m.kind !== 'place';
     const short = person ? cutName(label, NAME_MAX) : shortName(label);
-    for (const cut of [...(label.length <= WHOLE_NAME_MAX ? [label] : []), short, ...(person ? [cutName(label, NAME_MIN)] : [])]) {
+    for (const cut of [...(label.length <= (m.kind === 'mission' ? GOAL_NAME_MAX : WHOLE_NAME_MAX) ? [label] : []), short, ...(person ? [cutName(label, NAME_MIN)] : [])]) {
       const name = markerName(m, cut);
       const width = ((name.length + m.text.length + 1) * LETTER_PX + 14) / STRIP_PX;
       // the words stand centred under the diamond, pushed inwards at the ends
       const left = Math.max(0, Math.min(1 - width, m.x - width / 2));
-      const row = taken.findIndex((r) => r.every(([a, b]) => left + width <= a || left >= b));
+      const row = taken.findIndex((r) => r.every(([a, b]) => left + width + WORD_GAP <= a || left >= b + WORD_GAP));
       if (row < 0) continue;
       taken[row].push([left, left + width]);
       m.row = row;
@@ -157,7 +166,7 @@ export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG
     // no room: counted to the nearest named mark, if one is near; else its diamond stands alone
     const near = out.filter((o) => o.row >= 0 && Math.abs(o.x - m.x) * STRIP_PX < CROWD_PX).sort((a, b) => Math.abs(a.x - m.x) - Math.abs(b.x - m.x))[0];
     if (!near) out.push(m);
-    else if (m.kind !== 'place') {
+    else if (countsWith(m, near)) {
       // the count makes the words wider by a few letters at most; they keep their row
       near.more = (near.more ?? 0) + 1 + (m.more ?? 0);
       near.name = `${near.name.replace(/ \+\d+$/, '')} +${near.more}`;
