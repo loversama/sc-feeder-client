@@ -65,7 +65,7 @@ function situation(now: number): ReturnType<AutoDeps['situation']> {
 /** For the route box: is a position on its way, and what is in the way of it. */
 export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string } {
   const s = situation(now);
-  if (!s || !auto?.willAsk(s.situation, s.fixAt)) return { fetching: !!auto?.asking };
+  if (!s || !auto?.willAsk(s.situation, s.fixAt, s.arrivedAt)) return { fetching: !!auto?.asking };
   return { fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor };
 }
 
