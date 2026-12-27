@@ -1,4 +1,4 @@
-import Store from './settings-store';
+import Store, { damagedNotes } from './settings-store';
 import path from 'node:path';
 import os from 'node:os';
 import { linuxDefaultLogPath } from './linux-game-paths';
@@ -170,6 +170,7 @@ const schema = {
 // Initialize the store with our schema
 // Explicitly type the store instance with StoreSchema
 export const store = new Store<StoreSchema>({ schema });
+for (const note of damagedNotes) logger.warn(MODULE_NAME, note);
 // the keys for one /showlocation and the next route step: one of the game's own keys, stored by an earlier test version, is let go
 if (store.get('locationAskKey') !== pickKey(store.get('locationAskKey'))) {
   store.set('locationAskKeyDropped', store.get('locationAskKey')); // the settings say why the field is empty
