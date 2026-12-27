@@ -1,0 +1,80 @@
+/* Everything in Chakra Petch (SIL Open Font License). */
+:root[data-theme='rsi'] {
+  --k-ground: radial-gradient(ellipse at 45% 30%, #14102c, var(--th-bg) 70%);
+  --k-bar: #0f0c1f; --k-edge: var(--th-line); --k-round: 0;
+  --k-own: #2c2760; --k-lost: #45131f;
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H45.500L59.250 14.500V59.250H.75Z' fill='$panel' fill-opacity='.95' stroke='$acc2' stroke-width='1.5'/></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H45.500L59.250 14.500V59.250H.75Z' fill='#16121a' fill-opacity='.95' stroke='#fbbf24' stroke-width='1.5'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H45.500L59.250 14.500V59.250H.75Z' fill='#190c1b' fill-opacity='.95' stroke='$alarm' stroke-width='1.5'/></svg>`);
+  --clip: polygon(-1px -1px, calc(100% - 14px) -1px, calc(100% + 1px) 14px, calc(100% + 1px) calc(100% + 1px), -1px calc(100% + 1px));
+  --key: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M.75 .75H39.250V30L30 39.250H.75Z' fill='$panel' stroke='$line' stroke-width='1.5'/></svg>`);
+  --key-on: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M.75 .75H39.250V30L30 39.250H.75Z' fill='$acc' stroke='$acc' stroke-width='1.5'/></svg>`);
+  --key-off: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M.75 .75H39.250V30L30 39.250H.75Z' fill='none' stroke='$lineSoft' stroke-width='1.5'/></svg>`);
+  /* a ruler: a short line every 6 px, a long one every 30 */
+  --ruler: repeating-linear-gradient(90deg, var(--th-line) 0 1px, transparent 1px 30px) 0 100% / 100% 6px no-repeat, repeating-linear-gradient(90deg, var(--th-line) 0 1px, transparent 1px 6px) 0 100% / 100% 3px no-repeat;
+
+  /* ---- letters ---- */
+  & .tl .th-title { font-size: 13px; font-weight: 600; letter-spacing: 0.08em; }
+  & .tl :is(.tl-k, .tl-sub, .tl-state, .tl-empty, .th-tag, .cells > .cell > span, .latest, .run b, .tg) { letter-spacing: 0.09em; }
+  & .tl :is(.id b, .tl-k) { text-transform: uppercase; }
+  & .tl .hero .tl-v { letter-spacing: -0.015em; }
+
+  /* ---- title row: no band, a line that ends in a dot ---- */
+  & .tl .th-head { --t: var(--th-acc2); border-bottom-color: transparent;
+    background: linear-gradient(var(--t), var(--t)) 12px calc(100% - 2px) / calc(100% - 26px) 1.5px no-repeat, radial-gradient(circle at 50% 50%, var(--t) 2.6px, transparent 3.1px) calc(100% - 9px) calc(100% + 0.7px) / 7px 7px no-repeat;
+    & .th-mark { background: none; box-shadow: none; width: 0; margin-right: calc(var(--gap, 0px) * -1); }
+    & .th-pattern { visibility: hidden; }
+    & .th-tag { color: var(--th-acc-hi); }
+  }
+  /* in alarm the two red blocks say it, a line through them would only blur them */
+  & .tl .t-bad .th-head { background: none; }
+  & .tl .t-warn .th-head { --t: var(--tl-warn); }
+  & .tl .sec > header > i { flex: 0 0 6px; width: 6px; height: 6px; border-radius: 50%; background: var(--th-acc2); transform: none; }
+
+  /* ---- header on a ruler; keys with one cut corner ---- */
+  & .tl.tlp > .bar { background: var(--ruler), var(--k-bar); }
+  & .tl.tlp > .bar .cells > .cell { border-left-color: transparent; }
+  & .tl .rail { background: none; border-color: transparent; }
+  & .tl .rail button { color: var(--th-text); background: none; box-shadow: none; border: 0 solid transparent; border-image: var(--key) 12 fill / 12px / 0 stretch; }
+  & .tl .rail button.on { color: var(--th-on-acc); border-image-source: var(--key-on); }
+  & .tl .modes { background: none; border-color: transparent; border-bottom-color: var(--th-line-soft); & > * { background: none; } }
+  & .tl .modes > .on { color: var(--th-strong); background: linear-gradient(var(--th-acc), var(--th-acc)) 0 100% / 100% 3px no-repeat, var(--th-raise); box-shadow: none; }
+  & .tl .ov > .bar button.on { color: var(--th-strong); background: linear-gradient(var(--th-acc), var(--th-acc)) 0 100% / 100% 3px no-repeat, var(--th-raise); box-shadow: none; }
+
+  /* ---- bars: a fine comb ---- */
+  --th-bar-mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 4px);
+
+  /* ---- lamps, bands, cells with a bar at their side ---- */
+  & .tl .lamp:not(.bad, .warn) { border-color: transparent; background: none; color: var(--th-text); border-image: var(--key) 12 fill / 12px / 0 stretch; }
+  & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); border-image-source: var(--key-off); }
+  & .tl .tl-rows { background: none; border-color: transparent; }
+  & .tl .tl-rows > * { background: linear-gradient(var(--th-raise), var(--th-raise)) 0 50% / 100% calc(100% - 3px) no-repeat; box-shadow: none; }
+  & .tl .tl-rows > .off { background-image: linear-gradient(#15122a, #15122a); }
+  & .tl .tl-cells { background: none; border-color: transparent; }
+  & .tl .tl-cells > * { background: linear-gradient(var(--th-acc2), var(--th-acc2)) 0 50% / 3px calc(100% - 10px) no-repeat; }
+  & .tl .guns > li { background: linear-gradient(90deg, var(--th-raise), #15122a); border-left-color: var(--th-line); &:is(.ready, .powered) { border-left-color: var(--th-acc); } }
+  & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::after { content: ''; position: absolute; left: -24px; right: -24px; bottom: -13px; height: 7px; pointer-events: none; background: var(--ruler); } }
+
+  & .tl .hero .bg { border-inline: 1px solid var(--th-line); background: var(--ruler), linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 20%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 30px 100%; }
+  & .tl .hero .bg .line { stroke-width: 1.8; }
+  & .tl .hero .bg .area { opacity: 0.14; }
+
+  /* ---- ring: no outer line, a fine scale, long cross hairs; every side a thin arc in its own tray ---- */
+  & .tl .scope .bezel { stroke: none; }
+  & .tl .scope .ticks { stroke: var(--th-line); stroke-dasharray: 0.7 2.739; stroke-width: 5; }
+  & .tl .scope .tick-major { stroke: var(--th-acc-hi); }
+  & .tl .scope .chevron { fill: var(--th-acc-hi); }
+  & .tl .scope .inner { stroke: none; }
+  & .tl .scope .grid { stroke: var(--th-line-soft); stroke-dasharray: none; }
+  & .tl .scope:has(.labels.four) {
+    & path.face { stroke-width: 4; }
+    & > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, tray(0, acc2)), var(--s1, tray(90, acc2)), var(--s2, tray(180, acc2)), var(--s3, tray(270, acc2)), svg(`<svg viewBox='-17 -17 234 234' stroke='$line' stroke-width='.9'><path d='M130 70L156 44M130 130L156 156M70 130L44 156M70 70L44 44'/></svg>`); }
+    &:has(.at0.down) { --s0: tray(0, alarm); } &:has(.at1.down) { --s1: tray(90, alarm); } &:has(.at2.down) { --s2: tray(180, alarm); } &:has(.at3.down) { --s3: tray(270, alarm); }
+  }
+
+  /* ---- kill feed ---- */
+  & .status-bar { border-bottom-color: transparent; background: var(--ruler); }
+  & .story:not(.win, .loss) { border-left-color: var(--th-line); background: #15122a; box-shadow: none; }
+  & .story:is(.win, .loss) { border-left-color: transparent; background: none; box-shadow: none; border-image: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H45.500L59.250 14.500V59.250H.75Z' fill='#282358' stroke='$acc' stroke-width='1.5'/></svg>`) 20 fill / 20px / 0 stretch; }
+  & .story.loss { border-image-source: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H45.500L59.250 14.500V59.250H.75Z' fill='#43131f' stroke='$alarm' stroke-width='1.5'/></svg>`); }
+}

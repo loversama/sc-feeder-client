@@ -1,0 +1,73 @@
+/* Titles and values in Kanit's italic (SIL Open Font License), running text in Inter. */
+:root[data-theme='mirai'] {
+  --speed: var(--th-acc2);
+  --k-ground: linear-gradient(115deg, #0a1b1c, var(--th-bg) 45%);
+  --k-bar: #0b161a; --k-edge: #2a5a50; --k-round: 3px;
+  --k-own: linear-gradient(100deg, #17654a, #0f2222 70%); --k-lost: linear-gradient(100deg, #5e1f1c, #1f1416 70%);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M11 1H59V49L49 59H1V11Z' fill='$panel' fill-opacity='.96' stroke='$line' stroke-width='1.8'/></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M11 1H59V49L49 59H1V11Z' fill='#17191a' fill-opacity='.96' stroke='#fbbf24' stroke-width='1.8'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M11 1H59V49L49 59H1V11Z' fill='#1a1216' fill-opacity='.96' stroke='$alarm' stroke-width='1.8'/></svg>`);
+  --clip: polygon(10px -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% - 10px), calc(100% - 10px) calc(100% + 1px), -1px calc(100% + 1px), -1px 10px);
+  --plate: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M11 .5H89L73 27.500H.5V11Z' fill='$acc'/></svg>`);
+  --plate-bad: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M11 .5H89L73 27.500H.5V11Z' fill='$alarm'/></svg>`);
+  --plate-warn: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M11 .5H89L73 27.500H.5V11Z' fill='#4a3a12' stroke='#fbbf24'/></svg>`);
+
+  /* ---- letters ---- */
+  & .tl .th-title { font-size: 13px; font-weight: 700; letter-spacing: 0.05em; }
+  & .tl .id b { letter-spacing: 0.01em; }
+  & .tl .tl-v { letter-spacing: -0.02em; }
+  & .tl .hero .tl-v { letter-spacing: -0.06em; }
+
+  /* ---- title row: a green plate, three arrows, two speed lines running out ---- */
+  & .tl .th-head { background: rgba(88, 242, 174, 0.05); border-bottom-color: var(--th-line-soft); --t: var(--speed);
+    & .th-mark { visibility: hidden; }
+    & .th-title { position: relative; color: var(--th-on-acc); border: 0 solid transparent; border-image: var(--plate) 13 30 13 24 fill / 13px 30px 13px 24px / 8px 21px 7px 28px stretch; }
+    & .th-pattern { height: 10px; opacity: 1; margin-left: 14px; -webkit-mask: linear-gradient(90deg, #000 20%, transparent 96%); mask: linear-gradient(90deg, #000 20%, transparent 96%);
+      background: linear-gradient(var(--t), var(--t)) 40px 2px / 100% 1.5px no-repeat, linear-gradient(var(--t), var(--t)) 40px 6.5px / 100% 1.5px no-repeat, svg(`<svg viewBox='0 0 34 10' width='34' height='10' fill='none' stroke='$acc2' stroke-width='2.6'><path d='M1 0L5.500 5L1 10' stroke-opacity='.35'/><path d='M12 0L16.500 5L12 10' stroke-opacity='.65'/><path d='M23 0L27.500 5L23 10'/></svg>`) 0 0 / 34px 10px no-repeat; }
+    & .th-tag { color: var(--th-text); }
+  }
+  & .tl .th-panel.t-bad .th-head { --t: var(--th-alarm); background: rgba(255, 80, 70, 0.1); & .th-title { background: none; box-shadow: none; color: var(--th-on-alarm); border-image-source: var(--plate-bad); }
+    & .th-pattern { background: linear-gradient(var(--t), var(--t)) 0 2px / 100% 1.5px no-repeat, linear-gradient(var(--t), var(--t)) 0 6.5px / 100% 1.5px no-repeat; } }
+  & .tl .th-panel.t-warn .th-head { --t: var(--tl-warn); & .th-title { color: var(--tl-warn); border-image-source: var(--plate-warn); }
+    & .th-pattern { background: linear-gradient(var(--t), var(--t)) 0 2px / 100% 1.5px no-repeat, linear-gradient(var(--t), var(--t)) 0 6.5px / 100% 1.5px no-repeat; } }
+  & .tl .sec > header > i { flex: 0 0 16px; width: 16px; height: 9px; transform: none; border-radius: 0; background: svg(`<svg viewBox='0 0 16 9' width='16' height='9' fill='none' stroke='$acc2' stroke-width='2.2'><path d='M1 0L5 4.500L1 9' stroke-opacity='.5'/><path d='M9 0L13 4.500L9 9'/></svg>`) 0 50% / contain no-repeat; }
+
+  /* ---- keys, lamps: two cut corners, tinted green ---- */
+  & .tl .rail { background: none; border-color: transparent; }
+  & .tl .rail button, & .tl .lamp:not(.bad, .warn) { color: var(--th-acc-hi); background: none; box-shadow: none; border: 0 solid transparent; border-image: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M8 .75H39.250V32L32 39.250H.75V8Z' fill='#0f2a27' stroke='$line' stroke-width='1.4'/></svg>`) 11 fill / 11px / 0 stretch; }
+  & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); border-image-source: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M8 .75H39.250V32L32 39.250H.75V8Z' fill='none' stroke='$lineSoft' stroke-width='1.4'/></svg>`); }
+  & .tl .rail button.on { color: var(--th-on-acc); border-image-source: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M8 .75H39.250V32L32 39.250H.75V8Z' fill='$acc' stroke='$acc' stroke-width='1.4'/></svg>`); }
+  & .tl .modes { background: none; border-color: var(--k-edge); & > * { background: none; } }
+  & .tl .modes > .on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: none; clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+  & .tl .ov > .bar button.on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: none; clip-path: polygon(9px 0, 100% 0, calc(100% - 9px) 100%, 0 100%); & i { color: inherit; } }
+
+  /* ---- bars: long blocks leaning forward in a thin case ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i) {
+    position: relative; -webkit-mask: none; mask: none; transform: skewX(-24deg); outline: 1px solid color-mix(in srgb, var(--bar, var(--th-acc)) 45%, var(--th-panel)); outline-offset: 1px;
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--th-panel) calc(10% - 2px) 10%); }
+  }
+  & .tl .bar:not(.tl-bar) > i, & .tl .vm .tl-bar { outline-offset: 0; }
+  & .tl .sides .tl-bar { outline: none; }
+
+  /* ---- rows, cells, guns ---- */
+  & .tl :is(.tl-cells, .tl-rows) { border-color: var(--k-edge); }
+  & .tl .guns > li:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(115deg, #1a5642 0 30%, #123a33 30% 55%, #0e2526 55% 78%, transparent 78%); }
+  & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -8px -52px; pointer-events: none; background: repeating-linear-gradient(115deg, var(--th-line) 0 3px, transparent 3px 9px) 0 0 / 30px 100% no-repeat, repeating-linear-gradient(115deg, var(--th-line) 0 3px, transparent 3px 9px) 100% 0 / 30px 100% no-repeat; } }
+
+  & .tl .hero .bg { background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 20%; }
+  & .tl .hero .bg .line { stroke-width: 2.2; }
+
+  /* ---- ring: MISC's four notches in bright green, arrows in place of the pointers ---- */
+  & .tl .scope .bezel { stroke: var(--th-line); stroke-width: 2; }
+  & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 4; }
+  & .tl .scope .tick-major { stroke: var(--th-acc); }
+  & .tl .scope .chevron { fill: var(--speed); }
+  & .tl .scope .inner { stroke: none; }
+  & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 3 3; opacity: 0.6; }
+  & .tl .scope:has(.labels) > svg:last-of-type { background: rush() center / 100% 100% no-repeat; }
+
+  /* ---- kill feed ---- */
+  & .story { border-radius: 0; }
+  & .story:not(.win, .loss) { background: var(--th-panel); box-shadow: inset 0 0 0 1px var(--th-line-soft); }
+  & .story:is(.win, .loss) { border-left-color: var(--tone); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
+}

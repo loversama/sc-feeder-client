@@ -1,0 +1,85 @@
+/* Titles in Goldman, values in Gemunu Libre (both SIL Open Font License), running text in Inter. */
+:root[data-theme='vanduul'] {
+  --k-ground: svg(`<svg viewBox='0 0 900 700' width='900' height='700' fill='$acc2' fill-opacity='.06'><path d='M-20 520Q300 420 620 20Q380 460 -20 620ZM240 720Q560 620 920 180Q640 640 340 740Z'/></svg>`) 0 0 / 900px 700px, radial-gradient(ellipse at 40% 45%, #1c0710, var(--th-bg) 70%);
+  --k-bar: #11050a; --k-edge: var(--th-line); --k-round: 0;
+  --k-own: linear-gradient(100deg, #6d2740, #1b0911 75%); --k-lost: linear-gradient(100deg, #7f171c, #22070c 75%);
+  /* two corners are hollow, like the inside of a blade */
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M17 .75H59.250V49Q53.500 53.500 49 59.250H.75V17Q12 12 17 .75Z' fill='$panel' fill-opacity='.97' stroke='$line' stroke-width='1.5'/></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M17 .75H59.250V49Q53.500 53.500 49 59.250H.75V17Q12 12 17 .75Z' fill='#1c1109' fill-opacity='.97' stroke='#fbbf24' stroke-width='1.5'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M17 .75H59.250V49Q53.500 53.500 49 59.250H.75V17Q12 12 17 .75Z' fill='#260509' fill-opacity='.97' stroke='$alarm' stroke-width='2'/></svg>`);
+  --clip: polygon(16px -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% - 10px), calc(100% - 6px) calc(100% - 6px), calc(100% - 10px) calc(100% + 1px), -1px calc(100% + 1px), -1px 16px, 11px 11px);
+  --tab: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><path d='M17 .75H79L67 12.500L71 13.500L56 28.250H.75V17Q12 12 17 .75Z' fill='#571327' stroke='$acc2' stroke-width='1.4'/></svg>`);
+  --tab-warn: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><path d='M17 .75H79L67 12.500L71 13.500L56 28.250H.75V17Q12 12 17 .75Z' fill='#4d3a10' stroke='#fbbf24' stroke-width='1.4'/></svg>`);
+  --tab-bad: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><path d='M17 0H80L68 12.500L72 13.500L57 29H0V17Q12 12 17 0Z' fill='$alarm'/></svg>`);
+  --plate: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M11 .75H39.250V29Q32 32 29 39.250H.75V11Q8 8 11 .75Z' fill='#33101d' stroke='$line' stroke-width='1.4'/></svg>`);
+  --plate-off: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M11 .75H39.250V29Q32 32 29 39.250H.75V11Q8 8 11 .75Z' fill='none' stroke='$lineSoft' stroke-width='1.4'/></svg>`);
+  --plate-on: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M11 .75H39.250V29Q32 32 29 39.250H.75V11Q8 8 11 .75Z' fill='#8a1d3e' stroke='$acc' stroke-width='1.8'/></svg>`);
+
+  /* ---- letters ---- */
+  & .tl .th-title { font-size: 12.5px; font-weight: 700; letter-spacing: 0.02em; }
+  & .tl :is(h2, h3):not(.th-title) { font-family: var(--th-face-text); }
+  & .tl .id b { text-transform: uppercase; letter-spacing: 0.01em; }
+  & .tl .lamp b { letter-spacing: 0; }
+  & .tl .hero .tl-v { letter-spacing: -0.02em; }
+
+  /* ---- title row: a torn tab and splinters flying off it ---- */
+  & .tl .th-head { background: none; border-bottom-color: transparent;
+    & .th-mark { visibility: hidden; }
+    & .th-title { border: 0 solid transparent; border-image: var(--tab) 14 26 14 18 fill / 14px 26px 14px 18px / 7px 22px 8px 33px stretch; }
+    & .th-pattern { height: 16px; margin-left: 11px; opacity: 1; -webkit-mask-image: none; mask-image: none; background: svg(`<svg viewBox='0 0 86 16' width='86' height='16' fill='$acc2'><path d='M7 1L84 .5L5 4.500ZM1 7L52 5.500L-1 10.500ZM-4 13L30 11.500L-6 15.500Z'/></svg>`) 0 0 / 86px 16px no-repeat; }
+    & .th-tag { color: var(--th-acc-hi); }
+  }
+  & .tl .void-panel .th-head .th-title { border-image-outset: 8px 22px 9px 28px; }
+  & .tl .th-panel.t-warn .th-head .th-title { color: #ffe6a8; border-image-source: var(--tab-warn); }
+  & .tl .th-panel.t-bad .th-head .th-title { background: none; box-shadow: none; border-image-source: var(--tab-bad); }
+  & .tl .sec > header > i { flex: 0 0 18px; width: 18px; height: 10px; transform: none; border-radius: 0; background: svg(`<svg viewBox='0 0 18 10' width='18' height='10'><path d='M0 0L18 5L0 10L5 5Z' fill='$acc2'/></svg>`) 0 50% / contain no-repeat; }
+
+  /* ---- header: blades between the cells; keys ---- */
+  & .tl .cells > .cell { border-left-color: transparent; background: svg(`<svg viewBox='0 0 16 44' width='16' height='44'><path d='M14 0Q9 26 0 44Q4 24 14 0Z' fill='$acc2'/></svg>`) 0 50% / 13px 100% no-repeat; }
+  & .tl :is(.chip:not(.bad), .ov > .bar h2) { background: linear-gradient(100deg, #9a2044, #6b1631); color: var(--th-strong); clip-path: polygon(0 0, 100% 0, calc(100% - 13px) 45%, calc(100% - 8px) 50%, calc(100% - 22px) 100%, 0 100%); }
+  & .tl .rail { background: none; border-color: transparent; }
+  & .tl .rail button { color: var(--th-dim); background: none; box-shadow: none; border: 0 solid transparent; border-image: var(--plate-off) 13 fill / 13px / 0 stretch; }
+  & .tl .rail button.on { color: var(--th-strong); border-image-source: var(--plate-on); }
+  & .tl .modes { background: none; border-color: var(--k-edge); & > * { background: none; } }
+  & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-strong); background: #8a1d3e; box-shadow: none; clip-path: polygon(0 0, 100% 0, calc(100% - 10px) 100%, 0 100%); & i { color: inherit; } }
+  & .tl .latest { color: var(--th-strong); }
+
+  /* ---- bars: splinters, thin at the foot and leaning forward ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; -webkit-mask: none; mask: none; transform: skewX(-38deg);
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 3px), var(--th-panel) calc(10% - 3px) 10%); } }
+
+  /* ---- lamps, rows, cells, guns ---- */
+  & .tl .lamp:not(.bad, .warn) { color: var(--th-acc-hi); border: 0 solid transparent; background: none; border-image: var(--plate) 13 fill / 13px / 0 stretch; }
+  & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); border-image-source: var(--plate-off); }
+  & .tl .tl-rows { background: none; border-color: transparent; }
+  & .tl .tl-rows > * { background: linear-gradient(100deg, #3d1223, #1c0a12 85%); box-shadow: inset 0 0 0 1px var(--th-panel); clip-path: polygon(0 0, 100% 0, calc(100% - 9px) 100%, 0 100%); }
+  & .tl .tl-st > i { width: 9px; height: 9px; border-radius: 0; clip-path: polygon(0 0, 100% 50%, 0 100%, 30% 50%); }
+  & .tl .tl-st.off > i, & .tl .tl-st.armed > i { clip-path: none; width: 7px; height: 7px; margin-right: 2px; }
+  & .tl .tl-cells { background: none; border-color: var(--th-line-soft); }
+  & .tl .tl-cells > * { background: none; box-shadow: 1px 0 0 var(--th-line-soft); }
+  & .tl .guns > li { box-shadow: inset 0 0 0 1px var(--th-line-soft); &:is(.ready, .powered) { border-left-color: var(--th-acc); background: svg(`<svg viewBox='0 0 400 100' width='400' height='100' preserveAspectRatio='none'><path d='M0 0H250Q150 36 120 100H0Z' fill='#5c1a30'/><path d='M262 0H330Q190 40 134 100Q160 38 262 0Z' fill='#3e1221'/></svg>`) 0 0 / 100% 100% no-repeat; } }
+  & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: 0 -62px; pointer-events: none; background: svg(`<svg viewBox='0 0 50 16' width='50' height='16' fill='$acc2'><path d='M50 8L0 2L36 8L0 14Z'/></svg>`) 0 50% / 50px 16px no-repeat, svg(`<svg viewBox='0 0 50 16' width='50' height='16' fill='$acc2'><path d='M0 8L50 2L14 8L50 14Z'/></svg>`) 100% 50% / 50px 16px no-repeat; } }
+
+  & .tl .hero .bg .line { stroke: #d9687f; stroke-width: 2.2; }
+  & .tl .hero .bg .area { fill: #8c2442; opacity: 0.45; }
+
+  /* ---- ring: four spikes through the rim, four daggers in the gaps ---- */
+  & .tl .scope:not(.critical) { --holo: #dd8294; --holo-hi: #ffe9ea; }
+  & .tl .scope .bg-stop { stop-color: #d01f4c; }
+  & .tl .scope .bezel { fill: #15060c; stroke: var(--th-line); stroke-width: 1.4; }
+  & .tl .scope .ticks { stroke: var(--th-line); stroke-dasharray: 1.2 7.047; }
+  & .tl .scope .tick-major { stroke: var(--th-acc); }
+  & .tl .scope .chevron { fill: var(--th-acc-hi); }
+  & .tl .scope .inner { stroke: var(--th-line-soft); }
+  & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 2 4; }
+  & .tl .scope:has(.labels) > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, none), var(--s1, none), var(--s2, none), var(--s3, none), svg(`<svg viewBox='-17 -17 234 234'><circle cx='100' cy='100' r='84' fill='none' stroke='#3f1122' stroke-width='7'/><g fill='#d9808f'><path d='M100 -6L102.500 8Q105 13 115 14Q104 15 100 20Q96 15 85 14Q95 13 97.500 8ZM206 100L192 102.500Q187 105 186 115Q185 104 180 100Q185 96 186 85Q187 95 192 97.500ZM100 206L97.500 192Q95 187 85 186Q96 185 100 180Q104 185 115 186Q105 187 102.500 192ZM-6 100L8 97.500Q13 95 14 85Q15 96 20 100Q15 104 14 115Q13 105 8 102.500Z'/><path d='M34 34L44 40L52 52L40 44ZM166 34L160 44L148 52L156 40ZM166 166L156 160L148 148L160 156ZM34 166L40 156L52 148L44 160Z'/></g></svg>`); }
+  & .tl .scope:has(.at0.down) { --s0: svg(`<svg viewBox='-17 -17 234 234'><path transform='rotate(180 100 100)' d='M156.750 161.930A84 84 0 0 1 43.250 161.930' fill='none' stroke='$alarm' stroke-opacity='.45' stroke-width='6'/></svg>`); }
+  & .tl .scope:has(.at1.down) { --s1: svg(`<svg viewBox='-17 -17 234 234'><path transform='rotate(270 100 100)' d='M156.750 161.930A84 84 0 0 1 43.250 161.930' fill='none' stroke='$alarm' stroke-opacity='.45' stroke-width='6'/></svg>`); }
+  & .tl .scope:has(.at2.down) { --s2: svg(`<svg viewBox='-17 -17 234 234'><path transform='rotate(0 100 100)' d='M156.750 161.930A84 84 0 0 1 43.250 161.930' fill='none' stroke='$alarm' stroke-opacity='.45' stroke-width='6'/></svg>`); }
+  & .tl .scope:has(.at3.down) { --s3: svg(`<svg viewBox='-17 -17 234 234'><path transform='rotate(90 100 100)' d='M156.750 161.930A84 84 0 0 1 43.250 161.930' fill='none' stroke='$alarm' stroke-opacity='.45' stroke-width='6'/></svg>`); }
+
+  /* ---- kill feed ---- */
+  & .story { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 14px), calc(100% - 9px) calc(100% - 9px), calc(100% - 14px) 100%, 0 100%); }
+  & .story:not(.win, .loss) { background: #150710; box-shadow: inset 0 0 0 1px var(--th-line-soft); }
+  & .story:is(.win, .loss) { border-left-color: var(--tone); }
+}

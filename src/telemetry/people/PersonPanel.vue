@@ -173,6 +173,7 @@ small { font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transfor
 .walk:not(.cam) .pulse, .vessel .pulse { margin-bottom: 4px; }
 /* in a ship */
 .vessel .hs { flex: none; padding-top: 10px; }
+.vessel .pulse { margin-top: 5px; }
 .compass { padding-top: 20px; box-sizing: border-box; } .vessel:not(.cam) .compass { flex: 1 1 0; margin: 10px var(--pad) 0; } .vessel:not(.cam) .flight { flex: 0 0 212px; } @container person (min-height: 760px) { .vessel:not(.cam) .flight { flex: 0.9 1 212px; } }
 .vessel.cam > .compass { display: none; }
 .vessel .face { display: none; }

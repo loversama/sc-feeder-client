@@ -5,11 +5,20 @@
  *    a panel title may start and end elsewhere in its title row, never outside it;
  *  - nothing missing: the same words and values are on the page;
  *  - nothing violet left in the kill feed in the garish theme: what stays violet is written into the code.
+ *  - a maker's theme has letters of its own, so its words may be wider or narrower: there panels, keys, rings and
+ *    rows keep their place, every word keeps its line, and none is newly cut or hidden.
  * Draws with the telemetry and feed previews; part of npm run test:panels.
  */
 const { app, BrowserWindow } = require('electron');
 const path = require('node:path');
-const { THEMES } = require('./.out-themes/themes-css.cjs');
+const fs = require('node:fs');
+const { execFileSync } = require('node:child_process');
+const makers = path.join(__dirname, '.out-themes/makers');
+execFileSync('node', [path.join(__dirname, '../../scripts/themes/build.mjs'), makers, '--embed']);
+const THEMES = [
+  ...require('./.out-themes/themes-css.cjs').THEMES,
+  ...fs.readdirSync(makers).filter((f) => f.endsWith('.css')).map((f) => ({ id: f.slice(0, -4), css: fs.readFileSync(path.join(makers, f), 'utf8'), letters: true })),
+];
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
@@ -45,7 +54,7 @@ const LOOK = `(() => {
     if (own) words.push(own);
     const r = e.getBoundingClientRect();
     const head = e.closest('.th-title')?.closest('.th-head')?.getBoundingClientRect();
-    boxes.push({ what: e.tagName + '.' + (e.getAttribute('class') || ''), title: !!head, out: !!head && (r.x < head.x - 0.5 || r.right > head.right + 0.5), box: [r.x, r.y, r.width, r.height] });
+    boxes.push({ what: e.tagName + '.' + (e.getAttribute('class') || ''), own: !!own, cut: !!own && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible', hard: e.matches('.tl-panel, .void-panel, .story, .rail, .rail button, .tick, .ticker, .scope, .hero, .lamp, .tl-rows, .tl-cells, .bar, img'), title: !!head, out: !!head && (r.x < head.x - 0.5 || r.right > head.right + 0.5), box: [r.x, r.y, r.width, r.height] });
   }
   return { boxes, words };
 })()`;
@@ -64,13 +73,19 @@ const VIOLET = `(() => {
   return [...found];
 })()`;
 
-function moved(a, b) {
+function moved(a, b, letters) {
   if (a.boxes.length !== b.boxes.length) return [`${a.boxes.length} elements, then ${b.boxes.length}`];
   return a.boxes.flatMap((was, i) => {
     const now = b.boxes[i];
     const off = was.box.map((v, k) => Math.abs(v - now.box[k]));
     // where a title starts and ends follows its mark and letters; its line and height do not
     if (was.title) off[0] = off[2] = 0;
+    if (letters) {
+      if (now.cut && !was.cut && !was.title) return [`${was.what}: cut`];
+      if (!was.hard) off[0] = off[2] = 0;
+      // another face sits a pixel or two higher or lower in the same line
+      if (!was.hard) off[1] = off[3] = Math.max(off[1], off[3]) > 2 ? 9 : 0;
+    }
     if (now.out && !was.out) return [`${was.what}: outside its title row`];
     return Math.max(...off) > 0.5 ? [`${was.what}: ${was.box.map(Math.round)} -> ${now.box.map(Math.round)}`] : [];
   }).slice(0, 5);
@@ -105,9 +120,10 @@ async function dress(page, size) {
   check(plain.words.length > 3, `${label}: the page is drawn`);
   for (const theme of THEMES) {
     const key = await win.webContents.insertCSS(theme.css);
+    await run(`document.documentElement.dataset.theme = ${JSON.stringify(theme.id)}; document.fonts.ready.then(() => 1)`);
     await sleep(250);
     const dressed = await run(LOOK);
-    check(!moved(plain, dressed).length, `${label}, ${theme.id}: nothing moved`, moved(plain, dressed));
+    check(!moved(plain, dressed, theme.letters).length, `${label}, ${theme.id}: nothing moved`, moved(plain, dressed, theme.letters));
     const gone = plain.words.filter((w, i) => dressed.words[i] !== w);
     check(dressed.words.length === plain.words.length && !gone.length, `${label}, ${theme.id}: nothing missing`, gone.slice(0, 5));
     if (theme.id === 'test-garish' && page.dir === '.out-feed') {
@@ -115,6 +131,7 @@ async function dress(page, size) {
       check(!violet.length, `${label}, ${theme.id}: nothing violet left`, violet.slice(0, 8));
     }
     await win.webContents.removeInsertedCSS(key);
+    await run('delete document.documentElement.dataset.theme');
   }
   win.destroy();
 }

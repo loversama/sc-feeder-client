@@ -70,6 +70,19 @@ const weaponsDown = (f: Obj): Obj => {
     weapons: { ...d.weapons, weapons: [gun('KLWE_LaserRepeater_S3', {}), gun('KLWE_LaserRepeater_S3', {}), gun('BEHR_LaserCannon_S4', {}), gun('GATS_BallisticGatling_S2', { is_powered: true })] },
   };
 };
+/** The moment on the picked theme pictures: rear shield down and hit, everything else in order. */
+const picked = (f: Obj): Obj => {
+  const d = damaged(f);
+  // &ship=ANVL_Hornet_F7C: the same moment in another ship
+  const other = new URLSearchParams(globalThis.location?.search ?? '').get('ship');
+  if (other) Object.assign(d.vehicle.state, { class_name: other, name: other, manufacturer: undefined });
+  return {
+    ...d,
+    actor: { ...f.actor, state: d.actor.state },
+    vehicle: { state: { ...d.vehicle.state, health: 0.72, power: f.vehicle.state.power, annunciators: { ...d.vehicle.state.annunciators, thr: N, cool: N, qdrv: N, misl: N }, flight: { ...d.vehicle.state.flight, instruments: { ...d.vehicle.state.flight.instruments, hydrogen_fuel: 0.58, quantum_fuel: 0.74, g_meter: { current: 6.2, max: 7.4 } } } } },
+    weapons: { ...d.weapons, countermeasures: [{ type: 'COUNTERMEASURE_TYPE_DECOY', amount: 24 }, { type: 'COUNTERMEASURE_TYPE_NOISE', amount: 6 }] },
+  };
+};
 /** Much of everything: five kinds of guns in three states, four countermeasure kinds, a ship with many turret seats. */
 const much = (f: Obj): Obj => ({
   ...damaged(f),
@@ -120,6 +133,7 @@ export const SCENES: Record<string, Scene> = {
   'land-0': { until: 690, land: (a) => (a <= 5 ? [0, 0] : [0.5 * (a - 5) + 0.13 * (a - 5) ** 2, 0.5 + 0.26 * (a - 5)]) },
 
   flight: { until: 690 },
+  picked: { until: 690, edit: picked },
   // weapons down with their light lit: outside, and in an armistice zone
   wpnlit: { until: 690, edit: weaponsDown, local: { actor: { state: { whereabouts: { path: [{ label: 'Stanton System' }, { id: 'microtech', label: 'microTech' }] } } } } },
   armistice: { until: 690, edit: weaponsDown, local: { actor: { state: { whereabouts: { path: [{ label: 'Stanton System' }, { id: 'microtech', label: 'microTech' }], armistice: true } } } } },

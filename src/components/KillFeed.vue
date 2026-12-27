@@ -16,7 +16,6 @@ import { navigationEventBus } from '../utils/navigation-event-bus';
 import type { KillEvent, EventCategory } from '../../shared/types'; // Import from the new shared types file
 import { isCombatEvent, soundKeyFor, withAllSounds } from '../../shared/feed-events';
 import { feedItems } from '../../shared/feed-view';
-import '../../shared/themes/fonts.css';
 import FeedRow from './feed/FeedRow.vue';
 import { newestFirst, olderThan, timeOf, trimLive } from '../../shared/feed-window';
 import StoryEntry from './feed/StoryEntry.vue';

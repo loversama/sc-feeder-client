@@ -1,0 +1,53 @@
+/*
+ * What the makers' themes share on top of the shared panel classes (parts/frame.css): the frame drawn on a layer of its own, so that a theme never
+ * needs room. Nothing here or in a theme sets a width, height, padding, gap or position of content.
+ */
+:root[data-theme='@id'] {
+  /* a healthy shield has its own colour: the accent of a warm theme would read as a weak one */
+  & .tl :is(.face, .labels text, .sides > div, .total .tl-v, .total .tl-bar, .hs) { --tl-acc: var(--th-shield); }
+  & .tl .th-panel { background: none; clip-path: none; }
+  & .tl .th-in { position: relative; isolation: isolate; clip-path: none; background: none; }
+  & .tl .th-in::before { content: ''; position: absolute; inset: -1px; z-index: -1; pointer-events: none; }
+  & .tl .th-head { background: none; border-bottom-color: transparent; }
+  /* literal whites of the shared person panels */
+  & .tl :is(.bar b, .type b, .kv b, .bar button.on, .bar button:hover) { color: var(--th-strong); }
+  & .tl .bar.warn b { color: var(--tl-warn); }
+  & .tl .bar.bad b { color: var(--tl-bad); }
+  /* a person drawn without gear: the theme's tint. Injured parts keep their own colours */
+  & .tl svg path[stroke='#6a6890'] { stroke: var(--th-faint); fill: color-mix(in srgb, var(--th-acc) 16%, var(--th-panel)); }
+  & .tl svg ellipse[stroke='#8484fc'] { stroke: var(--th-acc); }
+  & .tl svg ellipse[fill='#8484fc'] { fill: var(--th-acc); }
+
+  /* an alarm is a solid red block with its word, in every theme; nothing else is filled red */
+  & .tl :is(.sides .tl-bar.bad + b, .bar.bad p b, .cms .tl-v.bad) { background: var(--th-alarm); color: var(--th-on-alarm) !important; box-shadow: 0 0 0 2px var(--th-alarm); }
+  & .tl .sides .tl-bar.bad + b { justify-self: end; }
+  & .tl .bar.bad p b { background: linear-gradient(var(--th-alarm), var(--th-alarm)) 0 0 / 100% calc(100% - var(--th-down-gap, 2px)) no-repeat; box-shadow: none; }
+  & .tl .labels text.down { fill: var(--th-on-alarm); stroke: var(--th-alarm); stroke-width: 4.4px; stroke-linejoin: miter; }
+  @container (max-width: 250px) { & .tl .labels text.down { stroke-width: 6px; } }
+  & .tl :is(li.alert .tg, .run .alert > b) { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 2px var(--th-alarm); justify-self: start; }
+}
+:root[data-theme='@id'] .tl :is(.hm, .pulse, .trace, .vm.heart):not(.warn, .bad, .na) { --tl-acc: var(--th-heart); --tl-acc-hi: var(--th-heart-hi); }
+
+/* Low and bad values carry a box as well as a colour: empty when low, tinted when bad, for people who can't tell the two
+   colours apart. As tall as the digits, not the line, so it stays off the name above and the bar below. */
+:root[data-theme='@id'] .tl {
+  & :is(.tl-v.warn, .vm.warn b, .bar.warn p b, b[style*='--tl-warn'], .tl-v.bad, .vm.bad b, .bar.bad p b, b[style*='--tl-bad']):not(.sides .tl-bar.bad + b, .bar.bad:not(.warn) p b, .cms .tl-v.bad) {
+    position: relative;
+    &::after { content: ''; position: absolute; left: -3px; right: -3px; top: 50%; height: calc(0.72em + 5px); translate: 0 -50%; border: 1px solid currentColor; pointer-events: none; }
+  }
+  & :is(.tl-v.bad, .vm.bad b, b[style*='--tl-bad']):not(.sides .tl-bar.bad + b, .cms .tl-v.bad)::after { background: color-mix(in srgb, currentColor 20%, transparent); }
+  /* the box is as wide as the value, also where the value fills its cell */
+  & :is(.tl-v.warn, .tl-v.bad, .vm-cell.warn > b, .vm-cell.bad > b) { width: fit-content; max-width: 100%; }
+  & :is(.total > .tl-v, .rows .tl-v) { justify-self: start; }
+  & .sides .tl-v { justify-self: end; }
+  & .labels text:is([style*='--tl-warn'], [style*='--tl-bad']) { text-decoration: underline; }
+  /* one way to write a state: Down, Off, Empty in capitals, as on the ring */
+  & :is(.sides .tl-v, .bar p b, .total > .tl-v, .cms .tl-v) { text-transform: uppercase; }
+}
+/* on a small dial the red block moves into the empty side of the ring, off the ship */
+@container (max-width: 250px) {
+  :root[data-theme='@id'] .tl .labels .at2.down { transform: translateY(6px); }
+  :root[data-theme='@id'] .tl .labels .at0.down { transform: none; }
+  /* no room under the digits: the values below the dial carry the box */
+  :root[data-theme='@id'] .tl .labels text:not(.down) { text-decoration: none !important; }
+}

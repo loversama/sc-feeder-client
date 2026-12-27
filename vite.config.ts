@@ -1,9 +1,10 @@
-import { defineConfig } from 'vite'
+import { defineConfig, type Plugin } from 'vite'
 import path from 'node:path'
 import electron from 'vite-plugin-electron/simple'
 import electronEntries from 'vite-plugin-electron'
 import vue from '@vitejs/plugin-vue'
 import tailwindcss from '@tailwindcss/vite'
+import { buildThemes } from './scripts/themes/build.mjs'
 
 // Preloads run sandboxed: they can only require('electron'), never another file. Each one is built
 // on its own as a single self-contained CommonJS file (no shared or dynamic chunks); the packaged smoke
@@ -38,9 +39,30 @@ const preloadBuilds = Object.entries(PRELOADS).map(([name, file]) => ({
   },
 }))
 
+// The makers' themes, finished files under /themes/ (shared/themes, scripts/themes/build.mjs): made before Vite looks into
+// public/, so the dev server and dist/ both have them. In dev again whenever a theme is saved.
+const themes = (): Plugin => {
+  const out = path.join(__dirname, 'public/themes')
+  return {
+    name: 'voidlog-themes',
+    config: () => buildThemes(out),
+    configureServer(server) {
+      const source = path.join(__dirname, 'shared/themes')
+      server.watcher.on('change', (file) => {
+        if (!file.startsWith(source)) return
+        buildThemes(out).then(
+          () => server.ws.send({ type: 'full-reload' }),
+          (e: Error) => server.config.logger.error(`theme: ${e.message}`),
+        )
+      })
+    },
+  }
+}
+
 // https://vitejs.dev/config/
 export default defineConfig({
   plugins: [
+    themes(),
     vue({
       template: {
         compilerOptions: {
