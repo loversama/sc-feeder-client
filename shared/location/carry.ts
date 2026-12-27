@@ -102,7 +102,7 @@ export type Carry = {
    * The way two readings showed, held while the speed stays: a velocity (m/s, system frame) in open space, a course
    * for a decoupled ship at a body, which telemetry says nothing about.
    */
-  straight: { speed: number; v?: Vec; course?: number } | null;
+  straight: { speed: number; v?: Vec; course?: number; held?: boolean } | null;
   /** Direction of travel less the nose, measured between two readings, and the nose it was measured at. */
   track: { offset: number; heading: number } | null;
   /** For the message: where the point moves along (absent = held), how fast the ± grows with it, and the climb. */
@@ -180,6 +180,7 @@ export function learnFrom(before: Carry, after: Carry): Carry {
   return { ...after, track, tight, straight: straightFrom(before, after) };
 }
 
+const heldSpeed = (a: number, b: number) => Math.abs(a - b) <= Math.max(10, 0.1 * b);
 const sameSpeed = (a: number, b: number) => Math.abs(a - b) <= Math.max(10, SAME_SPEED * b);
 
 export function carryOn(c: Carry, m: Motion, now: number): Carry {
@@ -217,7 +218,14 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   n.from = { ...c.from, speed: speed0 };
   if (!sameSpeed(n.speed, speed0) || m.landed) n.even = false;
   if (m.coupled !== false) n.off = false;
-  if (n.straight && (!n.even || !sameSpeed(n.speed, n.straight.speed) || now - c.fixAt > STRAIGHT_MS || (n.straight.course !== undefined && coupled))) n.straight = null;
+  const s = n.straight;
+  if (s) {
+    const over = s.held ? m.landed || !heldSpeed(n.speed, s.speed) : !n.even || !sameSpeed(n.speed, s.speed) || now - c.fixAt > STRAIGHT_MS;
+    if (over || (s.course !== undefined && coupled)) n.straight = null;
+  } else if (!coupled && !m.landed && c.course !== undefined && c.speed >= STRAIGHT_SPEED && heldSpeed(n.speed, c.speed)) {
+    // just decoupled: the ship keeps the way it had, whatever the nose does from here on
+    n.straight = { speed: c.speed, course: c.course, held: true };
+  }
   if (!m.landed && ((n.speed > 0.5 && n.steadyS <= 0) || !sameSpeed(n.speed, speed0))) n.from.steady = false;
   if (n.tight && (m.landed || n.steadyS < SETTLE_S || m.heading === null || Math.abs(wrap180(m.heading - n.tight.heading)) > TRACK_HOLD_DEG || !sameSpeed(n.speed, n.tight.speed))) n.tight = null;
   n.course = n.drift = undefined;

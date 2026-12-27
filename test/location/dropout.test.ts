@@ -126,3 +126,18 @@ test('a decoupled ship at a body goes the way its two readings showed, whatever 
   assert.ok(Math.abs(c.course! - 90) < 0.5, `${c.course}`);
   assert.ok(c.lon > 20 + step);
 });
+
+test('a ship that decouples keeps the way it had while its speed stays, with the wide ±', () => {
+  const fly = (c: Carry, t: number, over: Partial<Motion>) => carryOn(c, { aboard: true, coupled: true, landed: false, quantum: false, speed: 200, climb: 0, altitude: 5000, heading: 90, ...over }, T + t * 1000);
+  let c = startCarry(pointOf(body, { lat: 0, lon: 20, height: 5000 }, T), T, body.system);
+  for (let s = 1; s <= 10; s++) c = fly(c, s, {});
+  const before = { lon: c.lon, error: c.error };
+  for (let s = 11; s <= 20; s++) c = fly(c, s, { coupled: false, heading: 270 });
+  assert.deepEqual([c.course, c.drift], [90, 2]);
+  assert.ok(c.lon > before.lon && c.error > before.error + 3900);
+  for (let s = 21; s <= 25; s++) c = fly(c, s, { coupled: false, speed: 150 });
+  assert.equal(c.course, undefined);
+  // and it does not come back by itself
+  for (let s = 26; s <= 30; s++) c = fly(c, s, { coupled: false, speed: 200 });
+  assert.equal(c.course, undefined);
+});
