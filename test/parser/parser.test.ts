@@ -10,7 +10,7 @@ import path from 'node:path';
 import os from 'node:os';
 import { linuxSettingsFix } from '../../electron/modules/linux-game-paths.ts';
 import { fileURLToPath } from 'node:url';
-import { parseLogContent, resetParserState, PARSER_PATTERNS, PARSER_PATTERN_META } from '../../electron/modules/log-parser.ts';
+import { parseLogContent, oldLogReader, getCurrentUsername, resetParserState, PARSER_PATTERNS, PARSER_PATTERN_META } from '../../electron/modules/log-parser.ts';
 import { emitted, clearEmitted, deaths } from './stubs/stubs';
 import { Sc50LogTracker, prettyPlace } from '../../electron/modules/sc50-log-events.ts';
 import { withoutPlaceholder } from '../../shared/placeholder.ts';
@@ -874,4 +874,21 @@ test('leaving on purpose or after a crash: only that the contract is no longer t
   await parse([banner('00:00', 1, 'Contract Accepted:  Sample Run'), disconnect('05:00', 'SC_Default', 0)].join('\n'));
   await parse([banner('06:00', 2, 'Contract Accepted:  Other Run'), newSession('07:00')].join('\n'));
   assert.deepEqual(lost().map(e => e.eventDescription), ['Contract no longer tracked', 'Contract no longer tracked']);
+});
+
+test('reading an old log leaves what the live log said alone, also when it is stopped halfway', async () => {
+  const line = (name: string) => `<2026-01-01T00:00:00.000Z> [Notice] <AccountLoginCharacterStatus_Character> Character: createdAt 1 - updatedAt 1 - geid 200000000009 - accountId 1 - name ${name} - state STATE_CURRENT [Team_GameServices][Login]`;
+  await parse(line('Test_Ava'));
+  assert.equal(getCurrentUsername(), 'Test_Ava');
+  const old = oldLogReader();
+  const first = old(line('Test_Bo'));
+  const live = parse('a live line meanwhile');
+  await Promise.all([first, live]);
+  assert.equal(getCurrentUsername(), 'Test_Ava');
+  // a reset that comes while the old log has its turn is meant for the live one
+  const second = old(line('Test_Cy'));
+  await Promise.resolve();
+  resetParserState();
+  await second;
+  assert.equal(getCurrentUsername(), null);
 });
