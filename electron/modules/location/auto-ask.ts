@@ -3,13 +3,14 @@
  * sent by typer.ts, and the player's copied text given back. No Electron or native import.
  */
 import { needAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
-import { ARRIVAL_QUIET_MS, badMoment, KeyWatch, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
+import { ARRIVAL_QUIET_MS, badMoment, KeyWatch, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
 import { parseShowLocation, type Vec } from '../../../shared/location/geo';
 import { sendShowLocation, type Keys } from './typer';
 
 /** The game copies the line almost at once; this long without it and the try failed. */
 export const ANSWER_MS = 3000;
 const ANSWER_POLL_MS = 50;
+const VK_ALT = 0x12;
 /** The player's own key waits this long for a good moment, then it is forgotten: nothing is queued. */
 export const ONCE_MS = 5000;
 /** This long after a jump the position is urgent: shorter quiet, and a try that was not sent is made again. */
@@ -89,6 +90,8 @@ export class AutoAsk {
   #d: AutoDeps;
   #watch = new KeyWatch();
   #held = new Set<number>();
+  /** The game was seen not to be the window in front. */
+  #away = false;
   #lastKeyAt: number | null = null;
   #lastAskAt: number | null = null;
   /** The player's own key, until this time. */
@@ -116,6 +119,17 @@ export class AutoAsk {
 
   get stopped(): boolean {
     return this.#stopped;
+  }
+
+  /** A try is under way. */
+  get asking(): boolean {
+    return this.#busy;
+  }
+
+  /** What has been in the way long enough to be named, in a few words; '' = nothing. */
+  get inTheWay(): string {
+    const b = this.#blocked;
+    return b?.said ? BLOCKED_TEXT[b.why].replace(/^Waiting: /, '').replace(/ \(.*$|, or something.*$|\.$/g, '') : '';
   }
 
   /** Would it ask on its own, for somebody doing this? */
@@ -175,12 +189,15 @@ export class AutoAsk {
     for (const vk of WATCHED_KEYS) {
       const down = d.keys.down(vk);
       // only presses the game saw change its chat and screens
-      if (down && !this.#held.has(vk) && inFront && this.#watch.press(vk, now)) this.#answered = false;
+      // Tab with Alt is the player leaving for another window, not a map
+      if (down && !this.#held.has(vk) && inFront && !(vk === VK.tab && d.keys.down(VK_ALT)) && this.#watch.press(vk, now)) this.#answered = false;
       if (down) this.#held.add(vk);
       else this.#held.delete(vk);
     }
     const keyHeld = d.keys.anyHeld();
-    if (keyHeld) this.#lastKeyAt = now;
+    // keys used elsewhere don't count; back in the game, the quiet starts from there
+    if (inFront && (keyHeld || this.#away)) this.#lastKeyAt = now;
+    this.#away = !inFront;
 
     const once = now < this.#onceUntil;
     if (!once && this.#stopped) return; // said when it stopped

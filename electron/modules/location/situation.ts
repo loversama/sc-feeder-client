@@ -18,7 +18,7 @@ export class SituationWatch {
     this.#standingSince = kind === 'standing' ? (this.#standingSince ?? now) : null;
     return {
       ...facts,
-      fixAt: carry?.fixAt ?? null,
+      fixAt: carry?.readAt ?? null,
       position: carry && !carry.ended ? { error: carry.error, height: carry.height } : null,
       situation: kind,
       standingSince: this.#standingSince,

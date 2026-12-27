@@ -38,6 +38,8 @@ const service = new LocationService({
   gameRunning: isGameRunning,
   streaming,
   motion,
+  places: (now) => snapshot(now)?.where?.path.map((x) => x.name) ?? [],
+  onTurn: (body, degrees, used) => logger.info(MODULE_NAME, `turn of ${body}: off by ${degrees} degrees${used ? ', now used' : ''}`),
   system: (now) => {
     const id = snapshot(now)?.where?.path[0]?.id?.toLowerCase() ?? '';
     return ['stanton', 'pyro', 'nyx'].find((n) => id.includes(n)) ?? null;
@@ -60,10 +62,11 @@ function situation(now: number): ReturnType<AutoDeps['situation']> {
   return watch.next(m, service.carried, { gapS: getTelemetrySettings().locationAskGap, liveSince, inTown: snapshot(now)?.where?.armistice === true }, now);
 }
 
-/** A jump has just ended and the automatic /showlocation is going to get the position. */
-export function fetchingPosition(now: number): boolean {
+/** For the route box: is a position on its way, and what is in the way of it. */
+export function positionOnItsWay(now: number): { fetching: boolean; auto?: string } {
   const s = situation(now);
-  return !!s && s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !!auto?.willAsk(s.situation, s.fixAt);
+  if (!s || !auto?.willAsk(s.situation, s.fixAt)) return { fetching: !!auto?.asking };
+  return { fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay };
 }
 
 function moment(now: number): ReturnType<AutoDeps['moment']> {

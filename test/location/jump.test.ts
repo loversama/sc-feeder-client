@@ -200,10 +200,10 @@ test('2: a reading high above a planet stays, the tail of its jump does not end 
   let c = carryOn(high(), { ...flight, altitude: 400_000 }, T + 250);
   assert.equal(c.ended, null);
   assert.ok(livePosition(c, T + 250));
-  // 6 km of drift is close enough from 390 km up, not down at 1 km
-  c = carryOn({ ...c, error: 6000 }, { ...flight, speed: 100, altitude: 390_000 }, T + 500);
+  // a ship's estimate stays with its ±, up to what the server takes
+  c = carryOn({ ...c, error: 60_000 }, { ...flight, speed: 100, altitude: 1000 }, T + 500);
   assert.equal(c.ended, null);
-  assert.equal(carryOn(c, { ...flight, altitude: 1000 }, T + 750).ended, 'loose');
+  assert.equal(carryOn({ ...c, error: 96_000 }, { ...flight, altitude: 1000 }, T + 750).ended, 'loose');
   let tail = carryOn(high(), { ...flight, quantum: true }, T + 250);
   tail = carryOn(tail, { ...flight, speed: 20_000 }, T + 3000);
   assert.equal(tail.ended, null);
@@ -321,16 +321,16 @@ test('5: after 20 s the settings say what is in the way, and stop saying it', as
   g.answers(1000);
   await g.until(g.o.now + 2000);
   assert.equal(g.status.at(-1), '');
-  // a menu key: said too
+  // an open chat: said too
   const m = app();
   m.o.motion = { ...flight };
   await m.until(at(45, 19));
   m.answers(1000);
-  m.o.down.add(VK.f2);
+  m.o.down.add(VK.enter);
   await m.step();
   m.o.down.clear();
   await m.until(at(45, 25) + BLOCKED_SAY_MS + 1000);
-  assert.equal(m.status.at(-1), BLOCKED_TEXT['menu or map probably open']);
+  assert.equal(m.status.at(-1), BLOCKED_TEXT['chat probably open']);
 });
 
 test('5: the route box says the position is being fetched; "lost" only when nothing is getting it', () => {
@@ -342,4 +342,40 @@ test('5: the route box says the position is being fetched; "lost" only when noth
   };
   assert.deepEqual([view(true).title, view(true).detail], ['Arrived', 'Getting your position']);
   assert.equal(view(false).title, 'Position lost');
+});
+
+/**
+ * The stretch of the log after the arrival: a screenshot, hands on the keys, the other screen, Alt+Tab. Seconds from
+ * the moment the hands rest in the game until the first try.
+ */
+async function afterArrival(shot: boolean) {
+  const g = app();
+  g.o.motion = { ...flight };
+  g.answers(200_000);
+  await g.until(at(47, 30));
+  g.o.motion = { ...flight, speed: 700, altitude: 200_000 };
+  if (shot) g.clip.set({ image: 7 });
+  // flying with a hand on the keys, then Alt+Tab to the other screen and back
+  g.o.held = true;
+  await g.until(at(49, 40));
+  g.o.down.add(0x12);
+  g.o.down.add(VK.tab);
+  await g.step();
+  g.o.down.clear();
+  g.o.front = false;
+  g.o.held = false;
+  await g.until(at(49, 46));
+  g.o.front = true;
+  const back = g.o.now;
+  const before = g.o.sent;
+  while (g.o.sent === before && g.o.now < back + 400_000) await g.step();
+  return Math.round((g.o.now - back) / 100) / 10;
+}
+
+test('7, 8: after Alt+Tab the first try comes with the first quiet moment, with or without a screenshot', async () => {
+  for (const shot of [false, true]) {
+    const s = await afterArrival(shot);
+    console.log(`# first try ${s} s after coming back${shot ? ', a screenshot on the clipboard' : ''}`);
+    assert.ok(s < 5, `${s}`);
+  }
 });

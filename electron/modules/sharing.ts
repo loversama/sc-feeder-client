@@ -4,7 +4,7 @@ import { SERVER_API_URL } from './server-config';
 export type ShareSide = { orgs: string[]; party: boolean };
 /** Body-cam is shown here, but this PC's own setting decides (bodycam-manager). */
 /** `gameParty`: use the player's in-game party (absent: a server from before it). */
-export type Sharing = { partyNoticeDue?: boolean; gearNoticeDue?: boolean; gearOrgNoticeDue?: boolean; partyAllNoticeDue?: boolean; gear?: ShareSide; gameParty?: boolean; telemetry: ShareSide & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean; partyLive?: boolean }; location: ShareSide; contracts: ShareSide; status: ShareSide; spending: ShareSide; availableOrgs: string[] };
+export type Sharing = { partyNoticeDue?: boolean; gearNoticeDue?: boolean; gearOrgNoticeDue?: boolean; partyAllNoticeDue?: boolean; gear?: ShareSide; gameParty?: boolean; sendExact?: boolean; telemetry: ShareSide & { all: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean; partyLive?: boolean }; location: ShareSide; contracts: ShareSide; status: ShareSide; spending: ShareSide; availableOrgs: string[] };
 export type SharingResult = { ok: true; sharing: Sharing } | { ok: false; reason: 'signed-out' | 'unsupported' | 'failed' };
 
 /** Whether this player's position and quantum trips go to the star map (rule: shared/map-share-prompt.ts). */

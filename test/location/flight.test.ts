@@ -1,0 +1,171 @@
+/**
+ * Scripted flights over made-up spots: a position is always there, and the truth always lies within its ±.
+ */
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { carryOn, livePosition, startCarry, SITE_M, type Carry, type Motion } from '../../shared/location/carry';
+import { needAsk } from '../../shared/location/ask';
+import { ALL_BODIES, bodyById, groundDistance, pointOf, siteNamed, step } from '../../shared/location/geo';
+import { LocationService, SETTLE_MS } from '../../electron/modules/location/location-service';
+import { KeyWatch, MENU_WAIT_MS, VK } from '../../shared/location/moment';
+import { RouteRun, type Route, type RouteInput } from '../../shared/location/route';
+
+const T = Date.UTC(2026, 11, 27, 15, 45, 0);
+const flight: Motion = { aboard: true, heading: 90, speed: 0, climb: 0, altitude: null, landed: false, quantum: false, coupled: true };
+const read = (bodyId: string, lat: number, lon: number, height: number, at: number) => startCarry(pointOf(bodyById(bodyId)!, { lat, lon, height }, at), at, bodyById(bodyId)!.system);
+
+/** Ten minutes down from an arrival; `asks`: a reading is taken whenever one is called for, at most every 30 s. */
+function descent(bodyId: string, share: number, speed: number, asks: boolean) {
+  const body = bodyById(bodyId)!;
+  let height = body.radius * share;
+  let c: Carry = read(bodyId, 10, 20, height, T);
+  const spot = { lat: 10, lon: 20 };
+  let shown = 0, missing = 0, longest = 0, gap = 0, lastAsk = T;
+  for (let s = 1; s <= 600; s++) {
+    const now = T + s * 1000;
+    const climb = height > 0 ? -Math.min(height, height / Math.max(1, 601 - s), speed) : 0;
+    height += climb;
+    Object.assign(spot, step(spot, 90, Math.sqrt(speed * speed - climb * climb), body.radius + height));
+    c = carryOn(c, { ...flight, speed, climb, altitude: height }, now);
+    const position = livePosition(c, now);
+    if (position) (shown++, (gap = 0));
+    else (missing++, (longest = Math.max(longest, ++gap)));
+    const reason = asks && needAsk({ now, gapS: 30, liveSince: T - 60_000, lastAskAt: lastAsk, fixAt: c.fixAt, position: c.ended ? null : { error: c.error, height: c.height }, situation: c.bodyId ? 'flying' : 'space', standingSince: null, arrivedAt: null, inTown: false });
+    if (reason) {
+      lastAsk = now;
+      c = startCarry(pointOf(body, { ...spot, height }, now), now, body.system);
+    }
+  }
+  return { shown, missing, longest };
+}
+
+test('after an arrival at 5 to 190 % of the radius the position is there all the way down, for every body', () => {
+  let shown = 0, all = 0;
+  for (const b of ALL_BODIES) {
+    for (const share of [0.05, 0.19, 0.21, 0.5, 0.9, 1.5, 1.9]) {
+      const r = descent(b.id, share, 800, true);
+      shown += r.shown;
+      all += r.shown + r.missing;
+      assert.ok(r.longest <= 30, `${b.id} ${share}: missing ${r.longest} s`);
+      // and with no reading at all, five minutes at least
+      assert.ok(descent(b.id, share, 150, false).shown >= 300, `${b.id} ${share}, no readings`);
+    }
+  }
+  console.log(`# position shown ${((100 * shown) / all).toFixed(1)} % of the time over ${all / 600} descents`);
+});
+
+type Leg = { s: number; speed: number; heading?: number; turn?: number; course?: number; coupled?: boolean; climb?: number; landed?: boolean };
+
+/** `course`: where the ship really goes; absent = where the nose points. */
+function fly(legs: Leg[]) {
+  const body = bodyById('daymar')!;
+  let truth = { lat: 10, lon: 20 }, height = 2000, heading = 90, now = T, worst = 0, moved = 0;
+  let c = read('daymar', 10, 20, height, T);
+  for (const leg of legs) {
+    heading = leg.heading ?? heading;
+    for (let t = 0; t < leg.s * 10; t++) {
+      now += 100;
+      heading = (heading + (leg.turn ?? 0) / 10 + 360) % 360;
+      height += (leg.climb ?? 0) / 10;
+      truth = step(truth, leg.course ?? heading, leg.speed / 10, body.radius + height);
+      moved += leg.speed / 10;
+      c = carryOn(c, { ...flight, heading, speed: leg.speed, climb: leg.climb ?? 0, altitude: height, coupled: leg.coupled ?? true, landed: !!leg.landed }, now);
+      assert.ok(livePosition(c, now), 'there');
+      const off = groundDistance(truth, c, body.radius + height);
+      worst = Math.max(worst, off - c.error);
+    }
+  }
+  return { off: groundDistance(truth, c, body.radius + height), error: c.error, worst, moved };
+}
+
+const FLIGHTS: Record<string, Leg[]> = {
+  straight: [{ s: 60, speed: 150 }],
+  fast: [{ s: 60, speed: 900 }],
+  turning: [{ s: 20, speed: 200 }, { s: 30, speed: 200, turn: 12 }, { s: 20, speed: 200 }],
+  'gentle turn': [{ s: 60, speed: 200, turn: 2 }],
+  strafing: [{ s: 60, speed: 120, course: 180 }],
+  reversing: [{ s: 40, speed: 120, course: 270 }],
+  'drifting decoupled while turning': [{ s: 30, speed: 100, turn: 12, course: 90, coupled: false }],
+  'drifting decoupled, nose straight': [{ s: 30, speed: 500, course: 0, coupled: false }],
+  'hovering and turning on the spot': [{ s: 30, speed: 1, turn: 36 }],
+  landing: [{ s: 30, speed: 150 }, { s: 40, speed: 20, climb: -40 }, { s: 30, speed: 0, climb: 0, landed: true }],
+};
+
+test('the truth lies within ± in every scripted flight', () => {
+  for (const [name, legs] of Object.entries(FLIGHTS)) {
+    const r = fly(legs);
+    console.log(`# ${name}: flew ${Math.round(r.moved)} m, off ${Math.round(r.off)} m, says ±${Math.round(r.error)} m`);
+    assert.ok(r.worst <= 1, `${name}: ${Math.round(r.worst)} m outside`);
+  }
+});
+
+const nyx = bodyById('nyx-i')!;
+const site = siteNamed(['Nyx', "Baltz's Main Site"], 'nyx')!;
+const other = siteNamed(["Decker's Central"], 'nyx')!;
+
+function service() {
+  const o = { now: T, clip: '', names: [] as string[], motion: { ...flight } as Motion, turns: [] as string[] };
+  const s = new LocationService({
+    readClipboard: () => o.clip, enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => o.motion,
+    system: () => 'nyx', places: () => o.names, onTurn: (b, d, used) => o.turns.push(`${b} ${d} ${used}`), now: () => o.now,
+  });
+  const run = (seconds: number) => { for (let i = 0; i < seconds * 4; i++) { o.now += 250; s.tick(); } };
+  run(SETTLE_MS / 1000 + 1);
+  return { o, s, run };
+}
+
+test('a named site counts as a position, and beats an estimate that says somewhere else', () => {
+  const { o, s, run } = service();
+  // arrival, a reading, 12 minutes of flight over 530 km without another, then the game names the site
+  s.take(pointOf(nyx, { lat: 68, lon: 7, height: 200_000 }, o.now), o.now);
+  o.motion = { ...flight, heading: 180, speed: 740 };
+  run(12 * 60);
+  o.motion = { ...flight, speed: 0, landed: true };
+  o.names = ['Nyx', 'Nyx I', "Baltz's Main Site"];
+  run(1);
+  const p = s.position()!;
+  assert.ok(groundDistance(p, site, nyx.radius) <= p.error && p.error >= SITE_M, `${p.lat} ±${p.error}`);
+  // nothing known before: the name alone is enough, and it is not taken for a reading
+  const fresh = service();
+  fresh.o.names = ["Baltz's Main Site"];
+  fresh.run(1);
+  assert.equal(fresh.s.position()!.bodyId, 'nyx-i');
+  assert.equal(fresh.s.carried!.readAt, null);
+});
+
+test('two readings at two sites that agree correct the turn of the body; only degrees are told', () => {
+  const { o, s, run } = service();
+  const at = (where: typeof site) => {
+    o.names = [where.name];
+    run(1);
+    s.take(pointOf(nyx, { lat: where.lat, lon: where.lon - 3, height: 0 }, o.now), o.now);
+  };
+  at(site);
+  assert.ok(Math.abs(s.carried!.lon - (site.lon - 3)) < 0.01, 'one site alone changes nothing');
+  at(site);
+  at(other);
+  assert.ok(Math.abs(s.carried!.lon - other.lon) < 0.01 && s.carried!.checked);
+  assert.deepEqual(o.turns, ['nyx-i 3 false', 'nyx-i 3 false', 'nyx-i 3 true']);
+});
+
+test('a point in open space without a system is not "no position" for the route', () => {
+  const route = { v: 1, id: 'r', rev: 1, target: { kind: 'place', name: 'X', system: 'nyx', body: 'nyx-i', lat: 0, lon: 0 }, steps: [{ kind: 'descend', say: 'Down', to: { name: 'Nyx I', system: 'nyx', body: 'nyx-i', lat: 0, lon: 0 } }] } as Route;
+  const run = new RouteRun(route, T);
+  const i = (now: number): RouteInput => ({ now, telemetry: true, system: null, path: [], jump: { phase: 'idle', distance: null, eta: null, spool: 0 }, speed: 100,
+    me: { system: '', bodyId: null, lat: 0, lon: 0, height: 0, point: { x: nyx.centre.x + 3_000_000, y: nyx.centre.y, z: 0 }, error: 500, estimate: true, fixAt: T } });
+  run.view(i(T));
+  const v = run.view(i(T + 60_000));
+  assert.equal(v.stage, 'go');
+  assert.ok(v.distance! > 0);
+});
+
+test('one press of a menu or map key is waited for ten seconds at most, however many there were', () => {
+  for (const vk of [VK.escape, VK.f1, VK.f2, VK.i, VK.f11, VK.tab]) {
+    const w = new KeyWatch();
+    for (let presses = 1; presses <= 3; presses++) {
+      w.press(vk, T + presses * 1000);
+      assert.equal(w.open(T + presses * 1000 + MENU_WAIT_MS), null, `key ${vk}, ${presses} presses`);
+    }
+  }
+  assert.equal(MENU_WAIT_MS, 10_000);
+});

@@ -82,7 +82,7 @@ test('motion from the telemetry sections', () => {
   assert.equal(motionOf(quiet(5000), T, false), null);
   assert.equal(motionOf(state(null), T, false)!.aboard, false);
   const m = motionOf(state({ flight: { state: {}, instruments: { speed: 120, heading: 90, altitude: 3.4e38, radar_altitude: 5 } } }), T, false)!;
-  assert.deepEqual(m, { aboard: true, heading: 90, speed: 120, climb: 0, altitude: null, landed: false, quantum: false });
+  assert.deepEqual(m, { coupled: false, aboard: true, heading: 90, speed: 120, climb: 0, altitude: null, landed: false, quantum: false });
   assert.equal(motionOf(state({ flight: { instruments: { speed: 30_000 } } }), T, false)!.quantum, true);
 });
 

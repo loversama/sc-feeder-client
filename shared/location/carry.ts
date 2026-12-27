@@ -5,22 +5,36 @@
  * What it cannot know: heading is where the nose points (sliding, strafing and reversing are not seen) and telemetry has
  * nothing at all on foot. So every carried position says how far off it may be, and it ends when that is too loose.
  */
-import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, spotOn, step, type NearPlace, type Vec } from './geo';
+import { bearing, bodyAt, bodyById, groundDistance, nearestPlace, pointOf, spotOn, step, wrap180, type NearPlace, type Site, type Vec } from './geo';
 
 /** A reading is this exact: metres. */
 export const FIX_ERROR = 30;
-/** Added per metre carried on. */
-export const DRIFT_PER_METRE = 0.1;
+/** A named site is this big, as far as we know: metres. */
+export const SITE_M = 1500;
+/**
+ * Added per metre carried along the nose. Telemetry has no direction of travel: below `FAST_SPEED` a ship can strafe
+ * or reverse with its nose still, so the truth may be twice the distance away from the point.
+ */
+export const DRIFT_PER_METRE = 0.15;
+export const BLIND_PER_METRE = 2;
+export const FAST_SPEED = 400;
+/** A nose turning faster than this, degrees a second, says nothing about where the ship goes; nor for a while after. */
+export const TURN_PER_S = 3;
+export const SETTLE_S = 3;
+/** A direction measured between two readings holds while the nose stays this near to where it was, degrees. */
+export const TRACK_HOLD_DEG = 10;
 /** How fast somebody can get away on foot, m/s. */
 export const FOOT_SPEED = 5;
-/** Faster than this is quantum travel or open space, not flying over a body, m/s. */
+/** Faster than this is quantum travel, not flying, m/s. */
 export const MAX_FLYING_SPEED = 2500;
 /** Longest stretch between two frames that is worked out; anything more only widens the error. */
 export const MAX_STEP_S = 1.5;
-/** Looser than this is no position any more, metres. */
+/** Walked this far without a reading, it is no position any more, metres. */
 export const TOO_LOOSE = 5000;
-/** High up, this share of the height is still close enough to show (the next reading is asked for at half of it). */
-export const END_OF_HEIGHT = 0.1;
+/** In a ship the estimate stays, with its ±, up to this: the server takes no more than 100 km. */
+export const MAX_ERROR = 95_000;
+/** A body is left this far beyond its zone, so that a ship at the edge does not go in and out. */
+export const LEAVE_ZONE = 1.05;
 /** Right after a reading, telemetry that still says "jumping" is the end of the jump the reading was taken after. */
 export const JUMP_TAIL_MS = 10_000;
 /** A reading older than this is over, however still the ship stood. */
@@ -38,13 +52,15 @@ export type Motion = {
   landed: boolean;
   /** Quantum drive under way. */
   quantum: boolean;
+  /** The flight computer holds the ship to its nose (not decoupled). Absent = not known. */
+  coupled?: boolean;
 };
 
-export type Ended = 'quantum' | 'left' | 'loose' | 'old';
+export type Ended = 'quantum' | 'loose' | 'old';
 
 export type Carry = {
   system: string;
-  /** null = a reading in open space: a point that only gets looser, never moved. */
+  /** null = open space: a point that only gets looser, never moved. */
   bodyId: string | null;
   point: Vec;
   lat: number;
@@ -61,6 +77,19 @@ export type Carry = {
   speed: number;
   /** A frame outside a jump has been seen since the reading. */
   calm: boolean;
+  /** The last real reading; null when there is none and the point is a named site. */
+  readAt: number | null;
+  /** Metres walked since. */
+  walked: number;
+  /** The nose at the last frame, and how long it has been nearly still. */
+  heading: number | null;
+  steadyS: number;
+  /** Where the reading was, and whether the nose has been still and the ship coupled ever since. */
+  from: { lat: number; lon: number; steady: boolean };
+  /** Direction of travel less the nose, measured between two readings, and the nose it was measured at. */
+  track: { offset: number; heading: number } | null;
+  /** The body's turn was checked at known sites. */
+  checked: boolean;
   ended: Ended | null;
 };
 
@@ -70,7 +99,23 @@ export function startCarry(p: Vec, at: number, system?: string | null): Carry {
   return {
     system: body?.system ?? system ?? '', bodyId: body?.id ?? null, point: p, lat: s.lat, lon: s.lon, height: s.height,
     fixAt: at, at, error: FIX_ERROR, altitude0: null, height0: s.height, speed: 0, calm: false, ended: null,
+    readAt: at, walked: 0, heading: null, steadyS: 0, from: { lat: s.lat, lon: s.lon, steady: true }, track: null, checked: false,
   };
+}
+
+/** The game names the site the player is at: that beats an estimate that says somewhere else. */
+export function siteCarry(site: Site, at: number, readAt: number | null): Carry {
+  const s = { lat: site.lat, lon: site.lon, height: site.height };
+  const c = startCarry(pointOf(site.body, s, at), at, site.body.system);
+  return { ...c, ...s, bodyId: site.body.id, height0: s.height, error: SITE_M, readAt, from: { ...c.from, steady: false } };
+}
+
+/** The direction of travel, from the reading before and the one that follows it, when the nose was still all along. */
+export function trackFrom(before: Carry, after: Carry): Carry['track'] {
+  const body = after.bodyId ? bodyById(after.bodyId) : null;
+  if (!body || before.bodyId !== after.bodyId || before.readAt === null || !before.from.steady || before.heading === null) return null;
+  const moved = groundDistance(before.from, after, body.radius);
+  return moved > 200 ? { offset: wrap180(bearing(before.from, after) - before.heading), heading: before.heading } : null;
 }
 
 const sane = (n: number | null): n is number => n !== null && Number.isFinite(n) && Math.abs(n) < 1e9;
@@ -89,37 +134,50 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   if (!m.aboard) {
     n.speed = 0;
     n.error += FOOT_SPEED * dt;
-  } else {
-    n.speed = sane(m.speed) ? Math.abs(m.speed) : c.speed;
-    const stepS = Math.min(dt, MAX_STEP_S);
-    n.error += n.speed * (dt - stepS);
-    if (!m.landed) {
-      const climb = sane(m.climb) ? m.climb : 0;
-      const ground = Math.sqrt(Math.max(0, n.speed * n.speed - climb * climb)) * stepS;
-      const body = c.bodyId ? bodyById(c.bodyId) : null;
-      if (!body) n.error += n.speed * stepS;
-      else if (m.heading === null) n.error += ground;
-      else if (ground > 0.05) {
-        const to = step(c, m.heading, ground, body.radius + Math.max(0, c.height));
-        n.lat = to.lat;
-        n.lon = to.lon;
-        n.error += ground * DRIFT_PER_METRE;
-      }
-      n.height += climb * stepS;
-    }
-    // The game's own altitude beats adding up the climb: its change since the reading is added to the reading's height.
-    if (sane(m.altitude)) {
-      if (n.altitude0 === null) {
-        n.altitude0 = m.altitude;
-        n.height0 = n.height;
-      } else n.height = n.height0 + (m.altitude - n.altitude0);
-    }
-    const body = c.bodyId ? bodyById(c.bodyId) : null;
-    // climbed away since the reading: a reading taken high up (right after a jump) stays
-    if (body && n.height - n.height0 > body.radius * 0.2) return { ...n, ended: 'left' };
+    n.walked += FOOT_SPEED * dt;
+    n.heading = null;
+    n.steadyS = 0;
+    n.from = { ...c.from, steady: false };
+    return n.walked > TOO_LOOSE ? { ...n, ended: 'loose' } : n;
   }
-  if (n.error > Math.max(TOO_LOOSE, END_OF_HEIGHT * n.height)) return { ...n, ended: 'loose' };
-  return n;
+  n.speed = sane(m.speed) ? Math.abs(m.speed) : c.speed;
+  const stepS = Math.min(dt, MAX_STEP_S);
+  n.error += n.speed * (dt - stepS);
+  const turned = m.heading === null || c.heading === null ? null : Math.abs(wrap180(m.heading - c.heading));
+  const still = m.heading !== null && (turned === null || turned <= TURN_PER_S * Math.max(dt, 0.5));
+  // the first frame has nothing to compare with: it counts as settled
+  n.steadyS = !still || !m.coupled ? 0 : c.heading === null && c.at === c.fixAt ? SETTLE_S : c.steadyS + stepS;
+  n.heading = m.heading;
+  if (!m.landed && n.speed > 0.5 && n.steadyS <= 0) n.from = { ...c.from, steady: false };
+  if (!m.landed) {
+    const climb = sane(m.climb) ? m.climb : 0;
+    const ground = Math.sqrt(Math.max(0, n.speed * n.speed - climb * climb)) * stepS;
+    const body = c.bodyId ? bodyById(c.bodyId) : null;
+    if (!body) n.error += n.speed * stepS;
+    else if (n.steadyS < SETTLE_S || m.heading === null) n.error += ground;
+    else if (ground > 0.05) {
+      const track = c.track && Math.abs(wrap180(m.heading - c.track.heading)) <= TRACK_HOLD_DEG ? c.track.offset : 0;
+      const to = step(c, m.heading + track, ground, body.radius + Math.max(0, c.height));
+      n.lat = to.lat;
+      n.lon = to.lon;
+      n.error += ground * (n.speed >= FAST_SPEED ? DRIFT_PER_METRE : BLIND_PER_METRE);
+    }
+    n.height += climb * stepS;
+  }
+  // The game's own altitude beats adding up the climb: its change since the reading is added to the reading's height.
+  if (sane(m.altitude)) {
+    if (n.altitude0 === null) {
+      n.altitude0 = m.altitude;
+      n.height0 = n.height;
+    } else n.height = n.height0 + (m.altitude - n.altitude0);
+  }
+  const body = c.bodyId ? bodyById(c.bodyId) : null;
+  // out of the body's space: from here on a point in the system, which the planet no longer carries round
+  if (body && body.radius + n.height > body.zone * LEAVE_ZONE) {
+    n.point = pointOf(body, n, now);
+    n.bodyId = null;
+  }
+  return n.error > MAX_ERROR ? { ...n, ended: 'loose' } : n;
 }
 
 /** What may be shown and shared at `now`; null when there is nothing honest to show. */
@@ -146,7 +204,7 @@ export const QUIET_MS = 10_000;
  * with the position; it does not make the app ask for readings more often. Remove an entry once it is confirmed.
  */
 export const UNCONFIRMED_M = 4000;
-const unconfirmed = (c: Carry) => (c.bodyId && (c.bodyId === 'hurston' || c.system === 'pyro' || c.system === 'nyx') ? UNCONFIRMED_M : 0);
+const unconfirmed = (c: Carry) => (c.bodyId && !c.checked && (c.bodyId === 'hurston' || c.system === 'pyro' || c.system === 'nyx') ? UNCONFIRMED_M : 0);
 
 export function livePosition(c: Carry | null, now: number): LivePosition | null {
   if (!c || c.ended || now - c.fixAt > MAX_AGE_MS) return null;

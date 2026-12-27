@@ -113,3 +113,18 @@ export function nearestPlace(body: Body, s: Spot): NearPlace | null {
   }
   return best;
 }
+
+export type Site = { id: string; name: string; body: Body; lat: number; lon: number; height: number };
+
+/** The listed place the game names, in that system; `names` from the outermost to the innermost. */
+export function siteNamed(names: string[], system: string | null): Site | null {
+  for (let i = names.length - 1; i >= 0; i--) {
+    const wanted = names[i].trim().toLowerCase();
+    for (const [id, name, on, lat, lon, dist] of SURFACE_PLACES) {
+      if (name.toLowerCase() !== wanted) continue;
+      const body = bodyById(on);
+      if (body && (!system || body.system === system)) return { id, name, body, lat, lon, height: dist ? dist - body.radius : 0 };
+    }
+  }
+  return null;
+}

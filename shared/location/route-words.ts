@@ -66,6 +66,7 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
   if (v.stage === 'arrived') return { ...out, stepLine: 'ROUTE', title: 'Arrived', detail: [v.target, v.targetPlace].filter(Boolean).join(' · '), big: '', glyph: 'done', bearing: null };
   if (v.stage === 'ended') return { ...out, stepLine: 'ROUTE', title: 'Route ended', detail: `${v.target} no longer shares their location`, big: '', glyph: 'ended', bearing: null };
   if (v.fetching) return { ...out, title: 'Arrived', detail: 'Getting your position', big: '', glyph: 'done', bearing: null };
+  if (v.stage === 'lost' && v.getting !== undefined) return { ...out, title: 'Getting your position', detail: v.getting || `To ${v.target}`, small: out.big ? 'last known' : '', glyph: 'lost', bearing: null };
   if (v.stage === 'lost') return { ...out, title: 'Position lost', detail: v.needsReading ? 'Type /showlocation' : 'Waiting for the game', small: out.big ? 'last known' : '', glyph: 'lost', bearing: null };
   if (v.stage === 'off') return { ...out, stepLine: 'ROUTE', title: 'Off the route', detail: `To ${v.target}`, glyph: v.bearing === null ? 'jump' : 'ground', bearing: v.bearing ?? v.targetBearing };
   if (v.stage === 'jumping') return { ...out, title: `Jumping to ${v.to}`, detail: 'In quantum', small: v.seconds === null ? '' : `${Math.max(0, Math.round(v.seconds))} s left`, glyph: 'run' };

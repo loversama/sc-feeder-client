@@ -5,13 +5,15 @@
  * while. Text that is not exactly the game's coordinates line is dropped where it is read: never kept, logged or sent.
  * This file never writes the clipboard (the automatic /showlocation does, and gives the player's text back).
  */
-import { carryOn, livePosition, startCarry, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
-import { parseShowLocation, type Vec } from '../../../shared/location/geo';
+import { carryOn, livePosition, SITE_M, siteCarry, startCarry, trackFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
+import { groundDistance, parseShowLocation, rad, siteNamed, wrap180, type Site, type Vec } from '../../../shared/location/geo';
 
 /** A reading is stamped when it is seen, and a second of turning is up to 700 m: look often. */
 export const POLL_MS = 250;
 /** Telemetry must have been live this long before the clipboard is looked at. */
 export const SETTLE_MS = 20_000;
+/** Two sites must say the same turn of a body this closely before it is used, degrees. */
+export const TURN_AGREES_DEG = 0.2;
 
 export type LocationDeps = {
   readClipboard(): string;
@@ -24,6 +26,10 @@ export type LocationDeps = {
   motion(now: number): Motion | null;
   /** 'stanton', 'pyro', 'nyx' when telemetry says, else null. */
   system(now: number): string | null;
+  /** The names of where the game says the player is, outermost first. */
+  places?(now: number): string[];
+  /** A reading taken at a named site showed the body's turn to be off by this. Degrees only, never where. */
+  onTurn?(body: string, degrees: number, used: boolean): void;
   /** A new reading arrived on the clipboard. */
   onRead?(): void;
   /** The carried position has just ended, and why. */
@@ -41,6 +47,9 @@ export class LocationService {
   #primed = false;
   #seq: number | null = null;
   #timer: NodeJS.Timeout | null = null;
+  /** What each body's turn is off by, as first seen, and once two sites agree. */
+  #turnSeen = new Map<string, { site: string; degrees: number }>();
+  #turn = new Map<string, number>();
 
   constructor(deps: LocationDeps) {
     this.#d = deps;
@@ -85,6 +94,7 @@ export class LocationService {
       this.#primed = false;
       return;
     }
+    this.#atSite(now);
     if (now - this.#liveSince >= SETTLE_MS) this.#look(now);
   }
 
@@ -108,7 +118,40 @@ export class LocationService {
   /** A real reading: the position starts again from here. */
   take(p: Vec, at: number): void {
     this.#line = p;
-    this.#carry = startCarry(p, at, this.#d.system(at));
+    const c = startCarry(p, at, this.#d.system(at));
+    if (this.#carry) c.track = trackFrom(this.#carry, c);
+    this.#checkTurn(c, at);
+    const turn = c.bodyId ? this.#turn.get(c.bodyId) : undefined;
+    if (turn !== undefined) {
+      c.lon = c.from.lon = wrap180(c.lon + turn);
+      c.checked = true;
+    }
+    this.#carry = c;
+  }
+
+  #site(now: number): Site | null {
+    const names = this.#d.places?.(now) ?? [];
+    return names.length ? siteNamed(names, this.#d.system(now)) : null;
+  }
+
+  #atSite(now: number): void {
+    const site = this.#site(now);
+    if (!site) return;
+    const c = this.#carry;
+    const agrees = !!c && !c.ended && c.bodyId === site.body.id && groundDistance(c, site, site.body.radius) <= SITE_M + c.error;
+    if (!agrees) this.#carry = siteCarry(site, now, c?.readAt ?? null);
+  }
+
+  /** A reading at a named site: its latitude says it is that site, its longitude says whether the turn is right. */
+  #checkTurn(c: Carry, at: number): void {
+    const site = this.#site(at);
+    if (!site || c.bodyId !== site.body.id || Math.abs(rad(c.lat - site.lat)) * site.body.radius > SITE_M) return;
+    const degrees = wrap180(site.lon - c.lon);
+    const seen = this.#turnSeen.get(site.body.id);
+    const used = !!seen && seen.site !== site.id && Math.abs(wrap180(degrees - seen.degrees)) <= TURN_AGREES_DEG;
+    if (used) this.#turn.set(site.body.id, degrees);
+    else if (!seen) this.#turnSeen.set(site.body.id, { site: site.id, degrees });
+    this.#d.onTurn?.(site.body.id, Math.round(degrees * 100) / 100, used);
   }
 
   /** What lies on the clipboard now is not a new reading. */

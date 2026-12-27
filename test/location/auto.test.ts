@@ -45,8 +45,11 @@ test('need: flying by how loose the estimate is, open space seldom', () => {
   assert.equal(needAsk({ ...flying, position: { error: 600, height: 1000 } }), 'loose');
   assert.equal(needAsk({ ...flying, position: { error: 900, height: 40_000 } }), null);
   assert.equal(needAsk(flying), 'lost');
-  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 60_000 }), null);
-  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 121_000 }), 'space');
+  const near = { error: 4000, height: 0 };
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 60_000, position: near }), null);
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 60_000 }), 'lost');
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 60_000, position: { error: 12_000, height: 0 } }), 'loose');
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 121_000, position: near }), 'space');
 });
 
 test('need: on foot every 30 s, not inside a station or city', () => {
