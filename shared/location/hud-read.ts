@@ -352,15 +352,15 @@ export function readHud(pic: Picture, known: Known | null = null): Hud {
   if (!rows.length) return none;
   const attempt = (cells: Cells): Hud => {
     const lines: string[] = [], tops: [number, number][] = [];
-    const found = { root: false, camPos: false };
+    const found = { root: false, camPos: false, camDir: false };
     for (const band of rows) {
       const text = readLine(pic, band, cells, WANTED).text;
       if (!text) continue;
       lines.push(text);
-      // the system's row and the one that checks it are all the next reading looks at (processor)
+      // the system's row, the one that checks it and the camera's direction are all the next reading looks at (processor)
       const has = parseHud([text]);
-      if ((has.root && !found.root) || (has.camPos && !found.camPos)) tops.push([band.top, band.bottom]);
-      found.root ||= !!has.root, found.camPos ||= !!has.camPos;
+      if ((has.root && !found.root) || (has.camPos && !found.camPos) || (has.camDir && !found.camDir)) tops.push([band.top, band.bottom]);
+      found.root ||= !!has.root, found.camPos ||= !!has.camPos, found.camDir ||= !!has.camDir;
     }
     return { ...parseHud(lines), lines, cells: { cap: cells.cap, advance: cells.advance, tops } };
   };

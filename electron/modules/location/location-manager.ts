@@ -1,14 +1,18 @@
 /** Wires the position to the app: clipboard, game detection, telemetry, and the automatic /showlocation (Windows). */
 import { clipboard, ipcMain } from 'electron';
-import { getTelemetrySettings } from '../config-manager';
+import { getTelemetrySettings, getCurrentLogPath } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
 import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
 import { LocationService } from './location-service';
 import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
 import { HudWatch, HUD_EVERY_MS } from './hud-watch';
-import { grabCorner, releaseCorner } from './hud-capture';
+import { readCorner, releaseReader } from './hud-capture';
+import { namesDisplayInfo } from '../telemetry/user-cfg';
+import type { View } from '../../../shared/location/hud-view';
 import { useGoalSystem } from './mission-goals';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
 import { motionOf } from './motion';
@@ -58,20 +62,40 @@ const service = new LocationService({
   system: (now) => systemOf(now),
 });
 
-/** The position read off the game's own debug text, when the player switched that on (Windows). */
+/** The game's own settings file, looked at now and then (read only). */
+let cfgNamed = { at: 0, is: false };
+function displayInfoNamed(): boolean {
+  if (Date.now() - cfgNamed.at > 10_000) {
+    let is = false;
+    try {
+      is = namesDisplayInfo(readFileSync(path.join(path.dirname(getCurrentLogPath()), 'user.cfg'), 'utf8'));
+    } catch {
+      // no user.cfg
+    }
+    cfgNamed = { at: Date.now(), is };
+  }
+  return cfgNamed.is;
+}
+
+/** The position read off the game's own debug text, whenever that is on the screen (Windows). */
 const hud = new HudWatch({
   wanted: () => {
     const s = getTelemetrySettings();
     return s.locationFromDisplay && s.locationFromClipboard && isGameRunning() && streaming() && !!winKeys();
   },
-  grab: grabCorner,
-  release: releaseCorner,
+  inGame: (now) => motion(now) !== null,
+  named: displayInfoNamed,
+  read: readCorner,
+  release: releaseReader,
   motion,
   system: systemOf,
   take: (p, at) => service.take(p, at, true),
   log: (line) => logger.info(MODULE_NAME, line),
 });
 let hudTimer: NodeJS.Timeout | null = null;
+
+/** Where the camera looks, while the game's text is being read; null otherwise. Stays on this PC. */
+export const getViewDirection = (): View | null => hud.view;
 
 let auto: AutoAsk | null = null;
 let autoTimer: NodeJS.Timeout | null = null;
@@ -181,7 +205,7 @@ function source(): Source {
 }
 
 function registerIpc(): void {
-  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus, ...auto?.view }));
+  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus, ...auto?.view, display: hud.working }));
   ipcMain.handle('location:copy-history', () => {
     const lines = auto?.history ?? [];
     if (lines.length) clipboard.writeText(lines.join('\n'));

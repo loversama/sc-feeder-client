@@ -119,8 +119,8 @@ const schema = {
   overlayHotkey: { type: 'string', default: 'CommandOrControl+Alt+O' },
   /** Read the game's /showlocation line from the clipboard (only while the game runs) */
   locationFromClipboard: { type: 'boolean', default: true },
-  /** Read the position from the game's own debug text on screen (r_DisplayInfo 2) */
-  locationFromDisplay: { type: 'boolean', default: false },
+  /** Read the position from the game's own debug text on screen (r_DisplayInfo 2), whenever it is there */
+  locationFromDisplay: { type: 'boolean', default: true },
   /** Compass strip at the top of the game */
   compassOverlay: { type: 'boolean', default: true },
   /** Org members on the compass, too */

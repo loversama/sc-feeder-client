@@ -1,24 +1,39 @@
 /**
- * Once a second: the corner of the game's picture, the position read off it, checked, and handed on like a typed one.
- * The picture is read and dropped: never stored, never sent. No Electron import.
+ * The position read off the game's own text, when it is on the screen: found by itself, then once a second, checked,
+ * and handed on like a typed one. While there is no text it is looked for rarely. No Electron import.
  */
-import { readHud, type Known, type Picture } from '../../../shared/location/hud-read';
+import type { Hud, Known } from '../../../shared/location/hud-read';
 import { HudCheck } from '../../../shared/location/hud-check';
+import { viewOf, type View } from '../../../shared/location/hud-view';
 import type { Vec } from '../../../shared/location/geo';
 
 export const HUD_EVERY_MS = 1000;
 /** This long without a reading that holds, and /showlocation is typed again. */
 export const HUD_LOST_MS = 5000;
-/** While nothing reads (the text is not switched on in the game), it is looked for less and less often. */
-const RETRY_MS = [1000, 1000, 1000, 1000, 1000, 1000, 5000, 10_000, 20_000, 30_000];
+/** A look this often for the first minutes in the game, then less often. */
+export const LOOK_MS = 60_000;
+export const LOOK_LATE_MS = 5 * 60_000;
+export const LOOK_EARLY_FOR_MS = 5 * 60_000;
+/** After the text goes away (a menu over it, mostly) it is looked for a few times soon, before the rare looks. */
+const AFTER_LOSS_MS = [1000, 1000, 1000, 1000, 1000, 10_000, 10_000, 10_000];
 /** This many misses in a row: the size of the text may have changed (window, resolution), so it is measured anew. */
 const FORGET_AFTER = 5;
+/** Back in the game after being elsewhere: this long to read again before anything is typed. */
+const BACK_MS = 3000;
+/** The camera's direction is worth this long. */
+const VIEW_MS = 2000;
+
+/** What one look gave; `'away'`: the game is not in front; null: nothing could be looked at. */
+export type HudSeen = Pick<Hud, 'root' | 'camPos' | 'camDir' | 'cells'> | 'away' | null;
 
 export type HudDeps = {
   /** The player's switch, the game running and telemetry live. */
   wanted(): boolean;
-  /** The top right corner of the game's window now; null when there is none. */
-  grab(): Promise<Picture | null>;
+  /** The player is in the game (not loading, not in the menu). */
+  inGame(now: number): boolean;
+  /** The game's own settings file switches the text on. */
+  named(): boolean;
+  read(known: Known | null): Promise<HudSeen>;
   release(): void;
   motion(now: number): { speed: number | null; quantum: boolean } | null;
   system(now: number): string | null;
@@ -29,13 +44,21 @@ export type HudDeps = {
 
 export class HudWatch {
   #d: HudDeps;
-  #known: Known | null = null;
   #check = new HudCheck();
+  #known: Known | null = null;
   #readAt: number | null = null;
-  #misses = 0;
+  #view: View | null = null;
+  #viewAt = 0;
+  /** Misses since the text was last there; null: not seen since the search began. */
+  #misses: number | null = null;
+  #searchSince: number | null = null;
   #nextAt = 0;
+  #named = false;
+  #leftWhileReading = false;
   #busy = false;
   #working = false;
+  /** Raised by stop(): a look still under way counts for nothing. */
+  #round = 0;
 
   constructor(deps: HudDeps) {
     this.#d = deps;
@@ -50,37 +73,76 @@ export class HudWatch {
     return this.#readAt !== null && this.#now() - this.#readAt < HUD_LOST_MS;
   }
 
+  /** Where the camera looks, moments ago; null when that is not being read. */
+  get view(): View | null {
+    return this.#view && this.#now() - this.#viewAt < VIEW_MS ? this.#view : null;
+  }
+
   async tick(): Promise<void> {
     if (!this.#d.wanted()) return this.stop();
     const now = this.#now();
     this.#say();
-    if (this.#busy || now < this.#nextAt) return;
+    if (this.#busy) return;
+    if (!this.#d.inGame(now)) {
+      // a loading screen or the menu: the search starts again afterwards, at once
+      if (!this.working) (this.#searchSince = this.#misses = null), (this.#nextAt = 0);
+      return;
+    }
+    const named = this.#d.named();
+    if (named && !this.#named) (this.#searchSince = null), (this.#nextAt = 0);
+    this.#named = named;
+    if (now < this.#nextAt) return;
     this.#busy = true;
+    const round = this.#round;
     try {
-      const picture = await this.#d.grab();
-      const hud = picture && readHud(picture, this.#known);
-      const motion = this.#d.motion(now);
-      if (hud?.root) {
-        this.#known = hud.cells;
-        this.#misses = 0;
-        // in a jump the line may stand still: nothing is taken, and the next reading starts a new pair
-        const p = motion?.quantum ? null : this.#check.accept(hud, now, motion?.speed ?? null, this.#d.system(now));
-        if (motion?.quantum) this.#check.forget();
-        if (p) {
-          this.#d.take(p, now);
-          this.#readAt = now;
-        }
+      const seen = await this.#d.read(this.#known);
+      if (round !== this.#round) return;
+      if (seen === 'away') {
+        this.#leftWhileReading ||= this.working;
         this.#nextAt = now + HUD_EVERY_MS;
-      } else {
-        this.#nextAt = now + RETRY_MS[Math.min(this.#misses++, RETRY_MS.length - 1)];
-        if (this.#misses >= FORGET_AFTER) this.#known = null;
+        return;
       }
+      if (this.#leftWhileReading) {
+        this.#leftWhileReading = false;
+        this.#readAt = now - (HUD_LOST_MS - BACK_MS);
+      }
+      if (seen?.root) this.#found(seen, now);
+      else this.#missed(now);
     } catch (err) {
+      if (round !== this.#round) return;
       this.#d.log(`reading the display: ${(err as Error).message}`);
-      this.#nextAt = now + RETRY_MS[RETRY_MS.length - 1];
+      this.#nextAt = now + LOOK_LATE_MS;
     } finally {
       this.#busy = false;
     }
+  }
+
+  #found(seen: Exclude<HudSeen, 'away' | null>, now: number): void {
+    this.#known = seen.cells;
+    this.#misses = 0;
+    this.#nextAt = now + HUD_EVERY_MS;
+    const motion = this.#d.motion(now);
+    // in a jump the line may stand still: nothing is taken, and the next reading starts a new pair
+    if (motion?.quantum) return this.#check.forget();
+    const system = this.#d.system(now);
+    const p = this.#check.accept(seen, now, motion?.speed ?? null, system);
+    if (!p) return;
+    this.#d.take(p, now);
+    this.#readAt = now;
+    this.#view = seen.camDir ? viewOf(seen.camDir, p, now, system) : null;
+    this.#viewAt = now;
+  }
+
+  #missed(now: number): void {
+    if (this.#misses !== null && this.#misses < AFTER_LOSS_MS.length) {
+      this.#nextAt = now + AFTER_LOSS_MS[this.#misses++];
+      if (this.#misses === FORGET_AFTER) this.#known = null;
+      if (this.#misses === AFTER_LOSS_MS.length) this.#searchSince = now;
+      return;
+    }
+    this.#known = null;
+    this.#searchSince ??= now;
+    this.#nextAt = now + (now - this.#searchSince < LOOK_EARLY_FOR_MS ? LOOK_MS : LOOK_LATE_MS);
   }
 
   #say(): void {
@@ -90,10 +152,11 @@ export class HudWatch {
   }
 
   stop(): void {
-    if (this.#readAt === null && !this.#known && !this.#misses) return;
-    this.#readAt = this.#known = null;
-    this.#misses = this.#nextAt = 0;
-    this.#working = false;
+    if (this.#readAt === null && !this.#known && !this.#nextAt && !this.#busy) return;
+    this.#round++;
+    this.#readAt = this.#known = this.#view = this.#misses = this.#searchSince = null;
+    this.#nextAt = 0;
+    this.#named = this.#working = this.#leftWhileReading = false;
     this.#check.forget();
     this.#d.release();
   }

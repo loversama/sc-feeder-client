@@ -67,7 +67,7 @@ const shortPath = (p: string) => {
 };
 const settings = ref<Settings | null>(null);
 /** The automatic /showlocation: only on Windows, and why it stopped if it did. */
-const autoAsk = ref<{ available: boolean; status: string; reason?: string; last?: { at: number; result: string } | null } | null>(null);
+const autoAsk = ref<{ available: boolean; status: string; reason?: string; display?: boolean; last?: { at: number; result: string } | null } | null>(null);
 const lastTry = computed(() => {
   const l = autoAsk.value?.last;
   return l ? `Last automatic try ${new Date(l.at).toTimeString().slice(0, 5)}: ${l.result}.` : 'No automatic try yet.';
@@ -324,7 +324,7 @@ onUnmounted(() => clearInterval(timer));
         <el-switch :model-value="settings.locationFromClipboard" aria-label="Read /showlocation from the clipboard" @change="(v: boolean) => save({ locationFromClipboard: v })" />
       </SettingRow>
       <template v-if="autoAsk?.available">
-        <SettingRow v-if="settings.locationFromClipboard" label="Read the position from the game's display" help="Open the game's console and enter r_DisplayInfo 2, each time the game starts. It puts about 30 lines of text at the top right of your screen. VOIDLOG reads the position there, on this PC only, and types nothing while that works.">
+        <SettingRow v-if="settings.locationFromClipboard" label="Read the position from the game's display" :help="autoAsk.display ? 'Reading from the game\'s display now: nothing is typed.' : 'While the game shows its position text at the top right (console command r_DisplayInfo 2), VOIDLOG reads it there, on this PC only, and types nothing.'">
           <el-switch :model-value="settings.locationFromDisplay" aria-label="Read the position from the game's display" @change="(v: boolean) => save({ locationFromDisplay: v })" />
         </SettingRow>
         <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back.">

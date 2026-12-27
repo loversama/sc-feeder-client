@@ -111,7 +111,7 @@ let lastThumbAt = 0;
 const blocked = () => gate.unavailable() ?? kept.blocked;
 
 /** THE verified game window or null: exact title, exactly one match, owned by StarCitizen.exe. */
-export async function findGameWindow(): Promise<{ sourceId: string } | null> {
+async function findGameWindow(): Promise<{ sourceId: string } | null> {
   const sources = await gate.sources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false });
   const matches = matchingWindows(sources, makeTitleMatcher(getBodycamSettings().titlePattern));
   if (matches.length !== 1 || (!listsWithoutPictures(process.platform) && matches[0].thumbnail.isEmpty())) return null;
