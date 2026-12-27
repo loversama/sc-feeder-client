@@ -4,6 +4,7 @@ import os from 'node:os';
 import { linuxDefaultLogPath } from './linux-game-paths';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
+import { pickKey } from '../../shared/location/keys';
 import type { UploadRecords } from './log-upload';
 import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
@@ -167,6 +168,8 @@ const schema = {
 // Initialize the store with our schema
 // Explicitly type the store instance with StoreSchema
 export const store = new Store<StoreSchema>({ schema });
+// the key for one /showlocation: one of the game's own keys, stored by an earlier test version, is let go
+if (store.get('locationAskKey') !== pickKey(store.get('locationAskKey'))) store.set('locationAskKey', 0);
 
 // --- Helper Functions ---
 
@@ -514,7 +517,7 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
     if (patch[k] === undefined) continue;
     const v = patch[k];
     const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' ? Number.isInteger(v) : typeof v === 'boolean';
-    if (ok) (store as any).set(k, v);
+    if (ok) (store as any).set(k, k === 'locationAskKey' ? pickKey(v) : v);
   }
   return getTelemetrySettings();
 }
