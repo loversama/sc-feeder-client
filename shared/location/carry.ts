@@ -29,6 +29,8 @@ export const NOSE_DEG = 15;
 export const TIGHT_PER_METRE = 0.3;
 /** Speed counts as unchanged within this share (and at least 10 m/s). */
 export const SAME_SPEED = 0.15;
+/** Slower than this is hovering: speed has no direction, so nothing moves. */
+export const HOVER_SPEED = 1;
 /** How fast somebody can get away on foot, m/s. */
 export const FOOT_SPEED = 5;
 /** Faster than this is quantum travel, not flying, m/s. */
@@ -105,6 +107,8 @@ export type Carry = {
   straight: { speed: number; v?: Vec; course?: number; held?: boolean } | null;
   /** Direction of travel less the nose, measured between two readings, and the nose it was measured at. */
   track: { offset: number; heading: number } | null;
+  /** The upward speed of the last frame. */
+  climbed?: number;
   /** For the message: where the point moves along (absent = held), how fast the ± grows with it, and the climb. */
   course?: number;
   drift?: number;
@@ -229,8 +233,8 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   if (!m.landed && ((n.speed > 0.5 && n.steadyS <= 0) || !sameSpeed(n.speed, speed0))) n.from.steady = false;
   if (n.tight && (m.landed || n.steadyS < SETTLE_S || m.heading === null || Math.abs(wrap180(m.heading - n.tight.heading)) > TRACK_HOLD_DEG || !sameSpeed(n.speed, n.tight.speed))) n.tight = null;
   n.course = n.drift = undefined;
-  n.climb = 0;
-  if (!m.landed) {
+  n.climb = n.climbed = 0;
+  if (!m.landed && n.speed >= HOVER_SPEED) {
     const climb = sane(m.climb) ? m.climb : 0;
     const body = c.bodyId ? bodyById(c.bodyId) : null;
     // coupled, the ship goes where its nose points, a turn included: standing still would be further off
@@ -239,13 +243,20 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
       n.course = mod(m.heading + track, 360);
       n.drift = n.steadyS < SETTLE_S ? BLIND_PER_METRE : n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : BLIND_PER_METRE;
     }
-    n.climb = climb;
+    n.climb = n.climbed = climb;
     if (body && n.straight?.course !== undefined) {
       n.course = n.straight.course;
       n.drift = BLIND_PER_METRE;
     }
     // the one rule the server and the map carry on with, too
-    const moved = advance({ radius: body?.radius, lat: n.lat, lon: n.lon, alt: c.height, speed: n.speed, climb, course: n.course, drift: n.drift, error: n.error }, stepS);
+    // over the step the ship went at the mean of the frame before and this one, not at where it has just got to
+    const both = c.course !== undefined && n.course !== undefined && dt <= MAX_STEP_S;
+    const moved = advance({
+      radius: body?.radius, lat: n.lat, lon: n.lon, alt: c.height, error: n.error, drift: n.drift,
+      speed: both ? (c.speed + n.speed) / 2 : n.speed,
+      climb: both ? ((c.climbed ?? climb) + climb) / 2 : climb,
+      course: both ? mod(c.course! + wrap180(n.course! - c.course!) / 2, 360) : n.course,
+    }, stepS);
     n.lat = moved.lat!;
     n.lon = moved.lon!;
     n.error = moved.error;
