@@ -133,6 +133,7 @@ function moment(now: number): ReturnType<AutoDeps['moment']> {
   const flight = vehicle.flight?.state;
   const landed = flight?.is_landed === true || flight?.is_landed === 'true';
   return {
+    seated: !!motion(now)?.aboard,
     menu: snap?.game?.menu === true || (!!snap?.game?.stage && snap.game.stage !== 'In game'),
     down: !!(foot?.downed || foot?.dead),
     lastFightAt,

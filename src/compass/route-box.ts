@@ -187,7 +187,9 @@ export class RouteBox {
       p.push = 0;
       if (p.on) {
         const rects = [...names, ...ring, ...dots(p, pins)];
-        for (const l of [2, 1]) for (const k of [p.side, -p.side]) if (!side && clear(box(p, k, l), rects, l > p.level || k !== p.side ? PLAY : 2)) [side, level] = [k, l];
+        // a person's words go where they leave a goal's sign free; where there is no such room the sign gives way (below)
+        const clearOfGoals = [...names, ...ring, ...dots(p, pins.filter((o) => o.marker.kind !== 'mission'))];
+        for (const l of [2, 1]) for (const free of [rects, clearOfGoals]) for (const k of [p.side, -p.side]) if (!side && clear(box(p, k, l), free, l > p.level || k !== p.side ? PLAY : 2)) [side, level] = [k, l];
         if (!side && p.marker.kind === 'party') {
           // a party member gives way only to another one; the name moves out from under the target's ring
           const past = (k: number) => {
@@ -215,7 +217,8 @@ export class RouteBox {
       p.level = p.on ? level : -1;
       if (level) names.push(box(p, p.side, level));
       p.el.style.transform = `translateX(${p.x}px)`;
-      p.el.style.opacity = p.on ? '1' : '0';
+      const covered = p.marker.kind === 'mission' && !level && names.some(([l, r]) => p.x + 6 > l && p.x - 6 < r);
+      p.el.style.opacity = p.on && !covered ? '1' : '0';
       p.el.classList.toggle('flip', p.side < 0);
       p.el.classList.toggle('bare', !level);
       p.el.classList.toggle('short', level < 2);
