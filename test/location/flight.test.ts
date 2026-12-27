@@ -7,6 +7,7 @@ import { carryOn, learnFrom, livePosition, startCarry, SITE_M, type Carry, type 
 import { needAsk } from '../../shared/location/ask';
 import { ALL_BODIES, bodyById, groundDistance, pointOf, siteNamed, step } from '../../shared/location/geo';
 import { LocationService, SETTLE_MS } from '../../electron/modules/location/location-service';
+import { SURFACE_PLACES } from '../../shared/location/data';
 import { MAX_SENT_ERROR, positionOf, PositionSender } from '../../electron/modules/location/position-sender';
 import { KeyWatch, MENU_WAIT_MS, SCREEN_WAIT_MS, VK } from '../../shared/location/moment';
 import { RouteRun, type Route, type RouteInput } from '../../shared/location/route';
@@ -267,4 +268,33 @@ test('the message carries what is needed to carry on the same way, and says why 
   assert.equal(turning.course, undefined);
   // a ± beyond what may be sent: nothing rather than a wrong number
   assert.equal(positionOf({ ...source, position: { ...source.position, error: MAX_SENT_ERROR + 1 } }, T), null);
+});
+
+test('a site the game does not name: a landed reading right at it confirms the turn, and never turns the body', () => {
+  const [, , on, lat, lon, dist] = SURFACE_PLACES.find(([, name]) => name === "Barraclough's Main Site")!;
+  const nyx1 = bodyById(on)!;
+  const height = dist ? dist - nyx1.radius : 0;
+  const turns: string[] = [];
+  let now = T;
+  let motion: Motion = { aboard: true, heading: null, speed: 0, climb: 0, altitude: 0, landed: true, quantum: false };
+  const s = new LocationService({
+    readClipboard: () => '', enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => motion, system: () => 'nyx', now: () => now,
+    onTurn: (b, north, east, used, unnamed) => turns.push(`${b} ${north} ${east} ${used} ${unnamed}`),
+  });
+  const read = (dLat: number, dLon: number, up = 0) => s.take(pointOf(nyx1, { lat: lat + dLat, lon: lon + dLon, height: height + up }, now), now);
+  read(0, 0, 500);
+  motion = { ...motion, landed: false };
+  read(0, 0);
+  assert.deepEqual(turns, [], 'too high, or flying');
+  motion = { ...motion, landed: true };
+  read(0, 0.12);
+  assert.deepEqual([turns.length, s.carried!.checked], [1, false], 'near the site, but not near enough to confirm');
+  now += 1000;
+  read(0, 0.02);
+  assert.equal(turns[1], `${nyx1.id} 0 -0.02 false true`);
+  assert.equal(s.carried!.checked, true);
+  assert.ok(Math.abs(s.carried!.lon - (lon + 0.02)) < 0.001, 'not turned');
+  motion = { ...motion, aboard: false, landed: false };
+  read(3, 3);
+  assert.equal(s.carried!.checked, true, 'confirmed for that body from then on');
 });

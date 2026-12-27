@@ -170,6 +170,11 @@ export class RouteRun {
   #lastDistance: number | null = null;
   #stepSince = 0;
 
+  /** When the step being flown began (or the route was set). */
+  get stepSince(): number {
+    return this.#stepSince;
+  }
+
   constructor(public route: Route, now: number) {
     this.#stepSince = now;
   }

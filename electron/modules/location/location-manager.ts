@@ -9,7 +9,7 @@ import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
 import { motionOf } from './motion';
-import { initRoute, stopRoute } from './route-manager';
+import { initRoute, routeNeedsReading, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { PositionSender, type Gone, type Source } from './position-sender';
 import { sendTelemetry } from '../server-connection';
@@ -39,7 +39,7 @@ const service = new LocationService({
   streaming,
   motion,
   places: (now) => snapshot(now)?.where?.path.map((x) => x.name) ?? [],
-  onTurn: (body, latitude, longitude, used) => logger.info(MODULE_NAME, `site check on ${body}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
+  onTurn: (body, latitude, longitude, used, unnamed) => logger.info(MODULE_NAME, `site check on ${body}${unnamed ? ' (on the ground at a site the game did not name)' : ''}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
   system: (now) => {
     const id = snapshot(now)?.where?.path[0]?.id?.toLowerCase() ?? '';
     return ['stanton', 'pyro', 'nyx'].find((n) => id.includes(n)) ?? null;
@@ -63,10 +63,10 @@ function situation(now: number): ReturnType<AutoDeps['situation']> {
 }
 
 /** For the route box: is a position on its way, and what is in the way of it. */
-export function positionOnItsWay(now: number): { fetching: boolean; auto?: string } {
+export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string } {
   const s = situation(now);
   if (!s || !auto?.willAsk(s.situation, s.fixAt)) return { fetching: !!auto?.asking };
-  return { fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay };
+  return { fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor };
 }
 
 function moment(now: number): ReturnType<AutoDeps['moment']> {
@@ -107,7 +107,8 @@ function autoAsk(win: WinKeys): AutoAsk {
     situation,
     moment,
     readClipboard: () => readOpenText(clipboard, win),
-    saveClipboard: () => saveClipboard(win, (line) => logger.info('Location', line)),
+    saveClipboard: () => saveClipboard(win, (line) => logger.info(MODULE_NAME, line)),
+    routeSince: routeNeedsReading,
     clipboardPrivate: () => win.clipboardPrivate(),
     clipboardEmpty: () => clipboardEmpty(clipboard, win),
     clipboardKinds: () => win.clipboardFormatNames()?.join(', ') ?? '',
