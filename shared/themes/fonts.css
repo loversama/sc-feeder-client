@@ -56,3 +56,6 @@
 /* our cut of K2D: the digits set to one width (scripts/theme-trial/even-digits.py), 98 % */
 @font-face { font-family: 'K2D'; src: url('./fonts/k2d-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 98%; ascent-override: 99%; descent-override: 25%; line-gap-override: 0%; }
 @font-face { font-family: 'K2D'; src: url('./fonts/k2d-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 98%; ascent-override: 99%; descent-override: 25%; line-gap-override: 0%; }
+/* our cut of Sofia Sans Semi Condensed: the digits set to one width (scripts/theme-trial/even-digits.py), 111 % */
+@font-face { font-family: 'Sofia Sans Semi Condensed'; src: url('./fonts/sofia-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 111%; ascent-override: 87%; descent-override: 22%; line-gap-override: 0%; }
+@font-face { font-family: 'Sofia Sans Semi Condensed'; src: url('./fonts/sofia-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 111%; ascent-override: 87%; descent-override: 22%; line-gap-override: 0%; }
