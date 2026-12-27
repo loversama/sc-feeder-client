@@ -790,4 +790,18 @@ test('recorder: a /showlocation reading is written beside the telemetry, only wh
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].x, rows[0].y, rows[0].z, rows[0].readAt, rows[0].system], [1, 2, 3, '2026-11-21T19:05:01.000Z', 'stanton']);
   assert.equal(rows[0].frameAt, '2026-11-21T19:05:02.000Z', 'when the last frame arrived');
+  assert.deepEqual(rows[0].gaps, { frames: 0, over200: 0, over1000: 0, longest: 0 });
+});
+
+test('recorder: a position line says how the frames had been arriving', async () => {
+  const r = await recorderRig();
+  r.status('streaming');
+  for (const gap of [0, 50, 50, 400, 1500, 50]) {
+    r.tick(gap);
+    r.frame({ actor: { vitals: { heart_rate: 70 } } });
+  }
+  r.rec.notePosition({ x: 1, y: 2, z: 3, at: 0, system: 'stanton', body: null });
+  r.status('waiting_for_game');
+  const row = (await r.lines())[0].rows.find((x: any) => x.kind === 'position');
+  assert.deepEqual(row.gaps, { frames: 5, over200: 2, over1000: 1, longest: 1500 });
 });

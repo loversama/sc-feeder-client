@@ -73,6 +73,8 @@ type Session = {
   frames: number;
   firstFrameAt: number;
   lastFrameAt: number;
+  /** How the frames arrived since the last position line: evenly, or in bunches? */
+  gaps: { frames: number; over200: number; over1000: number; longest: number };
   lastFlat: Map<string, string> | null;
   seen: Set<string>;
   nonDefault: Set<string>;
@@ -81,6 +83,8 @@ type Session = {
 
 /** `a.b[3].c` → `a.b[].c` */
 export const normalizePath = (p: string): string => p.replace(/\[\d+\]/g, '[]');
+
+const noGaps = () => ({ frames: 0, over200: 0, over1000: 0, longest: 0 });
 
 const DEFAULT_VALUES = new Set(['0', '0.00', '-0.00', 'false', '', '[]', '{}']);
 export function isDefaultValue(v: string): boolean {
@@ -183,6 +187,13 @@ export class TelemetryRecorder {
     const now = this.#o.now();
     s.frames++;
     if (!s.firstFrameAt) s.firstFrameAt = now;
+    if (s.lastFrameAt) {
+      const gap = now - s.lastFrameAt;
+      s.gaps.frames++;
+      if (gap > 200) s.gaps.over200++;
+      if (gap > 1000) s.gaps.over1000++;
+      if (gap > s.gaps.longest) s.gaps.longest = gap;
+    }
     s.lastFrameAt = now;
     if (frame) {
       for (const [name, value] of Object.entries(frame)) {
@@ -241,6 +252,7 @@ export class TelemetryRecorder {
       frames: 0,
       firstFrameAt: 0,
       lastFrameAt: 0,
+      gaps: noGaps(),
       lastFlat: null,
       seen: new Set(),
       nonDefault: new Set(),
@@ -328,7 +340,8 @@ export class TelemetryRecorder {
     const s = this.#session;
     if (!s || !this.#enabled()) return;
     const { at, ...rest } = fix;
-    this.#write({ kind: 'position', readAt: new Date(at).toISOString(), frameAt: s.lastFrameAt ? new Date(s.lastFrameAt).toISOString() : null, ...rest });
+    this.#write({ kind: 'position', readAt: new Date(at).toISOString(), frameAt: s.lastFrameAt ? new Date(s.lastFrameAt).toISOString() : null, gaps: s.gaps, ...rest });
+    s.gaps = noGaps();
   }
 
   /** Diff the current state against the last recorded one (normally on the change timer). */
