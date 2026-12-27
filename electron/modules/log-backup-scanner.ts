@@ -1,7 +1,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getCurrentLogPath, store } from './config-manager';
-import { parseLogContent, resetParserState } from './log-parser';
+import { oldLogReader } from './log-parser';
 import { setSuppressRendererUpdates } from './event-processor';
 import { ensureConnectedAndSendLogChunk, isServerAuthenticated } from './server-connection';
 import { getAuthStatus } from './auth-manager';
@@ -248,8 +248,6 @@ export async function scanLogBackups(): Promise<boolean> {
       logger.info(MODULE_NAME, `Scanning file ${i + 1}/${filesToProcess.length}: ${fi.name} (${(fi.size / 1024).toFixed(0)} KB)`);
 
       // Reset parser state before each file for clean isolation
-      resetParserState();
-
       try {
         const result = await processBackupFile(fi.fullPath, fi.size, (bytesRead) => {
           sendProgressToRenderer({
@@ -265,7 +263,6 @@ export async function scanLogBackups(): Promise<boolean> {
           });
         });
         if (result === 'stopped') {
-          resetParserState(); // the live log is read by the same parser: nothing of the old file may stay in it
           i--; // the same file again, from its start
           continue;
         }
@@ -287,7 +284,6 @@ export async function scanLogBackups(): Promise<boolean> {
     }
 
     unwatchGame(MODULE_NAME);
-    resetParserState();
     getMainWindow()?.webContents.send('feed-reload'); // the open feed shows what the old logs added
 
     logger.info(MODULE_NAME, `LogBackups scan complete. Processed ${filesToProcess.length} files, ${(globalBytesProcessed / 1024 / 1024).toFixed(1)} MB.`);
@@ -326,6 +322,7 @@ async function processBackupFile(
 ): Promise<'done' | 'stopped'> {
   const fh = await fs.open(filePath, 'r');
   let offset = 0;
+  const parse = oldLogReader();
 
   try {
     return await sendPaced({
@@ -343,7 +340,7 @@ async function processBackupFile(
         // read here silently (no notifications for old events); the open feed stays still meanwhile
         setSuppressRendererUpdates(true);
         try {
-          await parseLogContent(content, true);
+          await parse(content);
         } finally {
           setSuppressRendererUpdates(false);
         }

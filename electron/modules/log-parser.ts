@@ -43,15 +43,15 @@ let currentGeid: string | null = null; // Local player's GEID from the login lin
 let previousNotificationTitle: string | null = null;
 // Shop requests waiting for their RmShopFlowResponse. Module-level because log content arrives in chunks.
 interface PendingShopRequest { ms: number; ts: string; playerId: string; action: 'buy' | 'rent'; shopName: string; item: string; quantity?: number; offering?: number; price: number; currency: string; }
-const pendingShopRequests: PendingShopRequest[] = [];
+let pendingShopRequests: PendingShopRequest[] = [];
 // Cargo (commodity) trades: the game logs the request and only failures. Held until COMMODITY_ERROR_WINDOW_MS
 // of later log lines passed without an error for that player, then recorded as unconfirmed (the Spending tab
 // confirms it against the wallet).
 interface PendingCommodity { ms: number; ts: string; playerId: string; kind: 'sell' | 'buy'; shopName: string; amount: number; scu?: number; }
-const pendingCommodity: PendingCommodity[] = [];
+let pendingCommodity: PendingCommodity[] = [];
 let lastFatalCollision: { ms: number; vehicle: string; zone: string; parts: string[]; hitEntity?: string; piloted: boolean } | null = null;
-const seenObjectiveProgress = new Set<string>(); // "<objectiveId>|<raw text>" already emitted
-const missionCommsCache = new Map<string, { organization?: string; type?: string }>(); // missionId -> comms tags
+let seenObjectiveProgress = new Set<string>(); // "<objectiveId>|<raw text>" already emitted
+let missionCommsCache = new Map<string, { organization?: string; type?: string }>(); // missionId -> comms tags
 let stableGameMode: 'PU' | 'AC' | 'Unknown' = "Unknown"; // The mode we report and use for events
 let rawDetectedGameMode: 'PU' | 'AC' | 'Unknown' = "Unknown"; // Last mode seen directly in logs
 let lastRawModeDetectionTime: number = 0;
@@ -70,8 +70,8 @@ let isZoneSystemInitialized = false;
 // const pendingDestructionEvents: PendingVehicleDestruction[] = []; // Moved
 // const killEvents: KillEvent[] = []; // Moved
 // const globalKillEvents: KillEvent[] = []; // Moved
-const recentPlayerDeaths: PlayerDeath[] = []; // Track recent player deaths for correlation (internal to parser?) - Let's keep this here for now for correlation logic within parse
-const ownKit = new OwnKit(); // what the player wore or carried this session
+let recentPlayerDeaths: PlayerDeath[] = []; // Track recent player deaths for correlation (internal to parser?) - Let's keep this here for now for correlation logic within parse
+let ownKit = new OwnKit(); // what the player wore or carried this session
 const MAX_KILL_EVENTS = 100; // Keep limit definition if needed by processor logic moved here, otherwise move to processor. Let's assume processor handles limits.
 
 // === DUAL-MODE DETECTION CONFIGURATION ===
@@ -89,7 +89,7 @@ const DETECTION_PRIORITY = [
 ];
 
 // Deduplication cache
-const recentDeaths = new Map<string, {method: string; timestamp: number}>();
+let recentDeaths = new Map<string, {method: string; timestamp: number}>();
 
 // Detection metrics
 let detectionStats = {
@@ -210,24 +210,24 @@ const NIL_UUID = /^0{8}-0{4}-/;
 
 // Notification dedup: number + time (the number restarts with every game session, so alone it would
 // drop the second session's events when the client stays open)
-const processedNotificationIds = new Set<string>();
+let processedNotificationIds = new Set<string>();
 
 // Mission lifecycle tracking — maps mission name → accept timestamp for duration calculation
-const activeMissions = new Map<string, { acceptTime: string; category: string; missionId?: string }>();
+let activeMissions = new Map<string, { acceptTime: string; category: string; missionId?: string }>();
 /** Contracts dropped with a lost connection: they run again when the game reports them again. */
-const lostMissions = new Set<string>();
+let lostMissions = new Set<string>();
 
 // Mission metadata cache — maps missionId to enriched data from CLocalMissionPhaseMarker
-const missionMetadataCache = new Map<string, { generatorName: string; contractName: string; contractDefinitionId: string }>();
+let missionMetadataCache = new Map<string, { generatorName: string; contractName: string; contractDefinitionId: string }>();
 
 // Contract titles by MissionId (accepted / shared banners), and contracts that just ended, waiting for their title banner
-const missionTitles = new Map<string, string>();
-const endedMissions = new Map<string, { ts: string; ms: number; titled: boolean }>();
+let missionTitles = new Map<string, string>();
+let endedMissions = new Map<string, { ts: string; ms: number; titled: boolean }>();
 // Insurance claims waiting for the server's answer: request id -> expedited
-const pendingClaims = new Map<string, boolean>();
+let pendingClaims = new Map<string, boolean>();
 
 // SC 5.0 moments (quantum trips with names, monitored space, incapacitated, hangar, inventory location, medical bed, loadout)
-const sc50 = new Sc50LogTracker();
+let sc50 = new Sc50LogTracker();
 // === END SC 4.8+ GAMEPLAY EVENT PATTERNS ===
 
 // === SC 4.10 PATTERNS (build 13165946+) ===
@@ -486,7 +486,7 @@ function updateStableGameMode(newStableMode: 'PU' | 'AC' | 'Unknown') {
     if (stableGameMode !== newStableMode) {
         stableGameMode = newStableMode;
         logger.info(MODULE_NAME, "Stable Game Mode updated:", { status: stableGameMode });
-        const win = getMainWindow();
+        const win = aside ? null : getMainWindow();
         win?.webContents.send('game-mode-update', stableGameMode); // Send dedicated IPC message
         // Optionally send a general log status update as well
         // win?.webContents.send('log-status', `Game Mode set to: ${stableGameMode}`);
@@ -623,7 +623,7 @@ interface ShipStory {
     base: { gameMode: NonNullable<KillEvent['gameMode']>; gameVersion: string; playerShip: string; location: ReturnType<typeof processLocationDataEnhanced> };
     sent: boolean;
 }
-const shipStories = new Map<string, ShipStory>();
+let shipStories = new Map<string, ShipStory>();
 const STORIES_KEPT = 50;
 let ownThrown: { vehicleId: string; ms: number; zone: string } | null = null;
 
@@ -848,15 +848,49 @@ async function loseContracts(timestamp: string, silentMode: boolean, say: string
 
 // --- Main Parsing Function ---
 
-export async function parseLogContent(content: string, silentMode = false) {
+/**
+ * The live log and the old ones (log-backup-scanner.ts) go through this one parser, and everything it remembers
+ * (name, ship, session, contracts) belongs to one of them. So parsing takes turns, and an old log gets its own
+ * memory for its turn: the live one is put away and comes back untouched.
+ */
+let turns: Promise<unknown> = Promise.resolve();
+function inTurn<T>(run: () => Promise<T>): Promise<T> {
+    const result = turns.then(run);
+    turns = result.catch(() => undefined);
+    return result;
+}
+/** The live memory while an old log has its turn, else null. */
+let aside: ParserState | null = null;
+
+export function parseLogContent(content: string, silentMode = false): Promise<void> {
+    return inTurn(() => parseNow(content, silentMode));
+}
+
+/** For one old log, piece by piece: it starts with nothing remembered and leaves the live log's memory alone. */
+export function oldLogReader(): (content: string) => Promise<void> {
+    let own: ParserState | null = null;
+    return (content) => inTurn(async () => {
+        aside = takeState();
+        putState(own ?? freshState());
+        try {
+            await parseNow(content, true);
+        } finally {
+            own = takeState();
+            putState(aside);
+            aside = null;
+        }
+    });
+}
+
+async function parseNow(content: string, silentMode: boolean) {
     // Initialize zone system on first parse
     initializeZoneSystem();
     
     const lines = content.split('\n');
-    const win = getMainWindow(); // Get window reference once
+    const win = aside ? null : getMainWindow(); // an old log says nothing to the windows
 
     for (const line of lines) {
-        ownVehicle.noteLine(line); // the vehicle the player is in, for exact crew grouping (own-vehicle.ts)
+        if (!aside) ownVehicle.noteLine(line); // the vehicle the player is in, for exact crew grouping (own-vehicle.ts)
         if (!line.trim()) continue; // Skip empty lines
 
         // Previous-line state for multi-line notifications (title line has no closing quote)
@@ -878,7 +912,7 @@ export async function parseLogContent(content: string, silentMode = false) {
                 if (username !== currentUsername) {
                     logger.info(MODULE_NAME, 'Login detected for user:', { player: username });
                     currentUsername = username;
-                    setLastLoggedInUser(username); // Update store
+                    if (!aside) setLastLoggedInUser(username); // Update store
                     if (!silentMode) {
                         showNotification('Kill Feed', `Logged in as ${username}`);
                     }
@@ -2035,57 +2069,130 @@ export async function parseLogContent(content: string, silentMode = false) {
 }
 
 // Function to reset parser state (e.g., on rescan)
+/** Everything the parser remembers between lines. A new module variable of that kind belongs in these three. */
+type ParserState = ReturnType<typeof takeState>;
+
+function takeState() {
+    return {
+        currentUsername,
+        currentPlayerShip,
+        currentGeid,
+        previousNotificationTitle,
+        pendingShopRequests,
+        pendingCommodity,
+        lastFatalCollision,
+        shipStories,
+        ownThrown,
+        ownKit,
+        seenObjectiveProgress,
+        sc50,
+        missionCommsCache,
+        stableGameMode,
+        rawDetectedGameMode,
+        lastRawModeDetectionTime,
+        currentGameVersion,
+        currentLocation,
+        locationHistory,
+        recentPlayerDeaths,
+        zoneHistoryManager,
+        isZoneSystemInitialized,
+        recentDeaths,
+        processedNotificationIds,
+        activeMissions,
+        lostMissions,
+        missionMetadataCache,
+        missionTitles,
+        endedMissions,
+        pendingClaims,
+        detectionStats,
+    };
+}
+
+function putState(s: ParserState): void {
+    ({
+        currentUsername: currentUsername,
+        currentPlayerShip: currentPlayerShip,
+        currentGeid: currentGeid,
+        previousNotificationTitle: previousNotificationTitle,
+        pendingShopRequests: pendingShopRequests,
+        pendingCommodity: pendingCommodity,
+        lastFatalCollision: lastFatalCollision,
+        shipStories: shipStories,
+        ownThrown: ownThrown,
+        ownKit: ownKit,
+        seenObjectiveProgress: seenObjectiveProgress,
+        sc50: sc50,
+        missionCommsCache: missionCommsCache,
+        stableGameMode: stableGameMode,
+        rawDetectedGameMode: rawDetectedGameMode,
+        lastRawModeDetectionTime: lastRawModeDetectionTime,
+        currentGameVersion: currentGameVersion,
+        currentLocation: currentLocation,
+        locationHistory: locationHistory,
+        recentPlayerDeaths: recentPlayerDeaths,
+        zoneHistoryManager: zoneHistoryManager,
+        isZoneSystemInitialized: isZoneSystemInitialized,
+        recentDeaths: recentDeaths,
+        processedNotificationIds: processedNotificationIds,
+        activeMissions: activeMissions,
+        lostMissions: lostMissions,
+        missionMetadataCache: missionMetadataCache,
+        missionTitles: missionTitles,
+        endedMissions: endedMissions,
+        pendingClaims: pendingClaims,
+        detectionStats: detectionStats,
+    } = s);
+}
+
+function freshState(): ParserState {
+    return {
+        currentUsername: getLastLoggedInUser() || null,
+        currentPlayerShip: "Unknown",
+        currentGeid: null,
+        previousNotificationTitle: null,
+        pendingShopRequests: [],
+        pendingCommodity: [],
+        lastFatalCollision: null,
+        shipStories: new Map(),
+        ownThrown: null,
+        ownKit: new OwnKit(),
+        seenObjectiveProgress: new Set(),
+        sc50: new Sc50LogTracker(),
+        missionCommsCache: new Map(),
+        stableGameMode: "Unknown",
+        rawDetectedGameMode: "Unknown",
+        lastRawModeDetectionTime: 0,
+        currentGameVersion: "",
+        currentLocation: "",
+        locationHistory: [],
+        recentPlayerDeaths: [],
+        zoneHistoryManager: null,
+        isZoneSystemInitialized: false,
+        recentDeaths: new Map(),
+        processedNotificationIds: new Set(),
+        activeMissions: new Map(),
+        lostMissions: new Set(),
+        missionMetadataCache: new Map(),
+        missionTitles: new Map(),
+        endedMissions: new Map(),
+        pendingClaims: new Map(),
+        detectionStats: { old_corpse_log: 0, actor_state_dead_new: 0, corpse_utils_new: 0, attachment_received: 0, unknown_format: 0, duplicates_prevented: 0 },
+    };
+}
+
 export function resetParserState() {
     logger.info(MODULE_NAME, "Resetting parser state.");
-    currentUsername = getLastLoggedInUser() || null; // Re-initialize from store
-    currentPlayerShip = "Unknown";
-    currentGeid = null;
-    previousNotificationTitle = null;
-    pendingShopRequests.length = 0;
-    pendingCommodity.length = 0;
-    lastFatalCollision = null;
-    shipStories.clear();
-    ownThrown = null;
-    ownKit.clear();
-    seenObjectiveProgress.clear();
-    sc50.reset();
-    missionCommsCache.clear();
-    stableGameMode = "Unknown"; // Reset stable mode
-    rawDetectedGameMode = "Unknown"; // Reset raw mode
-    lastRawModeDetectionTime = 0;
+    // meant for the live log, also when an old one has its turn just now
+    if (aside) {
+        aside = freshState();
+        return;
+    }
     if (modeDebounceTimer) { // Clear any pending timer
         clearTimeout(modeDebounceTimer);
         modeDebounceTimer = null;
     }
-    currentGameVersion = "";
-    currentLocation = "";
-    locationHistory.length = 0; // Clear location history
-    recentPlayerDeaths.length = 0; // Clear recent deaths
-    
-    // Reset enhanced zone system
-    if (zoneHistoryManager) {
-        zoneHistoryManager.clearHistory();
-    }
-    isZoneSystemInitialized = false;
-    zoneHistoryManager = null;
-
-    // Reset dual-mode detection state
-    recentDeaths.clear();
-    processedNotificationIds.clear();
-    activeMissions.clear();
-    lostMissions.clear();
-    missionMetadataCache.clear();
-    missionTitles.clear();
-    endedMissions.clear();
-    pendingClaims.clear();
-    detectionStats = {
-        old_corpse_log: 0,
-        actor_state_dead_new: 0,
-        corpse_utils_new: 0,
-        attachment_received: 0,
-        unknown_format: 0,
-        duplicates_prevented: 0,
-    };
+    zoneHistoryManager?.clearHistory();
+    putState(freshState());
 
     // Event lists are cleared in event-processor
 }
