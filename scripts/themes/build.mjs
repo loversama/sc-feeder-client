@@ -90,18 +90,23 @@ ${one('.zero', theme.color.line)}
 ${one('.down', theme.color.alarm)}
 }`;
 };
-/** Aopoa's facets: triangles 36 wide and 31 high in six blues, one tile of 6 x 4 that repeats without a seam. */
-const FACETS = ['#0c2c42', '#0f3850', '#123f5c', '#154868', '#113a4c', '#1a5478'];
+/** Aopoa's facets: triangles 36 wide and 31 high, six tones to a set, one tile of 6 x 4 that repeats without a seam. */
+const FACETS = {
+  // where no words stand: two of the six catch the light
+  lit: ['#0f3a55', '#16506f', '#1d6488', '#2f8ab5', '#134761', '#5cb4d8'],
+  // behind words: the lightest stays dark enough for every text colour, alarm red included
+  calm: ['#07151d', '#0a1f2a', '#0c2835', '#0e2f3f', '#09222d', '#0f3344'],
+};
 /** Which blue: no two that touch are the same, and none comes more often. */
 const FACET_MAP = ['423504102032', '154123534040', '104521201352', '451305354213'];
-const facets = () => {
+const facets = (set) => {
   let body = '';
   for (let row = 0; row < 4; row++) for (let i = -1; i < 13; i++) {
     const x = i * 18, up = (i + row) % 2 === 0, n = (((i % 12) + 12) % 12);
     const [top, low] = [row * 31, row * 31 + 31];
-    body += `<path d='${up ? `M${x} ${low}H${x + 36}L${x + 18} ${top}Z` : `M${x} ${top}H${x + 36}L${x + 18} ${low}Z`}' fill='${FACETS[FACET_MAP[row][n]]}'/>`;
+    body += `<path d='${up ? `M${x} ${low}H${x + 36}L${x + 18} ${top}Z` : `M${x} ${top}H${x + 36}L${x + 18} ${low}Z`}' fill='${FACETS[set][FACET_MAP[row][n]]}'/>`;
   }
-  return `<svg viewBox='0 0 216 124' width='216' height='124' stroke='#0a2233' stroke-width='.8'>${body}</svg>`;
+  return `<svg viewBox='0 0 216 124' width='216' height='124' stroke='${set === 'lit' ? '#0a2233' : '#06121a'}' stroke-width='.8'>${body}</svg>`;
 };
 /** Gatac's fitted stone: angular slabs in close violets with dark joints. The joints run on over the edge of the tile, so no seam shows. */
 const STONE = { w: 264, h: 176, cols: 4, rows: 4, tones: ['#1d1231', '#191028', '#211539', '#170e25', '#1f1435', '#1a102b', '#20143a', '#180f27'] };
@@ -141,7 +146,7 @@ const draw = (css, { id, color }) => css
   .replace(/tray\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${tray(Number(mid), color[k], k === 'alarm')}\`)`)
   .replace(/side\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${side(Number(mid), color[k], k === 'alarm')}\`)`)
   .replace(/stone\(\)/g, () => `svg(\`${stone()}\`)`)
-  .replace(/facets\(\)/g, () => `svg(\`${facets()}\`)`)
+  .replace(/facets\((lit|calm)\)/g, (_, set) => `svg(\`${facets(set)}\`)`)
   .replace(/degrees\(\)/g, () => `svg(\`${degrees(color.acc2)}\`)`)
   .replace(/cases\(\)/g, () => `svg(\`${cases(color.acc2)}\`)`)
   .replace(/louvres\(\)/g, () => `svg(\`${louvres(color.acc2, color.line)}\`)`)
