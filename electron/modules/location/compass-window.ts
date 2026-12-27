@@ -17,6 +17,7 @@ import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import { getCarried, getLivePosition } from './location-manager';
 import { motionOf } from './motion';
+import { missionGoals } from './mission-goals';
 import { getRouteView } from './route-manager';
 import { boxState } from '../../../shared/location/route-words';
 import { keyName } from '../../../shared/location/keys';
@@ -145,7 +146,7 @@ function tick(): void {
       const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle });
       // the person the route box already names with a distance is not listed again
       const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
-      held = calm.next(compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now), now);
+      held = calm.next(compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals()), now);
     }
     compass = held;
   } else if (on && running && now - heldAt < DROP_MS) compass = held;
