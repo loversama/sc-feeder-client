@@ -53,6 +53,11 @@ const arcOf = (a, b, r) => {
 /** Crusader's rail inside a shield side; where the side is down, a red band takes its place. */
 const rim = (mid, c, alarm) => `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}' stroke-linecap='round'><path d='${arcOf(mid - 36, mid + 36, 77.5)}' stroke-width='1.1' stroke-opacity='.75'/>${alarm ? `<path d='${arcOf(mid - 38, mid + 38, 84)}' stroke-width='6.5' stroke-opacity='.32'/>` : ''}</svg>`;
 const wings = (c) => `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}'><path d='${arcOf(70, 110, 104)}${arcOf(250, 290, 104)}' stroke-width='3.4'/></svg>`;
+/** MISC's four notched brackets, one in each gap between two shield sides, with a pointer in the notch. */
+const notches = (line, point) => {
+  const one = `<path d='${arcOf(-21, -6, 68)}L100 24L${arcOf(6, 21, 68).slice(1)}' stroke='${line}' stroke-width='1.6'/><path d='M100 27.500L104 36L100 33.800L96 36Z' fill='${point}'/>`;
+  return `<svg viewBox='-17 -17 234 234' fill='none'>${[45, 135, 225, 315].map((d) => `<g transform='rotate(${d} 100 100)'>${one}</g>`).join('')}</svg>`;
+};
 const FIRST = ['drake', 'origin', 'kruger'];
 const ALL = [...FIRST, 'aegis', 'anvil', 'rsi', 'crusader', 'misc', 'argo', 'mirai', 'co', 'greycat', 'tumbril', 'gatac', 'esperia', 'vanduul', 'banu', 'aopoa'];
 for (const id of ALL) {
@@ -63,6 +68,7 @@ for (const id of ALL) {
   const draw = (css) => css
     .replace(/corners\((var\([^)]+\)|[^,()]+), ([^,]+), ([^)]+)\)/g, corners)
     .replace(/rim\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${rim(Number(mid), theme.color[k], k === 'alarm')}\`)`)
+    .replace(/notches\(\)/g, () => `svg(\`${notches(theme.color.line, theme.color.acc2)}\`)`)
     .replace(/wings\(\)/g, () => `svg(\`${wings(theme.color.line)}\`)`)
     .replace(/tray\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${tray(Number(mid), theme.color[k], k === 'alarm')}\`)`)
     .replace(/side\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${side(Number(mid), theme.color[k], k === 'alarm')}\`)`)

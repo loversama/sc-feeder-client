@@ -1,0 +1,71 @@
+/* Everything in M PLUS 1p (SIL Open Font License). */
+:root[data-theme='misc'] {
+  --gold: var(--th-acc2);
+  --k-ground: linear-gradient(170deg, #12181d, var(--th-bg) 55%);
+  --k-bar: #10161b; --k-edge: #4d4636; --k-round: 5px;
+  --k-own: linear-gradient(90deg, #1f5341, #15231f 75%); --k-lost: linear-gradient(90deg, #571f20, #211618 75%);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M10.500 1H55A4 4 0 0 1 59 5V49.500L49.500 59H5A4 4 0 0 1 1 55V10.500Z' fill='$panel' fill-opacity='.96' stroke='$line' stroke-width='1.8'/></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M10.500 1H55A4 4 0 0 1 59 5V49.500L49.500 59H5A4 4 0 0 1 1 55V10.500Z' fill='#191a16' fill-opacity='.96' stroke='#fbbf24' stroke-width='1.8'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M10.500 1H55A4 4 0 0 1 59 5V49.500L49.500 59H5A4 4 0 0 1 1 55V10.500Z' fill='#1c1417' fill-opacity='.96' stroke='$alarm' stroke-width='1.8'/></svg>`);
+  --clip: polygon(9px -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% - 9px), calc(100% - 9px) calc(100% + 1px), -1px calc(100% + 1px), -1px 9px);
+
+  /* ---- letters: values in gold ---- */
+  & .tl .th-title { font-size: 12px; font-weight: 700; letter-spacing: 0.13em; }
+  & .tl .hero .tl-v { letter-spacing: -0.02em; }
+
+  /* ---- title row: a warm gold band behind two copper arrows ---- */
+  & .tl .th-head { background: linear-gradient(180deg, #4b3f28, #35301f); border-bottom-color: var(--th-line);
+    & .th-mark { width: 12px; height: 10px; margin-right: -2px; transform: none; box-shadow: none; clip-path: none; background: svg(`<svg viewBox='0 0 12 10' width='12' height='10' fill='none' stroke='#e79273' stroke-width='1.7'><path d='M1 .8L5.200 5L1 9.200M6.200 .8L10.400 5L6.200 9.200'/></svg>`) center / contain no-repeat; }
+    & .th-pattern { visibility: hidden; }
+    & .th-tag { color: var(--th-title); }
+  }
+  & .tl .t-bad .th-head { background: #45191d; border-bottom-color: #8e3236; & .th-mark { margin-right: 2px; } }
+  & .tl .t-warn .th-head { background: #4a3a12; border-bottom-color: #a07a1c; }
+  & .tl .sec > header > i { flex: 0 0 12px; width: 12px; height: 10px; transform: none; border-radius: 0; background: svg(`<svg viewBox='0 0 12 10' width='12' height='10' fill='none' stroke='#e79273' stroke-width='1.7'><path d='M1 .8L5.200 5L1 9.200M6.200 .8L10.400 5L6.200 9.200'/></svg>`) center / contain no-repeat; }
+  & .tl :is(.tl-sub, .id span) { color: var(--th-dim); }
+
+  /* ---- mint: only what can be pressed or switched ---- */
+  & .tl :is(.ov > .bar, .rail, .tick, .ticker), & .tl.tlp > .bar { border-radius: 6px; overflow: hidden; }
+  & .tl :is(.chip, .ov > .bar h2) { clip-path: none; }
+  & .tl .rail button { border-radius: 5px; color: var(--th-acc-hi); background: #142722; box-shadow: inset 0 0 0 1.3px #3b8a6d; }
+  & .tl .rail button.on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: none; }
+  & .tl .modes { background: none; border-color: transparent; border-radius: 5px; box-shadow: inset 0 0 0 1px var(--k-edge); overflow: hidden; & > * { background: none; } }
+  & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: none; clip-path: inset(3px round 4px); & i { color: inherit; } }
+  & .tl .lamp { border-radius: 5px; }
+  & .tl .lamp:not(.bad, .warn) { border: 1.3px solid #3b8a6d; background: #142722; color: var(--th-acc-hi); }
+  & .tl .lamp:is(.off, .unknown) { border-color: var(--k-edge); background: none; color: var(--th-faint); }
+
+  /* ---- bars: ten gold blocks in a rounded case ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i) {
+    position: relative; -webkit-mask: none; mask: none; border-radius: 1.5px; outline: 1px solid #8d7a54; outline-offset: 1px;
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), var(--th-panel) calc(10% - 1.5px) 10%); }
+  }
+  & .tl .bar:not(.tl-bar) > i, & .tl .vm .tl-bar { outline-offset: 0; }
+  & .tl .sides .tl-bar { outline: none; }
+  & .tl .tl-bar.bad { outline-color: color-mix(in srgb, var(--th-alarm) 70%, transparent); }
+
+  /* ---- rows, cells, guns ---- */
+  & .tl :is(.tl-cells, .tl-rows, .guns > li) { border-radius: 5px; overflow: hidden; }
+  & .tl :is(.tl-cells, .tl-rows) { border-color: var(--k-edge); }
+  & .tl .guns > li:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(90deg, #1e4a3a, #141b1d 80%); }
+  & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -9px -20px; pointer-events: none; border: 1px solid var(--th-line); border-block-color: transparent; border-radius: 9px; } }
+
+  & .tl .hero .bg { --tl-acc: var(--gold); --tl-acc-hi: var(--gold); --tl-data: var(--gold); color: var(--gold); background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 10%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 24px 100%; }
+
+  /* ---- ring: gold; a notched bracket with a pointer in each of the four gaps ---- */
+  & .tl .scope { --tl-acc: var(--gold); --holo: var(--gold); --holo-hi: #fbeccb; }
+  & .tl .scope.critical { --holo: var(--tl-bad); --holo-hi: color-mix(in srgb, var(--tl-bad) 50%, #fff); }
+  & .tl .scope .bezel { stroke: var(--th-line); stroke-width: 1.4; }
+  & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 3; }
+  & .tl .scope .tick-major { stroke: var(--gold); }
+  & .tl .scope .chevron { fill: var(--gold); }
+  & .tl .scope .inner { stroke: none; }
+  & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 3 3; opacity: 0.8; }
+  & .tl .scope:has(.labels) > svg:last-of-type { background: notches() center / 100% 100% no-repeat; }
+
+  /* ---- kill feed ---- */
+  & .story { border-radius: 6px; }
+  & .story:is(.win, .loss) { border-left-color: var(--tone); }
+  & .story:not(.win, .loss) { background: #13191d; box-shadow: inset 0 0 0 1px var(--th-line-soft); & .mark { color: var(--gold); } }
+  & :is(.activity-item .row):not(.t-bad, .t-good) { --c: var(--gold); }
+}
