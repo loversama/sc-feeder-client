@@ -16,7 +16,7 @@ const all = computed(() => {
   const heart = [...known(5), ...(live && row.value.heartRate > 0 ? [row.value.heartRate] : [])];
   return [
     { k: 'Health', p: of(4), v: health.length ? `${Math.round(Math.min(...health))}%` : '—', n: 'lowest', max: 100, min: 0 },
-    { k: 'Heart rate', p: of(5), v: heart.length ? fmt(Math.max(...heart)) : '—', n: 'peak', max: 120, min: 40 },
+    { k: 'Heart rate', p: of(5), v: heart.length ? fmt(Math.max(...heart)) : '—', n: 'peak', max: 120, min: 40, tone: 'heart' as const },
   ];
 });
 const span = computed(() => {
@@ -30,7 +30,7 @@ const span = computed(() => {
     <div class="ft">
       <div v-for="r in all" :key="r.k">
         <p><span class="tl-k">{{ r.k }}</span><b class="tl-v v-row">{{ r.v }} <em>{{ r.n }}</em></b></p>
-        <TlSpark :points="r.p" :max="r.max" :min="r.min" />
+        <TlSpark :points="r.p" :max="r.max" :min="r.min" :tone="r.tone" />
       </div>
     </div>
   </TlPanel>

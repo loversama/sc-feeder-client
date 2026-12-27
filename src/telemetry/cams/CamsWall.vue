@@ -249,11 +249,11 @@ onBeforeUnmount(() => {
 .wallpage button { border-radius: 0; }
 .bar { flex: none; display: flex; align-items: stretch; height: 46px; background: var(--tl-panel); border: 1px solid var(--tl-line); }
 h1 { display: flex; align-items: center; margin: 0; padding: 0 24px 0 14px; font-size: 12px; font-weight: 800; letter-spacing: 0.1em; text-transform: uppercase; color: var(--tl-on-acc); background: var(--tl-acc); clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); transition: background 0.4s; }
-.alarm h1 { background: var(--tl-bad); }
+.alarm h1 { background: var(--tl-alarm); }
 nav { display: flex; padding: 0 6px; min-width: 0; overflow-x: auto; scrollbar-width: none; } nav::-webkit-scrollbar { display: none; }
 nav button { flex: none; min-width: 44px; padding: 0 14px; font-size: 13px; font-weight: 650; color: var(--tl-dim); } nav .on { color: var(--tl-text); box-shadow: inset 0 -2px 0 var(--tl-acc); }
 .roll { flex: 1; min-width: 0; overflow: hidden; display: flex; align-items: center; justify-content: center; gap: 4px; } .roll button { flex: 0 1 30px; min-width: 8px; height: 26px; display: grid; place-items: center; }
-.roll i { width: 100%; height: 9px; background: var(--tl-acc); clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); } .roll .hurt i { height: 15px; background: var(--tl-warn); } .roll .down i, .roll .dead i { height: 22px; background: var(--tl-bad); } .roll .lost i { background: var(--tl-faint); }
+.roll i { width: 100%; height: 9px; background: var(--tl-acc); clip-path: polygon(5px 0, 100% 0, calc(100% - 5px) 100%, 0 100%); } .roll .hurt i { height: 15px; background: var(--tl-warn); } .roll .down i, .roll .dead i { height: 22px; background: var(--tl-alarm); } .roll .lost i { background: var(--tl-faint); }
 .self { flex: none; align-self: center; padding: 0 12px; font-size: 12px; font-weight: 700; color: var(--tl-dim); white-space: nowrap; } .self.on { color: var(--tl-warn); }
 .opt { display: flex; align-items: center; gap: 6px; padding: 0 14px; font-size: 12px; font-weight: 700; color: var(--tl-dim); border-left: 1px solid var(--tl-line-soft); } .opt i { width: 8px; height: 8px; border-radius: 50%; border: 1.5px solid currentColor; } .opt[aria-pressed='true'] { color: var(--tl-acc-hi); box-shadow: inset 0 -2px 0 var(--tl-acc); } .opt[aria-pressed='true'] i { background: currentColor; }
 .backb { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 14px 0 8px; font-size: 13px; font-weight: 700; color: var(--tl-text); border-right: 1px solid var(--tl-line-soft); } .backb svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.4; }

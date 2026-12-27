@@ -104,7 +104,7 @@ const gauges = computed(() => fit.value.list);
 </template>
 
 <style scoped>
-.sol { --c: var(--tl-acc); --face: var(--tl-panel); --b: 1px; --h: var(--tl-acc); cursor: pointer; position: relative; display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: var(--b); border: 0; border-radius: 0; text-align: left; font: inherit; color: var(--tl-text); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, transparent), var(--tl-line) 60%); clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); container: sol / size; contain: layout paint size; }
+.sol { --c: var(--tl-acc); --face: var(--tl-panel); --b: 1px; --h: var(--tl-heart); cursor: pointer; position: relative; display: block; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: var(--b); border: 0; border-radius: 0; text-align: left; font: inherit; color: var(--tl-text); background: linear-gradient(180deg, color-mix(in srgb, var(--c) 55%, transparent), var(--tl-line) 60%); clip-path: polygon(12px 0, 100% 0, 100% calc(100% - 12px), calc(100% - 12px) 100%, 0 100%, 0 12px); container: sol / size; contain: layout paint size; }
 .sol.hurt { --c: var(--tl-warn); --b: 2px; --face: #19160f; background: var(--c); }
 .sol.down, .sol.dead { --c: var(--tl-bad); --b: 3px; --face: #1d1114; background: var(--c); }
 .sol.lost { --c: var(--tl-faint); }
@@ -113,12 +113,12 @@ const gauges = computed(() => fit.value.list);
 .mon { --pad: clamp(10px, 3.4cqw, 26px); min-width: 0; min-height: 0; display: flex; flex-direction: column; padding: clamp(7px, 3.4cqh, 20px) 0; border-left: 1px solid color-mix(in srgb, var(--c) 34%, transparent); }
 .hd { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-width: 0; padding: 0 var(--pad); min-height: 1.5em; font-size: clamp(14px, min(6.4cqh, 4.6cqw), 26px); }
 .hd b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 800; }
-.hd i { flex: none; padding: 0.2em 0.45em; font-style: normal; font-weight: 800; font-size: max(11px, 0.72em); line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; background: var(--tl-bad); color: #240404; }
+.hd i { flex: none; padding: 0.2em 0.45em; font-style: normal; font-weight: 800; font-size: max(11px, 0.72em); line-height: 1.2; letter-spacing: 0.12em; text-transform: uppercase; background: var(--tl-alarm); color: var(--tl-on-alarm); }
 .lost .hd, .dead .hd { flex-wrap: wrap; gap: 2px 8px; } .lost .hd b { color: var(--tl-dim); } .lost .hd i { background: none; color: var(--tl-dim); border: 1px solid var(--tl-line); }
-.down .hd i { animation: blink 1s steps(1) infinite; } @keyframes blink { 50% { background: transparent; color: var(--tl-bad); } }
-.num { --h: var(--tl-acc); flex: none; display: flex; align-items: center; gap: 0.2em; padding: 0 var(--pad); font-size: clamp(30px, min(21cqh, 13cqw), 104px); font-weight: 750; letter-spacing: -0.03em; line-height: 1.12; color: color-mix(in srgb, var(--h) 72%, #fff); font-variant-numeric: tabular-nums; }
+.down .hd i { animation: blink 1s steps(1) infinite; } @keyframes blink { 50% { background: transparent; color: var(--tl-alarm); } }
+.num { --h: var(--tl-heart); flex: none; display: flex; align-items: center; gap: 0.2em; padding: 0 var(--pad); font-size: clamp(30px, min(21cqh, 13cqw), 104px); font-weight: 750; letter-spacing: -0.03em; line-height: 1.12; color: color-mix(in srgb, var(--h) 72%, #fff); font-variant-numeric: tabular-nums; }
 .num svg { width: 0.42em; height: 0.42em; fill: var(--h); will-change: transform; }
-.lane { --h: var(--tl-acc); --trace-bg: var(--face); position: relative; flex: 1 1 0; min-height: 0; max-height: 420px; margin: clamp(2px, 1.5cqh, 12px) 8px clamp(2px, 1.5cqh, 12px) 0; contain: strict; }
+.lane { --h: var(--tl-heart); --trace-bg: var(--face); position: relative; flex: 1 1 0; min-height: 0; max-height: 420px; margin: clamp(2px, 1.5cqh, 12px) 8px clamp(2px, 1.5cqh, 12px) 0; contain: strict; }
 .num.warn, .lane.warn { --h: var(--tl-warn); } .num.bad, .lane.bad { --h: var(--tl-bad); }
 .flat { position: absolute; left: 0; right: 0; top: 70%; height: 2px; background: var(--tl-bad); }
 .bar { position: absolute; left: var(--pad); right: 8px; top: 50%; height: clamp(6px, 4cqh, 16px); transform: translateY(-50%); background: rgba(255, 255, 255, 0.09); } .bar span { display: block; height: 100%; background: var(--h); }

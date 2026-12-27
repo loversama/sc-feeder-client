@@ -16,5 +16,5 @@ const openMap = () => { void window.logMonitorApi?.openMapAt?.(props.named.id!);
 
 <style scoped>
 .map-name { cursor: pointer; border-radius: 2px; }
-.map-name:focus-visible { outline: 1px solid #a5a5ff; outline-offset: 1px; }
+.map-name:focus-visible { outline: 1px solid var(--th-acc-hi, #a5a5ff); outline-offset: 1px; }
 </style>
