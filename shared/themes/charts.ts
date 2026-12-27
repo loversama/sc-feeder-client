@@ -75,7 +75,9 @@ export function drawChart(chart: Chart, r: Readings): Drawn | null {
   if (known.length < 2) return null;
   const lo = Math.min(r.min, ...known), hi = Math.max(r.max ?? -Infinity, ...known, lo + 1e-6);
   const y = (v: number) => f(H - 1.5 - ((v - lo) / (hi - lo)) * (H - 4));
-  const x = (i: number) => f((i / (p.length - 1)) * W);
+  // room for the dot on the newest reading
+  const wide = chart.mark === 'now' ? W - 2.5 : W;
+  const x = (i: number) => f((i / (p.length - 1)) * wide);
   const runs: Array<{ line: string; from: number; to: number }> = [];
   const first = r.at - (p.length - 1);
   const stepOf = (i: number, per: number) => Math.floor((first + i) / per);

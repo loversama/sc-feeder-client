@@ -31,7 +31,7 @@ for (const [id, { chart }] of draws) {
   test(`${id}: nothing drawn where there was no reading, nothing outside`, () => {
     const d = drawChart(chart, { points: flight, min: 0, max: 600, keep: 'high', at: 1003 })!;
     assert.ok(!/NaN|undefined|Infinity/.test(d.line + d.area + d.floor));
-    const a = (61.6 / 179) * W, b = (73.4 / 179) * W;
+    const w = chart.mark === 'now' ? W - 2.5 : W, a = (61.6 / 179) * w, b = (73.4 / 179) * w;
     for (const [x, y] of walk(d.line + d.area + d.floor)) { assert.ok(x >= 0 && x <= W && y >= 0 && y <= H); assert.ok(chart.shape === 'steps' || chart.shape === 'blocks' || x <= a || x >= b, `${x}`); }
   });
   test(`${id}: the lowest shield is kept where the lowest matters`, () => {

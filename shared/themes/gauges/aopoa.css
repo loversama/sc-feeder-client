@@ -1,7 +1,7 @@
 :root[data-theme='aopoa'] {
   /* ---- speed: jade glass under a bright edge, a plumb line at the highest reading ---- */
   & .tl .hero .bg { opacity: 1; background: linear-gradient(var(--th-line-soft), var(--th-line-soft)) 0 100% / 100% 1px no-repeat; }
-  & .tl .tl-spark { & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.9; } & .to { stop-opacity: 0.22; } & .halo { stroke-width: 6; opacity: 0.2; } & .plumb { opacity: 0.6; } & .dot { stroke: var(--th-strong); stroke-width: 7; } }
+  & .tl .tl-spark { & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.9; } & .to { stop-opacity: 0.4; } & .halo { stroke-width: 6; opacity: 0.2; } & .plumb { opacity: 0.6; } & .dot { stroke: var(--th-strong); stroke-width: 7; } }
   & .tl .hero .bg .line { stroke: var(--th-acc-hi); stroke-width: 2; }
   /* ---- hull and shields: slats stacked in a glass case ---- */
   @container w (min-width: 440px) and (min-height: 250px) and (min-aspect-ratio: 11/10) {
