@@ -120,7 +120,26 @@ async function hasAny(dir: string, names: string[]): Promise<boolean> {
   }
 }
 
-/** A folder picked in the UI: the root itself, or (if it holds a Game.log) a channel folder whose parent is the root. */
+/** Inside a Wine prefix, the folder that holds LIVE, PTU, ... A Windows drive holds the same path without drive_c. */
+export const WINE_GAME_DIR = ['drive_c', 'Program Files', 'Roberts Space Industries', 'StarCitizen'];
+
+/**
+ * The game folder at its usual place below a picked prefix, drive_c or drive, "Program Files" or
+ * "Roberts Space Industries" folder, or null. Only these fixed paths are looked at, the disk is not searched.
+ */
+async function gameRootBelow(picked: string): Promise<{ root: string; channels: ChannelInfo[] } | null> {
+  for (let from = 0; from < WINE_GAME_DIR.length; from++) {
+    const root = joinPath(picked, ...WINE_GAME_DIR.slice(from));
+    const channels = await discoverChannels(root);
+    if (channels.length) return { root, channels };
+  }
+  return null;
+}
+
+/**
+ * A folder picked in the UI: the root itself, a channel folder (it holds a Game.log) whose parent is the
+ * root, or a folder above the root on the game's usual path.
+ */
 export async function normalizeRootSelection(picked: string): Promise<{ root: string; channels: ChannelInfo[]; singleFile?: string }> {
   const own = await inspectChannelDir(picked);
   if (own?.hasLog) {
@@ -134,7 +153,8 @@ export async function normalizeRootSelection(picked: string): Promise<{ root: st
     // A folder with a Game.log but no Star Citizen layout around it: watch just that file.
     return { root: '', channels: [own], singleFile: own.logPath };
   }
-  return { root: picked, channels: await discoverChannels(picked) };
+  // Below first: in a "Program Files" another program with its own Bin64 would pass for a channel.
+  return (await gameRootBelow(picked)) ?? { root: picked, channels: await discoverChannels(picked) };
 }
 
 // --- active channel ------------------------------------------------------------------
