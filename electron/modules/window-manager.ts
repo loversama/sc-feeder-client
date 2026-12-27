@@ -7,6 +7,7 @@ import { fileURLToPath } from 'node:url'; // Added for ESM __dirname
 import Store from './settings-store'; // Import electron-store
 import { isQuitting } from './app-lifecycle'; // Import the flag
 import { KillEvent } from '../../shared/types';
+import { keepGround } from './theme-ground';
 import * as logger from './logger'; // Import the logger utility
 import { attachTitlebarToWindow } from "custom-electron-titlebar/main"; // Import for custom title bar
 import { isSite, openInBrowser, pageMayHaveSignIn, signInAllowedFor } from './site-guard';
@@ -786,6 +787,7 @@ export function createMainWindow(onFinishLoad?: () => void, opts: { hidden?: boo
 
     // Create the window with calculated/saved options
     mainWindow = new BrowserWindow(windowOptions);
+    keepGround(mainWindow, '#222');
     showFeedWindow = trackWindow(mainWindow, 'feed', { min: { width: 400, height: 600 }, oldBounds: store.get('windowBounds') });
     feedReady = false;
     feedWaiting = [];
@@ -1006,6 +1008,7 @@ export function createSettingsWindow(): BrowserWindow | null {
     };
 
     settingsWindow = new BrowserWindow(settingsWindowOptions);
+    keepGround(settingsWindow, '#171717');
     const showSettings = trackWindow(settingsWindow, 'settings', { min: { ...SETTINGS_MIN }, oldBounds: store.get('settingsWindowBounds') });
 
     // Force DevTools open for settings window in development
@@ -1129,6 +1132,7 @@ export function createEventDetailsWindow(eventData: KillEvent, currentUsername: 
     };
 
     const detailsWindow = new BrowserWindow(detailsWindowOptions);
+    keepGround(detailsWindow, '#fff');
     const showEventDetails = trackWindow(detailsWindow, 'eventDetails', { min: { width: 600, height: 500 }, oldBounds: store.get('eventDetailsWindowBounds') });
     
     // Force DevTools open for event details window in development
@@ -1725,6 +1729,7 @@ export function createWebContentWindow(section?: MainSection): BrowserWindow | n
     };
 
     webContentWindow = new BrowserWindow(webContentWindowOptions);
+    keepGround(webContentWindow, '#1a1a1a');
     const showMain = trackWindow(webContentWindow, 'main', { min: { width: 420, height: 600 }, oldBounds: store.get('webContentWindowBounds') });
 
     // The first time: beside the feed, never over its window buttons nor under it with its own hidden.
@@ -2073,6 +2078,7 @@ export function createLoginWindow(): BrowserWindow | null {
 
   try {
     loginWindow = new BrowserWindow(loginWindowOptions);
+    keepGround(loginWindow, '#222');
     logger.debug(MODULE_NAME, 'Login window BrowserWindow created successfully');
   } catch (error) {
     logger.error(MODULE_NAME, 'Error creating login window BrowserWindow:', error);

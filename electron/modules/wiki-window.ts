@@ -9,6 +9,7 @@
 import { app, BrowserWindow, ipcMain, WebContentsView } from 'electron';
 import nodePath from 'node:path';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
+import { keepGround } from './theme-ground';
 import * as logger from './logger';
 import { addSiteView, sendAuthTo, siteAddress, siteViewPreferences, SITE_CSS } from './main-view';
 import { isSite, openInBrowser, senderIsOwnPage, siteUrl } from './site-guard';
@@ -84,6 +85,7 @@ export function openWikiWindow(page: string): boolean {
     webPreferences: { preload: getPreloadPath('preload.mjs'), contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false },
   });
   win = w;
+  keepGround(w, '#0b0b0e');
   const show = trackWindow(w, 'wiki', { min: MIN });
   attachTitlebarToWindow(w);
   const dev = process.env['VITE_DEV_SERVER_URL'];

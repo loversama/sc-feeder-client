@@ -4,6 +4,7 @@ import os from 'node:os';
 import { linuxDefaultLogPath } from './linux-game-paths';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
+import { readChoice, START_CHOICE, type ThemeChoice } from '../../shared/themes/choice';
 import { pickKey } from '../../shared/location/keys';
 import type { UploadRecords } from './log-upload';
 import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';

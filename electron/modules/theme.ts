@@ -4,7 +4,7 @@
  * Which theme is on, and that it can follow the ship, stays on this PC: nothing here writes to the log, and the
  * website's pages are not told (SITE_READY).
  */
-import { app, ipcMain, webContents, type WebContents } from 'electron';
+import { app, ipcMain, webContents } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -13,6 +13,7 @@ import { THEME_LIST } from '../../shared/themes/list';
 import type { Dress } from '../theme-dress';
 import { getThemeChoice, setThemeChoice } from './config-manager';
 import { isOwnPage, senderIsOwnPage } from './site-guard';
+import { setGround } from './theme-ground';
 import { readSeat } from './theme-seat';
 
 /** The website's pages inside the app keep their own look until they run nothing from other addresses. */
@@ -46,22 +47,11 @@ function dressFor(url: string): Dress {
   return { id: css ? worn : 'default', css, base: devServer() ? new URL('themes/', devServer()).href : pathToFileURL(folder() + path.sep).href };
 }
 
-// --- the ground of a window, seen before its page draws ---
-type Ground = { setBackgroundColor(c: string): void; webContents: WebContents };
-const grounds = new Map<Ground, string>();
-const paint = (g: Ground, own: string) => g.setBackgroundColor((worn !== 'default' && THEME_LIST.find((t) => t.id === worn)?.color.bg) || own);
-/** `own`: the colour it has with Default. Only for windows that show our own pages. */
-export function keepGround(g: Ground, own: string): void {
-  grounds.set(g, own);
-  g.webContents.once('destroyed', () => grounds.delete(g));
-  if (worn !== 'default') paint(g, own);
-}
-
 function wear(): void {
   const next = themeNow(getThemeChoice(), seat, THEME_LIST);
   if (next === worn) return;
   worn = next;
-  for (const [g, own] of grounds) if (!g.webContents.isDestroyed()) paint(g, own);
+  setGround(worn === 'default' ? null : (THEME_LIST.find((t) => t.id === worn)?.color.bg ?? null));
   for (const wc of webContents.getAllWebContents()) {
     if (wc.isDestroyed()) continue;
     if (isOwnPage(wc.getURL()) || SITE_READY) wc.send('theme:changed', dressFor(wc.getURL()));
