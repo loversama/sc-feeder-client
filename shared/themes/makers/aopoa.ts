@@ -7,7 +7,7 @@ export const AOPOA: Theme = {
   color: {
     bg: '#071316', panel: '#0d2126', raise: '#152c31',
     strong: '#f6fffd', text: '#e0f1ee', dim: '#a3c9c5', faint: '#8ab0ad', title: '#f6fffd',
-    line: '#3d7a7b', lineSoft: '#21474b', track: '#1c3b40',
+    line: '#38768f', lineSoft: '#1f4558', track: '#1c3b40',
     acc: '#86e3d3', accHi: '#aef2e6', acc2: '#cfa95e', onAcc: '#05211d',
     data: '#aef2e6', shield: '#86e3d3', heart: '#aef2e6', heartHi: '#e2fffa', alarm: '#ff5a55', alarmInk: '#ffa29c', onAlarm: '#200403',
   },

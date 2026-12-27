@@ -8,8 +8,8 @@
   --frame-large: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M12 1H59V48L48 59H1V12Z' stroke='#c4532f' stroke-width='2'/></svg>`);
   --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M12 .75H59.250V48L48 59.250H.75V12Z' fill='#211307' fill-opacity='.97' stroke='#fbbf24' stroke-width='1.5'/></svg>`);
   --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M12 .75H59.250V48L48 59.250H.75V12Z' fill='#2b0709' fill-opacity='.97' stroke='$alarm' stroke-width='2'/></svg>`);
-  /* oxblood lit from the middle, in wide curved layers one over the other */
-  --surface: repeating-radial-gradient(circle at 50% -520px, transparent 0 54px, rgba(255, 130, 90, 0.07) 54px 55.5px, rgba(0, 0, 0, 0.2) 55.5px 58px), radial-gradient(ellipse at 50% 45%, #3a1009, #200805 90%);
+  /* oxblood lit from the middle */
+  --surface: radial-gradient(ellipse at 50% 45%, #3a1009, #200805 90%);
   --clip: polygon(11px -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% - 11px), calc(100% - 11px) calc(100% + 1px), -1px calc(100% + 1px), -1px 11px);
   --tab: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><defs><linearGradient id='g' x2='0' y2='1'><stop stop-color='#8c2a17'/><stop offset='1' stop-color='#5c190d'/></linearGradient></defs><path d='M12 .75H79L58 28.250H.75V12Z' fill='url(#g)' stroke='#c2553a' stroke-width='1.5'/></svg>`);
   --tab-warn: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><path d='M12 .75H79L58 28.250H.75V12Z' fill='#54400f' stroke='#fbbf24' stroke-width='1.5'/></svg>`);
