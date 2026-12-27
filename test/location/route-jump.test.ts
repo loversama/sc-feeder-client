@@ -115,7 +115,7 @@ const ground = (to: RouteSpot, kind: Route['target']['kind'] = 'place'): Route =
 /** `metres` east of the site. */
 const east = (metres: number, o: Partial<NonNullable<RouteInput['me']>> = {}): NonNullable<RouteInput['me']> => {
   const lon = 20 + (metres / (moon.radius * Math.cos((10 * Math.PI) / 180))) * (180 / Math.PI);
-  return { ...before, bodyId: 'daymar', lat: 10, lon, height: 0, ...o };
+  return { ...before, bodyId: 'daymar', lat: 10, lon, height: 0, fixAt: T, ...o };
 };
 const over = (to: RouteSpot, o: Partial<RouteInput>, kind?: Route['target']['kind']) => {
   const run = new RouteRun(ground(to, kind), T);
