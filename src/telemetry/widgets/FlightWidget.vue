@@ -271,6 +271,7 @@ dl, dd { margin: 0; }
 /* landing: the speed stays where it is, the height stands under it, the drawing has the graph's place */
 .heroes.land { position: relative; }
 .fw:not(.jump) .land .ground { position: absolute; left: 0; bottom: 8px; padding: 0; border: 0; visibility: visible; opacity: 1; }
+.fw:not(.jump) .land .ground .tl-v { font-size: min(var(--big), 52px); }
 .land .pic { position: absolute; top: 0; bottom: 0; right: 0; left: max(118px, calc(var(--big) * 2.9)); }
 .jump .heroes { border: 0; }
 /* two numbers never wider than their half: a digit is about 0.62 of the size. The unit stays whole. */

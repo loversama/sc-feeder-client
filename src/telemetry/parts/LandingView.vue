@@ -28,7 +28,9 @@ onBeforeUnmount(() => eye?.disconnect());
 
 const tone = computed(() => landingTone(props.height, props.sink, props.landed));
 const left = computed(() => (props.landed ? null : secondsLeft(props.height, props.sink)));
-const words = computed(() => (props.landed ? 'Landed' : left.value === null || left.value > 99 ? '' : `Touchdown in ${props.about ? 'about ' : ''}${Math.max(1, Math.round(left.value))} s`));
+const words = computed(() => (props.landed ? 'Landed' : left.value === null || left.value > 99 ? '' : `Touchdown in ${props.about ? 'about ' : ''}${Math.max(1, Math.round(left.value))}`));
+/** The unit on its own, so it stays a small letter in a theme that writes in capitals. */
+const unit = computed(() => (words.value && !props.landed ? '\u00a0s' : ''));
 /** One size step up in a large panel. */
 const big = computed(() => W.value > 380);
 const FOOT = computed(() => (big.value ? 38 : 28));
@@ -55,9 +57,8 @@ const marks = computed(() => {
   const step = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((s) => top.value / s <= 3.2) ?? 10_000;
   return Array.from({ length: Math.floor(top.value / step) }, (_, i) => (i + 1) * step).filter((h) => y(h) > 12);
 });
-/** The words stand under the spot, inside the drawing. */
-const half = computed(() => words.value.length * (big.value ? 4.7 : 3.6));
-const wordX = computed(() => { const x = props.landed || !goal.value ? x0.value : goal.value.x; return Math.min(W.value - half.value - 2, Math.max(half.value + 2, x)); });
+/** The words stand under the spot; near the right edge they end at the edge, however wide the letters are. */
+const word = computed(() => { const x = props.landed || !goal.value ? x0.value : goal.value.x; return x > W.value * 0.65 ? { x: W.value, a: 'end' } : { x, a: 'middle' }; });
 
 // ---- B: gear and ground. The gap shrinks with the root of the height, so the last metres are the longest ----
 const S = computed(() => Math.min(W.value / 200, H.value / 190));
@@ -83,7 +84,7 @@ watch(url, (u) => { loaded.value = ''; if (!u) return; const i = new Image(); i.
 </script>
 
 <template>
-  <svg ref="box" class="landing" :class="[`t-${tone}`, { big }]" :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="[tone === 'bad' ? 'Too fast' : '', words].filter(Boolean).join('. ') || 'Landing'">
+  <svg ref="box" class="landing" :class="[`t-${tone}`, { big }]" :viewBox="`0 0 ${W} ${H}`" role="img" :aria-label="[tone === 'bad' ? 'Too fast' : '', words + unit].filter(Boolean).join('. ') || 'Landing'">
     <template v-if="idea === 'line'">
       <defs>
         <linearGradient :id="`${uid}f`"><stop offset="0" stop-color="#fff" stop-opacity="0" /><stop offset=".25" stop-color="#fff" /></linearGradient>
@@ -101,7 +102,7 @@ watch(url, (u) => { loaded.value = ''; if (!u) return; const i = new Image(); i.
         <path d="M-8 5V8M-10.5 8H-5.500M7 5V8M4.500 8H9.500" class="leg" />
       </g>
       <text v-if="tone === 'bad'" :x="Math.min(W - 70, (goal?.x ?? x0) + 14)" :y="(y(height) + G) / 2 + 4" class="alarm">Too fast</text>
-      <text v-if="words" :x="wordX" :y="G + (big ? 25 : 19)" class="words">{{ words }}</text>
+      <text v-if="words" :x="word.x" :y="G + (big ? 25 : 19)" class="words" :style="{ textAnchor: word.a as 'end' }">{{ words }}<tspan v-if="unit" class="unit">{{ unit }}</tspan></text>
     </template>
 
     <template v-else-if="idea === 'gear'">
@@ -116,7 +117,7 @@ watch(url, (u) => { loaded.value = ''; if (!u) return; const i = new Image(); i.
         <path d="M-32 42L-38 67M32 42L38 67M0 50V67" class="leg" /><path d="M-47 68.500H-31M31 68.500H47M-7 68.500H7" class="pad" />
       </g>
       <text v-if="tone === 'bad'" :x="W - 2" :y="(feetY + groundY) / 2 + 5" text-anchor="end" class="alarm">Too fast</text>
-      <text v-if="words" :x="W / 2" :y="H - (big ? 13 : 9)" class="words">{{ words }}</text>
+      <text v-if="words" :x="W / 2" :y="H - (big ? 13 : 9)" class="words">{{ words }}<tspan v-if="unit" class="unit">{{ unit }}</tspan></text>
     </template>
 
     <template v-else>
@@ -130,7 +131,7 @@ watch(url, (u) => { loaded.value = ''; if (!u) return; const i = new Image(); i.
       <image v-if="loaded" class="holo" :href="loaded" :x="cx - R * .54" :y="cy - R * .6" :width="R * 1.08" :height="R * 1.08" :transform="`rotate(90 ${cx} ${cy - R * .06})`" :filter="`url(#${uid}h)`"><title>Ship image: Star Citizen © Cloud Imperium Games</title></image>
       <path v-else :d="outline.hull" class="ship" :transform="`translate(${n(cx - R * .6)} ${n(cy - R * .6)}) scale(${n(R * 1.2)}e-2)`" />
       <text v-if="tone === 'bad'" :x="cx" :y="cy + R * .8" text-anchor="middle" class="alarm">Too fast</text>
-      <text v-if="words" :x="cx" :y="H - (big ? 9 : 5)" class="words">{{ words }}</text>
+      <text v-if="words" :x="cx" :y="H - (big ? 9 : 5)" class="words">{{ words }}<tspan v-if="unit" class="unit">{{ unit }}</tspan></text>
     </template>
   </svg>
 </template>
@@ -145,6 +146,7 @@ path:not(.earth), circle { fill: none; }
 .landing .ship.wide { fill: color-mix(in srgb, var(--tl-acc) 20%, var(--tl-panel)); }
 .grid { stroke: var(--tl-line-soft); }
 .scale { font-size: 10px; fill: var(--tl-faint); }
+.scale, .unit { text-transform: none; }
 .area { fill: var(--tl-acc); opacity: 0.12; }
 .track { stroke: var(--tl-acc); stroke-width: 2; stroke-linejoin: round; }
 .ground { stroke: var(--tl-dim); stroke-width: 1.5; }
