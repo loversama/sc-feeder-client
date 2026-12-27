@@ -71,11 +71,11 @@ const recent = computed(() => events.value.filter((e) => !isNoiseEvent(e) && !/t
 </script>
 
 <template>
-  <div class="sb" :class="{ quiet: state === 'loading' }">
+  <div class="sb th-frame" :class="{ quiet: state === 'loading' }">
     <div class="c">
       <div class="dial"><ShipScope :hull="null" :shields="null" /><svg class="tl-ic" viewBox="0 0 24 24"><path :d="person ? IC.user : IC.ship" /></svg></div>
       <div class="t">
-        <h2>{{ info.title }}</h2>
+        <h2 class="th-heading">{{ info.title }}</h2>
         <p>{{ info.text }}</p>
         <p v-if="note" class="note" role="status">{{ note }}</p>
         <button v-if="info.action" type="button" class="go" :disabled="busy" @click="info.action.run()">{{ info.action.label }}</button>
@@ -89,12 +89,12 @@ const recent = computed(() => events.value.filter((e) => !isNoiseEvent(e) && !/t
 </template>
 
 <style scoped>
-.sb { flex: 1; min-height: 0; container: sb / size; overflow: auto; background: radial-gradient(60% 70% at 50% 50%, color-mix(in srgb, var(--tl-acc) 7%, transparent), transparent), var(--tl-panel); border: 1px solid var(--tl-line); }
+.sb { flex: 1; min-height: 0; container: sb / size; overflow: auto; background: radial-gradient(60% 70% at 50% 50%, color-mix(in srgb, var(--tl-acc) 7%, transparent), transparent), var(--tl-panel); border: 1px solid var(--tl-line); clip-path: var(--th-clip, none); }
 .quiet .t { visibility: hidden; }
 .c { min-height: 100%; display: grid; grid-template-columns: auto minmax(0, 46ch); align-items: center; justify-content: center; gap: clamp(24px, 6cqw, 110px); padding: 24px; }
 .dial { position: relative; width: clamp(170px, min(56cqh, 34cqw), 620px); opacity: 0.75; }
 .dial .tl-ic { position: absolute; inset: 0; margin: auto; width: 26%; height: 26%; stroke-width: 0.9; color: var(--tl-acc); }
-h2 { margin: 0; font-size: clamp(20px, 2.4cqw, 38px); line-height: 1.15; font-weight: 700; color: var(--tl-strong); text-wrap: balance; }
+h2 { margin: 0; font-family: var(--th-face-title, inherit); font-size: clamp(20px, 2.4cqw, 38px); line-height: 1.15; font-weight: 700; color: var(--tl-strong); text-wrap: balance; }
 p { margin-top: 8px !important; color: var(--tl-dim); font-size: clamp(13.5px, 1.1cqw, 18px); }
 .note { color: var(--tl-strong); }
 .go { display: inline-block; margin-top: 18px !important; padding: 9px 20px !important; background: var(--tl-acc) !important; color: var(--tl-on-acc) !important; font-weight: 700 !important; font-size: 14px !important; }

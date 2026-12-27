@@ -16,6 +16,6 @@ const page = computed(() =>
 <template><i v-if="person.org" class="tag"><WikiName :page="orgPage">{{ person.org }}</WikiName></i><WikiName v-if="person.npc" :page="page">{{ person.name }}</WikiName><TelemetryName v-else :id="person.id ?? person.name" :page="page">{{ person.name }}</TelemetryName><i v-if="person.npc" class="tag after">NPC</i><template v-if="possessive">’s</template></template>
 
 <style scoped>
-.tag { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .08em; color: #a9a9b6; border: 1px solid rgba(255, 255, 255, .2); padding: 1px 4px; margin-right: 5px; vertical-align: 1.5px; white-space: nowrap; }
+.tag { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .08em; color: var(--th-dim, #a9a9b6); border: 1px solid var(--th-line, rgba(255, 255, 255, .2)); padding: 1px 4px; margin-right: 5px; vertical-align: 1.5px; white-space: nowrap; }
 .tag.after { margin: 0 0 0 5px; }
 </style>

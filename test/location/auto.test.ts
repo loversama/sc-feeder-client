@@ -406,25 +406,14 @@ test('auto: switched off, no key is read and no window looked at; the own key al
   assert.equal(got.length, 1);
 });
 
-function board(formats: string[], text = 'note') {
-  const seen = { reads: 0, written: [] as unknown[] };
-  const read = () => (seen.reads++, text);
-  const readImage = () => ({ getSize: () => ({ width: 2, height: 1 }), toBitmap: () => Buffer.alloc(8) });
-  return { seen, b: { availableFormats: () => formats, readText: read, readHTML: read, readRTF: read, readImage, write: (d: unknown) => void seen.written.push(d), clear: () => void seen.written.push('clear') } };
-}
-
 test('clipboard: a password marked private is never read, so no try is made with it', () => {
   assert.deepEqual([...PRIVATE_FORMATS], ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore']);
   assert.deepEqual([...ASKING_FORMATS], ['CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard']);
-  const marked = { clipboardPrivate: () => true, clipboardFormats: () => 2, clipboardFormatNames: () => ['#13'] };
-  const { b, seen } = board(['text/plain'], 'hunter2');
-  assert.equal(saveClipboard(b, marked), null);
-  assert.equal(readOpenText(b, marked), '');
-  assert.equal(seen.reads, 0);
-  const open = { clipboardPrivate: () => false, clipboardFormats: () => 1, clipboardFormatNames: () => ['#13'] };
-  saveClipboard(b, open)!.restore();
-  assert.deepEqual(seen.written, [{ text: 'hunter2' }]);
-  assert.equal(saveClipboard(board(['text/uri-list']).b, open), null);
+  let reads = 0;
+  const marked = { clipboardPrivate: () => true, clipboardFormats: () => 2, clipboardTake: () => (reads++, []), clipboardPut: () => true };
+  assert.equal(saveClipboard(marked), null);
+  assert.equal(readOpenText({ readText: () => (reads++, 'hunter2') }, marked), '');
+  assert.equal(reads, 0);
 });
 
 test('window in front: its program is asked for once per window and process, not every look', () => {
@@ -527,24 +516,11 @@ test('the two numbered marks: 0, too short and unreadable keep a copy out, 1 and
     ['3 bytes', [new Uint8Array([1, 0, 0])], false],
     ['unreadable', [null], false],
   ];
-  const image = { getSize: () => ({ width: 1, height: 1 }), toBitmap: () => Buffer.from([1, 2, 3, 255]) };
   for (const [name, values, allowed] of cases) {
     assert.equal(values.every(noteAllows), allowed, name);
-    for (const formats of [['text/plain'], ['image/png']]) {
-      let reads = 0;
-      const board = {
-        availableFormats: () => formats,
-        readText: () => (reads++, 'a note'),
-        readHTML: () => '',
-        readRTF: () => '',
-        readImage: () => (reads++, image),
-        write: () => {},
-        clear: () => {},
-      };
-      const win = { clipboardPrivate: () => !values.every(noteAllows), clipboardFormats: () => 3, clipboardFormatNames: () => ['#8', ...ASKING_FORMATS] };
-      assert.equal(saveClipboard(board, win) !== null, allowed, `${name}: ${formats[0]}`);
-      assert.equal(reads > 0, allowed, `${name}: ${formats[0]} is only read when allowed`);
-    }
+    let reads = 0;
+    const win = { clipboardPrivate: () => !values.every(noteAllows), clipboardFormats: () => 3, clipboardTake: () => (reads++, []), clipboardPut: () => true };
+    assert.equal(saveClipboard(win) !== null, allowed, name);
+    assert.equal(reads > 0, allowed, `${name}: only read when allowed`);
   }
 });
-

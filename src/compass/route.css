@@ -39,6 +39,9 @@
 .mid span { position: absolute; left: 0; max-width: 324px; overflow: hidden; text-overflow: ellipsis; }
 .num { position: absolute; right: 12px; top: 7px; width: 106px; height: 46px; text-align: right; } .big { top: 8px; font-size: 18px; line-height: 24px; font-weight: 650; color: #fff; transition: opacity .3s linear; } .small { top: 32px; font-size: 11.5px; line-height: 15px; color: var(--dim); }
 .key { display: inline-block; padding: 0 5px; border: 1px solid rgb(255 255 255 / .35); font-weight: 700; color: #fff; }
+/* a position is on its way: three small dots where the distance will be */
+.busy .num::after { content: ''; position: absolute; right: 2px; top: 17px; width: 6px; height: 6px; border-radius: 50%; background: #fff; box-shadow: -12px 0 #fff, -24px 0 #fff; animation: breathe 1.6s steps(8) infinite; }
+.less.busy .num::after { animation: none; opacity: .7; }
 /* position lost: calm grey, nothing moves */
 .greyable { transition: opacity .3s linear; } .lost .big { opacity: .45; }
 .less .chev, .less .breathe { animation: none; opacity: .9; } .less :is(.reel, .pin, .mark, .half i, .ptr, .segs u::after) { transition: none; }

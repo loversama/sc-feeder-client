@@ -71,9 +71,11 @@ export function checkTheme(theme: Theme): string[] {
     if (ratio < min) wrong.push(`${name} on ${on}: ${ratio.toFixed(2)} : 1, needs ${min}`);
   };
   for (const surface of SURFACES) {
-    for (const key of ['strong', 'text', 'dim', 'faint', 'title', 'accHi'] as const) readable(key, c[key], surface, c[surface], 4.5);
+    for (const key of ['strong', 'text', 'dim', 'faint', 'title', 'accHi', 'heartHi', 'alarmInk'] as const) readable(key, c[key], surface, c[surface], 4.5);
     for (const [name, value] of Object.entries(FIXED)) readable(name, value, surface, c[surface], 4.5);
-    for (const key of ['acc', 'data', 'shield', 'heart', 'alarm'] as const) readable(key, c[key], surface, c[surface], 3);
+    for (const key of ['acc', 'data', 'shield', 'heart'] as const) readable(key, c[key], surface, c[surface], 3);
+    // the alarm red also writes low numbers
+    readable('alarm', c.alarm, surface, c[surface], 4.5);
   }
   readable('onAcc', c.onAcc, 'acc', c.acc, 4.5);
   readable('onAlarm', c.onAlarm, 'alarm', c.alarm, 4.5);
@@ -83,7 +85,7 @@ export function checkTheme(theme: Theme): string[] {
     if (d < APART) wrong.push(`${name} looks like ${from}: distance ${d.toFixed(3)}, needs ${APART}`);
   };
   // A healthy shield and a calm heart must never read as weak or in danger.
-  for (const [name, value] of [['shield', c.shield], ['heart', c.heart]] as const) {
+  for (const [name, value] of [['shield', c.shield], ['heart', c.heart], ['heartHi', c.heartHi]] as const) {
     apart(name, value, 'a warning', FIXED.warn);
     apart(name, value, 'a weak shield', FIXED.orange);
     apart(name, value, 'damage', FIXED.bad);

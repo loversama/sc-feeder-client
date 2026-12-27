@@ -5,7 +5,7 @@ defineProps<{ items: { label: string; state: string; text: string; title?: strin
 
 <template>
   <div v-if="items.length" class="list" :style="{ '--n': items.length }">
-    <div v-for="i in items" :key="i.label" class="tl-st" :class="i.state" :title="i.title"><i /><span>{{ i.label }}</span><em>{{ i.text }}</em></div>
+    <div v-for="i in items" :key="i.label" class="tl-st th-lamp" :class="i.state" :title="i.title"><i /><span>{{ i.label }}</span><em>{{ i.text }}</em></div>
   </div>
   <div v-else class="none"><p class="tl-empty">{{ empty }}</p></div>
 </template>

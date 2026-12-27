@@ -36,7 +36,7 @@ const lost = computed(() => props.m.person.state === 'lost');
 .head b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: #fff; }
 .head small { flex: none; font-size: 10px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-dim); }
 .head em { margin-left: auto; flex: none; font-style: normal; font-size: 10.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-bad); }
-.pulse { position: relative; display: block; --vm-size: 14px; --vm-font: 15px; color: var(--tl-acc); } .pulse.warn { color: var(--tl-warn); } .pulse.bad { color: var(--tl-bad); }
+.pulse { position: relative; display: block; --vm-size: 14px; --vm-font: 15px; color: var(--tl-heart); } .pulse.warn { color: var(--tl-warn); } .pulse.bad { color: var(--tl-bad); }
 .pulse :deep(.vm) { grid-template-columns: auto minmax(0, 1fr) auto; }
 .trace { position: absolute; left: 24px; right: 68px; top: 50%; height: 22px; margin-top: -11px; contain: strict; --trace-bg: #17171c; }
 .vit { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(3px, 3cqh, 10px) 18px; --vm-size: 13px; --vm-font: 13px; }

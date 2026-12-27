@@ -190,14 +190,14 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
       <div class="right">
         <PeopleMenu />
         <div class="link" :class="link.cls" :title="own && frame?.fps ? `${Math.round(frame.fps)} updates a second from the game` : undefined"><i />{{ link.label }}</div>
-        <button v-if="!standalone" type="button" class="ib" :class="{ on: poppedOut }" :title="poppedOut ? 'Show the separate window' : 'Open in its own window'" :aria-label="poppedOut ? 'Show the separate window' : 'Open in its own window'" @click="popout"><svg class="tl-ic" viewBox="0 0 24 24"><path :d="POP" /></svg></button>
-        <button v-else type="button" class="ib" :class="{ on: onTop }" :aria-pressed="onTop" title="Keep this window on top" aria-label="Keep this window on top" @click="toggleTop"><svg class="tl-ic" viewBox="0 0 24 24"><path :d="PINIC" /></svg></button>
+        <button v-if="!standalone" type="button" class="ib th-key" :class="{ on: poppedOut }" :title="poppedOut ? 'Show the separate window' : 'Open in its own window'" :aria-label="poppedOut ? 'Show the separate window' : 'Open in its own window'" @click="popout"><svg class="tl-ic" viewBox="0 0 24 24"><path :d="POP" /></svg></button>
+        <button v-else type="button" class="ib th-key" :class="{ on: onTop }" :aria-pressed="onTop" title="Keep this window on top" aria-label="Keep this window on top" @click="toggleTop"><svg class="tl-ic" viewBox="0 0 24 24"><path :d="PINIC" /></svg></button>
       </div>
     </header>
 
     <div class="mid">
       <nav class="rail" role="tablist" aria-label="Views">
-        <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="chosen === b.key" :class="{ on: chosen === b.key, now: chosen === 'auto' && b.key === view && state === 'live' }" :title="b.key === 'auto' && !own ? 'Follows what they are doing' : b.hint" @click="(t.opened.value = null), pin(b.key)">
+        <button v-for="b in TABS" :key="b.key" type="button" role="tab" :aria-selected="chosen === b.key" class="th-key" :class="{ on: chosen === b.key, now: chosen === 'auto' && b.key === view && state === 'live' }" :title="b.key === 'auto' && !own ? 'Follows what they are doing' : b.hint" @click="(t.opened.value = null), pin(b.key)">
           <svg class="tl-ic" viewBox="0 0 24 24"><path :d="IC[b.icon]" /></svg><span>{{ b.label }}</span>
         </button>
       </nav>
@@ -237,7 +237,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 .back { flex: none; min-width: 56px; padding: 0 12px; font-size: 12px; font-weight: 700; border-right: 1px solid var(--tl-line-soft) !important; color: var(--tl-dim) !important; }
 .back:hover { color: var(--tl-strong) !important; background: var(--tl-raise) !important; }
 .standalone .back { -webkit-app-region: no-drag; }
-.chip.bad { background: var(--tl-bad); color: var(--tl-on-bad); }
+.chip.bad { background: var(--tl-alarm); color: var(--tl-on-alarm); }
 .chip.idle { background: var(--tl-raise); color: var(--tl-dim); }
 .id { display: flex; flex-direction: column; justify-content: center; padding: 4px 14px 4px 8px; min-width: 0; flex: 0 1 auto; }
 .id b { font-size: 17px; font-weight: 800; letter-spacing: 0.03em; line-height: 1.15; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

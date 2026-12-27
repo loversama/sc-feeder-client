@@ -31,7 +31,7 @@ const summary = computed(() => {
   <TlPanel :title="power.length ? 'Ship systems' : 'Warning lights'" :class="{ said: head }" :tag="head?.text ?? ''" :tone="tone">
     <div v-if="ship" class="sys" :class="{ alone: !power.length }">
       <ul class="lamps">
-        <li v-for="l in lamps" :key="l.key" class="lamp" :class="[l.level, { blink: l.blink }]" :data-lamp="l.key" :title="l.title" :aria-label="l.level === 'unknown' ? `${l.name}: not known` : l.title">
+        <li v-for="l in lamps" :key="l.key" class="lamp th-lamp" :class="[l.level, { blink: l.blink }]" :data-lamp="l.key" :title="l.title" :aria-label="l.level === 'unknown' ? `${l.name}: not known` : l.title">
           <span class="id"><svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="l.icon" /></svg><b>{{ l.short }}</b></span>
           <em>{{ l.word }}</em>
         </li>
@@ -39,7 +39,7 @@ const summary = computed(() => {
       <section v-if="power.length" class="items" aria-label="Item power">
         <h4 class="tl-sub">Item power</h4>
         <ul class="tl-rows">
-          <li v-for="r in power" :key="r.key" class="tl-st" :class="{ off: r.on !== true }" :data-system="r.key"><i /><span>{{ r.name }}</span><em>{{ r.on === null ? '—' : r.on ? 'On' : 'Off' }}</em></li>
+          <li v-for="r in power" :key="r.key" class="tl-st th-lamp" :class="{ off: r.on !== true }" :data-system="r.key"><i /><span>{{ r.name }}</span><em>{{ r.on === null ? '—' : r.on ? 'On' : 'Off' }}</em></li>
         </ul>
       </section>
       <dl v-if="power.length" class="cabin tl-cells">
@@ -70,7 +70,7 @@ ul, dl, dd, h4 { margin: 0; padding: 0; list-style: none; }
 @container lamp (min-height: 72px) and (min-width: 62px) { .id { font-size: 12.5px; } .id .tl-ic { width: 18px; height: 18px; } .lamp em { font-size: 11px; } }
 .lamp.nominal { color: var(--tl-acc-hi); border-color: color-mix(in srgb, var(--tl-acc) 42%, transparent); }
 .lamp.warn { color: var(--tl-on-warn); background: var(--tl-warn); border-color: var(--tl-warn); }
-.lamp.bad { color: var(--tl-on-bad); background: var(--tl-bad); border-color: var(--tl-bad); }
+.lamp.bad { color: var(--tl-on-alarm); background: var(--tl-alarm); border-color: var(--tl-alarm); }
 @media (prefers-reduced-motion: reduce) { .lamp { transition: none; } }
 /* not known looks different from off */
 .lamp.unknown { border-style: dashed; border-color: var(--tl-line); }

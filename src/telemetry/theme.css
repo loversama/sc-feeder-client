@@ -4,34 +4,44 @@
  * Telemetry page tokens and shared atoms. Everything is under .tl, so nothing leaks into the rest of
  * the client. Widgets use the --tl-* tokens only, never a literal colour: a theme is a set of tokens.
  * --tl-warn / --tl-bad / --tl-ok carry meaning and are the same idea in every theme.
+ * A theme sets the --th-* names on the root (shared/themes); each --tl-* name points at one and falls back to
+ * the Default look, so the pages do not set colours of their own again.
  */
 .tl {
-  --tl-acc: #8484fc;
-  --tl-acc-hi: #a5a5ff;
-  --tl-on-acc: #0b0b0e;
-  --tl-bg: #0b0b0e;
-  --tl-panel: #131317;
-  --tl-raise: #1c1c23;
-  --tl-strong: #ffffff;
-  --tl-text: #ececf1;
-  --tl-dim: #a9a9b6;
-  --tl-faint: #858594;
-  --tl-line: rgba(255, 255, 255, 0.11);
-  --tl-line-soft: rgba(255, 255, 255, 0.06);
-  --tl-track: rgba(255, 255, 255, 0.09);
+  --tl-acc: var(--th-acc, #8484fc);
+  --tl-acc-hi: var(--th-acc-hi, #a5a5ff);
+  --tl-on-acc: var(--th-on-acc, #0b0b0e);
+  --tl-title: var(--th-title, #ffffff);
+  /* own names, although they look like the accent or the damage red today: a theme's accent is not a full shield */
+  --tl-shield: var(--th-shield, #8484fc);
+  --tl-heart: var(--th-heart, #8484fc);
+  --tl-heart-hi: var(--th-heart-hi, #a5a5ff);
+  --tl-alarm: var(--th-alarm, #f87171);
+  --tl-on-alarm: var(--th-on-alarm, #240404);
+  --tl-bg: var(--th-bg, #0b0b0e);
+  --tl-panel: var(--th-panel, #131317);
+  --tl-raise: var(--th-raise, #1c1c23);
+  --tl-strong: var(--th-strong, #ffffff);
+  --tl-text: var(--th-text, #ececf1);
+  --tl-dim: var(--th-dim, #a9a9b6);
+  --tl-faint: var(--th-faint, #858594);
+  --tl-line: var(--th-line, rgba(255, 255, 255, 0.11));
+  --tl-line-soft: var(--th-line-soft, rgba(255, 255, 255, 0.06));
+  --tl-track: var(--th-track, rgba(255, 255, 255, 0.09));
   --tl-ok: #4ade80;
   --tl-warn: #fbbf24;
-  --tl-bad: #f87171;
+  /* damage and danger: the theme's alarm red, so low numbers and alarm blocks are one red (ok and warn stay) */
+  --tl-bad: var(--th-alarm, #f87171);
   /* every bar that is not a shield: hull, fuel, vitals, G-force, boost, spool */
-  --tl-data: #ececf1;
+  --tl-data: var(--th-data, #ececf1);
   --tl-on-warn: #1f1400;
   --tl-on-bad: #240404;
-  --tl-cut: 10px;
+  --tl-cut: var(--th-cut, 10px);
   --tl-gap: 8px;
 
   color: var(--tl-text);
   background: var(--tl-bg);
-  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--th-face-text, Inter, 'Segoe UI', system-ui, sans-serif);
   font-size: 13px;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
@@ -53,7 +63,7 @@
 /* the word at the right of a row: ON, ARMED, READY */
 .tl-state { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-acc-hi); white-space: nowrap; }
 .tl-state.off { color: var(--tl-faint); }
-.tl-v { font-weight: 700; line-height: 1.1; color: var(--tl-strong); white-space: nowrap; }
+.tl-v { font-family: var(--th-face-value, inherit); font-weight: 700; line-height: 1.1; color: var(--tl-strong); white-space: nowrap; }
 /* value scale: row, facts, cell, total, hero. In a box under 480 wide: cell 19, total 26. */
 .tl-v.v-row { font-size: 12.5px; }
 .tl-v.v-fact { font-size: 15px; }
@@ -69,7 +79,7 @@
 .tl .tl-empty { margin: auto; max-width: 40ch; text-align: center; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; line-height: 1.7; text-transform: uppercase; color: var(--tl-faint); }
 
 /* segmented bar: ten segments, never higher than 7px. White; colour only for shields (--bar) and faults. */
-.tl-bar { --bar: var(--tl-data); position: relative; height: 7px; max-height: 7px; min-width: 0; background: var(--tl-track); -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
+.tl-bar { --bar: var(--tl-data); position: relative; height: 7px; max-height: 7px; min-width: 0; background: var(--tl-track); -webkit-mask-image: var(--th-bar-mask, repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%)); mask-image: var(--th-bar-mask, repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%)); }
 .tl-bar i { display: block; height: 100%; width: 100%; background: var(--bar); transform-origin: 0 50%;  }
 .tl-bar.warn { --bar: var(--tl-warn); }
 .tl-bar.bad { --bar: var(--tl-bad); background: color-mix(in srgb, var(--tl-bad) 22%, transparent); }

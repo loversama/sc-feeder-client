@@ -96,7 +96,7 @@ test('the holder: same route keeps its step, two a second at most, a person\'s r
 });
 
 test('the words of the box', () => {
-  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 0) }]), T);
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: { ...at(1, 0), alt: 0 } }]), T);
   const i = input({ me: me(0, 0), speed: 100 });
   const ahead = boxState(run.view(i), 0, 'F9');
   assert.equal(ahead.title, 'Fly heading 000°');
