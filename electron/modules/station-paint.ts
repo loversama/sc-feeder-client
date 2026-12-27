@@ -18,7 +18,8 @@ const CONTAINER = /^[a-z0-9_-]{1,80}\.socpak$/i;
 export const EXPECTED = ['parts', 'near', 'mid', 'far', 'covered', 'radius'] as const;
 export type Expected = Partial<Record<(typeof EXPECTED)[number], number>>;
 
-export type PaintSource = { container: string; outside?: string; hull?: string; reach?: number };
+/** `lamps`: the paint file's `gameLamps`, the game's own lamps are read for it. */
+export type PaintSource = { container: string; outside?: string; hull?: string; reach?: number; lamps?: boolean };
 /** A planet whose far view is built: where its maps are and what colours it. */
 export type Planet = {
   system: string;
@@ -58,6 +59,7 @@ export function sourceOf(paint: Record<string, unknown>): PaintSource | null {
   if (!source || typeof source.container !== 'string' || !CONTAINER.test(source.container)) return null;
   const { outside, hull, reach } = source;
   const out: PaintSource = { container: source.container };
+  if (paint.gameLamps === true) out.lamps = true;
   if (hull !== undefined) {
     if (typeof hull !== 'string' || !CONTAINER.test(hull)) return null;
     out.hull = hull;

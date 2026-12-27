@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
 import { helperMB, stepShare, unlike } from '../../electron/modules/station-run';
-import { exportStation, glbHeader, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
+import { exportStation, glbHeader, inFrame, lampRows, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
 import { PAUSES_MS } from '../../electron/modules/local3d-errors';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
@@ -565,4 +565,51 @@ test('a station whose paint needs a newer app is tried again by the next app, ot
   const next = rig({ root: r.root, version: '1.0.1' });
   assert.notEqual((await next.stations.station('alpha')).state, 'unavailable');
   await next.stations.dispose();
+});
+
+test('the game\'s lamps are read only for a paint file that asks: same containers, same reach, none left for the next station', async () => {
+  const dir = folder();
+  const cache = path.join(dir, 'cache');
+  const at = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]];
+  const helper = {
+    send: async (lines: string[]) =>
+      Promise.all(
+        lines.map(async (line) => {
+          const [kind, name] = line.split('\t');
+          if (lines[0] === 'reads') return { ok: true, data: [] };
+          if (kind !== 'station') return { ok: false };
+          const lamps = [
+            ['alpha', [1.234, -2, 3], [1, 0.123456, 0]],
+            ['alpha', [5000, 0, 0], [1, 1, 1]],
+            ['interior', [0, 0, 0], [1, 1, 1]],
+          ];
+          await fs.mkdir(path.join(dir, 'station'), { recursive: true });
+          await fs.writeFile(path.join(dir, 'station', `${name.replace('.socpak', '')}.json`), JSON.stringify({ rows: [['alpha', 'data/a.cgf', at]], lamps, failed: [] }));
+          return { ok: true };
+        }),
+      ),
+  };
+  const source = { container: 'alpha.socpak', outside: '^alpha$', reach: 100 };
+  const read = (lamps: boolean) => exportStation({ helper: helper as never, helperDir: dir, cache, source: { ...source, lamps }, raw: true });
+  await read(true);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(cache, 'lamps.json'), 'utf8')), [[1.23, -2, 3, 1, 0.123, 0]]);
+  await read(false);
+  await assert.rejects(fs.stat(path.join(cache, 'lamps.json')));
+
+  assert.equal(sourceOf({ source: { container: 'a.socpak' }, gameLamps: true })!.lamps, true);
+  assert.equal(sourceOf({ source: { container: 'a.socpak' } })!.lamps, undefined);
+  // only the paint file's own key counts, not what stands in `source`
+  assert.equal(sourceOf({ source: { container: 'a.socpak', lamps: true } })!.lamps, undefined);
+});
+
+test('a hull station\'s lamps go through the same change of frame as its meshes', () => {
+  const at = (x: number, y: number) => [[1, 0, 0, x], [0, 1, 0, y], [0, 0, 1, 0]];
+  // the whole layout stands 1000 m along x from the shell's own frame
+  const moved = inFrame(
+    [['hull', 'data/a.cgf', at(1000, 0)], ...lampRows([['hull', [1010, 5, 0], [1, 0, 0]]])],
+    [['hull', 'data/a.cgf', at(0, 0)]],
+    'hull',
+  );
+  assert.deepEqual(moved[1][2].map((r: number[]) => r[3]), [10, 5, 0]);
+  assert.deepEqual(moved[1][3], [1, 0, 0]);
 });
