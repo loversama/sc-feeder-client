@@ -13,8 +13,10 @@ const props = defineProps<{
   height: number;
   /** m/s downwards; null = not known. */
   sink: number | null;
+  /** The rate is worked out from the heights, not sent by the game: never red. */
+  worked: boolean;
   landed: boolean;
-  /** The height the ship stands at is not known yet: the time is only about right. */
+  /** The height the ship stands at is not known yet, or the rate is worked out: the time is only about right. */
   about: boolean;
   /** The game has sent nothing for some seconds: the picture stands still and foretells nothing. */
   quiet: boolean;
@@ -31,7 +33,7 @@ onBeforeUnmount(() => eye?.disconnect());
 const n = (v: number) => v.toFixed(1);
 
 const rate = computed(() => (props.quiet ? null : props.sink));
-const now = computed(() => landingTone(props.height, rate.value, props.landed));
+const now = computed(() => landingTone(props.height, rate.value, props.landed, props.worked));
 const tone = ref<Tone>(now.value === 'ok' ? 'ok' : 'calm');
 let hold: ReturnType<typeof setTimeout> | undefined;
 watch(now, (t) => { clearTimeout(hold); if (t === 'warn' || t === 'bad') hold = setTimeout(() => (tone.value = t), HOLD_MS); else tone.value = t; }, { immediate: true });

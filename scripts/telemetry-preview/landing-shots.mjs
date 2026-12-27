@@ -19,7 +19,7 @@ for (const [w, h] of (process.env.SIZES ?? '1280x842,1930x1080').split(',').map(
     await page.goto(`http://127.0.0.1:${srv.address().port}/?scene=land-${m === 'quiet' ? 60 : m === 'new' ? 60 : m}&view=pilot&class=${idea}${m === 'new' ? '&new=1' : m === 'quiet' ? '&quiet=1' : ''}`);
     if (css) await page.evaluate(([t, name]) => { const s = document.createElement('style'); s.textContent = t; document.head.append(s); document.documentElement.dataset.theme = name; }, [fs.readFileSync(css, 'utf8'), theme]);
     await page.waitForSelector('.landing', { state: 'attached' });
-    await page.waitForTimeout(m === 'quiet' ? 4500 : 1000);
+    await page.waitForTimeout(m === 'quiet' ? 4500 : m === 'nosink' ? 3500 : 1000);
     const el = page.locator('.tl-panel[aria-label="Flight"]');
     const r = await el.boundingBox();
     if (m === '60') console.log(theme, idea, w, JSON.stringify(r), 'drawing', JSON.stringify(await page.locator('.landing').boundingBox()));

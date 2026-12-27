@@ -12,7 +12,7 @@ import TlBar from '../parts/TlBar.vue';
 import PlaceName from '../parts/PlaceName.vue';
 import LandingView from '../parts/LandingView.vue';
 import { flies } from '../../../shared/telemetry/ship-side';
-import { QUIET_MS, STOOD_MS, standing } from './landing-view';
+import { NO_HEIGHTS, QUIET_MS, stepHeights, STOOD_MS, standing } from './landing-view';
 import ReadingIcon from '../parts/ReadingIcon.vue';
 import { flightCells, flightMode, gearOut, heightText, modeTitle, quantumState, speedText } from './flight-format';
 import { etaText, farText, lightText, tripText } from './local-format';
@@ -75,6 +75,14 @@ watch([() => s.value?.vehicleKey, () => !!s.value?.landed], ([, down]) => {
 }, { immediate: true });
 onBeforeUnmount(() => clearTimeout(standsStill));
 
+/** The heights of the last seconds, for a ship that sends no sink rate. */
+const heights = shallowRef(NO_HEIGHTS);
+watch([() => s.value?.vehicleKey, () => heard.value.at], ([key, at], [before]) => {
+  const v = s.value;
+  if (key !== before || !v || v.altitude === null || v.climb !== null || !at) heights.value = NO_HEIGHTS;
+  if (v && v.altitude !== null && v.climb === null && at) heights.value = stepHeights(heights.value, [at, v.altitude, v.speed]);
+});
+
 /**
  * The landing display: with the gear out, and half a minute on after touchdown. Heights in it are under the gear.
  * Only for ships that fly: a ground vehicle or a hoverbike keeps the panel as it is.
@@ -90,7 +98,9 @@ const landing = computed(() => {
   const end = Math.min(samples[samples.length - 1]?.[0] ?? 0, Math.round((heard.value.at || now.value) / 1000));
   const past = samples.flatMap((p): Array<[number, number]> => (p[6] === null || p[0] > end ? [] : [[end - p[0], Math.max(0, p[6] - (rest ?? 0))]]));
   if (v.landed ? !past.some(([ago, h]) => ago <= 30 && h > 3) : !split.value) return null;
-  return { height: v.landed ? 0 : Math.max(0, v.altitude - (rest ?? 0)), sink: v.climb === null ? null : -v.climb, landed: v.landed, about: rest === null, quiet: quiet && !v.landed, past, className: v.className };
+  const worked = v.climb === null;
+  const sink = v.climb === null ? heights.value.sink : -v.climb;
+  return { height: v.landed ? 0 : Math.max(0, v.altitude - (rest ?? 0)), sink, worked, landed: v.landed, about: rest === null || worked, quiet: quiet && !v.landed, past, className: v.className };
 });
 
 // a ship that is off sends no mode: the last one it said stays lit, else SCM

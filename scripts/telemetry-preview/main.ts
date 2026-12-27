@@ -387,7 +387,16 @@ window.voidlogTelemetry = {
   unsubscribe: () => feed.unsubscribe(1),
   onFrame: (cb) => {
     onFrame = cb;
-    if (q.get('scene')?.startsWith('land-') && !q.has('quiet')) setInterval(() => onFrame(fresh(withLast(withVitals(structuredClone(feed.snapshot()))))), 1000);
+    if (q.get('scene')?.startsWith('land-') && !q.has('quiet')) {
+      const t0 = Date.now();
+      setInterval(() => {
+        const f = fresh(withLast(withVitals(structuredClone(feed.snapshot()))));
+        // no sink rate: the height itself goes down, 5 m/s
+        const ins = f?.snapshot?.vehicle?.state?.flight?.instruments as Record<string, number> | undefined;
+        if (ins && q.get('scene') === 'land-nosink') ins.radar_altitude -= Math.min(30, ((Date.now() - t0) / 1000) * 5);
+        onFrame(f);
+      }, 250);
+    }
     return () => {};
   },
   open: async () => true,

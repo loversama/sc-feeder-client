@@ -1,5 +1,5 @@
 import { flies, shipSide } from '../../shared/telemetry/ship-side';
-import { QUIET_MS, landingTone, secondsLeft, silentFor } from '../../src/telemetry/widgets/landing-view';
+import { NO_HEIGHTS, QUIET_MS, landingTone, keepHeight, secondsLeft, silentFor, sinkFromHeights, stepHeights, type HeightSample } from '../../src/telemetry/widgets/landing-view';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildShip, type Obj } from '../../shared/telemetry/live-model';
@@ -137,4 +137,30 @@ test("the highest g counts from getting in, not the game's own, which stays with
   assert.equal(at('me|b', 1, 7.3), 7.3);
   // the game counts anew
   assert.equal(at('me|b', 1, 1), 1);
+});
+
+test('landing: without a sink rate from the game it is worked out from the heights, or left unknown', () => {
+  const fall = (rate: number, n = 11, jump = (_i: number) => 0, speed: number | null = 12): HeightSample[] => {
+    let w: HeightSample[] = [];
+    for (let i = 0; i < n; i++) w = keepHeight(w, [i * 200, 80 - rate * i * 0.2 + jump(i), speed]);
+    return w;
+  };
+  assert.ok(Math.abs(sinkFromHeights(fall(5))! - 5) < 0.01);
+  assert.equal(sinkFromHeights(fall(0)), 0);
+  assert.equal(sinkFromHeights(fall(5, 4)), null, 'too short a time');
+  assert.equal(sinkFromHeights(fall(5, 11, (i) => (i > 6 ? -9 : 0))), null, 'over the edge of a pad');
+  assert.equal(sinkFromHeights(fall(5, 11, (i) => (i % 2 ? 1.5 : 0))), null, 'rough ground');
+  assert.equal(sinkFromHeights(fall(9, 11, undefined, 3)), null, 'quicker than the ship flies: the ground falls away');
+  assert.equal(sinkFromHeights([...fall(5), [3500, 60, 12]]), null, 'a gap');
+  assert.equal(keepHeight(fall(5, 40), [8000, 40, 12]).length, 11, 'two seconds are kept');
+  assert.equal(landingTone(25, 24, false, true), 'warn', 'never red from it');
+});
+
+test('landing: the worked out rate goes at once when the ground jumps and comes back after a calm second', () => {
+  let was = NO_HEIGHTS;
+  const shown: number[] = [];
+  for (let i = 0; i <= 60; i++) if ((was = stepHeights(was, [i * 200, 90 - i - (i >= 25 ? 12 : 0), 12])).sink !== null) shown.push(i);
+  assert.equal(shown[0], 11, 'enough heights after 1.2 s, then a second calm');
+  assert.ok(shown.includes(24) && !shown.includes(25), 'gone with the jump');
+  assert.equal(shown.find((i) => i > 25), 40, 'two seconds for the jump to pass, then a second calm');
 });
