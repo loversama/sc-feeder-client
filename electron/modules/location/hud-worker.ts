@@ -10,20 +10,22 @@ import { loadGrab } from './hud-grab';
 const screen = loadGrab(createRequire(import.meta.url)('koffi'));
 
 /** `cam`: the corner of a picture the body cam has just taken, and the size of the whole picture it is from. */
-export type Ask = { id: number; known: Known | null; hwnd: number; cam: (Picture & { full: [number, number] }) | null };
+export type Ask = { id: number; known: Known | null; hwnd: number; cam: (Picture & { full: [number, number]; at: number }) | null };
 
-const numbers = (picture: Picture, known: Known | null) => {
+/** `at`: when the picture was taken, not when it was read. */
+const numbers = (picture: Picture, known: Known | null, at: number) => {
   const { root, zones, camDir, cells } = readHud(picture, known);
-  return { root, zones, camDir, cells };
+  return { root, zones, camDir, cells, at };
 };
 
 function look({ known, hwnd, cam }: Ask) {
   if (screen.front() !== hwnd) return 'away';
   // the body cam's picture, when it is the window at its own size: then no copy of our own is made
   const inside = cam && screen.size(hwnd);
-  if (cam && inside && Math.abs(cam.full[0] - inside.width) <= 2 && Math.abs(cam.full[1] - inside.height) <= 2) return numbers(cam, known);
+  if (cam && inside && Math.abs(cam.full[0] - inside.width) <= 2 && Math.abs(cam.full[1] - inside.height) <= 2) return numbers(cam, known, cam.at);
+  const at = Date.now();
   const picture = screen.grab(hwnd);
-  return picture && typeof picture === 'object' ? numbers(picture, known) : picture;
+  return picture && typeof picture === 'object' ? numbers(picture, known, at) : picture;
 }
 
 parentPort!.on('message', (ask: Ask) => {

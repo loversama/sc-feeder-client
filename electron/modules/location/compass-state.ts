@@ -140,7 +140,7 @@ export function compassState(direction: Direction, me: LivePosition | null, myPo
   if (me?.near && me.near.distance > 150 && markers.length < max) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: me.near.bearing, distance: me.near.distance, kind: 'place' });
   // a list has no strip to show where: on a planet or moon the direction is said instead
   if (strip === 'none' && me?.bodyId) return { strip, heading, markers: markers.map((m) => ({ ...m, dir: cardinal(m.bearing) })), more };
-  return { strip, heading, markers, more, ...(strip === 'walked' && direction.ship ? { ship: true } : {}), ...(strip === 'nose' && direction.seen ? { seen: true } : {}) };
+  return { strip, heading, markers, more, ...(strip === 'walked' && direction.ship ? { ship: true } : {}) };
 }
 
 /** A walked direction needs two readings this far apart, metres, and at most this far apart in time. */

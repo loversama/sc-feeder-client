@@ -57,5 +57,5 @@ export function cornerScript(width: number, height: number, maxAgeMs: number): s
       const rgba = ctx.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h);
       for (let i = 0, j = 0; i < out.length; i++, j += 4) out[i] = Math.min(rgba[j], rgba[j + 1], rgba[j + 2]);
       let s = ''; for (let i = 0; i < out.length; i += 32768) s += String.fromCharCode.apply(null, out.subarray(i, i + 32768));
-      return { width: w, height: h, full: [fw, fh], data: btoa(s) }; })()`;
+      return { width: w, height: h, full: [fw, fh], data: btoa(s), age: performance.now() - b.at }; })()`;
 }

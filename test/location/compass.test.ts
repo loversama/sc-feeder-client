@@ -306,8 +306,7 @@ test('the camera\'s direction, read off the screen: on foot and where the ship g
   assert.deepEqual(at(80, 200, true, 2000), { strip: 'nose', heading: 200 }, 'in a ship the nose comes first');
   assert.deepEqual(at(80, null, true, 9000), { strip: 'nose', heading: 200 }, 'a moment without it');
   assert.deepEqual(at(80, null, true, 13_000), { strip: 'nose', heading: 80, seen: true });
-  const state = compassState({ strip: 'nose', heading: 80, seen: true }, null, null, [], 0);
-  assert.ok(state.seen);
+  const state = { ...compassState({ strip: 'nose', heading: 80, seen: true }, null, null, [], 0), seen: true };
   assert.ok(new StripGate().next(state, 0) === null);
   const calm = new Calm();
   calm.next(state, 0);

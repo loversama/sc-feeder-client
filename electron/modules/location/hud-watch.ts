@@ -22,15 +22,16 @@ export const LOOK_LATE_MS = 5 * 60_000;
 export const LOOK_EARLY_FOR_MS = 5 * 60_000;
 /** After the text goes away (a menu over it, mostly) it is looked for a few times soon, before the rare looks. */
 const AFTER_LOSS_MS = [1000, 1000, 1000, 1000, 1000, 10_000, 10_000, 10_000];
-/** This many misses in a row: the size of the text may have changed (window, resolution), so it is measured anew. */
-const FORGET_AFTER = 5;
 /** Back in the game after being elsewhere: this long to read again before anything is typed. */
 const BACK_MS = 3000;
 /** The camera's direction is worth this long. */
 const VIEW_MS = 4000;
 
-/** What one look gave; `'away'`: the game is not in front; null: nothing could be looked at. */
-export type HudSeen = Pick<Hud, 'root' | 'zones' | 'camDir' | 'cells'> | 'away' | 'unreadable' | null;
+/** Two pictures closer in time than this are one and the same (the body cam's, read twice). */
+const SAME_PICTURE_MS = 200;
+
+/** What one look gave; `'away'`: the game is not in front; null: nothing could be looked at. `at`: when the picture was taken. */
+export type HudSeen = (Pick<Hud, 'root' | 'zones' | 'camDir' | 'cells'> & { at?: number }) | 'away' | 'unreadable' | null;
 
 export type HudDeps = {
   /** The player's switch, the game running and telemetry live. */
@@ -57,6 +58,10 @@ export class HudWatch {
   #stoodAt: Vec | null = null;
   #unreadable = 0;
   #viewAt = 0;
+  /** When the last picture looked at was taken. */
+  #pictureAt = -Infinity;
+  /** Since when the text is read with no position to take from it. */
+  #noRowSince: number | null = null;
   /** Misses since the text was last there; null: not seen since the search began. */
   #misses: number | null = null;
   #searchSince: number | null = null;
@@ -138,22 +143,33 @@ export class HudWatch {
     const motion = this.#d.motion(now);
     // in a jump the line may stand still: nothing is taken, and the next reading starts a new pair
     if (motion?.quantum) return this.#check.forget();
-    const taken = this.#check.accept(seen, now, motion?.speed ?? null, this.#d.system(now));
+    const at = seen.at ?? now;
+    // the same picture again, or an older one, proves nothing
+    if (at - this.#pictureAt < SAME_PICTURE_MS) return;
+    this.#pictureAt = at;
+    const taken = this.#check.accept(seen, at, motion?.speed ?? null, this.#d.system(now));
     if (!taken) return;
-    const where = taken.at?.local ?? taken.p, before = this.#stoodAt;
+    this.#view = seen.camDir ? viewOf(seen.camDir, taken.at) : null;
+    this.#viewAt = at;
+    // on the ground, or with no row for that where the system's own has it (a station stands still there)
+    const where = (taken.p ? taken.at?.local : taken.at?.fromCentre) ?? taken.p!, before = this.#stoodAt;
     this.#stoodAt = where;
     const speed = motion?.speed ?? (before ? Math.hypot(where.x - before.x, where.y - before.y, where.z - before.z) : Infinity);
     if (speed < STILL_M) this.#nextAt = now + HUD_STANDING_MS;
-    this.#d.take(taken.p, now);
-    this.#readAt = now;
-    this.#view = seen.camDir ? viewOf(seen.camDir, taken.at) : null;
-    this.#viewAt = now;
+    if (!taken.p) {
+      // the planet's row may only have been covered when the rows were last searched: searched again, rarely
+      this.#noRowSince ??= now;
+      if (now - this.#noRowSince >= LOOK_MS) this.#known = this.#noRowSince = null;
+      return;
+    }
+    this.#noRowSince = null;
+    this.#d.take(taken.p, at);
+    this.#readAt = at;
   }
 
   #missed(now: number): void {
     if (this.#misses !== null && this.#misses < AFTER_LOSS_MS.length) {
       this.#nextAt = now + AFTER_LOSS_MS[this.#misses++];
-      if (this.#misses === FORGET_AFTER) this.#known = null;
       if (this.#misses === AFTER_LOSS_MS.length) this.#searchSince = now;
       return;
     }
@@ -173,6 +189,8 @@ export class HudWatch {
     this.#round++;
     this.#readAt = this.#known = this.#view = this.#misses = this.#searchSince = this.#stoodAt = null;
     this.#nextAt = 0;
+    this.#pictureAt = -Infinity;
+    this.#noRowSince = null;
     this.#named = this.#working = this.#leftWhileReading = false;
     this.#check.forget();
     this.#d.release();

@@ -175,9 +175,9 @@ function autoAsk(win: WinKeys): AutoAsk {
     now: Date.now,
     on: () => {
       const s = getTelemetrySettings();
-      // while the display reads, nothing is typed
-      return s.locationAutoAsk && s.locationFromClipboard && !hud.working;
+      return s.locationAutoAsk && s.locationFromClipboard;
     },
+    elsewhere: () => hud.working,
     gameRunning: isGameRunning,
     situation,
     moment,

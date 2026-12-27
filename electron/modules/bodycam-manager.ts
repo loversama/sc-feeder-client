@@ -227,10 +227,12 @@ async function keptFrame(quality: number, size: { width: number; height: number 
  * The corner of the picture the body cam has already taken, for reading the game's position text (Windows). Nothing
  * is opened or asked of the stream for it: null when no body cam runs or its picture is older than `maxAgeMs`.
  */
-export async function bodycamCorner(width: number, height: number, maxAgeMs: number): Promise<{ width: number; height: number; full: [number, number]; data: Uint8Array } | null> {
+export async function bodycamCorner(width: number, height: number, maxAgeMs: number): Promise<{ width: number; height: number; full: [number, number]; data: Uint8Array; at: number } | null> {
   if (!kept.sourceId || !capWin || capWin.isDestroyed()) return null;
-  const got: { width: number; height: number; full: [number, number]; data: string } | null = await withTimeout(capWin.webContents.executeJavaScript(cornerScript(width, height, maxAgeMs)), CAPTURE_JS_TIMEOUT_MS, 'capture corner');
-  return got && { ...got, data: Buffer.from(got.data, 'base64') };
+  const got: { width: number; height: number; full: [number, number]; data: string; age: number } | null = await withTimeout(capWin.webContents.executeJavaScript(cornerScript(width, height, maxAgeMs)), CAPTURE_JS_TIMEOUT_MS, 'capture corner');
+  if (!got) return null;
+  const { age, data, ...rest } = got;
+  return { ...rest, data: Buffer.from(data, 'base64'), at: Date.now() - age };
 }
 
 /** The picture for the screenshots on Windows. */

@@ -62,6 +62,25 @@ test('far under the ground is a misread, however steady', () => {
   assert.ok(under(1000, 3000), 'a cave or a valley is fine');
 });
 
+test('near a body without its own row: no position, only which way north is', () => {
+  const c = new HudCheck();
+  const seen = c.accept({ root: at(0), zones: [{ x: 1, y: 2, z: 3 }] }, 0, 0, body.system)!;
+  assert.equal(seen.p, null);
+  assert.ok(seen.at);
+});
+
+test('the age of the picture counts, and the same picture twice proves nothing', async () => {
+  const taken: number[] = [];
+  let pictureAt = 0;
+  const { run } = rig({ read: async () => ({ ...readHud(picture), at: pictureAt }), take: (_p, when) => taken.push(when) });
+  pictureAt = 100;
+  await run(10_000);
+  assert.deepEqual(taken, [], 'one picture, read again and again');
+  pictureAt = 2100;
+  await run(3000);
+  assert.deepEqual(taken, [2100]);
+});
+
 const sample = fixture.pictures.find((x) => x.name === 'game')!;
 const picture: Picture = { width: sample.width, height: sample.height, data: new Uint8Array(inflateSync(Buffer.from(sample.gray, 'base64'))) };
 const blank: Picture = { ...picture, data: new Uint8Array(sample.width * sample.height) };

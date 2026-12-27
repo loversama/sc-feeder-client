@@ -18,8 +18,8 @@ const PAIR_MS = 5000;
 const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
 export type Taken = {
-  /** The position in the system's frame, as the rest of the app wants it. */
-  p: Vec;
+  /** The position in the system's frame, as the rest of the app wants it. null: near a body without its own row. */
+  p: Vec | null;
   /** The same seen from the body one is at: in the planet's own turning frame and in the system's; null in open space. */
   at: { body: Body; local: Vec; fromCentre: Vec } | null;
 };
@@ -53,21 +53,21 @@ export class HudCheck {
         this.#last = null;
         return null;
       }
-      let local = planetRow(root, hud.zones, body);
-      let p = root;
-      if (local) {
-        const r = Math.hypot(local.x, local.y, local.z);
-        p = pointOf(body, { lat: deg(Math.asin(local.z / r)), lon: deg(Math.atan2(local.y, local.x)), height: r - body.radius }, at);
-      } else {
-        // that row is covered: the planet's turn by our own sums
+      const local = planetRow(root, hud.zones, body);
+      if (!local) {
+        // on a station, or that row is covered: no position on a planet from this. Which way north is, our own sums
+        // for the planet's turn can say.
+        this.#last = null;
         const s = spotOn(body, root, at), r = body.radius + s.height, flat = r * Math.cos(rad(s.lat));
-        local = { x: flat * Math.cos(rad(s.lon)), y: flat * Math.sin(rad(s.lon)), z: r * Math.sin(rad(s.lat)) };
+        return { p: null, at: { body, local: { x: flat * Math.cos(rad(s.lon)), y: flat * Math.sin(rad(s.lon)), z: r * Math.sin(rad(s.lat)) }, fromCentre } };
       }
+      const r = Math.hypot(local.x, local.y, local.z);
+      const p = pointOf(body, { lat: deg(Math.asin(local.z / r)), lon: deg(Math.atan2(local.y, local.x)), height: r - body.radius }, at);
       taken = { p, at: { body, local, fromCentre } };
     }
     // compared on the ground: in the system's frame a standing ship moves by hundreds of metres a second
     const before = this.#last;
-    const now = { where: taken.at?.local ?? taken.p, body: body?.id ?? '', at, speed: speed ?? 0 };
+    const now = { where: taken.at?.local ?? root, body: body?.id ?? '', at, speed: speed ?? 0 };
     this.#last = now;
     if (!before || before.body !== now.body || at - before.at > PAIR_MS) return null;
     const reach = (Math.max(before.speed, now.speed) * SPEED_ROOM * (at - before.at)) / 1000 + SLACK_M;
