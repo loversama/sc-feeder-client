@@ -132,6 +132,7 @@ const schema = {
   locationAskGap: { type: 'number', default: 30 },
   /** Virtual key code of the player's own "ask once" key; 0 = none */
   locationAskKey: { type: 'number', default: 0 },
+  routeNextKey: { type: 'number', default: 0x2d }, // Insert: free in the game's default bindings
   locationAskKeyDropped: { type: 'number', default: 0 },
   // --- In-game party / org overlay (right side; see electron/modules/overlay) ---
   partyOverlayEnabled: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayEnabled },
@@ -170,11 +171,12 @@ const schema = {
 // Initialize the store with our schema
 // Explicitly type the store instance with StoreSchema
 export const store = new Store<StoreSchema>({ schema });
-// the key for one /showlocation: one of the game's own keys, stored by an earlier test version, is let go
+// the keys for one /showlocation and the next route step: one of the game's own keys, stored by an earlier test version, is let go
 if (store.get('locationAskKey') !== pickKey(store.get('locationAskKey'))) {
   store.set('locationAskKeyDropped', store.get('locationAskKey')); // the settings say why the field is empty
   store.set('locationAskKey', 0);
 }
+if (store.get('routeNextKey') !== pickKey(store.get('routeNextKey'))) store.set('routeNextKey', 0);
 
 // --- Helper Functions ---
 
@@ -472,10 +474,11 @@ export type TelemetrySettings = {
   locationAskGap: number;
   locationAskKey: number;
   locationAskKeyDropped: number;
+  routeNextKey: number;
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {
@@ -485,6 +488,12 @@ export function getTelemetrySettings(): TelemetrySettings {
 }
 
 /** The one-time line about the automatic /showlocation: seen (before that nothing is typed) and answered. */
+/** The route under way, kept over a restart (never a person's). Stays on this PC. */
+export const getSavedRoute = (): { route: unknown; step: unknown; at?: unknown } | null => (store as any).get('locationRoute') ?? null;
+export function setSavedRoute(saved: { route: unknown; step: number; at: number } | null): void {
+  if (saved) (store as any).set('locationRoute', saved);
+  else (store as any).delete('locationRoute');
+}
 export const getLocationNotice = (): { shown: boolean; done: boolean } => ({ shown: (store as any).get('locationAutoNotice') === true, done: (store as any).get('locationAutoNoticeDone') === true });
 export function setLocationNotice(patch: { shown?: true; done?: true }): void {
   if (patch.shown) (store as any).set('locationAutoNotice', true);
@@ -522,8 +531,8 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
   for (const k of TELEMETRY_SETTING_KEYS) {
     if (patch[k] === undefined) continue;
     const v = patch[k];
-    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' || k === 'locationAskKeyDropped' ? Number.isInteger(v) : typeof v === 'boolean';
-    if (ok) (store as any).set(k, k === 'locationAskKey' ? pickKey(v) : v);
+    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' || k === 'locationAskKeyDropped' || k === 'routeNextKey' ? Number.isInteger(v) : typeof v === 'boolean';
+    if (ok) (store as any).set(k, k === 'locationAskKey' || k === 'routeNextKey' ? pickKey(v) : v);
     if (ok && k === 'locationAskKey') (store as any).set('locationAskKeyDropped', 0); // a choice was made
   }
   if (noticeSeenBy(patch)) setLocationNotice({ shown: true });

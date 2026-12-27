@@ -9,6 +9,7 @@ import { LocationService } from './location-service';
 import { AutoAsk, type AutoDeps } from './auto-ask';
 import { readOpenText, saveClipboard } from './clipboard-guard';
 import { motionOf } from './motion';
+import { initRoute, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { PositionSender, type Source } from './position-sender';
 import { sendTelemetry } from '../server-connection';
@@ -165,6 +166,7 @@ export function initLocation(): void {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
   });
   service.start();
+  initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
   sendTimer = setInterval(() => sender.tick(source(), streaming() && sharesPosition(), Date.now()), 500);
   const win = winKeys();
@@ -188,9 +190,13 @@ export function stopLocation(): void {
   if (sendTimer) clearInterval(sendTimer);
   sendTimer = null;
   sender.tick(null, false, Date.now());
+  stopRoute();
   service.stop();
   unwatchGame('location');
 }
+
+/** The carried reading behind it (for the point in open space). */
+export const getCarried = () => service.carried;
 
 /** The player's own position now; null when there is nothing honest to say. */
 export const getLivePosition = (): LivePosition | null => service.position();
