@@ -43,7 +43,7 @@ export function registerTelemetryIpc(): void {
   ipcMain.handle('telemetry:set-settings', (_e, patch: Partial<TelemetrySettings>) => {
     const s = applyTelemetrySettings(patch ?? {});
     syncOverlayFeature();
-    if (patch?.compassOverlay !== undefined) syncPartyOverlay(); // the compass reads the party's roster
+    if (patch?.compassOverlay !== undefined || patch?.compassOrg !== undefined) syncPartyOverlay(); // the compass reads the rosters
     if (patch?.figureColours !== undefined) tellFigureColours();
     return s;
   });

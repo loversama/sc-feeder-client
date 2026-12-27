@@ -4,14 +4,15 @@ import { getTelemetrySettings } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
 import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
-import type { Situation } from '../../../shared/location/ask';
 import { LocationService } from './location-service';
-import { AutoAsk, type AutoDeps } from './auto-ask';
-import { readOpenText, saveClipboard } from './clipboard-guard';
+import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
+import { useGoalSystem } from './mission-goals';
+import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
+import { SituationWatch } from './situation';
 import { motionOf } from './motion';
-import { initRoute, stopRoute } from './route-manager';
+import { initRoute, routeNeedsReading, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
-import { PositionSender, type Source } from './position-sender';
+import { PositionSender, type Gone, type Source } from './position-sender';
 import { sendTelemetry } from '../server-connection';
 import { getActiveChannelName } from '../channel-manager';
 import * as logger from '../logger';
@@ -29,27 +30,33 @@ const motion = (now: number) => {
   return s ? motionOf(s.state, now, snapshot(now)?.trip?.stage === 'travelling') : null;
 };
 
+/** The player's system, when the game has named it. */
+function systemOf(now: number): string | null {
+  const id = snapshot(now)?.where?.path[0]?.id?.toLowerCase() ?? '';
+  return ['stanton', 'pyro', 'nyx'].find((n) => id.includes(n)) ?? null;
+}
+useGoalSystem(() => systemOf(Date.now()));
+
 const service = new LocationService({
   readClipboard: () => readOpenText(clipboard, winKeys()),
   clipboardSeq: () => winKeys()?.clipboardSeq() ?? null,
   enabled: () => getTelemetrySettings().locationFromClipboard,
   onRead: () => auto?.playerRead(),
+  onEnded: (why) => logger.info(MODULE_NAME, `position ended: ${why}`),
+  onReading: (r) => logger.info(MODULE_NAME, `reading: the carried position was ${r.off} m off (± said ${r.said} m) after ${r.seconds} s, at ${r.speed} m/s, direction ${r.course ? 'known' : 'not known'}`),
   gameRunning: isGameRunning,
   streaming,
   motion,
-  system: (now) => {
-    const id = snapshot(now)?.where?.path[0]?.id?.toLowerCase() ?? '';
-    return ['stanton', 'pyro', 'nyx'].find((n) => id.includes(n)) ?? null;
-  },
+  places: (now) => snapshot(now)?.where?.path.map((x) => x.name) ?? [],
+  onTurn: (body, latitude, longitude, used, unnamed) => logger.info(MODULE_NAME, `site check on ${body}${unnamed ? ' (on the ground at a site the game did not name)' : ''}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
+  system: (now) => systemOf(now),
 });
 
 let auto: AutoAsk | null = null;
 let autoTimer: NodeJS.Timeout | null = null;
 let autoStatus = '';
 let lastFightAt: number | null = null;
-let standingSince: number | null = null;
-let arrivedAt: number | null = null;
-let jumping = false;
+const watch = new SituationWatch();
 let keyDown = false;
 
 /** What the need for a new reading is worked out from. */
@@ -57,23 +64,15 @@ function situation(now: number): ReturnType<AutoDeps['situation']> {
   const m = motion(now);
   const liveSince = service.liveSince;
   if (!m || liveSince === null) return null;
-  const carry = service.carried;
-  const position = carry && !carry.ended ? { error: carry.error, height: carry.height } : null;
-  const kind: Situation = m.quantum ? 'quantum' : !m.aboard ? 'foot' : m.landed || (m.speed ?? 0) < 1 ? 'standing' : carry?.bodyId && m.heading !== null ? 'flying' : !carry && m.heading !== null ? 'flying' : 'space';
-  if (jumping && !m.quantum) arrivedAt = now;
-  jumping = m.quantum;
-  standingSince = kind === 'standing' ? (standingSince ?? now) : null;
-  return {
-    gapS: getTelemetrySettings().locationAskGap,
-    liveSince,
-    fixAt: carry?.fixAt ?? null,
-    position,
-    situation: kind,
-    standingSince,
-    arrivedAt,
-    // stations and cities are armistice zones; this stays on this PC
-    inTown: snapshot(now)?.where?.armistice === true,
-  };
+  // stations and cities are armistice zones; this stays on this PC
+  return watch.next(m, service.carried, { gapS: getTelemetrySettings().locationAskGap, liveSince, inTown: snapshot(now)?.where?.armistice === true }, now);
+}
+
+/** For the route box: is a position on its way, and what is in the way of it. */
+export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string } {
+  const s = situation(now);
+  if (!s || !auto?.willAsk(s.situation, s.fixAt, s.arrivedAt)) return { fetching: !!auto?.asking };
+  return { fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor };
 }
 
 function moment(now: number): ReturnType<AutoDeps['moment']> {
@@ -114,7 +113,11 @@ function autoAsk(win: WinKeys): AutoAsk {
     situation,
     moment,
     readClipboard: () => readOpenText(clipboard, win),
-    saveClipboard: () => saveClipboard(clipboard, win),
+    saveClipboard: () => saveClipboard(win, (line) => logger.info(MODULE_NAME, line)),
+    routeSince: routeNeedsReading,
+    clipboardPrivate: () => win.clipboardPrivate(),
+    clipboardEmpty: () => clipboardEmpty(clipboard, win),
+    clipboardKinds: () => win.clipboardFormatNames()?.join(', ') ?? '',
     take: (p, at) => service.take(p, at),
     ignoreClipboard: () => service.ignoreClipboard(),
     status: (text) => (autoStatus = text),
@@ -122,7 +125,15 @@ function autoAsk(win: WinKeys): AutoAsk {
   });
 }
 
-const sender = new PositionSender((position, onRefused) => sendTelemetry({ kind: 'position', position }, getActiveChannelName(), onRefused));
+const sender = new PositionSender((position, onRefused, reason) =>
+  sendTelemetry({ kind: 'position', position, ...(reason ? { reason } : {}) }, getActiveChannelName(), onRefused));
+
+/** Why there is no position to send, should there be none. */
+function gone(): Gone {
+  if (!getTelemetrySettings().locationFromClipboard || !sharesPosition()) return 'off';
+  if (!isGameRunning()) return 'closed';
+  return service.carried?.ended === 'quantum' || motion(Date.now())?.quantum ? 'jump' : 'none';
+}
 let sendTimer: NodeJS.Timeout | null = null;
 
 function source(): Source {
@@ -130,7 +141,7 @@ function source(): Source {
   const carry = service.carried;
   if (!position || !carry) return null;
   const m = motion(Date.now());
-  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard };
+  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard, climb: carry.climb, course: carry.course, drift: carry.drift };
 }
 
 function registerIpc(): void {
@@ -149,7 +160,7 @@ export function initLocation(): void {
   service.start();
   initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
-  sendTimer = setInterval(() => sender.tick(source(), streaming() && sharesPosition(), Date.now()), 500);
+  sendTimer = setInterval(() => sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone()), 500);
   const win = winKeys();
   if (!win) return;
   auto = autoAsk(win);
@@ -160,6 +171,8 @@ export function initLocation(): void {
     const down = !!vk && win.down(vk);
     if (down && !keyDown && isGameWindow(win.foreground())) auto?.askOnce();
     keyDown = down;
+    // jumps are followed also while nothing is asked
+    situation(Date.now());
     void auto?.tick().catch(() => undefined);
   }, AUTO_TICK_MS);
 }
@@ -170,7 +183,7 @@ export function stopLocation(): void {
   auto = null;
   if (sendTimer) clearInterval(sendTimer);
   sendTimer = null;
-  sender.tick(null, false, Date.now());
+  sender.tick(null, false, Date.now(), 'closed');
   stopRoute();
   service.stop();
   unwatchGame('location');

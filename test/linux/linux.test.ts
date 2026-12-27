@@ -244,3 +244,37 @@ test('Settings > About shows the display mode; native Wayland says why overlays 
   assert.equal(ozoneFlag(['/x', '--ozone-platform-hint=x11']), 'x11');
   assert.equal(ozoneFlag(['/x']), null);
 });
+
+test('an entry switched off in the desktop stays off at a start, and the switch in the app turns it on', async () => {
+  const home = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'voidlog-autostart-'));
+  try {
+    const deps = { home, env: {}, execPath: '/opt/voidlog' };
+    await setLinuxAutostart(true, deps);
+    const file = autostartPath(deps);
+    const off = (await fs.promises.readFile(file, 'utf8')).replace('X-GNOME-Autostart-enabled=true', 'X-GNOME-Autostart-enabled=false');
+    await fs.promises.writeFile(file, off);
+    await setLinuxAutostart(true, deps, true);
+    assert.equal(await fs.promises.readFile(file, 'utf8'), off);
+    await setLinuxAutostart(true, deps);
+    assert.equal(await isLinuxAutostart(deps), true);
+  } finally {
+    await fs.promises.rm(home, { recursive: true, force: true });
+  }
+});
+
+test('an AppImage that only starts unpacked says so in its entry, and keeps saying so', async () => {
+  const home = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'voidlog-autostart-'));
+  try {
+    const env = { APPIMAGE: '/apps/voidlog.AppImage' };
+    const deps = { home, env: { ...env, APPIMAGE_EXTRACT_AND_RUN: '1' }, execPath: '/tmp/x/voidlog' };
+    const exec = async () => /^Exec=.*$/m.exec(await fs.promises.readFile(autostartPath(deps), 'utf8'))![0];
+    await setLinuxAutostart(true, deps);
+    assert.equal(await exec(), 'Exec=env APPIMAGE_EXTRACT_AND_RUN=1 "/apps/voidlog.AppImage" --hidden');
+    assert.equal(await isLinuxAutostart(deps), true);
+    // started once without it: the line is kept
+    await setLinuxAutostart(true, { ...deps, env }, true);
+    assert.equal(await exec(), 'Exec=env APPIMAGE_EXTRACT_AND_RUN=1 "/apps/voidlog.AppImage" --hidden');
+  } finally {
+    await fs.promises.rm(home, { recursive: true, force: true });
+  }
+});

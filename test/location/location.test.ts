@@ -6,7 +6,7 @@ import { carryOn, livePosition, startCarry, wayTo, type Motion } from '../../sha
 
 const T = Date.UTC(2026, 11, 20, 12, 0, 0);
 const close = (a: number, b: number, tol: number, what: string) => assert.ok(Math.abs(a - b) <= tol, `${what}: ${a} vs ${b}`);
-const still: Motion = { aboard: true, heading: 0, speed: 0, climb: 0, altitude: null, landed: false, quantum: false };
+const still: Motion = { aboard: true, heading: 0, speed: 0, climb: 0, altitude: null, landed: false, quantum: false, coupled: true };
 
 test('only the whole coordinates line is read', () => {
   assert.deepEqual(parseShowLocation('Coordinates: x:12850457093 y:0 z:0'), { x: 12850457093, y: 0, z: 0 });
@@ -68,7 +68,7 @@ test('a reading is a point; flying moves it and widens it', () => {
   const p = livePosition(c, T + 10_000)!;
   close(groundDistance(p, { lat: 10, lon: 20 }, daymar.radius), 1000, 3, 'ten seconds at 100 m/s');
   assert.equal(p.estimate, true);
-  close(p.error, 30 + 100, 2, 'error');
+  close(p.error, 30 + 2 * 1000, 40, 'error: below the fast speed it may be going backwards');
 });
 
 test('climbing is not ground covered, and the game altitude sets the height', () => {
@@ -84,18 +84,22 @@ test('landed stays put; on foot nothing moves and it gets loose, then ends', () 
   c = carryOn(c, { ...still, aboard: false, heading: null, speed: null }, T + 101_000);
   close(c.lat, 10, 1e-6, 'on foot');
   close(c.error, 30 + 500, 1, 'on foot error');
-  c = carryOn(c, { ...still, aboard: false }, T + 1_200_000);
+  // kilometres walked do not end it; a ± wider than the body does
+  c = carryOn(c, { ...still, aboard: false }, T + 601_000);
+  close(c.error, 30 + 3000, 1, 'still there');
+  c = carryOn({ ...c, error: 300_000 }, { ...still, aboard: false }, T + 602_000);
   assert.equal(c.ended, 'loose');
-  assert.equal(livePosition(c, T + 1_200_000), null);
+  assert.equal(livePosition(c, T + 602_000), null);
 });
 
-test('quantum, leaving the body, a long gap and old age end it', () => {
-  assert.equal(carryOn(fix(), { ...still, quantum: true }, T + 100).ended, 'quantum');
-  assert.equal(carryOn(fix(), { ...still, speed: 30_000 }, T + 100).ended, 'quantum');
+test('quantum, a ± wider than the body and a long telemetry gap end it; leaving the body does not', () => {
+  const calm = () => carryOn(fix(), still, T + 100);
+  assert.equal(carryOn(calm(), { ...still, quantum: true }, T + 200).ended, 'quantum');
+  assert.equal(carryOn(calm(), { ...still, speed: 30_000 }, T + 200).ended, 'quantum');
   let c = carryOn(fix(), { ...still, altitude: 100 }, T + 100);
-  c = carryOn(c, { ...still, altitude: 80_000 }, T + 200);
-  assert.equal(c.ended, 'left');
-  assert.equal(carryOn(fix(), { ...still, speed: 300 }, T + 60_000).ended, 'loose');
+  c = carryOn(c, { ...still, altitude: 800_000 }, T + 200);
+  assert.deepEqual([c.ended, c.bodyId], [null, null], 'out of the zone: a point in open space');
+  assert.equal(carryOn({ ...fix(), error: 200_000 }, { ...still, speed: 2000 }, T + 60_000).ended, 'loose');
   assert.equal(carryOn(fix(), still, T + 31 * 60_000).ended, 'old');
   assert.equal(livePosition(fix(), T + 60_000), null, 'telemetry went quiet');
 });

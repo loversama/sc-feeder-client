@@ -474,6 +474,14 @@ export function openOwnPlace(link: string): boolean {
   return openMainView('map', { path: link });
 }
 
+/** A link on the Map pop-out: the page opens in the main window, brought to the front, and the map stays. */
+export function openFromMap(path: string): boolean {
+  if (!openMainView(sectionOfUrl(path) ?? (isWebSection(state.section) ? state.section : 'profile'), { path })) return false;
+  const w = getWebContentWindow();
+  if (w && !w.isDestroyed() && !w.isVisible()) w.show();
+  return true;
+}
+
 /** The page of a piece of gear, from the telemetry page or its own window. The bar then has a way back. */
 let gearPage: string | null = null;
 export function openFromTelemetry(path: string): boolean {

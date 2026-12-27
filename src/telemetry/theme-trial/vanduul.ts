@@ -9,7 +9,7 @@ export const VANDUUL: Theme = {
     strong: '#fff8f4', text: '#f4e4e4', dim: '#d3a3ae', faint: '#b98493', title: '#fff4f0',
     line: '#8a2743', lineSoft: '#4a1526', track: '#3b1120',
     acc: '#eab3bd', accHi: '#f7d3d8', acc2: '#b23558', onAcc: '#25040e',
-    data: '#efe3da', shield: '#efe3da', heart: '#f2c3cb', heartHi: '#fde6ea', alarm: '#ff4246', onAlarm: '#1c0103',
+    data: '#efe3da', shield: '#efe3da', heart: '#f2c3cb', heartHi: '#fde6ea', alarm: '#ff4246', alarmInk: '#ffa29c', onAlarm: '#1c0103',
   },
   frame: { shape: 'cut', corners: [true, false, true, false], size: 14, line: 'single' },
   title: { style: 'tab', mark: 'none', pattern: 'arrow', wrap: 'none' },

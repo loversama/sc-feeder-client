@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { BodycamSync, takesAway, SYNC_SLOW_MS, type SyncAck } from '../../electron/modules/bodycam-sync';
+import { BodycamSync, partyAnswer, takesAway, SYNC_SLOW_MS, type SyncAck } from '../../electron/modules/bodycam-sync';
 
 /** Timers by hand, and a server that answers what the test says. */
 function world(answers: SyncAck[] = [], start = { pending: false, online: true }) {
@@ -128,4 +128,15 @@ test('switched off on the server: not asked again and again', async () => {
   await w.pass(60_000);
   assert.equal(w.sends, 1);
   assert.equal(sync.held, false);
+});
+
+test('the party choice on this PC goes only when the player turned it off', () => {
+  assert.equal(partyAnswer(false, true, { party: false, partyOff: true }), 'turned-off');
+  // no word why (lost on the server, or a server from before the field): kept
+  assert.equal(partyAnswer(false, true, { party: false }), 'not-shared');
+  assert.equal(partyAnswer(false, true, { party: false, partyOff: false }), 'not-shared');
+  assert.equal(partyAnswer(false, true, {}), 'stands');
+  assert.equal(partyAnswer(false, true, { party: true }), 'stands');
+  assert.equal(partyAnswer(true, true, { party: false, partyOff: true }), 'stands');
+  assert.equal(partyAnswer(false, undefined, { party: false, partyOff: true }), 'stands');
 });

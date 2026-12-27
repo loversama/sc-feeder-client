@@ -5,13 +5,17 @@
  * while. Text that is not exactly the game's coordinates line is dropped where it is read: never kept, logged or sent.
  * This file never writes the clipboard (the automatic /showlocation does, and gives the player's text back).
  */
-import { carryOn, livePosition, startCarry, type Carry, type LivePosition, type Motion } from '../../../shared/location/carry';
-import { parseShowLocation, type Vec } from '../../../shared/location/geo';
+import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
+import { bodyById, groundDistance, parseShowLocation, rad, siteAt, siteNamed, wrap180, type Site, type Vec } from '../../../shared/location/geo';
 
 /** A reading is stamped when it is seen, and a second of turning is up to 700 m: look often. */
 export const POLL_MS = 250;
 /** Telemetry must have been live this long before the clipboard is looked at. */
 export const SETTLE_MS = 20_000;
+/** Two sites must say the same turn of a body this closely before it is used, degrees. */
+export const TURN_AGREES_DEG = 0.2;
+/** A reading at a site the game did not name only counts when it agrees this closely, degrees. */
+export const CONFIRMS_DEG = 0.1;
 
 export type LocationDeps = {
   readClipboard(): string;
@@ -24,8 +28,16 @@ export type LocationDeps = {
   motion(now: number): Motion | null;
   /** 'stanton', 'pyro', 'nyx' when telemetry says, else null. */
   system(now: number): string | null;
+  /** The names of where the game says the player is, outermost first. */
+  places?(now: number): string[];
+  /** A reading taken at a named site, less the site: degrees of latitude and longitude, never where. */
+  onTurn?(body: string, latitude: number, longitude: number, used: boolean, unnamed?: boolean): void;
   /** A new reading arrived on the clipboard. */
   onRead?(): void;
+  /** The carried position has just ended, and why. */
+  onEnded?(why: Ended): void;
+  /** How good the carried position was when the next reading came: distances and times only, no place. */
+  onReading?(r: { off: number; said: number; seconds: number; speed: number; course: boolean }): void;
   now?(): number;
 };
 
@@ -39,6 +51,13 @@ export class LocationService {
   #primed = false;
   #seq: number | null = null;
   #timer: NodeJS.Timeout | null = null;
+  /** What each body's turn is off by, as first seen, and once two sites agree. */
+  #turnSeen = new Map<string, { site: string; degrees: number }>();
+  #turn = new Map<string, number>();
+  /** Bodies whose turn a reading at a site without a name has confirmed. */
+  #confirmed = new Set<string>();
+  /** The system last named by the game: in open space it does not always say. */
+  #system: string | null = null;
 
   constructor(deps: LocationDeps) {
     this.#d = deps;
@@ -57,6 +76,7 @@ export class LocationService {
   forget(): void {
     this.#carry = this.#line = this.#seq = null;
     this.#liveSince = null;
+    this.#system = null;
     this.#primed = false;
   }
 
@@ -73,12 +93,18 @@ export class LocationService {
     }
     this.#liveSince ??= now;
     const motion = this.#d.motion(now);
-    if (this.#carry && motion) this.#carry = carryOn(this.#carry, motion, now);
+    if (this.#carry && motion) {
+      const before = this.#carry.ended;
+      this.#carry = carryOn(this.#carry, motion, now);
+      if (!before && this.#carry.ended) this.#d.onEnded?.(this.#carry.ended);
+    }
     if (!this.#d.enabled()) {
       this.#carry = this.#line = null;
       this.#primed = false;
       return;
     }
+    this.#systemNow(now);
+    this.#atSite(now);
     if (now - this.#liveSince >= SETTLE_MS) this.#look(now);
   }
 
@@ -102,7 +128,70 @@ export class LocationService {
   /** A real reading: the position starts again from here. */
   take(p: Vec, at: number): void {
     this.#line = p;
-    this.#carry = startCarry(p, at, this.#d.system(at));
+    const fresh = startCarry(p, at, this.#systemNow(at));
+    const c = this.#carry ? learnFrom(this.#carry, fresh) : fresh;
+    this.#checkTurn(c, at);
+    if (c.bodyId && this.#confirmed.has(c.bodyId)) c.checked = true;
+    const turn = c.bodyId ? this.#turn.get(c.bodyId) : undefined;
+    if (turn !== undefined) {
+      c.lon = c.from.lon = wrap180(c.lon + turn);
+      c.checked = true;
+    }
+    const before = this.#carry;
+    if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId && at > before.fixAt) {
+      const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
+      this.#d.onReading?.({ off: Math.round(off), said: Math.round(before.error), seconds: Math.round((at - before.fixAt) / 1000), speed: Math.round(before.speed), course: before.course !== undefined });
+    }
+    this.#carry = c;
+  }
+
+  #systemNow(now: number): string | null {
+    return (this.#system = this.#d.system(now) ?? this.#system);
+  }
+
+  #site(now: number): Site | null {
+    const names = this.#d.places?.(now) ?? [];
+    return names.length ? siteNamed(names, this.#systemNow(now)) : null;
+  }
+
+  #atSite(now: number): void {
+    const site = this.#site(now);
+    if (!site) return;
+    const c = this.#carry;
+    const agrees = !!c && !c.ended && c.bodyId === site.body.id && groundDistance(c, site, site.body.radius) <= SITE_M + c.error;
+    if (!agrees) this.#carry = siteCarry(site, now, c?.readAt ?? null);
+  }
+
+  /**
+   * A reading at a named site: its latitude says it is that site, its longitude says whether the body's turn is
+   * right. Both differences are told, in degrees, so that a wrong turn and a wrong estimate can be told apart.
+   */
+  #checkTurn(c: Carry, at: number): void {
+    const site = this.#site(at);
+    if (!site) return this.#checkUnnamed(c, at);
+    if (c.bodyId !== site.body.id) return;
+    const north = site.lat - c.lat, degrees = wrap180(site.lon - c.lon);
+    const here = Math.abs(rad(north)) * site.body.radius <= SITE_M;
+    const seen = this.#turnSeen.get(site.body.id);
+    const used = here && !!seen && seen.site !== site.id && Math.abs(wrap180(degrees - seen.degrees)) <= TURN_AGREES_DEG;
+    if (used) this.#turn.set(site.body.id, degrees);
+    else if (here && !seen) this.#turnSeen.set(site.body.id, { site: site.id, degrees });
+    this.#d.onTurn?.(site.body.id, Math.round(north * 100) / 100, Math.round(degrees * 100) / 100, used);
+  }
+
+  /**
+   * The game names no site, but the reading was taken on the ground right at one. Weaker: it can say that a body's turn
+   * is right, never turn it.
+   */
+  #checkUnnamed(c: Carry, at: number): void {
+    const motion = this.#d.motion(at);
+    const body = c.bodyId ? bodyById(c.bodyId) : null;
+    if (!body || !motion || (motion.aboard && !motion.landed) || this.#turn.has(body.id)) return;
+    const site = siteAt(body, c);
+    if (!site) return;
+    const north = site.lat - c.lat, degrees = wrap180(site.lon - c.lon);
+    if (Math.abs(north) < CONFIRMS_DEG && Math.abs(degrees) < CONFIRMS_DEG) this.#confirmed.add(body.id);
+    this.#d.onTurn?.(body.id, Math.round(north * 100) / 100, Math.round(degrees * 100) / 100, false, true);
   }
 
   /** What lies on the clipboard now is not a new reading. */

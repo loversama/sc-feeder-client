@@ -77,21 +77,26 @@ test('the key for one ask: one the game binds counts as none', () => {
 test('motion from the telemetry sections', () => {
   const state = (v: unknown) => ({ sections: () => [{ name: 'actor', ageMs: 0, value: {} }, ...(v ? [{ name: 'vehicle', ageMs: 0, value: { state: v } }] : [])] });
   assert.equal(motionOf({ sections: () => [] }, T, false), null);
-  const quiet = (ageMs: number) => ({ sections: () => [{ name: 'vehicle', ageMs, value: { state: { flight: { instruments: { speed: 100, heading: 45 } } } } }] });
-  assert.equal(motionOf(quiet(4000), T, false)!.heading, 45, 'a short dropout keeps the last frame');
+  const quiet = (ageMs: number) => ({ sections: () => [{ name: 'vehicle', ageMs, value: { state: { flight: { instruments: { speed: 100, heading: 45, altitude: 900 } } } } }] });
+  assert.equal(motionOf(quiet(1900), T, false)!.heading, 45);
+  assert.deepEqual([motionOf(quiet(4000), T, false)!.speed, motionOf(quiet(4000), T, false)!.heading], [100, null], 'a short dropout keeps the last frame, not its heading');
   assert.equal(motionOf(quiet(5000), T, false), null);
   assert.equal(motionOf(state(null), T, false)!.aboard, false);
   const m = motionOf(state({ flight: { state: {}, instruments: { speed: 120, heading: 90, altitude: 3.4e38, radar_altitude: 5 } } }), T, false)!;
   assert.deepEqual(m, { aboard: true, heading: 90, speed: 120, climb: 0, altitude: null, landed: false, quantum: false });
   assert.equal(motionOf(state({ flight: { instruments: { speed: 30_000 } } }), T, false)!.quantum, true);
+  // the game sends the switch empty when it is off
+  const coupled = (ifcs_coupled: unknown) => motionOf(state({ flight: { instruments: {}, settings: { ifcs_coupled } } }), T, false)!.coupled;
+  assert.deepEqual([coupled({}), coupled({ active: true, enabled: true })], [false, true]);
 });
 
 test('the compass: heading, then the people and the nearest place when you are somewhere known', () => {
-  assert.equal(compassState(null, null, []), null);
-  assert.deepEqual(compassState(42.04, null, []), { heading: 42, markers: [] });
+  assert.deepEqual(compassState({ strip: 'nose', heading: 42.04 }, null, null, [], T), { strip: 'nose', heading: 42, markers: [], more: 0 });
   const me = { system: 'stanton', bodyId: 'daymar', bodyName: 'Daymar', lat: 0, lon: 0, height: 0, estimate: false, error: 30, fixAt: T, near: { id: 'x', name: 'Test place', distance: 5000, bearing: 180 } };
-  const s = compassState(0, me, [{ key: 'a', name: 'Test_Ava', bodyId: 'daymar', lat: 0, lon: 1, height: 0 }, { key: 'b', name: 'Test_Bo', bodyId: 'yela', lat: 0, lon: 1, height: 0 }])!;
-  assert.deepEqual(s.markers.map((m) => [m.label, m.bearing, m.kind]), [['Test_Ava', 90, 'party'], ['Test place', 180, 'place']]);
+  const other = (name: string, bodyId: string) => ({ key: name, name, kind: 'party' as const, system: 'stanton', bodyId, lat: 0, lon: 1, height: 0, estimate: false, stale: false });
+  const s = compassState({ strip: 'nose', heading: 0 }, me, null, [other('Test_Ava', 'daymar'), other('Test_Bo', 'yela')], T);
+  assert.deepEqual(s.markers.map((m) => [m.label, m.kind]), [['Test_Ava', 'party'], ['Test_Bo', 'party'], ['Test place', 'place']]);
+  assert.equal(s.markers[0].bearing, 90);
 });
 
 test('with the change counter the same line copied again is a fresh reading, and our own try counts from the start', () => {

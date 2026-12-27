@@ -9,7 +9,7 @@ export const ANVIL: Theme = {
     strong: '#dcffe8', text: '#c4ecd2', dim: '#93c2a5', faint: '#79a88b', title: '#d2fbe0',
     line: '#5a9474', lineSoft: '#264a37', track: '#183126',
     acc: '#b0f3c9', accHi: '#bdf6d2', acc2: '#5a9474', onAcc: '#04130a',
-    data: '#b0f3c9', shield: '#b0f3c9', heart: '#b0f3c9', heartHi: '#d2fbe0', alarm: '#ff4c43', onAlarm: '#1c0302',
+    data: '#b0f3c9', shield: '#b0f3c9', heart: '#b0f3c9', heartHi: '#d2fbe0', alarm: '#ff4c43', alarmInk: '#ffa29c', onAlarm: '#1c0302',
   },
   frame: { shape: 'square', corners: [false, false, false, false], size: 0, line: 'single' },
   title: { style: 'band', mark: 'none', pattern: 'double-line', wrap: 'angles' },

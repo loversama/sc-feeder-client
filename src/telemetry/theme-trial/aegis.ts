@@ -9,7 +9,7 @@ export const AEGIS: Theme = {
     strong: '#f1fffd', text: '#d9ebea', dim: '#a0c2c1', faint: '#7ba3a2', title: '#f1fffd',
     line: '#2f686a', lineSoft: '#1b393d', track: '#17333a',
     acc: '#62dfdc', accHi: '#93ebe8', acc2: '#62dfdc', onAcc: '#021314',
-    data: '#62dfdc', shield: '#62dfdc', heart: '#62dfdc', heartHi: '#b4f3f0', alarm: '#ff5252', onAlarm: '#1d0203',
+    data: '#62dfdc', shield: '#62dfdc', heart: '#62dfdc', heartHi: '#b4f3f0', alarm: '#ff5252', alarmInk: '#ffa29c', onAlarm: '#1d0203',
   },
   frame: { shape: 'brackets', corners: [true, true, true, false], size: 10, line: 'single' },
   title: { style: 'band', mark: 'diamond', pattern: 'none', wrap: 'none' },

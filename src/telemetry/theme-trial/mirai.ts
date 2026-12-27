@@ -9,7 +9,7 @@ export const MIRAI: Theme = {
     strong: '#fff0cd', text: '#ebe8d8', dim: '#b3c2b4', faint: '#8ea898', title: '#d8ffec',
     line: '#2f9c74', lineSoft: '#1d3a38', track: '#17302e',
     acc: '#58f2ae', accHi: '#7df6c1', acc2: '#e79ab4', onAcc: '#03150c',
-    data: '#58f2ae', shield: '#58f2ae', heart: '#e79ab4', heartHi: '#f6cddb', alarm: '#ff5046', onAlarm: '#1e0302',
+    data: '#58f2ae', shield: '#58f2ae', heart: '#e79ab4', heartHi: '#f6cddb', alarm: '#ff5046', alarmInk: '#ffa29c', onAlarm: '#1e0302',
   },
   frame: { shape: 'cut', corners: [true, false, true, false], size: 10, line: 'single' },
   title: { style: 'plate', mark: 'none', pattern: 'arrow', wrap: 'none' },

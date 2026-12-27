@@ -16,6 +16,9 @@ const SHOTS = {
   'pilot-1930': ['tele', 'scene=picked&view=pilot', 1930, 1080],
   'party-240': ['tele', 'scene=picked&view=party&set=p5', 1320, 842],
   'feed-470': ['feed', '', 470, 842],
+  // the last seconds of a landing: too fast (red), and down
+  'land-25': ['tele', 'scene=land-25&view=pilot', 1280, 842],
+  'land-0': ['tele', 'scene=land-0&view=pilot', 1280, 842],
   // not for sending: the worst moments
   'damaged-1280': ['tele', 'scene=damaged&view=pilot', 1280, 842],
   'damaged-1930': ['tele', 'scene=damaged&view=pilot', 1930, 1080],
@@ -25,6 +28,8 @@ const SHOTS = {
   'small-420': ['tele', 'scene=picked&view=pilot', 420, 600],
   'nogame': ['tele', 'scene=nogame&view=pilot', 1280, 842],
 };
+// each theme with a ship of its own maker: OWN=1
+const SHIP = { drake: 'DRAK_Cutlass_Black', origin: 'ORIG_300i', kruger: 'KRIG_P72_Archimedes', aegis: 'AEGS_Gladius', anvil: 'ANVL_Hornet_F7C', crusader: 'CRUS_Starlifter_C2', misc: 'MISC_Freelancer', argo: 'ARGO_MOLE', mirai: 'MRAI_Guardian', co: 'CNOU_Mustang_Alpha', greycat: 'GRIN_ROC', tumbril: 'TMBL_Cyclone', gatac: 'GAMA_Railen', esperia: 'ESPR_Prowler', vanduul: 'VNCL_Scythe', banu: 'BANU_Defender', aopoa: 'XNAA_SanTokYai' };
 // `crew@1078x645`: any page at any size, only compared, no picture. `sweep` stands for all of them
 const VIEWS = ['pilot', 'crew', 'foot', 'minimal', 'log', 'org', 'party', 'cams'];
 const SIZES = ['420x600', '1078x645', '1280x842', '1366x768', '1913x714', '1930x1080', '2117x1387', '1078x1871', '2560x720'];
@@ -87,19 +92,19 @@ for (const name of (only === 'sweep' ? VIEWS.flatMap((v) => SIZES.map((z) => `${
   for (const theme of themes.split(',')) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: Number(process.env.SCALE ?? 1), mobile: false });
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-    await cdp('Page.navigate', { url: `http://127.0.0.1:${servers[site].address().port}/?${query}` });
+    await cdp('Page.navigate', { url: `http://127.0.0.1:${servers[site].address().port}/?${query}${process.env.OWN && SHIP[theme] ? `&ship=${SHIP[theme]}` : ''}` });
     await wait(site === 'feed' ? 6500 : name.startsWith('party') ? 3600 : 2200);
     if (process.env.OPEN && site === 'feed') await run(process.env.OPEN);
     if (theme !== 'default') {
       const before = await run(MEASURE);
       const css = fs.readFileSync(path.join(cssDir, `${theme}.css`), 'utf8');
-      await run(`(async () => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(css)}; document.head.append(s); document.documentElement.dataset.theme = ${JSON.stringify(theme)}; document.body.offsetHeight; await Promise.all([...document.fonts].map((f) => f.load().catch(() => 0))); await document.fonts.ready; await new Promise((r) => setTimeout(r, 700)); })()`);
+      await run(`(async () => { const s = document.createElement('style'); s.textContent = ${JSON.stringify(css)}; document.head.append(s); document.documentElement.dataset.theme = ${JSON.stringify(theme)}; window.dispatchEvent(new Event('voidlog:theme')); document.body.offsetHeight; await Promise.all([...document.fonts].map((f) => f.load().catch(() => 0))); await document.fonts.ready; await new Promise((r) => setTimeout(r, 700)); })()`);
       const bad = compare(before, await run(MEASURE)).filter((b) => !name.includes('@') || /CUT|HIDDEN/.test(b));
       console.log(`${theme}-${name}: ${bad.length ? `${bad.length} differences\n   ${[...new Set(bad)].slice(0, Number(process.env.MAX ?? 25)).join('\n   ')}` : 'nothing moved, hidden or cut'}`);
     }
     if (name.includes('@') && !process.env.KEEP) continue;
-    // LONG=1: a very long name in every panel title, to see that it ends in "…" and stays off the word beside it
-    if (process.env.LONG) await run(`document.querySelectorAll('.th-title').forEach((t) => { t.textContent = 'TheVeryLongPilotHandle-Of-30-X'; }); true`);
+    // LONG=1 (or LONG="Ворон_Северный"): a very long name in every panel title, to see that it ends in "…" and stays off the word beside it
+    if (process.env.LONG) await run(`document.querySelectorAll('.th-title').forEach((t) => { t.textContent = ${JSON.stringify(process.env.LONG === '1' ? 'TheVeryLongPilotHandle-Of-30-X' : process.env.LONG)}; }); true`);
     if (process.env.PROBE) console.log(JSON.stringify(await run(process.env.PROBE), null, 1));
     fs.mkdirSync(out, { recursive: true });
     const { data } = await cdp('Page.captureScreenshot', { format: 'png' });

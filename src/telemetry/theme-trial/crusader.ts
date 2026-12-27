@@ -9,7 +9,7 @@ export const CRUSADER: Theme = {
     strong: '#ffffff', text: '#e2edf3', dim: '#a9c3d2', faint: '#89a9bb', title: '#e6eff4',
     line: '#41677f', lineSoft: '#274354', track: '#233f50',
     acc: '#7fd0f6', accHi: '#a9e1fb', acc2: '#c3d0d9', onAcc: '#06151f',
-    data: '#7fd0f6', shield: '#7fd0f6', heart: '#7fd0f6', heartHi: '#c9ecfc', alarm: '#ff5b57', onAlarm: '#1e0304',
+    data: '#7fd0f6', shield: '#7fd0f6', heart: '#7fd0f6', heartHi: '#c9ecfc', alarm: '#ff5b57', alarmInk: '#ffa29c', onAlarm: '#1e0304',
   },
   frame: { shape: 'round', corners: [true, true, true, true], size: 8, line: 'single' },
   title: { style: 'plate', mark: 'none', pattern: 'line-dot', wrap: 'none' },

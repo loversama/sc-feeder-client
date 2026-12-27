@@ -99,6 +99,10 @@ export function step(from: LatLon, heading: number, metres: number, radius: numb
   return { lat: deg(lat), lon: wrap180(deg(lon)) };
 }
 
+const HEIGHTS = new Map(SURFACE_PLACES.flatMap(([id, , , , , , h]) => (h === undefined ? [] : [[id, h] as const])));
+/** A listed place's height above its body's radius, where StarMap says it. */
+export const placeHeight = (id: string | undefined): number | undefined => (id ? HEIGHTS.get(id) : undefined);
+
 export type NearPlace = { id: string; name: string; distance: number; bearing: number };
 
 /** The closest listed place on that body, with the way there. Stations hanging far overhead are not "near". */
@@ -112,4 +116,39 @@ export function nearestPlace(body: Body, s: Spot): NearPlace | null {
     if (d < score) { score = d; best = { id, name, distance: d, bearing: bearing(s, { lat, lon }) }; }
   }
   return best;
+}
+
+export type Site = { id: string; name: string; body: Body; lat: number; lon: number; height: number };
+
+/** How near a reading must be to a site, and how near its height, to count as taken there without its name. */
+export const AT_SITE_M = 1500;
+export const AT_SITE_UP_M = 100;
+
+/** The one listed place of `body` that a reading on the ground was taken at; null when none or more than one is near. */
+export function siteAt(body: Body, s: Spot): Site | null {
+  const near = SURFACE_PLACES.filter(([, , on, lat, lon]) => on === body.id && groundDistance(s, { lat, lon }, body.radius) <= AT_SITE_M);
+  if (near.length !== 1) return null;
+  const [id, name, , lat, lon, dist, ground] = near[0];
+  // as `siteNamed`: what does not hang above the ground has its ground height, where known
+  const height = dist ? dist - body.radius : (ground ?? 0);
+  return Math.abs(height - s.height) <= AT_SITE_UP_M ? { id, name, body, lat, lon, height } : null;
+}
+
+/** Names that say what kind of place it is, not which one. */
+const ANY_OF_A_KIND = new Set(['privateproperty', 'derelictoutpost']);
+
+/** The listed place the game names, in that system; `names` from the outermost to the innermost. A name that fits more than one place fits none. */
+export function siteNamed(names: string[], system: string | null): Site | null {
+  // however the game writes it: capitals, which apostrophe, spaces
+  const plain = (s: string) => s.toLowerCase().replace(/['\u2019\u2018`\u00b4\s]/g, '');
+  for (let i = names.length - 1; i >= 0; i--) {
+    const wanted = plain(names[i]);
+    if (ANY_OF_A_KIND.has(wanted)) continue;
+    const found = SURFACE_PLACES.filter(([, name, on]) => plain(name) === wanted && (!system || bodyById(on)?.system === system));
+    const body = found.length === 1 ? bodyById(found[0][2]) : null;
+    if (!body) continue;
+    const [id, name, , lat, lon, dist, height] = found[0];
+    return { id, name, body, lat, lon, height: dist ? dist - body.radius : (height ?? 0) };
+  }
+  return null;
 }

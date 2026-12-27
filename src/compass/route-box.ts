@@ -5,8 +5,8 @@
  */
 import './route.css';
 import { wrap180 } from '../../shared/location/geo';
-import { headingText, ticks, type CompassMarker } from '../../shared/location/compass';
-import { cutMiddle, farText, type RouteBoxState, type RouteGlyph } from '../../shared/location/route-words';
+import { cardinal, headingText, joinMarkers, KIND_RANK, markerFar, markerName, ticks, type CompassMarker, type CompassState } from '../../shared/location/compass';
+import { cutMiddle, type RouteBoxState, type RouteGlyph } from '../../shared/location/route-words';
 
 const OUT = 'cubic-bezier(.2,.8,.2,1)';
 const IN = 'cubic-bezier(.5,0,.9,.4)';
@@ -27,11 +27,12 @@ const GLYPHS: Record<RouteGlyph, string> = {
   spool: `${RING}<div class="half r"><i></i></div><div class="half l"><i></i></div>${chev('')}`,
   run: `<div class="breathe" style="position:absolute;inset:0">${full()}</div>${chev('chev')}`,
   gate: `${RING}<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="9.5"/><path d="M18.5 24l3.5-3.5 3.5 3.5"/></svg>`,
-  ground: `${RING}<svg class="ptr" viewBox="0 0 44 44"><path d="M22 9.5l7.5 22L22 27l-7.5 4.5z" style="fill:#fff;stroke:rgba(0,0,0,.7);stroke-width:1"/></svg>`,
+  ground: `${RING}<svg class="ptr" viewBox="0 0 44 44"><path d="M22 9.5l7.5 22L22 27l-7.5 4.5z" style="fill:#fff;stroke:rgba(0,0,0,.7);stroke-width:1"/></svg><svg class="aim" viewBox="0 0 44 44"><circle cx="22" cy="22" r="7.5" style="stroke:#a5a5ff"/><circle cx="22" cy="22" r="3" style="stroke:none;fill:#fff"/></svg><b class="letters"></b>`,
   ended: `${full(1.4)}<svg viewBox="0 0 44 44"><path d="M17 17h10v10H17z"/></svg>`,
   done: `${full()}<svg class="tk" viewBox="0 0 44 44"><path d="M14 22.5l5.5 5.5L30 17" style="stroke-width:3"/></svg>`,
   lost: `${RING}<svg viewBox="0 0 44 44"><path d="M12.5 22h5M20 22h4M26.5 22h5" style="stroke:#b4b4c0;stroke-width:3"/></svg>`,
 };
+const WALKER = '<svg class="walker" viewBox="0 0 12 14"><circle cx="7" cy="2" r="1.7"/><path d="M7 4.5L5.5 8.5l2 2V13.5M5.5 8.5L3.5 13M6.5 5.5L3.5 7v2M7 5.5l1.5 2 2 1"/></svg>';
 const EDGE = '<svg viewBox="0 0 18 18"><path d="M11 3L5 9l6 6"/><path d="M11 3L5 9l6 6"/></svg>';
 const NAMES: Record<number, string> = { 0: 'N', 45: 'NE', 90: 'E', 135: 'SE', 180: 'S', 225: 'SW', 270: 'W', 315: 'NW' };
 const HTML = `
@@ -97,17 +98,30 @@ export class RouteBox {
     this.#root.classList.toggle('less', less);
   }
 
-  /** Heading (null = open space or a jump) and the other marks. */
-  compass(heading: number | null, markers: CompassMarker[]): void {
-    this.#setSpace(heading === null);
-    if (heading === null) return;
+  #kind: CompassState['strip'] = 'nose';
+
+  /** The strip above the box (null = the compass is switched off): its direction and the other marks. */
+  compass(state: CompassState | null): void {
+    this.#setSpace(state === null);
+    this.#kind = state?.strip ?? 'none';
+    this.#root.classList.toggle('walked', this.#kind === 'walked');
+    this.#root.classList.toggle('rest', !!state && state.strip === 'none');
+    if (!state) return;
+    const heading = state.heading;
+    // with no direction the marks are in the list under the box
+    const markers = state.strip === 'none' ? [] : state.markers;
     const reel = this.#$('.reel');
     const wrapped = Math.abs(heading - this.#heading) > 180;
     this.#heading = heading;
     reel.style.transition = wrapped ? 'none' : '';
     reel.style.transform = `translateX(${-heading * PX}px)`;
-    this.#$('.chip').textContent = headingText(heading);
-    this.#marks(markers);
+    const chip = this.#$('.chip');
+    if (this.#kind === 'walked' && state.ship) chip.textContent = `Ship faced ${cardinal(heading)}`;
+    else if (this.#kind === 'walked') {
+      chip.innerHTML = WALKER;
+      chip.append(`Walking ${cardinal(heading)}`);
+    } else chip.textContent = headingText(heading);
+    this.#marks(joinMarkers(heading, markers));
   }
 
   #marks(markers: CompassMarker[]): void {
@@ -131,12 +145,13 @@ export class RouteBox {
         this.#pins.set(m.key, p);
       }
       p.marker = m;
-      const text = `${m.label}\n${farText(m.distance)}`;
+      p.el.classList.toggle('stale', !!m.stale);
+      const text = `${markerName(m)}\n${markerFar(m)}`;
       if (text !== p.text) {
         p.text = text;
         const far = document.createElement('em');
-        far.textContent = farText(m.distance);
-        p.el.querySelector('span')!.replaceChildren(m.label, far);
+        far.textContent = markerFar(m);
+        p.el.querySelector('span')!.replaceChildren(markerName(m), far);
         p.w = undefined;
       }
     }
@@ -148,7 +163,7 @@ export class RouteBox {
     const bearing = this.#latest?.bearing ?? null;
     const d = bearing === null ? null : wrap180(bearing - this.#heading);
     const ring: [number, number][] = d === null ? [] : [this.#side ? (this.#side < 0 ? [-260, -228] : [228, 260]) : [d * PX - 8, d * PX + 8]];
-    const pins = [...this.#pins.values()].sort((a, b) => Number(a.marker.kind !== 'party') - Number(b.marker.kind !== 'party') || a.marker.distance - b.marker.distance);
+    const pins = [...this.#pins.values()].sort((a, b) => KIND_RANK[a.marker.kind] - KIND_RANK[b.marker.kind] || a.marker.distance - b.marker.distance);
     for (const p of pins) {
       p.x = wrap180(p.marker.bearing - this.#heading) * PX;
       p.on = Math.abs(p.x) <= SEEN;
@@ -210,8 +225,13 @@ export class RouteBox {
   /** The target's ring on the strip, and the dial's arrow. */
   #aim(bearing: number | null): void {
     const mark = this.#$('.mark');
-    const d = bearing === null || this.#space ? null : wrap180(bearing - this.#heading);
+    const d = bearing === null || this.#space || this.#kind !== 'nose' ? null : wrap180(bearing - this.#heading);
     mark.style.opacity = d === null ? '0' : '';
+    // no heading: the dial has no arrow either ("straight up" would read as "straight ahead"), it shows the target's sign
+    const ptr = this.#root.querySelector<SVGElement>('.glyph:last-child .ptr');
+    if (ptr) ptr.style.display = d === null ? 'none' : '';
+    const sign = this.#root.querySelector<SVGElement>('.glyph:last-child .aim');
+    if (sign) sign.style.display = d === null ? '' : 'none';
     if (d === null) {
       this.#side = 0;
       this.#locked = false;
@@ -225,7 +245,6 @@ export class RouteBox {
         this.#pulsedAt = performance.now();
         this.#$('.pulse').animate([{ opacity: 0.9, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(2.6)' }], { duration: 600, easing: 'ease-out' });
       }
-      const ptr = this.#root.querySelector<SVGElement>('.glyph:last-child .ptr');
       if (ptr) ptr.style.transform = `rotate(${d}deg)`;
     }
     this.#root.classList.toggle('side-l', this.#side < 0);
@@ -335,12 +354,19 @@ export class RouteBox {
       span.dataset.h = `${s.big}|`;
     } else this.#swap(big, s.big, dir);
     this.#root.classList.toggle('lost', s.stage === 'lost');
+    this.#root.classList.toggle('busy', !!s.busy);
     const halves = [this.#root.querySelector<HTMLElement>('.glyph:last-child .half.r i'), this.#root.querySelector<HTMLElement>('.glyph:last-child .half.l i')];
     if (halves[0] && halves[1]) {
       halves[0].style.transform = `rotate(${45 + Math.min(s.spool, 0.5) * 360}deg)`;
       halves[1].style.transform = `rotate(${45 + Math.max(0, s.spool - 0.5) * 360}deg)`;
     }
     this.#aim(s.bearing);
+    // on foot the dial says the way in letters, in place of the target's sign
+    const letters = this.#root.querySelector<HTMLElement>('.glyph:last-child .letters');
+    if (letters) {
+      letters.textContent = s.letters ?? '';
+      if (s.letters) this.#root.querySelector<SVGElement>('.glyph:last-child .aim')!.style.display = 'none';
+    }
     this.#words();
   }
 

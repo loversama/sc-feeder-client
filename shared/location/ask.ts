@@ -9,11 +9,16 @@ export const MIN_GAP_S = 10;
 export const MAX_GAP_S = 30;
 /** On foot telemetry says nothing about movement. */
 export const FOOT_EVERY_MS = 30_000;
-/** Open space: no usable direction, so seldom. */
-export const SPACE_EVERY_MS = 120_000;
+/** Out of a ship: the second reading this long after the first, so that the two show which way the player walks. */
+export const FOOT_SECOND_MS = 15_000;
+/** Moving in open space: telemetry has no direction there. */
+export const SPACE_EVERY_MS = 60_000;
 /** Flying at a body: too loose beyond this many metres, or this share of the height, whichever is more. */
 export const LOOSE_METRES = 500;
 export const LOOSE_OF_HEIGHT = 0.05;
+
+/** Somebody is waiting for a reading (a route, a lost position): no further apart than this, whatever was picked. */
+export const URGENT_GAP_MS = 5000;
 
 export type Situation = 'standing' | 'flying' | 'space' | 'foot' | 'quantum';
 
@@ -34,18 +39,36 @@ export type AskInput = {
   arrivedAt: number | null;
   /** On foot inside a known station or city. */
   inTown: boolean;
+  /** A route wants a reading newer than this (a step begun, "Getting your position"); null = none does. */
+  routeSince?: number | null;
+  /** May a waiting route or lost position be asked for sooner than the gap? Not after a try without an answer. */
+  hurry?: boolean;
+  /** Readings since the player left a ship; null or absent = they were in none. */
+  footFixes?: number | null;
 };
 
-export type AskReason = 'first' | 'arrived' | 'standing' | 'loose' | 'lost' | 'space' | 'foot';
+export type AskReason = 'first' | 'arrived' | 'standing' | 'loose' | 'lost' | 'space' | 'foot' | 'route';
+
+/** Is somebody waiting for this one? */
+export function urgentAsk(i: AskInput): 'route' | 'lost' | 'foot' | null {
+  if (i.routeSince !== undefined && i.routeSince !== null && (i.fixAt === null || i.fixAt < i.routeSince)) return 'route';
+  if (i.situation === 'foot' && !i.inTown && i.footFixes === 0) return 'foot';
+  if (i.situation === 'foot' && !i.inTown && i.footFixes === 1 && i.fixAt !== null && i.now - i.fixAt >= FOOT_SECOND_MS) return 'foot';
+  if (i.fixAt === null || i.position) return null;
+  return i.situation === 'foot' || i.situation === 'quantum' ? null : 'lost';
+}
 
 export const clampGap = (s: unknown) => (typeof s === 'number' && Number.isFinite(s) ? Math.min(MAX_GAP_S, Math.max(MIN_GAP_S, Math.round(s))) : MAX_GAP_S);
 
 export function needAsk(i: AskInput): AskReason | null {
   if (i.liveSince === null || i.now - i.liveSince < FIRST_AFTER_MS) return null;
-  if (i.lastAskAt !== null && i.now - i.lastAskAt < clampGap(i.gapS) * 1000) return null;
+  const urgent = i.hurry ? urgentAsk(i) : null;
+  if (i.lastAskAt !== null && i.now - i.lastAskAt < (urgent ? URGENT_GAP_MS : clampGap(i.gapS) * 1000)) return null;
   if (i.situation === 'quantum') return null;
-  if (i.situation === 'foot' && i.inTown) return null;
+  // one first reading also in a station or city, none after it there
   if (i.fixAt === null) return 'first';
+  if (urgentAsk(i) === 'route') return 'route';
+  if (i.situation === 'foot' && i.inTown) return null;
   if (i.arrivedAt !== null && i.arrivedAt > i.fixAt) return 'arrived';
   switch (i.situation) {
     case 'standing':
@@ -54,11 +77,12 @@ export function needAsk(i: AskInput): AskReason | null {
       // one reading where it stands, then none until it moves
       return i.standingSince !== null && i.fixAt < i.standingSince ? 'standing' : null;
     case 'foot':
-      return i.now - i.fixAt >= FOOT_EVERY_MS ? 'foot' : null;
+      return urgentAsk(i) === 'foot' || i.now - i.fixAt >= FOOT_EVERY_MS ? 'foot' : null;
     case 'flying':
       if (!i.position) return 'lost';
       return i.position.error > Math.max(LOOSE_METRES, LOOSE_OF_HEIGHT * i.position.height) ? 'loose' : null;
     case 'space':
+      if (!i.position) return 'lost';
       return i.now - i.fixAt >= SPACE_EVERY_MS ? 'space' : null;
   }
 }

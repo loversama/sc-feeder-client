@@ -9,7 +9,7 @@ export const ARGO: Theme = {
     strong: '#ffffff', text: '#f0ebe1', dim: '#c9bca6', faint: '#a89a82', title: '#ffffff',
     line: '#7a4a1c', lineSoft: '#37302a', track: '#3a2a18',
     acc: '#ff951f', accHi: '#ffac52', acc2: '#ff7a14', onAcc: '#1a0c00',
-    data: '#ffd6a6', shield: '#ffe6c8', heart: '#ffe6c8', heartHi: '#fff3e2', alarm: '#ff4f58', onAlarm: '#1e0205',
+    data: '#ffd6a6', shield: '#ffe6c8', heart: '#ffe6c8', heartHi: '#fff3e2', alarm: '#ff4f58', alarmInk: '#ffa29c', onAlarm: '#1e0205',
   },
   frame: { shape: 'brackets', corners: [true, false, true, false], size: 0, line: 'single' },
   title: { style: 'line', mark: 'none', pattern: 'none', wrap: 'none' },

@@ -9,7 +9,7 @@ export const MISC: Theme = {
     strong: '#fbe6bd', text: '#ece3d0', dim: '#c0b294', faint: '#a09478', title: '#fbe3b4',
     line: '#7d6a45', lineSoft: '#343330', track: '#2f2e2a',
     acc: '#6fe3b4', accHi: '#7eeabd', acc2: '#e6c88c', onAcc: '#04150e',
-    data: '#f0d7a2', shield: '#f3dfb4', heart: '#6fe3b4', heartHi: '#c4f6e0', alarm: '#ff5653', onAlarm: '#1e0303',
+    data: '#f0d7a2', shield: '#f3dfb4', heart: '#6fe3b4', heartHi: '#c4f6e0', alarm: '#ff5653', alarmInk: '#ffa29c', onAlarm: '#1e0303',
   },
   frame: { shape: 'cut', corners: [true, false, true, false], size: 9, line: 'single' },
   title: { style: 'band', mark: 'chevron', pattern: 'none', wrap: 'none' },

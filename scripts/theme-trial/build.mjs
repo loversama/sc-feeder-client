@@ -68,6 +68,28 @@ const rush = (line, point) => {
   const one = `<path d='${arcOf(-24, -6, 68)}L100 24L${arcOf(6, 24, 68).slice(1)}' stroke='${line}' stroke-width='2.2'/><path d='M95.500 33L100 28.500L104.500 33' stroke='${point}' stroke-width='1.9'/><path d='M95.500 38.500L100 34L104.500 38.500' stroke='${point}' stroke-width='1.9' stroke-opacity='.55'/>`;
   return `<svg viewBox='-17 -17 234 234' fill='none'>${[45, 135, 225, 315].map((d) => `<g transform='rotate(${d} 100 100)'>${one}</g>`).join('')}</svg>`;
 };
+/**
+ * A shield side at zero has no arc of its own in the page, which would leave a hole in the ring. Every theme draws one there:
+ * red when shot down, in the line's grey when switched off. Themes that draw DOWN themselves (`:has(.at0.down)`) get the grey one
+ * from their own drawing; Kruger's four cases always stand. The others follow their own ring: its width, its dashes, or empty boxes.
+ */
+const LOST = { drake: { dash: '10.6 1.97' }, origin: { dash: '2.7 1.8', w: 7.5 }, anvil: { boxes: 5 }, co: { dash: '39.4 2.4', w: 7 }, greycat: { w: 5 } };
+const lostSide = (mid, c, { dash, w = 6, boxes = 1 }) => {
+  if (dash) return `<svg viewBox='-17 -17 234 234' fill='none'><path d='${arcOf(mid - 42.5, mid + 42.5, 84)}' stroke='${c}' stroke-opacity='.5' stroke-width='${w}' stroke-dasharray='${dash}'/></svg>`;
+  const step = 85 / boxes, box = (a, b) => `${arcOf(a, b, 84 + w / 2 - 0.6)}L${arcOf(b, a, 84 - w / 2 + 0.6).slice(1).replace(/ 1 (?=[\d.-]+ [\d.-]+$)/, ' 0 ')}Z`;
+  return `<svg viewBox='-17 -17 234 234'><path d='${Array.from({ length: boxes }, (_, i) => box(mid - 42.5 + i * step, mid - 42.5 + (i + 1) * step - (boxes > 1 ? 1.8 : 0))).join('')}' fill='${c}' fill-opacity='.3' stroke='${c}' stroke-width='1.2'/></svg>`;
+};
+const sides = (rule) => [0, 1, 2, 3].map(rule).join('\n');
+const lost = (id, theme, css) => {
+  if (id === 'kruger') return css;
+  if (css.includes(':has(.at0.down)')) return css.replace(/([^\n{}]*):has\(\.at(\d)\.down\) \{ (--s\d: [^\n]*?;) \}/g, (m, sel, i, body) => `${m}${sel}:has(.at${i}.zero:not(.down)) { ${body.replaceAll('$alarm', '$line').replace(', alarm)', ', line)')} }`);
+  const one = (state, c) => sides((i) => `  & .tl .scope:has(.labels.four .at${i}${state}) { --l${i}: svg(\`${lostSide(i * 90, c, LOST[id] ?? {})}\`); }`);
+  return `${css}\n:root[data-theme='${id}'] {
+  & .tl .scope:has(.labels.four) { isolation: isolate; & > svg:last-of-type { z-index: 1; } &::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: center / 100% 100% no-repeat; background-image: var(--l0, none), var(--l1, none), var(--l2, none), var(--l3, none); } }
+${one('.zero', theme.color.line)}
+${one('.down', theme.color.alarm)}
+}`;
+};
 const FIRST = ['drake', 'origin', 'kruger'];
 const ALL = [...FIRST, 'aegis', 'anvil', 'rsi', 'crusader', 'misc', 'argo', 'mirai', 'co', 'greycat', 'tumbril', 'gatac', 'esperia', 'vanduul', 'banu', 'aopoa'];
 for (const id of ALL) {
@@ -95,5 +117,5 @@ for (const id of ALL) {
     .replace(/url\((fonts\/[^)]+)\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.resolve(import.meta.dirname, '../../shared/themes', f)).toString('base64')})`);
   const faces = FIRST.includes(id) ? '' : themeFaces(theme);
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
-  fs.writeFileSync(path.join(out, `${id}.css`), `:root[data-theme='${id}'] { ${vars} ${faces} }\n${read('base.css')}\n${FIRST.includes(id) ? '' : `${draw(read('../../../shared/themes/fonts.css').replace(/url\('\.\/(fonts\/[^']+)'\)/g, 'url($1)'))}\n${read('kit.css').replaceAll('@id', id)}`}\n${draw(read(`${id}.css`))}`);
+  fs.writeFileSync(path.join(out, `${id}.css`), `:root[data-theme='${id}'] { ${vars} ${faces} }\n${read('base.css')}\n${FIRST.includes(id) ? '' : `${draw(read('../../../shared/themes/fonts.css').replace(/url\('\.\/(fonts\/[^']+)'\)/g, 'url($1)'))}\n${read('kit.css').replaceAll('@id', id)}`}\n${draw(lost(id, theme, read(`${id}.css`)))}`);
 }

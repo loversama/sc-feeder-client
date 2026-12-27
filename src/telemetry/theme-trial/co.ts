@@ -9,7 +9,7 @@ export const CO: Theme = {
     strong: '#ffffff', text: '#e8eef0', dim: '#afbfc6', faint: '#8fa1aa', title: '#ffffff',
     line: '#45565f', lineSoft: '#263137', track: '#263138',
     acc: '#27dff2', accHi: '#62e9f7', acc2: '#d3f75c', onAcc: '#021316',
-    data: '#d3f75c', shield: '#27dff2', heart: '#d3f75c', heartHi: '#ebfbb0', alarm: '#ff5250', onAlarm: '#1e0303',
+    data: '#d3f75c', shield: '#27dff2', heart: '#d3f75c', heartHi: '#ebfbb0', alarm: '#ff5250', alarmInk: '#ffa29c', onAlarm: '#1e0303',
   },
   frame: { shape: 'round', corners: [true, true, true, true], size: 5, line: 'single' },
   title: { style: 'band', mark: 'triangle', pattern: 'none', wrap: 'none' },

@@ -15,7 +15,7 @@ import { makeProcessChecker, checkGameWindowForPlatform, hwndFromSourceId, linux
 import { CaptureGate, listsWithoutPictures } from './capture-gate';
 import { HeldCapture } from './held-capture';
 import { startScript, drawScript } from './capture-page';
-import { BodycamSync, takesAway, type SyncAck } from './bodycam-sync';
+import { BodycamSync, partyAnswer, takesAway, type SyncAck } from './bodycam-sync';
 import { LiveSharer, type LiveParams, type LiveStatus } from './bodycam-live';
 import { getAuthStatus, getPersistedClientId, onAuthChange } from './auth-manager';
 import type { DetectStep } from './game-detect';
@@ -321,6 +321,8 @@ function emitAck<T = any>(event: string, payload?: unknown): Promise<T | undefin
 
 /** The player used "Stop sharing everything" on voidlog.gg: the server refuses this app's saved opt-in until they turn it on again. */
 let stoppedOnWebsite = false;
+/** "My party" is on here, but the server does not share with the party and did not say the player turned it off. */
+let partyNotShared = false;
 
 /** The player's own click is being sent: valid this long, so that a reconnect hours later does not repeat it. */
 const EXPLICIT_MS = 60_000;
@@ -338,11 +340,16 @@ async function sendSettings(newest: () => boolean): Promise<SyncAck> {
     return emitAck('bodycam_stop');
   }
   const explicit = Date.now() < explicitUntil;
-  const ack = await emitAck<{ ok?: boolean; error?: string; retryInMs?: number; live?: LiveParams | null; stoppedOnWebsite?: boolean; party?: boolean }>('bodycam_config', { orgs: s.orgs, allowLive: s.allowLive, party: s.party, partyLive: s.partyLive, ...(explicit ? { explicit: true } : {}) });
+  const ack = await emitAck<{ ok?: boolean; error?: string; retryInMs?: number; live?: LiveParams | null; stoppedOnWebsite?: boolean; party?: boolean; partyOff?: boolean }>('bodycam_config', { orgs: s.orgs, allowLive: s.allowLive, party: s.party, partyLive: s.partyLive, ...(explicit ? { explicit: true } : {}) });
   if (!ack?.ok || !newest()) return ack;
   explicitUntil = 0;
-  // A saved setting never turns the party on: when the server has it off, it is off here too.
-  if (!explicit && s.party && ack.party === false) {
+  // A saved setting never turns the party on; and only a "no" the player gave takes the choice away here.
+  const party = partyAnswer(explicit, s.party, ack);
+  if (partyNotShared !== (party === 'not-shared')) {
+    partyNotShared = party === 'not-shared';
+    settingsChanged();
+  }
+  if (party === 'turned-off') {
     (store as any).delete('bodycamParty');
     (store as any).delete('bodycamPartyLive');
     applyRunState();
@@ -563,7 +570,7 @@ export function registerBodycamIpc(): void {
   ipcMain.handle('bodycam:get', async (e) => {
     assertSettingsSender(e);
     const server = isOnline() ? await emitAck('bodycam_get') : undefined;
-    return { settings: publicSettings(), offNotConfirmed: sync?.slow === true, stoppedOnWebsite, status: lastStatus, live: liveStatus, verifyProblem: lastStatus.detail === VERIFY_FAILED_MESSAGE, gameRunning: isGameRunning(), gameDetection: gameDetectionSummary(), online: isOnline(), server: server ?? null };
+    return { settings: publicSettings(), offNotConfirmed: sync?.slow === true, stoppedOnWebsite, partyNotShared: partyNotShared && getBodycamSettings().party === true, status: lastStatus, live: liveStatus, verifyProblem: lastStatus.detail === VERIFY_FAILED_MESSAGE, gameRunning: isGameRunning(), gameDetection: gameDetectionSummary(), online: isOnline(), server: server ?? null };
   });
   ipcMain.handle('bodycam:diagnose', async (e) => {
     assertSettingsSender(e);

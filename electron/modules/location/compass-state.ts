@@ -1,40 +1,286 @@
 /** What the compass shows, from telemetry's heading and the positions known. No Electron import. */
 import { wayTo, type LivePosition } from '../../../shared/location/carry';
-import type { CompassMarker, CompassState } from '../../../shared/location/compass';
+import { bearing, bodyById, groundDistance, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
+import { cardinal, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 
 /** Somebody whose position you may see. */
-export type OtherPosition = { key: string; name: string; bodyId: string | null; lat: number; lon: number; height: number };
+export type OtherPosition = {
+  key: string;
+  name: string;
+  kind: 'party' | 'org';
+  system: string;
+  /** On or over a planet or moon (then lat, lon, height), else a point in the system. */
+  bodyId: string | null;
+  lat: number;
+  lon: number;
+  height: number;
+  space?: Vec;
+  estimate: boolean;
+  stale: boolean;
+};
 
-/** null: no compass now (on foot, in open space, no telemetry). */
-export function compassState(heading: number | null, me: LivePosition | null, others: OtherPosition[]): CompassState | null {
-  if (heading === null) return null;
-  const markers: CompassMarker[] = [];
-  if (me) {
-    for (const o of others) {
-      const w = wayTo(me, o);
-      if (w) markers.push({ key: o.key, label: o.name, bearing: Math.round(w.bearing), distance: Math.round(w.distance), kind: 'party' });
-    }
-    // The nearest listed place, as long as it is not underfoot.
-    if (me.near && me.near.distance > 150) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: Math.round(me.near.bearing), distance: Math.round(me.near.distance / 10) * 10, kind: 'place' });
-  }
-  return { heading: Math.round(heading * 10) / 10, markers };
-}
+/** A position older than this is drawn grey; the server takes it away, too. */
+export const STALE_MS = 30_000;
+/** Only for a roster that stopped coming: nothing this old is shown. */
+export const GONE_MS = 120_000;
 
-/** A position older than this is not shown. */
-export const OTHERS_MAX_AGE_MS = 30_000;
+/** One roster the app receives, and when it arrived here. */
+export type RosterSource = {
+  kind: 'party' | 'org';
+  roster: OverlayRoster | null | undefined;
+  selfId: string | null | undefined;
+  /** { room member id: the same person's id in every room }, when several rooms are read. */
+  vids?: Record<string, string> | null;
+  receivedAt: number;
+};
 
 /**
- * The others at a body with a young enough position. `at` and `generatedAt` are both server time, so their difference
- * is taken there and only the time since the roster arrived is measured here.
+ * Everybody in the rosters with a young enough position, once each, the party first. Left out: yourself and whoever
+ * sits in your ship. `at` and `generatedAt` are both server time, so their difference is taken there and only the time
+ * since the roster arrived is measured here.
  */
-export function positionsOf(roster: OverlayRoster | null | undefined, selfId: string | null | undefined, receivedAt: number, now: number): OtherPosition[] {
-  if (!roster) return [];
-  const sentAt = Date.parse(roster.generatedAt);
-  return roster.members.flatMap((m) => {
-    const p = m.position;
-    if (!p || m.userId === selfId || !p.body || typeof p.lat !== 'number' || typeof p.lon !== 'number') return [];
-    const age = sentAt - Date.parse(p.at) + (now - receivedAt);
-    return age < OTHERS_MAX_AGE_MS ? [{ key: m.userId, name: m.name, bodyId: p.body, lat: p.lat, lon: p.lon, height: p.alt ?? 0 }] : [];
-  });
+export function peopleOf(sources: RosterSource[], now: number): OtherPosition[] {
+  const ordered = [...sources].sort((a, b) => Number(a.kind !== 'party') - Number(b.kind !== 'party'));
+  // one person can be in several rooms under another member id each
+  const who = (s: RosterSource, m: { userId: string; name: string }) => [s.vids?.[m.userId], m.name.toLowerCase(), `${s.roster!.scope}:${s.roster!.id}:${m.userId}`].filter((k): k is string => !!k);
+  const ships = new Set<string>();
+  const seen = new Set<string>();
+  for (const s of ordered) {
+    const me = s.roster?.members.find((m) => m.userId === s.selfId);
+    if (!me) continue;
+    if (me.shipKey) ships.add(me.shipKey);
+    who(s, me).forEach((k) => seen.add(k));
+  }
+  // in your ship by any roster: not shown from any
+  for (const s of ordered) {
+    for (const m of s.roster?.members ?? []) if (m.shipKey && ships.has(m.shipKey)) who(s, m).forEach((k) => seen.add(k));
+  }
+  const out: OtherPosition[] = [];
+  for (const s of ordered) {
+    if (!s.roster) continue;
+    const sentAt = Date.parse(s.roster.generatedAt);
+    for (const m of s.roster.members) {
+      const p = m.position;
+      const keys = who(s, m);
+      if (!p || m.userId === s.selfId || m.status === 'offline' || keys.some((k) => seen.has(k))) continue;
+      const age = sentAt - Date.parse(p.at) + (now - s.receivedAt);
+      if (!(age < GONE_MS)) continue;
+      const onBody = !!p.body && typeof p.lat === 'number' && typeof p.lon === 'number';
+      const system = p.system ?? (p.body ? bodyById(p.body)?.system : undefined);
+      if (!system || (!onBody && !p.space)) continue;
+      keys.forEach((k) => seen.add(k));
+      out.push({
+        key: s.vids?.[m.userId] ?? m.userId, name: m.name, kind: s.kind, system,
+        bodyId: onBody ? p.body! : null, lat: p.lat ?? 0, lon: p.lon ?? 0, height: p.alt ?? 0, space: onBody ? undefined : p.space,
+        estimate: p.estimate === true, stale: age >= STALE_MS,
+      });
+    }
+  }
+  return out;
 }
+
+const apart = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
+
+/**
+ * The people in your system: on your planet or moon first, then by distance, the party before the orgs. On a planet
+ * somebody elsewhere in the system has a compass direction too (the way to the point below them).
+ */
+export function markersFor(me: LivePosition, myPoint: Vec | null, others: OtherPosition[], now: number): CompassMarker[] {
+  const body = me.bodyId ? bodyById(me.bodyId) : null;
+  const from = body ? pointOf(body, me, now) : myPoint;
+  const found: { here: boolean; m: CompassMarker }[] = [];
+  for (const o of others) {
+    const marker = { key: o.key, label: o.name, kind: o.kind, approx: me.estimate || o.estimate, stale: o.stale };
+    const w = o.bodyId ? wayTo(me, o) : null;
+    if (w) {
+      found.push({ here: true, m: { ...marker, bearing: w.bearing, distance: w.distance } });
+      continue;
+    }
+    if (!from || !me.system || o.system !== me.system) continue;
+    const at = o.bodyId ? bodyById(o.bodyId) : null;
+    const point = o.bodyId ? (at ? pointOf(at, o, now) : null) : o.space;
+    if (!point) continue;
+    found.push({ here: false, m: { ...marker, bearing: body ? bearing(me, spotOn(body, point, now)) : 0, distance: apart(from, point) } });
+  }
+  return found.sort((a, b) => KIND_RANK[a.m.kind] - KIND_RANK[b.m.kind] || Number(b.here) - Number(a.here) || a.m.distance - b.m.distance).map((f) => f.m);
+}
+
+export type Direction = { strip: StripKind; heading: number; ship?: boolean };
+
+/** The strip for what is known: the people on it, or under it in a list when it has no direction. */
+export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number): CompassState {
+  // a position out in space has no north, whatever is remembered
+  const strip: StripKind = me && !me.bodyId ? 'none' : direction.strip;
+  const heading = strip === 'none' ? 0 : Math.round(direction.heading * 10) / 10;
+  const people = me ? markersFor(me, myPoint, others, now) : [];
+  const max = strip === 'none' ? LIST_MAX : PEOPLE_MAX;
+  const markers = people.slice(0, max);
+  const more = people.length - markers.length;
+  // The nearest listed place, as long as it is not underfoot and there is a place left.
+  if (me?.near && me.near.distance > 150 && markers.length < max) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: me.near.bearing, distance: me.near.distance, kind: 'place' });
+  // a list has no strip to show where: on a planet or moon the direction is said instead
+  if (strip === 'none' && me?.bodyId) return { strip, heading, markers: markers.map((m) => ({ ...m, dir: cardinal(m.bearing) })), more };
+  return { strip, heading, markers, more, ...(strip === 'walked' && direction.ship ? { ship: true } : {}) };
+}
+
+/** A walked direction needs two readings this far apart, metres, and at most this far apart in time. */
+export const WALK_M = 15;
+export const WALK_PAIR_MS = 90_000;
+/** Faster than this between two readings was not on foot: something carried you, metres a second. */
+export const WALK_FASTEST = 8;
+/** After this long it says nothing about the way now. */
+export const WALK_OLD_MS = 45_000;
+/** At the edge of a planet's reach a heading comes and goes: it has to be gone, or back, this long. */
+export const CHANGE_MS = 3000;
+
+/** A real /showlocation: where and when. */
+export type Reading = { at: number; bodyId: string | null; lat: number; lon: number; height?: number };
+
+export type DirectionInput = {
+  aboard: boolean;
+  /** The ship's heading, only one that can be believed. */
+  nose: number | null;
+  reading: Reading | null;
+  now: number;
+  /** Seated: the ship is under way. */
+  moving?: boolean;
+  /** The game still sends a ship. */
+  vehicle?: boolean;
+};
+
+/**
+ * Which way the strip is turned. In a ship: the nose. On foot the game sends no direction at all: the way walked
+ * between two real readings, and right after getting out the ship's last heading. Nothing else ever turns it.
+ */
+export class Heading {
+  #aboard: boolean | null = null;
+  /** The ship's last believed heading, while the strip showed it. */
+  #nose: number | null = null;
+  #lostSince: number | null = null;
+  #backSince: number | null = null;
+  #from: Reading | null = null;
+  #seen = 0;
+  #walked: { heading: number; at: number; ship?: boolean } | null = null;
+  #moving = false;
+  /** Out of the seat while the ship was under way: the floor is not the ground. */
+  #adrift = false;
+
+  next(i: DirectionInput): Direction {
+    const fresh = !!i.reading && i.reading.at > this.#seen ? i.reading : null;
+    if (fresh) this.#seen = fresh.at;
+    if (i.aboard) return this.#flying(i);
+    if (this.#aboard) {
+      this.#adrift = this.#moving;
+      this.#walked = this.#nose === null || this.#adrift ? null : { heading: this.#nose, at: i.now, ship: true };
+      this.#from = null;
+    }
+    this.#aboard = false;
+    if (!i.vehicle) this.#adrift = false;
+    if (fresh && !this.#adrift) this.#walk(fresh);
+    const w = this.#walked;
+    return w && i.now - w.at < WALK_OLD_MS ? { strip: 'walked', heading: w.heading, ...(w.ship ? { ship: true } : {}) } : { strip: 'none', heading: 0 };
+  }
+
+  #flying(i: DirectionInput): Direction {
+    if (!this.#aboard) this.#nose = this.#lostSince = this.#backSince = null;
+    const first = this.#aboard !== true;
+    this.#aboard = true;
+    this.#moving = !!i.moving;
+    this.#adrift = false;
+    this.#walked = this.#from = null;
+    if (i.nose !== null) {
+      this.#lostSince = null;
+      // after a rest the heading has to hold before the strip comes back to life
+      if (!first && this.#nose === null) {
+        this.#backSince ??= i.now;
+        if (i.now - this.#backSince < CHANGE_MS) return { strip: 'none', heading: 0 };
+      }
+      this.#backSince = null;
+      this.#nose = i.nose;
+      return { strip: 'nose', heading: i.nose };
+    }
+    this.#backSince = null;
+    if (this.#nose !== null) {
+      this.#lostSince ??= i.now;
+      if (i.now - this.#lostSince < CHANGE_MS) return { strip: 'nose', heading: this.#nose };
+      this.#nose = null;
+    }
+    return { strip: 'none', heading: 0 };
+  }
+
+  #walk(r: Reading): void {
+    const from = this.#from;
+    const body = r.bodyId ? bodyById(r.bodyId) : null;
+    if (!body || !from || from.bodyId !== r.bodyId || r.at - from.at >= WALK_PAIR_MS) {
+      this.#from = body ? r : null;
+      return;
+    }
+    // too near the last one says nothing: the next reading is measured from the same spot
+    const far = groundDistance(from, r, body.radius);
+    if (far < WALK_M) return;
+    if (Math.hypot(far, (r.height ?? 0) - (from.height ?? 0)) >= WALK_FASTEST * ((r.at - from.at) / 1000)) {
+      this.#walked = null;
+      this.#from = r;
+      return;
+    }
+    this.#walked = { heading: bearing(from, r), at: r.at };
+    this.#from = r;
+  }
+
+  /** Dead, in a menu: what was known is over. */
+  reset(): void {
+    this.#aboard = this.#nose = this.#lostSince = this.#backSince = this.#from = this.#walked = null;
+    this.#moving = this.#adrift = false;
+  }
+}
+
+/** Distances change this often at most. */
+export const DISTANCE_MS = 1000;
+/** A mark covers about two thirds of the way to its new bearing in this time. */
+const GLIDE_MS = 300;
+
+/** Keeps the marks calm between one state and the next: distances at most once a second, bearings glide. */
+export class Calm {
+  #marks = new Map<string, { bearing: number; distance: number; approx?: boolean; at: number }>();
+  #at = 0;
+  #heading: number | null = null;
+
+  next(state: CompassState, now: number): CompassState {
+    const k = 1 - Math.exp(-Math.max(0, now - this.#at) / GLIDE_MS);
+    this.#at = now;
+    const kept = new Map<string, { bearing: number; distance: number; approx?: boolean; at: number }>();
+    const markers = state.markers.map((m) => {
+      const was = this.#marks.get(m.key);
+      const fresh = !was || now - was.at >= DISTANCE_MS;
+      const turn = was ? wrap180(m.bearing - was.bearing) : 0;
+      const v = {
+        bearing: !was || Math.abs(turn) < 0.2 ? m.bearing : mod(was.bearing + turn * k, 360),
+        distance: fresh ? m.distance : was.distance,
+        approx: fresh ? m.approx : was.approx,
+        at: fresh ? now : was.at,
+      };
+      kept.set(m.key, v);
+      return { ...m, bearing: Math.round(v.bearing * 10) / 10, distance: Math.round(v.distance), approx: v.approx };
+    });
+    this.#marks = kept;
+    // the ship's nose is followed as it is; a way walked changes in steps, so the strip glides there
+    const off = this.#heading === null ? 0 : wrap180(state.heading - this.#heading);
+    const heading = state.strip !== 'walked' || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
+    this.#heading = state.strip === 'none' ? null : heading;
+    return { ...state, heading, markers };
+  }
+}
+
+export type Moment = {
+  streaming: boolean;
+  /** The game's own word for where it is; null when it has not said. */
+  stage: string | null;
+  menu: boolean;
+  dead: boolean;
+};
+
+/** May the compass be up at all? Whenever the player is in the game. */
+export const compassMay = (m: Moment) => m.streaming && !m.menu && (!m.stage || m.stage === 'In game') && !m.dead;
+/** Telemetry drops out now and then: the compass stays this long. */
+export const DROP_MS = 10_000;

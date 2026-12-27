@@ -48,6 +48,8 @@ struct Tri {
 pub struct Bvh {
     nodes: Vec<Node>,
     tris: Vec<Tri>,
+    /// the number each of `tris` came in with
+    ids: Vec<u32>,
 }
 
 #[derive(Clone, Copy)]
@@ -218,14 +220,26 @@ impl Bvh {
                 Tri { a: [v[0], v[1], v[2]], e1: [v[3] - v[0], v[4] - v[1], v[5] - v[2]], e2: [v[6] - v[0], v[7] - v[1], v[8] - v[2]] }
             })
             .collect();
-        Bvh { nodes, tris }
+        let ids = items.iter().map(|i| i.tri).collect();
+        Bvh { nodes, tris, ids }
     }
 
     /// The hit along `o + t d` within `max` that `want` asks for, else -1.
-    pub fn ray(&self, o: [f64; 3], d: [f64; 3], mut max: f64, want: Want) -> f64 {
+    pub fn ray(&self, o: [f64; 3], d: [f64; 3], max: f64, want: Want) -> f64 {
+        self.cast(o, d, max, want).0
+    }
+
+    /// The nearest hit: how far, which triangle, and where on it (the shares of its second and third corner).
+    pub fn hit(&self, o: [f64; 3], d: [f64; 3], max: f64) -> Option<(f64, usize, f64, f64)> {
+        let (t, at, u, v) = self.cast(o, d, max, Want::Nearest);
+        (t >= 0.0).then(|| (t, self.ids[at] as usize, u, v))
+    }
+
+    fn cast(&self, o: [f64; 3], d: [f64; 3], mut max: f64, want: Want) -> (f64, usize, f64, f64) {
         if self.nodes.is_empty() {
-            return -1.0;
+            return (-1.0, 0, 0.0, 0.0);
         }
+        let mut found = (0usize, 0.0, 0.0);
         let of = [o[0] as f32, o[1] as f32, o[2] as f32];
         let inv = d.map(|v| if v.abs() < 1e-12 { 1e12f32.copysign(v as f32) } else { (1.0 / v) as f32 });
         let back = [inv[0] < 0.0, inv[1] < 0.0, inv[2] < 0.0];
@@ -237,7 +251,7 @@ impl Bvh {
         loop {
             if at & IS_LEAF != 0 {
                 let (from, n) = (((at & !IS_LEAF) >> 4) as usize, (at & 15) as usize);
-                for tri in &self.tris[from..from + n] {
+                for (which, tri) in self.tris[from..from + n].iter().enumerate() {
                     let (e1, e2) = (&tri.e1, &tri.e2);
                     let px = d[1] * e2[2] - d[2] * e2[1];
                     let py = d[2] * e2[0] - d[0] * e2[2];
@@ -264,12 +278,13 @@ impl Bvh {
                         continue;
                     }
                     match want {
-                        Want::Any => return t,
+                        Want::Any => return (t, from + which, u, v),
                         Want::Farthest => best = best.max(t),
                         Want::Nearest => {
                             best = t;
                             max = t;
                             limit = (max * 1.0001) as f32 + 0.01;
+                            found = (from + which, u, v);
                         }
                     }
                 }
@@ -317,7 +332,7 @@ impl Bvh {
             }
             loop {
                 if top == 0 {
-                    return best;
+                    return (best, found.0, found.1, found.2);
                 }
                 top -= 1;
                 if stack[top].1 <= limit {

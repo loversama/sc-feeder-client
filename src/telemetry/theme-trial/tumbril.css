@@ -26,7 +26,8 @@
     & .th-tag { color: #ffdcc4; }
   }
   & .tl .t-bad .th-head { background: #4a171d; border-bottom-color: var(--th-alarm); & .th-mark { visibility: hidden; } }
-  & .tl .t-warn .th-head { background: #55430f; border-bottom-color: #a07a1c; & .th-mark { background: var(--tl-warn); } }
+  /* a warning is no rust plate: dark, with amber stripes at the edge and amber words */
+  & .tl .t-warn .th-head { background: repeating-linear-gradient(115deg, var(--tl-warn) 0 5px, #1a1608 5px 10px) 0 100% / 100% 4px no-repeat, #1a1608; border-bottom-color: var(--tl-warn); & .th-mark { background: var(--tl-warn); } & .th-title { color: var(--tl-warn); } }
   & .tl .sec > header > i { flex: 0 0 4px; width: 4px; height: 12px; background: var(--hot); transform: none; }
 
   /* ---- header, rail: rust keys, the chosen one lit ---- */

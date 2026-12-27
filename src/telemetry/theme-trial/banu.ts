@@ -9,7 +9,7 @@ export const BANU: Theme = {
     strong: '#fffaf0', text: '#f3ebdf', dim: '#d0b7a4', faint: '#ab9382', title: '#fff6ea',
     line: '#c05a30', lineSoft: '#2f4a42', track: '#26392f',
     acc: '#bfe86a', accHi: '#d5f294', acc2: '#ec8850', onAcc: '#122003',
-    data: '#d5f294', shield: '#c9ec86', heart: '#ffc6a5', heartHi: '#ffe4d2', alarm: '#ff4848', onAlarm: '#1e0202',
+    data: '#d5f294', shield: '#c9ec86', heart: '#ffc6a5', heartHi: '#ffe4d2', alarm: '#ff4848', alarmInk: '#ffa29c', onAlarm: '#1e0202',
   },
   frame: { shape: 'cut', corners: [true, true, true, true], size: 7, line: 'single' },
   title: { style: 'tab', mark: 'none', pattern: 'none', wrap: 'none' },

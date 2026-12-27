@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { lastShipFromBoard } from '../../shared/telemetry/last-ship';
 import { liveGear } from '../../shared/telemetry/live-gear';
-import { counts, gunName, gunsOf, itemOf, shown, sorted } from '../../src/telemetry/overview/rules';
+import { counts, gunName, gunsOf, inC, itemOf, shown, sorted, withoutSelf } from '../../src/telemetry/overview/rules';
 import { autoSize, noSeats, places, rowCount, settle, storedSize, takenAway, wallOf } from '../../src/telemetry/people/rules';
 import type { Tile } from '../../src/telemetry/cams/rules/tiles';
 
@@ -248,4 +248,19 @@ test('drawing may wait a second, but not when somebody or something they shared 
   assert.equal(takenAway([who('a', 90)], [who('a', null)]), true);
   assert.equal(takenAway([who('a', 90, {})], [who('a', 90)]), true);
   assert.equal(takenAway([{ ...who('a', 90), place: 'Daymar' }], [who('a', 90)]), true);
+});
+
+test('in a jump the table says the jump speed in c, and nothing until it is known', () => {
+  const trip = (speed: number | null) => ({ stage: 'travelling' as const, to: 'Hurston', eta: 60, progress: 0.5, speed });
+  assert.equal(inC(trip(209_854_720)), '0.70 c');
+  assert.equal(inC(trip(null)), '');
+  assert.equal(inC(null), '');
+});
+
+test('Hide me: your own panel goes, a ship you share with others stays with you in it', () => {
+  const tile = (id: string, ...who: string[]) => ({ id, mates: who.map((w) => ({ row: { id: w } })) }) as unknown as Tile;
+  const tiles = [tile('alone', 'me'), tile('crew', 'me', 'you'), tile('other', 'you2')];
+  assert.deepEqual(withoutSelf(tiles, 'me').map((t) => t.id), ['crew', 'other']);
+  assert.equal(withoutSelf(tiles, 'me')[0].mates.length, 2);
+  assert.equal(withoutSelf(tiles, null).length, 3);
 });

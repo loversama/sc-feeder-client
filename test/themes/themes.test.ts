@@ -1,6 +1,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { execFileSync } from 'node:child_process';
 import { DEFAULT_THEME, GARISH_THEME, THEMES, themeById } from '../../shared/themes';
 import { themeCss, themeVars } from '../../shared/themes/build';
 import { checkTheme, contrast, distance, rgb } from '../../shared/themes/check';
@@ -52,11 +55,33 @@ test('the pages fall back to exactly the Default theme', () => {
   for (const file of ['src/telemetry/theme.css', 'src/components/settings/settings-theme.css']) {
     for (const [, name, fallback] of fs.readFileSync(file, 'utf8').matchAll(/var\((--th-[a-z0-9-]+), ([^;]+)\);/g)) {
       // a hook for a shape, not a value of a theme
-      if (name === '--th-bar-mask' || fallback === 'inherit') continue;
+      if (name === '--th-bar-mask') continue;
       assert.ok(name in vars, `${file}: ${name} is not a theme name`);
+      // a face left to the parent: the parent's is the running text's, so Default must name that same one
+      if (fallback === 'inherit') {
+        assert.equal(vars[name], vars['--th-face-text'], `${file}: ${name}`);
+        continue;
+      }
       assert.equal(flat(fallback), flat(vars[name]), `${file}: ${name}`);
       seen++;
     }
   }
   assert.ok(seen >= 30);
+});
+
+test('a shield side at zero still draws its arc, shot down or switched off, in every theme', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'themes-css-'));
+  execFileSync(process.execPath, ['scripts/theme-trial/build.mjs', out]);
+  const files = fs.readdirSync(out).filter((f) => f.endsWith('.css'));
+  assert.equal(files.length, 18);
+  for (const f of files) {
+    const css = fs.readFileSync(path.join(out, f), 'utf8');
+    // Kruger's four cases stand round every side whatever its level
+    if (f === 'kruger.css') { assert.match(css, /\.scope:has\(\.labels\.four\)[^}]*[\s\S]*?svg:last-of-type \{ background: url/); continue; }
+    for (const side of [0, 1, 2, 3]) {
+      assert.match(css, new RegExp(`\\.at${side}\\.down\\) \\{ --[sl]${side}: url`), `${f}: side ${side} down`);
+      assert.match(css, new RegExp(`\\.at${side}\\.zero(:not\\(\\.down\\))?\\) \\{ --[sl]${side}: url`), `${f}: side ${side} off`);
+    }
+  }
+  fs.rmSync(out, { recursive: true });
 });

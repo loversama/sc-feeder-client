@@ -9,7 +9,7 @@ export const RSI: Theme = {
     strong: '#ffffff', text: '#e9e7fb', dim: '#b7b2ee', faint: '#9a94dc', title: '#ffffff',
     line: '#6660b8', lineSoft: '#302c5c', track: '#2a2650',
     acc: '#918af0', accHi: '#bbb5ff', acc2: '#7a74d0', onAcc: '#0a0718',
-    data: '#dedbff', shield: '#a59fff', heart: '#a59fff', heartHi: '#dedbff', alarm: '#ff4655', onAlarm: '#1c0206',
+    data: '#dedbff', shield: '#a59fff', heart: '#a59fff', heartHi: '#dedbff', alarm: '#ff4655', alarmInk: '#ffa29c', onAlarm: '#1c0206',
   },
   frame: { shape: 'cut', corners: [false, true, false, false], size: 14, line: 'single' },
   title: { style: 'line', mark: 'none', pattern: 'none', wrap: 'none' },

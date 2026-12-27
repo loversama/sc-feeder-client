@@ -20,6 +20,7 @@ type Settings = {
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
   compassOverlay: boolean;
+  compassOrg: boolean;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -149,6 +150,8 @@ async function setAllOrgs(on: boolean) {
 async function refreshLive() {
   live.value = await api.invoke('telemetry:get-state');
   partyStatus.value = await api.invoke('party-overlay:status');
+  // what is in the way of the automatic /showlocation changes while the page is open
+  if (autoAsk.value?.available) autoAsk.value = await api.invoke('location:auto').catch(() => autoAsk.value);
 }
 
 async function saveParty(patch: Partial<PartySettings>) {
@@ -180,7 +183,7 @@ async function enableCfg(channel: string = 'all') {
     const r = await api.invoke('telemetry:enable-user-cfg', channel);
     if (r?.ok) {
       const done = (r.results ?? []).filter((x: any) => x.changed).map((x: any) => x.channel);
-      ElMessage.success(done.length ? `Enabled in ${done.join(', ')}. Restart Star Citizen.` : 'Already enabled in user.cfg');
+      ElMessage.success(done.length ? `Enabled in ${done.join(', ')}. ${live.value?.gameRunning ? 'In the running game, switch on Options > Comms, FOIP, VR & Head Tracking > Game Telemetry.' : 'Now start the game.'}` : 'Already enabled in user.cfg');
     }
     else ElMessage.error(`Could not update user.cfg: ${r?.error ?? 'unknown error'}`);
     cfg.value = await api.invoke('telemetry:user-cfg-status');
@@ -311,7 +314,7 @@ onUnmounted(() => clearInterval(timer));
         <el-switch :model-value="settings.locationFromClipboard" aria-label="Read /showlocation from the clipboard" @change="(v: boolean) => save({ locationFromClipboard: v })" />
       </SettingRow>
       <template v-if="autoAsk?.available">
-        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. Your copied text is put back.">
+        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back.">
           <el-switch :model-value="settings.locationAutoAsk" aria-label="Type /showlocation for me" @change="(v: boolean) => save({ locationAutoAsk: v })" />
         </SettingRow>
         <SettingRow :label="`At most every ${settings.locationAskGap} s`" help="It asks only when the position has become too loose.">
@@ -330,8 +333,11 @@ onUnmounted(() => clearInterval(timer));
           </el-select>
         </SettingRow>
       </template>
-      <SettingRow label="Compass" help="A strip at the top of the game, while you fly near a planet or moon.">
+      <SettingRow label="Compass" help="At the top of the game, with your party and how far they are.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass">
+        <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />
       </SettingRow>
       <p class="s-note">Map data: <a href="https://starmap.space" target="_blank" rel="noopener">StarMap (starmap.space)</a> by Graupunkt and contributors.</p>
     </SettingsCard>

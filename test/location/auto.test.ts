@@ -5,7 +5,7 @@ import { badMoment, KeyWatch, VK, type MomentInput } from '../../shared/location
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
 import { AutoAsk, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
-import { namedOnce, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
+import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
 import { PositionSender, type Position, type Source } from '../../electron/modules/location/position-sender';
 
 const T = 1_000_000_000;
@@ -45,14 +45,50 @@ test('need: flying by how loose the estimate is, open space seldom', () => {
   assert.equal(needAsk({ ...flying, position: { error: 600, height: 1000 } }), 'loose');
   assert.equal(needAsk({ ...flying, position: { error: 900, height: 40_000 } }), null);
   assert.equal(needAsk(flying), 'lost');
-  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 60_000 }), null);
-  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 121_000 }), 'space');
+  const near = { error: 4000, height: 0 };
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 59_000, position: near }), null);
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 60_000 }), 'lost');
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 121_000, position: near }), 'space');
 });
 
 test('need: on foot every 30 s, not inside a station or city', () => {
   const foot = { ...base, situation: 'foot' as const, fixAt: T - 31_000 };
   assert.equal(needAsk(foot), 'foot');
   assert.equal(needAsk({ ...foot, inTown: true }), null);
+  assert.equal(needAsk({ ...foot, inTown: true, fixAt: null }), 'first', 'one first reading there');
+});
+
+test('auto: after a quick take-off one first try in open flight, not while landing or fighting, and it stops without an answer', async () => {
+  const { a, f, state, status } = auto({ kind: 'flying', answer: null });
+  await a.tick();
+  assert.equal(f.sent.length, 1);
+  assert.equal(status.at(-1) ?? '', '');
+  state.now += 60_000;
+  await a.tick();
+  assert.equal(f.sent.length, 1, 'no second one in flight');
+  for (const busy of [{ landing: true }, { lastFightAt: T }, { jumping: true }]) {
+    const g = auto({ kind: 'flying', moment: busy });
+    await g.a.tick();
+    assert.deepEqual(g.f.pressed, []);
+  }
+  const held = auto({ kind: 'space' });
+  held.f.held = true;
+  await held.a.tick();
+  assert.deepEqual(held.f.pressed, []);
+});
+
+test('auto: a first try in flight that was interrupted is not made again until standing', async () => {
+  const { a, f, state } = auto({ kind: 'flying' });
+  f.heldAfter = 2;
+  await a.tick();
+  f.heldAfter = null;
+  const pressed = f.pressed.length;
+  state.now += 60_000;
+  await a.tick();
+  assert.equal(f.pressed.length, pressed);
+  state.kind = 'standing';
+  await a.tick();
+  assert.ok(f.pressed.length > pressed);
 });
 
 const good: MomentInput = { now: T, gameInFront: true, keyHeld: false, lastKeyAt: null, open: null, menu: false, down: false, lastFightAt: null, landing: false, jumping: false, capsLock: false, clipboardSafe: true };
@@ -131,15 +167,31 @@ test('typing: nothing when the game is not in front or a key is held', async () 
   }
 });
 
-test('typing: a key pressed meanwhile stops it; Escape only when the box is surely open', async () => {
-  for (const [likely, open] of [[true, false], [false, true]]) {
-    const { f, isOpen } = fake();
-    f.heldAfter = 2;
-    assert.equal(await sendShowLocation(f.keys, likely), 'interrupted');
-    assert.deepEqual(f.sent, []);
-    assert.equal(isOpen(), open);
-    assert.equal(f.pressed.includes(`${SCAN.escape}d`), likely);
-    assert.equal(f.pressed.length, likely ? 4 : 2);
+test('typing: interrupted at any point, the box is shut and nothing is pasted after it', async () => {
+  // Enter down, Enter up | Ctrl, V, V, Ctrl | Enter
+  for (const [after, what] of [[0, 'before the first Enter'], [2, 'after the first Enter'], [6, 'after the paste']] as const) {
+    for (const likely of [true, false]) {
+      const { f, isOpen } = fake();
+      if (after) f.heldAfter = after;
+      else f.held = true;
+      assert.equal(await sendShowLocation(f.keys, likely), 'interrupted', what);
+      const more = f.pressed.slice(after);
+      // one key and no other: Escape where the chat is proven, Enter where not
+      const close = likely ? SCAN.escape : SCAN.enter;
+      assert.deepEqual(more, after ? [`${close}d`, `${close}u`] : [], what);
+      assert.equal(isOpen(), false, what);
+      // only an Enter after our own paste can still send the command; nothing else is ever sent
+      assert.ok(f.sent.every((s) => s === COMMAND || s === ''), what);
+    }
+  }
+});
+
+test('typing: with another window in front nothing more is pressed', async () => {
+  for (const after of [2, 6]) {
+    const { f } = fake();
+    Object.defineProperty(f, 'front', { get: () => f.pressed.length < after });
+    assert.equal(await sendShowLocation(f.keys, true), 'away');
+    assert.equal(f.pressed.length, after);
   }
 });
 
@@ -159,24 +211,26 @@ test("typing: the player's own copy is never pasted into the chat", async () => 
   assert.deepEqual(f.sent, []);
 });
 
-function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['situation'] } = {}) {
+function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['situation']; fixAt?: number; moment?: Partial<ReturnType<AutoDeps['moment']>> } = {}) {
   const { f, copy, isOpen } = fake(opts);
   const got: number[] = [];
   const status: string[] = [];
   const lines: string[] = [];
-  const state = { now: T, on: opts.on ?? true, kind: opts.kind ?? ('standing' as AskInput['situation']), down: new Set<number>() };
+  const state = { now: T, on: opts.on ?? true, kind: opts.kind ?? ('standing' as AskInput['situation']), down: new Set<number>(), fixAt: opts.fixAt ?? null, arrivedAt: null as number | null };
   const deps: AutoDeps = {
     keys: { ...f.keys, down: (vk) => state.down.has(vk), capsLock: () => false },
     now: () => state.now,
     on: () => state.on,
     gameRunning: () => true,
-    situation: (now) => ({ gapS: 30, liveSince: T - 60_000, fixAt: null, position: null, situation: state.kind, standingSince: now - 1000, arrivedAt: null, inTown: false }),
-    moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: false }),
+    situation: (now) => ({ gapS: 30, liveSince: T - 60_000, fixAt: state.fixAt, position: null, situation: state.kind, standingSince: now - 1000, arrivedAt: state.arrivedAt, inTown: false }),
+    moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: false, ...opts.moment }),
     readClipboard: () => f.clip,
     saveClipboard: () => {
       const saved = f.clip;
       return { restore: () => void copy(saved) };
     },
+    clipboardPrivate: () => false,
+    clipboardEmpty: () => f.clip === '',
     take: (p) => got.push(p.x),
     ignoreClipboard: () => undefined,
     status: (t) => status.push(t),
@@ -202,7 +256,7 @@ test('auto: switched off, it never asks, however good the moment', async () => {
 });
 
 test('auto: until the game has answered once, only while standing still', async () => {
-  const { a, f, state } = auto({ kind: 'space' });
+  const { a, f, state } = auto({ kind: 'space', fixAt: T - 200_000 });
   await a.tick();
   assert.deepEqual(f.pressed, []);
   state.kind = 'standing';
@@ -210,14 +264,95 @@ test('auto: until the game has answered once, only while standing still', async 
   assert.deepEqual(f.sent, ['/showlocation']);
 });
 
-test('auto: one try without an answer, then it stops and says so', async () => {
+test('auto: two tries in a row without an answer, then it stops and says so', async () => {
   const { a, f, status, state } = auto({ answer: null });
   await a.tick();
-  assert.equal(status.at(-1), STOPPED_TEXT);
+  assert.deepEqual(status.at(-1) ?? '', '');
   assert.equal(f.clip, 'my own note');
-  state.now += 60_000;
-  await a.tick();
-  assert.equal(f.sent.length, 1);
+  for (let i = 0; i < 4; i++) {
+    state.now += 60_000;
+    await a.tick();
+  }
+  assert.equal(status.at(-1), STOPPED_TEXT);
+  assert.equal(f.sent.length, 2);
+});
+
+/** Stopped, then what the ship does next. */
+async function stopped() {
+  const g = auto({ answer: null, fixAt: T - 200_000 });
+  for (let i = 0; i < 2; i++) {
+    await g.a.tick();
+    g.state.now += 60_000;
+  }
+  assert.equal(g.a.stopped, true);
+  return g;
+}
+
+test('auto: stopped, it tries once again after the next landing', async () => {
+  const g = await stopped();
+  for (const kind of ['standing', 'flying'] as const) {
+    g.state.kind = kind;
+    await g.a.tick();
+    g.state.now += 60_000;
+  }
+  assert.equal(g.f.sent.length, 2, 'standing where it stopped is no landing');
+  g.state.kind = 'standing';
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 3);
+  assert.equal(g.a.stopped, true, 'one try, and without an answer it stops again');
+});
+
+test('auto: a map that may be open explains a missing answer; once more when it is shut', async () => {
+  const g = auto({ answer: null });
+  g.state.down.add(VK.f2);
+  await g.a.tick();
+  g.state.down.clear();
+  // no sign of it shutting: waited for a minute, not ten seconds
+  for (const later of [11_000, 45_000]) {
+    g.state.now = T + later;
+    await g.a.tick();
+  }
+  assert.equal(g.f.sent.length, 0);
+  g.state.now = T + 61_000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
+  assert.equal(g.a.stopped, false);
+  assert.ok(g.lines.some((l) => l.includes('menu or map may be open')));
+  // still nothing to show it shut: held back a minute, then once more
+  g.state.now += 40_000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
+  // a flying key shows it
+  g.state.down.add(VK.w);
+  await g.a.tick();
+  g.state.down.clear();
+  g.state.now += 2000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 2);
+  assert.equal(g.a.stopped, false, 'the explained one does not count');
+});
+
+test('auto: its key again, Escape or the game\'s menu shutting show a screen is gone', async () => {
+  for (const sign of [VK.f2, VK.escape, VK.space]) {
+    const w = new KeyWatch();
+    w.press(VK.f2, T);
+    w.press(sign, T + 1000);
+    assert.equal(w.screenMaybeOpen, false, String(sign));
+    assert.equal(w.open(T + 12_000), null, String(sign));
+  }
+});
+
+test('auto: the one try in flight waits three seconds without a key', async () => {
+  const g = auto({ kind: 'flying' });
+  g.f.held = true;
+  await g.a.tick();
+  g.f.held = false;
+  g.state.now += 2900;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 0);
+  g.state.now += 200;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
 });
 
 test('auto: after F12 flying waits for a new proof; after Escape only a moment', async () => {
@@ -237,14 +372,81 @@ test('auto: after F12 flying waits for a new proof; after Escape only a moment',
   }
 });
 
+/** A jump, and then a ship that only drifts. `wait` says how many tries there have been since it arrived. */
+async function jumped(g: ReturnType<typeof auto>, kind: 'space' | 'flying') {
+  g.state.kind = 'quantum';
+  g.state.now += 60_000;
+  await g.a.tick();
+  g.state.kind = kind;
+  g.state.arrivedAt = g.state.now;
+  const before = g.f.sent.length;
+  return async (ms: number) => {
+    g.state.now += ms;
+    await g.a.tick();
+    return g.f.sent.length - before;
+  };
+}
+const tap = async (g: ReturnType<typeof auto>, vk: number) => {
+  g.state.down.add(vk);
+  await g.a.tick();
+  g.state.down.clear();
+  g.state.now += 1000;
+  await g.a.tick();
+};
+
+test('auto: with a proven chat the map before a jump changes nothing: asked while the ship drifts', async () => {
+  const g = auto();
+  await g.a.tick();
+  g.state.fixAt = g.state.now;
+  g.state.kind = 'flying';
+  g.state.now += 60_000;
+  await tap(g, VK.f2);
+  await tap(g, VK.f2);
+  const wait = await jumped(g, 'flying');
+  assert.equal(await wait(11_000), 1);
+});
+
+test('auto: unproven (F12 pressed, or the first try in flight brought nothing), an arrival still gets its try', async () => {
+  for (const kind of ['space', 'flying'] as const) {
+    // F12 hidden and shown again: nothing proves the chat since
+    const f12 = auto();
+    await f12.a.tick();
+    f12.state.fixAt = f12.state.now;
+    f12.state.kind = kind;
+    await tap(f12, VK.f12);
+    await tap(f12, VK.f12);
+    assert.equal(await (await jumped(f12, kind))(4000), 1, `F12, ${kind}`);
+    // never a reading: the one try after take-off went unanswered
+    const none = auto({ answer: null, kind });
+    await none.a.tick();
+    assert.equal(none.f.sent.length, 1);
+    assert.equal(await (await jumped(none, kind))(4000), 1, `no reading yet, ${kind}`);
+  }
+});
+
+test('auto: the unproven try waits three seconds without a key and is one per arrival; two unanswered stop it', async () => {
+  const g = auto({ answer: null, fixAt: T - 200_000 });
+  g.state.kind = 'space';
+  const wait = await jumped(g, 'space');
+  g.f.held = true;
+  assert.equal(await wait(0), 0);
+  g.f.held = false;
+  assert.equal(await wait(2900), 0);
+  assert.equal(await wait(200), 1);
+  for (let i = 0; i < 4; i++) assert.equal(await wait(60_000), 1);
+  assert.equal(g.a.willAsk('space', g.state.fixAt, g.state.arrivedAt), false);
+  g.state.arrivedAt = g.state.now;
+  assert.equal(await wait(4000), 2);
+  assert.equal(g.a.stopped, true);
+});
+
 test('auto: a reading of the player’s own starts it again', async () => {
-  const { a, f, state, status } = auto({ answer: null });
-  await a.tick();
+  const { a, f, state, status } = await stopped();
   a.playerRead();
   assert.equal(status.at(-1), '');
   state.now += 60_000;
   await a.tick();
-  assert.equal(f.sent.length, 2);
+  assert.equal(f.sent.length, 3);
 });
 
 test('auto: the own key does it once, also with the switch off', async () => {
@@ -272,23 +474,14 @@ test('auto: switched off, no key is read and no window looked at; the own key al
   assert.equal(got.length, 1);
 });
 
-function board(formats: string[], text = 'note') {
-  const seen = { reads: 0, written: [] as unknown[] };
-  const read = () => (seen.reads++, text);
-  return { seen, b: { availableFormats: () => formats, readText: read, readHTML: read, readRTF: read, write: (d: unknown) => void seen.written.push(d), clear: () => void seen.written.push('clear') } };
-}
-
 test('clipboard: a password marked private is never read, so no try is made with it', () => {
-  assert.deepEqual([...PRIVATE_FORMATS], ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard', 'Clipboard Viewer Ignore']);
-  const marked = { clipboardPrivate: () => true, clipboardFormats: () => 2 };
-  const { b, seen } = board(['text/plain'], 'hunter2');
-  assert.equal(saveClipboard(b, marked), null);
-  assert.equal(readOpenText(b, marked), '');
-  assert.equal(seen.reads, 0);
-  const open = { clipboardPrivate: () => false, clipboardFormats: () => 1 };
-  saveClipboard(b, open)!.restore();
-  assert.deepEqual(seen.written, [{ text: 'hunter2' }]);
-  assert.equal(saveClipboard(board(['image/png']).b, open), null);
+  assert.deepEqual([...PRIVATE_FORMATS], ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore']);
+  assert.deepEqual([...ASKING_FORMATS], ['CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard']);
+  let reads = 0;
+  const marked = { clipboardPrivate: () => true, clipboardFormats: () => 2, clipboardTake: () => (reads++, []), clipboardPut: () => true };
+  assert.equal(saveClipboard(marked), null);
+  assert.equal(readOpenText({ readText: () => (reads++, 'hunter2') }, marked), '');
+  assert.equal(reads, 0);
 });
 
 test('window in front: its program is asked for once per window and process, not every look', () => {
@@ -339,7 +532,9 @@ test('log: a line per try and per stop, a waiting reason once, nothing of what w
   await silent.a.tick();
   silent.state.now += 60_000;
   await silent.a.tick();
-  assert.deepEqual(silent.lines, ['asked (standing)', 'no answer, stopped']);
+  silent.state.now += 60_000;
+  await silent.a.tick();
+  assert.deepEqual(silent.lines, ['asked (standing)', 'no answer', 'asked (standing)', 'no answer twice, stopped']);
   assert.ok(![...good.lines, ...silent.lines].some((l) => /1000|-2000|my own note|Coordinates:/.test(l)));
 });
 
@@ -377,4 +572,23 @@ test('upload: open space sends the point, not latitude', () => {
   s.tick({ ...source, position: { ...source.position, bodyId: null }, heading: null }, true, T);
   assert.deepEqual(sent[0]!.space, { x: 1, y: 2, z: 3 });
   assert.ok(!('lat' in sent[0]!) && !('heading' in sent[0]!));
+});
+
+test('the two numbered marks: 0, too short and unreadable keep a copy out, 1 and no mark do not', () => {
+  const zero = new Uint8Array([0, 0, 0, 0]), one = new Uint8Array([1, 0, 0, 0]);
+  const cases: Array<[string, Array<Uint8Array | null>, boolean]> = [
+    ['no mark', [], true],
+    ['1', [one, one], true],
+    ['0', [zero, zero], false],
+    ['one of them 0', [one, zero], false],
+    ['3 bytes', [new Uint8Array([1, 0, 0])], false],
+    ['unreadable', [null], false],
+  ];
+  for (const [name, values, allowed] of cases) {
+    assert.equal(values.every(noteAllows), allowed, name);
+    let reads = 0;
+    const win = { clipboardPrivate: () => !values.every(noteAllows), clipboardFormats: () => 3, clipboardTake: () => (reads++, []), clipboardPut: () => true };
+    assert.equal(saveClipboard(win) !== null, allowed, name);
+    assert.equal(reads > 0, allowed, `${name}: only read when allowed`);
+  }
 });

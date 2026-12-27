@@ -59,5 +59,5 @@
   }
   & .story.slim { border-left-color: transparent; background: var(--th-panel); box-shadow: inset 0 0 0 1px var(--th-line-soft); }
   & .story.win { --tone: var(--th-acc); --ink: var(--th-acc-hi); background: var(--k-own); box-shadow: inset 0 0 0 1px var(--th-line); & .mark { background: var(--th-acc); color: var(--th-on-acc); border-color: var(--th-acc); } }
-  & .story.loss { --tone: var(--th-alarm); --ink: #ffa29c; background: var(--k-lost); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--th-alarm) 55%, transparent); & .mark { background: var(--th-alarm); color: var(--th-on-alarm); border-color: var(--th-alarm); } }
+  & .story.loss { --tone: var(--th-alarm); --ink: var(--th-alarm-ink); background: var(--k-lost); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--th-alarm) 55%, transparent); & .mark { background: var(--th-alarm); color: var(--th-on-alarm); border-color: var(--th-alarm); } }
 }

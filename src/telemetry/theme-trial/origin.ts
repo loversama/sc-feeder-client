@@ -9,7 +9,7 @@ export const ORIGIN: Theme = {
     strong: '#ffffff', text: '#e6eef8', dim: '#a9c4e6', faint: '#7f9fc6', title: '#ffffff',
     line: '#4a6a92', lineSoft: '#22354a', track: '#1b2b3d',
     acc: '#9cc4ff', accHi: '#b9d5ff', acc2: '#d2f22c', onAcc: '#04101d',
-    data: '#a9ccff', shield: '#a9ccff', heart: '#a9ccff', heartHi: '#d6e6ff', alarm: '#ff4d57', onAlarm: '#1d0204',
+    data: '#a9ccff', shield: '#a9ccff', heart: '#a9ccff', heartHi: '#d6e6ff', alarm: '#ff4d57', alarmInk: '#ffa29c', onAlarm: '#1d0204',
   },
   frame: { shape: 'slanted', corners: [true, true, true, true], size: 8, line: 'double' },
   title: { style: 'line', mark: 'bar', pattern: 'stripes', wrap: 'none' },

@@ -9,7 +9,7 @@ export const ESPERIA: Theme = {
     strong: '#ffffff', text: '#fbeee6', dim: '#dcb3a0', faint: '#c08f7b', title: '#ffffff',
     line: '#96412b', lineSoft: '#54241a', track: '#48201a',
     acc: '#f5b48c', accHi: '#ffcfae', acc2: '#b34f33', onAcc: '#240a02',
-    data: '#ffd9bd', shield: '#ffdcc2', heart: '#ffc7a6', heartHi: '#ffe6d6', alarm: '#ff4a4e', onAlarm: '#200203',
+    data: '#ffd9bd', shield: '#ffdcc2', heart: '#ffc7a6', heartHi: '#ffe6d6', alarm: '#ff4a4e', alarmInk: '#ffa29c', onAlarm: '#200203',
   },
   frame: { shape: 'cut', corners: [true, false, true, false], size: 11, line: 'single' },
   title: { style: 'tab', mark: 'none', pattern: 'line', wrap: 'none' },
