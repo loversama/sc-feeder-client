@@ -58,6 +58,11 @@ const notches = (line, point) => {
   const one = `<path d='${arcOf(-21, -6, 68)}L100 24L${arcOf(6, 21, 68).slice(1)}' stroke='${line}' stroke-width='1.6'/><path d='M100 27.500L104 36L100 33.800L96 36Z' fill='${point}'/>`;
   return `<svg viewBox='-17 -17 234 234' fill='none'>${[45, 135, 225, 315].map((d) => `<g transform='rotate(${d} 100 100)'>${one}</g>`).join('')}</svg>`;
 };
+/** Mirai's version of them: brighter, with two arrows shooting out of the notch. */
+const rush = (line, point) => {
+  const one = `<path d='${arcOf(-24, -6, 68)}L100 24L${arcOf(6, 24, 68).slice(1)}' stroke='${line}' stroke-width='2.2'/><path d='M95.500 33L100 28.500L104.500 33' stroke='${point}' stroke-width='1.9'/><path d='M95.500 38.500L100 34L104.500 38.500' stroke='${point}' stroke-width='1.9' stroke-opacity='.55'/>`;
+  return `<svg viewBox='-17 -17 234 234' fill='none'>${[45, 135, 225, 315].map((d) => `<g transform='rotate(${d} 100 100)'>${one}</g>`).join('')}</svg>`;
+};
 const FIRST = ['drake', 'origin', 'kruger'];
 const ALL = [...FIRST, 'aegis', 'anvil', 'rsi', 'crusader', 'misc', 'argo', 'mirai', 'co', 'greycat', 'tumbril', 'gatac', 'esperia', 'vanduul', 'banu', 'aopoa'];
 for (const id of ALL) {
@@ -69,6 +74,7 @@ for (const id of ALL) {
     .replace(/corners\((var\([^)]+\)|[^,()]+), ([^,]+), ([^)]+)\)/g, corners)
     .replace(/rim\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${rim(Number(mid), theme.color[k], k === 'alarm')}\`)`)
     .replace(/notches\(\)/g, () => `svg(\`${notches(theme.color.line, theme.color.acc2)}\`)`)
+    .replace(/rush\(\)/g, () => `svg(\`${rush(theme.color.acc, theme.color.acc2)}\`)`)
     .replace(/wings\(\)/g, () => `svg(\`${wings(theme.color.line)}\`)`)
     .replace(/tray\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${tray(Number(mid), theme.color[k], k === 'alarm')}\`)`)
     .replace(/side\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${side(Number(mid), theme.color[k], k === 'alarm')}\`)`)
