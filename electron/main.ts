@@ -43,6 +43,7 @@ const REQUIRED_APP_FILES = [
   'dist-electron/webcontents-header-preload.mjs',
   'dist-electron/webcontents-view-preload.mjs',
   'dist-electron/bake-worker.mjs',
+  'dist-electron/planet-tiles.mjs',
 ];
 
 

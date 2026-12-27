@@ -79,6 +79,17 @@ export default defineConfig({
         },
       },
     }),
+    // The planet's building files are put together on a thread of their own, too.
+    electronEntries({
+      vite: {
+        build: {
+          rollupOptions: {
+            input: { 'planet-tiles': path.join(__dirname, 'helper/local3d/bake/planet-tiles.mjs') },
+            output: { format: 'es' as const, inlineDynamicImports: true, entryFileNames: '[name].mjs' },
+          },
+        },
+      },
+    }),
   ],
   build: {
     rollupOptions: {

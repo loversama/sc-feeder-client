@@ -6,6 +6,7 @@ import path from 'node:path';
 import { startHelper } from '../../helper/local3d/bake/builder.mjs';
 import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
 import { buildPlanet } from './planet-run';
+import { buildTiles, readSites, sitesDir } from './tiles-run';
 import type { Listed, StationRunner } from './station-build';
 import { EXPECTED, type Expected } from './station-paint';
 
@@ -102,6 +103,10 @@ export function stationRunner(d: {
   archive: () => string;
   /** Scratch space, emptied when a run of stations ends. */
   work: string;
+  /** Kept over restarts: the places of a planet's settlements, and the building types painted so far. */
+  keep: string;
+  /** `planet-tiles.mjs` as built with the app. */
+  tiles: string;
 }): StationRunner {
   /** One helper and one folder for the stations built one after another: what they share is read once. */
   type Reading = {
@@ -150,6 +155,11 @@ export function stationRunner(d: {
 
   return {
     close,
+    // the buildings wait for the places they stand in, which another build writes
+    async ready(id, paint) {
+      const planet = paint.stations.get(id)?.planet;
+      return planet?.part !== 'tiles' || (await readSites(sitesDir(d.keep, planet.body))).length > 0;
+    },
     async same(reads, signal) {
       return withReading(signal, async ({ helper }) => {
         const [sums] = await helper.send([['sums', ...reads.map(([name]) => name)].join('\t')]);
@@ -157,8 +167,14 @@ export function stationRunner(d: {
         return !!sums.ok && !!now && reads.every(([, sum], i) => now[i] === sum);
       });
     },
-    async build(id, paint, out, signal, step) {
+    async build(id, paint, out, signal, step, part) {
       const entry = paint.stations.get(id)!;
+      if (entry.planet?.part === 'tiles') {
+        // it reads with a helper of its own, and wants the memory for its painters
+        await close();
+        const painted = path.join(paint.dir, 'data', 'planet-paint');
+        return buildTiles({ id, planet: entry.planet, program: d.program(), archive: d.archive(), script: d.tiles, paint: painted, keep: d.keep, out, signal, step: (done, total) => step(done, total), part });
+      }
       return withReading(signal, async (at) => {
         console.log(`[station] ${id}: the helper holds ${await helperMB(at.helper)} MB, ${at.stations} read before`);
         if (entry.planet) {

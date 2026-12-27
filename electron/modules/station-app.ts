@@ -28,6 +28,8 @@ export function localStations(d: {
   work: () => string;
   archive: () => string | null | undefined;
   program: () => string;
+  /** `planet-tiles.mjs` as built with the app. */
+  tiles: string;
   paintUrl: () => string;
   /** Development: paint files straight from a folder (a website worktree's data/paint). */
   paintFolder: () => string | undefined;
@@ -110,7 +112,7 @@ export function localStations(d: {
     const scratch = path.join(d.work(), 'station-work');
     // left over when the app closed during a build
     rmSync(scratch, { recursive: true, force: true });
-    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch });
+    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch, keep: d.work(), tiles: d.tiles });
     const busy = async <T>(job: () => Promise<T>) => {
       working = true;
       try {
@@ -122,7 +124,7 @@ export function localStations(d: {
     const made = stationBuilder({
       root: path.join(d.work(), 'stations'),
       paint: currentPaint,
-      runner: { build: (...args) => busy(() => run.build(...args)), same: (...args) => busy(() => run.same(...args)), close: run.close },
+      runner: { build: (...args) => busy(() => run.build(...args)), same: (...args) => busy(() => run.same(...args)), ready: run.ready, close: run.close },
       waits,
       gearFirst: () => gear()?.busy?.() ?? false,
       order: d.order && { of: d.order, gear: () => gear()?.rank?.() ?? Infinity },

@@ -203,6 +203,7 @@ export function local3dGear(): GearModels {
 
 /** Stations, built after own gear with the same yes and the same reasons to wait. */
 const stations = localStations({
+  tiles: path.join(app.getAppPath(), 'dist-electron', 'planet-tiles.mjs'),
   work,
   archive,
   program: () => helperProgram({ packaged: app.isPackaged, resources: process.resourcesPath, appPath: app.getAppPath(), env: process.env }),
