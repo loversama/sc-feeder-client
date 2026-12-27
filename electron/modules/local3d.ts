@@ -14,6 +14,12 @@ import * as logger from './logger';
 import { getCurrentLogPath, getGameRoot, getLocal3dOn, getLocal3dYes, setLocal3dOn, setLocal3dYes } from './config-manager';
 import { diagnoseGame, getGameDetection, onGamePoll, watchGame } from './game-state';
 import { kitStore } from './kit-live';
+import { buildWishes } from './build-wishes';
+import { partyReader } from './party-read';
+import { PARTY_BOARD } from './telemetry/page-party-board';
+import { firstColours, gearRank, placeRank } from '../../shared/local3d-order';
+import { getPlace } from '../../shared/places';
+import { onPageAnswer } from './telemetry/page-api';
 import { nameOfItem } from './item-names';
 import { localGearModels, type GearModels } from './gear-models';
 import { builtGearModels, buildWaits, gearBuildOn, type BuiltGearModels, type BuildWait } from './gear-build';
@@ -30,7 +36,7 @@ import { LOCAL3D_OFF, forSite, type Local3dState } from '../../shared/local3d';
 
 const MODULE_NAME = 'Local3d';
 /** What the builder leaves in its folder; "Delete" takes these and nothing else. */
-const LEFT_BEHIND = ['stations', 'station-work', 'station-paint', 'models', 'built-from', 'built-from.json', 'deps.json', 'skeleton.json', 'queue.json', 'gear', 'pose', 'tex'];
+const LEFT_BEHIND = ['stations', 'station-work', 'station-paint', 'models', 'built-from', 'built-from.json', 'deps.json', 'skeleton.json', 'queue.json', 'wishes.json', 'gear', 'pose', 'tex'];
 /** Changes close together are told as one. */
 const TELL_MS = 250;
 /** The models' size is counted again at most this often. */
@@ -112,6 +118,30 @@ function changed(): void {
   }, TELL_MS);
 }
 
+const ownGear = () => Object.values(kitStore.kit.slots).flatMap((item) => (item?.cls ? [item.cls.toLowerCase()] : []));
+
+/** What the build order goes by (build-wishes.ts); made on first use, when the app knows its folders. */
+let wishes: ReturnType<typeof buildWishes> | null = null;
+const wish = () =>
+  (wishes ??= buildWishes({
+    file: path.join(work(), 'wishes.json'),
+    own: ownGear,
+    where: () => whereNow(),
+  }));
+
+/** Where the player is and what they jump to; the telemetry module says it, which starts this one. */
+let whereNow: () => { here: unknown; to: unknown } = () => ({ here: null, to: null });
+
+const gearOrder = {
+  version: () => wish().version(),
+  rank: (classes: readonly string[]) => {
+    const first = firstColours(classes);
+    const situation = wish().situation();
+    return ({ cls, key, otherBody }: { cls: string; key: string; otherBody: boolean }) => gearRank({ cls, key, otherBody, firstColour: first.has(cls) }, situation);
+  },
+};
+const stationRank = (id: string) => placeRank(id, getPlace(id)?.system, wish().situation());
+
 function makeBuilder(): BuiltGearModels {
   const models = builtGearModels({
     models: path.join(work(), 'models'),
@@ -145,9 +175,11 @@ function makeBuilder(): BuiltGearModels {
     everything: getLocal3dYes() || process.env.VOIDLOG_GEAR_ALL === '1'
       ? {
           classes: async () => allGear(Object.keys(itemNames)),
-          own: () => Object.values(kitStore.kit.slots).flatMap((item) => (item?.cls ? [item.cls.toLowerCase()] : [])),
+          own: ownGear,
         }
       : undefined,
+    order: gearOrder,
+    stationRank: () => stations.rank(),
     // to see the waiting state: pretend this much memory is free
     freeBytes: () => Number(process.env.VOIDLOG_GEAR_FREE_BYTES || freemem()),
     freeDisk,
@@ -179,6 +211,7 @@ const stations = localStations({
   on: () => offered() && isOn(),
   everything: () => getLocal3dYes(),
   gear: () => builder,
+  order: stationRank,
   gearWhy: () => why,
   gameRunning: () => buildWaitsNow(),
   freeDisk,
@@ -230,17 +263,40 @@ const mayUse = (e: IpcMainEvent | IpcMainInvokeEvent) => senderIsOwnPage(e) || (
 
 let registered = false;
 /** `tell`: sends to the app's own pages that draw the figure. */
-export function startLocal3d(tell: (channel: string, value: unknown) => void): void {
+/** What the telemetry module can say for the build order; it starts this one. */
+type Telemetry = {
+  where: () => { here: unknown; to: unknown };
+  /** The party's list, as the Party page reads it; who the log has in the party, and when that changes. */
+  party: { read: () => Promise<{ status: number } | null>; members: () => string; changed: (fn: () => void) => void };
+};
+
+export function startLocal3d(tell: (channel: string, value: unknown) => void, telemetry?: Telemetry): void {
   send = tell;
+  whereNow = telemetry?.where ?? whereNow;
   if (registered) return;
   registered = true;
   const pictures = gearPictures({ base: SERVER_API_URL, dir: path.join(app.getPath('userData'), 'gear-pictures'), warn: (m) => logger.warn(MODULE_NAME, m) });
   onGamePoll((running) => {
+    // looked at while the game runs too: what is remembered then is what is built afterwards
+    if (getLocal3dYes() && isOn()) wish().version();
     builder?.gameChanged(running);
     stations.tick();
     // the free space and the folder are not told by anything else
     if (why) changed();
   });
+  // party and others as the app's own pages and overlays are told of them
+  onPageAnswer((route, data) => {
+    if (getLocal3dYes() && isOn()) wish().answer(route, data);
+  });
+  if (telemetry) {
+    const { read, members, changed: partyChanged } = telemetry.party;
+    const look = partyReader({ on: () => getLocal3dYes() && isOn(), read, members });
+    partyChanged(() => void look());
+    onPageAnswer((route) => void (route === PARTY_BOARD && look.heard()));
+    setTimeout(() => void look(), 15_000).unref?.();
+    setInterval(() => void look(), 60_000).unref?.();
+  }
+  app.on('before-quit', () => void wishes?.flush());
   app.on('before-quit', () => void stopLocal3d());
 
   ipcMain.handle('local3d:state', async (e) => {

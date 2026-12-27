@@ -13,6 +13,7 @@ import { BODY_CLASS, HEAD_CLASS, STAND_IN, wantedClasses, type GearBody, type Ge
 import { MIN_FREE_DISK_BYTES, type Local3dWait } from '../../shared/local3d';
 import type { GearModels } from './gear-models';
 import { gearQueue } from './gear-queue';
+import { RANK } from '../../shared/local3d-order';
 import { gameRuns, inTheWay, pauses } from './local3d-errors';
 
 export type Piece = { cls: string; how: 'worn' | 'rigid'; body: GearBody | 's' };
@@ -90,6 +91,8 @@ export type BuiltGearModels = GearModels & {
   waits(): BuildWait | null;
   /** A station somebody looks at is being built: the list of everything stands still. */
   hold(on: boolean): void;
+  /** The rank of the best piece that waits or is being built (the lower, the sooner); Infinity when none can be. */
+  rank(): number;
 };
 
 /**
@@ -125,6 +128,13 @@ export function builtGearModels(d: {
    */
   everything?: { classes: () => Promise<string[]>; own: () => string[] };
   freeBytes?: () => number;
+  /**
+   * The order everything is built in (`shared/local3d-order.ts`). Without it: the queue's own, and only the player's
+   * body. With it the other body's pieces are built too, after everything else.
+   */
+  order?: { version: () => number; rank: (classes: readonly string[]) => (piece: { cls: string; key: string; otherBody: boolean }) => number };
+  /** The rank of the station that waits or is being built: nothing of the list that ranks behind it is started. */
+  stationRank?: () => number;
   /** Free space where the models are kept. */
   freeDisk?: () => number;
   /** Something that `progress` or `waiting` tells of has changed. */
@@ -258,20 +268,61 @@ export function builtGearModels(d: {
     : !builder && d.freeBytes && d.freeBytes() < MIN_FREE_BYTES ? 'memory'
     : null;
 
+  type Planned = { cls: string; piece: Piece; key: string; body: GearBody; rank: number };
+  let planned: { list: Planned[]; version: number; todo: string[]; body: GearBody } | null = null;
+  /** The rank of the piece last chosen from the list. */
+  let listRank = Infinity;
+
+  /** Everything, in the order to build: asked for again when something it goes by has changed. */
+  function plan(body: GearBody): Planned[] {
+    const version = d.order?.version() ?? 0;
+    if (planned && planned.version === version && planned.todo === todo && planned.body === body) return planned.list;
+    // what is worn now is in the list even if it was not when the list was made
+    const classes = [...new Set([STAND_IN, ...(d.order ? d.everything!.own() : []), ...todo!])];
+    const rank = d.order?.rank(classes);
+    const list: Planned[] = [];
+    const seen = new Set<string>();
+    for (const who of d.order ? [body, body === 'f' ? 'm' : 'f'] as GearBody[] : [body]) {
+      for (const cls of classes) {
+        const piece = pieceOf(cls, who);
+        const key = `${cls}.${piece.body}`;
+        if (seen.has(key)) continue;
+        seen.add(key);
+        list.push({ cls, piece, key, body: who, rank: rank?.({ cls, key, otherBody: who !== body && piece.body !== 's' }) ?? 0 });
+      }
+    }
+    // stable: within one rank the queue's own order, and the figure's stand-in before what is worn on it
+    list.sort((a, b) => a.rank - b.rank);
+    // what ranks nowhere is not built; the other body's stand-in comes with the first piece that is worn on it
+    const kept = list.filter((p) => p.rank !== Infinity);
+    for (const p of list) {
+      if (p.cls !== STAND_IN || p.rank !== Infinity) continue;
+      const first = kept.find((k) => k.body === p.body && k.piece.body === p.piece.body);
+      if (first) kept.splice(kept.indexOf(first), 0, { ...p, rank: first.rank });
+    }
+    planned = { list: kept, version, todo: todo!, body };
+    return kept;
+  }
+
   /** The next piece nobody asked for that is not built from these game files yet. */
   async function nextPiece(): Promise<[string, Piece] | null> {
     await queue!.loaded;
     todo ??= queue!.order(await d.everything!.classes(), d.everything!.own());
     const { have, from } = await onDisk();
-    const body = queue!.state.body;
-    // the stand-in undersuit brings the body: before anything that is worn
-    for (const cls of [STAND_IN, ...todo]) {
-      const piece = pieceOf(cls, body);
-      const key = `${cls}.${piece.body}`;
+    const list = plan(queue!.state.body);
+    const wants = ({ cls, piece, key, body }: Planned) => {
       const built = !!have.items[cls]?.files[piece.body] && (cls !== STAND_IN || !!have.bodies[body]) && (files == null || from[key] === files);
-      if (!built && !failed.has(key) && queue!.state.failed[key] !== (files ?? '')) return [key, piece];
+      return !built && !failed.has(key) && queue!.state.failed[key] !== (files ?? '');
+    };
+    let next = list.find(wants);
+    // the stand-in undersuit brings the body: before anything that is worn on it
+    if (next && next.piece.body !== 's' && next.cls !== STAND_IN) {
+      const body = next.piece.body;
+      const stand = list.find((p) => p.cls === STAND_IN && p.piece.body === body);
+      if (stand && wants(stand)) next = { ...stand, rank: next.rank };
     }
-    return null;
+    listRank = next?.rank ?? Infinity;
+    return next ? [next.key, next.piece] : null;
   }
 
   /** One piece at a time, so that what a view asks for is at most one piece away. */
@@ -283,6 +334,8 @@ export function builtGearModels(d: {
       if (!on || held || wanted.size || inFlight.size || blocked()) return;
       const next = await nextPiece();
       more = !!next;
+      // a place that is needed sooner: it has the PC to itself
+      if (next && (d.stationRank?.() ?? Infinity) < listRank) return void drop(); // and its memory
       if (next && !inFlight.size) {
         wanted.set(...next);
         flush();
@@ -476,11 +529,9 @@ export function builtGearModels(d: {
       await queue.loaded;
       todo ??= queue.order(await d.everything!.classes(), d.everything!.own());
       const { have, from } = await onDisk();
-      const all = [...new Set([STAND_IN, ...todo])];
+      const all = plan(queue.state.body);
       let done = 0;
-      for (const cls of all) {
-        const piece = pieceOf(cls, queue.state.body);
-        const key = `${cls}.${piece.body}`;
+      for (const { cls, piece, key } of all) {
         // what cannot be built counts as dealt with: the count must be able to reach its end
         if ((have.items[cls]?.files[piece.body] && (files == null || from[key] === files)) || failed.has(key) || queue.state.failed[key] === (files ?? '')) done++;
       }
@@ -488,6 +539,12 @@ export function builtGearModels(d: {
       return { done, total: all.length, current: first?.slice(0, first.lastIndexOf('.')) ?? '' };
     },
     busy: () => on && [...wanted.keys(), ...inFlight].some((key) => onView.has(key)),
+    rank() {
+      if (!on || blocked()) return Infinity;
+      const asked = [...wanted.keys(), ...inFlight].filter((key) => onView.has(key));
+      if (asked.length) return asked.some((key) => own.has(key)) ? RANK.own : RANK.screen;
+      return queue && more && !held ? listRank : Infinity;
+    },
     waits: blocked,
     hold(yes) {
       if (held === yes) return;
