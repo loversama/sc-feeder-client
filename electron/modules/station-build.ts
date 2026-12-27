@@ -60,6 +60,8 @@ export type Stations = {
   rank(): number;
   /** The helper stopped too often: nothing is built until retry(). */
   gaveUp(): boolean;
+  /** Why stations that are still to build wait; null when none are left or nothing holds them. */
+  waiting(): Promise<Local3dWait | null>;
   retry(): void;
   dispose(): Promise<void>;
 };
@@ -91,6 +93,8 @@ export function stationBuilder(d: {
   watchMs?: number;
   /** The helper has stopped too often just now. */
   stopped?: () => void;
+  /** A build in work was stopped to wait: the reason is worth reading at once. */
+  held?: () => void;
   now?: () => number;
 }): Stations {
   const indexFile = path.join(d.root, 'index.json');
@@ -117,6 +121,7 @@ export function stationBuilder(d: {
   const gaveUp = () => stops >= MAX_STOPS || wait.count() >= MAX_STOPS;
   /** The helper saw the game before the app did: nothing is started until the app has had time to see it. */
   let heldUntil = 0;
+  let heldFor: Local3dWait = 'game';
   let disposed = false;
   /** The game files the runner was last used on. */
   let usedOn = '';
@@ -246,9 +251,13 @@ export function stationBuilder(d: {
       },
       async (e: Error) => {
         // stopped by us or by the game starting: it stays wanted
-        if (stop.signal.aborted) return;
+        if (stop.signal.aborted) return void d.held?.();
         // the game or a patch is a reason to wait, never a crash of the helper
-        if (gameRuns(e.message) || forPatch(e.message)) return void (heldUntil = now() + GAME_HOLD_MS);
+        if (gameRuns(e.message) || forPatch(e.message)) {
+          heldUntil = now() + GAME_HOLD_MS;
+          heldFor = gameRuns(e.message) ? 'game' : 'update';
+          return void d.held?.();
+        }
         // neither says anything about the station: it stays wanted, and after three in a row the page says so
         const pc = inTheWay(e.message);
         if (pc || /helper (stopped|ended)/.test(e.message)) {
@@ -300,6 +309,12 @@ export function stationBuilder(d: {
       wait.clear();
       heldUntil = 0;
       void look();
+    },
+    async waiting() {
+      const why = d.waits() ?? (now() < heldUntil ? heldFor : null);
+      if (!why || !d.everything) return null;
+      const { done, total } = await this.progress();
+      return done < total ? why : null;
     },
     async progress() {
       await loaded;

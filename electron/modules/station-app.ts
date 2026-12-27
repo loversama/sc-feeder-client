@@ -150,6 +150,7 @@ export function localStations(d: {
       version: d.version,
       changed: d.changed,
       stopped: d.stopped,
+      held: d.stopped,
       warn: d.warn,
     });
     timer = setInterval(() => made.tick(), TICK_MS);
@@ -166,6 +167,7 @@ export function localStations(d: {
     tick: () => get()?.tick(),
     rank: () => builder?.rank() ?? Infinity,
     gaveUp: () => builder?.gaveUp() ?? false,
+    waiting: async (): Promise<Local3dWait | null> => (await builder?.waiting()) ?? null,
     retry: () => builder?.retry(),
     pause(stop: boolean) {
       paused = stop;
