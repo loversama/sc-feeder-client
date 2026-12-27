@@ -19,7 +19,7 @@ import { useTelemetry } from '../useTelemetry';
 
 /** `brief`: a part of somebody's panel: shorter words, and a section head where the Pilot page has a panel. */
 const { brief } = defineProps<{ brief?: boolean }>();
-const { ship, trend, local, trip, now, own } = useTelemetry();
+const { ship, highestG, trend, local, trip, now, own } = useTelemetry();
 const s = computed(() => (ship.value?.flight ? ship.value : null));
 const quantum = computed(() => local.value?.quantum ?? null);
 // the second big reading comes and goes once the new gear state has held for a second, so a waver never flickers
@@ -107,6 +107,9 @@ const line = computed(() => {
   const t = all.slice(Math.max(0, all.findIndex((p) => p[1] !== null)));
   return t.length && t[0][1] !== null && t[t.length - 1][0] - t[0][0] >= 10 ? t.map((p) => p[1]) : [];
 });
+const gPct = (g: number) => Math.min(100, (Math.abs(g) / 9) * 100);
+/** Marked on the g bar; not while the bar itself stands there. */
+const highest = computed(() => (highestG.value !== null && highestG.value > Math.abs(s.value?.g ?? 0) + 0.1 ? highestG.value : null));
 const cells = computed(() => (s.value ? flightCells(s.value, { split: split.value }) : []));
 
 const jump = computed(() => {
@@ -187,7 +190,7 @@ const jump = computed(() => {
         <div class="g"><span>Calibration</span><TlBar :pct="quantum.calibration" /><b>{{ Math.round(quantum.calibration) }}%</b></div>
       </div>
       <div class="bars flying">
-        <div class="g"><span><ReadingIcon kind="g" />G-force</span><TlBar :pct="s.g === null ? null : Math.min(100, (Math.abs(s.g) / 9) * 100)" /><b>{{ s.g === null ? '—' : s.g.toFixed(1) }}</b></div>
+        <div class="g"><span><ReadingIcon kind="g" />G-force</span><div class="gb" :title="highest === null ? undefined : `Highest since you got in: ${highest.toFixed(1)} g`"><TlBar :pct="s.g === null ? null : gPct(s.g)" /><u v-if="highest !== null" class="high" :style="{ left: `${gPct(highest)}%` }" /></div><b>{{ s.g === null ? '—' : s.g.toFixed(1) }}</b></div>
         <div class="g"><span><ReadingIcon kind="boost" />{{ s.boosting ? 'Boosting' : 'Boost' }}</span><TlBar :pct="s.boost" :tone="s.boost !== null && s.boost < 10 ? 'warn' : ''" /><b>{{ s.boost === null ? '—' : `${s.boost}%` }}</b></div>
       </div>
       <dl class="cells">
@@ -264,6 +267,9 @@ dl, dd { margin: 0; }
 .bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 22px; }
 .g { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(36px, auto); gap: 8px; align-items: center; font-size: 12.5px; color: var(--tl-dim); white-space: nowrap; }
 .g b { text-align: right; color: var(--tl-strong); }
+
+.gb { position: relative; min-width: 0; }
+.high { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -2px; background: var(--tl-strong); box-shadow: 0 0 0 1px var(--tl-panel); }
 
 .course { display: flex; flex-direction: column; gap: 4px; }
 .way { position: relative; height: 18px; }
