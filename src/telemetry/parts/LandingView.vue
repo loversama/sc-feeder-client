@@ -116,9 +116,10 @@ const note = computed(() => {
     </template>
     <g :transform="`translate(${n(x0)} ${n(at)}) rotate(${n(tilt)})`">
       <template v-if="ship">
+        <image :href="ship.url" :x="-ship.w / 2" :y="-ship.h - ship.leg" :width="ship.w" :height="ship.h" :filter="`url(#${uid}s)`"><title>Ship image: Star Citizen © Cloud Imperium Games</title></image>
+        <!-- over the picture: its dark rim would cut the legs off from the hull -->
         <path v-for="f in ship.feet" :key="f.x" :d="`M${n(f.x)} ${n(-f.up - 2)}V-1`" class="leg" />
         <path v-for="f in ship.feet" :key="`p${f.x}`" :d="`M${n(f.x - LEG * 0.8)} -1h${n(LEG * 1.6)}`" class="pad" />
-        <image :href="ship.url" :x="-ship.w / 2" :y="-ship.h - ship.leg" :width="ship.w" :height="ship.h" :filter="`url(#${uid}s)`"><title>Ship image: Star Citizen © Cloud Imperium Games</title></image>
       </template>
       <!-- no picture of this ship: a plain mark, never another ship -->
       <path v-else d="M-9 -14H9L0 -1Z" class="mark" />

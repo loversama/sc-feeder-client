@@ -21,7 +21,6 @@ type Settings = {
   locationFromClipboard: boolean;
   compassOverlay: boolean;
   compassOrg: boolean;
-  missionGoals: boolean;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -184,7 +183,7 @@ async function enableCfg(channel: string = 'all') {
     const r = await api.invoke('telemetry:enable-user-cfg', channel);
     if (r?.ok) {
       const done = (r.results ?? []).filter((x: any) => x.changed).map((x: any) => x.channel);
-      ElMessage.success(done.length ? `Enabled in ${done.join(', ')}. Restart Star Citizen.` : 'Already enabled in user.cfg');
+      ElMessage.success(done.length ? `Enabled in ${done.join(', ')}. ${live.value?.gameRunning ? 'In the running game, switch on Options > Comms, FOIP, VR & Head Tracking > Game Telemetry.' : 'Now start the game.'}` : 'Already enabled in user.cfg');
     }
     else ElMessage.error(`Could not update user.cfg: ${r?.error ?? 'unknown error'}`);
     cfg.value = await api.invoke('telemetry:user-cfg-status');
@@ -336,9 +335,6 @@ onUnmounted(() => clearInterval(timer));
       </template>
       <SettingRow label="Compass" help="At the top of the game, with your party and how far they are.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
-      </SettingRow>
-      <SettingRow v-if="settings.compassOverlay" label="Show mission goals on the compass">
-        <el-switch :model-value="settings.missionGoals" aria-label="Show mission goals on the compass" @change="(v: boolean) => save({ missionGoals: v })" />
       </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass">
         <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />
