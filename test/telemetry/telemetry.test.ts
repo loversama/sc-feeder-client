@@ -789,4 +789,5 @@ test('recorder: a /showlocation reading is written beside the telemetry, only wh
   const rows = (await r.lines())[0].rows.filter((x: any) => x.kind === 'position');
   assert.equal(rows.length, 1);
   assert.deepEqual([rows[0].x, rows[0].y, rows[0].z, rows[0].readAt, rows[0].system], [1, 2, 3, '2026-11-21T19:05:01.000Z', 'stanton']);
+  assert.equal(rows[0].frameAt, '2026-11-21T19:05:02.000Z', 'when the last frame arrived');
 });

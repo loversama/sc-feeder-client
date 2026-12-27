@@ -11,7 +11,8 @@
  *                  (default 4/s), so a burst of frames is coalesced into one line.
  *   event          derived telemetry events
  *   game_event     the game's own `events` section
- *   position       a position the player read with /showlocation: metres in the system, and when
+ *   position       a position the player read with /showlocation (metres in the system, and when), what the app
+ *                  had carried to just before it, and when the last telemetry frame arrived
  *   session_end    counters: frames, fpsAvg, fieldsSeen, neverNonDefault (accuracy signal)
  *
  * force_feedback is not recorded (noise). Writes are buffered + async (never block the main
@@ -323,10 +324,11 @@ export class TelemetryRecorder {
   }
 
   /** A position read with /showlocation, beside the telemetry it belongs to. Only while a session is open. */
-  notePosition(fix: { x: number; y: number; z: number; at: number; system: string; body: string | null }): void {
-    if (!this.#session || !this.#enabled()) return;
+  notePosition(fix: { x: number; y: number; z: number; at: number; system: string; body: string | null; carried?: object | null }): void {
+    const s = this.#session;
+    if (!s || !this.#enabled()) return;
     const { at, ...rest } = fix;
-    this.#write({ kind: 'position', readAt: new Date(at).toISOString(), ...rest });
+    this.#write({ kind: 'position', readAt: new Date(at).toISOString(), frameAt: s.lastFrameAt ? new Date(s.lastFrameAt).toISOString() : null, ...rest });
   }
 
   /** Diff the current state against the last recorded one (normally on the change timer). */
