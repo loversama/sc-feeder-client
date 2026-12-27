@@ -123,6 +123,8 @@ const schema = {
   compassOverlay: { type: 'boolean', default: true },
   /** Org members on the compass, too */
   compassOrg: { type: 'boolean', default: false },
+  /** Goals of your missions on the compass */
+  missionGoals: { type: 'boolean', default: true },
   /** Send /showlocation in the game by itself (Windows) */
   locationAutoAsk: { type: 'boolean', default: true },
   /** Smallest time between two, seconds (10..30) */
@@ -163,6 +165,8 @@ const schema = {
   local3dOn: { type: 'boolean', default: false },
   /** The one-time question about showing the player on the map (shared/map-share-prompt.ts). */
   mapSharePrompt: { type: 'object', default: { notNow: 0, nextAt: 0, chosen: false } },
+  /** The version whose What's new page this player had; '' before the first (modules/whats-new.ts). */
+  whatsNewSeen: { type: 'string', default: '' },
   scannedLogBackups: {
     type: 'object',
     default: {} as Record<string, { size: number; mtime: number; scannedAt: string }>
@@ -477,6 +481,7 @@ export type TelemetrySettings = {
   locationFromClipboard: boolean;
   compassOverlay: boolean;
   compassOrg: boolean;
+  missionGoals: boolean;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -485,7 +490,7 @@ export type TelemetrySettings = {
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'compassOrg', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'compassOrg', 'missionGoals', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {

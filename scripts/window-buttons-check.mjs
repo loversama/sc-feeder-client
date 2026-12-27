@@ -92,7 +92,7 @@ const WINDOWS = [
 const results = [];
 async function run(scale) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-buttons-'));
-  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false }));
+  fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false }));
   fs.writeFileSync(path.join(dir, 'window-places.json'), JSON.stringify({ version: 1, restore: false, windows: {} }));
   let log = '';
   const app = spawn(createRequire(import.meta.url)('electron'), ['--inspect=0', '.', '--no-sandbox', '--disable-gpu', `--force-device-scale-factor=${scale}`, `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: root, env: { ...process.env, NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: `http://127.0.0.1:${site.address().port}` }, stdio: ['ignore', 'pipe', 'pipe'], detached: !win32 });

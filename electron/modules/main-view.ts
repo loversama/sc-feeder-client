@@ -95,7 +95,8 @@ function setState(patch: { section?: MainSection; opened?: number; back?: boolea
   layout();
   if (win && !win.isDestroyed()) win.webContents.send('main-view:state', state);
   if (before !== state.section) broadcastStatus();
-  if (win) noteShowing('main', { ...shownIn('main'), section: state.section, path: isWebSection(state.section) ? bare(targetPath ?? '') : '' });
+  // The news is not a place to come back to.
+  if (win && state.section !== 'whats-new') noteShowing('main', { ...shownIn('main'), section: state.section, path: isWebSection(state.section) ? bare(targetPath ?? '') : '' });
 }
 
 /** The feed window lights the icon of the open section. */
@@ -443,6 +444,7 @@ function attach(w: BrowserWindow): void {
   // Behind the game or not focused: the page's animations pause (site-background.ts).
   watchBackground(w, getSiteContents);
   w.on('resize', layout);
+  for (const e of ['show', 'restore'] as const) w.on(e as 'show', tellShown);
   w.once('closed', () => {
     if (win !== w) return;
     clearTimers();
@@ -457,7 +459,8 @@ function attach(w: BrowserWindow): void {
 }
 
 /** Open a section in the main window, creating or focusing the window. */
-export function openMainView(section: MainSection, opts: { path?: string } = {}): boolean {
+export function openMainView(section: MainSection, opts: { path?: string; /** the page of last time, not one just asked for */ restored?: boolean } = {}): boolean {
+  askedFor = opts.path !== undefined && !opts.restored;
   let w = getWebContentWindow();
   if (!w || w.isDestroyed()) w = createWebContentWindow(section);
   if (!w) return false;
@@ -468,10 +471,43 @@ export function openMainView(section: MainSection, opts: { path?: string } = {})
   return true;
 }
 
+// --- the news (whats-new.ts) ---------------------------------------------------------------------
+
+/** The player opened one page in particular (a place, a piece of gear): nothing may come in front of it. */
+let askedFor = false;
+let beforeNews: MainSection = 'telemetry';
+const shownListeners: Array<() => void> = [];
+/** The big window came into view: opened, shown again or restored. */
+export const onMainShown = (fn: () => void): void => void shownListeners.push(fn);
+const tellShown = () => shownListeners.forEach((fn) => fn());
+/** Changes with every page opened; null while the window is out of view or shows a page just asked for. */
+export const mainOpened = (): number | null => (win && !win.isDestroyed() && win.isVisible() && !win.isMinimized() && !askedFor && state.section !== 'whats-new' ? state.opened : null);
+
+/** Puts the news in the content area. The window is not opened, raised or focused. */
+export function showNews(): boolean {
+  if (mainOpened() === null) return false;
+  goTo('whats-new');
+  return true;
+}
+/** Back to what was there before. */
+export function leaveNews(): boolean {
+  if (state.section !== 'whats-new') return false;
+  goTo(beforeNews, isWebSection(beforeNews) ? (targetPath ?? undefined) : undefined);
+  return true;
+}
+
 /** Show a place from the player's own telemetry on the map. */
 export function openOwnPlace(link: string): boolean {
   ownPlace = link;
   return openMainView('map', { path: link });
+}
+
+/** A link on the Map pop-out: the page opens in the main window, brought to the front, and the map stays. */
+export function openFromMap(path: string): boolean {
+  if (!openMainView(sectionOfUrl(path) ?? (isWebSection(state.section) ? state.section : 'profile'), { path })) return false;
+  const w = getWebContentWindow();
+  if (w && !w.isDestroyed() && !w.isVisible()) w.show();
+  return true;
 }
 
 /** The page of a piece of gear, from the telemetry page or its own window. The bar then has a way back. */
@@ -487,6 +523,7 @@ export function openFromTelemetry(path: string): boolean {
 
 function goTo(section: MainSection, path?: string): void {
   clearSearchDrop();
+  if (section === 'whats-new' && state.section !== 'whats-new') beforeNews = state.section;
   setState({ section, opened: state.opened + 1, back: false });
   broadcastStatus();
   if (isWebSection(section)) void show(path ?? sectionPath(section as WebSection, username()));
@@ -511,6 +548,7 @@ export function registerMainViewIpc(): void {
     if (fresh && state.back && gearPage) openFromTelemetry(gearPage);
     else if (fresh || (isWebSection(state.section) && state.web.phase === 'idle')) goTo(state.section);
     else layout();
+    if (fresh) tellShown();
     return state;
   });
   ipcMain.on('main-view:header', (e, h: unknown, bar: unknown) => {

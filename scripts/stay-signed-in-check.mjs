@@ -30,7 +30,7 @@ const post = (p, body) => fetch(API + p, { method: 'POST', headers: { 'content-t
 const tmp = process.env.CHECK_TMP ?? os.tmpdir();
 
 const dir = fs.mkdtempSync(path.join(tmp, 'vl-stay-'));
-fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false }));
+fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false }));
 let app, log = '', port, inspector;
 const until = async (what, fn, ms = 90_000) => {
   for (const end = Date.now() + ms; ; await sleep(200)) {

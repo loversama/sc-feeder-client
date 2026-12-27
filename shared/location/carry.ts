@@ -35,19 +35,19 @@ export const FOOT_SPEED = 5;
 export const MAX_FLYING_SPEED = 2500;
 /** Longest stretch between two frames that is worked out; anything more only widens the error. */
 export const MAX_STEP_S = 1.5;
-/** Walked this far without a reading, it is no position any more, metres. */
-export const TOO_LOOSE = 5000;
 /**
- * At a body the estimate ends beyond this. In open space it never does: a system is millions of km wide, and a
- * position with a big ± is far better than none.
+ * At a body the estimate ends only when its ± says nothing: more than the body's radius, and never below this. Neither
+ * a long flight nor an old reading ends it: the ± grows honestly instead. In open space it never does: a system is
+ * millions of km wide, and a position with a big ± is far better than none.
  */
 export const MAX_ERROR = 95_000;
+const meaningless = (c: { bodyId: string | null; error: number }) => !!c.bodyId && c.error > Math.max(MAX_ERROR, bodyById(c.bodyId)!.radius);
 /** A body is left this far beyond its zone, so that a ship at the edge does not go in and out. */
 export const LEAVE_ZONE = 1.05;
 /** Right after a reading, telemetry that still says "jumping" is the end of the jump the reading was taken after. */
 export const JUMP_TAIL_MS = 10_000;
-/** A reading older than this is over, however still the ship stood. */
-export const MAX_AGE_MS = 30 * 60_000;
+/** Telemetry gone this long is a real loss: what happened meanwhile cannot be told, so the position is over. */
+export const LOST_MS = 10 * 60_000;
 
 export type Motion = {
   /** Is the player in a vehicle that reports flight data? */
@@ -88,8 +88,6 @@ export type Carry = {
   calm: boolean;
   /** The last real reading; null when there is none and the point is a named site. */
   readAt: number | null;
-  /** Metres walked since. */
-  walked: number;
   /** The nose at the last frame, and how long it has been nearly still. */
   heading: number | null;
   steadyS: number;
@@ -114,7 +112,7 @@ export function startCarry(p: Vec, at: number, system?: string | null): Carry {
   return {
     system: body?.system ?? system ?? '', bodyId: body?.id ?? null, point: p, lat: s.lat, lon: s.lon, height: s.height,
     fixAt: at, at, error: FIX_ERROR, altitude0: null, height0: s.height, speed: 0, calm: false, ended: null,
-    readAt: at, walked: 0, heading: null, steadyS: 0, from: { lat: s.lat, lon: s.lon, steady: true, speed: null }, track: null, tight: null, checked: false, climb: 0,
+    readAt: at, heading: null, steadyS: 0, from: { lat: s.lat, lon: s.lon, steady: true, speed: null }, track: null, tight: null, checked: false, climb: 0,
   };
 }
 
@@ -149,7 +147,7 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   if (c.ended || now <= c.at) return c;
   const dt = (now - c.at) / 1000;
   const n: Carry = { ...c, at: now };
-  if (now - c.fixAt > MAX_AGE_MS) return { ...n, ended: 'old' };
+  if (now - c.at > LOST_MS) return { ...n, ended: 'old' };
   if (m.quantum || (sane(m.speed) && m.speed > MAX_FLYING_SPEED)) {
     // a reading from just after a jump: the tail of that jump must not end it, a new jump does
     return !c.calm && now - c.fixAt < JUMP_TAIL_MS ? n : { ...n, ended: 'quantum' };
@@ -159,11 +157,10 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     n.speed = n.climb = 0;
     n.course = n.drift = undefined;
     n.error += FOOT_SPEED * dt;
-    n.walked += FOOT_SPEED * dt;
     n.heading = null;
     n.steadyS = 0;
     n.from = { ...c.from, steady: false };
-    return n.bodyId && n.walked > TOO_LOOSE ? { ...n, ended: 'loose' } : n;
+    return meaningless(n) ? { ...n, ended: 'loose' } : n;
   }
   n.speed = sane(m.speed) ? Math.abs(m.speed) : c.speed;
   const stepS = Math.min(dt, MAX_STEP_S);
@@ -171,7 +168,9 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   const turned = m.heading === null || c.heading === null ? null : Math.abs(wrap180(m.heading - c.heading));
   const still = m.heading !== null && (turned === null || turned <= TURN_PER_S * Math.max(dt, 0.5));
   // the first frame has nothing to compare with: it counts as settled
-  n.steadyS = !still || !m.coupled ? 0 : c.heading === null && c.at === c.fixAt ? SETTLE_S : c.steadyS + stepS;
+  // not said is not the same as switched off: only an explicit "decoupled" takes the nose's direction away
+  const coupled = m.coupled !== false;
+  n.steadyS = !still || !coupled ? 0 : c.heading === null && c.at === c.fixAt ? SETTLE_S : c.steadyS + stepS;
   n.heading = m.heading;
   const speed0 = c.from.speed ?? n.speed;
   n.from = { ...c.from, speed: speed0 };
@@ -182,10 +181,11 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   if (!m.landed) {
     const climb = sane(m.climb) ? m.climb : 0;
     const body = c.bodyId ? bodyById(c.bodyId) : null;
-    if (body && n.steadyS >= SETTLE_S && m.heading !== null) {
+    // coupled, the ship goes where its nose points, a turn included: standing still would be further off
+    if (body && coupled && m.heading !== null) {
       const track = c.track && Math.abs(wrap180(m.heading - c.track.heading)) <= TRACK_HOLD_DEG ? c.track.offset : 0;
       n.course = mod(m.heading + track, 360);
-      n.drift = n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : BLIND_PER_METRE;
+      n.drift = n.steadyS < SETTLE_S ? BLIND_PER_METRE : n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : BLIND_PER_METRE;
     }
     n.climb = climb;
     // the one rule the server and the map carry on with, too
@@ -208,7 +208,7 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     n.point = pointOf(body, n, now);
     n.bodyId = null;
   }
-  return n.bodyId && n.error > MAX_ERROR ? { ...n, ended: 'loose' } : n;
+  return meaningless(n) ? { ...n, ended: 'loose' } : n;
 }
 
 /** What may be shown and shared at `now`; null when there is nothing honest to show. */
@@ -236,10 +236,18 @@ export const QUIET_MS = 10_000;
  * (Nyx I is: a landing at a named site, Dec 27).
  */
 export const UNCONFIRMED_M = 4000;
-const unconfirmed = (c: Carry) => (c.bodyId && !c.checked && c.bodyId !== 'nyx-i' && (c.bodyId === 'hurston' || c.system === 'pyro' || c.system === 'nyx') ? UNCONFIRMED_M : 0);
+/**
+ * Bodies whose turn a second reading of the game's data (July 2026) does not share: how far that puts a place on the
+ * ground, metres. Fuego has no turn there at all: it could be anywhere round its circle.
+ */
+export const TURN_DOUBT_M: Record<string, number> = { yela: 16_000, adir: 270_000, vuur: 145_000, fuego: Math.round(Math.PI * 465_670) };
+function unconfirmed(c: Carry): number {
+  if (!c.bodyId || c.checked || c.bodyId === 'nyx-i') return 0;
+  return TURN_DOUBT_M[c.bodyId] ?? (c.bodyId === 'hurston' || c.system === 'pyro' || c.system === 'nyx' ? UNCONFIRMED_M : 0);
+}
 
 export function livePosition(c: Carry | null, now: number): LivePosition | null {
-  if (!c || c.ended || now - c.fixAt > MAX_AGE_MS) return null;
+  if (!c || c.ended) return null;
   if (now - c.at > QUIET_MS && now - c.fixAt > QUIET_MS) return null;
   const body = c.bodyId ? bodyById(c.bodyId) : null;
   const moved = c.error > FIX_ERROR + 1;

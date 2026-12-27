@@ -1,5 +1,6 @@
 /** What the box under the compass says at each stage (ROUTE-DESIGN.md, section 3). Pure. */
 import { wrap180 } from './geo';
+import { cardinal } from './compass';
 import type { RouteView } from './route';
 
 export type RouteGlyph = 'jump' | 'spool' | 'run' | 'gate' | 'ground' | 'done' | 'ended' | 'lost';
@@ -11,11 +12,15 @@ export type RouteBoxState = {
   stepLine: string;
   title: string;
   detail: string;
+  /** "then: ..." under it; '' = no line. */
+  then: string;
   /** A key to name after the detail ("Through? Press F9"). */
   key: string;
   big: string;
   small: string;
   glyph: RouteGlyph;
+  /** On foot: the way to go, for the dial. */
+  letters?: string;
   /** Names in the words above that may be shortened when they don't fit. */
   names: string[];
   /** A position is on its way: a moving sign stands where the distance will be. */
@@ -62,7 +67,7 @@ export function cutMiddle(text: string, names: string[], fits: (t: string) => bo
 
 export function boxState(v: RouteView, heading: number | null, keyName: string): RouteBoxState {
   const out: RouteBoxState = {
-    id: v.id, stage: v.stage, step: v.step, of: v.of, stepLine: `STEP ${v.step + 1} OF ${v.of}`, title: v.say, detail: '', key: '',
+    id: v.id, stage: v.stage, step: v.step, of: v.of, stepLine: `STEP ${v.step + 1} OF ${v.of}`, title: v.say, detail: '', then: v.then && (v.stage === 'go' || v.stage === 'set' || v.stage === 'spooling' || v.stage === 'aligning' || v.stage === 'jumping') ? `then: ${v.then}` : '', key: '',
     big: v.distance === null ? '' : farText(v.distance), small: '', glyph: 'jump', spool: v.spool / 100, bearing: v.targetBearing, names: [v.to, v.target].filter(Boolean),
   };
   if (v.stage === 'arrived') return { ...out, stepLine: 'ROUTE', title: 'Arrived', detail: [v.target, v.targetPlace].filter(Boolean).join(' · '), big: '', glyph: 'done', bearing: null };
@@ -70,13 +75,15 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
   if (v.waiting) {
     const title = v.kind === 'quantum' ? 'Arrived' : v.kind === 'descend' ? v.say : `Fly to ${v.target}`;
     const glyph = v.kind === 'quantum' ? 'done' : 'ground';
-    return { ...out, title, detail: v.waiting.line, small: out.big ? 'last known' : '', busy: v.waiting.busy && !out.big, glyph, bearing: null };
+    return { ...out, title, detail: v.waiting.line || (v.waiting.busy ? 'Checking your position' : ''), small: out.big ? 'last known' : '', busy: v.waiting.busy && !out.big, glyph, bearing: null };
   }
   if (v.stage === 'lost') return { ...out, title: 'Position lost', detail: v.needsReading ? 'Type /showlocation' : 'Waiting for the game', small: out.big ? 'last known' : '', glyph: 'lost', bearing: null };
   if (v.stage === 'off') return { ...out, stepLine: 'ROUTE', title: 'Off the route', detail: `To ${v.target}`, glyph: v.bearing === null ? 'jump' : 'ground', bearing: v.bearing ?? v.targetBearing };
   if (v.stage === 'jumping') return { ...out, title: `Jumping to ${v.to}`, detail: 'In quantum', small: v.seconds === null ? '' : `${Math.max(0, Math.round(v.seconds))} s left`, glyph: 'run' };
   const confirm = v.confirm && keyName ? keyName : '';
-  if (v.kind === 'quantum') {
+  if (v.kind === 'climb') {
+    out.glyph = 'jump';
+  } else if (v.kind === 'quantum') {
     out.glyph = v.stage === 'set' ? 'jump' : 'spool';
     out.detail = v.stage === 'aligning' ? 'Lining up' : v.stage === 'spooling' ? 'Drive spooling' : 'Set it as your quantum target';
     out.small = out.big && v.from ? `from ${capital(v.from)}` : '';
@@ -91,12 +98,17 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
     out.bearing = v.bearing ?? v.targetBearing;
     const rise = v.rise !== null && Math.abs(v.rise) >= 100 ? `${farText(Math.abs(v.rise))} ${v.rise < 0 ? 'below' : 'above'} you` : '';
     out.detail = [v.target, rise].filter(Boolean).join(' · ');
+    if (v.foot && v.bearing !== null && v.distance !== null) {
+      // on foot nobody knows which way you face: a compass direction, never left or right
+      return { ...out, title: `Go ${cardinal(v.bearing)}, ${farText(v.distance)}`, big: '', small: '', bearing: null, letters: cardinal(v.bearing) };
+    }
     if (v.bearing !== null) {
       const off = heading === null ? 0 : wrap180(v.bearing - heading);
       out.title = Math.abs(off) > TURN_DEG ? `Turn ${off < 0 ? 'left' : 'right'} to ${degrees(v.bearing)}` : `${v.foot ? 'Go' : 'Fly'} heading ${degrees(v.bearing)}`;
       if (v.seconds !== null && Math.abs(off) < 90) out.small = timeText(v.seconds);
     }
   }
+  if (v.checking) out.detail = 'Checking your position';
   if (confirm) {
     out.detail = v.kind === 'gate' ? 'Through? Press' : 'There? Press';
     out.key = confirm;

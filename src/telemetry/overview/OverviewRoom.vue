@@ -10,7 +10,7 @@ import PeopleWall from '../people/PeopleWall.vue';
 import { FEW } from '../people/few';
 import PartyNames from './PartyNames.vue';
 import OverviewTable from './OverviewTable.vue';
-import { counts, itemOf, shown, sorted, type Filter, type SortKey } from './rules';
+import { counts, itemOf, shown, sorted, withoutSelf, type Filter, type SortKey } from './rules';
 import { autoSize, noSeats, places, settle, storedSize, takenAway, wallOf, type Size } from '../people/rules';
 import { useAppWallHost, type WallApi } from '../cams/app-host';
 import { provideWallClock } from '../cams/rules/clock';
@@ -29,6 +29,7 @@ const PICTURE_KEY = 'telemetry.overview.picture';
 /** Large, Small or Table, remembered for Org and for Party; LAYOUT_KEY is what both had before. */
 const SIZE_KEY = `${LAYOUT_KEY}.${props.kind}`;
 const AUTO_KEY = `telemetry.overview.auto.${props.kind}`;
+const HIDE_KEY = 'telemetry.overview.hideMe';
 
 const orgs = ref<string[]>([]);
 /** Party: only the own log knows of one; PartyNames says so instead of "not in a party". */
@@ -108,7 +109,10 @@ watch(
   },
   { immediate: true },
 );
-const items = computed(() => frame.value.tiles.map((t) => itemOf(t, frame.value.doing.get(t.id))));
+/** Org only: whether your own panel is left out, on this device. */
+const hideMe = ref(props.kind === 'org' && localStorage.getItem(HIDE_KEY) === '1');
+const setHideMe = (on: boolean) => localStorage.setItem(HIDE_KEY, (hideMe.value = on) ? '1' : '0');
+const items = computed(() => withoutSelf(frame.value.tiles, hideMe.value ? host.selfId() : null).map((t) => itemOf(t, frame.value.doing.get(t.id))));
 const count = computed(() => counts(items.value));
 const filter = ref<Filter>('all');
 const search = ref('');
@@ -233,6 +237,7 @@ const empty = computed(() => {
   if (props.kind === 'org' && answered.value && !orgs.value.length) return 'You are in no org here. Verify your org on voidlog.gg and it opens here.';
   if (status.value === 'connecting') return 'Connecting';
   if (items.value.length) return 'Nobody matches.';
+  if (hideMe.value && frame.value.tiles.length) return 'Only you are live here. Untick "Hide me" to see your own panel.';
   if (props.kind === 'party') return status.value === 'none' ? 'You are not in a party. Join one in the game and it opens here.' : 'Party members appear while they play with the app running.';
   return status.value === 'denied' ? 'Only verified members can open this org.' : 'Nobody here right now. Members appear while they play and share live telemetry with this org.';
 });
@@ -258,6 +263,7 @@ const empty = computed(() => {
           <div role="group" aria-label="Picture">
             <button v-for="p in PICTURES" :key="p" type="button" :class="{ on: picture === p }" :aria-pressed="picture === p" :data-test="`ov-picture-${p}`" @click="setPicture(p)">{{ PICTURE_WORD[p] }}</button>
           </div>
+          <label v-if="kind === 'org'" class="tick"><input type="checkbox" :checked="hideMe" data-test="ov-hide-me" @change="setHideMe(($event.target as HTMLInputElement).checked)" />Hide me</label>
           <input v-if="count.all >= 8 || search" v-model="search" type="search" placeholder="Search" aria-label="Search by name" />
           <button type="button" :class="{ on: panel }" :aria-pressed="panel" data-test="ov-events" @click="panel = !panel">Events</button>
           <button v-if="kind === 'party'" type="button" data-test="ov-manage" @click="sitePage('/party')">Manage party</button>
@@ -307,6 +313,7 @@ nav, .tools, .tools > div, .menu > div { display: flex; } .view { display: none;
 input { width: 130px; padding: 0 10px; border: 0; border-left: 1px solid var(--tl-line-soft); background: none; color: var(--tl-text); font: inherit; font-size: 12px; }
 .mid { flex: 1; min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); gap: 8px; } .mid.paneled { grid-template-columns: minmax(0, 1fr) 320px; }
 .scroll { min-width: 0; min-height: 0; overflow: hidden auto; scrollbar-width: thin; scrollbar-color: var(--tl-faint) transparent; } .scroll.sideways { overflow: auto hidden; }
+.tick { display: flex; align-items: center; gap: 6px; min-height: 38px; padding: 0 12px; font-size: 12px; font-weight: 700; color: var(--tl-dim); cursor: pointer; white-space: nowrap; } .tick input { width: auto; accent-color: var(--tl-acc); }
 .msg { margin: 40px auto; max-width: 44ch; text-align: center; }
 .log { min-height: 0; display: flex; flex-direction: column; background: var(--tl-panel); border: 1px solid var(--tl-line); }
 .log header { flex: none; display: flex; border-bottom: 1px solid var(--tl-line); } .log button { border: 0; background: none; font: inherit; color: inherit; cursor: pointer; }

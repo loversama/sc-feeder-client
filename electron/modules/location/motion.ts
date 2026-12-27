@@ -39,10 +39,11 @@ export function motionOf(state: Sections, now: number, jumping: boolean): Motion
   const aboard = !!flight.instruments;
   // Inside a section the game leaves a zero out, so a missing speed is 0. A missing heading is "no compass here".
   const speed = aboard ? num(ins.speed) : null;
-  const coupled = obj(obj(flight.settings).ifcs_coupled);
+  // Sent and empty = switched off (decoupled); not sent at all = not known.
+  const coupled = obj(flight.settings).ifcs_coupled;
   const quantum = jumping || (speed ?? 0) > MAX_FLYING_SPEED;
   return {
-    coupled: truthy(coupled.active),
+    ...(coupled === undefined ? {} : { coupled: truthy(obj(coupled).active) }),
     aboard,
     // only a heading that can be believed: everything that steers by it gets this one
     heading: headingToTrust({

@@ -1,15 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue';
-import { headingText, place, ticks, type CompassState } from '../../../shared/location/compass';
+import { cardinal, headingText, place, ticks, type CompassState } from '../../../shared/location/compass';
 
 const props = defineProps<{ state: CompassState }>();
-const marks = computed(() => ticks(props.state.heading ?? 0));
-const placed = computed(() => place(props.state.heading ?? 0, props.state.markers));
+const marks = computed(() => ticks(props.state.heading));
+// with no direction there is nowhere on the strip to put anybody: they are in the list
+const placed = computed(() => (props.state.strip === 'none' ? [] : place(props.state.heading, props.state.markers)));
 const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
 </script>
 
 <template>
-  <div class="compass">
+  <div class="compass" :class="state.strip">
     <div class="tape">
       <div v-for="t in marks" :key="t.deg" class="tick" :class="{ major: t.major, named: !!t.label }" :style="{ left: pct(t.x) }">
         <i />
@@ -17,8 +18,12 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
       </div>
       <div class="needle" />
     </div>
-    <div class="heading">{{ headingText(state.heading ?? 0) }}</div>
-    <div v-if="state.more" class="rest">+{{ state.more }}</div>
+    <div v-if="state.strip === 'nose'" class="heading">{{ headingText(state.heading) }}</div>
+    <div v-else-if="state.strip === 'walked'" class="heading">
+      <template v-if="state.ship">Ship faced {{ cardinal(state.heading) }}</template>
+      <template v-else><svg class="walker" viewBox="0 0 12 14"><circle cx="7" cy="2" r="1.7" /><path d="M7 4.5L5.5 8.5l2 2V13.5M5.5 8.5L3.5 13M6.5 5.5L3.5 7v2M7 5.5l1.5 2 2 1" /></svg>Walking {{ cardinal(state.heading) }}</template>
+    </div>
+    <div v-if="state.more && state.strip !== 'none'" class="rest">+{{ state.more }}</div>
     <!-- a mark that changes sides is a new one: it must not slide across the strip -->
     <template v-for="m in placed" :key="`${m.key}:${m.off}`">
       <b class="pin" :class="[m.kind, { left: m.off < 0, right: m.off > 0, stale: m.stale }]" :style="{ left: pct(m.x) }" />
@@ -155,6 +160,44 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
 }
 .words.stale .name {
   color: #a1a1ae;
+}
+/* the way walked is calmer than the nose; with no direction the strip rests */
+.walked .tape .tick {
+  opacity: 0.75;
+}
+.walked .needle {
+  background: #9a9aa8;
+}
+.none .tape .tick {
+  opacity: 0.4;
+}
+/* no direction, no north: plain ticks, no letters, no numbers, no middle mark */
+.none .tick span,
+.none .needle {
+  display: none;
+}
+.none .tick i {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.6);
+}
+.none .tape {
+  border-top-color: #6d6d78;
+}
+.walked .heading {
+  white-space: nowrap;
+  letter-spacing: 0.02em;
+}
+.walker {
+  width: 9px;
+  height: 11px;
+  margin-right: 4px;
+  vertical-align: -1px;
+  fill: #ececf1;
+  stroke: #ececf1;
+  stroke-width: 1.4;
+}
+.walker path {
+  fill: none;
 }
 .rest {
   position: absolute;

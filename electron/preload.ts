@@ -734,6 +734,12 @@ contextBridge.exposeInMainWorld('voidlogSearchDrop', {
 });
 
 // --- Main window sections (modules/main-view.ts) ---
+contextBridge.exposeInMainWorld('voidlogWhatsNew', {
+  open: () => ipcRenderer.invoke('whats-new:open'),
+  done: () => ipcRenderer.invoke('whats-new:done'),
+  earlier: () => ipcRenderer.invoke('whats-new:earlier'),
+});
+
 contextBridge.exposeInMainWorld('voidlogMainView', {
   ready: (headerHeight: number) => ipcRenderer.invoke('main-view:ready', headerHeight),
   header: (height: number, bar?: number) => ipcRenderer.send('main-view:header', height, bar),

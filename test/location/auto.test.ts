@@ -216,13 +216,13 @@ function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['sit
   const got: number[] = [];
   const status: string[] = [];
   const lines: string[] = [];
-  const state = { now: T, on: opts.on ?? true, kind: opts.kind ?? ('standing' as AskInput['situation']), down: new Set<number>() };
+  const state = { now: T, on: opts.on ?? true, kind: opts.kind ?? ('standing' as AskInput['situation']), down: new Set<number>(), fixAt: opts.fixAt ?? null, arrivedAt: null as number | null };
   const deps: AutoDeps = {
     keys: { ...f.keys, down: (vk) => state.down.has(vk), capsLock: () => false },
     now: () => state.now,
     on: () => state.on,
     gameRunning: () => true,
-    situation: (now) => ({ gapS: 30, liveSince: T - 60_000, fixAt: opts.fixAt ?? null, position: null, situation: state.kind, standingSince: now - 1000, arrivedAt: null, inTown: false }),
+    situation: (now) => ({ gapS: 30, liveSince: T - 60_000, fixAt: state.fixAt, position: null, situation: state.kind, standingSince: now - 1000, arrivedAt: state.arrivedAt, inTown: false }),
     moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: false, ...opts.moment }),
     readClipboard: () => f.clip,
     saveClipboard: () => {
@@ -370,6 +370,74 @@ test('auto: after F12 flying waits for a new proof; after Escape only a moment',
     await a.tick();
     assert.equal(f.sent.length, sentAfter, `key ${key}`);
   }
+});
+
+/** A jump, and then a ship that only drifts. `wait` says how many tries there have been since it arrived. */
+async function jumped(g: ReturnType<typeof auto>, kind: 'space' | 'flying') {
+  g.state.kind = 'quantum';
+  g.state.now += 60_000;
+  await g.a.tick();
+  g.state.kind = kind;
+  g.state.arrivedAt = g.state.now;
+  const before = g.f.sent.length;
+  return async (ms: number) => {
+    g.state.now += ms;
+    await g.a.tick();
+    return g.f.sent.length - before;
+  };
+}
+const tap = async (g: ReturnType<typeof auto>, vk: number) => {
+  g.state.down.add(vk);
+  await g.a.tick();
+  g.state.down.clear();
+  g.state.now += 1000;
+  await g.a.tick();
+};
+
+test('auto: with a proven chat the map before a jump changes nothing: asked while the ship drifts', async () => {
+  const g = auto();
+  await g.a.tick();
+  g.state.fixAt = g.state.now;
+  g.state.kind = 'flying';
+  g.state.now += 60_000;
+  await tap(g, VK.f2);
+  await tap(g, VK.f2);
+  const wait = await jumped(g, 'flying');
+  assert.equal(await wait(11_000), 1);
+});
+
+test('auto: unproven (F12 pressed, or the first try in flight brought nothing), an arrival still gets its try', async () => {
+  for (const kind of ['space', 'flying'] as const) {
+    // F12 hidden and shown again: nothing proves the chat since
+    const f12 = auto();
+    await f12.a.tick();
+    f12.state.fixAt = f12.state.now;
+    f12.state.kind = kind;
+    await tap(f12, VK.f12);
+    await tap(f12, VK.f12);
+    assert.equal(await (await jumped(f12, kind))(4000), 1, `F12, ${kind}`);
+    // never a reading: the one try after take-off went unanswered
+    const none = auto({ answer: null, kind });
+    await none.a.tick();
+    assert.equal(none.f.sent.length, 1);
+    assert.equal(await (await jumped(none, kind))(4000), 1, `no reading yet, ${kind}`);
+  }
+});
+
+test('auto: the unproven try waits three seconds without a key and is one per arrival; two unanswered stop it', async () => {
+  const g = auto({ answer: null, fixAt: T - 200_000 });
+  g.state.kind = 'space';
+  const wait = await jumped(g, 'space');
+  g.f.held = true;
+  assert.equal(await wait(0), 0);
+  g.f.held = false;
+  assert.equal(await wait(2900), 0);
+  assert.equal(await wait(200), 1);
+  for (let i = 0; i < 4; i++) assert.equal(await wait(60_000), 1);
+  assert.equal(g.a.willAsk('space', g.state.fixAt, g.state.arrivedAt), false);
+  g.state.arrivedAt = g.state.now;
+  assert.equal(await wait(4000), 2);
+  assert.equal(g.a.stopped, true);
 });
 
 test('auto: a reading of the player’s own starts it again', async () => {

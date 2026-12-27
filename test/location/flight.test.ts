@@ -3,7 +3,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carryOn, learnFrom, livePosition, startCarry, SITE_M, type Carry, type Motion } from '../../shared/location/carry';
+import { carryOn, learnFrom, livePosition, startCarry, SITE_M, TURN_DOUBT_M, type Carry, type Motion } from '../../shared/location/carry';
 import { needAsk } from '../../shared/location/ask';
 import { ALL_BODIES, bodyById, groundDistance, pointOf, siteNamed, step } from '../../shared/location/geo';
 import { LocationService, SETTLE_MS } from '../../electron/modules/location/location-service';
@@ -263,9 +263,11 @@ test('the message carries what is needed to carry on the same way, and says why 
   // nothing new: told once; then the switch: told again, so that the server lets go at once
   for (const [gone, shared] of [['none', true], ['none', true], ['off', false], ['off', false]] as const) sender.tick(null, shared, T + 5000, gone);
   assert.deepEqual(got.slice(1), [[null, 'none'], [null, 'off']]);
-  // a turning ship: no course, the point is held
-  const turning = carryOn(carryOn(read('daymar', 10, 20, 2000, T), flight, T + 250), { ...flight, heading: 140, speed: 500 }, T + 500);
-  assert.equal(turning.course, undefined);
+  // a turning ship goes with its nose, with the wide ±; decoupled it gets no course and the point is held
+  const first = carryOn(read('daymar', 10, 20, 2000, T), flight, T + 250);
+  const turning = carryOn(first, { ...flight, heading: 140, speed: 500 }, T + 500);
+  assert.deepEqual([turning.course, turning.drift], [140, 2]);
+  assert.equal(carryOn(first, { ...flight, heading: 140, speed: 500, coupled: false }, T + 500).course, undefined);
   // a ± beyond what may be sent: nothing rather than a wrong number
   assert.equal(positionOf({ ...source, position: { ...source.position, error: MAX_SENT_ERROR + 1 } }, T), null);
 });
@@ -298,3 +300,20 @@ test('a site the game does not name: a landed reading right at it confirms the t
   read(3, 3);
   assert.equal(s.carried!.checked, true, 'confirmed for that body from then on');
 });
+
+test('a body whose turn is in doubt says so in the ±, until a reading has checked it', () => {
+  const error = (id: string, checked = false) => {
+    const b = bodyById(id)!;
+    const c = startCarry(pointOf(b, { lat: 10, lon: 20, height: 0 }, T), T, b.system);
+    return livePosition({ ...c, checked }, T)!.error;
+  };
+  assert.deepEqual([error('yela'), error('adir'), error('vuur')], [16_030, 270_030, 145_030]);
+  assert.equal(error('adir', true), 30);
+  assert.equal(error('daymar'), 30);
+  // confirmed by two landings: no extra ± on Nyx I, the rest of its system keeps it
+  assert.equal(error('nyx-i'), 30);
+  // Fuego: no exact position, and so nothing the server is sent
+  assert.ok(error('fuego') > MAX_SENT_ERROR);
+  assert.equal(TURN_DOUBT_M.fuego, Math.round(Math.PI * bodyById('fuego')!.radius));
+});
+

@@ -36,6 +36,8 @@ export type LocationDeps = {
   onRead?(): void;
   /** The carried position has just ended, and why. */
   onEnded?(why: Ended): void;
+  /** How good the carried position was when the next reading came: distances and times only, no place. */
+  onReading?(r: { off: number; said: number; seconds: number; speed: number; course: boolean }): void;
   now?(): number;
 };
 
@@ -134,6 +136,11 @@ export class LocationService {
     if (turn !== undefined) {
       c.lon = c.from.lon = wrap180(c.lon + turn);
       c.checked = true;
+    }
+    const before = this.#carry;
+    if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId && at > before.fixAt) {
+      const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
+      this.#d.onReading?.({ off: Math.round(off), said: Math.round(before.error), seconds: Math.round((at - before.fixAt) / 1000), speed: Math.round(before.speed), course: before.course !== undefined });
     }
     this.#carry = c;
   }
