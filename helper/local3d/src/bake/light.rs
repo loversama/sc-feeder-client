@@ -350,3 +350,65 @@ pub fn run(input: &[u8], times: &mut Vec<(&'static str, u64)>) -> R<Vec<u8>> {
     lap("pack", times);
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A made-up place, as the bytes `run` reads: bumpy ground with slabs over parts of it, so that there are
+    /// shadows to halve triangles along, and enough triangles for the ray tree to be built on several threads.
+    fn made_up() -> Vec<u8> {
+        const ACROSS: usize = 72;
+        const CELL: f64 = 6.0;
+        let high = |i: usize, j: usize| ((i * 37 + j * 91) % 23) as f64 * 0.11;
+        let mut quads: Vec<([[f64; 3]; 4], i32)> = Vec::new();
+        for j in 0..ACROSS {
+            for i in 0..ACROSS {
+                let at = |i: usize, j: usize| [i as f64 * CELL, j as f64 * CELL, high(i, j)];
+                quads.push(([at(i, j), at(i + 1, j), at(i + 1, j + 1), at(i, j + 1)], ((i + j) % 3) as i32));
+            }
+        }
+        for k in 0..60 {
+            let (x, y, z) = ((k * 53 % 400) as f64, (k * 97 % 400) as f64, 7.0 + (k % 5) as f64 * 3.0);
+            quads.push(([[x, y, z], [x + 17.0, y, z], [x + 17.0, y + 13.0, z], [x, y + 13.0, z]], 3));
+        }
+        let (tris, others) = (quads.len() * 2, 24);
+        let mut out = b"VLL1".to_vec();
+        for n in [tris, 12, 1, others] {
+            out.extend((n as u32).to_le_bytes());
+        }
+        let mut put = |values: &[f64]| values.iter().for_each(|v| out.extend(v.to_le_bytes()));
+        put(&[35.0, 40.0, 900.0]); // the sun's two angles, the hangar's power
+        put(&[210.0, 210.0, 5.0]);
+        for k in 0..others {
+            let x = (k * 17) as f64;
+            put(&[x, x, 40.0, 0.0, 0.0, -1.0, 100.0, (k % 2) as f64]);
+        }
+        let halves = |q: &[[f64; 3]; 4]| [[q[0], q[1], q[2]], [q[0], q[2], q[3]]];
+        for (q, _) in &quads {
+            halves(q).iter().flatten().for_each(|p| put(p));
+        }
+        (0..tris * 3).for_each(|_| put(&[0.0, 0.0, 1.0]));
+        for (q, _) in &quads {
+            halves(q).iter().flatten().for_each(|p| put(&[p[0] / CELL, p[1] / CELL]));
+        }
+        for (_, surface) in &quads {
+            (0..2).for_each(|_| out.extend(surface.to_le_bytes()));
+        }
+        out
+    }
+
+    #[test]
+    fn the_same_bytes_with_any_number_of_threads() {
+        let input = made_up();
+        let with = |threads: usize| {
+            let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
+            pool.install(|| run(&input, &mut Vec::new()).map_err(|e| e.to_string())).unwrap()
+        };
+        let one = with(1);
+        assert!(one.len() > input.len() / 2, "nothing came out");
+        for threads in [3, 8] {
+            assert!(with(threads) == one, "{threads} threads give other bytes than one");
+        }
+    }
+}

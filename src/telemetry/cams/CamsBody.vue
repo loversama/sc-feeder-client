@@ -4,7 +4,7 @@
  * they are closed), their guns as on the Org card and the rest by name. Gear not known: the grey shape.
  */
 import { computed, shallowRef } from 'vue';
-import { local3d } from '../figure/built';
+import { holdsBack, local3d } from '../figure/built';
 import InjuryFigure from '../figure/InjuryFigure.vue';
 import OverviewGuns from '../overview/OverviewGuns.vue';
 import { gunsOf } from '../overview/rules';
@@ -28,8 +28,8 @@ const kit = computed(() => kitFromGear(props.gear, (cls) => (names.value ? itemN
 const worn = computed(() => (kit.value ? gearRows(kit.value).filter((r) => r.state === 'worn' && r.name && !PICTURED.has(r.slot)) : []));
 /** Every gun gets its line. */
 const guns = computed(() => gunsOf(props.gear).length);
-/** The drawn person colours the hurt limbs but doesn't name them: in 2D the injuries are listed too. */
-const hurt = computed(() => (local3d.value.on ? [] : injuryRows(kit.value?.injuries, 0)));
+/** The drawn person colours the hurt limbs but doesn't name them: in 2D, and while something worn is being built, the injuries are listed too. */
+const hurt = computed(() => (local3d.value.on && !holdsBack(kit.value, body.value) ? [] : injuryRows(kit.value?.injuries, 0)));
 </script>
 
 <template>
