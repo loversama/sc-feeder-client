@@ -1,0 +1,83 @@
+<script setup lang="ts">
+/** Where there is no compass (open space, on foot): who is how far, without any direction. */
+import { cutName, markerFar, type CompassState } from '../../../shared/location/compass';
+
+defineProps<{ state: CompassState; under: boolean }>();
+</script>
+
+<template>
+  <div class="list" :class="{ under }">
+    <div class="rows">
+      <div v-for="m in state.markers" :key="m.key" class="row" :class="[m.kind, { stale: m.stale }]">
+        <b />
+        <span class="name">{{ cutName(m.label, 20) }}</span>
+        <span class="far">{{ markerFar(m) }}</span>
+      </div>
+      <div v-if="state.more" class="rest">+{{ state.more }}</div>
+    </div>
+  </div>
+</template>
+
+<style scoped>
+@font-face { font-family: 'Compass Inter'; src: url('../../telemetry/fonts/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+.list {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 520px;
+  display: flex;
+  justify-content: center;
+  font-family: 'Compass Inter', 'Segoe UI', system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  font-size: 12px;
+  line-height: 18px;
+  color: #ececf1;
+  user-select: none;
+}
+/* under the route box */
+.list.under {
+  top: 68px;
+}
+.rows {
+  min-width: 190px;
+  padding: 3px 10px 4px;
+  background: rgba(11, 11, 14, 0.82);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-top: 2px solid rgb(132, 132, 252);
+}
+.row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  white-space: nowrap;
+}
+.row b {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  background: #4ade80;
+  box-shadow: 0 0 0 1px #000;
+}
+.row.org b {
+  background: #60a5fa;
+}
+.row.stale b {
+  background: #8b8b96;
+}
+.name {
+  font-weight: 600;
+}
+.far {
+  margin-left: auto;
+  padding-left: 14px;
+  color: #b4b4c0;
+}
+.row.stale .name {
+  color: #a1a1ae;
+}
+.rest {
+  text-align: right;
+  color: #b4b4c0;
+  font-size: 11px;
+}
+</style>

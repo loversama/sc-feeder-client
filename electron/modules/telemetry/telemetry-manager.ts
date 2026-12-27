@@ -54,8 +54,11 @@ let initialized = false;
 
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_') || 'unknown';
 const channelNow = () => activeChannel ?? getActiveChannelName();
-/** Location goes to the server only while telemetry is shared and an org or party was chosen for it. */
-export const sharesPosition = (): boolean => getTelemetrySettings().telemetryShare && sharesLocationTelemetry(knownSharing());
+/**
+ * The exact position goes to the server only while telemetry is shared, and an org or party was chosen for location or
+ * the server says to send it (`sendExact`: never for somebody who switched location sharing off; it decides who sees it).
+ */
+export const sharesPosition = (): boolean => getTelemetrySettings().telemetryShare && (sharesLocationTelemetry(knownSharing()) || knownSharing()?.sendExact === true);
 
 function trackerFor(channel: string): LogDiffTracker {
   let t = trackers.get(channel);

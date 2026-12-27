@@ -5,8 +5,8 @@
  */
 import './route.css';
 import { wrap180 } from '../../shared/location/geo';
-import { headingText, ticks, type CompassMarker } from '../../shared/location/compass';
-import { cutMiddle, farText, type RouteBoxState, type RouteGlyph } from '../../shared/location/route-words';
+import { headingText, joinMarkers, KIND_RANK, markerFar, markerName, ticks, type CompassMarker } from '../../shared/location/compass';
+import { cutMiddle, type RouteBoxState, type RouteGlyph } from '../../shared/location/route-words';
 
 const OUT = 'cubic-bezier(.2,.8,.2,1)';
 const IN = 'cubic-bezier(.5,0,.9,.4)';
@@ -107,7 +107,7 @@ export class RouteBox {
     reel.style.transition = wrapped ? 'none' : '';
     reel.style.transform = `translateX(${-heading * PX}px)`;
     this.#$('.chip').textContent = headingText(heading);
-    this.#marks(markers);
+    this.#marks(joinMarkers(heading, markers));
   }
 
   #marks(markers: CompassMarker[]): void {
@@ -131,12 +131,13 @@ export class RouteBox {
         this.#pins.set(m.key, p);
       }
       p.marker = m;
-      const text = `${m.label}\n${farText(m.distance)}`;
+      p.el.classList.toggle('stale', !!m.stale);
+      const text = `${markerName(m)}\n${markerFar(m)}`;
       if (text !== p.text) {
         p.text = text;
         const far = document.createElement('em');
-        far.textContent = farText(m.distance);
-        p.el.querySelector('span')!.replaceChildren(m.label, far);
+        far.textContent = markerFar(m);
+        p.el.querySelector('span')!.replaceChildren(markerName(m), far);
         p.w = undefined;
       }
     }
@@ -148,7 +149,7 @@ export class RouteBox {
     const bearing = this.#latest?.bearing ?? null;
     const d = bearing === null ? null : wrap180(bearing - this.#heading);
     const ring: [number, number][] = d === null ? [] : [this.#side ? (this.#side < 0 ? [-260, -228] : [228, 260]) : [d * PX - 8, d * PX + 8]];
-    const pins = [...this.#pins.values()].sort((a, b) => Number(a.marker.kind !== 'party') - Number(b.marker.kind !== 'party') || a.marker.distance - b.marker.distance);
+    const pins = [...this.#pins.values()].sort((a, b) => KIND_RANK[a.marker.kind] - KIND_RANK[b.marker.kind] || a.marker.distance - b.marker.distance);
     for (const p of pins) {
       p.x = wrap180(p.marker.bearing - this.#heading) * PX;
       p.on = Math.abs(p.x) <= SEEN;
@@ -212,6 +213,9 @@ export class RouteBox {
     const mark = this.#$('.mark');
     const d = bearing === null || this.#space ? null : wrap180(bearing - this.#heading);
     mark.style.opacity = d === null ? '0' : '';
+    // no heading: the dial has no arrow either, "straight up" would read as "straight ahead"
+    const ptr = this.#root.querySelector<SVGElement>('.glyph:last-child .ptr');
+    if (ptr) ptr.style.display = d === null ? 'none' : '';
     if (d === null) {
       this.#side = 0;
       this.#locked = false;
@@ -225,7 +229,6 @@ export class RouteBox {
         this.#pulsedAt = performance.now();
         this.#$('.pulse').animate([{ opacity: 0.9, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(2.6)' }], { duration: 600, easing: 'ease-out' });
       }
-      const ptr = this.#root.querySelector<SVGElement>('.glyph:last-child .ptr');
       if (ptr) ptr.style.transform = `rotate(${d}deg)`;
     }
     this.#root.classList.toggle('side-l', this.#side < 0);
