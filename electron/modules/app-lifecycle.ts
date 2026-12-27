@@ -357,6 +357,7 @@ async function onReady() {
 
   // Register IPC handlers first
   try {
+    registerTheme();
     registerIpcHandlers();
     registerMapSharePrompt();
     registerWhatsNew();

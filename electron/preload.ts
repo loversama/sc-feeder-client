@@ -1,5 +1,19 @@
 import { ipcRenderer, contextBridge, IpcRendererEvent } from 'electron' // Added IpcRendererEvent
+import { dressPage } from './theme-dress';
 import type { KillEvent } from '../shared/types'; // For onKillFeedEvent - Corrected path
+
+dressPage({ fade: true });
+
+// --- The app's look (modules/theme.ts) ---
+contextBridge.exposeInMainWorld('voidlogTheme', {
+  choice: () => ipcRenderer.invoke('theme:choice'),
+  choose: (patch: { ship?: string; foot?: string }) => ipcRenderer.invoke('theme:choose', patch),
+  onChoice: (cb: (choice: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, choice: unknown) => cb(choice);
+    ipcRenderer.on('theme:choice-changed', l);
+    return () => ipcRenderer.removeListener('theme:choice-changed', l);
+  },
+});
 
 // CRITICAL: Basic execution test
 console.log('PRELOAD EXECUTING NOW')
