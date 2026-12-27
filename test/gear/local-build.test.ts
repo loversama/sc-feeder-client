@@ -37,7 +37,7 @@ const until = async (is: () => boolean | Promise<boolean>) => {
 };
 
 /** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
-function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string | null; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number; around?: string[]; station?: () => number; atOnce?: number } = {}) {
+function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string | null; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number; around?: string[]; station?: () => number; atOnce?: number; opening?: () => Promise<void> } = {}) {
   const queue: Array<{ piece: Piece; done: () => void; fail: (e: Error) => void; promise: Promise<unknown> }> = [];
   const waitingFor = (piece: Piece) => {
     const item = { piece } as (typeof queue)[number];
@@ -75,6 +75,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     open: async (atOnce) => {
       log.opened++;
       log.atOnce.push(atOnce);
+      await change.opening?.();
       return {
         piece: (piece, options) =>
           {
@@ -855,6 +856,24 @@ test('a helper that dies on whatever it is given is given up on, with no more th
   assert.deepEqual(r.waiting(), []);
   assert.equal(r.log.warned.filter((m) => m.includes('ended twice')).length, 2);
   await r.models.dispose();
+});
+
+test('one helper that dies while it opens counts once, however many asked for something meanwhile', async () => {
+  let fail: (e: Error) => void = () => {};
+  let first = true;
+  const r = rig({ opening: () => (first ? ((first = false), new Promise<void>((_, no) => (fail = no))) : Promise.resolve()) });
+  for (const n of [1, 2, 3, 4]) {
+    await r.models.set([`made_up_rifle_0${n}`], 'm');
+    await sleep();
+  }
+  assert.equal(r.log.opened, 1);
+  fail(Error('helper ended with 1'));
+  await sleep(50);
+  assert.equal(r.log.warned.length, 1);
+  assert.ok(!r.log.waiting.includes('helper'));
+  assert.equal(r.log.opened, 2);
+  for (const n of [1, 2, 3, 4]) assert.ok(r.waiting().includes(`made_up_rifle_0${n}.s`));
+  await r.models.end?.();
 });
 
 test('after the builder stopped three times, Try again starts it at once', async () => {
