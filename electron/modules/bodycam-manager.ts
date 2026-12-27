@@ -14,7 +14,7 @@ import { setBodycamTrayState } from './tray-manager';
 import { makeProcessChecker, checkGameWindowForPlatform, hwndFromSourceId, linuxWindowCheckBlocker } from './bodycam-window';
 import { CaptureGate, listsWithoutPictures } from './capture-gate';
 import { HeldCapture } from './held-capture';
-import { startScript, drawScript } from './capture-page';
+import { startScript, drawScript, cornerScript } from './capture-page';
 import { BodycamSync, partyAnswer, takesAway, type SyncAck } from './bodycam-sync';
 import { LiveSharer, type LiveParams, type LiveStatus } from './bodycam-live';
 import { getAuthStatus, getPersistedClientId, onAuthChange } from './auth-manager';
@@ -111,7 +111,7 @@ let lastThumbAt = 0;
 const blocked = () => gate.unavailable() ?? kept.blocked;
 
 /** THE verified game window or null: exact title, exactly one match, owned by StarCitizen.exe. */
-async function findGameWindow(): Promise<{ sourceId: string } | null> {
+export async function findGameWindow(): Promise<{ sourceId: string } | null> {
   const sources = await gate.sources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false });
   const matches = matchingWindows(sources, makeTitleMatcher(getBodycamSettings().titlePattern));
   if (matches.length !== 1 || (!listsWithoutPictures(process.platform) && matches[0].thumbnail.isEmpty())) return null;
@@ -221,6 +221,16 @@ async function keptFrame(quality: number, size: { width: number; height: number 
     }
     throw err;
   }
+}
+
+/**
+ * The corner of the picture the body cam has already taken, for reading the game's position text (Windows). Nothing
+ * is opened or asked of the stream for it: null when no body cam runs or its picture is older than `maxAgeMs`.
+ */
+export async function bodycamCorner(width: number, height: number, maxAgeMs: number): Promise<{ width: number; height: number; full: [number, number]; data: Uint8Array } | null> {
+  if (!kept.sourceId || !capWin || capWin.isDestroyed()) return null;
+  const got: { width: number; height: number; full: [number, number]; data: string } | null = await withTimeout(capWin.webContents.executeJavaScript(cornerScript(width, height, maxAgeMs)), CAPTURE_JS_TIMEOUT_MS, 'capture corner');
+  return got && { ...got, data: Buffer.from(got.data, 'base64') };
 }
 
 /** The picture for the screenshots on Windows. */

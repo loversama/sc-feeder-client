@@ -43,3 +43,19 @@ export function drawScript(quality: number, size: { width: number; height: numbe
       b.ctx.drawImage(s, Math.round((cw - dw) / 2), Math.round((ch - dh) / 2), dw, dh);
       return b.c.toDataURL('image/jpeg', ${(quality / 100).toFixed(2)}); })()`;
 }
+
+/**
+ * The top right corner of the kept stream's newest frame at the frame's own size, one byte a pixel (the smallest of
+ * the three colours), base64, for reading the game's position text; null when there is none that fresh.
+ */
+export function cornerScript(width: number, height: number, maxAgeMs: number): string {
+  return `(() => { const b = window.__bc; if (!b || b.ended || !b.frame || performance.now() - b.at > ${maxAgeMs}) return null;
+      const f = b.frame, fw = f.displayWidth, fh = f.displayHeight, w = Math.min(${width}, fw), h = Math.min(${height}, fh);
+      if (!w || !h) return null;
+      const c = (b.corner ??= document.createElement('canvas')); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+      const ctx = c.getContext('2d', { willReadFrequently: true }); ctx.drawImage(f, fw - w, 0, w, h, 0, 0, w, h);
+      const rgba = ctx.getImageData(0, 0, w, h).data, out = new Uint8Array(w * h);
+      for (let i = 0, j = 0; i < out.length; i++, j += 4) out[i] = Math.min(rgba[j], rgba[j + 1], rgba[j + 2]);
+      let s = ''; for (let i = 0; i < out.length; i += 32768) s += String.fromCharCode.apply(null, out.subarray(i, i + 32768));
+      return { width: w, height: h, full: [fw, fh], data: btoa(s) }; })()`;
+}

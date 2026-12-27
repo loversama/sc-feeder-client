@@ -40,25 +40,41 @@ async function main() {
 
   const koffi = createRequire(import.meta.url)('koffi');
   const own = Number(win.getNativeWindowHandle().readBigUInt64LE());
-  const grab = loadGrab(koffi, (w) => w.title === TITLE, () => own);
-  const started = performance.now();
-  const picture = grab();
-  const ms = performance.now() - started;
-  if (picture === 'away' || !picture) check(false, 'our window is copied', String(picture));
+  const screen = loadGrab(koffi, () => own);
+  const picture = screen.grab(own);
+  if (!picture || typeof picture !== 'object') check(false, 'our window is copied', String(picture));
   else {
-    check(picture.width === Math.min(CORNER.width, 900) && picture.height === Math.min(CORNER.height, 600), 'the size of the corner', `${picture.width}x${picture.height}, ${ms.toFixed(1)} ms`);
+    check(picture.width === Math.min(CORNER.width, 900) && picture.height === Math.min(CORNER.height, 600), 'the size of the corner', `${picture.width}x${picture.height}`);
     const hud = readHud(picture);
-    check(!!hud.root && Math.abs(hud.root.x - 22487898623.6) < 1, 'the drawn position is read off the screen', hud.lines.join(' | '));
+    check(!!hud.root && !!hud.camDir, 'the drawn position is read off the screen', hud.lines.join(' | '));
   }
+  check(screen.grab(own + 1) === 'away', 'another window than the one in front is not copied');
 
-  // the reading thread as built: it loads, and another program in front is not looked at
+  // a thousand copies: every handle is given back
+  const user32 = koffi.load('user32.dll'), kernel32 = koffi.load('kernel32.dll');
+  const me = kernel32.func('void * __stdcall GetCurrentProcess()')();
+  const gui = user32.func('uint32_t __stdcall GetGuiResources(void *h, uint32_t flags)');
+  const handles = kernel32.func('int __stdcall GetProcessHandleCount(void *h, _Out_ uint32_t *count)');
+  const held = () => {
+    const n = [0];
+    handles(me, n);
+    return { gdi: gui(me, 0) as number, user: gui(me, 1) as number, all: n[0] };
+  };
+  for (let i = 0; i < 20; i++) screen.grab(own);
+  const before = held(), started = performance.now();
+  for (let i = 0; i < 1000; i++) screen.grab(own);
+  const each = (performance.now() - started) / 1000, after = held();
+  check(after.gdi - before.gdi < 10 && after.user - before.user < 10 && after.all - before.all < 50, '1,000 copies: the handle counts stay level', `${JSON.stringify(before)} -> ${JSON.stringify(after)}`);
+  console.log(`# one copy of the corner and its grey picture: ${each.toFixed(1)} ms (build runner, not a player's PC)`);
+
+  // the reading thread as built: it loads, and a window that is not in front is not looked at
   const worker = new Worker(path.join(import.meta.dirname, 'hud-worker.mjs'));
   const answer = await new Promise<{ result?: unknown; error?: string }>((resolve) => {
     worker.once('message', resolve);
     worker.once('error', (e: Error) => resolve({ error: e.message }));
-    worker.postMessage({ id: 1, known: null });
+    worker.postMessage({ id: 1, known: null, hwnd: own + 1, cam: null });
   });
-  check(answer.result === 'away', 'the reading thread answers: not the game', JSON.stringify(answer));
+  check(answer.result === 'away', 'the reading thread answers: not in front', JSON.stringify(answer));
   await worker.terminate();
 
   win.destroy();

@@ -321,7 +321,7 @@ const ZONE = new RegExp(`Z\\S{1,4}\\s*(.*?)\\s*P[o0]s[:;.?]{0,2}\\s*${NUM}\\s+${
 /** The rows that give the position in the system's own frame. */
 const SYSTEM = /[o0][l1i]ar|R[o0]{2}t/;
 const CAM_DIR = /C\S{4,5}:\s*(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})/;
-const number = (t: string) => Number(t.replaceAll('O', '0'));
+const number = (t: string) => Number(t.replace(/O/g, '0'));
 
 export function parseHud(lines: string[]): Pick<Hud, 'root' | 'zones' | 'camDir'> {
   const out: Pick<Hud, 'root' | 'zones' | 'camDir'> = { root: null, zones: [], camDir: null };

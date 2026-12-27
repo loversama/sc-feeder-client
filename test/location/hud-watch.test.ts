@@ -7,6 +7,8 @@ import { HudCheck, planetRow } from '../../shared/location/hud-check';
 import { ALL_BODIES, spotOn } from '../../shared/location/geo';
 import { HudWatch, HUD_LOST_MS, HUD_STANDING_MS, LOOK_MS, LOOK_LATE_MS, type HudDeps } from '../../electron/modules/location/hud-watch';
 import { viewOf, forwardOf } from '../../shared/location/hud-view';
+import { cornerScript } from '../../electron/modules/capture-page';
+import { unreadable } from '../../electron/modules/location/hud-grab';
 import { namesDisplayInfo } from '../../electron/modules/telemetry/user-cfg';
 import { readHud, type Picture } from '../../shared/location/hud-read';
 
@@ -145,6 +147,23 @@ test('stopped while a look is under way: the answer counts for nothing', async (
   await under;
   assert.ok(!watch.working);
   assert.equal(r.released, 1);
+});
+
+test('the body cam\'s corner: the newest frame\'s top right at its own size, nothing when old', () => {
+  const drawn: number[][] = [];
+  const ctx = { drawImage: (_: unknown, ...a: number[]) => drawn.push(a), getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8Array(w * h * 4).fill(7) }) };
+  const frame = { displayWidth: 100, displayHeight: 50 };
+  const window = { __bc: { frame, at: 1000, ended: false } };
+  const run = (now: number) => new Function('window', 'document', 'performance', 'btoa', `return ${cornerScript(40, 20, 1500)}`)(window, { createElement: () => ({ getContext: () => ctx }) }, { now: () => now }, btoa);
+  const got = run(2000);
+  assert.deepEqual([got.width, got.height, got.full, atob(got.data).length], [40, 20, [100, 50], 800]);
+  assert.deepEqual(drawn[0], [60, 0, 40, 20, 0, 0, 40, 20]);
+  assert.equal(run(2600), null);
+});
+
+test('one colour or washed out is unreadable', () => {
+  assert.ok(unreadable(new Uint8Array(100)) && unreadable(new Uint8Array(100).fill(128)) && unreadable(Uint8Array.from({ length: 100 }, (_, i) => 210 + (i % 40))));
+  assert.ok(!unreadable(picture.data));
 });
 
 test('the settings file switches the text on with 1 to 3 only', () => {
