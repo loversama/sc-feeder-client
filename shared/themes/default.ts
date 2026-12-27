@@ -1,0 +1,37 @@
+import type { Theme } from './types';
+
+/** Today's look, value for value (test/themes compares it with the stylesheet). */
+export const DEFAULT_THEME: Theme = {
+  id: 'default',
+  name: 'Default',
+  color: {
+    bg: '#0b0b0e',
+    panel: '#131317',
+    raise: '#1c1c23',
+    strong: '#ffffff',
+    text: '#ececf1',
+    dim: '#a9a9b6',
+    faint: '#858594',
+    title: '#ffffff',
+    line: 'rgba(255, 255, 255, 0.11)',
+    lineSoft: 'rgba(255, 255, 255, 0.06)',
+    track: 'rgba(255, 255, 255, 0.09)',
+    acc: '#8484fc',
+    accHi: '#a5a5ff',
+    acc2: '#8484fc',
+    onAcc: '#0b0b0e',
+    data: '#ececf1',
+    shield: '#8484fc',
+    heart: '#8484fc',
+    alarm: '#f87171',
+    onAlarm: '#240404',
+  },
+  frame: { shape: 'cut', corners: [true, false, true, false], size: 10, line: 'single' },
+  title: { style: 'line', mark: 'diamond', pattern: 'hatch', wrap: 'none' },
+  keys: { style: 'outline', selected: 'fill' },
+  bars: 'blocks',
+  ring: { ticks: 'plain', ornament: 'none', shields: 'solid' },
+  face: { title: 'inter', number: 'inter' },
+  ground: 'none',
+  empty: 'plain',
+};
