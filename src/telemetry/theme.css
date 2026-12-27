@@ -4,35 +4,37 @@
  * Telemetry page tokens and shared atoms. Everything is under .tl, so nothing leaks into the rest of
  * the client. Widgets use the --tl-* tokens only, never a literal colour: a theme is a set of tokens.
  * --tl-warn / --tl-bad / --tl-ok carry meaning and are the same idea in every theme.
+ * A theme sets the --th-* names on the root (shared/themes); each --tl-* name points at one and falls back to
+ * the Default look, so the pages do not set colours of their own again.
  */
 .tl {
-  --tl-acc: #8484fc;
-  --tl-acc-hi: #a5a5ff;
-  --tl-on-acc: #0b0b0e;
+  --tl-acc: var(--th-acc, #8484fc);
+  --tl-acc-hi: var(--th-acc-hi, #a5a5ff);
+  --tl-on-acc: var(--th-on-acc, #0b0b0e);
   /* own names, although they look like the accent or the damage red today: a theme's accent is not a full shield */
-  --tl-shield: #8484fc;
-  --tl-heart: #8484fc;
-  --tl-heart-hi: #a5a5ff;
-  --tl-alarm: #f87171;
-  --tl-on-alarm: #240404;
-  --tl-bg: #0b0b0e;
-  --tl-panel: #131317;
-  --tl-raise: #1c1c23;
-  --tl-strong: #ffffff;
-  --tl-text: #ececf1;
-  --tl-dim: #a9a9b6;
-  --tl-faint: #858594;
-  --tl-line: rgba(255, 255, 255, 0.11);
-  --tl-line-soft: rgba(255, 255, 255, 0.06);
-  --tl-track: rgba(255, 255, 255, 0.09);
+  --tl-shield: var(--th-shield, #8484fc);
+  --tl-heart: var(--th-heart, #8484fc);
+  --tl-heart-hi: var(--th-heart-hi, #a5a5ff);
+  --tl-alarm: var(--th-alarm, #f87171);
+  --tl-on-alarm: var(--th-on-alarm, #240404);
+  --tl-bg: var(--th-bg, #0b0b0e);
+  --tl-panel: var(--th-panel, #131317);
+  --tl-raise: var(--th-raise, #1c1c23);
+  --tl-strong: var(--th-strong, #ffffff);
+  --tl-text: var(--th-text, #ececf1);
+  --tl-dim: var(--th-dim, #a9a9b6);
+  --tl-faint: var(--th-faint, #858594);
+  --tl-line: var(--th-line, rgba(255, 255, 255, 0.11));
+  --tl-line-soft: var(--th-line-soft, rgba(255, 255, 255, 0.06));
+  --tl-track: var(--th-track, rgba(255, 255, 255, 0.09));
   --tl-ok: #4ade80;
   --tl-warn: #fbbf24;
   --tl-bad: #f87171;
   /* every bar that is not a shield: hull, fuel, vitals, G-force, boost, spool */
-  --tl-data: #ececf1;
+  --tl-data: var(--th-data, #ececf1);
   --tl-on-warn: #1f1400;
   --tl-on-bad: #240404;
-  --tl-cut: 10px;
+  --tl-cut: var(--th-cut, 10px);
   --tl-gap: 8px;
 
   color: var(--tl-text);

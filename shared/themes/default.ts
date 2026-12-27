@@ -23,6 +23,7 @@ export const DEFAULT_THEME: Theme = {
     data: '#ececf1',
     shield: '#8484fc',
     heart: '#8484fc',
+    heartHi: '#a5a5ff',
     alarm: '#f87171',
     onAlarm: '#240404',
   },

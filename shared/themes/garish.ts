@@ -27,6 +27,7 @@ export const GARISH_THEME: Theme = {
     data: '#ffd000',
     shield: '#00e5ff',
     heart: '#39ff14',
+    heartHi: '#b3ff9e',
     alarm: '#ff0000',
     onAlarm: '#ffffff',
   },

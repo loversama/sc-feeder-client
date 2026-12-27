@@ -3,18 +3,18 @@
  * purple accent. Loaded by SettingsCard, so a card looks the same wherever it is shown.
  */
 .s-card {
-  --s-accent: rgb(132, 132, 252);
-  --s-accent-hover: #a5a5ff;
-  --s-on-accent: #0b0b0e;
-  --s-text: #ececf1;
-  --s-strong: #ffffff;
-  --s-muted: #a9a9b6;
-  --s-faint: #858594;
-  --s-line: rgba(255, 255, 255, 0.11);
-  --s-line-soft: rgba(255, 255, 255, 0.06);
-  --s-panel: #131317;
-  --s-raise: #1c1c23;
-  --s-field: #0b0b0e;
+  --s-accent: var(--th-acc, rgb(132, 132, 252));
+  --s-accent-hover: var(--th-acc-hi, #a5a5ff);
+  --s-on-accent: var(--th-on-acc, #0b0b0e);
+  --s-text: var(--th-text, #ececf1);
+  --s-strong: var(--th-strong, #ffffff);
+  --s-muted: var(--th-dim, #a9a9b6);
+  --s-faint: var(--th-faint, #858594);
+  --s-line: var(--th-line, rgba(255, 255, 255, 0.11));
+  --s-line-soft: var(--th-line-soft, rgba(255, 255, 255, 0.06));
+  --s-panel: var(--th-panel, #131317);
+  --s-raise: var(--th-raise, #1c1c23);
+  --s-field: var(--th-bg, #0b0b0e);
   --s-field-line: rgba(255, 255, 255, 0.14);
   --s-ok: #4ade80;
   --s-warn: #fbbf24;
