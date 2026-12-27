@@ -924,6 +924,11 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
             }
         }
     }
+    // `outline`: metres from the middle past which the map counts nothing to the shape, so that loose rocks far out
+    // don't set how large the station opens
+    if let Some(far) = station["outline"].as_f64() {
+        h.iter_mut().for_each(|v| *v = v.min(far / r));
+    }
     let low = h.iter().copied().fold(f64::INFINITY, f64::min);
     let high = h.iter().copied().fold(f64::NEG_INFINITY, f64::max);
     let heights: Vec<u8> = h.iter().map(|&v| byte(((v - low) / (high - low)) * 255.0)).collect();

@@ -49,7 +49,7 @@ fn regex(v: &Value) -> R<Regex> {
 /// being passed over, or the place comes out wrong with no error.
 const KEYS: &[&str] = &[
     "bakedSource", "beacons", "bit", "bits", "bore", "boxed", "centre", "centreZ", "expect", "far", "farError", "farPicture", "family", "finer", "game", "gameLamps", "glow", "ground", "id", "keep", "lamps",
-    "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "painted", "paletteBy", "palettes",
+    "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "outline", "painted", "paletteBy", "palettes",
     "radius", "ring", "rocks", "shadows", "skin", "source", "split", "spot", "spotName", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
 ];
 /// The same for one entry of `surfaces`, and for one placed piece of `leaveOut`.
@@ -441,6 +441,24 @@ pub fn run(a: &Args) -> R<Value> {
     let picture = station["skin"]["picture"].as_u64().map(|v| v.clamp(64, 3072) as usize);
     let mut pieces = sheet::Pieces::default();
     let mut worn: HashMap<(String, usize), u32> = HashMap::new();
+    // `skin.borrow`: a piece with no colour picture of its own wears that of the first piece that has one, laid on by
+    // place: `tile` metres a repeat, `lift` times as light
+    let borrow = &station["skin"]["borrow"];
+    let mut lender: Option<(input::Picture, Option<input::Picture>)> = None;
+    if picture.is_some() && !borrow.is_null() {
+        for (i, part) in &molten {
+            let mtl = mtlmap[&groups[*i].base][0].as_str().unwrap_or_default();
+            let (colour, normal) = surfaces.pictures_of(&mut files, mtl, part.material, false)?;
+            let Some(colour) = colour.and_then(|n| files.find(&n)) else { continue };
+            let colour = input::decode_picture(&files.bytes(&colour)?)?;
+            let normal = match normal.and_then(|n| files.find(&n)) {
+                Some(path) => Some(input::decode_picture(&files.bytes(&path)?)?),
+                None => None,
+            };
+            lender = Some((colour, normal));
+            break;
+        }
+    }
     for (i, part) in &molten {
         let count = part.corners.len();
         let mtl = mtlmap[&groups[*i].base][0].as_str().unwrap_or_default();
@@ -448,18 +466,30 @@ pub fn run(a: &Args) -> R<Value> {
             _ if picture.is_none() => 0,
             Some(&m) => m,
             None => {
-                let (colour, normal) = surfaces.pictures_of(&mut files, mtl, part.material)?;
+                let (colour, normal) = surfaces.pictures_of(&mut files, mtl, part.material, station["skin"]["colour"].is_string())?;
                 let mut read = |name: Option<String>| -> R<Option<input::Picture>> {
                     let Some(path) = name.and_then(|n| files.find(&n)) else { return Ok(None) };
                     Ok(Some(input::decode_picture(&files.bytes(&path)?)?))
                 };
-                let colour = read(colour)?.unwrap_or_else(|| {
-                    // no picture of its own: `skin.colour`, or else the paint's colour
-                    let own = station["skin"]["colour"].as_str().map(surfaces::hex);
-                    let [r, g, b] = own.unwrap_or(part.surface.colour).map(|v| super::js::byte(surfaces::srgb(v) * 255.0));
-                    input::Picture { width: 1, height: 1, data: vec![r, g, b, 255] }
-                });
-                pieces.maps.push(sheet::Maps { colour, normal: read(normal)? });
+                let own = read(colour)?;
+                let maps = match (own, &lender) {
+                    (None, Some((colour, normal))) => sheet::Maps {
+                        colour: colour.clone(),
+                        normal: normal.clone(),
+                        tile: borrow["tile"].as_f64().unwrap_or(200.0).max(1.0),
+                        lift: borrow["lift"].as_f64().unwrap_or(1.0),
+                    },
+                    (own, _) => {
+                        let colour = own.unwrap_or_else(|| {
+                            // no picture of its own: `skin.colour`, or else the paint's colour
+                            let own = station["skin"]["colour"].as_str().map(surfaces::hex);
+                            let [r, g, b] = own.unwrap_or(part.surface.colour).map(|v| super::js::byte(surfaces::srgb(v) * 255.0));
+                            input::Picture { width: 1, height: 1, data: vec![r, g, b, 255] }
+                        });
+                        sheet::Maps { colour, normal: read(normal)?, tile: 0.0, lift: 1.0 }
+                    }
+                };
+                pieces.maps.push(maps);
                 worn.insert((mtl.to_string(), part.material), pieces.maps.len() as u32 - 1);
                 pieces.maps.len() as u32 - 1
             }
