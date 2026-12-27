@@ -94,6 +94,8 @@ export type BuiltGearModels = GearModels & {
   waits(): BuildWait | null;
   /** A station somebody looks at is being built: the list of everything stands still. */
   hold(on: boolean): void;
+  /** The buildings' files are being read: no piece is begun, the pieces in work are finished. */
+  apart(on: boolean): void;
   /** The rank of the best piece that waits or is being built (the lower, the sooner); Infinity when none can be. */
   rank(): number;
 };
@@ -177,6 +179,7 @@ export function builtGearModels(d: {
   let ended = false;
   /** The list of everything stands still for a station. */
   let held = false;
+  let reading = false;
   /** Without a queue to keep it in (no yes: development only). */
   let pausedHere = false;
   const now = d.now ?? Date.now;
@@ -347,7 +350,7 @@ export function builtGearModels(d: {
     try {
       await queue.loaded;
       let added = false;
-      while (on && !held && !blocked() && wanted.size + inFlight.size < atOnce()) {
+      while (on && !held && !reading && !blocked() && wanted.size + inFlight.size < atOnce()) {
         const next = await nextPiece();
         more = !!next || wanted.size + inFlight.size > 0;
         // a view may have asked meanwhile
@@ -377,7 +380,7 @@ export function builtGearModels(d: {
       d.waiting?.(reason);
       d.changed?.();
     }
-    if (!on || ended || reason || !wanted.size) return;
+    if (!on || ended || reason || reading || !wanted.size) return;
     clearTimeout(idle);
     builder ??= closing.then(() => d.open(atOnce()));
     const using = builder;
@@ -475,7 +478,7 @@ export function builtGearModels(d: {
     inFlight.delete(key);
     if (inFlight.size) return void feed();
     clearTimeout(idle);
-    idle = setTimeout(() => void drop(), held ? 0 : (d.idleMs ?? IDLE_MS));
+    idle = setTimeout(() => void drop(), held || reading ? 0 : (d.idleMs ?? IDLE_MS));
     void feed();
   }
 
@@ -578,12 +581,12 @@ export function builtGearModels(d: {
       return { done, total: all.length, current: first?.slice(0, first.lastIndexOf('.')) ?? '' };
     },
     busy: () => on && [...wanted.keys(), ...inFlight].some((key) => onView.has(key)),
-    working: () => on && !blocked() && wanted.size + inFlight.size > 0,
+    working: () => on && !blocked() && inFlight.size + (reading ? 0 : wanted.size) > 0,
     rank() {
       if (!on || blocked()) return Infinity;
       const asked = [...wanted.keys(), ...inFlight].filter((key) => onView.has(key));
       if (asked.length) return asked.some((key) => own.has(key)) ? RANK.own : RANK.screen;
-      return queue && more && !held ? listRank : Infinity;
+      return queue && more && !held && !reading ? listRank : Infinity;
     },
     waits: blocked,
     hold(yes) {
@@ -592,6 +595,14 @@ export function builtGearModels(d: {
       if (!held) void feed();
       // nothing of its own at hand: the helper's memory is the station's
       else if (!wanted.size && !inFlight.size) void drop();
+    },
+    apart(yes) {
+      if (reading === yes) return;
+      reading = yes;
+      if (!reading) {
+        flush();
+        void feed();
+      } else if (!inFlight.size) void drop();
     },
     async dispose() {
       ended = true;

@@ -111,6 +111,7 @@ export function stationRunner(d: {
   keep: string;
   /** True while gear pieces are being built. */
   gearWorking?: () => boolean;
+  gearApart?: (on: boolean) => void;
   /** `planet-tiles.mjs` as built with the app. */
   tiles: string;
   /** What is known of where the player and their party are: which settlements are painted first. */
@@ -182,7 +183,7 @@ export function stationRunner(d: {
         await close();
         const painted = path.join(paint.dir, 'data', 'planet-paint');
         const first = d.situation ? settlementOrder(await readSites(sitesDir(d.keep, entry.planet.body)), d.situation()) : [];
-        return buildTiles({ id, planet: entry.planet, program: d.program(), archive: d.archive(), script: d.tiles, paint: painted, keep: d.keep, out, signal, first, step: (done, total) => step(done, total), part, gearWorking: d.gearWorking });
+        return buildTiles({ id, planet: entry.planet, program: d.program(), archive: d.archive(), script: d.tiles, paint: painted, keep: d.keep, out, signal, first, step: (done, total) => step(done, total), part, gearWorking: d.gearWorking, gearApart: d.gearApart });
       }
       return withReading(signal, async (at) => {
         console.log(`[station] ${id}: the helper holds ${await helperMB(at.helper)} MB, ${at.stations} read before`);

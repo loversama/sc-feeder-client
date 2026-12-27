@@ -839,6 +839,19 @@ test('your own figure comes before anybody else\'s, whoever was looked at last',
   assert.ok(at(HELMET) < at(RIFLE), String(r.waiting()));
 });
 
+test('while the buildings are read no piece is begun, not even one on screen; after it they are', async () => {
+  const r = rig({ everything: [HELMET] });
+  r.models.apart(true);
+  await look(r);
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  assert.deepEqual(r.waiting(), []);
+  assert.equal(r.models.working(), false, 'nothing is in work, so the reading may begin');
+  r.models.apart(false);
+  await sleep();
+  assert.ok(r.waiting().length, 'begun after the reading');
+});
+
 test('for the station builder: busy is own or on screen, waits is the reason, hold stops the list', async () => {
   const r = rig({ everything: [HELMET, RIFLE] });
   await look(r);

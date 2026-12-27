@@ -110,12 +110,12 @@ test('what is already there of a build is listed and served while it goes on; wa
   await fs.rm(root, { recursive: true, force: true });
 });
 
-test('a reading waits for the gear pieces in work, but not for ever', async () => {
+test('a reading waits for the gear pieces in work, however long, and stops when told to', async () => {
   let looks = 0;
-  await afterGear(() => ++looks < 3, new AbortController().signal, 1000, 1);
-  assert.equal(looks, 3);
-  looks = 0;
-  await afterGear(() => (looks++, true), new AbortController().signal, 3, 1);
-  assert.equal(looks, 4);
+  await afterGear(() => ++looks < 30, new AbortController().signal, 1);
+  assert.equal(looks, 30);
+  const stop = new AbortController();
+  setTimeout(() => stop.abort(), 5);
+  await assert.rejects(afterGear(() => true, stop.signal, 1));
   await afterGear(undefined, new AbortController().signal);
 });

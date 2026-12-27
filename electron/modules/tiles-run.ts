@@ -39,16 +39,14 @@ const READ_AIM = 350e6;
 const FIRST_BATCH = 2;
 const MOST_TYPES = 16;
 
-/** How long a reading waits for gear pieces in work, and how often it looks. */
-const GEAR_WAIT_MS = 120_000;
 const GEAR_LOOK_MS = 500;
 
 /**
- * Gear is built four pieces side by side and takes a lot of memory meanwhile: what is read for the buildings waits for
- * the pieces in work. Not for ever: gear somebody looks at may keep coming.
+ * Gear is built four pieces side by side and takes a lot of memory meanwhile: what is read for the buildings is never
+ * read at the same time. Gear begins nothing while the reading waits or runs, so the wait ends with the pieces in work.
  */
-export async function afterGear(working: (() => boolean) | undefined, signal: AbortSignal, most = GEAR_WAIT_MS, look = GEAR_LOOK_MS): Promise<void> {
-  for (let waited = 0; working?.() && waited < most; waited += look) {
+export async function afterGear(working: (() => boolean) | undefined, signal: AbortSignal, look = GEAR_LOOK_MS): Promise<void> {
+  while (working?.()) {
     signal.throwIfAborted();
     await new Promise((done) => setTimeout(done, look));
   }
@@ -215,6 +213,8 @@ export async function buildTiles(d: {
   signal: AbortSignal;
   /** True while gear pieces are being built. */
   gearWorking?: () => boolean;
+  /** Holds gear back while the game's files are read for the buildings. */
+  gearApart?: (on: boolean) => void;
   /** Settlements needed first (their site numbers), the most wanted first. */
   first?: string[];
   step: (done: number, total: number) => void;
@@ -312,7 +312,15 @@ export async function buildTiles(d: {
   type Batch = { dir: string; types: Type[]; placements: Map<string, string>; bytes: number };
   /** One batch, read from the game into its own folder: what of it there is to paint, by name, with its placements. */
   async function readBatch(types: Type[], dir: string): Promise<Batch> {
-    await afterGear(d.gearWorking, d.signal);
+    d.gearApart?.(true);
+    try {
+      await afterGear(d.gearWorking, d.signal);
+      return await readApart(types, dir);
+    } finally {
+      d.gearApart?.(false);
+    }
+  }
+  async function readApart(types: Type[], dir: string): Promise<Batch> {
     const began = Date.now();
     const placements = new Map<string, string>();
     const helperDir = path.join(dir, 'helper');
