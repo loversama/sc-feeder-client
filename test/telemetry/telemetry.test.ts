@@ -11,6 +11,7 @@ import { isMissingModuleError, preloadBundleProblems } from '../../electron/star
 import * as grpc from '@grpc/grpc-js';
 import { loadTelemetryRoot, TELEMETRY_PACKAGE, TELEMETRY_SERVICE } from '../../electron/modules/telemetry/telemetry-client';
 import { TelemetryService, type TelemetryUploadPayload } from '../../electron/modules/telemetry/telemetry-service';
+import { quietSeconds } from '../../shared/overlay/overlay-own';
 import { TelemetryState, flatten } from '../../electron/modules/telemetry/telemetry-state';
 import { buildSignatureSet, diffSignatureSets, lineSignature, extractBuildInfo } from '../../electron/modules/log-diff/log-signature';
 // Connection reliability + contextual feed events (same runner, one esbuild bundle)
@@ -158,6 +159,7 @@ test('TelemetryState: after a minute of silence overlays and map drop the state,
   assert.ok(s.section('vehicle', 60_000));
   assert.equal(s.section('vehicle', 61_000), undefined);
   assert.ok(s.section('vehicle', 90_000, Infinity), 'the page keeps it and says how old it is');
+  assert.deepEqual([quietSeconds(30_999, 1000), quietSeconds(31_000, 1000)], [undefined, 30], 'the overlay card says so from 30 s');
   assert.deepEqual(s.tick(90_000), []);
 });
 
@@ -724,4 +726,28 @@ test('startup guard: sandboxed preloads must be self-contained', () => {
   // the 0.3.3 preload: dynamic import of a shared chunk
   assert.deepEqual(preloadBundleProblems('const n=require("electron");const t=await R(()=>import("./index.mjs"),[]);'), ["import('./index.mjs')"]);
   assert.deepEqual(preloadBundleProblems('const a=require("./chunk.mjs");'), ["require('./chunk.mjs')"]);
+});
+
+test('TelemetryService: another body goes out with the next snapshot, the gear unchanged', async () => {
+  const { port, server } = await startFakeGame([{ ...actorFrame() }]);
+  const uploads: TelemetryUploadPayload[] = [];
+  let body: 'm' | 'f' = 'm';
+  const svc = new TelemetryService({
+    address: `127.0.0.1:${port}`,
+    isSharingEnabled: () => true,
+    upload: (p) => (uploads.push(p), true),
+    gear: () => ({ slots: { core: 'test_core' }, body }),
+    snapshotIntervalMs: 50,
+    heartbeatMs: 60_000,
+  });
+  svc.start();
+  await wait(500);
+  const bodies = () => uploads.flatMap((u) => (u.kind === 'snapshot' ? [u.gear?.body] : []));
+  const before = bodies().length;
+  assert.equal(bodies().at(-1), 'm');
+  body = 'f';
+  await wait(300);
+  assert.deepEqual(bodies().slice(before), ['f']);
+  svc.stop();
+  server.forceShutdown();
 });

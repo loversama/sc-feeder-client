@@ -6,6 +6,7 @@ import { releasesFrom, type ReleaseNotes } from '../../shared/release-notes';
 import { senderIsOwnPage } from './site-guard';
 import { getSettingsWindow } from './window-manager';
 import * as logger from './logger';
+import { stopLocal3d } from './local3d-stop';
 
 const MODULE_NAME = 'UpdateStatus';
 let status: UpdateStatus = { state: 'idle' };
@@ -81,6 +82,8 @@ export async function installUpdateNow(): Promise<void> {
     setIsQuitting(true); // windows that hide to the tray on close now really close
     noteEnding(); // the windows that are open now come back after the update
     logger.info(MODULE_NAME, 'Installing the update and restarting');
+    // the 3D helper is a program in the app's folder: it must not be running while that is replaced
+    await stopLocal3d();
     autoUpdater.quitAndInstall(false, true);
   } catch (err) {
     installing = false;

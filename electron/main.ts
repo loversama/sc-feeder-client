@@ -10,6 +10,7 @@
  *   (scripts/smoke-packaged.mjs). See CLAUDE.md "Packaging rules".
  */
 import { app, dialog } from 'electron';
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -29,13 +30,16 @@ const REQUIRED_APP_FILES = [
   'dist/map-window.html',
   'dist/wiki-window.html',
   'dist/search-drop.html',
+  'dist/local3d-ask.html',
   'dist/overlay.html',
   'dist/party-overlay.html',
+  'dist/compass.html',
   'dist/bodycam-live.html',
   'dist/voidlog-icon.png',
   'dist-electron/preload.mjs',
   'dist-electron/overlay-preload.mjs',
   'dist-electron/party-overlay-preload.mjs',
+  'dist-electron/compass-preload.mjs',
   'dist-electron/webview-preload.mjs',
   'dist-electron/webcontents-header-preload.mjs',
   'dist-electron/webcontents-view-preload.mjs',
@@ -63,6 +67,26 @@ async function showUpdateInProgressDialog(err: unknown): Promise<void> {
     // no dialog possible: fall through and exit
   }
   app.exit(0);
+}
+
+/**
+ * The 3D builder in a packaged app: the helper beside app.asar starts. A build without the helper (a Mac, where there is no game; a local build without Rust) passes, unless
+ * VOIDLOG_SMOKE_HELPER=1 says it has to be there.
+ */
+async function checkLocal3d(): Promise<string> {
+  const folder = path.join(process.resourcesPath, 'local3d');
+  const program = path.join(folder, process.platform === 'win32' ? 'voidlog-local3d.exe' : 'voidlog-local3d');
+  if (!fs.existsSync(program)) {
+    if (process.env.VOIDLOG_SMOKE_HELPER === '1') throw new Error(`the 3D helper is missing: ${program}`);
+    return 'no 3D helper in this build';
+  }
+  for (const text of ['LICENSE-StarBreaker', 'THIRD-PARTY-NOTICES.txt']) {
+    if (!fs.existsSync(path.join(folder, text))) throw new Error(`${text} is missing beside the 3D helper`);
+  }
+  // without arguments it says what is missing and ends: enough to know that it runs here
+  const run = spawnSync(program, [], { encoding: 'utf8', timeout: 30_000, windowsHide: true });
+  if (run.status !== 1 || !run.stdout.includes('--archive is missing')) throw new Error(`the 3D helper does not run: ${run.error?.message ?? run.status}`);
+  return '3D helper starts';
 }
 
 async function runSmokeTest(): Promise<void> {
@@ -100,6 +124,8 @@ async function runSmokeTest(): Promise<void> {
     );
     if (bad.length) throw new Error(`preloads must be self-contained (sandbox): ${bad.join('; ')}`);
     result.checks.push(`${preloads.length} preloads self-contained`);
+
+    result.checks.push(await checkLocal3d());
 
     await app.whenReady();
     result.checks.push('app ready (no window opened)');

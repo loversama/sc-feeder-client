@@ -259,13 +259,14 @@ export class Figure {
     const h = await this.file(entry.file),
       k = key + entry.file + (h.stride > 12 ? pose : '');
     if (!this.geo.has(k)) {
+      // the paint's own pattern is only hinted at: a colour is kept per vertex, so strong tones gave jagged light patches
       const rgb = paint.map((x) => [0, 2, 4].map((i) => parseInt(x.slice(i, i + 2), 16))),
         lum = rgb.map((c) => (0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2]) / 255),
         used = new Set(h.geo.filter((p) => p.kind === 'solid').flatMap((p) => [...new Set(p.C)])),
         L = [...used].map((i) => lum[i]),
         lo = Math.min(...L),
         hi = Math.max(...L),
-        tone = lum.map((l) => (hi - lo < 0.04 ? 225 : Math.round(140 + 115 * Math.sqrt(Math.min(1, Math.max(0, (l - lo) / (hi - lo)))))));
+        tone = lum.map((l) => (hi - lo < 0.04 ? 242 : Math.round(230 + 25 * Math.sqrt(Math.min(1, Math.max(0, (l - lo) / (hi - lo)))))));
       this.geo.set(
         k,
         h.geo.map((part) => {

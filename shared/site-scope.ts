@@ -58,7 +58,7 @@ export const isWebLink = (url: unknown): boolean => {
 /** What the app hands the website on purpose: the sign-in, the section to show, the map bridge and its background. */
 export const SITE_CHANNELS: ReadonlySet<string> = new Set([
   'auth-tokens-updated', 'auth-data-updated', 'auth-logout', 'navigation-state-changed', 'navigate-to-section',
-  'voidlog-map:frame', 'voidlog:background',
+  'voidlog-map:frame', 'voidlog:background', 'local3d:changed', 'local3d:built', 'local3d:station-changed',
 ]);
 
 type Sender = { getURL(): string; send(channel: string, ...args: any[]): void };

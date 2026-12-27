@@ -6,6 +6,7 @@ import ControlsPage from './pages/ControlsPage.vue'
 import SpendingPage from './pages/SpendingPage.vue'
 import TelemetryButton from './components/TelemetryButton.vue'
 import MapSharePrompt from './components/MapSharePrompt.vue'
+import LocationNotice from './components/LocationNotice.vue'
 import PartyNotice from './components/PartyNotice.vue'
 
 const MAIN_TABS = [
@@ -103,6 +104,7 @@ onUnmounted(() => {
 
     <PartyNotice />
     <MapSharePrompt />
+    <LocationNotice />
 
     <!-- Page content -->
     <main class="flex-1 min-h-0">

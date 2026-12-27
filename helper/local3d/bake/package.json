@@ -1,0 +1,8 @@
+{
+  "name": "voidlog-local3d-bake",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "meshoptimizer": "1.3.0"
+  }
+}

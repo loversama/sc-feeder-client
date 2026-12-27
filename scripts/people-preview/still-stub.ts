@@ -17,5 +17,4 @@ function silhouette(colour: string) {
 }
 export const withoutHeads = real.withoutHeads;
 export const stillOf: typeof real.stillOf = (...a) => (real3d ? real.stillOf(...a) : Promise.resolve(silhouette('#8486d8')));
-export const shapeOf: typeof real.shapeOf = (...a) => (real3d ? real.shapeOf(...a) : Promise.resolve(silhouette('#4b4966')));
 export const useStill: typeof real.useStill = (wanted, from, drawn, draw = stillOf) => real.useStill(wanted, from, drawn, draw);

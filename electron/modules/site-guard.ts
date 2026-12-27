@@ -26,7 +26,7 @@ export const isSite = (url: string) => isSiteUrl(url, dev()) || isStandIn(url);
 /** Exactly the website's Map page: the one page that may see the player's own position. */
 export const isMapPage = (url: string) => isSite(url) && new URL(url).pathname === '/map';
 export const signInAllowedFor = (url: string) => mayCarrySignIn(url, dev()) || isStandIn(url);
-const isOwnPage = (url: string) => isAppPage(url, appRoot(), devServer());
+export const isOwnPage = (url: string) => isAppPage(url, appRoot(), devServer());
 function origin(url: string): string {
   try {
     return new URL(url).origin;

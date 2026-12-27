@@ -17,7 +17,7 @@ const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const dir = path.join(root, 'dist-electron');
 
 /** Native modules: kept external and unpacked from app.asar (electron-builder asarUnpack). */
-export const NATIVE_EXTERNALS = ['better-sqlite3', 'bindings', 'node-gyp-build'];
+export const NATIVE_EXTERNALS = ['better-sqlite3', 'bindings', 'node-gyp-build', 'koffi'];
 const ALLOWED = new Set(['electron', ...NATIVE_EXTERNALS]);
 /** Optional peers required inside try/catch by bundled code (absence is handled): node-fetch -> encoding, ws -> bufferutil / utf-8-validate. */
 const OPTIONAL_GUARDED = new Set(['encoding', 'bufferutil', 'utf-8-validate']);

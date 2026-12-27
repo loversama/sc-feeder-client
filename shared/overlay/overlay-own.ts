@@ -15,7 +15,12 @@ export type OwnNow = {
   status: 'foot' | 'ship' | 'downed' | 'dead';
   health: number | null;
   o2: number | null;
+  /** How long the game has said nothing, once that is worth a label (quietSeconds); the rest is the last state. */
+  quietS?: number;
 };
+
+/** Whole seconds of silence from 30 s on, as the Telemetry page says "Last seen"; undefined before that. */
+export const quietSeconds = (now: number, lastFrameAt: number): number | undefined => (now - lastFrameAt >= 30_000 ? Math.floor((now - lastFrameAt) / 1000) : undefined);
 
 /** `trips` by `<scope>:<id>:<ship key>`. */
 export type OverlayLive = { own: OwnNow | null; trips: Record<string, Trip> };

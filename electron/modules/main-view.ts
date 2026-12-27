@@ -6,6 +6,7 @@
  * between website sections uses the site's own router: the old page stays until the new one is there.
  */
 import { app, BrowserWindow, ipcMain, net, session, WebContentsView } from 'electron';
+import { stationAnswer, stationDir } from './station-files';
 import * as logger from './logger';
 import { getAuthStatus, getCurrentAuthTokens, getFreshAccessToken, getRefreshToken } from './auth-manager';
 import { ownerOf } from './login-keeper';
@@ -29,6 +30,8 @@ let sessionReady = false;
 let state: MainViewState = { section: 'profile', opened: 0, web: { phase: 'idle', problem: null, busy: false } };
 /** Distance from the top of the window to the content area, as the window reports it. */
 let top = 56;
+/** Where the header bar itself ends: `top` also counts the notices under it, and the dropdown covers those. */
+let barBottom = 56;
 /** The page to show, kept so Retry goes where the player was heading. */
 let targetPath: string | null = null;
 /**
@@ -307,6 +310,19 @@ function prepareSession(): void {
   sessionReady = true;
   const ses = session.fromPartition(PARTITION);
   limitPermissions(ses);
+
+  // Development only: stations built on this PC stand in for the server's body files.
+  const stations = stationDir(app.isPackaged, process.env);
+  if (stations) {
+    // The map lists the files on the website and fetches them from the API host, so both are answered.
+    const handle = (request: Request) => {
+      const own = stationAnswer(stations, new URL(request.url).pathname);
+      if (!own) return net.fetch(request, { bypassCustomProtocolHandlers: true });
+      return new Response(new Uint8Array(own.body), { headers: { 'content-type': own.type, 'access-control-allow-origin': new URL(siteUrl()).origin } });
+    };
+    ses.protocol.handle('http', handle);
+    ses.protocol.handle('https', handle);
+  }
   ses.webRequest.onBeforeSendHeaders((d, cb) => {
     // The address may name the player's own place: no request says which page it came from in detail.
     for (const k of Object.keys(d.requestHeaders)) if (k.toLowerCase() === 'referer') d.requestHeaders[k] = d.requestHeaders[k].split('?')[0];
@@ -497,9 +513,10 @@ export function registerMainViewIpc(): void {
     else layout();
     return state;
   });
-  ipcMain.on('main-view:header', (e, h: unknown) => {
+  ipcMain.on('main-view:header', (e, h: unknown, bar: unknown) => {
     if (!fromWindow(e) || typeof h !== 'number' || h < 0 || h > 400) return;
     top = Math.round(h);
+    barBottom = typeof bar === 'number' && bar > 0 && bar <= top ? Math.round(bar) : top;
     layout();
   });
   ipcMain.handle('main-view:open', (e, section: unknown, path?: unknown) => {
@@ -520,7 +537,7 @@ export function registerMainViewIpc(): void {
   });
   registerSearchDropIpc({
     window: getWebContentWindow,
-    top: () => top,
+    top: () => barBottom,
     open: (p) => openMainView(sectionOfUrl(p) ?? (isWebSection(state.section) ? state.section : 'profile'), { path: p }),
   });
   ipcMain.on('main-view:retry', (e) => fromWindow(e) && state.web.phase !== 'ready' && ((attempts = 0), load()));

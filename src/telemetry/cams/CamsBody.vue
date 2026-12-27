@@ -3,19 +3,22 @@
  * One opened person on foot: in the gear worn as on the On foot page (the only 3D view on the wall, given back when
  * they are closed), their guns as on the Org card and the rest by name. Gear not known: the grey shape.
  */
-import { computed, ref, shallowRef } from 'vue';
+import { computed, shallowRef } from 'vue';
+import { local3d } from '../figure/built';
 import InjuryFigure from '../figure/InjuryFigure.vue';
 import OverviewGuns from '../overview/OverviewGuns.vue';
 import { gunsOf } from '../overview/rules';
 import CamsShape from './CamsShape.vue';
+import { useBodyOf } from './self-body';
 import LastShipMini from '../parts/LastShipMini.vue';
 import { useTelemetry } from '../useTelemetry';
 import { gearRows, injuryRows, kitKnown, PICTURED } from '../widgets/gear-format';
 import { itemName, type ItemNames } from '../../../shared/item-names';
 import { kitFromGear } from '../../../shared/telemetry/live-gear';
 
-const props = defineProps<{ gear?: unknown; /** The ship they got out of, and whether somebody is still in it. */ left?: unknown; live?: boolean; now?: number }>();
-const { body, realColours } = useTelemetry();
+const props = defineProps<{ gear?: unknown; /** Who this is. */ who?: string; /** It is you. */ self?: boolean; /** The ship they got out of, and whether somebody is still in it. */ left?: unknown; live?: boolean; now?: number }>();
+const { realColours } = useTelemetry();
+const body = useBodyOf(() => ({ id: props.who, gear: props.gear, self: props.self }));
 
 /** The game's names, loaded when the first person is opened. */
 const names = shallowRef<ItemNames | null>(null);
@@ -23,19 +26,18 @@ void import('../../../shared/data/item-names.json').then((m) => (names.value = m
 
 const kit = computed(() => kitFromGear(props.gear, (cls) => (names.value ? itemName(cls, names.value) : '')) ?? null);
 const worn = computed(() => (kit.value ? gearRows(kit.value).filter((r) => r.state === 'worn' && r.name && !PICTURED.has(r.slot)) : []));
-const missing = ref(false);
 /** Every gun gets its line. */
 const guns = computed(() => gunsOf(props.gear).length);
-/** Without a figure the injuries are listed. */
-const hurt = computed(() => (missing.value ? injuryRows(kit.value?.injuries, 0) : []));
+/** The drawn person colours the hurt limbs but doesn't name them: in 2D the injuries are listed too. */
+const hurt = computed(() => (local3d.value.on ? [] : injuryRows(kit.value?.injuries, 0)));
 </script>
 
 <template>
   <div class="cb">
     <div class="in" :class="{ known: kit }">
       <div class="fig">
-        <InjuryFigure v-if="kit && !missing" :kit="kit" :body="body" :real="realColours" :now="0" @available="(yes) => (missing = !yes)" />
-        <CamsShape v-else />
+        <InjuryFigure v-if="kit" :kit="kit" :body="body" :real="realColours" :now="0" />
+        <CamsShape v-else :body="body" :known="kitKnown(kit)" />
       </div>
       <div class="side">
         <p v-if="!kitKnown(kit)" class="unknown">Gear not known</p>

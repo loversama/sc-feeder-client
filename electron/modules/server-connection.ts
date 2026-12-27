@@ -141,6 +141,9 @@ export function sendLogChunk(chunk: string, channel?: string): boolean {
   return true;
 }
 
+/** An old server was told about once already. */
+let oldServerSaid = false;
+
 /**
  * Send SC game telemetry (throttled snapshot or a batch of derived events) to the server.
  * Only while the server has authenticated this client as a signed-in user. Returns true when emitted.
@@ -162,7 +165,10 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string,
   const sent = link.sendWithAck('submit_telemetry', body, (ack?: { ok?: boolean; error?: string }) => {
     if (!ack || ack.ok === false) {
       countDropped(count);
-      if (ack) logger.warn(MODULE_NAME, `Server rejected telemetry ${payload.kind}: ${ack.error ?? 'unknown'}`);
+      // a server from before positions refuses every one of them: said once
+      const old = payload.kind === 'position' && ack?.error === 'unknown kind';
+      if (ack && !(old && oldServerSaid)) logger.warn(MODULE_NAME, `Server rejected telemetry ${payload.kind}: ${ack.error ?? 'unknown'}`);
+      if (old) oldServerSaid = true;
       onRefused?.(ack?.error ?? 'no answer');
     }
   });
@@ -170,7 +176,7 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string,
     countDropped(count);
     return false;
   }
-  if (payload.kind !== 'map') countTelemetryUpload(payload.kind === 'snapshot' ? 'snapshot' : 'events', bytes, payload.kind === 'events' ? payload.events.length : 0);
+  if (payload.kind !== 'map' && payload.kind !== 'position') countTelemetryUpload(payload.kind === 'snapshot' ? 'snapshot' : 'events', bytes, payload.kind === 'events' ? payload.events.length : 0);
   return true;
 }
 

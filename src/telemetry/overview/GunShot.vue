@@ -3,6 +3,8 @@
 import { ref, watch } from 'vue';
 import { weaponShot } from '../figure/weapon-shot';
 import { useTelemetry } from '../useTelemetry';
+import { gearBuilt, local3d, waits } from '../figure/built';
+import { itemPicture } from '../figure/item-picture';
 
 const props = defineProps<{ cls: string }>();
 const emit = defineEmits<{ (e: 'none'): void }>();
@@ -25,14 +27,15 @@ function sides(shot: HTMLCanvasElement): [number, number] {
   return to > from ? [from, to] : [0, w];
 }
 
+let latest = 0;
 watch(
-  () => [props.cls, canvas.value] as const,
-  async ([cls, el]) => {
+  () => [props.cls, canvas.value, local3d.value.on && !waits(props.cls), gearBuilt.value.n] as const,
+  async ([cls, el, model]) => {
     if (!el) return;
-    drawn.value = false;
-    const shot = await weaponShot(cls, gearSource);
-    if (cls !== props.cls) return;
-    if (!shot) return emit('none');
+    const run = ++latest;
+    const shot = (model ? await weaponShot(cls, gearSource) : null) ?? (await itemPicture(cls));
+    if (run !== latest) return;
+    if (!shot) return (drawn.value = false), emit('none');
     const [from, to] = sides(shot);
     el.width = to - from;
     el.height = shot.height;
