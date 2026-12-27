@@ -12,7 +12,7 @@ import session from '../../test/telemetry/fixtures/session.json';
 export const frames = expandSession(session as unknown as SessionFixture);
 const at = (s: number) => frames.reduce((m, f) => (f.t <= s * 1000 ? f : m), frames[0]);
 
-type Scene = { status?: string; setup?: Partial<PageSetup>; /** Seconds into the recording: start listening here / show this moment. */ from?: number; until?: number; edit?: (f: Obj) => Obj; local?: Obj; /** Made-up start and goal of the jump. */ names?: [string, string]; extra?: Obj[]; /** Made-up local readings after the moment shown, oldest first: `ago` ms before now. */ then?: Array<{ ago: number; local: Obj }> };
+type Scene = { status?: string; setup?: Partial<PageSetup>; /** Seconds into the recording: start listening here / show this moment. */ from?: number; until?: number; edit?: (f: Obj) => Obj; /** The last minute of an approach: [metres under the gear, sink rate] so many seconds ago. */ land?: (ago: number) => [number, number]; local?: Obj; /** Made-up start and goal of the jump. */ names?: [string, string]; extra?: Obj[]; /** Made-up local readings after the moment shown, oldest first: `ago` ms before now. */ then?: Array<{ ago: number; local: Obj }> };
 const N = 'ANNUNCIATOR_STATE_NOMINAL';
 const damaged = (f: Obj): Obj => ({
   ...f,
@@ -54,6 +54,8 @@ const sheet = (nav: boolean, gear: 'DEPLOYED' | 'RETRACTED', ins: Obj, o: { vtol
 });
 const POINT = { id: 'baijini', label: 'Baijini Point' };
 const HERE = { actor: { state: { whereabouts: { path: [{ label: 'Stanton System' }, { id: 'microtech', label: 'microTech' }] } } } };
+const STANDS = 8.36;
+const landFrame = (f: Obj, [h, sink]: [number, number]): Obj => sheet(false, 'DEPLOYED', { speed: h ? Math.hypot(sink, sink * 0.7) : 0, heading: 173, radar_altitude: h + STANDS, vertical_speed_indicator: -sink }, { vtol: 'DEPLOYED', landed: !h })({ ...f, vehicle: { state: { ...f.vehicle.state, class_name: 'RSI_Constellation_Andromeda', manufacturer: 'Roberts Space Industries', health: 1, shields: { level: 1, faces: [1, 1, 1, 1] }, quantum: undefined } } });
 const drive = (q: Obj): Obj => ({ ...HERE, vehicle: { state: { quantum: q } } });
 const LEFT = 42.6e9;
 const LIGHT = 209_855_721;
@@ -105,6 +107,12 @@ export const SCENES: Record<string, Scene> = {
   'sheet-far': { until: 690, edit: sheet(true, 'RETRACTED', { speed: 0, heading: 197, vertical_speed_indicator: 0 }), then: [{ ago: 1000, local: drive({ phase: 4, target: POINT, eta: 10_800, distance: 999_999_000 + LIGHT }) }, { ago: 0, local: drive({ phase: 4, target: POINT, eta: 10_799, distance: 999_999_000 }) }] },
   'sheet-gear': { until: 690, edit: sheet(false, 'DEPLOYED', { speed: 14, heading: 173, radar_altitude: 46, vertical_speed_indicator: -3 }, { vtol: 'DEPLOYED' }), then: [{ ago: 0, local: drive({ phase: 2 }) }] },
   'sheet-landed': { until: 690, edit: sheet(false, 'DEPLOYED', { speed: 0, heading: 173, radar_altitude: 0, vertical_speed_indicator: 0 }, { landed: true }), then: [{ ago: 0, local: drive({ phase: 2 }) }] },
+
+  // the four moments of a landing (made up): from high, calm, too fast, just down
+  'land-600': { until: 690, land: (a) => [600 + 40 * a + 0.3 * a * a, 40 + 0.6 * a] },
+  'land-60': { until: 690, land: (a) => [60 + 5 * a + 0.28 * a * a, 5 + 0.56 * a] },
+  'land-25': { until: 690, land: (a) => [25 + 9 * a + 0.02 * a * a, 9 + 0.04 * a] },
+  'land-0': { until: 690, land: (a) => (a <= 5 ? [0, 0] : [0.5 * (a - 5) + 0.13 * (a - 5) ** 2, 0.5 + 0.26 * (a - 5)]) },
 
   flight: { until: 690 },
   // weapons down with their light lit: outside, and in an armistice zone
@@ -163,7 +171,12 @@ function addLogMoments(source: FeedSource, now: number): void {
 
 /** The real state and feed classes, driven by a scene instead of a game. */
 export function startScene(name: string, o: { play?: number } = {}) {
-  const scene = SCENES[name] ?? SCENES.flight;
+  const scene = { ...(SCENES[name] ?? SCENES.flight) };
+  if (scene.land) {
+    const land = scene.land;
+    scene.edit = (f) => landFrame(f, land(0));
+    scene.then = [{ ago: 0, local: drive({ phase: 2 }) }];
+  }
   const state = new TelemetryState();
   const local = new LocalTelemetry();
   const listeners = new Map<string, Set<(...a: any[]) => void>>();
@@ -206,13 +219,14 @@ export function startScene(name: string, o: { play?: number } = {}) {
     let prevT = 0;
     for (const { t, frame, local: l } of frames) {
       if (t < (scene.from ?? 0) * 1000) continue;
-      if (t > until) break;
+      if (t > until - (scene.land ? 62_000 : 0)) break;
       // The fixture is thinned; hold each frame so sections do not go stale in between.
       if (prev) for (let h = Math.max(lastSample, prevT) + 1000; h < t; h += 1000) apply({ ...prev.frame, events: undefined }, (clock = t0 + h), prev.local), feed.sample(clock), (lastSample = h);
       apply(frame, (clock = t0 + t), l);
       prev = { frame, local: l };
       prevT = t;
     }
+    if (scene.land) for (let ago = 61; ago >= 1; ago--) apply({ ...landFrame(at(scene.until).frame, scene.land(ago)), events: undefined }, (clock = Date.now() - ago * 1000)), feed.sample(clock);
     clock = Date.now();
     if (source.status === 'streaming') {
       const { frame: last, local: l } = at(scene.until);

@@ -10,6 +10,8 @@ import SectionHead from '../parts/SectionHead.vue';
 import TlSpark from '../parts/TlSpark.vue';
 import TlBar from '../parts/TlBar.vue';
 import PlaceName from '../parts/PlaceName.vue';
+import LandingView from '../parts/LandingView.vue';
+import { idea, standing } from './landing-view';
 import ReadingIcon from '../parts/ReadingIcon.vue';
 import { flightCells, flightMode, gearOut, heightText, modeTitle, quantumState, speedText } from './flight-format';
 import { etaText, farText, lightText, tripText } from './local-format';
@@ -62,6 +64,17 @@ const interrupted = computed(() => !jumping.value && shown.value?.stage === 'int
 /** No height, no split. */
 const split = computed(() => mode.value === 'landing' && s.value?.altitude != null);
 
+/** The landing display: with the gear out, and half a minute on after touchdown. Heights in it are under the gear. */
+const landing = computed(() => {
+  const v = s.value;
+  if (brief || !v || v.altitude === null || jumping.value) return null;
+  const rest = standing(v.className, v.landed ? v.altitude : undefined);
+  const t1 = trend.value[trend.value.length - 1]?.[0] ?? 0;
+  const past = trend.value.slice(-60).flatMap((p): Array<[number, number]> => (p[6] === null ? [] : [[t1 - p[0], Math.max(0, p[6] - (rest ?? 0))]]));
+  if (v.landed ? !past.some(([ago, h]) => ago <= 30 && h > 3) : !split.value) return null;
+  return { height: v.landed ? 0 : Math.max(0, v.altitude - (rest ?? 0)), sink: v.climb === null ? null : -v.climb, landed: v.landed, about: rest === null, past, className: v.className };
+});
+
 // a ship that is off sends no mode: the last one it said stays lit, else SCM
 const last = ref('');
 watch([() => s.value?.vehicleKey, () => s.value?.mode], ([key, m], [before]) => {
@@ -100,14 +113,14 @@ const SPEED_SCALE = 50;
 /** A little air over the fastest, so that a steady speed doesn't run along the top. */
 const scale = computed(() => Math.max(SPEED_SCALE, ...line.value.map((v) => (v ?? 0) * 1.25)));
 const speed = computed(() => speedText(s.value?.speed ?? null));
-const height = computed(() => heightText(s.value?.altitude ?? null));
+const height = computed(() => heightText(landing.value?.height ?? s.value?.altitude ?? null));
 // from the first speed there is, so little history still fills the width; none before there are ten seconds of it
 const line = computed(() => {
   const all = trend.value.slice(-180);
   const t = all.slice(Math.max(0, all.findIndex((p) => p[1] !== null)));
   return t.length && t[0][1] !== null && t[t.length - 1][0] - t[0][0] >= 10 ? t.map((p) => p[1]) : [];
 });
-const cells = computed(() => (s.value ? flightCells(s.value, { split: split.value }) : []));
+const cells = computed(() => (s.value ? flightCells(s.value, { split: split.value || !!landing.value }) : []));
 
 const jump = computed(() => {
   const t = trip.value;
@@ -168,18 +181,19 @@ const jump = computed(() => {
         <span class="h"><template v-if="from">from <PlaceName :id="from.id" :name="from.name" /><template v-if="hint"> · </template></template>{{ hint }}</span>
         <span v-if="dest" class="d"><PlaceName v-if="dest.to" :id="dest.id" :name="dest.to" /><template v-if="dest.to && dest.far"> · </template>{{ dest.far }}</span>
       </p>
-      <div class="heroes" :class="{ split }">
+      <div class="heroes" :class="{ split: split && !landing, land: landing }">
         <div class="hero" data-cell="speed">
-          <TlSpark v-if="line.length" class="bg" :points="line" :max="scale" />
+          <TlSpark v-if="line.length && !landing" class="bg" :points="line" :max="scale" />
           <span class="tl-k"><ReadingIcon kind="speed" />Speed</span>
           <b class="tl-v">{{ speed[0] }}<small>{{ speed[1] }}</small></b>
         </div>
-        <div class="hero ground" data-cell="ground" :aria-hidden="!split">
-          <template v-if="split">
+        <div class="hero ground" data-cell="ground" :aria-hidden="!split && !landing">
+          <template v-if="split || landing">
             <span class="tl-k"><ReadingIcon kind="alt" />{{ brief ? 'Height' : 'Above ground' }}</span>
             <b class="tl-v">{{ height[0] }}<small>{{ height[1] }}</small></b>
           </template>
         </div>
+        <div v-if="landing" class="pic"><LandingView :idea="idea" v-bind="landing" /></div>
       </div>
       </div>
       <div v-if="charging && quantum" class="bars drive">
@@ -254,6 +268,10 @@ dl, dd { margin: 0; }
 .ground { visibility: hidden; opacity: 0; transition: opacity 0.2s ease, visibility 0.2s; }
 .split .ground, .two .hero + .hero { border-left: 1px solid var(--tl-line-soft); padding-left: clamp(8px, 3cqw, 22px); }
 .split .ground { visibility: visible; opacity: 1; }
+/* landing: the speed stays where it is, the height stands under it, the drawing has the graph's place */
+.heroes.land { position: relative; }
+.fw:not(.jump) .land .ground { position: absolute; left: 0; bottom: 8px; padding: 0; border: 0; visibility: visible; opacity: 1; }
+.land .pic { position: absolute; top: 0; bottom: 0; right: 0; left: max(118px, calc(var(--big) * 2.9)); }
 .jump .heroes { border: 0; }
 /* two numbers never wider than their half: a digit is about 0.62 of the size. The unit stays whole. */
 .jump .hero .tl-v { white-space: nowrap; }
