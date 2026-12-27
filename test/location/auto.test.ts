@@ -535,7 +535,7 @@ test('log: a line per try and per stop, a waiting reason once, nothing of what w
   await silent.a.tick();
   silent.state.now += 60_000;
   await silent.a.tick();
-  assert.deepEqual(silent.lines, ['asked (standing)', 'no answer', 'asked (standing)', 'no answer twice, stopped']);
+  assert.deepEqual(silent.lines.filter((l) => !l.startsWith('last minute:')), ['asked (standing)', 'no answer', 'asked (standing)', 'no answer twice, stopped']);
   assert.ok(![...good.lines, ...silent.lines].some((l) => /1000|-2000|my own note|Coordinates:/.test(l)));
 });
 
@@ -717,4 +717,30 @@ test('auto: an answer with the place from before the jump is asked again shortly
   g.state.now += 2500;
   await g.a.tick();
   assert.equal(takes, 2);
+});
+
+test('auto: once answered it never stops for good: 60 s, 2 min, then every 5 min, until an answer', async () => {
+  const g = auto({ kind: 'flying', fixAt: T - 120_000, answer: null });
+  g.a.playerRead();
+  const run = async (ms: number) => {
+    const before = g.f.sent.length;
+    for (let t = 0; t < ms; t += 1000) {
+      g.state.now += 1000;
+      await g.a.tick();
+    }
+    return g.f.sent.length - before;
+  };
+  await g.a.tick();
+  await run(40_000);
+  assert.equal(g.f.sent.length, 2);
+  assert.equal(g.a.stopped, false);
+  for (const gap of [60, 120, 300, 300]) assert.ok(g.lines.length && (await run(gap * 1000 + 5000)) === 1, `one try after ${gap} s: ${g.lines.join('|')}`);
+  assert.ok(g.lines.includes('no answer again: next try in 300 s'));
+  assert.ok(g.lines.some((l) => /^last minute: tries \d+, answered 0, not sent 0, waited: .*no answer lately \d+ s/.test(l)), g.lines.join('|'));
+  // an arrival does not wait its turn
+  g.state.now += 1000;
+  g.state.arrivedAt = g.state.now;
+  await g.a.tick();
+  assert.equal(g.a.view.last?.result, 'no answer');
+  assert.equal(g.a.view.last?.at, g.state.now);
 });
