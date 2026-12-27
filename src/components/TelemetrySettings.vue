@@ -350,7 +350,7 @@ onUnmounted(() => clearInterval(timer));
           </el-select>
         </SettingRow>
       </template>
-      <SettingRow label="Compass" help="At the top of the game, with your party and how far they are.">
+      <SettingRow label="Compass" help="At the top of the game, in ships near planets and moons.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
       </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show mission goals on the compass">

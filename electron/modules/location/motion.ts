@@ -2,6 +2,7 @@
 import type { Motion } from '../../../shared/location/carry';
 import { MAX_FLYING_SPEED } from '../../../shared/location/carry';
 import { FROZEN_SPEED, headingToTrust } from '../../../shared/location/heading';
+import type { ShipSample } from '../../../shared/location/good-moment';
 import { num, obj, type Obj } from '../telemetry/telemetry-state';
 
 type Sections = {
@@ -26,6 +27,22 @@ function sameFor(state: Sections, heading: number | null, speed: number, now: nu
   if (seen?.value === heading) return now - seen.since;
   same.set(state, { value: heading, since: now });
   return 0;
+}
+
+/** What steering would change, for shared/location/good-moment.ts; undefined out of a ship. */
+export function shipSample(state: Sections, now: number): ShipSample | undefined {
+  const section = state.sections(now).find((s) => s.name === 'vehicle' && s.ageMs < 1000);
+  const flight = obj(obj(section?.value.state).flight);
+  if (!flight.instruments) return undefined;
+  const ins = obj(flight.instruments);
+  return {
+    heading: read(ins.heading),
+    speed: num(ins.speed),
+    climb: num(ins.vertical_speed_indicator),
+    radar: read(ins.radar_altitude),
+    gear: String(obj(flight.state).gear ?? ''),
+    landed: truthy(obj(flight.state).is_landed),
+  };
 }
 
 export function motionOf(state: Sections, now: number, jumping: boolean): Motion | null {

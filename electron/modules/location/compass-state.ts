@@ -122,7 +122,8 @@ export function goalMarkers(me: LivePosition, goals: MissionGoal[]): CompassMark
     .slice(0, GOALS_MAX);
 }
 
-export type Direction = { strip: StripKind; heading: number; ship?: boolean };
+/** `seen`: the heading is where the camera looks (read off the screen), which comes in steps. */
+export type Direction = { strip: StripKind; heading: number; ship?: boolean; seen?: boolean };
 
 /** The strip for what is known: the people on it, or under it in a list when it has no direction. */
 export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = []): CompassState {
@@ -139,7 +140,7 @@ export function compassState(direction: Direction, me: LivePosition | null, myPo
   if (me?.near && me.near.distance > 150 && markers.length < max) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: me.near.bearing, distance: me.near.distance, kind: 'place' });
   // a list has no strip to show where: on a planet or moon the direction is said instead
   if (strip === 'none' && me?.bodyId) return { strip, heading, markers: markers.map((m) => ({ ...m, dir: cardinal(m.bearing) })), more };
-  return { strip, heading, markers, more, ...(strip === 'walked' && direction.ship ? { ship: true } : {}) };
+  return { strip, heading, markers, more, ...(strip === 'walked' && direction.ship ? { ship: true } : {}), ...(strip === 'nose' && direction.seen ? { seen: true } : {}) };
 }
 
 /** A walked direction needs two readings this far apart, metres, and at most this far apart in time. */
@@ -165,11 +166,14 @@ export type DirectionInput = {
   moving?: boolean;
   /** The game still sends a ship. */
   vehicle?: boolean;
+  /** Where the camera looks on the planet one is on, from the game's own display; null without it. */
+  view?: number | null;
 };
 
 /**
- * Which way the strip is turned. In a ship: the nose. On foot the game sends no direction at all: the way walked
- * between two real readings, and right after getting out the ship's last heading. Nothing else ever turns it.
+ * Which way the strip is turned. In a ship: the nose. Else, with the game's own display read, where the camera looks.
+ * Without it the game sends no direction on foot: the way walked between two real readings, and right after getting
+ * out the ship's last heading.
  */
 export class Heading {
   #aboard: boolean | null = null;
@@ -185,6 +189,13 @@ export class Heading {
   #adrift = false;
 
   next(i: DirectionInput): Direction {
+    const way = this.#telemetry(i);
+    // the ship's nose comes first; where there is none, what the camera looks at
+    const view = i.view ?? null;
+    return view === null || (i.aboard && (i.nose !== null || way.strip === 'nose')) ? way : { strip: 'nose', heading: view, seen: true };
+  }
+
+  #telemetry(i: DirectionInput): Direction {
     const fresh = !!i.reading && i.reading.at > this.#seen ? i.reading : null;
     if (fresh) this.#seen = fresh.at;
     if (i.aboard) return this.#flying(i);
@@ -282,9 +293,9 @@ export class Calm {
       return { ...m, bearing: Math.round(v.bearing * 10) / 10, distance: Math.round(v.distance), approx: v.approx };
     });
     this.#marks = kept;
-    // the ship's nose is followed as it is; a way walked changes in steps, so the strip glides there
+    // the ship's nose is followed as it is; a way walked or a camera read changes in steps, so the strip glides there
     const off = this.#heading === null ? 0 : wrap180(state.heading - this.#heading);
-    const heading = state.strip !== 'walked' || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
+    const heading = (state.strip !== 'walked' && !state.seen) || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
     this.#heading = state.strip === 'none' ? null : heading;
     return { ...state, heading, markers };
   }
@@ -302,3 +313,35 @@ export type Moment = {
 export const compassMay = (m: Moment) => m.streaming && !m.menu && (!m.stage || m.stage === 'In game') && !m.dead;
 /** Telemetry drops out now and then: the compass stays this long. */
 export const DROP_MS = 10_000;
+
+/** The strip shows once a heading has held this long, and goes this long after it is lost. */
+export const SHOW_AFTER_MS = 2000;
+export const HIDE_AFTER_MS = 3000;
+
+/**
+ * No compass where there is no heading to trust: only the ship's own counts, not a direction walked and not none.
+ * At the edge of where the game has one it comes and goes, so neither way is at once.
+ */
+export class StripGate {
+  #since: number | null = null;
+  #lostSince: number | null = null;
+  #shown: CompassState | null = null;
+
+  next(state: CompassState | null, now: number): CompassState | null {
+    if (state?.strip === 'nose') {
+      this.#lostSince = null;
+      this.#since ??= now;
+      return this.#shown || now - this.#since >= SHOW_AFTER_MS ? (this.#shown = state) : null;
+    }
+    this.#since = null;
+    if (!this.#shown) return null;
+    this.#lostSince ??= now;
+    if (now - this.#lostSince >= HIDE_AFTER_MS) this.#shown = null;
+    return this.#shown;
+  }
+
+  /** A menu, death or no game: gone at once. */
+  reset(): void {
+    this.#since = this.#lostSince = this.#shown = null;
+  }
+}

@@ -12,10 +12,10 @@ import { isGameRunning } from '../game-state';
 import { pickDisplay } from '../overlay/party-overlay-settings';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
-import { Calm, compassMay, compassState, DROP_MS, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
+import { Calm, StripGate, compassMay, compassState, DROP_MS, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
-import { getCarried, getLivePosition } from './location-manager';
+import { getCarried, getLivePosition, getViewDirection } from './location-manager';
 import { motionOf } from './motion';
 import { missionGoals } from './mission-goals';
 import { getRouteView } from './route-manager';
@@ -37,10 +37,13 @@ let timer: NodeJS.Timeout | null = null;
 let last = '';
 let routed = false;
 const calm = new Calm();
+const gate = new StripGate();
 const direction = new Heading();
 /** The last one drawn, and when telemetry was last there. */
 let held: CompassState | null = null;
 let heldAt = 0;
+/** The strip was drawn at the last look. */
+let stripDrawn = false;
 let hideAt = 0;
 /** When each roster was first seen here, to know how old its positions are. */
 const seen = new WeakMap<OverlayRoster, number>();
@@ -132,6 +135,7 @@ function tick(): void {
   const motion = streaming ? motionOf(s.state, now, false) : null;
   // null away from planets and moons, where the game's heading stands still (shared/location/heading.ts)
   const heading = motion?.heading ?? null;
+  const looking = motion ? getViewDirection()?.heading ?? null : null;
   let compass: CompassState | null = null;
   if (on && streaming) {
     heldAt = now;
@@ -139,19 +143,27 @@ function tick(): void {
     const may = compassMay({ streaming, stage: snap?.game?.stage ?? null, menu: snap?.game?.menu === true, dead: !!s.state.self(now).foot?.dead });
     if (!may) {
       direction.reset();
+      gate.reset();
       held = null;
     } else if (motion) {
       const moving = motion.aboard && !motion.landed && (motion.speed ?? 0) >= 1;
       const vehicle = s.state.sections(now).some((x) => x.name === 'vehicle');
-      const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle });
+      const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle, view: looking });
       // the person the route box already names with a distance is not listed again
       const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
-      held = calm.next(compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals()), now);
+      const drawn = calm.next(compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals()), now);
+      held = gate.next(drawn, now);
+      // gone softly: the window stays for the fade
+      if (stripDrawn && !held) hideAt = now + GOING_MS;
+      stripDrawn = !!held;
     }
     compass = held;
   } else if (on && running && now - heldAt < DROP_MS) compass = held;
-  else held = null;
-  const route = view ? boxState(view, heading, keyName(getTelemetrySettings().routeNextKey)) : null;
+  else {
+    held = null;
+    gate.reset();
+  }
+  const route = view ? boxState(view, heading ?? looking, keyName(getTelemetrySettings().routeNextKey)) : null;
   if (!route && routed) {
     routed = false;
     // the game is gone: no show of leaving, just gone

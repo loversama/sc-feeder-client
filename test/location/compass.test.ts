@@ -1,4 +1,4 @@
-import { Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
+import { StripGate, Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
 import { pointOf, bodyById, step } from '../../shared/location/geo';
 import type { LivePosition } from '../../shared/location/carry';
 import test from 'node:test';
@@ -281,4 +281,36 @@ test('a goal under a person is not counted as one more person', () => {
   const m = (key: string, kind: 'party' | 'mission', more?: number) => ({ key, label: key, kind, bearing: 0, distance: 100, ...(more ? { more } : {}) });
   assert.equal(joinMarkers(0, [m('a', 'party'), m('g', 'mission')])[0].more, undefined);
   assert.equal(joinMarkers(0, [m('g', 'mission'), m('h', 'mission', 2)])[0].more, 3);
+});
+
+test('no compass without a heading: two seconds before it shows, three before it goes, never for a walked one', () => {
+  const gate = new StripGate();
+  const nose = { strip: 'nose' as const, heading: 90, markers: [], more: 0 };
+  const walked = { ...nose, strip: 'walked' as const };
+  assert.equal(gate.next(walked, 0), null);
+  assert.equal(gate.next(nose, 1000), null);
+  assert.equal(gate.next(nose, 2999), null);
+  assert.equal(gate.next(nose, 3000), nose);
+  assert.equal(gate.next(walked, 4000), nose, 'the last one stays a moment');
+  assert.equal(gate.next(nose, 5000), nose);
+  assert.equal(gate.next(null, 6000), nose);
+  assert.equal(gate.next({ ...nose, strip: 'none' }, 9000), null);
+  assert.equal(gate.next(nose, 10_000), null, 'and two seconds again');
+});
+
+test('the camera\'s direction, read off the screen: on foot and where the ship gives none', () => {
+  const h = new Heading();
+  const at = (view: number | null, nose: number | null, aboard: boolean, now: number) => h.next({ aboard, nose, view, reading: null, now });
+  assert.deepEqual(at(80, null, false, 0), { strip: 'nose', heading: 80, seen: true }, 'on foot');
+  assert.deepEqual(at(null, null, false, 1000), { strip: 'none', heading: 0 }, 'not read: as before');
+  assert.deepEqual(at(80, 200, true, 2000), { strip: 'nose', heading: 200 }, 'in a ship the nose comes first');
+  assert.deepEqual(at(80, null, true, 9000), { strip: 'nose', heading: 200 }, 'a moment without it');
+  assert.deepEqual(at(80, null, true, 13_000), { strip: 'nose', heading: 80, seen: true });
+  const state = compassState({ strip: 'nose', heading: 80, seen: true }, null, null, [], 0);
+  assert.ok(state.seen);
+  assert.ok(new StripGate().next(state, 0) === null);
+  const calm = new Calm();
+  calm.next(state, 0);
+  const next = calm.next({ ...state, heading: 120 }, 100);
+  assert.ok(next.heading > 80 && next.heading < 120, 'glides between two looks');
 });
