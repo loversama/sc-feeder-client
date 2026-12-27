@@ -78,8 +78,8 @@ function situation(now: number): ReturnType<AutoDeps['situation']> {
 export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string; byHand: boolean } {
   const s = situation(now);
   const settings = getTelemetrySettings();
-  // off, or given up after two tries without an answer: only the player can get a reading now
-  const byHand = !auto || auto.stopped || !settings.locationAutoAsk || !settings.locationFromClipboard;
+  // off, or two tries in a row without an answer: the player's own reading is the sure way now
+  const byHand = !auto || auto.unanswered || !settings.locationAutoAsk || !settings.locationFromClipboard;
   if (!s || !auto?.willAsk(s.situation, s.fixAt, s.arrivedAt)) return { byHand, fetching: !!auto?.asking };
   return { byHand, fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor };
 }

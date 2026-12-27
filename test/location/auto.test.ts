@@ -734,6 +734,7 @@ test('auto: once answered it never stops for good: 60 s, 2 min, then every 5 min
   await run(40_000);
   assert.equal(g.f.sent.length, 2);
   assert.equal(g.a.stopped, false);
+  assert.equal(g.a.unanswered, true, 'the way by hand is offered meanwhile');
   for (const gap of [60, 120, 300, 300]) assert.ok(g.lines.length && (await run(gap * 1000 + 5000)) === 1, `one try after ${gap} s: ${g.lines.join('|')}`);
   assert.ok(g.lines.includes('no answer again: next try in 300 s'));
   assert.ok(g.lines.some((l) => /^last minute: tries \d+, answered 0, not sent 0, waited: .*no answer lately \d+ s/.test(l)), g.lines.join('|'));

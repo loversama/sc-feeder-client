@@ -217,6 +217,11 @@ export class AutoAsk {
     if (this.#history.length > HISTORY) this.#history.shift();
   }
 
+  /** The last two tries brought nothing: the player is shown how to ask by hand, until something answers. */
+  get unanswered(): boolean {
+    return this.#stopped || this.#slow !== null;
+  }
+
   get stopped(): boolean {
     return this.#stopped;
   }
