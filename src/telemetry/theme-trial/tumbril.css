@@ -1,0 +1,75 @@
+/* Titles and values in Rubik (SIL Open Font License), running text in Inter. */
+:root[data-theme='tumbril'] {
+  --hot: var(--th-acc2); --rust: #6b2f17; --copper: #a9582a;
+  --k-ground: radial-gradient(ellipse at 50% 45%, #150e09, var(--th-bg) 75%);
+  --k-bar: #0f1a21; --k-edge: var(--th-line); --k-round: 3px;
+  --k-own: linear-gradient(90deg, #2b5f77, #16272f 78%); --k-lost: linear-gradient(90deg, #5d1f24, #24161a 78%);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M7 .75H53L59.250 7V53L53 59.250H7L.75 53V7Z' fill='$panel' fill-opacity='.97' stroke='#a9582a' stroke-width='1.5'/></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M7 .75H53L59.250 7V53L53 59.250H7L.75 53V7Z' fill='#1a1d1a' fill-opacity='.97' stroke='#fbbf24' stroke-width='1.5'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M7 .75H53L59.250 7V53L53 59.250H7L.75 53V7Z' fill='#1f151b' fill-opacity='.97' stroke='$alarm' stroke-width='1.8'/></svg>`);
+  --clip: polygon(6px -1px, calc(100% - 6px) -1px, calc(100% + 1px) 6px, calc(100% + 1px) calc(100% - 6px), calc(100% - 6px) calc(100% + 1px), 6px calc(100% + 1px), -1px calc(100% - 6px), -1px 6px);
+
+  /* ---- the hot rim: in the page's own margin, so it takes no room ---- */
+  & .tl.tlp { position: relative; &::after { content: ''; position: absolute; z-index: 5; inset: 1px; pointer-events: none; border: 0 solid transparent;
+    border-image: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M11 1.500H49L58.500 11V49L49 58.500H11L1.500 49V11Z' stroke='$acc2' stroke-width='3'/></svg>`) 20 / 20px / 0 stretch; } }
+
+  /* ---- letters ---- */
+  & .tl .th-title { font-size: 12.5px; font-weight: 700; letter-spacing: 0.05em; }
+  & .tl .id b { text-transform: uppercase; letter-spacing: 0; }
+  & .tl :is(.id span, .cells > .cell > span) { color: var(--th-acc-hi); }
+  & .tl .hero .tl-v { letter-spacing: -0.045em; }
+
+  /* ---- title row: a rust plate ---- */
+  & .tl .th-head { background: linear-gradient(180deg, #7a371b, var(--rust)); border-bottom-color: var(--copper);
+    & .th-mark { background: var(--hot); width: 6px; height: 6px; }
+    & .th-pattern { visibility: hidden; }
+    & .th-tag { color: #ffdcc4; }
+  }
+  & .tl .t-bad .th-head { background: #4a171d; border-bottom-color: var(--th-alarm); & .th-mark { visibility: hidden; } }
+  & .tl .t-warn .th-head { background: #55430f; border-bottom-color: #a07a1c; & .th-mark { background: var(--tl-warn); } }
+  & .tl .sec > header > i { flex: 0 0 4px; width: 4px; height: 12px; background: var(--hot); transform: none; }
+
+  /* ---- header, rail: rust keys, the chosen one lit ---- */
+  & .tl :is(.ov > .bar, .rail, .tick, .ticker), & .tl.tlp > .bar { border-radius: 5px; overflow: hidden; }
+  & .tl :is(.chip:not(.bad, .idle), .ov > .bar h2) { clip-path: none; background: linear-gradient(180deg, #ff9a48, #f07a1f); color: #1c0b01; }
+  & .tl .rail { border-color: transparent; background: none; }
+  & .tl .rail button { color: #ffe3d0; background: linear-gradient(180deg, #7a371b, #5d2913); border-radius: 4px; box-shadow: inset 0 0 0 1px var(--copper); }
+  & .tl .rail button.on { color: #1c0b01; background: linear-gradient(180deg, #ff9a48, #f07a1f); box-shadow: inset 0 0 0 1.5px #ffe3d0; }
+  & .tl .modes { background: none; border-color: var(--th-line); & > * { background: none; } }
+  & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-strong); background: #2c5b70; box-shadow: inset 0 0 0 1.5px var(--th-acc-hi); }
+  & .tl .latest { background: #2c5b70; color: var(--th-strong); }
+
+  /* ---- bars: blocks between two rails ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; -webkit-mask: none; mask: none; box-shadow: 0 -2px 0 -1px #5c8397, 0 2px 0 -1px #5c8397;
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 1.5px), var(--th-panel) calc(5% - 1.5px) 5%), linear-gradient(var(--th-panel), var(--th-panel)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--th-panel), var(--th-panel)) 0 100% / 100% 1px no-repeat; } }
+  @container p (max-width: 479px) { & .tl :is(.tl-bar, .bar > i)::after { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), var(--th-panel) calc(10% - 1.5px) 10%), linear-gradient(var(--th-panel), var(--th-panel)) 0 0 / 100% 1px no-repeat, linear-gradient(var(--th-panel), var(--th-panel)) 0 100% / 100% 1px no-repeat; } }
+
+  /* ---- lamps, rows, cells: steel blue ---- */
+  & .tl .lamp { border-radius: 4px; }
+  & .tl .lamp:not(.bad, .warn) { border-color: #5c8397; background: #1c3441; color: #d5ecf6; }
+  & .tl .lamp:is(.off, .unknown) { background: none; border-color: var(--th-line-soft); color: var(--th-faint); }
+  & .tl :is(.tl-rows, .tl-cells) { background: none; border-color: var(--th-line); }
+  & .tl :is(.tl-rows, .tl-cells) > * { background: #12202a; box-shadow: 0 0 0 1px var(--th-line-soft); }
+  & .tl .guns > li { box-shadow: inset 0 0 0 1px var(--th-line-soft); }
+  & .tl .guns > li:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(90deg, #2a5a70, #14232c 80%); }
+  & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -8px -20px; pointer-events: none; border: solid var(--hot); border-width: 0 4px; } }
+
+  & .tl .hero .bg { border: 1px solid var(--th-line); background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 25%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 40px 100%; }
+  & .tl .hero .bg .line { stroke-width: 2.2; }
+
+  /* ---- ring: blue instrument, the ship in warm light ---- */
+  & .tl .scope:not(.critical) { --holo-hi: #d9eef7; }
+  & .tl .scope .bg-stop { stop-color: var(--hot); }
+  & .tl .scope .bezel { stroke: #5c8397; stroke-width: 1.8; }
+  & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 3; }
+  & .tl .scope .tick-major { stroke: var(--th-acc-hi); }
+  & .tl .scope .chevron { fill: var(--th-acc-hi); }
+  & .tl .scope .inner { stroke: #7a4320; }
+  & .tl .scope .grid { stroke: #a9582a; stroke-dasharray: 3 3; opacity: 0.8; }
+
+  /* ---- kill feed ---- */
+  & .status-bar { border-bottom-color: var(--hot); box-shadow: 0 1px 0 var(--hot); }
+  & .story { border-radius: 4px; }
+  & .story:is(.win, .loss) { border-left-color: var(--tone); }
+  & .story:not(.win, .loss) { background: #12202a; box-shadow: inset 0 0 0 1px var(--th-line-soft); }
+}

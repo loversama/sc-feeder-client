@@ -36,3 +36,11 @@
 /* our cut of Tomorrow: the digits set to one width (scripts/theme-trial/even-digits.py), 93 % */
 @font-face { font-family: 'Tomorrow'; src: url('./fonts/tomorrow-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 93%; ascent-override: 104%; descent-override: 26%; line-gap-override: 0%; }
 @font-face { font-family: 'Tomorrow'; src: url('./fonts/tomorrow-600.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 93%; ascent-override: 104%; descent-override: 26%; line-gap-override: 0%; }
+/* our cut of Rubik: the digits set to one width (scripts/theme-trial/even-digits.py), 95 % */
+@font-face { font-family: 'Rubik'; src: url('./fonts/rubik-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 95%; ascent-override: 102%; descent-override: 26%; line-gap-override: 0%; }
+@font-face { font-family: 'Rubik'; src: url('./fonts/rubik-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 95%; ascent-override: 102%; descent-override: 26%; line-gap-override: 0%; }
+/* Bruno Ace, 86 % */
+@font-face { font-family: 'Bruno Ace'; src: url('./fonts/brunoace-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 86%; ascent-override: 112%; descent-override: 29%; line-gap-override: 0%; }
+/* our cut of Tektur: the digits set to one width (scripts/theme-trial/even-digits.py), 98 % */
+@font-face { font-family: 'Tektur'; src: url('./fonts/tektur-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 98%; ascent-override: 99%; descent-override: 25%; line-gap-override: 0%; }
+@font-face { font-family: 'Tektur'; src: url('./fonts/tektur-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 98%; ascent-override: 99%; descent-override: 25%; line-gap-override: 0%; }
