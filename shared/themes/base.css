@@ -1,6 +1,7 @@
 /*
  * What the makers' themes share on top of the shared panel classes (parts/frame.css): the frame drawn on a layer of its own, so that a theme never
  * needs room. Nothing here or in a theme sets a width, height, padding, gap or position of content.
+ * One exception, at the end: the small boxes get room at their sides, because a theme draws an outline inside them.
  */
 :root[data-theme='@id'] {
   /* a healthy shield has its own colour: the accent of a warm theme would read as a weak one */
@@ -51,3 +52,6 @@
   /* no room under the digits: the values below the dial carry the box */
   :root[data-theme='@id'] .tl .labels text:not(.down) { text-decoration: none !important; }
 }
+/* the small boxes (Law, Lights, Decoy): 9 to 10 px between the outline and the words. Sides only, so no row gets taller;
+   narrow panels keep Default's sides, their words need the width */
+@container w (min-width: 340px) { :root[data-theme='@id'] .tl .tl-cells:is(.facts, .cabin, .cms) > div { padding-inline: 12px; } }
