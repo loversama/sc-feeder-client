@@ -61,6 +61,7 @@ fn real_maps() {
         soil: dds("soil_color"),
         rock: dds("rock_color"),
         clouds: dds("cloud_global_property"),
+        soil_depth: dds("soil_amount"),
         rivers: super::rivers_of(&std::env::var("PLANET_RULES").map(|p| std::fs::read(p).unwrap()).unwrap_or_default()).unwrap(),
     };
     let look = Recipe::read(&std::fs::read_to_string(std::env::var("PLANET_RECIPE").unwrap()).unwrap()).unwrap();

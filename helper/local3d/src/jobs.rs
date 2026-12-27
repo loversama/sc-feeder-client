@@ -290,6 +290,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                     soil: map("soil_color")?,
                     rock: map("rock_color")?,
                     clouds: map("cloud_global_property")?,
+                    soil_depth: map("soil_amount")?,
                     rivers,
                 };
                 let made = crate::bake::planet::far(&maps, &look)?;

@@ -60,6 +60,8 @@ pub struct Maps {
     pub soil: Picture,
     pub rock: Picture,
     pub clouds: Picture,
+    /// How much soil lies on the rock: bare ground is grey, soil takes the climate's colours.
+    pub soil_depth: Picture,
     /// Each river's course, as parts of the map's width and height.
     pub rivers: Vec<Vec<[f64; 2]>>,
 }
@@ -277,6 +279,21 @@ fn climate(maps: &Maps) -> Vec<u8> {
     a.iter().map(|&v| v.round().clamp(0.0, 255.0) as u8).collect()
 }
 
+/// The soil map at half the far view's size, its east and west edges made to meet.
+fn soil_depth(maps: &Maps) -> Vec<u8> {
+    let (w, h) = (W / 2, H / 2);
+    let mut a = vec![0u8; w * h];
+    a.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        for (x, v) in row.iter_mut().enumerate() {
+            *v = covered(&maps.soil_depth, 0, x, y, w, h).round().clamp(0.0, 255.0) as u8;
+        }
+        let edge = ((row[0] as u16 + row[w - 1] as u16 + 1) / 2) as u8;
+        row[0] = edge;
+        row[w - 1] = edge;
+    });
+    a
+}
+
 /// The ground as seen from space, with a little light from the north west on its slopes.
 fn ground(maps: &Maps, look: &Recipe) -> Vec<f32> {
     let metres = |v: u16| v as f32 * (look.high - look.low) / 65535.0 + look.low;
@@ -381,7 +398,7 @@ pub fn far(maps: &Maps, look: &Recipe) -> R<Far> {
     let land = height.iter().filter(|&&v| v > sea_level).count() as f64 / height.len() as f64;
     let cloud = clouds.iter().map(|&v| v as f64).sum::<f64>() / (255.0 * clouds.len() as f64);
     let height: Vec<u8> = height.iter().flat_map(|v| v.to_le_bytes()).collect();
-    Ok(Far { files: vec![("height.bin", height), ("climate.bin", climate), ("terrain.png", terrain), ("weather.png", weather)], land, cloud })
+    Ok(Far { files: vec![("height.bin", height), ("climate.bin", climate), ("depth.bin", soil_depth(maps)), ("terrain.png", terrain), ("weather.png", weather)], land, cloud })
 }
 
 #[cfg(test)]
