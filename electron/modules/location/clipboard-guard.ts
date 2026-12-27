@@ -9,7 +9,7 @@ import type { Saved } from './auto-ask';
  */
 export const PRIVATE_FORMATS = ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard', 'Clipboard Viewer Ignore'] as const;
 
-/** Text and pictures are put back for certain. With anything else on the clipboard (files), nothing is typed. */
+/** Text and solid pictures are put back for certain. With anything else (files, see-through pictures), nothing is typed. */
 const RESTORABLE = new Set(['text/plain', 'text/html', 'text/rtf', 'image/png']);
 
 /**
@@ -48,8 +48,18 @@ export const readOpenText = (board: Pick<Board, 'readText'>, win: Pick<Marks, 'c
 export const clipboardEmpty = (board: Pick<Board, 'availableFormats'>, win: Pick<Marks, 'clipboardPrivate' | 'clipboardFormats'>): boolean =>
   !win.clipboardPrivate() && !board.availableFormats().length && win.clipboardFormats() === 0;
 
-/** The copy whose picture was too big, so that it is not read again at every look. */
-let tooBig: number | undefined;
+/** The copy whose picture was refused, so that it is not read again at every look. */
+let refused: number | undefined;
+
+/**
+ * A see-through pixel. Writing a picture back changes what other programs see behind it, so such a picture is left
+ * alone. (Print Screen and the usual screenshot tools make solid ones.)
+ */
+function seeThrough(p: Picture): boolean {
+  const pixels = p.toBitmap();
+  for (let i = 3; i < pixels.length; i += 4) if (pixels[i] !== 255) return true;
+  return false;
+}
 
 const samePicture = (a: Picture, b: Picture) => {
   const x = a.getSize(), y = b.getSize();
@@ -65,12 +75,12 @@ export function saveClipboard<P extends Picture>(board: Board<P>, win: Marks): S
   const data: { text?: string; html?: string; rtf?: string; image?: P } = {};
   if (formats.includes('image/png')) {
     const seq = win.clipboardSeq?.();
-    if (seq !== undefined && seq === tooBig) return null;
+    if (seq !== undefined && seq === refused) return null;
     if (!win.clipboardFormatNames()?.every((k) => PICTURE_KINDS.has(k))) return null;
     const image = board.readImage();
     const { width, height } = image.getSize();
-    if (!width || !height || width * height > MAX_PICTURE_PIXELS) {
-      tooBig = seq;
+    if (!width || !height || width * height > MAX_PICTURE_PIXELS || seeThrough(image)) {
+      refused = seq;
       return null;
     }
     data.image = image;

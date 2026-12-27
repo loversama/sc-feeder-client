@@ -36,7 +36,7 @@ export const BLOCKED_TEXT: Record<string, string> = {
   'camera mode': 'Waiting: the camera mode is on.',
   'caps lock': 'Waiting: Caps Lock is on.',
   [NOT_IN_FRONT]: 'Waiting: the game is not the window in front.',
-  [CLIPBOARD_WAIT]: "Waiting: what is on your clipboard (files, or something private) can't be given back. Copy some text.",
+  [CLIPBOARD_WAIT]: "Waiting: what is on your clipboard (files, a see-through picture, or something private) can't be given back. Copy some text.",
 };
 
 /** `badMoment`'s reasons in the log's words. The two about keys are one, so that flying does not fill the log. */

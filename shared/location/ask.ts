@@ -9,10 +9,8 @@ export const MIN_GAP_S = 10;
 export const MAX_GAP_S = 30;
 /** On foot telemetry says nothing about movement. */
 export const FOOT_EVERY_MS = 30_000;
-/** Open space: no usable direction, so seldom. */
-export const SPACE_EVERY_MS = 120_000;
-/** In open space, too loose beyond this many metres. */
-export const SPACE_LOOSE_METRES = 10_000;
+/** Moving in open space: telemetry has no direction there. */
+export const SPACE_EVERY_MS = 60_000;
 /** Flying at a body: too loose beyond this many metres, or this share of the height, whichever is more. */
 export const LOOSE_METRES = 500;
 export const LOOSE_OF_HEIGHT = 0.05;
@@ -63,7 +61,6 @@ export function needAsk(i: AskInput): AskReason | null {
       return i.position.error > Math.max(LOOSE_METRES, LOOSE_OF_HEIGHT * i.position.height) ? 'loose' : null;
     case 'space':
       if (!i.position) return 'lost';
-      if (i.position.error > SPACE_LOOSE_METRES) return 'loose';
       return i.now - i.fixAt >= SPACE_EVERY_MS ? 'space' : null;
   }
 }

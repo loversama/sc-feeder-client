@@ -8,6 +8,8 @@ export const MIN_EVERY_MS = 1000;
 export const KEEP_EVERY_MS = 10_000;
 /** After a refusal (old server, not shared, map telemetry off). */
 export const REFUSED_MS = 60_000;
+/** The server refuses a bigger ± as a whole, and so would hide somebody who has been in open space for long. */
+export const MAX_SENT_ERROR = 100_000;
 
 export type Position = {
   at: string;
@@ -50,7 +52,7 @@ export function positionOf(s: NonNullable<Source>, now: number): Position | null
       : { space: { x: Math.round(s.point.x), y: Math.round(s.point.y), z: Math.round(s.point.z) } }),
     ...(s.heading !== null ? { heading: round(s.heading, 1) } : {}),
     ...(s.speed !== null ? { speed: Math.round(s.speed) } : {}),
-    error: p.error,
+    error: Math.min(p.error, MAX_SENT_ERROR),
     ...(p.near ? { place: p.near.id } : {}),
     mode: s.aboard ? 'ship' : 'foot',
   };

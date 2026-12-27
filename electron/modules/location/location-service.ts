@@ -28,8 +28,8 @@ export type LocationDeps = {
   system(now: number): string | null;
   /** The names of where the game says the player is, outermost first. */
   places?(now: number): string[];
-  /** A reading taken at a named site showed the body's turn to be off by this. Degrees only, never where. */
-  onTurn?(body: string, degrees: number, used: boolean): void;
+  /** A reading taken at a named site, less the site: degrees of latitude and longitude, never where. */
+  onTurn?(body: string, latitude: number, longitude: number, used: boolean): void;
   /** A new reading arrived on the clipboard. */
   onRead?(): void;
   /** The carried position has just ended, and why. */
@@ -50,6 +50,8 @@ export class LocationService {
   /** What each body's turn is off by, as first seen, and once two sites agree. */
   #turnSeen = new Map<string, { site: string; degrees: number }>();
   #turn = new Map<string, number>();
+  /** The system last named by the game: in open space it does not always say. */
+  #system: string | null = null;
 
   constructor(deps: LocationDeps) {
     this.#d = deps;
@@ -68,6 +70,7 @@ export class LocationService {
   forget(): void {
     this.#carry = this.#line = this.#seq = null;
     this.#liveSince = null;
+    this.#system = null;
     this.#primed = false;
   }
 
@@ -94,6 +97,7 @@ export class LocationService {
       this.#primed = false;
       return;
     }
+    this.#systemNow(now);
     this.#atSite(now);
     if (now - this.#liveSince >= SETTLE_MS) this.#look(now);
   }
@@ -118,7 +122,7 @@ export class LocationService {
   /** A real reading: the position starts again from here. */
   take(p: Vec, at: number): void {
     this.#line = p;
-    const c = startCarry(p, at, this.#d.system(at));
+    const c = startCarry(p, at, this.#systemNow(at));
     if (this.#carry) c.track = trackFrom(this.#carry, c);
     this.#checkTurn(c, at);
     const turn = c.bodyId ? this.#turn.get(c.bodyId) : undefined;
@@ -129,9 +133,13 @@ export class LocationService {
     this.#carry = c;
   }
 
+  #systemNow(now: number): string | null {
+    return (this.#system = this.#d.system(now) ?? this.#system);
+  }
+
   #site(now: number): Site | null {
     const names = this.#d.places?.(now) ?? [];
-    return names.length ? siteNamed(names, this.#d.system(now)) : null;
+    return names.length ? siteNamed(names, this.#systemNow(now)) : null;
   }
 
   #atSite(now: number): void {
@@ -142,16 +150,20 @@ export class LocationService {
     if (!agrees) this.#carry = siteCarry(site, now, c?.readAt ?? null);
   }
 
-  /** A reading at a named site: its latitude says it is that site, its longitude says whether the turn is right. */
+  /**
+   * A reading at a named site: its latitude says it is that site, its longitude says whether the body's turn is
+   * right. Both differences are told, in degrees, so that a wrong turn and a wrong estimate can be told apart.
+   */
   #checkTurn(c: Carry, at: number): void {
     const site = this.#site(at);
-    if (!site || c.bodyId !== site.body.id || Math.abs(rad(c.lat - site.lat)) * site.body.radius > SITE_M) return;
-    const degrees = wrap180(site.lon - c.lon);
+    if (!site || c.bodyId !== site.body.id) return;
+    const north = site.lat - c.lat, degrees = wrap180(site.lon - c.lon);
+    const here = Math.abs(rad(north)) * site.body.radius <= SITE_M;
     const seen = this.#turnSeen.get(site.body.id);
-    const used = !!seen && seen.site !== site.id && Math.abs(wrap180(degrees - seen.degrees)) <= TURN_AGREES_DEG;
+    const used = here && !!seen && seen.site !== site.id && Math.abs(wrap180(degrees - seen.degrees)) <= TURN_AGREES_DEG;
     if (used) this.#turn.set(site.body.id, degrees);
-    else if (!seen) this.#turnSeen.set(site.body.id, { site: site.id, degrees });
-    this.#d.onTurn?.(site.body.id, Math.round(degrees * 100) / 100, used);
+    else if (here && !seen) this.#turnSeen.set(site.body.id, { site: site.id, degrees });
+    this.#d.onTurn?.(site.body.id, Math.round(north * 100) / 100, Math.round(degrees * 100) / 100, used);
   }
 
   /** What lies on the clipboard now is not a new reading. */

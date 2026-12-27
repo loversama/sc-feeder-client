@@ -7,6 +7,7 @@ import { carryOn, livePosition, startCarry, SITE_M, type Carry, type Motion } fr
 import { needAsk } from '../../shared/location/ask';
 import { ALL_BODIES, bodyById, groundDistance, pointOf, siteNamed, step } from '../../shared/location/geo';
 import { LocationService, SETTLE_MS } from '../../electron/modules/location/location-service';
+import { MAX_SENT_ERROR, positionOf } from '../../electron/modules/location/position-sender';
 import { KeyWatch, MENU_WAIT_MS, VK } from '../../shared/location/moment';
 import { RouteRun, type Route, type RouteInput } from '../../shared/location/route';
 
@@ -107,7 +108,7 @@ function service() {
   const o = { now: T, clip: '', names: [] as string[], motion: { ...flight } as Motion, turns: [] as string[] };
   const s = new LocationService({
     readClipboard: () => o.clip, enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => o.motion,
-    system: () => 'nyx', places: () => o.names, onTurn: (b, d, used) => o.turns.push(`${b} ${d} ${used}`), now: () => o.now,
+    system: () => 'nyx', places: () => o.names, onTurn: (b, lat, lon, used) => o.turns.push(`${b} ${lat} ${lon} ${used}`), now: () => o.now,
   });
   const run = (seconds: number) => { for (let i = 0; i < seconds * 4; i++) { o.now += 250; s.tick(); } };
   run(SETTLE_MS / 1000 + 1);
@@ -145,7 +146,7 @@ test('two readings at two sites that agree correct the turn of the body; only de
   at(site);
   at(other);
   assert.ok(Math.abs(s.carried!.lon - other.lon) < 0.01 && s.carried!.checked);
-  assert.deepEqual(o.turns, ['nyx-i 3 false', 'nyx-i 3 false', 'nyx-i 3 true']);
+  assert.deepEqual(o.turns, ['nyx-i 0 3 false', 'nyx-i 0 3 false', 'nyx-i 0 3 true']);
 });
 
 test('a point in open space without a system is not "no position" for the route', () => {
@@ -168,4 +169,39 @@ test('one press of a menu or map key is waited for ten seconds at most, however 
     }
   }
   assert.equal(MENU_WAIT_MS, 10_000);
+});
+
+test('five minutes in open space at 0, 200 and 1,000 m/s: there all the time, asked every minute while moving', () => {
+  const start = { x: nyx.centre.x + 40_000_000, y: nyx.centre.y, z: 0 };
+  for (const speed of [0, 200, 1000]) {
+    let c = startCarry(start, T, 'nyx');
+    assert.equal(c.bodyId, null);
+    let shown = 0;
+    for (let s = 1; s <= 300; s++) {
+      c = carryOn(c, { ...flight, heading: null, speed }, T + s * 1000);
+      if (livePosition(c, T + s * 1000)) shown++;
+    }
+    console.log(`# open space, ${speed} m/s, no new reading: position ${Math.round(shown / 3)} % of 5 min, ±${Math.round(c.error / 1000)} km at the end`);
+    assert.equal(shown, 300);
+  }
+  const moving = { now: T, gapS: 30, liveSince: T - 90_000, lastAskAt: T - 59_000, fixAt: T - 59_000, position: { error: 40_000, height: 0 }, situation: 'space' as const, standingSince: null, arrivedAt: null, inTown: false };
+  assert.equal(needAsk(moving), null);
+  assert.equal(needAsk({ ...moving, now: T + 1000 }), 'space');
+  assert.equal(needAsk({ ...moving, situation: 'standing', standingSince: T - 5000 }), 'standing', 'once when stopping');
+  assert.equal(needAsk({ ...moving, situation: 'standing', standingSince: T - 90_000 }), null, 'none while standing');
+});
+
+test('open space: a huge ± is sent as the most the server takes, and the system is remembered', () => {
+  let system: string | null = 'nyx';
+  const o = { now: T };
+  const s = new LocationService({ readClipboard: () => '', enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => ({ ...flight, heading: null, speed: 1000 }), system: () => system, now: () => o.now });
+  const run = (seconds: number) => { for (let i = 0; i < seconds * 4; i++) { o.now += 250; s.tick(); } };
+  run(25);
+  system = null;
+  s.take({ x: nyx.centre.x + 40_000_000, y: nyx.centre.y, z: 0 }, o.now);
+  run(600);
+  const position = s.position()!;
+  assert.ok(position.error > MAX_SENT_ERROR);
+  const sent = positionOf({ position, point: s.carried!.point, heading: null, speed: 1000, aboard: true }, o.now)!;
+  assert.deepEqual([sent.system, sent.error], ['nyx', MAX_SENT_ERROR]);
 });

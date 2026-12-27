@@ -57,10 +57,20 @@ async function main() {
   if (clipboard.availableFormats().includes('image/png')) givenBack('Print Screen', picture);
   else console.log(`# skipped: Print Screen put no picture here (${listed()})`);
 
-  const half = Buffer.alloc(64 * 64 * 4);
-  for (let i = 0; i < half.length; i += 4) half.set([40, 20, 10, (i / 4) % 256], i);
+  // a solid picture copied from a web page comes with its HTML
+  const solid = Buffer.alloc(64 * 64 * 4);
+  for (let i = 0; i < solid.length; i += 4) solid.set([(i / 4) % 256, 20, 10, 255], i);
+  clipboard.write({ image: nativeImage.createFromBitmap(solid, { width: 64, height: 64 }), html: '<img src="x.png">' });
+  givenBack('a solid picture copied with its HTML', () => `${clipboard.readImage().toBitmap().toString('base64')}|${clipboard.readHTML()}`);
+
+  // Refused: see-through pictures, however they were copied (cut-outs from paint programs and browsers)
+  const half = Buffer.from(solid);
+  for (let i = 0; i < half.length; i += 4) half[i + 3] = (i / 4) % 256;
   clipboard.write({ image: nativeImage.createFromBitmap(half, { width: 64, height: 64 }), html: '<img src="x.png">' });
-  givenBack('a see-through picture copied with its HTML', () => `${clipboard.readImage().toBitmap().toString('base64')}|${clipboard.readHTML()}`);
+  refused('a see-through picture copied with its HTML');
+  // only every fourth pixel drawn, the rest see-through, with a PNG beside the bitmap
+  ps(`$b = New-Object Drawing.Bitmap 320, 200; for ($x = 0; $x -lt 320; $x += 4) { $b.SetPixel($x, 8, [Drawing.Color]::Red) }; $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Png); $d = New-Object Windows.Forms.DataObject; $d.SetImage($b); $d.SetData('PNG', $false, $m); [Windows.Forms.Clipboard]::SetDataObject($d, $true)`);
+  refused('a see-through cut-out with a PNG beside its bitmap');
 
   ps(`$f = New-Object Collections.Specialized.StringCollection; [void]$f.Add("$env:WINDIR\\win.ini"); [Windows.Forms.Clipboard]::SetFileDropList($f)`);
   refused('copied files');

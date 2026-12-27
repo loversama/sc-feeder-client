@@ -31,7 +31,10 @@ export const MAX_FLYING_SPEED = 2500;
 export const MAX_STEP_S = 1.5;
 /** Walked this far without a reading, it is no position any more, metres. */
 export const TOO_LOOSE = 5000;
-/** In a ship the estimate stays, with its ±, up to this: the server takes no more than 100 km. */
+/**
+ * At a body the estimate ends beyond this. In open space it never does: a system is millions of km wide, and a
+ * position with a big ± is far better than none.
+ */
 export const MAX_ERROR = 95_000;
 /** A body is left this far beyond its zone, so that a ship at the edge does not go in and out. */
 export const LEAVE_ZONE = 1.05;
@@ -138,7 +141,7 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     n.heading = null;
     n.steadyS = 0;
     n.from = { ...c.from, steady: false };
-    return n.walked > TOO_LOOSE ? { ...n, ended: 'loose' } : n;
+    return n.bodyId && n.walked > TOO_LOOSE ? { ...n, ended: 'loose' } : n;
   }
   n.speed = sane(m.speed) ? Math.abs(m.speed) : c.speed;
   const stepS = Math.min(dt, MAX_STEP_S);
@@ -177,7 +180,7 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     n.point = pointOf(body, n, now);
     n.bodyId = null;
   }
-  return n.error > MAX_ERROR ? { ...n, ended: 'loose' } : n;
+  return n.bodyId && n.error > MAX_ERROR ? { ...n, ended: 'loose' } : n;
 }
 
 /** What may be shown and shared at `now`; null when there is nothing honest to show. */

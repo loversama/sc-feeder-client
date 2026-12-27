@@ -26,7 +26,7 @@ const line = (height: number, when: number, lat = 10) => {
 const flight: Motion = { aboard: true, heading: 90, speed: 0, climb: 0, altitude: null, landed: false, quantum: false };
 
 type Content = { text?: string; html?: string; image?: number; files?: boolean; private?: boolean };
-const picture = (id: number, width = 4, height = 4): Picture & { id: number } => ({ id, getSize: () => ({ width, height }), toBitmap: () => Buffer.alloc(16, id) });
+const picture = (id: number, width = 4, height = 4, alpha = 255): Picture & { id: number } => ({ id, getSize: () => ({ width, height }), toBitmap: () => Buffer.alloc(16, Buffer.from([id, id, id, alpha])) });
 
 /** A clipboard of our own, seen the two ways the app sees one. */
 function clipboard(start: Content) {
@@ -240,6 +240,9 @@ test('3: a picture is given back the same; files, unknown kinds, private and hug
   const big = clipboard({ image: 5 });
   big.c.size = Math.ceil(Math.sqrt(MAX_PICTURE_PIXELS)) + 1;
   assert.equal(saveClipboard(big.board, big.marks), null);
+  const cut = clipboard({ image: 5 });
+  cut.board.readImage = () => picture(5, 4, 4, 254);
+  assert.equal(saveClipboard(cut.board, cut.marks), null, 'see-through: left alone, before anything is typed');
 });
 
 const good: MomentInput = { now: T, gameInFront: true, keyHeld: false, lastKeyAt: T - 500, open: null, menu: false, down: false, lastFightAt: null, landing: false, jumping: false, capsLock: false, clipboardSafe: true };
