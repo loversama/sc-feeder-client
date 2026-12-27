@@ -1,11 +1,12 @@
 // A settlement planet's painted buildings, as the map loads them: from the painter's output, one picture sheet for all
 // tile types (near files point into it), tiles.json, and each settlement's placements. Everything stays on the PC.
 //
-//   node planet-tiles.mjs <painted> <paint defs> <placements> <sites> <out> [--partial] [--sites 1,2]
+//   node planet-tiles.mjs <painted> <paint defs> <placements> <sites> <out> [--partial] [--sites 1,2] [--planet <planet.json>]
 //
 // painted: <type>/publish.json and its files; paint defs: <type>.json and family-*.json; placements: <type>.json (rows
 // [layer, mesh, 3x4]); sites: one {id, tiles: [[name, matrix]]} file per settlement. --partial: a site lists only the
-// types that are painted.
+// types that are painted. --planet: also write far-<site>.bin, the model a settlement shows from far off, out of the
+// painted far files, in the planet's modelColors.
 import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import zlib from 'node:zlib';
@@ -17,6 +18,7 @@ if (!out) throw new Error('node planet-tiles.mjs <painted> <paint defs> <placeme
 const partial = args.includes('--partial');
 const only = args.includes('--sites') ? args[args.indexOf('--sites') + 1].split(',') : null;
 mkdirSync(out, { recursive: true });
+const planet = args.includes('--planet') ? JSON.parse(readFileSync(args[args.indexOf('--planet') + 1])) : null;
 
 /** The painter's own pictures: 8 bit RGBA, not interlaced. */
 function decodePng(b) {
@@ -134,6 +136,106 @@ function lampsOf(type, pieces, mark, top) {
   return out;
 }
 
+// ---- the model from far off: the types' own far files, put in place
+
+/** Corners of one grid cell become one, per colour; empty and doubled triangles go. Cell in 1/50 m. */
+function merged(points, faces, cell, snap) {
+  const ids = new Uint32Array(points.length / 4), grid = new Map(), v = [], f = [], seen = new Set();
+  for (let i = 0; i < points.length; i += 4) {
+    const at = [0, 1, 2].map((k) => Math.round(points[i + k] / cell[k]));
+    const key = `${at},${points[i + 3]}`;
+    let id = grid.get(key);
+    if (id === undefined) {
+      grid.set(key, (id = v.length / 4));
+      for (let k = 0; k < 3; k++) v.push(snap ? at[k] * cell[k] : points[i + k]);
+      v.push(points[i + 3]);
+    }
+    ids[i / 4] = id;
+  }
+  for (let i = 0; i < faces.length; i += 3) {
+    let a = ids[faces[i]], b = ids[faces[i + 1]], c = ids[faces[i + 2]];
+    if (a === b || b === c || a === c) continue;
+    while (a > b || a > c) [a, b, c] = [b, c, a];
+    const key = `${a},${b},${c}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    f.push(a, b, c);
+  }
+  return { v, f };
+}
+
+/** A painted far file as corners x, y, z (1/50 m, the building's frame, z up) and a colour number. */
+function farType(t, radius) {
+  const { head, data } = open(found(t, 'far')), m = head.meshes.body;
+  const bytes = new Uint8Array(m.verts * 32), index = new Uint32Array(m.count);
+  MeshoptDecoder.decodeVertexBuffer(bytes, m.verts, 32, data.subarray(m.v[0], m.v[0] + m.v[1]));
+  MeshoptDecoder.decodeIndexBuffer(new Uint8Array(index.buffer), m.count, 4, data.subarray(m.t[0], m.t[0] + m.t[1]));
+  // 1 is the planet's window colour (it glows at night); paint takes the nearest of the others, never a lamp.
+  const colours = planet.modelColors.map((c, i) => [i, c]).filter(([i]) => i !== 1 && i !== 2);
+  const view = new DataView(bytes.buffer), unit = (m.scale * radius * 50) / 32767, points = new Array(m.verts * 4);
+  for (let i = 0; i < m.verts; i++) {
+    const o = i * 32;
+    points[i * 4] = view.getInt16(o, true) * unit;
+    points[i * 4 + 1] = -view.getInt16(o + 4, true) * unit;
+    points[i * 4 + 2] = view.getInt16(o + 2, true) * unit;
+    let best = 1, near = Infinity;
+    if (!bytes[o + 15]) {
+      for (const [n, c] of colours) {
+        const d = (c[0] - bytes[o + 16]) ** 2 + (c[1] - bytes[o + 17]) ** 2 + (c[2] - bytes[o + 18]) ** 2;
+        if (d < near) (near = d), (best = n);
+      }
+    }
+    points[i * 4 + 3] = best;
+  }
+  // The painter's own lamps (lit surfaces outside), in radii, x, height, -y.
+  const lamps = (head.lamps ?? []).map((l) => [l[0] * radius, -l[2] * radius, l[1] * radius]);
+  return { ...merged(points, index, [65, 65, 55], false), lamps };
+}
+
+/** One settlement's far model, in the format of utils/starmap/planet/modelFile.ts. */
+function farSite(tiles, types, info) {
+  const points = [], faces = [], doors = [];
+  for (const [t, m] of tiles) {
+    const one = types.get(t);
+    if (!one) continue;
+    const base = points.length / 4;
+    for (let i = 0; i < one.v.length; i += 4) {
+      for (let r = 0; r < 3; r++) {
+        const p = m[r * 4] * one.v[i] + m[r * 4 + 1] * one.v[i + 1] + m[r * 4 + 2] * one.v[i + 2] + m[r * 4 + 3] * 50;
+        points.push(Math.max(-32767, Math.min(32767, Math.round(p))));
+      }
+      points.push(one.v[i + 3]);
+    }
+    for (const i of one.f) faces.push(base + i);
+    // Its lamps and the door lamps (the warm ones of tiles.json), put back after thinning: they show at night.
+    for (const l of [...one.lamps, ...info[t].lamps.filter((l) => l[3] === 1 && l[4] > 0.3)]) doors.push([0, 1, 2].map((r) => m[r * 4] * l[0] + m[r * 4 + 1] * l[1] + m[r * 4 + 2] * l[2] + m[r * 4 + 3]));
+  }
+  const { v, f } = merged(points, faces, [130, 130, 110], true);
+  // A lamp is a small solid in the planet's lamp colour (number 2), large enough to stand out of the wall the door is in.
+  for (const [x, y, z] of doors) {
+    const base = v.length / 4;
+    for (const [dx, dy, dz] of [[1, 1, 1], [-1, -1, 1], [-1, 1, -1], [1, -1, -1]]) {
+      v.push(...[x + dx * 1.1, y + dy * 1.1, z + dz * 1.1].map((q) => Math.max(-32767, Math.min(32767, Math.round(q * 50)))), 2);
+    }
+    for (const i of [0, 1, 2, 0, 3, 1, 0, 2, 3, 1, 3, 2]) f.push(base + i);
+  }
+  // Only the corners still used, numbered in the order the triangles meet them.
+  const order = new Int32Array(v.length / 4).fill(-1), used = new Int16Array(v.length), index = new Uint32Array(f.length);
+  let count = 0;
+  f.forEach((old, i) => {
+    if (order[old] < 0) {
+      order[old] = count;
+      for (let k = 0; k < 4; k++) used[count * 4 + k] = v[old * 4 + k];
+      count++;
+    }
+    index[i] = order[old];
+  });
+  const p = MeshoptEncoder.encodeVertexBuffer(new Uint8Array(used.buffer, 0, count * 8), count, 8);
+  const t = MeshoptEncoder.encodeIndexBuffer(new Uint8Array(index.buffer), index.length, 4);
+  const head = new Uint32Array([0x4d58594e, count, index.length, p.length, t.length]);
+  return { bytes: zlib.gzipSync(Buffer.concat([Buffer.from(head.buffer), p, t]), { level: 9 }), triangles: index.length / 3 };
+}
+
 // ---- the files
 
 // The painter keeps older outputs beside the new ones: publish.json names the current.
@@ -196,13 +298,22 @@ cells.forEach((cell, i) => {
 });
 writeFileSync(`${out}/tiles.png`, await encodePng(width, width, sheet));
 writeFileSync(`${out}/tiles.json`, JSON.stringify({ v: 1, picture: 'tiles.png', cells: across, types }));
-let sites = 0;
+let sites = 0, farBytes = 0, farTriangles = 0;
+const fars = planet && new Map(Object.entries(types).map(([t, { radius }]) => [t, farType(t, radius)]));
 for (const f of readdirSync(SITES)) {
   const job = JSON.parse(readFileSync(`${SITES}/${f}`));
   if (only && !only.includes(String(job.id))) continue;
   let tiles = job.tiles.map(([name, m]) => [name.toLowerCase().replace('tile_ht_a_', ''), m.slice(0, 3).flat().map((x) => +x.toFixed(6))]);
   if (partial) tiles = tiles.filter(([t]) => types[t]);
   writeFileSync(`${out}/tiles-${job.id}.json`, JSON.stringify({ tiles }));
+  if (fars) {
+    const model = farSite(tiles, fars, types);
+    writeFileSync(`${out}/far-${job.id}.bin`, model.bytes);
+    farBytes += model.bytes.length;
+    farTriangles += model.triangles;
+  }
   sites++;
 }
-console.log(JSON.stringify({ types: Object.keys(types).length, pictures: cells.length, cell: size, sheet: width, sites }));
+// How the map lights a settlement's far model (its glowing parts at night, the plain blocks' colours).
+if (fars) writeFileSync(`${out}/settlements.json`, JSON.stringify({ glow: { open: [0.84, 0.49, 0.21], amongSiteLights: [0.31, 0.16, 0.055] }, blocks: { walls: '#566371', roofs: '#b8bcb9' } }));
+console.log(JSON.stringify({ types: Object.keys(types).length, pictures: cells.length, cell: size, sheet: width, sites, ...(fars ? { farBytes, farTriangles } : {}) }));
