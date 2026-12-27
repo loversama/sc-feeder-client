@@ -174,7 +174,8 @@ test('vehicle_exited is dated at the game LEAVE_SEAT, carries the ship; entered/
     [100, { ...actor(), ...ship({ landed: true }) }],
     [1000, { ...actor(), ...ship({ landed: true }) }],
     [2000, { ...actor(), ...gameEvent('ACTOR_LEAVE_SEAT') }],
-    [7100, actor()], // vehicle section counted as gone about 5 s later
+    // the game keeps reporting the person without the ship: left, about 5 s later
+    ...Array.from({ length: 11 }, (_, i): [number, any] => [2100 + i * 500, actor()]),
   ]);
   const [entered] = ofType(ev, 'vehicle_entered');
   assert.equal(entered.feed, true);
