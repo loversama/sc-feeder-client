@@ -68,7 +68,7 @@ test('a reading is a point; flying moves it and widens it', () => {
   const p = livePosition(c, T + 10_000)!;
   close(groundDistance(p, { lat: 10, lon: 20 }, daymar.radius), 1000, 3, 'ten seconds at 100 m/s');
   assert.equal(p.estimate, true);
-  close(p.error, 30 + 2 * 1000, 40, 'error: below the fast speed it may be going backwards');
+  close(p.error, 30 + 0.25 * 1000, 40, 'error: a quarter of what was flown along the nose');
 });
 
 test('climbing is not ground covered, and the game altitude sets the height', () => {

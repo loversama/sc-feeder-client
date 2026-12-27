@@ -13,11 +13,17 @@ export const FIX_ERROR = 30;
 /** A named site is this big, as far as we know: metres. */
 export const SITE_M = 1500;
 /**
- * Added per metre carried along the nose. Telemetry has no direction of travel: below `FAST_SPEED` a ship can strafe
- * or reverse with its nose still, so the truth may be twice the distance away from the point.
+ * Added to the ± per metre carried along the nose, from a real flight (Dec 27): coupled and flying, the carried point
+ * was 2 to 10 % of the distance off, so a quarter covers it about three times. Slower than `MANOEUVRE_SPEED` a ship
+ * strafes, reverses and lands, and one reading there was off by nearly all it had moved: there, and wherever the
+ * direction is not known, the truth may be twice the distance away (`BLIND_PER_METRE`).
  */
-export const DRIFT_PER_METRE = 0.15;
+export const NOSE_PER_METRE = 0.25;
+export const DRIFT_PER_METRE = 0.1;
 export const BLIND_PER_METRE = 2;
+export const MANOEUVRE_SPEED = 50;
+/** Turning, the ship follows its nose late by about this long, seconds: added to the ± for every turn made. */
+export const TURN_LAG_S = 2;
 export const FAST_SPEED = 400;
 /** A nose turning faster than this, degrees a second, says nothing about where the ship goes; nor for a while after. */
 export const TURN_PER_S = 3;
@@ -26,7 +32,7 @@ export const SETTLE_S = 3;
 export const TRACK_HOLD_DEG = 10;
 /** Two readings show the ship flies where its nose points within this: then the ± is tight while nothing changes. */
 export const NOSE_DEG = 15;
-export const TIGHT_PER_METRE = 0.3;
+export const TIGHT_PER_METRE = 0.15;
 /** Speed counts as unchanged within this share (and at least 10 m/s). */
 export const SAME_SPEED = 0.15;
 /** Slower than this is hovering: speed has no direction, so nothing moves. */
@@ -241,7 +247,9 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     if (body && coupled && m.heading !== null) {
       const track = c.track && Math.abs(wrap180(m.heading - c.track.heading)) <= TRACK_HOLD_DEG ? c.track.offset : 0;
       n.course = mod(m.heading + track, 360);
-      n.drift = n.steadyS < SETTLE_S ? BLIND_PER_METRE : n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : BLIND_PER_METRE;
+      const known = m.coupled === true && n.speed >= MANOEUVRE_SPEED;
+      n.drift = !known ? BLIND_PER_METRE : n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : NOSE_PER_METRE;
+      if (known && turned !== null) n.error += n.speed * TURN_LAG_S * ((turned * Math.PI) / 180);
     }
     n.climb = n.climbed = climb;
     if (body && n.straight?.course !== undefined) {

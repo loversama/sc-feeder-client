@@ -7,6 +7,9 @@ export const COMMAND = '/showlocation';
 
 export const SCAN = { escape: 0x01, enter: 0x1c, ctrl: 0x1d } as const;
 
+/** Our own keys as Windows names them when held: not the player's while we hold them. */
+const OWN = { enter: [0x0d], escape: [0x1b], paste: [0x11, 0xa2, 0x56] } as const;
+
 export type Keys = {
   /** One key by its scan code. False when Windows refused it. */
   send(scan: number, up: boolean): boolean;
@@ -14,58 +17,87 @@ export type Keys = {
   pasteScan(): number | null;
   /** The game still has the keyboard. */
   gameInFront(): boolean;
-  /** Any key or mouse button down right now. Asked only when everything sent here is up again. */
-  anyHeld(): boolean;
+  /** Any key or mouse button down right now, but for these. */
+  anyHeld(except?: readonly number[]): boolean;
+  /** A mouse button is down; only said to the log. */
+  mouseHeld?(): boolean;
   /** Goes up whenever anything is copied. */
   clipboardSeq(): number;
   writeClipboard(text: string): void;
   sleep(ms: number): Promise<void>;
+  /** A millisecond clock, for waits looked at in small steps; counted by the steps when not there. */
+  now?(): number;
 };
 
 /** 'away': another window came in front after the first Enter, so the chat box could not be shut. */
 export type Typed = 'typed' | 'interrupted' | 'away' | 'refused' | 'layout';
+/** What got in the way, for the log. */
+export type Disturbance = 'key' | 'mouse button' | 'window' | 'copy';
 
-/** Time for the chat box to open, and between presses. */
+/** Time for the chat box to open: shorter, and a paste could reach the game as keys. */
 export const OPEN_MS = 200;
+/** Between the paste and the Enter that sends: too early only sends an empty line. */
+export const PASTE_MS = 100;
 export const KEY_MS = 30;
+/** Keys, buttons, window and clipboard are looked at this often through every wait. */
+export const WATCH_MS = 10;
 
 /**
- * After the first Enter every way out that did not send shuts the chat box, so that flight keys don't end up in it:
- * Escape when a try has worked in this game session (Enter most likely did open the chat, and Escape sends nothing
- * typed into it), else one Enter (with Escape the game's menu could open). Nothing is ever pasted then.
- * First to last key: about 460 ms.
+ * A key tapped while the box is open would land in it: everything is looked at all the way through, and once anything
+ * is noticed nothing is pasted and the sending Enter is never pressed. After the first Enter such a way out shuts the box
+ * with one key: Escape, which sends nothing, when the box is known to open here, a key may be in it or the command is;
+ * else Enter (with Escape the game's menu could open).
+ * First to last key: about 390 ms.
  */
-export async function sendShowLocation(k: Keys, boxLikelyOpen: boolean): Promise<Typed> {
+export async function sendShowLocation(k: Keys, boxLikelyOpen: boolean, stopped?: (why: Disturbance) => void): Promise<Typed> {
   const v = k.pasteScan();
   if (!v) return 'layout';
 
-  const tap = async (scan: number): Promise<boolean> => {
+  let ours: number | null = null;
+  let why: Disturbance | null = null;
+  const look = (own: readonly number[] = []) => {
+    why ??= !k.gameInFront() ? 'window' : k.mouseHeld?.() ? 'mouse button' : k.anyHeld(own) ? 'key' : ours !== null && k.clipboardSeq() !== ours ? 'copy' : null;
+    return why;
+  };
+  const wait = async (ms: number, own: readonly number[] = []) => {
+    const start = k.now?.();
+    for (let t = 0; t < ms; ) {
+      const step = Math.min(WATCH_MS, ms - t);
+      await k.sleep(step);
+      t = start === undefined ? t + step : k.now!() - start;
+      look(own);
+    }
+  };
+  const tap = async (scan: number, own: readonly number[]): Promise<boolean> => {
     const down = k.send(scan, false);
-    await k.sleep(KEY_MS);
+    await wait(KEY_MS, own);
     return k.send(scan, true) && down;
   };
-  const disturbed = () => !k.gameInFront() || k.anyHeld();
-  const giveUp = async (result: 'interrupted' | 'refused'): Promise<Typed> => {
+  const giveUp = async (result: 'interrupted' | 'refused', pasted: boolean): Promise<Typed> => {
+    if (why) stopped?.(why);
     if (!k.gameInFront()) return 'away';
-    await tap(boxLikelyOpen ? SCAN.escape : SCAN.enter);
+    const escape = boxLikelyOpen || pasted || why === 'key';
+    await tap(escape ? SCAN.escape : SCAN.enter, escape ? OWN.escape : OWN.enter);
     return result;
   };
 
-  if (disturbed()) return 'interrupted';
+  if (look()) {
+    stopped?.(why!);
+    return 'interrupted';
+  }
   k.writeClipboard(COMMAND);
-  const ours = k.clipboardSeq();
-  if (!(await tap(SCAN.enter))) return 'refused';
-  await k.sleep(OPEN_MS);
-  // Something else copied meanwhile would be pasted into the chat: stop.
-  if (disturbed() || k.clipboardSeq() !== ours) return giveUp('interrupted');
+  ours = k.clipboardSeq();
+  if (!(await tap(SCAN.enter, OWN.enter))) return 'refused';
+  await wait(OPEN_MS);
+  if (look()) return giveUp('interrupted', false);
   let pasted = false;
   try {
-    pasted = k.send(SCAN.ctrl, false) && (await tap(v));
+    pasted = k.send(SCAN.ctrl, false) && (await tap(v, OWN.paste));
   } finally {
     k.send(SCAN.ctrl, true);
   }
-  if (!pasted) return giveUp('refused');
-  await k.sleep(OPEN_MS);
-  if (disturbed() || k.clipboardSeq() !== ours) return giveUp('interrupted');
-  return (await tap(SCAN.enter)) ? 'typed' : giveUp('refused');
+  if (!pasted) return giveUp('refused', false);
+  await wait(PASTE_MS);
+  if (look()) return giveUp('interrupted', true);
+  return (await tap(SCAN.enter, OWN.enter)) ? 'typed' : giveUp('refused', true);
 }

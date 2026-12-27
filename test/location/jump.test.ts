@@ -148,7 +148,7 @@ test('the log of the arrival, replayed: no position lost, the answer kept, the n
   g.answers(300_000, 1000);
   g.lines.length = 0;
   await g.until(at(47, 25));
-  assert.match(g.lines.join(' | '), /asked \(standing\) \| answered after \d+ ms/);
+  assert.match(g.lines.join(' | '), /asked \(standing\) \| typed in \d+ ms \| answered after \d+ ms/);
   assert.equal(g.clip.c.now.text, 'my note', "the player's own text is back");
   // down towards the planet at 800 m/s: the position stays, well past the 5 s after which it was called lost
   for (let s = 26; s <= 60; s++) {
@@ -163,7 +163,7 @@ test('the log of the arrival, replayed: no position lost, the answer kept, the n
   g.o.motion = { ...flight, speed: 1200, climb: -100, altitude: 100_000 };
   g.lines.length = 0;
   await g.until(at(48, 40));
-  assert.match(g.lines.join(' | '), /asked \(flying\) \| answered/);
+  assert.match(g.lines.join(' | '), /asked \(flying\) \| typed in \d+ ms \| answered/);
   assert.equal(g.clip.c.now.image, 7, 'the screenshot is back');
   assert.ok(g.service.position());
 });
