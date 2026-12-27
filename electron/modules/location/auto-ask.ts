@@ -32,7 +32,9 @@ export type Saved = { restore(): boolean | void };
 const CLIPBOARD_WAIT = 'the clipboard holds something that could not be put back';
 const NOT_IN_FRONT = 'game not in front';
 /** By the reason as logged. */
+export const NO_FOLDER = 'Star Citizen folder not found';
 export const BLOCKED_TEXT: Record<string, string> = {
+  [NO_FOLDER]: 'Star Citizen folder not found: choose it under "Star Citizen folder".',
   'menu open': 'Waiting: a menu is open in the game.',
   'menu or map probably open': 'Waiting: a menu or map seems to be open in the game (Esc closes it).',
   'chat probably open': "Waiting: the game's chat seems to be open.",
@@ -80,6 +82,8 @@ export type AutoDeps = {
   routeSince?(): number | null;
   /** The names of the kinds of content on it, for the log: never the content. */
   clipboardKinds?(): string;
+  /** A better reason than "no live telemetry", when one is known. */
+  noTelemetryWhy?(): string | null;
   /** A reading that came from a try. */
   take(p: Vec, at: number): void;
   /** What lies on the clipboard now is ours or old: it is not a new reading. */
@@ -251,7 +255,7 @@ export class AutoAsk {
     const situation = d.situation(now);
     if (this.#stopped && situation) this.#startAgain(situation);
     if (!once && this.#stopped) return; // said when it stopped
-    if (!situation) return this.#wait('no live telemetry');
+    if (!situation) return this.#wait(d.noTelemetryWhy?.() ?? 'no live telemetry');
     if (!once && now < this.#holdUntil && this.#watch.screenMaybeOpen) return this.#wait(WAITING.screen);
     let reason: AskReason | null = null;
     const input = { ...situation, now, lastAskAt: this.#lastAskAt, routeSince: d.routeSince?.() ?? null };

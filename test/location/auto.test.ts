@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
 import { badMoment, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
-import { AutoAsk, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { AutoAsk, NO_FOLDER, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
 import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
 import { PositionSender, type Position, type Source } from '../../electron/modules/location/position-sender';
@@ -591,4 +591,12 @@ test('the two numbered marks: 0, too short and unreadable keep a copy out, 1 and
     assert.equal(saveClipboard(win) !== null, allowed, name);
     assert.equal(reads > 0, allowed, `${name}: only read when allowed`);
   }
+});
+
+test('auto: without the game folder that is the reason said, not the telemetry', async () => {
+  const g = auto();
+  g.deps.situation = () => null;
+  g.deps.noTelemetryWhy = () => NO_FOLDER;
+  await g.a.tick();
+  assert.match(g.a.view.reason, /folder not found/);
 });

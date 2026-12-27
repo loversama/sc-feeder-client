@@ -1,11 +1,12 @@
 /** Wires the position to the app: clipboard, game detection, telemetry, and the automatic /showlocation (Windows). */
+import { gameFolderFound } from '../channel-manager';
 import { clipboard, ipcMain } from 'electron';
 import { getTelemetrySettings } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
 import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
 import { LocationService } from './location-service';
-import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
+import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
 import { useGoalSystem } from './mission-goals';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
@@ -121,6 +122,7 @@ function autoAsk(win: WinKeys): AutoAsk {
     clipboardPrivate: () => win.clipboardPrivate(),
     clipboardEmpty: () => clipboardEmpty(clipboard, win),
     clipboardKinds: () => win.clipboardFormatNames()?.join(', ') ?? '',
+    noTelemetryWhy: () => (gameFolderFound() ? null : NO_FOLDER),
     take: (p, at) => service.take(p, at),
     ignoreClipboard: () => service.ignoreClipboard(),
     status: (text) => (autoStatus = text),
