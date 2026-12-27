@@ -736,7 +736,7 @@ contextBridge.exposeInMainWorld('voidlogSearchDrop', {
 // --- Main window sections (modules/main-view.ts) ---
 contextBridge.exposeInMainWorld('voidlogMainView', {
   ready: (headerHeight: number) => ipcRenderer.invoke('main-view:ready', headerHeight),
-  header: (height: number) => ipcRenderer.send('main-view:header', height),
+  header: (height: number, bar?: number) => ipcRenderer.send('main-view:header', height, bar),
   open: (section: string | null, path?: string) => ipcRenderer.invoke('main-view:open', section, path),
   retry: () => ipcRenderer.send('main-view:retry'),
   /** Ctrl+K was pressed inside the website view. */

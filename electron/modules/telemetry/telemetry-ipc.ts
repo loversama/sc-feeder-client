@@ -20,7 +20,7 @@ import { registerTelemetryPageIpc, tellFigureColours } from './page-ipc';
 import { syncOverlayFeature, toggleOverlay, isGameRunning } from './overlay-window';
 import { gameDetectionSummary } from '../game-state';
 import { getPartyOverlaySettings } from '../config-manager';
-import { applyPartyOverlaySettings, getPartyOverlayFeed, listPartyOverlayDisplays, testPartyOverlay, togglePartyOverlay } from '../overlay/party-overlay-window';
+import { applyPartyOverlaySettings, getPartyOverlayFeed, listPartyOverlayDisplays, syncPartyOverlay, testPartyOverlay, togglePartyOverlay } from '../overlay/party-overlay-window';
 import { renderMarkdown } from '../log-diff/log-diff-tracker';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
@@ -43,6 +43,7 @@ export function registerTelemetryIpc(): void {
   ipcMain.handle('telemetry:set-settings', (_e, patch: Partial<TelemetrySettings>) => {
     const s = applyTelemetrySettings(patch ?? {});
     syncOverlayFeature();
+    if (patch?.compassOverlay !== undefined) syncPartyOverlay(); // the compass reads the party's roster
     if (patch?.figureColours !== undefined) tellFigureColours();
     return s;
   });

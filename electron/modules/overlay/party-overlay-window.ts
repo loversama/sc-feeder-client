@@ -244,6 +244,8 @@ export function togglePartyOverlay(): boolean {
 }
 
 const anyOn = (s: PartyOverlaySettings) => s.partyOverlayEnabled || s.partyOverlayPartyEnabled;
+/** The compass marks party members, so it needs the party's roster also with both overlays off. */
+const compassOn = () => getTelemetrySettings().compassOverlay;
 /** The hotkey switched the orgs off: it stays registered, to switch them on again. */
 let orgOffByHotkey = false;
 
@@ -289,7 +291,7 @@ export function syncPartyOverlay(): void {
   syncSwitchHotkey(s);
   if (!anyOn(s)) hiddenByHotkey = false;
   if (feed) {
-    if (anyOn(s)) feed.resubscribe();
+    if (anyOn(s) || compassOn()) feed.resubscribe();
     else if (feed.current.status !== 'off') feed.unsubscribe();
   }
   syncOverlayFeature(); // starts / stops the shared StarCitizen.exe poll
@@ -310,6 +312,7 @@ export function initPartyOverlay(): void {
       link,
       getSettings: getPartyOverlaySettings,
       isSignedIn: () => getAuthStatus().isAuthenticated,
+      partyRead: compassOn,
       // What the own log says is only worth something while the game runs.
       logParty: () => (isGameRunning() || getTelemetrySettings().overlayAlwaysShow ? getLogParty() : null),
       push: (state) => {

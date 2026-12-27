@@ -159,7 +159,7 @@ class Link {
     this.events.set(event, fn);
   }
 }
-function make(over: Partial<PartyOverlaySettings> = {}, logParty: () => LogParty | null = () => null) {
+function make(over: Partial<PartyOverlaySettings> = {}, logParty: () => LogParty | null = () => null, partyRead = false) {
   const link = new Link();
   let settings: PartyOverlaySettings = { ...PARTY_OVERLAY_DEFAULTS, ...over };
   const pushes: PartyOverlayState[] = [];
@@ -180,6 +180,7 @@ function make(over: Partial<PartyOverlaySettings> = {}, logParty: () => LogParty
       if (x) (x as { off?: boolean }).off = true;
     },
     logParty,
+    partyRead: () => partyRead,
   });
   const advance = (ms: number) => {
     t += ms;
@@ -238,6 +239,16 @@ test('feed: party only = only the party room, no org list asked', () => {
   assert.deepEqual(m.link.sent.map((s) => s.payload), [{ scope: 'party' }]);
   m.link.sent[0].ack!({ ok: false, error: 'no-party' });
   m.advance(300);
+  assert.equal(m.feed.current.view, null);
+});
+
+test('feed: both overlays off but the compass reads the party: the roster comes, nothing is shown', () => {
+  const m = make({ partyOverlayEnabled: false, partyOverlayPartyEnabled: false }, () => null, true);
+  m.feed.resubscribe();
+  assert.deepEqual(m.link.sent.map((s) => s.payload), [{ scope: 'party' }]);
+  m.link.sent[0].ack!({ ok: true, ...partySec, party: partyInfo });
+  m.advance(300);
+  assert.equal(m.feed.current.partySection?.roster?.members.length, 2);
   assert.equal(m.feed.current.view, null);
 });
 

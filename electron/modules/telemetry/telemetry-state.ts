@@ -8,6 +8,8 @@
  *    events, force_feedback, turret).
  *  - A section that is absent from a frame means "no update", NOT "gone": we keep the last value
  *    and only treat it as gone once it is older than `staleMs`.
+ *  - The whole stream often says nothing for 2 to 14 s in flight (5.0 LIVE). Silence is not leaving: the last
+ *    state stays, and the ship is only left once the game has kept reporting the person without it (see #told).
  *  - Inside a present section, an absent field means its proto3 default (0 / false / ''),
  *    because zero values are never sent on the wire.
  *  - `events` carries GameEvent{type} entries (ACTOR_SPAWN / DEAD / DOWNED / RESPAWN / ENTER_SEAT /
@@ -38,6 +40,11 @@ export type Obj = Record<string, any>;
 export type TelemetrySectionName = 'actor' | 'vehicle' | 'weapons' | 'events' | 'force_feedback' | 'turret' | string;
 
 export type SectionEntry = { value: Obj; at: number };
+
+/** One report counts this much time at most: a silence between two reports is not time the game spent reporting. */
+const REPORT_STEP_MS = 1000;
+/** After this much complete silence the last state is old: overlays and map drop it, the page says "Last seen". */
+export const SILENT_OLD_MS = 60_000;
 
 export type TelemetryEventSeverity = 'info' | 'warn' | 'alert';
 
@@ -189,6 +196,8 @@ type Facts = {
 
 export type TelemetryStateOptions = {
   staleMs?: number;
+  /** How much longer than that a section may stay away before the event lines call it gone. */
+  dropoutGraceMs?: number;
   /** Client id used in event ids (`tm_<clientId>_<type>_<ms>`). */
   clientId?: () => string;
   /** Identical game events closer than this are one event (default 1000 ms). */
@@ -201,7 +210,18 @@ export type TelemetryStateOptions = {
 
 export class TelemetryState {
   readonly staleMs: number;
+  /** A section quiet this long is gone for the event lines. The game drops out for a moment now and then: that is no leaving. */
+  readonly goneMs: number;
   #sections = new Map<string, SectionEntry>();
+  /**
+   * Time the game has spent reporting anything, and reporting the person, silences left out. A section is as old as
+   * the reports that came without it, so nothing ages while the game says nothing.
+   */
+  #heard = 0;
+  #told = 0;
+  #seen = new Map<string, { heard: number; told: number }>();
+  /** The last report before a silence, until the ship is named again: what changed in between is dated there. */
+  #silentSince: number | null = null;
   #facts: Facts | null = null;
   #clientId: () => string;
   #dedupeMs: number;
@@ -233,6 +253,7 @@ export class TelemetryState {
 
   constructor(opts: TelemetryStateOptions = {}) {
     this.staleMs = opts.staleMs ?? 3000;
+    this.goneMs = this.staleMs + (opts.dropoutGraceMs ?? 2000);
     this.#clientId = opts.clientId ?? (() => 'local');
     this.#dedupeMs = opts.gameEventDedupeMs ?? 1000;
     this.#settleMs = opts.landedSettleMs ?? 1500;
@@ -252,17 +273,31 @@ export class TelemetryState {
     this.#lowArmed = {};
     this.#zoneSeen = -Infinity;
     this.#wpnOwed = false;
+    this.#heard = this.#told = 0;
+    this.#seen.clear();
+    this.#silentSince = null;
     this.frames = 0;
     this.firstFrameAt = 0;
     this.lastFrameAt = 0;
     this.sectionFrames = {};
   }
 
-  /** Latest value of a section if fresh, else undefined. */
-  section(name: TelemetrySectionName, now = Date.now()): Obj | undefined {
-    const s = this.#sections.get(name);
-    if (!s || now - s.at >= this.staleMs) return undefined;
-    return s.value;
+  /**
+   * Latest value of a section, undefined once reports keep coming without it. It stays through a silence, up to
+   * `silentMs` of it (the page passes Infinity and labels the age itself).
+   */
+  section(name: TelemetrySectionName, now = Date.now(), silentMs = SILENT_OLD_MS): Obj | undefined {
+    if (now - this.lastFrameAt >= silentMs) return undefined;
+    return this.#within(name, this.staleMs);
+  }
+
+  /** The value of a section while less than `ms` of reporting has passed without it. */
+  #within(name: string, ms: number): Obj | undefined {
+    const at = this.#seen.get(name);
+    if (!at) return undefined;
+    // the ship and everything on it is missed only while the person is being reported
+    const missed = name !== 'actor' && this.#seen.has('actor') ? this.#told - at.told : this.#heard - at.heard;
+    return missed < ms ? this.#sections.get(name)!.value : undefined;
   }
 
   /** All sections with their age, including stale ones (for the debug overlay). */
@@ -288,11 +323,17 @@ export class TelemetryState {
   applyFrame(frame: Obj, now = Date.now()): TelemetryEvent[] {
     this.frames++;
     if (!this.firstFrameAt) this.firstFrameAt = now;
+    const gap = this.lastFrameAt ? now - this.lastFrameAt : 0;
+    if (gap >= this.staleMs) this.#silentSince ??= this.lastFrameAt;
     this.lastFrameAt = now;
+    this.#heard += Math.min(gap, REPORT_STEP_MS);
+    const actorAt = this.#sections.get('actor')?.at;
+    if (frame?.actor && actorAt !== undefined) this.#told += Math.min(now - actorAt, REPORT_STEP_MS);
     const events: TelemetryEvent[] = [];
     for (const [name, value] of Object.entries(frame ?? {})) {
       if (!value || typeof value !== 'object') continue;
       this.#sections.set(name, { value: value as Obj, at: now });
+      this.#seen.set(name, { heard: this.#heard, told: this.#told });
       this.sectionFrames[name] = (this.sectionFrames[name] ?? 0) + 1;
     }
     // Native game events (vehicle/health context comes from the facts of the previous frame)
@@ -306,10 +347,18 @@ export class TelemetryState {
       if (e) events.push(e);
     }
     events.push(...this.#diff(now));
+    if (frame?.vehicle || !this.#facts?.hasVehicle) this.#silentSince = null;
     return events;
   }
 
-  /** Re-evaluate staleness without a frame (e.g. game closed): returns events like vehicle_exited. */
+  /** The stream is over (game closed, server left): everything is gone. */
+  end(now = Date.now()): TelemetryEvent[] {
+    this.#sections.clear();
+    this.#seen.clear();
+    return this.#diff(now);
+  }
+
+  /** Re-evaluate staleness without a frame. Silence alone never ends a ride. */
   tick(now = Date.now()): TelemetryEvent[] {
     return this.#diff(now);
   }
@@ -320,9 +369,10 @@ export class TelemetryState {
    */
   buildSharedSnapshot(opts: { includeBalance?: boolean } = {}, now = Date.now()): Obj {
     const out: Obj = {};
+    // Silent: say nothing, so that what others have ages by itself instead of looking new.
+    if (now - this.lastFrameAt >= this.staleMs) return out;
     for (const [name, s] of this.#sections) {
-      if (LOCAL_ONLY_SECTIONS.has(name)) continue;
-      if (now - s.at >= this.staleMs) continue;
+      if (LOCAL_ONLY_SECTIONS.has(name) || !this.#within(name, this.staleMs)) continue;
       out[name] = s.value;
     }
     if (out.actor && !opts.includeBalance) {
@@ -468,9 +518,11 @@ export class TelemetryState {
   }
 
   #readFacts(now: number): Facts {
-    const actor = this.section('actor', now);
-    const vehicleFrame = this.section('vehicle', now);
-    const weapons = this.section('weapons', now);
+    // Silence never ends a ride. After a death it does end the actor: that is how the next character is noticed.
+    const died = this.#deadAt && now - (this.#sections.get('actor')?.at ?? 0) >= this.goneMs;
+    const actor = died ? undefined : this.#within('actor', this.goneMs);
+    const vehicleFrame = this.#within('vehicle', this.goneMs);
+    const weapons = this.#within('weapons', this.goneMs);
     const vitals = obj(actor?.vitals);
     const astate = obj(actor?.state);
     const env = obj(actor?.environment);
@@ -575,15 +627,15 @@ export class TelemetryState {
       push('vehicle_entered', 'info', `Entered ${vehicleLabel(cur.vehicleName, cur.vehicleClass)}`, { name: cur.vehicleName, className: cur.vehicleClass });
     }
     if (prev.hasVehicle && !cur.hasVehicle) {
-      // The vehicle section only goes stale ~3 s after leaving the seat: date it at the game's LEAVE_SEAT.
-      const left = this.#lastLeaveSeatAt && now - this.#lastLeaveSeatAt <= this.staleMs + 3000 ? this.#lastLeaveSeatAt : now;
+      // The ship only counts as left seconds after the seat: date it at LEAVE_SEAT, or before the silence it fell into.
+      const left = this.#silentSince ?? (this.#lastLeaveSeatAt && now - this.#lastLeaveSeatAt <= 30_000 ? this.#lastLeaveSeatAt : now);
       push('vehicle_exited', 'info', `Left ${vehicleLabel(prev.vehicleName, prev.vehicleClass)}`, { name: prev.vehicleName, className: prev.vehicleClass }, { vehicle: vehicleRef(prev.vehicleName, prev.vehicleClass) }, left);
       this.#landedReported = null;
       this.#landedPending = null;
     }
     if (prev.hasVehicle && cur.hasVehicle && prev.vehicleClass !== cur.vehicleClass) {
       this.#enterVehicle(cur);
-      push('vehicle_entered', 'info', `Switched to ${vehicleLabel(cur.vehicleName, cur.vehicleClass)}`, { name: cur.vehicleName, className: cur.vehicleClass });
+      push('vehicle_entered', 'info', `Switched to ${vehicleLabel(cur.vehicleName, cur.vehicleClass)}`, { name: cur.vehicleName, className: cur.vehicleClass }, {}, this.#silentSince ?? now);
     }
 
     if (prev.hasVehicle && cur.hasVehicle && prev.vehicleClass === cur.vehicleClass) {

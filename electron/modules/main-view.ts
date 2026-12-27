@@ -30,6 +30,8 @@ let sessionReady = false;
 let state: MainViewState = { section: 'profile', opened: 0, web: { phase: 'idle', problem: null, busy: false } };
 /** Distance from the top of the window to the content area, as the window reports it. */
 let top = 56;
+/** Where the header bar itself ends: `top` also counts the notices under it, and the dropdown covers those. */
+let barBottom = 56;
 /** The page to show, kept so Retry goes where the player was heading. */
 let targetPath: string | null = null;
 /**
@@ -293,6 +295,8 @@ function noteUrl(url: string): void {
 // The footer is for the browser, not the app. A scroller the site styles itself keeps its own bar.
 export const SITE_CSS = `
   .modern-navbar, .nav-spacer, .modern-navbar + .h-16 { display: none !important; }
+  /* with no header, the site leaves no room for one (sticky tops, a page at least as high as the window) */
+  :root { --vl-header-h: 0px !important; }
   .sticky-header-container { top: -1px !important; }
   .vl-foot, .copyright-notice-section { display: none !important; }
   ::-webkit-scrollbar { width: 10px !important; height: 10px !important; }
@@ -509,9 +513,10 @@ export function registerMainViewIpc(): void {
     else layout();
     return state;
   });
-  ipcMain.on('main-view:header', (e, h: unknown) => {
+  ipcMain.on('main-view:header', (e, h: unknown, bar: unknown) => {
     if (!fromWindow(e) || typeof h !== 'number' || h < 0 || h > 400) return;
     top = Math.round(h);
+    barBottom = typeof bar === 'number' && bar > 0 && bar <= top ? Math.round(bar) : top;
     layout();
   });
   ipcMain.handle('main-view:open', (e, section: unknown, path?: unknown) => {
@@ -532,7 +537,7 @@ export function registerMainViewIpc(): void {
   });
   registerSearchDropIpc({
     window: getWebContentWindow,
-    top: () => top,
+    top: () => barBottom,
     open: (p) => openMainView(sectionOfUrl(p) ?? (isWebSection(state.section) ? state.section : 'profile'), { path: p }),
   });
   ipcMain.on('main-view:retry', (e) => fromWindow(e) && state.web.phase !== 'ready' && ((attempts = 0), load()));

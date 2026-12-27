@@ -3,6 +3,7 @@
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import type { OrgChoice } from '../../shared/overlay/org-tag';
 import { MAX_OVERLAY_ORGS, toggleOrg } from '../../shared/overlay/overlay-sections';
+import { PICK_KEYS, droppedKeyNote } from '../../shared/location/keys';
 import { ElMessage } from 'element-plus';
 import SettingsCard from './settings/SettingsCard.vue';
 import SettingRow from './settings/SettingRow.vue';
@@ -17,6 +18,13 @@ type Settings = {
   logDiffEnabled: boolean;
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
+  locationFromClipboard: boolean;
+  compassOverlay: boolean;
+  locationAutoAsk: boolean;
+  locationAskGap: number;
+  locationAskKey: number;
+  locationAskKeyDropped: number;
+  routeNextKey: number;
 };
 
 type PartySettings = {
@@ -56,6 +64,9 @@ const shortPath = (p: string) => {
   return parts.length > 2 ? `…\\${parts.slice(-2).join('\\')}` : String(p ?? '');
 };
 const settings = ref<Settings | null>(null);
+/** The automatic /showlocation: only on Windows, and why it stopped if it did. */
+const autoAsk = ref<{ available: boolean; status: string } | null>(null);
+const askKeys = PICK_KEYS;
 const cfg = ref<{ path: string; exists: boolean; enabled: boolean; channels: CfgRow[] } | null>(null);
 const live = ref<any>(null);
 const busy = ref(false);
@@ -194,6 +205,7 @@ async function compareFiles(pickCurrent: boolean) {
 }
 
 onMounted(async () => {
+  autoAsk.value = await api.invoke('location:auto').catch(() => null);
   api.invoke('app:display-info').then((d: { overlaysWork?: boolean; reason?: string | null } | null) => { displayBlock.value = d && d.overlaysWork === false ? d.reason ?? null : null; }).catch(() => {});
   await load();
   await refreshLive();
@@ -292,6 +304,36 @@ onUnmounted(() => clearInterval(timer));
       <SettingRow label="Hide/show hotkey" help="While the overlay is enabled.">
         <el-input v-model="drafts.overlayHotkey" class="hotkey" data-test="overlay-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+O" @change="(v: string) => save({ overlayHotkey: v.trim() })" />
       </SettingRow>
+    </SettingsCard>
+
+    <SettingsCard title="Your position" anchor="position" description="Type /showlocation in the game once. VOIDLOG reads the copied line and follows you from there with telemetry. People who see your location see this exact one.">
+      <SettingRow label="Read /showlocation from the clipboard" help="Only while Star Citizen runs. Nothing but the coordinates line is kept.">
+        <el-switch :model-value="settings.locationFromClipboard" aria-label="Read /showlocation from the clipboard" @change="(v: boolean) => save({ locationFromClipboard: v })" />
+      </SettingRow>
+      <template v-if="autoAsk?.available">
+        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. Your copied text is put back.">
+          <el-switch :model-value="settings.locationAutoAsk" aria-label="Type /showlocation for me" @change="(v: boolean) => save({ locationAutoAsk: v })" />
+        </SettingRow>
+        <SettingRow :label="`At most every ${settings.locationAskGap} s`" help="It asks only when the position has become too loose.">
+          <el-slider :model-value="settings.locationAskGap" :min="10" :max="30" :step="5" show-stops aria-label="Smallest time between two, seconds" style="width: 180px" @change="(v: number) => save({ locationAskGap: v })" />
+        </SettingRow>
+        <SettingRow label="Key to do it once" help="Works in the game, also with the switch off.">
+          <el-select :model-value="settings.locationAskKey" aria-label="Key to do it once" style="width: 140px" @change="(v: number) => save({ locationAskKey: v })">
+            <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />
+          </el-select>
+        </SettingRow>
+        <p v-if="droppedKeyNote(settings.locationAskKeyDropped)" class="s-warn">{{ droppedKeyNote(settings.locationAskKeyDropped) }}</p>
+        <p v-if="autoAsk.status" class="s-warn">{{ autoAsk.status }}</p>
+        <SettingRow label="Key for the next step" help="With a route from the map: go on by hand when a step cannot be seen.">
+          <el-select :model-value="settings.routeNextKey" aria-label="Key for the next step" style="width: 140px" @change="(v: number) => save({ routeNextKey: v })">
+            <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />
+          </el-select>
+        </SettingRow>
+      </template>
+      <SettingRow label="Compass" help="A strip at the top of the game, while you fly near a planet or moon.">
+        <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
+      </SettingRow>
+      <p class="s-note">Map data: <a href="https://starmap.space" target="_blank" rel="noopener">StarMap (starmap.space)</a> by Graupunkt and contributors.</p>
     </SettingsCard>
 
     <!-- Party / org overlay -->
