@@ -109,6 +109,7 @@ export default defineConfig({
         main: path.resolve(__dirname, 'index.html'),
         eventDetails: path.resolve(__dirname, 'event-details.html'),
         settings: path.resolve(__dirname, 'settings.html'),
+        themePreview: path.resolve(__dirname, 'theme-preview.html'),
         webContent: path.resolve(__dirname, 'web-content.html'),
         telemetry: path.resolve(__dirname, 'telemetry.html'),
         'map-window': path.resolve(__dirname, 'map-window.html'),

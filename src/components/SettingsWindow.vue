@@ -17,6 +17,7 @@ import ReleaseNotes from './ReleaseNotes.vue';
 import AboutLegal from './AboutLegal.vue';
 import '../window-bar.css';
 import SettingsCard from './settings/SettingsCard.vue';
+import AppearanceSettings from './settings/AppearanceSettings.vue';
 import Local3dSettings from './settings/Local3dSettings.vue';
 import SettingRow from './settings/SettingRow.vue';
 import { CATEGORIES, searchSettings, type CategoryId, type SearchItem } from './settings/settings-index';
@@ -119,7 +120,6 @@ const launchOnStartup = ref<boolean>(true);
 const version = ref<string>('Loading...');
 
 // Theme and Language State
-const themeSelection = ref<string>('dark');
 const languageSelection = ref<string>('en');
 
 // Log Backup Scanner State
@@ -691,17 +691,13 @@ const toggleLaunchOnStartup = async () => {
               <GameChannels @single-file="handleSelectLogDirectory" />
             </SettingsCard>
 
+            <AppearanceSettings />
+
             <Local3dSettings />
 
             <SettingsCard anchor="startup">
               <SettingRow label="Launch on startup" help="Start VOIDLOG when you sign in to your computer, minimised to the tray.">
                 <el-switch v-model="launchOnStartup" aria-label="Launch on startup" @change="toggleLaunchOnStartup" />
-              </SettingRow>
-              <SettingRow label="Theme" help="A light theme is coming later." data-anchor="theme">
-                <el-radio-group v-model="themeSelection">
-                  <el-radio value="dark">Dark</el-radio>
-                  <el-radio value="light" disabled>Light</el-radio>
-                </el-radio-group>
               </SettingRow>
               <SettingRow label="Last signed-in user" data-anchor="last-user">
                 <span class="s-mono">{{ lastLoggedInUser || 'None detected' }}</span>

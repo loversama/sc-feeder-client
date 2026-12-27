@@ -752,6 +752,7 @@ contextBridge.exposeInMainWorld('voidlogWhatsNew', {
   open: () => ipcRenderer.invoke('whats-new:open'),
   done: () => ipcRenderer.invoke('whats-new:done'),
   earlier: () => ipcRenderer.invoke('whats-new:earlier'),
+  looks: () => ipcRenderer.invoke('whats-new:looks'),
 });
 
 contextBridge.exposeInMainWorld('voidlogMainView', {
