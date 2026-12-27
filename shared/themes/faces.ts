@@ -28,5 +28,6 @@ export const FACES: Record<FaceId, { family: string; tracking: string }> = {
   'archivo-narrow': { family: face('Archivo Narrow'), tracking: '0.1em' },
   'kanit-italic': { family: face('Kanit Italic'), tracking: '0.1em' },
   oxanium: { family: face('Oxanium'), tracking: '0.1em' },
+  tomorrow: { family: face('Tomorrow'), tracking: '0.1em' },
   'test-wide': { family: INTER, tracking: '0.62em' },
 };

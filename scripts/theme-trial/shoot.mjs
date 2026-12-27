@@ -98,6 +98,8 @@ for (const name of (only === 'sweep' ? VIEWS.flatMap((v) => SIZES.map((z) => `${
       console.log(`${theme}-${name}: ${bad.length ? `${bad.length} differences\n   ${[...new Set(bad)].slice(0, Number(process.env.MAX ?? 25)).join('\n   ')}` : 'nothing moved, hidden or cut'}`);
     }
     if (name.includes('@') && !process.env.KEEP) continue;
+    // LONG=1: a very long name in every panel title, to see that it ends in "…" and stays off the word beside it
+    if (process.env.LONG) await run(`document.querySelectorAll('.th-title').forEach((t) => { t.textContent = 'TheVeryLongPilotHandle-Of-30-X'; }); true`);
     if (process.env.PROBE) console.log(JSON.stringify(await run(process.env.PROBE), null, 1));
     fs.mkdirSync(out, { recursive: true });
     const { data } = await cdp('Page.captureScreenshot', { format: 'png' });

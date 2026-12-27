@@ -97,7 +97,7 @@ export interface ThemeRing {
  */
 export type FaceId =
   | 'inter' | 'vt323' | 'share-tech' | 'share-tech-mono' | 'titillium' | 'barlow-condensed' | 'barlow-condensed-italic' | 'barlow-semi-condensed'
-  | 'quantico' | 'chakra-petch' | 'electrolize' | 'orbital' | 'jetbrains-mono' | 'exo-2' | 'mplus-1p' | 'archivo-narrow' | 'kanit-italic' | 'oxanium'
+  | 'quantico' | 'chakra-petch' | 'electrolize' | 'orbital' | 'jetbrains-mono' | 'exo-2' | 'mplus-1p' | 'archivo-narrow' | 'kanit-italic' | 'oxanium' | 'tomorrow'
   /** only for the worst-case test theme: titles about half as wide again */
   | 'test-wide';
 

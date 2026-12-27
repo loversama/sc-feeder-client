@@ -20,7 +20,7 @@
   /* ---- title row: a silver plate, a line running out to a small light ---- */
   & .tl .th-head { background: rgba(127, 208, 246, 0.05); border-bottom-color: var(--th-line-soft); --t: var(--th-acc);
     & .th-mark { visibility: hidden; }
-    & .th-title { position: relative; color: #0a1822; overflow: visible; border: 0 solid transparent; border-image: var(--plate) 13 30 13 24 fill / 13px 30px 13px 24px / 8px 21px 7px 28px stretch; }
+    & .th-title { position: relative; color: #0a1822; border: 0 solid transparent; border-image: var(--plate) 13 30 13 24 fill / 13px 30px 13px 24px / 8px 21px 7px 28px stretch; }
     & .th-pattern { height: 9px; opacity: 1; margin-left: 14px; -webkit-mask-image: none; mask-image: none; background: radial-gradient(circle, var(--t) 2.4px, transparent 3px) 100% 50% / 8px 8px no-repeat, linear-gradient(90deg, var(--th-line-soft), var(--t)) 0 50% / calc(100% - 4px) 1.5px no-repeat; }
     & .th-tag { color: var(--th-text); }
   }

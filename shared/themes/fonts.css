@@ -33,3 +33,6 @@
 @font-face { font-family: 'Kanit Italic'; src: url('./fonts/kanit-700i.woff2') format('woff2'); font-weight: 700 900; font-display: block; size-adjust: 98%; ascent-override: 97%; descent-override: 26%; line-gap-override: 0%; }
 @font-face { font-family: 'Oxanium'; src: url('./fonts/oxanium-600.woff2') format('woff2'); font-weight: 100 600; font-display: block; ascent-override: 95%; descent-override: 26%; line-gap-override: 0%; }
 @font-face { font-family: 'Oxanium'; src: url('./fonts/oxanium-700.woff2') format('woff2'); font-weight: 700 900; font-display: block; ascent-override: 95%; descent-override: 26%; line-gap-override: 0%; }
+/* our cut of Tomorrow: the digits set to one width (scripts/theme-trial/even-digits.py), 93 % */
+@font-face { font-family: 'Tomorrow'; src: url('./fonts/tomorrow-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 93%; ascent-override: 104%; descent-override: 26%; line-gap-override: 0%; }
+@font-face { font-family: 'Tomorrow'; src: url('./fonts/tomorrow-600.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 93%; ascent-override: 104%; descent-override: 26%; line-gap-override: 0%; }
