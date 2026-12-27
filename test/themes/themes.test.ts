@@ -60,3 +60,17 @@ test('the pages fall back to exactly the Default theme', () => {
   }
   assert.ok(seen >= 30);
 });
+
+test('the pages fall back to exactly the Default theme', () => {
+  const vars = themeVars(DEFAULT_THEME);
+  const flat = (v: string) => (/^(#|rgb)/.test(v) ? rgb(v.replace(/^rgb\((.*)\)$/, 'rgba($1, 1)'), rgb(DEFAULT_THEME.color.panel)).map(Math.round).join() : v);
+  let seen = 0;
+  for (const file of ['src/telemetry/theme.css', 'src/components/settings/settings-theme.css']) {
+    for (const [, name, fallback] of fs.readFileSync(file, 'utf8').matchAll(/var\((--th-[a-z0-9-]+), ([^;]+)\);/g)) {
+      assert.ok(name in vars, `${file}: ${name} is not a theme name`);
+      assert.equal(flat(fallback), flat(vars[name]), `${file}: ${name}`);
+      seen++;
+    }
+  }
+  assert.ok(seen >= 30);
+});
