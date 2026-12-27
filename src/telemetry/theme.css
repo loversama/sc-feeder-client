@@ -9,6 +9,12 @@
   --tl-acc: #8484fc;
   --tl-acc-hi: #a5a5ff;
   --tl-on-acc: #0b0b0e;
+  /* own names, although they look like the accent or the damage red today: a theme's accent is not a full shield */
+  --tl-shield: #8484fc;
+  --tl-heart: #8484fc;
+  --tl-heart-hi: #a5a5ff;
+  --tl-alarm: #f87171;
+  --tl-on-alarm: #240404;
   --tl-bg: #0b0b0e;
   --tl-panel: #131317;
   --tl-raise: #1c1c23;

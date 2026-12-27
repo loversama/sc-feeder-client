@@ -30,7 +30,7 @@ const info = computed(() => {
 </template>
 
 <style scoped>
-.down { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 9px 16px; background: var(--tl-bad); color: var(--tl-on-bad); font-size: 13.5px; font-weight: 600; }
+.down { flex: none; display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; padding: 9px 16px; background: var(--tl-alarm); color: var(--tl-on-alarm); font-size: 13.5px; font-weight: 600; }
 .down .tl-ic { width: 22px; height: 22px; stroke-width: 2.1; }
 .down b { font-size: 19px; font-weight: 800; letter-spacing: 0.02em; }
 .cause { font-weight: 500; }
