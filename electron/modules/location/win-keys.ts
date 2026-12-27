@@ -5,7 +5,7 @@
  */
 import { createRequire } from 'node:module';
 import * as logger from '../logger';
-import { namedOnce, PRIVATE_FORMATS } from './clipboard-guard';
+import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS } from './clipboard-guard';
 
 export type WinKeys = {
   send(scan: number, up: boolean): boolean;
@@ -17,7 +17,7 @@ export type WinKeys = {
   clipboardFormats(): number;
   /** Every kind of content listed, '#n' for Windows' own numbers; null when the clipboard could not be opened. */
   clipboardFormatNames(): string[] | null;
-  /** The copied content is marked as not to be kept (PRIVATE_FORMATS). */
+  /** The copied content is marked as not to be kept, or its mark cannot be read right now. */
   clipboardPrivate(): boolean;
   /** Program name (lower case) and title of the window in front. */
   foreground(): { exe: string; title: string };
@@ -68,13 +68,52 @@ function load(koffi: any): WinKeys {
   const EnumClipboardFormats = user32.func('uint32_t __stdcall EnumClipboardFormats(uint32_t format)');
   const GetClipboardFormatNameW = user32.func('int __stdcall GetClipboardFormatNameW(uint32_t format, _Out_ uint8_t *name, int max)');
   const IsClipboardFormatAvailable = user32.func('int __stdcall IsClipboardFormatAvailable(uint32_t format)');
+  const GetClipboardData = user32.func('void * __stdcall GetClipboardData(uint32_t format)');
+  const GlobalSize = kernel32.func('size_t __stdcall GlobalSize(void *h)');
+  const GlobalLock = kernel32.func('void * __stdcall GlobalLock(void *h)');
+  const GlobalUnlock = kernel32.func('int __stdcall GlobalUnlock(void *h)');
   const OpenProcess = kernel32.func('void * __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)');
   const QueryFullProcessImageNameW = kernel32.func('int __stdcall QueryFullProcessImageNameW(void *h, uint32_t flags, _Out_ uint8_t *name, _Inout_ uint32_t *size)');
   const CloseHandle = kernel32.func('int __stdcall CloseHandle(void *h)');
 
   const down = (vk: number) => (GetAsyncKeyState(vk) & 0x8000) !== 0;
 
-  const privateFormats: number[] = PRIVATE_FORMATS.map((name) => RegisterClipboardFormatW(name)).filter(Boolean);
+  const registered = (names: readonly string[]): number[] => names.map((name) => RegisterClipboardFormatW(name)).filter(Boolean);
+  const privateFormats = registered(PRIVATE_FORMATS);
+  const askingFormats = registered(ASKING_FORMATS);
+  const there = (f: number) => IsClipboardFormatAvailable(f) !== 0;
+
+  /** The first four bytes of one entry, the clipboard being open; null when they cannot be had. */
+  function valueOf(format: number): Uint8Array | null {
+    const h = GetClipboardData(format);
+    const size = h ? Number(GlobalSize(h)) : 0;
+    const p = size ? GlobalLock(h) : null;
+    if (!p) return null;
+    try {
+      return Uint8Array.from(koffi.decode(p, koffi.array('uint8_t', Math.min(size, 4))));
+    } finally {
+      GlobalUnlock(h);
+    }
+  }
+  /** The answer for one copy, so that the clipboard is opened once for it and not at every look. */
+  let asked: { seq: number; kept: boolean } | null = null;
+
+  /** One of the numbers says "keep out"; true as well when another program has the clipboard: ask again later. */
+  function keptOut(): boolean {
+    const marked = askingFormats.filter(there);
+    if (!marked.length) return false;
+    const seq = GetClipboardSequenceNumber();
+    if (seq && asked?.seq === seq) return asked.kept;
+    if (!OpenClipboard(0)) return true;
+    try {
+      const values = marked.map(valueOf);
+      const kept = !values.every(noteAllows);
+      if (values.every(Boolean)) asked = { seq, kept };
+      return kept;
+    } finally {
+      CloseClipboard();
+    }
+  }
 
   function programOf(pid: number): string {
     // "query limited" gives the program's name and nothing else
@@ -120,7 +159,7 @@ function load(koffi: any): WinKeys {
         CloseClipboard();
       }
     },
-    clipboardPrivate: () => privateFormats.some((f) => IsClipboardFormatAvailable(f) !== 0),
+    clipboardPrivate: () => privateFormats.some(there) || keptOut(),
     foreground() {
       const hwnd = GetForegroundWindow();
       if (!hwnd) return { exe: '', title: '' };
