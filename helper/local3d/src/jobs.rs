@@ -254,6 +254,15 @@ pub(crate) fn gender(body: &str) -> R<Gender> {
     }
 }
 
+/// The lamps a station has: every light that shines on in its resting state. An ambient one only fills a room.
+fn lamps_of(lights: Vec<starbreaker_3d::PlacedLight>) -> Vec<serde_json::Value> {
+    lights
+        .into_iter()
+        .filter(|l| l.default_state && l.intensity_raw > 0.02 && l.light_type.as_deref() != Some("Ambient"))
+        .filter_map(|l| Some(json!([l.container, l.position, l.colour?])))
+        .collect()
+}
+
 /// A container is named by its file name alone.
 fn plain_file(name: &str) -> R<&str> {
     plain(name.strip_suffix(".socpak").ok_or("not a container")?)?;
@@ -409,7 +418,8 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 }).collect();
                 // one file a container, so that one run can take many
                 let name = file.rsplit_once('.').map_or(file, |(stem, _)| stem).to_ascii_lowercase();
-                let data = serde_json::to_vec(&json!({ "rows": rows, "failed": found_here.failed, "no_geometry": found_here.no_geometry }))?;
+                let lamps = lamps_of(found_here.lights);
+                let data = serde_json::to_vec(&json!({ "rows": rows, "lamps": lamps, "failed": found_here.failed, "no_geometry": found_here.no_geometry }))?;
                 ctx.out.write(&["station", &format!("{name}.json")], &data)?;
                 done.written += data.len() as u64;
             }
@@ -690,5 +700,33 @@ mod tests {
         assert_ne!(after[0], before[0]);
         assert_eq!(after[1], before[1]);
         std::fs::remove_dir_all(&base).unwrap();
+    }
+}
+
+#[cfg(test)]
+mod lamp_tests {
+    use super::lamps_of;
+    use serde_json::json;
+    use starbreaker_3d::PlacedLight;
+
+    #[test]
+    fn only_lamps_that_shine_at_rest_are_kept() {
+        let light = |kind: &str, default_state, intensity_raw, colour| PlacedLight {
+            container: "c".into(),
+            position: [1.0, 2.0, 3.0],
+            light_type: Some(kind.into()),
+            default_state,
+            intensity_raw,
+            colour,
+        };
+        let red = Some([1.0, 0.0, 0.0]);
+        let kept = lamps_of(vec![
+            light("Omni", true, 20.0, red),
+            light("Ambient", true, 20.0, red),
+            light("Omni", false, 20.0, red),
+            light("Projector", true, 0.02, red),
+            light("Planar", true, 1.0, None),
+        ]);
+        assert_eq!(kept, vec![json!(["c", [1.0, 2.0, 3.0], [1.0, 0.0, 0.0]])]);
     }
 }

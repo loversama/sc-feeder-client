@@ -48,7 +48,7 @@ fn regex(v: &Value) -> R<Regex> {
 /// file. We stream paint files, so an older app meets newer ones: a key that isn't here must stop the build instead of
 /// being passed over, or the place comes out wrong with no error.
 const KEYS: &[&str] = &[
-    "bakedSource", "beacons", "bit", "bits", "bore", "boxed", "centre", "expect", "far", "farError", "farPicture", "family", "finer", "game", "glow", "ground", "id", "keep", "lamps",
+    "bakedSource", "beacons", "bit", "bits", "bore", "boxed", "centre", "centreZ", "expect", "far", "farError", "farPicture", "family", "finer", "game", "gameLamps", "glow", "ground", "id", "keep", "lamps",
     "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "painted", "paletteBy", "palettes",
     "radius", "ring", "shadows", "skin", "source", "split", "spot", "spotName", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
 ];
@@ -173,6 +173,12 @@ fn far_middle(places: impl Iterator<Item = Matrix>) -> [f64; 3] {
     }
 }
 
+/// What is taken off every place so that the station's middle is the origin: `centre` across, `centreZ` up.
+fn shift_of(station: &Value, away: [f64; 3]) -> [f64; 3] {
+    let at = |v: &Value| v.as_f64().unwrap_or(0.0);
+    [away[0] + at(&station["centre"][0]), away[1] + at(&station["centre"][1]), away[2] + at(&station["centreZ"])]
+}
+
 pub fn run(a: &Args) -> R<Value> {
     let start = std::time::Instant::now();
     let mut times = Times { at: start, all: serde_json::Map::new() };
@@ -236,8 +242,7 @@ pub fn run(a: &Args) -> R<Value> {
     // origin, or 32-bit corners lose the metres.
     let away = far_middle(rows.iter().map(|r| r.2));
     // the paint file may move the middle: a station that isn't built round its own origin is framed by what is drawn
-    let (mid_x, mid_y) = (station["centre"][0].as_f64().unwrap_or(0.0), station["centre"][1].as_f64().unwrap_or(0.0));
-    let shift = [away[0] + mid_x, away[1] + mid_y, away[2] + station["centre"][2].as_f64().unwrap_or(0.0)];
+    let shift = shift_of(&station, away);
     if shift != [0.0; 3] {
         let places = groups.iter_mut().flat_map(|g| g.places.iter_mut().flatten());
         for m in places.chain(rows.iter_mut().map(|r| &mut r.2)) {
@@ -730,7 +735,7 @@ pub fn run(a: &Args) -> R<Value> {
             }
         }
     }
-    let own = out::own_lamps(a, &station, &family, &mut files, &soup.p, (mid_x, mid_y), ground.as_ref().map_or(0.0, |g| g.base), turn.as_ref())?;
+    let own = out::own_lamps(a, &station, &family, &mut files, &soup.p, shift, ground.as_ref().map_or(0.0, |g| g.base), turn.as_ref())?;
 
     // ---- how open each corner is and what light reaches it ----
     let l = &family["light"];
@@ -845,7 +850,7 @@ pub fn run(a: &Args) -> R<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Args, STEPS, far_middle, known, ring_of, run, step_line, turned};
+    use super::{Args, STEPS, far_middle, known, ring_of, run, shift_of, step_line, turned};
     use serde_json::json;
 
     #[test]
@@ -879,6 +884,14 @@ mod tests {
         assert!(known(&json!({ "tilt": 1 })).unwrap_err().to_string().starts_with("needs a newer app"));
         assert!(known(&json!({ "surfaces": [{ "mesh": "*", "gloss": 1 }] })).unwrap_err().to_string().ends_with("surfaces.gloss"));
         assert!(known(&json!({ "leaveOut": ["a", { "mesh": "a", "beyond": 1 }] })).is_err());
+    }
+
+    #[test]
+    fn a_station_is_moved_to_its_middle_across_and_up() {
+        assert_eq!(shift_of(&json!({}), [0.0; 3]), [0.0; 3]);
+        assert_eq!(shift_of(&json!({ "centre": [1.0, -2.0] }), [10.0, 20.0, 30.0]), [11.0, 18.0, 30.0]);
+        assert_eq!(shift_of(&json!({ "centre": [1.0, -2.0], "centreZ": -147.0 }), [0.0; 3]), [1.0, -2.0, -147.0]);
+        assert!(known(&json!({ "centreZ": -147, "gameLamps": true })).is_ok());
     }
 
     #[test]
