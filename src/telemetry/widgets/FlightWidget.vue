@@ -214,7 +214,7 @@ const jump = computed(() => {
       </p>
       <div class="heroes" :class="{ split: split || landing, land: landing }">
         <div class="hero" data-cell="speed">
-          <TlSpark v-if="line.length && !landing" class="bg" :points="line" :max="scale" />
+          <TlSpark v-if="line.length && !landing" class="bg" marked :points="line" :max="scale" :at="trend[trend.length - 1]?.[0]" />
           <span class="tl-k"><ReadingIcon kind="speed" />Speed</span>
           <b class="tl-v">{{ speed[0] }}<small>{{ speed[1] }}</small></b>
         </div>

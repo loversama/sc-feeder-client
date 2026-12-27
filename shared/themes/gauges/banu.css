@@ -1,0 +1,7 @@
+:root[data-theme='banu'] {
+  /* ---- speed: a thin copper line with hard corners over warm light ---- */
+  & .tl .tl-spark { & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.6; } & .to { stop-opacity: 0.05; } & .halo { stroke-width: 6; opacity: 0.16; } }
+  & .tl .hero .bg { opacity: 1; color: #f0713a; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.75; } & .line { stroke: #ff7d42; stroke-width: 1.8; stroke-linejoin: miter; } & .dot { stroke: #ffd9c2; stroke-width: 6; } }
+  /* ---- the four sides: fine teeth; the others keep the blocks in their copper case ---- */
+  & .tl .sides .tl-bar { -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); }
+}

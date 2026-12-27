@@ -155,6 +155,8 @@ const draw = (css, { id, color }) => css
     return `url("data:image/svg+xml,${encodeURIComponent(body.replace('<svg ', "<svg xmlns='http://www.w3.org/2000/svg' ")).replace(/'/g, '%27')}")`;
   });
 
+/** Charts, bars and columns of a maker, in a file of their own. */
+const gauges = (id) => (fs.existsSync(path.join(home, 'gauges', `${id}.css`)) ? read(`gauges/${id}.css`) : '');
 const read = (f) => fs.readFileSync(path.join(home, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
 
 export async function buildThemes(out, { embed = false } = {}) {
@@ -166,7 +168,7 @@ export async function buildThemes(out, { embed = false } = {}) {
     const { id } = theme;
     const own = read(`makers/${id}.css`);
     const vars = Object.entries(themeVars(theme)).map(([k, v]) => `${k}: ${v};`).join(' ');
-    const css = [`:root[data-theme='${id}'] { ${vars} }`, read('base.css').replaceAll('@id', id), WITHOUT_KIT.includes(id) ? '' : read('kit.css').replaceAll('@id', id), draw(lost(id, theme, own), theme)].join('\n');
+    const css = [`:root[data-theme='${id}'] { ${vars} }`, read('base.css').replaceAll('@id', id), WITHOUT_KIT.includes(id) ? '' : read('kit.css').replaceAll('@id', id), draw(lost(id, theme, own), theme), draw(gauges(id), theme)].join('\n');
     const used = faces.filter((f) => css.includes(/font-family: ('[^']+')/.exec(f)[1])).map((f) => f.replace(/url\('\.\/fonts\/([^']+)'\)/, (_, file) => {
       if (embed) return `url(data:font/woff2;base64,${fs.readFileSync(path.join(home, 'fonts', file)).toString('base64')})`;
       fonts.add(file);

@@ -14,6 +14,8 @@ import { IC, lvlHull } from '../../../shared/telemetry/live-model';
 import { shieldLevels } from '../../../shared/telemetry/situation';
 import { seatCounts, shipSeats } from '../../../shared/telemetry/seats';
 import { useTelemetry } from '../useTelemetry';
+import { gaugesOf } from '../../../shared/themes/charts';
+import { themeId } from '../parts/theme-id';
 
 const { ship, row, situation, aboard, hovered, watchCrew } = useTelemetry();
 // who fills the other seats
@@ -72,7 +74,7 @@ onBeforeUnmount(() => watcher?.disconnect());
 
 <template>
   <TlPanel :title="ship?.name ?? 'Ship'" :class="{ trouble }" :tag="tag" :tone="trouble ? 'bad' : 'acc'">
-    <div ref="box" class="sw" :class="{ idle: !ship, nosides: tight > 1 }">
+    <div ref="box" class="sw" :class="{ idle: !ship, nosides: tight > 1, columns: gaugesOf(themeId).columns }">
       <div class="scope-box">
         <div class="dial">
           <ShipScope :class-name="ship?.className" :name="ship?.name" :type-hint="ship?.typeHint" :hull="ship?.hull ?? null" :shields="ship?.shields ?? null" :faces="ship?.faces" :face-states="states" :heading="ship?.heading ?? null" />
@@ -175,6 +177,18 @@ onBeforeUnmount(() => watcher?.disconnect());
 }
 @container w (min-width: 600px) { .sw { grid-template-columns: minmax(0, 2.8fr) minmax(150px, 1fr); } }
 @container w (min-width: 440px) and (min-height: 210px) { .counts { display: flex; } }
+/*
+ * A maker's theme may stand hull and shields upright (shared/themes/charts.ts). The two columns take the place the two
+ * lying bars had, and grow only into the empty room above them: sides and seats stay where they are.
+ */
+@container w (min-width: 440px) and (min-height: 250px) and (min-aspect-ratio: 11/10) {
+  .columns .totals { --up: clamp(0px, (100cqh - 290px) / 2, 70px); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; height: calc(123px + clamp(8px, 3cqh, 16px) + var(--up)); margin-top: calc(-1 * var(--up)); }
+  .columns .total { grid-template-rows: auto auto minmax(0, 1fr); align-content: stretch; }
+  .columns .total .tl-v { font-size: 24px; }
+  .columns .full, .columns .how { display: none; }
+  .columns .total .tl-bar { height: auto; max-height: none; margin-top: 4px; -webkit-mask-image: none; mask-image: none; }
+  .columns .total .tl-bar :deep(i) { transform: scaleY(var(--p, 0)); transform-origin: 50% 100%; }
+}
 /* a figure column too narrow for the long words */
 @container w (min-width: 440px) and (max-width: 640px) { .full { display: none; } .how { display: none; } }
 @container w (min-width: 440px) and (max-height: 219px) {
