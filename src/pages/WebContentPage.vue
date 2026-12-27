@@ -13,6 +13,7 @@ import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import TelemetryPage from '../telemetry/TelemetryPage.vue';
 import WebSkeleton from '../main-window/WebSkeleton.vue';
 import MapSharePrompt from '../components/MapSharePrompt.vue';
+import LocationNotice from '../components/LocationNotice.vue';
 import { CircleUser, Settings } from 'lucide-vue-next';
 
 const api = window.voidlogMainView;
@@ -112,10 +113,12 @@ onMounted(async () => {
   void auth();
   player.value = (await window.voidlogTelemetry?.takePending().catch(() => null)) ?? null;
   const height = () => bar.value?.offsetHeight ?? 56;
+  // the search dropdown hangs from the bar itself, over any notice under it
+  const barHeight = () => bar.value?.querySelector<HTMLElement>('.mw-bar')?.offsetHeight ?? 56;
   const s = await api?.ready(height()).catch(() => null);
   if (s) view.value = s;
   ready.value = true;
-  ro = new ResizeObserver(() => api?.header(height()));
+  ro = new ResizeObserver(() => api?.header(height(), barHeight()));
   if (bar.value) ro.observe(bar.value);
   if (box.value) {
     fieldRo = new ResizeObserver(() => (shortHint.value = (box.value?.offsetWidth ?? 0) < 230));
@@ -159,6 +162,7 @@ onBeforeUnmount(() => {
       <i class="load" :class="{ busy }" aria-hidden="true" />
     </header>
     <MapSharePrompt />
+    <LocationNotice />
     </div>
 
     <div class="mw-body">

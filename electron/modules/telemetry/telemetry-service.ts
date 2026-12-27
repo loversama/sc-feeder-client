@@ -18,6 +18,7 @@ import { shipChannel } from './ship-channel';
 import { gaugePct } from '../../../shared/telemetry/live-model';
 import { ownHealth } from '../medical-bed';
 import type { LiveGear } from '../../../shared/telemetry/live-gear';
+import type { Position } from '../location/position-sender';
 
 export type TelemetryStatus =
   | 'disabled'
@@ -45,7 +46,9 @@ export type TelemetryUploadPayload =
   | { kind: 'snapshot'; snapshot: Obj; capturedAt: string; fps: number; vehicleEntityId?: string; vehicleChannel?: string; gear?: LiveGear }
   | { kind: 'events'; events: TelemetryEvent[] }
   /** The player's place and quantum trip for the star map: only what MapFrame holds, never contract, CrimeStat or mode. */
-  | { kind: 'map'; place: MapFrame['place']; quantum: MapFrame['quantum'] };
+  | { kind: 'map'; place: MapFrame['place']; quantum: MapFrame['quantum'] }
+  /** The exact position from /showlocation and telemetry (location/position-sender.ts); null clears it. */
+  | { kind: 'position'; position: Position | null };
 
 export type TelemetryServiceOptions = {
   /** Did Game.log already explain this payment (purchase, transfer, claim, trade)? Then it is no ship service. */
