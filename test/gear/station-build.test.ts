@@ -13,7 +13,18 @@ import { PAUSES_MS } from '../../electron/modules/local3d-errors';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
 
-const sleep = (ms = 30) => new Promise((done) => setTimeout(done, ms));
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/**
+ * At least `ms`, and then until no file work is left: on a busy PC the builder's reads and writes outlast any fixed
+ * pause.
+ */
+const sleep = async (ms = 30) => {
+  await pause(ms);
+  for (let quiet = 0; quiet < 3; ) {
+    await pause(2);
+    quiet = process.getActiveResourcesInfo().some((r) => r.startsWith('FSReq')) ? 0 : quiet + 1;
+  }
+};
 /** For a slow PC: the next build starts after files were cleared. */
 const until = async (is: () => boolean) => {
   for (let i = 0; i < 300 && !is(); i++) await sleep(10);
@@ -119,6 +130,7 @@ test('after a restart nothing is built twice; a game update rebuilds only what c
   await first.stations.station('alpha');
   await sleep();
   await first.step();
+  await until(() => first.log.told.some((s) => s.state === 'ready'));
   await first.stations.dispose();
 
   const again = rig({ root: first.root });
@@ -127,24 +139,26 @@ test('after a restart nothing is built twice; a game update rebuilds only what c
 
   again.world.game = 'g2';
   again.stations.tick();
+  await until(() => again.log.same === 1);
   await sleep();
-  assert.equal(again.log.same, 1);
   assert.equal(again.building(), false);
 
   again.world.game = 'g3';
   again.world.same = false;
   again.stations.tick();
-  await sleep();
-  assert.equal(again.building(), true);
+  await until(again.building);
   assert.equal((await again.stations.station('alpha')).state, 'ready', 'the old one is shown meanwhile');
   await again.step();
 
+  await until(() => again.log.built.length === 1);
+  await sleep();
   again.world.sums = { alpha: 'p2', beta: 'p1' };
   again.stations.tick();
-  await sleep();
-  assert.equal(again.building(), true);
+  await until(again.building);
   const before = again.log.built.length;
   await again.step();
+  await until(() => again.log.built.length > before);
+  await sleep();
   again.stations.tick();
   await sleep();
   assert.deepEqual(again.log.built.slice(before), ['alpha'], 'only the station whose paint changed');
@@ -169,6 +183,7 @@ test('the helper seeing the game first is no crash: it waits, then carries on by
   }
   assert.equal(r.stations.gaveUp(), false);
   await r.step();
+  await until(() => r.log.told.some((s) => s.state === 'ready'));
   assert.equal((await r.stations.station('alpha')).state, 'ready');
   assert.equal(r.clock.stopped, 0);
   await r.stations.dispose();
@@ -191,6 +206,7 @@ test('three real crashes: said once, nothing more until Try again', async () => 
   await until(r.building);
   assert.equal(r.stations.gaveUp(), false);
   await r.step();
+  await until(() => r.log.told.some((s) => s.state === 'ready'));
   assert.equal((await r.stations.station('alpha')).state, 'ready');
   await r.stations.dispose();
 });
@@ -460,19 +476,18 @@ test('one order for gear and places: the best ranked place first, and it waits o
   const at = { alpha: 6, beta: 3, gear: 4 };
   const r = rig({ everything: true, order: { of: (id) => at[id as 'alpha' | 'beta'], gear: () => at.gear } });
   r.stations.tick();
-  await sleep();
+  await until(() => r.building() && r.stations.rank() === 3);
   assert.equal(r.stations.rank(), 3, 'the place the player is at, before the party\'s gear');
   await r.step();
+  await until(() => r.log.built.length === 1 && r.stations.rank() === 6);
   assert.deepEqual(r.log.built, ['beta']);
   assert.equal(r.building(), false, 'the other place of the system waits for that gear');
-  assert.equal(r.stations.rank(), 6);
   at.gear = 7;
   r.stations.tick();
-  await sleep();
-  assert.equal(r.building(), true);
+  await until(r.building);
   await r.step();
+  await until(() => r.log.built.length === 2 && r.stations.rank() === Infinity);
   assert.deepEqual(r.log.built, ['beta', 'alpha']);
-  assert.equal(r.stations.rank(), Infinity);
   assert.deepEqual(r.log.held, [false, false], 'the list of gear is never held: the ranks say who goes');
 });
 

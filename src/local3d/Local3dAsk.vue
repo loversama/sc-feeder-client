@@ -72,7 +72,7 @@ onBeforeUnmount(() => {
         <div v-else class="c">
           <p id="ask-lead" class="lead">VOIDLOG can build 3D models of places, armour and weapons from the Star Citizen files on this PC.</p>
           <dl>
-            <div><dt>Disk space</dt><dd>about 1 GB</dd></div>
+            <div><dt>Disk space</dt><dd>about 500 MB</dd></div>
             <div><dt>Needed while building</dt><dd>3 GB free</dd></div>
             <div v-if="low" id="ask-space"><dt>{{ where }}</dt><dd class="low">{{ gigabytes(state.free) }}, {{ gigabytes(MIN_FREE_DISK_BYTES - state.free, true) }} more needed</dd></div>
             <div><dt>Runs</dt><dd>in the background, never while you play</dd></div>

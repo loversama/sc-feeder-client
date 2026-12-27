@@ -17,7 +17,24 @@ import { inTheWay, PAUSES_MS } from '../../electron/modules/local3d-errors';
 
 const HELMET = 'made_up_heavy_helmet_01';
 const RIFLE = 'made_up_rifle_01';
-const sleep = (ms = 25) => new Promise((done) => setTimeout(done, ms));
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/**
+ * At least `ms`, and then until no file work is left: on a busy PC the builder's reads and writes outlast any fixed
+ * pause.
+ */
+const sleep = async (ms = 25) => {
+  await pause(ms);
+  for (let quiet = 0; quiet < 3; ) {
+    await pause(2);
+    quiet = process.getActiveResourcesInfo().some((r) => r.startsWith('FSReq')) ? 0 : quiet + 1;
+  }
+};
+
+/** Waits for a state: on a busy PC no fixed pause is long enough. */
+const until = async (is: () => boolean | Promise<boolean>) => {
+  for (let i = 0; i < 500 && !(await is()); i++) await sleep(10);
+  assert.ok(await is());
+};
 
 /** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
 function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string | null; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number; around?: string[]; station?: () => number; atOnce?: number } = {}) {
@@ -608,10 +625,13 @@ test('with little disk space left the builder waits instead of starting', async 
 test('what an older builder could not build is tried again by a newer one', async () => {
   const first = rig({ everything: [RIFLE] });
   await look(first);
+  await until(() => first.waiting().length > 0);
   await first.step();
+  await until(() => first.waiting().length > 0);
   await first.step('no entity record');
-  await first.models.dispose();
   const file = path.join(first.work, 'queue.json');
+  await until(() => fs.readFile(file, 'utf8').then((text) => `${RIFLE}.s` in JSON.parse(text).failed, () => false));
+  await first.models.dispose();
   const state = JSON.parse(await fs.readFile(file, 'utf8'));
   assert.equal(state.failed[`${RIFLE}.s`], stampId('now'));
   state.failed[`${RIFLE}.s`] = stampId('now', BUILDER - 1);
@@ -619,6 +639,7 @@ test('what an older builder could not build is tried again by a newer one', asyn
   const second = rig({ everything: [RIFLE], work: first.work });
   Object.assign(second.manifest, first.manifest);
   await look(second);
+  await until(() => second.waiting().length > 0);
   assert.deepEqual(second.waiting(), [`${RIFLE}.s`]);
   await second.models.dispose();
 });
@@ -842,6 +863,7 @@ test('your own figure comes before anybody else\'s, whoever was looked at last',
 test('for the station builder: busy is own or on screen, waits is the reason, hold stops the list', async () => {
   const r = rig({ everything: [HELMET, RIFLE] });
   await look(r);
+  await until(() => r.waiting().length > 0);
   assert.deepEqual(r.waiting(), [`${STAND_IN}.m`]);
   assert.equal(r.models.busy(), false, 'the list of everything is no reason for a station to wait');
   assert.equal(r.models.waits(), null);
@@ -850,13 +872,13 @@ test('for the station builder: busy is own or on screen, waits is the reason, ho
   assert.deepEqual(r.waiting(), [], 'held: nothing of the list is started');
   // what is on screen is built all the same
   await r.models.set([RIFLE], 'm');
-  await sleep();
+  await until(() => r.waiting().length > 0);
   assert.equal(r.models.busy(), true);
   await r.step();
-  assert.equal(r.models.busy(), false);
+  await until(() => !r.models.busy());
   assert.deepEqual(r.waiting(), []);
   r.models.hold(false);
-  await sleep();
+  await until(() => r.waiting().length > 0);
   assert.deepEqual(r.waiting(), [`${HELMET}.m`]);
   r.game.running = true;
   assert.equal(r.models.waits(), 'game');
@@ -868,12 +890,14 @@ test('with the one order: the other body only for what is worn around, its stand
   const r = rig({ everything: [HELMET, RIFLE], around: [`${HELMET}.f`], station: () => station });
   await look(r);
   const built: string[] = [];
-  while (r.waiting().length) {
+  for (let i = 0; i < 5; i++) {
+    await until(() => r.waiting().length > 0);
     built.push(r.waiting()[0]);
     await r.step();
   }
   assert.deepEqual(built, [`${STAND_IN}.f`, `${HELMET}.f`, `${STAND_IN}.m`, `${HELMET}.m`, `${RIFLE}.s`]);
-  assert.equal(r.models.rank(), Infinity);
+  await until(() => r.models.rank() === Infinity);
+  assert.deepEqual(r.waiting(), []);
   await r.models.dispose();
   station = 3;
   const second = rig({ everything: [RIFLE], around: [], station: () => station });
@@ -881,8 +905,7 @@ test('with the one order: the other body only for what is worn around, its stand
   assert.deepEqual(second.waiting(), [], 'the place the player is at goes first');
   station = Infinity;
   second.models.gameChanged(false);
-  await sleep();
-  assert.equal(second.waiting().length, 1);
+  await until(() => second.waiting().length === 1);
   await second.models.dispose();
 });
 
