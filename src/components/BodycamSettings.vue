@@ -201,7 +201,7 @@ onUnmounted(() => {
 .bc-dot.on { background: #4ade80; animation: bc-pulse 1.6s ease-in-out infinite; }
 .bc-dot.live { background: #ef4444; animation: bc-pulse 1.6s ease-in-out infinite; }
 @keyframes bc-pulse { 50% { opacity: 0.45; } }
-.bc-strong { color: #fff; }
+.bc-strong { color: var(--th-strong, #fff); }
 .bc-diag { font-size: 12px; }
 .bc-step { display: grid; grid-template-columns: 44px 110px minmax(0, 1fr); gap: 8px; margin-top: 4px; }
 </style>

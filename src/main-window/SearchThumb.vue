@@ -26,7 +26,7 @@ const initials = computed(() => props.result.name.replace(/[^\p{L}\p{N} _]/gu, '
 </template>
 
 <style scoped>
-.th { flex: none; display: grid; place-items: center; width: 52px; height: 34px; overflow: hidden; background: radial-gradient(ellipse at 50% 50%, rgba(99, 99, 247, 0.3), transparent 75%), #0d0d12; border: 1px solid rgba(255, 255, 255, 0.06); color: #8484fc; }
+.th { flex: none; display: grid; place-items: center; width: 52px; height: 34px; overflow: hidden; background: radial-gradient(ellipse at 50% 50%, color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 30%, transparent), transparent 75%), var(--th-panel, #0d0d12); border: 1px solid var(--th-line-soft, rgba(255, 255, 255, 0.06)); color: var(--th-acc, #8484fc); }
 img { width: 100%; height: 100%; object-fit: contain; }
 .cover img, .face img { object-fit: cover; }
 .holo img { filter: url(#search-holo); }

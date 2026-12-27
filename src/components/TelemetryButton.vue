@@ -19,9 +19,9 @@ const open = () => window.voidlogTelemetry?.open(null);
 </template>
 
 <style scoped>
-.tb { margin: 0 0 5px auto; display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; font-size: 12px; font-weight: 700; color: #c9c9ff; background: rgba(132, 132, 252, 0.14); border: 1px solid rgba(132, 132, 252, 0.45); cursor: pointer; white-space: nowrap; }
-.tb:hover { background: #8484fc; border-color: #8484fc; color: #0b0b0e; }
-.tb:focus-visible { outline: 2px solid #a5a5ff; outline-offset: 2px; }
+.tb { margin: 0 0 5px auto; display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px; font-size: 12px; font-weight: 700; color: #c9c9ff; background: color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 45%, transparent); cursor: pointer; white-space: nowrap; }
+.tb:hover { background: var(--th-acc, #8484fc); border-color: var(--th-acc, #8484fc); color: var(--th-on-acc, #0b0b0e); }
+.tb:focus-visible { outline: 2px solid var(--th-acc-hi, #a5a5ff); outline-offset: 2px; }
 svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 i { width: 6px; height: 6px; border-radius: 50%; background: #5d5d6b; }
 .live i { background: #4ade80; }

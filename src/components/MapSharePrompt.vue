@@ -32,10 +32,10 @@ async function answer(a: 'choose' | 'later') {
 </template>
 
 <style scoped>
-.msp { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--theme-border, rgba(255, 255, 255, 0.12)); background: rgba(99, 102, 241, 0.12); font-size: 13px; }
+.msp { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 8px 14px; border-bottom: 1px solid var(--theme-border, rgba(255, 255, 255, 0.12)); background: color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 12%, transparent); font-size: 13px; }
 .msp p { flex: 1 1 280px; margin: 0; }
 .acts { display: flex; gap: 8px; }
-.acts button { padding: 4px 12px; border-radius: 4px; border: 1px solid rgba(255, 255, 255, 0.2); font-weight: 600; }
-.acts button.primary { background: rgb(99, 102, 241); border-color: transparent; color: white; }
+.acts button { padding: 4px 12px; border-radius: 4px; border: 1px solid var(--th-line, rgba(255, 255, 255, 0.2)); font-weight: 600; }
+.acts button.primary { background: var(--th-acc, rgb(99, 102, 241)); border-color: transparent; color: white; }
 .acts button:hover { filter: brightness(1.15); }
 </style>

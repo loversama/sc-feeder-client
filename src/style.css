@@ -2,14 +2,14 @@
 
 @theme {
   /* Base theme colors aligned with log-monitor-web */
-  --color-theme-bg-dark: #171717; /* charcoal-900 */
-  --color-theme-bg-panel: #262626; /* charcoal-800 */
-  --color-theme-accent-blue: rgb(99, 99, 247); /* primary-500 */
-  --color-theme-accent-blue-hover: rgb(77, 77, 234); /* primary-600 */
-  --color-theme-accent-orange: rgb(99, 99, 247);
-  --color-theme-text-light: #e5e7eb;
-  --color-theme-text-white: #ffffff;
-  --color-theme-border: #404040; /* charcoal-700 */
+  --color-theme-bg-dark: var(--th-bg, #171717); /* charcoal-900 */
+  --color-theme-bg-panel: var(--th-raise, #262626); /* charcoal-800 */
+  --color-theme-accent-blue: var(--th-acc, rgb(99, 99, 247)); /* primary-500 */
+  --color-theme-accent-blue-hover: var(--th-acc, rgb(77, 77, 234)); /* primary-600 */
+  --color-theme-accent-orange: var(--th-acc, rgb(99, 99, 247));
+  --color-theme-text-light: var(--th-text, #e5e7eb);
+  --color-theme-text-white: var(--th-strong, #ffffff);
+  --color-theme-border: var(--th-line, #404040); /* charcoal-700 */
   --color-scrollbar-thumb: #525252; /* charcoal-600 */
   --color-scrollbar-thumb-hover: #737373; /* charcoal-500 */
 }
@@ -29,12 +29,12 @@
 
   /* Element Plus Theme Overrides */
   --el-color-primary: var(--color-theme-accent-orange); /* Use purple as primary */
-  --el-color-primary-light-3: rgba(99, 99, 247, 0.8);
-  --el-color-primary-light-5: rgba(99, 99, 247, 0.6);
-  --el-color-primary-light-7: rgba(99, 99, 247, 0.4);
-  --el-color-primary-light-8: rgba(99, 99, 247, 0.3);
-  --el-color-primary-light-9: rgba(99, 99, 247, 0.2);
-  --el-color-primary-dark-2: rgb(77, 77, 234);
+  --el-color-primary-light-3: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 80%, transparent);
+  --el-color-primary-light-5: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 60%, transparent);
+  --el-color-primary-light-7: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 40%, transparent);
+  --el-color-primary-light-8: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 30%, transparent);
+  --el-color-primary-light-9: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 20%, transparent);
+  --el-color-primary-dark-2: var(--th-acc, rgb(77, 77, 234));
   --el-bg-color: var(--color-theme-bg-panel); /* Use panel bg for components */
   --el-bg-color-overlay: var(--color-theme-bg-panel); /* Use panel bg for overlays like dropdowns */
   --el-bg-color-page: var(--color-theme-bg-dark); /* Use dark bg for page */
@@ -45,7 +45,7 @@
   --el-border-color-lighter: var(--color-theme-border); /* Keep borders consistent */
   --el-fill-color-blank: var(--color-theme-bg-dark); /* Use dark bg for blank fills */
   --el-disabled-bg-color: var(--color-theme-bg-panel); /* Adjust disabled background */
-  --el-disabled-text-color: #888; /* Muted text for disabled */
+  --el-disabled-text-color: var(--th-faint, #888); /* Muted text for disabled */
   --el-disabled-border-color: var(--color-theme-border); /* Adjust disabled border */
   --el-color-info: var(--color-theme-accent-orange); /* Use purple for info color */
   --el-color-success: #67c23a;

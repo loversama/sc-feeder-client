@@ -148,8 +148,8 @@ watch(showLoginForm, async (newValue) => {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  background-color: #2c2c2c;
-  color: #f0f0f0;
+  background-color: var(--th-raise, #2c2c2c);
+  color: var(--th-text, #f0f0f0);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   padding: 40px 20px;
   box-sizing: border-box;
@@ -182,11 +182,11 @@ h1 {
 }
 
 .brand-white {
-  color: #ffffff;
+  color: var(--th-strong, #ffffff);
 }
 
 .brand-purple {
-  color: rgba(99, 102, 241, 0.8);
+  color: color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 80%, transparent);
 }
 
 .brand-container {
@@ -201,9 +201,9 @@ h1 {
 }
 
 .alpha-tag {
-  background: linear-gradient(135deg, rgba(99, 102, 241, 0.2) 0%, rgba(139, 92, 246, 0.2) 100%);
-  border: 1px solid rgba(99, 102, 241, 0.3);
-  color: rgba(99, 102, 241, 0.9);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 20%, transparent) 0%, rgba(139, 92, 246, 0.2) 100%);
+  border: 1px solid color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 30%, transparent);
+  color: color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 90%, transparent);
   font-weight: 600;
   letter-spacing: 0.025em;
   font-size: 0.75rem;
@@ -214,7 +214,7 @@ h1 {
 h2 {
   font-size: 1.5em;
   margin-bottom: 20px;
-  color: #f0f0f0;
+  color: var(--th-text, #f0f0f0);
 }
 
 .initial-options-section {
@@ -250,18 +250,18 @@ h2 {
 .input-group input[type="password"] {
   width: 100%;
   padding: 10px;
-  border: 1px solid #555;
+  border: 1px solid var(--th-line, #555);
   border-radius: 5px;
   background-color: #3c3c3c;
-  color: #f0f0f0;
+  color: var(--th-text, #f0f0f0);
   box-sizing: border-box;
 }
 
 .input-group input[type="text"]:focus,
 .input-group input[type="password"]:focus {
   outline: none;
-  border-color: rgba(99, 102, 241, 0.8);
-  box-shadow: 0 0 0 2px rgba(99, 102, 241, 0.3);
+  border-color: color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 80%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 30%, transparent);
 }
 
 .btn-primary,
@@ -277,7 +277,7 @@ h2 {
 }
 
 .btn-primary {
-  background-color: rgba(99, 102, 241, 0.8); /* Purple-blue accent color */
+  background-color: color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 80%, transparent); /* Purple-blue accent color */
   color: white;
 }
 
@@ -310,28 +310,28 @@ h2 {
 
 .guest-info {
   font-size: 0.8em;
-  color: #aaa;
+  color: var(--th-dim, #aaa);
   text-align: center;
   margin-top: 10px;
 }
 
 .register-info {
   font-size: 0.9em;
-  color: #ccc;
+  color: var(--th-dim, #ccc);
   text-align: center;
   margin-top: 10px;
   margin-bottom: 15px;
 }
 
 .register-link {
-  color: rgba(99, 102, 241, 0.8);
+  color: color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 80%, transparent);
   text-decoration: none;
   font-weight: 600;
   transition: color 0.2s ease;
 }
 
 .register-link:hover {
-  color: rgba(99, 102, 241, 1);
+  color: var(--th-acc, rgba(99, 102, 241, 1));
   text-decoration: underline;
 }
 

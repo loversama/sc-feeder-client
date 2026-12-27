@@ -278,7 +278,7 @@ onUnmounted(() => {
 
 .description p {
   margin: 0 0 12px 0;
-  color: #6c757d;
+  color: var(--th-faint, #6c757d);
   font-size: 14px;
   line-height: 1.5;
 }
