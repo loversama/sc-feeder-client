@@ -11,7 +11,8 @@ import { winKeys } from '../../electron/modules/location/win-keys';
 const ps = (script: string) =>
   execFileSync('powershell', ['-NoProfile', '-STA', '-Command', `$ErrorActionPreference='Stop'; Add-Type -AssemblyName System.Windows.Forms, System.Drawing; ${script}`], { encoding: 'utf8' }).trim();
 
-const BITMAP = `$b = New-Object Drawing.Bitmap 320, 200; $r = New-Object Random 7;
+// opaque, as a screenshot is
+const BITMAP = `$b = New-Object Drawing.Bitmap 320, 200; $r = New-Object Random 7; $g = [Drawing.Graphics]::FromImage($b); $g.Clear([Drawing.Color]::FromArgb(255, 30, 60, 90)); $g.Dispose();
 for ($x = 0; $x -lt 320; $x += 4) { for ($y = 0; $y -lt 200; $y += 4) { $b.SetPixel($x, $y, [Drawing.Color]::FromArgb(255, $r.Next(256), $r.Next(256), $r.Next(256))) } }`;
 
 /** Size and pixels of the picture, as another program reads them. */
