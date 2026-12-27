@@ -3,7 +3,7 @@
  * One kill, death, crash or ship loss: a row in the tone's colour, with the broken ship small in place of the icon
  * for your own ship stories (a setting); a bump is one line. What there is more of opens below. No timers: a hidden feed costs nothing.
  */
-import { computed, ref, useId, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { ShieldOff, Skull, Target, User, Bomb, ArrowRightToLine, ChevronDown, Lock } from 'lucide-vue-next';
 import CrashIcon from './CrashIcon.vue';
 import StoryName from './StoryName.vue';
@@ -62,6 +62,19 @@ const icon = computed(() => {
 /** The picture in the tone's own colour: grey first (brightened), then that grey times the colour. */
 const tint = `story-tint-${useId()}`;
 const GREY = '.425 1.43 .144 0 -.075 .425 1.43 .144 0 -.075 .425 1.43 .144 0 -.075 0 0 0 1 0';
+/** A colour matrix takes no CSS variable, so the theme's colour is read here, and again when the theme changes. */
+const themed = ref('');
+const readTone = () => (themed.value = getComputedStyle(document.documentElement).getPropertyValue(tone.value === 'win' ? '--th-acc' : '--th-alarm').trim());
+onMounted(() => {
+  readTone();
+  window.addEventListener('voidlog:theme', readTone);
+});
+onBeforeUnmount(() => window.removeEventListener('voidlog:theme', readTone));
+const colour = computed(() => {
+  const hex = /^#([0-9a-f]{6})$/i.exec(themed.value)?.[1];
+  const [r, g, b] = hex ? [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) : tone.value === 'win' ? [0.518, 0.518, 0.988] : [0.973, 0.443, 0.443];
+  return `${r} 0 0 0 0 0 ${g} 0 0 0 0 0 ${b} 0 0 0 0 0 1 0`;
+});
 const key = (e: KeyboardEvent) => {
   if (e.target !== e.currentTarget) return;
   e.preventDefault();
@@ -80,7 +93,7 @@ const key = (e: KeyboardEvent) => {
     <div class="body">
       <div v-if="drawn" class="ship" aria-hidden="true">
         <svg class="defs" width="0" height="0">
-          <filter :id="tint" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" :values="GREY" result="grey" /><feFlood class="tone" /><feComposite in2="grey" operator="arithmetic" k1="1" /></filter>
+          <filter :id="tint" color-interpolation-filters="sRGB"><feColorMatrix type="matrix" :values="GREY" /><feColorMatrix type="matrix" :values="colour" /></filter>
         </svg>
         <img class="half fore" :src="url!" alt="" loading="lazy" decoding="async" :style="{ filter: `url(#${tint})` }" @error="pictureFailed" />
         <img class="half aft" :src="url!" alt="" loading="lazy" decoding="async" :style="{ filter: `url(#${tint})` }" />
@@ -194,8 +207,6 @@ time { flex: none; margin-left: auto; font-size: 11px; font-weight: 500; line-he
 
 /* the top view from our site, in the tone's colour and broken in two */
 .ship { position: relative; flex: none; width: 52px; height: 40px; align-self: center; }
-/* the row's own colour, so it follows the theme */
-.tone { flood-color: var(--tone); }
 .half { position: absolute; top: -4px; left: 2px; width: 48px; height: 48px; object-fit: contain; }
 .defs { position: absolute; }
 .lock { margin-right: 4px; vertical-align: -1px; }
