@@ -1,6 +1,6 @@
 /** Wires the position to the app: clipboard, game detection, telemetry, and the automatic /showlocation (Windows). */
-import { clipboard, ipcMain, BrowserWindow } from 'electron';
-import { getLocationNotice, getTelemetrySettings, setLocationNotice, setTelemetrySettings } from '../config-manager';
+import { clipboard, ipcMain } from 'electron';
+import { getTelemetrySettings } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
 import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
@@ -110,7 +110,6 @@ function autoAsk(win: WinKeys): AutoAsk {
       const s = getTelemetrySettings();
       return s.locationAutoAsk && s.locationFromClipboard;
     },
-    noticeShown: () => getLocationNotice().shown,
     gameRunning: isGameRunning,
     situation,
     moment,
@@ -134,26 +133,8 @@ function source(): Source {
   return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard };
 }
 
-/** The one-time lines, until answered: about the automatic part where it exists and is on, and about the more exact sharing. */
-function notice(): { auto: boolean; sharing: boolean } | null {
-  if (getLocationNotice().done) return null;
-  const n = { auto: !!winKeys() && getTelemetrySettings().locationAutoAsk, sharing: sharesPosition() };
-  return n.auto || n.sharing ? n : null;
-}
-
 function registerIpc(): void {
-  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), notice: notice(), status: autoStatus }));
-  // Only counts when the window asking is really on screen.
-  ipcMain.handle('location:notice-seen', (e) => {
-    const w = BrowserWindow.fromWebContents(e.sender);
-    if (notice()?.auto && w?.isVisible() && !w.isMinimized()) setLocationNotice({ shown: true });
-    return getLocationNotice().shown;
-  });
-  ipcMain.handle('location:notice-answer', (_e, answer: unknown) => {
-    if (answer === 'off') setTelemetrySettings({ locationAutoAsk: false });
-    setLocationNotice({ done: true });
-    return true;
-  });
+  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus }));
 }
 
 export function initLocation(): void {

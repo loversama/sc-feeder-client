@@ -143,6 +143,8 @@ function tick(): void {
 
 export function initCompass(): void {
   timer ??= setInterval(tick, TICK_MS);
+  // the tick would open a new window while the app is closing its windows, and the app would never quit
+  app.on('before-quit', destroyCompass);
 }
 
 export function destroyCompass(): void {
