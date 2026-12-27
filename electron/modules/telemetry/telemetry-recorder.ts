@@ -11,6 +11,9 @@
  *                  (default 4/s), so a burst of frames is coalesced into one line.
  *   event          derived telemetry events
  *   game_event     the game's own `events` section
+ *   position       a position the player read with /showlocation (metres in the system, and when), what the app
+ *                  had carried to just before it, and when the last telemetry frame arrived. TEST BUILDS ONLY: a released
+ *                  version keeps no history of where the player was
  *   session_end    counters: frames, fpsAvg, fieldsSeen, neverNonDefault (accuracy signal)
  *
  * force_feedback is not recorded (noise). Writes are buffered + async (never block the main
@@ -38,6 +41,8 @@ export type RecorderOptions = {
   dir: string;
   getContext: () => RecorderContext;
   isEnabled?: () => boolean;
+  /** Write `position` lines. Off unless this is a test build (`isTestBuild`). */
+  positions?: boolean;
   schemaBuild?: string;
   clientVersion?: string;
   /** All leaf field paths of the schema (see computeFieldUniverse) for "never seen non-default". */
@@ -71,6 +76,8 @@ type Session = {
   frames: number;
   firstFrameAt: number;
   lastFrameAt: number;
+  /** How the frames arrived since the last position line: evenly, or in bunches? */
+  gaps: { frames: number; over200: number; over1000: number; longest: number };
   lastFlat: Map<string, string> | null;
   seen: Set<string>;
   nonDefault: Set<string>;
@@ -79,6 +86,11 @@ type Session = {
 
 /** `a.b[3].c` → `a.b[].c` */
 export const normalizePath = (p: string): string => p.replace(/\[\d+\]/g, '[]');
+
+/** A test build is its own package with its own name, "VOIDLOG.GG Test 050"; no released one is called that. */
+export const isTestBuild = (appName: string): boolean => /\bTest \d+$/.test(appName);
+
+const noGaps = () => ({ frames: 0, over200: 0, over1000: 0, longest: 0 });
 
 const DEFAULT_VALUES = new Set(['0', '0.00', '-0.00', 'false', '', '[]', '{}']);
 export function isDefaultValue(v: string): boolean {
@@ -118,8 +130,8 @@ export function computeGameEventTypes(root: protobuf.Root): string[] {
 
 export class TelemetryRecorder {
   readonly dir: string;
-  #o: Required<Omit<RecorderOptions, 'universe' | 'schemaBuild' | 'clientVersion' | 'isEnabled' | 'log'>> &
-    Pick<RecorderOptions, 'universe' | 'gameEventTypes' | 'schemaBuild' | 'clientVersion' | 'isEnabled' | 'log'>;
+  #o: Required<Omit<RecorderOptions, 'universe' | 'schemaBuild' | 'clientVersion' | 'isEnabled' | 'log' | 'positions'>> &
+    Pick<RecorderOptions, 'universe' | 'gameEventTypes' | 'schemaBuild' | 'clientVersion' | 'isEnabled' | 'log' | 'positions'>;
   #src: RecorderSource | null = null;
   #session: Session | null = null;
   #queue: Array<{ s: Session; line?: string; make?: () => string }> = [];
@@ -181,6 +193,13 @@ export class TelemetryRecorder {
     const now = this.#o.now();
     s.frames++;
     if (!s.firstFrameAt) s.firstFrameAt = now;
+    if (s.lastFrameAt) {
+      const gap = now - s.lastFrameAt;
+      s.gaps.frames++;
+      if (gap > 200) s.gaps.over200++;
+      if (gap > 1000) s.gaps.over1000++;
+      if (gap > s.gaps.longest) s.gaps.longest = gap;
+    }
     s.lastFrameAt = now;
     if (frame) {
       for (const [name, value] of Object.entries(frame)) {
@@ -239,6 +258,7 @@ export class TelemetryRecorder {
       frames: 0,
       firstFrameAt: 0,
       lastFrameAt: 0,
+      gaps: noGaps(),
       lastFlat: null,
       seen: new Set(),
       nonDefault: new Set(),
@@ -319,6 +339,15 @@ export class TelemetryRecorder {
     const at = Date.parse(line.match(/^<(\d{4}-\d{2}-\d{2}T[\d:.]+Z)>/)?.[1] ?? '');
     if (Number.isFinite(at) && at < this.#session.startedAt - MARKER_SLACK_MS) return;
     this.#write({ kind: 'log_marker', marker, line: line.replace(/\r?\n$/, '').slice(0, 200) });
+  }
+
+  /** A position read with /showlocation, beside the telemetry it belongs to. Only while a session is open. */
+  notePosition(fix: { x: number; y: number; z: number; at: number; system: string; body: string | null; carried?: object | null }): void {
+    const s = this.#session;
+    if (!this.#o.positions || !s || !this.#enabled()) return;
+    const { at, ...rest } = fix;
+    this.#write({ kind: 'position', readAt: new Date(at).toISOString(), frameAt: s.lastFrameAt ? new Date(s.lastFrameAt).toISOString() : null, gaps: s.gaps, ...rest });
+    s.gaps = noGaps();
   }
 
   /** Diff the current state against the last recorded one (normally on the change timer). */

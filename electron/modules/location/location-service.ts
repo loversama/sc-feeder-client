@@ -38,7 +38,15 @@ export type LocationDeps = {
   onEnded?(why: Ended): void;
   /** How good the carried position was when the next reading came: distances and times only, no place. */
   onReading?(r: { off: number; said: number; seconds: number; speed: number; course: boolean }): void;
+  /** Every reading taken, as read: kept on this PC with the telemetry recording, to measure the carried position against. */
+  onFix?(fix: Fix): void;
   now?(): number;
+};
+
+/** A reading, and what the app had carried to just before it. */
+export type Fix = {
+  x: number; y: number; z: number; at: number; system: string; body: string | null;
+  carried: { at: number; fixAt: number; lat: number; lon: number; height: number; point: Vec; body: string | null; error: number; course: number | null } | null;
 };
 
 export class LocationService {
@@ -138,6 +146,10 @@ export class LocationService {
       c.checked = true;
     }
     const before = this.#carry;
+    this.#d.onFix?.({
+      x: p.x, y: p.y, z: p.z, at, system: c.system, body: c.bodyId,
+      carried: before && !before.ended ? { at: before.at, fixAt: before.fixAt, lat: before.lat, lon: before.lon, height: before.height, point: before.point, body: before.bodyId, error: before.error, course: before.course ?? null } : null,
+    });
     if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId && at > before.fixAt) {
       const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
       this.#d.onReading?.({ off: Math.round(off), said: Math.round(before.error), seconds: Math.round((at - before.fixAt) / 1000), speed: Math.round(before.speed), course: before.course !== undefined });
