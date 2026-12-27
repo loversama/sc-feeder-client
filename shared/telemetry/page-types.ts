@@ -24,8 +24,10 @@ export type TrendSample = [number, number | null, number | null, number | null, 
 /** Why there is nothing to show, in the order the player can fix it. */
 export type PageSetup = {
   gameRunning: boolean;
-  /** Telemetry switched on in user.cfg of the channel being played; null = not known yet. */
+  /** Telemetry switched on for the channel being played (user.cfg or the game's own switch); null = not known yet. */
   cfgEnabled: boolean | null;
+  /** The game has saved a passphrase (or user.cfg names one); null = not known yet. Never the passphrase itself. */
+  passphrase?: boolean | null;
   error: string | null;
 };
 
