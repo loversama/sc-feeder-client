@@ -361,7 +361,7 @@ export class TelemetryService extends EventEmitter {
       this.lastError = msg;
     }
     if (this.status === 'streaming' || this.status === 'connected') {
-      for (const e of this.state.tick(this.#opts.now() + this.state.goneMs)) this.#recordEvent(e);
+      for (const e of this.state.end(this.#opts.now())) this.#recordEvent(e);
       this.#serviceDone(this.#services.end());
       this.state.reset();
     }

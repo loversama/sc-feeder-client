@@ -101,7 +101,29 @@ test('TelemetryState: a dropout of under 2 s beyond stale writes nothing', () =>
   assert.deepEqual(s.tick(3600), [], 'stale, but not gone yet');
   assert.equal(s.section('vehicle', 3600), undefined, 'the pages still call it stale');
   assert.deepEqual(s.applyFrame(both, 4400), []);
-  assert.deepEqual(s.tick(9500).map((e) => e.type).sort(), ['actor_telemetry_lost', 'vehicle_exited']);
+  assert.deepEqual(s.tick(9500), [], 'silence alone is never getting out');
+  assert.deepEqual(s.end(9600).map((e) => e.type).sort(), ['actor_telemetry_lost', 'vehicle_exited']);
+});
+
+test('TelemetryState: a long silence is not leaving; the person reported without the ship is', () => {
+  const s = new TelemetryState();
+  const both = { ...actorFrame(), ...vehicleFrame() };
+  for (let t = 0; t <= 1000; t += 100) s.applyFrame(both, t);
+  const seen: string[] = [];
+  const hear = (frame: any, at: number) => seen.push(...s.applyFrame(frame, at).map((e) => e.type));
+  // 14 s of nothing, then the person first and the ship a moment later
+  seen.push(...s.tick(12_000).map((e) => e.type));
+  hear(actorFrame(), 15_000);
+  assert.ok(s.buildSharedSnapshot({}, 15_000).vehicle, 'others are not told "on foot" for that moment');
+  assert.ok(s.self(15_000).ship);
+  hear(both, 15_100);
+  assert.deepEqual(seen, []);
+  // now really out: the person keeps coming, the ship does not
+  for (let t = 15_200; t <= 19_000; t += 200) hear(actorFrame(), t);
+  assert.equal(s.buildSharedSnapshot({}, 19_000).vehicle, undefined, 'not shared once it has been quiet for 3 s');
+  assert.ok(!seen.includes('vehicle_exited'));
+  for (let t = 19_200; t <= 21_000; t += 200) hear(actorFrame(), t);
+  assert.equal(seen.filter((e) => e === 'vehicle_exited').length, 1);
 });
 
 test('TelemetryState: a crew role change says it plainly, not as game constants', () => {
@@ -126,7 +148,8 @@ test('TelemetryState: derives vehicle, gear, oxygen, shield, balance events', ()
   const e3 = s.applyFrame({ events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_ENTER_SEAT' }] } }, 300);
   assert.ok(e3.some((e) => e.type === 'game_actor_enter_seat'));
   // vehicle section quiet for longer than a dropout → exited
-  const e4 = s.applyFrame(actorFrame(), 5400);
+  const e4: Array<{ type: string }> = [];
+  for (let t = 400; t <= 5600; t += 400) e4.push(...s.applyFrame(actorFrame(), t));
   assert.ok(e4.some((e) => e.type === 'vehicle_exited'));
 });
 
@@ -140,9 +163,9 @@ test('TelemetryState: a frame without the wallet balance is not an empty wallet 
   assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 7500 }), 300)), [2500]);
   assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 7000 }), 400)), [-500]);
   // a new character session (actor gone) starts over: the first reading is not a change
-  s.applyFrame(vehicleFrame(), 5000);
-  s.applyFrame({}, 9000);
-  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 9000 }), 9100)), []);
+  s.applyFrame(vehicleFrame(), 35_000);
+  s.applyFrame({}, 40_000);
+  assert.deepEqual(deltas(s.applyFrame(actorFrame(100, { uec_balance: 9000 }), 40_100)), []);
 });
 
 test('TelemetryState: shared snapshot drops force feedback and balance', () => {
