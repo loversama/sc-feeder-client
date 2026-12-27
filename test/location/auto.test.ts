@@ -5,7 +5,7 @@ import { badMoment, KeyWatch, VK, type MomentInput } from '../../shared/location
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
 import { AutoAsk, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
-import { namedOnce, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
+import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
 import { PositionSender, type Position, type Source } from '../../electron/modules/location/position-sender';
 
 const T = 1_000_000_000;
@@ -414,7 +414,8 @@ function board(formats: string[], text = 'note') {
 }
 
 test('clipboard: a password marked private is never read, so no try is made with it', () => {
-  assert.deepEqual([...PRIVATE_FORMATS], ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard', 'Clipboard Viewer Ignore']);
+  assert.deepEqual([...PRIVATE_FORMATS], ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore']);
+  assert.deepEqual([...ASKING_FORMATS], ['CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard']);
   const marked = { clipboardPrivate: () => true, clipboardFormats: () => 2, clipboardFormatNames: () => ['#13'] };
   const { b, seen } = board(['text/plain'], 'hunter2');
   assert.equal(saveClipboard(b, marked), null);
@@ -515,3 +516,35 @@ test('upload: open space sends the point, not latitude', () => {
   assert.deepEqual(sent[0]!.space, { x: 1, y: 2, z: 3 });
   assert.ok(!('lat' in sent[0]!) && !('heading' in sent[0]!));
 });
+
+test('the two numbered marks: 0, too short and unreadable keep a copy out, 1 and no mark do not', () => {
+  const zero = new Uint8Array([0, 0, 0, 0]), one = new Uint8Array([1, 0, 0, 0]);
+  const cases: Array<[string, Array<Uint8Array | null>, boolean]> = [
+    ['no mark', [], true],
+    ['1', [one, one], true],
+    ['0', [zero, zero], false],
+    ['one of them 0', [one, zero], false],
+    ['3 bytes', [new Uint8Array([1, 0, 0])], false],
+    ['unreadable', [null], false],
+  ];
+  const image = { getSize: () => ({ width: 1, height: 1 }), toBitmap: () => Buffer.from([1, 2, 3, 255]) };
+  for (const [name, values, allowed] of cases) {
+    assert.equal(values.every(noteAllows), allowed, name);
+    for (const formats of [['text/plain'], ['image/png']]) {
+      let reads = 0;
+      const board = {
+        availableFormats: () => formats,
+        readText: () => (reads++, 'a note'),
+        readHTML: () => '',
+        readRTF: () => '',
+        readImage: () => (reads++, image),
+        write: () => {},
+        clear: () => {},
+      };
+      const win = { clipboardPrivate: () => !values.every(noteAllows), clipboardFormats: () => 3, clipboardFormatNames: () => ['#8', ...ASKING_FORMATS] };
+      assert.equal(saveClipboard(board, win) !== null, allowed, `${name}: ${formats[0]}`);
+      assert.equal(reads > 0, allowed, `${name}: ${formats[0]} is only read when allowed`);
+    }
+  }
+});
+

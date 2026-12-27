@@ -20,6 +20,7 @@ type Settings = {
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
   compassOverlay: boolean;
+  compassOrg: boolean;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -332,8 +333,11 @@ onUnmounted(() => clearInterval(timer));
           </el-select>
         </SettingRow>
       </template>
-      <SettingRow label="Compass" help="A strip at the top of the game, while you fly near a planet or moon.">
+      <SettingRow label="Compass" help="At the top of the game, with your party and how far they are.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass">
+        <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />
       </SettingRow>
       <p class="s-note">Map data: <a href="https://starmap.space" target="_blank" rel="noopener">StarMap (starmap.space)</a> by Graupunkt and contributors.</p>
     </SettingsCard>
