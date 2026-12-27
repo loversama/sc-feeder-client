@@ -44,8 +44,9 @@ export function needAsk(i: AskInput): AskReason | null {
   if (i.liveSince === null || i.now - i.liveSince < FIRST_AFTER_MS) return null;
   if (i.lastAskAt !== null && i.now - i.lastAskAt < clampGap(i.gapS) * 1000) return null;
   if (i.situation === 'quantum') return null;
-  if (i.situation === 'foot' && i.inTown) return null;
+  // one first reading also in a station or city, none after it there
   if (i.fixAt === null) return 'first';
+  if (i.situation === 'foot' && i.inTown) return null;
   if (i.arrivedAt !== null && i.arrivedAt > i.fixAt) return 'arrived';
   switch (i.situation) {
     case 'standing':

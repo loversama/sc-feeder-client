@@ -53,6 +53,40 @@ test('need: on foot every 30 s, not inside a station or city', () => {
   const foot = { ...base, situation: 'foot' as const, fixAt: T - 31_000 };
   assert.equal(needAsk(foot), 'foot');
   assert.equal(needAsk({ ...foot, inTown: true }), null);
+  assert.equal(needAsk({ ...foot, inTown: true, fixAt: null }), 'first', 'one first reading there');
+});
+
+test('auto: after a quick take-off one first try in open flight, not while landing or fighting, and it stops without an answer', async () => {
+  const { a, f, state, status } = auto({ kind: 'flying', answer: null });
+  await a.tick();
+  assert.equal(f.sent.length, 1);
+  assert.equal(status.at(-1), STOPPED_TEXT);
+  state.now += 60_000;
+  await a.tick();
+  assert.equal(f.sent.length, 1);
+  for (const busy of [{ landing: true }, { lastFightAt: T }, { jumping: true }]) {
+    const g = auto({ kind: 'flying', moment: busy });
+    await g.a.tick();
+    assert.deepEqual(g.f.pressed, []);
+  }
+  const held = auto({ kind: 'space' });
+  held.f.held = true;
+  await held.a.tick();
+  assert.deepEqual(held.f.pressed, []);
+});
+
+test('auto: a first try in flight that was interrupted is not made again until standing', async () => {
+  const { a, f, state } = auto({ kind: 'flying' });
+  f.heldAfter = 2;
+  await a.tick();
+  f.heldAfter = null;
+  const pressed = f.pressed.length;
+  state.now += 60_000;
+  await a.tick();
+  assert.equal(f.pressed.length, pressed);
+  state.kind = 'standing';
+  await a.tick();
+  assert.ok(f.pressed.length > pressed);
 });
 
 const good: MomentInput = { now: T, gameInFront: true, keyHeld: false, lastKeyAt: null, open: null, menu: false, down: false, lastFightAt: null, landing: false, jumping: false, capsLock: false, clipboardSafe: true };
@@ -159,7 +193,7 @@ test("typing: the player's own copy is never pasted into the chat", async () => 
   assert.deepEqual(f.sent, []);
 });
 
-function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['situation']; fixAt?: number } = {}) {
+function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['situation']; fixAt?: number; moment?: Partial<ReturnType<AutoDeps['moment']>> } = {}) {
   const { f, copy, isOpen } = fake(opts);
   const got: number[] = [];
   const status: string[] = [];
@@ -171,7 +205,7 @@ function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['sit
     on: () => state.on,
     gameRunning: () => true,
     situation: (now) => ({ gapS: 30, liveSince: T - 60_000, fixAt: opts.fixAt ?? null, position: null, situation: state.kind, standingSince: now - 1000, arrivedAt: null, inTown: false }),
-    moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: false }),
+    moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: false, ...opts.moment }),
     readClipboard: () => f.clip,
     saveClipboard: () => {
       const saved = f.clip;
