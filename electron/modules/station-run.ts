@@ -6,6 +6,7 @@ import path from 'node:path';
 import { startHelper } from '../../helper/local3d/bake/builder.mjs';
 import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
 import { buildPlanet } from './planet-run';
+import { settlementOrder, type Situation } from '../../shared/local3d-order';
 import { buildTiles, readSites, sitesDir } from './tiles-run';
 import type { Listed, StationRunner } from './station-build';
 import { EXPECTED, type Expected } from './station-paint';
@@ -112,6 +113,8 @@ export function stationRunner(d: {
   gearWorking?: () => boolean;
   /** `planet-tiles.mjs` as built with the app. */
   tiles: string;
+  /** What is known of where the player and their party are: which settlements are painted first. */
+  situation?: () => Situation;
 }): StationRunner {
   /** One helper and one folder for the stations built one after another: what they share is read once. */
   type Reading = {
@@ -178,13 +181,14 @@ export function stationRunner(d: {
         // it reads with a helper of its own, and wants the memory for its painters
         await close();
         const painted = path.join(paint.dir, 'data', 'planet-paint');
-        return buildTiles({ id, planet: entry.planet, program: d.program(), archive: d.archive(), script: d.tiles, paint: painted, keep: d.keep, out, signal, step: (done, total) => step(done, total), part, gearWorking: d.gearWorking });
+        const first = d.situation ? settlementOrder(await readSites(sitesDir(d.keep, entry.planet.body)), d.situation()) : [];
+        return buildTiles({ id, planet: entry.planet, program: d.program(), archive: d.archive(), script: d.tiles, paint: painted, keep: d.keep, out, signal, first, step: (done, total) => step(done, total), part, gearWorking: d.gearWorking });
       }
       return withReading(signal, async (at) => {
         console.log(`[station] ${id}: the helper holds ${await helperMB(at.helper)} MB, ${at.stations} read before`);
         if (entry.planet) {
           step(10, 100);
-          return buildPlanet(id, entry.planet, at.helper, at.dir, out);
+          return buildPlanet(id, entry.planet, at.helper, at.dir, out, d.keep);
         }
         const made = await exportStation({
           helper: at.helper,

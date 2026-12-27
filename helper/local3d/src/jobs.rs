@@ -364,9 +364,16 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                     plants,
                 };
                 let mut made = crate::bake::planet::far(&maps, &look)?;
+                let mut missing = Vec::new();
                 if let Some((radius, list)) = &list {
                     let list = crate::bake::planet::sites::read(list)?;
                     made.files.push(("sites.json", crate::bake::planet::sites::sites(&list, *radius, &maps.climate)?));
+                    let (settlements, unknown) = crate::bake::planet::sites::settlements(&list, &look.settlements)?;
+                    missing = unknown;
+                    for (number, data) in settlements {
+                        ctx.out.write(&["planet", body, "sites", &format!("{number}.json")], &data)?;
+                        done.written += data.len() as u64;
+                    }
                 }
                 if let Some(files) = &look.close_up {
                     let named = |key: &str| files[key].as_str().ok_or_else(|| format!("the planet's recipe lacks closeUp.{key}"));
@@ -384,7 +391,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                     ctx.out.write(&["planet", body, file], data)?;
                     done.written += data.len() as u64;
                 }
-                done.data = Some(json!({ "land": made.land, "cloud": made.cloud }));
+                done.data = Some(json!({ "land": made.land, "cloud": made.cloud, "missing": missing }));
             }
             // where a station container and its children place each mesh
             "station" => {

@@ -13,6 +13,7 @@ import { Worker } from 'node:worker_threads';
 import { startHelper } from '../../helper/local3d/bake/builder.mjs';
 import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
 import { inTheWay } from './local3d-errors';
+import type { Settlement } from '../../shared/local3d-order';
 import type { Listed, Made } from './station-build';
 import type { Planet } from './station-paint';
 
@@ -24,7 +25,7 @@ const OUTSIDE = '^(?!.*_int(_|$))';
 /** A settlement that becomes complete is listed at once, but the files are put together no oftener than this. */
 const PUT_TOGETHER_MS = 20_000;
 
-type Site = { id: number | string; tiles: Array<[string, unknown]> };
+type Site = Settlement & { tiles: Array<[string, unknown]> };
 type Definition = { family?: string; nearMin?: number; source?: { container?: string } };
 type Type = { name: string; container: string; nearMin: number; sum: string };
 
@@ -76,20 +77,34 @@ export const typeOf = (container: string) => container.toLowerCase().replace(/^t
 /** Where the places of a planet's settlements are written: one `{id, tiles: [[container, matrix]]}` file each. */
 export const sitesDir = (keep: string, body: string) => path.join(keep, 'planet', body, 'sites');
 
+/** Beside them: the settlements the recipe names that the game's list does not have, by their names. */
+export const MISSING = 'missing.json';
+
+export async function readMissing(dir: string): Promise<string[]> {
+  return JSON.parse(await fs.readFile(path.join(dir, MISSING), 'utf8').catch(() => '[]')) as string[];
+}
+
 export async function readSites(dir: string): Promise<Site[]> {
   const names = (await fs.readdir(dir).catch(() => [])).filter((n) => /^[0-9]{1,9}\.json$/.test(n)).sort();
   return Promise.all(names.map(async (n) => JSON.parse(await fs.readFile(path.join(dir, n), 'utf8')) as Site));
 }
 
-/** Why the places are not the planet's, or null: the numbers have to be exactly those of the entry. */
-export function unlikeSites(sites: Site[], expect?: Planet['expect']): string | null {
+/**
+ * Why the places are not the planet's, or null: the numbers have to be exactly those of the entry. With `missing` ones
+ * left out by name, the others have to be all there, and their types and placements no more than those of all.
+ */
+export function unlikeSites(sites: Site[], expect?: Planet['expect'], missing = 0): string | null {
   const got = {
     types: new Set(sites.flatMap((s) => s.tiles.map(([name]) => typeOf(name)))).size,
     sites: sites.length,
     placements: sites.reduce((sum, s) => sum + s.tiles.length, 0),
   };
   for (const key of ['types', 'sites', 'placements'] as const) {
-    if (expect?.[key] !== undefined && got[key] !== expect[key]) return `${got[key]} ${key}, expected ${expect[key]}`;
+    const want = expect?.[key];
+    if (want === undefined) continue;
+    const exact = !missing || key === 'sites';
+    const most = key === 'sites' ? want - missing : want;
+    if (exact ? got[key] !== most : got[key] > most) return `${got[key]} ${key}, expected ${most}`;
   }
   return got.placements ? null : 'no buildings are placed anywhere';
 }
@@ -210,7 +225,7 @@ export async function buildTiles(d: {
   const warn = d.warn ?? ((m: string) => console.warn(`[planet] ${m}`));
   const began = Date.now();
   const sites = await readSites(sitesDir(d.keep, d.planet.body));
-  const wrong = unlikeSites(sites, d.planet.expect);
+  const wrong = unlikeSites(sites, d.planet.expect, (await readMissing(sitesDir(d.keep, d.planet.body))).length);
   if (wrong) throw Error(wrong);
 
   const root = path.join(d.keep, 'planet', d.planet.body, 'tiles-cache');

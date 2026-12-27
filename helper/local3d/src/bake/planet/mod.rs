@@ -36,6 +36,8 @@ pub struct Recipe {
     pub radius: Option<f64>,
     /// The game files of the ground and the tree close up (`soil`, `leaves`, `crown`, `tree`, `scale`), if asked for.
     pub close_up: Option<Value>,
+    /// The settlements whose buildings are painted: (our name of the place, what the game calls it).
+    pub settlements: Vec<(String, String)>,
 }
 
 impl Recipe {
@@ -59,6 +61,7 @@ impl Recipe {
             river: (!v["river"].is_null()).then(|| rgb(&v["river"])).transpose()?,
             radius: v["radius"].as_f64(),
             close_up: v.get("closeUp").cloned(),
+            settlements: v.get("settlements").and_then(Value::as_object).map(|o| o.iter().filter_map(|(place, title)| Some((place.clone(), title.as_str()?.to_string()))).collect()).unwrap_or_default(),
         })
     }
 }

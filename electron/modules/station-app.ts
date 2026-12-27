@@ -8,6 +8,7 @@ import path from 'node:path';
 import { MIN_FREE_DISK_BYTES, type Local3dWait } from '../../shared/local3d';
 import { stationBuilder, type StationState, type Stations } from './station-build';
 import { loadPaint, type Paint } from './station-paint';
+import type { Situation } from '../../shared/local3d-order';
 import { stationRunner } from './station-run';
 import { whenStopping } from './local3d-stop';
 
@@ -39,6 +40,8 @@ export function localStations(d: {
   gear: () => object | null;
   /** The one build order: a station's rank, and whether it is in use (after the yes). */
   order?: (id: string) => number;
+  /** Where the player and their party are: which of a planet's settlements are painted first. */
+  situation?: () => Situation;
   gearWhy: () => Local3dWait | null;
   gameRunning: () => boolean;
   freeDisk: () => number;
@@ -113,7 +116,7 @@ export function localStations(d: {
     const scratch = path.join(d.work(), 'station-work');
     // left over when the app closed during a build
     rmSync(scratch, { recursive: true, force: true });
-    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch, keep: d.work(), tiles: d.tiles, gearWorking: () => gear()?.working?.() ?? false });
+    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch, keep: d.work(), tiles: d.tiles, gearWorking: () => gear()?.working?.() ?? false, situation: d.situation });
     const busy = async <T>(job: () => Promise<T>) => {
       working = true;
       try {

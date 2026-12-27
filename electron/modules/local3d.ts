@@ -219,6 +219,7 @@ const stations = localStations({
   version: app.getVersion(),
   gear: () => builder,
   order: stationRank,
+  situation: () => wish().situation(),
   gearWhy: () => why,
   gameRunning: () => buildWaitsNow(),
   freeDisk,
