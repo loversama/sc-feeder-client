@@ -9,7 +9,7 @@
   --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M11 1H59V49L49 59H1V11Z' fill='#17191a' fill-opacity='.96' stroke='#fbbf24' stroke-width='1.8'/></svg>`);
   --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M11 1H59V49L49 59H1V11Z' fill='#1a1216' fill-opacity='.96' stroke='$alarm' stroke-width='1.8'/></svg>`);
   /* three speed stripes, thinner to the right */
-  --surface: linear-gradient(115deg, var(--th-panel) 0 50%, #12262b 50% 62%, var(--th-panel) 62% 68%, #12262b 68% 75%, var(--th-panel) 75% 80%, #12262b 80% 83%, var(--th-panel) 83%);
+  --surface: var(--th-panel); --texture: repeating-linear-gradient(115deg, #14292e 0 44px, transparent 44px 58px, #14292e 58px 72px, transparent 72px 104px);
   --clip: polygon(10px -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% - 10px), calc(100% - 10px) calc(100% + 1px), -1px calc(100% + 1px), -1px 10px);
   --plate: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M11 .5H89L73 27.500H.5V11Z' fill='$acc'/></svg>`);
   --plate-bad: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M11 .5H89L73 27.500H.5V11Z' fill='$alarm'/></svg>`);
@@ -68,13 +68,11 @@
   & .tl .hero .bg .line { stroke-width: 2.2; }
 
   /* ---- ring: MISC's four notches in bright green, arrows in place of the pointers ---- */
-  & .tl .scope .bezel { stroke: var(--th-line); stroke-width: 2; }
-  & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 4; }
-  & .tl .scope .tick-major { stroke: var(--th-acc); }
   & .tl .scope .chevron { fill: var(--speed); }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 3 3; opacity: 0.6; }
-  & .tl .scope:has(.labels) > svg:last-of-type { background: rush() center / 100% 100% no-repeat; }
+  & .tl .scope :is(.ticks, .tick-major) { display: none; }
+  & .tl .scope .bezel { fill: none; stroke: none; }
 
   /* ---- kill feed ---- */
   & .story { border-radius: 0; }

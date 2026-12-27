@@ -66,14 +66,11 @@
   & .tl .hero .bg .area { opacity: 0.12; }
 
   /* ---- ring: a drawing with crosses in the four gaps, cross lines through the middle ---- */
-  & .tl .scope .face { stroke-width: 5; }
   & .tl .scope .bezel { stroke: none; }
-  & .tl .scope .ticks { stroke: var(--th-line); stroke-dasharray: 0.8 1.783; stroke-width: 3.4; }
-  & .tl .scope .tick-major { stroke: #fff; }
   & .tl .scope .chevron { fill: var(--th-acc); }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 1.5 4; }
-  & .tl .scope:has(.labels) > svg:last-of-type { background: svg(`<svg viewBox='-17 -17 234 234' fill='none' stroke='$acc2' stroke-width='1.1'><circle cx='100' cy='100' r='89.500' stroke='$line' stroke-width='.8'/><path d='M46 54H62M54 46V62M138 54H154M146 46V62M138 146H154M146 138V154M46 146H62M54 138V154'/></svg>`) center / 100% 100% no-repeat; }
+  & .tl .scope :is(.ticks, .tick-major) { display: none; }
 
   /* ---- kill feed ---- */
   & .status-bar { border-bottom-color: var(--k-edge); }

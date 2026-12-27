@@ -16,7 +16,7 @@
 
   /* ---- title row: one flat grey band, a turquoise triangle ---- */
   & .tl .th-head { background: var(--band); border-bottom-color: var(--band);
-    & .th-mark { width: 10px; height: 6px; margin-right: 1px; transform: none; clip-path: polygon(0 0, 100% 0, 0 100%); background: var(--th-acc); }
+    & .th-mark { width: 10px; height: 6px; margin-right: 1px; transform: none; clip-path: polygon(0 0, 100% 0, 50% 100%); background: var(--th-acc); }
     & .th-pattern { visibility: hidden; }
     & .th-tag { color: #e6eef1; }
   }
@@ -59,13 +59,10 @@
   & .tl .hero .bg .line { stroke-width: 2; }
 
   /* ---- ring: lime scale and lime dashes, each side three flat pieces ---- */
-  & .tl .scope .face { stroke-dasharray: 39.4 2.4; stroke-width: 7; }
-  & .tl .scope .bezel { stroke: var(--th-line); }
-  & .tl .scope .ticks { stroke: #8fae37; stroke-width: 3; }
-  & .tl .scope .tick-major { stroke: var(--lime); }
   & .tl .scope .chevron { fill: var(--lime); }
   & .tl .scope .inner { stroke: none; }
-  & .tl .scope .grid { stroke: #8fae37; stroke-dasharray: 4 3; opacity: 0.8; }
+  & .tl .scope :is(.ticks, .tick-major, .grid) { display: none; }
+  & .tl .scope .bezel { fill: none; stroke: none; }
 
   /* ---- kill feed ---- */
   & .story { border-radius: 4px; }

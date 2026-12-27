@@ -113,7 +113,8 @@ function wrong(was, now) {
   if (was.row === 'in') return '';
   if (was.row === 'around' && !was.hard) return dh > 0.5 ? 'taller' : '';
   if (was.bar) return up > 0.5 || side > 12 ? 'moved' : '';
-  if (was.key) return up > 0.5 || side > 4 ? 'moved' : '';
+  // 4 px, and the fractions two neighbours share
+  if (was.key) return up > 0.5 || side > 4.9 ? 'moved' : '';
   if (was.side) return up > 0.5 || right > 0.5 ? 'moved' : '';
   if (was.hard) return up > 0.5 || side > 0.5 ? 'moved' : '';
   // ornament without a word changes its shape, a word its height: the middle of the line stays
@@ -166,7 +167,7 @@ async function dress(page, size) {
   check(plain.words.length > 3, `${label}: the page is drawn`);
   for (const theme of THEMES.filter((t) => wanted('ONLY', t.id))) {
     const key = await win.webContents.insertCSS(theme.css);
-    await run(`document.documentElement.dataset.theme = ${JSON.stringify(theme.id)}; document.fonts.ready.then(() => 1)`);
+    await run(`document.documentElement.dataset.theme = ${JSON.stringify(theme.id)}; window.dispatchEvent(new Event('voidlog:theme')); document.fonts.ready.then(() => 1)`);
     await sleep(250);
     const dressed = await run(LOOK);
     check(!moved(plain, dressed, theme.letters).length, `${label}, ${theme.id}: nothing moved`, moved(plain, dressed, theme.letters));
@@ -177,7 +178,7 @@ async function dress(page, size) {
       check(!violet.length, `${label}, ${theme.id}: nothing violet left`, violet.slice(0, 8));
     }
     await win.webContents.removeInsertedCSS(key);
-    await run('delete document.documentElement.dataset.theme');
+    await run("delete document.documentElement.dataset.theme; window.dispatchEvent(new Event('voidlog:theme'))");
   }
   win.destroy();
 }

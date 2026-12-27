@@ -11,6 +11,8 @@
  *    upright. No heading: only the ticks, no letters or triangles that would claim a north.
  *  - Hull: the hologram turns red when integrity is critical.
  *
+ * A maker's theme may have a dial of its own (shared/themes/dials.ts): other sides, scale and frame, the same data.
+ *
  * Three stacked layers, so the heading (which changes all the time) never repaints the filtered ship.
  * Levels are 0..100, null = no data. `compact` is the small card version.
  */
@@ -18,6 +20,8 @@ import { computed, ref, useId, watch } from 'vue';
 import ShipHoloFilter from '../../components/ship-holo/ShipHoloFilter.vue';
 import { resolveShipOutline } from '../../../shared/telemetry/ship-outline';
 import { faceLabel, shieldFaceColor } from '../../../shared/telemetry/live-model';
+import { dialOf } from '../../../shared/themes/dials';
+import { themeId } from './theme-id';
 import type { ShieldState } from '../../../shared/telemetry/situation';
 import { noPicture, topViewUrl } from '../../../shared/overlay/overlay-format';
 
@@ -70,12 +74,15 @@ const arc = (from: number, to: number, r: number) => {
   return `M ${a.x.toFixed(2)} ${a.y.toFixed(2)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${b.x.toFixed(2)} ${b.y.toFixed(2)}`;
 };
 
+const dial = computed(() => dialOf(themeId.value));
+const shipSide = computed(() => 124 * (dial.value?.ship ?? 1));
+
 const segments = computed(() => {
   const n = faceList.value.length;
   const span = n ? 360 / n : 0;
   return faceList.value.map((level, i) => {
     const centre = i * span;
-    const lp = pt(centre, 73.5);
+    const lp = dial.value?.at(i, n) ?? pt(centre, 73.5);
     return {
       i,
       level,
@@ -83,6 +90,7 @@ const segments = computed(() => {
       color: faceColor(level),
       // n === 1 is drawn as a full circle instead of an arc.
       d: n > 1 && level > 0 ? arc(centre - span / 2 + GAP_DEG / 2, centre + span / 2 - GAP_DEG / 2, RING_R) : null,
+      lines: dial.value?.side(i, n, level) ?? null,
       lx: lp.x,
       ly: lp.y,
     };
@@ -159,7 +167,7 @@ const ariaLabel = computed(() => {
 </script>
 
 <template>
-  <span class="scope" :class="{ compact, critical }" role="img" :aria-label="ariaLabel">
+  <span class="scope" :class="{ compact, critical, own: dial }" role="img" :aria-label="ariaLabel">
     <!-- 1. Still layer: face, grid and the ship. The hologram filter is the costly part, so it is only
             painted when the ship, its hull state or the theme changes. -->
     <svg class="layer still" viewBox="-17 -17 234 234">
@@ -177,11 +185,12 @@ const ariaLabel = computed(() => {
         <circle :cx="C" :cy="C" r="52" class="grid" />
         <circle :cx="C" :cy="C" r="27" class="grid" />
       </template>
+      <path v-for="(l, i) in dial?.still ?? []" :key="i" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" />
       <g v-if="className || name" :clip-path="`url(#${ids.clip})`">
-        <image v-if="image" :href="image" x="38" y="38" width="124" height="124" preserveAspectRatio="xMidYMid meet" transform="rotate(90 100 100)" :filter="`url(#${ids.holo})`">
+        <image v-if="image" :href="image" :x="C - shipSide / 2" :y="C - shipSide / 2" :width="shipSide" :height="shipSide" preserveAspectRatio="xMidYMid meet" transform="rotate(90 100 100)" :filter="`url(#${ids.holo})`">
           <title>{{ FLEETYARDS_ATTRIBUTION }}</title>
         </image>
-        <g v-else transform="translate(38 38) scale(1.24)">
+        <g v-else :transform="`translate(${C - shipSide / 2} ${C - shipSide / 2}) scale(${shipSide / 100})`">
           <path :d="outline.hull" class="o-fill" />
           <path v-for="(d, i) in outline.details ?? []" :key="i" :d="d" class="o-detail" />
           <path :d="outline.hull" class="o-edge" />
@@ -191,6 +200,7 @@ const ariaLabel = computed(() => {
 
     <!-- 2. Compass: one composited layer turned by CSS, so a heading change repaints nothing. -->
     <svg v-if="!compact" class="layer compass" viewBox="-17 -17 234 234" :style="{ transform: `rotate(${rot}deg)` }">
+      <path v-for="(l, i) in dial?.turn ?? []" :key="i" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" />
       <circle :cx="C" :cy="C" r="94.5" class="ticks" />
       <path :d="majorTicks" class="tick-major" />
       <path v-for="c in hasHeading ? chevrons : []" :key="c.l" :d="c.d" class="chevron" :class="{ north: c.l === 'N' }" />
@@ -201,9 +211,17 @@ const ariaLabel = computed(() => {
 
     <!-- 3. Nose mark, shield ring and read-outs. -->
     <svg class="layer" viewBox="-17 -17 234 234">
-      <path v-if="hasHeading" d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
-      <circle v-if="bubble && bubble.level > 0" :cx="C" :cy="C" :r="RING_R" class="face" :style="{ stroke: bubble.color }" />
-      <template v-for="s in segments" :key="s.i"><path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color }" /></template>
+      <path v-if="hasHeading && !dial" d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
+      <template v-if="dial">
+        <g v-for="s in segments" :key="s.i" class="side" :class="{ empty: s.level <= 0, down: faceStates[s.i] === 'down' }" :style="s.level > 0 ? { color: s.color } : undefined">
+          <path v-for="(l, k) in s.lines ?? []" :key="k" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" fill-rule="evenodd" />
+        </g>
+      </template>
+      <path v-if="dial && hasHeading" d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
+      <template v-if="!dial">
+        <circle v-if="bubble && bubble.level > 0" :cx="C" :cy="C" :r="RING_R" class="face" :style="{ stroke: bubble.color }" />
+        <template v-for="s in segments" :key="s.i"><path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color }" /></template>
+      </template>
       <g v-if="showFaceLabels" class="labels" :class="{ four: segments.length === 4 }">
         <text v-for="s in segments" :key="s.i" :x="s.lx" :y="s.ly + 2.2" :class="[`at${s.i}`, { zero: s.level <= 0, down: faceStates[s.i] === 'down' }]" :style="s.level > 0 ? { fill: s.color } : undefined">{{ s.level > 0 ? Math.round(s.level) : (WORD[faceStates[s.i]] ?? '0') }}</text>
       </g>
@@ -250,6 +268,13 @@ const ariaLabel = computed(() => {
 .compact .face { stroke-width: 9; }
 .compact .bezel { stroke-width: 1.6; }
 
+/* a maker's own dial */
+.dl { fill: none; stroke-linejoin: round; }
+.dl.side { stroke: currentColor; } .df.side { fill: currentColor; }
+.dl.line { stroke: var(--th-line, var(--tl-line)); } .dl.soft { stroke: var(--th-line-soft, var(--tl-line-soft)); } .dl.acc { stroke: var(--tl-acc); } .dl.acc2 { stroke: var(--th-acc2, var(--tl-acc)); }
+.df.ground { fill: var(--tl-bg); } .df.data { fill: var(--th-data, var(--tl-acc)); } .df.line { fill: var(--th-line, var(--tl-line)); } .df.soft { fill: var(--th-line-soft, var(--tl-line-soft)); } .df.acc { fill: var(--tl-acc); } .df.acc2 { fill: var(--th-acc2, var(--tl-acc)); }
+g.side.empty { color: var(--tl-faint); } g.side.down { color: var(--tl-bad); }
+
 .o-fill { fill: currentColor; fill-opacity: 0.14; }
 .o-detail { fill: none; stroke: currentColor; stroke-opacity: 0.55; stroke-width: 0.7; stroke-linecap: round; stroke-linejoin: round; }
 .o-edge { fill: none; stroke: currentColor; stroke-width: 1.1; stroke-linejoin: round; }
@@ -264,5 +289,8 @@ const ariaLabel = computed(() => {
   .four .at3 { transform: translateX(5px); }
 }
 @container (max-width: 190px) { .labels text { font-size: 14px; } }
+/* the numbers of a dial of its own already stand clear of its sides */
+.own .labels text { transform: none !important; }
+@container (max-width: 250px) { .own .labels text { font-size: 11.5px; stroke-width: 4px; translate: 0 1.8px; } }
 @container (max-width: 120px) { .labels { display: none; } }
 </style>

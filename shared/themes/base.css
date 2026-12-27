@@ -14,6 +14,8 @@
   & .tl :is(.bar b, .type b, .kv b, .bar button.on, .bar button:hover) { color: var(--th-strong); }
   & .tl .bar.warn b { color: var(--tl-warn); }
   & .tl .bar.bad b { color: var(--tl-bad); }
+  /* a message inside a list gets no brackets: they would make the list scroll */
+  & .tl .scroll .tl-empty { &::before, &::after { content: none !important; } }
   /* a person drawn without gear: the theme's tint. Injured parts keep their own colours */
   & .tl svg path[stroke='#6a6890'] { stroke: var(--th-faint); fill: color-mix(in srgb, var(--th-acc) 16%, var(--th-panel)); }
   & .tl svg ellipse[stroke='#8484fc'] { stroke: var(--th-acc); }

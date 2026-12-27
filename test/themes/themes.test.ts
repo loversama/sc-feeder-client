@@ -7,6 +7,7 @@ import { execFileSync } from 'node:child_process';
 import { DEFAULT_THEME, GARISH_THEME, THEMES, themeById } from '../../shared/themes';
 import { THEME_LIST, themeForMaker } from '../../shared/themes/list';
 import { themeCss, themeVars } from '../../shared/themes/build';
+import { dialOf } from '../../shared/themes/dials';
 import { checkTheme, contrast, distance, rgb } from '../../shared/themes/check';
 
 test('every theme but the garish one passes the colour check', () => {
@@ -146,10 +147,28 @@ test('a shield side at zero still draws its arc, shot down or switched off, in e
     const css = fs.readFileSync(path.join(out, f), 'utf8');
     // Kruger's four cases stand round every side whatever its level
     if (f === 'kruger.css') { assert.match(css, /\.scope:has\(\.labels\.four\)[^}]*[\s\S]*?svg:last-of-type \{ background: url/); continue; }
+    // a dial of its own draws its empty sides in the page (next test)
+    if (dialOf(f.slice(0, -4))) continue;
     for (const side of [0, 1, 2, 3]) {
       assert.match(css, new RegExp(`\\.at${side}\\.down\\) \\{ --[sl]${side}: url`), `${f}: side ${side} down`);
       assert.match(css, new RegExp(`\\.at${side}\\.zero(:not\\(\\.down\\))?\\) \\{ --[sl]${side}: url`), `${f}: side ${side} off`);
     }
   }
   fs.rmSync(out, { recursive: true });
+});
+
+test('a dial of its own shows every side at every strength, also without colour', () => {
+  const own = THEME_LIST.flatMap(({ id }) => { const dial = dialOf(id); return dial ? [{ id, dial }] : []; });
+  assert.ok(own.length >= 3);
+  for (const { id, dial } of own) for (const n of [1, 2, 4, 6]) for (let i = 0; i < n; i++) {
+    const drawn = [0, 18, 41, 82, 100].map((level) => {
+      const lines = dial.side(i, n, level);
+      assert.ok(lines.some((l) => l.d && l.ink === 'side'), `${id}: side ${i} of ${n} at ${level} is drawn`);
+      for (const l of lines) assert.doesNotMatch(l.d, /NaN|undefined|Infinity/, `${id}: side ${i} of ${n} at ${level}`);
+      return JSON.stringify(lines);
+    });
+    assert.equal(new Set(drawn).size, drawn.length, `${id}: side ${i} of ${n} looks different at each strength`);
+    const p = dial.at(i, n);
+    assert.ok(Math.hypot(p.x - 100, p.y - 100) < 90, `${id}: the number of side ${i} stands inside the dial`);
+  }
 });
