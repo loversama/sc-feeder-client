@@ -3,9 +3,6 @@
  * needs room. Nothing here or in a theme sets a width, height, padding, gap or position of content.
  */
 :root[data-theme] {
-  & .tl {
-    --tl-bad: var(--th-alarm); --tl-on-bad: var(--th-on-alarm);
-  }
   /* a healthy shield has its own colour: the accent of a warm theme would read as a weak one */
   & .tl :is(.face, .labels text, .sides > div, .total .tl-v, .total .tl-bar, .hs) { --tl-acc: var(--th-shield); }
   & .tl .th-panel { background: none; clip-path: none; }
