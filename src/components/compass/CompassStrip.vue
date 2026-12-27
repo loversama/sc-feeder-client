@@ -20,7 +20,8 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
     </div>
     <div v-if="state.strip === 'nose'" class="heading">{{ headingText(state.heading) }}</div>
     <div v-else-if="state.strip === 'walked'" class="heading">
-      <svg class="walker" viewBox="0 0 12 14"><circle cx="7" cy="2" r="1.7" /><path d="M7 4.5L5.5 8.5l2 2V13.5M5.5 8.5L3.5 13M6.5 5.5L3.5 7v2M7 5.5l1.5 2 2 1" /></svg>Walking {{ cardinal(state.heading) }}
+      <template v-if="state.ship">Ship faced {{ cardinal(state.heading) }}</template>
+      <template v-else><svg class="walker" viewBox="0 0 12 14"><circle cx="7" cy="2" r="1.7" /><path d="M7 4.5L5.5 8.5l2 2V13.5M5.5 8.5L3.5 13M6.5 5.5L3.5 7v2M7 5.5l1.5 2 2 1" /></svg>Walking {{ cardinal(state.heading) }}</template>
     </div>
     <div v-if="state.more && state.strip !== 'none'" class="rest">+{{ state.more }}</div>
     <!-- a mark that changes sides is a new one: it must not slide across the strip -->

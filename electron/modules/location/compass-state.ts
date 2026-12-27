@@ -106,7 +106,7 @@ export function markersFor(me: LivePosition, myPoint: Vec | null, others: OtherP
   return found.sort((a, b) => KIND_RANK[a.m.kind] - KIND_RANK[b.m.kind] || Number(b.here) - Number(a.here) || a.m.distance - b.m.distance).map((f) => f.m);
 }
 
-export type Direction = { strip: StripKind; heading: number };
+export type Direction = { strip: StripKind; heading: number; ship?: boolean };
 
 /** The strip for what is known: the people on it, or under it in a list when it has no direction. */
 export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number): CompassState {
@@ -121,19 +121,21 @@ export function compassState(direction: Direction, me: LivePosition | null, myPo
   if (me?.near && me.near.distance > 150 && markers.length < max) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: me.near.bearing, distance: me.near.distance, kind: 'place' });
   // a list has no strip to show where: on a planet or moon the direction is said instead
   if (strip === 'none' && me?.bodyId) return { strip, heading, markers: markers.map((m) => ({ ...m, dir: cardinal(m.bearing) })), more };
-  return { strip, heading, markers, more };
+  return { strip, heading, markers, more, ...(strip === 'walked' && direction.ship ? { ship: true } : {}) };
 }
 
 /** A walked direction needs two readings this far apart, metres, and at most this far apart in time. */
 export const WALK_M = 15;
 export const WALK_PAIR_MS = 90_000;
+/** Faster than this between two readings was not on foot: something carried you, metres a second. */
+export const WALK_FASTEST = 8;
 /** After this long it says nothing about the way now. */
 export const WALK_OLD_MS = 45_000;
 /** At the edge of a planet's reach a heading comes and goes: it has to be gone, or back, this long. */
 export const CHANGE_MS = 3000;
 
 /** A real /showlocation: where and when. */
-export type Reading = { at: number; bodyId: string | null; lat: number; lon: number };
+export type Reading = { at: number; bodyId: string | null; lat: number; lon: number; height?: number };
 
 export type DirectionInput = {
   aboard: boolean;
@@ -141,6 +143,10 @@ export type DirectionInput = {
   nose: number | null;
   reading: Reading | null;
   now: number;
+  /** Seated: the ship is under way. */
+  moving?: boolean;
+  /** The game still sends a ship. */
+  vehicle?: boolean;
 };
 
 /**
@@ -155,26 +161,33 @@ export class Heading {
   #backSince: number | null = null;
   #from: Reading | null = null;
   #seen = 0;
-  #walked: { heading: number; at: number } | null = null;
+  #walked: { heading: number; at: number; ship?: boolean } | null = null;
+  #moving = false;
+  /** Out of the seat while the ship was under way: the floor is not the ground. */
+  #adrift = false;
 
   next(i: DirectionInput): Direction {
     const fresh = !!i.reading && i.reading.at > this.#seen ? i.reading : null;
     if (fresh) this.#seen = fresh.at;
     if (i.aboard) return this.#flying(i);
     if (this.#aboard) {
-      this.#walked = this.#nose === null ? null : { heading: this.#nose, at: i.now };
+      this.#adrift = this.#moving;
+      this.#walked = this.#nose === null || this.#adrift ? null : { heading: this.#nose, at: i.now, ship: true };
       this.#from = null;
     }
     this.#aboard = false;
-    if (fresh) this.#walk(fresh);
+    if (!i.vehicle) this.#adrift = false;
+    if (fresh && !this.#adrift) this.#walk(fresh);
     const w = this.#walked;
-    return w && i.now - w.at < WALK_OLD_MS ? { strip: 'walked', heading: w.heading } : { strip: 'none', heading: 0 };
+    return w && i.now - w.at < WALK_OLD_MS ? { strip: 'walked', heading: w.heading, ...(w.ship ? { ship: true } : {}) } : { strip: 'none', heading: 0 };
   }
 
   #flying(i: DirectionInput): Direction {
     if (!this.#aboard) this.#nose = this.#lostSince = this.#backSince = null;
     const first = this.#aboard !== true;
     this.#aboard = true;
+    this.#moving = !!i.moving;
+    this.#adrift = false;
     this.#walked = this.#from = null;
     if (i.nose !== null) {
       this.#lostSince = null;
@@ -204,7 +217,13 @@ export class Heading {
       return;
     }
     // too near the last one says nothing: the next reading is measured from the same spot
-    if (groundDistance(from, r, body.radius) < WALK_M) return;
+    const far = groundDistance(from, r, body.radius);
+    if (far < WALK_M) return;
+    if (Math.hypot(far, (r.height ?? 0) - (from.height ?? 0)) >= WALK_FASTEST * ((r.at - from.at) / 1000)) {
+      this.#walked = null;
+      this.#from = r;
+      return;
+    }
     this.#walked = { heading: bearing(from, r), at: r.at };
     this.#from = r;
   }
@@ -212,6 +231,7 @@ export class Heading {
   /** Dead, in a menu: what was known is over. */
   reset(): void {
     this.#aboard = this.#nose = this.#lostSince = this.#backSince = this.#from = this.#walked = null;
+    this.#moving = this.#adrift = false;
   }
 }
 

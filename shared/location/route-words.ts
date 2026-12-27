@@ -17,6 +17,8 @@ export type RouteBoxState = {
   big: string;
   small: string;
   glyph: RouteGlyph;
+  /** On foot: the way to go, for the dial. */
+  letters?: string;
   /** Names in the words above that may be shortened when they don't fit. */
   names: string[];
   /** A position is on its way: a moving sign stands where the distance will be. */
@@ -94,7 +96,7 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
     out.detail = [v.target, rise].filter(Boolean).join(' · ');
     if (v.foot && v.bearing !== null && v.distance !== null) {
       // on foot nobody knows which way you face: a compass direction, never left or right
-      return { ...out, title: `Go ${cardinal(v.bearing)}, ${farText(v.distance)}`, big: '', small: '', bearing: null };
+      return { ...out, title: `Go ${cardinal(v.bearing)}, ${farText(v.distance)}`, big: '', small: '', bearing: null, letters: cardinal(v.bearing) };
     }
     if (v.bearing !== null) {
       const off = heading === null ? 0 : wrap180(v.bearing - heading);

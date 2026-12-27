@@ -76,7 +76,7 @@ function bounds() {
 /** The last real /showlocation; a named site the game mentions is not one. */
 function lastReading(): Reading | null {
   const c = getCarried();
-  return c && c.readAt !== null && c.readAt === c.fixAt ? { at: c.readAt, bodyId: c.bodyId, lat: c.from.lat, lon: c.from.lon } : null;
+  return c && c.readAt !== null && c.readAt === c.fixAt ? { at: c.readAt, bodyId: c.bodyId, lat: c.from.lat, lon: c.from.lon, height: c.height ?? undefined } : null;
 }
 
 function createWindow(): BrowserWindow {
@@ -140,7 +140,9 @@ function tick(): void {
       direction.reset();
       held = null;
     } else if (motion) {
-      const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now });
+      const moving = motion.aboard && !motion.landed && (motion.speed ?? 0) >= 1;
+      const vehicle = s.state.sections(now).some((x) => x.name === 'vehicle');
+      const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle });
       // the person the route box already names with a distance is not listed again
       const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
       held = calm.next(compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now), now);

@@ -27,7 +27,7 @@ const GLYPHS: Record<RouteGlyph, string> = {
   spool: `${RING}<div class="half r"><i></i></div><div class="half l"><i></i></div>${chev('')}`,
   run: `<div class="breathe" style="position:absolute;inset:0">${full()}</div>${chev('chev')}`,
   gate: `${RING}<svg viewBox="0 0 44 44"><circle cx="22" cy="22" r="9.5"/><path d="M18.5 24l3.5-3.5 3.5 3.5"/></svg>`,
-  ground: `${RING}<svg class="ptr" viewBox="0 0 44 44"><path d="M22 9.5l7.5 22L22 27l-7.5 4.5z" style="fill:#fff;stroke:rgba(0,0,0,.7);stroke-width:1"/></svg><svg class="aim" viewBox="0 0 44 44"><circle cx="22" cy="22" r="7.5" style="stroke:#a5a5ff"/><circle cx="22" cy="22" r="3" style="stroke:none;fill:#fff"/></svg>`,
+  ground: `${RING}<svg class="ptr" viewBox="0 0 44 44"><path d="M22 9.5l7.5 22L22 27l-7.5 4.5z" style="fill:#fff;stroke:rgba(0,0,0,.7);stroke-width:1"/></svg><svg class="aim" viewBox="0 0 44 44"><circle cx="22" cy="22" r="7.5" style="stroke:#a5a5ff"/><circle cx="22" cy="22" r="3" style="stroke:none;fill:#fff"/></svg><b class="letters"></b>`,
   ended: `${full(1.4)}<svg viewBox="0 0 44 44"><path d="M17 17h10v10H17z"/></svg>`,
   done: `${full()}<svg class="tk" viewBox="0 0 44 44"><path d="M14 22.5l5.5 5.5L30 17" style="stroke-width:3"/></svg>`,
   lost: `${RING}<svg viewBox="0 0 44 44"><path d="M12.5 22h5M20 22h4M26.5 22h5" style="stroke:#b4b4c0;stroke-width:3"/></svg>`,
@@ -116,7 +116,8 @@ export class RouteBox {
     reel.style.transition = wrapped ? 'none' : '';
     reel.style.transform = `translateX(${-heading * PX}px)`;
     const chip = this.#$('.chip');
-    if (this.#kind === 'walked') {
+    if (this.#kind === 'walked' && state.ship) chip.textContent = `Ship faced ${cardinal(heading)}`;
+    else if (this.#kind === 'walked') {
       chip.innerHTML = WALKER;
       chip.append(`Walking ${cardinal(heading)}`);
     } else chip.textContent = headingText(heading);
@@ -360,6 +361,12 @@ export class RouteBox {
       halves[1].style.transform = `rotate(${45 + Math.max(0, s.spool - 0.5) * 360}deg)`;
     }
     this.#aim(s.bearing);
+    // on foot the dial says the way in letters, in place of the target's sign
+    const letters = this.#root.querySelector<HTMLElement>('.glyph:last-child .letters');
+    if (letters) {
+      letters.textContent = s.letters ?? '';
+      if (s.letters) this.#root.querySelector<SVGElement>('.glyph:last-child .aim')!.style.display = 'none';
+    }
     this.#words();
   }
 

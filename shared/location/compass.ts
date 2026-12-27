@@ -31,7 +31,8 @@ export type CompassMarker = {
 export type StripKind = 'nose' | 'walked' | 'none';
 
 /** What the window is sent. `more`: people left out. */
-export type CompassState = { strip: StripKind; heading: number; markers: CompassMarker[]; more: number };
+/** `ship`: a `walked` strip before the first walked direction shows where the ship faced. */
+export type CompassState = { strip: StripKind; heading: number; markers: CompassMarker[]; more: number; ship?: boolean };
 
 export const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
 export const cardinal = (deg: number) => CARDINALS[Math.round(mod(deg, 360) / 45) % 8];

@@ -236,3 +236,30 @@ test('up whenever in the game: not in a menu, dead or without telemetry', () => 
   assert.equal(compassMay({ ...ok, stage: null }), true);
   for (const bad of [{ streaming: false }, { stage: 'Main menu' }, { stage: 'Loading' }, { menu: true }, { dead: true }]) assert.equal(compassMay({ ...ok, ...bad }), false, JSON.stringify(bad));
 });
+
+test('just out of the seat the strip says where the ship faced, until somebody has walked', () => {
+  const h = new Heading();
+  h.next({ aboard: true, nose: 148, reading: null, now: NOW });
+  assert.deepEqual(h.next({ aboard: false, nose: null, reading: null, now: NOW + 1000 }), { strip: 'walked', heading: 148, ship: true });
+  h.next({ aboard: false, nose: null, reading: reading(2000, 0), now: NOW + 2000 });
+  assert.equal(h.next({ aboard: false, nose: null, reading: reading(12_000, 40), now: NOW + 12_000 }).ship, undefined);
+});
+
+test('faster than 8 m/s between two readings was not walking: the strip rests', () => {
+  const h = new Heading();
+  const foot = (ms: number, east: number) => h.next({ aboard: false, nose: null, reading: reading(ms, east), now: NOW + ms }).strip;
+  foot(0, 0);
+  assert.equal(foot(10_000, 40), 'walked');
+  assert.equal(foot(20_000, 140), 'none', '10 m/s: carried');
+  assert.equal(foot(30_000, 170), 'walked', 'measured from the last reading on');
+});
+
+test('out of the seat of a ship under way: no walked direction while aboard it', () => {
+  const h = new Heading();
+  h.next({ aboard: true, nose: 148, reading: null, now: NOW, moving: true, vehicle: true });
+  const foot = (ms: number, east: number, vehicle: boolean) => h.next({ aboard: false, nose: null, reading: reading(ms, east), now: NOW + ms, vehicle }).strip;
+  assert.equal(foot(1000, 0, true), 'none');
+  assert.equal(foot(11_000, 40, true), 'none');
+  foot(21_000, 40, false);
+  assert.equal(foot(31_000, 80, false), 'walked', 'off the ship');
+});

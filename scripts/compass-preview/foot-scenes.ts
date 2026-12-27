@@ -30,6 +30,11 @@ const standing = () => {
   foot(h, 30_000, reading(30_000, 130, 40));
   return foot(h, 90_000, reading(90_000, 130, 41));
 };
+const flying = () => {
+  const h = new Heading();
+  h.next({ aboard: true, nose: 148, reading: null, now: NOW, moving: true, vehicle: true });
+  return h.next({ aboard: false, nose: null, reading: null, now: NOW + 2000, vehicle: true });
+};
 const space = () => ({ strip: 'none' as const, heading: 0 });
 const inSpace: LivePosition = { ...me, bodyId: null, bodyName: '', near: null, estimate: true };
 const spaceParty: OtherPosition[] = [{ ...party[0], bodyId: null, space: { x: 4200, y: 0, z: 0 } }, { ...party[1], bodyId: null, space: { x: 0, y: 180_000, z: 0 } }];
@@ -54,5 +59,6 @@ export const SCENES = [
   ...scene('Just got out', gotOut, true),
   ...scene('Walking', walking, true),
   ...scene('Standing 60 s', standing, true),
+  ...scene('Walking inside a flying ship', flying, true),
   ...scene('Open space', space, false, true),
 ];
