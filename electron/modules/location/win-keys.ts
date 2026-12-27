@@ -13,7 +13,9 @@ export type WinKeys = {
   /** The key left of 1, which opens the game's console: its code on the layout of the window in front. */
   consoleVk(): number;
   down(vk: number): boolean;
-  anyHeld(): boolean;
+  anyHeld(except?: readonly number[]): boolean;
+  mouseHeld(): boolean;
+  now(): number;
   capsLock(): boolean;
   clipboardSeq(): number;
   clipboardFormats(): number;

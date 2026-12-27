@@ -163,7 +163,7 @@ test('the log of the arrival, replayed: no position lost, the answer kept, the n
   g.o.motion = { ...flight, speed: 1200, climb: -100, altitude: 100_000 };
   g.lines.length = 0;
   await g.until(at(48, 40));
-  assert.match(g.lines.join(' | '), /asked \(flying\) \| answered/);
+  assert.match(g.lines.join(' | '), /asked \(flying\) \| typed in \d+ ms \| answered/);
   assert.equal(g.clip.c.now.image, 7, 'the screenshot is back');
   assert.ok(g.service.position());
 });
