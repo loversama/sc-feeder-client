@@ -60,6 +60,7 @@ function input(now: number): RouteInput {
     speed: motion?.speed ?? null,
     foot: !!motion && !motion.aboard,
     landed: !!motion?.landed,
+    above: motion?.above ?? null,
     ...positionOnItsWay(now),
   };
 }

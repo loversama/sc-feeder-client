@@ -137,7 +137,7 @@ test('a named site: there within 500 m, or within 1 km when down or slow', () =>
 test('the player\'s own marker or a person: 300 m in a ship, 200 m on foot', () => {
   for (const [to, kind] of [[site, 'ground'], [toSite, 'person']] as const) {
     assert.ok(over(to, { me: east(290), landed: true }, kind));
-    assert.ok(over(to, { me: east(290), speed: 200 }, kind));
+    assert.ok(over(to, { me: east(290), speed: 200, above: 100 }, kind));
     assert.ok(!over(to, { me: east(310), speed: 0 }, kind));
     assert.ok(!over(to, { me: east(290), foot: true, speed: null }, kind));
     assert.ok(over(to, { me: east(150), foot: true, speed: null }, kind));
