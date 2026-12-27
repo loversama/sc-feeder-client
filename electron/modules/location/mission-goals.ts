@@ -6,7 +6,15 @@ import * as logger from '../logger';
 export type { MissionGoal };
 
 // numbers only: a contract marked but not accepted in a session says the game writes markers again after a relog
-const book = new GoalBook((lines, again) => logger.info('MissionGoals', `session over: ${lines} marker lines, ${again} contracts not accepted in it`));
+const book = new GoalBook(
+  (lines, again) => logger.info('MissionGoals', `session over: ${lines} marker lines, ${again} contracts not accepted in it`),
+  (why) => logger.info('MissionGoals', `goal not placed: ${why}`),
+);
+
+/** Where the game says the player is, once something here knows. */
+export const useGoalSystem = (system: () => string | null): void => {
+  book.system = system;
+};
 const listeners = new Set<() => void>();
 
 /** One line of the live log. */

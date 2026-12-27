@@ -27,35 +27,52 @@ const PLACE_M = 1500;
 /** Ground lies this far under or over a body's radius. */
 const UNDER_M = 3000;
 const OVER_M = 8000;
-/** Goals nearer to each other than this are one. */
+/** Goals nearer to each other than this are one; those of one mission already farther apart. */
 const SAME_SPOT_M = 50;
+const SAME_MISSION_M = 200;
 /** Ended missions remembered, so that a late line cannot bring a goal back. */
 const ENDED_MAX = 500;
 
 /** The contract's own name says the planet: Stanton1 to Stanton4 (its moons are written Stanton1a and so on). */
 const STANTON = ['hurston', 'crusader', 'arccorp', 'microtech'];
+const MOONS: Record<string, string[]> = {
+  hurston: ['arial', 'aberdeen', 'magda', 'ita'],
+  crusader: ['cellin', 'daymar', 'yela'],
+  arccorp: ['lyria', 'wala'],
+  microtech: ['calliope', 'clio', 'euterpe'],
+};
 const contractBody = (contract: string) => STANTON[Number(/Stanton([1-4])(?![0-9a-z])/i.exec(contract)?.[1]) - 1];
 
 const fits = (body: Body, r: number) => r - body.radius >= -UNDER_M && r - body.radius <= OVER_M;
 
+/** Why a goal has no place; goes into the log as it is. */
+export type Miss = 'station' | 'no place near' | 'two places could be meant' | 'contradiction';
+
+export type GoalSpot = { body: Body; lat: number; lon: number; height: number };
+
 /**
- * Which body a goal is on, or null: a station's inside, a hangar, or nothing that settles it. Listed places of every
- * system count: two bodies that could be meant are no answer.
+ * Which body a goal is on, or why that is not certain. Listed places count in the player's system when the game has
+ * named it, else in every system: two bodies that could be meant are no answer. A planet named by the contract must
+ * agree: that planet or one of its moons.
  */
-export function goalPlace(x: number, y: number, z: number, contract: string, places = SURFACE_PLACES): { body: Body; lat: number; lon: number; height: number } | null {
+export function goalPlace(x: number, y: number, z: number, contract: string, system: string | null = null, places = SURFACE_PLACES): GoalSpot | Miss {
   const r = Math.hypot(x, y, z);
-  if (!(r > 100_000)) return null;
+  if (!(r > 100_000)) return 'station';
   const at = { lat: (Math.asin(z / r) * 180) / Math.PI, lon: (Math.atan2(y, x) * 180) / Math.PI };
   const found = new Set<string>();
   for (const [, , on, lat, lon, fromCentre] of places) {
     const body = bodyById(on);
-    if (!body || !(fromCentre ? Math.abs(r - fromCentre) <= PLACE_M : fits(body, r))) continue;
+    if (!body || (system && body.system !== system) || !(fromCentre ? Math.abs(r - fromCentre) <= PLACE_M : fits(body, r))) continue;
     if (groundDistance(at, { lat, lon }, fromCentre ?? body.radius) <= PLACE_M) found.add(on);
   }
-  const named = bodyById(contractBody(contract) ?? '');
-  const id = found.size === 1 ? [...found][0] : !found.size && named && fits(named, r) ? named.id : null;
+  if (found.size > 1) return 'two places could be meant';
+  const named = contractBody(contract);
+  const [listed] = found;
+  if (listed && named && listed !== named && !MOONS[named]?.includes(listed)) return 'contradiction';
+  const planet = bodyById(named ?? '');
+  const id = listed ?? (planet && fits(planet, r) ? planet.id : null);
   const body = id ? bodyById(id) : null;
-  return body ? { body, ...at, height: Math.round(r - body.radius) } : null;
+  return body ? { body, ...at, height: Math.round(r - body.radius) } : 'no place near';
 }
 
 const MARKER = /<CLocalMissionPhaseMarker::CreateMarker>.*?missionId \[([^\]]+)\].*?contract \[([^\]]*)\].*?objectiveId \[([^\]]+)\].*?position \[x: ([-\d.e+]+), y: ([-\d.e+]+), z: ([-\d.e+]+)\]/i;
@@ -78,8 +95,15 @@ export class GoalBook {
   #marked = new Set<string>();
   #accepted = new Set<string>();
 
-  /** `sessionOver`: two numbers about the session that just ended, nothing else. */
-  constructor(private sessionOver: (markerLines: number, notAcceptedInIt: number) => void = () => {}) {}
+  /**
+   * `sessionOver`: two numbers about the session that just ended, nothing else. `missed`: a goal had no place, and why.
+   * `system`: the player's, when the game has named it.
+   */
+  constructor(
+    private sessionOver: (markerLines: number, notAcceptedInIt: number) => void = () => {},
+    private missed: (why: Miss) => void = () => {},
+    public system: () => string | null = () => null,
+  ) {}
 
   /** One line of the log. True when the goals changed. */
   note(line: string): boolean {
@@ -126,16 +150,16 @@ export class GoalBook {
   }
 
   goals(): MissionGoal[] {
-    const out: (MissionGoal & { radius: number })[] = [];
+    const out: (MissionGoal & { radius: number; missionId: string })[] = [];
     for (const [key, g] of this.#goals) {
-      const near = out.find((o) => o.bodyId === g.body.id && groundDistance(o, g, o.radius) <= SAME_SPOT_M);
+      const near = out.find((o) => o.bodyId === g.body.id && groundDistance(o, g, o.radius) <= (o.missionId === g.missionId ? SAME_MISSION_M : SAME_SPOT_M));
       if (near) near.more += 1;
       else {
         const action = /^(pickup|dropoff)_/.exec(g.objectiveId)?.[1] as 'pickup' | 'dropoff' | undefined;
-        out.push({ key, name: this.#titles.get(g.missionId) ?? 'Mission goal', action: action ?? null, system: g.body.system, bodyId: g.body.id, lat: g.lat, lon: g.lon, height: g.height, more: 0, radius: g.body.radius });
+        out.push({ key, name: this.#titles.get(g.missionId) ?? 'Mission goal', action: action ?? null, system: g.body.system, bodyId: g.body.id, lat: g.lat, lon: g.lon, height: g.height, more: 0, radius: g.body.radius, missionId: g.missionId });
       }
     }
-    return out.map(({ radius: _, ...g }) => g);
+    return out.map(({ radius: _, missionId: __, ...g }) => g);
   }
 
   #marker(line: string): boolean {
@@ -148,9 +172,12 @@ export class GoalBook {
     if (this.#ended.has(missionId)) return false;
     const marker = /markerEntityId \[([^\]]+)\]/.exec(line)?.[1] ?? '';
     const key = `${missionId} ${objectiveId} ${marker}`;
-    const place = goalPlace(Number(x), Number(y), Number(z), contract);
+    const place = goalPlace(Number(x), Number(y), Number(z), contract, this.system());
     // written again from somewhere we cannot place: the old place is not to be trusted either
-    if (!place) return this.#goals.delete(key);
+    if (typeof place === 'string') {
+      this.missed(place);
+      return this.#goals.delete(key);
+    }
     this.#goals.set(key, { missionId, objectiveId, ...place });
     return true;
   }

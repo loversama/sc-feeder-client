@@ -38,12 +38,12 @@ test('a goal at a listed place or with the planet in the contract is placed; the
 
 test('a body that is not certain gives no goal', () => {
   // 1000 km fits more than one planet, and nothing says which
-  assert.equal(goalPlace(...at(10, 20, 1_000_200), 'Test_Delivery'), null);
+  assert.equal(goalPlace(...at(10, 20, 1_000_200), 'Test_Delivery'), 'no place near');
   // the contract's planet does not fit the distance from the centre
-  assert.equal(goalPlace(...at(10, 20, 1_200_000), 'Test_Haul_Stanton1'), null);
+  assert.equal(goalPlace(...at(10, 20, 1_200_000), 'Test_Haul_Stanton1'), 'no place near');
   // a moon's contract is not the planet's; inside a station or hangar the numbers are small
-  assert.equal(goalPlace(...at(10, 20, 1_000_200), 'Test_Haul_Stanton1a'), null);
-  assert.equal(goalPlace(12, -4, 3, 'Test_Haul_Stanton1'), null);
+  assert.equal(goalPlace(...at(10, 20, 1_000_200), 'Test_Haul_Stanton1a'), 'no place near');
+  assert.equal(goalPlace(12, -4, 3, 'Test_Haul_Stanton1'), 'station');
 });
 
 test('done, abandoned and new session: gone at once', () => {
@@ -72,13 +72,40 @@ test('several on one spot are one', () => {
   assert.deepEqual(book.goals().map((g) => g.more), [1, 0]);
 });
 
+const spot = (result: ReturnType<typeof goalPlace>) => (typeof result === 'string' ? result : result.body.id);
+
 test('two listed places on different bodies could be meant: no goal', () => {
   const rows: typeof SURFACE_PLACES = [['a', 'A', 'hurston', 10, 20], ['b', 'B', 'microtech', 10, 20]];
   const pos = at(10, 20, 1_000_100);
-  assert.equal(goalPlace(...pos, 'Test_Delivery', rows), null);
-  assert.equal(goalPlace(...pos, 'Test_Delivery', rows.slice(1))?.body.id, 'microtech');
+  assert.equal(spot(goalPlace(...pos, 'Test_Delivery', null, rows)), 'two places could be meant');
+  assert.equal(spot(goalPlace(...pos, 'Test_Delivery', null, rows.slice(1))), 'microtech');
   // the contract does not break the tie
-  assert.equal(goalPlace(...pos, 'Test_Haul_Stanton1', rows), null);
+  assert.equal(spot(goalPlace(...pos, 'Test_Haul_Stanton1', null, rows)), 'two places could be meant');
+});
+
+test('the contract names another planet than the listed place: a contradiction; its moon is fine', () => {
+  const pos = at(10, 20, 1_000_100);
+  assert.equal(spot(goalPlace(...pos, 'Test_Haul_Stanton4', null, [['a', 'A', 'hurston', 10, 20]])), 'contradiction');
+  const moon = at(10, 20, bodyById('daymar')!.radius + 100);
+  assert.equal(spot(goalPlace(...moon, 'Test_Haul_Stanton2', null, [['d', 'D', 'daymar', 10, 20]])), 'daymar');
+  assert.equal(spot(goalPlace(...moon, 'Test_Haul_Stanton1', null, [['d', 'D', 'daymar', 10, 20]])), 'contradiction');
+});
+
+test("with the player's system named, a place in another system does not count", () => {
+  const rows: typeof SURFACE_PLACES = [['a', 'A', 'hurston', 10, 20], ['n', 'N', 'nyx-i', 10, 20]];
+  const pos = at(10, 20, 1_000_100);
+  assert.equal(spot(goalPlace(...pos, 'Test_Delivery', 'stanton', rows)), 'hurston');
+  assert.equal(spot(goalPlace(...pos, 'Test_Delivery', 'pyro', rows)), 'no place near');
+});
+
+test('a goal without a place says why, and one mission close together is one mark', () => {
+  const why: string[] = [];
+  const book = new GoalBook(undefined, (w) => why.push(w));
+  book.note(marker(`pickup_${PHASE}_0`, [1, 2, 3]));
+  assert.deepEqual(why, ['station']);
+  book.note(marker(`pickup_${PHASE}_1`, at(lorville.lat, lorville.lon, lorville.r), undefined, undefined, 8));
+  book.note(marker(`dropoff_${PHASE}_1`, at(lorville.lat + 0.005, lorville.lon, lorville.r), undefined, undefined, 9));
+  assert.deepEqual(book.goals().map((g) => g.more), [1]);
 });
 
 test('at the end of a session: how many marker lines, and how many contracts were not accepted in it', () => {
