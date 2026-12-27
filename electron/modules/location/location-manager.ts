@@ -43,6 +43,7 @@ const service = new LocationService({
   enabled: () => getTelemetrySettings().locationFromClipboard,
   onRead: () => auto?.playerRead(),
   onEnded: (why) => logger.info(MODULE_NAME, `position ended: ${why}`),
+  onReading: (r) => logger.info(MODULE_NAME, `reading: the carried position was ${r.off} m off (± said ${r.said} m) after ${r.seconds} s, at ${r.speed} m/s, direction ${r.course ? 'known' : 'not known'}`),
   gameRunning: isGameRunning,
   streaming,
   motion,

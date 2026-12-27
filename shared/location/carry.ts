@@ -168,7 +168,9 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   const turned = m.heading === null || c.heading === null ? null : Math.abs(wrap180(m.heading - c.heading));
   const still = m.heading !== null && (turned === null || turned <= TURN_PER_S * Math.max(dt, 0.5));
   // the first frame has nothing to compare with: it counts as settled
-  n.steadyS = !still || !m.coupled ? 0 : c.heading === null && c.at === c.fixAt ? SETTLE_S : c.steadyS + stepS;
+  // not said is not the same as switched off: only an explicit "decoupled" takes the nose's direction away
+  const coupled = m.coupled !== false;
+  n.steadyS = !still || !coupled ? 0 : c.heading === null && c.at === c.fixAt ? SETTLE_S : c.steadyS + stepS;
   n.heading = m.heading;
   const speed0 = c.from.speed ?? n.speed;
   n.from = { ...c.from, speed: speed0 };
@@ -179,10 +181,11 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   if (!m.landed) {
     const climb = sane(m.climb) ? m.climb : 0;
     const body = c.bodyId ? bodyById(c.bodyId) : null;
-    if (body && n.steadyS >= SETTLE_S && m.heading !== null) {
+    // coupled, the ship goes where its nose points, a turn included: standing still would be further off
+    if (body && coupled && m.heading !== null) {
       const track = c.track && Math.abs(wrap180(m.heading - c.track.heading)) <= TRACK_HOLD_DEG ? c.track.offset : 0;
       n.course = mod(m.heading + track, 360);
-      n.drift = n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : BLIND_PER_METRE;
+      n.drift = n.steadyS < SETTLE_S ? BLIND_PER_METRE : n.speed >= FAST_SPEED ? DRIFT_PER_METRE : n.tight ? TIGHT_PER_METRE : BLIND_PER_METRE;
     }
     n.climb = climb;
     // the one rule the server and the map carry on with, too
