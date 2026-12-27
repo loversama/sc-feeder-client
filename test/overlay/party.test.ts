@@ -520,3 +520,21 @@ test('words: one entry per person at every moment, with and without an org, and 
     }
   }
 });
+
+test('feed: an incomplete answer or push leaves the last good list as it is', async () => {
+  const m = make();
+  await both(m);
+  const before = () => [m.feed.current.status, m.feed.current.sections.map((s) => s.source.id), m.feed.current.partySection?.source.label, m.feed.current.view?.roster?.members.length];
+  const good = before();
+  assert.deepEqual(good, ['live', ['VOID'], 'Party', 2]);
+  m.link.handlers.get('overlay_party')!({ id: 'g1' });
+  m.link.handlers.get('overlay_roster')!({ scope: 'party', id: 'g1' });
+  m.link.handlers.get('overlay_roster')!({ scope: 'org', id: 'VOID' });
+  for (const ack of [{ ok: true }, { ok: true, multi: true, sections: [{ roster: null }] }]) {
+    m.feed.resubscribe();
+    await tick();
+    m.link.sent.at(-1)!.ack!(ack);
+    m.advance(300);
+    assert.deepEqual(before(), good, JSON.stringify(ack));
+  }
+});
