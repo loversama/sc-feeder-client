@@ -1,6 +1,6 @@
 /**
  * The painted buildings of a settlement planet, built on this PC: what every building type needs is read out of the game
- * in one pass, the types are painted side by side, and `planet-tiles.mjs` puts the files the map loads together. A
+ * a few types at a time, those are painted side by side, and `planet-tiles.mjs` puts the files the map loads together. A
  * settlement is listed as soon as all its types are there. A type that is painted is kept, so a build that was stopped
  * goes on where it was.
  */
@@ -27,6 +27,9 @@ const PUT_TOGETHER_MS = 20_000;
 type Site = { id: number | string; tiles: Array<[string, unknown]> };
 type Definition = { family?: string; nearMin?: number; source?: { container?: string } };
 type Type = { name: string; container: string; nearMin: number; sum: string };
+
+/** Building types read from the game in one go: their pictures lie on the disk until they are painted. */
+const READ_TOGETHER = 8;
 
 export const typeOf = (container: string) => container.toLowerCase().replace(/^tile_ht_a_/, '');
 
@@ -199,52 +202,6 @@ export async function buildTiles(d: {
     }
   }
 
-  // ---- everything that is left, read in one pass
-  const placements = new Map<string, string>();
-  if (pending.size) {
-    const helperDir = path.join(read, 'helper');
-    const cache = path.join(read, 'cache');
-    await fs.mkdir(read, { recursive: true });
-    const helper = startHelper(helperDir, { program: d.program, archive: d.archive });
-    const stop = () => void helper.abort();
-    d.signal.addEventListener('abort', stop);
-    try {
-      await helper.started;
-      d.signal.throwIfAborted();
-      const out = await exportStation({
-        helper,
-        helperDir,
-        cache,
-        shared: {},
-        source: { containers: [...pending.values()].map((t) => t.container), outside: OUTSIDE },
-        nearMin: Math.min(...[...pending.values()].map((t) => t.nearMin)),
-        raw: true,
-        levels: [],
-        step: (name, at, total) => d.step(name === 'meshes' ? 5 : name === 'materials' ? 20 : 20 + Math.round((40 * at) / Math.max(total, 1)), 100),
-      });
-      for (const [name, value] of out.reads ?? []) taken.set(name, value);
-      // written before the first type is kept: a build stopped while painting still knows it
-      await fs.writeFile(readsFile, JSON.stringify({ game, reads: [...taken] }));
-      for (const [kind, list] of Object.entries(out.failed)) warn(`${d.id}: ${list.length} ${kind} could not be read, first ${list[0]}`);
-      for (const type of pending.values()) {
-        const own = out.containers?.[type.container];
-        if (!own) failed[type.name] = 'its container could not be read';
-        else if (!own.rows) {
-          // a tile with nothing in the game files: there is nothing to draw
-          await fs.mkdir(path.join(painted, type.name), { recursive: true });
-          await fs.writeFile(path.join(painted, type.name, 'done.json'), JSON.stringify({ sum: type.sum, empty: true }));
-          done.add(type.name);
-        } else placements.set(type.name, own.placements);
-      }
-    } finally {
-      d.signal.removeEventListener('abort', stop);
-      // its memory is wanted for the painters
-      await helper.abort();
-    }
-    d.signal.throwIfAborted();
-  }
-  console.log(`[planet] ${d.id}: ${placements.size} types to paint, read in ${Math.round((Date.now() - began) / 1000)} s`);
-
   // ---- painting, and the files of what is complete
   const files: Listed & Record<string, { sha256?: string }> = {};
   let listed = '';
@@ -282,53 +239,119 @@ export async function buildTiles(d: {
   }
 
   const { painters, threads } = await painting(d.program);
-  const queue = paintOrder(sites, new Set(placements.keys()));
-  const total = queue.length;
-  let paintedNow = 0;
+  // settlements with the fewest types missing first, so that each batch completes some
+  const order = paintOrder(sites, new Set(pending.keys()));
+  const nearMin = Math.min(...[...pending.values()].map((t) => t.nearMin));
+  let handled = 0;
+  const step = () => d.step(Math.floor((95 * handled) / Math.max(order.length, 1)), 100);
+
+  /** One batch, read from the game into `read`: what of it there is to paint, by name, with its placements. */
+  async function readBatch(types: Type[]): Promise<Map<string, string>> {
+    const placements = new Map<string, string>();
+    const helperDir = path.join(read, 'helper');
+    const cache = path.join(read, 'cache');
+    await fs.mkdir(read, { recursive: true });
+    const helper = startHelper(helperDir, { program: d.program, archive: d.archive });
+    const stop = () => void helper.abort();
+    d.signal.addEventListener('abort', stop);
+    try {
+      await helper.started;
+      d.signal.throwIfAborted();
+      const out = await exportStation({
+        helper,
+        helperDir,
+        cache,
+        shared: {},
+        source: { containers: types.map((t) => t.container), outside: OUTSIDE },
+        nearMin,
+        raw: true,
+        levels: [],
+      });
+      for (const [name, value] of out.reads ?? []) taken.set(name, value);
+      // written before the first type is kept: a build stopped while painting still knows it
+      await fs.writeFile(readsFile, JSON.stringify({ game, reads: [...taken] }));
+      for (const [kind, list] of Object.entries(out.failed)) warn(`${d.id}: ${list.length} ${kind} could not be read, first ${list[0]}`);
+      for (const type of types) {
+        const own = out.containers?.[type.container];
+        if (!own) failed[type.name] = 'its container could not be read';
+        else if (!own.rows) {
+          // a tile with nothing in the game files: there is nothing to draw
+          await fs.mkdir(path.join(painted, type.name), { recursive: true });
+          await fs.writeFile(path.join(painted, type.name, 'done.json'), JSON.stringify({ sum: type.sum, empty: true }));
+          done.add(type.name);
+        } else placements.set(type.name, own.placements);
+      }
+    } finally {
+      d.signal.removeEventListener('abort', stop);
+      // its memory is wanted for the painters
+      await helper.abort();
+    }
+    d.signal.throwIfAborted();
+    return placements;
+  }
+
   let publishing = Promise.resolve();
   let publishFailed: Error | null = null;
   const later = () => {
     publishing = publishing.then(publish).catch((e: Error) => void (publishFailed = e));
   };
-  const stopped = new AbortController();
-  const signal = AbortSignal.any([d.signal, stopped.signal]);
-  async function painter(): Promise<void> {
-    for (let name = queue.shift(); name; name = queue.shift()) {
-      signal.throwIfAborted();
-      const type = pending.get(name)!;
-      const out = path.join(painting_, name);
-      try {
-        await fs.copyFile(placements.get(name)!, path.join(placed, `${name}.json`));
-        await paintType(d.program, [d.paint, name, placements.get(name)!, path.join(read, 'cache'), out, String(threads)], signal);
-        const why = unlikeType(JSON.parse(await fs.readFile(path.join(out, 'report.json'), 'utf8')) as Parameters<typeof unlikeType>[0]);
-        if (why) throw Error(why);
-        await fs.writeFile(path.join(out, 'done.json'), JSON.stringify({ sum: type.sum }));
-        await fs.rm(path.join(painted, name), { recursive: true, force: true });
-        await fs.rename(out, path.join(painted, name));
-        done.add(name);
-        if (Date.now() - listedAt > PUT_TOGETHER_MS) later();
-      } catch (e) {
-        // a full disk or a blocked file says nothing about the type: the whole build waits
-        if (signal.aborted || inTheWay((e as Error).message)) throw e;
-        failed[name] = (e as Error).message;
+  async function paintBatch(placements: Map<string, string>): Promise<void> {
+    const queue = [...placements.keys()];
+    const stopped = new AbortController();
+    const signal = AbortSignal.any([d.signal, stopped.signal]);
+    async function painter(): Promise<void> {
+      for (let name = queue.shift(); name; name = queue.shift()) {
+        signal.throwIfAborted();
+        const type = pending.get(name)!;
+        const out = path.join(painting_, name);
+        try {
+          await fs.copyFile(placements.get(name)!, path.join(placed, `${name}.json`));
+          await paintType(d.program, [d.paint, name, placements.get(name)!, path.join(read, 'cache'), out, String(threads)], signal);
+          const why = unlikeType(JSON.parse(await fs.readFile(path.join(out, 'report.json'), 'utf8')) as Parameters<typeof unlikeType>[0]);
+          if (why) throw Error(why);
+          await fs.writeFile(path.join(out, 'done.json'), JSON.stringify({ sum: type.sum }));
+          await fs.rm(path.join(painted, name), { recursive: true, force: true });
+          await fs.rename(out, path.join(painted, name));
+          done.add(name);
+          if (Date.now() - listedAt > PUT_TOGETHER_MS) later();
+        } catch (e) {
+          // a full disk or a blocked file says nothing about the type: the whole build waits
+          if (signal.aborted || inTheWay((e as Error).message)) throw e;
+          failed[name] = (e as Error).message;
+        }
+        handled++;
+        step();
       }
-      d.step(60 + Math.floor((35 * ++paintedNow) / total), 100);
     }
+    // every painter has ended before anything is taken away
+    const ends = await Promise.allSettled(
+      Array.from({ length: painters }, () =>
+        painter().catch((e: unknown) => {
+          stopped.abort();
+          throw e;
+        }),
+      ),
+    );
+    d.signal.throwIfAborted();
+    const broke = ends.find((e) => e.status === 'rejected');
+    if (broke) throw broke.reason;
   }
+
   // what an earlier run painted can be shown at once
   later();
-  const all = Array.from({ length: painters }, () =>
-    painter().catch((e: unknown) => {
-      stopped.abort();
-      throw e;
-    }),
-  );
-  // every painter has ended before anything is taken away
-  const ends = await Promise.allSettled(all);
-  await publishing;
+  // read and painted a few at a time: what is read for all of them at once is several gigabytes
+  for (let at = 0; at < order.length; at += READ_TOGETHER) {
+    const types = order.slice(at, at + READ_TOGETHER).map((name) => pending.get(name)!);
+    try {
+      const placements = await readBatch(types);
+      handled += types.length - placements.size;
+      await paintBatch(placements);
+    } finally {
+      await publishing;
+      await fs.rm(read, { recursive: true, force: true });
+    }
+  }
   d.signal.throwIfAborted();
-  const broke = ends.find((e) => e.status === 'rejected');
-  if (broke) throw broke.reason;
 
   for (const [name, why] of Object.entries(failed)) warn(`${d.id}: ${name} is not painted: ${why}`);
   await publish();
@@ -339,6 +362,6 @@ export async function buildTiles(d: {
   const kept = new Set(Object.values(files).map((f) => f.file));
   for (const name of await fs.readdir(d.out)) if (!kept.has(name)) await fs.rm(path.join(d.out, name), { force: true });
   // what was read is large and only needed for painting
-  for (const dir of [read, painting_, together]) await fs.rm(dir, { recursive: true, force: true });
+  for (const dir of [painting_, together]) await fs.rm(dir, { recursive: true, force: true });
   return { files, reads: [...taken] };
 }
