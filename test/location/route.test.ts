@@ -25,6 +25,12 @@ test('a route is checked field by field and refused as a whole', () => {
   for (const b of bad) assert.equal(sanitizeRoute(b), null, JSON.stringify(b)?.slice(0, 80));
 });
 
+test('a height up to 5,000 km passes: Seraphim Station is 761 km above Crusader', () => {
+  const above = (alt: number) => route([{ kind: 'ground', say: 'x', to: { ...at(1, 2), alt } }]);
+  for (const alt of [761_000, 5_000_000]) assert.equal(sanitizeRoute(above(alt))!.steps[0].to.alt, alt);
+  assert.equal(sanitizeRoute(above(5_000_001)), null);
+});
+
 test('over the ground: distance, bearing, and done within 200 m with an exact enough position', () => {
   const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 0) }]), T);
   const i = input({ me: me(0, 0), speed: 100 });
