@@ -47,6 +47,10 @@ const info = computed<Info>(() => {
   const inGame: Info = { title: 'Switch telemetry on in the game', text: IN_GAME };
   const passWait: Info = { title: "Waiting for the game's passphrase", text: 'Telemetry is on. The game saves its passphrase by itself; this page connects as soon as it has.' };
   const firstStart = !events.value.length;
+  // without the folder there is no passphrase and no log: waiting would never end
+  if (running && frame.value?.setup.folderFound === false && (state.value === 'game-off' || state.value === 'passphrase')) {
+    return { title: 'Star Citizen folder not found', text: 'Choose the folder that contains LIVE, PTU and so on. This page connects by itself then.', action: { label: 'Choose', run: () => run(() => invoke('channels:select-root')) } };
+  }
   switch (state.value) {
     case 'loading':
       return { title: '', text: '' };
