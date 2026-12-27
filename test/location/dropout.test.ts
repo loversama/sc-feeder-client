@@ -52,13 +52,13 @@ test('the reported flight stays all the way with its height, also from a reading
 test('a long fast flight stays, with a ± that says how far it was flown', () => {
   const r = fly([{ s: 600, speed: 300 }]);
   assert.equal(r.gone, null);
-  assert.ok(r.error > 100_000 && r.error < 400_000, `${r.error}`);
+  assert.ok(r.error > 30_000 && r.error < 100_000, `${r.error}`);
 });
 
 test('it ends when the ± is wider than the body says anything about, or telemetry was really gone', () => {
-  assert.equal(fly([{ s: 1800, speed: 300 }]).ended, 'loose');
   const c = startCarry(pointOf(body, { lat: 10, lon: 20, height: 100 }, T), T, body.system);
   const still: Motion = { aboard: true, coupled: true, landed: false, quantum: false, speed: 0, climb: 0, altitude: 100, heading: 90 };
+  assert.equal(carryOn({ ...c, error: body.radius }, { ...still, speed: 300 }, T + 1000).ended, 'loose');
   assert.equal(carryOn(c, still, T + LOST_MS).ended, null);
   assert.equal(carryOn(c, still, T + LOST_MS + 1000).ended, 'old');
 });

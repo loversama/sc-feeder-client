@@ -282,6 +282,7 @@ test('a goal under a person is not counted as one more person', () => {
   assert.equal(joinMarkers(0, [m('a', 'party'), m('g', 'mission')])[0].more, undefined);
   assert.equal(joinMarkers(0, [m('g', 'mission'), m('h', 'mission', 2)])[0].more, 3);
 });
+<<<<<<< HEAD
 
 test('no compass without a heading: two seconds before it shows, three before it goes, never for a walked one', () => {
   const gate = new StripGate();
@@ -297,3 +298,5 @@ test('no compass without a heading: two seconds before it shows, three before it
   assert.equal(gate.next({ ...nose, strip: 'none' }, 9000), null);
   assert.equal(gate.next(nose, 10_000), null, 'and two seconds again');
 });
+=======
+>>>>>>> origin/main

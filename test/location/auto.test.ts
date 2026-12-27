@@ -41,8 +41,8 @@ test('need: none during a jump, one after it', () => {
 
 test('need: flying by how loose the estimate is, open space seldom', () => {
   const flying = { ...base, situation: 'flying' as const, fixAt: T - 60_000 };
-  assert.equal(needAsk({ ...flying, position: { error: 400, height: 1000 } }), null);
-  assert.equal(needAsk({ ...flying, position: { error: 600, height: 1000 } }), 'loose');
+  assert.equal(needAsk({ ...flying, position: { error: 150, height: 1000 } }), null);
+  assert.equal(needAsk({ ...flying, position: { error: 250, height: 1000 } }), 'loose');
   assert.equal(needAsk({ ...flying, position: { error: 900, height: 40_000 } }), null);
   assert.equal(needAsk(flying), 'lost');
   const near = { error: 4000, height: 0 };
