@@ -41,6 +41,59 @@ pub struct Unwrapped {
 /// Room round every chart, pixels.
 const PAD: f64 = 2.0;
 
+/// Turns a flat chart to the angle at which the box round it is smallest.
+fn turn_tight(points: &mut [[f64; 2]]) {
+    let turned = |q: [f64; 2], (sin, cos): (f64, f64)| [q[0] * cos - q[1] * sin, q[0] * sin + q[1] * cos];
+    let area = |way: (f64, f64)| {
+        let (mut lo, mut hi) = ([f64::INFINITY; 2], [f64::NEG_INFINITY; 2]);
+        for q in points.iter().map(|&q| turned(q, way)) {
+            for i in 0..2 {
+                (lo[i], hi[i]) = (lo[i].min(q[i]), hi[i].max(q[i]));
+            }
+        }
+        (hi[0] - lo[0]) * (hi[1] - lo[1])
+    };
+    let best = (0..18).map(|k| (f64::from(k) * 5.0).to_radians().sin_cos()).map(|way| (area(way), way)).min_by(|a, b| a.0.total_cmp(&b.0));
+    if let Some((_, way)) = best {
+        for q in points {
+            *q = turned(*q, way);
+        }
+    }
+}
+
+/// Places for boxes (width, height) in a square: each at the lowest spot of the skyline so far, the leftmost of equals.
+/// `None` if they don't all fit.
+fn skyline(boxes: &[(usize, usize)], side: usize) -> Option<Vec<(usize, usize)>> {
+    // (from x, height up to the next one)
+    let mut line: Vec<(usize, usize)> = vec![(0, 0)];
+    let mut spots = Vec::with_capacity(boxes.len());
+    for &(w, h) in boxes {
+        let mut best: Option<(usize, usize, usize)> = None;
+        for (i, &(x, y)) in line.iter().enumerate() {
+            if x + w > side {
+                break;
+            }
+            if best.is_some_and(|b| y >= b.0) {
+                continue;
+            }
+            let top = line[i..].iter().take_while(|s| s.0 < x + w).fold(y, |m, s| m.max(s.1));
+            if best.is_none_or(|b| top < b.0) {
+                best = Some((top, x, i));
+            }
+        }
+        let (y, x, i) = best?;
+        if y + h > side {
+            return None;
+        }
+        let past = i + line[i..].iter().take_while(|s| s.0 < x + w).count();
+        let under = line[past - 1].1;
+        let rest = (x + w < side && line.get(past).is_none_or(|s| s.0 > x + w)).then_some((x + w, under));
+        line.splice(i..past, std::iter::once((x, y + h)).chain(rest));
+        spots.push((x, y));
+    }
+    Some(spots)
+}
+
 /// Cuts the skin where it turns away (charts of triangles that face about one way), lays each flat and packs them into
 /// a square of `size` pixels, all at one scale.
 pub fn unwrap(skin: &Skin, size: usize) -> Unwrapped {
@@ -106,6 +159,7 @@ pub fn unwrap(skin: &Skin, size: usize) -> Unwrapped {
                 });
             }
         }
+        turn_tight(&mut flat[first..]);
         let span = |axis: usize, flat: &[[f64; 2]]| flat[first..].iter().fold((f64::INFINITY, f64::NEG_INFINITY), |(a, b), q| (a.min(q[axis]), b.max(q[axis])));
         let (x, y) = (span(0, &flat), span(1, &flat));
         let tall = y.1 - y.0 > x.1 - x.0;
@@ -118,26 +172,18 @@ pub fn unwrap(skin: &Skin, size: usize) -> Unwrapped {
     }
     let mut order: Vec<usize> = (0..boxes.len()).collect();
     order.sort_by(|&a, &b| boxes[b].1.total_cmp(&boxes[a].1).then(a.cmp(&b)));
-    // rows of charts, the tallest first; the largest scale at which they all fit
+    // the tallest first, each where it comes to lie lowest; the largest scale at which they all fit
     let pack = |scale: f64| -> Option<Vec<[f64; 2]>> {
+        let sizes: Vec<(usize, usize)> = order.iter().map(|&c| (((boxes[c].0 * scale).ceil() + 2.0 * PAD) as usize, ((boxes[c].1 * scale).ceil() + 2.0 * PAD) as usize)).collect();
+        let spots = skyline(&sizes, size)?;
         let mut at = vec![[0.0; 2]; boxes.len()];
-        let (mut x, mut y, mut row) = (0.0, 0.0, 0.0f64);
-        for &c in &order {
-            let (w, h) = ((boxes[c].0 * scale).ceil() + 2.0 * PAD, (boxes[c].1 * scale).ceil() + 2.0 * PAD);
-            if w > size as f64 {
-                return None;
-            }
-            if x + w > size as f64 {
-                (x, y, row) = (0.0, y + row, 0.0);
-            }
-            at[c] = [x + PAD, y + PAD];
-            x += w;
-            row = row.max(h);
+        for (&c, (x, y)) in order.iter().zip(spots) {
+            at[c] = [x as f64 + PAD, y as f64 + PAD];
         }
-        (y + row <= size as f64).then_some(at)
+        Some(at)
     };
     let (mut lo, mut hi) = (0.0, size as f64 / boxes.iter().map(|b| b.0).fold(1e-9, f64::max));
-    for _ in 0..40 {
+    for _ in 0..24 {
         let mid = (lo + hi) / 2.0;
         if pack(mid).is_some() { lo = mid } else { hi = mid }
     }
@@ -299,7 +345,7 @@ fn open(trees: &[&Bvh], o: V, n: V) -> f64 {
 }
 
 /// How much brighter or darker the cracks make their surface, by how far they turn it to the star.
-const CRACKS: f64 = 2.0;
+const CRACKS: f64 = 2.8;
 
 /// The lit faces a quarter down and a little towards Delamar's blue-grey, the shadows and what a lamp warms as they are:
 /// a tipped mesh shows far more lit faces at once than the picture from above.
@@ -529,5 +575,31 @@ mod tests {
             picture.data[(mid[1] * 128 + mid[0]) * 4]
         };
         assert!(at(1.0) > at(-1.0) + 60, "{} {}", at(1.0), at(-1.0));
+    }
+}
+
+#[cfg(test)]
+mod packing {
+    use super::{skyline, turn_tight};
+
+    #[test]
+    fn boxes_lie_inside_the_square_and_never_on_each_other() {
+        let boxes: Vec<(usize, usize)> = (0..200).map(|k| (3 + k * 7 % 23, 30 - k / 8)).collect();
+        let at = skyline(&boxes, 256).unwrap();
+        for (i, (&(x, y), &(w, h))) in at.iter().zip(&boxes).enumerate() {
+            assert!(x + w <= 256 && y + h <= 256);
+            for (&(u, v), &(a, b)) in at.iter().zip(&boxes).take(i) {
+                assert!(x >= u + a || u >= x + w || y >= v + b || v >= y + h);
+            }
+        }
+        assert!(skyline(&[(200, 200), (200, 200)], 256).is_none());
+    }
+
+    #[test]
+    fn a_slanted_strip_is_turned_straight() {
+        let mut strip = [[0.0, 0.0], [10.0, 10.0], [9.0, 11.0], [-1.0, 1.0]];
+        turn_tight(&mut strip);
+        let span = |i: usize| strip.iter().fold(f64::NEG_INFINITY, |m, q| m.max(q[i])) - strip.iter().fold(f64::INFINITY, |m, q| m.min(q[i]));
+        assert!(span(0) * span(1) < 21.0);
     }
 }

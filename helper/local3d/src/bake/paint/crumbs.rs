@@ -130,7 +130,7 @@ pub fn place(crumbs: &[Crumb], radius: f64, body: &[V], scatter: usize) -> (Vec<
         if flat > 1.22 && apart(az, PI / 2.0) < 38.0 * PI / 180.0 {
             continue;
         }
-        let at = [az.cos() * flat, 0.9 * n(11) - 0.45, az.sin() * flat];
+        let at = [az.cos() * flat, 0.5 * n(11) - 0.2, az.sin() * flat];
         let (a, b, c) = (n(5), n(6), n(7));
         let (s, t) = ((1.0 - a).sqrt(), a.sqrt());
         let quat = [s * (TAU * b).sin(), s * (TAU * b).cos(), t * (TAU * c).sin(), t * (TAU * c).cos()];
@@ -211,7 +211,7 @@ mod tests {
         assert!(rocks.iter().all(|r| r.at[0].hypot(r.at[2]) <= 1.75 && r.size <= 0.1));
         assert!(rocks.iter().all(|r| (r.quat.iter().map(|q| q * q).sum::<f64>() - 1.0).abs() < 1e-9));
         let (more, _) = place(&all, 1000.0, &[[1.0, 0.0, 0.0]], 40);
-        assert!(more.len() > 30 && more[2..].iter().all(|r| r.at[0].hypot(r.at[2]) <= 1.7 && r.at[1].abs() <= 0.45));
+        assert!(more.len() > 30 && more[2..].iter().all(|r| r.at[0].hypot(r.at[2]) <= 1.7 && r.at[1] >= -0.2 && r.at[1] <= 0.3));
     }
 
     #[test]
