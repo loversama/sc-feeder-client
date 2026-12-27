@@ -5,9 +5,18 @@ import type { Saved } from './auto-ask';
 
 /**
  * The formats a password manager adds to a copied password to keep it out of clipboard history, the cloud and
- * monitoring programs. Writing such a text back would lose the mark, so it is never read at all.
+ * monitoring programs. Writing such a copy back would lose the mark, so it is never read at all. These two say so by
+ * being there.
  */
-export const PRIVATE_FORMATS = ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard', 'Clipboard Viewer Ignore'] as const;
+export const PRIVATE_FORMATS = ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore'] as const;
+/**
+ * These two carry a number: 0 = keep out, anything else = allowed (the Windows Snipping Tool sets 1 on every snip).
+ * Giving an allowed copy back without them changes nothing.
+ */
+export const ASKING_FORMATS = ['CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard'] as const;
+
+/** Whether the number of an `ASKING_FORMATS` entry allows it; null = it could not be read, which counts as no. */
+export const noteAllows = (value: Uint8Array | null): boolean => !!value && value.length >= 4 && value.subarray(0, 4).some((b) => b !== 0);
 
 /** Text and solid pictures are put back for certain. With anything else (files, see-through pictures), nothing is typed. */
 const RESTORABLE = new Set(['text/plain', 'text/html', 'text/rtf', 'image/png']);
@@ -19,7 +28,7 @@ const RESTORABLE = new Set(['text/plain', 'text/html', 'text/rtf', 'image/png'])
  */
 export const PICTURE_KINDS = new Set([
   '#1', '#2', '#7', '#8', '#13', '#16', '#17', 'PNG', 'image/png', 'HTML Format', 'Rich Text Format', 'DataObject', 'Ole Private Data',
-  'Bitmap', 'System.Drawing.Bitmap', 'System.Windows.Media.Imaging.BitmapSource', 'Chromium internal source URL', 'Chromium internal source RFH token',
+  ...ASKING_FORMATS, 'Bitmap', 'System.Drawing.Bitmap', 'System.Windows.Media.Imaging.BitmapSource', 'Chromium internal source URL', 'Chromium internal source RFH token',
 ]);
 /** Three 4K screens side by side are 25 million; beyond this a picture is left alone. */
 export const MAX_PICTURE_PIXELS = 40_000_000;

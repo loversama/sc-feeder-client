@@ -79,6 +79,23 @@ async function main() {
   ps(`${BITMAP}; $d = New-Object Windows.Forms.DataObject; $d.SetImage($b); $d.SetData('ExcludeClipboardContentFromMonitorProcessing', 'x'); [Windows.Forms.Clipboard]::SetDataObject($d, $true)`);
   refused('a picture marked private');
 
+  // the two numbered marks, as the Snipping Tool (1) and a password manager (0) set them
+  const notes = (n: number) => ['CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard'].map((f) => `$d.SetData('${f}', $false, (New-Object IO.MemoryStream(,[byte[]](${n},0,0,0))));`).join(' ');
+  const snip = (n: number) => ps(`${BITMAP}; $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Png); $d = New-Object Windows.Forms.DataObject; $d.SetImage($b); $d.SetData('PNG', $false, $m); ${notes(n)} [Windows.Forms.Clipboard]::SetDataObject($d, $true)`);
+  const note = (n: number) => ps(`$d = New-Object Windows.Forms.DataObject; $d.SetText('a note'); ${notes(n)} [Windows.Forms.Clipboard]::SetDataObject($d, $true)`);
+  const text = () => ps('[Windows.Forms.Clipboard]::GetText()');
+  snip(1);
+  check(!win.clipboardPrivate(), 'a picture marked 1 is not private', listed());
+  givenBack('a picture marked 1 (as a snip is)', picture);
+  snip(0);
+  check(win.clipboardPrivate(), 'a picture marked 0 is private', listed());
+  refused('a picture marked 0');
+  note(1);
+  givenBack('text marked 1', text);
+  note(0);
+  refused('text marked 0 (a password)');
+  check(text() === 'a note', 'text marked 0 is left as it was');
+
   ps(`[Windows.Forms.Clipboard]::SetText('a note')`);
   givenBack('plain text', () => ps('[Windows.Forms.Clipboard]::GetText()'));
   clipboard.clear();
