@@ -3,7 +3,7 @@ import { gameFolderFound } from '../channel-manager';
 import { clipboard, ipcMain } from 'electron';
 import { getTelemetrySettings } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
-import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
+import { getTelemetryRecorder, getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
 import { LocationService } from './location-service';
 import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
@@ -49,6 +49,7 @@ const service = new LocationService({
   onRead: () => auto?.playerRead(),
   onEnded: (why) => logger.info(MODULE_NAME, `position ended: ${why}`),
   onReading: (r) => logger.info(MODULE_NAME, `reading: the carried position was ${r.off} m off (± said ${r.said} m) after ${r.seconds} s, at ${r.speed} m/s, direction ${r.course ? 'known' : 'not known'}`),
+  onFix: (fix) => getTelemetryRecorder()?.notePosition(fix),
   gameRunning: isGameRunning,
   streaming,
   motion,
