@@ -144,7 +144,7 @@ function source(): Source {
   const carry = service.carried;
   if (!position || !carry) return null;
   const m = motion(Date.now());
-  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard, climb: carry.climb, course: carry.course, drift: carry.drift };
+  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard, climb: carry.climb, course: carry.course, drift: carry.drift, velocity: carry.straight?.v };
 }
 
 function registerIpc(): void {
