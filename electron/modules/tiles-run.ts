@@ -28,8 +28,33 @@ type Site = { id: number | string; tiles: Array<[string, unknown]> };
 type Definition = { family?: string; nearMin?: number; source?: { container?: string } };
 type Type = { name: string; container: string; nearMin: number; sum: string };
 
-/** Building types read from the game in one go: their pictures lie on the disk until they are painted. */
-const READ_TOGETHER = 8;
+/**
+ * What is read from the game lies on the disk until it is painted, and all types at once are several gigabytes. So they
+ * are read in batches: what lies there at once is to stay under `READ_LIMIT`. A batch's size is only known once it is
+ * read, so each is sized from what the ones before took, starting small.
+ */
+export const READ_LIMIT = 700e6;
+const READ_AIM = 350e6;
+const FIRST_BATCH = 2;
+const MOST_TYPES = 16;
+
+/** How many types to read next, and whether they may be read while the last batch still lies there. */
+export function nextBatch(bytes: number, types: number, totalBytes: number, totalTypes: number): { types: number; ahead: boolean } {
+  if (!totalBytes) return { types: FIRST_BATCH, ahead: false };
+  // the heavier of the last batch and of all so far
+  const each = Math.max(bytes / Math.max(types, 1), totalBytes / Math.max(totalTypes, 1));
+  const next = Math.min(MOST_TYPES, Math.max(1, Math.floor(READ_AIM / each)));
+  return { types: next, ahead: bytes + next * each <= READ_LIMIT };
+}
+
+async function bytesIn(dir: string): Promise<number> {
+  let sum = 0;
+  for (const e of await fs.readdir(dir, { withFileTypes: true }).catch(() => [])) {
+    const at = path.join(dir, e.name);
+    sum += e.isDirectory() ? await bytesIn(at) : ((await fs.stat(at).catch(() => null))?.size ?? 0);
+  }
+  return sum;
+}
 
 export const typeOf = (container: string) => container.toLowerCase().replace(/^tile_ht_a_/, '');
 
@@ -66,13 +91,17 @@ export function complete(sites: Site[], done: ReadonlySet<string>): string[] {
   return sites.filter((s) => s.tiles.every(([name]) => done.has(typeOf(name)))).map((s) => String(s.id));
 }
 
-/** The sites with the fewest types first, so that whole settlements appear early. */
-export function paintOrder(sites: Site[], pending: ReadonlySet<string>): string[] {
+/**
+ * The settlements named in `first` (the ones needed, the most wanted first), then the ones with the fewest types, so
+ * that whole settlements appear early.
+ */
+export function paintOrder(sites: Site[], pending: ReadonlySet<string>, first: string[] = []): string[] {
   const order: string[] = [];
   const left = new Set(pending);
   const needs = (s: Site) => new Set(s.tiles.map(([n]) => typeOf(n)).filter((t) => left.has(t)));
   while (left.size) {
-    const next = sites.map(needs).filter((n) => n.size).sort((a, b) => a.size - b.size)[0] ?? left;
+    const wanted = first.flatMap((id) => sites.filter((s) => String(s.id) === id)).map(needs).find((n) => n.size);
+    const next = wanted ?? sites.map(needs).filter((n) => n.size).sort((a, b) => a.size - b.size)[0] ?? left;
     for (const type of [...next]) {
       order.push(type);
       left.delete(type);
@@ -154,6 +183,8 @@ export async function buildTiles(d: {
   keep: string;
   out: string;
   signal: AbortSignal;
+  /** Settlements needed first (their site numbers), the most wanted first. */
+  first?: string[];
   step: (done: number, total: number) => void;
   /** The files there are so far; they are in `out`. */
   part?: (files: Listed) => void;
@@ -240,17 +271,20 @@ export async function buildTiles(d: {
 
   const { painters, threads } = await painting(d.program);
   // settlements with the fewest types missing first, so that each batch completes some
-  const order = paintOrder(sites, new Set(pending.keys()));
+  const order = paintOrder(sites, new Set(pending.keys()), d.first);
   const nearMin = Math.min(...[...pending.values()].map((t) => t.nearMin));
   let handled = 0;
+  let readMs = 0;
   const step = () => d.step(Math.floor((95 * handled) / Math.max(order.length, 1)), 100);
 
-  /** One batch, read from the game into `read`: what of it there is to paint, by name, with its placements. */
-  async function readBatch(types: Type[]): Promise<Map<string, string>> {
+  type Batch = { dir: string; types: Type[]; placements: Map<string, string>; bytes: number };
+  /** One batch, read from the game into its own folder: what of it there is to paint, by name, with its placements. */
+  async function readBatch(types: Type[], dir: string): Promise<Batch> {
+    const began = Date.now();
     const placements = new Map<string, string>();
-    const helperDir = path.join(read, 'helper');
-    const cache = path.join(read, 'cache');
-    await fs.mkdir(read, { recursive: true });
+    const helperDir = path.join(dir, 'helper');
+    const cache = path.join(dir, 'cache');
+    await fs.mkdir(dir, { recursive: true });
     const helper = startHelper(helperDir, { program: d.program, archive: d.archive });
     const stop = () => void helper.abort();
     d.signal.addEventListener('abort', stop);
@@ -287,7 +321,8 @@ export async function buildTiles(d: {
       await helper.abort();
     }
     d.signal.throwIfAborted();
-    return placements;
+    readMs += Date.now() - began;
+    return { dir, types, placements, bytes: await bytesIn(dir) };
   }
 
   let publishing = Promise.resolve();
@@ -295,7 +330,7 @@ export async function buildTiles(d: {
   const later = () => {
     publishing = publishing.then(publish).catch((e: Error) => void (publishFailed = e));
   };
-  async function paintBatch(placements: Map<string, string>): Promise<void> {
+  async function paintBatch({ dir, placements }: Batch): Promise<void> {
     const queue = [...placements.keys()];
     const stopped = new AbortController();
     const signal = AbortSignal.any([d.signal, stopped.signal]);
@@ -306,7 +341,7 @@ export async function buildTiles(d: {
         const out = path.join(painting_, name);
         try {
           await fs.copyFile(placements.get(name)!, path.join(placed, `${name}.json`));
-          await paintType(d.program, [d.paint, name, placements.get(name)!, path.join(read, 'cache'), out, String(threads)], signal);
+          await paintType(d.program, [d.paint, name, placements.get(name)!, path.join(dir, 'cache'), out, String(threads)], signal);
           const why = unlikeType(JSON.parse(await fs.readFile(path.join(out, 'report.json'), 'utf8')) as Parameters<typeof unlikeType>[0]);
           if (why) throw Error(why);
           await fs.writeFile(path.join(out, 'done.json'), JSON.stringify({ sum: type.sum }));
@@ -339,18 +374,45 @@ export async function buildTiles(d: {
 
   // what an earlier run painted can be shown at once
   later();
-  // read and painted a few at a time: what is read for all of them at once is several gigabytes
-  for (let at = 0; at < order.length; at += READ_TOGETHER) {
-    const types = order.slice(at, at + READ_TOGETHER).map((name) => pending.get(name)!);
-    try {
-      const placements = await readBatch(types);
-      handled += types.length - placements.size;
-      await paintBatch(placements);
-    } finally {
+  // read and painted in batches; the next is read while one is painted if both fit under the limit
+  let at = 0;
+  let batches = 0;
+  let size = nextBatch(0, 0, 0, 0);
+  let totalBytes = 0;
+  let totalTypes = 0;
+  let peak = 0;
+  const take = (count: number) => {
+    const types = order.slice(at, at + count).map((name) => pending.get(name)!);
+    at += types.length;
+    return types;
+  };
+  const begin = () => readBatch(take(size.types), path.join(read, String(batches++)));
+  let ahead: Promise<Batch> | null = null;
+  try {
+    while (ahead || at < order.length) {
+      const batch: Batch = await (ahead ?? begin());
+      ahead = null;
+      totalBytes += batch.bytes;
+      totalTypes += batch.types.length;
+      peak = Math.max(peak, batch.bytes);
+      size = nextBatch(batch.bytes, batch.types.length, totalBytes, totalTypes);
+      if (size.ahead && at < order.length) {
+        ahead = begin().then((b) => ((peak = Math.max(peak, batch.bytes + b.bytes)), b));
+        // awaited in the next round; a failure must not count as unhandled until then
+        ahead.catch(() => undefined);
+      }
+      handled += batch.types.length - batch.placements.size;
+      await paintBatch(batch);
       await publishing;
-      await fs.rm(read, { recursive: true, force: true });
+      await fs.rm(batch.dir, { recursive: true, force: true });
     }
+  } finally {
+    // nothing is taken away while a read or a putting together still runs
+    await (ahead as Promise<Batch> | null)?.catch(() => undefined);
+    await publishing;
+    await fs.rm(read, { recursive: true, force: true });
   }
+  if (batches) console.log(`[planet] ${d.id}: read in ${batches} batches, ${Math.round(readMs / 1000)} s of reading, ${Math.round(totalBytes / 1e6)} MB in all, at most ${Math.round(peak / 1e6)} MB at once`);
   d.signal.throwIfAborted();
 
   for (const [name, why] of Object.entries(failed)) warn(`${d.id}: ${name} is not painted: ${why}`);

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder } from '../../electron/modules/station-build';
 import { planetOf, readBundle, type Paint } from '../../electron/modules/station-paint';
-import { complete, paintOrder, typeOf, unlikeSites, unlikeType } from '../../electron/modules/tiles-run';
+import { complete, nextBatch, paintOrder, READ_LIMIT, typeOf, unlikeSites, unlikeType } from '../../electron/modules/tiles-run';
 
 const site = (id: number, ...types: string[]) => ({ id, tiles: types.map((t) => [`tile_ht_a_${t}`, []] as [string, unknown]) });
 const sites = [site(1, 'depot', 'pad', 'depot'), site(2, 'wall'), site(3, 'pad', 'wall', 'tower')];
@@ -32,6 +32,21 @@ test('a type without its materials does not count', () => {
 test('whole settlements are painted first, and only those are listed', () => {
   assert.deepEqual(paintOrder(sites, new Set(['depot', 'pad', 'wall', 'tower'])), ['wall', 'depot', 'pad', 'tower']);
   assert.deepEqual(complete(sites, new Set(['wall', 'depot', 'pad'])), ['1', '2']);
+  // the settlement that is needed goes first, however many types it has
+  assert.deepEqual(paintOrder(sites, new Set(['depot', 'pad', 'wall', 'tower']), ['3']), ['pad', 'wall', 'tower', 'depot']);
+});
+
+test('batches are sized from what the ones before took, and read ahead only when both fit', () => {
+  assert.deepEqual(nextBatch(0, 0, 0, 0), { types: 2, ahead: false });
+  assert.deepEqual(nextBatch(100e6, 2, 100e6, 2), { types: 7, ahead: true });
+  // heavy types: one batch at a time
+  const heavy = nextBatch(600e6, 2, 600e6, 2);
+  assert.equal(heavy.types, 1);
+  assert.equal(heavy.ahead, false);
+  assert.ok(nextBatch(10e6, 8, 10e6, 8).types <= 16);
+  // 400 MB lie there and 7 more types of 50 MB would be over the limit: not read ahead
+  assert.deepEqual(nextBatch(400e6, 8, 400e6, 8), { types: 7, ahead: false });
+  assert.ok(READ_LIMIT < 750e6);
 });
 
 test('the buildings are an entry of their own, which needs no recipe; an unknown part is not built', () => {

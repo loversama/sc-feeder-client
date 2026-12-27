@@ -14,6 +14,9 @@ const NEAR_MIN = 150;
 /** Named by the game's own files and not in the archive: nothing is wrong when these cannot be read. */
 const ABSENT = new Set(['objects/buildingsets/human/universal/prop/storage/ammo.mtl', 'textures/pu/metals/foil/foil_padding_a_diff.tif']);
 
+/** Brushes of the Nyx settlement buildings that their containers name and the archive does not hold. */
+const ABSENT_BRUSH = /\/brush\/designer_(3185|6408|6409|6410|6411|6412|6413|7244|7245|7247|7248|10888|10889|12373)\.cgfm?$/;
+
 /**
  * The rows of the whole layout in the frame of the outside shell, found by the container both readings hold. An
  * L-point station's whole layout stands in the system's coordinates.
@@ -119,7 +122,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
       for (let i = 0; i < done.length; i++) {
         const name = batch[i].line.split('\t')[1];
         if (done[i].ok) await after?.(batch[i], done[i]);
-        else if (!ABSENT.has(name.toLowerCase().replace(/^data\//, ''))) (failed[kind] ??= []).push(name);
+        else if (!ABSENT.has(name.toLowerCase().replace(/^data\//, '')) && !ABSENT_BRUSH.test(name.toLowerCase())) (failed[kind] ??= []).push(name);
         // where the containers stand is asked every time: the answer is a file that goes with the station
         if (kind !== 'station') asked?.add(batch[i].line);
       }
