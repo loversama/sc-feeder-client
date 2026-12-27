@@ -232,6 +232,10 @@ pub struct Lights {
     pub cracks: f64,
     /// 0 to 1: light falls on the skin's own flat faces instead of its rounded ones, so that edges stay hard
     pub hard: f64,
+    /// the most a crack brightens what it turns to the star, so many times
+    pub pale: f64,
+    /// 0 to 1: how much of all light a closed corner loses, the star's too
+    pub crevice: f64,
 }
 
 pub const AMBER: V = [1.0, 0.36, 0.05];
@@ -254,6 +258,8 @@ pub fn baked_lights(az: f64, el: f64) -> Lights {
         tint: [1.0; 3],
         cracks: CRACKS,
         hard: 0.0,
+        pale: 1.7,
+        crevice: 0.0,
     }
 }
 
@@ -453,7 +459,7 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
                     .map(|(_, tri, u, v)| original(pieces, tri, u, v))
                     .unwrap_or(Spot { cracks: [0.0; 3], albedo: mean });
                 albedo = along(albedo, spot.albedo, 0.25);
-                cracks += 0.25 * (1.0 + lights.cracks * dot(spot.cracks, lights.sun).clamp(-0.5, 0.5)).clamp(0.4, 1.7);
+                cracks += 0.25 * (1.0 + lights.cracks * dot(spot.cracks, lights.sun).clamp(-0.5, 0.5)).clamp(0.4, lights.pale);
             }
             // the light falls on the unthinned skin under this pixel, with all its edges
             let (p, n) = clean.hit(along(p, n, reach), n.map(|w| -w), 2.0 * reach).map_or((p, n), |(_, tri, u, v)| {
@@ -482,6 +488,8 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
                 add(lights.sun_light, facing / PI * seen as f64 / 4.0);
             }
             let ao = open(&trees, from, n);
+            // `skin.crevice`: a closed corner loses of everything
+            let shut = 1.0 - lights.crevice * (1.0 - ao);
             for &(way, colour) in &lights.fills {
                 add(colour, dot(n, way).max(0.0) / PI * (0.35 + 0.65 * ao));
             }
@@ -499,7 +507,7 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
                     add(colour, facing / PI / (4.0 * PI * far));
                 }
             }
-            let lit: V = std::array::from_fn(|c| (srgb((albedo[c] * light[c] * cracks * gain).clamp(0.0, 1.0)) * COLD[c] * lights.tint[c]).min(1.0));
+            let lit: V = std::array::from_fn(|c| (srgb((albedo[c] * light[c] * cracks * shut * gain).clamp(0.0, 1.0)) * COLD[c] * lights.tint[c]).min(1.0));
             let lit = calm(lit);
             for c in 0..3 {
                 // in steps of four: the eye doesn't see it, and the picture packs a good third smaller
@@ -584,7 +592,7 @@ mod tests {
         let skin = melt(&pieces.p, 4.0, 400, 10.0, None).unwrap();
         let mesh = unwrap(&skin, 128);
         let none = Bvh::new(&[]);
-        let lights = Lights { sun: [0.0, 0.0, 1.0], sun_light: [3.0; 3], fills: vec![([0.0, 0.0, -1.0], [0.1; 3])], sky_light: [0.05; 3], points: Vec::new(), reach: super::LAMP_REACH, tint: [1.0; 3], cracks: super::CRACKS, hard: 0.0 };
+        let lights = Lights { sun: [0.0, 0.0, 1.0], sun_light: [3.0; 3], fills: vec![([0.0, 0.0, -1.0], [0.1; 3])], sky_light: [0.05; 3], points: Vec::new(), reach: super::LAMP_REACH, tint: [1.0; 3], cracks: super::CRACKS, hard: 0.0, pale: 1.7, crevice: 0.0 };
         let run = |threads| {
             let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
             pool.install(|| paint(&skin, &mesh, &pieces, &none, &lights, 128, 1.0))

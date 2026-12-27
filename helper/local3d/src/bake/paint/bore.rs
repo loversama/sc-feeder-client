@@ -69,7 +69,7 @@ impl Bore {
         let mut out = Vec::with_capacity(count * SIDES * 6);
         for k in 1..=count {
             let part = k as f64 / (count + 1) as f64;
-            let (wide, down) = (self.radius * (1.0 - 0.7 * part), self.depth * 0.4 * part);
+            let (wide, down) = (self.radius * (1.0 - 0.7 * part), self.depth * 0.25 * part);
             let at = |i: usize, r: f64| {
                 let (sin, cos) = (i as f64 / SIDES as f64 * std::f64::consts::TAU).sin_cos();
                 [self.at[0] + cos * r, self.at[1] + sin * r, self.at[2] - down]

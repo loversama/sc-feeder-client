@@ -562,6 +562,9 @@ pub fn run(a: &Args) -> R<Value> {
         if count > 0 {
             let mut faint = plain(hex(station["bore"]["ring"].as_str().unwrap_or("")));
             faint.rough = 1.0;
+            // `bore.shine`: they show in the shaft's own shadow too
+            faint.glow = station["bore"]["shine"].as_f64().unwrap_or(0.0);
+            faint.glow_colour = Some(faint.colour);
             let kind = surfaces.add(faint);
             for tri in pit.rings(count).chunks_exact(3) {
                 for &p in tri {
@@ -703,6 +706,9 @@ pub fn run(a: &Args) -> R<Value> {
         // `skin.cracks`, `skin.hard`: how sharp the rock looks
         lights.cracks = station["skin"]["cracks"].as_f64().unwrap_or(lights.cracks);
         lights.hard = station["skin"]["hard"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+        // `skin.pale`, `skin.crevice`: less bright speckle, darker cracks in the body
+        lights.pale = station["skin"]["pale"].as_f64().unwrap_or(lights.pale).max(0.4);
+        lights.crevice = station["skin"]["crevice"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
         // `skin.glowReach`: metres a lamp's light is looked for
         lights.reach = station["skin"]["glowReach"].as_f64().unwrap_or(sheet::LAMP_REACH);
         lights.points = glows.iter().map(|&at| (at, sheet::AMBER.map(|v| v * glow))).collect();
