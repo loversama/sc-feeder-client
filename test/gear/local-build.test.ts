@@ -978,6 +978,21 @@ test('a reading waits for the party gear, a place wanted or not, and for nothing
   await r.models.dispose();
 });
 
+test('the game started again within half a minute of a check that found none: the builder waits at once', async () => {
+  let time = 1e9;
+  let verdict = { running: true, via: 'game-log' };
+  const waits = buildWaits({ verdict: () => verdict, check: async () => ({ steps: [{ step: 'tasklist', ok: true, found: false }] }), now: () => time });
+  waits();
+  await sleep();
+  assert.equal(waits(), false);
+  verdict = { running: false, via: '' };
+  time += 5_000;
+  assert.equal(waits(), false);
+  verdict = { running: true, via: 'game-log' };
+  time += 5_000;
+  assert.equal(waits(), true);
+});
+
 test('a log that was just written and is no longer: no wait while no game process was ever seen', async () => {
   let time = 1e9;
   let verdict = { running: true, via: 'game-log' };

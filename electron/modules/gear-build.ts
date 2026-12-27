@@ -39,7 +39,12 @@ export function buildWaits(d: { verdict: () => { running: boolean; via: string |
   let checkedAt = -Infinity;
   return () => {
     const { running, via } = d.verdict();
-    if (!running) return false;
+    if (!running) {
+      // what a check found before says nothing about the next start of the game
+      absent = false;
+      checkedAt = -Infinity;
+      return false;
+    }
     // 'cached' is the watcher holding on to its last yes for a minute, which may have been the log alone
     if (via !== 'game-log' && via !== 'cached') seen = true;
     if (seen) return true;
