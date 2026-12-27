@@ -49,10 +49,8 @@ function input(now: number): RouteInput {
   const position = getLivePosition();
   const carry = getCarried();
   const body = position?.bodyId ? bodyById(position.bodyId) : null;
-  const trip = snap?.trip;
   return {
     now,
-    arrived: trip?.stage === 'arrived' && trip.target ? { at: trip.since, names: [trip.target.id, trip.target.name] } : null,
     telemetry: s?.status === 'streaming',
     system: ['stanton', 'pyro', 'nyx'].find((n) => root.includes(n)) ?? null,
     path: path.flatMap((p) => [p.id, p.name]).filter(Boolean),
