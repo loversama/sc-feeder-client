@@ -4,7 +4,7 @@
  * config-manager's getCurrentLogPath().
  */
 import * as logger from './logger';
-import { getGameRoot, getStoredLogPath, isGameRootMigrated, setActiveLogPath, setGameRoot, setLogPath } from './config-manager';
+import { DEFAULT_LOG_FILE_PATH, getGameRoot, getStoredLogPath, isGameRootMigrated, setActiveLogPath, setGameRoot, setLogPath } from './config-manager';
 import {
   ChannelTracker,
   baseName,
@@ -17,7 +17,8 @@ import {
 } from './game-channels';
 
 import os from 'node:os';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
+import { findWindowsGame } from './windows-game-paths';
 import { linuxSettingsFix } from './linux-game-paths';
 
 const MODULE_NAME = 'Channels';
@@ -83,12 +84,34 @@ export async function migrateChannelSettings(): Promise<void> {
   logger.info(MODULE_NAME, root ? `Game root derived from the log path: ${root}` : 'Non-standard log path: staying in single-file mode');
 }
 
+/** Windows, and no folder of the player's own choosing: still the default, or the chosen one holds no game. */
+async function findOnWindows(): Promise<void> {
+  if (process.platform !== 'win32') return;
+  const root = getGameRoot();
+  const logPath = getStoredLogPath();
+  const untouched = logPath === DEFAULT_LOG_FILE_PATH && (!root || root === pathFor(logPath).dirname(pathFor(logPath).dirname(logPath)));
+  if (!untouched && (existsSync(logPath) || (root && (await discoverChannels(root)).length))) return;
+  let launcherLog: string | null = null;
+  try {
+    launcherLog = readFileSync(pathFor(logPath).join(process.env.APPDATA ?? '', 'rsilauncher', 'logs', 'log.log'), 'utf8').slice(-2_000_000);
+  } catch {
+    /* no launcher log: the usual folders still */
+  }
+  const found = await findWindowsGame({ launcherLog });
+  if (!found) return void logger.warn(MODULE_NAME, 'Star Citizen was not found in the usual folders. Choose your Star Citizen folder in Settings.');
+  if (found.root === root) return;
+  setGameRoot(found.root);
+  setLogPath(found.logPath);
+  logger.info(MODULE_NAME, `Star Citizen found: ${found.root}`);
+}
+
 /**
  * Start tracking channels and pick the initial active one (no notification: the caller reads the
  * log itself). Safe to call again after the root changed.
  */
 export async function initChannels(opts: { reset?: boolean } = {}): Promise<ChannelInfo | null> {
   await migrateChannelSettings();
+  await findOnWindows();
   if (!tracker) {
     tracker = new ChannelTracker({ discover, log: (l, m) => logger[l === 'debug' ? 'debug' : l](MODULE_NAME, m) });
     tracker.onActive((c, prev) => {
