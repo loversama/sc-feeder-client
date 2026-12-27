@@ -81,8 +81,8 @@ pub fn cut(s: &Shape) -> (Vec<V>, Vec<u32>) {
 
 /// The rocks the map shows, largest first, and which of the game's shapes they use. `radius`: metres of one body radius,
 /// `body`: corners of the far rock in body radii. `scatter`: so many more drift just clear of the body, in places of
-/// their own (the game's belt is not in the station's files).
-pub fn place(crumbs: &[Crumb], radius: f64, body: &[V], scatter: usize) -> (Vec<Rock>, Vec<usize>) {
+/// their own (the game's belt is not in the station's files), `grow` times the usual size.
+pub fn place(crumbs: &[Crumb], radius: f64, body: &[V], scatter: usize, grow: f64) -> (Vec<Rock>, Vec<usize>) {
     let around: Vec<(f64, f64)> = body.iter().map(|p| (p[2].atan2(p[0]), p[0].hypot(p[2]))).collect();
     let apart = |a: f64, b: f64| (a - b).sin().atan2((a - b).cos()).abs();
     let reach = |a: f64| around.iter().filter(|&&(az, _)| apart(az, a) < 0.2).fold(1.0f64, |m, &(_, r)| m.max(r));
@@ -125,7 +125,7 @@ pub fn place(crumbs: &[Crumb], radius: f64, body: &[V], scatter: usize) -> (Vec<
     for k in 0..if chosen.is_empty() { 0 } else { scatter } {
         let n = |salt| super::lamps::chance([k as f64, 0.0, 0.0], salt);
         let az = TAU * n(8) - PI;
-        let size = 0.025 + 0.045 * n(9) * n(9);
+        let size = (0.025 + 0.045 * n(9) * n(9)) * grow;
         let flat = (reach(az) + size + 0.03 + 0.45 * n(10)).min(1.7);
         if flat > 1.22 && apart(az, PI / 2.0) < 38.0 * PI / 180.0 {
             continue;
@@ -206,11 +206,11 @@ mod tests {
     #[test]
     fn far_rocks_come_in_close_and_two_in_one_place_are_one() {
         let all = [crumb([50.0, 0.0, 0.0], 40.0), crumb([52.0, 0.0, 0.0], 30.0), crumb([-9000.0, 0.0, 0.0], 100.0)];
-        let (rocks, chosen) = place(&all, 1000.0, &[[1.0, 0.0, 0.0]], 0);
+        let (rocks, chosen) = place(&all, 1000.0, &[[1.0, 0.0, 0.0]], 0, 1.0);
         assert_eq!((rocks.len(), chosen), (2, vec![0]));
         assert!(rocks.iter().all(|r| r.at[0].hypot(r.at[2]) <= 1.75 && r.size <= 0.1));
         assert!(rocks.iter().all(|r| (r.quat.iter().map(|q| q * q).sum::<f64>() - 1.0).abs() < 1e-9));
-        let (more, _) = place(&all, 1000.0, &[[1.0, 0.0, 0.0]], 40);
+        let (more, _) = place(&all, 1000.0, &[[1.0, 0.0, 0.0]], 40, 1.0);
         assert!(more.len() > 30 && more[2..].iter().all(|r| r.at[0].hypot(r.at[2]) <= 1.7 && r.at[1] >= -0.2 && r.at[1] <= 0.3));
     }
 

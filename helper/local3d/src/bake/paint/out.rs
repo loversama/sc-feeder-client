@@ -164,6 +164,8 @@ pub struct Done<'a> {
     pub crumbs: (Vec<super::crumbs::Crumb>, Vec<super::crumbs::Shape>),
     /// and so many more that drift just clear of the body
     pub scatter: usize,
+    /// those drifting ones so many times as large
+    pub grow: f64,
 }
 
 /// One corner as the map gets it.
@@ -439,6 +441,8 @@ struct Painting<'a> {
     /// metres a lamp's dot is across at least, and the warm pool round each warm lamp: metres and strength
     dot: f64,
     pool: Option<(f64, f64)>,
+    /// the lit parts of the baked rock, so many times as bright from above
+    top: f64,
 }
 
 impl Painting<'_> {
@@ -505,7 +509,11 @@ impl Painting<'_> {
                         // a baked rock is its picture, lit already
                         if let Some((_, picture)) = self.rock.filter(|r| t >= r.0) {
                             let spot = std::array::from_fn(|j| (u * corners[0].uv[j] + v * corners[1].uv[j] + q * corners[2].uv[j]) / UV_STEPS);
-                            let colour = super::sheet::sample(picture, spot);
+                            let mut colour = super::sheet::sample(picture, spot);
+                            // (the sheet holds its lit faces down for the tipped mesh, where far more of them show)
+                            let lum = 0.2126 * colour[0] + 0.7152 * colour[1] + 0.0722 * colour[2];
+                            let lit = ((lum - 0.07) / 0.15).clamp(0.0, 1.0);
+                            colour = colour.map(|v| (v * (1.0 + (self.top - 1.0) * lit)).min(1.0));
                             for j in 0..3 {
                                 px[k * 4 + j] = byte(colour[j] * 255.0);
                             }
@@ -840,7 +848,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     }
     // the loose rocks: where the game has its crumbs, the far ones pulled in
     let body: Vec<[f64; 3]> = rock_index.iter().map(|&i| near[i as usize].p).collect();
-    let (loose, chosen) = if body.is_empty() { (Vec::new(), Vec::new()) } else { super::crumbs::place(&d.crumbs.0, r, &body, d.scatter) };
+    let (loose, chosen) = if body.is_empty() { (Vec::new(), Vec::new()) } else { super::crumbs::place(&d.crumbs.0, r, &body, d.scatter, d.grow) };
     let loose_shapes: Vec<_> = chosen.iter().map(|&k| super::crumbs::cut(&d.crumbs.1[k])).collect();
     times.lap("levels");
 
@@ -861,7 +869,8 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     let heights: Vec<u8> = h.iter().map(|&v| byte(((v - low) / (high - low)) * 255.0)).collect();
     let spot = d.outer.spot.unwrap_or(if radius.is_some() { [0.0, 0.0, 0.0] } else { [1200.0, -500.0, 0.0] });
     let mut lamps = d.lamps.clone();
-    if d.ground.is_none() {
+    // `beacons: false`: no red lamp at the highest and lowest point
+    if d.ground.is_none() && station["beacons"].as_bool() != Some(false) {
         for sign in [1.0, -1.0] {
             let mut best = 0;
             for v in (0..p.len()).step_by(3) {
@@ -905,6 +914,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         rock: d.rock.as_ref(),
         dot: station["skin"]["dot"].as_f64().unwrap_or(7.0),
         pool: station["skin"]["pool"]["reach"].as_f64().map(|reach| (reach, station["skin"]["pool"]["strength"].as_f64().unwrap_or(0.3))),
+        top: station["skin"]["top"].as_f64().unwrap_or(1.0),
         snow: if family["light"]["snow"].is_null() { [1.0; 3] } else { three(&family["light"]["snow"]) },
     };
     let top_size = station["topSize"].as_u64().unwrap_or(1024) as usize;

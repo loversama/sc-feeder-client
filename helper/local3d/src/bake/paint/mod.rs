@@ -744,6 +744,7 @@ pub fn run(a: &Args) -> R<Value> {
         rock: rock_sheet,
         crumbs: (loose_rocks, shapes),
         scatter: station["skin"]["scatter"].as_u64().unwrap_or(0).min(60) as usize,
+        grow: station["skin"]["grow"].as_f64().unwrap_or(1.0),
     };
     let (files_written, mut report) = out::write(done, &mut times)?;
     report["seconds"] = Value::Object(times.all);
