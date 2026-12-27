@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { startHelper } from '../../helper/local3d/bake/builder.mjs';
 import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
+import { buildPlanet } from './planet-run';
 import type { Listed, StationRunner } from './station-build';
 import { EXPECTED, type Expected } from './station-paint';
 
@@ -160,12 +161,16 @@ export function stationRunner(d: {
       const entry = paint.stations.get(id)!;
       return withReading(signal, async (at) => {
         console.log(`[station] ${id}: the helper holds ${await helperMB(at.helper)} MB, ${at.stations} read before`);
+        if (entry.planet) {
+          step(10, 100);
+          return buildPlanet(id, entry.planet, at.helper, at.dir, out);
+        }
         const made = await exportStation({
           helper: at.helper,
           helperDir: at.dir,
           cache: at.cache,
           shared: at.shared,
-          source: entry.source,
+          source: entry.source!,
           // parts narrower than this are not painted with their own material: the painter goes by the same number
           nearMin: entry.nearMin,
           raw: true,

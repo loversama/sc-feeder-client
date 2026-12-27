@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { firstColours, gearRank, nothingKnown, placeRank, RANK, shapeFamily, type Situation } from '../../shared/local3d-order';
+import { firstColours, gearRank, nothingKnown, placeRank, planetRank, RANK, shapeFamily, type Situation } from '../../shared/local3d-order';
 import { buildWishes, gearKeys, KEPT_MS, placeIds, SETTLE_MS } from '../../electron/modules/build-wishes';
 import { BACKOFF_MS, EVERY_MS, MIN_GAP_MS, partyReader } from '../../electron/modules/party-read';
 import { getPlace } from '../../shared/places';
@@ -183,4 +183,13 @@ test('the party list is read at the start, when somebody joins or leaves, and ev
   look.heard();
   assert.equal(await after(5000), 10, 'a page has just read it');
   assert.equal(await after(EVERY_MS), 11);
+});
+
+test('a planet goes by who is at it or jumping there, else it waits like another system', () => {
+  const at = (over: Partial<Situation>) => planetRank('nyx-i-far', { ...nothingKnown(), system: 'nyx', ...over });
+  assert.ok(getPlace('nyx-i'), 'the planet is a place');
+  assert.equal(at({ here: new Set(['nyx-i', 'nyx']) }), RANK.here);
+  assert.equal(at({ to: new Set(['nyx-i']) }), RANK.jumping);
+  assert.equal(at({ party: { gear: new Set(), places: new Set(['nyx-i']) } }), RANK.partyPlaces);
+  assert.equal(at({}), RANK.otherSystems);
 });

@@ -57,6 +57,14 @@ It is not yet called by the app.
 battery), and memory planned within a quarter of what is free, never over 4 GB; under 8 GB free one painter within
 2 GB and four threads. `plan` prints it. It also says how many painters may run at once; the app still runs one.
 
+## A planet's far view (`planet-far`)
+
+Job `planet-far <system> <body> <recipe>` (tab separated, the recipe as JSON on one line) reads the planet's global maps and
+writes `planet/<body>/height.bin`, `climate.bin`, `depth.bin`, `terrain.png` and `weather.png` (with a `radius` in the recipe also `coverage.bin` and `ecology.json`, where the forests are; with `closeUp` also the soil, the leaf and crown pictures and the tree: `soil.png`, `birch.png`, `crown.png`, `birch0.json`, `birch1.json`), the names the map's planet engine
+loads. The recipe holds our own colours and the planet's height range (`check/planet-recipe.json` is an example); no
+planet is named in the code. With a `river` colour the rivers are drawn too, from the planet's rules file in its own
+container (at this map size they are a few pixels each). The job answers with the share of land and of cloud, to check a build by.
+
 ## In the installer
 
 `node stage.mjs` after a release build puts the program, StarBreaker's licence and the licence texts of every Rust
@@ -169,7 +177,12 @@ A station is built from the player's archive and our paint files: `bake/station-
 them without an app update; the last good bundle is kept for a start offline). A
 station is built when the map asks for it, and after the yes all of them, one at a time, after own gear and only while
 the game is closed. It is built again when its paint, the builder (`STATION_BUILDER`) or a game file it was made from
-changes. Orbital stations only: a city needs a reader of its own. In development `VOIDLOG_STATION_PAINT` names a
+changes. Orbital stations only: a city needs a reader of its own.
+
+A planet's far view is one more unit of the same list (`planet-run.ts`): the paint bundle's `planets`
+(`{ "<id>": { "system", "body", "recipe", "expect": { "land", "cloud" } } }`) names it, `station(<id>)` answers with
+`files` `height`, `climate`, `depth`, `cover`, `ecology`, `terrain` and `weather`, the files the map's planet engine loads as `height.bin`,
+`climate.bin`, `depth.bin`, `terrain.png` and `weather.png` (with a `radius` in the recipe also `coverage.bin` and `ecology.json`, where the forests are; with `closeUp` also the soil, the leaf and crown pictures and the tree: `soil.png`, `birch.png`, `crown.png`, `birch0.json`, `birch1.json`). In development `VOIDLOG_STATION_PAINT` names a
 folder of paint files instead of the site's.
 
 ## A station (`bake/station.mjs`)

@@ -6,6 +6,7 @@ pub mod gear;
 mod js;
 pub mod light;
 pub mod paint;
+pub mod planet;
 
 /// CPU seconds this process has used, all threads.
 #[cfg(windows)]
