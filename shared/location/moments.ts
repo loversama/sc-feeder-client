@@ -26,8 +26,9 @@ export type Moment = {
   gone?: true;
 };
 
-/** The position's ± holds the truth, so up to this it is a real spot to put a pin on, metres. */
+/** The position's ± holds the truth, so up to this it is a real spot to put a pin on, metres: a ship, and a death. */
 export const MAX_MARK_ERROR = 500;
+export const MAX_DEATH_ERROR = 5000;
 
 export type MomentFacts = {
   now: number;
@@ -43,12 +44,12 @@ export type MomentFacts = {
 const SYSTEMS = ['stanton', 'pyro', 'nyx'];
 const round = (x: number) => Math.round(x * 1e6) / 1e6;
 
-function spotOf(f: MomentFacts): { spot: Spot; error?: number } | null {
+function spotOf(f: MomentFacts, maxError: number): { spot: Spot; error?: number } | null {
   const p = f.position;
   const system = (p?.system || f.site?.body.system || f.system) as Spot['system'];
   if (!SYSTEMS.includes(system)) return null;
   const place = f.site?.id ?? p?.near?.id;
-  if (p && p.error <= MAX_MARK_ERROR) {
+  if (p && p.error <= maxError) {
     const at = p.bodyId
       ? { body: p.bodyId, lat: round(p.lat), lon: round(p.lon) }
       : f.point
@@ -66,7 +67,7 @@ export function momentOf(event: { type: string; at: string; vehicle?: { classNam
   if (event.type === 'vehicle_entered') return { kind: 'ship', age, gone: true };
   const kind = event.type === 'player_dead' ? 'death' : event.type === 'vehicle_exited' ? 'ship' : null;
   if (!kind) return null;
-  const where = spotOf(f);
+  const where = spotOf(f, kind === 'death' ? MAX_DEATH_ERROR : MAX_MARK_ERROR);
   if (!where) return null;
   const ship = event.vehicle?.className?.slice(0, 80);
   return { kind, age, ...where, ...(ship ? { ship } : {}) };

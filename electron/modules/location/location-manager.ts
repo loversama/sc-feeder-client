@@ -9,7 +9,9 @@ import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
 import { sendMoment } from './moments-sender';
-import { momentOf } from '../../../shared/location/moments';
+import { momentOf, type Moment, type MomentFacts } from '../../../shared/location/moments';
+import { ShipWatch } from '../../../shared/location/ship-moments';
+import { onOwnShipLost } from './ship-lost';
 import { siteNamed } from '../../../shared/location/geo';
 import { motionOf } from './motion';
 import { initRoute, stopRoute } from './route-manager';
@@ -147,17 +149,37 @@ function registerIpc(): void {
   ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus }));
 }
 
-/**
- * Own death and leaving the ship, for the private markers on the map (the website's switch decides whether they are
- * kept). Only from the running game: when it closes, telemetry reports the ship as left too.
- */
-function noteMoment(event: { type: string; at: string; vehicle?: { className?: string | null } }): void {
-  if (!streaming() || !isGameRunning() || !getTelemetrySettings().telemetryShare) return;
-  const now = Date.now();
+const ship = new ShipWatch();
+
+function momentFacts(now: number): MomentFacts {
   const names = snapshot(now)?.where?.path.map((x) => x.name) ?? [];
   const system = systemNow(now);
-  const moment = momentOf(event, { now, position: service.position(), point: service.carried?.point ?? null, site: siteNamed(names, system), system });
-  if (moment) void sendMoment(moment);
+  return { now, position: service.position(), point: service.carried?.point ?? null, site: siteNamed(names, system), system };
+}
+/** Only from the running game (when it closes, telemetry reports the ship as left too), and only while shared. */
+const notes = () => streaming() && isGameRunning() && getTelemetrySettings().telemetryShare;
+const note = (moment: Moment | null) => void (moment && notes() && sendMoment(moment));
+
+/**
+ * Own death and leaving the ship, for the private markers on the map (the website's switch decides whether they are
+ * kept).
+ */
+function noteEvent(event: { type: string; at: string; vehicle?: { className?: string | null } }): void {
+  if (!notes()) return;
+  const now = Date.now();
+  const name = event.vehicle?.className ?? (event as { data?: { className?: string } }).data?.className ?? '';
+  if (event.type === 'player_dead') note(momentOf(event, momentFacts(now)));
+  else if (event.type === 'vehicle_exited') ship.left(Date.parse(event.at));
+  else if (event.type === 'vehicle_entered') note(ship.entered(name, now));
+}
+
+/** How the ship is while the player sits in it; and whether they have now been out of it long enough. */
+function watchShip(now: number): void {
+  if (!notes()) return ship.clear();
+  const m = motion(now);
+  const name = getTelemetryService()?.state.self(now).ship?.className;
+  if (m?.aboard && name) ship.seated(name, !m.quantum && (m.landed || (m.speed ?? 0) < 1), momentFacts(now));
+  note(ship.tick(now));
 }
 
 export function initLocation(): void {
@@ -168,12 +190,13 @@ export function initLocation(): void {
   });
   getTelemetryService()?.on('event', (e: { type: string; at: string; vehicle?: { className?: string | null } }) => {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
-    noteMoment(e);
+    noteEvent(e);
   });
   service.start();
+  onOwnShipLost((name) => note(ship.destroyed(name, Date.now())));
   initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
-  sendTimer = setInterval(() => sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone()), 500);
+  sendTimer = setInterval(() => (watchShip(Date.now()), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
   const win = winKeys();
   if (!win) return;
   auto = autoAsk(win);
