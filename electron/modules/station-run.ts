@@ -83,17 +83,20 @@ function paintWith(program: string, args: string[], signal: AbortSignal, step: (
     child.stdout.on('data', keep);
     // `{"event":"step","done":2,"total":7}`, one line each, from a painter that says how far it is
     let line = '';
+    // why the painter gave up, which it says as an event of its own
+    let why = '';
     child.stdout.on('data', (b: Buffer) => {
       const lines = (line + b.toString()).split('\n');
       line = lines.pop() ?? '';
       for (const said of lines) {
         const share = stepShare(said);
         if (share !== null) step(share);
+        else if (said.includes('"event":"error"')) why = said;
       }
     });
     child.stderr.on('data', keep);
     child.on('error', reject);
-    child.on('close', (status) => (status === 0 ? resolve() : reject(Error(`the painter ended with ${status}: ${said.trim().split('\n').pop()}`))));
+    child.on('close', (status) => (status === 0 ? resolve() : reject(Error(`the painter ended with ${status}: ${why || said.trim().split('\n').pop()}`))));
   });
 }
 

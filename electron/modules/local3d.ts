@@ -213,6 +213,7 @@ const stations = localStations({
   paintFolder: () => (!app.isPackaged ? process.env.VOIDLOG_STATION_PAINT : undefined),
   on: () => offered() && isOn(),
   everything: () => getLocal3dYes(),
+  version: app.getVersion(),
   gear: () => builder,
   order: stationRank,
   gearWhy: () => why,
