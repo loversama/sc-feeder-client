@@ -311,7 +311,7 @@ onUnmounted(() => clearInterval(timer));
         <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. Your copied text is put back.">
           <el-switch :model-value="settings.locationAutoAsk" aria-label="Type /showlocation for me" @change="(v: boolean) => save({ locationAutoAsk: v })" />
         </SettingRow>
-        <SettingRow label="At most every" help="Seconds. It asks only when the position has become too loose.">
+        <SettingRow :label="`At most every ${settings.locationAskGap} s`" help="It asks only when the position has become too loose.">
           <el-slider :model-value="settings.locationAskGap" :min="10" :max="30" :step="5" show-stops aria-label="Smallest time between two, seconds" style="width: 180px" @change="(v: number) => save({ locationAskGap: v })" />
         </SettingRow>
         <SettingRow label="Key to do it once" help="Works in the game, also with the switch off.">
