@@ -13,7 +13,7 @@ createApp({
     onMounted(() => document.documentElement.setAttribute('data-ready', ''));
     const top = innerWidth < 680 ? 119 : innerWidth < 900 ? 86 : 56;
     return () => h('div', { style: `position:fixed;inset:0;background:#131317;font-family:Inter,sans-serif` }, [
-      h(WhatsNewPage, { style: `position:absolute;inset:${top}px 0 0`, version: r.version, useTheme: q.has('use') ? () => {} : undefined }),
+      h(WhatsNewPage, { style: `position:absolute;inset:${top}px 0 0`, version: r.version, onDone: () => document.documentElement.setAttribute('data-done', ''), useTheme: q.has('use') ? () => {} : undefined }),
     ]);
   },
 }).mount('#app');
