@@ -238,8 +238,9 @@ fn cell_mean(atlas: &[f32], tile: usize) -> [f64; 3] {
     sum.map(|v| v * 2.0 / (CELL * CELL) as f64)
 }
 
-/// `pictures`: the sheet, when the paint file asks for `farPicture`.
-fn thin(near: &[Near], index: &[u32], target: usize, pictures: Option<&[f32]>) -> (Vec<Near>, Vec<u32>) {
+/// `pictures`: the sheet, when the paint file asks for `farPicture`. `error`: the paint file's `farError`, how far (as
+/// part of the model's size) the careful thinning may move a surface before the coarse one takes over.
+fn thin(near: &[Near], index: &[u32], target: usize, pictures: Option<&[f32]>, error: Option<f32>) -> (Vec<Near>, Vec<u32>) {
     // a small station can have fewer triangles than the level asks for
     let target = target.min(index.len() / 3);
     let mut at: HashMap<[i64; 3], u32> = HashMap::new();
@@ -257,8 +258,10 @@ fn thin(near: &[Near], index: &[u32], target: usize, pictures: Option<&[f32]>) -
         })
         .collect();
     // Prune
-    let mut out = mesh::simplify(&weld, &pos, target * 3, 0.03, 8);
-    if out.len() > target * 4 {
+    // A large error lets big roofs fold in while small parts keep their triangles. With `farError` the careful step
+    // stops early and the coarse one, which keeps the outline, does the rest, down to the asked number.
+    let mut out = mesh::simplify(&weld, &pos, target * 3, error.unwrap_or(0.03), 8);
+    if out.len() > target * if error.is_some() { 3 } else { 4 } {
         out = mesh::simplify_sloppy(&out, &pos, target * 3, 0.05);
     }
     let mut used: HashMap<u32, u32> = HashMap::new();
@@ -729,8 +732,9 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     let (mid_target, far_target) = (target("mid", 30000), target("far", 8000));
     // off unless asked for: the stations as approved show the bare paint further away
     let pictures = station["farPicture"].as_bool().or_else(|| family["farPicture"].as_bool()).unwrap_or(false).then_some(&atlas[..]);
+    let error = station["farError"].as_f64().or_else(|| family["farError"].as_f64()).map(|v| v as f32);
     let ((mid, far_level), near_mesh) = rayon::join(
-        || rayon::join(|| thin(&near, &d.index, mid_target, pictures), || thin(&near, &d.index, far_target, pictures)),
+        || rayon::join(|| thin(&near, &d.index, mid_target, pictures, error), || thin(&near, &d.index, far_target, pictures, error)),
         || paint_mesh(&near, d.index.clone(), ext, city),
     );
     let (mid_tris, far_tris) = (mid.1.len() / 3, far_level.1.len() / 3);
