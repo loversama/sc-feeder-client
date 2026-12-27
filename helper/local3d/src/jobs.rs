@@ -313,7 +313,19 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                     rivers,
                     plants,
                 };
-                let made = crate::bake::planet::far(&maps, &look)?;
+                let mut made = crate::bake::planet::far(&maps, &look)?;
+                if let Some(files) = &look.close_up {
+                    let named = |key: &str| files[key].as_str().ok_or_else(|| format!("the planet's recipe lacks closeUp.{key}"));
+                    let mut picture = |key: &str, widest: u32| -> R<_> {
+                        crate::bake::paint::input::decode_picture(&ctx.picture(named(key)?, widest, &mut done)?)
+                    };
+                    let (soil, leaves, crown) = (picture("soil", 1024)?, picture("leaves", 1024)?, picture("crown", 256)?);
+                    let header = ctx.entry(named("tree")?)?;
+                    let vertices = ctx.read(ctx.entry(&format!("{}m", header.name))?, &mut done)?;
+                    let tree = starbreaker_3d::parse_skin_pair(&vertices, Some(&ctx.read(header, &mut done)?))?;
+                    let scale = files["scale"].as_f64().unwrap_or(1.0) as f32;
+                    made.files.extend(crate::bake::planet::ground::files(crate::bake::planet::ground::Ground { soil, leaves, crown, tree, scale })?);
+                }
                 for (file, data) in &made.files {
                     ctx.out.write(&["planet", body, file], data)?;
                     done.written += data.len() as u64;

@@ -2,6 +2,7 @@
 //! space (sea depth in its alpha) and the clouds. The colours come from the caller's recipe; no planet is named here.
 
 pub mod cover;
+pub mod ground;
 
 use crate::R;
 use crate::bake::paint::input::{Picture, encode_png};
@@ -32,6 +33,8 @@ pub struct Recipe {
     pub river: Option<Rgb>,
     /// The planet's radius in metres; None for a planet without forests.
     pub radius: Option<f64>,
+    /// The game files of the ground and the tree close up (`soil`, `leaves`, `crown`, `tree`, `scale`), if asked for.
+    pub close_up: Option<Value>,
 }
 
 impl Recipe {
@@ -54,6 +57,7 @@ impl Recipe {
             ice: rgb(&v["ice"])?,
             river: (!v["river"].is_null()).then(|| rgb(&v["river"])).transpose()?,
             radius: v["radius"].as_f64(),
+            close_up: v.get("closeUp").cloned(),
         })
     }
 }

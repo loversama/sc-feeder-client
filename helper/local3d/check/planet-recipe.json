@@ -1,4 +1,4 @@
-{"radius": 1000000, 
+{"radius": 1000000, "closeUp": {"soil": "data/textures/planets/surface/ground/soil_01/soil_01_grassy_diff.dds", "leaves": "data/objects/planets/flora/tree/betula_01/betula_01_diff.dds", "crown": "data/objects/planets/flora/tree/betula_01/bboards/betula_01_mature_a_bboard_index.dds", "tree": "data/objects/planets/flora/tree/betula_01/betula_01_mature_a.cgf", "scale": 1.23}, 
   "height": { "min": -6000, "max": 6000 },
   "cloudSeed": 178,
   "soil": { "keep": 0.56, "add": [71, 62, 48] },
