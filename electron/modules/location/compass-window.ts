@@ -150,15 +150,11 @@ function tick(): void {
       const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle });
       // the person the route box already names with a distance is not listed again
       const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
-<<<<<<< HEAD
       const drawn = calm.next(compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals()), now);
       held = gate.next(drawn, now);
       // gone softly: the window stays for the fade
       if (stripDrawn && !held) hideAt = now + GOING_MS;
       stripDrawn = !!held;
-=======
-      held = calm.next(compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals()), now);
->>>>>>> origin/main
     }
     compass = held;
   } else if (on && running && now - heldAt < DROP_MS) compass = held;
