@@ -159,16 +159,16 @@ pub fn cells(prims: &[Prim], m: &Matrix, near: f64) -> HashSet<i64> {
     out
 }
 
-/// `thin`: a mesh thinned once, to `metres` off its true surface, before it is placed.
-///
-/// Corners in one place are welded, so that small gaps close. Welding by place alone gives every face there the picture
-/// spot of whichever corner came first, and the pictures come out as long streaks. With `pictures` (the paint file's
-/// `thinKeepsPictures`) corners with their own picture spot stay apart, on exactly the same place, and the thinning
-/// weighs the picture's error like the shape's. It may then move the shape only half as far, or small parts are lost.
-pub fn thinned(prims: Vec<Prim>, metres: f64, pictures: bool) -> Vec<Prim> {
+/// Parts thinned to `metres`. Corners are joined by place, which gives a face that shares a place with another the picture
+/// spot of whichever corner came first, and the pictures come out as long streaks. So a part that shows a picture
+/// (`pictured`, only with the paint file's `thinKeepsPictures`) keeps corners with their own picture spot apart, on exactly
+/// the same place, and the thinning weighs the picture's error like the shape's. A plain part has no picture to smear.
+pub fn thinned(prims: Vec<Prim>, metres: f64, pictured: &[bool]) -> Vec<Prim> {
     prims
         .into_iter()
-        .map(|mut pr| {
+        .enumerate()
+        .map(|(at_prim, mut pr)| {
+            let pictures = pictured.get(at_prim).copied().unwrap_or(false);
             if !(metres != 0.0) || pr.idx.len() < 300 {
                 return pr;
             }
@@ -203,7 +203,7 @@ pub fn thinned(prims: Vec<Prim>, metres: f64, pictures: bool) -> Vec<Prim> {
                 // ErrorAbsolute and Prune
                 super::mesh::simplify(&weld, &pos, 0, metres as f32, 4 | 8)
             } else {
-                super::mesh::simplify_pictures(&weld, &pos, &spots, 3.0, (metres * 0.5) as f32)
+                super::mesh::simplify_pictures(&weld, &pos, &spots, 3.0, metres as f32)
             };
             pr.idx = out.iter().map(|&k| rep[k as usize]).collect();
             pr

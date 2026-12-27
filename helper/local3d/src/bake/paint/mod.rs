@@ -298,6 +298,9 @@ pub fn run(a: &Args) -> R<Value> {
         hi: [f64; 3],
         drawn: bool,
         boxed: bool,
+        /// Metres to thin to (the paint file's `thin`), and the size under which loose bits go.
+        thin: Option<f64>,
+        bit: f64,
     }
     let boxed = if family["boxed"].is_null() { None } else { Some(regex(&family["boxed"]["mesh"])?) };
     // `finer`: meshes whose coarsest level loses their shape (a station's big rock seen from close by)
@@ -309,7 +312,7 @@ pub fn run(a: &Args) -> R<Value> {
                 return Ok(None);
             }
             let order = if g.base.contains("core_c_ring") { ["_lod3", "_lod2", "_lod4", ""] } else if finer.as_ref().is_some_and(|re| re.is_match(&g.base)) { ["_lod2", "_lod3", "_lod4", ""] } else { ["_lod4", "_lod3", "_lod2", ""] };
-            let Some(mut prims) = meshes.first(&g.base, order)? else { return Ok(None) };
+            let Some(prims) = meshes.first(&g.base, order)? else { return Ok(None) };
             let mut lo = [f64::INFINITY; 3];
             let mut hi = [f64::NEG_INFINITY; 3];
             for pr in &prims {
@@ -321,28 +324,19 @@ pub fn run(a: &Args) -> R<Value> {
                 }
             }
             if meshes.size(&g.base)? < near_min {
-                return Ok(Some(Loaded { prims: Vec::new(), keep: Vec::new(), lo, hi, drawn: false, boxed: false }));
+                return Ok(Some(Loaded { prims: Vec::new(), keep: Vec::new(), lo, hi, drawn: false, boxed: false, thin: None, bit: 0.0 }));
             }
             // `bits`: a layer's own size under which loose bits go
             let bit = station["bits"][&g.layer].as_f64().unwrap_or(bit);
-            if !station["thin"].is_null() {
-                let metres = station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0);
-                prims = shape::thinned(prims, metres, station["thinKeepsPictures"].as_bool().or(family["thinKeepsPictures"].as_bool()).unwrap_or(false));
-            }
-            let is_boxed = boxed.as_ref().is_some_and(|re| re.is_match(&g.base));
-            let keep = if is_boxed {
-                prims = vec![shape::plain_boxes(&prims, bit)];
-                vec![(0..prims[0].idx.len() / 3).map(|i| i * 3).collect()]
-            } else {
-                shape::solid(&prims, bit).keep
-            };
-            Ok(Some(Loaded { prims, keep, lo, hi, drawn: true, boxed: is_boxed }))
+            let thin = (!station["thin"].is_null()).then(|| station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0));
+            let boxed = boxed.as_ref().is_some_and(|re| re.is_match(&g.base));
+            Ok(Some(Loaded { prims, keep: Vec::new(), lo, hi, drawn: true, boxed, thin, bit }))
         })
         .collect();
 
     // ---- what each part looks like, one after the other: the pictures and kinds are numbered as they come ----
     let mut surfaces = Surfaces::new(&family, &station);
-    let mut parts: Vec<(usize, Part)> = Vec::new();
+    let mut described: Vec<(usize, Loaded, Vec<Option<(Surface, i32)>>)> = Vec::new();
     let mut boxes: HashMap<usize, ([f64; 3], [f64; 3])> = HashMap::new();
     let mut box_surfaces: HashMap<&str, (Surface, i32)> = HashMap::new();
     let (mut missing, mut gone) = (0, Vec::new());
@@ -363,8 +357,9 @@ pub fn run(a: &Args) -> R<Value> {
         }
         let mtl = mtlmap[&g.base][0].as_str().unwrap_or("objects/buildingsets/human/station/utilitarian/station_util_a");
         let pal = palette_of.iter().find(|(re, _)| re.is_match(&g.base)).ok_or_else(|| format!("no palette for {}", g.base))?.1;
-        for (at, pr) in l.prims.iter().enumerate() {
-            let surface = if l.boxed {
+        let mut looks = Vec::with_capacity(l.prims.len());
+        for pr in &l.prims {
+            looks.push(if l.boxed {
                 let slot = family["boxed"]["slot"].as_str().map_or_else(|| family["boxed"]["slot"].to_string(), str::to_string);
                 Some(*box_surfaces.entry(pal).or_insert_with(|| {
                     let s = surfaces.family_painted(hex(family["palettes"][pal][&slot].as_str().unwrap_or("")));
@@ -372,8 +367,30 @@ pub fn run(a: &Args) -> R<Value> {
                 }))
             } else {
                 surfaces.of(&mut files, &g.base, mtl, pr.material, pal)?
-            };
-            let Some((surface, kind)) = surface else { continue };
+            });
+        }
+        described.push((i, l, looks));
+    }
+
+    // ---- thinned and cut down to what is solid, on every thread: what shows a picture is thinned with its picture spots ----
+    let pictures = station["thinKeepsPictures"].as_bool().or(family["thinKeepsPictures"].as_bool()).unwrap_or(false);
+    described.par_iter_mut().for_each(|(_, l, looks)| {
+        if let Some(metres) = l.thin {
+            let pictured: Vec<bool> = looks.iter().map(|look| pictures && !l.boxed && look.is_some_and(|(s, _)| s.tile != 0)).collect();
+            l.prims = shape::thinned(std::mem::take(&mut l.prims), metres, &pictured);
+        }
+        l.keep = if l.boxed {
+            l.prims = vec![shape::plain_boxes(&l.prims, l.bit)];
+            vec![(0..l.prims[0].idx.len() / 3).map(|i| i * 3).collect()]
+        } else {
+            shape::solid(&l.prims, l.bit).keep
+        };
+    });
+
+    let mut parts: Vec<(usize, Part)> = Vec::new();
+    for (i, l, looks) in described {
+        for (at, (pr, look)) in l.prims.iter().zip(looks).enumerate() {
+            let Some((surface, kind)) = look else { continue };
             let mut corners = Vec::with_capacity(l.keep[at].len() * 3);
             for &t in &l.keep[at] {
                 for k in 0..3 {
