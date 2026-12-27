@@ -876,6 +876,22 @@ test('one helper that dies while it opens counts once, however many asked for so
   await r.models.end?.();
 });
 
+test('a helper that dies every time while it opens is given up after three tries; Try again gives three more', async () => {
+  const r = rig({ opening: async () => { await pause(5); throw Error('helper ended with 1'); } });
+  for (const n of [1, 2, 3, 4]) await r.models.set([`made_up_rifle_0${n}`], 'm');
+  await until(() => r.log.waiting.at(-1) === 'helper');
+  await sleep(100);
+  await r.models.set([RIFLE], 'm');
+  await sleep(100);
+  assert.equal(r.log.opened, 3);
+  r.models.retry();
+  await until(() => r.log.opened === 6);
+  await sleep(100);
+  assert.equal(r.log.opened, 6);
+  assert.equal(r.log.waiting.at(-1), 'helper');
+  await r.models.dispose();
+});
+
 test('after the builder stopped three times, Try again starts it at once', async () => {
   const r = rig();
   await r.models.set([RIFLE], 'm');
