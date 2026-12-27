@@ -8,6 +8,9 @@ import { LocationService } from './location-service';
 import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
+import { sendMoment } from './moments-sender';
+import { momentOf } from '../../../shared/location/moments';
+import { siteNamed } from '../../../shared/location/geo';
 import { motionOf } from './motion';
 import { initRoute, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
@@ -29,6 +32,12 @@ const motion = (now: number) => {
   return s ? motionOf(s.state, now, snapshot(now)?.trip?.stage === 'travelling') : null;
 };
 
+/** The system the game names, if it does. */
+function systemNow(now: number): string | null {
+  const id = snapshot(now)?.where?.path[0]?.id?.toLowerCase() ?? '';
+  return ['stanton', 'pyro', 'nyx'].find((n) => id.includes(n)) ?? null;
+}
+
 const service = new LocationService({
   readClipboard: () => readOpenText(clipboard, winKeys()),
   clipboardSeq: () => winKeys()?.clipboardSeq() ?? null,
@@ -40,10 +49,7 @@ const service = new LocationService({
   motion,
   places: (now) => snapshot(now)?.where?.path.map((x) => x.name) ?? [],
   onTurn: (body, latitude, longitude, used) => logger.info(MODULE_NAME, `site check on ${body}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
-  system: (now) => {
-    const id = snapshot(now)?.where?.path[0]?.id?.toLowerCase() ?? '';
-    return ['stanton', 'pyro', 'nyx'].find((n) => id.includes(n)) ?? null;
-  },
+  system: (now) => systemNow(now),
 });
 
 let auto: AutoAsk | null = null;
@@ -141,14 +147,28 @@ function registerIpc(): void {
   ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus }));
 }
 
+/**
+ * Own death and leaving the ship, for the private markers on the map (the website's switch decides whether they are
+ * kept). Only from the running game: when it closes, telemetry reports the ship as left too.
+ */
+function noteMoment(event: { type: string; at: string; vehicle?: { className?: string | null } }): void {
+  if (!streaming() || !isGameRunning() || !getTelemetrySettings().telemetryShare) return;
+  const now = Date.now();
+  const names = snapshot(now)?.where?.path.map((x) => x.name) ?? [];
+  const system = systemNow(now);
+  const moment = momentOf(event, { now, position: service.position(), point: service.carried?.point ?? null, site: siteNamed(names, system), system });
+  if (moment) void sendMoment(moment);
+}
+
 export function initLocation(): void {
   registerIpc();
   getTelemetryService()?.on('status', (status: string) => {
     if (status === 'streaming') watchGame('location');
     else unwatchGame('location');
   });
-  getTelemetryService()?.on('event', (e: { type: string }) => {
+  getTelemetryService()?.on('event', (e: { type: string; at: string; vehicle?: { className?: string | null } }) => {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
+    noteMoment(e);
   });
   service.start();
   initRoute(winKeys());
