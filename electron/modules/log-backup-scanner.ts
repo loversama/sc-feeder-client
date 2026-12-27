@@ -1,9 +1,12 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { getCurrentLogPath, store } from './config-manager';
-import { parseLogContent, resetParserState } from './log-parser';
+import { oldLogReader } from './log-parser';
 import { setSuppressRendererUpdates } from './event-processor';
-import { ensureConnectedAndSendLogChunk } from './server-connection';
+import { ensureConnectedAndSendLogChunk, isServerAuthenticated } from './server-connection';
+import { getAuthStatus } from './auth-manager';
+import { isGameRunning, watchGame, unwatchGame, gameChecked } from './game-state';
+import { CHUNK_SIZE, WAIT_MS, sendPaced } from './log-backup-pace';
 import { getMainWindow } from './window-manager';
 import * as logger from './logger';
 
@@ -34,9 +37,6 @@ export interface BackupScanProgress {
 
 let isScanning = false;
 let currentProgress: BackupScanProgress = createIdleProgress();
-
-const CHUNK_SIZE = 512 * 1024; // 512KB chunks
-const CHUNK_SEND_DELAY_MS = 75; // Delay between server sends to avoid flooding
 
 // --- Helper Functions ---
 
@@ -217,13 +217,21 @@ export async function scanLogBackups(): Promise<boolean> {
     const totalBytes = filesToProcess.reduce((sum, f) => sum + f.size, 0);
     logger.info(MODULE_NAME, `Found ${filesToProcess.length} new/modified files to scan (${skippedCount} skipped, ${(totalBytes / 1024 / 1024).toFixed(1)} MB total).`);
 
-    // 4. Suppress live feed updates during bulk import
-    setSuppressRendererUpdates(true);
+    // 4. Never while the game runs (log-backup-pace.ts)
+    watchGame(MODULE_NAME);
+    await gameChecked();
 
     let globalBytesProcessed = 0;
 
     for (let i = 0; i < filesToProcess.length; i++) {
       const fi = filesToProcess[i];
+
+      if (isGameRunning()) {
+        logger.info(MODULE_NAME, 'Old logs wait until the game is closed.');
+        sendProgressToRenderer({ ...currentProgress, status: 'scanning', currentFile: 'Waiting until the game is closed', currentFileIndex: i + 1, totalFiles: filesToProcess.length, totalBytes });
+        while (isGameRunning()) await sleep(WAIT_MS);
+        logger.info(MODULE_NAME, 'The game is closed, carrying on with the old logs.');
+      }
 
       sendProgressToRenderer({
         status: 'scanning',
@@ -240,10 +248,8 @@ export async function scanLogBackups(): Promise<boolean> {
       logger.info(MODULE_NAME, `Scanning file ${i + 1}/${filesToProcess.length}: ${fi.name} (${(fi.size / 1024).toFixed(0)} KB)`);
 
       // Reset parser state before each file for clean isolation
-      resetParserState();
-
       try {
-        await processBackupFile(fi.fullPath, fi.size, (bytesRead) => {
+        const result = await processBackupFile(fi.fullPath, fi.size, (bytesRead) => {
           sendProgressToRenderer({
             status: 'scanning',
             currentFile: fi.name,
@@ -256,6 +262,10 @@ export async function scanLogBackups(): Promise<boolean> {
             skippedFiles: skippedCount,
           });
         });
+        if (result === 'stopped') {
+          i--; // the same file again, from its start
+          continue;
+        }
 
         // Mark file as scanned
         scanned[fi.fullPath] = {
@@ -273,9 +283,7 @@ export async function scanLogBackups(): Promise<boolean> {
       }
     }
 
-    // Resume live feed updates and reset parser state
-    setSuppressRendererUpdates(false);
-    resetParserState();
+    unwatchGame(MODULE_NAME);
     getMainWindow()?.webContents.send('feed-reload'); // the open feed shows what the old logs added
 
     logger.info(MODULE_NAME, `LogBackups scan complete. Processed ${filesToProcess.length} files, ${(globalBytesProcessed / 1024 / 1024).toFixed(1)} MB.`);
@@ -294,6 +302,7 @@ export async function scanLogBackups(): Promise<boolean> {
     isScanning = false;
     return true;
   } catch (error: any) {
+    unwatchGame(MODULE_NAME);
     setSuppressRendererUpdates(false);
     logger.error(MODULE_NAME, 'LogBackups scan failed:', error);
     sendProgressToRenderer({
@@ -310,32 +319,38 @@ async function processBackupFile(
   filePath: string,
   fileSize: number,
   onProgress: (bytesRead: number) => void,
-): Promise<void> {
+): Promise<'done' | 'stopped'> {
   const fh = await fs.open(filePath, 'r');
   let offset = 0;
+  const parse = oldLogReader();
 
   try {
-    while (offset < fileSize) {
-      const readSize = Math.min(CHUNK_SIZE, fileSize - offset);
-      const buffer = Buffer.alloc(readSize);
-      const { bytesRead } = await fh.read(buffer, 0, readSize, offset);
-
-      if (bytesRead === 0) break;
-
-      const content = buffer.toString('utf-8', 0, bytesRead);
-
-      // Parse locally with silentMode=true (no desktop notifications for old events)
-      await parseLogContent(content, true);
-
-      // Send to server for backend processing
-      ensureConnectedAndSendLogChunk(content);
-
-      offset += bytesRead;
-      onProgress(offset);
-
-      // Rate-limit to avoid flooding the server
-      await sleep(CHUNK_SEND_DELAY_MS);
-    }
+    return await sendPaced({
+      gameRunning: isGameRunning,
+      signedIn: () => getAuthStatus().isAuthenticated,
+      connected: isServerAuthenticated,
+      sleep,
+      next: async () => {
+        if (offset >= fileSize) return false;
+        const readSize = Math.min(CHUNK_SIZE, fileSize - offset);
+        const buffer = Buffer.alloc(readSize);
+        const { bytesRead } = await fh.read(buffer, 0, readSize, offset);
+        if (bytesRead === 0) return false;
+        const content = buffer.toString('utf-8', 0, bytesRead);
+        // read here silently (no notifications for old events); the open feed stays still meanwhile
+        setSuppressRendererUpdates(true);
+        try {
+          await parse(content);
+        } finally {
+          setSuppressRendererUpdates(false);
+        }
+        return () => {
+          ensureConnectedAndSendLogChunk(content);
+          offset += bytesRead;
+          onProgress(offset);
+        };
+      },
+    });
   } finally {
     await fh.close();
   }

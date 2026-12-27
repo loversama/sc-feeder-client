@@ -5,3 +5,5 @@
  */
 export const PICK_KEYS = [[0, 'None'], [0x2d, 'Insert'], [0x2e, 'Delete'], [0x91, 'Scroll Lock'], [0x7c, 'F13'], [0x7d, 'F14']] as const;
 export const keyName = (vk: number): string => (vk ? (PICK_KEYS.find(([k]) => k === vk)?.[1] ?? '') : '');
+/** A stored key that is not offered any more (an earlier test version had the game's own keys) counts as none. */
+export const pickKey = (vk: unknown): number => PICK_KEYS.find(([k]) => k === vk)?.[0] ?? 0;
