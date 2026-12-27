@@ -22,15 +22,18 @@ export type Keys = {
   sleep(ms: number): Promise<void>;
 };
 
-export type Typed = 'typed' | 'interrupted' | 'refused' | 'layout';
+/** 'away': another window came in front after the first Enter, so the chat box could not be shut. */
+export type Typed = 'typed' | 'interrupted' | 'away' | 'refused' | 'layout';
 
 /** Time for the chat box to open, and between presses. */
 export const OPEN_MS = 200;
 export const KEY_MS = 30;
 
 /**
- * `boxLikelyOpen`: a try has worked in this game session, so Enter most likely did open the chat and Escape closes it.
- * Without that, Escape could open the game's menu instead: then nothing more is pressed.
+ * After the first Enter every way out that did not send shuts the chat box, so that flight keys don't end up in it:
+ * Escape when a try has worked in this game session (Enter most likely did open the chat, and Escape sends nothing
+ * typed into it), else one Enter (with Escape the game's menu could open). Nothing is ever pasted then.
+ * First to last key: about 460 ms.
  */
 export async function sendShowLocation(k: Keys, boxLikelyOpen: boolean): Promise<Typed> {
   const v = k.pasteScan();
@@ -42,9 +45,9 @@ export async function sendShowLocation(k: Keys, boxLikelyOpen: boolean): Promise
     return k.send(scan, true) && down;
   };
   const disturbed = () => !k.gameInFront() || k.anyHeld();
-  /** Every way out after the first Enter that did not send: close the box. Escape only while the game has the keyboard. */
   const giveUp = async (result: 'interrupted' | 'refused'): Promise<Typed> => {
-    if (boxLikelyOpen && k.gameInFront()) await tap(SCAN.escape);
+    if (!k.gameInFront()) return 'away';
+    await tap(boxLikelyOpen ? SCAN.escape : SCAN.enter);
     return result;
   };
 

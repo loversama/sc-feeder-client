@@ -76,7 +76,7 @@ function syncLive(): void {
     clearInterval(ownTimer);
     ownTimer = null;
   }
-  const rooms = lastState ? [...(lastState.partySection ? [lastState.partySection] : []), ...(lastState.status === 'live' ? lastState.sections : [])] : [];
+  const rooms = lastState ? [...(lastState.partySection ? [lastState.partySection] : []), ...(lastState.status === 'live' && getPartyOverlaySettings().partyOverlayEnabled ? lastState.sections : [])] : [];
   trips?.watch(on && !testing() && rooms.length ? rooms : null);
   sendLive();
 }
@@ -246,6 +246,8 @@ export function togglePartyOverlay(): boolean {
 const anyOn = (s: PartyOverlaySettings) => s.partyOverlayEnabled || s.partyOverlayPartyEnabled;
 /** The compass marks party members, so it needs the party's roster also with both overlays off. */
 const compassOn = () => getTelemetrySettings().compassOverlay;
+/** Org members on the compass: their rosters are needed also with the org overlay off. */
+const compassOrgs = () => compassOn() && getTelemetrySettings().compassOrg;
 /** The hotkey switched the orgs off: it stays registered, to switch them on again. */
 let orgOffByHotkey = false;
 
@@ -313,6 +315,7 @@ export function initPartyOverlay(): void {
       getSettings: getPartyOverlaySettings,
       isSignedIn: () => getAuthStatus().isAuthenticated,
       partyRead: compassOn,
+      orgRead: compassOrgs,
       // What the own log says is only worth something while the game runs.
       logParty: () => (isGameRunning() || getTelemetrySettings().overlayAlwaysShow ? getLogParty() : null),
       push: (state) => {

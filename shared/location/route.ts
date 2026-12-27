@@ -102,6 +102,10 @@ export type RouteInput = {
     fixAt: number;
   } | null;
   speed: number | null;
+  /** A jump has just ended, or a try is under way. */
+  fetching?: boolean;
+  /** See RouteView.getting. */
+  auto?: string;
 };
 
 /** How near counts as there, metres. */
@@ -148,6 +152,10 @@ export type RouteView = {
   seconds: number | null;
   /** True in 'lost': the game is there, a reading is what is missing. */
   needsReading: boolean;
+  /** A jump has ended or a try is under way: not lost. */
+  fetching?: boolean;
+  /** The automatic /showlocation will get it; the words are what is in the way ('' = nothing). Absent = it won't. */
+  getting?: string;
 };
 
 /** Two steps that read the same to the player: only their numbers may differ. */
@@ -202,7 +210,8 @@ export class RouteRun {
   /** True when the step is over by what the game says. */
   #done(step: RouteStep, i: RouteInput): boolean {
     const to = step.to;
-    const me = i.me && i.me.system === to.system ? i.me : null;
+    // a point in open space may come without a system: taken as the telemetry's, or the step's
+    const me = i.me && (i.me.system || i.system || to.system) === to.system ? i.me : null;
     switch (step.kind) {
       case 'quantum':
         // there already, or a jump that ended and something says it ended there
@@ -240,7 +249,7 @@ export class RouteRun {
     const target = this.route.target;
     if (i.me && target.body === i.me.bodyId) out.targetBearing = bearing(i.me, { lat: target.lat!, lon: target.lon! });
     if (this.status !== 'running') return { ...out, stage: this.status };
-    const me = i.me && i.me.system === to.system ? i.me : null;
+    const me = i.me && (i.me.system || i.system || to.system) === to.system ? i.me : null;
     if (this.#off(step, i)) {
       // no wrong step: only the way to the target
       const t = i.me && i.me.system === target.system ? i.me : null;
@@ -264,11 +273,12 @@ export class RouteRun {
       this.#lastDistance = out.distance;
       return out;
     }
+    if (i.fetching && !i.me && i.jump.phase === 'idle' && (step.kind !== 'quantum' || this.#arrivedJump)) return { ...out, fetching: true };
     // no position: between bodies that is how it is; on the way over the ground it is lost after a while
     if (step.kind === 'quantum' || step.kind === 'gate') return out;
     this.#noPositionSince ??= i.now;
     if (i.now - this.#noPositionSince < LOST_MS) return { ...out, distance: this.#lastDistance };
-    return { ...out, stage: 'lost', distance: this.#lastDistance, needsReading: i.telemetry };
+    return { ...out, stage: 'lost', distance: this.#lastDistance, needsReading: i.telemetry, ...(i.auto === undefined ? {} : { getting: i.auto }) };
   }
 }
 

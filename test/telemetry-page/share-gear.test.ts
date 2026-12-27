@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { liveGear } from '../../shared/telemetry/live-gear';
-import { isShared, shareColumns, sharePatch, tickPatch } from '../../shared/sharing-grid';
+import { camTick, isShared, shareColumns, sharePatch, tickPatch } from '../../shared/sharing-grid';
 import type { LiveKit } from '../../electron/modules/kit-store';
 
 const item = (cls: string, lost = false) => ({ cls, name: 'Made-up name', lost });
@@ -41,4 +41,13 @@ test('gear goes with live telemetry: ticked together, and off where telemetry is
   assert.deepEqual(tickPatch(sharing, 'telemetry', { org: 'AAA' }, false), { telemetry: { orgs: [], party: false }, gear: { orgs: [], party: true } });
   assert.deepEqual(tickPatch(sharing, 'telemetry', { party: true }, false), { telemetry: { party: false } }, 'gear shown off already: left alone');
   assert.deepEqual(tickPatch({ telemetry: { orgs: [], party: true } }, 'telemetry', { party: true }, false), { telemetry: { party: false } }, 'a server without gear');
+});
+
+test('body-cam boxes: unread is unknown, never off', () => {
+  assert.equal(camTick(null, { party: true }), null);
+  assert.equal(camTick(null, { org: 'TEST' }), null);
+  const cam = { enabled: true, orgs: ['TEST'], party: true };
+  assert.equal(camTick(cam, { party: true }), true);
+  assert.equal(camTick(cam, { org: 'TEST' }), true);
+  assert.equal(camTick({ ...cam, enabled: false }, { party: true }), false);
 });
