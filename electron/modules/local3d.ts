@@ -115,13 +115,16 @@ function changed(): void {
 function makeBuilder(): BuiltGearModels {
   const models = builtGearModels({
     models: path.join(work(), 'models'),
-    open: async () => {
+    // side by side: measured 156 s for 143 pieces one at a time, 58 s with four, no better with eight
+    atOnce: 4,
+    open: async (atOnce) => {
       const found = archive();
       if (!found) throw new Error('the game archive was not found');
       const { openBuilder } = await import('../../helper/local3d/bake/builder.mjs');
       return openBuilder(work(), {
         program: helperProgram({ packaged: app.isPackaged, resources: process.resourcesPath, appPath: app.getAppPath(), env: process.env }),
         archive: found,
+        atOnce,
       });
     },
     gameRunning: buildWaits({ verdict: getGameDetection, check: diagnoseGame }),

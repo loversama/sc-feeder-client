@@ -28,14 +28,44 @@ pub struct Ctx<'a> {
     next_texture: AtomicUsize,
     /// The default character of each body, read once.
     wearers: Mutex<Wearers>,
-    baking: Mutex<()>,
+    reads: Mutex<Journal>,
+    /// Held while a piece is put on the lists; counts them, so that a later answer is known from an earlier one.
+    baking: Mutex<u64>,
 }
 
 #[derive(Default)]
 struct Wearers {
     made: Vec<(Gender, Arc<Wearer>, BTreeSet<String>)>,
-    /// Read for a piece but no longer in the archive's own list, for the next "reads".
-    reads: BTreeSet<String>,
+}
+
+/// Who has read what. The archive keeps one list for the whole program: whoever takes it hands it on to everyone who
+/// waits for it. With several jobs at once each is given the others' reads too: more than it needs, never less.
+#[derive(Default)]
+struct Journal {
+    /// For the next "reads".
+    since: BTreeSet<String>,
+    /// For the jobs at work that answer with what they read.
+    open: BTreeMap<u64, BTreeSet<String>>,
+    next: u64,
+}
+
+impl Journal {
+    fn note(&mut self, names: &BTreeSet<String>) {
+        self.since.extend(names.iter().cloned());
+        for list in self.open.values_mut() {
+            list.extend(names.iter().cloned());
+        }
+    }
+
+    fn open(&mut self) -> u64 {
+        self.next += 1;
+        self.open.insert(self.next, BTreeSet::new());
+        self.next
+    }
+
+    fn close(&mut self, job: u64) -> BTreeSet<String> {
+        self.open.remove(&job).unwrap_or_default()
+    }
 }
 
 /// The textures asked for and made, by one job or by the whole list.
@@ -70,7 +100,7 @@ fn sum(e: &P4kEntry) -> String {
 
 impl<'a> Ctx<'a> {
     pub fn new(archive: &'a MappedP4k, db: Option<&'a Database<'a>>, out: &'a Out, one_by_one: bool) -> Self {
-        Ctx { archive, db, out, one_by_one, textures: Mutex::new(Textures::default()), next_texture: AtomicUsize::new(0), wearers: Mutex::new(Wearers::default()), baking: Mutex::new(()) }
+        Ctx { archive, db, out, one_by_one, textures: Mutex::new(Textures::default()), next_texture: AtomicUsize::new(0), wearers: Mutex::new(Wearers::default()), reads: Mutex::new(Journal::default()), baking: Mutex::new(0) }
     }
 
     pub fn worker<'c>(&'c self) -> Worker<'a, 'c> {
@@ -91,16 +121,13 @@ impl<'a> Ctx<'a> {
         let mut all = self.wearers.lock().unwrap();
         if let Some(i) = all.made.iter().position(|(g, ..)| *g == body) {
             let (_, wearer, reads) = &all.made[i];
-            let (wearer, reads) = (wearer.clone(), reads.clone());
-            all.reads.extend(reads);
-            return Ok(wearer);
+            self.reads.lock().unwrap().note(reads);
+            return Ok(wearer.clone());
         }
-        let before = self.archive.take_reads();
-        all.reads.extend(before);
+        self.drain();
         let chf = default_wearer_chf(self.archive, body)?;
         let wearer = Arc::new(Wearer::load(&chf, self.archive, db)?);
-        let reads = self.archive.take_reads();
-        all.reads.extend(reads.iter().cloned());
+        let reads = self.drain();
         // (textures and clips are no part of the character; any read meanwhile were other jobs')
         let part = |n: &String| {
             let n = n.to_ascii_lowercase();
@@ -165,9 +192,22 @@ impl<'a> Ctx<'a> {
 
     /// What was read from the archive since this was last asked.
     fn take_reads(&self) -> BTreeSet<String> {
-        let mut reads = std::mem::take(&mut self.wearers.lock().unwrap().reads);
-        reads.extend(self.archive.take_reads());
+        self.drain();
+        std::mem::take(&mut self.reads.lock().unwrap().since)
+    }
+
+    /// Takes the archive's list and hands it on; taken under the journal's lock, so that a job that opens its own
+    /// list meanwhile misses nothing.
+    fn drain(&self) -> BTreeSet<String> {
+        let mut journal = self.reads.lock().unwrap();
+        let reads = self.archive.take_reads();
+        journal.note(&reads);
         reads
+    }
+
+    /// Names with the sums of their entries; one that is no entry is left out.
+    fn with_sums(&self, names: BTreeSet<String>) -> Vec<serde_json::Value> {
+        names.into_iter().filter_map(|name| self.archive.entry(&name).map(|e| json!([name, sum(e)]))).collect()
     }
 
     fn entry(&self, path: &str) -> R<&'a P4kEntry> {
@@ -309,14 +349,21 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 done.written = glb.len() as u64;
             }
             // a piece from the archive to its small file in one go: nothing is written and read back in between
-            "gear" => self.gear(plain(field(1)?)?, field(2)?, field(3)?, &mut done)?,
-            // what was read from the archive since the last time, with each entry's sum
-            "reads" => {
-                let read: Vec<_> = ctx.take_reads().into_iter()
-                    .filter_map(|name| ctx.archive.entry(&name).map(|e| json!([name, sum(e)])))
-                    .collect();
-                done.data = Some(read.into());
+            "gear" => {
+                let (class, how, body) = (plain(field(1)?)?, field(2)?, field(3)?);
+                // what was read for it, answered with the piece: several may be at work at once
+                ctx.drain();
+                let job = ctx.reads.lock().unwrap().open();
+                let made = self.gear(class, how, body, &mut done);
+                ctx.drain();
+                let read = ctx.reads.lock().unwrap().close(job);
+                made?;
+                if let Some(data) = done.data.as_mut() {
+                    data["reads"] = ctx.with_sums(read).into();
+                }
             }
+            // what was read from the archive since the last time, with each entry's sum
+            "reads" => done.data = Some(ctx.with_sums(ctx.take_reads()).into()),
             // the sums of these entries now, null for one that is gone
             "sums" => {
                 done.data = Some(job[1..].iter().map(|name| ctx.archive.entry(name).map(sum)).collect::<Vec<_>>().into());
@@ -435,11 +482,12 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
             }
         }
         // one baker at a time: each carries the lists on from the one before
-        let _turn = ctx.baking.lock().unwrap_or_else(|e| e.into_inner());
+        let mut turn = ctx.baking.lock().unwrap_or_else(|e| e.into_inner());
         let write = |parts: &[&str], data: &[u8]| ctx.out.write(parts, data);
         let mut baker = Baker::open(ctx.out.root(), &write)?;
         let made = baker.bake(&Piece { class, how, body }, &glb, textures, &poses)?;
-        done.data = Some(json!({ "made": made, "manifest": baker.manifest }));
+        *turn += 1;
+        done.data = Some(json!({ "made": made, "manifest": baker.manifest, "turn": *turn }));
         Ok(())
     }
 }
@@ -479,6 +527,21 @@ impl starbreaker_dds::ReadSibling for Siblings<'_, '_> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_job_at_work_is_told_what_any_of_them_took() {
+        let names = |of: &[&str]| of.iter().map(|n| n.to_string()).collect::<BTreeSet<_>>();
+        let mut journal = Journal::default();
+        journal.note(&names(&["before"]));
+        let first = journal.open();
+        journal.note(&names(&["a"]));
+        let second = journal.open();
+        journal.note(&names(&["b"]));
+        assert_eq!(journal.close(first), names(&["a", "b"]));
+        journal.note(&names(&["c"]));
+        assert_eq!(journal.close(second), names(&["b", "c"]));
+        assert_eq!(journal.since, names(&["a", "b", "before", "c"]));
+    }
 
     /// A made-up archive: a plain zip with stored entries, name, content and checksum as given.
     fn archive(entries: &[(&str, &[u8], u32)]) -> Vec<u8> {
