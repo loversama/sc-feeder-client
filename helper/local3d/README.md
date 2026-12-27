@@ -55,7 +55,7 @@ It is not yet called by the app.
 
 `auto` for the threads is worked out from this PC (`src/plan.rs`): three quarters of the cores (half of that on
 battery), and memory planned within a quarter of what is free, never over 4 GB; under 8 GB free one painter within
-2 GB and four threads. `plan` prints it. It also says how many painters may run at once; the app still runs one.
+2 GB and four threads. `plan` prints it. It also says how many painters may run at once; the app runs that many for the buildings of a planet.
 
 ## A planet's far view (`planet-far`)
 
