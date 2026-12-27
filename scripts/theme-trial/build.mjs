@@ -52,6 +52,11 @@ const arcOf = (a, b, r) => {
 };
 /** Crusader's rail inside a shield side; where the side is down, a red band takes its place. */
 const rim = (mid, c, alarm) => `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}' stroke-linecap='round'><path d='${arcOf(mid - 36, mid + 36, 77.5)}' stroke-width='1.1' stroke-opacity='.75'/>${alarm ? `<path d='${arcOf(mid - 38, mid + 38, 84)}' stroke-width='6.5' stroke-opacity='.32'/>` : ''}</svg>`;
+/** An eight-sided ring in the dial's measure: oct(r) is the outline at distance r, band() a piece of it from angle a to b. */
+const onOct = (deg, r) => { const off = ((((deg + 22.5) % 45) + 45) % 45) - 22.5; const q = r / Math.cos((off * Math.PI) / 180); const t = (deg * Math.PI) / 180; return `${(100 + q * Math.sin(t)).toFixed(2)} ${(100 - q * Math.cos(t)).toFixed(2)}`; };
+const octStops = (a, b) => [a, ...Array.from({ length: 40 }, (_, i) => -337.5 + i * 45).filter((x) => x > a && x < b), b];
+const oct = (r) => `M${octStops(-22.5, 337.5).slice(0, -1).map((x) => onOct(x, r)).join('L')}Z`;
+const band = (a, b, inner, outer) => `M${octStops(a, b).map((x) => onOct(x, outer)).join('L')}L${octStops(a, b).reverse().map((x) => onOct(x, inner)).join('L')}Z`;
 const wings = (c) => `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}'><path d='${arcOf(70, 110, 104)}${arcOf(250, 290, 104)}' stroke-width='3.4'/></svg>`;
 /** MISC's four notched brackets, one in each gap between two shield sides, with a pointer in the notch. */
 const notches = (line, point) => {
@@ -71,6 +76,8 @@ for (const id of ALL) {
   const theme = Object.values(await import(`data:text/javascript;base64,${Buffer.from(js.outputFiles[0].text).toString('base64')}`))[0];
   const vars = Object.entries(theme.color).map(([k, v]) => `--th-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${v};`).join(' ');
   const draw = (css) => css
+    .replace(/\boct\(([\d.]+)\)/g, (_, r) => oct(Number(r)))
+    .replace(/\bband\((-?[\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)/g, (_, ...n) => band(...n.slice(0, 4).map(Number)))
     .replace(/corners\((var\([^)]+\)|[^,()]+), ([^,]+), ([^)]+)\)/g, corners)
     .replace(/rim\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${rim(Number(mid), theme.color[k], k === 'alarm')}\`)`)
     .replace(/notches\(\)/g, () => `svg(\`${notches(theme.color.line, theme.color.acc2)}\`)`)

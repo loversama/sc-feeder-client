@@ -4,6 +4,9 @@
   & .tl { background: radial-gradient(ellipse at 45% 30%, rgba(38, 92, 74, 0.2), transparent 62%), var(--th-bg); }
   & .tl :is(.ov > .bar, .rail, .tick, .ticker, .log), & .tl.tlp > .bar { background: linear-gradient(180deg, #0e1716, #090f10); border-color: var(--th-line); }
 
+  /* EMPTY in its red block just fits its cell */
+  & .tl .tl-cells .tl-v.bad { letter-spacing: -0.045em; }
+
   /* ---- frame: first corner cut under the plate, last corner cut ---- */
   & .tl .th-in {
     --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M9 .6H59.4V49L49 59.4H.6V9Z' fill='#0a1112' stroke='$line' stroke-width='1.2'/></svg>`);
@@ -16,13 +19,13 @@
   /* ---- title row: mint plate with an ivory outline, then an ivory line ---- */
   & .tl .th-head {
     & .th-mark { visibility: hidden; }
-    & .th-title { position: relative; color: var(--th-on-acc); letter-spacing: 0.06em; overflow: visible; border: 0 solid transparent;
+    & .th-title { position: relative; color: var(--th-on-acc); letter-spacing: 0.06em; border: 0 solid transparent;
       border-image: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M9.500 1H87.500L74 27H1V9.500Z' fill='#0a1112' stroke='$acc2' stroke-width='1.5'/><path d='M11 4H82L72 24H4V11Z' fill='$acc'/></svg>`) 13 30 13 24 fill / 13px 30px 13px 24px / 9px 21px 8px 25px stretch; }
-    & .th-pattern { height: 9px; margin: 0; opacity: 1; -webkit-mask-image: none; mask-image: none; background: linear-gradient(var(--ivory), var(--ivory)) 17px 50% / 100% 1.5px no-repeat; }
+    & .th-pattern { height: 9px; margin: 0 0 0 16px; opacity: 1; -webkit-mask-image: none; mask-image: none; background: linear-gradient(var(--ivory), var(--ivory)) 1px 50% / 100% 1.5px no-repeat; }
     & .th-tag { color: var(--th-dim); }
   }
   @container p (min-width: 480px) {
-    & .tl .tl-panel .th-head .th-pattern { background: repeating-linear-gradient(115deg, var(--th-line) 0 2px, transparent 2px 7px) 20px 0 / 42px 100% no-repeat, linear-gradient(var(--ivory), var(--ivory)) 70px 50% / 100% 1.5px no-repeat; }
+    & .tl .tl-panel .th-head .th-pattern { background: repeating-linear-gradient(115deg, var(--th-line) 0 2px, transparent 2px 7px) 4px 0 / 42px 100% no-repeat, linear-gradient(var(--ivory), var(--ivory)) 54px 50% / 100% 1.5px no-repeat; }
   }
   /* in alarm the whole title piece changes, and the word that says what is wrong is a red block */
   & .tl .th-panel.t-bad .th-head .th-title { color: var(--th-on-alarm); border-image-source: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M9.500 1H87.500L74 27H1V9.500Z' fill='#0a1112' stroke='$acc2' stroke-width='1.5'/><path d='M11 4H82L72 24H4V11Z' fill='$alarm'/></svg>`); }
