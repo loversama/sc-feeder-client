@@ -40,6 +40,10 @@ const FLIGHT = {
   'sheet-nav': [...flying, '.cells [data-cell=alt] dd', '.bars.drive .g b'],
   'sheet-jump': ['[data-cell=eta] .tl-v', '[data-cell=far] .tl-v', '.way', '.ends b', '.cells [data-cell=speed] dd', '.cells [data-cell=at] dd'],
   'sheet-gear': [...flying, '[data-cell=ground] .tl-v', '.cells [data-cell=vtol] dd'],
+  // the landing display: a small panel shows its two numbers only
+  'land-60': [...flying, '[data-cell=ground] .tl-v'],
+  'land-25': [...flying, '[data-cell=ground] .tl-v'],
+  'land-0': [...flying, '[data-cell=ground] .tl-v'],
   'sheet-landed': [...flying, '.cells [data-cell=alt] dd'],
 };
 

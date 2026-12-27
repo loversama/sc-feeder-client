@@ -25,6 +25,8 @@ import { SETS, SHIP_GUNS, type Member } from './people';
 const q = new URLSearchParams(location.search);
 // &keep=1: what was chosen stays over a reload
 if (!new URLSearchParams(location.search).has('keep')) localStorage.clear();
+// landing scenes (&class=AEGS_Gladius): the ship has stood before, so its standing height is known; &new: it has not
+if (!q.has('new')) localStorage.setItem('telemetry.standing', JSON.stringify({ [q.get('class') ?? 'RSI_Constellation_Andromeda']: 8.36 }));
 if (q.get('view')) localStorage.setItem('telemetry.view', q.get('view')!);
 // &gear=down|up with &play: the gear as set, also changeable as window.__gear
 if (q.get('gear')) (window as any).__gear = q.get('gear');
@@ -43,6 +45,8 @@ const withVitals = <T extends { snapshot?: any; events?: any[] } | null>(f: T): 
   // stamped fresh: the preview does not stream, and an old frame reads as a lost signal
   return { ...f, lastFrameAt: Date.now(), snapshot, ...(v.dead ? { events: [{ id: 'dead', type: 'player_dead', at: diedAt, severity: 'alert', summary: 'Died' }] } : {}) };
 };
+// a landing scene counts as fresh and is sent again every second, as the app does, unless &quiet asks for a silent game
+const fresh = <T,>(f: T): T => (q.get('scene')?.startsWith('land-') && f && !q.has('quiet') ? { ...f, at: Date.now(), lastFrameAt: Date.now() } : f);
 const previewName = (c: string) => itemName(c, itemNames as ItemNames);
 // &long: weapons with the longest names there are, to see that they fit
 const longNames = <T extends { slots: Record<string, any> }>(kit: T): T => {
@@ -376,12 +380,25 @@ window.voidlogTelemetry = {
     if (liveTimer) clearInterval(liveTimer);
     sendLive(null);
   },
-  get: async () => withLast(withVitals(structuredClone(feed.snapshot()))),
-  subscribe: (v) => feed.subscribe(1, (f) => onFrame(withLast(withVitals(structuredClone(f)))), v),
+  get: async () => fresh(withLast(withVitals(structuredClone(feed.snapshot())))),
+  subscribe: (v) => feed.subscribe(1, (f) => onFrame(fresh(withLast(withVitals(structuredClone(f))))), v),
   lastShipLive: (on) => on && q.has('mate') && setTimeout(() => onMate(MATE), 50),
   onLastShipLive: (cb) => ((onMate = cb), () => {}),
   unsubscribe: () => feed.unsubscribe(1),
-  onFrame: (cb) => ((onFrame = cb), () => {}),
+  onFrame: (cb) => {
+    onFrame = cb;
+    if (q.get('scene')?.startsWith('land-') && !q.has('quiet')) {
+      const t0 = Date.now();
+      setInterval(() => {
+        const f = fresh(withLast(withVitals(structuredClone(feed.snapshot()))));
+        // no sink rate: the height itself goes down, 5 m/s
+        const ins = f?.snapshot?.vehicle?.state?.flight?.instruments as Record<string, number> | undefined;
+        if (ins && q.get('scene') === 'land-nosink') ins.radar_altitude -= Math.min(30, ((Date.now() - t0) / 1000) * 5);
+        onFrame(f);
+      }, 250);
+    }
+    return () => {};
+  },
   open: async () => true,
   takePending: async () => null,
   onShow: () => () => {},
@@ -433,7 +450,11 @@ if (tile) {
   createApp({ setup: () => (q.has('watch') ? provideTelemetry(ref(true)).openPerson(FRIEND) : provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
 } else createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true, openPlayer: q.has('watch') ? FRIEND : null })]) }).mount('#app');
 // &open=2: the second card of the crew panel is clicked
-if (q.get('open')) setTimeout(() => (document.querySelectorAll('[data-test=crew-mate]')[Number(q.get('open')) - 1] as HTMLElement | undefined)?.click(), 700);
+// waits for the person: on a busy PC the crew may not be drawn yet
+if (q.get('open')) {
+  const open = (tries: number) => { const el = document.querySelectorAll<HTMLElement>('[data-test=crew-mate]')[Number(q.get('open')) - 1]; if (el) el.click(); else if (tries) setTimeout(open, 100, tries - 1); };
+  setTimeout(open, 700, 150);
+}
 document.documentElement.dataset.ready = '1';
 // &turn=N: the figure turned by N presses of the left arrow
 if (q.has('turn')) setTimeout(() => { const c = document.querySelector('.figure canvas'); for (let i = 0; i < Number(q.get('turn')); i++) c?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); }, 4000);

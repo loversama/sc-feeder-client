@@ -18,6 +18,7 @@ import type { LastWorn, LocalPageData, PersonFrame, TelemetryPageFrame, Telemetr
 import type { CrewMate } from '../../shared/telemetry/crew';
 import type { CamLive, CamWall } from '../../shared/telemetry/bodycam-types';
 import { bodyOf } from '../../shared/telemetry/live-gear';
+import { silentFor } from './widgets/landing-view';
 export const SELF = 'self';
 /** Somebody in the ship on this page. `seat` is the game's id of their seat, '' when they are in none. */
 export type Aboard = { id: string; name: string; seat: string; self?: boolean; level: '' | 'warn' | 'bad' };
@@ -61,6 +62,8 @@ export type TelemetryCtx = {
   /** Whose full view is open over the page (SELF or a user id); null = the page. */
   opened: Ref<string | null>;
   events: ComputedRef<BoardEvent[]>;
+  /** When your game last sent anything; 0 on another player's page. */
+  heard: Ref<{ at: number; silent: number }>;
   trend: Ref<TrendSample[]>;
   /** 5.0.205 fields; null on another player's page. */
   local: ComputedRef<LocalPageData | null>;
@@ -327,6 +330,10 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     return gameOff.value && lastWorn.value ? lastWorn.value.kit : ownKit.value;
   });
 
+  const heard = computed(() => {
+    const f = person.value ? null : frame.value;
+    return { at: f?.lastFrameAt ?? 0, silent: f ? silentFor(f.at, f.lastFrameAt, now.value) : 0 };
+  });
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
   const ship = computed(() => row.value.ship);
   const peak = shallowRef<HighestG | null>(null);
@@ -372,7 +379,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   onBeforeUnmount(() => offCrew.forEach((f) => f?.()));
   watch(person, () => (opened.value = null));
 
-  const ctx: TelemetryCtx = { row, ship, highestG, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, personPlace, kit, wornAt, body, personBody, setBody, realColours, gearSource, wikiPaths, openWiki, locked, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, watchLastShip, looking };
+  const ctx: TelemetryCtx = { row, ship, highestG, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, heard, local, trip, personPlace, kit, wornAt, body, personBody, setBody, realColours, gearSource, wikiPaths, openWiki, locked, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }

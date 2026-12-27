@@ -100,7 +100,7 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
     }
     if (v.bearing !== null) {
       const off = heading === null ? 0 : wrap180(v.bearing - heading);
-      out.title = Math.abs(off) > TURN_DEG ? `Turn ${off < 0 ? 'left' : 'right'} to ${degrees(v.bearing)}` : `Fly heading ${degrees(v.bearing)}`;
+      out.title = Math.abs(off) > TURN_DEG ? `Turn ${off < 0 ? 'left' : 'right'} to ${degrees(v.bearing)}` : `${v.foot ? 'Go' : 'Fly'} heading ${degrees(v.bearing)}`;
       if (v.seconds !== null && Math.abs(off) < 90) out.small = timeText(v.seconds);
     }
   }
