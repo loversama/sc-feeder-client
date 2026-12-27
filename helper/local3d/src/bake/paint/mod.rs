@@ -48,7 +48,7 @@ fn regex(v: &Value) -> R<Regex> {
 /// file. We stream paint files, so an older app meets newer ones: a key that isn't here must stop the build instead of
 /// being passed over, or the place comes out wrong with no error.
 const KEYS: &[&str] = &[
-    "bakedSource", "beacons", "bit", "bits", "bore", "boxed", "centre", "centreZ", "expect", "far", "farError", "farPicture", "family", "finer", "game", "gameLamps", "glow", "ground", "id", "keep", "lamps",
+    "bakedSource", "beacons", "bit", "bits", "bore", "boxed", "centre", "centreZ", "expect", "far", "farError", "farPicture", "family", "finer", "floors", "game", "gameLamps", "glow", "ground", "id", "keep", "lamps",
     "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "painted", "paletteBy", "palettes",
     "radius", "ring", "shadows", "skin", "source", "split", "spot", "spotName", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
 ];
@@ -177,6 +177,23 @@ fn far_middle(places: impl Iterator<Item = Matrix>) -> [f64; 3] {
 fn shift_of(station: &Value, away: [f64; 3]) -> [f64; 3] {
     let at = |v: &Value| v.as_f64().unwrap_or(0.0);
     [away[0] + at(&station["centre"][0]), away[1] + at(&station["centre"][1]), away[2] + at(&station["centreZ"])]
+}
+
+/// Two triangles across a part's own box, so much of its width and length, `level` of its height up, as it stands.
+/// Three corners to a triangle, each with the way the face looks.
+fn plate(lo: [f64; 3], hi: [f64; 3], share: f64, level: f64, m: &Matrix) -> Vec<([f64; 3], [f64; 3])> {
+    let mid: [f64; 2] = std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0);
+    let half: [f64; 2] = std::array::from_fn(|i| (hi[i] - lo[i]) / 2.0 * share);
+    let z = lo[2] + (hi[2] - lo[2]) * level;
+    let corner = |sx: f64, sy: f64| {
+        let q = [mid[0] + sx * half[0], mid[1] + sy * half[1], z];
+        std::array::from_fn(|r| m[r][0] * q[0] + m[r][1] * q[1] + m[r][2] * q[2] + m[r][3])
+    };
+    let up: [f64; 3] = std::array::from_fn(|r| m[r][2]);
+    let long = super::js::hypot(up);
+    let up = up.map(|v| if long > 0.0 { v / long } else { 0.0 });
+    let [a, b, c, d] = [corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
+    [a, b, c, a, c, d].into_iter().map(|p| (p, up)).collect()
 }
 
 pub fn run(a: &Args) -> R<Value> {
@@ -704,7 +721,28 @@ pub fn run(a: &Args) -> R<Value> {
             }
         }
     }
-    // the library splits a beacon by colour; in the game it is one mesh
+    // `floors`: a plain plate of our own inside the frames of hangars that stand open, which are holes from above
+    let floors = &station["floors"];
+    if !floors.is_null() {
+        let which = regex(&floors["mesh"])?;
+        let mut paint = plain(hex(floors["colour"].as_str().unwrap_or("")));
+        paint.rough = 0.9;
+        let mut kind = None;
+        let (share, level) = (floors["share"].as_f64().unwrap_or(0.8), floors["level"].as_f64().unwrap_or(0.3));
+        for (i, g) in groups.iter().enumerate() {
+            let Some(&(lo, hi)) = boxes.get(&i) else { continue };
+            if !which.is_match(&g.base) || left(&g.base) {
+                continue;
+            }
+            let kind = *kind.get_or_insert_with(|| surfaces.add(paint));
+            for m in g.places.iter().flatten() {
+                for (p, n) in plate(lo, hi, share, level, m) {
+                    push(&mut soup, p, n);
+                }
+                soup.surf.extend([kind, kind]);
+            }
+        }
+    }
     let beacon = Regex::new(r"secdock_beacon_[a-z](_lamp)?\.cgfm$").unwrap();
     for (_, path, m) in &rows {
         if beacon.is_match(path) {
@@ -892,6 +930,15 @@ mod tests {
         assert_eq!(shift_of(&json!({ "centre": [1.0, -2.0] }), [10.0, 20.0, 30.0]), [11.0, 18.0, 30.0]);
         assert_eq!(shift_of(&json!({ "centre": [1.0, -2.0], "centreZ": -147.0 }), [0.0; 3]), [1.0, -2.0, -147.0]);
         assert!(known(&json!({ "centreZ": -147, "gameLamps": true })).is_ok());
+    }
+
+    #[test]
+    fn a_floor_lies_inside_its_frame_and_looks_up() {
+        let m = [[1.0, 0.0, 0.0, 100.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 10.0]];
+        let got = super::plate([-10.0, -20.0, 0.0], [10.0, 20.0, 8.0], 0.5, 0.25, &m);
+        assert_eq!(got.len(), 6);
+        assert!(got.iter().all(|(p, n)| (p[0] - 100.0).abs() == 5.0 && p[1].abs() == 10.0 && p[2] == 12.0 && *n == [0.0, 0.0, 1.0]));
+        assert!(known(&json!({ "floors": {} })).is_ok());
     }
 
     #[test]
