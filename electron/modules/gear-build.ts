@@ -96,6 +96,8 @@ export type BuiltGearModels = GearModels & {
   hold(on: boolean): void;
   /** The buildings' files are being read: no piece is begun, the pieces in work are finished. */
   apart(on: boolean): void;
+  /** The player's or the party's gear, or gear on screen, is still to be built: a reading waits for it. */
+  owed(): Promise<boolean>;
   /** The rank of the best piece that waits or is being built (the lower, the sooner); Infinity when none can be. */
   rank(): number;
 };
@@ -180,6 +182,8 @@ export function builtGearModels(d: {
   /** The list of everything stands still for a station. */
   let held = false;
   let reading = false;
+  /** A reading waits for the player's and the party's gear: no place goes before those. */
+  let owing = false;
   /** Without a queue to keep it in (no yes: development only). */
   let pausedHere = false;
   const now = d.now ?? Date.now;
@@ -356,7 +360,7 @@ export function builtGearModels(d: {
         // a view may have asked meanwhile
         if (!next || wanted.size + inFlight.size >= atOnce()) break;
         // a place that is needed sooner: it has the PC to itself once the pieces in work are done
-        if ((d.stationRank?.() ?? Infinity) < listRank) {
+        if (!(owing && listRank <= RANK.partyGear) && (d.stationRank?.() ?? Infinity) < listRank) {
           if (!wanted.size && !inFlight.size) return void drop(); // and its memory
           break;
         }
@@ -595,6 +599,14 @@ export function builtGearModels(d: {
       if (!held) void feed();
       // nothing of its own at hand: the helper's memory is the station's
       else if (!wanted.size && !inFlight.size) void drop();
+    },
+    async owed() {
+      let due = on && !blocked() && [...wanted.keys(), ...inFlight].some((key) => onView.has(key));
+      // known by the order, not asked for by a view: still in the list
+      if (!due && on && !blocked() && !held && queue && d.order) due = !!(await nextPiece()) && listRank <= RANK.partyGear;
+      owing = due;
+      if (due) void feed();
+      return due;
     },
     apart(yes) {
       if (reading === yes) return;

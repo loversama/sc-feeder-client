@@ -6,7 +6,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder } from '../../electron/modules/station-build';
 import { planetOf, readBundle, type Paint } from '../../electron/modules/station-paint';
-import { afterGear, complete, nextBatch, paintOrder, READ_LIMIT, typeOf, unlikeSites, unlikeType } from '../../electron/modules/tiles-run';
+import { afterGear, complete, nextBatch, paintOrder, READ_LIMIT, readAlone, typeOf, unlikeSites, unlikeType } from '../../electron/modules/tiles-run';
 
 const site = (id: number, ...types: string[]) => ({ id, tiles: types.map((t) => [`tile_ht_a_${t}`, []] as [string, unknown]) });
 const sites = [site(1, 'depot', 'pad', 'depot'), site(2, 'wall'), site(3, 'pad', 'wall', 'tower')];
@@ -118,4 +118,32 @@ test('a reading waits for the gear pieces in work, however long, and stops when 
   setTimeout(() => stop.abort(), 5);
   await assert.rejects(afterGear(() => true, stop.signal, 1));
   await afterGear(undefined, new AbortController().signal);
+});
+
+test('between two readings gear has its turn: owed gear is built before the game files are read again', async () => {
+  const seen: string[] = [];
+  let owed = 3;
+  const d = {
+    signal: new AbortController().signal,
+    gearOwed: async () => (owed > 0 ? (seen.push('gear'), owed--, true) : false),
+    gearApart: (on: boolean) => void seen.push(on ? 'hold' : 'free'),
+  };
+  await readAlone(d, async () => void seen.push('read'), 1000, 1);
+  owed = 1;
+  await readAlone(d, async () => void seen.push('read'), 1000, 1);
+  assert.deepEqual(seen, ['gear', 'gear', 'gear', 'hold', 'read', 'free', 'gear', 'hold', 'read', 'free']);
+});
+
+test('a reading that crashes or hangs gives gear back', async () => {
+  const held: boolean[] = [];
+  const d = { signal: new AbortController().signal, gearApart: (on: boolean) => void held.push(on) };
+  await assert.rejects(readAlone(d, async () => Promise.reject(Error('helper ended with 134')), 1000, 1), /134/);
+  assert.deepEqual(held, [true, false]);
+  let told = false;
+  await assert.rejects(
+    readAlone(d, (late) => new Promise((_, _no) => late.addEventListener('abort', () => (told = true))), 10, 1),
+    /helper ended: the reading did not finish/,
+  );
+  assert.equal(told, true, 'the helper that hangs is ended');
+  assert.deepEqual(held, [true, false, true, false]);
 });

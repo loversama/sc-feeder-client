@@ -52,6 +52,48 @@ export async function afterGear(working: (() => boolean) | undefined, signal: Ab
   }
 }
 
+/** A reading that takes longer than this hangs: it is ended, and gear goes on. */
+const READ_MOST_MS = 10 * 60_000;
+
+export type GearTurns = {
+  /** The player's or the party's gear, or gear on screen, is still to be built. */
+  gearOwed?: () => Promise<boolean>;
+  /** True while gear pieces are being built. */
+  gearWorking?: () => boolean;
+  /** Holds gear back while the game's files are read for the buildings. */
+  gearApart?: (on: boolean) => void;
+  signal: AbortSignal;
+};
+
+/**
+ * One reading with the PC to itself as far as gear goes. Gear that is owed is built first, so between two readings it
+ * has its turn. The hold ends with the reading however it ends; `late` fires when it takes too long.
+ */
+export async function readAlone<T>(d: GearTurns, read: (late: AbortSignal) => Promise<T>, most = READ_MOST_MS, look = GEAR_LOOK_MS): Promise<T> {
+  for (;;) {
+    d.signal.throwIfAborted();
+    if (!(await d.gearOwed?.())) break;
+    await new Promise((done) => setTimeout(done, look));
+  }
+  d.gearApart?.(true);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await afterGear(d.gearWorking, d.signal, look);
+    const late = new AbortController();
+    const hung = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => {
+        late.abort();
+        // worded so that the station is tried again
+        reject(Error('helper ended: the reading did not finish'));
+      }, most);
+    });
+    return await Promise.race([read(late.signal), hung]);
+  } finally {
+    clearTimeout(timer);
+    d.gearApart?.(false);
+  }
+}
+
 /** How many types to read next, and whether they may be read while the last batch still lies there. */
 export function nextBatch(bytes: number, types: number, totalBytes: number, totalTypes: number): { types: number; ahead: boolean } {
   if (!totalBytes) return { types: FIRST_BATCH, ahead: false };
@@ -211,6 +253,7 @@ export async function buildTiles(d: {
   keep: string;
   out: string;
   signal: AbortSignal;
+  gearOwed?: GearTurns['gearOwed'];
   /** True while gear pieces are being built. */
   gearWorking?: () => boolean;
   /** Holds gear back while the game's files are read for the buildings. */
@@ -311,16 +354,8 @@ export async function buildTiles(d: {
 
   type Batch = { dir: string; types: Type[]; placements: Map<string, string>; bytes: number };
   /** One batch, read from the game into its own folder: what of it there is to paint, by name, with its placements. */
-  async function readBatch(types: Type[], dir: string): Promise<Batch> {
-    d.gearApart?.(true);
-    try {
-      await afterGear(d.gearWorking, d.signal);
-      return await readApart(types, dir);
-    } finally {
-      d.gearApart?.(false);
-    }
-  }
-  async function readApart(types: Type[], dir: string): Promise<Batch> {
+  const readBatch = (types: Type[], dir: string): Promise<Batch> => readAlone(d, (late) => readApart(types, dir, late));
+  async function readApart(types: Type[], dir: string, late: AbortSignal): Promise<Batch> {
     const began = Date.now();
     const placements = new Map<string, string>();
     const helperDir = path.join(dir, 'helper');
@@ -329,6 +364,7 @@ export async function buildTiles(d: {
     const helper = startHelper(helperDir, { program: d.program, archive: d.archive });
     const stop = () => void helper.abort();
     d.signal.addEventListener('abort', stop);
+    late.addEventListener('abort', stop);
     try {
       await helper.started;
       d.signal.throwIfAborted();
@@ -383,9 +419,10 @@ export async function buildTiles(d: {
         try {
           await fs.copyFile(placements.get(name)!, path.join(placed, `${name}.json`));
           await paintType(d.program, [d.paint, name, placements.get(name)!, path.join(dir, 'cache'), out, String(threads)], signal);
-          const why = unlikeType(JSON.parse(await fs.readFile(path.join(out, 'report.json'), 'utf8')) as Parameters<typeof unlikeType>[0]);
+          const report = JSON.parse(await fs.readFile(path.join(out, 'report.json'), 'utf8')) as Parameters<typeof unlikeType>[0] & { nothing?: boolean };
+          const why = report.nothing ? null : unlikeType(report);
           if (why) throw Error(why);
-          await fs.writeFile(path.join(out, 'done.json'), JSON.stringify({ sum: type.sum }));
+          await fs.writeFile(path.join(out, 'done.json'), JSON.stringify({ sum: type.sum, ...(report.nothing && { empty: true }) }));
           await fs.rm(path.join(painted, name), { recursive: true, force: true });
           await fs.rename(out, path.join(painted, name));
           done.add(name);

@@ -899,6 +899,24 @@ test('with the one order: the other body only for what is worn around, its stand
   await second.models.dispose();
 });
 
+test('a reading waits for the party gear, a place wanted or not, and for nothing further off', async () => {
+  let station = Infinity;
+  const r = rig({ everything: [HELMET, RIFLE], around: [`${HELMET}.f`], station: () => station });
+  station = 3;
+  await look(r);
+  assert.deepEqual(r.waiting(), [], 'the place goes first as long as nothing reads');
+  const built: string[] = [];
+  // as a reading does: owed gear first, then what is in work
+  while ((await r.models.owed()) || r.models.working()) {
+    await sleep();
+    built.push(r.waiting()[0]);
+    await r.step();
+  }
+  assert.deepEqual(built, [`${STAND_IN}.f`, `${HELMET}.f`]);
+  assert.deepEqual(r.waiting(), [], 'the rest is not waited for');
+  await r.models.dispose();
+});
+
 test('a log that was just written and is no longer: no wait while no game process was ever seen', async () => {
   let time = 1e9;
   let verdict = { running: true, via: 'game-log' };

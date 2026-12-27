@@ -482,6 +482,11 @@ pub fn run(a: &Args) -> R<Value> {
         }
         ground = Some(made);
     }
+    // a type a game patch has emptied, or one with nothing that is drawn: nothing to build, which is no fault
+    if soup.p.is_empty() {
+        std::fs::create_dir_all(a.out)?;
+        return Ok(json!({ "nothing": true, "gameFiles": files.read.len(), "meshesMissing": missing, "missing": gone }));
+    }
     times.lap("read and place");
 
     // ---- the hangars' own light and the lamps: places from the game, colours and strengths from the paint ----
@@ -599,7 +604,7 @@ pub fn run(a: &Args) -> R<Value> {
 
 #[cfg(test)]
 mod tests {
-    use super::{STEPS, far_middle, known, ring_of, step_line, turned};
+    use super::{Args, STEPS, far_middle, known, ring_of, run, step_line, turned};
     use serde_json::json;
 
     #[test]
@@ -609,6 +614,22 @@ mod tests {
 
     fn at(x: f64) -> [[f64; 4]; 3] {
         [[1.0, 0.0, 0.0, x], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 0.0]]
+    }
+
+    #[test]
+    fn with_nothing_to_paint_it_says_so_and_writes_no_files() {
+        let dir = std::env::temp_dir().join(format!("voidlog-nothing-{}", std::process::id()));
+        std::fs::create_dir_all(dir.join("cache")).unwrap();
+        let write = |name: &str, text: &str| std::fs::write(dir.join(name), text).unwrap();
+        write("empty.json", r#"{"family":"a"}"#);
+        write("family-a.json", r#"{"paletteBy":[]}"#);
+        write("placements.json", "[]");
+        write("cache/mtlmap.json", "{}");
+        let (cache, placements, out) = (dir.join("cache"), dir.join("placements.json"), dir.join("out"));
+        let report = run(&Args { paint: &dir, id: "empty", placements: &placements, cache: &cache, out: &out }).unwrap();
+        assert_eq!(report["nothing"], json!(true));
+        assert_eq!(std::fs::read_dir(&out).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

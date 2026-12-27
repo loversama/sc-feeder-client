@@ -23,7 +23,7 @@ const MIN_FREE_BYTES = 4e9;
  * What the gear builder says about itself, as far as it can: `busy` while the player's own gear or gear on screen
  * waits, `waits` why it is held back, `hold` keeps its background list still.
  */
-type Gear = Partial<{ busy(): boolean; working(): boolean; waits(): Local3dWait | null; hold(on: boolean): void; apart(on: boolean): void; rank(): number }>;
+type Gear = Partial<{ busy(): boolean; working(): boolean; waits(): Local3dWait | null; hold(on: boolean): void; apart(on: boolean): void; owed(): Promise<boolean>; rank(): number }>;
 
 export function localStations(d: {
   work: () => string;
@@ -119,7 +119,7 @@ export function localStations(d: {
     const scratch = path.join(d.work(), 'station-work');
     // left over when the app closed during a build
     rmSync(scratch, { recursive: true, force: true });
-    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch, keep: d.work(), tiles: d.tiles, gearWorking: () => gear()?.working?.() ?? false, gearApart: (on) => gear()?.apart?.(on), situation: d.situation });
+    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch, keep: d.work(), tiles: d.tiles, gearWorking: () => gear()?.working?.() ?? false, gearApart: (on) => gear()?.apart?.(on), gearOwed: async () => (await gear()?.owed?.()) ?? false, situation: d.situation });
     const busy = async <T>(job: () => Promise<T>) => {
       working = true;
       try {
