@@ -30,6 +30,11 @@ let lastTick = 0;
 /** What the compass window draws; null = no route. */
 export const getRouteView = (): RouteView | null => view;
 
+/** Since when the route says it has no position. */
+let lostSince: number | null = null;
+/** A reading newer than this is wanted by the route: since its step began, or since it has had no position. */
+export const routeNeedsReading = (): number | null => (holder.run?.status === 'running' ? (lostSince ?? holder.run.stepSince) : null);
+
 function mapFrames(): Electron.WebFrameMain[] {
   return [siteFrame(), mapWindowContents()?.mainFrame ?? null].filter((f): f is Electron.WebFrameMain => !!f && isMapPage(f.url));
 }
@@ -92,6 +97,7 @@ function tick(win: WinKeys | null): void {
   if (i) holder.run!.advance(i);
   holder.tick(now, running);
   view = i && holder.run ? holder.run.view(i) : null;
+  lostSince = view?.stage === 'lost' || view?.fetching ? (lostSince ?? now) : null;
   keep();
   tell();
   if (!holder.run) stopTicking();
