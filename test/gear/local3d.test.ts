@@ -22,7 +22,7 @@ test('every reason to wait has its words; a line only where something is measure
   assert.deepEqual(at('game'), { words: 'Waits until the game is closed', done: 0.5, kind: 'waits' });
   assert.equal(at('update').words, 'Waits for the game update');
   assert.equal(at('memory').words, 'Waits for free memory');
-  assert.deepEqual([at('disk', 2e8).words, at('disk', 2e8).number], ['Waits for disk space', '0.3 GB more']);
+  assert.deepEqual([at('disk', 2e8).words, at('disk', 2e8).number], ['Waits for disk space', '0.5 GB more']);
   assert.deepEqual([at('paused').words, at('paused').kind], ['Paused', 'paused']);
   assert.deepEqual(at('helper'), { words: "3D can't be built on this PC", kind: 'wrong' });
   assert.deepEqual(at('nogame'), { words: "Star Citizen wasn't found", kind: 'wrong' });
@@ -30,10 +30,10 @@ test('every reason to wait has its words; a line only where something is measure
   assert.equal(waitStatus('disk', 9e8).number, undefined, 'a disk that ran full above the floor: no figure to give');
 });
 
-test('2 GB to begin, 500 MB to go on', () => {
+test('2 GB to begin, 700 MB to go on', () => {
   assert.equal(gigabytes(missingToBegin(1.9e9), true), '0.1 GB');
   assert.equal(missingToBegin(MIN_FREE_DISK_BYTES), 0);
-  assert.equal(missingToBegin(6e8, 8e8), 0, 'much is built already: only the floor');
+  assert.equal(missingToBegin(8e8, 9e8), 0, 'much is built already: only the floor');
   assert.equal(missingToBegin(6e8, 1e8), 1.4e9, 'little is built: as at the start');
   assert.equal(noRoomToBuild(WAIT_BELOW_BYTES), false);
   assert.equal(noRoomToBuild(WAIT_BELOW_BYTES - 1), true);

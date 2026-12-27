@@ -608,7 +608,7 @@ for (const [kind, why] of Object.entries(CAUSES))
   });
 
 test('with little disk space left the builder waits instead of starting', async () => {
-  const r = rig({ disk: 4e8 });
+  const r = rig({ disk: 6e8 });
   await r.models.set([RIFLE], 'm');
   r.models.gameChanged(false);
   await sleep();
@@ -637,7 +637,7 @@ test('begun with 2.1 GB free, the build runs to its end while it writes 900 MB',
   await r.models.dispose();
 });
 
-test('below 500 MB halfway: what is in work finishes, nothing new is begun, and it goes on by itself with room', async () => {
+test('below 700 MB halfway: what is in work finishes, nothing new is begun, and it goes on by itself with room', async () => {
   const r = rig({ everything: NINE, disk: 2.1e9 });
   await look(r);
   for (let i = 0; i < 4; i++) {
@@ -645,7 +645,7 @@ test('below 500 MB halfway: what is in work finishes, nothing new is begun, and 
     await r.step();
   }
   await until(() => r.waiting().length > 0);
-  r.machine.disk = 4e8;
+  r.machine.disk = 6e8;
   await r.step();
   await sleep();
   assert.equal(r.log.built.length, 5, 'the piece in work was finished');
@@ -653,7 +653,7 @@ test('below 500 MB halfway: what is in work finishes, nothing new is begun, and 
   assert.equal(r.models.waits(), 'disk');
   assert.equal(r.log.aborted, 0);
   // the look for the game that comes round every minute is all it takes
-  r.machine.disk = 6e8;
+  r.machine.disk = 8e8;
   r.models.gameChanged(false);
   await until(() => r.waiting().length > 0);
   assert.equal(r.models.waits(), null);

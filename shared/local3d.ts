@@ -42,7 +42,7 @@ export const MIN_FREE_DISK_BYTES = 2e9;
  * The floor under a build that is under way or carried on. It is far lower than what it takes to begin, because the
  * models written so far take up room themselves.
  */
-export const WAIT_BELOW_BYTES = 5e8;
+export const WAIT_BELOW_BYTES = 7e8;
 
 /** Asked before each new piece, station or type: everything that builds goes by this one. */
 export const noRoomToBuild = (free: number): boolean => free < WAIT_BELOW_BYTES;
