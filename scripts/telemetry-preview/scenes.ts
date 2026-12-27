@@ -157,6 +157,7 @@ export const SCENES: Record<string, Scene> = {
   nogamefresh: { status: 'waiting_for_game' },
   cfgoff: { status: 'waiting_for_game', setup: { cfgEnabled: false } },
   passphrase: { status: 'passphrase_needed', setup: { gameRunning: true, error: 'Star Citizen refused the telemetry passphrase. In the game, open Options > Comms and check that a telemetry passphrase is shown; VOIDLOG.GG picks it up automatically.' } },
+  nofolder: { status: 'passphrase_needed', setup: { gameRunning: true, folderFound: false } },
   spawning: { status: 'connected', setup: { gameRunning: true } },
 };
 
