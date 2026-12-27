@@ -64,6 +64,7 @@
     & .hatch { height: 10px; opacity: 0.42; background: repeating-linear-gradient(108deg, var(--th-line) 0 5px, transparent 5px 9px); }
     & .tag { color: var(--th-acc-hi); }
   }
+  & .tl :is(.tl-panel, .void-panel).t-bad > * > header :is(h3, .ttl) { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 8px var(--th-alarm); clip-path: polygon(-1px -5px, calc(100% + 7px) -5px, calc(100% + 1px) calc(100% + 5px), -7px calc(100% + 5px)); }
   & .tl :is(.tl-panel, .void-panel).t-bad > * > header { & .mk { background: var(--th-alarm); } & .tag { background: var(--th-alarm); color: var(--th-on-alarm); font-weight: 700; clip-path: polygon(7px 0, 100% 0, calc(100% - 7px) 100%, 0 100%); padding: 4px 10px; margin: -4px -4px -4px -10px; } }
   & .tl :is(.tl-panel, .void-panel).t-warn > * > header { & .mk { background: var(--tl-warn); } & .tag { color: var(--tl-warn); } }
   & .tl .tl-sub { color: var(--th-strong); }

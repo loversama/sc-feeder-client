@@ -89,8 +89,6 @@
   & .tl .scope:not(.compact) .still { background: svg(`<svg viewBox='-17 -17 234 234' fill='none'><circle cx='100' cy='100' r='116' stroke='$acc2' stroke-width='1.5'/></svg>`) center / 100% 100% no-repeat; }
   & .tl .labels text.down { stroke-linejoin: round; stroke-width: 5px; }
   @container (max-width: 250px) { & .tl .labels text.down { stroke-width: 7px; } }
-  /* four sides apart from each other, each in its own thin case that stays when the side is down */
-  & .tl .scope:has(.labels.four) { & path.face { stroke-dasharray: 0 13 98.6 400; stroke-width: 5; } & > svg:last-of-type { background: cases() center / 100% 100% no-repeat; } }
   & .tl .sw .scope-box { position: relative; }
   & .tl .sw .dial { z-index: 1; }
   & .tl .sw .scope-box::before { content: ''; position: absolute; inset: 0; pointer-events: none; background: louvres() center / auto min(100cqw, 100cqh) no-repeat; }

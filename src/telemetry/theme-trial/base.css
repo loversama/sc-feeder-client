@@ -57,4 +57,6 @@
 @container (max-width: 250px) {
   :root[data-theme] .tl .labels .at2.down { transform: translateY(6px); }
   :root[data-theme] .tl .labels .at0.down { transform: none; }
+  /* no room under the digits: the values below the dial carry the box */
+  :root[data-theme] .tl .labels text:not(.down) { text-decoration: none !important; }
 }

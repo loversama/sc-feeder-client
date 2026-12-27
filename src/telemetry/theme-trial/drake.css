@@ -53,6 +53,7 @@
     & :is(h3, .ttl)::after { content: '\a0>'; color: var(--fr); }
     & .tag { color: var(--th-acc-hi); }
   }
+  & .tl :is(.tl-panel, .void-panel).t-bad > * > header :is(h3, .ttl) { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 4px var(--th-alarm); text-shadow: none; &::before, &::after { color: inherit; } }
   & .tl :is(.tl-panel, .void-panel).t-bad > * > header .tag { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 4px var(--th-alarm); }
   & .tl :is(.tl-panel, .void-panel).t-warn > * > header .tag { color: var(--tl-warn); }
   & .tl .tl-sub { --fr: var(--th-acc2); }
