@@ -41,6 +41,8 @@ test('themes become variables', () => {
   assert.equal(themeVars(DEFAULT_THEME)['--th-line-soft'], 'rgba(255, 255, 255, 0.06)');
   assert.equal(themeVars(DEFAULT_THEME)['--th-acc2'], '#8484fc');
   assert.match(themeCss(DEFAULT_THEME), /^:root \{\n {2}--th-bg: #0b0b0e;/);
+  // Default is what the stylesheets already draw: variables only, no rules of its own
+  assert.ok(themeCss(DEFAULT_THEME).endsWith(';\n}\n'));
 });
 
 test('the pages fall back to exactly the Default theme', () => {
@@ -49,6 +51,8 @@ test('the pages fall back to exactly the Default theme', () => {
   let seen = 0;
   for (const file of ['src/telemetry/theme.css', 'src/components/settings/settings-theme.css']) {
     for (const [, name, fallback] of fs.readFileSync(file, 'utf8').matchAll(/var\((--th-[a-z0-9-]+), ([^;]+)\);/g)) {
+      // a hook for a shape, not a value of a theme
+      if (name === '--th-bar-mask') continue;
       assert.ok(name in vars, `${file}: ${name} is not a theme name`);
       assert.equal(flat(fallback), flat(vars[name]), `${file}: ${name}`);
       seen++;

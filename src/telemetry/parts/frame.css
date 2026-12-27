@@ -1,0 +1,19 @@
+/*
+ * The clothes of a panel: frame, title row, mark, title words, pattern, tag. TlPanel and CamsPanel both wear
+ * these, so a theme dresses the two alike. Sizes, padding and heights stay in the components: a theme has none.
+ *
+ * A theme changes the look through the --th-* names, and may add its own rules on these classes:
+ *   .th-panel  .th-in  .th-head  .th-mark  .th-title  .th-pattern  .th-tag
+ *   .th-lamp (status squares and system lamps)  .th-bar (every ten-block bar)  .th-key (rail and header keys)
+ *
+ * Levels, by the panel's own width (the container `p`: .th-in in TlPanel, .th-head in CamsPanel, whose bodies
+ * have width queries of their own): Large from 480px, Small 230 to 479px, Strip under that. Ornament a theme
+ * adds belongs to Large; Small and Strip keep colour, one line and the words.
+ */
+.th-panel { padding: 1px; background: linear-gradient(180deg, color-mix(in srgb, var(--p) var(--frame-mix, 45%), transparent), var(--tl-line) 46px); }
+.th-in { background: var(--tl-panel); }
+.th-head { overflow: hidden; background: linear-gradient(90deg, color-mix(in srgb, var(--p) 20%, transparent), color-mix(in srgb, var(--p) 5%, transparent)); border-bottom: 1px solid color-mix(in srgb, var(--p) var(--rule-mix, 32%), transparent); }
+.th-mark { flex: none; width: 5px; height: 5px; background: var(--p); transform: rotate(45deg); }
+.th-title { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; font-family: var(--th-face-title, inherit); font-size: 11.5px; line-height: 1; font-weight: 800; letter-spacing: var(--th-title-tracking, 0.2em); text-transform: uppercase; color: var(--tl-title); white-space: nowrap; }
+.th-pattern { flex: 1; height: 9px; background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--p) 55%, transparent) 0 1.5px, transparent 1.5px 6px); opacity: var(--pattern-opacity, 0.65); -webkit-mask-image: linear-gradient(90deg, #000, transparent 85%); mask-image: linear-gradient(90deg, #000, transparent 85%); }
+.th-tag { overflow: hidden; text-overflow: ellipsis; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: color-mix(in srgb, var(--p) 60%, var(--tl-strong)); white-space: nowrap; }
