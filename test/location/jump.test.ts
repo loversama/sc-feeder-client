@@ -361,7 +361,8 @@ test('5: the route box says the position is being fetched; "lost" only when noth
     run.view(i(T));
     return boxState(run.view(i(T + 6000)), null, '');
   };
-  assert.deepEqual([view(true).title, view(true).detail], ['Arrived', 'Getting your position']);
+  // the step stands and says where to; a moving sign where the distance will be
+  assert.deepEqual([view(true).title, view(true).detail, view(true).busy], ['Fly down to Nyx I', '', true]);
   assert.equal(view(false).title, 'Position lost');
 });
 

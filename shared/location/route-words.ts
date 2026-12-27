@@ -18,6 +18,8 @@ export type RouteBoxState = {
   glyph: RouteGlyph;
   /** Names in the words above that may be shortened when they don't fit. */
   names: string[];
+  /** A position is on its way: a moving sign stands where the distance will be. */
+  busy?: boolean;
   /** 0..1 of the drive's spool. */
   spool: number;
   /** Compass degrees to the target, for the mark and the dial arrow; null = none. */
@@ -65,8 +67,11 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
   };
   if (v.stage === 'arrived') return { ...out, stepLine: 'ROUTE', title: 'Arrived', detail: [v.target, v.targetPlace].filter(Boolean).join(' · '), big: '', glyph: 'done', bearing: null };
   if (v.stage === 'ended') return { ...out, stepLine: 'ROUTE', title: 'Route ended', detail: `${v.target} no longer shares their location`, big: '', glyph: 'ended', bearing: null };
-  if (v.fetching) return { ...out, title: 'Arrived', detail: 'Getting your position', big: '', glyph: 'done', bearing: null };
-  if (v.stage === 'lost' && v.getting !== undefined) return { ...out, title: 'Getting your position', detail: v.getting || `To ${v.target}`, small: out.big ? 'last known' : '', glyph: 'lost', bearing: null };
+  if (v.waiting) {
+    const title = v.kind === 'quantum' ? 'Arrived' : v.kind === 'descend' ? v.say : `Fly to ${v.target}`;
+    const glyph = v.kind === 'quantum' ? 'done' : 'ground';
+    return { ...out, title, detail: v.waiting.line, small: out.big ? 'last known' : '', busy: v.waiting.busy && !out.big, glyph, bearing: null };
+  }
   if (v.stage === 'lost') return { ...out, title: 'Position lost', detail: v.needsReading ? 'Type /showlocation' : 'Waiting for the game', small: out.big ? 'last known' : '', glyph: 'lost', bearing: null };
   if (v.stage === 'off') return { ...out, stepLine: 'ROUTE', title: 'Off the route', detail: `To ${v.target}`, glyph: v.bearing === null ? 'jump' : 'ground', bearing: v.bearing ?? v.targetBearing };
   if (v.stage === 'jumping') return { ...out, title: `Jumping to ${v.to}`, detail: 'In quantum', small: v.seconds === null ? '' : `${Math.max(0, Math.round(v.seconds))} s left`, glyph: 'run' };
@@ -79,6 +84,8 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
   } else if (v.kind === 'gate') {
     out.glyph = 'gate';
     out.detail = `To ${capital(v.toSystem)}`;
+  } else if (v.near) {
+    return { ...out, title: `You're at ${v.to}`, detail: '', glyph: 'ground', bearing: null };
   } else {
     out.glyph = 'ground';
     out.bearing = v.bearing ?? v.targetBearing;
@@ -86,7 +93,7 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
     out.detail = [v.target, rise].filter(Boolean).join(' · ');
     if (v.bearing !== null) {
       const off = heading === null ? 0 : wrap180(v.bearing - heading);
-      out.title = Math.abs(off) > TURN_DEG ? `Turn ${off < 0 ? 'left' : 'right'} to ${degrees(v.bearing)}` : `Fly heading ${degrees(v.bearing)}`;
+      out.title = Math.abs(off) > TURN_DEG ? `Turn ${off < 0 ? 'left' : 'right'} to ${degrees(v.bearing)}` : `${v.foot ? 'Go' : 'Fly'} heading ${degrees(v.bearing)}`;
       if (v.seconds !== null && Math.abs(off) < 90) out.small = timeText(v.seconds);
     }
   }

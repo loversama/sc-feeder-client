@@ -271,9 +271,9 @@ test('the message carries what is needed to carry on the same way, and says why 
 });
 
 test('a site the game does not name: a landed reading right at it confirms the turn, and never turns the body', () => {
-  const [, , on, lat, lon, dist] = SURFACE_PLACES.find(([, name]) => name === "Barraclough's Main Site")!;
+  const [, , on, lat, lon, dist, ground] = SURFACE_PLACES.find(([, name]) => name === "Barraclough's Main Site")!;
   const nyx1 = bodyById(on)!;
-  const height = dist ? dist - nyx1.radius : 0;
+  const height = dist ? dist - nyx1.radius : (ground ?? 0); // the ground itself, far above or below the body's radius
   const turns: string[] = [];
   let now = T;
   let motion: Motion = { aboard: true, heading: null, speed: 0, climb: 0, altitude: 0, landed: true, quantum: false };
