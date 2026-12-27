@@ -5,7 +5,7 @@
  *   127.0.0.1:2942 ──gRPC──▶ TelemetryService ──▶ server-connection.sendTelemetry ('submit_telemetry')
  *                                         └────▶ debug-bus ──▶ overlay window (bottom-right, click-through)
  */
-import type { OwnNow } from '../../../shared/overlay/overlay-own';
+import { quietSeconds, type OwnNow } from '../../../shared/overlay/overlay-own';
 import { getWalletHistory, initWalletHistory } from '../wallet-history';
 import { isPaymentInLog } from '../spending';
 import type { ShipService } from './ship-service';
@@ -54,6 +54,8 @@ let initialized = false;
 
 const safeName = (s: string) => s.replace(/[^A-Za-z0-9._-]+/g, '_') || 'unknown';
 const channelNow = () => activeChannel ?? getActiveChannelName();
+/** Location goes to the server only while telemetry is shared and an org or party was chosen for it. */
+export const sharesPosition = (): boolean => getTelemetrySettings().telemetryShare && sharesLocationTelemetry(knownSharing());
 
 function trackerFor(channel: string): LogDiffTracker {
   let t = trackers.get(channel);
@@ -440,6 +442,7 @@ export function getOverlayOwn(now = Date.now()): OwnNow | null {
     status: foot?.dead ? 'dead' : foot?.downed ? 'downed' : ship ? 'ship' : 'foot',
     health,
     o2,
+    quietS: quietSeconds(now, s.state.lastFrameAt),
   };
 }
 

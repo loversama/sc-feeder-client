@@ -90,6 +90,10 @@ The client application uses Electron, Vue.js, and TypeScript.
 6.  Events are securely sent to the configured backend API server for aggregation.
 7.  (Optional) Events are logged locally to a CSV file.
 
+## Map data
+
+Positions of planets, moons and places: [StarMap (starmap.space)](https://starmap.space) by Graupunkt and contributors.
+
 ## Contributing
 
 Contributions are welcome! Please feel free to open an issue or submit a pull request. (Add contribution guidelines if desired).

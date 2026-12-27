@@ -1,4 +1,5 @@
 import fetch from 'node-fetch';
+import { isComputerName } from '../../shared/computer-name';
 import * as cheerio from 'cheerio';
 import { store, getFetchProfileData, getProfileCache, setProfileCache } from './config-manager.ts'; // Added .ts
 import { ProfileData } from '../../shared/types';
@@ -186,7 +187,7 @@ export async function fetchRsiProfileData(
     let cacheNeedsUpdate = false;
 
     // Deduplicate and filter invalid usernames
-    const uniqueUsernames = [...new Set(usernames.filter(u => u && typeof u === 'string' && u.toLowerCase() !== 'unknown'))];
+    const uniqueUsernames = [...new Set(usernames.filter(u => u && typeof u === 'string' && u.toLowerCase() !== 'unknown' && !isComputerName(u)))];
     const attackerSet = new Set(attackers.filter(a => a && typeof a === 'string' && a.toLowerCase() !== 'unknown'));
 
     for (const username of uniqueUsernames) {

@@ -144,6 +144,7 @@ test/site-scope/.out/
 test/settings-store/.out/
 test/window-places/.out/
 test/log-pace/.out/
+test/log-backups/.out/
 test/feed/.out/
 test/login/.out/
 test/linux/.out/
@@ -154,3 +155,4 @@ test/panels/.out
 test/search/.out/
 test/panels/.out-people
 test/overlay-parity/.out/
+test/location/.out/
