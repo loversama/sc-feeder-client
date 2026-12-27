@@ -224,16 +224,21 @@ export const PERSON_MS = 150_000;
 /** At most two `set` a second. */
 export const SET_GAP_MS = 500;
 
+/** "Arrived" or "Route ended" stays this long. */
+export const DONE_MS = 4000;
+
 /** The one route the app holds. */
 export class RouteHolder {
   run: RouteRun | null = null;
   #setAt = -Infinity;
   #heardAt = 0;
+  #overSince: number | null = null;
 
-  /** `raw` null ends the route. False: refused, nothing changed. */
-  set(raw: unknown, now: number): boolean {
+  /** `raw` null ends the route; 'unshared': the person stopped sharing, which is said for a moment. False: refused. */
+  set(raw: unknown, now: number, why?: unknown): boolean {
     if (raw === null) {
-      this.run = null;
+      if (why === 'unshared' && this.run) this.#end(now);
+      else this.run = null;
       return true;
     }
     if (now - this.#setAt < SET_GAP_MS) return false;
@@ -244,14 +249,31 @@ export class RouteHolder {
     // the same route said again keeps its step
     if (held && held.id === route.id && held.rev === route.rev) return true;
     this.run = new RouteRun(route, now);
+    this.#overSince = null;
     return true;
   }
 
-  /** Returns the route's id when it just ran out. */
-  expire(now: number): string | null {
-    const r = this.run?.route;
-    if (!r || r.target.kind !== 'person' || now - this.#heardAt < PERSON_MS) return null;
-    this.run = null;
-    return r.id;
+  #end(now: number): void {
+    if (this.run!.status === 'running') this.run!.status = 'ended';
+    this.#overSince ??= now;
+  }
+
+  /** What was kept over a restart of the app. */
+  restore(raw: unknown, index: unknown, now: number): void {
+    const route = sanitizeRoute(raw);
+    if (!route || route.target.kind === 'person') return;
+    this.run = new RouteRun(route, now);
+    if (typeof index === 'number' && Number.isInteger(index) && index > 0 && index < route.steps.length) this.run.index = index;
+  }
+
+  /** Time passing: a person's route that went quiet ends, and what is over is let go. */
+  tick(now: number): void {
+    const run = this.run;
+    if (!run) return;
+    if (run.status === 'running' && run.route.target.kind === 'person' && now - this.#heardAt >= PERSON_MS) this.#end(now);
+    if (run.status !== 'running') {
+      this.#overSince ??= now;
+      if (now - this.#overSince >= DONE_MS) this.run = null;
+    }
   }
 }

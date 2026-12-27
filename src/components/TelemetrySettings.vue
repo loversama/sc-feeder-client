@@ -22,6 +22,7 @@ type Settings = {
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
+  routeNextKey: number;
 };
 
 type PartySettings = {
@@ -320,6 +321,11 @@ onUnmounted(() => clearInterval(timer));
           </el-select>
         </SettingRow>
         <p v-if="autoAsk.status" class="s-warn">{{ autoAsk.status }}</p>
+        <SettingRow label="Key for the next step" help="With a route from the map: go on by hand when a step cannot be seen.">
+          <el-select :model-value="settings.routeNextKey" aria-label="Key for the next step" style="width: 140px" @change="(v: number) => save({ routeNextKey: v })">
+            <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />
+          </el-select>
+        </SettingRow>
       </template>
       <SettingRow label="Compass" help="A strip at the top of the game, while you fly near a planet or moon.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />

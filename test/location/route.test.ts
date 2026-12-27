@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
+import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, DONE_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
 import { ALL_BODIES, pointOf } from '../../shared/location/geo';
 
 const T = Date.UTC(2026, 0, 1);
@@ -76,7 +76,14 @@ test('the holder: same route keeps its step, two a second at most, a person\'s r
   assert.equal(h.run!.index, 1);
   assert.ok(h.set({ ...r, rev: 2 }, T + 2000));
   assert.equal(h.run!.index, 0);
-  assert.equal(h.expire(T + 2000 + PERSON_MS - 1), null);
-  assert.equal(h.expire(T + 2000 + PERSON_MS), r.id);
+  h.tick(T + 2000 + PERSON_MS - 1);
+  assert.equal(h.run!.status, 'running');
+  h.tick(T + 2000 + PERSON_MS);
+  assert.equal(h.run!.status, 'ended');
+  h.tick(T + 2000 + PERSON_MS + DONE_MS);
   assert.equal(h.run, null);
+  h.restore(r, 1, T);
+  assert.equal(h.run, null, "a person's route is not kept");
+  h.restore({ ...r, target: { ...r.target, kind: 'ground' } }, 1, T);
+  assert.equal(h.run!.index, 1);
 });
