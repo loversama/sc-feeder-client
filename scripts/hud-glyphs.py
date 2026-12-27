@@ -49,8 +49,8 @@ C, L, TURN = (6469339.220, -3794425.469, 0.0), (-600.1234, -400.5678, -700.2500)
 R = (C[0] + L[0] * math.cos(-TURN) - L[1] * math.sin(-TURN), C[1] + L[0] * math.sin(-TURN) + L[1] * math.cos(-TURN), C[2] + L[2])
 km = lambda v: ' '.join(f'{n:.4f}km' for n in v)
 LINES = [
-    'CamDir: -117  38  104 FOV: 68 Focal: 3.00 FStop: 64.0',
-    'Zone: TEST_Ship_1045 Pos: -0.00m 8.26m 0.30m',
+    'CamDir: -117  38  104 FOV: 75 Focal: 2.50 FStop: 32.0',
+    'Zone: TEST_Ship_1045 Pos: -0.00m 7.15m 0.40m',
     f'Zone: testmoon1 Pos: {km(L)}',
     f'Zone: SolarSystem_98935 Pos: {km(R)}',
     f'Zone: Root Pos: {km(R)}',

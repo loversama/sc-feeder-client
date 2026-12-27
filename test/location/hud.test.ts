@@ -28,8 +28,8 @@ for (const name of ['game', 'clutter', 'dark', 'dusk', 'large']) {
 }
 
 test('rows are told apart by name, with O for 0 put right; a ship\'s own row is never the system\'s', () => {
-  const hud = parseHud(['Zone: TEST_Ship Pos: -O.O0m 8.26m O.30m', 'Zone: 5olar5vstem_1?Pos:?1.5000km -2.0000km O.5000km', 'CamCir: -1O2 4 9 FOV: 68']);
-  assert.deepEqual(hud, { root: { x: 1500, y: -2000, z: 500 }, zones: [{ x: -0, y: 8.26, z: 0.3 }], camDir: [-102, 4, 9] });
+  const hud = parseHud(['Zone: TEST_Ship Pos: -O.O0m 7.15m O.40m', 'Zone: So1arSy5tem_1?Pos:?1.5000km -2.0000km O.5000km', 'CamCir: -1O2 4 9 FOV: 75']);
+  assert.deepEqual(hud, { root: { x: 1500, y: -2000, z: 500 }, zones: [{ x: -0, y: 7.15, z: 0.4 }], camDir: [-102, 4, 9] });
 });
 
 test('text lost in glare gives nothing rather than a wrong number; an empty picture gives nothing', () => {

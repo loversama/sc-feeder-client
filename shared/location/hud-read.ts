@@ -314,13 +314,13 @@ function measure(pic: Picture, ink: Uint8Array, rows: Band[]): Cells | null {
   return best;
 }
 
-// labels are matched loosely (a letter may be misread), numbers exactly: a number with a doubtful digit is no number.
+// labels are matched loosely (a letter may be misread: R as F, C as l, Z as 2 at large sizes), numbers exactly: a number with a doubtful digit is no number.
 // The one exception is O for 0: the two look alike and a number has no O. A unit is two characters for km, one for m.
 const NUM = '(-?[0-9O]+\\.[0-9O]+)([a-z?]{1,2})';
-const ZONE = new RegExp(`Z\\S{1,4}\\s*(.*?)\\s*P[o0]s[:;.?]{0,2}\\s*${NUM}\\s+${NUM}\\s+${NUM}`);
+const ZONE = new RegExp(`[Z2]\\S{1,4}\\s*(.*?)\\s*P[o0]s[:;.?]{0,2}\\s*${NUM}\\s+${NUM}\\s+${NUM}`);
 /** The rows that give the position in the system's own frame. */
-const SYSTEM = /[o0][l1i]ar|R[o0]{2}t/;
-const CAM_DIR = /C\S{4,5}:\s*(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})/;
+const SYSTEM = /[o0][l1i]ar|[RF][ro0][o0]t/;
+const CAM_DIR = /(?:C\S|la)\S{3,4}:\s*(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})/;
 const number = (t: string) => Number(t.replace(/O/g, '0'));
 
 export function parseHud(lines: string[]): Pick<Hud, 'root' | 'zones' | 'camDir'> {
