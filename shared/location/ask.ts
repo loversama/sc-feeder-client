@@ -62,6 +62,3 @@ export function needAsk(i: AskInput): AskReason | null {
       return i.now - i.fixAt >= SPACE_EVERY_MS ? 'space' : null;
   }
 }
-
-/** Turning "Type for me" on in the settings, beside the same sentence, is as good as having seen the notice line. */
-export const noticeSeenBy = (patch: { locationAutoAsk?: unknown }): boolean => patch.locationAutoAsk === true;

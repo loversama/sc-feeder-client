@@ -41,8 +41,9 @@ const inset = computed((): { words: string; kind: string; count?: string; percen
   const why = s.why ?? (s.found ? null : 'nogame');
   const count = s.progress && s.progress.done < s.progress.total ? s.progress : null;
   if (why === 'helper' || why === 'nogame') return { words: why === 'nogame' ? "Star Citizen wasn't found on this PC" : "3D can't be built on this PC", kind: why };
-  if (!count) return null;
-  const numbers = { count: `${count.done} of ${count.total}`, percent: Math.round((count.done / count.total) * 100) };
+  // the count is of gear alone: with it full, stations and Nyx I may still wait
+  if (!count && !why) return null;
+  const numbers = count ? { count: `${count.done} of ${count.total}`, percent: Math.round((count.done / count.total) * 100) } : {};
   if (why) {
     const status = waitStatus(why, s.free);
     return { words: status.number ? `${status.words}, ${status.number}` : status.words, kind: why === 'paused' ? 'paused' : 'waits', ...numbers };

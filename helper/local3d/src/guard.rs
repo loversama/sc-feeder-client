@@ -111,6 +111,26 @@ pub fn watch(also: &[String], archive: &Path, out: Arc<Out>, start: Instant) -> 
     Ok(())
 }
 
+/// The game alone, for a run that reads nothing of the archive (a painter): looked for now, then twice a second.
+pub fn watch_game(also: &[String], start: Instant) {
+    let mut names = vec![GAME.to_string()];
+    names.extend_from_slice(also);
+    when_running(names, move || stop("game running", start));
+}
+
+/// Calls `then` once one of `names` runs: at once if it does already, else from a thread of its own.
+fn when_running(names: Vec<String>, then: impl FnOnce() + Send + 'static) {
+    if sys::any_running(&names) {
+        return then();
+    }
+    std::thread::spawn(move || {
+        while !sys::any_running(&names) {
+            std::thread::sleep(Duration::from_millis(500));
+        }
+        then();
+    });
+}
+
 fn stop(why: &str, start: Instant) -> ! {
     say(json!({ "event": "stop", "reason": why, "at_ms": start.elapsed().as_millis() as u64 }));
     std::process::exit(STOPPED);
@@ -128,6 +148,32 @@ mod tests {
         for bad in ["", ".", "..", "a/b", "a\\b", "C:", "a:stream", "CON", "com1.txt", "end.", "end ", "a\tb"] {
             assert!(!safe_name(bad), "{bad}");
         }
+    }
+
+    #[test]
+    fn a_program_that_starts_later_is_seen_within_a_second() {
+        // a program of the system under a made-up name, as the game would be: it only waits
+        let dir = std::env::temp_dir().join(format!("local3d-guard-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let name = format!("vl-guard-{}{}", std::process::id() % 1000, std::env::consts::EXE_SUFFIX);
+        let program = dir.join(&name);
+        let (from, args): (PathBuf, &[&str]) = if cfg!(windows) {
+            (PathBuf::from(std::env::var("SystemRoot").unwrap()).join("System32").join("PING.EXE"), &["-n", "30", "127.0.0.1"])
+        } else {
+            (PathBuf::from("/bin/sleep"), &["30"])
+        };
+        std::fs::copy(from, &program).unwrap();
+        let (seen, wait) = std::sync::mpsc::channel();
+        when_running(vec![name], move || seen.send(()).unwrap());
+        assert!(wait.try_recv().is_err(), "nothing runs yet");
+        let t = Instant::now();
+        let mut child = std::process::Command::new(&program).args(args).stdout(std::process::Stdio::null()).spawn().unwrap();
+        let found = wait.recv_timeout(Duration::from_secs(5));
+        let took = t.elapsed();
+        child.kill().unwrap();
+        child.wait().unwrap();
+        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(found.is_ok() && took < Duration::from_secs(1), "{took:?}");
     }
 
     #[test]

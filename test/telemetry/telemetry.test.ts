@@ -395,6 +395,32 @@ test('channels: picking a channel folder in the UI selects its parent as the roo
   assert.ok(c.singleFile?.endsWith('Game.log'));
 });
 
+test('channels: a picked folder above the game folder (prefix, drive_c, Program Files, RSI) leads to it', async () => {
+  const { normalizeRootSelection } = await import('../../electron/modules/game-channels');
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  const os = await import('node:os');
+  const prefix = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-prefix-'));
+  const above = ['drive_c', 'Program Files', 'Roberts Space Industries'];
+  const root = path.join(prefix, ...above, 'StarCitizen');
+  for (const ch of ['LIVE', 'PTU']) {
+    fs.mkdirSync(path.join(root, ch), { recursive: true });
+    fs.writeFileSync(path.join(root, ch, 'Game.log'), '');
+  }
+  // another program beside it that would pass for a channel
+  fs.mkdirSync(path.join(prefix, 'drive_c', 'Program Files', 'Other Game', 'Bin64'), { recursive: true });
+  for (let depth = 0; depth <= above.length; depth++) {
+    const picked = path.join(prefix, ...above.slice(0, depth));
+    const got = await normalizeRootSelection(picked);
+    assert.equal(got.root, root, picked);
+    assert.deepEqual(got.channels.map((c) => c.name), ['LIVE', 'PTU'], picked);
+  }
+  const empty = fs.mkdtempSync(path.join(os.tmpdir(), 'sc-empty-'));
+  assert.deepEqual(await normalizeRootSelection(empty), { root: empty, channels: [] });
+  fs.rmSync(prefix, { recursive: true, force: true });
+  fs.rmSync(empty, { recursive: true, force: true });
+});
+
 test('channels: ChannelTracker picks the newest log, switches only on a clearly newer write, respects the dwell time', async () => {
   const { ChannelTracker, discoverChannels } = await import('../../electron/modules/game-channels');
   const { root, fs, path } = await mkRoot({ LIVE: ['Game.log'], PTU: ['Game.log'] });

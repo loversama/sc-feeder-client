@@ -159,32 +159,52 @@ pub fn cells(prims: &[Prim], m: &Matrix, near: f64) -> HashSet<i64> {
     out
 }
 
-/// `thin`: a mesh thinned once, to `metres` off its true surface, before it is placed.
-pub fn thinned(prims: Vec<Prim>, metres: f64) -> Vec<Prim> {
+/// Parts thinned to `metres`. Corners are joined by place, which gives a face that shares a place with another the picture
+/// spot of whichever corner came first, and the pictures come out as long streaks. So a part that shows a picture
+/// (`pictured`, only with the paint file's `thinKeepsPictures`) keeps corners with their own picture spot apart, on exactly
+/// the same place, and the thinning weighs the picture's error like the shape's. A plain part has no picture to smear.
+pub fn thinned(prims: Vec<Prim>, metres: f64, pictured: &[bool]) -> Vec<Prim> {
     prims
         .into_iter()
-        .map(|mut pr| {
+        .enumerate()
+        .map(|(at_prim, mut pr)| {
+            let pictures = pictured.get(at_prim).copied().unwrap_or(false);
             if !(metres != 0.0) || pr.idx.len() < 300 {
                 return pr;
             }
-            let mut at: HashMap<[i64; 3], u32> = HashMap::new();
+            let mut place: HashMap<[i64; 3], usize> = HashMap::new();
+            let mut at: HashMap<([i64; 3], [i64; 2]), u32> = HashMap::new();
             let mut rep = Vec::new();
             let mut pos: Vec<f32> = Vec::new();
-            let weld: Vec<u32> = pr
-                .idx
-                .iter()
-                .map(|&v| {
-                    let v = v as usize;
-                    let key = [round(pr.p[v * 3] * 10.0), round(pr.p[v * 3 + 1] * 10.0), round(pr.p[v * 3 + 2] * 10.0)];
-                    *at.entry(key).or_insert_with(|| {
-                        rep.push(v as u32);
-                        pos.extend([pr.p[v * 3] as f32, pr.p[v * 3 + 1] as f32, pr.p[v * 3 + 2] as f32]);
-                        rep.len() as u32 - 1
-                    })
-                })
-                .collect();
-            // ErrorAbsolute and Prune
-            let out = super::mesh::simplify(&weld, &pos, 0, metres as f32, 4 | 8);
+            let mut weld: Vec<u32> = Vec::with_capacity(pr.idx.len());
+            let mut spots: Vec<f32> = Vec::new();
+            for &v in &pr.idx {
+                let v = v as usize;
+                let key = [round(pr.p[v * 3] * 10.0), round(pr.p[v * 3 + 1] * 10.0), round(pr.p[v * 3 + 2] * 10.0)];
+                let first = *place.entry(key).or_insert(v);
+                let spot = match &pr.uv {
+                    Some(uv) if pictures => [round(uv[v * 2] * 256.0), round(uv[v * 2 + 1] * 256.0)],
+                    _ => [0, 0],
+                };
+                weld.push(*at.entry((key, spot)).or_insert_with(|| {
+                    // the same place to the last bit, or the thinning sees no seam but a crack
+                    if pictures {
+                        pr.p.copy_within(first * 3..first * 3 + 3, v * 3);
+                    }
+                    rep.push(v as u32);
+                    if let Some(uv) = pr.uv.as_ref().filter(|_| pictures) {
+                        spots.extend([uv[v * 2] as f32, uv[v * 2 + 1] as f32]);
+                    }
+                    pos.extend([pr.p[v * 3] as f32, pr.p[v * 3 + 1] as f32, pr.p[v * 3 + 2] as f32]);
+                    rep.len() as u32 - 1
+                }));
+            }
+            let out = if spots.is_empty() {
+                // ErrorAbsolute and Prune
+                super::mesh::simplify(&weld, &pos, 0, metres as f32, 4 | 8)
+            } else {
+                super::mesh::simplify_pictures(&weld, &pos, &spots, 3.0, metres as f32)
+            };
             pr.idx = out.iter().map(|&k| rep[k as usize]).collect();
             pr
         })

@@ -47,7 +47,7 @@ function spot(raw: unknown): RouteSpot {
     if (!bodyById(out.body)) bad();
     out.lat = number(s.lat, -90, 90);
     out.lon = number(s.lon, -180, 180);
-    if (s.alt !== undefined) out.alt = number(s.alt, -20_000, 500_000);
+    if (s.alt !== undefined) out.alt = number(s.alt, -20_000, 5_000_000);
   } else {
     const p = object(s.space);
     out.space = { x: number(p.x, -1e11, 1e11), y: number(p.y, -1e11, 1e11), z: number(p.z, -1e11, 1e11) };

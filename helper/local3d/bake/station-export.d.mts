@@ -10,7 +10,8 @@ export function exportStation(o: {
   helper: ReturnType<typeof startHelper>;
   helperDir: string;
   cache: string;
-  source: { container: string; outside?: string; hull?: string; reach?: number };
+  /** `containers`: many read in one pass instead of `container`; each gets its own placements file. */
+  source: { container?: string; containers?: string[]; outside?: string; hull?: string; reach?: number };
   step?: (name: 'meshes' | 'materials' | 'pictures', done: number, total: number) => void;
   raw?: boolean;
   /** One object for all stations built into one cache: what they share is read once. */
@@ -19,4 +20,4 @@ export function exportStation(o: {
   nearMin?: number;
   /** Which coarser meshes of the large parts are read too. */
   levels?: string[];
-}): Promise<{ placements: string; failed: Record<string, string[]>; rows: number; /** With `shared`: `[archive entry, sum]` of everything this station is made from. */ reads?: Array<[string, unknown]> }>;
+}): Promise<{ placements: string; containers?: Record<string, { placements: string; rows: number }>; failed: Record<string, string[]>; rows: number; /** With `shared`: `[archive entry, sum]` of everything this station is made from. */ reads?: Array<[string, unknown]> }>;

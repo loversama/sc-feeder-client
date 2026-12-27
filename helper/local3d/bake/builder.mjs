@@ -24,7 +24,7 @@ import { BASE, BUILDER, stampId } from './kinds.mjs';
 
 /** The helper in one-by-one mode. `send` answers with the progress lines of the jobs sent. */
 export function startHelper(work, { program = process.env.VOIDLOG_LOCAL3D, archive = process.env.VOIDLOG_ARCHIVE } = {}) {
-  const { VOIDLOG_THREADS: threads = '4' } = process.env;
+  const { VOIDLOG_THREADS: threads = 'auto' } = process.env;
   if (!program || !archive) throw Error('set VOIDLOG_LOCAL3D and VOIDLOG_ARCHIVE');
   const extra = process.env.VOIDLOG_STOP_FOR ? ['--also-stop-for', process.env.VOIDLOG_STOP_FOR] : [];
   const child = spawn(program, ['--archive', archive, '--out', work, '--list', '-', '--threads', threads, ...extra], { stdio: ['pipe', 'pipe', 'inherit'] });
@@ -104,6 +104,8 @@ export async function openBuilder(work, parts = {}) {
   const waiting = [];
   const asked = new Map();
   let busy = null;
+  let turn = 0;
+  const atOnce = parts.atOnce ?? 1;
 
   // which game files each piece was built from: after an update it is looked at again
   const files = stampOf(archive);
@@ -142,49 +144,82 @@ export async function openBuilder(work, parts = {}) {
   }
 
   /** What the piece just built took from the game, kept for the next update. Without it the piece is built again. */
-  async function keep(piece, key) {
+  async function keep(piece, key, reads) {
     const [values] = await helper.send([valuesJob(piece)]);
-    const [reads] = await helper.send(['reads']);
-    if (!values.ok || !reads.ok) return fs.rmSync(recordFile(key), { force: true });
+    if (!values.ok || !reads) return fs.rmSync(recordFile(key), { force: true });
     fs.mkdirSync(path.join(work, 'built-from'), { recursive: true });
-    writePacked(recordFile(key), { builder: BUILDER, entries: reads.data, values: sumOf(values.data) });
+    writePacked(recordFile(key), { builder: BUILDER, entries: reads, values: sumOf(values.data) });
   }
 
   /** The helper exports and shapes the piece in one job. */
   async function build({ cls, how, body }) {
-    await helper.send(['reads']);
     const [done] = await helper.send([`gear\t${cls}\t${how}\t${body}`]);
     if (!done.ok) throw Error(done.error);
-    manifest = done.data.manifest;
-    await keep({ cls, how, body }, `${cls}.${body}`);
+    // several jobs answer as they end: only a later list takes the place of the one at hand
+    if (done.data.turn > turn) {
+      turn = done.data.turn;
+      manifest = done.data.manifest;
+    }
+    await keep({ cls, how, body }, `${cls}.${body}`, done.data.reads);
     stamp(`${cls}.${body}`);
     return done.data.made;
   }
 
+  /** The pieces at work, up to `atOnce`. */
+  const working = new Set();
+  let wake = () => {};
+  /** Bodies the helper has read: the first piece of one is built alone, so that the others do not read it over. */
+  const read = new Set();
+
+  async function one(next, piece) {
+    try {
+      const made = (await current(piece)) ? 'already there' : await build(piece);
+      if (made !== 'already there') read.add(piece.body);
+      // with what is listed now, so that nobody has to read it from disk again
+      next.resolve({ made, manifest, from: builtFrom });
+    } catch (e) {
+      // says which piece the helper was on when it ended: the others only waited
+      next.reject(helper.stopped() ? Object.assign(Error(e.message), { during: true }) : e);
+    }
+  }
+
+  const room = () => new Promise((resolve) => {
+    wake = resolve;
+    for (const piece of working) void piece.then(resolve);
+  });
+
   async function run() {
-    while (waiting.length) {
+    while (waiting.length || working.size) {
+      if (!waiting.length || working.size >= atOnce) {
+        await room();
+        continue;
+      }
       const next = waiting[0];
       const { piece } = next;
-      let atHand = false;
       try {
         // a patch may be writing the game files: nothing more is read from them by this builder
         if (stampOf(archive) !== files) await helper.abort();
         if (helper.stopped()) throw helper.stopped();
         const base = { cls: BASE, how: 'worn', body: piece.body };
-        if (piece.body !== 's' && piece.cls !== BASE && !(await current(base))) {
+        const needsBase = piece.body !== 's' && piece.cls !== BASE && !(await current(base));
+        const alone = needsBase || (piece.body !== 's' && !read.has(piece.body));
+        if (alone && working.size) {
+          await room();
+          continue;
+        }
+        if (needsBase) {
           // said as the body's: what is missing there says nothing about the piece that was asked for
           await build(base).catch((e) => { throw Error(`body: ${e.message}`); });
+          read.add(piece.body);
           continue; // something may have been put to the front meanwhile
         }
         waiting.splice(waiting.indexOf(next), 1);
-        atHand = true;
-        const made = (await current(piece)) ? 'already there' : await build(piece);
-        // with what is listed now, so that nobody has to read it from disk again
-        next.resolve({ made, manifest, from: builtFrom });
+        const job = one(next, piece).finally(() => working.delete(job));
+        working.add(job);
+        if (alone) await job;
       } catch (e) {
         if (waiting.includes(next)) waiting.splice(waiting.indexOf(next), 1);
-        // says which piece the helper was on when it ended: the others only waited
-        next.reject(atHand && helper.stopped() ? Object.assign(Error(e.message), { during: true }) : e);
+        next.reject(e);
       }
     }
     busy = null;
@@ -204,6 +239,7 @@ export async function openBuilder(work, parts = {}) {
         asked.set(key, item);
         if (front) waiting.unshift(item);
         else waiting.push(item);
+        wake();
       } else if (front && waiting.includes(item)) {
         waiting.splice(waiting.indexOf(item), 1);
         waiting.unshift(item);

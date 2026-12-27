@@ -1,3 +1,4 @@
+import { gearRank, nothingKnown } from '../../shared/local3d-order';
 /** The development source that builds models on this PC (gear-build.ts), with a made-up builder. */
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
@@ -5,27 +6,45 @@ import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { builtGearModels, buildWaits, FULL_WAIT_MS, gearBuildOn, neverBuilt, pieceOf, SETTLE_MS, type Piece } from '../../electron/modules/gear-build';
+import { builtGearModels, buildWaits, gearBuildOn, neverBuilt, pieceOf, SETTLE_MS, type Piece } from '../../electron/modules/gear-build';
 import { readJson, readPacked, stampOf, writeJson, writePacked } from '../../helper/local3d/bake/files.mjs';
 import { openBuilder } from '../../helper/local3d/bake/builder.mjs';
 import { BUILDER, stampId } from '../../helper/local3d/bake/kinds.mjs';
 import { allGear } from '../../electron/modules/gear-queue';
 import { gameArchive } from '../../electron/modules/local3d-paths';
 import { STAND_IN } from '../../shared/telemetry/gear-set';
+import { inTheWay, PAUSES_MS } from '../../electron/modules/local3d-errors';
 
 const HELMET = 'made_up_heavy_helmet_01';
 const RIFLE = 'made_up_rifle_01';
-const sleep = (ms = 25) => new Promise((done) => setTimeout(done, ms));
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/**
+ * At least `ms`, and then until no file work is left: on a busy PC the builder's reads and writes outlast any fixed
+ * pause.
+ */
+const sleep = async (ms = 25) => {
+  await pause(ms);
+  for (let quiet = 0; quiet < 3; ) {
+    await pause(2);
+    quiet = process.getActiveResourcesInfo().some((r) => r.startsWith('FSReq')) ? 0 : quiet + 1;
+  }
+};
+
+/** Waits for a state: on a busy PC no fixed pause is long enough. */
+const until = async (is: () => boolean | Promise<boolean>) => {
+  for (let i = 0; i < 500 && !(await is()); i++) await sleep(10);
+  assert.ok(await is());
+};
 
 /** Works like builder.mjs: what is put to the front goes first; `step` builds one piece into the manifest. */
-function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string | null; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number } = {}) {
+function rig(change: { running?: boolean; idleMs?: number; free?: number; archive?: string | null; writtenAt?: number; everything?: string[]; own?: string[]; work?: string; disk?: number; around?: string[]; station?: () => number; atOnce?: number; opening?: () => Promise<void> } = {}) {
   const queue: Array<{ piece: Piece; done: () => void; fail: (e: Error) => void; promise: Promise<unknown> }> = [];
   const waitingFor = (piece: Piece) => {
     const item = { piece } as (typeof queue)[number];
     item.promise = new Promise((resolve, reject) => Object.assign(item, { done: () => resolve('made'), fail: reject }));
     return item;
   };
-  const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], told: [] as string[][], warned: [] as string[], pending: [] as string[], waiting: [] as Array<string | null> };
+  const log = { opened: 0, closed: 0, aborted: 0, built: [] as string[], atOnce: [] as number[], told: [] as string[][], warned: [] as string[], pending: [] as string[], waiting: [] as Array<string | null> };
   const machine = { disk: change.disk ?? 100e9, free: change.free ?? 16e9, archive: change.archive === undefined ? 'now' : change.archive, writtenAt: change.writtenAt ?? 0, time: 1e9 };
   const manifest: { items: Record<string, { slot: string; paint: string[]; files: Record<string, unknown> }>; bodies: Record<string, unknown> } = { items: {}, bodies: {} };
   const game = { running: change.running ?? false };
@@ -45,10 +64,18 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
     now: () => machine.time,
     everything: change.everything && { classes: async () => change.everything!, own: () => change.own ?? [] },
     freeBytes: () => machine.free,
+    order: change.around && {
+      version: () => 0,
+      rank: () => ({ key, otherBody }) => gearRank({ cls: '', key, otherBody, firstColour: true }, { ...nothingKnown(), party: { gear: new Set(change.around), places: new Set() } }),
+    },
+    stationRank: change.station,
     freeDisk: () => machine.disk,
     warn: (m) => log.warned.push(m),
-    open: async () => {
+    atOnce: change.atOnce,
+    open: async (atOnce) => {
       log.opened++;
+      log.atOnce.push(atOnce);
+      await change.opening?.();
       return {
         piece: (piece, options) =>
           {
@@ -416,6 +443,50 @@ test('after the yes, everything is built one piece at a time: own first, then wh
   await r.models.dispose();
 });
 
+const MANY = ['made_up_a_rifle_01', 'made_up_b_rifle_01', 'made_up_c_rifle_01', 'made_up_d_rifle_01', 'made_up_e_rifle_01'];
+
+test('several side by side: as many as the builder works on, none twice', async () => {
+  const r = rig({ everything: MANY, atOnce: 4 });
+  await look(r);
+  // the builder itself builds the body before anything that is worn
+  assert.deepEqual(r.waiting(), [`${STAND_IN}.m`, ...MANY.slice(0, 3).map((c) => `${c}.s`)]);
+  await r.step();
+  assert.deepEqual(r.waiting(), MANY.slice(0, 4).map((c) => `${c}.s`));
+  await r.step();
+  assert.deepEqual(r.waiting(), MANY.slice(1).map((c) => `${c}.s`), 'the next one takes the free place, none twice');
+  for (let i = 0; i < 4; i++) await r.step();
+  assert.deepEqual(r.waiting(), []);
+  assert.deepEqual(r.log.atOnce, [4]);
+  await r.models.dispose();
+});
+
+test('a helper that dies with several pieces in it: one at a time after that, and only the piece at fault is left out', async () => {
+  const r = rig({ everything: MANY, atOnce: 4 });
+  await look(r);
+  await r.step();
+  // the second of the four ends the helper: all four only know that it ended
+  const all = async () => {
+    r.die();
+    await sleep();
+    r.models.gameChanged(false);
+    await sleep();
+  };
+  await all();
+  assert.deepEqual(r.log.atOnce, [4, 1]);
+  assert.equal(r.waiting().length, 4, 'none lost');
+  // the first of them is built, the next ends the helper twice on its own
+  await r.step();
+  const bad = r.waiting()[0];
+  await all();
+  assert.equal(r.waiting()[0], bad, 'once more');
+  await all();
+  assert.ok(!r.waiting().includes(bad), 'its second death');
+  assert.equal(r.log.warned.filter((m) => m.includes('ended twice')).length, 1);
+  while (r.waiting().length) await r.step();
+  assert.equal(r.log.built.length, 5, 'the body and the four others');
+  await r.models.dispose();
+});
+
 test('paused stays paused over a restart, and goes on where it was', async () => {
   const first = rig({ everything: [HELMET, RIFLE] });
   await look(first);
@@ -498,15 +569,47 @@ test('a full disk loses nothing: the piece waits and is tried again', async () =
   await r.step('ENOSPC: no space left on device, write');
   assert.equal((await r.models.set([RIFLE], 'm')).none, undefined);
   assert.equal(r.log.waiting.at(-1), 'disk');
-  r.machine.time += FULL_WAIT_MS;
+  r.machine.time += PAUSES_MS[0];
   r.models.gameChanged(false);
   await sleep();
   assert.deepEqual(r.waiting(), [`${RIFLE}.s`]);
   await r.models.dispose();
 });
 
+const CAUSES = { disk: 'ENOSPC: no space left on device, write', update: 'os error 32: being used by another process', helper: 'spawn EPERM', memory: 'os error 14: out of memory' } as const;
+for (const [kind, why] of Object.entries(CAUSES))
+  test(`a ${kind} trouble fails no piece: longer pauses, at once on Try again, forgotten by a restart`, async () => {
+    assert.equal(inTheWay(why), kind);
+    const r = rig({ everything: [RIFLE] });
+    await r.models.set([RIFLE], 'm');
+    await sleep();
+    await r.step();
+    for (const [i, pause] of PAUSES_MS.slice(0, 3).entries()) {
+      await r.step(why);
+      assert.deepEqual(r.waiting(), [], 'held back');
+      assert.equal(r.log.waiting.at(-1), i < 2 || kind === 'disk' ? kind : 'helper');
+      r.machine.time += pause - 1;
+      r.models.gameChanged(false);
+      await sleep();
+      assert.deepEqual(r.waiting(), [], 'not before its time');
+      r.machine.time += 1;
+      r.models.gameChanged(false);
+      await sleep();
+      assert.deepEqual(r.waiting(), [`${RIFLE}.s`]);
+    }
+    await r.step(why);
+    r.models.retry();
+    await sleep();
+    assert.deepEqual(r.waiting(), [`${RIFLE}.s`]);
+    await r.step(why);
+    assert.equal((await r.models.set([RIFLE], 'm')).none, undefined);
+    await r.models.dispose();
+    const state = JSON.parse(await fs.readFile(path.join(r.work, 'queue.json'), 'utf8').catch(() => '{}'));
+    assert.deepEqual(state.failed ?? {}, {});
+  });
+
 test('with little disk space left the builder waits instead of starting', async () => {
-  const r = rig({ disk: 2e9 });
+  const r = rig({ disk: 6e8 });
   await r.models.set([RIFLE], 'm');
   r.models.gameChanged(false);
   await sleep();
@@ -520,13 +623,54 @@ test('with little disk space left the builder waits instead of starting', async 
   await r.models.dispose();
 });
 
+const NINE = Array.from({ length: 9 }, (_, i) => `made_up_rifle_${i + 10}`);
+
+test('begun with 2.1 GB free, the build runs to its end while it writes 900 MB', async () => {
+  const r = rig({ everything: NINE, disk: 2.1e9 });
+  await look(r);
+  for (let i = 0; i < NINE.length + 1; i++) {
+    await until(() => r.waiting().length > 0);
+    await r.step();
+    r.machine.disk -= 9e7;
+  }
+  await until(() => r.log.built.length === NINE.length + 1);
+  assert.equal(r.log.waiting.includes('disk'), false);
+  await r.models.dispose();
+});
+
+test('below 700 MB halfway: what is in work finishes, nothing new is begun, and it goes on by itself with room', async () => {
+  const r = rig({ everything: NINE, disk: 2.1e9 });
+  await look(r);
+  for (let i = 0; i < 4; i++) {
+    await until(() => r.waiting().length > 0);
+    await r.step();
+  }
+  await until(() => r.waiting().length > 0);
+  r.machine.disk = 6e8;
+  await r.step();
+  await sleep();
+  assert.equal(r.log.built.length, 5, 'the piece in work was finished');
+  assert.deepEqual(r.waiting(), []);
+  assert.equal(r.models.waits(), 'disk');
+  assert.equal(r.log.aborted, 0);
+  // the look for the game that comes round every minute is all it takes
+  r.machine.disk = 8e8;
+  r.models.gameChanged(false);
+  await until(() => r.waiting().length > 0);
+  assert.equal(r.models.waits(), null);
+  await r.models.dispose();
+});
+
 test('what an older builder could not build is tried again by a newer one', async () => {
   const first = rig({ everything: [RIFLE] });
   await look(first);
+  await until(() => first.waiting().length > 0);
   await first.step();
+  await until(() => first.waiting().length > 0);
   await first.step('no entity record');
-  await first.models.dispose();
   const file = path.join(first.work, 'queue.json');
+  await until(() => fs.readFile(file, 'utf8').then((text) => `${RIFLE}.s` in JSON.parse(text).failed, () => false));
+  await first.models.dispose();
   const state = JSON.parse(await fs.readFile(file, 'utf8'));
   assert.equal(state.failed[`${RIFLE}.s`], stampId('now'));
   state.failed[`${RIFLE}.s`] = stampId('now', BUILDER - 1);
@@ -534,6 +678,7 @@ test('what an older builder could not build is tried again by a newer one', asyn
   const second = rig({ everything: [RIFLE], work: first.work });
   Object.assign(second.manifest, first.manifest);
   await look(second);
+  await until(() => second.waiting().length > 0);
   assert.deepEqual(second.waiting(), [`${RIFLE}.s`]);
   await second.models.dispose();
 });
@@ -568,10 +713,11 @@ async function madeUp() {
           writeFileSync(path.join(work, 'models', `${cls}.bin`), 'x');
           manifest.items[cls] = { files: { [body]: { file: `${cls}.bin` } } };
           writeJson(path.join(work, 'models', 'manifest.json'), manifest);
-          data = { made: {}, manifest };
+          // what was read for it comes with the piece, and its place in the order of the lists
+          data = { made: {}, manifest, turn: game.baked.length, reads: read.map((name) => [name, game.sums[name]]) };
+          read = [];
         }
         if (kind === 'values') data = [`tint ${game.tint}`];
-        if (kind === 'reads') [data, read] = [read.map((name) => [name, game.sums[name]]), []];
         if (kind === 'sums') data = rest.map((name) => game.sums[name] ?? null);
         return { ok: true, kind, data };
       }),
@@ -712,6 +858,40 @@ test('a helper that dies on whatever it is given is given up on, with no more th
   await r.models.dispose();
 });
 
+test('one helper that dies while it opens counts once, however many asked for something meanwhile', async () => {
+  let fail: (e: Error) => void = () => {};
+  let first = true;
+  const r = rig({ opening: () => (first ? ((first = false), new Promise<void>((_, no) => (fail = no))) : Promise.resolve()) });
+  for (const n of [1, 2, 3, 4]) {
+    await r.models.set([`made_up_rifle_0${n}`], 'm');
+    await sleep();
+  }
+  assert.equal(r.log.opened, 1);
+  fail(Error('helper ended with 1'));
+  await sleep(50);
+  assert.equal(r.log.warned.length, 1);
+  assert.ok(!r.log.waiting.includes('helper'));
+  assert.equal(r.log.opened, 2);
+  for (const n of [1, 2, 3, 4]) assert.ok(r.waiting().includes(`made_up_rifle_0${n}.s`));
+  await r.models.end?.();
+});
+
+test('a helper that dies every time while it opens is given up after three tries; Try again gives three more', async () => {
+  const r = rig({ opening: async () => { await pause(5); throw Error('helper ended with 1'); } });
+  for (const n of [1, 2, 3, 4]) await r.models.set([`made_up_rifle_0${n}`], 'm');
+  await until(() => r.log.waiting.at(-1) === 'helper');
+  await sleep(100);
+  await r.models.set([RIFLE], 'm');
+  await sleep(100);
+  assert.equal(r.log.opened, 3);
+  r.models.retry();
+  await until(() => r.log.opened === 6);
+  await sleep(100);
+  assert.equal(r.log.opened, 6);
+  assert.equal(r.log.waiting.at(-1), 'helper');
+  await r.models.dispose();
+});
+
 test('after the builder stopped three times, Try again starts it at once', async () => {
   const r = rig();
   await r.models.set([RIFLE], 'm');
@@ -753,9 +933,23 @@ test('your own figure comes before anybody else\'s, whoever was looked at last',
   assert.ok(at(HELMET) < at(RIFLE), String(r.waiting()));
 });
 
+test('while the buildings are read no piece is begun, not even one on screen; after it they are', async () => {
+  const r = rig({ everything: [HELMET] });
+  r.models.apart(true);
+  await look(r);
+  await r.models.set([RIFLE], 'm');
+  await sleep();
+  assert.deepEqual(r.waiting(), []);
+  assert.equal(r.models.working(), false, 'nothing is in work, so the reading may begin');
+  r.models.apart(false);
+  await sleep();
+  assert.ok(r.waiting().length, 'begun after the reading');
+});
+
 test('for the station builder: busy is own or on screen, waits is the reason, hold stops the list', async () => {
   const r = rig({ everything: [HELMET, RIFLE] });
   await look(r);
+  await until(() => r.waiting().length > 0);
   assert.deepEqual(r.waiting(), [`${STAND_IN}.m`]);
   assert.equal(r.models.busy(), false, 'the list of everything is no reason for a station to wait');
   assert.equal(r.models.waits(), null);
@@ -764,15 +958,87 @@ test('for the station builder: busy is own or on screen, waits is the reason, ho
   assert.deepEqual(r.waiting(), [], 'held: nothing of the list is started');
   // what is on screen is built all the same
   await r.models.set([RIFLE], 'm');
-  await sleep();
+  await until(() => r.waiting().length > 0);
   assert.equal(r.models.busy(), true);
   await r.step();
-  assert.equal(r.models.busy(), false);
+  await until(() => !r.models.busy());
   assert.deepEqual(r.waiting(), []);
   r.models.hold(false);
-  await sleep();
+  await until(() => r.waiting().length > 0);
   assert.deepEqual(r.waiting(), [`${HELMET}.m`]);
   r.game.running = true;
   assert.equal(r.models.waits(), 'game');
   await r.models.dispose();
+});
+
+test('with the one order: the other body only for what is worn around, its stand-in with it, and a place needed sooner goes first', async () => {
+  let station = Infinity;
+  const r = rig({ everything: [HELMET, RIFLE], around: [`${HELMET}.f`], station: () => station });
+  await look(r);
+  const built: string[] = [];
+  for (let i = 0; i < 5; i++) {
+    await until(() => r.waiting().length > 0);
+    built.push(r.waiting()[0]);
+    await r.step();
+  }
+  assert.deepEqual(built, [`${STAND_IN}.f`, `${HELMET}.f`, `${STAND_IN}.m`, `${HELMET}.m`, `${RIFLE}.s`]);
+  await until(() => r.models.rank() === Infinity);
+  assert.deepEqual(r.waiting(), []);
+  await r.models.dispose();
+  station = 3;
+  const second = rig({ everything: [RIFLE], around: [], station: () => station });
+  await look(second);
+  assert.deepEqual(second.waiting(), [], 'the place the player is at goes first');
+  station = Infinity;
+  second.models.gameChanged(false);
+  await until(() => second.waiting().length === 1);
+  await second.models.dispose();
+});
+
+test('a reading waits for the party gear, a place wanted or not, and for nothing further off', async () => {
+  let station = Infinity;
+  const r = rig({ everything: [HELMET, RIFLE], around: [`${HELMET}.f`], station: () => station });
+  station = 3;
+  await look(r);
+  assert.deepEqual(r.waiting(), [], 'the place goes first as long as nothing reads');
+  const built: string[] = [];
+  // as a reading does: owed gear first, then what is in work
+  while ((await r.models.owed()) || r.models.working()) {
+    await sleep();
+    built.push(r.waiting()[0]);
+    await r.step();
+  }
+  assert.deepEqual(built, [`${STAND_IN}.f`, `${HELMET}.f`]);
+  assert.deepEqual(r.waiting(), [], 'the rest is not waited for');
+  await r.models.dispose();
+});
+
+test('the game started again within half a minute of a check that found none: the builder waits at once', async () => {
+  let time = 1e9;
+  let verdict = { running: true, via: 'game-log' };
+  const waits = buildWaits({ verdict: () => verdict, check: async () => ({ steps: [{ step: 'tasklist', ok: true, found: false }] }), now: () => time });
+  waits();
+  await sleep();
+  assert.equal(waits(), false);
+  verdict = { running: false, via: '' };
+  time += 5_000;
+  assert.equal(waits(), false);
+  verdict = { running: true, via: 'game-log' };
+  time += 5_000;
+  assert.equal(waits(), true);
+});
+
+test('a log that was just written and is no longer: no wait while no game process was ever seen', async () => {
+  let time = 1e9;
+  let verdict = { running: true, via: 'game-log' };
+  const waits = buildWaits({ verdict: () => verdict, check: async () => ({ steps: [{ step: 'tasklist', ok: true, found: false }] }), now: () => time });
+  waits();
+  await sleep();
+  assert.equal(waits(), false);
+  // the watcher keeps its last yes for a minute after the log goes quiet
+  verdict = { running: true, via: 'cached' };
+  time += 5_000;
+  assert.equal(waits(), false);
+  verdict = { running: true, via: 'game-log' };
+  assert.equal(waits(), false, 'and a later written log is still looked into');
 });

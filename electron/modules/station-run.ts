@@ -5,16 +5,25 @@ import os from 'node:os';
 import path from 'node:path';
 import { startHelper } from '../../helper/local3d/bake/builder.mjs';
 import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
+import { buildPlanet } from './planet-run';
+import { settlementOrder, type Situation } from '../../shared/local3d-order';
+import { buildTiles, readSites, sitesDir } from './tiles-run';
 import type { Listed, StationRunner } from './station-build';
 import { EXPECTED, type Expected } from './station-paint';
 
-const THREADS = '4';
+// the helper works it out from this PC's cores and free memory
+const THREADS = 'auto';
 /** About as long as painting takes. */
 const CREEP_MS = 20_000;
 /** After so many stations one reading is closed and begun anew: what it keeps grows with every one. */
 const MAX_SHARED = 12;
-/** Holding more than this between two stations, the helper is begun anew: painting a large one takes about 1.2 GB on top, and all of it has to stay under 2. */
-export const KEEP_MB = 700;
+/**
+ * Holding more than this between two stations, the helper is begun anew: with a painter on top (at most about 0.7 GB
+ * for a station) all of it has to stay under 2 GB. With the game archive open and nothing read it holds about 800 MB,
+ * and 830 to 1050 MB after each of thirteen stations: a smaller number would begin anew before every one, and read
+ * again what the stations share.
+ */
+export const KEEP_MB = 1200;
 
 /** What the helper holds in memory, in MB: it says so itself, no other program is asked. */
 export async function helperMB(helper: Pick<ReturnType<typeof startHelper>, 'send'>): Promise<number> {
@@ -76,17 +85,20 @@ function paintWith(program: string, args: string[], signal: AbortSignal, step: (
     child.stdout.on('data', keep);
     // `{"event":"step","done":2,"total":7}`, one line each, from a painter that says how far it is
     let line = '';
+    // why the painter gave up, which it says as an event of its own
+    let why = '';
     child.stdout.on('data', (b: Buffer) => {
       const lines = (line + b.toString()).split('\n');
       line = lines.pop() ?? '';
       for (const said of lines) {
         const share = stepShare(said);
         if (share !== null) step(share);
+        else if (said.includes('"event":"error"')) why = said;
       }
     });
     child.stderr.on('data', keep);
     child.on('error', reject);
-    child.on('close', (status) => (status === 0 ? resolve() : reject(Error(`the painter ended with ${status}: ${said.trim().split('\n').pop()}`))));
+    child.on('close', (status) => (status === 0 ? resolve() : reject(Error(`the painter ended with ${status}: ${why || said.trim().split('\n').pop()}`))));
   });
 }
 
@@ -95,6 +107,18 @@ export function stationRunner(d: {
   archive: () => string;
   /** Scratch space, emptied when a run of stations ends. */
   work: string;
+  /** Kept over restarts: the places of a planet's settlements, and the building types painted so far. */
+  keep: string;
+  /** True while gear pieces are being built. */
+  gearWorking?: () => boolean;
+  gearApart?: (on: boolean) => void;
+  gearOwed?: () => Promise<boolean>;
+  /** Bytes free on the disk the stations are built on. */
+  freeDisk?: () => number;
+  /** `planet-tiles.mjs` as built with the app. */
+  tiles: string;
+  /** What is known of where the player and their party are: which settlements are painted first. */
+  situation?: () => Situation;
 }): StationRunner {
   /** One helper and one folder for the stations built one after another: what they share is read once. */
   type Reading = {
@@ -143,6 +167,11 @@ export function stationRunner(d: {
 
   return {
     close,
+    // the buildings wait for the places they stand in, which another build writes
+    async ready(id, paint) {
+      const planet = paint.stations.get(id)?.planet;
+      return planet?.part !== 'tiles' || (await readSites(sitesDir(d.keep, planet.body))).length > 0;
+    },
     async same(reads, signal) {
       return withReading(signal, async ({ helper }) => {
         const [sums] = await helper.send([['sums', ...reads.map(([name]) => name)].join('\t')]);
@@ -150,16 +179,27 @@ export function stationRunner(d: {
         return !!sums.ok && !!now && reads.every(([, sum], i) => now[i] === sum);
       });
     },
-    async build(id, paint, out, signal, step) {
+    async build(id, paint, out, signal, step, part) {
       const entry = paint.stations.get(id)!;
+      if (entry.planet?.part === 'tiles') {
+        // it reads with a helper of its own, and wants the memory for its painters
+        await close();
+        const painted = path.join(paint.dir, 'data', 'planet-paint');
+        const first = d.situation ? settlementOrder(await readSites(sitesDir(d.keep, entry.planet.body)), d.situation()) : [];
+        return buildTiles({ id, planet: entry.planet, program: d.program(), archive: d.archive(), script: d.tiles, paint: painted, keep: d.keep, out, signal, first, step: (done, total) => step(done, total), part, gearWorking: d.gearWorking, gearApart: d.gearApart, gearOwed: d.gearOwed, freeDisk: d.freeDisk });
+      }
       return withReading(signal, async (at) => {
         console.log(`[station] ${id}: the helper holds ${await helperMB(at.helper)} MB, ${at.stations} read before`);
+        if (entry.planet) {
+          step(10, 100);
+          return buildPlanet(id, entry.planet, at.helper, at.dir, out, d.keep);
+        }
         const made = await exportStation({
           helper: at.helper,
           helperDir: at.dir,
           cache: at.cache,
           shared: at.shared,
-          source: entry.source,
+          source: entry.source!,
           // parts narrower than this are not painted with their own material: the painter goes by the same number
           nearMin: entry.nearMin,
           raw: true,

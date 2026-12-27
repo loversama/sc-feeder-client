@@ -17,10 +17,9 @@
  */
 import fsp from 'node:fs/promises';
 import nodePath from 'node:path';
-import { discoverChannels, type ChannelInfo } from './game-channels';
+import { discoverChannels, WINE_GAME_DIR, type ChannelInfo } from './game-channels';
 
-/** Inside a Wine prefix, the folder that holds LIVE, PTU, ... */
-export const WINE_GAME_DIR = ['drive_c', 'Program Files', 'Roberts Space Industries', 'StarCitizen'];
+export { WINE_GAME_DIR };
 
 export type LinuxPathDeps = {
   home: string;

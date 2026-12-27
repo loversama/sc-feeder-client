@@ -3,6 +3,7 @@
 mod bake;
 mod guard;
 mod jobs;
+mod plan;
 mod sys;
 mod values;
 
@@ -40,7 +41,7 @@ fn args() -> R<Args> {
             "--archive" => archive = Some(PathBuf::from(value)),
             "--out" => out = Some(PathBuf::from(value)),
             "--list" => list = Some(PathBuf::from(value)),
-            "--threads" => threads = value.parse::<usize>()?.clamp(1, 32),
+            "--threads" => threads = thread_count(&value, |p| p.reading_threads)?,
             "--max-memory-mb" => max_memory_mb = value.parse()?,
             "--also-stop-for" => also.push(value),
             _ => return Err(format!("unknown option {flag}").into()),
@@ -67,6 +68,11 @@ fn main() {
     });
 }
 
+/// A number of threads as given, or `auto`: what `of` takes from the plan for this PC as it is now.
+fn thread_count(given: &str, of: fn(&plan::Plan) -> usize) -> R<usize> {
+    Ok(if given == "auto" { of(&plan::now().3) } else { given.parse::<usize>()?.clamp(1, 32) })
+}
+
 fn lines(list: &str) -> impl Iterator<Item = &str> {
     list.lines().filter(|l| !l.trim().is_empty())
 }
@@ -86,11 +92,17 @@ fn light(rest: &[String]) -> R<usize> {
     Ok(0)
 }
 
-/// `paint <paint folder> <id> <placements.json> <cache> <out> [threads]`: a station or city from meshes, materials
+/// `paint <paint folder> <id> <placements.json> <cache> <out> [threads] [--also-stop-for name.exe]`: a station or city from meshes, materials
 /// and pictures already taken out of the game, painted by our paint files.
 fn paint(rest: &[String]) -> R<usize> {
     let [paint, id, placements, cache, out, more @ ..] = rest else { return Err("paint <paint folder> <id> <placements.json> <cache> <out> [threads]".into()) };
-    let threads = more.first().map_or(Ok(4), |t| t.parse::<usize>())?.clamp(1, 32);
+    let threads = more.first().map_or(Ok(4), |t| thread_count(t, |p| p.threads))?;
+    let also = more.get(1..).unwrap_or_default().chunks(2).map(|pair| match pair {
+        [flag, name] if flag == "--also-stop-for" => Ok(name.clone()),
+        _ => Err(format!("unknown option {}", pair[0])),
+    });
+    // as the reading helper: not begun while the game runs, gone when it starts
+    guard::watch_game(&also.collect::<Result<Vec<_>, _>>()?, Instant::now());
     sys::be_modest(3500 << 20);
     rayon::ThreadPoolBuilder::new().num_threads(threads).build_global()?;
     let mut report = bake::paint::run(&bake::paint::Args {
@@ -146,6 +158,12 @@ fn gear(rest: &[String]) -> R<usize> {
 fn run() -> R<usize> {
     let start = Instant::now();
     let argv: Vec<String> = std::env::args().skip(1).collect();
+    if argv.first().is_some_and(|a| a == "plan") {
+        let (cores, free_mb, on_battery, p) = plan::now();
+        say(json!({ "event": "plan", "cores": cores, "freeMB": free_mb, "onBattery": on_battery, "threads": p.threads,
+            "readingThreads": p.reading_threads, "painters": p.painters, "memoryMB": p.memory_mb }));
+        return Ok(0);
+    }
     if argv.first().is_some_and(|a| a == "light") {
         return light(&argv[1..]);
     }

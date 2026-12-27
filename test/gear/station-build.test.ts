@@ -9,10 +9,27 @@ import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
 import { helperMB, stepShare, unlike } from '../../electron/modules/station-run';
 import { exportStation, glbHeader, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
+import { PAUSES_MS } from '../../electron/modules/local3d-errors';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
 
-const sleep = (ms = 30) => new Promise((done) => setTimeout(done, ms));
+const pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+/**
+ * At least `ms`, and then until no file work is left: on a busy PC the builder's reads and writes outlast any fixed
+ * pause.
+ */
+const sleep = async (ms = 30) => {
+  await pause(ms);
+  for (let quiet = 0; quiet < 3; ) {
+    await pause(2);
+    quiet = process.getActiveResourcesInfo().some((r) => r.startsWith('FSReq')) ? 0 : quiet + 1;
+  }
+};
+/** For a slow PC: the next build starts after files were cleared. */
+const until = async (is: () => boolean) => {
+  for (let i = 0; i < 300 && !is(); i++) await sleep(10);
+  assert.ok(is());
+};
 const folder = () => path.join(os.tmpdir(), `vl-station-${process.pid}-${Math.random().toString(36).slice(2)}`);
 const FILE = (id: string) => `${id}.far.0123456789ab.bin`;
 
@@ -22,18 +39,27 @@ const paintOf = (sums: Record<string, string>, off: string[] = []): Paint => ({
   stations: new Map(Object.entries(sums).map(([id, sum]) => [id, { source: { container: `${id}.socpak` }, sum }])),
 });
 
-function rig(change: { root?: string; everything?: boolean; sums?: Record<string, string> } = {}) {
+function rig(change: { root?: string; everything?: boolean; sums?: Record<string, string>; order?: { of: (id: string) => number; gear: () => number }; version?: string } = {}) {
   const root = change.root ?? folder();
   const log = { built: [] as string[], same: 0, closed: 0, held: [] as boolean[], told: [] as StationState[], warned: [] as string[] };
-  const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '', off: [] as string[] };
+  const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '', why: 'no meshes', off: [] as string[] };
   let finish: (() => void) | null = null;
+  let die: ((why: string) => void) | null = null;
+  const clock = { at: 0, stopped: 0, held: 0 };
   const runner: StationRunner = {
     build: (id, _paint, out, signal) =>
       new Promise((resolve, reject) => {
-        signal.addEventListener('abort', () => reject(Error('helper ended')));
+        signal.addEventListener('abort', () => {
+          finish = die = null;
+          reject(Error('helper ended'));
+        });
+        die = (why) => {
+          finish = die = null;
+          reject(Error(why));
+        };
         finish = () => {
-          finish = null;
-          if (world.fail === id) return reject(Error('no meshes'));
+          finish = die = null;
+          if (world.fail === id) return reject(Error(world.why));
           void fs.mkdir(out, { recursive: true }).then(() => fs.writeFile(path.join(out, FILE(id)), id)).then(() => {
             log.built.push(id);
             resolve({ files: { far: { file: FILE(id), bytes: id.length } }, reads: [['a.cgf', 1]] });
@@ -49,14 +75,19 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
     runner,
     waits: () => world.waits,
     gearFirst: () => world.gear,
+    order: change.order,
     holdGear: (on) => log.held.push(on),
     game: async () => world.game,
     everything: change.everything ?? false,
+    version: change.version,
     changed: (s) => log.told.push(s),
     warn: (m) => log.warned.push(m),
     watchMs: 10,
+    now: () => clock.at,
+    stopped: () => void clock.stopped++,
+    held: () => void clock.held++,
   });
-  return { root, stations, log, world, step: async () => (finish?.(), sleep()), building: () => !!finish };
+  return { root, stations, log, world, clock, die: async (why: string) => (die?.(why), sleep()), step: async () => (await until(() => !!finish), finish!(), sleep()), building: () => !!finish };
 }
 
 test('a station looked at is built once, told and served; own gear comes before it', async () => {
@@ -66,9 +97,10 @@ test('a station looked at is built once, told and served; own gear comes before 
   assert.equal(r.building(), false);
   r.world.gear = false;
   r.stations.tick();
-  await sleep();
+  await until(() => r.building());
   assert.deepEqual(r.log.held, [true]);
   await r.step();
+  await until(() => r.log.held.length === 2);
   const ready = await r.stations.station('alpha');
   assert.equal(ready.state, 'ready');
   assert.equal(String(await r.stations.file(ready.files!.far.file)), 'alpha');
@@ -81,9 +113,10 @@ test('a station looked at is built once, told and served; own gear comes before 
 test('the one looked at goes first, then the rest; the game stops it and it goes on afterwards', async () => {
   const r = rig({ everything: true, sums: { alpha: 'p1', beta: 'p1', gamma: 'p1' } });
   await r.stations.station('gamma');
-  await sleep();
+  await until(() => r.building());
   r.world.waits = 'game';
-  await sleep(60);
+  // given up only when its hold on the gear list ends
+  await until(() => r.log.held.at(-1) === false);
   assert.deepEqual(r.log.built, []);
   r.world.waits = null;
   r.stations.tick();
@@ -91,6 +124,8 @@ test('the one looked at goes first, then the rest; the game stops it and it goes
   await r.step();
   await r.step();
   await r.step();
+  await until(() => r.log.built.length === 3);
+  await sleep();
   assert.deepEqual(r.log.built, ['gamma', 'alpha', 'beta']);
   assert.deepEqual(await r.stations.progress(), { done: 3, total: 3, current: '' });
 });
@@ -100,6 +135,7 @@ test('after a restart nothing is built twice; a game update rebuilds only what c
   await first.stations.station('alpha');
   await sleep();
   await first.step();
+  await until(() => first.log.told.some((s) => s.state === 'ready'));
   await first.stations.dispose();
 
   const again = rig({ root: first.root });
@@ -108,24 +144,26 @@ test('after a restart nothing is built twice; a game update rebuilds only what c
 
   again.world.game = 'g2';
   again.stations.tick();
+  await until(() => again.log.same === 1);
   await sleep();
-  assert.equal(again.log.same, 1);
   assert.equal(again.building(), false);
 
   again.world.game = 'g3';
   again.world.same = false;
   again.stations.tick();
-  await sleep();
-  assert.equal(again.building(), true);
+  await until(again.building);
   assert.equal((await again.stations.station('alpha')).state, 'ready', 'the old one is shown meanwhile');
   await again.step();
 
+  await until(() => again.log.built.length === 1);
+  await sleep();
   again.world.sums = { alpha: 'p2', beta: 'p1' };
   again.stations.tick();
-  await sleep();
-  assert.equal(again.building(), true);
+  await until(again.building);
   const before = again.log.built.length;
   await again.step();
+  await until(() => again.log.built.length > before);
+  await sleep();
   again.stations.tick();
   await sleep();
   assert.deepEqual(again.log.built.slice(before), ['alpha'], 'only the station whose paint changed');
@@ -133,17 +171,164 @@ test('after a restart nothing is built twice; a game update rebuilds only what c
   await again.stations.dispose();
 });
 
+test('the helper seeing the game first is no crash: it waits, then carries on by itself', async () => {
+  const r = rig();
+  await r.stations.station('alpha');
+  // far more than the three crashes that are allowed: the app has not seen the game yet
+  for (let i = 0; i < 6; i++) {
+    await until(r.building);
+    await r.die(i % 2 ? 'helper stopped: archive changed' : 'helper stopped: game running');
+    assert.equal(r.building(), false);
+    r.stations.tick();
+    await sleep();
+    assert.equal(r.building(), false, 'not started again at once');
+    r.clock.at += 30_001;
+    r.stations.tick();
+    await until(r.building);
+  }
+  assert.equal(r.stations.gaveUp(), false);
+  await r.step();
+  await until(() => r.log.told.some((s) => s.state === 'ready'));
+  assert.equal((await r.stations.station('alpha')).state, 'ready');
+  assert.equal(r.clock.stopped, 0);
+  await r.stations.dispose();
+});
+
+test('stations still to build say why they wait, from the moment they stop until they carry on', async () => {
+  const r = rig({ everything: true });
+  r.stations.tick();
+  await until(r.building);
+  assert.equal(await r.stations.waiting(), null, 'nothing holds them');
+  r.world.waits = 'game';
+  await until(() => r.clock.held === 1);
+  assert.equal(await r.stations.waiting(), 'game');
+  r.world.waits = null;
+  r.stations.tick();
+  await until(r.building);
+  assert.equal(await r.stations.waiting(), null);
+  // the helper sees the game before the app does
+  await r.die('helper stopped: game running');
+  await until(() => r.clock.held === 2);
+  assert.equal(await r.stations.waiting(), 'game');
+  r.clock.at += 30_001;
+  r.stations.tick();
+  await r.step();
+  await r.step();
+  await until(() => r.log.built.length === 2);
+  await sleep();
+  r.world.waits = 'game';
+  assert.equal(await r.stations.waiting(), null, 'nothing is left to wait with');
+  await r.stations.dispose();
+});
+
+test('three real crashes: said once, nothing more until Try again', async () => {
+  const r = rig();
+  await r.stations.station('alpha');
+  for (let i = 0; i < 3; i++) {
+    await until(r.building);
+    await r.die('helper ended with 3221226505');
+  }
+  await until(() => r.stations.gaveUp());
+  assert.equal(r.clock.stopped, 1);
+  r.clock.at += 3_600_000;
+  r.stations.tick();
+  await sleep();
+  assert.equal(r.building(), false);
+  r.stations.retry();
+  await until(r.building);
+  assert.equal(r.stations.gaveUp(), false);
+  await r.step();
+  await until(() => r.log.told.some((s) => s.state === 'ready'));
+  assert.equal((await r.stations.station('alpha')).state, 'ready');
+  await r.stations.dispose();
+});
+
+test('too little room lets the station in work finish, and the next one waits for room', async () => {
+  const r = rig({ everything: true });
+  r.stations.tick();
+  await until(r.building);
+  r.world.waits = 'disk';
+  // several rounds of the watch that ends a build for the other reasons
+  await sleep(80);
+  assert.equal(r.building(), true);
+  await r.step();
+  await until(() => r.log.built.length === 1);
+  r.stations.tick();
+  await sleep();
+  assert.equal(r.building(), false);
+  r.world.waits = null;
+  r.stations.tick();
+  await until(r.building);
+  await r.stations.dispose();
+});
+
 test('one that cannot be built is not tried again until something changes', async () => {
   const r = rig();
   r.world.fail = 'alpha';
   await r.stations.station('alpha');
-  await sleep();
   await r.step();
+  await until(() => r.log.warned.length === 1);
+  await sleep();
   assert.equal((await r.stations.station('alpha')).state, 'unavailable');
   assert.equal(r.building(), false);
   assert.equal(r.log.warned.length, 1);
   r.world.game = 'g2';
   assert.equal((await r.stations.station('alpha')).state, 'building');
+  await r.stations.dispose();
+});
+
+const CAUSES = { 'a full disk': 'ENOSPC: no space left on device', 'a locked archive': 'os error 32: being used by another process', 'a blocked helper': 'spawn EPERM', 'no memory': 'os error 14: out of memory' };
+for (const [cause, why] of Object.entries(CAUSES))
+  test(`${cause} fails no station: longer pauses, said after three, at once on Try again, forgotten by a restart`, async () => {
+    const r = rig();
+    await r.stations.station('alpha');
+    for (const [i, pause] of PAUSES_MS.slice(0, 3).entries()) {
+      await until(() => r.building());
+      await r.die(why);
+      await until(() => r.log.warned.length === i + 1);
+      r.clock.at += pause - 1;
+      r.stations.tick();
+      await sleep();
+      assert.equal(r.building(), false, 'still held back');
+      r.clock.at += 1;
+      r.stations.tick();
+    }
+    // by itself again, though the page has been offering Try again
+    await until(() => r.building());
+    assert.equal(r.stations.gaveUp(), true);
+    assert.equal(r.clock.stopped, 1);
+    await r.die(why);
+    await until(() => r.log.warned.length === 4);
+    r.stations.retry();
+    await until(() => r.building());
+    assert.equal(r.stations.gaveUp(), false);
+    await r.die(why);
+    await until(() => r.log.warned.length === 5);
+    await r.stations.dispose();
+
+    const again = rig({ root: r.root });
+    assert.equal((await again.stations.station('alpha')).state, 'building');
+    await again.step();
+    await until(() => again.log.built.length === 1);
+    await again.stations.dispose();
+  });
+
+test('a game session ends what went wrong before it', async () => {
+  const r = rig();
+  await r.stations.station('alpha');
+  for (let i = 0; i < 3; i++) {
+    await until(() => r.building());
+    await r.die('helper ended');
+    r.stations.tick();
+  }
+  await until(() => r.stations.gaveUp());
+  r.world.waits = 'game';
+  r.stations.tick();
+  await until(() => !r.stations.gaveUp());
+  r.world.waits = null;
+  r.stations.tick();
+  await r.step();
+  await until(() => r.log.built.length === 1);
   await r.stations.dispose();
 });
 
@@ -336,4 +521,48 @@ test('the head of a mesh is read without its corners', async () => {
   await fs.writeFile(file, Buffer.concat([head, text, Buffer.alloc(100, 1)]));
   assert.deepEqual(glbHeader(file), { accessors: [{ min: [0, 0, 0] }] });
   await fs.rm(dir, { recursive: true });
+});
+
+test('one order for gear and places: the best ranked place first, and it waits only for gear that ranks before it', async () => {
+  const at = { alpha: 6, beta: 3, gear: 4 };
+  const r = rig({ everything: true, order: { of: (id) => at[id as 'alpha' | 'beta'], gear: () => at.gear } });
+  r.stations.tick();
+  await until(() => r.building() && r.stations.rank() === 3);
+  assert.equal(r.stations.rank(), 3, 'the place the player is at, before the party\'s gear');
+  await r.step();
+  await until(() => r.log.built.length === 1 && r.stations.rank() === 6);
+  assert.deepEqual(r.log.built, ['beta']);
+  assert.equal(r.building(), false, 'the other place of the system waits for that gear');
+  at.gear = 7;
+  r.stations.tick();
+  await until(r.building);
+  await r.step();
+  await until(() => r.log.built.length === 2 && r.stations.rank() === Infinity);
+  assert.deepEqual(r.log.built, ['beta', 'alpha']);
+  assert.deepEqual(r.log.held, [false, false], 'the list of gear is never held: the ranks say who goes');
+});
+
+test('a place looked at counts as on screen', async () => {
+  const r = rig({ everything: true, order: { of: () => 6, gear: () => 4 } });
+  await r.stations.station('beta');
+  await sleep();
+  assert.equal(r.building(), true);
+  assert.equal(r.stations.rank(), 2);
+});
+
+test('a station whose paint needs a newer app is tried again by the next app, other failures are not', async () => {
+  const r = rig({ version: '1.0.0' });
+  r.world.fail = 'alpha';
+  r.world.why = 'the painter ended with 1: needs a newer app: tilt';
+  await r.stations.station('alpha');
+  await r.step();
+  await until(() => r.log.warned.length === 1);
+  assert.equal((await r.stations.station('alpha')).state, 'unavailable');
+  await r.stations.dispose();
+  const same = rig({ root: r.root, version: '1.0.0' });
+  assert.equal((await same.stations.station('alpha')).state, 'unavailable');
+  await same.stations.dispose();
+  const next = rig({ root: r.root, version: '1.0.1' });
+  assert.notEqual((await next.stations.station('alpha')).state, 'unavailable');
+  await next.stations.dispose();
 });
