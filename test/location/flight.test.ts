@@ -273,7 +273,7 @@ test('the message carries what is needed to carry on the same way, and says why 
 test('a site the game does not name: a landed reading right at it confirms the turn, and never turns the body', () => {
   const [, , on, lat, lon, dist] = SURFACE_PLACES.find(([, name]) => name === "Barraclough's Main Site")!;
   const nyx1 = bodyById(on)!;
-  const height = dist! - nyx1.radius;
+  const height = dist ? dist - nyx1.radius : 0;
   const turns: string[] = [];
   let now = T;
   let motion: Motion = { aboard: true, heading: null, speed: 0, climb: 0, altitude: 0, landed: true, quantum: false };
@@ -288,10 +288,10 @@ test('a site the game does not name: a landed reading right at it confirms the t
   assert.deepEqual(turns, [], 'too high, or flying');
   motion = { ...motion, landed: true };
   read(0, 0.12);
-  assert.deepEqual([turns.length, s.carried!.checked], [0, false], 'more than 1.5 km off: at no site');
+  assert.deepEqual([turns.length, s.carried!.checked], [1, false], 'near the site, but not near enough to confirm');
   now += 1000;
   read(0, 0.02);
-  assert.equal(turns[0], `${nyx1.id} 0 -0.02 false true`);
+  assert.equal(turns[1], `${nyx1.id} 0 -0.02 false true`);
   assert.equal(s.carried!.checked, true);
   assert.ok(Math.abs(s.carried!.lon - (lon + 0.02)) < 0.001, 'not turned');
   motion = { ...motion, aboard: false, landed: false };

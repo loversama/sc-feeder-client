@@ -125,8 +125,9 @@ export function siteAt(body: Body, s: Spot): Site | null {
   const near = SURFACE_PLACES.filter(([, , on, lat, lon]) => on === body.id && groundDistance(s, { lat, lon }, body.radius) <= AT_SITE_M);
   if (near.length !== 1) return null;
   const [id, name, , lat, lon, dist] = near[0];
-  if (!dist || Math.abs(dist - body.radius - s.height) > AT_SITE_UP_M) return null;
-  return { id, name, body, lat, lon, height: dist - body.radius };
+  // as `siteNamed`: a place listed without a distance from the centre stands on the body's radius
+  const height = dist ? dist - body.radius : 0;
+  return Math.abs(height - s.height) <= AT_SITE_UP_M ? { id, name, body, lat, lon, height } : null;
 }
 
 /** Names that say what kind of place it is, not which one. */
