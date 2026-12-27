@@ -19,6 +19,7 @@ export const V050: Release = {
       look('co', 'Consolidated Outland'),
       look('crusader', 'Crusader'),
       look('drake', 'Drake'),
+      look('esperia', 'Esperia'),
       look('gatac', 'Gatac'),
       look('greycat', 'Greycat'),
       look('kruger', 'Kruger'),
@@ -27,6 +28,7 @@ export const V050: Release = {
       look('origin', 'Origin'),
       look('rsi', 'RSI'),
       look('tumbril', 'Tumbril'),
+      look('vanduul', 'Vanduul'),
     ],
   },
   topics: [
@@ -40,7 +42,7 @@ export const V050: Release = {
   ],
   also: [
     { on: true, text: 'Telemetry connects by itself the first time.' },
-    { on: true, text: 'Your position comes by itself after every jump.' },
+    { on: true, text: 'Your position keeps up by itself, also after a jump.' },
     { on: true, text: 'QV Breaker stations in 3D, also from your own game files.' },
   ],
 };
