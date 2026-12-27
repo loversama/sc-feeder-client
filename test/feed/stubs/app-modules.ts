@@ -49,3 +49,4 @@ export class ZoneHistoryManager { constructor() { throw new Error('stub'); } }
 export const ZoneResolver: any = { initialize() {} };
 export const ZoneClassifier: any = {};
 export const getFeedCaughtUp = () => undefined, setFeedCaughtUp = () => {};
+export const getTelemetrySettings = () => ({ missionGoals: true });
