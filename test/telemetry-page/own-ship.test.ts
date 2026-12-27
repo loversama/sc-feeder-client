@@ -28,7 +28,7 @@ test('on foot: health, heart rate, downed and dead; unknown health is null, neve
   assert.deepEqual(s.self(T0 + 1000).foot, { health: null, heartRate: 40, downed: true, dead: false });
   s.applyFrame({ ...actor(null, 0), events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DEAD' }] } }, T0 + 5000);
   assert.deepEqual(s.self(T0 + 5000).foot, { health: null, heartRate: null, downed: false, dead: true });
-  assert.deepEqual(s.self(T0 + 60_000), {}, 'no fresh actor: nothing');
+  assert.deepEqual(s.self(T0 + 65_000), {}, 'a minute of silence: nothing');
 });
 
 test('privacy: the star map upload carries only place and quantum, even when the frame holds ship and vitals', () => {
