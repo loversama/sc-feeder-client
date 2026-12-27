@@ -137,6 +137,11 @@ jobs:
           path: ${{ runner.temp }}\crash-dumps\*.dmp
           retention-days: 5
 
+      # writes the machine's own clipboard, so only here
+      - name: The clipboard around /showlocation, with real Windows formats
+        if: matrix.os == 'windows-latest'
+        run: npm run test:clipboard
+
       - name: Parser + telemetry tests
         if: matrix.os == 'ubuntu-latest'
         run: npm run test:themes && npm run test:updates && npm run test:parser && npm run test:log-pace && npm run test:page-api && npm run test:linux && npm run test:bodycam && npm run test:feed && npm run test:login && npm run test:telemetry && npm run test:site-scope && npm run test:settings-store && npm run test:window-places && npm run test:places && npm run test:gear && npm run test:telemetry-page && npm run test:overlay && npm run test:cams && npm run test:location && npm run test:log-backups
