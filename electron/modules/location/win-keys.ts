@@ -103,7 +103,7 @@ function load(koffi: any): WinKeys {
     const marked = askingFormats.filter(there);
     if (!marked.length) return false;
     const seq: number = GetClipboardSequenceNumber();
-    if (seq && asked?.seq === seq) return asked.kept;
+    if (seq && asked && asked.seq === seq) return asked.kept;
     if (!OpenClipboard(0)) return true;
     try {
       const values = marked.map(valueOf);
