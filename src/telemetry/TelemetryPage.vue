@@ -237,7 +237,7 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
 .back { flex: none; min-width: 56px; padding: 0 12px; font-size: 12px; font-weight: 700; border-right: 1px solid var(--tl-line-soft) !important; color: var(--tl-dim) !important; }
 .back:hover { color: var(--tl-strong) !important; background: var(--tl-raise) !important; }
 .standalone .back { -webkit-app-region: no-drag; }
-.chip.bad { background: var(--tl-bad); color: var(--tl-on-bad); }
+.chip.bad { background: var(--tl-alarm); color: var(--tl-on-alarm); }
 .chip.idle { background: var(--tl-raise); color: var(--tl-dim); }
 .id { display: flex; flex-direction: column; justify-content: center; padding: 4px 14px 4px 8px; min-width: 0; flex: 0 1 auto; }
 .id b { font-size: 17px; font-weight: 800; letter-spacing: 0.03em; line-height: 1.15; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
