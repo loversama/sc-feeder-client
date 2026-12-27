@@ -14,6 +14,8 @@ export const FOOT_SECOND_MS = 15_000;
 /** Flying at a body: too loose beyond this many metres, or this share of the height, whichever is more. */
 export const LOOSE_METRES = 500;
 export const LOOSE_OF_HEIGHT = 0.05;
+/** Decoupled and faster than this, m/s, the nose no longer says where the ship goes: readings have to. */
+export const DECOUPLED_SPEED = 20;
 
 /** Somebody is waiting for a reading (a route, a lost position): no further apart than this, whatever was picked. */
 export const URGENT_GAP_MS = 5000;
@@ -41,6 +43,8 @@ export type AskInput = {
   routeSince?: number | null;
   /** May a waiting route or lost position be asked for sooner than the gap? Not after a try without an answer. */
   hurry?: boolean;
+  /** Flying switched to decoupled, faster than DECOUPLED_SPEED. Not known counts as coupled. */
+  decoupled?: boolean;
   /** Readings since the player left a ship; null or absent = they were in none. */
   footFixes?: number | null;
 };
@@ -78,6 +82,7 @@ export function needAsk(i: AskInput): AskReason | null {
       return urgentAsk(i) === 'foot' || i.now - i.fixAt >= FOOT_EVERY_MS ? 'foot' : null;
     case 'flying':
       if (!i.position) return 'lost';
+      if (i.decoupled && i.now - i.fixAt >= clampGap(i.gapS) * 1000) return 'loose';
       return i.position.error > Math.max(LOOSE_METRES, LOOSE_OF_HEIGHT * i.position.height) ? 'loose' : null;
     case 'space':
       if (!i.position) return 'lost';
