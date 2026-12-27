@@ -294,6 +294,9 @@ export function builtGearModels(d: {
     : !builder && d.freeBytes && d.freeBytes() < MIN_FREE_BYTES ? 'memory'
     : null;
 
+  /** Builders that did not open, so that one failure is counted once. */
+  const openFailed = new WeakSet<Promise<unknown>>();
+
   type Planned = { cls: string; piece: Piece; key: string; body: GearBody; rank: number };
   let planned: { list: Planned[]; version: number; todo: string[]; body: GearBody } | null = null;
   /** The rank of the piece last chosen from the list. */
@@ -471,7 +474,9 @@ export function builtGearModels(d: {
         }
         if (builder === using) builder = null;
         if (forGame(e)) helperSawGame = true;
-        else {
+        // every batch handed over while it opened hears of the same failure: it counts once
+        else if (!openFailed.has(using)) {
+          openFailed.add(using);
           trouble = inTheWay((e as Error).message);
           if (trouble) wait.hit();
           else stops = stopped(e) ? stops + 1 : MAX_STOPS;
