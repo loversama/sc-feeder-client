@@ -158,6 +158,32 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   background: transparent;
   border-color: #8b8b96;
 }
+/* a mission goal: an amber point down, its own shape beside the diamonds */
+.pin.mission {
+  width: 10px;
+  height: 9px;
+  margin-left: -5px;
+  transform: none;
+  background: #fbbf24;
+  box-shadow: none;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  filter: drop-shadow(0 0 1px #000);
+}
+.pin.mission.left,
+.pin.mission.right {
+  width: 6px;
+  height: 6px;
+  transform: rotate(45deg);
+  clip-path: none;
+  background: transparent;
+  border-color: #fbbf24;
+}
+.pin.mission.left {
+  margin-left: 2px;
+}
+.pin.mission.right {
+  margin-left: -8px;
+}
 .words.stale .name {
   color: #a1a1ae;
 }
