@@ -78,6 +78,9 @@ async function open(page, [width, height]) {
   const win = new BrowserWindow({ show: false, width, height, useContentSize: true, enableLargerThanScreen: true, webPreferences: { backgroundThrottling: false } });
   await win.loadFile(path.join(__dirname, page.dir, 'index.html'), { query: page.query });
   const run = (code) => win.webContents.executeJavaScript(code);
+  // the pages stop their own motion when asked to (tickers, beats, traces)
+  win.webContents.debugger.attach();
+  await win.webContents.debugger.sendCommand('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
   await win.webContents.insertCSS(STILL);
   // wait until two looks a moment apart agree, then stop the clock
   let last = '';

@@ -30,7 +30,8 @@
   --tl-track: var(--th-track, rgba(255, 255, 255, 0.09));
   --tl-ok: #4ade80;
   --tl-warn: #fbbf24;
-  --tl-bad: #f87171;
+  /* damage and danger: the theme's alarm red, so low numbers and alarm blocks are one red (ok and warn stay) */
+  --tl-bad: var(--th-alarm, #f87171);
   /* every bar that is not a shield: hull, fuel, vitals, G-force, boost, spool */
   --tl-data: var(--th-data, #ececf1);
   --tl-on-warn: #1f1400;
