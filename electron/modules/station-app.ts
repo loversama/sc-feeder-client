@@ -22,7 +22,7 @@ const MIN_FREE_BYTES = 4e9;
  * What the gear builder says about itself, as far as it can: `busy` while the player's own gear or gear on screen
  * waits, `waits` why it is held back, `hold` keeps its background list still.
  */
-type Gear = Partial<{ busy(): boolean; waits(): Local3dWait | null; hold(on: boolean): void }>;
+type Gear = Partial<{ busy(): boolean; waits(): Local3dWait | null; hold(on: boolean): void; rank(): number }>;
 
 export function localStations(d: {
   work: () => string;
@@ -34,6 +34,8 @@ export function localStations(d: {
   on: () => boolean;
   everything: () => boolean;
   gear: () => object | null;
+  /** The one build order: a station's rank, and whether it is in use (after the yes). */
+  order?: (id: string) => number;
   gearWhy: () => Local3dWait | null;
   gameRunning: () => boolean;
   freeDisk: () => number;
@@ -123,6 +125,7 @@ export function localStations(d: {
       runner: { build: (...args) => busy(() => run.build(...args)), same: (...args) => busy(() => run.same(...args)), close: run.close },
       waits,
       gearFirst: () => gear()?.busy?.() ?? false,
+      order: d.order && { of: d.order, gear: () => gear()?.rank?.() ?? Infinity },
       holdGear: (on) => gear()?.hold?.(on),
       game: async () => {
         const archive = d.archive();
@@ -151,6 +154,7 @@ export function localStations(d: {
     station: async (id: string): Promise<StationState> => (await get()?.station(id)) ?? { id, state: 'unavailable' },
     file: async (name: unknown): Promise<Buffer | null> => (await get()?.file(name)) ?? null,
     tick: () => get()?.tick(),
+    rank: () => builder?.rank() ?? Infinity,
     gaveUp: () => builder?.gaveUp() ?? false,
     retry: () => builder?.retry(),
     pause(stop: boolean) {

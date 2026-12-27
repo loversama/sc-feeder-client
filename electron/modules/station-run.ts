@@ -9,13 +9,19 @@ import { buildPlanet } from './planet-run';
 import type { Listed, StationRunner } from './station-build';
 import { EXPECTED, type Expected } from './station-paint';
 
-const THREADS = '4';
+// the helper works it out from this PC's cores and free memory
+const THREADS = 'auto';
 /** About as long as painting takes. */
 const CREEP_MS = 20_000;
 /** After so many stations one reading is closed and begun anew: what it keeps grows with every one. */
 const MAX_SHARED = 12;
-/** Holding more than this between two stations, the helper is begun anew: painting a large one takes about 1.2 GB on top, and all of it has to stay under 2. */
-export const KEEP_MB = 700;
+/**
+ * Holding more than this between two stations, the helper is begun anew: with a painter on top (at most about 0.7 GB
+ * for a station) all of it has to stay under 2 GB. With the game archive open and nothing read it holds about 800 MB,
+ * and 830 to 1050 MB after each of thirteen stations: a smaller number would begin anew before every one, and read
+ * again what the stations share.
+ */
+export const KEEP_MB = 1200;
 
 /** What the helper holds in memory, in MB: it says so itself, no other program is asked. */
 export async function helperMB(helper: Pick<ReturnType<typeof startHelper>, 'send'>): Promise<number> {

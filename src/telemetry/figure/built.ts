@@ -4,6 +4,7 @@
  */
 import { shallowRef } from 'vue';
 import { STAND_IN, type GearBody } from '../../../shared/telemetry/gear-set';
+import type { KitView } from '../../../shared/telemetry/kit';
 import { LOCAL3D_OFF, type Local3dState, type Local3dWait } from '../../../shared/local3d';
 
 export const gearBuilt = shallowRef<{ n: number; classes: readonly string[] }>({ n: 0, classes: [] });
@@ -43,6 +44,20 @@ export function waits(cls?: string, body?: GearBody): boolean {
 }
 /** The stand-in undersuit brings the body: while it is missing there is no figure to draw at all. */
 export const bodyWaits = (body: GearBody): boolean => waits(STAND_IN, body);
+
+const WORN = ['helmet', 'core', 'arms', 'legs', 'undersuit'] as const;
+/**
+ * Is the drawn person shown instead of the figure? Only for what is worn: a figure without its chest plate would be
+ * wrong. A gun, gadget or backpack (or a helmet that is carried) is added when it is built, so that one picked up
+ * just now does not turn the figure flat: nothing is built while the game runs.
+ */
+export function holdsBack(kit: KitView | null | undefined, body: GearBody): boolean {
+  const off = ['hand', 'belt'].includes(kit?.helmetAt ?? '');
+  return bodyWaits(body) || WORN.some((slot) => {
+    const item = kit?.slots[slot];
+    return !!item && !item.lost && !(slot === 'helmet' && off) && waits(item.cls, body);
+  });
+}
 
 if (typeof window !== 'undefined') {
   window.voidlogTelemetry?.onGearBuilt?.(arrived);

@@ -23,6 +23,14 @@ export const apiUrl = (base: string, path: string): string => `${base.replace(/\
 export const routeOf = (path: string): string =>
   `/api${path.split('?')[0]}`.replace(/\/org\/[^/]+(\/[^/]+)?/, (_m, user?: string) => `/org/:tag${user ? '/:player' : ''}`);
 
+type Heard = (path: string, data: unknown) => void;
+const listeners = new Set<Heard>();
+/** Told of every good answer to the app's own reads, of whichever window asked: nothing is asked for a listener. */
+export function onPageAnswer(listener: Heard): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
 export function createPageApi(d: PageApiDeps) {
   const last = new Map<string, string>();
   const note = (path: string, outcome: string) => {
@@ -57,6 +65,13 @@ export function createPageApi(d: PageApiDeps) {
     try {
       const data = await read(res);
       note(path, 'ok');
+      for (const heard of listeners) {
+        try {
+          heard(path, data);
+        } catch {
+          // a listener's fault is not this request's
+        }
+      }
       return { status: res.status, data };
     } catch {
       note(path, `HTTP ${res.status}, unreadable answer`);

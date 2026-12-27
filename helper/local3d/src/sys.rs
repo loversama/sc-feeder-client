@@ -5,7 +5,9 @@ mod imp {
     use windows_sys::Win32::Foundation::{CloseHandle, INVALID_HANDLE_VALUE};
     use windows_sys::Win32::System::Diagnostics::ToolHelp::*;
     use windows_sys::Win32::System::JobObjects::*;
+    use windows_sys::Win32::System::Power::{GetSystemPowerStatus, SYSTEM_POWER_STATUS};
     use windows_sys::Win32::System::ProcessStatus::{K32GetProcessMemoryInfo, PROCESS_MEMORY_COUNTERS};
+    use windows_sys::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
     use windows_sys::Win32::System::Threading::{GetCurrentProcess, IDLE_PRIORITY_CLASS, SetPriorityClass};
 
     /// Is a process with one of these file names running? An error counts as "yes": better to stop.
@@ -46,6 +48,23 @@ mod imp {
             info.ProcessMemoryLimit = max_memory_bytes as usize;
             SetInformationJobObject(job, JobObjectExtendedLimitInformation, (&raw const info).cast(), size_of_val(&info) as u32) != 0
                 && AssignProcessToJobObject(job, GetCurrentProcess()) != 0
+        }
+    }
+
+    /// Physical memory free on this PC, in bytes; 0 if Windows does not say.
+    pub fn free_memory() -> u64 {
+        unsafe {
+            let mut m: MEMORYSTATUSEX = std::mem::zeroed();
+            m.dwLength = size_of::<MEMORYSTATUSEX>() as u32;
+            if GlobalMemoryStatusEx(&mut m) == 0 { 0 } else { m.ullAvailPhys }
+        }
+    }
+
+    /// Is this PC running on its battery? "No" if Windows does not say.
+    pub fn on_battery() -> bool {
+        unsafe {
+            let mut p: SYSTEM_POWER_STATUS = std::mem::zeroed();
+            GetSystemPowerStatus(&mut p) != 0 && p.ACLineStatus == 0
         }
     }
 
@@ -92,6 +111,19 @@ mod imp {
     fn held(key: &str) -> u64 {
         let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
         status.lines().find_map(|l| l.strip_prefix(key)?.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) * 1024
+    }
+
+    pub fn free_memory() -> u64 {
+        let info = std::fs::read_to_string("/proc/meminfo").unwrap_or_default();
+        info.lines().find_map(|l| l.strip_prefix("MemAvailable:")?.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) * 1024
+    }
+
+    /// On battery: there is a mains supply, and none is connected.
+    pub fn on_battery() -> bool {
+        let Ok(dir) = std::fs::read_dir("/sys/class/power_supply") else { return false };
+        let read = |p: std::path::PathBuf| std::fs::read_to_string(p).unwrap_or_default().trim().to_string();
+        let mains: Vec<bool> = dir.flatten().filter(|e| read(e.path().join("type")) == "Mains").map(|e| read(e.path().join("online")) == "1").collect();
+        !mains.is_empty() && !mains.contains(&true)
     }
 
     pub fn memory_now() -> u64 {
