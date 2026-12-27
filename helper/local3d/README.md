@@ -183,7 +183,7 @@ A planet's far view is one more unit of the same list (`planet-run.ts`): the pai
 (`{ "<id>": { "system", "body", "recipe", "expect": { "land", "cloud" } } }`) names it, `station(<id>)` answers with
 `files` `height`, `climate`, `depth`, `cover`, `ecology`, `terrain` and `weather`, the files the map's planet engine loads as `height.bin`,
 `climate.bin`, `depth.bin`, `terrain.png` and `weather.png` (with a `radius` in the recipe also `coverage.bin`, `ecology.json` and `sites.json`, where the forests and the settlements are; with `closeUp` also the soil, the leaf and crown pictures and the tree: `soil.png`, `birch.png`, `crown.png`, `birch0.json`, `birch1.json`). In development `VOIDLOG_STATION_PAINT` names a
-folder of paint files instead of the site's.
+folder of paint files instead of the site's; a `paint.json` in it is taken as the whole bundle, planets included (the website's `scripts/paint/local-bundle.mjs` writes one).
 
 ## A station (`bake/station.mjs`)
 
