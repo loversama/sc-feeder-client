@@ -16,15 +16,24 @@ import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import { getLivePosition } from './location-manager';
 import { motionOf } from './motion';
+import { getRouteView } from './route-manager';
+import { boxState } from '../../../shared/location/route-words';
+import { keyName } from '../../../shared/location/keys';
 
 const MODULE_NAME = 'Compass';
 const WIDTH = STRIP_PX;
 const HEIGHT = 99;
+/** With the step box under it. */
+const ROUTE_HEIGHT = 126;
+/** The box's way out; the window is not hidden before it is done. */
+const GOING_MS = 450;
 const TICK_MS = 100;
 
 let win: BrowserWindow | null = null;
 let timer: NodeJS.Timeout | null = null;
 let last = '';
+let routed = false;
+let hideAt = 0;
 /** When each roster was first seen here, to know how old its positions are. */
 const seen = new WeakMap<OverlayRoster, number>();
 
@@ -37,10 +46,18 @@ function partyPositions(now: number): OtherPosition[] {
   return positionsOf(roster, section.selfId, seen.get(roster)!, now);
 }
 
+function display() {
+  return pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), getPartyOverlaySettings().partyOverlayDisplayId).bounds;
+}
+
+/** Bigger screens get a bigger compass: 1 up to 1080 lines, 1.2 at 1440, 1.5 at most. */
+const zoom = () => Math.round(Math.min(1.5, Math.max(1, 1 + (display().height / 1080 - 1) * 0.6)) * 20) / 20;
+
 function bounds() {
-  const s = getPartyOverlaySettings();
-  const d = pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), s.partyOverlayDisplayId).bounds;
-  return { x: d.x + Math.round((d.width - WIDTH) / 2), y: d.y + 6, width: WIDTH, height: HEIGHT };
+  const d = display();
+  const z = zoom();
+  const width = Math.round(WIDTH * z);
+  return { x: d.x + Math.round((d.width - width) / 2), y: d.y + 6, width, height: Math.round((routed ? ROUTE_HEIGHT : HEIGHT) * z) };
 }
 
 function createWindow(): BrowserWindow {
@@ -81,7 +98,10 @@ function createWindow(): BrowserWindow {
 
 function tick(): void {
   const on = getTelemetrySettings().compassOverlay;
-  if (!on) {
+  const running = isGameRunning();
+  const view = running ? getRouteView() : null;
+  // a route keeps its box also with the compass switched off
+  if (!on && !view && !routed) {
     if (win && !win.isDestroyed()) win.destroy(); // switched off: no hidden window stays behind
     win = null;
     return;
@@ -90,11 +110,19 @@ function tick(): void {
   const now = Date.now();
   const others = partyPositions(now);
   const heading = s && s.status === 'streaming' && isGameRunning() ? (motionOf(s.state, now, false)?.heading ?? null) : null;
-  const state = heading === null ? null : compassState(heading, getLivePosition(), others);
-  if (!state) {
+  const compass = !on || heading === null ? null : compassState(heading, getLivePosition(), others);
+  const route = view ? boxState(view, heading, keyName(getTelemetrySettings().routeNextKey)) : null;
+  if (!route && routed) {
+    routed = false;
+    // the game is gone: no show of leaving, just gone
+    hideAt = running ? now + GOING_MS : 0;
+  }
+  if (!compass && !route && now >= hideAt) {
     if (win && !win.isDestroyed() && win.isVisible()) win.hide();
     return;
   }
+  const grows = !!route && !routed;
+  if (route) routed = true;
   if (!win || win.isDestroyed()) {
     win = createWindow();
     last = '';
@@ -104,11 +132,13 @@ function tick(): void {
     win.showInactive();
     win.setAlwaysOnTop(true, 'screen-saver');
     last = '';
-  }
-  const json = JSON.stringify(state);
+  } else if (grows) win.setBounds(bounds());
+  // the page scales itself: a window's zoom factor would carry over to every other window of the app
+  const message = { compass, route, less: getPartyOverlaySettings().partyOverlayEffects !== 'on', zoom: zoom() };
+  const json = JSON.stringify(message);
   if (json === last || win.webContents.isLoading()) return;
   last = json;
-  win.webContents.send('compass-state', state);
+  win.webContents.send('compass-state', message);
 }
 
 export function initCompass(): void {
