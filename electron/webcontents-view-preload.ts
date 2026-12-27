@@ -156,6 +156,7 @@ contextBridge.exposeInMainWorld('voidlogLocal3d', {
 contextBridge.exposeInMainWorld('voidlogMap', {
     // A route for the step line under the compass (electron/modules/location/route-manager.ts checks who asks and what).
     route: {
+        takes: { steps: 64, bytes: 32_768, climb: true },
         set: (route: unknown, why?: unknown): void => ipcRenderer.send('voidlog-map:route-set', route, why),
         current: (): Promise<unknown> => ipcRenderer.invoke('voidlog-map:route-current'),
         onState: (callback: (state: unknown) => void): (() => void) => {
@@ -165,7 +166,8 @@ contextBridge.exposeInMainWorld('voidlogMap', {
         },
     },
     ...(popOutOffered === 'main' ? { popOut: (): Promise<boolean> => ipcRenderer.invoke('voidlog-map:pop-out') } : {}),
-    ...(popOutOffered === 'popout' ? { isPopout: true } : {}),
+    // in the pop-out a link to another page opens in the main window, so that the map stays
+    ...(popOutOffered === 'popout' ? { isPopout: true, openInMain: (path: string): Promise<boolean> => ipcRenderer.invoke('voidlog-map:open-in-main', path) } : {}),
     onFrame: (callback: (frame: unknown) => void): (() => void) => {
         const listener = (_: unknown, frame: unknown) => callback(frame);
         ipcRenderer.on('voidlog-map:frame', listener);

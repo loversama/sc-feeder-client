@@ -11,11 +11,11 @@ import { app, BrowserWindow, ipcMain, WebContentsView } from 'electron';
 import nodePath from 'node:path';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from './logger';
-import { addSiteView, getSiteContents, mainViewPath, sendAuthTo, siteAddress, siteViewPreferences, SITE_CSS } from './main-view';
+import { addSiteView, getSiteContents, mainViewPath, sendAuthTo, siteAddress, siteViewPreferences, SITE_CSS, openFromMap } from './main-view';
 import { isMapPage, isSite, senderIsOwnPage } from './site-guard';
 import { noteShowing, shownIn, trackWindow } from './window-places';
 import { getIconPath, getPreloadPath, getWebContentWindow } from './window-manager';
-import { mapPathOrDefault } from '../../shared/map-window';
+import { mapPathOrDefault, pathForMain } from '../../shared/map-window';
 import { BACKGROUND_CSS, tellBackgroundNow, watchBackground } from './site-background';
 
 const MODULE_NAME = 'MapWindow';
@@ -131,7 +131,7 @@ export function openMapWindow(path?: string): boolean {
 }
 
 /** The sender is the pop-out window's own website view, top frame, on the VOIDLOG.GG site. */
-function isPopoutView(e: Electron.IpcMainEvent): boolean {
+function isPopoutView(e: Electron.IpcMainEvent | Electron.IpcMainInvokeEvent): boolean {
   const f = e.senderFrame;
   return !!view && !view.webContents.isDestroyed() && e.sender === view.webContents && !!f && f.parent === null && isSite(f.url);
 }
@@ -154,6 +154,11 @@ export function registerMapWindowIpc(): void {
     e.returnValue = mayPopOut(e) ? 'main' : isPopoutView(e) ? 'popout' : false;
   });
   ipcMain.handle('voidlog-map:pop-out', (e) => (mayPopOut(e) && isMapPage(e.senderFrame?.url ?? '') ? openMapWindow() : false));
+  /** A link on the pop-out's own page (window.voidlogMap.openInMain). The map in the pop-out is not touched. */
+  ipcMain.handle('voidlog-map:open-in-main', (e, asked: unknown) => {
+    const path = isPopoutView(e) ? pathForMain(asked) : null;
+    return !!path && openFromMap(path);
+  });
   ipcMain.handle('map-window:state', () => ({ open: !!win && !win.isDestroyed(), onTop: !!win && !win.isDestroyed() && win.isAlwaysOnTop() }));
   /** From the pop-out's own bar: keep it above other windows (remembered by window-places). */
   ipcMain.handle('map-window:on-top', (e, on: unknown) => {
