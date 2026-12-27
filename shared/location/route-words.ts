@@ -40,14 +40,15 @@ const timeText = (s: number) => (s < 90 ? `about ${Math.max(10, Math.round(s / 1
 const degrees = (d: number) => `${String(Math.round(d + 360) % 360).padStart(3, '0')}°`;
 
 /**
- * Too long: the name is cut in its middle and keeps its last word, so the number that tells two outposts apart
- * stays readable.
+ * Too long: the name is cut in its middle and keeps its end ("SCD-1", "North 12"), so the number that tells two
+ * outposts apart stays readable.
  */
 export function cutMiddle(text: string, names: string[], fits: (t: string) => boolean): string {
   if (fits(text)) return text;
   const name = names.find((n) => text.includes(n)) ?? text;
-  const last = name.lastIndexOf(' ');
-  const tail = last > 0 && name.length - last <= 16 ? name.slice(last) : name.slice(-4);
+  // the last word; a bare number takes the word before it along
+  const end = name.match(/(?:\s\S+)?\s\d{1,3}$|\s\S+$/)?.[0];
+  const tail = end && end.length <= 16 ? end : name.slice(-4);
   const head = name.slice(0, name.length - tail.length);
   let out = text;
   for (let n = head.length - 1; n > 0; n--) {

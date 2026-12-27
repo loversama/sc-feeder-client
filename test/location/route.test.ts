@@ -104,6 +104,8 @@ test('the words of the box', () => {
   assert.deepEqual([later.detail, later.key], ['Through? Press', 'F9']);
   assert.deepEqual([farText(12), farText(24.6e9), farText(1.25e6)], ['10 m', '24.6 Gm', '1.3 Mm']);
   assert.equal(cutMiddle('Jump to Shubin Mining Facility SCD-1', ['Shubin Mining Facility SCD-1'], (t) => t.length <= 30), 'Jump to Shubin Mining F… SCD-1');
+  const north = 'Test Mining Company Facility North 12';
+  assert.equal(cutMiddle(north, [north], (t) => t.length <= 22), 'Test Mining… North 12');
 });
 
 test('a new rev keeps the step; leaving the steps is said, not guessed', () => {
