@@ -2,7 +2,8 @@ import { ipcRenderer, contextBridge, IpcRendererEvent } from 'electron' // Added
 import { dressPage } from './theme-dress';
 import type { KillEvent } from '../shared/types'; // For onKillFeedEvent - Corrected path
 
-dressPage({ fade: true });
+// the search dropdown and the 3D question lie see-through over the window
+dressPage({ seeThrough: /\/(search-drop|local3d-ask)\.html$/.test(location.pathname) });
 
 // --- The app's look (modules/theme.ts) ---
 contextBridge.exposeInMainWorld('voidlogTheme', {

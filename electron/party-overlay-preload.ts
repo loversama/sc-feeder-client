@@ -1,7 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { dressPage } from './theme-dress';
 
-dressPage({ fade: false });
+dressPage({ seeThrough: true });
 
 /** Minimal bridge for the party overlay: receives state pushes and reports its content height. */
 contextBridge.exposeInMainWorld('partyOverlayApi', {

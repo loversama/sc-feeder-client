@@ -148,7 +148,7 @@ watch(showLoginForm, async (newValue) => {
   align-items: center;
   justify-content: center;
   min-height: 100vh;
-  background-color: var(--th-raise, #2c2c2c);
+  background-color: var(--th-bg, #2c2c2c);
   color: var(--th-text, #f0f0f0);
   font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
   padding: 40px 20px;
@@ -201,7 +201,7 @@ h1 {
 }
 
 .alpha-tag {
-  background: linear-gradient(135deg, color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 20%, transparent) 0%, rgba(139, 92, 246, 0.2) 100%);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 20%, transparent) 0%, color-mix(in srgb, var(--th-acc, rgb(139, 92, 246)) 20%, transparent) 100%);
   border: 1px solid color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 30%, transparent);
   color: color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 90%, transparent);
   font-weight: 600;
@@ -229,7 +229,7 @@ h2 {
   flex-direction: column;
   width: 100%;
   max-width: 400px;
-  background-color: #3a3a3a;
+  background-color: var(--th-panel, #3a3a3a);
   padding: 30px;
   border-radius: 10px;
   box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
@@ -252,7 +252,7 @@ h2 {
   padding: 10px;
   border: 1px solid var(--th-line, #555);
   border-radius: 5px;
-  background-color: #3c3c3c;
+  background-color: var(--th-bg, #3c3c3c);
   color: var(--th-text, #f0f0f0);
   box-sizing: border-box;
 }
@@ -282,16 +282,16 @@ h2 {
 }
 
 .btn-primary:hover:not(:disabled) {
-  background-color: rgba(79, 82, 221, 0.9); /* Darker purple-blue on hover */
+  background-color: var(--th-acc-hi, rgba(79, 82, 221, 0.9)); /* Darker purple-blue on hover */
 }
 
 .btn-secondary {
-  background-color: #555; /* Darker grey */
-  color: white;
+  background-color: var(--th-raise, #555); /* Darker grey */
+  color: var(--th-strong, white);
 }
 
 .btn-secondary:hover:not(:disabled) {
-  background-color: #666; /* Lighter grey on hover */
+  background-color: var(--th-panel, #666); /* Lighter grey on hover */
 }
 
 .btn-primary:disabled,

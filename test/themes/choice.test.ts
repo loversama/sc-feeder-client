@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { followsSeat, NO_SEAT, readChoice, START_CHOICE, stepSeat, themeNow, themeOfShip, type Reading, type Seat } from '../../shared/themes/choice';
 import type { ThemeEntry } from '../../shared/themes/list';
 
@@ -85,4 +86,13 @@ test('while Auto is held back a stored one is Default and nobody looks at the se
   assert.equal(followsSeat(auto, true), true);
   assert.equal(followsSeat(START_CHOICE, true), false);
   assert.equal(followsSeat({ ship: 'drake', foot: 'default' }, false), true);
+});
+
+test('the look stays on this PC: one reader, no log, no request, nothing for the website', () => {
+  const read = (f: string) => fs.readFileSync(f, 'utf8');
+  for (const f of ['electron/modules/theme.ts', 'electron/modules/theme-seat.ts', 'electron/modules/theme-ground.ts', 'electron/theme-dress.ts', 'shared/themes/choice.ts'])
+    assert.doesNotMatch(read(f), /logger|console\.|fetch\(|sendTelemetry|net\.request|server-connection/, f);
+  const users = fs.readdirSync('electron', { recursive: true }).map(String).filter((f) => f.endsWith('.ts') && /getThemeChoice|setThemeChoice/.test(read(`electron/${f}`)));
+  assert.deepEqual(users.map((f) => f.replaceAll('\\', '/')).sort(), ['modules/config-manager.ts', 'modules/theme.ts']);
+  assert.match(read('electron/modules/theme.ts'), /const SITE_READY: boolean = false;/);
 });
