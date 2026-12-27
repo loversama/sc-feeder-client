@@ -91,7 +91,10 @@ test('the reading comes: distance and heading, "Go" on foot', () => {
   assert.match(v.title, /^Fly heading \d{3}°$/);
   assert.ok(v.big.endsWith('km'));
   assert.equal(v.detail, "Tester's Main Site");
-  assert.match(step(input(5100, { me, foot: true })).title, /^Go heading \d{3}°$/);
+  // on foot nobody knows which way you face: a compass direction, never left or right
+  const afoot = step(input(5100, { me, foot: true }));
+  assert.match(afoot.title, /^Go E, [\d.]+ km$/);
+  assert.deepEqual([afoot.big, afoot.bearing], ['', null]);
   // and lost again later, on the same ground: the last distance, said to be old
   step(input(5200));
   const gone = step(input(5200 + LOST_MS));

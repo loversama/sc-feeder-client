@@ -236,7 +236,15 @@ export const QUIET_MS = 10_000;
  * (Nyx I is: a landing at a named site, Dec 27).
  */
 export const UNCONFIRMED_M = 4000;
-const unconfirmed = (c: Carry) => (c.bodyId && !c.checked && c.bodyId !== 'nyx-i' && (c.bodyId === 'hurston' || c.system === 'pyro' || c.system === 'nyx') ? UNCONFIRMED_M : 0);
+/**
+ * Bodies whose turn a second reading of the game's data (July 2026) does not share: how far that puts a place on the
+ * ground, metres. Fuego has no turn there at all: it could be anywhere round its circle.
+ */
+export const TURN_DOUBT_M: Record<string, number> = { yela: 16_000, adir: 270_000, vuur: 145_000, fuego: Math.round(Math.PI * 465_670) };
+function unconfirmed(c: Carry): number {
+  if (!c.bodyId || c.checked || c.bodyId === 'nyx-i') return 0;
+  return TURN_DOUBT_M[c.bodyId] ?? (c.bodyId === 'hurston' || c.system === 'pyro' || c.system === 'nyx' ? UNCONFIRMED_M : 0);
+}
 
 export function livePosition(c: Carry | null, now: number): LivePosition | null {
   if (!c || c.ended || now - c.fixAt > MAX_AGE_MS) return null;
