@@ -3,7 +3,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carryOn, learnFrom, livePosition, startCarry, SITE_M, type Carry, type Motion } from '../../shared/location/carry';
+import { carryOn, learnFrom, livePosition, startCarry, SITE_M, TURN_DOUBT_M, type Carry, type Motion } from '../../shared/location/carry';
 import { needAsk } from '../../shared/location/ask';
 import { ALL_BODIES, bodyById, groundDistance, pointOf, siteNamed, step } from '../../shared/location/geo';
 import { LocationService, SETTLE_MS } from '../../electron/modules/location/location-service';
@@ -298,3 +298,18 @@ test('a site the game does not name: a landed reading right at it confirms the t
   read(3, 3);
   assert.equal(s.carried!.checked, true, 'confirmed for that body from then on');
 });
+
+test('a body whose turn is in doubt says so in the ±, until a reading has checked it', () => {
+  const error = (id: string, checked = false) => {
+    const b = bodyById(id)!;
+    const c = startCarry(pointOf(b, { lat: 10, lon: 20, height: 0 }, T), T, b.system);
+    return livePosition({ ...c, checked }, T)!.error;
+  };
+  assert.deepEqual([error('yela'), error('adir'), error('vuur')], [16_030, 270_030, 145_030]);
+  assert.equal(error('adir', true), 30);
+  assert.equal(error('daymar'), 30);
+  // Fuego: no exact position, and so nothing the server is sent
+  assert.ok(error('fuego') > MAX_SENT_ERROR);
+  assert.equal(TURN_DOUBT_M.fuego, Math.round(Math.PI * bodyById('fuego')!.radius));
+});
+
