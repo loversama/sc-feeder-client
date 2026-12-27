@@ -2,6 +2,7 @@
  * The automatic /showlocation: by need (shared/location/ask.ts), only in a good moment (shared/location/moment.ts),
  * sent by typer.ts, and the player's copied text given back. No Electron or native import.
  */
+import { OTHER_APP } from '../../../shared/location/other-app';
 import { needAsk, urgentAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
 import { badMoment, KeyWatch, MENU_KEYS, MENU_WAIT_MS, QUIET_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
 import { BROKEN_AGAIN_MS, BROKEN_IN_A_ROW, BROKEN_REST_MS, busyWith, alwaysCounts, DUE_QUIET_MS, DUE_STEADY_MS, isDue, keyKind, overLimit, STUCK_MS, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, SPACE_STEADY_MS, Steady, unchanged, type ShipSample } from '../../../shared/location/good-moment';
@@ -103,6 +104,7 @@ export const NO_FOLDER = 'Star Citizen folder not found';
 export const BLOCKED_TEXT: Record<string, string> = {
   [NO_FOLDER]: 'Star Citizen folder not found: choose it under "Star Citizen folder".',
   [SLOW_WAIT]: 'No coordinates came back the last times. It tries again in a few minutes; typing /showlocation once starts it at once.',
+  [OTHER_APP]: 'Off: your other VOIDLOG is running. Quit it (its icon by the clock) and this test app types.',
   'menu open': 'Waiting: a menu is open in the game.',
   'menu or map probably open': `Waiting: it looks like ${SEEMS['menu or map probably open']}.`,
   'chat probably open': `Waiting: it looks like ${SEEMS['chat probably open']}.`,
@@ -179,6 +181,8 @@ export type AutoDeps = {
   routeSince?(): number | null;
   /** The names of the kinds of content on it, for the log: never the content. */
   clipboardKinds?(): string;
+  /** Why another program's typing rules ours out (the test build beside the installed app); null = nothing does. */
+  otherApp?(): string | null;
   /** A better reason than "no live telemetry", when one is known. */
   noTelemetryWhy?(): string | null;
   /** A reading that came from a try. false: it is the place from before the last jump, asked too early. */
@@ -599,6 +603,8 @@ export class AutoAsk {
 
     const flying = situation.situation === 'flying' || situation.situation === 'space';
     const takeOff = !once && !this.#answered && flying;
+    const other = d.otherApp?.();
+    if (other) return this.#wait(other);
     // the player typing after an unanswered try may be typing into the chat
     if (!once && this.#unsureSince !== null && now - this.#unsureSince < UNSURE_MS && this.#lastKeyAt !== null && this.#lastKeyAt > this.#unsureSince) return this.#wait(UNSURE_WAIT);
     const onFoot = situation.situation === 'foot';

@@ -1,5 +1,6 @@
 /** Wires the position to the app: clipboard, game detection, telemetry, and the automatic /showlocation (Windows). */
 import { gameFolderFound } from '../channel-manager';
+import { otherAppTyping } from '../test-build';
 import { app, clipboard, ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -210,6 +211,7 @@ function autoAsk(win: WinKeys): AutoAsk {
     clipboardEmpty: () => clipboardEmpty(clipboard, win),
     clipboardKinds: () => win.clipboardFormatNames()?.join(', ') ?? '',
     noTelemetryWhy: () => (gameFolderFound() ? null : NO_FOLDER),
+    otherApp: () => otherAppTyping(),
     take: (p, at) => {
       // asked the moment a jump ends, the game could still name the place it left: not a tenth of the way from there
       const old = service.carried;

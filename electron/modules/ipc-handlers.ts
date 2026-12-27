@@ -1,3 +1,4 @@
+import { isTestBuild } from './test-build';
 import { isWebLink } from '../../shared/site-scope';
 import { ipcMain, dialog, BrowserWindow, app, shell } from 'electron'; // Import app and shell
 import path from 'node:path';
@@ -867,7 +868,7 @@ ipcMain.handle('auth:show-login', () => {
         if (mainWindow && !mainWindow.isDestroyed()) {
             mainWindow.webContents.send('update-checking');
         }
-        autoUpdater.checkForUpdates();
+        if (!isTestBuild()) autoUpdater.checkForUpdates();
     });
 
     ipcMain.on('download-update', () => {
