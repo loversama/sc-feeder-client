@@ -371,7 +371,7 @@ export function builtGearModels(d: {
     if (reason !== why) {
       why = reason;
       if (reason === 'memory') d.warn('Gear models wait: less than 4 GB of memory is free');
-      if (reason === 'disk') d.warn('Gear models wait: less than 3 GB of disk space is free');
+      if (reason === 'disk') d.warn(`Gear models wait: less than ${MIN_FREE_DISK_BYTES / 1e9} GB of disk space is free`);
       d.waiting?.(reason);
       d.changed?.();
     }

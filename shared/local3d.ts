@@ -29,12 +29,15 @@ export type Local3dState = {
 
 export const LOCAL3D_OFF: Local3dState = { offered: false, yes: false, on: false, found: false, why: null, progress: null, current: '', space: 0, free: 0, drive: '' };
 
-/** Free disk space below which nothing is built, and the question cannot be answered with yes. */
 /** What the website is told: nothing about the drive or how full it is. */
 export type Local3dSiteState = Pick<Local3dState, 'offered' | 'yes' | 'on' | 'found' | 'why' | 'progress' | 'current'>;
 export const forSite = ({ offered, yes, on, found, why, progress, current }: Local3dState): Local3dSiteState => ({ offered, yes, on, found, why, progress, current });
 
-export const MIN_FREE_DISK_BYTES = 3e9;
+// The two disk figures, said in the question and held to before building. Both come from a run of the packaged app.
+/** What stays on the disk once everything is built. */
+export const MODELS_SIZE_BYTES = 9e8;
+/** Free disk space below which nothing is built, and the question cannot be answered with yes. */
+export const MIN_FREE_DISK_BYTES = 2e9;
 
 /** One decimal, in the units the player's system shows (1 GB = 1,000,000,000 bytes). `up`: never says too little. */
 export const gigabytes = (bytes: number, up = false): string => `${((up ? Math.ceil : Math.floor)(Math.max(0, bytes) / 1e8) / 10).toFixed(1)} GB`;

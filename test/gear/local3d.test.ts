@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { gearPictures } from '../../electron/modules/gear-pictures';
-import { figureStatus, forSite, gigabytes, LOCAL3D_OFF, sizeWords, waitStatus, type Local3dState } from '../../shared/local3d';
+import { figureStatus, forSite, gigabytes, LOCAL3D_OFF, MIN_FREE_DISK_BYTES, sizeWords, waitStatus, type Local3dState } from '../../shared/local3d';
 
 const on: Local3dState = { ...LOCAL3D_OFF, offered: true, yes: true, on: true, found: true, free: 100e9 };
 
@@ -22,11 +22,11 @@ test('every reason to wait has its words; a line only where something is measure
   assert.deepEqual(at('game'), { words: 'Waits until the game is closed', done: 0.5, kind: 'waits' });
   assert.equal(at('update').words, 'Waits for the game update');
   assert.equal(at('memory').words, 'Waits for free memory');
-  assert.deepEqual([at('disk', 1.2e9).words, at('disk', 1.2e9).number], ['Waits for disk space', '1.8 GB more']);
+  assert.deepEqual([at('disk', 1.2e9).words, at('disk', 1.2e9).number], ['Waits for disk space', '0.8 GB more']);
   assert.deepEqual([at('paused').words, at('paused').kind], ['Paused', 'paused']);
   assert.deepEqual(at('helper'), { words: "3D can't be built on this PC", kind: 'wrong' });
   assert.deepEqual(at('nogame'), { words: "Star Citizen wasn't found", kind: 'wrong' });
-  assert.equal(waitStatus('disk', 2.99e9).number, '0.1 GB more', 'never less than is needed');
+  assert.equal(waitStatus('disk', MIN_FREE_DISK_BYTES - 1e7).number, '0.1 GB more', 'never less than is needed');
 });
 
 test('sizes', () => {

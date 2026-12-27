@@ -608,7 +608,7 @@ for (const [kind, why] of Object.entries(CAUSES))
   });
 
 test('with little disk space left the builder waits instead of starting', async () => {
-  const r = rig({ disk: 2e9 });
+  const r = rig({ disk: 1.9e9 });
   await r.models.set([RIFLE], 'm');
   r.models.gameChanged(false);
   await sleep();

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 /** The one question. Only this page can say yes; a click beside it, Escape or "Not now" change nothing. */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue';
-import { gigabytes, MIN_FREE_DISK_BYTES, type Local3dState } from '../../shared/local3d';
+import { gigabytes, MIN_FREE_DISK_BYTES, MODELS_SIZE_BYTES, sizeWords, type Local3dState } from '../../shared/local3d';
 
 const api = window.voidlogLocal3d!;
 const state = ref<Local3dState | null>(null);
@@ -72,8 +72,8 @@ onBeforeUnmount(() => {
         <div v-else class="c">
           <p id="ask-lead" class="lead">VOIDLOG can build 3D models of places, armour and weapons from the Star Citizen files on this PC.</p>
           <dl>
-            <div><dt>Disk space</dt><dd>about 500 MB</dd></div>
-            <div><dt>Needed while building</dt><dd>3 GB free</dd></div>
+            <div><dt>Disk space</dt><dd>about {{ sizeWords(MODELS_SIZE_BYTES) }}</dd></div>
+            <div><dt>Needed while building</dt><dd>{{ MIN_FREE_DISK_BYTES / 1e9 }} GB free</dd></div>
             <div v-if="low" id="ask-space"><dt>{{ where }}</dt><dd class="low">{{ gigabytes(state.free) }}, {{ gigabytes(MIN_FREE_DISK_BYTES - state.free, true) }} more needed</dd></div>
             <div><dt>Runs</dt><dd>in the background, never while you play</dd></div>
           </dl>
