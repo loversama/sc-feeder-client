@@ -14,7 +14,6 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { Worker } from 'node:worker_threads';
 import { isMissingModuleError, preloadBundleProblems, x11CaptureEnv, xwaylandRelaunch } from './startup-guard';
 
 const SMOKE_TEST = process.argv.includes('--smoke-test');
@@ -42,7 +41,6 @@ const REQUIRED_APP_FILES = [
   'dist-electron/webview-preload.mjs',
   'dist-electron/webcontents-header-preload.mjs',
   'dist-electron/webcontents-view-preload.mjs',
-  'dist-electron/bake-worker.mjs',
 ];
 
 
@@ -70,26 +68,15 @@ async function showUpdateInProgressDialog(err: unknown): Promise<void> {
 }
 
 /**
- * The 3D builder in a packaged app: the baker's script loads from app.asar on its own thread, and the helper beside it
- * starts. A build without the helper (a Mac, where there is no game; a local build without Rust) passes, unless
+ * The 3D builder in a packaged app: the helper beside app.asar starts. A build without the helper (a Mac, where there is no game; a local build without Rust) passes, unless
  * VOIDLOG_SMOKE_HELPER=1 says it has to be there.
  */
 async function checkLocal3d(): Promise<string> {
-  await new Promise<void>((resolve, reject) => {
-    const work = path.join(app.getPath('userData'), 'bake');
-    const worker = new Worker(path.join(app.getAppPath(), 'dist-electron', 'bake-worker.mjs'), { workerData: { work } });
-    const timer = setTimeout(() => reject(new Error('the bake worker did not start')), 30_000);
-    worker.once('error', reject);
-    worker.once('message', () => {
-      clearTimeout(timer);
-      void worker.terminate().then(() => resolve());
-    });
-  });
   const folder = path.join(process.resourcesPath, 'local3d');
   const program = path.join(folder, process.platform === 'win32' ? 'voidlog-local3d.exe' : 'voidlog-local3d');
   if (!fs.existsSync(program)) {
     if (process.env.VOIDLOG_SMOKE_HELPER === '1') throw new Error(`the 3D helper is missing: ${program}`);
-    return 'bake worker starts; no 3D helper in this build';
+    return 'no 3D helper in this build';
   }
   for (const text of ['LICENSE-StarBreaker', 'THIRD-PARTY-NOTICES.txt']) {
     if (!fs.existsSync(path.join(folder, text))) throw new Error(`${text} is missing beside the 3D helper`);
@@ -97,7 +84,7 @@ async function checkLocal3d(): Promise<string> {
   // without arguments it says what is missing and ends: enough to know that it runs here
   const run = spawnSync(program, [], { encoding: 'utf8', timeout: 30_000, windowsHide: true });
   if (run.status !== 1 || !run.stdout.includes('--archive is missing')) throw new Error(`the 3D helper does not run: ${run.error?.message ?? run.status}`);
-  return 'bake worker and 3D helper start';
+  return '3D helper starts';
 }
 
 async function runSmokeTest(): Promise<void> {

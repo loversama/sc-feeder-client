@@ -14,7 +14,7 @@ use crate::R;
 use glb::{Doc, Mat, Trs, moved, mul, turned, worlds};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
-use shape::{Collected, Group, Packed, Pictures, Shared, Skeleton, fixed, heaviest, list, pack, regex};
+use shape::{Collected, Group, Packed, Pictures, Shared, Skeleton, Thin, fixed, heaviest, list, pack, regex};
 use std::path::{Path, PathBuf};
 
 /// The undersuit every body is measured with (`bake/kinds.mjs`).
@@ -53,14 +53,10 @@ fn slot_of(class: &str) -> &'static str {
     }
 }
 
-fn budget(slot: &str) -> usize {
-    match slot {
-        "undersuit" | "arms" | "legs" => 12500,
-        "core" => 13750,
-        "helmet" | "backpack" | "gun" => 8750,
-        "sidearm" | "gadget" => 5000,
-        _ => 6250,
-    }
+/// How far a piece's surface may move when it is thinned, in millimetres.
+fn detail() -> f64 {
+    // while the value is being measured only
+    std::env::var("VOIDLOG_GEAR_MM").ok().and_then(|v| v.parse().ok()).unwrap_or(0.6)
 }
 
 /// The textures a head is coloured from: skin, brows, cropped hair, eyes (`bake/head.mjs`).
@@ -275,7 +271,7 @@ impl<'w> Baker<'w> {
 
         let head_node = d.nodes.iter().position(|n| n.mesh.is_some() && n.name.ends_with("_head")).ok_or("no head")?;
         let plain = plain_head(d, world, head_node)?;
-        let p = pack(&plain, 1800, &format!(",\"poses\":{poses}"), &mut Shared::default());
+        let p = pack(&plain, Thin::Triangles(1800), &format!(",\"poses\":{poses}"), &mut Shared::default());
         let mut record = self.put(&format!("body_{body}"), &p)?;
         record["paint"] = json!(p.paint);
         object(&mut object(&mut self.manifest).entry("bodies").or_insert(json!({}))).insert(body.to_string(), record);
@@ -348,7 +344,11 @@ impl<'w> Baker<'w> {
             let skeletons = self.skeletons[piece.body].is_array().then(|| strings(&self.skeletons[piece.body]));
             let mut c = shape::collect(&d, &world, &nodes, slot, &Skeleton { names: skeletons.as_deref() }, &mut pictures)?;
             let loose = if worn { 0 } else { shape::drop_loose(&mut c.groups) };
-            let p = pack(&c, budget(slot), &head, &mut shared);
+            let p = pack(&c, Thin::Within(detail() / 1000.0), &head, &mut shared);
+            // meshes there, and not one triangle in them (Yormandi_Weapon): no model, and the app says so
+            if p.triangles == 0 {
+                return Err("nothing to draw".into());
+            }
             let low = d.nodes[nodes[0]].name.to_lowercase();
             let mut name = regex!("[^a-z0-9_-]").replace_all(&low, "_").into_owned();
             if name == "root" {
