@@ -7,7 +7,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import type { Listed, Made, Reads } from './station-build';
 import type { Planet } from './station-paint';
-import { sitesDir } from './tiles-run';
+import { MISSING, sitesDir } from './tiles-run';
 
 /** The files the map's planet engine loads, by the name each is listed under. */
 export const PLANET_FILES = { height: 'height.bin', climate: 'climate.bin', depth: 'depth.bin', cover: 'coverage.bin', ecology: 'ecology.json', sites: 'sites.json', terrain: 'terrain.png', weather: 'weather.png', soil: 'soil.png', leaves: 'birch.png', crown: 'crown.png', tree0: 'birch0.json', tree1: 'birch1.json' } as const;
@@ -30,13 +30,19 @@ export function unlikePlanet(report: { land?: number; cloud?: number }, expect?:
 
 /**
  * The settlements' own files go where the painter of their buildings looks (`keep`, kept over restarts). All of them or
- * none are there: that painter starts as soon as it finds one.
+ * none are there: that painter starts as soon as it finds one. It is told how many are `missing`, so that it does not
+ * wait for their numbers.
  */
-async function keepSites(from: string, to: string, expected: boolean): Promise<void> {
+async function keepSites(from: string, to: string, expected: boolean, missing: string[]): Promise<void> {
   if (!expected) return;
   const next = `${to}.new`;
   await fs.rm(next, { recursive: true, force: true });
-  await fs.cp(from, next, { recursive: true });
+  await fs.mkdir(next, { recursive: true });
+  // none at all: the helper made no folder, and what is kept from before goes
+  await fs.cp(from, next, { recursive: true }).catch((e: NodeJS.ErrnoException) => {
+    if (e.code !== 'ENOENT') throw e;
+  });
+  if (missing.length) await fs.writeFile(path.join(next, MISSING), JSON.stringify(missing));
   await fs.rm(to, { recursive: true, force: true });
   await fs.rename(next, to);
 }
@@ -58,7 +64,9 @@ export async function buildPlanet(id: string, planet: Planet, helper: Helper, he
     await fs.writeFile(path.join(out, file), data);
     files[key] = { file, bytes: data.length, sha256 };
   }
-  await keepSites(path.join(helperDir, 'planet', planet.body, 'sites'), sitesDir(keep, planet.body), !!(planet.recipe as { settlements?: unknown }).settlements);
+  const missing = (answer.data as { missing?: string[] } | undefined)?.missing ?? [];
+  if (missing.length) console.warn(`[planet] ${id}: without buildings, not in the game's list: ${missing.join(', ')}`);
+  await keepSites(path.join(helperDir, 'planet', planet.body, 'sites'), sitesDir(keep, planet.body), !!(planet.recipe as { settlements?: unknown }).settlements, missing);
   await fs.rm(path.join(helperDir, 'planet', planet.body), { recursive: true, force: true });
   return { files, reads };
 }

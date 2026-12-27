@@ -117,13 +117,18 @@ fn within(of: &Place, part: &Place) -> [[f64; 4]; 4] {
 /// One file for each settlement the recipe names, for the painter of its buildings: `(number, {"id", "place", "at",
 /// "tiles"})`. `wanted` is `(our name of the place, what the game calls it)`; `at` is the way to it from the planet's
 /// middle; a tile is `[container, matrix]` in the place's own frame.
-pub fn settlements(root: &Node, wanted: &[(String, String)]) -> R<Vec<(usize, Vec<u8>)>> {
+///
+/// A name the list does not have exactly once, or a place without buildings, is left out and named in the second list:
+/// a game patch that renames one settlement must not take the whole planet with it.
+pub fn settlements(root: &Node, wanted: &[(String, String)]) -> R<(Vec<(usize, Vec<u8>)>, Vec<String>)> {
     let sites = found(root);
     let mut out = Vec::new();
+    let mut missing = Vec::new();
     for (place, title) in wanted {
         let mut named = sites.iter().enumerate().filter(|(_, s)| &s.title == title);
         let (Some((number, site)), None) = (named.next(), named.next()) else {
-            return Err(format!("the planet's list does not have exactly one place called {title}").into());
+            missing.push(title.clone());
+            continue;
         };
         let tiles: Vec<Value> = site
             .parts
@@ -132,14 +137,15 @@ pub fn settlements(root: &Node, wanted: &[(String, String)]) -> R<Vec<(usize, Ve
             .map(|(file, at)| json!([stem(file), within(&site.at, at)]))
             .collect();
         if tiles.is_empty() {
-            return Err(format!("{title} has no buildings").into());
+            missing.push(title.clone());
+            continue;
         }
         let p = [site.at[0][3], site.at[1][3], site.at[2][3]];
         let from_middle = p.iter().map(|v| v * v).sum::<f64>().sqrt();
         let file = json!({ "id": number, "place": place, "at": p.map(|c| round(c / from_middle, 7)), "tiles": tiles });
         out.push((number, serde_json::to_vec(&file)?));
     }
-    Ok(out)
+    Ok((out, missing))
 }
 
 /// `sites.json` as the engine reads it: one row a place, `[number, name, u, v, height, wet, warmth, buildings, turn, kind]`,
@@ -256,7 +262,8 @@ mod tests {
         place.turn = [std::f64::consts::FRAC_1_SQRT_2, 0.0, 0.0, std::f64::consts::FRAC_1_SQRT_2];
         let root = Node { children: vec![place], ..Node::default() };
         let wanted = [("test-depot".to_string(), "Test Depot".to_string())];
-        let out = settlements(&root, &wanted).unwrap();
+        let (out, missing) = settlements(&root, &wanted).unwrap();
+        assert!(missing.is_empty());
         let (number, data) = &out[0];
         let file: Value = serde_json::from_slice(data).unwrap();
         assert_eq!((*number, file["id"].as_u64(), file["place"].as_str()), (0, Some(0), Some("test-depot")));
@@ -270,7 +277,13 @@ mod tests {
                 assert!((tile[1][r][c].as_f64().unwrap() - want).abs() < 1e-9);
             }
         }
-        assert!(settlements(&root, &[("y".to_string(), "Nowhere".to_string())]).is_err());
+        // one unknown name of two: the other is still written
+        let two = [wanted[0].clone(), ("y".to_string(), "Nowhere".to_string())];
+        let (out, missing) = settlements(&root, &two).unwrap();
+        assert_eq!((out.len(), missing), (1, vec!["Nowhere".to_string()]));
+        // all unknown: nothing to write, and still no error
+        let (out, missing) = settlements(&root, &two[1..]).unwrap();
+        assert_eq!((out.len(), missing), (0, vec!["Nowhere".to_string()]));
     }
 
     #[test]

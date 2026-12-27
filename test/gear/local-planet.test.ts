@@ -38,13 +38,15 @@ test('the settlements\' own files are kept for the painter of their buildings, a
   const keep = path.join(dir, 'keep');
   const kept = path.join(keep, 'planet', 'body1', 'sites');
   let numbers = [3, 7];
+  let missing: string[] = [];
   const helper = {
     async send([job]: string[]) {
       if (job === 'reads') return [{ ok: true, data: [] }];
-      await fs.mkdir(path.join(helperDir, 'planet', 'body1', 'sites'), { recursive: true });
+      await fs.mkdir(path.join(helperDir, 'planet', 'body1'), { recursive: true });
+      if (numbers.length) await fs.mkdir(path.join(helperDir, 'planet', 'body1', 'sites'), { recursive: true });
       for (const name of Object.values(PLANET_FILES)) await fs.writeFile(path.join(helperDir, 'planet', 'body1', name), name);
       for (const n of numbers) await fs.writeFile(path.join(helperDir, 'planet', 'body1', 'sites', `${n}.json`), '{}');
-      return [{ ok: true, data: { land: 0.5, cloud: 0.2 } }];
+      return [{ ok: true, data: { land: 0.5, cloud: 0.2, missing } }];
     },
   };
   const named = { ...planet, recipe: { settlements: { a: 'A' } } };
@@ -55,6 +57,16 @@ test('the settlements\' own files are kept for the painter of their buildings, a
   await buildPlanet('far-1', named, helper, helperDir, path.join(dir, 'out'), keep);
   assert.deepEqual(await fs.readdir(kept), ['9.json']);
   assert.deepEqual(await fs.readdir(path.dirname(kept)), ['sites']);
+  // one the game's list no longer has is named beside the others
+  missing = ['B'];
+  await buildPlanet('far-1', named, helper, helperDir, path.join(dir, 'out'), keep);
+  assert.deepEqual((await fs.readdir(kept)).sort(), ['9.json', 'missing.json']);
+  // none at all: the planet is still built, and what was kept goes
+  numbers = [];
+  missing = ['A', 'B'];
+  const made = await buildPlanet('far-1', named, helper, helperDir, path.join(dir, 'out'), keep);
+  assert.ok(made.files.height);
+  assert.deepEqual(await fs.readdir(kept), ['missing.json']);
   await fs.rm(dir, { recursive: true, force: true });
 });
 

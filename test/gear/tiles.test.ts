@@ -20,6 +20,10 @@ test('the places have to come to exactly the numbers of the entry', () => {
   assert.equal(unlikeSites(sites, { types: 4, sites: 3, placements: 7 }), null);
   assert.match(unlikeSites(sites, { placements: 8 })!, /7 placements, expected 8/);
   assert.match(unlikeSites([], undefined)!, /no buildings/);
+  // one left out by name: one place less, its types and placements need not all be there
+  assert.equal(unlikeSites(sites.slice(0, 2), { types: 4, sites: 3, placements: 7 }, 1), null);
+  assert.match(unlikeSites(sites.slice(0, 1), { types: 4, sites: 3, placements: 7 }, 1)!, /1 sites, expected 2/);
+  assert.match(unlikeSites(sites.slice(0, 2), { types: 4, sites: 3, placements: 3 }, 1)!, /4 placements, expected 3/);
 });
 
 test('a type without its materials does not count', () => {
