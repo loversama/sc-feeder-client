@@ -51,7 +51,7 @@ export type OverlayMember = {
   /** e.g. PILOT, COPILOT, TURRET, NONE */
   crewRole?: string;
   /** Exact position (LIVE-LOCATION format); only for viewers who get this member's location. `at` is server time. */
-  position?: { at: string; body?: string; lat?: number; lon?: number; alt?: number };
+  position?: { at: string; system?: string; body?: string; lat?: number; lon?: number; alt?: number; space?: { x: number; y: number; z: number }; estimate?: boolean };
 };
 
 export type OverlayRoster = {

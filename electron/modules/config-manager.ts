@@ -121,6 +121,8 @@ const schema = {
   locationFromClipboard: { type: 'boolean', default: true },
   /** Compass strip at the top of the game */
   compassOverlay: { type: 'boolean', default: true },
+  /** Org members on the compass, too */
+  compassOrg: { type: 'boolean', default: false },
   /** Send /showlocation in the game by itself (Windows) */
   locationAutoAsk: { type: 'boolean', default: true },
   /** Smallest time between two, seconds (10..30) */
@@ -474,6 +476,7 @@ export type TelemetrySettings = {
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
   compassOverlay: boolean;
+  compassOrg: boolean;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -482,7 +485,7 @@ export type TelemetrySettings = {
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'compassOrg', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {
