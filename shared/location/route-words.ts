@@ -1,5 +1,6 @@
 /** What the box under the compass says at each stage (ROUTE-DESIGN.md, section 3). Pure. */
 import { wrap180 } from './geo';
+import { cardinal } from './compass';
 import type { RouteView } from './route';
 
 export type RouteGlyph = 'jump' | 'spool' | 'run' | 'gate' | 'ground' | 'done' | 'ended' | 'lost';
@@ -91,9 +92,13 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
     out.bearing = v.bearing ?? v.targetBearing;
     const rise = v.rise !== null && Math.abs(v.rise) >= 100 ? `${farText(Math.abs(v.rise))} ${v.rise < 0 ? 'below' : 'above'} you` : '';
     out.detail = [v.target, rise].filter(Boolean).join(' · ');
+    if (v.foot && v.bearing !== null && v.distance !== null) {
+      // on foot nobody knows which way you face: a compass direction, never left or right
+      return { ...out, title: `Go ${cardinal(v.bearing)}, ${farText(v.distance)}`, big: '', small: '', bearing: null };
+    }
     if (v.bearing !== null) {
       const off = heading === null ? 0 : wrap180(v.bearing - heading);
-      out.title = Math.abs(off) > TURN_DEG ? `Turn ${off < 0 ? 'left' : 'right'} to ${degrees(v.bearing)}` : `${v.foot ? 'Go' : 'Fly'} heading ${degrees(v.bearing)}`;
+      out.title = Math.abs(off) > TURN_DEG ? `Turn ${off < 0 ? 'left' : 'right'} to ${degrees(v.bearing)}` : `Fly heading ${degrees(v.bearing)}`;
       if (v.seconds !== null && Math.abs(off) < 90) out.small = timeText(v.seconds);
     }
   }

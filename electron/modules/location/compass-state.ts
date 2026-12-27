@@ -1,7 +1,7 @@
 /** What the compass shows, from telemetry's heading and the positions known. No Electron import. */
 import { wayTo, type LivePosition } from '../../../shared/location/carry';
-import { bearing, bodyById, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
-import { KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState } from '../../../shared/location/compass';
+import { bearing, bodyById, groundDistance, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
+import { cardinal, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 
 /** Somebody whose position you may see. */
@@ -106,20 +106,113 @@ export function markersFor(me: LivePosition, myPoint: Vec | null, others: OtherP
   return found.sort((a, b) => KIND_RANK[a.m.kind] - KIND_RANK[b.m.kind] || Number(b.here) - Number(a.here) || a.m.distance - b.m.distance).map((f) => f.m);
 }
 
-/**
- * `heading` (only one that can be trusted, else null) gives the strip; without it the same people are a list. null:
- * nothing to show.
- */
-export function compassState(heading: number | null, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number): CompassState | null {
-  // a position out in space has no north, whatever the game says about a heading
-  const strip = heading !== null && (!me || !!me.bodyId);
+export type Direction = { strip: StripKind; heading: number };
+
+/** The strip for what is known: the people on it, or under it in a list when it has no direction. */
+export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number): CompassState {
+  // a position out in space has no north, whatever is remembered
+  const strip: StripKind = me && !me.bodyId ? 'none' : direction.strip;
+  const heading = strip === 'none' ? 0 : Math.round(direction.heading * 10) / 10;
   const people = me ? markersFor(me, myPoint, others, now) : [];
-  const markers = people.slice(0, strip ? PEOPLE_MAX : LIST_MAX);
+  const max = strip === 'none' ? LIST_MAX : PEOPLE_MAX;
+  const markers = people.slice(0, max);
   const more = people.length - markers.length;
-  if (!strip) return markers.length ? { heading: null, markers, more } : null;
   // The nearest listed place, as long as it is not underfoot and there is a place left.
-  if (me?.near && me.near.distance > 150 && markers.length < PEOPLE_MAX) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: me.near.bearing, distance: me.near.distance, kind: 'place' });
-  return { heading: Math.round(heading! * 10) / 10, markers, more };
+  if (me?.near && me.near.distance > 150 && markers.length < max) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: me.near.bearing, distance: me.near.distance, kind: 'place' });
+  // a list has no strip to show where: on a planet or moon the direction is said instead
+  if (strip === 'none' && me?.bodyId) return { strip, heading, markers: markers.map((m) => ({ ...m, dir: cardinal(m.bearing) })), more };
+  return { strip, heading, markers, more };
+}
+
+/** A walked direction needs two readings this far apart, metres, and at most this far apart in time. */
+export const WALK_M = 15;
+export const WALK_PAIR_MS = 90_000;
+/** After this long it says nothing about the way now. */
+export const WALK_OLD_MS = 45_000;
+/** At the edge of a planet's reach a heading comes and goes: it has to be gone, or back, this long. */
+export const CHANGE_MS = 3000;
+
+/** A real /showlocation: where and when. */
+export type Reading = { at: number; bodyId: string | null; lat: number; lon: number };
+
+export type DirectionInput = {
+  aboard: boolean;
+  /** The ship's heading, only one that can be believed. */
+  nose: number | null;
+  reading: Reading | null;
+  now: number;
+};
+
+/**
+ * Which way the strip is turned. In a ship: the nose. On foot the game sends no direction at all: the way walked
+ * between two real readings, and right after getting out the ship's last heading. Nothing else ever turns it.
+ */
+export class Heading {
+  #aboard: boolean | null = null;
+  /** The ship's last believed heading, while the strip showed it. */
+  #nose: number | null = null;
+  #lostSince: number | null = null;
+  #backSince: number | null = null;
+  #from: Reading | null = null;
+  #seen = 0;
+  #walked: { heading: number; at: number } | null = null;
+
+  next(i: DirectionInput): Direction {
+    const fresh = !!i.reading && i.reading.at > this.#seen ? i.reading : null;
+    if (fresh) this.#seen = fresh.at;
+    if (i.aboard) return this.#flying(i);
+    if (this.#aboard) {
+      this.#walked = this.#nose === null ? null : { heading: this.#nose, at: i.now };
+      this.#from = null;
+    }
+    this.#aboard = false;
+    if (fresh) this.#walk(fresh);
+    const w = this.#walked;
+    return w && i.now - w.at < WALK_OLD_MS ? { strip: 'walked', heading: w.heading } : { strip: 'none', heading: 0 };
+  }
+
+  #flying(i: DirectionInput): Direction {
+    if (!this.#aboard) this.#nose = this.#lostSince = this.#backSince = null;
+    const first = this.#aboard !== true;
+    this.#aboard = true;
+    this.#walked = this.#from = null;
+    if (i.nose !== null) {
+      this.#lostSince = null;
+      // after a rest the heading has to hold before the strip comes back to life
+      if (!first && this.#nose === null) {
+        this.#backSince ??= i.now;
+        if (i.now - this.#backSince < CHANGE_MS) return { strip: 'none', heading: 0 };
+      }
+      this.#backSince = null;
+      this.#nose = i.nose;
+      return { strip: 'nose', heading: i.nose };
+    }
+    this.#backSince = null;
+    if (this.#nose !== null) {
+      this.#lostSince ??= i.now;
+      if (i.now - this.#lostSince < CHANGE_MS) return { strip: 'nose', heading: this.#nose };
+      this.#nose = null;
+    }
+    return { strip: 'none', heading: 0 };
+  }
+
+  #walk(r: Reading): void {
+    const from = this.#from;
+    const body = r.bodyId ? bodyById(r.bodyId) : null;
+    if (!body || !from || from.bodyId !== r.bodyId || r.at - from.at >= WALK_PAIR_MS) {
+      this.#from = body ? r : null;
+      return;
+    }
+    // too near the last one says nothing: the next reading is measured from the same spot
+    if (groundDistance(from, r, body.radius) < WALK_M) return;
+    this.#walked = { heading: bearing(from, r), at: r.at };
+    this.#from = r;
+  }
+
+  /** Dead, in a menu: what was known is over. */
+  reset(): void {
+    this.#aboard = this.#nose = this.#lostSince = this.#backSince = this.#from = this.#walked = null;
+  }
 }
 
 /** Distances change this often at most. */
@@ -131,6 +224,7 @@ const GLIDE_MS = 300;
 export class Calm {
   #marks = new Map<string, { bearing: number; distance: number; approx?: boolean; at: number }>();
   #at = 0;
+  #heading: number | null = null;
 
   next(state: CompassState, now: number): CompassState {
     const k = 1 - Math.exp(-Math.max(0, now - this.#at) / GLIDE_MS);
@@ -150,41 +244,11 @@ export class Calm {
       return { ...m, bearing: Math.round(v.bearing * 10) / 10, distance: Math.round(v.distance), approx: v.approx };
     });
     this.#marks = kept;
-    return { ...state, markers };
-  }
-}
-
-/** Strip and list change over only when the new one has been due this long. */
-export const CHANGE_MS = 3000;
-
-/**
- * Heading or none decides between strip and list. At the edge of a planet's reach it comes and goes: the one that is up
- * stays until the other has been due for a while. Given the trusted heading, it answers the heading to draw with.
- */
-export class SteadyHeading {
-  #strip: boolean | null = null;
-  #last: number | null = null;
-  #since: number | null = null;
-
-  next(heading: number | null, now: number): number | null {
-    const due = heading !== null;
-    if (heading !== null) this.#last = heading;
-    if (this.#strip === null || due === this.#strip) {
-      this.#strip = due;
-      this.#since = null;
-    } else {
-      this.#since ??= now;
-      if (now - this.#since >= CHANGE_MS) {
-        this.#strip = due;
-        this.#since = null;
-      }
-    }
-    return this.#strip ? this.#last : null;
-  }
-
-  /** Nothing was up: the next one comes at once. */
-  reset(): void {
-    this.#strip = this.#since = this.#last = null;
+    // the ship's nose is followed as it is; a way walked changes in steps, so the strip glides there
+    const off = this.#heading === null ? 0 : wrap180(state.heading - this.#heading);
+    const heading = state.strip !== 'walked' || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
+    this.#heading = state.strip === 'none' ? null : heading;
+    return { ...state, heading, markers };
   }
 }
 
@@ -194,8 +258,9 @@ export type Moment = {
   stage: string | null;
   menu: boolean;
   dead: boolean;
-  jumping: boolean;
 };
 
-/** May the compass or the list be up at all? */
-export const compassMay = (m: Moment) => m.streaming && !m.menu && (!m.stage || m.stage === 'In game') && !m.dead && !m.jumping;
+/** May the compass be up at all? Whenever the player is in the game. */
+export const compassMay = (m: Moment) => m.streaming && !m.menu && (!m.stage || m.stage === 'In game') && !m.dead;
+/** Telemetry drops out now and then: the compass stays this long. */
+export const DROP_MS = 10_000;
