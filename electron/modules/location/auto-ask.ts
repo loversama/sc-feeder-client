@@ -2,7 +2,7 @@
  * The automatic /showlocation: by need (shared/location/ask.ts), only in a good moment (shared/location/moment.ts),
  * sent by typer.ts, and the player's copied text given back. No Electron or native import.
  */
-import { needAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
+import { needAsk, urgentAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
 import { ARRIVAL_QUIET_MS, badMoment, KeyWatch, SCREEN_WAIT_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
 import { parseShowLocation, type Vec } from '../../../shared/location/geo';
 import { sendShowLocation, type Keys } from './typer';
@@ -17,6 +17,11 @@ export const ONCE_MS = 5000;
 export const ARRIVAL_MS = 60_000;
 /** Between two such tries, and how many of them: each may have opened the chat for a moment. */
 export const RETRY_MS = 2000;
+/** After a try that a key or a window broke off. */
+const INTERRUPTED_MS = [2000, 4000, 8000];
+/** Somebody waiting for a reading: this long without a key is enough, and this many tries a minute. */
+export const URGENT_QUIET_MS = 250;
+export const URGENT_PER_MIN = 3;
 export const RETRIES = 3;
 /** Something the player can change has been in the way this long: the settings say which. */
 export const BLOCKED_SAY_MS = 20_000;
@@ -71,6 +76,8 @@ export type AutoDeps = {
   clipboardPrivate(): boolean;
   /** Nothing at all is on it. */
   clipboardEmpty(): boolean;
+  /** Since when a route has been waiting for a reading; null = none is. */
+  routeSince?(): number | null;
   /** The names of the kinds of content on it, for the log: never the content. */
   clipboardKinds?(): string;
   /** A reading that came from a try. */
@@ -121,6 +128,10 @@ export class AutoAsk {
   #retries = 0;
   /** The arrival those tries belong to. */
   #retriesFor: number | null = null;
+  /** When the tries of the last minute were: somebody waiting does not mean typing without end. */
+  #tries: number[] = [];
+  /** Tries in a row that a key or a window broke off. */
+  #broken = 0;
   /** The one try in flight before the game has answered (a quick take-off). */
   #triedFlying = false;
 
@@ -135,6 +146,11 @@ export class AutoAsk {
   /** A try is under way. */
   get asking(): boolean {
     return this.#busy;
+  }
+
+  /** What it is waiting on right now, in the log's words; '' = nothing. */
+  get waitingFor(): string {
+    return this.#blocked?.why ?? '';
   }
 
   /** What has been in the way long enough to be named, in a few words; '' = nothing. */
@@ -189,6 +205,8 @@ export class AutoAsk {
       this.#retriesFor = null;
       this.#triedFlying = false;
       this.#answered = false;
+      this.#tries = [];
+      this.#broken = 0;
       if (this.#stopped) d.status('');
       this.#clearFailures();
       return;
@@ -228,17 +246,22 @@ export class AutoAsk {
     if (!situation) return this.#wait('no live telemetry');
     if (!once && now < this.#holdUntil && this.#watch.screenMaybeOpen) return this.#wait(WAITING.screen);
     let reason: AskReason | null = null;
+    const input = { ...situation, now, lastAskAt: this.#lastAskAt, routeSince: d.routeSince?.() ?? null };
     if (!once) {
       if (!this.#allowed(situation.situation, situation.fixAt)) return this.#wait('the first try needs standing still or on foot');
-      reason = needAsk({ ...situation, now, lastAskAt: this.#lastAskAt });
+      this.#tries = this.#tries.filter((t) => now - t < 60_000);
+      reason = needAsk({ ...input, hurry: this.#failures === 0 && this.#tries.length < URGENT_PER_MIN });
       if (!reason) return this.#unblock();
       if (now < this.#retryAt) return;
     }
-    const urgent = (reason === 'arrived' || reason === 'lost') && situation.arrivedAt !== null && now - situation.arrivedAt < ARRIVAL_MS;
+    // somebody waiting for it (a route, a lost position), or just arrived: the first moment without a held key
+    const waited = !!reason && this.#failures === 0 && this.#tries.length < URGENT_PER_MIN && !!urgentAsk(input);
+    const arrived = (reason === 'arrived' || reason === 'lost') && situation.arrivedAt !== null && now - situation.arrivedAt < ARRIVAL_MS;
+    const urgent = waited || arrived;
 
     const flying = situation.situation === 'flying' || situation.situation === 'space';
     const takeOff = !once && !this.#answered && flying;
-    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : urgent ? ARRIVAL_QUIET_MS : undefined, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...d.moment(now) };
+    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : waited ? URGENT_QUIET_MS : urgent ? ARRIVAL_QUIET_MS : undefined, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...d.moment(now) };
     const bad = badMoment({ ...facts, clipboardSafe: true });
     if (bad) return this.#wait(WAITING[bad] ?? bad);
     // looked at last: reading the clipboard is only worth it when everything else is right
@@ -253,17 +276,26 @@ export class AutoAsk {
     const before = this.#lastAskAt;
     this.#lastAskAt = now;
     if (takeOff) this.#triedFlying = true;
+    this.#tries.push(now);
     try {
       // nothing reached the game: right after a jump such a try does not count against the gap, a few times
       if (this.#retriesFor !== situation.arrivedAt) {
         this.#retriesFor = situation.arrivedAt;
         this.#retries = 0;
       }
-      if ((await this.#ask(saved)) === 'not sent' && urgent && this.#answered && this.#retries < RETRIES) {
-        this.#retries++;
+      const result = await this.#ask(saved);
+      if (result === 'interrupted') {
+        // nothing was sent: again at the next good moment for as long as it is wanted, further apart each time
         this.#lastAskAt = before;
-        this.#retryAt = d.now() + RETRY_MS;
-      }
+        this.#retryAt = d.now() + INTERRUPTED_MS[Math.min(this.#broken++, INTERRUPTED_MS.length - 1)];
+      } else if (result === 'away') {
+        // the chat may be open: only a few more, and only right after an arrival
+        if (urgent && this.#answered && this.#retries < RETRIES) {
+          this.#retries++;
+          this.#lastAskAt = before;
+          this.#retryAt = d.now() + RETRY_MS;
+        }
+      } else this.#broken = 0;
     } finally {
       this.#busy = false;
     }
@@ -309,7 +341,7 @@ export class AutoAsk {
     this.#blocked = null;
   }
 
-  async #ask(saved: Saved): Promise<'not sent' | void> {
+  async #ask(saved: Saved): Promise<'interrupted' | 'away' | void> {
     const d = this.#d;
     const restore = () => {
       if (saved.restore() === false) d.log('the clipboard did not come back as it was');
@@ -326,7 +358,7 @@ export class AutoAsk {
       giveBack();
       if (result === 'interrupted' || result === 'away') {
         d.log(result === 'away' ? 'interrupted, the game is not in front: nothing more pressed, the chat may be open' : 'interrupted (a key, another window or a copy), not sent');
-        return 'not sent';
+        return result;
       }
       this.#stopped = true;
       d.log(result === 'layout' ? 'stopped: no paste key on this keyboard layout' : 'stopped: the key presses were refused');

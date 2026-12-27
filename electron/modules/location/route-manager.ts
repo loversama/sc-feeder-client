@@ -30,6 +30,11 @@ let lastTick = 0;
 /** What the compass window draws; null = no route. */
 export const getRouteView = (): RouteView | null => view;
 
+/** Since when the route says it has no position. */
+let lostSince: number | null = null;
+/** A reading newer than this is wanted by the route: since its step began, or since it has had no position. */
+export const routeNeedsReading = (): number | null => (holder.run?.status === 'running' ? (lostSince ?? holder.run.stepSince) : null);
+
 function mapFrames(): Electron.WebFrameMain[] {
   return [siteFrame(), mapWindowContents()?.mainFrame ?? null].filter((f): f is Electron.WebFrameMain => !!f && isMapPage(f.url));
 }
@@ -45,15 +50,18 @@ function input(now: number): RouteInput {
   const carry = getCarried();
   const motion = s ? motionOf(s.state, now, false) : null;
   const body = position?.bodyId ? bodyById(position.bodyId) : null;
+  const trip = snap?.trip;
   return {
     now,
+    arrived: trip?.stage === 'arrived' && trip.target ? { at: trip.since, names: [trip.target.id, trip.target.name] } : null,
     telemetry: s?.status === 'streaming',
     system: ['stanton', 'pyro', 'nyx'].find((n) => root.includes(n)) ?? null,
     path: path.flatMap((p) => [p.id, p.name]).filter(Boolean),
     jump: { phase: phase === 'travelling' ? 'travelling' : phase === 'aligning' ? 'aligning' : 'idle', distance: snap?.trip?.distance ?? null, eta: snap?.trip?.eta ?? null, spool: snap?.quantum?.spool ?? 0, trip: snap?.trip ?? null },
-    me: position && carry ? { system: position.system || (['stanton', 'pyro', 'nyx'].find((n) => root.includes(n)) ?? ''), bodyId: position.bodyId, lat: position.lat, lon: position.lon, height: position.height, point: body ? pointOf(body, position, now) : carry.point, error: position.error, estimate: position.estimate, fixAt: position.fixAt } : null,
+    me: position && carry ? { system: position.system || (['stanton', 'pyro', 'nyx'].find((n) => root.includes(n)) ?? ''), bodyId: position.bodyId, lat: position.lat, lon: position.lon, height: position.height, point: body ? pointOf(body, position, now) : carry.point, error: carry.error, estimate: position.estimate, fixAt: position.fixAt } : null,
     speed: motion?.speed ?? null,
     foot: !!motion && !motion.aboard,
+    landed: !!motion?.landed,
     ...positionOnItsWay(now),
   };
 }
@@ -94,6 +102,7 @@ function tick(win: WinKeys | null): void {
   if (i) holder.run!.advance(i);
   holder.tick(now, running);
   view = i && holder.run ? holder.run.view(i) : null;
+  lostSince = view?.stage === 'lost' || view?.waiting ? (lostSince ?? now) : null;
   keep();
   tell();
   if (!holder.run) stopTicking();

@@ -84,6 +84,8 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
   } else if (v.kind === 'gate') {
     out.glyph = 'gate';
     out.detail = `To ${capital(v.toSystem)}`;
+  } else if (v.near) {
+    return { ...out, title: `You're at ${v.to}`, detail: '', glyph: 'ground', bearing: null };
   } else {
     out.glyph = 'ground';
     out.bearing = v.bearing ?? v.targetBearing;

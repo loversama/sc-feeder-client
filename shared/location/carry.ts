@@ -232,10 +232,11 @@ export const QUIET_MS = 10_000;
 
 /**
  * Turning not yet confirmed by a real reading there: latitude and longitude may be this far off (metres). Only said
- * with the position; it does not make the app ask for readings more often. Remove an entry once it is confirmed.
+ * with the position; it does not make the app ask for readings more often. Remove an entry once it is confirmed
+ * (Nyx I is: a landing at a named site, Dec 27).
  */
 export const UNCONFIRMED_M = 4000;
-const unconfirmed = (c: Carry) => (c.bodyId && !c.checked && (c.bodyId === 'hurston' || c.system === 'pyro' || c.system === 'nyx') ? UNCONFIRMED_M : 0);
+const unconfirmed = (c: Carry) => (c.bodyId && !c.checked && c.bodyId !== 'nyx-i' && (c.bodyId === 'hurston' || c.system === 'pyro' || c.system === 'nyx') ? UNCONFIRMED_M : 0);
 
 export function livePosition(c: Carry | null, now: number): LivePosition | null {
   if (!c || c.ended || now - c.fixAt > MAX_AGE_MS) return null;

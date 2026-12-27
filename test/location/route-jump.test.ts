@@ -1,8 +1,9 @@
 /** A route across a quantum jump: the step and the words, with no new reading. Made-up places. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AWAY, LOST_MS, RouteRun, SAY_WHY_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
-import { bodyById, pointOf } from '../../shared/location/geo';
+import { AWAY, DONE_MS, LOST_MS, RouteHolder, RouteRun, SAY_WHY_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
+import { bodyById, placeHeight, pointOf } from '../../shared/location/geo';
+import { FIX_ERROR, livePosition, startCarry, UNCONFIRMED_M } from '../../shared/location/carry';
 import { boxState } from '../../shared/location/route-words';
 
 const T = Date.UTC(2026, 11, 27, 18);
@@ -102,4 +103,71 @@ test('a reading on the body counts for a jump to it, also without the game\'s wo
   assert.equal(run.index, 0);
   step(input(3000, { me: { ...before, bodyId: 'daymar', lat: 0, lon: 0, point: pointOf(moon, { lat: 0, lon: 0, height: 100_000 }, T), fixAt: T + 2000 } }));
   assert.equal(run.index, 1);
+});
+
+// ---- the last stretch: a named site, the player's own marker
+
+const toSite: RouteSpot = { ...site, place: 'test-site', alt: 0 };
+const ground = (to: RouteSpot, kind: Route['target']['kind'] = 'place'): Route => ({ v: 1, id: 'test-route-last', rev: 1, target: { ...to, kind }, steps: [{ kind: 'ground', say: 'Head there', to }] });
+/** `metres` east of the site. */
+const east = (metres: number, o: Partial<NonNullable<RouteInput['me']>> = {}): NonNullable<RouteInput['me']> => {
+  const lon = 20 + (metres / (moon.radius * Math.cos((10 * Math.PI) / 180))) * (180 / Math.PI);
+  return { ...before, bodyId: 'daymar', lat: 10, lon, height: 0, ...o };
+};
+const over = (to: RouteSpot, o: Partial<RouteInput>, kind?: Route['target']['kind']) => {
+  const run = new RouteRun(ground(to, kind), T);
+  run.advance(input(0, o));
+  return run.status === 'arrived';
+};
+
+test('a named site: there within 500 m, or within 1 km when down or slow', () => {
+  assert.ok(over(toSite, { me: east(290), landed: true }), 'landed 290 m out');
+  assert.ok(over(toSite, { me: east(450), speed: 300 }));
+  assert.ok(!over(toSite, { me: east(800), speed: 300 }));
+  for (const o of [{ landed: true }, { foot: true, speed: null }, { speed: 10 }]) assert.ok(over(toSite, { me: east(800), ...o }), JSON.stringify(o));
+  assert.ok(!over(toSite, { me: east(1100), landed: true }));
+  assert.ok(!over(toSite, { me: east(100, { height: 20_000 }), speed: 800 }), 'high above is not there');
+  assert.ok(!over(toSite, { me: east(100, { error: 3000 }), landed: true }), 'a loose estimate does not end it');
+  assert.ok(over(toSite, { path: ["Tester's Main Site"] }), 'the game names it');
+});
+
+test('the player\'s own marker or a person: 200 m, as before', () => {
+  for (const [to, kind] of [[site, 'ground'], [toSite, 'person']] as const) {
+    assert.ok(!over(to, { me: east(290), landed: true }, kind));
+    assert.ok(over(to, { me: east(150), speed: 200 }, kind));
+  }
+});
+
+test('close to a site the box says so instead of a direction; the end stays 4 s and goes', () => {
+  const run = new RouteRun(ground(toSite), T);
+  const v = words(run, input(0, { me: east(800), speed: 200 }));
+  assert.deepEqual([v.title, v.bearing], ["You're at Tester's Main Site", null]);
+  const holder = new RouteHolder();
+  holder.set(ground(toSite), T);
+  holder.run!.advance(input(0, { me: east(100), landed: true }));
+  assert.equal(words(holder.run!, input(0, { me: east(100) })).title, 'Arrived');
+  holder.tick(T + 100, true);
+  holder.tick(T + 100 + DONE_MS - 1, true);
+  assert.ok(holder.run);
+  holder.tick(T + 100 + DONE_MS, true);
+  assert.equal(holder.run, null);
+});
+
+test('no height known: none said; a listed site has its own', () => {
+  const marker = words(new RouteRun(ground(site, 'ground'), T), input(0, { me: east(5000, { height: -4300 }) }));
+  assert.equal(marker.detail, "Tester's Main Site");
+  const real: RouteSpot = { name: "Barraclough's Main Site", system: 'nyx', place: 'barraclough-s-main-site', body: 'nyx-i', lat: 44.35, lon: 41.88 };
+  assert.equal(placeHeight('barraclough-s-main-site'), 4332);
+  const view = new RouteRun(ground(real), T).view(input(0, { system: 'nyx', me: { ...before, system: 'nyx', bodyId: 'nyx-i', lat: 44.35, lon: 41.5, height: 4332 } }));
+  assert.equal(view.rise, 0);
+});
+
+test('Nyx I is confirmed: no surcharge on the ±; Hurston and Pyro keep it', () => {
+  const carried = (id: string) => {
+    const b = bodyById(id)!;
+    const c = startCarry(pointOf(b, { lat: 1, lon: 2, height: 100 }, T), T, b.system);
+    return livePosition(c, T)!.error;
+  };
+  assert.equal(carried('nyx-i'), FIX_ERROR);
+  assert.equal(carried('hurston'), FIX_ERROR + UNCONFIRMED_M);
 });
