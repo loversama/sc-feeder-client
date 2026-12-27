@@ -6,6 +6,7 @@ import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-mana
 import type { LivePosition } from '../../../shared/location/carry';
 import { LocationService } from './location-service';
 import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
+import { useGoalSystem } from './mission-goals';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
 import { motionOf } from './motion';
@@ -33,6 +34,13 @@ const motion = (now: number) => {
   return s ? motionOf(s.state, now, snapshot(now)?.trip?.stage === 'travelling') : null;
 };
 
+/** The player's system, when the game has named it. */
+function systemOf(now: number): string | null {
+  const id = snapshot(now)?.where?.path[0]?.id?.toLowerCase() ?? '';
+  return ['stanton', 'pyro', 'nyx'].find((n) => id.includes(n)) ?? null;
+}
+useGoalSystem(() => systemOf(Date.now()));
+
 const service = new LocationService({
   readClipboard: () => readOpenText(clipboard, winKeys()),
   clipboardSeq: () => winKeys()?.clipboardSeq() ?? null,
@@ -44,10 +52,7 @@ const service = new LocationService({
   motion,
   places: (now) => snapshot(now)?.where?.path.map((x) => x.name) ?? [],
   onTurn: (body, latitude, longitude, used, unnamed) => logger.info(MODULE_NAME, `site check on ${body}${unnamed ? ' (on the ground at a site the game did not name)' : ''}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
-  system: (now) => {
-    const id = snapshot(now)?.where?.path[0]?.id?.toLowerCase() ?? '';
-    return ['stanton', 'pyro', 'nyx'].find((n) => id.includes(n)) ?? null;
-  },
+  system: (now) => systemOf(now),
 });
 
 let auto: AutoAsk | null = null;
