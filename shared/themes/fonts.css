@@ -31,3 +31,5 @@
 /* our cut of Kanit's italic: the digits set to one width (scripts/theme-trial/even-digits.py), 98 % */
 @font-face { font-family: 'Kanit Italic'; src: url('./fonts/kanit-600i.woff2') format('woff2'); font-weight: 100 600; font-display: block; size-adjust: 98%; ascent-override: 97%; descent-override: 26%; line-gap-override: 0%; }
 @font-face { font-family: 'Kanit Italic'; src: url('./fonts/kanit-700i.woff2') format('woff2'); font-weight: 700 900; font-display: block; size-adjust: 98%; ascent-override: 97%; descent-override: 26%; line-gap-override: 0%; }
+@font-face { font-family: 'Oxanium'; src: url('./fonts/oxanium-600.woff2') format('woff2'); font-weight: 100 600; font-display: block; ascent-override: 95%; descent-override: 26%; line-gap-override: 0%; }
+@font-face { font-family: 'Oxanium'; src: url('./fonts/oxanium-700.woff2') format('woff2'); font-weight: 700 900; font-display: block; ascent-override: 95%; descent-override: 26%; line-gap-override: 0%; }
