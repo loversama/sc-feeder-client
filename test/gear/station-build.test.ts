@@ -45,11 +45,14 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
   const world = { waits: null as Local3dWait | null, gear: false, game: 'g1', sums: change.sums ?? { alpha: 'p1', beta: 'p1' }, same: true, fail: '', why: 'no meshes', off: [] as string[] };
   let finish: (() => void) | null = null;
   let die: ((why: string) => void) | null = null;
-  const clock = { at: 0, stopped: 0 };
+  const clock = { at: 0, stopped: 0, held: 0 };
   const runner: StationRunner = {
     build: (id, _paint, out, signal) =>
       new Promise((resolve, reject) => {
-        signal.addEventListener('abort', () => reject(Error('helper ended')));
+        signal.addEventListener('abort', () => {
+          finish = die = null;
+          reject(Error('helper ended'));
+        });
         die = (why) => {
           finish = die = null;
           reject(Error(why));
@@ -82,6 +85,7 @@ function rig(change: { root?: string; everything?: boolean; sums?: Record<string
     watchMs: 10,
     now: () => clock.at,
     stopped: () => void clock.stopped++,
+    held: () => void clock.held++,
   });
   return { root, stations, log, world, clock, die: async (why: string) => (die?.(why), sleep()), step: async () => (await until(() => !!finish), finish!(), sleep()), building: () => !!finish };
 }
@@ -187,6 +191,33 @@ test('the helper seeing the game first is no crash: it waits, then carries on by
   await until(() => r.log.told.some((s) => s.state === 'ready'));
   assert.equal((await r.stations.station('alpha')).state, 'ready');
   assert.equal(r.clock.stopped, 0);
+  await r.stations.dispose();
+});
+
+test('stations still to build say why they wait, from the moment they stop until they carry on', async () => {
+  const r = rig({ everything: true });
+  r.stations.tick();
+  await until(r.building);
+  assert.equal(await r.stations.waiting(), null, 'nothing holds them');
+  r.world.waits = 'game';
+  await until(() => r.clock.held === 1);
+  assert.equal(await r.stations.waiting(), 'game');
+  r.world.waits = null;
+  r.stations.tick();
+  await until(r.building);
+  assert.equal(await r.stations.waiting(), null);
+  // the helper sees the game before the app does
+  await r.die('helper stopped: game running');
+  await until(() => r.clock.held === 2);
+  assert.equal(await r.stations.waiting(), 'game');
+  r.clock.at += 30_001;
+  r.stations.tick();
+  await r.step();
+  await r.step();
+  await until(() => r.log.built.length === 2);
+  await sleep();
+  r.world.waits = 'game';
+  assert.equal(await r.stations.waiting(), null, 'nothing is left to wait with');
   await r.stations.dispose();
 });
 

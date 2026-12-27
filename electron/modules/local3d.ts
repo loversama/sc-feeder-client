@@ -54,6 +54,7 @@ const isOn = () => forced() || (getLocal3dYes() && getLocal3dOn());
 let builder: BuiltGearModels | null = null;
 let folderModels: GearModels | null = null;
 let why: BuildWait | null = null;
+let stationsWaited = false;
 let send: (channel: string, value: unknown) => void = () => {};
 
 /** 2D: no model is asked for, from anywhere. */
@@ -88,12 +89,14 @@ async function space(): Promise<number> {
 export async function local3dState(): Promise<Local3dState> {
   if (!offered()) return LOCAL3D_OFF;
   const at = builder && (await builder.progress().catch(() => null));
+  // the gear builder says nothing once its own list is done, while stations and Nyx I may still be waiting
+  const stationWhy = await stations.waiting().catch(() => null);
   return {
     offered: true,
     yes: getLocal3dYes(),
     on: isOn(),
     found: !!devFolder() || !!archive(),
-    why: isOn() ? (why ?? (stations.gaveUp() ? 'helper' : null)) : null,
+    why: isOn() ? (why ?? stationWhy ?? (stations.gaveUp() ? 'helper' : null)) : null,
     progress: at ? { done: at.done, total: at.total } : null,
     current: at?.current ? nameOfItem(at.current) : '',
     space: await space(),
@@ -289,8 +292,11 @@ export function startLocal3d(tell: (channel: string, value: unknown) => void, te
     if (getLocal3dYes() && isOn()) wish().version();
     builder?.gameChanged(running);
     stations.tick();
-    // the free space and the folder are not told by anything else
-    if (why) changed();
+    // the free space and the folder are not told by anything else, nor is a station that waits or carries on
+    void stations.waiting().then((waiting) => {
+      if (why || waiting || stationsWaited) changed();
+      stationsWaited = !!waiting;
+    }, () => undefined);
   });
   // party and others as the app's own pages and overlays are told of them
   onPageAnswer((route, data) => {
