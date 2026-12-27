@@ -40,6 +40,12 @@ const side = (mid, c, alarm) => {
 const shared = await build({ entryPoints: [path.resolve(dir, '../../../shared/themes/faces.ts')], bundle: true, write: false, format: 'esm' });
 const { FACES } = await import(`data:text/javascript;base64,${Buffer.from(shared.outputFiles[0].text).toString('base64')}`);
 const themeFaces = (theme) => Object.entries(theme.face).map(([k, f]) => `--th-face-${k}: ${FACES[f].family};`).join(' ');
+/** RSI's tray: a closed outline round one shield side. */
+const tray = (mid, c, alarm) => {
+  const at = (deg, r) => `${(100 + r * Math.sin((deg * Math.PI) / 180)).toFixed(2)} ${(100 - r * Math.cos((deg * Math.PI) / 180)).toFixed(2)}`;
+  const [a, b] = [mid - 41.5, mid + 41.5];
+  return `<svg viewBox='-17 -17 234 234' fill='${alarm ? c : 'none'}' fill-opacity='.28' stroke='${c}' stroke-width='1.2'><path d='M${at(a, 89)}A89 89 0 0 1 ${at(b, 89)}L${at(b, 79)}A79 79 0 0 0 ${at(a, 79)}Z'/></svg>`;
+};
 const FIRST = ['drake', 'origin', 'kruger'];
 const ALL = [...FIRST, 'aegis', 'anvil', 'rsi', 'crusader', 'misc', 'argo', 'mirai', 'co', 'greycat', 'tumbril', 'gatac', 'esperia', 'vanduul', 'banu', 'aopoa'];
 for (const id of ALL) {
@@ -49,6 +55,7 @@ for (const id of ALL) {
   const vars = Object.entries(theme.color).map(([k, v]) => `--th-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${v};`).join(' ');
   const draw = (css) => css
     .replace(/corners\((var\([^)]+\)|[^,()]+), ([^,]+), ([^)]+)\)/g, corners)
+    .replace(/tray\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${tray(Number(mid), theme.color[k], k === 'alarm')}\`)`)
     .replace(/side\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${side(Number(mid), theme.color[k], k === 'alarm')}\`)`)
     .replace(/degrees\(\)/g, () => `svg(\`${degrees(theme.color.acc2)}\`)`)
     .replace(/cases\(\)/g, () => `svg(\`${cases(theme.color.acc2)}\`)`)
