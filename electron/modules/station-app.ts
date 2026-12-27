@@ -119,7 +119,7 @@ export function localStations(d: {
     const scratch = path.join(d.work(), 'station-work');
     // left over when the app closed during a build
     rmSync(scratch, { recursive: true, force: true });
-    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch, keep: d.work(), tiles: d.tiles, gearWorking: () => gear()?.working?.() ?? false, gearApart: (on) => gear()?.apart?.(on), gearOwed: async () => (await gear()?.owed?.()) ?? false, situation: d.situation });
+    const run = stationRunner({ program: d.program, archive: () => d.archive() ?? '', work: scratch, keep: d.work(), tiles: d.tiles, freeDisk: d.freeDisk, gearWorking: () => gear()?.working?.() ?? false, gearApart: (on) => gear()?.apart?.(on), gearOwed: async () => (await gear()?.owed?.()) ?? false, situation: d.situation });
     const busy = async <T>(job: () => Promise<T>) => {
       working = true;
       try {

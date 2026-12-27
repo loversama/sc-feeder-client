@@ -6,7 +6,8 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder } from '../../electron/modules/station-build';
 import { planetOf, readBundle, type Paint } from '../../electron/modules/station-paint';
-import { afterGear, complete, nextBatch, paintOrder, READ_LIMIT, readAlone, typeOf, unlikeSites, unlikeType } from '../../electron/modules/tiles-run';
+import { inTheWay, gameRuns } from '../../electron/modules/local3d-errors';
+import { afterGear, complete, linkTree, nextBatch, paintOrder, paintType, READ_LIMIT, readAlone, readsAhead, sideBySide, typeOf, unlikeSites, unlikeType } from '../../electron/modules/tiles-run';
 
 const site = (id: number, ...types: string[]) => ({ id, tiles: types.map((t) => [`tile_ht_a_${t}`, []] as [string, unknown]) });
 const sites = [site(1, 'depot', 'pad', 'depot'), site(2, 'wall'), site(3, 'pad', 'wall', 'tower')];
@@ -146,4 +147,60 @@ test('a reading that crashes or hangs gives gear back', async () => {
   );
   assert.equal(told, true, 'the helper that hangs is ended');
   assert.deepEqual(held, [true, false, true, false]);
+});
+
+test('the reading and a painter run at once only where the memory planned holds the largest of both', () => {
+  assert.equal(readsAhead(2048), false, 'under 8 GB free');
+  assert.equal(readsAhead(2500), false);
+  assert.equal(readsAhead(3072), true);
+  assert.equal(readsAhead(4096), true);
+});
+
+test('on a full disk no new type is begun, what runs finishes, and the build waits for room', async () => {
+  const begun: string[] = [];
+  const ended: string[] = [];
+  let short = false;
+  const run = sideBySide(['a', 'b', 'c', 'd'], 2, async (name) => {
+    begun.push(name);
+    await new Promise((done) => setTimeout(done, name === 'a' ? 5 : 20));
+    if (name === 'a') short = true;
+    ended.push(name);
+  }, new AbortController().signal, () => short);
+  const said = await run.then(() => '', (e: Error) => e.message);
+  assert.equal(inTheWay(said), 'disk');
+  assert.deepEqual(begun, ['a', 'b']);
+  assert.deepEqual(ended, ['a', 'b']);
+});
+
+test('one painter that throws ends the others, and every one has ended before it is said', async () => {
+  let ended = 0;
+  const run = sideBySide(['a', 'b'], 2, async (name, signal) => {
+    if (name === 'a') throw Error('helper stopped: game running');
+    await new Promise<void>((done) => signal.addEventListener('abort', () => done()));
+    ended++;
+  }, new AbortController().signal, () => false);
+  await assert.rejects(run, /game running/);
+  assert.equal(ended, 1);
+});
+
+test('a painter that saw the game is the game running, not a type that failed', { skip: process.platform === 'win32' }, async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vl-painter-'));
+  const program = path.join(dir, 'painter.sh');
+  await fs.writeFile(program, '#!/bin/sh\nexit 10\n', { mode: 0o755 });
+  const said = await paintType(program, [], new AbortController().signal).then(() => '', (e: Error) => e.message);
+  assert.equal(gameRuns(said), true, said);
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+test('the types to put together are the painted files under another name, not a second copy', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'vl-link-'));
+  await fs.mkdir(path.join(dir, 'painted', 'a'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'painted', 'publish.json'), '{}');
+  await fs.writeFile(path.join(dir, 'painted', 'a', 'near.bin'), 'abc');
+  await linkTree(path.join(dir, 'painted'), path.join(dir, 'together'));
+  const [from, to] = await Promise.all(['painted', 'together'].map((n) => fs.stat(path.join(dir, n, 'a', 'near.bin'))));
+  assert.equal(from.ino, to.ino);
+  await fs.rm(path.join(dir, 'together'), { recursive: true });
+  assert.equal(await fs.readFile(path.join(dir, 'painted', 'a', 'near.bin'), 'utf8'), 'abc');
+  await fs.rm(dir, { recursive: true, force: true });
 });

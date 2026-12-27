@@ -5,7 +5,7 @@ A small helper that builds 3D input from the player's own game files, on the pla
 - Reads the game archive with ordinary file reads (no memory mapping). It never writes to the game folder.
 - Writes only into the output folder it is given.
 - Has no network code.
-- Does nothing while the game runs, and stops if it starts or if the archive changes.
+- Does nothing while the game runs, and stops if it starts or if the archive changes. A painter (`paint`) watches for the game itself in the same way.
 - Runs at the lowest priority, with a thread limit and a memory limit.
 
 Built on [StarBreaker](https://github.com/diogotr7/StarBreaker) (MIT, `LICENSE-StarBreaker`; the text ships with the

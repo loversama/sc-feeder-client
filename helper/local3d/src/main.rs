@@ -92,11 +92,17 @@ fn light(rest: &[String]) -> R<usize> {
     Ok(0)
 }
 
-/// `paint <paint folder> <id> <placements.json> <cache> <out> [threads]`: a station or city from meshes, materials
+/// `paint <paint folder> <id> <placements.json> <cache> <out> [threads] [--also-stop-for name.exe]`: a station or city from meshes, materials
 /// and pictures already taken out of the game, painted by our paint files.
 fn paint(rest: &[String]) -> R<usize> {
     let [paint, id, placements, cache, out, more @ ..] = rest else { return Err("paint <paint folder> <id> <placements.json> <cache> <out> [threads]".into()) };
     let threads = more.first().map_or(Ok(4), |t| thread_count(t, |p| p.threads))?;
+    let also = more.get(1..).unwrap_or_default().chunks(2).map(|pair| match pair {
+        [flag, name] if flag == "--also-stop-for" => Ok(name.clone()),
+        _ => Err(format!("unknown option {}", pair[0])),
+    });
+    // as the reading helper: not begun while the game runs, gone when it starts
+    guard::watch_game(&also.collect::<Result<Vec<_>, _>>()?, Instant::now());
     sys::be_modest(3500 << 20);
     rayon::ThreadPoolBuilder::new().num_threads(threads).build_global()?;
     let mut report = bake::paint::run(&bake::paint::Args {
