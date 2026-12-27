@@ -335,6 +335,9 @@ async function sendSettings(newest: () => boolean): Promise<SyncAck> {
   const s = getBodycamSettings();
   if (!(s.enabled && audience(s))) {
     live?.stop('sharing off');
+    // Never chosen on this PC (or its settings file was lost): "off" here is only a default, and a stop would switch
+    // off what the server has.
+    if ((store as any).get('bodycamEnabled') === undefined) return { ok: true };
     return emitAck('bodycam_stop');
   }
   const explicit = Date.now() < explicitUntil;

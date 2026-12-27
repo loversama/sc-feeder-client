@@ -70,3 +70,42 @@ test('no module opens a plain electron-store', () => {
   const walk = (d: string): string[] => fs.readdirSync(d, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(d, e.name)) : e.name.endsWith('.ts') ? [path.join(d, e.name)] : []));
   assert.deepEqual(walk('electron').filter((f) => !f.endsWith('settings-store.ts') && /from ['"]electron-store['"]/.test(fs.readFileSync(f, 'utf8'))), []);
 });
+
+const file = (cwd: string) => path.join(cwd, 'config.json');
+const aside = (cwd: string) => fs.readdirSync(cwd).filter((f) => f.startsWith('config.damaged-'));
+const wait = () => new Promise((r) => setTimeout(r, 1200));
+
+test('a damaged file is set aside and the last good copy is used', async () => {
+  const cwd = dir();
+  open<any>(cwd).set('telemetryShare', false);
+  await wait();
+  fs.writeFileSync(file(cwd), '{"telemetryShare": fal');
+  const s = open<any>(cwd, { defaults: { telemetryShare: true } });
+  assert.equal(s.get('telemetryShare'), false);
+  assert.equal(aside(cwd).length, 1);
+  assert.equal(fs.readFileSync(path.join(cwd, aside(cwd)[0]), 'utf8'), '{"telemetryShare": fal');
+});
+
+test('no good copy: defaults, but a switch the damaged text still says is off stays off', () => {
+  const cwd = dir();
+  fs.writeFileSync(file(cwd), '{\n\t"telemetryShare": false,\n\t"size": 9, "bodycamEn');
+  const s = open<any>(cwd, { defaults: { telemetryShare: true, telemetryEnabled: true, size: 3 } });
+  assert.deepEqual([s.get('telemetryShare'), s.get('telemetryEnabled'), s.get('size'), s.get('bodycamEnabled')], [false, true, 3, undefined]);
+  assert.equal(aside(cwd).length, 1);
+});
+
+test('a value the schema refuses counts as damage; an empty file too', () => {
+  for (const text of ['{"n":"text"}', '']) {
+    const cwd = dir();
+    fs.writeFileSync(file(cwd), text);
+    assert.equal(open<any>(cwd, { schema: { n: { type: 'number', default: 1 } } }).get('n'), 1);
+    assert.equal(aside(cwd).length, 1);
+  }
+});
+
+test('only the settings file has a copy', async () => {
+  const cwd = dir();
+  open<any>(cwd, { name: 'auth-state' }).set('token', 'x');
+  await wait();
+  assert.equal(fs.readdirSync(cwd).some((f) => f.includes('good')), false);
+});
