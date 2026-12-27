@@ -1,4 +1,4 @@
-import { Calm, compassMay, compassState, peopleOf, TrustedHeading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
+import { Calm, compassMay, compassState, peopleOf, SteadyHeading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
 import { pointOf, bodyById } from '../../shared/location/geo';
 import type { LivePosition } from '../../shared/location/carry';
 import test from 'node:test';
@@ -120,7 +120,7 @@ test('near a planet: a strip, with 0, 1, 6 and 12 people', () => {
 });
 
 test('without a heading: a list, or nothing at all when there is nobody', () => {
-  for (const [n, shown, more] of [[1, 1, 0], [6, 6, 0], [12, 6, 6]]) {
+  for (const [n, shown, more] of [[1, 1, 0], [6, 4, 2], [12, 4, 8]]) {
     const s = compassState(null, me(), null, many(n), NOW)!;
     assert.deepEqual([s.heading, s.markers.length, s.more], [null, shown, more]);
   }
@@ -163,12 +163,20 @@ test('the nearest place takes a mark only when one is free', () => {
   assert.equal(compassState(0, near, null, many(6), NOW)!.markers.length, 6);
 });
 
-test('the heading is trusted only while there is an altitude', () => {
-  const t = new TrustedHeading();
-  assert.equal(t.next(114.7, false, NOW), null);
-  assert.equal(t.next(200, true, NOW), 200);
-  assert.equal(t.next(201, false, NOW + 2000), 201);
-  assert.equal(t.next(201, false, NOW + 4000), null);
+test('strip and list change over only after three seconds of the other, both ways', () => {
+  const h = new SteadyHeading();
+  assert.equal(h.next(null, NOW), null, 'the first at once');
+  assert.equal(h.next(200, NOW + 100), null);
+  assert.equal(h.next(200, NOW + 3000), null);
+  assert.equal(h.next(201, NOW + 3100), 201);
+  // a short gap keeps the strip, and starts the wait again
+  assert.equal(h.next(null, NOW + 4000), 201);
+  assert.equal(h.next(202, NOW + 5000), 202);
+  assert.equal(h.next(null, NOW + 6000), 202);
+  assert.equal(h.next(null, NOW + 8900), 202);
+  assert.equal(h.next(null, NOW + 9000), null);
+  h.reset();
+  assert.equal(h.next(10, NOW + 9100), 10);
 });
 
 test('distances change at most once a second and marks glide, also over north', () => {
@@ -181,9 +189,9 @@ test('distances change at most once a second and marks glide, also over north', 
   assert.equal(calm.next(at(9, 700), NOW + 1100).markers[0].distance, 700);
 });
 
-test('nothing in a menu, dead, in a jump, without telemetry or with another window in front', () => {
-  const ok = { streaming: true, inFront: true, stage: 'In game', menu: false, dead: false, jumping: false };
+test('nothing in a menu, dead, in a jump or without telemetry', () => {
+  const ok = { streaming: true, stage: 'In game', menu: false, dead: false, jumping: false };
   assert.equal(compassMay(ok), true);
   assert.equal(compassMay({ ...ok, stage: null }), true);
-  for (const bad of [{ streaming: false }, { inFront: false }, { stage: 'Main menu' }, { menu: true }, { dead: true }, { jumping: true }]) assert.equal(compassMay({ ...ok, ...bad }), false, JSON.stringify(bad));
+  for (const bad of [{ streaming: false }, { stage: 'Main menu' }, { menu: true }, { dead: true }, { jumping: true }]) assert.equal(compassMay({ ...ok, ...bad }), false, JSON.stringify(bad));
 });

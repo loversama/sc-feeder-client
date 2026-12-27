@@ -19,7 +19,8 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
     </div>
     <div class="heading">{{ headingText(state.heading ?? 0) }}</div>
     <div v-if="state.more" class="rest">+{{ state.more }}</div>
-    <template v-for="m in placed" :key="m.key">
+    <!-- a mark that changes sides is a new one: it must not slide across the strip -->
+    <template v-for="m in placed" :key="`${m.key}:${m.off}`">
       <b class="pin" :class="[m.kind, { left: m.off < 0, right: m.off > 0, stale: m.stale }]" :style="{ left: pct(m.x) }" />
       <div v-if="m.row >= 0" class="words" :class="[m.kind, { stale: m.stale }]" :style="{ top: `${63 + m.row * 17}px`, left: pct(m.x), transform: `translateX(-${pct(m.x)})` }">
         <span class="name">{{ m.name }}</span>

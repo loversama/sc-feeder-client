@@ -27,6 +27,8 @@ export type CompassState = { heading: number | null; markers: CompassMarker[]; m
 
 /** At most this many people at once. */
 export const PEOPLE_MAX = 6;
+/** And in the list. */
+export const LIST_MAX = 4;
 /** Who gets room first. */
 export const KIND_RANK: Record<CompassMarker['kind'], number> = { route: 0, party: 1, org: 2, marker: 3, place: 4 };
 

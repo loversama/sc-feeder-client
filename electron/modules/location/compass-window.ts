@@ -1,6 +1,6 @@
 /**
  * The compass at the top of the game: a transparent, click-through window like the party overlay. Shown while the
- * game is in front, the switch is on and telemetry is live: a strip near a planet or moon, else a short list of the
+ * game runs, the switch is on and telemetry is live: a strip near a planet or moon, else a short list of the
  * people whose position is known.
  */
 import { app, BrowserWindow, screen } from 'electron';
@@ -12,8 +12,7 @@ import { isGameRunning } from '../game-state';
 import { pickDisplay } from '../overlay/party-overlay-settings';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
-import { Calm, compassMay, compassState, peopleOf, TrustedHeading, type OtherPosition, type RosterSource } from './compass-state';
-import { isGameWindow, winKeys } from './win-keys';
+import { Calm, compassMay, compassState, peopleOf, SteadyHeading, type OtherPosition, type RosterSource } from './compass-state';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import { getCarried, getLivePosition } from './location-manager';
@@ -41,7 +40,7 @@ let routed = false;
 /** The list is up (the window is taller then). */
 let listed = false;
 const calm = new Calm();
-const trusted = new TrustedHeading();
+const steady = new SteadyHeading();
 let hideAt = 0;
 /** When each roster was first seen here, to know how old its positions are. */
 const seen = new WeakMap<OverlayRoster, number>();
@@ -60,12 +59,6 @@ function people(now: number): OtherPosition[] {
   return peopleOf(sources, now);
 }
 
-/** Is the game the window in front? Only Windows can say; the testing switch shows without it. */
-function inFront(): boolean {
-  const win = winKeys();
-  return !win || getTelemetrySettings().overlayAlwaysShow || isGameWindow(win.foreground());
-}
-
 function display() {
   return pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), getPartyOverlaySettings().partyOverlayDisplayId).bounds;
 }
@@ -79,13 +72,6 @@ function bounds() {
   const width = Math.round(WIDTH * z);
   const height = listed ? (routed ? LIST_UNDER + LIST_HEIGHT : LIST_HEIGHT) : routed ? ROUTE_HEIGHT : HEIGHT;
   return { x: d.x + Math.round((d.width - width) / 2), y: d.y + 6, width, height: Math.round(height * z) };
-}
-
-/** The game's "no reading" is FLT_MAX. */
-function radarAltitude(vehicle: unknown): number | null {
-  const v = (vehicle as { flight?: { instruments?: { radar_altitude?: unknown } } } | undefined)?.flight?.instruments?.radar_altitude;
-  const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN;
-  return Math.abs(n) < 1e9 ? n : null;
 }
 
 function createWindow(): BrowserWindow {
@@ -138,13 +124,17 @@ function tick(): void {
   const now = Date.now();
   const streaming = !!s && s.status === 'streaming' && running;
   const motion = streaming ? motionOf(s.state, now, false) : null;
-  const radar = streaming ? radarAltitude(s.state.section('vehicle', now)?.state) : null;
-  const heading = trusted.next(motion?.heading ?? null, motion?.altitude != null || radar !== null, now);
+  // null away from planets and moons, where the game's heading stands still (shared/location/heading.ts)
+  const heading = motion?.heading ?? null;
   let compass: CompassState | null = null;
   if (on && streaming) {
     const snap = s.local.snapshot(now);
-    const may = compassMay({ streaming, inFront: inFront(), stage: snap?.game?.stage ?? null, menu: snap?.game?.menu === true, dead: !!s.state.self(now).foot?.dead, jumping: snap?.trip?.stage === 'travelling' || !!motion?.quantum });
-    const state = may ? compassState(heading, getLivePosition(), getCarried()?.point ?? null, people(now), now) : null;
+    const may = compassMay({ streaming, stage: snap?.game?.stage ?? null, menu: snap?.game?.menu === true, dead: !!s.state.self(now).foot?.dead, jumping: snap?.trip?.stage === 'travelling' || !!motion?.quantum });
+    if (!may) steady.reset();
+    // the person the route box already names with a distance is not listed again
+    const drawn = may ? steady.next(heading, now) : null;
+    const routed = view && drawn === null ? view.target.toLowerCase() : null;
+    const state = may ? compassState(drawn, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now) : null;
     compass = state && calm.next(state, now);
   }
   const route = view ? boxState(view, heading, keyName(getTelemetrySettings().routeNextKey)) : null;

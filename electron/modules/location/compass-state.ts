@@ -1,7 +1,7 @@
 /** What the compass shows, from telemetry's heading and the positions known. No Electron import. */
 import { wayTo, type LivePosition } from '../../../shared/location/carry';
 import { bearing, bodyById, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
-import { KIND_RANK, PEOPLE_MAX, type CompassMarker, type CompassState } from '../../../shared/location/compass';
+import { KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState } from '../../../shared/location/compass';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 
 /** Somebody whose position you may see. */
@@ -114,7 +114,7 @@ export function compassState(heading: number | null, me: LivePosition | null, my
   // a position out in space has no north, whatever the game says about a heading
   const strip = heading !== null && (!me || !!me.bodyId);
   const people = me ? markersFor(me, myPoint, others, now) : [];
-  const markers = people.slice(0, PEOPLE_MAX);
+  const markers = people.slice(0, strip ? PEOPLE_MAX : LIST_MAX);
   const more = people.length - markers.length;
   if (!strip) return markers.length ? { heading: null, markers, more } : null;
   // The nearest listed place, as long as it is not underfoot and there is a place left.
@@ -154,26 +154,42 @@ export class Calm {
   }
 }
 
-/** A height readable this recently still counts: at the edge of a planet's reach it comes and goes. */
-const HEIGHT_HOLD_MS = 3000;
+/** Strip and list change over only when the new one has been due this long. */
+export const CHANGE_MS = 3000;
 
 /**
- * The heading, but only near a planet or moon. Away from them the game goes on sending the last one while the ship
- * turns; what tells the two apart is that it then has no altitude.
+ * Heading or none decides between strip and list. At the edge of a planet's reach it comes and goes: the one that is up
+ * stays until the other has been due for a while. Given the trusted heading, it answers the heading to draw with.
  */
-export class TrustedHeading {
-  #heightAt = -Infinity;
+export class SteadyHeading {
+  #strip: boolean | null = null;
+  #last: number | null = null;
+  #since: number | null = null;
 
-  next(heading: number | null, hasHeight: boolean, now: number): number | null {
-    if (hasHeight) this.#heightAt = now;
-    return now - this.#heightAt < HEIGHT_HOLD_MS ? heading : null;
+  next(heading: number | null, now: number): number | null {
+    const due = heading !== null;
+    if (heading !== null) this.#last = heading;
+    if (this.#strip === null || due === this.#strip) {
+      this.#strip = due;
+      this.#since = null;
+    } else {
+      this.#since ??= now;
+      if (now - this.#since >= CHANGE_MS) {
+        this.#strip = due;
+        this.#since = null;
+      }
+    }
+    return this.#strip ? this.#last : null;
+  }
+
+  /** Nothing was up: the next one comes at once. */
+  reset(): void {
+    this.#strip = this.#since = this.#last = null;
   }
 }
 
 export type Moment = {
   streaming: boolean;
-  /** The game is the window in front (true where that cannot be asked). */
-  inFront: boolean;
   /** The game's own word for where it is; null when it has not said. */
   stage: string | null;
   menu: boolean;
@@ -182,4 +198,4 @@ export type Moment = {
 };
 
 /** May the compass or the list be up at all? */
-export const compassMay = (m: Moment) => m.streaming && m.inFront && !m.menu && (!m.stage || m.stage === 'In game') && !m.dead && !m.jumping;
+export const compassMay = (m: Moment) => m.streaming && !m.menu && (!m.stage || m.stage === 'In game') && !m.dead && !m.jumping;
