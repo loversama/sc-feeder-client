@@ -73,8 +73,7 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
   if (v.waiting) {
     const title = v.kind === 'quantum' ? 'Arrived' : v.kind === 'descend' ? v.say : `Fly to ${v.target}`;
     const glyph = v.kind === 'quantum' ? 'done' : 'ground';
-    // the jump ended where it was set to: said at once, while the reading is still on its way
-    return { ...out, title, detail: v.waiting.line || (v.kind === 'quantum' ? `Near ${v.to}` : ''), small: out.big ? 'last known' : '', busy: v.waiting.busy && !out.big, glyph, bearing: null };
+    return { ...out, title, detail: v.waiting.line, small: out.big ? 'last known' : '', busy: v.waiting.busy && !out.big, glyph, bearing: null };
   }
   if (v.stage === 'lost') return { ...out, title: 'Position lost', detail: v.needsReading ? 'Type /showlocation' : 'Waiting for the game', small: out.big ? 'last known' : '', glyph: 'lost', bearing: null };
   if (v.stage === 'off') return { ...out, stepLine: 'ROUTE', title: 'Off the route', detail: `To ${v.target}`, glyph: v.bearing === null ? 'jump' : 'ground', bearing: v.bearing ?? v.targetBearing };
