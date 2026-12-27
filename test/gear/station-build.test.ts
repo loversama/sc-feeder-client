@@ -383,7 +383,7 @@ test('switched off by the site: nothing is built, what is there stays; Pyro hull
   assert.deepEqual([one.off('alpha'), one.off('beta')], [false, true]);
   assert.deepEqual(sourceOf({ source: { container: 'a.socpak', hull: 'b.socpak', reach: 3000 } }), { container: 'a.socpak', hull: 'b.socpak', reach: 3000 });
   assert.equal(sourceOf({ source: { container: 'a.socpak', hull: '../b' } }), null);
-  assert.deepEqual(sourceOf({ source: { container: 'a.socpak', rockPictures: true } }), { container: 'a.socpak', rockPictures: true });
+  assert.deepEqual(sourceOf({ bakedSource: { container: 'a.socpak', rockPictures: true } }), { container: 'a.socpak', rockPictures: true });
   assert.deepEqual(sourceOf({ source: { container: 'a.socpak', rockPictures: 'yes' } }), { container: 'a.socpak' });
 });
 

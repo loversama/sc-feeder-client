@@ -48,7 +48,7 @@ fn regex(v: &Value) -> R<Regex> {
 /// file. We stream paint files, so an older app meets newer ones: a key that isn't here must stop the build instead of
 /// being passed over, or the place comes out wrong with no error.
 const KEYS: &[&str] = &[
-    "beacons", "bit", "bits", "bore", "boxed", "centre", "expect", "far", "farError", "farPicture", "family", "finer", "game", "glow", "ground", "id", "keep", "lamps",
+    "bakedSource", "beacons", "bit", "bits", "bore", "boxed", "centre", "expect", "far", "farError", "farPicture", "family", "finer", "game", "glow", "ground", "id", "keep", "lamps",
     "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "painted", "paletteBy", "palettes",
     "radius", "ring", "shadows", "skin", "source", "split", "spot", "spotName", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
 ];

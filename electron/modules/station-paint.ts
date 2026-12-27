@@ -54,7 +54,9 @@ const sum = (value: unknown) => createHash('sha256').update(JSON.stringify(value
 
 /** A station this app can build: an orbital station with one container. Cities need a reader of their own. */
 export function sourceOf(paint: Record<string, unknown>): PaintSource | null {
-  const source = paint.source as PaintSource | undefined;
+  // `bakedSource`: a station with a baked rock. Apps before 0.5.0 see no source in it and leave it alone, instead of
+  // reading the game for minutes and then finding they cannot paint it.
+  const source = (paint.bakedSource ?? paint.source) as PaintSource | undefined;
   if (!source || typeof source.container !== 'string' || !CONTAINER.test(source.container)) return null;
   const { outside, hull, reach } = source;
   const out: PaintSource = { container: source.container };
