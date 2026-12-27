@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, ROUTE_KEEP_MS, tickDue, CONFIRM_MS, DONE_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
+import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, ROUTE_KEEP_MS, tickDue, CONFIRM_MS, DONE_MS, ARRIVE_FIX_MS, ARRIVE_WAIT_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
 import { ALL_BODIES, pointOf } from '../../shared/location/geo';
 import { boxState, cutMiddle, farText } from '../../shared/location/route-words';
 
@@ -224,4 +224,31 @@ test('the key is named only when nothing asks by itself, a minute after, and goe
   assert.equal(run.view(input({ now: T + CONFIRM_MS - 1, byHand: true, me: far(T - 1) })).confirm, false, 'not yet');
   assert.equal(run.view(input({ now: T + CONFIRM_MS, byHand: true, me: far(T - 1) })).confirm, true);
   assert.equal(run.view(input({ now: T + CONFIRM_MS, byHand: true, me: far(T + 1) })).confirm, false, 'a reading has come');
+});
+
+test('strafing for 3 minutes on an old reading never arrives: the way stays, and a reading is asked for', () => {
+  const pin = at(1, 0);
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: pin }]), T);
+  const there = (now: number, fixAt: number) => input({ now, speed: 8, me: me(1, 0, { fixAt, estimate: true }) });
+  for (let t = ARRIVE_FIX_MS + 1000; t <= 180_000; t += 1000) {
+    run.advance(there(T + t, T));
+    assert.equal(run.status, 'running', `after ${t} ms`);
+  }
+  assert.ok(run.doubtSince > T, 'the route wants a reading newer than the old one');
+  assert.equal(run.view(there(T + 180_000, T)).distance! < 200, true);
+  run.advance(there(T + 181_000, T + 180_500));
+  assert.equal(run.status, 'arrived');
+});
+
+test('standing there with an old reading and no answer: arrived after 20 s, not sooner, and not while moving', () => {
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 0) }]), T);
+  const i = (t: number, speed: number) => input({ now: T + 100_000 + t, speed, me: me(1, 0, { fixAt: T, estimate: true }) });
+  run.advance(i(0, 0));
+  run.advance(i(19_000, 0));
+  assert.equal(run.status, 'running');
+  run.advance(i(19_500, 6));
+  run.advance(i(30_000, 0));
+  assert.equal(run.status, 'running', 'the 20 s began again');
+  run.advance(i(30_000 + ARRIVE_WAIT_MS, 0));
+  assert.equal(run.status, 'arrived');
 });

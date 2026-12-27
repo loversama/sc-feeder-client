@@ -115,7 +115,7 @@ const ground = (to: RouteSpot, kind: Route['target']['kind'] = 'place'): Route =
 /** `metres` east of the site. */
 const east = (metres: number, o: Partial<NonNullable<RouteInput['me']>> = {}): NonNullable<RouteInput['me']> => {
   const lon = 20 + (metres / (moon.radius * Math.cos((10 * Math.PI) / 180))) * (180 / Math.PI);
-  return { ...before, bodyId: 'daymar', lat: 10, lon, height: 0, ...o };
+  return { ...before, bodyId: 'daymar', lat: 10, lon, height: 0, fixAt: T, ...o };
 };
 const over = (to: RouteSpot, o: Partial<RouteInput>, kind?: Route['target']['kind']) => {
   const run = new RouteRun(ground(to, kind), T);
@@ -134,10 +134,13 @@ test('a named site: there within 500 m, or within 1 km when down or slow', () =>
   assert.ok(over(toSite, { path: ["Tester's Main Site"] }), 'the game names it');
 });
 
-test('the player\'s own marker or a person: 200 m, as before', () => {
+test('the player\'s own marker or a person: 300 m in a ship, 200 m on foot', () => {
   for (const [to, kind] of [[site, 'ground'], [toSite, 'person']] as const) {
-    assert.ok(!over(to, { me: east(290), landed: true }, kind));
-    assert.ok(over(to, { me: east(150), speed: 200 }, kind));
+    assert.ok(over(to, { me: east(290), landed: true }, kind));
+    assert.ok(over(to, { me: east(290), speed: 200 }, kind));
+    assert.ok(!over(to, { me: east(310), speed: 0 }, kind));
+    assert.ok(!over(to, { me: east(290), foot: true, speed: null }, kind));
+    assert.ok(over(to, { me: east(150), foot: true, speed: null }, kind));
   }
 });
 
@@ -148,7 +151,8 @@ test('close to a site the box says so instead of a direction; the end stays 4 s 
   const holder = new RouteHolder();
   holder.set(ground(toSite), T);
   holder.run!.advance(input(0, { me: east(100), landed: true }));
-  assert.equal(words(holder.run!, input(0, { me: east(100) })).title, 'Arrived');
+  assert.equal(words(holder.run!, input(0, { me: east(100) })).title, "You're here");
+  assert.equal(words(holder.run!, input(0, { me: east(100), foot: true })).title, 'Arrived');
   holder.tick(T + 100, true);
   holder.tick(T + 100 + DONE_MS - 1, true);
   assert.ok(holder.run);
