@@ -51,12 +51,25 @@ export function getActiveChannelName(): string {
   return tracker?.active ?? legacyChannelName();
 }
 
+/** The root already said to hold nothing: said once, not at every look. */
+let saidEmpty: string | null = null;
+
+/** False: neither the Game.log nor any game folder we watch is on the disk, so nothing of the game can be read. */
+export function gameFolderFound(): boolean {
+  if (!ready) return true; // not looked yet
+  return existsSync(tracker?.activeChannel?.logPath ?? getStoredLogPath()) || (tracker?.channels ?? []).some((c) => existsSync(c.dir));
+}
+
 async function discover(): Promise<ChannelInfo[]> {
   const root = getGameRoot();
   if (root) {
     const list = await discoverChannels(root);
-    if (list.length) return list;
-    logger.warn(MODULE_NAME, `No Star Citizen channels found in ${root}; using ${getStoredLogPath()}`);
+    if (list.length) {
+      saidEmpty = null;
+      return list;
+    }
+    if (saidEmpty !== root) logger.warn(MODULE_NAME, `No Star Citizen channels found in ${root}; using ${getStoredLogPath()}`);
+    saidEmpty = root;
   }
   return singleFileChannel(getStoredLogPath());
 }
@@ -143,7 +156,7 @@ export type ChannelsState = {
   logPath: string;
   active: string | null;
   channels: Array<Pick<ChannelInfo, 'name' | 'dir' | 'logPath' | 'hasLog' | 'mtimeMs' | 'size'> & { active: boolean }>;
-  /** Linux: no game folder chosen and the Game.log path does not exist, so the game was not found under Wine (ask for its folder). */
+  /** Neither the Game.log nor a game folder is on the disk: ask for the folder. */
   notFound: boolean;
 };
 
@@ -155,7 +168,7 @@ export function getChannelsState(): ChannelsState {
     mode: root ? 'root' : 'single',
     root,
     logPath,
-    notFound: process.platform === 'linux' && !root && !existsSync(logPath),
+    notFound: !gameFolderFound(),
     active,
     channels: (tracker?.channels ?? []).map((c) => ({ name: c.name, dir: c.dir, logPath: c.logPath, hasLog: c.hasLog, mtimeMs: c.mtimeMs, size: c.size, active: c.name === active })),
   };
