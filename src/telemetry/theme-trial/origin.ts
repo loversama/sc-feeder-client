@@ -15,8 +15,10 @@ export const ORIGIN: Theme = {
   title: { style: 'line', mark: 'bar', pattern: 'stripes', wrap: 'none' },
   keys: { style: 'slanted', selected: 'fill' },
   bars: 'slanted',
-  ring: { ticks: 'fine', ornament: 'chevrons', shields: 'blocks' },
-  face: { title: 'barlow-semi-condensed', number: 'barlow-condensed' },
+  lamps: 'cell',
+  graph: 'area',
+  ring: { shape: 'circle', line: 'single', turning: true, ticks: 'fine', ornament: 'chevrons', shields: 'blocks' },
+  face: { title: 'barlow-semi-condensed', value: 'barlow-semi-condensed', text: 'barlow-semi-condensed', number: 'barlow-condensed' },
   ground: 'none',
   empty: 'strokes',
 };

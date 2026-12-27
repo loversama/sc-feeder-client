@@ -27,6 +27,7 @@
   & .tl :is(button, .modes q, .rows .tl-k) { text-transform: uppercase; }
   /* units stay small letters: m is metre or minute, never M */
   & .tl :is(input, .pm-list, .ag, .run time, .ticker time) { text-transform: none; }
+  & .tl .last em { font-family: 'Term Text', Inter, sans-serif; text-transform: none; }
   & .tl :is(.tl-v small, .n small) { font-family: 'Term', Inter, sans-serif; text-transform: none; }
   & .tl .tl-st > em { letter-spacing: 0.03em; }
   & .tl :is(h3, .ttl, .bar .id b) { text-shadow: 0 0 9px color-mix(in srgb, var(--th-acc) 55%, transparent); }

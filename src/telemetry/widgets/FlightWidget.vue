@@ -107,6 +107,9 @@ const line = computed(() => {
   const t = all.slice(Math.max(0, all.findIndex((p) => p[1] !== null)));
   return t.length && t[0][1] !== null && t[t.length - 1][0] - t[0][0] >= 10 ? t.map((p) => p[1]) : [];
 });
+const gPct = (g: number) => Math.min(100, (Math.abs(g) / 9) * 100);
+/** The highest g the game has measured; no mark while the bar itself stands there. */
+const peak = computed(() => (s.value?.gPeak != null && s.value.gPeak > Math.abs(s.value.g ?? 0) + 0.1 ? s.value.gPeak : null));
 const cells = computed(() => (s.value ? flightCells(s.value, { split: split.value }) : []));
 
 const jump = computed(() => {
@@ -187,7 +190,7 @@ const jump = computed(() => {
         <div class="g"><span>Calibration</span><TlBar :pct="quantum.calibration" /><b>{{ Math.round(quantum.calibration) }}%</b></div>
       </div>
       <div class="bars flying">
-        <div class="g"><span><ReadingIcon kind="g" />G-force</span><TlBar :pct="s.g === null ? null : Math.min(100, (Math.abs(s.g) / 9) * 100)" /><b>{{ s.g === null ? '—' : s.g.toFixed(1) }}</b></div>
+        <div class="g"><span><ReadingIcon kind="g" />G-force</span><div class="gb" :title="peak === null ? undefined : `Highest: ${peak.toFixed(1)} g`"><TlBar :pct="s.g === null ? null : gPct(s.g)" /><u v-if="peak !== null" class="peak" :style="{ left: `${gPct(peak)}%` }" /></div><b>{{ s.g === null ? '—' : s.g.toFixed(1) }}</b></div>
         <div class="g"><span><ReadingIcon kind="boost" />{{ s.boosting ? 'Boosting' : 'Boost' }}</span><TlBar :pct="s.boost" :tone="s.boost !== null && s.boost < 10 ? 'warn' : ''" /><b>{{ s.boost === null ? '—' : `${s.boost}%` }}</b></div>
       </div>
       <dl class="cells">
@@ -264,6 +267,9 @@ dl, dd { margin: 0; }
 .bars { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px 22px; }
 .g { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(36px, auto); gap: 8px; align-items: center; font-size: 12.5px; color: var(--tl-dim); white-space: nowrap; }
 .g b { text-align: right; color: var(--tl-strong); }
+
+.gb { position: relative; min-width: 0; }
+.peak { position: absolute; top: -2px; bottom: -2px; width: 2px; margin-left: -2px; background: var(--tl-strong); box-shadow: 0 0 0 1px var(--tl-panel); }
 
 .course { display: flex; flex-direction: column; gap: 4px; }
 .way { position: relative; height: 18px; }

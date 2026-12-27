@@ -51,14 +51,15 @@ const cdp = (m, p) => send(m, p, sessionId);
 const run = async (expression) => { const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const MEASURE = `(() => { const rows = []; const all = [...document.querySelectorAll('body *')];
+// the box round a low value reaches 3 px past its digits on purpose: left out while measuring
+const MEASURE = `(() => { const rows = []; const noBox = document.createElement('style'); noBox.textContent = '.tl b::after, .tl .tl-v::after { display: none !important; }'; document.head.append(noBox); const all = [...document.querySelectorAll('body *')];
   for (let i = 0; i < all.length; i++) { const e = all[i]; if (e.closest('svg') && e.tagName !== 'svg') continue; const s = getComputedStyle(e); const r = e.getBoundingClientRect(); if (/STYLE|SCRIPT/.test(e.tagName)) continue;
     const own = [...e.childNodes].filter((n) => n.nodeType === 3).map((n) => n.data.trim()).join('').trim();
     const shown = r.width > 0 && r.height > 0 && s.visibility !== 'hidden' && s.display !== 'none';
     const panel = e.closest('.tl-panel, .void-panel, .story, .bar, .rail, .tick, .ticker')?.querySelector('h3, .ttl, h2, .id b')?.textContent ?? '';
     let cut = false; for (let p = e; p && own && shown; p = p.parentElement) { const o = getComputedStyle(p); if (p === e || o.overflowX !== 'visible') { if (p === e ? e.scrollWidth > e.clientWidth + 1 && s.display !== 'inline' : 0) cut = true; if (p !== e && !/auto|scroll/.test(o.overflowX + o.overflowY)) { const b = p.getBoundingClientRect(); if (r.right > b.right + 1.5 || r.bottom > b.bottom + 1.5) cut = true; } } }
     const c = String(e.className?.baseVal ?? e.className ?? ''); const mid = e.dataset?.mid ?? (e.dataset ? (e.dataset.mid = String(window.__mid = (window.__mid ?? 0) + 1)) : ''); rows.push([mid, panel.slice(0, 24) + ' ' + e.tagName.toLowerCase() + '.' + c.split(' ')[0], own.slice(0, 40), shown, r.x, r.y, r.width, r.height, cut, /tl-bar|tl-panel|void-panel$|lamp|scope|tl-st|cell|hero/.test(c) || ['svg', 'IMG', 'CANVAS', 'BUTTON', 'LI'].includes(e.tagName), !!e.closest('header, h2, .chip, .rail') ]); }
-  return rows; })()`;
+  noBox.remove(); return rows; })()`;
 const compare = (a, b) => {
   const bad = [];
   const after = new Map(b.map((r) => [r[0], r]));

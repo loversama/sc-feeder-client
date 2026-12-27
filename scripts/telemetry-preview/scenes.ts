@@ -72,7 +72,7 @@ const picked = (f: Obj): Obj => {
   return {
     ...d,
     actor: { ...f.actor, state: d.actor.state },
-    vehicle: { state: { ...d.vehicle.state, health: 0.72, power: f.vehicle.state.power, annunciators: { ...d.vehicle.state.annunciators, thr: N, cool: N, qdrv: N, misl: N }, flight: { ...d.vehicle.state.flight, instruments: { ...d.vehicle.state.flight.instruments, hydrogen_fuel: 0.58, quantum_fuel: 0.74 } } } },
+    vehicle: { state: { ...d.vehicle.state, health: 0.72, power: f.vehicle.state.power, annunciators: { ...d.vehicle.state.annunciators, thr: N, cool: N, qdrv: N, misl: N }, flight: { ...d.vehicle.state.flight, instruments: { ...d.vehicle.state.flight.instruments, hydrogen_fuel: 0.58, quantum_fuel: 0.74, g_meter: { current: 6.2, max: 7.4 } } } } },
     weapons: { ...d.weapons, countermeasures: [{ type: 'COUNTERMEASURE_TYPE_DECOY', amount: 24 }, { type: 'COUNTERMEASURE_TYPE_NOISE', amount: 6 }] },
   };
 };

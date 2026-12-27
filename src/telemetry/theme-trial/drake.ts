@@ -15,8 +15,10 @@ export const DRAKE: Theme = {
   title: { style: 'centred', mark: 'none', pattern: 'double-line', wrap: 'angles' },
   keys: { style: 'outline', selected: 'fill-stars' },
   bars: 'outlined',
-  ring: { ticks: 'degree', ornament: 'double', shields: 'blocks' },
-  face: { title: 'vt323', number: 'vt323' },
+  lamps: 'cell',
+  graph: 'dots',
+  ring: { shape: 'circle', line: 'double', turning: true, ticks: 'degree', ornament: 'double', shields: 'blocks' },
+  face: { title: 'vt323', value: 'vt323', text: 'share-tech', number: 'vt323' },
   ground: 'scanlines',
   empty: 'dashes',
 };
