@@ -11,6 +11,7 @@ import { KillEvent, PlayerDeath, GameEventType, EVENT_VISIBILITY_MAP, classifyMi
 import * as logger from './logger'; // Import the logger utility
 import { Sc50LogTracker } from './sc50-log-events';
 import { ownVehicle } from './telemetry/own-vehicle';
+import { noteGoalLine } from './location/mission-goals';
 import { medicalBedIsTheirs } from './medical-bed';
 import { nameOfItem } from './item-names';
 import { OwnKit } from './own-kit';
@@ -866,6 +867,7 @@ async function parseNow(content: string, silentMode: boolean) {
 
     for (const line of lines) {
         if (!aside) ownVehicle.noteLine(line); // the vehicle the player is in, for exact crew grouping (own-vehicle.ts)
+        if (!aside) noteGoalLine(line); // where your missions' goals are, for your own compass only
         if (!line.trim()) continue; // Skip empty lines
 
         // Previous-line state for multi-line notifications (title line has no closing quote)
