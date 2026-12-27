@@ -79,7 +79,7 @@ th svg { display: inline-block; width: 11px; height: 11px; margin-right: 4px; ve
 td.heart { --vm-size: 11px; } td.heart > * { margin-right: 4px; vertical-align: -1px; }
 th button { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; } th[aria-sort] button { color: #fff; }
 .scope-box :deep(.arm), .scope-box :deep(.labels), .scope-box :deep(.hdg), .scope-box :deep(.compass), .scope-box :deep(.lubber) { display: none; }
-td.heart :deep(.vm.heart.ok) { --vm-col: var(--tl-acc); }
+td.heart :deep(.vm.heart.ok) { --vm-col: var(--tl-heart); }
 .lost .scope-box { filter: grayscale(1) brightness(0.8); }
 .thumb .fig > * { width: 100%; height: 100%; padding: 0; background: none; }
 tr { cursor: pointer; } tbody tr:hover { background: var(--tl-raise); } tbody tr:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }

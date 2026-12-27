@@ -27,7 +27,7 @@ const beats = computed(() => trend.value.slice(-180).map((t) => t[5]));
       </div>
       <div class="c heart">
         <VitalMark class="line" shape="row" kind="heart" :value="heart.bpm" :level="heart.level" />
-        <span class="graph"><TlSpark :points="beats" :min="40" :max="120" /></span>
+        <span class="graph"><TlSpark :points="beats" :min="40" :max="120" tone="heart" /></span>
       </div>
       <div class="c temp" title="Body temperature">
         <svg class="tl-ic" viewBox="0 0 24 24" aria-hidden="true"><path :d="IC.thermo" /></svg>

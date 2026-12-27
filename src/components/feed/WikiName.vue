@@ -13,6 +13,6 @@ defineProps<{ page?: string }>();
 <style>
 /* Quiet until pointed at or focused: the text's own colour. */
 .wiki-name { color: inherit; cursor: pointer; border-radius: 2px; }
-.wiki-name:hover, .wiki-name:focus-visible { color: #a5a5ff; text-decoration: underline; text-underline-offset: 2px; }
-.wiki-name:focus-visible { outline: 1px solid #a5a5ff; outline-offset: 1px; }
+.wiki-name:hover, .wiki-name:focus-visible { color: var(--th-acc-hi, #a5a5ff); text-decoration: underline; text-underline-offset: 2px; }
+.wiki-name:focus-visible { outline: 1px solid var(--th-acc-hi, #a5a5ff); outline-offset: 1px; }
 </style>

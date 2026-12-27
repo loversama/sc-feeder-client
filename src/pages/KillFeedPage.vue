@@ -27,8 +27,8 @@ const pageTitle = ref<string>('Kill Feed')
 
 .page-header {
   padding: 15px 20px;
-  background-color: #2a2d31;
-  border-bottom: 1px solid #333;
+  background-color: var(--th-raise, #2a2d31);
+  border-bottom: 1px solid var(--th-line, #333);
 }
 
 .page-header h1 {
