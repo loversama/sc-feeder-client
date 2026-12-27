@@ -4,7 +4,7 @@ const INTER = "Inter, 'Segoe UI', system-ui, sans-serif";
 const face = (name: string) => `'${name}', ${INTER}`;
 
 /**
- * The font stacks. Inter, VT323 and Share Tech are shipped (fonts.css); the others fall back to Inter until
+ * The font stacks. Inter, VT323, Share Tech and Barlow (condensed and semi condensed) are shipped (fonts.css); the others fall back to Inter until
  * their files are added with their licence texts (a theme may not load a file of its own: the request would
  * give it away).
  * `tracking` is the letter spacing of a large panel title.
@@ -16,6 +16,7 @@ export const FACES: Record<FaceId, { family: string; tracking: string }> = {
   'share-tech-mono': { family: face('Share Tech Mono'), tracking: '0.2em' },
   titillium: { family: face('Titillium Web'), tracking: '0.2em' },
   'barlow-condensed': { family: face('Barlow Condensed'), tracking: '0.2em' },
+  'barlow-semi-condensed': { family: face('Barlow Semi Condensed'), tracking: '0.2em' },
   'barlow-condensed-italic': { family: face('Barlow Condensed Italic'), tracking: '0.2em' },
   quantico: { family: face('Quantico'), tracking: '0.2em' },
   'chakra-petch': { family: face('Chakra Petch'), tracking: '0.2em' },
