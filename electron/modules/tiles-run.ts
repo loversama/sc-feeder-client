@@ -12,6 +12,7 @@ import path from 'node:path';
 import { Worker } from 'node:worker_threads';
 import { startHelper } from '../../helper/local3d/bake/builder.mjs';
 import { exportStation } from '../../helper/local3d/bake/station-export.mjs';
+import { inTheWay } from './local3d-errors';
 import type { Listed, Made } from './station-build';
 import type { Planet } from './station-paint';
 
@@ -167,6 +168,14 @@ export async function buildTiles(d: {
   for (const dir of [painted, painting_, placed, together, jobs, d.out]) await fs.mkdir(dir, { recursive: true });
   for (const site of sites) await fs.writeFile(path.join(jobs, `${site.id}.json`), JSON.stringify(site));
 
+  // a type painted from other game files is painted again
+  const archive = await fs.stat(d.archive);
+  const game = `${archive.size}:${Math.round(archive.mtimeMs)}`;
+  // what every kept type was made from, over all the runs on these game files
+  const readsFile = path.join(root, 'reads.json');
+  const before = JSON.parse(await fs.readFile(readsFile, 'utf8').catch(() => '{}')) as { game?: string; reads?: Made['reads'] };
+  const taken = new Map(before.game === game ? before.reads : []);
+
   const failed: Record<string, string> = {};
   /** Painted, or nothing to draw. */
   const done = new Set<string>();
@@ -181,7 +190,7 @@ export async function buildTiles(d: {
       const container = def.source?.container;
       if (!container) throw Error('its paint file names no container');
       if (typeof nearMin !== 'number') throw Error('its paint file gives no nearMin');
-      const type = { name, container, nearMin, sum: sum(String(TILES_BUILDER), text, family) };
+      const type = { name, container, nearMin, sum: sum(String(TILES_BUILDER), game, text, family) };
       const kept = JSON.parse(await fs.readFile(path.join(painted, name, 'done.json'), 'utf8').catch(() => '{}')) as { sum?: string; empty?: boolean };
       if (kept.sum === type.sum) done.add(name);
       else pending.set(name, type);
@@ -191,7 +200,6 @@ export async function buildTiles(d: {
   }
 
   // ---- everything that is left, read in one pass
-  let reads: Made['reads'] = [];
   const placements = new Map<string, string>();
   if (pending.size) {
     const helperDir = path.join(read, 'helper');
@@ -214,7 +222,9 @@ export async function buildTiles(d: {
         levels: [],
         step: (name, at, total) => d.step(name === 'meshes' ? 5 : name === 'materials' ? 20 : 20 + Math.round((40 * at) / Math.max(total, 1)), 100),
       });
-      reads = out.reads ?? [];
+      for (const [name, value] of out.reads ?? []) taken.set(name, value);
+      // written before the first type is kept: a build stopped while painting still knows it
+      await fs.writeFile(readsFile, JSON.stringify({ game, reads: [...taken] }));
       for (const [kind, list] of Object.entries(out.failed)) warn(`${d.id}: ${list.length} ${kind} could not be read, first ${list[0]}`);
       for (const type of pending.values()) {
         const own = out.containers?.[type.container];
@@ -242,7 +252,7 @@ export async function buildTiles(d: {
   async function publish(): Promise<void> {
     const ids = complete(sites, done);
     if (!ids.length || ids.join() === listed) return;
-    listed = ids.join();
+    const sites_ = ids.join();
     // only what has something in it: the script reads every folder as a painted type
     const folder = path.join(together, 'types');
     const out = path.join(together, 'out');
@@ -251,7 +261,7 @@ export async function buildTiles(d: {
     for (const name of done) {
       if (await fs.stat(path.join(painted, name, 'publish.json')).catch(() => null)) await fs.cp(path.join(painted, name), path.join(folder, name), { recursive: true });
     }
-    const args = [folder, d.paint, placed, jobs, out, '--partial', '--sites', listed];
+    const args = [folder, d.paint, placed, jobs, out, '--partial', '--sites', sites_];
     const colours = (d.planet as { modelColors?: unknown }).modelColors;
     if (Array.isArray(colours)) {
       const planet = path.join(together, 'planet.json');
@@ -266,6 +276,7 @@ export async function buildTiles(d: {
       await fs.writeFile(path.join(d.out, file), data);
       files[key] = { file, bytes: data.length, sha256 };
     }
+    listed = sites_;
     listedAt = Date.now();
     d.part?.({ ...files });
   }
@@ -297,12 +308,15 @@ export async function buildTiles(d: {
         done.add(name);
         if (Date.now() - listedAt > PUT_TOGETHER_MS) later();
       } catch (e) {
-        if (signal.aborted) throw e;
+        // a full disk or a blocked file says nothing about the type: the whole build waits
+        if (signal.aborted || inTheWay((e as Error).message)) throw e;
         failed[name] = (e as Error).message;
       }
       d.step(60 + Math.floor((35 * ++paintedNow) / total), 100);
     }
   }
+  // what an earlier run painted can be shown at once
+  later();
   const all = Array.from({ length: painters }, () =>
     painter().catch((e: unknown) => {
       stopped.abort();
@@ -326,5 +340,5 @@ export async function buildTiles(d: {
   for (const name of await fs.readdir(d.out)) if (!kept.has(name)) await fs.rm(path.join(d.out, name), { force: true });
   // what was read is large and only needed for painting
   for (const dir of [read, painting_, together]) await fs.rm(dir, { recursive: true, force: true });
-  return { files, reads };
+  return { files, reads: [...taken] };
 }
