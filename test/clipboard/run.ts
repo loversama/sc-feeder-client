@@ -103,6 +103,17 @@ async function main() {
     givenBack(`a bare screenshot, ${what}`, dib);
   }
 
+  // A screen's bitmap handle (CF_BITMAP) and nothing else, as the old screenshot key leaves it: Windows makes the DIBs
+  const HANDLE = `Add-Type -Name B -Namespace W -MemberDefinition '[DllImport("gdi32.dll")] public static extern IntPtr CreateBitmap(int w, int h, uint planes, uint bits, byte[] data); [DllImport("user32.dll")] public static extern bool OpenClipboard(IntPtr o); [DllImport("user32.dll")] public static extern bool EmptyClipboard(); [DllImport("user32.dll")] public static extern IntPtr SetClipboardData(uint f, IntPtr h); [DllImport("user32.dll")] public static extern bool CloseClipboard();';`;
+  for (const [what, alpha] of [['alpha 0 everywhere', '0'], ['alpha mixed', '($i % 256)']]) {
+    ps(`${HANDLE} $px = New-Object byte[] 16384; for ($i = 0; $i -lt 4096; $i++) { $px[4*$i] = 10; $px[4*$i+1] = 20; $px[4*$i+2] = ($i % 256); $px[4*$i+3] = ${alpha} }; $f = New-Object Windows.Forms.Form; [void][W.B]::OpenClipboard($f.Handle); [void][W.B]::EmptyClipboard(); [void][W.B]::SetClipboardData(2, [W.B]::CreateBitmap(64, 64, 1, 32, $px)); [void][W.B]::CloseClipboard()`);
+    const px = clipboard.availableFormats().includes('image/png') ? clipboard.readImage().toBitmap() : Buffer.alloc(0);
+    const alphas = new Set<number>();
+    for (let i = 3; i < px.length; i += 4) alphas.add(px[i]);
+    console.log(`# a bitmap handle, ${what}: ${listed()} | Electron reads ${alphas.size} alpha value(s), first ${[...alphas][0]}`);
+    givenBack(`a bitmap handle, ${what}`, dib);
+  }
+
   ps(`[Windows.Forms.Clipboard]::SetText('a note')`);
   givenBack('plain text', () => ps('[Windows.Forms.Clipboard]::GetText()'));
   clipboard.clear();
