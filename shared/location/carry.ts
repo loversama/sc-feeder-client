@@ -19,6 +19,10 @@ export const MAX_FLYING_SPEED = 2500;
 export const MAX_STEP_S = 1.5;
 /** Looser than this is no position any more, metres. */
 export const TOO_LOOSE = 5000;
+/** High up, this share of the height is still close enough to show (the next reading is asked for at half of it). */
+export const END_OF_HEIGHT = 0.1;
+/** Right after a reading, telemetry that still says "jumping" is the end of the jump the reading was taken after. */
+export const JUMP_TAIL_MS = 10_000;
 /** A reading older than this is over, however still the ship stood. */
 export const MAX_AGE_MS = 30 * 60_000;
 
@@ -55,6 +59,8 @@ export type Carry = {
   altitude0: number | null;
   height0: number;
   speed: number;
+  /** A frame outside a jump has been seen since the reading. */
+  calm: boolean;
   ended: Ended | null;
 };
 
@@ -63,7 +69,7 @@ export function startCarry(p: Vec, at: number, system?: string | null): Carry {
   const s = body ? spotOn(body, p, at) : { lat: 0, lon: 0, height: 0 };
   return {
     system: body?.system ?? system ?? '', bodyId: body?.id ?? null, point: p, lat: s.lat, lon: s.lon, height: s.height,
-    fixAt: at, at, error: FIX_ERROR, altitude0: null, height0: s.height, speed: 0, ended: null,
+    fixAt: at, at, error: FIX_ERROR, altitude0: null, height0: s.height, speed: 0, calm: false, ended: null,
   };
 }
 
@@ -75,7 +81,11 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   const dt = (now - c.at) / 1000;
   const n: Carry = { ...c, at: now };
   if (now - c.fixAt > MAX_AGE_MS) return { ...n, ended: 'old' };
-  if (m.quantum || (sane(m.speed) && m.speed > MAX_FLYING_SPEED)) return { ...n, ended: 'quantum' };
+  if (m.quantum || (sane(m.speed) && m.speed > MAX_FLYING_SPEED)) {
+    // a reading from just after a jump: the tail of that jump must not end it, a new jump does
+    return !c.calm && now - c.fixAt < JUMP_TAIL_MS ? n : { ...n, ended: 'quantum' };
+  }
+  n.calm = true;
   if (!m.aboard) {
     n.speed = 0;
     n.error += FOOT_SPEED * dt;
@@ -105,9 +115,10 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
       } else n.height = n.height0 + (m.altitude - n.altitude0);
     }
     const body = c.bodyId ? bodyById(c.bodyId) : null;
-    if (body && n.height > body.radius * 0.2) return { ...n, ended: 'left' };
+    // climbed away since the reading: a reading taken high up (right after a jump) stays
+    if (body && n.height - n.height0 > body.radius * 0.2) return { ...n, ended: 'left' };
   }
-  if (n.error > TOO_LOOSE) return { ...n, ended: 'loose' };
+  if (n.error > Math.max(TOO_LOOSE, END_OF_HEIGHT * n.height)) return { ...n, ended: 'loose' };
   return n;
 }
 

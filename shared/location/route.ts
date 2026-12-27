@@ -102,6 +102,8 @@ export type RouteInput = {
     fixAt: number;
   } | null;
   speed: number | null;
+  /** A jump has just ended and the automatic /showlocation is going to get the position. */
+  fetching?: boolean;
 };
 
 /** How near counts as there, metres. */
@@ -148,6 +150,8 @@ export type RouteView = {
   seconds: number | null;
   /** True in 'lost': the game is there, a reading is what is missing. */
   needsReading: boolean;
+  /** A jump has ended and the app is getting the position: not lost. */
+  fetching?: boolean;
 };
 
 /** Two steps that read the same to the player: only their numbers may differ. */
@@ -264,6 +268,7 @@ export class RouteRun {
       this.#lastDistance = out.distance;
       return out;
     }
+    if (i.fetching && i.jump.phase === 'idle' && (step.kind !== 'quantum' || this.#arrivedJump)) return { ...out, fetching: true };
     // no position: between bodies that is how it is; on the way over the ground it is lost after a while
     if (step.kind === 'quantum' || step.kind === 'gate') return out;
     this.#noPositionSince ??= i.now;

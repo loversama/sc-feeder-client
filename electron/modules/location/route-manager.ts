@@ -11,7 +11,7 @@ import { isGameRunning } from '../game-state';
 import { siteFrame } from '../main-view';
 import { mapWindowContents } from '../map-window';
 import { isMapPage } from '../site-guard';
-import { getLivePosition, getCarried } from './location-manager';
+import { fetchingPosition, getLivePosition, getCarried } from './location-manager';
 import { motionOf } from './motion';
 import { isGameWindow, type WinKeys } from './win-keys';
 
@@ -52,6 +52,7 @@ function input(now: number): RouteInput {
     jump: { phase: phase === 'travelling' ? 'travelling' : phase === 'aligning' ? 'aligning' : 'idle', distance: snap?.trip?.distance ?? null, eta: snap?.trip?.eta ?? null, spool: snap?.quantum?.spool ?? 0 },
     me: position && carry ? { system: position.system, bodyId: position.bodyId, lat: position.lat, lon: position.lon, height: position.height, point: body ? pointOf(body, position, now) : carry.point, error: position.error, estimate: position.estimate, fixAt: position.fixAt } : null,
     speed: s ? (motionOf(s.state, now, false)?.speed ?? null) : null,
+    fetching: fetchingPosition(now),
   };
 }
 

@@ -4,10 +4,10 @@ import { getTelemetrySettings } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
 import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
-import type { Situation } from '../../../shared/location/ask';
 import { LocationService } from './location-service';
-import { AutoAsk, type AutoDeps } from './auto-ask';
-import { readOpenText, saveClipboard } from './clipboard-guard';
+import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
+import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
+import { SituationWatch } from './situation';
 import { motionOf } from './motion';
 import { initRoute, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
@@ -34,6 +34,7 @@ const service = new LocationService({
   clipboardSeq: () => winKeys()?.clipboardSeq() ?? null,
   enabled: () => getTelemetrySettings().locationFromClipboard,
   onRead: () => auto?.playerRead(),
+  onEnded: (why) => logger.info(MODULE_NAME, `position ended: ${why}`),
   gameRunning: isGameRunning,
   streaming,
   motion,
@@ -47,9 +48,7 @@ let auto: AutoAsk | null = null;
 let autoTimer: NodeJS.Timeout | null = null;
 let autoStatus = '';
 let lastFightAt: number | null = null;
-let standingSince: number | null = null;
-let arrivedAt: number | null = null;
-let jumping = false;
+const watch = new SituationWatch();
 let keyDown = false;
 
 /** What the need for a new reading is worked out from. */
@@ -57,23 +56,14 @@ function situation(now: number): ReturnType<AutoDeps['situation']> {
   const m = motion(now);
   const liveSince = service.liveSince;
   if (!m || liveSince === null) return null;
-  const carry = service.carried;
-  const position = carry && !carry.ended ? { error: carry.error, height: carry.height } : null;
-  const kind: Situation = m.quantum ? 'quantum' : !m.aboard ? 'foot' : m.landed || (m.speed ?? 0) < 1 ? 'standing' : carry?.bodyId && m.heading !== null ? 'flying' : !carry && m.heading !== null ? 'flying' : 'space';
-  if (jumping && !m.quantum) arrivedAt = now;
-  jumping = m.quantum;
-  standingSince = kind === 'standing' ? (standingSince ?? now) : null;
-  return {
-    gapS: getTelemetrySettings().locationAskGap,
-    liveSince,
-    fixAt: carry?.fixAt ?? null,
-    position,
-    situation: kind,
-    standingSince,
-    arrivedAt,
-    // stations and cities are armistice zones; this stays on this PC
-    inTown: snapshot(now)?.where?.armistice === true,
-  };
+  // stations and cities are armistice zones; this stays on this PC
+  return watch.next(m, service.carried, { gapS: getTelemetrySettings().locationAskGap, liveSince, inTown: snapshot(now)?.where?.armistice === true }, now);
+}
+
+/** A jump has just ended and the automatic /showlocation is going to get the position. */
+export function fetchingPosition(now: number): boolean {
+  const s = situation(now);
+  return !!s && s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !!auto?.willAsk(s.situation, s.fixAt);
 }
 
 function moment(now: number): ReturnType<AutoDeps['moment']> {
@@ -115,6 +105,9 @@ function autoAsk(win: WinKeys): AutoAsk {
     moment,
     readClipboard: () => readOpenText(clipboard, win),
     saveClipboard: () => saveClipboard(clipboard, win),
+    clipboardPrivate: () => win.clipboardPrivate(),
+    clipboardEmpty: () => clipboardEmpty(clipboard, win),
+    clipboardKinds: () => win.clipboardFormatNames()?.join(', ') ?? '',
     take: (p, at) => service.take(p, at),
     ignoreClipboard: () => service.ignoreClipboard(),
     status: (text) => (autoStatus = text),
@@ -160,6 +153,8 @@ export function initLocation(): void {
     const down = !!vk && win.down(vk);
     if (down && !keyDown && isGameWindow(win.foreground())) auto?.askOnce();
     keyDown = down;
+    // jumps are followed also while nothing is asked
+    situation(Date.now());
     void auto?.tick().catch(() => undefined);
   }, AUTO_TICK_MS);
 }

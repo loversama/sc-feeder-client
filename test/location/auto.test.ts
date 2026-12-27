@@ -159,7 +159,7 @@ test("typing: the player's own copy is never pasted into the chat", async () => 
   assert.deepEqual(f.sent, []);
 });
 
-function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['situation'] } = {}) {
+function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['situation']; fixAt?: number } = {}) {
   const { f, copy, isOpen } = fake(opts);
   const got: number[] = [];
   const status: string[] = [];
@@ -170,13 +170,15 @@ function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['sit
     now: () => state.now,
     on: () => state.on,
     gameRunning: () => true,
-    situation: (now) => ({ gapS: 30, liveSince: T - 60_000, fixAt: null, position: null, situation: state.kind, standingSince: now - 1000, arrivedAt: null, inTown: false }),
+    situation: (now) => ({ gapS: 30, liveSince: T - 60_000, fixAt: opts.fixAt ?? null, position: null, situation: state.kind, standingSince: now - 1000, arrivedAt: null, inTown: false }),
     moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: false }),
     readClipboard: () => f.clip,
     saveClipboard: () => {
       const saved = f.clip;
       return { restore: () => void copy(saved) };
     },
+    clipboardPrivate: () => false,
+    clipboardEmpty: () => f.clip === '',
     take: (p) => got.push(p.x),
     ignoreClipboard: () => undefined,
     status: (t) => status.push(t),
@@ -202,7 +204,7 @@ test('auto: switched off, it never asks, however good the moment', async () => {
 });
 
 test('auto: until the game has answered once, only while standing still', async () => {
-  const { a, f, state } = auto({ kind: 'space' });
+  const { a, f, state } = auto({ kind: 'space', fixAt: T - 200_000 });
   await a.tick();
   assert.deepEqual(f.pressed, []);
   state.kind = 'standing';
@@ -275,20 +277,21 @@ test('auto: switched off, no key is read and no window looked at; the own key al
 function board(formats: string[], text = 'note') {
   const seen = { reads: 0, written: [] as unknown[] };
   const read = () => (seen.reads++, text);
-  return { seen, b: { availableFormats: () => formats, readText: read, readHTML: read, readRTF: read, write: (d: unknown) => void seen.written.push(d), clear: () => void seen.written.push('clear') } };
+  const readImage = () => ({ getSize: () => ({ width: 2, height: 1 }), toBitmap: () => Buffer.alloc(8) });
+  return { seen, b: { availableFormats: () => formats, readText: read, readHTML: read, readRTF: read, readImage, write: (d: unknown) => void seen.written.push(d), clear: () => void seen.written.push('clear') } };
 }
 
 test('clipboard: a password marked private is never read, so no try is made with it', () => {
   assert.deepEqual([...PRIVATE_FORMATS], ['ExcludeClipboardContentFromMonitorProcessing', 'CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard', 'Clipboard Viewer Ignore']);
-  const marked = { clipboardPrivate: () => true, clipboardFormats: () => 2 };
+  const marked = { clipboardPrivate: () => true, clipboardFormats: () => 2, clipboardFormatNames: () => ['#13'] };
   const { b, seen } = board(['text/plain'], 'hunter2');
   assert.equal(saveClipboard(b, marked), null);
   assert.equal(readOpenText(b, marked), '');
   assert.equal(seen.reads, 0);
-  const open = { clipboardPrivate: () => false, clipboardFormats: () => 1 };
+  const open = { clipboardPrivate: () => false, clipboardFormats: () => 1, clipboardFormatNames: () => ['#13'] };
   saveClipboard(b, open)!.restore();
   assert.deepEqual(seen.written, [{ text: 'hunter2' }]);
-  assert.equal(saveClipboard(board(['image/png']).b, open), null);
+  assert.equal(saveClipboard(board(['text/uri-list']).b, open), null);
 });
 
 test('window in front: its program is asked for once per window and process, not every look', () => {

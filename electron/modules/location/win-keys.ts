@@ -15,6 +15,8 @@ export type WinKeys = {
   capsLock(): boolean;
   clipboardSeq(): number;
   clipboardFormats(): number;
+  /** Every kind of content listed, '#n' for Windows' own numbers; null when the clipboard could not be opened. */
+  clipboardFormatNames(): string[] | null;
   /** The copied content is marked as not to be kept (PRIVATE_FORMATS). */
   clipboardPrivate(): boolean;
   /** Program name (lower case) and title of the window in front. */
@@ -61,6 +63,10 @@ function load(koffi: any): WinKeys {
   const GetWindowThreadProcessId = user32.func('uint32_t __stdcall GetWindowThreadProcessId(uintptr_t hWnd, _Out_ uint32_t *pid)');
   const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(uintptr_t hWnd, _Out_ uint8_t *text, int max)');
   const RegisterClipboardFormatW = user32.func('uint32_t __stdcall RegisterClipboardFormatW(const char16_t *name)');
+  const OpenClipboard = user32.func('int __stdcall OpenClipboard(uintptr_t owner)');
+  const CloseClipboard = user32.func('int __stdcall CloseClipboard()');
+  const EnumClipboardFormats = user32.func('uint32_t __stdcall EnumClipboardFormats(uint32_t format)');
+  const GetClipboardFormatNameW = user32.func('int __stdcall GetClipboardFormatNameW(uint32_t format, _Out_ uint8_t *name, int max)');
   const IsClipboardFormatAvailable = user32.func('int __stdcall IsClipboardFormatAvailable(uint32_t format)');
   const OpenProcess = kernel32.func('void * __stdcall OpenProcess(uint32_t access, int inherit, uint32_t pid)');
   const QueryFullProcessImageNameW = kernel32.func('int __stdcall QueryFullProcessImageNameW(void *h, uint32_t flags, _Out_ uint8_t *name, _Inout_ uint32_t *size)');
@@ -99,6 +105,21 @@ function load(koffi: any): WinKeys {
     capsLock: () => (GetKeyState(VK_CAPITAL) & 1) !== 0,
     clipboardSeq: () => GetClipboardSequenceNumber(),
     clipboardFormats: () => CountClipboardFormats(),
+    clipboardFormatNames() {
+      if (!OpenClipboard(0)) return null;
+      try {
+        const names: string[] = [];
+        const name = Buffer.alloc(512);
+        for (let f = EnumClipboardFormats(0); f && names.length < 100; f = EnumClipboardFormats(f)) {
+          // below 0xC000 are Windows' own numbers, above them names a program registered
+          const n = f < 0xc000 ? 0 : GetClipboardFormatNameW(f, name, 256);
+          names.push(n > 0 ? name.toString('utf16le', 0, n * 2) : `#${f}`);
+        }
+        return names;
+      } finally {
+        CloseClipboard();
+      }
+    },
     clipboardPrivate: () => privateFormats.some((f) => IsClipboardFormatAvailable(f) !== 0),
     foreground() {
       const hwnd = GetForegroundWindow();

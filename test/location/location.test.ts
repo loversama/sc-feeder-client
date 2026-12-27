@@ -90,8 +90,9 @@ test('landed stays put; on foot nothing moves and it gets loose, then ends', () 
 });
 
 test('quantum, leaving the body, a long gap and old age end it', () => {
-  assert.equal(carryOn(fix(), { ...still, quantum: true }, T + 100).ended, 'quantum');
-  assert.equal(carryOn(fix(), { ...still, speed: 30_000 }, T + 100).ended, 'quantum');
+  const calm = () => carryOn(fix(), still, T + 100);
+  assert.equal(carryOn(calm(), { ...still, quantum: true }, T + 200).ended, 'quantum');
+  assert.equal(carryOn(calm(), { ...still, speed: 30_000 }, T + 200).ended, 'quantum');
   let c = carryOn(fix(), { ...still, altitude: 100 }, T + 100);
   c = carryOn(c, { ...still, altitude: 80_000 }, T + 200);
   assert.equal(c.ended, 'left');

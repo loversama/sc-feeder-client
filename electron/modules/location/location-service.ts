@@ -5,7 +5,7 @@
  * while. Text that is not exactly the game's coordinates line is dropped where it is read: never kept, logged or sent.
  * This file never writes the clipboard (the automatic /showlocation does, and gives the player's text back).
  */
-import { carryOn, livePosition, startCarry, type Carry, type LivePosition, type Motion } from '../../../shared/location/carry';
+import { carryOn, livePosition, startCarry, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
 import { parseShowLocation, type Vec } from '../../../shared/location/geo';
 
 /** A reading is stamped when it is seen, and a second of turning is up to 700 m: look often. */
@@ -26,6 +26,8 @@ export type LocationDeps = {
   system(now: number): string | null;
   /** A new reading arrived on the clipboard. */
   onRead?(): void;
+  /** The carried position has just ended, and why. */
+  onEnded?(why: Ended): void;
   now?(): number;
 };
 
@@ -73,7 +75,11 @@ export class LocationService {
     }
     this.#liveSince ??= now;
     const motion = this.#d.motion(now);
-    if (this.#carry && motion) this.#carry = carryOn(this.#carry, motion, now);
+    if (this.#carry && motion) {
+      const before = this.#carry.ended;
+      this.#carry = carryOn(this.#carry, motion, now);
+      if (!before && this.#carry.ended) this.#d.onEnded?.(this.#carry.ended);
+    }
     if (!this.#d.enabled()) {
       this.#carry = this.#line = null;
       this.#primed = false;

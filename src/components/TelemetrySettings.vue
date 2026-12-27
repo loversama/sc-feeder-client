@@ -149,6 +149,8 @@ async function setAllOrgs(on: boolean) {
 async function refreshLive() {
   live.value = await api.invoke('telemetry:get-state');
   partyStatus.value = await api.invoke('party-overlay:status');
+  // what is in the way of the automatic /showlocation changes while the page is open
+  if (autoAsk.value?.available) autoAsk.value = await api.invoke('location:auto').catch(() => autoAsk.value);
 }
 
 async function saveParty(patch: Partial<PartySettings>) {
@@ -311,7 +313,7 @@ onUnmounted(() => clearInterval(timer));
         <el-switch :model-value="settings.locationFromClipboard" aria-label="Read /showlocation from the clipboard" @change="(v: boolean) => save({ locationFromClipboard: v })" />
       </SettingRow>
       <template v-if="autoAsk?.available">
-        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. Your copied text is put back.">
+        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back.">
           <el-switch :model-value="settings.locationAutoAsk" aria-label="Type /showlocation for me" @change="(v: boolean) => save({ locationAutoAsk: v })" />
         </SettingRow>
         <SettingRow :label="`At most every ${settings.locationAskGap} s`" help="It asks only when the position has become too loose.">

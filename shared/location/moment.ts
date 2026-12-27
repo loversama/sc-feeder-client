@@ -7,6 +7,8 @@
 
 /** No key or mouse button for this long. */
 export const QUIET_MS = 1500;
+/** Right after a jump the position is wanted at once, and hands are rarely still for long while flying. */
+export const ARRIVAL_QUIET_MS = 400;
 /** After a sign of a fight. */
 export const FIGHT_HOLD_MS = 30_000;
 
@@ -68,6 +70,8 @@ export type MomentInput = {
   gameInFront: boolean;
   keyHeld: boolean;
   lastKeyAt: number | null;
+  /** How long without a key; QUIET_MS when not said. */
+  quietMs?: number;
   open: ReturnType<KeyWatch['open']>;
   menu: boolean;
   down: boolean;
@@ -85,7 +89,7 @@ export function badMoment(i: MomentInput): string | null {
   if (i.down) return 'downed';
   if (i.open) return i.open;
   if (i.keyHeld) return 'key held';
-  if (i.lastKeyAt !== null && i.now - i.lastKeyAt < QUIET_MS) return 'keys just used';
+  if (i.lastKeyAt !== null && i.now - i.lastKeyAt < (i.quietMs ?? QUIET_MS)) return 'keys just used';
   if (i.jumping) return 'jump';
   if (i.landing) return 'landing';
   if (i.lastFightAt !== null && i.now - i.lastFightAt < FIGHT_HOLD_MS) return 'fight';
