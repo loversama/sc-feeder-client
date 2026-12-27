@@ -1,4 +1,5 @@
 /** Wires the position to the app: clipboard, game detection, telemetry, and the automatic /showlocation (Windows). */
+import { gameFolderFound } from '../channel-manager';
 import { otherAppTyping } from '../test-build';
 import { clipboard, ipcMain } from 'electron';
 import { getTelemetrySettings } from '../config-manager';
@@ -6,7 +7,7 @@ import { isGameRunning, watchGame, unwatchGame } from '../game-state';
 import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
 import { LocationService } from './location-service';
-import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
+import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
 import { useGoalSystem } from './mission-goals';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
@@ -93,6 +94,7 @@ function moment(now: number): ReturnType<AutoDeps['moment']> {
   const flight = vehicle.flight?.state;
   const landed = flight?.is_landed === true || flight?.is_landed === 'true';
   return {
+    seated: !!motion(now)?.aboard,
     menu: snap?.game?.menu === true || (!!snap?.game?.stage && snap.game.stage !== 'In game'),
     down: !!(foot?.downed || foot?.dead),
     lastFightAt,
@@ -128,6 +130,7 @@ function autoAsk(win: WinKeys): AutoAsk {
     clipboardPrivate: () => win.clipboardPrivate(),
     clipboardEmpty: () => clipboardEmpty(clipboard, win),
     clipboardKinds: () => win.clipboardFormatNames()?.join(', ') ?? '',
+    noTelemetryWhy: () => (gameFolderFound() ? null : NO_FOLDER),
     otherApp: () => otherAppTyping(),
     take: (p, at) => {
       // asked the moment a jump ends, the game could still name the place it left: not a tenth of the way from there
