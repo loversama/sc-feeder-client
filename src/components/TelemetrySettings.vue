@@ -297,7 +297,7 @@ onUnmounted(() => clearInterval(timer));
       <template #action>
         <el-switch :model-value="settings.telemetryRecord" aria-label="Record telemetry to files" @change="(v: boolean) => save({ telemetryRecord: v })" />
       </template>
-      <template #description>Writes what the game's telemetry reports (every change, events, which fields never carried data, and the positions you read with /showlocation) to a <code>.log</code> file per game session, on this PC only, to review accuracy and what a patch changed. The newest 30 files are kept; each is capped at 50 MB. Force feedback is not recorded.</template>
+      <template #description>Writes what the game's telemetry reports (every change, events, and which fields never carried data) to a <code>.log</code> file per game session, on this PC only, to review accuracy and what a patch changed. The newest 30 files are kept; each is capped at 50 MB. Force feedback is not recorded.</template>
       <SettingRow>
         <template #label><span class="s-mono rec-file" :title="live?.recording?.active ? live.recording.file : ''">{{ live?.recording?.active ? shortPath(live.recording.file) : 'not recording' }}</span></template>
         <el-button size="small" @click="openRecordings">Open recordings folder</el-button>

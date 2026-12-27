@@ -778,8 +778,25 @@ test('TelemetryService: another body goes out with the next snapshot, the gear u
   server.forceShutdown();
 });
 
-test('recorder: a /showlocation reading is written beside the telemetry, only while a session is open', async () => {
-  const r = await recorderRig();
+test('recorder: a released version writes no position line, whatever is read', async () => {
+  const { isTestBuild } = await import('../../electron/modules/telemetry/telemetry-recorder');
+  const fs = await import('node:fs');
+  // every name a released or development package goes by
+  const own = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+  for (const name of [own.name, own.productName, 'VOIDLOG.GG', 'VOIDLOG.GG Client', 'Electron']) assert.equal(isTestBuild(name), false, name);
+  assert.equal(isTestBuild('VOIDLOG.GG Test 050'), true);
+  for (const opts of [{}, { positions: isTestBuild(own.productName) }]) {
+    const r = await recorderRig(opts);
+    r.status('streaming');
+    r.frame({ actor: { vitals: { heart_rate: 70 } } });
+    r.rec.notePosition({ x: 1, y: 2, z: 3, at: 0, system: 'stanton', body: null });
+    r.status('waiting_for_game');
+    assert.equal((await r.lines())[0].rows.filter((x: any) => x.kind === 'position').length, 0);
+  }
+});
+
+test('recorder: in a test build a /showlocation reading is written beside the telemetry, only while a session is open', async () => {
+  const r = await recorderRig({ positions: true });
   const fix = { x: 1, y: 2, z: 3, at: Date.parse('2026-11-21T19:05:01.000Z'), system: 'stanton', body: null };
   r.rec.notePosition(fix); // nothing is open yet
   r.status('streaming');
@@ -794,7 +811,7 @@ test('recorder: a /showlocation reading is written beside the telemetry, only wh
 });
 
 test('recorder: a position line says how the frames had been arriving', async () => {
-  const r = await recorderRig();
+  const r = await recorderRig({ positions: true });
   r.status('streaming');
   for (const gap of [0, 50, 50, 400, 1500, 50]) {
     r.tick(gap);

@@ -12,7 +12,8 @@
  *   event          derived telemetry events
  *   game_event     the game's own `events` section
  *   position       a position the player read with /showlocation (metres in the system, and when), what the app
- *                  had carried to just before it, and when the last telemetry frame arrived
+ *                  had carried to just before it, and when the last telemetry frame arrived. TEST BUILDS ONLY: a released
+ *                  version keeps no history of where the player was
  *   session_end    counters: frames, fpsAvg, fieldsSeen, neverNonDefault (accuracy signal)
  *
  * force_feedback is not recorded (noise). Writes are buffered + async (never block the main
@@ -40,6 +41,8 @@ export type RecorderOptions = {
   dir: string;
   getContext: () => RecorderContext;
   isEnabled?: () => boolean;
+  /** Write `position` lines. Off unless this is a test build (`isTestBuild`). */
+  positions?: boolean;
   schemaBuild?: string;
   clientVersion?: string;
   /** All leaf field paths of the schema (see computeFieldUniverse) for "never seen non-default". */
@@ -84,6 +87,9 @@ type Session = {
 /** `a.b[3].c` → `a.b[].c` */
 export const normalizePath = (p: string): string => p.replace(/\[\d+\]/g, '[]');
 
+/** A test build is its own package with its own name, "VOIDLOG.GG Test 050"; no released one is called that. */
+export const isTestBuild = (appName: string): boolean => /\bTest \d+$/.test(appName);
+
 const noGaps = () => ({ frames: 0, over200: 0, over1000: 0, longest: 0 });
 
 const DEFAULT_VALUES = new Set(['0', '0.00', '-0.00', 'false', '', '[]', '{}']);
@@ -124,8 +130,8 @@ export function computeGameEventTypes(root: protobuf.Root): string[] {
 
 export class TelemetryRecorder {
   readonly dir: string;
-  #o: Required<Omit<RecorderOptions, 'universe' | 'schemaBuild' | 'clientVersion' | 'isEnabled' | 'log'>> &
-    Pick<RecorderOptions, 'universe' | 'gameEventTypes' | 'schemaBuild' | 'clientVersion' | 'isEnabled' | 'log'>;
+  #o: Required<Omit<RecorderOptions, 'universe' | 'schemaBuild' | 'clientVersion' | 'isEnabled' | 'log' | 'positions'>> &
+    Pick<RecorderOptions, 'universe' | 'gameEventTypes' | 'schemaBuild' | 'clientVersion' | 'isEnabled' | 'log' | 'positions'>;
   #src: RecorderSource | null = null;
   #session: Session | null = null;
   #queue: Array<{ s: Session; line?: string; make?: () => string }> = [];
@@ -338,7 +344,7 @@ export class TelemetryRecorder {
   /** A position read with /showlocation, beside the telemetry it belongs to. Only while a session is open. */
   notePosition(fix: { x: number; y: number; z: number; at: number; system: string; body: string | null; carried?: object | null }): void {
     const s = this.#session;
-    if (!s || !this.#enabled()) return;
+    if (!this.#o.positions || !s || !this.#enabled()) return;
     const { at, ...rest } = fix;
     this.#write({ kind: 'position', readAt: new Date(at).toISOString(), frameAt: s.lastFrameAt ? new Date(s.lastFrameAt).toISOString() : null, gaps: s.gaps, ...rest });
     s.gaps = noGaps();
