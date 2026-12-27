@@ -131,6 +131,7 @@ const schema = {
   locationAskGap: { type: 'number', default: 30 },
   /** Virtual key code of the player's own "ask once" key; 0 = none */
   locationAskKey: { type: 'number', default: 0 },
+  locationAskKeyDropped: { type: 'number', default: 0 },
   // --- In-game party / org overlay (right side; see electron/modules/overlay) ---
   partyOverlayEnabled: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayEnabled },
   partyOverlaySource: { type: 'string', default: 'org' }, // old Org/Party choice, read once by the split
@@ -169,7 +170,10 @@ const schema = {
 // Explicitly type the store instance with StoreSchema
 export const store = new Store<StoreSchema>({ schema });
 // the key for one /showlocation: one of the game's own keys, stored by an earlier test version, is let go
-if (store.get('locationAskKey') !== pickKey(store.get('locationAskKey'))) store.set('locationAskKey', 0);
+if (store.get('locationAskKey') !== pickKey(store.get('locationAskKey'))) {
+  store.set('locationAskKeyDropped', store.get('locationAskKey')); // the settings say why the field is empty
+  store.set('locationAskKey', 0);
+}
 
 // --- Helper Functions ---
 
@@ -466,10 +470,11 @@ export type TelemetrySettings = {
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
+  locationAskKeyDropped: number;
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'locationAutoAsk', 'locationAskGap', 'locationAskKey',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {
@@ -516,8 +521,9 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
   for (const k of TELEMETRY_SETTING_KEYS) {
     if (patch[k] === undefined) continue;
     const v = patch[k];
-    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' ? Number.isInteger(v) : typeof v === 'boolean';
+    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' || k === 'locationAskKeyDropped' ? Number.isInteger(v) : typeof v === 'boolean';
     if (ok) (store as any).set(k, k === 'locationAskKey' ? pickKey(v) : v);
+    if (ok && k === 'locationAskKey') (store as any).set('locationAskKeyDropped', 0); // a choice was made
   }
   return getTelemetrySettings();
 }

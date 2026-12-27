@@ -7,3 +7,10 @@ export const PICK_KEYS = [[0, 'None'], [0x2d, 'Insert'], [0x2e, 'Delete'], [0x91
 export const keyName = (vk: number): string => (vk ? (PICK_KEYS.find(([k]) => k === vk)?.[1] ?? '') : '');
 /** A stored key that is not offered any more (an earlier test version had the game's own keys) counts as none. */
 export const pickKey = (vk: unknown): number => PICK_KEYS.find(([k]) => k === vk)?.[0] ?? 0;
+/** The keys the earlier test version offered that the game does use. */
+const GAME_KEYS = [[0x74, 'F5'], [0x75, 'F6'], [0x76, 'F7'], [0x77, 'F8'], [0x78, 'F9'], [0x79, 'F10'], [0x24, 'Home'], [0x23, 'End'], [0x21, 'Page Up'], [0x22, 'Page Down'], [0x13, 'Pause']] as const;
+/** What the settings say beside the field after such a key was let go ('' = nothing to say). */
+export function droppedKeyNote(vk: number): string {
+  const name = GAME_KEYS.find(([k]) => k === vk)?.[1];
+  return name ? `${name} is used by the game, pick another key.` : '';
+}
