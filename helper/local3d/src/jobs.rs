@@ -1,6 +1,6 @@
 //! The job kinds. Archive paths and class names in a job list are not trusted: output names are checked.
 
-use starbreaker_3d::character::{Gender, Wearer, clips::CharacterAnimation, default_wearer_chf, wear::dress_entries};
+use starbreaker_3d::character::{Gender, Wearer, clips::CharacterAnimation, default_wearer_chf, wear::dress_entries, loadout::LoadoutEntry};
 use starbreaker_datacore::{Database, loadout::{EntityIndex, resolve_loadout_indexed}};
 use starbreaker_p4k::{MappedP4k, P4kEntry};
 use std::collections::{BTreeMap, BTreeSet};
@@ -151,6 +151,12 @@ impl<'a> Ctx<'a> {
             if alone.unplaced.is_empty() {
                 dressed = alone;
             }
+        }
+        // the superheavy arms and legs are of a type no port of the body takes (the game hangs them on a suit that is no
+        // item of its own): they are skinned like any armour, so they go straight on the body
+        if !undersuit && dressed.unplaced == [format!("{class}: no free port accepts AttachedPart")] {
+            dressed = dress_entries(db, wearer.chf(), &[], &[BASE.to_string()])?;
+            dressed.entries[0].children.push(LoadoutEntry { port: "AttachedPart".into(), item: class.into(), children: Vec::new() });
         }
         if !dressed.unplaced.is_empty() {
             return Err(format!("not worn: {:?}", dressed.unplaced.iter().map(|x| x.to_string()).collect::<Vec<_>>()).into());

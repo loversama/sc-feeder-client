@@ -54,10 +54,7 @@ fn slot_of(class: &str) -> &'static str {
 }
 
 /// How far a piece's surface may move when it is thinned, in millimetres.
-fn detail() -> f64 {
-    // while the value is being measured only
-    std::env::var("VOIDLOG_GEAR_MM").ok().and_then(|v| v.parse().ok()).unwrap_or(0.6)
-}
+const DETAIL_MM: f64 = 0.6;
 
 /// The textures a head is coloured from: skin, brows, cropped hair, eyes (`bake/head.mjs`).
 pub fn head_textures(body: &str) -> [&'static str; 4] {
@@ -344,7 +341,7 @@ impl<'w> Baker<'w> {
             let skeletons = self.skeletons[piece.body].is_array().then(|| strings(&self.skeletons[piece.body]));
             let mut c = shape::collect(&d, &world, &nodes, slot, &Skeleton { names: skeletons.as_deref() }, &mut pictures)?;
             let loose = if worn { 0 } else { shape::drop_loose(&mut c.groups) };
-            let p = pack(&c, Thin::Within(detail() / 1000.0), &head, &mut shared);
+            let p = pack(&c, Thin::Within(DETAIL_MM / 1000.0), &head, &mut shared);
             // meshes there, and not one triangle in them (Yormandi_Weapon): no model, and the app says so
             if p.triangles == 0 {
                 return Err("nothing to draw".into());

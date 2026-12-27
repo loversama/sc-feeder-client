@@ -800,8 +800,10 @@ pub fn simplify(indices: &[u32], positions: &[f32], attributes: &[f32], weights:
     out
 }
 
-/// What counts as much as the largest movement: a normal turned by this (about 14 degrees), shade or paint off by this.
-const NORMAL_OFF: f32 = 0.25;
+/// What counts as much as the largest movement: a normal, shade or paint off by this. The number for normals is far
+/// under the turn that shows: the thinner spreads an error over all it touches, and at 0.25 large flat plates came
+/// out with big dark triangles.
+const NORMAL_OFF: f32 = 0.01;
 const SHADE_OFF: f32 = 0.2;
 const PAINT_OFF: f32 = 0.3;
 /// Normals further apart than this cosine at one place are a hard edge.
