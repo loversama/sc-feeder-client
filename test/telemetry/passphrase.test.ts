@@ -8,7 +8,8 @@ import os from 'node:os';
 import path from 'node:path';
 import * as grpc from '@grpc/grpc-js';
 import { TelemetryClient, loadTelemetryRoot, TELEMETRY_PACKAGE, TELEMETRY_SERVICE, isPassphraseRejected } from '../../electron/modules/telemetry/telemetry-client';
-import { TelemetryService, PASSPHRASE_HELP } from '../../electron/modules/telemetry/telemetry-service';
+import { TelemetryService } from '../../electron/modules/telemetry/telemetry-service';
+import { PASSPHRASE_WAITING } from '../../shared/telemetry/page-types';
 import { parsePassphrase, readGamePassphrase, isLoopbackAddress } from '../../electron/modules/telemetry/passphrase';
 import { dangerInfo } from '../../electron/modules/telemetry/game-control-catalog';
 import { describeTransportError } from '../../electron/modules/telemetry/game-control';
@@ -134,7 +135,7 @@ test('passphrase: refused, then picked up from the profile; a regenerated one re
   try {
     svc.start();
     await until(() => svc.status === 'passphrase_needed');
-    assert.equal(svc.lastError, PASSPHRASE_HELP);
+    assert.equal(svc.lastError, PASSPHRASE_WAITING);
     await until(() => svc.connectAttempts >= 4);
     assert.equal(logs.filter((l) => l.includes('passphrase')).length, 1, 'logged once, not per retry');
     assert.equal(statuses.filter((s) => s === 'passphrase_needed').length, 1);
