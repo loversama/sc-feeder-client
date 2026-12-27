@@ -1,14 +1,14 @@
 /** The station builder's queue (station-build.ts) and our paint files (station-paint.ts), with a made-up runner. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
 import { helperMB, stepShare, unlike } from '../../electron/modules/station-run';
-import { exportStation, glbHeader, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
+import { exportStation, glbHeader, inFrame, lampRows, readsByLine, sound } from '../../helper/local3d/bake/station-export.mjs';
 import { PAUSES_MS } from '../../electron/modules/local3d-errors';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
@@ -108,6 +108,14 @@ test('a station looked at is built once, told and served; own gear comes before 
   assert.equal(r.building(), false);
   assert.deepEqual(r.log.built, ['alpha']);
   assert.equal((await r.stations.station('no-such')).state, 'unavailable');
+});
+
+test('a place with no position or a squashed axis is left out', () => {
+  const at = (x: number | null, turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) => turn.map((row, i) => [...row, i ? 5 : x]);
+  assert.equal(sound(at(1000)), true);
+  assert.equal(sound(at(null)), false);
+  assert.equal(sound(at(1087, [[325, 0, 0], [0, 0, 0], [0, 0, 0]])), false);
+  assert.equal(sound(at(0, [[-0.01, 0, 0], [0, 0.01, 0], [0, 0, 0.01]])), true);
 });
 
 test('the one looked at goes first, then the rest; the game stops it and it goes on afterwards', async () => {
@@ -375,6 +383,8 @@ test('switched off by the site: nothing is built, what is there stays; Pyro hull
   assert.deepEqual([one.off('alpha'), one.off('beta')], [false, true]);
   assert.deepEqual(sourceOf({ source: { container: 'a.socpak', hull: 'b.socpak', reach: 3000 } }), { container: 'a.socpak', hull: 'b.socpak', reach: 3000 });
   assert.equal(sourceOf({ source: { container: 'a.socpak', hull: '../b' } }), null);
+  assert.deepEqual(sourceOf({ bakedSource: { container: 'a.socpak', rockPictures: true } }), { container: 'a.socpak', rockPictures: true });
+  assert.deepEqual(sourceOf({ source: { container: 'a.socpak', rockPictures: 'yes' } }), { container: 'a.socpak' });
 });
 
 test('every builder script loads (the app and the helper scripts import them)', () => {
@@ -382,6 +392,18 @@ test('every builder script loads (the app and the helper scripts import them)', 
   const scripts = readdirSync(folder).filter((name) => name.endsWith('.mjs'));
   assert.ok(scripts.includes('station-export.mjs'));
   for (const name of scripts) execFileSync(process.execPath, ['--check', path.join(folder, name)], { stdio: 'pipe' });
+});
+
+test('no program the app starts opens a window of its own', () => {
+  const sources = (folder: string): string[] => readdirSync(folder, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? sources(path.join(folder, f.name)) : /\.(ts|mjs|js)$/.test(f.name) ? [path.join(folder, f.name)] : []));
+  // station.mjs is a tool for the command line, not part of the app
+  const files = [...sources('electron'), ...sources('helper/local3d/bake').filter((f) => !f.endsWith('station.mjs'))];
+  const starts = files.flatMap((f) => {
+    const text = readFileSync(f, 'utf8');
+    return [...text.matchAll(/(?<![.\w])(?:spawn|execFile|exec)(?:Sync)?\(/g)].map((m) => ({ f, call: text.slice(m.index, m.index! + 500).split(/\);|\) =>|=> \{/)[0] }));
+  });
+  assert.ok(starts.length >= 7, String(starts.length));
+  for (const { f, call } of starts) assert.match(call, /windowsHide: true/, `${f}: ${call.slice(0, 80)}`);
 });
 
 test('a bundle that cannot be fetched or read keeps the last good one; with none there is nothing, and no error', async () => {
@@ -565,4 +587,51 @@ test('a station whose paint needs a newer app is tried again by the next app, ot
   const next = rig({ root: r.root, version: '1.0.1' });
   assert.notEqual((await next.stations.station('alpha')).state, 'unavailable');
   await next.stations.dispose();
+});
+
+test('the game\'s lamps are read only for a paint file that asks: same containers, same reach, none left for the next station', async () => {
+  const dir = folder();
+  const cache = path.join(dir, 'cache');
+  const at = [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]];
+  const helper = {
+    send: async (lines: string[]) =>
+      Promise.all(
+        lines.map(async (line) => {
+          const [kind, name] = line.split('\t');
+          if (lines[0] === 'reads') return { ok: true, data: [] };
+          if (kind !== 'station') return { ok: false };
+          const lamps = [
+            ['alpha', [1.234, -2, 3], [1, 0.123456, 0]],
+            ['alpha', [5000, 0, 0], [1, 1, 1]],
+            ['interior', [0, 0, 0], [1, 1, 1]],
+          ];
+          await fs.mkdir(path.join(dir, 'station'), { recursive: true });
+          await fs.writeFile(path.join(dir, 'station', `${name.replace('.socpak', '')}.json`), JSON.stringify({ rows: [['alpha', 'data/a.cgf', at]], lamps, failed: [] }));
+          return { ok: true };
+        }),
+      ),
+  };
+  const source = { container: 'alpha.socpak', outside: '^alpha$', reach: 100 };
+  const read = (lamps: boolean) => exportStation({ helper: helper as never, helperDir: dir, cache, source: { ...source, lamps }, raw: true });
+  await read(true);
+  assert.deepEqual(JSON.parse(await fs.readFile(path.join(cache, 'lamps.json'), 'utf8')), [[1.23, -2, 3, 1, 0.123, 0]]);
+  await read(false);
+  await assert.rejects(fs.stat(path.join(cache, 'lamps.json')));
+
+  assert.equal(sourceOf({ source: { container: 'a.socpak' }, gameLamps: true })!.lamps, true);
+  assert.equal(sourceOf({ source: { container: 'a.socpak' } })!.lamps, undefined);
+  // only the paint file's own key counts, not what stands in `source`
+  assert.equal(sourceOf({ source: { container: 'a.socpak', lamps: true } })!.lamps, undefined);
+});
+
+test('a hull station\'s lamps go through the same change of frame as its meshes', () => {
+  const at = (x: number, y: number) => [[1, 0, 0, x], [0, 1, 0, y], [0, 0, 1, 0]];
+  // the whole layout stands 1000 m along x from the shell's own frame
+  const moved = inFrame(
+    [['hull', 'data/a.cgf', at(1000, 0)], ...lampRows([['hull', [1010, 5, 0], [1, 0, 0]]])],
+    [['hull', 'data/a.cgf', at(0, 0)]],
+    'hull',
+  );
+  assert.deepEqual(moved[1][2].map((r: number[]) => r[3]), [10, 5, 0]);
+  assert.deepEqual(moved[1][3], [1, 0, 0]);
 });

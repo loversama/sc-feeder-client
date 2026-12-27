@@ -35,3 +35,11 @@ export function tickPatch(sharing: Partial<Record<ShareKind, ShareSide>>, kind: 
   if (kind === 'telemetry' && !on && isShared(sharing, 'gear', who)) Object.assign(patch, sharePatch('gear', sharing.gear!, who, false));
   return patch;
 }
+
+/** This PC's body-cam choices; null: not read (yet). */
+export type CamChoice = { enabled: boolean; orgs: string[]; party?: boolean } | null;
+/** A body-cam box: ticked or not, or null while unknown. Unknown is never drawn as "off", so it is never saved as one. */
+export function camTick(cam: CamChoice, who: { party: true } | { org: string }): boolean | null {
+  if (!cam) return null;
+  return cam.enabled && ('party' in who ? cam.party === true : cam.orgs.includes(who.org));
+}

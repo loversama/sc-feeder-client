@@ -31,9 +31,10 @@ import { SCHEMA_GAME_BUILD } from './schema-desc';
 import { getDebugEvents, getUploadCounters, pushDebugEvent, markDebugEventShared } from './debug-bus';
 import { LogDiffTracker, type LogDiffReport } from '../log-diff/log-diff-tracker';
 import { extractBuildInfo, type LogBuildInfo } from '../log-diff/log-signature';
-import { TelemetryRecorder, computeFieldUniverse, computeGameEventTypes } from './telemetry-recorder';
+import { TelemetryRecorder, computeFieldUniverse, computeGameEventTypes, isTestBuild } from './telemetry-recorder';
 import { loadTelemetryRoot } from './telemetry-client';
-import { readGamePassphrase } from './passphrase';
+import { gameFilesStamp, PassphraseChoice, readGamePassphrases, readGameSetup } from './passphrase';
+import { isGameRunning } from '../game-state';
 import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY, cfgFlag, enableCfgFlag, readCfgForEdit } from './user-cfg';
 import { kitStore } from '../kit-live';
 import { liveGear } from '../../../shared/telemetry/live-gear';
@@ -95,9 +96,12 @@ function trackerFor(channel: string): LogDiffTracker {
  * Telemetry passphrase of the channel being played (from the game's own profile, next to Game.log).
  * Read on demand and handed straight to the gRPC call: never log, store or send it to a renderer.
  */
-export function getGamePassphrase(): string | null {
-  return readGamePassphrase(path.dirname(getCurrentLogPath()));
-}
+const channelDir = () => path.dirname(getCurrentLogPath());
+const passphrases = new PassphraseChoice(() => readGamePassphrases(channelDir()));
+export const getGamePassphrase = (): string | null => passphrases.get();
+
+/** Is telemetry on for the channel being played, and is there a passphrase yet? */
+export const getGameSetup = async (): Promise<{ on: boolean; passphrase: boolean }> => readGameSetup(channelDir());
 
 /** Was this payment ship services? Stored on this PC (wallet history) and shown on the Timeline. null clears it. */
 export function answerShipService(id: string, answer: 'yes' | 'no' | null): boolean {
@@ -151,6 +155,11 @@ export function initTelemetry(): void {
     },
     clientId: () => getPersistedClientId(),
     passphrase: getGamePassphrase,
+    passphraseRefused: () => passphrases.refused(),
+    passphraseAccepted: () => passphrases.accepted(),
+    passphraseStuck: () => passphrases.stuck,
+    eager: isGameRunning,
+    gameFiles: () => gameFilesStamp(channelDir()),
     log: (lvl, msg) => logger[lvl === 'debug' ? 'debug' : lvl](MODULE_NAME, msg),
   });
   service.lastShip = lastShip();
@@ -207,6 +216,7 @@ export function initTelemetry(): void {
   recorder = new TelemetryRecorder({
     dir: path.join(app.getPath('userData'), 'telemetry-recordings'),
     isEnabled: () => getTelemetrySettings().telemetryRecord,
+    positions: isTestBuild(app.getName()),
     getContext: () => {
       const b = builds.get(channelNow());
       return { channel: channelNow(), gameVersion: b?.fileVersion, gameBuild: b?.build };
@@ -388,7 +398,7 @@ async function enableInCfgFile(p: string, channel: string, key: string): Promise
   await fsp.writeFile(p, next);
   logger.info(MODULE_NAME, `Enabled ${key} in ${p}`);
   const what = key === TELEMETRY_CFG_KEY ? 'Telemetry' : 'Game control';
-  pushDebugEvent({ source: 'system', type: 'user_cfg', summary: `${what} enabled in ${channel} user.cfg (restart the game)` });
+  pushDebugEvent({ source: 'system', type: 'user_cfg', summary: `${what} enabled in ${channel} user.cfg` });
   return { path: p, changed: true, backup };
 }
 

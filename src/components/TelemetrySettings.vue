@@ -20,6 +20,8 @@ type Settings = {
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
   compassOverlay: boolean;
+  compassOrg: boolean;
+  missionGoals: boolean;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -65,7 +67,16 @@ const shortPath = (p: string) => {
 };
 const settings = ref<Settings | null>(null);
 /** The automatic /showlocation: only on Windows, and why it stopped if it did. */
-const autoAsk = ref<{ available: boolean; status: string } | null>(null);
+const autoAsk = ref<{ available: boolean; status: string; reason?: string; last?: { at: number; result: string } | null } | null>(null);
+const lastTry = computed(() => {
+  const l = autoAsk.value?.last;
+  return l ? `Last automatic try ${new Date(l.at).toTimeString().slice(0, 5)}: ${l.result}.` : 'No automatic try yet.';
+});
+async function copyHistory() {
+  const lines = await api.invoke('location:copy-history').catch(() => 0);
+  if (lines) ElMessage.success('Copied');
+  else ElMessage.info('Nothing has happened yet');
+}
 const askKeys = PICK_KEYS;
 const cfg = ref<{ path: string; exists: boolean; enabled: boolean; channels: CfgRow[] } | null>(null);
 const live = ref<any>(null);
@@ -182,7 +193,7 @@ async function enableCfg(channel: string = 'all') {
     const r = await api.invoke('telemetry:enable-user-cfg', channel);
     if (r?.ok) {
       const done = (r.results ?? []).filter((x: any) => x.changed).map((x: any) => x.channel);
-      ElMessage.success(done.length ? `Enabled in ${done.join(', ')}. Restart Star Citizen.` : 'Already enabled in user.cfg');
+      ElMessage.success(done.length ? `Enabled in ${done.join(', ')}. ${live.value?.gameRunning ? 'In the running game, switch on Options > Comms, FOIP, VR & Head Tracking > Game Telemetry.' : 'Now start the game.'}` : 'Already enabled in user.cfg');
     }
     else ElMessage.error(`Could not update user.cfg: ${r?.error ?? 'unknown error'}`);
     cfg.value = await api.invoke('telemetry:user-cfg-status');
@@ -325,15 +336,24 @@ onUnmounted(() => clearInterval(timer));
           </el-select>
         </SettingRow>
         <p v-if="droppedKeyNote(settings.locationAskKeyDropped)" class="s-warn">{{ droppedKeyNote(settings.locationAskKeyDropped) }}</p>
-        <p v-if="autoAsk.status" class="s-warn">{{ autoAsk.status }}</p>
+        <p v-if="autoAsk.status && autoAsk.status !== autoAsk.reason" class="s-warn">{{ autoAsk.status }}</p>
+        <SettingRow v-if="settings.locationAutoAsk" label="What it is doing" :help="`${autoAsk.reason ?? ''} ${lastTry}`">
+          <el-button size="small" @click="copyHistory">Copy what happened</el-button>
+        </SettingRow>
         <SettingRow label="Key for the next step" help="With a route from the map: go on by hand when a step cannot be seen.">
           <el-select :model-value="settings.routeNextKey" aria-label="Key for the next step" style="width: 140px" @change="(v: number) => save({ routeNextKey: v })">
             <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />
           </el-select>
         </SettingRow>
       </template>
-      <SettingRow label="Compass" help="A strip at the top of the game, while you fly near a planet or moon.">
+      <SettingRow label="Compass" help="At the top of the game, with your party and how far they are.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.compassOverlay" label="Show mission goals on the compass">
+        <el-switch :model-value="settings.missionGoals" aria-label="Show mission goals on the compass" @change="(v: boolean) => save({ missionGoals: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass">
+        <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />
       </SettingRow>
       <p class="s-note">Map data: <a href="https://starmap.space" target="_blank" rel="noopener">StarMap (starmap.space)</a> by Graupunkt and contributors.</p>
     </SettingsCard>

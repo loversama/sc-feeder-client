@@ -10,7 +10,7 @@ import type { Cam } from '../cams/rules/cams';
 import { newestText, type Note } from '../cams/rules/note';
 import { etaText, type Doing, type Trip } from '../cams/rules/ship-trip';
 import type { Mate } from '../cams/rules/tiles';
-import type { Item, SortKey } from './rules';
+import { inC, type Item, type SortKey } from './rules';
 import { agoText, IC, lvlHull, lvlVital, shieldFaceColor } from '../../../shared/telemetry/live-model';
 
 const props = defineProps<{ items: Item[]; cams: Map<string, Cam>; notes: Map<string, Note>; doing: Map<string, Doing>; trips: Map<string, Trip>; picture: 'auto' | 'camera' | 'ship'; now: number; sort: SortKey | null; down: boolean }>();
@@ -22,7 +22,7 @@ const note = (id: string) => props.notes.get(id);
 const lowOxygen = (m: Mate) => m.person.state !== 'lost' && m.row.oxygen !== null && lvlVital(m.row.oxygen) !== 'ok';
 const place = (i: Item) => {
   const t = props.trips.get(i.id);
-  return t ? `To ${t.to}${t.eta !== null ? `, ${etaText(t.eta)}` : ''}` : (note(i.tile.mates[0].row.id)?.place ?? '');
+  return t ? [`To ${t.to}${t.eta !== null ? `, ${etaText(t.eta)}` : ''}`, inC(t)].filter(Boolean).join(', ') : (note(i.tile.mates[0].row.id)?.place ?? '');
 };
 const last = (id: string) => {
   return newestText([id], props.notes, props.now);
@@ -79,7 +79,7 @@ th svg { display: inline-block; width: 11px; height: 11px; margin-right: 4px; ve
 td.heart { --vm-size: 11px; } td.heart > * { margin-right: 4px; vertical-align: -1px; }
 th button { padding: 0; border: 0; background: none; font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; cursor: pointer; } th[aria-sort] button { color: #fff; }
 .scope-box :deep(.arm), .scope-box :deep(.labels), .scope-box :deep(.hdg), .scope-box :deep(.compass), .scope-box :deep(.lubber) { display: none; }
-td.heart :deep(.vm.heart.ok) { --vm-col: var(--tl-acc); }
+td.heart :deep(.vm.heart.ok) { --vm-col: var(--tl-heart); }
 .lost .scope-box { filter: grayscale(1) brightness(0.8); }
 .thumb .fig > * { width: 100%; height: 100%; padding: 0; background: none; }
 tr { cursor: pointer; } tbody tr:hover { background: var(--tl-raise); } tbody tr:focus-visible { outline: 2px solid var(--tl-acc-hi); outline-offset: -2px; }

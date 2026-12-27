@@ -142,7 +142,7 @@ button.corner, .back { z-index: 4; cursor: pointer; font: inherit; color: inheri
 .art :deep(*), .corner :deep(*) { transition: none !important; }
 .lost .compass, .lost .corner { filter: grayscale(1) brightness(0.62); }
 .body { min-width: 0; min-height: 0; padding: 0 var(--pad); }
-.pulse { position: relative; height: 44px; display: grid; align-items: center; --vm-size: 18px; --vm-font: 22px; color: var(--tl-acc); }
+.pulse { position: relative; height: 44px; display: grid; align-items: center; --vm-size: 18px; --vm-font: 22px; color: var(--tl-heart); }
 .pulse.warn { color: var(--tl-warn); } .pulse.bad { color: var(--tl-bad); }
 /* too little room between the word and the number for a line one can read: the word goes first, then the line */
 .pulse { container: beat / inline-size; }

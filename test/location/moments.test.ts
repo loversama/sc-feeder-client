@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { momentOf, MAX_DEATH_ERROR, MAX_MARK_ERROR, type MomentFacts } from '../../shared/location/moments';
-import { AWAY_MS, ShipWatch } from '../../shared/location/ship-moments';
+import { momentOf, MAX_DEATH_ERROR, MAX_MARK_ERROR, type Moment, type MomentFacts } from '../../shared/location/moments';
+import { AWAY_MS, ShipWatch, type Mark } from '../../shared/location/ship-moments';
+import { MomentWatch } from '../../electron/modules/location/moment-watch';
 import type { LivePosition } from '../../shared/location/carry';
 
 const now = Date.parse('2026-12-27T16:00:05.000Z');
@@ -63,3 +64,133 @@ test('nothing in flight, nothing on getting up for a moment; a ship destroyed lo
   assert.deepEqual(lost.destroyed('DRAK_Cutter', now), { kind: 'ship', age: 0, gone: true });
 });
 
+
+// ---- the whole chain: what telemetry and the log say, to what is sent ----
+
+function rig(mark: Mark | null = null) {
+  const o = {
+    now, wanted: true, ship: 'DRAK_Cutter' as string | null, saved: mark,
+    motion: { aboard: true, quantum: false, landed: true, speed: 0 } as { aboard: boolean; quantum: boolean; landed: boolean; speed: number } | null,
+    position: position as LivePosition | null, point: null as { x: number; y: number; z: number } | null,
+  };
+  const sent: Moment[] = [];
+  const make = () => new MomentWatch({
+    wanted: () => o.wanted,
+    facts: (at) => ({ ...facts, now: at, position: o.position, point: o.point }),
+    motion: () => o.motion,
+    ship: () => o.ship,
+    send: (m) => sent.push(m),
+    store: { load: () => o.saved, save: (m) => void (o.saved = m) },
+    now: () => o.now,
+  });
+  let w = make();
+  /** Half-second looks, as the app does them. */
+  const run = (seconds: number) => {
+    for (let i = 0; i < seconds * 2; i++) (o.now += 500), w.tick();
+  };
+  const event = (type: string, extra: object = { data: { className: 'DRAK_Cutter' } }) => w.event({ type, at: new Date(o.now).toISOString(), ...extra });
+  /** Up from the seat: telemetry reports no ship after that. */
+  const getUp = () => {
+    event('vehicle_exited');
+    o.ship = null;
+    o.motion = { aboard: false, quantum: false, landed: false, speed: 0 };
+  };
+  const sit = () => {
+    o.ship = 'DRAK_Cutter';
+    o.motion = { aboard: true, quantum: false, landed: true, speed: 0 };
+    event('vehicle_entered');
+    run(1);
+  };
+  return { o, sent, run, event, getUp, sit, restart: () => (w = make()), lost: (name: string) => w.shipLost(name) };
+}
+
+test('death in space, on foot and in the ship', () => {
+  const space = rig();
+  space.o.position = { ...position, bodyId: null };
+  space.o.point = { x: 5, y: 6, z: 7 };
+  space.event('player_dead', {});
+  assert.deepEqual(space.sent[0].spot, { system: 'stanton', space: { x: 5, y: 6, z: 7 } });
+  const foot = rig();
+  foot.o.motion = { aboard: false, quantum: false, landed: false, speed: 0 };
+  foot.o.ship = null;
+  foot.event('player_dead', {});
+  assert.deepEqual([foot.sent[0].kind, foot.sent[0].spot?.body, foot.sent[0].error], ['death', 'daymar', 130]);
+  const aboard = rig();
+  aboard.run(5);
+  aboard.event('player_dead', {});
+  assert.deepEqual(aboard.sent.map((m) => m.kind), ['death']);
+});
+
+test('leaving the seat: marked after a minute when the ship stood, never in flight or mid-jump', () => {
+  const r = rig();
+  r.run(5);
+  r.getUp();
+  r.run(59);
+  assert.equal(r.sent.length, 0);
+  r.run(2);
+  assert.deepEqual(r.sent.map((m) => [m.kind, m.ship, m.spot?.body, m.error]), [['ship', 'DRAK_Cutter', 'daymar', 130]]);
+  for (const motion of [{ aboard: true, quantum: false, landed: false, speed: 180 }, { aboard: true, quantum: true, landed: false, speed: 0 }]) {
+    const flying = rig();
+    flying.o.motion = motion;
+    flying.run(5);
+    flying.getUp();
+    flying.run(90);
+    assert.deepEqual(flying.sent, [], JSON.stringify(motion));
+  }
+});
+
+test('back in the seat, or the ship destroyed while away: the marker goes', () => {
+  const r = rig();
+  r.run(5);
+  r.getUp();
+  r.run(70);
+  r.sit();
+  assert.deepEqual(r.sent.map((m) => !!m.gone), [false, true]);
+  const d = rig();
+  d.run(5);
+  d.getUp();
+  d.run(70);
+  d.lost('MISC_Freelancer_123456789');
+  assert.equal(d.sent.length, 1, 'another ship');
+  d.lost('DRAK_Cutter_123456789');
+  assert.deepEqual(d.sent[1], { kind: 'ship', age: 0, gone: true });
+});
+
+test('a bed logout: the game closes within the minute, nothing is marked', () => {
+  const r = rig();
+  r.run(5);
+  r.getUp();
+  r.run(20);
+  r.o.wanted = false;
+  r.run(120);
+  r.o.wanted = true;
+  r.run(120);
+  assert.deepEqual(r.sent, []);
+});
+
+test('the app restarts in between: the marker still goes when the player sits in that ship, event or not', () => {
+  const r = rig();
+  r.run(5);
+  r.getUp();
+  r.run(70);
+  r.restart();
+  r.o.ship = 'DRAK_Cutter';
+  r.o.motion = { aboard: true, quantum: false, landed: true, speed: 0 };
+  r.run(3);
+  assert.deepEqual(r.sent.map((m) => !!m.gone), [false, true], 'once');
+  assert.equal(r.o.saved, null);
+  const old = rig({ ship: 'DRAK_Cutter', at: now - 25 * 3_600_000 });
+  old.run(3);
+  assert.deepEqual(old.sent, [], 'a day old: the server has dropped it already');
+});
+
+test('no telemetry, or not shared: nothing at all', () => {
+  const r = rig();
+  r.o.wanted = false;
+  r.event('player_dead', {});
+  r.run(5);
+  r.getUp();
+  r.run(90);
+  r.lost('DRAK_Cutter');
+  assert.deepEqual(r.sent, []);
+});

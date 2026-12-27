@@ -159,7 +159,7 @@ class Link {
     this.events.set(event, fn);
   }
 }
-function make(over: Partial<PartyOverlaySettings> = {}, logParty: () => LogParty | null = () => null, partyRead = false) {
+function make(over: Partial<PartyOverlaySettings> = {}, logParty: () => LogParty | null = () => null, partyRead = false, orgRead = false) {
   const link = new Link();
   let settings: PartyOverlaySettings = { ...PARTY_OVERLAY_DEFAULTS, ...over };
   const pushes: PartyOverlayState[] = [];
@@ -181,6 +181,7 @@ function make(over: Partial<PartyOverlaySettings> = {}, logParty: () => LogParty
     },
     logParty,
     partyRead: () => partyRead,
+    orgRead: () => orgRead,
   });
   const advance = (ms: number) => {
     t += ms;
@@ -250,6 +251,14 @@ test('feed: both overlays off but the compass reads the party: the roster comes,
   m.advance(300);
   assert.equal(m.feed.current.partySection?.roster?.members.length, 2);
   assert.equal(m.feed.current.view, null);
+});
+
+test('feed: org members wanted on the compass: the orgs are read with the org overlay off, and nothing of them is shown', async () => {
+  const m = make({ partyOverlayEnabled: false }, () => null, true, true);
+  await both(m);
+  assert.deepEqual(m.feed.current.sections.map((s) => s.source.id), ['VOID']);
+  assert.equal(m.feed.current.partySection?.source.id, 'g1');
+  assert.deepEqual(m.feed.current.view?.roster?.members.map((x) => x.name), ['Test_Me', 'Test_Ava']);
 });
 
 test('feed: org only asks as before, without the party', async () => {
@@ -509,5 +518,23 @@ test('words: one entry per person at every moment, with and without an org, and 
       const said = drawn.map((s) => s.wordOf('Test_Ava')?.text).filter(Boolean);
       assert.deepEqual(said, org.length ? ['Left', 'Left party'] : ['Left']);
     }
+  }
+});
+
+test('feed: an incomplete answer or push leaves the last good list as it is', async () => {
+  const m = make();
+  await both(m);
+  const before = () => [m.feed.current.status, m.feed.current.sections.map((s) => s.source.id), m.feed.current.partySection?.source.label, m.feed.current.view?.roster?.members.length];
+  const good = before();
+  assert.deepEqual(good, ['live', ['VOID'], 'Party', 2]);
+  m.link.handlers.get('overlay_party')!({ id: 'g1' });
+  m.link.handlers.get('overlay_roster')!({ scope: 'party', id: 'g1' });
+  m.link.handlers.get('overlay_roster')!({ scope: 'org', id: 'VOID' });
+  for (const ack of [{ ok: true }, { ok: true, multi: true, sections: [{ roster: null }] }]) {
+    m.feed.resubscribe();
+    await tick();
+    m.link.sent.at(-1)!.ack!(ack);
+    m.advance(300);
+    assert.deepEqual(before(), good, JSON.stringify(ack));
   }
 });

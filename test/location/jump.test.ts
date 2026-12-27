@@ -5,13 +5,14 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AutoAsk, BLOCKED_SAY_MS, BLOCKED_TEXT, RETRIES, type AutoDeps } from '../../electron/modules/location/auto-ask';
-import { clipboardEmpty, MAX_PICTURE_PIXELS, readOpenText, saveClipboard, type Board, type Marks, type Picture } from '../../electron/modules/location/clipboard-guard';
+import { clipboardEmpty, clipboardPart, AFTER_FAILED_READ_MS, LOOK_AGAIN_MS, readOpenText, saveClipboard, type Board, type Marks } from '../../electron/modules/location/clipboard-guard';
 import { LocationService } from '../../electron/modules/location/location-service';
 import { SituationWatch } from '../../electron/modules/location/situation';
 import { SCAN, COMMAND } from '../../electron/modules/location/typer';
 import { carryOn, livePosition, startCarry, type Motion } from '../../shared/location/carry';
 import { bodyById, pointOf } from '../../shared/location/geo';
 import { badMoment, ARRIVAL_QUIET_MS, QUIET_MS, VK, type MomentInput } from '../../shared/location/moment';
+import { needAsk } from '../../shared/location/ask';
 import { RouteRun, type Route, type RouteInput } from '../../shared/location/route';
 import { boxState } from '../../shared/location/route-words';
 
@@ -26,26 +27,18 @@ const line = (height: number, when: number, lat = 10) => {
 const flight: Motion = { aboard: true, heading: 90, speed: 0, climb: 0, altitude: null, landed: false, quantum: false };
 
 type Content = { text?: string; html?: string; image?: number; files?: boolean; private?: boolean };
-const picture = (id: number, width = 4, height = 4, alpha = 255): Picture & { id: number } => ({ id, getSize: () => ({ width, height }), toBitmap: () => Buffer.alloc(16, Buffer.from([id, id, id, alpha])) });
-
 /** A clipboard of our own, seen the two ways the app sees one. */
 function clipboard(start: Content) {
-  const c = { now: start, seq: 1, size: 4 };
+  const c = { now: start, seq: 1 };
   const set = (v: Content) => ((c.now = v), c.seq++);
   const formats = () => [...(c.now.text !== undefined ? ['text/plain'] : []), ...(c.now.html !== undefined ? ['text/html'] : []), ...(c.now.image !== undefined ? ['image/png'] : []), ...(c.now.files ? ['text/uri-list'] : [])];
-  const board: Board<Picture & { id?: number }> = {
-    availableFormats: formats,
-    readText: () => c.now.text ?? '',
-    readHTML: () => c.now.html ?? '',
-    readRTF: () => '',
-    readImage: () => picture(c.now.image ?? 0, c.size, c.size),
-    write: (d) => void set({ text: d.text, html: d.html, image: (d.image as { id: number } | undefined)?.id }),
-    clear: () => void set({}),
-  };
+  const board: Board = { availableFormats: formats, readText: () => c.now.text ?? '' };
   const marks: Marks = {
     clipboardPrivate: () => !!c.now.private,
     clipboardFormats: () => formats().length,
-    clipboardFormatNames: () => [...(c.now.image !== undefined ? ['#2', '#8', '#17', 'PNG'] : []), ...(c.now.text !== undefined ? ['#13'] : [])],
+    clipboardTake: () => (c.now.files ? { why: 'kind not known (#15)', read: true } : formats().length ? [{ format: 1, data: Buffer.from(JSON.stringify(c.now)) }] : []),
+    clipboardPut: (entries) => (set(entries.length ? (JSON.parse(Buffer.from(entries[0].data).toString()) as Content) : {}), true),
+    clipboardSeq: () => c.seq,
   };
   return { c, set, board, marks };
 }
@@ -58,6 +51,8 @@ function app(start: Content = { text: 'my note' }) {
     /** What the game does with the clipboard after a try, by ms after it got the command. */
     game: [] as { ms: number; put(): Content }[],
     due: [] as { at: number; put(): Content }[],
+    /** Since when a route has been waiting for a reading. */
+    routeSince: null as number | null,
   };
   const lines: string[] = [], status: string[] = [];
   const run = () => {
@@ -95,7 +90,8 @@ function app(start: Content = { text: 'my note' }) {
     situation,
     moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: o.motion.quantum }),
     readClipboard: () => readOpenText(clip.board, clip.marks),
-    saveClipboard: () => saveClipboard(clip.board, clip.marks),
+    saveClipboard: () => saveClipboard(clip.marks),
+    routeSince: () => o.routeSince,
     clipboardPrivate: () => clip.marks.clipboardPrivate(),
     clipboardEmpty: () => clipboardEmpty(clip.board, clip.marks),
     take: (p, when) => service.take(p, when),
@@ -152,7 +148,7 @@ test('the log of the arrival, replayed: no position lost, the answer kept, the n
   g.answers(300_000, 1000);
   g.lines.length = 0;
   await g.until(at(47, 25));
-  assert.match(g.lines.join(' | '), /asked \(standing\) \| answered after \d+ ms/);
+  assert.match(g.lines.join(' | '), /asked \(standing\) \| typed in \d+ ms \| answered after \d+ ms/);
   assert.equal(g.clip.c.now.text, 'my note', "the player's own text is back");
   // down towards the planet at 800 m/s: the position stays, well past the 5 s after which it was called lost
   for (let s = 26; s <= 60; s++) {
@@ -167,7 +163,7 @@ test('the log of the arrival, replayed: no position lost, the answer kept, the n
   g.o.motion = { ...flight, speed: 1200, climb: -100, altitude: 100_000 };
   g.lines.length = 0;
   await g.until(at(48, 40));
-  assert.match(g.lines.join(' | '), /asked \(flying\) \| answered/);
+  assert.match(g.lines.join(' | '), /asked \(flying\) \| typed in \d+ ms \| answered/);
   assert.equal(g.clip.c.now.image, 7, 'the screenshot is back');
   assert.ok(g.service.position());
 });
@@ -203,7 +199,7 @@ test('2: a reading high above a planet stays, the tail of its jump does not end 
   // a ship's estimate stays with its ±, up to what the server takes
   c = carryOn({ ...c, error: 60_000 }, { ...flight, speed: 100, altitude: 1000 }, T + 500);
   assert.equal(c.ended, null);
-  assert.equal(carryOn({ ...c, error: 96_000 }, { ...flight, altitude: 1000 }, T + 750).ended, 'loose');
+  assert.equal(carryOn({ ...c, error: 1_001_000 }, { ...flight, altitude: 1000 }, T + 750).ended, 'loose');
   let tail = carryOn(high(), { ...flight, quantum: true }, T + 250);
   tail = carryOn(tail, { ...flight, speed: 20_000 }, T + 3000);
   assert.equal(tail.ended, null);
@@ -220,29 +216,50 @@ test('2: a position a jump ended is asked for as after an arrival, in open space
   assert.equal(s.arrivedAt, T + 40_000);
 });
 
-test('3: a picture is given back the same; files, unknown kinds, private and huge ones mean no typing', () => {
-  const p = clipboard({ image: 5, html: '<img>' });
-  const saved = saveClipboard(p.board, p.marks)!;
-  p.set({ text: COMMAND });
+test('3: what was there is given back; files and private content mean no typing', () => {
+  const p = clipboard({ image: 5, text: 'with a caption' });
+  const saved = saveClipboard(p.marks)!;
+  p.set({ text: '/showlocation' });
   assert.equal(saved.restore(), true);
-  assert.deepEqual([p.c.now.image, p.c.now.html], [5, '<img>']);
-  // what came back is not what was there
-  const q = clipboard({ image: 5 });
-  const bad = saveClipboard(q.board, q.marks)!;
-  q.board.write = () => void q.set({ image: 6 });
-  assert.equal(bad.restore(), false);
-  assert.equal(saveClipboard(clipboard({ files: true }).board, clipboard({ files: true }).marks), null);
-  assert.equal(saveClipboard(clipboard({ image: 5, private: true }).board, clipboard({ image: 5, private: true }).marks), null);
-  for (const names of [['#2', '#15'], ['#8', 'FileGroupDescriptorW'], ['#8', 'Biff12'], null]) {
-    const r = clipboard({ image: 5 });
-    assert.equal(saveClipboard(r.board, { ...r.marks, clipboardFormatNames: () => names }), null, String(names));
-  }
-  const big = clipboard({ image: 5 });
-  big.c.size = Math.ceil(Math.sqrt(MAX_PICTURE_PIXELS)) + 1;
-  assert.equal(saveClipboard(big.board, big.marks), null);
-  const cut = clipboard({ image: 5 });
-  cut.board.readImage = () => picture(5, 4, 4, 254);
-  assert.equal(saveClipboard(cut.board, cut.marks), null, 'see-through: left alone, before anything is typed');
+  assert.deepEqual(p.c.now, { image: 5, text: 'with a caption' });
+  let looked = 0;
+  const q = clipboard({ files: true });
+  const counting = { ...q.marks, clipboardTake: () => (looked++, q.marks.clipboardTake()) };
+  const said: string[] = [];
+  const log = (l: string) => said.push(l);
+  assert.equal(saveClipboard(counting, log, 0), null);
+  assert.equal(saveClipboard(counting, log, LOOK_AGAIN_MS - 1), null);
+  assert.equal(looked, 1, 'a refused copy is not looked through again');
+  assert.equal(saveClipboard(counting, log, LOOK_AGAIN_MS), null);
+  assert.equal(looked, 2, 'but a few seconds later');
+  assert.deepEqual(said, ['clipboard not taken: kind not known (#15)'], 'said once for the copy');
+  // a read that came back empty is no verdict on the copy: a second later, and then it is there
+  let reads = 0;
+  const slow = { ...q.marks, clipboardTake: () => (++reads < 3 ? { why: 'empty read (#8)', read: false } : []) };
+  assert.equal(saveClipboard(slow, log, 0), null);
+  assert.equal(saveClipboard(slow, log, AFTER_FAILED_READ_MS - 1), null);
+  assert.equal(reads, 1);
+  assert.equal(saveClipboard(slow, log, AFTER_FAILED_READ_MS), null);
+  assert.ok(saveClipboard(slow, log, 2 * AFTER_FAILED_READ_MS));
+  assert.deepEqual(said.slice(1), ['clipboard not taken: empty read (#8)']);
+  const secret: string[] = [];
+  const marked = clipboard({ text: 'x', private: true }).marks;
+  saveClipboard(marked, (l) => secret.push(l));
+  saveClipboard(marked, (l) => secret.push(l));
+  assert.deepEqual(secret, ['clipboard not taken: marked private']);
+  const busy = clipboard({ text: 'x' });
+  assert.equal(saveClipboard({ ...busy.marks, clipboardTake: () => null, clipboardSeq: () => 91 }), null);
+  assert.ok(saveClipboard({ ...busy.marks, clipboardSeq: () => 91 }), 'a busy clipboard is tried again');
+  assert.equal(saveClipboard(clipboard({ image: 5, private: true }).marks), null);
+});
+
+test('which kinds are copied as bytes, which Windows makes again, and which stop it', () => {
+  const part = (f: number, name = '') => clipboardPart(f, name);
+  for (const f of [1, 7, 8, 13, 16, 17]) assert.equal(part(f), 'copy', `#${f}`);
+  for (const n of ['PNG', 'HTML Format', 'Rich Text Format', 'CanIncludeInClipboardHistory', 'SomethingOfItsOwn']) assert.equal(part(0xc100, n), 'copy', n);
+  assert.deepEqual([part(2), part(9), part(0xc001, 'DataObject'), part(0xc002, 'Ole Private Data')], ['skip', 'skip', 'skip', 'skip']);
+  for (const f of [3, 14, 15, 0x80, 0x300]) assert.equal(part(f), 'refuse', `#${f}`);
+  for (const n of ['FileNameW', 'FileGroupDescriptorW', 'Shell IDList Array', 'Embed Source', 'Object Descriptor', 'Link Source']) assert.equal(part(0xc100, n), 'refuse', n);
 });
 
 const good: MomentInput = { now: T, gameInFront: true, keyHeld: false, lastKeyAt: T - 500, open: null, menu: false, down: false, lastFightAt: null, landing: false, jumping: false, capsLock: false, clipboardSafe: true };
@@ -273,7 +290,7 @@ test('4: the first minute after a jump asks in a shorter pause, never while a ke
   assert.equal(badMoment({ ...good, quietMs: ARRIVAL_QUIET_MS, keyHeld: true }), 'key held');
   assert.ok(ARRIVAL_QUIET_MS < 1000 && QUIET_MS === 1500);
   assert.ok((await busyHands(1000, 1000)).lines.some((l) => l.startsWith('asked')));
-  assert.ok(!(await busyHands(1000, 70_000)).lines.some((l) => l.startsWith('asked')), 'a minute later: 1.5 s again');
+  assert.ok((await busyHands(1000, 70_000)).lines.some((l) => l.startsWith('asked')), 'a minute later the position is still lost: as urgent');
 });
 
 test('4: a try that was not sent after a jump is made again at once', async () => {
@@ -304,7 +321,8 @@ test('4: a try that was not sent after a jump is made again at once', async () =
   Object.defineProperty(h.o, 'held', { get: () => h.clip.c.now.text === COMMAND, set: () => undefined });
   h.lines.length = 0;
   await h.until(at(46, 55));
-  assert.equal(h.lines.filter((l) => l.startsWith('asked')).length, RETRIES + 1);
+  // 2, 4, then 8 s apart
+  assert.equal(h.lines.filter((l) => l.startsWith('asked')).length, 5);
 });
 
 test('5: after 20 s the settings say what is in the way, and stop saying it', async () => {
@@ -343,7 +361,8 @@ test('5: the route box says the position is being fetched; "lost" only when noth
     run.view(i(T));
     return boxState(run.view(i(T + 6000)), null, '');
   };
-  assert.deepEqual([view(true).title, view(true).detail], ['Arrived', 'Getting your position']);
+  // the step stands and says where to; a moving sign where the distance will be
+  assert.deepEqual([view(true).title, view(true).detail, view(true).busy], ['Fly down to Nyx I', 'Checking your position', true]);
   assert.equal(view(false).title, 'Position lost');
 });
 
@@ -382,3 +401,106 @@ test('7, 8: after Alt+Tab the first try comes with the first quiet moment, with 
     assert.ok(s < 5, `${s}`);
   }
 });
+
+/** Standing with a fresh reading: nothing would be asked by need or by the clock. */
+async function standing() {
+  const g = app();
+  g.o.motion = { ...flight, speed: 0, landed: true };
+  g.answers(2);
+  await g.until(at(45, 40));
+  assert.match(g.lines.join(' | '), /answered/);
+  g.lines.length = 0;
+  return g;
+}
+const tries = (lines: string[]) => lines.filter((l) => l.startsWith('asked')).length;
+
+test('route: a step that begins is asked for at once, a quarter second without a key being enough', async () => {
+  const g = await standing();
+  await g.until(at(45, 50));
+  assert.equal(tries(g.lines), 0);
+  // the route is set while a key goes down every 900 ms
+  g.o.routeSince = g.o.now;
+  const start = g.o.now;
+  while (g.o.now < start + 3000 && !tries(g.lines)) {
+    g.o.held = (g.o.now - start) % 900 < 100;
+    await g.step();
+  }
+  assert.equal(tries(g.lines), 1, g.lines.join(' | '));
+  assert.ok(g.o.now - start < 2500, `${g.o.now - start} ms`);
+  g.o.held = false;
+  await g.until(g.o.now + 20_000);
+  assert.equal(tries(g.lines), 1, 'answered: nothing more for this step');
+  // never while a key is held
+  g.o.routeSince = g.o.now;
+  g.o.held = true;
+  await g.until(g.o.now + 20_000);
+  assert.equal(tries(g.lines), 1);
+});
+
+test('route: keys and another window break tries off; the next good moment gets one, 2, 4, 8 s apart, none a failure', async () => {
+  const g = await standing();
+  await g.until(at(46, 30));
+  let cut = 2;
+  let was = false;
+  Object.defineProperty(g.o, 'held', { get: () => {
+    const typing = g.clip.c.now.text === COMMAND;
+    if (was && !typing) cut--;
+    was = typing;
+    return cut > 0 && typing;
+  }, set: () => undefined });
+  g.o.routeSince = g.o.now;
+  await g.until(g.o.now + 3000);
+  assert.equal(tries(g.lines), 2, g.lines.join(' | '));
+  g.o.front = false;
+  await g.until(g.o.now + 10_000);
+  assert.equal(g.auto.waitingFor, 'game not in front');
+  assert.equal(tries(g.lines), 2, 'not while another window is in front');
+  g.o.front = true;
+  await g.until(g.o.now + 3000);
+  assert.equal(g.auto.waitingFor, '');
+  assert.match(g.lines.join(' | '), /interrupted.*interrupted.*answered/);
+  assert.doesNotMatch(g.lines.join(' | '), /no answer|stopped/);
+});
+
+test('route: at most three quick tries a minute, and none after a try without an answer until the gap', async () => {
+  const input = { now: T + 100_000, gapS: 30, liveSince: T, lastAskAt: T + 94_000, fixAt: T + 50_000, position: { error: 30, height: 0 }, situation: 'standing' as const, standingSince: T, arrivedAt: null, inTown: true, routeSince: T + 90_000 };
+  assert.equal(needAsk({ ...input, hurry: true }), 'route');
+  assert.equal(needAsk({ ...input, hurry: false }), null);
+  assert.equal(needAsk({ ...input, hurry: true, lastAskAt: T + 96_000 }), null, 'never closer than 5 s');
+  assert.equal(needAsk({ ...input, hurry: true, routeSince: null }), null);
+  const lost = { ...input, position: null, routeSince: null, situation: 'flying' as const };
+  assert.equal(needAsk({ ...lost, hurry: true }), 'lost');
+});
+
+test('route: after one unanswered try the next waits the normal gap, then needs no longer quiet', async () => {
+  const g = await standing();
+  g.answers(2);
+  g.o.game = [];
+  g.o.routeSince = g.o.now;
+  await g.until(g.o.now + 5000);
+  assert.match(g.lines.join(' | '), /no answer/);
+  g.answers(2);
+  const start = g.o.now;
+  // a key every 900 ms from here on: never 1.5 s of quiet
+  while (g.o.now < start + 40_000) {
+    g.o.held = (g.o.now - start) % 900 < 100;
+    await g.step();
+  }
+  assert.equal(tries(g.lines), 2, g.lines.join(' | '));
+  assert.match(g.lines.join(' | '), /no answer.*asked.*answered/);
+});
+
+test('out of a ship: one reading at once, the second 15 s later, then every 30 s', () => {
+  const watch = new SituationWatch();
+  const facts = { gapS: 30, liveSince: T - 60_000, inTown: false };
+  const carry = (readAt: number) => ({ ...startCarry(pointOf(nyx, { lat: 0, lon: 0, height: 0 }, T), readAt, 'nyx') });
+  const at = (now: number, m: Motion, readAt: number, lastAskAt: number) => needAsk({ ...watch.next(m, carry(readAt), facts, now), now, lastAskAt, hurry: true });
+  const foot = { ...flight, aboard: false, speed: 0 };
+  assert.equal(at(T, { ...flight, landed: true, speed: 0 }, T - 5000, T - 5000), null);
+  assert.equal(at(T + 6000, foot, T - 5000, T - 5000), 'foot', 'got out: at once');
+  assert.equal(at(T + 16_000, foot, T + 7000, T + 7000), null);
+  assert.equal(at(T + 22_000, foot, T + 7000, T + 7000), 'foot', 'the second, 15 s after the first');
+  assert.equal(at(T + 40_000, foot, T + 23_000, T + 23_000), null);
+  assert.equal(at(T + 53_000, foot, T + 23_000, T + 23_000), 'foot', 'then every 30 s');
+});
+

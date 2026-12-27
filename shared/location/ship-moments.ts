@@ -6,6 +6,12 @@
 import { momentOf, type Moment, type MomentFacts } from './moments';
 
 export const AWAY_MS = 60_000;
+/** The marker itself is gone after a day. */
+const MARK_MS = 24 * 3_600_000;
+
+/** The one ship whose marker is out: kept across a restart of the app (its class and when, no position). */
+export type Mark = { ship: string; at: number };
+export type MarkStore = { load(): Mark | null; save(mark: Mark | null): void };
 
 /** The same ship, whether or not its name carries the game's own number. */
 const key = (className: string) => className.toLowerCase().replace(/_\d{6,}$/, '');
@@ -14,11 +20,18 @@ export class ShipWatch {
   /** The last look while in a seat. */
   #seat: { ship: string; standing: boolean; facts: MomentFacts } | null = null;
   #pending: { at: number; ship: string; facts: MomentFacts } | null = null;
-  /** The ship whose marker is out. */
-  #marked: string | null = null;
+  #marked: Mark | null;
+  #store: MarkStore | null;
 
-  seated(ship: string, standing: boolean, facts: MomentFacts): void {
+  constructor(store: MarkStore | null = null) {
+    this.#store = store;
+    this.#marked = store?.load() ?? null;
+  }
+
+  /** In a seat. Sitting in the marked ship takes its marker away, also when the app did not see the player get in. */
+  seated(ship: string, standing: boolean, facts: MomentFacts): Moment | null {
     this.#seat = { ship, standing, facts };
+    return this.#pending && key(this.#pending.ship) === key(ship) ? null : this.#gone(ship, facts.now);
   }
 
   /** Got up (`at`: when, by telemetry). */
@@ -44,18 +57,25 @@ export class ShipWatch {
     if (!p || now - p.at < AWAY_MS) return null;
     this.#pending = null;
     const moment = momentOf({ type: 'vehicle_exited', at: new Date(p.at).toISOString(), vehicle: { className: p.ship } }, { ...p.facts, now });
-    if (moment) this.#marked = p.ship;
+    if (moment) this.#mark({ ship: p.ship, at: p.at });
     return moment;
   }
 
-  /** The game closed: nothing that was waiting is true any more. */
+  /** The game closed: nothing that was waiting is true any more. A marker that is out stays out. */
   clear(): void {
     this.#seat = this.#pending = null;
   }
 
+  #mark(mark: Mark | null): void {
+    this.#marked = mark;
+    this.#store?.save(mark);
+  }
+
   #gone(ship: string, now: number): Moment | null {
-    if (!this.#marked || key(this.#marked) !== key(ship)) return null;
-    this.#marked = null;
+    const m = this.#marked;
+    if (!m || key(m.ship) !== key(ship)) return null;
+    this.#mark(null);
+    if (now - m.at >= MARK_MS) return null;
     return momentOf({ type: 'vehicle_entered', at: new Date(now).toISOString() }, { ...EMPTY, now });
   }
 }

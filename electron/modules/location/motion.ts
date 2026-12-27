@@ -1,6 +1,7 @@
 /** The telemetry sections, as the little the position needs. No Electron import. */
 import type { Motion } from '../../../shared/location/carry';
 import { MAX_FLYING_SPEED } from '../../../shared/location/carry';
+import { FROZEN_SPEED, headingToTrust } from '../../../shared/location/heading';
 import { num, obj, type Obj } from '../telemetry/telemetry-state';
 
 type Sections = {
@@ -13,9 +14,24 @@ const truthy = (x: unknown) => x === true || x === 'true';
 /** The game's "no reading" is FLT_MAX. */
 const read = (x: unknown) => (x !== undefined && x !== null && Math.abs(num(x)) < 1e9 ? num(x) : null);
 
+/** Since when each telemetry state has sent the very same heading in flight. */
+const same = new WeakMap<Sections, { value: number; since: number }>();
+
+function sameFor(state: Sections, heading: number | null, speed: number, now: number): number {
+  if (heading === null || speed <= FROZEN_SPEED) {
+    same.delete(state);
+    return 0;
+  }
+  const seen = same.get(state);
+  if (seen?.value === heading) return now - seen.since;
+  same.set(state, { value: heading, since: now });
+  return 0;
+}
+
 export function motionOf(state: Sections, now: number, jumping: boolean): Motion | null {
   // by the clock on the wall: the state keeps sections through a silence, the compass says "Position lost"
-  const last = (name: string) => state.sections(now).find((s) => s.name === name && s.ageMs < HOLD_MS)?.value;
+  const sections = state.sections(now);
+  const last = (name: string) => sections.find((s) => s.name === name && s.ageMs < HOLD_MS)?.value;
   const vehicle = last('vehicle');
   if (!last('actor') && !vehicle) return null;
   const flight = obj(obj(vehicle?.state).flight);
@@ -23,15 +39,21 @@ export function motionOf(state: Sections, now: number, jumping: boolean): Motion
   const aboard = !!flight.instruments;
   // Inside a section the game leaves a zero out, so a missing speed is 0. A missing heading is "no compass here".
   const speed = aboard ? num(ins.speed) : null;
-  const coupled = obj(obj(flight.settings).ifcs_coupled);
+  // Sent and empty = switched off (decoupled); not sent at all = not known.
+  const coupled = obj(flight.settings).ifcs_coupled;
+  const quantum = jumping || (speed ?? 0) > MAX_FLYING_SPEED;
   return {
-    coupled: truthy(coupled.active),
+    ...(coupled === undefined ? {} : { coupled: truthy(obj(coupled).active) }),
     aboard,
-    heading: read(ins.heading),
+    // only a heading that can be believed: everything that steers by it gets this one
+    heading: headingToTrust({
+      heading: read(ins.heading), altitude: read(ins.altitude), radarAltitude: read(ins.radar_altitude), quantum,
+      ageMs: sections.find((s) => s.name === 'vehicle')?.ageMs ?? Infinity, sameMs: sameFor(state, read(ins.heading), speed ?? 0, now),
+    }),
     speed,
     climb: aboard ? num(ins.vertical_speed_indicator) : null,
     altitude: read(ins.altitude),
     landed: truthy(obj(flight.state).is_landed),
-    quantum: jumping || (speed ?? 0) > MAX_FLYING_SPEED,
+    quantum,
   };
 }

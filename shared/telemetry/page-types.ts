@@ -21,11 +21,18 @@ export type PageEvent = {
 /** One sample per second while the game streams: [epoch s, speed, hull %, shields %, health %, heart rate, altitude]. */
 export type TrendSample = [number, number | null, number | null, number | null, number | null, number | null, number | null];
 
+/** Said while a refused passphrase may only be a new one the game has not saved yet. */
+export const PASSPHRASE_WAITING = "Waiting for the game's passphrase.";
+
 /** Why there is nothing to show, in the order the player can fix it. */
 export type PageSetup = {
   gameRunning: boolean;
-  /** Telemetry switched on in user.cfg of the channel being played; null = not known yet. */
+  /** Telemetry switched on for the channel being played (user.cfg or the game's own switch); null = not known yet. */
   cfgEnabled: boolean | null;
+  /** The game has saved a passphrase (or user.cfg names one); null = not known yet. Never the passphrase itself. */
+  passphrase?: boolean | null;
+  /** False: Star Citizen's folder is nowhere we look, so nothing of the game can be read. */
+  folderFound?: boolean;
   error: string | null;
 };
 

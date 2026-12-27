@@ -106,7 +106,7 @@ canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .name { left: 8px; top: 8px; max-width: calc(100% - 8em); font-size: 1.15em; font-weight: 800; }
 .stamp { right: 8px; top: 8px; display: flex; align-items: center; gap: 0.4em; font-weight: 700; font-size: 0.9em; letter-spacing: 0.04em; font-variant-numeric: tabular-nums; } .stamp i { width: 0.6em; height: 0.6em; border-radius: 50%; background: var(--tl-acc-hi); } .stamp.still { color: var(--tl-text); }
 .time { left: 8px; bottom: 8px; font: 600 0.9em/1.2 ui-monospace, Consolas, monospace; }
-.word { right: 8px; bottom: 8px; font-weight: 800; font-size: 1.15em; letter-spacing: 0.12em; text-transform: uppercase; background: var(--tl-bad); color: #240404; }
+.word { right: 8px; bottom: 8px; font-weight: 800; font-size: 1.15em; letter-spacing: 0.12em; text-transform: uppercase; background: var(--tl-alarm); color: var(--tl-on-alarm); }
 .none { position: absolute; inset: 0; display: grid; place-content: center; background: #1b1b20; } .none b { font-size: clamp(11px, 5.4cqw, 24px); font-weight: 700; letter-spacing: 0.2em; margin-right: -0.2em; text-transform: uppercase; white-space: nowrap; color: #a1a1ae; } .small .none b { font-size: 10px; letter-spacing: 0.08em; margin-right: -0.08em; }
 /* the strip: as high as it is given, the words never cut; too narrow for both, the sign goes first */
 .cam.strip { container-type: inline-size; } .strip .none { display: flex; align-items: center; justify-content: center; gap: 7px; }

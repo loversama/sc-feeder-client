@@ -13,6 +13,7 @@ import { shortAge } from '../../../shared/telemetry/last-ship';
 import { stepSituation, type SituationState } from '../../../shared/telemetry/situation';
 import { lampRows, warningWords } from '../../../shared/telemetry/systems';
 import { useTelemetry } from '../useTelemetry';
+import { lastSpeed } from './flight-format';
 
 const { local, own, now, locked, looking, openPerson, lastShipLive, theirLastShip, watchLastShip } = useTelemetry();
 // yours from this PC, another player's from their board: the same panel
@@ -47,7 +48,7 @@ const age = computed(() => shortAge((gone.value ? last.value?.destroyedAt : last
 const isLive = computed(() => !!live.value || !!theirs.value?.live);
 const tag = computed(() => (gone.value ? 'Lost' : isLive.value ? 'Live' : own.value ? 'As you left it' : 'As they left it'));
 const stood = computed(() => (ship.value?.flight ? (ship.value.landed ? 'Landed' : 'In flight') : ''));
-const speed = computed(() => (live.value && !live.value.ship.landed && live.value.ship.speed !== null ? `${Math.round(live.value.ship.speed)} m/s` : ''));
+const speed = computed(() => (live.value ? lastSpeed(live.value.ship) : ''));
 // "shields down" needs a memory (a shield that was up), as on the ship panel
 const situation = shallowRef<SituationState | null>(null);
 watch(() => live.value?.ship, (s) => (situation.value = s ? stepSituation(situation.value, { at: performance.now(), ship: s, trip: null }) : null), { immediate: true });
@@ -58,7 +59,7 @@ const aboard = computed(() => live.value?.crew.map((c) => (c.seat || c.role ? `$
 const bars = computed(() => [
   { k: 'Hull', v: ship.value?.hull ?? null, cls: lvlHull(ship.value?.hull ?? null), bar: undefined, word: '' },
   // at nothing a word, as on the ship panel: down when shot away, else off
-  { k: 'Shields', v: ship.value?.shields ?? null, cls: '', bar: 'var(--tl-acc)', word: ship.value?.shields === 0 ? (gone.value || warnings.value.some((w) => /shields? down/i.test(w.text)) ? 'Down' : 'Off') : '' },
+  { k: 'Shields', v: ship.value?.shields ?? null, cls: '', bar: 'var(--tl-shield)', word: ship.value?.shields === 0 ? (gone.value || warnings.value.some((w) => /shields? down/i.test(w.text)) ? 'Down' : 'Off') : '' },
 ]);
 const fuels = computed(() => [{ k: 'Hydrogen', v: ship.value?.h2 ?? null }, { k: 'Quantum fuel', v: ship.value?.qt ?? null }].filter((r) => r.v !== null));
 </script>
@@ -100,8 +101,8 @@ const fuels = computed(() => [{ k: 'Hydrogen', v: ship.value?.h2 ?? null }, { k:
 .ls { height: 100%; display: grid; grid-template-columns: minmax(0, 2fr) minmax(150px, 3fr); align-items: center; gap: 12px; overflow: hidden; }
 .dial { width: min(100%, calc(100cqh - 4px)); justify-self: center; }
 /* as it was left: grey, only what was damaged keeps its colour; live in full colour */
-.ls:not(.live) .dial { --tl-acc: #77758a; }
-.ls:not(.live) .info { --tl-acc: var(--tl-faint); --tl-strong: var(--tl-dim); }
+.ls:not(.live) .dial { --tl-acc: #77758a; --tl-shield: #77758a; }
+.ls:not(.live) .info { --tl-acc: var(--tl-faint); --tl-shield: var(--tl-faint); --tl-strong: var(--tl-dim); }
 .ls:not(.live) .bars :deep(.tl-bar) { --bar: var(--tl-faint); }
 .at, .only { display: none; }
 button.ls { width: 100%; border: 0; padding: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }

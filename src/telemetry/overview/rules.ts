@@ -1,6 +1,6 @@
 /** What the Org and Party overview shows, and in which order. No Vue in here. */
 import { WORD } from '../cams/rules/room';
-import type { Doing } from '../cams/rules/ship-trip';
+import { jumpSpeed, type Doing, type Trip } from '../cams/rules/ship-trip';
 import type { Mate, Tile } from '../cams/rules/tiles';
 import { kitFromGear } from '../../../shared/telemetry/live-gear';
 import { vitalList } from '../../../shared/telemetry/vitals';
@@ -105,3 +105,9 @@ export function gunsOf(gear: unknown): Array<{ cls: string; inHand: boolean }> {
 }
 const GUN_SLOTS = ['primary1', 'primary2', 'sidearm'] as const;
 
+
+/** "0.70 c" in a jump; '' outside one and while there is nothing to tell it by. */
+export const inC = (t: Trip | null | undefined) => (t?.stage === 'travelling' && jumpSpeed(t) ? `${jumpSpeed(t)} c` : '');
+
+/** "Hide me": your own panel goes; a ship with others aboard stays, you in its crew. Only your own view. */
+export const withoutSelf = (tiles: Tile[], selfId: string | null) => (selfId ? tiles.filter((t) => t.mates.some((m) => m.row.id !== selfId)) : tiles);

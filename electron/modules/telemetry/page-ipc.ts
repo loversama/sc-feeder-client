@@ -3,6 +3,7 @@
  * The page lives in the main content window (web-content.html) and in the pop-out (telemetry.html);
  * only those two, showing our own files, are answered.
  */
+import { gameFolderFound } from '../channel-manager';
 import { app, BrowserWindow, ipcMain, net, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron';
 import { pathToFileURL } from 'node:url';
 import path from 'node:path';
@@ -24,7 +25,7 @@ import { getActiveChannelName } from '../channel-manager';
 import { diagnoseGame, getGameDetection, isGameRunning, onGamePoll, unwatchGame, watchGame } from '../game-state';
 import { figureBody } from '../body-choice-app';
 import { kitStore } from '../kit-live';
-import { answerShipService, getTelemetryService, getUserCfgStatus } from './telemetry-manager';
+import { answerShipService, getTelemetryService, getGameSetup } from './telemetry-manager';
 import { isTrustedControlSender } from './game-control-security';
 import { TelemetryPageFeed, type FeedSource } from './page-feed';
 import { LogMoments } from './log-moments';
@@ -67,6 +68,9 @@ let lastShipLive: LastShipLive | null = null;
 let accountChanged = () => {};
 let popout: BrowserWindow | null = null;
 let cfgEnabled: boolean | null = null;
+let hasPassphrase: boolean | null = null;
+/** While a page is up and nothing streams, the game's files are looked at again: they change as the player acts. */
+let cfgTimer: NodeJS.Timeout | null = null;
 const wired = new Set<number>();
 /** Player to open as soon as the main window's page asks (it may still be loading). null = nobody, or your own. */
 let pending: TelemetryPerson | null = null;
@@ -95,9 +99,20 @@ function handle(channel: string, fn: (e: IpcMainInvokeEvent, ...args: any[]) => 
 
 async function refreshCfg(): Promise<void> {
   try {
-    cfgEnabled = (await getUserCfgStatus()).enabled;
+    ({ on: cfgEnabled, passphrase: hasPassphrase } = await getGameSetup());
   } catch {
-    cfgEnabled = null;
+    cfgEnabled = hasPassphrase = null;
+  }
+}
+
+function watchSetup(on: boolean): void {
+  if (!on) {
+    if (cfgTimer) clearInterval(cfgTimer);
+    cfgTimer = null;
+  } else {
+    cfgTimer ??= setInterval(() => {
+      if (getTelemetryService()?.status !== 'streaming') void refreshCfg();
+    }, 2000);
   }
 }
 
@@ -139,7 +154,7 @@ function getFeed(): TelemetryPageFeed | null {
   return (feed ??= new TelemetryPageFeed({
     source,
     channel: () => getActiveChannelName(),
-    setup: () => ({ gameRunning: isGameRunning(), cfgEnabled, error: service.status === 'passphrase_needed' ? service.lastError : null }),
+    setup: () => ({ gameRunning: isGameRunning(), folderFound: gameFolderFound(), cfgEnabled, passphrase: hasPassphrase, error: service.status === 'passphrase_needed' ? service.lastError : null }),
   }));
 }
 
@@ -277,7 +292,10 @@ function wire(e: IpcMainInvokeEvent | IpcMainEvent): number {
       cams?.hide(id);
       wall?.close(id);
       listening.delete(id);
-      if (!feed?.running) unwatchGame('telemetry-page');
+      if (!feed?.running) {
+        unwatchGame('telemetry-page');
+        watchSetup(false);
+      }
     };
     wc.on('did-start-navigation', (d: any) => d?.isMainFrame !== false && d?.isSameDocument !== true && drop());
     wc.once('destroyed', () => {
@@ -318,11 +336,15 @@ export function registerTelemetryPageIpc(): void {
     f.subscribe(id, (frame) => !wc.isDestroyed() && wc.send('telemetry-page:frame', frame), visible === true);
     if (f.running) watchGame('telemetry-page');
     else unwatchGame('telemetry-page');
+    watchSetup(f.running);
     if (visible === true) void refreshCfg();
   });
   ipcMain.on('telemetry-page:unsubscribe', (e) => {
     feed?.unsubscribe(e.sender.id);
-    if (!feed?.running) unwatchGame('telemetry-page');
+    if (!feed?.running) {
+      unwatchGame('telemetry-page');
+      watchSetup(false);
+    }
   });
 
   handle('telemetry-page:people', () => getPeople().list(), true);
