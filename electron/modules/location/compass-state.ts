@@ -302,3 +302,35 @@ export type Moment = {
 export const compassMay = (m: Moment) => m.streaming && !m.menu && (!m.stage || m.stage === 'In game') && !m.dead;
 /** Telemetry drops out now and then: the compass stays this long. */
 export const DROP_MS = 10_000;
+
+/** The strip shows once a heading has held this long, and goes this long after it is lost. */
+export const SHOW_AFTER_MS = 2000;
+export const HIDE_AFTER_MS = 3000;
+
+/**
+ * No compass where there is no heading to trust: only the ship's own counts, not a direction walked and not none.
+ * At the edge of where the game has one it comes and goes, so neither way is at once.
+ */
+export class StripGate {
+  #since: number | null = null;
+  #lostSince: number | null = null;
+  #shown: CompassState | null = null;
+
+  next(state: CompassState | null, now: number): CompassState | null {
+    if (state?.strip === 'nose') {
+      this.#lostSince = null;
+      this.#since ??= now;
+      return this.#shown || now - this.#since >= SHOW_AFTER_MS ? (this.#shown = state) : null;
+    }
+    this.#since = null;
+    if (!this.#shown) return null;
+    this.#lostSince ??= now;
+    if (now - this.#lostSince >= HIDE_AFTER_MS) this.#shown = null;
+    return this.#shown;
+  }
+
+  /** A menu, death or no game: gone at once. */
+  reset(): void {
+    this.#since = this.#lostSince = this.#shown = null;
+  }
+}

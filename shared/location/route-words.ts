@@ -70,7 +70,7 @@ export function boxState(v: RouteView, heading: number | null, keyName: string):
     id: v.id, stage: v.stage, step: v.step, of: v.of, stepLine: `STEP ${v.step + 1} OF ${v.of}`, title: v.say, detail: '', then: v.then && (v.stage === 'go' || v.stage === 'set' || v.stage === 'spooling' || v.stage === 'aligning' || v.stage === 'jumping') ? `then: ${v.then}` : '', key: '',
     big: v.distance === null ? '' : farText(v.distance), small: '', glyph: 'jump', spool: v.spool / 100, bearing: v.targetBearing, names: [v.to, v.target].filter(Boolean),
   };
-  if (v.stage === 'arrived') return { ...out, stepLine: 'ROUTE', title: 'Arrived', detail: [v.target, v.targetPlace].filter(Boolean).join(' · '), big: '', glyph: 'done', bearing: null };
+  if (v.stage === 'arrived') return { ...out, stepLine: 'ROUTE', title: v.foot ? 'Arrived' : "You're here", detail: [v.target, v.targetPlace].filter(Boolean).join(' · '), big: '', glyph: 'done', bearing: null };
   if (v.stage === 'ended') return { ...out, stepLine: 'ROUTE', title: 'Route ended', detail: `${v.target} no longer shares their location`, big: '', glyph: 'ended', bearing: null };
   if (v.waiting) {
     const title = v.kind === 'quantum' ? 'Arrived' : v.kind === 'descend' ? v.say : `Fly to ${v.target}`;

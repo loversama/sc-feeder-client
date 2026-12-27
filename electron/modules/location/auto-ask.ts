@@ -3,7 +3,8 @@
  * sent by typer.ts, and the player's copied text given back. No Electron or native import.
  */
 import { needAsk, urgentAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
-import { ARRIVAL_QUIET_MS, badMoment, KeyWatch, SCREEN_WAIT_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
+import { badMoment, KeyWatch, QUIET_MS, SCREEN_WAIT_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
+import { BROKEN_AGAIN_MS, BROKEN_REST_MS, busyWith, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, SPACE_STEADY_MS, Steady, unchanged, type ShipSample } from '../../../shared/location/good-moment';
 import { parseShowLocation, type Vec } from '../../../shared/location/geo';
 import { sendShowLocation, type Keys } from './typer';
 
@@ -15,22 +16,16 @@ const VK_ALT = 0x12;
 export const ONCE_MS = 5000;
 /** This long after a jump the position is urgent: shorter quiet, and a try that was not sent is made again. */
 export const ARRIVAL_MS = 60_000;
-/** Between two such tries, and how many of them: each may have opened the chat for a moment. */
+/** The game named the place from before the jump: again after this. */
 export const RETRY_MS = 2000;
-/** After a try that a key or a window broke off. */
-const INTERRUPTED_MS = [2000, 4000, 8000];
-/** Somebody waiting for a reading: this long without a key is enough, and this many tries a minute. */
-export const URGENT_QUIET_MS = 250;
+/** Somebody waiting for a reading: this many tries a minute. */
 export const URGENT_PER_MIN = 3;
-export const RETRIES = 3;
 /** Something the player can change has been in the way this long: the settings say which. */
 export const BLOCKED_SAY_MS = 20_000;
 
 /** A key or mouse button down this long is said: a stuck key, or a program that holds one. */
 export const HELD_SAY_MS = 20_000;
 export const HELD_TEXT = 'Waiting: a key or mouse button has been held for a while. A stuck key, push-to-talk or a controller tool can do that.';
-/** This long after a jump, with a proven chat, no quiet is waited for: the first moment without a held key. */
-export const AT_ONCE_MS = 10_000;
 /** How many lines "Copy what happened" keeps. */
 export const HISTORY = 60;
 
@@ -40,8 +35,6 @@ export const SLOW_WAIT = 'no answer lately';
 /** While something is tried or waited for, one line about it this often. */
 export const SUMMARY_MS = 60_000;
 
-/** In flight a wanted reading this overdue is asked in a shorter gap between keys. */
-export const OVERDUE_MS = 10_000;
 /** After a try without an answer the chat might be open: this long, no new one once the player types. */
 export const UNSURE_MS = 10_000;
 export const UNSURE_WAIT = 'the chat may be open';
@@ -57,6 +50,8 @@ export type Saved = { restore(): boolean | void };
 
 const CLIPBOARD_WAIT = 'the clipboard holds something that could not be put back';
 const NOT_IN_FRONT = 'game not in front';
+const NOTHING = 'nothing to ask';
+const VK_LBUTTON = 0x01;
 /** By the reason as logged. */
 export const NO_FOLDER = 'Star Citizen folder not found';
 export const BLOCKED_TEXT: Record<string, string> = {
@@ -78,6 +73,14 @@ const PASSING: Record<string, string> = {
   'keys in use': 'Waiting: keys or a mouse button are in use.',
   downed: 'Waiting: you are down.',
   fight: 'Waiting: a fight has just been going on.',
+  'in a fight': 'Waiting: a fight has just been going on.',
+  steering: 'Waiting: it asks when the ship holds its course or stands.',
+  low: 'Waiting: flying close to the ground.',
+  turret: 'Waiting: you are at a turret or a station.',
+  'gun in hand': 'Waiting: you have a weapon in your hand.',
+  'resting after a broken try': 'Waiting: your input broke off the last try, so it leaves you alone for a while.',
+  'asked a short while ago': 'Ready: it asked a short while ago.',
+  'nothing to ask': 'Ready: it asks when the position is needed.',
   landing: 'Waiting: the landing gear is down.',
   jump: 'Waiting: a quantum jump is under way.',
   'switched off': 'Switched off.',
@@ -95,6 +98,7 @@ const WAITING: Record<string, string> = {
   camera: 'camera mode',
   'key held': 'keys in use',
   'keys just used': 'keys in use',
+  fight: 'in a fight',
 };
 
 export type AutoDeps = {
@@ -103,6 +107,8 @@ export type AutoDeps = {
     capsLock(): boolean;
     /** The console key's code on this layout; `VK.grave` when not said. */
     consoleVk?(): number;
+    /** How long ago Windows last saw a key, a button or the mouse move. */
+    inputIdleMs?(): number;
   };
   now(): number;
   /** The switches are on. */
@@ -111,7 +117,7 @@ export type AutoDeps = {
   /** What the need is worked out from; `lastAskAt` is filled in here. null = no live telemetry. */
   situation(now: number): Omit<AskInput, 'now' | 'lastAskAt'> | null;
   /** What telemetry says about the moment. */
-  moment(now: number): Pick<MomentInput, 'menu' | 'down' | 'lastFightAt' | 'landing' | 'jumping'> & { seated?: boolean };
+  moment(now: number): Pick<MomentInput, 'menu' | 'down' | 'lastFightAt' | 'landing' | 'jumping'> & { seated?: boolean; ship?: ShipSample; gunInHand?: boolean; turret?: boolean };
   readClipboard(): string;
   /** null when the clipboard holds something that cannot be put back. */
   saveClipboard(): Saved | null;
@@ -168,11 +174,21 @@ export class AutoAsk {
   #waiting = '';
   /** Since when the current reason has been in the way, and whether the settings say it. */
   #blocked: { why: string; since: number; said: boolean } | null = null;
-  /** Not before this: a try that was not sent after a jump. */
+  /** Not before this: the answer from before the jump. */
   #retryAt = 0;
-  #retries = 0;
-  /** The arrival those tries belong to. */
-  #retriesFor: number | null = null;
+  /** After a try the player broke off: not before this. */
+  #restUntil = 0;
+  #lastFootAskAt: number | null = null;
+  /** A try brought nothing: the reading stays wanted. */
+  #owed = false;
+  #steady = new Steady();
+  #isSteady = false;
+  #steadyLong = new Steady(SPACE_STEADY_MS);
+  #isSteadyLong = false;
+  #lastShotAt: number | null = null;
+  /** Input up to here was our own typing. */
+  #ownUntil = 0;
+  #brokenAt: number | null = null;
   /** When the tries of the last minute were: somebody waiting does not mean typing without end. */
   #tries: number[] = [];
   /** Tries in a row that a key or a window broke off. */
@@ -192,10 +208,9 @@ export class AutoAsk {
   /** Trying further apart: since when, until when, and how often already. */
   #slow: { since: number; until: number; step: number } | null = null;
   /** What the last minute held, for one line. */
-  #count = { tries: 0, answered: 0, notSent: 0, waited: new Map<string, number>() };
+  #count = { tries: 0, answered: 0, notSent: 0, broken: 0, waited: new Map<string, number>() };
   #countSince: number | null = null;
   #tickAt: number | null = null;
-  #wantedSince: number | null = null;
   #unsureSince: number | null = null;
   #freeSince: number | null = null;
   #gaps = GAPS_MS.map(() => 0);
@@ -283,6 +298,7 @@ export class AutoAsk {
   /** Coordinates arrived by the player's own doing: the chat works. */
   playerRead(): void {
     if (!this.#busy) this.note('coordinates read, not from a try');
+    this.#owed = false;
     this.#watch.proven();
     this.#everAnswered = true;
     this.#careful = false;
@@ -311,7 +327,15 @@ export class AutoAsk {
       this.#waiting = '';
       this.#blocked = null;
       this.#retryAt = 0;
-      this.#retriesFor = null;
+      this.#restUntil = 0;
+      this.#lastFootAskAt = null;
+      this.#owed = false;
+      this.#steady.next(undefined, 0);
+      this.#isSteady = false;
+      this.#steadyLong.next(undefined, 0);
+      this.#isSteadyLong = false;
+      this.#lastShotAt = null;
+      this.#brokenAt = null;
       this.#triedFlying = false;
       this.#triedArrival = null;
       this.#answered = false;
@@ -325,8 +349,8 @@ export class AutoAsk {
       this.#clearFailures();
       this.#everAnswered = false;
       this.#countSince = this.#tickAt = null;
-      this.#count = { tries: 0, answered: 0, notSent: 0, waited: new Map() };
-      this.#wantedSince = this.#unsureSince = this.#freeSince = null;
+      this.#count = { tries: 0, answered: 0, notSent: 0, broken: 0, waited: new Map() };
+      this.#unsureSince = this.#freeSince = null;
       this.#gaps.fill(0);
       return;
     }
@@ -362,6 +386,19 @@ export class AutoAsk {
     // keys used elsewhere don't count; back in the game, the quiet starts from there
     if (inFront && (keyHeld || this.#away)) this.#lastKeyAt = now;
     this.#away = !inFront;
+    // the mouse moving counts as much as a key: somebody is looking, aiming or steering
+    const idle = d.keys.inputIdleMs?.();
+    if (inFront && idle !== undefined && now - idle > this.#ownUntil) this.#lastKeyAt = Math.max(this.#lastKeyAt ?? 0, now - idle);
+    // a stick or pad counts like a key; looked at only while the game is in front
+    if (inFront && d.keys.sticks?.()) this.#lastKeyAt = now;
+    const seen = d.moment(now);
+    this.#isSteady = this.#steady.next(seen.ship, now);
+    this.#isSteadyLong = this.#steadyLong.next(seen.ship, now);
+    if (inFront && seen.ship && seen.ship.speed >= 1 && d.keys.down(VK_LBUTTON)) this.#lastShotAt = now;
+    if (this.#brokenAt !== null && seen.menu) {
+      if (now - this.#brokenAt < 1000) this.note('the menu showed right after a broken try');
+      this.#brokenAt = null;
+    }
     if (keyHeld && inFront) this.#heldSince ??= now;
     else if (!keyHeld) {
       this.#heldSince = null;
@@ -397,28 +434,31 @@ export class AutoAsk {
     if (!once) {
       if (!this.#allowed(situation.situation, situation.fixAt, situation.arrivedAt)) return this.#wait('the first try needs standing still or on foot');
       reason = needAsk({ ...input, hurry: this.#failures === 0 && this.#tries.length < URGENT_PER_MIN });
+      // a reading that was asked for and never came is still wanted, also where nothing new would ask for one
+      if (!reason && this.#owed && situation.situation !== 'quantum' && now - (this.#lastAskAt ?? 0) >= UNSURE_MS) reason = 'again' as AskReason;
+      if (reason && this.#goodEnough(reason, situation)) reason = null;
       if (!reason) {
-        this.#wantedSince = null;
-        return this.#unblock();
+        this.#unblock();
+        if (this.#waiting !== NOTHING) this.note((this.#waiting = NOTHING));
+        return;
       }
-      this.#wantedSince ??= now;
       if (now < this.#retryAt) return;
+      if (now < this.#restUntil) return this.#wait('resting after a broken try');
+      const soonest = this.#soonest(reason, situation);
+      if (now < soonest) return this.#wait('asked a short while ago');
     }
-    // somebody waiting for it (a route, a lost position), or just arrived: the first moment without a held key
-    // one unanswered try keeps the short quiet (the next one is only further off): hands are rarely still for longer
-    const waited = !!reason && this.#tries.length < URGENT_PER_MIN && !!urgentAsk(input);
-    const arrived = (reason === 'arrived' || reason === 'lost' || reason === 'first' || reason === 'route') && situation.arrivedAt !== null && now - situation.arrivedAt < ARRIVAL_MS;
-    // after unanswered tries only a calm moment will do
-    const urgent = !this.#slow && (waited || arrived);
 
     const flying = situation.situation === 'flying' || situation.situation === 'space';
     const takeOff = !once && !this.#answered && flying;
     // the player typing after an unanswered try may be typing into the chat
     if (this.#unsureSince !== null && now - this.#unsureSince < UNSURE_MS && this.#lastKeyAt !== null && this.#lastKeyAt > this.#unsureSince) return this.#wait(UNSURE_WAIT);
-    const overdue = flying && !this.#slow && this.#wantedSince !== null && now - this.#wantedSince >= OVERDUE_MS && this.#tries.length < URGENT_PER_MIN;
-    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : this.#slow ? undefined : arrived && this.#answered && now - situation.arrivedAt! < AT_ONCE_MS ? 0 : waited ? URGENT_QUIET_MS : urgent || overdue ? ARRIVAL_QUIET_MS : undefined, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...d.moment(now) };
+    const onFoot = situation.situation === 'foot';
+    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : onFoot && !once ? FOOT_STILL_MS : QUIET_MS, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...seen };
     const bad = badMoment({ ...facts, clipboardSafe: true });
     if (bad) return this.#wait(WAITING[bad] ?? bad);
+    // the player's own key is their own choice of moment
+    const busy = once ? null : busyWith({ now, aboard: !onFoot, ship: seen.ship, steady: this.#isSteady, away: situation.situation === 'space' ? { arrivedAt: situation.arrivedAt, steadyLong: this.#isSteadyLong, lastInputAt: this.#lastKeyAt } : undefined, turret: seen.turret, gunInHand: seen.gunInHand, lastFightAt: seen.lastFightAt, lastShotAt: this.#lastShotAt });
+    if (busy) return this.#wait(busy);
     // looked at last: reading the clipboard is only worth it when everything else is right
     const saved = d.saveClipboard();
     if (!saved) return this.#wait(CLIPBOARD_WAIT);
@@ -437,33 +477,39 @@ export class AutoAsk {
       this.#triedArrival = situation.arrivedAt;
     }
     this.#tries.push(now);
+    if (onFoot) this.#lastFootAskAt = now;
     try {
-      // nothing reached the game: right after a jump such a try does not count against the gap, a few times
-      if (this.#retriesFor !== situation.arrivedAt) {
-        this.#retriesFor = situation.arrivedAt;
-        this.#retries = 0;
-      }
-      const result = await this.#ask(saved);
+      const result = await this.#ask(saved, once ? undefined : seen.ship);
       if (result === 'early') {
         // the game answered, with the place from before the jump: again in a moment
         this.#lastAskAt = before;
         this.#retryAt = d.now() + RETRY_MS;
         this.#broken = 0;
-      } else if (result === 'interrupted') {
-        // nothing was sent: again at the next good moment for as long as it is wanted, further apart each time
-        this.#lastAskAt = before;
-        this.#retryAt = d.now() + INTERRUPTED_MS[Math.min(this.#broken++, INTERRUPTED_MS.length - 1)];
-      } else if (result === 'away') {
-        // the chat may be open: only a few more, and only right after an arrival
-        if (urgent && this.#answered && this.#retries < RETRIES) {
-          this.#retries++;
-          this.#lastAskAt = before;
-          this.#retryAt = d.now() + RETRY_MS;
-        }
+      } else if (result === 'interrupted' || result === 'away') {
+        // the player broke it off: left alone for a minute, after two in a row for five
+        this.#count.broken++;
+        this.#brokenAt = d.now();
+        this.#owed = true;
+        this.#lastFootAskAt = null;
+        this.#restUntil = d.now() + (++this.#broken > 1 ? BROKEN_AGAIN_MS : BROKEN_REST_MS);
       } else this.#broken = 0;
     } finally {
       this.#busy = false;
+      this.#ownUntil = d.now();
     }
+  }
+
+  /** In flight the carried position does: no need to type for a better one. */
+  #goodEnough(reason: AskReason, s: Pick<AskInput, 'situation' | 'position'>): boolean {
+    if (this.#owed || (reason !== 'loose' && reason !== 'space') || !s.position) return false;
+    return s.position.error < Math.max(GOOD_M, GOOD_OF_HEIGHT * s.position.height);
+  }
+
+  /** The earliest time the next try of its own may be made. */
+  #soonest(reason: AskReason, s: Pick<AskInput, 'situation'>): number {
+    if (s.situation === 'foot') return this.#lastFootAskAt === null ? 0 : this.#lastFootAskAt + FOOT_AT_MOST_MS;
+    const flying = s.situation === 'flying' || s.situation === 'space';
+    return flying && reason !== 'arrived' && this.#lastAskAt !== null ? this.#lastAskAt + FLYING_EVERY_MS : 0;
   }
 
   /** `free` = now when no key is down in the game; a gap is counted when it ends. */
@@ -485,9 +531,9 @@ export class AutoAsk {
     if (now - this.#countSince < SUMMARY_MS) return;
     this.#countSince = now;
     const waited = [...c.waited].filter(([, ms]) => ms >= 500).map(([w, ms]) => `${w} ${Math.round(ms / 1000)} s`);
-    if (c.tries || waited.length) this.note(`last minute: tries ${c.tries}, answered ${c.answered}, not sent ${c.notSent}, waited: ${waited.join(', ') || 'nothing'}, gaps of ${GAPS_MS.join('/')} ms: ${this.#gaps.join('/')}`);
+    if (c.tries || waited.length) this.note(`last minute: tries ${c.tries}, answered ${c.answered}, not sent ${c.notSent}, broken by the player ${c.broken}, waited: ${waited.join(', ') || 'nothing'}, gaps of ${GAPS_MS.join('/')} ms: ${this.#gaps.join('/')}`);
     this.#gaps.fill(0);
-    this.#count = { tries: 0, answered: 0, notSent: 0, waited: new Map() };
+    this.#count = { tries: 0, answered: 0, notSent: 0, broken: 0, waited: new Map() };
   }
 
   /** Stopped for want of an answer: the next landing or arrival is worth one more try. */
@@ -531,14 +577,19 @@ export class AutoAsk {
     this.#blocked = null;
   }
 
-  async #ask(saved: Saved): Promise<'interrupted' | 'away' | 'early' | void> {
+  async #ask(saved: Saved, from?: ShipSample): Promise<'interrupted' | 'away' | 'early' | void> {
     const d = this.#d;
     const restore = () => {
       if (saved.restore() === false) this.note('the clipboard did not come back as it was');
     };
     const began = d.now();
     let by = '';
-    const result = await sendShowLocation(d.keys, this.#answered, (w) => (by = w));
+    // the ship changing what it does while we type is the player at a stick we can't see
+    const moved = () => {
+      const ship = from && d.moment(d.now()).ship;
+      return !!ship && !unchanged(from, ship);
+    };
+    const result = await sendShowLocation({ ...d.keys, moved }, this.#answered, (w) => (by = w));
     this.note(`typed in ${d.now() - began} ms${result === 'typed' ? '' : ', not to the end'}`);
     // After our own write the clipboard holds the command: anything newer is the game's answer or the player's own.
     const giveBack = () => {
@@ -576,7 +627,9 @@ export class AutoAsk {
       restore();
       d.ignoreClipboard();
       this.#answered = true;
-      this.#wantedSince = this.#unsureSince = null;
+      this.#unsureSince = null;
+      this.#owed = false;
+      this.#broken = 0;
       this.#watch.proven();
       this.#clearFailures();
       this.#everAnswered = true;
@@ -597,6 +650,7 @@ export class AutoAsk {
     }
     giveBack();
     this.#unsureSince = d.now();
+    this.#owed = true;
     this.note('the chat is not proven for 10 s');
     this.#last = { at: d.now(), result: 'no answer' };
     // a map or menu that may be open swallows the keys: that is no reason to stop, once

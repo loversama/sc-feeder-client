@@ -11,7 +11,7 @@ import { SituationWatch } from '../../electron/modules/location/situation';
 import { SCAN, COMMAND } from '../../electron/modules/location/typer';
 import { carryOn, livePosition, startCarry, type Motion } from '../../shared/location/carry';
 import { bodyById, pointOf } from '../../shared/location/geo';
-import { badMoment, ARRIVAL_QUIET_MS, QUIET_MS, VK, type MomentInput } from '../../shared/location/moment';
+import { badMoment, QUIET_MS, VK, type MomentInput } from '../../shared/location/moment';
 import { needAsk } from '../../shared/location/ask';
 import { RouteRun, type Route, type RouteInput } from '../../shared/location/route';
 import { boxState } from '../../shared/location/route-words';
@@ -284,16 +284,14 @@ async function busyHands(every: number, sinceArrival: number) {
   return g;
 }
 
-test('4: the first minute after a jump asks in a shorter pause, never while a key is held', async () => {
+test('4: after a jump, too, never while hands are busy', async () => {
   assert.equal(badMoment(good), 'keys just used');
-  assert.equal(badMoment({ ...good, quietMs: ARRIVAL_QUIET_MS }), null);
-  assert.equal(badMoment({ ...good, quietMs: ARRIVAL_QUIET_MS, keyHeld: true }), 'key held');
-  assert.ok(ARRIVAL_QUIET_MS < 1000 && QUIET_MS === 1500);
-  assert.ok((await busyHands(1000, 1000)).lines.some((l) => l.startsWith('asked')));
-  assert.ok((await busyHands(1000, 70_000)).lines.some((l) => l.startsWith('asked')), 'a minute later the position is still lost: as urgent');
+  assert.equal(badMoment({ ...good, keyHeld: true }), 'key held');
+  assert.equal(QUIET_MS, 1500);
+  assert.ok(!(await busyHands(1000, 70_000)).lines.some((l) => l.startsWith('asked')));
 });
 
-test('4: a try that was not sent after a jump is made again at once', async () => {
+test('4: a try the player breaks off: left alone for a minute, after two in a row for five', async () => {
   const g = app();
   g.o.motion = { ...flight };
   g.answers(200_000);
@@ -301,28 +299,29 @@ test('4: a try that was not sent after a jump is made again at once', async () =
   g.o.motion = { ...flight, quantum: true };
   await g.until(at(46, 30));
   g.o.motion = { ...flight, speed: 200 };
-  // a key is pressed while it types
-  let cut = true;
-  Object.defineProperty(g.o, 'held', { get: () => cut && g.clip.c.now.text === COMMAND, set: () => undefined });
+  // a key is pressed while it types, twice
+  let cut = 2;
+  let was = false;
+  Object.defineProperty(g.o, 'held', { get: () => {
+    const typing = g.clip.c.now.text === COMMAND;
+    if (was && !typing) cut--;
+    was = typing;
+    return cut > 0 && typing;
+  }, set: () => undefined });
   g.lines.length = 0;
-  await g.until(at(46, 31));
+  const asked = () => g.lines.filter((l) => l.startsWith('asked (')).length;
+  await g.until(at(46, 40));
   assert.match(g.lines.join(' | '), /interrupted/);
-  cut = false;
-  await g.until(at(46, 36));
+  assert.equal(asked(), 1);
+  await g.until(at(47, 30));
+  assert.equal(asked(), 1, 'a minute of rest');
+  await g.until(at(47, 50));
+  assert.equal(asked(), 2);
+  await g.until(at(52, 30));
+  assert.equal(asked(), 2, 'five minutes after the second');
+  await g.until(at(53, 10));
+  assert.equal(asked(), 3);
   assert.match(g.lines.join(' | '), /answered/);
-  // hands never still while it types: a few tries, then the gap again
-  const h = app();
-  h.o.motion = { ...flight };
-  h.answers(200_000);
-  await h.until(at(45, 30));
-  h.o.motion = { ...flight, quantum: true };
-  await h.until(at(46, 30));
-  h.o.motion = { ...flight, speed: 200 };
-  Object.defineProperty(h.o, 'held', { get: () => h.clip.c.now.text === COMMAND, set: () => undefined });
-  h.lines.length = 0;
-  await h.until(at(46, 55));
-  // 2, 4, then 8 s apart
-  assert.equal(h.lines.filter((l) => l.startsWith('asked')).length, 5);
 });
 
 test('5: after 20 s the settings say what is in the way, and stop saying it', async () => {
@@ -414,20 +413,20 @@ async function standing() {
 }
 const tries = (lines: string[]) => lines.filter((l) => l.startsWith('asked')).length;
 
-test('route: a step that begins is asked for at once, a quarter second without a key being enough', async () => {
+test('route: a step that begins is asked for at the first calm moment, never between keys', async () => {
   const g = await standing();
   await g.until(at(45, 50));
   assert.equal(tries(g.lines), 0);
-  // the route is set while a key goes down every 900 ms
   g.o.routeSince = g.o.now;
   const start = g.o.now;
-  while (g.o.now < start + 3000 && !tries(g.lines)) {
+  while (g.o.now < start + 10_000) {
     g.o.held = (g.o.now - start) % 900 < 100;
     await g.step();
   }
-  assert.equal(tries(g.lines), 1, g.lines.join(' | '));
-  assert.ok(g.o.now - start < 2500, `${g.o.now - start} ms`);
+  assert.equal(tries(g.lines), 0, g.lines.join(' | '));
   g.o.held = false;
+  await g.until(g.o.now + 3000);
+  assert.equal(tries(g.lines), 1, g.lines.join(' | '));
   await g.until(g.o.now + 20_000);
   assert.equal(tries(g.lines), 1, 'answered: nothing more for this step');
   // never while a key is held
@@ -437,7 +436,7 @@ test('route: a step that begins is asked for at once, a quarter second without a
   assert.equal(tries(g.lines), 1);
 });
 
-test('route: keys and another window break tries off; the next good moment gets one, 2, 4, 8 s apart, none a failure', async () => {
+test('route: keys and another window break tries off: a rest each time, none a failure', async () => {
   const g = await standing();
   await g.until(at(46, 30));
   let cut = 2;
@@ -450,14 +449,15 @@ test('route: keys and another window break tries off; the next good moment gets 
   }, set: () => undefined });
   g.o.routeSince = g.o.now;
   await g.until(g.o.now + 3000);
+  assert.equal(tries(g.lines), 1, g.lines.join(' | '));
+  await g.until(g.o.now + 61_000);
   assert.equal(tries(g.lines), 2, g.lines.join(' | '));
   g.o.front = false;
-  await g.until(g.o.now + 10_000);
+  await g.until(g.o.now + 300_000);
   assert.equal(g.auto.waitingFor, 'game not in front');
   assert.equal(tries(g.lines), 2, 'not while another window is in front');
   g.o.front = true;
   await g.until(g.o.now + 3000);
-  assert.equal(g.auto.waitingFor, '');
   assert.match(g.lines.join(' | '), /interrupted.*interrupted.*answered/);
   assert.doesNotMatch(g.lines.join(' | '), /no answer|stopped/);
 });
@@ -472,7 +472,7 @@ test('route: at most three quick tries a minute, and none after a try without an
   assert.equal(needAsk({ ...lost, hurry: true }), 'lost');
 });
 
-test('route: after one unanswered try the next waits the normal gap, then needs no longer quiet', async () => {
+test('route: after an unanswered try the reading stays wanted and waits for calm', async () => {
   const g = await standing();
   g.answers(2);
   g.o.game = [];
@@ -481,11 +481,13 @@ test('route: after one unanswered try the next waits the normal gap, then needs 
   assert.match(g.lines.join(' | '), /no answer/);
   g.answers(2);
   const start = g.o.now;
-  // a key every 900 ms from here on: never 1.5 s of quiet
   while (g.o.now < start + 40_000) {
     g.o.held = (g.o.now - start) % 900 < 100;
     await g.step();
   }
+  assert.equal(tries(g.lines), 1, g.lines.join(' | '));
+  g.o.held = false;
+  await g.until(g.o.now + 3000);
   assert.equal(tries(g.lines), 2, g.lines.join(' | '));
   assert.match(g.lines.join(' | '), /no answer.*asked.*answered/);
 });

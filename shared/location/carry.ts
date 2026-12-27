@@ -69,6 +69,8 @@ export type Motion = {
   landed: boolean;
   /** Quantum drive under way. */
   quantum: boolean;
+  /** The ship's radar height over the ground, metres; null when it says none. */
+  above?: number | null;
   /** The flight computer holds the ship to its nose (not decoupled). Absent = not known. */
   coupled?: boolean;
 };
@@ -100,7 +102,7 @@ export type Carry = {
   heading: number | null;
   steadyS: number;
   /** Where the reading was, and whether the nose has been still and the ship coupled ever since. */
-  from: { lat: number; lon: number; height: number; steady: boolean; speed: number | null };
+  from: { lat: number; lon: number; height: number; steady: boolean; speed: number | null; /** The nose at the first frame after it. */ nose?: number | null };
   /** Since the reading: has the speed stayed, and has the ship been decoupled all the way? */
   even: boolean;
   off: boolean;
@@ -235,7 +237,9 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
   n.steadyS = !still || !coupled ? 0 : c.heading === null && c.at === c.fixAt ? SETTLE_S : c.steadyS + stepS;
   n.heading = m.heading;
   const speed0 = c.from.speed ?? n.speed;
-  n.from = { ...c.from, speed: speed0 };
+  n.from = { ...c.from, speed: speed0, nose: c.from.nose ?? m.heading };
+  // a slow turn is a turn: the straight line between its two ends is not where the nose pointed
+  if (m.heading !== null && n.from.nose != null && Math.abs(wrap180(m.heading - n.from.nose)) > TRACK_HOLD_DEG) n.from.steady = false;
   if (!sameSpeed(n.speed, speed0) || m.landed) n.even = false;
   if (m.coupled !== false) n.off = false;
   const s = n.straight;
