@@ -4,6 +4,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildShip, type Obj } from '../../shared/telemetry/live-model';
 import type { Trip } from '../../shared/telemetry/trip';
+import { stepHighestG, type HighestG } from '../../src/telemetry/widgets/highest-g';
 import { assistRows, flightCells, flightMode, gearOut, modeTitle, quantumState } from '../../src/telemetry/widgets/flight-format';
 
 const ship = (v: Obj = {}, w?: Obj) => buildShip({ class_name: 'RSI_Constellation_Andromeda', flight: { instruments: { speed: 200 }, state: {} }, master_mode: { mode: 'VEHICLE_MASTER_MODE_SCM' }, ...v }, w);
@@ -115,4 +116,25 @@ test('landing: "No new data" is about the game, not about a slow PC', () => {
   // the app itself is stuck
   assert.ok(silentFor(10_000, 9_900, 15_200) > QUIET_MS);
   assert.equal(silentFor(10_000, 0, 10_000), 0, 'nothing heard yet is no silence');
+});
+
+test("the highest g counts from getting in, not the game's own, which stays with the ship", () => {
+  let was: HighestG | null = null;
+  const at = (key: string | null, g: number | null, games: number | null) => (was = stepHighestG(was, key, g, games))?.highest ?? null;
+  // boarding a ship that once crashed
+  assert.equal(at('me|a', 1, 1146.8), 1);
+  assert.equal(at('me|a', -4.2, 1146.8), 4.2);
+  assert.equal(at('me|a', 1, 1146.8), 4.2);
+  // a reading without values changes nothing
+  assert.equal(at('me|a', null, null), 4.2);
+  assert.equal(at('me|a', 1, 1146.8), 4.2);
+  // out, and in again
+  assert.equal(at(null, null, null), null);
+  assert.equal(at('me|a', 1, 1146.8), 1);
+  // a new ship: the game's own catches a peak between two readings
+  assert.equal(at('me|b', 1, 1), 1);
+  assert.equal(at('me|b', 3, 7.3), 7.3);
+  assert.equal(at('me|b', 1, 7.3), 7.3);
+  // the game counts anew
+  assert.equal(at('me|b', 1, 1), 1);
 });

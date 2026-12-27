@@ -42,7 +42,9 @@ const words = computed(() => (props.landed ? 'Landed' : props.quiet ? 'No new da
 const unit = computed(() => (words.value.startsWith('T') ? '\u00a0s' : ''));
 
 /** One size step up in a large panel. */
-const big = computed(() => W.value > 380);
+const big = computed(() => W.value > 380 && H.value > 170);
+/** A low, wide panel: a smaller ship, and the alarm beside it, not under it. */
+const low = computed(() => H.value < 140);
 const G = computed(() => H.value - (big.value ? 38 : 28));
 const BACK = 10, AHEAD = 15;
 const perS = computed(() => W.value / (BACK + AHEAD));
@@ -74,7 +76,7 @@ const LEG = computed(() => (big.value ? 7 : 5));
 const ship = computed(() => {
   const s = side.value;
   if (!s || loaded.value !== s.url) return null;
-  const k = Math.min((big.value ? 170 : 114) / s.w, (big.value ? 88 : 60) / s.h);
+  const k = Math.min((big.value ? 170 : 114) / s.w, (big.value ? 88 : low.value ? 32 : 60) / s.h);
   const w = s.w * k, h = s.h * k, leg = s.feet.length ? LEG.value : 0;
   return { url: s.url, w, h, leg, feet: s.feet.map((f) => ({ x: (f.x - 0.5) * w, up: leg + f.up * h })) };
 });
@@ -85,7 +87,7 @@ const note = computed(() => {
   const t = tone.value === 'bad' ? 'Too fast' : tone.value === 'warn' ? 'Slow down' : '';
   if (!t) return null;
   const w = big.value ? 108 : 82, h = big.value ? 28 : 21;
-  return { t, w, h, x: Math.min(W.value - w, Math.max((goal.value?.x ?? 0) + 12, x0.value + 34)), y: G.value - h - 9 };
+  return { t, w, h, x: Math.min(W.value - w, Math.max((goal.value?.x ?? 0) + 12, x0.value + (low.value ? 72 : 34))), y: G.value - h - 9 };
 });
 </script>
 
