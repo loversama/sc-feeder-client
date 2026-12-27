@@ -102,7 +102,7 @@ function load(koffi: any): WinKeys {
   function keptOut(): boolean {
     const marked = askingFormats.filter(there);
     if (!marked.length) return false;
-    const seq = GetClipboardSequenceNumber();
+    const seq: number = GetClipboardSequenceNumber();
     if (seq && asked?.seq === seq) return asked.kept;
     if (!OpenClipboard(0)) return true;
     try {
