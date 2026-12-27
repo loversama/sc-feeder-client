@@ -11,7 +11,7 @@ const at = (lat: number, lon: number, r: number) => {
 };
 const place = (id: string) => {
   const [, , on, lat, lon, d] = SURFACE_PLACES.find((p) => p[0] === id)!;
-  return { on, lat, lon, r: d ?? bodyById(on)!.radius + 100 };
+  return { on, lat, lon, r: d || bodyById(on)!.radius + 100 };
 };
 const lorville = place('lorville');
 const MISSION = '11111111-1111-1111-1111-111111111111';
