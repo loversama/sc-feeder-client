@@ -165,7 +165,8 @@ contextBridge.exposeInMainWorld('voidlogMap', {
         },
     },
     ...(popOutOffered === 'main' ? { popOut: (): Promise<boolean> => ipcRenderer.invoke('voidlog-map:pop-out') } : {}),
-    ...(popOutOffered === 'popout' ? { isPopout: true } : {}),
+    // in the pop-out a link to another page opens in the main window, so that the map stays
+    ...(popOutOffered === 'popout' ? { isPopout: true, openInMain: (path: string): Promise<boolean> => ipcRenderer.invoke('voidlog-map:open-in-main', path) } : {}),
     onFrame: (callback: (frame: unknown) => void): (() => void) => {
         const listener = (_: unknown, frame: unknown) => callback(frame);
         ipcRenderer.on('voidlog-map:frame', listener);
