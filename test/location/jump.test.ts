@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AutoAsk, BLOCKED_SAY_MS, BLOCKED_TEXT, RETRIES, type AutoDeps } from '../../electron/modules/location/auto-ask';
-import { clipboardEmpty, MAX_PICTURE_PIXELS, readOpenText, saveClipboard, type Board, type Marks, type Picture } from '../../electron/modules/location/clipboard-guard';
+import { clipboardEmpty, clipboardPart, readOpenText, saveClipboard, type Board, type Marks } from '../../electron/modules/location/clipboard-guard';
 import { LocationService } from '../../electron/modules/location/location-service';
 import { SituationWatch } from '../../electron/modules/location/situation';
 import { SCAN, COMMAND } from '../../electron/modules/location/typer';
@@ -26,26 +26,18 @@ const line = (height: number, when: number, lat = 10) => {
 const flight: Motion = { aboard: true, heading: 90, speed: 0, climb: 0, altitude: null, landed: false, quantum: false };
 
 type Content = { text?: string; html?: string; image?: number; files?: boolean; private?: boolean };
-const picture = (id: number, width = 4, height = 4, alpha = 255): Picture & { id: number } => ({ id, getSize: () => ({ width, height }), toBitmap: () => Buffer.alloc(16, Buffer.from([id, id, id, alpha])) });
-
 /** A clipboard of our own, seen the two ways the app sees one. */
 function clipboard(start: Content) {
-  const c = { now: start, seq: 1, size: 4 };
+  const c = { now: start, seq: 1 };
   const set = (v: Content) => ((c.now = v), c.seq++);
   const formats = () => [...(c.now.text !== undefined ? ['text/plain'] : []), ...(c.now.html !== undefined ? ['text/html'] : []), ...(c.now.image !== undefined ? ['image/png'] : []), ...(c.now.files ? ['text/uri-list'] : [])];
-  const board: Board<Picture & { id?: number }> = {
-    availableFormats: formats,
-    readText: () => c.now.text ?? '',
-    readHTML: () => c.now.html ?? '',
-    readRTF: () => '',
-    readImage: () => picture(c.now.image ?? 0, c.size, c.size),
-    write: (d) => void set({ text: d.text, html: d.html, image: (d.image as { id: number } | undefined)?.id }),
-    clear: () => void set({}),
-  };
+  const board: Board = { availableFormats: formats, readText: () => c.now.text ?? '' };
   const marks: Marks = {
     clipboardPrivate: () => !!c.now.private,
     clipboardFormats: () => formats().length,
-    clipboardFormatNames: () => [...(c.now.image !== undefined ? ['#2', '#8', '#17', 'PNG'] : []), ...(c.now.text !== undefined ? ['#13'] : [])],
+    clipboardTake: () => (c.now.files ? 'refused' : formats().length ? [{ format: 1, data: Buffer.from(JSON.stringify(c.now)) }] : []),
+    clipboardPut: (entries) => (set(entries.length ? (JSON.parse(Buffer.from(entries[0].data).toString()) as Content) : {}), true),
+    clipboardSeq: () => c.seq,
   };
   return { c, set, board, marks };
 }
@@ -95,7 +87,7 @@ function app(start: Content = { text: 'my note' }) {
     situation,
     moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: o.motion.quantum }),
     readClipboard: () => readOpenText(clip.board, clip.marks),
-    saveClipboard: () => saveClipboard(clip.board, clip.marks),
+    saveClipboard: () => saveClipboard(clip.marks),
     clipboardPrivate: () => clip.marks.clipboardPrivate(),
     clipboardEmpty: () => clipboardEmpty(clip.board, clip.marks),
     take: (p, when) => service.take(p, when),
@@ -220,29 +212,31 @@ test('2: a position a jump ended is asked for as after an arrival, in open space
   assert.equal(s.arrivedAt, T + 40_000);
 });
 
-test('3: a picture is given back the same; files, unknown kinds, private and huge ones mean no typing', () => {
-  const p = clipboard({ image: 5, html: '<img>' });
-  const saved = saveClipboard(p.board, p.marks)!;
-  p.set({ text: COMMAND });
+test('3: what was there is given back; files and private content mean no typing', () => {
+  const p = clipboard({ image: 5, text: 'with a caption' });
+  const saved = saveClipboard(p.marks)!;
+  p.set({ text: '/showlocation' });
   assert.equal(saved.restore(), true);
-  assert.deepEqual([p.c.now.image, p.c.now.html], [5, '<img>']);
-  // what came back is not what was there
-  const q = clipboard({ image: 5 });
-  const bad = saveClipboard(q.board, q.marks)!;
-  q.board.write = () => void q.set({ image: 6 });
-  assert.equal(bad.restore(), false);
-  assert.equal(saveClipboard(clipboard({ files: true }).board, clipboard({ files: true }).marks), null);
-  assert.equal(saveClipboard(clipboard({ image: 5, private: true }).board, clipboard({ image: 5, private: true }).marks), null);
-  for (const names of [['#2', '#15'], ['#8', 'FileGroupDescriptorW'], ['#8', 'Biff12'], null]) {
-    const r = clipboard({ image: 5 });
-    assert.equal(saveClipboard(r.board, { ...r.marks, clipboardFormatNames: () => names }), null, String(names));
-  }
-  const big = clipboard({ image: 5 });
-  big.c.size = Math.ceil(Math.sqrt(MAX_PICTURE_PIXELS)) + 1;
-  assert.equal(saveClipboard(big.board, big.marks), null);
-  const cut = clipboard({ image: 5 });
-  cut.board.readImage = () => picture(5, 4, 4, 254);
-  assert.equal(saveClipboard(cut.board, cut.marks), null, 'see-through: left alone, before anything is typed');
+  assert.deepEqual(p.c.now, { image: 5, text: 'with a caption' });
+  let looked = 0;
+  const q = clipboard({ files: true });
+  const counting = { ...q.marks, clipboardTake: () => (looked++, q.marks.clipboardTake()) };
+  assert.equal(saveClipboard(counting), null);
+  assert.equal(saveClipboard(counting), null);
+  assert.equal(looked, 1, 'a refused copy is not looked through again');
+  const busy = clipboard({ text: 'x' });
+  assert.equal(saveClipboard({ ...busy.marks, clipboardTake: () => null, clipboardSeq: () => 91 }), null);
+  assert.ok(saveClipboard({ ...busy.marks, clipboardSeq: () => 91 }), 'a busy clipboard is tried again');
+  assert.equal(saveClipboard(clipboard({ image: 5, private: true }).marks), null);
+});
+
+test('which kinds are copied as bytes, which Windows makes again, and which stop it', () => {
+  const part = (f: number, name = '') => clipboardPart(f, name);
+  for (const f of [1, 7, 8, 13, 16, 17]) assert.equal(part(f), 'copy', `#${f}`);
+  for (const n of ['PNG', 'HTML Format', 'Rich Text Format', 'CanIncludeInClipboardHistory', 'SomethingOfItsOwn']) assert.equal(part(0xc100, n), 'copy', n);
+  assert.deepEqual([part(2), part(9), part(0xc001, 'DataObject'), part(0xc002, 'Ole Private Data')], ['skip', 'skip', 'skip', 'skip']);
+  for (const f of [3, 14, 15, 0x80, 0x300]) assert.equal(part(f), 'refuse', `#${f}`);
+  for (const n of ['FileNameW', 'FileGroupDescriptorW', 'Shell IDList Array', 'Embed Source', 'Object Descriptor', 'Link Source']) assert.equal(part(0xc100, n), 'refuse', n);
 });
 
 const good: MomentInput = { now: T, gameInFront: true, keyHeld: false, lastKeyAt: T - 500, open: null, menu: false, down: false, lastFightAt: null, landing: false, jumping: false, capsLock: false, clipboardSafe: true };

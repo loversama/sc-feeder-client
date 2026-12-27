@@ -35,14 +35,14 @@ async function main() {
   /** Saved, overwritten by our command, given back: `read` must say the same before and after. */
   const givenBack = (what: string, read: () => string) => {
     const before = read(), kinds = listed();
-    const saved = saveClipboard(clipboard, win);
+    const saved = saveClipboard(win);
     if (!saved) return check(false, `${what}: taken`, kinds);
     clipboard.writeText('/showlocation');
     const same = saved.restore();
     const after = read();
     check(same !== false && after === before, `${what}: given back the same`, `${before.slice(0, 24)} -> ${after.slice(0, 24)} | ${kinds}`);
   };
-  const refused = (what: string) => check(saveClipboard(clipboard, win) === null, `${what}: nothing is typed`, listed());
+  const refused = (what: string) => check(saveClipboard(win) === null, `${what}: nothing is typed`, listed());
   const picture = () => ps(PIXELS);
 
   ps(`${BITMAP}; [Windows.Forms.Clipboard]::SetImage($b)`);
@@ -63,19 +63,19 @@ async function main() {
   clipboard.write({ image: nativeImage.createFromBitmap(solid, { width: 64, height: 64 }), html: '<img src="x.png">' });
   givenBack('a solid picture copied with its HTML', () => `${clipboard.readImage().toBitmap().toString('base64')}|${clipboard.readHTML()}`);
 
-  // Refused: see-through pictures, however they were copied (cut-outs from paint programs and browsers)
+  // See-through pictures (cut-outs from paint programs and browsers) come back as they were, too
   const half = Buffer.from(solid);
   for (let i = 0; i < half.length; i += 4) half[i + 3] = (i / 4) % 256;
   clipboard.write({ image: nativeImage.createFromBitmap(half, { width: 64, height: 64 }), html: '<img src="x.png">' });
-  refused('a see-through picture copied with its HTML');
+  givenBack('a see-through picture copied with its HTML', () => `${clipboard.readImage().toBitmap().toString('base64')}|${clipboard.readHTML()}`);
   // only every fourth pixel drawn, the rest see-through, with a PNG beside the bitmap
   ps(`$b = New-Object Drawing.Bitmap 320, 200; for ($x = 0; $x -lt 320; $x += 4) { $b.SetPixel($x, 8, [Drawing.Color]::Red) }; $m = New-Object IO.MemoryStream; $b.Save($m, [Drawing.Imaging.ImageFormat]::Png); $d = New-Object Windows.Forms.DataObject; $d.SetImage($b); $d.SetData('PNG', $false, $m); [Windows.Forms.Clipboard]::SetDataObject($d, $true)`);
-  refused('a see-through cut-out with a PNG beside its bitmap');
+  givenBack('a see-through cut-out with a PNG beside its bitmap', picture);
 
   ps(`$f = New-Object Collections.Specialized.StringCollection; [void]$f.Add("$env:WINDIR\\win.ini"); [Windows.Forms.Clipboard]::SetFileDropList($f)`);
   refused('copied files');
   ps(`${BITMAP}; $d = New-Object Windows.Forms.DataObject; $d.SetImage($b); $d.SetData('SomethingOfItsOwn', 'x'); [Windows.Forms.Clipboard]::SetDataObject($d, $true)`);
-  refused('a picture with a kind of content nobody knows');
+  givenBack('a picture with a kind of content of its own', () => `${picture()} ${ps("[Windows.Forms.Clipboard]::ContainsData('SomethingOfItsOwn')")}`);
   ps(`${BITMAP}; $d = New-Object Windows.Forms.DataObject; $d.SetImage($b); $d.SetData('ExcludeClipboardContentFromMonitorProcessing', 'x'); [Windows.Forms.Clipboard]::SetDataObject($d, $true)`);
   refused('a picture marked private');
 
@@ -96,13 +96,11 @@ async function main() {
   refused('text marked 0 (a password)');
   check(text() === 'a note', 'text marked 0 is left as it was');
 
-  // PROBE: a bare 32 bit DIB, as an old screenshot key leaves it
-  for (const [what, alpha] of [['alpha 0 everywhere', '0'], ['alpha mixed', '($i % 256)'], ['alpha 255', '255']]) {
+  // A bare 32 bit DIB, as an old screenshot key leaves it: whatever its alpha bytes say, they come back as they were
+  const dib = () => ps(`$m = [Windows.Forms.Clipboard]::GetData('DeviceIndependentBitmap'); if ($m -eq $null) { 'no DIB' } else { "$($m.Length) " + [BitConverter]::ToString([Security.Cryptography.SHA256]::Create().ComputeHash($m.ToArray())) }`);
+  for (const [what, alpha] of [['alpha 0 everywhere', '0'], ['alpha mixed', '($i % 256)']]) {
     ps(`$m = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter($m); $w.Write([int]40); $w.Write([int]64); $w.Write([int]64); $w.Write([int16]1); $w.Write([int16]32); foreach ($x in 0..5) { $w.Write([int]0) }; for ($i = 0; $i -lt 4096; $i++) { $w.Write([byte[]]@(10, 20, ($i % 256), ${alpha})) }; $d = New-Object Windows.Forms.DataObject; $d.SetData('DeviceIndependentBitmap', $false, $m); [Windows.Forms.Clipboard]::SetDataObject($d, $true)`);
-    const px = clipboard.availableFormats().includes('image/png') ? clipboard.readImage().toBitmap() : Buffer.alloc(0);
-    const alphas = new Set<number>();
-    for (let i = 3; i < px.length; i += 4) alphas.add(px[i]);
-    console.log(`# PROBE ${what}: ${listed()} | ${px.length} bytes, ${alphas.size} alpha value(s), first ${[...alphas][0]} | taken: ${saveClipboard(clipboard, win) !== null}`);
+    givenBack(`a bare screenshot, ${what}`, dib);
   }
 
   ps(`[Windows.Forms.Clipboard]::SetText('a note')`);
