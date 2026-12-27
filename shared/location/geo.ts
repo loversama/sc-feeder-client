@@ -99,6 +99,10 @@ export function step(from: LatLon, heading: number, metres: number, radius: numb
   return { lat: deg(lat), lon: wrap180(deg(lon)) };
 }
 
+const HEIGHTS = new Map(SURFACE_PLACES.flatMap(([id, , , , , , h]) => (h === undefined ? [] : [[id, h] as const])));
+/** A listed place's height above its body's radius, where StarMap says it. */
+export const placeHeight = (id: string | undefined): number | undefined => (id ? HEIGHTS.get(id) : undefined);
+
 export type NearPlace = { id: string; name: string; distance: number; bearing: number };
 
 /** The closest listed place on that body, with the way there. Stations hanging far overhead are not "near". */
@@ -124,9 +128,9 @@ export const AT_SITE_UP_M = 100;
 export function siteAt(body: Body, s: Spot): Site | null {
   const near = SURFACE_PLACES.filter(([, , on, lat, lon]) => on === body.id && groundDistance(s, { lat, lon }, body.radius) <= AT_SITE_M);
   if (near.length !== 1) return null;
-  const [id, name, , lat, lon, dist] = near[0];
-  // as `siteNamed`: a place listed without a distance from the centre stands on the body's radius
-  const height = dist ? dist - body.radius : 0;
+  const [id, name, , lat, lon, dist, ground] = near[0];
+  // as `siteNamed`: what does not hang above the ground has its ground height, where known
+  const height = dist ? dist - body.radius : (ground ?? 0);
   return Math.abs(height - s.height) <= AT_SITE_UP_M ? { id, name, body, lat, lon, height } : null;
 }
 
@@ -143,8 +147,8 @@ export function siteNamed(names: string[], system: string | null): Site | null {
     const found = SURFACE_PLACES.filter(([, name, on]) => plain(name) === wanted && (!system || bodyById(on)?.system === system));
     const body = found.length === 1 ? bodyById(found[0][2]) : null;
     if (!body) continue;
-    const [id, name, , lat, lon, dist] = found[0];
-    return { id, name, body, lat, lon, height: dist ? dist - body.radius : 0 };
+    const [id, name, , lat, lon, dist, height] = found[0];
+    return { id, name, body, lat, lon, height: dist ? dist - body.radius : (height ?? 0) };
   }
   return null;
 }
