@@ -93,6 +93,17 @@ test('TelemetryState: partial frames keep other sections; absent fields are defa
   assert.equal(s.section('actor', 4500), undefined, 'actor stale after 3 s');
 });
 
+test('TelemetryState: a dropout of under 2 s beyond stale writes nothing', () => {
+  const s = new TelemetryState();
+  const both = { ...actorFrame(), ...vehicleFrame() };
+  s.applyFrame(both, 0);
+  s.applyFrame(both, 100);
+  assert.deepEqual(s.tick(3600), [], 'stale, but not gone yet');
+  assert.equal(s.section('vehicle', 3600), undefined, 'the pages still call it stale');
+  assert.deepEqual(s.applyFrame(both, 4400), []);
+  assert.deepEqual(s.tick(9500).map((e) => e.type).sort(), ['actor_telemetry_lost', 'vehicle_exited']);
+});
+
 test('TelemetryState: a crew role change says it plainly, not as game constants', () => {
   const s = new TelemetryState();
   s.applyFrame({ actor: { state: { crew_role: 'ACTOR_CREW_ROLE_UNSPECIFIED' } } }, 100);
@@ -114,8 +125,8 @@ test('TelemetryState: derives vehicle, gear, oxygen, shield, balance events', ()
   // native game events
   const e3 = s.applyFrame({ events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_ENTER_SEAT' }] } }, 300);
   assert.ok(e3.some((e) => e.type === 'game_actor_enter_seat'));
-  // vehicle section goes stale → exited
-  const e4 = s.applyFrame(actorFrame(), 3400);
+  // vehicle section quiet for longer than a dropout → exited
+  const e4 = s.applyFrame(actorFrame(), 5400);
   assert.ok(e4.some((e) => e.type === 'vehicle_exited'));
 });
 
