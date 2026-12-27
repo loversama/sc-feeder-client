@@ -1,0 +1,22 @@
+import type { Theme } from './types';
+
+/** Drake: an old computer terminal. Copper lines, cream letters, `< TITLE >` between double lines, outlined blocks. */
+export const DRAKE: Theme = {
+  id: 'drake',
+  name: 'Drake',
+  color: {
+    bg: '#100c08', panel: '#15100a', raise: '#261b0f',
+    strong: '#ffe4b5', text: '#f7cf95', dim: '#d9a666', faint: '#c08a4c', title: '#ffd896',
+    line: '#7d552a', lineSoft: '#4a331b', track: '#7d552a',
+    acc: '#e09a45', accHi: '#f0b566', acc2: '#a8743a', onAcc: '#1a1006',
+    data: '#ffcf8a', shield: '#ffe4b5', heart: '#ffe4b5', heartHi: '#fff1d6', alarm: '#ff5548', onAlarm: '#1d0402',
+  },
+  frame: { shape: 'square', corners: [false, false, false, false], size: 0, line: 'double' },
+  title: { style: 'centred', mark: 'none', pattern: 'double-line', wrap: 'angles' },
+  keys: { style: 'outline', selected: 'fill-stars' },
+  bars: 'outlined',
+  ring: { ticks: 'degree', ornament: 'double', shields: 'blocks' },
+  face: { title: 'vt323', number: 'vt323' },
+  ground: 'scanlines',
+  empty: 'dashes',
+};

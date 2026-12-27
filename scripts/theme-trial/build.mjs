@@ -1,0 +1,34 @@
+/** node scripts/theme-trial/build.mjs <out dir>: one css file per trial theme. `$acc` in a drawing becomes the theme's colour. */
+import { build } from 'esbuild';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const dir = path.resolve(import.meta.dirname, '../../src/telemetry/theme-trial');
+const out = path.resolve(process.argv[2]);
+fs.mkdirSync(out, { recursive: true });
+/** The degree scale round the ring, as lines: a picture inside a stylesheet can't use the page's letters. */
+const DIGIT = ['M0 0H2V4H0Z', 'M0 0H1V4M0 4H2', 'M0 0H2V2H0V4H2', 'M0 0H2V4H0M0 2H2', 'M0 0V2H2M2 0V4', 'M2 0H0V2H2V4H0', 'M2 0H0V4H2V2H0', 'M0 0H2L1 4', 'M0 0H2V4H0ZM0 2H2', 'M2 2H0V0H2V4H0'];
+const degrees = (c) => {
+  let ticks = '', words = '';
+  for (let d = 0; d < 360; d += 5) {
+    if (d % 90 === 0) continue;
+    ticks += `<path d='M100 ${d % 10 ? 0 : -1.2}V-2.6' transform='rotate(${d} 100 100)'/>`;
+    if (d % 30 === 0) words += `<g transform='rotate(${d} 100 100) translate(${100 - 4.6} -9.4)'>${String(d).padStart(3, '0').split('').map((n, i) => `<path transform='translate(${i * 3.6})' d='${DIGIT[n]}'/>`).join('')}</g>`;
+  }
+  return `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}' stroke-width='.7'>${ticks}<circle cx='100' cy='100' r='102.6' stroke-width='.5'/>${words}</svg>`;
+};
+for (const id of ['drake', 'origin', 'kruger']) {
+  if (!fs.existsSync(path.join(dir, `${id}.css`))) continue;
+  const js = await build({ entryPoints: [path.join(dir, `${id}.ts`)], bundle: true, write: false, format: 'esm' });
+  const theme = Object.values(await import(`data:text/javascript;base64,${Buffer.from(js.outputFiles[0].text).toString('base64')}`))[0];
+  const vars = Object.entries(theme.color).map(([k, v]) => `--th-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${v};`).join(' ');
+  const draw = (css) => css
+    .replace(/degrees\(\)/g, () => `svg(\`${degrees(theme.color.acc2)}\`)`)
+    .replace(/svg\(`([\s\S]*?)`\)/g, (_, s) => {
+      const body = s.replace(/\$(\w+)/g, (m, k) => { if (!theme.color[k]) throw new Error(`${id}: no colour ${k}`); return theme.color[k]; }).replace(/\s*\n\s*/g, '');
+      return `url("data:image/svg+xml,${encodeURIComponent(body.replace('<svg ', "<svg xmlns='http://www.w3.org/2000/svg' ")).replace(/'/g, '%27')}")`;
+    })
+    .replace(/url\((fonts\/[^)]+)\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(dir, f)).toString('base64')})`);
+  const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
+  fs.writeFileSync(path.join(out, `${id}.css`), `:root[data-theme='${id}'] { ${vars} }\n${read('base.css')}\n${draw(read(`${id}.css`))}`);
+}

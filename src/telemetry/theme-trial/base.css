@@ -1,0 +1,39 @@
+/*
+ * What every trial theme shares: colour names, and the frame drawn on a layer of its own, so that a theme never
+ * needs room. Nothing here or in a theme sets a width, height, padding, gap or position of content.
+ * P = panel, IN = its inside, H = its title row (telemetry panels and person panels have two sets of names).
+ */
+:root[data-theme] {
+  & .tl {
+    --tl-acc: var(--th-acc); --tl-acc-hi: var(--th-acc-hi); --tl-on-acc: var(--th-on-acc);
+    --tl-bg: var(--th-bg); --tl-panel: var(--th-panel); --tl-raise: var(--th-raise);
+    --tl-strong: var(--th-strong); --tl-text: var(--th-text); --tl-dim: var(--th-dim); --tl-faint: var(--th-faint);
+    --tl-line: var(--th-line); --tl-line-soft: var(--th-line-soft); --tl-track: var(--th-track); --tl-data: var(--th-data);
+    --tl-bad: var(--th-alarm); --tl-on-bad: var(--th-on-alarm);
+  }
+  /* a healthy shield has its own colour: the accent of a warm theme would read as a weak one */
+  & .tl :is(.face, .labels text, .sides > div, .total .tl-v, .total .tl-bar, .hs) { --tl-acc: var(--th-shield); }
+  & .tl :is(.tl-panel, .void-panel) { background: none; clip-path: none; }
+  & .tl :is(.tl-panel > .in, .void-panel > .void-panel-in) { position: relative; isolation: isolate; clip-path: none; background: none; }
+  & .tl :is(.tl-panel > .in, .void-panel > .void-panel-in)::before { content: ''; position: absolute; inset: -1px; z-index: -1; pointer-events: none; }
+  & .tl :is(.tl-panel > .in > header, .void-panel-h) { background: none; border-bottom-color: transparent; }
+  & .tl .void-panel :is(.ttl) { color: var(--th-title); }
+  & .tl .tl-panel > .in > header h3 { color: var(--th-title); }
+  /* literal whites of the shared person panels */
+  & .tl :is(.bar b, .type b, .kv b, .bar button.on, .bar button:hover) { color: var(--th-strong); }
+  & .tl .bar.warn b { color: var(--tl-warn); }
+  & .tl .bar.bad b { color: var(--tl-bad); }
+  /* a person drawn without gear: the theme's tint. Injured parts keep their own colours */
+  & .tl svg path[stroke='#6a6890'] { stroke: var(--th-faint); fill: color-mix(in srgb, var(--th-acc) 16%, var(--th-panel)); }
+  & .tl svg ellipse[stroke='#8484fc'] { stroke: var(--th-acc); }
+  & .tl svg ellipse[fill='#8484fc'] { fill: var(--th-acc); }
+
+  /* an alarm is a solid red block with its word, in every theme; nothing else is filled red */
+  & .tl :is(.sides .tl-bar.bad + b, .bar.bad p b, .cms .tl-v.bad) { background: var(--th-alarm); color: var(--th-on-alarm) !important; box-shadow: 0 0 0 2px var(--th-alarm); }
+  & .tl .sides .tl-bar.bad + b { justify-self: end; }
+  & .tl .bar.bad p b { line-height: 1; box-shadow: 0 0 0 1px var(--th-alarm); }
+  & .tl .labels text.down { fill: var(--th-on-alarm); stroke: var(--th-alarm); stroke-width: 4.4px; stroke-linejoin: miter; }
+  @container (max-width: 250px) { & .tl .labels text.down { stroke-width: 6px; } }
+  & .tl :is(li.alert .tg, .run .alert > b) { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 2px var(--th-alarm); justify-self: start; }
+}
+:root[data-theme] .tl :is(.hm, .pulse, .trace, .vm.heart):not(.warn, .bad, .na) { --tl-acc: var(--th-heart); --tl-acc-hi: var(--th-heart-hi); }

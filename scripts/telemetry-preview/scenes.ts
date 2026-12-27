@@ -66,6 +66,16 @@ const weaponsDown = (f: Obj): Obj => {
     weapons: { ...d.weapons, weapons: [gun('KLWE_LaserRepeater_S3', {}), gun('KLWE_LaserRepeater_S3', {}), gun('BEHR_LaserCannon_S4', {}), gun('GATS_BallisticGatling_S2', { is_powered: true })] },
   };
 };
+/** The moment on the picked theme pictures: rear shield down and hit, everything else in order. */
+const picked = (f: Obj): Obj => {
+  const d = damaged(f);
+  return {
+    ...d,
+    actor: { ...f.actor, state: d.actor.state },
+    vehicle: { state: { ...d.vehicle.state, health: 0.72, power: f.vehicle.state.power, annunciators: { ...d.vehicle.state.annunciators, thr: N, cool: N, qdrv: N, misl: N }, flight: { ...d.vehicle.state.flight, instruments: { ...d.vehicle.state.flight.instruments, hydrogen_fuel: 0.58, quantum_fuel: 0.74 } } } },
+    weapons: { ...d.weapons, countermeasures: [{ type: 'COUNTERMEASURE_TYPE_DECOY', amount: 24 }, { type: 'COUNTERMEASURE_TYPE_NOISE', amount: 6 }] },
+  };
+};
 /** Much of everything: five kinds of guns in three states, four countermeasure kinds, a ship with many turret seats. */
 const much = (f: Obj): Obj => ({
   ...damaged(f),
@@ -107,6 +117,7 @@ export const SCENES: Record<string, Scene> = {
   'sheet-landed': { until: 690, edit: sheet(false, 'DEPLOYED', { speed: 0, heading: 173, radar_altitude: 0, vertical_speed_indicator: 0 }, { landed: true }), then: [{ ago: 0, local: drive({ phase: 2 }) }] },
 
   flight: { until: 690 },
+  picked: { until: 690, edit: picked },
   // weapons down with their light lit: outside, and in an armistice zone
   wpnlit: { until: 690, edit: weaponsDown, local: { actor: { state: { whereabouts: { path: [{ label: 'Stanton System' }, { id: 'microtech', label: 'microTech' }] } } } } },
   armistice: { until: 690, edit: weaponsDown, local: { actor: { state: { whereabouts: { path: [{ label: 'Stanton System' }, { id: 'microtech', label: 'microTech' }], armistice: true } } } } },
