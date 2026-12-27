@@ -5,11 +5,11 @@
   --k-own: linear-gradient(90deg, #7b6431, #221609 78%); --k-lost: linear-gradient(90deg, #7d1a1d, #2a0b0b 78%);
   --glow: radial-gradient(ellipse at 50% 40%, rgba(178, 60, 32, 0.2), transparent 75%);
   --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M1 1H51V5H55V9H59V51H55V55H51V59H9V55H5V51H1Z' stroke='#c4532f' stroke-width='2'/></svg>`);
-  --frame-large: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M1 1H43V9H51V17H59V43H51V51H43V59H17V51H9V43H1Z' stroke='#c4532f' stroke-width='2.4'/></svg>`);
+  --frame-large: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M1 1H51V5H55V9H59V43H51V51H43V59H17V51H9V43H1Z' stroke='#c4532f' stroke-width='2.4'/></svg>`);
   --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M1 1H51V5H55V9H59V51H55V55H51V59H9V55H5V51H1Z' stroke='#fbbf24' stroke-width='2'/></svg>`);
   --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M1 1H51V5H55V9H59V51H55V55H51V59H9V55H5V51H1Z' stroke='$alarm' stroke-width='2.4'/></svg>`);
   /* oxblood lit from the middle */
-  --surface: radial-gradient(ellipse at 50% 45%, #43150b, #2c0c06 45%, #130403 95%);
+  --surface: radial-gradient(ellipse at 50% 45%, #49140a, #32100a 52%, #130403 96%);
   --surface-warn: #1f1507; --surface-bad: #2b0709;
   --clip: polygon(-1px -1px, calc(100% - 8px) -1px, calc(100% - 8px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 8px, calc(100% + 1px) 8px, calc(100% + 1px) calc(100% - 8px), calc(100% - 3px) calc(100% - 8px), calc(100% - 3px) calc(100% - 3px), calc(100% - 8px) calc(100% - 3px), calc(100% - 8px) calc(100% + 1px), 8px calc(100% + 1px), 8px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 8px), -1px calc(100% - 8px));
   --tab: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><defs><linearGradient id='g' x2='0' y2='1'><stop stop-color='#8c2a17'/><stop offset='1' stop-color='#5c190d'/></linearGradient></defs><path d='M.75 .75H79V9.500H72V18.500H65V28.250H.75Z' fill='url(#g)' stroke='#c2553a' stroke-width='1.5'/></svg>`);
@@ -79,5 +79,6 @@
   /* cream and gold for your own, so it can't be taken for a loss */
   & .story.win { --tone: #ffe3a8; --ink: #ffeac0; & .mark { background: #ffe3a8; border-color: #ffe3a8; } }
   & .story:is(.win, .loss) { border-left-color: var(--tone); }
+  & .story { position: relative; &::after { content: ''; position: absolute; right: 0; bottom: 0; width: 13px; height: 13px; pointer-events: none; background: svg(`<svg viewBox='0 0 13 13' width='13' height='13'><path d='M12.500 .5H6.500V6.500H.5V13' fill='none' stroke='$line'/></svg>`); } }
   & .story { clip-path: polygon(0 0, 100% 0, 100% calc(100% - 12px), calc(100% - 6px) calc(100% - 12px), calc(100% - 6px) calc(100% - 6px), calc(100% - 12px) calc(100% - 6px), calc(100% - 12px) 100%, 0 100%); }
 }
