@@ -25,3 +25,6 @@
 /* 95 %: as wide as Inter */
 @font-face { font-family: 'M PLUS 1p'; src: url('./fonts/mplus-1p-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 95%; ascent-override: 102%; descent-override: 25%; line-gap-override: 0%; }
 @font-face { font-family: 'M PLUS 1p'; src: url('./fonts/mplus-1p-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 95%; ascent-override: 102%; descent-override: 25%; line-gap-override: 0%; }
+/* 108 %: the narrow cut, set as tall as Inter */
+@font-face { font-family: 'Archivo Narrow'; src: url('./fonts/archivo-narrow-600.woff2') format('woff2'); font-weight: 100 600; font-display: block; size-adjust: 108%; ascent-override: 90%; descent-override: 22%; line-gap-override: 0%; }
+@font-face { font-family: 'Archivo Narrow'; src: url('./fonts/archivo-narrow-700.woff2') format('woff2'); font-weight: 700 900; font-display: block; size-adjust: 108%; ascent-override: 90%; descent-override: 22%; line-gap-override: 0%; }
