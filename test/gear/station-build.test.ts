@@ -8,7 +8,7 @@ import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
 import { helperMB, stepShare, unlike } from '../../electron/modules/station-run';
-import { exportStation, glbHeader, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
+import { exportStation, glbHeader, readsByLine, sound } from '../../helper/local3d/bake/station-export.mjs';
 import { PAUSES_MS } from '../../electron/modules/local3d-errors';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
@@ -92,6 +92,14 @@ test('a station looked at is built once, told and served; own gear comes before 
   assert.equal(r.building(), false);
   assert.deepEqual(r.log.built, ['alpha']);
   assert.equal((await r.stations.station('no-such')).state, 'unavailable');
+});
+
+test('a place with no position or a squashed axis is left out', () => {
+  const at = (x: number | null, turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) => turn.map((row, i) => [...row, i ? 5 : x]);
+  assert.equal(sound(at(1000)), true);
+  assert.equal(sound(at(null)), false);
+  assert.equal(sound(at(1087, [[325, 0, 0], [0, 0, 0], [0, 0, 0]])), false);
+  assert.equal(sound(at(0, [[-0.01, 0, 0], [0, 0.01, 0], [0, 0, 0.01]])), true);
 });
 
 test('the one looked at goes first, then the rest; the game stops it and it goes on afterwards', async () => {

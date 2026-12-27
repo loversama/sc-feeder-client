@@ -40,6 +40,17 @@ export function inFrame(whole, shell, name) {
   return whole.map(([container, mesh, M, ...rest]) => [container, mesh, into(M), ...rest]);
 }
 
+/**
+ * A place a mesh can stand in: every number there, and none of its three axes squashed to nothing. The game's lists hold
+ * a few that are not (no position, or one axis gone and the rest stretched hundreds of times), and one of those alone
+ * reached so far out that the whole station was framed around it.
+ */
+export function sound(matrix) {
+  if (!matrix.every((row) => row.every(Number.isFinite))) return false;
+  const [[a, b, c], [d, e, f], [g, h, i]] = matrix;
+  return Math.abs(a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)) > 1e-9;
+}
+
 /** A file's path without `data/`, its endings and the level of detail, however it is spelt. */
 const stem = (name) =>
   name
@@ -150,6 +161,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   const rows = [];
   for (const [container, mesh, matrix] of tree) {
     if (!mesh || !(outside.test(container) || (source.hull && HULL.test(container)))) continue;
+    if (!sound(matrix)) continue;
     // turret platforms and strays stand kilometres out: not part of the shape
     if (source.reach && Math.hypot(matrix[0][3], matrix[1][3], matrix[2][3]) > source.reach) continue;
     let base = mesh.toLowerCase().replace(/\\/g, '/').replace(/\.cgf$/, '.cgfm').replace(/\.cga$/, '.cgam');
