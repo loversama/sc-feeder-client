@@ -1,0 +1,44 @@
+import type { Release } from './types';
+
+const look = (id: string, name: string) => ({ id, name, picture: `theme-${id}.webp` });
+
+export const V050: Release = {
+  version: '0.5.0',
+  themes: {
+    on: false,
+    title: 'Themes',
+    text: 'Dress VOIDLOG like your favourite ship maker, or let it follow the ship you sit in.',
+    first: 'drake',
+    // Default and Auto, then the makers by name. A maker is added when its look is finished.
+    choices: [
+      look('default', 'Default'),
+      look('auto', 'Auto by ship'),
+      look('aegis', 'Aegis'),
+      look('anvil', 'Anvil'),
+      look('argo', 'Argo'),
+      look('co', 'Consolidated Outland'),
+      look('crusader', 'Crusader'),
+      look('drake', 'Drake'),
+      look('greycat', 'Greycat'),
+      look('kruger', 'Kruger'),
+      look('mirai', 'Mirai'),
+      look('misc', 'MISC'),
+      look('origin', 'Origin'),
+      look('rsi', 'RSI'),
+    ],
+  },
+  topics: [
+    { on: true, title: 'Landing display', text: 'Your ship from the side, its height, and the seconds to touchdown.', pictures: ['landing.webp'] },
+    { on: false, title: 'Delamar and GrimHEX in 3D', text: 'Built on your PC from your own game files.', pictures: ['delamar.webp', 'grimhex.webp'] },
+    { on: true, title: 'The compass stays up', text: 'In your ship and on foot, with your party and how far away they are.', pictures: ['compass.webp'], keep: 'top' },
+    { on: false, title: 'Mission goals on the compass', text: 'The three nearest at once. Only you see them.', pictures: ['goals.webp'], keep: 'top' },
+    { on: true, title: 'Routes keep up with you', text: 'The next step comes as soon as your jump ends.', pictures: ['route.webp'], keep: 'top' },
+    { on: true, title: 'Flat map', text: 'See a whole planet or moon at once. Switch between Globe and Flat.', pictures: ['flat.webp'] },
+    { on: false, title: 'Your ship and where you died', text: 'Marked on your map for a day. Only you see them.', pictures: ['died.webp'] },
+  ],
+  also: [
+    { on: true, text: 'Telemetry connects by itself the first time.' },
+    { on: false, text: 'Your position comes by itself after every jump.' },
+    { on: true, text: 'QV Breaker stations in 3D, also from your own game files.' },
+  ],
+};

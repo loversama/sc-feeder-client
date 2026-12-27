@@ -31,6 +31,7 @@ import { initCompass, destroyCompass } from './location/compass-window';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
 import { registerMapSharePrompt } from './map-share-prompt';
+import { registerWhatsNew } from './whats-new';
 import { bringAppWindows, startAppWindows } from './app-windows';
 import { initBodycam, registerBodycamIpc, shutdownBodycam } from './bodycam-manager';
 import { initGameControl, shutdownGameControl } from './telemetry/game-control-manager';
@@ -380,6 +381,7 @@ async function onReady() {
   try {
     registerIpcHandlers();
     registerMapSharePrompt();
+    registerWhatsNew();
     logger.success(MODULE_NAME, 'IPC handlers registered successfully');
   } catch (error) {
     logger.error(MODULE_NAME, 'Failed to register IPC handlers:', error);

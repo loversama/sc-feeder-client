@@ -31,7 +31,7 @@ const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-shots-'));
 const logDir = path.join(dir, 'LIVE');
 fs.mkdirSync(logDir);
 fs.copyFileSync(path.join(root, 'test/feed/fixtures/session-5.0.205.txt'), path.join(logDir, 'Game.log'));
-fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false, logFilePath: path.join(logDir, 'Game.log'), gameRoot: '', gameRootMigrated: true }));
+fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false, logFilePath: path.join(logDir, 'Game.log'), gameRoot: '', gameRootMigrated: true }));
 fs.writeFileSync(path.join(dir, 'window-places.json'), JSON.stringify({ version: 1, restore: false, windows: {} }));
 
 let log = '';
