@@ -33,20 +33,39 @@ async function main() {
     for (let i = 0; i < raw.length; i++) img.data.set([raw.charCodeAt(i), raw.charCodeAt(i), raw.charCodeAt(i), 255], i * 4);
     g.fillStyle = 'black'; g.fillRect(0, 0, c.width, c.height); g.putImageData(img, c.width - ${sample.width}, 0);
   })()`);
+  // above the build machine's own console window, which is on its desktop too
+  win.setAlwaysOnTop(true, 'screen-saver');
   win.show();
   win.focus();
   win.moveTop();
-  await new Promise((r) => setTimeout(r, 1500));
 
   const koffi = createRequire(import.meta.url)('koffi');
   const own = Number(win.getNativeWindowHandle().readBigUInt64LE());
   const screen = loadGrab(koffi, () => own);
-  const picture = screen.grab(own);
+  // how much of the drawn picture is what the copy shows: a number only, never what else is on that screen
+  const drawn = inflateSync(Buffer.from(sample.gray, 'base64'));
+  const shown = (p: ReturnType<typeof screen.grab>) => {
+    if (!p || typeof p !== 'object') return 0;
+    let same = 0, all = 0;
+    for (let y = 0; y < Math.min(sample.height, p.height); y++) {
+      for (let x = Math.max(0, sample.width - p.width); x < sample.width; x++, all++) {
+        if (Math.abs(p.data[y * p.width + x + p.width - sample.width] - drawn[y * sample.width + x]) <= 8) same++;
+      }
+    }
+    return all ? same / all : 0;
+  };
+  let picture = screen.grab(own);
+  for (let i = 0; i < 40 && shown(picture) < 0.99; i++) {
+    await new Promise((r) => setTimeout(r, 250));
+    win.moveTop();
+    picture = screen.grab(own);
+  }
+  check(shown(picture) >= 0.99, 'the drawn window is what the screen shows there', `${Math.round(shown(picture) * 100)}% as drawn`);
   if (!picture || typeof picture !== 'object') check(false, 'our window is copied', String(picture));
   else {
     check(picture.width === Math.min(CORNER.width, 900) && picture.height === Math.min(CORNER.height, 600), 'the size of the corner', `${picture.width}x${picture.height}`);
     const hud = readHud(picture);
-    check(!!hud.root && !!hud.camDir, 'the drawn position is read off the screen', hud.lines.join(' | '));
+    check(!!hud.root && !!hud.camDir, 'the drawn position is read off the screen', `${hud.lines.length} rows`);
   }
   check(screen.grab(own + 1) === 'away', 'another window than the one in front is not copied');
 
