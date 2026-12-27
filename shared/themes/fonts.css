@@ -14,3 +14,6 @@
 @font-face { font-family: 'Titillium Web'; src: url('./fonts/titillium-web-400.woff2') format('woff2'); font-weight: 100 500; font-display: block; ascent-override: 97%; descent-override: 24%; line-gap-override: 0%; }
 @font-face { font-family: 'Titillium Web'; src: url('./fonts/titillium-web-600.woff2') format('woff2'); font-weight: 600; font-display: block; ascent-override: 97%; descent-override: 24%; line-gap-override: 0%; }
 @font-face { font-family: 'Titillium Web'; src: url('./fonts/titillium-web-700.woff2') format('woff2'); font-weight: 700 900; font-display: block; ascent-override: 97%; descent-override: 24%; line-gap-override: 0%; }
+/* 94 %: as wide as Inter or narrower in capitals and digits */
+@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/jetbrains-mono-500.woff2') format('woff2'); font-weight: 100 600; font-display: block; size-adjust: 94%; ascent-override: 103%; descent-override: 26%; line-gap-override: 0%; }
+@font-face { font-family: 'JetBrains Mono'; src: url('./fonts/jetbrains-mono-700.woff2') format('woff2'); font-weight: 700 900; font-display: block; size-adjust: 94%; ascent-override: 103%; descent-override: 26%; line-gap-override: 0%; }
