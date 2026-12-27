@@ -4,6 +4,7 @@ import { computed, ref } from 'vue';
 import ShipScope from './ShipScope.vue';
 import { agoText, clockTime, eventView, IC, isNoiseEvent } from '../../../shared/telemetry/live-model';
 import { useTelemetry } from '../useTelemetry';
+import { PASSPHRASE_WAITING } from '../../../shared/telemetry/page-types';
 
 const { state, frame, events, now, person, personStatus, openPerson } = useTelemetry();
 
@@ -64,8 +65,9 @@ const info = computed<Info>(() => {
       return noPass ? passWait : { title: 'Waiting for your character', text: 'Star Citizen is running. Telemetry starts when your character is in the world.' };
     case 'passphrase':
       if (cfgOff) return inGame;
-      if (noPass) return passWait;
-      return { title: 'The game refused the connection', text: frame.value?.setup.error ?? 'In the game, open Options > Comms and check that a telemetry passphrase is shown.', action: settings };
+      // a refusal is only worth telling about once it has gone on (see PassphraseChoice)
+      if (noPass || !frame.value?.setup.error || frame.value.setup.error === PASSPHRASE_WAITING) return passWait;
+      return { title: 'The game refused the connection', text: frame.value.setup.error, action: settings };
     case 'spawning':
       return { title: 'Connected to the game', text: 'Your instruments show here when your character is in the world.' };
     case 'person-waiting':

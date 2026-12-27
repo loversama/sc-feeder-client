@@ -135,35 +135,45 @@ export function readGameSetup(channelDir: string): { on: boolean; passphrase: bo
 
 /** Each passphrase is tried this often before the player is told. */
 export const ROUNDS = 3;
+/** And not before this long after the first refusal: the game may not have saved a new one yet. */
+export const PATIENCE_MS = 60_000;
 
 /**
- * Which of them to send: the next one each time the game has refused, for `ROUNDS` rounds, then the game's own again.
- * A changed passphrase starts over. Holds a count and a digest, never a passphrase.
+ * Which of them to send: the next one each time the game has refused, until that has gone on for `ROUNDS` rounds and
+ * `PATIENCE_MS`, then the game's own again. A changed passphrase or a connection starts over. Holds a count and a digest, never a passphrase.
  */
 export class PassphraseChoice {
   #refusals = 0;
   #count = 0;
   #digest = '';
-  constructor(private read: () => string[]) {}
+  #since: number | null = null;
+  constructor(private read: () => string[], private now: () => number = Date.now) {}
 
   get(): string | null {
     const all = this.read();
     const digest = createHash('sha256').update(all.join('\0')).digest('hex');
     if (digest !== this.#digest) {
       this.#digest = digest;
-      this.#refusals = 0;
+      this.accepted();
       this.#count = all.length;
     }
     return all.length ? all[this.stuck ? 0 : this.#refusals % all.length] : null;
   }
 
   refused(): void {
+    this.#since ??= this.now();
     this.#refusals++;
   }
 
-  /** Every one has been refused `ROUNDS` times. */
+  /** The game has taken one. */
+  accepted(): void {
+    this.#refusals = 0;
+    this.#since = null;
+  }
+
+  /** Every one has been refused `ROUNDS` times, and for `PATIENCE_MS` by now. */
   get stuck(): boolean {
-    return this.#count > 0 && this.#refusals >= ROUNDS * this.#count;
+    return this.#count > 0 && this.#refusals >= ROUNDS * this.#count && this.now() - this.#since! >= PATIENCE_MS;
   }
 }
 
