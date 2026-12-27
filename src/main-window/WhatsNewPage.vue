@@ -3,7 +3,7 @@
  * The news of this version (shared/whats-new), over the content area of the main window. The pictures come from the
  * website; one that can't be loaded leaves only its words. Trying a look changes the picture and nothing else.
  */
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue';
 import { alsoOf, PICTURES, releaseFor, topicsOf, type ThemeChoice } from '../../shared/whats-new';
 
 const props = defineProps<{ version: string; /** Puts a look on. Without it the looks can only be seen. */ useTheme?: (id: string) => void }>();
@@ -27,6 +27,12 @@ const use = () => {
   props.useTheme?.(look.value.id);
   used.value = look.value.id;
 };
+/** Escape closes it from anywhere but the search field, which has its own. */
+const key = (e: KeyboardEvent) => {
+  if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement)) emit('done');
+};
+onMounted(() => window.addEventListener('keydown', key));
+onBeforeUnmount(() => window.removeEventListener('keydown', key));
 /** The short lines take what is left of the last row. */
 const rest = computed(() => 4 - (((themes.value ? 4 : 0) + topics.value.length) % 4));
 /** Few topics, or words without pictures, keep their own height and don't stretch over the window. */
@@ -34,7 +40,7 @@ const few = computed(() => (themes.value ? 4 : 0) + topics.value.length < 8 || !
 </script>
 
 <template>
-  <section v-if="release" class="wn" tabindex="-1" aria-labelledby="wn-title" data-test="whats-new" @keydown.esc="emit('done')">
+  <section v-if="release" class="wn" aria-labelledby="wn-title" data-test="whats-new">
     <header>
       <h1 id="wn-title">What's new in {{ release.version }}</h1>
       <button type="button" class="go" data-test="done" @click="emit('done')">Done</button>
@@ -84,7 +90,6 @@ const few = computed(() => (themes.value ? 4 : 0) + topics.value.length < 8 || !
 
 <style scoped>
 .wn { display: flex; flex-direction: column; padding: 16px 24px 12px; overflow-y: auto; background: #0b0b0e; color: #ececf1; font-size: 13px; line-height: 1.45; }
-.wn:focus { outline: none; }
 h1, h2, p, ul { margin: 0; }
 button { background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; }
 button:focus-visible { outline: 2px solid #a5a5ff; outline-offset: 2px; }
