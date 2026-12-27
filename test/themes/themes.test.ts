@@ -129,6 +129,14 @@ test('a finished theme file is complete, small, and asks for nothing but its own
   fs.rmSync(out, { recursive: true });
 });
 
+test("every text colour can be read on the lightest of Aopoa's facets behind words", () => {
+  const source = fs.readFileSync('scripts/themes/build.mjs', 'utf8');
+  const calm = [.../calm: \[([^\]]+)\]/.exec(source)![1].matchAll(/#[0-9a-f]{6}/g)].map((m) => m[0]);
+  assert.equal(calm.length, 6);
+  const { color } = themeById('aopoa');
+  for (const facet of calm) for (const key of ['strong', 'text', 'dim', 'faint', 'title', 'accHi', 'alarm', 'alarmInk'] as const) assert.ok(contrast(color[key], facet) >= 4.5, `${key} on ${facet}: ${contrast(color[key], facet).toFixed(2)}`);
+});
+
 test('a shield side at zero still draws its arc, shot down or switched off, in every theme', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'themes-css-'));
   execFileSync(process.execPath, ['scripts/themes/build.mjs', out]);

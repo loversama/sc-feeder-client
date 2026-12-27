@@ -91,11 +91,11 @@ ${one('.down', theme.color.alarm)}
 }`;
 };
 /** Aopoa's facets: triangles 36 wide and 31 high, six tones to a set, one tile of 6 x 4 that repeats without a seam. */
-const FACETS = {
+export const FACETS = {
   // where no words stand: two of the six catch the light
   lit: ['#0f3a55', '#16506f', '#1d6488', '#2f8ab5', '#134761', '#5cb4d8'],
   // behind words: the lightest stays dark enough for every text colour, alarm red included
-  calm: ['#07151d', '#0a1f2a', '#0c2835', '#0e2f3f', '#09222d', '#0f3344'],
+  calm: ['#07151d', '#0a1f2a', '#0c2835', '#0e2f3f', '#09222d', '#0d303f'],
 };
 /** Which blue: no two that touch are the same, and none comes more often. */
 const FACET_MAP = ['423504102032', '154123534040', '104521201352', '451305354213'];
