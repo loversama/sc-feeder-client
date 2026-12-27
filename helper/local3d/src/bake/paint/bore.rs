@@ -5,8 +5,8 @@ use super::super::light::Soup;
 
 type V = [f64; 3];
 
-/// Metres below the top that stay as the game has them: the rim.
-const LIP: f64 = 6.0;
+/// Metres below the top that stay as the game has them unless the paint says otherwise: the rim.
+pub const LIP: f64 = 6.0;
 /// Faces round the shaft.
 const SIDES: usize = 32;
 /// Metres a ledge is wide.
@@ -17,12 +17,14 @@ pub struct Bore {
     pub at: V,
     pub radius: f64,
     pub depth: f64,
+    /// metres of what the game has inside that stay below the top (`bore.lip`): what stands in the mouth
+    pub lip: f64,
 }
 
 impl Bore {
     fn holds(&self, p: V) -> bool {
         let (x, y, down) = (p[0] - self.at[0], p[1] - self.at[1], self.at[2] - p[2]);
-        down > LIP && down < self.depth && x * x + y * y < self.radius * self.radius
+        down > self.lip && down < self.depth && x * x + y * y < self.radius * self.radius
     }
 
     /// Drops the triangles of a mesh that lie wholly inside: one that reaches out stays, so no gap opens at the wall.
@@ -95,7 +97,7 @@ mod tests {
     use super::{Bore, Soup};
 
     fn bore() -> Bore {
-        Bore { at: [100.0, 0.0, 50.0], radius: 40.0, depth: 200.0 }
+        Bore { at: [100.0, 0.0, 50.0], radius: 40.0, depth: 200.0, lip: super::LIP }
     }
 
     #[test]

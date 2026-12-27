@@ -546,7 +546,7 @@ pub fn run(a: &Args) -> R<Value> {
         let v = &station["bore"];
         let q: [f64; 3] = std::array::from_fn(|i| f(&v["at"][i]));
         let q = turn.map_or(q, |t| std::array::from_fn(|r| t[r][0] * q[0] + t[r][1] * q[1] + t[r][2] * q[2]));
-        bore::Bore { at: std::array::from_fn(|i| q[i] - shift[i]), radius: f(&v["radius"]), depth: f(&v["depth"]) }
+        bore::Bore { at: std::array::from_fn(|i| q[i] - shift[i]), radius: f(&v["radius"]), depth: f(&v["depth"]), lip: v["lip"].as_f64().unwrap_or(bore::LIP) }
     });
     let mut skinned = Value::Null;
     let mut baked: Option<(skin::Skin, i32)> = None;
