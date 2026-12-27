@@ -21,7 +21,7 @@ function openBig(): void {
   const s = shownIn('main');
   // Never opened: Telemetry, which the app draws itself and which asks nobody to sign in.
   if (!s.section || s.section === 'telemetry') openTelemetry(savedPerson('main'));
-  else openMainView(isMainSection(s.section) ? s.section : 'telemetry', { path: safeSitePath(s.path) ?? undefined });
+  else openMainView(isMainSection(s.section) ? s.section : 'telemetry', { path: safeSitePath(s.path) ?? undefined, restored: true });
 }
 
 /** The big window after the feed, which keeps the focus. */

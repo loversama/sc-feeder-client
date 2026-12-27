@@ -3,6 +3,8 @@
  * missing module (e.g. during an update) surfaces as a catchable error instead of a raw crash.
  * Importing this module has no app-level side effects; startApp() starts everything.
  */
+// Before anything opens the settings file
+import './modules/first-start';
 // Import polyfills first to ensure __filename and __dirname are available
 import { installSiteGuard } from './modules/site-guard';
 import './polyfills.ts';

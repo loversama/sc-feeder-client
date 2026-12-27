@@ -35,7 +35,7 @@ const opened = path.join(dir, 'opened.txt');
 fs.writeFileSync(opened, '');
 fs.mkdirSync(path.join(dir, 'bin'));
 for (const n of ['xdg-open', 'gio', 'gvfs-open', 'wslview', 'sensible-browser']) fs.writeFileSync(path.join(dir, 'bin', n), `#!/bin/sh\necho "$@" >> '${opened}'\n`, { mode: 0o755 });
-fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false }));
+fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false }));
 const app = spawn(createRequire(import.meta.url)('electron'), ['.', '--no-sandbox', '--disable-gpu', `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: root, env: { ...process.env, PATH: `${dir}/bin:${process.env.PATH}`, NODE_ENV: 'development', CI: '1' }, stdio: ['ignore', 'pipe', 'pipe'] });
 let log = '';
 for (const s of [app.stdout, app.stderr]) s.on('data', (d) => (log += d));
