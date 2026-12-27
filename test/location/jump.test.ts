@@ -5,7 +5,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { AutoAsk, BLOCKED_SAY_MS, BLOCKED_TEXT, RETRIES, type AutoDeps } from '../../electron/modules/location/auto-ask';
-import { clipboardEmpty, clipboardPart, readOpenText, saveClipboard, type Board, type Marks } from '../../electron/modules/location/clipboard-guard';
+import { clipboardEmpty, clipboardPart, LOOK_AGAIN_MS, readOpenText, saveClipboard, type Board, type Marks } from '../../electron/modules/location/clipboard-guard';
 import { LocationService } from '../../electron/modules/location/location-service';
 import { SituationWatch } from '../../electron/modules/location/situation';
 import { SCAN, COMMAND } from '../../electron/modules/location/typer';
@@ -224,6 +224,8 @@ test('3: what was there is given back; files and private content mean no typing'
   assert.equal(saveClipboard(counting), null);
   assert.equal(saveClipboard(counting), null);
   assert.equal(looked, 1, 'a refused copy is not looked through again');
+  assert.equal(saveClipboard(counting, Date.now() + LOOK_AGAIN_MS + 1), null);
+  assert.equal(looked, 2, 'but a few seconds later');
   const busy = clipboard({ text: 'x' });
   assert.equal(saveClipboard({ ...busy.marks, clipboardTake: () => null, clipboardSeq: () => 91 }), null);
   assert.ok(saveClipboard({ ...busy.marks, clipboardSeq: () => 91 }), 'a busy clipboard is tried again');

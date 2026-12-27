@@ -59,17 +59,19 @@ export const readOpenText = (board: Pick<Board, 'readText'>, win: Pick<Marks, 'c
 export const clipboardEmpty = (board: Pick<Board, 'availableFormats'>, win: Pick<Marks, 'clipboardPrivate' | 'clipboardFormats'>): boolean =>
   !win.clipboardPrivate() && !board.availableFormats().length && win.clipboardFormats() === 0;
 
-/** The copy that was refused, so that it is not looked through again at every turn. */
-const refused = new WeakMap<Marks, number>();
+/** The copy that was refused is looked through again only this much later: the program that made it may have been busy. */
+export const LOOK_AGAIN_MS = 5000;
+const refused = new WeakMap<Marks, { seq: number; at: number }>();
 
 /** What lies on the clipboard, to be given back; null when that could not be done safely. */
-export function saveClipboard(win: Marks): Saved | null {
+export function saveClipboard(win: Marks, now = Date.now()): Saved | null {
   // never read at all
   if (win.clipboardPrivate()) return null;
   const seq = win.clipboardSeq?.();
-  if (seq !== undefined && refused.get(win) === seq) return null;
+  const last = refused.get(win);
+  if (last && last.seq === seq && now - last.at < LOOK_AGAIN_MS) return null;
   const entries = win.clipboardTake();
-  if (entries === 'refused' && seq !== undefined) refused.set(win, seq);
+  if (entries === 'refused' && seq !== undefined) refused.set(win, { seq, at: now });
   return Array.isArray(entries) ? { restore: () => win.clipboardPut(entries) } : null;
 }
 

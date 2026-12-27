@@ -148,15 +148,14 @@ function load(koffi: any): WinKeys {
     let total = 0;
     for (const format of all) {
       const part = clipboardPart(format, nameOf(format));
-      if (part === 'skip') continue;
+      // of CF_DIB and CF_DIBV5 the one listed later is what Windows made of the first: put back as content of its own it
+      // comes out shifted, so it is left to Windows again
+      const dib = format === 8 || format === 17;
+      if (part === 'skip' || (dib && entries.some((e) => e.format === 8 || e.format === 17))) continue;
       const h = part === 'copy' ? GetClipboardData(format) : null;
       const size = h ? Number(GlobalSize(h)) : 0;
       if (!size) return 'refused';
-      if (total + size > MAX_CLIPBOARD_BYTES) {
-        // the second of the two DIB kinds is Windows' to make again
-        if ((format === 8 || format === 17) && entries.some((e) => e.format === 8 || e.format === 17)) continue;
-        return 'refused';
-      }
+      if (total + size > MAX_CLIPBOARD_BYTES) return 'refused';
       const p = GlobalLock(h);
       if (!p) return 'refused';
       try {
