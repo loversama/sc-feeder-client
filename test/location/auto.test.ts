@@ -159,6 +159,7 @@ function auto(opts: { answer?: string | null; on?: boolean; shown?: boolean; kin
   const { f, copy, isOpen } = fake(opts);
   const got: number[] = [];
   const status: string[] = [];
+  const lines: string[] = [];
   const state = { now: T, on: opts.on ?? true, shown: opts.shown ?? true, kind: opts.kind ?? ('standing' as AskInput['situation']), down: new Set<number>() };
   const deps: AutoDeps = {
     keys: { ...f.keys, down: (vk) => state.down.has(vk), capsLock: () => false },
@@ -176,8 +177,9 @@ function auto(opts: { answer?: string | null; on?: boolean; shown?: boolean; kin
     take: (p) => got.push(p.x),
     ignoreClipboard: () => undefined,
     status: (t) => status.push(t),
+    log: (l) => lines.push(l),
   };
-  return { a: new AutoAsk(deps), f, got, status, state, isOpen };
+  return { a: new AutoAsk(deps), f, got, status, lines, state, isOpen };
 }
 
 test('auto: asks, takes the reading, gives the copied text back', async () => {
@@ -272,6 +274,24 @@ function sender() {
   const s = new PositionSender((p, r) => (sent.push(p), (refuse = r), true));
   return { s, sent, refuse: () => refuse() };
 }
+
+test('log: a line per try and per stop, a waiting reason once, nothing of what was read or copied', async () => {
+  const good = auto({ on: false });
+  await good.a.tick();
+  await good.a.tick();
+  good.state.on = true;
+  await good.a.tick();
+  assert.equal(good.lines.length, 3);
+  assert.deepEqual(good.lines.slice(0, 2), ['waiting: switched off', 'asked (standing)']);
+  assert.match(good.lines[2], /^answered after \d+ ms$/);
+
+  const silent = auto({ answer: null });
+  await silent.a.tick();
+  silent.state.now += 60_000;
+  await silent.a.tick();
+  assert.deepEqual(silent.lines, ['asked (standing)', 'no answer, stopped']);
+  assert.ok(![...good.lines, ...silent.lines].some((l) => /1000|-2000|my own note|Coordinates:/.test(l)));
+});
 
 test('upload: the position, at most once a second, again after 10 s, cleared when it ends', () => {
   const { s, sent } = sender();

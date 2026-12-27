@@ -12,6 +12,9 @@ import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { PositionSender, type Source } from './position-sender';
 import { sendTelemetry } from '../server-connection';
 import { getActiveChannelName } from '../channel-manager';
+import * as logger from '../logger';
+
+const MODULE_NAME = 'ShowLocation';
 
 /** How often the player's keys are looked at. */
 const AUTO_TICK_MS = 50;
@@ -127,6 +130,7 @@ function autoAsk(win: WinKeys): AutoAsk {
     take: (p, at) => service.take(p, at),
     ignoreClipboard: () => service.ignoreClipboard(),
     status: (text) => (autoStatus = text),
+    log: (line) => logger.info(MODULE_NAME, line),
   });
 }
 

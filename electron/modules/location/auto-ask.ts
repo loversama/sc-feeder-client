@@ -15,6 +15,18 @@ export const ONCE_MS = 5000;
 
 export type Saved = { restore(): void };
 
+/** `badMoment`'s reasons in the log's words. The two about keys are one, so that flying does not fill the log. */
+const WAITING: Record<string, string> = {
+  'in a menu': 'menu open',
+  chat: 'chat probably open',
+  'hidden-chat': 'chat hidden (F12)',
+  console: 'console probably open',
+  screen: 'menu or map probably open',
+  camera: 'camera mode',
+  'key held': 'keys in use',
+  'keys just used': 'keys in use',
+};
+
 export type AutoDeps = {
   keys: Keys & {
     down(vk: number): boolean;
@@ -39,6 +51,8 @@ export type AutoDeps = {
   ignoreClipboard(): void;
   /** Words for the settings page; '' = all well. */
   status(text: string): void;
+  /** One line for the app's log per try and per stop. Fixed words only: never coordinates, clipboard text or names. */
+  log(line: string): void;
 };
 
 export const STOPPED_TEXT =
@@ -57,6 +71,8 @@ export class AutoAsk {
   #stopped = false;
   /** A try has worked and nothing since could have hidden the chat: until then only tries while standing still. */
   #answered = false;
+  /** Why it is waiting, as last written to the log. */
+  #waiting = '';
 
   constructor(deps: AutoDeps) {
     this.#d = deps;
@@ -73,6 +89,7 @@ export class AutoAsk {
 
   /** Coordinates arrived by the player's own doing: the chat works. */
   playerRead(): void {
+    if (!this.#busy) this.#d.log('coordinates read, not from a try');
     this.#answered = true;
     if (this.#stopped) this.#d.status('');
     this.#stopped = false;
@@ -86,6 +103,7 @@ export class AutoAsk {
       this.#watch.reset();
       this.#lastAskAt = null;
       this.#onceUntil = 0;
+      this.#waiting = '';
       this.#answered = false;
       if (this.#stopped) d.status('');
       this.#stopped = false;
@@ -104,20 +122,25 @@ export class AutoAsk {
     if (keyHeld) this.#lastKeyAt = now;
 
     const once = now < this.#onceUntil;
-    if (!once && (!d.on() || !d.noticeShown() || this.#stopped)) return;
+    if (!once && this.#stopped) return; // said when it stopped
+    if (!once && !d.on()) return this.#wait('switched off');
+    if (!once && !d.noticeShown()) return this.#wait('the notice line has not been on screen');
     const situation = d.situation(now);
-    if (!situation) return;
+    if (!situation) return this.#wait('no live telemetry');
     if (!once) {
-      if (!this.#answered && situation.situation !== 'standing' && situation.situation !== 'foot') return;
+      if (!this.#answered && situation.situation !== 'standing' && situation.situation !== 'foot') return this.#wait('the first try needs standing still or on foot');
       if (!needAsk({ ...situation, now, lastAskAt: this.#lastAskAt })) return;
     }
 
     const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...d.moment(now) };
-    if (badMoment({ ...facts, clipboardSafe: true })) return;
+    const bad = badMoment({ ...facts, clipboardSafe: true });
+    if (bad) return this.#wait(WAITING[bad] ?? bad);
     // looked at last: reading the clipboard is only worth it when everything else is right
     const saved = d.saveClipboard();
-    if (!saved) return;
+    if (!saved) return this.#wait('the clipboard holds something that could not be put back');
 
+    this.#waiting = '';
+    d.log(`asked (${once ? 'own key, ' : ''}${situation.situation})`);
     this.#busy = true;
     this.#onceUntil = 0;
     this.#lastAskAt = now;
@@ -126,6 +149,12 @@ export class AutoAsk {
     } finally {
       this.#busy = false;
     }
+  }
+
+  #wait(why: string): void {
+    if (why === this.#waiting) return;
+    this.#waiting = why;
+    this.#d.log(`waiting: ${why}`);
   }
 
   async #ask(saved: Saved): Promise<void> {
@@ -138,8 +167,9 @@ export class AutoAsk {
     };
     if (result !== 'typed') {
       giveBack();
-      if (result === 'interrupted') return;
+      if (result === 'interrupted') return d.log('interrupted (a key, another window or a copy), not sent');
       this.#stopped = true;
+      d.log(result === 'layout' ? 'stopped: no paste key on this keyboard layout' : 'stopped: the key presses were refused');
       d.status(result === 'layout' ? 'Stopped: the paste key was not found on this keyboard layout.' : 'Stopped: Windows or the game refused the key presses.');
       return;
     }
@@ -150,6 +180,7 @@ export class AutoAsk {
       const p = parseShowLocation(text);
       if (!p) {
         d.ignoreClipboard(); // the player copied something themselves: theirs stays
+        d.log('try dropped: something else was copied');
         return;
       }
       d.take(p, d.now() - ANSWER_POLL_MS / 2);
@@ -158,9 +189,11 @@ export class AutoAsk {
       this.#answered = true;
       this.#stopped = false;
       d.status('');
+      d.log(`answered after ${waited + ANSWER_POLL_MS} ms`);
       return;
     }
     this.#stopped = true;
+    d.log('no answer, stopped');
     giveBack();
     d.status(STOPPED_TEXT);
   }
