@@ -16,7 +16,7 @@ const gameJs = path.join(root, 'test/telemetry/.out/fake-game.mjs');
 execFileSync(path.join(root, 'node_modules/.bin/esbuild'), ['test/telemetry/fake-game.ts', '--bundle', '--platform=node', '--format=esm', '--packages=external', `--outfile=${gameJs}`, '--log-level=warning'], { cwd: root });
 const game = spawn(process.execPath, [gameJs, String(gamePort), 'session'], { stdio: 'ignore' });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-overlay-'));
-fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: true, telemetryShare: false, overlayEnabled: true, overlayAlwaysShow: true, partyOverlayEnabled: true }, null, '\t'));
+fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: true, telemetryShare: false, overlayEnabled: true, overlayAlwaysShow: true, partyOverlayEnabled: true }, null, '\t'));
 const app = spawn(createRequire(import.meta.url)('electron'), ['.', '--no-sandbox', '--disable-gpu', `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: root, env: { ...process.env, NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: 'http://127.0.0.1:9', VOIDLOG_TELEMETRY_ADDRESS: `127.0.0.1:${gamePort}` }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 let log = '';
 for (const s of [app.stdout, app.stderr]) s.on('data', (d) => (log += d));

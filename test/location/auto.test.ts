@@ -720,22 +720,6 @@ test('auto: an answer with the place from before the jump is asked again shortly
   assert.equal(takes, 2);
 });
 
-test('test build: nothing is typed while the installed app or the earlier test app runs', async () => {
-  assert.equal(otherTypist('"explorer.exe","4","x"\r\n"VOIDLOG.GG.exe","12","Console"'), OTHER_APP);
-  assert.equal(otherTypist('"VOIDLOG.GG Test.exe","12","Console"'), OTHER_APP);
-  assert.equal(otherTypist('"VOIDLOG.GG Test 050.exe","12","Console"'), null);
-  const g = auto({ kind: 'standing' });
-  let other: string | null = OTHER_APP;
-  g.deps.otherApp = () => other;
-  await g.a.tick();
-  assert.equal(g.f.pressed.length, 0);
-  assert.match(g.a.view.reason, /other VOIDLOG/);
-  other = null;
-  g.state.now += 1000;
-  await g.a.tick();
-  assert.equal(g.f.sent.length, 1);
-});
-
 test('auto: once answered it never stops for good: 60 s, 2 min, then every 5 min, until an answer', async () => {
   const g = auto({ kind: 'flying', fixAt: T - 120_000, answer: null });
   g.a.playerRead();
@@ -751,6 +735,7 @@ test('auto: once answered it never stops for good: 60 s, 2 min, then every 5 min
   await run(40_000);
   assert.equal(g.f.sent.length, 2);
   assert.equal(g.a.stopped, false);
+  assert.equal(g.a.unanswered, true, 'the way by hand is offered meanwhile');
   for (const gap of [60, 120, 300, 300]) assert.ok(g.lines.length && (await run(gap * 1000 + 5000)) === 1, `one try after ${gap} s: ${g.lines.join('|')}`);
   assert.ok(g.lines.includes('no answer again: next try in 300 s'));
   assert.ok(g.lines.some((l) => /^last minute: tries \d+, answered 0, not sent 0, waited: .*no answer lately \d+ s/.test(l)), g.lines.join('|'));
@@ -760,4 +745,20 @@ test('auto: once answered it never stops for good: 60 s, 2 min, then every 5 min
   await g.a.tick();
   assert.equal(g.a.view.last?.result, 'no answer');
   assert.equal(g.a.view.last?.at, g.state.now);
+});
+
+test('test build: nothing is typed while the installed app or the earlier test app runs', async () => {
+  assert.equal(otherTypist('"explorer.exe","4","x"\r\n"VOIDLOG.GG.exe","12","Console"'), OTHER_APP);
+  assert.equal(otherTypist('"VOIDLOG.GG Test.exe","12","Console"'), OTHER_APP);
+  assert.equal(otherTypist('"VOIDLOG.GG Test 050.exe","12","Console"'), null);
+  const g = auto({ kind: 'standing' });
+  let other: string | null = OTHER_APP;
+  g.deps.otherApp = () => other;
+  await g.a.tick();
+  assert.equal(g.f.pressed.length, 0);
+  assert.match(g.a.view.reason, /other VOIDLOG/);
+  other = null;
+  g.state.now += 1000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
 });

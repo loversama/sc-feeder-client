@@ -95,7 +95,7 @@ const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-gparty-'));
 const gameLog = path.join(profile, 'Game.log');
 const PARTY_LINE = '<2026-01-01T10:00:00.000Z> [Notice] <CPartyMarkerComponent RWES> Streamed in party marker id 5. TrackedEntityId: 222';
 fs.writeFileSync(gameLog, `<2026-01-01T10:00:00.000Z> [Notice] <Made Up> nothing to see\n${PARTY_LINE}\n`);
-fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false, logFilePath: gameLog }));
+fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false, logFilePath: gameLog }));
 let port, log = '';
 const app = spawn(exe, ['--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`, '--remote-debugging-port=0'], { detached: true, stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: 'http://127.0.0.1:9', VOIDLOG_TELEMETRY_ADDRESS: '127.0.0.1:9' } });
 for (const s of [app.stdout, app.stderr]) s.on('data', (d) => (log += d));

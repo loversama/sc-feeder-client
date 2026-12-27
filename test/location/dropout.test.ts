@@ -6,6 +6,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { carryOn, learnFrom, livePosition, LOST_MS, startCarry, type Carry, type Motion } from '../../shared/location/carry';
 import { bodyById, pointOf } from '../../shared/location/geo';
+import { needAsk } from '../../shared/location/ask';
+import { SituationWatch } from '../../electron/modules/location/situation';
 import { LocationService } from '../../electron/modules/location/location-service';
 
 const T = Date.UTC(2026, 11, 27, 19, 50, 0);
@@ -140,4 +142,16 @@ test('a ship that decouples keeps the way it had while its speed stays, with the
   // and it does not come back by itself
   for (let s = 26; s <= 30; s++) c = fly(c, s, { coupled: false, speed: 200 });
   assert.equal(c.course, undefined);
+});
+
+test('decoupled and moving near a body, a reading is asked for at the picked gap', () => {
+  const watch = new SituationWatch();
+  const carry = startCarry(pointOf(body, { lat: 10, lon: 20, height: 5000 }, T), T, body.system);
+  const ask = (over: Partial<Motion>, after: number) => {
+    const m: Motion = { aboard: true, landed: false, quantum: false, speed: 100, climb: 0, altitude: 5000, heading: 90, ...over };
+    return needAsk({ ...watch.next(m, carry, { gapS: 20, liveSince: T - 60_000, inTown: false }, T + after), now: T + after, lastAskAt: T });
+  };
+  assert.equal(ask({ coupled: false }, 19_000), null, 'the gap holds');
+  assert.equal(ask({ coupled: false }, 20_000), 'loose');
+  for (const over of [{ coupled: true }, {}, { coupled: false, speed: 15 }]) assert.equal(ask(over, 20_000), null, JSON.stringify(over));
 });
