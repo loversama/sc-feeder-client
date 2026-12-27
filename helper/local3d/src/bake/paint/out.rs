@@ -144,6 +144,8 @@ pub struct Done<'a> {
     pub own: Vec<Lamp>,
     pub sun: [f64; 3],
     pub outer: Outer,
+    /// the drill ring's middle and radius, metres
+    pub ring: Option<([f64; 3], f64)>,
 }
 
 /// One corner as the map gets it.
@@ -846,6 +848,10 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     head.insert("sun".into(), json!([radians(f(&l["sun"]["az"])), radians(f(&l["sun"]["el"]))]));
     head.insert("heights".into(), json!({ "n": GRID, "lo": low, "hi": high }));
     head.insert("spot".into(), json!(in_map(spot)));
+    if let Some((middle, radius)) = d.ring {
+        let q = in_map(middle);
+        head.insert("ring".into(), json!([q[0], q[1], q[2], (radius / r * 1e4 + 0.5).floor() / 1e4]));
+    }
     head.insert("tips".into(), tips);
     let named = &station["nameOutside"];
     if named.as_bool() == Some(true) || named.as_f64().is_some_and(|v| v != 0.0) {

@@ -6,6 +6,7 @@ pub(crate) mod input;
 pub(crate) mod mesh;
 mod out;
 mod shape;
+mod skin;
 mod surfaces;
 
 use super::bvh::Bvh;
@@ -126,6 +127,7 @@ pub fn run(a: &Args) -> R<Value> {
     let mut groups: Vec<Group> = Vec::new();
     let mut by_base: HashMap<String, usize> = HashMap::new();
     let mut rows: Vec<(&str, &str, Matrix)> = Vec::new();
+    let turn: Option<[[f64; 3]; 3]> = (!station["turn"].is_null()).then(|| std::array::from_fn(|r| std::array::from_fn(|c| f(&station["turn"][r][c]))));
     for row in text.as_array().ok_or("placements are a list")? {
         let layer = row[0].as_str().unwrap_or_default();
         if layer == "Beacons" {
@@ -140,6 +142,12 @@ pub fn run(a: &Args) -> R<Value> {
         }) {
             continue;
         }
+        // `turn`: the station's own frame laid another way, so that it rests as the map should show it
+        let m = match turn {
+            Some(t) => std::array::from_fn(|r| std::array::from_fn(|c| t[r][0] * m[0][c] + t[r][1] * m[1][c] + t[r][2] * m[2][c])),
+            None => m,
+        };
+        rows.last_mut().unwrap().2 = m;
         let base = finish.replace(path, ".cgfm").into_owned();
         let at = *by_base.entry(base.clone()).or_insert_with(|| {
             groups.push(Group { base, layer: String::new(), places: Vec::new(), seen: HashMap::new() });
@@ -170,6 +178,21 @@ pub fn run(a: &Args) -> R<Value> {
             }
         }
     }
+    // `ring`: the meshes of the station's drill ring. Its middle and size go into the file, and the map turns such a
+    // station so that the ring faces whoever opens it.
+    let ring = match station["ring"].as_str() {
+        None => None,
+        Some(name) => {
+            let at: Vec<[f64; 3]> = groups.iter().filter(|g| g.base.contains(name)).flat_map(|g| g.places.iter().flatten().map(|m| [m[0][3], m[1][3], m[2][3]])).collect();
+            if at.is_empty() {
+                return Err(format!("no placements for the ring: {name}").into());
+            }
+            let middle: [f64; 3] = std::array::from_fn(|i| at.iter().fold(0.0, |sum, p| sum + p[i]) / at.len() as f64);
+            let mut far: Vec<f64> = at.iter().map(|p| hypot(std::array::from_fn(|i| p[i] - middle[i]))).collect();
+            far.sort_by(f64::total_cmp);
+            Some((middle, far[far.len() / 2]))
+        }
+    };
     let palette_of = family["paletteBy"].as_array().ok_or("no paletteBy")?.iter().map(|r| Ok((regex(&r[0])?, r[1].as_str().unwrap_or_default()))).collect::<R<Vec<_>>>()?;
     let near_min = station["nearMin"].as_f64().unwrap_or(150.0);
     let bit = station["bit"].as_f64().unwrap_or(45.0);
@@ -230,6 +253,9 @@ pub fn run(a: &Args) -> R<Value> {
     let boxed = if family["boxed"].is_null() { None } else { Some(regex(&family["boxed"]["mesh"])?) };
     // `finer`: meshes whose coarsest level loses their shape (a station's big rock seen from close by)
     let finer = if station["finer"].is_null() { None } else { Some(regex(&station["finer"])?) };
+    // `skin`: rock pieces that run through one another are not drawn as they are, but melted into one surface
+    let melted = if station["skin"].is_null() { None } else { Some(regex(&station["skin"]["mesh"])?) };
+    let melts = |base: &str| melted.as_ref().is_some_and(|re| re.is_match(base));
     let loaded: Vec<R<Option<Loaded>>> = groups
         .par_iter()
         .map(|g| -> R<Option<Loaded>> {
@@ -253,6 +279,10 @@ pub fn run(a: &Args) -> R<Value> {
             }
             // `bits`: a layer's own size under which loose bits go
             let bit = station["bits"][&g.layer].as_f64().unwrap_or(bit);
+            if melts(&g.base) {
+                let keep = prims.iter().map(|p| (0..p.idx.len() / 3).map(|i| i * 3).collect()).collect();
+                return Ok(Some(Loaded { prims, keep, lo, hi, drawn: true, boxed: false }));
+            }
             if !station["thin"].is_null() {
                 prims = shape::thinned(prims, station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0));
             }
@@ -313,6 +343,20 @@ pub fn run(a: &Args) -> R<Value> {
         }
     }
 
+    // ---- the pieces to melt, everywhere they stand, leave the list of parts ----
+    let (molten, parts): (Vec<_>, Vec<_>) = parts.into_iter().partition(|(i, _)| melts(&groups[*i].base));
+    let rock = molten.first().map(|(_, part)| part.kind);
+    let mut pieces = Vec::new();
+    for (i, part) in &molten {
+        let count = part.corners.len();
+        for m in groups[*i].places.iter().flatten() {
+            let at = pieces.len();
+            pieces.resize(at + count * 3, 0.0);
+            place(part, m, &mut pieces[at..], &mut vec![0.0; count * 3], &mut vec![0.0; count * 2]);
+        }
+    }
+    drop(molten);
+
     // ---- every part everywhere it stands, on every thread ----
     let sizes: Vec<usize> = parts.iter().map(|(i, part)| part.corners.len() * groups[*i].places.iter().flatten().count()).collect();
     let total: usize = sizes.iter().sum();
@@ -344,6 +388,21 @@ pub fn run(a: &Args) -> R<Value> {
         soup.n.extend(n);
         soup.uv.extend([0.0, 0.0]);
     };
+
+    let mut skinned = Value::Null;
+    if let Some(kind) = rock {
+        times.lap("read and place");
+        let v = &station["skin"];
+        let made = skin::melt(&pieces, v["cell"].as_f64().unwrap_or(13.0), v["tris"].as_u64().unwrap_or(40_000) as usize, v["drop"].as_f64().unwrap_or(250_000.0))
+            .ok_or("nothing came of the pieces to melt")?;
+        for &i in &made.index {
+            push(&mut soup, made.p[i as usize], made.n[i as usize]);
+        }
+        soup.surf.extend(std::iter::repeat_n(kind, made.index.len() / 3));
+        skinned = json!({ "pieceTriangles": pieces.len() / 9, "cell": made.cell, "gridPoints": made.points, "full": made.full, "triangles": made.index.len() / 3 });
+        times.lap("skin");
+    }
+    drop(pieces);
 
     // a city's ground, through what stands on the layers that stand on it
     let built = soup.surf.len();
@@ -392,7 +451,9 @@ pub fn run(a: &Args) -> R<Value> {
         }
         ground = Some(made);
     }
-    times.lap("read and place");
+    if skinned.is_null() {
+        times.lap("read and place");
+    }
 
     // ---- the hangars' own light and the lamps: places from the game, colours and strengths from the paint ----
     let mut lamps: Vec<[f64; 4]> = Vec::new();
@@ -493,6 +554,7 @@ pub fn run(a: &Args) -> R<Value> {
         own,
         sun,
         outer,
+        ring,
     };
     let (files_written, mut report) = out::write(done, &mut times)?;
     report["seconds"] = Value::Object(times.all);
@@ -503,6 +565,9 @@ pub fn run(a: &Args) -> R<Value> {
     report["missing"] = json!(gone);
     report["occlusionRays"] = json!(rays);
     report["kB"] = Value::Object(files_written);
+    if !skinned.is_null() {
+        report["skin"] = skinned;
+    }
     Ok(report)
 }
 
