@@ -55,8 +55,6 @@ let missionCommsCache = new Map<string, { organization?: string; type?: string }
 let stableGameMode: 'PU' | 'AC' | 'Unknown' = "Unknown"; // The mode we report and use for events
 let rawDetectedGameMode: 'PU' | 'AC' | 'Unknown' = "Unknown"; // Last mode seen directly in logs
 let lastRawModeDetectionTime: number = 0;
-let modeDebounceTimer: NodeJS.Timeout | null = null;
-const MODE_DEBOUNCE_MS = 2000; // 2 seconds threshold - adjust as needed
 
 let currentGameVersion: string = "";
 let currentLocation: string = ""; // Legacy location tracking for backward compatibility
@@ -457,29 +455,6 @@ const gameWorldLostRegex = /<Channel Disconnected>.*\bgamerules="SC_Default"/;
 
 
 // --- Helper Functions for Mode Detection ---
-
-// Called when a potential mode is detected in a log line
-function handleRawModeDetection(detectedMode: 'PU' | 'AC') {
-    const now = Date.now();
-    rawDetectedGameMode = detectedMode;
-    lastRawModeDetectionTime = now;
-
-    // Clear existing timer if any
-    if (modeDebounceTimer) {
-        clearTimeout(modeDebounceTimer);
-        modeDebounceTimer = null;
-    }
-
-    // Start a new timer to update the stable mode if this detection remains consistent
-    modeDebounceTimer = setTimeout(() => {
-        // Check if the raw mode hasn't changed since the timer started
-        // Add small buffer to account for potential timer inaccuracies
-        if (rawDetectedGameMode === detectedMode && Date.now() - lastRawModeDetectionTime < MODE_DEBOUNCE_MS + 100) {
-             updateStableGameMode(detectedMode);
-        }
-        modeDebounceTimer = null; // Timer finished
-    }, MODE_DEBOUNCE_MS);
-}
 
 // Updates the stable mode and notifies the renderer
 function updateStableGameMode(newStableMode: 'PU' | 'AC' | 'Unknown') {
@@ -936,8 +911,6 @@ async function parseNow(content: string, silentMode: boolean) {
             }
             // Out of the game world without an end line (server or game crash, kicked); the menu's own channel is not it.
             if (gameWorldLostRegex.test(line)) await loseContracts(extractLineTimestamp(line), silentMode, /\bisRemote=1\b/.test(line) ? `Connection lost, ${NOT_TRACKED.toLowerCase()}` : NOT_TRACKED);
-            // Note: The debounce logic in handleRawModeDetection is now bypassed for these specific lines.
-            // Consider removing handleRawModeDetection if no longer needed elsewhere.
 
             // --- Game Version Detection ---
             if (versionPattern.test(line)) { // the command line opens a game session
@@ -2186,10 +2159,6 @@ export function resetParserState() {
     if (aside) {
         aside = freshState();
         return;
-    }
-    if (modeDebounceTimer) { // Clear any pending timer
-        clearTimeout(modeDebounceTimer);
-        modeDebounceTimer = null;
     }
     zoneHistoryManager?.clearHistory();
     putState(freshState());
