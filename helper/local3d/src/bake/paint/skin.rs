@@ -19,6 +19,14 @@ pub struct Skin {
     pub points: usize,
     /// triangles before they were reduced
     pub full: usize,
+    /// the skin before it was thinned: the picture is lit from this one, or it looks melted
+    pub fine: Surface,
+}
+
+pub struct Surface {
+    pub p: Vec<[f64; 3]>,
+    pub n: Vec<[f64; 3]>,
+    pub index: Vec<u32>,
 }
 
 type V = [f64; 3];
@@ -365,21 +373,23 @@ pub fn melt(tris: &[f64], cell: f64, target: usize, least: f64, loose: Option<Lo
     drop(out);
     let full = index.len() / 3;
     let flat: Vec<f32> = p.iter().flat_map(|q| q.map(|v| v as f32)).collect();
-    let fewer = if full > target { mesh::simplify(&index, &flat, target * 3, 0.05, 0) } else { index };
-    let mut to = vec![u32::MAX; p.len()];
+    let fewer = if full > target { mesh::simplify(&index, &flat, target * 3, 0.05, 0) } else { index.clone() };
+    drop(flat);
+    let fine = Surface { n: normals(&p, &index), p, index };
+    let mut to = vec![u32::MAX; fine.p.len()];
     let mut kept = Vec::new();
     let index: Vec<u32> = fewer
         .iter()
         .map(|&i| {
             if to[i as usize] == u32::MAX {
                 to[i as usize] = kept.len() as u32;
-                kept.push(p[i as usize]);
+                kept.push(fine.p[i as usize]);
             }
             to[i as usize]
         })
         .collect();
     let n = normals(&kept, &index);
-    (!index.is_empty()).then_some(Skin { p: kept, n, index, cell, points, full })
+    (!index.is_empty()).then_some(Skin { p: kept, n, index, cell, points, full, fine })
 }
 
 #[cfg(test)]

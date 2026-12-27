@@ -367,7 +367,8 @@ fn calm(c: V) -> V {
 #[allow(clippy::too_many_arguments)]
 pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, lights: &Lights, size: usize, gain: f64) -> Picture {
     let tree = Bvh::new(&pieces.p);
-    let shape: Vec<f64> = mesh.index.iter().flat_map(|&i| skin.p[mesh.vertex[i as usize] as usize]).collect();
+    let fine = &skin.fine;
+    let shape: Vec<f64> = fine.index.iter().flat_map(|&i| fine.p[i as usize]).collect();
     let clean = Bvh::new(&shape);
     let trees = [&clean, others];
     // which triangle each pixel belongs to; a rim of most of a pixel round each, so that no seam stays bare
@@ -442,6 +443,12 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
                 albedo = along(albedo, spot.albedo, 0.25);
                 cracks += 0.25 * (1.0 + CRACKS * dot(spot.cracks, lights.sun).clamp(-0.5, 0.5)).clamp(0.4, 1.7);
             }
+            // the light falls on the unthinned skin under this pixel, with all its edges
+            let (p, n) = clean.hit(along(p, n, reach), n.map(|w| -w), 2.0 * reach).map_or((p, n), |(_, tri, u, v)| {
+                let [a, b, c] = [0, 1, 2].map(|j| fine.index[tri * 3 + j] as usize);
+                let mix = |from: &[V]| along(along(from[a].map(|c| c * (1.0 - u - v)), from[b], u), from[c], v);
+                (mix(&fine.p), unit(mix(&fine.n)))
+            });
             let from = along(p, n, 1.0);
             let mut light = [0.0; 3];
             let mut add = |c: V, f: f64| (0..3).for_each(|i| light[i] += c[i] * f);
