@@ -1,3 +1,4 @@
+import { positionsOf } from '../../electron/modules/location/compass-state';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { distanceText, headingText, place, ticks } from '../../shared/location/compass';
@@ -30,4 +31,12 @@ test('words', () => {
   assert.equal(headingText(359.7), '000°');
   assert.equal(headingText(7), '007°');
   assert.deepEqual([distanceText(34), distanceText(999), distanceText(250_400)], ['30 m', '1.0 km', '250 km']);
+});
+
+test('party positions: only others, at a body, and young enough by the server’s clock', () => {
+  const at = (ms: number) => new Date(ms).toISOString();
+  const member = (userId: string, age: number, body: string | undefined = 'daymar') => ({ userId, name: userId, status: 'alive' as never, health: null, o2: null, shipKey: null, position: { at: at(100_000 - age), body, lat: 1, lon: 2, alt: 3 } });
+  const roster = { scope: 'party' as const, id: 'p', generatedAt: at(100_000), ships: [], members: [member('Test_Ava', 1000), member('Test_Bo', 29_000), member('me', 0), member('far', 0, '')] };
+  assert.deepEqual(positionsOf(roster, 'me', 5000, 5000).map((o) => o.key), ['Test_Ava', 'Test_Bo']);
+  assert.deepEqual(positionsOf(roster, 'me', 5000, 8000).map((o) => o.key), ['Test_Ava']);
 });

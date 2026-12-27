@@ -28,7 +28,11 @@ export type Typed = 'typed' | 'interrupted' | 'refused' | 'layout';
 export const OPEN_MS = 200;
 export const KEY_MS = 30;
 
-export async function sendShowLocation(k: Keys): Promise<Typed> {
+/**
+ * `boxLikelyOpen`: a try has worked in this game session, so Enter most likely did open the chat and Escape closes it.
+ * Without that, Escape could open the game's menu instead: then nothing more is pressed.
+ */
+export async function sendShowLocation(k: Keys, boxLikelyOpen: boolean): Promise<Typed> {
   const v = k.pasteScan();
   if (!v) return 'layout';
 
@@ -37,27 +41,28 @@ export async function sendShowLocation(k: Keys): Promise<Typed> {
     await k.sleep(KEY_MS);
     return k.send(scan, true) && down;
   };
-  let open = false;
-  /** The player did something: stop, and close the box we opened. Escape only ever while the game has the keyboard. */
-  const stop = async (): Promise<Typed> => {
-    if (open && k.gameInFront()) await tap(SCAN.escape);
-    return 'interrupted';
-  };
   const disturbed = () => !k.gameInFront() || k.anyHeld();
+  /** Every way out after the first Enter that did not send: close the box. Escape only while the game has the keyboard. */
+  const giveUp = async (result: 'interrupted' | 'refused'): Promise<Typed> => {
+    if (boxLikelyOpen && k.gameInFront()) await tap(SCAN.escape);
+    return result;
+  };
 
   if (disturbed()) return 'interrupted';
   k.writeClipboard(COMMAND);
   const ours = k.clipboardSeq();
   if (!(await tap(SCAN.enter))) return 'refused';
-  open = true;
   await k.sleep(OPEN_MS);
   // Something else copied meanwhile would be pasted into the chat: stop.
-  if (disturbed() || k.clipboardSeq() !== ours) return stop();
-  if (!k.send(SCAN.ctrl, false)) return 'refused';
-  const pasted = await tap(v);
-  k.send(SCAN.ctrl, true);
-  if (!pasted) return 'refused';
+  if (disturbed() || k.clipboardSeq() !== ours) return giveUp('interrupted');
+  let pasted = false;
+  try {
+    pasted = k.send(SCAN.ctrl, false) && (await tap(v));
+  } finally {
+    k.send(SCAN.ctrl, true);
+  }
+  if (!pasted) return giveUp('refused');
   await k.sleep(OPEN_MS);
-  if (disturbed() || k.clipboardSeq() !== ours) return stop();
-  return (await tap(SCAN.enter)) ? 'typed' : 'refused';
+  if (disturbed() || k.clipboardSeq() !== ours) return giveUp('interrupted');
+  return (await tap(SCAN.enter)) ? 'typed' : giveUp('refused');
 }

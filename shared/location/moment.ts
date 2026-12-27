@@ -27,7 +27,8 @@ export class KeyWatch {
   #hidden = false;
   #console = false;
 
-  press(vk: number, now: number): void {
+  /** True when the press leaves it unknown whether the chat still opens (hidden, Escape, a menu). */
+  press(vk: number, now: number): boolean {
     const flip = (at: number | null, forget: number) => (at !== null && now - at < forget ? null : now);
     if (vk === VK.enter) this.#chatAt = flip(this.#chatAt, CHAT_FORGET_MS);
     else if (vk === VK.escape) {
@@ -37,6 +38,7 @@ export class KeyWatch {
     else if (vk === VK.grave) this.#console = !this.#console;
     else if (vk === VK.f4) this.#cameraAt = now;
     else if (vk === VK.f1 || vk === VK.f2 || vk === VK.i || vk === VK.f11 || vk === VK.tab) this.#screenAt = flip(this.#screenAt, SCREEN_FORGET_MS);
+    return vk !== VK.enter && vk !== VK.grave && vk !== VK.f4;
   }
 
   /** The game closed: chat shows again at the next start. */

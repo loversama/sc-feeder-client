@@ -33,7 +33,9 @@
     "repo": "sc-feeder-client"
   },
   // -----------------------------
+  // koffi only runs on Windows: not shipped elsewhere
   "mac": {
+    "files": ["!node_modules/koffi/**", "!node_modules/@koromix/**"],
     "target": [
       "dmg"
     ],
@@ -74,6 +76,7 @@
     "deleteAppDataOnUninstall": false
   },
   "linux": {
+    "files": ["!node_modules/koffi/**", "!node_modules/@koromix/**"],
     "target": [
       "AppImage"
     ],

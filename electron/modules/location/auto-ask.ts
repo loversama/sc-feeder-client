@@ -42,7 +42,7 @@ export type AutoDeps = {
 };
 
 export const STOPPED_TEXT =
-  'Stopped: the game did not answer /showlocation. Check that the chat is shown (F12), then press your /showlocation key or restart the game.';
+  'Stopped: no coordinates came back. Is the chat hidden (F12)? Press your /showlocation key, or type /showlocation once, to start again.';
 
 export class AutoAsk {
   #d: AutoDeps;
@@ -55,7 +55,7 @@ export class AutoAsk {
   #busy = false;
   /** Set after a try the game did not answer: no more on its own. */
   #stopped = false;
-  /** The game has answered once since it started: until then only tries while standing still. */
+  /** A try has worked and nothing since could have hidden the chat: until then only tries while standing still. */
   #answered = false;
 
   constructor(deps: AutoDeps) {
@@ -69,6 +69,13 @@ export class AutoAsk {
   /** The player's own key: once, as soon as the moment is good. */
   askOnce(): void {
     this.#onceUntil = this.#d.now() + ONCE_MS;
+  }
+
+  /** Coordinates arrived by the player's own doing: the chat works. */
+  playerRead(): void {
+    this.#answered = true;
+    if (this.#stopped) this.#d.status('');
+    this.#stopped = false;
   }
 
   /** Call often (every 50 ms or so) while the game runs: it follows the keys. */
@@ -89,7 +96,7 @@ export class AutoAsk {
     for (const vk of WATCHED_KEYS) {
       const down = d.keys.down(vk);
       // only presses the game saw change its chat and screens
-      if (down && !this.#held.has(vk) && inFront) this.#watch.press(vk, now);
+      if (down && !this.#held.has(vk) && inFront && this.#watch.press(vk, now)) this.#answered = false;
       if (down) this.#held.add(vk);
       else this.#held.delete(vk);
     }
@@ -123,7 +130,7 @@ export class AutoAsk {
 
   async #ask(saved: Saved): Promise<void> {
     const d = this.#d;
-    const result = await sendShowLocation(d.keys);
+    const result = await sendShowLocation(d.keys, this.#answered);
     // After our own write the clipboard holds the command: anything newer is the game's answer or the player's own.
     const giveBack = () => {
       if (d.readClipboard() === '/showlocation') saved.restore();

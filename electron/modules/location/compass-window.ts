@@ -11,7 +11,9 @@ import { isGameRunning } from '../game-state';
 import { pickDisplay } from '../overlay/party-overlay-settings';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { STRIP_PX } from '../../../shared/location/compass';
-import { compassState, type OtherPosition } from './compass-state';
+import { compassState, positionsOf, type OtherPosition } from './compass-state';
+import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
+import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import { getLivePosition } from './location-manager';
 import { motionOf } from './motion';
 
@@ -23,11 +25,16 @@ const TICK_MS = 100;
 let win: BrowserWindow | null = null;
 let timer: NodeJS.Timeout | null = null;
 let last = '';
-let others: () => OtherPosition[] = () => [];
+/** When each roster was first seen here, to know how old its positions are. */
+const seen = new WeakMap<OverlayRoster, number>();
 
-/** Where the positions of the people you may see come from. */
-export function setCompassOthers(source: () => OtherPosition[]): void {
-  others = source;
+/** The party members' positions, from the roster the party overlay already receives (none while that is off). */
+function partyPositions(now: number): OtherPosition[] {
+  const section = getPartyOverlayFeed()?.current.partySection;
+  const roster = section?.roster;
+  if (!roster) return [];
+  if (!seen.has(roster)) seen.set(roster, now);
+  return positionsOf(roster, section.selfId, seen.get(roster)!, now);
 }
 
 function bounds() {
@@ -81,8 +88,9 @@ function tick(): void {
   }
   const s = getTelemetryService();
   const now = Date.now();
+  const others = partyPositions(now);
   const heading = s && s.status === 'streaming' && isGameRunning() ? (motionOf(s.state, now, false)?.heading ?? null) : null;
-  const state = heading === null ? null : compassState(heading, getLivePosition(), others());
+  const state = heading === null ? null : compassState(heading, getLivePosition(), others);
   if (!state) {
     if (win && !win.isDestroyed() && win.isVisible()) win.hide();
     return;

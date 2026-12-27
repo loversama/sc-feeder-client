@@ -16,8 +16,8 @@ import { getActiveChannelName } from '../channel-manager';
 /** How often the player's keys are looked at. */
 const AUTO_TICK_MS = 50;
 const FIGHT = new Set(['vehicle_damaged', 'shields_down', 'countermeasure_used', 'player_downed', 'low_health']);
-/** What Electron can put back on the clipboard. With anything else on it (copied files), nothing is typed. */
-const RESTORABLE = new Set(['text/plain', 'text/html', 'text/rtf', 'image/png']);
+/** Only text is put back for certain. With anything else on the clipboard (a picture, files), nothing is typed. */
+const RESTORABLE = new Set(['text/plain', 'text/html', 'text/rtf']);
 
 const streaming = () => getTelemetryService()?.status === 'streaming';
 const snapshot = (now: number) => getTelemetryService()?.local.snapshot(now);
@@ -30,6 +30,7 @@ const service = new LocationService({
   readClipboard: () => clipboard.readText(),
   clipboardSeq: () => winKeys()?.clipboardSeq() ?? null,
   enabled: () => getTelemetrySettings().locationFromClipboard,
+  onRead: () => auto?.playerRead(),
   gameRunning: isGameRunning,
   streaming,
   motion,
@@ -96,7 +97,6 @@ function saveClipboard(win: WinKeys): Saved | null {
   if (formats.includes('text/plain')) data.text = clipboard.readText();
   if (formats.includes('text/html')) data.html = clipboard.readHTML();
   if (formats.includes('text/rtf')) data.rtf = clipboard.readRTF();
-  if (formats.includes('image/png')) data.image = clipboard.readImage();
   return { restore: () => (formats.length ? clipboard.write(data) : clipboard.clear()) };
 }
 

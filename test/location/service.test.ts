@@ -82,3 +82,29 @@ test('the compass: heading, then the people and the nearest place when you are s
   const s = compassState(0, me, [{ key: 'a', name: 'Test_Ava', bodyId: 'daymar', lat: 0, lon: 1, height: 0 }, { key: 'b', name: 'Test_Bo', bodyId: 'yela', lat: 0, lon: 1, height: 0 }])!;
   assert.deepEqual(s.markers.map((m) => [m.label, m.bearing, m.kind]), [['Test_Ava', 90, 'party'], ['Test place', 180, 'place']]);
 });
+
+test('with the change counter the same line copied again is a fresh reading, and our own try counts from the start', () => {
+  let now = T, seq = 1, reads = 0;
+  let clip = line(20, T);
+  const s = new LocationService({
+    readClipboard: () => clip, clipboardSeq: () => seq, enabled: () => true, gameRunning: () => true, streaming: () => true,
+    motion: () => null, system: () => 'stanton', now: () => now, onRead: () => reads++,
+  });
+  const run = (ms: number) => { for (let t = 0; t < ms; t += POLL_MS) { now += POLL_MS; s.tick(); } };
+  run(SETTLE_MS + 1000);
+  assert.equal(s.position(), null, 'what lay there before is of unknown age');
+  seq++;
+  run(POLL_MS);
+  const first = s.position()!.fixAt;
+  run(2000);
+  assert.equal(s.position()!.fixAt, first);
+  seq++;
+  run(POLL_MS);
+  assert.ok(s.position()!.fixAt > first);
+  assert.equal(reads, 2);
+  s.forget();
+  const p = pointOf(daymar, { lat: 10, lon: 0, height: 10 }, now);
+  s.take(p, now);
+  clip = 'something';
+  assert.ok(s.position(), 'a reading our own try brought counts even before the first look');
+});

@@ -24,6 +24,8 @@ export type LocationDeps = {
   motion(now: number): Motion | null;
   /** 'stanton', 'pyro', 'nyx' when telemetry says, else null. */
   system(now: number): string | null;
+  /** A new reading arrived on the clipboard. */
+  onRead?(): void;
   now?(): number;
 };
 
@@ -92,7 +94,9 @@ export class LocationService {
     const seen = this.#line;
     if (seq === null && seen && seen.x === p.x && seen.y === p.y && seen.z === p.z) return;
     this.#line = p;
-    if (!first) this.take(p, now - POLL_MS / 2);
+    if (first) return;
+    this.take(p, now - POLL_MS / 2);
+    this.#d.onRead?.();
   }
 
   /** A real reading: the position starts again from here. */

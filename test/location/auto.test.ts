@@ -112,7 +112,7 @@ function fake(opts: { answer?: string | null } = {}) {
 
 test('typing: only the one command arrives, by paste', async () => {
   const { f } = fake();
-  assert.equal(await sendShowLocation(f.keys), 'typed');
+  assert.equal(await sendShowLocation(f.keys, false), 'typed');
   assert.deepEqual(f.sent, ['/showlocation']);
   assert.deepEqual(f.pressed, ['28d', '28u', '29d', `${V}d`, `${V}u`, '29u', '28d', '28u']);
 });
@@ -121,23 +121,36 @@ test('typing: nothing when the game is not in front or a key is held', async () 
   for (const set of [{ front: false }, { held: true }]) {
     const { f } = fake();
     Object.assign(f, set);
-    assert.equal(await sendShowLocation(f.keys), 'interrupted');
+    assert.equal(await sendShowLocation(f.keys, true), 'interrupted');
     assert.deepEqual(f.pressed, []);
   }
 });
 
-test('typing: a key pressed meanwhile stops it and closes the box', async () => {
+test('typing: a key pressed meanwhile stops it; Escape only when the box is surely open', async () => {
+  for (const [likely, open] of [[true, false], [false, true]]) {
+    const { f, isOpen } = fake();
+    f.heldAfter = 2;
+    assert.equal(await sendShowLocation(f.keys, likely), 'interrupted');
+    assert.deepEqual(f.sent, []);
+    assert.equal(isOpen(), open);
+    assert.equal(f.pressed.includes(`${SCAN.escape}d`), likely);
+    assert.equal(f.pressed.length, likely ? 4 : 2);
+  }
+});
+
+test('typing: a refused paste closes the box too, and Ctrl comes up', async () => {
   const { f, isOpen } = fake();
-  f.heldAfter = 2;
-  assert.equal(await sendShowLocation(f.keys), 'interrupted');
-  assert.deepEqual(f.sent, []);
+  const send = f.keys.send;
+  f.keys.send = (scan, up) => send(scan, up) && !(scan === V && !up);
+  assert.equal(await sendShowLocation(f.keys, true), 'refused');
   assert.equal(isOpen(), false);
+  assert.ok(f.pressed.includes('29u'));
 });
 
 test("typing: the player's own copy is never pasted into the chat", async () => {
   const { f, copy } = fake();
   f.keys.sleep = async () => void (f.pressed.length === 2 && f.clip === COMMAND && copy('secret'));
-  assert.equal(await sendShowLocation(f.keys), 'interrupted');
+  assert.equal(await sendShowLocation(f.keys, true), 'interrupted');
   assert.deepEqual(f.sent, []);
 });
 
@@ -198,6 +211,32 @@ test('auto: one try without an answer, then it stops and says so', async () => {
   state.now += 60_000;
   await a.tick();
   assert.equal(f.sent.length, 1);
+});
+
+test('auto: after Escape or F12 flying waits for a safe moment again', async () => {
+  const { a, f, state } = auto();
+  await a.tick();
+  state.kind = 'flying';
+  state.down.add(VK.escape);
+  state.now += 60_000;
+  await a.tick();
+  state.down.clear();
+  state.now += 60_000;
+  await a.tick();
+  assert.equal(f.sent.length, 1);
+  a.playerRead();
+  await a.tick();
+  assert.equal(f.sent.length, 2);
+});
+
+test('auto: a reading of the player’s own starts it again', async () => {
+  const { a, f, state, status } = auto({ answer: null });
+  await a.tick();
+  a.playerRead();
+  assert.equal(status.at(-1), '');
+  state.now += 60_000;
+  await a.tick();
+  assert.equal(f.sent.length, 2);
 });
 
 test('auto: the own key does it once, also with the switch off', async () => {
