@@ -12,6 +12,9 @@ import { bodyById, groundDistance, parseShowLocation, rad, siteAt, siteNamed, wr
 export const POLL_MS = 250;
 /** Telemetry must have been live this long before the clipboard is looked at. */
 export const SETTLE_MS = 20_000;
+/** A correction up to this far slides over in this long; a bigger one is shown at once. */
+export const SLIDE_MAX_M = 2000;
+export const SLIDE_MS = 1000;
 /** Two sites must say the same turn of a body this closely before it is used, degrees. */
 export const TURN_AGREES_DEG = 0.2;
 /** A reading at a site the game did not name only counts when it agrees this closely, degrees. */
@@ -44,6 +47,8 @@ export type LocationDeps = {
 export class LocationService {
   #d: LocationDeps;
   #carry: Carry | null = null;
+  /** Where the estimate stood when a reading moved it, so that displays slide over instead of jumping. */
+  #slide: { lat: number; lon: number; height: number; at: number } | null = null;
   #liveSince: number | null = null;
   /** The last coordinates line seen (nothing else is ever remembered), so one reading is taken once. */
   #line: Vec | null = null;
@@ -142,7 +147,22 @@ export class LocationService {
       const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
       this.#d.onReading?.({ off: Math.round(off), said: Math.round(before.error), seconds: Math.round((at - before.fixAt) / 1000), speed: Math.round(before.speed), course: before.course !== undefined });
     }
+    this.#slide = null;
+    if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId) {
+      const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
+      if (off <= SLIDE_MAX_M) this.#slide = { lat: before.lat - c.lat, lon: wrap180(before.lon - c.lon), height: before.height - c.height, at };
+    }
     this.#carry = c;
+  }
+
+  /** The position for the player's own displays: after a small correction it slides over in `SLIDE_MS`. */
+  shown(): LivePosition | null {
+    const p = this.position();
+    const s = this.#slide;
+    if (!p || !s) return p;
+    const left = 1 - ((this.#d.now?.() ?? Date.now()) - s.at) / SLIDE_MS;
+    if (left <= 0 || left > 1 || p.bodyId !== this.#carry?.bodyId) return p;
+    return { ...p, lat: p.lat + s.lat * left, lon: wrap180(p.lon + s.lon * left), height: p.height + s.height * left };
   }
 
   #systemNow(now: number): string | null {

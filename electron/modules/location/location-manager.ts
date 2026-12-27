@@ -219,4 +219,4 @@ export function stopLocation(): void {
 export const getCarried = () => service.carried;
 
 /** The player's own position now; null when there is nothing honest to say. */
-export const getLivePosition = (): LivePosition | null => service.position();
+export const getLivePosition = (): LivePosition | null => service.shown();
