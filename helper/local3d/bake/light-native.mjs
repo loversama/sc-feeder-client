@@ -19,7 +19,7 @@ export function lightNative(exe, work, { P, N, UV, SURF, sun, rays, hangars, pow
   const to = fs.openSync(input, 'w');
   for (const part of [head, bytes([sun.az, sun.el, power]), bytes(hangars.flat()), bytes(more.flat()), bytes(P), bytes(N), bytes(UV), bytes(SURF, Int32Array)]) fs.writeSync(to, part);
   fs.closeSync(to);
-  const said = JSON.parse(execFileSync(exe, ['light', input, output, String(threads)], { encoding: 'utf8' }).trim().split('\n').at(-1));
+  const said = JSON.parse(execFileSync(exe, ['light', input, output, String(threads)], { encoding: 'utf8', windowsHide: true }).trim().split('\n').at(-1));
   const b = fs.readFileSync(output);
   if (!process.env.VOIDLOG_LIGHT_KEEP) fs.rmSync(input);
   fs.rmSync(output);
