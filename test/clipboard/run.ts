@@ -96,6 +96,15 @@ async function main() {
   refused('text marked 0 (a password)');
   check(text() === 'a note', 'text marked 0 is left as it was');
 
+  // PROBE: a bare 32 bit DIB, as an old screenshot key leaves it
+  for (const [what, alpha] of [['alpha 0 everywhere', '0'], ['alpha mixed', '($i % 256)'], ['alpha 255', '255']]) {
+    ps(`$m = New-Object IO.MemoryStream; $w = New-Object IO.BinaryWriter($m); $w.Write([int]40); $w.Write([int]64); $w.Write([int]64); $w.Write([int16]1); $w.Write([int16]32); foreach ($x in 0..5) { $w.Write([int]0) }; for ($i = 0; $i -lt 4096; $i++) { $w.Write([byte[]]@(10, 20, ($i % 256), ${alpha})) }; $d = New-Object Windows.Forms.DataObject; $d.SetData('DeviceIndependentBitmap', $false, $m); [Windows.Forms.Clipboard]::SetDataObject($d, $true)`);
+    const px = clipboard.availableFormats().includes('image/png') ? clipboard.readImage().toBitmap() : Buffer.alloc(0);
+    const alphas = new Set<number>();
+    for (let i = 3; i < px.length; i += 4) alphas.add(px[i]);
+    console.log(`# PROBE ${what}: ${listed()} | ${px.length} bytes, ${alphas.size} alpha value(s), first ${[...alphas][0]} | taken: ${saveClipboard(clipboard, win) !== null}`);
+  }
+
   ps(`[Windows.Forms.Clipboard]::SetText('a note')`);
   givenBack('plain text', () => ps('[Windows.Forms.Clipboard]::GetText()'));
   clipboard.clear();
