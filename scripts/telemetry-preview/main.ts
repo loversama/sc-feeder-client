@@ -45,6 +45,8 @@ const withVitals = <T extends { snapshot?: any; events?: any[] } | null>(f: T): 
   // stamped fresh: the preview does not stream, and an old frame reads as a lost signal
   return { ...f, lastFrameAt: Date.now(), snapshot, ...(v.dead ? { events: [{ id: 'dead', type: 'player_dead', at: diedAt, severity: 'alert', summary: 'Died' }] } : {}) };
 };
+// the preview does not stream: a landing scene counts as fresh, unless &quiet asks for a silent game
+const fresh = <T,>(f: T): T => (q.get('scene')?.startsWith('land-') && f && !q.has('quiet') ? { ...f, lastFrameAt: Date.now() + 3_600_000 } : f);
 const previewName = (c: string) => itemName(c, itemNames as ItemNames);
 // &long: weapons with the longest names there are, to see that they fit
 const longNames = <T extends { slots: Record<string, any> }>(kit: T): T => {
@@ -378,9 +380,8 @@ window.voidlogTelemetry = {
     if (liveTimer) clearInterval(liveTimer);
     sendLive(null);
   },
-  // the preview does not stream: a landing scene counts as fresh, unless &quiet asks for a silent game
-  get: async () => { const f = withLast(withVitals(structuredClone(feed.snapshot()))); return q.get('scene')?.startsWith('land-') && f && !q.has('quiet') ? { ...f, lastFrameAt: Date.now() + 3_600_000 } : f; },
-  subscribe: (v) => feed.subscribe(1, (f) => onFrame(withLast(withVitals(structuredClone(f)))), v),
+  get: async () => fresh(withLast(withVitals(structuredClone(feed.snapshot())))),
+  subscribe: (v) => feed.subscribe(1, (f) => onFrame(fresh(withLast(withVitals(structuredClone(f))))), v),
   lastShipLive: (on) => on && q.has('mate') && setTimeout(() => onMate(MATE), 50),
   onLastShipLive: (cb) => ((onMate = cb), () => {}),
   unsubscribe: () => feed.unsubscribe(1),

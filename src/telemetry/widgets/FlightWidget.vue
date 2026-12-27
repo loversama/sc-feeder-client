@@ -11,7 +11,7 @@ import TlSpark from '../parts/TlSpark.vue';
 import TlBar from '../parts/TlBar.vue';
 import PlaceName from '../parts/PlaceName.vue';
 import LandingView from '../parts/LandingView.vue';
-import { QUIET_MS, standing } from './landing-view';
+import { QUIET_MS, STOOD_MS, standing } from './landing-view';
 import ReadingIcon from '../parts/ReadingIcon.vue';
 import { flightCells, flightMode, gearOut, heightText, modeTitle, quantumState, speedText } from './flight-format';
 import { etaText, farText, lightText, tripText } from './local-format';
@@ -64,6 +64,16 @@ const interrupted = computed(() => !jumping.value && shown.value?.stage === 'int
 /** No height, no split. */
 const split = computed(() => mode.value === 'landing' && s.value?.altitude != null);
 
+/** On the ground for some seconds: only then is the height it stands at worth remembering. */
+const stood = ref(false);
+let standsStill: ReturnType<typeof setTimeout> | undefined;
+watch([() => s.value?.vehicleKey, () => !!s.value?.landed], ([, down]) => {
+  clearTimeout(standsStill);
+  stood.value = false;
+  if (down) standsStill = setTimeout(() => (stood.value = true), STOOD_MS);
+}, { immediate: true });
+onBeforeUnmount(() => clearTimeout(standsStill));
+
 /**
  * The landing display: with the gear out, and half a minute on after touchdown. Heights in it are under the gear.
  * Your own game only: another player's numbers arrive every few seconds, too late to land by.
@@ -71,7 +81,7 @@ const split = computed(() => mode.value === 'landing' && s.value?.altitude != nu
 const landing = computed(() => {
   const v = s.value;
   if (brief || !own.value || !v || v.altitude === null || jumping.value) return null;
-  const rest = standing(v.className, v.landed ? v.altitude : undefined);
+  const rest = standing(v.className, v.landed && stood.value ? v.altitude : undefined) ?? (v.landed ? v.altitude : null);
   const samples = trend.value.slice(-90);
   // the app keeps the last values for a minute when the game goes silent: from the last frame on nothing is known
   const heard = heardAt.value || now.value;
@@ -188,7 +198,7 @@ const jump = computed(() => {
         <span class="h"><template v-if="from">from <PlaceName :id="from.id" :name="from.name" /><template v-if="hint"> · </template></template>{{ hint }}</span>
         <span v-if="dest" class="d"><PlaceName v-if="dest.to" :id="dest.id" :name="dest.to" /><template v-if="dest.to && dest.far"> · </template>{{ dest.far }}</span>
       </p>
-      <div class="heroes" :class="{ split: split && !landing, land: landing }">
+      <div class="heroes" :class="{ split: split || landing, land: landing }">
         <div class="hero" data-cell="speed">
           <TlSpark v-if="line.length && !landing" class="bg" :points="line" :max="scale" />
           <span class="tl-k"><ReadingIcon kind="speed" />Speed</span>
@@ -276,10 +286,13 @@ dl, dd { margin: 0; }
 .split .ground, .two .hero + .hero { border-left: 1px solid var(--tl-line-soft); padding-left: clamp(8px, 3cqw, 22px); }
 .split .ground { visibility: visible; opacity: 1; }
 /* landing: the speed stays where it is, the height stands under it, the drawing has the graph's place */
-.heroes.land { position: relative; }
+.land .pic { display: none; }
+@container w (min-width: 345px) and (min-height: 275px) {
+.heroes.land { --big: inherit; position: relative; grid-template-columns: minmax(0, 1fr) minmax(0, 0fr); }
 .fw:not(.jump) .land .ground { position: absolute; left: 0; bottom: 8px; padding: 0; border: 0; visibility: visible; opacity: 1; }
-.fw:not(.jump) .land .ground .tl-v { font-size: min(var(--big), 52px); }
-.land .pic { position: absolute; top: 0; bottom: 0; right: 0; left: max(118px, calc(var(--big) * 2.9)); }
+.fw:not(.jump) .land .ground .tl-v { font-size: min(var(--big), 52px, calc(50cqh - 84px - var(--big) / 2)); }
+.land .pic { display: block; position: absolute; top: 0; bottom: 0; right: 0; left: max(118px, calc(var(--big) * 2.9)); }
+}
 .jump .heroes { border: 0; }
 /* two numbers never wider than their half: a digit is about 0.62 of the size. The unit stays whole. */
 .jump .hero .tl-v { white-space: nowrap; }

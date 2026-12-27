@@ -6,14 +6,22 @@ export const HOVER = 0.3;
 /** No frame for so long: the last height is not the height any more, so nothing is foretold from it. */
 export const QUIET_MS = 2000;
 
-/** What a normal landing sinks at most at this height, m/s. Our own rule of thumb, not a number from the game. */
-export const easySink = (h: number): number => 2 + h * 0.1;
+/**
+ * How quick is quick, all in one place. Not numbers from the game: set against 24 recorded landings of eight ships, which
+ * touched down at up to 13 m/s without a scratch. None of them would have been red, a quarter yellow for a moment.
+ */
+const QUICK = { base: 10, perMetre: 0.2, below: 150 };
+const TOO_FAST = { times: 1.5, below: 50 };
+/** A colour shows once it has held this long: one hasty reading is no alarm. */
+export const HOLD_MS = 500;
+/** What an ordinary landing sinks at most at this height, m/s. */
+export const easySink = (h: number): number => QUICK.base + h * QUICK.perMetre;
 
-/** Yellow under 150 m when quicker than easy, red under 50 m when half as quick again, green on the ground. */
+/** Yellow when low and quicker than that, red when lower and half as quick again, green on the ground. */
 export function landingTone(h: number, sink: number | null, landed: boolean): Tone {
   if (landed) return 'ok';
-  if (sink === null || sink <= easySink(h) || h > 150) return 'calm';
-  return h <= 50 && sink > easySink(h) * 1.5 ? 'bad' : 'warn';
+  if (sink === null || sink <= easySink(h) || h > QUICK.below) return 'calm';
+  return h <= TOO_FAST.below && sink > easySink(h) * TOO_FAST.times ? 'bad' : 'warn';
 }
 
 /** Seconds to the ground at the present rate; null when not sinking or not known. */
@@ -21,8 +29,10 @@ export const secondsLeft = (h: number, sink: number | null): number | null => (s
 
 /**
  * How high the ship reads while it stands: the game measures from the ship, not from its feet (a Constellation on
- * its pad says 8.4 m). Learned each time a ship stands; null until then.
+ * its pad says 8.4 m). Learned once a ship has stood for some seconds (the first readings still jump), kept on this PC only;
+ * null until then.
  */
+export const STOOD_MS = 3000;
 const KEY = 'telemetry.standing';
 export function standing(className: string, now?: number): number | null {
   let all: Record<string, number> = {};

@@ -6,7 +6,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
 import { shipSide } from '../../../shared/telemetry/ship-side';
-import { landingTone, secondsLeft } from '../widgets/landing-view';
+import { HOLD_MS, landingTone, secondsLeft, type Tone } from '../widgets/landing-view';
 
 const props = defineProps<{
   /** Metres under the gear. */
@@ -31,7 +31,11 @@ onBeforeUnmount(() => eye?.disconnect());
 const n = (v: number) => v.toFixed(1);
 
 const rate = computed(() => (props.quiet ? null : props.sink));
-const tone = computed(() => landingTone(props.height, rate.value, props.landed));
+const now = computed(() => landingTone(props.height, rate.value, props.landed));
+const tone = ref<Tone>(now.value === 'ok' ? 'ok' : 'calm');
+let hold: ReturnType<typeof setTimeout> | undefined;
+watch(now, (t) => { clearTimeout(hold); if (t === 'warn' || t === 'bad') hold = setTimeout(() => (tone.value = t), HOLD_MS); else tone.value = t; }, { immediate: true });
+onBeforeUnmount(() => clearTimeout(hold));
 const left = computed(() => (props.landed ? null : secondsLeft(props.height, rate.value)));
 const words = computed(() => (props.landed ? 'Landed' : props.quiet ? 'No new data' : left.value === null || left.value > 99 ? '' : `Touchdown in ${props.about ? 'about ' : ''}${Math.max(1, Math.round(left.value))}`));
 /** The unit on its own, so it stays a small letter in a theme that writes in capitals. */

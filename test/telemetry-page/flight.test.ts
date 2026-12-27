@@ -66,15 +66,22 @@ test('Flight assists: Landing is said on Proximity, and keeps its row without it
   assert.equal(rows(['Proximity Assist', 'on'])[0].title, 'Proximity Assist');
 });
 
-test('landing: calm, yellow and red follow height and sink rate; a normal landing never alarms', () => {
+test('landing: calm, yellow and red follow height and sink rate; an ordinary landing never alarms', () => {
   assert.equal(landingTone(600, 40, false), 'calm');
   assert.equal(landingTone(60, 5, false), 'calm');
-  assert.equal(landingTone(40, 7.5, false), 'warn');
-  assert.equal(landingTone(25, 9, false), 'bad');
-  assert.equal(landingTone(60, 30, false), 'warn', 'red only under 50 m');
+  assert.equal(landingTone(40, 20, false), 'warn');
+  assert.equal(landingTone(25, 24, false), 'bad');
+  assert.equal(landingTone(60, 60, false), 'warn', 'red only under 50 m');
   assert.equal(landingTone(25, null, false), 'calm', 'no sink rate, no alarm');
-  assert.equal(landingTone(0, 9, true), 'ok');
-  for (let h = 200; h > 0; h -= 1) assert.equal(landingTone(h, Math.min(20, 1.5 + h * 0.08), false), 'calm');
+  assert.equal(landingTone(0, 30, true), 'ok');
+  // the quickest of 24 recorded landings, none of which hurt the ship: [height, sink rate]
+  for (const [h, v] of [[2, 13.6], [7, 15.7], [20, 16.9], [40, 17.9], [75, 20]]) assert.notEqual(landingTone(h, v, false), 'bad');
+});
+
+test('climb: not sent in the air is unknown, not sent on the ground is standing still', () => {
+  assert.equal(ship().climb, null);
+  assert.equal(ship({ flight: { instruments: { vertical_speed_indicator: -3 }, state: {} } }).climb, -3);
+  assert.equal(ship({ flight: { instruments: {}, state: { is_landed: true } } }).climb, 0);
 });
 
 test('landing: a time only while it sinks and the rate is known', () => {
