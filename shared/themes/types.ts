@@ -78,10 +78,15 @@ export interface ThemeKeys {
 }
 
 export interface ThemeRing {
+  /** the dial's outline; the compass, sides and numbers stay where they are */
+  shape: 'circle' | 'ellipse';
+  line: 'single' | 'double';
+  /** the tick scale turns with the heading */
+  turning: boolean;
   ticks: 'plain' | 'fine' | 'degree' | 'pointed';
   /** only outside the compass circle, on the still layer */
-  ornament: 'none' | 'double' | 'arcs' | 'spikes' | 'layers' | 'chevrons';
-  shields: 'solid' | 'blocks' | 'outline' | 'bracket' | 'wedge';
+  ornament: 'none' | 'double' | 'arcs' | 'spikes' | 'layers' | 'chevrons' | 'contour' | 'louvre';
+  shields: 'solid' | 'blocks' | 'outline' | 'bracket' | 'wedge' | 'arcs';
 }
 
 /**
@@ -104,7 +109,11 @@ export interface Theme {
   title: ThemeTitle;
   keys: ThemeKeys;
   /** same height and same meaning in all of them */
-  bars: 'blocks' | 'ticks' | 'slanted' | 'outlined' | 'smooth';
+  bars: 'blocks' | 'ticks' | 'slanted' | 'outlined' | 'smooth' | 'framed';
+  /** system lamps and status marks */
+  lamps: 'cell' | 'capsule' | 'bracket' | 'eight';
+  /** what fills a trend line down to its base */
+  graph: 'area' | 'dots';
   ring: ThemeRing;
   face: { title: FaceId; value: FaceId; text: FaceId; number: FaceId };
   /** the page ground only, still, never under a camera or the map */

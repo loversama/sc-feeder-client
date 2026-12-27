@@ -4,6 +4,7 @@
  *
  * A theme changes the look through the --th-* names, and may add its own rules on these classes:
  *   .th-panel  .th-in  .th-head  .th-mark  .th-title  .th-pattern  .th-tag
+ *   .th-frame and .th-heading (the page shown with the game closed)
  *   .th-lamp (status squares and system lamps)  .th-bar (every ten-block bar)  .th-key (rail and header keys)
  *
  * Levels, by the panel's own width (the container `p`: .th-in in TlPanel, .th-head in CamsPanel, whose bodies
