@@ -12,10 +12,15 @@ export type Cells = { cap: number; advance: number };
 /** What was found last time: the size, and the rows that held what is needed (read straight, without searching). */
 export type Known = Cells & { tops?: [top: number, bottom: number][] };
 type Vec = { x: number; y: number; z: number };
-export type Hud = { root: Vec | null; camPos: Vec | null; camDir: [number, number, number] | null; lines: string[]; cells: Known | null };
+/** `root`: the system's frame. `zones`: the other places printed with a position, each in its own frame (metres). */
+export type Hud = { root: Vec | null; zones: Vec[]; camDir: [number, number, number] | null; lines: string[]; cells: Known | null };
 
 /** A cell this unlike every glyph is not read. */
 const MIN_SCORE = 0.55;
+/** Rows are found in this much of the right side, where only they are; further left other things of the game show. */
+const EDGE = 300;
+/** This much without ink, in row heights, ends a row on the left: the widest gap inside one is two spaces. */
+const GAP = 3;
 /** Brighter than its neighbourhood by this much: ink. */
 const INK = 45;
 
@@ -141,8 +146,32 @@ function block(rows: Band[]): Band[] {
   return best.length >= 3 ? best : [];
 }
 
+/** Where a row that ends at `right` begins: leftwards until a gap. */
+function leftEnd(ink: Uint8Array, width: number, top: number, bottom: number, right: number): number {
+  let left = right;
+  for (let x = right, gap = 0, most = Math.max(24, GAP * (bottom - top)); x >= 0 && gap <= most; x--, gap++) {
+    for (let y = top; y < bottom; y++) {
+      if (!ink[y * width + x]) continue;
+      left = x;
+      gap = 0;
+      break;
+    }
+  }
+  return left;
+}
+
+/** The block's rows: found by their right ends, each then followed to the left on its own. */
+function textRows(ink: Uint8Array, width: number, height: number): Band[] {
+  const edge = Math.min(EDGE, width), side = new Uint8Array(edge * height);
+  for (let y = 0; y < height; y++) side.set(ink.subarray((y + 1) * width - edge, (y + 1) * width), y * edge);
+  return block(bands(side, edge, height)).map((b) => {
+    const right = b.right + width - edge;
+    return { top: b.top, bottom: b.bottom, right, left: leftEnd(ink, width, b.top, b.bottom, right) };
+  });
+}
+
 /** One row as text. `score`: how many of its cells look nearly exactly like a glyph, and how closely. */
-function readLine(pic: Picture, band: Band, cells: Cells, wanted?: RegExp): { text: string; score: number } {
+function readLine(pic: Picture, band: Band, cells: Cells): { text: string; score: number } {
   const set = templatesFor(cells);
   const { width: tw, height: th } = set;
   const x0 = Math.max(0, band.left - Math.ceil(cells.advance)), x1 = Math.min(pic.width, band.right + Math.ceil(cells.advance) + 1);
@@ -232,12 +261,6 @@ function readLine(pic: Picture, band: Band, cells: Cells, wanted?: RegExp): { te
     if (found >= 0 && !hot.includes(found)) (hot.unshift(found), hot.length > 4 && hot.pop());
     return [score >= MIN_SCORE ? char : '?', score];
   };
-  if (wanted) {
-    // the label first: the rest of a row is only read when it is one that is needed
-    let label = '';
-    for (let i = places.length - 1; i >= 0 && label.length < 7; i--) if (inked[i] || label) label += inked[i] ? match(places[i])[0] : ' ';
-    if (!wanted.test(label)) return { text: '', score: 0 };
-  }
   const chars: string[] = [];
   let total = 0, read = 0;
   for (let i = 0; i < places.length; i++) {
@@ -255,7 +278,7 @@ function readLine(pic: Picture, band: Band, cells: Cells, wanted?: RegExp): { te
 
 /** The step from one character to the next: the period in the columns of a row (the font is fixed width). */
 function pitch(ink: Uint8Array, width: number, rows: Band[]): number | null {
-  const long = [...rows].sort((a, b) => b.right - b.left - (a.right - a.left)).slice(0, 3);
+  const long = rows.map((b) => ({ ...b, left: Math.max(b.left, b.right - EDGE) })).sort((a, b) => b.right - b.left - (a.right - a.left)).slice(0, 3);
   const columns = long.map((b) => {
     const c = new Float32Array(b.right - b.left + 1);
     for (let y = b.top; y < b.bottom; y++) for (let x = b.left; x <= b.right; x++) c[x - b.left] += ink[y * width + x];
@@ -291,26 +314,29 @@ function measure(pic: Picture, ink: Uint8Array, rows: Band[]): Cells | null {
   return best;
 }
 
-// labels are matched loosely (a letter may be misread), numbers exactly: a number with a doubtful digit is no number
-// a unit is two characters for km and one for m, whatever they were read as
-const ROOT = /\S[o0]{2}t\S?\s+\S{2,4}\s*(-?\d+\.\d+)[a-z?]{2}\s+(-?\d+\.\d+)[a-z?]{2}\s+(-?\d+\.\d+)([a-z?]{1,2})/;
-const CAM_POS = /C\S{0,2}P\S{0,2}\s+P\S+\s+Z\S{0,3}:?\s*(-?\d+\.\d{6})\s+(-?\d+\.\d{6})\s+(-?\d+\.\d{6})/;
-const CAM_DIR = /C\S{0,2}D\S{0,2}:\s*(-?\d{1,3})\s+(-?\d{1,3})\s+(-?\d{1,3})/;
+// labels are matched loosely (a letter may be misread), numbers exactly: a number with a doubtful digit is no number.
+// The one exception is O for 0: the two look alike and a number has no O. A unit is two characters for km, one for m.
+const NUM = '(-?[0-9O]+\\.[0-9O]+)([a-z?]{1,2})';
+const ZONE = new RegExp(`Z\\S{1,4}\\s*(.*?)\\s*P[o0]s[:;.?]{0,2}\\s*${NUM}\\s+${NUM}\\s+${NUM}`);
+/** The rows that give the position in the system's own frame. */
+const SYSTEM = /[o0][l1i]ar|R[o0]{2}t/;
+const CAM_DIR = /C\S{4,5}:\s*(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})\s+(-?[0-9O]{1,3})/;
+const number = (t: string) => Number(t.replaceAll('O', '0'));
 
-export function parseHud(lines: string[]): Pick<Hud, 'root' | 'camPos' | 'camDir'> {
-  const out: Pick<Hud, 'root' | 'camPos' | 'camDir'> = { root: null, camPos: null, camDir: null };
+export function parseHud(lines: string[]): Pick<Hud, 'root' | 'zones' | 'camDir'> {
+  const out: Pick<Hud, 'root' | 'zones' | 'camDir'> = { root: null, zones: [], camDir: null };
   for (const line of lines) {
-    const r = ROOT.exec(line), c = CAM_POS.exec(line), d = CAM_DIR.exec(line);
-    // km to metres; the third number is printed in metres when it is small
-    if (r) out.root = { x: Number(r[1]) * 1000, y: Number(r[2]) * 1000, z: Number(r[3]) * (r[4].length === 2 ? 1000 : 1) };
-    if (c) out.camPos = { x: Number(c[1]), y: Number(c[2]), z: Number(c[3]) };
-    if (d) out.camDir = [Number(d[1]), Number(d[2]), Number(d[3])];
+    const z = ZONE.exec(line), d = CAM_DIR.exec(line);
+    if (z) {
+      const [x, y, height] = [2, 4, 6].map((i) => number(z[i]) * (z[i + 1].length === 2 ? 1000 : 1));
+      const p = { x, y, z: height };
+      if (SYSTEM.test(z[1])) out.root ??= p;
+      else out.zones.push(p);
+    }
+    if (d) out.camDir = [number(d[1]), number(d[2]), number(d[3])];
   }
   return out;
 }
-
-// rows that start like "Zone:" (the system's is among them) or "Cam…"
-const WANTED = /^[Z2].{0,2}[nu]|^C.[mrn]/;
 
 /** The rows last read, to know an unchanged one. Held in memory only, like the picture itself. */
 const seen = new Map<string, { pixels: Uint8Array; text: string }>();
@@ -321,15 +347,11 @@ function straight(pic: Picture, known: Known): Hud | null {
   const ink = new Uint8Array(pic.width * pic.height);
   const lines = known.tops.map(([top, bottom]) => {
     inkMap(pic, ink, top, bottom);
-    let left = pic.width, right = 0;
-    for (let y = top; y < Math.min(bottom, pic.height); y++) {
-      for (let x = 0; x < pic.width; x++) {
-        if (!ink[y * pic.width + x]) continue;
-        if (x < left) left = x;
-        if (x > right) right = x;
-      }
-    }
-    if (right <= left) return '';
+    const end = Math.min(bottom, pic.height);
+    let right = -1;
+    for (let y = top; y < end; y++) for (let x = pic.width - 1; x > right; x--) if (ink[y * pic.width + x]) right = x;
+    if (right < 0) return '';
+    const left = leftEnd(ink, pic.width, top, end, right);
     const pixels = pic.data.subarray(Math.max(0, top - 2) * pic.width, Math.min(pic.height, bottom + 4) * pic.width);
     const key = `${pic.width}:${top}`, before = seen.get(key);
     if (before && before.pixels.length === pixels.length && before.pixels.every((v, i) => v === pixels[i])) return before.text;
@@ -342,25 +364,24 @@ function straight(pic: Picture, known: Known): Hud | null {
 
 /** `known`: what the last reading found; it is tried first, and everything is searched when it does not read. */
 export function readHud(pic: Picture, known: Known | null = null): Hud {
-  const none: Hud = { root: null, camPos: null, camDir: null, lines: [], cells: null };
+  const none: Hud = { root: null, zones: [], camDir: null, lines: [], cells: null };
   if (known) {
     const hud = straight(pic, known);
     if (hud?.root) return hud;
   }
   const ink = inkMap(pic);
-  const rows = block(bands(ink, pic.width, pic.height));
+  const rows = textRows(ink, pic.width, pic.height);
   if (!rows.length) return none;
   const attempt = (cells: Cells): Hud => {
     const lines: string[] = [], tops: [number, number][] = [];
-    const found = { root: false, camPos: false, camDir: false };
     for (const band of rows) {
-      const text = readLine(pic, band, cells, WANTED).text;
+      const text = readLine(pic, band, cells).text;
       if (!text) continue;
       lines.push(text);
-      // the system's row, the one that checks it and the camera's direction are all the next reading looks at (processor)
+      // the rows with a position or the camera's direction are all the next reading looks at (processor)
       const has = parseHud([text]);
-      if ((has.root && !found.root) || (has.camPos && !found.camPos) || (has.camDir && !found.camDir)) tops.push([band.top, band.bottom]);
-      found.root ||= !!has.root, found.camPos ||= !!has.camPos, found.camDir ||= !!has.camDir;
+      // of the places only the large ones: a planet's row is tens of kilometres from its centre or more
+      if (has.root || has.camDir || has.zones.some((z) => Math.hypot(z.x, z.y, z.z) > 50_000)) tops.push([band.top, band.bottom]);
     }
     return { ...parseHud(lines), lines, cells: { cap: cells.cap, advance: cells.advance, tops } };
   };

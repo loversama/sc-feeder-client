@@ -4,6 +4,7 @@ Source font: DejaVu Sans Mono (Bitstream Vera shapes, free to redistribute), the
 r_DisplayInfo text in. Each glyph is one cell: the advance wide, cap top to below the baseline high.
 """
 import base64
+import math
 import os
 
 from PIL import Image, ImageDraw, ImageFont
@@ -43,16 +44,21 @@ with open(out, 'w', newline='\n') as f:
     f.write('];\n')
 
 # the test pictures: the same text drawn by another route (the font at its real size, on uneven backgrounds)
+# made-up numbers: a spot on a moon (its centre and a turn of 50 degrees give the system's rows), laid out as the game does
+C, L, TURN = (6469339.220, -3794425.469, 0.0), (-600.1234, -400.5678, -700.2500), math.radians(50)
+R = (C[0] + L[0] * math.cos(-TURN) - L[1] * math.sin(-TURN), C[1] + L[0] * math.sin(-TURN) + L[1] * math.cos(-TURN), C[2] + L[2])
+km = lambda v: ' '.join(f'{n:.4f}km' for n in v)
 LINES = [
-    'Zone: SolarSystem_871500387367 Pos: 22487898.6236km 37081092.2270km -4126.10m',
-    'Zone: Root Pos: 22487898.6236km 37081092.2270km -4126.10m',
-    'CamDir:  81  50  -21  FOV: 63',
-    'CamPos Planet Zone: -75099.154349 190503.400012 -5.250000',
+    'CamDir: -117  38  104 FOV: 68 Focal: 3.00 FStop: 64.0',
+    'Zone: TEST_Ship_1045 Pos: -0.00m 8.26m 0.30m',
+    f'Zone: testmoon1 Pos: {km(L)}',
+    f'Zone: SolarSystem_98935 Pos: {km(R)}',
+    f'Zone: Root Pos: {km(R)}',
     'Radius: 213000.000000 ElevationUnderCam: 120.500000 Altitude 13.710187',
 ]
 
 
-def picture(px, bg, seed, step=None):
+def picture(px, bg, seed, step=None, clutter=False):
     """Right-aligned white rows with a dark shadow, as the game draws them; `bg`: (from, to) grey of the sky behind."""
     f = ImageFont.truetype(FONT, px)
     w = int(f.getlength('x' * 84))
@@ -69,6 +75,11 @@ def picture(px, bg, seed, step=None):
         for k, c in enumerate(line):
             d.text((round(x + k * adv) + 1, 7 + i * pitch), c, font=f, fill=0)
             d.text((round(x + k * adv), 6 + i * pitch), c, font=f, fill=235)
+    if clutter:
+        # other things of the game showing through, left of and under the rows
+        big = ImageFont.truetype(FONT, 20)
+        for i, words in enumerate(['CLAIM #00000: TEST', 'SALVAGE RIGHTS', 'Locate the claim']):
+            d.text((10 + 30 * i, 20 + i * 26), words, font=big, fill=200)
     return im
 
 
@@ -77,8 +88,8 @@ import json
 import zlib
 
 pics = []
-# 'game': what sc-nav found on real screens, 11 px glyphs set 8 px apart
-for name, px, bg, seed, *step in [('game', 11, (15, 60), 0, 8), ('dark', 13, (10, 30), 0), ('dusk', 13, (40, 130), 1), ('large', 20, (20, 60), 0), ('glare', 13, (232, 245), 0)]:
+# 'game': as on a real screen, 11 px glyphs set 7.5 px apart
+for name, px, bg, seed, *step in [('game', 11, (15, 60), 0, 7.5), ('clutter', 11, (15, 60), 0, 7.5, True), ('dark', 13, (10, 30), 0), ('dusk', 13, (40, 130), 1), ('large', 20, (20, 60), 0), ('glare', 13, (232, 245), 0)]:
     im = picture(px, bg, seed, *step)
     pics.append({'name': name, 'width': im.width, 'height': im.height, 'gray': base64.b64encode(zlib.compress(im.tobytes(), 9)).decode()})
 json.dump({'lines': LINES, 'pictures': pics}, open(fx, 'w'))

@@ -1,8 +1,8 @@
 /**
  * Whether what was read off the screen can be true. A misread digit is the danger, so a reading is only taken when it
- * fits the game's own other line for the same place and the reading a moment before. Pure.
+ * fits the game's own other row for the same place and the reading a moment before. Pure.
  */
-import { bodyAt, type Vec } from './geo';
+import { bodyAt, deg, pointOf, spotOn, rad, type Body, type Vec } from './geo';
 import type { Hud } from './hud-read';
 
 /** The two rows print the same place in two frames: further apart than this (metres) means a misread. */
@@ -15,31 +15,55 @@ const PAIR_MS = 5000;
 
 const distance = (a: Vec, b: Vec) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z);
 
-/** The system's position against the camera's position on the planet: same distance from its centre, same height on its axis. */
-export function framesAgree(root: Vec, camPos: Vec, system: string | null): boolean {
-  const body = bodyAt(root, system);
-  if (!body) return false;
-  return Math.abs(distance(root, body.centre) - Math.hypot(camPos.x, camPos.y, camPos.z)) <= FRAMES_M && Math.abs(root.z - body.centre.z - camPos.z) <= FRAMES_M;
+export type Taken = {
+  /** The position in the system's frame, as the rest of the app wants it. */
+  p: Vec;
+  /** The same seen from the body one is at: in the planet's own turning frame and in the system's; null in open space. */
+  at: { body: Body; local: Vec; fromCentre: Vec } | null;
+};
+
+/**
+ * The row that is the planet's own frame, whatever the game calls the planet: as far from the centre as the system's
+ * position says, and as high on the axis. Its latitude and longitude need no sum of ours about the planet's turn.
+ */
+export function planetRow(root: Vec, zones: Vec[], body: Body): Vec | null {
+  const r = distance(root, body.centre), z = root.z - body.centre.z;
+  return zones.find((p) => Math.abs(Math.hypot(p.x, p.y, p.z) - r) <= FRAMES_M && Math.abs(p.z - z) <= FRAMES_M) ?? null;
 }
 
 export class HudCheck {
-  #last: { root: Vec; at: number; speed: number } | null = null;
+  #last: { where: Vec; body: string; at: number; speed: number } | null = null;
 
   forget(): void {
     this.#last = null;
   }
 
-  /** The position to take, or null. `speed`: from telemetry, metres a second; null on foot. */
-  accept(hud: Pick<Hud, 'root' | 'camPos'>, at: number, speed: number | null, system: string | null): Vec | null {
-    const { root, camPos } = hud;
+  /** What to take, or null. `speed`: from telemetry, metres a second; null on foot. */
+  accept(hud: Pick<Hud, 'root' | 'zones'>, at: number, speed: number | null, system: string | null): Taken | null {
+    const { root } = hud;
     if (!root) return null;
-    // near a body both rows are there and have to agree; in open space there is only the one
-    if (camPos && bodyAt(root, system) && !framesAgree(root, camPos, system)) return null;
+    const body = bodyAt(root, system);
+    let taken: Taken = { p: root, at: null };
+    if (body) {
+      const fromCentre = { x: root.x - body.centre.x, y: root.y - body.centre.y, z: root.z - body.centre.z };
+      let local = planetRow(root, hud.zones, body);
+      let p = root;
+      if (local) {
+        const r = Math.hypot(local.x, local.y, local.z);
+        p = pointOf(body, { lat: deg(Math.asin(local.z / r)), lon: deg(Math.atan2(local.y, local.x)), height: r - body.radius }, at);
+      } else {
+        // that row is covered: the planet's turn by our own sums
+        const s = spotOn(body, root, at), r = body.radius + s.height, flat = r * Math.cos(rad(s.lat));
+        local = { x: flat * Math.cos(rad(s.lon)), y: flat * Math.sin(rad(s.lon)), z: r * Math.sin(rad(s.lat)) };
+      }
+      taken = { p, at: { body, local, fromCentre } };
+    }
+    // compared on the ground: in the system's frame a standing ship moves by hundreds of metres a second
     const before = this.#last;
-    const now = { root, at, speed: speed ?? 0 };
+    const now = { where: taken.at?.local ?? taken.p, body: body?.id ?? '', at, speed: speed ?? 0 };
     this.#last = now;
-    if (!before || at - before.at > PAIR_MS) return null;
+    if (!before || before.body !== now.body || at - before.at > PAIR_MS) return null;
     const reach = (Math.max(before.speed, now.speed) * SPEED_ROOM * (at - before.at)) / 1000 + SLACK_M;
-    return distance(before.root, root) <= reach ? root : null;
+    return distance(before.where, now.where) <= reach ? taken : null;
   }
 }

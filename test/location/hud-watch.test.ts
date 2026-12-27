@@ -3,36 +3,52 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { inflateSync } from 'node:zlib';
 import fixture from './hud-pictures.json';
-import { HudCheck, framesAgree } from '../../shared/location/hud-check';
-import { ALL_BODIES } from '../../shared/location/geo';
-import { HudWatch, HUD_LOST_MS, LOOK_MS, LOOK_LATE_MS, type HudDeps } from '../../electron/modules/location/hud-watch';
+import { HudCheck, planetRow } from '../../shared/location/hud-check';
+import { ALL_BODIES, spotOn } from '../../shared/location/geo';
+import { HudWatch, HUD_LOST_MS, HUD_STANDING_MS, LOOK_MS, LOOK_LATE_MS, type HudDeps } from '../../electron/modules/location/hud-watch';
 import { viewOf, forwardOf } from '../../shared/location/hud-view';
 import { namesDisplayInfo } from '../../electron/modules/telemetry/user-cfg';
 import { readHud, type Picture } from '../../shared/location/hud-read';
 
 const body = ALL_BODIES[0];
 const at = (dx: number) => ({ x: body.centre.x + dx, y: body.centre.y + body.radius, z: body.centre.z + 1000 });
-const cam = (dx: number) => ({ x: Math.hypot(dx, body.radius), y: 0, z: 1000 });
+/** The same place in the planet's own frame, `turn` degrees on from the system's. */
+const local = (dx: number, turn = 30) => {
+  const c = Math.cos((turn * Math.PI) / 180), s = Math.sin((turn * Math.PI) / 180);
+  return { x: c * dx - s * body.radius, y: s * dx + c * body.radius, z: 1000 };
+};
 
-test('the two rows have to agree near a body', () => {
-  assert.ok(framesAgree(at(0), cam(0), body.system));
-  assert.ok(!framesAgree(at(0), { ...cam(0), z: 9000 }, body.system), 'a wrong digit in the height');
-  assert.ok(!framesAgree({ ...at(0), y: at(0).y + 50_000 }, cam(0), body.system), 'a wrong digit in the system line');
+test('the planet\'s row is known by where it is, whatever it is called', () => {
+  assert.ok(planetRow(at(0), [{ x: 0, y: 8, z: 0 }, local(0)], body));
+  assert.equal(planetRow(at(0), [{ ...local(0), z: 9000 }], body), null, 'a wrong digit in the height');
+  assert.equal(planetRow({ ...at(0), y: at(0).y + 50_000 }, [local(0)], body), null, 'a wrong digit in the system row');
 });
 
 test('a reading is taken only when the one before supports it', () => {
   const c = new HudCheck();
-  const read = (dx: number, ms: number, speed: number | null) => c.accept({ root: at(dx), camPos: cam(dx) }, ms, speed, body.system);
+  const read = (dx: number, ms: number, speed: number | null) => c.accept({ root: at(dx), zones: [local(dx)] }, ms, speed, body.system);
   assert.equal(read(0, 0, 0), null, 'the first alone proves nothing');
-  assert.ok(read(10, 1000, 10));
+  const taken = read(10, 1000, 10)!;
+  assert.ok(taken.at && Math.abs(spotOn(body, taken.p, 1000).lon - (Math.atan2(local(10).y, local(10).x) * 180) / Math.PI) < 1e-6, 'the spot is the planet row\'s, by no sum of ours');
   assert.equal(read(5000, 2000, 10), null, 'further than the speed allows');
   assert.equal(read(20, 3000, 10), null, 'the pair starts again');
   assert.ok(read(30, 4000, 10));
   assert.equal(read(40, 20_000, 10), null, 'too long ago');
   // open space: one row, the speed decides
-  const space = (x: number) => ({ root: { x, y: 9e11, z: 0 }, camPos: null });
+  const space = (x: number) => ({ root: { x, y: 9e11, z: 0 }, zones: [] });
   assert.equal(c.accept(space(1000), 21_000, 1000, body.system), null);
   assert.ok(c.accept(space(2000), 22_000, 1000, body.system));
+});
+
+test('a ship standing on a turning planet: the system\'s row races, the reading is still taken', () => {
+  const c = new HudCheck();
+  const read = (ms: number, turn: number) => {
+    const a = (turn * Math.PI) / 180, p = local(0, 0);
+    const root = { x: body.centre.x + p.x * Math.cos(a) - p.y * Math.sin(a), y: body.centre.y + p.x * Math.sin(a) + p.y * Math.cos(a), z: body.centre.z + p.z };
+    return c.accept({ root, zones: [p] }, ms, 0, body.system);
+  };
+  assert.equal(read(0, 0), null);
+  assert.ok(read(1000, 0.04 * 20), 'kilometres on in the system, nowhere on the ground');
 });
 
 const sample = fixture.pictures.find((x) => x.name === 'game')!;
@@ -64,7 +80,7 @@ function rig(over: Partial<HudDeps> = {}) {
 
 test('finds the text by itself, reads once a second, and gives way when it goes', async () => {
   const { r, watch, run } = rig();
-  await run(4000);
+  await run(5000);
   assert.equal(r.looks[0], 0, 'looked at once');
   assert.ok(r.taken.length >= 2 && watch.working, `${r.taken.length} taken`);
   assert.ok(watch.view, 'the direction is there too');
@@ -141,12 +157,33 @@ test('the camera direction: turn and tilt, and the compass heading on a body', (
   near(forwardOf([0, 0, 0]), 0, 1, 0);
   near(forwardOf([90, 0, 0]), 0, 0, 1);
   near(forwardOf([0, 0, 90]), -1, 0, 0);
-  // standing on the body's +x side: +z is its north
-  const at = { x: body.centre.x + body.radius, y: body.centre.y, z: body.centre.z };
-  const north = viewOf([90, 0, 0], at, 0, body.system);
-  assert.ok(Math.abs(north.pitch!) < 0.01, 'along the ground here');
-  assert.ok(Math.min(north.heading!, 360 - north.heading!) < 0.1, `north: ${north.heading}`);
-  const up = viewOf([0, 0, -90], at, 0, body.system);
+  // standing where the planet's frame and the system's are a quarter turn apart
+  const at = { local: { x: body.radius, y: 0, z: 0 }, fromCentre: { x: 0, y: body.radius, z: 0 } };
+  const north = viewOf([90, 0, 0], at);
+  assert.ok(Math.abs(north.pitch!) < 0.01 && Math.min(north.heading!, 360 - north.heading!) < 0.1, `north: ${north.heading}`);
+  // the system's +x is the planet's -y there: west
+  assert.ok(Math.abs(viewOf([0, 0, -90], at).heading! - 270) < 0.1);
+  const up = viewOf([0, 0, 0], at);
   assert.ok(up.pitch! > 89 && up.heading === null, 'straight up has no heading');
-  assert.equal(viewOf([0, 0, 0], { x: body.centre.x + 9e11, y: 0, z: 0 }, 0, body.system).heading, null, 'out in space');
+  assert.equal(viewOf([0, 0, 0], null).heading, null, 'out in space');
+});
+
+test('standing: a reading every three seconds is enough', async () => {
+  const { r, run } = rig();
+  await run(20_000);
+  assert.deepEqual(new Set(r.looks.slice(3).map((t, i, a) => (i ? t - a[i - 1] : HUD_STANDING_MS))), new Set([HUD_STANDING_MS]));
+});
+
+test('nothing but one colour, three looks in a row: not looked at again, one word in the log', async () => {
+  const lines: string[] = [];
+  let looks = 0;
+  const { watch, run, r } = rig({ read: async () => (looks++, 'unreadable'), log: (l) => lines.push(l) });
+  await run(30 * 60_000);
+  assert.equal(looks, 3);
+  assert.deepEqual(lines, ['display: unreadable']);
+  r.wanted = false;
+  await watch.tick();
+  r.wanted = true;
+  await run(10 * 60_000);
+  assert.equal(looks, 3, 'also after the game was closed and started again');
 });

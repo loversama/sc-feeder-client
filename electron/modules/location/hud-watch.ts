@@ -8,6 +8,12 @@ import { viewOf, type View } from '../../../shared/location/hud-view';
 import type { Vec } from '../../../shared/location/geo';
 
 export const HUD_EVERY_MS = 1000;
+/** While standing still this is enough. */
+export const HUD_STANDING_MS = 3000;
+/** Slower than this is standing, m/s; on foot, where no speed is said, moving less than this between two readings. */
+const STILL_M = 1;
+/** This many looks in a row showing nothing but one colour: the screen can not be read here, for good. */
+const UNREADABLE_LOOKS = 3;
 /** This long without a reading that holds, and /showlocation is typed again. */
 export const HUD_LOST_MS = 5000;
 /** A look this often for the first minutes in the game, then less often. */
@@ -21,10 +27,10 @@ const FORGET_AFTER = 5;
 /** Back in the game after being elsewhere: this long to read again before anything is typed. */
 const BACK_MS = 3000;
 /** The camera's direction is worth this long. */
-const VIEW_MS = 2000;
+const VIEW_MS = 4000;
 
 /** What one look gave; `'away'`: the game is not in front; null: nothing could be looked at. */
-export type HudSeen = Pick<Hud, 'root' | 'camPos' | 'camDir' | 'cells'> | 'away' | null;
+export type HudSeen = Pick<Hud, 'root' | 'zones' | 'camDir' | 'cells'> | 'away' | 'unreadable' | null;
 
 export type HudDeps = {
   /** The player's switch, the game running and telemetry live. */
@@ -48,6 +54,8 @@ export class HudWatch {
   #known: Known | null = null;
   #readAt: number | null = null;
   #view: View | null = null;
+  #stoodAt: Vec | null = null;
+  #unreadable = 0;
   #viewAt = 0;
   /** Misses since the text was last there; null: not seen since the search began. */
   #misses: number | null = null;
@@ -80,6 +88,7 @@ export class HudWatch {
 
   async tick(): Promise<void> {
     if (!this.#d.wanted()) return this.stop();
+    if (this.#unreadable >= UNREADABLE_LOOKS) return;
     const now = this.#now();
     this.#say();
     if (this.#busy) return;
@@ -106,6 +115,11 @@ export class HudWatch {
         this.#leftWhileReading = false;
         this.#readAt = now - (HUD_LOST_MS - BACK_MS);
       }
+      if (seen === 'unreadable') {
+        if (++this.#unreadable === UNREADABLE_LOOKS) this.#d.log('display: unreadable');
+        return this.#missed(now);
+      }
+      if (seen) this.#unreadable = 0;
       if (seen?.root) this.#found(seen, now);
       else this.#missed(now);
     } catch (err) {
@@ -117,19 +131,22 @@ export class HudWatch {
     }
   }
 
-  #found(seen: Exclude<HudSeen, 'away' | null>, now: number): void {
+  #found(seen: Exclude<HudSeen, 'away' | 'unreadable' | null>, now: number): void {
     this.#known = seen.cells;
     this.#misses = 0;
     this.#nextAt = now + HUD_EVERY_MS;
     const motion = this.#d.motion(now);
     // in a jump the line may stand still: nothing is taken, and the next reading starts a new pair
     if (motion?.quantum) return this.#check.forget();
-    const system = this.#d.system(now);
-    const p = this.#check.accept(seen, now, motion?.speed ?? null, system);
-    if (!p) return;
-    this.#d.take(p, now);
+    const taken = this.#check.accept(seen, now, motion?.speed ?? null, this.#d.system(now));
+    if (!taken) return;
+    const where = taken.at?.local ?? taken.p, before = this.#stoodAt;
+    this.#stoodAt = where;
+    const speed = motion?.speed ?? (before ? Math.hypot(where.x - before.x, where.y - before.y, where.z - before.z) : Infinity);
+    if (speed < STILL_M) this.#nextAt = now + HUD_STANDING_MS;
+    this.#d.take(taken.p, now);
     this.#readAt = now;
-    this.#view = seen.camDir ? viewOf(seen.camDir, p, now, system) : null;
+    this.#view = seen.camDir ? viewOf(seen.camDir, taken.at) : null;
     this.#viewAt = now;
   }
 
@@ -154,7 +171,7 @@ export class HudWatch {
   stop(): void {
     if (this.#readAt === null && !this.#known && !this.#nextAt && !this.#busy) return;
     this.#round++;
-    this.#readAt = this.#known = this.#view = this.#misses = this.#searchSince = null;
+    this.#readAt = this.#known = this.#view = this.#misses = this.#searchSince = this.#stoodAt = null;
     this.#nextAt = 0;
     this.#named = this.#working = this.#leftWhileReading = false;
     this.#check.forget();

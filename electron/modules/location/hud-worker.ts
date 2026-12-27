@@ -13,8 +13,8 @@ parentPort!.on('message', ({ id, known }: { id: number; known: Known | null }) =
   try {
     const picture = grab();
     if (picture === 'away' || !picture) return parentPort!.postMessage({ id, result: picture });
-    const { root, camPos, camDir, cells } = readHud(picture, known);
-    parentPort!.postMessage({ id, result: { root, camPos, camDir, cells } });
+    const { root, zones, camDir, cells } = readHud(picture, known);
+    parentPort!.postMessage({ id, result: { root, zones, camDir, cells } });
   } catch (err) {
     parentPort!.postMessage({ id, error: (err as Error).message });
   }
