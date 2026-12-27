@@ -1,10 +1,5 @@
-/* Barlow, SIL Open Font License: narrower than Inter everywhere */
-@font-face { font-family: 'Glass'; src: url(fonts/barlow-semi-condensed-400.woff2) format('woff2'); font-weight: 100 499; font-display: block; }
-@font-face { font-family: 'Glass'; src: url(fonts/barlow-semi-condensed-500.woff2) format('woff2'); font-weight: 500 699; font-display: block; }
-@font-face { font-family: 'Glass'; src: url(fonts/barlow-semi-condensed-600.woff2) format('woff2'); font-weight: 700 900; font-display: block; }
-@font-face { font-family: 'Glass Tall'; src: url(fonts/barlow-condensed-400.woff2) format('woff2'); font-weight: 100 900; font-display: block; }
-
 :root[data-theme='origin'] {
+  --th-down-gap: 5px;
   --lens: 11px 3px 11px 3px;
   & .tl {
     font-family: 'Glass', Inter, 'Segoe UI', sans-serif;

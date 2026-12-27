@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Gatac: an angular alien ship. An eight-sided ring in layers, cut violet plates, circuit lines, slanted blocks, cyan values. */
 export const GATAC: Theme = {

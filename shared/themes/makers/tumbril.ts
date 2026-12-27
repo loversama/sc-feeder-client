@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Tumbril: an off-road dashboard. A hot orange rim round the whole page, rust plates for titles and keys, cool blue instruments between. */
 export const TUMBRIL: Theme = {

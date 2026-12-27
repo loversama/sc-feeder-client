@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Mirai: MISC's racing sister. Spring green, everything leans forward: slanted plates, arrows, speed lines, italic numbers. */
 export const MIRAI: Theme = {

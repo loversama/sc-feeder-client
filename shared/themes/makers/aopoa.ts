@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Aopoa: a calm alien ship. Glass in teal, gold fretwork on every corner, light letters, thick glass shield sides with gold seals between. */
 export const AOPOA: Theme = {

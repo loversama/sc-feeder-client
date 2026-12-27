@@ -1,11 +1,14 @@
-/** node scripts/theme-trial/build.mjs <out dir>: one css file per trial theme. `$acc` in a drawing becomes the theme's colour. */
+/**
+ * Makes the finished themes, `<id>.css` each: node scripts/themes/build.mjs <out dir> [--embed]
+ * A theme's file is complete by itself: variables, base, kit, the maker's own drawing and only the faces it uses. `$acc` in a drawing
+ * becomes the theme's colour. The font files go beside it in fonts/, written `url(fonts/<file>.woff2)`; with --embed they are part of the
+ * CSS (previews and tests put a theme into a page as text).
+ */
 import { build } from 'esbuild';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const dir = path.resolve(import.meta.dirname, '../../src/telemetry/theme-trial');
-const out = path.resolve(process.argv[2]);
-fs.mkdirSync(out, { recursive: true });
+const home = path.resolve(import.meta.dirname, '../../shared/themes');
 /** The degree scale round the ring, as lines: a picture inside a stylesheet can't use the page's letters. */
 const DIGIT = ['M0 0H2V4H0Z', 'M0 0H1V4M0 4H2', 'M0 0H2V2H0V4H2', 'M0 0H2V4H0M0 2H2', 'M0 0V2H2M2 0V4', 'M2 0H0V2H2V4H0', 'M2 0H0V4H2V2H0', 'M0 0H2L1 4', 'M0 0H2V4H0ZM0 2H2', 'M2 2H0V0H2V4H0'];
 const degrees = (c) => {
@@ -37,9 +40,6 @@ const side = (mid, c, alarm) => {
   const [a, b] = [mid - 41.5, mid + 41.5];
   return `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}' stroke-width='1.3'>${alarm ? `<path d='M${at(a, 90)}A90 90 0 0 1 ${at(b, 90)}L${at(b, 77)}A77 77 0 0 0 ${at(a, 77)}Z' fill='${c}' fill-opacity='.26' stroke='none'/>` : ''}<path d='M${at(a, 77)}L${at(a, 90)}A90 90 0 0 1 ${at(b, 90)}L${at(b, 77)}'/></svg>`;
 };
-const shared = await build({ entryPoints: [path.resolve(dir, '../../../shared/themes/faces.ts')], bundle: true, write: false, format: 'esm' });
-const { FACES } = await import(`data:text/javascript;base64,${Buffer.from(shared.outputFiles[0].text).toString('base64')}`);
-const themeFaces = (theme) => Object.entries(theme.face).map(([k, f]) => `--th-face-${k}: ${FACES[f].family};`).join(' ');
 /** RSI's tray: a closed outline round one shield side. */
 const tray = (mid, c, alarm) => {
   const at = (deg, r) => `${(100 + r * Math.sin((deg * Math.PI) / 180)).toFixed(2)} ${(100 - r * Math.cos((deg * Math.PI) / 180)).toFixed(2)}`;
@@ -90,32 +90,55 @@ ${one('.zero', theme.color.line)}
 ${one('.down', theme.color.alarm)}
 }`;
 };
-const FIRST = ['drake', 'origin', 'kruger'];
-const ALL = [...FIRST, 'aegis', 'anvil', 'rsi', 'crusader', 'misc', 'argo', 'mirai', 'co', 'greycat', 'tumbril', 'gatac', 'esperia', 'vanduul', 'banu', 'aopoa'];
-for (const id of ALL) {
-  if (!fs.existsSync(path.join(dir, `${id}.css`))) continue;
-  const js = await build({ entryPoints: [path.join(dir, `${id}.ts`)], bundle: true, write: false, format: 'esm' });
-  const theme = Object.values(await import(`data:text/javascript;base64,${Buffer.from(js.outputFiles[0].text).toString('base64')}`))[0];
-  const vars = Object.entries(theme.color).map(([k, v]) => `--th-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${v};`).join(' ');
-  const draw = (css) => css
-    .replace(/\boct\(([\d.]+)\)/g, (_, r) => oct(Number(r)))
-    .replace(/\bband\((-?[\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)/g, (_, ...n) => band(...n.slice(0, 4).map(Number)))
-    .replace(/corners\((var\([^)]+\)|[^,()]+), ([^,]+), ([^)]+)\)/g, corners)
-    .replace(/rim\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${rim(Number(mid), theme.color[k], k === 'alarm')}\`)`)
-    .replace(/notches\(\)/g, () => `svg(\`${notches(theme.color.line, theme.color.acc2)}\`)`)
-    .replace(/rush\(\)/g, () => `svg(\`${rush(theme.color.acc, theme.color.acc2)}\`)`)
-    .replace(/wings\(\)/g, () => `svg(\`${wings(theme.color.line)}\`)`)
-    .replace(/tray\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${tray(Number(mid), theme.color[k], k === 'alarm')}\`)`)
-    .replace(/side\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${side(Number(mid), theme.color[k], k === 'alarm')}\`)`)
-    .replace(/degrees\(\)/g, () => `svg(\`${degrees(theme.color.acc2)}\`)`)
-    .replace(/cases\(\)/g, () => `svg(\`${cases(theme.color.acc2)}\`)`)
-    .replace(/louvres\(\)/g, () => `svg(\`${louvres(theme.color.acc2, theme.color.line)}\`)`)
-    .replace(/svg\(`([\s\S]*?)`\)/g, (_, s) => {
-      const body = s.replace(/\$(\w+)/g, (m, k) => { if (!theme.color[k]) throw new Error(`${id}: no colour ${k}`); return theme.color[k]; }).replace(/\s*\n\s*/g, '');
-      return `url("data:image/svg+xml,${encodeURIComponent(body.replace('<svg ', "<svg xmlns='http://www.w3.org/2000/svg' ")).replace(/'/g, '%27')}")`;
-    })
-    .replace(/url\((fonts\/[^)]+)\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.resolve(import.meta.dirname, '../../shared/themes', f)).toString('base64')})`);
-  const faces = FIRST.includes(id) ? '' : themeFaces(theme);
-  const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
-  fs.writeFileSync(path.join(out, `${id}.css`), `:root[data-theme='${id}'] { ${vars} ${faces} }\n${read('base.css')}\n${FIRST.includes(id) ? '' : `${draw(read('../../../shared/themes/fonts.css').replace(/url\('\.\/(fonts\/[^']+)'\)/g, 'url($1)'))}\n${read('kit.css').replaceAll('@id', id)}`}\n${draw(lost(id, theme, read(`${id}.css`)))}`);
+/** Drake, Origin and Kruger draw everything themselves. */
+const WITHOUT_KIT = ['drake', 'origin', 'kruger'];
+
+/** The descriptions as they are now, also when a dev server asks twice. */
+const load = async () => {
+  const entry = "export { MAKER_THEMES } from './list'; export { themeVars } from './build';";
+  const js = await build({ stdin: { contents: entry, resolveDir: home, loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' });
+  return import(`data:text/javascript;base64,${Buffer.from(js.outputFiles[0].text).toString('base64')}`);
+};
+
+/** Turns the drawings in a stylesheet into pictures in the theme's colours. */
+const draw = (css, { id, color }) => css
+  .replace(/\boct\(([\d.]+)\)/g, (_, r) => oct(Number(r)))
+  .replace(/\bband\((-?[\d.]+), ([\d.]+), ([\d.]+), ([\d.]+)\)/g, (_, ...n) => band(...n.slice(0, 4).map(Number)))
+  .replace(/corners\((var\([^)]+\)|[^,()]+), ([^,]+), ([^)]+)\)/g, corners)
+  .replace(/rim\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${rim(Number(mid), color[k], k === 'alarm')}\`)`)
+  .replace(/notches\(\)/g, () => `svg(\`${notches(color.line, color.acc2)}\`)`)
+  .replace(/rush\(\)/g, () => `svg(\`${rush(color.acc, color.acc2)}\`)`)
+  .replace(/wings\(\)/g, () => `svg(\`${wings(color.line)}\`)`)
+  .replace(/tray\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${tray(Number(mid), color[k], k === 'alarm')}\`)`)
+  .replace(/side\((\d+), (\w+)\)/g, (_, mid, k) => `svg(\`${side(Number(mid), color[k], k === 'alarm')}\`)`)
+  .replace(/degrees\(\)/g, () => `svg(\`${degrees(color.acc2)}\`)`)
+  .replace(/cases\(\)/g, () => `svg(\`${cases(color.acc2)}\`)`)
+  .replace(/louvres\(\)/g, () => `svg(\`${louvres(color.acc2, color.line)}\`)`)
+  .replace(/svg\(`([\s\S]*?)`\)/g, (_, s) => {
+    const body = s.replace(/\$(\w+)/g, (m, k) => { if (!color[k]) throw new Error(`${id}: no colour ${k}`); return color[k]; }).replace(/\s*\n\s*/g, '');
+    return `url("data:image/svg+xml,${encodeURIComponent(body.replace('<svg ', "<svg xmlns='http://www.w3.org/2000/svg' ")).replace(/'/g, '%27')}")`;
+  });
+
+const read = (f) => fs.readFileSync(path.join(home, f), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+
+export async function buildThemes(out, { embed = false } = {}) {
+  fs.mkdirSync(path.join(out, embed ? '' : 'fonts'), { recursive: true });
+  const { MAKER_THEMES, themeVars } = await load();
+  const faces = read('fonts.css').match(/@font-face \{[^}]*\}/g);
+  const fonts = new Set();
+  for (const [theme] of MAKER_THEMES) {
+    const { id } = theme;
+    const own = read(`makers/${id}.css`);
+    const vars = Object.entries(themeVars(theme)).map(([k, v]) => `${k}: ${v};`).join(' ');
+    const css = [`:root[data-theme='${id}'] { ${vars} }`, read('base.css').replaceAll('@id', id), WITHOUT_KIT.includes(id) ? '' : read('kit.css').replaceAll('@id', id), draw(lost(id, theme, own), theme)].join('\n');
+    const used = faces.filter((f) => css.includes(/font-family: ('[^']+')/.exec(f)[1])).map((f) => f.replace(/url\('\.\/fonts\/([^']+)'\)/, (_, file) => {
+      if (embed) return `url(data:font/woff2;base64,${fs.readFileSync(path.join(home, 'fonts', file)).toString('base64')})`;
+      fonts.add(file);
+      return `url(fonts/${file})`;
+    }));
+    fs.writeFileSync(path.join(out, `${id}.css`), `${used.join('\n')}\n${css}`.replace(/\n\s*\n+/g, '\n'));
+  }
+  for (const file of fonts) fs.copyFileSync(path.join(home, 'fonts', file), path.join(out, 'fonts', file));
 }
+
+if (process.argv[1] === import.meta.filename) await buildThemes(path.resolve(process.argv[2]), { embed: process.argv.includes('--embed') });

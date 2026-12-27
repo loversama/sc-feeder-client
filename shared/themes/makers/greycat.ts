@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Greycat: a workshop drawing. No colour at all but light grey: every title on a raised tab, white corner marks, hatching, crosses. */
 export const GREYCAT: Theme = {

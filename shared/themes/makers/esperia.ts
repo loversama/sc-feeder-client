@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Esperia: an old alien war machine rebuilt. Oxblood ground, rust-red lines, a wide title on a dark red tab, eight-sided lamps. */
 export const ESPERIA: Theme = {

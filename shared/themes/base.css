@@ -1,8 +1,8 @@
 /*
- * What the trial themes share on top of the shared panel classes (parts/frame.css): the frame drawn on a layer of its own, so that a theme never
+ * What the makers' themes share on top of the shared panel classes (parts/frame.css): the frame drawn on a layer of its own, so that a theme never
  * needs room. Nothing here or in a theme sets a width, height, padding, gap or position of content.
  */
-:root[data-theme] {
+:root[data-theme='@id'] {
   /* a healthy shield has its own colour: the accent of a warm theme would read as a weak one */
   & .tl :is(.face, .labels text, .sides > div, .total .tl-v, .total .tl-bar, .hs) { --tl-acc: var(--th-shield); }
   & .tl .th-panel { background: none; clip-path: none; }
@@ -26,12 +26,11 @@
   @container (max-width: 250px) { & .tl .labels text.down { stroke-width: 6px; } }
   & .tl :is(li.alert .tg, .run .alert > b) { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 2px var(--th-alarm); justify-self: start; }
 }
-:root[data-theme] .tl :is(.hm, .pulse, .trace, .vm.heart):not(.warn, .bad, .na) { --tl-acc: var(--th-heart); --tl-acc-hi: var(--th-heart-hi); }
+:root[data-theme='@id'] .tl :is(.hm, .pulse, .trace, .vm.heart):not(.warn, .bad, .na) { --tl-acc: var(--th-heart); --tl-acc-hi: var(--th-heart-hi); }
 
 /* Low and bad values carry a box as well as a colour: empty when low, tinted when bad, for people who can't tell the two
    colours apart. As tall as the digits, not the line, so it stays off the name above and the bar below. */
-:root:is([data-theme='drake'], [data-theme='origin']) { --th-down-gap: 5px; }
-:root[data-theme] .tl {
+:root[data-theme='@id'] .tl {
   & :is(.tl-v.warn, .vm.warn b, .bar.warn p b, b[style*='--tl-warn'], .tl-v.bad, .vm.bad b, .bar.bad p b, b[style*='--tl-bad']):not(.sides .tl-bar.bad + b, .bar.bad:not(.warn) p b, .cms .tl-v.bad) {
     position: relative;
     &::after { content: ''; position: absolute; left: -3px; right: -3px; top: 50%; height: calc(0.72em + 5px); translate: 0 -50%; border: 1px solid currentColor; pointer-events: none; }
@@ -47,8 +46,8 @@
 }
 /* on a small dial the red block moves into the empty side of the ring, off the ship */
 @container (max-width: 250px) {
-  :root[data-theme] .tl .labels .at2.down { transform: translateY(6px); }
-  :root[data-theme] .tl .labels .at0.down { transform: none; }
+  :root[data-theme='@id'] .tl .labels .at2.down { transform: translateY(6px); }
+  :root[data-theme='@id'] .tl .labels .at0.down { transform: none; }
   /* no room under the digits: the values below the dial carry the box */
-  :root[data-theme] .tl .labels text:not(.down) { text-decoration: none !important; }
+  :root[data-theme='@id'] .tl .labels text:not(.down) { text-decoration: none !important; }
 }

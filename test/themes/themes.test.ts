@@ -5,6 +5,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 import { DEFAULT_THEME, GARISH_THEME, THEMES, themeById } from '../../shared/themes';
+import { THEME_LIST, themeForMaker } from '../../shared/themes/list';
 import { themeCss, themeVars } from '../../shared/themes/build';
 import { checkTheme, contrast, distance, rgb } from '../../shared/themes/check';
 
@@ -69,9 +70,68 @@ test('the pages fall back to exactly the Default theme', () => {
   assert.ok(seen >= 30);
 });
 
+test('the list a player chooses from: Default first, then the makers by name, no test theme', () => {
+  // ids are kept in players' settings
+  assert.deepEqual(THEME_LIST.map((t) => t.id), ['default', 'aegis', 'anvil', 'aopoa', 'argo', 'banu', 'co', 'crusader', 'drake', 'esperia', 'gatac', 'greycat', 'kruger', 'mirai', 'misc', 'origin', 'rsi', 'tumbril', 'vanduul']);
+  const names = THEME_LIST.slice(1).map((t) => t.name);
+  assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b, 'en', { sensitivity: 'base' })));
+  assert.ok(THEME_LIST.every((t) => !t.id.startsWith('test')));
+});
+
+test('every maker in the ship list has a theme, one each; the others get Default', () => {
+  const codes = THEME_LIST.flatMap((t) => t.makers);
+  assert.equal(new Set(codes).size, codes.length);
+  for (const code of codes) assert.equal(THEME_LIST.find((t) => t.id === themeForMaker(code))?.makers.includes(code), true, code);
+  const seats = Object.keys(JSON.parse(fs.readFileSync('shared/telemetry/ship-seats.json', 'utf8')).ships ?? JSON.parse(fs.readFileSync('shared/telemetry/ship-seats.json', 'utf8')));
+  const missing = new Set(seats.map((s) => /^([A-Z]{3,5})_/.exec(s)?.[1]).filter((c): c is string => !!c && themeForMaker(c) === 'default'));
+  assert.deepEqual([...missing].filter((c) => c !== 'GLSN'), []);
+  assert.equal(themeForMaker('GLSN'), 'default');
+  assert.equal(themeForMaker(''), 'default');
+});
+
+test('a finished theme file is complete, small, and asks for nothing but its own fonts', () => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'themes-files-'));
+  execFileSync(process.execPath, ['scripts/themes/build.mjs', out]);
+  const files = fs.readdirSync(out).filter((f) => f.endsWith('.css'));
+  assert.deepEqual(files.map((f) => f.slice(0, -4)).sort(), THEME_LIST.slice(1).map((t) => t.id).sort());
+  const fonts = new Set<string>();
+  for (const f of files) {
+    const id = f.slice(0, -4);
+    const css = fs.readFileSync(path.join(out, f), 'utf8');
+    assert.ok(css.length < 60_000, `${id}: ${css.length} characters`);
+    for (const [, url] of css.matchAll(/url\(([^)]*)\)/g)) {
+      const font = /^fonts\/([a-z0-9-]+\.woff2)$/.exec(url);
+      if (font) fonts.add(font[1]);
+      else assert.match(url, /^"data:image\/svg\+xml,/, `${id}: ${url.slice(0, 80)}`);
+    }
+    assert.doesNotMatch(css, /@import|https?:(?!\/\/www\.w3\.org\/2000\/svg)/i, id);
+    // a drawing word left over, or a colour that was not filled in
+    assert.doesNotMatch(css, /svg\(`|@id|\$[a-z]/i, id);
+    // every face it names is in it
+    const shipped = new Set([...css.matchAll(/@font-face \{ font-family: ('[^']+')/g)].map((m) => m[1]));
+    for (const [, stack] of css.matchAll(/--th-face-[a-z]+: ([^;]+);/g)) assert.ok(stack.startsWith('Inter') || shipped.has(stack.split(',')[0]), `${id}: ${stack}`);
+    // everything hangs on its own id: put into any page, it does nothing there until that page asks for it
+    const outer = css.replace(/"[^"]*"/g, '""').replace(/@font-face \{[^}]*\}/g, '');
+    let depth = 0;
+    let head = '';
+    for (const c of outer) {
+      if (c === '{') {
+        // inside @container and @media the rules start again
+        if (depth === 0 && !/^\s*@/.test(head) && head) assert.ok(head.includes(`:root[data-theme='${id}']`), `${id}: ${head.trim().slice(0, 80)}`);
+        if (!/^\s*@/.test(head) || depth) depth++;
+        head = '';
+      } else if (c === '}') { depth = Math.max(0, depth - 1); head = ''; } else head += c;
+    }
+    assert.equal(depth, 0, id);
+  }
+  assert.deepEqual([...fonts].sort(), fs.readdirSync(path.join(out, 'fonts')).sort());
+  assert.deepEqual([...fonts].sort(), fs.readdirSync('shared/themes/fonts').filter((f) => f.endsWith('.woff2')).sort());
+  fs.rmSync(out, { recursive: true });
+});
+
 test('a shield side at zero still draws its arc, shot down or switched off, in every theme', () => {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'themes-css-'));
-  execFileSync(process.execPath, ['scripts/theme-trial/build.mjs', out]);
+  execFileSync(process.execPath, ['scripts/themes/build.mjs', out]);
   const files = fs.readdirSync(out).filter((f) => f.endsWith('.css'));
   assert.equal(files.length, 18);
   for (const f of files) {

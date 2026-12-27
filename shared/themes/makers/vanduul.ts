@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Vanduul: a raider's blade. Wine-black ground, hollow-ground corners, torn title tabs with splinters, a ring with spikes, bone-white values. */
 export const VANDUUL: Theme = {

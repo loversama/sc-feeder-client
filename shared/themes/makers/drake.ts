@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Drake: an old computer terminal. Copper lines, cream letters, `< TITLE >` between double lines, outlined blocks. */
 export const DRAKE: Theme = {
@@ -20,7 +20,7 @@ export const DRAKE: Theme = {
   lowValues: 'boxed',
   graph: 'dots',
   ring: { shape: 'circle', line: 'double', turning: true, ticks: 'degree', ornament: 'double', shields: 'blocks', numbers: 'underlined' },
-  face: { title: 'vt323', value: 'vt323', text: 'share-tech', number: 'vt323' },
+  face: { title: 'term-label', value: 'term', text: 'term-text', number: 'term' },
   ground: 'scanlines',
   empty: 'dashes',
 };

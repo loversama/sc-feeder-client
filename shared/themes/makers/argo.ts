@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Argo: a tug's work light. No outlines at all: dark plates held by two heavy orange brackets, an orange line under every title. */
 export const ARGO: Theme = {

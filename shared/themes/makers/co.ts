@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Consolidated Outland: a start-up's touch screen. Flat charcoal bands, electric turquoise that runs into lime, a white rim round the header. */
 export const CO: Theme = {

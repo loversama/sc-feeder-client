@@ -14,7 +14,7 @@ const path = require('node:path');
 const fs = require('node:fs');
 const { execFileSync } = require('node:child_process');
 const makers = path.join(__dirname, '.out-themes/makers');
-execFileSync('node', [path.join(__dirname, '../../scripts/theme-trial/build.mjs'), makers]);
+execFileSync('node', [path.join(__dirname, '../../scripts/themes/build.mjs'), makers, '--embed']);
 const THEMES = [
   ...require('./.out-themes/themes-css.cjs').THEMES,
   ...fs.readdirSync(makers).filter((f) => f.endsWith('.css')).map((f) => ({ id: f.slice(0, -4), css: fs.readFileSync(path.join(makers, f), 'utf8'), letters: true })),

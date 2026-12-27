@@ -1,16 +1,5 @@
-/*
- * One terminal face (VT323, SIL Open Font License), cut to three sizes. It is drawn on a 16 px grid, so labels of 10 px
- * and text of 13 px both come out near that. Every cut is as wide as Inter or narrower for what it is used on.
- */
-@font-face { font-family: 'Term'; src: url(fonts/vt323-400.woff2) format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 126%; ascent-override: 70%; descent-override: 14%; line-gap-override: 0%; }
-@font-face { font-family: 'Term Label'; src: url(fonts/vt323-400.woff2) format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 152%; ascent-override: 70%; descent-override: 14%; line-gap-override: 0%; }
-@font-face { font-family: 'Term Text'; src: url(fonts/vt323-400.woff2) format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 118%; ascent-override: 70%; descent-override: 14%; line-gap-override: 0%; }
-
-@font-face { font-family: 'Term Head'; src: url(fonts/vt323-400.woff2) format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 114%; ascent-override: 70%; descent-override: 14%; line-gap-override: 0%; }
-/* whole sentences: the narrow Share Tech (SIL Open Font License) */
-@font-face { font-family: 'Term Prose'; src: url(fonts/share-tech-400.woff2) format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 104%; }
-
 :root[data-theme='drake'] {
+  --th-down-gap: 5px;
   /* two lines, as beside every title of a Drake screen */
   & :is(.tl header, .tl .tl-sub, .feed-rule) { --rule2: linear-gradient(var(--fr, var(--th-acc2)) 0 1px, transparent 1px 4px, var(--fr, var(--th-acc2)) 4px 5px); }
   & .tl {

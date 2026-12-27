@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** MISC: a well kept working machine. Champagne gold bands and values, mint for everything you can press or switch. */
 export const MISC: Theme = {

@@ -1,5 +1,5 @@
 /**
- * What a theme costs, in one software browser:  node scripts/theme-trial/speed.mjs <telemetry build> <css dir> <themes, comma> [idle seconds] [rounds]
+ * What a theme costs, in one software browser:  node scripts/themes/speed.mjs <telemetry build> <css dir> <themes, comma> [idle seconds] [rounds]
  * Page change: from the click on a key in the rail until the new page is painted (median over all pages and rounds).
  * Idle: the Pilot page left alone while the made-up flight goes on; the browser's working time in ms per second.
  * Themes take turns, so that a busy PC hits all of them alike. Compare with Default, not with another PC.

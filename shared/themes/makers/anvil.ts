@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Anvil: army equipment. One field green for everything, heavy square lines, solid title bands, blocks in boxes. */
 export const ANVIL: Theme = {

@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Origin: ice-blue lines on black glass, round corners, a slanted right side, chevrons, one lime key. */
 export const ORIGIN: Theme = {
@@ -20,7 +20,7 @@ export const ORIGIN: Theme = {
   lowValues: 'boxed',
   graph: 'area',
   ring: { shape: 'circle', line: 'single', turning: true, ticks: 'fine', ornament: 'chevrons', shields: 'blocks', numbers: 'underlined' },
-  face: { title: 'barlow-semi-condensed', value: 'barlow-semi-condensed', text: 'barlow-semi-condensed', number: 'barlow-condensed' },
+  face: { title: 'glass', value: 'glass', text: 'glass', number: 'glass-tall' },
   ground: 'none',
   empty: 'strokes',
 };

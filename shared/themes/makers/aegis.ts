@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Aegis: a targeting screen. Cold teal, bright brackets on the corners of everything, fine tick bars, crosshairs. */
 export const AEGIS: Theme = {

@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** RSI: the flagship's instrument board. Violet line drawing, one long cut corner, rulers, a line with a dot under every title. */
 export const RSI: Theme = {

@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Crusader: an airliner's cockpit at night. Slate blue, rounded, silver title plates, a line that ends in a small light. */
 export const CRUSADER: Theme = {

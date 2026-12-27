@@ -1,6 +1,6 @@
 /**
  * The trial themes on the real pages, in software, one browser:
- *   node scripts/theme-trial/shoot.mjs <telemetry build> <feed build> <css dir> <out dir> <themes, comma> [shots, comma]
+ *   node scripts/themes/shoot.mjs <telemetry build> <feed build> <css dir> <out dir> <themes, comma> [shots, comma]
  * Each page opens in Default, then takes the theme without reloading. What moved, changed its words or is newly cut is listed.
  */
 import { createServer } from 'node:http';

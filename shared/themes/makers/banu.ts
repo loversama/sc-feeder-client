@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Banu: a trader's old ship. Honeycomb on deep green, copper lines, raised title tabs, a ring with eight knobs and pointed shield sides, lime for everything that runs. */
 export const BANU: Theme = {

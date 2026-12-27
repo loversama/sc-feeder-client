@@ -1,4 +1,4 @@
-import type { Theme } from '../../../shared/themes/types';
+import type { Theme } from '../types';
 
 /** Kruger: a fine instrument maker. Mint title plates outlined in ivory, a double-ringed dial, louvres, capsules. */
 export const KRUGER: Theme = {

@@ -1,15 +1,11 @@
 /*
- * The theme faces we ship (SIL Open Font License; the texts ship with the app, public/font-licences). Every view loads
- * this file whatever the theme; a font file itself is only read once something is drawn in it, and it comes
- * from the app, never from the website. Digits have one width in VT323 and Share Tech; Barlow needs
- * `font-variant-numeric: tabular-nums` (the pages set it).
+ * The one list of theme faces (SIL Open Font License; the texts ship with the app, public/font-licences). No page imports this
+ * file: scripts/themes/build.mjs puts into each theme only the faces it uses, and the font files beside it. They come from the app,
+ * never from the website. Digits have one width in all of them (Barlow with `font-variant-numeric: tabular-nums`, which the pages set).
  */
-@font-face { font-family: 'VT323'; src: url('./fonts/vt323-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
-@font-face { font-family: 'Barlow Condensed'; src: url('./fonts/barlow-condensed-400.woff2') format('woff2'); font-weight: 400; font-display: block; }
 @font-face { font-family: 'Barlow Semi Condensed'; src: url('./fonts/barlow-semi-condensed-400.woff2') format('woff2'); font-weight: 400; font-display: block; }
 @font-face { font-family: 'Barlow Semi Condensed'; src: url('./fonts/barlow-semi-condensed-500.woff2') format('woff2'); font-weight: 500; font-display: block; }
 @font-face { font-family: 'Barlow Semi Condensed'; src: url('./fonts/barlow-semi-condensed-600.woff2') format('woff2'); font-weight: 600 900; font-display: block; }
-@font-face { font-family: 'Share Tech'; src: url('./fonts/share-tech-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
 /* taller than Inter by itself: its line is set to Inter's, so no row grows */
 @font-face { font-family: 'Titillium Web'; src: url('./fonts/titillium-web-400.woff2') format('woff2'); font-weight: 100 500; font-display: block; ascent-override: 97%; descent-override: 24%; line-gap-override: 0%; }
 @font-face { font-family: 'Titillium Web'; src: url('./fonts/titillium-web-600.woff2') format('woff2'); font-weight: 600; font-display: block; ascent-override: 97%; descent-override: 24%; line-gap-override: 0%; }
@@ -17,7 +13,7 @@
 /* 94 %: as wide as Inter or narrower in capitals and digits */
 @font-face { font-family: 'JetBrains Mono'; src: url('./fonts/jetbrains-mono-500.woff2') format('woff2'); font-weight: 100 600; font-display: block; size-adjust: 94%; ascent-override: 103%; descent-override: 26%; line-gap-override: 0%; }
 @font-face { font-family: 'JetBrains Mono'; src: url('./fonts/jetbrains-mono-700.woff2') format('woff2'); font-weight: 700 900; font-display: block; size-adjust: 94%; ascent-override: 103%; descent-override: 26%; line-gap-override: 0%; }
-/* our cut of Chakra Petch: the digits set to one width (scripts/theme-trial/even-digits.py), 96 % */
+/* our cut of Chakra Petch: the digits set to one width (scripts/themes/even-digits.py), 96 % */
 @font-face { font-family: 'Chakra Petch'; src: url('./fonts/chakra-petch-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 96%; ascent-override: 101%; descent-override: 25%; line-gap-override: 0%; }
 @font-face { font-family: 'Chakra Petch'; src: url('./fonts/chakra-petch-600.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 96%; ascent-override: 101%; descent-override: 25%; line-gap-override: 0%; }
 @font-face { font-family: 'Exo 2'; src: url('./fonts/exo-2-600.woff2') format('woff2'); font-weight: 100 600; font-display: block; ascent-override: 97%; descent-override: 24%; line-gap-override: 0%; }
@@ -28,34 +24,48 @@
 /* 108 %: the narrow cut, set as tall as Inter */
 @font-face { font-family: 'Archivo Narrow'; src: url('./fonts/archivo-narrow-600.woff2') format('woff2'); font-weight: 100 600; font-display: block; size-adjust: 108%; ascent-override: 90%; descent-override: 22%; line-gap-override: 0%; }
 @font-face { font-family: 'Archivo Narrow'; src: url('./fonts/archivo-narrow-700.woff2') format('woff2'); font-weight: 700 900; font-display: block; size-adjust: 108%; ascent-override: 90%; descent-override: 22%; line-gap-override: 0%; }
-/* our cut of Kanit's italic: the digits set to one width (scripts/theme-trial/even-digits.py), 98 %. The degree sign comes from Inter */
+/* our cut of Kanit's italic: the digits set to one width (scripts/themes/even-digits.py), 98 %. The degree sign comes from Inter */
 @font-face { font-family: 'Kanit Italic'; src: url('./fonts/kanit-600i.woff2') format('woff2'); font-weight: 100 600; font-display: block; size-adjust: 98%; ascent-override: 97%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0-AF, U+B1-FFFF; }
 @font-face { font-family: 'Kanit Italic'; src: url('./fonts/kanit-700i.woff2') format('woff2'); font-weight: 700 900; font-display: block; size-adjust: 98%; ascent-override: 97%; descent-override: 26%; line-gap-override: 0%; unicode-range: U+0-AF, U+B1-FFFF; }
 @font-face { font-family: 'Oxanium'; src: url('./fonts/oxanium-600.woff2') format('woff2'); font-weight: 100 600; font-display: block; ascent-override: 95%; descent-override: 26%; line-gap-override: 0%; }
 @font-face { font-family: 'Oxanium'; src: url('./fonts/oxanium-700.woff2') format('woff2'); font-weight: 700 900; font-display: block; ascent-override: 95%; descent-override: 26%; line-gap-override: 0%; }
-/* our cut of Tomorrow: the digits set to one width (scripts/theme-trial/even-digits.py), 93 % */
+/* our cut of Tomorrow: the digits set to one width (scripts/themes/even-digits.py), 93 % */
 @font-face { font-family: 'Tomorrow'; src: url('./fonts/tomorrow-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 93%; ascent-override: 104%; descent-override: 26%; line-gap-override: 0%; }
 @font-face { font-family: 'Tomorrow'; src: url('./fonts/tomorrow-600.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 93%; ascent-override: 104%; descent-override: 26%; line-gap-override: 0%; }
-/* our cut of Rubik: the digits set to one width (scripts/theme-trial/even-digits.py), 95 % */
+/* our cut of Rubik: the digits set to one width (scripts/themes/even-digits.py), 95 % */
 @font-face { font-family: 'Rubik'; src: url('./fonts/rubik-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 95%; ascent-override: 102%; descent-override: 26%; line-gap-override: 0%; }
 @font-face { font-family: 'Rubik'; src: url('./fonts/rubik-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 95%; ascent-override: 102%; descent-override: 26%; line-gap-override: 0%; }
 /* Bruno Ace, 86 % */
 @font-face { font-family: 'Bruno Ace'; src: url('./fonts/brunoace-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 86%; ascent-override: 112%; descent-override: 29%; line-gap-override: 0%; }
-/* our cut of Tektur: the digits set to one width (scripts/theme-trial/even-digits.py), 98 % */
+/* our cut of Tektur: the digits set to one width (scripts/themes/even-digits.py), 98 % */
 @font-face { font-family: 'Tektur'; src: url('./fonts/tektur-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 98%; ascent-override: 99%; descent-override: 25%; line-gap-override: 0%; }
 @font-face { font-family: 'Tektur'; src: url('./fonts/tektur-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 98%; ascent-override: 99%; descent-override: 25%; line-gap-override: 0%; }
 /* Michroma, a very wide face for titles, 78 % */
 @font-face { font-family: 'Michroma'; src: url('./fonts/michroma-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 78%; ascent-override: 124%; descent-override: 32%; line-gap-override: 0%; }
-/* our cut of Rajdhani: the digits set to one width (scripts/theme-trial/even-digits.py), 107 %. Its degree sign sits too far off, that one comes from Inter */
+/* our cut of Rajdhani: the digits set to one width (scripts/themes/even-digits.py), 107 %. Its degree sign sits too far off, that one comes from Inter */
 @font-face { font-family: 'Rajdhani'; src: url('./fonts/rajdhani-600.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 107%; ascent-override: 90%; descent-override: 23%; line-gap-override: 0%; unicode-range: U+0-AF, U+B1-FFFF; }
 @font-face { font-family: 'Rajdhani'; src: url('./fonts/rajdhani-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 107%; ascent-override: 90%; descent-override: 23%; line-gap-override: 0%; unicode-range: U+0-AF, U+B1-FFFF; }
 /* Goldman, a wide face with blade-like ends for titles, 86 % */
 @font-face { font-family: 'Goldman'; src: url('./fonts/goldman-700.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 86%; ascent-override: 113%; descent-override: 29%; line-gap-override: 0%; }
-/* our cut of Gemunu Libre: the digits set to one width (scripts/theme-trial/even-digits.py), 115 % */
+/* our cut of Gemunu Libre: the digits set to one width (scripts/themes/even-digits.py), 115 % */
 @font-face { font-family: 'Gemunu Libre'; src: url('./fonts/gemunu-700.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 115%; ascent-override: 84%; descent-override: 22%; line-gap-override: 0%; unicode-range: U+0-AF, U+B1-FFFF; }
-/* our cut of K2D: the digits set to one width (scripts/theme-trial/even-digits.py), 98 % */
+/* our cut of K2D: the digits set to one width (scripts/themes/even-digits.py), 98 % */
 @font-face { font-family: 'K2D'; src: url('./fonts/k2d-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 98%; ascent-override: 99%; descent-override: 25%; line-gap-override: 0%; }
 @font-face { font-family: 'K2D'; src: url('./fonts/k2d-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 98%; ascent-override: 99%; descent-override: 25%; line-gap-override: 0%; }
-/* our cut of Sofia Sans Semi Condensed: the digits set to one width (scripts/theme-trial/even-digits.py), 111 % */
+/* our cut of Sofia Sans Semi Condensed: the digits set to one width (scripts/themes/even-digits.py), 111 % */
 @font-face { font-family: 'Sofia Sans Semi Condensed'; src: url('./fonts/sofia-500.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 111%; ascent-override: 87%; descent-override: 22%; line-gap-override: 0%; }
 @font-face { font-family: 'Sofia Sans Semi Condensed'; src: url('./fonts/sofia-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 111%; ascent-override: 87%; descent-override: 22%; line-gap-override: 0%; }
+/*
+ * Drake: one terminal face (VT323), cut to four sizes. It is drawn on a 16 px grid, so labels of 10 px and text of 13 px both come
+ * out near that. Every cut is as wide as Inter or narrower for what it is used on. Whole sentences take the narrow Share Tech.
+ */
+@font-face { font-family: 'Term'; src: url('./fonts/vt323-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 126%; ascent-override: 70%; descent-override: 14%; line-gap-override: 0%; }
+@font-face { font-family: 'Term Label'; src: url('./fonts/vt323-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 152%; ascent-override: 70%; descent-override: 14%; line-gap-override: 0%; }
+@font-face { font-family: 'Term Text'; src: url('./fonts/vt323-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 118%; ascent-override: 70%; descent-override: 14%; line-gap-override: 0%; }
+@font-face { font-family: 'Term Head'; src: url('./fonts/vt323-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 114%; ascent-override: 70%; descent-override: 14%; line-gap-override: 0%; }
+@font-face { font-family: 'Term Prose'; src: url('./fonts/share-tech-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 104%; }
+/* Origin: Barlow with its own steps of weight, and the narrower cut for tall numbers */
+@font-face { font-family: 'Glass'; src: url('./fonts/barlow-semi-condensed-400.woff2') format('woff2'); font-weight: 100 499; font-display: block; }
+@font-face { font-family: 'Glass'; src: url('./fonts/barlow-semi-condensed-500.woff2') format('woff2'); font-weight: 500 699; font-display: block; }
+@font-face { font-family: 'Glass'; src: url('./fonts/barlow-semi-condensed-600.woff2') format('woff2'); font-weight: 700 900; font-display: block; }
+@font-face { font-family: 'Glass Tall'; src: url('./fonts/barlow-condensed-400.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
