@@ -116,6 +116,8 @@ const schema = {
   /** Show the overlay even when StarCitizen.exe isn't detected (for testing) */
   overlayAlwaysShow: { type: 'boolean', default: false },
   overlayHotkey: { type: 'string', default: 'CommandOrControl+Alt+O' },
+  /** Read the game's /showlocation line from the clipboard (only while the game runs; never written) */
+  locationFromClipboard: { type: 'boolean', default: true },
   // --- In-game party / org overlay (right side; see electron/modules/overlay) ---
   partyOverlayEnabled: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayEnabled },
   partyOverlaySource: { type: 'string', default: 'org' }, // old Org/Party choice, read once by the split
@@ -444,10 +446,11 @@ export type TelemetrySettings = {
   logDiffEnabled: boolean;
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
+  locationFromClipboard: boolean;
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {
