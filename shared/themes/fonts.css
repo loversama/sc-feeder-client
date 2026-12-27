@@ -1,5 +1,5 @@
 /*
- * The theme faces we ship, each with its licence text beside it (SIL Open Font License). Every view loads
+ * The theme faces we ship (SIL Open Font License; the texts ship with the app, public/font-licences). Every view loads
  * this file whatever the theme; a font file itself is only read once something is drawn in it, and it comes
  * from the app, never from the website. Digits have one width in VT323 and Share Tech; Barlow needs
  * `font-variant-numeric: tabular-nums` (the pages set it).
