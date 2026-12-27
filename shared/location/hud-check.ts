@@ -10,6 +10,8 @@ const FRAMES_M = 100;
 /** Between two readings: the speed telemetry gives, with room, and this much on top. */
 const SPEED_ROOM = 1.3;
 const SLACK_M = 150;
+/** Nobody is further under a body's radius than this: valleys and caves are shallower. */
+const DEPTH = { share: 0.02, least: 5000 };
 /** An older reading says nothing about this one. */
 const PAIR_MS = 5000;
 
@@ -46,6 +48,11 @@ export class HudCheck {
     let taken: Taken = { p: root, at: null };
     if (body) {
       const fromCentre = { x: root.x - body.centre.x, y: root.y - body.centre.y, z: root.z - body.centre.z };
+      // further out than the body's own space it is open space (bodyAt); far under the ground it is a misread
+      if (Math.hypot(fromCentre.x, fromCentre.y, fromCentre.z) - body.radius < -Math.max(DEPTH.least, body.radius * DEPTH.share)) {
+        this.#last = null;
+        return null;
+      }
       let local = planetRow(root, hud.zones, body);
       let p = root;
       if (local) {

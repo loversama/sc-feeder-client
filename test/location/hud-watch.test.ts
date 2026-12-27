@@ -53,6 +53,15 @@ test('a ship standing on a turning planet: the system\'s row races, the reading 
   assert.ok(read(1000, 0.04 * 20), 'kilometres on in the system, nowhere on the ground');
 });
 
+test('far under the ground is a misread, however steady', () => {
+  const c = new HudCheck();
+  const under = (depth: number, ms: number) => c.accept({ root: { x: body.centre.x, y: body.centre.y + body.radius - depth, z: body.centre.z }, zones: [{ x: body.radius - depth, y: 0, z: 0 }] }, ms, 0, body.system);
+  assert.equal(under(100_000, 0), null);
+  assert.equal(under(100_000, 1000), null, 'twice the same wrong value is still wrong');
+  assert.equal(under(1000, 2000), null, 'and no pair for the next');
+  assert.ok(under(1000, 3000), 'a cave or a valley is fine');
+});
+
 const sample = fixture.pictures.find((x) => x.name === 'game')!;
 const picture: Picture = { width: sample.width, height: sample.height, data: new Uint8Array(inflateSync(Buffer.from(sample.gray, 'base64'))) };
 const blank: Picture = { ...picture, data: new Uint8Array(sample.width * sample.height) };
