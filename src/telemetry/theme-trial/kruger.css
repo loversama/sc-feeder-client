@@ -60,7 +60,7 @@
   & .tl .cells dt { overflow: clip; overflow-clip-margin: 3px; }
   & .tl :is(.g, .cells dt) .ri { border-radius: 50%; box-shadow: 0 0 0 1px var(--th-panel), 0 0 0 2px color-mix(in srgb, var(--ivory) 55%, transparent); stroke: var(--ivory); }
   /* no room round them in a person's panel */
-  & .tl .fl .ri { box-shadow: none; }
+  & .tl .fl :is(.g, .cells dt) .ri { box-shadow: none; }
   & .tl .tl-st:not(.off, .armed) > i { box-shadow: 0 0 0 1.5px var(--th-panel), 0 0 0 2.5px var(--th-acc); }
 
   /* ---- cells with a leaning last corner ---- */
