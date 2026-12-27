@@ -108,8 +108,6 @@
   & .tl .hero .bg { opacity: 0.9; }
 
   /* ---- ring: sides in fine slats, folded lines in the corners beside it ---- */
-  & .tl .scope .face { stroke-dasharray: 2.7 1.8; stroke-width: 7.5; }
-  & .tl .scope.compact .face { stroke-width: 9; }
   & .tl .scope .bezel { stroke: var(--th-line-soft); fill: none; }
   & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 2; }
   & .tl .scope .tick-major { stroke: var(--th-acc); }

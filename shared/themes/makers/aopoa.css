@@ -1,5 +1,6 @@
 /* Titles and values in Sofia Sans Semi Condensed (SIL Open Font License), running text in Inter. */
 :root[data-theme='aopoa'] {
+  --texture: var(--facets) 0 100% / 216px 124px;
   --gold: var(--th-acc2);
   --k-ground: radial-gradient(ellipse at 45% 35%, #0c2027, var(--th-bg) 75%);
   --k-bar: #0b1d23; --k-edge: var(--th-line); --k-round: 6px;
@@ -13,11 +14,6 @@
   --surface: linear-gradient(180deg, #0e262d, #0a1c22);
   --surface-warn: #1a2118; --surface-bad: #24151a;
   --clip: inset(-1px round 4px);
-
-  /* ---- the facets of the hull: a quiet texture inside the panels, in the corner where no words stand; never on the page,
-     in the gaps, in bars or in lists ---- */
-  & .tl .tl-panel:not(.t-warn, .t-bad) > .th-in:has(.scope, .tl-rows, :is(.none, .mid) .tl-empty)::after { content: ''; position: absolute; inset: 30px 5px 5px; z-index: -1; pointer-events: none; background: var(--facets) 0 100% / 216px 124px;
-    -webkit-mask-image: linear-gradient(to top right, #000, transparent 48%); mask-image: linear-gradient(to top right, #000, transparent 48%); }
 
   /* ---- letters: light and calm ---- */
   & .tl .th-title { font-size: 14px; font-weight: 500; letter-spacing: 0.09em; }

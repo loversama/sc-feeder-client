@@ -24,6 +24,11 @@
 
   & .tl .th-in { clip-path: var(--clip, none); &::before { border: 0 solid transparent; border-image: var(--frame) 20 fill / 20px / 0 stretch; } }
   & .tl .th-panel > .th-in { background: var(--surface, none); }
+  /* what the hull is made of (--texture): faint, only inside large panels and only where no words stand. In the lower corner of the
+     ship's panel, of a grid and of an empty panel; above the curve in Flight. Never on the page, in gaps, bars, lists or person panels */
+  & .tl .tl-panel:not(.t-warn, .t-bad) > .th-in:has(.scope, .tl-rows, :is(.none, .mid) .tl-empty, .hero)::after { content: ''; position: absolute; inset: 30px 5px 5px; z-index: var(--texture-layer, -2); pointer-events: none; background: var(--texture, none);
+    -webkit-mask-image: linear-gradient(to top right, #000, transparent 45%); mask-image: linear-gradient(to top right, #000, transparent 45%); }
+  & .tl .tl-panel:not(.t-warn, .t-bad) > .th-in:has(.hero)::after { opacity: 0.7; -webkit-mask-image: radial-gradient(ellipse 34% 22% at 68% 30%, #000, transparent); mask-image: radial-gradient(ellipse 34% 22% at 68% 30%, #000, transparent); }
   & .tl .th-panel.t-warn > .th-in { background: var(--surface-warn, none); }
   & .tl .th-panel.t-bad > .th-in { background: var(--surface-bad, none); }
   @container p (min-width: 480px) { & .tl .th-in::before { border-image-source: var(--frame-large, var(--frame)); } }

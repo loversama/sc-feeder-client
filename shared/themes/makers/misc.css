@@ -9,7 +9,7 @@
   --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none' stroke='#fbbf24'><path d='M10 .75H50M10 59.250H50' stroke-width='1.5'/><path d='M12 1.750H10A8.250 8.250 0 0 0 1.750 10V50A8.250 8.250 0 0 0 10 58.250H12M48 1.750H50A8.250 8.250 0 0 1 58.250 10V50A8.250 8.250 0 0 1 50 58.250H48' stroke-width='2.4'/></svg>`);
   --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none' stroke='$alarm'><path d='M10 .75H50M10 59.250H50' stroke-width='1.5'/><path d='M12 1.750H10A8.250 8.250 0 0 0 1.750 10V50A8.250 8.250 0 0 0 10 58.250H12M48 1.750H50A8.250 8.250 0 0 1 58.250 10V50A8.250 8.250 0 0 1 50 58.250H48' stroke-width='2.4'/></svg>`);
   /* long hull bands in two close greys */
-  --surface: repeating-linear-gradient(180deg, #11181d 0 46px, #0d1317 46px 47px, #161e23 47px 92px, #0d1317 92px 93px);
+  --surface: #11181d; --texture: repeating-linear-gradient(0deg, #1c262c 0 34px, #090e11 34px 35px, transparent 35px 69px, #090e11 69px 70px);
   --surface-warn: #191a16; --surface-bad: #1c1417;
   --clip: inset(-1px round 11px);
 
@@ -62,13 +62,11 @@
   /* ---- ring: gold; a notched bracket with a pointer in each of the four gaps ---- */
   & .tl .scope { --tl-acc: var(--gold); --holo: var(--gold); --holo-hi: #fbeccb; }
   & .tl .scope.critical { --holo: var(--tl-bad); --holo-hi: color-mix(in srgb, var(--tl-bad) 50%, #fff); }
-  & .tl .scope .bezel { stroke: var(--th-line); stroke-width: 1.4; }
-  & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 3; }
-  & .tl .scope .tick-major { stroke: var(--gold); }
   & .tl .scope .chevron { fill: var(--gold); }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 3 3; opacity: 0.8; }
-  & .tl .scope:has(.labels) > svg:last-of-type { background: notches() center / 100% 100% no-repeat; }
+  & .tl .scope :is(.ticks, .tick-major) { display: none; }
+  & .tl .scope .bezel { fill: none; stroke: none; }
 
   /* ---- kill feed ---- */
   & .story { border-radius: 10px; }

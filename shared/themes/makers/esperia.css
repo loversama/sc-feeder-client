@@ -9,7 +9,7 @@
   --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M1 1H51V5H55V9H59V51H55V55H51V59H9V55H5V51H1Z' stroke='#fbbf24' stroke-width='2'/></svg>`);
   --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M1 1H51V5H55V9H59V51H55V55H51V59H9V55H5V51H1Z' stroke='$alarm' stroke-width='2.4'/></svg>`);
   /* oxblood lit from the middle */
-  --surface: radial-gradient(ellipse at 50% 45%, #49140a, #32100a 52%, #130403 96%);
+  --surface: radial-gradient(ellipse at 50% 45%, #3c1109, #290d07 52%, #130403 96%);
   --surface-warn: #1f1507; --surface-bad: #2b0709;
   --clip: polygon(-1px -1px, calc(100% - 8px) -1px, calc(100% - 8px) 3px, calc(100% - 3px) 3px, calc(100% - 3px) 8px, calc(100% + 1px) 8px, calc(100% + 1px) calc(100% - 8px), calc(100% - 3px) calc(100% - 8px), calc(100% - 3px) calc(100% - 3px), calc(100% - 8px) calc(100% - 3px), calc(100% - 8px) calc(100% + 1px), 8px calc(100% + 1px), 8px calc(100% - 3px), 3px calc(100% - 3px), 3px calc(100% - 8px), -1px calc(100% - 8px));
   --tab: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><defs><linearGradient id='g' x2='0' y2='1'><stop stop-color='#8c2a17'/><stop offset='1' stop-color='#5c190d'/></linearGradient></defs><path d='M.75 .75H79V9.500H72V18.500H65V28.250H.75Z' fill='url(#g)' stroke='#c2553a' stroke-width='1.5'/></svg>`);
@@ -72,7 +72,6 @@
   & .tl .scope .chevron { fill: var(--th-acc); }
   & .tl .scope .inner { stroke: var(--th-line-soft); }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 2 3; }
-  & .tl .scope:has(.labels) > svg:last-of-type { background: svg(`<svg viewBox='-17 -17 234 234'><g stroke='$acc2' stroke-width='1.6' fill='none'><path d='M36 36L46 46M164 36L154 46M164 164L154 154M36 164L46 154'/></g></svg>`) center / 100% 100% no-repeat; }
 
   /* ---- kill feed ---- */
   & .story:not(.win, .loss) { background: rgba(120, 36, 18, 0.16); box-shadow: inset 0 0 0 1px var(--th-line-soft); }

@@ -62,11 +62,6 @@
   & .tl .scope .chevron { fill: var(--th-acc-hi); }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 4 3; }
-  & .tl .scope:has(.labels.four) {
-    & path.face { stroke-width: 4.4; }
-    & > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, side(0, acc)), var(--s1, side(90, acc)), var(--s2, side(180, acc)), var(--s3, side(270, acc)), svg(`<svg viewBox='-17 -17 234 234' stroke='$line' stroke-width='.8'><path d='M144.500 55.500L153.500 46.500M144.500 144.500L153.500 153.500M55.500 144.500L46.500 153.500M55.500 55.500L46.500 46.500'/></svg>`); }
-    &:has(.at0.down) { --s0: side(0, alarm); } &:has(.at1.down) { --s1: side(90, alarm); } &:has(.at2.down) { --s2: side(180, alarm); } &:has(.at3.down) { --s3: side(270, alarm); }
-  }
 
   /* ---- kill feed ---- */
   & .story:not(.win, .loss) { background: linear-gradient(90deg, #0d2126, #07151a); }

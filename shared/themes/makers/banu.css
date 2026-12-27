@@ -1,5 +1,7 @@
 /* Titles and values in K2D (SIL Open Font License), running text in Inter. */
 :root[data-theme='banu'] {
+  /* the frame is filled here: the texture lies on it, not under it */
+  --texture-layer: -1; --texture: var(--honey) 0 100% / 28px 48.5px;
   --honey: svg(`<svg viewBox='0 0 28 48.500' width='28' height='48.500' fill='none' stroke='#2c6a5c' stroke-opacity='.55' stroke-width='1'><path d='M14 0V8L0 16V32.500L14 40.500V48.500M14 8L28 16V32.500L14 40.500'/></svg>`);
   --k-ground: radial-gradient(ellipse at 40% 30%, #0a2521, var(--th-bg) 75%);
   --k-bar: #071614; --k-edge: #7d4027; --k-round: 5px;
@@ -19,8 +21,6 @@
   & .tl .th-in::before { inset: 4px 0 0; border: 0 solid transparent; border-image: var(--cutbox) 20 / 20px / 0 stretch; background: var(--fill);
     clip-path: polygon(6px -1px, calc(100% - 6px) -1px, calc(100% + 1px) 6px, calc(100% + 1px) calc(100% - 6px), calc(100% - 6px) calc(100% + 1px), 6px calc(100% + 1px), -1px calc(100% - 6px), -1px 6px); }
 
-  & .tl .tl-panel:not(.t-warn, .t-bad) > .th-in:has(.scope, .tl-rows, :is(.none, .mid) .tl-empty)::after { content: ''; position: absolute; inset: 34px 3px 3px; z-index: -1; pointer-events: none; background: var(--honey) 0 100% / 28px 48.5px;
-    -webkit-mask-image: linear-gradient(to top right, #000, transparent 48%); mask-image: linear-gradient(to top right, #000, transparent 48%); }
 
   /* ---- title row: a raised tab, the word at the right on a dark pointed plate ---- */
   & .tl .th-head { background: none; border-bottom-color: transparent;

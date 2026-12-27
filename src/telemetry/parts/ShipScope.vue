@@ -185,7 +185,7 @@ const ariaLabel = computed(() => {
         <circle :cx="C" :cy="C" r="52" class="grid" />
         <circle :cx="C" :cy="C" r="27" class="grid" />
       </template>
-      <path v-for="(l, i) in dial?.still ?? []" :key="i" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o }" />
+      <path v-for="(l, i) in dial?.still ?? []" :key="i" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" />
       <g v-if="className || name" :clip-path="`url(#${ids.clip})`">
         <image v-if="image" :href="image" :x="C - shipSide / 2" :y="C - shipSide / 2" :width="shipSide" :height="shipSide" preserveAspectRatio="xMidYMid meet" transform="rotate(90 100 100)" :filter="`url(#${ids.holo})`">
           <title>{{ FLEETYARDS_ATTRIBUTION }}</title>
@@ -200,7 +200,7 @@ const ariaLabel = computed(() => {
 
     <!-- 2. Compass: one composited layer turned by CSS, so a heading change repaints nothing. -->
     <svg v-if="!compact" class="layer compass" viewBox="-17 -17 234 234" :style="{ transform: `rotate(${rot}deg)` }">
-      <path v-for="(l, i) in dial?.turn ?? []" :key="i" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o }" />
+      <path v-for="(l, i) in dial?.turn ?? []" :key="i" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" />
       <circle :cx="C" :cy="C" r="94.5" class="ticks" />
       <path :d="majorTicks" class="tick-major" />
       <path v-for="c in hasHeading ? chevrons : []" :key="c.l" :d="c.d" class="chevron" :class="{ north: c.l === 'N' }" />
@@ -211,13 +211,14 @@ const ariaLabel = computed(() => {
 
     <!-- 3. Nose mark, shield ring and read-outs. -->
     <svg class="layer" viewBox="-17 -17 234 234">
-      <path v-if="hasHeading" d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
+      <path v-if="hasHeading && !dial" d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
       <template v-if="dial">
         <g v-for="s in segments" :key="s.i" class="side" :class="{ empty: s.level <= 0, down: faceStates[s.i] === 'down' }" :style="s.level > 0 ? { color: s.color } : undefined">
-          <path v-for="(l, k) in s.lines ?? []" :key="k" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o }" fill-rule="evenodd" />
+          <path v-for="(l, k) in s.lines ?? []" :key="k" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" fill-rule="evenodd" />
         </g>
       </template>
-      <template v-else>
+      <path v-if="dial && hasHeading" d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
+      <template v-if="!dial">
         <circle v-if="bubble && bubble.level > 0" :cx="C" :cy="C" :r="RING_R" class="face" :style="{ stroke: bubble.color }" />
         <template v-for="s in segments" :key="s.i"><path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color }" /></template>
       </template>
@@ -271,7 +272,7 @@ const ariaLabel = computed(() => {
 .dl { fill: none; stroke-linejoin: round; }
 .dl.side { stroke: currentColor; } .df.side { fill: currentColor; }
 .dl.line { stroke: var(--th-line, var(--tl-line)); } .dl.soft { stroke: var(--th-line-soft, var(--tl-line-soft)); } .dl.acc { stroke: var(--tl-acc); } .dl.acc2 { stroke: var(--th-acc2, var(--tl-acc)); }
-.df.ground { fill: var(--tl-bg); }
+.df.ground { fill: var(--tl-bg); } .df.data { fill: var(--th-data, var(--tl-acc)); } .df.line { fill: var(--th-line, var(--tl-line)); } .df.soft { fill: var(--th-line-soft, var(--tl-line-soft)); } .df.acc { fill: var(--tl-acc); } .df.acc2 { fill: var(--th-acc2, var(--tl-acc)); }
 g.side.empty { color: var(--tl-faint); } g.side.down { color: var(--tl-bad); }
 
 .o-fill { fill: currentColor; fill-opacity: 0.14; }

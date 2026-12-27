@@ -5,11 +5,16 @@
  */
 import { computed } from 'vue';
 import { seatId, type Seat } from '../../../shared/telemetry/seats';
+import { dialOf } from '../../../shared/themes/dials';
+import { themeId } from './theme-id';
 import type { Aboard } from '../useTelemetry';
 
 const props = defineProps<{ seats: Seat[]; people: Aboard[]; hot?: string | null }>();
 const emit = defineEmits<{ hover: [id: string | null] }>();
-const marks = computed(() => props.seats.map((s) => ({ ...s, who: props.people.find((p) => seatId(p.seat) === s.id) })));
+// a maker's dial may draw the ship smaller: its seats move with it
+const size = computed(() => dialOf(themeId.value)?.ship ?? 1);
+const onShip = (n: number) => 100 + (n - 100) * size.value;
+const marks = computed(() => props.seats.map((s) => ({ ...s, x: onShip(s.x), y: onShip(s.y), who: props.people.find((p) => seatId(p.seat) === s.id) })));
 </script>
 
 <template>

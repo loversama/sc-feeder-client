@@ -57,17 +57,12 @@
   & .tl .hero .bg .line { stroke-width: 2.2; }
 
   /* ---- ring: two smooth circles, a wing on either side of the outer one, a rail inside every shield side ---- */
-  & .tl .scope .face { stroke-width: 6.5; stroke-linecap: round; }
   & .tl .scope .bezel { stroke: var(--th-line); }
   & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 2.6; }
   & .tl .scope .tick-major { stroke: var(--th-acc-hi); }
   & .tl .scope .chevron { fill: var(--th-acc-hi); }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 2 4; }
-  & .tl .scope:has(.labels.four) {
-    & > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, rim(0, acc)), var(--s1, rim(90, acc)), var(--s2, rim(180, acc)), var(--s3, rim(270, acc)), wings(); }
-    &:has(.at0.down) { --s0: rim(0, alarm); } &:has(.at1.down) { --s1: rim(90, alarm); } &:has(.at2.down) { --s2: rim(180, alarm); } &:has(.at3.down) { --s3: rim(270, alarm); }
-  }
 
   /* ---- kill feed ---- */
   & .story { border-radius: 6px; }
