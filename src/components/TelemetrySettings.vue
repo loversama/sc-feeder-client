@@ -66,7 +66,16 @@ const shortPath = (p: string) => {
 };
 const settings = ref<Settings | null>(null);
 /** The automatic /showlocation: only on Windows, and why it stopped if it did. */
-const autoAsk = ref<{ available: boolean; status: string } | null>(null);
+const autoAsk = ref<{ available: boolean; status: string; reason?: string; last?: { at: number; result: string } | null } | null>(null);
+const lastTry = computed(() => {
+  const l = autoAsk.value?.last;
+  return l ? `Last automatic try ${new Date(l.at).toTimeString().slice(0, 5)}: ${l.result}.` : 'No automatic try yet.';
+});
+async function copyHistory() {
+  const lines = await api.invoke('location:copy-history').catch(() => 0);
+  if (lines) ElMessage.success('Copied');
+  else ElMessage.info('Nothing has happened yet');
+}
 const askKeys = PICK_KEYS;
 const cfg = ref<{ path: string; exists: boolean; enabled: boolean; channels: CfgRow[] } | null>(null);
 const live = ref<any>(null);
@@ -327,6 +336,9 @@ onUnmounted(() => clearInterval(timer));
         </SettingRow>
         <p v-if="droppedKeyNote(settings.locationAskKeyDropped)" class="s-warn">{{ droppedKeyNote(settings.locationAskKeyDropped) }}</p>
         <p v-if="autoAsk.status" class="s-warn">{{ autoAsk.status }}</p>
+        <SettingRow v-if="settings.locationAutoAsk" :label="autoAsk.reason ?? ''" :help="lastTry">
+          <el-button size="small" @click="copyHistory">Copy what happened</el-button>
+        </SettingRow>
         <SettingRow label="Key for the next step" help="With a route from the map: go on by hand when a step cannot be seen.">
           <el-select :model-value="settings.routeNextKey" aria-label="Key for the next step" style="width: 140px" @change="(v: number) => save({ routeNextKey: v })">
             <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />

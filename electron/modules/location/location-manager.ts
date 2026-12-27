@@ -23,6 +23,10 @@ const AUTO_TICK_MS = 50;
 const FIGHT = new Set(['vehicle_damaged', 'shields_down', 'countermeasure_used', 'player_downed', 'low_health']);
 
 const streaming = () => getTelemetryService()?.status === 'streaming';
+/** A jump shorter than this is not checked for an answer from before it. */
+const EARLY_JUMP_M = 100_000;
+/** How long the jump under way, or the last one, is, in metres; 0 = not known. */
+let jumped = 0;
 const snapshot = (now: number) => getTelemetryService()?.local.snapshot(now);
 const motion = (now: number) => {
   const s = getTelemetryService();
@@ -56,6 +60,8 @@ let keyDown = false;
 /** What the need for a new reading is worked out from. */
 function situation(now: number): ReturnType<AutoDeps['situation']> {
   const m = motion(now);
+  const trip = snapshot(now)?.trip;
+  if (trip?.stage === 'travelling' && trip.distance) jumped = Math.max(jumped, trip.distance);
   const liveSince = service.liveSince;
   if (!m || liveSince === null) return null;
   // stations and cities are armistice zones; this stays on this PC
@@ -107,12 +113,19 @@ function autoAsk(win: WinKeys): AutoAsk {
     situation,
     moment,
     readClipboard: () => readOpenText(clipboard, win),
-    saveClipboard: () => saveClipboard(win, (line) => logger.info(MODULE_NAME, line)),
+    saveClipboard: () => saveClipboard(win, (line) => auto?.note(line)),
     routeSince: routeNeedsReading,
     clipboardPrivate: () => win.clipboardPrivate(),
     clipboardEmpty: () => clipboardEmpty(clipboard, win),
     clipboardKinds: () => win.clipboardFormatNames()?.join(', ') ?? '',
-    take: (p, at) => service.take(p, at),
+    take: (p, at) => {
+      // asked the moment a jump ends, the game could still name the place it left: not a tenth of the way from there
+      const old = service.carried;
+      if (old?.ended === 'quantum' && jumped > EARLY_JUMP_M && Math.hypot(p.x - old.point.x, p.y - old.point.y, p.z - old.point.z) < jumped / 10) return false;
+      service.take(p, at);
+      jumped = 0;
+      return true;
+    },
     ignoreClipboard: () => service.ignoreClipboard(),
     status: (text) => (autoStatus = text),
     log: (line) => logger.info(MODULE_NAME, line),
@@ -139,7 +152,12 @@ function source(): Source {
 }
 
 function registerIpc(): void {
-  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus }));
+  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus, ...auto?.view }));
+  ipcMain.handle('location:copy-history', () => {
+    const lines = auto?.history ?? [];
+    if (lines.length) clipboard.writeText(lines.join('\n'));
+    return lines.length;
+  });
 }
 
 export function initLocation(): void {

@@ -10,6 +10,8 @@ import { ASKING_FORMATS, clipboardPart, MAX_CLIPBOARD_BYTES, namedOnce, noteAllo
 export type WinKeys = {
   send(scan: number, up: boolean): boolean;
   pasteScan(): number | null;
+  /** The key left of 1, which opens the game's console: its code on the layout of the window in front. */
+  consoleVk(): number;
   down(vk: number): boolean;
   anyHeld(): boolean;
   capsLock(): boolean;
@@ -62,6 +64,8 @@ function load(koffi: any): WinKeys {
   const GetKeyState = user32.func('short __stdcall GetKeyState(int vKey)');
   const GetClipboardSequenceNumber = user32.func('uint32_t __stdcall GetClipboardSequenceNumber()');
   const CountClipboardFormats = user32.func('int __stdcall CountClipboardFormats()');
+  const MapVirtualKeyExW = user32.func('uint32_t __stdcall MapVirtualKeyExW(uint32_t uCode, uint32_t uMapType, uintptr_t layout)');
+  const GetKeyboardLayout = user32.func('uintptr_t __stdcall GetKeyboardLayout(uint32_t thread)');
   const GetForegroundWindow = user32.func('uintptr_t __stdcall GetForegroundWindow()');
   const GetWindowThreadProcessId = user32.func('uint32_t __stdcall GetWindowThreadProcessId(uintptr_t hWnd, _Out_ uint32_t *pid)');
   const GetWindowTextW = user32.func('int __stdcall GetWindowTextW(uintptr_t hWnd, _Out_ uint8_t *text, int max)');
@@ -228,6 +232,11 @@ function load(koffi: any): WinKeys {
       return SendInput(1, [{ type: INPUT_KEYBOARD, u: { ki } }], koffi.sizeof(INPUT)) === 1;
     },
     pasteScan: () => MapVirtualKeyW('V'.charCodeAt(0), 0) || null,
+    // by where the key is, not by its character: on a UK keyboard the code of US ` is the apostrophe
+    consoleVk() {
+      const thread = GetWindowThreadProcessId(GetForegroundWindow(), [0]);
+      return MapVirtualKeyExW(0x29, 1 /* scan code to key */, GetKeyboardLayout(thread)) || 0xc0;
+    },
     down,
     anyHeld() {
       for (let vk = 1; vk < 0xff; vk++) if (!NOT_HELD.has(vk) && down(vk)) return true;
