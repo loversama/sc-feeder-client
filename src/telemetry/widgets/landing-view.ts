@@ -3,11 +3,18 @@
 export type Tone = 'calm' | 'warn' | 'bad' | 'ok';
 /** Slower than this counts as hovering: no touchdown is foretold. */
 export const HOVER = 0.3;
-/** No frame for so long: the last height is not the height any more, so nothing is foretold from it. */
+/** The game sent nothing for so long: the last height is not the height any more, so nothing is foretold from it. */
 export const QUIET_MS = 2000;
+/** The app sends the page something at least every 2 s, also in a silence. This much later it is stuck itself. */
+const APP_LATE_MS = 3000;
+/**
+ * How long the game has been silent, ms. `at` is when the app put the update together and `heard` the game's last frame
+ * then, both by the app's clock: a slow PC that shows an update late does not make the game silent.
+ */
+export const silentFor = (at: number, heard: number, now: number): number => (heard ? Math.max(0, at - heard, now - at - APP_LATE_MS) : 0);
 
 /**
- * How quick is quick, all in one place. Not numbers from the game: set against 24 recorded landings of eight ships, which
+ * TO BE TUNED with more landings: how quick is quick, all in one place. Not numbers from the game: set against 24 recorded landings of eight ships, which
  * touched down at up to 13 m/s without a scratch. None of them would have been red, a quarter yellow for a moment.
  */
 const QUICK = { base: 10, perMetre: 0.2, below: 150 };

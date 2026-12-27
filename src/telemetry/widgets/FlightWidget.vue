@@ -11,6 +11,7 @@ import TlSpark from '../parts/TlSpark.vue';
 import TlBar from '../parts/TlBar.vue';
 import PlaceName from '../parts/PlaceName.vue';
 import LandingView from '../parts/LandingView.vue';
+import { flies } from '../../../shared/telemetry/ship-side';
 import { QUIET_MS, STOOD_MS, standing } from './landing-view';
 import ReadingIcon from '../parts/ReadingIcon.vue';
 import { flightCells, flightMode, gearOut, heightText, modeTitle, quantumState, speedText } from './flight-format';
@@ -21,7 +22,7 @@ import { useTelemetry } from '../useTelemetry';
 
 /** `brief`: a part of somebody's panel: shorter words, and a section head where the Pilot page has a panel. */
 const { brief } = defineProps<{ brief?: boolean }>();
-const { heardAt, ship, trend, local, trip, now, own } = useTelemetry();
+const { heard, ship, trend, local, trip, now, own } = useTelemetry();
 const s = computed(() => (ship.value?.flight ? ship.value : null));
 const quantum = computed(() => local.value?.quantum ?? null);
 // the second big reading comes and goes once the new gear state has held for a second, so a waver never flickers
@@ -76,17 +77,17 @@ onBeforeUnmount(() => clearTimeout(standsStill));
 
 /**
  * The landing display: with the gear out, and half a minute on after touchdown. Heights in it are under the gear.
+ * Only for ships that fly: a ground vehicle or a hoverbike keeps the panel as it is.
  * Your own game only: another player's numbers arrive every few seconds, too late to land by.
  */
 const landing = computed(() => {
   const v = s.value;
-  if (brief || !own.value || !v || v.altitude === null || jumping.value) return null;
+  if (brief || !own.value || !v || v.altitude === null || jumping.value || !v.gear || !flies(v.className)) return null;
   const rest = standing(v.className, v.landed && stood.value ? v.altitude : undefined) ?? (v.landed ? v.altitude : null);
   const samples = trend.value.slice(-90);
   // the app keeps the last values for a minute when the game goes silent: from the last frame on nothing is known
-  const heard = heardAt.value || now.value;
-  const quiet = now.value - heard > QUIET_MS;
-  const end = Math.min(samples[samples.length - 1]?.[0] ?? 0, Math.round(heard / 1000));
+  const quiet = heard.value.silent > QUIET_MS;
+  const end = Math.min(samples[samples.length - 1]?.[0] ?? 0, Math.round((heard.value.at || now.value) / 1000));
   const past = samples.flatMap((p): Array<[number, number]> => (p[6] === null || p[0] > end ? [] : [[end - p[0], Math.max(0, p[6] - (rest ?? 0))]]));
   if (v.landed ? !past.some(([ago, h]) => ago <= 30 && h > 3) : !split.value) return null;
   return { height: v.landed ? 0 : Math.max(0, v.altitude - (rest ?? 0)), sink: v.climb === null ? null : -v.climb, landed: v.landed, about: rest === null, quiet: quiet && !v.landed, past, className: v.className };

@@ -1,5 +1,5 @@
-import { shipSide } from '../../shared/telemetry/ship-side';
-import { landingTone, secondsLeft } from '../../src/telemetry/widgets/landing-view';
+import { flies, shipSide } from '../../shared/telemetry/ship-side';
+import { QUIET_MS, landingTone, secondsLeft, silentFor } from '../../src/telemetry/widgets/landing-view';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildShip, type Obj } from '../../shared/telemetry/live-model';
@@ -92,9 +92,27 @@ test('landing: a time only while it sinks and the rate is known', () => {
 });
 
 test('landing: the picture is of this very ship, or none', () => {
-  assert.match(shipSide('AEGS_Gladius_877609015558')!.url, /\/aegs_gladius\.webp$/);
-  assert.match(shipSide('RSI_Constellation_Andromeda')!.url, /\/rsi_constellation_andromeda_gs\.webp$/);
+  assert.match(shipSide('AEGS_Gladius_877609015558')!.url, /\/aegs_gladius\.[0-9a-f]{8}\.webp$/);
+  assert.match(shipSide('RSI_Constellation_Andromeda')!.url, /\/rsi_constellation_andromeda_gs\.[0-9a-f]{8}\.webp$/);
+  // these fold, turn or stand up for landing: the picture would show them as they fly
+  for (const c of ['MISC_Reliant', 'XIAN_Scout', 'XNAA_SanTokYai', 'GAMA_Syulen', 'RSI_Scorpius_Antares', 'DRAK_Corsair']) assert.equal(shipSide(c), null, c);
   assert.equal(shipSide('XXXX_Unknown'), null);
   assert.equal(shipSide(''), null);
   assert.equal(shipSide(null), null);
+});
+
+test('landing: ground vehicles and hoverbikes never get the display', () => {
+  for (const c of ['TMBL_Cyclone', 'ANVL_Ballista', 'RSI_Ursa_Rover', 'GRIN_ROC', 'ORIG_X1', 'DRAK_Dragonfly_Yellow']) assert.ok(!flies(c) && !shipSide(c), c);
+  for (const c of ['AEGS_Gladius', 'MISC_Reliant', 'DRAK_Cutter', 'GRIN_Cydnus', 'XXXX_Unknown', '']) assert.ok(flies(c), c);
+});
+
+test('landing: "No new data" is about the game, not about a slow PC', () => {
+  assert.ok(silentFor(10_000, 9_900, 10_100) < QUIET_MS);
+  // the update was made in time, the page only got round to it 4 s later
+  assert.ok(silentFor(10_000, 9_900, 14_000) < QUIET_MS);
+  // the app still sends every 2 s, the game no longer does
+  assert.ok(silentFor(12_100, 9_900, 12_100) > QUIET_MS);
+  // the app itself is stuck
+  assert.ok(silentFor(10_000, 9_900, 15_200) > QUIET_MS);
+  assert.equal(silentFor(10_000, 0, 10_000), 0, 'nothing heard yet is no silence');
 });

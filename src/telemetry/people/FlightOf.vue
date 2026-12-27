@@ -21,7 +21,7 @@ provide(KEY, {
   trend: computed(() => source.value.trend),
   local: computed(() => source.value.local),
   own: computed(() => source.value.own),
-  heardAt: computed(() => 0),
+  heard: computed(() => ({ at: 0, silent: 0 })),
   now,
 } as unknown as TelemetryCtx);
 </script>

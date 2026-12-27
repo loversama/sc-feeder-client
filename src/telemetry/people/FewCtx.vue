@@ -25,7 +25,7 @@ provide(KEY, {
   ship: of(() => props.tile.ship),
   trip: of(() => flightTrip(props.trip)),
   trend: of(() => props.trend ?? []),
-  heardAt: of(() => 0),
+  heard: of(() => ({ at: 0, silent: 0 })),
   events: of(() => props.events ?? []),
   situation: of(() => (props.tile.ship ? props.doing : null)),
   aboard: of((): Aboard[] => (props.tile.ship ? props.tile.mates.map((m) => ({ id: m.row.id, name: m.row.name, seat: m.row.seatId, self: false, level: m.row.condition === 'ok' ? '' : 'bad' })) : [])),
