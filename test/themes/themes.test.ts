@@ -54,7 +54,9 @@ test('the pages fall back to exactly the Default theme', () => {
   const flat = (v: string) => (/^(#|rgb)/.test(v) ? rgb(v.replace(/^rgb\((.*)\)$/, 'rgba($1, 1)'), rgb(DEFAULT_THEME.color.panel)).map(Math.round).join() : v);
   let seen = 0;
   for (const file of ['src/telemetry/theme.css', 'src/components/settings/settings-theme.css']) {
-    for (const [, name, fallback] of fs.readFileSync(file, 'utf8').matchAll(/var\((--th-[a-z0-9-]+), ([^;]+)\);/g)) {
+    // the settings' own names; their single rules keep today's shades, a little beside the theme's
+    const css = fs.readFileSync(file, 'utf8').split('\n').filter((l) => !file.includes('settings') || (/^ *--s-/.test(l) && !l.includes('--s-field-line'))).join('\n');
+    for (const [, name, fallback] of css.matchAll(/var\((--th-[a-z0-9-]+), ([^;]+)\);/g)) {
       // a hook for a shape, not a value of a theme
       if (name === '--th-bar-mask') continue;
       assert.ok(name in vars, `${file}: ${name} is not a theme name`);

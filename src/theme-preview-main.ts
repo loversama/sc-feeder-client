@@ -12,33 +12,26 @@ import type { VoidlogTelemetryApi } from './types/telemetry-page';
 import { shipForPreview } from './components/settings/preview-ship';
 
 const ID = /^[a-z-]+$/;
-let link: HTMLLinkElement | null = null;
 const id = () => location.hash.slice(1);
+const links = () => [...document.querySelectorAll<HTMLLinkElement>('link[data-look]')];
 
 /** The new style is there before the old one goes, so the preview never shows a third look in between. */
 function dress(): void {
   const now = id();
-  const old = link;
-  const done = () => {
-    if (id() !== now) return;
-    old?.remove();
-    if (link === old) link = null;
-    if (now === 'default' || !link) document.documentElement.removeAttribute('data-theme');
-    else document.documentElement.dataset.theme = now;
+  const wear = (keep: HTMLLinkElement | null) => {
+    if (id() !== now) return keep?.remove();
+    links().forEach((l) => l !== keep && l.remove());
+    if (keep) document.documentElement.dataset.theme = now;
+    else document.documentElement.removeAttribute('data-theme');
     window.dispatchEvent(new Event('voidlog:theme'));
   };
-  if (now === 'default' || !ID.test(now)) return done();
+  if (now === 'default' || !ID.test(now)) return wear(null);
   const next = document.createElement('link');
   next.rel = 'stylesheet';
+  next.dataset.look = now;
   next.href = `./themes/${now}.css`;
-  next.onload = () => {
-    if (id() !== now) return next.remove();
-    link = next;
-    old?.remove();
-    document.documentElement.dataset.theme = now;
-    window.dispatchEvent(new Event('voidlog:theme'));
-  };
-  next.onerror = () => next.remove();
+  next.onload = () => wear(next);
+  next.onerror = () => wear(null);
   document.head.append(next);
 }
 
@@ -68,7 +61,7 @@ const css = document.createElement('style');
 css.textContent = `
   html, body { margin: 0; height: 100%; overflow: hidden; background: var(--th-bg, #0b0b0e); }
   #app { height: 100%; }
-  .preview { box-sizing: border-box; height: 100%; display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 8px; padding: 8px; pointer-events: none; }
+  .preview { box-sizing: border-box; height: 100%; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; padding: 8px; pointer-events: none; }
   @media (max-width: 560px) { .preview { grid-template-columns: minmax(0, 1fr); } .preview .second { display: none; } }
 `;
 document.head.append(css);
