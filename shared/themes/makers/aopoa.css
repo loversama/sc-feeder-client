@@ -20,8 +20,8 @@
 
   /* the padding under the content of these panels never holds words (lists and person panels fill theirs): there the facets catch the light, and in a panel with nothing to show all of it */
   & .tl .tl-panel:not(.t-warn, .t-bad) > .th-in:not(:has(> .flush))::after { content: ''; position: absolute; inset: auto 1px 1px; height: 10px; z-index: -1; pointer-events: none; background: var(--lit) 0 100% / 216px 124px; opacity: 0.8; }
-  & .tl .tl-panel:not(.t-warn, .t-bad) > .th-in:has(.none)::after { content: ''; position: absolute; inset: 30px 1px 1px; z-index: -1; pointer-events: none; background: var(--lit) 0 100% / 216px 124px; opacity: 0.55; }
-  & .tl .none .tl-empty { background: #0a1f2a; box-shadow: 0 0 0 9px #0a1f2a; }
+  & .tl .tl-panel:not(.t-warn, .t-bad) > .th-in:has(:is(.none, .mid) .tl-empty)::after { content: ''; position: absolute; inset: 30px 1px 1px; height: auto; z-index: -1; pointer-events: none; background: var(--lit) 0 100% / 216px 124px; opacity: 0.55; }
+  & .tl :is(.none, .mid) .tl-empty { background: #0a1f2a; box-shadow: 0 0 0 9px #0a1f2a, 15px 0 0 9px #0a1f2a, -15px 0 0 9px #0a1f2a; }
 
   /* ---- letters: light and calm ---- */
   & .tl .th-title { font-size: 14px; font-weight: 500; letter-spacing: 0.09em; }
