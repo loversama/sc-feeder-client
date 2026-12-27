@@ -9,6 +9,8 @@ export function themeVars(theme: Theme): Record<string, string> {
   for (const key of Object.keys(theme.color) as (keyof ThemeColors)[]) vars[colorVar(key)] = theme.color[key];
   vars['--th-cut'] = `${theme.frame.size}px`;
   vars['--th-face-title'] = FACES[theme.face.title].family;
+  vars['--th-face-value'] = FACES[theme.face.value].family;
+  vars['--th-face-text'] = FACES[theme.face.text].family;
   vars['--th-face-number'] = FACES[theme.face.number].family;
   vars['--th-title-tracking'] = FACES[theme.face.title].tracking;
   return vars;

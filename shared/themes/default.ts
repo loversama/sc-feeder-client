@@ -32,7 +32,7 @@ export const DEFAULT_THEME: Theme = {
   keys: { style: 'outline', selected: 'fill' },
   bars: 'blocks',
   ring: { ticks: 'plain', ornament: 'none', shields: 'solid' },
-  face: { title: 'inter', number: 'inter' },
+  face: { title: 'inter', value: 'inter', text: 'inter', number: 'inter' },
   ground: 'none',
   empty: 'plain',
 };

@@ -84,9 +84,12 @@ export interface ThemeRing {
   shields: 'solid' | 'blocks' | 'outline' | 'bracket' | 'wedge';
 }
 
-/** Lettering. Titles take the title face; the big speed number may take `number`. All else stays Inter. */
+/**
+ * Lettering: panel titles, values, running text, and the big speed number each take a face of their own.
+ * A face used for values or numbers needs digits of one width, so nothing jumps while they change.
+ */
 export type FaceId =
-  | 'inter' | 'share-tech-mono' | 'titillium' | 'barlow-condensed' | 'barlow-condensed-italic'
+  | 'inter' | 'vt323' | 'share-tech' | 'share-tech-mono' | 'titillium' | 'barlow-condensed' | 'barlow-condensed-italic'
   | 'quantico' | 'chakra-petch' | 'electrolize' | 'orbital'
   /** only for the worst-case test theme: titles about half as wide again */
   | 'test-wide';
@@ -103,7 +106,7 @@ export interface Theme {
   /** same height and same meaning in all of them */
   bars: 'blocks' | 'ticks' | 'slanted' | 'outlined' | 'smooth';
   ring: ThemeRing;
-  face: { title: FaceId; number: FaceId };
+  face: { title: FaceId; value: FaceId; text: FaceId; number: FaceId };
   /** the page ground only, still, never under a camera or the map */
   ground: 'none' | 'scanlines' | 'honeycomb' | 'grid' | 'plates';
   /** how an empty or waiting state frames its one line */

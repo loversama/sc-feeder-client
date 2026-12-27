@@ -36,7 +36,7 @@ export const GARISH_THEME: Theme = {
   keys: { style: 'filled', selected: 'fill-stars' },
   bars: 'outlined',
   ring: { ticks: 'degree', ornament: 'double', shields: 'blocks' },
-  face: { title: 'inter', number: 'inter' },
+  face: { title: 'inter', value: 'inter', text: 'inter', number: 'inter' },
   ground: 'grid',
   empty: 'box',
 };

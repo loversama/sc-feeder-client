@@ -2,7 +2,7 @@
  * A theme only dresses the pages. Each page is drawn once in Default, then the test themes are put on it without
  * loading it again:
  *  - nothing moved: every panel, value, bar, key and picture keeps its place and size (half a pixel);
- *    a panel title may change its width, inside its title row;
+ *    a panel title may start and end elsewhere in its title row, never outside it;
  *  - nothing missing: the same words and values are on the page;
  *  - nothing violet left in the kill feed in the garish theme: what stays violet is written into the code.
  * Draws with the telemetry and feed previews; part of npm run test:panels.
@@ -30,6 +30,8 @@ const STILL = '*, *::before, *::after { animation: none !important; transition: 
 const HOLD = `(() => { const t = Date.now(); Date.now = () => t; window.setInterval = () => 0; })()`;
 
 const LOOK = `(() => {
+  // beats and pulses run by script too: held at their start
+  for (const a of document.getAnimations()) a.cancel();
   const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
   const boxes = [], words = [];
   for (const e of document.querySelectorAll('body *')) {
@@ -40,7 +42,8 @@ const LOOK = `(() => {
     if (e.matches('.th-mark, .th-pattern')) continue;
     if (own) words.push(own);
     const r = e.getBoundingClientRect();
-    boxes.push({ what: e.tagName + '.' + (e.getAttribute('class') || ''), title: !!e.closest('.th-title'), box: [r.x, r.y, r.width, r.height] });
+    const head = e.closest('.th-title')?.closest('.th-head')?.getBoundingClientRect();
+    boxes.push({ what: e.tagName + '.' + (e.getAttribute('class') || ''), title: !!head, out: !!head && (r.x < head.x - 0.5 || r.right > head.right + 0.5), box: [r.x, r.y, r.width, r.height] });
   }
   return { boxes, words };
 })()`;
@@ -64,8 +67,9 @@ function moved(a, b) {
   return a.boxes.flatMap((was, i) => {
     const now = b.boxes[i];
     const off = was.box.map((v, k) => Math.abs(v - now.box[k]));
-    // a title's own width follows its letters; where it starts and how tall it is does not
-    if (was.title) off[2] = 0;
+    // where a title starts and ends follows its mark and letters; its line and height do not
+    if (was.title) off[0] = off[2] = 0;
+    if (now.out && !was.out) return [`${was.what}: outside its title row`];
     return Math.max(...off) > 0.5 ? [`${was.what}: ${was.box.map(Math.round)} -> ${now.box.map(Math.round)}`] : [];
   }).slice(0, 5);
 }
@@ -84,6 +88,8 @@ async function open(page, [width, height]) {
     last = now;
   }
   await run(HOLD);
+  // ages and clocks settle on the held time
+  await sleep(1200);
   return { win, run };
 }
 

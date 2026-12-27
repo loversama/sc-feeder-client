@@ -40,7 +40,7 @@
 
   color: var(--tl-text);
   background: var(--tl-bg);
-  font-family: Inter, 'Segoe UI', system-ui, sans-serif;
+  font-family: var(--th-face-text, Inter, 'Segoe UI', system-ui, sans-serif);
   font-size: 13px;
   line-height: 1.35;
   font-variant-numeric: tabular-nums;
@@ -62,7 +62,7 @@
 /* the word at the right of a row: ON, ARMED, READY */
 .tl-state { font-style: normal; font-size: 10px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--tl-acc-hi); white-space: nowrap; }
 .tl-state.off { color: var(--tl-faint); }
-.tl-v { font-weight: 700; line-height: 1.1; color: var(--tl-strong); white-space: nowrap; }
+.tl-v { font-family: var(--th-face-value, inherit); font-weight: 700; line-height: 1.1; color: var(--tl-strong); white-space: nowrap; }
 /* value scale: row, facts, cell, total, hero. In a box under 480 wide: cell 19, total 26. */
 .tl-v.v-row { font-size: 12.5px; }
 .tl-v.v-fact { font-size: 15px; }

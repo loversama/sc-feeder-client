@@ -15,7 +15,7 @@ export const WORST_THEME: Theme = {
   keys: { style: 'capsule', selected: 'fill-stars' },
   bars: 'outlined',
   ring: { ticks: 'degree', ornament: 'layers', shields: 'blocks' },
-  face: { title: 'test-wide', number: 'inter' },
+  face: { title: 'test-wide', value: 'inter', text: 'inter', number: 'inter' },
   ground: 'grid',
   empty: 'rays',
 };

@@ -52,7 +52,7 @@ test('the pages fall back to exactly the Default theme', () => {
   for (const file of ['src/telemetry/theme.css', 'src/components/settings/settings-theme.css']) {
     for (const [, name, fallback] of fs.readFileSync(file, 'utf8').matchAll(/var\((--th-[a-z0-9-]+), ([^;]+)\);/g)) {
       // a hook for a shape, not a value of a theme
-      if (name === '--th-bar-mask') continue;
+      if (name === '--th-bar-mask' || fallback === 'inherit') continue;
       assert.ok(name in vars, `${file}: ${name} is not a theme name`);
       assert.equal(flat(fallback), flat(vars[name]), `${file}: ${name}`);
       seen++;
