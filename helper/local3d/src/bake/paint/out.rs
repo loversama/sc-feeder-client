@@ -395,6 +395,8 @@ struct Painting<'a> {
     kinds: &'a [Surface],
     atlas: &'a [f32],
     own: &'a [Lamp],
+    /// with a baked rock the plain lamps are in the picture too, as on the map's own bodies
+    dots: &'a [Lamp],
     half: f64,
     /// a city's picture runs out in a soft round
     round: bool,
@@ -547,7 +549,7 @@ impl Painting<'_> {
             }
         });
         // the lamps: a small bright point in a soft halo, over whatever is not above them
-        for l in self.own {
+        for l in self.own.iter().chain(self.dots) {
             let (cx, cy) = (((l.at[0] / self.half + 1.0) / 2.0) * w as f64, ((1.0 - l.at[1] / self.half) / 2.0) * w as f64);
             let rad = (if sky.night { 2.8f64 } else { 2.0 }).max((7.0 / (2.0 * self.half)) * w as f64);
             let shown = shown_rgb(&l.shown);
@@ -816,6 +818,11 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         }
     }
     let hangar = hex(family["glow"]["hangar"]["colour"].as_str().unwrap_or(""));
+    let dots: Vec<Lamp> = lamps
+        .iter()
+        .filter(|_| d.rock.is_some())
+        .map(|l| Lamp { at: [l[0], l[1], l[2]], colour: [0.0; 3], shown: ["#ffb050", "#ffffff", "#ff4030"][(l[3] as usize).min(2)].into(), power: 0.8, tint: 0.0, reach: 0.0 })
+        .collect();
     let painting = Painting {
         soup: &d.soup,
         index: &d.index,
@@ -823,6 +830,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         kinds,
         atlas: &atlas,
         own: &d.own,
+        dots: &dots,
         half,
         round: !station["ground"].is_null(),
         rock: d.rock.as_ref(),
