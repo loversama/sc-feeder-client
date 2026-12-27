@@ -10,9 +10,10 @@
  * stored, shown or uploaded. Nothing in this file may put it in an error message.
  * Electron-free so it is unit-tested.
  */
+import { createHash } from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
-import { cfgValue, PASSPHRASE_CFG_KEY } from './user-cfg';
+import { cfgFlag, cfgValue, PASSPHRASE_CFG_KEY, TELEMETRY_CFG_KEY } from './user-cfg';
 
 const ATTR = 'GameTelemetryPassphrase';
 const MAX_PROFILE_BYTES = 4 * 1024 * 1024;
@@ -52,30 +53,52 @@ function child(dir: string, name: string): string | null {
   return hit ? path.join(dir, hit) : null;
 }
 
-/** The first answer the profiles of the install in `channelDir` (the folder holding Game.log) give, newest first. */
-function fromProfiles<T>(channelDir: string, read: (xml: string) => T | null): T | null {
+/** The profiles' attributes.xml of the install in `channelDir` (the folder holding Game.log), newest first. */
+function profileFiles(channelDir: string): Array<{ file: string; mtime: number; size: number }> {
   try {
     let dir: string | null = channelDir;
     for (const part of ['user', 'client', '0', 'profiles']) {
       dir = child(dir, part);
-      if (!dir) return null;
+      if (!dir) return [];
     }
-    const files: Array<{ file: string; mtime: number }> = [];
+    const files: Array<{ file: string; mtime: number; size: number }> = [];
     for (const profile of fs.readdirSync(dir, { withFileTypes: true })) {
       if (!profile.isDirectory()) continue;
       const file = child(path.join(dir, profile.name), 'attributes.xml');
       if (!file) continue;
       const st = fs.statSync(file);
-      if (st.size <= MAX_PROFILE_BYTES) files.push({ file, mtime: st.mtimeMs });
+      files.push({ file, mtime: st.mtimeMs, size: st.size });
     }
-    for (const { file } of files.sort((a, b) => b.mtime - a.mtime)) {
+    return files.sort((a, b) => b.mtime - a.mtime);
+  } catch {
+    return [];
+  }
+}
+
+/** The first answer the profiles give, newest first. */
+function fromProfiles<T>(channelDir: string, read: (xml: string) => T | null): T | null {
+  try {
+    for (const { file, size } of profileFiles(channelDir)) {
+      if (size > MAX_PROFILE_BYTES) continue;
       const found = read(fs.readFileSync(file, 'utf8'));
       if (found !== null) return found;
     }
   } catch {
-    // Missing folder, or the game is writing the file right now: the next connection attempt reads it again.
+    // The game is writing the file right now: the next connection attempt reads it again.
   }
   return null;
+}
+
+/** Changes whenever user.cfg or a profile is written. Only times and sizes, nothing of what is in them. */
+export function gameFilesStamp(channelDir: string): string {
+  const files = profileFiles(channelDir);
+  try {
+    const st = fs.statSync(path.join(channelDir, 'user.cfg'));
+    files.push({ file: 'user.cfg', mtime: st.mtimeMs, size: st.size });
+  } catch {
+    // no user.cfg
+  }
+  return files.map((f) => `${f.mtime}:${f.size}`).join(' ');
 }
 
 /** What the game saved itself. */
@@ -99,18 +122,48 @@ export function readGamePassphrases(channelDir: string): string[] {
   return [...new Set([readGamePassphrase(channelDir), cfg].filter((p): p is string => !!p))];
 }
 
-/** Which of them to send: the next one each time the game has refused. Holds a count, never a passphrase. */
+/** Is telemetry on (user.cfg or the game's own switch), and is there a passphrase yet? */
+export function readGameSetup(channelDir: string): { on: boolean; passphrase: boolean } {
+  let cfg = false;
+  try {
+    cfg = cfgFlag(fs.readFileSync(path.join(channelDir, 'user.cfg'), 'utf8'), TELEMETRY_CFG_KEY);
+  } catch {
+    // no user.cfg
+  }
+  return { on: cfg || readGameSwitch(channelDir), passphrase: readGamePassphrases(channelDir).length > 0 };
+}
+
+/** Each passphrase is tried this often before the player is told. */
+export const ROUNDS = 3;
+
+/**
+ * Which of them to send: the next one each time the game has refused, for `ROUNDS` rounds, then the game's own again.
+ * A changed passphrase starts over. Holds a count and a digest, never a passphrase.
+ */
 export class PassphraseChoice {
   #refusals = 0;
+  #count = 0;
+  #digest = '';
   constructor(private read: () => string[]) {}
 
   get(): string | null {
     const all = this.read();
-    return all.length ? all[this.#refusals % all.length] : null;
+    const digest = createHash('sha256').update(all.join('\0')).digest('hex');
+    if (digest !== this.#digest) {
+      this.#digest = digest;
+      this.#refusals = 0;
+      this.#count = all.length;
+    }
+    return all.length ? all[this.stuck ? 0 : this.#refusals % all.length] : null;
   }
 
   refused(): void {
     this.#refusals++;
+  }
+
+  /** Every one has been refused `ROUNDS` times. */
+  get stuck(): boolean {
+    return this.#count > 0 && this.#refusals >= ROUNDS * this.#count;
   }
 }
 

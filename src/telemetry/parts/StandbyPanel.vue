@@ -45,6 +45,7 @@ const info = computed<Info>(() => {
   const both = { label: 'Turn on telemetry', run: turnBothOn };
   const inGame: Info = { title: 'Switch telemetry on in the game', text: IN_GAME };
   const passWait: Info = { title: "Waiting for the game's passphrase", text: 'Telemetry is on. The game saves its passphrase by itself; this page connects as soon as it has.' };
+  const firstStart = !events.value.length;
   switch (state.value) {
     case 'loading':
       return { title: '', text: '' };
@@ -52,11 +53,11 @@ const info = computed<Info>(() => {
       return { title: 'Telemetry did not start', text: 'Restart VOIDLOG.GG. If it happens again, the log file in Settings says why.' };
     case 'off':
       return !running && cfgOff
-        ? { title: 'Telemetry is switched off', text: 'One button, then start the game.', action: both, shares: true }
-        : { title: 'Telemetry is switched off', text: 'Turn it on and this page fills in as soon as you are in the game.', action: { label: 'Turn on telemetry', run: turnOn }, shares: true };
+        ? { title: 'Telemetry is switched off', text: 'One button, then start the game.', action: both, shares: firstStart }
+        : { title: 'Telemetry is switched off', text: 'Turn it on and this page fills in as soon as you are in the game.', action: { label: 'Turn on telemetry', run: turnOn } };
     case 'no-game':
       return cfgOff
-        ? { title: 'One switch before you fly', text: "Star Citizen's telemetry is off. Turn it on here, then start the game.", action: both, shares: true }
+        ? { title: 'One switch before you fly', text: "Star Citizen's telemetry is off. Turn it on here, then start the game.", action: both, shares: firstStart }
         : { title: 'Star Citizen is not running', text: 'This page comes alive on its own once you are in the game.' };
     case 'game-off':
       if (cfgOff) return inGame;
@@ -92,7 +93,7 @@ const recent = computed(() => events.value.filter((e) => !isNoiseEvent(e) && !/t
         <h2>{{ info.title }}</h2>
         <p>{{ info.text }}</p>
         <p v-if="note" class="note" role="status">{{ note }}</p>
-        <p v-if="info.shares" class="who">Who sees your telemetry is set under Sharing; this changes nothing there. <button type="button" class="link" @click="settings.run()">Open settings</button></p>
+        <p v-if="info.shares" class="who">Your sharing settings stay as they are.</p>
         <button v-if="info.action" type="button" class="go" :disabled="busy" @click="info.action.run()">{{ info.action.label }}</button>
         <div v-if="!person && recent.length" class="last">
           <span class="tl-k">Last session</span>
@@ -113,7 +114,6 @@ h2 { margin: 0; font-size: clamp(20px, 2.4cqw, 38px); line-height: 1.15; font-we
 p { margin-top: 8px !important; color: var(--tl-dim); font-size: clamp(13.5px, 1.1cqw, 18px); }
 .note { color: var(--tl-strong); }
 .who { font-size: 12.5px; }
-.link { color: var(--tl-acc) !important; text-decoration: underline; padding: 0 !important; background: none !important; }
 .go { display: inline-block; margin-top: 18px !important; padding: 9px 20px !important; background: var(--tl-acc) !important; color: var(--tl-on-acc) !important; font-weight: 700 !important; font-size: 14px !important; }
 .go:hover { background: var(--tl-acc-hi) !important; }
 .go:disabled { opacity: 0.5; cursor: default; }

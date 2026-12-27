@@ -33,7 +33,7 @@ import { LogDiffTracker, type LogDiffReport } from '../log-diff/log-diff-tracker
 import { extractBuildInfo, type LogBuildInfo } from '../log-diff/log-signature';
 import { TelemetryRecorder, computeFieldUniverse, computeGameEventTypes } from './telemetry-recorder';
 import { loadTelemetryRoot } from './telemetry-client';
-import { PassphraseChoice, readGamePassphrases, readGameSwitch } from './passphrase';
+import { gameFilesStamp, PassphraseChoice, readGamePassphrases, readGameSetup } from './passphrase';
 import { isGameRunning } from '../game-state';
 import { TELEMETRY_CFG_KEY, TRIGGER_CFG_KEY, cfgFlag, enableCfgFlag, readCfgForEdit } from './user-cfg';
 import { kitStore } from '../kit-live';
@@ -100,11 +100,8 @@ const channelDir = () => path.dirname(getCurrentLogPath());
 const passphrases = new PassphraseChoice(() => readGamePassphrases(channelDir()));
 export const getGamePassphrase = (): string | null => passphrases.get();
 
-/** Is telemetry on for the channel being played (user.cfg or the game's own switch), and is there a passphrase yet? */
-export async function getGameSetup(): Promise<{ on: boolean; passphrase: boolean }> {
-  const cfg = await readUserCfgStatus(getUserCfgPath());
-  return { on: cfg.enabled || readGameSwitch(channelDir()), passphrase: readGamePassphrases(channelDir()).length > 0 };
-}
+/** Is telemetry on for the channel being played, and is there a passphrase yet? */
+export const getGameSetup = async (): Promise<{ on: boolean; passphrase: boolean }> => readGameSetup(channelDir());
 
 /** Was this payment ship services? Stored on this PC (wallet history) and shown on the Timeline. null clears it. */
 export function answerShipService(id: string, answer: 'yes' | 'no' | null): boolean {
@@ -159,7 +156,9 @@ export function initTelemetry(): void {
     clientId: () => getPersistedClientId(),
     passphrase: getGamePassphrase,
     passphraseRefused: () => passphrases.refused(),
+    passphraseStuck: () => passphrases.stuck,
     eager: isGameRunning,
+    gameFiles: () => gameFilesStamp(channelDir()),
     log: (lvl, msg) => logger[lvl === 'debug' ? 'debug' : lvl](MODULE_NAME, msg),
   });
   service.lastShip = lastShip();
