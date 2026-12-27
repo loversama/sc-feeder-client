@@ -165,7 +165,7 @@ try {
 
   // a real click on the second row
   const row = await drop(`(()=>{const e=[...document.querySelectorAll('[data-path]')][1],r=e.getBoundingClientRect();return {x:r.x+30,y:r.y+r.height/2,path:e.dataset.path}})()`);
-  const top = await main(`document.querySelector('.mw-bar').offsetHeight`);
+  const top = await main(`document.querySelector('.mw-head').offsetHeight`); // the bar and any notice under it
   click(...(await spot(`[innerWidth-${s.width}+${row.x}, ${top}+${row.y}]`)));
   await sleep(2500);
   check((await paths()).includes(row.path.split('?')[0]), `a click on a row opens its page ${row.path}`);
