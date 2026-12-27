@@ -48,7 +48,7 @@ test('format helpers', () => {
   assert.deepEqual(shipLabel('DRAK_Cutlass_Black'), { maker: 'DRAK', model: 'Cutlass Black' });
   assert.deepEqual(shipLabel('Ship'), { maker: '', model: 'Ship' });
   // one shield scale: at every level the colour the telemetry pages use (their theme's values written out)
-  const theme: Record<string, string> = { 'var(--tl-acc)': '#8484fc', 'var(--tl-warn)': '#fbbf24', 'var(--tl-bad)': '#f87171' };
+  const theme: Record<string, string> = { 'var(--tl-shield)': '#8484fc', 'var(--tl-warn)': '#fbbf24', 'var(--tl-bad)': '#f87171' };
   for (let level = 0; level <= 100; level += 0.5) assert.equal(shieldColor(level), shieldFaceColor(level).replace(/var\(--tl-[a-z]+\)/g, (v) => theme[v]), String(level));
   assert.equal(healthTone(null), 'dim');
   assert.equal(healthTone(20), 'bad');
