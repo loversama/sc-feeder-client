@@ -1,4 +1,4 @@
-import { Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
+import { StripGate, Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
 import { pointOf, bodyById, step } from '../../shared/location/geo';
 import type { LivePosition } from '../../shared/location/carry';
 import test from 'node:test';
@@ -281,4 +281,19 @@ test('a goal under a person is not counted as one more person', () => {
   const m = (key: string, kind: 'party' | 'mission', more?: number) => ({ key, label: key, kind, bearing: 0, distance: 100, ...(more ? { more } : {}) });
   assert.equal(joinMarkers(0, [m('a', 'party'), m('g', 'mission')])[0].more, undefined);
   assert.equal(joinMarkers(0, [m('g', 'mission'), m('h', 'mission', 2)])[0].more, 3);
+});
+
+test('no compass without a heading: two seconds before it shows, three before it goes, never for a walked one', () => {
+  const gate = new StripGate();
+  const nose = { strip: 'nose' as const, heading: 90, markers: [], more: 0 };
+  const walked = { ...nose, strip: 'walked' as const };
+  assert.equal(gate.next(walked, 0), null);
+  assert.equal(gate.next(nose, 1000), null);
+  assert.equal(gate.next(nose, 2999), null);
+  assert.equal(gate.next(nose, 3000), nose);
+  assert.equal(gate.next(walked, 4000), nose, 'the last one stays a moment');
+  assert.equal(gate.next(nose, 5000), nose);
+  assert.equal(gate.next(null, 6000), nose);
+  assert.equal(gate.next({ ...nose, strip: 'none' }, 9000), null);
+  assert.equal(gate.next(nose, 10_000), null, 'and two seconds again');
 });
