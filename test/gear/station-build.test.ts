@@ -346,6 +346,17 @@ const PAINT = {
   'city.json': { family: 'stanton', source: { container: 'loc/flagship/city' } },
 };
 
+// The painter passes a paint file's numbers into its files as they are written. The app writes the file anew, so a
+// `1.0` of the website's file is a `1` in what it paints: to compare a result byte for byte, paint from these files.
+test('paint files reach the painter as the app writes them, not as the website keeps them', async () => {
+  const dir = folder();
+  const text = '{"v":1,"files":{"family-stanton.json":{"family":"stanton","light":{"exposure":1.0}},"alpha.json":{"family":"stanton","source":{"container":"a.socpak"},"nameOutside":1.60}}}';
+  const paint = (await loadPaint(dir, async () => text, () => {}))!;
+  const written = (name: string) => fs.readFile(path.join(paint.dir, 'data', 'paint', name), 'utf8');
+  assert.equal(await written('family-stanton.json'), '{"family":"stanton","light":{"exposure":1}}');
+  assert.equal(await written('alpha.json'), '{"family":"stanton","source":{"container":"a.socpak"},"nameOutside":1.6}');
+});
+
 test('paint files: only our own plain names, kept for a start without a connection', async () => {
   const dir = folder();
   const text = JSON.stringify({ v: 1, files: PAINT });
