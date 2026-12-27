@@ -49,6 +49,8 @@ export interface ThemeColors {
   heartHi: string;
   /** the solid alarm block, red in every theme. Nothing else may be filled with it */
   alarm: string;
+  /** your own name in a loss: a light form of the alarm red that reads as text */
+  alarmInk: string;
   /** word or icon on the alarm block */
   onAlarm: string;
 }
