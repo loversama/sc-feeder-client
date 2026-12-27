@@ -20,10 +20,21 @@ export type CompassMarker = {
   stale?: boolean;
   /** Others standing on the same spot of the strip, drawn as this one. */
   more?: number;
+  /** In the list: the compass direction to it, where there is a north. */
+  dir?: string;
 };
 
-/** What the window is sent. `heading` null: no compass here, the people are a list. `more`: people left out. */
-export type CompassState = { heading: number | null; markers: CompassMarker[]; more: number };
+/**
+ * What the strip's heading is: where the nose points, the way walked (from position readings), or nothing: then the
+ * strip rests with N in the middle and the people stand in a list under it.
+ */
+export type StripKind = 'nose' | 'walked' | 'none';
+
+/** What the window is sent. `more`: people left out. */
+export type CompassState = { strip: StripKind; heading: number; markers: CompassMarker[]; more: number };
+
+export const CARDINALS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+export const cardinal = (deg: number) => CARDINALS[Math.round(mod(deg, 360) / 45) % 8];
 
 /** At most this many people at once. */
 export const PEOPLE_MAX = 6;

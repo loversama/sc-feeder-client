@@ -88,11 +88,10 @@ test('motion from the telemetry sections', () => {
 });
 
 test('the compass: heading, then the people and the nearest place when you are somewhere known', () => {
-  assert.equal(compassState(null, null, null, [], T), null);
-  assert.deepEqual(compassState(42.04, null, null, [], T), { heading: 42, markers: [], more: 0 });
+  assert.deepEqual(compassState({ strip: 'nose', heading: 42.04 }, null, null, [], T), { strip: 'nose', heading: 42, markers: [], more: 0 });
   const me = { system: 'stanton', bodyId: 'daymar', bodyName: 'Daymar', lat: 0, lon: 0, height: 0, estimate: false, error: 30, fixAt: T, near: { id: 'x', name: 'Test place', distance: 5000, bearing: 180 } };
   const other = (name: string, bodyId: string) => ({ key: name, name, kind: 'party' as const, system: 'stanton', bodyId, lat: 0, lon: 1, height: 0, estimate: false, stale: false });
-  const s = compassState(0, me, null, [other('Test_Ava', 'daymar'), other('Test_Bo', 'yela')], T)!;
+  const s = compassState({ strip: 'nose', heading: 0 }, me, null, [other('Test_Ava', 'daymar'), other('Test_Bo', 'yela')], T);
   assert.deepEqual(s.markers.map((m) => [m.label, m.kind]), [['Test_Ava', 'party'], ['Test_Bo', 'party'], ['Test place', 'place']]);
   assert.equal(s.markers[0].bearing, 90);
 });

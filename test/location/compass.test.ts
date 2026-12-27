@@ -1,5 +1,5 @@
-import { Calm, compassMay, compassState, peopleOf, SteadyHeading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
-import { pointOf, bodyById } from '../../shared/location/geo';
+import { Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
+import { pointOf, bodyById, step } from '../../shared/location/geo';
 import type { LivePosition } from '../../shared/location/carry';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -112,30 +112,35 @@ const me = (more: Partial<LivePosition> = {}): LivePosition => ({ system: 'stant
 const other = (name: string, x: Partial<OtherPosition> = {}): OtherPosition => ({ key: name, name, kind: 'party', system: 'stanton', bodyId: 'daymar', lat: 0, lon: 1, height: 100, estimate: false, stale: false, ...x });
 const many = (n: number) => Array.from({ length: n }, (_, i) => other(`Test_${i}`, { lat: i * 0.5, lon: 1 }));
 
+const nose = (heading: number): Direction => ({ strip: 'nose', heading });
+const none: Direction = { strip: 'none', heading: 0 };
+
 test('near a planet: a strip, with 0, 1, 6 and 12 people', () => {
   for (const [n, shown, more] of [[0, 0, 0], [1, 1, 0], [6, 6, 0], [12, 6, 6]]) {
-    const s = compassState(90, me(), null, many(n), NOW)!;
-    assert.deepEqual([s.heading, s.markers.length, s.more], [90, shown, more], `${n} people`);
+    const s = compassState(nose(90), me(), null, many(n), NOW);
+    assert.deepEqual([s.strip, s.heading, s.markers.length, s.more], ['nose', 90, shown, more], `${n} people`);
   }
 });
 
-test('without a heading: a list, or nothing at all when there is nobody', () => {
-  for (const [n, shown, more] of [[1, 1, 0], [6, 4, 2], [12, 4, 8]]) {
-    const s = compassState(null, me(), null, many(n), NOW)!;
-    assert.deepEqual([s.heading, s.markers.length, s.more], [null, shown, more]);
+test('with no direction the strip rests and a list says where, by compass direction on a planet', () => {
+  for (const [n, shown, more] of [[0, 0, 0], [1, 1, 0], [6, 4, 2], [12, 4, 8]]) {
+    const s = compassState(none, me(), null, many(n), NOW);
+    assert.deepEqual([s.strip, s.heading, s.markers.length, s.more], ['none', 0, shown, more]);
   }
-  assert.equal(compassState(null, me(), null, [], NOW), null);
-  assert.equal(compassState(null, null, null, many(3), NOW), null);
+  assert.equal(compassState(none, me(), null, many(1), NOW).markers[0].dir, 'E');
+  const near = me({ near: { id: 'x', name: 'Test Site', distance: 290, bearing: 225 } });
+  assert.deepEqual(compassState(none, near, null, [], NOW).markers.map((m) => [m.label, m.dir]), [['Test Site', 'SW']]);
+  assert.deepEqual(compassState(none, null, null, many(3), NOW).markers, []);
 });
 
 test('same planet first, then the same system, another system not at all; the party before orgs', () => {
-  const list = compassState(null, me(), null, [
+  const list = compassState(none, me(), null, [
     other('Test_Far', { bodyId: 'hurston' }),
     other('Test_Pyro', { system: 'pyro', bodyId: 'bloom' }),
     other('Test_Org', { kind: 'org', lon: 0.1 }),
     other('Test_Near'),
     other('Test_Space', { bodyId: null, space: { x: 0, y: 0, z: 5e10 } }),
-  ], NOW)!;
+  ], NOW);
   assert.deepEqual(list.markers.map((m) => m.key), ['Test_Near', 'Test_Far', 'Test_Space', 'Test_Org']);
   assert.ok(list.markers[1].distance > 1e9);
 });
@@ -143,45 +148,71 @@ test('same planet first, then the same system, another system not at all; the pa
 test('on a planet, somebody elsewhere in the system is in the direction of the point below them', () => {
   // straight over the north pole: north, from anywhere on the equator
   const above = pointOf(daymar, { lat: 90, lon: 0, height: 5e8 }, NOW);
-  const s = compassState(0, me(), null, [other('Test_Up', { bodyId: null, space: above })], NOW)!;
+  const s = compassState(nose(0), me(), null, [other('Test_Up', { bodyId: null, space: above })], NOW);
   assert.ok(Math.abs(s.markers[0].bearing) < 0.01 || Math.abs(s.markers[0].bearing - 360) < 0.01);
 });
 
-test('out in space there is no strip, whatever heading the game sends; distances are straight lines', () => {
-  const s = compassState(90, me({ bodyId: null, estimate: true }), { x: 0, y: 0, z: 0 }, [other('Test_Ava', { bodyId: null, space: { x: 3000, y: 4000, z: 0 } })], NOW)!;
-  assert.equal(s.heading, null);
-  assert.equal(markerFar(s.markers[0]), '~5.0 km');
+test('out in space the strip rests, whatever is remembered; distances are straight lines, no directions', () => {
+  const s = compassState(nose(90), me({ bodyId: null, estimate: true }), { x: 0, y: 0, z: 0 }, [other('Test_Ava', { bodyId: null, space: { x: 3000, y: 4000, z: 0 } })], NOW);
+  assert.deepEqual([s.strip, s.markers[0].dir, markerFar(s.markers[0])], ['none', undefined, '~5.0 km']);
 });
 
 test('before your own position is known the strip stands without marks', () => {
-  assert.deepEqual(compassState(12.34, null, null, many(2), NOW), { heading: 12.3, markers: [], more: 0 });
+  assert.deepEqual(compassState(nose(12.34), null, null, many(2), NOW), { strip: 'nose', heading: 12.3, markers: [], more: 0 });
 });
 
 test('the nearest place takes a mark only when one is free', () => {
   const near = me({ near: { id: 'x', name: 'Test Outpost', distance: 5000, bearing: 10 } });
-  assert.deepEqual(compassState(0, near, null, many(1), NOW)!.markers.map((m) => m.kind), ['party', 'place']);
-  assert.equal(compassState(0, near, null, many(6), NOW)!.markers.length, 6);
+  assert.deepEqual(compassState(nose(0), near, null, many(1), NOW).markers.map((m) => m.kind), ['party', 'place']);
+  assert.equal(compassState(nose(0), near, null, many(6), NOW).markers.length, 6);
 });
 
-test('strip and list change over only after three seconds of the other, both ways', () => {
-  const h = new SteadyHeading();
-  assert.equal(h.next(null, NOW), null, 'the first at once');
-  assert.equal(h.next(200, NOW + 100), null);
-  assert.equal(h.next(200, NOW + 3000), null);
-  assert.equal(h.next(201, NOW + 3100), 201);
-  // a short gap keeps the strip, and starts the wait again
-  assert.equal(h.next(null, NOW + 4000), 201);
-  assert.equal(h.next(202, NOW + 5000), 202);
-  assert.equal(h.next(null, NOW + 6000), 202);
-  assert.equal(h.next(null, NOW + 8900), 202);
-  assert.equal(h.next(null, NOW + 9000), null);
+const moonR = bodyById('daymar')!.radius;
+/** A reading `east` metres east and `north` metres north of the start. */
+const reading = (ms: number, east: number, north = 0): Reading => {
+  const up = step({ lat: 0, lon: 0 }, 0, north, moonR);
+  const p = step(up, 90, east, moonR);
+  return { at: NOW + ms, bodyId: 'daymar', ...p };
+};
+const ship = (h: Heading, ms: number, heading: number | null) => h.next({ aboard: true, nose: heading, reading: null, now: NOW + ms });
+const walk = (h: Heading, ms: number, r: Reading | null = null) => h.next({ aboard: false, nose: null, reading: r, now: NOW + ms });
+const round = (d: Direction) => [d.strip, Math.round(d.heading)];
+
+test('got out of the ship: its last heading, until walking says otherwise', () => {
+  const h = new Heading();
+  assert.deepEqual(round(ship(h, 0, 200)), ['nose', 200]);
+  assert.deepEqual(round(walk(h, 1000)), ['walked', 200]);
+  assert.deepEqual(round(walk(h, 2000, reading(2000, 0))), ['walked', 200], 'one reading says nothing');
+  assert.deepEqual(round(walk(h, 30_000, reading(30_000, 30, -30))), ['walked', 135]);
+});
+
+test('walking: two readings 15 m apart; standing still ages after 45 s; never without readings', () => {
+  const h = new Heading();
+  assert.deepEqual(round(walk(h, 0, reading(0, 0))), ['none', 0]);
+  assert.deepEqual(round(walk(h, 30_000, reading(30_000, 10))), ['none', 0], 'too near');
+  assert.deepEqual(round(walk(h, 60_000, reading(60_000, 20))), ['walked', 90]);
+  assert.deepEqual(round(walk(h, 90_000, reading(90_000, 21))), ['walked', 90]);
+  assert.deepEqual(round(walk(h, 60_000 + WALK_OLD_MS)), ['none', 0]);
+  // readings far apart in time say nothing about one walk
+  assert.deepEqual(round(walk(h, 500_000, reading(500_000, 500))), ['none', 0]);
+  assert.deepEqual(round(walk(h, 530_000, reading(530_000, 500, 40))), ['walked', 0]);
+});
+
+test('readings taken while flying are no walk; a heading has to be gone, or back, three seconds', () => {
+  const h = new Heading();
+  h.next({ aboard: true, nose: 10, reading: reading(0, 0), now: NOW });
+  assert.deepEqual(round(ship(h, 1000, null)), ['nose', 10]);
+  assert.deepEqual(round(ship(h, 3900, null)), ['nose', 10]);
+  assert.deepEqual(round(ship(h, 4000, null)), ['none', 0]);
+  assert.deepEqual(round(ship(h, 5000, 20)), ['none', 0]);
+  assert.deepEqual(round(ship(h, 8000, 20)), ['nose', 20]);
   h.reset();
-  assert.equal(h.next(10, NOW + 9100), 10);
+  assert.deepEqual(round(walk(h, 9000)), ['none', 0], 'nothing is kept over a death or the menu');
 });
 
 test('distances change at most once a second and marks glide, also over north', () => {
   const calm = new Calm();
-  const at = (bearing: number, distance: number) => ({ heading: 0, markers: [mark('a', bearing, distance)], more: 0 });
+  const at = (bearing: number, distance: number) => ({ strip: 'nose' as const, heading: 0, markers: [mark('a', bearing, distance)], more: 0 });
   assert.equal(calm.next(at(359, 1000), NOW).markers[0].distance, 1000);
   const soon = calm.next(at(9, 800), NOW + 100).markers[0];
   assert.equal(soon.distance, 1000);
@@ -189,9 +220,19 @@ test('distances change at most once a second and marks glide, also over north', 
   assert.equal(calm.next(at(9, 700), NOW + 1100).markers[0].distance, 700);
 });
 
-test('nothing in a menu, dead, in a jump or without telemetry', () => {
-  const ok = { streaming: true, stage: 'In game', menu: false, dead: false, jumping: false };
+test('a walked heading glides, the nose is followed as it is', () => {
+  const calm = new Calm();
+  const at = (strip: 'nose' | 'walked', heading: number) => ({ strip, heading, markers: [], more: 0 });
+  calm.next(at('nose', 350), NOW);
+  assert.equal(calm.next(at('nose', 10), NOW + 100).heading, 10);
+  const soon = calm.next(at('walked', 90), NOW + 200).heading;
+  assert.ok(soon > 10 && soon < 90, `${soon}`);
+  assert.ok(Math.abs(calm.next(at('walked', 90), NOW + 3000).heading - 90) < 1);
+});
+
+test('up whenever in the game: not in a menu, dead or without telemetry', () => {
+  const ok = { streaming: true, stage: 'In game', menu: false, dead: false };
   assert.equal(compassMay(ok), true);
   assert.equal(compassMay({ ...ok, stage: null }), true);
-  for (const bad of [{ streaming: false }, { stage: 'Main menu' }, { menu: true }, { dead: true }, { jumping: true }]) assert.equal(compassMay({ ...ok, ...bad }), false, JSON.stringify(bad));
+  for (const bad of [{ streaming: false }, { stage: 'Main menu' }, { stage: 'Loading' }, { menu: true }, { dead: true }]) assert.equal(compassMay({ ...ok, ...bad }), false, JSON.stringify(bad));
 });
