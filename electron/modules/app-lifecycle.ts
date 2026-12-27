@@ -27,6 +27,7 @@ import { initTelemetry, shutdownTelemetry } from './telemetry/telemetry-manager'
 import { initOverlay, destroyOverlay } from './telemetry/overlay-window';
 import { initPartyOverlay, destroyPartyOverlay } from './overlay/party-overlay-window';
 import { initLocation, stopLocation } from './location/location-manager';
+import { initCompass, destroyCompass } from './location/compass-window';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
 import { registerMapSharePrompt } from './map-share-prompt';
@@ -512,6 +513,7 @@ async function onReady() {
   try {
     initPartyOverlay();
     initLocation();
+    initCompass();
   } catch (error) {
     logger.error(MODULE_NAME, 'Failed to initialise party overlay:', error);
   }
@@ -594,6 +596,7 @@ async function performCleanup() {
     destroyOverlay();
     destroyPartyOverlay();
     stopLocation();
+    destroyCompass();
     shutdownGameControl();
     await shutdownTelemetry();
     await shutdownBodycam();

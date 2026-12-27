@@ -118,6 +118,8 @@ const schema = {
   overlayHotkey: { type: 'string', default: 'CommandOrControl+Alt+O' },
   /** Read the game's /showlocation line from the clipboard (only while the game runs; never written) */
   locationFromClipboard: { type: 'boolean', default: true },
+  /** Compass strip at the top of the game */
+  compassOverlay: { type: 'boolean', default: true },
   // --- In-game party / org overlay (right side; see electron/modules/overlay) ---
   partyOverlayEnabled: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayEnabled },
   partyOverlaySource: { type: 'string', default: 'org' }, // old Org/Party choice, read once by the split
@@ -447,10 +449,11 @@ export type TelemetrySettings = {
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
+  compassOverlay: boolean;
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {

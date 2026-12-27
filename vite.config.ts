@@ -15,6 +15,7 @@ const PRELOADS: Record<string, string> = {
   'webcontents-view-preload': 'electron/webcontents-view-preload.ts',
   'overlay-preload': 'electron/overlay-preload.ts', // in-game telemetry overlay
   'party-overlay-preload': 'electron/party-overlay-preload.ts', // in-game party / org overlay
+  'compass-preload': 'electron/compass-preload.ts', // in-game compass strip
 }
 
 const preloadBuilds = Object.entries(PRELOADS).map(([name, file]) => ({
@@ -83,6 +84,7 @@ export default defineConfig({
         login: path.resolve(__dirname, 'login.html'),
         overlay: path.resolve(__dirname, 'overlay.html'),
         partyOverlay: path.resolve(__dirname, 'party-overlay.html'),
+        compass: path.resolve(__dirname, 'compass.html'),
         bodycamLive: path.resolve(__dirname, 'bodycam-live.html'),
       },
       output: {

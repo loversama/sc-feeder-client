@@ -17,6 +17,8 @@ type Settings = {
   logDiffEnabled: boolean;
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
+  locationFromClipboard: boolean;
+  compassOverlay: boolean;
 };
 
 type PartySettings = {
@@ -291,6 +293,15 @@ onUnmounted(() => clearInterval(timer));
       </SettingRow>
       <SettingRow label="Hide/show hotkey" help="While the overlay is enabled.">
         <el-input v-model="drafts.overlayHotkey" class="hotkey" data-test="overlay-hotkey" @keyup.enter="blurTarget" placeholder="CommandOrControl+Alt+O" @change="(v: string) => save({ overlayHotkey: v.trim() })" />
+      </SettingRow>
+    </SettingsCard>
+
+    <SettingsCard title="Your position" anchor="position" description="Type /showlocation in the game once. VOIDLOG reads the copied line and follows you from there with telemetry.">
+      <SettingRow label="Read /showlocation from the clipboard" help="Only while Star Citizen runs. Nothing but the coordinates line is kept.">
+        <el-switch :model-value="settings.locationFromClipboard" aria-label="Read /showlocation from the clipboard" @change="(v: boolean) => save({ locationFromClipboard: v })" />
+      </SettingRow>
+      <SettingRow label="Compass" help="A strip at the top of the game, while you fly near a planet or moon.">
+        <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
       </SettingRow>
     </SettingsCard>
 

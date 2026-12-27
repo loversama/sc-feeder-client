@@ -4,6 +4,7 @@ import { LocationService, POLL_MS, SETTLE_MS } from '../../electron/modules/loca
 import { motionOf } from '../../electron/modules/location/motion';
 import { bodyById, pointOf } from '../../shared/location/geo';
 import type { Motion } from '../../shared/location/carry';
+import { compassState } from '../../electron/modules/location/compass-state';
 
 const daymar = bodyById('daymar')!;
 const T = Date.UTC(2026, 11, 20, 12, 0, 0);
@@ -72,4 +73,12 @@ test('motion from the telemetry sections', () => {
   const m = motionOf(state({ flight: { state: {}, instruments: { speed: 120, heading: 90, altitude: 3.4e38, radar_altitude: 5 } } }), T, false)!;
   assert.deepEqual(m, { aboard: true, heading: 90, speed: 120, climb: 0, altitude: null, landed: false, quantum: false });
   assert.equal(motionOf(state({ flight: { instruments: { speed: 30_000 } } }), T, false)!.quantum, true);
+});
+
+test('the compass: heading, then the people and the nearest place when you are somewhere known', () => {
+  assert.equal(compassState(null, null, []), null);
+  assert.deepEqual(compassState(42.04, null, []), { heading: 42, markers: [] });
+  const me = { system: 'stanton', bodyId: 'daymar', bodyName: 'Daymar', lat: 0, lon: 0, height: 0, estimate: false, error: 30, fixAt: T, near: { id: 'x', name: 'Test place', distance: 5000, bearing: 180 } };
+  const s = compassState(0, me, [{ key: 'a', name: 'Test_Ava', bodyId: 'daymar', lat: 0, lon: 1, height: 0 }, { key: 'b', name: 'Test_Bo', bodyId: 'yela', lat: 0, lon: 1, height: 0 }])!;
+  assert.deepEqual(s.markers.map((m) => [m.label, m.bearing, m.kind]), [['Test_Ava', 90, 'party'], ['Test place', 180, 'place']]);
 });
