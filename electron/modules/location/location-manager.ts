@@ -10,7 +10,8 @@ import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
 import { useGoalSystem } from './mission-goals';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
-import { motionOf } from './motion';
+import { motionOf, shipSample } from './motion';
+import { kitStore } from '../kit-live';
 import { initRoute, routeNeedsReading, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { PositionSender, type Gone, type Source } from './position-sender';
@@ -62,6 +63,9 @@ let auto: AutoAsk | null = null;
 let autoTimer: NodeJS.Timeout | null = null;
 let autoStatus = '';
 let lastFightAt: number | null = null;
+let lastHealth: number | null = null;
+/** Operator modes in which the seat is busy with something else than flying. */
+const WORKED = new Set(['Turret', 'Missiles', 'Scanning', 'Mining', 'Refuelling', 'Salvage']);
 const watch = new SituationWatch();
 let keyDown = false;
 
@@ -93,8 +97,15 @@ function moment(now: number): ReturnType<AutoDeps['moment']> {
   const vehicle = (s?.state.section('vehicle', now)?.state ?? {}) as { flight?: { state?: { gear?: unknown; is_landed?: unknown } } };
   const flight = vehicle.flight?.state;
   const landed = flight?.is_landed === true || flight?.is_landed === 'true';
+  const actor = (s?.state.section('actor', now)?.state ?? {}) as { seat_name?: unknown; crew_role?: unknown };
+  // on foot the game has no event for being hurt short of low health: losing any counts
+  if (foot?.health != null && lastHealth !== null && foot.health < lastHealth) lastFightAt = now;
+  lastHealth = foot?.health ?? null;
   return {
     seated: !!motion(now)?.aboard,
+    ship: s ? shipSample(s.state, now) : undefined,
+    gunInHand: !!kitStore.kit.slots.hand,
+    turret: WORKED.has(snap?.operator ?? '') || /turret/i.test(`${actor.seat_name ?? ''} ${actor.crew_role ?? ''}`),
     menu: snap?.game?.menu === true || (!!snap?.game?.stage && snap.game.stage !== 'In game'),
     down: !!(foot?.downed || foot?.dead),
     lastFightAt,
@@ -109,7 +120,11 @@ function autoAsk(win: WinKeys): AutoAsk {
       send: win.send,
       pasteScan: win.pasteScan,
       down: win.down,
-      anyHeld: () => win.anyHeld(),
+      anyHeld: (except) => win.anyHeld(except),
+      mouseHeld: win.mouseHeld,
+      now: win.now,
+      inputIdleMs: win.inputIdleMs,
+      sticks: win.sticks ?? undefined,
       capsLock: win.capsLock,
       clipboardSeq: win.clipboardSeq,
       writeClipboard: (text) => clipboard.writeText(text),

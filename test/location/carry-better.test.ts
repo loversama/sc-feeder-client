@@ -1,7 +1,7 @@
 /** How the position is carried between two readings: scripted flights with a known truth. Made-up places. */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carryOn, startCarry, type Carry, type Motion } from '../../shared/location/carry';
+import { carryOn, learnFrom, startCarry, type Carry, type Motion } from '../../shared/location/carry';
 import { bodyById, groundDistance, pointOf, step } from '../../shared/location/geo';
 import { LocationService, SLIDE_MS } from '../../electron/modules/location/location-service';
 
@@ -51,4 +51,15 @@ test("a reading that moves the estimate a little slides there on the player's di
   const far = step(start, 90, 9000, body.radius);
   s.take(pointOf(body, { ...far, height: start.height }, now), now);
   assert.ok(groundDistance(s.shown()!, far, body.radius) < 1);
+});
+
+test('a slow turn teaches no heading offset: the line between its two ends is not where the nose pointed', () => {
+  let c = from(), heading = 90;
+  for (let s = 1; s <= 60; s++) c = carryOn(c, motion(200, { heading: (heading += 2) % 360 }), T + s * 1000);
+  const next = startCarry(pointOf(body, c, c.at), c.at, body.system);
+  assert.equal(learnFrom(c, next).track, null);
+  // straight, it does
+  let d = from();
+  for (let s = 1; s <= 60; s++) d = carryOn(d, motion(200), T + s * 1000);
+  assert.ok(learnFrom(d, startCarry(pointOf(body, d, d.at), d.at, body.system)).track);
 });

@@ -8,8 +8,6 @@
 
 /** No key or mouse button for this long. */
 export const QUIET_MS = 1500;
-/** Right after a jump the position is wanted at once, and hands are rarely still for long while flying. */
-export const ARRIVAL_QUIET_MS = 400;
 /** After a sign of a fight. */
 export const FIGHT_HOLD_MS = 30_000;
 
