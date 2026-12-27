@@ -49,7 +49,7 @@ impl Bore {
     }
 
     fn round(&self, i: usize, of: usize, down: f64) -> (V, V) {
-        let (sin, cos) = (i as f64 / of as f64 * std::f64::consts::TAU).sin_cos();
+        let (sin, cos) = libm::sincos(i as f64 / of as f64 * std::f64::consts::TAU);
         ([self.at[0] + cos * self.radius, self.at[1] + sin * self.radius, self.at[2] - down], [-cos, -sin, 0.0])
     }
 
@@ -73,7 +73,7 @@ impl Bore {
             let part = k as f64 / (count + 1) as f64;
             let (wide, down) = (self.radius * (1.0 - 0.7 * part), self.depth * 0.25 * part);
             let at = |i: usize, r: f64| {
-                let (sin, cos) = (i as f64 / SIDES as f64 * std::f64::consts::TAU).sin_cos();
+                let (sin, cos) = libm::sincos(i as f64 / SIDES as f64 * std::f64::consts::TAU);
                 [self.at[0] + cos * r, self.at[1] + sin * r, self.at[2] - down]
             };
             for i in 0..SIDES {

@@ -53,7 +53,7 @@ pub fn place<'a>(rule: &Value, rows: impl Iterator<Item = (&'a str, V)>, metal: 
             let long = hypot(n);
             let area = long / 2.0;
             let mid: V = std::array::from_fn(|i| (t[i] + t[3 + i] + t[6 + i]) / 3.0);
-            (area > 40.0 && n[2] > 0.6 * long).then(|| ((1.0 - chance(mid, 2)).ln() / -area, mid))
+            (area > 40.0 && n[2] > 0.6 * long).then(|| (libm::log(1.0 - chance(mid, 2)) / -area, mid))
         })
         .collect();
     tops.sort_by(|a, b| a.0.total_cmp(&b.0));
