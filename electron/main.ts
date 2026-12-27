@@ -90,6 +90,24 @@ async function checkLocal3d(): Promise<string> {
   return '3D helper starts';
 }
 
+/**
+ * Waits until the processes Electron starts for itself (network service, GPU) are running; they are not yet when the app
+ * says it is ready. Exiting while one is still being started ends on Windows, about one time in eight, in an access
+ * violation inside Electron (0xC0000005) after everything else has passed. Gives up after 10 s and says so.
+ */
+async function ownProcessesStarted(): Promise<string> {
+  const until = Date.now() + 10_000;
+  const running = (): boolean => {
+    const all = app.getAppMetrics();
+    return all.some((p) => p.type === 'GPU') && all.some((p) => p.serviceName === 'network.mojom.NetworkService');
+  };
+  while (!running()) {
+    if (Date.now() > until) return 'network or GPU process not seen within 10 s';
+    await new Promise((r) => setTimeout(r, 50));
+  }
+  return 'network and GPU process started';
+}
+
 async function runSmokeTest(): Promise<void> {
   const result: { ok: boolean; version: string; packaged: boolean; appPath: string; checks: string[]; error?: string } = {
     ok: false,
@@ -130,6 +148,7 @@ async function runSmokeTest(): Promise<void> {
 
     await app.whenReady();
     result.checks.push('app ready (no window opened)');
+    result.checks.push(await ownProcessesStarted());
     result.ok = true;
   } catch (err) {
     result.error = String((err as Error)?.stack ?? err);
