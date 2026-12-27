@@ -1,6 +1,7 @@
 //! The painter of a station or a city, as `scripts/paint/build.mjs` does it: the player's meshes, materials and
 //! textures plus our paint files give the files the map loads. Nothing this writes is ever uploaded or committed.
 
+mod bore;
 mod crumbs;
 mod ground;
 mod lamps;
@@ -464,14 +465,25 @@ pub fn run(a: &Args) -> R<Value> {
         soup.uv.extend([0.0, 0.0]);
     };
 
+    // `bore`: the pit's mouth in the game's own metres, turned and moved as everything else
+    let pit = (!station["bore"].is_null()).then(|| {
+        let v = &station["bore"];
+        let q: [f64; 3] = std::array::from_fn(|i| f(&v["at"][i]));
+        let q = turn.map_or(q, |t| std::array::from_fn(|r| t[r][0] * q[0] + t[r][1] * q[1] + t[r][2] * q[2]));
+        bore::Bore { at: std::array::from_fn(|i| q[i] - shift[i]), radius: f(&v["radius"]), depth: f(&v["depth"]) }
+    });
     let mut skinned = Value::Null;
     let mut baked: Option<(skin::Skin, i32)> = None;
     if let Some(kind) = rock {
         times.lap("read and place");
         let v = &station["skin"];
-        let made = skin::melt(&pieces.p, v["cell"].as_f64().unwrap_or(13.0), v["tris"].as_u64().unwrap_or(40_000) as usize, v["drop"].as_f64().unwrap_or(250_000.0), v["loose"]["near"].as_f64().map(|near| skin::Loose { near, main: v["loose"]["main"].as_f64().unwrap_or(5e6) }))
+        let mut made = skin::melt(&pieces.p, v["cell"].as_f64().unwrap_or(13.0), v["tris"].as_u64().unwrap_or(40_000) as usize, v["drop"].as_f64().unwrap_or(250_000.0), v["loose"]["near"].as_f64().map(|near| skin::Loose { near, main: v["loose"]["main"].as_f64().unwrap_or(5e6) }))
             .ok_or("nothing came of the pieces to melt")?;
         skinned = json!({ "pieceTriangles": pieces.p.len() / 9, "cell": made.cell, "gridPoints": made.points, "full": made.full, "triangles": made.index.len() / 3 });
+        if let Some(pit) = &pit {
+            pit.cut(&made.p, &mut made.index);
+            pit.cut(&made.fine.p, &mut made.fine.index);
+        }
         if picture.is_some() {
             baked = Some((made, kind));
         } else {
@@ -532,6 +544,19 @@ pub fn run(a: &Args) -> R<Value> {
     }
     if skinned.is_null() {
         times.lap("read and place");
+    }
+
+    if let Some(pit) = &pit {
+        pit.clear(&mut soup);
+        let mut dark = plain(hex(station["bore"]["colour"].as_str().unwrap_or("")));
+        dark.rough = 1.0;
+        let kind = surfaces.add(dark);
+        for tri in pit.shaft().chunks_exact(3) {
+            for &(p, n) in tri {
+                push(&mut soup, p, n);
+            }
+            soup.surf.push(kind);
+        }
     }
 
     // ---- the hangars' own light and the lamps: places from the game, colours and strengths from the paint ----
@@ -597,6 +622,18 @@ pub fn run(a: &Args) -> R<Value> {
         glows = made.iter().step_by(5).map(|l| [l[0], l[1], l[2] + 24.0]).collect();
         lamps.extend(made);
     }
+    // the bore's own ring of amber, every fourth throwing its light on the rock round it
+    if let Some(pit) = &pit {
+        let count = station["bore"]["lamps"].as_u64().unwrap_or(0).min(100) as usize;
+        for (i, at) in pit.rim(count).enumerate() {
+            lamps.push([at[0], at[1], at[2] + 4.0, 0.0]);
+            if i % 4 == 0 {
+                // out over the rock, not the hole
+                let out = |i: usize| at[i] + (at[i] - pit.at[i]) * 0.12;
+                glows.push([out(0), out(1), at[2] + 30.0]);
+            }
+        }
+    }
     let own = out::own_lamps(a, &station, &family, &mut files, &soup.p, (mid_x, mid_y), ground.as_ref().map_or(0.0, |g| g.base))?;
 
     // ---- how open each corner is and what light reaches it ----
@@ -641,7 +678,9 @@ pub fn run(a: &Args) -> R<Value> {
         let v = &station["skin"]["sun"];
         let mut lights = sheet::baked_lights(v["az"].as_f64().unwrap_or(38.0), v["el"].as_f64().unwrap_or(22.0));
         // `skin.fill`: the weak lights and the sky, so many times as strong
-        lights.soften(station["skin"]["fill"].as_f64().unwrap_or(1.0));
+        lights.soften(station["skin"]["fill"].as_f64().unwrap_or(1.0), station["skin"]["blue"].as_f64().unwrap_or(0.3));
+        // `skin.tint`: red, green and blue of the finished rock, each times this
+        lights.tint = std::array::from_fn(|i| station["skin"]["tint"][i].as_f64().unwrap_or(1.0));
         // `skin.glow`: what the lamps throw on the rock, so many times as strong
         let glow = sheet::GLOW * station["skin"]["glow"].as_f64().unwrap_or(1.0);
         lights.points = glows.iter().map(|&at| (at, sheet::AMBER.map(|v| v * glow))).collect();

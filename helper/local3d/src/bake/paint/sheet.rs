@@ -224,6 +224,8 @@ pub struct Lights {
     pub sky_light: V,
     /// lamps: where, and colour times watts
     pub points: Vec<(V, V)>,
+    /// every finished pixel times this: a place's own cast
+    pub tint: V,
 }
 
 pub const AMBER: V = [1.0, 0.36, 0.05];
@@ -242,22 +244,23 @@ pub fn baked_lights(az: f64, el: f64) -> Lights {
         fills: vec![(direction(az + 180.0, 7.0), times([0.2, 0.4, 0.8], 0.42)), (direction(az + 99.0, 3.0), times([0.2, 0.38, 0.75], 0.16))],
         sky_light: times([0.018, 0.034, 0.065], 0.35),
         points: Vec::new(),
+        tint: [1.0; 3],
     }
 }
 
-/// A blue light taken half way to grey: made stronger as it is, it would turn the shadows blue.
-fn greyer(c: V) -> V {
+/// A blue light taken towards grey, `blue` of its colour left: made stronger as it is, it would turn the shadows blue.
+fn greyer(c: V, blue: f64) -> V {
     let grey = 0.21 * c[0] + 0.72 * c[1] + 0.07 * c[2];
-    c.map(|v| grey + (v - grey) * 0.3)
+    c.map(|v| grey + (v - grey) * blue)
 }
 
 impl Lights {
-    /// The fills and the sky `by` times as strong.
-    pub fn soften(&mut self, by: f64) {
+    /// The fills and the sky `by` times as strong, with `blue` of their own colour (0.3 unless the place wants more).
+    pub fn soften(&mut self, by: f64, blue: f64) {
         for (_, light) in &mut self.fills {
-            *light = greyer(*light).map(|v| v * by);
+            *light = greyer(*light, blue).map(|v| v * by);
         }
-        self.sky_light = greyer(self.sky_light).map(|v| v * by);
+        self.sky_light = greyer(self.sky_light, blue).map(|v| v * by);
     }
 }
 
@@ -484,7 +487,7 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
                     add(colour, facing / PI / (4.0 * PI * far));
                 }
             }
-            let lit: V = std::array::from_fn(|c| (srgb((albedo[c] * light[c] * cracks * gain).clamp(0.0, 1.0)) * COLD[c]).min(1.0));
+            let lit: V = std::array::from_fn(|c| (srgb((albedo[c] * light[c] * cracks * gain).clamp(0.0, 1.0)) * COLD[c] * lights.tint[c]).min(1.0));
             let lit = calm(lit);
             for c in 0..3 {
                 // in steps of four: the eye doesn't see it, and the picture packs a good third smaller
@@ -569,7 +572,7 @@ mod tests {
         let skin = melt(&pieces.p, 4.0, 400, 10.0, None).unwrap();
         let mesh = unwrap(&skin, 128);
         let none = Bvh::new(&[]);
-        let lights = Lights { sun: [0.0, 0.0, 1.0], sun_light: [3.0; 3], fills: vec![([0.0, 0.0, -1.0], [0.1; 3])], sky_light: [0.05; 3], points: Vec::new() };
+        let lights = Lights { sun: [0.0, 0.0, 1.0], sun_light: [3.0; 3], fills: vec![([0.0, 0.0, -1.0], [0.1; 3])], sky_light: [0.05; 3], points: Vec::new(), tint: [1.0; 3] };
         let run = |threads| {
             let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
             pool.install(|| paint(&skin, &mesh, &pieces, &none, &lights, 128, 1.0))
