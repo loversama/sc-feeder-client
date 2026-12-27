@@ -53,7 +53,9 @@ const NOT_IN_FRONT = 'game not in front';
 const NOTHING = 'nothing to ask';
 const VK_LBUTTON = 0x01;
 /** By the reason as logged. */
+export const NO_FOLDER = 'Star Citizen folder not found';
 export const BLOCKED_TEXT: Record<string, string> = {
+  [NO_FOLDER]: 'Star Citizen folder not found: choose it under "Star Citizen folder".',
   [SLOW_WAIT]: 'No coordinates came back the last times. It tries again in a few minutes; typing /showlocation once starts it at once.',
   'menu open': 'Waiting: a menu is open in the game.',
   'menu or map probably open': 'Waiting: a menu or map seems to be open in the game (Esc closes it).',
@@ -127,6 +129,8 @@ export type AutoDeps = {
   routeSince?(): number | null;
   /** The names of the kinds of content on it, for the log: never the content. */
   clipboardKinds?(): string;
+  /** A better reason than "no live telemetry", when one is known. */
+  noTelemetryWhy?(): string | null;
   /** A reading that came from a try. false: it is the place from before the last jump, asked too early. */
   take(p: Vec, at: number): boolean | void;
   /** What lies on the clipboard now is ours or old: it is not a new reading. */
@@ -416,7 +420,7 @@ export class AutoAsk {
     const situation = d.situation(now);
     if (this.#stopped && situation) this.#startAgain(situation);
     if (!once && this.#stopped) return; // said when it stopped
-    if (!situation) return this.#wait('no live telemetry');
+    if (!situation) return this.#wait(d.noTelemetryWhy?.() ?? 'no live telemetry');
     // a new arrival is worth a try at once; otherwise the next one waits its turn
     if (!once && this.#slow && now < this.#slow.until && !((situation.arrivedAt ?? -Infinity) > this.#slow.since)) return this.#wait(SLOW_WAIT);
     if (!once && now < this.#holdUntil && this.#watch.screenMaybeOpen) return this.#wait(WAITING.screen);
