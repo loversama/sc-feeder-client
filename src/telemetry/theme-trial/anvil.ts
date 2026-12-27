@@ -5,7 +5,7 @@ export const ANVIL: Theme = {
   id: 'anvil',
   name: 'Anvil',
   color: {
-    bg: '#040d08', panel: '#07150e', raise: '#163024',
+    bg: '#040d08', panel: '#07150e', raise: '#12281e',
     strong: '#dcffe8', text: '#c4ecd2', dim: '#93c2a5', faint: '#79a88b', title: '#d2fbe0',
     line: '#5a9474', lineSoft: '#264a37', track: '#183126',
     acc: '#b0f3c9', accHi: '#bdf6d2', acc2: '#5a9474', onAcc: '#04130a',
