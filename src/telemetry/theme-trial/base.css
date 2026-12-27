@@ -31,7 +31,7 @@
   /* an alarm is a solid red block with its word, in every theme; nothing else is filled red */
   & .tl :is(.sides .tl-bar.bad + b, .bar.bad p b, .cms .tl-v.bad) { background: var(--th-alarm); color: var(--th-on-alarm) !important; box-shadow: 0 0 0 2px var(--th-alarm); }
   & .tl .sides .tl-bar.bad + b { justify-self: end; }
-  & .tl .bar.bad p b { box-shadow: 1px 0 0 var(--th-alarm), -1px 0 0 var(--th-alarm); }
+  & .tl .bar.bad p b { background: linear-gradient(var(--th-alarm), var(--th-alarm)) 0 0 / 100% calc(100% - 2px) no-repeat; box-shadow: none; }
   & .tl .labels text.down { fill: var(--th-on-alarm); stroke: var(--th-alarm); stroke-width: 4.4px; stroke-linejoin: miter; }
   @container (max-width: 250px) { & .tl .labels text.down { stroke-width: 6px; } }
   & .tl :is(li.alert .tg, .run .alert > b) { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 2px var(--th-alarm); justify-self: start; }
