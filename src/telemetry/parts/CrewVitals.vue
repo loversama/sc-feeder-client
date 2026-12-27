@@ -58,7 +58,7 @@ const beat = (scale: number) => {
 ul { list-style: none; margin: 0; padding: 0; min-width: 0; display: flex; justify-content: space-between; gap: 3px; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-.pulse { --c: var(--tl-acc); display: flex; align-items: center; gap: 4px; min-width: 0; }
+.pulse { --c: var(--tl-heart); display: flex; align-items: center; gap: 4px; min-width: 0; }
 .pulse.warn { --c: var(--tl-warn); }
 .pulse.bad { --c: var(--tl-bad); }
 .pulse.na { --c: var(--tl-faint); }

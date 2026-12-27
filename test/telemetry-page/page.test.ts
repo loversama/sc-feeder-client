@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
@@ -267,7 +268,9 @@ test('shield faces and hull: the shape 5.0 telemetry sends (fixtures/shield-face
   if (QUADRANT_ORDER_VERIFIED) assert.deepEqual(FACE_LABELS[4], QUADRANT_ORDER_VERIFIED);
 });
 test('shield colours step through the fixed warning colours', () => {
-  assert.equal(shieldFaceColor(90), 'var(--tl-acc)');
+  assert.equal(shieldFaceColor(90), 'var(--tl-shield)');
+  // and in the Default look that name is today's colour exactly
+  assert.match(readFileSync('src/telemetry/theme.css', 'utf8'), /--tl-shield: var\(--th-shield, #8484fc\);/);
   assert.equal(shieldFaceColor(50), 'var(--tl-warn)');
   assert.equal(shieldFaceColor(5), 'var(--tl-bad)');
 });

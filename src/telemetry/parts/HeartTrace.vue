@@ -27,7 +27,7 @@ const said = computed(() => (props.heart.mode === 'flat' ? 'Heart rate 0, dead' 
 </template>
 
 <style scoped>
-.hm { --c: var(--tl-acc); --hi: var(--tl-acc-hi); min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
+.hm { --c: var(--tl-heart); --hi: var(--tl-heart-hi); min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 4px; }
 .hm.warn { --c: var(--tl-warn); --hi: var(--tl-warn); }
 .hm.bad { --c: var(--tl-bad); --hi: var(--tl-bad); }
 .hm.na { --c: var(--tl-faint); --hi: var(--tl-faint); }

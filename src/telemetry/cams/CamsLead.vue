@@ -40,7 +40,7 @@ const power = computed(() => props.ship.power.filter((p) => p.label !== 'Shield 
       </template>
 
       <template v-else-if="now === 'fight'">
-        <div v-if="points.length" class="hero top"><small>Shields, last 2 min</small><TlSpark class="bg" :points="points" :max="100" /></div>
+        <div v-if="points.length" class="hero top"><small>Shields, last 2 min</small><TlSpark class="bg" :points="points" :max="100" tone="shield" /></div>
         <div class="guns"><div v-for="g in ship.weapons" :key="g.name + g.state" :class="g.state"><b>{{ g.count }}<u>x</u></b><span>{{ g.name }}</span><em>{{ GUN[g.state] }}</em></div></div>
         <div v-if="counts.length" class="cells large"><span v-for="c in counts" :key="c.k"><small>{{ c.k }}</small><b :class="c.l">{{ c.v }}<u>{{ c.u }}</u></b></span></div>
       </template>
