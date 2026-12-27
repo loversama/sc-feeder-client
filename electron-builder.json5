@@ -10,7 +10,10 @@
     "**/*.node",
     "node_modules/better-sqlite3/**",
     "node_modules/bindings/**",
-    "node_modules/file-uri-to-path/**"
+    "node_modules/file-uri-to-path/**",
+    // koffi: the Windows calls behind the automatic /showlocation; its binary comes in @koromix/*
+    "node_modules/koffi/**",
+    "node_modules/@koromix/**"
   ],
   "productName": "VOIDLOG.GG",
   "directories": {
@@ -20,7 +23,8 @@
     "dist/**/*",          // Include built renderer code
     "dist-electron/**/*", // Include built main process code
     "package.json",
-    "public/**/*"         // Include contents of the public directory (icons, sounds, etc.)
+    "public/**/*",        // Include contents of the public directory (icons, sounds, etc.)
+    "!node_modules/koffi/{vendor,doc,lib}/**" // only needed to build koffi from source
   ],
   // --- Add this publish block ---
   "publish": {

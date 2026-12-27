@@ -1,0 +1,219 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
+import { badMoment, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
+import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
+import { AutoAsk, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
+
+const T = 1_000_000_000;
+const V = 0x2f;
+const LINE = 'Coordinates: x:1000.5 y:-2000 z:30';
+
+const base: AskInput = { now: T, gapS: 30, liveSince: T - 60_000, lastAskAt: null, fixAt: null, position: null, situation: 'standing', standingSince: T - 5000, arrivedAt: null, inTown: false };
+
+test('need: the first one comes after telemetry has been live a while', () => {
+  assert.equal(needAsk({ ...base, liveSince: T - 10_000 }), null);
+  assert.equal(needAsk(base), 'first');
+});
+
+test('need: never sooner than the gap, which stays between 10 and 30 s', () => {
+  assert.equal(needAsk({ ...base, lastAskAt: T - 29_000 }), null);
+  assert.equal(needAsk({ ...base, lastAskAt: T - 31_000 }), 'first');
+  assert.equal(needAsk({ ...base, gapS: 10, lastAskAt: T - 11_000 }), 'first');
+  assert.deepEqual([clampGap(1), clampGap(99), clampGap('x')], [10, 30, 30]);
+});
+
+test('need: one reading where the ship stands, then none until it moves', () => {
+  assert.equal(needAsk({ ...base, fixAt: T - 60_000 }), 'standing');
+  assert.equal(needAsk({ ...base, fixAt: T - 1000 }), null);
+});
+
+test('need: none during a jump, one after it', () => {
+  assert.equal(needAsk({ ...base, situation: 'quantum' }), null);
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 60_000, arrivedAt: T - 1000 }), 'arrived');
+});
+
+test('need: flying by how loose the estimate is, open space seldom', () => {
+  const flying = { ...base, situation: 'flying' as const, fixAt: T - 60_000 };
+  assert.equal(needAsk({ ...flying, position: { error: 400, height: 1000 } }), null);
+  assert.equal(needAsk({ ...flying, position: { error: 600, height: 1000 } }), 'loose');
+  assert.equal(needAsk({ ...flying, position: { error: 900, height: 40_000 } }), null);
+  assert.equal(needAsk(flying), 'lost');
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 60_000 }), null);
+  assert.equal(needAsk({ ...base, situation: 'space', fixAt: T - 121_000 }), 'space');
+});
+
+test('need: on foot every 30 s, not inside a station or city', () => {
+  const foot = { ...base, situation: 'foot' as const, fixAt: T - 31_000 };
+  assert.equal(needAsk(foot), 'foot');
+  assert.equal(needAsk({ ...foot, inTown: true }), null);
+});
+
+const good: MomentInput = { now: T, gameInFront: true, keyHeld: false, lastKeyAt: null, open: null, menu: false, down: false, lastFightAt: null, landing: false, jumping: false, capsLock: false, clipboardSafe: true };
+
+test('moment: every bad moment is refused', () => {
+  assert.equal(badMoment(good), null);
+  const bad: Partial<MomentInput>[] = [{ gameInFront: false }, { keyHeld: true }, { lastKeyAt: T - 500 }, { open: 'chat' }, { menu: true }, { down: true }, { lastFightAt: T - 5000 }, { landing: true }, { jumping: true }, { capsLock: true }, { clipboardSafe: false }];
+  for (const b of bad) assert.notEqual(badMoment({ ...good, ...b }), null, JSON.stringify(b));
+});
+
+test('moment: the chat, its hiding and open screens are followed by the keys pressed', () => {
+  const w = new KeyWatch();
+  w.press(VK.enter, T);
+  assert.equal(w.open(T), 'chat');
+  w.press(VK.enter, T + 1000);
+  assert.equal(w.open(T + 1000), null);
+  w.press(VK.f12, T);
+  assert.equal(w.open(T + 3_600_000), 'hidden-chat');
+  w.press(VK.f12, T);
+  w.press(VK.f2, T);
+  assert.equal(w.open(T), 'screen');
+  w.press(VK.escape, T);
+  assert.equal(w.open(T), null);
+});
+
+/** A window of our own: records what arrives, and answers like the game would. */
+function fake(opts: { answer?: string | null } = {}) {
+  const f = {
+    clip: 'my own note', seq: 1, front: true, held: false, pressed: [] as string[], chat: '', sent: [] as string[],
+    heldAfter: null as number | null,
+    keys: null as unknown as Keys,
+  };
+  let ctrl = false;
+  let open = false;
+  const copy = (t: string) => ((f.clip = t), f.seq++);
+  f.keys = {
+    send(scan, up) {
+      f.pressed.push(`${scan}${up ? 'u' : 'd'}`);
+      if (scan === SCAN.ctrl) ctrl = !up;
+      if (!up && scan === SCAN.enter) {
+        if (open) {
+          f.sent.push(f.chat);
+          if (f.chat === COMMAND && opts.answer !== null) copy(opts.answer ?? LINE);
+          f.chat = '';
+        }
+        open = !open;
+      }
+      if (!up && scan === V && ctrl && open) f.chat += f.clip;
+      if (!up && scan === SCAN.escape) (open = false), (f.chat = '');
+      return true;
+    },
+    pasteScan: () => V,
+    gameInFront: () => f.front,
+    anyHeld: () => f.held || (f.heldAfter !== null && f.pressed.length >= f.heldAfter),
+    clipboardSeq: () => f.seq,
+    writeClipboard: (t) => void copy(t),
+    sleep: async () => undefined,
+  };
+  return { f, copy, isOpen: () => open };
+}
+
+test('typing: only the one command arrives, by paste', async () => {
+  const { f } = fake();
+  assert.equal(await sendShowLocation(f.keys), 'typed');
+  assert.deepEqual(f.sent, ['/showlocation']);
+  assert.deepEqual(f.pressed, ['28d', '28u', '29d', `${V}d`, `${V}u`, '29u', '28d', '28u']);
+});
+
+test('typing: nothing when the game is not in front or a key is held', async () => {
+  for (const set of [{ front: false }, { held: true }]) {
+    const { f } = fake();
+    Object.assign(f, set);
+    assert.equal(await sendShowLocation(f.keys), 'interrupted');
+    assert.deepEqual(f.pressed, []);
+  }
+});
+
+test('typing: a key pressed meanwhile stops it and closes the box', async () => {
+  const { f, isOpen } = fake();
+  f.heldAfter = 2;
+  assert.equal(await sendShowLocation(f.keys), 'interrupted');
+  assert.deepEqual(f.sent, []);
+  assert.equal(isOpen(), false);
+});
+
+test("typing: the player's own copy is never pasted into the chat", async () => {
+  const { f, copy } = fake();
+  f.keys.sleep = async () => void (f.pressed.length === 2 && f.clip === COMMAND && copy('secret'));
+  assert.equal(await sendShowLocation(f.keys), 'interrupted');
+  assert.deepEqual(f.sent, []);
+});
+
+function auto(opts: { answer?: string | null; on?: boolean; shown?: boolean; kind?: AskInput['situation'] } = {}) {
+  const { f, copy, isOpen } = fake(opts);
+  const got: number[] = [];
+  const status: string[] = [];
+  const state = { now: T, on: opts.on ?? true, shown: opts.shown ?? true, kind: opts.kind ?? ('standing' as AskInput['situation']), down: new Set<number>() };
+  const deps: AutoDeps = {
+    keys: { ...f.keys, down: (vk) => state.down.has(vk), capsLock: () => false },
+    now: () => state.now,
+    on: () => state.on,
+    noticeShown: () => state.shown,
+    gameRunning: () => true,
+    situation: (now) => ({ gapS: 30, liveSince: T - 60_000, fixAt: null, position: null, situation: state.kind, standingSince: now - 1000, arrivedAt: null, inTown: false }),
+    moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: false }),
+    readClipboard: () => f.clip,
+    saveClipboard: () => {
+      const saved = f.clip;
+      return { restore: () => void copy(saved) };
+    },
+    take: (p) => got.push(p.x),
+    ignoreClipboard: () => undefined,
+    status: (t) => status.push(t),
+  };
+  return { a: new AutoAsk(deps), f, got, status, state, isOpen };
+}
+
+test('auto: asks, takes the reading, gives the copied text back', async () => {
+  const { a, f, got } = auto();
+  await a.tick();
+  assert.deepEqual(got, [1000.5]);
+  assert.equal(f.clip, 'my own note');
+});
+
+test('auto: nothing before the line was shown, or when switched off', async () => {
+  for (const o of [{ shown: false }, { on: false }]) {
+    const { a, f } = auto(o);
+    await a.tick();
+    assert.deepEqual(f.pressed, []);
+  }
+});
+
+test('auto: until the game has answered once, only while standing still', async () => {
+  const { a, f, state } = auto({ kind: 'space' });
+  await a.tick();
+  assert.deepEqual(f.pressed, []);
+  state.kind = 'standing';
+  await a.tick();
+  assert.deepEqual(f.sent, ['/showlocation']);
+});
+
+test('auto: one try without an answer, then it stops and says so', async () => {
+  const { a, f, status, state } = auto({ answer: null });
+  await a.tick();
+  assert.equal(status.at(-1), STOPPED_TEXT);
+  assert.equal(f.clip, 'my own note');
+  state.now += 60_000;
+  await a.tick();
+  assert.equal(f.sent.length, 1);
+});
+
+test('auto: the own key does it once, also with the switch off', async () => {
+  const { a, f, state } = auto({ on: false, shown: false });
+  a.askOnce();
+  await a.tick();
+  state.now += 60_000;
+  await a.tick();
+  assert.deepEqual(f.sent, ['/showlocation']);
+});
+
+test('auto: an open chat is left alone', async () => {
+  const { a, f, state } = auto({ on: false });
+  state.down.add(VK.enter);
+  await a.tick();
+  state.down.clear();
+  state.on = true;
+  state.now += 2000;
+  await a.tick();
+  assert.deepEqual(f.pressed, []);
+});

@@ -116,10 +116,20 @@ const schema = {
   /** Show the overlay even when StarCitizen.exe isn't detected (for testing) */
   overlayAlwaysShow: { type: 'boolean', default: false },
   overlayHotkey: { type: 'string', default: 'CommandOrControl+Alt+O' },
-  /** Read the game's /showlocation line from the clipboard (only while the game runs; never written) */
+  /** Read the game's /showlocation line from the clipboard (only while the game runs) */
   locationFromClipboard: { type: 'boolean', default: true },
   /** Compass strip at the top of the game */
   compassOverlay: { type: 'boolean', default: true },
+  /** Send /showlocation in the game by itself (Windows) */
+  locationAutoAsk: { type: 'boolean', default: true },
+  /** The line saying so, with "Turn off", has been on screen: before that nothing is ever typed */
+  locationAutoNotice: { type: 'boolean', default: false },
+  /** The player answered that line */
+  locationAutoNoticeDone: { type: 'boolean', default: false },
+  /** Smallest time between two, seconds (10..30) */
+  locationAskGap: { type: 'number', default: 30 },
+  /** Virtual key code of the player's own "ask once" key; 0 = none */
+  locationAskKey: { type: 'number', default: 0 },
   // --- In-game party / org overlay (right side; see electron/modules/overlay) ---
   partyOverlayEnabled: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayEnabled },
   partyOverlaySource: { type: 'string', default: 'org' }, // old Org/Party choice, read once by the split
@@ -450,16 +460,26 @@ export type TelemetrySettings = {
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
   compassOverlay: boolean;
+  locationAutoAsk: boolean;
+  locationAskGap: number;
+  locationAskKey: number;
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'locationAutoAsk', 'locationAskGap', 'locationAskKey',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {
   const out: any = {};
   for (const k of TELEMETRY_SETTING_KEYS) out[k] = (store as any).get(k);
   return out as TelemetrySettings;
+}
+
+/** The one-time line about the automatic /showlocation: seen (before that nothing is typed) and answered. */
+export const getLocationNotice = (): { shown: boolean; done: boolean } => ({ shown: (store as any).get('locationAutoNotice') === true, done: (store as any).get('locationAutoNoticeDone') === true });
+export function setLocationNotice(patch: { shown?: true; done?: true }): void {
+  if (patch.shown) (store as any).set('locationAutoNotice', true);
+  if (patch.done) (store as any).set('locationAutoNoticeDone', true);
 }
 
 // --- Party / org overlay settings (validated by party-overlay-settings.ts) ---
@@ -493,7 +513,7 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
   for (const k of TELEMETRY_SETTING_KEYS) {
     if (patch[k] === undefined) continue;
     const v = patch[k];
-    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : typeof v === 'boolean';
+    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' ? Number.isInteger(v) : typeof v === 'boolean';
     if (ok) (store as any).set(k, v);
   }
   return getTelemetrySettings();

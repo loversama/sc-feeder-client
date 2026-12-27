@@ -19,6 +19,9 @@ type Settings = {
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
   compassOverlay: boolean;
+  locationAutoAsk: boolean;
+  locationAskGap: number;
+  locationAskKey: number;
 };
 
 type PartySettings = {
@@ -58,6 +61,9 @@ const shortPath = (p: string) => {
   return parts.length > 2 ? `…\\${parts.slice(-2).join('\\')}` : String(p ?? '');
 };
 const settings = ref<Settings | null>(null);
+/** The automatic /showlocation: only on Windows, and why it stopped if it did. */
+const autoAsk = ref<{ available: boolean; status: string } | null>(null);
+const askKeys = [[0, 'None'], [0x74, 'F5'], [0x75, 'F6'], [0x76, 'F7'], [0x77, 'F8'], [0x78, 'F9'], [0x79, 'F10'], [0x2d, 'Insert'], [0x24, 'Home'], [0x23, 'End'], [0x21, 'Page Up'], [0x22, 'Page Down'], [0x13, 'Pause']] as const;
 const cfg = ref<{ path: string; exists: boolean; enabled: boolean; channels: CfgRow[] } | null>(null);
 const live = ref<any>(null);
 const busy = ref(false);
@@ -196,6 +202,7 @@ async function compareFiles(pickCurrent: boolean) {
 }
 
 onMounted(async () => {
+  autoAsk.value = await api.invoke('location:auto').catch(() => null);
   api.invoke('app:display-info').then((d: { overlaysWork?: boolean; reason?: string | null } | null) => { displayBlock.value = d && d.overlaysWork === false ? d.reason ?? null : null; }).catch(() => {});
   await load();
   await refreshLive();
@@ -300,9 +307,24 @@ onUnmounted(() => clearInterval(timer));
       <SettingRow label="Read /showlocation from the clipboard" help="Only while Star Citizen runs. Nothing but the coordinates line is kept.">
         <el-switch :model-value="settings.locationFromClipboard" aria-label="Read /showlocation from the clipboard" @change="(v: boolean) => save({ locationFromClipboard: v })" />
       </SettingRow>
+      <template v-if="autoAsk?.available">
+        <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. Your copied text is put back.">
+          <el-switch :model-value="settings.locationAutoAsk" aria-label="Type /showlocation for me" @change="(v: boolean) => save({ locationAutoAsk: v })" />
+        </SettingRow>
+        <SettingRow label="At most every" help="Seconds. It asks only when the position has become too loose.">
+          <el-slider :model-value="settings.locationAskGap" :min="10" :max="30" :step="5" show-stops aria-label="Smallest time between two, seconds" style="width: 180px" @change="(v: number) => save({ locationAskGap: v })" />
+        </SettingRow>
+        <SettingRow label="Key to do it once" help="Works in the game, also with the switch off.">
+          <el-select :model-value="settings.locationAskKey" aria-label="Key to do it once" style="width: 140px" @change="(v: number) => save({ locationAskKey: v })">
+            <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />
+          </el-select>
+        </SettingRow>
+        <p v-if="autoAsk.status" class="s-warn">{{ autoAsk.status }}</p>
+      </template>
       <SettingRow label="Compass" help="A strip at the top of the game, while you fly near a planet or moon.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
       </SettingRow>
+      <p class="s-note">Map data: <a href="https://starmap.space" target="_blank" rel="noopener">StarMap (starmap.space)</a> by Graupunkt and contributors.</p>
     </SettingsCard>
 
     <!-- Party / org overlay -->
