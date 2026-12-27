@@ -178,7 +178,7 @@ function watchShip(now: number): void {
   if (!notes()) return ship.clear();
   const m = motion(now);
   const name = getTelemetryService()?.state.self(now).ship?.className;
-  if (m?.aboard && name) ship.seated(name, !m.quantum && (m.landed || (m.speed ?? 0) < 1), momentFacts(now));
+  if (m?.aboard && name) ship.seated(name, !m.quantum && (m.landed || (m.speed != null && m.speed < 1)), momentFacts(now));
   note(ship.tick(now));
 }
 
