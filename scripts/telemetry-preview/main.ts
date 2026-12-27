@@ -441,7 +441,11 @@ if (tile) {
   createApp({ setup: () => (q.has('watch') ? provideTelemetry(ref(true)).openPerson(FRIEND) : provideTelemetry(ref(true)), () => h('div', { class: 'tl', style: `width:${tile[0]}px;height:${tile[1]}px;margin:8px` }, [h(Vitals)])) }).mount('#app');
 } else createApp({ render: () => h('div', { style: 'height:100vh' }, [h(TelemetryPage, { active: true, openPlayer: q.has('watch') ? FRIEND : null })]) }).mount('#app');
 // &open=2: the second card of the crew panel is clicked
-if (q.get('open')) setTimeout(() => (document.querySelectorAll('[data-test=crew-mate]')[Number(q.get('open')) - 1] as HTMLElement | undefined)?.click(), 700);
+// waits for the person: on a busy PC the crew may not be drawn yet
+if (q.get('open')) {
+  const open = (tries: number) => { const el = document.querySelectorAll<HTMLElement>('[data-test=crew-mate]')[Number(q.get('open')) - 1]; if (el) el.click(); else if (tries) setTimeout(open, 100, tries - 1); };
+  setTimeout(open, 700, 150);
+}
 document.documentElement.dataset.ready = '1';
 // &turn=N: the figure turned by N presses of the left arrow
 if (q.has('turn')) setTimeout(() => { const c = document.querySelector('.figure canvas'); for (let i = 0; i < Number(q.get('turn')); i++) c?.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })); }, 4000);
