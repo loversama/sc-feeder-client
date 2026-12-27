@@ -71,7 +71,8 @@ test('moment: the chat, its hiding and open screens are followed by the keys pre
   w.press(VK.f2, T);
   assert.equal(w.open(T), 'screen');
   w.press(VK.escape, T);
-  assert.equal(w.open(T), null);
+  assert.equal(w.open(T + 9000), 'screen', 'ten seconds after a menu key');
+  assert.equal(w.open(T + 10_000), null);
 });
 
 /** A window of our own: records what arrives, and answers like the game would. */
@@ -213,20 +214,21 @@ test('auto: one try without an answer, then it stops and says so', async () => {
   assert.equal(f.sent.length, 1);
 });
 
-test('auto: after Escape or F12 flying waits for a safe moment again', async () => {
-  const { a, f, state } = auto();
-  await a.tick();
-  state.kind = 'flying';
-  state.down.add(VK.escape);
-  state.now += 60_000;
-  await a.tick();
-  state.down.clear();
-  state.now += 60_000;
-  await a.tick();
-  assert.equal(f.sent.length, 1);
-  a.playerRead();
-  await a.tick();
-  assert.equal(f.sent.length, 2);
+test('auto: after F12 flying waits for a new proof; after Escape only a moment', async () => {
+  for (const [key, sentAfter] of [[VK.escape, 2], [VK.f12, 1]]) {
+    const { a, f, state } = auto();
+    await a.tick();
+    state.kind = 'flying';
+    state.down.add(key);
+    state.now += 60_000;
+    await a.tick();
+    state.down.clear();
+    // F12 again: the chat shows, but nothing proves it
+    if (key === VK.f12) (state.down.add(key), await a.tick(), state.down.clear());
+    state.now += 60_000;
+    await a.tick();
+    assert.equal(f.sent.length, sentAfter, `key ${key}`);
+  }
 });
 
 test('auto: a reading of the player’s own starts it again', async () => {

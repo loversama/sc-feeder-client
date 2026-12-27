@@ -17,19 +17,24 @@ export const WATCHED_KEYS: readonly number[] = Object.values(VK);
 const CHAT_FORGET_MS = 60_000;
 const SCREEN_FORGET_MS = 5 * 60_000;
 const CAMERA_FORGET_MS = 45_000;
+/** After Escape or a menu or map key: they are pressed on every trip, so it only waits. */
+export const MENU_WAIT_MS = 10_000;
 
 /** What is probably open in the game, from the keys pressed there. */
 export class KeyWatch {
   #chatAt: number | null = null;
   #screenAt: number | null = null;
   #cameraAt: number | null = null;
+  #menuKeyAt: number | null = null;
   /** The chat window is hidden (F12): Enter opens nothing and letters are key binds. */
   #hidden = false;
   #console = false;
 
-  /** True when the press leaves it unknown whether the chat still opens (hidden, Escape, a menu). */
+  /** True when the press leaves it unknown whether the chat still opens: only the key that hides it. */
   press(vk: number, now: number): boolean {
     const flip = (at: number | null, forget: number) => (at !== null && now - at < forget ? null : now);
+    const menu = vk === VK.escape || vk === VK.f1 || vk === VK.f2 || vk === VK.i || vk === VK.f11 || vk === VK.tab;
+    if (menu) this.#menuKeyAt = now;
     if (vk === VK.enter) this.#chatAt = flip(this.#chatAt, CHAT_FORGET_MS);
     else if (vk === VK.escape) {
       this.#chatAt = this.#screenAt = null;
@@ -38,12 +43,12 @@ export class KeyWatch {
     else if (vk === VK.grave) this.#console = !this.#console;
     else if (vk === VK.f4) this.#cameraAt = now;
     else if (vk === VK.f1 || vk === VK.f2 || vk === VK.i || vk === VK.f11 || vk === VK.tab) this.#screenAt = flip(this.#screenAt, SCREEN_FORGET_MS);
-    return vk !== VK.enter && vk !== VK.grave && vk !== VK.f4;
+    return vk === VK.f12;
   }
 
   /** The game closed: chat shows again at the next start. */
   reset(): void {
-    this.#chatAt = this.#screenAt = this.#cameraAt = null;
+    this.#chatAt = this.#screenAt = this.#cameraAt = this.#menuKeyAt = null;
     this.#hidden = this.#console = false;
   }
 
@@ -52,6 +57,7 @@ export class KeyWatch {
     if (this.#console) return 'console';
     if (this.#chatAt !== null && now - this.#chatAt < CHAT_FORGET_MS) return 'chat';
     if (this.#screenAt !== null && now - this.#screenAt < SCREEN_FORGET_MS) return 'screen';
+    if (this.#menuKeyAt !== null && now - this.#menuKeyAt < MENU_WAIT_MS) return 'screen';
     if (this.#cameraAt !== null && now - this.#cameraAt < CAMERA_FORGET_MS) return 'camera';
     return null;
   }
