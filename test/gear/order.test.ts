@@ -3,7 +3,7 @@ import { mkdtempSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { firstColours, gearRank, nothingKnown, placeRank, RANK, shapeFamily, type Situation } from '../../shared/local3d-order';
+import { firstColours, gearRank, nothingKnown, placeRank, planetRank, RANK, shapeFamily, type Situation } from '../../shared/local3d-order';
 import { buildWishes, gearKeys, KEPT_MS, placeIds, SETTLE_MS } from '../../electron/modules/build-wishes';
 import { BACKOFF_MS, EVERY_MS, MIN_GAP_MS, partyReader } from '../../electron/modules/party-read';
 import { getPlace } from '../../shared/places';
@@ -183,4 +183,9 @@ test('the party list is read at the start, when somebody joins or leaves, and ev
   look.heard();
   assert.equal(await after(5000), 10, 'a page has just read it');
   assert.equal(await after(EVERY_MS), 11);
+});
+
+test('a planet counts as on screen for somebody in its system, else it waits with that system', () => {
+  assert.equal(planetRank('nyx', { ...nothingKnown(), system: 'nyx' }), RANK.screen);
+  assert.equal(planetRank('nyx', nothingKnown()), RANK.otherSystems);
 });

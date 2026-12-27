@@ -74,3 +74,6 @@ export function placeRank(id: string, system: string | undefined, s: Situation):
   if (s.others.places.has(id)) return RANK.othersPlaces;
   return system === s.system ? RANK.mySystem : RANK.otherSystems;
 }
+
+/** A whole planet has no place of its own: in its system it is what surrounds the player, so it counts as on screen. */
+export const planetRank = (system: string, s: Situation): number => (system === s.system ? RANK.screen : RANK.otherSystems);
