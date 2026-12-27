@@ -37,5 +37,5 @@ const openMap = (id: string) => { void window.logMonitorApi?.openMapAt?.(id); };
 <style scoped>
 .place { color: inherit; cursor: pointer; border-radius: 2px; }
 .place:hover { text-decoration: underline; }
-.place:focus-visible { outline: 1px solid #a5a5ff; outline-offset: 1px; }
+.place:focus-visible { outline: 1px solid var(--th-acc-hi, #a5a5ff); outline-offset: 1px; }
 </style>

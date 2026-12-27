@@ -612,11 +612,11 @@ export function sessionStats(events: BoardEvent[]): SessionStats {
 // --- shared drawing helpers --------------------------------------------------------
 /**
  * Shield face colour for a 0..100 level, as a theme colour. Stepped on purpose, so two faces at different
- * levels never read as the same: the theme's accent while healthy, then the fixed warning colours
+ * levels never read as the same: the theme's shield colour while healthy, then the fixed warning colours
  * (amber, orange, red), which every theme keeps.
  */
 export const shieldFaceColor = (level: number) =>
-  level >= 63 ? 'var(--tl-acc)' : level >= 45 ? 'var(--tl-warn)' : level >= 20 ? 'color-mix(in oklab, var(--tl-warn) 45%, var(--tl-bad))' : 'var(--tl-bad)';
+  level >= 63 ? 'var(--tl-shield)' : level >= 45 ? 'var(--tl-warn)' : level >= 20 ? 'color-mix(in oklab, var(--tl-warn) 45%, var(--tl-bad))' : 'var(--tl-bad)';
 
 /** Inline icons (24x24 stroke paths): no icon dependency needed. */
 export const IC: Record<string, string> = {
