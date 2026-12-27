@@ -2,7 +2,7 @@
 //! The engine keeps trees off each building's ground and levels it by this list, also while no building is there.
 
 use crate::R;
-use crate::bake::paint::input::Picture;
+use crate::bake::paint::input::{self, Picture};
 use serde_json::{Value, json};
 use std::f64::consts::{PI, TAU};
 
@@ -132,31 +132,40 @@ pub fn sites(root: &Node, radius: f64, climate: &Picture) -> R<Vec<u8>> {
     Ok(serde_json::to_vec(&rows)?)
 }
 
-/// The list as the game has it, turned into `Node`s.
+/// The list as the game has it, turned into `Node`s. It lies in the container as plain or as binary XML.
 pub fn read(file: &[u8]) -> R<Node> {
-    let xml = starbreaker_cryxml::from_bytes(file)?;
-    fn node(xml: &starbreaker_cryxml::CryXml, at: &starbreaker_cryxml::CryXmlNode, depth: usize) -> R<Node> {
+    let text = if starbreaker_cryxml::is_cryxmlb(file) {
+        starbreaker_cryxml::from_bytes(file)?.to_string()
+    } else {
+        String::from_utf8_lossy(file).into_owned()
+    };
+    fn node(xml: &input::Node, depth: usize) -> R<Node> {
         if depth > 64 {
             return Err("the planet's list is nested too deeply".into());
         }
-        let mut made = Node { placed: xml.node_tag(at) == "Child", turn: [1.0, 0.0, 0.0, 0.0], ..Node::default() };
-        for (key, value) in xml.node_attributes(at) {
+        let mut made = Node { placed: xml.tag == "Child", turn: [1.0, 0.0, 0.0, 0.0], ..Node::default() };
+        for (key, value) in &xml.attrs {
             let numbers = || value.split(',').map(|v| v.trim().parse::<f64>().unwrap_or(0.0));
-            match key {
+            match key.as_str() {
                 "name" => made.file = value.to_ascii_lowercase(),
-                "entityName" => made.title = value.to_string(),
+                "entityName" => made.title = plain(value),
                 "locationType" => made.kind = value.to_string(),
                 "pos" => made.position.iter_mut().zip(numbers()).for_each(|(to, v)| *to = v),
                 "rot" => made.turn.iter_mut().zip(numbers()).for_each(|(to, v)| *to = v),
                 _ => {}
             }
         }
-        for child in xml.node_children(at) {
-            made.children.push(node(xml, child, depth + 1)?);
+        for child in &xml.kids {
+            made.children.push(node(child, depth + 1)?);
         }
         Ok(made)
     }
-    node(&xml, xml.root(), 0)
+    node(&input::Xml::new().parse(&text).ok_or("the planet's list is empty")?, 0)
+}
+
+/// XML's own signs, written out in attribute values.
+fn plain(value: &str) -> String {
+    value.replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 }
 
 #[cfg(test)]
@@ -184,5 +193,21 @@ mod tests {
         // the place's own container and the deck 20 m north and 3 m up; the one 900 m off is not there
         assert_eq!(row[7].as_array().unwrap().len(), 2);
         assert_eq!(row[7][1], json!([0, 20, 3, 40, row[7][1][4], "depot"]));
+    }
+
+    #[test]
+    fn a_plain_text_list_is_read() {
+        let text = br#"<?xml version="1.0"?>
+<ObjectContainer><ChildObjectContainers>
+  <Child name="A/B.socpak" entityName="Sector (Mo&apos;s Depot)" locationType="3" pos="1,2,3" rot="0,0,0,1">
+    <ChildObjectContainers><Child name="c.socpak"/></ChildObjectContainers>
+  </Child>
+</ChildObjectContainers></ObjectContainer>"#;
+        let root = read(text).unwrap();
+        let place = &root.children[0].children[0];
+        assert!(place.placed && !root.placed);
+        assert_eq!((place.file.as_str(), place.title.as_str(), place.kind.as_str()), ("a/b.socpak", "Sector (Mo's Depot)", "3"));
+        assert_eq!((place.position, place.turn), ([1.0, 2.0, 3.0], [0.0, 0.0, 0.0, 1.0]));
+        assert_eq!(place.children[0].children[0].file, "c.socpak");
     }
 }
