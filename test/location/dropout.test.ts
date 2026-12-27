@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carryOn, livePosition, LOST_MS, startCarry, type Carry, type Motion } from '../../shared/location/carry';
+import { carryOn, learnFrom, livePosition, LOST_MS, startCarry, type Carry, type Motion } from '../../shared/location/carry';
 import { bodyById, pointOf } from '../../shared/location/geo';
 import { LocationService } from '../../electron/modules/location/location-service';
 
@@ -89,4 +89,55 @@ test('a new reading says how far off the carried position was, in metres only', 
   assert.equal(got.length, 1);
   assert.deepEqual(Object.keys(got[0]).sort(), ['course', 'off', 'said', 'seconds', 'speed']);
   assert.ok(Math.abs((got[0].off as number) - 200) < 5, `${got[0].off}`);
+});
+
+/** Two readings `apart` s apart while `flown` metres lie between them, then on for a while with telemetry. */
+function twoReadings(flown: number, apart: number, later: Partial<Motion> = {}) {
+  const m: Motion = { aboard: true, coupled: true, landed: false, quantum: false, speed: 200, climb: 0, altitude: null, heading: null };
+  const at = (x: number, t: number) => startCarry({ x: 4e9 + x, y: 1e9, z: 0 }, t, 'nyx');
+  let c = at(0, T);
+  assert.equal(c.bodyId, null);
+  for (let s = 1; s < apart; s++) c = carryOn(c, m, T + s * 1000);
+  c = learnFrom(c, at(flown, T + apart * 1000));
+  for (let s = 1; s <= 60; s++) c = carryOn(c, { ...m, ...later }, T + (apart + s) * 1000);
+  return c;
+}
+
+test('open space: two readings at a steady speed give the way, a turn or a change of speed takes it', () => {
+  const on = twoReadings(2000, 10);
+  assert.ok(Math.abs(on.point.x - 4e9 - 14_000) < 5, `${on.point.x - 4e9}`);
+  assert.ok(Math.abs(on.error - 24_030) < 10, `${on.error}`);
+  // a bent path is shorter than the speed says: no way from it
+  assert.equal(twoReadings(1500, 10).straight, null);
+  assert.equal(twoReadings(20_000, 100).straight, null);
+  const slower = twoReadings(2000, 10, { speed: 90 });
+  assert.equal(slower.straight, null);
+  assert.equal(slower.point.x, 4e9 + 2000);
+});
+
+test('a decoupled ship at a body goes the way its two readings showed, whatever the nose does', () => {
+  const m: Motion = { aboard: true, coupled: false, landed: false, quantum: false, speed: 100, climb: 0, altitude: 5000, heading: 0 };
+  const at = (lon: number, t: number) => startCarry(pointOf(body, { lat: 0, lon, height: 5000 }, t), t, body.system);
+  const step = (1000 / (body.radius + 5000)) * (180 / Math.PI);
+  let c = at(20, T);
+  for (let s = 1; s < 10; s++) c = carryOn(c, m, T + s * 1000);
+  c = learnFrom(c, at(20 + step, T + 10_000));
+  c = carryOn(c, { ...m, heading: 180 }, T + 11_000);
+  assert.ok(Math.abs(c.course! - 90) < 0.5, `${c.course}`);
+  assert.ok(c.lon > 20 + step);
+});
+
+test('a ship that decouples keeps the way it had while its speed stays, with the wide ±', () => {
+  const fly = (c: Carry, t: number, over: Partial<Motion>) => carryOn(c, { aboard: true, coupled: true, landed: false, quantum: false, speed: 200, climb: 0, altitude: 5000, heading: 90, ...over }, T + t * 1000);
+  let c = startCarry(pointOf(body, { lat: 0, lon: 20, height: 5000 }, T), T, body.system);
+  for (let s = 1; s <= 10; s++) c = fly(c, s, {});
+  const before = { lon: c.lon, error: c.error };
+  for (let s = 11; s <= 20; s++) c = fly(c, s, { coupled: false, heading: 270 });
+  assert.deepEqual([c.course, c.drift], [90, 2]);
+  assert.ok(c.lon > before.lon && c.error > before.error + 3900);
+  for (let s = 21; s <= 25; s++) c = fly(c, s, { coupled: false, speed: 150 });
+  assert.equal(c.course, undefined);
+  // and it does not come back by itself
+  for (let s = 26; s <= 30; s++) c = fly(c, s, { coupled: false, speed: 200 });
+  assert.equal(c.course, undefined);
 });
