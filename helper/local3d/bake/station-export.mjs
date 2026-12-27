@@ -205,7 +205,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
     rows = outsideRows(placed);
     if (source.lamps) {
       const lamps = placed
-        .filter(([container, mesh, matrix]) => !mesh && ours(container) && near(matrix))
+        .filter(([container, mesh, matrix, colour]) => !mesh && Array.isArray(colour) && ours(container) && near(matrix))
         .map(([, , matrix, colour]) => [...matrix.map((r) => round(r[3], 2)), ...colour.map((c) => round(c, 3))]);
       fs.writeFileSync(path.join(cache, 'lamps.json'), JSON.stringify(lamps));
     }
