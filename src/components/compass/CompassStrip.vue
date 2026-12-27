@@ -171,8 +171,14 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
 .none .tape .tick {
   opacity: 0.4;
 }
+/* no direction, no north: plain ticks, no letters, no numbers, no middle mark */
+.none .tick span,
 .none .needle {
-  background: #6d6d78;
+  display: none;
+}
+.none .tick i {
+  height: 5px;
+  background: rgba(255, 255, 255, 0.6);
 }
 .none .tape {
   border-top-color: #6d6d78;
