@@ -22,6 +22,7 @@ type Settings = {
   compassOverlay: boolean;
   compassOrg: boolean;
   missionGoals: boolean;
+  compassMarkers: boolean;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -351,6 +352,9 @@ onUnmounted(() => clearInterval(timer));
       </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show mission goals on the compass">
         <el-switch :model-value="settings.missionGoals" aria-label="Show mission goals on the compass" @change="(v: boolean) => save({ missionGoals: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.compassOverlay" label="Show your map markers on the compass">
+        <el-switch :model-value="settings.compassMarkers" aria-label="Show your map markers on the compass" @change="(v: boolean) => save({ compassMarkers: v })" />
       </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass">
         <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />
