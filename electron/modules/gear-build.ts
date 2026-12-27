@@ -88,6 +88,8 @@ export type BuiltGearModels = GearModels & {
   dispose(): Promise<void>;
   /** For the station builder, which shares the PC with this one: the player's own gear or gear on screen waits. */
   busy(): boolean;
+  /** True while pieces are being built or are about to be: the builder's memory is taken. */
+  working(): boolean;
   /** Why nothing is built at the moment, also when there is nothing to do. */
   waits(): BuildWait | null;
   /** A station somebody looks at is being built: the list of everything stands still. */
@@ -576,6 +578,7 @@ export function builtGearModels(d: {
       return { done, total: all.length, current: first?.slice(0, first.lastIndexOf('.')) ?? '' };
     },
     busy: () => on && [...wanted.keys(), ...inFlight].some((key) => onView.has(key)),
+    working: () => on && !blocked() && wanted.size + inFlight.size > 0,
     rank() {
       if (!on || blocked()) return Infinity;
       const asked = [...wanted.keys(), ...inFlight].filter((key) => onView.has(key));

@@ -1,0 +1,117 @@
+/** The painted buildings of a settlement planet (tiles-run.ts): the checks, the order, and what a view gets while it builds. */
+import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { test } from 'node:test';
+import { stationBuilder } from '../../electron/modules/station-build';
+import { planetOf, readBundle, type Paint } from '../../electron/modules/station-paint';
+import { afterGear, complete, nextBatch, paintOrder, READ_LIMIT, typeOf, unlikeSites, unlikeType } from '../../electron/modules/tiles-run';
+
+const site = (id: number, ...types: string[]) => ({ id, tiles: types.map((t) => [`tile_ht_a_${t}`, []] as [string, unknown]) });
+const sites = [site(1, 'depot', 'pad', 'depot'), site(2, 'wall'), site(3, 'pad', 'wall', 'tower')];
+
+test('a type is named without the common start; a name without it stays', () => {
+  assert.equal(typeOf('TILE_HT_A_Depot_040m_001'), 'depot_040m_001');
+  assert.equal(typeOf('tile_org_a_creature_001'), 'tile_org_a_creature_001');
+});
+
+test('the places have to come to exactly the numbers of the entry', () => {
+  assert.equal(unlikeSites(sites, { types: 4, sites: 3, placements: 7 }), null);
+  assert.match(unlikeSites(sites, { placements: 8 })!, /7 placements, expected 8/);
+  assert.match(unlikeSites([], undefined)!, /no buildings/);
+});
+
+test('a type without its materials does not count', () => {
+  const triangles = { near: 1, mid: 1, far: 1 };
+  assert.equal(unlikeType({ gameFiles: 44, triangles }), null);
+  assert.match(unlikeType({ gameFiles: 0, triangles })!, /no material/);
+  assert.match(unlikeType({ gameFiles: 1, triangles: { ...triangles, far: 0 } })!, /far/);
+});
+
+test('whole settlements are painted first, and only those are listed', () => {
+  assert.deepEqual(paintOrder(sites, new Set(['depot', 'pad', 'wall', 'tower'])), ['wall', 'depot', 'pad', 'tower']);
+  assert.deepEqual(complete(sites, new Set(['wall', 'depot', 'pad'])), ['1', '2']);
+  // the settlement that is needed goes first, however many types it has
+  assert.deepEqual(paintOrder(sites, new Set(['depot', 'pad', 'wall', 'tower']), ['3']), ['pad', 'wall', 'tower', 'depot']);
+});
+
+test('batches are sized from what the ones before took, and read ahead only when both fit', () => {
+  assert.deepEqual(nextBatch(0, 0, 0, 0), { types: 2, ahead: false });
+  assert.deepEqual(nextBatch(100e6, 2, 100e6, 2), { types: 7, ahead: true });
+  // heavy types: one batch at a time
+  const heavy = nextBatch(600e6, 2, 600e6, 2);
+  assert.equal(heavy.types, 1);
+  assert.equal(heavy.ahead, false);
+  assert.ok(nextBatch(10e6, 8, 10e6, 8).types <= 16);
+  // 400 MB lie there and 7 more types of 50 MB would be over the limit: not read ahead
+  assert.deepEqual(nextBatch(400e6, 8, 400e6, 8), { types: 7, ahead: false });
+  assert.ok(READ_LIMIT < 750e6);
+});
+
+test('the buildings are an entry of their own, which needs no recipe; an unknown part is not built', () => {
+  assert.equal(planetOf({ system: 'nyx', body: 'nyx1', part: 'tiles', expect: { types: 74 } })?.part, 'tiles');
+  assert.equal(planetOf({ system: 'nyx', body: 'nyx1', part: 'rings', recipe: {} }), null);
+  assert.equal(planetOf({ system: 'nyx', body: '../x', part: 'tiles' }), null);
+  const bundle = (name: string) => JSON.stringify({ v: 1, files: {}, planetPaint: { [name]: {} } });
+  assert.ok(readBundle(bundle('tile_org_a_creature_001.json')));
+  assert.equal(readBundle(bundle('../out.json')), null);
+});
+
+test('what is already there of a build is listed and served while it goes on; waiting places start nothing', async () => {
+  const root = path.join(os.tmpdir(), `vl-tiles-${process.pid}`);
+  const file = 'town.tile-depot_040m_001.near.bin.0123456789ab.bin';
+  const paint: Paint = { dir: '/paint', off: () => false, stations: new Map([['town', { sum: 'a', planet: { system: 'nyx', body: 'nyx1', part: 'tiles', recipe: {} } }]]) };
+  let there = false;
+  let finish = () => {};
+  let started = 0;
+  const stations = stationBuilder({
+    root,
+    paint: async () => paint,
+    runner: {
+      ready: async () => there,
+      same: async () => true,
+      close: async () => {},
+      build: async (_id, _paint, out, _signal, _step, part) => {
+        started++;
+        await fs.mkdir(out, { recursive: true });
+        await fs.writeFile(path.join(out, file), 'walls');
+        part!({ 'tile-depot_040m_001.near.bin': { file, bytes: 5 } });
+        await new Promise<void>((done) => (finish = done));
+        return { files: { 'tile-depot_040m_001.near.bin': { file, bytes: 5 } }, reads: [] };
+      },
+    },
+    waits: () => null,
+    gearFirst: () => false,
+    game: async () => 'g1',
+    everything: true,
+    changed: () => {},
+    warn: () => {},
+  });
+  const sleep = () => new Promise((done) => setTimeout(done, 60));
+  assert.equal((await stations.station('town')).state, 'waiting');
+  assert.equal(started, 0);
+  there = true;
+  await stations.station('town');
+  await sleep();
+  const during = await stations.station('town');
+  assert.equal(during.state, 'building');
+  assert.equal(during.files?.['tile-depot_040m_001.near.bin']?.file, file);
+  assert.equal((await stations.file(file))?.toString(), 'walls');
+  finish();
+  await sleep();
+  assert.equal((await stations.station('town')).state, 'ready');
+  assert.equal((await stations.file(file))?.toString(), 'walls');
+  await stations.dispose();
+  await fs.rm(root, { recursive: true, force: true });
+});
+
+test('a reading waits for the gear pieces in work, but not for ever', async () => {
+  let looks = 0;
+  await afterGear(() => ++looks < 3, new AbortController().signal, 1000, 1);
+  assert.equal(looks, 3);
+  looks = 0;
+  await afterGear(() => (looks++, true), new AbortController().signal, 3, 1);
+  assert.equal(looks, 4);
+  await afterGear(undefined, new AbortController().signal);
+});

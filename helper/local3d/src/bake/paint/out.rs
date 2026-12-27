@@ -40,7 +40,7 @@ pub struct Lamp {
 
 /// Places and colours from the game (`lamps.json` beside the placements: [x, y, z, r, g, b]), which kinds are drawn and
 /// how strong from the paint. A lamp whose mount isn't drawn would hang in empty space.
-pub fn own_lamps(a: &Args, station: &Value, family: &Value, files: &mut Files, p: &[f64], mid: (f64, f64), base: f64) -> R<Vec<Lamp>> {
+pub fn own_lamps(a: &Args, station: &Value, family: &Value, files: &mut Files, p: &[f64], mid: (f64, f64), base: f64, turn: Option<&[[f64; 3]; 3]>) -> R<Vec<Lamp>> {
     let paint = if station["lamps"].is_null() { &family["lamps"] } else { &station["lamps"] };
     let file = a.placements.with_file_name("lamps.json");
     let mut own = Vec::new();
@@ -65,7 +65,9 @@ pub fn own_lamps(a: &Args, station: &Value, family: &Value, files: &mut Files, p
         if kind.is_null() {
             continue;
         }
-        let mut at = [f(&row[0]) - mid.0, f(&row[1]) - mid.1, f(&row[2])];
+        let q = [f(&row[0]), f(&row[1]), f(&row[2])];
+        let q = turn.map_or(q, |t| std::array::from_fn(|r| t[r][0] * q[0] + t[r][1] * q[1] + t[r][2] * q[2]));
+        let mut at = [q[0] - mid.0, q[1] - mid.1, q[2]];
         if !taken.insert((name, at.map(|v| round(v / apart)))) {
             continue;
         }
@@ -143,6 +145,8 @@ pub struct Done<'a> {
     pub lamps: Vec<[f64; 4]>,
     pub own: Vec<Lamp>,
     pub sun: [f64; 3],
+    /// the drill ring's middle and size, in the frame everything is placed in
+    pub ring: Option<([f64; 3], f64)>,
     pub outer: Outer,
 }
 
@@ -223,7 +227,24 @@ fn paint_mesh(corners: &[Near], mut idx: Vec<u32>, ext: f64, city: bool) -> Mesh
 }
 
 /// A coarse level: the same corners, welded by place and thinned.
-fn thin(near: &[Near], index: &[u32], target: usize) -> (Vec<Near>, Vec<u32>) {
+/// The average of a picture's cell on the sheet, as the factor on the paint it stands for.
+fn cell_mean(atlas: &[f32], tile: usize) -> [f64; 3] {
+    let (cx, cy) = ((tile - 1) % ACROSS * CELL, (tile - 1) / ACROSS * CELL);
+    let mut sum = [0.0f64; 3];
+    for y in 0..CELL {
+        for x in 0..CELL {
+            let o = ((cy + y) * CELL * ACROSS + cx + x) * 3;
+            for c in 0..3 {
+                sum[c] += atlas[o + c] as f64;
+            }
+        }
+    }
+    sum.map(|v| v * 2.0 / (CELL * CELL) as f64)
+}
+
+/// `pictures`: the sheet, when the paint file asks for `farPicture`. `error`: the paint file's `farError`, how far (as
+/// part of the model's size) the careful thinning may move a surface before the coarse one takes over.
+fn thin(near: &[Near], index: &[u32], target: usize, pictures: Option<&[f32]>, error: Option<f32>) -> (Vec<Near>, Vec<u32>) {
     // a small station can have fewer triangles than the level asks for
     let target = target.min(index.len() / 3);
     let mut at: HashMap<[i64; 3], u32> = HashMap::new();
@@ -241,8 +262,10 @@ fn thin(near: &[Near], index: &[u32], target: usize) -> (Vec<Near>, Vec<u32>) {
         })
         .collect();
     // Prune
-    let mut out = mesh::simplify(&weld, &pos, target * 3, 0.03, 8);
-    if out.len() > target * 4 {
+    // A large error lets big roofs fold in while small parts keep their triangles. With `farError` the careful step
+    // stops early and the coarse one, which keeps the outline, does the rest, down to the asked number.
+    let mut out = mesh::simplify(&weld, &pos, target * 3, error.unwrap_or(0.03), 8);
+    if out.len() > target * if error.is_some() { 3 } else { 4 } {
         out = mesh::simplify_sloppy(&out, &pos, target * 3, 0.05);
     }
     let mut used: HashMap<u32, u32> = HashMap::new();
@@ -253,6 +276,12 @@ fn thin(near: &[Near], index: &[u32], target: usize) -> (Vec<Near>, Vec<u32>) {
             *used.entry(k).or_insert_with(|| {
                 let mut c = near[rep[k as usize] as usize];
                 if c.s.tile != 0 {
+                    // the picture is left out from here on. With `farPicture` its average stays on the paint, or a
+                    // dark floor turns grey further away. Windows keep the bare colour, which they show at night
+                    if let Some(atlas) = pictures.filter(|_| !c.s.windows) {
+                        let mean = cell_mean(atlas, c.s.tile);
+                        c.s.colour = std::array::from_fn(|j| c.s.colour[j] * mean[j]);
+                    }
                     c.s.tile = 0;
                     if c.s.glow_by_texture {
                         c.s.glow = 0.0;
@@ -682,6 +711,19 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         })
         .collect();
 
+    // every surface's picture on one sheet: the coarse levels take their colour from it, the sheet is written later
+    let side = CELL * ACROSS;
+    let mut atlas = vec![0.5f32; side * side * 3];
+    for (k, rgb) in d.surfaces.pictures.iter().enumerate() {
+        let (cx, cy) = ((k % ACROSS) * CELL, k / ACROSS * CELL);
+        for y in 0..CELL {
+            for x in 0..CELL {
+                for c in 0..3 {
+                    atlas[((cy + y) * side + cx + x) * 3 + c] = (rgb[(y * CELL + x) * 3 + c] as f64 / 2.0).clamp(0.0, 1.0) as f32;
+                }
+            }
+        }
+    }
     let mut ext = 0.0f64;
     for c in &near {
         for q in c.p {
@@ -692,8 +734,11 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     let city = d.ground.is_some();
     let target = |name: &str, other: usize| station[name].as_u64().map_or(other, |v| v as usize);
     let (mid_target, far_target) = (target("mid", 30000), target("far", 8000));
+    // off unless asked for: the stations as approved show the bare paint further away
+    let pictures = station["farPicture"].as_bool().or_else(|| family["farPicture"].as_bool()).unwrap_or(false).then_some(&atlas[..]);
+    let error = station["farError"].as_f64().or_else(|| family["farError"].as_f64()).map(|v| v as f32);
     let ((mid, far_level), near_mesh) = rayon::join(
-        || rayon::join(|| thin(&near, &d.index, mid_target), || thin(&near, &d.index, far_target)),
+        || rayon::join(|| thin(&near, &d.index, mid_target, pictures, error), || thin(&near, &d.index, far_target, pictures, error)),
         || paint_mesh(&near, d.index.clone(), ext, city),
     );
     let (mid_tris, far_tris) = (mid.1.len() / 3, far_level.1.len() / 3);
@@ -730,18 +775,6 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     }
 
     // ---- the pictures from above and the sheet ----
-    let side = CELL * ACROSS;
-    let mut atlas = vec![0.5f32; side * side * 3];
-    for (k, rgb) in d.surfaces.pictures.iter().enumerate() {
-        let (cx, cy) = ((k % ACROSS) * CELL, k / ACROSS * CELL);
-        for y in 0..CELL {
-            for x in 0..CELL {
-                for c in 0..3 {
-                    atlas[((cy + y) * side + cx + x) * 3 + c] = (rgb[(y * CELL + x) * 3 + c] as f64 / 2.0).clamp(0.0, 1.0) as f32;
-                }
-            }
-        }
-    }
     let hangar = hex(family["glow"]["hangar"]["colour"].as_str().unwrap_or(""));
     let painting = Painting {
         soup: &d.soup,
@@ -846,6 +879,10 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     head.insert("sun".into(), json!([radians(f(&l["sun"]["az"])), radians(f(&l["sun"]["el"]))]));
     head.insert("heights".into(), json!({ "n": GRID, "lo": low, "hi": high }));
     head.insert("spot".into(), json!(in_map(spot)));
+    if let Some((mid, radius)) = d.ring {
+        let at = in_map(mid);
+        head.insert("ring".into(), json!([at[0], at[1], at[2], ((radius / r) * 1e4 + 0.5).floor() / 1e4]));
+    }
     head.insert("tips".into(), tips);
     let named = &station["nameOutside"];
     if named.as_bool() == Some(true) || named.as_f64().is_some_and(|v| v != 0.0) {
@@ -883,4 +920,25 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         "triangles": { "near": d.soup.surf.len(), "mid": mid_tris, "far": far_tris }, "corners": near.len(),
     });
     Ok((sizes, report))
+}
+
+#[cfg(test)]
+mod cell_tests {
+    use super::*;
+
+    /// The second cell of the sheet, a quarter bright and three quarters dark, and nothing of its neighbours.
+    #[test]
+    fn a_cell_averages_only_itself() {
+        let mut atlas = vec![0.9f32; CELL * ACROSS * CELL * ACROSS * 3];
+        for y in 0..CELL {
+            for x in 0..CELL {
+                for c in 0..3 {
+                    atlas[(y * CELL * ACROSS + CELL + x) * 3 + c] = if y < CELL / 4 { 0.5 } else { 0.1 };
+                }
+            }
+        }
+        for v in cell_mean(&atlas, 2) {
+            assert!((v - 0.4).abs() < 1e-6, "{v}");
+        }
+    }
 }
