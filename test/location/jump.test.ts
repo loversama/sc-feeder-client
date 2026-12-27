@@ -148,7 +148,7 @@ test('the log of the arrival, replayed: no position lost, the answer kept, the n
   g.answers(300_000, 1000);
   g.lines.length = 0;
   await g.until(at(47, 25));
-  assert.match(g.lines.join(' | '), /asked \(standing\) \| answered after \d+ ms/);
+  assert.match(g.lines.join(' | '), /asked \(standing\) \| typed in \d+ ms \| answered after \d+ ms/);
   assert.equal(g.clip.c.now.text, 'my note', "the player's own text is back");
   // down towards the planet at 800 m/s: the position stays, well past the 5 s after which it was called lost
   for (let s = 26; s <= 60; s++) {
