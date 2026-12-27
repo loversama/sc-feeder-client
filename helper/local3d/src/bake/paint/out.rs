@@ -150,6 +150,8 @@ pub struct Done<'a> {
     pub ring: Option<([f64; 3], f64)>,
     /// a melted rock with its own baked picture: the soup's triangles from here on, and the picture
     pub rock: Option<(usize, Picture)>,
+    /// the loose rocks round a baked one, and their shapes
+    pub crumbs: (Vec<super::crumbs::Crumb>, Vec<super::crumbs::Shape>),
 }
 
 /// One corner as the map gets it.
@@ -264,6 +266,23 @@ fn rock_mesh(corners: &[Near], mut idx: Vec<u32>, ext: f64, sheet: Option<&Pictu
         v: mesh::encode_vertices(&bytes, unique, STRIDE),
         t: mesh::encode_indices(&idx),
     }
+}
+
+/// A loose rock's shape: place only (3 x int16, one spare); the map lights it by its faces.
+fn shape_mesh(corners: &[[f64; 3]], mut idx: Vec<u32>) -> Mesh {
+    const EXT: f64 = 1.001;
+    let (remap, unique) = mesh::reorder(&mut idx);
+    let mut bytes = vec![0u8; unique * 8];
+    for (i, c) in corners.iter().enumerate() {
+        let Some(&to) = remap.get(i) else { break };
+        if to == u32::MAX {
+            continue;
+        }
+        for j in 0..3 {
+            bytes[to as usize * 8 + j * 2..to as usize * 8 + j * 2 + 2].copy_from_slice(&(round((c[j] / EXT) * 32767.0) as i16).to_le_bytes());
+        }
+    }
+    Mesh { info: json!({ "verts": unique, "stride": 8, "count": idx.len(), "scale": EXT, "has": "none" }), v: mesh::encode_vertices(&bytes, unique, 8), t: mesh::encode_indices(&idx) }
 }
 
 /// A coarse level: the same corners, welded by place and thinned.
@@ -773,6 +792,10 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         mid_tris += mid.1;
         far_tris += far.1;
     }
+    // the loose rocks: where the game has its crumbs, the far ones pulled in
+    let body: Vec<[f64; 3]> = rock_index.iter().map(|&i| near[i as usize].p).collect();
+    let (loose, chosen) = if body.is_empty() { (Vec::new(), Vec::new()) } else { super::crumbs::place(&d.crumbs.0, r, &body) };
+    let loose_shapes: Vec<_> = chosen.iter().map(|&k| super::crumbs::cut(&d.crumbs.1[k])).collect();
     times.lap("levels");
 
     // ---- heights: how far out the surface is, in every direction (a grid on the six sides of a cube) ----
@@ -837,7 +860,12 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         snow: if family["light"]["snow"].is_null() { [1.0; 3] } else { three(&family["light"]["snow"]) },
     };
     let top_size = station["topSize"].as_u64().unwrap_or(1024) as usize;
-    let big = painting.above(top_size * 2, &Sky::new(&family["light"], hangar, false));
+    let mut big = painting.above(top_size * 2, &Sky::new(&family["light"], hangar, false));
+    if !loose.is_empty() {
+        let l = &family["light"]["sun"];
+        let (az, el) = (f(&l["az"]) * PI / 180.0, f(&l["el"]) * PI / 180.0);
+        super::crumbs::paint(&mut big, &loose, &loose_shapes, half / r, [az.cos() * el.cos(), el.sin(), az.sin() * el.cos()]);
+    }
     let mut small = resize(&big, 192, 192);
     for px in small.data.chunks_exact_mut(4) {
         for c in 0..3 {
@@ -937,7 +965,13 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     if named.as_bool() == Some(true) || named.as_f64().is_some_and(|v| v != 0.0) {
         head.insert("nameOutside".into(), named.clone());
     }
-    head.insert("rocks".into(), json!([]));
+    let short = |v: f64| (v * 1e4 + 0.5).floor() / 1e4;
+    let placed: Vec<Value> = loose
+        .iter()
+        .map(|k| json!([short(k.at[0]), short(k.at[1]), short(k.at[2]), short(k.size), k.shape, short(k.quat[0]), short(k.quat[1]), short(k.quat[2]), short(k.quat[3])]))
+        .collect();
+    head.insert("rocks".into(), json!(placed));
+    let shapes: Vec<(String, Mesh)> = loose_shapes.into_iter().enumerate().map(|(k, (corners, index))| (format!("shape{k}"), shape_mesh(&corners, index))).collect();
     head.insert("lamps".into(), json!(all_lamps));
     head.insert("paint".into(), Value::Object(light));
 
@@ -961,7 +995,9 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
             keep("nearTex", atlas_png?, "png")?;
         }
         Some((near_rock, mid_rock, far_rock)) => {
-            keep("far", bin(head, &[("body", &far_rock.0), ("port", &far_mesh)], &[("heights", &heights)])?, "bin")?;
+            let mut first: Vec<(&str, &Mesh)> = vec![("body", &far_rock.0), ("port", &far_mesh)];
+            first.extend(shapes.iter().map(|(name, mesh)| (name.as_str(), mesh)));
+            keep("far", bin(head, &first, &[("heights", &heights)])?, "bin")?;
             keep("mid", bin(Map::new(), &[("body", &mid_rock.0), ("port", &mid_mesh)], &[])?, "bin")?;
             keep("near", bin(Map::new(), &[("body", near_rock), ("port", &near_mesh)], &[])?, "bin")?;
             let picture = &d.rock.as_ref().ok_or("no picture of the rock")?.1;

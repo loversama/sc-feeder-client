@@ -237,11 +237,9 @@ fn texel(p: &Picture, u: f64, v: f64) -> V {
     std::array::from_fn(|c| (q[c] * (1.0 - a) + r[c] * a) * (1.0 - b) + (s[c] * (1.0 - a) + t[c] * a) * b)
 }
 
-/// The surface a pixel stands for: where, which way its face and its normal map look, and its colour (linear).
+/// The surface behind a pixel: what its normal map turns it by, and its colour (linear).
 struct Spot {
-    p: V,
-    face: V,
-    n: V,
+    cracks: V,
     albedo: V,
 }
 
@@ -249,19 +247,14 @@ fn original(pieces: &Pieces, t: usize, u: f64, v: f64) -> Spot {
     let share = [1.0 - u - v, u, v];
     let corner = |from: &[f64], k: usize| -> V { [from[t * 9 + k * 3], from[t * 9 + k * 3 + 1], from[t * 9 + k * 3 + 2]] };
     let mix = |from: &[f64]| (0..3).fold([0.0; 3], |s, k| along(s, corner(from, k), share[k]));
-    let p = mix(&pieces.p);
     let smooth = unit(mix(&pieces.n));
     let [a, b, c] = [0, 1, 2].map(|k| corner(&pieces.p, k));
     let (e1, e2) = (sub(b, a), sub(c, a));
-    let mut face = unit(cross(e1, e2));
-    if dot(face, smooth) < 0.0 {
-        face = face.map(|v| -v);
-    }
     let q = &pieces.uv[t * 6..t * 6 + 6];
     let at: [f64; 2] = std::array::from_fn(|i| share[0] * q[i] + share[1] * q[2 + i] + share[2] * q[4 + i]);
     let maps = &pieces.maps[pieces.map[t] as usize];
     let albedo = texel(&maps.colour, at[0], at[1]).map(lin);
-    let mut n = smooth;
+    let mut cracks = [0.0; 3];
     if let Some(map) = &maps.normal {
         let (du1, dv1, du2, dv2) = (q[2] - q[0], q[3] - q[1], q[4] - q[0], q[5] - q[1]);
         let det = du1 * dv2 - du2 * dv1;
@@ -273,11 +266,11 @@ fn original(pieces: &Pieces, t: usize, u: f64, v: f64) -> Spot {
             let c = texel(map, at[0], at[1]);
             let (x, y) = (c[0] * 2.0 - 1.0, c[1] * 2.0 - 1.0);
             let z = (1.0 - x * x - y * y).max(0.0).sqrt();
-            const STRENGTH: f64 = 0.8;
-            n = unit(along(along(smooth.map(|v| v * z), right, x * STRENGTH), down, y * STRENGTH));
+            const STRENGTH: f64 = 1.6;
+            cracks = sub(unit(along(along(smooth.map(|v| v * z), right, x * STRENGTH), down, y * STRENGTH)), smooth);
         }
     }
-    Spot { p, face, n, albedo }
+    Spot { cracks, albedo }
 }
 
 /// Ways over a half ball, more of them near its pole (cosine weighted).
@@ -305,12 +298,32 @@ fn open(trees: &[&Bvh], o: V, n: V) -> f64 {
     f64::from(free) / CORNER_RAYS as f64
 }
 
+/// How much brighter or darker the cracks make their surface, by how far they turn it to the star.
+const CRACKS: f64 = 2.0;
+
+/// The lit faces a quarter down and a little towards Delamar's blue-grey, the shadows and what a lamp warms as they are:
+/// a tipped mesh shows far more lit faces at once than the picture from above.
+fn calm(c: V) -> V {
+    if c[0] > c[2] * 1.15 {
+        return c;
+    }
+    let lum = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2];
+    let w = ((lum - 0.07) / 0.15).clamp(0.0, 1.0);
+    let w = w * w * (3.0 - 2.0 * w);
+    std::array::from_fn(|i| c[i] * (1.0 - w * (1.0 - 0.75 * [0.94, 1.0, 1.03][i])))
+}
+
 /// The picture for `mesh`, `size` pixels square. `others` throw shadows too (the station's own parts). `cell` is the
 /// skin's: the original surface is looked for that far round it. `gain` is linear light to the picture.
+///
+/// As on the map's own bodies, the colour comes from the original pieces and the light from the one clean skin: the pieces
+/// sit inside one another, and light worked out on them leaves black wedges wherever a ray meets a face from within.
 #[allow(clippy::too_many_arguments)]
 pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, lights: &Lights, size: usize, gain: f64) -> Picture {
     let tree = Bvh::new(&pieces.p);
-    let trees = [&tree, others];
+    let shape: Vec<f64> = mesh.index.iter().flat_map(|&i| skin.p[mesh.vertex[i as usize] as usize]).collect();
+    let clean = Bvh::new(&shape);
+    let trees = [&clean, others];
     // which triangle each pixel belongs to; a rim of most of a pixel round each, so that no seam stays bare
     let mut owner = vec![u32::MAX; size * size];
     let mut deep = vec![f32::NEG_INFINITY; size * size];
@@ -364,23 +377,45 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
             let t = owner[k] as usize;
             let (u, v) = (f64::from(shares[k][0]), f64::from(shares[k][1]));
             let corners = [0, 1, 2].map(|j| mesh.vertex[mesh.index[t * 3 + j] as usize] as usize);
-            let mix = |from: &[V]| along(along(from[corners[0]].map(|c| c * (1.0 - u - v)), from[corners[1]], u), from[corners[2]], v);
-            let (p, n) = (mix(&skin.p), unit(mix(&skin.n)));
-            // from outside inwards: the first original surface behind this pixel
-            let spot = tree
-                .hit(along(p, n, reach), n.map(|v| -v), 2.0 * reach)
-                .map(|(_, tri, u, v)| original(pieces, tri, u, v))
-                .unwrap_or(Spot { p, face: n, n, albedo: mean });
-            let from = along(spot.p, spot.face, 0.5);
+            let mix = |from: &[V], u: f64, v: f64| along(along(from[corners[0]].map(|c| c * (1.0 - u - v)), from[corners[1]], u), from[corners[2]], v);
+            let (p, n) = (mix(&skin.p, u, v), unit(mix(&skin.n, u, v)));
+            // colour and cracks from four spots inside the pixel, each the first original surface seen from outside
+            // inwards: the game's textures are far finer than the sheet, and one spot alone turns their lines into speckle
+            let [a, b, c] = [0, 1, 2].map(|j| mesh.uv[mesh.index[t * 3 + j] as usize].map(|w| w * size as f64));
+            let area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+            let (mut albedo, mut cracks) = ([0.0; 3], 0.0);
+            for (dx, dy) in [(-0.25, -0.25), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] {
+                let u = (u + (dx * (c[1] - a[1]) + dy * (a[0] - c[0])) / area).clamp(0.0, 1.0);
+                let v = (v + (dx * (a[1] - b[1]) + dy * (b[0] - a[0])) / area).clamp(0.0, 1.0);
+                let over = (u + v).max(1.0);
+                let (p, n) = (mix(&skin.p, u / over, v / over), unit(mix(&skin.n, u / over, v / over)));
+                let spot = tree
+                    .hit(along(p, n, reach), n.map(|w| -w), 2.0 * reach)
+                    .map(|(_, tri, u, v)| original(pieces, tri, u, v))
+                    .unwrap_or(Spot { cracks: [0.0; 3], albedo: mean });
+                albedo = along(albedo, spot.albedo, 0.25);
+                cracks += 0.25 * (1.0 + CRACKS * dot(spot.cracks, lights.sun).clamp(-0.5, 0.5)).clamp(0.4, 1.7);
+            }
+            let from = along(p, n, 1.0);
             let mut light = [0.0; 3];
             let mut add = |c: V, f: f64| (0..3).for_each(|i| light[i] += c[i] * f);
-            let facing = dot(spot.n, lights.sun);
-            if facing > 0.0 && dot(spot.face, lights.sun) > 0.0 && trees.iter().all(|t| t.ray(from, lights.sun, 1e5, Want::Any) < 0.0) {
-                add(lights.sun_light, facing / PI);
+            // four rays a little apart: one alone gives the skin's facets ragged black teeth where the star grazes them
+            let facing = dot(n, lights.sun);
+            if facing > 0.0 {
+                let right = unit(cross(lights.sun, [0.0, 0.0, 1.0]));
+                let up = cross(right, lights.sun);
+                let seen = [(-1.0, -0.4), (0.4, -1.0), (1.0, 0.4), (-0.4, 1.0)]
+                    .iter()
+                    .filter(|&&(a, b)| {
+                        let start = along(along(along(from, n, 0.3 * skin.cell), right, a * 0.3 * skin.cell), up, b * 0.3 * skin.cell);
+                        trees.iter().all(|t| t.ray(start, lights.sun, 1e5, Want::Any) < 0.0)
+                    })
+                    .count();
+                add(lights.sun_light, facing / PI * seen as f64 / 4.0);
             }
-            let ao = open(&trees, from, spot.face);
+            let ao = open(&trees, from, n);
             for &(way, colour) in &lights.fills {
-                add(colour, dot(spot.n, way).max(0.0) / PI * (0.35 + 0.65 * ao));
+                add(colour, dot(n, way).max(0.0) / PI * (0.35 + 0.65 * ao));
             }
             add(lights.sky_light, ao);
             for &(at, colour) in &lights.points {
@@ -391,15 +426,16 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
                 }
                 let long = far.sqrt();
                 let way = to.map(|v| v / long);
-                let facing = dot(spot.n, way);
+                let facing = dot(n, way);
                 if facing > 0.0 && trees.iter().all(|t| t.ray(from, way, long, Want::Any) < 0.0) {
                     add(colour, facing / PI / (4.0 * PI * far));
                 }
             }
+            let lit: V = std::array::from_fn(|c| (srgb((albedo[c] * light[c] * cracks * gain).clamp(0.0, 1.0)) * COLD[c]).min(1.0));
+            let lit = calm(lit);
             for c in 0..3 {
                 // in steps of four: the eye doesn't see it, and the picture packs a good third smaller
-                let v = byte((srgb((spot.albedo[c] * light[c] * gain).clamp(0.0, 1.0)) * COLD[c]).min(1.0) * 255.0);
-                row[x * 4 + c] = v.saturating_add(2) & !3;
+                row[x * 4 + c] = byte(lit[c] * 255.0).saturating_add(2) & !3;
             }
             row[x * 4 + 3] = 255;
         }

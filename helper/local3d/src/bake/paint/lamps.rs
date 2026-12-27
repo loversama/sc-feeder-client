@@ -9,7 +9,7 @@ use std::collections::HashSet;
 type V = [f64; 3];
 
 /// A number from 0 to 1 for a place, the same on every computer.
-fn chance(p: V, salt: u64) -> f64 {
+pub(super) fn chance(p: V, salt: u64) -> f64 {
     let mut h = salt.wrapping_mul(0x9e37_79b9_7f4a_7c15);
     for v in p {
         h = (h ^ (v * 4.0).round() as i64 as u64).wrapping_mul(0x2545_f491_4f6c_dd1d);

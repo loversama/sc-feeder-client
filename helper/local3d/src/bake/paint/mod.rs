@@ -1,6 +1,7 @@
 //! The painter of a station or a city, as `scripts/paint/build.mjs` does it: the player's meshes, materials and
 //! textures plus our paint files give the files the map loads. Nothing this writes is ever uploaded or committed.
 
+mod crumbs;
 mod ground;
 mod lamps;
 pub(crate) mod input;
@@ -394,6 +395,43 @@ pub fn run(a: &Args) -> R<Value> {
     }
     drop(molten);
 
+    // `skin.rocks`: the game's own crumbs round the rock, drawn small where it has them
+    let mut shapes: Vec<crumbs::Shape> = Vec::new();
+    let mut loose_rocks: Vec<crumbs::Crumb> = Vec::new();
+    if let Some(rule) = station["skin"]["rocks"].as_str() {
+        let rule = Regex::new(rule)?;
+        let mut known: HashMap<&str, Option<(usize, [f64; 3], f64)>> = HashMap::new();
+        for &(_, path, m) in &rows {
+            if !rule.is_match(path) {
+                continue;
+            }
+            if !known.contains_key(path) {
+                let found = meshes.first(path, ["_lod4", "_lod3", "_lod2", ""])?.map(|prims| {
+                    let mut s = crumbs::Shape { p: Vec::new(), idx: Vec::new() };
+                    for pr in &prims {
+                        let from = s.p.len() / 3;
+                        s.p.extend(pr.p.iter().copied());
+                        s.idx.extend(pr.idx.iter().map(|&i| from + i as usize));
+                    }
+                    let mut lo = [f64::INFINITY; 3];
+                    let mut hi = [f64::NEG_INFINITY; 3];
+                    for q in s.p.chunks_exact(3) {
+                        for c in 0..3 {
+                            lo[c] = lo[c].min(q[c]);
+                            hi[c] = hi[c].max(q[c]);
+                        }
+                    }
+                    shapes.push(s);
+                    (shapes.len() - 1, std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0), hypot(std::array::from_fn(|i| hi[i] - lo[i])) / 2.0)
+                });
+                known.insert(path, found);
+            }
+            let Some((shape, middle, radius)) = known[path] else { continue };
+            let at = std::array::from_fn(|r| m[r][0] * middle[0] + m[r][1] * middle[1] + m[r][2] * middle[2] + m[r][3]);
+            loose_rocks.push(crumbs::Crumb { at, radius: radius * hypot([m[0][0], m[1][0], m[2][0]]), shape });
+        }
+    }
+
     // ---- every part everywhere it stands, on every thread ----
     let sizes: Vec<usize> = parts.iter().map(|(i, part)| part.corners.len() * groups[*i].places.iter().flatten().count()).collect();
     let total: usize = sizes.iter().sum();
@@ -635,6 +673,7 @@ pub fn run(a: &Args) -> R<Value> {
         outer,
         ring,
         rock: rock_sheet,
+        crumbs: (loose_rocks, shapes),
     };
     let (files_written, mut report) = out::write(done, &mut times)?;
     report["seconds"] = Value::Object(times.all);
