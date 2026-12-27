@@ -1,0 +1,109 @@
+/**
+ * The form of a theme. A theme dresses the pages: colours, frame, title, bars, keys, ring, lettering,
+ * page ground, empty state.
+ *
+ * There is deliberately no field for size, padding, height or position, so a theme cannot move or hide
+ * anything. Meaning colours (OK green, warning amber, damage red, you, party, org) are not here either:
+ * they are the same in every theme (see FIXED in check.ts).
+ */
+
+/** Every colour is `#rrggbb`, except the three marked as see-through, which may be `rgba()`. */
+export interface ThemeColors {
+  /** page ground */
+  bg: string;
+  /** panel surface */
+  panel: string;
+  /** raised row, key, cell */
+  raise: string;
+  /** strongest text: values */
+  strong: string;
+  /** running text */
+  text: string;
+  /** second text */
+  dim: string;
+  /** small labels */
+  faint: string;
+  /** words in panel titles */
+  title: string;
+  /** frame and divider lines (may be see-through) */
+  line: string;
+  /** quieter lines between cells (may be see-through) */
+  lineSoft: string;
+  /** empty part of a bar (may be see-through) */
+  track: string;
+  /** accent: frames, keys, selected marks */
+  acc: string;
+  /** lighter accent: section heads, state words */
+  accHi: string;
+  /** second accent: decoration only */
+  acc2: string;
+  /** text on a filled accent */
+  onAcc: string;
+  /** every bar that is not a shield */
+  data: string;
+  /** a healthy shield. Weak, low and down stay amber, orange and red */
+  shield: string;
+  /** a calm heart line. Warning and danger stay as everywhere */
+  heart: string;
+  /** the solid alarm block, red in every theme. Nothing else may be filled with it */
+  alarm: string;
+  /** word or icon on the alarm block */
+  onAlarm: string;
+}
+
+export interface ThemeFrame {
+  shape: 'cut' | 'square' | 'round' | 'notch' | 'brackets' | 'slanted' | 'stepped';
+  /** which corners get the shape: top left, top right, bottom right, bottom left */
+  corners: [boolean, boolean, boolean, boolean];
+  /** size of the corner or slant, fixed px, 0 to 14 */
+  size: number;
+  line: 'single' | 'double';
+}
+
+export interface ThemeTitle {
+  style: 'line' | 'band' | 'plate' | 'tab' | 'centred';
+  /** small sign before the words */
+  mark: 'none' | 'diamond' | 'square' | 'bar' | 'dot' | 'triangle' | 'chevron';
+  /** what fills the title row after the words; decoration, goes first when space is short */
+  pattern: 'none' | 'hatch' | 'bars' | 'dots' | 'line' | 'dashes' | 'double-line' | 'line-dot' | 'louvre' | 'stripes' | 'arrow' | 'circuit';
+  /** signs round the words, as `< TITLE >` */
+  wrap: 'none' | 'angles' | 'stars';
+}
+
+export interface ThemeKeys {
+  style: 'outline' | 'filled' | 'bracket' | 'capsule' | 'slanted';
+  selected: 'fill' | 'fill-stars' | 'underline' | 'bracket' | 'outline';
+}
+
+export interface ThemeRing {
+  ticks: 'plain' | 'fine' | 'degree' | 'pointed';
+  /** only outside the compass circle, on the still layer */
+  ornament: 'none' | 'double' | 'arcs' | 'spikes' | 'layers' | 'chevrons';
+  shields: 'solid' | 'blocks' | 'outline' | 'bracket' | 'wedge';
+}
+
+/** Lettering. Titles take the title face; the big speed number may take `number`. All else stays Inter. */
+export type FaceId =
+  | 'inter' | 'share-tech-mono' | 'titillium' | 'barlow-condensed' | 'barlow-condensed-italic'
+  | 'quantico' | 'chakra-petch' | 'electrolize' | 'orbital'
+  /** only for the worst-case test theme: titles about half as wide again */
+  | 'test-wide';
+
+export interface Theme {
+  id: string;
+  name: string;
+  /** made-up themes for tests; never offered to players */
+  test?: boolean;
+  color: ThemeColors;
+  frame: ThemeFrame;
+  title: ThemeTitle;
+  keys: ThemeKeys;
+  /** same height and same meaning in all of them */
+  bars: 'blocks' | 'ticks' | 'slanted' | 'outlined' | 'smooth';
+  ring: ThemeRing;
+  face: { title: FaceId; number: FaceId };
+  /** the page ground only, still, never under a camera or the map */
+  ground: 'none' | 'scanlines' | 'honeycomb' | 'grid' | 'plates';
+  /** how an empty or waiting state frames its one line */
+  empty: 'plain' | 'dashes' | 'box' | 'strokes' | 'brackets' | 'rays';
+}

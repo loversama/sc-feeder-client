@@ -1,7 +1,7 @@
 /** The station builder's queue (station-build.ts) and our paint files (station-paint.ts), with a made-up runner. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -392,6 +392,18 @@ test('every builder script loads (the app and the helper scripts import them)', 
   const scripts = readdirSync(folder).filter((name) => name.endsWith('.mjs'));
   assert.ok(scripts.includes('station-export.mjs'));
   for (const name of scripts) execFileSync(process.execPath, ['--check', path.join(folder, name)], { stdio: 'pipe' });
+});
+
+test('no program the app starts opens a window of its own', () => {
+  const sources = (folder: string): string[] => readdirSync(folder, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? sources(path.join(folder, f.name)) : /\.(ts|mjs|js)$/.test(f.name) ? [path.join(folder, f.name)] : []));
+  // station.mjs is a tool for the command line, not part of the app
+  const files = [...sources('electron'), ...sources('helper/local3d/bake').filter((f) => !f.endsWith('station.mjs'))];
+  const starts = files.flatMap((f) => {
+    const text = readFileSync(f, 'utf8');
+    return [...text.matchAll(/(?<![.\w])(?:spawn|execFile|exec)(?:Sync)?\(/g)].map((m) => ({ f, call: text.slice(m.index, m.index! + 500).split(/\);|\) =>|=> \{/)[0] }));
+  });
+  assert.ok(starts.length >= 7, String(starts.length));
+  for (const { f, call } of starts) assert.match(call, /windowsHide: true/, `${f}: ${call.slice(0, 80)}`);
 });
 
 test('a bundle that cannot be fetched or read keeps the last good one; with none there is nothing, and no error', async () => {

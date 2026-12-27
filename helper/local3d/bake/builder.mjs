@@ -27,7 +27,7 @@ export function startHelper(work, { program = process.env.VOIDLOG_LOCAL3D, archi
   const { VOIDLOG_THREADS: threads = 'auto' } = process.env;
   if (!program || !archive) throw Error('set VOIDLOG_LOCAL3D and VOIDLOG_ARCHIVE');
   const extra = process.env.VOIDLOG_STOP_FOR ? ['--also-stop-for', process.env.VOIDLOG_STOP_FOR] : [];
-  const child = spawn(program, ['--archive', archive, '--out', work, '--list', '-', '--threads', threads, ...extra], { stdio: ['pipe', 'pipe', 'inherit'] });
+  const child = spawn(program, ['--archive', archive, '--out', work, '--list', '-', '--threads', threads, ...extra], { stdio: ['pipe', 'pipe', 'inherit'], windowsHide: true });
   // the helper lowers itself on Windows; elsewhere it is done for it
   if (process.platform !== 'win32' && child.pid) {
     try {

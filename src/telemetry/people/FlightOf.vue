@@ -17,6 +17,8 @@ const now = ref(Date.now());
 onBeforeUnmount(useWallClock().look((t) => t - now.value > 900 && (now.value = t)));
 provide(KEY, {
   ship: computed(() => source.value.ship),
+  // not known for them: their values come seconds apart
+  highestG: computed(() => null),
   trip: computed(() => source.value.trip),
   trend: computed(() => source.value.trend),
   local: computed(() => source.value.local),

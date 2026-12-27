@@ -144,4 +144,7 @@ test("somebody else's Flight gets their ship and jump, and nothing of the viewer
   assert.deepEqual(trend(214, null, 230), [214, null, 230]);
   const component = readFileSync('src/telemetry/people/FlightOf.vue', 'utf8');
   assert.ok(!/useTelemetry\(|\.\.\.page/.test(component), "it never reads the page's own data");
+  // a reading it isn't given leaves the whole panel empty
+  const reads = readFileSync('src/telemetry/widgets/FlightWidget.vue', 'utf8').match(/const \{ ([^}]+) \} = useTelemetry\(\)/)![1].split(', ');
+  assert.deepEqual(reads.filter((k) => !new RegExp(`\\n  ${k}[:,]`).test(component)), []);
 });
