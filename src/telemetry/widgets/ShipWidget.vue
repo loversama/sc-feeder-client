@@ -74,7 +74,7 @@ onBeforeUnmount(() => watcher?.disconnect());
 
 <template>
   <TlPanel :title="ship?.name ?? 'Ship'" :class="{ trouble }" :tag="tag" :tone="trouble ? 'bad' : 'acc'">
-    <div ref="box" class="sw" :class="{ idle: !ship, nosides: tight > 1, columns: gaugesOf(themeId).columns }">
+    <div ref="box" class="sw" :class="{ idle: !ship, nosides: tight > 1, columns: gaugesOf(themeId).columns, uprights: gaugesOf(themeId).uprights }">
       <div class="scope-box">
         <div class="dial">
           <ShipScope :class-name="ship?.className" :name="ship?.name" :type-hint="ship?.typeHint" :hull="ship?.hull ?? null" :shields="ship?.shields ?? null" :faces="ship?.faces" :face-states="states" :heading="ship?.heading ?? null" />
@@ -187,7 +187,13 @@ onBeforeUnmount(() => watcher?.disconnect());
   .columns .total .tl-v { font-size: 24px; }
   .columns .full, .columns .how { display: none; }
   .columns .total .tl-bar { height: auto; max-height: none; margin-top: 4px; -webkit-mask-image: none; mask-image: none; }
-  .columns .total .tl-bar :deep(i) { transform: scaleY(var(--p, 0)); transform-origin: 50% 100%; }
+  .columns .total .tl-bar :deep(i), .uprights .sides .tl-bar :deep(i) { transform: scaleY(var(--p, 0)); transform-origin: 50% 100%; }
+  /* the four sides upright in the box of their four rows */
+  .uprights .sides { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 8px; }
+  .uprights .sides > div { grid-template-columns: minmax(0, 1fr); grid-template-rows: calc(26px + 3 * clamp(3px, 2cqh, 9px)) auto auto; justify-items: center; gap: 2px; }
+  .uprights .sides .tl-bar { grid-area: 1 / 1; width: 100%; height: 100%; max-height: none; -webkit-mask-image: none; mask-image: none; }
+  .uprights .sides .tl-k { letter-spacing: 0.02em; }
+  .uprights .sides .tl-v { justify-self: center; }
 }
 /* a figure column too narrow for the long words */
 @container w (min-width: 440px) and (max-width: 640px) { .full { display: none; } .how { display: none; } }

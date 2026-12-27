@@ -1,0 +1,4 @@
+:root[data-theme='mirai'] {
+  /* ---- speed: a cut champagne line on lanes ---- */
+  & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.34; } & .to { stop-opacity: 0; } & .line { stroke-width: 2; stroke-linejoin: bevel; } }
+}

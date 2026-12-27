@@ -1,0 +1,4 @@
+:root[data-theme='crusader'] {
+  /* ---- speed: a beam of light ---- */
+  & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.42; } & .to { stop-opacity: 0.02; } & .line { stroke: var(--th-acc-hi); stroke-width: 2; } & .halo { stroke-width: 6; opacity: 0.22; } & .dot { stroke: #fff; stroke-width: 7; } }
+}

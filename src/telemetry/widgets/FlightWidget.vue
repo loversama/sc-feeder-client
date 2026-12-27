@@ -4,6 +4,8 @@
  * Coming in with the gear out the reading splits: speed and height above ground. During a jump the panel is the
  * trip itself. Readable from 260 x 170.
  */
+import { gaugesOf } from '../../../shared/themes/charts';
+import { themeId } from '../parts/theme-id';
 import { computed, onBeforeUnmount, ref, shallowRef, watch } from 'vue';
 import TlPanel from '../parts/TlPanel.vue';
 import SectionHead from '../parts/SectionHead.vue';
@@ -141,6 +143,7 @@ const SPEED_SCALE = 50;
 /** A little air over the fastest, so that a steady speed doesn't run along the top. */
 const scale = computed(() => Math.max(SPEED_SCALE, ...line.value.map((v) => (v ?? 0) * 1.25)));
 const speed = computed(() => speedText(s.value?.speed ?? null));
+const zeros = computed(() => (/^\d+$/.test(speed.value[0]) ? '0'.repeat(Math.max(0, (gaugesOf(themeId.value).digits ?? 0) - speed.value[0].length)) : ''));
 const height = computed(() => heightText(landing.value?.height ?? s.value?.altitude ?? null));
 // from the first speed there is, so little history still fills the width; none before there are ten seconds of it
 const line = computed(() => {
@@ -216,7 +219,7 @@ const jump = computed(() => {
         <div class="hero" data-cell="speed">
           <TlSpark v-if="line.length && !landing" class="bg" marked :points="line" :max="scale" :at="trend[trend.length - 1]?.[0]" />
           <span class="tl-k"><ReadingIcon kind="speed" />Speed</span>
-          <b class="tl-v">{{ speed[0] }}<small>{{ speed[1] }}</small></b>
+          <b class="tl-v"><i v-if="zeros" class="zeros" aria-hidden="true">{{ zeros }}</i>{{ speed[0] }}<small>{{ speed[1] }}</small></b>
         </div>
         <div class="hero ground" data-cell="ground" :aria-hidden="!split && !landing">
           <template v-if="split || landing">
@@ -288,11 +291,12 @@ dl, dd { margin: 0; }
 .hero { position: relative; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; justify-content: center; }
 .hero > * { position: relative; }
 /* from just after the unit to the right edge */
-.hero .bg { position: absolute; top: 0; bottom: 0; left: min(55%, calc(var(--big) * 2.7)); margin: auto 0; width: calc(100% - min(55%, calc(var(--big) * 2.7))); height: 100%; max-height: 260px; opacity: 0.6; }
+.hero .bg { position: absolute; top: 0; bottom: 0; left: min(55%, calc(var(--big) * var(--spark-from, 2.7))); margin: auto 0; width: calc(100% - min(55%, calc(var(--big) * var(--spark-from, 2.7)))); height: 100%; max-height: 260px; opacity: 0.6; }
 .heroes.split { --big: clamp(34px, min(24cqh, 11cqw), 72px); }
 .heroes.two { --two: clamp(34px, min(24cqh, 11cqw), 72px); }
-.heroes.split .hero .bg { width: calc(100% - min(55%, calc(var(--big) * 2.7)) - 16px); }
+.heroes.split .hero .bg { width: calc(100% - min(55%, calc(var(--big) * var(--spark-from, 2.7))) - 16px); }
 .hero .bg :deep(.area) { display: none; }
+.zeros { font-style: normal; opacity: 0.3; }
 /* one size in every state: switching never moves or resizes the speed */
 .hero .tl-v { font-size: var(--big); line-height: 1; letter-spacing: -0.02em; }
 .hero .tl-v small { font-size: max(11px, 0.3em); letter-spacing: 0; }
