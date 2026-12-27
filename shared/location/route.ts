@@ -81,6 +81,8 @@ export function sanitizeRoute(raw: unknown): Route | null {
 
 /** What the game and our own position say at this moment. */
 export type RouteInput = {
+  /** The quantum jump the game says has just ended at its goal (never one broken off): when, and the goal's names. */
+  arrived?: { at: number; names: string[] } | null;
   now: number;
   /** Telemetry is live. */
   telemetry: boolean;
@@ -218,10 +220,14 @@ export class RouteRun {
     // a point in open space may come without a system: taken as the telemetry's, or the step's
     const me = i.me && (i.me.system || i.system || to.system) === to.system ? i.me : null;
     switch (step.kind) {
-      case 'quantum':
+      case 'quantum': {
+        // the game's own word, with no reading needed: the jump begun for this step ended at what this step flies to
+        const goal = [...(step.match ?? []), to.name, ...(to.place ? [to.place] : [])];
+        if (i.arrived && i.arrived.at >= this.#stepSince && i.arrived.names.some((n) => goal.some((g) => same(n, g)))) return true;
         // there already, or a jump that ended and something says it ended there
         if (onPath(step, i.path) && i.jump.phase !== 'travelling') return true;
         return this.#arrivedJump && !!me && me.fixAt > this.#stepSince && (dist3(me.point, pointAt(to, i.now)) < NEAR.quantum || (!!to.body && me.bodyId === to.body));
+      }
       case 'gate':
         return i.system === to.system && (!step.match || onPath(step, i.path));
       case 'descend':

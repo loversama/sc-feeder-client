@@ -167,3 +167,21 @@ test('with the game closed the route is looked at once a second', () => {
   assert.equal(tickDue(T + 900, T, false), false);
   assert.equal(tickDue(T + 1000, T, false), true);
 });
+
+test('quantum: done by the game\'s own word that the jump to it arrived, without a reading', () => {
+  const steps: Route['steps'] = [{ kind: 'quantum', say: 'Quantum to the station', to: station }, { kind: 'arrive', say: 'Fly in', to: station }];
+  const run = new RouteRun(route(steps), T);
+  const arrived = (at: number, ...names: string[]) => input({ now: at + 1, arrived: { at, names } });
+  run.advance(arrived(T - 5000, 'Station'));
+  assert.equal(run.index, 0, 'a jump from before the route');
+  run.advance(arrived(T + 100, 'Test_OtherPlace', 'Elsewhere'));
+  assert.equal(run.index, 0, 'another goal');
+  run.advance(input({ now: T + 200, arrived: null }));
+  assert.equal(run.index, 0, 'broken off: the game says no arrival');
+  run.advance(arrived(T + 300, 'Test_Station', 'STATION'));
+  assert.equal(run.index, 1);
+  const byId = new RouteRun(route([{ ...steps[0], match: ['Test_Station_Id'] }, steps[1]]), T);
+  byId.advance(arrived(T + 100, 'Test_Station_Id', 'Some display name'));
+  assert.equal(byId.index, 1);
+});
+
