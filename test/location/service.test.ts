@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { LocationService, POLL_MS, SETTLE_MS } from '../../electron/modules/location/location-service';
 import { motionOf } from '../../electron/modules/location/motion';
-import { pickKey } from '../../shared/location/keys';
+import { droppedKeyNote, pickKey } from '../../shared/location/keys';
 import { bodyById, pointOf } from '../../shared/location/geo';
 import type { Motion } from '../../shared/location/carry';
 import { compassState } from '../../electron/modules/location/compass-state';
@@ -70,6 +70,8 @@ test('other text changes nothing, and closing the game forgets where you were', 
 test('the key for one ask: one the game binds counts as none', () => {
   assert.equal(pickKey(0x2d), 0x2d);
   for (const vk of [0x74, 0x77, 0x79, 0x24, 0x13, undefined, '45']) assert.equal(pickKey(vk), 0, String(vk));
+  assert.equal(droppedKeyNote(0x77), 'F8 is used by the game, pick another key.');
+  assert.equal(droppedKeyNote(0), '');
 });
 
 test('motion from the telemetry sections', () => {

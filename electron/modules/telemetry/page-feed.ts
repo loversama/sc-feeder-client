@@ -24,7 +24,7 @@ const HEARTBEAT_MS = 2000;
 /** The parts of TelemetryService the feed needs. */
 export type FeedSource = {
   status: string;
-  state: { section(name: string, now?: number): Obj | undefined; fps(): number; lastFrameAt: number };
+  state: { section(name: string, now?: number, silentMs?: number): Obj | undefined; fps(): number; lastFrameAt: number };
   recentEvents: PageEvent[];
   local?: { snapshot(now: number): LocalPageData; events: PageEvent[]; eventsRev: number };
   lastShip?: { view(now: number): LocalPageData['lastShip'] } | null;
@@ -162,7 +162,7 @@ export class TelemetryPageFeed {
     const src = this.#o.source;
     const snapshot: Obj = {};
     for (const name of PAGE_SECTIONS) {
-      const v = src.state.section(name, now);
+      const v = src.state.section(name, now, Infinity); // kept through a silence: the page says how old
       if (v) snapshot[name] = v;
     }
     return {

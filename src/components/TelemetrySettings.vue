@@ -1,9 +1,9 @@
 <script setup lang="ts">
 /** Settings → Telemetry & Overlay: game telemetry, sharing, in-game overlay, Game.log diff. */
-import { PICK_KEYS } from '../../shared/location/keys';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import type { OrgChoice } from '../../shared/overlay/org-tag';
 import { MAX_OVERLAY_ORGS, toggleOrg } from '../../shared/overlay/overlay-sections';
+import { PICK_KEYS, droppedKeyNote } from '../../shared/location/keys';
 import { ElMessage } from 'element-plus';
 import SettingsCard from './settings/SettingsCard.vue';
 import SettingRow from './settings/SettingRow.vue';
@@ -23,6 +23,7 @@ type Settings = {
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
+  locationAskKeyDropped: number;
   routeNextKey: number;
 };
 
@@ -321,6 +322,7 @@ onUnmounted(() => clearInterval(timer));
             <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />
           </el-select>
         </SettingRow>
+        <p v-if="droppedKeyNote(settings.locationAskKeyDropped)" class="s-warn">{{ droppedKeyNote(settings.locationAskKeyDropped) }}</p>
         <p v-if="autoAsk.status" class="s-warn">{{ autoAsk.status }}</p>
         <SettingRow label="Key for the next step" help="With a route from the map: go on by hand when a step cannot be seen.">
           <el-select :model-value="settings.routeNextKey" aria-label="Key for the next step" style="width: 140px" @change="(v: number) => save({ routeNextKey: v })">
