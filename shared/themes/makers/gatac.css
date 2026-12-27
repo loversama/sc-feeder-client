@@ -40,7 +40,7 @@
   }
   & .tl .void-panel .th-head .th-title { border-image-outset: 8px 20px 9px 28px; }
   & .tl .th-panel.t-warn .th-head .th-title { color: #ffe3a0; border-image-source: var(--tab-warn); }
-  & .tl .th-panel.t-bad .th-head .th-title { background: none; box-shadow: none; border-image-source: var(--tab-bad); -webkit-text-stroke-width: 0.9px; }
+  & .tl .th-panel.t-bad .th-head .th-title { background: none; box-shadow: none; border-image-source: var(--tab-bad); -webkit-text-stroke-width: 0.6px; }
   & .tl .sec > header > i { flex: 0 0 14px; width: 14px; height: 9px; transform: none; background: svg(`<svg viewBox='0 0 14 9' width='14' height='9'><path d='M4 0H14L10 9H0Z' fill='$acc'/></svg>`) 0 50% / contain no-repeat; }
 
   /* ---- header: slanted cells; keys ---- */

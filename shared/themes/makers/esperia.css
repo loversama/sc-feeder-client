@@ -34,7 +34,7 @@
   }
   & .tl .void-panel .th-head { & .th-title { border-image-outset: 8px 22px 9px 28px; } & .th-pattern { margin-right: 14px; } }
   & .tl .th-panel.t-warn .th-head { --rule: #8f7119; & .th-title { color: #ffe6a8; border-image-source: var(--tab-warn); } & .th-tag { border-image: none; } }
-  & .tl .th-panel.t-bad .th-head { --rule: var(--th-alarm); & .th-title { background: none; box-shadow: none; border-image-source: var(--tab-bad); -webkit-text-stroke-width: 0.9px; } & .th-tag { border-image: none; } }
+  & .tl .th-panel.t-bad .th-head { --rule: var(--th-alarm); & .th-title { background: none; box-shadow: none; border-image-source: var(--tab-bad); -webkit-text-stroke-width: 0.6px; } & .th-tag { border-image: none; } }
   & .tl .sec > header > i { flex: 0 0 12px; width: 12px; height: 10px; transform: none; background: svg(`<svg viewBox='0 0 12 10' width='12' height='10'><path d='M3 0H12L9 10H0Z' fill='$acc2'/></svg>`) 0 50% / contain no-repeat; }
 
   /* ---- header: slanted cells; the chosen key between two upright bars ---- */
