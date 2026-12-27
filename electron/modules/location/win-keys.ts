@@ -13,7 +13,9 @@ export type WinKeys = {
   /** The key left of 1, which opens the game's console: its code on the layout of the window in front. */
   consoleVk(): number;
   down(vk: number): boolean;
-  anyHeld(): boolean;
+  anyHeld(except?: readonly number[]): boolean;
+  mouseHeld(): boolean;
+  now(): number;
   capsLock(): boolean;
   clipboardSeq(): number;
   clipboardFormats(): number;
@@ -238,8 +240,10 @@ function load(koffi: any): WinKeys {
       return MapVirtualKeyExW(0x29, 1 /* scan code to key */, GetKeyboardLayout(thread)) || 0xc0;
     },
     down,
-    anyHeld() {
-      for (let vk = 1; vk < 0xff; vk++) if (!NOT_HELD.has(vk) && down(vk)) return true;
+    mouseHeld: () => [1, 2, 4, 5, 6].some(down),
+    now: () => performance.now(),
+    anyHeld(except?: readonly number[]) {
+      for (let vk = 1; vk < 0xff; vk++) if (!NOT_HELD.has(vk) && !except?.includes(vk) && down(vk)) return true;
       return false;
     },
     capsLock: () => (GetKeyState(VK_CAPITAL) & 1) !== 0,

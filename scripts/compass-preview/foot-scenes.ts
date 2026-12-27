@@ -8,6 +8,8 @@ const NOW = Date.UTC(2026, 11, 27, 19);
 const radius = bodyById('daymar')!.radius;
 const me: LivePosition = { system: 'stanton', bodyId: 'daymar', bodyName: 'Daymar', lat: 0, lon: 0, height: 100, estimate: false, error: 30, fixAt: NOW, near: { id: 'x', name: "Tester's Main Site", distance: 290, bearing: 225 } };
 const at = (name: string, heading: number, metres: number): OtherPosition => ({ key: name, name, kind: 'party', system: 'stanton', bodyId: 'daymar', ...step(me, heading, metres, radius), height: 100, estimate: false, stale: false });
+const goal = (key: string, name: string, heading: number, metres: number, more = 0) => ({ key, name, action: null, system: 'stanton', bodyId: 'daymar', ...step(me, heading, metres, radius), height: 100, more });
+const goals = [goal('a', 'Recover the lost cargo from the Test Ridge outpost', 172, 5_600), goal('b', 'Test Delivery', 122, 900, 2)];
 const party = [at('Test_Ava', 150, 120), at('Test_Bo', 100, 2_400)];
 const reading = (ms: number, heading: number, metres: number): Reading => ({ at: NOW + ms, bodyId: 'daymar', ...step({ lat: 0, lon: 0 }, heading, metres, radius) });
 
@@ -46,7 +48,7 @@ const route = (heading: number | null, onFoot: boolean, ground = true) =>
   }, heading, 'Insert');
 
 const scene = (title: string, way: () => ReturnType<typeof inShip>, onFoot: boolean, open = false) => {
-  const compass = compassState(way(), open ? inSpace : me, open ? { x: 0, y: 0, z: 0 } : null, open ? spaceParty : party, NOW);
+  const compass = compassState(way(), open ? inSpace : me, open ? { x: 0, y: 0, z: 0 } : null, open ? spaceParty : party, NOW, goals);
   const heading = compass.strip === 'nose' ? compass.heading : null;
   return [
     { title, compass, route: null },

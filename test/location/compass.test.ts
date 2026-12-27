@@ -263,3 +263,22 @@ test('out of the seat of a ship under way: no walked direction while aboard it',
   foot(21_000, 40, false);
   assert.equal(foot(31_000, 80, false), 'walked', 'off the ship');
 });
+
+test('mission goals: the three nearest on your own body, after the people, only where there is room', () => {
+  const goal = (key: string, north: number, bodyId = 'daymar', more = 0) => ({ key, name: `Goal ${key}`, action: null, system: 'stanton', bodyId, ...step({ lat: 0, lon: 0 }, 0, north, moonR), height: 0, more });
+  const goals = [goal('far', 4000), goal('near', 500, 'daymar', 2), goal('mid', 1000), goal('farthest', 9000), goal('other', 10, 'cellin')];
+  const on = me({ bodyId: 'daymar', lat: 0, lon: 0, height: 0, near: null });
+  const marks = compassState(nose(0), on, null, [], NOW, goals).markers;
+  assert.deepEqual(marks.map((m) => [m.key, m.kind, m.more]), [['goal:near', 'mission', 2], ['goal:mid', 'mission', undefined], ['goal:far', 'mission', undefined]]);
+  assert.equal(marks[0].approx, false);
+  assert.equal(compassState(nose(0), { ...on, error: 16_000 }, null, [], NOW, goals).markers[0].approx, true, 'your own position is not sure');
+  const full = compassState(nose(0), on, null, many(6), NOW, goals);
+  assert.deepEqual([full.markers.filter((m) => m.kind === 'mission').length, full.more], [0, 0], 'people come first');
+  assert.equal(compassState(nose(0), on, null, many(4), NOW, goals).markers.filter((m) => m.kind === 'mission').length, 2);
+});
+
+test('a goal under a person is not counted as one more person', () => {
+  const m = (key: string, kind: 'party' | 'mission', more?: number) => ({ key, label: key, kind, bearing: 0, distance: 100, ...(more ? { more } : {}) });
+  assert.equal(joinMarkers(0, [m('a', 'party'), m('g', 'mission')])[0].more, undefined);
+  assert.equal(joinMarkers(0, [m('g', 'mission'), m('h', 'mission', 2)])[0].more, 3);
+});

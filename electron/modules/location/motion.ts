@@ -54,6 +54,7 @@ export function motionOf(state: Sections, now: number, jumping: boolean): Motion
     climb: aboard ? num(ins.vertical_speed_indicator) : null,
     altitude: read(ins.altitude),
     landed: truthy(obj(flight.state).is_landed),
+    above: read(ins.radar_altitude),
     quantum,
   };
 }

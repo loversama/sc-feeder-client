@@ -67,6 +67,8 @@ export type Motion = {
   landed: boolean;
   /** Quantum drive under way. */
   quantum: boolean;
+  /** The ship's radar height over the ground, metres; null when it says none. */
+  above?: number | null;
   /** The flight computer holds the ship to its nose (not decoupled). Absent = not known. */
   coupled?: boolean;
 };

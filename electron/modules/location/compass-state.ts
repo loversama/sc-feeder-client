@@ -1,8 +1,9 @@
 /** What the compass shows, from telemetry's heading and the positions known. No Electron import. */
-import { wayTo, type LivePosition } from '../../../shared/location/carry';
+import { UNCONFIRMED_M, wayTo, type LivePosition } from '../../../shared/location/carry';
 import { bearing, bodyById, groundDistance, pointOf, spotOn, wrap180, mod, type Vec } from '../../../shared/location/geo';
-import { cardinal, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
+import { cardinal, GOALS_MAX, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
+import type { MissionGoal } from '../../../shared/missions/goals';
 
 /** Somebody whose position you may see. */
 export type OtherPosition = {
@@ -106,10 +107,25 @@ export function markersFor(me: LivePosition, myPoint: Vec | null, others: OtherP
   return found.sort((a, b) => KIND_RANK[a.m.kind] - KIND_RANK[b.m.kind] || Number(b.here) - Number(a.here) || a.m.distance - b.m.distance).map((f) => f.m);
 }
 
+/**
+ * The goals on the planet or moon you are on, nearest first. A goal is exact, you may not be: the distance says so
+ * ("~") after a while of flying on, and on a body whose turn is not confirmed.
+ */
+export function goalMarkers(me: LivePosition, goals: MissionGoal[]): CompassMarker[] {
+  const approx = me.estimate || me.error >= UNCONFIRMED_M;
+  return goals
+    .flatMap((g) => {
+      const w = wayTo(me, g);
+      return w ? [{ key: `goal:${g.key}`, label: g.name, kind: 'mission' as const, bearing: w.bearing, distance: w.distance, approx, ...(g.more ? { more: g.more } : {}) }] : [];
+    })
+    .sort((a, b) => a.distance - b.distance)
+    .slice(0, GOALS_MAX);
+}
+
 export type Direction = { strip: StripKind; heading: number; ship?: boolean };
 
 /** The strip for what is known: the people on it, or under it in a list when it has no direction. */
-export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number): CompassState {
+export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = []): CompassState {
   // a position out in space has no north, whatever is remembered
   const strip: StripKind = me && !me.bodyId ? 'none' : direction.strip;
   const heading = strip === 'none' ? 0 : Math.round(direction.heading * 10) / 10;
@@ -117,6 +133,8 @@ export function compassState(direction: Direction, me: LivePosition | null, myPo
   const max = strip === 'none' ? LIST_MAX : PEOPLE_MAX;
   const markers = people.slice(0, max);
   const more = people.length - markers.length;
+  // goals take what room people leave
+  if (me) markers.push(...goalMarkers(me, goals).slice(0, max - markers.length));
   // The nearest listed place, as long as it is not underfoot and there is a place left.
   if (me?.near && me.near.distance > 150 && markers.length < max) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: me.near.bearing, distance: me.near.distance, kind: 'place' });
   // a list has no strip to show where: on a planet or moon the direction is said instead
