@@ -16,6 +16,8 @@ export type RouteBoxState = {
   big: string;
   small: string;
   glyph: RouteGlyph;
+  /** Names in the words above that may be shortened when they don't fit. */
+  names: string[];
   /** 0..1 of the drive's spool. */
   spool: number;
   /** Compass degrees to the target, for the mark and the dial arrow; null = none. */
@@ -37,14 +39,33 @@ const capital = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const timeText = (s: number) => (s < 90 ? `about ${Math.max(10, Math.round(s / 10) * 10)} s` : `about ${Math.round(s / 60)} min`);
 const degrees = (d: number) => `${String(Math.round(d + 360) % 360).padStart(3, '0')}°`;
 
+/**
+ * Too long: the name is cut in its middle and keeps its last word, so the number that tells two outposts apart
+ * stays readable.
+ */
+export function cutMiddle(text: string, names: string[], fits: (t: string) => boolean): string {
+  if (fits(text)) return text;
+  const name = names.find((n) => text.includes(n)) ?? text;
+  const last = name.lastIndexOf(' ');
+  const tail = last > 0 && name.length - last <= 16 ? name.slice(last) : name.slice(-4);
+  const head = name.slice(0, name.length - tail.length);
+  let out = text;
+  for (let n = head.length - 1; n > 0; n--) {
+    out = text.replace(name, () => `${head.slice(0, n).trimEnd()}…${tail}`);
+    if (fits(out)) break;
+  }
+  return out;
+}
+
 export function boxState(v: RouteView, heading: number | null, keyName: string): RouteBoxState {
   const out: RouteBoxState = {
     id: v.id, stage: v.stage, step: v.step, of: v.of, stepLine: `STEP ${v.step + 1} OF ${v.of}`, title: v.say, detail: '', key: '',
-    big: v.distance === null ? '' : farText(v.distance), small: '', glyph: 'jump', spool: v.spool / 100, bearing: v.targetBearing,
+    big: v.distance === null ? '' : farText(v.distance), small: '', glyph: 'jump', spool: v.spool / 100, bearing: v.targetBearing, names: [v.to, v.target].filter(Boolean),
   };
   if (v.stage === 'arrived') return { ...out, stepLine: 'ROUTE', title: 'Arrived', detail: [v.target, v.targetPlace].filter(Boolean).join(' · '), big: '', glyph: 'done', bearing: null };
   if (v.stage === 'ended') return { ...out, stepLine: 'ROUTE', title: 'Route ended', detail: `${v.target} no longer shares their location`, big: '', glyph: 'ended', bearing: null };
   if (v.stage === 'lost') return { ...out, title: 'Position lost', detail: v.needsReading ? 'Type /showlocation' : 'Waiting for the game', small: out.big ? 'last known' : '', glyph: 'lost', bearing: null };
+  if (v.stage === 'off') return { ...out, stepLine: 'ROUTE', title: 'Off the route', detail: `To ${v.target}`, glyph: v.bearing === null ? 'jump' : 'ground', bearing: v.bearing ?? v.targetBearing };
   if (v.stage === 'jumping') return { ...out, title: `Jumping to ${v.to}`, detail: 'In quantum', small: v.seconds === null ? '' : `${Math.max(0, Math.round(v.seconds))} s left`, glyph: 'run' };
   const confirm = v.confirm && keyName ? keyName : '';
   if (v.kind === 'quantum') {

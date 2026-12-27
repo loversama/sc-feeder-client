@@ -98,7 +98,10 @@ function createWindow(): BrowserWindow {
 
 function tick(): void {
   const on = getTelemetrySettings().compassOverlay;
-  if (!on) {
+  const running = isGameRunning();
+  const view = running ? getRouteView() : null;
+  // a route keeps its box also with the compass switched off
+  if (!on && !view && !routed) {
     if (win && !win.isDestroyed()) win.destroy(); // switched off: no hidden window stays behind
     win = null;
     return;
@@ -107,9 +110,7 @@ function tick(): void {
   const now = Date.now();
   const others = partyPositions(now);
   const heading = s && s.status === 'streaming' && isGameRunning() ? (motionOf(s.state, now, false)?.heading ?? null) : null;
-  const compass = heading === null ? null : compassState(heading, getLivePosition(), others);
-  const running = isGameRunning();
-  const view = running ? getRouteView() : null;
+  const compass = !on || heading === null ? null : compassState(heading, getLivePosition(), others);
   const route = view ? boxState(view, heading, keyName(getTelemetrySettings().routeNextKey)) : null;
   if (!route && routed) {
     routed = false;

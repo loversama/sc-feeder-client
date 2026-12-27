@@ -130,7 +130,7 @@ const schema = {
   locationAskGap: { type: 'number', default: 30 },
   /** Virtual key code of the player's own "ask once" key; 0 = none */
   locationAskKey: { type: 'number', default: 0 },
-  routeNextKey: { type: 'number', default: 0x78 }, // F9
+  routeNextKey: { type: 'number', default: 0x2d }, // Insert: free in the game's default bindings
   // --- In-game party / org overlay (right side; see electron/modules/overlay) ---
   partyOverlayEnabled: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayEnabled },
   partyOverlaySource: { type: 'string', default: 'org' }, // old Org/Party choice, read once by the split

@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, CONFIRM_MS, DONE_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
 import { ALL_BODIES, pointOf } from '../../shared/location/geo';
-import { boxState, farText } from '../../shared/location/route-words';
+import { boxState, cutMiddle, farText } from '../../shared/location/route-words';
 
 const T = Date.UTC(2026, 0, 1);
 const moon = ALL_BODIES.find((b) => b.system === 'stanton')!;
@@ -76,7 +76,7 @@ test('the holder: same route keeps its step, two a second at most, a person\'s r
   assert.ok(h.set(r, T + 1000));
   assert.equal(h.run!.index, 1);
   assert.ok(h.set({ ...r, rev: 2 }, T + 2000));
-  assert.equal(h.run!.index, 0);
+  assert.equal(h.run!.index, 1, 'only the numbers may differ: the step stays');
   h.tick(T + 2000 + PERSON_MS - 1);
   assert.equal(h.run!.status, 'running');
   h.tick(T + 2000 + PERSON_MS);
@@ -103,4 +103,20 @@ test('the words of the box', () => {
   const later = boxState(gate.view(input({ now: T + CONFIRM_MS })), null, 'F9');
   assert.deepEqual([later.detail, later.key], ['Through? Press', 'F9']);
   assert.deepEqual([farText(12), farText(24.6e9), farText(1.25e6)], ['10 m', '24.6 Gm', '1.3 Mm']);
+  assert.equal(cutMiddle('Jump to Shubin Mining Facility SCD-1', ['Shubin Mining Facility SCD-1'], (t) => t.length <= 30), 'Jump to Shubin Mining F… SCD-1');
+});
+
+test('a new rev keeps the step; leaving the steps is said, not guessed', () => {
+  const holder = new RouteHolder();
+  const steps = [{ kind: 'gate', say: 'Go through the gateway', to: { ...station, system: 'pyro' } }, { kind: 'quantum', say: 'Quantum to X', to: { ...station, system: 'pyro' } }] as Route['steps'];
+  const first = route(steps);
+  holder.set(first, T);
+  holder.run!.next(T);
+  holder.set({ ...first, rev: first.rev + 1 }, T + 1000);
+  assert.equal(holder.run!.index, 1);
+  holder.set({ ...first, rev: first.rev + 2, steps: [steps[1]] }, T + 2000);
+  assert.equal(holder.run!.index, 0);
+  const view = holder.run!.view(input({ system: 'nyx' }));
+  assert.equal(view.stage, 'off');
+  assert.equal(boxState(view, null, 'Insert').title, 'Off the route');
 });

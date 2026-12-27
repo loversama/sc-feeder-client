@@ -54,7 +54,8 @@ function input(now: number): RouteInput {
 /** The page hears which step it is, when that changes. */
 function tell(): void {
   const run = holder.run;
-  const state = run ? { v: 1, id: run.route.id, rev: run.route.rev, step: run.index, status: run.status } : null;
+  // stale: the map says "last known" too, not a frozen exact number
+  const state = run ? { v: 1, id: run.route.id, rev: run.route.rev, step: run.index, status: run.status, ...(view?.stage === 'lost' ? { stale: true } : {}) } : null;
   const json = JSON.stringify(state);
   if (json === told) return;
   // gone: told once as ended, so the page forgets it too

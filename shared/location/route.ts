@@ -118,7 +118,7 @@ const onPath = (step: RouteStep, path: string[]) => !!step.match?.some((m) => pa
 
 export type RouteView = {
   id: string;
-  stage: 'set' | 'spooling' | 'aligning' | 'jumping' | 'go' | 'lost' | 'arrived' | 'ended';
+  stage: 'set' | 'spooling' | 'aligning' | 'jumping' | 'go' | 'off' | 'lost' | 'arrived' | 'ended';
   /** 0-based, of `of`. */
   step: number;
   of: number;
@@ -150,6 +150,9 @@ export type RouteView = {
   needsReading: boolean;
 };
 
+/** Two steps that read the same to the player: only their numbers may differ. */
+const alike = (a: RouteStep, b: RouteStep) => a.kind === b.kind && a.say === b.say && a.to.name === b.to.name && a.to.system === b.to.system;
+
 export class RouteRun {
   index = 0;
   status: RouteStatus = 'running';
@@ -161,6 +164,29 @@ export class RouteRun {
 
   constructor(public route: Route, now: number) {
     this.#stepSince = now;
+  }
+
+  /** A new rev of this route. Steps that only moved keep their place; the current step keeps what was seen of it. */
+  update(route: Route, now: number): void {
+    const old = this.route.steps;
+    const current = old[this.index];
+    const unchanged = route.target.name === this.route.target.name && route.steps.length === old.length && route.steps.every((s, i) => alike(s, old[i]));
+    this.route = route;
+    if (unchanged) return;
+    this.index = 0;
+    if (alike(route.steps[0], current)) return;
+    this.#jumped = this.#arrivedJump = false;
+    this.#noPositionSince = this.#lastDistance = null;
+    this.#stepSince = now;
+  }
+
+  /** The player left the steps: another system than this one expects, or elsewhere after the jump. */
+  #off(step: RouteStep, i: RouteInput): boolean {
+    if (i.jump.phase === 'travelling') return false;
+    // before a gate the player is still where the step before ended
+    const from = step.kind === 'gate' ? this.route.steps[this.index - 1]?.to.system : undefined;
+    if (i.system && i.system !== step.to.system && (step.kind !== 'gate' || (!!from && i.system !== from))) return true;
+    return step.kind === 'quantum' && this.#arrivedJump && !!i.me && i.me.fixAt > this.#stepSince;
   }
 
   /** The key, or a step the game confirms. */
@@ -215,6 +241,13 @@ export class RouteRun {
     if (i.me && target.body === i.me.bodyId) out.targetBearing = bearing(i.me, { lat: target.lat!, lon: target.lon! });
     if (this.status !== 'running') return { ...out, stage: this.status };
     const me = i.me && i.me.system === to.system ? i.me : null;
+    if (this.#off(step, i)) {
+      // no wrong step: only the way to the target
+      const t = i.me && i.me.system === target.system ? i.me : null;
+      const overGround = !!t && !!target.body && t.bodyId === target.body;
+      const distance = !t ? null : overGround ? groundDistance(t, { lat: target.lat!, lon: target.lon! }, bodyById(target.body!)!.radius) : dist3(t.point, pointAt(target, i.now));
+      return { ...out, stage: 'off', distance, bearing: overGround ? out.targetBearing : null, confirm: false };
+    }
     if (step.kind === 'quantum') {
       if (i.jump.phase === 'travelling') return { ...out, stage: 'jumping', distance: i.jump.distance, seconds: i.jump.eta };
       out.stage = i.jump.phase === 'aligning' ? 'aligning' : out.spool > 0 && out.spool < 100 ? 'spooling' : 'set';
@@ -268,7 +301,8 @@ export class RouteHolder {
     const held = this.run?.route;
     // the same route said again keeps its step
     if (held && held.id === route.id && held.rev === route.rev) return true;
-    this.run = new RouteRun(route, now);
+    if (held && held.id === route.id && this.run!.status === 'running') this.run!.update(route, now);
+    else this.run = new RouteRun(route, now);
     this.#overSince = null;
     return true;
   }

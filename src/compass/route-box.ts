@@ -6,7 +6,7 @@
 import './route.css';
 import { wrap180 } from '../../shared/location/geo';
 import { headingText, ticks, type CompassMarker } from '../../shared/location/compass';
-import { farText, type RouteBoxState, type RouteGlyph } from '../../shared/location/route-words';
+import { cutMiddle, farText, type RouteBoxState, type RouteGlyph } from '../../shared/location/route-words';
 
 const OUT = 'cubic-bezier(.2,.8,.2,1)';
 const IN = 'cubic-bezier(.5,0,.9,.4)';
@@ -254,16 +254,15 @@ export class RouteBox {
     this.#animate(next, [{ opacity: 0, transform: `translateX(${dir * 26}px)` }, { opacity: 1, transform: 'none' }], dir ? 260 : 180, 110);
   }
 
-  /** Too long: 14 px, then whole words go from the end. */
-  #fit(host: HTMLElement): void {
+  /** Too long: smaller first, then the name is cut in the middle. */
+  #fit(host: HTMLElement, names: string[], smaller?: string): void {
     const s = host.lastElementChild as HTMLElement;
     if (s.scrollWidth <= 324) return;
-    s.style.fontSize = '14px';
-    const words = (s.textContent ?? '').replace(/…$/, '').split(' ');
-    while (s.scrollWidth > 324 && words.length > 1) {
-      words.pop();
-      s.textContent = `${words.join(' ')}…`;
-    }
+    if (smaller) s.style.fontSize = smaller;
+    s.textContent = cutMiddle(s.textContent ?? '', names, (t) => {
+      s.textContent = t;
+      return s.scrollWidth <= 324;
+    });
   }
 
   #glyph(kind: RouteGlyph): void {
@@ -324,8 +323,9 @@ export class RouteBox {
     this.#swap(this.#$('.steps .words'), s.stepLine);
     this.#segs(s.of, s.stage === 'arrived' ? s.of : s.step, s.stage === 'arrived' || s.stage === 'ended' ? -1 : s.step);
     this.#swap(this.#$('.title'), s.title, dir);
-    this.#fit(this.#$('.title'));
+    this.#fit(this.#$('.title'), s.names, '14px');
     this.#swap(this.#$('.detail'), s.detail, dir, s.key);
+    if (!s.key) this.#fit(this.#$('.detail'), s.names);
     this.#swap(this.#$('.small'), s.small);
     // the distance is written as it is: it runs, it does not swap
     const big = this.#$('.big');
