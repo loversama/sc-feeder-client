@@ -147,7 +147,7 @@ function paintType(program: string, args: string[], signal: AbortSignal): Promis
     child.stdout.on('data', keep);
     child.stderr.on('data', keep);
     child.on('error', reject);
-    child.on('close', (status) => (status === 0 ? resolve() : reject(Error(`the painter ended with ${status}: ${said.trim().split('\n').pop()}`))));
+    child.on('close', (status) => (status === 0 ? resolve() : reject(Error(`the painter ended with ${status}: ${said.split('\n').find((l) => l.includes('"event":"error"')) ?? said.trim().split('\n').pop()}`))));
   });
 }
 

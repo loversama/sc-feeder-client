@@ -40,7 +40,7 @@ pub struct Lamp {
 
 /// Places and colours from the game (`lamps.json` beside the placements: [x, y, z, r, g, b]), which kinds are drawn and
 /// how strong from the paint. A lamp whose mount isn't drawn would hang in empty space.
-pub fn own_lamps(a: &Args, station: &Value, family: &Value, files: &mut Files, p: &[f64], mid: (f64, f64), base: f64) -> R<Vec<Lamp>> {
+pub fn own_lamps(a: &Args, station: &Value, family: &Value, files: &mut Files, p: &[f64], mid: (f64, f64), base: f64, turn: Option<&[[f64; 3]; 3]>) -> R<Vec<Lamp>> {
     let paint = if station["lamps"].is_null() { &family["lamps"] } else { &station["lamps"] };
     let file = a.placements.with_file_name("lamps.json");
     let mut own = Vec::new();
@@ -65,7 +65,9 @@ pub fn own_lamps(a: &Args, station: &Value, family: &Value, files: &mut Files, p
         if kind.is_null() {
             continue;
         }
-        let mut at = [f(&row[0]) - mid.0, f(&row[1]) - mid.1, f(&row[2])];
+        let q = [f(&row[0]), f(&row[1]), f(&row[2])];
+        let q = turn.map_or(q, |t| std::array::from_fn(|r| t[r][0] * q[0] + t[r][1] * q[1] + t[r][2] * q[2]));
+        let mut at = [q[0] - mid.0, q[1] - mid.1, q[2]];
         if !taken.insert((name, at.map(|v| round(v / apart)))) {
             continue;
         }
@@ -143,6 +145,8 @@ pub struct Done<'a> {
     pub lamps: Vec<[f64; 4]>,
     pub own: Vec<Lamp>,
     pub sun: [f64; 3],
+    /// the drill ring's middle and size, in the frame everything is placed in
+    pub ring: Option<([f64; 3], f64)>,
     pub outer: Outer,
 }
 
@@ -875,6 +879,10 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     head.insert("sun".into(), json!([radians(f(&l["sun"]["az"])), radians(f(&l["sun"]["el"]))]));
     head.insert("heights".into(), json!({ "n": GRID, "lo": low, "hi": high }));
     head.insert("spot".into(), json!(in_map(spot)));
+    if let Some((mid, radius)) = d.ring {
+        let at = in_map(mid);
+        head.insert("ring".into(), json!([at[0], at[1], at[2], ((radius / r) * 1e4 + 0.5).floor() / 1e4]));
+    }
     head.insert("tips".into(), tips);
     let named = &station["nameOutside"];
     if named.as_bool() == Some(true) || named.as_f64().is_some_and(|v| v != 0.0) {

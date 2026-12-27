@@ -74,3 +74,9 @@ export function placeRank(id: string, system: string | undefined, s: Situation):
   if (s.others.places.has(id)) return RANK.othersPlaces;
   return system === s.system ? RANK.mySystem : RANK.otherSystems;
 }
+
+/**
+ * A planet's pieces (`nyx-i-far`, `nyx-i-tiles`) go by the planet: at it, jumping there, or a party member there.
+ * Otherwise they wait like a place of another system.
+ */
+export const planetRank = (id: string, s: Situation): number => placeRank(id.replace(/-(far|tiles)$/, ''), undefined, s);

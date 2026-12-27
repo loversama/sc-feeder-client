@@ -35,6 +35,7 @@ export function localStations(d: {
   paintFolder: () => string | undefined;
   on: () => boolean;
   everything: () => boolean;
+  version?: string;
   gear: () => object | null;
   /** The one build order: a station's rank, and whether it is in use (after the yes). */
   order?: (id: string) => number;
@@ -140,6 +141,7 @@ export function localStations(d: {
         }
       },
       everything: d.everything(),
+      version: d.version,
       changed: d.changed,
       stopped: d.stopped,
       warn: d.warn,

@@ -17,7 +17,7 @@ import { kitStore } from './kit-live';
 import { buildWishes } from './build-wishes';
 import { partyReader } from './party-read';
 import { PARTY_BOARD } from './telemetry/page-party-board';
-import { firstColours, gearRank, placeRank } from '../../shared/local3d-order';
+import { firstColours, gearRank, placeRank, planetRank } from '../../shared/local3d-order';
 import { getPlace } from '../../shared/places';
 import { onPageAnswer } from './telemetry/page-api';
 import { nameOfItem } from './item-names';
@@ -140,7 +140,10 @@ const gearOrder = {
     return ({ cls, key, otherBody }: { cls: string; key: string; otherBody: boolean }) => gearRank({ cls, key, otherBody, firstColour: first.has(cls) }, situation);
   },
 };
-const stationRank = (id: string) => placeRank(id, getPlace(id)?.system, wish().situation());
+const stationRank = (id: string) => {
+  const place = getPlace(id);
+  return place ? placeRank(id, place.system, wish().situation()) : planetRank(id, wish().situation());
+};
 
 function makeBuilder(): BuiltGearModels {
   const models = builtGearModels({
@@ -211,6 +214,7 @@ const stations = localStations({
   paintFolder: () => (!app.isPackaged ? process.env.VOIDLOG_STATION_PAINT : undefined),
   on: () => offered() && isOn(),
   everything: () => getLocal3dYes(),
+  version: app.getVersion(),
   gear: () => builder,
   order: stationRank,
   gearWhy: () => why,

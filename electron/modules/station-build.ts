@@ -84,6 +84,8 @@ export function stationBuilder(d: {
   game: () => Promise<string | null>;
   /** After the yes: every station, not only those looked at. */
   everything: boolean;
+  /** The app's version: a station that needed a newer app is tried again after an update. */
+  version?: string;
   changed: (state: StationState) => void;
   warn: (message: string) => void;
   watchMs?: number;
@@ -125,6 +127,9 @@ export function stationBuilder(d: {
   const stampOf = (game: string, paint: string) => `${game}|${paint}|${STATION_BUILDER}`;
   const current = (built: Built | undefined, game: string, paint: string) => !!built && stampOf(built.game, built.paint) === stampOf(game, paint) && built.builder === STATION_BUILDER;
 
+  /** Failed for good with these game files and this paint; `needs a newer app` only until the app is another one. */
+  const gaveUpOn = (id: string, game: string, sum: string) => index.failed[id] === stampOf(game, sum) || index.failed[id] === `${stampOf(game, sum)}|${d.version}`;
+
   async function stateOf(id: string): Promise<StationState> {
     await loaded;
     const paint = await d.paint();
@@ -134,7 +139,7 @@ export function stationBuilder(d: {
     if (built) return { id, state: 'ready', files: built.files };
     if (running?.id === id) return { id, state: 'building', done: running.done, total: running.total, files: running.files };
     const game = entry && (await d.game());
-    if (!entry || !game || paint!.off(id) || index.failed[id] === stampOf(game, entry.sum)) return { id, state: 'unavailable' };
+    if (!entry || !game || paint!.off(id) || gaveUpOn(id, game, entry.sum)) return { id, state: 'unavailable' };
     return { id, state: 'waiting' };
   }
 
@@ -150,7 +155,7 @@ export function stationBuilder(d: {
     if (d.order) ids.sort((a, b) => rankOf(a) - rankOf(b));
     for (const id of ids) {
       const entry = paint.stations.get(id);
-      if (!entry || paint.off(id) || index.failed[id] === stampOf(game, entry.sum)) continue;
+      if (!entry || paint.off(id) || gaveUpOn(id, game, entry.sum)) continue;
       if (d.runner.ready && !(await d.runner.ready(id, paint))) continue;
       if (!current(index.built[id], game, entry.sum)) return id;
     }
@@ -255,7 +260,8 @@ export function stationBuilder(d: {
           return;
         }
         d.warn(`station ${id} not built: ${e.message}`);
-        index.failed[id] = stampOf(game, paint.stations.get(id)!.sum);
+        const stamp = stampOf(game, paint.stations.get(id)!.sum);
+        index.failed[id] = /needs a newer app/.test(e.message) ? `${stamp}|${d.version}` : stamp;
         await save();
       },
     ).finally(() => {
@@ -300,7 +306,7 @@ export function stationBuilder(d: {
       const paint = await d.paint();
       const game = await d.game();
       const ids = [...(paint?.stations.keys() ?? [])].filter((id) => !paint!.off(id));
-      const done = ids.filter((id) => game && (current(index.built[id], game, paint!.stations.get(id)!.sum) || index.failed[id] === stampOf(game, paint!.stations.get(id)!.sum))).length;
+      const done = ids.filter((id) => game && (current(index.built[id], game, paint!.stations.get(id)!.sum) || gaveUpOn(id, game, paint!.stations.get(id)!.sum))).length;
       return { done, total: ids.length, current: running?.id ?? '' };
     },
     async dispose() {
