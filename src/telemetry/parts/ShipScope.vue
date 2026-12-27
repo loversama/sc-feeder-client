@@ -291,6 +291,6 @@ g.side.empty { color: var(--tl-faint); } g.side.down { color: var(--tl-bad); }
 @container (max-width: 190px) { .labels text { font-size: 14px; } }
 /* the numbers of a dial of its own already stand clear of its sides */
 .own .labels text { transform: none !important; }
-@container (max-width: 250px) { .own .labels text { font-size: 11.5px; stroke-width: 4px; } }
+@container (max-width: 250px) { .own .labels text { font-size: 11.5px; stroke-width: 4px; translate: 0 1.8px; } }
 @container (max-width: 120px) { .labels { display: none; } }
 </style>

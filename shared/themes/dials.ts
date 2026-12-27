@@ -236,7 +236,7 @@ const rsi: Dial = {
       { d: band(all[0], all[1], 91.5, 98.5), ink: 'side', w: 1.1 },
     ];
   },
-  at: (i, n) => middle(i, n, 83.5),
+  at: (i, n) => middle(i, n, 82.5),
 };
 
 /* ---- Crusader: two thin rings, short arcs with a soft light inside ---- */

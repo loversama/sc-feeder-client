@@ -16,7 +16,7 @@
 
   /* ---- title row: one flat grey band, a turquoise triangle ---- */
   & .tl .th-head { background: var(--band); border-bottom-color: var(--band);
-    & .th-mark { width: 10px; height: 6px; margin-right: 1px; transform: none; clip-path: polygon(0 0, 100% 0, 0 100%); background: var(--th-acc); }
+    & .th-mark { width: 10px; height: 6px; margin-right: 1px; transform: none; clip-path: polygon(0 0, 100% 0, 50% 100%); background: var(--th-acc); }
     & .th-pattern { visibility: hidden; }
     & .th-tag { color: #e6eef1; }
   }

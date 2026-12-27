@@ -113,7 +113,8 @@ function wrong(was, now) {
   if (was.row === 'in') return '';
   if (was.row === 'around' && !was.hard) return dh > 0.5 ? 'taller' : '';
   if (was.bar) return up > 0.5 || side > 12 ? 'moved' : '';
-  if (was.key) return up > 0.5 || side > 4 ? 'moved' : '';
+  // 4 px, and the fractions two neighbours share
+  if (was.key) return up > 0.5 || side > 4.9 ? 'moved' : '';
   if (was.side) return up > 0.5 || right > 0.5 ? 'moved' : '';
   if (was.hard) return up > 0.5 || side > 0.5 ? 'moved' : '';
   // ornament without a word changes its shape, a word its height: the middle of the line stays
