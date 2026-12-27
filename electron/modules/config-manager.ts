@@ -5,6 +5,7 @@ import { linuxDefaultLogPath } from './linux-game-paths';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
 import { pickKey } from '../../shared/location/keys';
+import { noticeSeenBy } from '../../shared/location/ask';
 import type { UploadRecords } from './log-upload';
 import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
@@ -525,6 +526,7 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
     if (ok) (store as any).set(k, k === 'locationAskKey' ? pickKey(v) : v);
     if (ok && k === 'locationAskKey') (store as any).set('locationAskKeyDropped', 0); // a choice was made
   }
+  if (noticeSeenBy(patch)) setLocationNotice({ shown: true });
   return getTelemetrySettings();
 }
 

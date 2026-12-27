@@ -110,6 +110,15 @@ export class AutoAsk {
       return;
     }
     const now = d.now();
+    // Switched off and the own key not pressed: no key is read and no window looked at. What the chat does meanwhile
+    // is unknown, so afterwards it is as before the first answer.
+    if (now >= this.#onceUntil && !(d.on() && d.noticeShown())) {
+      this.#watch.reset();
+      this.#held.clear();
+      this.#lastKeyAt = null;
+      this.#answered = false;
+      return this.#wait(d.on() ? 'the notice line has not been on screen' : 'switched off');
+    }
     const inFront = d.keys.gameInFront();
     for (const vk of WATCHED_KEYS) {
       const down = d.keys.down(vk);
@@ -123,8 +132,6 @@ export class AutoAsk {
 
     const once = now < this.#onceUntil;
     if (!once && this.#stopped) return; // said when it stopped
-    if (!once && !d.on()) return this.#wait('switched off');
-    if (!once && !d.noticeShown()) return this.#wait('the notice line has not been on screen');
     const situation = d.situation(now);
     if (!situation) return this.#wait('no live telemetry');
     if (!once) {
