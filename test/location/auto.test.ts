@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { needAsk, clampGap, noticeSeenBy, type AskInput } from '../../shared/location/ask';
+import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
 import { badMoment, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
 import { AutoAsk, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
@@ -159,17 +159,16 @@ test("typing: the player's own copy is never pasted into the chat", async () => 
   assert.deepEqual(f.sent, []);
 });
 
-function auto(opts: { answer?: string | null; on?: boolean; shown?: boolean; kind?: AskInput['situation'] } = {}) {
+function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['situation'] } = {}) {
   const { f, copy, isOpen } = fake(opts);
   const got: number[] = [];
   const status: string[] = [];
   const lines: string[] = [];
-  const state = { now: T, on: opts.on ?? true, shown: opts.shown ?? true, kind: opts.kind ?? ('standing' as AskInput['situation']), down: new Set<number>() };
+  const state = { now: T, on: opts.on ?? true, kind: opts.kind ?? ('standing' as AskInput['situation']), down: new Set<number>() };
   const deps: AutoDeps = {
     keys: { ...f.keys, down: (vk) => state.down.has(vk), capsLock: () => false },
     now: () => state.now,
     on: () => state.on,
-    noticeShown: () => state.shown,
     gameRunning: () => true,
     situation: (now) => ({ gapS: 30, liveSince: T - 60_000, fixAt: null, position: null, situation: state.kind, standingSince: now - 1000, arrivedAt: null, inTown: false }),
     moment: () => ({ menu: false, down: false, lastFightAt: null, landing: false, jumping: false }),
@@ -186,19 +185,20 @@ function auto(opts: { answer?: string | null; on?: boolean; shown?: boolean; kin
   return { a: new AutoAsk(deps), f, got, status, lines, state, isOpen };
 }
 
-test('auto: asks, takes the reading, gives the copied text back', async () => {
+test('auto: nothing has to be seen or answered first; asks, takes the reading, gives the copied text back', async () => {
   const { a, f, got } = auto();
   await a.tick();
   assert.deepEqual(got, [1000.5]);
   assert.equal(f.clip, 'my own note');
 });
 
-test('auto: nothing before the line was shown, or when switched off', async () => {
-  for (const o of [{ shown: false }, { on: false }]) {
-    const { a, f } = auto(o);
+test('auto: switched off, it never asks, however good the moment', async () => {
+  const { a, f, state } = auto({ on: false });
+  for (let i = 0; i < 5; i++) {
     await a.tick();
-    assert.deepEqual(f.pressed, []);
+    state.now += 60_000;
   }
+  assert.deepEqual(f.pressed, []);
 });
 
 test('auto: until the game has answered once, only while standing still', async () => {
@@ -248,7 +248,7 @@ test('auto: a reading of the player’s own starts it again', async () => {
 });
 
 test('auto: the own key does it once, also with the switch off', async () => {
-  const { a, f, state } = auto({ on: false, shown: false });
+  const { a, f, state } = auto({ on: false });
   a.askOnce();
   await a.tick();
   state.now += 60_000;
@@ -270,12 +270,6 @@ test('auto: switched off, no key is read and no window looked at; the own key al
   await a.tick();
   assert.ok(reads.keys > 0);
   assert.equal(got.length, 1);
-});
-
-test('auto: with the notice not yet seen nothing is read either; turning the switch on in the settings counts', () => {
-  assert.equal(noticeSeenBy({ locationAutoAsk: true }), true);
-  assert.equal(noticeSeenBy({ locationAutoAsk: false }), false);
-  assert.equal(noticeSeenBy({}), false);
 });
 
 function board(formats: string[], text = 'note') {

@@ -13,7 +13,6 @@ import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import TelemetryPage from '../telemetry/TelemetryPage.vue';
 import WebSkeleton from '../main-window/WebSkeleton.vue';
 import MapSharePrompt from '../components/MapSharePrompt.vue';
-import LocationNotice from '../components/LocationNotice.vue';
 import { CircleUser, Settings } from 'lucide-vue-next';
 
 const api = window.voidlogMainView;
@@ -162,7 +161,6 @@ onBeforeUnmount(() => {
       <i class="load" :class="{ busy }" aria-hidden="true" />
     </header>
     <MapSharePrompt />
-    <LocationNotice />
     </div>
 
     <div class="mw-body">
