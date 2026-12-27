@@ -360,7 +360,7 @@ pub fn run(a: &Args) -> R<Value> {
     let (molten, parts): (Vec<_>, Vec<_>) = parts.into_iter().partition(|(i, _)| melts(&groups[*i].base));
     let rock = molten.first().map(|(_, part)| part.kind);
     // `skin.picture`: the skin gets a baked picture of this many pixels square, lit from the pieces as they are
-    let picture = station["skin"]["picture"].as_u64().map(|v| v.clamp(64, 2048) as usize);
+    let picture = station["skin"]["picture"].as_u64().map(|v| v.clamp(64, 3072) as usize);
     let mut pieces = sheet::Pieces::default();
     let mut worn: HashMap<(String, usize), u32> = HashMap::new();
     for (i, part) in &molten {
@@ -557,6 +557,19 @@ pub fn run(a: &Args) -> R<Value> {
             }
             soup.surf.push(kind);
         }
+        // `bore.rings`: so many faint ledges further down, in `bore.ring`'s colour
+        let count = station["bore"]["rings"].as_u64().unwrap_or(0).min(8) as usize;
+        if count > 0 {
+            let mut faint = plain(hex(station["bore"]["ring"].as_str().unwrap_or("")));
+            faint.rough = 1.0;
+            let kind = surfaces.add(faint);
+            for tri in pit.rings(count).chunks_exact(3) {
+                for &p in tri {
+                    push(&mut soup, p, [0.0, 0.0, 1.0]);
+                }
+                soup.surf.push(kind);
+            }
+        }
     }
 
     // ---- the hangars' own light and the lamps: places from the game, colours and strengths from the paint ----
@@ -619,7 +632,11 @@ pub fn run(a: &Args) -> R<Value> {
     let mut glows: Vec<[f64; 3]> = Vec::new();
     if baked.is_some() && !rule.is_null() {
         let made = lamps::place(rule, rows.iter().map(|(_, path, m)| (*path, [m[0][3], m[1][3], m[2][3]])), &soup.p)?;
-        glows = made.iter().step_by(5).map(|l| [l[0], l[1], l[2] + 24.0]).collect();
+        // `skin.glowEvery`, `skin.glowLift`: which of them, and how far above itself each one's light stands (a skin of
+        // coarse rock swallows a lamp that sits close to it)
+        let every = station["skin"]["glowEvery"].as_u64().unwrap_or(5).max(1) as usize;
+        let lift = station["skin"]["glowLift"].as_f64().unwrap_or(24.0);
+        glows = made.iter().step_by(every).map(|l| [l[0], l[1], l[2] + lift]).collect();
         lamps.extend(made);
     }
     // the bore's own ring of amber, every fourth throwing its light on the rock round it
@@ -630,7 +647,7 @@ pub fn run(a: &Args) -> R<Value> {
             if i % 4 == 0 {
                 // out over the rock, not the hole
                 let out = |i: usize| at[i] + (at[i] - pit.at[i]) * 0.12;
-                glows.push([out(0), out(1), at[2] + 30.0]);
+                glows.push([out(0), out(1), at[2] + station["skin"]["glowLift"].as_f64().unwrap_or(30.0)]);
             }
         }
     }
@@ -683,6 +700,11 @@ pub fn run(a: &Args) -> R<Value> {
         lights.tint = std::array::from_fn(|i| station["skin"]["tint"][i].as_f64().unwrap_or(1.0));
         // `skin.glow`: what the lamps throw on the rock, so many times as strong
         let glow = sheet::GLOW * station["skin"]["glow"].as_f64().unwrap_or(1.0);
+        // `skin.cracks`, `skin.hard`: how sharp the rock looks
+        lights.cracks = station["skin"]["cracks"].as_f64().unwrap_or(lights.cracks);
+        lights.hard = station["skin"]["hard"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+        // `skin.glowReach`: metres a lamp's light is looked for
+        lights.reach = station["skin"]["glowReach"].as_f64().unwrap_or(sheet::LAMP_REACH);
         lights.points = glows.iter().map(|&at| (at, sheet::AMBER.map(|v| v * glow))).collect();
         let gain = station["skin"]["gain"].as_f64().unwrap_or(sheet::GAIN);
         let drawn = sheet::paint(&made, &unwrapped, &pieces, &others, &lights, size, gain);

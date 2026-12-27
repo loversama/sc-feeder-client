@@ -419,6 +419,9 @@ fn stone(dark: [f64; 3], pale: [f64; 3], p: [f64; 3], open: f64) -> [f64; 3] {
     std::array::from_fn(|i| (dark[i] + (pale[i] - dark[i]) * t) * (1.0 + [-0.05, 0.0, 0.06][i] * blue) * shade * STONE)
 }
 
+/// A warm lamp's colour in a picture.
+const WARM: &str = "#ffb050";
+
 struct Painting<'a> {
     soup: &'a Soup,
     index: &'a [u32],
@@ -433,6 +436,9 @@ struct Painting<'a> {
     round: bool,
     snow: [f64; 3],
     rock: Option<&'a (usize, Picture)>,
+    /// metres a lamp's dot is across at least, and the warm pool round each warm lamp: metres and strength
+    dot: f64,
+    pool: Option<(f64, f64)>,
 }
 
 impl Painting<'_> {
@@ -579,10 +585,38 @@ impl Painting<'_> {
                 }
             }
         });
+        // `skin.pool`: the warmth a warm lamp leaves on what lies round and below it, too faint in the rock's own
+        // light to carry from above
+        if let Some((reach, strength)) = self.pool.filter(|_| !sky.night) {
+            let rad = (reach / (2.0 * self.half)) * w as f64;
+            let amber = [255.0, 150.0, 45.0];
+            for l in self.dots.iter().filter(|l| l.shown == WARM) {
+                let (cx, cy) = (((l.at[0] / self.half + 1.0) / 2.0) * w as f64, ((1.0 - l.at[1] / self.half) / 2.0) * w as f64);
+                let mut y = (cy - rad).floor().max(0.0);
+                while y <= (cy + rad).ceil().min(w as f64 - 1.0) {
+                    let mut x = (cx - rad).floor().max(0.0);
+                    while x <= (cx + rad).ceil().min(w as f64 - 1.0) {
+                        let k = y as usize * w + x as usize;
+                        let d = (x + 0.5 - cx).hypot(y + 0.5 - cy) / rad;
+                        x += 1.0;
+                        if d >= 1.0 || px[k * 4 + 3] == 0 || depth_of[k] as f64 > l.at[2] + 40.0 {
+                            continue;
+                        }
+                        // on what is there, the pale parts taking more than the black ones
+                        let a = strength * (1.0 - d) * (1.0 - d);
+                        for c in 0..3 {
+                            let there = px[k * 4 + c] as f64;
+                            px[k * 4 + c] = byte(there + amber[c] * a * (0.25 + there / 255.0));
+                        }
+                    }
+                    y += 1.0;
+                }
+            }
+        }
         // the lamps: a small bright point in a soft halo, over whatever is not above them
         for l in self.own.iter().chain(self.dots) {
             let (cx, cy) = (((l.at[0] / self.half + 1.0) / 2.0) * w as f64, ((1.0 - l.at[1] / self.half) / 2.0) * w as f64);
-            let rad = (if sky.night { 2.8f64 } else { 2.0 }).max((7.0 / (2.0 * self.half)) * w as f64);
+            let rad = (if sky.night { 2.8f64 } else { 2.0 }).max((self.dot / (2.0 * self.half)) * w as f64);
             let shown = shown_rgb(&l.shown);
             let mut y = (cy - rad).floor().max(0.0);
             while y <= (cy + rad).ceil().min(w as f64 - 1.0) {
@@ -856,7 +890,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     let dots: Vec<Lamp> = lamps
         .iter()
         .filter(|_| d.rock.is_some())
-        .map(|l| Lamp { at: [l[0], l[1], l[2]], colour: [0.0; 3], shown: ["#ffb050", "#ffffff", "#ff4030"][(l[3] as usize).min(2)].into(), power: 0.8, tint: 0.0, reach: 0.0 })
+        .map(|l| Lamp { at: [l[0], l[1], l[2]], colour: [0.0; 3], shown: [WARM, "#ffffff", "#ff4030"][(l[3] as usize).min(2)].into(), power: 0.8, tint: 0.0, reach: 0.0 })
         .collect();
     let painting = Painting {
         soup: &d.soup,
@@ -869,6 +903,8 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         half,
         round: !station["ground"].is_null(),
         rock: d.rock.as_ref(),
+        dot: station["skin"]["dot"].as_f64().unwrap_or(7.0),
+        pool: station["skin"]["pool"]["reach"].as_f64().map(|reach| (reach, station["skin"]["pool"]["strength"].as_f64().unwrap_or(0.3))),
         snow: if family["light"]["snow"].is_null() { [1.0; 3] } else { three(&family["light"]["snow"]) },
     };
     let top_size = station["topSize"].as_u64().unwrap_or(1024) as usize;

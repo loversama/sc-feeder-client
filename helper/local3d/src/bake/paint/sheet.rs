@@ -224,15 +224,21 @@ pub struct Lights {
     pub sky_light: V,
     /// lamps: where, and colour times watts
     pub points: Vec<(V, V)>,
+    /// metres past which a lamp's light is not worth looking for
+    pub reach: f64,
     /// every finished pixel times this: a place's own cast
     pub tint: V,
+    /// how strongly the cracks of the original surface show
+    pub cracks: f64,
+    /// 0 to 1: light falls on the skin's own flat faces instead of its rounded ones, so that edges stay hard
+    pub hard: f64,
 }
 
 pub const AMBER: V = [1.0, 0.36, 0.05];
 /// Watts of a lamp that lights the rock round it.
 pub const GLOW: f64 = 30_000.0;
 /// Past this a lamp's light is not worth looking for, metres.
-const LAMP_REACH: f64 = 220.0;
+pub const LAMP_REACH: f64 = 220.0;
 
 /// The light the map's baked bodies have (scripts/breakers/bake.py): one hard cold star, two weak blue fills from
 /// behind it and a faint sky. `az`, `el`: degrees, as in the paint files.
@@ -244,7 +250,10 @@ pub fn baked_lights(az: f64, el: f64) -> Lights {
         fills: vec![(direction(az + 180.0, 7.0), times([0.2, 0.4, 0.8], 0.42)), (direction(az + 99.0, 3.0), times([0.2, 0.38, 0.75], 0.16))],
         sky_light: times([0.018, 0.034, 0.065], 0.35),
         points: Vec::new(),
+        reach: LAMP_REACH,
         tint: [1.0; 3],
+        cracks: CRACKS,
+        hard: 0.0,
     }
 }
 
@@ -444,13 +453,16 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
                     .map(|(_, tri, u, v)| original(pieces, tri, u, v))
                     .unwrap_or(Spot { cracks: [0.0; 3], albedo: mean });
                 albedo = along(albedo, spot.albedo, 0.25);
-                cracks += 0.25 * (1.0 + CRACKS * dot(spot.cracks, lights.sun).clamp(-0.5, 0.5)).clamp(0.4, 1.7);
+                cracks += 0.25 * (1.0 + lights.cracks * dot(spot.cracks, lights.sun).clamp(-0.5, 0.5)).clamp(0.4, 1.7);
             }
             // the light falls on the unthinned skin under this pixel, with all its edges
             let (p, n) = clean.hit(along(p, n, reach), n.map(|w| -w), 2.0 * reach).map_or((p, n), |(_, tri, u, v)| {
                 let [a, b, c] = [0, 1, 2].map(|j| fine.index[tri * 3 + j] as usize);
                 let mix = |from: &[V]| along(along(from[a].map(|c| c * (1.0 - u - v)), from[b], u), from[c], v);
-                (mix(&fine.p), unit(mix(&fine.n)))
+                let [fa, fb, fc] = [a, b, c].map(|j| fine.p[j]);
+                let flat = unit(cross(sub(fb, fa), sub(fc, fa)));
+                let smooth = unit(mix(&fine.n));
+                (mix(&fine.p), unit(along(smooth, sub(flat, smooth), lights.hard)))
             });
             let from = along(p, n, 1.0);
             let mut light = [0.0; 3];
@@ -477,7 +489,7 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
             for &(at, colour) in &lights.points {
                 let to = sub(at, from);
                 let far = dot(to, to);
-                if far > LAMP_REACH * LAMP_REACH || far < 1.0 {
+                if far > lights.reach * lights.reach || far < 1.0 {
                     continue;
                 }
                 let long = far.sqrt();
@@ -572,7 +584,7 @@ mod tests {
         let skin = melt(&pieces.p, 4.0, 400, 10.0, None).unwrap();
         let mesh = unwrap(&skin, 128);
         let none = Bvh::new(&[]);
-        let lights = Lights { sun: [0.0, 0.0, 1.0], sun_light: [3.0; 3], fills: vec![([0.0, 0.0, -1.0], [0.1; 3])], sky_light: [0.05; 3], points: Vec::new(), tint: [1.0; 3] };
+        let lights = Lights { sun: [0.0, 0.0, 1.0], sun_light: [3.0; 3], fills: vec![([0.0, 0.0, -1.0], [0.1; 3])], sky_light: [0.05; 3], points: Vec::new(), reach: super::LAMP_REACH, tint: [1.0; 3], cracks: super::CRACKS, hard: 0.0 };
         let run = |threads| {
             let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
             pool.install(|| paint(&skin, &mesh, &pieces, &none, &lights, 128, 1.0))

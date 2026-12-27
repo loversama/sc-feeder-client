@@ -9,6 +9,8 @@ type V = [f64; 3];
 const LIP: f64 = 6.0;
 /// Faces round the shaft.
 const SIDES: usize = 32;
+/// Metres a ledge is wide.
+const RING: f64 = 30.0;
 
 pub struct Bore {
     /// the middle of the mouth, in the painter's frame
@@ -62,6 +64,26 @@ impl Bore {
         out
     }
 
+    /// Flat ledges, three corners to a triangle, all facing up: each further down and narrower than the one before.
+    pub fn rings(&self, count: usize) -> Vec<V> {
+        let mut out = Vec::with_capacity(count * SIDES * 6);
+        for k in 1..=count {
+            let part = k as f64 / (count + 1) as f64;
+            let (wide, down) = (self.radius * (1.0 - 0.7 * part), self.depth * 0.4 * part);
+            let at = |i: usize, r: f64| {
+                let (sin, cos) = (i as f64 / SIDES as f64 * std::f64::consts::TAU).sin_cos();
+                [self.at[0] + cos * r, self.at[1] + sin * r, self.at[2] - down]
+            };
+            for i in 0..SIDES {
+                let (a, b) = (at(i, wide), at(i + 1, wide));
+                let inner = wide - RING.min(wide / 2.0);
+                let (c, d) = (at(i, inner), at(i + 1, inner));
+                out.extend([a, b, c, b, d, c]);
+            }
+        }
+        out
+    }
+
     /// Places for so many lamps round the mouth.
     pub fn rim(&self, count: usize) -> impl Iterator<Item = V> + '_ {
         (0..count).map(move |i| self.round(i, count, 0.0).0)
@@ -85,6 +107,18 @@ mod tests {
         bore().clear(&mut soup);
         assert_eq!(soup.surf, [2, 3]);
         assert_eq!((soup.p.len(), soup.n.len(), soup.uv.len()), (18, 18, 12));
+    }
+
+    #[test]
+    fn ledges_face_up_and_go_down_and_in() {
+        let rings = bore().rings(2);
+        assert_eq!(rings.len(), 2 * super::SIDES * 6);
+        for t in rings.chunks_exact(3) {
+            let (a, b): ([f64; 3], [f64; 3]) = (std::array::from_fn(|i| t[1][i] - t[0][i]), std::array::from_fn(|i| t[2][i] - t[0][i]));
+            assert!(a[0] * b[1] - a[1] * b[0] > 0.0);
+        }
+        let (first, last) = (rings[0], rings[rings.len() / 2]);
+        assert!(last[2] < first[2] && last[0] < first[0] && first[2] < 50.0);
     }
 
     #[test]
