@@ -15,6 +15,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import * as logger from '../logger';
 import { getPreloadPath } from '../window-manager';
+import { quitStarted } from '../quit-guard';
 import { getTelemetrySettings, getPartyOverlaySettings } from '../config-manager';
 import { getOverlayState, getOverlayOwn } from './telemetry-manager';
 import { pushDebugEvent } from './debug-bus';
@@ -115,6 +116,7 @@ function stopPush(): void {
 
 /** Show/hide according to settings + game state. */
 export function refreshOverlay(): void {
+  if (quitStarted()) return;
   const s = getTelemetrySettings();
   const shouldShow = s.overlayEnabled && !hiddenByHotkey && (isGameRunning() || s.overlayAlwaysShow);
   if (shouldShow) {

@@ -8,6 +8,7 @@ import * as logger from '../logger';
 import { getPreloadPath } from '../window-manager';
 import { getPartyOverlaySettings, getTelemetrySettings } from '../config-manager';
 import { isGameRunning } from '../game-state';
+import { quitStarted } from '../quit-guard';
 import { pickDisplay } from '../overlay/party-overlay-settings';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { STRIP_PX } from '../../../shared/location/compass';
@@ -97,6 +98,7 @@ function createWindow(): BrowserWindow {
 }
 
 function tick(): void {
+  if (quitStarted()) return;
   const on = getTelemetrySettings().compassOverlay;
   const running = isGameRunning();
   const view = running ? getRouteView() : null;

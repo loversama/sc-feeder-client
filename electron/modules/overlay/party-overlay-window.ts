@@ -21,6 +21,7 @@ import { getPartyOverlaySettings, getTelemetrySettings, migratePartyOverlayDefau
 import { getAuthStatus } from '../auth-manager';
 import { getServerLink } from '../server-connection';
 import { isGameRunning, onGamePoll, syncOverlayFeature } from '../telemetry/overlay-window';
+import { quitStarted } from '../quit-guard';
 import { PartyOverlayFeed, type PartyOverlayState } from './party-overlay-feed';
 import { getLogParty, onLogParty } from '../log-party';
 import { checkOverlay, checkSoon, type OverlayCheck } from './overlay-check';
@@ -203,6 +204,7 @@ function send(state: PartyOverlayState): void {
 
 /** Show/hide according to settings + game state. */
 export function refreshPartyOverlay(): void {
+  if (quitStarted()) return;
   const s = getPartyOverlaySettings();
   const alwaysShow = getTelemetrySettings().overlayAlwaysShow; // the debug overlay's "show without the game" testing switch
   const running = isGameRunning();

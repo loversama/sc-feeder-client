@@ -153,6 +153,10 @@ jobs:
         if: matrix.os == 'ubuntu-latest'
         run: xvfb-run -a npm run test:preload
 
+      - name: A quit goes through with a timer that reopens its window
+        if: matrix.os == 'ubuntu-latest'
+        run: xvfb-run -a npm run test:quit
+
   # Minimise, maximise and close in every window, as the operating system delivers a click, at 100, 125 and 150 %.
   # Linux: a real pointer on a virtual display. Windows: what the system finds at each button (WM_NCHITTEST).
   window-buttons:

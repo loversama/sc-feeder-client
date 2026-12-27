@@ -28,6 +28,7 @@ import { initOverlay, destroyOverlay } from './telemetry/overlay-window';
 import { initPartyOverlay, destroyPartyOverlay } from './overlay/party-overlay-window';
 import { initLocation, stopLocation } from './location/location-manager';
 import { initCompass, destroyCompass } from './location/compass-window';
+import { initQuitGuard } from './quit-guard';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
 import { registerMapSharePrompt } from './map-share-prompt';
@@ -638,6 +639,7 @@ export function initialize() {
         }
     });
     app.on('window-all-closed', onWindowAllClosed);
+    initQuitGuard([destroyCompass, destroyPartyOverlay, destroyOverlay]);
     app.on('activate', onActivate);
 
     // Use 'before-quit' to set the flag, 'will-quit' for cleanup

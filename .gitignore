@@ -156,3 +156,4 @@ test/search/.out/
 test/panels/.out-people
 test/overlay-parity/.out/
 test/location/.out/
+test/quit/.out/
