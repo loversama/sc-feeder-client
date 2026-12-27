@@ -87,7 +87,7 @@ export interface ThemeRing {
 /** Lettering. Titles take the title face; the big speed number may take `number`. All else stays Inter. */
 export type FaceId =
   | 'inter' | 'share-tech-mono' | 'titillium' | 'barlow-condensed' | 'barlow-condensed-italic'
-  | 'vt323' | 'quantico' | 'chakra-petch' | 'electrolize' | 'orbital'
+  | 'vt323' | 'barlow-semi-condensed' | 'quantico' | 'chakra-petch' | 'electrolize' | 'orbital'
   /** only for the worst-case test theme: titles about half as wide again */
   | 'test-wide';
 

@@ -19,10 +19,14 @@
     /* still scan lines, once per page: the panels are see-through */
     background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.34) 0 1px, transparent 1px 3px), radial-gradient(ellipse at 50% 40%, #21170c, var(--th-bg) 78%);
   }
-  /* ---- letters ---- */
-  & .tl :is(h2, h3, .ttl, .tl-k, .tl-sub, .tl-state, .tl-empty, .tag, .chip, .id span, .cell span, .link, .rail button, .latest, .run b, small, em, .w, .tg, .ticker b, .bar button, .type i, dt, .counts b) { font-family: 'Term Label', Inter, sans-serif; letter-spacing: 0.03em; }
-  & .tl :is(.tl-v, .modes > span, .modes > b, .id b, .cell b, .lamp b, .vm b, .bar p b, .sides b, .name) { font-family: 'Term', Inter, sans-serif; letter-spacing: 0; }
-  & .tl :is(.tl-v, .tl-st, .name, .id b, .cell b, .kv b, .g > span, .rows .tl-k, .modes q) { text-transform: uppercase; }
+  /* ---- letters ('.w' is a vital's name and also the box of every widget: rows take the large cut from there) ---- */
+  & .tl :is(h2, h3, .ttl, .tl-k, .tl-sub, .tl-state, .tl-empty, .tag, .chip, .id span, .cells > .cell > span, .link, .rail button, .latest, .run b, small, em, .w, .tg, .ticker b, .bar button, .type i, dt, .counts b) { font-family: 'Term Label', Inter, sans-serif; letter-spacing: 0.03em; }
+  & .tl :is(.tl-v, .modes > span, .modes > b, .id b, .cells > .cell > b, .lamp b, .vm b, .bar p b, .sides b, .name, .type b, .arms b, .kv b) { font-family: 'Term', Inter, sans-serif; letter-spacing: 0; }
+  /* capitals everywhere, names too: nothing changes case in the middle of a line */
+  & .tl { text-transform: uppercase; }
+  & .tl :is(button, .modes q, .rows .tl-k) { text-transform: uppercase; }
+  /* units stay small letters: m is metre or minute, never M */
+  & .tl :is(input, .pm-list, .ag, .run time, .ticker time) { text-transform: none; }
   & .tl :is(.tl-v small, .n small) { font-family: 'Term', Inter, sans-serif; text-transform: none; }
   & .tl .tl-st > em { letter-spacing: 0.03em; }
   & .tl :is(h3, .ttl, .bar .id b) { text-shadow: 0 0 9px color-mix(in srgb, var(--th-acc) 55%, transparent); }
@@ -104,6 +108,7 @@
 
   /* ================= kill feed ================= */
   & body, & .kill-feed-container { background: repeating-linear-gradient(0deg, rgba(0, 0, 0, 0.34) 0 1px, transparent 1px 3px), var(--th-bg); }
+  & :is(.kill-feed-container, .feed), & .story :is(time, .toggle) { text-transform: uppercase; }
   & .kill-feed-container { & > * { background: none; } color: var(--th-text); font-family: 'Term Text', Inter, sans-serif; }
   & :is(.controls-container, .status-bar) { background: none; border-bottom-color: transparent; position: relative; }
   /* the two lines under search and status */
@@ -128,7 +133,6 @@
     --tone: var(--th-faint); --ink: var(--th-dim); color: var(--th-text);
     & time { font-family: 'Term Text', Inter, sans-serif; color: var(--th-dim) !important; }
     & .sentence { font-family: 'Term Head', Inter, sans-serif; font-weight: 400; color: var(--th-text); text-transform: uppercase; }
-    & .sentence :is(.wiki-name, a, [class*='name']) { text-transform: none; }
     & .facts { font-family: 'Term Prose', Inter, sans-serif; color: var(--th-dim); }
     & .facts > span + span::before { background: var(--th-faint); }
     & .mark { color: var(--th-title); border-color: var(--th-acc2); }
