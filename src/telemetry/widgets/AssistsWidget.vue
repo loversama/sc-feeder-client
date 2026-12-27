@@ -25,7 +25,7 @@ const WORD = { on: 'On', armed: 'Armed', off: 'Off' } as const;
   <TlPanel title="Flight assists" :tag="items.length ? 'IFCS' : ''">
     <div v-if="items.length" class="as">
       <ul class="tl-rows">
-        <li v-for="a in items" :key="a.label" class="tl-st" :class="a.state" :title="a.title">
+        <li v-for="a in items" :key="a.label" class="tl-st th-lamp" :class="a.state" :title="a.title">
           <i /><span>{{ SHORT[a.label] ?? a.label }}</span><em>{{ WORD[a.state] }}</em>
         </li>
         <li v-for="i in fill2" :key="`two${i}`" class="fill two" aria-hidden="true" />

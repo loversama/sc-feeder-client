@@ -5,7 +5,7 @@
  */
 import { computed } from 'vue';
 
-const props = withDefaults(defineProps<{ points: Array<number | null>; max?: number; min?: number; tone?: 'acc' | 'warn' | 'bad' }>(), { max: undefined, min: 0, tone: 'acc' });
+const props = withDefaults(defineProps<{ points: Array<number | null>; max?: number; min?: number; tone?: 'acc' | 'warn' | 'bad' | 'shield' | 'heart' }>(), { max: undefined, min: 0, tone: 'acc' });
 
 const W = 200;
 const H = 60;
@@ -47,6 +47,8 @@ const shape = computed(() => {
 
 <style scoped>
 .tl-spark { display: block; width: 100%; height: 100%; min-height: 0; color: var(--tl-acc); }
+.t-shield { color: var(--tl-shield); }
+.t-heart { color: var(--tl-heart); }
 .t-warn { color: var(--tl-warn); }
 .t-bad { color: var(--tl-bad); }
 .area { fill: currentColor; opacity: 0.14; }

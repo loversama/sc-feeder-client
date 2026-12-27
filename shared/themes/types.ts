@@ -45,6 +45,8 @@ export interface ThemeColors {
   shield: string;
   /** a calm heart line. Warning and danger stay as everywhere */
   heart: string;
+  /** the lighter form of the heart colour */
+  heartHi: string;
   /** the solid alarm block, red in every theme. Nothing else may be filled with it */
   alarm: string;
   /** word or icon on the alarm block */
@@ -76,15 +78,25 @@ export interface ThemeKeys {
 }
 
 export interface ThemeRing {
+  /** the dial's outline; the compass, sides and numbers stay where they are */
+  shape: 'circle' | 'ellipse';
+  line: 'single' | 'double';
+  /** the tick scale turns with the heading */
+  turning: boolean;
   ticks: 'plain' | 'fine' | 'degree' | 'pointed';
   /** only outside the compass circle, on the still layer */
-  ornament: 'none' | 'double' | 'arcs' | 'spikes' | 'layers' | 'chevrons';
-  shields: 'solid' | 'blocks' | 'outline' | 'bracket' | 'wedge';
+  ornament: 'none' | 'double' | 'arcs' | 'spikes' | 'layers' | 'chevrons' | 'contour' | 'louvre';
+  shields: 'solid' | 'blocks' | 'outline' | 'bracket' | 'wedge' | 'arcs' | 'cased-arcs';
+  /** the numbers of the four shield sides */
+  numbers: 'plain' | 'underlined';
 }
 
-/** Lettering. Titles take the title face; the big speed number may take `number`. All else stays Inter. */
+/**
+ * Lettering: panel titles, values, running text, and the big speed number each take a face of their own.
+ * A face used for values or numbers needs digits of one width, so nothing jumps while they change.
+ */
 export type FaceId =
-  | 'inter' | 'share-tech-mono' | 'titillium' | 'barlow-condensed' | 'barlow-condensed-italic'
+  | 'inter' | 'vt323' | 'share-tech' | 'share-tech-mono' | 'titillium' | 'barlow-condensed' | 'barlow-condensed-italic' | 'barlow-semi-condensed'
   | 'quantico' | 'chakra-petch' | 'electrolize' | 'orbital'
   /** only for the worst-case test theme: titles about half as wide again */
   | 'test-wide';
@@ -99,9 +111,17 @@ export interface Theme {
   title: ThemeTitle;
   keys: ThemeKeys;
   /** same height and same meaning in all of them */
-  bars: 'blocks' | 'ticks' | 'slanted' | 'outlined' | 'smooth';
+  bars: 'blocks' | 'ticks' | 'slanted' | 'outlined' | 'smooth' | 'framed';
+  /** system lamps and status marks */
+  lamps: 'cell' | 'capsule' | 'bracket' | 'eight';
+  /** every word in capitals, names and running text too */
+  capitals: boolean;
+  /** a value that is low: its colour alone, or a box round it as well */
+  lowValues: 'plain' | 'boxed';
+  /** what fills a trend line down to its base */
+  graph: 'area' | 'dots';
   ring: ThemeRing;
-  face: { title: FaceId; number: FaceId };
+  face: { title: FaceId; value: FaceId; text: FaceId; number: FaceId };
   /** the page ground only, still, never under a camera or the map */
   ground: 'none' | 'scanlines' | 'honeycomb' | 'grid' | 'plates';
   /** how an empty or waiting state frames its one line */
