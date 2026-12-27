@@ -49,6 +49,9 @@ const { targetId } = await send('Target.createTarget', { url: 'about:blank' });
 const { sessionId } = await send('Target.attachToTarget', { targetId, flatten: true });
 const cdp = (m, p) => send(m, p, sessionId);
 const run = async (expression) => { const r = await cdp('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description ?? r.exceptionDetails.text); return r.result.value; };
+// the same clock in every run, so that two runs can be compared picture by picture
+await cdp('Page.enable');
+await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `{ const D = Date, t0 = D.UTC(2026, 11, 27, 15, 20, 10); const now = () => t0 + Math.floor(performance.now()); window.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(now()); } static now() { return now(); } }; }` });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // the box round a low value reaches 3 px past its digits on purpose: left out while measuring
