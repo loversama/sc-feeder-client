@@ -1,0 +1,82 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
+import { ALL_BODIES, pointOf } from '../../shared/location/geo';
+
+const T = Date.UTC(2026, 0, 1);
+const moon = ALL_BODIES.find((b) => b.system === 'stanton')!;
+const at = (lat: number, lon: number, name = 'Pin 1'): RouteSpot => ({ name, system: 'stanton', body: moon.id, lat, lon });
+const station: RouteSpot = { name: 'Station', system: 'stanton', space: { x: 1000, y: 0, z: 0 } };
+const route = (steps: Route['steps'], kind: Route['target']['kind'] = 'ground'): Route => ({ v: 1, id: 'test-route-1', rev: 1, target: { ...steps.at(-1)!.to, kind }, steps });
+const me = (lat: number, lon: number, o: Partial<NonNullable<RouteInput['me']>> = {}): NonNullable<RouteInput['me']> => ({
+  system: 'stanton', bodyId: moon.id, lat, lon, height: 1000, point: pointOf(moon, { lat, lon, height: 1000 }, T), error: 30, estimate: false, fixAt: T + 1, ...o,
+});
+const input = (o: Partial<RouteInput> = {}): RouteInput => ({ now: T, telemetry: true, system: 'stanton', path: [], jump: { phase: 'idle', distance: null, eta: null }, me: null, speed: null, ...o });
+
+test('a route is checked field by field and refused as a whole', () => {
+  const good = route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 2) }]);
+  assert.deepEqual(sanitizeRoute(good), good);
+  assert.equal(sanitizeRoute({ ...good, steps: [{ ...good.steps[0], say: `a\nb${'x'.repeat(90)}` }] })!.steps[0].say.length, 60);
+  const bad = [null, 7, { ...good, v: 2 }, { ...good, id: 'Short' }, { ...good, steps: [] }, { ...good, steps: Array(9).fill(good.steps[0]) },
+    { ...good, steps: [{ ...good.steps[0], kind: 'walk' }] }, { ...good, steps: [{ ...good.steps[0], to: at(91, 0) }] },
+    { ...good, steps: [{ ...good.steps[0], to: { name: 'x', system: 'stanton' } }] }, { ...good, steps: [{ ...good.steps[0], to: { ...at(1, 2), body: 'nowhere' } }] },
+    { ...good, extra: 'x'.repeat(5000) }];
+  for (const b of bad) assert.equal(sanitizeRoute(b), null, JSON.stringify(b)?.slice(0, 80));
+});
+
+test('over the ground: distance, bearing, and done within 200 m with an exact enough position', () => {
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 0) }]), T);
+  const i = input({ me: me(0, 0), speed: 100 });
+  const v = run.view(i);
+  assert.equal(Math.round(v.bearing!), 0);
+  assert.ok(v.distance! > 1000 && v.seconds! > 0);
+  run.advance(input({ me: me(1, 0, { error: 900 }) }));
+  assert.equal(run.status, 'running');
+  run.advance(input({ me: me(1, 0) }));
+  assert.equal(run.status, 'arrived');
+});
+
+test('quantum: a jump that ends counts once a new reading says it ended there', () => {
+  const run = new RouteRun(route([{ kind: 'quantum', say: 'Quantum to the station', to: station }, { kind: 'arrive', say: 'Fly in', to: station }]), T);
+  assert.equal(run.view(input()).stage, 'set');
+  run.advance(input({ jump: { phase: 'travelling', distance: 5000, eta: 4 } }));
+  assert.equal(run.view(input({ jump: { phase: 'travelling', distance: 5000, eta: 4 } })).stage, 'jumping');
+  run.advance(input({ now: T + 10 }));
+  assert.equal(run.index, 0, 'no reading yet');
+  run.advance(input({ now: T + 20, me: me(0, 0, { bodyId: null, point: { x: 30_000, y: 0, z: 0 }, fixAt: T + 15 }) }));
+  assert.equal(run.index, 1);
+});
+
+test('quantum and gate by the game\'s own place names', () => {
+  const run = new RouteRun(route([
+    { kind: 'quantum', say: 'Quantum to the gateway', to: station, match: ['Test_Gateway'] },
+    { kind: 'gate', say: 'Go through', to: { ...station, system: 'pyro' } },
+  ]), T);
+  run.advance(input({ path: ['test_gateway'] }));
+  assert.equal(run.index, 1);
+  run.advance(input({ system: 'pyro' }));
+  assert.equal(run.status, 'arrived');
+});
+
+test('no position over the ground: kept for a while, then lost', () => {
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 0) }]), T);
+  const far = run.view(input({ me: me(0, 0) })).distance;
+  assert.equal(run.view(input({ now: T + 100 })).stage, 'go');
+  const lost = run.view(input({ now: T + 100 + LOST_MS }));
+  assert.deepEqual([lost.stage, lost.distance, lost.needsReading], ['lost', far, true]);
+});
+
+test('the holder: same route keeps its step, two a second at most, a person\'s route runs out', () => {
+  const h = new RouteHolder();
+  const r = route([{ kind: 'ground', say: 'Go', to: at(1, 0) }, { kind: 'ground', say: 'Go on', to: at(2, 0) }], 'person');
+  assert.ok(h.set(r, T));
+  h.run!.next(T);
+  assert.equal(h.set(r, T + 100), false);
+  assert.ok(h.set(r, T + 1000));
+  assert.equal(h.run!.index, 1);
+  assert.ok(h.set({ ...r, rev: 2 }, T + 2000));
+  assert.equal(h.run!.index, 0);
+  assert.equal(h.expire(T + 2000 + PERSON_MS - 1), null);
+  assert.equal(h.expire(T + 2000 + PERSON_MS), r.id);
+  assert.equal(h.run, null);
+});
