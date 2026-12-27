@@ -45,7 +45,7 @@ fn regex(v: &Value) -> R<Regex> {
 const KEYS: &[&str] = &[
     "bit", "bits", "boxed", "centre", "expect", "far", "farError", "farPicture", "family", "finer", "game", "glow", "ground", "id", "lamps",
     "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "painted", "paletteBy", "palettes",
-    "radius", "ring", "shadows", "source", "split", "surfaces", "thin", "tips", "topSize", "turn", "v", "wear", "windows",
+    "radius", "ring", "shadows", "source", "split", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
 ];
 /// The same for one entry of `surfaces`, and for one placed piece of `leaveOut`.
 const SURFACE_KEYS: &[&str] = &["colour", "glow", "ground", "hidden", "light", "material", "mesh", "metal", "night", "plain", "rough", "scale", "snow", "stone", "sub", "texture"];
