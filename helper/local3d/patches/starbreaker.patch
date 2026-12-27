@@ -1,3 +1,15 @@
+diff --git a/crates/starbreaker-3d/src/character/blendshapes.rs b/crates/starbreaker-3d/src/character/blendshapes.rs
+index a999af5..c58bb15 100644
+--- a/crates/starbreaker-3d/src/character/blendshapes.rs
++++ b/crates/starbreaker-3d/src/character/blendshapes.rs
+@@ -77,6 +77,7 @@ pub struct MorphTarget {
+ 
+ /// Decoded set of all blendshapes for a head mesh.
+ #[derive(Debug)]
++#[derive(Clone)]
+ pub struct BlendShapes {
+     pub num_blendshapes: u32,
+     pub num_vertices: u32,
 diff --git a/crates/starbreaker-3d/src/character/carry.rs b/crates/starbreaker-3d/src/character/carry.rs
 index a6c2f47..f5352f9 100644
 --- a/crates/starbreaker-3d/src/character/carry.rs
@@ -11,6 +23,75 @@ index a6c2f47..f5352f9 100644
      Ok(values
          .iter()
          .flat_map(|ports| match ports {
+diff --git a/crates/starbreaker-3d/src/character/mod.rs b/crates/starbreaker-3d/src/character/mod.rs
+index e90e17b..a67b9b7 100644
+--- a/crates/starbreaker-3d/src/character/mod.rs
++++ b/crates/starbreaker-3d/src/character/mod.rs
+@@ -169,6 +169,64 @@ pub fn chf_to_character_glb(
+     assets.character_rig(&chf.dna, &items, &outfit, animation, shared::Covered::Removed)?.to_glb()
+ }
+ 
++/// The default character of one body, read once, to dress again and again.
++/// [`chf_to_character_glb`] reads the head, its items and its hundreds of
++/// blendshapes anew for every piece of armour; an exported piece needs none of
++/// that twice, and no blendshapes at all. The character is shaped once and
++/// copied; only what the piece covers differs.
++pub struct Wearer {
++    chf: starbreaker_chf::ChfData,
++    items: Vec<items::HeadItemMesh>,
++    assets: identity_context::HeadAssets,
++    /// At rest with every item: the head's own parts, then `items`.
++    rig: shared::CharacterRig,
++}
++
++impl Wearer {
++    pub fn load(chf_bytes: &[u8], p4k: &MappedP4k, db: &starbreaker_datacore::Database) -> Result<Wearer, CharacterError> {
++        let chf_file = starbreaker_chf::ChfFile::from_chf(chf_bytes)?;
++        let chf = chf_file.parse().map_err(|e| CharacterError::Chf(e.into()))?;
++        let mut defs = items::resolve_head_items(db, &chf.itemport, gender_tag(chf.dna.gender_hash));
++        defs.extend(items::head_item_variants(&defs));
++        let items = items::load_head_items(p4k, &defs);
++        let mut assets = identity_context::HeadAssets::load(p4k, chf.dna.gender_hash, chf.dna.variant_hash)?;
++        assets.bind_part_materials(p4k, &items::default_loadout_parts(p4k, db, &chf.itemport, gender_tag(chf.dna.gender_hash)))?;
++        let rig = assets.rig_state(&chf.dna, true, false, &items)?;
++        Ok(Wearer { chf, items, assets, rig })
++    }
++
++    pub fn chf(&self) -> &starbreaker_chf::ChfData {
++        &self.chf
++    }
++
++    /// The character at rest wearing `loadout`, as a GLB without blendshapes.
++    pub fn glb(
++        &self,
++        p4k: &MappedP4k,
++        db: &starbreaker_datacore::Database,
++        animation: &clips::CharacterAnimation<'_>,
++        loadout: &[loadout::LoadoutEntry],
++    ) -> Result<Vec<u8>, CharacterError> {
++        let outfit = outfit::Outfit::load(p4k, db, &self.chf, loadout);
++        let mut rig = self.rig.clone();
++        let own = rig.parts.len() - self.items.len();
++        let mut i = 0;
++        rig.parts.retain(|_| {
++            let keep = i < own || outfit.wears(&self.items[i - own]);
++            i += 1;
++            keep
++        });
++        if outfit.hides_geometry(self.assets.head_skin_path()) {
++            rig.hide_head(|part| self.assets.is_head_submesh(part));
++        }
++        rig.dress(&outfit);
++        if let Some(clip) = animation.body {
++            rig.add_body_clip(clip);
++        }
++        rig.to_glb()
++    }
++}
++
+ /// A character's gender: picks gendered meshes (DataCore sub-geometry tags
+ /// `Male` / `Female`) and the actor skeleton.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 diff --git a/crates/starbreaker-3d/src/character/rigid.rs b/crates/starbreaker-3d/src/character/rigid.rs
 index 69f69e7..98c37a5 100644
 --- a/crates/starbreaker-3d/src/character/rigid.rs
@@ -24,6 +105,26 @@ index 69f69e7..98c37a5 100644
      Ok(values
          .iter()
          .flat_map(|ports| match ports {
+diff --git a/crates/starbreaker-3d/src/character/shared.rs b/crates/starbreaker-3d/src/character/shared.rs
+index ee77c35..19f224d 100644
+--- a/crates/starbreaker-3d/src/character/shared.rs
++++ b/crates/starbreaker-3d/src/character/shared.rs
+@@ -57,6 +57,7 @@ pub(crate) enum Covered {
+ /// A character part (CDF sub-mesh or CHF item) at the character's rest pose,
+ /// skinned to the joints of its own `skeleton` (bound by name). Bones the
+ /// character skeleton lacks (an item's hair braids) join it ([`CharacterRig::bones`]).
++#[derive(Clone)]
+ pub(crate) struct CharacterPart {
+     pub name: String,
+     /// The part's shape for this character (positions, normals, skin).
+@@ -81,6 +82,7 @@ impl CharacterPart {
+ }
+ 
+ /// One character at one pose (see the module docs).
++#[derive(Clone)]
+ pub(crate) struct CharacterRig {
+     /// Root node / entity name.
+     pub name: String,
 diff --git a/crates/starbreaker-3d/src/character/wear.rs b/crates/starbreaker-3d/src/character/wear.rs
 index c7e4c92..67a7be6 100644
 --- a/crates/starbreaker-3d/src/character/wear.rs
@@ -411,6 +512,90 @@ index 5b322ca..d52ccd4 100644
 +    let lost: Vec<&str> = failed.iter().map(|(path, _)| path.as_str()).collect();
 +    assert_eq!(lost, ["Data/Sys/mesh_only.socpak", "Data/Sys/gone.socpak"]);
 +}
+diff --git a/crates/starbreaker-p4k/src/archive.rs b/crates/starbreaker-p4k/src/archive.rs
+index 7243367..47e3576 100644
+--- a/crates/starbreaker-p4k/src/archive.rs
++++ b/crates/starbreaker-p4k/src/archive.rs
+@@ -501,39 +501,47 @@ fn parse_entries(
+ }
+ 
+ fn build_archive_indexes(entries: Vec<P4kEntry>) -> Result<CentralDirectory, P4kError> {
+-    // Build path index — HashTable<u32> keyed by entry index, hashing through entries[i].name.
+-    // Avoids the full-path String key duplication of FxHashMap<String, usize>.
+-    let mut path_index: HashTable<u32> = HashTable::with_capacity(entries.len());
+-    for (i, entry) in entries.iter().enumerate() {
+-        let h = hash_path(&entry.name);
+-        path_index.insert_unique(h, i as u32, |&j| hash_path(&entries[j as usize].name));
+-    }
+-
+     use rayon::prelude::*;
+-    // Parallel lowercased view used by search and entry_case_insensitive.
+-    // par_iter().map().collect() preserves order, so this is identical to the
+-    // serial map (1.35M String allocations on the live archive).
+-    let lowercase_names: Vec<String> =
+-        entries.par_iter().map(|e| e.name.to_ascii_lowercase()).collect();
+-
+-    // Case-sensitive sorted index for list_dir / list_subdirs. Kept SERIAL and
+-    // comparator untouched: it has no tiebreak, so for duplicate names the
+-    // current unstable order is arbitrary-but-stable per build; a parallel sort
+-    // could pick a different tie order.
+-    let mut sorted_index: Vec<u32> = (0..entries.len() as u32).collect();
+-    sorted_index.sort_unstable_by(|&a, &b| entries[a as usize].name.cmp(&entries[b as usize].name));
+-
+-    // Case-insensitive sorted index for entry_case_insensitive. The comparator
+-    // ends in a strict total order (`.then_with(|| a.cmp(&b))`), so ANY correct
+-    // sort — including the parallel unstable one — yields the identical
+-    // permutation.
+-    let mut sorted_lower_index: Vec<u32> = (0..entries.len() as u32).collect();
+-    sorted_lower_index.par_sort_unstable_by(|&a, &b| {
+-        lowercase_names[a as usize]
+-            .cmp(&lowercase_names[b as usize])
+-            .then_with(|| entries[a as usize].name.cmp(&entries[b as usize].name))
+-            .then_with(|| a.cmp(&b))
+-    });
++    // The three indexes don't depend on each other, so they are built side by
++    // side (1.4M entries on the live archive).
++    let (path_index, (sorted_index, (lowercase_names, sorted_lower_index))) = rayon::join(
++        || {
++            // HashTable<u32> keyed by entry index, hashing through entries[i].name.
++            // Avoids the full-path String key duplication of FxHashMap<String, usize>.
++            let mut path_index: HashTable<u32> = HashTable::with_capacity(entries.len());
++            for (i, entry) in entries.iter().enumerate() {
++                let h = hash_path(&entry.name);
++                path_index.insert_unique(h, i as u32, |&j| hash_path(&entries[j as usize].name));
++            }
++            path_index
++        },
++        || {
++            rayon::join(
++                || {
++                    // Case-sensitive order for list_dir / list_subdirs; equal names
++                    // keep the archive's order.
++                    let mut sorted: Vec<u32> = (0..entries.len() as u32).collect();
++                    sorted.par_sort_unstable_by(|&a, &b| {
++                        entries[a as usize].name.cmp(&entries[b as usize].name).then_with(|| a.cmp(&b))
++                    });
++                    sorted
++                },
++                || {
++                    // Lowercased view used by search and entry_case_insensitive.
++                    let lower: Vec<String> =
++                        entries.par_iter().map(|e| e.name.to_ascii_lowercase()).collect();
++                    let mut sorted: Vec<u32> = (0..entries.len() as u32).collect();
++                    sorted.par_sort_unstable_by(|&a, &b| {
++                        lower[a as usize]
++                            .cmp(&lower[b as usize])
++                            .then_with(|| entries[a as usize].name.cmp(&entries[b as usize].name))
++                            .then_with(|| a.cmp(&b))
++                    });
++                    (lower, sorted)
++                },
++            )
++        },
++    );
+ 
+     Ok((
+         entries,
 diff --git a/crates/starbreaker-p4k/src/owned.rs b/crates/starbreaker-p4k/src/owned.rs
 index 98aec17..51ed528 100644
 --- a/crates/starbreaker-p4k/src/owned.rs

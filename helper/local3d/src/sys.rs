@@ -49,6 +49,16 @@ mod imp {
         }
     }
 
+    /// What this process holds in memory now, in bytes.
+    pub fn memory_now() -> u64 {
+        unsafe {
+            let mut c: PROCESS_MEMORY_COUNTERS = std::mem::zeroed();
+            c.cb = size_of::<PROCESS_MEMORY_COUNTERS>() as u32;
+            K32GetProcessMemoryInfo(GetCurrentProcess(), &mut c, c.cb);
+            c.WorkingSetSize as u64
+        }
+    }
+
     /// Peak working set and peak committed memory of this process, in bytes.
     pub fn peak_memory() -> (u64, u64) {
         unsafe {
@@ -78,10 +88,18 @@ mod imp {
         false
     }
 
-    pub fn peak_memory() -> (u64, u64) {
+    /// A line of /proc/self/status, in bytes.
+    fn held(key: &str) -> u64 {
         let status = std::fs::read_to_string("/proc/self/status").unwrap_or_default();
-        let kb = |key: &str| status.lines().find_map(|l| l.strip_prefix(key)?.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) * 1024;
-        (kb("VmHWM:"), kb("VmPeak:"))
+        status.lines().find_map(|l| l.strip_prefix(key)?.split_whitespace().next()?.parse::<u64>().ok()).unwrap_or(0) * 1024
+    }
+
+    pub fn memory_now() -> u64 {
+        held("VmRSS:")
+    }
+
+    pub fn peak_memory() -> (u64, u64) {
+        (held("VmHWM:"), held("VmPeak:"))
     }
 }
 

@@ -53,6 +53,10 @@ impl Out {
         Ok(())
     }
 
+    pub fn root(&self) -> &Path {
+        &self.root
+    }
+
     pub fn written(&self) -> u64 {
         *self.writing.lock().unwrap_or_else(|e| e.into_inner())
     }
