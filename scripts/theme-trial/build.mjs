@@ -17,6 +17,13 @@ const degrees = (c) => {
   }
   return `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}' stroke-width='.7'>${ticks}<circle cx='100' cy='100' r='102.6' stroke-width='.5'/>${words}</svg>`;
 };
+/** Kruger's drawing beside the dial, in the dial's own measure: louvres, and a long line that runs into the outer ring. */
+const louvres = (c, quiet) => {
+  let bars = '';
+  for (let x = -26; x > -150; x -= 5) bars += `<path d='M${x} 66V134' />`;
+  const half = `<g stroke='${quiet}' stroke-width='2.2'>${bars}</g><path d='M-400 46H-62C-30 46 -8 44 18 18M-400 154H-62C-30 154 -8 156 18 182' stroke='${c}' stroke-width='1.5'/>`;
+  return `<svg viewBox='-400 -17 1000 234' width='1000' height='234' fill='none'>${half}<g transform='translate(200 0) scale(-1 1)'>${half}</g></svg>`;
+};
 for (const id of ['drake', 'origin', 'kruger']) {
   if (!fs.existsSync(path.join(dir, `${id}.css`))) continue;
   const js = await build({ entryPoints: [path.join(dir, `${id}.ts`)], bundle: true, write: false, format: 'esm' });
@@ -24,6 +31,7 @@ for (const id of ['drake', 'origin', 'kruger']) {
   const vars = Object.entries(theme.color).map(([k, v]) => `--th-${k.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`)}: ${v};`).join(' ');
   const draw = (css) => css
     .replace(/degrees\(\)/g, () => `svg(\`${degrees(theme.color.acc2)}\`)`)
+    .replace(/louvres\(\)/g, () => `svg(\`${louvres(theme.color.acc2, theme.color.line)}\`)`)
     .replace(/svg\(`([\s\S]*?)`\)/g, (_, s) => {
       const body = s.replace(/\$(\w+)/g, (m, k) => { if (!theme.color[k]) throw new Error(`${id}: no colour ${k}`); return theme.color[k]; }).replace(/\s*\n\s*/g, '');
       return `url("data:image/svg+xml,${encodeURIComponent(body.replace('<svg ', "<svg xmlns='http://www.w3.org/2000/svg' ")).replace(/'/g, '%27')}")`;
