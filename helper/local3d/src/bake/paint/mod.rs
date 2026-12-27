@@ -836,6 +836,7 @@ pub fn run(a: &Args) -> R<Value> {
         let glow = sheet::GLOW * station["skin"]["glow"].as_f64().unwrap_or(1.0);
         // `skin.cracks`, `skin.hard`: how sharp the rock looks
         lights.cracks = station["skin"]["cracks"].as_f64().unwrap_or(lights.cracks);
+        lights.shade = station["skin"]["shade"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
         lights.hard = station["skin"]["hard"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
         // `skin.pale`, `skin.crevice`: less bright speckle, darker cracks in the body
         lights.pale = station["skin"]["pale"].as_f64().unwrap_or(lights.pale).max(0.4);

@@ -234,6 +234,8 @@ pub struct Lights {
     pub tint: V,
     /// how strongly the cracks of the original surface show
     pub cracks: f64,
+    /// how much of the star still reaches into a cast shadow (0: none); what is lit is not touched
+    pub shade: f64,
     /// 0 to 1: light falls on the skin's own flat faces instead of its rounded ones, so that edges stay hard
     pub hard: f64,
     /// the most a crack brightens what it turns to the star, so many times
@@ -261,6 +263,7 @@ pub fn baked_lights(az: f64, el: f64) -> Lights {
         reach: LAMP_REACH,
         tint: [1.0; 3],
         cracks: CRACKS,
+        shade: 0.0,
         hard: 0.0,
         pale: 1.7,
         crevice: 0.0,
@@ -507,6 +510,7 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
             let mut add = |c: V, f: f64| (0..3).for_each(|i| light[i] += c[i] * f);
             // four rays a little apart: one alone gives the skin's facets ragged black teeth where the star grazes them
             let facing = dot(n, lights.sun);
+            let mut star = 0.0;
             if facing > 0.0 {
                 let right = unit(cross(lights.sun, [0.0, 0.0, 1.0]));
                 let up = cross(right, lights.sun);
@@ -517,8 +521,10 @@ pub fn paint(skin: &Skin, mesh: &Unwrapped, pieces: &Pieces, others: &Bvh, light
                         trees.iter().all(|t| t.ray(start, lights.sun, 1e5, Want::Any) < 0.0)
                     })
                     .count();
-                add(lights.sun_light, facing / PI * seen as f64 / 4.0);
+                star = facing * (lights.shade + (1.0 - lights.shade) * seen as f64 / 4.0);
             }
+            // (and never quite nothing: a face turned away keeps a little too)
+            add(lights.sun_light, star.max(0.3 * lights.shade) / PI);
             let ao = open(&trees, from, n);
             // `skin.crevice`: a closed corner loses of everything
             let shut = 1.0 - lights.crevice * (1.0 - ao);
@@ -624,7 +630,7 @@ mod tests {
         let skin = melt(&pieces.p, 4.0, 400, 10.0, None).unwrap();
         let mesh = unwrap(&skin, 128);
         let none = Bvh::new(&[]);
-        let lights = Lights { sun: [0.0, 0.0, 1.0], sun_light: [3.0; 3], fills: vec![([0.0, 0.0, -1.0], [0.1; 3])], sky_light: [0.05; 3], points: Vec::new(), reach: super::LAMP_REACH, tint: [1.0; 3], cracks: super::CRACKS, hard: 0.0, pale: 1.7, crevice: 0.0 };
+        let lights = Lights { sun: [0.0, 0.0, 1.0], sun_light: [3.0; 3], fills: vec![([0.0, 0.0, -1.0], [0.1; 3])], sky_light: [0.05; 3], points: Vec::new(), reach: super::LAMP_REACH, tint: [1.0; 3], cracks: super::CRACKS, shade: 0.0, hard: 0.0, pale: 1.7, crevice: 0.0 };
         let run = |threads| {
             let pool = rayon::ThreadPoolBuilder::new().num_threads(threads).build().unwrap();
             pool.install(|| paint(&skin, &mesh, &pieces, &none, &lights, 128, 1.0))
