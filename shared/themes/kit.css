@@ -2,6 +2,8 @@
  * The plumbing the later themes share: which surfaces are cleared so a theme's own drawing shows, and the kill feed.
  * A theme gives the look through --k-* names and its own rules. (Drake, Origin and Kruger came before it and keep theirs.)
  *   --frame / --frame-warn / --frame-bad   the panel frame, a 60 x 60 drawing cut 20 px from each side
+ *   --frame-large   the same with its ornament, for panels from 480 px (small ones keep the slim drawing)
+ *   --surface / --surface-warn / --surface-bad   what the panel is made of, under a frame that is drawn without a fill
  *   --clip       the panel's outline, where the frame has cut corners
  *   --k-ground   the page's ground        --k-bar    header, rail, ticker
  *   --k-edge     lines of controls        --k-round  their corners
@@ -21,6 +23,10 @@
   & .tl .bar.bad p b { clip-path: inset(-2px -2px 2px); }
 
   & .tl .th-in { clip-path: var(--clip, none); &::before { border: 0 solid transparent; border-image: var(--frame) 20 fill / 20px / 0 stretch; } }
+  & .tl .th-panel > .th-in { background: var(--surface, none); }
+  & .tl .th-panel.t-warn > .th-in { background: var(--surface-warn, none); }
+  & .tl .th-panel.t-bad > .th-in { background: var(--surface-bad, none); }
+  @container p (min-width: 480px) { & .tl .th-in::before { border-image-source: var(--frame-large, var(--frame)); } }
   & .tl .th-panel.t-warn > .th-in::before { border-image-source: var(--frame-warn); }
   & .tl .th-panel.t-bad > .th-in::before { border-image-source: var(--frame-bad); }
   /* in alarm the title piece and the word that says what is wrong are solid red */

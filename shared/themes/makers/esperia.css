@@ -4,9 +4,12 @@
   --k-bar: #180806; --k-edge: var(--th-line); --k-round: 0;
   --k-own: linear-gradient(90deg, #7b6431, #221609 78%); --k-lost: linear-gradient(90deg, #7d1a1d, #2a0b0b 78%);
   --glow: radial-gradient(ellipse at 50% 40%, rgba(178, 60, 32, 0.2), transparent 75%);
-  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M12 .75H59.250V48L48 59.250H.75V12Z' fill='$panel' fill-opacity='.97' stroke='$line' stroke-width='1.5'/></svg>`);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M12 1H59V48L48 59H1V12Z' stroke='#c4532f' stroke-width='2'/></svg>`);
+  --frame-large: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M12 1H59V48L48 59H1V12Z' stroke='#c4532f' stroke-width='2'/></svg>`);
   --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M12 .75H59.250V48L48 59.250H.75V12Z' fill='#211307' fill-opacity='.97' stroke='#fbbf24' stroke-width='1.5'/></svg>`);
   --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M12 .75H59.250V48L48 59.250H.75V12Z' fill='#2b0709' fill-opacity='.97' stroke='$alarm' stroke-width='2'/></svg>`);
+  /* oxblood lit from the middle, in wide curved layers one over the other */
+  --surface: repeating-radial-gradient(circle at 50% -520px, transparent 0 54px, rgba(255, 130, 90, 0.07) 54px 55.5px, rgba(0, 0, 0, 0.2) 55.5px 58px), radial-gradient(ellipse at 50% 45%, #3a1009, #200805 90%);
   --clip: polygon(11px -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% - 11px), calc(100% - 11px) calc(100% + 1px), -1px calc(100% + 1px), -1px 11px);
   --tab: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><defs><linearGradient id='g' x2='0' y2='1'><stop stop-color='#8c2a17'/><stop offset='1' stop-color='#5c190d'/></linearGradient></defs><path d='M12 .75H79L58 28.250H.75V12Z' fill='url(#g)' stroke='#c2553a' stroke-width='1.5'/></svg>`);
   --tab-warn: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><path d='M12 .75H79L58 28.250H.75V12Z' fill='#54400f' stroke='#fbbf24' stroke-width='1.5'/></svg>`);
@@ -50,8 +53,9 @@
   & .tl .lamp { clip-path: polygon(9px 0, calc(100% - 9px) 0, 100% 9px, 100% calc(100% - 9px), calc(100% - 9px) 100%, 9px 100%, 0 calc(100% - 9px), 0 9px); }
   & .tl .lamp:not(.bad, .warn) { color: var(--th-acc-hi); border: 0 solid transparent; background: none; border-image: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M9.500 .75H30.500L39.250 9.500V30.500L30.500 39.250H9.500L.75 30.500V9.500Z' fill='#45160d' stroke='#c2553a' stroke-width='1.5'/></svg>`) 12 fill / 12px / 0 stretch; }
   & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); border-image-source: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M9.500 .75H30.500L39.250 9.500V30.500L30.500 39.250H9.500L.75 30.500V9.500Z' fill='none' stroke='$lineSoft' stroke-width='1.5'/></svg>`); }
-  & .tl :is(.tl-rows, .tl-cells) { background: none; border-color: var(--th-line); }
-  & .tl :is(.tl-rows, .tl-cells) > * { background: rgba(120, 36, 18, 0.2); box-shadow: 0 0 0 1px var(--th-line-soft); }
+  /* every row and cell its own box with a bright outline */
+  & .tl :is(.tl-rows, .tl-cells) { background: none; border-color: transparent; }
+  & .tl :is(.tl-rows, .tl-cells) > * { background: #43150b; box-shadow: inset 0 0 0 2px #a8492c; clip-path: inset(1px); }
   & .tl .guns > li { box-shadow: inset 0 0 0 1px var(--th-line-soft); &:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(90deg, #7d2a17, #200b08 80%); } }
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -9px -22px; pointer-events: none; border: 0 solid transparent; border-image: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none' stroke='#c2553a' stroke-width='2'><path d='M18 1H10L1 10V50L10 59H18M42 1H50L59 10V50L50 59H42'/></svg>`) 18 / 12px / 0 stretch; } }
 

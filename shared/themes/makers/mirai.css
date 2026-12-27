@@ -4,9 +4,12 @@
   --k-ground: linear-gradient(115deg, #0a1b1c, var(--th-bg) 45%);
   --k-bar: #0b161a; --k-edge: #2a5a50; --k-round: 3px;
   --k-own: linear-gradient(100deg, #17654a, #0f2222 70%); --k-lost: linear-gradient(100deg, #5e1f1c, #1f1416 70%);
-  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M11 1H59V49L49 59H1V11Z' fill='$panel' fill-opacity='.96' stroke='$line' stroke-width='1.8'/></svg>`);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M11 1H59V50L50 59H1V11Z' stroke='$line' stroke-width='1.8'/><path d='M60 50V60H50Z' fill='$bg'/><path d='M60 46V50L50 60H46Z' fill='$acc'/></svg>`);
+  --frame-large: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M11 1H59V46L46 59H1V11Z' stroke='$line' stroke-width='1.8'/><path d='M60 46V60H46Z' fill='$bg'/><path d='M60 40V46L46 60H40Z' fill='$acc'/></svg>`);
   --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M11 1H59V49L49 59H1V11Z' fill='#17191a' fill-opacity='.96' stroke='#fbbf24' stroke-width='1.8'/></svg>`);
   --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M11 1H59V49L49 59H1V11Z' fill='#1a1216' fill-opacity='.96' stroke='$alarm' stroke-width='1.8'/></svg>`);
+  /* three speed stripes, thinner to the right */
+  --surface: linear-gradient(115deg, var(--th-panel) 0 50%, #12262b 50% 62%, var(--th-panel) 62% 68%, #12262b 68% 75%, var(--th-panel) 75% 80%, #12262b 80% 83%, var(--th-panel) 83%);
   --clip: polygon(10px -1px, calc(100% + 1px) -1px, calc(100% + 1px) calc(100% - 10px), calc(100% - 10px) calc(100% + 1px), -1px calc(100% + 1px), -1px 10px);
   --plate: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M11 .5H89L73 27.500H.5V11Z' fill='$acc'/></svg>`);
   --plate-bad: svg(`<svg viewBox='0 0 90 28' width='90' height='28'><path d='M11 .5H89L73 27.500H.5V11Z' fill='$alarm'/></svg>`);
@@ -50,10 +53,17 @@
   & .tl .sides .tl-bar { outline: none; }
 
   /* ---- rows, cells, guns ---- */
-  & .tl :is(.tl-cells, .tl-rows) { border-color: var(--k-edge); }
+  /* leaning cells of their own */
+  & .tl :is(.tl-cells, .tl-rows) { background: none; border-color: transparent; }
+  & .tl :is(.tl-cells, .tl-rows) > * { background: #122b2b; box-shadow: none; clip-path: polygon(7px 1.5px, calc(100% - 1.5px) 1.5px, calc(100% - 7px) calc(100% - 1.5px), 1.5px calc(100% - 1.5px)); }
   & .tl .guns > li:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(115deg, #1a5642 0 30%, #123a33 30% 55%, #0e2526 55% 78%, transparent 78%); }
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -8px -52px; pointer-events: none; background: repeating-linear-gradient(115deg, var(--th-line) 0 3px, transparent 3px 9px) 0 0 / 30px 100% no-repeat, repeating-linear-gradient(115deg, var(--th-line) 0 3px, transparent 3px 9px) 100% 0 / 30px 100% no-repeat; } }
 
+  /* the instruments in champagne: ship, graph, speed, hull and vitals. Frame, keys, titles and full shields stay green */
+  & .tl .hero .tl-v:not(.warn, .bad) { color: #fbeccb; }
+  & .tl .hero .bg { --tl-acc: var(--th-data); --tl-acc-hi: var(--th-data); --tl-data: var(--th-data); color: var(--th-data); }
+  & .tl .scope:not(.critical) { --holo: #f0d9a0; --holo-hi: #fbeccb; }
+  & .tl .scope .bezel { fill: #0a1518; }
   & .tl .hero .bg { background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 20%; }
   & .tl .hero .bg .line { stroke-width: 2.2; }
 
@@ -69,5 +79,5 @@
   /* ---- kill feed ---- */
   & .story { border-radius: 0; }
   & .story:not(.win, .loss) { background: var(--th-panel); box-shadow: inset 0 0 0 1px var(--th-line-soft); }
-  & .story:is(.win, .loss) { border-left-color: var(--tone); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
+  & .story:is(.win, .loss) { border-left-color: var(--tone); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 16px), calc(100% - 16px) 100%, 0 100%); }
 }
