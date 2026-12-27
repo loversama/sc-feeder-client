@@ -1,4 +1,5 @@
 import type { Release } from './types';
+import { AUTO_READY } from '../themes/choice';
 
 const look = (id: string, name: string) => ({ id, name, picture: `theme-${id}.webp` });
 
@@ -7,15 +8,17 @@ export const V050: Release = {
   themes: {
     on: false,
     title: 'Themes',
-    text: 'Dress VOIDLOG like your favourite ship maker, or let it follow the ship you sit in.',
+    text: AUTO_READY ? 'Dress VOIDLOG like your favourite ship maker, or let it follow the ship you sit in.' : 'Dress VOIDLOG like your favourite ship maker.',
     first: 'drake',
     // Default and Auto, then the makers by name. A maker is added when its look is finished.
     choices: [
       look('default', 'Default'),
-      look('auto', 'Auto by ship'),
+      ...(AUTO_READY ? [look('auto', 'Auto by ship')] : []),
       look('aegis', 'Aegis'),
       look('anvil', 'Anvil'),
+      look('aopoa', 'Aopoa'),
       look('argo', 'Argo'),
+      look('banu', 'Banu'),
       look('co', 'Consolidated Outland'),
       look('crusader', 'Crusader'),
       look('drake', 'Drake'),

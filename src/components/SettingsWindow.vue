@@ -20,16 +20,18 @@ import SettingsCard from './settings/SettingsCard.vue';
 import AppearanceSettings from './settings/AppearanceSettings.vue';
 import Local3dSettings from './settings/Local3dSettings.vue';
 import SettingRow from './settings/SettingRow.vue';
-import { CATEGORIES, searchSettings, type CategoryId, type SearchItem } from './settings/settings-index';
+import { CATEGORIES, SEARCH_INDEX, searchSettings, type CategoryId, type SearchItem } from './settings/settings-index';
 import { useUserState } from '../composables/useUserState';
 import type { SoundPreferences as SoundPreferencesType } from '../../shared/types';
 
 // State for the active category
 const activeCategory = ref<CategoryId>('general');
 const active = computed(() => CATEGORIES.find((c) => c.id === activeCategory.value) ?? CATEGORIES[0]);
-/** Another window asked to open a category, optionally with one column of the Sharing grid highlighted. */
+/** Another window asked to open a category, optionally at one card or with one column of the Sharing grid highlighted. */
 const highlight = ref<string>('');
-const onShow = (_e: unknown, a: { category?: unknown; highlight?: unknown }) => {
+const onShow = (_e: unknown, a: { category?: unknown; highlight?: unknown; anchor?: unknown }) => {
+  const card = SEARCH_INDEX.find((i) => i.category === a?.category && i.anchor === a?.anchor);
+  if (card) return void goTo(card);
   if (typeof a?.category === 'string' && CATEGORIES.some((c) => c.id === a.category)) activeCategory.value = a.category as CategoryId;
   highlight.value = typeof a?.highlight === 'string' ? a.highlight : '';
 };

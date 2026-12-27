@@ -76,6 +76,7 @@ const busy = computed(() => isWebSection(section.value) && (web.value.busy || we
 
 const news = window.voidlogWhatsNew;
 const version = ref('');
+const useTheme = (id: string) => void window.voidlogTheme?.choose({ ship: id, foot: 'same' });
 watch(section, async (s) => { if (s === 'whats-new' && !version.value) version.value = (await window.logMonitorApi.getAppVersion().catch(() => '')) ?? ''; }, { immediate: true });
 
 const signedIn = ref(false);
@@ -171,7 +172,7 @@ onBeforeUnmount(() => {
 
     <div class="mw-body">
       <div v-if="telemetryUsed" v-show="section === 'telemetry'" class="fill"><TelemetryPage :active="section === 'telemetry'" :open-player="player" /></div>
-      <WhatsNewPage v-if="section === 'whats-new'" class="fill" :version="version" @done="news?.done()" @earlier="news?.earlier()" />
+      <WhatsNewPage v-if="section === 'whats-new'" class="fill" :version="version" :use-theme="useTheme" @looks="news?.looks()" @done="news?.done()" @earlier="news?.earlier()" />
       <template v-if="ready && isWebSection(section)">
         <div v-if="problem" class="state" role="alert">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-3-2.1M12 20h.01" /></svg>
