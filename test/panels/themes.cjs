@@ -9,6 +9,8 @@
  *    lines (never more), a bar beside a word may differ by 12 px, a header key by 4 px, the small boxes beside the place
  *    may start elsewhere, a word may sit a little higher or lower in its line. Never: a panel, ring, key, lamp or
  *    picture that moves, a word newly cut, a new scrollbar, two texts that now overlap.
+ *  - where a maker stands hull and shields, or the four sides, upright (shared/themes/charts.ts), that group is looked at
+ *    by itself: the same column and the same foot, inside its panel, nothing cut, no two texts on each other.
  * Draws with the telemetry and feed previews; part of npm run test:panels.
  */
 const { app, BrowserWindow } = require('electron');
@@ -69,12 +71,15 @@ const LOOK = `(() => {
     // a theme's own ornament is not a value: its mark and pattern may change shape
     if (e.closest('svg') && e.tagName !== 'svg') { if (own) words.push(own); continue; }
     if (e.matches('.th-mark, .th-pattern')) continue;
-    if (own) words.push(own);
+    if (own && !e.matches('.total .full')) words.push(own);
     const r = e.getBoundingClientRect();
     const head = e.closest('.th-title')?.closest('.th-head')?.getBoundingClientRect();
-    boxes.push({ what: e.tagName + '.' + (e.getAttribute('class') || ''), own: !!own, cut: !!own && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible', hard: e.matches('.tl-panel, .void-panel, .story, .rail, .rail button, .tick, .ticker, .scope, .hero, .lamp, .tl-rows, .tl-cells, .bar, img'), text: e.children.length === 0 && own ? own : '', part: e.children.length === 0 && own ? seenPart(e) : null, over: rolls(e) ? e.scrollHeight - e.clientHeight : 0, bare: !own && !e.children.length && e.matches('i, span'), scrolls: rolls(e) && e.scrollHeight > e.clientHeight + 1, bar: e.matches('.tl-bar'), key: e.matches('.rail button'), side: e.matches('.tl-cells.facts'), row: rowOf(e) === e ? 'row' : rowOf(e) ? 'in' : e.querySelector('.story, .activity-item, li .tx') ? 'around' : '', title: !!head, out: !!head && (r.x < head.x - 0.5 || r.right > head.right + 0.5), box: [r.x, r.y, r.width, r.height] });
+    boxes.push({ up: e.closest('.sw .totals') ? 'columns' : e.closest('.sw .sides') ? 'uprights' : '', group: e.matches('.sw > .info > .totals, .sw > .info > .sides'), what: e.tagName + '.' + (e.getAttribute('class') || ''), own: !!own, cut: !!own && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible', hard: e.matches('.tl-panel, .void-panel, .story, .rail, .rail button, .tick, .ticker, .scope, .hero, .lamp, .tl-rows, .tl-cells, .bar, img'), text: e.children.length === 0 && own ? own : '', part: e.children.length === 0 && own ? seenPart(e) : null, over: rolls(e) ? e.scrollHeight - e.clientHeight : 0, bare: !own && !e.children.length && e.matches('i, span'), scrolls: rolls(e) && e.scrollHeight > e.clientHeight + 1, bar: e.matches('.tl-bar'), key: e.matches('.rail button'), side: e.matches('.tl-cells.facts'), row: rowOf(e) === e ? 'row' : rowOf(e) ? 'in' : e.querySelector('.story, .activity-item, li .tx') ? 'around' : '', title: !!head, out: !!head && (r.x < head.x - 0.5 || r.right > head.right + 0.5), box: [r.x, r.y, r.width, r.height] });
   }
-  return { boxes, words };
+  const tall = (q) => { const b = document.querySelector(q); return !!b && b.getBoundingClientRect().height > 12; };
+  const upright = [tall('.columns .total .tl-bar') && 'columns', tall('.uprights .sides .tl-bar') && 'uprights'].filter(Boolean);
+  const panel = document.querySelector('.sw')?.getBoundingClientRect();
+  return { boxes, words, upright, panel: panel && [panel.left, panel.top, panel.right, panel.bottom] };
 })()`;
 
 /** Colours near our violet, anywhere they can be seen. */
@@ -121,7 +126,21 @@ function wrong(was, now) {
   return Math.abs(dy + dh / 2) > (was.bare ? 6 : 3) ? 'off its line' : '';
 }
 
+/** A group a maker stands upright: what is wrong with it. */
+function standing(a, b, kind) {
+  const was = a.boxes.find((x) => x.group && x.up === kind), now = b.boxes.find((x) => x.group && x.up === kind), mine = b.boxes.filter((x) => x.up === kind);
+  const [l, t, r, bottom] = b.panel, foot = (x) => x.box[1] + x.box[3], found = [];
+  if (Math.abs(was.box[0] - now.box[0]) > 0.5 || Math.abs(was.box[2] - now.box[2]) > 0.5 || Math.abs(foot(was) - foot(now)) > 4) found.push(`${kind} not in their place: ${was.box.map(Math.round)} -> ${now.box.map(Math.round)}`);
+  for (const x of mine) if (x.cut || x.box[0] < l - 4 || x.box[1] < t - 0.5 || x.box[0] + x.box[2] > r + 4 || foot(x) > bottom + 0.5) found.push(`${kind}: ${x.what} "${x.text ?? ''}" cut or outside: ${x.box.map(Math.round)}`);
+  if (overlaps(mine).size) found.push(`${kind}: two texts lie on each other`);
+  return found;
+}
+
 function moved(a, b, letters) {
+  if (letters && b.upright.length) {
+    const rest = (look) => ({ ...look, upright: [], boxes: look.boxes.filter((x) => !b.upright.includes(x.up)) });
+    return [...b.upright.flatMap((kind) => standing(a, b, kind)), ...moved(rest(a), rest(b), letters)];
+  }
   if (a.boxes.length !== b.boxes.length) return [`${a.boxes.length} elements, then ${b.boxes.length}`];
   const found = a.boxes.flatMap((was, i) => {
     const now = b.boxes[i];

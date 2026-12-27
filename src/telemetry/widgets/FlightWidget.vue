@@ -219,7 +219,7 @@ const jump = computed(() => {
         <div class="hero" data-cell="speed">
           <TlSpark v-if="line.length && !landing" class="bg" marked :points="line" :max="scale" :at="trend[trend.length - 1]?.[0]" />
           <span class="tl-k"><ReadingIcon kind="speed" />Speed</span>
-          <b class="tl-v"><i v-if="zeros" class="zeros" aria-hidden="true">{{ zeros }}</i>{{ speed[0] }}<small>{{ speed[1] }}</small></b>
+          <b class="tl-v" :data-zeros="zeros || undefined">{{ speed[0] }}<small>{{ speed[1] }}</small></b>
         </div>
         <div class="hero ground" data-cell="ground" :aria-hidden="!split && !landing">
           <template v-if="split || landing">
@@ -296,7 +296,7 @@ dl, dd { margin: 0; }
 .heroes.two { --two: clamp(34px, min(24cqh, 11cqw), 72px); }
 .heroes.split .hero .bg { width: calc(100% - min(55%, calc(var(--big) * var(--spark-from, 2.7))) - 16px); }
 .hero .bg :deep(.area) { display: none; }
-.zeros { font-style: normal; opacity: 0.3; }
+.hero [data-zeros]::before { content: attr(data-zeros); opacity: 0.3; }
 /* one size in every state: switching never moves or resizes the speed */
 .hero .tl-v { font-size: var(--big); line-height: 1; letter-spacing: -0.02em; }
 .hero .tl-v small { font-size: max(11px, 0.3em); letter-spacing: 0; }

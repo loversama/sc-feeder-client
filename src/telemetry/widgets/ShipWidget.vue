@@ -181,8 +181,9 @@ onBeforeUnmount(() => watcher?.disconnect());
  * A maker's theme may stand hull and shields upright (shared/themes/charts.ts). The two columns take the place the two
  * lying bars had, and grow only into the empty room above them: sides and seats stay where they are.
  */
+@container w (max-width: 479px) { .columns .totals { --rows: 110px; } }
 @container w (min-width: 440px) and (min-height: 250px) and (min-aspect-ratio: 11/10) {
-  .columns .totals { --up: clamp(0px, (100cqh - 290px) / 2, 70px); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; height: calc(123px + clamp(8px, 3cqh, 16px) + var(--up)); margin-top: calc(-1 * var(--up)); }
+  .columns .totals { --up: clamp(0px, (100cqh - 290px) / 2, 70px); grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 14px; height: calc(var(--rows, 123px) + clamp(8px, 3cqh, 16px) + var(--up)); margin-top: calc(-1 * var(--up)); }
   .columns .total { grid-template-rows: auto auto minmax(0, 1fr); align-content: stretch; }
   .columns .total .tl-v { font-size: 24px; }
   .columns .full, .columns .how { display: none; }
@@ -190,7 +191,7 @@ onBeforeUnmount(() => watcher?.disconnect());
   .columns .total .tl-bar :deep(i), .uprights .sides .tl-bar :deep(i) { transform: scaleY(var(--p, 0)); transform-origin: 50% 100%; }
   /* the four sides upright in the box of their four rows */
   .uprights .sides { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0 8px; }
-  .uprights .sides > div { grid-template-columns: minmax(0, 1fr); grid-template-rows: calc(26px + 3 * clamp(3px, 2cqh, 9px)) auto auto; justify-items: center; gap: 2px; }
+  .uprights .sides > div { grid-template-columns: minmax(0, 1fr); height: calc(54px + 3 * clamp(3px, 2cqh, 9px)); grid-template-rows: minmax(0, 1fr) auto auto; justify-items: center; gap: 2px; }
   .uprights .sides .tl-bar { grid-area: 1 / 1; width: 100%; height: 100%; max-height: none; -webkit-mask-image: none; mask-image: none; }
   .uprights .sides .tl-k { letter-spacing: 0.02em; }
   .uprights .sides .tl-v { justify-self: center; }
