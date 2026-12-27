@@ -33,11 +33,24 @@ export const LOCAL3D_OFF: Local3dState = { offered: false, yes: false, on: false
 export type Local3dSiteState = Pick<Local3dState, 'offered' | 'yes' | 'on' | 'found' | 'why' | 'progress' | 'current'>;
 export const forSite = ({ offered, yes, on, found, why, progress, current }: Local3dState): Local3dSiteState => ({ offered, yes, on, found, why, progress, current });
 
-// The two disk figures, said in the question and held to before building. Both come from a run of the packaged app.
+// The disk figures: what the question says and asks for, and what a build that is under way is held to.
 /** What stays on the disk once everything is built. */
 export const MODELS_SIZE_BYTES = 9e8;
-/** Free disk space below which nothing is built, and the question cannot be answered with yes. */
+/** Free disk space needed to begin: below it the question cannot be answered with yes. */
 export const MIN_FREE_DISK_BYTES = 2e9;
+/**
+ * The floor under a build that is under way or carried on. It is far lower than what it takes to begin, because the
+ * models written so far take up room themselves.
+ */
+export const WAIT_BELOW_BYTES = 5e8;
+
+/** Asked before each new piece, station or type: everything that builds goes by this one. */
+export const noRoomToBuild = (free: number): boolean => free < WAIT_BELOW_BYTES;
+/** Whether a reason to wait also ends what is being built. Too little room does not: what runs may finish. */
+export const stopsWhatRuns = (why: Local3dWait | null): boolean => why !== null && why !== 'disk';
+/** How much is still missing for a yes. `built`: what lies there already, and makes it a build carried on. */
+export const missingToBegin = (free: number, built = 0): number =>
+  Math.max(0, (built >= WAIT_BELOW_BYTES ? WAIT_BELOW_BYTES : MIN_FREE_DISK_BYTES) - free);
 
 /** One decimal, in the units the player's system shows (1 GB = 1,000,000,000 bytes). `up`: never says too little. */
 export const gigabytes = (bytes: number, up = false): string => `${((up ? Math.ceil : Math.floor)(Math.max(0, bytes) / 1e8) / 10).toFixed(1)} GB`;
@@ -65,7 +78,7 @@ const WAITS: Record<Local3dWait, string> = {
 export function waitStatus(why: Local3dWait, free: number): Local3dStatus {
   return {
     words: WAITS[why],
-    ...(why === 'disk' ? { number: `${gigabytes(MIN_FREE_DISK_BYTES - free, true)} more` } : {}),
+    ...(why === 'disk' && noRoomToBuild(free) ? { number: `${gigabytes(WAIT_BELOW_BYTES - free, true)} more` } : {}),
     kind: why === 'paused' ? 'paused' : why === 'helper' || why === 'nogame' ? 'wrong' : 'waits',
   };
 }

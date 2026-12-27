@@ -211,6 +211,25 @@ test('three real crashes: said once, nothing more until Try again', async () => 
   await r.stations.dispose();
 });
 
+test('too little room lets the station in work finish, and the next one waits for room', async () => {
+  const r = rig({ everything: true });
+  r.stations.tick();
+  await until(r.building);
+  r.world.waits = 'disk';
+  // several rounds of the watch that ends a build for the other reasons
+  await sleep(80);
+  assert.equal(r.building(), true);
+  await r.step();
+  await until(() => r.log.built.length === 1);
+  r.stations.tick();
+  await sleep();
+  assert.equal(r.building(), false);
+  r.world.waits = null;
+  r.stations.tick();
+  await until(r.building);
+  await r.stations.dispose();
+});
+
 test('one that cannot be built is not tried again until something changes', async () => {
   const r = rig();
   r.world.fail = 'alpha';

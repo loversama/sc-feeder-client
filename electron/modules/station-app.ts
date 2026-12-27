@@ -5,7 +5,7 @@
 import { readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { freemem } from 'node:os';
 import path from 'node:path';
-import { MIN_FREE_DISK_BYTES, type Local3dWait } from '../../shared/local3d';
+import { noRoomToBuild, type Local3dWait } from '../../shared/local3d';
 import { stationBuilder, type StationState, type Stations } from './station-build';
 import { loadPaint, type Paint } from './station-paint';
 import { stationRunner } from './station-run';
@@ -102,7 +102,7 @@ export function localStations(d: {
     } catch {
       return 'nogame';
     }
-    if (d.freeDisk() < MIN_FREE_DISK_BYTES) return 'disk';
+    if (noRoomToBuild(d.freeDisk())) return 'disk';
     return !working && freemem() < MIN_FREE_BYTES ? 'memory' : null;
   }
 

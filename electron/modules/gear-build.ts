@@ -10,7 +10,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { stampId } from '../../helper/local3d/bake/kinds.mjs';
 import { BODY_CLASS, HEAD_CLASS, STAND_IN, wantedClasses, type GearBody, type GearSet } from '../../shared/telemetry/gear-set';
-import { MIN_FREE_DISK_BYTES, type Local3dWait } from '../../shared/local3d';
+import { noRoomToBuild, WAIT_BELOW_BYTES, type Local3dWait } from '../../shared/local3d';
 import type { GearModels } from './gear-models';
 import { gearQueue } from './gear-queue';
 import { RANK } from '../../shared/local3d-order';
@@ -58,7 +58,6 @@ export function buildWaits(d: { verdict: () => { running: boolean; via: string |
 /** Free memory below which no builder is started: it takes about 2.3 GB while it builds. */
 export const MIN_FREE_BYTES = 4e9;
 
-export { MIN_FREE_DISK_BYTES };
 
 /** The game files must have stayed as they are this long: a launcher patches them over many minutes. */
 export const SETTLE_MS = 120_000;
@@ -274,7 +273,7 @@ export function builtGearModels(d: {
     : files === null ? 'nogame'
     : !settled() ? 'update'
     : stops >= MAX_STOPS ? 'helper'
-    : d.freeDisk && d.freeDisk() < MIN_FREE_DISK_BYTES ? 'disk'
+    : d.freeDisk && noRoomToBuild(d.freeDisk()) ? 'disk'
     // after three in a row the page offers Try again; it is tried again by itself all the same
     : wait.held() ? (trouble !== 'disk' && wait.count() >= MAX_STOPS ? 'helper' : trouble)
     // short of memory: waits for other programs to give it back instead of starting and failing
@@ -371,7 +370,7 @@ export function builtGearModels(d: {
     if (reason !== why) {
       why = reason;
       if (reason === 'memory') d.warn('Gear models wait: less than 4 GB of memory is free');
-      if (reason === 'disk') d.warn(`Gear models wait: less than ${MIN_FREE_DISK_BYTES / 1e9} GB of disk space is free`);
+      if (reason === 'disk') d.warn(`Gear models wait: less than ${WAIT_BELOW_BYTES / 1e6} MB of disk space is free`);
       d.waiting?.(reason);
       d.changed?.();
     }
