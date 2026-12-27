@@ -5,6 +5,8 @@ import { badMoment, KeyWatch, VK, type MomentInput } from '../../shared/location
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
 import { AutoAsk, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
+import { PositionSender, type Position, type Source } from '../../electron/modules/location/position-sender';
+
 const T = 1_000_000_000;
 const V = 0x2f;
 const LINE = 'Coordinates: x:1000.5 y:-2000 z:30';
@@ -216,4 +218,52 @@ test('auto: an open chat is left alone', async () => {
   state.now += 2000;
   await a.tick();
   assert.deepEqual(f.pressed, []);
+});
+
+const source: Source = {
+  position: { system: 'stanton', bodyId: 'hurston', bodyName: 'Hurston', lat: 10.1234567, lon: -20, height: 1500.4, estimate: true, error: 120, fixAt: T, near: null },
+  point: { x: 1, y: 2, z: 3 }, heading: 271.26, speed: 140.4, aboard: true,
+};
+
+function sender() {
+  const sent: (Position | null)[] = [];
+  let refuse: () => void = () => undefined;
+  const s = new PositionSender((p, r) => (sent.push(p), (refuse = r), true));
+  return { s, sent, refuse: () => refuse() };
+}
+
+test('upload: the position, at most once a second, again after 10 s, cleared when it ends', () => {
+  const { s, sent } = sender();
+  s.tick(source, true, T);
+  assert.deepEqual(sent[0], { at: new Date(T).toISOString(), fixAt: new Date(T).toISOString(), estimate: true, system: 'stanton', body: 'hurston', lat: 10.123457, lon: -20, alt: 1500, heading: 271.3, speed: 140, error: 120, mode: 'ship' });
+  s.tick(source, true, T + 500);
+  s.tick(source, true, T + 5000);
+  assert.equal(sent.length, 1);
+  s.tick(source, true, T + 10_000);
+  s.tick(null, true, T + 10_500);
+  s.tick(null, true, T + 11_000);
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2], null);
+});
+
+test('upload: nothing when not shared, cleared when sharing stops, quiet after a refusal', () => {
+  const { s, sent, refuse } = sender();
+  s.tick(source, false, T);
+  assert.equal(sent.length, 0);
+  s.tick(source, true, T);
+  s.tick(source, false, T + 2000);
+  assert.equal(sent.at(-1), null);
+  s.tick(source, true, T + 3000);
+  refuse();
+  s.tick(source, true, T + 30_000);
+  assert.equal(sent.length, 3);
+  s.tick(source, true, T + 70_000);
+  assert.equal(sent.length, 4);
+});
+
+test('upload: open space sends the point, not latitude', () => {
+  const { s, sent } = sender();
+  s.tick({ ...source, position: { ...source.position, bodyId: null }, heading: null }, true, T);
+  assert.deepEqual(sent[0]!.space, { x: 1, y: 2, z: 3 });
+  assert.ok(!('lat' in sent[0]!) && !('heading' in sent[0]!));
 });

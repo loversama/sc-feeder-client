@@ -2,13 +2,16 @@
 import { clipboard, ipcMain, BrowserWindow } from 'electron';
 import { getLocationNotice, getTelemetrySettings, setLocationNotice, setTelemetrySettings } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
-import { getTelemetryService } from '../telemetry/telemetry-manager';
+import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
 import type { Situation } from '../../../shared/location/ask';
 import { LocationService } from './location-service';
 import { AutoAsk, type AutoDeps, type Saved } from './auto-ask';
 import { motionOf } from './motion';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
+import { PositionSender, type Source } from './position-sender';
+import { sendTelemetry } from '../server-connection';
+import { getActiveChannelName } from '../channel-manager';
 
 /** How often the player's keys are looked at. */
 const AUTO_TICK_MS = 50;
@@ -127,6 +130,17 @@ function autoAsk(win: WinKeys): AutoAsk {
   });
 }
 
+const sender = new PositionSender((position, onRefused) => sendTelemetry({ kind: 'position', position }, getActiveChannelName(), onRefused));
+let sendTimer: NodeJS.Timeout | null = null;
+
+function source(): Source {
+  const position = service.position();
+  const carry = service.carried;
+  if (!position || !carry) return null;
+  const m = motion(Date.now());
+  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard };
+}
+
 /** The line is due until the player answers it: only where the automatic part exists and is on. */
 const noticeDue = () => !!winKeys() && getTelemetrySettings().locationAutoAsk && !getLocationNotice().done;
 
@@ -155,6 +169,8 @@ export function initLocation(): void {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
   });
   service.start();
+  // the same switches as the map's place and jumps; who sees it is the server's rules
+  sendTimer = setInterval(() => sender.tick(source(), streaming() && sharesPosition(), Date.now()), 500);
   const win = winKeys();
   if (!win) return;
   auto = autoAsk(win);
@@ -171,6 +187,9 @@ export function stopLocation(): void {
   if (autoTimer) clearInterval(autoTimer);
   autoTimer = null;
   auto = null;
+  if (sendTimer) clearInterval(sendTimer);
+  sendTimer = null;
+  sender.tick(null, false, Date.now());
   service.stop();
   unwatchGame('location');
 }

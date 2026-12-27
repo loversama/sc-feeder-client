@@ -170,7 +170,7 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string,
     countDropped(count);
     return false;
   }
-  if (payload.kind !== 'map') countTelemetryUpload(payload.kind === 'snapshot' ? 'snapshot' : 'events', bytes, payload.kind === 'events' ? payload.events.length : 0);
+  if (payload.kind !== 'map' && payload.kind !== 'position') countTelemetryUpload(payload.kind === 'snapshot' ? 'snapshot' : 'events', bytes, payload.kind === 'events' ? payload.events.length : 0);
   return true;
 }
 
