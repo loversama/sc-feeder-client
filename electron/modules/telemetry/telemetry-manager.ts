@@ -156,6 +156,7 @@ export function initTelemetry(): void {
     clientId: () => getPersistedClientId(),
     passphrase: getGamePassphrase,
     passphraseRefused: () => passphrases.refused(),
+    passphraseAccepted: () => passphrases.accepted(),
     passphraseStuck: () => passphrases.stuck,
     eager: isGameRunning,
     gameFiles: () => gameFilesStamp(channelDir()),

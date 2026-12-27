@@ -4,6 +4,7 @@
  *
  * Electron-free on purpose (deps are injected) so it can be driven by a fake gRPC server in tests.
  */
+import { PASSPHRASE_WAITING } from '../../../shared/telemetry/page-types';
 import { EventEmitter } from 'node:events';
 import { TelemetryClient, DEFAULT_TELEMETRY_ADDRESS, isPassphraseRejected, loadTelemetryRoot, type PassphraseProvider, type StreamHandle } from './telemetry-client';
 import { decodeLocal } from './local-schema';
@@ -72,6 +73,8 @@ export type TelemetryServiceOptions = {
   passphrase?: PassphraseProvider;
   /** The game has just refused the passphrase it was sent. */
   passphraseRefused?: () => void;
+  /** The game has just taken it. */
+  passphraseAccepted?: () => void;
   /** True when refusing has gone on: say what to do, and stop trying in a hurry. */
   passphraseStuck?: () => boolean;
   /** True while somebody is likely waiting (the game runs): then never more than `EAGER_MS` between two tries, for `EAGER_FOR_MS`. */
@@ -87,9 +90,6 @@ export type TelemetryServiceOptions = {
   eventFlushMs?: number;
   now?: () => number;
 };
-
-export const PASSPHRASE_HELP =
-  'Star Citizen refused the telemetry passphrase. In the game, open Options > Comms and check that a telemetry passphrase is shown; VOIDLOG.GG picks it up automatically.';
 
 const MAX_RECENT_EVENTS = 100;
 const MAX_SNAPSHOT_BYTES = 16 * 1024;
@@ -132,7 +132,7 @@ export class TelemetryService extends EventEmitter {
   recentEvents: Array<TelemetryEvent & { shared?: boolean }> = [];
   lastSharedSnapshot: { at: string; bytes: number; snapshot: Obj } | null = null;
 
-  #opts: Required<Omit<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'address' | 'clientId' | 'passphrase' | 'passphraseRefused' | 'gameFiles'>> & Pick<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'passphrase' | 'passphraseRefused' | 'gameFiles'>;
+  #opts: Required<Omit<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'address' | 'clientId' | 'passphrase' | 'passphraseRefused' | 'passphraseAccepted' | 'gameFiles'>> & Pick<TelemetryServiceOptions, 'upload' | 'clientFactory' | 'passphrase' | 'passphraseRefused' | 'passphraseAccepted' | 'gameFiles'>;
   #address: string;
   #client: Pick<TelemetryClient, 'openStream' | 'close'> | null = null;
   #stream: StreamHandle | null = null;
@@ -162,6 +162,7 @@ export class TelemetryService extends EventEmitter {
       clientFactory: opts.clientFactory,
       passphrase: opts.passphrase,
       passphraseRefused: opts.passphraseRefused,
+      passphraseAccepted: opts.passphraseAccepted,
       passphraseStuck: opts.passphraseStuck ?? (() => false),
       eager: opts.eager ?? (() => false),
       gameFiles: opts.gameFiles,
@@ -381,7 +382,7 @@ export class TelemetryService extends EventEmitter {
     const rejected = isPassphraseRejected(err);
     if (rejected) this.#opts.passphraseRefused?.();
     if (err) {
-      const msg = rejected ? (this.#opts.passphraseStuck() ? PASSPHRASE_STUCK : PASSPHRASE_HELP) : err.message || String(err);
+      const msg = rejected ? (this.#opts.passphraseStuck() ? PASSPHRASE_STUCK : PASSPHRASE_WAITING) : err.message || String(err);
       // UNAVAILABLE / ECONNREFUSED is the normal "game not running" case: keep it quiet.
       if (msg !== this.lastError) this.#opts.log(/UNAVAILABLE|ECONNREFUSED|No connection established/i.test(msg) ? 'debug' : 'warn', `Telemetry stream ended: ${msg}`);
       this.lastError = msg;
@@ -472,6 +473,7 @@ export class TelemetryService extends EventEmitter {
 
   #setStatus(s: TelemetryStatus): void {
     if (this.status === s) return;
+    if (s === 'connected' || s === 'streaming') this.#opts.passphraseAccepted?.();
     const prev = this.status;
     this.status = s;
     this.emit('status', s, prev);
