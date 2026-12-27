@@ -152,6 +152,8 @@ pub struct Done<'a> {
     pub rock: Option<(usize, Picture)>,
     /// the loose rocks round a baked one, and their shapes
     pub crumbs: (Vec<super::crumbs::Crumb>, Vec<super::crumbs::Shape>),
+    /// and so many more that drift just clear of the body
+    pub scatter: usize,
 }
 
 /// One corner as the map gets it.
@@ -794,7 +796,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     }
     // the loose rocks: where the game has its crumbs, the far ones pulled in
     let body: Vec<[f64; 3]> = rock_index.iter().map(|&i| near[i as usize].p).collect();
-    let (loose, chosen) = if body.is_empty() { (Vec::new(), Vec::new()) } else { super::crumbs::place(&d.crumbs.0, r, &body) };
+    let (loose, chosen) = if body.is_empty() { (Vec::new(), Vec::new()) } else { super::crumbs::place(&d.crumbs.0, r, &body, d.scatter) };
     let loose_shapes: Vec<_> = chosen.iter().map(|&k| super::crumbs::cut(&d.crumbs.1[k])).collect();
     times.lap("levels");
 
