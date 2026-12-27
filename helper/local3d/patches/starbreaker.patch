@@ -139,7 +139,7 @@ index c7e4c92..67a7be6 100644
          .iter()
          .flat_map(|ports| match ports {
 diff --git a/crates/starbreaker-3d/src/lib.rs b/crates/starbreaker-3d/src/lib.rs
-index 1658157..f652c4c 100644
+index 1658157..9469a3e 100644
 --- a/crates/starbreaker-3d/src/lib.rs
 +++ b/crates/starbreaker-3d/src/lib.rs
 @@ -48,11 +48,12 @@ pub use pipeline::{
@@ -147,7 +147,7 @@ index 1658157..f652c4c 100644
      ExportedFileKind, MaterialMode,
      assemble_glb_with_loadout, assemble_glb_with_loadout_with_progress,
 -    dump_hierarchy, inspect_socpak_hierarchy, load_invisible_ports, query_animation_controller_source,
-+    dump_hierarchy, inspect_socpak_hierarchy, socpak_placements, Placement, Placements, load_invisible_ports, query_animation_controller_source,
++    dump_hierarchy, inspect_socpak_hierarchy, socpak_placements, PlacedLight, Placement, Placements, load_invisible_ports, query_animation_controller_source,
      resolve_loadout_meshes, resolve_material, socpaks_to_decomposed_blend,
      socpaks_to_decomposed_blend_with_progress, socpaks_to_glb, SocpakExportProgress,
      SocpakHierarchyNode,
@@ -209,10 +209,10 @@ index edeba26..027ecad 100644
          record.struct_id(),
          "Components[SCItemDoorParams].PortalMode",
 diff --git a/crates/starbreaker-3d/src/pipeline/mod.rs b/crates/starbreaker-3d/src/pipeline/mod.rs
-index 6a9a11d..899c4de 100644
+index 6a9a11d..168191a 100644
 --- a/crates/starbreaker-3d/src/pipeline/mod.rs
 +++ b/crates/starbreaker-3d/src/pipeline/mod.rs
-@@ -76,6 +76,69 @@ pub(crate) mod blend_assembly;
+@@ -76,6 +76,96 @@ pub(crate) mod blend_assembly;
  pub(crate) use blend_assembly::mesh_to_blend;
  pub use self::blend_assembly::write_decomposed_export_blend;
  
@@ -229,9 +229,24 @@ index 6a9a11d..899c4de 100644
 +    pub transform: [[f32; 4]; 4],
 +}
 +
++/// One authored light of a container, as it is: what to keep of them is the caller's choice.
++pub struct PlacedLight {
++    /// The container that holds it.
++    pub container: String,
++    /// In the root container's frame (z up), metres.
++    pub position: [f64; 3],
++    pub light_type: Option<String>,
++    /// Its default state is the one it stands in.
++    pub default_state: bool,
++    pub intensity_raw: f32,
++    /// The default state's authored colour, temperature not applied.
++    pub colour: Option<[f32; 3]>,
++}
++
 +#[derive(Default)]
 +pub struct Placements {
 +    pub rows: Vec<Placement>,
++    pub lights: Vec<PlacedLight>,
 +    /// Child containers that could not be read, and so are left out, with why.
 +    pub failed: Vec<(String, String)>,
 +    /// Rows without a mesh of their own whose class names none either.
@@ -250,6 +265,18 @@ index 6a9a11d..899c4de 100644
 +    let material = compiled("EntityClassDefinition.Components[SGeometryResourceParams].Geometry.Geometry.Material.path");
 +    for payload in payloads {
 +        let outer = glam::Mat4::from_cols_array_2d(&payload.container_transform);
++        for light in &payload.lights {
++            let [x, y, z] = light.position;
++            let state = light.states.get("defaultState");
++            found.lights.push(PlacedLight {
++                container: payload.name.clone(),
++                position: outer.as_dmat4().transform_point3(glam::DVec3::new(x, y, z)).to_array(),
++                light_type: light.light_type.clone(),
++                default_state: state.is_some() && light.active_state == "defaultState",
++                intensity_raw: light.intensity_raw.unwrap_or(0.0),
++                colour: state.and_then(|s| s.color),
++            });
++        }
 +        for m in payload.meshes {
 +            let mut mesh = m.cgf_path;
 +            let mut from_class = false;
