@@ -263,7 +263,8 @@ pub fn run(a: &Args) -> R<Value> {
             // `bits`: a layer's own size under which loose bits go
             let bit = station["bits"][&g.layer].as_f64().unwrap_or(bit);
             if !station["thin"].is_null() {
-                prims = shape::thinned(prims, station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0));
+                let metres = station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0);
+                prims = shape::thinned(prims, metres, station["thinKeepsPictures"].as_bool().or(family["thinKeepsPictures"].as_bool()).unwrap_or(false));
             }
             let is_boxed = boxed.as_ref().is_some_and(|re| re.is_match(&g.base));
             let keep = if is_boxed {

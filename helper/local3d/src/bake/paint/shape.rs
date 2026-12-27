@@ -160,29 +160,41 @@ pub fn cells(prims: &[Prim], m: &Matrix, near: f64) -> HashSet<i64> {
 }
 
 /// `thin`: a mesh thinned once, to `metres` off its true surface, before it is placed.
-pub fn thinned(prims: Vec<Prim>, metres: f64) -> Vec<Prim> {
+///
+/// Corners in one place are welded, so that small gaps close. Welding by place alone gives every face there the picture
+/// spot of whichever corner came first, and the pictures come out as long streaks. With `pictures` (the paint file's
+/// `thinKeepsPictures`) corners with their own picture spot stay apart, on exactly the same place: the thinning then
+/// keeps the seam, at the price of more triangles.
+pub fn thinned(prims: Vec<Prim>, metres: f64, pictures: bool) -> Vec<Prim> {
     prims
         .into_iter()
         .map(|mut pr| {
             if !(metres != 0.0) || pr.idx.len() < 300 {
                 return pr;
             }
-            let mut at: HashMap<[i64; 3], u32> = HashMap::new();
+            let mut place: HashMap<[i64; 3], usize> = HashMap::new();
+            let mut at: HashMap<([i64; 3], [i64; 2]), u32> = HashMap::new();
             let mut rep = Vec::new();
             let mut pos: Vec<f32> = Vec::new();
-            let weld: Vec<u32> = pr
-                .idx
-                .iter()
-                .map(|&v| {
-                    let v = v as usize;
-                    let key = [round(pr.p[v * 3] * 10.0), round(pr.p[v * 3 + 1] * 10.0), round(pr.p[v * 3 + 2] * 10.0)];
-                    *at.entry(key).or_insert_with(|| {
-                        rep.push(v as u32);
-                        pos.extend([pr.p[v * 3] as f32, pr.p[v * 3 + 1] as f32, pr.p[v * 3 + 2] as f32]);
-                        rep.len() as u32 - 1
-                    })
-                })
-                .collect();
+            let mut weld: Vec<u32> = Vec::with_capacity(pr.idx.len());
+            for &v in &pr.idx {
+                let v = v as usize;
+                let key = [round(pr.p[v * 3] * 10.0), round(pr.p[v * 3 + 1] * 10.0), round(pr.p[v * 3 + 2] * 10.0)];
+                let first = *place.entry(key).or_insert(v);
+                let spot = match &pr.uv {
+                    Some(uv) if pictures => [round(uv[v * 2] * 256.0), round(uv[v * 2 + 1] * 256.0)],
+                    _ => [0, 0],
+                };
+                weld.push(*at.entry((key, spot)).or_insert_with(|| {
+                    // the same place to the last bit, or the thinning sees no seam but a crack
+                    if pictures {
+                        pr.p.copy_within(first * 3..first * 3 + 3, v * 3);
+                    }
+                    rep.push(v as u32);
+                    pos.extend([pr.p[v * 3] as f32, pr.p[v * 3 + 1] as f32, pr.p[v * 3 + 2] as f32]);
+                    rep.len() as u32 - 1
+                }));
+            }
             // ErrorAbsolute and Prune
             let out = super::mesh::simplify(&weld, &pos, 0, metres as f32, 4 | 8);
             pr.idx = out.iter().map(|&k| rep[k as usize]).collect();
