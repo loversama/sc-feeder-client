@@ -71,3 +71,26 @@ test('several on one spot are one', () => {
   book.note(marker(`pickup_bbbbbbbb_0`, at(lorville.lat, lorville.lon, lorville.r), undefined, '22222222-2222-2222-2222-222222222222', 9));
   assert.deepEqual(book.goals().map((g) => g.more), [1, 0]);
 });
+
+test('two listed places on different bodies could be meant: no goal', () => {
+  const rows: typeof SURFACE_PLACES = [['a', 'A', 'hurston', 10, 20], ['b', 'B', 'microtech', 10, 20]];
+  const pos = at(10, 20, 1_000_100);
+  assert.equal(goalPlace(...pos, 'Test_Delivery', rows), null);
+  assert.equal(goalPlace(...pos, 'Test_Delivery', rows.slice(1))?.body.id, 'microtech');
+  // the contract does not break the tie
+  assert.equal(goalPlace(...pos, 'Test_Haul_Stanton1', rows), null);
+});
+
+test('at the end of a session: how many marker lines, and how many contracts were not accepted in it', () => {
+  const said: [number, number][] = [];
+  const book = new GoalBook((lines, again) => said.push([lines, again]));
+  const pos = at(lorville.lat, lorville.lon, lorville.r);
+  book.note(marker(`pickup_${PHASE}_0`, pos));
+  book.note(accepted);
+  book.note('<t> [Notice] <SystemQuit> x');
+  book.note('<t> Log started on x');
+  // written again, with no new accept
+  book.note(marker(`pickup_${PHASE}_0`, pos));
+  book.note('<t> [Notice] <SystemQuit> x');
+  assert.deepEqual(said, [[1, 0], [1, 1]]);
+});

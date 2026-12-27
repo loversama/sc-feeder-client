@@ -38,13 +38,16 @@ const contractBody = (contract: string) => STANTON[Number(/Stanton([1-4])(?![0-9
 
 const fits = (body: Body, r: number) => r - body.radius >= -UNDER_M && r - body.radius <= OVER_M;
 
-/** Which body a goal is on, or null: a station's inside, a hangar, or nothing that settles it. */
-export function goalPlace(x: number, y: number, z: number, contract: string): { body: Body; lat: number; lon: number; height: number } | null {
+/**
+ * Which body a goal is on, or null: a station's inside, a hangar, or nothing that settles it. Listed places of every
+ * system count: two bodies that could be meant are no answer.
+ */
+export function goalPlace(x: number, y: number, z: number, contract: string, places = SURFACE_PLACES): { body: Body; lat: number; lon: number; height: number } | null {
   const r = Math.hypot(x, y, z);
   if (!(r > 100_000)) return null;
   const at = { lat: (Math.asin(z / r) * 180) / Math.PI, lon: (Math.atan2(y, x) * 180) / Math.PI };
   const found = new Set<string>();
-  for (const [, , on, lat, lon, fromCentre] of SURFACE_PLACES) {
+  for (const [, , on, lat, lon, fromCentre] of places) {
     const body = bodyById(on);
     if (!body || !(fromCentre ? Math.abs(r - fromCentre) <= PLACE_M : fits(body, r))) continue;
     if (groundDistance(at, { lat, lon }, fromCentre ?? body.radius) <= PLACE_M) found.add(on);
@@ -70,6 +73,13 @@ export class GoalBook {
   #goals = new Map<string, Held>();
   #titles = new Map<string, string>();
   #ended = new Set<string>();
+  // this session, to learn whether the game writes the markers of running contracts again after a relog
+  #lines = 0;
+  #marked = new Set<string>();
+  #accepted = new Set<string>();
+
+  /** `sessionOver`: two numbers about the session that just ended, nothing else. */
+  constructor(private sessionOver: (markerLines: number, notAcceptedInIt: number) => void = () => {}) {}
 
   /** One line of the log. True when the goals changed. */
   note(line: string): boolean {
@@ -94,6 +104,7 @@ export class GoalBook {
     if (line.includes('Added notification "Contract ')) {
       const t = TITLE.exec(line);
       if (!t || NIL.test(t[2])) return false;
+      this.#accepted.add(t[2]);
       const name = t[1].replace(/~mission\([^)]*\)/g, '').replace(/\s{2,}/g, ' ').trim();
       if (!name) return false;
       this.#titles.set(t[2], name);
@@ -107,6 +118,10 @@ export class GoalBook {
     this.#goals.clear();
     this.#titles.clear();
     this.#ended.clear();
+    if (this.#lines) this.sessionOver(this.#lines, [...this.#marked].filter((id) => !this.#accepted.has(id)).length);
+    this.#lines = 0;
+    this.#marked.clear();
+    this.#accepted.clear();
     return had;
   }
 
@@ -127,7 +142,10 @@ export class GoalBook {
     const m = MARKER.exec(line);
     if (!m) return false;
     const [, missionId, contract, objectiveId, x, y, z] = m;
-    if (NIL.test(missionId) || this.#ended.has(missionId)) return false;
+    if (NIL.test(missionId)) return false;
+    this.#lines += 1;
+    this.#marked.add(missionId);
+    if (this.#ended.has(missionId)) return false;
     const marker = /markerEntityId \[([^\]]+)\]/.exec(line)?.[1] ?? '';
     const key = `${missionId} ${objectiveId} ${marker}`;
     const place = goalPlace(Number(x), Number(y), Number(z), contract);

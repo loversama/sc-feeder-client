@@ -1,10 +1,12 @@
 /** The goals of your missions, for the compass. Read from your own log and kept here: never sent anywhere. */
 import { GoalBook, type MissionGoal } from '../../../shared/missions/goals';
 import { getTelemetrySettings } from '../config-manager';
+import * as logger from '../logger';
 
 export type { MissionGoal };
 
-const book = new GoalBook();
+// numbers only: a contract marked but not accepted in a session says the game writes markers again after a relog
+const book = new GoalBook((lines, again) => logger.info('MissionGoals', `session over: ${lines} marker lines, ${again} contracts not accepted in it`));
 const listeners = new Set<() => void>();
 
 /** One line of the live log. */
