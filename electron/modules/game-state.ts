@@ -59,6 +59,11 @@ export function unwatchGame(id: string): void {
   if (!consumers.size) watcher.stop();
 }
 
+/** Resolves once the watcher has looked at least once (or after half a minute): before that, "not running" says nothing. */
+export async function gameChecked(): Promise<void> {
+  for (let i = 0; i < 60 && !watcher.detection.steps.length; i++) await new Promise((resolve) => setTimeout(resolve, 500));
+}
+
 export function isGameRunning(): boolean {
   return watcher.running;
 }
