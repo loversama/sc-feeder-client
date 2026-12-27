@@ -19,7 +19,7 @@ execFileSync(path.join(root, 'node_modules/.bin/esbuild'), ['test/telemetry/fake
 const game = spawn(process.execPath, [gameJs, String(gamePort), 'session'], { stdio: 'ignore' });
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-cpu-'));
 const profileCache = Object.fromEntries(Array.from({ length: 550 }, (_, i) => [`player_${i}`, { name: `player_${i}`, org: 'TEST', avatar: `https://example.invalid/media/${i}/avatar.png`.padEnd(150, 'x'), timestamp: 1_750_000_000_000 + i, status: 'ok', enlisted: 'Jan 1, 2950' }]));
-fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: true, telemetryShare: true, telemetryRecord: true, logDiffEnabled: true, overlayEnabled: true, overlayAlwaysShow: true, partyOverlayEnabled: true, profileCache }, null, '\t'));
+fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: true, telemetryShare: true, telemetryRecord: true, logDiffEnabled: true, overlayEnabled: true, overlayAlwaysShow: true, partyOverlayEnabled: true, profileCache }, null, '\t'));
 console.log(`settings file: ${Math.round(fs.statSync(path.join(dir, 'config.json')).size / 1024)} KB`);
 const app = spawn(createRequire(import.meta.url)('electron'), ['--inspect=0', '.', '--no-sandbox', '--disable-gpu', `--user-data-dir=${dir}`, '--remote-debugging-port=0'], { cwd: root, env: { ...process.env, NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: 'http://127.0.0.1:9', VOIDLOG_TELEMETRY_ADDRESS: `127.0.0.1:${gamePort}` }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
 let log = '';

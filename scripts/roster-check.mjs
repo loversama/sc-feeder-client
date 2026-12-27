@@ -50,7 +50,7 @@ await new Promise((r, no) => server.once('error', () => no(new Error('port 5324 
 
 // --- the app -------------------------------------------------------------------------------------------
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-roster-'));
-fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: true, telemetryShare: false }));
+fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: true, telemetryShare: false }));
 let app, port, log = '', all = '';
 const until = async (what, fn, ms = 45_000) => {
   for (const end = Date.now() + ms; ; await sleep(150)) {

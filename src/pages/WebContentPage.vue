@@ -13,6 +13,7 @@ import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import TelemetryPage from '../telemetry/TelemetryPage.vue';
 import WebSkeleton from '../main-window/WebSkeleton.vue';
 import MapSharePrompt from '../components/MapSharePrompt.vue';
+import WhatsNewPage from '../main-window/WhatsNewPage.vue';
 import { CircleUser, Settings } from 'lucide-vue-next';
 
 const api = window.voidlogMainView;
@@ -72,6 +73,10 @@ const PROBLEM = {
 } as const;
 const problem = computed(() => (web.value.phase === 'error' ? PROBLEM[web.value.problem ?? 'server'] : null));
 const busy = computed(() => isWebSection(section.value) && (web.value.busy || web.value.phase === 'loading' || web.value.phase === 'slow'));
+
+const news = window.voidlogWhatsNew;
+const version = ref('');
+watch(section, async (s) => { if (s === 'whats-new' && !version.value) version.value = (await window.logMonitorApi.getAppVersion().catch(() => '')) ?? ''; }, { immediate: true });
 
 const signedIn = ref(false);
 const auth = async () => (signedIn.value = !!(await window.logMonitorApi.authGetStatus?.().catch(() => null))?.isAuthenticated);
@@ -160,11 +165,13 @@ onBeforeUnmount(() => {
       </div>
       <i class="load" :class="{ busy }" aria-hidden="true" />
     </header>
-    <MapSharePrompt />
+    <!-- one thing at a time: the question waits until the news is closed -->
+    <MapSharePrompt v-if="section !== 'whats-new'" />
     </div>
 
     <div class="mw-body">
       <div v-if="telemetryUsed" v-show="section === 'telemetry'" class="fill"><TelemetryPage :active="section === 'telemetry'" :open-player="player" /></div>
+      <WhatsNewPage v-if="section === 'whats-new'" class="fill" :version="version" @done="news?.done()" @earlier="news?.earlier()" />
       <template v-if="ready && isWebSection(section)">
         <div v-if="problem" class="state" role="alert">
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3l18 18M8.5 16.5a5 5 0 0 1 7 0M5 13a10 10 0 0 1 5.2-2.8M19 13a10 10 0 0 0-3-2.1M12 20h.01" /></svg>

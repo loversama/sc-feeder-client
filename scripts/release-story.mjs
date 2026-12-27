@@ -158,7 +158,7 @@ async function looks() {
 
 let game;
 try {
-  fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false, logFilePath: gameLog, gameRoot: '', gameRootMigrated: true }));
+  fs.writeFileSync(path.join(profile, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false, logFilePath: gameLog, gameRoot: '', gameRootMigrated: true }));
   write(session(), login());
   await start();
   await find(FEED);
