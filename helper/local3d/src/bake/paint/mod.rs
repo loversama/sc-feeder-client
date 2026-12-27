@@ -178,7 +178,7 @@ pub fn run(a: &Args) -> R<Value> {
     let away = far_middle(rows.iter().map(|r| r.2));
     // the paint file may move the middle: a station that isn't built round its own origin is framed by what is drawn
     let (mid_x, mid_y) = (station["centre"][0].as_f64().unwrap_or(0.0), station["centre"][1].as_f64().unwrap_or(0.0));
-    let shift = [away[0] + mid_x, away[1] + mid_y, away[2]];
+    let shift = [away[0] + mid_x, away[1] + mid_y, away[2] + station["centre"][2].as_f64().unwrap_or(0.0)];
     if shift != [0.0; 3] {
         let places = groups.iter_mut().flat_map(|g| g.places.iter_mut().flatten());
         for m in places.chain(rows.iter_mut().map(|r| &mut r.2)) {
@@ -615,7 +615,13 @@ pub fn run(a: &Args) -> R<Value> {
     times.lap("ray tree");
     // the rays of the heights and of the place of "you are here" go against what stands there, before it is halved
     let radius = station["radius"].as_f64().filter(|&r| r != 0.0);
-    let outer = out::outer_rays(&tree, radius);
+    let mut outer = out::outer_rays(&tree, radius);
+    // `spot`: where "you are here" stands, in the game's own metres
+    if let Some([x, y]) = station["spot"].as_array().map(Vec::as_slice) {
+        let q = [f(x), f(y), 0.0];
+        let q = turn.map_or(q, |t| std::array::from_fn(|r| t[r][0] * q[0] + t[r][1] * q[1] + t[r][2] * q[2]));
+        outer.stand(&tree, [q[0] - shift[0], q[1] - shift[1]]);
+    }
     let lit = Light::new(
         f(&l["sun"]["az"]),
         f(&l["sun"]["el"]),
@@ -636,7 +642,9 @@ pub fn run(a: &Args) -> R<Value> {
         let mut lights = sheet::baked_lights(v["az"].as_f64().unwrap_or(38.0), v["el"].as_f64().unwrap_or(22.0));
         // `skin.fill`: the weak lights and the sky, so many times as strong
         lights.soften(station["skin"]["fill"].as_f64().unwrap_or(1.0));
-        lights.points = glows.iter().map(|&at| (at, sheet::AMBER.map(|v| v * sheet::GLOW))).collect();
+        // `skin.glow`: what the lamps throw on the rock, so many times as strong
+        let glow = sheet::GLOW * station["skin"]["glow"].as_f64().unwrap_or(1.0);
+        lights.points = glows.iter().map(|&at| (at, sheet::AMBER.map(|v| v * glow))).collect();
         let gain = station["skin"]["gain"].as_f64().unwrap_or(sheet::GAIN);
         let drawn = sheet::paint(&made, &unwrapped, &pieces, &others, &lights, size, gain);
         rock_sheet = Some((soup.surf.len(), drawn));

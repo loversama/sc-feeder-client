@@ -100,6 +100,16 @@ pub struct Outer {
     spot: Option<[f64; 3]>,
 }
 
+impl Outer {
+    /// A station's own "you are here": on top of whatever stands at this place.
+    pub fn stand(&mut self, tree: &Bvh, [x, y]: [f64; 2]) {
+        let t = tree.ray([x, y, 1e5], [0.0, 0.0, -1.0], 2e5, Want::Nearest);
+        if t > 0.0 {
+            self.spot = Some([x, y, 1e5 - t]);
+        }
+    }
+}
+
 pub fn outer_rays(tree: &Bvh, radius: Option<f64>) -> Outer {
     let far = (0..6 * GRID * GRID)
         .into_par_iter()
@@ -957,7 +967,8 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     head.insert("flat".into(), json!(half / r));
     head.insert("sun".into(), json!([radians(f(&l["sun"]["az"])), radians(f(&l["sun"]["el"]))]));
     head.insert("heights".into(), json!({ "n": GRID, "lo": low, "hi": high }));
-    head.insert("spot".into(), json!(in_map(spot)));
+    // `spotName`: the place on the map the spot is, when it is not the station itself
+    head.insert(station["spotName"].as_str().unwrap_or("spot").into(), json!(in_map(spot)));
     if let Some((middle, radius)) = d.ring {
         let q = in_map(middle);
         head.insert("ring".into(), json!([q[0], q[1], q[2], (radius / r * 1e4 + 0.5).floor() / 1e4]));
