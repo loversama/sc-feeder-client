@@ -6,6 +6,8 @@ import { getTelemetryService, sharesPosition } from '../telemetry/telemetry-mana
 import type { LivePosition } from '../../../shared/location/carry';
 import { LocationService } from './location-service';
 import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
+import { HudWatch, HUD_EVERY_MS } from './hud-watch';
+import { grabCorner, releaseCorner } from './hud-capture';
 import { useGoalSystem } from './mission-goals';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
@@ -56,6 +58,21 @@ const service = new LocationService({
   system: (now) => systemOf(now),
 });
 
+/** The position read off the game's own debug text, when the player switched that on (Windows). */
+const hud = new HudWatch({
+  wanted: () => {
+    const s = getTelemetrySettings();
+    return s.locationFromDisplay && s.locationFromClipboard && isGameRunning() && streaming() && !!winKeys();
+  },
+  grab: grabCorner,
+  release: releaseCorner,
+  motion,
+  system: systemOf,
+  take: (p, at) => service.take(p, at, true),
+  log: (line) => logger.info(MODULE_NAME, line),
+});
+let hudTimer: NodeJS.Timeout | null = null;
+
 let auto: AutoAsk | null = null;
 let autoTimer: NodeJS.Timeout | null = null;
 let autoStatus = '';
@@ -79,7 +96,7 @@ export function positionOnItsWay(now: number): { fetching: boolean; auto?: strin
   const s = situation(now);
   const settings = getTelemetrySettings();
   // off, or two tries in a row without an answer: the player's own reading is the sure way now
-  const byHand = !auto || auto.unanswered || !settings.locationAutoAsk || !settings.locationFromClipboard;
+  const byHand = !hud.working && (!auto || auto.unanswered || !settings.locationAutoAsk || !settings.locationFromClipboard);
   if (!s || !auto?.willAsk(s.situation, s.fixAt, s.arrivedAt)) return { byHand, fetching: !!auto?.asking };
   return { byHand, fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor };
 }
@@ -116,7 +133,8 @@ function autoAsk(win: WinKeys): AutoAsk {
     now: Date.now,
     on: () => {
       const s = getTelemetrySettings();
-      return s.locationAutoAsk && s.locationFromClipboard;
+      // while the display reads, nothing is typed
+      return s.locationAutoAsk && s.locationFromClipboard && !hud.working;
     },
     gameRunning: isGameRunning,
     situation,
@@ -186,6 +204,7 @@ export function initLocation(): void {
   sendTimer = setInterval(() => sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone()), 500);
   const win = winKeys();
   if (!win) return;
+  hudTimer = setInterval(() => void hud.tick().catch(() => undefined), HUD_EVERY_MS / 2);
   auto = autoAsk(win);
   autoTimer = setInterval(() => {
     const settings = getTelemetrySettings();
@@ -204,6 +223,9 @@ export function stopLocation(): void {
   if (autoTimer) clearInterval(autoTimer);
   autoTimer = null;
   auto = null;
+  if (hudTimer) clearInterval(hudTimer);
+  hudTimer = null;
+  hud.stop();
   if (sendTimer) clearInterval(sendTimer);
   sendTimer = null;
   sender.tick(null, false, Date.now(), 'closed');

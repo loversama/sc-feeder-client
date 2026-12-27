@@ -125,12 +125,12 @@ export class LocationService {
     this.#d.onRead?.();
   }
 
-  /** A real reading: the position starts again from here. */
-  take(p: Vec, at: number): void {
-    this.#line = p;
+  /** A real reading: the position starts again from here. `display`: read off the screen, once a second (not logged). */
+  take(p: Vec, at: number, display = false): void {
+    if (!display) this.#line = p;
     const fresh = startCarry(p, at, this.#systemNow(at));
     const c = this.#carry ? learnFrom(this.#carry, fresh) : fresh;
-    this.#checkTurn(c, at);
+    if (!display) this.#checkTurn(c, at);
     if (c.bodyId && this.#confirmed.has(c.bodyId)) c.checked = true;
     const turn = c.bodyId ? this.#turn.get(c.bodyId) : undefined;
     if (turn !== undefined) {
@@ -138,7 +138,7 @@ export class LocationService {
       c.checked = true;
     }
     const before = this.#carry;
-    if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId && at > before.fixAt) {
+    if (!display && before && !before.ended && before.bodyId && before.bodyId === c.bodyId && at > before.fixAt) {
       const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
       this.#d.onReading?.({ off: Math.round(off), said: Math.round(before.error), seconds: Math.round((at - before.fixAt) / 1000), speed: Math.round(before.speed), course: before.course !== undefined });
     }

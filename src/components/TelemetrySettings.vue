@@ -19,6 +19,7 @@ type Settings = {
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
+  locationFromDisplay: boolean;
   compassOverlay: boolean;
   compassOrg: boolean;
   locationAutoAsk: boolean;
@@ -323,6 +324,9 @@ onUnmounted(() => clearInterval(timer));
         <el-switch :model-value="settings.locationFromClipboard" aria-label="Read /showlocation from the clipboard" @change="(v: boolean) => save({ locationFromClipboard: v })" />
       </SettingRow>
       <template v-if="autoAsk?.available">
+        <SettingRow v-if="settings.locationFromClipboard" label="Read the position from the game's display" help="Open the game's console and enter r_DisplayInfo 2, each time the game starts. It puts about 30 lines of text at the top right of your screen. VOIDLOG reads the position there, on this PC only, and types nothing while that works.">
+          <el-switch :model-value="settings.locationFromDisplay" aria-label="Read the position from the game's display" @change="(v: boolean) => save({ locationFromDisplay: v })" />
+        </SettingRow>
         <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back.">
           <el-switch :model-value="settings.locationAutoAsk" aria-label="Type /showlocation for me" @change="(v: boolean) => save({ locationAutoAsk: v })" />
         </SettingRow>
