@@ -29,6 +29,7 @@ export const GARISH_THEME: Theme = {
     heart: '#39ff14',
     heartHi: '#b3ff9e',
     alarm: '#ff0000',
+    alarmInk: '#ffc2c2',
     onAlarm: '#ffffff',
   },
   frame: { shape: 'square', corners: [true, true, true, true], size: 0, line: 'double' },

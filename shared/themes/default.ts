@@ -25,6 +25,7 @@ export const DEFAULT_THEME: Theme = {
     heart: '#8484fc',
     heartHi: '#a5a5ff',
     alarm: '#f87171',
+    alarmInk: '#fca5a5',
     onAlarm: '#240404',
   },
   frame: { shape: 'cut', corners: [true, false, true, false], size: 10, line: 'single' },

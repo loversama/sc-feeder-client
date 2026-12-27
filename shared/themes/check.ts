@@ -71,7 +71,7 @@ export function checkTheme(theme: Theme): string[] {
     if (ratio < min) wrong.push(`${name} on ${on}: ${ratio.toFixed(2)} : 1, needs ${min}`);
   };
   for (const surface of SURFACES) {
-    for (const key of ['strong', 'text', 'dim', 'faint', 'title', 'accHi', 'heartHi'] as const) readable(key, c[key], surface, c[surface], 4.5);
+    for (const key of ['strong', 'text', 'dim', 'faint', 'title', 'accHi', 'heartHi', 'alarmInk'] as const) readable(key, c[key], surface, c[surface], 4.5);
     for (const [name, value] of Object.entries(FIXED)) readable(name, value, surface, c[surface], 4.5);
     for (const key of ['acc', 'data', 'shield', 'heart', 'alarm'] as const) readable(key, c[key], surface, c[surface], 3);
   }

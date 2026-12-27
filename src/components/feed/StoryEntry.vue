@@ -3,7 +3,8 @@
  * One kill, death, crash or ship loss: a row in the tone's colour, with the broken ship small in place of the icon
  * for your own ship stories (a setting); a bump is one line. What there is more of opens below. No timers: a hidden feed costs nothing.
  */
-import { computed, onBeforeUnmount, onMounted, ref, useId, watch } from 'vue';
+import { computed, ref, useId, watch } from 'vue';
+import { themeTones } from './theme-tones';
 import { ShieldOff, Skull, Target, User, Bomb, ArrowRightToLine, ChevronDown, Lock } from 'lucide-vue-next';
 import CrashIcon from './CrashIcon.vue';
 import StoryName from './StoryName.vue';
@@ -62,16 +63,8 @@ const icon = computed(() => {
 /** The picture in the tone's own colour: grey first (brightened), then that grey times the colour. */
 const tint = `story-tint-${useId()}`;
 const GREY = '.425 1.43 .144 0 -.075 .425 1.43 .144 0 -.075 .425 1.43 .144 0 -.075 0 0 0 1 0';
-/** A colour matrix takes no CSS variable, so the theme's colour is read here, and again when the theme changes. */
-const themed = ref('');
-const readTone = () => (themed.value = getComputedStyle(document.documentElement).getPropertyValue(tone.value === 'win' ? '--th-acc' : '--th-alarm').trim());
-onMounted(() => {
-  readTone();
-  window.addEventListener('voidlog:theme', readTone);
-});
-onBeforeUnmount(() => window.removeEventListener('voidlog:theme', readTone));
 const colour = computed(() => {
-  const hex = /^#([0-9a-f]{6})$/i.exec(themed.value)?.[1];
+  const hex = /^#([0-9a-f]{6})$/i.exec(tone.value === 'win' ? themeTones.value.win : themeTones.value.loss)?.[1];
   const [r, g, b] = hex ? [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255) : tone.value === 'win' ? [0.518, 0.518, 0.988] : [0.973, 0.443, 0.443];
   return `${r} 0 0 0 0 0 ${g} 0 0 0 0 0 ${b} 0 0 0 0 0 1 0`;
 });
@@ -154,7 +147,7 @@ const key = (e: KeyboardEvent) => {
 <style scoped>
 .story { --tone: var(--th-faint, #858594); --ink: var(--th-dim, #a9a9b6); box-sizing: border-box; min-width: 0; max-width: 100%; background: var(--th-panel, #131317); color: var(--th-text, #ececf1); font-variant-numeric: tabular-nums; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .story.win { --tone: var(--th-acc, #8484fc); --ink: var(--th-acc-hi, #a5a5ff); --on-tone: var(--th-on-acc, #0b0b0e); }
-.story.loss { --tone: var(--th-alarm, #f87171); --ink: #fca5a5; --on-tone: var(--th-on-alarm, #0b0b0e); }
+.story.loss { --tone: var(--th-alarm, #f87171); --ink: var(--th-alarm-ink, #fca5a5); --on-tone: var(--th-on-alarm, #0b0b0e); }
 .story:focus-visible { outline: 1px solid var(--th-acc-hi, #a5a5ff); outline-offset: -1px; }
 .story :deep(.wiki-name), .story :deep(.map-name) { text-decoration: underline; text-decoration-color: var(--th-line, rgba(255, 255, 255, .26)); text-underline-offset: 3px; text-decoration-thickness: 1px; }
 .story :deep(.wiki-name:hover), .story :deep(.map-name:hover) { color: var(--th-acc-hi, #a5a5ff); text-decoration-color: currentColor; }
