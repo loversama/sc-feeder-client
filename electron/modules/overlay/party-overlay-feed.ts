@@ -90,6 +90,8 @@ export type FeedDeps = {
   now?: () => number;
   /** What the player's own log says about the party (null: the game is not running). Never leaves this PC. */
   logParty?: () => LogParty | null;
+  /** Something else reads the party's roster (the compass markers), whether or not the party overlay shows it. */
+  partyRead?: () => boolean;
 };
 
 const MESSAGES: Partial<Record<FeedStatus | 'rate-limited', string>> = {
@@ -129,6 +131,7 @@ export class PartyOverlayFeed {
       clearTimer: (t) => clearTimeout(t as NodeJS.Timeout),
       now: Date.now,
       logParty: () => null,
+      partyRead: () => false,
       ...deps,
     };
     this.state = { status: 'off', ...EMPTY, orgs: null, party: null, partySection: null, view: null, compact: deps.getSettings().partyOverlayCompact };
@@ -153,7 +156,12 @@ export class PartyOverlayFeed {
 
   private enabled(): boolean {
     const s = this.d.getSettings();
-    return s.partyOverlayEnabled || s.partyOverlayPartyEnabled;
+    return s.partyOverlayEnabled || this.partyWanted();
+  }
+
+  /** Is the party's room needed: to be shown, or to be read. */
+  private partyWanted(): boolean {
+    return this.d.getSettings().partyOverlayPartyEnabled || this.d.partyRead();
   }
 
   /** Something outside the feed changed (the own log, the game): make the view again. */
@@ -187,7 +195,7 @@ export class PartyOverlayFeed {
     this.state.compact = s.partyOverlayCompact;
     if (!this.enabled()) return this.setParty(null, null, { status: 'off', ...EMPTY, message: undefined });
     if (!s.partyOverlayEnabled) this.set({ ...EMPTY });
-    if (!s.partyOverlayPartyEnabled) this.setParty(null, null);
+    if (!this.partyWanted()) this.setParty(null, null);
     if (!this.d.isSignedIn()) return this.setParty(null, null, { status: 'signed-out', ...EMPTY, message: MESSAGES['signed-out'] });
     if (!this.d.link.authenticated) {
       this.holdParty();
@@ -206,7 +214,7 @@ export class PartyOverlayFeed {
       else if (cur.partyOverlayOrgTag) tags = [cur.partyOverlayOrgTag]; // older server: the 0.3.5 single tag
       if (tags.length) return this.subscribe(seq, orgs ? { scope: 'org', tags } : { scope: 'org', tag: tags[0] }, tags);
       // No org to show: the party does not wait for one.
-      if (cur.partyOverlayPartyEnabled) this.subscribeParty(seq, false);
+      if (this.partyWanted()) this.subscribeParty(seq, false);
       if (orgs) return this.set({ status: 'no-source', ...EMPTY, message: orgs.length ? NO_ORGS_SELECTED : NO_VERIFIED_ORGS });
       this.set({ status: this.d.link.authenticated ? 'error' : 'connecting', ...EMPTY, message: this.d.link.authenticated ? ORGS_UNKNOWN : undefined });
     });
@@ -229,7 +237,7 @@ export class PartyOverlayFeed {
   }
 
   private subscribe(seq: number, payload: { scope: 'org'; tag?: string; tags?: string[] }, tags: string[]): void {
-    const withParty = this.d.getSettings().partyOverlayPartyEnabled;
+    const withParty = this.partyWanted();
     const sent = this.d.link.sendWithAck('overlay_subscribe', withParty ? { ...payload, party: true } : payload, (ack) => {
       if (seq !== this.seq) return; // superseded by a newer subscribe
       if (!ack) return this.set({ status: 'error', message: 'No answer from VOIDLOG.GG' });
@@ -325,7 +333,7 @@ export class PartyOverlayFeed {
 
   /** A party is there for us that we do not show (none, or another one): subscribe again to get into its room. */
   private onPartyAvailable(a?: { id?: unknown }): void {
-    if (!this.d.getSettings().partyOverlayPartyEnabled || !this.d.isSignedIn()) return;
+    if (!this.partyWanted() || !this.d.isSignedIn()) return;
     if (this.state.partySection && this.state.partySection.source.id === a?.id) return;
     this.d.log?.('info', 'Overlay: a party is available, subscribing again');
     this.resubscribe();
@@ -414,7 +422,7 @@ export class PartyOverlayFeed {
       const sent = this.d.link.sendWithAck('overlay_party', { action }, (ack) => {
         resolve(ack ?? { ok: false, error: 'No answer from VOIDLOG.GG' });
         const s = this.d.getSettings();
-        if (!ack?.ok || action !== 'leave' || !s.partyOverlayPartyEnabled) return;
+        if (!ack?.ok || action !== 'leave' || !this.partyWanted()) return;
         // Shown as gone at once; the new subscribe brings whatever party is left.
         this.setParty(null, null, s.partyOverlayEnabled ? {} : { status: 'no-party', message: MESSAGES['no-party'] });
         this.resubscribe();
