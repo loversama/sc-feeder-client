@@ -47,7 +47,11 @@ async function until(what, fn, ms = 40_000) {
 let port;
 async function start(profile) {
   text = '';
-  app = spawn(createRequire(import.meta.url)('electron'), [appDir, '--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`, '--remote-debugging-port=0'], { cwd: appDir, env: { ...process.env, NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: 'http://127.0.0.1:9' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+  // On Linux only under this limit: a crashing process of the app otherwise leaves a file of up to 1 GB each time.
+  // Exactly 1, because 0 is ignored where the system hands crashes to a program (WSL does).
+  const electron = createRequire(import.meta.url)('electron');
+  const [command, first] = process.platform === 'linux' ? ['prlimit', ['--core=1:1', electron]] : [electron, []];
+  app = spawn(command, [...first, appDir, '--no-sandbox', '--disable-gpu', `--user-data-dir=${profile}`, '--remote-debugging-port=0'], { cwd: appDir, env: { ...process.env, NODE_ENV: 'development', CI: '1', VOIDLOG_WEB_URL: 'http://127.0.0.1:9' }, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
   for (const s of [app.stdout, app.stderr]) s.on('data', (d) => (text += d));
   port = await until('devtools', () => text.match(/DevTools listening on ws:\/\/127\.0\.0\.1:(\d+)/)?.[1]);
 }
