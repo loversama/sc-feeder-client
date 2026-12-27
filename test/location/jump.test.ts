@@ -435,9 +435,11 @@ test('route: keys and another window break tries off; the next good moment gets 
   assert.equal(tries(g.lines), 2, g.lines.join(' | '));
   g.o.front = false;
   await g.until(g.o.now + 10_000);
+  assert.equal(g.auto.waitingFor, 'game not in front');
   assert.equal(tries(g.lines), 2, 'not while another window is in front');
   g.o.front = true;
   await g.until(g.o.now + 3000);
+  assert.equal(g.auto.waitingFor, '');
   assert.match(g.lines.join(' | '), /interrupted.*interrupted.*answered/);
   assert.doesNotMatch(g.lines.join(' | '), /no answer|stopped/);
 });

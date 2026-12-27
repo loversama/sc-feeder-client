@@ -143,6 +143,11 @@ export class AutoAsk {
     return this.#stopped;
   }
 
+  /** What is in the way right now, in the log's words; '' = nothing. */
+  get waitingFor(): string {
+    return this.#blocked?.why ?? '';
+  }
+
   /** A try is under way. */
   get asking(): boolean {
     return this.#busy;
