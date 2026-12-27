@@ -1,14 +1,14 @@
 /** The station builder's queue (station-build.ts) and our paint files (station-paint.ts), with a made-up runner. */
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
 import { stationBuilder, type StationRunner, type StationState } from '../../electron/modules/station-build';
 import { helperMB, stepShare, unlike } from '../../electron/modules/station-run';
-import { exportStation, glbHeader, inFrame, lampRows, readsByLine } from '../../helper/local3d/bake/station-export.mjs';
+import { exportStation, glbHeader, inFrame, lampRows, readsByLine, sound } from '../../helper/local3d/bake/station-export.mjs';
 import { PAUSES_MS } from '../../electron/modules/local3d-errors';
 import { loadPaint, readBundle, sourceOf, type Paint } from '../../electron/modules/station-paint';
 import type { Local3dWait } from '../../shared/local3d';
@@ -108,6 +108,14 @@ test('a station looked at is built once, told and served; own gear comes before 
   assert.equal(r.building(), false);
   assert.deepEqual(r.log.built, ['alpha']);
   assert.equal((await r.stations.station('no-such')).state, 'unavailable');
+});
+
+test('a place with no position or a squashed axis is left out', () => {
+  const at = (x: number | null, turn = [[1, 0, 0], [0, 1, 0], [0, 0, 1]]) => turn.map((row, i) => [...row, i ? 5 : x]);
+  assert.equal(sound(at(1000)), true);
+  assert.equal(sound(at(null)), false);
+  assert.equal(sound(at(1087, [[325, 0, 0], [0, 0, 0], [0, 0, 0]])), false);
+  assert.equal(sound(at(0, [[-0.01, 0, 0], [0, 0.01, 0], [0, 0, 0.01]])), true);
 });
 
 test('the one looked at goes first, then the rest; the game stops it and it goes on afterwards', async () => {
@@ -375,6 +383,8 @@ test('switched off by the site: nothing is built, what is there stays; Pyro hull
   assert.deepEqual([one.off('alpha'), one.off('beta')], [false, true]);
   assert.deepEqual(sourceOf({ source: { container: 'a.socpak', hull: 'b.socpak', reach: 3000 } }), { container: 'a.socpak', hull: 'b.socpak', reach: 3000 });
   assert.equal(sourceOf({ source: { container: 'a.socpak', hull: '../b' } }), null);
+  assert.deepEqual(sourceOf({ bakedSource: { container: 'a.socpak', rockPictures: true } }), { container: 'a.socpak', rockPictures: true });
+  assert.deepEqual(sourceOf({ source: { container: 'a.socpak', rockPictures: 'yes' } }), { container: 'a.socpak' });
 });
 
 test('every builder script loads (the app and the helper scripts import them)', () => {
@@ -382,6 +392,18 @@ test('every builder script loads (the app and the helper scripts import them)', 
   const scripts = readdirSync(folder).filter((name) => name.endsWith('.mjs'));
   assert.ok(scripts.includes('station-export.mjs'));
   for (const name of scripts) execFileSync(process.execPath, ['--check', path.join(folder, name)], { stdio: 'pipe' });
+});
+
+test('no program the app starts opens a window of its own', () => {
+  const sources = (folder: string): string[] => readdirSync(folder, { withFileTypes: true }).flatMap((f) => (f.isDirectory() ? sources(path.join(folder, f.name)) : /\.(ts|mjs|js)$/.test(f.name) ? [path.join(folder, f.name)] : []));
+  // station.mjs is a tool for the command line, not part of the app
+  const files = [...sources('electron'), ...sources('helper/local3d/bake').filter((f) => !f.endsWith('station.mjs'))];
+  const starts = files.flatMap((f) => {
+    const text = readFileSync(f, 'utf8');
+    return [...text.matchAll(/(?<![.\w])(?:spawn|execFile|exec)(?:Sync)?\(/g)].map((m) => ({ f, call: text.slice(m.index, m.index! + 500).split(/\);|\) =>|=> \{/)[0] }));
+  });
+  assert.ok(starts.length >= 7, String(starts.length));
+  for (const { f, call } of starts) assert.match(call, /windowsHide: true/, `${f}: ${call.slice(0, 80)}`);
 });
 
 test('a bundle that cannot be fetched or read keeps the last good one; with none there is nothing, and no error', async () => {

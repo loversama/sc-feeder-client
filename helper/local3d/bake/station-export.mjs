@@ -45,6 +45,17 @@ export function inFrame(whole, shell, name) {
   return whole.map(([container, mesh, M, ...rest]) => [container, mesh, into(M), ...rest]);
 }
 
+/**
+ * A place a mesh can stand in: every number there, and none of its three axes squashed to nothing. The game's lists hold
+ * a few that are not (no position, or one axis gone and the rest stretched hundreds of times), and one of those alone
+ * reached so far out that the whole station was framed around it.
+ */
+export function sound(matrix) {
+  if (!matrix.every((row) => row.every(Number.isFinite))) return false;
+  const [[a, b, c], [d, e, f], [g, h, i]] = matrix;
+  return Math.abs(a * (e * i - f * h) - b * (d * i - f * g) + c * (d * h - e * g)) > 1e-9;
+}
+
 /** Colours and places of the lamps, rounded: enough for the painter, and the same bytes on every PC. */
 const round = (v, digits) => Math.round(v * 10 ** digits) / 10 ** digits;
 
@@ -98,7 +109,7 @@ export function glbHeader(file) {
 }
 
 /**
- * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?, hull?, reach?}. Fills
+ * `helper`: one started by builder.mjs on `helperDir`. `source`: the paint file's {container, outside?, hull?, reach?, rockPictures?}. Fills
  * `cache` and answers with the placements file and what could not be read. `raw`: the pictures stay as the helper wrote
  * them, under their .png name; the helper's own painter reads that, the script one does not. `shared`: one object
  * passed to several stations built into the same `cache`; what they have in common is then read once.
@@ -178,6 +189,7 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
     // the map's station files were painted without the meshes that only an entity's class names
     for (const [container, mesh, matrix] of placed.filter((row) => !row[4])) {
       if (!mesh || !ours(container) || !near(matrix)) continue;
+      if (!sound(matrix)) continue;
       let base = mesh.toLowerCase().replace(/\\/g, '/').replace(/\.cgf$/, '.cgfm').replace(/\.cga$/, '.cgam');
       if (!base.startsWith('data/')) base = `data/${base}`;
       rows.push([BUOY.test(base) ? 'Beacons' : 'Structure', base, matrix]);
@@ -283,10 +295,12 @@ export async function exportStation({ helper, helperDir, cache, source, step = (
   const layersOf = (xml) => [...xml.matchAll(/<Layer\b[^>]*\bName="Primary"[^>]*>/g)].map((m) => m[0].match(/\bPath="([^"]+)"/)?.[1]).filter(Boolean);
   await materials([...texts.values()].flatMap(layersOf));
   const pictures = new Set();
-  for (const xml of texts.values()) {
+  for (const [name, xml] of texts) {
+    // a station with a baked rock paints it from the rock's own colour and normal pictures, which lie in other slots
+    const slots = source.rockPictures && /space\/3d\/asteroid\//.test(name) ? /\bMap="TexSlot[123]"/ : /\bMap="TexSlot1"/;
     for (const m of xml.matchAll(/<Texture\b[^>]*>/g)) {
       const file = m[0].match(/\bFile="([^"]+)"/)?.[1];
-      if (file && /\bMap="TexSlot1"/.test(m[0])) pictures.add(file.replace(/\\/g, '/').replace(/^data\//i, ''));
+      if (file && slots.test(m[0])) pictures.add(file.replace(/\\/g, '/').replace(/^data\//i, ''));
     }
   }
   let pictured = 0;

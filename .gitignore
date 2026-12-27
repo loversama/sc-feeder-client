@@ -139,6 +139,7 @@ test/bodycam/.out/
 test/settings-inputs/.out/
 test/telemetry-page/.out/
 test/cams/.out/
+test/clipboard/.out/
 scripts/telemetry-preview/.out/
 test/site-scope/.out/
 test/settings-store/.out/
@@ -156,3 +157,4 @@ test/search/.out/
 test/panels/.out-people
 test/overlay-parity/.out/
 test/location/.out/
+test/themes/.out/

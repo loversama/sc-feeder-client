@@ -1,11 +1,16 @@
 //! The painter of a station or a city, as `scripts/paint/build.mjs` does it: the player's meshes, materials and
 //! textures plus our paint files give the files the map loads. Nothing this writes is ever uploaded or committed.
 
+mod bore;
+mod crumbs;
 mod ground;
+mod lamps;
 pub(crate) mod input;
 pub(crate) mod mesh;
 mod out;
 mod shape;
+mod sheet;
+mod skin;
 mod surfaces;
 
 use super::bvh::Bvh;
@@ -43,9 +48,9 @@ fn regex(v: &Value) -> R<Regex> {
 /// file. We stream paint files, so an older app meets newer ones: a key that isn't here must stop the build instead of
 /// being passed over, or the place comes out wrong with no error.
 const KEYS: &[&str] = &[
-    "bit", "bits", "boxed", "centre", "centreZ", "expect", "far", "farError", "farPicture", "family", "finer", "game", "gameLamps", "glow", "ground", "id", "lamps",
+    "bakedSource", "beacons", "bit", "bits", "bore", "boxed", "centre", "centreZ", "expect", "far", "farError", "farPicture", "family", "finer", "game", "gameLamps", "glow", "ground", "id", "keep", "lamps",
     "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "painted", "paletteBy", "palettes",
-    "radius", "ring", "rocks", "shadows", "source", "split", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
+    "radius", "ring", "rocks", "shadows", "skin", "source", "split", "spot", "spotName", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
 ];
 /// The same for one entry of `surfaces`, and for one placed piece of `leaveOut`.
 const SURFACE_KEYS: &[&str] = &["colour", "glow", "ground", "hidden", "light", "material", "mesh", "metal", "night", "plain", "rough", "scale", "snow", "stone", "sub", "texture"];
@@ -126,6 +131,8 @@ struct Part {
     corners: Vec<[f64; 8]>,
     surface: Surface,
     kind: i32,
+    /// a piece to melt: its sub-material
+    material: usize,
 }
 
 fn place(part: &Part, m: &Matrix, p: &mut [f64], n: &mut [f64], uv: &mut [f64]) {
@@ -176,7 +183,11 @@ pub fn run(a: &Args) -> R<Value> {
     let start = std::time::Instant::now();
     let mut times = Times { at: start, all: serde_json::Map::new() };
     let station = json(&a.paint.join(format!("{}.json", a.id)))?;
-    let family = json(&a.paint.join(format!("family-{}.json", station["family"].as_str().ok_or("the paint file names no family")?)))?;
+    let mut family = json(&a.paint.join(format!("family-{}.json", station["family"].as_str().ok_or("the paint file names no family")?)))?;
+    // `light`: the parts of its family's light a station has otherwise
+    for (name, value) in station["light"].as_object().into_iter().flatten() {
+        family["light"][name] = value.clone();
+    }
     known(&station)?;
     known(&family)?;
     let turn = turn_of(&station);
@@ -249,6 +260,9 @@ pub fn run(a: &Args) -> R<Value> {
     };
     let palette_of = family["paletteBy"].as_array().ok_or("no paletteBy")?.iter().map(|r| Ok((regex(&r[0])?, r[1].as_str().unwrap_or_default()))).collect::<R<Vec<_>>>()?;
     let near_min = station["nearMin"].as_f64().unwrap_or(150.0);
+    // `keep`: meshes drawn whole whatever their size (the plates of a drill ring)
+    let keep_whole = if station["keep"].is_null() { None } else { Some(regex(&station["keep"])?) };
+    let kept = |base: &str| keep_whole.as_ref().is_some_and(|re| re.is_match(base));
     let bit = station["bit"].as_f64().unwrap_or(45.0);
 
     // sizes of everything at once
@@ -306,17 +320,24 @@ pub fn run(a: &Args) -> R<Value> {
         /// Metres to thin to (the paint file's `thin`), and the size under which loose bits go.
         thin: Option<f64>,
         bit: f64,
+        /// A piece of the skin to melt: whole, as it is.
+        molten: bool,
     }
     let boxed = if family["boxed"].is_null() { None } else { Some(regex(&family["boxed"]["mesh"])?) };
     // `finer`: meshes whose coarsest level loses their shape (a station's big rock seen from close by)
     let finer = if station["finer"].is_null() { None } else { Some(regex(&station["finer"])?) };
+    // `skin.full`: pieces to melt that are read at their finest, their coarser levels being only a crude shell
+    let full = if station["skin"]["full"].is_null() { None } else { Some(regex(&station["skin"]["full"])?) };
+    // `skin`: rock pieces that run through one another are not drawn as they are, but melted into one surface
+    let melted = if station["skin"].is_null() { None } else { Some(regex(&station["skin"]["mesh"])?) };
+    let melts = |base: &str| melted.as_ref().is_some_and(|re| re.is_match(base));
     let loaded: Vec<R<Option<Loaded>>> = groups
         .par_iter()
         .map(|g| -> R<Option<Loaded>> {
             if left(&g.base) || g.places.iter().all(Option::is_none) {
                 return Ok(None);
             }
-            let order = if g.base.contains("core_c_ring") { ["_lod3", "_lod2", "_lod4", ""] } else if finer.as_ref().is_some_and(|re| re.is_match(&g.base)) { ["_lod2", "_lod3", "_lod4", ""] } else { ["_lod4", "_lod3", "_lod2", ""] };
+            let order = if full.as_ref().is_some_and(|re| re.is_match(&g.base)) { ["", "_lod2", "_lod3", "_lod4"] } else if g.base.contains("core_c_ring") { ["_lod3", "_lod2", "_lod4", ""] } else if finer.as_ref().is_some_and(|re| re.is_match(&g.base)) { ["_lod2", "_lod3", "_lod4", ""] } else { ["_lod4", "_lod3", "_lod2", ""] };
             let Some(prims) = meshes.first(&g.base, order)? else { return Ok(None) };
             let mut lo = [f64::INFINITY; 3];
             let mut hi = [f64::NEG_INFINITY; 3];
@@ -328,14 +349,17 @@ pub fn run(a: &Args) -> R<Value> {
                     }
                 }
             }
-            if meshes.size(&g.base)? < near_min {
-                return Ok(Some(Loaded { prims: Vec::new(), keep: Vec::new(), lo, hi, drawn: false, boxed: false, thin: None, bit: 0.0 }));
+            if meshes.size(&g.base)? < near_min && !kept(&g.base) {
+                return Ok(Some(Loaded { prims: Vec::new(), keep: Vec::new(), lo, hi, drawn: false, boxed: false, thin: None, bit: 0.0, molten: false }));
             }
             // `bits`: a layer's own size under which loose bits go
             let bit = station["bits"][&g.layer].as_f64().unwrap_or(bit);
-            let thin = (!station["thin"].is_null()).then(|| station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0));
-            let boxed = boxed.as_ref().is_some_and(|re| re.is_match(&g.base));
-            Ok(Some(Loaded { prims, keep: Vec::new(), lo, hi, drawn: true, boxed, thin, bit }))
+            // (a piece to melt and one drawn whole are not thinned)
+            let molten = melts(&g.base);
+            let thin = (!molten && !kept(&g.base) && !station["thin"].is_null()).then(|| station["thin"][&g.layer].as_f64().or(station["thin"]["other"].as_f64()).unwrap_or(0.0));
+            let bit = if kept(&g.base) { bit.min(8.0) } else { bit };
+            let boxed = !molten && boxed.as_ref().is_some_and(|re| re.is_match(&g.base));
+            Ok(Some(Loaded { prims, keep: Vec::new(), lo, hi, drawn: true, boxed, thin, bit, molten }))
         })
         .collect();
 
@@ -384,7 +408,9 @@ pub fn run(a: &Args) -> R<Value> {
             let pictured: Vec<bool> = looks.iter().map(|look| pictures && !l.boxed && look.is_some_and(|(s, _)| s.tile != 0)).collect();
             l.prims = shape::thinned(std::mem::take(&mut l.prims), metres, &pictured);
         }
-        l.keep = if l.boxed {
+        l.keep = if l.molten {
+            l.prims.iter().map(|p| (0..p.idx.len() / 3).map(|i| i * 3).collect()).collect()
+        } else if l.boxed {
             l.prims = vec![shape::plain_boxes(&l.prims, l.bit)];
             vec![(0..l.prims[0].idx.len() / 3).map(|i| i * 3).collect()]
         } else {
@@ -404,7 +430,85 @@ pub fn run(a: &Args) -> R<Value> {
                     corners.push([pr.p[v * 3], pr.p[v * 3 + 1], pr.p[v * 3 + 2], pr.n[v * 3], pr.n[v * 3 + 1], pr.n[v * 3 + 2], uv[0], uv[1]]);
                 }
             }
-            parts.push((i, Part { corners, surface, kind }));
+            parts.push((i, Part { corners, surface, kind, material: pr.material }));
+        }
+    }
+
+    // ---- the pieces to melt, everywhere they stand, leave the list of parts ----
+    let (molten, mut parts): (Vec<_>, Vec<_>) = parts.into_iter().partition(|(i, _)| melts(&groups[*i].base));
+    let rock = molten.first().map(|(_, part)| part.kind);
+    // `skin.picture`: the skin gets a baked picture of this many pixels square, lit from the pieces as they are
+    let picture = station["skin"]["picture"].as_u64().map(|v| v.clamp(64, 3072) as usize);
+    let mut pieces = sheet::Pieces::default();
+    let mut worn: HashMap<(String, usize), u32> = HashMap::new();
+    for (i, part) in &molten {
+        let count = part.corners.len();
+        let mtl = mtlmap[&groups[*i].base][0].as_str().unwrap_or_default();
+        let map = match worn.get(&(mtl.to_string(), part.material)) {
+            _ if picture.is_none() => 0,
+            Some(&m) => m,
+            None => {
+                let (colour, normal) = surfaces.pictures_of(&mut files, mtl, part.material)?;
+                let mut read = |name: Option<String>| -> R<Option<input::Picture>> {
+                    let Some(path) = name.and_then(|n| files.find(&n)) else { return Ok(None) };
+                    Ok(Some(input::decode_picture(&files.bytes(&path)?)?))
+                };
+                let colour = read(colour)?.unwrap_or_else(|| {
+                    // no picture of its own: `skin.colour`, or else the paint's colour
+                    let own = station["skin"]["colour"].as_str().map(surfaces::hex);
+                    let [r, g, b] = own.unwrap_or(part.surface.colour).map(|v| super::js::byte(surfaces::srgb(v) * 255.0));
+                    input::Picture { width: 1, height: 1, data: vec![r, g, b, 255] }
+                });
+                pieces.maps.push(sheet::Maps { colour, normal: read(normal)? });
+                worn.insert((mtl.to_string(), part.material), pieces.maps.len() as u32 - 1);
+                pieces.maps.len() as u32 - 1
+            }
+        };
+        for m in groups[*i].places.iter().flatten() {
+            let (at, uv) = (pieces.p.len(), pieces.uv.len());
+            pieces.p.resize(at + count * 3, 0.0);
+            pieces.n.resize(at + count * 3, 0.0);
+            pieces.uv.resize(uv + count * 2, 0.0);
+            place(part, m, &mut pieces.p[at..], &mut pieces.n[at..], &mut pieces.uv[uv..]);
+            pieces.map.extend(std::iter::repeat_n(map, count / 3));
+        }
+    }
+    drop(molten);
+
+    // `skin.rocks`: the game's own crumbs round the rock, drawn small where it has them
+    let mut shapes: Vec<crumbs::Shape> = Vec::new();
+    let mut loose_rocks: Vec<crumbs::Crumb> = Vec::new();
+    if let Some(rule) = station["skin"]["rocks"].as_str() {
+        let rule = Regex::new(rule)?;
+        let mut known: HashMap<&str, Option<(usize, [f64; 3], f64)>> = HashMap::new();
+        for &(_, path, m) in &rows {
+            if !rule.is_match(path) {
+                continue;
+            }
+            if !known.contains_key(path) {
+                let found = meshes.first(path, ["_lod4", "_lod3", "_lod2", ""])?.map(|prims| {
+                    let mut s = crumbs::Shape { p: Vec::new(), idx: Vec::new() };
+                    for pr in &prims {
+                        let from = s.p.len() / 3;
+                        s.p.extend(pr.p.iter().copied());
+                        s.idx.extend(pr.idx.iter().map(|&i| from + i as usize));
+                    }
+                    let mut lo = [f64::INFINITY; 3];
+                    let mut hi = [f64::NEG_INFINITY; 3];
+                    for q in s.p.chunks_exact(3) {
+                        for c in 0..3 {
+                            lo[c] = lo[c].min(q[c]);
+                            hi[c] = hi[c].max(q[c]);
+                        }
+                    }
+                    shapes.push(s);
+                    (shapes.len() - 1, std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0), hypot(std::array::from_fn(|i| hi[i] - lo[i])) / 2.0)
+                });
+                known.insert(path, found);
+            }
+            let Some((shape, middle, radius)) = known[path] else { continue };
+            let at = std::array::from_fn(|r| m[r][0] * middle[0] + m[r][1] * middle[1] + m[r][2] * middle[2] + m[r][3]);
+            loose_rocks.push(crumbs::Crumb { at, radius: radius * hypot([m[0][0], m[1][0], m[2][0]]), shape });
         }
     }
 
@@ -447,6 +551,36 @@ pub fn run(a: &Args) -> R<Value> {
         soup.n.extend(n);
         soup.uv.extend([0.0, 0.0]);
     };
+
+    // `bore`: the pit's mouth in the game's own metres, turned and moved as everything else
+    let pit = (!station["bore"].is_null()).then(|| {
+        let v = &station["bore"];
+        let q: [f64; 3] = std::array::from_fn(|i| f(&v["at"][i]));
+        let q = turn.map_or(q, |t| std::array::from_fn(|r| t[r][0] * q[0] + t[r][1] * q[1] + t[r][2] * q[2]));
+        bore::Bore { at: std::array::from_fn(|i| q[i] - shift[i]), radius: f(&v["radius"]), depth: f(&v["depth"]) }
+    });
+    let mut skinned = Value::Null;
+    let mut baked: Option<(skin::Skin, i32)> = None;
+    if let Some(kind) = rock {
+        times.lap("read and place");
+        let v = &station["skin"];
+        let mut made = skin::melt(&pieces.p, v["cell"].as_f64().unwrap_or(13.0), v["tris"].as_u64().unwrap_or(40_000) as usize, v["drop"].as_f64().unwrap_or(250_000.0), v["loose"]["near"].as_f64().map(|near| skin::Loose { near, main: v["loose"]["main"].as_f64().unwrap_or(5e6) }))
+            .ok_or("nothing came of the pieces to melt")?;
+        skinned = json!({ "pieceTriangles": pieces.p.len() / 9, "cell": made.cell, "gridPoints": made.points, "full": made.full, "triangles": made.index.len() / 3 });
+        if let Some(pit) = &pit {
+            pit.cut(&made.p, &mut made.index);
+            pit.cut(&made.fine.p, &mut made.fine.index);
+        }
+        if picture.is_some() {
+            baked = Some((made, kind));
+        } else {
+            for &i in &made.index {
+                push(&mut soup, made.p[i as usize], made.n[i as usize]);
+            }
+            soup.surf.extend(std::iter::repeat_n(kind, made.index.len() / 3));
+        }
+        times.lap("skin");
+    }
 
     // a city's ground, through what stands on the layers that stand on it
     let built = soup.surf.len();
@@ -496,11 +630,42 @@ pub fn run(a: &Args) -> R<Value> {
         ground = Some(made);
     }
     // a type a game patch has emptied, or one with nothing that is drawn: nothing to build, which is no fault
-    if soup.p.is_empty() {
+    if soup.p.is_empty() && baked.is_none() {
         std::fs::create_dir_all(a.out)?;
         return Ok(json!({ "nothing": true, "gameFiles": files.read.len(), "meshesMissing": missing, "missing": gone }));
     }
-    times.lap("read and place");
+    if skinned.is_null() {
+        times.lap("read and place");
+    }
+
+    if let Some(pit) = &pit {
+        pit.clear(&mut soup);
+        let mut dark = plain(hex(station["bore"]["colour"].as_str().unwrap_or("")));
+        dark.rough = 1.0;
+        let kind = surfaces.add(dark);
+        for tri in pit.shaft().chunks_exact(3) {
+            for &(p, n) in tri {
+                push(&mut soup, p, n);
+            }
+            soup.surf.push(kind);
+        }
+        // `bore.rings`: so many faint ledges further down, in `bore.ring`'s colour
+        let count = station["bore"]["rings"].as_u64().unwrap_or(0).min(8) as usize;
+        if count > 0 {
+            let mut faint = plain(hex(station["bore"]["ring"].as_str().unwrap_or("")));
+            faint.rough = 1.0;
+            // `bore.shine`: they show in the shaft's own shadow too
+            faint.glow = station["bore"]["shine"].as_f64().unwrap_or(0.0);
+            faint.glow_colour = Some(faint.colour);
+            let kind = surfaces.add(faint);
+            for tri in pit.rings(count).chunks_exact(3) {
+                for &p in tri {
+                    push(&mut soup, p, [0.0, 0.0, 1.0]);
+                }
+                soup.surf.push(kind);
+            }
+        }
+    }
 
     // ---- the hangars' own light and the lamps: places from the game, colours and strengths from the paint ----
     let mut lamps: Vec<[f64; 4]> = Vec::new();
@@ -557,17 +722,55 @@ pub fn run(a: &Args) -> R<Value> {
             lamps.push([m[0][3], m[1][3], m[2][3], 0.0]);
         }
     }
+    // `skin.lamps`: as on the map's own bodies; every fifth also throws its amber on the rock
+    let rule = &station["skin"]["lamps"];
+    let mut glows: Vec<[f64; 3]> = Vec::new();
+    if baked.is_some() && !rule.is_null() {
+        let made = lamps::place(rule, rows.iter().map(|(_, path, m)| (*path, [m[0][3], m[1][3], m[2][3]])), &soup.p)?;
+        // `skin.glowEvery`, `skin.glowLift`: which of them, and how far above itself each one's light stands (a skin of
+        // coarse rock swallows a lamp that sits close to it)
+        let every = station["skin"]["glowEvery"].as_u64().unwrap_or(5).max(1) as usize;
+        let lift = station["skin"]["glowLift"].as_f64().unwrap_or(24.0);
+        glows = made.iter().step_by(every).map(|l| [l[0], l[1], l[2] + lift]).collect();
+        lamps.extend(made);
+    }
+    // the bore's own ring of amber, every fourth throwing its light on the rock round it
+    if let Some(pit) = &pit {
+        let count = station["bore"]["lamps"].as_u64().unwrap_or(0).min(100) as usize;
+        for (i, at) in pit.rim(count).enumerate() {
+            lamps.push([at[0], at[1], at[2] + 4.0, 0.0]);
+            if i % 4 == 0 {
+                // out over the rock, not the hole
+                let out = |i: usize| at[i] + (at[i] - pit.at[i]) * 0.12;
+                glows.push([out(0), out(1), at[2] + station["skin"]["glowLift"].as_f64().unwrap_or(30.0)]);
+            }
+        }
+    }
     let own = out::own_lamps(a, &station, &family, &mut files, &soup.p, shift, ground.as_ref().map_or(0.0, |g| g.base), turn.as_ref())?;
 
     // ---- how open each corner is and what light reaches it ----
     let l = &family["light"];
     let rays = station["shadows"]["rays"].as_u64().unwrap_or(32) as usize;
     let sun = direction(f(&l["sun"]["az"]), f(&l["sun"]["el"]));
-    let tree = Bvh::new(&soup.p);
+    // the baked skin is bright and dark by itself: it throws shadows and counts for the frame, but is never halved
+    let tree = match &baked {
+        None => Bvh::new(&soup.p),
+        Some((made, _)) => {
+            let mut all = soup.p.clone();
+            all.extend(made.index.iter().flat_map(|&i| made.p[i as usize]));
+            Bvh::new(&all)
+        }
+    };
     times.lap("ray tree");
     // the rays of the heights and of the place of "you are here" go against what stands there, before it is halved
     let radius = station["radius"].as_f64().filter(|&r| r != 0.0);
-    let outer = out::outer_rays(&tree, radius);
+    let mut outer = out::outer_rays(&tree, radius);
+    // `spot`: where "you are here" stands, in the game's own metres
+    if let Some([x, y]) = station["spot"].as_array().map(Vec::as_slice) {
+        let q = [f(x), f(y), 0.0];
+        let q = turn.map_or(q, |t| std::array::from_fn(|r| t[r][0] * q[0] + t[r][1] * q[1] + t[r][2] * q[2]));
+        outer.stand(&tree, [q[0] - shift[0], q[1] - shift[1]]);
+    }
     let lit = Light::new(
         f(&l["sun"]["az"]),
         f(&l["sun"]["el"]),
@@ -589,6 +792,40 @@ pub fn run(a: &Args) -> R<Value> {
         }
     }
     times.lap("halve");
+    let mut rock_sheet = None;
+    if let (Some((made, kind)), Some(size)) = (baked, picture) {
+        let others = Bvh::new(&soup.p);
+        let unwrapped = sheet::unwrap(&made, size);
+        let v = &station["skin"]["sun"];
+        let mut lights = sheet::baked_lights(v["az"].as_f64().unwrap_or(38.0), v["el"].as_f64().unwrap_or(22.0));
+        // `skin.fill`: the weak lights and the sky, so many times as strong
+        lights.soften(station["skin"]["fill"].as_f64().unwrap_or(1.0), station["skin"]["blue"].as_f64().unwrap_or(0.3));
+        // `skin.tint`: red, green and blue of the finished rock, each times this
+        lights.tint = std::array::from_fn(|i| station["skin"]["tint"][i].as_f64().unwrap_or(1.0));
+        // `skin.glow`: what the lamps throw on the rock, so many times as strong
+        let glow = sheet::GLOW * station["skin"]["glow"].as_f64().unwrap_or(1.0);
+        // `skin.cracks`, `skin.hard`: how sharp the rock looks
+        lights.cracks = station["skin"]["cracks"].as_f64().unwrap_or(lights.cracks);
+        lights.hard = station["skin"]["hard"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+        // `skin.pale`, `skin.crevice`: less bright speckle, darker cracks in the body
+        lights.pale = station["skin"]["pale"].as_f64().unwrap_or(lights.pale).max(0.4);
+        lights.crevice = station["skin"]["crevice"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
+        // `skin.glowReach`: metres a lamp's light is looked for
+        lights.reach = station["skin"]["glowReach"].as_f64().unwrap_or(sheet::LAMP_REACH);
+        lights.points = glows.iter().map(|&at| (at, sheet::AMBER.map(|v| v * glow))).collect();
+        let gain = station["skin"]["gain"].as_f64().unwrap_or(sheet::GAIN);
+        let drawn = sheet::paint(&made, &unwrapped, &pieces, &others, &lights, size, gain);
+        rock_sheet = Some((soup.surf.len(), drawn));
+        for &i in &unwrapped.index {
+            let v = unwrapped.vertex[i as usize] as usize;
+            soup.p.extend(made.p[v]);
+            soup.n.extend(made.n[v]);
+            soup.uv.extend(unwrapped.uv[i as usize].map(|q| q * out::UV_STEPS));
+        }
+        soup.surf.extend(std::iter::repeat_n(kind, unwrapped.index.len() / 3));
+        times.lap("sheet");
+    }
+    drop(pieces);
     let (index, corners) = join(&soup);
     times.lap("join");
     let shade = shade(&tree, &lit, &soup, &corners, &hangars, f(&family["glow"]["hangar"]["power"]));
@@ -612,6 +849,10 @@ pub fn run(a: &Args) -> R<Value> {
         sun,
         outer,
         ring,
+        rock: rock_sheet,
+        crumbs: (loose_rocks, shapes),
+        scatter: station["skin"]["scatter"].as_u64().unwrap_or(0).min(60) as usize,
+        grow: station["skin"]["grow"].as_f64().unwrap_or(1.0),
     };
     let (files_written, mut report) = out::write(done, &mut times)?;
     report["seconds"] = Value::Object(times.all);
@@ -622,6 +863,9 @@ pub fn run(a: &Args) -> R<Value> {
     report["missing"] = json!(gone);
     report["occlusionRays"] = json!(rays);
     report["kB"] = Value::Object(files_written);
+    if !skinned.is_null() {
+        report["skin"] = skinned;
+    }
     Ok(report)
 }
 

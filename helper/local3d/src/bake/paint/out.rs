@@ -17,6 +17,8 @@ use std::collections::{HashMap, HashSet};
 use std::f64::consts::PI;
 
 const GRID: usize = 32;
+/// A baked skin's picture spots lie in the soup as this many steps across its picture, so that corners are told apart.
+pub const UV_STEPS: f64 = 4096.0;
 
 fn f(v: &Value) -> f64 {
     v.as_f64().unwrap_or(f64::NAN)
@@ -100,6 +102,16 @@ pub struct Outer {
     spot: Option<[f64; 3]>,
 }
 
+impl Outer {
+    /// A station's own "you are here": on top of whatever stands at this place.
+    pub fn stand(&mut self, tree: &Bvh, [x, y]: [f64; 2]) {
+        let t = tree.ray([x, y, 1e5], [0.0, 0.0, -1.0], 2e5, Want::Nearest);
+        if t > 0.0 {
+            self.spot = Some([x, y, 1e5 - t]);
+        }
+    }
+}
+
 pub fn outer_rays(tree: &Bvh, radius: Option<f64>) -> Outer {
     let far = (0..6 * GRID * GRID)
         .into_par_iter()
@@ -150,6 +162,14 @@ pub struct Done<'a> {
     /// the drill ring's middle and size, in the frame everything is placed in
     pub ring: Option<([f64; 3], f64)>,
     pub outer: Outer,
+    /// a melted rock with its own baked picture: the soup's triangles from here on, and the picture
+    pub rock: Option<(usize, Picture)>,
+    /// the loose rocks round a baked one, and their shapes
+    pub crumbs: (Vec<super::crumbs::Crumb>, Vec<super::crumbs::Shape>),
+    /// and so many more that drift just clear of the body
+    pub scatter: usize,
+    /// those drifting ones so many times as large
+    pub grow: f64,
 }
 
 /// One corner as the map gets it.
@@ -226,6 +246,61 @@ fn paint_mesh(corners: &[Near], mut idx: Vec<u32>, ext: f64, city: bool) -> Mesh
         v: mesh::encode_vertices(&bytes, unique, STRIDE),
         t: mesh::encode_indices(&idx),
     }
+}
+
+/// A baked rock, 12 bytes a corner: place (3 x int16, one spare), then its spot on the picture (2 x uint16), or with
+/// `sheet` the colour there (rgba). The map draws both as they are, like the bodies it hosts.
+fn rock_mesh(corners: &[Near], mut idx: Vec<u32>, ext: f64, sheet: Option<&Picture>) -> Mesh {
+    const STRIDE: usize = 12;
+    let (remap, unique) = mesh::reorder(&mut idx);
+    let mut bytes = vec![0u8; unique * STRIDE];
+    for (i, c) in corners.iter().enumerate() {
+        let Some(&to) = remap.get(i) else { break };
+        if to == u32::MAX {
+            continue;
+        }
+        let b = &mut bytes[to as usize * STRIDE..(to as usize + 1) * STRIDE];
+        for j in 0..3 {
+            b[j * 2..j * 2 + 2].copy_from_slice(&(round((c.p[j] / ext) * 32767.0) as i16).to_le_bytes());
+        }
+        let uv = c.uv.map(|v| (v / UV_STEPS).clamp(0.0, 1.0));
+        match sheet {
+            None => {
+                for k in 0..2 {
+                    b[8 + k * 2..10 + k * 2].copy_from_slice(&(round(uv[k] * 65535.0) as u16).to_le_bytes());
+                }
+            }
+            Some(picture) => {
+                let colour = super::sheet::sample(picture, uv);
+                for k in 0..3 {
+                    b[8 + k] = byte(colour[k] * 255.0);
+                }
+                b[11] = 255;
+            }
+        }
+    }
+    Mesh {
+        info: json!({ "verts": unique, "stride": STRIDE, "count": idx.len(), "scale": ext, "has": if sheet.is_some() { "colour" } else { "uv" } }),
+        v: mesh::encode_vertices(&bytes, unique, STRIDE),
+        t: mesh::encode_indices(&idx),
+    }
+}
+
+/// A loose rock's shape: place only (3 x int16, one spare); the map lights it by its faces.
+fn shape_mesh(corners: &[[f64; 3]], mut idx: Vec<u32>) -> Mesh {
+    const EXT: f64 = 1.001;
+    let (remap, unique) = mesh::reorder(&mut idx);
+    let mut bytes = vec![0u8; unique * 8];
+    for (i, c) in corners.iter().enumerate() {
+        let Some(&to) = remap.get(i) else { break };
+        if to == u32::MAX {
+            continue;
+        }
+        for j in 0..3 {
+            bytes[to as usize * 8 + j * 2..to as usize * 8 + j * 2 + 2].copy_from_slice(&(round((c[j] / EXT) * 32767.0) as i16).to_le_bytes());
+        }
+    }
+    Mesh { info: json!({ "verts": unique, "stride": 8, "count": idx.len(), "scale": EXT, "has": "none" }), v: mesh::encode_vertices(&bytes, unique, 8), t: mesh::encode_indices(&idx) }
 }
 
 /// A coarse level: the same corners, welded by place and thinned.
@@ -388,6 +463,9 @@ fn stone(dark: [f64; 3], pale: [f64; 3], p: [f64; 3], open: f64) -> [f64; 3] {
     std::array::from_fn(|i| (dark[i] + (pale[i] - dark[i]) * t) * (1.0 + [-0.05, 0.0, 0.06][i] * blue) * shade * STONE)
 }
 
+/// A warm lamp's colour in a picture.
+const WARM: &str = "#ffb050";
+
 struct Painting<'a> {
     soup: &'a Soup,
     index: &'a [u32],
@@ -395,10 +473,18 @@ struct Painting<'a> {
     kinds: &'a [Surface],
     atlas: &'a [f32],
     own: &'a [Lamp],
+    /// with a baked rock the plain lamps are in the picture too, as on the map's own bodies
+    dots: &'a [Lamp],
     half: f64,
     /// a city's picture runs out in a soft round
     round: bool,
     snow: [f64; 3],
+    rock: Option<&'a (usize, Picture)>,
+    /// metres a lamp's dot is across at least, and the warm pool round each warm lamp: metres and strength
+    dot: f64,
+    pool: Option<(f64, f64)>,
+    /// the lit parts of the baked rock, so many times as bright from above
+    top: f64,
 }
 
 impl Painting<'_> {
@@ -462,6 +548,20 @@ impl Painting<'_> {
                             continue;
                         }
                         z[k] = depth as f32;
+                        // a baked rock is its picture, lit already
+                        if let Some((_, picture)) = self.rock.filter(|r| t >= r.0) {
+                            let spot = std::array::from_fn(|j| (u * corners[0].uv[j] + v * corners[1].uv[j] + q * corners[2].uv[j]) / UV_STEPS);
+                            let mut colour = super::sheet::sample(picture, spot);
+                            // (the sheet holds its lit faces down for the tipped mesh, where far more of them show)
+                            let lum = 0.2126 * colour[0] + 0.7152 * colour[1] + 0.0722 * colour[2];
+                            let lit = ((lum - 0.07) / 0.15).clamp(0.0, 1.0);
+                            colour = colour.map(|v| (v * (1.0 + (self.top - 1.0) * lit)).min(1.0));
+                            for j in 0..3 {
+                                px[k * 4 + j] = byte(colour[j] * 255.0);
+                            }
+                            px[k * 4 + 3] = 255;
+                            continue;
+                        }
                         let mix = |g: &dyn Fn(&Near) -> f64| u * g(corners[0]) + v * g(corners[1]) + q * g(corners[2]);
                         let mut texel = [1.0; 3];
                         if s.tile != 0 {
@@ -535,10 +635,38 @@ impl Painting<'_> {
                 }
             }
         });
+        // `skin.pool`: the warmth a warm lamp leaves on what lies round and below it, too faint in the rock's own
+        // light to carry from above
+        if let Some((reach, strength)) = self.pool.filter(|_| !sky.night) {
+            let rad = (reach / (2.0 * self.half)) * w as f64;
+            let amber = [255.0, 150.0, 45.0];
+            for l in self.dots.iter().filter(|l| l.shown == WARM) {
+                let (cx, cy) = (((l.at[0] / self.half + 1.0) / 2.0) * w as f64, ((1.0 - l.at[1] / self.half) / 2.0) * w as f64);
+                let mut y = (cy - rad).floor().max(0.0);
+                while y <= (cy + rad).ceil().min(w as f64 - 1.0) {
+                    let mut x = (cx - rad).floor().max(0.0);
+                    while x <= (cx + rad).ceil().min(w as f64 - 1.0) {
+                        let k = y as usize * w + x as usize;
+                        let d = (x + 0.5 - cx).hypot(y + 0.5 - cy) / rad;
+                        x += 1.0;
+                        if d >= 1.0 || px[k * 4 + 3] == 0 || depth_of[k] as f64 > l.at[2] + 40.0 {
+                            continue;
+                        }
+                        // on what is there, the pale parts taking more than the black ones
+                        let a = strength * (1.0 - d) * (1.0 - d);
+                        for c in 0..3 {
+                            let there = px[k * 4 + c] as f64;
+                            px[k * 4 + c] = byte(there + amber[c] * a * (0.25 + there / 255.0));
+                        }
+                    }
+                    y += 1.0;
+                }
+            }
+        }
         // the lamps: a small bright point in a soft halo, over whatever is not above them
-        for l in self.own {
+        for l in self.own.iter().chain(self.dots) {
             let (cx, cy) = (((l.at[0] / self.half + 1.0) / 2.0) * w as f64, ((1.0 - l.at[1] / self.half) / 2.0) * w as f64);
-            let rad = (if sky.night { 2.8f64 } else { 2.0 }).max((7.0 / (2.0 * self.half)) * w as f64);
+            let rad = (if sky.night { 2.8f64 } else { 2.0 }).max((self.dot / (2.0 * self.half)) * w as f64);
             let shown = shown_rgb(&l.shown);
             let mut y = (cy - rad).floor().max(0.0);
             while y <= (cy + rad).ceil().min(w as f64 - 1.0) {
@@ -752,14 +880,36 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     // off unless asked for: the stations as approved show the bare paint further away
     let pictures = station["farPicture"].as_bool().or_else(|| family["farPicture"].as_bool()).unwrap_or(false).then_some(&atlas[..]);
     let error = station["farError"].as_f64().or_else(|| family["farError"].as_f64()).map(|v| v as f32);
-    let rocks = |name: &str, other: usize| d.rocks_from.map(|from| (from, station["rocks"][name].as_u64().map_or(other, |v| v as usize)));
+    // with a baked rock: `body` is the rock in the map's baked kind, `port` the station, painted
+    let split = d.rock.as_ref().map_or(d.index.len(), |r| r.0 * 3);
+    let (station_index, rock_index) = d.index.split_at(split);
+    let rock_mid = station["rocks"]["mid"].as_u64().map_or(7000, |v| v as usize);
+    let rock_far = station["rocks"]["far"].as_u64().map_or(1800, |v| v as usize);
+    // `rocks` counts apart what is painted; a baked rock has its own numbers
+    let rocks = |name: &str, other: usize| d.rocks_from.filter(|_| d.rock.is_none()).map(|from| (from, station["rocks"][name].as_u64().map_or(other, |v| v as usize)));
     let (mid_rocks, far_rocks) = (rocks("mid", 12000), rocks("far", 3000));
     let ((mid, far_level), near_mesh) = rayon::join(
-        || rayon::join(|| level(&near, &d.index, mid_target, mid_rocks, pictures, error), || level(&near, &d.index, far_target, far_rocks, pictures, error)),
-        || paint_mesh(&near, d.index.clone(), ext, city),
+        || rayon::join(|| level(&near, station_index, mid_target, mid_rocks, pictures, error), || level(&near, station_index, far_target, far_rocks, pictures, error)),
+        || paint_mesh(&near, station_index.to_vec(), ext, city),
     );
-    let (mid_tris, far_tris) = (mid.1.len() / 3, far_level.1.len() / 3);
+    let (mut mid_tris, mut far_tris) = (mid.1.len() / 3, far_level.1.len() / 3);
     let (mid_mesh, far_mesh) = rayon::join(|| paint_mesh(&mid.0, mid.1, ext, city), || paint_mesh(&far_level.0, far_level.1, ext, city));
+    let rocks = d.rock.as_ref().map(|(_, picture)| {
+        let coarse = |target: usize| {
+            let (corners, index) = thin(&near, rock_index, target, None, None);
+            let tris = index.len() / 3;
+            (rock_mesh(&corners, index, ext, Some(picture)), tris)
+        };
+        (rock_mesh(&near, rock_index.to_vec(), ext, None), coarse(rock_mid), coarse(rock_far))
+    });
+    if let Some((_, mid, far)) = &rocks {
+        mid_tris += mid.1;
+        far_tris += far.1;
+    }
+    // the loose rocks: where the game has its crumbs, the far ones pulled in
+    let body: Vec<[f64; 3]> = rock_index.iter().map(|&i| near[i as usize].p).collect();
+    let (loose, chosen) = if body.is_empty() { (Vec::new(), Vec::new()) } else { super::crumbs::place(&d.crumbs.0, r, &body, d.scatter, d.grow) };
+    let loose_shapes: Vec<_> = chosen.iter().map(|&k| super::crumbs::cut(&d.crumbs.1[k])).collect();
     times.lap("levels");
 
     // ---- heights: how far out the surface is, in every direction (a grid on the six sides of a cube) ----
@@ -779,7 +929,8 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     let heights: Vec<u8> = h.iter().map(|&v| byte(((v - low) / (high - low)) * 255.0)).collect();
     let spot = d.outer.spot.unwrap_or(if radius.is_some() { [0.0, 0.0, 0.0] } else { [1200.0, -500.0, 0.0] });
     let mut lamps = d.lamps.clone();
-    if d.ground.is_none() {
+    // `beacons: false`: no red lamp at the highest and lowest point
+    if d.ground.is_none() && station["beacons"].as_bool() != Some(false) {
         for sign in [1.0, -1.0] {
             let mut best = 0;
             for v in (0..p.len()).step_by(3) {
@@ -793,6 +944,11 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
 
     // ---- the pictures from above and the sheet ----
     let hangar = hex(family["glow"]["hangar"]["colour"].as_str().unwrap_or(""));
+    let dots: Vec<Lamp> = lamps
+        .iter()
+        .filter(|_| d.rock.is_some())
+        .map(|l| Lamp { at: [l[0], l[1], l[2]], colour: [0.0; 3], shown: [WARM, "#ffffff", "#ff4030"][(l[3] as usize).min(2)].into(), power: 0.8, tint: 0.0, reach: 0.0 })
+        .collect();
     let painting = Painting {
         soup: &d.soup,
         index: &d.index,
@@ -800,12 +956,22 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         kinds,
         atlas: &atlas,
         own: &d.own,
+        dots: &dots,
         half,
         round: !station["ground"].is_null(),
+        rock: d.rock.as_ref(),
+        dot: station["skin"]["dot"].as_f64().unwrap_or(7.0),
+        pool: station["skin"]["pool"]["reach"].as_f64().map(|reach| (reach, station["skin"]["pool"]["strength"].as_f64().unwrap_or(0.3))),
+        top: station["skin"]["top"].as_f64().unwrap_or(1.0),
         snow: if family["light"]["snow"].is_null() { [1.0; 3] } else { three(&family["light"]["snow"]) },
     };
     let top_size = station["topSize"].as_u64().unwrap_or(1024) as usize;
-    let big = painting.above(top_size * 2, &Sky::new(&family["light"], hangar, false));
+    let mut big = painting.above(top_size * 2, &Sky::new(&family["light"], hangar, false));
+    if !loose.is_empty() {
+        let l = &family["light"]["sun"];
+        let (az, el) = (f(&l["az"]) * PI / 180.0, f(&l["el"]) * PI / 180.0);
+        super::crumbs::paint(&mut big, &loose, &loose_shapes, half / r, [az.cos() * el.cos(), el.sin(), az.sin() * el.cos()]);
+    }
     let mut small = resize(&big, 192, 192);
     for px in small.data.chunks_exact_mut(4) {
         for c in 0..3 {
@@ -895,17 +1061,24 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     head.insert("flat".into(), json!(half / r));
     head.insert("sun".into(), json!([radians(f(&l["sun"]["az"])), radians(f(&l["sun"]["el"]))]));
     head.insert("heights".into(), json!({ "n": GRID, "lo": low, "hi": high }));
-    head.insert("spot".into(), json!(in_map(spot)));
-    if let Some((mid, radius)) = d.ring {
-        let at = in_map(mid);
-        head.insert("ring".into(), json!([at[0], at[1], at[2], ((radius / r) * 1e4 + 0.5).floor() / 1e4]));
+    // `spotName`: the place on the map the spot is, when it is not the station itself
+    head.insert(station["spotName"].as_str().unwrap_or("spot").into(), json!(in_map(spot)));
+    if let Some((middle, radius)) = d.ring {
+        let q = in_map(middle);
+        head.insert("ring".into(), json!([q[0], q[1], q[2], (radius / r * 1e4 + 0.5).floor() / 1e4]));
     }
     head.insert("tips".into(), tips);
     let named = &station["nameOutside"];
     if named.as_bool() == Some(true) || named.as_f64().is_some_and(|v| v != 0.0) {
         head.insert("nameOutside".into(), named.clone());
     }
-    head.insert("rocks".into(), json!([]));
+    let short = |v: f64| (v * 1e4 + 0.5).floor() / 1e4;
+    let placed: Vec<Value> = loose
+        .iter()
+        .map(|k| json!([short(k.at[0]), short(k.at[1]), short(k.at[2]), short(k.size), k.shape, short(k.quat[0]), short(k.quat[1]), short(k.quat[2]), short(k.quat[3])]))
+        .collect();
+    head.insert("rocks".into(), json!(placed));
+    let shapes: Vec<(String, Mesh)> = loose_shapes.into_iter().enumerate().map(|(k, (corners, index))| (format!("shape{k}"), shape_mesh(&corners, index))).collect();
     head.insert("lamps".into(), json!(all_lamps));
     head.insert("paint".into(), Value::Object(light));
 
@@ -921,10 +1094,25 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
         files.insert(key.into(), json!({ "file": name, "bytes": data.len(), "sha256": sha256 }));
         Ok(())
     };
-    keep("far", bin(head, &[("body", &far_mesh)], &[("heights", &heights)])?, "bin")?;
-    keep("mid", bin(Map::new(), &[("body", &mid_mesh)], &[])?, "bin")?;
-    keep("near", bin(Map::new(), &[("body", &near_mesh)], &[])?, "bin")?;
-    keep("nearTex", atlas_png?, "png")?;
+    match &rocks {
+        None => {
+            keep("far", bin(head, &[("body", &far_mesh)], &[("heights", &heights)])?, "bin")?;
+            keep("mid", bin(Map::new(), &[("body", &mid_mesh)], &[])?, "bin")?;
+            keep("near", bin(Map::new(), &[("body", &near_mesh)], &[])?, "bin")?;
+            keep("nearTex", atlas_png?, "png")?;
+        }
+        Some((near_rock, mid_rock, far_rock)) => {
+            let mut first: Vec<(&str, &Mesh)> = vec![("body", &far_rock.0), ("port", &far_mesh)];
+            first.extend(shapes.iter().map(|(name, mesh)| (name.as_str(), mesh)));
+            keep("far", bin(head, &first, &[("heights", &heights)])?, "bin")?;
+            keep("mid", bin(Map::new(), &[("body", &mid_rock.0), ("port", &mid_mesh)], &[])?, "bin")?;
+            keep("near", bin(Map::new(), &[("body", near_rock), ("port", &near_mesh)], &[])?, "bin")?;
+            let picture = &d.rock.as_ref().ok_or("no picture of the rock")?.1;
+            keep("nearTex", encode_png(picture)?, "png")?;
+            // the station's own pictures, which `port` is painted with
+            keep("portTex", atlas_png?, "png")?;
+        }
+    }
     keep("top", top?, "png")?;
     keep("topSmall", top_small?, "png")?;
     if let Some(dark) = dark? {
@@ -934,7 +1122,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     times.lap("write");
     let report = json!({
         "id": id, "radius": r.round() as i64, "textures": d.surfaces.pictures.len(), "covered": (covered * 1e4).round() / 1e4,
-        "triangles": { "near": d.soup.surf.len(), "mid": mid_tris, "far": far_tris }, "corners": near.len(),
+        "triangles": { "near": d.soup.surf.len(), "rock": rock_index.len() / 3, "mid": mid_tris, "far": far_tris }, "corners": near.len(),
     });
     Ok((sizes, report))
 }
