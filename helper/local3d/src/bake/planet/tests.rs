@@ -63,6 +63,7 @@ fn real_maps() {
         clouds: dds("cloud_global_property"),
         soil_depth: dds("soil_amount"),
         rivers: super::rivers_of(&std::env::var("PLANET_RULES").map(|p| std::fs::read(p).unwrap()).unwrap_or_default()).unwrap(),
+        plants: None,
     };
     let look = Recipe::read(&std::fs::read_to_string(std::env::var("PLANET_RECIPE").unwrap()).unwrap()).unwrap();
     let started = std::time::Instant::now();
@@ -72,4 +73,20 @@ fn real_maps() {
     for (file, bytes) in &made.files {
         std::fs::write(format!("{out}/{file}"), bytes).unwrap();
     }
+}
+
+#[test]
+fn a_tree_rule_comes_from_a_climate_asset_and_other_plants_are_left_out() {
+    let tree = br#"head{"GUID":"AB","subAssets":[{"geomPath":"objects/planets/flora/tree/oak_01/oak_01_a.cgf"}],
+        "minElevation":0,"maxElevation":600,"minAnnualRainfall":650,"maxAnnualRainfall":2400,"minTemperature":14,"maxTemperature":23,
+        "soilDepthMin":1,"soilDepthMax":3,"bExcludeFromSnow":true,"soilExclusionMask":1,"sparsity":0.8,"vSlopeRangeDeg":[0,20]}tail"#;
+    let (id, rule) = super::cover::rule_of(tree).unwrap();
+    assert_eq!(id, "ab");
+    let rules = br#"x"General":{"uniqueClimateAssetsGUIDs":["AB"],"vAnnualRainfallRange":[0,3000],"vTemperatureRange":[-20,40],"fMaxSoilDepth":2}"#;
+    let general = super::cover::general_of(rules).unwrap();
+    assert_eq!(general.assets, ["ab"]);
+    let written: serde_json::Value = serde_json::from_slice(&super::cover::ecology(&general, &[rule]).unwrap()).unwrap();
+    assert_eq!(written["rules"][0]["name"], "oak_01");
+    assert_eq!(written["rules"][0]["model"], "oak_01_a.cgf");
+    assert!(super::cover::rule_of(br#"{"subAssets":[{"geomPath":"objects/planets/flora/bush/b.cgf"}]}"#).is_none());
 }

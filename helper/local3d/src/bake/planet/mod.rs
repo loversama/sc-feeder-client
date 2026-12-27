@@ -1,6 +1,8 @@
 //! A planet's far view, made from the maps in the player's game: the height map, the climate, the ground seen from
 //! space (sea depth in its alpha) and the clouds. The colours come from the caller's recipe; no planet is named here.
 
+pub mod cover;
+
 use crate::R;
 use crate::bake::paint::input::{Picture, encode_png};
 use rayon::prelude::*;
@@ -28,6 +30,8 @@ pub struct Recipe {
     ice: Rgb,
     /// None for a planet without rivers to draw.
     pub river: Option<Rgb>,
+    /// The planet's radius in metres; None for a planet without forests.
+    pub radius: Option<f64>,
 }
 
 impl Recipe {
@@ -49,6 +53,7 @@ impl Recipe {
             shallow: rgb(&v["shallow"])?,
             ice: rgb(&v["ice"])?,
             river: (!v["river"].is_null()).then(|| rgb(&v["river"])).transpose()?,
+            radius: v["radius"].as_f64(),
         })
     }
 }
@@ -64,6 +69,8 @@ pub struct Maps {
     pub soil_depth: Picture,
     /// Each river's course, as parts of the map's width and height.
     pub rivers: Vec<Vec<[f64; 2]>>,
+    /// What grows here, when the recipe asks for forests.
+    pub plants: Option<(cover::General, Vec<cover::Rule>)>,
 }
 
 /// The height map file: raw 16 bit values behind the header.
@@ -72,14 +79,19 @@ pub fn heights_of(file: &[u8]) -> R<Vec<u16>> {
     Ok(body.as_chunks::<2>().0.iter().map(|&b| u16::from_le_bytes(b)).collect())
 }
 
-/// The rivers in the planet's rules file (`<body>.ale`): a chunk file whose large part is one JSON text, of which only
-/// `riverParams` is read. A file without it has no rivers.
-pub fn rivers_of(rules: &[u8]) -> R<Vec<Vec<[f64; 2]>>> {
-    let key = b"\"riverParams\"";
-    let Some(at) = rules.windows(key.len()).position(|w| w == key) else { return Ok(Vec::new()) };
-    let from = at + key.len() + rules[at + key.len()..].iter().position(|&b| b == b'{').ok_or("the rivers are cut off")?;
+/// The value of a key in the planet's rules file (`<body>.ale`): a chunk file whose large part is one JSON text, of
+/// which only the asked parts are read.
+fn value_after(rules: &[u8], key: &str) -> R<Option<Value>> {
+    let key = format!("\"{key}\"");
+    let Some(at) = rules.windows(key.len()).position(|w| w == key.as_bytes()) else { return Ok(None) };
+    let from = at + key.len() + rules[at + key.len()..].iter().position(|&b| b == b'{').ok_or("the planet's rules are cut off")?;
     // the first value from here; what follows it is not looked at
-    let value = serde_json::Deserializer::from_slice(&rules[from..]).into_iter::<Value>().next().ok_or("the rivers are cut off")??;
+    Ok(serde_json::Deserializer::from_slice(&rules[from..]).into_iter::<Value>().next().transpose()?)
+}
+
+/// The rivers in the planet's rules file. A file without them has none.
+pub fn rivers_of(rules: &[u8]) -> R<Vec<Vec<[f64; 2]>>> {
+    let Some(value) = value_after(rules, "riverParams")? else { return Ok(Vec::new()) };
     let course = |river: &Value| -> Vec<[f64; 2]> {
         river["value"]["nodes"].as_array().into_iter().flatten().filter_map(|node| {
             let p = &node["position"];
@@ -152,6 +164,47 @@ fn covered(p: &Picture, channel: usize, x: usize, y: usize, w: usize, h: usize) 
         }
     }
     sum / ((x1 - x0) * (y1 - y0)) as f32
+}
+
+/// The weights with which `from` pixels in a row make each of `to` pixels: a bicubic curve as wide as the step between
+/// them (Pillow's default, so that the climate is the one the map was tuned with).
+fn weights(from: usize, to: usize) -> Vec<(usize, Vec<f64>)> {
+    let curve = |x: f64| {
+        let (x, a) = (x.abs(), -0.5);
+        if x < 1.0 { ((a + 2.0) * x - (a + 3.0)) * x * x + 1.0 } else if x < 2.0 { (((x - 5.0) * x + 8.0) * x - 4.0) * a } else { 0.0 }
+    };
+    let scale = from as f64 / to as f64;
+    let wide = scale.max(1.0);
+    (0..to)
+        .map(|i| {
+            let centre = (i as f64 + 0.5) * scale;
+            let first = (centre - 2.0 * wide + 0.5).max(0.0) as usize;
+            let end = ((centre + 2.0 * wide + 0.5) as usize).min(from);
+            let mut w: Vec<f64> = (first..end).map(|x| curve((x as f64 + 0.5 - centre) / wide)).collect();
+            let sum: f64 = w.iter().sum();
+            w.iter_mut().for_each(|v| *v /= sum);
+            (first, w)
+        })
+        .collect()
+}
+
+/// One channel of a picture made smaller: along the rows, then down the columns, in whole values after each.
+fn shrink(p: &Picture, channel: usize, w: usize, h: usize) -> Vec<u8> {
+    let whole = |v: f64| (v + 0.5).clamp(0.0, 255.0) as u8;
+    let (along, down) = (weights(p.width, w), weights(p.height, h));
+    let mut rows = vec![0u8; w * p.height];
+    rows.par_chunks_mut(w).enumerate().for_each(|(y, row)| {
+        for (v, (first, k)) in row.iter_mut().zip(&along) {
+            *v = whole(k.iter().enumerate().map(|(i, k)| k * p.data[(y * p.width + first + i) * 4 + channel] as f64).sum());
+        }
+    });
+    let mut out = vec![0u8; w * h];
+    out.par_chunks_mut(w).zip(&down).for_each(|(row, (first, k))| {
+        for (x, v) in row.iter_mut().enumerate() {
+            *v = whole(k.iter().enumerate().map(|(i, k)| k * rows[(first + i) * w + x] as f64).sum());
+        }
+    });
+    out
 }
 
 /// Takes the seam out of a map that goes round a ball: each pole's first `poles` rows lean to one value, and the
@@ -269,12 +322,8 @@ fn heights(maps: &Maps) -> Vec<u16> {
 
 fn climate(maps: &Maps) -> Vec<u8> {
     let (w, h) = CLIMATE;
-    let mut a = vec![0.0f32; w * h * 2];
-    a.par_chunks_mut(w * 2).enumerate().for_each(|(y, row)| {
-        for (x, v) in row.iter_mut().enumerate() {
-            *v = covered(&maps.climate, x % 2, x / 2, y, w, h).round();
-        }
-    });
+    let [wet, temp] = [0, 1].map(|c| shrink(&maps.climate, c, w, h));
+    let mut a: Vec<f32> = wet.iter().zip(&temp).flat_map(|(&wet, &temp)| [wet as f32, temp as f32]).collect();
     close(&mut a, w, 2, 4, 5);
     a.iter().map(|&v| v.round().clamp(0.0, 255.0) as u8).collect()
 }
@@ -397,8 +446,17 @@ pub fn far(maps: &Maps, look: &Recipe) -> R<Far> {
     let sea_level = (-look.low / (look.high - look.low) * 65535.0).round() as u16;
     let land = height.iter().filter(|&&v| v > sea_level).count() as f64 / height.len() as f64;
     let cloud = clouds.iter().map(|&v| v as f64).sum::<f64>() / (255.0 * clouds.len() as f64);
+    let depth = soil_depth(maps);
+    let mut grown = Vec::new();
+    if let (Some(radius), Some((general, rules))) = (look.radius, &maps.plants) {
+        let metres: Vec<f32> = height.iter().map(|&v| v as f32 * (look.high - look.low) / 65535.0 + look.low).collect();
+        grown.push(("coverage.bin", cover::cover(general, rules, &metres, &depth, &climate, radius)));
+        grown.push(("ecology.json", cover::ecology(general, rules)?));
+    }
     let height: Vec<u8> = height.iter().flat_map(|v| v.to_le_bytes()).collect();
-    Ok(Far { files: vec![("height.bin", height), ("climate.bin", climate), ("depth.bin", soil_depth(maps)), ("terrain.png", terrain), ("weather.png", weather)], land, cloud })
+    let mut files = vec![("height.bin", height), ("climate.bin", climate), ("depth.bin", depth), ("terrain.png", terrain), ("weather.png", weather)];
+    files.append(&mut grown);
+    Ok(Far { files, land, cloud })
 }
 
 #[cfg(test)]

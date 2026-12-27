@@ -274,14 +274,33 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                 let look = crate::bake::planet::Recipe::read(field(3)?)?;
                 let path = |map: &str| format!("data/textures/planets/global/{system}/{body}/{body}_{map}.dds");
                 let heights = crate::bake::planet::heights_of(&ctx.read(ctx.entry(&path("elev"))?, &mut done)?)?;
+                let rules = if look.river.is_some() || look.radius.is_some() {
+                    let container = ctx.read(ctx.entry(&format!("data/objectcontainers/pu/system/{system}/{body}.socpak"))?, &mut done)?;
+                    let inner = starbreaker_p4k::P4kArchive::from_bytes(&container)?;
+                    let entry = inner.entry_case_insensitive(&format!("{body}.ale")).ok_or("the planet's rules file is not in its container")?;
+                    inner.read(entry)?
+                } else {
+                    Vec::new()
+                };
                 let rivers = match look.river {
-                    Some(_) => {
-                        let container = ctx.read(ctx.entry(&format!("data/objectcontainers/pu/system/{system}/{body}.socpak"))?, &mut done)?;
-                        let inner = starbreaker_p4k::P4kArchive::from_bytes(&container)?;
-                        let rules = inner.entry_case_insensitive(&format!("{body}.ale")).ok_or("the planet's rules file is not in its container")?;
-                        crate::bake::planet::rivers_of(&inner.read(rules)?)?
-                    }
+                    Some(_) => crate::bake::planet::rivers_of(&rules)?,
                     None => Vec::new(),
+                };
+                let plants = match look.radius {
+                    Some(_) => {
+                        let general = crate::bake::planet::cover::general_of(&rules)?;
+                        let mut trees = std::collections::HashMap::new();
+                        let files: Vec<_> = ctx.archive.entries().iter().filter(|e| {
+                            let name = e.name.to_ascii_lowercase();
+                            name.ends_with(".climasset") && name.contains("\\libs\\planets\\")
+                        }).collect();
+                        for entry in files {
+                            trees.extend(crate::bake::planet::cover::rule_of(&ctx.read(entry, &mut done)?));
+                        }
+                        let rules: Vec<_> = general.assets.iter().filter_map(|id| trees.remove(id)).collect();
+                        Some((general, rules))
+                    }
+                    None => None,
                 };
                 let mut map = |name: &str| -> R<_> { crate::bake::paint::input::decode_picture(&ctx.picture(&path(name), 4096, &mut done)?) };
                 let maps = crate::bake::planet::Maps {
@@ -292,6 +311,7 @@ impl<'a: 'c, 'c> Worker<'a, 'c> {
                     clouds: map("cloud_global_property")?,
                     soil_depth: map("soil_amount")?,
                     rivers,
+                    plants,
                 };
                 let made = crate::bake::planet::far(&maps, &look)?;
                 for (file, data) in &made.files {

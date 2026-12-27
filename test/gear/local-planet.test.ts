@@ -44,9 +44,9 @@ test('the files are listed by what is in them, and a failed job builds nothing',
     },
   };
   const made = await buildPlanet('far-1', planet, helper, helperDir, path.join(dir, 'out'));
-  assert.deepEqual(Object.keys(made.files), ['height', 'climate', 'depth', 'terrain', 'weather']);
+  assert.deepEqual(Object.keys(made.files), ['height', 'climate', 'depth', 'cover', 'ecology', 'terrain', 'weather']);
   assert.match(made.files.height.file, /^far-1\.height\.[0-9a-f]{12}\.bin$/);
-  assert.equal((await fs.readdir(path.join(dir, 'out'))).length, 5);
+  assert.equal((await fs.readdir(path.join(dir, 'out'))).length, 7);
   assert.deepEqual(made.reads, [['a.dds', 'sum']]);
   await assert.rejects(buildPlanet('far-1', planet, { send: async () => [{ ok: false, error: 'no such entry' }] }, helperDir, dir), /no such entry/);
   await fs.rm(dir, { recursive: true, force: true });

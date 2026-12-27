@@ -9,7 +9,7 @@ import type { Listed, Made, Reads } from './station-build';
 import type { Planet } from './station-paint';
 
 /** The files the map's planet engine loads, by the name each is listed under. */
-export const PLANET_FILES = { height: 'height.bin', climate: 'climate.bin', depth: 'depth.bin', terrain: 'terrain.png', weather: 'weather.png' } as const;
+export const PLANET_FILES = { height: 'height.bin', climate: 'climate.bin', depth: 'depth.bin', cover: 'coverage.bin', ecology: 'ecology.json', terrain: 'terrain.png', weather: 'weather.png' } as const;
 
 type Line = { ok?: boolean; data?: unknown; error?: unknown };
 type Helper = { send(jobs: string[]): Promise<Line[]> };

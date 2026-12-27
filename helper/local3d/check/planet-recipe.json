@@ -1,4 +1,4 @@
-{
+{"radius": 1000000, 
   "height": { "min": -6000, "max": 6000 },
   "cloudSeed": 178,
   "soil": { "keep": 0.56, "add": [71, 62, 48] },
