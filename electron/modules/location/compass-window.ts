@@ -1,6 +1,7 @@
 /**
- * The compass strip at the top of the game: a transparent, click-through window like the party overlay. Shown while
- * the game runs, the switch is on and telemetry gives a heading (that is: aboard, near a planet or moon).
+ * The compass at the top of the game: a transparent, click-through window like the party overlay. Shown while the
+ * game is in front, the switch is on and telemetry is live: a strip near a planet or moon, else a short list of the
+ * people whose position is known.
  */
 import { app, BrowserWindow, screen } from 'electron';
 import path from 'node:path';
@@ -10,11 +11,12 @@ import { getPartyOverlaySettings, getTelemetrySettings } from '../config-manager
 import { isGameRunning } from '../game-state';
 import { pickDisplay } from '../overlay/party-overlay-settings';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
-import { STRIP_PX } from '../../../shared/location/compass';
-import { compassState, positionsOf, type OtherPosition } from './compass-state';
+import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
+import { Calm, compassMay, compassState, peopleOf, TrustedHeading, type OtherPosition, type RosterSource } from './compass-state';
+import { isGameWindow, winKeys } from './win-keys';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
-import { getLivePosition } from './location-manager';
+import { getCarried, getLivePosition } from './location-manager';
 import { motionOf } from './motion';
 import { getRouteView } from './route-manager';
 import { boxState } from '../../../shared/location/route-words';
@@ -22,7 +24,10 @@ import { keyName } from '../../../shared/location/keys';
 
 const MODULE_NAME = 'Compass';
 const WIDTH = STRIP_PX;
-const HEIGHT = 99;
+const HEIGHT = 116;
+/** The list: six rows and the count of the rest; with a route it stands under the box. */
+const LIST_HEIGHT = 144;
+const LIST_UNDER = 68;
 /** With the step box under it. */
 const ROUTE_HEIGHT = 126;
 /** The box's way out; the window is not hidden before it is done. */
@@ -33,17 +38,32 @@ let win: BrowserWindow | null = null;
 let timer: NodeJS.Timeout | null = null;
 let last = '';
 let routed = false;
+/** The list is up (the window is taller then). */
+let listed = false;
+const calm = new Calm();
+const trusted = new TrustedHeading();
 let hideAt = 0;
 /** When each roster was first seen here, to know how old its positions are. */
 const seen = new WeakMap<OverlayRoster, number>();
 
-/** The party members' positions, from the roster the party overlay already receives (none while that is off). */
-function partyPositions(now: number): OtherPosition[] {
-  const section = getPartyOverlayFeed()?.current.partySection;
-  const roster = section?.roster;
-  if (!roster) return [];
-  if (!seen.has(roster)) seen.set(roster, now);
-  return positionsOf(roster, section.selfId, seen.get(roster)!, now);
+/** The party's and, when switched on, the orgs' positions, from the rosters the party overlay already receives. */
+function people(now: number): OtherPosition[] {
+  const state = getPartyOverlayFeed()?.current;
+  if (!state) return [];
+  const sources = [
+    ...(state.partySection ? [{ ...state.partySection, kind: 'party' as const }] : []),
+    ...(getTelemetrySettings().compassOrg ? state.sections.map((x) => ({ ...x, kind: 'org' as const })) : []),
+  ].map((x): RosterSource => {
+    if (x.roster && !seen.has(x.roster)) seen.set(x.roster, now);
+    return { kind: x.kind, roster: x.roster, selfId: x.selfId, vids: x.vids, receivedAt: x.roster ? seen.get(x.roster)! : now };
+  });
+  return peopleOf(sources, now);
+}
+
+/** Is the game the window in front? Only Windows can say; the testing switch shows without it. */
+function inFront(): boolean {
+  const win = winKeys();
+  return !win || getTelemetrySettings().overlayAlwaysShow || isGameWindow(win.foreground());
 }
 
 function display() {
@@ -57,7 +77,15 @@ function bounds() {
   const d = display();
   const z = zoom();
   const width = Math.round(WIDTH * z);
-  return { x: d.x + Math.round((d.width - width) / 2), y: d.y + 6, width, height: Math.round((routed ? ROUTE_HEIGHT : HEIGHT) * z) };
+  const height = listed ? (routed ? LIST_UNDER + LIST_HEIGHT : LIST_HEIGHT) : routed ? ROUTE_HEIGHT : HEIGHT;
+  return { x: d.x + Math.round((d.width - width) / 2), y: d.y + 6, width, height: Math.round(height * z) };
+}
+
+/** The game's "no reading" is FLT_MAX. */
+function radarAltitude(vehicle: unknown): number | null {
+  const v = (vehicle as { flight?: { instruments?: { radar_altitude?: unknown } } } | undefined)?.flight?.instruments?.radar_altitude;
+  const n = typeof v === 'number' || typeof v === 'string' ? Number(v) : NaN;
+  return Math.abs(n) < 1e9 ? n : null;
 }
 
 function createWindow(): BrowserWindow {
@@ -108,9 +136,17 @@ function tick(): void {
   }
   const s = getTelemetryService();
   const now = Date.now();
-  const others = partyPositions(now);
-  const heading = s && s.status === 'streaming' && isGameRunning() ? (motionOf(s.state, now, false)?.heading ?? null) : null;
-  const compass = !on || heading === null ? null : compassState(heading, getLivePosition(), others);
+  const streaming = !!s && s.status === 'streaming' && running;
+  const motion = streaming ? motionOf(s.state, now, false) : null;
+  const radar = streaming ? radarAltitude(s.state.section('vehicle', now)?.state) : null;
+  const heading = trusted.next(motion?.heading ?? null, motion?.altitude != null || radar !== null, now);
+  let compass: CompassState | null = null;
+  if (on && streaming) {
+    const snap = s.local.snapshot(now);
+    const may = compassMay({ streaming, inFront: inFront(), stage: snap?.game?.stage ?? null, menu: snap?.game?.menu === true, dead: !!s.state.self(now).foot?.dead, jumping: snap?.trip?.stage === 'travelling' || !!motion?.quantum });
+    const state = may ? compassState(heading, getLivePosition(), getCarried()?.point ?? null, people(now), now) : null;
+    compass = state && calm.next(state, now);
+  }
   const route = view ? boxState(view, heading, keyName(getTelemetrySettings().routeNextKey)) : null;
   if (!route && routed) {
     routed = false;
@@ -121,8 +157,10 @@ function tick(): void {
     if (win && !win.isDestroyed() && win.isVisible()) win.hide();
     return;
   }
-  const grows = !!route && !routed;
+  const list = !!compass && compass.heading === null;
+  const resize = (!!route && !routed) || list !== listed;
   if (route) routed = true;
+  listed = list;
   if (!win || win.isDestroyed()) {
     win = createWindow();
     last = '';
@@ -132,7 +170,7 @@ function tick(): void {
     win.showInactive();
     win.setAlwaysOnTop(true, 'screen-saver');
     last = '';
-  } else if (grows) win.setBounds(bounds());
+  } else if (resize) win.setBounds(bounds());
   // the page scales itself: a window's zoom factor would carry over to every other window of the app
   const message = { compass, route, less: getPartyOverlaySettings().partyOverlayEffects !== 'on', zoom: zoom() };
   const json = JSON.stringify(message);
