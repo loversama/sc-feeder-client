@@ -34,5 +34,7 @@ export const FACES: Record<FaceId, { family: string; tracking: string }> = {
   tektur: { family: face('Tektur'), tracking: '0.04em' },
   michroma: { family: face('Michroma'), tracking: '0' },
   rajdhani: { family: face('Rajdhani'), tracking: '0.04em' },
+  goldman: { family: face('Goldman'), tracking: '0.02em' },
+  'gemunu-libre': { family: face('Gemunu Libre'), tracking: '0.04em' },
   'test-wide': { family: INTER, tracking: '0.62em' },
 };

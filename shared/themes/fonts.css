@@ -49,3 +49,7 @@
 /* our cut of Rajdhani: the digits set to one width (scripts/theme-trial/even-digits.py), 107 %. Its degree sign sits too far off, that one comes from Inter */
 @font-face { font-family: 'Rajdhani'; src: url('./fonts/rajdhani-600.woff2') format('woff2'); font-weight: 100 500; font-display: block; size-adjust: 107%; ascent-override: 90%; descent-override: 23%; line-gap-override: 0%; unicode-range: U+0-AF, U+B1-FFFF; }
 @font-face { font-family: 'Rajdhani'; src: url('./fonts/rajdhani-700.woff2') format('woff2'); font-weight: 600 900; font-display: block; size-adjust: 107%; ascent-override: 90%; descent-override: 23%; line-gap-override: 0%; unicode-range: U+0-AF, U+B1-FFFF; }
+/* Goldman, a wide face with blade-like ends for titles, 86 % */
+@font-face { font-family: 'Goldman'; src: url('./fonts/goldman-700.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 86%; ascent-override: 113%; descent-override: 29%; line-gap-override: 0%; }
+/* our cut of Gemunu Libre: the digits set to one width (scripts/theme-trial/even-digits.py), 115 % */
+@font-face { font-family: 'Gemunu Libre'; src: url('./fonts/gemunu-700.woff2') format('woff2'); font-weight: 100 900; font-display: block; size-adjust: 115%; ascent-override: 84%; descent-override: 22%; line-gap-override: 0%; unicode-range: U+0-AF, U+B1-FFFF; }
