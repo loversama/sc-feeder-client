@@ -16,6 +16,8 @@ export type WinKeys = {
   anyHeld(except?: readonly number[]): boolean;
   mouseHeld(): boolean;
   now(): number;
+  /** Since Windows last saw a key, a button or the mouse move. */
+  inputIdleMs(): number;
   capsLock(): boolean;
   clipboardSeq(): number;
   clipboardFormats(): number;
@@ -64,6 +66,9 @@ function load(koffi: any): WinKeys {
   const MapVirtualKeyW = user32.func('uint32_t __stdcall MapVirtualKeyW(uint32_t uCode, uint32_t uMapType)');
   const GetAsyncKeyState = user32.func('short __stdcall GetAsyncKeyState(int vKey)');
   const GetKeyState = user32.func('short __stdcall GetKeyState(int vKey)');
+  const LASTINPUTINFO = koffi.struct('VL_LASTINPUT', { cbSize: 'uint32_t', dwTime: 'uint32_t' });
+  const GetLastInputInfo = user32.func('int __stdcall GetLastInputInfo(_Inout_ VL_LASTINPUT *info)');
+  const GetTickCount = kernel32.func('uint32_t __stdcall GetTickCount()');
   const GetClipboardSequenceNumber = user32.func('uint32_t __stdcall GetClipboardSequenceNumber()');
   const CountClipboardFormats = user32.func('int __stdcall CountClipboardFormats()');
   const MapVirtualKeyExW = user32.func('uint32_t __stdcall MapVirtualKeyExW(uint32_t uCode, uint32_t uMapType, uintptr_t layout)');
@@ -242,6 +247,11 @@ function load(koffi: any): WinKeys {
     down,
     mouseHeld: () => [1, 2, 4, 5, 6].some(down),
     now: () => performance.now(),
+    inputIdleMs: () => {
+      const info = { cbSize: koffi.sizeof(LASTINPUTINFO), dwTime: 0 };
+      // both count milliseconds since Windows started, and wrap together
+      return GetLastInputInfo(info) ? (GetTickCount() - info.dwTime) >>> 0 : 0;
+    },
     anyHeld(except?: readonly number[]) {
       for (let vk = 1; vk < 0xff; vk++) if (!NOT_HELD.has(vk) && !except?.includes(vk) && down(vk)) return true;
       return false;
