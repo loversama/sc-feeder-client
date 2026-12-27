@@ -163,8 +163,8 @@ pub fn cells(prims: &[Prim], m: &Matrix, near: f64) -> HashSet<i64> {
 ///
 /// Corners in one place are welded, so that small gaps close. Welding by place alone gives every face there the picture
 /// spot of whichever corner came first, and the pictures come out as long streaks. With `pictures` (the paint file's
-/// `thinKeepsPictures`) corners with their own picture spot stay apart, on exactly the same place: the thinning then
-/// keeps the seam, at the price of more triangles.
+/// `thinKeepsPictures`) corners with their own picture spot stay apart, on exactly the same place, and the thinning
+/// weighs the picture's error like the shape's. It may then move the shape only half as far, or small parts are lost.
 pub fn thinned(prims: Vec<Prim>, metres: f64, pictures: bool) -> Vec<Prim> {
     prims
         .into_iter()
@@ -177,6 +177,7 @@ pub fn thinned(prims: Vec<Prim>, metres: f64, pictures: bool) -> Vec<Prim> {
             let mut rep = Vec::new();
             let mut pos: Vec<f32> = Vec::new();
             let mut weld: Vec<u32> = Vec::with_capacity(pr.idx.len());
+            let mut spots: Vec<f32> = Vec::new();
             for &v in &pr.idx {
                 let v = v as usize;
                 let key = [round(pr.p[v * 3] * 10.0), round(pr.p[v * 3 + 1] * 10.0), round(pr.p[v * 3 + 2] * 10.0)];
@@ -191,12 +192,19 @@ pub fn thinned(prims: Vec<Prim>, metres: f64, pictures: bool) -> Vec<Prim> {
                         pr.p.copy_within(first * 3..first * 3 + 3, v * 3);
                     }
                     rep.push(v as u32);
+                    if let Some(uv) = pr.uv.as_ref().filter(|_| pictures) {
+                        spots.extend([uv[v * 2] as f32, uv[v * 2 + 1] as f32]);
+                    }
                     pos.extend([pr.p[v * 3] as f32, pr.p[v * 3 + 1] as f32, pr.p[v * 3 + 2] as f32]);
                     rep.len() as u32 - 1
                 }));
             }
-            // ErrorAbsolute and Prune
-            let out = super::mesh::simplify(&weld, &pos, 0, metres as f32, 4 | 8);
+            let out = if spots.is_empty() {
+                // ErrorAbsolute and Prune
+                super::mesh::simplify(&weld, &pos, 0, metres as f32, 4 | 8)
+            } else {
+                super::mesh::simplify_pictures(&weld, &pos, &spots, 3.0, (metres * 0.5) as f32)
+            };
             pr.idx = out.iter().map(|&k| rep[k as usize]).collect();
             pr
         })

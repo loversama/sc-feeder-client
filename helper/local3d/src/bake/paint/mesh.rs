@@ -13,6 +13,22 @@ pub fn simplify(indices: &[u32], positions: &[f32], target: usize, error: f32, o
     out
 }
 
+/// Thinned so that neither the shape nor the picture moves too far. `spots` holds each corner's two picture spots;
+/// `weight` is how much of a metre one whole picture of error counts. Corners in one place with different spots are a
+/// seam that may be thinned across (meshoptimizer's "permissive"), where a single welded corner would smear the picture.
+/// The error is in metres; small loose parts go.
+pub fn simplify_pictures(indices: &[u32], positions: &[f32], spots: &[f32], weight: f32, error: f32) -> Vec<u32> {
+    let mut out = vec![0u32; indices.len()];
+    let weights = [weight, weight];
+    // SAFETY: two spots for every position, no corner locked; ErrorAbsolute, Prune and Permissive
+    let n = unsafe {
+        ffi::meshopt_simplifyWithAttributes(out.as_mut_ptr(), indices.as_ptr(), indices.len(), positions.as_ptr(), positions.len() / 3, 12,
+            spots.as_ptr(), 8, weights.as_ptr(), 2, std::ptr::null(), 0, error, 4 | 8 | 32, null_mut())
+    };
+    out.truncate(n);
+    out
+}
+
 pub fn simplify_sloppy(indices: &[u32], positions: &[f32], target: usize, error: f32) -> Vec<u32> {
     let mut out = vec![0u32; indices.len()];
     // SAFETY: as above; no corner is locked
