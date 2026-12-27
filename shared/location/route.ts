@@ -128,7 +128,7 @@ export type RouteInput = {
 /** This far above where it began, a climb away is done. */
 export const CLIMBED_M = 5000;
 /** How near counts as there, metres. */
-export const NEAR = { quantum: 100_000, ground: 200, arrive: 1000, below: 5000 };
+export const NEAR = { quantum: 100_000, ground: 200, ship: 300, arrive: 1000, below: 5000 };
 /** A distance says "arrived" only with a reading this recent: the carried point can be well off its ± by then. */
 export const ARRIVE_FIX_MS = 45_000;
 /** Standing there with an older one and nothing answering for this long: taken as there, not waited for without end. */
@@ -349,7 +349,9 @@ export class RouteRun {
         // the game names the site
         if (named && (onPath(step, i.path) || i.path.some((x) => plain(x) === plain(to.name)))) return true;
         if (!me || me.bodyId !== to.body) return this.#there(false, me, i);
-        if (!named) return this.#there(me.error < NEAR.ground && groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius) < NEAR.ground, me, i);
+        // a ship is not set down to the metre
+        const within = i.foot ? NEAR.ground : NEAR.ship;
+        if (!named) return this.#there(me.error < within && groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius) < within, me, i);
         const d = this.#fromSite(to, me);
         const near = d !== null && me.error <= SITE.stopping && (d < SITE.there || (d < SITE.stopping && (!!i.landed || !!i.foot || (i.speed !== null && i.speed < SITE.slow))));
         return this.#there(near, me, i);
