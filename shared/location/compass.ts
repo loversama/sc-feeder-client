@@ -20,7 +20,7 @@ export type CompassState = { heading: number; markers: CompassMarker[] };
 export type Tick = { deg: number; x: number; label: string; major: boolean };
 /**
  * `x`: where the diamond stands. `row`: the line its words go on, so that none lie over each other; -1 = no room, the
- * diamond alone. `name` is cut to what the strip has room for.
+ * diamond alone. `name` is whole where there is room, else shortened.
  */
 export type Placed = CompassMarker & { x: number; off: -1 | 0 | 1; text: string; name: string; row: number };
 
@@ -47,7 +47,19 @@ export function distanceText(m: number): string {
 export const STRIP_PX = 520;
 const LETTER_PX = 6.4;
 const NAME_MAX = 20;
+const WHOLE_NAME_MAX = 32;
 export const ROWS = 2;
+/** More names than this at once is clutter: the rest are diamonds. */
+export const NAMED_MAX = 5;
+
+/** Shortened at a word; only a single word that is too long is cut inside. */
+export function shortName(label: string, max = NAME_MAX): string {
+  if (label.length <= max) return label;
+  const words = label.split(' ');
+  let out = words.shift()!;
+  while (words.length && out.length + 1 + words[0].length <= max) out += ` ${words.shift()}`;
+  return out.length <= max ? out : `${out.slice(0, max - 1)}\u2026`;
+}
 
 /**
  * Markers on the strip; one that is out of view waits at the edge it is nearer to. People come before places and
@@ -57,19 +69,26 @@ export function place(heading: number, markers: CompassMarker[], view = VIEW_DEG
   const out: Placed[] = markers.map((m) => {
     const d = wrap180(m.bearing - heading);
     const off = Math.abs(d) <= view / 2 ? 0 : d < 0 ? -1 : 1;
-    const name = m.label.length > NAME_MAX ? `${m.label.slice(0, NAME_MAX - 1).trimEnd()}\u2026` : m.label;
-    return { ...m, x: off === 0 ? 0.5 + d / view : off < 0 ? 0 : 1, off, text: distanceText(m.distance), name, row: -1 };
+    return { ...m, x: off === 0 ? 0.5 + d / view : off < 0 ? 0 : 1, off, text: distanceText(m.distance), name: shortName(m.label), row: -1 };
   });
   const taken: [number, number][][] = Array.from({ length: ROWS }, () => []);
   const order = [...out].sort((a, b) => Number(a.kind !== 'party') - Number(b.kind !== 'party') || a.distance - b.distance);
+  let named = 0;
   for (const m of order) {
-    const width = ((m.name.length + m.text.length + 1) * LETTER_PX + 14) / STRIP_PX;
-    // the words stand centred under the diamond, pushed inwards at the ends
-    const left = Math.max(0, Math.min(1 - width, m.x - width / 2));
-    const row = taken.findIndex((r) => r.every(([a, b]) => left + width <= a || left >= b));
-    if (row < 0) continue;
-    taken[row].push([left, left + width]);
-    m.row = row;
+    if (named === NAMED_MAX) break;
+    // the whole name if there is room for it, else the short one
+    for (const name of m.label.length <= WHOLE_NAME_MAX ? [m.label, m.name] : [m.name]) {
+      const width = ((name.length + m.text.length + 1) * LETTER_PX + 14) / STRIP_PX;
+      // the words stand centred under the diamond, pushed inwards at the ends
+      const left = Math.max(0, Math.min(1 - width, m.x - width / 2));
+      const row = taken.findIndex((r) => r.every(([a, b]) => left + width <= a || left >= b));
+      if (row < 0) continue;
+      taken[row].push([left, left + width]);
+      m.row = row;
+      m.name = name;
+      named++;
+      break;
+    }
   }
   return out;
 }

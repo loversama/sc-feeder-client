@@ -1,7 +1,7 @@
 import { positionsOf } from '../../electron/modules/location/compass-state';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { distanceText, headingText, place, ticks } from '../../shared/location/compass';
+import { distanceText, headingText, place, shortName, ticks } from '../../shared/location/compass';
 
 test('the strip is centred on the heading and runs over north', () => {
   const t = ticks(350);
@@ -24,7 +24,15 @@ test('words never lie over each other; people come first', () => {
   const m = (key: string, bearing: number, distance: number, kind: 'party' | 'place') => ({ key, label: kind === 'place' ? 'Shubin Mining Facility SCD-1' : `Test_${key}`, bearing, distance, kind });
   const [p, a, b] = place(90, [m('p', 90, 10, 'place'), m('Ava', 90, 500, 'party'), m('Bo', 91, 900, 'party')]);
   assert.deepEqual([a.row, b.row, p.row], [0, 1, -1]);
-  assert.equal(p.name, 'Shubin Mining Facil\u2026');
+  assert.equal(p.name, 'Shubin Mining');
+});
+
+test('names are whole where there is room, never cut inside a word, and at most five', () => {
+  const m = (i: number, label: string, bearing: number) => ({ key: `${i}`, label, bearing, distance: 100 * i, kind: 'party' as const });
+  assert.equal(place(90, [m(1, 'Shubin Mining Facility SCD-1', 90)])[0].name, 'Shubin Mining Facility SCD-1');
+  assert.equal(shortName('Shubin Mining Facility SCD-1'), 'Shubin Mining');
+  const many = place(90, [31, 50, 70, 90, 110, 130, 149].map((b, i) => m(i + 1, `T${i}`, b)));
+  assert.equal(many.filter((x) => x.row >= 0).length, 5);
 });
 
 test('words', () => {

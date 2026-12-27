@@ -19,7 +19,7 @@ import { motionOf } from './motion';
 
 const MODULE_NAME = 'Compass';
 const WIDTH = STRIP_PX;
-const HEIGHT = 95;
+const HEIGHT = 99;
 const TICK_MS = 100;
 
 let win: BrowserWindow | null = null;

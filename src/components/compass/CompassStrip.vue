@@ -20,7 +20,7 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
     <div class="heading">{{ headingText(state.heading) }}</div>
     <template v-for="m in placed" :key="m.key">
       <b class="pin" :class="[m.kind, { left: m.off < 0, right: m.off > 0 }]" :style="{ left: pct(m.x) }" />
-      <div v-if="m.row >= 0" class="words" :class="m.kind" :style="{ top: `${59 + m.row * 17}px`, left: pct(m.x), transform: `translateX(-${pct(m.x)})` }">
+      <div v-if="m.row >= 0" class="words" :class="m.kind" :style="{ top: `${63 + m.row * 17}px`, left: pct(m.x), transform: `translateX(-${pct(m.x)})` }">
         <span class="name">{{ m.name }}</span>
         <span class="far">{{ m.text }}</span>
       </div>
@@ -28,12 +28,17 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   </div>
 </template>
 
+<style>
+/* our own font file, also in this small window (it loads no app styles) */
+@font-face { font-family: 'Compass Inter'; src: url('../../telemetry/fonts/inter-latin-wght-normal.woff2') format('woff2'); font-weight: 100 900; font-display: block; }
+</style>
+
 <style scoped>
 .compass {
   position: relative;
   width: 100%;
-  height: 95px;
-  font-family: 'Inter', 'Segoe UI', system-ui, sans-serif;
+  height: 99px;
+  font-family: 'Compass Inter', 'Segoe UI', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   color: #ececf1;
   user-select: none;
@@ -99,7 +104,7 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
 }
 .pin {
   position: absolute;
-  top: 49px;
+  top: 52px;
   width: 7px;
   height: 7px;
   margin-left: -3.5px;
