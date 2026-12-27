@@ -6,7 +6,7 @@ import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
 const props = defineProps<{ highlight?: string }>();
 import { ElMessage } from 'element-plus';
 import SettingsCard from './settings/SettingsCard.vue';
-import { isShared, shareColumns, tickPatch, type ShareKind as Kind, type ShareSide as Side } from '../../shared/sharing-grid';
+import { camTick, isShared, shareColumns, type CamChoice, tickPatch, type ShareKind as Kind, type ShareSide as Side } from '../../shared/sharing-grid';
 
 type Sharing = Record<Exclude<Kind, 'gear'>, Side> & { gear?: Side; gameParty?: boolean; availableOrgs: string[]; telemetry: Side & { all: boolean; everyOrg?: boolean }; bodycam: { enabled: boolean; orgs: string[]; allowLive: boolean; party?: boolean } };
 
@@ -26,7 +26,8 @@ function notSaved(err: unknown) {
 
 const api = (window as any).logMonitorApi;
 const sharing = ref<Sharing | null>(null);
-const cam = ref<{ enabled: boolean; orgs: string[]; party?: boolean }>({ enabled: false, orgs: [] });
+/** null until this PC's body-cam choices are read: its boxes are not drawn empty meanwhile. */
+const cam = ref<CamChoice>(null);
 const sendsTelemetry = ref(true);
 /** A body cam switch-off the server has not confirmed yet (bodycam-manager). */
 const camPending = ref(false);
@@ -37,7 +38,8 @@ const busy = ref(false);
 async function load() {
   const [r, camInfo, tele] = await Promise.all([api.getSharing(), api.invoke('bodycam:get').catch(() => null), api.invoke('telemetry:get-settings').catch(() => null)]);
   camPending.value = camInfo?.offNotConfirmed === true;
-  cam.value = { enabled: !!camInfo?.settings?.enabled, orgs: camInfo?.settings?.orgs ?? [], party: camInfo?.settings?.party };
+  // a failed re-read keeps what was read before
+  if (camInfo?.settings) cam.value = { enabled: !!camInfo.settings.enabled, orgs: camInfo.settings.orgs ?? [], party: camInfo.settings.party };
   sendsTelemetry.value = tele?.telemetryShare !== false && tele?.telemetryEnabled !== false;
   if (r.ok && r.sharing?.telemetry) { sharing.value = r.sharing; problem.value = ''; } else problem.value = r.ok ? REASONS.unsupported : REASONS[r.reason] ?? REASONS.failed;
 }
@@ -58,10 +60,10 @@ watch([() => props.highlight, sharing], async ([h]) => {
 
 // the party first: it is the one every player has
 const rows = computed(() => [{ id: PARTY, label: 'My party' }, ...(sharing.value?.availableOrgs ?? []).map((tag) => ({ id: tag, label: tag }))]);
-const unavailable = (kind: Kind | 'bodycam', who: string) => kind === 'bodycam' && (!sharing.value?.bodycam.enabled || (who === PARTY && sharing.value.bodycam.party === undefined));
+const unavailable = (kind: Kind | 'bodycam', who: string) => kind === 'bodycam' && (!cam.value || !sharing.value?.bodycam.enabled || (who === PARTY && sharing.value.bodycam.party === undefined));
 const isOn = (kind: Kind | 'bodycam', who: string): boolean => {
   if (!sharing.value) return false;
-  if (kind === 'bodycam') return cam.value.enabled && (who === PARTY ? cam.value.party === true : cam.value.orgs.includes(who));
+  if (kind === 'bodycam') return camTick(cam.value, who === PARTY ? { party: true } : { org: who }) === true;
   return isShared(sharing.value, kind, who === PARTY ? { party: true } : { org: who });
 };
 
@@ -71,6 +73,7 @@ async function toggle(kind: Kind | 'bodycam', who: string, on: boolean) {
   try {
     const flip = (list: string[]) => (on ? [...list.filter((t) => t !== who), who] : list.filter((t) => t !== who));
     if (kind === 'bodycam') {
+      if (!cam.value) return;
       // Sharing that is switched off stays off for everyone this click does not name.
       const current = cam.value.enabled ? cam.value.orgs : [];
       const orgs = who === PARTY ? current : flip(current);
@@ -110,7 +113,7 @@ async function stopAll() {
   busy.value = true;
   try {
     const r = await api.stopSharing();
-    const c = await api.invoke('bodycam:set-settings', { orgs: [], enabled: false, ...(cam.value.party === undefined ? {} : { party: false, partyLive: false }) });
+    const c = await api.invoke('bodycam:set-settings', { orgs: [], enabled: false, ...(cam.value && cam.value.party === undefined ? {} : { party: false, partyLive: false }) });
     if (!r.ok) throw new Error(r.reason);
     sharing.value = r.sharing;
     cam.value = { enabled: c.settings.enabled, orgs: c.settings.orgs, party: c.settings.party };
@@ -128,8 +131,10 @@ async function stopAll() {
 
 <template>
   <SettingsCard title="What you share, and with whom" anchor="sharing" description="Tick what an org or your party may see. Leaving an org ends sharing with it.">
-    <p v-if="problem" class="problem">{{ problem }} <button type="button" class="s-link" @click="load">Try again</button></p>
+    <p v-if="!sharing && !problem" class="note">Loading…</p>
+    <p v-else-if="problem" class="problem">{{ problem }} <button type="button" class="s-link" @click="load">Try again</button></p>
     <template v-else-if="sharing">
+      <p v-if="!cam" class="s-warn" data-test="bodycam-unread">Body cam settings could not be loaded. <button type="button" class="s-link" @click="load">Try again</button></p>
       <p v-if="camPending" class="s-warn" role="status" data-test="bodycam-off-pending">Body cam: not switched off yet, trying again.</p>
       <div class="scroll">
         <table>
@@ -139,7 +144,7 @@ async function stopAll() {
           <tbody>
             <tr v-for="r in rows" :key="r.id" :class="{ party: r.id === PARTY }">
               <th scope="row" class="who" :title="r.label">{{ r.label }}</th>
-              <td v-for="c in columns" :key="c.id" :class="{ hl: props.highlight === c.id }" :data-cell="c.id" :title="unavailable(c.id, r.id) ? 'Not available' : undefined">
+              <td v-for="c in columns" :key="c.id" :class="{ hl: props.highlight === c.id }" :data-cell="c.id" :title="unavailable(c.id, r.id) ? (c.id === 'bodycam' && !cam ? 'Not loaded' : 'Not available') : undefined">
                 <span v-if="unavailable(c.id, r.id)" class="none">–</span>
                 <el-checkbox v-else :model-value="isOn(c.id, r.id)" :disabled="busy" :aria-label="`Share ${c.label} with ${r.label}`" @change="(on: any) => toggle(c.id, r.id, !!on)" />
               </td>
