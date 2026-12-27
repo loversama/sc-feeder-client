@@ -58,6 +58,8 @@ export type TelemetryCtx = {
   /** Whose full view is open over the page (SELF or a user id); null = the page. */
   opened: Ref<string | null>;
   events: ComputedRef<BoardEvent[]>;
+  /** When your game last sent anything; 0 on another player's page. */
+  heardAt: Ref<number>;
   trend: Ref<TrendSample[]>;
   /** 5.0.205 fields; null on another player's page. */
   local: ComputedRef<LocalPageData | null>;
@@ -324,6 +326,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
     return gameOff.value && lastWorn.value ? lastWorn.value.kit : ownKit.value;
   });
 
+  const heardAt = computed(() => (person.value ? 0 : (frame.value?.lastFrameAt ?? 0)));
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
   const ship = computed(() => row.value.ship);
   // Needs a memory ("shield down" is a shield that was up), so every reading goes in, on a clock that only goes forward:
@@ -366,7 +369,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   onBeforeUnmount(() => offCrew.forEach((f) => f?.()));
   watch(person, () => (opened.value = null));
 
-  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, personPlace, kit, wornAt, body, personBody, setBody, realColours, gearSource, wikiPaths, openWiki, locked, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, watchLastShip, looking };
+  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, heardAt, local, trip, personPlace, kit, wornAt, body, personBody, setBody, realColours, gearSource, wikiPaths, openWiki, locked, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }

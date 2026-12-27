@@ -11,7 +11,7 @@ import TlSpark from '../parts/TlSpark.vue';
 import TlBar from '../parts/TlBar.vue';
 import PlaceName from '../parts/PlaceName.vue';
 import LandingView from '../parts/LandingView.vue';
-import { idea, standing } from './landing-view';
+import { QUIET_MS, standing } from './landing-view';
 import ReadingIcon from '../parts/ReadingIcon.vue';
 import { flightCells, flightMode, gearOut, heightText, modeTitle, quantumState, speedText } from './flight-format';
 import { etaText, farText, lightText, tripText } from './local-format';
@@ -21,7 +21,7 @@ import { useTelemetry } from '../useTelemetry';
 
 /** `brief`: a part of somebody's panel: shorter words, and a section head where the Pilot page has a panel. */
 const { brief } = defineProps<{ brief?: boolean }>();
-const { ship, trend, local, trip, now, own } = useTelemetry();
+const { heardAt, ship, trend, local, trip, now, own } = useTelemetry();
 const s = computed(() => (ship.value?.flight ? ship.value : null));
 const quantum = computed(() => local.value?.quantum ?? null);
 // the second big reading comes and goes once the new gear state has held for a second, so a waver never flickers
@@ -64,15 +64,22 @@ const interrupted = computed(() => !jumping.value && shown.value?.stage === 'int
 /** No height, no split. */
 const split = computed(() => mode.value === 'landing' && s.value?.altitude != null);
 
-/** The landing display: with the gear out, and half a minute on after touchdown. Heights in it are under the gear. */
+/**
+ * The landing display: with the gear out, and half a minute on after touchdown. Heights in it are under the gear.
+ * Your own game only: another player's numbers arrive every few seconds, too late to land by.
+ */
 const landing = computed(() => {
   const v = s.value;
-  if (brief || !v || v.altitude === null || jumping.value) return null;
+  if (brief || !own.value || !v || v.altitude === null || jumping.value) return null;
   const rest = standing(v.className, v.landed ? v.altitude : undefined);
-  const t1 = trend.value[trend.value.length - 1]?.[0] ?? 0;
-  const past = trend.value.slice(-60).flatMap((p): Array<[number, number]> => (p[6] === null ? [] : [[t1 - p[0], Math.max(0, p[6] - (rest ?? 0))]]));
+  const samples = trend.value.slice(-90);
+  // the app keeps the last values for a minute when the game goes silent: from the last frame on nothing is known
+  const heard = heardAt.value || now.value;
+  const quiet = now.value - heard > QUIET_MS;
+  const end = Math.min(samples[samples.length - 1]?.[0] ?? 0, Math.round(heard / 1000));
+  const past = samples.flatMap((p): Array<[number, number]> => (p[6] === null || p[0] > end ? [] : [[end - p[0], Math.max(0, p[6] - (rest ?? 0))]]));
   if (v.landed ? !past.some(([ago, h]) => ago <= 30 && h > 3) : !split.value) return null;
-  return { height: v.landed ? 0 : Math.max(0, v.altitude - (rest ?? 0)), sink: v.climb === null ? null : -v.climb, landed: v.landed, about: rest === null, past, className: v.className };
+  return { height: v.landed ? 0 : Math.max(0, v.altitude - (rest ?? 0)), sink: v.climb === null ? null : -v.climb, landed: v.landed, about: rest === null, quiet: quiet && !v.landed, past, className: v.className };
 });
 
 // a ship that is off sends no mode: the last one it said stays lit, else SCM
@@ -193,7 +200,7 @@ const jump = computed(() => {
             <b class="tl-v">{{ height[0] }}<small>{{ height[1] }}</small></b>
           </template>
         </div>
-        <div v-if="landing" class="pic"><LandingView :idea="idea" v-bind="landing" /></div>
+        <div v-if="landing" class="pic"><LandingView v-bind="landing" /></div>
       </div>
       </div>
       <div v-if="charging && quantum" class="bars drive">

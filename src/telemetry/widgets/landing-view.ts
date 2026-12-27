@@ -1,18 +1,15 @@
 /** The landing display's arithmetic (pure). Heights are metres under the gear, `sink` is metres a second downwards. */
-import { ref } from 'vue';
-
-export type Idea = 'line' | 'gear' | 'ring';
-/** Trial only: which of the three drawings the Flight panel shows. */
-export const idea = ref<Idea>('line');
 
 export type Tone = 'calm' | 'warn' | 'bad' | 'ok';
 /** Slower than this counts as hovering: no touchdown is foretold. */
 export const HOVER = 0.3;
+/** No frame for so long: the last height is not the height any more, so nothing is foretold from it. */
+export const QUIET_MS = 2000;
 
 /** What a normal landing sinks at most at this height, m/s. Our own rule of thumb, not a number from the game. */
 export const easySink = (h: number): number => 2 + h * 0.1;
 
-/** Yellow when low and quick, red only when low and far too fast, green on the ground. */
+/** Yellow under 150 m when quicker than easy, red under 50 m when half as quick again, green on the ground. */
 export function landingTone(h: number, sink: number | null, landed: boolean): Tone {
   if (landed) return 'ok';
   if (sink === null || sink <= easySink(h) || h > 150) return 'calm';

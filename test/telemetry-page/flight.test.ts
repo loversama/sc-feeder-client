@@ -1,3 +1,5 @@
+import { shipSide } from '../../shared/telemetry/ship-side';
+import { landingTone, secondsLeft } from '../../src/telemetry/widgets/landing-view';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { buildShip, type Obj } from '../../shared/telemetry/live-model';
@@ -62,4 +64,30 @@ test('Flight assists: Landing is said on Proximity, and keeps its row without it
   const alone = rows(['Proximity Assist Landing', 'armed']);
   assert.deepEqual(alone.map((r) => r.title), ['Proximity Assist Landing: enabled, not acting right now']);
   assert.equal(rows(['Proximity Assist', 'on'])[0].title, 'Proximity Assist');
+});
+
+test('landing: calm, yellow and red follow height and sink rate; a normal landing never alarms', () => {
+  assert.equal(landingTone(600, 40, false), 'calm');
+  assert.equal(landingTone(60, 5, false), 'calm');
+  assert.equal(landingTone(40, 7.5, false), 'warn');
+  assert.equal(landingTone(25, 9, false), 'bad');
+  assert.equal(landingTone(60, 30, false), 'warn', 'red only under 50 m');
+  assert.equal(landingTone(25, null, false), 'calm', 'no sink rate, no alarm');
+  assert.equal(landingTone(0, 9, true), 'ok');
+  for (let h = 200; h > 0; h -= 1) assert.equal(landingTone(h, Math.min(20, 1.5 + h * 0.08), false), 'calm');
+});
+
+test('landing: a time only while it sinks and the rate is known', () => {
+  assert.equal(secondsLeft(60, 5), 12);
+  assert.equal(secondsLeft(60, 0), null);
+  assert.equal(secondsLeft(60, -4), null);
+  assert.equal(secondsLeft(60, null), null);
+});
+
+test('landing: the picture is of this very ship, or none', () => {
+  assert.match(shipSide('AEGS_Gladius_877609015558')!.url, /\/aegs_gladius\.webp$/);
+  assert.match(shipSide('RSI_Constellation_Andromeda')!.url, /\/rsi_constellation_andromeda_gs\.webp$/);
+  assert.equal(shipSide('XXXX_Unknown'), null);
+  assert.equal(shipSide(''), null);
+  assert.equal(shipSide(null), null);
 });

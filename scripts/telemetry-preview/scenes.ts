@@ -54,8 +54,10 @@ const sheet = (nav: boolean, gear: 'DEPLOYED' | 'RETRACTED', ins: Obj, o: { vtol
 });
 const POINT = { id: 'baijini', label: 'Baijini Point' };
 const HERE = { actor: { state: { whereabouts: { path: [{ label: 'Stanton System' }, { id: 'microtech', label: 'microTech' }] } } } };
+const LAND_CLASS = new URLSearchParams(globalThis.location?.search ?? '').get('class') ?? 'RSI_Constellation_Andromeda';
+const MAKERS: Record<string, string> = { RSI: 'Roberts Space Industries', AEGS: 'Aegis Dynamics', DRAK: 'Drake Interplanetary', CRUS: 'Crusader Industries', MISC: 'MISC' };
 const STANDS = 8.36;
-const landFrame = (f: Obj, [h, sink]: [number, number]): Obj => sheet(false, 'DEPLOYED', { speed: h ? Math.hypot(sink, sink * 0.7) : 0, heading: 173, radar_altitude: h + STANDS, vertical_speed_indicator: -sink }, { vtol: 'DEPLOYED', landed: !h })({ ...f, vehicle: { state: { ...f.vehicle.state, class_name: 'RSI_Constellation_Andromeda', manufacturer: 'Roberts Space Industries', health: 1, shields: { level: 1, faces: [1, 1, 1, 1] }, quantum: undefined } } });
+const landFrame = (f: Obj, [h, sink]: [number, number]): Obj => sheet(false, 'DEPLOYED', { speed: h ? Math.hypot(sink, sink * 0.7) : 0, heading: 173, radar_altitude: h + STANDS, vertical_speed_indicator: -sink }, { vtol: 'DEPLOYED', landed: !h })({ ...f, vehicle: { state: { ...f.vehicle.state, class_name: LAND_CLASS, manufacturer: MAKERS[LAND_CLASS.split('_')[0]] ?? '', health: 1, shields: { level: 1, faces: [1, 1, 1, 1] }, quantum: undefined } } });
 const drive = (q: Obj): Obj => ({ ...HERE, vehicle: { state: { quantum: q } } });
 const LEFT = 42.6e9;
 const LIGHT = 209_855_721;
@@ -108,9 +110,11 @@ export const SCENES: Record<string, Scene> = {
   'sheet-gear': { until: 690, edit: sheet(false, 'DEPLOYED', { speed: 14, heading: 173, radar_altitude: 46, vertical_speed_indicator: -3 }, { vtol: 'DEPLOYED' }), then: [{ ago: 0, local: drive({ phase: 2 }) }] },
   'sheet-landed': { until: 690, edit: sheet(false, 'DEPLOYED', { speed: 0, heading: 173, radar_altitude: 0, vertical_speed_indicator: 0 }, { landed: true }), then: [{ ago: 0, local: drive({ phase: 2 }) }] },
 
-  // the four moments of a landing (made up): from high, calm, too fast, just down
+  // the four moments of a landing (made up): from high, calm, quick, hovering, too fast, just down
   'land-600': { until: 690, land: (a) => [600 + 40 * a + 0.3 * a * a, 40 + 0.6 * a] },
   'land-60': { until: 690, land: (a) => [60 + 5 * a + 0.28 * a * a, 5 + 0.56 * a] },
+  'land-40': { until: 690, land: (a) => [40 + 7.5 * a + 0.08 * a * a, 7.5 + 0.16 * a] },
+  'land-hover': { until: 690, land: (a) => (a <= 6 ? [18, 0] : [18 + 0.4 * (a - 6) ** 2, 0.8 * (a - 6)]) },
   'land-25': { until: 690, land: (a) => [25 + 9 * a + 0.02 * a * a, 9 + 0.04 * a] },
   'land-0': { until: 690, land: (a) => (a <= 5 ? [0, 0] : [0.5 * (a - 5) + 0.13 * (a - 5) ** 2, 0.5 + 0.26 * (a - 5)]) },
 

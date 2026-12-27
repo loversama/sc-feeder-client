@@ -19,16 +19,14 @@ import './preview.css';
 import type { VoidlogTelemetryApi } from '../../src/types/telemetry-page';
 import { PageCrew } from '../../electron/modules/telemetry/page-crew';
 import { TelemetryRoster } from '../../electron/modules/telemetry/page-roster';
-import { idea, type Idea } from '../../src/telemetry/widgets/landing-view';
 import { startScene } from './scenes';
 import { SETS, SHIP_GUNS, type Member } from './people';
 
 const q = new URLSearchParams(location.search);
 // &keep=1: what was chosen stays over a reload
 if (!new URLSearchParams(location.search).has('keep')) localStorage.clear();
-// &land=line|gear|ring: which landing display; the ship has stood before, so its standing height is known
-if (q.get('land')) idea.value = q.get('land') as Idea;
-localStorage.setItem('telemetry.standing', JSON.stringify({ RSI_Constellation_Andromeda: 8.36 }));
+// landing scenes (&class=AEGS_Gladius): the ship has stood before, so its standing height is known; &new: it has not
+if (!q.has('new')) localStorage.setItem('telemetry.standing', JSON.stringify({ [q.get('class') ?? 'RSI_Constellation_Andromeda']: 8.36 }));
 if (q.get('view')) localStorage.setItem('telemetry.view', q.get('view')!);
 // &gear=down|up with &play: the gear as set, also changeable as window.__gear
 if (q.get('gear')) (window as any).__gear = q.get('gear');
@@ -380,7 +378,8 @@ window.voidlogTelemetry = {
     if (liveTimer) clearInterval(liveTimer);
     sendLive(null);
   },
-  get: async () => withLast(withVitals(structuredClone(feed.snapshot()))),
+  // the preview does not stream: a landing scene counts as fresh, unless &quiet asks for a silent game
+  get: async () => { const f = withLast(withVitals(structuredClone(feed.snapshot()))); return q.get('scene')?.startsWith('land-') && f && !q.has('quiet') ? { ...f, lastFrameAt: Date.now() + 3_600_000 } : f; },
   subscribe: (v) => feed.subscribe(1, (f) => onFrame(withLast(withVitals(structuredClone(f)))), v),
   lastShipLive: (on) => on && q.has('mate') && setTimeout(() => onMate(MATE), 50),
   onLastShipLive: (cb) => ((onMate = cb), () => {}),
