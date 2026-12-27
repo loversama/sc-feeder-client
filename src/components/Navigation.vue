@@ -755,7 +755,7 @@ const closeMenu = () => {
 .login-button {
   background: var(--th-acc, rgb(99, 99, 247));
   border-color: var(--th-acc, rgb(99, 99, 247));
-  color: white;
+  color: var(--th-on-acc, white);
 }
 
 .login-button:hover {
@@ -772,7 +772,7 @@ const closeMenu = () => {
 
 .register-button:hover {
   background: var(--th-acc, rgb(99, 99, 247));
-  color: white;
+  color: var(--th-on-acc, white);
   transform: translateY(-2px);
 }
 

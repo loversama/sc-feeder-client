@@ -56,7 +56,7 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   overflow: hidden;
   background: rgba(11, 11, 14, 0.78);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-top: 2px solid rgb(132, 132, 252);
+  border-top: 2px solid var(--th-acc, rgb(132, 132, 252));
   /* the ends fade, so a letter does not pop in or out at the edge */
   -webkit-mask-image: linear-gradient(90deg, transparent, #000 12%, #000 88%, transparent);
 }
@@ -94,7 +94,7 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   width: 2px;
   height: 11px;
   margin-left: -1px;
-  background: rgb(132, 132, 252);
+  background: var(--th-acc, rgb(132, 132, 252));
 }
 .heading {
   position: absolute;
@@ -106,7 +106,7 @@ const pct = (x: number) => `${(x * 100).toFixed(3)}%`;
   font-weight: 700;
   letter-spacing: 0.08em;
   background: rgba(11, 11, 14, 0.92);
-  border: 1px solid rgba(132, 132, 252, 0.55);
+  border: 1px solid color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 55%, transparent);
   border-top: 0;
 }
 .pin {

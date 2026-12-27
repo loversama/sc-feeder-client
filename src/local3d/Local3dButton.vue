@@ -57,7 +57,7 @@ button { flex: none; height: 38px; display: grid; place-items: center; margin: 0
 .b { width: 40px; font-size: 13px; font-weight: 800; letter-spacing: 0.03em; }
 .b:hover { color: var(--tl-strong); background: var(--th-raise, #1b1b21); }
 /* on: filled, with the cut corner of a chosen button (not clip-path: that would cut the focus ring away) */
-.b[aria-pressed='true'] { --fill: var(--tl-acc); color: #0b0b0e; background: linear-gradient(-45deg, transparent 6.4px, var(--fill) 6.9px); }
+.b[aria-pressed='true'] { --fill: var(--tl-acc); color: var(--tl-on-acc, #0b0b0e); background: linear-gradient(-45deg, transparent 6.4px, var(--fill) 6.9px); }
 .b[aria-pressed='true']:hover { --fill: var(--th-acc-hi, #a5a5ff); }
 button:focus-visible { outline: 2px solid var(--th-acc-hi, #a5a5ff); outline-offset: 2px; }
 .say { position: relative; min-width: 0; display: flex; align-items: center; border-right: 1px solid var(--tl-line-soft); }

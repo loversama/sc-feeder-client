@@ -188,7 +188,7 @@ function handleAction() {
 
 .action-btn {
   background-color: var(--th-acc, #6363f7);
-  color: white;
+  color: var(--th-on-acc, white);
   border: none;
   padding: 4px 12px;
   border-radius: 4px;
@@ -199,7 +199,7 @@ function handleAction() {
 }
 
 .action-btn:hover {
-  background-color: #5252e0;
+  background-color: var(--th-acc-hi, #5252e0);
 }
 
 .update-compact.ready .action-btn {

@@ -11,7 +11,7 @@ import type { Fx } from '../../../shared/overlay/overlay-effects';
 import ShipDialFx from './ShipDialFx.vue';
 import { shake, useReplay } from './useOverlayFx';
 import ShipHoloFilter from '../ship-holo/ShipHoloFilter.vue';
-import { noPicture, shieldArcs, topViewUrl } from '../../../shared/overlay/overlay-format';
+import { noPicture, shieldArcs, topViewUrl, worn } from '../../../shared/overlay/overlay-format';
 
 const props = defineProps<{ className: string; faces: number[]; shields: number | null; hull: number | null; size: number; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean }>();
 const dial = ref<Element | null>(null);
@@ -38,8 +38,8 @@ const LETTERS = [
       <circle cx="50" cy="50" r="40" class="track" />
       <circle cx="50" cy="50" r="34" class="face" :class="{ bad: hullBad }" />
       <template v-for="(a, i) in arcs" :key="i">
-        <circle v-if="a.full" cx="50" cy="50" r="40" fill="none" :stroke="a.color" stroke-width="5" />
-        <path v-else :d="a.d!" fill="none" :stroke="a.color" stroke-width="5" stroke-linecap="butt" />
+        <circle v-if="a.full" cx="50" cy="50" r="40" fill="none" :stroke="worn(a.color)" stroke-width="5" />
+        <path v-else :d="a.d!" fill="none" :stroke="worn(a.color)" stroke-width="5" stroke-linecap="butt" />
       </template>
       <text v-for="c in LETTERS" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
@@ -60,7 +60,7 @@ const LETTERS = [
 .dial {
   position: relative;
   flex: none;
-  --holo: var(--tl-acc, #8484fc);
+  --holo: var(--tl-acc, var(--th-acc, #8484fc));
   --holo-hi: color-mix(in srgb, var(--holo) 45%, #fff);
 }
 .dial.critical {
@@ -80,7 +80,7 @@ const LETTERS = [
   stroke-width: 5;
 }
 .face {
-  fill: rgba(132, 132, 252, 0.1);
+  fill: color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 10%, transparent);
   stroke: rgba(255, 255, 255, 0.12);
   stroke-width: 0.8;
 }

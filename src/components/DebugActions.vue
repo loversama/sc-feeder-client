@@ -955,7 +955,7 @@ const handleRunAllDiagnostics = async () => {
 /* Inside a SettingsCard: neutral buttons, the purple accent for the main action, red outline for resets. */
 .debug-container > * + * { margin-top: 14px; }
 .status-message { padding: 8px 12px; border-radius: 2px; font-size: 13px; }
-.status-info { background: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 35%, transparent); color: #c7c7ff; }
+.status-info { background: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 14%, transparent); border: 1px solid color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 35%, transparent); color: var(--th-acc-hi, #c7c7ff); }
 .status-error { background: rgba(239, 68, 68, 0.12); border: 1px solid rgba(239, 68, 68, 0.35); color: #fca5a5; }
 
 .tab-buttons { display: flex; flex-wrap: wrap; border-bottom: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); }
@@ -985,7 +985,7 @@ const handleRunAllDiagnostics = async () => {
 .warning-guide { border-color: rgba(251, 191, 36, 0.35); }
 .warning-guide .guide-title { color: #fbbf24; }
 .status-indicators:empty { display: none; }
-.status-indicator { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: #c7c7ff; }
+.status-indicator { display: flex; align-items: center; gap: 8px; margin-top: 6px; color: var(--th-acc-hi, #c7c7ff); }
 .status-spinner { width: 12px; height: 12px; border-radius: 50%; border: 2px solid var(--th-line, #3f3f46); border-top-color: var(--th-acc, rgb(132, 132, 252)); animation: spin 0.8s linear infinite; }
 @keyframes spin { to { transform: rotate(360deg); } }
 

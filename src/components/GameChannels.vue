@@ -83,7 +83,7 @@ onUnmounted(() => clearInterval(timer));
 .gc-path { display: flex; align-items: stretch; gap: 8px; }
 /* One line; a long path keeps its end (the folder name) visible. */
 .gc-path code { flex: 1; min-width: 0; display: block; line-height: 20px; padding: 6px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
-.gc-path code.gc-unset { direction: ltr; color: rgba(255, 255, 255, 0.5); }
+.gc-path code.gc-unset { direction: ltr; color: var(--th-dim, rgba(255, 255, 255, 0.5)); }
 .gc-path .el-button { height: auto; min-height: 32px; }
 .gc-channels { display: flex; flex-wrap: wrap; gap: 8px; }
 .gc-chip { min-width: 120px; padding: 6px 12px; border: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); border-radius: 2px; background: var(--th-panel, #0f0f13); }

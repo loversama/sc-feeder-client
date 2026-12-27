@@ -10,7 +10,7 @@ import { computed, ref } from 'vue';
 import { LOW_HEALTH, type Fx } from '../../../shared/overlay/overlay-effects';
 import { blink, shake, tint, useReplay } from './useOverlayFx';
 import type { OverlayMember } from '../../../shared/overlay/overlay-resolve';
-import { healthColor } from '../../../shared/overlay/overlay-format';
+import { healthColor, worn } from '../../../shared/overlay/overlay-format';
 import PartyWordTag from './PartyWord.vue';
 import type { PartyWord } from '../../../shared/overlay/party-words';
 
@@ -41,7 +41,7 @@ const status = computed(() => (m.value.status === 'ship' && m.value.crewRole && 
 const o2 = computed(() => (m.value.o2 === null || m.value.o2 >= 35 ? null : m.value.o2 < 15 ? 'bad' : 'warn'));
 const fill = computed(() => {
   if (m.value.status === 'dead' || m.value.status === 'offline' || m.value.health === null) return null;
-  return { width: `${m.value.health}%`, background: healthColor(m.value.health) };
+  return { width: `${m.value.health}%`, background: worn(healthColor(m.value.health)) };
 });
 </script>
 
@@ -72,7 +72,7 @@ const fill = computed(() => {
   padding: 3px 8px 4px;
 }
 .mrow.self {
-  border-left: 2px solid rgb(132, 132, 252);
+  border-left: 2px solid var(--th-acc, rgb(132, 132, 252));
 }
 /* in a ship's box already: no box or line of its own ("You" says who you are) */
 .mrow.nested {
@@ -124,8 +124,8 @@ const fill = computed(() => {
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #0b0b0e;
-  background: rgb(132, 132, 252);
+  color: var(--th-on-acc, #0b0b0e);
+  background: var(--th-acc, rgb(132, 132, 252));
   align-self: center;
 }
 .lbl {

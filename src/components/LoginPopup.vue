@@ -278,7 +278,7 @@ h2 {
 
 .btn-primary {
   background-color: color-mix(in srgb, var(--th-acc, rgb(99, 102, 241)) 80%, transparent); /* Purple-blue accent color */
-  color: white;
+  color: var(--th-on-acc, white);
 }
 
 .btn-primary:hover:not(:disabled) {

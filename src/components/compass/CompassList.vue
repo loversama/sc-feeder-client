@@ -46,7 +46,7 @@ defineProps<{ state: CompassState; under: boolean }>();
   padding: 3px 10px 4px;
   background: rgba(11, 11, 14, 0.82);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-top: 2px solid rgb(132, 132, 252);
+  border-top: 2px solid var(--th-acc, rgb(132, 132, 252));
 }
 .row {
   display: flex;

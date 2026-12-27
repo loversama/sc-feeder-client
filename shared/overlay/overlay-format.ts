@@ -52,6 +52,9 @@ export function shieldColor(level: number): string {
 /** Health bar colour: same steps as the shields (violet healthy, amber, orange, red critical). */
 export const healthColor = shieldColor;
 
+/** A healthy shield in the look's colour; weak, low and critical are the same in every look. */
+export const worn = (color: string): string => (color === '#8484fc' ? 'var(--th-shield, #8484fc)' : color);
+
 export type Tone = 'ok' | 'warn' | 'bad' | 'dim';
 
 /** Health bar tone: red below 25 %, amber below 50 %. */

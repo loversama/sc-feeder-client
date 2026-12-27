@@ -31,5 +31,5 @@ img { width: 100%; height: 100%; object-fit: contain; }
 .cover img, .face img { object-fit: cover; }
 .holo img { filter: url(#search-holo); }
 .person { width: 34px; margin: 0 9px; }
-b { font-size: 12px; color: #c7c7ff; }
+b { font-size: 12px; color: var(--th-acc-hi, #c7c7ff); }
 </style>

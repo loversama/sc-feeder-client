@@ -147,7 +147,7 @@ watch(asked, () => inView('.chips .on'));
 </template>
 
 <style scoped>
-.sr { --a: var(--th-acc, #8484fc); --hi: var(--th-acc-hi, #a5a5ff); --l: rgba(255, 255, 255, 0.11); --ls: rgba(255, 255, 255, 0.06); max-height: calc(100vh - 12px); display: flex; flex-direction: column; font-size: 13px; line-height: 1.35;
+.sr { --a: var(--th-acc, #8484fc); --hi: var(--th-acc-hi, #a5a5ff); --l: var(--th-line, rgba(255, 255, 255, 0.11)); --ls: var(--th-line-soft, rgba(255, 255, 255, 0.06)); max-height: calc(100vh - 12px); display: flex; flex-direction: column; font-size: 13px; line-height: 1.35;
   border: 1px solid color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 45%, transparent); box-shadow: 0 4px 8px rgba(0, 0, 0, 0.6);
   background: radial-gradient(60vw 60vh at 85% 8%, color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 16%, transparent), transparent 70%), linear-gradient(rgba(255, 255, 255, 0.022) 1px, transparent 1px) 0 0 / 48px 48px, linear-gradient(90deg, rgba(255, 255, 255, 0.022) 1px, transparent 1px) 0 0 / 48px 48px, var(--th-bg, #0b0b0e); }
 .defs { position: absolute; width: 0; height: 0; }
@@ -163,8 +163,8 @@ mark { background: none; color: var(--hi); }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { display: flex; align-items: center; gap: 8px; height: 32px; padding: 0 11px; border: 1px solid var(--l); background: var(--th-panel, #131317); color: var(--th-text, #d6d6de); font-weight: 600; font-size: 12.5px; white-space: nowrap; }
 .chips span { color: var(--hi); font-weight: 700; }
-.chips .on { background: var(--a); border-color: var(--a); color: #0b0b0e; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
-.chips .on span { color: #0b0b0e; }
+.chips .on { background: var(--a); border-color: var(--a); color: var(--th-on-acc, #0b0b0e); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 8px), calc(100% - 8px) 100%, 0 100%); }
+.chips .on span { color: var(--th-on-acc, #0b0b0e); }
 
 .note { padding: 8px 13px; border: 1px solid var(--l); border-left: 2px solid var(--a); background: var(--th-panel, #131317); color: var(--th-dim, #c9c9d3); }
 .note b { color: var(--th-strong, #fff); }
@@ -172,7 +172,7 @@ mark { background: none; color: var(--hi); }
 .note.mid { padding: 26px 22px; text-align: center; border: 0; background: none; }
 .note.mid b { display: block; font-size: 15px; }
 .note.mid p { margin: 3px 0 0; }
-.go { margin-top: 12px; padding: 8px 16px; background: var(--a); color: #0b0b0e; font-weight: 800; font-size: 11.5px; letter-spacing: 0.12em; text-transform: uppercase; }
+.go { margin-top: 12px; padding: 8px 16px; background: var(--a); color: var(--th-on-acc, #0b0b0e); font-weight: 800; font-size: 11.5px; letter-spacing: 0.12em; text-transform: uppercase; }
 .link { color: var(--hi); font-weight: 700; }
 
 .cols { display: flex; gap: 8px; align-items: flex-start; }
@@ -183,7 +183,7 @@ header { display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 
 header s { width: 5px; height: 5px; background: var(--a); transform: rotate(45deg); }
 header h3 { margin: 0; font-size: 11.5px; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: var(--th-strong, #fff); white-space: nowrap; }
 header i { flex: 1; height: 9px; background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 55%, transparent) 0 1.5px, transparent 1.5px 6px); opacity: 0.65; -webkit-mask-image: linear-gradient(90deg, #000, transparent 85%); }
-header em, header button { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: #c1c1fd; white-space: nowrap; }
+header em, header button { font-style: normal; font-size: 10px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; color: var(--th-acc-hi, #c1c1fd); white-space: nowrap; }
 header button { padding: 3px 8px; color: var(--th-strong, #fff); background: color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 28%, transparent); }
 
 .r { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 44px; padding: 4px 14px 4px 8px; border-bottom: 1px solid var(--ls); color: var(--th-strong, #fff); }
@@ -212,7 +212,7 @@ header button { padding: 3px 8px; color: var(--th-strong, #fff); background: col
 .panel::after, .best::after, .tile::after { right: -3px; bottom: 3.5px; }
 .best.sel::before, .best.sel::after, .tile.sel::before, .tile.sel::after { height: 2px; background: var(--a); }
 .best.sel, .tile.sel { border-color: var(--a); box-shadow: inset 0 0 0 1px var(--a); }
-.best q { position: absolute; z-index: 1; top: 0; right: 0; quotes: none; padding: 7px 12px 6px 20px; background: var(--a); color: #0b0b0e; font-weight: 800; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%); }
+.best q { position: absolute; z-index: 1; top: 0; right: 0; quotes: none; padding: 7px 12px 6px 20px; background: var(--a); color: var(--th-on-acc, #0b0b0e); font-weight: 800; font-size: 11px; letter-spacing: 0.1em; text-transform: uppercase; clip-path: polygon(10px 0, 100% 0, 100% 100%, 0 100%); }
 .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 8px 70px 10px 14px; background: rgba(19, 19, 23, 0.88); border-top: 1px solid var(--l); }
 .cap small { display: block; font-size: 12.5px; color: var(--th-dim, #a9a9b6); line-height: 17px; }
 .cap b { display: block; font-size: 20px; line-height: 25px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -227,11 +227,11 @@ kbd { position: absolute; right: 14px; bottom: 16px; font: 700 10px/1.35 Inter, 
 .tile .t b { min-height: 34px; white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .list { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 8px; }
 .list .r { min-width: 0; background: var(--th-panel, #131317); border: 1px solid var(--ls); }
-.list .r.sel { background: #22222f; }
+.list .r.sel { background: var(--th-raise, #22222f); }
 
 .pg { display: flex; justify-content: center; gap: 6px; }
 .pg button { min-width: 34px; height: 32px; padding: 0 10px; text-align: center; border: 1px solid var(--l); background: var(--th-panel, #131317); color: var(--th-text, #d6d6de); font-weight: 700; }
-.pg .on { background: var(--a); color: #0b0b0e; }
+.pg .on { background: var(--a); color: var(--th-on-acc, #0b0b0e); }
 .pg button:disabled { opacity: 0.4; cursor: default; }
 
 .skeleton { display: flex; flex-direction: column; max-width: 560px; animation: appear 0s linear 0.15s both; }

@@ -120,10 +120,10 @@ a { color: var(--th-acc-hi, #a5a5ff); text-decoration: underline; }
 .acts button { min-height: 38px; padding: 0 20px; border: 1px solid var(--th-line, rgba(255, 255, 255, 0.11)); border-radius: 2px; background: none; font: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; color: var(--th-text, #ececf1); cursor: pointer; }
 .acts button:hover { border-color: var(--th-acc, #8484fc); background: var(--th-raise, #1b1b21); color: var(--th-strong, #fff); }
 .acts .go { border-color: var(--th-acc, #8484fc); background: var(--th-acc, #8484fc); color: var(--th-on-acc, #0b0b0e); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
-.acts .go:hover { background: var(--th-acc-hi, #a5a5ff); color: #0b0b0e; }
+.acts .go:hover { background: var(--th-acc-hi, #a5a5ff); color: var(--th-on-acc, #0b0b0e); }
 button:focus-visible, a:focus-visible { outline: 2px solid var(--th-acc-hi, #a5a5ff); outline-offset: 2px; }
 /* inside, because of the cut corner */
-.acts .go:focus-visible { outline-color: #0b0b0e; outline-offset: -5px; }
+.acts .go:focus-visible { outline-color: var(--th-on-acc, #0b0b0e); outline-offset: -5px; }
 .acts .go:disabled { opacity: 0.4; cursor: default; }
 @media (max-width: 480px) { .c { padding: 14px 14px 16px; } .lead { font-size: 14px; } .acts button { flex: 1; padding: 0 12px; } }
 @media (prefers-reduced-motion: reduce) { .dim { animation: none; } }

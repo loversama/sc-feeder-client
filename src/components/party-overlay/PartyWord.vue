@@ -19,7 +19,7 @@ const delay = `${Math.max(0, props.word.until - Date.now() - 500)}ms`;
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgb(165, 165, 255);
+  color: var(--th-acc-hi, rgb(165, 165, 255));
   animation: word-out 0.5s linear forwards;
 }
 .word.left {
