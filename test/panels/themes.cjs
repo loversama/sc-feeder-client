@@ -20,6 +20,10 @@ const THEMES = [
   ...fs.readdirSync(makers).filter((f) => f.endsWith('.css')).map((f) => ({ id: f.slice(0, -4), css: fs.readFileSync(path.join(makers, f), 'utf8'), letters: true })),
 ];
 
+/** A short look while drawing: ONLY=drake,aopoa AT=1280x842,420x600 PAGE=log EVERY=1 (every difference, not the first five). */
+const asked = (name) => (process.env[name] ? process.env[name].split(',') : null);
+const wanted = (name, value) => !asked(name) || asked(name).includes(value);
+
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let failures = 0;
 const check = (cond, msg, extra) => {
@@ -88,7 +92,7 @@ function moved(a, b, letters) {
     }
     if (now.out && !was.out) return [`${was.what}: outside its title row`];
     return Math.max(...off) > 0.5 ? [`${was.what}: ${was.box.map(Math.round)} -> ${now.box.map(Math.round)}`] : [];
-  }).slice(0, 5);
+  }).slice(0, process.env.EVERY ? undefined : 5);
 }
 
 async function open(page, [width, height]) {
@@ -118,7 +122,7 @@ async function dress(page, size) {
   const plain = await run(LOOK);
   const label = `${page.name} at ${size.join('x')}`;
   check(plain.words.length > 3, `${label}: the page is drawn`);
-  for (const theme of THEMES) {
+  for (const theme of THEMES.filter((t) => wanted('ONLY', t.id))) {
     const key = await win.webContents.insertCSS(theme.css);
     await run(`document.documentElement.dataset.theme = ${JSON.stringify(theme.id)}; document.fonts.ready.then(() => 1)`);
     await sleep(250);
@@ -138,8 +142,8 @@ async function dress(page, size) {
 
 app.on('window-all-closed', () => undefined);
 app.whenReady().then(async () => {
-  for (const page of PAGES) for (const size of SIZES) await dress(page, size);
-  for (const page of FEED) await dress(page, page.size);
+  for (const page of PAGES.filter((p) => wanted('PAGE', p.name))) for (const size of SIZES.filter((s) => wanted('AT', s.join('x')))) await dress(page, size);
+  for (const page of FEED.filter((p) => wanted('PAGE', p.name) && wanted('AT', p.size.join('x')))) await dress(page, page.size);
   console.log(failures ? `${failures} checks failed` : 'themes: all checks passed');
   app.exit(failures ? 1 : 0);
 });

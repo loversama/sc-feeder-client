@@ -26,6 +26,8 @@
   & .tl .tx { font-family: 'Term Prose', Inter, sans-serif; letter-spacing: 0.02em; }
   @container p (max-width: 479px) { & .tl .tl-st > span { letter-spacing: -0.05em; } }
   & .tl .g > span { letter-spacing: -0.05em; }
+  /* the Session counts: the narrow cut, so their names stay whole in capitals */
+  & .tl .sg > div > span { font-family: 'Term Prose', Inter, sans-serif; letter-spacing: 0; }
 
   /* ---- frame: a copper line, on large panels with a second one inside it ---- */
   & .tl .th-in::before { border: 1px solid var(--fr); }

@@ -18,6 +18,8 @@
   & .tl :is(.tl-k, .tl-sub, .tl-state, .tl-empty, .th-tag, .cells > .cell > span, .latest, .run b, .tg) { letter-spacing: 0.09em; }
   & .tl :is(.id b, .tl-k) { text-transform: uppercase; }
   & .tl .hero .tl-v { letter-spacing: -0.015em; }
+  /* sentences nearly as wide as in Inter: fewer lines break anew */
+  & .tl .tx { letter-spacing: 0.02em; }
 
   /* ---- title row: no band, a line that ends in a dot ---- */
   & .tl .th-head { --t: var(--th-acc2); border-bottom-color: transparent;
