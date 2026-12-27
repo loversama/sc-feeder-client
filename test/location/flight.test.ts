@@ -173,6 +173,10 @@ test('menu and map keys: shut again, ten seconds; possibly open, a minute at mos
   assert.deepEqual([MENU_WAIT_MS, SCREEN_WAIT_MS], [10_000, 60_000]);
 });
 
+test('a name that could be many places is none', () => {
+  for (const name of ['Private Property', 'Derelict Outpost', 'Colonial Bunker #001']) assert.equal(siteNamed([name], null), null, name);
+});
+
 test('a place name matches however it is written', () => {
   for (const name of ['baltz\u2019s main site', "BALTZ'S  MAINSITE", 'Baltz`s Main Site']) assert.equal(siteNamed([name], 'nyx')?.id, site.id, name);
 });
