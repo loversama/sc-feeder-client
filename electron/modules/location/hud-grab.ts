@@ -15,8 +15,11 @@ export type Front = { exe: string; title: string };
 /** The game's window: its program; only when Windows will not name it, the title. */
 const isGame = (w: Front) => w.exe === 'starcitizen.exe' || (!w.exe && /^star citizen/i.test(w.title));
 
-/** `'away'`: the game is not in front. null: it is, and nothing could be copied. */
-export function loadGrab(koffi: any, wanted: (w: Front) => boolean = isGame): () => Picture | 'away' | null {
+/**
+ * `'away'`: the game is not in front. null: it is, and nothing could be copied.
+ * `inFront`: the test's own window in its place (a build machine does not let a new window come to the front).
+ */
+export function loadGrab(koffi: any, wanted: (w: Front) => boolean = isGame, inFront?: () => number): () => Picture | 'away' | null {
   const user32 = koffi.load('user32.dll'), kernel32 = koffi.load('kernel32.dll'), gdi32 = koffi.load('gdi32.dll');
   koffi.struct('HUD_RECT', { left: 'int32_t', top: 'int32_t', right: 'int32_t', bottom: 'int32_t' });
   koffi.struct('HUD_POINT', { x: 'int32_t', y: 'int32_t' });
@@ -80,7 +83,7 @@ export function loadGrab(koffi: any, wanted: (w: Front) => boolean = isGame): ()
   }
 
   return () => {
-    const hwnd = GetForegroundWindow();
+    const hwnd = inFront ? inFront() : GetForegroundWindow();
     if (!hwnd || !wanted(front(hwnd))) return 'away';
     const rect = { left: 0, top: 0, right: 0, bottom: 0 }, origin = { x: 0, y: 0 };
     if (!GetClientRect(hwnd, rect) || !ClientToScreen(hwnd, origin)) return null;

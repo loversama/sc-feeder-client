@@ -39,7 +39,8 @@ async function main() {
   await new Promise((r) => setTimeout(r, 1500));
 
   const koffi = createRequire(import.meta.url)('koffi');
-  const grab = loadGrab(koffi, (w) => w.title === TITLE);
+  const own = Number(win.getNativeWindowHandle().readBigUInt64LE());
+  const grab = loadGrab(koffi, (w) => w.title === TITLE, () => own);
   const started = performance.now();
   const picture = grab();
   const ms = performance.now() - started;
