@@ -83,7 +83,7 @@ test('feed: only known sections reach the page', (t) => {
   assert.deepEqual(Object.keys(feed.snapshot().snapshot).filter((k) => !['actor', 'vehicle', 'weapons'].includes(k)), []);
 });
 
-test('feed: a stale ship drops out instead of freezing on screen', (t) => {
+test('feed: the ship stays through a silence and drops out once reports come without it', (t) => {
   const s = fakeService();
   let now = 1_000_000;
   const feed = new TelemetryPageFeed({ source: s.src, now: () => now });
@@ -91,6 +91,8 @@ test('feed: a stale ship drops out instead of freezing on screen', (t) => {
   s.frame(frames.find((f) => f.frame.vehicle)!.frame, now);
   assert.ok(feed.snapshot().snapshot.vehicle);
   now += 3500;
+  assert.ok(feed.snapshot().snapshot.vehicle, 'silence: the last state stays, the page says how old it is');
+  for (let i = 0; i < 8; i++) s.frame({ actor: { vitals: {}, state: {} } }, (now += 500));
   assert.equal(feed.snapshot().snapshot.vehicle, undefined);
 });
 
