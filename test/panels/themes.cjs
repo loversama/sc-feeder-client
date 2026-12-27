@@ -32,6 +32,8 @@ const HOLD = `(() => { const t = Date.now(); Date.now = () => t; window.setInter
 const LOOK = `(() => {
   // beats and pulses run by script too: held at their start
   for (const a of document.getAnimations()) a.cancel();
+  // icons that beat are measured at rest
+  for (const e of document.querySelectorAll('svg')) e.style.transform = '';
   const seen = (e) => e.getClientRects().length && getComputedStyle(e).visibility !== 'hidden';
   const boxes = [], words = [];
   for (const e of document.querySelectorAll('body *')) {
