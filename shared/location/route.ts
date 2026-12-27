@@ -217,6 +217,8 @@ export class RouteRun {
   #jumpLength: number | null = null;
   #jumpGap: number | null = null;
   #line = '';
+  /** The last jump was broken off or went elsewhere: nothing has arrived. */
+  #missed = false;
   /** A jump has been made and no position seen since. */
   #afterJump = false;
 
@@ -242,6 +244,7 @@ export class RouteRun {
     this.#jumped = this.#arrivedJump = false;
     this.#noPositionSince = this.#lastDistance = this.#jumpLength = this.#jumpGap = null;
     this.#line = '';
+    this.#missed = false;
     this.#stepSince = now;
   }
 
@@ -300,6 +303,7 @@ export class RouteRun {
       if (!this.#jumped) {
         this.#jumpGap = this.#lastDistance;
         this.#jumpLength = null;
+        this.#missed = false;
       }
       this.#jumped = this.#afterJump = true;
       this.#arrivedJump = false;
@@ -307,7 +311,12 @@ export class RouteRun {
       // what was measured before a jump is nothing after it
       this.#lastDistance = this.#noPositionSince = null;
       this.#line = '';
-    } else if (this.#jumped) this.#arrivedJump = true;
+    } else if (this.#jumped) {
+      this.#arrivedJump = true;
+      const t = i.jump.trip, step = this.route.steps[this.index];
+      // the game holds its word for a few seconds only: kept here
+      if (t?.stage === 'interrupted' || (t?.stage === 'arrived' && t.target && step.kind === 'quantum' && !jumpsTo(step, t.target))) this.#missed = true;
+    }
     // at most the steps there are: two may be over at once
     for (let n = 0; n < this.route.steps.length && this.status === 'running' && this.#done(this.route.steps[this.index], i); n++) this.next(i.now);
   }
@@ -320,7 +329,7 @@ export class RouteRun {
       target: this.route.target.name, distance: null, bearing: null, rise: null, seconds: null, needsReading: false,
       targetPlace: this.route.target.body ? (bodyById(this.route.target.body)?.name ?? '') : '',
       to: to.name, toSystem: to.system, from: i.system ?? '', targetBearing: null, spool: i.jump.spool ?? 0,
-      confirm: this.#arrivedJump || ((step.kind === 'gate' || step.kind === 'arrive') && i.now - this.#stepSince >= CONFIRM_MS),
+      confirm: (this.#arrivedJump && !this.#missed) || ((step.kind === 'gate' || step.kind === 'arrive') && i.now - this.#stepSince >= CONFIRM_MS),
       ...(i.foot ? { foot: true } : {}),
     };
     const target = this.route.target;
@@ -355,7 +364,7 @@ export class RouteRun {
     const coming = i.auto !== undefined || !!i.fetching;
     // no position: between bodies that is how it is, unless a jump has just ended and one is on its way
     if (step.kind === 'quantum' || step.kind === 'gate') {
-      if (step.kind !== 'quantum' || !this.#arrivedJump || i.me || i.jump.phase !== 'idle' || !coming) return out;
+      if (step.kind !== 'quantum' || !this.#arrivedJump || this.#missed || i.me || i.jump.phase !== 'idle' || !coming) return out;
       return { ...out, waiting: this.#waiting(i) };
     }
     this.#noPositionSince ??= i.now;

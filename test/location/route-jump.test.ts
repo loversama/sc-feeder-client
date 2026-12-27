@@ -48,6 +48,8 @@ test('broken off, or another destination: the step stays', () => {
     assert.equal(run.index, 0);
     assert.equal(after.stepLine, 'STEP 1 OF 2');
     assert.equal(after.big, '', 'the distance from before the jump is gone');
+    assert.deepEqual([after.title, after.busy], ['Quantum to Test Moon', undefined], 'nothing has arrived');
+    assert.deepEqual([after.detail, after.key], ['Set it as your quantum target', '']);
   }
 });
 
