@@ -2,7 +2,7 @@
  * The station builder as the app runs it: where its files are, where the paint comes from, and what it waits for.
  * local3d.ts gives it the app's own answers.
  */
-import { readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, rmSync, statSync } from 'node:fs';
 import { freemem } from 'node:os';
 import path from 'node:path';
 import { MIN_FREE_DISK_BYTES, type Local3dWait } from '../../shared/local3d';
@@ -59,6 +59,9 @@ export function localStations(d: {
   const fetchPaint = async (): Promise<string> => {
     const folder = d.paintFolder();
     if (folder) {
+      // a whole bundle of one's own, planets included: website scripts/paint/local-bundle.mjs
+      const whole = path.join(folder, 'paint.json');
+      if (existsSync(whole)) return readFileSync(whole, 'utf8');
       const names = readdirSync(folder).filter((n) => n.endsWith('.json'));
       return JSON.stringify({ v: 1, files: Object.fromEntries(names.map((n) => [n, JSON.parse(readFileSync(path.join(folder, n), 'utf8'))])) });
     }
