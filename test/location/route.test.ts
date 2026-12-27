@@ -1,7 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, DONE_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
+import { sanitizeRoute, RouteRun, RouteHolder, LOST_MS, PERSON_MS, CONFIRM_MS, DONE_MS, type Route, type RouteInput, type RouteSpot } from '../../shared/location/route';
 import { ALL_BODIES, pointOf } from '../../shared/location/geo';
+import { boxState, farText } from '../../shared/location/route-words';
 
 const T = Date.UTC(2026, 0, 1);
 const moon = ALL_BODIES.find((b) => b.system === 'stanton')!;
@@ -86,4 +87,20 @@ test('the holder: same route keeps its step, two a second at most, a person\'s r
   assert.equal(h.run, null, "a person's route is not kept");
   h.restore({ ...r, target: { ...r.target, kind: 'ground' } }, 1, T);
   assert.equal(h.run!.index, 1);
+});
+
+test('the words of the box', () => {
+  const run = new RouteRun(route([{ kind: 'ground', say: 'Head to Pin 1', to: at(1, 0) }]), T);
+  const i = input({ me: me(0, 0), speed: 100 });
+  const ahead = boxState(run.view(i), 0, 'F9');
+  assert.equal(ahead.title, 'Fly heading 000°');
+  assert.match(ahead.detail, /^Pin 1 · .* below you$/);
+  assert.match(ahead.small, /^about /);
+  const behind = boxState(run.view(i), 120, 'F9');
+  assert.deepEqual([behind.title, behind.small], ['Turn left to 000°', '']);
+  const gate = new RouteRun(route([{ kind: 'gate', say: 'Go through the gateway', to: { ...station, system: 'pyro' } }]), T);
+  assert.equal(boxState(gate.view(input()), null, 'F9').detail, 'To Pyro');
+  const later = boxState(gate.view(input({ now: T + CONFIRM_MS })), null, 'F9');
+  assert.deepEqual([later.detail, later.key], ['Through? Press', 'F9']);
+  assert.deepEqual([farText(12), farText(24.6e9), farText(1.25e6)], ['10 m', '24.6 Gm', '1.3 Mm']);
 });

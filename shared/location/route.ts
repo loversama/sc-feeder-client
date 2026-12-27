@@ -87,7 +87,7 @@ export type RouteInput = {
   system: string | null;
   /** The game's own names of where the player is (ids and labels). */
   path: string[];
-  jump: { phase: 'idle' | 'aligning' | 'travelling'; distance: number | null; eta: number | null };
+  jump: { phase: 'idle' | 'aligning' | 'travelling'; distance: number | null; eta: number | null; spool?: number };
   me: {
     system: string;
     bodyId: string | null;
@@ -106,6 +106,8 @@ export type RouteInput = {
 
 /** How near counts as there, metres. */
 export const NEAR = { quantum: 100_000, ground: 200, arrive: 1000, below: 5000 };
+/** A gate or a last stretch shows its key after this long. */
+export const CONFIRM_MS = 5000;
 /** Without a position for this long it is called lost; the game itself goes silent for a few seconds. */
 export const LOST_MS = 5000;
 
@@ -116,13 +118,26 @@ const onPath = (step: RouteStep, path: string[]) => !!step.match?.some((m) => pa
 
 export type RouteView = {
   id: string;
-  stage: 'set' | 'spooling' | 'jumping' | 'go' | 'lost' | 'arrived' | 'ended';
+  stage: 'set' | 'spooling' | 'aligning' | 'jumping' | 'go' | 'lost' | 'arrived' | 'ended';
   /** 0-based, of `of`. */
   step: number;
   of: number;
   kind: StepKind;
   say: string;
   target: string;
+  /** The body the target is on, by name; '' elsewhere. */
+  targetPlace: string;
+  /** Where this step ends. */
+  to: string;
+  toSystem: string;
+  /** The player's system; '' when not said. */
+  from: string;
+  /** Compass degrees to the route's target, when both are on one body. */
+  targetBearing: number | null;
+  /** 0..100 */
+  spool: number;
+  /** The game may not say when this step is over: name the key. */
+  confirm: boolean;
   /** Metres; null = not known. */
   distance: number | null;
   /** Compass degrees to the step's end, only over the ground. */
@@ -192,12 +207,17 @@ export class RouteRun {
     const out: RouteView = {
       id: this.route.id, stage: 'go', step: this.index, of: this.route.steps.length, kind: step.kind, say: step.say,
       target: this.route.target.name, distance: null, bearing: null, rise: null, seconds: null, needsReading: false,
+      targetPlace: this.route.target.body ? (bodyById(this.route.target.body)?.name ?? '') : '',
+      to: to.name, toSystem: to.system, from: i.system ?? '', targetBearing: null, spool: i.jump.spool ?? 0,
+      confirm: this.#arrivedJump || ((step.kind === 'gate' || step.kind === 'arrive') && i.now - this.#stepSince >= CONFIRM_MS),
     };
+    const target = this.route.target;
+    if (i.me && target.body === i.me.bodyId) out.targetBearing = bearing(i.me, { lat: target.lat!, lon: target.lon! });
     if (this.status !== 'running') return { ...out, stage: this.status };
     const me = i.me && i.me.system === to.system ? i.me : null;
     if (step.kind === 'quantum') {
       if (i.jump.phase === 'travelling') return { ...out, stage: 'jumping', distance: i.jump.distance, seconds: i.jump.eta };
-      out.stage = i.jump.phase === 'aligning' ? 'spooling' : 'set';
+      out.stage = i.jump.phase === 'aligning' ? 'aligning' : out.spool > 0 && out.spool < 100 ? 'spooling' : 'set';
     }
     if (me) {
       const overGround = step.kind === 'ground' && me.bodyId === to.body;

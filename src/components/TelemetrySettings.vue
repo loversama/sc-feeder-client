@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** Settings → Telemetry & Overlay: game telemetry, sharing, in-game overlay, Game.log diff. */
+import { PICK_KEYS } from '../../shared/location/keys';
 import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import type { OrgChoice } from '../../shared/overlay/org-tag';
 import { MAX_OVERLAY_ORGS, toggleOrg } from '../../shared/overlay/overlay-sections';
@@ -64,7 +65,7 @@ const shortPath = (p: string) => {
 const settings = ref<Settings | null>(null);
 /** The automatic /showlocation: only on Windows, and why it stopped if it did. */
 const autoAsk = ref<{ available: boolean; status: string } | null>(null);
-const askKeys = [[0, 'None'], [0x74, 'F5'], [0x75, 'F6'], [0x76, 'F7'], [0x77, 'F8'], [0x78, 'F9'], [0x79, 'F10'], [0x2d, 'Insert'], [0x24, 'Home'], [0x23, 'End'], [0x21, 'Page Up'], [0x22, 'Page Down'], [0x13, 'Pause']] as const;
+const askKeys = PICK_KEYS;
 const cfg = ref<{ path: string; exists: boolean; enabled: boolean; channels: CfgRow[] } | null>(null);
 const live = ref<any>(null);
 const busy = ref(false);
