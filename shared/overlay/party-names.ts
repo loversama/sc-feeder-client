@@ -41,3 +41,12 @@ export function partyNames(answer: { status: number; body: any } | null, log: Lo
   const others = players.filter((p) => !p?.you).length + quiet.length + own.length;
   return { names: [...quiet, ...own], more: Math.max(0, (log?.marked ?? 0) - others), alone: false, playingAs, playingAsOk };
 }
+
+/** A new party is linked only once the creator's game shows the friend: say so for this long, at most. */
+export const WAITING_MS = 15 * 60_000;
+
+/** The player has just created a party and the server links nobody to them yet (403: no party there). */
+export function waitingToSee(answer: { status: number; body: any } | null, log: LogParty | null, now = Date.now()): boolean {
+  if (answer?.status !== 403 || log?.created === undefined || answer.body?.playingAsOk === false) return false;
+  return now - log.created < WAITING_MS;
+}
