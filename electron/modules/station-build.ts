@@ -5,7 +5,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import type { Local3dWait } from '../../shared/local3d';
+import { stopsWhatRuns, type Local3dWait } from '../../shared/local3d';
 import { RANK } from '../../shared/local3d-order';
 import type { Paint } from './station-paint';
 import { gameRuns, inTheWay, pauses } from './local3d-errors';
@@ -209,7 +209,7 @@ export function stationBuilder(d: {
     const stop = new AbortController();
     const job: Job = { id, stop, promise: Promise.resolve() };
     running = job;
-    const watch = setInterval(() => d.waits() && stop.abort(), d.watchMs ?? WATCH_MS);
+    const watch = setInterval(() => stopsWhatRuns(d.waits()) && stop.abort(), d.watchMs ?? WATCH_MS);
     watch.unref?.();
     if (!d.order && asked.includes(id)) d.holdGear?.(true);
     job.promise = one(id, paint, game, stop, (done, total) => {

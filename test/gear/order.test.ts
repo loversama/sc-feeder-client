@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
@@ -125,7 +125,8 @@ test('the file is not written again and again while you play', async () => {
   const answer = (cls: string) => r.wishes.answer('/telemetry/board/party', { players: [{ gear: { body: 'm', core: { cls } } }] });
   const written = () => readFileSync(r.file, 'utf8');
   answer('p_core_01');
-  await new Promise((done) => setTimeout(done, 50));
+  // until it is there: on a busy PC the first write outlasts any fixed pause
+  for (let i = 0; i < 500 && !(existsSync(r.file) && written().includes('p_core_01.m')); i++) await new Promise((done) => setTimeout(done, 10));
   const first = written();
   for (let i = 0; i < 5; i++) {
     r.later(5000);
