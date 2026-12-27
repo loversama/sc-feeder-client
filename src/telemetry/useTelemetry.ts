@@ -10,6 +10,7 @@ import type { GearSource } from './figure/weapon-shot';
 import { SELF_BODY, selfBody } from './cams/self-body';
 import { computed, inject, onBeforeUnmount, onMounted, provide, ref, shallowRef, watch, type ComputedRef, type InjectionKey, type Ref, type ShallowRef } from 'vue';
 import { buildRow, weaponsLocked, type BoardEvent, type Row, type Ship } from '../../shared/telemetry/live-model';
+import { stepHighestG, type HighestG } from './widgets/highest-g';
 import { stepSituation, type SituationState } from '../../shared/telemetry/situation';
 import type { Trip } from '../../shared/telemetry/trip';
 import type { LastWorn, LocalPageData, PersonFrame, TelemetryPageFrame, TelemetryPerson, TrendSample } from '../../shared/telemetry/page-types';
@@ -42,6 +43,8 @@ export type TelemetryCtx = {
   ship: ComputedRef<Ship | null>;
   /** What the ship is doing and what is wrong with it; null without a ship. The only one on the page. */
   situation: ShallowRef<SituationState | null>;
+  /** The highest g since whoever is shown got into the ship; null outside one. */
+  highestG: ComputedRef<number | null>;
   /** Who is in this ship, as far as they share it. */
   aboard: ComputedRef<Aboard[]>;
   /** The one of them under the mouse: their row and their seat light up together. */
@@ -326,6 +329,9 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
 
   const trend = computed(() => (person.value ? personTrend.value : ownTrend.value));
   const ship = computed(() => row.value.ship);
+  const peak = shallowRef<HighestG | null>(null);
+  watch(ship, (s) => (peak.value = stepHighestG(peak.value, s && `${person.value?.userId ?? SELF}|${s.vehicleKey}`, s?.g ?? null, s?.gPeak ?? null)), { immediate: true });
+  const highestG = computed(() => peak.value?.highest ?? null);
   // Needs a memory ("shield down" is a shield that was up), so every reading goes in, on a clock that only goes forward:
   // a frame's own stamp can be older than the page's last tick.
   const situation = shallowRef<SituationState | null>(null);
@@ -366,7 +372,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   onBeforeUnmount(() => offCrew.forEach((f) => f?.()));
   watch(person, () => (opened.value = null));
 
-  const ctx: TelemetryCtx = { row, ship, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, personPlace, kit, wornAt, body, personBody, setBody, realColours, gearSource, wikiPaths, openWiki, locked, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, watchLastShip, looking };
+  const ctx: TelemetryCtx = { row, ship, highestG, situation, aboard, hovered, crew, camWall, camLive, watchCrew, watchCams, watchCamLive, opened, events, trend, local, trip, personPlace, kit, wornAt, body, personBody, setBody, realColours, gearSource, wikiPaths, openWiki, locked, hasLocal: computed(() => own.value && localSeen.value), now, own, personStatus: computed(() => (personFrame.value && !personFrame.value.ok ? (personFrame.value.status ?? null) : null)), state, frame, person, openPerson, followPerson, lastShipLive, theirLastShip, watchLastShip, looking };
   provide(KEY, ctx);
   return ctx;
 }
