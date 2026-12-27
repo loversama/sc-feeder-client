@@ -165,6 +165,8 @@ const schema = {
   local3dOn: { type: 'boolean', default: false },
   /** The one-time question about showing the player on the map (shared/map-share-prompt.ts). */
   mapSharePrompt: { type: 'object', default: { notNow: 0, nextAt: 0, chosen: false } },
+  /** The version whose What's new page this player had; '' before the first (modules/whats-new.ts). */
+  whatsNewSeen: { type: 'string', default: '' },
   scannedLogBackups: {
     type: 'object',
     default: {} as Record<string, { size: number; mtime: number; scannedAt: string }>

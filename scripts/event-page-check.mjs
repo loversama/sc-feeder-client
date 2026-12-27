@@ -48,7 +48,7 @@ await new Promise((r) => site.listen(0, '127.0.0.1', r));
 const standIn = `http://127.0.0.1:${site.address().port}`;
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-eventpage-'));
-fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false }));
+fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false }));
 fs.mkdirSync(path.join(dir, 'bin'));
 fs.writeFileSync(path.join(dir, 'bin', 'xdg-open'), '#!/bin/sh\n', { mode: 0o755 });
 

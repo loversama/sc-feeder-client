@@ -76,7 +76,7 @@ function picture(name) {
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'search-drop-'));
 fs.mkdirSync(path.join(dir, 'LIVE'));
 fs.writeFileSync(path.join(dir, 'LIVE', 'Game.log'), '');
-fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false, logFilePath: path.join(dir, 'LIVE', 'Game.log'), gameRoot: '', gameRootMigrated: true }));
+fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false, logFilePath: path.join(dir, 'LIVE', 'Game.log'), gameRoot: '', gameRootMigrated: true }));
 let log = '';
 const electron = createRequire(import.meta.url)('electron');
 const app = spawn(electron, [root, `--user-data-dir=${dir}`, '--remote-debugging-port=0', ...(WIN ? [] : ['--no-sandbox', '--disable-gpu'])], {

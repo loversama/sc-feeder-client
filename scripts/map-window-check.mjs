@@ -29,7 +29,7 @@ const until = async (what, fn, ms = 40_000) => {
   }
 };
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'vl-mapwin-'));
-fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ guestModePreference: true, telemetryEnabled: false }));
+fs.writeFileSync(path.join(dir, 'config.json'), JSON.stringify({ whatsNewSeen: '999.0.0', guestModePreference: true, telemetryEnabled: false }));
 const placesFile = path.join(dir, 'window-places.json');
 const saved = () => JSON.parse(fs.readFileSync(placesFile, 'utf8')).windows;
 
