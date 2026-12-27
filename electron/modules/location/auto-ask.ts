@@ -35,6 +35,12 @@ export const AT_ONCE_MS = 10_000;
 /** How many lines "Copy what happened" keeps. */
 export const HISTORY = 60;
 
+/** Once a try has been answered it never gives up for good: after two without, again after these, then every last one. */
+export const SLOW_MS = [60_000, 120_000, 300_000];
+export const SLOW_WAIT = 'no answer lately';
+/** While something is tried or waited for, one line about it this often. */
+export const SUMMARY_MS = 60_000;
+
 export type LastTry = { at: number; result: 'answered' | 'no answer' | 'not sent' };
 /** For the settings: why nothing is happening, in plain words, and how the last automatic try went. */
 export type AutoView = { reason: string; last: LastTry | null };
@@ -46,6 +52,7 @@ const CLIPBOARD_WAIT = 'the clipboard holds something that could not be put back
 const NOT_IN_FRONT = 'game not in front';
 /** By the reason as logged. */
 export const BLOCKED_TEXT: Record<string, string> = {
+  [SLOW_WAIT]: 'No coordinates came back the last times. It tries again in a few minutes; typing /showlocation once starts it at once.',
   [OTHER_APP]: 'Off: your other VOIDLOG is running. Quit it (its icon by the clock) and this test app types.',
   'menu open': 'Waiting: a menu is open in the game.',
   'menu or map probably open': 'Waiting: a menu or map seems to be open in the game (Esc closes it).',
@@ -172,6 +179,14 @@ export class AutoAsk {
   #heldSaid = false;
   #last: LastTry | null = null;
   #history: string[] = [];
+  /** A reading has come back this game session, from a try or typed by the player. */
+  #everAnswered = false;
+  /** Trying further apart: since when, until when, and how often already. */
+  #slow: { since: number; until: number; step: number } | null = null;
+  /** What the last minute held, for one line. */
+  #count = { tries: 0, answered: 0, notSent: 0, waited: new Map<string, number>() };
+  #countSince: number | null = null;
+  #tickAt: number | null = null;
   /** What was waited for since the last arrival, for the log. */
   #arrival: { at: number; waited: Set<string>; told: boolean } | null = null;
 
@@ -252,6 +267,7 @@ export class AutoAsk {
   playerRead(): void {
     if (!this.#busy) this.note('coordinates read, not from a try');
     this.#watch.proven();
+    this.#everAnswered = true;
     this.#careful = false;
     this.#answered = true;
     if (this.#stopped) this.#d.status('');
@@ -261,6 +277,7 @@ export class AutoAsk {
   #clearFailures(): void {
     this.#stopped = false;
     this.#stoppedAt = null;
+    this.#slow = null;
     this.#failures = 0;
     this.#explained = false;
     this.#holdUntil = 0;
@@ -289,9 +306,13 @@ export class AutoAsk {
       this.#broken = 0;
       if (this.#stopped) d.status('');
       this.#clearFailures();
+      this.#everAnswered = false;
+      this.#countSince = this.#tickAt = null;
+      this.#count = { tries: 0, answered: 0, notSent: 0, waited: new Map() };
       return;
     }
     const now = d.now();
+    this.#summarise(now);
     // Switched off and the own key not pressed: no key is read and no window looked at. What the chat does meanwhile
     // is unknown, so afterwards it is as before the first answer.
     if (now >= this.#onceUntil && !d.on()) {
@@ -342,6 +363,8 @@ export class AutoAsk {
     if (this.#stopped && situation) this.#startAgain(situation);
     if (!once && this.#stopped) return; // said when it stopped
     if (!situation) return this.#wait('no live telemetry');
+    // a new arrival is worth a try at once; otherwise the next one waits its turn
+    if (!once && this.#slow && now < this.#slow.until && !((situation.arrivedAt ?? -Infinity) > this.#slow.since)) return this.#wait(SLOW_WAIT);
     if (!once && now < this.#holdUntil && this.#watch.screenMaybeOpen) return this.#wait(WAITING.screen);
     let reason: AskReason | null = null;
     const landedAt = situation.arrivedAt;
@@ -360,13 +383,14 @@ export class AutoAsk {
     // one unanswered try keeps the short quiet (the next one is only further off): hands are rarely still for longer
     const waited = !!reason && this.#tries.length < URGENT_PER_MIN && !!urgentAsk(input);
     const arrived = (reason === 'arrived' || reason === 'lost' || reason === 'first' || reason === 'route') && situation.arrivedAt !== null && now - situation.arrivedAt < ARRIVAL_MS;
-    const urgent = waited || arrived;
+    // after unanswered tries only a calm moment will do
+    const urgent = !this.#slow && (waited || arrived);
 
     const flying = situation.situation === 'flying' || situation.situation === 'space';
     const takeOff = !once && !this.#answered && flying;
     const other = d.otherApp?.();
     if (other) return this.#wait(other);
-    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : arrived && this.#answered && now - situation.arrivedAt! < AT_ONCE_MS ? 0 : waited ? URGENT_QUIET_MS : urgent ? ARRIVAL_QUIET_MS : undefined, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...d.moment(now) };
+    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : this.#slow ? undefined : arrived && this.#answered && now - situation.arrivedAt! < AT_ONCE_MS ? 0 : waited ? URGENT_QUIET_MS : urgent ? ARRIVAL_QUIET_MS : undefined, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...d.moment(now) };
     const bad = badMoment({ ...facts, clipboardSafe: true });
     if (bad) return this.#wait(WAITING[bad] ?? bad);
     // looked at last: reading the clipboard is only worth it when everything else is right
@@ -377,6 +401,7 @@ export class AutoAsk {
     this.#unblock();
     this.note(`asked (${once ? 'own key, ' : ''}${situation.situation})`);
     this.#careful = false;
+    this.#count.tries++;
     this.#busy = true;
     this.#onceUntil = 0;
     const before = this.#lastAskAt;
@@ -413,6 +438,20 @@ export class AutoAsk {
     } finally {
       this.#busy = false;
     }
+  }
+
+  #summarise(now: number): void {
+    const c = this.#count;
+    const step = this.#tickAt === null ? 0 : Math.min(now - this.#tickAt, 1000);
+    this.#tickAt = now;
+    this.#countSince ??= now;
+    const why = this.#stopped ? 'stopped' : this.#blocked?.why;
+    if (why && why !== 'switched off') c.waited.set(why, (c.waited.get(why) ?? 0) + step);
+    if (now - this.#countSince < SUMMARY_MS) return;
+    this.#countSince = now;
+    const waited = [...c.waited].filter(([, ms]) => ms >= 500).map(([w, ms]) => `${w} ${Math.round(ms / 1000)} s`);
+    if (c.tries || waited.length) this.note(`last minute: tries ${c.tries}, answered ${c.answered}, not sent ${c.notSent}, waited: ${waited.join(', ') || 'nothing'}`);
+    this.#count = { tries: 0, answered: 0, notSent: 0, waited: new Map() };
   }
 
   /** Stopped for want of an answer: the next landing or arrival is worth one more try. */
@@ -471,6 +510,7 @@ export class AutoAsk {
     };
     if (result !== 'typed') {
       giveBack();
+      this.#count.notSent++;
       this.#last = { at: d.now(), result: 'not sent' };
       if (result === 'interrupted' || result === 'away') {
         this.note(result === 'away' ? 'interrupted, the game is not in front: nothing more pressed, the chat may be open' : 'interrupted (a key, another window or a copy), not sent');
@@ -499,6 +539,8 @@ export class AutoAsk {
       this.#answered = true;
       this.#watch.proven();
       this.#clearFailures();
+      this.#everAnswered = true;
+      this.#count.answered++;
       d.status('');
       this.#last = { at: d.now(), result: 'answered' };
       this.note(`answered after ${waited + ANSWER_POLL_MS} ms`);
@@ -522,6 +564,11 @@ export class AutoAsk {
       return this.note('no answer, a menu or map may be open: once more when it is shut');
     }
     if (++this.#failures < 2) return this.note('no answer');
+    if (this.#everAnswered) {
+      const step = this.#slow ? Math.min(this.#slow.step + 1, SLOW_MS.length - 1) : 0;
+      this.#slow = { since: d.now(), until: d.now() + SLOW_MS[step], step };
+      return this.note(`no answer again: next try in ${SLOW_MS[step] / 1000} s`);
+    }
     this.#stopped = true;
     this.#stoppedAt = d.now();
     this.#moved = false;
