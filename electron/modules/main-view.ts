@@ -292,6 +292,8 @@ function noteUrl(url: string): void {
 // The footer is for the browser, not the app. A scroller the site styles itself keeps its own bar.
 export const SITE_CSS = `
   .modern-navbar, .nav-spacer, .modern-navbar + .h-16 { display: none !important; }
+  /* with no header, the site leaves no room for one (sticky tops, a page at least as high as the window) */
+  :root { --vl-header-h: 0px !important; }
   .sticky-header-container { top: -1px !important; }
   .vl-foot, .copyright-notice-section { display: none !important; }
   ::-webkit-scrollbar { width: 10px !important; height: 10px !important; }
