@@ -13,6 +13,8 @@ export type LogParty = {
   marked: number;
   /** "X joined" / "X left" lines of this party, oldest first. */
   events: PartyEvent[];
+  /** When the player created this party (ms); absent otherwise, and once a member has left it. */
+  created?: number;
 };
 
 export const EMPTY_LOG_PARTY: LogParty = { names: [], left: [], marked: 0, events: [] };
@@ -48,6 +50,7 @@ export function createLogParty() {
   let invites: Array<{ name: string; at: number }> = [];
   let events: PartyEvent[] = [];
   let joinedAt = -Infinity;
+  let createdAt: number | null = null;
   /** When the player left the last party, until they are in one again. */
   let leftAt: number | null = null;
   let seq = 0;
@@ -55,6 +58,7 @@ export function createLogParty() {
   let version = 0;
 
   const clear = () => {
+    createdAt = null;
     names.clear();
     left.clear();
     paired.clear();
@@ -91,6 +95,7 @@ export function createLogParty() {
     if (!k || k === self) return;
     names.delete(k);
     left.add(k);
+    createdAt = null;
     // Their marker must not stay behind as "1 more". Which one is theirs is not always known: then any other goes,
     // which can only make the count too low, never too high.
     const theirs = paired.get(k) ?? [...markers.keys()].filter((id) => ![...paired.values()].includes(id)).pop();
@@ -111,7 +116,11 @@ export function createLogParty() {
       // exactly one person invited: the log names whom was joined; two different ones: nobody knows
       return begin(at, from.size === 1 ? [...from.values()][0] : null);
     }
-    if (/^You have created\nparty/.test(text)) return begin(at, null);
+    if (/^You have created\nparty/.test(text)) {
+      begin(at, null);
+      createdAt = at;
+      return;
+    }
     if (/^You have (?:left|been kicked from) the party\b/.test(text)) {
       clear();
       events = [];
@@ -191,6 +200,6 @@ export function createLogParty() {
     },
     /** Changes whenever `state()` would differ. */
     version: () => version,
-    state: (): LogParty => ({ names: [...names.values()], left: [...left], marked: markers.size, events }),
+    state: (): LogParty => ({ names: [...names.values()], left: [...left], marked: markers.size, events, ...(createdAt === null ? {} : { created: createdAt }) }),
   };
 }

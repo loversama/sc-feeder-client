@@ -4,7 +4,7 @@
  * "Playing as X. Not you?", once per name.
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { partyNames, type PartyNames } from '../../../shared/overlay/party-names';
+import { partyNames, waitingToSee, type PartyNames } from '../../../shared/overlay/party-names';
 import type { WallApi } from '../cams/app-host';
 
 const props = defineProps<{ api: Pick<WallApi, 'get'> }>();
@@ -14,10 +14,11 @@ const SEEN_KEY = 'telemetry.party.playingAs';
 const view = ref<PartyNames>({ names: [], more: 0, alone: false, playingAs: null, playingAsOk: true });
 const answered = ref<string[]>(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]'));
 const failed = ref(false);
+const waiting = ref(false);
 const refused = computed(() => (view.value.playingAsOk ? null : view.value.playingAs));
 const ask = computed(() => (view.value.playingAsOk && view.value.playingAs && !answered.value.includes(view.value.playingAs.toLowerCase()) ? view.value.playingAs : null));
 /** Alone, or refused: "you are not in a party" below would not be true. */
-watch(() => view.value.alone || !!refused.value, (v) => emit('alone', v));
+watch(() => view.value.alone || waiting.value || !!refused.value, (v) => emit('alone', v));
 const account = ref<string | null>(null);
 const prove = () => window.voidlogTelemetry?.sitePage?.('/settings/account');
 
@@ -41,6 +42,7 @@ async function look() {
   if (gone) return;
   account.value = handle ?? null;
   view.value = partyNames(answer, log ?? null);
+  waiting.value = waitingToSee(answer, log ?? null);
   timer = setTimeout(look, 5000); // as often as the board may be asked
 }
 onMounted(look);
@@ -58,7 +60,8 @@ onBeforeUnmount(() => ((gone = true), clearTimeout(timer)));
     <span>You're playing as <b>{{ refused }}</b>, but your VOIDLOG account is <b>{{ account ?? 'another name' }}</b>. Verify {{ refused }} on your profile and your party shows up here.</span>
     <button type="button" data-test="party-verify" @click="prove">Verify on voidlog.gg</button>
   </div>
-  <p v-if="view.alone && !refused" class="alone" role="status" data-test="party-alone">You're in a party. Nobody else in it shows up on VOIDLOG yet.</p>
+  <p v-if="waiting && !refused" class="alone" role="status" data-test="party-waiting">Waiting until you see each other in game.</p>
+  <p v-else-if="view.alone && !refused" class="alone" role="status" data-test="party-alone">You're in a party. Nobody else in it shows up on VOIDLOG yet.</p>
   <ul v-if="view.names.length || view.more" class="names" data-test="party-names" aria-label="In the party without telemetry">
     <li v-for="n in view.names" :key="n">{{ n }}</li>
     <li v-if="view.more" class="more">{{ view.more }} more</li>

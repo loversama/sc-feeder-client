@@ -5,7 +5,7 @@ import { PartyOverlayFeed, PARTY_HOLD_MS, type PartyOverlayState } from '../../e
 import { PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, runPartyOverlaySplit, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { createLogParty, type LogParty } from '../../shared/overlay/log-party';
 import { partyView, NOTICE_MS } from '../../shared/overlay/party-view';
-import { partyNames } from '../../shared/overlay/party-names';
+import { partyNames, waitingToSee, WAITING_MS } from '../../shared/overlay/party-names';
 import { drawSections, goneRows, keepPlaces, partyWords, withGone, type Place } from '../../shared/overlay/party-words';
 import { EMPTY_ORG_GRACE_MS, visibleSections, type OrgSeenMap, type OverlaySectionState } from '../../shared/overlay/overlay-sections';
 
@@ -510,4 +510,23 @@ test('words: one entry per person at every moment, with and without an org, and 
       assert.deepEqual(said, org.length ? ['Left', 'Left party'] : ['Left']);
     }
   }
+});
+
+test('waiting until you see each other: only after creating a party, while the server has none, for 15 minutes', () => {
+  const read = (lines: string[][]) => {
+    const t = createLogParty();
+    for (const l of lines.flat()) t.line(l);
+    return t.state();
+  };
+  const made = read([notice(1000, 'You have created', 'party')]);
+  const at = made.created!;
+  const none = { status: 403, body: null };
+  assert.equal(waitingToSee(none, made, at + 1000), true);
+  assert.equal(waitingToSee(none, made, at + WAITING_MS), false);
+  assert.equal(waitingToSee({ status: 200, body: { players: [] } }, made, at + 1000), false, 'linked');
+  assert.equal(waitingToSee(null, made, at + 1000), false, 'no answer: unknown');
+  assert.equal(waitingToSee(none, null, at), false, 'game not running');
+  assert.equal(read([notice(1000, 'You have created', 'party'), hasLeft(2000, 'Test_Bo')]).created, undefined);
+  assert.equal(read([notice(1000, 'You have created', 'party'), notice(2000, 'You have left the party')]).created, undefined);
+  assert.equal(read([notice(1000, 'You have joined', 'party')]).created, undefined);
 });
