@@ -71,9 +71,9 @@ const rush = (line, point) => {
 /**
  * A shield side at zero has no arc of its own in the page, which would leave a hole in the ring. Every theme draws one there:
  * red when shot down, in the line's grey when switched off. Themes that draw DOWN themselves (`:has(.at0.down)`) get the grey one
- * from their own drawing; Kruger's four cases always stand. The others follow their own ring: its width, its dashes, or empty boxes.
+ * from their own drawing; Kruger's four cases always stand, and a dial of its own (dials.ts) draws its empty sides itself. The others follow their own ring: its width, its dashes, or empty boxes.
  */
-const LOST = { drake: { dash: '10.6 1.97' }, origin: { dash: '2.7 1.8', w: 7.5 }, anvil: { boxes: 5 }, co: { dash: '39.4 2.4', w: 7 }, greycat: { w: 5 } };
+const LOST = { drake: { dash: '10.6 1.97' }, origin: { dash: '2.7 1.8', w: 7.5 }, co: { dash: '39.4 2.4', w: 7 }, greycat: { w: 5 } };
 const lostSide = (mid, c, { dash, w = 6, boxes = 1 }) => {
   if (dash) return `<svg viewBox='-17 -17 234 234' fill='none'><path d='${arcOf(mid - 42.5, mid + 42.5, 84)}' stroke='${c}' stroke-opacity='.5' stroke-width='${w}' stroke-dasharray='${dash}'/></svg>`;
   const step = 85 / boxes, box = (a, b) => `${arcOf(a, b, 84 + w / 2 - 0.6)}L${arcOf(b, a, 84 - w / 2 + 0.6).slice(1).replace(/ 1 (?=[\d.-]+ [\d.-]+$)/, ' 0 ')}Z`;
@@ -92,7 +92,7 @@ ${one('.down', theme.color.alarm)}
 };
 /** Aopoa's facets: triangles 36 wide and 31 high, six tones to a set, one tile of 6 x 4 that repeats without a seam. */
 export const FACETS = {
-  // where no words stand: two of the six catch the light
+
   lit: ['#0f3a55', '#154c6a', '#1b5d7f', '#27749b', '#124259', '#3f97bf'],
   // behind words: the lightest stays dark enough for every text colour, alarm red included
   calm: ['#091a23', '#0a202b', '#0b2632', '#0c2b39', '#0a232e', '#0d303f'],
@@ -129,7 +129,7 @@ const WITHOUT_KIT = ['drake', 'origin', 'kruger'];
 
 /** The descriptions as they are now, also when a dev server asks twice. */
 const load = async () => {
-  const entry = "export { MAKER_THEMES } from './list'; export { themeVars } from './build';";
+  const entry = "export { MAKER_THEMES } from './list'; export { themeVars } from './build'; export { dialOf } from './dials';";
   const js = await build({ stdin: { contents: entry, resolveDir: home, loader: 'ts' }, bundle: true, write: false, format: 'esm', logLevel: 'silent' });
   return import(`data:text/javascript;base64,${Buffer.from(js.outputFiles[0].text).toString('base64')}`);
 };
@@ -159,14 +159,14 @@ const read = (f) => fs.readFileSync(path.join(home, f), 'utf8').replace(/\/\*[\s
 
 export async function buildThemes(out, { embed = false } = {}) {
   fs.mkdirSync(path.join(out, embed ? '' : 'fonts'), { recursive: true });
-  const { MAKER_THEMES, themeVars } = await load();
+  const { MAKER_THEMES, themeVars, dialOf } = await load();
   const faces = read('fonts.css').match(/@font-face \{[^}]*\}/g);
   const fonts = new Set();
   for (const [theme] of MAKER_THEMES) {
     const { id } = theme;
     const own = read(`makers/${id}.css`);
     const vars = Object.entries(themeVars(theme)).map(([k, v]) => `${k}: ${v};`).join(' ');
-    const css = [`:root[data-theme='${id}'] { ${vars} }`, read('base.css').replaceAll('@id', id), WITHOUT_KIT.includes(id) ? '' : read('kit.css').replaceAll('@id', id), draw(lost(id, theme, own), theme)].join('\n');
+    const css = [`:root[data-theme='${id}'] { ${vars} }`, read('base.css').replaceAll('@id', id), WITHOUT_KIT.includes(id) ? '' : read('kit.css').replaceAll('@id', id), draw(dialOf(id) ? own : lost(id, theme, own), theme)].join('\n');
     const used = faces.filter((f) => css.includes(/font-family: ('[^']+')/.exec(f)[1])).map((f) => f.replace(/url\('\.\/fonts\/([^']+)'\)/, (_, file) => {
       if (embed) return `url(data:font/woff2;base64,${fs.readFileSync(path.join(home, 'fonts', file)).toString('base64')})`;
       fonts.add(file);
