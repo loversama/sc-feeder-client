@@ -2,6 +2,7 @@
  * The automatic /showlocation: by need (shared/location/ask.ts), only in a good moment (shared/location/moment.ts),
  * sent by typer.ts, and the player's copied text given back. No Electron or native import.
  */
+import { OTHER_APP } from '../../../shared/location/other-app';
 import { needAsk, urgentAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
 import { ARRIVAL_QUIET_MS, badMoment, KeyWatch, SCREEN_WAIT_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
 import { parseShowLocation, type Vec } from '../../../shared/location/geo';
@@ -52,6 +53,7 @@ const NOT_IN_FRONT = 'game not in front';
 /** By the reason as logged. */
 export const BLOCKED_TEXT: Record<string, string> = {
   [SLOW_WAIT]: 'No coordinates came back the last times. It tries again in a few minutes; typing /showlocation once starts it at once.',
+  [OTHER_APP]: 'Off: your other VOIDLOG is running. Quit it (its icon by the clock) and this test app types.',
   'menu open': 'Waiting: a menu is open in the game.',
   'menu or map probably open': 'Waiting: a menu or map seems to be open in the game (Esc closes it).',
   'chat probably open': "Waiting: the game's chat seems to be open.",
@@ -113,6 +115,8 @@ export type AutoDeps = {
   routeSince?(): number | null;
   /** The names of the kinds of content on it, for the log: never the content. */
   clipboardKinds?(): string;
+  /** Why another program's typing rules ours out (the test build beside the installed app); null = nothing does. */
+  otherApp?(): string | null;
   /** A reading that came from a try. false: it is the place from before the last jump, asked too early. */
   take(p: Vec, at: number): boolean | void;
   /** What lies on the clipboard now is ours or old: it is not a new reading. */
@@ -389,6 +393,8 @@ export class AutoAsk {
 
     const flying = situation.situation === 'flying' || situation.situation === 'space';
     const takeOff = !once && !this.#answered && flying;
+    const other = d.otherApp?.();
+    if (other) return this.#wait(other);
     const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : this.#slow ? undefined : arrived && this.#answered && now - situation.arrivedAt! < AT_ONCE_MS ? 0 : waited ? URGENT_QUIET_MS : urgent ? ARRIVAL_QUIET_MS : undefined, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...d.moment(now) };
     const bad = badMoment({ ...facts, clipboardSafe: true });
     if (bad) return this.#wait(WAITING[bad] ?? bad);

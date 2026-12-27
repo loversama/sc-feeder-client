@@ -1,3 +1,4 @@
+import { OTHER_APP, otherTypist } from '../../shared/location/other-app';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
@@ -744,4 +745,20 @@ test('auto: once answered it never stops for good: 60 s, 2 min, then every 5 min
   await g.a.tick();
   assert.equal(g.a.view.last?.result, 'no answer');
   assert.equal(g.a.view.last?.at, g.state.now);
+});
+
+test('test build: nothing is typed while the installed app or the earlier test app runs', async () => {
+  assert.equal(otherTypist('"explorer.exe","4","x"\r\n"VOIDLOG.GG.exe","12","Console"'), OTHER_APP);
+  assert.equal(otherTypist('"VOIDLOG.GG Test.exe","12","Console"'), OTHER_APP);
+  assert.equal(otherTypist('"VOIDLOG.GG Test 050.exe","12","Console"'), null);
+  const g = auto({ kind: 'standing' });
+  let other: string | null = OTHER_APP;
+  g.deps.otherApp = () => other;
+  await g.a.tick();
+  assert.equal(g.f.pressed.length, 0);
+  assert.match(g.a.view.reason, /other VOIDLOG/);
+  other = null;
+  g.state.now += 1000;
+  await g.a.tick();
+  assert.equal(g.f.sent.length, 1);
 });
