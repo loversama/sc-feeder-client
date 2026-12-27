@@ -42,7 +42,7 @@ for (const id of ['drake', 'origin', 'kruger']) {
       const body = s.replace(/\$(\w+)/g, (m, k) => { if (!theme.color[k]) throw new Error(`${id}: no colour ${k}`); return theme.color[k]; }).replace(/\s*\n\s*/g, '');
       return `url("data:image/svg+xml,${encodeURIComponent(body.replace('<svg ', "<svg xmlns='http://www.w3.org/2000/svg' ")).replace(/'/g, '%27')}")`;
     })
-    .replace(/url\((fonts\/[^)]+)\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.join(dir, f)).toString('base64')})`);
+    .replace(/url\((fonts\/[^)]+)\)/g, (_, f) => `url(data:font/woff2;base64,${fs.readFileSync(path.resolve(import.meta.dirname, '../../shared/themes', f)).toString('base64')})`);
   const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   fs.writeFileSync(path.join(out, `${id}.css`), `:root[data-theme='${id}'] { ${vars} }\n${read('base.css')}\n${draw(read(`${id}.css`))}`);
 }
