@@ -15,6 +15,9 @@ export const SPACE_EVERY_MS = 60_000;
 export const LOOSE_METRES = 500;
 export const LOOSE_OF_HEIGHT = 0.05;
 
+/** Somebody is waiting for a reading (a route, a lost position): no further apart than this, whatever was picked. */
+export const URGENT_GAP_MS = 5000;
+
 export type Situation = 'standing' | 'flying' | 'space' | 'foot' | 'quantum';
 
 export type AskInput = {
@@ -34,18 +37,31 @@ export type AskInput = {
   arrivedAt: number | null;
   /** On foot inside a known station or city. */
   inTown: boolean;
+  /** A route wants a reading newer than this (a step begun, "Getting your position"); null = none does. */
+  routeSince?: number | null;
+  /** May a waiting route or lost position be asked for sooner than the gap? Not after a try without an answer. */
+  hurry?: boolean;
 };
 
-export type AskReason = 'first' | 'arrived' | 'standing' | 'loose' | 'lost' | 'space' | 'foot';
+export type AskReason = 'first' | 'arrived' | 'standing' | 'loose' | 'lost' | 'space' | 'foot' | 'route';
+
+/** Is somebody waiting for this one? */
+export function urgentAsk(i: AskInput): 'route' | 'lost' | null {
+  if (i.routeSince !== undefined && i.routeSince !== null && (i.fixAt === null || i.fixAt < i.routeSince)) return 'route';
+  if (i.fixAt === null || i.position) return null;
+  return i.situation === 'foot' || i.situation === 'quantum' ? null : 'lost';
+}
 
 export const clampGap = (s: unknown) => (typeof s === 'number' && Number.isFinite(s) ? Math.min(MAX_GAP_S, Math.max(MIN_GAP_S, Math.round(s))) : MAX_GAP_S);
 
 export function needAsk(i: AskInput): AskReason | null {
   if (i.liveSince === null || i.now - i.liveSince < FIRST_AFTER_MS) return null;
-  if (i.lastAskAt !== null && i.now - i.lastAskAt < clampGap(i.gapS) * 1000) return null;
+  const urgent = i.hurry ? urgentAsk(i) : null;
+  if (i.lastAskAt !== null && i.now - i.lastAskAt < (urgent ? URGENT_GAP_MS : clampGap(i.gapS) * 1000)) return null;
   if (i.situation === 'quantum') return null;
   // one first reading also in a station or city, none after it there
   if (i.fixAt === null) return 'first';
+  if (urgentAsk(i) === 'route') return 'route';
   if (i.situation === 'foot' && i.inTown) return null;
   if (i.arrivedAt !== null && i.arrivedAt > i.fixAt) return 'arrived';
   switch (i.situation) {

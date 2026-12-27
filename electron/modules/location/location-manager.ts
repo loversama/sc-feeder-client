@@ -9,7 +9,7 @@ import { AutoAsk, ARRIVAL_MS, type AutoDeps } from './auto-ask';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
 import { motionOf } from './motion';
-import { initRoute, stopRoute } from './route-manager';
+import { initRoute, routeNeedsReading, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { PositionSender, type Gone, type Source } from './position-sender';
 import { sendTelemetry } from '../server-connection';
@@ -108,6 +108,7 @@ function autoAsk(win: WinKeys): AutoAsk {
     moment,
     readClipboard: () => readOpenText(clipboard, win),
     saveClipboard: () => saveClipboard(clipboard, win),
+    routeSince: routeNeedsReading,
     clipboardPrivate: () => win.clipboardPrivate(),
     clipboardEmpty: () => clipboardEmpty(clipboard, win),
     clipboardKinds: () => win.clipboardFormatNames()?.join(', ') ?? '',
