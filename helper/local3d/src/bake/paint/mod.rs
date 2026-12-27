@@ -45,7 +45,7 @@ fn regex(v: &Value) -> R<Regex> {
 const KEYS: &[&str] = &[
     "bit", "bits", "boxed", "centre", "centreZ", "expect", "far", "farError", "farPicture", "family", "finer", "game", "gameLamps", "glow", "ground", "id", "lamps",
     "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "painted", "paletteBy", "palettes",
-    "radius", "ring", "shadows", "source", "split", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
+    "radius", "ring", "rocks", "shadows", "source", "split", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
 ];
 /// The same for one entry of `surfaces`, and for one placed piece of `leaveOut`.
 const SURFACE_KEYS: &[&str] = &["colour", "glow", "ground", "hidden", "light", "material", "mesh", "metal", "night", "plain", "rough", "scale", "snow", "stone", "sub", "texture"];
@@ -408,9 +408,17 @@ pub fn run(a: &Args) -> R<Value> {
         }
     }
 
+    // `rocks`: meshes whose triangles in the coarse levels are counted apart, so that they take none of the station's.
+    // They are laid last: one number then says where they begin
+    let rocks = if station["rocks"].is_null() { None } else { Some(regex(&station["rocks"]["mesh"])?) };
+    if let Some(re) = &rocks {
+        parts.sort_by_key(|(i, _)| re.is_match(&groups[*i].base));
+    }
+
     // ---- every part everywhere it stands, on every thread ----
     let sizes: Vec<usize> = parts.iter().map(|(i, part)| part.corners.len() * groups[*i].places.iter().flatten().count()).collect();
     let total: usize = sizes.iter().sum();
+    let mut rocks_from = rocks.as_ref().map(|re| parts.iter().zip(&sizes).filter(|((i, _), _)| !re.is_match(&groups[*i].base)).map(|(_, s)| s / 3).sum::<usize>());
     let mut soup = Soup { p: vec![0.0; total * 3], n: vec![0.0; total * 3], uv: vec![0.0; total * 2], surf: vec![0; total / 3] };
     {
         let mut jobs = Vec::new();
@@ -569,7 +577,16 @@ pub fn run(a: &Args) -> R<Value> {
         split,
     );
     if rays > 0 {
-        soup = refine(&tree, &lit, &soup);
+        match rocks_from {
+            // halved in two goes, so that where the rocks begin is known afterwards
+            Some(at) => {
+                let tail = soup.split_off(at);
+                soup = refine(&tree, &lit, &soup);
+                rocks_from = Some(soup.surf.len());
+                soup.append(refine(&tree, &lit, &tail));
+            }
+            None => soup = refine(&tree, &lit, &soup),
+        }
     }
     times.lap("halve");
     let (index, corners) = join(&soup);
@@ -589,6 +606,7 @@ pub fn run(a: &Args) -> R<Value> {
         surfaces,
         ground,
         built,
+        rocks_from,
         lamps,
         own,
         sun,

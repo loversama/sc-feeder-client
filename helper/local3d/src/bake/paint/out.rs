@@ -142,6 +142,8 @@ pub struct Done<'a> {
     pub ground: Option<Ground>,
     /// triangles before any ground: the frame is taken from these
     pub built: usize,
+    /// the first triangle of the paint file's `rocks`, which are all behind the station's
+    pub rocks_from: Option<usize>,
     pub lamps: Vec<[f64; 4]>,
     pub own: Vec<Lamp>,
     pub sun: [f64; 3],
@@ -294,6 +296,19 @@ fn thin(near: &[Near], index: &[u32], target: usize, pictures: Option<&[f32]>, e
             })
         })
         .collect();
+    (corners, idx)
+}
+
+/// The station and its rocks thinned each to their own number, one behind the other. `rocks`: the first triangle that
+/// is a rock, and how many the rocks get.
+fn level(near: &[Near], index: &[u32], target: usize, rocks: Option<(usize, usize)>, pictures: Option<&[f32]>, error: Option<f32>) -> (Vec<Near>, Vec<u32>) {
+    let Some((from, own)) = rocks else { return thin(near, index, target, pictures, error) };
+    let (station, rock) = index.split_at(from * 3);
+    let (mut corners, mut idx) = thin(near, station, target, pictures, error);
+    let (more, those) = thin(near, rock, own, pictures, error);
+    let base = corners.len() as u32;
+    idx.extend(those.into_iter().map(|i| i + base));
+    corners.extend(more);
     (corners, idx)
 }
 
@@ -737,8 +752,10 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     // off unless asked for: the stations as approved show the bare paint further away
     let pictures = station["farPicture"].as_bool().or_else(|| family["farPicture"].as_bool()).unwrap_or(false).then_some(&atlas[..]);
     let error = station["farError"].as_f64().or_else(|| family["farError"].as_f64()).map(|v| v as f32);
+    let rocks = |name: &str, other: usize| d.rocks_from.map(|from| (from, station["rocks"][name].as_u64().map_or(other, |v| v as usize)));
+    let (mid_rocks, far_rocks) = (rocks("mid", 12000), rocks("far", 3000));
     let ((mid, far_level), near_mesh) = rayon::join(
-        || rayon::join(|| thin(&near, &d.index, mid_target, pictures, error), || thin(&near, &d.index, far_target, pictures, error)),
+        || rayon::join(|| level(&near, &d.index, mid_target, mid_rocks, pictures, error), || level(&near, &d.index, far_target, far_rocks, pictures, error)),
         || paint_mesh(&near, d.index.clone(), ext, city),
     );
     let (mid_tris, far_tris) = (mid.1.len() / 3, far_level.1.len() / 3);
