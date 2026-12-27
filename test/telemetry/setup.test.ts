@@ -89,18 +89,41 @@ test('the stamp changes when a file is written, and only then', () => {
   }
 });
 
-test('refused passphrases take turns for three rounds, then the game\'s own stays; a new one starts over', () => {
+test('refused passphrases take turns; after three rounds and a minute the game\'s own stays; a new one starts over', () => {
   let all = ['one', 'two'];
-  const choice = new PassphraseChoice(() => all);
+  let now = 0;
+  const choice = new PassphraseChoice(() => all, () => now);
   const sent: Array<string | null> = [];
   for (let i = 0; i < 8; i++) {
     sent.push(choice.get());
     choice.refused();
+    now += 1500;
   }
-  assert.deepEqual(sent, ['one', 'two', 'one', 'two', 'one', 'two', 'one', 'one']);
+  // three rounds are over, the minute is not: still taking turns, nothing to tell
+  assert.deepEqual(sent, ['one', 'two', 'one', 'two', 'one', 'two', 'one', 'two']);
+  assert.equal(choice.stuck, false);
+  now = 59_999;
+  assert.equal(choice.stuck, false);
+  now = 60_000;
   assert.equal(choice.stuck, true);
+  assert.equal(choice.get(), 'one');
   all = ['three', 'two'];
   assert.equal(choice.get(), 'three');
+  assert.equal(choice.stuck, false);
+  // a minute alone is not enough
+  choice.refused();
+  now = 500_000;
+  assert.equal(choice.stuck, false);
+});
+
+test('a connection starts the count and the minute over', () => {
+  let now = 0;
+  const choice = new PassphraseChoice(() => ['one'], () => now);
+  choice.get();
+  for (let i = 0; i < 3; i++) choice.refused();
+  choice.accepted();
+  now = 100_000;
+  choice.refused();
   assert.equal(choice.stuck, false);
 });
 
