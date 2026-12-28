@@ -69,10 +69,15 @@ const shortPath = (p: string) => {
 };
 const settings = ref<Settings | null>(null);
 /** The automatic /showlocation: only on Windows, and why it stopped if it did. */
-const autoAsk = ref<{ available: boolean; status: string; reason?: string; display?: boolean; last?: { at: number; result: string } | null } | null>(null);
+const autoAsk = ref<{ available: boolean; status: string; reason?: string; display?: boolean; last?: { at: number; result: string } | null; since?: number | null; fixAt?: number | null } | null>(null);
 const lastTry = computed(() => {
   const l = autoAsk.value?.last;
   return l ? `Last automatic try ${new Date(l.at).toTimeString().slice(0, 5)}: ${l.result}.` : 'No automatic try yet.';
+});
+const clock = (at: number) => new Date(at).toTimeString().slice(0, 5);
+const waitingSince = computed(() => {
+  const a = autoAsk.value;
+  return [a?.since ? `Since ${clock(a.since)}.` : '', a?.fixAt ? `Last reading ${clock(a.fixAt)}.` : ''].filter(Boolean).join(' ');
 });
 async function copyHistory() {
   const lines = await api.invoke('location:copy-history').catch(() => 0);
@@ -342,7 +347,7 @@ onUnmounted(() => clearInterval(timer));
         </SettingRow>
         <p v-if="droppedKeyNote(settings.locationAskKeyDropped)" class="s-warn">{{ droppedKeyNote(settings.locationAskKeyDropped) }}</p>
         <p v-if="autoAsk.status && autoAsk.status !== autoAsk.reason" class="s-warn">{{ autoAsk.status }}</p>
-        <SettingRow v-if="settings.locationAutoAsk" label="What it is doing" :help="`${autoAsk.reason ?? ''} ${lastTry}`">
+        <SettingRow v-if="settings.locationAutoAsk" label="What it is doing" :help="`${autoAsk.reason ?? ''} ${waitingSince} ${lastTry}`">
           <el-button size="small" @click="copyHistory">Copy what happened</el-button>
         </SettingRow>
         <SettingRow label="Key for the next step" help="With a route from the map: go on by hand when a step cannot be seen.">
@@ -350,6 +355,7 @@ onUnmounted(() => clearInterval(timer));
             <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />
           </el-select>
         </SettingRow>
+        <p v-if="settings.routeNextKey && settings.routeNextKey === settings.locationAskKey" class="s-hint">One key for both: it asks for your position, and the route goes on by the answer.</p>
       </template>
       <SettingRow label="Compass" help="At the top of the game, near planets and moons: in ships, and on foot while the game's display is read.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />

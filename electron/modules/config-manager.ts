@@ -4,7 +4,7 @@ import os from 'node:os';
 import { linuxDefaultLogPath } from './linux-game-paths';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
-import { pickKey } from '../../shared/location/keys';
+import { askKeyOnce, pickKey } from '../../shared/location/keys';
 import type { UploadRecords } from './log-upload';
 import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
 import * as logger from './logger'; // Import the logger utility
@@ -133,7 +133,9 @@ const schema = {
   /** Smallest time between two, seconds (10..30) */
   locationAskGap: { type: 'number', default: 30 },
   /** Virtual key code of the player's own "ask once" key; 0 = none */
-  locationAskKey: { type: 'number', default: 0 },
+  locationAskKey: { type: 'number', default: 0x2d },
+  /** Those from before the key had a default have it now; a later "none" stays. */
+  locationAskKeyDefaulted: { type: 'boolean', default: false },
   routeNextKey: { type: 'number', default: 0x2d }, // Insert: free in the game's default bindings
   locationAskKeyDropped: { type: 'number', default: 0 },
   // --- In-game party / org overlay (right side; see electron/modules/overlay) ---
@@ -183,6 +185,10 @@ export const store = new Store<StoreSchema>({ schema });
 if (store.get('locationAskKey') !== pickKey(store.get('locationAskKey'))) {
   store.set('locationAskKeyDropped', store.get('locationAskKey')); // the settings say why the field is empty
   store.set('locationAskKey', 0);
+}
+if (!store.get('locationAskKeyDefaulted')) {
+  store.set('locationAskKey', askKeyOnce(store.get('locationAskKey'), store.get('locationAskKeyDropped')));
+  store.set('locationAskKeyDefaulted', true);
 }
 if (store.get('routeNextKey') !== pickKey(store.get('routeNextKey'))) store.set('routeNextKey', 0);
 
