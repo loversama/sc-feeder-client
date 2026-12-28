@@ -56,6 +56,9 @@ export class RouteBox {
   #step = -1;
   #holding: number | undefined;
   #latest: RouteBoxState | null = null;
+  /** The narrow box on foot: as wide as its words, and never narrower again while they stay the same. */
+  #width = 0;
+  #widthFor = '';
   #pins = new Map<string, Pin>();
 
   constructor(host: HTMLElement) {
@@ -72,7 +75,11 @@ export class RouteBox {
         return `<div class="tick ${label ? 'named' : ''} ${a % 45 ? '' : 'major'}" style="left:${d * PX}px"><i></i>${label}</div>`;
       })
       .join('');
-    void document.fonts.ready.then(() => this.#pins.forEach((p) => (p.w = undefined)));
+    void document.fonts.ready.then(() => {
+      this.#pins.forEach((p) => (p.w = undefined));
+      this.#width = 0;
+      this.#size();
+    });
   }
 
   destroy(): void {
@@ -369,6 +376,7 @@ export class RouteBox {
       halves[0].style.transform = `rotate(${45 + Math.min(s.spool, 0.5) * 360}deg)`;
       halves[1].style.transform = `rotate(${45 + Math.max(0, s.spool - 0.5) * 360}deg)`;
     }
+    this.#size();
     this.#aim(s.bearing);
     // on foot the dial says the way in letters, in place of the target's sign
     const letters = this.#root.querySelector<HTMLElement>('.glyph:last-child .letters');
@@ -377,6 +385,26 @@ export class RouteBox {
       if (s.letters) this.#root.querySelector<SVGElement>('.glyph:last-child .aim')!.style.display = 'none';
     }
     this.#words();
+  }
+
+  /** On foot, with no strip above it, the box is only as wide as what it says, under the same middle. */
+  #size(): void {
+    const s = this.#latest, body = this.#$('.body');
+    if (!s?.compact || !this.#space) {
+      this.#width = 0;
+      body.style.left = body.style.right = body.style.width = '';
+      return;
+    }
+    const wide = (sel: string) => (this.#$(sel).lastElementChild as HTMLElement | null)?.offsetWidth ?? 0;
+    const words = Math.max(wide('.title'), wide('.detail'), wide('.then'));
+    // a distance of its own stands at the right
+    const need = Math.min(520, Math.ceil((66 + words + (s.big ? 110 : 16)) / 20) * 20);
+    const same = `${s.step}|${s.detail}|${s.then}|${!!s.big}`;
+    this.#width = same === this.#widthFor ? Math.max(this.#width, need) : need;
+    this.#widthFor = same;
+    body.style.width = `${this.#width}px`;
+    body.style.left = `${(520 - this.#width) / 2}px`;
+    body.style.right = 'auto';
   }
 
   #parts = () => ['.dial', '.steps', '.title', '.detail', '.then', '.num'].map((s) => this.#$(s));
@@ -416,6 +444,7 @@ export class RouteBox {
     if (this.#space === on) return;
     this.#space = on;
     const now = !this.#open;
+    this.#size();
     for (const s of ['.tape', '.lane', ...(this.#open ? ['.tapebg'] : [])]) {
       this.#animate(this.#$(s), on ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 1 }], now ? 1 : 160, on || now ? 0 : 140, 'linear');
     }
