@@ -11,7 +11,7 @@ defineProps<{ id: string; fine?: boolean }>();
 <template>
   <filter :id="id" x="-10%" y="-10%" width="120%" height="120%" color-interpolation-filters="sRGB">
     <feConvolveMatrix in="SourceGraphic" order="3" kernelMatrix="-1 -1 -1 -1 8 -1 -1 -1 -1" preserveAlpha="true" result="lap" />
-    <feColorMatrix in="lap" type="matrix" :values="fine ? '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0.9 0.9 0.9 0 -0.3' : '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 1.6 1.6 0 -0.12'" result="linesA" />
+    <feColorMatrix in="lap" type="matrix" :values="fine ? '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.5 1.5 1.5 0 -0.3' : '0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.6 1.6 1.6 0 -0.12'" result="linesA" />
     <feComposite in="linesA" in2="SourceAlpha" operator="in" result="linesIn" />
     <feFlood class="f-line" result="lineFill" />
     <feComposite in="lineFill" in2="linesIn" operator="in" result="lines" />
@@ -23,8 +23,8 @@ defineProps<{ id: string; fine?: boolean }>();
     <feComposite in="grown" in2="SourceAlpha" operator="out" result="rim" />
     <feComposite in="lineFill" in2="rim" operator="in" result="edge" />
     <template v-if="fine">
-      <feGaussianBlur in="edge" stdDeviation="2.6" result="soft" />
-      <feColorMatrix in="soft" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1.5 0" result="light" />
+      <feGaussianBlur in="edge" stdDeviation="2.4" result="soft" />
+      <feColorMatrix in="soft" type="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 1.15 0" result="light" />
     </template>
     <feMerge><feMergeNode v-if="fine" in="light" /><feMergeNode in="body" /><feMergeNode in="lines" /><feMergeNode in="edge" /></feMerge>
   </filter>

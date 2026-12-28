@@ -133,8 +133,8 @@ const origin: Dial = {
     const stroke = (k: number) => rays([a + (k + 0.5) * step], 80, 88);
     const all = pieces(count);
     return [
-      { d: all.filter((k) => !on(k)).map(stroke).join(''), ink: 'side', w: 2.5, o: level > 0 ? 0.27 : 0.6, round: true },
-      { d: all.filter(on).map(stroke).join(''), ink: 'side', w: 2.5, round: true },
+      { d: all.filter((k) => !on(k)).map(stroke).join(''), ink: 'side', w: 2.9, o: level > 0 ? 0.27 : 0.6, round: true },
+      { d: all.filter(on).map(stroke).join(''), ink: 'side', w: 2.9, round: true },
     ];
   },
   at: (i, n) => middle(i, n, 70),
