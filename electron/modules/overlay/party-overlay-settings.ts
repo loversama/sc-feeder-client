@@ -137,6 +137,22 @@ export function markOverlaySwitchTouched(kv: Kv, patch: Partial<PartyOverlaySett
   if (patch && typeof patch.partyOverlayEnabled === 'boolean') kv.set(OVERLAY_TOUCHED_KEY, true);
 }
 
+export const COMPASS_TOUCHED_KEY = 'compassOverlayTouched';
+export const COMPASS_MIGRATED_KEY = 'compassFollowsOverlaysDone';
+
+/**
+ * 0.5.1: whoever has both overlays switched off gets the compass off too, once. A compass switch used from now on is
+ * remembered and left alone; before, a switch left on cannot be told from one never touched. True = switched off.
+ */
+export function runCompassOffMigration(kv: Kv): boolean {
+  if (kv.get(COMPASS_MIGRATED_KEY) === true) return false;
+  kv.set(COMPASS_MIGRATED_KEY, true);
+  if (kv.get(COMPASS_TOUCHED_KEY) === true || kv.get('compassOverlay') === false) return false;
+  if (kv.get('partyOverlayEnabled') !== false || kv.get('partyOverlayPartyEnabled') !== false) return false;
+  kv.set('compassOverlay', false);
+  return true;
+}
+
 /** Window geometry on a display: right edge, `MARGIN` px in, top at offsetY %, height capped. */
 export const PARTY_OVERLAY_BASE_WIDTH = 300;
 export function partyOverlayBounds(display: { x: number; y: number; width: number; height: number }, s: Pick<PartyOverlaySettings, 'partyOverlayScale' | 'partyOverlayOffsetY'>, margin = 16) {

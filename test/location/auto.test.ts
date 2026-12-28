@@ -1086,3 +1086,32 @@ test('auto: just out of a jump a try the ship breaks off is made again after 3 s
   assert.equal(began.length, 3, `${began} ${g.lines.join('|')}`);
   for (const gap of [began[1] - began[0], began[2] - began[1]]) assert.ok(gap >= 3000 && gap <= 5000, `${gap}`);
 });
+
+test('auto: a due position that keys hold back for a minute is said; a long held letter is followed into another window', async () => {
+  const g = auto({});
+  let front = true, down = true;
+  g.deps.keys.gameInFront = () => front;
+  g.deps.keys.heldKeys = () => (down ? [0x57] : []);
+  g.deps.keys.anyHeld = () => down;
+  const run = async (seconds: number) => {
+    for (let n = 0; n < seconds * 2; n++) {
+      g.state.now += 500;
+      await g.a.tick();
+    }
+  };
+  await run(40);
+  assert.equal(g.a.keysOverdue, false, 'not yet a minute');
+  await run(30);
+  assert.equal(g.a.keysOverdue, true);
+  front = down = false;
+  await run(5);
+  front = down = true;
+  await run(1);
+  assert.ok(g.lines.includes('held letter: up while the game was away yes, down again on return yes'), g.lines.join('\n'));
+  down = false;
+  await run(10);
+  assert.equal(g.got.length > 0, true);
+  g.state.fixAt = g.state.now;
+  await run(1);
+  assert.equal(g.a.keysOverdue, false, 'gone with the position');
+});

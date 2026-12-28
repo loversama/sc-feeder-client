@@ -106,11 +106,15 @@ export class RouteBox {
   }
 
   #kind: CompassState['strip'] = 'nose';
+  #held = false;
 
   /** The strip above the box (null = the compass is switched off): its direction and the other marks. */
   compass(state: CompassState | null): void {
     this.#setSpace(state === null);
     this.#kind = state?.strip ?? 'none';
+    const was = this.#held;
+    this.#held = !!state?.held;
+    this.#root.classList.toggle('held', this.#held);
     this.#root.classList.toggle('walked', this.#kind === 'walked');
     this.#root.classList.toggle('rest', !!state && state.strip === 'none');
     if (!state) return;
@@ -120,7 +124,8 @@ export class RouteBox {
     const reel = this.#$('.reel');
     const wrapped = Math.abs(heading - this.#heading) > 180;
     this.#heading = heading;
-    reel.style.transition = wrapped ? 'none' : '';
+    // back from a held direction the strip is just there: it does not turn across to it
+    reel.style.transition = wrapped || was !== this.#held ? 'none' : '';
     reel.style.transform = `translateX(${-heading * PX}px)`;
     const chip = this.#$('.chip');
     if (this.#kind === 'walked' && state.ship) chip.textContent = `Ship faced ${cardinal(heading)}`;
@@ -235,7 +240,7 @@ export class RouteBox {
   /** The target's ring on the strip, and the dial's arrow. */
   #aim(bearing: number | null): void {
     const mark = this.#$('.mark');
-    const d = bearing === null || this.#space || this.#kind !== 'nose' ? null : wrap180(bearing - this.#heading);
+    const d = bearing === null || this.#space || this.#held || this.#kind !== 'nose' ? null : wrap180(bearing - this.#heading);
     mark.style.opacity = d === null ? '0' : '';
     // no heading: the dial has no arrow either ("straight up" would read as "straight ahead"), it shows the target's sign
     const ptr = this.#root.querySelector<SVGElement>('.glyph:last-child .ptr');
