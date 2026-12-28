@@ -1,0 +1,10 @@
+:root[data-theme='anvil'] {
+  /* ---- speed: columns of small blocks on two axes, one line across ---- */
+  & .tl .hero .bg { opacity: 1; border-left: 0; background: linear-gradient(var(--th-line), var(--th-line)) 0 0 / 1.5px 100% no-repeat, linear-gradient(var(--th-line), var(--th-line)) 0 100% / 100% 1.5px no-repeat, repeating-linear-gradient(90deg, var(--th-line) 0 2px, transparent 2px 6px) 0 50% / 100% 1px no-repeat; -webkit-mask: repeating-linear-gradient(0deg, #000 0 4px, transparent 4px 5.5px); mask: repeating-linear-gradient(0deg, #000 0 4px, transparent 4px 5.5px); }
+  & .tl .tl-spark { & .area { opacity: 0.75; } & .from { stop-opacity: 1; } & .to { stop-opacity: 0.45; } }
+  & .tl .hero .bg .area { opacity: 1; fill: var(--fade); }
+  /* ---- hull and shields: tall columns of blocks, the empty ones dim ---- */
+  @container w (min-width: 440px) and (min-height: 250px) and (min-aspect-ratio: 11/10) {
+    & .tl .columns .total .tl-bar.tl-bar { background: color-mix(in srgb, var(--bar) 26%, var(--th-panel)); &::after { background: repeating-linear-gradient(0deg, transparent 0 calc(100% / 14 - 3px), var(--th-panel) calc(100% / 14 - 3px) calc(100% / 14)); } }
+  }
+}

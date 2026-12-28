@@ -94,36 +94,36 @@ onBeforeUnmount(() => {
 html, body, #app { background: transparent !important; overflow: hidden; margin: 0; height: 100%; }
 </style>
 <style scoped>
-.dim { position: fixed; inset: 0; display: grid; place-items: center; padding: 12px; box-sizing: border-box; background: rgba(6, 6, 9, 0.68); color: #ececf1; animation: in 0.15s ease-out; }
+.dim { position: fixed; inset: 0; display: grid; place-items: center; padding: 12px; box-sizing: border-box; background: rgba(6, 6, 9, 0.68); color: var(--th-text, #ececf1); animation: in 0.15s ease-out; }
 @keyframes in { from { opacity: 0; } }
 *, *::before, *::after { box-sizing: border-box; }
-.pop { width: 100%; max-width: 468px; max-height: calc(100vh - 24px); overflow: auto; padding: 1px; background: linear-gradient(180deg, rgba(132, 132, 252, 0.45), rgba(255, 255, 255, 0.11) 46px), #131317; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
-.in { background: #131317; clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
-header { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 14px; background: linear-gradient(90deg, rgba(132, 132, 252, 0.2), rgba(132, 132, 252, 0.05)); border-bottom: 1px solid rgba(132, 132, 252, 0.32); }
-header i { width: 5px; height: 5px; background: #8484fc; transform: rotate(45deg); }
-h2 { margin: 0; font-size: 11.5px; line-height: 1; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: #fff; white-space: nowrap; outline: none; }
-header span { flex: 1; height: 9px; background: repeating-linear-gradient(115deg, rgba(132, 132, 252, 0.55) 0 1.5px, transparent 1.5px 6px); opacity: 0.65; mask-image: linear-gradient(90deg, #000, transparent 85%); }
+.pop { width: 100%; max-width: 468px; max-height: calc(100vh - 24px); overflow: auto; padding: 1px; background: linear-gradient(180deg, color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 45%, transparent), rgba(255, 255, 255, 0.11) 46px), var(--th-panel, #131317); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+.in { background: var(--th-panel, #131317); clip-path: polygon(10px 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%, 0 10px); }
+header { display: flex; align-items: center; gap: 9px; height: 30px; padding: 0 14px; background: linear-gradient(90deg, color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 20%, transparent), color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 5%, transparent)); border-bottom: 1px solid color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 32%, transparent); }
+header i { width: 5px; height: 5px; background: var(--th-acc, #8484fc); transform: rotate(45deg); }
+h2 { margin: 0; font-size: 11.5px; line-height: 1; font-weight: 800; letter-spacing: 0.2em; text-transform: uppercase; color: var(--th-strong, #fff); white-space: nowrap; outline: none; }
+header span { flex: 1; height: 9px; background: repeating-linear-gradient(115deg, color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 55%, transparent) 0 1.5px, transparent 1.5px 6px); opacity: 0.65; mask-image: linear-gradient(90deg, #000, transparent 85%); }
 .c { padding: 18px 20px 20px; font-size: 14px; line-height: 1.5; }
 p { margin: 0; }
-.lead { font-size: 15px; color: #fff; }
-dl { margin: 14px 0; border: 1px solid rgba(255, 255, 255, 0.06); }
+.lead { font-size: 15px; color: var(--th-strong, #fff); }
+dl { margin: 14px 0; border: 1px solid var(--th-line-soft, rgba(255, 255, 255, 0.06)); }
 dl > div { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; padding: 8px 12px; }
-dl > div + div { border-top: 1px solid rgba(255, 255, 255, 0.06); }
-dt { flex: none; font-size: 13px; color: #a9a9b6; }
-dd { margin: 0; font-size: 13px; font-weight: 700; color: #fff; text-align: right; }
+dl > div + div { border-top: 1px solid var(--th-line-soft, rgba(255, 255, 255, 0.06)); }
+dt { flex: none; font-size: 13px; color: var(--th-dim, #a9a9b6); }
+dd { margin: 0; font-size: 13px; font-weight: 700; color: var(--th-strong, #fff); text-align: right; }
 dd.low { color: #fbbf24; }
-.t { font-size: 13px; color: #a9a9b6; }
+.t { font-size: 13px; color: var(--th-dim, #a9a9b6); }
 .t + .t { margin-top: 8px; }
 .t.wrong { margin-top: 10px; color: #fbbf24; }
-a { color: #a5a5ff; text-decoration: underline; }
+a { color: var(--th-acc-hi, #a5a5ff); text-decoration: underline; }
 .acts { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
-.acts button { min-height: 38px; padding: 0 20px; border: 1px solid rgba(255, 255, 255, 0.11); border-radius: 2px; background: none; font: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; color: #ececf1; cursor: pointer; }
-.acts button:hover { border-color: #8484fc; background: #1b1b21; color: #fff; }
-.acts .go { border-color: #8484fc; background: #8484fc; color: #0b0b0e; clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
-.acts .go:hover { background: #a5a5ff; color: #0b0b0e; }
-button:focus-visible, a:focus-visible { outline: 2px solid #a5a5ff; outline-offset: 2px; }
+.acts button { min-height: 38px; padding: 0 20px; border: 1px solid var(--th-line, rgba(255, 255, 255, 0.11)); border-radius: 2px; background: none; font: inherit; font-size: 11.5px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; white-space: nowrap; color: var(--th-text, #ececf1); cursor: pointer; }
+.acts button:hover { border-color: var(--th-acc, #8484fc); background: var(--th-raise, #1b1b21); color: var(--th-strong, #fff); }
+.acts .go { border-color: var(--th-acc, #8484fc); background: var(--th-acc, #8484fc); color: var(--th-on-acc, #0b0b0e); clip-path: polygon(0 0, 100% 0, 100% calc(100% - 10px), calc(100% - 10px) 100%, 0 100%); }
+.acts .go:hover { background: var(--th-acc-hi, #a5a5ff); color: var(--th-on-acc, #0b0b0e); }
+button:focus-visible, a:focus-visible { outline: 2px solid var(--th-acc-hi, #a5a5ff); outline-offset: 2px; }
 /* inside, because of the cut corner */
-.acts .go:focus-visible { outline-color: #0b0b0e; outline-offset: -5px; }
+.acts .go:focus-visible { outline-color: var(--th-on-acc, #0b0b0e); outline-offset: -5px; }
 .acts .go:disabled { opacity: 0.4; cursor: default; }
 @media (max-width: 480px) { .c { padding: 14px 14px 16px; } .lead { font-size: 14px; } .acts button { flex: 1; padding: 0 12px; } }
 @media (prefers-reduced-motion: reduce) { .dim { animation: none; } }

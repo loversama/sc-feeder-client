@@ -9,6 +9,7 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
+import { keepGround } from '../theme-ground';
 import { isConnected } from '../server-connection';
 import { getFreshAccessToken, getAuthStatus, getLoggedInUser, getAccountHandle, getRefreshToken } from '../auth-manager';
 import { ownerOf } from '../login-keeper';
@@ -550,6 +551,7 @@ export function openTelemetryPopout(): boolean {
     webPreferences: { preload: getPreloadPath('preload.mjs'), contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false },
   });
   popout = win;
+  keepGround(win, '#0b0b0e');
   const show = trackWindow(win, 'telemetry', { min: { width: 380, height: 600 } });
   attachTitlebarToWindow(win);
   const dev = process.env['VITE_DEV_SERVER_URL'];

@@ -40,7 +40,7 @@ const MEASURE = `(() => {
   for (const c of cards) {
     const box = r(c);
     for (const e of c.querySelectorAll('*')) {
-      if (e.closest('svg') || e.closest('.log') || !e.getClientRects().length || getComputedStyle(e).position === 'absolute') continue;
+      if (e.closest('svg') || e.closest('.lines') || !e.getClientRects().length || getComputedStyle(e).position === 'absolute') continue;
       const s = getComputedStyle(e), b = r(e), name = c.dataset.unit + ' ' + (e.className || e.tagName) + ' "' + e.textContent.trim().slice(0, 24) + '"';
       if (b.height && (b.bottom > box.bottom + 1 || b.right > box.right + 1)) bad.push('outside ' + name);
       if (e.scrollHeight > e.clientHeight + 1 && e.clientHeight && s.overflowY !== 'visible' && !e.matches('header *, h3')) bad.push('clipped ' + name + ' ' + e.scrollHeight + '>' + e.clientHeight);

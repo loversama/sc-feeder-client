@@ -22,11 +22,11 @@ const later = () => void window.logMonitorApi.authDismissLost();
 </template>
 
 <style scoped>
-.signed-out { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid #262626; border-left: 2px solid #d08a42; background: #1c1b19; font-size: 12.5px; line-height: 1.4; color: #c9cdd3; }
+.signed-out { display: flex; align-items: center; gap: 12px; padding: 8px 16px; border-bottom: 1px solid var(--th-line, #262626); border-left: 2px solid #d08a42; background: var(--th-raise, #1c1b19); font-size: 12.5px; line-height: 1.4; color: var(--th-dim, #c9cdd3); }
 .text { flex: 1; min-width: 0; }
 button { flex: none; background: none; border: 0; padding: 4px 2px; cursor: pointer; border-radius: 2px; }
-.go { color: #a5a5ff; font-weight: 600; }
-.later { color: #9aa0a8; }
+.go { color: var(--th-acc-hi, #a5a5ff); font-weight: 600; }
+.later { color: var(--th-dim, #9aa0a8); }
 button:hover { text-decoration: underline; }
-button:focus-visible { outline: 1px solid #a5a5ff; outline-offset: 1px; }
+button:focus-visible { outline: 1px solid var(--th-acc-hi, #a5a5ff); outline-offset: 1px; }
 </style>

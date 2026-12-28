@@ -63,5 +63,5 @@ onUnmounted(() => off?.());
 </template>
 
 <style scoped>
-.version { font-size: 15px; font-weight: 600; color: #fff; }
+.version { font-size: 15px; font-weight: 600; color: var(--th-strong, #fff); }
 </style>

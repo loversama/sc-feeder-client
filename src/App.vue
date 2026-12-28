@@ -121,7 +121,7 @@ onUnmounted(() => {
   flex-wrap: wrap;
   gap: 2px;
   padding: 6px 12px 0;
-  border-bottom: 1px solid #272727;
+  border-bottom: 1px solid var(--th-line, #272727);
   background: var(--color-theme-bg-dark);
 }
 .main-tab {
@@ -129,15 +129,15 @@ onUnmounted(() => {
   font-weight: 600;
   letter-spacing: .04em;
   text-transform: uppercase;
-  color: #8a8a8a;
+  color: var(--th-faint, #8a8a8a);
   background: none;
   border: 0;
   border-bottom: 2px solid transparent;
   padding: 6px 12px 7px;
   cursor: pointer;
 }
-.main-tab:hover { color: #e5e7eb; }
-.main-tab.active { color: #fff; border-bottom-color: rgb(99, 99, 247); }
+.main-tab:hover { color: var(--th-text, #e5e7eb); }
+.main-tab.active { color: var(--th-strong, #fff); border-bottom-color: var(--th-acc, rgb(99, 99, 247)); }
 
 /* Header layout */
 .header-container {
@@ -150,7 +150,7 @@ onUnmounted(() => {
 /* Make the title bar draggable */
 .nav-container {
     height: 84px !important;
-    border-bottom: 1px solid #272727;
+    border-bottom: 1px solid var(--th-line, #272727);
 }
 
 .app-title.cet-drag-region {

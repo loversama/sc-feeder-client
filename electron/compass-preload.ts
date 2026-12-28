@@ -1,4 +1,7 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
+import { dressPage } from './theme-dress';
+
+dressPage({ seeThrough: true });
 
 /** Minimal bridge for the compass strip: it only receives. */
 contextBridge.exposeInMainWorld('compassApi', {

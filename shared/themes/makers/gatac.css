@@ -1,0 +1,100 @@
+/* Titles in Bruno Ace, values in Tektur (both SIL Open Font License), running text in Inter. */
+:root[data-theme='gatac'] {
+  --k-ground: radial-gradient(ellipse at 40% 40%, #170c28, var(--th-bg) 70%);
+  --k-bar: #150c22; --k-edge: var(--th-line); --k-round: 0;
+  --k-own: linear-gradient(100deg, #54308a, #1c112f 75%); --k-lost: linear-gradient(100deg, #641f33, #231021 75%);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M10 .75H50L59.250 10V50L50 59.250H10L.75 50V10Z' stroke='$line' stroke-width='1.6'/><path d='M3.500 48L12 56.500M56.500 48L48 56.500' stroke='#8a62cc' stroke-width='2.8'/></svg>`);
+  --frame-large: svg(`<svg viewBox='0 0 90 90' width='90' height='90' fill='none'><path d='M90 0H74L90 16ZM0 0H16L0 16ZM0 90V64L26 90ZM90 90V64L64 90Z' fill='$bg'/><path d='M4.800 63.500L26.500 85.200M85.200 63.500L63.500 85.200' stroke='#8a62cc' stroke-width='4.5'/><path d='M16 .75H74L89.250 16V64L64 89.250H26L.75 64V16Z' stroke='$line' stroke-width='1.8'/></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none' stroke='#fbbf24'><path d='M9 .75H51L59.250 9V51L51 59.250H9L.75 51V9Z' stroke-width='1.6'/><path d='M3.500 12L12 3.500M56.500 48L48 56.500M3.500 48L12 56.500' stroke-width='2.4' stroke-opacity='.5'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none' stroke='$alarm'><path d='M9 .75H51L59.250 9V51L51 59.250H9L.75 51V9Z' stroke-width='1.6'/><path d='M3.500 12L12 3.500M56.500 48L48 56.500M3.500 48L12 56.500' stroke-width='2.4' stroke-opacity='.5'/></svg>`);
+  /* fitted stone with dark joints, violet light from above */
+  --stone: stone();
+  --surface: linear-gradient(180deg, #2b194b, #170d27 60%); --texture: var(--stone) 0 100% / 264px 176px;
+  --surface-warn: #1d1712; --surface-bad: #250d1a;
+  --clip: polygon(8px -1px, calc(100% - 8px) -1px, calc(100% + 1px) 8px, calc(100% + 1px) calc(100% - 8px), calc(100% - 8px) calc(100% + 1px), 8px calc(100% + 1px), -1px calc(100% - 8px), -1px 8px);
+  --tab: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><path d='M10 .75H79L61 28.250H.75V10Z' fill='#4a2a78' stroke='$line' stroke-width='1.5'/></svg>`);
+  --tab-warn: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><path d='M10 .75H79L61 28.250H.75V10Z' fill='#4d3a10' stroke='#fbbf24' stroke-width='1.5'/></svg>`);
+  --tab-bad: svg(`<svg viewBox='0 0 80 29' width='80' height='29'><path d='M10 0H80L62 29H0V10Z' fill='$alarm'/></svg>`);
+  /* a plate with two cut corners: rows, lamps, keys */
+  --cut: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M8 1.500H38.500V32L32 38.500H1.500V8Z' fill='#2a1748' stroke='$line' stroke-width='1.2'/></svg>`);
+  --cut-off: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M8 1.500H38.500V32L32 38.500H1.500V8Z' fill='none' stroke='$lineSoft' stroke-width='1.2'/></svg>`);
+  --cut-on: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M8 1.500H38.500V32L32 38.500H1.500V8Z' fill='#6b3daa' stroke='$accHi' stroke-width='2'/></svg>`);
+
+  /* large cuts need larger corners than the 20 px of every other frame */
+  @container p (min-width: 480px) { & .tl .th-panel:not(.t-warn, .t-bad) > .th-in::before { border-image-slice: 30 fill; border-image-width: 30px; } }
+
+  /* ---- letters: wide titles, values in cyan ---- */
+  & .tl .th-title { font-size: 12.5px; font-weight: 400; letter-spacing: 0.03em; -webkit-text-stroke: 0.35px currentColor; }
+  & .tl .id b { letter-spacing: 0; -webkit-text-stroke: 0.3px currentColor; }
+  /* small headings: Bruno Ace is too thin there */
+  & .tl :is(h2, h3):not(.th-title) { font-family: var(--th-face-value); }
+  & .tl .hero .tl-v { letter-spacing: -0.04em; }
+  & .tl :is(.hero, .kv, .tl-cells) .tl-v:not(.warn, .bad), & .tl .cells > .cell:not(.warn, .bad) > b { color: var(--th-data); }
+
+  /* ---- title row: a violet tab, circuit lines after it, the word in its own pocket ---- */
+  & .tl .th-head { background: none; border-bottom-color: transparent;
+    & .th-mark { visibility: hidden; }
+    & .th-title { border: 0 solid transparent; border-image: var(--tab) 12 24 12 14 fill / 12px 24px 12px 14px / 7px 20px 8px 33px stretch; }
+    & .th-pattern { height: 14px; margin-left: 22px; opacity: 1; -webkit-mask-image: none; mask-image: none; background: svg(`<svg viewBox='0 0 96 14' width='96' height='14' fill='none' stroke='$line' stroke-width='1.2'><path d='M9 1H40L46 7H70L76 1H96M5 7H30L36 13H58L62 9H88M1 13H22'/><path d='M50 1H66M80 5H92' stroke-opacity='.6'/></svg>`) 0 50% / 96px 14px no-repeat; }
+    & .th-tag { color: var(--th-acc-hi); }
+  }
+  & .tl .void-panel .th-head .th-title { border-image-outset: 8px 20px 9px 28px; }
+  & .tl .th-panel.t-warn .th-head .th-title { color: #ffe3a0; border-image-source: var(--tab-warn); }
+  & .tl .th-panel.t-bad .th-head .th-title { background: none; box-shadow: none; border-image-source: var(--tab-bad); -webkit-text-stroke-width: 0.6px; }
+  & .tl .sec > header > i { flex: 0 0 14px; width: 14px; height: 9px; transform: none; background: svg(`<svg viewBox='0 0 14 9' width='14' height='9'><path d='M4 0H14L10 9H0Z' fill='$acc'/></svg>`) 0 50% / contain no-repeat; }
+
+  /* ---- header: slanted cells; keys ---- */
+  & .tl .cells > .cell { border: 0 solid transparent; border-left-width: 1px; border-image: svg(`<svg viewBox='0 0 60 44' width='60' height='44'><path d='M13 3H59L48 41H2Z' fill='#21133a' stroke='$line' stroke-width='1.2'/></svg>`) 0 14 fill / 0 14px / 0 stretch; }
+  & .tl :is(.chip, .ov > .bar h2) { clip-path: polygon(9px 0, 100% 0, calc(100% - 14px) 100%, 0 100%, 0 9px); }
+  & .tl .rail { background: none; border-color: transparent; }
+  & .tl .rail button { color: var(--th-acc-hi); background: none; box-shadow: none; border: 0 solid transparent; border-image: var(--cut-off) 11 fill / 11px / 0 stretch; }
+  & .tl .rail button.on { color: var(--th-strong); border-image-source: var(--cut-on); }
+  & .tl .modes { background: none; border-color: var(--k-edge); & > * { background: none; } }
+  & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-strong); background: #6b3daa; box-shadow: none; clip-path: polygon(8px 0, 100% 0, calc(100% - 8px) 100%, 0 100%); & i { color: inherit; } }
+  & .tl .latest { color: var(--th-strong); }
+
+  /* ---- bars: slanted blocks running from violet to cyan; a low bar keeps its warning colour ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; -webkit-mask: none; mask: none; transform: skewX(-28deg);
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 2px), var(--th-panel) calc(5% - 2px) 5%); } }
+  @container p (max-width: 479px) { & .tl :is(.tl-bar, .bar > i)::after { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 2px), var(--th-panel) calc(10% - 2px) 10%) !important; } }
+
+  --run: linear-gradient(90deg, #a35cf0, var(--th-acc) 45%, var(--th-acc2));
+  & .tl .tl-bar:not(.warn, .bad, [style*='--bar']) > i { background: var(--run); }
+  & .tl .bar.ok:not(.tl-bar, .face) > i > s:not([style*='background']) { background: var(--run); }
+
+  /* ---- lamps, rows, cells: plates of their own ---- */
+  & .tl .lamp:not(.bad, .warn) { color: var(--th-acc-hi); border: 0 solid transparent; background: none; border-image: var(--cut) 11 fill / 11px / 0 stretch; }
+  & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); border-image-source: var(--cut-off); }
+  & .tl :is(.tl-rows, .tl-cells) { background: none; border-color: transparent; }
+  & .tl :is(.tl-rows, .tl-cells) > * { background: none; box-shadow: none; border: 0 solid transparent; border-image: var(--cut) 11 fill / 9px / 0 stretch; }
+  & .tl .guns > li { box-shadow: inset 0 0 0 1px var(--th-line-soft); &:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(118deg, #56318c 0 26%, #3a2162 26% 48%, #271642 48% 68%, transparent 68%); } }
+  & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: 0 -58px; pointer-events: none; background: svg(`<svg viewBox='0 0 46 14' width='46' height='14' fill='none' stroke='$line' stroke-width='1.3'><path d='M0 2H22L30 10H46M0 8H14L18 12H28'/></svg>`) 0 50% / 46px 14px no-repeat, svg(`<svg viewBox='0 0 46 14' width='46' height='14' fill='none' stroke='$line' stroke-width='1.3'><path d='M46 2H24L16 10H0M46 8H32L28 12H18'/></svg>`) 100% 50% / 46px 14px no-repeat; } }
+
+  /* ---- graph: columns ---- */
+  & .tl .hero .bg { -webkit-mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); mask: repeating-linear-gradient(90deg, #000 0 6px, transparent 6px 8px); }
+  & .tl .hero .bg .line { stroke: var(--th-acc); stroke-width: 3; }
+  & .tl .hero .bg .area { fill: var(--th-acc); opacity: 0.3; }
+
+  /* ---- ring: eight sides in three layers. The shield sides stay the app's own arcs in their strength colour, cut to the eight sides ---- */
+  & .tl .scope {
+    & .bezel { fill: none; stroke: none; }
+    & .inner { stroke: none; }
+    & .ticks { stroke: none; }
+    & .tick-major { stroke: var(--th-acc-hi); }
+    & .chevron { fill: var(--th-acc2); }
+    & .grid { stroke: var(--th-line); stroke-dasharray: 5 4; }
+    & .still { background: svg(`<svg viewBox='-17 -17 234 234'><path d='oct(97)' fill='#0a0612' stroke='$line' stroke-width='1.4'/><path d='oct(79)' fill='#0d0719' stroke='$line' stroke-width='1.2'/></svg>`) center / 100% 100% no-repeat; }
+    & .face { stroke-width: 24; clip-path: path(evenodd, 'oct(88)oct(81)') view-box; }
+    &:has(.labels) > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, none), var(--s1, none), var(--s2, none), var(--s3, none), svg(`<svg viewBox='-17 -17 234 234' fill='#3d2465' stroke='$line' stroke-width='.7'><path d='band(26, 43, 90, 95)band(47, 64, 90, 95)band(116, 133, 90, 95)band(137, 154, 90, 95)band(206, 223, 90, 95)band(227, 244, 90, 95)band(296, 313, 90, 95)band(317, 334, 90, 95)'/></svg>`); }
+    &:has(.at0.down) { --s0: svg(`<svg viewBox='-17 -17 234 234'><path d='band(-42, 42, 81, 88)' fill='$alarm' fill-opacity='.28' stroke='$alarm' stroke-width='1.3'/></svg>`); }
+    &:has(.at1.down) { --s1: svg(`<svg viewBox='-17 -17 234 234'><path d='band(48, 132, 81, 88)' fill='$alarm' fill-opacity='.28' stroke='$alarm' stroke-width='1.3'/></svg>`); }
+    &:has(.at2.down) { --s2: svg(`<svg viewBox='-17 -17 234 234'><path d='band(138, 222, 81, 88)' fill='$alarm' fill-opacity='.28' stroke='$alarm' stroke-width='1.3'/></svg>`); }
+    &:has(.at3.down) { --s3: svg(`<svg viewBox='-17 -17 234 234'><path d='band(228, 312, 81, 88)' fill='$alarm' fill-opacity='.28' stroke='$alarm' stroke-width='1.3'/></svg>`); }
+  }
+  & .tl .scope.compact .face { clip-path: path(evenodd, 'oct(90)oct(79)') view-box; }
+
+  /* ---- kill feed ---- */
+  & .story { clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px); }
+  & .story:not(.win, .loss) { background: #170d26; box-shadow: inset 0 0 0 1px var(--th-line-soft); }
+  & .story:is(.win, .loss) { border-left-color: var(--tone); }
+}

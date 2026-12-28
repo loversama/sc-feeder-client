@@ -18,11 +18,11 @@ const KEY = 'whatsNewSeen';
 const seen = () => String(store.get(KEY) ?? '');
 let asking = false;
 
-function openSettingsAt(category: string): boolean {
+function openSettingsAt(category: string, anchor = ''): boolean {
   const existing = getSettingsWindow();
   const w = existing ?? createSettingsWindow();
   if (!w) return false;
-  const show = () => w.webContents.send('settings:show', { category });
+  const show = () => w.webContents.send('settings:show', { category, anchor });
   if (existing && !w.webContents.isLoading()) show();
   else w.webContents.once('did-finish-load', show);
   w.focus();
@@ -59,4 +59,5 @@ export function registerWhatsNew(): void {
   });
   ipcMain.handle('whats-new:done', (e) => senderIsOwnPage(e) && leaveNews());
   ipcMain.handle('whats-new:earlier', (e) => senderIsOwnPage(e) && openSettingsAt('about'));
+  ipcMain.handle('whats-new:looks', (e) => senderIsOwnPage(e) && openSettingsAt('general', 'appearance'));
 }

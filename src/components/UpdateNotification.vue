@@ -127,8 +127,8 @@ function dismiss() {
 
 <style scoped>
 .update-notification {
-  background-color: #1a1a1a;
-  border: 1px solid #333;
+  background-color: var(--th-raise, #1a1a1a);
+  border: 1px solid var(--th-line, #333);
   border-radius: 8px;
   padding: 12px 16px;
   margin: 8px;
@@ -136,7 +136,7 @@ function dismiss() {
 }
 
 .update-notification.downloading {
-  border-color: #6363f7;
+  border-color: var(--th-acc, #6363f7);
 }
 
 .update-notification.ready {
@@ -160,7 +160,7 @@ function dismiss() {
 }
 
 .status-icon {
-  color: #6363f7;
+  color: var(--th-acc, #6363f7);
   flex-shrink: 0;
 }
 
@@ -194,7 +194,7 @@ function dismiss() {
 .dismiss-btn {
   background: none;
   border: none;
-  color: #999;
+  color: var(--th-faint, #999);
   cursor: pointer;
   padding: 4px;
   display: flex;
@@ -206,7 +206,7 @@ function dismiss() {
 
 .dismiss-btn:hover {
   background-color: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  color: var(--th-strong, #fff);
 }
 
 .progress-section {
@@ -219,7 +219,7 @@ function dismiss() {
   display: flex;
   justify-content: space-between;
   font-size: 12px;
-  color: #999;
+  color: var(--th-faint, #999);
 }
 
 .update-actions {

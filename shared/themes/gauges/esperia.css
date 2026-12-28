@@ -1,0 +1,4 @@
+:root[data-theme='esperia'] {
+  /* ---- speed: hammered corners over embers ---- */
+  & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.4; } & .to { stop-opacity: 0.04; } & .area { color: #c5431f; } & .line { stroke: #ff7a48; stroke-width: 2.2; stroke-linejoin: miter; } }
+}

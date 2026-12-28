@@ -1,0 +1,70 @@
+/* Titles and values in Rajdhani (SIL Open Font License), running text in Inter. */
+:root[data-theme='greys'] {
+  /* three metals that don't match: bare, primer green, old rust */
+  --bare: #292722; --primer: #212b26; --rust: #30231b; --seam: #0f0e0c;
+  --k-ground: var(--th-bg); --k-bar: #1c1a17; --k-edge: #5d5648; --k-round: 0;
+  --k-own: linear-gradient(90deg, #3d5c4d, #1f2723 78%); --k-lost: linear-gradient(90deg, #6a2a25, #241816 78%);
+  /* a plate cut by hand: no edge quite straight, a patch lapped over each lower corner, held by a rivet */
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M1 1H59V59H1Z' fill='none' stroke='$line' stroke-width='1.5'/><path d='M59.250 47V59.250H47V51L50.500 47Z' fill='#3a4a42' stroke='$acc2'/><path d='M.75 47V59.250H13V51L9.500 47Z' fill='#4a3325' stroke='#96694c'/><g fill='$accHi'><circle cx='55.500' cy='55.500' r='1.3'/><circle cx='4.500' cy='55.500' r='1.3'/></g></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M1 1H59V59H1Z' fill='none' stroke='#fbbf24' stroke-width='1.5'/><g fill='#fbbf24'><circle cx='55' cy='55' r='1.4'/><circle cx='5' cy='55' r='1.4'/></g></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M1 1H59V59H1Z' fill='none' stroke='$alarm' stroke-width='1.5'/><g fill='$alarm'><circle cx='55' cy='55' r='1.4'/><circle cx='5' cy='55' r='1.4'/></g></svg>`);
+  --surface: var(--th-panel); --surface-warn: #28231a; --surface-bad: #251614;
+  /* lapped plates with their rivets */
+  --texture: svg(`<svg viewBox='0 0 240 150' width='240' height='150'><path d='M0 0H96L88 70H0Z' fill='#2b2822'/><path d='M96 0H240V52L90 58Z' fill='#27302b'/><path d='M89 58L240 52V150H112Z' fill='#2d251f'/><path d='M0 70H88L112 150H0Z' fill='#25231f'/><path d='M96 0L88 70L112 150M0 70H88M89 58L240 52' fill='none' stroke='#171512' stroke-width='1.5'/><g fill='#4b463b'><circle cx='102' cy='14' r='1.5'/><circle cx='100' cy='34' r='1.5'/><circle cx='14' cy='77' r='1.5'/><circle cx='44' cy='77' r='1.5'/><circle cx='74' cy='77' r='1.5'/><circle cx='130' cy='63' r='1.5'/><circle cx='170' cy='61' r='1.5'/><circle cx='210' cy='60' r='1.5'/></g></svg>`) 0 100% / 240px 150px;
+
+  /* ---- letters: marker on tape ---- */
+  & .tl .th-title { font-size: 14px; font-weight: 700; letter-spacing: 0.05em; color: var(--th-on-acc); }
+  & .tl .id b { text-transform: uppercase; letter-spacing: 0; }
+  & .tl .hero .tl-v { letter-spacing: -0.02em; }
+
+  /* ---- title row: a strip of tape, torn at the right; a row of weld points after it ---- */
+  --tape: svg(`<svg viewBox='0 0 60 20' width='60' height='20'><path d='M0 1L30 0L57 1L54.500 4L58 7L55 10L59 13L55.500 16L57.500 19L30 20L0 19Z' fill='$acc'/></svg>`);
+  & .tl .th-panel.t-warn { --tape: svg(`<svg viewBox='0 0 60 20' width='60' height='20'><path d='M0 1L30 0L57 1L54.500 4L58 7L55 10L59 13L55.500 16L57.500 19L30 20L0 19Z' fill='#fbbf24'/></svg>`); }
+  & .tl .th-panel.t-bad { --tape: svg(`<svg viewBox='0 0 60 20' width='60' height='20'><path d='M0 1L30 0L57 1L54.500 4L58 7L55 10L59 13L55.500 16L57.500 19L30 20L0 19Z' fill='$alarm'/></svg>`); }
+  & .tl .th-head { overflow: visible; background: none; border-bottom-color: var(--th-line-soft);
+    & .th-mark { visibility: hidden; }
+    & .th-title { border: 0 solid transparent; border-image: var(--tape) 0 8 0 2 fill / 0 8px 0 2px / 3px 11px 3px 12px stretch; }
+    & .th-pattern { height: 3px; margin-left: 16px; opacity: 1; -webkit-mask-image: none; mask-image: none; background: radial-gradient(circle at 50% 50%, var(--th-line) 0 1.2px, transparent 1.6px) 0 50% / 9px 3px repeat-x; }
+    & .th-tag { color: var(--th-acc-hi); }
+  }
+  & .tl .th-panel.t-bad .th-head .th-title { background: none; box-shadow: none; color: var(--th-on-alarm); }
+  & .tl .sec > header > i { flex: 0 0 5px; width: 5px; height: 5px; transform: none; border-radius: 50%; background: var(--th-line); }
+
+  /* ---- header and keys: pieces of plate ---- */
+  & .tl :is(.chip, .ov > .bar h2) { clip-path: polygon(0 0, 100% 0, calc(100% - 3px) 45%, 100% 100%, 0 100%); }
+  & .tl .rail button { color: var(--th-text); background: var(--bare); border-radius: 0; box-shadow: inset 0 0 0 1px var(--k-edge); clip-path: polygon(0 2px, 100% 0, calc(100% - 2px) 100%, 2px calc(100% - 1px)); }
+  & .tl .rail button:nth-child(3n + 2) { background: var(--primer); }
+  & .tl .rail button:nth-child(4n + 3) { background: var(--rust); }
+  & .tl .rail button.on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: none; }
+  & .tl .modes { background: none; border-color: var(--k-edge); & > * { background: none; } }
+  & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: none; }
+
+  & .tl .bar button.on > * { color: inherit; }
+
+  /* ---- lamps and rows: one metal in two close tones. The colours of the patches would read as good and bad here ---- */
+  & .tl .lamp:not(.bad, .warn) { border-radius: 0; border-color: var(--k-edge); color: var(--th-text); background: radial-gradient(circle at 4px 4px, var(--th-line) 0 1px, transparent 1.5px), var(--bare); }
+  & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); }
+  & .tl .tl-rows { background: none; border-color: transparent; }
+  & .tl .tl-rows > * { background: var(--bare); box-shadow: inset 0 0 0 1px var(--seam), inset 3px 0 var(--th-line); }
+  & .tl .tl-rows > :nth-child(3n + 2) { background: #2d2a25; }
+  & .tl .tl-cells { background: none; border-color: transparent; }
+  & .tl .tl-cells > * { background: var(--bare); box-shadow: inset 0 0 0 1px var(--seam); }
+  /* these say Allowed, Clean, Off: no green and no rust here either */
+  & .tl .tl-cells > :nth-child(3n + 2) { background: #2d2a25; }
+  & .tl .tl-cells > :nth-child(4n + 3) { background: #272420; }
+  & .tl .guns > li { background: var(--bare); box-shadow: inset 0 0 0 1px var(--th-line-soft); border-left-color: var(--th-line); &:is(.ready, .powered) { border-left-color: var(--th-acc2); background: linear-gradient(97deg, #33423a 0 34%, var(--seam) 34% 34.4%, #38291f 34.4% 63%, var(--seam) 63% 63.4%, var(--bare) 63.4%); } }
+  & .tl :is(.none, .mid) .tl-empty { color: var(--th-dim); }
+
+  /* ---- ring ---- */
+  & .tl .scope .bezel { fill: none; stroke: none; }
+  & .tl .scope .chevron { fill: var(--th-acc); }
+  & .tl .scope .inner { stroke: none; }
+  & .tl .scope .grid { stroke: var(--th-line-soft); stroke-dasharray: 6 5; }
+  & .tl .scope :is(.ticks, .tick-major) { display: none; }
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #b9ad92; --holo-hi: #f3ead4; }
+
+  /* ---- kill feed: strips of plate, a rivet at the far end ---- */
+  & .story { border-radius: 0; }
+  & .story:not(.win, .loss) { background: var(--bare); }
+  & .story:is(.win, .loss) { clip-path: polygon(0 0, 100% 0, calc(100% - 4px) 30%, 100% 55%, calc(100% - 5px) 100%, 0 100%); }
+}

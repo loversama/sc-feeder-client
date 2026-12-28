@@ -525,12 +525,12 @@ const closeMenu = () => {
 /* Avatar and Container Styles */
 .nav-container {
   display: flex;
-  background-color: #171717;
+  background-color: var(--th-bg, #171717);
   user-select: none;
   width: 100%;
   height: 80px;
   z-index: 1000;
-  border-bottom: 1px solid #272727;
+  border-bottom: 1px solid var(--th-line, #272727);
 }
 
 .nav-draggable {
@@ -569,7 +569,7 @@ const closeMenu = () => {
 }
 
 .avatar-button:focus-visible {
-  outline: 2px solid rgb(99, 99, 247);
+  outline: 2px solid var(--th-acc, rgb(99, 99, 247));
   outline-offset: -2px;
 }
 
@@ -580,7 +580,7 @@ const closeMenu = () => {
   left: 10px;
   right: 10px;
   height: 2px;
-  background: rgb(99, 99, 247);
+  background: var(--th-acc, rgb(99, 99, 247));
   transform: scaleX(0);
   transition: transform 0.3s ease;
 }
@@ -604,7 +604,7 @@ const closeMenu = () => {
 }
 
 .chevron-icon {
-  color: #737373;
+  color: var(--th-faint, #737373);
   transition: all 0.3s ease;
 }
 
@@ -634,8 +634,8 @@ const closeMenu = () => {
   left: 0;
   right: 0;
   bottom: 0;
-  background-color: #1a1a1a;
-  border-top: 1px solid #272727;
+  background-color: var(--th-raise, #1a1a1a);
+  border-top: 1px solid var(--th-line, #272727);
   z-index: 9999; /* High z-index to ensure it covers everything */
   overflow: hidden;
   transform-origin: top;
@@ -676,7 +676,7 @@ const closeMenu = () => {
   left: 0;
   right: 0;
   padding: 24px;
-  background: linear-gradient(to top, #1a1a1a 70%, transparent);
+  background: linear-gradient(to top, var(--th-raise, #1a1a1a) 70%, transparent);
   display: flex;
   justify-content: center;
   pointer-events: none; /* Allow clicks to pass through gradient */
@@ -753,26 +753,26 @@ const closeMenu = () => {
 }
 
 .login-button {
-  background: rgb(99, 99, 247);
-  border-color: rgb(99, 99, 247);
-  color: white;
+  background: var(--th-acc, rgb(99, 99, 247));
+  border-color: var(--th-acc, rgb(99, 99, 247));
+  color: var(--th-on-acc, white);
 }
 
 .login-button:hover {
-  background: rgb(77, 77, 234);
-  border-color: rgb(77, 77, 234);
+  background: var(--th-acc, rgb(77, 77, 234));
+  border-color: var(--th-acc, rgb(77, 77, 234));
   transform: translateY(-2px);
 }
 
 .register-button {
   background: transparent;
-  border-color: rgb(99, 99, 247);
-  color: rgb(99, 99, 247);
+  border-color: var(--th-acc, rgb(99, 99, 247));
+  color: var(--th-acc, rgb(99, 99, 247));
 }
 
 .register-button:hover {
-  background: rgb(99, 99, 247);
-  color: white;
+  background: var(--th-acc, rgb(99, 99, 247));
+  color: var(--th-on-acc, white);
   transform: translateY(-2px);
 }
 
@@ -820,7 +820,7 @@ const closeMenu = () => {
   left: 0;
   width: 0;
   height: 100%;
-  background: linear-gradient(90deg, transparent, rgba(99, 99, 247, 0.1), transparent);
+  background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 10%, transparent), transparent);
   transition: width 0.3s ease;
 }
 
@@ -835,8 +835,8 @@ const closeMenu = () => {
 }
 
 .menu-button:hover {
-  background-color: #262626;
-  border-color: #404040;
+  background-color: var(--th-raise, #262626);
+  border-color: var(--th-line, #404040);
   color: white;
   transform: translateX(8px);
 }
@@ -859,7 +859,7 @@ const closeMenu = () => {
 
 .menu-section.quick-settings-section {
   padding-top: 16px;
-  border-top: 1px solid #2a2a2a;
+  border-top: 1px solid var(--th-line, #2a2a2a);
 }
 
 .menu-section-title {
@@ -867,7 +867,7 @@ const closeMenu = () => {
   font-weight: 600;
   text-transform: uppercase;
   letter-spacing: 0.05em;
-  color: #737373;
+  color: var(--th-faint, #737373);
   margin: 0 20px 6px;
   line-height: 20px;
   user-select: none;
@@ -889,8 +889,8 @@ const closeMenu = () => {
 }
 
 .toggle-item:hover {
-  background-color: #262626;
-  border-color: #404040;
+  background-color: var(--th-raise, #262626);
+  border-color: var(--th-line, #404040);
 }
 
 .toggle-info {
@@ -908,7 +908,7 @@ const closeMenu = () => {
 
 /* Switch override styles */
 :deep(.el-switch) {
-  --el-switch-on-color: rgb(99, 99, 247);
+  --el-switch-on-color: var(--th-acc, rgb(99, 99, 247));
   --el-switch-off-color: #404040;
   height: 22px;
 }

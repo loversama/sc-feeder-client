@@ -22,7 +22,7 @@ defineProps<{ section: WebSection }>();
 
 <style scoped>
 .sk { position: absolute; inset: 0; display: flex; flex-direction: column; gap: 16px; padding: 28px clamp(16px, 5vw, 96px); overflow: hidden; }
-.b { background: #212124; animation: sk 1.6s ease-in-out infinite; }
+.b { background: var(--th-raise, #212124); animation: sk 1.6s ease-in-out infinite; }
 .row { display: flex; gap: 16px; align-items: center; }
 .col { display: grid; gap: 10px; }
 .a { width: 84px; height: 84px; }

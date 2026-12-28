@@ -41,7 +41,8 @@ async function main() {
 
   const server = http.createServer((req, res) => {
     if (req.url === '/api/auth/refresh') return res.writeHead(500).end('the real server must not be asked');
-    res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>site</title><p>site</p>');
+    // the page notes what its first script and its first paint see
+    res.writeHead(200, { 'content-type': 'text/html' }).end('<!doctype html><title>site</title><style>:root{--vl-bg:#0b0b0e}body{background:var(--vl-bg)}</style><p>site</p><script>const bg = () => getComputedStyle(document.body).backgroundColor; window.seen = [bg()]; addEventListener("voidlog:theme", () => { window.told = true; }); requestAnimationFrame(() => window.seen.push(bg()));</script>');
   });
   await new Promise((r) => server.listen(0, '127.0.0.1', r));
   const origin = `http://127.0.0.1:${server.address().port}`;
@@ -49,6 +50,10 @@ async function main() {
   let renewals = 0;
   ipcMain.handle('site-login:renew', () => (renewals++, { status: 200, body: { access_token: 'session-valid' } }));
   ipcMain.handle('enhanced-auth:get-data', () => ({ accessToken: null, refreshToken: null, user: null, isAuthenticated: false }));
+
+  // the theme's colours (electron/modules/theme.ts)
+  let dress = { id: 'site', css: ':root { --vl-bg: rgb(20, 12, 4); }', base: 'about:blank' };
+  ipcMain.on('theme:now', (e) => { e.returnValue = dress; });
 
   const win = new BrowserWindow({
     show: false,
@@ -70,6 +75,17 @@ async function main() {
   const renewal = await js(`fetch('/api/auth/refresh', { method: 'POST', credentials: 'include' }).then(async (r) => [r.status, await r.json()])`);
   check(renewals === 1 && renewal[0] === 200 && renewal[1].access_token === 'session-valid', "the app answers the site's renewal", renewal);
   check((await js(`fetch('/other').then((r) => r.status)`)) === 200, 'other requests go to the server as usual');
+
+  const ground = () => js('getComputedStyle(document.body).backgroundColor');
+  const seen = await js('window.seen');
+  check(seen.length > 0 && seen.every((c) => c === 'rgb(20, 12, 4)'), "the theme's colours are there before the page's first script and paint", seen);
+  win.webContents.send('theme:changed', (dress = { ...dress, css: ':root { --vl-bg: rgb(1, 40, 20); }' }));
+  await sleep(100);
+  check((await ground()) === 'rgb(1, 40, 20)', 'another theme changes the page while it is open', await ground());
+  check(await js(`!document.documentElement.hasAttribute('data-theme') && !window.told`), "the page isn't told which theme it is");
+  win.webContents.send('theme:changed', (dress = { id: 'default', css: '', base: 'about:blank' }));
+  await sleep(100);
+  check((await ground()) === 'rgb(11, 11, 14)' && (await js('document.adoptedStyleSheets.length')) === 0, 'Default leaves nothing on the page', await ground());
 
   const user = { userId: 'u1', username: 'TestPilot' };
   win.webContents.send('auth-data-updated', { accessToken: 'not-a-token', refreshToken: null, user, isAuthenticated: true });

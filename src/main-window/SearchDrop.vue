@@ -40,7 +40,7 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped>
-.drop { padding: 4px 8px 8px; font-family: Inter, 'Segoe UI', system-ui, sans-serif; color: #ececf1; }
+.drop { padding: 4px 8px 8px; font-family: Inter, 'Segoe UI', system-ui, sans-serif; color: var(--th-text, #ececf1); }
 </style>
 
 <style>

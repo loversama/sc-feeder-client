@@ -71,7 +71,7 @@ const handleError = () => {
   border-radius: 50%;
   overflow: hidden;
   background-color: #333; /* Fallback background */
-  border: 1px solid #444;
+  border: 1px solid var(--th-line, #444);
 }
 
 .avatar-image {

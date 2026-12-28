@@ -495,12 +495,12 @@ onUnmounted(() => clearInterval(timer));
 
 <style scoped>
 .tele > * + * { margin-top: 16px; }
-.cfg-list { border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
+.cfg-list { border: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); border-radius: 2px; background: var(--th-panel, #0f0f13); }
 .cfg-row { display: grid; grid-template-columns: 96px minmax(0, 1fr) auto auto; min-height: 44px; align-items: center; gap: 12px; padding: 8px 12px; font-size: 13px; }
-.cfg-row + .cfg-row { border-top: 1px solid rgba(255, 255, 255, 0.06); }
-.cfg-name { font-weight: 600; color: #fff; }
+.cfg-row + .cfg-row { border-top: 1px solid var(--th-line-soft, rgba(255, 255, 255, 0.06)); }
+.cfg-name { font-weight: 600; color: var(--th-strong, #fff); }
 .cfg-name.s-ok { color: #4ade80; }
-.cfg-path, .rec-file { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: #a1a1ae; cursor: default; }
+.cfg-path, .rec-file { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; color: var(--th-dim, #a1a1ae); cursor: default; }
 .rec-file { display: block; }
 .cfg-state { display: inline-flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; white-space: nowrap; }
 .cfg-state svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; }
@@ -517,10 +517,10 @@ onUnmounted(() => clearInterval(timer));
 .org-list .el-checkbox { height: 28px; margin-right: 0; }
 .party-box > * + * { margin-top: 10px; }
 .party-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
-.party-name { color: #fff; font-weight: 600; }
+.party-name { color: var(--th-strong, #fff); font-weight: 600; }
 .party-members { margin: 0; padding: 0; list-style: none; }
 .party-members li { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 30px; font-size: 13px; }
-.party-member { color: #fff; }
+.party-member { color: var(--th-strong, #fff); }
 .party-tag {
   margin-left: 6px;
   padding: 0 4px;
@@ -528,12 +528,12 @@ onUnmounted(() => clearInterval(timer));
   font-weight: 700;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: #a1a1ae;
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--th-dim, #a1a1ae);
+  border: 1px solid var(--th-line, rgba(255, 255, 255, 0.15));
 }
 .party-tag.you {
-  color: #0b0b0e;
-  background: rgb(132, 132, 252);
-  border-color: rgb(132, 132, 252);
+  color: var(--th-on-acc, #0b0b0e);
+  background: var(--th-acc, rgb(132, 132, 252));
+  border-color: var(--th-acc, rgb(132, 132, 252));
 }
 </style>

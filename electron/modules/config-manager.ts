@@ -5,6 +5,7 @@ import os from 'node:os';
 import { linuxDefaultLogPath } from './linux-game-paths';
 import { app } from 'electron';
 import { withAllSounds } from '../../shared/feed-events';
+import { readChoice, START_CHOICE, type ThemeChoice } from '../../shared/themes/choice';
 import { askKeyOnce, pickKey } from '../../shared/location/keys';
 import type { UploadRecords } from './log-upload';
 import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../../shared/types';
@@ -70,6 +71,8 @@ const schema = {
     type: 'boolean',
     default: true // Enable by default
   },
+  // The app's look (shared/themes/choice.ts); a name this version doesn't know is kept
+  theme: { type: 'object', default: START_CHOICE },
   // The small broken ship on your own entries in the kill feed
   feedShipPictures: { type: 'boolean', default: true },
   eventFilter: {
@@ -535,6 +538,14 @@ export const getSavedRoute = (): { route: unknown; step: unknown; at?: unknown }
 export function setSavedRoute(saved: { route: unknown; step: number; at: number } | null): void {
   if (saved) (store as any).set('locationRoute', saved);
   else (store as any).delete('locationRoute');
+}
+
+// --- The app's look. Never logged and never sent anywhere. ---
+export const getThemeChoice = (): ThemeChoice => readChoice((store as any).get('theme'));
+export function setThemeChoice(patch: Partial<ThemeChoice>): ThemeChoice {
+  const next = readChoice({ ...getThemeChoice(), ...patch });
+  (store as any).set('theme', next);
+  return next;
 }
 
 // --- Party / org overlay settings (validated by party-overlay-settings.ts) ---
