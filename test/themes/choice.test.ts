@@ -12,9 +12,12 @@ const run = (s: Seat, from: number, to: number, ship: string, busy = false): Sea
   return s;
 };
 
-test('everybody starts at Default', () => {
-  assert.deepEqual(readChoice(undefined), START_CHOICE);
+test('everybody starts with Auto in a ship and Default on foot', () => {
+  assert.deepEqual(readChoice(undefined), { ship: 'auto', foot: 'default' });
   assert.equal(themeNow(START_CHOICE, NO_SEAT, LIST, true), 'default');
+  const seated = run(NO_SEAT, 0, 10, 'DRAK_Cutter');
+  assert.equal(themeNow(START_CHOICE, seated, LIST, true), 'drake');
+  assert.equal(themeNow(START_CHOICE, run(seated, 11, 60, ''), LIST, true), 'default');
 });
 
 test('a stored choice is read, nonsense is not', () => {
@@ -84,7 +87,8 @@ test('while Auto is held back a stored one is Default and nobody looks at the se
   assert.equal(themeNow(auto, run(NO_SEAT, 0, 10, 'DRAK_Cutter'), LIST, false), 'default');
   assert.equal(followsSeat(auto, false), false);
   assert.equal(followsSeat(auto, true), true);
-  assert.equal(followsSeat(START_CHOICE, true), false);
+  assert.equal(followsSeat(START_CHOICE, true), true);
+  assert.equal(followsSeat({ ship: 'default', foot: 'same' }, true), false);
   assert.equal(followsSeat({ ship: 'drake', foot: 'default' }, false), true);
 });
 
