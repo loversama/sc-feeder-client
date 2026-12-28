@@ -1,4 +1,14 @@
 :root[data-theme='misc'] {
+  /* ---- bars: ten gold blocks in a rounded case ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i) {
+    position: relative; -webkit-mask: none; mask: none; border-radius: 1.5px; outline: 1px solid #8d7a54; outline-offset: 1px;
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), var(--th-panel) calc(10% - 1.5px) 10%); }
+  }
+  & .tl .bar:not(.tl-bar) > i, & .tl .vm .tl-bar { outline-offset: 0; }
+  & .tl .sides .tl-bar { outline: none; }
+  & .tl .tl-bar.bad { outline-color: color-mix(in srgb, var(--th-alarm) 70%, transparent); }
+  & .tl .hero .bg { --tl-acc: var(--gold); --tl-acc-hi: var(--gold); --tl-data: var(--gold); color: var(--gold); background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 10%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 24px 100%; }
+
   /* ---- speed: soft gold ---- */
   & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.6; } & .to { stop-opacity: 0.03; } & .line { stroke-width: 1.8; stroke-linejoin: round; } }
 }

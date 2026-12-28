@@ -21,7 +21,6 @@
   & .tl .th-in::before { inset: 4px 0 0; border: 0 solid transparent; border-image: var(--cutbox) 20 / 20px / 0 stretch; background: var(--fill);
     clip-path: polygon(6px -1px, calc(100% - 6px) -1px, calc(100% + 1px) 6px, calc(100% + 1px) calc(100% - 6px), calc(100% - 6px) calc(100% + 1px), 6px calc(100% + 1px), -1px calc(100% - 6px), -1px 6px); }
 
-
   /* ---- title row: a raised tab, the word at the right on a dark pointed plate ---- */
   & .tl .th-head { background: none; border-bottom-color: transparent;
     & .th-mark, & .th-pattern { visibility: hidden; }
@@ -49,14 +48,6 @@
   & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-acc-hi); background: #2b4417; box-shadow: inset 0 0 0 1.5px var(--th-acc); & i { color: inherit; } }
   & .tl .latest { color: #f3cdb6; }
 
-  /* ---- bars: blocks in a copper case ---- */
-  --th-bar-mask: none;
-  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; outline: 1px solid #a5542f; outline-offset: 1px; border-radius: 0;
-    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 1.5px), var(--fill) calc(5% - 1.5px) 5%); } }
-  & .tl :is(.tl-bar, .bar > i):is(.warn, .warn *) { outline-color: #8f7119; }
-  @container p (max-width: 479px) { & .tl :is(.tl-bar, .bar > i)::after { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), var(--fill) calc(10% - 1.5px) 10%) !important; } }
-  & .tl .sides .tl-bar { -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
-
   /* ---- lamps, rows with lime dots, cells, guns ---- */
   & .tl .lamp:not(.bad, .warn) { color: #f3cdb6; border: 0 solid transparent; background: none; border-image: var(--key) 10 fill / 10px / 0 stretch; }
   & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); border-image-source: var(--key-off); }
@@ -67,10 +58,6 @@
   & .tl .tl-cells > * { background: none; box-shadow: 1px 0 0 var(--th-line-soft); }
   & .tl .guns > li { box-shadow: inset 0 0 0 1px var(--th-line-soft); &:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(90deg, #5a3120, #12201b 80%); } }
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -9px -26px; pointer-events: none; border: 0 solid transparent; border-image: svg(`<svg viewBox='0 0 60 40' width='60' height='40'><path d='M1 20L12 1H48L59 20L48 39H12Z' fill='none' stroke='$line' stroke-width='1.6'/></svg>`) 19 13 / 16px 11px / 0 stretch; } }
-
-  & .tl .hero .bg { background: repeating-linear-gradient(0deg, #1d3a33 0 1px, transparent 1px 12.5%) 0 0 / 100% 100%; }
-  & .tl .hero .bg .line { stroke: #ef8a5a; stroke-width: 2.2; }
-  & .tl .hero .bg .area { fill: #b4512a; opacity: 0.35; }
 
   /* ---- ring: the frame and the wedges are drawn in dials.ts ---- */
   & .tl .scope {

@@ -1,4 +1,9 @@
 :root[data-theme='esperia'] {
+  /* ---- bars: ten long blocks ---- */
+  --th-bar-mask: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%);
+  & .tl .hero .bg .line { stroke: #e08a62; stroke-width: 2.2; }
+  & .tl .hero .bg .area { fill: #a53a1f; opacity: 0.4; }
+
   /* ---- speed: hammered corners over embers ---- */
   & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.4; } & .to { stop-opacity: 0.04; } & .area { color: #c5431f; } & .line { stroke: #ff7a48; stroke-width: 2.2; stroke-linejoin: miter; } }
 }

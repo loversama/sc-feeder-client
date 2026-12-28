@@ -47,8 +47,6 @@
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -10px -20px; pointer-events: none; background:
     linear-gradient(var(--th-acc2), var(--th-acc2)) 0 0 / 11px 2.5px no-repeat, linear-gradient(var(--th-acc2), var(--th-acc2)) 0 0 / 2.5px 11px no-repeat, linear-gradient(var(--th-acc2), var(--th-acc2)) 100% 100% / 11px 2.5px no-repeat, linear-gradient(var(--th-acc2), var(--th-acc2)) 100% 100% / 2.5px 11px no-repeat; } }
 
-  & .tl .hero .bg .line { stroke-width: 2.2; }
-
   /* ---- ring: plain, the ship held by four heavy brackets ---- */
   & .tl .scope .bezel { stroke: var(--th-line); stroke-width: 1.2; }
   & .tl .scope .ticks { stroke: #8f6331; stroke-width: 3; }

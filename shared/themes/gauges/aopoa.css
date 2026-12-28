@@ -1,4 +1,11 @@
 :root[data-theme='aopoa'] {
+  /* ---- bars: fine slats in a glass tube ---- */
+  --th-bar-mask: none;
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; border-radius: 2px; overflow: hidden;
+    &::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0 1px, transparent 1px 60%, rgba(0, 0, 0, 0.28)), repeating-linear-gradient(90deg, transparent 0 2.5px, rgba(8, 24, 28, 0.88) 2.5px 4px); } }
+  & .tl .hero .bg .line { stroke-width: 2; }
+  & .tl .hero .bg .area { opacity: 0.3; }
+
   /* ---- speed: jade glass under a bright edge, a plumb line at the highest reading ---- */
   & .tl .hero .bg { opacity: 1; background: linear-gradient(var(--th-line-soft), var(--th-line-soft)) 0 100% / 100% 1px no-repeat; }
   & .tl .tl-spark { & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.9; } & .to { stop-opacity: 0.4; } & .halo { stroke-width: 6; opacity: 0.2; } & .plumb { opacity: 0.6; } & .dot { stroke: var(--th-strong); stroke-width: 7; } }

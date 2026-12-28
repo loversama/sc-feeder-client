@@ -68,14 +68,6 @@
   & .tl .modes > .on { background: var(--th-acc); color: var(--th-on-acc); box-shadow: none; }
   & .tl .seg button.on, & .tl .ov > .bar button.on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: none; & i { color: inherit; } }
 
-  /* ---- bars: ten blocks, the empty ones only outlined ---- */
-  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i) {
-    --blk: var(--th-line); position: relative; background: var(--blk);
-    &::before { content: ''; position: absolute; inset: 1px 0; background: var(--th-panel); -webkit-mask: repeating-linear-gradient(90deg, transparent 0 1px, #000 1px calc(10% - 3px), transparent calc(10% - 3px) 10%); mask: repeating-linear-gradient(90deg, transparent 0 1px, #000 1px calc(10% - 3px), transparent calc(10% - 3px) 10%); }
-    & > * { position: relative; }
-  }
-  & .tl .tl-bar.bad { --blk: color-mix(in srgb, var(--th-alarm) 60%, var(--th-panel)); }
-
   /* ---- lamps, rows, guns ---- */
   & .tl .lamp.nominal { color: var(--th-title); border-color: var(--th-acc2); }
   & .tl .guns > li { background: none; box-shadow: inset 0 0 0 1px var(--th-line-soft); }
@@ -85,9 +77,6 @@
   & .tl .tl-empty::after { content: '\a0--'; }
 
   /* ---- speed: a dot matrix on dashed lines ---- */
-  & .tl .hero .bg .area { display: block; opacity: 0.55; }
-  & .tl .hero .bg .line { stroke-width: 2.5; }
-  & .tl .hero .bg { opacity: 0.85; -webkit-mask: radial-gradient(circle at 50% 50%, #000 1.05px, transparent 1.5px) 0 0 / 3px 3px; mask: radial-gradient(circle at 50% 50%, #000 1.05px, transparent 1.5px) 0 0 / 3px 3px; }
 
   /* ---- ring: double line, degree scale turning with the compass, sides in blocks ---- */
   & .tl .scope .bezel { stroke: var(--th-acc2); }

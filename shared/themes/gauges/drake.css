@@ -1,4 +1,15 @@
 :root[data-theme='drake'] {
+  /* ---- bars: ten blocks, the empty ones only outlined ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i) {
+    --blk: var(--th-line); position: relative; background: var(--blk);
+    &::before { content: ''; position: absolute; inset: 1px 0; background: var(--th-panel); -webkit-mask: repeating-linear-gradient(90deg, transparent 0 1px, #000 1px calc(10% - 3px), transparent calc(10% - 3px) 10%); mask: repeating-linear-gradient(90deg, transparent 0 1px, #000 1px calc(10% - 3px), transparent calc(10% - 3px) 10%); }
+    & > * { position: relative; }
+  }
+  & .tl .tl-bar.bad { --blk: color-mix(in srgb, var(--th-alarm) 60%, var(--th-panel)); }
+  & .tl .hero .bg .area { display: block; opacity: 0.55; }
+  & .tl .hero .bg .line { stroke-width: 2.5; }
+  & .tl .hero .bg { opacity: 0.85; -webkit-mask: radial-gradient(circle at 50% 50%, #000 1.05px, transparent 1.5px) 0 0 / 3px 3px; mask: radial-gradient(circle at 50% 50%, #000 1.05px, transparent 1.5px) 0 0 / 3px 3px; }
+
   /* ---- speed: ground seen by a radar, in dots, a brighter ridge on top ---- */
   & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.95; } & .to { stop-opacity: 0.5; } & .line { stroke: var(--th-acc-hi); stroke-width: 3.5; } }
 }

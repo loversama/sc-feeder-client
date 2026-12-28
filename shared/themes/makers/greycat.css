@@ -45,10 +45,6 @@
   & .tl .modes { background: none; border-color: var(--k-edge); & > * { background: none; } }
   & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-strong); background: corners(#fff, 7px, 1.5px), #343a43; box-shadow: none; }
 
-  /* ---- bars: a coarse comb ---- */
-  --th-bar-mask: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 7px);
-  & .tl .sides .tl-bar { -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 5px); }
-
   /* ---- lamps, rows with an upright bar in front, no boxes ---- */
   & .tl .lamp:not(.bad, .warn) { border-color: transparent; background: none; color: var(--th-text); border-image: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M.5 .5H39.500V31L31 39.500H.5Z' fill='$panel' stroke='$line'/></svg>`) 12 fill / 12px / 0 stretch; }
   & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); border-image-source: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M.5 .5H39.500V31L31 39.500H.5Z' fill='none' stroke='$lineSoft'/></svg>`); }
@@ -60,10 +56,6 @@
   & .tl .tl-cells > :last-child { background: none; }
   & .tl .guns > li { background: none; box-shadow: inset 0 0 0 1px var(--th-line-soft); border-left-color: var(--th-line); &:is(.ready, .powered) { border-left-color: #fff; background: repeating-linear-gradient(115deg, #23272e 0 2px, transparent 2px 9px); } }
   & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: 3px -58px; pointer-events: none; background: repeating-linear-gradient(115deg, var(--th-line) 0 2px, transparent 2px 6px) 0 50% / 38px 7px no-repeat, repeating-linear-gradient(115deg, var(--th-line) 0 2px, transparent 2px 6px) 100% 50% / 38px 7px no-repeat; } }
-
-  & .tl .hero .bg { background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 25%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 36px 100%; border-right: 1px solid var(--th-line-soft); }
-  & .tl .hero .bg .line { stroke-width: 2; }
-  & .tl .hero .bg .area { opacity: 0.12; }
 
   /* ---- ring: a drawing with crosses in the four gaps, cross lines through the middle ---- */
   & .tl .scope .bezel { stroke: none; }

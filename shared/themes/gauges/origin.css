@@ -1,4 +1,10 @@
 :root[data-theme='origin'] {
+  /* ---- bars: ten slanted slats ---- */
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i) { transform: skewX(-24deg); }
+  & .tl .hero .bg { background: repeating-linear-gradient(90deg, var(--th-line-soft) 0 1px, transparent 1px 28px); }
+  & .tl .hero .bg .area { display: block; opacity: 0.2; }
+  & .tl .hero .bg { opacity: 0.9; }
+
   /* ---- speed: one thin line across the lit scale, nothing under it ---- */
   & .tl .hero .bg { opacity: 1; & .area { display: none; } & .line { stroke-width: 1.6; } }
   /* ---- hull and shields: slim ladders with a pointer at the level ---- */

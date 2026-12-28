@@ -1,4 +1,10 @@
 :root[data-theme='rsi'] {
+  /* ---- bars: a fine comb ---- */
+  --th-bar-mask: repeating-linear-gradient(90deg, #000 0 2px, transparent 2px 4px);
+  & .tl .hero .bg { border-inline: 1px solid var(--th-line); background: var(--ruler), linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 20%, linear-gradient(90deg, var(--th-line-soft) 1px, transparent 1px) 0 0 / 30px 100%; }
+  & .tl .hero .bg .line { stroke-width: 1.8; }
+  & .tl .hero .bg .area { opacity: 0.14; }
+
   /* ---- speed: a hairline on measuring paper ---- */
   & .tl .hero .bg { opacity: 1; & .area { opacity: 0.1; } & .line { stroke: var(--th-acc-hi); stroke-width: 1.5; } }
   /* ---- the four sides: ladders side by side ---- */

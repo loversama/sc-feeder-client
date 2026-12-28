@@ -1,4 +1,15 @@
 :root[data-theme='banu'] {
+  /* ---- bars: blocks in a copper case ---- */
+  --th-bar-mask: none;
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; outline: 1px solid #a5542f; outline-offset: 1px; border-radius: 0;
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 1.5px), var(--fill) calc(5% - 1.5px) 5%); } }
+  & .tl :is(.tl-bar, .bar > i):is(.warn, .warn *) { outline-color: #8f7119; }
+  @container p (max-width: 479px) { & .tl :is(.tl-bar, .bar > i)::after { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), var(--fill) calc(10% - 1.5px) 10%) !important; } }
+  & .tl .sides .tl-bar { -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
+  & .tl .hero .bg { background: repeating-linear-gradient(0deg, #1d3a33 0 1px, transparent 1px 12.5%) 0 0 / 100% 100%; }
+  & .tl .hero .bg .line { stroke: #ef8a5a; stroke-width: 2.2; }
+  & .tl .hero .bg .area { fill: #b4512a; opacity: 0.35; }
+
   /* ---- speed: a thin copper line with hard corners over warm light ---- */
   & .tl .tl-spark { & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.6; } & .to { stop-opacity: 0.05; } & .halo { stroke-width: 6; opacity: 0.16; } }
   & .tl .hero .bg { opacity: 1; color: #f0713a; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.75; } & .line { stroke: #ff7d42; stroke-width: 1.8; stroke-linejoin: miter; } & .dot { stroke: #ffd9c2; stroke-width: 6; } }
