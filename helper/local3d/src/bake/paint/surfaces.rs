@@ -177,8 +177,8 @@ impl<'a> Surfaces<'a> {
         Ok(self.pictures.len())
     }
 
-    /// The colour and normal pictures a sub-material names, by their endings.
-    pub fn pictures_of(&mut self, files: &mut Files, mtl: &str, index: usize) -> R<(Option<String>, Option<String>)> {
+    /// The colour and normal pictures a sub-material names, by their endings. `plain`: a normal map called `_normal` too.
+    pub fn pictures_of(&mut self, files: &mut Files, mtl: &str, index: usize, plain: bool) -> R<(Option<String>, Option<String>)> {
         let subs = self.sub_materials(files, mtl)?;
         let Some(sub) = subs.as_ref().and_then(|s| s.get(index)) else { return Ok((None, None)) };
         let mut all = Vec::new();
@@ -189,7 +189,7 @@ impl<'a> Surfaces<'a> {
                 endings.iter().any(|e| stem.to_ascii_lowercase().ends_with(e)).then(|| format!("{stem}.png"))
             })
         };
-        Ok((named(&["_diff"]), named(&["_ddna", "_ddn"])))
+        Ok((named(&["_diff"]), named(&["_ddna", "_ddn"]).or_else(|| if plain { named(&["_normal"]) } else { None })))
     }
 
     fn describe(&mut self, files: &mut Files, mtl: &str, index: usize, pal: &str) -> R<Option<(String, Surface)>> {
