@@ -15,8 +15,10 @@ export type MemoryGuardDeps = {
   log(line: string): void;
   /** How the app draws now: by the graphics card or in software. */
   drawing(): string;
-  /** Load the popped-out Telemetry window again. */
-  reload(): void;
+  /** The player has a mouse button down or is typing in the popped-out window. */
+  busy(): boolean;
+  /** Load the popped-out Telemetry window again. `shared`: other pages live in its process. */
+  restart(shared: boolean): Promise<void>;
   now(): number;
 };
 
@@ -28,6 +30,54 @@ export const LINE_EVERY_MS = 5 * 60_000;
 export const RELOAD_EVERY_MS = 10 * 60_000;
 /** A check this much early still counts as CHECK_MS after the one before (timers are not exact). */
 const SLACK_MS = 1000;
+
+/** The tabs of the Telemetry page. Any other text of a selected tab could be anything, a player's name too. */
+const TABS = ['auto', 'pilot', 'crew', 'on foot', 'minimal', 'log', 'org', 'party', 'cams'];
+export const tabName = (text: string): string => (TABS.includes(text.trim().toLowerCase()) ? text.trim().toLowerCase() : 'other');
+
+/** A button seen going down counts as held this long at most: letting go outside the window is not always heard. */
+const HELD_MS = 30_000;
+/** This long after a key the player is still typing. */
+const TYPING_MS = 5000;
+
+export function createInputWatch(now: () => number): { saw(type: string): void; busy(): boolean } {
+  let down = -Infinity;
+  let key = -Infinity;
+  return {
+    saw(type) {
+      if (type === 'mouseDown') down = now();
+      else if (type === 'mouseUp') down = -Infinity;
+      else if (type === 'keyDown' || type === 'rawKeyDown' || type === 'char') key = now();
+    },
+    busy: () => now() - down < HELD_MS || now() - key < TYPING_MS,
+  };
+}
+
+export type RestartIo = {
+  /** End the page's process, without a crash report. */
+  end(): void;
+  /** True once the process is gone; false after `ms`. */
+  gone(ms: number): Promise<boolean>;
+  reload(): void;
+  /** True once the page has loaded; false after `ms`. */
+  loaded(ms: number): Promise<boolean>;
+  /** Close this window and open it again, where it was. */
+  reopen(): void;
+};
+
+export const ANSWER_MS = 5000;
+
+/** A process of its own is ended first (a stuck page does not reload itself); a shared one never. */
+export async function restartWindow(w: RestartIo, shared: boolean): Promise<void> {
+  if (!shared) {
+    const gone = w.gone(ANSWER_MS);
+    w.end();
+    await gone;
+  }
+  const loaded = w.loaded(ANSWER_MS);
+  w.reload();
+  if (!(await loaded)) w.reopen();
+}
 
 const mb = (kb: number) => `${Math.round(kb / 1024)} MB`;
 
@@ -59,7 +109,8 @@ export function createMemoryGuard(d: MemoryGuardDeps): { check(): Promise<void>;
       let reload = false;
       if (!its || its.kb <= RELOAD_KB) over = null;
       else if (over === null) over = now;
-      else if (now - over >= CHECK_MS - SLACK_MS && now - reloadAt >= RELOAD_EVERY_MS) reload = true;
+      // not under the player's hand: the next check tries again
+      else if (now - over >= CHECK_MS - SLACK_MS && now - reloadAt >= RELOAD_EVERY_MS && !d.busy()) reload = true;
 
       if (biggest && (total > TOTAL_KB || biggest.kb > ONE_KB) && now - lineAt >= LINE_EVERY_MS) {
         lineAt = now;
@@ -72,7 +123,7 @@ export function createMemoryGuard(d: MemoryGuardDeps): { check(): Promise<void>;
         reloadAt = now;
         over = null;
         d.log(`The Telemetry window held ${mb(its!.kb)} for ${CHECK_MS / 1000} s: loading it again`);
-        d.reload();
+        await d.restart(pages.some((w) => !w.popout && w.pid === popout!.pid));
       }
     },
   };

@@ -1,18 +1,19 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createMemoryGuard, type ProcessUse } from '../../electron/modules/memory-guard';
+import { createInputWatch, createMemoryGuard, restartWindow, tabName, type ProcessUse, type RestartIo } from '../../electron/modules/memory-guard';
 
 const GB = 1024 * 1024;
 
 function setup() {
-  const w = { now: 0, lines: [] as string[], reloads: 0, popout: 0.2 * GB, gpu: 0.3 * GB };
+  const w = { now: 0, lines: [] as string[], reloads: 0, shared: [] as boolean[], busy: false, mainPid: 9, popout: 0.2 * GB, gpu: 0.3 * GB };
   const guard = createMemoryGuard({
     processes: (): ProcessUse[] => [{ pid: 1, type: 'Browser', kb: 0.2 * GB, cpu: 0 }, { pid: 2, type: 'GPU', kb: w.gpu, cpu: 3 }, { pid: 3, type: 'Tab', kb: w.popout, cpu: 37.4 }],
-    pages: () => [{ pid: 3, page: 'telemetry.html', popout: true }],
+    pages: () => [{ pid: 3, page: 'telemetry.html', popout: true }, { pid: w.mainPid, page: 'web-content.html', popout: false }],
     about: async () => 'tab Org, 5 canvases',
     drawing: () => 'compositing disabled_software',
     log: (l) => w.lines.push(l),
-    reload: () => w.reloads++,
+    busy: () => w.busy,
+    restart: async (shared) => void (w.reloads++, w.shared.push(shared)),
     now: () => w.now,
   });
   /** One check, 30 s after the one before. */
@@ -78,4 +79,47 @@ test('each loss of the graphics process is one line with the reason and the coun
   ]);
   for (let i = 0; i < 50; i++) guard.graphicsGone('crashed');
   assert.equal(w.lines.length, 20);
+});
+
+test('two pages in one process: said so to the restart, and not under the player\'s hand', async () => {
+  const { w, after } = setup();
+  w.popout = 2.5 * GB;
+  w.busy = true;
+  await after(5);
+  assert.equal(w.reloads, 0);
+  w.busy = false;
+  w.mainPid = 3;
+  await after(1);
+  assert.deepEqual(w.shared, [true]);
+});
+
+test('a shared process is never ended; a page that does not load again is closed and opened', async () => {
+  for (const [shared, loads, done] of [[false, true, ['end', 'reload']], [true, true, ['reload']], [true, false, ['reload', 'reopen']], [false, false, ['end', 'reload', 'reopen']]] as const) {
+    const did: string[] = [];
+    const io: RestartIo = { end: () => did.push('end'), gone: async () => true, reload: () => did.push('reload'), loaded: async () => loads, reopen: () => did.push('reopen') };
+    await restartWindow(io, shared);
+    assert.deepEqual(did, done, `shared ${shared}, loads ${loads}`);
+  }
+});
+
+test('only the names of our own tabs are written', () => {
+  assert.deepEqual(['Org', ' On foot ', 'Cams', 'Test_Ava', ''].map(tabName), ['org', 'on foot', 'cams', 'other', 'other']);
+});
+
+test('a held button and fresh typing count as the player\'s hand', () => {
+  let now = 0;
+  const input = createInputWatch(() => now);
+  assert.equal(input.busy(), false);
+  input.saw('mouseDown');
+  assert.equal(input.busy(), true);
+  input.saw('mouseUp');
+  assert.equal(input.busy(), false);
+  input.saw('keyDown');
+  now = 4000;
+  assert.equal(input.busy(), true);
+  now = 6000;
+  assert.equal(input.busy(), false);
+  input.saw('mouseDown');
+  now += 31_000;
+  assert.equal(input.busy(), false, 'a button never let go does not hold for ever');
 });
