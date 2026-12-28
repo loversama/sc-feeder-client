@@ -6,14 +6,17 @@ import { signOut, type SignOutSteps } from '../../electron/modules/sign-out';
 function world(over: Partial<SignOutSteps> = {}) {
   const done: string[] = [];
   const step = (name: string) => async () => void done.push(name);
+  const note = (name: string) => () => void done.push(name);
   const steps: SignOutSteps = {
     forget: step('forget'),
-    disconnect: () => void done.push('disconnect'),
-    announce: () => void done.push('announce'),
+    disconnect: note('disconnect'),
+    announce: note('announce'),
     clearWeb: step('clearWeb'),
     tellServer: step('tellServer'),
     guest: step('guest'),
-    connect: () => void done.push('connect'),
+    dropGuest: note('dropGuest'),
+    connect: note('connect'),
+    signedInAgain: () => false,
     ...over,
   };
   return { done, steps };
@@ -28,4 +31,31 @@ test('the old connection is closed and the windows told before the slow clean-up
   release();
   await running;
   assert.deepEqual(w.done, ['forget', 'disconnect', 'announce', 'tellServer', 'guest', 'connect', 'announce']);
+});
+
+test('a server that never answers does not hold the sign-out', async () => {
+  const signals: AbortSignal[] = [];
+  const hang = (signal: AbortSignal) => {
+    signals.push(signal);
+    return new Promise<void>(() => {});
+  };
+  const w = world({ tellServer: hang, guest: hang, limitMs: 10 });
+  await signOut(w.steps);
+  assert.deepEqual(signals.map((s) => s.aborted), [true, true]);
+  assert.deepEqual(w.done.slice(-2), ['connect', 'announce']);
+});
+
+test('a sign-in during the clean-up stays: no guest, no second connection, handed out again', async () => {
+  let again = false;
+  const w = world({ clearWeb: async () => void (again = true), signedInAgain: () => again });
+  await signOut(w.steps);
+  assert.deepEqual(w.done, ['forget', 'disconnect', 'announce', 'tellServer', 'dropGuest', 'announce']);
+});
+
+test('a sign-in while the guest token is asked for wins over the guest', async () => {
+  let again = false;
+  const w = world({ guest: async () => void (again = true), signedInAgain: () => again });
+  await signOut(w.steps);
+  assert.ok(!w.done.includes('connect'));
+  assert.deepEqual(w.done.slice(-2), ['dropGuest', 'announce']);
 });
