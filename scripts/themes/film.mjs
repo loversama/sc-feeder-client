@@ -51,10 +51,10 @@ const open = async (theme) => {
 
 const shot = async (file) => fs.writeFileSync(file, Buffer.from((await cdp('Page.captureScreenshot', { format: 'jpeg', quality: 90 })).data, 'base64'));
 const HOLD = `
-  window.held = () => document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && a.effect?.target?.matches?.('.wg > *, .th-shutter, .scope.under > *, .main > *'));
+  window.held = () => document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && a.effect?.target?.matches?.('.wg-i, .th-shutter, .scope.under > *, .tl-panel > .in > .body, .main > *'));
   window.tab = (n) => [...document.querySelectorAll('.rail button')].find((b) => b.textContent.trim() === n).click();
   // does it, waits for the page to change, and holds the clock of everything that moves
-  window.go = async (f) => { const changed = new Promise((r) => { const o = new MutationObserver(() => (o.disconnect(), r())); o.observe(document.querySelector('.wg'), { childList: true }); setTimeout(r, 4000); }); f(); await changed; await new Promise((r) => setTimeout(r, 0)); window.all = held(); for (const a of all) a.pause(); return Math.max(0, ...all.map((a) => a.effect.getComputedTiming().endTime)); };
+  window.go = async (f) => { for (const a of window.all ?? []) if (a.playState === 'paused') a.play(); const changed = new Promise((r) => { const o = new MutationObserver(() => (o.disconnect(), r())); o.observe(document.querySelector('.wg'), { childList: true }); setTimeout(r, 4000); }); f(); await changed; await new Promise((r) => setTimeout(r, 0)); window.all = held(); for (const a of all) a.pause(); return Math.max(0, ...all.map((a) => a.effect.getComputedTiming().endTime)); };
   window.to = async (t) => { for (const a of all) { if (a.playState === 'finished') continue; if (a.effect.getComputedTiming().endTime <= t) a.finish(); else a.currentTime = t; } await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); };`;
 const FRAME = 1000 / 60;
 const STEPS = [
@@ -65,6 +65,7 @@ const STEPS = [
   ['A click on Auto', `tab('Auto')`],
   ['Auto: you left the ship', `(window.__vitals = { hr: 80 }, __push())`],
   ['Auto: back in the ship', `(window.__vitals = null, __push())`],
+  ['Reduced motion goes on in the middle of a click, then another click', `tab('Crew')`, `tab('Log')`, 'reduce'],
 ];
 for (const theme of themes.split(',')) {
   await open(theme); await run(HOLD);
@@ -73,16 +74,18 @@ for (const theme of themes.split(',')) {
   let n = 0;
   const picture = async (times, caption, moving) => { const f = `${String(++n).padStart(4, '0')}.jpg`; await shot(path.join(dirOf, f)); list.push([f, times, caption, moving]); };
   await picture(40, 'Pilot', false);
-  for (const [caption, first, second] of STEPS) {
+  for (const [caption, first, second, reduce] of STEPS) {
     let end = await run(`go(() => ${first})`), t = 0;
     if (second) {
       for (; t < 65; t += FRAME) { await run(`to(${t})`); await picture(1, caption, true); }
+      if (reduce) await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
       end = await run(`go(() => ${second})`); t = 0;
     }
     for (; t <= end + FRAME; t += FRAME) { await run(`to(${t})`); await picture(1, caption, true); }
     await sleep(caption.startsWith('Auto: you') ? 4200 : 200); // straight back would take Auto longer
     await picture(50, caption, false);
   }
+  await cdp('Emulation.setEmulatedMedia', { features: [] });
   fs.writeFileSync(path.join(dirOf, 'list.json'), JSON.stringify(list));
   console.log(theme, n, 'pictures');
 }

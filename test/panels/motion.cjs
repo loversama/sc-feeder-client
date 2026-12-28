@@ -17,7 +17,7 @@ const TOOLS = `
   window.host = () => document.querySelector('.wg-host');
   window.panels = () => Object.fromEntries([...document.querySelectorAll('.wg > [data-id]')].map((e) => { const r = e.getBoundingClientRect(); return [e.dataset.id, [r.x, r.y, r.width, r.height].map((n) => Math.round(n)).join()]; }));
   window.old = () => document.querySelectorAll('.th-shutter').length;
-  window.moving = () => document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && a.playState !== 'finished' && a.effect.target?.closest('.wg') && (a.effect.target.matches('.wg > *, .th-shutter, .scope.under > *')));
+  window.moving = () => document.getAnimations().filter((a) => !(a instanceof CSSAnimation) && !(a instanceof CSSTransition) && a.playState !== 'finished' && a.effect.target?.closest('.wg') && (a.effect.target.matches('.wg-i, .th-shutter, .scope.under > *, .tl-panel > .in > .body')));
   window.look = () => ({ ends: moving().map((a) => a.effect.getComputedTiming().endTime), moves: [...new Set(moving().flatMap((a) => a.effect.getKeyframes().flatMap((k) => Object.keys(k))))].filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k)), old: old(), bar: host().offsetWidth - host().clientWidth });
   true`;
 

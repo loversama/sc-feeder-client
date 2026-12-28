@@ -34,9 +34,14 @@ export const still = () => typeof matchMedia !== 'function' || matchMedia('(pref
 
 export const motionNow = () => motionOf(document.documentElement.dataset.theme ?? '');
 
+/** Everything a change moves. */
+export const MOVED = '.wg-i, .th-shutter, .scope.under > *, .tl-panel > .in > .body';
+
+/** Frame, title and ground of a new panel are there at once; what it says lights up. In some looks the whole panel travels. */
 export function settle(el: HTMLElement, m: Motion, at: Box, page: { w: number }): void {
-  if (m.x || m.y || m.scale !== 1) el.animate({ transform: [startOf(m, at, page), 'none'] }, { duration: m.ms, easing: m.curve });
-  if (m.from < 1) el.animate({ opacity: [m.from, 1] }, { duration: m.light });
+  const body = el.querySelector<HTMLElement>(':scope > .tl-panel > .in > .body') ?? el;
+  if (m.x || m.y || m.scale !== 1) (m.whole ? el : body).animate({ transform: [startOf(m, at, page), 'none'] }, { duration: m.ms, easing: m.curve });
+  if (m.from < 1) body.animate({ opacity: [m.from, 1] }, { duration: m.light });
   if (m.special === 'shutter') shut(el, m);
   if (m.special === 'fields') for (const f of el.querySelectorAll('.scope.under > :first-child')) f.animate({ transform: ['scale(0.45)', 'none'], opacity: [0.2, 1] }, { duration: m.ms, easing: m.curve });
 }
@@ -58,6 +63,6 @@ function shut(el: HTMLElement, m: Motion): void {
 }
 /** Reduced motion, or a hidden window: what still moves is at its end now. */
 export function halt(grid: HTMLElement): void {
-  for (const a of grid.getAnimations({ subtree: true })) if ((a.effect as KeyframeEffect).target?.matches('.wg-i, .th-shutter, .scope.under > *') && !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)) a.cancel();
+  for (const a of grid.getAnimations({ subtree: true })) if ((a.effect as KeyframeEffect).target?.matches(MOVED) && !(a instanceof CSSAnimation) && !(a instanceof CSSTransition)) a.cancel();
   for (const plate of grid.querySelectorAll('.th-shutter')) plate.remove();
 }
