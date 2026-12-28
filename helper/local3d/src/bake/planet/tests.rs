@@ -13,6 +13,24 @@ fn closing_a_map_takes_the_seam_out() {
 }
 
 #[test]
+fn a_half_size_height_map_is_read_up_to_twice_as_many_values() {
+    // 4 wide, 2 high
+    let out = doubled(&[0, 100, 200, 300, 1000, 1100, 1200, 1300], 4);
+    assert_eq!(out.len(), 32);
+    // between two values a quarter of the way; the western edge leans to the eastern one
+    assert_eq!(&out[..4], &[75, 25, 75, 125]);
+    // the poles' rows keep their own values, the ones between lean to each other
+    assert_eq!([out[1], out[9], out[17], out[25]], [25, 275, 775, 1025]);
+}
+
+#[test]
+fn a_height_map_of_another_size_is_refused() {
+    let mut file = b"DDS ".to_vec();
+    file.resize(128 + 64, 0);
+    assert!(heights_of(&file).is_err());
+}
+
+#[test]
 fn a_recipe_without_a_colour_is_refused() {
     assert!(Recipe::read(r#"{"height":{"min":-1,"max":1},"cloudSeed":1}"#).is_err());
 }

@@ -12,6 +12,13 @@ import { MISSING, sitesDir } from './tiles-run';
 /** The files the map's planet engine loads, by the name each is listed under. */
 export const PLANET_FILES = { height: 'height.bin', climate: 'climate.bin', depth: 'depth.bin', cover: 'coverage.bin', ecology: 'ecology.json', sites: 'sites.json', terrain: 'terrain.png', weather: 'weather.png', soil: 'soil.png', leaves: 'birch.png', crown: 'crown.png', tree0: 'birch0.json', tree1: 'birch1.json' } as const;
 
+/** What a recipe asks for beyond every planet's files: forests and places need a `radius`, the ground close up `closeUp`. */
+export function planetFiles(recipe: Planet['recipe']): [string, string][] {
+  const { radius, closeUp } = recipe as { radius?: unknown; closeUp?: unknown };
+  const forests = ['cover', 'ecology', 'sites'], near = ['soil', 'leaves', 'crown', 'tree0', 'tree1'];
+  return Object.entries(PLANET_FILES).filter(([key]) => (forests.includes(key) ? !!radius : near.includes(key) ? !!closeUp : true));
+}
+
 type Line = { ok?: boolean; data?: unknown; error?: unknown };
 type Helper = { send(jobs: string[]): Promise<Line[]> };
 
@@ -22,7 +29,9 @@ const near = (got: number, approved?: number) => approved === undefined || (got 
 export function unlikePlanet(report: { land?: number; cloud?: number }, expect?: Planet['expect']): string | null {
   for (const key of ['land', 'cloud'] as const) {
     const got = report[key];
-    if (got === undefined || !(got > 0 && got < 1)) return `${key} is ${got ?? 'unknown'}`;
+    // none or all of it only where that was approved: a planet without sea is land all over
+    const whole = got !== undefined && got === expect?.[key] && (got === 0 || got === 1);
+    if (!whole && (got === undefined || !(got > 0 && got < 1))) return `${key} is ${got ?? 'unknown'}`;
     if (!near(got, expect?.[key])) return `${key} is ${got}, approved ${expect![key]}`;
   }
   return null;
@@ -57,7 +66,7 @@ export async function buildPlanet(id: string, planet: Planet, helper: Helper, he
   const reads = ((read?.ok && read.data) || []) as Reads;
   await fs.mkdir(out, { recursive: true });
   const files: Listed & Record<string, { sha256?: string }> = {};
-  for (const [key, name] of Object.entries(PLANET_FILES)) {
+  for (const [key, name] of planetFiles(planet.recipe)) {
     const data = await fs.readFile(path.join(helperDir, 'planet', planet.body, name));
     const sha256 = createHash('sha256').update(data).digest('hex');
     const file = `${id}.${key}.${sha256.slice(0, 12)}${path.extname(name)}`;

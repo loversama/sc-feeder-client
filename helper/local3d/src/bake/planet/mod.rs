@@ -81,10 +81,39 @@ pub struct Maps {
     pub plants: Option<(cover::General, Vec<cover::Rule>)>,
 }
 
-/// The height map file: raw 16 bit values behind the header.
+/// The height map file: raw 16 bit values behind the header. A planet with half as many each way (Nyx II) is read up to
+/// the full size, so that everything after works on one size.
 pub fn heights_of(file: &[u8]) -> R<Vec<u16>> {
-    let body = file.get(128..).filter(|b| b.len() == W * H * 2 && file.starts_with(b"DDS ")).ok_or("not the height map")?;
-    Ok(body.as_chunks::<2>().0.iter().map(|&b| u16::from_le_bytes(b)).collect())
+    let body = file.get(128..).filter(|_| file.starts_with(b"DDS ")).ok_or("not the height map")?;
+    let values = || body.as_chunks::<2>().0.iter().map(|&b| u16::from_le_bytes(b)).collect::<Vec<u16>>();
+    if body.len() == W * H * 2 {
+        Ok(values())
+    } else if body.len() == W / 2 * (H / 2) * 2 {
+        Ok(doubled(&values(), W / 2))
+    } else {
+        Err("not the height map".into())
+    }
+}
+
+/// Twice as many values each way, each between the ones it came from; east and west meet, the poles don't.
+fn doubled(a: &[u16], w: usize) -> Vec<u16> {
+    let h = a.len() / w;
+    let mut out = vec![0u16; a.len() * 4];
+    out.par_chunks_mut(w * 2).enumerate().for_each(|(y, row)| {
+        // where this row's middle lies among the rows it came from
+        let at = (y as f32 + 0.5) / 2.0 - 0.5;
+        let (top, fy) = (at.floor(), at - at.floor());
+        let line = |j: f32| (j.max(0.0) as usize).min(h - 1) * w;
+        let (top, low) = (line(top), line(top + 1.0));
+        for (x, v) in row.iter_mut().enumerate() {
+            let at = (x as f32 + 0.5) / 2.0 - 0.5;
+            let (west, fx) = (at.floor(), at - at.floor());
+            let (i, k) = ((west as isize).rem_euclid(w as isize) as usize, (west as isize + 1).rem_euclid(w as isize) as usize);
+            let along = |line: usize| a[line + i] as f32 + (a[line + k] as f32 - a[line + i] as f32) * fx;
+            *v = (along(top) + (along(low) - along(top)) * fy).round() as u16;
+        }
+    });
+    out
 }
 
 /// The value of a key in the planet's rules file (`<body>.ale`): a chunk file whose large part is one JSON text, of

@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { test } from 'node:test';
-import { buildPlanet, PLANET_FILES, unlikePlanet } from '../../electron/modules/planet-run';
+import { buildPlanet, PLANET_FILES, planetFiles, unlikePlanet } from '../../electron/modules/planet-run';
 import { loadPaint, planetOf } from '../../electron/modules/station-paint';
 
 const planet = { system: 'sys', body: 'body1', recipe: { seed: 1 }, expect: { land: 0.5, cloud: 0.2 } };
@@ -13,6 +13,13 @@ test('a planet is built only near its approved numbers', () => {
   assert.match(unlikePlanet({ land: 0.1, cloud: 0.2 }, planet.expect)!, /land/);
   assert.match(unlikePlanet({ land: 0.5, cloud: 0 }, planet.expect)!, /cloud/);
   assert.match(unlikePlanet({}, undefined)!, /land/);
+});
+
+test('a planet without sea or forests is one too', () => {
+  assert.equal(unlikePlanet({ land: 1, cloud: 0.2 }, { land: 1, cloud: 0.2 }), null);
+  assert.match(unlikePlanet({ land: 1, cloud: 0.2 }, undefined)!, /land/);
+  assert.deepEqual(planetFiles({}).map(([key]) => key), ['height', 'climate', 'depth', 'terrain', 'weather']);
+  assert.equal(planetFiles({ radius: 1, closeUp: {} }).length, Object.keys(PLANET_FILES).length);
 });
 
 test('a planet whose names could leave the folder is not one', () => {
@@ -81,7 +88,8 @@ test('the files are listed by what is in them, and a failed job builds nothing',
       return [{ ok: true, data: { land: 0.5, cloud: 0.2 } }];
     },
   };
-  const made = await buildPlanet('far-1', planet, helper, helperDir, path.join(dir, 'out'), path.join(dir, 'keep'));
+  const whole = { ...planet, recipe: { radius: 1, closeUp: {} } };
+  const made = await buildPlanet('far-1', whole, helper, helperDir, path.join(dir, 'out'), path.join(dir, 'keep'));
   assert.deepEqual(Object.keys(made.files), ['height', 'climate', 'depth', 'cover', 'ecology', 'sites', 'terrain', 'weather', 'soil', 'leaves', 'crown', 'tree0', 'tree1']);
   assert.match(made.files.height.file, /^far-1\.height\.[0-9a-f]{12}\.bin$/);
   assert.equal((await fs.readdir(path.join(dir, 'out'))).length, 13);
