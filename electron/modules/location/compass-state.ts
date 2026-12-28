@@ -126,6 +126,10 @@ export function goalMarkers(me: LivePosition, goals: MissionGoal[]): CompassMark
 /** At most this many of your own markers, nearest first. */
 export const OWN_MAX = 3;
 
+/** The automatic "Your ship", and how near counts as at it. */
+const SHIP_KEY = 'marker:moment-ship';
+export const AT_SHIP_M = 30;
+
 /** Your own markers within a million miles, in your system: on your planet or moon with the way there. */
 export function ownMarks(me: LivePosition, myPoint: Vec | null, markers: OwnMarker[], now: number): CompassMarker[] {
   const body = me.bodyId ? bodyById(me.bodyId) : null;
@@ -139,6 +143,8 @@ export function ownMarks(me: LivePosition, myPoint: Vec | null, markers: OwnMark
     if (!point || apart(from, point) > NEAR_M) continue;
     const w = o.bodyId ? wayTo(me, o) : null;
     out.push({ key: o.key, label: o.name, kind: 'marker', approx, bearing: w?.bearing ?? (body ? bearing(me, spotOn(body, point, now)) : 0), distance: w?.distance ?? apart(from, point) });
+    // your own ship is no mark while you stand at it, as far as the position can tell
+    if (o.key === SHIP_KEY && out[out.length - 1].distance < Math.max(AT_SHIP_M, me.error)) out.pop();
   }
   return out.sort((a, b) => a.distance - b.distance).slice(0, OWN_MAX);
 }
@@ -340,6 +346,14 @@ export const DROP_MS = 10_000;
 /** The strip shows once a heading has held this long, and goes this long after it is lost. */
 export const SHOW_AFTER_MS = 2000;
 export const HIDE_AFTER_MS = 3000;
+/**
+ * On foot the direction is read off the screen and drops out at any moment. One reading lasts 4 s, so one alone never
+ * brings the compass up; once up it stays through a gap; and after it has gone it is slower to come back.
+ */
+export const FOOT_SHOW_MS = 5000;
+export const FOOT_HOLD_MS = 10_000;
+export const FOOT_BACK_MS = 10_000;
+export const FOOT_AGAIN_MS = 60_000;
 
 /**
  * No compass where there is no heading to trust: only the ship's own counts, not a direction walked and not none.
@@ -349,22 +363,31 @@ export class StripGate {
   #since: number | null = null;
   #lostSince: number | null = null;
   #shown: CompassState | null = null;
+  #goneAt: number | null = null;
 
-  next(state: CompassState | null, now: number): CompassState | null {
+  /** `aboard`: in a ship, where the heading is the ship's own. */
+  next(state: CompassState | null, now: number, aboard = true): CompassState | null {
     if (state?.strip === 'nose') {
       this.#lostSince = null;
       this.#since ??= now;
-      return this.#shown || now - this.#since >= SHOW_AFTER_MS ? (this.#shown = state) : null;
+      const again = this.#goneAt !== null && now - this.#goneAt < FOOT_AGAIN_MS;
+      const wait = aboard ? SHOW_AFTER_MS : again ? FOOT_BACK_MS : FOOT_SHOW_MS;
+      return this.#shown || now - this.#since >= wait ? (this.#shown = state) : null;
     }
     this.#since = null;
     if (!this.#shown) return null;
     this.#lostSince ??= now;
-    if (now - this.#lostSince >= HIDE_AFTER_MS) this.#shown = null;
+    if (now - this.#lostSince >= (aboard ? HIDE_AFTER_MS : FOOT_HOLD_MS)) {
+      this.#shown = null;
+      this.#goneAt = now;
+    }
+    // held on foot: the strip stands where it was, the marks and their distances go on
+    if (!aboard && this.#shown && state) return { ...this.#shown, markers: state.markers.map(({ dir: _, ...m }) => m), more: state.more };
     return this.#shown;
   }
 
   /** A menu, death or no game: gone at once. */
   reset(): void {
-    this.#since = this.#lostSince = this.#shown = null;
+    this.#since = this.#lostSince = this.#shown = this.#goneAt = null;
   }
 }

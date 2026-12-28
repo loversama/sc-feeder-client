@@ -12,7 +12,7 @@ import { StoreSchema, SessionInfo, EventCategory, SoundPreferences } from '../..
 import type { LearnedTurns } from './location/learned-turns';
 import * as logger from './logger'; // Import the logger utility
 import { ProfileCacheFile, type Profiles } from './profile-cache';
-import { markOverlaySwitchTouched, runPartyOverlaySplit, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
+import { markOverlaySwitchTouched, runPartyOverlaySplit, runCompassOffMigration, COMPASS_TOUCHED_KEY, PARTY_OVERLAY_DEFAULTS, PARTY_OVERLAY_KEYS, runPartyOverlayMigration, sanitizePartyOverlaySetting, type PartyOverlaySettings } from './overlay/party-overlay-settings';
 
 /** Built-in Game.log location, used only until the player's own install is detected or chosen. */
 export const DEFAULT_LOG_FILE_PATH = process.platform === 'linux' ? linuxDefaultLogPath(os.homedir()) : 'C:\\Program Files\\Roberts Space Industries\\StarCitizen\\LIVE\\Game.log';
@@ -570,9 +570,11 @@ export function setPartyOverlaySettings(patch: Partial<PartyOverlaySettings>): P
 }
 
 /** One-time 0.3.7 upgrade: overlay on for everyone who never used its switch (see partyOverlayDefaultOnMigration). */
-export function migratePartyOverlayDefaults(): { switchedOn: boolean; orgOff: boolean } {
+export function migratePartyOverlayDefaults(): { switchedOn: boolean; orgOff: boolean; compassOff: boolean } {
   const switchedOn = runPartyOverlayMigration(store as any);
-  return { switchedOn, orgOff: runPartyOverlaySplit(store as any) };
+  const orgOff = runPartyOverlaySplit(store as any);
+  // after the two above: they decide what the overlay switches say
+  return { switchedOn, orgOff, compassOff: runCompassOffMigration(store as any) };
 }
 
 export function setTelemetrySettings(patch: Partial<TelemetrySettings>): TelemetrySettings {
@@ -582,6 +584,7 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
     const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' || k === 'locationAskKeyDropped' || k === 'routeNextKey' ? Number.isInteger(v) : typeof v === 'boolean';
     if (ok) (store as any).set(k, k === 'locationAskKey' || k === 'routeNextKey' ? pickKey(v) : v);
     if (ok && k === 'locationAskKey') (store as any).set('locationAskKeyDropped', 0); // a choice was made
+    if (ok && k === 'compassOverlay') (store as any).set(COMPASS_TOUCHED_KEY, true);
   }
   return getTelemetrySettings();
 }

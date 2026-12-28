@@ -3,6 +3,7 @@ import { ownMarks } from '../../electron/modules/location/compass-state';
 import { StripGate, Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
 import { pointOf, bodyById, step } from '../../shared/location/geo';
 import type { LivePosition } from '../../shared/location/carry';
+import { compassArea, compassBounds } from '../../electron/modules/location/compass-place';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cutName, distanceText, headingText, joinMarkers, markerFar, place, shortName, ticks, type CompassMarker } from '../../shared/location/compass';
@@ -350,4 +351,57 @@ test('markers handed over by the page, and those shared with the player', () => 
   assert.equal(handedMarkers({ owner: 'test-ava', markers: [] }, 'test-ava')!.shared, undefined);
   const read = sharedMarkers({ shared: [{ ref: '0123456789abcdef0123', spot: spot('Camp') }, { ref: 'no', spot: spot('Bad') }] });
   assert.deepEqual(read.map((m) => m.key), got.shared!.map((m) => m.key));
+});
+
+const footState = (strip: 'nose' | 'none', heading = 90) => ({ strip, heading: strip === 'nose' ? heading : 0, markers: [], more: 0 });
+/** The gate fed ten times a second; when it was shown and hidden, in seconds. */
+function switches(seconds: number, has: (t: number) => boolean, aboard = false) {
+  const gate = new StripGate();
+  const out: string[] = [];
+  let shown = false;
+  for (let i = 0; i <= seconds * 10; i++) {
+    const up = !!gate.next(footState(has(i / 10) ? 'nose' : 'none'), i * 100, aboard);
+    if (up !== shown) out.push(`${(shown = up) ? 'on' : 'off'} ${i / 10}`);
+  }
+  return out;
+}
+
+test('on foot: one reading never shows it, a gap does not hide it, and it is slow to come back', () => {
+  // one reading is worth 4 s
+  assert.deepEqual(switches(30, (t) => t >= 1 && t < 5), []);
+  assert.deepEqual(switches(30, () => true), ['on 5']);
+  assert.deepEqual(switches(60, (t) => t % 20 < 11), ['on 5'], '9 s of nothing in every 20');
+  assert.deepEqual(switches(40, (t) => t < 10 || t >= 25), ['on 5', 'off 20', 'on 35']);
+  assert.deepEqual(switches(20, (t) => t < 10, true), ['on 2', 'off 13'], 'in a ship as before');
+});
+
+test('held on foot, the strip stands still and its marks go on', () => {
+  const gate = new StripGate();
+  gate.next(footState('nose', 90), 0, false);
+  assert.ok(gate.next(footState('nose', 90), 5000, false));
+  const mark = { key: 'k', label: 'Pin', bearing: 10, distance: 50, kind: 'marker' as const, dir: 'N' };
+  const held = gate.next({ ...footState('none'), markers: [mark] }, 6000, false)!;
+  assert.deepEqual([held.strip, held.heading, held.markers.map((m) => [m.distance, 'dir' in m])], ['nose', 90, [[50, false]]]);
+});
+
+test('your own ship is no mark while you stand at it', () => {
+  const body = bodyById('daymar')!;
+  const ship = ownMarkers({ moments: [{ id: 'moment-ship', kind: 'ship', age: 1000, spot: { system: body.system, body: 'daymar', lat: 0, lon: 0 } }] }, 1000);
+  const me = (lon: number, error: number) => ({ system: body.system, bodyId: 'daymar', lat: 0, lon, height: 0, error, estimate: false }) as LivePosition;
+  const degrees = (m: number) => (m / body.radius) * (180 / Math.PI);
+  const seen = (metres: number, error = 0) => ownMarks(me(degrees(metres), error), null, ship, 1000).length;
+  assert.deepEqual([seen(0), seen(25), seen(40), seen(200, 500), seen(600, 500)], [0, 0, 1, 0, 1]);
+});
+
+test('the compass stands on the screen of the game, inside its window, unless a screen was picked', () => {
+  // the second screen at 150 %, in the desktop's scaled coordinates
+  const main = { id: 1, bounds: { x: 0, y: 0, width: 1920, height: 1080 } };
+  const side = { id: 2, bounds: { x: 1920, y: 0, width: 2560, height: 1440 } };
+  const full = compassBounds(compassArea([main, side], main, 0, side.bounds), 600, 170);
+  assert.deepEqual([full.zoom, full.x, full.y], [1.2, 1920 + (2560 - 720) / 2, 6]);
+  const windowed = compassBounds(compassArea([main, side], main, 0, { x: 2000, y: 200, width: 1280, height: 720 }), 600, 170);
+  assert.deepEqual([windowed.zoom, windowed.x, windowed.y], [1, 2340, 206]);
+  assert.equal(compassArea([main, side], main, 1, side.bounds), main.bounds);
+  assert.equal(compassArea([main, side], main, 9, side.bounds), side.bounds, 'a screen that is gone');
+  assert.equal(compassArea([main, side], main, 0, null), main.bounds);
 });

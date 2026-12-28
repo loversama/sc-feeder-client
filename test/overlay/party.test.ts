@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { PartyOverlayFeed, PARTY_HOLD_MS, type PartyOverlayState } from '../../electron/modules/overlay/party-overlay-feed';
-import { PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, runPartyOverlaySplit, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
+import { PARTY_OVERLAY_DEFAULTS, runPartyOverlayMigration, runPartyOverlaySplit, runCompassOffMigration, type PartyOverlaySettings } from '../../electron/modules/overlay/party-overlay-settings';
 import { createLogParty, type LogParty } from '../../shared/overlay/log-party';
 import { partyView, NOTICE_MS } from '../../shared/overlay/party-view';
 import { partyNames } from '../../shared/overlay/party-names';
@@ -536,5 +536,20 @@ test('feed: an incomplete answer or push leaves the last good list as it is', as
     m.link.sent.at(-1)!.ack!(ack);
     m.advance(300);
     assert.deepEqual(before(), good, JSON.stringify(ack));
+  }
+});
+
+test('overlays off means the compass off too, once, and a compass switch used since is left alone', () => {
+  const off = { partyOverlayEnabled: false, partyOverlayPartyEnabled: false, compassOverlay: true };
+  const s = store(off);
+  assert.equal(runCompassOffMigration(s), true);
+  assert.equal(s.m.get('compassOverlay'), false);
+  s.m.set('compassOverlay', true);
+  assert.equal(runCompassOffMigration(s), false, 'once');
+  assert.equal(s.m.get('compassOverlay'), true);
+  for (const keep of [{ ...off, partyOverlayPartyEnabled: true }, { ...off, partyOverlayEnabled: true }, { ...off, compassOverlayTouched: true }, {}]) {
+    const k = store(keep);
+    assert.equal(runCompassOffMigration(k), false);
+    assert.notEqual(k.m.get('compassOverlay'), false);
   }
 });

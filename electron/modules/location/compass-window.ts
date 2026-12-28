@@ -9,7 +9,8 @@ import * as logger from '../logger';
 import { getPreloadPath } from '../window-manager';
 import { getPartyOverlaySettings, getTelemetrySettings } from '../config-manager';
 import { isGameRunning } from '../game-state';
-import { pickDisplay } from '../overlay/party-overlay-settings';
+import { compassArea, compassBounds, type Rect } from './compass-place';
+import { gameWindow, type GameWindow } from './game-window';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
 import { Calm, StripGate, compassMay, compassState, DROP_MS, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
@@ -64,19 +65,22 @@ function people(now: number): OtherPosition[] {
   return peopleOf(sources, now);
 }
 
-function display() {
-  return pickDisplay(screen.getAllDisplays(), screen.getPrimaryDisplay(), getPartyOverlaySettings().partyOverlayDisplayId).bounds;
+/** The game's picture in the desktop's scaled coordinates, which differ from screen to screen. */
+const scaled = (game: GameWindow | null): Rect | null => (game && !game.hidden ? screen.screenToDipRect(null, game.area) : null);
+
+function place(game: GameWindow | null) {
+  const area = compassArea(screen.getAllDisplays(), screen.getPrimaryDisplay(), getPartyOverlaySettings().partyOverlayDisplayId, scaled(game));
+  return compassBounds(area, WIDTH, routed ? ROUTE_HEIGHT : HEIGHT);
 }
 
-/** Bigger screens get a bigger compass: 1 up to 1080 lines, 1.2 at 1440, 1.5 at most. */
-const zoom = () => Math.round(Math.min(1.5, Math.max(1, 1 + (display().height / 1080 - 1) * 0.6)) * 20) / 20;
-
-function bounds() {
-  const d = display();
-  const z = zoom();
-  const width = Math.round(WIDTH * z);
-  const height = routed ? ROUTE_HEIGHT : HEIGHT;
-  return { x: d.x + Math.round((d.width - width) / 2), y: d.y + 6, width, height: Math.round(height * z) };
+/** Where the window was last put. */
+let placed = '';
+function move(w: BrowserWindow, to: Rect): void {
+  const { x, y, width, height } = to;
+  placed = JSON.stringify(to);
+  w.setBounds({ x, y, width, height });
+  // onto a screen with another scaling the first call sizes by the old one
+  w.setBounds({ x, y, width, height });
 }
 
 /** The last real /showlocation; a named site the game mentions is not one. */
@@ -87,7 +91,7 @@ function lastReading(): Reading | null {
 
 function createWindow(): BrowserWindow {
   const w = new BrowserWindow({
-    ...bounds(),
+    ...place(null), // moved to the game's screen before it is shown
     show: false,
     frame: false,
     transparent: true,
@@ -144,6 +148,8 @@ function tick(): void {
   // null away from planets and moons, where the game's heading stands still (shared/location/heading.ts)
   const heading = motion?.heading ?? null;
   const looking = motion ? getViewDirection()?.heading ?? null : null;
+  // minimised or not to be seen: nothing on the screen. Behind another window it stays.
+  const game = running ? gameWindow(now) : null;
   let compass: CompassState | null = null;
   if (on && streaming) {
     heldAt = now;
@@ -161,7 +167,7 @@ function tick(): void {
       const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
       const state = compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target));
       const drawn = calm.next(way.seen ? { ...state, seen: true } : state, now);
-      held = gate.next(drawn, now);
+      held = gate.next(drawn, now, motion.aboard);
       // gone softly: the window stays for the fade
       if (stripDrawn && !held) hideAt = now + GOING_MS;
       stripDrawn = !!held;
@@ -179,24 +185,24 @@ function tick(): void {
     // the game is gone: no show of leaving, just gone
     hideAt = running ? now + GOING_MS : 0;
   }
-  if (!compass && !route && now >= hideAt) {
+  if (game?.hidden || (!compass && !route && now >= hideAt)) {
     if (win && !win.isDestroyed() && win.isVisible()) win.hide();
     return;
   }
-  const grows = !!route && !routed;
   if (route) routed = true;
   if (!win || win.isDestroyed()) {
     win = createWindow();
     last = '';
   }
+  const to = place(game);
   if (!win.isVisible()) {
-    win.setBounds(bounds());
+    move(win, to);
     win.showInactive();
     win.setAlwaysOnTop(true, 'screen-saver');
     last = '';
-  } else if (grows) win.setBounds(bounds());
+  } else if (JSON.stringify(to) !== placed) move(win, to);
   // the page scales itself: a window's zoom factor would carry over to every other window of the app
-  const message = { compass, route, less: getPartyOverlaySettings().partyOverlayEffects !== 'on', zoom: zoom() };
+  const message = { compass, route, less: getPartyOverlaySettings().partyOverlayEffects !== 'on', zoom: to.zoom };
   const json = JSON.stringify(message);
   if (json === last || win.webContents.isLoading()) return;
   last = json;

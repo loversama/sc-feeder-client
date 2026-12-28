@@ -381,6 +381,9 @@ onUnmounted(() => clearInterval(timer));
       <SettingRow label="Org overlay" help="Your orgs, shown while you play.">
         <el-switch :model-value="party.partyOverlayEnabled" data-test="org-overlay-switch" aria-label="Org overlay" @change="(v: boolean) => saveParty({ partyOverlayEnabled: v })" />
       </SettingRow>
+      <SettingRow label="Compass" help="At the top of the game, on its own switch.">
+        <el-switch :model-value="settings.compassOverlay" data-test="compass-overlay-switch" aria-label="Compass in the game" @change="(v: boolean) => save({ compassOverlay: v })" />
+      </SettingRow>
       <div class="s-actions">
         <el-button size="small" data-test="overlay-test" :loading="testingOverlay" @click="testOverlay">Show test overlay</el-button>
         <span v-if="overlayTest" class="s-note" :class="overlayTest.ok ? 's-ok' : 's-warn'">{{ overlayTest.text }} {{ overlayTest.ok ? 'If you cannot see it over the game, set the game to Borderless.' : '' }}</span>
