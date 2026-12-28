@@ -294,7 +294,7 @@ onUnmounted(() => clearInterval(timer));
     <SettingsCard title="Figure colours" anchor="figure-colours">
       <template #action>
         <el-radio-group :model-value="settings.figureColours" size="small" aria-label="Figure colours" @change="(v: any) => save({ figureColours: v })">
-          <el-radio-button value="voidlog">VOIDLOG</el-radio-button>
+          <el-radio-button value="voidlog">Theme</el-radio-button>
           <el-radio-button value="real">Real colours</el-radio-button>
         </el-radio-group>
       </template>

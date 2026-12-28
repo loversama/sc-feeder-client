@@ -11,6 +11,7 @@ export const GREYS: Theme = {
     acc: '#cfc3a4', accHi: '#e2d8bd', acc2: '#8fb0a0', onAcc: '#1b1812',
     data: '#a9c6b4', shield: '#a9c6b4', heart: '#a9c6b4', heartHi: '#d5e6da', alarm: '#ff5a52', alarmInk: '#ffa8a2', onAlarm: '#1e0302',
   },
+  figure: '#a5a27f', // khaki
   frame: { shape: 'notch', corners: [false, false, true, true], size: 12, line: 'single' },
   title: { style: 'plate', mark: 'none', pattern: 'dashes', wrap: 'none' },
   keys: { style: 'filled', selected: 'fill' },

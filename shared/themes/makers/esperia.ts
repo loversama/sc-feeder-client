@@ -11,6 +11,7 @@ export const ESPERIA: Theme = {
     acc: '#f5b48c', accHi: '#ffcfae', acc2: '#b34f33', onAcc: '#240a02',
     data: '#ffd9bd', shield: '#ffdcc2', heart: '#ffc7a6', heartHi: '#ffe6d6', alarm: '#ff4a4e', alarmInk: '#ffa29c', onAlarm: '#200203',
   },
+  figure: '#c0ab8e', // bone
   frame: { shape: 'cut', corners: [true, false, true, false], size: 11, line: 'single' },
   title: { style: 'tab', mark: 'none', pattern: 'line', wrap: 'none' },
   keys: { style: 'outline', selected: 'bracket' },

@@ -9,6 +9,7 @@ import type { GearBody, GearSet } from '../../../shared/telemetry/gear-set';
 import type { Figure } from './figure.js';
 import type { GearSource } from './weapon-shot';
 import { gearBuilt, holdsBack, onForget, waits } from './built';
+import { themeId } from '../parts/theme-id';
 
 /** Twice the size a card shows. */
 const SIZE = { width: 240, height: 400 };
@@ -22,7 +23,7 @@ let idle = 0;
 let queue: Promise<unknown> = Promise.resolve();
 onForget(() => kept.clear());
 
-async function draw(gear: unknown, from: GearSource, body: GearBody, real: boolean): Promise<string | null> {
+async function draw(gear: unknown, from: GearSource, body: GearBody, real: boolean, theme: string): Promise<string | null> {
   const kit = kitFromGear(gear, () => '');
   if (!kit) return null;
   const classes = Object.values(kit.slots).flatMap((item) => (item?.cls ? [item.cls] : []));
@@ -48,6 +49,7 @@ async function draw(gear: unknown, from: GearSource, body: GearBody, real: boole
   try {
     failed = false;
     drawer.man = set;
+    drawer.recolour(theme);
     drawer.look(real);
     drawer.injuries(code.fromInjuries(kit.injuries));
     const { list, pose } = code.outfit(code.fromKit(kit), set, (cls) => !!set.items[cls.toLowerCase()] && cls.toLowerCase());
@@ -95,10 +97,12 @@ export const withoutHeads = ({ items, bodies }: GearSet): GearSet => ({ items, b
 
 /** A picture as a data address, or null when there is nothing true to show. */
 export function stillOf(gear: unknown, from: GearSource, body: GearBody, real: boolean): Promise<string | null> {
-  const key = JSON.stringify([gear, body, real]);
+  // one picture for each theme too; the oldest go, whatever theme they are of
+  const theme = themeId.value;
+  const key = JSON.stringify([gear, body, real, theme]);
   let still = kept.get(key);
   if (!still) {
-    still = queue.then(() => draw(gear, from, body, real)).catch((err) => (console.warn('[figure] no still picture', err), null));
+    still = queue.then(() => draw(gear, from, body, real, theme)).catch((err) => (console.warn('[figure] no still picture', err), null));
     queue = still;
     kept.set(key, still);
     if (kept.size > KEPT) kept.delete(kept.keys().next().value!);
@@ -117,7 +121,7 @@ export function useStill(wanted: () => [gear: unknown, body: GearBody, real: boo
   let shown = '';
   // the board is read again and again: the same content asks nothing
   watch(
-    () => JSON.stringify([wanted(), gearBuilt.value.n]),
+    () => JSON.stringify([wanted(), gearBuilt.value.n, themeId.value]),
     async () => {
       const run = ++latest;
       const [gear, body, real] = wanted();
