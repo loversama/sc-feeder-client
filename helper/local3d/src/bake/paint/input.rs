@@ -237,6 +237,7 @@ impl Meshes {
 }
 
 /// RGBA pictures.
+#[derive(Clone)]
 pub struct Picture {
     pub width: usize,
     pub height: usize,
