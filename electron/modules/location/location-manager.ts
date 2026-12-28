@@ -3,11 +3,12 @@ import { gameFolderFound } from '../channel-manager';
 import { app, clipboard, ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getTelemetrySettings, getCurrentLogPath } from '../config-manager';
+import { getTelemetrySettings, getCurrentLogPath, getLearnedTurns, setLearnedTurns } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
-import { getTelemetryRecorder, getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
+import { getGameBuild, getTelemetryRecorder, getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
 import { LocationService } from './location-service';
+import { turnStore } from './learned-turns';
 import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
 import { HudWatch, HUD_EVERY_MS } from './hud-watch';
 import { readCorner, releaseReader } from './hud-capture';
@@ -69,6 +70,8 @@ const service = new LocationService({
   onTurn: (body, latitude, longitude, used, unnamed) => logger.info(MODULE_NAME, `site check on ${body}${unnamed ? ' (on the ground at a site the game did not name)' : ''}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
   system: (now) => systemOf(now),
   onTurnRead: (body, degrees) => logger.info(MODULE_NAME, `turn of ${body} read off the display: ${degrees} degrees`),
+  onTurnDropped: (body) => logger.info(MODULE_NAME, `turn of ${body}: a later reading says otherwise, learned anew`),
+  turns: turnStore({ read: getLearnedTurns, write: setLearnedTurns, game: getGameBuild }),
 });
 
 /** The game's own settings file, looked at now and then (read only). */

@@ -7,6 +7,7 @@
  */
 import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
 import { bodyById, groundDistance, parseShowLocation, rad, siteAt, siteNamed, spotOn, wrap180, type Site, type Vec } from '../../../shared/location/geo';
+import { runTurns, type KeptTurns } from './learned-turns';
 
 /** A reading is stamped when it is seen, and a second of turning is up to 700 m: look often. */
 export const POLL_MS = 250;
@@ -40,6 +41,10 @@ export type LocationDeps = {
   onTurn?(body: string, latitude: number, longitude: number, used: boolean, unnamed?: boolean): void;
   /** The body's turn is off by this many degrees, by the display's own two rows. */
   onTurnRead?(body: string, degrees: number): void;
+  /** A later reading says otherwise: what was kept for the body is thrown away. */
+  onTurnDropped?(body: string): void;
+  /** Where the turns read off the display are kept; without it for this run only. */
+  turns?: KeptTurns;
   /** A new reading arrived on the clipboard. */
   onRead?(): void;
   /** The carried position has just ended, and why. */
@@ -74,14 +79,15 @@ export class LocationService {
   #turn = new Map<string, number>();
   /** Bodies whose turn a reading at a site without a name has confirmed. */
   #confirmed = new Set<string>();
-  /** A first look at a body's turn through the display, and the bodies it is settled for. */
+  /** A first look at a body's turn through the display, and what two looks have settled. */
   #turnShown = new Map<string, { at: number; degrees: number }>();
-  #turnRead = new Set<string>();
+  #kept: KeptTurns;
   /** The system last named by the game: in open space it does not always say. */
   #system: string | null = null;
 
   constructor(deps: LocationDeps) {
     this.#d = deps;
+    this.#kept = deps.turns ?? runTurns();
   }
 
   start(): void {
@@ -157,7 +163,7 @@ export class LocationService {
     const c = this.#carry ? learnFrom(this.#carry, fresh) : fresh;
     if (!display) this.#checkTurn(c, at);
     if (c.bodyId && this.#confirmed.has(c.bodyId)) c.checked = true;
-    const turn = c.bodyId ? this.#turn.get(c.bodyId) : undefined;
+    const turn = c.bodyId ? this.#kept.get(c.bodyId) ?? this.#turn.get(c.bodyId) : undefined;
     if (root && c.bodyId) {
       // the game's own longitude: nothing of our turn goes on top
       c.checked = true;
@@ -222,7 +228,11 @@ export class LocationService {
     const here = Math.abs(rad(north)) * site.body.radius <= SITE_M;
     const seen = this.#turnSeen.get(site.body.id);
     const used = here && !!seen && seen.site !== site.id && Math.abs(wrap180(degrees - seen.degrees)) <= TURN_AGREES_DEG;
-    if (used) this.#turn.set(site.body.id, degrees);
+    if (used) {
+      this.#turn.set(site.body.id, degrees);
+      const kept = this.#kept.get(site.body.id);
+      if (kept !== null && Math.abs(wrap180(kept - degrees)) > TURN_AGREES_DEG) this.#dropTurn(site.body.id);
+    }
     else if (here && !seen) this.#turnSeen.set(site.body.id, { site: site.id, degrees });
     this.#d.onTurn?.(site.body.id, Math.round(north * 100) / 100, Math.round(degrees * 100) / 100, used);
   }
@@ -233,14 +243,26 @@ export class LocationService {
    */
   #learnTurn(c: Carry, root: Vec, at: number): void {
     const body = bodyById(c.bodyId!);
-    if (!body || this.#turnRead.has(body.id)) return;
+    if (!body) return;
     const degrees = wrap180(c.lon - spotOn(body, root, at).lon);
+    const kept = this.#kept.get(body.id);
+    if (kept !== null) {
+      if (Math.abs(wrap180(degrees - kept)) <= TURN_READ_DEG) return;
+      // it is learned anew from here
+      this.#dropTurn(body.id);
+    }
     const first = this.#turnShown.get(body.id);
     if (first && at - first.at < TURN_APART_MS) return;
     if (!first || Math.abs(wrap180(degrees - first.degrees)) > TURN_READ_DEG) return void this.#turnShown.set(body.id, { at, degrees });
-    this.#turn.set(body.id, degrees);
-    this.#turnRead.add(body.id);
+    this.#turnShown.delete(body.id);
+    this.#kept.set(body.id, degrees);
     this.#d.onTurnRead?.(body.id, Math.round(degrees * 100) / 100);
+  }
+
+  #dropTurn(body: string): void {
+    this.#turnShown.delete(body);
+    this.#kept.delete(body);
+    this.#d.onTurnDropped?.(body);
   }
 
   /**
@@ -250,7 +272,7 @@ export class LocationService {
   #checkUnnamed(c: Carry, at: number): void {
     const motion = this.#d.motion(at);
     const body = c.bodyId ? bodyById(c.bodyId) : null;
-    if (!body || !motion || (motion.aboard && !motion.landed) || this.#turn.has(body.id)) return;
+    if (!body || !motion || (motion.aboard && !motion.landed) || this.#turn.has(body.id) || this.#kept.get(body.id) !== null) return;
     const site = siteAt(body, c);
     if (!site) return;
     const north = site.lat - c.lat, degrees = wrap180(site.lon - c.lon);
