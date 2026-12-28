@@ -1,4 +1,5 @@
 /** Wires the position to the app: clipboard, game detection, telemetry, and the automatic /showlocation (Windows). */
+import { getOfflineMode } from '../config-manager';
 import { gameFolderFound } from '../channel-manager';
 import { app, clipboard, ipcMain } from 'electron';
 import fs from 'node:fs';
@@ -248,7 +249,7 @@ function momentWatch(): MomentWatch {
   const file = path.join(app.getPath('userData'), 'ship-marker.json');
   return new MomentWatch({
     // only from the running game (when it closes, telemetry reports the ship as left too), and only while shared
-    wanted: () => streaming() && isGameRunning() && getTelemetrySettings().telemetryShare,
+    wanted: () => streaming() && isGameRunning() && getTelemetrySettings().telemetryShare && !getOfflineMode(),
     facts: momentFacts,
     motion,
     ship: (now) => getTelemetryService()?.state.self(now).ship?.className ?? null,

@@ -12,7 +12,8 @@ import {
   getGuestModePreference,
   setGuestModePreference,
   clearGuestModePreference,
-  setHasShownInitialLogin
+  setHasShownInitialLogin,
+  getOfflineMode
 } from './config-manager';
 import { updateTrayMenu } from './tray-manager';
 import { getSecureClientId } from './secure-client-id-manager';
@@ -235,6 +236,13 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
         logger.error(MODULE_NAME, 'Failed to notify windows about logout:', error);
     }
     
+    await clearWebSignIn();
+    
+    logger.info(MODULE_NAME, 'Comprehensive auth data clearing completed');
+}
+
+/** The web part alone: no page and no stored web data holds a sign-in any more. The app's own login is not touched. */
+export async function clearWebSignIn(): Promise<void> {
     // 2. Clear main session storage and cookies
     try {
         const defaultSession = session.defaultSession;
@@ -316,8 +324,6 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
     } catch (error) {
         logger.error(MODULE_NAME, 'Failed to clear webContents storage:', error);
     }
-    
-    logger.info(MODULE_NAME, 'Comprehensive auth data clearing completed');
 }
 
 // Function to get/generate the persistent client ID (Exported)
@@ -430,8 +436,8 @@ function broadcastAuthStatusChange(): void {
   const status = getAuthStatus();
   for (const fn of authListeners) fn(status.isAuthenticated);
   logger.info(MODULE_NAME, `Broadcasting auth status change: isAuthenticated=${status.isAuthenticated}`);
-  const currentAccessToken = getAccessToken();
-  const currentUser = getLoggedInUser();
+  const currentAccessToken = getOfflineMode() ? null : getAccessToken();
+  const currentUser = getOfflineMode() ? null : getLoggedInUser();
 
   BrowserWindow.getAllWindows().forEach(window => {
     if (window && !window.isDestroyed() && window.webContents) {
@@ -588,8 +594,11 @@ async function completeLogin(data: any): Promise<{ success: boolean; error?: str
     }
 }
 
+const OFFLINE_SIGN_IN = 'Offline mode is on. Switch it off to sign in.';
+
 /** Sign in on the website, in the player's own browser; we get a one-use code back and swap it for a login. */
 export async function loginInBrowser(open: (url: string) => Promise<unknown>): Promise<{ success: boolean; error?: string; cancelled?: boolean }> {
+    if (getOfflineMode()) return { success: false, error: OFFLINE_SIGN_IN };
     try {
         const answer = await signInThroughBrowser(siteUrl(), open);
         if (answer.kind !== 'code') {
@@ -615,6 +624,7 @@ export async function loginInBrowser(open: (url: string) => Promise<unknown>): P
 }
 
 export async function login(identifier: string, password: string): Promise<{ success: boolean; error?: string }> {
+    if (getOfflineMode()) return { success: false, error: OFFLINE_SIGN_IN };
     const hostname = os.hostname();
     const currentClientId = await getPersistedClientIdSecure();
     logger.info(MODULE_NAME, 'Attempting login.');
@@ -671,7 +681,7 @@ export async function logout(): Promise<boolean> {
         announce: broadcastAuthStatusChange,
         clearWeb: clearAllAuthDataComprehensive,
         tellServer: async (signal) => {
-            if (!currentRefreshToken) return;
+            if (!currentRefreshToken || getOfflineMode()) return; // signed out on this PC only
             try {
                 const response = await fetch(`${SERVER_API_URL}/api/auth/logout`, {
                     method: 'POST',
@@ -700,13 +710,16 @@ export async function logout(): Promise<boolean> {
 const keeper: LoginKeeper = new LoginKeeper({
     accessToken: () => accessToken,
     refreshToken: () => getRefreshTokenFromStore(),
-    request: async (token) => readRenewal(await fetch(`${SERVER_API_URL}/api/auth/refresh`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'User-Agent': getDetailedUserAgent() },
-        body: JSON.stringify({ refreshToken: token }),
-        // A server that accepts the connection but never answers must not stall every reconnect.
-        signal: AbortSignal.timeout(15000),
-    })),
+    request: async (token) => {
+        if (getOfflineMode()) throw new Error('offline mode'); // the same as a server out of reach: the login is kept
+        return readRenewal(await fetch(`${SERVER_API_URL}/api/auth/refresh`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'User-Agent': getDetailedUserAgent() },
+            body: JSON.stringify({ refreshToken: token }),
+            // A server that accepts the connection but never answers must not stall every reconnect.
+            signal: AbortSignal.timeout(15000),
+        }));
+    },
     renewed: async (r) => {
         const same = hasActiveSession && loggedInUser?.userId === r.user.userId;
         await storeTokensAndUser(r.access, r.refresh, r.user);
@@ -731,9 +744,10 @@ export async function refreshToken(): Promise<LoginUser | null> {
 }
 
 /** An access token that will not run out on the way; renews first when needed. Null when signed out or out of reach. */
-export const getFreshAccessToken = (waitMs?: number): Promise<string | null> => keeper.fresh(waitMs);
+export const getFreshAccessToken = (waitMs?: number): Promise<string | null> => (getOfflineMode() ? Promise.resolve(null) : keeper.fresh(waitMs));
 
 export async function requestAndStoreGuestToken(signal: AbortSignal = AbortSignal.timeout(8000)): Promise<boolean> {
+    if (getOfflineMode()) return false;
     const currentClientId = await getPersistedClientIdSecure();
     const currentHostname = os.hostname();
     logger.info(MODULE_NAME, 'Requesting guest token.');
@@ -857,7 +871,7 @@ export function registerAuthIpcHandlers(): void {
     });
 
     ipcMain.handle('auth:get-tokens', (event) => { // New handler for both tokens
-        if (!senderMayHaveSignIn(event)) return { accessToken: null, refreshToken: null };
+        if (!senderMayHaveSignIn(event) || (getOfflineMode() && !isOwnPage(event.sender.getURL()))) return { accessToken: null, refreshToken: null };
         return {
             accessToken: getAccessToken(),
             refreshToken: null
@@ -906,7 +920,7 @@ export function registerAuthIpcHandlers(): void {
 
     // Handle webview readiness to receive auth token (now sends both tokens)
     ipcMain.on('webview-ready-for-token', (event) => {
-      if (!senderMayHaveSignIn(event)) return;
+      if (!senderMayHaveSignIn(event) || (getOfflineMode() && !isOwnPage(event.sender.getURL()))) return;
       const accessToken = getAccessToken();
       const user = getLoggedInUser();
       event.sender.send('auth-tokens-updated', { accessToken, refreshToken: null, user }); // Use the same event 'auth-tokens-updated'

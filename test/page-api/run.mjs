@@ -33,7 +33,7 @@ await build({
   plugins: [{
     name: 'link-stubs',
     setup(b) {
-      b.onResolve({ filter: /^socket\.io-client$|^\.\/(logger|auth-manager|window-manager|server-config|link-stubs\.cjs)$/ }, () => ({ path: linkStubs }));
+      b.onResolve({ filter: /^socket\.io-client$|^\.\/(logger|auth-manager|window-manager|server-config|config-manager|link-stubs\.cjs)$/ }, () => ({ path: linkStubs }));
     },
   }],
 });

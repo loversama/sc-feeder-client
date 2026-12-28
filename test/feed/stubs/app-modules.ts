@@ -24,6 +24,7 @@ export const getLastLoggedInUser = () => null;
 export const setLastLoggedInUser = () => {};
 export const getFetchProfileData = () => false;
 export const getFeedMode = () => 'global';
+export const getOfflineMode = () => false, getOfflinePeriods = () => [];
 export const addDiscoveredCategory = () => {};
 // rsi-scraper (a lookup takes a moment, like the real one)
 export const defaultProfileData: any = {};
