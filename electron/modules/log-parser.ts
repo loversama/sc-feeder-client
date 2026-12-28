@@ -2,6 +2,7 @@ import { store, getLastLoggedInUser, setLastLoggedInUser, getFetchProfileData } 
 import { showNotification } from './notification-manager.ts'; // Add .ts
 import { getMainWindow } from './window-manager.ts'; // Add .ts
 import { startNewSession } from './session-manager.ts'; // Add .ts
+import { find, finds } from './line-match.ts';
 import { fetchRsiProfileData, defaultProfileData } from './rsi-scraper.ts'; // Add .ts
 import { processKillEvent as deliverEvent, addOrUpdateEvent, correlateDeathWithDestruction, formatKillEventDescription, determineDeathType, getKillEvents, getGlobalKillEvents, clearEvents } from './event-processor.ts'; // Import addOrUpdateEvent instead of addOrUpdateGlobalEvent
 import { isPlaceholder, withoutPlaceholder } from '../../shared/placeholder.ts';
@@ -911,18 +912,18 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
 
         // Previous-line state for multi-line notifications (title line has no closing quote)
         const priorNotificationTitle = previousNotificationTitle;
-        const titleMatch = line.match(notificationTitleOnlyRegex);
+        const titleMatch = find(line, notificationTitleOnlyRegex);
         previousNotificationTitle = titleMatch?.groups?.title ? titleMatch.groups.title : null;
 
         try { // Add try-catch around line processing
             ownKit.note(line); // before anything can skip the line
             // --- Login Detection ---
-            const geidMatch = line.match(loginGeidRegex);
+            const geidMatch = find(line, loginGeidRegex);
             if (geidMatch?.groups) {
                 currentGeid = geidMatch.groups.geid;
                 sc50.locationLost(); // a new game session
             }
-            const loginMatch = line.match(loginRegex) || line.match(legacyLoginRegex);
+            const loginMatch = find(line, loginRegex) || find(line, legacyLoginRegex);
             if (loginMatch && loginMatch[1]) {
                 const username = loginMatch[1];
                 if (username !== currentUsername) {
@@ -938,27 +939,27 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // --- Game Mode Detection (Direct Update) ---
-            if (line.match(puModeRegex)) { // Use new puModeRegex
+            if (find(line, puModeRegex)) { // Use new puModeRegex
                 updateStableGameMode('PU'); // Update directly
-            } else if (line.match(acModeRegex)) { // Use new acModeRegex
+            } else if (find(line, acModeRegex)) { // Use new acModeRegex
                 updateStableGameMode('AC'); // Update directly
-            } else if (line.match(frontendModeRegex)) { // Use new frontendModeRegex
+            } else if (find(line, frontendModeRegex)) { // Use new frontendModeRegex
                 updateStableGameMode('Unknown'); // Treat Frontend as 'Unknown' for now
-            } else if (line.match(systemQuitRegex)) {
+            } else if (find(line, systemQuitRegex)) {
                 logger.info(MODULE_NAME, 'Game quit/shutdown detected.');
                 updateStableGameMode('Unknown');
                 currentLocation = "Unknown"; // Set location to Unknown
                 await loseContracts(extractLineTimestamp(line), silentMode, '');
             }
             // Out of the game world without an end line (server or game crash, kicked); the menu's own channel is not it.
-            if (gameWorldLostRegex.test(line)) await loseContracts(extractLineTimestamp(line), silentMode, /\bisRemote=1\b/.test(line) ? `Connection lost, ${NOT_TRACKED.toLowerCase()}` : NOT_TRACKED);
+            if (finds(line, gameWorldLostRegex)) await loseContracts(extractLineTimestamp(line), silentMode, /\bisRemote=1\b/.test(line) ? `Connection lost, ${NOT_TRACKED.toLowerCase()}` : NOT_TRACKED);
 
             // --- Game Version Detection ---
-            if (versionPattern.test(line)) { // the command line opens a game session
+            if (finds(line, versionPattern)) { // the command line opens a game session
                 ownKit.clear();
                 await loseContracts(extractLineTimestamp(line), silentMode, NOT_TRACKED); // still running: the last session crashed
             }
-            const versionMatch = line.match(versionPattern);
+            const versionMatch = find(line, versionPattern);
             if (versionMatch?.groups?.gameversion && versionMatch.groups.gameversion !== currentGameVersion) {
                 currentGameVersion = versionMatch.groups.gameversion;
                 logger.info(MODULE_NAME, 'Game version detected:', { id: currentGameVersion });
@@ -966,7 +967,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // --- Player Ship Tracking ---
-            const loadoutMatch = line.match(loadoutRegex);
+            const loadoutMatch = find(line, loadoutRegex);
             if (loadoutMatch?.groups) {
                 const { Entity, OwnerGEID } = loadoutMatch.groups;
                 if (currentUsername && OwnerGEID === currentUsername && Entity.match(shipManufacturerPattern)) {
@@ -981,7 +982,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // --- Session Start Detection ---
-            const sessionMatch = line.match(sessionStartRegex);
+            const sessionMatch = find(line, sessionStartRegex);
             if (sessionMatch?.[1]) {
                 const timestamp = sessionMatch[1];
                 logger.info(MODULE_NAME, 'New game session detected at:', timestamp);
@@ -995,7 +996,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
 
             if (lastFatalCollision && line.startsWith('<')) await flushBump(Date.parse(extractLineTimestamp(line)), silentMode);
 
-            const collisionZoneMatch = line.match(fatalCollisionZoneRegex);
+            const collisionZoneMatch = find(line, fatalCollisionZoneRegex);
             if (collisionZoneMatch?.groups) {
                 const { vehicle, zone, part, hit } = collisionZoneMatch.groups;
                 const piloted = /PlayerPilot: 1\]/.test(line);
@@ -1007,7 +1008,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // People the game moves out of a wreck were aboard it (that alone says nothing about their death).
-            const removed = shipStories.size ? line.match(ownerRemovedRegex) : null;
+            const removed = shipStories.size ? find(line, ownerRemovedRegex) : null;
             if (removed?.groups) {
                 const { childId, child, parentId } = removed.groups;
                 const story = shipStories.get(parentId);
@@ -1020,14 +1021,14 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // --- Vehicle Destroyed (SC 4.10) ---
-            const vehicleDestroyedMatch = line.match(vehicleDestroyedRegex);
+            const vehicleDestroyedMatch = find(line, vehicleDestroyedRegex);
             if (vehicleDestroyedMatch?.groups) {
                 await handleVehicleDestroyed(vehicleDestroyedMatch.groups, silentMode);
                 continue;
             }
 
             // --- Vehicle Destruction (SUNSET: pre-4.4 format) ---
-            const destructionMatch = line.match(vehicleDestructionRegex);
+            const destructionMatch = find(line, vehicleDestructionRegex);
             if (destructionMatch?.groups) {
                 const { timestamp, vehicle, vehicle_zone, pos_x, pos_y, pos_z, driver, destroy_level_from, destroy_level_to, caused_by, damage_type } = destructionMatch.groups;
                 const vehicleCleanupMatch = vehicle.match(cleanupPattern);
@@ -1097,7 +1098,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
 
             // === NEW FORMAT: Vehicle Destroyed (SC 4.4+) ===
             if (ENABLE_NEW_FORMAT) {
-                const newVehicleMatch = line.match(newVehicleDestroyedRegex);
+                const newVehicleMatch = find(line, newVehicleDestroyedRegex);
                 if (newVehicleMatch?.groups) {
                     const { timestamp, vehicle, killer, reason } = newVehicleMatch.groups;
                     const vehicleCleanupMatch = vehicle.match(cleanupPattern);
@@ -1201,7 +1202,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
 
             // 1. Try OLD FORMAT: Corpse Log (most reliable - has player name)
             if (ENABLE_OLD_FORMAT) {
-                const corpseMatch = line.match(corpseLogRegex);
+                const corpseMatch = find(line, corpseLogRegex);
                 if (corpseMatch?.groups) {
                     detectionMethod = 'corpse_log_old';
                     victimName = corpseMatch.groups.playerName;
@@ -1215,7 +1216,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
 
             // 2. Try NEW FORMAT: ActorState Dead (has player name, vehicle context)
             if (!deathDetected && ENABLE_NEW_FORMAT) {
-                const newActorDeadMatch = line.match(newActorStateDeadRegex);
+                const newActorDeadMatch = find(line, newActorStateDeadRegex);
                 if (newActorDeadMatch?.groups) {
                     detectionMethod = 'actor_state_dead_new';
                     victimName = newActorDeadMatch.groups.actor;
@@ -1283,7 +1284,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             // === END DUAL-MODE PLAYER DEATH DETECTION ===
 
             // --- Detailed Kill (Actor Death) ---
-            const killMatch = line.match(killPatternRegex);
+            const killMatch = find(line, killPatternRegex);
             if (killMatch?.groups) {
                 let { timestamp, Victim, Zone, Killer, Weapon, DamageType } = killMatch.groups;
                 const zoneCleanup = Zone.match(cleanupPattern);
@@ -1370,7 +1371,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // --- Environmental Death ---
-            const envDeathMatch = line.match(environmentDeathRegex);
+            const envDeathMatch = find(line, environmentDeathRegex);
             if (envDeathMatch?.groups) {
                 const { timestamp, playerName, damageType } = envDeathMatch.groups;
                 logger.info(MODULE_NAME, 'Environmental death:', { victim: playerName }, 'died from', { weapon: damageType });
@@ -1428,9 +1429,9 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
 
             // === SC 4.8+ GAMEPLAY EVENT DETECTION ===
             const lineTs = extractLineTimestamp(line);
-            await flushCommodity(Date.parse(lineTs), silentMode);
+            if (pendingCommodity.length) await flushCommodity(Date.parse(lineTs), silentMode);
 
-            if (attachmentReceivedRegex.test(line)) detectionStats.attachment_received++;
+            if (finds(line, attachmentReceivedRegex)) detectionStats.attachment_received++;
             const sc50Result = sc50.handle(line, currentUsername);
             for (const o of sc50Result.out) {
                 if (o.location) currentLocation = o.location;
@@ -1454,7 +1455,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             if (sc50Result.consumed) continue;
 
             // --- Mission Phase Marker (metadata enrichment) ---
-            const phaseMarkerMatch = line.match(missionPhaseMarkerRegex);
+            const phaseMarkerMatch = find(line, missionPhaseMarkerRegex);
             if (phaseMarkerMatch?.groups) {
                 const { missionId, generatorName, contractName, contractDefId } = phaseMarkerMatch.groups;
                 if (missionId && missionId !== '00000000-0000-0000-0000-000000000000') {
@@ -1465,7 +1466,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // --- Mission Contract Events (from HUD notifications) ---
-            const missionAcceptMatch = line.match(missionAcceptedRegex);
+            const missionAcceptMatch = find(line, missionAcceptedRegex);
             if (missionAcceptMatch?.groups) {
                 const { missionName, notifId, missionId, objectiveId } = missionAcceptMatch.groups;
                 if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
@@ -1506,7 +1507,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            const missionCompleteMatch = line.match(missionCompleteRegex);
+            const missionCompleteMatch = find(line, missionCompleteRegex);
             if (missionCompleteMatch?.groups) {
                 const { missionName, notifId, missionId, objectiveId } = missionCompleteMatch.groups;
                 if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
@@ -1554,7 +1555,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            const missionSharedMatch = line.match(missionSharedRegex);
+            const missionSharedMatch = find(line, missionSharedRegex);
             if (missionSharedMatch?.groups) {
                 const { missionName, notifId, missionId, objectiveId } = missionSharedMatch.groups;
                 if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
@@ -1591,7 +1592,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            const missionFailedMatch = line.match(missionFailedRegex);
+            const missionFailedMatch = find(line, missionFailedRegex);
             if (missionFailedMatch?.groups) {
                 const { missionName, notifId, missionId, objectiveId } = missionFailedMatch.groups;
                 if (!processedNotificationIds.has(`${notifId}_${lineTs}`)) {
@@ -1640,7 +1641,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // --- Mission Objective Events ---
-            const objectiveMatch = line.match(missionObjectiveRegex);
+            const objectiveMatch = find(line, missionObjectiveRegex);
             if (objectiveMatch?.groups) {
                 const { objectiveText, notifId, missionId, objectiveId } = objectiveMatch.groups;
                 if (!processedNotificationIds.has(`obj_${notifId}_${lineTs}`)) {
@@ -1675,7 +1676,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
 
             // === SC 4.10 ACTIVITY EVENTS ===
             // Mission comms tags (cached per missionId; attached to the mission events that follow)
-            const commsMatch = line.match(commsNotificationRegex);
+            const commsMatch = find(line, commsNotificationRegex);
             if (commsMatch?.groups) {
                 const { tags, missionId } = commsMatch.groups;
                 const parsedTags = parseCommsTags(tags);
@@ -1686,7 +1687,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // Cargo kiosk: hold the request until an error says it failed (or the window passes)
-            const commodityReq = line.match(commoditySellRegex) || line.match(commodityBuyRegex);
+            const commodityReq = find(line, commoditySellRegex) || find(line, commodityBuyRegex);
             if (commodityReq?.groups) {
                 const g = commodityReq.groups;
                 pendingCommodity.push({
@@ -1695,7 +1696,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 });
                 continue;
             }
-            const commodityErr = line.match(commodityErrorRegex);
+            const commodityErr = find(line, commodityErrorRegex);
             if (commodityErr?.groups) {
                 const { ts, playerId, result, type } = commodityErr.groups;
                 // "WaitingForPendingResult" is not a failure; anything else is (no money moved).
@@ -1710,7 +1711,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
 
             // Money sent to another player: amount on the body line under the "You sent <player>:" title
             const sentTitle = priorNotificationTitle?.match(fundsSentTitleRegex);
-            const sentBody = sentTitle ? line.match(fundsSentBodyRegex) : null;
+            const sentBody = sentTitle ? find(line, fundsSentBodyRegex) : null;
             if (sentTitle?.groups && sentBody?.groups) {
                 const amount = parseFloat(sentBody.groups.amount.replace(/,/g, ''));
                 const to = sentTitle.groups.to.trim();
@@ -1720,7 +1721,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // Shop request: remember it until the matching RmShopFlowResponse arrives (may be in a later chunk)
-            const shopReqMatch = line.match(shopBuyRequestRegex) || line.match(shopRentalRequestRegex);
+            const shopReqMatch = find(line, shopBuyRequestRegex) || find(line, shopRentalRequestRegex);
             if (shopReqMatch?.groups) {
                 const g = shopReqMatch.groups;
                 const ms = Date.parse(g.ts);
@@ -1739,7 +1740,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            const shopRespMatch = line.match(shopFlowResponseRegex);
+            const shopRespMatch = find(line, shopFlowResponseRegex);
             if (shopRespMatch?.groups) {
                 const { ts, playerId, result } = shopRespMatch.groups;
                 const ms = Date.parse(ts);
@@ -1770,7 +1771,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // Objective progress (de-duplicated by id + text)
-            const objProgressMatch = line.match(objectiveProgressRegex);
+            const objProgressMatch = find(line, objectiveProgressRegex);
             if (objProgressMatch?.groups) {
                 const { objectiveId, text } = objProgressMatch.groups;
                 const dedupKey = `${objectiveId}|${text}`;
@@ -1787,7 +1788,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // Objective complete (title wraps onto the next line, so no closing quote is required)
-            const objCompleteMatch = line.match(missionObjectiveCompleteRegex);
+            const objCompleteMatch = find(line, missionObjectiveCompleteRegex);
             if (objCompleteMatch?.groups) {
                 const objectiveText = objCompleteMatch.groups.objectiveText.trim();
                 await emitActivityEvent('objective_update', `objective_complete_${lineTs}_${objectiveText.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
@@ -1796,7 +1797,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            const objWithdrawnMatch = line.match(missionObjectiveWithdrawnRegex);
+            const objWithdrawnMatch = find(line, missionObjectiveWithdrawnRegex);
             if (objWithdrawnMatch?.groups) {
                 const objectiveText = cleanMissionName(objWithdrawnMatch.groups.objectiveText.trim());
                 await emitActivityEvent('objective_update', `objective_withdrawn_${lineTs}_${objectiveText.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
@@ -1805,13 +1806,13 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            if (refuelRequestRegex.test(line)) {
+            if (finds(line, refuelRequestRegex)) {
                 await emitActivityEvent('hangar', `refuel_${lineTs}`, lineTs, 'Refuel request accepted', { eventData: { action: 'refuel_accepted' } }, silentMode);
                 continue;
             }
 
             // Party invite: inviter is on the previous "Added notification" title line
-            if (partyInviteRegex.test(line)) {
+            if (finds(line, partyInviteRegex)) {
                 const inviter = priorNotificationTitle;
                 if (inviter) {
                     await emitActivityEvent('party_invite', `party_invite_${lineTs}_${inviter.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
@@ -1821,7 +1822,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // Own status effects (the line also names other nearby players: ignore those)
-            const statusMatch = line.match(statusEffectRegex);
+            const statusMatch = find(line, statusEffectRegex);
             if (statusMatch?.groups) {
                 const { ts, player, effect } = statusMatch.groups;
                 if (currentUsername && player.trim() === currentUsername) {
@@ -1831,7 +1832,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // --- SC 5.0.205 contract end: <EndMission>, then the title banner with the same MissionId ---
-            const endMissionMatch = line.match(endMissionRegex);
+            const endMissionMatch = find(line, endMissionRegex);
             if (endMissionMatch?.groups) {
                 const { missionId, player, completion } = endMissionMatch.groups;
                 const own = !currentUsername || player.trim().toLowerCase() === currentUsername.trim().toLowerCase();
@@ -1845,7 +1846,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 if (ran) contractEnded(missionTitles.get(missionId), missionId); // however it ended
                 continue;
             }
-            const missionTitleMatch = line.match(missionTitleRegex);
+            const missionTitleMatch = find(line, missionTitleRegex);
             if (missionTitleMatch?.groups) {
                 const ended = endedMissions.get(missionTitleMatch.groups.missionId);
                 if (ended && !ended.titled && !isPlaceholder(missionTitleMatch.groups.title) && Date.parse(lineTs) - ended.ms <= 10_000) {
@@ -1855,7 +1856,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 }
             }
 
-            const blueprintMatch = line.match(blueprintRegex);
+            const blueprintMatch = find(line, blueprintRegex);
             if (blueprintMatch?.groups) {
                 const item = blueprintMatch.groups.item.trim();
                 await emitActivityEvent('reward_earned', `blueprint_${lineTs}_${item.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
@@ -1863,13 +1864,13 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            const claimRequestMatch = line.match(claimRequestRegex);
+            const claimRequestMatch = find(line, claimRequestRegex);
             if (claimRequestMatch?.groups) {
                 pendingClaims.set(claimRequestMatch.groups.requestId, claimRequestMatch.groups.expedited === '1');
                 if (pendingClaims.size > 20) pendingClaims.delete(pendingClaims.keys().next().value!);
                 continue;
             }
-            const claimResponseMatch = line.match(claimResponseRegex);
+            const claimResponseMatch = find(line, claimResponseRegex);
             if (claimResponseMatch?.groups) {
                 const { requestId, result } = claimResponseMatch.groups;
                 const expedited = pendingClaims.get(requestId);
@@ -1881,7 +1882,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            const rewardMatch = line.match(rewardEarnedRegex);
+            const rewardMatch = find(line, rewardEarnedRegex);
             if (rewardMatch?.groups) {
                 const reward = rewardMatch.groups.reward.trim();
                 await emitActivityEvent('reward_earned', `reward_${lineTs}_${reward.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
@@ -1889,13 +1890,13 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            if (emergencyServicesRegex.test(line)) {
+            if (finds(line, emergencyServicesRegex)) {
                 await emitActivityEvent('emergency_services', `emergency_${lineTs}`, lineTs, 'Local Emergency Services are en route',
                     { eventData: { message: 'Local Emergency Services Are En Route' } }, silentMode);
                 continue;
             }
 
-            const zoneMatch = line.match(zoneNoticeRegex);
+            const zoneMatch = find(line, zoneNoticeRegex);
             if (zoneMatch?.groups) {
                 const { action, zone } = zoneMatch.groups;
                 const enter = action === 'Entering';
@@ -1907,7 +1908,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // Ship crew channel: own join/leave, crew joins
-            const channelSelfMatch = line.match(channelSelfRegex);
+            const channelSelfMatch = find(line, channelSelfRegex);
             if (channelSelfMatch?.groups) {
                 const { action, channelName } = channelSelfMatch.groups;
                 await emitActivityEvent('voip_channel', `voip_self_${action}_${lineTs}_${channelName.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
@@ -1915,7 +1916,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                     { partyMember: currentUsername || undefined, channelName, eventData: { action, self: true, ...parseChannelName(channelName) } }, silentMode);
                 continue;
             }
-            const channelJoinMatch = line.match(channelOtherJoinedRegex);
+            const channelJoinMatch = find(line, channelOtherJoinedRegex);
             if (channelJoinMatch?.groups) {
                 const { playerName, channelName } = channelJoinMatch.groups;
                 await emitActivityEvent('voip_channel', `voip_joined_${lineTs}_${playerName.replace(/[^a-zA-Z0-9]+/g, '_')}`, lineTs,
@@ -1926,7 +1927,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             // === END SC 4.10 ACTIVITY EVENTS ===
 
             // --- Party Events ---
-            const partyConnectMatch = line.match(partyMemberConnectedRegex);
+            const partyConnectMatch = find(line, partyMemberConnectedRegex);
             if (partyConnectMatch?.groups) {
                 const { playerName } = partyConnectMatch.groups;
                 logger.info(MODULE_NAME, 'Party member connected:', { player: playerName });
@@ -1951,7 +1952,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            const partyLeaveMatch = line.match(partyMemberLeftRegex);
+            const partyLeaveMatch = find(line, partyMemberLeftRegex);
             if (partyLeaveMatch?.groups) {
                 const { playerName } = partyLeaveMatch.groups;
                 logger.info(MODULE_NAME, 'Party member left:', { player: playerName });
@@ -1976,7 +1977,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
                 continue;
             }
 
-            if (line.match(partyDisbandedRegex) && line.includes('Added notification')) {
+            if (find(line, partyDisbandedRegex) && line.includes('Added notification')) {
                 logger.info(MODULE_NAME, 'Party disbanded');
                 const eventId = `party_disband_${lineTs}`;
                 const partialEvent: Partial<KillEvent> = {
@@ -1999,7 +2000,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // --- VOIP Channel Events ---
-            const voipMatch = line.match(voipChannelLeftRegex);
+            const voipMatch = find(line, voipChannelLeftRegex);
             if (voipMatch?.groups) {
                 const { playerName, channelName } = voipMatch.groups;
                 logger.info(MODULE_NAME, 'VOIP channel event:', { player: playerName, channel: channelName });
@@ -2027,7 +2028,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             }
 
             // --- Location/Jurisdiction Changes ---
-            const jurisdictionMatch = line.match(jurisdictionEnteredRegex);
+            const jurisdictionMatch = find(line, jurisdictionEnteredRegex);
             if (jurisdictionMatch?.groups) {
                 const { jurisdiction, notifId } = jurisdictionMatch.groups;
                 if (!processedNotificationIds.has(`loc_${notifId}_${lineTs}`)) {
@@ -2062,7 +2063,7 @@ async function parseNow(content: string, silentMode: boolean, quiet?: (on: boole
             // === END SC 4.8+ GAMEPLAY EVENT DETECTION ===
 
             // --- Incapacitation Log (Optional) ---
-            const incapMatch = line.match(incapRegex);
+            const incapMatch = find(line, incapRegex);
             if (incapMatch?.groups) {
                 const { playerName, cause } = incapMatch.groups;
                 logger.info(MODULE_NAME, 'Incapacitation detected:', { victim: playerName }, ', Cause:', cause);

@@ -16,6 +16,7 @@ import { Sc50LogTracker, prettyPlace } from '../../electron/modules/sc50-log-eve
 import { withoutPlaceholder } from '../../shared/placeholder.ts';
 import { shipWords, hitWords } from '../../shared/kill-words.ts';
 import { healedAt, medicalBedIsTheirs, ownHealth, OwnHealth } from '../../electron/modules/medical-bed.ts';
+import { needlesOf, finds } from '../../electron/modules/line-match.ts';
 
 const fixtureDir = process.env.PARSER_FIXTURES ?? path.join(path.dirname(fileURLToPath(import.meta.url)), 'fixtures'); // run.mjs sets it (the bundle lives in a different folder)
 const fx = (name: string) => fs.readFileSync(path.join(fixtureDir, name), 'utf8').replace(/\r\n/g, '\n');
@@ -949,4 +950,32 @@ test('an old log keeps the open feed quiet only while it is its turn, not in its
   assert.ok(seenDuringPause.length > 2);
   assert.ok(seenDuringPause.every((q) => !q));
   assert.equal(quiet, false);
+});
+
+// ---- the cheap look before a pattern is asked (line-match.ts) ----
+
+test('the text looked for first is one every match holds', () => {
+  const read = (re: RegExp) => needlesOf(re);
+  assert.deepEqual(read(/<(?<ts>[^>]+)> \[Notice\] <Shop(?:UI|ping)Provider> x+y?/), ['> [Notice] <Shop']);
+  assert.deepEqual(read(/Log started on |<SystemQuit>|<Channel Disconnected>.*\bgamerules="SC/), ['Log started on ', '<SystemQuit>', '<Channel Disconnected>']);
+  assert.deepEqual(read(/abcd?ef{0,3}ghij+kl/), ['ghij']);
+  assert.deepEqual(read(/\d{4}-\d{2} [)(]\) done/), [') done']);
+  assert.equal(read(/(one|two) \w+/i), null);
+  assert.equal(read(/(one)|two/), null, 'one alternative names nothing for certain');
+  assert.equal(read(/\x41bc/), null);
+});
+
+test('no line of any fixture is turned away that its pattern accepts', () => {
+  const lines = fs.readdirSync(fixtureDir).filter((f) => f.endsWith('.txt')).flatMap((f) => fx(f).split('\n')).filter(Boolean);
+  let matched = 0, read = 0;
+  for (const [name, re] of Object.entries(PARSER_PATTERNS)) {
+    if (needlesOf(re)) read++;
+    for (const line of lines) {
+      const plain = new RegExp(re.source, re.flags.replace(/[gy]/g, '')).test(line);
+      if (!plain) continue;
+      matched++;
+      assert.ok(finds(line, new RegExp(re.source, re.flags.replace(/[gy]/g, ''))), `${name} turns away: ${line.slice(0, 120)}`);
+    }
+  }
+  assert.ok(matched > 90 && read > 40, `${matched} matches, ${read} patterns with a text to look for`);
 });
