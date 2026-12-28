@@ -75,8 +75,8 @@ export function keepRight(picture: Box, list: Box | null): number {
   return Math.max(0, Math.round(picture.x + picture.width - list.x));
 }
 
-/** Which look: the chosen "Film caption" for both, else the big title on arrival and out of the jump at a jump's end. */
-export const lookFor = (chosen: string, kind: Arrival['kind']): string => (chosen === 'caption' ? 'caption' : kind === 'jump' ? 'jump' : 'title');
+/** After the title out of a jump, a city inside that place gets none of its own for this long: it would cut the first off. */
+export const AFTER_JUMP_MS = 10_000;
 
 export class PlaceTitleWatch {
   /** the places you were in at the last reading; null = the next one only says where you are */
@@ -85,6 +85,7 @@ export class PlaceTitleWatch {
   #fightUntil = 0;
   #jump = -1;
   #pending: { place: Place; kind: Arrival['kind']; due: number } | null = null;
+  #jumped: { id: string; until: number } | null = null;
   #shown = new Map<string, number>();
 
   constructor(startedAt: number) {
@@ -136,11 +137,15 @@ export class PlaceTitleWatch {
     if (r.now < this.#fightUntil || r.now - (this.#shown.get(due.place.id) ?? -Infinity) < SAME_AGAIN_MS) return null;
     this.#shown.set(due.place.id, r.now);
     // out of a jump that was the title: its planet does not get a second one
-    if (due.kind === 'jump') for (const up of above(due.place)) this.#shown.set(up.id, r.now);
+    if (due.kind === 'jump') {
+      for (const up of above(due.place)) this.#shown.set(up.id, r.now);
+      this.#jumped = { id: due.place.id, until: r.now + AFTER_JUMP_MS };
+    }
     return arrivalAt(due.place, due.kind);
   }
 
   #add(place: Place, kind: Arrival['kind'], now: number): void {
+    if (kind === 'arrive' && this.#jumped && now < this.#jumped.until && above(place).some((p) => p.id === this.#jumped!.id)) return;
     const had = this.#pending;
     if (had?.place.id === place.id) {
       // the end of a jump does not wait

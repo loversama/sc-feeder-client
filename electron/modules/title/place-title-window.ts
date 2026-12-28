@@ -18,7 +18,7 @@ const MODULE_NAME = 'PlaceTitle';
 const LONGEST_MS = 10_000;
 const CHECK_MS = 200;
 /** After an alarm the window is gone by then, whatever the page is doing. */
-const ALARM_GONE_MS = 170;
+const ALARM_GONE_MS = 150;
 
 let win: BrowserWindow | null = null;
 let watching: NodeJS.Timeout | null = null;

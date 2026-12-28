@@ -1,10 +1,14 @@
 /** Preview of the place titles over drawn scenes. `at(ms)` sets everything to one moment, so films come out even. */
 import './inter.css';
 import '../../shared/themes/fonts.css';
+import { THEME_LIST } from '../../shared/themes/list';
 import { themeById } from '../../shared/themes';
-import { showPlaceTitle, type PlaceTitle } from '../../src/place-title/place-title';
+import type { PlaceTitle } from '../../shared/place-title';
+import { showPlaceTitle } from '../../src/place-title/place-title';
+import { LOOKS } from '../../src/place-title/looks';
 
-type Scene = 'snow' | 'space' | 'cockpit';
+type LookId = 'title' | 'caption' | 'jump';
+type Scene = 'snow' | 'sky' | 'space' | 'cockpit';
 let seed = 1;
 const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
 const canvas = (id: string) => { const c = document.getElementById(id) as HTMLCanvasElement; c.width = innerWidth; c.height = innerHeight; return c.getContext('2d')!; };
@@ -31,6 +35,11 @@ function snow(g: CanvasRenderingContext2D) {
   const ground = g.createLinearGradient(0, h * 0.62, 0, h); ground.addColorStop(0, '#dfe7ee'); ground.addColorStop(1, '#f8fafb');
   ridge(g, h * 0.68, h * 0.04, w / 14, '#e4ebf1'); g.fillStyle = ground; g.fillRect(0, h * 0.72, w, h);
   for (let i = 0; i < 90; i++) { g.fillStyle = `rgba(150,172,192,${0.05 + 0.1 * rnd()})`; const y = h * (0.72 + 0.28 * rnd()); g.beginPath(); g.ellipse(w * rnd(), y, h * 0.2 * rnd() + 10, 2 + (y / h - 0.7) * 24, 0, 0, 7); g.fill(); }
+}
+function sky(g: CanvasRenderingContext2D) {
+  const { width: w, height: h } = g.canvas; seed = 21;
+  const s = g.createLinearGradient(0, 0, 0, h); s.addColorStop(0, '#5fa3e6'); s.addColorStop(1, '#d9ecfb'); g.fillStyle = s; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 260; i++) { const x = w * rnd(); const y = h * (0.15 + 0.8 * rnd()); const r = h * (0.05 + 0.13 * rnd()); const c = g.createRadialGradient(x, y, 0, x, y, r); c.addColorStop(0, 'rgba(255,255,255,.34)'); c.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = c; g.fillRect(x - r, y - r, 2 * r, 2 * r); }
 }
 function space(g: CanvasRenderingContext2D, k = 1, streak = 0) {
   const { width: w, height: h } = g.canvas; seed = 5;
@@ -75,7 +84,7 @@ window.setup = async (o) => {
   const g = canvas('bg'); const jump = o.p.look === 'jump';
   const draw = (ms: number) => {
     const inJump = jump ? 1 - smooth((ms - EXIT + 500) / 500) : 0;
-    if (o.scene === 'snow') snow(g); else space(g, jump ? 0.15 + 0.85 * smooth((ms - EXIT + 450) / 900) : 1, inJump * 1.6);
+    if (o.scene === 'snow') snow(g); else if (o.scene === 'sky') sky(g); else space(g, jump ? 0.15 + 0.85 * smooth((ms - EXIT + 450) / 900) : 1, inJump * 1.6);
     if (inJump > 0.01) { const { width: w, height: h } = g.canvas; const l = g.createRadialGradient(w / 2, h / 2, 0, w / 2, h / 2, h * 0.7); l.addColorStop(0, `rgba(150,200,255,${0.75 * inJump})`); l.addColorStop(0.25, `rgba(70,120,255,${0.3 * inJump})`); l.addColorStop(1, 'rgba(40,60,200,0)'); g.fillStyle = l; g.fillRect(0, 0, w, h); }
     if (o.scene === 'cockpit') { seed = 9; cockpit(g); }
   };
@@ -84,8 +93,11 @@ window.setup = async (o) => {
   await Promise.all([...document.fonts].map((f) => f.load().catch(() => null)));
   const z = Math.min(1.5, Math.max(1, 1 + (innerHeight / 1080 - 1) * 0.6)) * (innerHeight < 1000 ? innerHeight / 1080 : 1);
   const low = innerHeight * 0.18 + party * 92 * z;
-  showPlaceTitle(host, o.p, themeById(o.theme), { calm: o.calm, keepRight: !o.bare && low > innerHeight * 0.6 ? 316 * z : 0 });
+  showPlaceTitle(host, o.p, o.p.look as LookId, themeById(o.theme), { calm: o.calm, keepRight: !o.bare && low > innerHeight * 0.6 ? 316 * z : 0 });
   const moves = document.getAnimations(); moves.forEach((a) => a.pause());
   const from = jump ? EXIT - 250 : START; let drawn = -1;
   window.at = (ms) => { if (drawn < 0 || (jump && ms < 1900)) draw((drawn = ms)); moves.forEach((a) => (a.currentTime = Math.max(0, ms - from))); host.style.visibility = ms < from ? 'hidden' : ''; };
 };
+
+/** Real time, for check.cjs. */
+Object.assign(window, { LOOKS, themeById, THEME_IDS: THEME_LIST.map((t) => t.id) });

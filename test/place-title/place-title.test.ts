@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIGHT_MS, PlaceTitleWatch, SAME_AGAIN_MS, SETTLE_MS, START_MS, PlaceTitleDriver, gameIsInFront, keepRight, lookFor, namedPlace, type Arrival, type Ref, type TitleReading } from '../../shared/place-title';
+import { FIGHT_MS, PlaceTitleWatch, SAME_AGAIN_MS, SETTLE_MS, START_MS, PlaceTitleDriver, gameIsInFront, keepRight, namedPlace, type Arrival, type Ref, type TitleReading } from '../../shared/place-title';
 
 const STANTON: Ref = { id: 'Stanton', name: 'Stanton' };
 const HURSTON: Ref = { id: 'Stanton1', name: 'Hurston' };
@@ -155,11 +155,14 @@ test('out of a jump the name is there at once, and its planet gets no second one
   assert.deepEqual(p.names(), ['New Babbage']);
 });
 
-test('the look follows the kind of arrival; Film caption is for both', () => {
-  assert.equal(lookFor('', 'arrive'), 'title');
-  assert.equal(lookFor('', 'jump'), 'jump');
-  assert.equal(lookFor('caption', 'arrive'), 'caption');
-  assert.equal(lookFor('caption', 'jump'), 'caption');
+test('a city right after the jump to its planet waits its turn out: no second title within 10 s', () => {
+  const p = player([STANTON]);
+  p.go(SPACE).stay(5000, { trip: { stage: 'travelling', target: MICRO, since: 1 } });
+  p.read({ trip: { stage: 'arrived', target: MICRO, since: 2 } });
+  p.go([STANTON, MICRO, BABBAGE]).stay(5000);
+  assert.deepEqual(p.names(), ['microTech']);
+  p.go(SPACE).stay(10_000).go([STANTON, MICRO, BABBAGE]).stay(3000);
+  assert.deepEqual(p.names(), ['microTech', 'New Babbage']);
 });
 
 test('a missile or a hit takes the name down in the very frame or event that says so', () => {

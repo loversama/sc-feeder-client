@@ -8,7 +8,7 @@ import { getTelemetrySettings } from '../config-manager';
 import { isGameRunning } from '../game-state';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { missileLamp } from '../../../shared/telemetry/missile';
-import { lookFor, PlaceTitleDriver, type Arrival } from '../../../shared/place-title';
+import { PlaceTitleDriver, type Arrival } from '../../../shared/place-title';
 import { cancelPlaceTitle, gameInFront, discardPlaceTitle, preparePlaceTitle, registerPlaceTitleWindow, showPlaceTitle } from './place-title-window';
 
 const MODULE_NAME = 'PlaceTitle';
@@ -16,7 +16,7 @@ const SAMPLE: Arrival = { id: 'new-babbage', name: 'New Babbage', body: 'microTe
 
 export function initPlaceTitle(): void {
   registerPlaceTitleWindow();
-  ipcMain.handle('place-title:test', (_e, kind?: unknown) => showPlaceTitle({ ...SAMPLE, kind: kind === 'jump' ? 'jump' : 'arrive', look: lookFor(getTelemetrySettings().placeTitleLook, kind === 'jump' ? 'jump' : 'arrive') }, true));
+  ipcMain.handle('place-title:test', (_e, kind?: unknown) => showPlaceTitle({ ...SAMPLE, kind: kind === 'jump' ? 'jump' : 'arrive', look: getTelemetrySettings().placeTitleLook }, true));
 
   const service = getTelemetryService();
   if (!service) return;
@@ -26,7 +26,7 @@ export function initPlaceTitle(): void {
       const settings = getTelemetrySettings();
       if (!settings.placeTitle || !gameInFront(Date.now())) return;
       logger.debug(MODULE_NAME, `Showing a place name (${title.kind})`);
-      showPlaceTitle({ ...title, look: lookFor(settings.placeTitleLook, title.kind) });
+      showPlaceTitle({ ...title, look: settings.placeTitleLook });
     },
   });
   service.on('event', (e: { type: string }) => driver.event(e.type, Date.now()));
