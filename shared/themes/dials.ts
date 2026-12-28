@@ -240,19 +240,27 @@ const mirai: Dial = {
   at: (i, n) => middle(i, n, 66),
 };
 
-/* ---- Consolidated Outland: no ring at all, only strokes and dots ---- */
+/* ---- Consolidated Outland: one thin closed ring with lime strokes, a dashed lime circle round the ship, bold sides in three pieces ---- */
 const co: Dial = {
-  ship: 0.94,
-  still: [],
-  turn: [{ d: rays(spread(0, 6, 60).filter((d) => d % 90), 93, 97), ink: 'acc2', w: 1.2 }],
+  ship: 0.96,
+  fine: true,
+  still: [{ d: spread(0, 7.5, 48).map((d) => arc(d, d + 4.6, 52)).join(''), ink: 'acc2', w: 0.8, o: 0.75 }],
+  turn: [
+    { d: rays(spread(0, 6, 60).filter((d) => d % 30), 92.5, 95.5), ink: 'acc2', w: 1 },
+    { d: rays(spread(0, 30, 12).filter((d) => d % 90), 90.5, 96), ink: 'acc2', w: 1.4 },
+  ],
   side: (i, n, level) => {
-    const count = Math.max(5, Math.round(44 / n)), [a, b] = reach(i, n, 14), on = lit(i, n, count, level), step = (b - a) / (count - (n === 1 ? 0 : 1));
+    const [a, b] = reach(i, n, 9), [c, d] = part([a, b], i, n, level), count = n === 1 ? 12 : 3, step = (b - a) / count;
+    const cut = (from: number, to: number) => pieces(count).map((k) => {
+      const x = Math.max(a + k * step + 0.7, from), y = Math.min(a + (k + 1) * step - 0.7, to);
+      return y - x > 0.2 ? band(x, y, 80.5, 87.5) : '';
+    }).join('');
     return [
-      { d: pieces(count).filter((k) => !on(k)).map((k) => dot(a + k * step, 85, 1.5)).join(''), ink: 'side', w: 1, o: 0.6 },
-      { d: pieces(count).filter(on).map((k) => dot(a + k * step, 85, 3)).join(''), ink: 'side' },
+      { d: cut(a, b), ink: 'side', o: level > 0 ? 0.2 : 0.42 },
+      ...(level > 0 ? [{ d: cut(c, d), ink: 'side' as const }] : []),
     ];
   },
-  at: (i, n) => middle(i, n, 72),
+  at: (i, n) => middle(i, n, 70),
 };
 
 /* ---- Greycat: a workshop drawing. Short hatched arcs, crosses at the corners ---- */
