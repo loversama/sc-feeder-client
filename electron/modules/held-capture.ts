@@ -16,8 +16,18 @@ export const MAX_OPENS = 50;
 export const SPENT_EVERY_MS = 60 * 60_000;
 
 const minutes = (ms: number) => Math.max(1, Math.ceil(ms / 60_000));
-export const cannotCapture = (ms: number) => `The body cam cannot capture the game window right now, so nothing is shared. It tries again in ${minutes(ms)} min.`;
-export const tooManyOpens = (ms: number) => `The body cam had to restart its capture often, so nothing is shared. Next try in ${minutes(ms)} min; restarting VOIDLOG also helps.`;
+const also = (why?: string | null) => (why ? ` ${why}` : '');
+export const cannotCapture = (ms: number, why?: string | null) => `The body cam cannot capture the game window right now, so nothing is shared.${also(why)} It tries again in ${minutes(ms)} min.`;
+export const tooManyOpens = (ms: number, why?: string | null) => `The body cam had to restart its capture often, so nothing is shared.${also(why)} Next try in ${minutes(ms)} min; restarting VOIDLOG also helps.`;
+
+export type WindowFacts = { minimised: boolean; fullScreen: boolean };
+
+/** The reason in plain words, when it is a known one. `message`: the capture's own error. */
+export function knownReason(message: string, facts: WindowFacts | null): string | null {
+  if (facts?.minimised) return 'The game window is minimised.';
+  if (facts?.fullScreen) return 'The game runs in real full screen; borderless or windowed works.';
+  return /NotReadableError|NotAllowedError|SecurityError|Permission denied|Could not start/i.test(message) ? 'Windows refused the capture.' : null;
+}
 
 export type HeldCaptureDeps = {
   open: (sourceId: string) => Promise<void>;
@@ -27,6 +37,8 @@ export type HeldCaptureDeps = {
   opening?: (count: number) => void;
   /** An open failed: why, and in how long the next one may be. */
   failed?: (why: string, waitMs: number) => void;
+  /** Why it failed, for the player; null = not a known reason. */
+  reason?: (why: string, sourceId: string) => string | null;
   now?: () => number;
 };
 
@@ -41,6 +53,7 @@ export class HeldCapture {
   #openedAt = 0;
   /** The window of the last try: another one is a fresh start. */
   #window: string | null = null;
+  #why: string | null = null;
 
   constructor(deps: HeldCaptureDeps) {
     this.#d = deps;
@@ -67,9 +80,9 @@ export class HeldCapture {
   get blocked(): string | null {
     if (this.#id !== null) return null;
     const spent = this.#spentFor();
-    if (spent) return tooManyOpens(Math.max(spent, this.#notBefore - this.#now()));
+    if (spent) return tooManyOpens(Math.max(spent, this.#notBefore - this.#now()), this.#why);
     const wait = this.#notBefore - this.#now();
-    return this.#fails >= OPEN_RETRY_MS.length && wait > 0 ? cannotCapture(wait) : null;
+    return this.#fails >= OPEN_RETRY_MS.length && wait > 0 ? cannotCapture(wait, this.#why) : null;
   }
 
   /** The stream of this window is open afterwards, or this throws. */
@@ -82,15 +95,23 @@ export class HeldCapture {
     if (this.#id === sourceId) return;
     // what stands behind "|" is the frame rate, not another window
     const window = sourceId.split('|')[0];
-    if (window !== this.#window) this.forget();
-    this.#window = window;
-    const now = this.#now(), spent = this.#spentFor();
-    if (now < this.#notBefore) throw new Error('the game window could not be captured; trying again shortly');
+    const now = this.#now();
+    if (window !== this.#window) {
+      // tried at once, but a window that keeps changing (loading, resolution) must not use up the opens
+      if (this.#window !== null && now < this.#openedAt + OPEN_RETRY_MS[0]) {
+        this.release();
+        throw new Error('the game window has just changed; capturing it shortly');
+      }
+      this.forget();
+      this.#window = window;
+    }
+    const spent = this.#spentFor();
+    if (now < this.#notBefore) throw new Error(`the game window could not be captured; trying again shortly${also(this.#why)}`);
     if (spent) {
       // a working stream of this window at another rate is better than none for an hour
       if (this.#id?.split('|')[0] === window) return;
       this.release();
-      throw new Error(tooManyOpens(spent));
+      throw new Error(tooManyOpens(spent, this.#why));
     }
     this.release();
     this.#openedAt = now;
@@ -108,7 +129,7 @@ export class HeldCapture {
       },
       (err) => {
         // stopped by us while it was opening: not a failure
-        if (generation === this.#generation) this.#failed((err as Error).message);
+        if (generation === this.#generation) this.#failed((err as Error).message, sourceId);
         throw err;
       },
     );
@@ -120,7 +141,8 @@ export class HeldCapture {
     }
   }
 
-  #failed(why: string): void {
+  #failed(why: string, sourceId: string): void {
+    this.#why = this.#d.reason?.(why, sourceId) ?? null;
     const wait = OPEN_RETRY_MS[Math.min(this.#fails, OPEN_RETRY_MS.length - 1)];
     this.#notBefore = this.#now() + wait;
     this.#fails++;
@@ -129,15 +151,17 @@ export class HeldCapture {
 
   /** The stream gave a picture: earlier failures are over. (Opening alone does not say that it works.) */
   worked(): void {
+    this.#why = null;
     this.#fails = 0;
     this.#notBefore = 0;
   }
 
   /** The stream ended or stopped answering: let it go, and count it like a failed open. */
   drop(): void {
-    if (this.#id === null) return;
+    const id = this.#id;
+    if (id === null) return;
     this.release();
-    this.#failed('the stream ended or stopped answering');
+    this.#failed('the stream ended or stopped answering', id);
   }
 
   /** Stop capturing (sharing off, game closed, stream ended). */
@@ -151,6 +175,7 @@ export class HeldCapture {
 
   /** A fresh start (another game window, the game closed): earlier failures are over, the count of opens is not. */
   forget(): void {
+    this.#why = null;
     this.#fails = 0;
     this.#notBefore = 0;
   }
@@ -159,5 +184,6 @@ export class HeldCapture {
   reset(): void {
     this.release();
     this.forget();
+    this.#window = null;
   }
 }

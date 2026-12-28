@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { HeldCapture, OPEN_RETRY_MS, MAX_OPENS, SPENT_EVERY_MS, cannotCapture, tooManyOpens } from '../../electron/modules/held-capture';
+import { HeldCapture, OPEN_RETRY_MS, MAX_OPENS, SPENT_EVERY_MS, cannotCapture, tooManyOpens, knownReason } from '../../electron/modules/held-capture';
 import { drawScript, MAX_FRAME_AGE_MS } from '../../electron/modules/capture-page';
 import { CaptureGate } from '../../electron/modules/capture-gate';
 import { BodycamSharer, BODYCAM_OFFLINE_RELEASE_MS, type BodycamDeps, type CamImage, type CamSource } from '../../electron/modules/bodycam';
@@ -26,9 +26,10 @@ function held(fail: () => boolean = () => false) {
 }
 
 test('the same window is opened once; another window replaces it; release closes once', async () => {
-  const { h, log } = held();
+  const { h, log, pass } = held();
   for (let i = 0; i < 100; i++) await h.ensure('window:1:0');
   assert.deepEqual(log, ['open window:1:0']);
+  pass(OPEN_RETRY_MS[0]);
   await h.ensure('window:2:0');
   h.release();
   h.release();
@@ -64,8 +65,11 @@ test('a failing open is retried more and more rarely, then every half hour, neve
   h.reset();
   await assert.rejects(h.ensure('window:1:0'));
   assert.equal(log.length, tries + 1, 'off and on: at once');
+  await assert.rejects(h.ensure('window:2:0'), /just changed/);
+  assert.equal(log.length, tries + 1, 'another window: not within 30 s of the last try');
+  pass(OPEN_RETRY_MS[0]);
   await assert.rejects(h.ensure('window:2:0'));
-  assert.equal(log.length, tries + 2, 'another window: at once');
+  assert.equal(log.length, tries + 2, 'another window: tried then, whatever the wait was');
   await assert.rejects(h.ensure('window:2:0|5'));
   assert.equal(log.length, tries + 2, 'another rate is the same window');
 });
@@ -191,6 +195,20 @@ test('after many opens one an hour, also across off and on; a working stream is 
   await h.ensure('window:1:0|5');
   assert.equal(opens(), MAX_OPENS + 1);
   assert.equal(h.sourceId, 'window:1:0|1');
+});
+
+test('a known reason is said in plain words', async () => {
+  assert.equal(knownReason('NotReadableError: Could not start video source', null), 'Windows refused the capture.');
+  assert.equal(knownReason('capture start timed out after 10000 ms', { minimised: true, fullScreen: false }), 'The game window is minimised.');
+  assert.match(knownReason('capture start timed out', { minimised: false, fullScreen: true })!, /full screen/);
+  assert.equal(knownReason('something else', { minimised: false, fullScreen: false }), null);
+  let now = 0;
+  const h = new HeldCapture({ now: () => now, open: async () => Promise.reject(new Error('no')), close: () => {}, reason: () => 'Windows refused the capture.' });
+  for (let i = 0; i < OPEN_RETRY_MS.length; i++) {
+    await h.ensure('a').catch(() => {});
+    if (i < OPEN_RETRY_MS.length - 1) now += OPEN_RETRY_MS[i];
+  }
+  assert.equal(h.blocked, cannotCapture(30 * 60_000, 'Windows refused the capture.'));
 });
 
 test('stopped while opening: closed at once and not counted as a failure', async () => {
