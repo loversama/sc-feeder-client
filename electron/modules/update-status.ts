@@ -1,4 +1,5 @@
 /** Keeps the update status in one place and tells the settings window, so About can show and drive it. */
+import { isTestBuild } from './test-build';
 import { app, ipcMain, net } from 'electron';
 import { autoUpdater } from 'electron-updater';
 import { nextUpdateStatus, type UpdateSignal, type UpdateStatus } from '../../shared/update-state';
@@ -65,7 +66,7 @@ export function registerUpdateStatus(): void {
 
 /** Self-update works in the installed app; on Linux only when running from the AppImage (it replaces that file). */
 export function updatesSupported(): boolean {
-  return app.isPackaged && !(process.platform === 'linux' && !process.env.APPIMAGE);
+  return app.isPackaged && !isTestBuild() && !(process.platform === 'linux' && !process.env.APPIMAGE);
 }
 
 let installing = false;

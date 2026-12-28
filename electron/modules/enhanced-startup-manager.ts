@@ -1,4 +1,5 @@
 /** "Start with the computer": keeps the system's entry in step with the setting. */
+import { isTestBuild } from './test-build';
 import { app } from 'electron';
 import os from 'node:os';
 import * as logger from './logger';
@@ -28,6 +29,7 @@ export const linuxDeps = () => ({ home: os.homedir(), env: process.env, execPath
 export const osStartupEnabled = (): boolean => (process.platform === 'linux' ? isLinuxAutostartSync(linuxDeps()) : isLoginItem(loginApi, process.execPath));
 
 async function apply(enabled: boolean, byPlayer: boolean): Promise<StartupConfiguration> {
+  if (isTestBuild()) return { success: true, enabled: false, method: 'disabled', errors: [], warnings: ['Test build - startup disabled'] };
   // an unpackaged run would register the development Electron
   if (!app.isPackaged || process.env.NODE_ENV === 'development') {
     return { success: true, enabled: false, method: 'disabled', errors: [], warnings: ['Development mode - startup disabled'] };
