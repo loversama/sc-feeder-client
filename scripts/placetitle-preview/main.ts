@@ -46,6 +46,7 @@ function space(g: CanvasRenderingContext2D, k = 1, streak = 0) {
   g.fillStyle = '#04060b'; g.fillRect(0, 0, w, h);
   for (let i = 0; i < 900; i++) {
     const x = (rnd() - 0.5) * w; const y = (rnd() - 0.5) * h; const s = rnd() ** 4;
+    if (Math.abs(x) < w * 0.16 && Math.abs(y / h + 0.1) < 0.04) continue; // a star beside the small line reads as a full stop
     g.strokeStyle = g.fillStyle = `rgba(${200 + 55 * rnd()},${215 + 30 * rnd()},255,${0.25 + 0.75 * s})`;
     if (streak > 0.01) { g.lineWidth = 0.6 + s * 1.6; g.beginPath(); g.moveTo(w / 2 + x, h / 2 + y); g.lineTo(w / 2 + x * (1 + streak), h / 2 + y * (1 + streak)); g.stroke(); }
     else { g.beginPath(); g.arc(w / 2 + x, h / 2 + y, 0.5 + s * 1.3, 0, 7); g.fill(); }

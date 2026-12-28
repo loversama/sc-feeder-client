@@ -124,5 +124,5 @@ export function showPlaceTitle(host: HTMLElement, p: PlaceTitle, look: 'title' |
   const end = () => { clearTimeout(timer); root.remove(); finish(); };
   const timer = setTimeout(end, PLACE_TITLE_MS);
   let going = false;
-  return { root, done, cancel: () => { if (going) return; going = true; root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CANCEL_MS, fill: 'forwards' }).onfinish = end; } };
+  return { root, done, cancel: () => { if (going) return; going = true; setTimeout(end, CANCEL_MS + 20); root.animate([{ opacity: 1 }, { opacity: 0 }], { duration: CANCEL_MS, fill: 'forwards' }); } };
 }
