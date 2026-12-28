@@ -393,23 +393,20 @@ function litPart([a, b]: [number, number], i: number, level: number): [number, n
   return fromBottom(i, 4) ? [b - all, b] : [a, a + all];
 }
 
-/* ---- Esperia: heavy arcs with stepped ends and wide gaps, a second ring outside ---- */
-/** A stretch from c to d of an arc that gets thinner in two steps towards its ends a and b. */
-const stepped = (a: number, b: number, c: number, d: number, r: number) => {
-  const cuts: [number, number, number][] = [[a, a + 3, 1.7], [a + 3, a + 6.5, 3.4], [a + 6.5, b - 6.5, 5.2], [b - 6.5, b - 3, 3.4], [b - 3, b, 1.7]];
-  const run = cuts.map(([x, y, h]) => [Math.max(x, c), Math.min(y, d), h] as const).filter(([x, y]) => y - x > 0.05);
-  const out = run.map(([x, y, h], k) => arc(x, y, r + h, k ? 'L' : 'M')).join(''), back = [...run].reverse().map(([x, y, h]) => arc(y, x, r - h, 'L')).join('');
-  return run.length ? `${out}${back}Z` : '';
-};
+/* ---- Esperia: glowing line drawing on dark glass. Slim smooth sides, a second fine contour around each ---- */
 const esperia: Dial = {
-  ship: 0.86,
-  still: [{ d: BETWEEN.map((d) => arc(d + 6, d + 84, 91)).join(''), ink: 'line', w: 1.4 }],
+  ship: 0.97,
+  fine: true,
+  still: [{ d: arc(0, 360, 75), ink: 'soft', w: 0.8 }],
   turn: [],
   side: (i, n, level) => {
-    const all = reach(i, n, 13), [c, d] = part(all, i, n, level), whole = n === 1 ? band(0, 360, 77.5, 87) : stepped(all[0], all[1], all[0], all[1], 82);
+    const all = reach(i, n, 11), [c, d] = part(all, i, n, level), whole = band(all[0], all[1], 80, 85.5);
+    // the contour: open towards the ship, its corners cut
+    const line = n === 1 ? arc(0, 360, 88.5) : `M${at(all[0] - 1.2, 79)}L${at(all[0] - 1.2, 86)}L${at(all[0] + 1, 88.5)}${turnTo(all[1] - 1, 88.5, true)}L${at(all[1] + 1.2, 86)}L${at(all[1] + 1.2, 79)}`;
     return [
-      { d: whole, ink: 'side', o: 0.26 },
-      ...(level > 0 ? [{ d: n === 1 ? band(c, d, 77.5, 87) : stepped(all[0], all[1], c, d, 82), ink: 'side' as const }] : [{ d: whole, ink: 'side' as const, w: 1.3 }]),
+      { d: whole, ink: 'side', o: level > 0 ? 0.2 : 0.36 },
+      ...(level > 0 ? [{ d: arc(c, d, 82.7), ink: 'side' as const, w: 12, o: 0.14 }, { d: band(c, d, 80, 85.5), ink: 'side' as const }] : []),
+      { d: line, ink: 'side', w: 0.9, o: 0.8 },
     ];
   },
   at: (i, n) => middle(i, n, 69),
