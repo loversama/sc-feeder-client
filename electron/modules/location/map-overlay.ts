@@ -1,14 +1,16 @@
 /**
- * The website's map over the game, opened and closed by the player's own key (Windows, borderless or windowed game).
- * An ordinary window: it takes no focus until it is clicked, and closing it hands the keyboard back. Nothing is sent to
+ * The website's map over the game, on the player's own key (Windows, borderless or windowed game). A tap opens it to be
+ * looked at, and the next tap closes it. Held, it takes the focus, which frees the mouse pointer; only the player's own
+ * hold or click ever does that. An ordinary window, and closing it hands the keyboard back. Nothing is sent to
  * the game, no Escape and no other key, and the key is only read, never taken from the game or another program. No
  * window exists before the first opening.
  */
-import { mapLook, type Front, type MapKeyProblem } from '../../../shared/location/map-key';
+import { mapLook, HOLD_MS, type Front, type MapKeyProblem } from '../../../shared/location/map-key';
 
 export type OverlayWindow = {
   showInactive(): void;
   hide(): void;
+  focus(): void;
   blur(): void;
   destroy(): void;
   isFocused(): boolean;
@@ -26,6 +28,10 @@ export type MapOverlayDeps = {
   key(): { vk: number; problem: MapKeyProblem };
   create(): OverlayWindow;
   note(problem: MapKeyProblem): void;
+  /** The map has the focus and the player is in one of its text fields: the key is that text's. */
+  typing(): boolean;
+  /** The focus was asked for (for the trial: whether Windows gave it). */
+  focusAsked?(): void;
   /** The map had the focus and has been closed. */
   closed?(): void;
   now(): number;
@@ -34,6 +40,8 @@ export type MapOverlayDeps = {
 export class MapOverlay {
   private win: OverlayWindow | null = null;
   private keyDown = false;
+  /** The press under way: since when, whether it opened the map, whether it has asked for the focus. */
+  private press: { at: number; opened: boolean; held: boolean } | null = null;
   private keyProblem: MapKeyProblem = '';
   private clicked = false;
   private hiddenAt = 0;
@@ -54,26 +62,48 @@ export class MapOverlay {
     const down = running && !!vk && this.deps.down(vk);
     const pressed = down && !this.keyDown;
     this.keyDown = down;
-    const window = this.state();
+    let window = this.state();
     // no window in front is looked at while there is nothing to decide
-    if (window === 'none' && !pressed) return;
+    if (window === 'none' && !pressed && !this.press) return;
     const front = this.deps.front();
     if (front === 'map') this.clicked = true;
-    if (pressed && front !== 'other') return this.toggle();
+    if (pressed && front !== 'other' && !(front === 'map' && this.deps.typing())) {
+      const opened = window !== 'shown';
+      if (opened && !this.open()) return;
+      this.press = { at: now, opened, held: false };
+      window = this.state();
+    }
+    if (this.press) {
+      const long = now - this.press.at >= HOLD_MS;
+      if (!down) {
+        const close = !this.press.opened && !this.press.held && !long;
+        this.press = null;
+        if (close) return this.close();
+      } else if (long && !this.press.held) {
+        this.press.held = true;
+        if (front !== 'map' && window === 'shown') {
+          this.win!.focus();
+          this.deps.focusAsked?.();
+        }
+      }
+    }
     const todo = mapLook({ now, running, on: !!vk, front, window, clicked: this.clicked, hiddenAt: this.hiddenAt, awaySince: this.awaySince });
     this.awaySince = todo.awaySince;
     if (todo.destroy) this.drop();
     else if (todo.hide) this.close();
   }
 
-  private toggle(): void {
-    if (this.state() === 'shown') return this.close();
-    if (this.deps.fullScreen()) return this.deps.note('fullscreen');
+  private open(): boolean {
+    if (this.deps.fullScreen()) {
+      this.deps.note('fullscreen');
+      return false;
+    }
     this.deps.note('');
     if (this.state() === 'none') this.win = this.deps.create();
     this.clicked = false;
     this.awaySince = 0;
     this.win!.showInactive();
+    return true;
   }
 
   /** Giving up the focus first: Windows then hands it to the window below, the game. */
@@ -87,6 +117,7 @@ export class MapOverlay {
     if (!this.win || this.win.isDestroyed()) return;
     const hadFocus = this.letGo();
     this.win.hide();
+    this.press = null;
     this.hiddenAt = this.deps.now();
     this.awaySince = 0;
     if (hadFocus) this.deps.closed?.();
@@ -98,6 +129,7 @@ export class MapOverlay {
       this.win.destroy();
     }
     this.win = null;
+    this.press = null;
     this.awaySince = 0;
   }
 

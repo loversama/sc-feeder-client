@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { AWAY_MS, KEEP_MS, mapKeyFor, type Front, type MapKeyProblem } from '../../shared/location/map-key';
+import { AWAY_MS, HOLD_MS, KEEP_MS, mapKeyFor, type Front, type MapKeyProblem } from '../../shared/location/map-key';
 import { MapOverlay, type OverlayWindow } from '../../electron/modules/location/map-overlay';
 
 const DEL = 0x2e, INS = 0x2d, SCROLL = 0x91;
@@ -15,11 +15,12 @@ test('the key: only offered ones; one VOIDLOG already uses is not taken', () => 
 });
 
 function rig() {
-  const world = { now: 1000, running: true, front: 'game' as Front, full: false, vk: DEL, held: false, windows: 0, closed: 0, log: [] as string[], notes: [] as MapKeyProblem[] };
+  const world = { now: 1000, running: true, front: 'game' as Front, full: false, vk: DEL, held: false, windows: 0, closed: 0, typing: false, refuse: false, log: [] as string[], notes: [] as MapKeyProblem[] };
   let shown = false, focused = false, gone = true;
   const win: OverlayWindow = {
     showInactive: () => { shown = true; world.log.push('show'); },
     hide: () => { shown = false; world.log.push('hide'); },
+    focus: () => { world.log.push('focus'); if (!world.refuse) { focused = true; world.front = 'map'; } },
     blur: () => { focused = false; world.log.push('blur'); },
     destroy: () => { gone = true; shown = false; world.log.push('destroy'); },
     isFocused: () => focused,
@@ -34,12 +35,14 @@ function rig() {
     key: () => ({ vk: world.vk, problem: '' }),
     create: () => { world.windows++; gone = false; return win; },
     note: (p) => world.notes.push(p),
+    typing: () => world.typing,
     closed: () => world.closed++,
     now: () => world.now,
   });
   const look = (after = 50) => { world.now += after; overlay.look(); };
   const tap = () => { world.held = true; look(); world.held = false; look(); };
-  return { world, look, tap, click: () => { focused = true; world.front = 'map'; look(); }, shown: () => shown };
+  const hold = () => { world.held = true; look(); look(HOLD_MS); look(); world.held = false; look(); };
+  return { world, look, tap, hold, click: () => { focused = true; world.front = 'map'; look(); }, shown: () => shown };
 }
 
 test('no window before the key is pressed in the game; elsewhere the key does nothing', () => {
@@ -50,17 +53,46 @@ test('no window before the key is pressed in the game; elsewhere the key does no
   assert.equal(world.windows, 0);
 });
 
-test('the key opens and closes it, a held key once; no focus is taken', () => {
+test('a tap opens it to look at and the next closes it; no focus is taken', () => {
   const { world, look, tap, shown } = rig();
-  world.held = true; look(); look(); look();
+  tap();
   assert.equal(shown(), true);
-  world.held = false; look();
   tap();
   assert.equal(shown(), false);
   tap();
   assert.equal(shown(), true);
   assert.equal(world.windows, 1);
-  assert.ok(!world.log.includes('blur'));
+  assert.ok(!world.log.includes('blur') && !world.log.includes('focus'));
+});
+
+test('held, it takes the focus once, whether it was open or not, and stays open; the next tap gives it back', () => {
+  for (const openFirst of [false, true]) {
+    const { world, tap, hold, shown } = rig();
+    if (openFirst) tap();
+    hold();
+    assert.equal(shown(), true);
+    assert.equal(world.log.filter((x) => x === 'focus').length, 1);
+    world.log.length = 0;
+    tap();
+    assert.deepEqual(world.log, ['blur', 'hide']);
+  }
+});
+
+test('focus refused by Windows: the map stays open to look at, and a tap still closes it', () => {
+  const { world, tap, hold, shown } = rig();
+  world.refuse = true; hold();
+  assert.equal(shown(), true);
+  tap();
+  assert.equal(shown(), false);
+});
+
+test('in a text field of the focused map the key belongs to the text', () => {
+  const { world, tap, hold, click, shown } = rig();
+  tap(); click();
+  world.typing = true; tap(); hold();
+  assert.equal(shown(), true);
+  world.typing = false; tap();
+  assert.equal(shown(), false);
 });
 
 test('after a click the keyboard is given back before it hides, by the key or by a click in the game', () => {

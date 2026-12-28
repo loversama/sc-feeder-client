@@ -1,5 +1,5 @@
 /** The window of the map over the game, and the MapOverlay that runs it (map-overlay.ts). */
-import { BrowserWindow, screen } from 'electron';
+import { BrowserWindow, ipcMain, screen } from 'electron';
 import * as logger from '../logger';
 import { getGameControlSettings, getPartyOverlaySettings, getTelemetrySettings, setTelemetrySettings } from '../config-manager';
 import { isGameRunning } from '../game-state';
@@ -7,8 +7,8 @@ import { pickDisplay } from '../overlay/party-overlay-settings';
 import { addSiteView, sendAuthTo, siteAddress, siteViewPreferences, SITE_CSS } from '../main-view';
 import { isSite } from '../site-guard';
 import { getIconPath } from '../window-manager';
-import { PICK_KEYS } from '../../../shared/location/keys';
-import { mapKeyFor } from '../../../shared/location/map-key';
+import { keyName, PICK_KEYS } from '../../../shared/location/keys';
+import { mapKeyFor, mapLine } from '../../../shared/location/map-key';
 import { MapOverlay, type OverlayWindow } from './map-overlay';
 import { isGameWindow, type WinKeys } from './win-keys';
 
@@ -18,6 +18,8 @@ const LOOK_MS = 50;
 let win: BrowserWindow | null = null;
 let overlay: MapOverlay | null = null;
 let timer: NodeJS.Timeout | null = null;
+/** The player is in a text field of the map (webcontents-view-preload.ts). */
+let inText = false;
 
 const live = () => (win && !win.isDestroyed() ? win : null);
 /** The overlay's page, to recognise who asks. */
@@ -64,11 +66,25 @@ function create(): OverlayWindow {
     retry = setTimeout(load, 5000);
   });
   wc.on('render-process-gone', () => !w.isDestroyed() && w.destroy());
+  // one line at the map's edge says what the key does now
+  let line: Promise<string> | undefined;
+  const sayLine = () => {
+    if (w.isDestroyed()) return;
+    void line?.then((id) => wc.removeInsertedCSS(id)).catch(() => {});
+    const text = JSON.stringify(mapLine(keyName(theKey().vk), w.isFocused()));
+    line = wc.insertCSS(`html::after{content:${text};position:fixed;left:8px;bottom:6px;z-index:2147483647;pointer-events:none;padding:2px 8px;border-radius:4px;background:rgba(11,11,14,.85);color:#c9c9d1;font:12px system-ui,sans-serif}`);
+  };
+  w.on('focus', sayLine);
+  w.on('blur', sayLine);
+  wc.on('did-start-navigation', (details) => details.isMainFrame && !details.isSameDocument && (inText = false));
   wc.on('dom-ready', () => {
     void wc.insertCSS(SITE_CSS).catch(() => {});
+    line = undefined;
+    sayLine();
     sendAuthTo(wc);
   });
   w.on('closed', () => {
+    inText = false;
     clearTimeout(retry);
     if (win === w) win = null;
   });
@@ -83,14 +99,22 @@ function othersKeys(): number[] {
   return [s.routeNextKey, s.locationFromClipboard ? s.locationAskKey : 0, ...held].filter(Boolean);
 }
 
+const theKey = () => mapKeyFor(getTelemetrySettings().mapKey, othersKeys());
+
 export function initMapOverlay(keys: WinKeys | null): void {
   if (!keys || timer) return;
+  ipcMain.on('voidlog-map:typing', (e, on: unknown) => {
+    if (e.sender === mapOverlayContents() && e.senderFrame?.parent === null) inText = on === true;
+  });
   overlay = new MapOverlay({
     running: isGameRunning,
     down: (vk) => keys.down(vk),
     front: () => (live()?.isFocused() ? 'map' : isGameWindow(keys.foreground()) ? 'game' : 'other'),
     fullScreen: () => keys.exclusive?.() ?? false,
-    key: () => mapKeyFor(getTelemetrySettings().mapKey, othersKeys()),
+    key: theKey,
+    typing: () => inText,
+    // Windows may refuse the front to a program in the background: the log says what happened
+    focusAsked: () => setTimeout(() => logger.info(MODULE_NAME, `focus asked for, ${live()?.isFocused() ? 'got' : 'refused'}`), 300),
     create,
     note: (problem) => { if (getTelemetrySettings().mapKeyProblem !== problem) setTelemetrySettings({ mapKeyProblem: problem }); },
     // for the trial: whether the game really got the keyboard back

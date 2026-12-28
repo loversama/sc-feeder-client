@@ -153,6 +153,11 @@ contextBridge.exposeInMainWorld('voidlogLocal3d', {
     onStation: (callback: (station: unknown) => void) => hear('local3d:station-changed', callback),
 });
 
+// The map over the game: while the player types in one of its fields, its key is left to the text.
+const textField = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && !['button', 'checkbox', 'radio', 'range', 'submit'].includes(el.type)));
+window.addEventListener('focusin', (e) => textField(e.target) && ipcRenderer.send('voidlog-map:typing', true), true);
+window.addEventListener('focusout', (e) => textField(e.target) && ipcRenderer.send('voidlog-map:typing', false), true);
+
 contextBridge.exposeInMainWorld('voidlogMap', {
     // A route for the step line under the compass (electron/modules/location/route-manager.ts checks who asks and what).
     route: {

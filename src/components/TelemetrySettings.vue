@@ -352,7 +352,7 @@ onUnmounted(() => clearInterval(timer));
         </SettingRow>
       </template>
       <template v-if="autoAsk?.available">
-        <SettingRow label="Map over the game" help="This key opens and closes the map while you play (Borderless or Windowed). Click the map to use it.">
+        <SettingRow label="Map over the game" help="Tap to look at the map while you play, tap again to close it. Hold to use the mouse in it. Borderless or Windowed.">
           <el-select :model-value="settings.mapKey" aria-label="Key for the map over the game" style="width: 140px" @change="(v: number) => save({ mapKey: v })">
             <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />
           </el-select>

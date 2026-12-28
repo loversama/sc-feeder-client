@@ -27,6 +27,12 @@ export function mapKeyFor(stored: number, others: readonly number[]): { vk: numb
 
 /** Who is in front: the game, the map over it, or something else. */
 export type Front = 'game' | 'map' | 'other';
+/** The key held this long asks for the mouse: the map takes the focus. A shorter tap opens or closes. */
+export const HOLD_MS = 400;
+
+/** The one line at the map's edge. */
+export const mapLine = (key: string, focused: boolean): string => (focused ? `Tap ${key} or click the game to go back` : `Hold ${key} for the mouse, tap to close`);
+
 /** Something else in front this long, and the map goes. */
 export const AWAY_MS = 1000;
 /** A hidden map is thrown away after this, so that its memory comes back. */
