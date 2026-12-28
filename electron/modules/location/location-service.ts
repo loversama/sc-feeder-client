@@ -21,6 +21,8 @@ export const SLIDE_MS = 1000;
 export const SITE_AFTER_MS = 10 * 60_000;
 /** No city is wider than this from its middle: further off, one was carried there unseen (a tram, another's ship). */
 export const CITY_M = 20_000;
+/** A reading this far from a named place was taken before a jump there: the name wins. */
+export const JUMPED_M = 100_000;
 /** Two sites must say the same turn of a body this closely before it is used, degrees. */
 export const TURN_AGREES_DEG = 0.2;
 /** A reading at a site the game did not name only counts when it agrees this closely, degrees. */
@@ -257,7 +259,8 @@ export class LocationService {
       const at = c.bodyId ? pointOf(bodyById(c.bodyId)!, c, now) : c.point, to = pointOf(site.body, site, now);
       const away = Math.hypot(at.x - to.x, at.y - to.y, at.z - to.z);
       if (c.error <= away && away <= CITY_M) return;
-      if (this.#d.motion(now)?.aboard && now - c.readAt < SITE_AFTER_MS) return;
+      // (further than a jump can leave unnoticed, the name is right and the reading is from before it)
+      if (away <= JUMPED_M && this.#d.motion(now)?.aboard && now - c.readAt < SITE_AFTER_MS) return;
     }
     const agrees = !!c && !c.ended && c.bodyId === site.body.id && groundDistance(c, site, site.body.radius) <= SITE_M + c.error;
     if (!agrees) this.#carry = siteCarry(site, now, c?.readAt ?? null);

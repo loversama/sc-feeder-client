@@ -356,3 +356,22 @@ test('put at a city with nothing read: the height over its ground is the ship\u2
   run(1);
   assert.ok(Math.abs(s.position()!.height - city.height - 112) < 1, `${s.position()!.height - city.height}`);
 });
+
+test('a jump to a named place puts the ship there at once, a station in orbit too, seen as a jump or not', () => {
+  const city = siteNamed(['Area18'], 'stanton')!, station = siteNamed(['Baijini Point'], 'stanton')!;
+  for (const seen of [true, false]) {
+    const { o, s, run } = service('stanton');
+    o.motion = { ...flight, speed: 200 };
+    s.take(pointOf(city.body, { lat: city.lat, lon: city.lon, height: city.height + 3000 }, o.now), o.now);
+    run(30);
+    if (seen) {
+      o.motion = { ...flight, speed: 100_000, quantum: true };
+      run(20);
+    }
+    o.motion = { ...flight, speed: 0 };
+    o.names = ['Stanton', 'ArcCorp', station.name];
+    run(1);
+    const p = s.position()!;
+    assert.ok(groundDistance(p, station, station.body.radius) <= p.error && Math.abs(p.height - station.height) < 2000, `${seen}: ${groundDistance(p, station, station.body.radius)} m off, ${p.height}`);
+  }
+});
