@@ -198,6 +198,8 @@ export interface LogMonitorApi {
 
   // Auth Actions
   authLogin: (identifier: string, password: string) => Promise<{ success: boolean; error?: string }>;
+  authLoginInBrowser: () => Promise<{ success: boolean; error?: string; cancelled?: boolean }>;
+  authCancelBrowserLogin: () => Promise<void>;
   authLogout: () => Promise<boolean>;
   authGetStatus: () => Promise<{ isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean }>;
   authGetAccessToken: () => Promise<string | null>; // May deprecate in favor of authGetTokens
