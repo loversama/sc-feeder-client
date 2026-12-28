@@ -15,7 +15,7 @@ type Hand = 'line' | 'term' | 'glass' | 'bracket';
 export function handOf(t: Theme): Hand {
   if (t.frame.shape === 'brackets') return 'bracket';
   if (t.frame.shape === 'slanted') return 'glass';
-  return t.ground === 'scanlines' ? 'term' : 'line';
+  return t.title.wrap === 'angles' ? 'term' : 'line';
 }
 
 const el = (cls: string, text = '') => {
@@ -63,7 +63,7 @@ function arc(hand: Hand): string {
   const at = (x: number) => ({ y: 60 - 120 * (x / 1200) * (1 - x / 1200) * 2 + 0, a: Math.atan(-0.2 + (0.4 * x) / 1200) });
   let on = '';
   if (hand === 'bracket') for (let x = 120; x <= 1080; x += 20) { const p = at(x); on += `<path class="pt-tk" d="M${x} ${p.y + 6}v${(x - 120) % 120 ? 6 : 13}"/>`; }
-  if (hand === 'glass') for (const s of [-1, 1]) for (let n = 0; n < 3; n++) { const x = 600 + s * (62 + n * 15); on += `<path class="pt-tk" d="M${x - s * 4} ${at(x).y + 9}l${s * 7} 6l${-s * 7} 6"/>`; }
+  if (hand === 'glass') for (const s of [-1, 1]) for (let n = 0; n < 3; n++) { const x = 600 + s * (262 + n * 15); on += `<path class="pt-tk" d="M${x - s * 4} ${at(x).y + 9}l${s * 7} 6l${-s * 7} 6"/>`; }
   if (hand === 'line') on = '<path class="pt-gem" d="M600 -7l7 7l-7 7l-7 -7z"/>';
   return `<svg class="pt-arc" viewBox="0 -14 1200 90">${line(0, 'pt-l1')}${hand === 'term' ? line(7, 'pt-l1') : ''}${hand === 'glass' ? line(5, 'pt-l2') : ''}${on}</svg>`;
 }

@@ -13,7 +13,7 @@
 .pt-time { color: color-mix(in srgb, var(--hi) 45%, var(--strong)); }
 .pt-stack { position: relative; }
 .pt-ln { position: absolute; }
-.pt-title .pt-ln, .pt-arc { filter: drop-shadow(0 0 calc(1.5 * var(--u)) var(--bg)); }
+.pt-ln, .pt-arc { filter: drop-shadow(0 0 calc(1.5 * var(--u)) var(--bg)); }
 @keyframes pt-in { from { opacity: 0; } }
 @keyframes pt-out { to { opacity: 0; } }
 @keyframes pt-grow { from { transform: scaleX(0); } }

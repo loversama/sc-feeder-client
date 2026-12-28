@@ -1,6 +1,7 @@
 /** Preview of the place titles over drawn scenes. `at(ms)` sets everything to one moment, so films come out even. */
 import './inter.css';
 import '../../shared/themes/fonts.css';
+import { THEME_LIST } from '../../shared/themes/list';
 import { themeById } from '../../shared/themes';
 import type { PlaceTitle } from '../../shared/place-title';
 import { showPlaceTitle } from '../../src/place-title/place-title';
@@ -99,4 +100,4 @@ window.setup = async (o) => {
 };
 
 /** Real time, for check.cjs. */
-Object.assign(window, { LOOKS, themeById });
+Object.assign(window, { LOOKS, themeById, THEME_IDS: THEME_LIST.map((t) => t.id) });
