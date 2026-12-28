@@ -41,11 +41,13 @@ import {
 
 import { setGuestModeAndRemember } from './auth-manager';
 import { connectToServer, disconnectFromServer, reconnectNow } from './server-connection';
+import { renewFrontend } from './frontend-connection';
 import * as SessionManager from './session-manager.ts'; // Added .ts
 import * as EventProcessor from './event-processor.ts'; // Added .ts
 import * as LogWatcher from './log-watcher.ts'; // Added .ts
 import * as RsiScraper from './rsi-scraper.ts'; // Added .ts
 import * as CsvLogger from './csv-logger.ts'; // Added .ts
+import { getAuthStatus } from './auth-manager';
 import { exportSpendingCsv, getSpending } from './spending';
 import { answerShipService } from './telemetry/telemetry-manager';
 import { getSharing, setSharing, stopSharing } from './sharing';
@@ -568,6 +570,7 @@ export function registerIpcHandlers() {
         // at once, not only from the next start
         if (settings.offlineMode) disconnectFromServer();
         else connectToServer();
+        renewFrontend(getAuthStatus().isAuthenticated); // drops it; opens again only when online
         return true; // Indicate success
     });
 

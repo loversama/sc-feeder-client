@@ -1,3 +1,4 @@
+import { getOfflineMode } from './config-manager';
 import EventEmitter from 'events';
 import { io, Socket } from 'socket.io-client';
 import * as logger from './logger';
@@ -36,7 +37,7 @@ const holds = new Set<string>();
 export function needFrontend(who: string, needed: boolean): void {
   if (needed) {
     holds.add(who);
-    connectToFrontend();
+    if (!getOfflineMode()) connectToFrontend();
   } else if (holds.delete(who) && !holds.size) disconnectFromFrontend();
 }
 
@@ -44,7 +45,7 @@ export function needFrontend(who: string, needed: boolean): void {
 export function renewFrontend(signedIn: boolean): void {
   disconnectFromFrontend();
   if (!signedIn) holds.clear();
-  else if (holds.size) connectToFrontend();
+  else if (holds.size && !getOfflineMode()) connectToFrontend();
 }
 
 // Heartbeat functions

@@ -738,7 +738,7 @@ const toggleLaunchOnStartup = async () => {
           <!-- Data & API -->
           <template v-if="activeCategory === 'data_api'">
             <SettingsCard anchor="offline">
-              <SettingRow label="Offline mode" help="No sign-in and no connection to the VOIDLOG.GG server.">
+              <SettingRow label="Offline mode" help="Sends nothing about you to VOIDLOG.GG, now or later. Website pages you open still load, and names and updates still download.">
                 <el-switch v-model="offlineMode" aria-label="Offline mode" @change="saveApiSettings" />
               </SettingRow>
               <SettingRow label="CSV export path" help="Where Kill-Log.csv is written." stack data-anchor="csv">

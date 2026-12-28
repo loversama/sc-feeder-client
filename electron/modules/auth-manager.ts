@@ -589,8 +589,11 @@ async function completeLogin(data: any): Promise<{ success: boolean; error?: str
     }
 }
 
+const OFFLINE_SIGN_IN = 'Offline mode is on. Switch it off to sign in.';
+
 /** Sign in on the website, in the player's own browser; we get a one-use code back and swap it for a login. */
 export async function loginInBrowser(open: (url: string) => Promise<unknown>): Promise<{ success: boolean; error?: string; cancelled?: boolean }> {
+    if (getOfflineMode()) return { success: false, error: OFFLINE_SIGN_IN };
     try {
         const answer = await signInThroughBrowser(siteUrl(), open);
         if (answer.kind !== 'code') {
@@ -616,6 +619,7 @@ export async function loginInBrowser(open: (url: string) => Promise<unknown>): P
 }
 
 export async function login(identifier: string, password: string): Promise<{ success: boolean; error?: string }> {
+    if (getOfflineMode()) return { success: false, error: OFFLINE_SIGN_IN };
     const hostname = os.hostname();
     const currentClientId = await getPersistedClientIdSecure();
     logger.info(MODULE_NAME, 'Attempting login.');
@@ -672,7 +676,7 @@ export async function logout(): Promise<boolean> {
         announce: broadcastAuthStatusChange,
         clearWeb: clearAllAuthDataComprehensive,
         tellServer: async (signal) => {
-            if (!currentRefreshToken) return;
+            if (!currentRefreshToken || getOfflineMode()) return; // signed out on this PC only
             try {
                 const response = await fetch(`${SERVER_API_URL}/api/auth/logout`, {
                     method: 'POST',

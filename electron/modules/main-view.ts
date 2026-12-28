@@ -5,6 +5,7 @@
  * The view is kept alive behind Telemetry and search, so going back to the website is instant. Moving
  * between website sections uses the site's own router: the old page stays until the new one is there.
  */
+import { getOfflineMode } from './config-manager';
 import { app, BrowserWindow, ipcMain, net, session, WebContentsView } from 'electron';
 import { stationAnswer, stationDir } from './station-files';
 import * as logger from './logger';
@@ -337,7 +338,7 @@ function prepareSession(): void {
 
 /** The app's login, as the website view may use it (site-login.ts). */
 const siteLogin: SiteLoginDeps = {
-  user: () => (getRefreshToken() ? (getAuthStatus().userId ?? null) : null),
+  user: () => (getRefreshToken() && !getOfflineMode() ? (getAuthStatus().userId ?? null) : null),
   refreshToken: getRefreshToken,
   fresh: () => getFreshAccessToken(5000),
 };
@@ -363,7 +364,7 @@ async function setCookies(): Promise<void> {
   // First, and also with no access token yet: an old cookie must be gone before the site's first request.
   await dropOurRefreshCookie().catch(() => {});
   const t = getCurrentAuthTokens();
-  if (!t?.accessToken) return;
+  if (!t?.accessToken || getOfflineMode()) return;
   const { origin, protocol } = new URL(siteUrl());
   const jar = session.fromPartition(PARTITION).cookies;
   const put = (name: string, value: string, seconds: number) => jar.set({ url: origin, name, value, expirationDate: Date.now() / 1000 + seconds, httpOnly: false, secure: protocol === 'https:' });
@@ -382,7 +383,7 @@ function sendAuth(): void {
 }
 export function sendAuthTo(wc: Electron.WebContents): void {
   const t = getCurrentAuthTokens();
-  if (t && !wc.isDestroyed() && pageMayHaveSignIn(wc)) wc.send('auth-data-updated', { accessToken: t.accessToken, refreshToken: null, user: t.user, isAuthenticated: !!t.accessToken });
+  if (t && !getOfflineMode() && !wc.isDestroyed() && pageMayHaveSignIn(wc)) wc.send('auth-data-updated', { accessToken: t.accessToken, refreshToken: null, user: t.user, isAuthenticated: !!t.accessToken });
 }
 
 // --- sign-in -------------------------------------------------------------------------------------
