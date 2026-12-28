@@ -136,12 +136,9 @@ export function askForRoute(): boolean {
 /** Keys stayed held after it. */
 export const keysInTheWay = (): boolean => !!auto?.letGo;
 
-<<<<<<< HEAD
 /** Why a reading due for long is not asked for, in a few words. */
 export const overdueWhy = (): string => auto?.overdue ?? '';
 
-=======
->>>>>>> origin/main
 /** For the route box: is a position on its way, and what is in the way of it. */
 export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string; byHand: boolean } {
   const s = situation(now);
