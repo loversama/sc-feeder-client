@@ -132,9 +132,8 @@ export function spread(bones, ports, angle = SPREAD) {
 // how long a warm theme's figure takes to go grey when a part is hurt, and to get its colour back
 const FADE_MS = 400;
 // each part's colour in the theme on the page, set into the objects given (or new ones)
-function dyed(into = {}, hurt = false) {
-  const id = globalThis.document?.documentElement?.dataset.theme ?? '',
-    colours = figureColours(id, hurt);
+function dyed(into = {}, hurt = false, id = globalThis.document?.documentElement?.dataset.theme ?? '') {
+  const colours = figureColours(id, hurt);
   // Default is left as it has always been
   (into.clean ||= { value: 0 }).value = colours === figureColours('') ? 0 : 1;
   for (const [part, c] of Object.entries(colours))
@@ -182,9 +181,11 @@ export class Figure {
     this.draw();
   }
   // the theme on the page has changed (or is read for the first time): only colours, nothing is built again
-  recolour() {
+  // `theme`: for a still picture, the one it was asked for, which the page may have left by the time it is drawn
+  recolour(theme = this.theme) {
+    this.theme = theme;
     cancelAnimationFrame(this.fading);
-    this.col = dyed(this.col, this.hurt);
+    this.col = dyed(this.col, this.hurt, theme);
     if (this.ready) this.draw();
   }
   // injured or healed: the same colours, reached over a short while (at once for a still picture, a figure not shown
@@ -193,7 +194,7 @@ export class Figure {
     cancelAnimationFrame(this.fading);
     if (!this.col) return;
     if (!this.live || !this.ready || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return this.recolour();
-    const to = dyed({}, this.hurt),
+    const to = dyed({}, this.hurt, this.theme),
       from = Object.fromEntries(Object.entries(this.col).map(([part, u]) => [part, u.value.isColor ? u.value.clone() : u.value]));
     let start;
     const step = (now) => {
@@ -361,7 +362,7 @@ export class Figure {
   }
   // list: [{key, id, port?, loc?, lit?}]; body: m | f
   async show(list, body = 'm', pose = 'stand') {
-    this.col ||= dyed({}, this.hurt);
+    this.col ||= dyed({}, this.hurt, this.theme);
     const seq = (this.seq = (this.seq || 0) + 1),
       B = this.man.bodies[body],
       own = this.man.heads?.[body],
