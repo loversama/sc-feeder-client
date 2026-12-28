@@ -6,6 +6,7 @@ import * as THREE from 'three';
 // not three's own copy of the decoder: that one is too old for these files (vertex format 1)
 import { MeshoptDecoder } from 'meshoptimizer/decoder';
 import { STAND_IN } from '../../../shared/telemetry/gear-set';
+import { figureColours } from '../../../shared/themes/figure';
 const mat = (m) => new THREE.Matrix4().fromArray(m),
   inv = (m) => mat(m).invert(),
   SLOT = ['attach_offset_SIDE_01'];
@@ -33,14 +34,17 @@ export const ZONES = { head: 1, torso: 2, leftArm: 3, rightArm: 4, leftLeg: 5, r
   TIER = { 3: '#fbbf24', 2: '#fb965c', 1: '#f87171' };
 const VS = `attribute vec3 paint; attribute float tone; attribute float zone; attribute float shade; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v; uniform vec4 zones[7];
 void main(){ vP=paint; vT=tone; vA=shade; vZ=zones[int(zone+.5)]; n=normalize(normalMatrix*normal); vec4 p=modelViewMatrix*vec4(position,1.); v=-p.xyz; gl_Position=projectionMatrix*p; }`;
-const FS = `uniform vec3 tint; uniform int kind; uniform float real; uniform float lit; uniform float glow; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v;
+const FS = `uniform vec3 tint; uniform int kind; uniform float real; uniform float lit; uniform float glow; uniform vec3 spc; uniform vec3 glass; uniform vec3 hand; uniform float clean; varying vec3 vP; varying float vT; varying float vA; varying vec4 vZ; varying vec3 n; varying vec3 v;
 void main(){ vec3 N=normalize(n); if(!gl_FrontFacing) N=-N; vec3 V=normalize(v); vec3 K=normalize(vec3(-.5,.7,.62));
  float d=dot(N,K), key=smoothstep(-.35,1.,d), sky=.5+.5*N.y, rim=pow(1.-max(dot(N,V),0.),2.6), spec=pow(max(dot(reflect(-V,N),K),0.),18.), ao=mix(.42,1.,vA);
- vec3 h=tint*vT*ao*(.2+.72*key+.16*sky)+tint*rim*.24+vec3(.8,.8,1.)*spec*.14*vT;
+ vec3 h=tint*vT*ao*(.2+.72*key+.16*sky)+tint*rim*.24+spc*spec*.14*vT;
  vec3 B=max(vP,vec3(.085,.088,.1)); B*=min(1.,(.42+.28*dot(B,vec3(.3,.59,.11)))/max(dot(B,vec3(.3,.59,.11)),.001)); vec3 r=(B*ao*(.36+.95*key+.22*sky))+(B+.06)*spec*.4+vec3(.5,.5,.62)*rim*.2;
- if(kind==1){ h=vec3(.07,.07,.115)+tint*(rim*.42+spec*.55+.07*key); r=vec3(.03,.032,.04)+vec3(.6,.65,.75)*(rim*.3+spec*.6); }
+ if(kind==1){ h=glass+tint*(rim*.42+spec*.55+.07*key); r=vec3(.03,.032,.04)+vec3(.6,.65,.75)*(rim*.3+spec*.6); }
  if(kind==2){ h=mix(tint,vec3(1.),.35)*(.72+.28*key); r=mix(vP,vec3(1.),.25)*(.8+.3*key); }
- vec3 c=mix(h,r,real); float l=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(.52,.52,.99)*(.35+1.5*l)+vec3(.52,.52,1.)*rim*.5,lit*.78);
+ vec3 c=mix(h,r,real); float l=dot(c,vec3(.3,.59,.11)); vec3 H=mix(hand,vec3(.52,.52,.99),real); c=mix(c,H*(.35+1.5*l)+(H+vec3(0.,0.,.01))*rim*.5,lit*.78);
+
+ // in a theme the figure's own colour is taken out under an injury first, so that red stays red on green as on any
+ c=mix(c,vec3(l),step(.01,vZ.a)*clean*(1.-real));
  c=mix(c,vZ.rgb*(.2+1.1*l),vZ.a*mix(.6,.82,real))+vZ.rgb*rim*vZ.a*.45;
  // a gun by itself: its dark parts lifted, with a light round its edge, so that a black one still reads on the dark
  // panel. The lift dies away towards a full colour, so that white keeps its shape and gold and blue stay themselves
@@ -125,6 +129,16 @@ export function spread(bones, ports, angle = SPREAD) {
   }
   return { bones: out, ports: hand ? { ...ports, RightWeaponBone: hand } : ports };
 }
+// each part's colour in the theme on the page, set into the objects given (or new ones)
+function dyed(into = {}) {
+  const id = globalThis.document?.documentElement?.dataset.theme ?? '',
+    colours = figureColours(id);
+  // Default is left as it has always been
+  (into.clean ||= { value: 0 }).value = colours === figureColours('') ? 0 : 1;
+  for (const [part, c] of Object.entries(colours))
+    (into[part] ||= { value: new THREE.Color() }).value.setRGB(...c, THREE.LinearSRGBColorSpace);
+  return into;
+}
 export class Figure {
   constructor(canvas, man, { ratio = Math.min(devicePixelRatio, 2), read, live = true } = {}) {
     this.live = live;
@@ -148,6 +162,8 @@ export class Figure {
     this.frames = 0;
     this.size = [1, 1];
     this.real = { value: 0 };
+    // the theme's colours, one object for each part, which every drawn piece of that part looks at
+    this.recolour();
     this.zones = { value: Array.from({ length: 7 }, () => new THREE.Vector4(0, 0, 0, 0)) };
     this.none = { value: Array.from({ length: 7 }, () => new THREE.Vector4(0, 0, 0, 0)) };
   }
@@ -158,6 +174,11 @@ export class Figure {
       this.zones.value[ZONES[zone]].set(c.r, c.g, c.b, 1);
     }
     this.draw();
+  }
+  // the theme on the page has changed (or is read for the first time): only colours, nothing is built again
+  recolour() {
+    this.col = dyed(this.col);
+    if (this.ready) this.draw();
   }
   look(real) {
     this.real.value = real ? 1 : 0;
@@ -316,6 +337,7 @@ export class Figure {
   }
   // list: [{key, id, port?, loc?, lit?}]; body: m | f
   async show(list, body = 'm', pose = 'stand') {
+    this.col ||= dyed();
     const seq = (this.seq = (this.seq || 0) + 1),
       B = this.man.bodies[body],
       own = this.man.heads?.[body],
@@ -345,10 +367,7 @@ export class Figure {
       const g = new THREE.Group(),
         carried = e.port && e.key !== 'backpack',
         // a real head (it has colours of its own) is as light as the armour's mid tones, so it reads when small
-        tint = new THREE.Color().setStyle(
-          (e.key === 'head' && h.colors && '#c4c0ff') || e.tint || (e.key === 'undersuit' ? '#6f6ca6' : carried && e.key !== 'hook' ? '#d5d3f2' : '#aeaaf8'),
-          THREE.LinearSRGBColorSpace,
-        );
+        part = e.key === 'head' ? (h.colors ? 'face' : 'head') : e.tint ? 'standin' : e.key === 'undersuit' ? 'under' : carried && e.key !== 'hook' ? 'carried' : 'armour';
       for (const p of parts)
         if (!(e.key === 'head' && p.kind === 'solid' && list.some((e) => e.key === 'helmet')))
           g.add(
@@ -359,7 +378,11 @@ export class Figure {
                 fragmentShader: FS,
                 side: p.kind === 'glass' ? THREE.FrontSide : THREE.DoubleSide,
                 uniforms: {
-                  tint: { value: tint },
+                  tint: this.col[part],
+                  spc: this.col.spec,
+                  glass: this.col.glass,
+                  hand: this.col.lit,
+                  clean: this.col.clean,
                   kind: { value: { glass: 1, light: 2 }[p.kind] || 0 },
                   // our own stand-ins have no colours of their own: violet either way
                   real: e.tint && !h.colors ? { value: 0 } : this.real,
@@ -468,6 +491,11 @@ export class Figure {
             uniforms: {
               tint: { value: new THREE.Color().setStyle('#d5d3f2', THREE.LinearSRGBColorSpace) },
               kind: { value: { glass: 1, light: 2 }[p.kind] || 0 },
+              // a picture in the item's own colours: the theme's play no part in it
+              spc: this.col.spec,
+              glass: this.col.glass,
+              hand: this.col.lit,
+              clean: this.col.clean,
               real: { value: 1 },
               lit: { value: 0 },
               glow: { value: 1 },
