@@ -7,6 +7,9 @@ import { FACES } from '../../shared/themes/faces';
 import type { Theme } from '../../shared/themes/types';
 import type { PlaceTitle } from '../../shared/place-title';
 
+/** What can be drawn; `movie` is the same in every theme: white, no line, no frame. */
+export type Drawn = 'title' | 'caption' | 'jump' | 'movie';
+
 export const PLACE_TITLE_MS = 3800;
 const CANCEL_MS = 120;
 
@@ -68,11 +71,12 @@ function arc(hand: Hand): string {
   return `<svg class="pt-arc" viewBox="0 -14 1200 90">${line(0, 'pt-l1')}${hand === 'term' ? line(7, 'pt-l1') : ''}${hand === 'glass' ? line(5, 'pt-l2') : ''}${on}</svg>`;
 }
 
-export function showPlaceTitle(host: HTMLElement, p: PlaceTitle, look: 'title' | 'caption' | 'jump', theme: Theme, opts: { calm?: boolean; keepRight?: number } = {}): { root: HTMLElement; done: Promise<void>; cancel(): void } {
+export function showPlaceTitle(host: HTMLElement, p: PlaceTitle, look: Drawn, theme: Theme, opts: { calm?: boolean; keepRight?: number } = {}): { root: HTMLElement; done: Promise<void>; cancel(): void } {
   const w = host.clientWidth;
   const h = host.clientHeight;
   const u = Math.min(h / 1080, w / 1500);
-  const hand = handOf(theme);
+  const movie = look === 'movie';
+  const hand = movie ? 'line' : handOf(theme);
   const root = el(`pt pt-${look} pt-h-${hand}${opts.calm ? ' pt-calm' : ''}`);
   const c = theme.color;
   const vars: Record<string, string> = {
@@ -81,14 +85,16 @@ export function showPlaceTitle(host: HTMLElement, p: PlaceTitle, look: 'title' |
   };
   for (const [k, v] of Object.entries(vars)) root.style.setProperty(k, v);
 
-  const caption = look === 'caption';
+  if (movie) for (const [k, v] of [['--bg', '#000'], ['--strong', '#fff'], ['--hi', '#fff'], ['--title-face', FACES.inter.family], ['--text-face', FACES.inter.family]]) root.style.setProperty(k, v);
+
+  const caption = look === 'caption' || movie;
   const rows = rowsOf(p.name, caption ? 24 : 16);
   const box = el('pt-box');
-  box.append(el('pt-shade'));
+  if (!movie) box.append(el('pt-shade'));
   const name = nameOf(rows);
   const under = nameOf(rows);
   under.classList.add('pt-glow');
-  const where = [p.body, p.system].filter((x) => x && x !== p.name).join(' · ');
+  const where = [p.body, p.system].filter((x) => x && x !== p.name).join(movie ? ', ' : ' · ');
   const sub = el('pt-sub');
   if (where) sub.append(el('pt-where', where));
   if (p.localTime) sub.append(el('pt-time', p.localTime));
@@ -103,9 +109,9 @@ export function showPlaceTitle(host: HTMLElement, p: PlaceTitle, look: 'title' |
     const stack = el('pt-stack');
     stack.append(under, name);
     box.append(stack);
-    for (const k of ['a', 'b', 'c', 'd']) box.append(el(`pt-ln pt-${k}`));
+    if (!movie) for (const k of ['a', 'b', 'c', 'd']) box.append(el(`pt-ln pt-${k}`));
   }
-  box.append(sub);
+  if (sub.childElementCount) box.append(sub);
   root.append(box);
   host.append(root);
 

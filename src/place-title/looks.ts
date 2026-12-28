@@ -1,6 +1,6 @@
 import type { PlaceTitle } from '../../shared/place-title';
 import type { Theme } from '../../shared/themes';
-import { showPlaceTitle } from './place-title';
+import { showPlaceTitle, type Drawn } from './place-title';
 
 export type LookContext = {
   /** the theme showing now: fonts, colours and lines come from it */
@@ -21,7 +21,7 @@ export type Look = {
   play(root: HTMLElement, title: PlaceTitle, done: () => void, ctx: LookContext): () => void;
 };
 
-const look = (id: string, label: string, pick: (t: PlaceTitle) => 'title' | 'caption' | 'jump'): Look => ({
+const look = (id: string, label: string, pick: (t: PlaceTitle) => Drawn): Look => ({
   id,
   label,
   play(root, t, done, { theme, calm, keepRight }) {
@@ -36,4 +36,5 @@ export const LOOKS: Look[] = [
   look('title', 'Big title, out of the depth after a jump', (t) => (t.kind === 'jump' ? 'jump' : 'title')),
   look('title-only', 'Big title only', () => 'title'),
   look('caption', 'Film caption, bottom right', () => 'caption'),
+  look('movie', 'Movie, white, bottom left', () => 'movie'),
 ];
