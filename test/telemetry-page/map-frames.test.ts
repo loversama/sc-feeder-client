@@ -74,3 +74,19 @@ test('the own position goes at the game\'s pace while it changes, seldom while s
   assert.equal(m.push(at(5300, 3)).length, 1);
   assert.deepEqual(m.push(at(5350, null)).map((f) => f.exact), [null]);
 });
+
+test('the ship\'s gear, boost, mode and a hit go out at once; speed and height ride along', () => {
+  const m = new MapFrames();
+  const ship = { className: 'Test', name: 'Test', hull: 100, shields: 90, faces: [90, 90], facesKnown: true, gear: 'up' as const, speed: 100, agl: 50 };
+  const frame = (at: number, more: object = {}) => ({ v: 1 as const, at, place: [], quantum: null, ship: { ...ship, ...more } });
+  assert.equal(m.push(frame(0)).length, 1);
+  assert.equal(m.push(frame(50, { speed: 140, agl: 20 })).length, 0);
+  assert.equal(m.push(frame(2000, { speed: 150 })).length, 0, 'speed alone waits for the next still frame');
+  assert.equal(m.push(frame(2050, { gear: 'lowering' }))[0]!.ship!.gear, 'lowering');
+  assert.equal(m.push(frame(2100, { gear: 'lowering', boost: true })).length, 1);
+  assert.equal(m.push(frame(2150, { gear: 'lowering', boost: true, mode: 'scm' })).length, 1);
+  const on = { gear: 'lowering', boost: true, mode: 'scm' };
+  assert.equal(m.push(frame(2200, { ...on, shields: 89 })).length, 0, 'recharging or a graze waits');
+  assert.equal(m.push(frame(2250, { ...on, shields: 70 })).length, 1);
+  assert.equal(m.push(frame(2300, { ...on, shields: 70, faces: [40, 90] })).length, 1);
+});
