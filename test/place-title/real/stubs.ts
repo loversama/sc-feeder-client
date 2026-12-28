@@ -8,6 +8,7 @@ export const setPartyWindow = (w: Electron.BrowserWindow) => (party = w);
 export const getPreloadPath = (file: string) => path.join(__dirname, 'preload', file.replace(/\.mjs$/, '.cjs'));
 export const getPartyOverlaySettings = () => ({ partyOverlayDisplayId: 0 });
 export const getPartyOverlayBounds = () => (party && !party.isDestroyed() ? party.getBounds() : null);
+export const getOverlayBounds = () => null;
 export const gameWindow = () => null;
 export const winKeys = () => null;
 export const isGameWindow = () => false;

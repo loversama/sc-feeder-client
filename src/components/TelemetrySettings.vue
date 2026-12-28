@@ -394,7 +394,7 @@ onUnmounted(() => clearInterval(timer));
       <div class="s-actions">
         <el-button size="small" data-test="place-title-test" @click="api.invoke('place-title:test')">Show it</el-button>
       </div>
-      <p class="s-note">Place names from <a href="https://github.com/GrakePch/star-big-title" target="_blank" rel="noopener">star-big-title</a> by GrakePCH (MIT).</p>
+      <p class="s-note">Some game place names from <a href="https://github.com/GrakePch/star-big-title" target="_blank" rel="noopener">star-big-title</a> by GrakePCH (MIT).</p>
     </SettingsCard>
 
     <!-- Party / org overlay -->

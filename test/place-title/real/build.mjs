@@ -3,7 +3,7 @@ import path from 'node:path';
 
 const root = path.resolve(import.meta.dirname, '../../..');
 const out = path.join(root, 'test/place-title/.out');
-const stubbed = /\/(window-manager|config-manager|party-overlay-window|game-window|win-keys)$|^\.\.\/logger$/;
+const stubbed = /\/(window-manager|config-manager|party-overlay-window|overlay-window|game-window|win-keys)$|^\.\.\/logger$/;
 await esbuild.build({
   entryPoints: [path.join(import.meta.dirname, 'main.ts')], bundle: true, platform: 'node', format: 'cjs', external: ['electron', 'koffi'], outfile: path.join(out, 'main.cjs'), logLevel: 'warning',
   plugins: [{ name: 'stubs', setup: (b) => b.onResolve({ filter: stubbed }, () => ({ path: path.join(import.meta.dirname, 'stubs.ts') })) }],

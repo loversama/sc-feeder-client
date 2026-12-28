@@ -11,6 +11,7 @@ import { compassArea } from '../location/compass-place';
 import { gameWindow } from '../location/game-window';
 import { isGameWindow, winKeys } from '../location/win-keys';
 import { getPartyOverlayBounds } from '../overlay/party-overlay-window';
+import { getOverlayBounds } from '../telemetry/overlay-window';
 import { gameIsInFront, keepRight, type PlaceTitle } from '../../../shared/place-title';
 
 const MODULE_NAME = 'PlaceTitle';
@@ -28,7 +29,7 @@ let loaded = false;
 /** What the page was last asked to show, and where the game's picture is. */
 let shown: { title: PlaceTitle; area: Electron.Rectangle; test: boolean } | null = null;
 
-const send = () => { if (win && !win.isDestroyed() && shown) win.webContents.send('place-title', shown.title, keepRight(shown.area, getPartyOverlayBounds())); };
+const send = () => { if (win && !win.isDestroyed() && shown) win.webContents.send('place-title', shown.title, Math.max(keepRight(shown.area, getPartyOverlayBounds()), keepRight(shown.area, getOverlayBounds()))); };
 
 /** An alarm: the name fades out, and the page says when it has. */
 export function cancelPlaceTitle(): void {

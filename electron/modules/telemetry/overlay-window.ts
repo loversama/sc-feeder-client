@@ -114,6 +114,11 @@ function stopPush(): void {
 }
 
 /** Show/hide according to settings + game state. */
+/** Where the event overlay stands while it shows (bottom right). */
+export function getOverlayBounds(): Electron.Rectangle | null {
+  return overlay && !overlay.isDestroyed() && overlay.isVisible() ? overlay.getBounds() : null;
+}
+
 export function refreshOverlay(): void {
   const s = getTelemetrySettings();
   const shouldShow = s.overlayEnabled && !hiddenByHotkey && (isGameRunning() || s.overlayAlwaysShow);
