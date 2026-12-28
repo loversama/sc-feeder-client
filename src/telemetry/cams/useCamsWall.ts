@@ -211,7 +211,7 @@ export function useCamsWall(source: Ref<Source | Source[] | null>, clock: WallCl
     set(trips, running, tell);
     set(doing, new Map(next.flatMap((t) => (t.ship ? [[t.id, rules.step(t.id, t.ship, running.get(t.id) ?? null, now)] as const] : []))), tell);
 
-    const small = next.reduce((n, t) => n + t.mates.length, 0) <= FEW;
+    const small = next.reduce((n, t) => n + t.mates.length, 0) <= FEW + 1; // four: their cards in a low window
     set(notes, new Map(next.flatMap((t) => t.mates.map((m) => [m.row.id, { place: placed?.(m.row.name).spot?.here, events: happened(feed!.events(m.row.id)), ...(small ? { log: feed!.events(m.row.id).slice(0, 40) } : {}) }] as const))), tell);
 
     if (!opened) return;

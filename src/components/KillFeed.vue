@@ -16,11 +16,11 @@ import { navigationEventBus } from '../utils/navigation-event-bus';
 import type { KillEvent, EventCategory } from '../../shared/types'; // Import from the new shared types file
 import { isCombatEvent, soundKeyFor, withAllSounds } from '../../shared/feed-events';
 import { feedItems } from '../../shared/feed-view';
-import '../../shared/themes/fonts.css';
 import FeedRow from './feed/FeedRow.vue';
 import { newestFirst, olderThan, timeOf, trimLive } from '../../shared/feed-window';
 import StoryEntry from './feed/StoryEntry.vue';
-import { bumpStory, eventStory } from './feed/from-event';
+import { feedStories } from './feed/stories';
+import { feedTime } from './feed/feed-time';
 
 // --- State Refs ---
 const MAX_EVENTS_DISPLAY = 100; // Local constant for display limit
@@ -487,36 +487,6 @@ const modeBadge = computed(() => {
 
 // Removed old statusIndicatorClass computed property
 
-// Format time from ISO string to appropriate format based on age
-const formatTime = (isoTime: string): string => {
-  if (!isoTime) return '';
-  try {
-    const date = new Date(isoTime);
-    const now = new Date();
-
-    // Format options - Use correct literal types
-    const timeOptions: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false };
-
-    // If timestamp is from today, show only time
-    if (date.toDateString() === now.toDateString()) {
-      return date.toLocaleTimeString([], timeOptions);
-    }
-
-    // If from the current year, show date and time
-    if (date.getFullYear() === now.getFullYear()) {
-      return date.toLocaleDateString([], { day: 'numeric', month: 'short' }) +
-             ' ' + date.toLocaleTimeString([], timeOptions);
-    }
-
-    // If older than a year, include year
-    return date.toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' }) +
-           ' ' + date.toLocaleTimeString([], timeOptions);
-  } catch (e) {
-    console.error("Error formatting time:", isoTime, e);
-    return 'Invalid Time';
-  }
-};
-
 // Removed toggleFeedMode and loadFeedModePreference functions
 
 // Function to load sound effects setting - simplified version
@@ -670,6 +640,7 @@ const storyOptions = {
   isNpc: (id: string) => isEntityNpc(id),
 };
 const openChoices = new Map<string, boolean>();
+const storyOf = feedStories(storyOptions, () => [entityResolutionCache.value, entityDisplayCache.value, npcStatusCache.value]);
 
 // Function to play sound effect for new kill events
 const playKillSound = async (killEvent: KillEvent) => {
@@ -1023,14 +994,12 @@ const resolveEntityInBackground = async (entityId: string, serverEnriched?: any)
 // Helper to get the display name (either cached resolved or fallback)
 const getEntityDisplayName = (entityId: string | undefined): string => {
   if (!entityId) {
-    console.log(`[DISPLAY] Empty entityId -> 'Unknown'`);
     return 'Unknown';
   }
   
   // Check if we have a resolved entity with display name
   const resolvedEntity = entityResolutionCache.value.get(entityId);
   if (resolvedEntity) {
-    console.log(`[DISPLAY] "${entityId}" -> "${resolvedEntity.displayName}" (from resolved entity cache)`);
     return resolvedEntity.displayName;
   }
   
@@ -1038,12 +1007,10 @@ const getEntityDisplayName = (entityId: string | undefined): string => {
   const cacheKey = entityId;
   if (entityDisplayCache.value.has(cacheKey)) {
     const cached = entityDisplayCache.value.get(cacheKey)!;
-    console.log(`[DISPLAY] "${entityId}" -> "${cached}" (from displayCache)`);
     return cached;
   }
   
   const fallback = cleanEntityNameFallback(entityId);
-  console.log(`[DISPLAY] "${entityId}" -> "${fallback}" (from cleanEntityNameFallback)`);
   return fallback;
 };
 
@@ -1141,14 +1108,12 @@ const isEntityNpc = (entityId: string): boolean => {
   // Check resolved entity cache first (most reliable)
   const resolvedEntity = entityResolutionCache.value.get(entityId);
   if (resolvedEntity) {
-    console.log(`[NPC Check] ${entityId} -> ${resolvedEntity.isNpc ? 'NPC' : 'Player'} (from resolved cache, display: "${resolvedEntity.displayName}")`);
     return resolvedEntity.isNpc;
   }
   
   // Fallback to old NPC cache for backward compatibility
   if (npcStatusCache.value.has(entityId)) {
     const isNpc = npcStatusCache.value.get(entityId)!;
-    console.log(`[NPC Check] ${entityId} -> ${isNpc ? 'NPC' : 'Player'} (from legacy NPC cache)`);
     return isNpc;
   }
   
@@ -1160,12 +1125,10 @@ const isEntityNpc = (entityId: string): boolean => {
       const result = window.logMonitorApi.isNpcEntity(entityId);
       if (result instanceof Promise) {
         // If it's async, start background resolution
-        console.log(`[NPC Check] ${entityId} -> Starting async resolution...`);
         resolveEntityInBackground(entityId);
         return false; // Default to false while resolving
       } else {
         // Synchronous result available
-        console.log(`[NPC Check] ${entityId} -> ${result ? 'NPC' : 'Player'} (from immediate API call)`);
         return result;
       }
     } catch (error) {
@@ -1174,7 +1137,6 @@ const isEntityNpc = (entityId: string): boolean => {
   }
   
   // Start background resolution for unknown entities
-  console.log(`[NPC Check] ${entityId} -> Unknown, starting background resolution...`);
   resolveEntityInBackground(entityId);
   
   // Return false by default (will update when background resolution completes)
@@ -2238,24 +2200,24 @@ onUnmounted(() => {
         <!-- Small events that came in a run: one row that opens -->
         <div v-if="item.type === 'group'" class="activity-item">
           <button class="row-button" :aria-expanded="openGroups.has(item.id)" @click="toggleGroup(item.id)">
-            <FeedRow :kind="item.kind" :title="item.title" :detail="item.detail" :amount="item.amount" :time="formatTime(item.timestamp)" :count="item.items.length" :open="openGroups.has(item.id)" />
+            <FeedRow :kind="item.kind" :title="item.title" :detail="item.detail" :amount="item.amount" :time="feedTime(item.timestamp)" :count="item.items.length" :open="openGroups.has(item.id)" />
           </button>
           <template v-if="openGroups.has(item.id)">
-            <FeedRow v-for="i in item.items" :key="i.event.id" nested v-bind="i.row" :time="formatTime(i.event.timestamp)" />
+            <FeedRow v-for="i in item.items" :key="i.event.id" nested v-bind="i.row" :time="feedTime(i.event.timestamp)" />
           </template>
         </div>
         <!-- A crash the ship survived -->
-        <StoryEntry v-else-if="item.event.eventType === 'ship_bump'" :story="bumpStory(item.event, storyOptions)" :time="formatTime(item.event.timestamp)" @open="openEventDetails(item.event)" />
+        <StoryEntry v-else-if="item.event.eventType === 'ship_bump'" :story="storyOf.bump(item.event)" :time="feedTime(item.event.timestamp)" @open="openEventDetails(item.event)" />
         <!-- One activity row -->
         <div v-else-if="item.row" class="activity-item" :class="{ updated: recentlyUpdatedIds.has(item.event.id) }">
-          <FeedRow v-bind="item.row" :time="formatTime(item.event.timestamp)" />
+          <FeedRow v-bind="item.row" :time="feedTime(item.event.timestamp)" />
         </div>
         <!-- A kill, death or ship loss -->
         <StoryEntry
           v-else
           :class="{ updated: recentlyUpdatedIds.has(item.event.id) }"
-          :story="eventStory(item.event, storyOptions)"
-          :time="formatTime(item.event.timestamp)"
+          :story="storyOf.other(item.event)"
+          :time="feedTime(item.event.timestamp)"
           :private="item.event.visibility === 'private'"
           :pictures="shipPictures"
           :open="openChoices.get(item.event.id)"

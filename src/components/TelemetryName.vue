@@ -21,7 +21,7 @@ const open = () => person.value && window.voidlogTelemetry?.open({ ...person.val
 
 <style scoped>
 .tn { display: inline; padding: 0; font: inherit; color: inherit; background: none; border: 0; border-bottom: 1px dashed currentColor; cursor: pointer; }
-.tn:hover { color: #fff; }
-.tn:focus-visible { outline: 2px solid #a5a5ff; outline-offset: 2px; }
+.tn:hover { color: var(--th-strong, #fff); }
+.tn:focus-visible { outline: 2px solid var(--th-acc-hi, #a5a5ff); outline-offset: 2px; }
 i { display: inline-block; width: 6px; height: 6px; margin-left: 5px; border-radius: 50%; background: #4ade80; vertical-align: middle; }
 </style>

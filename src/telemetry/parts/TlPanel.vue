@@ -4,7 +4,6 @@
  * The body is a size container named `w`, so each widget lays itself out for its own box.
  */
 import '../parts/frame.css';
-import '../../../shared/themes/fonts.css';
 
 withDefaults(defineProps<{ title: string; tag?: string; tone?: 'acc' | 'bad' | 'warn'; flush?: boolean }>(), { tag: '', tone: 'acc', flush: false });
 </script>

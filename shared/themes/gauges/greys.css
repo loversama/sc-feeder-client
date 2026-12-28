@@ -1,0 +1,6 @@
+:root[data-theme='greys'] {
+  /* ---- bars: pieces of different lengths, as they came to hand ---- */
+  --th-bar-mask: repeating-linear-gradient(90deg, #000 0 13px, transparent 13px 15px, #000 15px 22px, transparent 22px 24px, #000 24px 41px, transparent 41px 43px);
+  /* ---- speed: a line bent by hand ---- */
+  & .tl .hero .bg { opacity: 1; & .area { opacity: 0.14; } & .line { stroke-width: 2.4; stroke-linejoin: bevel; } }
+}

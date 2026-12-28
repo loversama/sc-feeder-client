@@ -86,7 +86,7 @@ const trip = computed(() => {
 .t-top b { flex: none; font-size: 17px; line-height: 17px; color: var(--sh-text, #fff); }
 .t-way { height: 4px; background: rgba(255, 255, 255, 0.12); }
 .t-way.unknown { background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.2) 0 6px, transparent 6px 12px); }
-.t-way i { display: block; height: 100%; background: #8484fc; transform-origin: left; }
+.t-way i { display: block; height: 100%; background: var(--th-acc, #8484fc); transform-origin: left; }
 .t-line { display: flex; gap: 8px; overflow: hidden; font-size: 11px; line-height: 13px; color: var(--sh-dim, #a1a1ae); }
 .t-line span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .t-line em { font-style: normal; font-weight: 700; color: var(--sh-bad, #f87171); }

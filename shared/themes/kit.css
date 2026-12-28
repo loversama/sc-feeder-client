@@ -1,0 +1,74 @@
+/*
+ * The plumbing the later themes share: which surfaces are cleared so a theme's own drawing shows, and the kill feed.
+ * A theme gives the look through --k-* names and its own rules. (Drake, Origin and Kruger came before it and keep theirs.)
+ *   --frame / --frame-warn / --frame-bad   the panel frame, a 60 x 60 drawing cut 20 px from each side
+ *   --frame-large   the same with its ornament, for panels from 480 px (small ones keep the slim drawing)
+ *   --surface / --surface-warn / --surface-bad   what the panel is made of, under a frame that is drawn without a fill
+ *   --clip       the panel's outline, where the frame has cut corners
+ *   --k-ground   the page's ground        --k-bar    header, rail, ticker
+ *   --k-edge     lines of controls        --k-round  their corners
+ *   --k-own / --k-lost   feed entries for and against you
+ */
+:root[data-theme='@id'] {
+  & .tl { font-family: var(--th-face-text); background: var(--k-ground); }
+  & .tl :is(.ov > .bar, .rail, .tick, .ticker, .log), & .tl.tlp > .bar { background: var(--k-bar, none); border-color: var(--k-edge); }
+  & .tl :is(h2, h3, .th-title) { font-family: var(--th-face-title); }
+  & .tl .hero .tl-v { font-family: var(--th-face-number); }
+  & .tl :is(.id b, .cells > .cell > b, .kv b, .vm b, .bar p b, .sides b, .cabin dd, .lamp b, .modes) { font-family: var(--th-face-value); }
+
+  /* units keep the text face: a narrow % would be too small to read */
+  & .tl :is(.tl-v, .n) small { font-family: var(--th-face-text); }
+
+  /* DOWN over a bar: the red ends above the bar */
+  & .tl .bar.bad p b { clip-path: inset(-2px -2px 2px); }
+
+  & .tl .th-in { clip-path: var(--clip, none); &::before { border: 0 solid transparent; border-image: var(--frame) 20 fill / 20px / 0 stretch; } }
+  & .tl .th-panel > .th-in { background: var(--surface, none); }
+  /* what the hull is made of (--texture): faint, only inside large panels and only where no words stand. In the lower corner of the
+     ship's panel, of a grid and of an empty panel; above the curve in Flight. Never on the page, in gaps, bars, lists or person panels */
+  & .tl .tl-panel:not(.t-warn, .t-bad) > .th-in:has(.scope, .tl-rows, :is(.none, .mid) .tl-empty, .hero)::after { content: ''; position: absolute; inset: 30px 5px 5px; z-index: var(--texture-layer, -2); pointer-events: none; background: var(--texture, none);
+    -webkit-mask-image: linear-gradient(to top right, #000, transparent 45%); mask-image: linear-gradient(to top right, #000, transparent 45%); }
+  & .tl .tl-panel:not(.t-warn, .t-bad) > .th-in:has(.hero)::after { opacity: 0.7; -webkit-mask-image: radial-gradient(ellipse 34% 22% at 68% 30%, #000, transparent); mask-image: radial-gradient(ellipse 34% 22% at 68% 30%, #000, transparent); }
+  & .tl .th-panel.t-warn > .th-in { background: var(--surface-warn, none); }
+  & .tl .th-panel.t-bad > .th-in { background: var(--surface-bad, none); }
+  @container p (min-width: 480px) { & .tl .th-in::before { border-image-source: var(--frame-large, var(--frame)); } }
+  & .tl .th-panel.t-warn > .th-in::before { border-image-source: var(--frame-warn); }
+  & .tl .th-panel.t-bad > .th-in::before { border-image-source: var(--frame-bad); }
+  /* in alarm the title piece and the word that says what is wrong are solid red */
+  & .tl .th-panel.t-bad .th-head :is(.th-title, .th-tag) { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: 0 0 0 4px var(--th-alarm); text-shadow: none; }
+  & .tl .th-panel.t-warn .th-head .th-tag { color: var(--tl-warn); }
+  & .tl .hero .bg .area { display: block; opacity: 0.24; }
+  & .tl .sw .scope-box { position: relative; }
+  & .tl .sw .dial { z-index: 1; }
+
+  /* ================= kill feed ================= */
+  & body, & .kill-feed-container { background: var(--k-ground); }
+  & .kill-feed-container { color: var(--th-text); font-family: var(--th-face-text); & > * { background: none; } }
+  & :is(.controls-container, .status-bar) { background: none; border-bottom-color: transparent; }
+  & .status-bar { border-bottom-color: var(--k-edge); }
+  & .connection-banner { background: none; & .banner-title { color: var(--th-strong); } & .banner-subtitle { color: var(--th-dim); } }
+  & .search-input { font-family: var(--th-face-text); background: var(--th-panel); border-color: var(--k-edge); border-radius: var(--k-round); color: var(--th-strong); &::placeholder { color: var(--th-faint); } }
+  & .status-icon-button { color: var(--th-acc-hi); }
+  & .event-filter-select .el-select__wrapper { background: none; border-radius: var(--k-round); box-shadow: 0 0 0 1px var(--k-edge) inset; & * { color: var(--th-text); font-family: var(--th-face-text); } }
+  & .kill-feed-scroll-area::-webkit-scrollbar-track { background: none; }
+  & .kill-feed-scroll-area::-webkit-scrollbar-thumb { background: var(--th-line); }
+  & .end-indicator { color: var(--th-faint); }
+  & .activity-item { background: none; border-radius: 0; }
+  & .activity-item .row { border-left-color: transparent; background: linear-gradient(var(--th-line-soft), var(--th-line-soft)) 0 100% / 100% 1px no-repeat; &:not(.t-bad, .t-good) { --c: var(--th-acc-hi); }
+    & .title { color: var(--th-text); } & .detail, & .time { color: var(--th-faint); } & .icon { opacity: 1; } }
+  & .story {
+    --tone: var(--th-faint); --ink: var(--th-dim); color: var(--th-text);
+    & time { color: var(--th-dim) !important; }
+    & .sentence { color: var(--th-strong); }
+    & .facts, & .label { color: var(--th-dim); }
+    & .value { color: var(--th-strong); }
+    & .mark { color: var(--th-acc); background: none; border-color: var(--k-edge); border-radius: var(--k-round); }
+    & .toggle { color: var(--th-text); background: none; border-color: var(--k-edge); border-radius: var(--k-round); & .chevron { color: var(--th-acc-hi); } }
+    & .chip { background: none; border-radius: var(--k-round); box-shadow: inset 0 0 0 1px var(--th-line); &.you.dead { background: var(--th-alarm); color: var(--th-on-alarm); box-shadow: none; } }
+    & .details { border-top-color: var(--th-line); }
+    & .mode { background: var(--th-acc); color: var(--th-on-acc); }
+  }
+  & .story.slim { border-left-color: transparent; background: var(--th-panel); box-shadow: inset 0 0 0 1px var(--th-line-soft); }
+  & .story.win { --tone: var(--th-acc); --ink: var(--th-acc-hi); background: var(--k-own); box-shadow: inset 0 0 0 1px var(--th-line); & .mark { background: var(--th-acc); color: var(--th-on-acc); border-color: var(--th-acc); } }
+  & .story.loss { --tone: var(--th-alarm); --ink: var(--th-alarm-ink); background: var(--k-lost); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--th-alarm) 55%, transparent); & .mark { background: var(--th-alarm); color: var(--th-on-alarm); border-color: var(--th-alarm); } }
+}

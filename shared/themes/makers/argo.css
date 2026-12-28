@@ -1,0 +1,67 @@
+/* Titles and values in Archivo Narrow (SIL Open Font License), running text in Inter. */
+:root[data-theme='argo'] {
+  --k-ground: var(--th-bg);
+  --k-bar: #17150f; --k-edge: #5b3d1f; --k-round: 0;
+  --k-own: linear-gradient(90deg, #5a3208, #211a10 78%); --k-lost: linear-gradient(90deg, #561820, #221314 78%);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M0 0H60V60H0Z' fill='$panel' fill-opacity='.97'/><path d='M2 20V2H20M40 58H58V40' fill='none' stroke='$acc2' stroke-width='4'/></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H59.250V59.250H.75Z' fill='#1f1c10' fill-opacity='.97' stroke='#fbbf24' stroke-width='1.5'/><path d='M2 20V2H20M40 58H58V40' fill='none' stroke='#fbbf24' stroke-width='4'/></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60'><path d='M.75 .75H59.250V59.250H.75Z' fill='#211214' fill-opacity='.97' stroke='$alarm' stroke-width='1.5'/><path d='M2 20V2H20M40 58H58V40' fill='none' stroke='$alarm' stroke-width='4'/></svg>`);
+
+  /* ---- letters: narrow and heavy, names in capitals ---- */
+  & .tl .th-title { font-size: 14px; font-weight: 700; letter-spacing: 0.07em; }
+  & .tl .id b { text-transform: uppercase; letter-spacing: 0.02em; }
+  & .tl :is(.tl-v, .id b, .vm b, .sides b, .cells > .cell > b) { font-weight: 700; }
+  & .tl .hero .tl-v { letter-spacing: 0; }
+  & .tl :is(.id span, .cells > .cell > span) { color: var(--th-acc-hi); }
+
+  /* ---- title row: brown band on an orange line ---- */
+  & .tl .th-head { --t: var(--th-acc2); border-bottom-color: transparent;
+    /* the row covers the frame, so it draws the top left bracket on */
+    --hook: linear-gradient(var(--t), var(--t)) 0 0 / 20px 4px no-repeat, linear-gradient(var(--t), var(--t)) 0 0 / 4px 20px no-repeat;
+    background: var(--hook), linear-gradient(var(--t), var(--t)) 12px 100% / calc(100% - 24px) 2px no-repeat, linear-gradient(180deg, #33260f, #241c10);
+    & .th-mark { visibility: hidden; width: 0; }
+    & .th-pattern { visibility: hidden; }
+    & .th-tag { color: var(--th-text); }
+  }
+  & .tl .t-bad .th-head { --t: var(--th-alarm); background: var(--hook), #451820; }
+  & .tl .t-warn .th-head { --t: var(--tl-warn); }
+  & .tl .sec > header > i { flex: 0 0 10px; width: 10px; height: 10px; transform: none; background: linear-gradient(var(--th-acc2), var(--th-acc2)) 0 0 / 100% 2.5px no-repeat, linear-gradient(var(--th-acc2), var(--th-acc2)) 0 0 / 2.5px 100% no-repeat; }
+
+  /* ---- header and keys ---- */
+  & .tl :is(.ov > .bar, .rail, .tick, .ticker), & .tl.tlp > .bar { border-color: transparent; }
+  & .tl.tlp > .bar { border-bottom-color: var(--th-line); }
+  & .tl :is(.chip, .ov > .bar h2) { clip-path: none; }
+  & .tl .rail { background: none; }
+  & .tl .rail button { color: var(--th-text); background: none; box-shadow: none; border: 0 solid transparent; border-image: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M1 1H39V30L30 39H1Z' fill='$panel' stroke='$acc' stroke-width='1.6'/></svg>`) 12 fill / 12px / 0 stretch; & .tl-ic { color: var(--th-acc-hi); } }
+  & .tl .rail button.on { color: var(--th-on-acc); border-image-source: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M1 1H39V30L30 39H1Z' fill='$acc' stroke='$acc' stroke-width='1.6'/></svg>`); & .tl-ic { color: inherit; } }
+  & .tl .modes { background: none; border-color: var(--k-edge); & > * { background: none; } }
+  & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-on-acc); background: var(--th-acc); box-shadow: none; & i { color: inherit; } }
+  & .tl .latest { background: var(--th-acc2); color: var(--th-on-acc); }
+
+  /* ---- lamps, rows ---- */
+  & .tl .lamp:not(.bad, .warn) { border: 1.5px solid #a4621f; background: none; color: var(--th-text); & .tl-ic { color: var(--th-acc-hi); } }
+  & .tl .lamp:is(.off, .unknown) { border-color: var(--th-line-soft); color: var(--th-faint); & .tl-ic { color: inherit; } }
+  & .tl .tl-st > i { border-radius: 50%; }
+  & .tl :is(.tl-cells, .tl-rows) { border-color: #4a3f33; }
+  & .tl .guns > li:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(90deg, #553208, transparent 80%); }
+  & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -10px -20px; pointer-events: none; background:
+    linear-gradient(var(--th-acc2), var(--th-acc2)) 0 0 / 11px 2.5px no-repeat, linear-gradient(var(--th-acc2), var(--th-acc2)) 0 0 / 2.5px 11px no-repeat, linear-gradient(var(--th-acc2), var(--th-acc2)) 100% 100% / 11px 2.5px no-repeat, linear-gradient(var(--th-acc2), var(--th-acc2)) 100% 100% / 2.5px 11px no-repeat; } }
+
+  & .tl .hero .bg .line { stroke-width: 2.2; }
+
+  /* ---- ring: plain, the ship held by four heavy brackets ---- */
+  & .tl .scope .bezel { stroke: var(--th-line); stroke-width: 1.2; }
+  & .tl .scope .ticks { stroke: #8f6331; stroke-width: 3; }
+  & .tl .scope .tick-major { stroke: var(--th-acc-hi); }
+  & .tl .scope .chevron { fill: var(--th-acc-hi); }
+  & .tl .scope .chevron.north { fill: var(--th-acc2); }
+  & .tl .scope .inner { stroke: none; }
+  & .tl .scope .grid { stroke: none; }
+  & .tl .scope:has(.labels) > svg:last-of-type { background: svg(`<svg viewBox='-17 -17 234 234' fill='none' stroke='$acc2' stroke-width='4'><path d='M52 64V56A4 4 0 0 1 56 52H64M136 52H144A4 4 0 0 1 148 56V64M148 136V144A4 4 0 0 1 144 148H136M64 148H56A4 4 0 0 1 52 144V136'/></svg>`) center / 100% 100% no-repeat; }
+  & .tl .scope.critical > svg:last-of-type { background-image: svg(`<svg viewBox='-17 -17 234 234' fill='none' stroke='$alarm' stroke-width='4'><path d='M52 64V56A4 4 0 0 1 56 52H64M136 52H144A4 4 0 0 1 148 56V64M148 136V144A4 4 0 0 1 144 148H136M64 148H56A4 4 0 0 1 52 144V136'/></svg>`); }
+
+  /* ---- kill feed ---- */
+  & .status-bar { border-bottom: 1px solid var(--th-acc2); }
+  & .story:not(.win, .loss) { background: var(--th-panel); box-shadow: none; }
+  & .story:is(.win, .loss) { position: relative; border-left-color: transparent; box-shadow: none; &::after { content: ''; position: absolute; inset: 0 0 0 -3px; pointer-events: none; background: linear-gradient(var(--tone), var(--tone)) 0 0 / 16px 3px no-repeat, linear-gradient(var(--tone), var(--tone)) 0 0 / 3px 16px no-repeat, linear-gradient(var(--tone), var(--tone)) 100% 100% / 16px 3px no-repeat, linear-gradient(var(--tone), var(--tone)) 100% 100% / 3px 16px no-repeat; } }
+}

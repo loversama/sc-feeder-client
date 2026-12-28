@@ -24,6 +24,8 @@ const REQUIRED_APP_FILES = [
   'package.json',
   'dist/index.html',
   'dist/settings.html',
+  'dist/theme-preview.html',
+  'dist/themes/aegis.css',
   'dist/login.html',
   'dist/event-details.html',
   'dist/web-content.html',

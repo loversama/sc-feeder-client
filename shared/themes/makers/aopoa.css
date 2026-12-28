@@ -1,0 +1,90 @@
+/* Titles and values in Sofia Sans Semi Condensed (SIL Open Font License), running text in Inter. */
+:root[data-theme='aopoa'] {
+  --texture: var(--facets) 0 100% / 216px 124px;
+  --gold: var(--th-acc2);
+  --k-ground: radial-gradient(ellipse at 45% 35%, #0c2027, var(--th-bg) 75%);
+  --k-bar: #0b1d23; --k-edge: var(--th-line); --k-round: 6px;
+  --k-own: linear-gradient(90deg, rgba(34, 97, 94, 0.72), rgba(9, 28, 37, 0.4) 70%), #0b1d23; --k-lost: linear-gradient(90deg, #6a2628, #1d2024 78%);
+  --glass: linear-gradient(180deg, #1f4a4e, #132e33 55%, #173a3e);
+  --facets: facets(calm);
+  --frame: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><rect x='1' y='1' width='58' height='58' rx='3' stroke='$line' stroke-width='1.3'/><rect x='4.500' y='4.500' width='51' height='51' rx='1.500' stroke='$line' stroke-opacity='.4'/><g stroke='$acc2' stroke-width='1.3'><path transform='rotate(0 30 30)' d='M1 8V1H8'/><path transform='rotate(90 30 30)' d='M1 8V1H8'/><path transform='rotate(180 30 30)' d='M1 8V1H8M1 4.500H4.500V1'/><path transform='rotate(270 30 30)' d='M1 8V1H8M1 4.500H4.500V1'/></g></svg>`);
+  --frame-large: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><rect x='1' y='1' width='58' height='58' rx='3' stroke='$line' stroke-width='1.3'/><rect x='4.500' y='4.500' width='51' height='51' rx='1.500' stroke='$line' stroke-opacity='.4'/><g stroke='$acc2' stroke-width='1.3'><path transform='rotate(0 30 30)' d='M1 12V1H12'/><path transform='rotate(90 30 30)' d='M1 12V1H12'/><path transform='rotate(180 30 30)' d='M1 18V1H18M4.500 14.500V4.500H14.500M1 8.200H8.200V1'/><path transform='rotate(270 30 30)' d='M1 18V1H18M4.500 14.500V4.500H14.500M1 8.200H8.200V1'/></g></svg>`);
+  --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><rect x='1' y='1' width='58' height='58' rx='3' stroke='#fbbf24' stroke-width='1.3'/><rect x='4.500' y='4.500' width='51' height='51' rx='1.500' stroke='#fbbf24' stroke-opacity='.4'/><g stroke='#fbbf24' stroke-width='1.3'><path transform='rotate(0 30 30)' d='M1 8V1H8'/><path transform='rotate(90 30 30)' d='M1 8V1H8'/><path transform='rotate(180 30 30)' d='M1 8V1H8M1 4.500H4.500V1'/><path transform='rotate(270 30 30)' d='M1 8V1H8M1 4.500H4.500V1'/></g></svg>`);
+  --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><rect x='1' y='1' width='58' height='58' rx='3' stroke='$alarm' stroke-width='1.8'/><rect x='4.500' y='4.500' width='51' height='51' rx='1.500' stroke='$alarm' stroke-opacity='.4'/><g stroke='$alarm' stroke-width='1.3'><path transform='rotate(0 30 30)' d='M1 8V1H8'/><path transform='rotate(90 30 30)' d='M1 8V1H8'/><path transform='rotate(180 30 30)' d='M1 8V1H8M1 4.500H4.500V1'/><path transform='rotate(270 30 30)' d='M1 8V1H8M1 4.500H4.500V1'/></g></svg>`);
+  --surface: linear-gradient(180deg, #0e262d, #0a1c22);
+  --surface-warn: #1a2118; --surface-bad: #24151a;
+  --clip: inset(-1px round 4px);
+
+  /* ---- letters: light and calm ---- */
+  & .tl .th-title { font-size: 14px; font-weight: 500; letter-spacing: 0.09em; }
+  & .tl :is(h2, h3):not(.th-title) { font-weight: 700; }
+  & .tl .id b { text-transform: uppercase; letter-spacing: 0.03em; }
+  & .tl .hero .tl-v { font-weight: 500; letter-spacing: -0.02em; }
+  & .tl :is(.hero, .kv, .tl-cells) .tl-v:not(.warn, .bad) { color: var(--th-data); }
+
+  /* ---- title row: a gold seal, light letters, a thin line that fades out ---- */
+  & .tl .th-head { background: none; border-bottom-color: transparent; background: linear-gradient(90deg, transparent 14px, var(--th-line) 14px, var(--th-line-soft) 60%, transparent) 0 100% / 100% 1px no-repeat;
+    & .th-mark { width: 11px; height: 11px; margin: 0 -2px 0 -1px; transform: none; border-radius: 0; background: svg(`<svg viewBox='0 0 11 11' width='11' height='11' fill='none' stroke='$acc2' stroke-width='1'><path d='M.5 .5H10.500V10.500H.5ZM3.500 3.500H7.500V7.500H3.500ZM5.500 .5V3.500M5.500 7.500V10.500M.5 5.500H3.500M7.500 5.500H10.500'/></svg>`) 0 0 / 11px 11px no-repeat; }
+    & .th-pattern { visibility: hidden; }
+    & .th-tag { color: var(--th-acc-hi); }
+  }
+  & .tl .t-warn .th-head { background-image: linear-gradient(90deg, transparent 14px, #8f7119 14px, transparent); & .th-title { color: var(--tl-warn); } }
+  & .tl .t-bad .th-head { background-image: linear-gradient(90deg, transparent 14px, var(--th-alarm) 14px); & .th-mark { visibility: hidden; } & .th-title { font-weight: 700; } }
+  & .tl .sec > header > i { flex: 0 0 9px; width: 9px; height: 9px; transform: none; border-radius: 0; background: linear-gradient(var(--gold), var(--gold)) 50% 50% / 3px 3px no-repeat; box-shadow: inset 0 0 0 1px var(--gold); }
+
+  /* ---- header and keys: glass with round corners; the chosen one with a bright rim ---- */
+  & .tl :is(.ov > .bar, .rail, .tick, .ticker), & .tl.tlp > .bar { border-radius: 6px; overflow: hidden; }
+  & .tl :is(.chip:not(.bad), .ov > .bar h2) { clip-path: none; background: var(--glass); color: var(--th-strong); box-shadow: inset 0 -2px 0 var(--gold); & svg { color: var(--gold); } }
+  & .tl .rail button { color: var(--th-acc-hi); background: var(--glass); border-radius: 6px; box-shadow: inset 0 0 0 1px var(--th-line-soft); }
+  & .tl .rail button.on { color: var(--th-strong); background: linear-gradient(180deg, #3b8a84, #235a5a); box-shadow: inset 0 0 0 1.5px var(--th-acc-hi); }
+  & .tl .modes { background: none; border-color: var(--k-edge); border-radius: 6px; & > * { background: none; } }
+  & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-strong); background: linear-gradient(180deg, #3b8a84, #235a5a); border-radius: 5px; box-shadow: inset 0 0 0 1.5px var(--th-acc-hi); & i { color: inherit; } }
+  & .tl .latest { color: var(--gold); }
+
+  /* ---- bars: fine slats in a glass tube ---- */
+  --th-bar-mask: none;
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; border-radius: 2px; overflow: hidden;
+    &::after { content: ''; position: absolute; inset: 0; background: linear-gradient(180deg, rgba(255, 255, 255, 0.4) 0 1px, transparent 1px 60%, rgba(0, 0, 0, 0.28)), repeating-linear-gradient(90deg, transparent 0 2.5px, rgba(8, 24, 28, 0.88) 2.5px 4px); } }
+
+  /* ---- lamps, rows, cells, guns ---- */
+  & .tl .lamp { border-radius: 6px; & b { letter-spacing: 0.02em; } }
+  & .tl .lamp:not(.bad, .warn) { color: var(--th-acc-hi); border-color: var(--th-line); background: var(--glass); }
+  & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); background: none; border-color: var(--th-line-soft); }
+  & .tl .tl-rows { background: none; border-color: transparent; }
+  /* every row and cell is a glass key of its own: the gap between them is cut out, so nothing moves */
+  & .tl :is(.tl-rows, .tl-cells) > * { background: linear-gradient(180deg, #122f35, #0f262d); box-shadow: inset 0 0 0 2.5px #2d6163, inset 0 4px 0 -1px rgba(174, 242, 230, 0.12); clip-path: inset(1.5px round 5px); }
+  /* cells are only as tall as their words: the key takes all of the height */
+  & .tl .tl-cells > * { box-shadow: inset 0 0 0 1.5px #2d6163; clip-path: inset(0 1px round 5px); }
+  & .tl .tl-st > i { border-radius: 2px; }
+  & .tl .tl-cells { background: none; border-color: transparent; }
+  & .tl .guns > li { border-radius: 6px; box-shadow: inset 0 0 0 1px var(--th-line-soft); &:is(.ready, .powered) { border-left-color: var(--gold); background: linear-gradient(180deg, rgba(255, 255, 255, 0.05), transparent 50%), linear-gradient(90deg, #245a5b, #11282d 85%); } }
+  & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -11px -26px; pointer-events: none; border: 0 solid transparent; border-image: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none' stroke='$acc2' stroke-width='1.3'><path d='M1 16V1H16M1 8H8V1M44 1H59V16M52 1V8H59M59 44V59H44M59 52H52V59M16 59H1V44M8 59V52H1'/></svg>`) 18 / 18px / 0 stretch; } }
+
+  & .tl .hero .bg .line { stroke-width: 2; }
+  & .tl .hero .bg .area { opacity: 0.3; }
+
+  /* ---- ring: four thick glass sides in the strength colour, gold seals between them ---- */
+  & .tl .scope {
+    & .bezel { fill: #081a1e; stroke: var(--th-line); stroke-width: 1; }
+    & .inner { stroke: none; }
+    & .ticks { stroke: var(--th-line); stroke-width: 2; }
+    & .tick-major { stroke: var(--gold); }
+    & .chevron { fill: var(--gold); }
+    & .grid { stroke: var(--th-line); stroke-dasharray: 0.8 3.2; stroke-width: 1; }
+    & .labels.four { stroke: none; }
+    &:not(.compact) .face { stroke-width: 12; }
+    &:has(.labels.four) .face { stroke-width: 26; clip-path: path('M45.08 28.95A89.8 89.8 0 0 1 154.92 28.95Q157.12 30.71 155.47 32.71L152.54 36.26Q150.89 38.27 148.92 36.70A80 80 0 0 0 51.08 36.70Q49.11 38.27 47.46 36.26L44.53 32.71Q42.88 30.71 45.08 28.95ZM171.05 45.08A89.8 89.8 0 0 1 171.05 154.92Q169.29 157.12 167.29 155.47L163.74 152.54Q161.73 150.89 163.30 148.92A80 80 0 0 0 163.30 51.08Q161.73 49.11 163.74 47.46L167.29 44.53Q169.29 42.88 171.05 45.08ZM154.92 171.05A89.8 89.8 0 0 1 45.08 171.05Q42.88 169.29 44.53 167.29L47.46 163.74Q49.11 161.73 51.08 163.30A80 80 0 0 0 148.92 163.30Q150.89 161.73 152.54 163.74L155.47 167.29Q157.12 169.29 154.92 171.05ZM28.95 154.92A89.8 89.8 0 0 1 28.95 45.08Q30.71 42.88 32.71 44.53L36.26 47.46Q38.27 49.11 36.70 51.08A80 80 0 0 0 36.70 148.92Q38.27 150.89 36.26 152.54L32.71 155.47Q30.71 157.12 28.95 154.92Z') view-box; }
+    &:has(.labels) > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, none), var(--s1, none), var(--s2, none), var(--s3, none), svg(`<svg viewBox='-17 -17 234 234'><g fill='#0d2126' stroke='$acc2' stroke-width='1'><g transform='rotate(45 100 100)'><path d='M94.500 10.500H105.500V21.500H94.500ZM97 13H103V19H97ZM100 10.500V13M100 19V21.500M94.500 16H97M103 16H105.500'/></g><g transform='rotate(135 100 100)'><path d='M94.500 10.500H105.500V21.500H94.500ZM97 13H103V19H97ZM100 10.500V13M100 19V21.500M94.500 16H97M103 16H105.500'/></g><g transform='rotate(225 100 100)'><path d='M94.500 10.500H105.500V21.500H94.500ZM97 13H103V19H97ZM100 10.500V13M100 19V21.500M94.500 16H97M103 16H105.500'/></g><g transform='rotate(315 100 100)'><path d='M94.500 10.500H105.500V21.500H94.500ZM97 13H103V19H97ZM100 10.500V13M100 19V21.500M94.500 16H97M103 16H105.500'/></g></g></svg>`); }
+    /* light on the glass, over whatever colour the side has */
+    &:has(.labels.four)::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: svg(`<svg viewBox='-17 -17 234 234' fill='none' stroke-linecap='round'><path d='M48.51 29.13A87.600 87.600 0 0 1 151.49 29.13M170.87 48.51A87.600 87.600 0 0 1 170.87 151.49M151.49 170.87A87.600 87.600 0 0 1 48.51 170.87M29.13 151.49A87.600 87.600 0 0 1 29.13 48.51' stroke='#fff' stroke-opacity='.5' stroke-width='1.5'/><path d='M50.65 34.51A82 82 0 0 1 149.35 34.51M165.49 50.65A82 82 0 0 1 165.49 149.35M149.35 165.49A82 82 0 0 1 50.65 165.49M34.51 149.35A82 82 0 0 1 34.51 50.65' stroke='#04100f' stroke-opacity='.32' stroke-width='3'/></svg>`) center / 100% 100% no-repeat; }
+    &:has(.at0.down) { --s0: svg(`<svg viewBox='-17 -17 234 234'><path d='M45.08 28.95A89.8 89.8 0 0 1 154.92 28.95Q157.12 30.71 155.47 32.71L152.54 36.26Q150.89 38.27 148.92 36.70A80 80 0 0 0 51.08 36.70Q49.11 38.27 47.46 36.26L44.53 32.71Q42.88 30.71 45.08 28.95Z' fill='$alarm' fill-opacity='.38' stroke='$alarm' stroke-width='1.6'/></svg>`); }
+    &:has(.at1.down) { --s1: svg(`<svg viewBox='-17 -17 234 234'><path d='M171.05 45.08A89.8 89.8 0 0 1 171.05 154.92Q169.29 157.12 167.29 155.47L163.74 152.54Q161.73 150.89 163.30 148.92A80 80 0 0 0 163.30 51.08Q161.73 49.11 163.74 47.46L167.29 44.53Q169.29 42.88 171.05 45.08Z' fill='$alarm' fill-opacity='.38' stroke='$alarm' stroke-width='1.6'/></svg>`); }
+    &:has(.at2.down) { --s2: svg(`<svg viewBox='-17 -17 234 234'><path d='M154.92 171.05A89.8 89.8 0 0 1 45.08 171.05Q42.88 169.29 44.53 167.29L47.46 163.74Q49.11 161.73 51.08 163.30A80 80 0 0 0 148.92 163.30Q150.89 161.73 152.54 163.74L155.47 167.29Q157.12 169.29 154.92 171.05Z' fill='$alarm' fill-opacity='.38' stroke='$alarm' stroke-width='1.6'/></svg>`); }
+    &:has(.at3.down) { --s3: svg(`<svg viewBox='-17 -17 234 234'><path d='M28.95 154.92A89.8 89.8 0 0 1 28.95 45.08Q30.71 42.88 32.71 44.53L36.26 47.46Q38.27 49.11 36.70 51.08A80 80 0 0 0 36.70 148.92Q38.27 150.89 36.26 152.54L32.71 155.47Q30.71 157.12 28.95 154.92Z' fill='$alarm' fill-opacity='.38' stroke='$alarm' stroke-width='1.6'/></svg>`); }
+  }
+
+  /* ---- kill feed ---- */
+  & .story { border-radius: 7px; }
+  & .story:not(.win, .loss) { background: linear-gradient(180deg, #11292e, #0d2126); box-shadow: inset 0 0 0 1px var(--th-line-soft); }
+  & .story:is(.win, .loss) { border-left-color: var(--tone); }
+}

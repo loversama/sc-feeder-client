@@ -36,6 +36,8 @@ export interface VoidlogTelemetryApi {
   sitePage(page: string): Promise<boolean>;
   ownParty(): Promise<import('../../shared/overlay/log-party').LogParty | null>;
   accountHandle(): Promise<string | null>;
+  /** The signed-in account, to keep choices per account; null signed out or as guest. */
+  accountId(): Promise<string | null>;
   notMe(name: string): Promise<boolean>;
   subscribe(visible: boolean): void;
   unsubscribe(): void;

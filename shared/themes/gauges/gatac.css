@@ -1,0 +1,5 @@
+:root[data-theme='gatac'] {
+  /* ---- speed: heavy steps, broken like pixels ---- */
+  & .tl .hero .bg { opacity: 1; -webkit-mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); mask: repeating-linear-gradient(90deg, #000 0 8px, transparent 8px 10px); & .area { opacity: 0.1; } & .line { stroke-width: 4.5; stroke-linejoin: miter; } }
+  & .tl .sides .tl-bar { transform: skewX(-20deg); }
+}

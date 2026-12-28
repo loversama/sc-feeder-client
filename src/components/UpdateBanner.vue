@@ -123,16 +123,16 @@ function retryUpdate() {
 
 <style scoped>
 .update-banner {
-  background: #171717;
+  background: var(--th-bg, #171717);
   border: none;
-  border-bottom: 1px solid #262626;
+  border-bottom: 1px solid var(--th-line, #262626);
   margin: 0;
   overflow: hidden;
   transition: all 0.3s ease;
 }
 
 .update-banner.checking {
-  background: #171717;
+  background: var(--th-bg, #171717);
 }
 
 .banner-content {
@@ -170,7 +170,7 @@ function retryUpdate() {
 .checking-text {
   font-size: 16px;
   font-weight: 500;
-  color: #ffffff;
+  color: var(--th-strong, #ffffff);
 }
 
 .banner-icon {
@@ -208,13 +208,13 @@ function retryUpdate() {
 .banner-title {
   font-size: 16px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--th-strong, #ffffff);
   line-height: 1.2;
 }
 
 .banner-subtitle {
   font-size: 14px;
-  color: #9ca3af;
+  color: var(--th-dim, #9ca3af);
   line-height: 1.2;
 }
 
@@ -261,11 +261,11 @@ function retryUpdate() {
 
 .progress-percent {
   font-weight: 600;
-  color: #6366f1;
+  color: var(--th-acc, #6366f1);
 }
 
 .progress-details {
-  color: #9ca3af;
+  color: var(--th-dim, #9ca3af);
 }
 
 /* Transition */
@@ -326,12 +326,12 @@ function retryUpdate() {
 :deep(.el-button--info.is-plain) {
   background-color: transparent;
   border: 1px solid #6b7280;
-  color: #9ca3af;
+  color: var(--th-dim, #9ca3af);
 }
 
 :deep(.el-button--info.is-plain:hover) {
   background-color: rgba(107, 114, 128, 0.1);
   border-color: #9ca3af;
-  color: #d1d5db;
+  color: var(--th-text, #d1d5db);
 }
 </style>

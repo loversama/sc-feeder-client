@@ -9,8 +9,10 @@ import { pathToFileURL } from 'node:url';
 import path from 'node:path';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
 import * as logger from '../logger';
+import { keepGround } from '../theme-ground';
 import { isConnected } from '../server-connection';
-import { getFreshAccessToken, getAuthStatus, getLoggedInUser, getAccountHandle } from '../auth-manager';
+import { getFreshAccessToken, getAuthStatus, getLoggedInUser, getAccountHandle, getRefreshToken } from '../auth-manager';
+import { ownerOf } from '../login-keeper';
 import { SERVER_API_URL } from '../server-config';
 import { getIconPath, getMainWindow, getPreloadPath, getWebContentWindow } from '../window-manager';
 import { getLastLoggedInUser, getProfileCache, getTelemetrySettings } from '../config-manager';
@@ -452,6 +454,8 @@ export function registerTelemetryPageIpc(): void {
   // The own log's party, for the Party page: these names go to that window and nowhere else.
   handle('telemetry-page:own-party', () => (isGameRunning() ? getLogParty() : null));
   handle('telemetry-page:account-handle', () => getAccountHandle());
+  // Whose choices the page shows; known from the stored login, also while the server is away. null = signed out or guest.
+  handle('telemetry-page:account-id', () => ownerOf(getRefreshToken()));
   // "Not you?": the name is the one the server itself said this account plays under.
   handle('telemetry-page:party-not-me', (_e, name: unknown) => typeof name === 'string' && name.length > 0 && name.length <= 64 && pageApi.post('/telemetry/board/party/not-me', { name }));
 
@@ -547,6 +551,7 @@ export function openTelemetryPopout(): boolean {
     webPreferences: { preload: getPreloadPath('preload.mjs'), contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false },
   });
   popout = win;
+  keepGround(win, '#0b0b0e');
   const show = trackWindow(win, 'telemetry', { min: { width: 380, height: 600 } });
   attachTitlebarToWindow(win);
   const dev = process.env['VITE_DEV_SERVER_URL'];

@@ -1,0 +1,4 @@
+:root[data-theme='co'] {
+  /* ---- speed: a neon tube, nothing under it ---- */
+  & .tl .hero .bg { opacity: 1; & .area { display: none; } & .line { stroke: var(--th-acc-hi); stroke-width: 2.2; } & .halo { stroke-width: 8; opacity: 0.3; } }
+}

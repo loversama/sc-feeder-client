@@ -1,4 +1,4 @@
-import { pageMayHaveSignIn, senderMayHaveSignIn, siteUrl } from './site-guard';
+import { isOwnPage, pageMayHaveSignIn, senderMayHaveSignIn, siteUrl } from './site-guard';
 import { cancelBrowserSignIn, signInThroughBrowser } from './browser-sign-in';
 import { ownName } from '../../shared/own-name';
 import Store from './settings-store';
@@ -18,6 +18,8 @@ import { updateTrayMenu } from './tray-manager';
 import { getSecureClientId } from './secure-client-id-manager';
 import { LoginKeeper, ownerOf, readRenewal, type LoginUser } from './login-keeper';
 import { sweepRefreshCookies } from './refresh-cookies';
+import { clearDefaultSignIn } from './web-sign-in-clear';
+import { signOut } from './sign-out';
 
 const MODULE_NAME = 'AuthManager';
 import { SERVER_API_URL } from './server-config';
@@ -138,6 +140,8 @@ let loggedInUser: { userId: string; username: string; displayName?: string | nul
 let guestToken: string | null = null; // In-memory storage for guest token
 // Track if user has an active authenticated session (not just stored tokens)
 let hasActiveSession: boolean = false;
+/** Goes up with every sign-in: a sign-out still cleaning up sees that it is no longer the last word. */
+let signIns = 0;
 /** The login was refused by the server, not ended by the player: say so until they sign in or choose to be a guest. */
 let loginLost = store.get('loginLost') === true;
 function setLoginLost(on: boolean): void {
@@ -172,6 +176,7 @@ async function storeTokensAndUser(
     refresh: string,
     user: { userId: string; username: string; rsiHandle: string | null; rsiMoniker: string | null; avatar: string | null; roles: string[] } | null
 ): Promise<void> {
+    signIns++;
     accessToken = access;
     loggedInUser = user;
     refreshInMemory = refresh;
@@ -212,12 +217,28 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
     // 1. Clear in-memory tokens and user data
     await clearAllTokensAndUser();
     
+    // The windows hear it now, not after the storage: that can take long, and somebody may sign in again meanwhile
+    try {
+        BrowserWindow.getAllWindows().forEach(window => {
+            if (!window.isDestroyed()) {
+                window.webContents.send('auth-logout');
+                window.webContents.send('auth-data-updated', {
+                    accessToken: null,
+                    refreshToken: null,
+                    user: null,
+                    isAuthenticated: false
+                });
+            }
+        });
+        logger.info(MODULE_NAME, 'Notified all windows about logout');
+    } catch (error) {
+        logger.error(MODULE_NAME, 'Failed to notify windows about logout:', error);
+    }
+    
     // 2. Clear main session storage and cookies
     try {
         const defaultSession = session.defaultSession;
-        await defaultSession.clearStorageData({
-            storages: ['cookies', 'localstorage']
-        });
+        await clearDefaultSignIn(defaultSession, [siteUrl(), 'https://voidlog.gg', 'https://www.voidlog.gg', 'https://killfeed.sinfulshadows.com']);
         logger.info(MODULE_NAME, 'Cleared default session storage and cookies');
     } catch (error) {
         logger.error(MODULE_NAME, 'Failed to clear default session data:', error);
@@ -276,7 +297,7 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
     // 4. Clear all webContents instances' session storage
     try {
         webContents.getAllWebContents().forEach(wc => {
-            if (!wc.isDestroyed()) {
+            if (!wc.isDestroyed() && !isOwnPage(wc.getURL())) { // the app's own windows keep their settings
                 // Execute JavaScript to clear sessionStorage and localStorage
                 wc.executeJavaScript(`
                     try {
@@ -294,24 +315,6 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
         logger.info(MODULE_NAME, 'Cleared storage for all active webContents');
     } catch (error) {
         logger.error(MODULE_NAME, 'Failed to clear webContents storage:', error);
-    }
-    
-    // 5. Notify all windows about logout
-    try {
-        BrowserWindow.getAllWindows().forEach(window => {
-            if (!window.isDestroyed()) {
-                window.webContents.send('auth-logout');
-                window.webContents.send('auth-data-updated', {
-                    accessToken: null,
-                    refreshToken: null,
-                    user: null,
-                    isAuthenticated: false
-                });
-            }
-        });
-        logger.info(MODULE_NAME, 'Notified all windows about logout');
-    } catch (error) {
-        logger.error(MODULE_NAME, 'Failed to notify windows about logout:', error);
     }
     
     logger.info(MODULE_NAME, 'Comprehensive auth data clearing completed');
@@ -654,41 +657,43 @@ export async function logout(): Promise<boolean> {
     const currentRefreshToken = getRefreshTokenFromStore();
     setLoginLost(false);
     
-    // Use comprehensive auth clearing instead of just clearAllTokensAndUser
-    await clearAllAuthDataComprehensive();
-    
-    disconnectFromServer();
-    hasActiveSession = false; // Clear active session flag
-    
-    // Clear guest preference to force login popup on next launch
-    clearGuestModePreference();
-
-    if (currentRefreshToken) {
-        try {
-            const response = await fetch(`${SERVER_API_URL}/api/auth/logout`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'User-Agent': getDetailedUserAgent(),
-                },
-                body: JSON.stringify({ refreshToken: currentRefreshToken })
-            });
-            if (!response.ok) {
-                logger.warn(MODULE_NAME, `Server logout endpoint failed (${response.status}), but tokens cleared locally.`);
-            } else {
-                logger.info(MODULE_NAME, 'Server confirmed logout.');
+    const signInsBefore = signIns;
+    await signOut({
+        signedInAgain: () => signIns !== signInsBefore,
+        dropGuest: clearGuestToken,
+        forget: async () => {
+            hasActiveSession = false; // Clear active session flag
+            // Clear guest preference to force login popup on next launch
+            clearGuestModePreference();
+            await clearAllTokensAndUser();
+        },
+        disconnect: disconnectFromServer,
+        announce: broadcastAuthStatusChange,
+        clearWeb: clearAllAuthDataComprehensive,
+        tellServer: async (signal) => {
+            if (!currentRefreshToken) return;
+            try {
+                const response = await fetch(`${SERVER_API_URL}/api/auth/logout`, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'User-Agent': getDetailedUserAgent(),
+                    },
+                    body: JSON.stringify({ refreshToken: currentRefreshToken }),
+                    signal,
+                });
+                if (!response.ok) {
+                    logger.warn(MODULE_NAME, `Server logout endpoint failed (${response.status}), but tokens cleared locally.`);
+                } else {
+                    logger.info(MODULE_NAME, 'Server confirmed logout.');
+                }
+            } catch (error: any) {
+                logger.warn(MODULE_NAME, 'Error calling server logout endpoint:', error.message);
             }
-        } catch (error: any) {
-            logger.warn(MODULE_NAME, 'Error calling server logout endpoint:', error.message);
-        }
-    }
-    
-    // Add a small delay to ensure all clearing operations complete
-    await new Promise(resolve => setTimeout(resolve, 100));
-    
-    await requestAndStoreGuestToken();
-    connectToServer();
-    broadcastAuthStatusChange();
+        },
+        guest: requestAndStoreGuestToken,
+        connect: connectToServer,
+    });
     return true;
 }
 
@@ -728,7 +733,7 @@ export async function refreshToken(): Promise<LoginUser | null> {
 /** An access token that will not run out on the way; renews first when needed. Null when signed out or out of reach. */
 export const getFreshAccessToken = (waitMs?: number): Promise<string | null> => keeper.fresh(waitMs);
 
-export async function requestAndStoreGuestToken(): Promise<boolean> {
+export async function requestAndStoreGuestToken(signal: AbortSignal = AbortSignal.timeout(8000)): Promise<boolean> {
     const currentClientId = await getPersistedClientIdSecure();
     const currentHostname = os.hostname();
     logger.info(MODULE_NAME, 'Requesting guest token.');
@@ -741,6 +746,7 @@ export async function requestAndStoreGuestToken(): Promise<boolean> {
                 'User-Agent': getDetailedUserAgent(),
             },
             body: JSON.stringify({ clientId: currentClientId, hostname: currentHostname }),
+            signal, // a server that never answers must not leave the app unconnected
         });
 
         if (!response.ok) {

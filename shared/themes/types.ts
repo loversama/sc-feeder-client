@@ -98,8 +98,9 @@ export interface ThemeRing {
  * A face used for values or numbers needs digits of one width, so nothing jumps while they change.
  */
 export type FaceId =
-  | 'inter' | 'vt323' | 'share-tech' | 'share-tech-mono' | 'titillium' | 'barlow-condensed' | 'barlow-condensed-italic' | 'barlow-semi-condensed'
-  | 'quantico' | 'chakra-petch' | 'electrolize' | 'orbital'
+  | 'inter' | 'term' | 'term-label' | 'term-text' | 'glass' | 'glass-tall' | 'titillium' | 'barlow-semi-condensed' | 'chakra-petch'
+  | 'jetbrains-mono' | 'exo-2' | 'mplus-1p' | 'archivo-narrow' | 'kanit-italic' | 'oxanium' | 'tomorrow' | 'rubik' | 'bruno-ace'
+  | 'tektur' | 'michroma' | 'rajdhani' | 'goldman' | 'gemunu-libre' | 'k2d' | 'sofia-sans'
   /** only for the worst-case test theme: titles about half as wide again */
   | 'test-wide';
 

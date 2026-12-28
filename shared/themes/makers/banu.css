@@ -1,0 +1,98 @@
+/* Titles and values in K2D (SIL Open Font License), running text in Inter. */
+:root[data-theme='banu'] {
+  /* the frame is filled here: the texture lies on it, not under it */
+  --texture-layer: -1; --texture: var(--honey) 0 100% / 28px 48.5px;
+  --honey: svg(`<svg viewBox='0 0 28 48.500' width='28' height='48.500' fill='none' stroke='#2c6a5c' stroke-opacity='.55' stroke-width='1'><path d='M14 0V8L0 16V32.500L14 40.500V48.500M14 8L28 16V32.500L14 40.500'/></svg>`);
+  --k-ground: radial-gradient(ellipse at 40% 30%, #0a2521, var(--th-bg) 75%);
+  --k-bar: #071614; --k-edge: #7d4027; --k-round: 5px;
+  --k-own: linear-gradient(90deg, #3d5c26, #0d211b 78%); --k-lost: linear-gradient(90deg, #6d201b, #1c1412 78%);
+  --edge: var(--th-line); --fill: var(--th-panel);
+  --cutbox: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M7 .75H53L59.250 7V53L53 59.250H7L.75 53V7Z' stroke='$line' stroke-width='1.5'/></svg>`);
+  & .tl .th-panel.t-warn { --frame-warn: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M7 .75H53L59.250 7V53L53 59.250H7L.75 53V7Z' stroke='#fbbf24' stroke-width='1.5'/></svg>`); --fill: #17190f; }
+  & .tl .th-panel.t-bad { --frame-bad: svg(`<svg viewBox='0 0 60 60' width='60' height='60' fill='none'><path d='M7 .75H53L59.250 7V53L53 59.250H7L.75 53V7Z' stroke='$alarm' stroke-width='2'/></svg>`); --fill: #210f0e; }
+
+  /* ---- letters ---- */
+  & .tl .th-title { font-size: 13px; font-weight: 700; letter-spacing: 0.04em; }
+  & .tl .hero .tl-v { letter-spacing: -0.03em; }
+    & .tl .hero .tl-v { letter-spacing: -0.03em; } .tl .tl-cells .tl-v.bad { letter-spacing: -0.05em; }
+  & .tl :is(.id span, .cells > .cell > span) { color: #e79a74; }
+
+  /* ---- frame: starts 4 px down, so the title tab stands above it; the honeycomb only in the corner where no words stand ---- */
+  & .tl .th-in::before { inset: 4px 0 0; border: 0 solid transparent; border-image: var(--cutbox) 20 / 20px / 0 stretch; background: var(--fill);
+    clip-path: polygon(6px -1px, calc(100% - 6px) -1px, calc(100% + 1px) 6px, calc(100% + 1px) calc(100% - 6px), calc(100% - 6px) calc(100% + 1px), 6px calc(100% + 1px), -1px calc(100% - 6px), -1px 6px); }
+
+
+  /* ---- title row: a raised tab, the word at the right on a dark pointed plate ---- */
+  & .tl .th-head { background: none; border-bottom-color: transparent;
+    & .th-mark, & .th-pattern { visibility: hidden; }
+    & .th-title { border: 0 solid transparent; border-image: var(--tab) 14 18 14 12 fill / 14px 18px 14px 12px / 7px 17px 7px 33px stretch; }
+    & .th-tag { color: #f0c0a4; }
+    & .th-tag:last-child { border: 0 solid transparent; border-image: svg(`<svg viewBox='0 0 60 24' width='60' height='24'><path d='M.75 12L10 .75H53L59.250 7V23.250H10Z' fill='#1b2925' stroke='#5d6d62' stroke-width='1.2'/></svg>`) 11 10 11 13 fill / 11px 10px 11px 13px / 4px 13px 5px 15px stretch; }
+  }
+  & .tl .void-panel .th-head { & .th-title { border-image-outset: 8px 17px 8px 28px; } & .th-tag:last-child { border-image-outset: 5px 11px 6px 14px; } }
+  & .tl { --tab: svg(`<svg viewBox='0 0 60 29' width='60' height='29'><path d='M9 .75H59.250V15L48 28.250H.75V9Z' fill='#5b2a17' stroke='$acc2' stroke-width='1.5'/></svg>`); }
+  & .tl .th-panel.t-warn { --tab: svg(`<svg viewBox='0 0 60 29' width='60' height='29'><path d='M9 .75H59.250V15L48 28.250H.75V9Z' fill='#4d3a10' stroke='#fbbf24' stroke-width='1.5'/></svg>`); }
+  & .tl .th-panel.t-bad { --tab: svg(`<svg viewBox='0 0 60 29' width='60' height='29'><path d='M9 0H60V15L49 29H0V9Z' fill='$alarm'/></svg>`); }
+  & .tl .th-panel.t-warn .th-head .th-tag { color: var(--tl-warn); }
+  & .tl .th-panel.t-bad .th-head { & .th-title { background: none; box-shadow: none; } & .th-tag { border-image: none; color: var(--th-on-alarm); } }
+  & .tl .sec > header > i { flex: 0 0 11px; width: 11px; height: 12px; transform: none; background: svg(`<svg viewBox='0 0 11 12' width='11' height='12'><path d='M5.500 0L11 3V9L5.500 12L0 9V3Z' fill='$acc2'/></svg>`) 0 50% / contain no-repeat; }
+
+  /* ---- header and keys: copper-brown, the chosen one lit in lime ---- */
+  & .tl :is(.ov > .bar, .rail, .tick, .ticker), & .tl.tlp > .bar { border-radius: 5px; overflow: hidden; }
+  & .tl.tlp > .bar { border-color: var(--th-line); }
+  & .tl :is(.chip:not(.bad, .idle), .ov > .bar h2) { background: #a94a22; color: #fff; clip-path: polygon(0 0, 100% 0, calc(100% - 12px) 100%, 0 100%); }
+  & .tl .rail { background: none; border-color: transparent; }
+  & .tl .rail button { color: #f3cdb6; background: none; box-shadow: none; border: 0 solid transparent; border-image: var(--key) 10 fill / 10px / 0 stretch; }
+  & .tl { --key: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M6 .75H34L39.250 6V34L34 39.250H6L.75 34V6Z' fill='#2c1c14' stroke='#8d4728' stroke-width='1.4'/></svg>`); --key-off: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M6 .75H34L39.250 6V34L34 39.250H6L.75 34V6Z' fill='none' stroke='$lineSoft' stroke-width='1.4'/></svg>`); }
+  & .tl .rail button.on { color: var(--th-acc-hi); border-image-source: svg(`<svg viewBox='0 0 40 40' width='40' height='40'><path d='M6 1H34L39 6V34L34 39H6L1 34V6Z' fill='#2b4417' stroke='$acc' stroke-width='2'/></svg>`); }
+  & .tl .modes { background: none; border-color: var(--k-edge); & > * { background: none; } }
+  & .tl .modes > .on, & .tl .ov > .bar button.on { color: var(--th-acc-hi); background: #2b4417; box-shadow: inset 0 0 0 1.5px var(--th-acc); & i { color: inherit; } }
+  & .tl .latest { color: #f3cdb6; }
+
+  /* ---- bars: blocks in a copper case ---- */
+  --th-bar-mask: none;
+  & .tl :is(.tl-bar, .bar:not(.tl-bar) > i):not(.sides *) { position: relative; outline: 1px solid #a5542f; outline-offset: 1px; border-radius: 0;
+    &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, transparent 0 calc(5% - 1.5px), var(--fill) calc(5% - 1.5px) 5%); } }
+  & .tl :is(.tl-bar, .bar > i):is(.warn, .warn *) { outline-color: #8f7119; }
+  @container p (max-width: 479px) { & .tl :is(.tl-bar, .bar > i)::after { background: repeating-linear-gradient(90deg, transparent 0 calc(10% - 1.5px), var(--fill) calc(10% - 1.5px) 10%) !important; } }
+  & .tl .sides .tl-bar { -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); mask-image: repeating-linear-gradient(90deg, #000 0 calc(10% - 2px), transparent calc(10% - 2px) 10%); }
+
+  /* ---- lamps, rows with lime dots, cells, guns ---- */
+  & .tl .lamp:not(.bad, .warn) { color: #f3cdb6; border: 0 solid transparent; background: none; border-image: var(--key) 10 fill / 10px / 0 stretch; }
+  & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); border-image-source: var(--key-off); }
+  & .tl .tl-rows { background: none; border-color: transparent; }
+  & .tl .tl-rows > * { background: #30211a; box-shadow: inset 0 0 0 1.5px var(--fill); border-radius: 6px; }
+  & .tl .tl-st > i { border-radius: 50%; }
+  & .tl .tl-cells { background: none; border-color: var(--th-line-soft); border-radius: 5px; }
+  & .tl .tl-cells > * { background: none; box-shadow: 1px 0 0 var(--th-line-soft); }
+  & .tl .guns > li { box-shadow: inset 0 0 0 1px var(--th-line-soft); &:is(.ready, .powered) { border-left-color: var(--th-acc); background: linear-gradient(90deg, #5a3120, #12201b 80%); } }
+  & .tl :is(.none, .mid) .tl-empty { position: relative; color: var(--th-dim); &::before { content: ''; position: absolute; inset: -9px -26px; pointer-events: none; border: 0 solid transparent; border-image: svg(`<svg viewBox='0 0 60 40' width='60' height='40'><path d='M1 20L12 1H48L59 20L48 39H12Z' fill='none' stroke='$line' stroke-width='1.6'/></svg>`) 19 13 / 16px 11px / 0 stretch; } }
+
+  & .tl .hero .bg { background: repeating-linear-gradient(0deg, #1d3a33 0 1px, transparent 1px 12.5%) 0 0 / 100% 100%; }
+  & .tl .hero .bg .line { stroke: #ef8a5a; stroke-width: 2.2; }
+  & .tl .hero .bg .area { fill: #b4512a; opacity: 0.35; }
+
+  /* ---- ring: the frame and the wedges are drawn in dials.ts ---- */
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #c7603f; --holo-hi: #ffac8e; }
+  & .po .dial { --th-shield: #fc8562; }
+  /* the bars beside the dial in the same salmon as its sides */
+  & .tl .tl-panel:has(.scope) { --tl-shield: #fc8562; --tl-data: #fc8562; --tl-acc: #ffb39b; --tl-acc-hi: #ffd0c0; }
+  & .tl .scope {
+    & .bezel { fill: none; stroke: none; }
+    & .inner { stroke: none; }
+    & .bg-stop { stop-color: #d9622f; }
+    & :is(.dl.soft) { stroke: #2f7a68; }
+    & :is(.ticks, .tick-major, .grid, .chevron) { display: none; }
+    /* a healthy side in salmon with a white number; low and critical numbers keep their own colour */
+    & g.side { --tl-shield: #fc8562; }
+    /* down: the whole field in a deep red */
+    & g.side.down { color: #e3101f; }
+    & .labels text:not(.down, [style*='--tl-warn'], [style*='--tl-bad']) { fill: var(--th-strong) !important; }
+  }
+
+  /* ---- kill feed ---- */
+  & .story { border-radius: 6px; }
+  & .story:not(.win, .loss) { background: #0b1f1b; box-shadow: inset 0 0 0 1px var(--th-line-soft); }
+  & .story:is(.win, .loss) { border-left-color: var(--tone); }
+  & .story.win { box-shadow: inset 0 0 0 1px #6d8a3a; }
+}

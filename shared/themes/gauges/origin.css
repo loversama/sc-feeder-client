@@ -1,0 +1,12 @@
+:root[data-theme='origin'] {
+  /* ---- speed: one thin line across the lit scale, nothing under it ---- */
+  & .tl .hero .bg { opacity: 1; & .area { display: none; } & .line { stroke-width: 1.6; } }
+  /* ---- hull and shields: slim ladders with a pointer at the level ---- */
+  @container w (min-width: 440px) and (min-height: 250px) and (min-aspect-ratio: 11/10) {
+    & .tl .columns .total .tl-bar.tl-bar { transform: none; width: 46%; background: none; box-shadow: none; outline: 0;
+      &::after { content: ''; position: absolute; inset: 0; background: repeating-linear-gradient(0deg, transparent 0 calc(10% - 4px), var(--th-panel) calc(10% - 4px) 10%); }
+      &::before { content: ''; position: absolute; z-index: 1; left: calc(100% + 5px); bottom: calc(var(--p) * 100% - 5px); border: solid transparent; border-width: 5px 9px 5px 0; border-right-color: var(--th-strong); }
+      & > i { position: relative; } }
+    & .tl .columns .total .tl-bar.tl-bar { background: color-mix(in srgb, var(--bar) 22%, transparent); }
+  }
+}

@@ -3,16 +3,18 @@
  * Party page: those in the party without telemetry, as a row of names (rules: shared/overlay/party-names.ts). Also
  * "Playing as X. Not you?", once per name.
  */
+import { accountStore } from '../per-account';
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { partyNames, type PartyNames } from '../../../shared/overlay/party-names';
 import type { WallApi } from '../cams/app-host';
 
-const props = defineProps<{ api: Pick<WallApi, 'get'> }>();
+const props = defineProps<{ api: Pick<WallApi, 'get'>; account: string | null }>();
 const emit = defineEmits<{ alone: [boolean] }>();
 
 const SEEN_KEY = 'telemetry.party.playingAs';
 const view = ref<PartyNames>({ names: [], more: 0, alone: false, playingAs: null, playingAsOk: true });
-const answered = ref<string[]>(JSON.parse(localStorage.getItem(SEEN_KEY) ?? '[]'));
+const mine = accountStore(localStorage, props.account);
+const answered = ref<string[]>(JSON.parse(mine.get(SEEN_KEY) ?? '[]'));
 const failed = ref(false);
 const refused = computed(() => (view.value.playingAsOk ? null : view.value.playingAs));
 const ask = computed(() => (view.value.playingAsOk && view.value.playingAs && !answered.value.includes(view.value.playingAs.toLowerCase()) ? view.value.playingAs : null));
@@ -23,7 +25,7 @@ const prove = () => window.voidlogTelemetry?.sitePage?.('/settings/account');
 
 function done(name: string) {
   answered.value = [...answered.value, name.toLowerCase()].slice(-20);
-  localStorage.setItem(SEEN_KEY, JSON.stringify(answered.value));
+  mine.set(SEEN_KEY, JSON.stringify(answered.value));
 }
 async function notMe(name: string) {
   failed.value = !(await window.voidlogTelemetry?.notMe?.(name));

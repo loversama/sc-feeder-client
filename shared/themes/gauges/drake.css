@@ -1,0 +1,4 @@
+:root[data-theme='drake'] {
+  /* ---- speed: ground seen by a radar, in dots, a brighter ridge on top ---- */
+  & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.95; } & .to { stop-opacity: 0.5; } & .line { stroke: var(--th-acc-hi); stroke-width: 3.5; } }
+}

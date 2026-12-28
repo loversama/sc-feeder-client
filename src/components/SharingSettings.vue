@@ -173,27 +173,27 @@ async function stopAll() {
 </template>
 
 <style scoped>
-.problem { color: #d4d4d8; }
+.problem { color: var(--th-text, #d4d4d8); }
 /* The grid in the map's look: uppercase column labels, plain rows that rise under the pointer.
    It never scrolls sideways: the columns share the width, and a long name is cut with "…" (whole on hover). */
-.scroll { container-type: inline-size; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
+.scroll { container-type: inline-size; border: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); border-radius: 2px; background: var(--th-panel, #0f0f13); }
 table { width: 100%; table-layout: fixed; border-collapse: collapse; font-size: 13.5px; }
 th, td { padding: 10px 4px; text-align: center; vertical-align: top; }
 td, tbody th { vertical-align: middle; }
 /* the whole cell is the box's label: a click anywhere in it ticks it */
 tbody td { padding: 0; }
 tbody td .el-checkbox { display: flex; justify-content: center; width: 100%; height: 52px; margin: 0; }
-tbody td .el-checkbox:hover { background: rgba(132, 132, 252, 0.18); }
-tbody td .el-checkbox:has(:focus-visible) { box-shadow: inset 0 0 0 2px rgb(132, 132, 252); }
-tr.party > * { border-bottom: 3px solid rgba(255, 255, 255, 0.16); }
-thead th { padding-top: 12px; padding-bottom: 12px; border-bottom: 1px solid rgba(255, 255, 255, 0.1); background: #131317; }
-thead .name { font-size: 10.5px; font-weight: 700; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; color: #a1a1ae; }
-thead th.who { width: 116px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: #6c6c7a; }
-.who { text-align: left; padding-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #ececf1; font-weight: 500; border-right: 1px solid rgba(255, 255, 255, 0.1); }
+tbody td .el-checkbox:hover { background: color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 18%, transparent); }
+tbody td .el-checkbox:has(:focus-visible) { box-shadow: inset 0 0 0 2px var(--th-acc, rgb(132, 132, 252)); }
+tr.party > * { border-bottom: 3px solid var(--th-line, rgba(255, 255, 255, 0.16)); }
+thead th { padding-top: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); background: var(--th-panel, #131317); }
+thead .name { font-size: 10.5px; font-weight: 700; line-height: 1.3; letter-spacing: 0.08em; text-transform: uppercase; color: var(--th-dim, #a1a1ae); }
+thead th.who { width: 116px; font-size: 10.5px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--th-faint, #6c6c7a); }
+.who { text-align: left; padding-left: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--th-text, #ececf1); font-weight: 500; border-right: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); }
 .name { display: block; }
-.hint { display: block; color: #8b8b96; font-size: 11.5px; font-weight: 400; line-height: 1.35; margin-top: 4px; }
-tbody tr + tr { border-top: 1px solid rgba(255, 255, 255, 0.06); }
-tbody tr:hover td, tbody tr:hover th { background: #1b1b21; }
+.hint { display: block; color: var(--th-faint, #8b8b96); font-size: 11.5px; font-weight: 400; line-height: 1.35; margin-top: 4px; }
+tbody tr + tr { border-top: 1px solid var(--th-line-soft, rgba(255, 255, 255, 0.06)); }
+tbody tr:hover td, tbody tr:hover th { background: var(--th-raise, #1b1b21); }
 .none { display: block; line-height: 52px; color: #55555f; font-size: 12px; }
 .legend { display: none; }
 /* Narrow (the window as it first opens, and the smallest): short headings, the explanations as lines underneath. */
@@ -203,19 +203,19 @@ tbody tr:hover td, tbody tr:hover th { background: #1b1b21; }
   thead .name { font-size: 10px; font-weight: 600; letter-spacing: 0; text-transform: none; }
   thead th.who { width: 74px; padding-left: 8px; white-space: normal; letter-spacing: 0; }
   tbody th.who { padding-left: 8px; font-size: 12.5px; }
-  thead th + th { box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.08); }
-  thead th + th.hl { box-shadow: inset 0 2px 0 rgb(132, 132, 252); }
+  thead th + th { box-shadow: inset 1px 0 0 var(--th-line, rgba(255, 255, 255, 0.08)); }
+  thead th + th.hl { box-shadow: inset 0 2px 0 var(--th-acc, rgb(132, 132, 252)); }
   .hint { display: none; }
-  .legend { display: block; margin: 0; padding: 8px 10px 10px; list-style: none; border-top: 1px solid rgba(255, 255, 255, 0.1); color: #8b8b96; font-size: 11.5px; line-height: 1.6; }
-  .legend b { margin-right: 4px; color: #a1a1ae; font-weight: 600; }
+  .legend { display: block; margin: 0; padding: 8px 10px 10px; list-style: none; border-top: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); color: var(--th-faint, #8b8b96); font-size: 11.5px; line-height: 1.6; }
+  .legend b { margin-right: 4px; color: var(--th-dim, #a1a1ae); font-weight: 600; }
 }
 /* The column another window pointed at (the map's question): an accent edge on top, a light tint below. */
-.hl, tbody tr:hover .hl { background: rgba(99, 99, 247, 0.12); }
-thead th.hl { box-shadow: inset 0 2px 0 rgb(132, 132, 252); }
-th.hl .name { color: #fff; }
-.note { color: #a1a1ae; font-size: 12.5px; }
-.game-party { display: flex; gap: 12px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
+.hl, tbody tr:hover .hl { background: color-mix(in srgb, var(--th-acc, rgb(99, 99, 247)) 12%, transparent); }
+thead th.hl { box-shadow: inset 0 2px 0 var(--th-acc, rgb(132, 132, 252)); }
+th.hl .name { color: var(--th-strong, #fff); }
+.note { color: var(--th-dim, #a1a1ae); font-size: 12.5px; }
+.game-party { display: flex; gap: 12px; align-items: flex-start; margin-top: 12px; padding: 12px 14px; border: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); border-radius: 2px; background: var(--th-panel, #0f0f13); }
 .game-party .el-switch { flex: none; margin-top: 1px; }
-.gp-title { margin: 0 0 3px; color: #ececf1; font-size: 13.5px; font-weight: 600; }
+.gp-title { margin: 0 0 3px; color: var(--th-text, #ececf1); font-size: 13.5px; font-weight: 600; }
 .game-party .note { margin: 0; }
 </style>
