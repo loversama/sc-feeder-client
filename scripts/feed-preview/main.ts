@@ -54,6 +54,8 @@ const api: Record<string, unknown> = {
   getSharing: async () => ({ ok: true, sharing }),
   setSharing: async (p: any) => ({ ok: true, sharing: (sharing = { ...sharing, ...p }) }),
   getSpending: spending,
+  watchSpending: () => {},
+  onSpendingChanged: () => () => {},
   answerShipService: async () => true,
   exportSpendingCsv: async (period: string) => ({ path: `C:\\Users\\you\\Documents\\voidlog-money-${period}-2026-12-19.csv` }),
   getGlobalKillEvents: async () => events,
