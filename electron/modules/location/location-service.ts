@@ -17,6 +17,10 @@ export const SETTLE_MS = 20_000;
 /** A correction up to this far slides over in this long; a bigger one is shown at once. */
 export const SLIDE_MAX_M = 2000;
 export const SLIDE_MS = 1000;
+/** In a ship, a place the game names does not replace a reading for this long (its ± may say it could be there). */
+export const SITE_AFTER_MS = 10 * 60_000;
+/** No city is wider than this from its middle: further off, one was carried there unseen (a tram, another's ship). */
+export const CITY_M = 20_000;
 /** Two sites must say the same turn of a body this closely before it is used, degrees. */
 export const TURN_AGREES_DEG = 0.2;
 /** A reading at a site the game did not name only counts when it agrees this closely, degrees. */
@@ -247,6 +251,14 @@ export class LocationService {
     const site = this.#site(now);
     if (!site) return;
     const c = this.#carry;
+    // A name covers a whole city: it never beats a reading that is still good. Good: the ± is smaller than the way to
+    // the place's middle, and that is still within a city's reach; in a ship, any reading of the last while.
+    if (c && !c.ended && c.site === undefined && c.readAt !== null) {
+      const at = c.bodyId ? pointOf(bodyById(c.bodyId)!, c, now) : c.point, to = pointOf(site.body, site, now);
+      const away = Math.hypot(at.x - to.x, at.y - to.y, at.z - to.z);
+      if (c.error <= away && away <= CITY_M) return;
+      if (this.#d.motion(now)?.aboard && now - c.readAt < SITE_AFTER_MS) return;
+    }
     const agrees = !!c && !c.ended && c.bodyId === site.body.id && groundDistance(c, site, site.body.radius) <= SITE_M + c.error;
     if (!agrees) this.#carry = siteCarry(site, now, c?.readAt ?? null);
   }

@@ -117,6 +117,8 @@ export type Carry = {
   blind: boolean;
   /** The climb is not known: the game says none and no two readings have shown one. Nothing is said of it then. */
   noClimb?: boolean;
+  /** Put at a place the game names, not read: the height of that place's ground. */
+  site?: number;
   /** The reading's own point. */
   fixPoint: Vec;
   /**
@@ -158,7 +160,7 @@ export function startCarry(p: Vec, at: number, system?: string | null): Carry {
 export function siteCarry(site: Site, at: number, readAt: number | null): Carry {
   const s = { lat: site.lat, lon: site.lon, height: site.height };
   const c = startCarry(pointOf(site.body, s, at), at, site.body.system);
-  return { ...c, ...s, bodyId: site.body.id, height0: s.height, error: SITE_M, readAt, even: false, from: { ...c.from, steady: false } };
+  return { ...c, ...s, bodyId: site.body.id, height0: s.height, site: s.height, error: SITE_M, readAt, even: false, from: { ...c.from, steady: false } };
 }
 
 /** The direction of travel, from the reading before and the one that follows it, when the nose was still all along. */
@@ -366,6 +368,14 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
       n.altitude0 = m.altitude;
       n.height0 = n.height;
     } else n.height = n.height0 + (m.altitude - n.altitude0);
+  }
+  // a named place is as wide as a city: how high a ship is over it, only the ship says
+  const own = m.above ?? null;
+  // (a radar that has lost the ground repeats the altitude, which counts from somewhere else)
+  if (n.site !== undefined && own !== null && sane(own) && !(own > 50 && sane(m.altitude) && Math.abs(own - m.altitude) < 1)) {
+    n.height = n.site + own;
+    // and the altitude's changes count on from here, should the radar lose the ground
+    if (sane(m.altitude)) (n.altitude0 = m.altitude), (n.height0 = n.height);
   }
   const body = c.bodyId ? bodyById(c.bodyId) : null;
   // out of the body's space: from here on a point in the system, which the planet no longer carries round
