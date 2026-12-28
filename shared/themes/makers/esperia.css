@@ -66,10 +66,10 @@
   & .tl .hero .bg .area { fill: #a53a1f; opacity: 0.4; }
 
   /* ---- ring: one clean circle on a dark red glow ---- */
-  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #d94f22; --holo-hi: #ff9a6a; }
-  /* a healthy side in light ember; low is a deeper orange, underlined */
-  & .tl .scope g.side { --tl-shield: #fbc4a0; }
-  & .po .dial { --th-shield: #fbc4a0; }
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #ec4a1c; --holo-hi: #ffa070; }
+  /* a healthy side in light orange; low is a deeper orange, underlined */
+  & .tl .scope g.side { --tl-shield: #ffbc8c; }
+  & .po .dial { --th-shield: #ffbc8c; }
   & .tl .scope .bg-stop { stop-color: #ff4a1c; }
   & .tl .scope .bezel { fill: #210a06; stroke: var(--th-line); stroke-width: 1.6; }
   & .tl .scope .ticks { stroke: var(--th-line); }
