@@ -71,7 +71,7 @@ export function liveNow(f: NowFacts): LiveNow | null {
           ...(line
             ? {
                 body: line.bodyId, marker: line.marker, near: line.near, from: spot(line.from),
-                to: line.to.slice(0, 2).map((t) => ({ name: t.name.slice(0, 80), ...spot(t), ...('strength' in t ? { strength: (t as { strength?: number }).strength } : {}) })),
+                to: line.to.slice(0, 2).map((t) => ({ name: t.name.slice(0, 80), ...spot(t), strength: t.strength })),
               }
             : {}),
         }
