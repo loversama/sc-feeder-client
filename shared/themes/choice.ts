@@ -11,7 +11,8 @@ export interface ThemeChoice {
   ship: string;
   foot: string;
 }
-export const START_CHOICE: ThemeChoice = { ship: 'default', foot: 'same' };
+/** Nobody has chosen yet: in a ship its maker's look, on foot VOIDLOG's own. */
+export const START_CHOICE: ThemeChoice = { ship: 'auto', foot: 'default' };
 
 /** On since no script from another address runs in the website's pages (PLAN-050, B2). Off, a stored 'auto' counts as Default. */
 export const AUTO_READY: boolean = true;
