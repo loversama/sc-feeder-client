@@ -8,6 +8,7 @@
  *    (client started later) is shown as tracked, without a title;
  *  - the quantum destination is often missing, and flight speed reads 0 during a jump: see shared/telemetry/trip.ts.
  */
+import { nameNote } from '../../../shared/name-note';
 import { GAME_STAGES, OPERATOR_MODES, QUANTUM_PHASES, type LocalFrame, type Place } from './local-schema';
 import type { LocalPageData, PageEvent } from '../../../shared/telemetry/page-types';
 import { STATE_NAMES, type MapFrame } from '../../../shared/telemetry/map-frames';
@@ -123,7 +124,7 @@ export class LocalTelemetry {
     const revision = c.revision ?? 0;
     if (c.details) {
       const d = c.details;
-      const contract: Contract = { title: d.title ?? '', from: d.from ?? '', step: d.step?.text ?? '', done: d.done ?? 0, total: d.total ?? 0, endsAt: d.ends && d.ends > 0 ? d.ends : null };
+      const contract: Contract = { title: nameNote(d.title).name, from: d.from ?? '', step: nameNote(d.step?.text).name, done: d.done ?? 0, total: d.total ?? 0, endsAt: d.ends && d.ends > 0 ? d.ends : null };
       const before = this.#details?.contract;
       this.#details = { revision, contract };
       if (contract.title && before?.title !== contract.title) this.#event('local_contract', 'Contract', `Tracking ${contract.title}`, now);
