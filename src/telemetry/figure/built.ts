@@ -8,13 +8,13 @@ import type { KitView } from '../../../shared/telemetry/kit';
 import { LOCAL3D_OFF, type Local3dState, type Local3dWait } from '../../../shared/local3d';
 
 export const gearBuilt = shallowRef<{ n: number; classes: readonly string[] }>({ n: 0, classes: [] });
-const forgets: Array<() => void> = [];
+const forgets: Array<(classes: readonly string[]) => void> = [];
 
-/** Run before the views hear of new models: for pictures kept from before. */
-export const onForget = (fn: () => void): void => void forgets.push(fn);
+/** Run before the views hear of new models: for pictures kept from before. No classes: every model changed. */
+export const onForget = (fn: (classes: readonly string[]) => void): void => void forgets.push(fn);
 
 export function arrived(classes: readonly string[]): void {
-  for (const forget of forgets) forget();
+  for (const forget of forgets) forget(classes);
   gearBuilt.value = { n: gearBuilt.value.n + 1, classes };
 }
 

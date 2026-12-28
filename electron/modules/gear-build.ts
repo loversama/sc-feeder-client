@@ -8,7 +8,7 @@
  */
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { stampId } from '../../helper/local3d/bake/kinds.mjs';
+import { pieceStamp, stampId } from '../../helper/local3d/bake/kinds.mjs';
 import { BODY_CLASS, HEAD_CLASS, STAND_IN, wantedClasses, type GearBody, type GearSet } from '../../shared/telemetry/gear-set';
 import { noRoomToBuild, WAIT_BELOW_BYTES, type Local3dWait } from '../../shared/local3d';
 import type { GearModels } from './gear-models';
@@ -340,7 +340,7 @@ export function builtGearModels(d: {
     const { have, from } = await onDisk();
     const list = plan(queue!.state.body);
     const wants = ({ cls, piece, key, body }: Planned) => {
-      const built = !!have.items[cls]?.files[piece.body] && (cls !== STAND_IN || !!have.bodies[body]) && (files == null || from[key] === files);
+      const built = !!have.items[cls]?.files[piece.body] && (cls !== STAND_IN || !!have.bodies[body]) && (files == null || from[key] === pieceStamp(files, cls));
       return !built && !failed.has(key) && !wanted.has(key) && !inFlight.has(key) && queue!.state.failed[key] !== (files ?? '');
     };
     let next = list.find(wants);
@@ -516,7 +516,7 @@ export function builtGearModels(d: {
         onView.add(key);
         if (mine) own.add(key);
         // built from the game as it was before an update: shown until the new one is there
-        const stale = built && files != null && from[key] !== files;
+        const stale = built && files != null && from[key] !== pieceStamp(files, cls);
         // without the body there is no figure: that one is asked for and shown as waiting whatever it said
         const never = cls !== STAND_IN && (hopeless.get(key) === (files ?? '') || queue?.state.never[key] === (files ?? ''));
         if (built) found.items[cls] = item;
@@ -588,7 +588,7 @@ export function builtGearModels(d: {
       let done = 0;
       for (const { cls, piece, key } of all) {
         // what cannot be built counts as dealt with: the count must be able to reach its end
-        if ((have.items[cls]?.files[piece.body] && (files == null || from[key] === files)) || failed.has(key) || queue.state.failed[key] === (files ?? '')) done++;
+        if ((have.items[cls]?.files[piece.body] && (files == null || from[key] === pieceStamp(files, cls))) || failed.has(key) || queue.state.failed[key] === (files ?? '')) done++;
       }
       const [first] = inFlight;
       return { done, total: all.length, current: first?.slice(0, first.lastIndexOf('.')) ?? '' };

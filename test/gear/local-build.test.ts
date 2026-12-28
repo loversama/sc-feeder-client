@@ -9,7 +9,7 @@ import { test } from 'node:test';
 import { builtGearModels, buildWaits, gearBuildOn, neverBuilt, pieceOf, SETTLE_MS, type Piece } from '../../electron/modules/gear-build';
 import { readJson, readPacked, stampOf, writeJson, writePacked } from '../../helper/local3d/bake/files.mjs';
 import { openBuilder } from '../../helper/local3d/bake/builder.mjs';
-import { BUILDER, stampId } from '../../helper/local3d/bake/kinds.mjs';
+import { BUILDER, pieceStamp, stampId } from '../../helper/local3d/bake/kinds.mjs';
 import { allGear } from '../../electron/modules/gear-queue';
 import { gameArchive } from '../../electron/modules/local3d-paths';
 import { STAND_IN } from '../../shared/telemetry/gear-set';
@@ -100,7 +100,7 @@ function rig(change: { running?: boolean; idleMs?: number; free?: number; archiv
       item.files[body] = { file: `${cls}.000000000000.bin` };
       if (cls === STAND_IN) manifest.bodies[body] = { file: `body_${body}.lod0.000000000000.bin` };
       log.built.push(`${cls}.${body}`);
-      builtFrom[`${cls}.${body}`] = stampId(machine.archive!);
+      builtFrom[`${cls}.${body}`] = pieceStamp(stampId(machine.archive!), cls);
       await write();
       await fs.writeFile(path.join(work, 'built-from.json'), JSON.stringify(builtFrom));
       next.done();
@@ -731,10 +731,10 @@ async function madeUp() {
     game.jobs.length = 0;
     const answer = (await builder.piece({ cls: RIFLE, how: 'rigid', body: 's' })) as { made: unknown; from: Record<string, string> };
     await builder.close();
-    assert.equal(answer.from[`${RIFLE}.s`], stampId(stampOf(archive)), 'marked as built from the files there are');
+    assert.equal(answer.from[`${RIFLE}.s`], pieceStamp(stampId(stampOf(archive)), RIFLE), 'marked as built from the files there are');
     return answer;
   };
-  return { work, game, run, helper };
+  return { work, game, run, helper, archive };
 }
 
 test('after a game update a piece whose files and values are the same is kept and marked anew', async () => {
@@ -768,6 +768,37 @@ test('after a game update a piece is built again when a file, a value or the bui
   writePacked(record, { ...readPacked(record, {}), builder: BUILDER - 1 });
   await b.run(true);
   assert.equal(b.game.baked.length, 5, 'an older builder');
+});
+
+test('a gun built before skins had their own colours is looked at once, and built again only if it differs', async () => {
+  const b = await madeUp();
+  await b.run();
+  const file = path.join(b.work, 'built-from.json');
+  const before = () => writeJson(file, { [`${RIFLE}.s`]: stampId(stampOf(b.archive)) });
+  before();
+  assert.equal((await b.run()).made, 'already there');
+  assert.deepEqual(b.game.jobs, ['values', 'sums']);
+  assert.equal(b.game.baked.length, 1);
+  await b.run();
+  assert.deepEqual(b.game.jobs, [], 'looked at once');
+  before();
+  b.game.tint = 'its own';
+  await b.run();
+  assert.equal(b.game.baked.length, 2, 'it takes something else from the game now');
+});
+
+test('after the update guns are asked about again, what is worn is not', async () => {
+  const r = rig({ archive: 'now' });
+  r.manifest.items[RIFLE] = { slot: 'x', paint: [], files: { s: { file: 'old.000000000000.bin' } } };
+  r.manifest.items[STAND_IN] = { slot: 'x', paint: [], files: { m: { file: 'u.000000000000.bin' } } };
+  r.manifest.bodies.m = { file: 'body_m.lod0.000000000000.bin' };
+  await r.write();
+  await fs.writeFile(path.join(r.work, 'built-from.json'), JSON.stringify({ [`${RIFLE}.s`]: stampId('now'), [`${STAND_IN}.m`]: stampId('now') }));
+  const set = await r.models.set([RIFLE], 'm');
+  assert.ok(set.items[RIFLE], 'the old one is served meanwhile');
+  await sleep();
+  assert.deepEqual(r.waiting(), [`${RIFLE}.s`]);
+  await r.models.dispose();
 });
 
 test('builder.mjs says which piece the helper died on', async () => {

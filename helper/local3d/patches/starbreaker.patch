@@ -156,6 +156,19 @@ index 1658157..9469a3e 100644
  };
  pub use types::Mesh;
  pub use validation::{ValidationReport, validate_decomposed_export};
+diff --git a/crates/starbreaker-3d/src/pipeline/child_payload.rs b/crates/starbreaker-3d/src/pipeline/child_payload.rs
+index f177fe9..1cffe97 100644
+--- a/crates/starbreaker-3d/src/pipeline/child_payload.rs
++++ b/crates/starbreaker-3d/src/pipeline/child_payload.rs
+@@ -93,6 +93,8 @@ pub(crate) fn load_child_mesh(
+     String,
+     Option<String>,
+ )> {
++    // VoidLog: a chosen variant is the root's; what hangs on it (a magazine) is exported as without one.
++    let opts = &ExportOptions { geometry_tag: None, ..opts.clone() };
+     let result = if child.geometry_path.is_some() {
+         let gp = child.geometry_path.as_deref().unwrap_or("");
+         let mp = child.material_path.as_deref().unwrap_or("");
 diff --git a/crates/starbreaker-3d/src/pipeline/entity_export.rs b/crates/starbreaker-3d/src/pipeline/entity_export.rs
 index b18a472..54f86a9 100644
 --- a/crates/starbreaker-3d/src/pipeline/entity_export.rs
@@ -186,6 +199,20 @@ index b18a472..54f86a9 100644
          .unwrap_or(material_path);
      let (mut mesh, mtl_file, textures, mut nmc) = load_single_mesh(
          p4k,
+diff --git a/crates/starbreaker-3d/src/pipeline/geometry_variant.rs b/crates/starbreaker-3d/src/pipeline/geometry_variant.rs
+index 84fa593..f6044c0 100644
+--- a/crates/starbreaker-3d/src/pipeline/geometry_variant.rs
++++ b/crates/starbreaker-3d/src/pipeline/geometry_variant.rs
+@@ -32,7 +32,8 @@ pub(super) fn resolve(
+     geometry: String,
+     material: String,
+ ) -> Result<(String, String), Error> {
+-    let Some(tag) = tag else {
++    // VoidLog: an empty tag selects no variant, but the record's own material still goes over the .cdf's.
++    let Some(tag) = tag.filter(|t| !t.is_empty()) else {
+         return Ok((geometry, material));
+     };
+     let variants = EntityIndex::new(db).query_sub_geometry(record);
 diff --git a/crates/starbreaker-3d/src/pipeline/interiors.rs b/crates/starbreaker-3d/src/pipeline/interiors.rs
 index edeba26..027ecad 100644
 --- a/crates/starbreaker-3d/src/pipeline/interiors.rs

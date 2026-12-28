@@ -4,6 +4,7 @@ mod bake;
 mod guard;
 mod jobs;
 mod plan;
+mod skin;
 mod sys;
 mod values;
 

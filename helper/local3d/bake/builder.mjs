@@ -20,7 +20,7 @@ import readline from 'node:readline';
 import { createHash } from 'node:crypto';
 import { spawn } from 'node:child_process';
 import { readJson, readPacked, stampOf, writeJson, writePacked } from './files.mjs';
-import { BASE, BUILDER, stampId } from './kinds.mjs';
+import { BASE, BUILDER, pieceStamp, stampId } from './kinds.mjs';
 
 /** The helper in one-by-one mode. `send` answers with the progress lines of the jobs sent. */
 export function startHelper(work, { program = process.env.VOIDLOG_LOCAL3D, archive = process.env.VOIDLOG_ARCHIVE } = {}) {
@@ -114,7 +114,7 @@ export async function openBuilder(work, parts = {}) {
   const builtFrom = readJson(fromFile, {});
   const recordFile = (key) => path.join(work, 'built-from', `${key}.json.gz`);
   const stamp = (key) => {
-    builtFrom[key] = id;
+    builtFrom[key] = pieceStamp(id, key.split('.')[0]);
     writeJson(fromFile, builtFrom);
   };
   // the values run to 100 KB a piece: only their sum is kept
@@ -130,7 +130,7 @@ export async function openBuilder(work, parts = {}) {
   async function current(p) {
     const key = `${p.cls}.${p.body}`;
     if (!there(p)) return false;
-    if (builtFrom[key] === id) return true;
+    if (builtFrom[key] === pieceStamp(id, p.cls)) return true;
     const record = readPacked(recordFile(key), null);
     if (record?.builder !== BUILDER) return false;
     const [[values], [sums]] = await Promise.all([
