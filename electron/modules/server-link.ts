@@ -132,8 +132,8 @@ export class ServerLink extends EventEmitter {
   logAck = false;
   /** How many live movements a second this server takes (submit_telemetry kind 'motion'); 0 = none. */
   motionPerSecond = 0;
-  /** Whether it takes the own ship's shields, hull and landing as they change (kind 'ship'). */
-  motionShip = false;
+  /** The version of what it takes as it changes (kind 'now'); 0 = none. */
+  motionNow = 0;
   /** Number of reconnect attempts since the last successful authentication. */
   attempt = 0;
   lastDisconnectReason: string | null = null;
@@ -272,6 +272,16 @@ export class ServerLink extends EventEmitter {
     return true;
   }
 
+  /** Sent now if connected (never held for later), with the answer if one comes; a missing one is no fault. */
+  sendIfConnected(event: string, payload: unknown, onAck: (ack: any) => void): boolean {
+    if (!this.authenticated || !this.#socket?.connected) return false;
+    const s = this.#socket;
+    s.emit(event, payload, (ack: any) => {
+      if (s === this.#socket) onAck(ack);
+    });
+    return true;
+  }
+
   // --- internals -------------------------------------------------------------
 
   async #connect(): Promise<void> {
@@ -318,12 +328,12 @@ export class ServerLink extends EventEmitter {
         this.#reauth('authentication timeout');
       }), this.#o.authTimeoutMs);
     }));
-    s.on('authenticated', mine((data?: { logAck?: boolean; motion?: { perSecond?: number; ship?: boolean } }) => {
+    s.on('authenticated', mine((data?: { logAck?: boolean; motion?: { perSecond?: number; now?: number } }) => {
       if (this.#authTimer) clearTimeout(this.#authTimer);
       this.#authTimer = null;
       this.authenticated = true;
       this.logAck = data?.logAck === true;
-      this.motionShip = data?.motion?.ship === true;
+      this.motionNow = Math.max(0, Math.floor(Number(data?.motion?.now)) || 0);
       this.motionPerSecond = Math.max(0, Math.min(10, Math.floor(Number(data?.motion?.perSecond)) || 0));
       this.attempt = 0;
       this.#ackFailures = 0;

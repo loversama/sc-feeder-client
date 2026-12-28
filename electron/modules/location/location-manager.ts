@@ -34,7 +34,7 @@ import { AfterJump } from '../../../shared/location/after-jump';
 import { positionOf, PositionSender, type Gone, type Source } from './position-sender';
 import { ownExactFrom } from '../telemetry/own-map';
 import { motionLink, sendTelemetry } from '../server-connection';
-import { shipNow, startMotionStream } from './motion-stream';
+import { liveNow, startMotionStream } from './motion-stream';
 import { getActiveChannelName } from '../channel-manager';
 import * as logger from '../logger';
 
@@ -360,8 +360,17 @@ export function initLocation(): void {
     const out = s ? positionOf(s, now) : null;
     return out && s?.near ? { ...out, near: s.near } : out;
   });
-  startMotionStream(getTelemetryService(), () => { const s = source(); return s && !(s as { kind?: string }).kind && streaming() && sharesPosition() ? positionOf(s, Date.now()) : null; }, motionLink, (line) => logger.info(MODULE_NAME, line),
-    () => (streaming() && getTelemetrySettings().telemetryShare ? shipNow(getTelemetryService()?.state.section('vehicle', Date.now())?.state as Record<string, any> | undefined) : null));
+  startMotionStream(getTelemetryService(), () => { const s = source(); return s && !s.kind && streaming() && sharesPosition() ? positionOf(s, Date.now()) : null; }, motionLink, (line) => logger.info(MODULE_NAME, line),
+    () => {
+      const s = getTelemetryService();
+      if (!s || !streaming()) return null;
+      const now = Date.now();
+      return liveNow({
+        telemetry: getTelemetrySettings().telemetryShare, position: sharesPosition(),
+        vehicle: s.state.section('vehicle', now)?.state as Record<string, any> | undefined, foot: s.state.self(now).foot,
+        trip: snapshot(now)?.trip, line: jumpLine(now),
+      });
+    });
   const win = winKeys();
   if (!win) return;
   hudTimer = setInterval(() => void hud.tick().catch(() => undefined), HUD_EVERY_MS / 2);

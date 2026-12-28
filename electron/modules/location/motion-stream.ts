@@ -3,22 +3,81 @@
  * is thrown away, never queued. The server says at sign-in how many a second it takes. No Electron import.
  */
 import { buildShip } from '../../../shared/telemetry/live-model';
+import type { JumpLine } from '../../../shared/location/jump-target';
 import type { Position } from './position-sender';
 
-/** What a follower sees change on the own ship, percent. Absent = the game does not say. */
-export type ShipNow = { shield?: number; hull?: number; landed?: boolean };
+/** The version of the 'now' message. A later field is simply added: who does not know it ignores it. */
+export const NOW_VERSION = 1;
 
-/** From the telemetry's vehicle section, by the same mapping as the live boards; null = not in a ship. */
-export function shipNow(vehicle: Record<string, any> | null | undefined): ShipNow | null {
-  if (!vehicle || !Object.keys(vehicle).length) return null;
-  const s = buildShip(vehicle, undefined);
-  const now: ShipNow = {
-    ...(typeof s.shields === 'number' ? { shield: s.shields } : {}),
-    ...(typeof s.hull === 'number' ? { hull: s.hull } : {}),
-    // the game leaves a false out: a ship that reports its flight at all and says nothing is flying
-    ...(vehicle.flight ? { landed: vehicle.flight.state?.is_landed === true || vehicle.flight.state?.is_landed === 'true' } : {}),
-  };
-  return Object.keys(now).length ? now : null;
+/**
+ * What changes on others' maps the moment it happens, the whole of it every time. Absent = not said (not known, or not
+ * shared); ship: null = not in a ship; jump: null = not jumping.
+ */
+export type LiveNow = {
+  ship?: { cls: string; shield?: number; hull?: number; landed?: boolean; gear?: string; boost?: number; boosting?: boolean; mode?: string } | null;
+  state?: 'ok' | 'downed' | 'dead';
+  jump?: {
+    stage: string; left?: number; progress?: number; body?: string; marker?: boolean; near?: boolean;
+    from?: { lat: number; lon: number; height: number };
+    to?: Array<{ name: string; lat: number; lon: number; height: number; strength?: number }>;
+  } | null;
+};
+
+export type NowFacts = {
+  /** Live telemetry is shared: ship and down or dead. */
+  telemetry: boolean;
+  /** The position is shared: the jump and where it goes. */
+  position: boolean;
+  /** The telemetry's vehicle section, when in a ship. */
+  vehicle: Record<string, any> | null | undefined;
+  foot: { downed: boolean; dead: boolean } | null | undefined;
+  trip: { stage: string; distance: number | null; progress: number | null } | null | undefined;
+  line: JumpLine | null;
+};
+
+const step = (v: number, by: number) => Math.round(v / by) * by;
+const spot = (p: { lat: number; lon: number; height: number }) => ({ lat: Math.round(p.lat * 1e4) / 1e4, lon: Math.round(p.lon * 1e4) / 1e4, height: Math.round(p.height) });
+
+/** By the same mapping as the live boards. Values that run on by themselves are stepped, so they do not fill the line. */
+export function liveNow(f: NowFacts): LiveNow | null {
+  const out: LiveNow = {};
+  if (f.telemetry) {
+    if (f.vehicle && Object.keys(f.vehicle).length) {
+      const s = buildShip(f.vehicle, undefined);
+      out.ship = {
+        cls: s.className.slice(0, 64),
+        ...(typeof s.shields === 'number' ? { shield: s.shields } : {}),
+        ...(typeof s.hull === 'number' ? { hull: s.hull } : {}),
+        // the game leaves a false out: a ship that reports its flight at all and says nothing is flying
+        ...(f.vehicle.flight ? { landed: s.landed } : {}),
+        ...(s.gear ? { gear: s.gear } : {}),
+        ...(s.boost !== null && s.boost !== undefined ? { boost: step(s.boost, 5) } : {}),
+        ...(s.boosting ? { boosting: true } : {}),
+        ...(s.mode ? { mode: s.mode } : {}),
+      };
+    } else if (f.foot) {
+      out.ship = null;
+      out.state = f.foot.dead ? 'dead' : f.foot.downed ? 'downed' : 'ok';
+    }
+  }
+  if (f.position) {
+    const jumping = f.trip?.stage === 'travelling';
+    const line = jumping ? f.line : null;
+    out.jump = jumping
+      ? {
+          stage: f.trip!.stage,
+          ...(f.trip!.distance !== null ? { left: step(f.trip!.distance, 10_000) } : {}),
+          ...(f.trip!.progress !== null ? { progress: Math.round(f.trip!.progress * 20) / 20 } : {}),
+          ...(line
+            ? {
+                body: line.bodyId, marker: line.marker, near: line.near, from: spot(line.from),
+                to: line.to.slice(0, 2).map((t) => ({ name: t.name.slice(0, 80), ...spot(t), ...('strength' in t ? { strength: (t as { strength?: number }).strength } : {}) })),
+              }
+            : {}),
+        }
+      : null;
+  }
+  return Object.keys(out).length ? out : null;
 }
 
 export type MotionLink = {
@@ -28,9 +87,10 @@ export type MotionLink = {
   connection(): number;
   /** Sent now or not at all. */
   send(message: { n: number; at: string; position: Position }, onRefused: (error: string) => void): boolean;
-  /** Whether it also takes the ship's shields, hull and landing as they change. */
-  takesShip(): boolean;
-  sendShip(ship: ShipNow, onRefused: (error: string) => void): boolean;
+  /** Whether it also takes what changes at once ('now', version NOW_VERSION or later). */
+  takesNow(): boolean;
+  /** Sent while connected and not thrown away for a slow line: the last value has to arrive. */
+  sendNow(message: { v: number } & LiveNow, onRefused: (error: string) => void): boolean;
 };
 
 /** Slower than this and not climbing is standing still: the 1/s position says it. */
@@ -45,37 +105,47 @@ export class MotionStream {
   #moving = false;
   #on = false;
   #refused: number | null = null;
-  #ship = '';
-  #shipAt = 0;
-  #shipRefused: number | null = null;
+  #said = '';
+  #saidAt = 0;
+  #saidRefused: number | null = null;
+  #later: ReturnType<typeof setTimeout> | null = null;
 
   constructor(private readonly d: {
     link: MotionLink;
     /** The position to send, or null: none, or not shared. */
     position(): Position | null;
-    /** The own ship's state to send, or null: none, or not shared. */
-    ship?(): ShipNow | null;
+    /** What is so right now, or null: nothing, or nothing shared. */
+    state?(): LiveNow | null;
     log(line: string): void;
     now?(): number;
   }) {}
 
-  /** Shields, hull, landing: the moment they change, moving or not. */
-  #shipFrame(now: number): void {
+  /** The ship, down or dead, the jump: the first change at once, then at most as often as movements. */
+  #tell(now: number): void {
     const connection = this.d.link.connection();
-    const ship = this.d.link.takesShip() && this.#shipRefused !== connection ? this.d.ship?.() : null;
-    if (!ship) return void (this.#ship = '');
-    const body = `${connection} ${JSON.stringify(ship)}`;
-    if (body === this.#ship || now - this.#shipAt < 1000 / this.d.link.perSecond() - EARLY_MS) return;
-    const sent = this.d.link.sendShip(ship, (error) => {
-      if (error !== 'rate limited' && error !== 'invalid') this.#shipRefused = connection;
+    const state = this.d.link.takesNow() && this.#saidRefused !== connection ? this.d.state?.() : null;
+    if (!state) return void (this.#said = '');
+    const body = `${connection} ${JSON.stringify(state)}`;
+    if (body === this.#said) return;
+    const wait = this.#saidAt + 1000 / this.d.link.perSecond() - EARLY_MS - now;
+    if (wait > 0) {
+      // the game may fall silent before the next frame: the last value must still go
+      this.#later ??= setTimeout(() => ((this.#later = null), this.#tell(this.d.now?.() ?? Date.now())), wait);
+      this.#later.unref?.();
+      return;
+    }
+    // before sending: an answer of "too many" takes it back, so that it is said again
+    this.#said = body;
+    const sent = this.d.link.sendNow({ v: NOW_VERSION, ...state }, (error) => {
+      if (error === 'rate limited') this.#said = '';
+      else if (error !== 'invalid') this.#saidRefused = connection;
     });
-    if (!sent) return;
-    this.#ship = body;
-    this.#shipAt = now;
+    if (!sent) return void (this.#said = '');
+    this.#saidAt = now;
   }
 
   frame(): void {
-    this.#shipFrame(this.d.now?.() ?? Date.now());
+    this.#tell(this.d.now?.() ?? Date.now());
     const now = this.d.now?.() ?? Date.now();
     const rate = this.d.link.perSecond();
     if (rate <= 0 || this.#refused === this.d.link.connection()) return this.#stop(rate <= 0 ? 'the server takes none' : 'the server refused');
@@ -116,8 +186,8 @@ export function startMotionStream(
   position: () => Position | null,
   link: MotionLink,
   log: (line: string) => void,
-  ship?: () => ShipNow | null,
+  state?: () => LiveNow | null,
 ): void {
-  const stream = new MotionStream({ link, position, ship, log });
+  const stream = new MotionStream({ link, position, state, log });
   frames?.on('frame', () => stream.frame());
 }
