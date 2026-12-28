@@ -148,7 +148,7 @@ const { fx, now, calm } = useOverlayFx(() => subjects.value, () => props.state.e
 /** Everybody aboard a ship, with its missile lamp; your own row hears it from your own game, which is sooner. */
 const missiles = useMissiles(() => Object.fromEntries((subjects.value ? sections.value : []).flatMap((sec) =>
   sec.rows.flatMap((row) => (row.kind === 'member' ? [row.member] : row.crew).flatMap((m) =>
-    m.status === 'ship' && !(row.kind === 'member' ? row.gone : isGone(m))
+    m.status === 'ship'
       ? [[`${sec.key}|${m.userId}`, (m.userId === sec.selfId && props.live?.own ? props.live.own.missile : m.missile) ?? null]]
       : [])))));
 

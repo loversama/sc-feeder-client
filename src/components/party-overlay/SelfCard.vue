@@ -5,6 +5,7 @@ import type { EffectsMode, Subject } from '../../../shared/overlay/overlay-effec
 import type { OwnNow } from '../../../shared/overlay/overlay-own';
 import type { OverlayMember, OverlayShip } from '../../../shared/overlay/overlay-resolve';
 import { useMissiles } from './useMissiles';
+import type { MissileLamp } from '../../../shared/telemetry/missile';
 import MemberRow from './MemberRow.vue';
 import ShipHead from './ShipHead.vue';
 import { personSubject, shipSubject } from './subjects';
@@ -18,7 +19,7 @@ const ship = computed<OverlayShip | null>(() => (props.own.ship ? { ...props.own
 const key = computed(() => `ship:${ship.value?.className}`);
 const subjects = computed<Subject[]>(() => [...(ship.value ? [shipSubject(key.value, ship.value, props.own)] : []), personSubject('me', me.value)]);
 const { fx, now, calm } = useOverlayFx(() => subjects.value, () => props.effects);
-const missiles = useMissiles(() => (props.own.ship ? { me: props.own.missile ?? null } : {}));
+const missiles = useMissiles((): Record<string, MissileLamp> => (props.own.ship ? { me: props.own.missile ?? null } : {}));
 </script>
 
 <template>
