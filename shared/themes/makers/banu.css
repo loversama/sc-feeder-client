@@ -77,11 +77,8 @@
     & .bezel { fill: none; stroke: none; }
     & .inner { stroke: none; }
     & .bg-stop { stop-color: #d9622f; }
-    & .ticks { stroke: #2f7a68; }
-    & .tick-major { stroke: #7fc7b0; }
-    & .chevron { fill: var(--th-acc2); }
-    & .grid { stroke: #2f7a68; stroke-dasharray: 4 4; }
-    & :is(.ticks, .tick-major, .grid) { display: none; }
+    & :is(.dl.soft) { stroke: #2f7a68; }
+    & :is(.ticks, .tick-major, .grid, .chevron) { display: none; }
     & .labels text:not(.down) { fill: var(--th-strong) !important; }
   }
 

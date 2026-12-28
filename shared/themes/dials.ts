@@ -94,26 +94,35 @@ const aopoa: Dial = {
   at: (i, n) => point((i * 360) / n, 77),
 };
 
-/* ---- Banu: a frame with a lookout at every compass point; each side a wedge that opens outward ---- */
+/* ---- Banu: a still frame with a lookout at every quarter; the letters run inside it; each side a wedge that opens outward ---- */
 const LOOKOUT = [0, 90, 180, 270];
+const lookouts = (r: number, tall: number) =>
+  `${LOOKOUT.map((p, k) => `${k ? 'L' : 'M'}${at(p - 9, r)}L${at(p - 4, r + tall)}L${at(p + 4, r + tall)}L${at(p + 9, r)}${turnTo(p + 37, r, true)}L${at(p + 40, r + tall / 2)}L${at(p + 50, r + tall / 2)}L${at(p + 53, r)}${turnTo(p + 81, r, true)}`).join('')}Z`;
 const banu: Dial = {
-  ship: 0.74,
-  still: [{ d: arc(0, 360, 89), ink: 'soft', w: 1 }],
+  ship: 0.9,
+  fine: true,
+  letters: 90.5,
+  still: [
+    { d: lookouts(102.5, 10), ink: 'acc2', w: 1.6 },
+    { d: LOOKOUT.map((p) => arc(p + 14, p + 34, 105.5) + arc(p + 56, p + 76, 105.5)).join(''), ink: 'line', w: 0.8, o: 0.8 },
+    { d: arc(0, 360, 98), ink: 'soft', w: 1.6 },
+    { d: spread(0, 6, 60).map((d) => arc(d, d + 3.4, 83.5)).join(''), ink: 'soft', w: 1.1 },
+  ],
   turn: [
-    { d: `${LOOKOUT.map((p, k) => `${k ? 'L' : 'M'}${at(p - 8, 96)}L${at(p - 5.5, 113)}L${at(p, 117)}L${at(p + 5.5, 113)}L${at(p + 8, 96)}${turnTo(p + 41, 96, true)}L${at(p + 43, 100)}L${at(p + 47, 100)}L${at(p + 49, 96)}${turnTo(p + 82, 96, true)}`).join('')}Z`, ink: 'acc2', w: 1.6 },
-    // outside the wedges' tips (87.5), or the two make stray little crosses
-    { d: rays([45, 135, 225, 315], 91, 96), ink: 'acc2', w: 1.6 },
+    { d: rays(spread(0, 15, 24).filter((d) => d % 90 && d % 45), 94, 98), ink: 'soft', w: 1.4 },
+    { d: rays([45, 135, 225, 315], 92, 98), ink: 'soft', w: 2.2 },
   ],
   side: (i, n, level) => {
-    const [a, b] = reach(i, n, 18), r = 48 + (36 * Math.max(0, Math.min(100, level))) / 100, m = (a + b) / 2;
-    const wedge = n === 1 ? band(a, b, 48, 84) : `${arc(a, m - 4, 84)}L${at(m, 87.5)}L${at(m + 4, 84)}${turnTo(b, 84, true)}${arc(b, a, 48, 'L')}Z`;
+    const flank = n === 4 && i % 2 === 1, [inner, outer] = flank ? [36, 65] : [56, 78], all = short(i, n, 36), [a, b] = all, m = (a + b) / 2;
+    const wedge = n === 1 ? band(a, b, inner, outer) : `${arc(a, m - 4, outer)}L${at(m, outer + 5)}L${at(m + 4, outer)}${turnTo(b, outer, true)}${arc(b, a, inner, 'L')}Z`;
+    const r = inner + ((outer - inner) * Math.max(0, Math.min(100, level))) / 100;
     return [
-      { d: wedge, ink: 'side', o: 0.16 },
-      ...(level > 0 ? [{ d: band(a, b, 48, r), ink: 'side' as const, o: 0.42 }] : []),
-      { d: wedge, ink: 'side', w: 1.4 },
+      { d: wedge, ink: 'side', o: level > 0 ? 0.12 : 0.26 },
+      ...(level > 0 ? [{ d: band(a, b, inner, r), ink: 'side' as const, o: 0.3 }, { d: arc(a, b, r - 0.8), ink: 'side' as const, w: 1.6 }] : []),
+      { d: wedge, ink: 'side', w: 1.2 },
     ];
   },
-  at: (i, n) => point((i * 360) / n, 68),
+  at: (i, n) => middle(i, n, n === 4 && i % 2 === 1 ? 55 : 68.5),
 };
 
 /* ---- Anvil: a measuring instrument. Fine scale, crosshair, a small ship, ten blocks to a side ---- */
