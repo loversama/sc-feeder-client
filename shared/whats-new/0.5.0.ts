@@ -39,7 +39,7 @@ export const V050: Release = {
     { on: true, title: 'Landing display', text: 'Your ship from the side, its height, and the seconds to touchdown.', pictures: ['landing.webp'] },
     { on: true, title: 'Delamar and GrimHEX in 3D', text: 'Built on your PC from your own game files.', pictures: ['delamar.webp', 'grimhex.webp'] },
     { on: true, title: 'The compass stays up', text: 'In your ship and on foot, with your party and how far away they are.', pictures: ['compass.webp'], keep: 'top' },
-    { on: true, title: 'Mission goals on the compass', text: 'The three nearest at once. Only you see them.', pictures: ['goals.webp'], keep: 'top' },
+    { on: true, title: 'Mission goals on the compass', text: "Up to three, on the planet or moon you're on. Only you see them.", pictures: ['goals.webp'], keep: 'top' },
     { on: true, title: 'Routes keep up with you', text: 'The next step comes as soon as your jump ends.', pictures: ['route.webp'], keep: 'top' },
     { on: true, title: 'Flat map', text: 'See a whole planet or moon at once. Switch between Globe and Flat.', pictures: ['flat.webp'] },
     { on: true, title: 'Your ship and where you died', text: 'Marked on your map for a day. Only you see them.', pictures: ['died.webp'] },
