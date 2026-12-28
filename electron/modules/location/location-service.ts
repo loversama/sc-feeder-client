@@ -6,7 +6,8 @@
  * This file never writes the clipboard (the automatic /showlocation does, and gives the player's text back).
  */
 import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
-import { bodyById, groundDistance, parseShowLocation, rad, siteAt, siteNamed, spotOn, wrap180, type Site, type Vec } from '../../../shared/location/geo';
+import type { AfterSpot, PlaceKind } from '../../../shared/location/after-jump';
+import { bodyById, groundDistance, nearestPlace, parseShowLocation, pointOf, rad, siteAt, siteNamed, spotOn, wrap180, type Site, type Vec } from '../../../shared/location/geo';
 import { runTurns, type KeptTurns } from './learned-turns';
 
 /** A reading is stamped when it is seen, and a second of turning is up to 700 m: look often. */
@@ -51,6 +52,8 @@ export type LocationDeps = {
   onEnded?(why: Ended): void;
   /** How good the carried position was when the next reading came: distances and times only, no place. */
   onReading?(r: { off: number; said: number; seconds: number; speed: number; course: boolean }): void;
+  /** A reading after a jump's end was worked out: how far off that was and what was said, metres only. */
+  onEstimate?(r: { off: number; said: number; kind: PlaceKind }): void;
   /** Every reading taken, as read: kept on this PC with the telemetry recording, to measure the carried position against. */
   onFix?(fix: Fix): void;
   now?(): number;
@@ -62,9 +65,19 @@ export type Fix = {
   carried: { at: number; fixAt: number; lat: number; lon: number; height: number; point: Vec; body: string | null; error: number; course: number | null } | null;
 };
 
+/** A position for the maps when there is no real one. */
+export type Held = { position: LivePosition; point: Vec; kind: PlaceKind; near?: string[]; /** The last real reading. */ readAt: number; /** Where the game said the player was then. */ where: string[] };
+export type OnMap = { position: LivePosition; point: Vec; kind?: PlaceKind; near?: string[]; carry?: Carry };
+
 export class LocationService {
   #d: LocationDeps;
   #carry: Carry | null = null;
+  /**
+   * Where the player could last be: the last real position on a body, or where a jump was worked out to end. For the
+   * maps only, kept apart from the real one: no distance, step of a route or ask for a reading ever goes by it, and a
+   * reading replaces it without a slide. It never moves and is dropped when the player leaves the body.
+   */
+  #held: Held | null = null;
   /** Where the estimate stood when a reading moved it, so that displays slide over instead of jumping. */
   #slide: { lat: number; lon: number; height: number; at: number } | null = null;
   #liveSince: number | null = null;
@@ -101,7 +114,7 @@ export class LocationService {
   }
 
   forget(): void {
-    this.#carry = this.#line = this.#seq = null;
+    this.#carry = this.#held = this.#line = this.#seq = null;
     this.#liveSince = null;
     this.#system = null;
     this.#primed = false;
@@ -126,13 +139,30 @@ export class LocationService {
       if (!before && this.#carry.ended) this.#d.onEnded?.(this.#carry.ended);
     }
     if (!this.#d.enabled()) {
-      this.#carry = this.#line = null;
+      this.#carry = this.#held = this.#line = null;
       this.#primed = false;
       return;
     }
     this.#systemNow(now);
     this.#atSite(now);
     if (now - this.#liveSince >= SETTLE_MS) this.#look(now);
+    this.#keep(now);
+  }
+
+  /** A place the game names since, that the kept position cannot be: it names neither the body nor less than before. */
+  #outdated(held: Held, now: number): boolean {
+    const names = this.#d.places?.(now) ?? [];
+    const plain = (x: string) => x.trim().toLowerCase();
+    const body = plain(held.position.bodyName);
+    return !!names.length && !names.some((x) => plain(x) === body) && !names.every((x, i) => plain(x) === plain(held.where[i] ?? ''));
+  }
+
+  #keep(now: number): void {
+    const real = this.position();
+    if (!real && this.#held && this.#outdated(this.#held, now)) this.#held = null;
+    // its time is when it was last seen
+    if (real?.bodyId) this.#held = { position: { ...real, estimate: true, fixAt: now }, point: this.#carry!.point, kind: 'last', readAt: real.fixAt, where: this.#d.places?.(now) ?? [] };
+    else if (real || (this.#held && this.#system && this.#held.position.system !== this.#system)) this.#held = null;
   }
 
   #look(now: number): void {
@@ -181,7 +211,12 @@ export class LocationService {
       const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
       this.#d.onReading?.({ off: Math.round(off), said: Math.round(before.error), seconds: Math.round((at - before.fixAt) / 1000), speed: Math.round(before.speed), course: before.course !== undefined });
     }
-    this.#slide = null;
+    const held = this.#held;
+    if (held && held.kind !== 'last' && c.bodyId === held.position.bodyId) {
+      const off = Math.hypot(groundDistance(held.position, c, bodyById(c.bodyId!)!.radius), c.height - held.position.height);
+      this.#d.onEstimate?.({ off: Math.round(off), said: Math.round(held.position.error), kind: held.kind });
+    }
+    this.#slide = this.#held = null;
     if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId) {
       const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
       if (off <= SLIDE_MAX_M) this.#slide = { lat: before.lat - c.lat, lon: wrap180(before.lon - c.lon), height: before.height - c.height, at };
@@ -298,5 +333,34 @@ export class LocationService {
 
   position(): LivePosition | null {
     return livePosition(this.#carry, this.#d.now?.() ?? Date.now());
+  }
+
+
+  /** A jump is over, and this is where it was worked out to end (shared/location/after-jump.ts). */
+  estimate({ spot, kind, near }: AfterSpot, now: number): void {
+    const body = bodyById(spot.bodyId);
+    if (!body || !this.#d.enabled() || this.position()) return;
+    const readAt = this.#held?.readAt ?? this.#carry?.fixAt ?? now;
+    const at = { lat: spot.lat, lon: spot.lon, height: spot.height };
+    this.#held = {
+      position: { system: body.system, bodyId: body.id, bodyName: body.name, ...at, estimate: true, error: Math.round(spot.error), fixAt: readAt, near: nearestPlace(body, at) },
+      point: pointOf(body, at, now), kind, near, readAt, where: this.#d.places?.(now) ?? [],
+    };
+  }
+
+  /** Dead and woken elsewhere, or another server: no position from before says anything, the carried one either. */
+  elsewhere(): void {
+    this.#carry = this.#held = this.#slide = null;
+  }
+
+  /** The player has left the body: what was kept of it goes. */
+  leftBody(): void {
+    this.#held = null;
+  }
+
+  /** For the maps only: the real position, and only without one the last place the player could be. */
+  onMap(): OnMap | null {
+    const real = this.position();
+    return real ? { position: real, point: this.#carry!.point, carry: this.#carry! } : this.#held;
   }
 }

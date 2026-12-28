@@ -40,6 +40,11 @@
 .then { top: 48px; height: 15px; font-size: 11.5px; line-height: 15px; color: var(--dim); opacity: .8; }
 /* a third line for what comes after */
 .rt.more { height: 142px; } .more .body { height: 76px; } .more .mid { height: 63px; }
+/* on foot: smaller, without the step line */
+.rt.compact { height: 108px; } .compact .body { height: 46px; } .compact .dial { left: 14px; top: 4px; width: 38px; height: 38px; } .compact .dial .glyph { inset: -3px; scale: .86; }
+.compact .mid { right: 12px; width: auto; } .compact .steps { visibility: hidden; } .compact .mid { top: 3px; height: 38px; } .compact .title { top: 1px; } .compact .detail { top: 21px; } .compact .num { top: 3px; height: 38px; } .compact .big { top: 0; } .compact .small { top: 22px; }
+.rt.compact.more { height: 124px; } .compact.more .body { height: 62px; } .compact.more .then { top: 37px; }
+body:has(.rt.compact) .list.under { top: 82px; } body:has(.rt.compact.more) .list.under { top: 98px; }
 .mid span { position: absolute; left: 0; max-width: 324px; overflow: hidden; text-overflow: ellipsis; }
 .num { position: absolute; right: 12px; top: 7px; width: 106px; height: 46px; text-align: right; } .big { top: 8px; font-size: 18px; line-height: 24px; font-weight: 650; color: #fff; transition: opacity .3s linear; } .small { top: 32px; font-size: 11.5px; line-height: 15px; color: var(--dim); }
 .key { display: inline-block; padding: 0 5px; border: 1px solid rgb(255 255 255 / .35); font-weight: 700; color: #fff; }

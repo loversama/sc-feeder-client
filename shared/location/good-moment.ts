@@ -94,11 +94,26 @@ export function unchanged(a: ShipSample, b: ShipSample): boolean {
   return turn <= 2 && Math.abs(a.speed - b.speed) <= Math.max(2, a.speed * 0.02) && Math.abs(a.climb - b.climb) <= 3 && a.gear === b.gear && a.landed === b.landed;
 }
 
+/** Faster speeding up or slowing than this, m/s each second, is not calm flying. */
+export const EVEN_MOST = 30;
+
+/** `ms` after `from`: the same course, and the speed where `rate` takes it. */
+export function stillEven(from: ShipSample, rate: number, s: ShipSample, ms: number): boolean {
+  return unchanged({ ...from, speed: from.speed + (rate * ms) / 1000, climb: s.climb }, s);
+}
+
 /** Whether the ship has held its course for STEADY_MS. */
 export class Steady {
   #seen: { at: number; s: ShipSample }[] = [];
 
-  constructor(private readonly ms = STEADY_MS) {}
+  /** `even`: speeding up or slowing at one rate counts as steady too (evenly below). */
+  constructor(private readonly ms = STEADY_MS, private readonly even = false) {}
+
+  /** Speed gained each second over what is remembered, m/s. */
+  get rate(): number {
+    const a = this.#seen[0], b = this.#seen[this.#seen.length - 1];
+    return !a || b.at <= a.at ? 0 : ((b.s.speed - a.s.speed) / (b.at - a.at)) * 1000;
+  }
 
   next(s: ShipSample | undefined, now: number): boolean {
     const last = this.#seen[this.#seen.length - 1];
@@ -108,7 +123,10 @@ export class Steady {
     this.#seen.push({ at: now, s });
     // one sample from at least STEADY_MS ago is kept
     while (this.#seen.length > 1 && now - this.#seen[1].at >= this.ms) this.#seen.shift();
-    return now - this.#seen[0].at >= this.ms && this.#seen.every((x) => unchanged(x.s, s));
+    if (now - this.#seen[0].at < this.ms) return false;
+    if (!this.even) return this.#seen.every((x) => unchanged(x.s, s));
+    const first = this.#seen[0], rate = this.rate;
+    return Math.abs(rate) <= EVEN_MOST && this.#seen.every((x) => stillEven(first.s, rate, x.s, x.at - first.at));
   }
 }
 

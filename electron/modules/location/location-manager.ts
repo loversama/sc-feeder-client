@@ -17,7 +17,9 @@ import { namesDisplayInfo } from '../telemetry/user-cfg';
 import type { View } from '../../../shared/location/hud-view';
 import { useGoalSystem } from './mission-goals';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
+import { knownSharing } from '../sharing';
 import { SituationWatch } from './situation';
+import { inTown } from './in-town';
 import { sendMoment } from './moments-sender';
 import { MomentWatch, type MomentEvent } from './moment-watch';
 import { onOwnShipLost } from './ship-lost';
@@ -25,10 +27,14 @@ import type { MomentFacts } from '../../../shared/location/moments';
 import { siteNamed } from '../../../shared/location/geo';
 import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
-import { initRoute, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
+import { initRoute, routeJumpTarget, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
-import { PositionSender, type Gone, type Source } from './position-sender';
-import { sendTelemetry } from '../server-connection';
+import { jumpLine, stepJump } from './jump-estimate';
+import { AfterJump } from '../../../shared/location/after-jump';
+import { positionOf, PositionSender, type Gone, type Source } from './position-sender';
+import { ownExactFrom } from '../telemetry/own-map';
+import { motionLink, sendTelemetry } from '../server-connection';
+import { liveNow, startMotionStream } from './motion-stream';
 import { getActiveChannelName } from '../channel-manager';
 import * as logger from '../logger';
 
@@ -62,6 +68,7 @@ const service = new LocationService({
   enabled: () => getTelemetrySettings().locationFromClipboard,
   onRead: () => auto?.playerRead(),
   onEnded: (why) => logger.info(MODULE_NAME, `position ended: ${why}`),
+  onEstimate: (r) => logger.info(MODULE_NAME, `jump estimate (${r.kind}): the reading was ${r.off} m off (± said ${r.said} m)`),
   onReading: (r) => logger.info(MODULE_NAME, `reading: the carried position was ${r.off} m off (± said ${r.said} m) after ${r.seconds} s, at ${r.speed} m/s, direction ${r.course ? 'known' : 'not known'}`),
   onFix: (fix) => getTelemetryRecorder()?.notePosition(fix),
   gameRunning: isGameRunning,
@@ -127,8 +134,7 @@ function situation(now: number): ReturnType<AutoDeps['situation']> {
   if (trip?.stage === 'travelling' && trip.distance) jumped = Math.max(jumped, trip.distance);
   const liveSince = service.liveSince;
   if (!m || liveSince === null) return null;
-  // stations and cities are armistice zones; this stays on this PC
-  return watch.next(m, service.carried, { gapS: getTelemetrySettings().locationAskGap, liveSince, inTown: snapshot(now)?.where?.armistice === true }, now);
+  return watch.next(m, service.carried, { gapS: getTelemetrySettings().locationAskGap, liveSince, inTown: inTown(snapshot(now)?.where) }, now);
 }
 
 /** The route's key: a reading asked for on the player's word. false: it can't be asked for here. */
@@ -144,13 +150,13 @@ export const keysInTheWay = (): boolean => !!auto?.letGo;
 export const overdueWhy = (): string => auto?.overdue ?? '';
 
 /** For the route box: is a position on its way, and what is in the way of it. */
-export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string; byHand: boolean } {
+export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string; byHand: boolean; silent?: boolean } {
   const s = situation(now);
   const settings = getTelemetrySettings();
   // off, or two tries in a row without an answer: the player's own reading is the sure way now
   const byHand = !hud.working && (!auto || auto.unanswered || !settings.locationAutoAsk || !settings.locationFromClipboard);
   if (!s || !auto?.willAsk(s.situation, s.fixAt, s.arrivedAt)) return { byHand, fetching: !!auto?.asking };
-  return { byHand, fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor };
+  return { byHand, fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor, silent: auto.silent };
 }
 
 function moment(now: number): ReturnType<AutoDeps['moment']> {
@@ -238,6 +244,17 @@ function gone(): Gone {
 }
 let sendTimer: NodeJS.Timeout | null = null;
 
+let sendingSaid = '';
+/** In the log, when it changes: whether the position goes to the server, and why not. */
+function noteSending(): void {
+  if (!streaming()) return;
+  const now = !getTelemetrySettings().telemetryShare ? 'off: sharing live telemetry is switched off'
+    : sharesPosition() ? 'on'
+    : !knownSharing() ? 'off: the sharing settings are not read yet'
+    : 'off: location and live telemetry are not both shared';
+  if (now !== sendingSaid) logger.info(MODULE_NAME, `Position sending ${(sendingSaid = now)}`);
+}
+
 function momentFacts(now: number): MomentFacts {
   const names = snapshot(now)?.where?.path.map((x) => x.name) ?? [];
   const system = systemOf(now);
@@ -276,13 +293,39 @@ function momentWatch(): MomentWatch {
 }
 let moments: MomentWatch | null = null;
 
-function source(): Source {
-  const position = service.position();
-  const carry = service.carried;
-  if (!position || !carry) return null;
-  const m = motion(Date.now());
-  return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard, climb: carry.climb, course: carry.course, drift: carry.drift, velocity: carry.straight?.v };
+/** One tick of following the jump: where it goes is drawn on the own map, where it ended is put on the maps. */
+const afterJump = new AfterJump();
+/** Nothing seen of where the player was holds any more. */
+function playerElsewhere(): void {
+  service.elsewhere();
+  afterJump.reset();
 }
+function followJump(now: number): void {
+  const snap = snapshot(now);
+  // another server or a new start of the game goes through these
+  if (snap?.game?.stage === 'Main menu' || snap?.game?.stage === 'Loading') return playerElsewhere();
+  const s = getTelemetryService();
+  const reading = {
+    now, stage: snap?.trip?.stage ?? null, distance: snap?.trip?.distance ?? null, progress: snap?.trip?.progress ?? null,
+    heading: (s ? shipSample(s.state, now)?.heading : null) ?? null, altitude: motion(now)?.altitude ?? null,
+    position: service.position(), known: routeJumpTarget(),
+  };
+  const after = afterJump.step(reading, stepJump(reading), jumpLine(now));
+  if (after === 'left') service.leftBody();
+  else if (after) service.estimate(after, now);
+}
+
+function source(): Source {
+  const on = service.onMap();
+  if (!on) return null;
+  const { position, point, kind, near, carry } = on;
+  const m = motion(Date.now());
+  // a last place stands still: no speed, course or climb
+  return { position, point, kind, near, heading: m?.heading ?? null, speed: carry ? m?.speed ?? null : null, aboard: !!m?.aboard, climb: carry?.climb, course: carry?.course, drift: carry?.drift, velocity: carry?.straight?.v };
+}
+
+/** An old last place stays on this PC: what others see of an ended position, and for how long, is the server's. */
+const uploaded = (s: Source): Source => (s?.kind === 'last' ? null : s);
 
 function registerIpc(): void {
   ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus, ...auto?.view, display: hud.working }));
@@ -304,11 +347,30 @@ export function initLocation(): void {
   getTelemetryService()?.on('event', (e: MomentEvent) => {
     if (FIGHT.has(e.type)) lastFightAt = Date.now();
     moments?.event(e);
+    // after the death marker has taken the spot
+    if (e.type === 'player_dead' || e.type === 'player_respawn') playerElsewhere();
   });
   service.start();
   initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
-  sendTimer = setInterval(() => (moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
+  sendTimer = setInterval(() => (noteSending(), followJump(Date.now()), moments?.tick(), sender.tick(uploaded(source()), streaming() && sharesPosition(), Date.now(), gone())), 500);
+  // the app's own Map page has the player's position from here, without the server
+  ownExactFrom((now) => {
+    const s = streaming() && !motion(now)?.quantum ? source() : null;
+    const out = s ? positionOf(s, now) : null;
+    return out && s?.near ? { ...out, near: s.near } : out;
+  });
+  startMotionStream(getTelemetryService(), () => { const s = source(); return s && !s.kind && streaming() && sharesPosition() ? positionOf(s, Date.now()) : null; }, motionLink, (line) => logger.info(MODULE_NAME, line),
+    () => {
+      const s = getTelemetryService();
+      if (!s || !streaming()) return null;
+      const now = Date.now();
+      return liveNow({
+        telemetry: getTelemetrySettings().telemetryShare, position: sharesPosition(),
+        vehicle: s.state.section('vehicle', now)?.state as Record<string, any> | undefined, foot: s.state.self(now).foot,
+        trip: snapshot(now)?.trip, line: jumpLine(now),
+      });
+    });
   const win = winKeys();
   if (!win) return;
   hudTimer = setInterval(() => void hud.tick().catch(() => undefined), HUD_EVERY_MS / 2);

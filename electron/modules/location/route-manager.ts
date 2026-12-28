@@ -4,7 +4,7 @@
  */
 import { ipcMain } from 'electron';
 import { RouteHolder, tickDue, type RouteInput, type RouteView } from '../../../shared/location/route';
-import { bodyById, pointOf } from '../../../shared/location/geo';
+import { bodyById, placeHeight, pointOf } from '../../../shared/location/geo';
 import { getSavedRoute, getTelemetrySettings, setSavedRoute } from '../config-manager';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { isGameRunning } from '../game-state';
@@ -12,6 +12,9 @@ import { siteFrame } from '../main-view';
 import { mapWindowContents } from '../map-window';
 import { isMapPage } from '../site-guard';
 import { positionOnItsWay, getLivePosition, getCarried, askForRoute, keysInTheWay, overdueWhy } from './location-manager';
+import { jumpLine } from './jump-estimate';
+import { jumpWords, type KnownTarget } from '../../../shared/location/jump-target';
+import { cutName } from '../../../shared/location/compass';
 import { LET_GO } from './auto-ask';
 import * as logger from '../logger';
 import { RouteKey } from './route-key';
@@ -35,6 +38,15 @@ let lastTick = 0;
 export const getRouteView = (): RouteView | null => view;
 
 export const routeRunning = (): boolean => holder.run?.status === 'running';
+
+/** Where the current leg's quantum jump goes, when that is a spot on a body: the jump estimate looks there first. */
+export function routeJumpTarget(): KnownTarget | null {
+  const run = holder.run;
+  const step = run?.status === 'running' && view ? run.route.steps[view.step] : null;
+  const to = step?.kind === 'quantum' ? step.to : null;
+  if (!to?.body || to.lat === undefined || to.lon === undefined) return null;
+  return { name: to.name, bodyId: to.body, lat: to.lat, lon: to.lon, height: to.alt ?? placeHeight(to.place) ?? 0, by: 'route' };
+}
 
 /** Since when the route says it has no position. */
 let lostSince: number | null = null;
@@ -75,7 +87,7 @@ function input(now: number): RouteInput {
 function tell(): void {
   const run = holder.run;
   // stale: the map says "last known" too, not a frozen exact number
-  const state = run ? { v: 1, id: run.route.id, rev: run.route.rev, step: run.index, status: run.status, ...(view?.stage === 'lost' || view?.waiting ? { stale: true } : {}) } : null;
+  const state = run ? { v: 1, id: run.route.id, rev: run.route.rev, step: run.index, status: run.status, ...(view?.stage === 'lost' || view?.waiting || view?.unanswered ? { stale: true } : {}) } : null;
   const json = JSON.stringify(state);
   if (json === told) return;
   // gone: told once as ended, so the page forgets it too
@@ -110,7 +122,10 @@ function tick(win: WinKeys | null): void {
   view = i && holder.run ? holder.run.view(i) : null;
   if (view) view.note = keysInTheWay() ? LET_GO : key.waiting ? 'Checking your position' : undefined;
   if (view) view.why = overdueWhy() || undefined;
-  lostSince = view?.stage === 'lost' || view?.waiting ? (lostSince ?? now) : null;
+  // while a jump goes somewhere else than asked, or somewhere that can be worked out, the box says where
+  const jump = view?.stage === 'go' ? jumpLine(now) : null;
+  if (view && jump) view.say = jumpWords(jump.to.map((t) => cutName(t.name, 28)), jump.marker, jump.near);
+  lostSince = view?.stage === 'lost' || view?.waiting || view?.unanswered ? (lostSince ?? now) : null;
   keep();
   tell();
   if (!holder.run) stopTicking();

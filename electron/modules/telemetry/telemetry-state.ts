@@ -208,6 +208,27 @@ export type TelemetryStateOptions = {
   armistice?: (now: number) => boolean;
 };
 
+const GEAR: Record<string, NonNullable<MapShip['gear']>> = { DEPLOYED: 'down', DEPLOYING: 'lowering', RETRACTING: 'raising', RETRACTED: 'up' };
+const MODES: Record<string, NonNullable<MapShip['mode']>> = { SCM: 'scm', NAVIGATION: 'nav' };
+
+/** What the ship is doing, for the ring round it on the app's own map. Only what the game reports. */
+function shipMoves(v: ReturnType<typeof obj>): Partial<MapShip> {
+  const flight = obj(v.flight), state = obj(flight.state), ins = obj(flight.instruments), master = obj(v.master_mode);
+  const said = (x: unknown): boolean | undefined => (x === true || x === 'true' ? true : x === false || x === 'false' ? false : undefined);
+  const figure = (x: unknown): number | undefined => (x !== undefined && x !== null && x !== '' && Number.isFinite(Number(x)) ? Number(x) : undefined);
+  const speed = figure(ins.speed), agl = figure(ins.radar_altitude);
+  const out: Partial<MapShip> = {
+    gear: GEAR[enumShort(state.gear, 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_')],
+    boost: said(obj(ins.boost).engaged),
+    mode: MODES[enumShort(master.mode, 'VEHICLE_MASTER_MODE_')],
+    spooled: said(master.spooled),
+    landed: said(state.is_landed),
+    speed: speed === undefined ? undefined : Math.round(Math.abs(speed)),
+    agl: agl !== undefined && agl >= 0 && agl < 100_000 ? Math.round(agl) : undefined,
+  };
+  return Object.fromEntries(Object.entries(out).filter(([, x]) => x !== undefined));
+}
+
 export class TelemetryState {
   readonly staleMs: number;
   /** A section quiet this long is gone for the event lines. The game drops out for a moment now and then: that is no leaving. */
@@ -464,7 +485,7 @@ export class TelemetryState {
     if (name || className) {
       const shields = v.shields === undefined ? null : obj(v.shields);
       const faces = Array.isArray(shields?.faces) ? shields!.faces.slice(0, 8).map(level) : [];
-      return { ship: { className: (className || name.replace(/_\d{6,}$/, '')).slice(0, 64), name: name.slice(0, 96), hull: level(v.health), shields: shields ? level(shields.level) : null, faces, facesKnown: Array.isArray(shields?.faces) } };
+      return { ship: { className: (className || name.replace(/_\d{6,}$/, '')).slice(0, 64), name: name.slice(0, 96), hull: level(v.health), shields: shields ? level(shields.level) : null, faces, facesKnown: Array.isArray(shields?.faces), ...shipMoves(v) } };
     }
     if (!actor) return {};
     const health = pct(obj(actor.vitals).health);

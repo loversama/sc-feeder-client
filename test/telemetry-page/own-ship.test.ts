@@ -47,3 +47,14 @@ test('privacy: the star map upload carries only place and quantum, even when the
   assert.equal(maps.length, 1);
   assert.deepEqual(Object.keys(maps[0]).sort(), ['kind', 'place', 'quantum']);
 });
+
+test('what the ship is doing comes with it, and only what the game reports', () => {
+  const s = new TelemetryState();
+  const flight = { state: { gear: 'VEHICLE_COMPONENT_DEPLOYMENT_STATE_DEPLOYING', is_landed: 'true' }, instruments: { speed: 12.6, radar_altitude: 3.2, boost: { engaged: true } } };
+  s.applyFrame({ ...actor(), vehicle: { state: { class_name: 'TEST_Ship', flight, master_mode: { mode: 'VEHICLE_MASTER_MODE_NAVIGATION', spooled: 'true' } } } }, T0);
+  const { gear, boost, mode, spooled, landed, speed, agl } = s.self(T0).ship!;
+  assert.deepEqual({ gear, boost, mode, spooled, landed, speed, agl }, { gear: 'lowering', boost: true, mode: 'nav', spooled: true, landed: true, speed: 13, agl: 3 });
+  const t = new TelemetryState();
+  t.applyFrame({ ...actor(), ...vehicle() }, T0);
+  for (const k of ['gear', 'boost', 'mode', 'spooled', 'landed', 'speed', 'agl']) assert.ok(!(k in t.self(T0).ship!), k);
+});

@@ -119,6 +119,8 @@ export type RouteInput = {
   why?: string;
   /** Automatic position is off, or has stopped after two tries without an answer: only the player can get a reading. */
   byHand?: boolean;
+  /** The last automatic try brought no answer and another one is to come. */
+  silent?: boolean;
   /** Not in a vehicle. */
   foot?: boolean;
   /** The ship is on the ground. */
@@ -213,6 +215,8 @@ export type RouteView = {
   confirm: boolean;
   /** The step may be over, and a reading that tells is being got. */
   checking?: boolean;
+  /** Landed and the last try brought no answer: no order from the old estimate. */
+  unanswered?: boolean;
   /** Metres; null = not known. */
   distance: number | null;
   /** Compass degrees to the step's end, only over the ground. */
@@ -482,6 +486,11 @@ export class RouteRun {
     const unsure = (jumpOver || step.kind === 'gate' || step.kind === 'arrive') && !(i.me && i.me.fixAt > this.doubtSince);
     out.confirm = unsure && !!i.byHand && i.now - this.doubtSince >= CONFIRM_MS;
     if (jumpOver && unsure && !i.byHand && (i.auto !== undefined || !!i.fetching)) out.checking = true;
+    // landed and the try for the place went unanswered: no order from the estimate from the air
+    if (me && i.landed && i.silent && !i.byHand && step.kind !== 'quantum' && step.kind !== 'gate' && step.kind !== 'climb') {
+      const distance = step.kind === 'ground' && me.bodyId === to.body ? groundDistance(me, { lat: to.lat!, lon: to.lon! }, bodyById(to.body!)!.radius) : dist3(me.point, pointAt(to, i.now));
+      return { ...out, distance, unanswered: true };
+    }
     if (this.#off(step, i)) {
       // no wrong step: only the way to the target
       const t = i.me && i.me.system === target.system ? i.me : null;

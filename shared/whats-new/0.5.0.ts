@@ -8,7 +8,7 @@ export const V050: Release = {
   themes: {
     on: true,
     title: 'Themes',
-    text: AUTO_READY ? 'Dress VOIDLOG like your favourite ship maker, or let it follow the ship you sit in.' : 'Dress VOIDLOG like your favourite ship maker.',
+    text: AUTO_READY ? 'VOIDLOG wears the look of the ship you sit in. Pick another look, or Default, in Settings.' : 'Dress VOIDLOG like your favourite ship maker.',
     first: 'drake',
     // Default and Auto, then the makers by name. A maker is added when its look is finished.
     choices: [

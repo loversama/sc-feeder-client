@@ -3,6 +3,7 @@
  * A contract's name stands in where it is known; an end of a contract is kept without a name; anything else has
  * nothing to say and gets no entry.
  */
+import { plainMission } from './plain-mission';
 import type { KillEvent } from './types';
 
 export const isPlaceholder = (text: unknown): boolean => typeof text === 'string' && text.includes('UNINITIALIZED');
@@ -10,6 +11,11 @@ export const isPlaceholder = (text: unknown): boolean => typeof text === 'string
 const END_TEXT: Record<string, string> = { mission_complete: 'Contract Complete', mission_failed: 'Contract Failed' };
 
 export function withoutPlaceholder<T extends Partial<KillEvent>>(e: T): T | null {
+  const shown = placeholderRule(e);
+  return shown && plainMission(shown); // and no colour code of a text pack
+}
+
+function placeholderRule<T extends Partial<KillEvent>>(e: T): T | null {
   const { missionName, objectiveText, eventDescription } = e;
   if (!isPlaceholder(missionName) && !isPlaceholder(objectiveText) && !isPlaceholder(eventDescription)) return e;
   const name = isPlaceholder(missionName) ? undefined : missionName;
