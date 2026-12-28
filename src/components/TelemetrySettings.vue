@@ -389,6 +389,7 @@ onUnmounted(() => clearInterval(timer));
           <el-option label="Big title, out of the depth after a jump" value="title" />
           <el-option label="Big title only" value="title-only" />
           <el-option label="Film caption, bottom right" value="caption" />
+          <el-option label="Movie, white, bottom left" value="movie" />
         </el-select>
       </SettingRow>
       <div class="s-actions">
