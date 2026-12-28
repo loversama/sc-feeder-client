@@ -13,8 +13,8 @@ export interface ThemeChoice {
 }
 export const START_CHOICE: ThemeChoice = { ship: 'default', foot: 'same' };
 
-/** Off until no script from another address runs in the website's pages (PLAN-050, B2). A stored 'auto' then counts as Default. */
-export const AUTO_READY: boolean = false;
+/** On since no script from another address runs in the website's pages (PLAN-050, B2). Off, a stored 'auto' counts as Default. */
+export const AUTO_READY: boolean = true;
 
 /** Stored by this or another version. A name this version doesn't know is kept, and worn as Default. */
 export function readChoice(raw: unknown): ThemeChoice {

@@ -3,13 +3,12 @@
  * scripts have no part in it. Default is no style and no mark at all, so pages look as they always did.
  */
 import { ipcRenderer } from 'electron';
-
-/** `base`: where the style's own addresses (its fonts) start. */
-export type Dress = { id: string; css: string; base: string };
+import { SITE_DRESS, type Dress } from '../shared/themes/dress';
 
 const DEFAULT = 'default';
 let sheet: CSSStyleSheet | null = null;
 let worn = DEFAULT;
+let wornCss = '';
 let clear = false;
 
 /** A see-through window takes the colour names and nothing else: a theme's own ground would cover the game. */
@@ -27,7 +26,7 @@ function coloursOnly(s: CSSStyleSheet): void {
 const mark = () => {
   const root = document.documentElement;
   if (!root) return false;
-  if (worn === DEFAULT) root.removeAttribute('data-theme');
+  if (worn === DEFAULT || worn === SITE_DRESS) root.removeAttribute('data-theme');
   else root.dataset.theme = worn;
   return true;
 };
@@ -43,6 +42,7 @@ function put(d: Dress): void {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets.filter((s) => s !== sheet), ...(next ? [next] : [])];
   sheet = next;
   worn = next ? d.id : DEFAULT;
+  wornCss = next ? d.css : '';
   if (!mark()) {
     const seen = new MutationObserver(() => mark() && seen.disconnect());
     seen.observe(document, { childList: true });
@@ -51,12 +51,13 @@ function put(d: Dress): void {
 
 /** Parts that measure or draw by themselves look again, once the letters are there. */
 async function tell(): Promise<void> {
+  if (worn === SITE_DRESS) return; // nothing there listens, and the page needn't know
   void document.documentElement?.offsetWidth; // the fonts start loading when a style asks for them
   await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1000))]);
   window.dispatchEvent(new Event('voidlog:theme'));
 }
 
-/** `seeThrough`: the windows over the game and the views over our own. They change at once, the others over 200 ms. */
+/** `seeThrough`: the windows over the game and the views over our own. They and the website's pages change at once, the others over 200 ms. */
 export function dressPage({ seeThrough }: { seeThrough: boolean }): void {
   clear = seeThrough;
   const first = ipcRenderer.sendSync('theme:now') as Dress | null;
@@ -65,8 +66,8 @@ export function dressPage({ seeThrough }: { seeThrough: boolean }): void {
     window.addEventListener('DOMContentLoaded', () => void tell(), { once: true });
   }
   ipcRenderer.on('theme:changed', (_e, d: Dress) => {
-    if (d.id === worn) return;
-    const soft = !clear && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (d.id === worn && d.css === wornCss) return;
+    const soft = !clear && d.id !== SITE_DRESS && !document.hidden && !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     if (!soft) {
       put(d);
       return void tell();

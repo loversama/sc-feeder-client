@@ -88,11 +88,14 @@ test('while Auto is held back a stored one is Default and nobody looks at the se
   assert.equal(followsSeat({ ship: 'drake', foot: 'default' }, false), true);
 });
 
-test('the look stays on this PC: one reader, no log, no request, nothing for the website', () => {
+test('the look stays on this PC: one reader, no log, no request, no name for the website', () => {
   const read = (f: string) => fs.readFileSync(f, 'utf8');
   for (const f of ['electron/modules/theme.ts', 'electron/modules/theme-seat.ts', 'electron/modules/theme-ground.ts', 'electron/theme-dress.ts', 'shared/themes/choice.ts'])
     assert.doesNotMatch(read(f), /logger|console\.|fetch\(|sendTelemetry|net\.request|server-connection/, f);
   const users = fs.readdirSync('electron', { recursive: true }).map(String).filter((f) => f.endsWith('.ts') && /getThemeChoice|setThemeChoice/.test(read(`electron/${f}`)));
   assert.deepEqual(users.map((f) => f.replaceAll('\\', '/')).sort(), ['modules/config-manager.ts', 'modules/theme.ts']);
-  assert.match(read('electron/modules/theme.ts'), /const SITE_READY: boolean = false;/);
+  // the website's pages: colours, under a word that is the same for every theme, and no mark or event on the page
+  assert.match(read('electron/modules/theme.ts'), /\{ id: SITE_DRESS, css: siteColours\(theme\.color\), base: 'about:blank' \}/);
+  assert.match(read('electron/theme-dress.ts'), /worn === DEFAULT \|\| worn === SITE_DRESS\) root\.removeAttribute\('data-theme'\)/);
+  assert.match(read('electron/theme-dress.ts'), /if \(worn === SITE_DRESS\) return;/);
 });

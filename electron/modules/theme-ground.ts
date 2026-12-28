@@ -6,7 +6,7 @@ type Ground = { setBackgroundColor(c: string): void; webContents: WebContents };
 const grounds = new Map<Ground, string>();
 let look: string | null = null;
 
-/** `own`: the colour in Default. Only for windows with our own pages. */
+/** `own`: the colour in Default. For our own windows and the views that show the website. */
 export function keepGround(g: Ground, own: string): void {
   grounds.set(g, own);
   g.webContents.once('destroyed', () => grounds.delete(g));

@@ -95,6 +95,7 @@ export function openWikiWindow(page: string): boolean {
   const v = new WebContentsView({ webPreferences: siteViewPreferences() });
   view = v;
   v.setBackgroundColor('#0b0b0e');
+  keepGround(v, '#0b0b0e');
   w.contentView.addChildView(v);
   addSiteView(v.webContents);
   layout();

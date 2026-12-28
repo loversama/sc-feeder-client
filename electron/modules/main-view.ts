@@ -7,6 +7,7 @@
  */
 import { app, BrowserWindow, ipcMain, net, session, WebContentsView } from 'electron';
 import { stationAnswer, stationDir } from './station-files';
+import { keepGround } from './theme-ground';
 import * as logger from './logger';
 import { getAuthStatus, getCurrentAuthTokens, getFreshAccessToken, getRefreshToken } from './auth-manager';
 import { ownerOf } from './login-keeper';
@@ -231,6 +232,7 @@ function ensureView(w: BrowserWindow): WebContentsView {
   });
   view = v;
   v.setBackgroundColor('#171717');
+  keepGround(v, '#171717');
   v.setVisible(false);
   w.contentView.addChildView(v);
   const wc = v.webContents;

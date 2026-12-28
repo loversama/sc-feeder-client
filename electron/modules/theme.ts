@@ -1,8 +1,8 @@
 /**
  * The app's look (Settings, "Appearance"). Decided here once and sent to every window at the same moment.
  *
- * Which theme is on, and that it can follow the ship, stays on this PC: nothing here writes to the log, and the
- * website's pages are not told (SITE_READY).
+ * Which theme is on, and that it can follow the ship, stays on this PC: nothing here writes to the log. The website's
+ * pages get the colours, never the name, and nothing they ask the server for depends on them.
  */
 import { app, ipcMain, webContents } from 'electron';
 import fs from 'node:fs';
@@ -10,14 +10,13 @@ import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { AUTO_READY, followsSeat, NO_SEAT, seatedNow, stepSeat, themeNow, type Seat, type ThemeChoice } from '../../shared/themes/choice';
 import { THEME_LIST } from '../../shared/themes/list';
-import type { Dress } from '../theme-dress';
+import { siteColours } from '../../shared/themes/site';
+import { SITE_DRESS, type Dress } from '../../shared/themes/dress';
 import { getThemeChoice, setThemeChoice } from './config-manager';
 import { isOwnPage, isSite, senderIsOwnPage } from './site-guard';
 import { setGround } from './theme-ground';
 import { readSeat } from './theme-seat';
 
-/** The website's pages inside the app keep their own look until they run nothing from other addresses. */
-const SITE_READY: boolean = false;
 const LOOK_MS = 1000;
 
 const devServer = () => (app.isPackaged ? '' : process.env['VITE_DEV_SERVER_URL'] || '');
@@ -42,30 +41,14 @@ function cssOf(id: string): string {
   return css;
 }
 
-/** The website can't load the app's files, and must never be asked for them: the fonts go along inside the style. */
-const embedded = new Map<string, string>();
-function withFonts(id: string): string {
-  let css = embedded.get(id);
-  if (css === undefined) {
-    css = cssOf(id).replace(/url\(fonts\/([\w-]+\.woff2)\)/g, (_m, file: string) => {
-      try {
-        return `url(data:font/woff2;base64,${fs.readFileSync(path.join(folder(), 'fonts', file)).toString('base64')})`;
-      } catch {
-        return 'url(data:,)';
-      }
-    });
-    embedded.set(id, css);
-  }
-  return css;
-}
-
+/** What a page puts on. The website's pages get colours only, and no word about which theme they belong to. */
 function dressFor(url: string): Dress {
-  if (!isOwnPage(url)) {
-    const css = SITE_READY && isSite(url) ? withFonts(worn) : '';
-    return { id: css ? worn : 'default', css, base: 'about:blank' };
+  if (isOwnPage(url)) {
+    const css = cssOf(worn);
+    return { id: css ? worn : 'default', css, base: devServer() ? new URL('themes/', devServer()).href : pathToFileURL(folder() + path.sep).href };
   }
-  const css = cssOf(worn);
-  return { id: css ? worn : 'default', css, base: devServer() ? new URL('themes/', devServer()).href : pathToFileURL(folder() + path.sep).href };
+  const theme = isSite(url) ? THEME_LIST.find((t) => t.id === worn && t.id !== 'default') : undefined;
+  return theme ? { id: SITE_DRESS, css: siteColours(theme.color), base: 'about:blank' } : { id: 'default', css: '', base: 'about:blank' };
 }
 
 function wear(): void {
@@ -75,7 +58,7 @@ function wear(): void {
   setGround(worn === 'default' ? null : (THEME_LIST.find((t) => t.id === worn)?.color.bg ?? null));
   for (const wc of webContents.getAllWebContents()) {
     if (wc.isDestroyed()) continue;
-    if (isOwnPage(wc.getURL()) || (SITE_READY && isSite(wc.getURL()))) wc.send('theme:changed', dressFor(wc.getURL()));
+    if (isOwnPage(wc.getURL()) || isSite(wc.getURL())) wc.send('theme:changed', dressFor(wc.getURL()));
   }
 }
 
