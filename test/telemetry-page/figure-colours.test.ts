@@ -34,6 +34,8 @@ test('a warm theme has its colour while healthy and is nearly grey while a part 
       continue;
     }
     warm++;
+    // the light on a held weapon: never a warm colour of its own
+    for (const c of [healthy, hurt]) assert.ok(lch(c.lit)[1] < 0.04, `${theme.id} weapon light`);
     assert.ok(lch(hurt.armour)[1] < 0.04, `${theme.id} is not neutral when hurt`);
     assert.ok(lch(healthy.armour)[1] > lch(hurt.armour)[1] * 1.5 || lch(healthy.armour)[1] > 0.03, `${theme.id} shows no colour`);
   }

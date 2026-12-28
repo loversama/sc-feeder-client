@@ -99,5 +99,11 @@ export function figureColours(id: string, hurt = false): FigureColours {
     const [L, C, h] = lch(c);
     return fromLch(L + light, C * strength, hue + (h - from[2]));
   };
-  return Object.fromEntries(Object.entries(DEFAULT_PARTS).map(([part, c]) => [part, turn(c)])) as FigureColours;
+  const parts = Object.fromEntries(Object.entries(DEFAULT_PARTS).map(([part, c]) => [part, turn(c)])) as FigureColours;
+  // the light on a weapon in the hand is strong: in a warm colour it would read as an injury, so it stays near white
+  if (warm) {
+    const [L, C] = lch(DEFAULT_PARTS.lit);
+    parts.lit = fromLch(L + 0.12, C * 0.12, to[2]);
+  }
+  return parts;
 }
