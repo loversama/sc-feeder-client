@@ -1,7 +1,9 @@
-import { pageMayHaveSignIn, senderMayHaveSignIn } from './site-guard';
+import { pageMayHaveSignIn, senderMayHaveSignIn, siteUrl } from './site-guard';
+import { cancelBrowserSignIn, signInThroughBrowser } from './browser-sign-in';
+import { ownName } from '../../shared/own-name';
 import Store from './settings-store';
 import * as logger from './logger';
-import { ipcMain, BrowserWindow, webContents, safeStorage, session, powerMonitor } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
+import { ipcMain, BrowserWindow, webContents, safeStorage, session, powerMonitor, shell } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
 import os from 'node:os'; // Import os module for hostname
 import { v4 as uuidv4 } from 'uuid';
 import { connectToServer, disconnectFromServer } from './server-connection'; // Import connection functions
@@ -132,7 +134,7 @@ function secureGetRefreshToken(): string | null {
 // In-memory storage for access token (cleared on app quit)
 let accessToken: string | null = null;
 // Updated type to include full profile data including roles
-let loggedInUser: { userId: string; username: string; rsiHandle: string | null; rsiMoniker: string | null; avatar: string | null; roles: string[] } | null = null;
+let loggedInUser: { userId: string; username: string; displayName?: string | null; rsiHandle: string | null; rsiMoniker: string | null; avatar: string | null; roles: string[] } | null = null;
 let guestToken: string | null = null; // In-memory storage for guest token
 // Track if user has an active authenticated session (not just stored tokens)
 let hasActiveSession: boolean = false;
@@ -498,7 +500,7 @@ export function getAccountHandle(): string | null {
     return loggedInUser?.rsiHandle || loggedInUser?.username || null;
 }
 
-export function getAuthStatus(): { isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean } {
+export function getAuthStatus(): { isAuthenticated: boolean; username: string | null; displayName: string | null; userId: string | null; loginLost: boolean } {
     // Consider user authenticated if they have an active session
     // This handles cases where server is offline but user has valid refresh token
     const isAuthenticated = hasActiveSession && !!loggedInUser;
@@ -506,6 +508,7 @@ export function getAuthStatus(): { isAuthenticated: boolean; username: string | 
     return {
         isAuthenticated,
         username: loggedInUser?.username ?? null,
+        displayName: ownName(loggedInUser),
         userId: loggedInUser?.userId ?? null,
         loginLost: loginLost && !isAuthenticated,
     };
@@ -526,10 +529,93 @@ export function getCurrentAuthTokens(): { accessToken?: string; refreshToken?: u
     };
 }
 
+/** The server's answer to a sign-in, by password or through the browser: keep it and connect. */
+async function completeLogin(data: any): Promise<{ success: boolean; error?: string }> {
+    logger.info(MODULE_NAME, 'Received login response data with the following structure:');
+    logger.info(MODULE_NAME, `- access_token: ${data.access_token ? 'present' : 'missing'}`);
+    logger.info(MODULE_NAME, `- refresh_token: ${data.refresh_token ? 'present' : 'missing'}`);
+    logger.info(MODULE_NAME, `- user object: ${data.user ? 'present' : 'missing'}`);
+    if (data.user) {
+        logger.info(MODULE_NAME, `- user.id: ${data.user.id || 'missing'}`);
+        logger.info(MODULE_NAME, `- user.username: ${data.user.username || 'missing'}`);
+        logger.info(MODULE_NAME, `- user.rsiHandle: ${data.user.rsiHandle || 'null'}`);
+        logger.info(MODULE_NAME, `- user.rsiMoniker: ${data.user.rsiMoniker || 'null'}`);
+        logger.info(MODULE_NAME, `- user.avatar: ${data.user.avatar ? 'present' : 'null'}`);
+        logger.info(MODULE_NAME, `- user.roles: [${data.user.roles ? data.user.roles.join(', ') : 'missing'}]`);
+    }
+
+    if (data.access_token && data.refresh_token && data.user && data.user.id && data.user.username) {
+        const userProfile = {
+            userId: data.user.id,
+            username: data.user.username,
+            displayName: data.user.displayName || null,
+            rsiHandle: data.user.rsiHandle || null,
+            rsiMoniker: data.user.rsiMoniker || null,
+            avatar: data.user.avatar || null,
+            roles: data.user.roles || ['user'], // Default to 'user' role if not provided
+        };
+        await storeTokensAndUser(data.access_token, data.refresh_token, userProfile);
+        guestToken = null;
+        hasActiveSession = true; // Set active session flag
+        
+        // Clear guest preference when user successfully logs in
+        clearGuestModePreference();
+        setHasShownInitialLogin(true);
+
+        logger.info(MODULE_NAME, `Login successful for ${userProfile.username} (ID: ${userProfile.userId}).`);
+        
+        // Add a small delay to ensure token is fully persisted to disk
+        await new Promise(resolve => setTimeout(resolve, 100));
+        
+        // Verify the token was stored properly
+        const storedToken = getRefreshTokenFromStore();
+        if (!storedToken) {
+            logger.error(MODULE_NAME, 'Refresh token not found after storage - possible persistence issue');
+        } else {
+            logger.info(MODULE_NAME, 'Refresh token verified in persistent storage');
+        }
+        
+        disconnectFromServer();
+        connectToServer();
+        broadcastAuthStatusChange();
+        return { success: true };
+    } else {
+        logger.error(MODULE_NAME, 'Login response missing tokens or user info.');
+        return { success: false, error: 'Server login response incomplete.' };
+    }
+}
+
+/** Sign in on the website, in the player's own browser; we get a one-use code back and swap it for a login. */
+export async function loginInBrowser(open: (url: string) => Promise<unknown>): Promise<{ success: boolean; error?: string; cancelled?: boolean }> {
+    try {
+        const answer = await signInThroughBrowser(siteUrl(), open);
+        if (answer.kind !== 'code') {
+            if (answer.kind === 'cancelled') return { success: false, cancelled: true };
+            return { success: false, error: answer.kind === 'timeout' ? 'That took too long. Please try again.' : 'Your browser could not be opened.' };
+        }
+        const response = await fetch(`${SERVER_API_URL}/api/auth/app/token`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'User-Agent': getDetailedUserAgent() },
+            body: JSON.stringify({ code: answer.code, verifier: answer.verifier }),
+        });
+        if (!response.ok) {
+            logger.warn(MODULE_NAME, `Browser sign-in refused (${response.status})`);
+            return { success: false, error: 'Sign-in did not work. Please try again.' };
+        }
+        const data = await response.json();
+        if (!answer.wanted()) return { success: false, cancelled: true };
+        return await completeLogin(data);
+    } catch (error: any) {
+        logger.warn(MODULE_NAME, `Browser sign-in failed: ${error?.message ?? error}`);
+        return { success: false, error: 'Sign-in did not work. Please check your connection.' };
+    }
+}
+
 export async function login(identifier: string, password: string): Promise<{ success: boolean; error?: string }> {
     const hostname = os.hostname();
     const currentClientId = await getPersistedClientIdSecure();
     logger.info(MODULE_NAME, 'Attempting login.');
+    cancelBrowserSignIn();
     
     // Add small delay to ensure all modules are properly initialized
     await new Promise(resolve => setTimeout(resolve, 100));
@@ -549,58 +635,7 @@ export async function login(identifier: string, password: string): Promise<{ suc
             return { success: false, error: errorData.message || `Login failed (${response.status})` };
         }
 
-        const data = await response.json();
-        logger.info(MODULE_NAME, 'Received login response data with the following structure:');
-        logger.info(MODULE_NAME, `- access_token: ${data.access_token ? 'present' : 'missing'}`);
-        logger.info(MODULE_NAME, `- refresh_token: ${data.refresh_token ? 'present' : 'missing'}`);
-        logger.info(MODULE_NAME, `- user object: ${data.user ? 'present' : 'missing'}`);
-        if (data.user) {
-            logger.info(MODULE_NAME, `- user.id: ${data.user.id || 'missing'}`);
-            logger.info(MODULE_NAME, `- user.username: ${data.user.username || 'missing'}`);
-            logger.info(MODULE_NAME, `- user.rsiHandle: ${data.user.rsiHandle || 'null'}`);
-            logger.info(MODULE_NAME, `- user.rsiMoniker: ${data.user.rsiMoniker || 'null'}`);
-            logger.info(MODULE_NAME, `- user.avatar: ${data.user.avatar ? 'present' : 'null'}`);
-            logger.info(MODULE_NAME, `- user.roles: [${data.user.roles ? data.user.roles.join(', ') : 'missing'}]`);
-        }
-
-        if (data.access_token && data.refresh_token && data.user && data.user.id && data.user.username) {
-            const userProfile = {
-                userId: data.user.id,
-                username: data.user.username,
-                rsiHandle: data.user.rsiHandle || null,
-                rsiMoniker: data.user.rsiMoniker || null,
-                avatar: data.user.avatar || null,
-                roles: data.user.roles || ['user'], // Default to 'user' role if not provided
-            };
-            await storeTokensAndUser(data.access_token, data.refresh_token, userProfile);
-            guestToken = null;
-            hasActiveSession = true; // Set active session flag
-            
-            // Clear guest preference when user successfully logs in
-            clearGuestModePreference();
-            setHasShownInitialLogin(true);
-
-            logger.info(MODULE_NAME, `Login successful for ${userProfile.username} (ID: ${userProfile.userId}).`);
-            
-            // Add a small delay to ensure token is fully persisted to disk
-            await new Promise(resolve => setTimeout(resolve, 100));
-            
-            // Verify the token was stored properly
-            const storedToken = getRefreshTokenFromStore();
-            if (!storedToken) {
-                logger.error(MODULE_NAME, 'Refresh token not found after storage - possible persistence issue');
-            } else {
-                logger.info(MODULE_NAME, 'Refresh token verified in persistent storage');
-            }
-            
-            disconnectFromServer();
-            connectToServer();
-            broadcastAuthStatusChange();
-            return { success: true };
-        } else {
-            logger.error(MODULE_NAME, 'Login response missing tokens or user info.');
-            return { success: false, error: 'Server login response incomplete.' };
-        }
+        return await completeLogin(await response.json());
 
     } catch (error: any) {
         logger.error(MODULE_NAME, 'Error during login API call:', {
@@ -615,6 +650,7 @@ export async function login(identifier: string, password: string): Promise<{ suc
 
 export async function logout(): Promise<boolean> {
     logger.info(MODULE_NAME, 'Attempting logout.');
+    cancelBrowserSignIn();
     const currentRefreshToken = getRefreshTokenFromStore();
     setLoginLost(false);
     
@@ -767,6 +803,20 @@ export function registerAuthIpcHandlers(): void {
     // The PC woke up: the token may have run out meanwhile.
     powerMonitor.on('resume', () => keeper.plan());
 
+    ipcMain.handle('auth:browser-login', async (event) => {
+        // the sign-in window floats on top: out of the browser's way while the player is there
+        const win = BrowserWindow.fromWebContents(event.sender);
+        win?.setAlwaysOnTop(false);
+        const result = await loginInBrowser((url) => shell.openExternal(url));
+        if (win && !win.isDestroyed()) {
+            win.setAlwaysOnTop(true);
+            if (result.success) win.focus();
+        }
+        return result;
+    });
+
+    ipcMain.handle('auth:browser-login-cancel', () => cancelBrowserSignIn());
+
     ipcMain.handle('auth:login', async (_event, identifier, password) => {
         try {
             return await login(identifier, password);
@@ -818,6 +868,7 @@ export function registerAuthIpcHandlers(): void {
             const userProfile = tokens.user ? {
                 userId: tokens.user.userId || tokens.user.id, // Allow for different property names
                 username: tokens.user.username,
+                displayName: tokens.user.displayName || null,
                 rsiHandle: tokens.user.rsiHandle || null,
                 rsiMoniker: tokens.user.rsiMoniker || null,
                 avatar: tokens.user.avatar || null,
@@ -872,6 +923,7 @@ export async function storeTokens(tokens: {
             const userProfile = {
                 userId: tokens.user.userId,
                 username: tokens.user.username,
+                displayName: tokens.user.displayName || null,
                 rsiHandle: tokens.user.rsiHandle || null,
                 rsiMoniker: tokens.user.rsiMoniker || null,
                 avatar: tokens.user.avatar || null,

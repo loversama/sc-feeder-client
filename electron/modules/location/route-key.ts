@@ -22,6 +22,7 @@ export class RouteKey {
     return this.#press !== null;
   }
 
+<<<<<<< HEAD
   /** `shared`: the same key also means "ask for my position", so one press is that one order. */
   press(run: RouteRun, view: RouteView | null, now: number, shared = false): void {
     // never a step moved on beside a running question
@@ -29,6 +30,11 @@ export class RouteKey {
     const waits = !!view && (view.confirm || !!view.checking || !!view.waiting || view.stage === 'lost');
     // pressed again before the answer: they mean it
     if (!this.#press && !waits && shared && this.#ask()) return this.#log('key: asking for the position');
+=======
+  press(run: RouteRun, view: RouteView | null, now: number): void {
+    const waits = !!view && (view.confirm || !!view.checking || !!view.waiting || view.stage === 'lost');
+    // pressed again before the answer: they mean it
+>>>>>>> origin/main
     if (this.#press || !waits) return this.#byHand(run, now, 'key: step moved on by hand');
     // through a gate is what the position can't say: their word, and the reading for what comes after
     if (view.kind === 'gate') {

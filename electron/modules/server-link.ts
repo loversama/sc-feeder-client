@@ -125,6 +125,8 @@ export function makePrepareAuth(src: AuthSource): (forceRefresh: boolean) => Pro
 export class ServerLink extends EventEmitter {
   status: LinkStatus = 'disconnected';
   authenticated = false;
+  /** This server acknowledges stored log pieces (said when it accepts the connection). */
+  logAck = false;
   /** Number of reconnect attempts since the last successful authentication. */
   attempt = 0;
   lastDisconnectReason: string | null = null;
@@ -293,10 +295,11 @@ export class ServerLink extends EventEmitter {
         this.#reauth('authentication timeout');
       }), this.#o.authTimeoutMs);
     }));
-    s.on('authenticated', mine(() => {
+    s.on('authenticated', mine((data?: { logAck?: boolean }) => {
       if (this.#authTimer) clearTimeout(this.#authTimer);
       this.#authTimer = null;
       this.authenticated = true;
+      this.logAck = data?.logAck === true;
       this.attempt = 0;
       this.#ackFailures = 0;
       this.#pendingAcks = 0;
@@ -395,7 +398,8 @@ export class ServerLink extends EventEmitter {
     const d = this.#o.reconnectDelays;
     const delay =
       delayOverride ??
-      (this.attempt < d.length ? d[this.attempt] : d[d.length - 1] + Math.floor(Math.random() * this.#o.reconnectJitterMs));
+      // random from the first try on: after a server update everybody lost the connection in the same second
+      (this.attempt < d.length ? d[this.attempt] + Math.floor((Math.random() * d[this.attempt]) / 2) : d[d.length - 1] + Math.floor(Math.random() * this.#o.reconnectJitterMs));
     this.attempt++;
     this.#o.log('info', `Reconnecting in ${Math.round(delay / 100) / 10}s (attempt ${this.attempt})`);
     this.emit('reconnect-scheduled', this.attempt, delay);
