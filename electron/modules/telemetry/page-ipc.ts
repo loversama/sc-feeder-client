@@ -529,6 +529,8 @@ export function registerTelemetryPageIpc(): void {
 /** After the service exists: trends are sampled from the first frame, not from the first visit. */
 export const startTelemetryPageFeed = (): void => void getFeed();
 
+export const getTelemetryPopout = (): BrowserWindow | null => (popout && !popout.isDestroyed() ? popout : null);
+
 /** The page in its own window (second monitor). Remembers size and position; one at a time. */
 export function openTelemetryPopout(): boolean {
   if (popout && !popout.isDestroyed()) {

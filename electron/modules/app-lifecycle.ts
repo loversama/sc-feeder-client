@@ -30,6 +30,7 @@ import { initLocation, stopLocation } from './location/location-manager';
 import { initCompass, destroyCompass } from './location/compass-window';
 import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
+import { startMemoryWatch } from './memory-watch';
 import { registerMapSharePrompt } from './map-share-prompt';
 import { registerWhatsNew } from './whats-new';
 import { registerTheme } from './theme';
@@ -380,6 +381,7 @@ async function onReady() {
     registerTelemetryIpc();
     initTelemetry();
     startTelemetryPageFeed();
+    startMemoryWatch();
   } catch (error) {
     logger.error(MODULE_NAME, 'Failed to initialise telemetry (continuing without it):', error);
   }
