@@ -13,8 +13,9 @@ import { getSettingsWindow, createSettingsWindow } from './window-manager';
 import { setBodycamTrayState } from './tray-manager';
 import { makeProcessChecker, checkGameWindowForPlatform, hwndFromSourceId, linuxWindowCheckBlocker } from './bodycam-window';
 import { CaptureGate, listsWithoutPictures } from './capture-gate';
-import { HeldCapture } from './held-capture';
-import { startScript, drawScript } from './capture-page';
+import { HeldCapture, knownReason } from './held-capture';
+import { windowFacts } from './window-facts';
+import { startScript, drawScript, cornerScript } from './capture-page';
 import { BodycamSync, partyAnswer, takesAway, type SyncAck } from './bodycam-sync';
 import { LiveSharer, type LiveParams, type LiveStatus } from './bodycam-live';
 import { getAuthStatus, getPersistedClientId, onAuthChange } from './auth-manager';
@@ -111,7 +112,7 @@ let lastThumbAt = 0;
 const blocked = () => gate.unavailable() ?? kept.blocked;
 
 /** THE verified game window or null: exact title, exactly one match, owned by StarCitizen.exe. */
-async function findGameWindow(): Promise<{ sourceId: string } | null> {
+export async function findGameWindow(): Promise<{ sourceId: string } | null> {
   const sources = await gate.sources({ types: ['window'], thumbnailSize: { width: 16, height: 9 }, fetchWindowIcons: false });
   const matches = matchingWindows(sources, makeTitleMatcher(getBodycamSettings().titlePattern));
   if (matches.length !== 1 || (!listsWithoutPictures(process.platform) && matches[0].thumbnail.isEmpty())) return null;
@@ -163,7 +164,9 @@ const kept = new HeldCapture({
     return openStream(sourceId, { width: BODYCAM_THUMB.width, height: BODYCAM_THUMB.height }, Number(fps), KEPT_OPEN_TIMEOUT_MS, true);
   },
   close: destroyCaptureWindow,
+  reason: (why, key) => knownReason(why, windowFacts(Number(hwndFromSourceId(key.split('|')[0]) || 0))),
   opening: (n) => logger.info(MODULE_NAME, `Opening the capture stream (number ${n} since the app started)`),
+  failed: (why, ms) => logger.warn(MODULE_NAME, `Capture stream failed: ${why}; next try in ${Math.round(ms / 1000)} s`),
 });
 let keptFailures = 0;
 /** A stream that stopped answering this often in a row is opened anew. */
@@ -221,6 +224,18 @@ async function keptFrame(quality: number, size: { width: number; height: number 
     }
     throw err;
   }
+}
+
+/**
+ * The corner of the picture the body cam has already taken, for reading the game's position text (Windows). Nothing
+ * is opened or asked of the stream for it: null when no body cam runs or its picture is older than `maxAgeMs`.
+ */
+export async function bodycamCorner(width: number, height: number, maxAgeMs: number): Promise<{ width: number; height: number; full: [number, number]; data: Uint8Array; at: number } | null> {
+  if (!kept.sourceId || !capWin || capWin.isDestroyed()) return null;
+  const got: { width: number; height: number; full: [number, number]; data: string; age: number } | null = await withTimeout(capWin.webContents.executeJavaScript(cornerScript(width, height, maxAgeMs)), CAPTURE_JS_TIMEOUT_MS, 'capture corner');
+  if (!got) return null;
+  const { age, data, ...rest } = got;
+  return { ...rest, data: Buffer.from(data, 'base64'), at: Date.now() - age };
 }
 
 /** The picture for the screenshots on Windows. */
@@ -537,7 +552,8 @@ export function initBodycam(): void {
   });
   // Windows: the kept stream ends the moment there is nobody to capture for
   onGamePoll((running) => {
-    if (!running) kept.release();
+    // the next game is a new window: what failed before says nothing about it
+    if (!running) kept.reset();
   });
   onAuthChange((signedIn) => {
     if (signedIn) return;

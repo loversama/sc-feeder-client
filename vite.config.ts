@@ -69,6 +69,18 @@ export default defineConfig({
         : {},
     }),
     electronEntries(preloadBuilds),
+    // The position text on the screen is looked at and read on a thread of its own (electron/modules/location).
+    electronEntries({
+      vite: {
+        build: {
+          rollupOptions: {
+            input: { 'hud-worker': path.join(__dirname, 'electron/modules/location/hud-worker.ts') },
+            external: ['koffi'],
+            output: { format: 'es' as const, inlineDynamicImports: true, entryFileNames: '[name].mjs' },
+          },
+        },
+      },
+    }),
     // The planet's building files are put together on a thread of their own, too.
     electronEntries({
       vite: {

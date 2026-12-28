@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
 import { badMoment, GUESS_MS, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
-import { AutoAsk, NO_FOLDER, HELD_SAY_MS, HELD_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { AutoAsk, NO_FOLDER, ORDER_KEYS_MS, HELD_SAY_MS, HELD_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
 import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
 import { PositionSender, type Position, type Source } from '../../electron/modules/location/position-sender';
@@ -139,7 +139,6 @@ function fake(opts: { answer?: string | null } = {}) {
         open = !open;
       }
       if (!up && scan === V && ctrl && open) f.chat += f.clip;
-      if (!up && scan === SCAN.escape) (open = false), (f.chat = '');
       return true;
     },
     pasteScan: () => V,
@@ -154,7 +153,7 @@ function fake(opts: { answer?: string | null } = {}) {
 
 test('typing: only the one command arrives, by paste', async () => {
   const { f } = fake();
-  assert.equal(await sendShowLocation(f.keys, false), 'typed');
+  assert.equal(await sendShowLocation(f.keys), 'typed');
   assert.deepEqual(f.sent, ['/showlocation']);
   assert.deepEqual(f.pressed, ['28d', '28u', '29d', `${V}d`, `${V}u`, '29u', '28d', '28u']);
 });
@@ -163,27 +162,21 @@ test('typing: nothing when the game is not in front or a key is held', async () 
   for (const set of [{ front: false }, { held: true }]) {
     const { f } = fake();
     Object.assign(f, set);
-    assert.equal(await sendShowLocation(f.keys, true), 'interrupted');
+    assert.equal(await sendShowLocation(f.keys), 'interrupted');
     assert.deepEqual(f.pressed, []);
   }
 });
 
-test('typing: interrupted at any point, the box is shut and nothing is pasted after it', async () => {
+test('typing: interrupted, one Enter and nothing else; after the paste the command goes out', async () => {
   // Enter down, Enter up | Ctrl, V, V, Ctrl | Enter
-  for (const [after, what] of [[0, 'before the first Enter'], [2, 'after the first Enter'], [6, 'after the paste']] as const) {
-    for (const likely of [true, false]) {
-      const { f, isOpen } = fake();
-      if (after) f.heldAfter = after;
-      else f.held = true;
-      assert.equal(await sendShowLocation(f.keys, likely), 'interrupted', what);
-      const more = f.pressed.slice(after);
-      // one key and no other: Escape, which sends nothing, since a key may be in the box
-      const close = SCAN.escape;
-      assert.deepEqual(more, after ? [`${close}d`, `${close}u`] : [], what);
-      assert.equal(isOpen(), false, what);
-      // only an Enter after our own paste can still send the command; nothing else is ever sent
-      assert.ok(f.sent.every((s) => s === COMMAND || s === ''), what);
-    }
+  for (const [after, result, more] of [[0, 'interrupted', []], [2, 'interrupted', ['28d', '28u']], [6, 'typed', ['28d', '28u']]] as const) {
+    const { f, isOpen } = fake();
+    if (after) f.heldAfter = after;
+    else f.held = true;
+    assert.equal(await sendShowLocation(f.keys), result, String(after));
+    assert.deepEqual(f.pressed.slice(after), more, String(after));
+    assert.equal(isOpen(), false);
+    assert.deepEqual(f.sent, after === 6 ? [COMMAND] : after ? [''] : []);
   }
 });
 
@@ -191,7 +184,7 @@ test('typing: with another window in front nothing more is pressed', async () =>
   for (const after of [2, 6]) {
     const { f } = fake();
     Object.defineProperty(f, 'front', { get: () => f.pressed.length < after });
-    assert.equal(await sendShowLocation(f.keys, true), 'away');
+    assert.equal(await sendShowLocation(f.keys), 'away');
     assert.equal(f.pressed.length, after);
   }
 });
@@ -200,7 +193,7 @@ test('typing: a refused paste closes the box too, and Ctrl comes up', async () =
   const { f, isOpen } = fake();
   const send = f.keys.send;
   f.keys.send = (scan, up) => send(scan, up) && !(scan === V && !up);
-  assert.equal(await sendShowLocation(f.keys, true), 'refused');
+  assert.equal(await sendShowLocation(f.keys), 'refused');
   assert.equal(isOpen(), false);
   assert.ok(f.pressed.includes('29u'));
 });
@@ -208,8 +201,9 @@ test('typing: a refused paste closes the box too, and Ctrl comes up', async () =
 test("typing: the player's own copy is never pasted into the chat", async () => {
   const { f, copy } = fake();
   f.keys.sleep = async () => void (f.pressed.length === 2 && f.clip === COMMAND && copy('secret'));
-  assert.equal(await sendShowLocation(f.keys, true), 'interrupted');
-  assert.deepEqual(f.sent, []);
+  assert.equal(await sendShowLocation(f.keys), 'interrupted');
+  // an empty box, shut
+  assert.deepEqual(f.sent, ['']);
 });
 
 function auto(opts: { answer?: string | null; on?: boolean; kind?: AskInput['situation']; fixAt?: number; moment?: Partial<ReturnType<AutoDeps['moment']>> } = {}) {
@@ -308,19 +302,19 @@ test('auto: a map that may be open explains a missing answer; once more when it 
   g.state.down.add(VK.f2);
   await g.a.tick();
   g.state.down.clear();
-  // no sign of it shutting: waited for a minute, not ten seconds
-  for (const later of [11_000, 45_000]) {
+  // no sign of it shutting: waited for, ten seconds at the most
+  for (const later of [5000, 9000]) {
     g.state.now = T + later;
     await g.a.tick();
   }
   assert.equal(g.f.sent.length, 0);
-  g.state.now = T + 61_000;
+  g.state.now = T + 11_000;
   await g.a.tick();
   assert.equal(g.f.sent.length, 1);
   assert.equal(g.a.stopped, false);
   assert.ok(g.lines.some((l) => l.includes('menu or map may be open')));
-  // still nothing to show it shut: held back a minute, then once more
-  g.state.now += 40_000;
+  // still nothing to show it shut: held back, then once more
+  g.state.now += 9000;
   await g.a.tick();
   assert.equal(g.f.sent.length, 1);
   // a flying key shows it
@@ -473,6 +467,30 @@ test('auto: switched off, no key is read and no window looked at; the own key al
   await a.tick();
   assert.ok(reads.keys > 0);
   assert.equal(got.length, 1);
+});
+
+test('auto: the own key is an order: a guessed menu and a pause do not hold it back', async () => {
+  const g = auto({});
+  await g.a.tick();
+  const before = g.f.sent.length;
+  await tap(g, VK.f2);
+  g.state.now += 500;
+  g.a.askOnce('route key');
+  await g.a.tick();
+  assert.equal(g.f.sent.length, before + 1);
+});
+
+test('auto: keys held after the own key are waited for 1.5 s, then the order is dropped and said', async () => {
+  const g = auto({ on: false });
+  g.f.held = true;
+  g.a.askOnce();
+  await g.a.tick();
+  g.state.now += ORDER_KEYS_MS;
+  await g.a.tick();
+  assert.equal(g.a.letGo, true);
+  g.f.held = false;
+  await g.a.tick();
+  assert.deepEqual(g.f.sent, []);
 });
 
 test('clipboard: a password marked private is never read, so no try is made with it', () => {
@@ -756,49 +774,78 @@ test('auto: once answered it never stops for good: 60 s, 2 min, then every 5 min
   assert.equal(g.a.view.last?.at, g.state.now);
 });
 
-/** A try on a clock of its own: `at` ms after the first key something happens for 12 ms and is gone again. */
-async function disturbed(at: number, what: 'key' | 'mouse' | 'window' | 'copy', boxLikelyOpen: boolean) {
-  const { f } = fake();
-  let now = 0;
-  let copied = false;
-  const on = () => now >= at && now < at + 12;
-  const why: string[] = [];
-  const keys: Keys = {
-    ...f.keys,
-    now: () => now,
-    sleep: async (ms) => void (now += ms),
-    anyHeld: () => (what === 'key' || what === 'mouse') && on(),
-    mouseHeld: () => what === 'mouse' && on(),
-    gameInFront: () => !(what === 'window' && on()),
-    clipboardSeq: () => {
-      if (what === 'copy' && !copied && now >= at) (copied = true), f.seq++;
-      return f.seq;
-    },
+type What = 'letter' | 'enter' | 'escape' | 'mouse' | 'stick' | 'steering' | 'copy' | 'window';
+
+/**
+ * A try on a clock of its own against a game with a chat box and a menu: `at` ms after the first key something happens
+ * for 12 ms. The player's letter lands in an open box, their Enter opens or sends, their Escape leaves the box or, with
+ * none open, brings up the menu (that one is theirs).
+ */
+async function disturbed(at: number, what: What) {
+  let now = 0, done = false, open = false, box = '', clip = 'my note', seq = 1, ctrl = false;
+  const posted: string[] = [], pressed: string[] = [], why: string[] = [];
+  const enter = () => {
+    if (open && box) posted.push(box);
+    open = !open;
+    box = '';
   };
-  const result = await sendShowLocation(keys, boxLikelyOpen, (w) => why.push(w));
-  return { result, f, why: why[0] };
+  const on = () => now >= at && now < at + 12;
+  const happen = () => {
+    if (done || now < at) return;
+    done = true;
+    if (what === 'letter' && open) box += 'w';
+    if (what === 'enter') enter();
+    if (what === 'escape') (open = false), (box = '');
+    if (what === 'copy') (clip = 'their words'), seq++;
+  };
+  const vk = what === 'enter' ? 0x0d : what === 'escape' ? 0x1b : what === 'letter' ? 0x57 : null;
+  const keys: Keys = {
+    send(scan, up) {
+      happen();
+      pressed.push(`${scan}${up ? 'u' : 'd'}`);
+      if (scan === SCAN.ctrl) ctrl = !up;
+      if (!up && scan === SCAN.enter) enter();
+      if (!up && scan === V && ctrl && open) box += clip;
+      return true;
+    },
+    pasteScan: () => V,
+    gameInFront: () => !(what === 'window' && on()),
+    anyHeld: (except = []) => on() && ((vk !== null && !except.includes(vk)) || what === 'mouse'),
+    down: (key) => on() && key === vk,
+    mouseHeld: () => what === 'mouse' && on(),
+    sticks: () => what === 'stick' && on(),
+    moved: () => what === 'steering' && now >= at,
+    clipboardSeq: () => seq,
+    writeClipboard: (t) => void ((clip = t), seq++),
+    now: () => now,
+    sleep: async (ms) => void ((now += ms), happen()),
+  };
+  const result = await sendShowLocation(keys, (w) => why.push(w));
+  return { result, posted, pressed, open, why, clip };
 }
 
-test('typing: something tapped and gone between two looks, at every wait, never sends the chat line', async () => {
-  // first Enter down 0-30, box opening 30-230, paste 230-260, before the sending Enter 260-360
-  for (const what of ['key', 'mouse', 'copy'] as const) {
-    for (const at of [5, 60, 120, 200, 240, 280, 330]) {
-      for (const likely of [true, false]) {
-        const { result, f, why } = await disturbed(at, what, likely);
-        const label = `${what} at ${at}, likely ${likely}`;
-        assert.equal(result, 'interrupted', label);
-        assert.equal(why, what === 'mouse' ? 'mouse button' : what, label);
-        assert.equal(f.sent.filter((s) => s === COMMAND && !likely && at < 230).length, 0, label);
-        const downs = f.pressed.filter((p) => p.endsWith('d'));
-        if (at < 230) assert.ok(!downs.includes(`${V}d`), `${label}: nothing pasted`);
-        // two keys that can close or send: the one that opened and the one that shuts
-        assert.equal(downs.filter((p) => p !== `${V}d` && p !== `${SCAN.ctrl}d`).length, 2, label);
-        const last = downs.at(-1);
-        const escape = likely || at >= 230 || what === 'key';
-        assert.equal(last, `${escape ? SCAN.escape : SCAN.enter}d`, label);
-      }
+test('typing: every disturbance at every 10 ms: only Enter and Ctrl+V, no box left open, nothing of theirs sent', async () => {
+  const open: string[] = [], junk = new Set<string>();
+  for (const what of ['letter', 'enter', 'escape', 'mouse', 'stick', 'steering', 'copy', 'window'] as const) {
+    for (let at = 0; at <= 400; at += 10) {
+      const r = await disturbed(at, what);
+      const label = `${what} at ${at}: ${r.result}, ${r.pressed.join(' ')}, posted ${JSON.stringify(r.posted)}`;
+      assert.ok(r.pressed.every((p) => [`${SCAN.enter}`, `${SCAN.ctrl}`, `${V}`].includes(p.slice(0, -1))), label);
+      // every key that went down came up
+      for (const scan of [SCAN.enter, SCAN.ctrl, V]) assert.equal(r.pressed.filter((p) => p === `${scan}d`).length, r.pressed.filter((p) => p === `${scan}u`).length, label);
+      assert.ok(!r.posted.includes('their words'), label);
+      // our own Enter down is theirs too, as Windows names it: then theirs cannot be told apart
+      const hidden = what === 'enter' && r.why.length === 0;
+      if (what === 'window' || hidden) continue;
+      if (r.open) open.push(`${what} ${at}`);
+      for (const text of r.posted) if (text !== COMMAND) junk.add(`${what} ${JSON.stringify(text)}`);
+      if (r.result === 'typed' && !['enter', 'escape', 'letter'].includes(what)) assert.ok(r.posted.includes(COMMAND), label);
     }
   }
+  // a copy in the 30 ms the paste key is down: the box may hold their text, so it is left for them
+  assert.ok(open.every((o) => /^copy (2[3-6]0)$/.test(o)), open.join(', '));
+  // a letter typed into the open box goes out with the Enter that shuts it
+  assert.deepEqual([...junk].sort(), ['letter "/showlocationw"', 'letter "w"']);
 });
 
 test('typing: another window at any wait ends it with nothing more pressed', async () => {
@@ -806,7 +853,7 @@ test('typing: another window at any wait ends it with nothing more pressed', asy
     const { f } = fake();
     let now = 0;
     const keys: Keys = { ...f.keys, now: () => now, sleep: async (ms) => void (now += ms), gameInFront: () => now < at };
-    assert.equal(await sendShowLocation(keys, true), 'away');
+    assert.equal(await sendShowLocation(keys), 'away');
     assert.equal(f.pressed.filter((p) => p === `${SCAN.enter}d`).length, 1);
   }
 });
@@ -814,7 +861,7 @@ test('typing: another window at any wait ends it with nothing more pressed', asy
 test('typing: the whole try is under 400 ms of waits', async () => {
   const { f } = fake();
   let now = 0;
-  assert.equal(await sendShowLocation({ ...f.keys, now: () => now, sleep: async (ms) => void (now += ms) }, true), 'typed');
+  assert.equal(await sendShowLocation({ ...f.keys, now: () => now, sleep: async (ms) => void (now += ms) }), 'typed');
   assert.ok(now <= 400, String(now));
 });
 
@@ -864,4 +911,53 @@ test('log: the minute line counts the gaps between keys', async () => {
     await g.a.tick();
   }
   assert.ok(g.lines.some((l) => l.endsWith('gaps of 250/400/600/1500 ms: 4/3/2/1')), g.lines.join('|'));
+});
+
+test('auto: while the position is read another way nothing is typed, and typing goes on where it was', async () => {
+  const { a, f, state, deps } = auto({ kind: 'space' });
+  let elsewhere = false;
+  deps.elsewhere = () => elsewhere;
+  state.kind = 'standing';
+  await a.tick();
+  assert.equal(f.sent.length, 1);
+  elsewhere = true;
+  state.kind = 'space';
+  a.askOnce();
+  for (let i = 0; i < 5; i++) {
+    await a.tick();
+    state.now += 60_000;
+  }
+  assert.equal(f.sent.length, 1, "not on its own and not by the player's key");
+  assert.equal(a.willAsk('space', null), false);
+  elsewhere = false;
+  assert.equal(a.willAsk('space', state.now - 200_000), true, 'the chat is still known to work: in flight too');
+});
+
+test('keys: flying or walking ends a guessed menu or map at once', () => {
+  const w = new KeyWatch();
+  for (const vk of [VK.f2, VK.escape]) {
+    w.press(vk, T);
+    w.flying();
+    assert.equal(w.open(T + 1), null, String(vk));
+  }
+});
+
+test('keys: the camera mode lasts as long as its key and a second; a console ten seconds', () => {
+  const w = new KeyWatch();
+  w.press(VK.f4, T);
+  w.cameraHeld(T + 5000);
+  assert.equal(w.open(T + 5999), 'camera');
+  assert.equal(w.open(T + 6000), null);
+  w.press(VK.grave, T);
+  assert.equal(w.open(T + 9999), 'console');
+  assert.equal(w.open(T + 10_000), null);
+});
+
+test('auto: Tab and I in a ship\'s seat open nothing', async () => {
+  for (const vk of [VK.tab, VK.i]) {
+    const g = auto({ kind: 'standing', moment: { seated: true } });
+    await tap(g, vk);
+    await g.a.tick();
+    assert.equal(g.f.sent.length, 1, String(vk));
+  }
 });

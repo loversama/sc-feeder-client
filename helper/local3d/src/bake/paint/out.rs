@@ -154,6 +154,8 @@ pub struct Done<'a> {
     pub ground: Option<Ground>,
     /// triangles before any ground: the frame is taken from these
     pub built: usize,
+    /// the first triangle of the paint file's `rocks`, which are all behind the station's
+    pub rocks_from: Option<usize>,
     pub lamps: Vec<[f64; 4]>,
     pub own: Vec<Lamp>,
     pub sun: [f64; 3],
@@ -369,6 +371,19 @@ fn thin(near: &[Near], index: &[u32], target: usize, pictures: Option<&[f32]>, e
             })
         })
         .collect();
+    (corners, idx)
+}
+
+/// The station and its rocks thinned each to their own number, one behind the other. `rocks`: the first triangle that
+/// is a rock, and how many the rocks get.
+fn level(near: &[Near], index: &[u32], target: usize, rocks: Option<(usize, usize)>, pictures: Option<&[f32]>, error: Option<f32>) -> (Vec<Near>, Vec<u32>) {
+    let Some((from, own)) = rocks else { return thin(near, index, target, pictures, error) };
+    let (station, rock) = index.split_at(from * 3);
+    let (mut corners, mut idx) = thin(near, station, target, pictures, error);
+    let (more, those) = thin(near, rock, own, pictures, error);
+    let base = corners.len() as u32;
+    idx.extend(those.into_iter().map(|i| i + base));
+    corners.extend(more);
     (corners, idx)
 }
 
@@ -609,7 +624,7 @@ impl Painting<'_> {
                             }
                         }
                         // on a ground the picture runs out in a soft round, or it lies on the map as a square
-                        let out_round = if self.round { ((1.0 - (px_x + 0.5 - w as f64 / 2.0).hypot(px_y + 0.5 - w as f64 / 2.0) / (w as f64 / 2.0)) / 0.3).clamp(0.0, 1.0) } else { 1.0 };
+                        let out_round = if self.round { ((1.0 - libm::hypot(px_x + 0.5 - w as f64 / 2.0, px_y + 0.5 - w as f64 / 2.0) / (w as f64 / 2.0)) / 0.3).clamp(0.0, 1.0) } else { 1.0 };
                         let fade = if s.ground { 1.0 - warm.clamp(0.0, 1.0) } else { 1.0 } * out_round;
                         for j in 0..3 {
                             px[k * 4 + j] = byte(sky.tone(col[j]) * 255.0 * keep[j]);
@@ -632,7 +647,7 @@ impl Painting<'_> {
                     let mut x = (cx - rad).floor().max(0.0);
                     while x <= (cx + rad).ceil().min(w as f64 - 1.0) {
                         let k = y as usize * w + x as usize;
-                        let d = (x + 0.5 - cx).hypot(y + 0.5 - cy) / rad;
+                        let d = libm::hypot(x + 0.5 - cx, y + 0.5 - cy) / rad;
                         x += 1.0;
                         if d >= 1.0 || px[k * 4 + 3] == 0 || depth_of[k] as f64 > l.at[2] + 40.0 {
                             continue;
@@ -658,7 +673,7 @@ impl Painting<'_> {
                 let mut x = (cx - rad).floor().max(0.0);
                 while x <= (cx + rad).ceil().min(w as f64 - 1.0) {
                     let k = y as usize * w + x as usize;
-                    let d = (x + 0.5 - cx).hypot(y + 0.5 - cy) / rad;
+                    let d = libm::hypot(x + 0.5 - cx, y + 0.5 - cy) / rad;
                     x += 1.0;
                     if d >= 1.0 || depth_of[k] as f64 > l.at[2] + 8.0 {
                         continue;
@@ -738,7 +753,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
                 }
             }
         }
-        let flat = d.sun[0].hypot(d.sun[1]);
+        let flat = libm::hypot(d.sun[0], d.sun[1]);
         let (hx, hy, rise) = (d.sun[0] / flat, d.sun[1] / flat, d.sun[2] / flat);
         cast.par_iter_mut().enumerate().for_each(|(i, cast)| {
             let v = d.corners[i][0] as usize;
@@ -766,7 +781,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
             }
             let v = d.corners[i][0] as usize;
             let (x, y) = (p[v * 3], p[v * 3 + 1]);
-            let t = ((ground.apart(x, y) + wave(x, y) * (to - from) * 0.13 - from) / (to - from)).max((x.hypot(y) - out) / (gone - out)).clamp(0.0, 1.0);
+            let t = ((ground.apart(x, y) + wave(x, y) * (to - from) * 0.13 - from) / (to - from)).max((libm::hypot(x, y) - out) / (gone - out)).clamp(0.0, 1.0);
             shade[i * 3 + 2] = (t * t * (3.0 - 2.0 * t)) as f32;
         }
     }
@@ -868,11 +883,13 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     // with a baked rock: `body` is the rock in the map's baked kind, `port` the station, painted
     let split = d.rock.as_ref().map_or(d.index.len(), |r| r.0 * 3);
     let (station_index, rock_index) = d.index.split_at(split);
-    let rock_mid = target("rockMid", 7000);
-    let rock_far = target("rockFar", 1800);
-    let level = |index: &[u32], target: usize| thin(&near, index, target, pictures, error);
+    let rock_mid = station["rocks"]["mid"].as_u64().map_or(7000, |v| v as usize);
+    let rock_far = station["rocks"]["far"].as_u64().map_or(1800, |v| v as usize);
+    // `rocks` counts apart what is painted; a baked rock has its own numbers
+    let rocks = |name: &str, other: usize| d.rocks_from.filter(|_| d.rock.is_none()).map(|from| (from, station["rocks"][name].as_u64().map_or(other, |v| v as usize)));
+    let (mid_rocks, far_rocks) = (rocks("mid", 12000), rocks("far", 3000));
     let ((mid, far_level), near_mesh) = rayon::join(
-        || rayon::join(|| level(station_index, mid_target), || level(station_index, far_target)),
+        || rayon::join(|| level(&near, station_index, mid_target, mid_rocks, pictures, error), || level(&near, station_index, far_target, far_rocks, pictures, error)),
         || paint_mesh(&near, station_index.to_vec(), ext, city),
     );
     let (mut mid_tris, mut far_tris) = (mid.1.len() / 3, far_level.1.len() / 3);
@@ -906,6 +923,11 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
                 *v = at(k - 1).max(at(k + 1)).max(at(k - GRID as isize)).max(at(k + GRID as isize));
             }
         }
+    }
+    // `outline`: metres from the middle past which the map counts nothing to the shape, so that loose rocks far out
+    // don't set how large the station opens
+    if let Some(far) = station["outline"].as_f64() {
+        h.iter_mut().for_each(|v| *v = v.min(far / r));
     }
     let low = h.iter().copied().fold(f64::INFINITY, f64::min);
     let high = h.iter().copied().fold(f64::NEG_INFINITY, f64::max);
@@ -953,7 +975,7 @@ pub fn write(mut d: Done, times: &mut Times) -> R<(Map<String, Value>, Value)> {
     if !loose.is_empty() {
         let l = &family["light"]["sun"];
         let (az, el) = (f(&l["az"]) * PI / 180.0, f(&l["el"]) * PI / 180.0);
-        super::crumbs::paint(&mut big, &loose, &loose_shapes, half / r, [az.cos() * el.cos(), el.sin(), az.sin() * el.cos()]);
+        super::crumbs::paint(&mut big, &loose, &loose_shapes, half / r, [libm::cos(az) * libm::cos(el), libm::sin(el), libm::sin(az) * libm::cos(el)]);
     }
     let mut small = resize(&big, 192, 192);
     for px in small.data.chunks_exact_mut(4) {

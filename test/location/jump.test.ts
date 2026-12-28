@@ -66,14 +66,17 @@ function app(start: Content = { text: 'my note' }) {
   });
   const watch = new SituationWatch();
   let chat = false;
+  let pasted = false;
   const situation = (now: number) => service.liveSince === null ? null : watch.next(o.motion, service.carried, { gapS: 30, liveSince: service.liveSince, inTown: false }, now);
   const deps: AutoDeps = {
     keys: {
       send(scan, up) {
-        if (!up && scan === SCAN.escape) chat = false;
+        if (!up && scan === 0x2f && chat) pasted = true;
         if (!up && scan === SCAN.enter) {
           chat = !chat;
-          if (!chat) {
+          // the game answers a sent command, not an empty box
+          if (chat) pasted = false;
+          else if (pasted) {
             o.sent++;
             o.due = o.game.map((g) => ({ at: o.now + g.ms, put: g.put }));
           }

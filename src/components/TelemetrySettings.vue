@@ -19,9 +19,11 @@ type Settings = {
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
+  locationFromDisplay: boolean;
   compassOverlay: boolean;
   compassOrg: boolean;
   missionGoals: boolean;
+  compassMarkers: boolean;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -67,7 +69,7 @@ const shortPath = (p: string) => {
 };
 const settings = ref<Settings | null>(null);
 /** The automatic /showlocation: only on Windows, and why it stopped if it did. */
-const autoAsk = ref<{ available: boolean; status: string; reason?: string; last?: { at: number; result: string } | null } | null>(null);
+const autoAsk = ref<{ available: boolean; status: string; reason?: string; display?: boolean; last?: { at: number; result: string } | null } | null>(null);
 const lastTry = computed(() => {
   const l = autoAsk.value?.last;
   return l ? `Last automatic try ${new Date(l.at).toTimeString().slice(0, 5)}: ${l.result}.` : 'No automatic try yet.';
@@ -324,6 +326,9 @@ onUnmounted(() => clearInterval(timer));
         <el-switch :model-value="settings.locationFromClipboard" aria-label="Read /showlocation from the clipboard" @change="(v: boolean) => save({ locationFromClipboard: v })" />
       </SettingRow>
       <template v-if="autoAsk?.available">
+        <SettingRow v-if="settings.locationFromClipboard" label="Read the position from the game's display" :help="autoAsk.display ? 'Reading from the game\'s display now: nothing is typed.' : 'While the game shows its position text at the top right (console command r_DisplayInfo 2), VOIDLOG reads it there, on this PC only, and types nothing.'">
+          <el-switch :model-value="settings.locationFromDisplay" aria-label="Read the position from the game's display" @change="(v: boolean) => save({ locationFromDisplay: v })" />
+        </SettingRow>
         <SettingRow label="Type /showlocation for me" help="VOIDLOG types /showlocation in the game's chat for you; RSI's terms don't allow macro programs. Only when it is needed and you are not pressing anything. What you had copied (text or a picture) is put back.">
           <el-switch :model-value="settings.locationAutoAsk" aria-label="Type /showlocation for me" @change="(v: boolean) => save({ locationAutoAsk: v })" />
         </SettingRow>
@@ -346,11 +351,14 @@ onUnmounted(() => clearInterval(timer));
           </el-select>
         </SettingRow>
       </template>
-      <SettingRow label="Compass" help="At the top of the game, in ships near planets and moons.">
+      <SettingRow label="Compass" help="At the top of the game, near planets and moons: in ships, and on foot while the game's display is read.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
       </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show mission goals on the compass">
         <el-switch :model-value="settings.missionGoals" aria-label="Show mission goals on the compass" @change="(v: boolean) => save({ missionGoals: v })" />
+      </SettingRow>
+      <SettingRow v-if="settings.compassOverlay" label="Show your map markers on the compass">
+        <el-switch :model-value="settings.compassMarkers" aria-label="Show your map markers on the compass" @change="(v: boolean) => save({ compassMarkers: v })" />
       </SettingRow>
       <SettingRow v-if="settings.compassOverlay" label="Show org members on the compass">
         <el-switch :model-value="settings.compassOrg" aria-label="Show org members on the compass" @change="(v: boolean) => save({ compassOrg: v })" />
@@ -387,7 +395,7 @@ onUnmounted(() => clearInterval(timer));
         </div>
         <div v-if="orgs === null" class="s-note">Loading your orgs…</div>
         <div v-else-if="orgsError" class="s-warn">Could not load your orgs. <el-button link size="small" @click="loadOrgs">Retry</el-button></div>
-        <div v-else-if="!orgs.length" class="s-note" data-test="orgs-empty">No verified org membership yet. Verify your RSI profile on voidlog.gg and your orgs appear here.</div>
+        <div v-else-if="!orgs.length" class="s-note" data-test="orgs-empty">No verified org membership yet. Org features need a verified RSI name: verify once on voidlog.gg.</div>
         <template v-else>
           <div class="org-list">
             <el-checkbox

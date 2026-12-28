@@ -13,9 +13,11 @@ import { pickDisplay } from '../overlay/party-overlay-settings';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { STRIP_PX, type CompassState } from '../../../shared/location/compass';
 import { Calm, StripGate, compassMay, compassState, DROP_MS, Heading, peopleOf, type OtherPosition, type Reading, type RosterSource } from './compass-state';
+import { myMarkers } from './own-markers';
+import type { OwnMarker } from '../../../shared/location/own-markers';
 import { getPartyOverlayFeed } from '../overlay/party-overlay-window';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
-import { getCarried, getLivePosition } from './location-manager';
+import { getCarried, getLivePosition, getViewDirection } from './location-manager';
 import { motionOf } from './motion';
 import { missionGoals } from './mission-goals';
 import { getRouteView } from './route-manager';
@@ -119,6 +121,12 @@ function createWindow(): BrowserWindow {
   return w;
 }
 
+/** Your own markers for the compass; the one a route goes to has its ring already. */
+function ownFor(now: number, routed: string | undefined): OwnMarker[] {
+  if (!getTelemetrySettings().compassMarkers) return [];
+  return myMarkers(now).filter((m) => m.name.toLowerCase() !== routed?.toLowerCase());
+}
+
 function tick(): void {
   const on = getTelemetrySettings().compassOverlay;
   const running = isGameRunning();
@@ -135,6 +143,7 @@ function tick(): void {
   const motion = streaming ? motionOf(s.state, now, false) : null;
   // null away from planets and moons, where the game's heading stands still (shared/location/heading.ts)
   const heading = motion?.heading ?? null;
+  const looking = motion ? getViewDirection()?.heading ?? null : null;
   let compass: CompassState | null = null;
   if (on && streaming) {
     heldAt = now;
@@ -147,10 +156,11 @@ function tick(): void {
     } else if (motion) {
       const moving = motion.aboard && !motion.landed && (motion.speed ?? 0) >= 1;
       const vehicle = s.state.sections(now).some((x) => x.name === 'vehicle');
-      const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle });
+      const way = direction.next({ aboard: motion.aboard, nose: heading, reading: lastReading(), now, moving, vehicle, view: looking });
       // the person the route box already names with a distance is not listed again
       const routed = view && way.strip === 'none' ? view.target.toLowerCase() : null;
-      const drawn = calm.next(compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals()), now);
+      const state = compassState(way, getLivePosition(), getCarried()?.point ?? null, people(now).filter((p) => p.name.toLowerCase() !== routed), now, missionGoals(), ownFor(now, view?.target));
+      const drawn = calm.next(way.seen ? { ...state, seen: true } : state, now);
       held = gate.next(drawn, now);
       // gone softly: the window stays for the fade
       if (stripDrawn && !held) hideAt = now + GOING_MS;
@@ -162,7 +172,7 @@ function tick(): void {
     held = null;
     gate.reset();
   }
-  const route = view ? boxState(view, heading, keyName(getTelemetrySettings().routeNextKey)) : null;
+  const route = view ? boxState(view, heading ?? looking, keyName(getTelemetrySettings().routeNextKey)) : null;
   if (!route && routed) {
     routed = false;
     // the game is gone: no show of leaving, just gone

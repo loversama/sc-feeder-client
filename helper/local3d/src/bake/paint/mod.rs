@@ -48,9 +48,9 @@ fn regex(v: &Value) -> R<Regex> {
 /// file. We stream paint files, so an older app meets newer ones: a key that isn't here must stop the build instead of
 /// being passed over, or the place comes out wrong with no error.
 const KEYS: &[&str] = &[
-    "bakedSource", "beacons", "bit", "bits", "bore", "boxed", "centre", "centreZ", "expect", "far", "farError", "farPicture", "family", "finer", "game", "gameLamps", "glow", "ground", "id", "keep", "lamps",
-    "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "painted", "paletteBy", "palettes",
-    "radius", "ring", "shadows", "skin", "source", "split", "spot", "spotName", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
+    "bakedSource", "beacons", "bit", "bits", "bore", "boxed", "centre", "centreZ", "expect", "far", "farError", "farPicture", "family", "finer", "floors", "game", "gameLamps", "glow", "ground", "id", "keep", "lamps",
+    "leaveOut", "light", "marks", "mid", "nameOutside", "nearMin", "night", "off", "onlyAttached", "outline", "painted", "paletteBy", "palettes",
+    "radius", "ring", "rocks", "shadows", "skin", "source", "split", "spot", "spotName", "surfaces", "thin", "thinKeepsPictures", "tips", "topSize", "turn", "v", "wear", "windows",
 ];
 /// The same for one entry of `surfaces`, and for one placed piece of `leaveOut`.
 const SURFACE_KEYS: &[&str] = &["colour", "glow", "ground", "hidden", "light", "material", "mesh", "metal", "night", "plain", "rough", "scale", "snow", "stone", "sub", "texture"];
@@ -177,6 +177,23 @@ fn far_middle(places: impl Iterator<Item = Matrix>) -> [f64; 3] {
 fn shift_of(station: &Value, away: [f64; 3]) -> [f64; 3] {
     let at = |v: &Value| v.as_f64().unwrap_or(0.0);
     [away[0] + at(&station["centre"][0]), away[1] + at(&station["centre"][1]), away[2] + at(&station["centreZ"])]
+}
+
+/// Two triangles across a part's own box, so much of its width and length, `level` of its height up, as it stands.
+/// Three corners to a triangle, each with the way the face looks.
+fn plate(lo: [f64; 3], hi: [f64; 3], share: f64, level: f64, m: &Matrix) -> Vec<([f64; 3], [f64; 3])> {
+    let mid: [f64; 2] = std::array::from_fn(|i| (lo[i] + hi[i]) / 2.0);
+    let half: [f64; 2] = std::array::from_fn(|i| (hi[i] - lo[i]) / 2.0 * share);
+    let z = lo[2] + (hi[2] - lo[2]) * level;
+    let corner = |sx: f64, sy: f64| {
+        let q = [mid[0] + sx * half[0], mid[1] + sy * half[1], z];
+        std::array::from_fn(|r| m[r][0] * q[0] + m[r][1] * q[1] + m[r][2] * q[2] + m[r][3])
+    };
+    let up: [f64; 3] = std::array::from_fn(|r| m[r][2]);
+    let long = super::js::hypot(up);
+    let up = up.map(|v| if long > 0.0 { v / long } else { 0.0 });
+    let [a, b, c, d] = [corner(-1.0, -1.0), corner(1.0, -1.0), corner(1.0, 1.0), corner(-1.0, 1.0)];
+    [a, b, c, a, c, d].into_iter().map(|p| (p, up)).collect()
 }
 
 pub fn run(a: &Args) -> R<Value> {
@@ -326,6 +343,8 @@ pub fn run(a: &Args) -> R<Value> {
     let boxed = if family["boxed"].is_null() { None } else { Some(regex(&family["boxed"]["mesh"])?) };
     // `finer`: meshes whose coarsest level loses their shape (a station's big rock seen from close by)
     let finer = if station["finer"].is_null() { None } else { Some(regex(&station["finer"])?) };
+    // `skin.full`: pieces to melt that are read at their finest, their coarser levels being only a crude shell
+    let full = if station["skin"]["full"].is_null() { None } else { Some(regex(&station["skin"]["full"])?) };
     // `skin`: rock pieces that run through one another are not drawn as they are, but melted into one surface
     let melted = if station["skin"].is_null() { None } else { Some(regex(&station["skin"]["mesh"])?) };
     let melts = |base: &str| melted.as_ref().is_some_and(|re| re.is_match(base));
@@ -335,7 +354,7 @@ pub fn run(a: &Args) -> R<Value> {
             if left(&g.base) || g.places.iter().all(Option::is_none) {
                 return Ok(None);
             }
-            let order = if g.base.contains("core_c_ring") { ["_lod3", "_lod2", "_lod4", ""] } else if finer.as_ref().is_some_and(|re| re.is_match(&g.base)) { ["_lod2", "_lod3", "_lod4", ""] } else { ["_lod4", "_lod3", "_lod2", ""] };
+            let order = if full.as_ref().is_some_and(|re| re.is_match(&g.base)) { ["", "_lod2", "_lod3", "_lod4"] } else if g.base.contains("core_c_ring") { ["_lod3", "_lod2", "_lod4", ""] } else if finer.as_ref().is_some_and(|re| re.is_match(&g.base)) { ["_lod2", "_lod3", "_lod4", ""] } else { ["_lod4", "_lod3", "_lod2", ""] };
             let Some(prims) = meshes.first(&g.base, order)? else { return Ok(None) };
             let mut lo = [f64::INFINITY; 3];
             let mut hi = [f64::NEG_INFINITY; 3];
@@ -433,12 +452,30 @@ pub fn run(a: &Args) -> R<Value> {
     }
 
     // ---- the pieces to melt, everywhere they stand, leave the list of parts ----
-    let (molten, parts): (Vec<_>, Vec<_>) = parts.into_iter().partition(|(i, _)| melts(&groups[*i].base));
+    let (molten, mut parts): (Vec<_>, Vec<_>) = parts.into_iter().partition(|(i, _)| melts(&groups[*i].base));
     let rock = molten.first().map(|(_, part)| part.kind);
     // `skin.picture`: the skin gets a baked picture of this many pixels square, lit from the pieces as they are
     let picture = station["skin"]["picture"].as_u64().map(|v| v.clamp(64, 3072) as usize);
     let mut pieces = sheet::Pieces::default();
     let mut worn: HashMap<(String, usize), u32> = HashMap::new();
+    // `skin.borrow`: a piece with no colour picture of its own wears that of the first piece that has one, laid on by
+    // place: `tile` metres a repeat, `lift` times as light
+    let borrow = &station["skin"]["borrow"];
+    let mut lender: Option<(input::Picture, Option<input::Picture>)> = None;
+    if picture.is_some() && !borrow.is_null() {
+        for (i, part) in &molten {
+            let mtl = mtlmap[&groups[*i].base][0].as_str().unwrap_or_default();
+            let (colour, normal) = surfaces.pictures_of(&mut files, mtl, part.material, false)?;
+            let Some(colour) = colour.and_then(|n| files.find(&n)) else { continue };
+            let colour = input::decode_picture(&files.bytes(&colour)?)?;
+            let normal = match normal.and_then(|n| files.find(&n)) {
+                Some(path) => Some(input::decode_picture(&files.bytes(&path)?)?),
+                None => None,
+            };
+            lender = Some((colour, normal));
+            break;
+        }
+    }
     for (i, part) in &molten {
         let count = part.corners.len();
         let mtl = mtlmap[&groups[*i].base][0].as_str().unwrap_or_default();
@@ -446,17 +483,30 @@ pub fn run(a: &Args) -> R<Value> {
             _ if picture.is_none() => 0,
             Some(&m) => m,
             None => {
-                let (colour, normal) = surfaces.pictures_of(&mut files, mtl, part.material)?;
+                let (colour, normal) = surfaces.pictures_of(&mut files, mtl, part.material, station["skin"]["colour"].is_string())?;
                 let mut read = |name: Option<String>| -> R<Option<input::Picture>> {
                     let Some(path) = name.and_then(|n| files.find(&n)) else { return Ok(None) };
                     Ok(Some(input::decode_picture(&files.bytes(&path)?)?))
                 };
-                let colour = read(colour)?.unwrap_or_else(|| {
-                    // no picture of its own: the paint's colour
-                    let [r, g, b] = part.surface.colour.map(|v| super::js::byte(surfaces::srgb(v) * 255.0));
-                    input::Picture { width: 1, height: 1, data: vec![r, g, b, 255] }
-                });
-                pieces.maps.push(sheet::Maps { colour, normal: read(normal)? });
+                let own = read(colour)?;
+                let maps = match (own, &lender) {
+                    (None, Some((colour, normal))) => sheet::Maps {
+                        colour: colour.clone(),
+                        normal: normal.clone(),
+                        tile: borrow["tile"].as_f64().unwrap_or(200.0).max(1.0),
+                        lift: borrow["lift"].as_f64().unwrap_or(1.0),
+                    },
+                    (own, _) => {
+                        let colour = own.unwrap_or_else(|| {
+                            // no picture of its own: `skin.colour`, or else the paint's colour
+                            let own = station["skin"]["colour"].as_str().map(surfaces::hex);
+                            let [r, g, b] = own.unwrap_or(part.surface.colour).map(|v| super::js::byte(surfaces::srgb(v) * 255.0));
+                            input::Picture { width: 1, height: 1, data: vec![r, g, b, 255] }
+                        });
+                        sheet::Maps { colour, normal: read(normal)?, tile: 0.0, lift: 1.0 }
+                    }
+                };
+                pieces.maps.push(maps);
                 worn.insert((mtl.to_string(), part.material), pieces.maps.len() as u32 - 1);
                 pieces.maps.len() as u32 - 1
             }
@@ -509,9 +559,17 @@ pub fn run(a: &Args) -> R<Value> {
         }
     }
 
+    // `rocks`: meshes whose triangles in the coarse levels are counted apart, so that they take none of the station's.
+    // They are laid last: one number then says where they begin
+    let rocks = if station["rocks"].is_null() { None } else { Some(regex(&station["rocks"]["mesh"])?) };
+    if let Some(re) = &rocks {
+        parts.sort_by_key(|(i, _)| re.is_match(&groups[*i].base));
+    }
+
     // ---- every part everywhere it stands, on every thread ----
     let sizes: Vec<usize> = parts.iter().map(|(i, part)| part.corners.len() * groups[*i].places.iter().flatten().count()).collect();
     let total: usize = sizes.iter().sum();
+    let mut rocks_from = rocks.as_ref().map(|re| parts.iter().zip(&sizes).filter(|((i, _), _)| !re.is_match(&groups[*i].base)).map(|(_, s)| s / 3).sum::<usize>());
     let mut soup = Soup { p: vec![0.0; total * 3], n: vec![0.0; total * 3], uv: vec![0.0; total * 2], surf: vec![0; total / 3] };
     {
         let mut jobs = Vec::new();
@@ -546,7 +604,7 @@ pub fn run(a: &Args) -> R<Value> {
         let v = &station["bore"];
         let q: [f64; 3] = std::array::from_fn(|i| f(&v["at"][i]));
         let q = turn.map_or(q, |t| std::array::from_fn(|r| t[r][0] * q[0] + t[r][1] * q[1] + t[r][2] * q[2]));
-        bore::Bore { at: std::array::from_fn(|i| q[i] - shift[i]), radius: f(&v["radius"]), depth: f(&v["depth"]) }
+        bore::Bore { at: std::array::from_fn(|i| q[i] - shift[i]), radius: f(&v["radius"]), depth: f(&v["depth"]), lip: v["lip"].as_f64().unwrap_or(bore::LIP) }
     });
     let mut skinned = Value::Null;
     let mut baked: Option<(skin::Skin, i32)> = None;
@@ -677,7 +735,7 @@ pub fn run(a: &Args) -> R<Value> {
                 }
             }
             let c: [f64; 3] = std::array::from_fn(|i| (wlo[i] + whi[i]) / 2.0);
-            let r = c[0].hypot(c[1]);
+            let r = libm::hypot(c[0], c[1]);
             let outw = [c[0] / r, c[1] / r, 0.0];
             let side = [-outw[1], outw[0], 0.0];
             let far = [wlo[0], whi[0]].into_iter().flat_map(|x| [wlo[1], whi[1]].map(|y| x * outw[0] + y * outw[1])).fold(f64::NEG_INFINITY, f64::max);
@@ -704,7 +762,28 @@ pub fn run(a: &Args) -> R<Value> {
             }
         }
     }
-    // the library splits a beacon by colour; in the game it is one mesh
+    // `floors`: a plain plate of our own inside the frames of hangars that stand open, which are holes from above
+    let floors = &station["floors"];
+    if !floors.is_null() {
+        let which = regex(&floors["mesh"])?;
+        let mut paint = plain(hex(floors["colour"].as_str().unwrap_or("")));
+        paint.rough = 0.9;
+        let mut kind = None;
+        let (share, level) = (floors["share"].as_f64().unwrap_or(0.8), floors["level"].as_f64().unwrap_or(0.3));
+        for (i, g) in groups.iter().enumerate() {
+            let Some(&(lo, hi)) = boxes.get(&i) else { continue };
+            if !which.is_match(&g.base) || left(&g.base) {
+                continue;
+            }
+            let kind = *kind.get_or_insert_with(|| surfaces.add(paint));
+            for m in g.places.iter().flatten() {
+                for (p, n) in plate(lo, hi, share, level, m) {
+                    push(&mut soup, p, n);
+                }
+                soup.surf.extend([kind, kind]);
+            }
+        }
+    }
     let beacon = Regex::new(r"secdock_beacon_[a-z](_lamp)?\.cgfm$").unwrap();
     for (_, path, m) in &rows {
         if beacon.is_match(path) {
@@ -769,7 +848,16 @@ pub fn run(a: &Args) -> R<Value> {
         split,
     );
     if rays > 0 {
-        soup = refine(&tree, &lit, &soup);
+        match rocks_from {
+            // halved in two goes, so that where the rocks begin is known afterwards
+            Some(at) => {
+                let tail = soup.split_off(at);
+                soup = refine(&tree, &lit, &soup);
+                rocks_from = Some(soup.surf.len());
+                soup.append(refine(&tree, &lit, &tail));
+            }
+            None => soup = refine(&tree, &lit, &soup),
+        }
     }
     times.lap("halve");
     let mut rock_sheet = None;
@@ -786,6 +874,7 @@ pub fn run(a: &Args) -> R<Value> {
         let glow = sheet::GLOW * station["skin"]["glow"].as_f64().unwrap_or(1.0);
         // `skin.cracks`, `skin.hard`: how sharp the rock looks
         lights.cracks = station["skin"]["cracks"].as_f64().unwrap_or(lights.cracks);
+        lights.shade = station["skin"]["shade"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
         lights.hard = station["skin"]["hard"].as_f64().unwrap_or(0.0).clamp(0.0, 1.0);
         // `skin.pale`, `skin.crevice`: less bright speckle, darker cracks in the body
         lights.pale = station["skin"]["pale"].as_f64().unwrap_or(lights.pale).max(0.4);
@@ -823,6 +912,7 @@ pub fn run(a: &Args) -> R<Value> {
         surfaces,
         ground,
         built,
+        rocks_from,
         lamps,
         own,
         sun,
@@ -892,6 +982,15 @@ mod tests {
         assert_eq!(shift_of(&json!({ "centre": [1.0, -2.0] }), [10.0, 20.0, 30.0]), [11.0, 18.0, 30.0]);
         assert_eq!(shift_of(&json!({ "centre": [1.0, -2.0], "centreZ": -147.0 }), [0.0; 3]), [1.0, -2.0, -147.0]);
         assert!(known(&json!({ "centreZ": -147, "gameLamps": true })).is_ok());
+    }
+
+    #[test]
+    fn a_floor_lies_inside_its_frame_and_looks_up() {
+        let m = [[1.0, 0.0, 0.0, 100.0], [0.0, 1.0, 0.0, 0.0], [0.0, 0.0, 1.0, 10.0]];
+        let got = super::plate([-10.0, -20.0, 0.0], [10.0, 20.0, 8.0], 0.5, 0.25, &m);
+        assert_eq!(got.len(), 6);
+        assert!(got.iter().all(|(p, n)| (p[0] - 100.0).abs() == 5.0 && p[1].abs() == 10.0 && p[2] == 12.0 && *n == [0.0, 0.0, 1.0]));
+        assert!(known(&json!({ "floors": {} })).is_ok());
     }
 
     #[test]

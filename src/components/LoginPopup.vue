@@ -34,7 +34,16 @@
       </form>
     </div>
 
+    <div v-else-if="inBrowser" class="initial-options-section">
+      <p class="browser-note" role="status">Finish in your browser.</p>
+      <button type="button" @click="cancelBrowser" class="btn-secondary">Cancel</button>
+    </div>
+
     <div v-else class="initial-options-section">
+      <p v-if="error" class="error-message" role="alert">{{ error }}</p>
+      <button type="button" @click="continueWithDiscord" :disabled="isLoading" class="btn-discord">
+        Continue with Discord
+      </button>
       <button @click="showLogin" :disabled="isLoading" class="btn-primary">
         Login
       </button>
@@ -55,6 +64,28 @@ import { ref, reactive, watch } from 'vue'
 const isLoading = ref(false)
 const error = ref<string>('')
 const showLoginForm = ref(false)
+const inBrowser = ref(false)
+
+const continueWithDiscord = async () => {
+  error.value = ''
+  inBrowser.value = true
+  try {
+    const result = await window.logMonitorApi.authLoginInBrowser()
+    if (result.success) {
+      await window.logMonitorApi.authLoginSuccess()
+      await window.logMonitorApi.authCloseLoginWindow()
+    } else if (!result.cancelled) {
+      error.value = result.error || 'Sign-in did not work. Please try again.'
+    }
+  } catch (err) {
+    error.value = 'Sign-in did not work. Please try again.'
+    console.error('Browser sign-in error:', err)
+  } finally {
+    inBrowser.value = false
+  }
+}
+
+const cancelBrowser = () => window.logMonitorApi.authCancelBrowserLogin()
 
 // Form data
 const loginForm = reactive({
@@ -133,7 +164,7 @@ watch(showLoginForm, async (newValue) => {
       await window.logMonitorApi?.authResizeLoginWindow(800)
     } else {
       // Back to initial view - resize to original height
-      await window.logMonitorApi?.authResizeLoginWindow(500)
+      await window.logMonitorApi?.authResizeLoginWindow(560)
     }
   } catch (error) {
     console.error('Failed to resize login window:', error)
@@ -142,6 +173,23 @@ watch(showLoginForm, async (newValue) => {
 </script>
 
 <style scoped>
+.btn-discord {
+  width: 100%;
+  padding: 12px;
+  margin-bottom: 10px;
+  border: none;
+  border-radius: 5px;
+  background: #5865f2;
+  color: #fff;
+  font-family: inherit;
+  font-size: 1em;
+  cursor: pointer;
+}
+.btn-discord:hover { background: #4752c4; }
+.btn-discord:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.btn-discord:disabled { opacity: 0.6; cursor: default; }
+.browser-note { margin: 0 0 8px; text-align: center; }
+
 .login-popup-container {
   display: flex;
   flex-direction: column;

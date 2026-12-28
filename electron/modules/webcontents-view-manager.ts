@@ -1,3 +1,4 @@
+import { ownProfilePath } from '../../shared/own-name';
 import { pageMayHaveSignIn, signInAllowedFor } from './site-guard';
 import { BaseWindow, WebContentsView, session, Rectangle, app } from 'electron';
 import path from 'node:path';
@@ -455,15 +456,11 @@ export class WebContentsViewManager {
         switch (section) {
             case 'profile':
                 if (currentTokens?.user?.username) {
-                    url += `/user/${currentTokens.user.username}`;
+                    url += ownProfilePath(currentTokens.user);
                 } else {
                     // Use last known username when not authenticated
                     const lastKnownUser = getLastLoggedInUser();
-                    if (lastKnownUser) {
-                        url += `/user/${lastKnownUser}`;
-                    } else {
-                        url += '/profile';
-                    }
+                    url += lastKnownUser ? ownProfilePath(null, lastKnownUser) : '/profile';
                 }
                 break;
             case 'leaderboard':

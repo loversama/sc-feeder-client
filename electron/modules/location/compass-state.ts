@@ -4,6 +4,7 @@ import { bearing, bodyById, groundDistance, pointOf, spotOn, wrap180, mod, type 
 import { cardinal, GOALS_MAX, KIND_RANK, LIST_MAX, PEOPLE_MAX, type CompassMarker, type CompassState, type StripKind } from '../../../shared/location/compass';
 import type { OverlayRoster } from '../../../shared/overlay/overlay-resolve';
 import type { MissionGoal } from '../../../shared/missions/goals';
+import { NEAR_M, type OwnMarker } from '../../../shared/location/own-markers';
 
 /** Somebody whose position you may see. */
 export type OtherPosition = {
@@ -122,10 +123,31 @@ export function goalMarkers(me: LivePosition, goals: MissionGoal[]): CompassMark
     .slice(0, GOALS_MAX);
 }
 
-export type Direction = { strip: StripKind; heading: number; ship?: boolean };
+/** At most this many of your own markers, nearest first. */
+export const OWN_MAX = 3;
+
+/** Your own markers within a million miles, in your system: on your planet or moon with the way there. */
+export function ownMarks(me: LivePosition, myPoint: Vec | null, markers: OwnMarker[], now: number): CompassMarker[] {
+  const body = me.bodyId ? bodyById(me.bodyId) : null;
+  const from = body ? pointOf(body, me, now) : myPoint;
+  const approx = me.estimate || me.error >= UNCONFIRMED_M;
+  const out: CompassMarker[] = [];
+  for (const o of markers) {
+    if (!from || o.system !== me.system) continue;
+    const at = o.bodyId ? bodyById(o.bodyId) : null;
+    const point = o.bodyId ? (at ? pointOf(at, o, now) : null) : o.space;
+    if (!point || apart(from, point) > NEAR_M) continue;
+    const w = o.bodyId ? wayTo(me, o) : null;
+    out.push({ key: o.key, label: o.name, kind: 'marker', approx, bearing: w?.bearing ?? (body ? bearing(me, spotOn(body, point, now)) : 0), distance: w?.distance ?? apart(from, point) });
+  }
+  return out.sort((a, b) => a.distance - b.distance).slice(0, OWN_MAX);
+}
+
+/** `seen`: the heading is where the camera looks (read off the screen), which comes in steps. */
+export type Direction = { strip: StripKind; heading: number; ship?: boolean; seen?: boolean };
 
 /** The strip for what is known: the people on it, or under it in a list when it has no direction. */
-export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = []): CompassState {
+export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = [], own: OwnMarker[] = []): CompassState {
   // a position out in space has no north, whatever is remembered
   const strip: StripKind = me && !me.bodyId ? 'none' : direction.strip;
   const heading = strip === 'none' ? 0 : Math.round(direction.heading * 10) / 10;
@@ -135,6 +157,8 @@ export function compassState(direction: Direction, me: LivePosition | null, myPo
   const more = people.length - markers.length;
   // goals take what room people leave
   if (me) markers.push(...goalMarkers(me, goals).slice(0, max - markers.length));
+  // then your own markers
+  if (me) markers.push(...ownMarks(me, myPoint, own, now).slice(0, max - markers.length));
   // The nearest listed place, as long as it is not underfoot and there is a place left.
   if (me?.near && me.near.distance > 150 && markers.length < max) markers.push({ key: `place:${me.near.id}`, label: me.near.name, bearing: me.near.bearing, distance: me.near.distance, kind: 'place' });
   // a list has no strip to show where: on a planet or moon the direction is said instead
@@ -165,11 +189,14 @@ export type DirectionInput = {
   moving?: boolean;
   /** The game still sends a ship. */
   vehicle?: boolean;
+  /** Where the camera looks on the planet one is on, from the game's own display; null without it. */
+  view?: number | null;
 };
 
 /**
- * Which way the strip is turned. In a ship: the nose. On foot the game sends no direction at all: the way walked
- * between two real readings, and right after getting out the ship's last heading. Nothing else ever turns it.
+ * Which way the strip is turned. In a ship: the nose. Else, with the game's own display read, where the camera looks.
+ * Without it the game sends no direction on foot: the way walked between two real readings, and right after getting
+ * out the ship's last heading.
  */
 export class Heading {
   #aboard: boolean | null = null;
@@ -185,6 +212,13 @@ export class Heading {
   #adrift = false;
 
   next(i: DirectionInput): Direction {
+    const way = this.#telemetry(i);
+    // the ship's nose comes first; where there is none, what the camera looks at
+    const view = i.view ?? null;
+    return view === null || (i.aboard && (i.nose !== null || way.strip === 'nose')) ? way : { strip: 'nose', heading: view, seen: true };
+  }
+
+  #telemetry(i: DirectionInput): Direction {
     const fresh = !!i.reading && i.reading.at > this.#seen ? i.reading : null;
     if (fresh) this.#seen = fresh.at;
     if (i.aboard) return this.#flying(i);
@@ -282,9 +316,9 @@ export class Calm {
       return { ...m, bearing: Math.round(v.bearing * 10) / 10, distance: Math.round(v.distance), approx: v.approx };
     });
     this.#marks = kept;
-    // the ship's nose is followed as it is; a way walked changes in steps, so the strip glides there
+    // the ship's nose is followed as it is; a way walked or a camera read changes in steps, so the strip glides there
     const off = this.#heading === null ? 0 : wrap180(state.heading - this.#heading);
-    const heading = state.strip !== 'walked' || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
+    const heading = (state.strip !== 'walked' && !state.seen) || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
     this.#heading = state.strip === 'none' ? null : heading;
     return { ...state, heading, markers };
   }

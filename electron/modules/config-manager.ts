@@ -119,12 +119,15 @@ const schema = {
   overlayHotkey: { type: 'string', default: 'CommandOrControl+Alt+O' },
   /** Read the game's /showlocation line from the clipboard (only while the game runs) */
   locationFromClipboard: { type: 'boolean', default: true },
+  /** Read the position from the game's own debug text on screen (r_DisplayInfo 2), whenever it is there */
+  locationFromDisplay: { type: 'boolean', default: true },
   /** Compass strip at the top of the game */
   compassOverlay: { type: 'boolean', default: true },
   /** Org members on the compass, too */
   compassOrg: { type: 'boolean', default: false },
   /** Goals of your missions on the compass */
   missionGoals: { type: 'boolean', default: true },
+  compassMarkers: { type: 'boolean', default: true },
   /** Send /showlocation in the game by itself (Windows) */
   locationAutoAsk: { type: 'boolean', default: true },
   /** Smallest time between two, seconds (10..30) */
@@ -479,9 +482,11 @@ export type TelemetrySettings = {
   telemetryRecord: boolean;
   figureColours: 'voidlog' | 'real';
   locationFromClipboard: boolean;
+  locationFromDisplay: boolean;
   compassOverlay: boolean;
   compassOrg: boolean;
   missionGoals: boolean;
+  compassMarkers: boolean;
   locationAutoAsk: boolean;
   locationAskGap: number;
   locationAskKey: number;
@@ -490,7 +495,7 @@ export type TelemetrySettings = {
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'compassOrg', 'missionGoals', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'locationFromDisplay', 'compassOverlay', 'compassOrg', 'missionGoals', 'compassMarkers', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {

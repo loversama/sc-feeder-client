@@ -234,7 +234,7 @@ onBeforeUnmount(() => {
 const empty = computed(() => {
   if (signedOut.value) return 'Sign in to see your party and your org mates here.';
   if (offline.value) return 'No connection to VOIDLOG.GG. This page fills again once it is back.';
-  if (props.kind === 'org' && answered.value && !orgs.value.length) return 'You are in no org here. Verify your org on voidlog.gg and it opens here.';
+  if (props.kind === 'org' && answered.value && !orgs.value.length) return 'You are in no org here. Org features need a verified RSI name: verify once on voidlog.gg.';
   if (status.value === 'connecting') return 'Connecting';
   if (items.value.length) return 'Nobody matches.';
   if (hideMe.value && frame.value.tiles.length) return 'Only you are live here. Untick "Hide me" to see your own panel.';

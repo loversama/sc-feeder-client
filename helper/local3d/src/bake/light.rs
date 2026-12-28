@@ -156,6 +156,21 @@ pub struct Soup {
     pub surf: Vec<i32>,
 }
 
+impl Soup {
+    /// Takes the triangles from number `at` on out into a soup of their own.
+    pub fn split_off(&mut self, at: usize) -> Soup {
+        Soup { p: self.p.split_off(at * 9), n: self.n.split_off(at * 9), uv: self.uv.split_off(at * 6), surf: self.surf.split_off(at) }
+    }
+
+    /// Puts another soup's triangles behind these.
+    pub fn append(&mut self, mut more: Soup) {
+        self.p.append(&mut more.p);
+        self.n.append(&mut more.n);
+        self.uv.append(&mut more.uv);
+        self.surf.append(&mut more.surf);
+    }
+}
+
 type Corner = [f64; 8];
 
 fn halve(s: &mut Sampler, out: &mut Soup, a: Corner, b: Corner, c: Corner, k: i32, depth: u32) {
@@ -410,5 +425,20 @@ mod tests {
         for threads in [3, 8] {
             assert!(with(threads) == one, "{threads} threads give other bytes than one");
         }
+    }
+}
+
+#[cfg(test)]
+mod soup_tests {
+    use super::Soup;
+
+    #[test]
+    fn a_soup_taken_apart_and_put_together_is_the_same() {
+        let soup = || Soup { p: (0..27).map(f64::from).collect(), n: (0..27).map(f64::from).collect(), uv: (0..18).map(f64::from).collect(), surf: vec![1, 2, 3] };
+        let mut head = soup();
+        let tail = head.split_off(1);
+        assert_eq!((head.surf.clone(), tail.surf.clone(), tail.p[0], tail.uv[0]), (vec![1], vec![2, 3], 9.0, 6.0));
+        head.append(tail);
+        assert_eq!((head.p, head.n, head.uv, head.surf), (soup().p, soup().n, soup().uv, soup().surf));
     }
 }

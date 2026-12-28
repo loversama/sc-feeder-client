@@ -3,7 +3,7 @@ import path from 'node:path';
 import { getCurrentLogPath, store } from './config-manager';
 import { oldLogReader } from './log-parser';
 import { setSuppressRendererUpdates } from './event-processor';
-import { ensureConnectedAndSendLogChunk, isServerAuthenticated } from './server-connection';
+import { ensureConnectedAndSendLogChunk, isServerAuthenticated, oldPiecesWaiting } from './server-connection';
 import { getAuthStatus } from './auth-manager';
 import { isGameRunning, watchGame, unwatchGame, gameChecked } from './game-state';
 import { CHUNK_SIZE, WAIT_MS, sendPaced } from './log-backup-pace';
@@ -267,6 +267,11 @@ export async function scanLogBackups(): Promise<boolean> {
           continue;
         }
 
+        if (result === 'unsent') {
+          globalBytesProcessed += fi.size; // not marked: read again by the next scan
+          continue;
+        }
+
         // Mark file as scanned
         scanned[fi.fullPath] = {
           size: fi.size,
@@ -319,16 +324,19 @@ async function processBackupFile(
   filePath: string,
   fileSize: number,
   onProgress: (bytesRead: number) => void,
-): Promise<'done' | 'stopped'> {
+): Promise<'done' | 'stopped' | 'unsent'> {
   const fh = await fs.open(filePath, 'r');
   let offset = 0;
   const parse = oldLogReader();
+  // one answer per piece: true once the server has it
+  const pieces: Array<Promise<boolean>> = [];
 
   try {
-    return await sendPaced({
+    const read = await sendPaced({
       gameRunning: isGameRunning,
       signedIn: () => getAuthStatus().isAuthenticated,
-      connected: isServerAuthenticated,
+      // a slow server: no more is read while some still wait
+      connected: () => isServerAuthenticated() && oldPiecesWaiting() < 2,
       sleep,
       next: async () => {
         if (offset >= fileSize) return false;
@@ -345,12 +353,22 @@ async function processBackupFile(
           setSuppressRendererUpdates(false);
         }
         return () => {
-          ensureConnectedAndSendLogChunk(content);
+          pieces.push(new Promise((stored) => ensureConnectedAndSendLogChunk(content, undefined, { onSent: () => stored(true), onDropped: () => stored(false) })));
           offset += bytesRead;
           onProgress(offset);
         };
       },
     });
+    if (read !== 'done') return read;
+    // The file counts as done only when the server has all of it
+    let all: boolean | undefined;
+    void Promise.all(pieces).then((answers) => (all = answers.every(Boolean)));
+    for (;;) {
+      await sleep(all === undefined ? 100 : 0);
+      if (all !== undefined) return all ? 'done' : 'unsent';
+      if (isGameRunning()) return 'stopped';
+      if (!getAuthStatus().isAuthenticated && !isServerAuthenticated()) return 'unsent';
+    }
   } finally {
     await fh.close();
   }
