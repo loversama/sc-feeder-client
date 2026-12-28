@@ -7,6 +7,7 @@
  * ended is judged by its last frame, so that one is always delivered, however short the jump.
  */
 import type { DrivePhase, TripPlace } from './trip';
+import type { JumpLine } from '../location/jump-target';
 
 /**
  * The player's own ship, in the units of the server's people[].live.vessel (0..100 whole numbers), so the map draws
@@ -44,6 +45,8 @@ export type MapFrame = {
    * null: there is none (a jump, ended, not read yet). Only here, for the same page on the same PC.
    */
   exact?: MapOwnExact | null;
+  /** Only for the app's own map too: where a short jump round a body seems to go (location/jump-target.ts). */
+  jump?: JumpLine | null;
 };
 export type MapOwnExact = { at: string; fixAt: string; [field: string]: unknown };
 
@@ -95,7 +98,7 @@ export class MapFrames {
     this.#held = null;
     return [f];
   }
-  #key = (f: MapFrame) => JSON.stringify([f.place.map((p) => p.id || p.name), f.quantum?.state, f.quantum?.destination?.id, f.ship?.className ?? '', f.ship?.gear, f.ship?.boost, f.ship?.mode, f.ship?.spooled, f.ship?.landed, f.foot ? 1 : 0, f.foot?.downed, f.foot?.dead, !!f.exact]);
+  #key = (f: MapFrame) => JSON.stringify([f.place.map((p) => p.id || p.name), f.quantum?.state, f.quantum?.destination?.id, f.ship?.className ?? '', f.ship?.gear, f.ship?.boost, f.ship?.mode, f.ship?.spooled, f.ship?.landed, f.foot ? 1 : 0, f.foot?.downed, f.foot?.dead, f.jump?.to.map((t) => t.name), f.jump?.marker, f.jump?.near, !!f.exact]);
   /** The exact position without its time. */
   #spot = (f: MapFrame) => JSON.stringify(f.exact ? { ...f.exact, at: undefined } : null);
   /** Speed and height change all the time: they ride on the frames sent anyway. */
