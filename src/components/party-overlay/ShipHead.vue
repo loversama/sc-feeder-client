@@ -10,8 +10,9 @@ import { shipLabel } from '../../../shared/overlay/overlay-format';
 import { etaText, farText, jumpText } from '../../telemetry/widgets/local-format';
 import type { OverlayShip } from '../../../shared/overlay/overlay-resolve';
 import ShipDial from './ShipDial.vue';
+import MissileRing from './MissileRing.vue';
 
-const props = withDefaults(defineProps<{ ship: OverlayShip; crew: number; /** crew names on one line, when the crew is folded away */ names?: string; compact?: boolean; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean; now?: number; /** your own ship: no crew count */ own?: boolean }>(), { names: '', compact: false, fx: undefined, calm: false, now: 0, own: false });
+const props = withDefaults(defineProps<{ /** one is coming, and the crew rows are not shown */ missile?: boolean; ship: OverlayShip; crew: number; /** crew names on one line, when the crew is folded away */ names?: string; compact?: boolean; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean; now?: number; /** your own ship: no crew count */ own?: boolean }>(), { names: '', compact: false, fx: undefined, calm: false, now: 0, own: false });
 const pct = (n: number | null) => (n === null ? '—' : `${Math.round(n)}%`);
 
 /** NAV in one word, where the crew count stands. A number only when the game gives one (your own drive). */
@@ -57,8 +58,10 @@ const trip = computed(() => {
       <div class="ship-name">
         <span class="model" :title="shipLabel(ship.className).model">{{ shipLabel(ship.className).model }}</span>
         <span v-if="!drive" class="maker">{{ shipLabel(ship.className).maker }}</span>
-        <span v-if="drive" class="crew-count drive" data-test="drive">{{ drive }}</span>
-        <span v-else-if="!own" class="crew-count">{{ crew }} crew</span>
+        <span v-if="drive" class="crew-count drive" :class="{ away: missile }" data-test="drive">{{ drive }}</span>
+        <span v-else-if="!own" class="crew-count" :class="{ away: missile }">{{ crew }} crew</span>
+        <!-- the crew is folded away: on the ship, where the count stands -->
+        <MissileRing v-if="missile" :calm="calm" class="on-count" />
       </div>
       <div class="ship-stats">
         <span><b>Hull</b> <em :class="{ bad: ship.hull !== null && ship.hull < 25 }">{{ pct(ship.hull) }}</em></span>
@@ -115,4 +118,7 @@ const trip = computed(() => {
 .ship-stats em.off { color: var(--sh-dim, #a1a1ae); }
 .compact .ship-stats { margin-top: 1px; }
 .crew-inline { margin-top: 3px; font-size: 11px; color: var(--sh-dim, #a1a1ae); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ship-name { position: relative; }
+.away { visibility: hidden; }
+.on-count { position: absolute; right: 0; top: 50%; margin-top: -8px; }
 </style>

@@ -10,8 +10,8 @@ export function doings() {
   // One memory per panel and ship: who reports the ship may change, and with it the name it is reported under.
   const states = new Map<string, SituationState>();
   return {
-    step(id: string, ship: Ship, trip: Trip | null, at: number): Doing {
-      const s = stepSituation(states.get(id) ?? null, { at, ship: { ...ship, vehicleKey: `${id} ${ship.className}` }, trip: trip?.stage ?? null });
+    step(id: string, ship: Ship, trip: Trip | null, at: number, ageMs = 0): Doing {
+      const s = stepSituation(states.get(id) ?? null, { at, ship: { ...ship, vehicleKey: `${id} ${ship.className}` }, trip: trip?.stage ?? null, ageMs });
       states.set(id, s);
       return { now: s.now, shields: s.shields, faces: s.faces, problems: s.problems };
     },

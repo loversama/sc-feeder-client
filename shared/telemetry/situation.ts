@@ -14,6 +14,7 @@
  */
 import { faceLabel, shieldFaceColor, type Ship } from './live-model';
 import type { TripStage } from './trip';
+import { MISSILE_STALE_MS, missileAlarm, stepMissile, type MissileAlarm, type MissileMemo } from './missile';
 
 export type Situation = 'cruise' | 'fight' | 'jump' | 'landing' | 'damage';
 export type ShieldState = 'unknown' | 'up' | 'off' | 'down' | 'empty';
@@ -28,6 +29,8 @@ export type SituationReading = {
   /** null = not known (another player, or an older game version). A jump is then not guessed. */
   trip: TripStage | null;
   busy?: boolean;
+  /** how old the data is, where known */
+  ageMs?: number;
 };
 
 export type SituationState = {
@@ -46,6 +49,7 @@ export type SituationState = {
   _wantSince: number;
   _facesUp: boolean[];
   _since: Partial<Record<ProblemKey, number>>;
+  _missile: MissileMemo | null;
 };
 
 export const SETTLE_MS = 3000;
@@ -75,12 +79,12 @@ function shieldState(s: Ship, before: ShieldState, trip: TripStage | null): Shie
   return gen && (before === 'up' || before === 'down') ? 'down' : 'empty';
 }
 
-function findProblems(s: Ship, shields: ShieldState, facesUp: boolean[]): Problem[] {
+function findProblems(s: Ship, shields: ShieldState, facesUp: boolean[], missile: MissileAlarm): Problem[] {
   const out: Problem[] = [];
   const add = (key: ProblemKey, level: 'warn' | 'bad', title: string) => out.push({ key, level, title });
   const flying = !!s.flight && !grounded(s);
   const nav = s.mode === 'navigation';
-  if (lit(s, 'misl')) add('missile', 'bad', 'Missile incoming');
+  if (missile) add('missile', 'bad', missile === 'incoming' ? 'Missile incoming' : 'Missile warning');
   if (shields === 'down') add('shields', 'bad', 'Shields down');
   else if (shields === 'up' && s.faces.length > 1) {
     const gone = s.faces.flatMap((f, i) => (f === 0 && facesUp[i] ? [faceLabel(s.faces.length, i)] : []));
@@ -106,8 +110,14 @@ export function stepSituation(prev: SituationState | null, r: SituationReading):
   const shields = shieldState(s, p?.shields ?? 'unknown', r.trip);
   const facesUp = s.faces.map((f, i) => shields === 'up' && (f > 0 || (p?._facesUp[i] ?? false)));
 
+  // (old data: nothing is said, and what comes next is seen for the first time)
+  const misl = s.lamps.find((l) => l.key === 'misl');
+  const heard = s.hasLamps && (r.ageMs ?? 0) < MISSILE_STALE_MS;
+  const memo = heard ? stepMissile(p?._missile ?? null, misl?.level === 'bad' ? (misl.blink ? 'flashing' : 'on') : null, r.at) : null;
+  const missile = memo ? missileAlarm(memo, r.at) : null;
+
   const since: SituationState['_since'] = {};
-  const problems = findProblems(s, shields, facesUp)
+  const problems = findProblems(s, shields, facesUp, missile)
     .filter((x) => {
       since[x.key] = p?._since[x.key] ?? r.at;
       return AT_ONCE.has(x.key) || r.at - since[x.key]! >= SETTLE_MS;
@@ -115,7 +125,7 @@ export function stepSituation(prev: SituationState | null, r: SituationReading):
     .sort((a, b) => Number(b.level === 'bad') - Number(a.level === 'bad'));
 
   const bumped = grounded(s) || (s.altitude !== null && s.altitude < LOW_M);
-  const struck = lit(s, 'hit') || lit(s, 'misl') || (!bumped && p?._hull != null && s.hull !== null && s.hull < p._hull);
+  const struck = lit(s, 'hit') || missile === 'incoming' || (!bumped && p?._hull != null && s.hull !== null && s.hull < p._hull);
   const fightUntil = struck ? r.at + FIGHT_MS : (p?._fightUntil ?? 0);
 
   const want: Situation = r.trip && JUMP.has(r.trip) ? 'jump'
@@ -130,7 +140,7 @@ export function stepSituation(prev: SituationState | null, r: SituationReading):
   // With the shields up, a side at zero is down, also when it already was as we started looking.
   const faces = s.faces.map((f): ShieldState => (f > 0 ? 'up' : shields === 'up' ? 'down' : shields));
 
-  return { now, shields, faces, problems, _at: r.at, _ship: s.vehicleKey, _hull: s.hull, _fightUntil: fightUntil, _want: want, _wantSince: wantSince, _facesUp: facesUp, _since: since };
+  return { now, shields, faces, problems, _at: r.at, _ship: s.vehicleKey, _hull: s.hull, _fightUntil: fightUntil, _want: want, _wantSince: wantSince, _facesUp: facesUp, _since: since, _missile: memo };
 }
 
 export type ShieldLevel = { pct: number; text: string; color: string; down: boolean };

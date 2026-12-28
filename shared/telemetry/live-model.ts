@@ -331,7 +331,7 @@ export function buildShip(v: Obj, w: Obj | undefined, locked = false): Ship {
     readouts,
     lamps,
     hasLamps: !!v.annunciators,
-    warnings: lamps.filter((l) => l.level === 'warn' || l.level === 'bad').map((l) => ({ key: l.key, level: l.level as 'warn' | 'bad' })),
+    warnings: lamps.filter((l) => (l.key === 'misl' ? l.level === 'bad' && l.blink : l.level === 'warn' || l.level === 'bad')).map((l) => ({ key: l.key, level: l.level as 'warn' | 'bad' })),
     power: v.power ? POWER_KEYS.filter(([k]) => !OPTIONAL_POWER.has(k) || k in v.power).map(([k, label]) => ({ label, on: truthy(v.power[k]) })) : [],
     ifcs,
     chips,

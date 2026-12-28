@@ -18,7 +18,7 @@ export function readSeat(): Reading {
   const actor = service.state.section('actor', now) as Record<string, any> | undefined;
   const trip = service.local.snapshot(now)?.trip?.stage ?? null;
   const aboard = !!vehicle && !!(vehicle.name || vehicle.class_name);
-  situation = aboard ? stepSituation(situation, { at, ship: buildShip(vehicle!, service.state.section('weapons', now) as any), trip }) : null;
+  situation = aboard ? stepSituation(situation, { at, ship: buildShip(vehicle!, service.state.section('weapons', now) as any), trip, ageMs: now - service.state.lastFrameAt }) : null;
   const seated = enumShort(actor?.state?.locomotion) === 'seated';
   return {
     at,
