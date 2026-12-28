@@ -16,7 +16,6 @@ export interface EventStoreEvents {
   'event-added': (event: KillEvent) => void;
   'event-updated': (event: KillEvent) => void;
   'search-results': (results: EventSearchResult) => void;
-  'stats-updated': (stats: EventStoreStats) => void;
 }
 
 export interface EventStoreStats {
@@ -91,7 +90,6 @@ export class EventStore extends EventEmitter {
 
       // Emit initial events to UI
       this.emit('events-updated', this.memoryCache);
-      this.emitStats();
     } catch (error) {
       logger.error(MODULE_NAME, 'Failed to initialize EventStore:', error);
       logger.error(MODULE_NAME, 'Error details:', {
@@ -171,7 +169,6 @@ export class EventStore extends EventEmitter {
 
       this.emit(isNew ? 'event-added' : 'event-updated', targetEvent);
       this.emit('events-updated', this.memoryCache);
-      this.emitStats();
 
       // Send to renderer (skip during backup scanning)
       // Nothing to tell the feed when the row reads as it did (it would flash, or roll in while the feed is loading).
@@ -380,7 +377,6 @@ export class EventStore extends EventEmitter {
       
       // Emit updates
       this.emit('events-updated', this.memoryCache);
-      this.emitStats();
       
       // Send to renderer
       const win = getMainWindow();
@@ -448,14 +444,6 @@ export class EventStore extends EventEmitter {
         announce
       });
     }
-  }
-
-  /**
-   * Emit store statistics
-   */
-  private emitStats(): void {
-    const stats = this.getStats();
-    this.emit('stats-updated', stats);
   }
 }
 

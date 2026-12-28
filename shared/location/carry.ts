@@ -39,6 +39,13 @@ export const SAME_SPEED = 0.15;
 export const HOVER_SPEED = 1;
 /** How fast somebody can get away on foot, m/s. */
 export const FOOT_SPEED = 5;
+/**
+ * In a station or anywhere else that is not open ground, lifts, trams and another's ship move somebody on foot and
+ * telemetry says nothing of it: two readings on a real flight (Dec 27) were 11 and 13 m/s apart.
+ */
+export const TRANSIT_SPEED = 14;
+/** Further below a body's radius than this is not its surface. */
+export const UNDERGROUND_M = 5000;
 /** Faster than this is quantum travel, not flying, m/s. */
 export const MAX_FLYING_SPEED = 2500;
 /** Longest stretch between two frames that is worked out; anything more only widens the error. */
@@ -220,7 +227,7 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     n.even = false;
     n.speed = n.climb = 0;
     n.course = n.drift = undefined;
-    n.error += FOOT_SPEED * dt;
+    n.error += (n.bodyId && n.height > -UNDERGROUND_M ? FOOT_SPEED : TRANSIT_SPEED) * dt;
     n.heading = null;
     n.steadyS = 0;
     n.from = { ...c.from, steady: false };

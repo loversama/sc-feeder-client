@@ -31,12 +31,17 @@ for (const p of PLACES) if (p.parent) childrenOf.set(p.parent, [...(childrenOf.g
 // A star shares its name with its system: the name means the system, the star only answers to its own id and alias.
 for (const p of PLACES) for (const a of [p.id, ...(p.kind === 'star' ? [] : [p.name]), ...(p.aliases ?? [])]) add(key(a), p);
 
+let revision = 0;
+/** Goes up whenever places are added: what was written from the list can be written again. */
+export const placesRevision = (): number => revision;
+
 /**
  * Places and names the server learned after this list was built (shared/places/learned.ts, from the server's
  * /api/places/learned). Same as the website's registerPlaces. Never changes what an existing key means: a new place is
  * only added under ids and names no place has yet.
  */
 export function registerPlaces(places: readonly Place[], names: Readonly<Record<string, string>> = {}): void {
+  revision++;
   const setIfFree = (k: string, p: Place) => { if (k && !index.has(k)) index.set(k, p); };
   for (const p of places) {
     if (byId.has(p.id)) continue;
