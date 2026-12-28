@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { FIGHT_MS, PlaceTitleWatch, SAME_AGAIN_MS, SETTLE_MS, START_MS, gameIsInFront, namedPlace, type Arrival, type Ref, type TitleReading } from '../../shared/place-title';
+import { FIGHT_MS, PlaceTitleWatch, SAME_AGAIN_MS, SETTLE_MS, START_MS, gameIsInFront, keepRight, namedPlace, type Arrival, type Ref, type TitleReading } from '../../shared/place-title';
 
 const STANTON: Ref = { id: 'Stanton', name: 'Stanton' };
 const HURSTON: Ref = { id: 'Stanton1', name: 'Hurston' };
@@ -136,4 +136,12 @@ test('only with the game in front: not behind another window, not minimised', ()
   assert.equal(gameIsInFront(false, false), false);
   assert.equal(gameIsInFront(true, true), false);
   assert.equal(gameIsInFront(false, null), true);
+});
+
+test('the film caption keeps clear of a party list that reaches low', () => {
+  const picture = { x: 0, y: 0, width: 1920, height: 1080 };
+  assert.equal(keepRight(picture, { x: 1600, y: 100, width: 320, height: 800 }), 320);
+  assert.equal(keepRight(picture, { x: 1600, y: 100, width: 320, height: 300 }), 0);
+  assert.equal(keepRight(picture, { x: 2000, y: 100, width: 320, height: 900 }), 0);
+  assert.equal(keepRight(picture, null), 0);
 });

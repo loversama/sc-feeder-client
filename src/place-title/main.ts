@@ -1,11 +1,38 @@
 import type { PlaceTitle } from '../../shared/place-title';
+import { themeById } from '../../shared/themes';
 import { LOOKS } from './looks';
 
 declare global {
-  interface Window { placeTitleApi: { onShow(cb: (title: PlaceTitle) => void): void; done(): void } }
+  interface Window { placeTitleApi: { onShow(cb: (title: PlaceTitle, keepRight: number) => void): void; onCancel(cb: () => void): void; done(): void } }
 }
 
-window.placeTitleApi.onShow((title) => {
+/** The one on screen, and the one waiting for it to fade out. */
+let cancel: (() => void) | null = null;
+let next: { title: PlaceTitle; keepRight: number } | null = null;
+
+function play(title: PlaceTitle, keepRight: number): void {
   const look = LOOKS.find((l) => l.id === title.look) ?? LOOKS[0];
-  look.play(document.getElementById('title')!, title, () => window.placeTitleApi.done());
+  const root = document.getElementById('title')!;
+  const done = () => {
+    cancel = null;
+    const after = next;
+    next = null;
+    if (after) play(after.title, after.keepRight);
+    else window.placeTitleApi.done();
+  };
+  cancel = look.play(root, title, done, {
+    theme: themeById(document.documentElement.dataset.theme),
+    calm: window.matchMedia('(prefers-reduced-motion: reduce)').matches,
+    keepRight,
+  });
+}
+
+window.placeTitleApi.onShow((title, keepRight) => {
+  if (!cancel) return play(title, keepRight);
+  next = { title, keepRight };
+  cancel();
+});
+window.placeTitleApi.onCancel(() => {
+  next = null;
+  cancel?.();
 });

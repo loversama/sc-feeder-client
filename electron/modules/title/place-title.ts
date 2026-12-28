@@ -9,7 +9,7 @@ import { isGameRunning } from '../game-state';
 import { getTelemetryService } from '../telemetry/telemetry-manager';
 import { missileLamp } from '../../../shared/telemetry/missile';
 import { PlaceTitleWatch, type Arrival } from '../../../shared/place-title';
-import { gameInFront, registerPlaceTitleWindow, showPlaceTitle } from './place-title-window';
+import { cancelPlaceTitle, gameInFront, registerPlaceTitleWindow, showPlaceTitle } from './place-title-window';
 
 const MODULE_NAME = 'PlaceTitle';
 const DANGER = new Set(['vehicle_damaged', 'shields_down', 'countermeasure_used', 'low_health']);
@@ -30,6 +30,7 @@ export function initPlaceTitle(): void {
   service.on('event', (e: { type: string }) => {
     if (DANGER.has(e.type)) watch.danger(Date.now());
     if (DOWN.has(e.type)) downUntil = Date.now() + DOWN_MS;
+    if (DANGER.has(e.type) || DOWN.has(e.type)) cancelPlaceTitle();
     if (e.type === 'player_respawn') downUntil = 0;
   });
   service.on('frame', () => {
@@ -39,11 +40,13 @@ export function initPlaceTitle(): void {
     const snap = service.local.snapshot(now);
     const foot = service.state.self(now).foot;
     const trip = snap.trip;
+    const missile = !!missileLamp((service.state.section('vehicle', now)?.state as { annunciators?: { misl?: unknown } } | undefined)?.annunciators?.misl);
+    if (missile) cancelPlaceTitle();
     const title = watch.next({
       now,
       playing: isGameRunning() && snap.game?.stage === 'In game' && !snap.game.menu,
       down: now < downUntil || !!foot?.dead || !!foot?.downed,
-      missile: !!missileLamp((service.state.section('vehicle', now)?.state as { annunciators?: { misl?: unknown } } | undefined)?.annunciators?.misl),
+      missile,
       path: snap.where?.path ?? [],
       trip: trip ? { stage: trip.stage, target: trip.target, since: trip.since } : null,
     });

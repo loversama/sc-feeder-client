@@ -64,6 +64,14 @@ export function arrivalAt(p: Place, kind: Arrival['kind']): Arrival {
  */
 export const gameIsInFront = (hidden: boolean, foreground: boolean | null): boolean => !hidden && foreground !== false;
 
+type Box = { x: number; y: number; width: number; height: number };
+
+/** Pixels at the picture's right edge that the party list takes, when it reaches below 60 % of the height; else 0. */
+export function keepRight(picture: Box, list: Box | null): number {
+  if (!list || list.x >= picture.x + picture.width || list.x + list.width <= picture.x || list.y + list.height <= picture.y + picture.height * 0.6) return 0;
+  return Math.max(0, Math.round(picture.x + picture.width - list.x));
+}
+
 export class PlaceTitleWatch {
   /** the places you were in at the last reading; null = the next one only says where you are */
   #in: Set<string> | null = null;
