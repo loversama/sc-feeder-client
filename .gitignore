@@ -166,4 +166,19 @@ test/panels/.out-themes/
 # Made from shared/themes by scripts/themes/build.mjs
 public/themes/
 test/updates/.out/
+test/place-title/.out/
 /scripts/placetitle-preview/out/
+scripts/settings-shots/.out/
+test/panels/.out
+test/search/.out/
+test/panels/.out-people
+test/overlay-parity/.out/
+test/location/.out/
+test/themes/.out/
+test/whats-new/.out/
+scripts/whats-new/.out/
+test/panels/.out-feed
+test/panels/.out-themes/
+# Made from shared/themes by scripts/themes/build.mjs
+public/themes/
+test/updates/.out/

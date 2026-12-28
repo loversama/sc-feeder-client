@@ -8,7 +8,7 @@ import type { Theme } from '../../shared/themes/types';
 import type { PlaceTitle } from '../../shared/place-title';
 
 export const PLACE_TITLE_MS = 3800;
-const CANCEL_MS = 180;
+const CANCEL_MS = 120;
 
 /** How a theme draws lines and moves letters. */
 type Hand = 'line' | 'term' | 'glass' | 'bracket';
