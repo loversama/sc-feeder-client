@@ -277,23 +277,35 @@ const crusader: Dial = {
   at: (i, n) => middle(i, n, n === 4 && i % 2 === 1 ? 74 : 67.5),
 };
 
-/* ---- MISC: gold arcs outside, four large pointers between the letters, an inner ring with four corners ---- */
+/* ---- MISC: gold. Slim troughs outside, two scales, the letters between them, a ring with four points, a sight behind the ship ---- */
 const misc: Dial = {
-  ship: 0.86,
+  ship: 0.95,
+  fine: true,
+  letters: 88.5,
   still: [
-    // in the corners, outside the letters that turn
+    // in the corners, outside everything that turns
     { d: BETWEEN.map((d) => arrow(d, 118.5, 128.5, 2.9)).join(''), ink: 'acc2' },
-    { d: `${BETWEEN.map((p, k) => `${k ? 'L' : 'M'}${at(p - 5, 80)}L${at(p, 87)}L${at(p + 5, 80)}${turnTo(p + 85, 80, true)}`).join('')}Z`, ink: 'acc2', w: 1.6, o: 0.75 }],
-  turn: [],
+    { d: arc(0, 360, 98), ink: 'line', w: 1.4 },
+    { d: BETWEEN.map((m) => `${arc(m - 39, m - 5, 77)}L${at(m, 82.5)}${arc(m + 5, m + 39, 77, 'L')}`).join(''), ink: 'acc2', w: 1.7, o: 0.62 },
+    { d: arc(0, 360, 73.5), ink: 'line', w: 0.8, o: 0.8 },
+    { d: rays(spread(0, 5, 72).filter((d) => d % 90), 70.5, 73.5), ink: 'line', w: 0.8 },
+    { d: rays(BETWEEN, 24, 54), ink: 'line', w: 0.6, o: 0.6 },
+    { d: rays([90, 270], 24, 58), ink: 'line', w: 0.6, o: 0.6 },
+    { d: rays(BETWEEN, 55, 62), ink: 'acc2', w: 1.3 },
+  ],
+  turn: [
+    { d: rays(spread(0, 5, 72).filter((d) => d % 30), 94, 97), ink: 'line', w: 0.9 },
+    { d: rays([30, 60, 120, 150, 210, 240, 300, 330], 91.5, 97), ink: 'acc2', w: 1.2, o: 0.8 },
+  ],
   side: (i, n, level) => {
-    const all = short(i, n, 28), [c, d] = part(all, i, n, level);
+    const all = short(i, n, 32), [c, d] = part(all, i, n, level);
     return [
-      { d: softBand(all[0], all[1], 89.5, 98, 2.5), ink: 'side', o: 0.12 },
-      ...(level > 0 ? [{ d: band(c, d, 91.5, 96), ink: 'side' as const }] : []),
-      { d: softBand(all[0], all[1], 89.5, 98, 2.5), ink: 'side', w: 1.3 },
+      { d: band(all[0], all[1], 100.5, 108), ink: 'side', o: level > 0 ? 0.13 : 0.24 },
+      ...(level > 0 ? [{ d: band(c, d, 102.4, 106.1), ink: 'side' as const }] : []),
+      { d: band(all[0], all[1], 100.5, 108), ink: 'side', w: 0.8, o: 0.85 },
     ];
   },
-  at: (i, n) => middle(i, n, 71),
+  at: (i, n) => middle(i, n, 65.5),
 };
 
 /* ---- Mirai: slim troughs outside, the letters run in a band of light between the scale and a ring with four points ---- */
