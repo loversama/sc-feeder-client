@@ -282,6 +282,7 @@ export async function processKillEvent(partialEvent: Partial<KillEvent>, silentM
         missionCategory: partialEvent.missionCategory,
         missionDuration: partialEvent.missionDuration,
         objectiveText: partialEvent.objectiveText,
+        missionNote: partialEvent.missionNote,
         partyMember: partialEvent.partyMember,
         destination: partialEvent.destination,
         channelName: partialEvent.channelName,

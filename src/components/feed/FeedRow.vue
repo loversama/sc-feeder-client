@@ -9,7 +9,7 @@ import LinkedText from './LinkedText.vue';
 import type { FeedKind, PlaceRef, RowTone } from '../../../shared/feed-view';
 import type { NameRef } from '../../../shared/wiki-names';
 
-defineProps<{ kind: FeedKind; title: string; detail?: string; amount?: string; tone?: RowTone; places?: PlaceRef[]; names?: NameRef[]; time: string; count?: number; open?: boolean; nested?: boolean }>();
+defineProps<{ kind: FeedKind; title: string; detail?: string; amount?: string; tone?: RowTone; places?: PlaceRef[]; names?: NameRef[]; note?: string; time: string; count?: number; open?: boolean; nested?: boolean }>();
 
 const ICONS: Record<FeedKind, Component> = {
   purchase: ShoppingCart, place: MapPin, zone: ShieldCheck, jurisdiction: Landmark, quantum: Zap, contract: ClipboardList, objective: Target,
@@ -19,9 +19,9 @@ const ICONS: Record<FeedKind, Component> = {
 </script>
 
 <template>
-  <div class="row" :class="[`k-${kind}`, `t-${tone ?? 'neutral'}`, { nested }]" :title="[title, detail, amount].filter(Boolean).join(' · ')">
+  <div class="row" :class="[`k-${kind}`, `t-${tone ?? 'neutral'}`, { nested }]" :title="[title, note, detail, amount].filter(Boolean).join(' · ')">
     <component :is="ICONS[kind]" :size="13" class="icon" aria-hidden="true" />
-    <span class="text"><span class="title"><LinkedText :text="title" :places="places" :names="names" /></span><span v-if="detail" class="detail"><LinkedText :text="detail" :places="places" :names="names" /></span></span>
+    <span class="text"><span class="title"><LinkedText :text="title" :places="places" :names="names" /></span><span v-if="note" class="note">{{ note }}</span><span v-if="detail" class="detail"><LinkedText :text="detail" :places="places" :names="names" /></span></span>
     <span v-if="count" class="count" :class="{ open }">{{ count }}<ChevronDown :size="11" aria-hidden="true" /></span>
     <span v-if="amount" class="amount">{{ amount }}</span>
     <span class="time">{{ time }}</span>
@@ -32,9 +32,11 @@ const ICONS: Record<FeedKind, Component> = {
 .row { --c: #7d858f; display: flex; align-items: center; gap: 8px; padding: 4px 12px 4px 10px; border-left: 2px solid color-mix(in srgb, var(--c) 70%, transparent); min-width: 0; font-size: 12px; line-height: 1.5; }
 .icon { flex: none; color: var(--c); opacity: .85; }
 .text { flex: 1; min-width: 0; display: flex; gap: 8px; overflow: hidden; }
-.title, .detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.title, .note, .detail { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .title { color: var(--th-text, #b9bec5); flex: 0 1 auto; min-width: 0; }
 .detail { color: var(--th-faint, #868d96); flex: 1 50 0; min-width: 0; }
+/* gives way before the name does */
+.note { color: var(--th-faint, #868d96); font-size: 10.5px; flex: 0 100 auto; min-width: 0; align-self: center; }
 .amount { flex: none; color: #c9a545; font-variant-numeric: tabular-nums; }
 .t-good .amount { color: #6fd39a; }
 .time { flex: none; color: var(--th-faint, #7d848c); font-size: 11px; font-variant-numeric: tabular-nums; }

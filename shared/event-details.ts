@@ -2,6 +2,7 @@
  * What the event details window says, from the same pieces as the feed row: who, what happened, where.
  * Pure. What the game did not say has no row.
  */
+import { nameNote } from './name-note';
 import type { KillEvent } from './types';
 import { deathLabel, isCombatEvent, plainPlace } from './feed-events';
 import { feedRow, formatDuration, formatMoney, type FeedKind, type PlaceRef } from './feed-view';
@@ -186,7 +187,9 @@ function activity(e: KillEvent, o: DetailOptions): Body {
     const d = e as KillEvent & Record<string, any>;
     const link = x.missionLink ?? d.data?.missionLink;
     const to = missionId(e) ? o.page?.('mission', missionId(e)) : undefined;
-    if (to) facts.unshift({ label: 'Mission', value: e.missionName || link?.title || 'Mission page', to });
+    const title = nameNote(link?.title);
+    if (to) facts.unshift({ label: 'Mission', value: e.missionName || title.name || 'Mission page', to });
+    facts.push(...fact('Reward', e.missionNote ?? row.note));
   } else if (e.eventType === 'quantum_travel') {
     section = 'Trip';
     facts = [
@@ -202,7 +205,7 @@ function activity(e: KillEvent, o: DetailOptions): Body {
     facts = [
       ...linked(x.kind === 'blueprint' ? 'Blueprint' : 'Reward', x.reward ?? x.name, blueprintAsk(e).map((a) => o.page?.(a.kind as 'blueprint', a.id))[0]),
       // the server's guess, said as one
-      ...(from?.inferred === true ? linked('Likely from', from.title ?? from.missionName ?? from.name, o.page?.('mission', likelyFromId(e))) : []),
+      ...(from?.inferred === true ? linked('Likely from', nameNote(from.title ?? from.missionName ?? from.name).name || undefined, o.page?.('mission', likelyFromId(e))) : []),
     ];
   } else if (row.kind === 'purchase') {
     section = 'Purchase';

@@ -115,7 +115,7 @@ function mapActivity(type: string, d: Data): Activity | null {
       return {
         eventType: type,
         description: name ? `Contract ${verb}: ${name}` : `Contract ${verb}`,
-        fields: { missionName: name || undefined, missionId: str(d.missionId), missionOrganization: str(d.missionOrganization), missionType: str(d.missionType), missionDuration: num(d.duration) },
+        fields: { missionName: name || undefined, missionNote: str(d.missionNote), missionId: str(d.missionId), missionOrganization: str(d.missionOrganization), missionType: str(d.missionType), missionDuration: num(d.duration) },
       };
     }
     case 'mission_ended': {
