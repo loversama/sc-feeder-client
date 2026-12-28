@@ -14,6 +14,8 @@
   & .tl :is(.bar b, .type b, .kv b, .bar button.on, .bar button:hover) { color: var(--th-strong); }
   & .tl .bar.warn b { color: var(--tl-warn); }
   & .tl .bar.bad b { color: var(--tl-bad); }
+  /* the box round a shield's value keeps off the heart line */
+  & .tl .vessel .pulse { margin-top: 5px; }
   /* a message inside a list gets no brackets: they would make the list scroll */
   & .tl .scroll .tl-empty { &::before, &::after { content: none !important; } }
   /* a person drawn without gear: the theme's tint. Injured parts keep their own colours */

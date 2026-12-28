@@ -96,6 +96,8 @@ for (const name of (only === 'sweep' ? VIEWS.flatMap((v) => SIZES.map((z) => `${
     await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
     await cdp('Page.navigate', { url: `http://127.0.0.1:${servers[site].address().port}/?${query}${process.env.OWN && SHIP[theme] ? `&ship=${SHIP[theme]}` : ''}` });
     await wait(site === 'feed' ? 6500 : name.startsWith('party') ? 3600 : 2200);
+    // HIDE=<css selector>: left out of the picture, to compare everything else
+    if (process.env.HIDE) await run(`{ const s = document.createElement('style'); s.textContent = ${JSON.stringify(`${process.env.HIDE} { visibility: hidden !important; }`)}; document.head.append(s); } true`);
     if (process.env.OPEN && site === 'feed') await run(process.env.OPEN);
     if (theme !== 'default') {
       const before = await run(MEASURE);

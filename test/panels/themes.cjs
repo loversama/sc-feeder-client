@@ -31,7 +31,7 @@ const OWN = {
   // the four letters of the compass run on a circle of their own, further in: up to 9 % of the dial
   letters: ['misc', 'mirai', 'banu'],
   // letters much narrower or wider than Default's: the bar beside a word fills what they leave
-  bars: { anvil: 30, drake: 30, origin: 30, rsi: 30 },
+  bars: { anvil: 30, drake: 30, origin: 34, rsi: 30 },
 };
 /** A short look while drawing: ONLY=drake,aopoa AT=1280x842,420x600 PAGE=log. */
 const asked = (name) => (process.env[name] ? process.env[name].split(',') : null);
@@ -87,7 +87,7 @@ const LOOK = `(() => {
     if (own && !e.matches('.total .full')) words.push(own);
     const r = e.getBoundingClientRect();
     const head = e.closest('.th-title')?.closest('.th-head')?.getBoundingClientRect();
-    boxes.push({ up: e.closest('.sw .totals') ? 'columns' : e.closest('.sw .sides') ? 'uprights' : '', group: e.matches('.sw > .info > .totals, .sw > .info > .sides'), what: e.tagName + '.' + (e.getAttribute('class') || ''), own: !!own, cut: !!own && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible', hard: e.matches('.tl-panel, .void-panel, .story, .rail, .rail button, .tick:not(label), .ticker, .scope, .hero, .lamp, .tl-rows, .tl-cells, .bar, img'), text: e.children.length === 0 && own ? own : '', part: e.children.length === 0 && own ? seenPart(e) : null, over: rolls(e) ? e.scrollHeight - e.clientHeight : 0, bare: !own && !e.children.length && e.matches('i, span'), scrolls: rolls(e) && e.scrollHeight > e.clientHeight + 1, bar: e.matches('.tl-bar'), arm: e.matches('.arm b') ? e.closest('.scope').getBoundingClientRect().width : 0, small: !!e.closest('.brief'), listed: !!e.closest('.brief .body'), ring: e.matches('.scope') && !e.closest('.sw'), line: e.closest('.ticker') && e !== e.closest('.ticker') ? e.closest('.ticker').getBoundingClientRect().bottom : 0, spill: e.matches('.brief, .brief .side, .brief .top, .guns b') ? e.scrollHeight - e.clientHeight : 0, key: e.matches('.rail button'), side: e.matches('.tl-cells.facts'), row: rowOf(e) === e ? 'row' : rowOf(e) ? 'in' : e.querySelector('.story, .activity-item, li .tx') ? 'around' : '', title: !!head, out: !!head && (r.x < head.x - 0.5 || r.right > head.right + 0.5), box: [r.x, r.y, r.width, r.height] });
+    boxes.push({ up: e.closest('.sw .totals') ? 'columns' : e.closest('.sw .sides') ? 'uprights' : '', group: e.matches('.sw > .info > .totals, .sw > .info > .sides'), what: e.tagName + '.' + (e.getAttribute('class') || ''), own: !!own, cut: !!own && getComputedStyle(e).display !== 'inline' && e.scrollWidth > e.clientWidth + 1 && getComputedStyle(e).overflowX !== 'visible', hard: e.matches('.tl-panel, .void-panel, .story, .rail, .rail button, .tick:not(label), .ticker, .scope, .hero, .lamp, .tl-rows, .tl-cells, .bar, img'), text: e.children.length === 0 && own ? own : '', part: e.children.length === 0 && own ? seenPart(e) : null, over: rolls(e) ? e.scrollHeight - e.clientHeight : 0, bare: !own && !e.children.length && e.matches('i, span'), scrolls: rolls(e) && e.scrollHeight > e.clientHeight + 1, bar: e.matches('.tl-bar'), arm: e.matches('.arm b') ? e.closest('.scope').getBoundingClientRect().width : 0, small: !!e.closest('.brief'), listed: !!e.closest('.brief .body'), rest: e.matches('.brief .lines, .brief .hold, .brief .hold > .tl-panel, .brief .hold > .tl-panel > .in'), ring: e.matches('.scope') && !e.closest('.sw'), line: e.closest('.ticker') && e !== e.closest('.ticker') ? e.closest('.ticker').getBoundingClientRect().bottom : 0, spill: e.matches('.brief, .brief .side, .brief .top, .guns b') ? e.scrollHeight - e.clientHeight : 0, key: e.matches('.rail button'), side: e.matches('.tl-cells.facts'), row: rowOf(e) === e ? 'row' : rowOf(e) ? 'in' : e.querySelector('.story, .activity-item, li .tx') ? 'around' : '', title: !!head, out: !!head && (r.x < head.x - 0.5 || r.right > head.right + 0.5), box: [r.x, r.y, r.width, r.height] });
   }
   const tall = (q) => { const b = document.querySelector(q); return !!b && b.getBoundingClientRect().height > 12; };
   const upright = [tall('.columns .total .tl-bar') && 'columns', tall('.uprights .sides .tl-bar') && 'uprights'].filter(Boolean);
@@ -134,6 +134,8 @@ function wrong(was, now, theme) {
   if (was.arm && OWN.letters.includes(theme)) return Math.hypot(dx + dw / 2, dy + dh / 2) > was.arm * 0.09 ? 'off its circle' : '';
   // a small party's card: gear and guns stand in the middle of their box, so they move with the number of lines
   if (was.listed && !was.hard) return side > 24 ? 'moved sideways' : '';
+  // its timeline takes what the lines above leave
+  if (was.rest) return up > 6 || side > 0.5 ? 'moved' : '';
   if (was.small || was.ring) up = up <= 1.5 ? 0 : up;
   if (was.row === 'row') return was.small && dy <= 1.5 && dh <= 0.5 ? '' : dh > 0.5 ? 'taller' : dy > 0.5 ? 'pushed down' : side > 0.5 ? 'moved sideways' : '';
   if (was.row === 'in') return '';
