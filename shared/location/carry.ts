@@ -375,6 +375,8 @@ export function carryOn(c: Carry, m: Motion, now: number): Carry {
     if (sane(m.altitude)) (n.height = m.altitude), (n.altitude0 = m.altitude), (n.height0 = m.altitude);
     else if (m.above != null && sane(m.above)) n.height = n.site + m.above;
   }
+  // never under the ground the ship's own radar shows (the altitude less it)
+  if (m.aboard && m.above != null && sane(m.above) && sane(m.altitude)) n.height = Math.max(n.height, m.altitude - m.above);
   const body = c.bodyId ? bodyById(c.bodyId) : null;
   // out of the body's space: from here on a point in the system, which the planet no longer carries round
   if (body && body.radius + n.height > body.zone * LEAVE_ZONE) {
