@@ -44,6 +44,10 @@ export function startMemoryWatch(): void {
       return live().map((wc) => ({ pid: wc.getOSProcessId(), page: pageOf(wc), popout: wc.id === popout }));
     },
     about,
+    drawing: () => {
+      const g = app.getGPUFeatureStatus();
+      return `compositing ${g.gpu_compositing}, rasterization ${g.rasterization}, webgl ${g.webgl}`;
+    },
     log: (line) => logger.warn(MODULE_NAME, line),
     // a page that is stuck does not reload by itself: its process is ended first. The window stays where it is, and
     // the page keeps its tab and person (they are stored)
@@ -55,5 +59,6 @@ export function startMemoryWatch(): void {
     },
     now: () => performance.now(),
   });
+  app.on('child-process-gone', (_e, d) => d.type === 'GPU' && d.reason !== 'clean-exit' && guard.graphicsGone(d.reason));
   setInterval(() => void guard.check().catch((err) => logger.warn(MODULE_NAME, `Not checked: ${(err as Error).message}`)), CHECK_MS).unref?.();
 }
