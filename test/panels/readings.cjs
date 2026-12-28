@@ -14,6 +14,7 @@ const FLYING = ['speed Speed', 'g G-force', 'g Boost', 'climb Climb', 'hdg Headi
 const STATES = {
   'sheet-scm': ['on', 'lit', ...FLYING, 'alt Altitude', 'vtol VTOL', ...FUEL],
   'sheet-nav': ['on', 'lit', 'sub', ...FLYING, 'alt Altitude', 'g Spool', 'g Calibration', ...FUEL],
+  'sheet-space': ['on', 'lit', 'sub', ...FLYING.filter((r) => !r.startsWith('hdg')), 'alt Altitude', 'g Spool', 'g Calibration', ...FUEL],
   'sheet-gear': ['on', ...FLYING, 'ground Above ground', 'vtol VTOL', ...FUEL],
   'sheet-jump': ['eta Arriving in', 'far Distance left', 'ends', 'speed Speed', 'at At', ...FUEL],
 };
