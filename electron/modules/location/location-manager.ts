@@ -27,7 +27,7 @@ import type { MomentFacts } from '../../../shared/location/moments';
 import { siteNamed } from '../../../shared/location/geo';
 import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
-import { initRoute, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
+import { initRoute, routeJumpTarget, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { stepJump } from './jump-estimate';
 import { positionOf, PositionSender, type Gone, type Source } from './position-sender';
@@ -297,7 +297,7 @@ function followJump(now: number): void {
   const arrived = stepJump({
     now, stage: snap?.trip?.stage ?? null, distance: snap?.trip?.distance ?? null, progress: snap?.trip?.progress ?? null,
     heading: (s ? shipSample(s.state, now)?.heading : null) ?? null, altitude: motion(now)?.altitude ?? null,
-    position: service.position(), known: null,
+    position: service.position(), known: routeJumpTarget(),
   });
   if (arrived) service.estimate(arrived, now);
 }

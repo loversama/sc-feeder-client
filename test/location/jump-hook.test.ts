@@ -5,7 +5,7 @@ import { LocationService } from '../../electron/modules/location/location-servic
 test('the worked-out end of a jump shows on the maps only, and a reading replaces it', () => {
   let now = 1_800_000_000_000;
   const s = new LocationService({ readClipboard: () => '', enabled: () => true, gameRunning: () => true, streaming: () => true, motion: () => null, system: () => 'nyx', now: () => now });
-  s.estimate({ name: 'Test', bodyId: 'nyx-i', lat: 10, lon: 20, height: 100, error: 20_000 }, now);
+  s.estimate({ names: ['Test'], marker: false, near: false, bodyId: 'nyx-i', spot: { lat: 10, lon: 20, height: 100, error: 20_000 } }, now);
   const on = s.onMap()!;
   assert.equal(on.position.estimate, true);
   assert.equal(on.position.error >= 20_000, true);

@@ -82,7 +82,7 @@ export class MapFrames {
     this.#held = null;
     return [f];
   }
-  #key = (f: MapFrame) => JSON.stringify([f.place.map((p) => p.id || p.name), f.quantum?.state, f.quantum?.destination?.id, f.ship?.className ?? '', f.foot ? 1 : 0, f.foot?.downed, f.foot?.dead, f.jump?.name, !!f.exact]);
+  #key = (f: MapFrame) => JSON.stringify([f.place.map((p) => p.id || p.name), f.quantum?.state, f.quantum?.destination?.id, f.ship?.className ?? '', f.foot ? 1 : 0, f.foot?.downed, f.foot?.dead, f.jump?.to.map((t) => t.name), f.jump?.marker, f.jump?.near, !!f.exact]);
   /** The exact position without its time. */
   #spot = (f: MapFrame) => JSON.stringify(f.exact ? { ...f.exact, at: undefined } : null);
   #self = (f: MapFrame) => JSON.stringify([f.ship ?? null, f.foot ?? null]);

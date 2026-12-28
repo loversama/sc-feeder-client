@@ -312,12 +312,12 @@ export class LocationService {
 
   /** A jump just ended where it was worked out to go (shared/location/jump-target.ts). */
   estimate(to: Arrival, now: number): void {
-    const body = bodyById(to.bodyId);
-    if (!body || !this.#d.enabled() || this.position()) return;
-    const spot = { lat: to.lat, lon: to.lon, height: to.height };
+    const body = bodyById(to.bodyId), at = to.spot;
+    if (!body || !at || !this.#d.enabled() || this.position()) return;
+    const spot = { lat: at.lat, lon: at.lon, height: at.height };
     const c = startCarry(pointOf(body, spot, now), now, body.system);
     // the age said with it is the last real reading's: this is not one
-    this.#guess = { ...c, ...spot, bodyId: body.id, height0: to.height, error: to.error, fixAt: this.#carry?.fixAt ?? now, readAt: null, even: false, from: { ...c.from, ...spot, steady: false } };
+    this.#guess = { ...c, ...spot, bodyId: body.id, height0: at.height, error: at.error, fixAt: this.#carry?.fixAt ?? now, readAt: null, even: false, from: { ...c.from, ...spot, steady: false } };
   }
 
   /** For the maps only: the real position, and only without one the worked-out end of a jump. */
