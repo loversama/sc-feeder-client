@@ -27,12 +27,16 @@ export type Keys = {
   sleep(ms: number): Promise<void>;
   /** A millisecond clock, for waits looked at in small steps; counted by the steps when not there. */
   now?(): number;
+  /** The ship no longer does what it did when the try began. */
+  moved?(): boolean;
+  /** A stick or pad was used since the last look. */
+  sticks?(): boolean;
 };
 
 /** 'away': another window came in front after the first Enter, so the chat box could not be shut. */
 export type Typed = 'typed' | 'interrupted' | 'away' | 'refused' | 'layout';
 /** What got in the way, for the log. */
-export type Disturbance = 'key' | 'mouse button' | 'window' | 'copy';
+export type Disturbance = 'key' | 'mouse button' | 'stick' | 'window' | 'copy' | 'steering';
 
 /** Time for the chat box to open: shorter, and a paste could reach the game as keys. */
 export const OPEN_MS = 200;
@@ -56,7 +60,7 @@ export async function sendShowLocation(k: Keys, boxLikelyOpen: boolean, stopped?
   let ours: number | null = null;
   let why: Disturbance | null = null;
   const look = (own: readonly number[] = []) => {
-    why ??= !k.gameInFront() ? 'window' : k.mouseHeld?.() ? 'mouse button' : k.anyHeld(own) ? 'key' : ours !== null && k.clipboardSeq() !== ours ? 'copy' : null;
+    why ??= !k.gameInFront() ? 'window' : k.mouseHeld?.() ? 'mouse button' : k.anyHeld(own) ? 'key' : k.sticks?.() ? 'stick' : ours !== null && k.clipboardSeq() !== ours ? 'copy' : k.moved?.() ? 'steering' : null;
     return why;
   };
   const wait = async (ms: number, own: readonly number[] = []) => {

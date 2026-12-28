@@ -3,7 +3,7 @@
  * or, while a route runs, the strip with the step box under it (compass/route-box.ts). Without any direction the
  * strip rests and the people are a list under it.
  */
-import { createApp, h, ref } from 'vue';
+import { createApp, h, ref, Transition } from 'vue';
 import CompassList from './components/compass/CompassList.vue';
 import CompassStrip from './components/compass/CompassStrip.vue';
 import { RouteBox } from './compass/route-box';
@@ -57,5 +57,5 @@ function show(m: Message): void {
 }
 api?.onState(show);
 
-createApp({ setup: () => () => (strip.value ? h(CompassStrip, { state: strip.value }) : null) }).mount('#compass');
+createApp({ setup: () => () => h(Transition, { name: 'strip', appear: true }, () => (strip.value ? h(CompassStrip, { state: strip.value }) : null)) }).mount('#compass');
 createApp({ setup: () => () => (list.value ? h(CompassList, { state: list.value, under: under.value }) : null) }).mount('#list');

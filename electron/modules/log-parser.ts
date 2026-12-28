@@ -22,6 +22,7 @@ import { placeLabel, shopLabel } from '../../shared/place-label';
 import { ZoneHistoryManager } from './zone-history-manager';
 import { ZoneResolver } from './zone-resolver';
 import { ZoneClassifier } from './zone-classifier';
+import { ownShipLost } from './location/ship-lost';
 import {
   ZoneResolution,
   EnhancedEventZoneInfo,
@@ -666,6 +667,7 @@ async function tellStory(story: ShipStory, silentMode: boolean): Promise<void> {
     const level = parseInt(levelTo) || 2;
     const aboard = [...story.aboard].map(([name, died]) => ({ name, died }));
 
+    if (isOwnShip && !silentMode) ownShipLost(vehicleClass);
     logger.info(MODULE_NAME, 'Vehicle Destroyed (4.10):', { ship: vehicleClass }, `reason ${reason}`, isOwnShip ? '(own ship lost)' : killerIsMe ? '(kill)' : '(aboard)');
 
     const partialEvent: Partial<KillEvent> = {
