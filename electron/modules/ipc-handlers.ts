@@ -50,7 +50,7 @@ import * as CsvLogger from './csv-logger.ts'; // Added .ts
 import { getAuthStatus } from './auth-manager';
 import { siteOfflineChanged } from './main-view';
 import { exportSpendingCsv, getSpending } from './spending';
-import { watchSpending } from './spending-live';
+import { noteSpendingLoad, watchSpending } from './spending-live';
 import { answerShipService } from './telemetry/telemetry-manager';
 import { getSharing, setSharing, stopSharing } from './sharing';
 import { registerUpdateStatus, installUpdateNow } from './update-status';
@@ -181,7 +181,10 @@ export function registerIpcHandlers() {
 
     ipcMain.handle('get-spending', async () => {
         await getOrInitializeEventStore();
-        return getSpending();
+        const start = performance.now();
+        const data = getSpending();
+        noteSpendingLoad(performance.now() - start);
+        return data;
     });
 
     // The page says while it is shown; only then is it told of changes.

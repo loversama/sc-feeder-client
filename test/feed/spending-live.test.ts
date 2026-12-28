@@ -7,7 +7,7 @@ import path from 'node:path';
 import { getEventStore } from '../../electron/modules/event-store';
 import { getSpending } from '../../electron/modules/spending';
 import { initWalletHistory } from '../../electron/modules/wallet-history';
-import { SPENDING_GAP_MS, watchSpending } from '../../electron/modules/spending-live';
+import { noteSpendingLoad, SPENDING_GAP_MS, SPENDING_SLOW_GAP_MS, watchSpending } from '../../electron/modules/spending-live';
 import { followSpending, freshRows, msToMidnight, SLOW_POLL_MS } from '../../shared/spending-live';
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -70,6 +70,19 @@ test('a purchase, a sale, a contract payment and a wallet change each show withi
   for (let i = 0; i < 40; i++) wallet.add(1);
   await sleep(SPENDING_GAP_MS + 100);
   assert.equal(told, 2);
+
+  // After a slow load: at most once in 2 s.
+  noteSpendingLoad(120);
+  await sleep(SPENDING_SLOW_GAP_MS);
+  told = 0;
+  wallet.add(1);
+  await sleep(20);
+  wallet.add(1);
+  await sleep(SPENDING_GAP_MS * 2);
+  assert.equal(told, 1);
+  await sleep(SPENDING_SLOW_GAP_MS);
+  assert.equal(told, 2);
+  noteSpendingLoad(10);
 
   // Other rows say nothing, and nobody is told once the page is gone.
   told = 0;
