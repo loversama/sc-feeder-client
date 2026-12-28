@@ -258,8 +258,10 @@ const crusader: Dial = {
 /* ---- MISC: gold arcs outside, four large pointers between the letters, an inner ring with four corners ---- */
 const misc: Dial = {
   ship: 0.86,
-  still: [{ d: `${BETWEEN.map((p, k) => `${k ? 'L' : 'M'}${at(p - 5, 80)}L${at(p, 87)}L${at(p + 5, 80)}${turnTo(p + 85, 80, true)}`).join('')}Z`, ink: 'acc2', w: 1.6, o: 0.75 }],
-  turn: [{ d: BETWEEN.map((d) => arrow(d, 101, 114, 3.6)).join(''), ink: 'acc2' }],
+  still: [
+    // in the corners, outside the letters that turn
+    { d: BETWEEN.map((d) => arrow(d, 121, 134, 3.4)).join(''), ink: 'acc2' },{ d: `${BETWEEN.map((p, k) => `${k ? 'L' : 'M'}${at(p - 5, 80)}L${at(p, 87)}L${at(p + 5, 80)}${turnTo(p + 85, 80, true)}`).join('')}Z`, ink: 'acc2', w: 1.6, o: 0.75 }],
+  turn: [],
   side: (i, n, level) => {
     const all = short(i, n, 28), [c, d] = part(all, i, n, level);
     return [
@@ -275,10 +277,12 @@ const misc: Dial = {
 const mirai: Dial = {
   ship: 0.84,
   still: [
+    // in the corners, outside the letters that turn
+    { d: BETWEEN.map((d) => arrow(d, 121, 136, 4)).join(''), ink: 'data' },
     { d: RIGHT.map((m) => shape(m - 40, m + 40, () => 78, (d) => (Math.abs(d - m) > 32 ? 81 : 84.5), 4)).join(''), ink: 'line', o: 0.55 },
     { d: RIGHT.map((m) => arc(m - 40, m + 40, 78)).join(''), ink: 'acc', w: 1.4 },
   ],
-  turn: [{ d: BETWEEN.map((d) => arrow(d, 100, 115, 4.4)).join(''), ink: 'data' }],
+  turn: [],
   side: (i, n, level) => {
     const at0 = short(i, n, 27), shift = n === 1 ? 0 : 6, all: [number, number] = [at0[0] + shift, at0[1] + shift], [c, d] = part(all, i, n, level);
     return [
