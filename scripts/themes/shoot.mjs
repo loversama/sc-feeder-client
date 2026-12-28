@@ -107,8 +107,11 @@ for (const name of (only === 'sweep' ? VIEWS.flatMap((v) => SIZES.map((z) => `${
     if (process.env.LONG) await run(`document.querySelectorAll('.th-title').forEach((t) => { t.textContent = ${JSON.stringify(process.env.LONG === '1' ? 'TheVeryLongPilotHandle-Of-30-X' : process.env.LONG)}; }); true`);
     if (process.env.PROBE) console.log(JSON.stringify(await run(process.env.PROBE), null, 1));
     fs.mkdirSync(out, { recursive: true });
-    const { data } = await cdp('Page.captureScreenshot', { format: 'png' });
-    fs.writeFileSync(path.join(out, `${theme}-${name}.png`), Buffer.from(data, 'base64'));
+    // CLIP=x,y,w,h: only that piece, as <theme>.webp (the tiles in the settings, see AppearanceSettings.vue)
+    const [x, y, width, height] = (process.env.CLIP ?? '').split(',').map(Number);
+    const piece = height ? { format: 'webp', quality: 82, clip: { x, y, width, height, scale: 1 } } : { format: 'png' };
+    const { data } = await cdp('Page.captureScreenshot', piece);
+    fs.writeFileSync(path.join(out, height ? `${theme}.webp` : `${theme}-${name}.png`), Buffer.from(data, 'base64'));
   }
 }
 ws.close(); chrome.kill(); Object.values(servers).forEach((s) => s.close());

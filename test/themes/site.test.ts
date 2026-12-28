@@ -1,5 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
 import { contrast } from '../../shared/themes/check';
 import { THEME_LIST } from '../../shared/themes/list';
 import { grey, siteColours } from '../../shared/themes/site';
@@ -36,4 +37,7 @@ test('words can be read on every ground of the website, in every theme', () => {
 });
 test('greys keep their order from dark to light', () => {
   for (const t of makers) { const light = [0, 10, 21, 38, 66, 115, 139, 167, 236, 255].map((v) => grey(t.color, v).reduce((a, b, i) => a + b * [0.21, 0.72, 0.07][i], 0)); assert.deepEqual([...light].sort((a, b) => a - b), light, t.id); }
+});
+test('every look has its tile in the settings', () => {
+  for (const t of THEME_LIST) assert.ok(fs.statSync(`src/components/settings/looks/${t.id}.webp`).size > 300, t.id);
 });
