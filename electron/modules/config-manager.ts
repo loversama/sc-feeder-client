@@ -134,6 +134,9 @@ const schema = {
   locationAskKey: { type: 'number', default: 0 },
   routeNextKey: { type: 'number', default: 0x2d }, // Insert: free in the game's default bindings
   locationAskKeyDropped: { type: 'number', default: 0 },
+  /** The map over the game: its key (0 = none), and what kept it from opening ('' = nothing) */
+  mapKey: { type: 'number', default: 0x2e }, // Delete: free in the game's default bindings
+  mapKeyProblem: { type: 'string', default: '' },
   // --- In-game party / org overlay (right side; see electron/modules/overlay) ---
   partyOverlayEnabled: { type: 'boolean', default: PARTY_OVERLAY_DEFAULTS.partyOverlayEnabled },
   partyOverlaySource: { type: 'string', default: 'org' }, // old Org/Party choice, read once by the split
@@ -489,10 +492,12 @@ export type TelemetrySettings = {
   locationAskKey: number;
   locationAskKeyDropped: number;
   routeNextKey: number;
+  mapKey: number;
+  mapKeyProblem: string;
 };
 
 const TELEMETRY_SETTING_KEYS: (keyof TelemetrySettings)[] = [
-  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'compassOrg', 'missionGoals', 'compassMarkers', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey',
+  'telemetryEnabled', 'telemetryShare', 'telemetryShareBalance', 'overlayEnabled', 'overlayAlwaysShow', 'overlayHotkey', 'logDiffEnabled', 'telemetryRecord', 'figureColours', 'locationFromClipboard', 'compassOverlay', 'compassOrg', 'missionGoals', 'compassMarkers', 'locationAutoAsk', 'locationAskGap', 'locationAskKey', 'locationAskKeyDropped', 'routeNextKey', 'mapKey', 'mapKeyProblem',
 ];
 
 export function getTelemetrySettings(): TelemetrySettings {
@@ -540,8 +545,9 @@ export function setTelemetrySettings(patch: Partial<TelemetrySettings>): Telemet
   for (const k of TELEMETRY_SETTING_KEYS) {
     if (patch[k] === undefined) continue;
     const v = patch[k];
-    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' || k === 'locationAskKeyDropped' || k === 'routeNextKey' ? Number.isInteger(v) : typeof v === 'boolean';
-    if (ok) (store as any).set(k, k === 'locationAskKey' || k === 'routeNextKey' ? pickKey(v) : v);
+    const ok = k === 'figureColours' ? v === 'voidlog' || v === 'real' : k === 'overlayHotkey' || k === 'mapKeyProblem' ? typeof v === 'string' : k === 'locationAskGap' || k === 'locationAskKey' || k === 'locationAskKeyDropped' || k === 'routeNextKey' || k === 'mapKey' ? Number.isInteger(v) : typeof v === 'boolean';
+    if (ok) (store as any).set(k, k === 'locationAskKey' || k === 'routeNextKey' || k === 'mapKey' ? pickKey(v) : v);
+    if (ok && k === 'mapKey') (store as any).set('mapKeyProblem', '');
     if (ok && k === 'locationAskKey') (store as any).set('locationAskKeyDropped', 0); // a choice was made
   }
   return getTelemetrySettings();

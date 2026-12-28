@@ -4,6 +4,7 @@ import { computed, onMounted, onUnmounted, reactive, ref } from 'vue';
 import type { OrgChoice } from '../../shared/overlay/org-tag';
 import { MAX_OVERLAY_ORGS, toggleOrg } from '../../shared/overlay/overlay-sections';
 import { PICK_KEYS, droppedKeyNote } from '../../shared/location/keys';
+import { MAP_KEY_NOTES, type MapKeyProblem } from '../../shared/location/map-key';
 import { ElMessage } from 'element-plus';
 import SettingsCard from './settings/SettingsCard.vue';
 import SettingRow from './settings/SettingRow.vue';
@@ -28,6 +29,8 @@ type Settings = {
   locationAskKey: number;
   locationAskKeyDropped: number;
   routeNextKey: number;
+  mapKey: number;
+  mapKeyProblem: string;
 };
 
 type PartySettings = {
@@ -79,6 +82,7 @@ async function copyHistory() {
   else ElMessage.info('Nothing has happened yet');
 }
 const askKeys = PICK_KEYS;
+const mapNote = (p: string) => MAP_KEY_NOTES[p as Exclude<MapKeyProblem, ''>] ?? '';
 const cfg = ref<{ path: string; exists: boolean; enabled: boolean; channels: CfgRow[] } | null>(null);
 const live = ref<any>(null);
 const busy = ref(false);
@@ -346,6 +350,14 @@ onUnmounted(() => clearInterval(timer));
             <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />
           </el-select>
         </SettingRow>
+      </template>
+      <template v-if="autoAsk?.available">
+        <SettingRow label="Map over the game" help="This key opens and closes the map while you play (Borderless or Windowed). Click the map to use it.">
+          <el-select :model-value="settings.mapKey" aria-label="Key for the map over the game" style="width: 140px" @change="(v: number) => save({ mapKey: v })">
+            <el-option v-for="[vk, name] in askKeys" :key="vk" :label="name" :value="vk" />
+          </el-select>
+        </SettingRow>
+        <p v-if="mapNote(settings.mapKeyProblem)" class="s-warn">{{ mapNote(settings.mapKeyProblem) }}</p>
       </template>
       <SettingRow label="Compass" help="At the top of the game, in ships near planets and moons.">
         <el-switch :model-value="settings.compassOverlay" aria-label="Compass" @change="(v: boolean) => save({ compassOverlay: v })" />
