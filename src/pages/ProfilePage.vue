@@ -14,6 +14,7 @@
 </template>
 
 <script setup lang="ts">
+import { ownProfilePath } from '../../shared/own-name';
 import { ref, onMounted, computed, watch } from 'vue'; // Import watch
 
 const preloadPath = ref('');
@@ -161,7 +162,7 @@ const webviewSrc = computed(() => {
   const usernameToUse = accessToken.value ? currentUsername.value : lastUsername.value;
 
   if (usernameToUse) {
-    url = `${webAppBaseUrl}/user/${usernameToUse}?source=electron`;
+    url = `${webAppBaseUrl}${ownProfilePath({ username: usernameToUse })}?source=electron`;
   } else {
     // Fallback if no username is available (neither current nor last)
     console.warn('No username available for profile view.');

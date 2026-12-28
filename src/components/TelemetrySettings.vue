@@ -395,7 +395,7 @@ onUnmounted(() => clearInterval(timer));
         </div>
         <div v-if="orgs === null" class="s-note">Loading your orgs…</div>
         <div v-else-if="orgsError" class="s-warn">Could not load your orgs. <el-button link size="small" @click="loadOrgs">Retry</el-button></div>
-        <div v-else-if="!orgs.length" class="s-note" data-test="orgs-empty">No verified org membership yet. Verify your RSI profile on voidlog.gg and your orgs appear here.</div>
+        <div v-else-if="!orgs.length" class="s-note" data-test="orgs-empty">No verified org membership yet. Org features need a verified RSI name: verify once on voidlog.gg.</div>
         <template v-else>
           <div class="org-list">
             <el-checkbox
