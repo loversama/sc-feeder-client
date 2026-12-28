@@ -12,16 +12,20 @@ import { getTelemetryService } from './telemetry-manager';
 import { mapOnScreen, siteFrame } from '../main-view';
 import { mapWindowContents, mapWindowFrame } from '../map-window';
 import { isMapPage } from '../site-guard';
-import { MapFrames } from '../../../shared/telemetry/map-frames';
+import { MapFrames, type MapOwnExact } from '../../../shared/telemetry/map-frames';
 
 /** One stream per page that asked (the main window's map, the pop-out's); a reload or another page asks again. */
 const asked = new Map<string, MapFrames>();
+
+let ownExact: (now: number) => MapOwnExact | null = () => null;
+/** Where the exact position comes from (the location module). It goes out under the same checks as the rest, never to the server from here, never to the log. */
+export const ownExactFrom = (from: (now: number) => MapOwnExact | null): void => void (ownExact = from);
 
 /** Where he is and his jump, plus his own ship or vitals (only here: the star map upload never gets these). */
 const mapFrameOf = (now: number) => {
   const s = getTelemetryService();
   const f = s?.local.mapFrame(now) ?? null;
-  return f && s ? { ...f, ...s.state.self(now) } : f;
+  return f && s ? { ...f, ...s.state.self(now), exact: ownExact(now) } : f;
 };
 const idOf = (f: Electron.WebFrameMain) => `${f.processId}:${f.routingId}`;
 /** The frames that may have the data at this moment. */

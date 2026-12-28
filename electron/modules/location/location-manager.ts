@@ -29,7 +29,8 @@ import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
 import { initRoute, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
-import { PositionSender, type Gone, type Source } from './position-sender';
+import { positionOf, PositionSender, type Gone, type Source } from './position-sender';
+import { ownExactFrom } from '../telemetry/own-map';
 import { sendTelemetry } from '../server-connection';
 import { getActiveChannelName } from '../channel-manager';
 import * as logger from '../logger';
@@ -321,6 +322,11 @@ export function initLocation(): void {
   initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
   sendTimer = setInterval(() => (noteSending(), moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
+  // the app's own Map page has the player's position from here, without the server
+  ownExactFrom((now) => {
+    const s = streaming() && !motion(now)?.quantum ? source() : null;
+    return s ? positionOf(s, now) : null;
+  });
   const win = winKeys();
   if (!win) return;
   hudTimer = setInterval(() => void hud.tick().catch(() => undefined), HUD_EVERY_MS / 2);

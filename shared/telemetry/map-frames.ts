@@ -27,7 +27,13 @@ export type MapFrame = {
    */
   ship?: MapShip;
   foot?: MapFoot;
+  /**
+   * The player's own exact position, the fields of the upload (position-sender.ts), its times by this PC's clock.
+   * null: there is none (a jump, ended, not read yet). Only here, for the same page on the same PC.
+   */
+  exact?: MapOwnExact | null;
 };
+export type MapOwnExact = { at: string; fixAt: string; [field: string]: unknown };
 
 export const STATE_NAMES: Record<DrivePhase, string> = {
   unknown: 'QUANTUM_TRAVEL_STATE_UNSPECIFIED',
@@ -51,7 +57,8 @@ export class MapFrames {
   push(f: MapFrame): MapFrame[] {
     const last = this.#sent;
     if (last && this.#key(last) === this.#key(f)) {
-      const wait = f.quantum?.state === STATE_NAMES.travelling ? MOVING_MS : this.#self(last) !== this.#self(f) ? SELF_MS : STILL_MS;
+      const moving = f.quantum?.state === STATE_NAMES.travelling || this.#spot(last) !== this.#spot(f);
+      const wait = moving ? MOVING_MS : this.#self(last) !== this.#self(f) ? SELF_MS : STILL_MS;
       if (f.at - last.at < wait) {
         this.#held = f;
         return [];
@@ -72,6 +79,8 @@ export class MapFrames {
     this.#held = null;
     return [f];
   }
-  #key = (f: MapFrame) => JSON.stringify([f.place.map((p) => p.id || p.name), f.quantum?.state, f.quantum?.destination?.id, f.ship?.className ?? '', f.foot ? 1 : 0, f.foot?.downed, f.foot?.dead]);
+  #key = (f: MapFrame) => JSON.stringify([f.place.map((p) => p.id || p.name), f.quantum?.state, f.quantum?.destination?.id, f.ship?.className ?? '', f.foot ? 1 : 0, f.foot?.downed, f.foot?.dead, !!f.exact]);
+  /** The exact position without its time. */
+  #spot = (f: MapFrame) => JSON.stringify(f.exact ? { ...f.exact, at: undefined } : null);
   #self = (f: MapFrame) => JSON.stringify([f.ship ?? null, f.foot ?? null]);
 }

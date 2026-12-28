@@ -63,3 +63,14 @@ test('own ship and vitals: a change alone goes out at most once a second; boardi
   const n = new MapFrames();
   assert.deepEqual([0, 1000, 2000, 4999, 5000].flatMap((t) => n.push(f(t, { ship: ship(100, 85) }))).map((x) => x.at), [0, 5000]);
 });
+
+test('the own position goes at the game\'s pace while it changes, seldom while still, and at once when it is gone', () => {
+  const at = (t: number, lat: number | null): MapFrame => ({ v: 1, at: t, place: [], quantum: null, exact: lat === null ? null : { at: new Date(t).toISOString(), fixAt: new Date(0).toISOString(), lat } });
+  const m = new MapFrames();
+  assert.equal(m.push(at(0, 1)).length, 1);
+  assert.equal(m.push(at(50, 2)).length, 0);
+  assert.equal(m.push(at(260, 3)).length, 1);
+  assert.equal(m.push(at(1000, 3)).length, 0, 'still: only its time moved on');
+  assert.equal(m.push(at(5300, 3)).length, 1);
+  assert.deepEqual(m.push(at(5350, null)).map((f) => f.exact), [null]);
+});
