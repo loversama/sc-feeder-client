@@ -6,7 +6,8 @@
  * This file never writes the clipboard (the automatic /showlocation does, and gives the player's text back).
  */
 import { carryOn, livePosition, SITE_M, siteCarry, startCarry, learnFrom, type Carry, type Ended, type LivePosition, type Motion } from '../../../shared/location/carry';
-import { bodyById, groundDistance, parseShowLocation, rad, siteAt, siteNamed, spotOn, wrap180, type Site, type Vec } from '../../../shared/location/geo';
+import type { Arrival } from '../../../shared/location/jump-target';
+import { bodyById, groundDistance, parseShowLocation, pointOf, rad, siteAt, siteNamed, spotOn, wrap180, type Site, type Vec } from '../../../shared/location/geo';
 import { runTurns, type KeptTurns } from './learned-turns';
 
 /** A reading is stamped when it is seen, and a second of turning is up to 700 m: look often. */
@@ -65,6 +66,11 @@ export type Fix = {
 export class LocationService {
   #d: LocationDeps;
   #carry: Carry | null = null;
+  /**
+   * Where a jump was worked out to have ended, until there is a real position. Kept apart from the real one: no
+   * distance, step of a route or ask for a reading ever goes by it, and a reading replaces it without a slide.
+   */
+  #guess: Carry | null = null;
   /** Where the estimate stood when a reading moved it, so that displays slide over instead of jumping. */
   #slide: { lat: number; lon: number; height: number; at: number } | null = null;
   #liveSince: number | null = null;
@@ -101,7 +107,7 @@ export class LocationService {
   }
 
   forget(): void {
-    this.#carry = this.#line = this.#seq = null;
+    this.#carry = this.#guess = this.#line = this.#seq = null;
     this.#liveSince = null;
     this.#system = null;
     this.#primed = false;
@@ -125,8 +131,12 @@ export class LocationService {
       this.#carry = carryOn(this.#carry, motion, now);
       if (!before && this.#carry.ended) this.#d.onEnded?.(this.#carry.ended);
     }
+    if (this.#guess && motion) {
+      const on = carryOn(this.#guess, motion, now);
+      this.#guess = on.ended ? null : on;
+    }
     if (!this.#d.enabled()) {
-      this.#carry = this.#line = null;
+      this.#carry = this.#guess = this.#line = null;
       this.#primed = false;
       return;
     }
@@ -181,7 +191,7 @@ export class LocationService {
       const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
       this.#d.onReading?.({ off: Math.round(off), said: Math.round(before.error), seconds: Math.round((at - before.fixAt) / 1000), speed: Math.round(before.speed), course: before.course !== undefined });
     }
-    this.#slide = null;
+    this.#slide = this.#guess = null;
     if (before && !before.ended && before.bodyId && before.bodyId === c.bodyId) {
       const off = Math.hypot(groundDistance(before, c, bodyById(c.bodyId)!.radius), c.height - before.height);
       if (off <= SLIDE_MAX_M) this.#slide = { lat: before.lat - c.lat, lon: wrap180(before.lon - c.lon), height: before.height - c.height, at };
@@ -298,5 +308,23 @@ export class LocationService {
 
   position(): LivePosition | null {
     return livePosition(this.#carry, this.#d.now?.() ?? Date.now());
+  }
+
+  /** A jump just ended where it was worked out to go (shared/location/jump-target.ts). */
+  estimate(to: Arrival, now: number): void {
+    const body = bodyById(to.bodyId);
+    if (!body || !this.#d.enabled() || this.position()) return;
+    const spot = { lat: to.lat, lon: to.lon, height: to.height };
+    const c = startCarry(pointOf(body, spot, now), now, body.system);
+    // the age said with it is the last real reading's: this is not one
+    this.#guess = { ...c, ...spot, bodyId: body.id, height0: to.height, error: to.error, fixAt: this.#carry?.fixAt ?? now, readAt: null, even: false, from: { ...c.from, ...spot, steady: false } };
+  }
+
+  /** For the maps only: the real position, and only without one the worked-out end of a jump. */
+  onMap(): { position: LivePosition; carry: Carry } | null {
+    const real = this.position();
+    if (real) return { position: real, carry: this.#carry! };
+    const guess = livePosition(this.#guess, this.#d.now?.() ?? Date.now());
+    return guess ? { position: guess, carry: this.#guess! } : null;
   }
 }

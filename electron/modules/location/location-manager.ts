@@ -29,6 +29,7 @@ import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
 import { initRoute, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
+import { stepJump } from './jump-estimate';
 import { positionOf, PositionSender, type Gone, type Source } from './position-sender';
 import { ownExactFrom } from '../telemetry/own-map';
 import { sendTelemetry } from '../server-connection';
@@ -289,10 +290,22 @@ function momentWatch(): MomentWatch {
 }
 let moments: MomentWatch | null = null;
 
+/** One tick of following the jump: where it goes is drawn on the own map, where it ended is put on the maps. */
+function followJump(now: number): void {
+  const snap = snapshot(now);
+  const s = getTelemetryService();
+  const arrived = stepJump({
+    now, stage: snap?.trip?.stage ?? null, distance: snap?.trip?.distance ?? null, progress: snap?.trip?.progress ?? null,
+    heading: (s ? shipSample(s.state, now)?.heading : null) ?? null, altitude: motion(now)?.altitude ?? null,
+    position: service.position(), known: null,
+  });
+  if (arrived) service.estimate(arrived, now);
+}
+
 function source(): Source {
-  const position = service.position();
-  const carry = service.carried;
-  if (!position || !carry) return null;
+  const on = service.onMap();
+  if (!on) return null;
+  const { position, carry } = on;
   const m = motion(Date.now());
   return { position, point: carry.point, heading: m?.heading ?? null, speed: m?.speed ?? null, aboard: !!m?.aboard, climb: carry.climb, course: carry.course, drift: carry.drift, velocity: carry.straight?.v };
 }
@@ -321,7 +334,7 @@ export function initLocation(): void {
   service.start();
   initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
-  sendTimer = setInterval(() => (noteSending(), moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
+  sendTimer = setInterval(() => (noteSending(), followJump(Date.now()), moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
   // the app's own Map page has the player's position from here, without the server
   ownExactFrom((now) => {
     const s = streaming() && !motion(now)?.quantum ? source() : null;
