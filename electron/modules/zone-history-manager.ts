@@ -19,6 +19,8 @@ import { ZoneResolver } from './zone-resolver';
 import * as logger from './logger';
 
 const MODULE_NAME = 'ZoneHistoryManager';
+/** Zones already reported as matching nothing. */
+const unmatched = new Set<string>();
 
 /**
  * Configuration for zone history management
@@ -242,9 +244,11 @@ export class ZoneHistoryManager {
       return systemPrimary;
     }
     
-    logger.warn(MODULE_NAME, 
-      `Could not match secondary zone ${secondaryZone.displayName} to any primary zone`
-    );
+    // once for each zone and start: the same one comes with every event there
+    if (!unmatched.has(secondaryZone.displayName)) {
+      unmatched.add(secondaryZone.displayName);
+      logger.warn(MODULE_NAME, `Could not match secondary zone ${secondaryZone.displayName} to any primary zone`);
+    }
     return null;
   }
   

@@ -15,6 +15,8 @@ const stubs = {
   name: 'feed-test-stubs',
   setup(b) {
     b.onResolve({ filter: /^electron$/ }, () => ({ path: path.join(here, 'stubs/electron.ts') }));
+    // a test of a stubbed module itself asks for it with "?real"
+    b.onResolve({ filter: /\?real$/ }, (args) => ({ path: path.resolve(args.resolveDir, args.path.slice(0, -'?real'.length)) + '.ts' }));
     b.onResolve({ filter: /^\./ }, (args) => {
       const rel = path.relative(modules, path.resolve(args.resolveDir, args.path)).replace(/\\/g, '/').replace(/\.ts$/, '');
       if (STUBBED.has(rel)) return { path: path.join(here, 'stubs/app-modules.ts') };
