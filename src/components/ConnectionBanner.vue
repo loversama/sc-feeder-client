@@ -216,27 +216,27 @@ onUnmounted(() => {
 
 <style scoped>
 .connection-banner {
-  background: #171717;
+  background: var(--th-bg, #171717);
   border: none;
-  border-bottom: 1px solid #262626;
+  border-bottom: 1px solid var(--th-line, #262626);
   margin: 0;
   overflow: hidden;
   transition: all 0.3s ease;
 }
 
 .connection-banner.connecting {
-  background: #171717;
+  background: var(--th-bg, #171717);
   border-bottom-color: #ea580c;
 }
 
 .connection-banner.disconnected,
 .connection-banner.error {
-  background: #171717;
+  background: var(--th-bg, #171717);
   border-bottom-color: #dc2626;
 }
 
 .connection-banner.success {
-  background: #171717;
+  background: var(--th-bg, #171717);
   border-bottom-color: #10b981;
 }
 
@@ -296,13 +296,13 @@ onUnmounted(() => {
 .banner-title {
   font-size: 16px;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--th-strong, #ffffff);
   line-height: 1.2;
 }
 
 .banner-subtitle {
   font-size: 14px;
-  color: #9ca3af;
+  color: var(--th-dim, #9ca3af);
   line-height: 1.2;
 }
 

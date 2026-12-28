@@ -4,7 +4,7 @@ defineProps<{ pct: number | null; tone?: string; color?: string }>();
 </script>
 
 <template>
-  <div class="tl-bar th-bar" :class="tone" :style="color ? { '--bar': color } : undefined">
-    <i :style="{ transform: `scaleX(${Math.max(0, Math.min(100, pct ?? 0)) / 100})` }" />
+  <div class="tl-bar th-bar" :class="tone" :style="{ '--bar': color, '--p': Math.max(0, Math.min(100, pct ?? 0)) / 100 }">
+    <i />
   </div>
 </template>

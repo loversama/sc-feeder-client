@@ -55,11 +55,11 @@ function press(): void {
 .x3 { position: absolute; top: 12px; right: 12px; z-index: 5; display: flex; max-width: calc(100% - 24px); height: 40px; border: 1px solid var(--tl-line); border-radius: 2px; background: var(--tl-panel); font-variant-numeric: tabular-nums; }
 button { flex: none; height: 38px; display: grid; place-items: center; margin: 0; padding: 0; border: 0; background: none; font: inherit; color: var(--tl-text); cursor: pointer; }
 .b { width: 40px; font-size: 13px; font-weight: 800; letter-spacing: 0.03em; }
-.b:hover { color: var(--tl-strong); background: #1b1b21; }
+.b:hover { color: var(--tl-strong); background: var(--th-raise, #1b1b21); }
 /* on: filled, with the cut corner of a chosen button (not clip-path: that would cut the focus ring away) */
-.b[aria-pressed='true'] { --fill: var(--tl-acc); color: #0b0b0e; background: linear-gradient(-45deg, transparent 6.4px, var(--fill) 6.9px); }
-.b[aria-pressed='true']:hover { --fill: #a5a5ff; }
-button:focus-visible { outline: 2px solid #a5a5ff; outline-offset: 2px; }
+.b[aria-pressed='true'] { --fill: var(--tl-acc); color: var(--tl-on-acc, #0b0b0e); background: linear-gradient(-45deg, transparent 6.4px, var(--fill) 6.9px); }
+.b[aria-pressed='true']:hover { --fill: var(--th-acc-hi, #a5a5ff); }
+button:focus-visible { outline: 2px solid var(--th-acc-hi, #a5a5ff); outline-offset: 2px; }
 .say { position: relative; min-width: 0; display: flex; align-items: center; border-right: 1px solid var(--tl-line-soft); }
 .quiet .say { display: none; }
 .say span { min-width: 0; padding: 0 12px; overflow: hidden; text-overflow: ellipsis; font-size: 12.5px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
@@ -70,7 +70,7 @@ button:focus-visible { outline: 2px solid #a5a5ff; outline-offset: 2px; }
 .waits .say span { color: var(--tl-dim); }
 .wrong .say span { color: #fbbf24; }
 .p { width: 32px; border-right: 1px solid var(--tl-line-soft); color: var(--tl-dim); }
-.p:hover { color: var(--tl-strong); background: #1b1b21; }
+.p:hover { color: var(--tl-strong); background: var(--th-raise, #1b1b21); }
 svg { width: 14px; height: 14px; fill: currentColor; }
 @media (pointer: coarse) { .x3 { height: 46px; } button { height: 44px; } .b, .p { width: 44px; } }
 @media (prefers-reduced-motion: reduce) { .say i::after { transition: none; } }

@@ -1,5 +1,22 @@
 import { ipcRenderer, contextBridge, IpcRendererEvent } from 'electron' // Added IpcRendererEvent
+import { dressPage } from './theme-dress';
 import type { KillEvent } from '../shared/types'; // For onKillFeedEvent - Corrected path
+
+// the search dropdown and the 3D question lie see-through over the window
+dressPage({ seeThrough: /\/(search-drop|local3d-ask)\.html$/.test(location.pathname) });
+
+// --- The app's look (modules/theme.ts) ---
+contextBridge.exposeInMainWorld('voidlogTheme', {
+  choice: () => ipcRenderer.invoke('theme:choice'),
+  choose: (patch: { ship?: string; foot?: string }) => ipcRenderer.invoke('theme:choose', patch),
+  /** the Appearance card is still open (true) or gone (false) */
+  card: (open: boolean) => ipcRenderer.send('theme:card', open),
+  onChoice: (cb: (choice: unknown) => void) => {
+    const l = (_e: IpcRendererEvent, choice: unknown) => cb(choice);
+    ipcRenderer.on('theme:choice-changed', l);
+    return () => ipcRenderer.removeListener('theme:choice-changed', l);
+  },
+});
 
 // CRITICAL: Basic execution test
 console.log('PRELOAD EXECUTING NOW')
@@ -740,6 +757,7 @@ contextBridge.exposeInMainWorld('voidlogWhatsNew', {
   open: () => ipcRenderer.invoke('whats-new:open'),
   done: () => ipcRenderer.invoke('whats-new:done'),
   earlier: () => ipcRenderer.invoke('whats-new:earlier'),
+  looks: () => ipcRenderer.invoke('whats-new:looks'),
 });
 
 contextBridge.exposeInMainWorld('voidlogMainView', {

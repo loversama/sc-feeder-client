@@ -26,11 +26,11 @@ const official = () => void api.openExternal('https://robertsspaceindustries.com
 </template>
 
 <style scoped>
-.about { padding: 8px 2px 4px; font-size: 12px; line-height: 1.5; color: #8a8a96; }
+.about { padding: 8px 2px 4px; font-size: 12px; line-height: 1.5; color: var(--th-faint, #8a8a96); }
 h3 { margin: 0 0 6px; font-size: 12px; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
 p { margin: 0 0 2px; }
 nav { display: flex; flex-wrap: wrap; gap: 4px 16px; margin-top: 8px; }
-button { padding: 0; background: none; border: 0; font: inherit; color: #a5a5ff; cursor: pointer; }
+button { padding: 0; background: none; border: 0; font: inherit; color: var(--th-acc-hi, #a5a5ff); cursor: pointer; }
 button:hover { text-decoration: underline; }
-button:focus-visible { outline: 2px solid #a5a5ff; outline-offset: 2px; }
+button:focus-visible { outline: 2px solid var(--th-acc-hi, #a5a5ff); outline-offset: 2px; }
 </style>

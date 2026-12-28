@@ -46,16 +46,16 @@ onMounted(load);
 
 <style scoped>
 .open { margin-bottom: 12px; }
-.more { margin-top: 14px; color: #a3a3a3; }
-.note { margin: 0; color: #a3a3a3; font-size: 13px; }
+.more { margin-top: 14px; color: var(--th-faint, #a3a3a3); }
+.note { margin: 0; color: var(--th-faint, #a3a3a3); font-size: 13px; }
 .note p { margin: 0 0 10px; }
-.log { max-height: 320px; overflow-y: auto; padding-right: 10px; font-size: 13px; line-height: 1.5; color: #c9c9c9; }
-.log:focus-visible { outline: 2px solid rgb(99, 99, 247); outline-offset: 2px; }
-section + section { margin-top: 16px; padding-top: 14px; border-top: 1px solid #2e2e2e; }
-h4 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font-size: 14px; color: #fff; }
-h4 time { margin-left: auto; font-size: 12px; font-weight: 400; color: #8a8a8a; }
-.here { font-size: 11px; font-weight: 600; color: rgb(140, 140, 250); }
-h5 { margin: 10px 0 4px; font-size: 13px; color: #e5e5e5; }
+.log { max-height: 320px; overflow-y: auto; padding-right: 10px; font-size: 13px; line-height: 1.5; color: var(--th-dim, #c9c9c9); }
+.log:focus-visible { outline: 2px solid var(--th-acc, rgb(99, 99, 247)); outline-offset: 2px; }
+section + section { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--th-line, #2e2e2e); }
+h4 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 6px; font-size: 14px; color: var(--th-strong, #fff); }
+h4 time { margin-left: auto; font-size: 12px; font-weight: 400; color: var(--th-faint, #8a8a8a); }
+.here { font-size: 11px; font-weight: 600; color: var(--th-acc, rgb(140, 140, 250)); }
+h5 { margin: 10px 0 4px; font-size: 13px; color: var(--th-text, #e5e5e5); }
 p { margin: 0 0 4px; overflow-wrap: anywhere; }
 p.item { position: relative; padding-left: 14px; }
 p.item::before { content: ''; position: absolute; left: 2px; top: 0.65em; width: 4px; height: 4px; background: #737373; }

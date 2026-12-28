@@ -85,8 +85,8 @@ function handleAction() {
 
 <style scoped>
 .update-compact {
-  background-color: #1e1e1e;
-  border: 1px solid #333;
+  background-color: var(--th-raise, #1e1e1e);
+  border: 1px solid var(--th-line, #333);
   height: 36px;
   display: flex;
   align-items: center;
@@ -99,12 +99,12 @@ function handleAction() {
 }
 
 .update-compact:hover {
-  background-color: #252525;
-  border-color: #444;
+  background-color: var(--th-raise, #252525);
+  border-color: var(--th-line, #444);
 }
 
 .update-compact.available {
-  border-color: #6363f7;
+  border-color: var(--th-acc, #6363f7);
 }
 
 .update-compact.downloading {
@@ -133,12 +133,12 @@ function handleAction() {
 }
 
 .status-icon {
-  color: #999;
+  color: var(--th-faint, #999);
   flex-shrink: 0;
 }
 
 .update-compact.available .status-icon {
-  color: #6363f7;
+  color: var(--th-acc, #6363f7);
 }
 
 .update-compact.ready .status-icon {
@@ -165,7 +165,7 @@ function handleAction() {
 .update-text {
   flex: 1;
   font-size: 13px;
-  color: #ddd;
+  color: var(--th-text, #ddd);
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -182,13 +182,13 @@ function handleAction() {
 
 .progress-fill {
   height: 100%;
-  background-color: #6363f7;
+  background-color: var(--th-acc, #6363f7);
   transition: width 0.3s ease;
 }
 
 .action-btn {
-  background-color: #6363f7;
-  color: white;
+  background-color: var(--th-acc, #6363f7);
+  color: var(--th-on-acc, white);
   border: none;
   padding: 4px 12px;
   border-radius: 4px;
@@ -199,7 +199,7 @@ function handleAction() {
 }
 
 .action-btn:hover {
-  background-color: #5252e0;
+  background-color: var(--th-acc-hi, #5252e0);
 }
 
 .update-compact.ready .action-btn {

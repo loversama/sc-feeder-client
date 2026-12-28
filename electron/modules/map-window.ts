@@ -10,6 +10,7 @@
 import { app, BrowserWindow, ipcMain, WebContentsView } from 'electron';
 import nodePath from 'node:path';
 import { attachTitlebarToWindow } from 'custom-electron-titlebar/main';
+import { keepGround } from './theme-ground';
 import * as logger from './logger';
 import { addSiteView, getSiteContents, mainViewPath, sendAuthTo, siteAddress, siteViewPreferences, SITE_CSS, openFromMap } from './main-view';
 import { isMapPage, isSite, senderIsOwnPage } from './site-guard';
@@ -73,6 +74,7 @@ export function openMapWindow(path?: string): boolean {
     webPreferences: { preload: getPreloadPath('preload.mjs'), contextIsolation: true, nodeIntegration: false, devTools: !app.isPackaged, spellcheck: false },
   });
   win = w;
+  keepGround(w, '#0b0b0e');
   const show = trackWindow(w, 'map', { min: MIN });
   // The bar is the app's own page, with the same window buttons as every other window (custom-electron-titlebar).
   attachTitlebarToWindow(w);
@@ -83,6 +85,7 @@ export function openMapWindow(path?: string): boolean {
   const v = new WebContentsView({ webPreferences: siteViewPreferences() });
   view = v;
   v.setBackgroundColor('#0b0b0e');
+  keepGround(v, '#0b0b0e');
   w.contentView.addChildView(v);
   addSiteView(v.webContents);
   layout();

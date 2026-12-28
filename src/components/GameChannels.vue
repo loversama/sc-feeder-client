@@ -83,13 +83,13 @@ onUnmounted(() => clearInterval(timer));
 .gc-path { display: flex; align-items: stretch; gap: 8px; }
 /* One line; a long path keeps its end (the folder name) visible. */
 .gc-path code { flex: 1; min-width: 0; display: block; line-height: 20px; padding: 6px 12px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; direction: rtl; text-align: left; }
-.gc-path code.gc-unset { direction: ltr; color: rgba(255, 255, 255, 0.5); }
+.gc-path code.gc-unset { direction: ltr; color: var(--th-dim, rgba(255, 255, 255, 0.5)); }
 .gc-path .el-button { height: auto; min-height: 32px; }
 .gc-channels { display: flex; flex-wrap: wrap; gap: 8px; }
-.gc-chip { min-width: 120px; padding: 6px 12px; border: 1px solid rgba(255, 255, 255, 0.1); border-radius: 2px; background: #0f0f13; }
+.gc-chip { min-width: 120px; padding: 6px 12px; border: 1px solid var(--th-line, rgba(255, 255, 255, 0.1)); border-radius: 2px; background: var(--th-panel, #0f0f13); }
 .gc-chip.on { border-color: rgba(74, 222, 128, 0.55); background: rgba(74, 222, 128, 0.08); }
-.gc-name { color: #fff; font-size: 13px; font-weight: 600; }
-.gc-chip:not(.on) .gc-name { color: #c4c4cc; }
+.gc-name { color: var(--th-strong, #fff); font-size: 13px; font-weight: 600; }
+.gc-chip:not(.on) .gc-name { color: var(--th-dim, #c4c4cc); }
 .gc-active { margin-left: 8px; color: #4ade80; font-size: 11.5px; font-weight: 600; }
-.gc-when { color: #a1a1aa; font-size: 11.5px; }
+.gc-when { color: var(--th-dim, #a1a1aa); font-size: 11.5px; }
 </style>

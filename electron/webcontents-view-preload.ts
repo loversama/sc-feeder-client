@@ -1,4 +1,8 @@
 import { ipcRenderer, contextBridge } from 'electron';
+import { dressPage } from './theme-dress';
+
+// The website's pages take the theme's colours, nothing else (shared/themes/site.ts)
+dressPage({ seeThrough: false });
 
 const MODULE_NAME = 'WebContentsViewPreload';
 console.log(`${MODULE_NAME}: Enhanced WebContentsView preload script loaded`);

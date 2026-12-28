@@ -354,15 +354,15 @@ const getTruncatedFileName = (path: string): string => {
   gap: 6px 14px;
   padding: 8px 0;
 }
-.snd-row + .snd-row { border-top: 1px solid #1b1b21; }
+.snd-row + .snd-row { border-top: 1px solid var(--th-line, #1b1b21); }
 .snd-row:not(:has(.snd-file)) { grid-template-areas: 'label type vol play'; }
-.snd-label { grid-area: label; min-width: 0; color: #fff; font-size: 13px; font-weight: 500; }
+.snd-label { grid-area: label; min-width: 0; color: var(--th-strong, #fff); font-size: 13px; font-weight: 500; }
 .snd-type { grid-area: type; width: 100%; }
 .snd-file { grid-area: file; justify-self: start; max-width: 100%; }
 .snd-file__name { margin-left: 6px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snd-vol { grid-area: vol; display: flex; align-items: center; gap: 10px; min-width: 0; }
 .snd-vol .el-slider { flex: 1; min-width: 0; }
-.snd-pct { flex: none; width: 36px; text-align: right; color: #a1a1aa; font-size: 12px; font-variant-numeric: tabular-nums; }
+.snd-pct { flex: none; width: 36px; text-align: right; color: var(--th-dim, #a1a1aa); font-size: 12px; font-variant-numeric: tabular-nums; }
 .snd-play { grid-area: play; margin: 0; }
 
 @container (max-width: 520px) {

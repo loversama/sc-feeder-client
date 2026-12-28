@@ -1,0 +1,5 @@
+:root[data-theme='aegis'] {
+  /* ---- speed: two lines on a grid, the lower one the lowest reading of every five seconds ---- */
+  & .tl .hero .bg { opacity: 1; & .area { fill: var(--fade); opacity: 1; } & .from { stop-opacity: 0.62; } & .to { stop-opacity: 0.06; } & .line { stroke-width: 1.4; stroke-linejoin: miter; } & .floor { stroke: var(--th-acc-hi); stroke-width: 1.2; opacity: 0.7; } }
+  & .tl .sides .tl-bar { -webkit-mask-image: var(--th-bar-mask); mask-image: var(--th-bar-mask); }
+}

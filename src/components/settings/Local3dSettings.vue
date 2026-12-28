@@ -101,12 +101,12 @@ async function remove(): Promise<void> {
 <style scoped>
 .l3 { padding: 10px 12px; }
 .line { display: flex; align-items: center; gap: 12px; }
-.words { flex: 1; min-width: 0; color: #fff; }
-.count { flex: none; color: #a1a1aa; font-variant-numeric: tabular-nums; }
+.words { flex: 1; min-width: 0; color: var(--th-strong, #fff); }
+.count { flex: none; color: var(--th-dim, #a1a1aa); font-variant-numeric: tabular-nums; }
 .helper .words { color: #fbbf24; }
-.why { margin: 4px 0 0; color: #a1a1aa; font-size: 12.5px; }
+.why { margin: 4px 0 0; color: var(--th-dim, #a1a1aa); font-size: 12.5px; }
 .bar { height: 4px; margin-top: 10px; background: rgba(255, 255, 255, 0.11); }
-.bar i { display: block; height: 100%; background: #8484fc; transition: width 0.3s; }
+.bar i { display: block; height: 100%; background: var(--th-acc, #8484fc); transition: width 0.3s; }
 .waits .bar i, .paused .bar i { background: #858594; }
 @media (prefers-reduced-motion: reduce) { .bar i { transition: none; } }
 </style>

@@ -32,6 +32,7 @@ import { registerTelemetryIpc } from './telemetry/telemetry-ipc';
 import { startTelemetryPageFeed } from './telemetry/page-ipc';
 import { registerMapSharePrompt } from './map-share-prompt';
 import { registerWhatsNew } from './whats-new';
+import { registerTheme } from './theme';
 import { bringAppWindows, startAppWindows } from './app-windows';
 import { initBodycam, registerBodycamIpc, shutdownBodycam } from './bodycam-manager';
 import { initGameControl, shutdownGameControl } from './telemetry/game-control-manager';
@@ -357,6 +358,7 @@ async function onReady() {
 
   // Register IPC handlers first
   try {
+    registerTheme();
     registerIpcHandlers();
     registerMapSharePrompt();
     registerWhatsNew();
