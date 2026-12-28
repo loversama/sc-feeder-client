@@ -42,8 +42,9 @@ void main(){ vec3 N=normalize(n); if(!gl_FrontFacing) N=-N; vec3 V=normalize(v);
  if(kind==2){ h=mix(tint,vec3(1.),.35)*(.72+.28*key); r=mix(vP,vec3(1.),.25)*(.8+.3*key); }
  vec3 c=mix(h,r,real); float l=dot(c,vec3(.3,.59,.11)); c=mix(c,vec3(.52,.52,.99)*(.35+1.5*l)+vec3(.52,.52,1.)*rim*.5,lit*.78);
  c=mix(c,vZ.rgb*(.2+1.1*l),vZ.a*mix(.6,.82,real))+vZ.rgb*rim*vZ.a*.45;
- // a gun by itself: lifted, with a light round its edge, so that a black one still reads on the dark panel
- c=c*(1.+.9*glow)+glow*(vec3(.07,.07,.1)+vec3(.55,.55,.85)*rim*.6); gl_FragColor=vec4(c,1.); }`;
+ // a gun by itself: its dark parts lifted, with a light round its edge, so that a black one still reads on the dark
+ // panel. The lift dies away towards a full colour, so that white keeps its shape and gold and blue stay themselves
+ float m=max(1.-max(c.r,max(c.g,c.b)),0.); c=c*(1.+.9*glow*m*m)+glow*(vec3(.07,.07,.1)+vec3(.55,.55,.85)*rim*.6); gl_FragColor=vec4(c,1.); }`;
 // what is worn (log port -> { cls, hand }) -> what to draw. model(cls) gives the class with a shape, or nothing
 export function outfit(state, man, model, grip = true) {
   const list = [];
