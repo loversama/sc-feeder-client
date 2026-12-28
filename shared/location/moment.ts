@@ -16,15 +16,18 @@ export const VK = { enter: 0x0d, escape: 0x1b, tab: 0x09, f1: 0x70, f2: 0x71, f4
 const MOVING: readonly number[] = [VK.w, VK.a, VK.s, VK.d, VK.space];
 /** Keys whose presses change what typing would hit. */
 export const WATCHED_KEYS: readonly number[] = Object.values(VK);
+/** The keys that open or shut a menu or map (Tab and I on foot only): any other one in use shows that none is open. */
+export const MENU_KEYS: readonly number[] = [VK.escape, VK.f1, VK.f2, VK.f11, VK.tab, VK.i];
 
 const CHAT_FORGET_MS = 60_000;
-/** A hidden chat or an open console is believed this long; then one careful try shows whether it was so. */
+/** A hidden chat is believed this long; then one careful try shows whether it was so. */
 export const GUESS_MS = 75_000;
-const CAMERA_FORGET_MS = 45_000;
-/** After Escape or a menu or map key: they are pressed on every trip, so it only waits. */
+/** The same for an open console. */
+export const CONSOLE_MS = 10_000;
+/** The camera mode is its key held, and this long after. */
+export const CAMERA_MS = 1000;
+/** A menu or map is believed this long after its key at the most: they are pressed on every trip. */
 export const MENU_WAIT_MS = 10_000;
-/** A menu or map key with no sign yet that it was shut again is waited for this long. */
-export const SCREEN_WAIT_MS = 60_000;
 
 /** What is probably open in the game, from the keys pressed there. */
 export class KeyWatch {
@@ -43,7 +46,7 @@ export class KeyWatch {
     if (this.#chatAt !== null && now - this.#chatAt < CHAT_FORGET_MS && vk !== VK.enter && vk !== VK.escape) return false;
     const flip = (at: number | null, forget: number) => (at !== null && now - at < forget ? null : now);
     // A menu or map key is only ever waited for a moment: whether it opened or shut something cannot be known.
-    const menu = vk === VK.escape || vk === VK.f1 || vk === VK.f2 || vk === VK.i || vk === VK.f11 || vk === VK.tab;
+    const menu = MENU_KEYS.includes(vk);
     if (menu) this.#menuKeyAt = now;
     if (vk === VK.escape || MOVING.includes(vk)) this.#screen = null;
     else if (menu) this.#screen = this.#screen?.vk === vk ? null : { vk, at: now };
@@ -52,9 +55,19 @@ export class KeyWatch {
       this.#chatAt = null;
       this.#consoleAt = null;
     } else if (vk === VK.f12) this.#hiddenAt = flip(this.#hiddenAt, GUESS_MS);
-    else if (vk === VK.grave) this.#consoleAt = flip(this.#consoleAt, GUESS_MS);
+    else if (vk === VK.grave) this.#consoleAt = flip(this.#consoleAt, CONSOLE_MS);
     else if (vk === VK.f4) this.#cameraAt = now;
     return vk === VK.f12;
+  }
+
+  /** The camera key is still down. */
+  cameraHeld(now: number): void {
+    this.#cameraAt = now;
+  }
+
+  /** The player is flying or walking: whatever a key may have opened is not in the way. */
+  flying(): void {
+    this.#menuKeyAt = this.#screen = null;
   }
 
   /** A menu or map key was the last thing that opened something, and nothing has shown it shut. */
@@ -82,17 +95,17 @@ export class KeyWatch {
   lapsed(now: number): boolean {
     let ended = false;
     if (this.#hiddenAt !== null && now - this.#hiddenAt >= GUESS_MS) (this.#hiddenAt = null), (ended = true);
-    if (this.#consoleAt !== null && now - this.#consoleAt >= GUESS_MS) (this.#consoleAt = null), (ended = true);
+    if (this.#consoleAt !== null && now - this.#consoleAt >= CONSOLE_MS) (this.#consoleAt = null), (ended = true);
     return ended;
   }
 
   open(now: number): 'chat' | 'hidden-chat' | 'console' | 'screen' | 'camera' | null {
     if (this.#hiddenAt !== null && now - this.#hiddenAt < GUESS_MS) return 'hidden-chat';
-    if (this.#consoleAt !== null && now - this.#consoleAt < GUESS_MS) return 'console';
+    if (this.#consoleAt !== null && now - this.#consoleAt < CONSOLE_MS) return 'console';
     if (this.#chatAt !== null && now - this.#chatAt < CHAT_FORGET_MS) return 'chat';
     if (this.#menuKeyAt !== null && now - this.#menuKeyAt < MENU_WAIT_MS) return 'screen';
-    if (this.#screen && now - this.#screen.at < SCREEN_WAIT_MS) return 'screen';
-    if (this.#cameraAt !== null && now - this.#cameraAt < CAMERA_FORGET_MS) return 'camera';
+    if (this.#screen && now - this.#screen.at < MENU_WAIT_MS) return 'screen';
+    if (this.#cameraAt !== null && now - this.#cameraAt < CAMERA_MS) return 'camera';
     return null;
   }
 }

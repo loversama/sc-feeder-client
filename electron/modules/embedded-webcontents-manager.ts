@@ -1,3 +1,4 @@
+import { ownProfilePath } from '../../shared/own-name';
 import { pageMayHaveSignIn, signInAllowedFor } from './site-guard';
 import { WebContentsView, session, BrowserWindow, app } from 'electron';
 import path from 'node:path';
@@ -461,7 +462,7 @@ export class EmbeddedWebContentsManager {
         switch (section) {
             case 'profile':
                 if (currentTokens?.user?.username) {
-                    url += `/user/${currentTokens.user.username}`;
+                    url += ownProfilePath(currentTokens.user);
                 } else {
                     url += '/profile';
                 }

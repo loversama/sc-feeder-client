@@ -143,7 +143,8 @@ export function ownMarks(me: LivePosition, myPoint: Vec | null, markers: OwnMark
   return out.sort((a, b) => a.distance - b.distance).slice(0, OWN_MAX);
 }
 
-export type Direction = { strip: StripKind; heading: number; ship?: boolean };
+/** `seen`: the heading is where the camera looks (read off the screen), which comes in steps. */
+export type Direction = { strip: StripKind; heading: number; ship?: boolean; seen?: boolean };
 
 /** The strip for what is known: the people on it, or under it in a list when it has no direction. */
 export function compassState(direction: Direction, me: LivePosition | null, myPoint: Vec | null, others: OtherPosition[], now: number, goals: MissionGoal[] = [], own: OwnMarker[] = []): CompassState {
@@ -188,11 +189,14 @@ export type DirectionInput = {
   moving?: boolean;
   /** The game still sends a ship. */
   vehicle?: boolean;
+  /** Where the camera looks on the planet one is on, from the game's own display; null without it. */
+  view?: number | null;
 };
 
 /**
- * Which way the strip is turned. In a ship: the nose. On foot the game sends no direction at all: the way walked
- * between two real readings, and right after getting out the ship's last heading. Nothing else ever turns it.
+ * Which way the strip is turned. In a ship: the nose. Else, with the game's own display read, where the camera looks.
+ * Without it the game sends no direction on foot: the way walked between two real readings, and right after getting
+ * out the ship's last heading.
  */
 export class Heading {
   #aboard: boolean | null = null;
@@ -208,6 +212,13 @@ export class Heading {
   #adrift = false;
 
   next(i: DirectionInput): Direction {
+    const way = this.#telemetry(i);
+    // the ship's nose comes first; where there is none, what the camera looks at
+    const view = i.view ?? null;
+    return view === null || (i.aboard && (i.nose !== null || way.strip === 'nose')) ? way : { strip: 'nose', heading: view, seen: true };
+  }
+
+  #telemetry(i: DirectionInput): Direction {
     const fresh = !!i.reading && i.reading.at > this.#seen ? i.reading : null;
     if (fresh) this.#seen = fresh.at;
     if (i.aboard) return this.#flying(i);
@@ -305,9 +316,9 @@ export class Calm {
       return { ...m, bearing: Math.round(v.bearing * 10) / 10, distance: Math.round(v.distance), approx: v.approx };
     });
     this.#marks = kept;
-    // the ship's nose is followed as it is; a way walked changes in steps, so the strip glides there
+    // the ship's nose is followed as it is; a way walked or a camera read changes in steps, so the strip glides there
     const off = this.#heading === null ? 0 : wrap180(state.heading - this.#heading);
-    const heading = state.strip !== 'walked' || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
+    const heading = (state.strip !== 'walked' && !state.seen) || this.#heading === null || Math.abs(off) < 0.5 ? state.heading : Math.round(mod(this.#heading + off * k, 360) * 10) / 10;
     this.#heading = state.strip === 'none' ? null : heading;
     return { ...state, heading, markers };
   }
