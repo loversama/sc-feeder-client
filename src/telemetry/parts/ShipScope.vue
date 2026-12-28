@@ -20,7 +20,7 @@ import { computed, ref, useId, watch } from 'vue';
 import ShipHoloFilter from '../../components/ship-holo/ShipHoloFilter.vue';
 import { resolveShipOutline } from '../../../shared/telemetry/ship-outline';
 import { faceLabel, shieldFaceColor } from '../../../shared/telemetry/live-model';
-import { dialOf } from '../../../shared/themes/dials';
+import { dialOf, holding, LOST } from '../../../shared/themes/dials';
 import { themeId } from './theme-id';
 import type { ShieldState } from '../../../shared/telemetry/situation';
 import { noPicture, topViewUrl } from '../../../shared/overlay/overlay-format';
@@ -45,7 +45,7 @@ const props = withDefaults(
   { className: null, name: null, typeHint: null, faces: () => [], faceStates: () => [], heading: null, compact: false },
 );
 const uid = useId();
-const ids = { holo: `sc-holo-${uid}`, clip: `sc-clip-${uid}`, bg: `sc-bg-${uid}` };
+const ids = { holo: `sc-holo-${uid}`, clip: `sc-clip-${uid}`, bg: `sc-bg-${uid}`, down: `sc-down-${uid}`, lost: `sc-lost-${uid}` };
 
 const C = 100;
 const RING_R = 84;
@@ -75,6 +75,8 @@ const arc = (from: number, to: number, r: number) => {
 };
 
 const dial = computed(() => dialOf(themeId.value));
+/** A dial whose letters run inside its sides. */
+const lettersTop = computed(() => (dial.value?.letters ? `calc(${((117 - dial.value.letters) / 2.34).toFixed(2)}cqw - 1em)` : undefined));
 const shipSide = computed(() => 124 * (dial.value?.ship ?? 1));
 
 const segments = computed(() => {
@@ -90,6 +92,7 @@ const segments = computed(() => {
       color: faceColor(level),
       // n === 1 is drawn as a full circle instead of an arc.
       d: n > 1 && level > 0 ? arc(centre - span / 2 + GAP_DEG / 2, centre + span / 2 - GAP_DEG / 2, RING_R) : null,
+      holds: holding(themeId.value, i, n, level),
       lines: dial.value?.side(i, n, level) ?? null,
       lx: lp.x,
       ly: lp.y,
@@ -172,7 +175,7 @@ const ariaLabel = computed(() => {
             painted when the ship, its hull state or the theme changes. -->
     <svg class="layer still" viewBox="-17 -17 234 234">
       <defs>
-        <ShipHoloFilter :id="ids.holo" />
+        <ShipHoloFilter :id="ids.holo" :fine="dial?.fine" :glow="dial?.glow" />
         <clipPath :id="ids.clip"><circle :cx="C" :cy="C" r="76" /></clipPath>
         <radialGradient :id="ids.bg">
           <stop offset="0" class="bg-stop" stop-opacity="0.14" />
@@ -206,7 +209,7 @@ const ariaLabel = computed(() => {
       <path v-for="c in hasHeading ? chevrons : []" :key="c.l" :d="c.d" class="chevron" :class="{ north: c.l === 'N' }" />
     </svg>
     <span v-for="(l, i) in hasHeading ? CARDINALS : []" :key="l" class="arm" :style="{ transform: `rotate(${rot + i * 90}deg)` }">
-      <b :class="{ north: l === 'N' }" :style="{ transform: `rotate(${-rot - i * 90}deg)` }">{{ l }}</b>
+      <b :class="{ north: l === 'N' }" :style="{ transform: `rotate(${-rot - i * 90}deg)`, top: lettersTop }">{{ l }}</b>
     </span>
 
     <!-- 3. Nose mark, shield ring and read-outs. -->
@@ -220,10 +223,22 @@ const ariaLabel = computed(() => {
       <path v-if="dial && hasHeading" d="M100 10.6 L95.6 2.4 H104.4 Z" class="lubber" />
       <template v-if="!dial">
         <circle v-if="bubble && bubble.level > 0" :cx="C" :cy="C" :r="RING_R" class="face" :style="{ stroke: bubble.color }" />
-        <template v-for="s in segments" :key="s.i"><path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color }" /></template>
+        <template v-for="s in segments" :key="s.i">
+          <path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color, opacity: s.holds ? LOST : undefined }" />
+          <template v-if="s.d && s.holds">
+            <clipPath :id="`${ids.lost}-${s.i}`"><path :d="s.holds" /></clipPath>
+            <g :clip-path="`url(#${ids.lost}-${s.i})`"><path :d="s.d" class="face" :style="{ stroke: s.color }" /></g>
+          </template>
+        </template>
       </template>
+      <!-- in a theme DOWN stands on a solid box, as wide as the word in that theme's letters -->
+      <defs v-if="themeId">
+        <filter :id="ids.down" x="-9%" y="0" width="118%" height="100%" color-interpolation-filters="sRGB">
+          <feFlood class="f-down" /><feMerge><feMergeNode /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
       <g v-if="showFaceLabels" class="labels" :class="{ four: segments.length === 4 }">
-        <text v-for="s in segments" :key="s.i" :x="s.lx" :y="s.ly + 2.2" :class="[`at${s.i}`, { zero: s.level <= 0, down: faceStates[s.i] === 'down' }]" :style="s.level > 0 ? { fill: s.color } : undefined">{{ s.level > 0 ? Math.round(s.level) : (WORD[faceStates[s.i]] ?? '0') }}</text>
+        <text v-for="s in segments" :key="s.i" :x="s.lx" :y="s.ly + 2.2" :class="[`at${s.i}`, { zero: s.level <= 0, down: faceStates[s.i] === 'down' }]" :style="s.level > 0 ? { fill: s.color } : undefined" :filter="themeId && s.level <= 0 && faceStates[s.i] === 'down' ? `url(#${ids.down})` : undefined">{{ s.level > 0 ? Math.round(s.level) : (WORD[faceStates[s.i]] ?? '0') }}</text>
       </g>
       <g v-if="!compact && headingText" class="hdg">
         <text x="-15" y="-8.5" class="hdg-k">HDG</text>
@@ -271,8 +286,8 @@ const ariaLabel = computed(() => {
 /* a maker's own dial */
 .dl { fill: none; stroke-linejoin: round; }
 .dl.side { stroke: currentColor; } .df.side { fill: currentColor; }
-.dl.line { stroke: var(--th-line, var(--tl-line)); } .dl.soft { stroke: var(--th-line-soft, var(--tl-line-soft)); } .dl.acc { stroke: var(--tl-acc); } .dl.acc2 { stroke: var(--th-acc2, var(--tl-acc)); }
-.df.ground { fill: var(--tl-bg); } .df.data { fill: var(--th-data, var(--tl-acc)); } .df.line { fill: var(--th-line, var(--tl-line)); } .df.soft { fill: var(--th-line-soft, var(--tl-line-soft)); } .df.acc { fill: var(--tl-acc); } .df.acc2 { fill: var(--th-acc2, var(--tl-acc)); }
+.dl.line { stroke: var(--th-line, var(--tl-line)); } .dl.soft { stroke: var(--th-line-soft, var(--tl-line-soft)); } .dl.acc { stroke: var(--tl-acc); } .dl.acc2 { stroke: var(--th-acc2, var(--tl-acc)); } .dl.data { stroke: var(--th-data, var(--tl-acc)); }
+.dl.ground { stroke: var(--tl-bg); } .df.ground { fill: var(--tl-bg); } .df.data { fill: var(--th-data, var(--tl-acc)); } .df.line { fill: var(--th-line, var(--tl-line)); } .df.soft { fill: var(--th-line-soft, var(--tl-line-soft)); } .df.acc { fill: var(--tl-acc); } .df.acc2 { fill: var(--th-acc2, var(--tl-acc)); }
 g.side.empty { color: var(--tl-faint); } g.side.down { color: var(--tl-bad); }
 
 .o-fill { fill: currentColor; fill-opacity: 0.14; }
@@ -281,6 +296,7 @@ g.side.empty { color: var(--tl-faint); } g.side.down { color: var(--tl-bad); }
 .labels text { font-size: 6.6px; font-weight: 700; letter-spacing: 0.04em; text-anchor: middle; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--tl-bg); stroke-width: 2.2px; stroke-linejoin: round; }
 .labels text.zero { fill: var(--tl-faint); }
 .labels text.down { fill: var(--tl-bad); }
+.f-down { flood-color: var(--th-alarm, var(--tl-bad)); }
 /* smaller dial: larger figures, moved in from the ring */
 @container (max-width: 250px) {
   .labels text { font-size: 12px; letter-spacing: 0; stroke-width: 6px; }
@@ -289,6 +305,8 @@ g.side.empty { color: var(--tl-faint); } g.side.down { color: var(--tl-bad); }
   .four .at3 { transform: translateX(5px); }
 }
 @container (max-width: 190px) { .labels text { font-size: 14px; } }
+/* DOWN beside a flank may reach a little over the edge on a small dial */
+.own .layer:last-of-type { overflow: visible; }
 /* the numbers of a dial of its own already stand clear of its sides */
 .own .labels text { transform: none !important; }
 @container (max-width: 250px) { .own .labels text { font-size: 11.5px; stroke-width: 4px; translate: 0 1.8px; } }

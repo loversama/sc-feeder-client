@@ -73,22 +73,22 @@ export function o2Tone(o2: number | null): Tone | null {
  * Shield ring segments for a dial with centre (c, c) and radius r. One arc per face, clockwise from the
  * nose; a face at 0 is left out (a gap, like the in-game shield display); one face = a full circle.
  */
-export function shieldArcs(faces: number[], shields: number | null, c: number, r: number, gapDeg = 8): Array<{ d: string | null; full: boolean; color: string }> {
+export function shieldArcs(faces: number[], shields: number | null, c: number, r: number, gapDeg = 8): Array<{ i: number; n: number; level: number; d: string | null; full: boolean; color: string }> {
   const list = faces.length ? faces : shields === null ? [] : [shields];
   const n = list.length;
   if (!n) return [];
-  if (n === 1) return list[0] > 0 ? [{ d: null, full: true, color: shieldColor(list[0]) }] : [];
+  if (n === 1) return list[0] > 0 ? [{ i: 0, n, level: list[0], d: null, full: true, color: shieldColor(list[0]) }] : [];
   const span = 360 / n;
   const pt = (deg: number) => {
     const a = (deg * Math.PI) / 180;
     return `${(c + r * Math.sin(a)).toFixed(2)} ${(c - r * Math.cos(a)).toFixed(2)}`;
   };
-  const out: Array<{ d: string | null; full: boolean; color: string }> = [];
+  const out: Array<{ i: number; n: number; level: number; d: string | null; full: boolean; color: string }> = [];
   list.forEach((level, i) => {
     if (level <= 0) return;
     const from = i * span - span / 2 + gapDeg / 2;
     const to = i * span + span / 2 - gapDeg / 2;
-    out.push({ d: `M ${pt(from)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${pt(to)}`, full: false, color: shieldColor(level) });
+    out.push({ i, n, level, d: `M ${pt(from)} A ${r} ${r} 0 ${to - from > 180 ? 1 : 0} 1 ${pt(to)}`, full: false, color: shieldColor(level) });
   });
   return out;
 }

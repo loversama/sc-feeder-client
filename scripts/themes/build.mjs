@@ -27,11 +27,6 @@ const louvres = (c, quiet) => {
   const half = `<g stroke='${quiet}' stroke-width='2.2'>${bars}</g><path d='M-400 46H-62C-30 46 -8 44 18 18M-400 154H-62C-30 154 -8 156 18 182' stroke='${c}' stroke-width='1.5'/>`;
   return `<svg viewBox='-400 -17 1000 234' width='1000' height='234' fill='none'>${half}<g transform='translate(200 0) scale(-1 1)'>${half}</g></svg>`;
 };
-/** Kruger's four cases round the shield sides. */
-const cases = (c) => {
-  const at = (deg, r) => `${(100 + r * Math.sin((deg * Math.PI) / 180)).toFixed(2)} ${(100 - r * Math.cos((deg * Math.PI) / 180)).toFixed(2)}`;
-  return `<svg viewBox='-17 -17 234 234' fill='none' stroke='${c}' stroke-width='.8'>${[0, 90, 180, 270].map((m) => `<path d='M${at(m - 34.8, 88)}A88 88 0 0 1 ${at(m + 34.8, 88)}L${at(m + 34.8, 80)}A80 80 0 0 0 ${at(m - 34.8, 80)}Z'/>`).join('')}</svg>`;
-};
 /** Four brackets on the corners of a box, as background layers: corners(colour, length, thickness). */
 const corners = (_, c, len, w) => ['0 0', '100% 0', '0 100%', '100% 100%'].flatMap((at) => [`linear-gradient(${c}, ${c}) ${at} / ${len} ${w} no-repeat`, `linear-gradient(${c}, ${c}) ${at} / ${w} ${len} no-repeat`]).join(', ');
 /** Aegis' bracket round one shield side, in the dial's own measure. In alarm the empty side is washed red. */
@@ -71,9 +66,9 @@ const rush = (line, point) => {
 /**
  * A shield side at zero has no arc of its own in the page, which would leave a hole in the ring. Every theme draws one there:
  * red when shot down, in the line's grey when switched off. Themes that draw DOWN themselves (`:has(.at0.down)`) get the grey one
- * from their own drawing; Kruger's four cases always stand, and a dial of its own (dials.ts) draws its empty sides itself. The others follow their own ring: its width, its dashes, or empty boxes.
+ * from their own drawing, and a dial of its own (dials.ts) draws its empty sides itself. The others follow their own ring: its width, its dashes, or empty boxes.
  */
-const LOST = { drake: { dash: '10.6 1.97' }, origin: { dash: '2.7 1.8', w: 7.5 }, co: { dash: '39.4 2.4', w: 7 }, greycat: { w: 5 } };
+const LOST = { drake: { dash: '10.6 1.97' }, origin: { dash: '2.7 1.8', w: 7.5 }, anvil: { boxes: 5 }, co: { dash: '39.4 2.4', w: 7 }, greycat: { w: 5 } };
 const lostSide = (mid, c, { dash, w = 6, boxes = 1 }) => {
   if (dash) return `<svg viewBox='-17 -17 234 234' fill='none'><path d='${arcOf(mid - 42.5, mid + 42.5, 84)}' stroke='${c}' stroke-opacity='.5' stroke-width='${w}' stroke-dasharray='${dash}'/></svg>`;
   const step = 85 / boxes, box = (a, b) => `${arcOf(a, b, 84 + w / 2 - 0.6)}L${arcOf(b, a, 84 - w / 2 + 0.6).slice(1).replace(/ 1 (?=[\d.-]+ [\d.-]+$)/, ' 0 ')}Z`;
@@ -81,7 +76,6 @@ const lostSide = (mid, c, { dash, w = 6, boxes = 1 }) => {
 };
 const sides = (rule) => [0, 1, 2, 3].map(rule).join('\n');
 const lost = (id, theme, css) => {
-  if (id === 'kruger') return css;
   if (css.includes(':has(.at0.down)')) return css.replace(/([^\n{}]*):has\(\.at(\d)\.down\) \{ (--s\d: [^\n]*?;) \}/g, (m, sel, i, body) => `${m}${sel}:has(.at${i}.zero:not(.down)) { ${body.replaceAll('$alarm', '$line').replace(', alarm)', ', line)')} }`);
   const one = (state, c) => sides((i) => `  & .tl .scope:has(.labels.four .at${i}${state}) { --l${i}: svg(\`${lostSide(i * 90, c, LOST[id] ?? {})}\`); }`);
   return `${css}\n:root[data-theme='${id}'] {
@@ -148,7 +142,6 @@ const draw = (css, { id, color }) => css
   .replace(/stone\(\)/g, () => `svg(\`${stone()}\`)`)
   .replace(/facets\((lit|calm)\)/g, (_, set) => `svg(\`${facets(set)}\`)`)
   .replace(/degrees\(\)/g, () => `svg(\`${degrees(color.acc2)}\`)`)
-  .replace(/cases\(\)/g, () => `svg(\`${cases(color.acc2)}\`)`)
   .replace(/louvres\(\)/g, () => `svg(\`${louvres(color.acc2, color.line)}\`)`)
   .replace(/svg\(`([\s\S]*?)`\)/g, (_, s) => {
     const body = s.replace(/\$(\w+)/g, (m, k) => { if (!color[k]) throw new Error(`${id}: no colour ${k}`); return color[k]; }).replace(/\s*\n\s*/g, '');

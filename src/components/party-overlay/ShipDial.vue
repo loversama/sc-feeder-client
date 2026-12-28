@@ -12,7 +12,7 @@ import ShipDialFx from './ShipDialFx.vue';
 import { shake, useReplay } from './useOverlayFx';
 import ShipHoloFilter from '../ship-holo/ShipHoloFilter.vue';
 import { noPicture, shieldArcs, shieldColor, topViewUrl, worn } from '../../../shared/overlay/overlay-format';
-import { dialOf, point } from '../../../shared/themes/dials';
+import { dialOf, holding, LOST, point } from '../../../shared/themes/dials';
 import { themeId } from '../../telemetry/parts/theme-id';
 
 const props = defineProps<{ className: string; faces: number[]; shields: number | null; hull: number | null; size: number; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean }>();
@@ -24,7 +24,7 @@ const failed = ref(false);
 const holo = `sc-dial-holo-${useId()}`;
 watch(url, () => (failed.value = false));
 // shields are always down in a jump: old values the data may still carry are not drawn
-const arcs = computed(() => (props.fx?.jump?.trip.stage === 'travelling' ? [] : shieldArcs(props.faces, props.shields, 50, 40, 14)));
+const arcs = computed(() => (props.fx?.jump?.trip.stage === 'travelling' ? [] : shieldArcs(props.faces, props.shields, 50, 40, 14).map((a) => ({ ...a, holds: holding(themeId.value, a.i, a.n, a.level, 14) }))));
 /** A maker's dial of its own (shared/themes/dials.ts), in that drawing's own units; north is up, so what turns stands still here. */
 const own = computed(() => dialOf(themeId.value));
 const sides = computed(() => {
@@ -33,7 +33,7 @@ const sides = computed(() => {
   const levels = props.faces.length ? props.faces : props.shields === null ? [] : [props.shields];
   return levels.map((level, i) => ({ lines: d.side(i, levels.length, level), color: worn(shieldColor(level)) }));
 });
-const OWN_LETTERS = ['N', 'E', 'S', 'W'].map((l, i) => ({ l, ...point(i * 90, 107) }));
+const ownLetters = computed(() => ['N', 'E', 'S', 'W'].map((l, i) => ({ l, ...point(i * 90, own.value?.letters ?? 107) })));
 const hullBad = computed(() => props.hull !== null && props.hull < 25);
 const LETTERS = [
   { l: 'N', x: 50, y: 2.5 },
@@ -50,20 +50,24 @@ const LETTERS = [
       <g v-for="(s, i) in sides" :key="`s${i}`" :style="{ color: s.color }">
         <path v-for="(l, k) in s.lines" :key="k" :d="l.d" :class="[l.w ? 'dl' : 'df', l.ink]" :style="{ strokeWidth: l.w, opacity: l.o, strokeLinecap: l.round ? 'round' : undefined }" fill-rule="evenodd" />
       </g>
-      <text v-for="c in OWN_LETTERS" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
+      <text v-for="c in ownLetters" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
     <svg v-else viewBox="0 0 100 100" class="dial-svg" aria-hidden="true">
       <circle cx="50" cy="50" r="40" class="track" />
       <circle cx="50" cy="50" r="34" class="face" :class="{ bad: hullBad }" />
       <template v-for="(a, i) in arcs" :key="i">
         <circle v-if="a.full" cx="50" cy="50" r="40" fill="none" :stroke="worn(a.color)" stroke-width="5" />
-        <path v-else :d="a.d!" fill="none" :stroke="worn(a.color)" stroke-width="5" stroke-linecap="butt" />
+        <path v-else :d="a.d!" fill="none" :stroke="worn(a.color)" stroke-width="5" stroke-linecap="butt" :opacity="a.holds ? LOST : undefined" />
+        <template v-if="a.holds && !a.full">
+          <clipPath :id="`${holo}-${i}`"><path :d="a.holds" transform="scale(0.5)" /></clipPath>
+          <g :clip-path="`url(#${holo}-${i})`"><path :d="a.d!" fill="none" :stroke="worn(a.color)" stroke-width="5" stroke-linecap="butt" /></g>
+        </template>
       </template>
       <text v-for="c in LETTERS" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
     <div class="ship" :style="own ? { inset: `${50 - 26.5 * own.ship}%` } : undefined">
       <svg v-if="url && !failed" class="holo" viewBox="0 0 124 124" aria-hidden="true">
-        <defs><ShipHoloFilter :id="holo" /></defs>
+        <defs><ShipHoloFilter :id="holo" :fine="own?.fine" :glow="own?.glow" /></defs>
         <image :href="url" width="124" height="124" preserveAspectRatio="xMidYMid meet" transform="rotate(90 62 62)" :filter="`url(#${holo})`" @error="failed = true; noPicture(url!)" />
       </svg>
       <svg v-else viewBox="0 0 40 40" class="generic" aria-hidden="true">
@@ -137,6 +141,6 @@ const LETTERS = [
 .own .letter { font-size: 17px; fill: var(--th-dim, #a1a1ae); }
 .dl { fill: none; stroke-linejoin: round; }
 .dl.side { stroke: currentColor; } .df.side { fill: currentColor; }
-.dl.line { stroke: var(--th-line); } .dl.soft { stroke: var(--th-line-soft); } .dl.acc { stroke: var(--th-acc); } .dl.acc2 { stroke: var(--th-acc2); }
-.df.ground { fill: var(--th-bg); } .df.data { fill: var(--th-data); } .df.line { fill: var(--th-line); } .df.soft { fill: var(--th-line-soft); } .df.acc { fill: var(--th-acc); } .df.acc2 { fill: var(--th-acc2); }
+.dl.line { stroke: var(--th-line); } .dl.soft { stroke: var(--th-line-soft); } .dl.acc { stroke: var(--th-acc); } .dl.acc2 { stroke: var(--th-acc2); } .dl.data { stroke: var(--th-data); }
+.dl.ground { stroke: var(--th-bg); } .df.ground { fill: var(--th-bg); } .df.data { fill: var(--th-data); } .df.line { fill: var(--th-line); } .df.soft { fill: var(--th-line-soft); } .df.acc { fill: var(--th-acc); } .df.acc2 { fill: var(--th-acc2); }
 </style>

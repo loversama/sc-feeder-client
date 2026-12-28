@@ -66,7 +66,7 @@
   & .tl .hero .bg .area { opacity: 0.12; }
 
   /* ---- ring: a drawing with crosses in the four gaps, cross lines through the middle ---- */
-  & .tl .scope .bezel { stroke: none; }
+  & .tl .scope .bezel { fill: #121418; stroke: var(--th-line); }
   & .tl .scope .chevron { fill: var(--th-acc); }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: 1.5 4; }

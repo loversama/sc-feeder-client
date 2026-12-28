@@ -147,8 +147,6 @@ test('a shield side at zero still draws its arc, shot down or switched off, in e
   assert.equal(files.length, 19);
   for (const f of files) {
     const css = fs.readFileSync(path.join(out, f), 'utf8');
-    // Kruger's four cases stand round every side whatever its level
-    if (f === 'kruger.css') { assert.match(css, /\.scope:has\(\.labels\.four\)[^}]*[\s\S]*?svg:last-of-type \{ background: url/); continue; }
     // a dial of its own draws its empty sides in the page (next test)
     if (dialOf(f.slice(0, -4))) continue;
     for (const side of [0, 1, 2, 3]) {
@@ -171,6 +169,9 @@ test('a dial of its own shows every side at every strength, also without colour'
     });
     assert.equal(new Set(drawn).size, drawn.length, `${id}: side ${i} of ${n} looks different at each strength`);
     const p = dial.at(i, n);
-    assert.ok(Math.hypot(p.x - 100, p.y - 100) < 90, `${id}: the number of side ${i} stands inside the dial`);
+    const far = Math.hypot(p.x - 100, p.y - 100);
+    assert.ok(far < 110, `${id}: the number of side ${i} stands on the picture`);
+    // the compass letters turn: a number may share no circle with them
+    assert.ok(Math.abs(far - (dial.letters ?? 107)) > 9, `${id}: no compass letter runs over the number of side ${i}`);
   }
 });

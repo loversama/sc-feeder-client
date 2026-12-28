@@ -62,7 +62,7 @@
   & .tl .scope .chevron { fill: var(--lime); }
   & .tl .scope .inner { stroke: none; }
   & .tl .scope :is(.ticks, .tick-major, .grid) { display: none; }
-  & .tl .scope .bezel { fill: none; stroke: none; }
+  & .tl .scope .bezel { fill: #0b1318; stroke: #5b7482; }
 
   /* ---- kill feed ---- */
   & .story { border-radius: 4px; }

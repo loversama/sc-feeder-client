@@ -20,6 +20,10 @@ export interface Line {
 export interface Dial {
   /** the ship's size against Default */
   ship: number;
+  /** the ship as a dark hull with thin bright lines and a soft light around it */
+  fine?: true;
+  /** Strength of the light round a fine drawing; less for a pale ship, or the light covers its lines. Without it 1.15. */
+  glow?: number;
   /** stands still */
   still: Line[];
   /** turns with the compass */
@@ -27,6 +31,8 @@ export interface Dial {
   side(i: number, n: number, level: number): Line[];
   /** the middle of a side's number */
   at(i: number, n: number): { x: number; y: number };
+  /** where the compass letters run; without it outside everything, at 107 */
+  letters?: number;
 }
 
 const C = 100;
@@ -43,12 +49,6 @@ const turnTo = (deg: number, r: number, clockwise: boolean) => `A${r} ${r} 0 0 $
 /** A piece of a ring between two radii. */
 const band = (a: number, b: number, inner: number, outer: number) =>
   b - a >= 359.9 ? `${arc(a, b, outer)}Z${arc(b, a, inner)}Z` : `${arc(a, b, outer)}${arc(b, a, inner, 'L')}Z`;
-/** The same with soft corners. */
-const softBand = (a: number, b: number, inner: number, outer: number, k = 3) => {
-  if (b - a >= 359.9) return band(a, b, inner, outer);
-  const o = (k / outer) * 57.3, i = (k / inner) * 57.3;
-  return `${arc(a + o, b - o, outer)}Q${at(b, outer)} ${at(b, outer - k)}L${at(b, inner + k)}Q${at(b, inner)} ${at(b - i, inner)}${arc(b - i, a + i, inner, 'L')}Q${at(a, inner)} ${at(a, inner + k)}L${at(a, outer - k)}Q${at(a, outer)} ${at(a + o, outer)}Z`;
-};
 const spread = (from: number, step: number, count: number) => Array.from({ length: count }, (_, i) => from + i * step);
 const rays = (degs: number[], inner: number, outer: number) => degs.map((d) => `M${at(d, inner)}L${at(d, outer)}`).join('');
 
@@ -61,82 +61,35 @@ const filled = (i: number, n: number, gap: number, level: number): [number, numb
   return n > 1 && i >= n / 4 && i < (3 * n) / 4 ? [b - long, b] : [a, a + long];
 };
 
-/* ---- Aopoa: a thick ring of glass in pieces, its number inside each piece, a gold seal in every gap ---- */
-const SEAL = 'M94.5 17.5H105.5V28.5H94.5ZM97 20H103V26H97ZM100 17.5V20M100 26V28.5M94.5 23H97M103 23H105.5';
-const seal = (deg: number) => {
-  // the seal is drawn over the nose and turned to its gap
-  const a = (deg * Math.PI) / 180, cos = Math.cos(a), sin = Math.sin(a);
-  const turn = (x: number, y: number) => `${f(C + (x - C) * cos - (y - C) * sin)} ${f(C + (x - C) * sin + (y - C) * cos)}`;
-  let x = 0, y = 0;
-  return SEAL.replace(/([MHVLZ])([\d. ]*)/g, (_, k: string, v: string) => {
-    if (k === 'Z') return 'Z';
-    if (k === 'H') x = Number(v); else if (k === 'V') y = Number(v); else [x, y] = v.trim().split(' ').map(Number);
-    return `${k === 'M' ? 'M' : 'L'}${turn(x, y)}`;
-  });
-};
-const aopoa: Dial = {
-  ship: 0.9,
-  still: [{ d: [45, 135, 225, 315].map(seal).join(''), ink: 'acc2', w: 1.1 }],
-  turn: [],
-  side: (i, n, level) => {
-    const [a, b] = reach(i, n, 15), [c, d] = filled(i, n, 15, level);
-    return [
-      { d: softBand(a, b, 66, 88), ink: 'ground' },
-      { d: softBand(a, b, 66, 88), ink: 'side', o: 0.2 },
-      ...(level > 0 ? [{ d: d - c > 6 ? softBand(c, d, 66, 88) : band(c, d, 66, 88), ink: 'side' as const, o: 0.62 }] : []),
-      { d: softBand(a, b, 66, 88), ink: 'side', w: 1.5 },
-    ];
-  },
-  at: (i, n) => point((i * 360) / n, 77),
-};
-
-/* ---- Banu: a frame with a lookout at every compass point; each side a wedge that opens outward ---- */
+/* ---- Banu: a still frame with a lookout at every quarter; the letters run inside it; each side a wedge that opens outward ---- */
 const LOOKOUT = [0, 90, 180, 270];
+const lookouts = (r: number, tall: number) =>
+  `${LOOKOUT.map((p, k) => `${k ? 'L' : 'M'}${at(p - 9, r)}L${at(p - 4, r + tall)}L${at(p + 4, r + tall)}L${at(p + 9, r)}${turnTo(p + 37, r, true)}L${at(p + 40, r + tall / 2)}L${at(p + 50, r + tall / 2)}L${at(p + 53, r)}${turnTo(p + 81, r, true)}`).join('')}Z`;
 const banu: Dial = {
-  ship: 0.74,
-  still: [{ d: arc(0, 360, 89), ink: 'soft', w: 1 }],
-  turn: [
-    { d: `${LOOKOUT.map((p, k) => `${k ? 'L' : 'M'}${at(p - 8, 96)}L${at(p - 5.5, 113)}L${at(p, 117)}L${at(p + 5.5, 113)}L${at(p + 8, 96)}${turnTo(p + 41, 96, true)}L${at(p + 43, 100)}L${at(p + 47, 100)}L${at(p + 49, 96)}${turnTo(p + 82, 96, true)}`).join('')}Z`, ink: 'acc2', w: 1.6 },
-    // outside the wedges' tips (87.5), or the two make stray little crosses
-    { d: rays([45, 135, 225, 315], 91, 96), ink: 'acc2', w: 1.6 },
-  ],
-  side: (i, n, level) => {
-    const [a, b] = reach(i, n, 18), r = 48 + (36 * Math.max(0, Math.min(100, level))) / 100, m = (a + b) / 2;
-    const wedge = n === 1 ? band(a, b, 48, 84) : `${arc(a, m - 4, 84)}L${at(m, 87.5)}L${at(m + 4, 84)}${turnTo(b, 84, true)}${arc(b, a, 48, 'L')}Z`;
-    return [
-      { d: wedge, ink: 'side', o: 0.16 },
-      ...(level > 0 ? [{ d: band(a, b, 48, r), ink: 'side' as const, o: 0.42 }] : []),
-      { d: wedge, ink: 'side', w: 1.4 },
-    ];
-  },
-  at: (i, n) => point((i * 360) / n, 68),
-};
-
-/* ---- Anvil: a measuring instrument. Fine scale, crosshair, a small ship, ten blocks to a side ---- */
-const anvil: Dial = {
-  ship: 0.72,
+  ship: 0.9,
+  fine: true,
+  letters: 90.5,
   still: [
-    { d: rays([45, 135, 225, 315], 50, 83), ink: 'line', w: 1 },
-    { d: arc(0, 360, 50), ink: 'soft', w: 0.8 },
-    { d: arc(0, 360, 86), ink: 'line', w: 1.4 },
+    { d: lookouts(102.5, 10), ink: 'acc2', w: 1.6 },
+    { d: LOOKOUT.map((p) => arc(p + 14, p + 34, 105.5) + arc(p + 56, p + 76, 105.5)).join(''), ink: 'line', w: 0.8, o: 0.8 },
+    { d: arc(0, 360, 98), ink: 'soft', w: 1.6 },
+    { d: spread(0, 6, 60).map((d) => arc(d, d + 3.4, 83.5)).join(''), ink: 'soft', w: 1.1 },
   ],
   turn: [
-    { d: rays(spread(0, 5, 72).filter((d) => d % 15), 88.5, 92), ink: 'line', w: 0.9 },
-    { d: rays(spread(0, 15, 24), 88.5, 95.5), ink: 'acc', w: 1.1 },
+    { d: rays(spread(0, 15, 24).filter((d) => d % 90 && d % 45), 94, 98), ink: 'soft', w: 1.4 },
+    { d: rays([45, 135, 225, 315], 92, 98), ink: 'soft', w: 2.2 },
   ],
   side: (i, n, level) => {
-    const count = n === 1 ? 36 : Math.round(40 / n), [a, b] = reach(i, n, 12), step = (b - a) / count;
-    // at least one block while the side holds
-    const lit = level > 0 ? Math.max(1, Math.round((level / 100) * count)) : 0;
-    const fromEnd = n > 1 && i >= n / 4 && i < (3 * n) / 4;
-    const block = (k: number) => band(a + k * step + 0.9, a + (k + 1) * step - 0.9, 75, 82.5);
-    const all = Array.from({ length: count }, (_, k) => k), on = (k: number) => (fromEnd ? count - 1 - k : k) < lit;
+    const flank = n === 4 && i % 2 === 1, [inner, outer] = flank ? [28, 68] : [48, 78], all = short(i, n, 41), [a, b] = all, m = (a + b) / 2;
+    const wedge = n === 1 ? band(a, b, inner, outer) : `${arc(a, m - 4, outer)}L${at(m, outer + 5)}L${at(m + 4, outer)}${turnTo(b, outer, true)}${arc(b, a, inner, 'L')}Z`;
+    const r = inner + ((outer - inner) * Math.max(0, Math.min(100, level))) / 100;
     return [
-      { d: all.filter((k) => !on(k)).map(block).join(''), ink: 'side', o: 0.22 },
-      { d: all.filter(on).map(block).join(''), ink: 'side' },
+      { d: wedge, ink: 'side', o: level > 0 ? 0.12 : 0.26 },
+      ...(level > 0 ? [{ d: band(a, b, inner, r), ink: 'side' as const, o: 0.42 }, { d: arc(a, b, r - 0.8), ink: 'side' as const, w: 1.8 }] : []),
+      { d: wedge, ink: 'side', w: 1.2 },
     ];
   },
-  at: (i, n) => point((i * 360) / n, 64),
+  at: (i, n) => middle(i, n, n === 4 && i % 2 === 1 ? 53 : 68.5),
 };
 
 /* ---- shared by the makers below ---- */
@@ -159,6 +112,9 @@ const lit = (i: number, n: number, count: number, level: number) => {
 };
 const pieces = (count: number) => Array.from({ length: count }, (_, k) => k);
 const middle = (i: number, n: number, r: number) => point((i * 360) / n, r);
+/** Light that grows towards the outside of a ring, in five steps. */
+const glowIn = (from: number, to: number, ink: Line['ink'], o: number): Line[] =>
+  pieces(5).map((k) => ({ d: band(0, 360, from + ((to - from) * k) / 5, to), ink, o: f(o / 5) }));
 /** An outline whose radius may change along the way. */
 const shape = (a: number, b: number, inner: (d: number) => number, outer: (d: number) => number, step = 3) => {
   const degs = [...spread(a, step, Math.max(1, Math.ceil((b - a) / step))), b];
@@ -168,40 +124,20 @@ const dot = (deg: number, r: number, size: number) => { const p = point(deg, r);
 /** An arrowhead that points outward. */
 const arrow = (deg: number, from: number, to: number, half: number) => `M${at(deg - half, from)}L${at(deg, to)}L${at(deg + half, from)}L${at(deg, from + (to - from) * 0.3)}Z`;
 
-/* ---- Drake: a terminal. Degree scale and crosshair, each number in brackets, each side a thin line between two stops ---- */
-const drake: Dial = {
-  ship: 0.8,
-  still: [
-    { d: rays(BETWEEN, 50, 80), ink: 'line', w: 1 },
-    { d: arc(0, 360, 50), ink: 'line', w: 0.9 },
-    { d: arc(0, 360, 88), ink: 'acc2', w: 1.2 },
-  ],
-  turn: [{ d: rays(spread(0, 5, 72), 90.5, 94), ink: 'acc2', w: 0.9 }, { d: rays(spread(0, 30, 12), 90.5, 98), ink: 'acc', w: 1.4 }],
-  side: (i, n, level) => {
-    const all = short(i, n, 38), [c, d] = part(all, i, n, level), p = middle(i, n, 66);
-    return [
-      { d: arc(all[0], all[1], 82), ink: 'side', w: 1, o: 0.55 },
-      ...(n > 1 ? [{ d: rays(all, 78, 86), ink: 'side' as const, w: 1.6 }] : []),
-      ...(level > 0 ? [
-        { d: arc(c, d, 82), ink: 'side' as const, w: 4.5 },
-        ...(n > 1 && n <= 4 ? [{ d: `M${p.x - 9} ${p.y - 6}H${p.x - 12}V${p.y + 6}H${p.x - 9}M${p.x + 9} ${p.y - 6}H${p.x + 12}V${p.y + 6}H${p.x + 9}`, ink: 'side' as const, w: 1.1 }] : []),
-      ] : []),
-    ];
-  },
-  at: (i, n) => middle(i, n, 66),
-};
-
-/* ---- Origin: a ring of short upright strokes ---- */
+/* ---- Origin: many short round strokes close together, nothing else on the ring ---- */
 const origin: Dial = {
-  ship: 0.88,
+  ship: 0.98,
+  fine: true,
+  glow: 0.72,
   still: [],
   turn: [],
   side: (i, n, level) => {
-    const count = Math.max(6, Math.round(52 / n)), [a, b] = reach(i, n, 12), on = lit(i, n, count, level), step = (b - a) / count;
-    const stroke = (k: number) => rays([a + (k + 0.5) * step], 81.5, 90);
+    const count = Math.max(12, Math.round(92 / n)), [a, b] = reach(i, n, 13), on = lit(i, n, count, level), step = (b - a) / count;
+    const stroke = (k: number) => rays([a + (k + 0.5) * step], 80, 88);
+    const all = pieces(count);
     return [
-      { d: pieces(count).filter((k) => !on(k)).map(stroke).join(''), ink: 'side', w: 2.8, o: 0.28, round: true },
-      { d: pieces(count).filter(on).map(stroke).join(''), ink: 'side', w: 2.8, round: true },
+      { d: all.filter((k) => !on(k)).map(stroke).join(''), ink: 'side', w: 2.9, o: level > 0 ? 0.27 : 0.6, round: true },
+      { d: all.filter(on).map(stroke).join(''), ink: 'side', w: 2.9, round: true },
     ];
   },
   at: (i, n) => middle(i, n, 70),
@@ -224,147 +160,223 @@ const aegis: Dial = {
   at: (i, n) => middle(i, n, 67),
 };
 
-/* ---- RSI: four arcs far apart, a fine scale close to the ship, no closed ring ---- */
-const rsi: Dial = {
-  ship: 0.88,
-  still: [],
-  turn: [{ d: rays(spread(0, 4, 90).filter((d) => d % 20), 71, 73.5), ink: 'line', w: 0.8 }, { d: rays(spread(0, 20, 18), 69, 75), ink: 'acc', w: 1 }],
+/* ---- Crusader: slim lit troughs, the flanks close to the ship, front and rear further out; two short wings on the ring ---- */
+const crusader: Dial = {
+  ship: 0.96,
+  fine: true,
+  glow: 0.72,
+  still: [
+    { d: arc(0, 360, 95.5), ink: 'soft', w: 0.8 },
+    { d: [90, 270].map((d) => arc(d - 21, d + 21, 101)).join(''), ink: 'line', w: 2.4 },
+  ],
+  turn: [{ d: rays(spread(0, 5, 72).filter((d) => d % 30), 89.5, 92.5), ink: 'line', w: 0.8 }, { d: rays(spread(30, 30, 11).filter((d) => d % 90), 86.5, 92.5), ink: 'acc2', w: 1.2 }],
   side: (i, n, level) => {
-    const all = short(i, n, 24), [c, d] = part(all, i, n, level);
+    const flank = n === 4 && i % 2 === 1, r = flank ? 63 : 81.5, all = short(i, n, flank ? 36 : 28), [c, d] = part(all, i, n, level);
     return [
-      { d: band(all[0], all[1], 91.5, 98.5), ink: 'side', o: 0.12 },
-      ...(level > 0 ? [{ d: band(c, d, 93.2, 96.8), ink: 'side' as const }] : []),
-      { d: band(all[0], all[1], 91.5, 98.5), ink: 'side', w: 1.1 },
+      { d: band(all[0], all[1], r - 7, r), ink: 'side', o: level > 0 ? 0.18 : 0.34 },
+      ...(level > 0 ? [{ d: arc(c, d, r - 3.4), ink: 'side' as const, w: 11, o: 0.16 }, { d: band(c, d, r - 5.6, r - 1.4), ink: 'side' as const }] : []),
+      { d: `${n > 1 ? rays(all, r - 8.5, r) : ''}${arc(all[0], all[1], r)}`, ink: 'side', w: 1.1 },
     ];
   },
-  at: (i, n) => middle(i, n, 82.5),
+  // the flanks' numbers outside their troughs, front and rear between trough and ship
+  at: (i, n) => middle(i, n, n === 4 && i % 2 === 1 ? 74 : 67.5),
 };
 
-/* ---- Crusader: two thin rings, short arcs with a soft light inside ---- */
-const crusader: Dial = {
-  ship: 0.84,
-  still: [{ d: arc(0, 360, 90), ink: 'line', w: 1 }, { d: BETWEEN.map((d) => arc(d - 9, d + 9, 86)).join(''), ink: 'acc', w: 1.4, o: 0.7 }],
-  turn: [],
+/* ---- MISC: gold. Slim troughs outside, two scales, the letters between them, a ring with four points, a sight behind the ship ---- */
+const misc: Dial = {
+  ship: 0.95,
+  fine: true,
+  letters: 88.5,
+  still: [
+    // in the corners, outside everything that turns
+    { d: BETWEEN.map((d) => arrow(d, 118.5, 128.5, 2.9)).join(''), ink: 'acc2' },
+    { d: arc(0, 360, 98), ink: 'line', w: 1.4 },
+    { d: BETWEEN.map((m) => `${arc(m - 39, m - 5, 77)}L${at(m, 82.5)}${arc(m + 5, m + 39, 77, 'L')}`).join(''), ink: 'acc2', w: 1.7, o: 0.62 },
+    { d: arc(0, 360, 73.5), ink: 'line', w: 0.8, o: 0.8 },
+    { d: rays(spread(0, 5, 72).filter((d) => d % 90), 70.5, 73.5), ink: 'line', w: 0.8 },
+    { d: rays(BETWEEN, 24, 54), ink: 'line', w: 0.6, o: 0.6 },
+    { d: rays([90, 270], 24, 58), ink: 'line', w: 0.6, o: 0.6 },
+    { d: rays(BETWEEN, 55, 62), ink: 'acc2', w: 1.3 },
+  ],
+  turn: [
+    { d: rays(spread(0, 5, 72).filter((d) => d % 30), 94, 97), ink: 'line', w: 0.9 },
+    { d: rays([30, 60, 120, 150, 210, 240, 300, 330], 91.5, 97), ink: 'acc2', w: 1.2, o: 0.8 },
+  ],
   side: (i, n, level) => {
     const all = short(i, n, 32), [c, d] = part(all, i, n, level);
     return [
-      { d: arc(all[0], all[1], 78), ink: 'side', w: 1.4, o: 0.6 },
-      ...(level > 0 ? [{ d: arc(c, d, 78), ink: 'side' as const, w: 13, o: 0.2, round: true as const }, { d: arc(c, d, 78), ink: 'side' as const, w: 5.5, round: true as const }]
-        : [{ d: band(all[0], all[1], 73, 81), ink: 'side' as const, o: 0.35 }]),
+      { d: band(all[0], all[1], 100.5, 108), ink: 'side', o: level > 0 ? 0.13 : 0.24 },
+      ...(level > 0 ? [{ d: band(c, d, 102.4, 106.1), ink: 'side' as const }] : []),
+      { d: band(all[0], all[1], 100.5, 108), ink: 'side', w: 0.8, o: 0.85 },
     ];
   },
-  at: (i, n) => middle(i, n, 65),
+  at: (i, n) => middle(i, n, 65.5),
 };
 
-/* ---- MISC: gold arcs outside, four large pointers between the letters, an inner ring with four corners ---- */
-const misc: Dial = {
-  ship: 0.86,
-  still: [
-    // in the corners, outside the letters that turn
-    { d: BETWEEN.map((d) => arrow(d, 118.5, 128.5, 2.9)).join(''), ink: 'acc2' },
-    { d: `${BETWEEN.map((p, k) => `${k ? 'L' : 'M'}${at(p - 5, 80)}L${at(p, 87)}L${at(p + 5, 80)}${turnTo(p + 85, 80, true)}`).join('')}Z`, ink: 'acc2', w: 1.6, o: 0.75 }],
-  turn: [],
-  side: (i, n, level) => {
-    const all = short(i, n, 28), [c, d] = part(all, i, n, level);
-    return [
-      { d: softBand(all[0], all[1], 89.5, 98, 2.5), ink: 'side', o: 0.12 },
-      ...(level > 0 ? [{ d: band(c, d, 91.5, 96), ink: 'side' as const }] : []),
-      { d: softBand(all[0], all[1], 89.5, 98, 2.5), ink: 'side', w: 1.3 },
-    ];
-  },
-  at: (i, n) => middle(i, n, 71),
-};
-
-/* ---- Mirai: speed. Arcs that sit off centre and run ahead of their side, solid arrows, a broad inner ring in four pieces ---- */
+/* ---- Mirai: slim troughs outside, the letters run in a band of light between the scale and a ring with four points ---- */
 const mirai: Dial = {
-  ship: 0.84,
+  ship: 0.95,
+  fine: true,
+  letters: 89.5,
   still: [
-    // in the corners, outside the letters that turn
+    // in the corners, outside everything that turns
     { d: BETWEEN.map((d) => arrow(d, 118.5, 129, 3.4)).join(''), ink: 'data' },
-    { d: RIGHT.map((m) => shape(m - 40, m + 40, () => 78, (d) => (Math.abs(d - m) > 32 ? 81 : 84.5), 4)).join(''), ink: 'line', o: 0.55 },
-    { d: RIGHT.map((m) => arc(m - 40, m + 40, 78)).join(''), ink: 'acc', w: 1.4 },
+    ...glowIn(81, 97.5, 'line', 0.42),
+    { d: arc(0, 360, 97.5), ink: 'line', w: 1.1 },
+    { d: BETWEEN.map((m) => `${arc(m - 40, m - 5, 76)}L${at(m, 82.5)}${arc(m + 5, m + 40, 76, 'L')}`).join(''), ink: 'acc', w: 1.8 },
+    { d: rays(spread(0, 5, 72).filter((d) => d % 90), 71.5, 74), ink: 'line', w: 0.8, o: 0.8 },
+    { d: rays(BETWEEN, 28, 56), ink: 'line', w: 0.6, o: 0.45 },
+    { d: rays(BETWEEN, 57, 64), ink: 'data', w: 1.3 },
   ],
-  turn: [],
+  // the eastern half of the scale in the second colour, so the turn shows at a glance
+  turn: [
+    { d: rays(spread(185, 5, 35).filter((d) => d % 90 && d % 30), 94.3, 97), ink: 'acc', w: 0.9 },
+    { d: rays([210, 240, 300, 330], 91.5, 97), ink: 'acc', w: 1.6 },
+    { d: rays(spread(5, 5, 35).filter((d) => d % 90 && d % 30), 94.3, 97), ink: 'acc2', w: 0.9 },
+    { d: rays([30, 60, 120, 150], 91.5, 97), ink: 'acc2', w: 1.6 },
+  ],
   side: (i, n, level) => {
-    const at0 = short(i, n, 27), shift = n === 1 ? 0 : 6, all: [number, number] = [at0[0] + shift, at0[1] + shift], [c, d] = part(all, i, n, level);
+    const all = short(i, n, 32), [c, d] = part(all, i, n, level);
     return [
-      { d: arc(all[0] - (n === 1 ? 0 : 10), all[1], 98.5), ink: 'side', w: 1.2 },
-      { d: band(all[0], all[1], 89, 96), ink: 'side', o: 0.24 },
-      ...(level > 0 ? [{ d: band(c, d, 89, 96), ink: 'side' as const }] : []),
-    ];
-  },
-  at: (i, n) => middle(i, n, 68),
-};
-
-/* ---- Consolidated Outland: no ring at all, only strokes and dots ---- */
-const co: Dial = {
-  ship: 0.94,
-  still: [],
-  turn: [{ d: rays(spread(0, 6, 60).filter((d) => d % 90), 93, 97), ink: 'acc2', w: 1.2 }],
-  side: (i, n, level) => {
-    const count = Math.max(5, Math.round(44 / n)), [a, b] = reach(i, n, 14), on = lit(i, n, count, level), step = (b - a) / (count - (n === 1 ? 0 : 1));
-    return [
-      { d: pieces(count).filter((k) => !on(k)).map((k) => dot(a + k * step, 85, 1.5)).join(''), ink: 'side', w: 1, o: 0.6 },
-      { d: pieces(count).filter(on).map((k) => dot(a + k * step, 85, 3)).join(''), ink: 'side' },
-    ];
-  },
-  at: (i, n) => middle(i, n, 72),
-};
-
-/* ---- Greycat: a workshop drawing. Short hatched arcs, crosses at the corners ---- */
-/** not at the upper left: the heading stands there */
-const CORNER = [[196, 4], [196, 196], [4, 196]];
-const greycat: Dial = {
-  ship: 0.9,
-  still: [{ d: CORNER.map(([x, y]) => `M${x - 6} ${y}H${x + 6}M${x} ${y - 6}V${y + 6}`).join(''), ink: 'acc', w: 1.1 }],
-  turn: [{ d: rays(spread(0, 3, 120).filter((d) => d % 15), 79, 82), ink: 'line', w: 0.8 }, { d: rays(spread(0, 15, 24), 77, 82), ink: 'acc', w: 1 }],
-  side: (i, n, level) => {
-    const all = short(i, n, 31), [c, d] = part(all, i, n, level), lines = Math.max(1, Math.floor((d - c) / 2.6));
-    return [
-      { d: band(all[0], all[1], 88, 97), ink: 'side', o: 0.1 },
-      ...(level > 0 ? [{ d: pieces(lines).map((k) => `M${at(c + 0.6 + k * 2.6, 89)}L${at(c + 1.6 + k * 2.6, 96)}`).join(''), ink: 'side' as const, w: 2.3 }] : []),
-      { d: band(all[0], all[1], 88, 97), ink: 'side', w: 1.3 },
-    ];
-  },
-  at: (i, n) => middle(i, n, 69),
-};
-
-/* ---- Grey's Market: each side patched together from three plates that don't match, riveted at the joints ---- */
-/** where each plate ends along its side, and the edges it was cut to */
-const SCRAP = [[0, 0.29, 75, 90], [0.29, 0.71, 78, 94], [0.71, 1, 76, 88]] as const;
-const greys: Dial = {
-  ship: 0.86,
-  still: [{ d: BETWEEN.map((d) => `M${at(d - 3, 80)}L${at(d + 2.5, 82)}M${at(d - 2.5, 85)}L${at(d + 3, 87)}`).join(''), ink: 'acc2', w: 2 }],
-  turn: [{ d: rays(spread(0, 30, 12), 97, 101), ink: 'line', w: 1.6 }],
-  side: (i, n, level) => {
-    const all = reach(i, n, 14), [c, d] = part(all, i, n, level), deg = (k: number) => all[0] + (all[1] - all[0]) * k;
-    const plates = (from: number, to: number) => SCRAP.map(([a, b, inner, outer]) => {
-      const x = Math.max(deg(a) + 0.7, from), y = Math.min(deg(b) - 0.7, to);
-      return y - x > 0.2 ? band(x, y, inner, outer) : '';
-    }).join('');
-    return [
-      { d: plates(all[0], all[1]), ink: 'side', o: 0.18 },
-      ...(level > 0 ? [{ d: plates(c, d), ink: 'side' as const, o: 0.85 }] : []),
-      { d: plates(all[0], all[1]), ink: 'side', w: 1.2 },
-      { d: SCRAP.map(([a, b, , outer]) => dot(deg((a + b) / 2), outer - 3, 1.1)).join(''), ink: 'ground' },
+      { d: band(all[0], all[1], 100.5, 108), ink: 'side', o: 0.14 },
+      ...(level > 0 ? [{ d: band(c, d, 102.4, 106.1), ink: 'side' as const }] : []),
+      { d: band(all[0], all[1], 100.5, 108), ink: 'side', w: 0.8, o: 0.85 },
     ];
   },
   at: (i, n) => middle(i, n, 66),
 };
 
-/* ---- Tumbril: four thick plain arcs, bolted at their ends ---- */
+/* ---- Consolidated Outland: each side three clean plates, the middle one stepped out; lime strokes in the gaps and on one thin closed ring ---- */
+/** where each plate begins and ends along its side, and its two edges */
+const STEPS = [[0, 0.27, 74, 86], [0.27, 0.73, 78, 90.5], [0.73, 1, 74, 86]] as const;
+const co: Dial = {
+  ship: 0.94,
+  fine: true,
+  glow: 0.72,
+  still: [
+    { d: spread(0, 7.5, 48).map((d) => arc(d, d + 4.6, 52)).join(''), ink: 'acc2', w: 0.8, o: 0.75 },
+    { d: BETWEEN.map((m) => [-1.7, 1.7].map((x) => `M${at(m + x, 77)}L${at(m + x, 85.5)}`).join('')).join(''), ink: 'acc2', w: 1.8 },
+  ],
+  turn: [
+    { d: rays(spread(0, 6, 60).filter((d) => d % 30), 94, 96.8), ink: 'acc2', w: 0.9 },
+    { d: rays(spread(0, 30, 12).filter((d) => d % 90), 92.8, 97.2), ink: 'acc2', w: 1.5 },
+  ],
+  side: (i, n, level) => {
+    const all = reach(i, n, 15), c = part(all, i, n, level), deg = (k: number) => all[0] + (all[1] - all[0]) * k;
+    const plates = (from: number, to: number) => STEPS.map(([a, b, inner, outer]) => {
+      const x = Math.max(deg(a) + 0.6, from), y = Math.min(deg(b) - 0.6, to);
+      return y - x > 0.2 ? band(x, y, inner, outer) : '';
+    }).join('');
+    return [
+      { d: plates(...all), ink: 'side', o: level > 0 ? 0.2 : 0.3 },
+      ...(level > 0 ? [{ d: plates(...c), ink: 'side' as const, o: 0.9 }] : []),
+      { d: plates(...all), ink: 'side', w: 1.1 },
+    ];
+  },
+  at: (i, n) => middle(i, n, 67.5),
+};
+
+/* ---- Greycat: a workshop drawing. Bold sides inside a fine closed scale, long marks on the diagonals, crosses where it is measured ---- */
+const cross = (x: number, y: number, r: number) => `M${x - r} ${y}H${x + r}M${x} ${y - r}V${y + r}`;
+/** not at the upper left: the heading stands there */
+const CORNER = [[194, 6], [194, 194], [6, 194]];
+const greycat: Dial = {
+  ship: 0.97,
+  fine: true,
+  glow: 0.72,
+  still: [
+    { d: CORNER.map(([x, y]) => cross(x, y, 6)).join(''), ink: 'line', w: 0.9 },
+    { d: [40, 54].flatMap((r) => [cross(100 - r, 100, 3), cross(100 + r, 100, 3)]).join(''), ink: 'line', w: 0.8 },
+    { d: rays(BETWEEN, 58, 98), ink: 'line', w: 0.9 },
+    { d: rays(BETWEEN, 78, 88), ink: 'acc', w: 1.4 },
+  ],
+  turn: [
+    { d: rays(spread(0, 2, 180).filter((d) => d % 10), 93.5, 97.5), ink: 'line', w: 0.7 },
+    { d: rays(spread(0, 10, 36).filter((d) => d % 30), 92.5, 97.5), ink: 'acc2', w: 0.9 },
+    { d: rays(spread(0, 30, 12).filter((d) => d % 90), 90.5, 98), ink: 'acc', w: 1.3 },
+  ],
+  side: (i, n, level) => {
+    const all = reach(i, n, 14), [c, d] = part(all, i, n, level);
+    return [
+      { d: band(all[0], all[1], 79.5, 87.5), ink: 'side', o: level > 0 ? 0.12 : 0.32 },
+      ...(level > 0 ? [{ d: band(c, d, 79.5, 87.5), ink: 'side' as const, o: 0.9 }] : []),
+      { d: band(all[0], all[1], 79.5, 87.5), ink: 'side', w: 0.9 },
+    ];
+  },
+  at: (i, n) => middle(i, n, 69.5),
+};
+
+/* ---- Grey's Market: sides patched from whatever was there. No two alike: crooked cuts, plates that overlap, stitches over the joints ---- */
+/** per side: where a plate begins and ends (0 to 1), its two edges, and how far its cuts lean (degrees at the inner edge) */
+const PATCHES: [number, number, number, number, number, number][][] = [
+  [[0, 0.34, 77, 88, 2, -2.5], [0.3, 0.62, 74, 92, -2, 1.5], [0.6, 1, 79, 89, 1.5, -3]],
+  [[0, 0.52, 76, 91, 3, 1], [0.5, 0.71, 79, 86, 1, -2], [0.69, 1, 75, 89, -2, -1]],
+  [[0, 0.24, 78, 87, 1, 2], [0.22, 0.55, 75, 90, 2, -1.5], [0.53, 0.8, 78, 92, -1.5, 2], [0.78, 1, 76, 87, 2, -2]],
+  [[0, 0.4, 75, 87, 1, -2], [0.38, 1, 77, 91, -2, -3]],
+];
+const greys: Dial = {
+  ship: 0.92,
+  fine: true,
+  glow: 0.72,
+  still: [
+    // the gaps held together with wire
+    { d: BETWEEN.map((d) => `M${at(d - 4, 79)}L${at(d + 4, 83)}L${at(d - 4, 86)}L${at(d + 4, 89)}`).join(''), ink: 'acc2', w: 1.3 },
+    { d: arc(-52, 74, 95) + arc(81, 168, 95) + arc(172, 297, 95), ink: 'line', w: 0.9 },
+  ],
+  turn: [{ d: rays(spread(0, 10, 36).filter((d) => d % 30 && d % 70), 95, 98), ink: 'line', w: 1 }, { d: rays(spread(0, 30, 12).filter((d) => d % 90), 94, 100), ink: 'line', w: 2 }],
+  side: (i, n, level) => {
+    const all = reach(i, n, 15), [c, d] = part(all, i, n, level), deg = (k: number) => all[0] + (all[1] - all[0]) * k, set = PATCHES[i % 4];
+    const plates = (from: number, to: number) => set.map(([a, b, inner, outer, lean, tilt]) => {
+      const x = Math.max(deg(a), from), y = Math.min(deg(b), to);
+      if (y - x < 0.4) return '';
+      // a cut made by the strength is straight; only the plate's own ends lean
+      const p = x > deg(a) ? x : x + lean, q = y < deg(b) ? y : y + tilt;
+      return q - p > 0.2 ? `${arc(x, y, outer)}${arc(q, p, inner, 'L')}Z` : '';
+    }).join('');
+    const seams = set.slice(1).map(([a], k) => { const m = deg(a) + 0.6; return [79.5 + k, 83.5 + k].map((r) => `M${at(m - 2.6, r - 0.8)}L${at(m + 2.6, r + 0.8)}`).join(''); }).join('');
+    return [
+      { d: plates(...all), ink: 'side', o: level > 0 ? 0.17 : 0.28 },
+      ...(level > 0 ? [{ d: plates(c, d), ink: 'side' as const, o: 0.82 }] : []),
+      { d: plates(...all), ink: 'side', w: 1.1 },
+      { d: seams, ink: 'ground', w: 2.6 },
+      { d: seams, ink: 'side', w: 1.1 },
+    ];
+  },
+  at: (i, n) => middle(i, n, 66),
+};
+
+/* ---- Tumbril: four plain solid arcs with bolts between them, a rust circle inside ---- */
 const tumbril: Dial = {
-  ship: 0.84,
-  still: [{ d: BETWEEN.map((d) => dot(d, 84, 2.2)).join(''), ink: 'acc2' }],
+  ship: 0.97,
+  fine: true,
+  still: [{ d: BETWEEN.map((d) => dot(d, 83.5, 1.9)).join(''), ink: 'acc2' }],
   turn: [],
   side: (i, n, level) => {
     const all = reach(i, n, 9), [c, d] = part(all, i, n, level);
     return [
-      { d: band(all[0], all[1], 77, 91), ink: 'side', o: 0.26 },
-      ...(level > 0 ? [{ d: band(c, d, 77, 91), ink: 'side' as const }] : [{ d: band(all[0], all[1], 77, 91), ink: 'side' as const, w: 1.5 }]),
+      { d: band(all[0], all[1], 80, 87), ink: 'side', o: level > 0 ? 0.24 : 0.4 },
+      ...(level > 0 ? [{ d: band(c, d, 80, 87), ink: 'side' as const }] : [{ d: band(all[0], all[1], 80, 87), ink: 'side' as const, w: 1.1 }]),
     ];
   },
-  at: (i, n) => middle(i, n, 67),
+  at: (i, n) => middle(i, n, 70.5),
+};
+
+/* ---- Kruger: every side in a slim ivory case, filled to its strength ---- */
+const kruger: Dial = {
+  ship: 0.95,
+  fine: true,
+  glow: 0.72,
+  still: [],
+  turn: [],
+  side: (i, n, level) => {
+    const all = short(i, n, 34.8), [c, d] = part(all, i, n, level);
+    return [
+      { d: band(all[0], all[1], 80, 88), ink: 'side', o: level > 0 ? 0.13 : 0.3 },
+      ...(level > 0 ? [{ d: band(c, d, 81.6, 86.4), ink: 'side' as const }] : []),
+      { d: band(all[0], all[1], 80, 88), ink: 'acc2', w: 0.9 },
+    ];
+  },
+  at: (i, n) => middle(i, n, 70.5),
 };
 
 /* ---- Gatac: eight sides, plates in layers, bright pieces on the corners ---- */
@@ -374,65 +386,108 @@ const octBand = (a: number, b: number, inner: number, outer: number) => {
   const corners = spread(-382.5, 45, 26).filter((d) => d > a + 0.01 && d < b - 0.01), degs = [a, ...corners, b], o = eight(outer), i = eight(inner);
   return `M${degs.map((d) => at(d, o(d))).join('L')}L${[...degs].reverse().map((d) => at(d, i(d))).join('L')}Z`;
 };
+const keystone = (m: number) => `M${at(m - 7.5, eight(77.5)(m - 7.5))}L${at(m, 95)}L${at(m + 7.5, eight(77.5)(m + 7.5))}Z`;
 const gatac: Dial = {
-  ship: 0.84,
+  ship: 0.95,
+  fine: true,
+  glow: 0.72,
   still: [
-    { d: octBand(0, 360, 71, 95), ink: 'ground' },
-    { d: `M${spread(22.5, 45, 8).map((d) => at(d, eight(95)(d))).join('L')}Z`, ink: 'line', w: 1.4 },
-    { d: spread(22.5, 45, 8).map((d) => octBand(d - 7, d + 7, 90, 93)).join(''), ink: 'acc' },
+    { d: octBand(0, 360, 73, 92.5), ink: 'ground' },
+    // closed all round: the layers run on under the keystones and between the sides
+    { d: octBand(0, 360, 76.5, 88), ink: 'line', o: 0.34 },
+    { d: octBand(0, 360, 89.5, 92.5), ink: 'line', o: 0.8 },
+    { d: octBand(0, 360, 73.5, 75), ink: 'line' },
+    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'ground' },
+    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'line', o: 0.55 },
+    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'acc', w: 1 },
   ],
   turn: [],
   side: (i, n, level) => {
-    const all = reach(i, n, 7), [c, d] = part(all, i, n, level);
+    const all = reach(i, n, 7), m = (all[0] + all[1]) / 2, c = part(all, i, n, level);
+    // two plates to a side, left and right of its keystone; other counts have no keystone of their own
+    const plates = (inner: number, outer: number, from = all[0], to = all[1]) => (n === 4 ? [[all[0], m - 8.4], [m + 8.4, all[1]]] : [all])
+      .map(([a, b]) => (Math.min(b, to) - Math.max(a, from) > 0.2 ? octBand(Math.max(a, from), Math.min(b, to), inner, outer) : '')).join('');
+    const lit = n === 4 ? plates(78.5, 86.5, ...litPart(all, i, level)) : plates(78.5, 86.5, ...c);
     return [
-      { d: octBand(all[0], all[1], 77, 87), ink: 'side', o: 0.22 },
-      ...(level > 0 ? [{ d: octBand(c, d, 77, 87), ink: 'side' as const }] : []),
-      { d: octBand(all[0], all[1], 72.5, 75), ink: 'side', o: 0.7 },
-      { d: octBand(all[0], all[1], 77, 87), ink: 'side', w: 1.1 },
+      { d: plates(78.5, 86.5), ink: 'side', o: level > 0 ? 0.24 : 0.4 },
+      ...(level > 0 ? [{ d: lit, ink: 'side' as const, w: 5, o: 0.16 }, { d: lit, ink: 'side' as const }] : []),
+      { d: plates(78.5, 86.5), ink: 'side', w: 0.9 },
     ];
   },
-  at: (i, n) => middle(i, n, 63),
+  at: (i, n) => middle(i, n, 66.5),
 };
+/** The lit stretch of a side of two plates: the keystone between them doesn't count as strength. */
+function litPart([a, b]: [number, number], i: number, level: number): [number, number] {
+  const m = (a + b) / 2, half = m - 8.4 - a, long = (2 * half * Math.max(0, Math.min(100, level))) / 100, all = long > half ? long + 16.8 : long;
+  return fromBottom(i, 4) ? [b - all, b] : [a, a + all];
+}
 
-/* ---- Esperia: heavy arcs with stepped ends and wide gaps, a second ring outside ---- */
-/** A stretch from c to d of an arc that gets thinner in two steps towards its ends a and b. */
-const stepped = (a: number, b: number, c: number, d: number, r: number) => {
-  const cuts: [number, number, number][] = [[a, a + 3, 1.7], [a + 3, a + 6.5, 3.4], [a + 6.5, b - 6.5, 5.2], [b - 6.5, b - 3, 3.4], [b - 3, b, 1.7]];
-  const run = cuts.map(([x, y, h]) => [Math.max(x, c), Math.min(y, d), h] as const).filter(([x, y]) => y - x > 0.05);
-  const out = run.map(([x, y, h], k) => arc(x, y, r + h, k ? 'L' : 'M')).join(''), back = [...run].reverse().map(([x, y, h]) => arc(y, x, r - h, 'L')).join('');
-  return run.length ? `${out}${back}Z` : '';
-};
+/* ---- Esperia: glowing line drawing on dark glass. Slim smooth sides, a second fine contour around each ---- */
 const esperia: Dial = {
-  ship: 0.86,
-  still: [{ d: BETWEEN.map((d) => arc(d + 6, d + 84, 91)).join(''), ink: 'line', w: 1.4 }],
+  ship: 0.97,
+  fine: true,
+  still: [{ d: arc(0, 360, 75), ink: 'soft', w: 0.8 }],
   turn: [],
   side: (i, n, level) => {
-    const all = reach(i, n, 13), [c, d] = part(all, i, n, level), whole = n === 1 ? band(0, 360, 77.5, 87) : stepped(all[0], all[1], all[0], all[1], 82);
+    const all = reach(i, n, 11), [c, d] = part(all, i, n, level), whole = band(all[0], all[1], 80, 85.5);
+    // the contour: open towards the ship, its corners cut
+    const line = n === 1 ? arc(0, 360, 88.5) : `M${at(all[0] - 1.2, 79)}L${at(all[0] - 1.2, 86)}L${at(all[0] + 1, 88.5)}${turnTo(all[1] - 1, 88.5, true)}L${at(all[1] + 1.2, 86)}L${at(all[1] + 1.2, 79)}`;
     return [
-      { d: whole, ink: 'side', o: 0.26 },
-      ...(level > 0 ? [{ d: n === 1 ? band(c, d, 77.5, 87) : stepped(all[0], all[1], c, d, 82), ink: 'side' as const }] : [{ d: whole, ink: 'side' as const, w: 1.3 }]),
+      { d: whole, ink: 'side', o: level > 0 ? 0.2 : 0.36 },
+      ...(level > 0 ? [{ d: arc(c, d, 82.7), ink: 'side' as const, w: 12, o: 0.14 }, { d: band(c, d, 80, 85.5), ink: 'side' as const }] : []),
+      { d: line, ink: 'side', w: 0.9, o: 0.8 },
     ];
   },
   at: (i, n) => middle(i, n, 69),
 };
 
-/* ---- Vanduul: four long spikes through a ring of claws ---- */
+/* ---- Vanduul: a slim split ring; in the middle of each side it grows into a spike, which fills with the side ---- */
 const vanduul: Dial = {
-  ship: 0.8,
-  still: [{ d: RIGHT.map((d) => `M${at(d, 66)}L${at(d + 3.2, 85)}L${at(d, 104)}L${at(d - 3.2, 85)}Z`).join(''), ink: 'acc' }, { d: BETWEEN.map((d) => `M${at(d, 74)}L${at(d + 1.6, 90)}L${at(d - 1.6, 90)}Z`).join(''), ink: 'acc', o: 0.7 }],
+  ship: 0.95,
+  fine: true,
+  still: [
+    { d: arc(0, 360, 77), ink: 'soft', w: 0.9 },
+    { d: BETWEEN.map((d) => `M${at(d, 66)}L${at(d + 1.7, 82)}L${at(d, 91)}L${at(d - 1.7, 82)}Z`).join(''), ink: 'acc2' },
+  ],
   turn: [],
   side: (i, n, level) => {
-    const all = reach(i, n, 10), [c, d] = part(all, i, n, level), m = (all[0] + all[1]) / 2, half = (all[1] - all[0]) / 2;
-    // each half of a side is a claw: broad at the spike, sharp at its end
-    const inn = (x: number) => (n === 1 ? 80 : 91 - 13 * Math.sqrt(Math.max(0, 1 - Math.abs(x - m) / half)));
+    const all = reach(i, n, 12), [c, d] = part(all, i, n, level), m = (i * 360) / n;
+    // 1 on the spike's line, 0 where the plain ring begins
+    const rise = (x: number) => (n === 1 ? 0 : Math.max(0, 1 - Math.abs(x - m) / 10) ** 3);
+    const out = (x: number) => 88.5 + 16 * rise(x), inn = (x: number) => 82.5 - 8 * rise(x);
     return [
-      { d: shape(all[0], all[1], inn, () => 91), ink: 'side', o: 0.26 },
-      ...(level > 0 ? [{ d: shape(c, d, inn, () => 91), ink: 'side' as const }] : []),
-      { d: shape(all[0], all[1], inn, () => 91), ink: 'side', w: 1 },
+      { d: shape(all[0], all[1], inn, out, 1), ink: 'side', o: level > 0 ? 0.2 : 0.32 },
+      ...(level > 0 ? [{ d: shape(c, d, inn, out, 1), ink: 'side' as const }] : []),
+      { d: shape(all[0], all[1], inn, out, 1), ink: 'side', w: 0.8, o: 0.9 },
+      ...(n > 1 ? [{ d: rays([m], 77, 97), ink: 'ground' as const, w: 1.2 }] : []),
     ];
   },
-  at: (i, n) => middle(i, n, 59),
+  at: (i, n) => middle(i, n, 67),
 };
 
-const DIALS: Record<string, Dial> = { aopoa, banu, anvil, drake, origin, aegis, rsi, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
+const DIALS: Record<string, Dial> = { kruger, banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
+/**
+ * Makers that keep the plain ring: every side stays full and bold, what it has lost is dimmer. The number is how many pieces a side
+ * has in that maker's drawing (0: one piece) and how wide the gap between two of them is, in degrees.
+ */
+const DIMMED: Record<string, [pieces: number, gap: number]> = { drake: [10, 1.34], anvil: [5, 1.77], rsi: [0, 0], aopoa: [0, 0] };
+export const LOST = 0.45;
+/** The wedge in which side i of n still holds, as a clip in a dial's units. null: this look doesn't dim, or nothing is lost. `between`: degrees between two sides. */
+export const holding = (theme: string, i: number, n: number, level: number, between = 5): string | null => {
+  const d = DIMMED[theme];
+  if (!d || n < 2 || level <= 0 || level >= 100) return null;
+  const all = reach(i, n, between), [count, gap] = between !== 5 || n !== 4 ? [0, 0] : d, step = (all[1] - all[0] + gap) / (count || 1);
+  let [a, b] = part(all, i, n, level);
+  if (count) {
+    const k = Math.min(count, Math.max(1, Math.round((level * count) / 100)));
+    if (k === count) return null;
+    if (fromBottom(i, n)) a = all[1] - k * step + gap / 2;
+    else b = all[0] + k * step - gap / 2;
+  }
+  // a little past the side's own ends, never past the edge of what holds
+  if (fromBottom(i, n)) b += 2.5;
+  else a -= 2.5;
+  return `M100 100L${spread(0, 1, 5).map((k) => at(a + ((b - a) * k) / 4, 150)).join('L')}Z`;
+};
+
 export const dialOf = (theme: string): Dial | null => DIALS[theme] ?? null;
