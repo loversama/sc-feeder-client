@@ -155,7 +155,8 @@ export const AWAY = 'game not in front';
 
 const CHECKING = 'Checking your position';
 const HELP: Record<string, string> = {
-  'keys in use': 'Let go of the keys for a moment',
+  // on its own it never asks for anything to be let go: only their own key does
+  'keys in use': CHECKING,
   'menu open': 'Close the menu in the game',
   // guessed from keys, so nothing to close is named
   'menu or map probably open': CHECKING,
@@ -229,6 +230,8 @@ export type RouteView = {
   waiting?: { busy: boolean; line: string };
   /** Said instead of the box's second line: what became of the route key. */
   note?: string;
+  /** Why a reading that is long due is still not asked for. */
+  why?: string;
   /** Not in a vehicle. */
   foot?: boolean;
   /** At the named site this step goes to: a direction to a point among buildings says nothing. */
