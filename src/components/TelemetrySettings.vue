@@ -385,8 +385,8 @@ onUnmounted(() => clearInterval(timer));
         <el-switch :model-value="settings.placeTitle" data-test="place-title-switch" aria-label="Show place names on arrival" @change="(v: boolean) => save({ placeTitle: v })" />
       </SettingRow>
       <SettingRow v-if="settings.placeTitle" label="Style" help="Big title when you arrive, and Out of the jump at the end of a quantum jump. Film caption is used for both.">
-        <el-select :model-value="settings.placeTitleLook === 'caption' ? 'caption' : ''" aria-label="Style of the place names" style="width: 180px" @change="(v: string) => save({ placeTitleLook: v })">
-          <el-option label="Big title" value="" />
+        <el-select :model-value="settings.placeTitleLook === 'caption' ? 'caption' : 'title'" aria-label="Style of the place names" style="width: 180px" @change="(v: string) => save({ placeTitleLook: v === 'caption' ? v : '' })">
+          <el-option label="Big title" value="title" />
           <el-option label="Film caption" value="caption" />
         </el-select>
       </SettingRow>

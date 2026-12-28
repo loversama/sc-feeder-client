@@ -17,9 +17,12 @@ const MODULE_NAME = 'PlaceTitle';
 /** A look that never says it is done is closed all the same. */
 const LONGEST_MS = 10_000;
 const CHECK_MS = 200;
+/** After an alarm the window is gone by then, whatever the page is doing. */
+const ALARM_GONE_MS = 170;
 
 let win: BrowserWindow | null = null;
 let watching: NodeJS.Timeout | null = null;
+let alarmed: NodeJS.Timeout | null = null;
 let started = 0;
 let loaded = false;
 /** What the page was last asked to show, and where the game's picture is. */
@@ -30,8 +33,9 @@ const send = () => { if (win && !win.isDestroyed() && shown) win.webContents.sen
 /** An alarm: the name fades out, and the page says when it has. */
 export function cancelPlaceTitle(): void {
   if (!win || win.isDestroyed() || !shown) return;
-  if (loaded) win.webContents.send('place-title:cancel');
-  else closePlaceTitle();
+  if (!loaded || !win.isVisible()) return closePlaceTitle();
+  win.webContents.send('place-title:cancel');
+  alarmed ??= setTimeout(closePlaceTitle, ALARM_GONE_MS);
 }
 
 /** The game can be seen and is the window in front. Where Windows cannot be asked, running is all that is known. */
@@ -42,7 +46,8 @@ export function gameInFront(now: number): boolean {
 
 export function closePlaceTitle(): void {
   if (watching) clearInterval(watching);
-  watching = null;
+  if (alarmed) clearTimeout(alarmed);
+  watching = alarmed = null;
   if (win && !win.isDestroyed()) win.destroy();
   win = null;
   shown = null;
@@ -123,6 +128,8 @@ export function discardPlaceTitle(): void {
 
 /** `test`: the button in Settings, shown whether or not the game is there. */
 export function showPlaceTitle(title: PlaceTitle, test = false): void {
+  if (alarmed) clearTimeout(alarmed);
+  alarmed = null;
   const now = Date.now();
   const area = picture(now);
   if (!win || win.isDestroyed()) createWindow(area);

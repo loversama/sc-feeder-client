@@ -10,7 +10,7 @@ import type { Theme } from '../../shared/themes/types';
 export type PlaceTitle = { name: string; body?: string; system?: string; localTime?: string; kind: 'arrive' | 'jump'; look: string };
 
 export const PLACE_TITLE_MS = 3800;
-const CANCEL_MS = 180;
+const CANCEL_MS = 120;
 
 /** How a theme draws lines and moves letters. */
 type Hand = 'line' | 'term' | 'glass' | 'bracket';
