@@ -20,6 +20,8 @@ export interface Line {
 export interface Dial {
   /** the ship's size against Default */
   ship: number;
+  /** the ship as a dark hull with thin bright lines and a soft light around it */
+  fine?: true;
   /** stands still */
   still: Line[];
   /** turns with the compass */
@@ -161,6 +163,9 @@ const lit = (i: number, n: number, count: number, level: number) => {
 };
 const pieces = (count: number) => Array.from({ length: count }, (_, k) => k);
 const middle = (i: number, n: number, r: number) => point((i * 360) / n, r);
+/** Light that grows towards the outside of a ring, in five steps. */
+const glowIn = (from: number, to: number, ink: Line['ink'], o: number): Line[] =>
+  pieces(5).map((k) => ({ d: band(0, 360, from + ((to - from) * k) / 5, to), ink, o: f(o / 5) }));
 /** An outline whose radius may change along the way. */
 const shape = (a: number, b: number, inner: (d: number) => number, outer: (d: number) => number, step = 3) => {
   const degs = [...spread(a, step, Math.max(1, Math.ceil((b - a) / step))), b];
@@ -280,28 +285,31 @@ const misc: Dial = {
 /* ---- Mirai: slim troughs outside, the letters run in a band of light between the scale and a ring with four points ---- */
 const mirai: Dial = {
   ship: 0.95,
-  letters: 89,
+  fine: true,
+  letters: 89.5,
   still: [
     // in the corners, outside everything that turns
     { d: BETWEEN.map((d) => arrow(d, 118.5, 129, 3.4)).join(''), ink: 'data' },
-    { d: band(0, 360, 77, 97.5), ink: 'line', o: 0.17 },
-    { d: arc(0, 360, 97.5), ink: 'line', w: 1.2 },
-    { d: BETWEEN.map((m) => `${arc(m - 40, m - 6, 77)}L${at(m, 85)}${arc(m + 6, m + 40, 77, 'L')}`).join(''), ink: 'acc', w: 1.8 },
-    { d: rays(spread(0, 5, 72).filter((d) => d % 90), 72.5, 75), ink: 'line', w: 0.8, o: 0.8 },
+    ...glowIn(81, 97.5, 'line', 0.42),
+    { d: arc(0, 360, 97.5), ink: 'line', w: 1.1 },
+    { d: BETWEEN.map((m) => `${arc(m - 40, m - 5, 76)}L${at(m, 82.5)}${arc(m + 5, m + 40, 76, 'L')}`).join(''), ink: 'acc', w: 1.8 },
+    { d: rays(spread(0, 5, 72).filter((d) => d % 90), 71.5, 74), ink: 'line', w: 0.8, o: 0.8 },
     { d: rays(BETWEEN, 28, 56), ink: 'line', w: 0.6, o: 0.45 },
     { d: rays(BETWEEN, 57, 64), ink: 'data', w: 1.3 },
   ],
   // the eastern half of the scale in the second colour, so the turn shows at a glance
   turn: [
-    { d: rays(spread(185, 5, 35).filter((d) => d % 90), 93.8, 96.8), ink: 'acc', w: 1 },
-    { d: rays(spread(5, 5, 35).filter((d) => d % 90), 93.8, 96.8), ink: 'acc2', w: 1 },
+    { d: rays(spread(185, 5, 35).filter((d) => d % 90 && d % 30), 94.3, 97), ink: 'acc', w: 0.9 },
+    { d: rays([210, 240, 300, 330], 91.5, 97), ink: 'acc', w: 1.6 },
+    { d: rays(spread(5, 5, 35).filter((d) => d % 90 && d % 30), 94.3, 97), ink: 'acc2', w: 0.9 },
+    { d: rays([30, 60, 120, 150], 91.5, 97), ink: 'acc2', w: 1.6 },
   ],
   side: (i, n, level) => {
     const all = short(i, n, 32), [c, d] = part(all, i, n, level);
     return [
       { d: band(all[0], all[1], 100.5, 108), ink: 'side', o: 0.14 },
       ...(level > 0 ? [{ d: band(c, d, 102.4, 106.1), ink: 'side' as const }] : []),
-      { d: band(all[0], all[1], 100.5, 108), ink: 'side', w: 1.1 },
+      { d: band(all[0], all[1], 100.5, 108), ink: 'side', w: 0.8, o: 0.85 },
     ];
   },
   at: (i, n) => middle(i, n, 66),

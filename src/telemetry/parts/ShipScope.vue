@@ -45,7 +45,7 @@ const props = withDefaults(
   { className: null, name: null, typeHint: null, faces: () => [], faceStates: () => [], heading: null, compact: false },
 );
 const uid = useId();
-const ids = { holo: `sc-holo-${uid}`, clip: `sc-clip-${uid}`, bg: `sc-bg-${uid}` };
+const ids = { holo: `sc-holo-${uid}`, clip: `sc-clip-${uid}`, bg: `sc-bg-${uid}`, down: `sc-down-${uid}` };
 
 const C = 100;
 const RING_R = 84;
@@ -174,7 +174,7 @@ const ariaLabel = computed(() => {
             painted when the ship, its hull state or the theme changes. -->
     <svg class="layer still" viewBox="-17 -17 234 234">
       <defs>
-        <ShipHoloFilter :id="ids.holo" />
+        <ShipHoloFilter :id="ids.holo" :fine="dial?.fine" />
         <clipPath :id="ids.clip"><circle :cx="C" :cy="C" r="76" /></clipPath>
         <radialGradient :id="ids.bg">
           <stop offset="0" class="bg-stop" stop-opacity="0.14" />
@@ -224,8 +224,14 @@ const ariaLabel = computed(() => {
         <circle v-if="bubble && bubble.level > 0" :cx="C" :cy="C" :r="RING_R" class="face" :style="{ stroke: bubble.color }" />
         <template v-for="s in segments" :key="s.i"><path v-if="s.d" :d="s.d" class="face" :style="{ stroke: s.color }" /></template>
       </template>
+      <!-- in a theme DOWN stands on a solid box, as wide as the word in that theme's letters -->
+      <defs v-if="themeId">
+        <filter :id="ids.down" x="-9%" y="0" width="118%" height="100%" color-interpolation-filters="sRGB">
+          <feFlood class="f-down" /><feMerge><feMergeNode /><feMergeNode in="SourceGraphic" /></feMerge>
+        </filter>
+      </defs>
       <g v-if="showFaceLabels" class="labels" :class="{ four: segments.length === 4 }">
-        <text v-for="s in segments" :key="s.i" :x="s.lx" :y="s.ly + 2.2" :class="[`at${s.i}`, { zero: s.level <= 0, down: faceStates[s.i] === 'down' }]" :style="s.level > 0 ? { fill: s.color } : undefined">{{ s.level > 0 ? Math.round(s.level) : (WORD[faceStates[s.i]] ?? '0') }}</text>
+        <text v-for="s in segments" :key="s.i" :x="s.lx" :y="s.ly + 2.2" :class="[`at${s.i}`, { zero: s.level <= 0, down: faceStates[s.i] === 'down' }]" :style="s.level > 0 ? { fill: s.color } : undefined" :filter="themeId && s.level <= 0 && faceStates[s.i] === 'down' ? `url(#${ids.down})` : undefined">{{ s.level > 0 ? Math.round(s.level) : (WORD[faceStates[s.i]] ?? '0') }}</text>
       </g>
       <g v-if="!compact && headingText" class="hdg">
         <text x="-15" y="-8.5" class="hdg-k">HDG</text>
@@ -283,6 +289,7 @@ g.side.empty { color: var(--tl-faint); } g.side.down { color: var(--tl-bad); }
 .labels text { font-size: 6.6px; font-weight: 700; letter-spacing: 0.04em; text-anchor: middle; font-variant-numeric: tabular-nums; paint-order: stroke; stroke: var(--tl-bg); stroke-width: 2.2px; stroke-linejoin: round; }
 .labels text.zero { fill: var(--tl-faint); }
 .labels text.down { fill: var(--tl-bad); }
+.f-down { flood-color: var(--th-alarm, var(--tl-bad)); }
 /* smaller dial: larger figures, moved in from the ring */
 @container (max-width: 250px) {
   .labels text { font-size: 12px; letter-spacing: 0; stroke-width: 6px; }
