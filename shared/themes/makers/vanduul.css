@@ -69,7 +69,7 @@
   & .tl .hero .bg .area { fill: #8c2442; opacity: 0.45; }
 
   /* ---- ring: four spikes through the rim, four daggers in the gaps ---- */
-  & .tl .scope:not(.critical) { --holo: #dd8294; --holo-hi: #ffe9ea; }
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #dd8294; --holo-hi: #ffe9ea; }
   & .tl .scope .bg-stop { stop-color: #d01f4c; }
   & .tl .scope .bezel { fill: #15060c; stroke: var(--th-line); stroke-width: 1.4; }
   & .tl .scope .ticks { stroke: var(--th-line); stroke-dasharray: 1.2 7.047; }

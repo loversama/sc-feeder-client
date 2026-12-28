@@ -59,7 +59,7 @@
   & .tl .hero .bg .line { stroke-width: 2.2; }
 
   /* ---- ring: blue instrument, the ship in warm light ---- */
-  & .tl .scope:not(.critical) { --holo-hi: #d9eef7; }
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo-hi: #d9eef7; }
   & .tl .scope .bg-stop { stop-color: var(--hot); }
   & .tl .scope .bezel { stroke: #5c8397; stroke-width: 1.8; }
   & .tl .scope .ticks { stroke: var(--th-line); stroke-width: 3; }

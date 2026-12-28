@@ -62,6 +62,7 @@
 
   /* ---- ring: gold; a notched bracket with a pointer in each of the four gaps ---- */
   & .tl .scope { --tl-acc: var(--gold); --holo: var(--gold); --holo-hi: #fbeccb; }
+  & .po .dial:not(.critical) { --holo: var(--gold); --holo-hi: #fbeccb; }
   & .tl .scope.critical { --holo: var(--tl-bad); --holo-hi: color-mix(in srgb, var(--tl-bad) 50%, #fff); }
   & .tl .scope .chevron { fill: var(--gold); }
   & .tl .scope .inner { stroke: none; }

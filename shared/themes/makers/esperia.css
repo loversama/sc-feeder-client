@@ -64,7 +64,7 @@
   & .tl .hero .bg .area { fill: #a53a1f; opacity: 0.4; }
 
   /* ---- ring: one clean circle on a dark red glow ---- */
-  & .tl .scope:not(.critical) { --holo: #f09066; --holo-hi: #ffe0cb; }
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #f09066; --holo-hi: #ffe0cb; }
   & .tl .scope .bg-stop { stop-color: #ff4a1c; }
   & .tl .scope .bezel { fill: #210a06; stroke: var(--th-line); stroke-width: 1.6; }
   & .tl .scope .ticks { stroke: var(--th-line); }

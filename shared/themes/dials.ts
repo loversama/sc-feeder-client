@@ -260,7 +260,8 @@ const misc: Dial = {
   ship: 0.86,
   still: [
     // in the corners, outside the letters that turn
-    { d: BETWEEN.map((d) => arrow(d, 121, 134, 3.4)).join(''), ink: 'acc2' },{ d: `${BETWEEN.map((p, k) => `${k ? 'L' : 'M'}${at(p - 5, 80)}L${at(p, 87)}L${at(p + 5, 80)}${turnTo(p + 85, 80, true)}`).join('')}Z`, ink: 'acc2', w: 1.6, o: 0.75 }],
+    { d: BETWEEN.map((d) => arrow(d, 118.5, 128.5, 2.9)).join(''), ink: 'acc2' },
+    { d: `${BETWEEN.map((p, k) => `${k ? 'L' : 'M'}${at(p - 5, 80)}L${at(p, 87)}L${at(p + 5, 80)}${turnTo(p + 85, 80, true)}`).join('')}Z`, ink: 'acc2', w: 1.6, o: 0.75 }],
   turn: [],
   side: (i, n, level) => {
     const all = short(i, n, 28), [c, d] = part(all, i, n, level);
@@ -278,7 +279,7 @@ const mirai: Dial = {
   ship: 0.84,
   still: [
     // in the corners, outside the letters that turn
-    { d: BETWEEN.map((d) => arrow(d, 121, 136, 4)).join(''), ink: 'data' },
+    { d: BETWEEN.map((d) => arrow(d, 118.5, 129, 3.4)).join(''), ink: 'data' },
     { d: RIGHT.map((m) => shape(m - 40, m + 40, () => 78, (d) => (Math.abs(d - m) > 32 ? 81 : 84.5), 4)).join(''), ink: 'line', o: 0.55 },
     { d: RIGHT.map((m) => arc(m - 40, m + 40, 78)).join(''), ink: 'acc', w: 1.4 },
   ],

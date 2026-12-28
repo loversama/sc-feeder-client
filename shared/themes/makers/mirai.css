@@ -62,7 +62,7 @@
   /* the instruments in champagne: ship, graph, speed, hull and vitals. Frame, keys, titles and full shields stay green */
   & .tl .hero .tl-v:not(.warn, .bad) { color: #fbeccb; }
   & .tl .hero .bg { --tl-acc: var(--th-data); --tl-acc-hi: var(--th-data); --tl-data: var(--th-data); color: var(--th-data); }
-  & .tl .scope:not(.critical) { --holo: #f0d9a0; --holo-hi: #fbeccb; }
+  & :is(.tl .scope, .po .dial):not(.critical) { --holo: #f0d9a0; --holo-hi: #fbeccb; }
   & .tl .scope .bezel { fill: #0a1518; }
   & .tl .hero .bg { background: linear-gradient(var(--th-line-soft) 1px, transparent 1px) 0 0 / 100% 20%; }
   & .tl .hero .bg .line { stroke-width: 2.2; }
