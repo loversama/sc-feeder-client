@@ -184,29 +184,6 @@ const dot = (deg: number, r: number, size: number) => { const p = point(deg, r);
 /** An arrowhead that points outward. */
 const arrow = (deg: number, from: number, to: number, half: number) => `M${at(deg - half, from)}L${at(deg, to)}L${at(deg + half, from)}L${at(deg, from + (to - from) * 0.3)}Z`;
 
-/* ---- Drake: a terminal. Degree scale and crosshair, each number in brackets, each side a thin line between two stops ---- */
-const drake: Dial = {
-  ship: 0.8,
-  still: [
-    { d: rays(BETWEEN, 50, 80), ink: 'line', w: 1 },
-    { d: arc(0, 360, 50), ink: 'line', w: 0.9 },
-    { d: arc(0, 360, 88), ink: 'acc2', w: 1.2 },
-  ],
-  turn: [{ d: rays(spread(0, 5, 72), 90.5, 94), ink: 'acc2', w: 0.9 }, { d: rays(spread(0, 30, 12), 90.5, 98), ink: 'acc', w: 1.4 }],
-  side: (i, n, level) => {
-    const all = short(i, n, 38), [c, d] = part(all, i, n, level), p = middle(i, n, 66);
-    return [
-      { d: arc(all[0], all[1], 82), ink: 'side', w: 1, o: 0.55 },
-      ...(n > 1 ? [{ d: rays(all, 78, 86), ink: 'side' as const, w: 1.6 }] : []),
-      ...(level > 0 ? [
-        { d: arc(c, d, 82), ink: 'side' as const, w: 4.5 },
-        ...(n > 1 && n <= 4 ? [{ d: `M${p.x - 9} ${p.y - 6}H${p.x - 12}V${p.y + 6}H${p.x - 9}M${p.x + 9} ${p.y - 6}H${p.x + 12}V${p.y + 6}H${p.x + 9}`, ink: 'side' as const, w: 1.1 }] : []),
-      ] : []),
-    ];
-  },
-  at: (i, n) => middle(i, n, 66),
-};
-
 /* ---- Origin: a ring of short upright strokes ---- */
 const origin: Dial = {
   ship: 0.88,
@@ -508,5 +485,5 @@ const vanduul: Dial = {
   at: (i, n) => middle(i, n, 67),
 };
 
-const DIALS: Record<string, Dial> = { aopoa, banu, anvil, drake, origin, aegis, rsi, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
+const DIALS: Record<string, Dial> = { aopoa, banu, anvil, origin, aegis, rsi, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
 export const dialOf = (theme: string): Dial | null => DIALS[theme] ?? null;

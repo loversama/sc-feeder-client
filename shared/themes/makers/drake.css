@@ -90,8 +90,12 @@
   & .tl .hero .bg { opacity: 0.85; -webkit-mask: radial-gradient(circle at 50% 50%, #000 1.05px, transparent 1.5px) 0 0 / 3px 3px; mask: radial-gradient(circle at 50% 50%, #000 1.05px, transparent 1.5px) 0 0 / 3px 3px; }
 
   /* ---- ring: double line, degree scale turning with the compass, sides in blocks ---- */
+  & .tl .scope .face { stroke-dasharray: 10.6 1.97; }
   & .tl .scope .bezel { stroke: var(--th-acc2); }
-  & .tl .scope :is(.inner, .grid, .ticks, .tick-major) { display: none; }
+  & .tl .scope .inner { stroke: var(--th-line); }
+  & .tl .scope .grid { stroke: var(--th-line); stroke-dasharray: none; }
+  & .tl .scope .ticks { stroke: var(--th-acc2); stroke-width: 4; }
+  & .tl .scope .tick-major { stroke: var(--th-acc-hi); }
   & .tl .scope .chevron { fill: var(--th-acc-hi); }
   @container (min-width: 300px) { & .tl .scope:has(.arm) .compass { background: degrees() center / 100% 100%; } }
 
