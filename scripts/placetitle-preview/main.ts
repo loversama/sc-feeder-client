@@ -78,7 +78,7 @@ function hud(g: CanvasRenderingContext2D, party: number) {
 
 const smooth = (x: number) => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
 declare global { interface Window { setup(o: { p: PlaceTitle; theme: string; scene: Scene; party?: number; bare?: boolean; calm?: boolean }): Promise<void>; at(ms: number): void; total: number } }
-window.total = START + 3800 + 350;
+window.total = START + 3800 + 300;
 window.setup = async (o) => {
   const host = document.getElementById('host')!; host.replaceChildren();
   const g = canvas('bg'); const jump = o.p.look === 'jump';
@@ -93,7 +93,11 @@ window.setup = async (o) => {
   await Promise.all([...document.fonts].map((f) => f.load().catch(() => null)));
   const z = Math.min(1.5, Math.max(1, 1 + (innerHeight / 1080 - 1) * 0.6)) * (innerHeight < 1000 ? innerHeight / 1080 : 1);
   const low = innerHeight * 0.18 + party * 92 * z;
+// frames take longer to photograph than the title lasts: its own end must not come by the real clock
+  const real = window.setTimeout;
+  window.setTimeout = (() => 0) as unknown as typeof setTimeout;
   showPlaceTitle(host, o.p, o.p.look as LookId, themeById(o.theme), { calm: o.calm, keepRight: !o.bare && low > innerHeight * 0.6 ? 316 * z : 0 });
+  window.setTimeout = real;
   const moves = document.getAnimations(); moves.forEach((a) => a.pause());
   const from = jump ? EXIT - 250 : START; let drawn = -1;
   window.at = (ms) => { if (drawn < 0 || (jump && ms < 1900)) draw((drawn = ms)); moves.forEach((a) => (a.currentTime = Math.max(0, ms - from))); host.style.visibility = ms < from ? 'hidden' : ''; };

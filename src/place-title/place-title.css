@@ -28,6 +28,9 @@
 .pt-title .pt-c, .pt-title .pt-d, .pt-title .pt-a { display: none; }
 .pt-title.pt-h-line .pt-c { display: block; left: 50%; bottom: calc(48 * var(--u)); width: calc(10 * var(--u)); height: calc(10 * var(--u)); margin-left: calc(-5 * var(--u)); background: var(--hi); rotate: 45deg; animation: pt-in .5s ease-out .45s both; }
 
+/* the dark edge comes after the letters, else they look dirty on their way in */
+.pt-title:not(.pt-h-term) .pt-glow { animation: pt-in 1.1s ease-in both; }
+
 /* a terminal: letter after letter, between double lines */
 .pt-h-term .pt-row span { padding: 0 .05em; animation: pt-in .01s linear calc(.15s + var(--i) * .045s) both; }
 .pt-h-term.pt-title :is(.pt-a, .pt-b) { display: block; left: calc(-.95 * var(--ns)); right: calc(-.95 * var(--ns)); width: auto; margin: 0; height: calc(7 * var(--u)); background: none; border: solid var(--acc); border-width: max(1px, calc(2 * var(--u))) 0; transform-origin: 0 50%; animation: pt-grow .8s steps(24) both; }
