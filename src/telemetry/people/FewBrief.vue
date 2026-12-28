@@ -242,7 +242,12 @@ small { font-size: 0.75em; color: var(--tl-dim); margin-left: 1px; }
 /* the timeline has whatever is left, and only shows where that is a few lines */
 .log { flex: 1 1 0; min-height: 0; container: log / size; display: flex; flex-direction: column; }
 .log .hold { flex: 1; min-height: 0; }
-@container log (max-height: 89px) { .log .hold { display: none; } }
+/* one card, one header bar: the filters head the timeline, and it has no frame of its own */
+.log :deep(header) { display: none; }
+.log :deep(.tl-panel), .log :deep(.in) { clip-path: none; border: 0; }
+.log :deep(.seg.row) { display: flex; border-top: 1px solid var(--tl-line-soft); }
+@container w (max-height: 84px) { .log :deep(.seg.row) { display: none; } .log :deep(.list) { border-top: 1px solid var(--tl-line-soft); } }
+@container log (max-height: 39px) { .log .hold { display: none; } }
 .end { margin-top: auto !important; display: flex; align-items: center; gap: 12px; }
 .end > :last-child { flex: 1; min-width: 0; padding-inline: 0; }
 .job { max-width: 40%; min-width: 0; display: flex; flex-direction: column; } .job small { font-size: 9px; letter-spacing: 0.12em; text-transform: uppercase; color: var(--tl-faint); } .job b { font-size: 12px; color: var(--tl-strong); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -272,15 +277,32 @@ small { font-size: 0.75em; color: var(--tl-dim); margin-left: 1px; }
   .lamps li { line-height: 14px; }
 }
 
+/* four side by side in a narrow window */
+@container w (max-width: 279px) {
+  .top:not(.beside) .vit { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .top.beside .cams { width: 96px; }
+  dt, .total span, .sides span, .seats span { letter-spacing: 0; }
+  .lamps { gap: 1px; }
+  .lamps li { font-size: 7.5px; letter-spacing: -0.02em; }
+  .body :deep(ul) { font-size: 10px; column-gap: 5px; }
+  .end :deep(.kv b) { white-space: normal; line-height: 1.15; }
+}
+
 /* one card across the whole page (one ship alone): pictures and bodies at the left, the ship beside them */
 @container w (min-width: 700px) {
   .brief { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); grid-template-rows: repeat(8, max-content) minmax(0, 1fr) auto; align-content: start; }
   .brief > .top { grid-column: 1; grid-row: 1 / 10; min-height: 0; max-height: none; margin: 0; flex-direction: column; justify-content: flex-start; }
-  .brief > .top .cams { flex: 1 1 0; width: auto; height: auto; min-height: 40px; max-height: 240px; aspect-ratio: auto; padding: 0; }
+  .brief > .top .cams { flex: 1 1 0; align-self: stretch; width: auto; height: auto; min-height: 40px; max-height: none; aspect-ratio: auto; padding: 0; }
   .brief > .top .people { flex: none; margin-inline: 8px; }
   .brief > :not(.top):not(.end) { grid-column: 2; }
   .brief > .body { flex: none; grid-row: 1 / 10; }
-  .brief > .log { align-self: stretch; }
+  .brief > .log { grid-row: 9; align-self: stretch; }
+  /* on foot the body has the right side, the timeline stands under the picture and vitals */
+  .brief.walks { grid-template-rows: minmax(0, 1fr) minmax(0, 1fr) auto; }
+  .brief.walks > .top { grid-row: 1; }
+  .brief.walks > .log { grid-column: 1; grid-row: 2; }
+  .brief.walks > .body { grid-row: 1 / 3; }
+  .brief.walks > .end { grid-row: 3; }
   .brief > .end { grid-column: 1 / -1; grid-row: 10; }
 }
 </style>

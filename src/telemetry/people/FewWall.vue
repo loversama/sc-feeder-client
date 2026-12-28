@@ -17,7 +17,7 @@ import VitalsWidget from '../widgets/VitalsWidget.vue';
 import WeaponsWidget from '../widgets/WeaponsWidget.vue';
 import FewBrief from './FewBrief.vue';
 import FewCtx from './FewCtx.vue';
-import { fewPage, type Kind, type Unit } from './few';
+import { FEW, fewPage, type Kind, type Unit } from './few';
 import { flightSource, type Speeds } from './flight-of';
 import { useFilmed } from '../cams/place';
 import type { Cam } from '../cams/rules/cams';
@@ -71,8 +71,8 @@ const units = computed<Unit[]>(() =>
 );
 const page = computed(() => fewPage(units.value, props.width, props.height, camera.value));
 const blocks = computed(() => page.value.blocks.map((b) => ({ ...b, tile: props.tiles[b.unit], mate: props.tiles[b.unit].mates[b.n] })));
-/** The window is too low for their panels one under the other: one packed card each, so that nothing scrolls. Not in a window too narrow for them side by side. */
-const brief = computed(() => props.height >= 380 && page.value.height > props.height + 1 && props.width / props.tiles.length >= 300);
+/** The window is too low for their panels one under the other: one packed card each, so that nothing scrolls. Not in a window too narrow for them side by side. Four only come here for that. */
+const brief = computed(() => props.tiles.reduce((n, t) => n + t.mates.length, 0) > FEW || (props.height >= 380 && page.value.height > props.height + 1 && props.width / props.tiles.length >= 300));
 const style = (b: { x: number; y: number; w: number; h: number }) => ({ left: `${b.x}px`, top: `${b.y}px`, width: `${b.w}px`, height: `${b.h}px` });
 
 // the heart's history, for the line in Vitals
