@@ -1,0 +1,21 @@
+/** [as written, name, note]: the same list in the client, the server and the website. */
+export const CASES: Array<[string, string, string]> = [
+  ['Missing: Test Hauler <EM4>[50 Rep]</EM4>', 'Missing: Test Hauler', '50 Rep'],
+  ['Test Run [50 Rep] [BP]', 'Test Run', '50 Rep · BP'],
+  ['Test Run <EM4>[50/400 Rep]</EM4>', 'Test Run', '50/400 Rep'],
+  ['Test Run [BP]*', 'Test Run', 'BP'],
+  ['Test Run <EM4>100 XP</EM4>', 'Test Run', '100 XP'],
+  ['Test Run - 325 EP', 'Test Run', '325 EP'],
+  ['Test Run <em4>200 / 325 / 600 EP</em4>', 'Test Run', '200 / 325 / 600 EP'],
+  ['Test Run 500 / 1.000 / 2.000 XP', 'Test Run', '500 / 1.000 / 2.000 XP'],
+  ['<EM1>Urgent</EM1> <i>Delivery</i>', 'Urgent Delivery', ''],
+  ['<EM4>Unclosed Run', 'Unclosed Run', ''],
+  ['Broken Off Run </EM4', 'Broken Off Run', ''],
+  ['[BP] Test Run', 'Test Run', 'BP'],
+  ['Sector [7] Sweep', 'Sector [7] Sweep', ''],
+  ['Retrieve 2 Boxes', 'Retrieve 2 Boxes', ''],
+  ['<b>[25 Rep]</b>', '', '25 Rep'],
+  ['<= UNINITIALIZED =>', '<= UNINITIALIZED =>', ''],
+  ['Plain Name: Test', 'Plain Name: Test', ''],
+  ['', '', ''],
+];
