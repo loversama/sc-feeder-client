@@ -6,7 +6,7 @@
 import { ipcMain } from 'electron';
 import { getFreshAccessToken, getLoggedInUser } from '../auth-manager';
 import { SERVER_API_URL } from '../server-config';
-import { getServerLink } from '../server-link';
+import { getServerLink } from '../server-connection';
 import { handedMarkers, ownMarkers, sharedMarkers, type OwnMarker } from '../../../shared/location/own-markers';
 
 const EVERY_MS = 60_000;
