@@ -49,8 +49,9 @@
   & .tl .tl-rows > :nth-child(3n + 2) { background: #2d2a25; }
   & .tl .tl-cells { background: none; border-color: transparent; }
   & .tl .tl-cells > * { background: var(--bare); box-shadow: inset 0 0 0 1px var(--seam); }
-  & .tl .tl-cells > :nth-child(3n + 2) { background: var(--primer); }
-  & .tl .tl-cells > :nth-child(4n + 3) { background: var(--rust); }
+  /* these say Allowed, Clean, Off: no green and no rust here either */
+  & .tl .tl-cells > :nth-child(3n + 2) { background: #2d2a25; }
+  & .tl .tl-cells > :nth-child(4n + 3) { background: #272420; }
   & .tl .guns > li { background: var(--bare); box-shadow: inset 0 0 0 1px var(--th-line-soft); border-left-color: var(--th-line); &:is(.ready, .powered) { border-left-color: var(--th-acc2); background: linear-gradient(97deg, #33423a 0 34%, var(--seam) 34% 34.4%, #38291f 34.4% 63%, var(--seam) 63% 63.4%, var(--bare) 63.4%); } }
   & .tl :is(.none, .mid) .tl-empty { color: var(--th-dim); }
 
