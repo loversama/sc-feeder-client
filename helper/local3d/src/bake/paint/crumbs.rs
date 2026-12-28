@@ -83,8 +83,8 @@ pub fn cut(s: &Shape) -> (Vec<V>, Vec<u32>) {
 /// `body`: corners of the far rock in body radii. `scatter`: so many more drift just clear of the body, in places of
 /// their own (the game's belt is not in the station's files), `grow` times the usual size.
 pub fn place(crumbs: &[Crumb], radius: f64, body: &[V], scatter: usize, grow: f64) -> (Vec<Rock>, Vec<usize>) {
-    let around: Vec<(f64, f64)> = body.iter().map(|p| (p[2].atan2(p[0]), p[0].hypot(p[2]))).collect();
-    let apart = |a: f64, b: f64| (a - b).sin().atan2((a - b).cos()).abs();
+    let around: Vec<(f64, f64)> = body.iter().map(|p| (libm::atan2(p[2], p[0]), libm::hypot(p[0], p[2]))).collect();
+    let apart = |a: f64, b: f64| libm::atan2(libm::sin(a - b), libm::cos(a - b)).abs();
     let reach = |a: f64| around.iter().filter(|&&(az, _)| apart(az, a) < 0.2).fold(1.0f64, |m, &(_, r)| m.max(r));
     let mut all: Vec<(V, f64, usize)> = crumbs.iter().map(|c| ([c.at[0] / radius, c.at[2] / radius, -c.at[1] / radius], c.radius / radius, c.shape)).collect();
     all.sort_by(|a, b| b.1.total_cmp(&a.1).then(a.0[0].total_cmp(&b.0[0])).then(a.0[2].total_cmp(&b.0[2])));
@@ -94,16 +94,16 @@ pub fn place(crumbs: &[Crumb], radius: f64, body: &[V], scatter: usize, grow: f6
         if rocks.len() == MOST {
             break;
         }
-        let out = p[0].hypot(p[2]);
+        let out = libm::hypot(p[0], p[2]);
         let (mut at, mut size) = (p, rr.clamp(0.012, 0.1));
         if out > 1.7 {
-            let az = p[2].atan2(p[0]);
+            let az = libm::atan2(p[2], p[0]);
             size = (rr * 0.5).clamp(0.025, 0.09);
             let flat = (1.1 + (out - 1.0) * 0.2).max(reach(az) + size + 0.03).min(1.75);
             if flat > 1.22 && apart(az, PI / 2.0) < 38.0 * PI / 180.0 {
                 continue;
             }
-            at = [az.cos() * flat, (p[1] * 0.3).clamp(-0.45, 0.45), az.sin() * flat];
+            at = [libm::cos(az) * flat, (p[1] * 0.3).clamp(-0.45, 0.45), libm::sin(az) * flat];
         }
         if rocks.iter().any(|r| hypot(std::array::from_fn(|i| at[i] - r.at[i])) < (size + r.size) * 0.75) {
             continue;
@@ -119,7 +119,7 @@ pub fn place(crumbs: &[Crumb], radius: f64, body: &[V], scatter: usize, grow: f6
         // a turn of its own, the same on every computer
         let (a, b, c) = (super::lamps::chance(at, 5), super::lamps::chance(at, 6), super::lamps::chance(at, 7));
         let (s, t) = ((1.0 - a).sqrt(), a.sqrt());
-        let quat = [s * (TAU * b).sin(), s * (TAU * b).cos(), t * (TAU * c).sin(), t * (TAU * c).cos()];
+        let quat = [s * libm::sin(TAU * b), s * libm::cos(TAU * b), t * libm::sin(TAU * c), t * libm::cos(TAU * c)];
         rocks.push(Rock { at, size, shape, quat });
     }
     for k in 0..if chosen.is_empty() { 0 } else { scatter } {
@@ -130,10 +130,10 @@ pub fn place(crumbs: &[Crumb], radius: f64, body: &[V], scatter: usize, grow: f6
         if flat > 1.22 && apart(az, PI / 2.0) < 38.0 * PI / 180.0 {
             continue;
         }
-        let at = [az.cos() * flat, 0.5 * n(11) - 0.2, az.sin() * flat];
+        let at = [libm::cos(az) * flat, 0.5 * n(11) - 0.2, libm::sin(az) * flat];
         let (a, b, c) = (n(5), n(6), n(7));
         let (s, t) = ((1.0 - a).sqrt(), a.sqrt());
-        let quat = [s * (TAU * b).sin(), s * (TAU * b).cos(), t * (TAU * c).sin(), t * (TAU * c).cos()];
+        let quat = [s * libm::sin(TAU * b), s * libm::cos(TAU * b), t * libm::sin(TAU * c), t * libm::cos(TAU * c)];
         rocks.push(Rock { at, size, shape: k % chosen.len(), quat });
     }
     (rocks, chosen)
