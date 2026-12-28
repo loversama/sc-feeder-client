@@ -6,7 +6,7 @@
 import { ANNUNCIATORS, ANN_TITLE, IC, lvlTank, type Lamp, type Ship } from './live-model';
 import type { Problem } from './situation';
 
-const ICON = {
+export const ICON = {
   snow: 'M12 3v18M4.2 7.5l15.6 9M19.8 7.5l-15.6 9M9.5 4.5 12 7l2.5-2.5M9.5 19.5 12 17l2.5 2.5',
   atom: 'M12 10.5a1.5 1.5 0 1 0 0 3 1.5 1.5 0 0 0 0-3zM12 3c2.5 0 3.5 4 3.5 9s-1 9-3.500 9-3.500-4-3.500-9 1-9 3.500-9zM3 12c0-2.200 4-3.500 9-3.500s9 1.300 9 3.500-4 3.500-9 3.500-9-1.300-9-3.500z',
   chevrons: 'M5 6l6 6-6 6M13 6l6 6-6 6',
@@ -59,7 +59,8 @@ export function warningWords(rows: LampRow[], problems: Pick<Problem, 'key' | 't
   const said = new Set(problems.map((p) => p.key));
   const covered: Record<string, boolean> = { misl: said.has('missile'), shld: said.has('shields') || said.has('face') };
   const lit = rows.flatMap((r): Headline[] =>
-    (r.level === 'warn' || r.level === 'bad') && !covered[r.key]
+    // the missile lamp speaks through its problem only: lit and steady it is just a lamp (missile.ts)
+    (r.level === 'warn' || r.level === 'bad') && r.key !== 'misl' && !covered[r.key]
       ? [{ text: r.key === 'hit' ? 'Taking hits' : `${r.name} ${r.level === 'bad' ? 'warning' : 'caution'}`, level: r.level }]
       : []);
   return [...problems.map((p): Headline => ({ text: p.title, level: p.level })), ...lit].sort((a, b) => Number(b.level === 'bad') - Number(a.level === 'bad'));

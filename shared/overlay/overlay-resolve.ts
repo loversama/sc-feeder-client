@@ -50,6 +50,8 @@ export type OverlayMember = {
   shipKey: string | null;
   /** e.g. PILOT, COPILOT, TURRET, NONE */
   crewRole?: string;
+  /** The missile lamp of the ship they sit in, when it is lit (shared/telemetry/missile.ts). */
+  missile?: 'flashing' | 'on';
   /** Exact position (LIVE-LOCATION format); only for viewers who get this member's location. `at` is server time. */
   position?: { at: string; system?: string; body?: string; lat?: number; lon?: number; alt?: number; space?: { x: number; y: number; z: number }; estimate?: boolean };
 };

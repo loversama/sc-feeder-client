@@ -12,9 +12,10 @@ import { blink, shake, tint, useReplay } from './useOverlayFx';
 import type { OverlayMember } from '../../../shared/overlay/overlay-resolve';
 import { healthColor, worn } from '../../../shared/overlay/overlay-format';
 import PartyWordTag from './PartyWord.vue';
+import MissileRing from './MissileRing.vue';
 import type { PartyWord } from '../../../shared/overlay/party-words';
 
-const props = withDefaults(defineProps<{ member: OverlayMember; compact?: boolean; nested?: boolean; self?: boolean; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean; word?: PartyWord; /** left the party: the row stays for the word, without values */ gone?: boolean }>(), { compact: false, nested: false, self: false, fx: undefined, calm: false, word: undefined, gone: false });
+const props = withDefaults(defineProps<{ member: OverlayMember; compact?: boolean; nested?: boolean; self?: boolean; /** in-game overlays only, with effects on */ fx?: Fx; calm?: boolean; /** one is coming at their ship */ missile?: boolean; word?: PartyWord; /** left the party: the row stays for the word, without values */ gone?: boolean }>(), { compact: false, nested: false, self: false, fx: undefined, calm: false, word: undefined, gone: false });
 
 const row = ref<Element | null>(null);
 const hurt = ref<Element | null>(null);
@@ -51,7 +52,8 @@ const fill = computed(() => {
       <span v-if="self" class="you">You</span>
       <span class="who"><span class="name">{{ m.name }}</span><PartyWordTag v-if="word" :key="word.id" :word="word" /></span>
       <span v-if="o2" class="lbl" :class="o2">O2 {{ Math.round(m.o2!) }}%</span>
-      <span v-if="!gone" class="lbl" :class="status.tone">{{ status.label }}</span>
+      <!-- in the label's place, so that the row keeps its height and the name its room -->
+      <span v-if="!gone" class="slot"><span class="lbl" :class="[status.tone, { away: missile }]">{{ status.label }}</span><MissileRing v-if="missile" :calm="calm" class="on-label" /></span>
     </div>
     <div v-if="m.status === 'downed'" class="downed"><span>Needs revive</span></div>
     <div v-else class="bar"><i v-if="fill" :style="fill" /></div>
@@ -127,6 +129,19 @@ const fill = computed(() => {
   color: var(--th-on-acc, #0b0b0e);
   background: var(--th-acc, rgb(132, 132, 252));
   align-self: center;
+}
+.slot {
+  flex: none;
+  position: relative;
+}
+.lbl.away {
+  visibility: hidden;
+}
+.on-label {
+  position: absolute;
+  right: 0;
+  top: 50%;
+  margin-top: -7px;
 }
 .lbl {
   flex: none;

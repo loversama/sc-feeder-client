@@ -140,7 +140,7 @@ test('a system off for a moment says nothing; off for longer does; not sent is n
 });
 
 test('a missile warning comes first', () => {
-  const { at } = play([[0, {}], [5, { hull: 0.2, lamps: { misl: 'ANNUNCIATOR_STATE_MAJOR_ON' } }], [6, {}]]);
+  const { at } = play([[0, {}], [5, { hull: 0.2, lamps: { misl: 'ANNUNCIATOR_STATE_MAJOR_FLASHING' } }], [6, {}]]);
   assert.deepEqual(titles(at(5)), ['Missile incoming', 'Hull nearly gone']);
   assert.equal(at(5).now, 'fight');
 });
