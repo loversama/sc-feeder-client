@@ -3,12 +3,16 @@ import { gameFolderFound } from '../channel-manager';
 import { app, clipboard, ipcMain } from 'electron';
 import fs from 'node:fs';
 import path from 'node:path';
-import { getTelemetrySettings } from '../config-manager';
+import { getTelemetrySettings, getCurrentLogPath } from '../config-manager';
 import { isGameRunning, watchGame, unwatchGame } from '../game-state';
 import { getTelemetryRecorder, getTelemetryService, sharesPosition } from '../telemetry/telemetry-manager';
 import type { LivePosition } from '../../../shared/location/carry';
 import { LocationService } from './location-service';
 import { AutoAsk, ARRIVAL_MS, NO_FOLDER, type AutoDeps } from './auto-ask';
+import { HudWatch, HUD_EVERY_MS } from './hud-watch';
+import { readCorner, releaseReader } from './hud-capture';
+import { namesDisplayInfo } from '../telemetry/user-cfg';
+import type { View } from '../../../shared/location/hud-view';
 import { useGoalSystem } from './mission-goals';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
 import { SituationWatch } from './situation';
@@ -64,7 +68,43 @@ const service = new LocationService({
   places: (now) => snapshot(now)?.where?.path.map((x) => x.name) ?? [],
   onTurn: (body, latitude, longitude, used, unnamed) => logger.info(MODULE_NAME, `site check on ${body}${unnamed ? ' (on the ground at a site the game did not name)' : ''}: off by ${latitude} degrees of latitude, ${longitude} of longitude${used ? ', turn now corrected' : ''}`),
   system: (now) => systemOf(now),
+  onTurnRead: (body, degrees) => logger.info(MODULE_NAME, `turn of ${body} read off the display: ${degrees} degrees`),
 });
+
+/** The game's own settings file, looked at now and then (read only). */
+let cfgNamed = { at: 0, is: false };
+function displayInfoNamed(): boolean {
+  if (Date.now() - cfgNamed.at > 10_000) {
+    let is = false;
+    try {
+      is = namesDisplayInfo(fs.readFileSync(path.join(path.dirname(getCurrentLogPath()), 'user.cfg'), 'utf8'));
+    } catch {
+      // no user.cfg
+    }
+    cfgNamed = { at: Date.now(), is };
+  }
+  return cfgNamed.is;
+}
+
+/** The position read off the game's own debug text, whenever that is on the screen (Windows). */
+const hud = new HudWatch({
+  wanted: () => {
+    const s = getTelemetrySettings();
+    return s.locationFromDisplay && s.locationFromClipboard && isGameRunning() && streaming() && !!winKeys();
+  },
+  inGame: (now) => motion(now) !== null,
+  named: displayInfoNamed,
+  read: readCorner,
+  release: releaseReader,
+  motion,
+  system: systemOf,
+  take: (p, at, root) => service.take(p, at, root),
+  log: (line) => logger.info(MODULE_NAME, line),
+});
+let hudTimer: NodeJS.Timeout | null = null;
+
+/** Where the camera looks, while the game's text is being read; null otherwise. Stays on this PC. */
+export const getViewDirection = (): View | null => hud.view;
 
 let auto: AutoAsk | null = null;
 let autoTimer: NodeJS.Timeout | null = null;
@@ -92,7 +132,7 @@ export function positionOnItsWay(now: number): { fetching: boolean; auto?: strin
   const s = situation(now);
   const settings = getTelemetrySettings();
   // off, or two tries in a row without an answer: the player's own reading is the sure way now
-  const byHand = !auto || auto.unanswered || !settings.locationAutoAsk || !settings.locationFromClipboard;
+  const byHand = !hud.working && (!auto || auto.unanswered || !settings.locationAutoAsk || !settings.locationFromClipboard);
   if (!s || !auto?.willAsk(s.situation, s.fixAt, s.arrivedAt)) return { byHand, fetching: !!auto?.asking };
   return { byHand, fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor };
 }
@@ -143,6 +183,7 @@ function autoAsk(win: WinKeys): AutoAsk {
       const s = getTelemetrySettings();
       return s.locationAutoAsk && s.locationFromClipboard;
     },
+    elsewhere: () => hud.working,
     gameRunning: isGameRunning,
     situation,
     moment,
@@ -227,7 +268,7 @@ function source(): Source {
 }
 
 function registerIpc(): void {
-  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus, ...auto?.view }));
+  ipcMain.handle('location:auto', () => ({ available: !!winKeys(), status: autoStatus, ...auto?.view, display: hud.working }));
   ipcMain.handle('location:copy-history', () => {
     const lines = auto?.history ?? [];
     if (lines.length) clipboard.writeText(lines.join('\n'));
@@ -253,6 +294,7 @@ export function initLocation(): void {
   sendTimer = setInterval(() => (moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
   const win = winKeys();
   if (!win) return;
+  hudTimer = setInterval(() => void hud.tick().catch(() => undefined), HUD_EVERY_MS / 2);
   auto = autoAsk(win);
   autoTimer = setInterval(() => {
     const settings = getTelemetrySettings();
@@ -271,6 +313,9 @@ export function stopLocation(): void {
   if (autoTimer) clearInterval(autoTimer);
   autoTimer = null;
   auto = null;
+  if (hudTimer) clearInterval(hudTimer);
+  hudTimer = null;
+  hud.stop();
   if (sendTimer) clearInterval(sendTimer);
   sendTimer = null;
   sender.tick(null, false, Date.now(), 'closed');

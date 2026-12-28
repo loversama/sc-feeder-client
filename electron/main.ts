@@ -14,6 +14,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { Worker } from 'node:worker_threads';
 import { isMissingModuleError, preloadBundleProblems, x11CaptureEnv, xwaylandRelaunch } from './startup-guard';
 
 const SMOKE_TEST = process.argv.includes('--smoke-test');
@@ -44,6 +45,7 @@ const REQUIRED_APP_FILES = [
   'dist-electron/webcontents-header-preload.mjs',
   'dist-electron/webcontents-view-preload.mjs',
   'dist-electron/planet-tiles.mjs',
+  'dist-electron/hud-worker.mjs',
 ];
 
 
@@ -88,6 +90,27 @@ async function checkLocal3d(): Promise<string> {
   const run = spawnSync(program, [], { encoding: 'utf8', timeout: 30_000, windowsHide: true });
   if (run.status !== 1 || !run.stdout.includes('--archive is missing')) throw new Error(`the 3D helper does not run: ${run.error?.message ?? run.status}`);
   return '3D helper starts';
+}
+
+/** The thread that reads the game's position text starts from app.asar and answers; on Windows with koffi inside it. */
+async function checkReader(): Promise<string> {
+  if (process.platform !== 'win32') return 'no screen reader on this system';
+  const worker = new Worker(path.join(app.getAppPath(), 'dist-electron', 'hud-worker.mjs'));
+  let timer: NodeJS.Timeout | undefined;
+  try {
+    const answer = await new Promise<{ result?: unknown; error?: string }>((resolve, reject) => {
+      timer = setTimeout(() => reject(new Error('the screen reader gave no answer')), 30_000);
+      worker.once('message', resolve);
+      worker.once('error', reject);
+      // no window: it looks at nothing
+      worker.postMessage({ id: 1, known: null, hwnd: 0, cam: null });
+    });
+    if (answer.result !== 'away') throw new Error(`the screen reader does not work: ${answer.error ?? JSON.stringify(answer)}`);
+    return 'screen reader thread answers';
+  } finally {
+    clearTimeout(timer);
+    await worker.terminate();
+  }
 }
 
 /**
@@ -145,6 +168,7 @@ async function runSmokeTest(): Promise<void> {
     result.checks.push(`${preloads.length} preloads self-contained`);
 
     result.checks.push(await checkLocal3d());
+    result.checks.push(await checkReader());
 
     await app.whenReady();
     result.checks.push('app ready (no window opened)');

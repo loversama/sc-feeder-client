@@ -111,6 +111,8 @@ export type AutoDeps = {
     inputIdleMs?(): number;
   };
   now(): number;
+  /** The position comes another way just now (read off the screen). */
+  elsewhere?(): boolean;
   /** The switches are on. */
   on(): boolean;
   gameRunning(): boolean;
@@ -275,7 +277,7 @@ export class AutoAsk {
 
   /** Would it ask on its own, for somebody doing this? */
   willAsk(situation: Situation, fixAt: number | null, arrivedAt: number | null = null): boolean {
-    return this.#d.on() && !this.#stopped && this.#allowed(situation, fixAt, arrivedAt);
+    return this.#d.on() && !this.#d.elsewhere?.() && !this.#stopped && this.#allowed(situation, fixAt, arrivedAt);
   }
 
   /**
@@ -419,6 +421,12 @@ export class AutoAsk {
     this.#menu = menu;
     const situation = d.situation(now);
     if (this.#stopped && situation) this.#startAgain(situation);
+    // another way reads the position: nothing is typed, the player's own key included
+    if (d.elsewhere?.()) {
+      this.#onceUntil = 0;
+      this.#unblock();
+      return this.#wait('read from the display');
+    }
     if (!once && this.#stopped) return; // said when it stopped
     if (!situation) return this.#wait(d.noTelemetryWhy?.() ?? 'no live telemetry');
     // a new arrival is worth a try at once; otherwise the next one waits its turn
