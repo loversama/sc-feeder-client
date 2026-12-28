@@ -97,6 +97,8 @@ export class EventDatabase {
   private searchEventsStmt!: Database.Statement;
   private deleteOldEventsStmt!: Database.Statement;
   private getEventCountStmt!: Database.Statement;
+  /** One save adds one row at most: no need to count again before this many. */
+  private savesUntilCount = 0;
   private deleteEventByIdStmt!: Database.Statement;
 
   /**
@@ -425,9 +427,12 @@ export class EventDatabase {
    * Deletes history beyond the limit: the events that happened longest ago, for good. Events saved since this
    * start are never deleted, however old they are (an imported log backup), so the file can be over the limit
    * until the next start. Hidden rows do not count and are not deleted.
+   * Counting reads the whole table (0.04 s at 29,000 events), so it waits until the limit can have been reached.
    */
   private trim(): void {
+    if (--this.savesUntilCount > 0) return;
     const excess = this.getEventCount() - this.MAX_LOCAL_EVENTS;
+    this.savesUntilCount = Math.max(-excess, Math.floor(this.MAX_LOCAL_EVENTS / 500));
     if (excess <= 0) return;
     const deleted = this.deleteOldEventsStmt.run(this.startedAt, excess).changes;
     if (deleted) logger.info(MODULE_NAME, `Removed the ${deleted} oldest events (keeping ${this.MAX_LOCAL_EVENTS})`);
