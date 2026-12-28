@@ -510,12 +510,12 @@ test('auto: a key that types nothing, down for 20 s with nothing happening, no l
   }
 });
 
-test('due: no position, just arrived or landed, or old and loose; not a good or a recent one', () => {
-  const i = { now: T, reason: 'loose', situation: 'flying', fixAt: T - DUE_AFTER_MS, position: { error: 3000, height: 0 } };
+test('due: just arrived or landed, or old and too far off; not a good or a recent one', () => {
+  const i = { now: T, situation: 'flying', fixAt: T - DUE_AFTER_MS, arrivedAt: null, standingSince: null, position: { error: 3000, height: 0 } };
   assert.equal(isDue(i), true);
   assert.equal(isDue({ ...i, fixAt: T - 60_000 }), false);
   assert.equal(isDue({ ...i, position: { error: 100, height: 0 } }), false);
-  assert.equal(isDue({ ...i, fixAt: T - 1000, reason: 'standing' }), true);
+  assert.equal(isDue({ ...i, situation: 'standing', fixAt: T - 1000, standingSince: T - 500 }), true);
 });
 
 test('auto: a line they are typing holds back even their own key', async () => {
