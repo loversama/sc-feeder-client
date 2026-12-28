@@ -132,8 +132,9 @@ export class ServerLink extends EventEmitter {
   logAck = false;
   /** How many live movements a second this server takes (submit_telemetry kind 'motion'); 0 = none. */
   motionPerSecond = 0;
-  /** The version of what it takes as it changes (kind 'now'); 0 = none. */
-  motionNow = 0;
+  /** Whether it takes the own ship (with down or dead), and the jump, as they change (kind 'now'). */
+  motionShip = false;
+  motionJump = false;
   /** Number of reconnect attempts since the last successful authentication. */
   attempt = 0;
   lastDisconnectReason: string | null = null;
@@ -328,12 +329,13 @@ export class ServerLink extends EventEmitter {
         this.#reauth('authentication timeout');
       }), this.#o.authTimeoutMs);
     }));
-    s.on('authenticated', mine((data?: { logAck?: boolean; motion?: { perSecond?: number; now?: number } }) => {
+    s.on('authenticated', mine((data?: { logAck?: boolean; motion?: { perSecond?: number; ship?: boolean; jump?: boolean } }) => {
       if (this.#authTimer) clearTimeout(this.#authTimer);
       this.#authTimer = null;
       this.authenticated = true;
       this.logAck = data?.logAck === true;
-      this.motionNow = Math.max(0, Math.floor(Number(data?.motion?.now)) || 0);
+      this.motionShip = data?.motion?.ship === true;
+      this.motionJump = data?.motion?.jump === true;
       this.motionPerSecond = Math.max(0, Math.min(10, Math.floor(Number(data?.motion?.perSecond)) || 0));
       this.attempt = 0;
       this.#ackFailures = 0;

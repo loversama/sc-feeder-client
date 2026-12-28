@@ -202,13 +202,16 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string,
 export const motionLink: MotionLink = {
   perSecond: () => (link.authenticated && !getOfflineMode() && getAuthStatus().isAuthenticated ? link.motionPerSecond : 0),
   connection: () => link.stats.authenticated,
-  send({ n, at, position }, onRefused) {
+  send({ v, n, at, position }, onRefused) {
     if (offlineAt(getOfflinePeriods(), Date.parse(position.fixAt))) return false;
-    return link.sendVolatile('submit_telemetry', { clientId: getPersistedClientId(), kind: 'motion', n, at, position }, (ack?: { ok?: boolean; error?: string }) => {
+    return link.sendVolatile('submit_telemetry', { clientId: getPersistedClientId(), kind: 'motion', v, n, at, position }, (ack?: { ok?: boolean; error?: string }) => {
       if (ack?.ok === false) onRefused(ack.error ?? 'unknown');
     });
   },
-  takesNow: () => link.motionNow >= 1 && motionLink.perSecond() > 0,
+  takes: () => {
+    const on = motionLink.perSecond() > 0;
+    return { ship: on && link.motionShip, jump: on && link.motionJump };
+  },
   sendNow(message, onRefused) {
     if (offlineAt(getOfflinePeriods(), Date.now())) return false;
     return link.sendIfConnected('submit_telemetry', { clientId: getPersistedClientId(), kind: 'now', ...message }, (ack?: { ok?: boolean; error?: string }) => {

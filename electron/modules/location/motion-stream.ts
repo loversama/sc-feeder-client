@@ -6,7 +6,7 @@ import { buildShip } from '../../../shared/telemetry/live-model';
 import type { JumpLine } from '../../../shared/location/jump-target';
 import type { Position } from './position-sender';
 
-/** The version of the 'now' message. A later field is simply added: who does not know it ignores it. */
+/** The version of the 'motion' and 'now' messages. A later field is simply added: who does not know it ignores it. */
 export const NOW_VERSION = 1;
 
 /**
@@ -86,9 +86,12 @@ export type MotionLink = {
   /** Which connection this is: a refusal holds until the next one. */
   connection(): number;
   /** Sent now or not at all. */
-  send(message: { n: number; at: string; position: Position }, onRefused: (error: string) => void): boolean;
-  /** Whether it also takes what changes at once ('now', version NOW_VERSION or later). */
-  takesNow(): boolean;
+  send(message: { v: number; n: number; at: string; position: Position }, onRefused: (error: string) => void): boolean;
+  /**
+   * Which parts of what changes at once ('now') it takes, each switched on by itself: `ship` (with down or dead) and
+   * `jump`.
+   */
+  takes(): { ship: boolean; jump: boolean };
   /** Sent while connected and not thrown away for a slow line: the last value has to arrive. */
   sendNow(message: { v: number } & LiveNow, onRefused: (error: string) => void): boolean;
 };
@@ -123,8 +126,14 @@ export class MotionStream {
   /** The ship, down or dead, the jump: the first change at once, then at most as often as movements. */
   #tell(now: number): void {
     const connection = this.d.link.connection();
-    const state = this.d.link.takesNow() && this.#saidRefused !== connection ? this.d.state?.() : null;
-    if (!state) return void (this.#said = '');
+    const takes = this.d.link.takes();
+    const all = (takes.ship || takes.jump) && this.#saidRefused !== connection ? this.d.state?.() : null;
+    const state: LiveNow = {
+      ...(takes.ship && all && all.ship !== undefined ? { ship: all.ship } : {}),
+      ...(takes.ship && all?.state ? { state: all.state } : {}),
+      ...(takes.jump && all && all.jump !== undefined ? { jump: all.jump } : {}),
+    };
+    if (!Object.keys(state).length) return void (this.#said = '');
     const body = `${connection} ${JSON.stringify(state)}`;
     if (body === this.#said) return;
     const wait = this.#saidAt + 1000 / this.d.link.perSecond() - EARLY_MS - now;
@@ -159,7 +168,7 @@ export class MotionStream {
     const body = JSON.stringify(content);
     if (body === this.#body) return;
     const connection = this.d.link.connection();
-    const sent = this.d.link.send({ n: this.#n + 1, at: new Date(now).toISOString(), position }, (error) => {
+    const sent = this.d.link.send({ v: NOW_VERSION, n: this.#n + 1, at: new Date(now).toISOString(), position }, (error) => {
       // too many at once passes by itself
       if (error !== 'rate limited' && error !== 'invalid') this.#refused = connection;
     });

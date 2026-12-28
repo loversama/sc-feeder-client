@@ -6,12 +6,12 @@ import type { Position } from '../../electron/modules/location/position-sender';
 const at = (lat: number, speed = 100): Position => ({ at: new Date().toISOString(), fixAt: '2026-12-28T12:00:00.000Z', estimate: true, system: 'nyx', body: 'nyx-i', lat, lon: 0, alt: 100, speed, error: 5 });
 
 function make() {
-  const state = { rate: 4, connection: 1, position: at(1) as Position | null, now: 1_000_000, refuse: null as string | null, down: false, said: null as LiveNow | null, takesNow: true };
-  const sent: Array<{ n: number; at: string; position: Position }> = [];
+  const state = { rate: 4, connection: 1, position: at(1) as Position | null, now: 1_000_000, refuse: null as string | null, down: false, said: null as LiveNow | null, takes: { ship: true, jump: true } };
+  const sent: Array<{ v: number; n: number; at: string; position: Position }> = [];
   const lines: string[] = [];
   const told: Array<{ v: number } & LiveNow> = [];
   const link: MotionLink = {
-    takesNow: () => state.takesNow,
+    takes: () => state.takes,
     sendNow: (m, onRefused) => { if (state.down) return false; told.push(m); if (state.refuse) onRefused(state.refuse); return true; },
     perSecond: () => state.rate,
     connection: () => state.connection,
@@ -141,10 +141,10 @@ test('the last value arrives even when the game says nothing more', async () => 
 test('a server that does not say it takes it gets none; refused stops until the next connection, too many is sent again', () => {
   const m = make();
   m.state.said = ship(100);
-  m.state.takesNow = false;
+  m.state.takes = { ship: false, jump: false };
   m.frame();
   assert.equal(m.told.length, 0);
-  m.state.takesNow = true;
+  m.state.takes = { ship: true, jump: true };
   m.state.refuse = 'rate limited';
   m.frame();
   m.state.refuse = null;
@@ -179,4 +179,14 @@ test('each part goes by its own switch: the jump by the position, the rest by th
   assert.deepEqual(both.jump, { stage: 'travelling', left: 1_230_000, progress: 0.4, body: 'nyx-i', marker: false, near: false, from: { lat: 1, lon: 2, height: 3 }, to: [{ name: 'Test Place', lat: 4, lon: 5, height: 6 }] });
   assert.deepEqual(Object.keys(liveNow(facts({ trip, line, position: false }))!), ['ship']);
   assert.deepEqual(Object.keys(liveNow(facts({ trip, line, telemetry: false }))!), ['jump']);
+});
+
+test('each part is switched on by itself by the server', () => {
+  const m = make();
+  m.state.said = { ship: { cls: 'TEST_Ship' }, state: 'ok', jump: null };
+  m.state.takes = { ship: true, jump: false };
+  m.frame();
+  m.state.takes = { ship: false, jump: true };
+  m.frame();
+  assert.deepEqual(m.told, [{ v: 1, ship: { cls: 'TEST_Ship' }, state: 'ok' }, { v: 1, jump: null }]);
 });
