@@ -398,7 +398,8 @@ export class ServerLink extends EventEmitter {
     const d = this.#o.reconnectDelays;
     const delay =
       delayOverride ??
-      (this.attempt < d.length ? d[this.attempt] : d[d.length - 1] + Math.floor(Math.random() * this.#o.reconnectJitterMs));
+      // random from the first try on: after a server update everybody lost the connection in the same second
+      (this.attempt < d.length ? d[this.attempt] + Math.floor((Math.random() * d[this.attempt]) / 2) : d[d.length - 1] + Math.floor(Math.random() * this.#o.reconnectJitterMs));
     this.attempt++;
     this.#o.log('info', `Reconnecting in ${Math.round(delay / 100) / 10}s (attempt ${this.attempt})`);
     this.emit('reconnect-scheduled', this.attempt, delay);

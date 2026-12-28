@@ -125,3 +125,19 @@ test('memory is bounded: the oldest waiting piece goes, never the one on its way
     assert.deepEqual(s.stored, ['a', 'c']);
   }
 });
+
+test('numbers start from the clock: after an app restart no new piece is taken for an old one', () => {
+  const first = make();
+  first.q.add('line', 'LIVE');
+  const before = first.s.sent[0].piece!;
+  assert.ok(before >= (Date.now() - 1000) * 1000 && Number.isSafeInteger(before));
+  const realNow = Date.now;
+  Date.now = () => realNow() + 5;
+  try {
+    const restarted = make();
+    restarted.q.add('line', 'LIVE');
+    assert.ok(restarted.s.sent[0].piece! > before);
+  } finally {
+    Date.now = realNow;
+  }
+});
