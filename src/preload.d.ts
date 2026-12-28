@@ -201,7 +201,7 @@ export interface LogMonitorApi {
   authLoginInBrowser: () => Promise<{ success: boolean; error?: string; cancelled?: boolean }>;
   authCancelBrowserLogin: () => Promise<void>;
   authLogout: () => Promise<boolean>;
-  authGetStatus: () => Promise<{ isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean }>;
+  authGetStatus: () => Promise<{ isAuthenticated: boolean; username: string | null; displayName?: string | null; userId: string | null; loginLost: boolean }>;
   authGetAccessToken: () => Promise<string | null>; // May deprecate in favor of authGetTokens
   authGetTokens: () => Promise<{ accessToken: string | null; refreshToken: string | null; user: UserProfile | null }>; // New
   authStoreTokens: (tokens: { accessToken: string; refreshToken: string; user?: UserProfile }) => Promise<{ success: boolean; error?: string }>; // New

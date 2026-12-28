@@ -1,5 +1,6 @@
 import { pageMayHaveSignIn, senderMayHaveSignIn, siteUrl } from './site-guard';
 import { cancelBrowserSignIn, signInThroughBrowser } from './browser-sign-in';
+import { ownName } from '../../shared/own-name';
 import Store from './settings-store';
 import * as logger from './logger';
 import { ipcMain, BrowserWindow, webContents, safeStorage, session, powerMonitor, shell } from 'electron'; // Import BrowserWindow, webContents, safeStorage, and session
@@ -133,7 +134,7 @@ function secureGetRefreshToken(): string | null {
 // In-memory storage for access token (cleared on app quit)
 let accessToken: string | null = null;
 // Updated type to include full profile data including roles
-let loggedInUser: { userId: string; username: string; rsiHandle: string | null; rsiMoniker: string | null; avatar: string | null; roles: string[] } | null = null;
+let loggedInUser: { userId: string; username: string; displayName?: string | null; rsiHandle: string | null; rsiMoniker: string | null; avatar: string | null; roles: string[] } | null = null;
 let guestToken: string | null = null; // In-memory storage for guest token
 // Track if user has an active authenticated session (not just stored tokens)
 let hasActiveSession: boolean = false;
@@ -499,7 +500,7 @@ export function getAccountHandle(): string | null {
     return loggedInUser?.rsiHandle || loggedInUser?.username || null;
 }
 
-export function getAuthStatus(): { isAuthenticated: boolean; username: string | null; userId: string | null; loginLost: boolean } {
+export function getAuthStatus(): { isAuthenticated: boolean; username: string | null; displayName: string | null; userId: string | null; loginLost: boolean } {
     // Consider user authenticated if they have an active session
     // This handles cases where server is offline but user has valid refresh token
     const isAuthenticated = hasActiveSession && !!loggedInUser;
@@ -507,6 +508,7 @@ export function getAuthStatus(): { isAuthenticated: boolean; username: string | 
     return {
         isAuthenticated,
         username: loggedInUser?.username ?? null,
+        displayName: ownName(loggedInUser),
         userId: loggedInUser?.userId ?? null,
         loginLost: loginLost && !isAuthenticated,
     };
@@ -546,6 +548,7 @@ async function completeLogin(data: any): Promise<{ success: boolean; error?: str
         const userProfile = {
             userId: data.user.id,
             username: data.user.username,
+            displayName: data.user.displayName || null,
             rsiHandle: data.user.rsiHandle || null,
             rsiMoniker: data.user.rsiMoniker || null,
             avatar: data.user.avatar || null,
@@ -865,6 +868,7 @@ export function registerAuthIpcHandlers(): void {
             const userProfile = tokens.user ? {
                 userId: tokens.user.userId || tokens.user.id, // Allow for different property names
                 username: tokens.user.username,
+                displayName: tokens.user.displayName || null,
                 rsiHandle: tokens.user.rsiHandle || null,
                 rsiMoniker: tokens.user.rsiMoniker || null,
                 avatar: tokens.user.avatar || null,
@@ -919,6 +923,7 @@ export async function storeTokens(tokens: {
             const userProfile = {
                 userId: tokens.user.userId,
                 username: tokens.user.username,
+                displayName: tokens.user.displayName || null,
                 rsiHandle: tokens.user.rsiHandle || null,
                 rsiMoniker: tokens.user.rsiMoniker || null,
                 avatar: tokens.user.avatar || null,

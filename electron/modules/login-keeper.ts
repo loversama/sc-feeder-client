@@ -9,7 +9,7 @@
  *
  * Electron-free: everything comes in through LoginDeps (test/login/login.test.ts).
  */
-export type LoginUser = { userId: string; username: string; rsiHandle: string | null; rsiMoniker: string | null; avatar: string | null; roles: string[] };
+export type LoginUser = { userId: string; username: string; /** what to call them (shared/own-name.ts) */ displayName?: string | null; rsiHandle: string | null; rsiMoniker: string | null; avatar: string | null; roles: string[] };
 export type Renewal = { kind: 'ok'; access: string; refresh: string; user: LoginUser } | { kind: 'rejected' } | { kind: 'unavailable'; why: string };
 
 export type LoginDeps = {
@@ -38,7 +38,7 @@ export async function readRenewal(res: Pick<Response, 'status' | 'ok' | 'json'>)
   if (!body?.access_token || !body?.refresh_token || !u?.id || !u?.username) return { kind: 'unavailable', why: 'incomplete answer' };
   return {
     kind: 'ok', access: body.access_token, refresh: body.refresh_token,
-    user: { userId: u.id, username: u.username, rsiHandle: u.rsiHandle || null, rsiMoniker: u.rsiMoniker || null, avatar: u.avatar || null, roles: u.roles || ['user'] },
+    user: { userId: u.id, username: u.username, displayName: u.displayName || null, rsiHandle: u.rsiHandle || null, rsiMoniker: u.rsiMoniker || null, avatar: u.avatar || null, roles: u.roles || ['user'] },
   };
 }
 
