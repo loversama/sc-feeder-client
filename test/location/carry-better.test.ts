@@ -63,3 +63,13 @@ test('a slow turn teaches no heading offset: the line between its two ends is no
   for (let s = 1; s <= 60; s++) d = carryOn(d, motion(200), T + s * 1000);
   assert.ok(learnFrom(d, startCarry(pointOf(body, d, d.at), d.at, body.system)).track);
 });
+
+test('a new reading does not say level: climb, speed and course stand until the next frame', () => {
+  let c = from();
+  for (let t = 1; t <= 3; t++) c = carryOn(c, { aboard: true, heading: 90, speed: 401, climb: -69, altitude: null, landed: false, quantum: false, coupled: true }, T + t * 1000);
+  const next = learnFrom(c, startCarry(pointOf(body, c, c.at), c.at, body.system));
+  assert.deepEqual([next.climb, next.speed, next.course, next.drift], [-69, 401, c.course, c.drift]);
+  assert.notEqual(next.course, undefined);
+  // another body, or nothing heard for long: nothing is taken over
+  assert.equal(learnFrom(c, startCarry(pointOf(body, c, c.at), c.at + 60_000, body.system)).climb, 0);
+});

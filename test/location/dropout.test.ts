@@ -173,3 +173,21 @@ test('decoupled and moving near a body, a reading is asked for at the picked gap
   assert.equal(ask({ coupled: false }, 20_000), 'loose');
   for (const over of [{ coupled: true }, {}, { coupled: false, speed: 15 }]) assert.equal(ask(over, 20_000), null, JSON.stringify(over));
 });
+
+test('read once a second, a decoupled ship still learns its way, keeps it, and flies on through a pause', () => {
+  const m: Motion = { aboard: true, coupled: false, landed: false, quantum: false, speed: 145, climb: 0, altitude: 5000, heading: 200 };
+  const step = (145 / (body.radius + 5000)) * (180 / Math.PI);
+  const read = (t: number) => startCarry(pointOf(body, { lat: 0, lon: 20 + step * t, height: 5000 }, T + t * 1000), T + t * 1000, body.system);
+  let c = carryOn(read(0), m, T + 250);
+  const courses: Array<number | undefined> = [];
+  for (let t = 1; t <= 12; t++) {
+    for (let q = -0.75; q < 0; q += 0.25) c = carryOn(c, m, T + (t + q) * 1000);
+    c = carryOn(learnFrom(c, read(t)), m, T + t * 1000 + 100);
+    courses.push(c.course === undefined ? undefined : Math.round(c.course));
+  }
+  assert.deepEqual(courses.slice(3), Array(9).fill(90), 'known from the third second on, and kept');
+  // no reading for 7 s: the point goes on, not held
+  for (let t = 12.25; t <= 19; t += 0.25) c = carryOn(c, m, T + t * 1000);
+  const flown = ((c.lon - 20) * Math.PI * body.radius) / 180;
+  assert.ok(Math.abs(flown - 145 * 19) < 150, `${Math.round(flown)} m`);
+});
