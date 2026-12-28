@@ -9,6 +9,8 @@ dressPage({ seeThrough: /\/(search-drop|local3d-ask)\.html$/.test(location.pathn
 contextBridge.exposeInMainWorld('voidlogTheme', {
   choice: () => ipcRenderer.invoke('theme:choice'),
   choose: (patch: { ship?: string; foot?: string }) => ipcRenderer.invoke('theme:choose', patch),
+  /** the Appearance card is still open (true) or gone (false) */
+  card: (open: boolean) => ipcRenderer.send('theme:card', open),
   onChoice: (cb: (choice: unknown) => void) => {
     const l = (_e: IpcRendererEvent, choice: unknown) => cb(choice);
     ipcRenderer.on('theme:choice-changed', l);

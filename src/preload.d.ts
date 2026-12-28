@@ -372,8 +372,9 @@ declare global {
     /** The What's new page (electron/modules/whats-new.ts). */
     voidlogWhatsNew?: { open(): Promise<boolean>; done(): Promise<boolean>; earlier(): Promise<boolean>; looks(): Promise<boolean> };
     voidlogTheme?: {
-      choice(): Promise<{ choice: import('../shared/themes/choice').ThemeChoice; auto: boolean } | null>;
-      choose(patch: Partial<import('../shared/themes/choice').ThemeChoice>): Promise<import('../shared/themes/choice').ThemeChoice | null>;
+      choice(): Promise<{ choice: import('../shared/themes/choice').ThemeChoice; auto: boolean; worn: string } | null>;
+      choose(patch: Partial<import('../shared/themes/choice').ThemeChoice>): Promise<{ choice: import('../shared/themes/choice').ThemeChoice; worn: string } | null>;
+      card(open: boolean): void;
       onChoice(cb: (choice: unknown) => void): () => void;
     };
     voidlogMainView?: {

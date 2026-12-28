@@ -90,7 +90,7 @@ test('while Auto is held back a stored one is Default and nobody looks at the se
 
 test('the look stays on this PC: one reader, no log, no request, no name for the website', () => {
   const read = (f: string) => fs.readFileSync(f, 'utf8');
-  for (const f of ['electron/modules/theme.ts', 'electron/modules/theme-seat.ts', 'electron/modules/theme-ground.ts', 'electron/theme-dress.ts', 'shared/themes/choice.ts'])
+  for (const f of ['electron/modules/theme.ts', 'electron/modules/theme-seat.ts', 'electron/modules/theme-ground.ts', 'electron/theme-dress.ts', 'shared/themes/choice.ts', 'shared/themes/showing.ts'])
     assert.doesNotMatch(read(f), /logger|console\.|fetch\(|sendTelemetry|net\.request|server-connection/, f);
   const users = fs.readdirSync('electron', { recursive: true }).map(String).filter((f) => f.endsWith('.ts') && /getThemeChoice|setThemeChoice/.test(read(`electron/${f}`)));
   assert.deepEqual(users.map((f) => f.replaceAll('\\', '/')).sort(), ['modules/config-manager.ts', 'modules/theme.ts']);

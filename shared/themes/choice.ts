@@ -59,9 +59,9 @@ export function stepSeat(s: Seat, r: Reading): Seat {
 }
 
 /** Without waiting: the player has just chosen, and sees what they chose. */
-export const seatedNow = (r: Reading): Seat => ({ ship: r.ship, last: r.ship, want: r.ship, since: r.at });
+export const seatedNow = (s: Seat, r: Reading): Seat => ({ ship: r.ship, last: r.ship || s.last, want: r.ship, since: r.at });
 
-/** Does the seat matter at all? If not, nobody needs to look at it. */
+/** Does the look depend on the seat right now? If not, a look at it now and then is enough, for the last ship of the session. */
 export const followsSeat = (c: ThemeChoice, auto = AUTO_READY): boolean => (auto && c.ship === 'auto') || c.foot !== 'same';
 
 /** The theme to wear now, always one of the list or 'default'. */

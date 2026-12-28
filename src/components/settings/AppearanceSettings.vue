@@ -5,6 +5,7 @@ import SettingsCard from './SettingsCard.vue';
 import SettingRow from './SettingRow.vue';
 import { AUTO_READY, readChoice, START_CHOICE, type ThemeChoice } from '../../../shared/themes/choice';
 import { THEME_LIST } from '../../../shared/themes/list';
+import { STILL_MS } from '../../../shared/themes/showing';
 
 /**
  * The corner of a real panel in each look. After a change to the themes, with the previews built (scripts/themes/shoot.mjs):
@@ -17,76 +18,96 @@ const lookOf = (id: string): string | undefined => looks[`./looks/${id}.webp`];
 const api = window.voidlogTheme;
 const choice = ref<ThemeChoice>({ ...START_CHOICE });
 const auto = ref(AUTO_READY);
-/** Looked at, not chosen: the pointer or the keyboard is on it. */
+/** Looked at, not chosen: the pointer or the keyboard is on it. Changes the preview only. */
 const tried = ref('');
-/** Which of the two the swatches set. */
+/** What the whole app wears now. */
+const worn = ref('default');
+/** Which of the two the pictures set, when both are chosen by hand. */
 const part = ref<'ship' | 'foot'>('ship');
 
 const known = (id: string) => THEME_LIST.some((t) => t.id === id);
 const nameOf = (id: string) => THEME_LIST.find((t) => t.id === id)?.name ?? 'Default';
-/** Kept from another version, unknown here: it is worn as Default. */
-const shipMode = computed(() => (choice.value.ship === 'auto' && auto.value ? 'auto' : known(choice.value.ship) && choice.value.ship !== 'default' ? 'choose' : 'default'));
-const footMode = computed(() => (choice.value.foot === 'same' ? 'same' : 'own'));
-const worn = computed(() => {
-  const own = part.value === 'foot' && choice.value.foot !== 'same' ? choice.value.foot : choice.value.ship;
-  return known(own) ? own : 'default';
-});
+/** Default has a button of its own. */
+const makers = THEME_LIST.filter((t) => t.id !== 'default');
+/** An id kept from another version, unknown here, is worn as Default. */
+const isMaker = (id: string) => makers.some((t) => t.id === id);
+const shipMode = computed(() => (choice.value.ship === 'auto' && auto.value ? 'auto' : isMaker(choice.value.ship) ? 'choose' : 'default'));
+const footMode = computed(() => (choice.value.foot === 'same' ? 'same' : isMaker(choice.value.foot) ? 'choose' : 'default'));
 const previewed = computed(() => tried.value || worn.value);
-/** Last one chosen by hand, so "Choose" brings it back. */
-const last = ref('aegis');
+/** Last ones chosen by hand, so "Choose" brings them back. */
+const last = ref({ ship: 'aegis', foot: '' });
 
 const take = (c: unknown) => {
   choice.value = readChoice(c);
-  if (known(choice.value.ship) && choice.value.ship !== 'default') last.value = choice.value.ship;
+  if (isMaker(choice.value.ship)) last.value.ship = choice.value.ship;
+  if (isMaker(choice.value.foot)) last.value.foot = choice.value.foot;
 };
+/** The main process puts it on in every window at once, and says what that is. */
 async function choose(patch: Partial<ThemeChoice>): Promise<void> {
-  tried.value = '';
-  take((await api?.choose(patch)) ?? { ...choice.value, ...patch });
+  const got = await api?.choose(patch);
+  take(got?.choice ?? { ...choice.value, ...patch });
+  if (got) worn.value = got.worn;
 }
 function setShip(mode: string): void {
   part.value = 'ship';
-  void choose({ ship: mode === 'choose' ? last.value : mode });
+  void choose({ ship: mode === 'choose' ? last.value.ship : mode });
 }
 function setFoot(mode: string): void {
-  part.value = mode === 'own' ? 'foot' : 'ship';
-  void choose({ foot: mode === 'own' ? (known(choice.value.ship) ? choice.value.ship : 'default') : 'same' });
+  part.value = mode === 'choose' ? 'foot' : 'ship';
+  void choose({ foot: mode === 'choose' ? last.value.foot || last.value.ship : mode });
 }
-const pick = (id: string) => void choose(part.value === 'foot' ? { foot: id } : { ship: id });
-const picking = computed(() => shipMode.value === 'choose' || footMode.value === 'own');
-const both = computed(() => shipMode.value === 'choose' && footMode.value === 'own');
-const target = computed(() => (both.value ? part.value : footMode.value === 'own' ? 'foot' : 'ship'));
+const picking = computed(() => shipMode.value === 'choose' || footMode.value === 'choose');
+const both = computed(() => shipMode.value === 'choose' && footMode.value === 'choose');
+const target = computed(() => (both.value ? part.value : footMode.value === 'choose' ? 'foot' : 'ship'));
 const chosen = computed(() => choice.value[target.value]);
-const pickFor = (id: string) => {
-  part.value = target.value;
-  pick(id);
-};
+const pick = (id: string, on = target.value) => void choose(on === 'foot' ? { foot: id } : { ship: id });
+/** The other of the two: its pictures, and its look on the app. */
+function setPart(p: 'ship' | 'foot'): void {
+  part.value = p;
+  pick(choice.value[p], p);
+}
 
 const src = computed(() => `./theme-preview.html#${previewed.value}`);
+/** The look changed by itself, e.g. the player took another ship while the card is open. */
+const again = () => { worn.value = document.documentElement.dataset.theme || 'default'; };
+const gone = () => api?.card(false);
 let off: (() => void) | undefined;
+let still: ReturnType<typeof setInterval> | undefined;
 onMounted(async () => {
-  const got = await api?.choice();
-  if (got) {
-    auto.value = got.auto;
-    take(got.choice);
-  }
+  window.addEventListener('voidlog:theme', again);
+  window.addEventListener('pagehide', gone);
+  still = setInterval(() => api?.card(true), STILL_MS);
   off = api?.onChoice(take);
+  const got = await api?.choice();
+  if (!got) return;
+  auto.value = got.auto;
+  worn.value = got.worn;
+  take(got.choice);
 });
-onUnmounted(() => off?.());
+onUnmounted(() => {
+  off?.();
+  clearInterval(still);
+  window.removeEventListener('voidlog:theme', again);
+  window.removeEventListener('pagehide', gone);
+  gone();
+});
 </script>
 
 <template>
   <SettingsCard title="Appearance" anchor="appearance">
-    <SettingRow label="In a ship" :help="shipMode === 'auto' ? 'Auto needs game telemetry. Only you see it, but it shows if you stream or share your screen.' : undefined">
+    <SettingRow label="In a ship">
+      <template v-if="shipMode === 'auto'" #help>Follows the ship you sit in.<br>Auto needs game telemetry. Only you see it, but it shows if you stream or share your screen.</template>
       <el-radio-group :model-value="shipMode" aria-label="Look in a ship" @change="(v: any) => setShip(String(v))">
         <el-radio value="default">Default</el-radio>
-        <el-radio value="choose">Choose</el-radio>
         <el-radio v-if="auto" value="auto">Auto, by ship</el-radio>
+        <el-radio value="choose">Choose</el-radio>
       </el-radio-group>
     </SettingRow>
     <SettingRow label="On foot">
       <el-radio-group :model-value="footMode" aria-label="Look on foot" @change="(v: any) => setFoot(String(v))">
         <el-radio value="same">Same as in the ship</el-radio>
-        <el-radio value="own">Choose</el-radio>
+        <el-radio value="default">Default</el-radio>
+        <el-radio value="choose">Choose</el-radio>
       </el-radio-group>
     </SettingRow>
 
@@ -96,14 +117,14 @@ onUnmounted(() => off?.());
     </div>
 
     <template v-if="picking">
-      <el-radio-group v-if="both" v-model="part" class="which" size="small" aria-label="The look you choose is for">
+      <el-radio-group v-if="both" :model-value="part" class="which" size="small" aria-label="The look you choose is for" @change="(v: any) => setPart(v)">
         <el-radio-button value="ship">In a ship</el-radio-button>
         <el-radio-button value="foot">On foot</el-radio-button>
       </el-radio-group>
       <div class="swatches" role="group" :aria-label="target === 'foot' ? 'Look on foot' : 'Look in a ship'" @mouseleave="tried = ''">
         <button
-          v-for="t in THEME_LIST" :key="t.id" type="button" class="swatch" :class="{ on: chosen === t.id }" :aria-pressed="chosen === t.id"
-          @click="pickFor(t.id)" @mouseenter="tried = t.id" @focus="tried = t.id" @blur="tried = ''"
+          v-for="t in makers" :key="t.id" type="button" class="swatch" :class="{ on: chosen === t.id }" :aria-pressed="chosen === t.id"
+          @click="pick(t.id)" @mouseenter="tried = t.id" @focus="tried = t.id" @blur="tried = ''"
         >
           <img v-if="lookOf(t.id)" :src="lookOf(t.id)" :style="{ background: t.color.bg }" alt="" width="270" height="80" decoding="async">
           <i v-else :style="{ background: t.color.bg }" aria-hidden="true"><b :style="{ background: t.color.panel, borderColor: t.color.acc }" /><b :style="{ background: t.color.acc }" /><b :style="{ background: t.color.data }" /></i>

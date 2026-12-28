@@ -6,7 +6,7 @@ const look = (id: string, name: string) => ({ id, name, picture: `theme-${id}.we
 export const V050: Release = {
   version: '0.5.0',
   themes: {
-    on: false,
+    on: true,
     title: 'Themes',
     text: AUTO_READY ? 'Dress VOIDLOG like your favourite ship maker, or let it follow the ship you sit in.' : 'Dress VOIDLOG like your favourite ship maker.',
     first: 'drake',
