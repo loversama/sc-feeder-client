@@ -66,9 +66,17 @@
   & .tl .hero .bg .area { opacity: 0.14; }
 
   /* ---- ring: no outer line, a fine scale, long cross hairs; every side a thin arc in its own tray ---- */
+  & .tl .scope .bezel { stroke: none; }
+  & .tl .scope .ticks { stroke: var(--th-line); stroke-dasharray: 0.7 2.739; stroke-width: 5; }
+  & .tl .scope .tick-major { stroke: var(--th-acc-hi); }
+  & .tl .scope .chevron { fill: var(--th-acc-hi); }
   & .tl .scope .inner { stroke: none; }
-  & .tl .scope :is(.ticks, .tick-major, .grid, .chevron) { display: none; }
-  & .tl .scope .bezel { fill: none; stroke: none; }
+  & .tl .scope .grid { stroke: var(--th-line-soft); stroke-dasharray: none; }
+  & .tl .scope:has(.labels.four) {
+    & path.face { stroke-width: 4; }
+    & > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, tray(0, acc2)), var(--s1, tray(90, acc2)), var(--s2, tray(180, acc2)), var(--s3, tray(270, acc2)), svg(`<svg viewBox='-17 -17 234 234' stroke='$line' stroke-width='.9'><path d='M130 70L156 44M130 130L156 156M70 130L44 156M70 70L44 44'/></svg>`); }
+    &:has(.at0.down) { --s0: tray(0, alarm); } &:has(.at1.down) { --s1: tray(90, alarm); } &:has(.at2.down) { --s2: tray(180, alarm); } &:has(.at3.down) { --s3: tray(270, alarm); }
+  }
 
   /* ---- kill feed ---- */
   & .status-bar { border-bottom-color: transparent; background: var(--ruler); }

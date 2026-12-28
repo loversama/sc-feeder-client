@@ -217,32 +217,6 @@ const aegis: Dial = {
   at: (i, n) => middle(i, n, 67),
 };
 
-/* ---- RSI: a large ship on a fine scale with long diagonals; four short trays far apart, the numbers outside them ---- */
-const rsi: Dial = {
-  ship: 1,
-  fine: true,
-  letters: 71,
-  still: [
-    { d: arc(0, 360, 38), ink: 'line', w: 0.8, o: 0.8 },
-    { d: rays(BETWEEN, 38, 65), ink: 'line', w: 0.8 },
-    { d: rays(BETWEEN, 85, 99), ink: 'line', w: 1 },
-  ],
-  turn: [
-    { d: rays(spread(0, 3, 120).filter((d) => d % 15), 79.5, 83), ink: 'line', w: 0.8 },
-    { d: rays(spread(0, 15, 24).filter((d) => d % 45), 77.5, 83), ink: 'acc', w: 0.9 },
-    { d: rays(spread(0, 45, 8), 76.5, 84), ink: 'acc', w: 1.4 },
-  ],
-  side: (i, n, level) => {
-    const all = short(i, n, 24), [c, d] = part(all, i, n, level);
-    return [
-      { d: band(all[0], all[1], 89.5, 96.5), ink: 'side', o: level > 0 ? 0.12 : 0.28 },
-      ...(level > 0 ? [{ d: arc(c, d, 93), ink: 'side' as const, w: 9, o: 0.12 }, { d: band(c, d, 91.2, 94.8), ink: 'side' as const }] : []),
-      { d: band(all[0], all[1], 89.5, 96.5), ink: 'side', w: 0.9 },
-    ];
-  },
-  at: (i, n) => middle(i, n, n === 1 ? 70 : i % (n / 2) === 0 ? 104 : 105),
-};
-
 /* ---- Crusader: slim lit troughs, the flanks close to the ship, front and rear further out; two short wings on the ring ---- */
 const crusader: Dial = {
   ship: 0.96,
@@ -485,5 +459,5 @@ const vanduul: Dial = {
   at: (i, n) => middle(i, n, 67),
 };
 
-const DIALS: Record<string, Dial> = { aopoa, banu, anvil, origin, aegis, rsi, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
+const DIALS: Record<string, Dial> = { aopoa, banu, anvil, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
 export const dialOf = (theme: string): Dial | null => DIALS[theme] ?? null;
