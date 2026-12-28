@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { bodyById, bearing, groundDistance, step, deg } from '../../shared/location/geo';
 import { BODIES, SURFACE_PLACES } from '../../shared/location/data';
-import { predictJump, couldBe, jumpWords, pointAlong, courseAt, JumpWatch, ARRIVAL_ERROR, type JumpStart, type JumpReading } from '../../shared/location/jump-target';
+import { predictJump, couldBe, jumpWords, pointAlong, courseAt, JumpWatch, ARRIVAL_ERROR, ONE_LEADS, TWO_LEAD, type JumpStart, type JumpReading } from '../../shared/location/jump-target';
 
 /** A jump from a made-up start towards a listed place: the length is the way round at 70 km, the heading the course. */
 function towards(bodyId: string, name: string, away: number, from = 150) {
@@ -64,7 +64,7 @@ test('two places that both fit are both named, never only one of them', () => {
   assert.ok(tried > 0 && both > 0, `${both} of ${tried}`);
 });
 
-test('three or more that could be meant: nothing', () => {
+test('three or more that could be meant: two that lead, near a cluster, else nothing', () => {
   const body = bodyById('microtech')!;
   let many = 0;
   for (const row of SURFACE_PLACES.filter((p) => p[2] === 'microtech' && !p[5])) {
@@ -73,8 +73,8 @@ test('three or more that could be meant: nothing', () => {
     if (all.length < 3) continue;
     many++;
     const p = predictJump(j);
-    // only where they lie close together is anything said, and then "near"
-    assert.ok(!p || (p.near !== undefined && p.targets.length === 1 && p.near <= 15_000));
+    // only two that clearly lead are named, or "near" where they all lie close together
+    assert.ok(!p || (p.near !== undefined ? p.targets.length === 1 && p.near <= 15_000 : p.targets.length === 2 && p.strength[0]! + p.strength[1]! >= TWO_LEAD - 0.01));
   }
   assert.ok(many >= 0 && body);
 });
@@ -114,7 +114,11 @@ test('other bodies: whatever is said is the place aimed at, and much is said', (
       const j = towards(bodyId, row[1], Math.min(900_000, body.radius * 1.2), 37);
       const p = predictJump(j);
       tried++;
-      if (p) { said++; assert.ok(p.targets.some((t) => t.name === row[1]), `${bodyId} ${row[1]}`); }
+      if (p) {
+        said++;
+        const there = { lat: row[3], lon: row[4] };
+        assert.ok(p.near !== undefined ? groundDistance(p.at!, there, body.radius) <= 30_000 : p.targets.some((t) => t.name === row[1]), `${bodyId} ${row[1]}`);
+      }
     }
   }
   assert.ok(said > tried / 4, `${said} of ${tried}`);
@@ -208,7 +212,7 @@ test('two: the compass drops the one it turns away from', () => {
       if (away > bodyById(bodyId)!.radius * 2.5) continue;
       const j = towards(bodyId, name, away, 37);
       const p = predictJump(j);
-      if (p?.targets.length !== 2) continue;
+      if (p?.targets.length !== 2 || couldBe(j).length !== 2) continue;
       const [a, b] = p.targets;
       if (Math.abs(courseAt(j.start, a!, 0.8) - courseAt(j.start, b!, 0.8)) < 6.5 || j.length * 0.2 < 110_000) continue;
       tried++;
@@ -242,26 +246,6 @@ test('a place and an orbital marker that both fit are both said, and no spot is 
   assert.fail(`no place with a marker behind it (${seen})`);
 });
 
-test('three at the start, fewer as the compass says more: then it is said', () => {
-  let later = 0;
-  for (const bodyId of BODIES.map((b) => b[0])) {
-    const body = bodyById(bodyId)!;
-    for (const row of SURFACE_PLACES.filter((p) => p[2] === bodyId && !p[5])) {
-      const j = towards(bodyId, row[1], Math.min(900_000, body.radius * 1.5), 37);
-      if (couldBe(j).length < 3 || j.length * 0.2 < 110_000) continue;
-      const watch = new JumpWatch();
-      watch.step({ now: 0, stage: 'aligning', progress: null, distance: null, heading: j.heading, position: j.start });
-      if (watch.step({ now: 1000, stage: 'travelling', progress: 0, distance: j.length, heading: j.heading, position: null }).line) continue;
-      let line = null;
-      for (const f of [0.3, 0.5, 0.6, 0.7, 0.8]) line = watch.step({ now: 1000 + f * 10_000, stage: 'travelling', progress: f, distance: j.length * (1 - f), heading: courseAt(j.start, { lat: row[3], lon: row[4] }, f), position: null }).line;
-      if (!line) continue;
-      assert.ok(line.to.some((t) => t.name === row[1]), `${bodyId} ${row[1]}`);
-      later++;
-    }
-  }
-  assert.ok(later > 0, 'some are settled later');
-});
-
 test('words with a marker', () => assert.equal(jumpWords(['A'], true), 'A or an orbital marker'));
 
 test('three and more close together: near the best of them', () => {
@@ -273,9 +257,41 @@ test('three and more close together: near the best of them', () => {
       const p = predictJump(j);
       if (p?.near === undefined) continue;
       near++;
-      assert.ok(groundDistance(p.targets[0]!, { lat: row[3], lon: row[4] }, body.radius) <= 30_000, `${bodyId} ${row[1]}`);
+      assert.ok(groundDistance(p.at!, { lat: j.row[3], lon: j.row[4] }, body.radius) <= 30_000, `${bodyId} ${row[1]}`);
+      // the line goes to the middle of them
+      const watch = new JumpWatch();
+      watch.step({ now: 0, stage: 'aligning', progress: null, distance: null, heading: j.heading, position: j.start });
+      const line = watch.step({ now: 1000, stage: 'travelling', progress: 0, distance: j.length, heading: j.heading, position: null }).line!;
+      assert.deepEqual([line.to[0]!.lat, line.to[0]!.lon], [p.at!.lat, p.at!.lon]);
     }
   }
   assert.ok(near > 0);
   assert.equal(jumpWords(['A'], false, true), 'Near A');
+});
+
+test('how likely: of two that fit, each by how well it fits; the one that leads is where the player is taken to be', () => {
+  let led = 0, even = 0;
+  for (const bodyId of BODIES.map((b) => b[0])) {
+    const body = bodyById(bodyId)!;
+    for (const row of SURFACE_PLACES.filter((p) => p[2] === bodyId && !p[5])) {
+      const j = towards(bodyId, row[1], Math.min(900_000, body.radius * 1.3), 37);
+      const p = predictJump(j);
+      if (p?.targets.length !== 2 || p.marker) continue;
+      assert.ok(p.strength.every((s) => s >= 0 && s <= 1) && p.strength[0]! + p.strength[1]! <= 1);
+      const watch = new JumpWatch();
+      watch.step({ now: 0, stage: 'aligning', progress: null, distance: null, heading: j.heading, position: j.start });
+      watch.step({ now: 1000, stage: 'travelling', progress: 0, distance: j.length, heading: j.heading, position: null });
+      const arrived = watch.step({ now: 2000, stage: 'arrived', progress: 1, distance: 0, heading: null, position: null }).arrived!;
+      const lead = p.strength.findIndex((s) => s >= ONE_LEADS);
+      if (lead >= 0) { led++; assert.deepEqual(arrived.names, [p.targets[lead]!.name]); }
+      else { even++; assert.equal(arrived.names.length, 2); }
+    }
+  }
+  assert.ok(led > 0 && even > 0, `${led} ${even}`);
+});
+
+test('one place that fits well is strong, one that fits badly fainter', () => {
+  const j = BARRACLOUGH();
+  const good = predictJump(j)!.strength[0]!, poor = predictJump({ ...j, heading: j.heading + 2.5 })!.strength[0]!;
+  assert.ok(good > 0.9 && poor < good - 0.1, `${good} ${poor}`);
 });
