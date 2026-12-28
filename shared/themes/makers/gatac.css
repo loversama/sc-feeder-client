@@ -76,8 +76,22 @@
   & .tl .hero .bg .area { fill: var(--th-acc); opacity: 0.3; }
 
   /* ---- ring: eight sides in three layers. The shield sides stay the app's own arcs in their strength colour, cut to the eight sides ---- */
-  & .tl .scope :is(.ticks, .tick-major, .chevron) { display: none; }
-  & .tl .scope { & .bezel { fill: none; stroke: none; } & .inner { stroke: none; } & .grid { stroke: var(--th-line); stroke-dasharray: 5 4; } }
+  & .tl .scope {
+    & .bezel { fill: none; stroke: none; }
+    & .inner { stroke: none; }
+    & .ticks { stroke: none; }
+    & .tick-major { stroke: var(--th-acc-hi); }
+    & .chevron { fill: var(--th-acc2); }
+    & .grid { stroke: var(--th-line); stroke-dasharray: 5 4; }
+    & .still { background: svg(`<svg viewBox='-17 -17 234 234'><path d='oct(97)' fill='#0a0612' stroke='$line' stroke-width='1.4'/><path d='oct(79)' fill='#0d0719' stroke='$line' stroke-width='1.2'/></svg>`) center / 100% 100% no-repeat; }
+    & .face { stroke-width: 24; clip-path: path(evenodd, 'oct(88)oct(81)') view-box; }
+    &:has(.labels) > svg:last-of-type { background: center / 100% 100% no-repeat; background-image: var(--s0, none), var(--s1, none), var(--s2, none), var(--s3, none), svg(`<svg viewBox='-17 -17 234 234' fill='#3d2465' stroke='$line' stroke-width='.7'><path d='band(26, 43, 90, 95)band(47, 64, 90, 95)band(116, 133, 90, 95)band(137, 154, 90, 95)band(206, 223, 90, 95)band(227, 244, 90, 95)band(296, 313, 90, 95)band(317, 334, 90, 95)'/></svg>`); }
+    &:has(.at0.down) { --s0: svg(`<svg viewBox='-17 -17 234 234'><path d='band(-42, 42, 81, 88)' fill='$alarm' fill-opacity='.28' stroke='$alarm' stroke-width='1.3'/></svg>`); }
+    &:has(.at1.down) { --s1: svg(`<svg viewBox='-17 -17 234 234'><path d='band(48, 132, 81, 88)' fill='$alarm' fill-opacity='.28' stroke='$alarm' stroke-width='1.3'/></svg>`); }
+    &:has(.at2.down) { --s2: svg(`<svg viewBox='-17 -17 234 234'><path d='band(138, 222, 81, 88)' fill='$alarm' fill-opacity='.28' stroke='$alarm' stroke-width='1.3'/></svg>`); }
+    &:has(.at3.down) { --s3: svg(`<svg viewBox='-17 -17 234 234'><path d='band(228, 312, 81, 88)' fill='$alarm' fill-opacity='.28' stroke='$alarm' stroke-width='1.3'/></svg>`); }
+  }
+  & .tl .scope.compact .face { clip-path: path(evenodd, 'oct(90)oct(79)') view-box; }
 
   /* ---- kill feed ---- */
   & .story { clip-path: polygon(10px 0, calc(100% - 10px) 0, 100% 10px, 100% calc(100% - 10px), calc(100% - 10px) 100%, 10px 100%, 0 calc(100% - 10px), 0 10px); }

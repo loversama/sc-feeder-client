@@ -93,7 +93,7 @@ const banu: Dial = {
 };
 
 /* ---- shared by the makers below ---- */
-const RIGHT = [0, 90, 180, 270], BETWEEN = [45, 135, 225, 315];
+const BETWEEN = [45, 135, 225, 315];
 /** A side shorter than its quarter: at most `half` degrees to each end. */
 const short = (i: number, n: number, half: number): [number, number] => {
   if (n === 1) return [0, 360];
@@ -379,49 +379,6 @@ const kruger: Dial = {
   at: (i, n) => middle(i, n, 70.5),
 };
 
-/* ---- Gatac: eight sides, plates in layers, bright pieces on the corners ---- */
-const eight = (flat: number) => (deg: number) => flat / Math.cos((((((deg + 22.5) % 45) + 45) % 45) - 22.5) * (Math.PI / 180));
-/** A piece of an eight-sided ring; the corners at 22.5, 67.5 ... stay sharp. */
-const octBand = (a: number, b: number, inner: number, outer: number) => {
-  const corners = spread(-382.5, 45, 26).filter((d) => d > a + 0.01 && d < b - 0.01), degs = [a, ...corners, b], o = eight(outer), i = eight(inner);
-  return `M${degs.map((d) => at(d, o(d))).join('L')}L${[...degs].reverse().map((d) => at(d, i(d))).join('L')}Z`;
-};
-const keystone = (m: number) => `M${at(m - 7.5, eight(77.5)(m - 7.5))}L${at(m, 95)}L${at(m + 7.5, eight(77.5)(m + 7.5))}Z`;
-const gatac: Dial = {
-  ship: 0.95,
-  fine: true,
-  glow: 0.72,
-  still: [
-    { d: octBand(0, 360, 73, 92.5), ink: 'ground' },
-    // closed all round: the layers run on under the keystones and between the sides
-    { d: octBand(0, 360, 76.5, 88), ink: 'line', o: 0.34 },
-    { d: octBand(0, 360, 89.5, 92.5), ink: 'line', o: 0.8 },
-    { d: octBand(0, 360, 73.5, 75), ink: 'line' },
-    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'ground' },
-    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'line', o: 0.55 },
-    { d: RIGHT.map((m) => keystone(m)).join(''), ink: 'acc', w: 1 },
-  ],
-  turn: [],
-  side: (i, n, level) => {
-    const all = reach(i, n, 7), m = (all[0] + all[1]) / 2, c = part(all, i, n, level);
-    // two plates to a side, left and right of its keystone; other counts have no keystone of their own
-    const plates = (inner: number, outer: number, from = all[0], to = all[1]) => (n === 4 ? [[all[0], m - 8.4], [m + 8.4, all[1]]] : [all])
-      .map(([a, b]) => (Math.min(b, to) - Math.max(a, from) > 0.2 ? octBand(Math.max(a, from), Math.min(b, to), inner, outer) : '')).join('');
-    const lit = n === 4 ? plates(78.5, 86.5, ...litPart(all, i, level)) : plates(78.5, 86.5, ...c);
-    return [
-      { d: plates(78.5, 86.5), ink: 'side', o: level > 0 ? 0.24 : 0.4 },
-      ...(level > 0 ? [{ d: lit, ink: 'side' as const, w: 5, o: 0.16 }, { d: lit, ink: 'side' as const }] : []),
-      { d: plates(78.5, 86.5), ink: 'side', w: 0.9 },
-    ];
-  },
-  at: (i, n) => middle(i, n, 66.5),
-};
-/** The lit stretch of a side of two plates: the keystone between them doesn't count as strength. */
-function litPart([a, b]: [number, number], i: number, level: number): [number, number] {
-  const m = (a + b) / 2, half = m - 8.4 - a, long = (2 * half * Math.max(0, Math.min(100, level))) / 100, all = long > half ? long + 16.8 : long;
-  return fromBottom(i, 4) ? [b - all, b] : [a, a + all];
-}
-
 /* ---- Esperia: glowing line drawing on dark glass. Slim smooth sides, a second fine contour around each ---- */
 const esperia: Dial = {
   ship: 0.97,
@@ -465,12 +422,12 @@ const vanduul: Dial = {
   at: (i, n) => middle(i, n, 67),
 };
 
-const DIALS: Record<string, Dial> = { kruger, banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
+const DIALS: Record<string, Dial> = { kruger, banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, esperia, vanduul };
 /**
  * Makers that keep the plain ring: every side stays full and bold, what it has lost is dimmer. The number is how many pieces a side
  * has in that maker's drawing (0: one piece) and how wide the gap between two of them is, in degrees.
  */
-const DIMMED: Record<string, [pieces: number, gap: number]> = { drake: [10, 1.34], anvil: [5, 1.77], rsi: [0, 0], aopoa: [0, 0], argo: [0, 0] };
+const DIMMED: Record<string, [pieces: number, gap: number]> = { drake: [10, 1.34], anvil: [5, 1.77], rsi: [0, 0], aopoa: [0, 0], argo: [0, 0], gatac: [0, 0] };
 export const LOST = 0.45;
 /** The wedge in which side i of n still holds, as a clip in a dial's units. null: this look doesn't dim, or nothing is lost. `between`: degrees between two sides. */
 export const holding = (theme: string, i: number, n: number, level: number, between = 5): string | null => {
