@@ -11,6 +11,7 @@ export const DRAKE: Theme = {
     acc: '#e09a45', accHi: '#f0b566', acc2: '#a8743a', onAcc: '#1a1006',
     data: '#ffcf8a', shield: '#ffe4b5', heart: '#ffe4b5', heartHi: '#fff1d6', alarm: '#ff5548', alarmInk: '#ffa29c', onAlarm: '#1d0402',
   },
+  figure: '#b3936f', // copper
   frame: { shape: 'square', corners: [false, false, false, false], size: 0, line: 'double' },
   title: { style: 'centred', mark: 'none', pattern: 'double-line', wrap: 'angles' },
   keys: { style: 'outline', selected: 'fill-stars' },

@@ -144,7 +144,10 @@ onMounted(() => {
   watcher.observe(box.value!);
   void dress();
 });
+const recolour = () => figure?.recolour();
+window.addEventListener('voidlog:theme', recolour);
 onBeforeUnmount(() => {
+  window.removeEventListener('voidlog:theme', recolour);
   gone = true;
   watcher?.disconnect();
   figure?.dispose();

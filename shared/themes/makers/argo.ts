@@ -11,6 +11,7 @@ export const ARGO: Theme = {
     acc: '#ff951f', accHi: '#ffac52', acc2: '#ff7a14', onAcc: '#1a0c00',
     data: '#ffd6a6', shield: '#ffe6c8', heart: '#ffe6c8', heartHi: '#fff3e2', alarm: '#ff4f58', alarmInk: '#ffa29c', onAlarm: '#1e0205',
   },
+  figure: '#b9a27e', // sand
   frame: { shape: 'brackets', corners: [true, false, true, false], size: 0, line: 'single' },
   title: { style: 'line', mark: 'none', pattern: 'none', wrap: 'none' },
   keys: { style: 'outline', selected: 'fill' },
