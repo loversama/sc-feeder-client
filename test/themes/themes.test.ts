@@ -145,8 +145,6 @@ test('a shield side at zero still draws its arc, shot down or switched off, in e
   assert.equal(files.length, 19);
   for (const f of files) {
     const css = fs.readFileSync(path.join(out, f), 'utf8');
-    // Kruger's four cases stand round every side whatever its level
-    if (f === 'kruger.css') { assert.match(css, /\.scope:has\(\.labels\.four\)[^}]*[\s\S]*?svg:last-of-type \{ background: url/); continue; }
     // a dial of its own draws its empty sides in the page (next test)
     if (dialOf(f.slice(0, -4))) continue;
     for (const side of [0, 1, 2, 3]) {
