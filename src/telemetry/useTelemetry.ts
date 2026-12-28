@@ -342,7 +342,7 @@ export function provideTelemetry(active: Ref<boolean>): TelemetryCtx {
   // Needs a memory ("shield down" is a shield that was up), so every reading goes in, on a clock that only goes forward:
   // a frame's own stamp can be older than the page's last tick.
   const situation = shallowRef<SituationState | null>(null);
-  watch([ship, now], () => (situation.value = ship.value ? stepSituation(situation.value, { at: performance.now(), ship: ship.value, trip: trip.value?.stage ?? null }) : null), { immediate: true });
+  watch([ship, now], () => (situation.value = ship.value ? stepSituation(situation.value, { at: performance.now(), ship: ship.value, trip: trip.value?.stage ?? null, ageMs: person.value ? now.value - Date.parse(row.value.live.receivedAt) : heard.value.silent }) : null), { immediate: true });
 
   const aboard = computed((): Aboard[] => {
     if (!ship.value) return [];

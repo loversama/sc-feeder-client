@@ -98,7 +98,7 @@ if (p) {
   const ava = man('a', 'AvaNightjar', 'foot', 62);
   const bo = man('b', 'Bo_Kestrel', 'offline', null);
   const members = p === 'quiet' ? [me, bo] : p === 'ship' ? [{ ...me, status: 'ship' as const, shipKey: '1', crewRole: 'PILOT' }, { ...ava, status: 'ship' as const, shipKey: '1', crewRole: 'TURRET' }] : p === 'log' || p === 'more' ? [me, ava] : [me, ava];
-  const server = p === 'none' || p === 'log' ? null : { source: { scope: 'party' as const, id: 'g1', label: 'Party' }, selfId: 'me', layout: null, roster: { scope: 'party' as const, id: 'g1', generatedAt: previewRoster.generatedAt, ships: p === 'ship' ? previewRoster.ships.slice(0, 1).map((x) => ({ ...x, key: '1' })) : [], members } };
+  let server: any = p === 'none' || p === 'log' ? null : { source: { scope: 'party' as const, id: 'g1', label: 'Party' }, selfId: 'me', layout: null, roster: { scope: 'party' as const, id: 'g1', generatedAt: previewRoster.generatedAt, ships: p === 'ship' ? previewRoster.ships.slice(0, 1).map((x) => ({ ...x, key: '1' })) : [], members } };
   const event = (kind: 'joined' | 'left', name: string) => ({ id: 1, kind, name, at: Date.now() });
   const log = p === 'none' ? null : {
     names: p === 'joined' ? ['AvaNightjar', 'HalBrenner'] : p === 'log' ? ['HalBrenner'] : p === 'more' ? ['HalBrenner'] : p === 'org' ? ['HalBrenner'] : [],
@@ -107,6 +107,8 @@ if (p) {
     events: p === 'joined' ? [event('joined', 'HalBrenner')] : p === 'left' ? [event('left', 'cy-runner')] : [],
   };
   const orgOn = p === 'org' || p === 'none';
+  // ?p=missile: eight people, five of them aboard two ships; ?m=1 a missile is coming at the first ship (you are on it),
+  // ?calm=1 as with the effects calmed.
   // ?p=five (org of five, three of them in your party), all (the whole org is in the party), shared (one ship)
   const nobody = p === 'five' || p === 'all' || p === 'shared';
   const aboard = (userId: string, name: string, role: string) => man(userId, name, 'ship', 90, '1', role);
@@ -119,8 +121,17 @@ if (p) {
   const org = { source: { scope: 'org' as const, id: 'VOID', label: '[VOID] Voidrunners' }, selfId: 'me', layout: null, vids: vids(orgList), roster: { scope: 'org' as const, id: 'VOID', generatedAt: previewRoster.generatedAt, ships: p === 'shared' ? ship : [], members: orgList } };
   const party3 = nobody ? { source: { scope: 'party' as const, id: 'g1', label: 'Party' }, selfId: 'me', layout: null, vids: vids(inParty), roster: { scope: 'party' as const, id: 'g1', generatedAt: previewRoster.generatedAt, ships: p === 'shared' ? ship : [], members: inParty } } : null;
   const orgs = nobody ? [org] : orgOn ? [voidSection] : [];
+  if (p === 'missile') {
+    const coming = q.get('m') ? { missile: 'flashing' as const } : {};
+    const seat = (userId: string, name: string, key: string, role: string, health = 90) => ({ ...man(userId, name, 'ship', health, key, role), ...(key === '1' ? coming : {}) });
+    const members = [seat('me', 'KitVance', '1', 'PILOT'), seat('a', 'AvaNightjar', '1', 'COPILOT', 62), seat('b', 'Bo_Kestrel_Of_The_Long_Name', '1', 'ENGINEER'),
+      seat('c', 'Cy_Runner', '2', 'PILOT'), seat('d', 'DeeHollow', '2', 'TURRET'), man('e', 'EliMarsh', 'foot', 80), man('f', 'FenWard', 'foot', 33), man('g', 'GusPike', 'offline', null)];
+    const ships = [{ ...previewRoster.ships[0], key: '1' }, { ...previewRoster.ships[0], key: '2', className: 'CRUS_Starlifter_C2', name: 'CRUS_Starlifter_C2_2' }];
+    server = { source: { scope: 'party' as const, id: 'g1', label: 'Party' }, selfId: 'me', layout: q.get('folded') ? { ...previewLayout, entries: [], shipsExpandedByDefault: false } : null, roster: { scope: 'party' as const, id: 'g1', generatedAt: previewRoster.generatedAt, members, ships } };
+  }
   const view = partyView(party3 ?? server, nobody ? null : log, orgs, Date.now());
   Object.assign(state, { status: 'live', partySection: party3 ?? server, view, orgOn: orgOn || nobody, selfId: 'u-kit', sections: orgs, source: null, roster: null, layout: null });
+  if (p === 'missile') state.effects = q.get('calm') ? 'calm' : 'on';
 }
 
 // ?w=<scene>: "Joined" / "Left" by the name. The row is drawn first, then the log says it, as in game.

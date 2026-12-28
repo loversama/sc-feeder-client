@@ -27,6 +27,7 @@ import { getPersistedClientId } from '../auth-manager';
 import { TelemetryService } from './telemetry-service';
 import { onContractsDropped } from '../contracts-dropped';
 import { flatten, vehicleLabel, type TelemetryEvent } from './telemetry-state';
+import { MISSILE_STALE_MS, missileLamp, missileLog } from '../../../shared/telemetry/missile';
 import { SCHEMA_GAME_BUILD } from './schema-desc';
 import { getDebugEvents, getUploadCounters, pushDebugEvent, markDebugEventShared } from './debug-bus';
 import { LogDiffTracker, type LogDiffReport } from '../log-diff/log-diff-tracker';
@@ -180,6 +181,12 @@ export function initTelemetry(): void {
     if (e.type === 'vehicle_entered') noteShipFromTelemetry(String(e.data?.className ?? e.vehicle?.className ?? '') || null, Date.parse(e.at));
     if (e.type === 'vehicle_exited') noteShipFromTelemetry(null, Date.parse(e.at));
     if (e.type === 'balance_changed' && typeof e.data?.delta === 'number') wallet.add(e.data.delta, e.at);
+  });
+  // What the missile lamp does over time, state and duration only (shared/telemetry/missile.ts).
+  const noteMissile = missileLog((line) => logger.info(MODULE_NAME, line));
+  service.on('frame', () => {
+    const now = Date.now();
+    noteMissile((service?.state.section('vehicle', now)?.state as any)?.annunciators?.misl, now);
   });
   // What a payment was for (ship services): a note on the wallet change, on this PC only, for the Spending tab.
   service.on('ship-service', (s: ShipService) => {
@@ -460,7 +467,10 @@ export function getOverlayOwn(now = Date.now()): OwnNow | null {
   if (!ship && !foot) return null;
   const { mode, shieldPower, health, o2 } = s.state.flight(now);
   const { trip, quantum } = s.local.snapshot(now);
+  const vehicle = s.state.section('vehicle', now);
+  const missile = ship && vehicle && now - s.state.lastFrameAt < MISSILE_STALE_MS ? missileLamp((vehicle.state as any)?.annunciators?.misl) : null;
   return {
+    ...(missile ? { missile } : {}),
     mode: ship ? mode : '',
     shieldPower: ship ? shieldPower : null,
     trip: ship ? trip : null,

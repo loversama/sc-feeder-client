@@ -25,6 +25,7 @@ import type { OverlayLive } from '../../../shared/overlay/overlay-own';
 import type { Subject } from '../../../shared/overlay/overlay-effects';
 import { personSubject, shipSubject } from './subjects';
 import { useOverlayFx } from './useOverlayFx';
+import { useMissiles } from './useMissiles';
 
 /** `hidden`: the window is not on screen, so nothing runs and what comes next are first values. */
 const props = defineProps<{ state: PartyOverlayState; live?: (OverlayLive & { hidden?: boolean }) | null }>();
@@ -144,6 +145,12 @@ function leaving(word?: PartyWord) {
 const goneWord = (sec: { wordOf: (n: string) => PartyWord | undefined }, m: { userId: string; name: string }) => (isGone(m) ? sec.wordOf(m.name) : undefined);
 
 const { fx, now, calm } = useOverlayFx(() => subjects.value, () => props.state.effects);
+/** Everybody aboard a ship, with its missile lamp; your own row hears it from your own game, which is sooner. */
+const missiles = useMissiles(() => Object.fromEntries((subjects.value ? sections.value : []).flatMap((sec) =>
+  sec.rows.flatMap((row) => (row.kind === 'member' ? [row.member] : row.crew).flatMap((m) =>
+    m.status === 'ship'
+      ? [[`${sec.key}|${m.userId}`, (m.userId === sec.selfId && props.live?.own ? props.live.own.missile : m.missile) ?? null]]
+      : [])))));
 
 const compact = computed(() => props.state.compact || plan.value.compact);
 const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.length);
@@ -162,12 +169,12 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
     <div v-else-if="sec.rows.length" class="list">
       <template v-for="row in sec.rows" :key="row.key">
         <section v-if="row.kind === 'ship'" class="ship" :class="{ collapsed: !row.expanded }">
-          <ShipHead :ship="row.ship" :crew="row.crew.filter((m) => !isGone(m)).length" :names="row.expanded ? '' : row.crew.map((m) => [m.name, sec.wordOf(m.name)?.text.toLowerCase()].filter(Boolean).join(' ')).join(' · ')" :compact="compact" :fx="fx[`${sec.key}|${row.ship.key}`]" :calm="calm" :now="now" />
+          <ShipHead :ship="row.ship" :crew="row.crew.filter((m) => !isGone(m)).length" :names="row.expanded ? '' : row.crew.map((m) => [m.name, sec.wordOf(m.name)?.text.toLowerCase()].filter(Boolean).join(' ')).join(' · ')" :compact="compact" :fx="fx[`${sec.key}|${row.ship.key}`]" :calm="calm" :now="now" :missile="!row.expanded && row.crew.some((m) => missiles[`${sec.key}|${m.userId}`])" />
           <div v-if="row.expanded" class="crew">
-            <MemberRow v-for="m in row.crew" :key="m.userId" :member="m" :compact="compact" :self="m.userId === sec.selfId" :fx="fx[`${sec.key}|${m.userId}`]" :calm="calm" :word="sec.wordOf(m.name)" :gone="!!goneWord(sec, m)" :class="{ leaving: goneWord(sec, m) }" :style="leaving(goneWord(sec, m))" nested />
+            <MemberRow v-for="m in row.crew" :key="m.userId" :member="m" :compact="compact" :self="m.userId === sec.selfId" :fx="fx[`${sec.key}|${m.userId}`]" :calm="calm" :missile="!!missiles[`${sec.key}|${m.userId}`]" :word="sec.wordOf(m.name)" :gone="!!goneWord(sec, m)" :class="{ leaving: goneWord(sec, m) }" :style="leaving(goneWord(sec, m))" nested />
           </div>
         </section>
-        <MemberRow v-else :member="row.member" :compact="compact" :self="row.member.userId === sec.selfId" :fx="fx[`${sec.key}|${row.member.userId}`]" :calm="calm" :word="row.gone?.word ?? sec.wordOf(row.member.name)" :gone="!!row.gone" :class="{ leaving: row.gone }" :style="leaving(row.gone?.word)" />
+        <MemberRow v-else :member="row.member" :compact="compact" :self="row.member.userId === sec.selfId" :fx="fx[`${sec.key}|${row.member.userId}`]" :calm="calm" :missile="!!missiles[`${sec.key}|${row.member.userId}`]" :word="row.gone?.word ?? sec.wordOf(row.member.name)" :gone="!!row.gone" :class="{ leaving: row.gone }" :style="leaving(row.gone?.word)" />
       </template>
     </div>
     <div v-if="sec.party && (sec.quiet.length || sec.party.more)" class="quiet" data-test="party-quiet">

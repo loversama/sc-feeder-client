@@ -251,6 +251,21 @@ test('TelemetryService against a fake game gRPC server', async () => {
   svc.stop();
 });
 
+test('TelemetryService: a change of the missile lamp is shared at once, not at the next turn', async () => {
+  const frame = (misl: string) => ({ ...actorFrame(), vehicle: { state: { ...vehicleFrame().vehicle.state, annunciators: { misl: `ANNUNCIATOR_STATE_${misl}` } } } });
+  const calm = Array.from({ length: 5 }, () => frame('NOMINAL'));
+  const { port, server } = await startFakeGame([...calm, frame('MAJOR_FLASHING'), frame('MAJOR_FLASHING'), ...calm]);
+  const uploads: TelemetryUploadPayload[] = [];
+  // the regular turn never comes in this test
+  const svc = new TelemetryService({ address: `127.0.0.1:${port}`, isSharingEnabled: () => true, upload: (p) => (uploads.push(structuredClone(p)), true), snapshotIntervalMs: 600_000, eventFlushMs: 600_000 });
+  svc.start();
+  await wait(700);
+  svc.stop();
+  server.forceShutdown();
+  const lamps = uploads.flatMap((u) => (u.kind === 'snapshot' ? [(u.snapshot as any).vehicle.state.annunciators.misl] : []));
+  assert.deepEqual(lamps, ['ANNUNCIATOR_STATE_MAJOR_FLASHING', 'ANNUNCIATOR_STATE_NOMINAL']);
+});
+
 test('TelemetryService: game not running stays quiet and keeps retrying', async () => {
   const logs: string[] = [];
   const svc = new TelemetryService({ address: '127.0.0.1:1', retryMs: [50], log: (lvl, m) => lvl !== 'debug' && logs.push(m) });

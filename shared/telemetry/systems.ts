@@ -59,7 +59,8 @@ export function warningWords(rows: LampRow[], problems: Pick<Problem, 'key' | 't
   const said = new Set(problems.map((p) => p.key));
   const covered: Record<string, boolean> = { misl: said.has('missile'), shld: said.has('shields') || said.has('face') };
   const lit = rows.flatMap((r): Headline[] =>
-    (r.level === 'warn' || r.level === 'bad') && !covered[r.key]
+    // the missile lamp speaks through its problem only: lit and steady it is just a lamp (missile.ts)
+    (r.level === 'warn' || r.level === 'bad') && r.key !== 'misl' && !covered[r.key]
       ? [{ text: r.key === 'hit' ? 'Taking hits' : `${r.name} ${r.level === 'bad' ? 'warning' : 'caution'}`, level: r.level }]
       : []);
   return [...problems.map((p): Headline => ({ text: p.title, level: p.level })), ...lit].sort((a, b) => Number(b.level === 'bad') - Number(a.level === 'bad'));
