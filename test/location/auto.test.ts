@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
 import { badMoment, GUESS_MS, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
-import { AutoAsk, NO_FOLDER, HELD_SAY_MS, HELD_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { AutoAsk, NO_FOLDER, ORDER_KEYS_MS, HELD_SAY_MS, HELD_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
 import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
 import { PositionSender, type Position, type Source } from '../../electron/modules/location/position-sender';
@@ -467,6 +467,30 @@ test('auto: switched off, no key is read and no window looked at; the own key al
   await a.tick();
   assert.ok(reads.keys > 0);
   assert.equal(got.length, 1);
+});
+
+test('auto: the own key is an order: a guessed menu and a pause do not hold it back', async () => {
+  const g = auto({});
+  await g.a.tick();
+  const before = g.f.sent.length;
+  await tap(g, VK.f2);
+  g.state.now += 500;
+  g.a.askOnce('route key');
+  await g.a.tick();
+  assert.equal(g.f.sent.length, before + 1);
+});
+
+test('auto: keys held after the own key are waited for 1.5 s, then the order is dropped and said', async () => {
+  const g = auto({ on: false });
+  g.f.held = true;
+  g.a.askOnce();
+  await g.a.tick();
+  g.state.now += ORDER_KEYS_MS;
+  await g.a.tick();
+  assert.equal(g.a.letGo, true);
+  g.f.held = false;
+  await g.a.tick();
+  assert.deepEqual(g.f.sent, []);
 });
 
 test('clipboard: a password marked private is never read, so no try is made with it', () => {

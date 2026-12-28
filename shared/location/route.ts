@@ -227,6 +227,8 @@ export type RouteView = {
    * helps, only once it has taken long ('' = nothing to say).
    */
   waiting?: { busy: boolean; line: string };
+  /** Said instead of the box's second line: what became of the route key. */
+  note?: string;
   /** Not in a vehicle. */
   foot?: boolean;
   /** At the named site this step goes to: a direction to a point among buildings says nothing. */

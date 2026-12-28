@@ -66,6 +66,11 @@ export function cutMiddle(text: string, names: string[], fits: (t: string) => bo
 }
 
 export function boxState(v: RouteView, heading: number | null, keyName: string): RouteBoxState {
+  const box = stateOf(v, heading, keyName);
+  return v.note ? { ...box, detail: v.note, key: '', busy: false } : box;
+}
+
+function stateOf(v: RouteView, heading: number | null, keyName: string): RouteBoxState {
   const out: RouteBoxState = {
     id: v.id, stage: v.stage, step: v.step, of: v.of, stepLine: `STEP ${v.step + 1} OF ${v.of}`, title: v.say, detail: '', then: v.then && (v.stage === 'go' || v.stage === 'set' || v.stage === 'spooling' || v.stage === 'aligning' || v.stage === 'jumping') ? `then: ${v.then}` : '', key: '',
     big: v.distance === null ? '' : farText(v.distance), small: '', glyph: 'jump', spool: v.spool / 100, bearing: v.targetBearing, names: [v.to, v.target].filter(Boolean),

@@ -14,6 +14,11 @@ const ANSWER_POLL_MS = 50;
 const VK_ALT = 0x12;
 /** The player's own key waits this long for a good moment, then it is forgotten: nothing is queued. */
 export const ONCE_MS = 5000;
+/** Keys still held this long after the player's own key: the order is dropped and they're told. */
+export const ORDER_KEYS_MS = 1500;
+export const LET_GO = 'Let go of the keys for a moment';
+/** How long that stays up. */
+const LET_GO_MS = 3000;
 /** This long after a jump the position is urgent: shorter quiet, and a try that was not sent is made again. */
 export const ARRIVAL_MS = 60_000;
 /** The game named the place from before the jump: again after this. */
@@ -163,6 +168,9 @@ export class AutoAsk {
   #lastAskAt: number | null = null;
   /** The player's own key, until this time. */
   #onceUntil = 0;
+  #orderedAt = 0;
+  /** Until when the player is asked to let go of the keys; 0 = not. */
+  #letGoUntil = 0;
   #busy = false;
   /** Set after two tries the game did not answer: no more on its own until a landing, an arrival or a new game. */
   #stopped = false;
@@ -297,9 +305,22 @@ export class AutoAsk {
     return fixAt === null && !this.#triedFlying;
   }
 
-  /** The player's own key: once, as soon as the moment is good. */
-  askOnce(): void {
-    this.#onceUntil = this.#d.now() + ONCE_MS;
+  /**
+   * A key the player pressed for a position (their own, or the route's) is their order: our guesses, waits and pauses
+   * don't hold it back, only what is surely so.
+   */
+  askOnce(by: 'own key' | 'route key' = 'own key'): void {
+    // a try under way already brings the answer
+    if (this.#busy) return this.note(`${by} pressed: already asking`);
+    this.note(`${by} pressed`);
+    this.#orderedAt = this.#d.now();
+    this.#onceUntil = this.#orderedAt + ONCE_MS;
+    this.#letGoUntil = 0;
+  }
+
+  /** The player's own key was given up because keys stayed held. */
+  get letGo(): boolean {
+    return this.#d.now() < this.#letGoUntil;
   }
 
   /** Coordinates arrived by the player's own doing: the chat works. */
@@ -363,6 +384,10 @@ export class AutoAsk {
     }
     const now = d.now();
     this.#summarise(now);
+    if (this.#letGoUntil && now >= this.#letGoUntil) {
+      this.#letGoUntil = 0;
+      d.status(this.#stopped ? STOPPED_TEXT : '');
+    }
     // Switched off and the own key not pressed: no key is read and no window looked at. What the chat does meanwhile
     // is unknown, so afterwards it is as before the first answer.
     if (now >= this.#onceUntil && !d.on()) {
@@ -431,6 +456,12 @@ export class AutoAsk {
     }
 
     const once = now < this.#onceUntil;
+    if (once && keyHeld && inFront && now - this.#orderedAt >= ORDER_KEYS_MS) {
+      this.#onceUntil = 0;
+      this.#letGoUntil = now + LET_GO_MS;
+      d.status(`${LET_GO}.`);
+      return this.note('own order dropped: keys still held after 1.5 s');
+    }
     const menu = d.moment(now).menu;
     if (this.#menu && !menu) this.#watch.screenShut();
     this.#menu = menu;
@@ -474,9 +505,11 @@ export class AutoAsk {
     const flying = situation.situation === 'flying' || situation.situation === 'space';
     const takeOff = !once && !this.#answered && flying;
     // the player typing after an unanswered try may be typing into the chat
-    if (this.#unsureSince !== null && now - this.#unsureSince < UNSURE_MS && this.#lastKeyAt !== null && this.#lastKeyAt > this.#unsureSince) return this.#wait(UNSURE_WAIT);
+    if (!once && this.#unsureSince !== null && now - this.#unsureSince < UNSURE_MS && this.#lastKeyAt !== null && this.#lastKeyAt > this.#unsureSince) return this.#wait(UNSURE_WAIT);
     const onFoot = situation.situation === 'foot';
     const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : onFoot && !once ? FOOT_STILL_MS : QUIET_MS, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...seen };
+    // their own order: a guessed screen or chat, a pause, a fight or the gear don't count
+    if (once) Object.assign(facts, { open: null, quietMs: 0, lastFightAt: null, landing: false });
     const bad = badMoment({ ...facts, clipboardSafe: true });
     if (bad) return this.#wait(WAITING[bad] ?? bad);
     // the player's own key is their own choice of moment
