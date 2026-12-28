@@ -28,6 +28,7 @@ export interface LinkSocket {
   off(event?: string, fn?: (...args: any[]) => void): any;
   emit(event: string, ...args: any[]): any;
   timeout(ms: number): { emit(event: string, ...args: any[]): any };
+  readonly volatile?: { emit(event: string, ...args: any[]): any };
   disconnect(): any;
 }
 
@@ -129,6 +130,11 @@ export class ServerLink extends EventEmitter {
   authenticated = false;
   /** This server acknowledges stored log pieces (said when it accepts the connection). */
   logAck = false;
+  /** How many live movements a second this server takes (submit_telemetry kind 'motion'); 0 = none. */
+  motionPerSecond = 0;
+  /** Whether it takes the own ship (with down or dead), and the jump, as they change (kind 'now'). */
+  motionShip = false;
+  motionJump = false;
   /** Number of reconnect attempts since the last successful authentication. */
   attempt = 0;
   lastDisconnectReason: string | null = null;
@@ -254,6 +260,29 @@ export class ServerLink extends EventEmitter {
     return true;
   }
 
+  /**
+   * Sent now or not at all: never buffered, never repeated, and a missing answer is nobody's fault (no
+   * re-authentication). For what is worth nothing a moment later.
+   */
+  sendVolatile(event: string, payload: unknown, onAck: (ack: any) => void): boolean {
+    if (!this.authenticated || !this.#socket?.connected || !this.#socket.volatile) return false;
+    const s = this.#socket;
+    s.volatile!.emit(event, payload, (ack: any) => {
+      if (s === this.#socket) onAck(ack);
+    });
+    return true;
+  }
+
+  /** Sent now if connected (never held for later), with the answer if one comes; a missing one is no fault. */
+  sendIfConnected(event: string, payload: unknown, onAck: (ack: any) => void): boolean {
+    if (!this.authenticated || !this.#socket?.connected) return false;
+    const s = this.#socket;
+    s.emit(event, payload, (ack: any) => {
+      if (s === this.#socket) onAck(ack);
+    });
+    return true;
+  }
+
   // --- internals -------------------------------------------------------------
 
   async #connect(): Promise<void> {
@@ -300,11 +329,14 @@ export class ServerLink extends EventEmitter {
         this.#reauth('authentication timeout');
       }), this.#o.authTimeoutMs);
     }));
-    s.on('authenticated', mine((data?: { logAck?: boolean }) => {
+    s.on('authenticated', mine((data?: { logAck?: boolean; motion?: { perSecond?: number; ship?: boolean; jump?: boolean } }) => {
       if (this.#authTimer) clearTimeout(this.#authTimer);
       this.#authTimer = null;
       this.authenticated = true;
       this.logAck = data?.logAck === true;
+      this.motionShip = data?.motion?.ship === true;
+      this.motionJump = data?.motion?.jump === true;
+      this.motionPerSecond = Math.max(0, Math.min(10, Math.floor(Number(data?.motion?.perSecond)) || 0));
       this.attempt = 0;
       this.#ackFailures = 0;
       this.#pendingAcks = 0;
