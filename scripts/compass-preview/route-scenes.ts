@@ -21,11 +21,14 @@ function after(...moments: RouteInput[]) {
   return headed(null, ...moments);
 }
 function headed(heading: number | null, ...moments: RouteInput[]) {
+  return keyed(heading, 'Insert', ...moments);
+}
+function keyed(heading: number | null, updateKey: string, ...moments: RouteInput[]) {
   const run = new RouteRun(route, T);
   let box;
   for (const i of moments) {
     run.advance(i);
-    box = boxState(run.view(i), heading, 'Insert');
+    box = boxState(run.view(i), heading, 'Insert', updateKey);
   }
   return { compass: heading === null ? null : { heading, markers: [], more: 0 }, route: box! };
 }
@@ -42,4 +45,6 @@ export const SCENES = [
   { title: 'Broken off', ...after(aim, jump, input(1000, { jump: { ...arrived, trip: { stage: 'interrupted', target: null } } })) },
   { title: 'Reading there, flying', ...headed(60, aim, jump, end, input(3000, { me: near, speed: 300 })) },
   { title: 'Reading there, on foot', ...after(aim, jump, end, input(3000, { me: near, foot: true })) },
+  { title: 'On foot, no key set', ...keyed(null, '', aim, jump, end, input(3000, { me: near, foot: true })) },
+  { title: 'Landed, try not answered', ...headed(60, aim, jump, end, input(3000, { me: near }), input(4000, { me: near, landed: true, silent: true })) },
 ];
