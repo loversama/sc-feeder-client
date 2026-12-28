@@ -470,7 +470,7 @@ const DIALS: Record<string, Dial> = { kruger, banu, origin, aegis, crusader, mis
  * Makers that keep the plain ring: every side stays full and bold, what it has lost is dimmer. The number is how many pieces a side
  * has in that maker's drawing (0: one piece) and how wide the gap between two of them is, in degrees.
  */
-const DIMMED: Record<string, [pieces: number, gap: number]> = { drake: [10, 1.34], anvil: [5, 1.77], rsi: [0, 0], aopoa: [0, 0] };
+const DIMMED: Record<string, [pieces: number, gap: number]> = { drake: [10, 1.34], anvil: [5, 1.77], rsi: [0, 0], aopoa: [0, 0], argo: [0, 0] };
 export const LOST = 0.45;
 /** The wedge in which side i of n still holds, as a clip in a dial's units. null: this look doesn't dim, or nothing is lost. `between`: degrees between two sides. */
 export const holding = (theme: string, i: number, n: number, level: number, between = 5): string | null => {
