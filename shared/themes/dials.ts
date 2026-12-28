@@ -97,7 +97,8 @@ const banu: Dial = {
   still: [{ d: arc(0, 360, 89), ink: 'soft', w: 1 }],
   turn: [
     { d: `${LOOKOUT.map((p, k) => `${k ? 'L' : 'M'}${at(p - 8, 96)}L${at(p - 5.5, 113)}L${at(p, 117)}L${at(p + 5.5, 113)}L${at(p + 8, 96)}${turnTo(p + 41, 96, true)}L${at(p + 43, 100)}L${at(p + 47, 100)}L${at(p + 49, 96)}${turnTo(p + 82, 96, true)}`).join('')}Z`, ink: 'acc2', w: 1.6 },
-    { d: rays([45, 135, 225, 315], 84, 94), ink: 'acc2', w: 1.6 },
+    // outside the wedges' tips (87.5), or the two make stray little crosses
+    { d: rays([45, 135, 225, 315], 91, 96), ink: 'acc2', w: 1.6 },
   ],
   side: (i, n, level) => {
     const [a, b] = reach(i, n, 18), r = 48 + (36 * Math.max(0, Math.min(100, level))) / 100, m = (a + b) / 2;
@@ -328,6 +329,29 @@ const greycat: Dial = {
   at: (i, n) => middle(i, n, 69),
 };
 
+/* ---- Grey's Market: each side patched together from three plates that don't match, riveted at the joints ---- */
+/** where each plate ends along its side, and the edges it was cut to */
+const SCRAP = [[0, 0.29, 75, 90], [0.29, 0.71, 78, 94], [0.71, 1, 76, 88]] as const;
+const greys: Dial = {
+  ship: 0.86,
+  still: [{ d: BETWEEN.map((d) => `M${at(d - 3, 80)}L${at(d + 2.5, 82)}M${at(d - 2.5, 85)}L${at(d + 3, 87)}`).join(''), ink: 'acc2', w: 2 }],
+  turn: [{ d: rays(spread(0, 30, 12), 97, 101), ink: 'line', w: 1.6 }],
+  side: (i, n, level) => {
+    const all = reach(i, n, 14), [c, d] = part(all, i, n, level), deg = (k: number) => all[0] + (all[1] - all[0]) * k;
+    const plates = (from: number, to: number) => SCRAP.map(([a, b, inner, outer]) => {
+      const x = Math.max(deg(a) + 0.7, from), y = Math.min(deg(b) - 0.7, to);
+      return y - x > 0.2 ? band(x, y, inner, outer) : '';
+    }).join('');
+    return [
+      { d: plates(all[0], all[1]), ink: 'side', o: 0.18 },
+      ...(level > 0 ? [{ d: plates(c, d), ink: 'side' as const, o: 0.85 }] : []),
+      { d: plates(all[0], all[1]), ink: 'side', w: 1.2 },
+      { d: SCRAP.map(([a, b, , outer]) => dot(deg((a + b) / 2), outer - 3, 1.1)).join(''), ink: 'ground' },
+    ];
+  },
+  at: (i, n) => middle(i, n, 66),
+};
+
 /* ---- Tumbril: four thick plain arcs, bolted at their ends ---- */
 const tumbril: Dial = {
   ship: 0.84,
@@ -410,5 +434,5 @@ const vanduul: Dial = {
   at: (i, n) => middle(i, n, 59),
 };
 
-const DIALS: Record<string, Dial> = { aopoa, banu, anvil, drake, origin, aegis, rsi, crusader, misc, mirai, co, greycat, tumbril, gatac, esperia, vanduul };
+const DIALS: Record<string, Dial> = { aopoa, banu, anvil, drake, origin, aegis, rsi, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
 export const dialOf = (theme: string): Dial | null => DIALS[theme] ?? null;

@@ -39,6 +39,7 @@ export const GAUGES: Readonly<Record<string, Gauges>> = {
   misc: { chart: { shape: 'line', layers: ['line'] } },
   mirai: { chart: { shape: 'corners', per: 5, layers: ['line'] } },
   co: { chart: { shape: 'line', layers: ['halo', 'line'] } },
+  greys: { chart: { shape: 'corners', per: 4, layers: ['line'] } },
   greycat: { chart: { shape: 'line', layers: ['line'] } },
   tumbril: { chart: { shape: 'corners', per: 6, layers: ['line'], mark: 'now' }, digits: 4 },
   gatac: { chart: { shape: 'steps', per: 4, layers: ['line'] } },
