@@ -15,6 +15,8 @@ const SHOTS = {
   'pilot-1280': ['tele', 'scene=picked&view=pilot', 1280, 842],
   'pilot-1930': ['tele', 'scene=picked&view=pilot', 1930, 1080],
   'party-240': ['tele', 'scene=picked&view=party&set=p5', 1320, 842],
+  'few3-1280': ['tele', 'scene=flight&rich=1&still=1&view=party&set=f3', 1280, 842],
+  'few4-1078': ['tele', 'scene=flight&rich=1&still=1&view=party&set=f4', 1078, 645],
   'feed-470': ['feed', '', 470, 842],
   // the last seconds of a landing: too fast (red), and down
   'land-25': ['tele', 'scene=land-25&view=pilot', 1280, 842],
@@ -88,6 +90,8 @@ const compare = (a, b) => {
 };
 
 for (const name of (only === 'sweep' ? VIEWS.flatMap((v) => SIZES.map((z) => `${v}@${z}`)) : only ? only.split(',') : ['pilot-1280', 'pilot-1930', 'party-240', 'feed-470'])) {
+  'few3-1280': ['tele', 'scene=flight&rich=1&still=1&view=party&set=f3', 1280, 842],
+  'few4-1078': ['tele', 'scene=flight&rich=1&still=1&view=party&set=f4', 1078, 645],
   const [site, query, w, h] = SHOTS[name] ?? sweep(name);
   for (const theme of themes.split(',')) {
     await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: Number(process.env.SCALE ?? 1), mobile: false });

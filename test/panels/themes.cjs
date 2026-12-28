@@ -40,6 +40,8 @@ const PAGES = [
   ...['pilot', 'crew', 'foot', 'minimal', 'log', 'org', 'party', 'cams'].map((view) => ({ name: view, dir: '.out', query: { scene: 'flight', view } })),
   { name: 'pilot, damaged', dir: '.out', query: { scene: 'damaged', view: 'pilot' } },
 ];
+// a small party in a low window: one card each instead of the long panels
+const FEW = [['f3', 1280, 842], ['f4', 1078, 645]].map(([set, w, h]) => ({ name: `party ${set}`, dir: '.out', query: { scene: 'flight', rich: '1', still: '1', view: 'party', set }, size: [w, h] }));
 const FEED = [400, 470, 600].flatMap((width) => ['main', 'cases', 'expand'].map((set) => ({ name: `feed ${set}`, dir: '.out-feed', query: { view: 'stories', set }, size: [width, 900] })));
 
 /** No motion and a standing clock, so that two looks at a page can be compared. */
@@ -205,7 +207,7 @@ async function dress(page, size) {
 app.on('window-all-closed', () => undefined);
 app.whenReady().then(async () => {
   for (const page of PAGES.filter((p) => wanted('PAGE', p.name))) for (const size of SIZES.filter((s) => wanted('AT', s.join('x')))) await dress(page, size);
-  for (const page of FEED.filter((p) => wanted('PAGE', p.name) && wanted('AT', p.size.join('x')))) await dress(page, page.size);
+  for (const page of [...FEW, ...FEED].filter((p) => wanted('PAGE', p.name) && wanted('AT', p.size.join('x')))) await dress(page, page.size);
   console.log(failures ? `${failures} checks failed` : 'themes: all checks passed');
   app.exit(failures ? 1 : 0);
 });
