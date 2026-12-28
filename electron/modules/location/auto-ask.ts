@@ -4,7 +4,7 @@
  */
 import { needAsk, urgentAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
 import { badMoment, KeyWatch, MENU_KEYS, MENU_WAIT_MS, QUIET_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
-import { BROKEN_AGAIN_MS, BROKEN_REST_MS, busyWith, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, SPACE_STEADY_MS, Steady, unchanged, type ShipSample } from '../../../shared/location/good-moment';
+import { BROKEN_AGAIN_MS, BROKEN_IN_A_ROW, BROKEN_REST_MS, busyWith, DUE_QUIET_MS, isDue, STUCK_MS, typesOrModifies, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, SPACE_STEADY_MS, Steady, unchanged, type ShipSample } from '../../../shared/location/good-moment';
 import { parseShowLocation, type Vec } from '../../../shared/location/geo';
 import { sendShowLocation, type Keys } from './typer';
 
@@ -57,6 +57,7 @@ const CLIPBOARD_WAIT = 'the clipboard holds something that could not be put back
 const NOT_IN_FRONT = 'game not in front';
 const NOTHING = 'nothing to ask';
 const VK_LBUTTON = 0x01;
+const hex = (vk: number) => `0x${vk.toString(16).padStart(2, '0')}`;
 /** What is said while only a guess is in the way. */
 const CHECKING = 'Checking your position.';
 /** By the reason as logged. */
@@ -115,6 +116,8 @@ export type AutoDeps = {
     capsLock(): boolean;
     /** The console key's code on this layout; `VK.grave` when not said. */
     consoleVk?(): number;
+    /** The codes of the keys and buttons down now. */
+    heldKeys?(): number[];
     /** How long ago Windows last saw a key, a button or the mouse move. */
     inputIdleMs?(): number;
   };
@@ -162,6 +165,10 @@ export class AutoAsk {
   /** How the ship flew when last compared: a change shows somebody at the controls. */
   #course: ShipSample | null = null;
   #held = new Set<number>();
+  /** Since when each key is down, and how the ship flew then. */
+  #holds = new Map<number, { since: number; ship?: ShipSample; said?: boolean }>();
+  /** Keys that are down but don't count. */
+  #stuck: number[] = [];
   /** The game was seen not to be the window in front. */
   #away = false;
   #lastKeyAt: number | null = null;
@@ -418,7 +425,8 @@ export class AutoAsk {
       if (down) this.#held.add(vk);
       else this.#held.delete(vk);
     }
-    const keyHeld = d.keys.anyHeld();
+    this.#stuck = this.#stuckKeys(now);
+    const keyHeld = d.keys.anyHeld(this.#stuck);
     this.#gap(inFront && !keyHeld ? now : null, now);
     // keys used elsewhere don't count; back in the game, the quiet starts from there
     if (inFront && (keyHeld || this.#away)) this.#lastKeyAt = now;
@@ -433,7 +441,7 @@ export class AutoAsk {
     // any sign of flying or walking ends a guessed menu or map at once
     const turned = !!seen.seated && !!seen.ship && !!this.#course && !unchanged(this.#course, seen.ship);
     if (seen.ship && (turned || !this.#course)) this.#course = seen.ship;
-    if (stick || turned || (inFront && !d.keys.mouseHeld?.() && d.keys.anyHeld(MENU_KEYS))) this.#watch.flying();
+    if (stick || turned || (inFront && !d.keys.mouseHeld?.() && d.keys.anyHeld([...MENU_KEYS, ...this.#stuck]))) this.#watch.flying();
     this.#isSteady = this.#steady.next(seen.ship, now);
     this.#isSteadyLong = this.#steadyLong.next(seen.ship, now);
     if (inFront && seen.ship && seen.ship.speed >= 1 && d.keys.down(VK_LBUTTON)) this.#lastShotAt = now;
@@ -452,6 +460,9 @@ export class AutoAsk {
     if (this.#heldSince !== null && !this.#heldSaid && now - this.#heldSince >= HELD_SAY_MS) {
       this.#heldSaid = true;
       this.note(`${d.keys.mouseHeld?.() ? 'a mouse button' : 'a keyboard key'} has been held for over 20 s`);
+      // which one, as Windows numbers it: a stuck key or push-to-talk can be told from flying
+      const codes = d.keys.heldKeys?.();
+      if (codes?.length) this.note(`held, key codes: ${codes.map(hex).join(' ')}`);
       d.status(HELD_TEXT);
     }
 
@@ -507,7 +518,8 @@ export class AutoAsk {
     // the player typing after an unanswered try may be typing into the chat
     if (!once && this.#unsureSince !== null && now - this.#unsureSince < UNSURE_MS && this.#lastKeyAt !== null && this.#lastKeyAt > this.#unsureSince) return this.#wait(UNSURE_WAIT);
     const onFoot = situation.situation === 'foot';
-    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : onFoot && !once ? FOOT_STILL_MS : QUIET_MS, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...seen };
+    const due = !once && !!reason && isDue({ ...situation, now, reason });
+    const facts = { now, gameInFront: inFront, keyHeld, lastKeyAt: this.#lastKeyAt, quietMs: takeOff ? TAKE_OFF_QUIET_MS : onFoot && !once ? FOOT_STILL_MS : due ? DUE_QUIET_MS : QUIET_MS, open: this.#watch.open(now), capsLock: d.keys.capsLock(), ...seen };
     // their own order: a guessed screen or chat, a pause, a fight or the gear don't count
     if (once) Object.assign(facts, { open: null, quietMs: 0, lastFightAt: null, landing: false });
     const bad = badMoment({ ...facts, clipboardSafe: true });
@@ -542,12 +554,14 @@ export class AutoAsk {
         this.#retryAt = d.now() + RETRY_MS;
         this.#broken = 0;
       } else if (result === 'interrupted' || result === 'away') {
-        // the player broke it off: left alone for a minute, after two in a row for five
+        // the player broke it off: left alone for 20 s, after three in a row for two minutes
         this.#count.broken++;
         this.#brokenAt = d.now();
         this.#owed = true;
         this.#lastFootAskAt = null;
-        this.#restUntil = d.now() + (++this.#broken > 1 ? BROKEN_AGAIN_MS : BROKEN_REST_MS);
+        // no reading came of it: the gap since the try before counts, the rest is what holds it back
+        this.#lastAskAt = before;
+        this.#restUntil = d.now() + (++this.#broken >= BROKEN_IN_A_ROW ? BROKEN_AGAIN_MS : BROKEN_REST_MS);
       } else this.#broken = 0;
     } finally {
       this.#busy = false;
@@ -563,9 +577,31 @@ export class AutoAsk {
 
   /** The earliest time the next try of its own may be made. */
   #soonest(reason: AskReason, s: Pick<AskInput, 'situation'>): number {
+    // after a broken try only the rest counts
+    if (this.#broken > 0) return 0;
     if (s.situation === 'foot') return this.#lastFootAskAt === null ? 0 : this.#lastFootAskAt + FOOT_AT_MOST_MS;
     const flying = s.situation === 'flying' || s.situation === 'space';
     return flying && reason !== 'arrived' && this.#lastAskAt !== null ? this.#lastAskAt + FLYING_EVERY_MS : 0;
+  }
+
+  /** Down for long with the ship doing the same all that time; never a key that types or changes what we press. */
+  #stuckKeys(now: number): number[] {
+    const held = this.#d.keys.heldKeys?.();
+    if (!held) return [];
+    for (const vk of this.#holds.keys()) if (!held.includes(vk)) this.#holds.delete(vk);
+    if (!held.length) return [];
+    const ship = this.#d.moment(now).ship;
+    const stuck: number[] = [];
+    for (const vk of held) {
+      const h = this.#holds.get(vk);
+      if (!h || (h.ship && ship && !unchanged(h.ship, ship))) this.#holds.set(vk, { since: now, ship });
+      else if (now - h.since >= STUCK_MS && !typesOrModifies(vk)) {
+        stuck.push(vk);
+        if (!h.said) this.note(`held over 20 s with nothing happening, not counted: key code ${hex(vk)}`);
+        h.said = true;
+      }
+    }
+    return stuck;
   }
 
   /** `free` = now when no key is down in the game; a gap is counted when it ends. */
@@ -645,7 +681,14 @@ export class AutoAsk {
       const ship = from && d.moment(d.now()).ship;
       return !!ship && !unchanged(from, ship);
     };
-    const result = await sendShowLocation({ ...d.keys, moved }, (w) => (by = w));
+    // a key that doesn't count must not break the try off either
+    const stuck = this.#stuck;
+    const keys = !stuck.length ? d.keys : {
+      ...d.keys,
+      anyHeld: (except: readonly number[] = []) => d.keys.anyHeld([...except, ...stuck]),
+      mouseHeld: () => [1, 2, 4, 5, 6].some((vk) => !stuck.includes(vk) && d.keys.down(vk)),
+    };
+    const result = await sendShowLocation({ ...keys, moved }, (w) => (by = w));
     this.note(`typed in ${d.now() - began} ms${result !== 'typed' ? ', not to the end' : by ? `, sent although: ${by}` : ''}`);
     // After our own write the clipboard holds the command: anything newer is the game's answer or the player's own.
     const giveBack = () => {

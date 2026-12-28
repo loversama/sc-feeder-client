@@ -1,6 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
+import { DUE_AFTER_MS, isDue, STUCK_MS } from '../../shared/location/good-moment';
 import { badMoment, GUESS_MS, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
 import { AutoAsk, NO_FOLDER, ORDER_KEYS_MS, HELD_SAY_MS, HELD_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
@@ -491,6 +492,28 @@ test('auto: keys held after the own key are waited for 1.5 s, then the order is 
   g.f.held = false;
   await g.a.tick();
   assert.deepEqual(g.f.sent, []);
+});
+
+test('auto: a key that types nothing, down for 20 s with nothing happening, no longer counts; a letter always does', async () => {
+  for (const [vk, sent] of [[0x7c, 1], [0x57, 0]]) {
+    const g = auto({});
+    g.deps.keys.heldKeys = () => [vk];
+    g.deps.keys.anyHeld = (except = []) => !except.includes(vk);
+    await g.a.tick();
+    g.state.now += STUCK_MS;
+    await g.a.tick();
+    g.state.now += 2000;
+    await g.a.tick();
+    assert.equal(g.got.length, sent, `key ${vk}`);
+  }
+});
+
+test('due: no position, just arrived or landed, or old and loose; not a good or a recent one', () => {
+  const i = { now: T, reason: 'loose', situation: 'flying', fixAt: T - DUE_AFTER_MS, position: { error: 3000, height: 0 } };
+  assert.equal(isDue(i), true);
+  assert.equal(isDue({ ...i, fixAt: T - 60_000 }), false);
+  assert.equal(isDue({ ...i, position: { error: 100, height: 0 } }), false);
+  assert.equal(isDue({ ...i, fixAt: T - 1000, reason: 'standing' }), true);
 });
 
 test('clipboard: a password marked private is never read, so no try is made with it', () => {

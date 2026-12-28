@@ -20,9 +20,43 @@ export const FOOT_STILL_MS = 5000;
 /** Asked no more often than this. */
 export const FLYING_EVERY_MS = 60_000;
 export const FOOT_AT_MOST_MS = 180_000;
-/** After a try the player broke off; after two in a row. */
-export const BROKEN_REST_MS = 60_000;
-export const BROKEN_AGAIN_MS = 300_000;
+/** After a try the player broke off; after BROKEN_IN_A_ROW of them. */
+export const BROKEN_REST_MS = 20_000;
+export const BROKEN_AGAIN_MS = 120_000;
+export const BROKEN_IN_A_ROW = 3;
+/** A reading this old whose position is no longer good enough is due. */
+export const DUE_AFTER_MS = 120_000;
+/** When one is due, this short a pause after a key, button, stick or mouse movement does (in a ship). */
+export const DUE_QUIET_MS = 400;
+/** A key reported down this long while the ship does nothing different is not somebody using it. */
+export const STUCK_MS = 20_000;
+
+/**
+ * Keys that count however long they are down: held, they would type into the chat or change what Enter and paste do
+ * (letters, digits, space, punctuation, the numpad, Shift, Ctrl, Alt, Windows, Enter, Escape, Tab, Backspace), and the
+ * two main mouse buttons, which fire.
+ */
+export function typesOrModifies(vk: number): boolean {
+  return [0x01, 0x02, 0x08, 0x09, 0x0d, 0x10, 0x11, 0x12, 0x1b, 0x20, 0x5b, 0x5c, 0xe2].includes(vk) ||
+    (vk >= 0x30 && vk <= 0x5a) || (vk >= 0x60 && vk <= 0x6f) || (vk >= 0xa0 && vk <= 0xa5) || (vk >= 0xba && vk <= 0xc0) || (vk >= 0xdb && vk <= 0xdf);
+}
+
+export type DueInput = {
+  now: number;
+  /** Why a reading is needed (shared/location/ask.ts). */
+  reason: string;
+  situation: string;
+  fixAt: number | null;
+  position: { error: number; height: number } | null;
+  footFixes?: number | null;
+};
+
+/** Needed so much that a shorter pause is used: no position, just arrived, stood still, left the seat, or old and loose. */
+export function isDue(i: DueInput): boolean {
+  if (i.fixAt === null || ['first', 'arrived', 'standing', 'lost', 'route'].includes(i.reason)) return true;
+  if (i.situation === 'foot' && i.footFixes === 0) return true;
+  return i.now - i.fixAt >= DUE_AFTER_MS && (!i.position || i.position.error >= Math.max(GOOD_M, GOOD_OF_HEIGHT * i.position.height));
+}
 /** A carried position nearer than this (or than this share of the height) is good enough in flight. */
 export const GOOD_M = 1000;
 export const GOOD_OF_HEIGHT = 0.05;

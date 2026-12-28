@@ -178,6 +178,7 @@ function autoAsk(win: WinKeys): AutoAsk {
       down: win.down,
       anyHeld: (except) => win.anyHeld(except),
       mouseHeld: win.mouseHeld,
+      heldKeys: win.heldKeys,
       now: win.now,
       inputIdleMs: win.inputIdleMs,
       sticks: win.sticks ?? undefined,
