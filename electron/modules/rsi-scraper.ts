@@ -1,3 +1,4 @@
+import { getOfflineMode } from './config-manager';
 import fetch from 'node-fetch';
 import { isComputerName } from '../../shared/computer-name';
 import * as cheerio from 'cheerio';
@@ -182,7 +183,7 @@ export async function fetchRsiProfileData(
 ): Promise<Record<string, ProfileData>> {
     const results: Record<string, ProfileData> = {};
     const profileCache = getProfileCache(); // Get current cache from config
-    const fetchEnabled = getFetchProfileData();
+    const fetchEnabled = getFetchProfileData() && !getOfflineMode(); // the handles stay on this PC
     const cacheExpiryTime = Date.now() - CACHE_EXPIRY_MS;
     let cacheNeedsUpdate = false;
 

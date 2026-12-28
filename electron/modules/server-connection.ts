@@ -14,7 +14,9 @@ import {
 import { getMainWindow } from './window-manager';
 import { processKillEvent, setSuppressRendererUpdates } from './event-processor';
 import { FeedCatchUp } from './feed-catch-up';
-import { getFeedCaughtUp, setFeedCaughtUp } from './config-manager';
+import { getFeedCaughtUp, getOfflineMode, getOfflinePeriods, setFeedCaughtUp } from './config-manager';
+import { logGate } from './offline-gate';
+import { offlineAt } from '../../shared/offline-periods';
 import { getCurrentUsername } from './log-parser';
 import { serverEventToClient } from '../../shared/feed-events';
 import { SERVER_URL } from './server-config';
@@ -58,6 +60,7 @@ const link = new ServerLink({
   prepareAuth,
   onGuestToken: (token) => setGuestToken(token),
   identity: () => ({ clientId: getPersistedClientId() }),
+  allowed: () => !getOfflineMode(),
   log: (level, msg) => logger[level](MODULE_NAME, msg),
 });
 
@@ -90,6 +93,9 @@ const catchUp = new FeedCatchUp({
   hold: setSuppressRendererUpdates,
   reload: () => getMainWindow()?.webContents.send('feed-reload'),
 });
+
+/** Every log piece goes through here: lines written while offline are left out for good. */
+const addLog = logGate(getOfflinePeriods, { add: (...a) => logPieces.add(...a), get waiting() { return logPieces.waiting; } });
 
 /** A held-back connection (old logs) answers late: sending it again is safe, so this is generous. */
 const PIECE_ANSWER_MS = 60_000;
@@ -155,6 +161,12 @@ let oldServerSaid = false;
  * The server acks every submit_telemetry; missing acks make the link re-authenticate.
  */
 export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string, onRefused?: (error: string) => void): boolean {
+  // offline: taken and thrown away, so nothing of it is held and sent later
+  if (getOfflineMode()) return true;
+  const periods = getOfflinePeriods();
+  if (payload.kind === 'events') payload = { ...payload, events: payload.events.filter((e) => !offlineAt(periods, Date.parse(e.at))) };
+  if (payload.kind === 'events' && !payload.events.length) return true;
+  if (payload.kind === 'position' && payload.position && offlineAt(periods, Date.parse(payload.position.fixAt))) return true;
   const count = payload.kind === 'events' ? payload.events.length : 1;
   // The server only accepts telemetry from signed-in users (guests are rejected).
   if (!getAuthStatus().isAuthenticated) {
@@ -187,7 +199,7 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string,
 
 /** Kept until the server has it (log-piece-queue.ts); meanwhile we make sure we are (re)connecting. */
 export function ensureConnectedAndSendLogChunk(chunk: string, channel?: string, hooks: PieceHooks = {}): void {
-  logPieces.add(chunk, channel, hooks);
+  addLog(chunk, channel, hooks);
   if (!link.authenticated) connectToServer();
 }
 

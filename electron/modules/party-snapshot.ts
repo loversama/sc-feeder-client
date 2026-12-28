@@ -8,7 +8,8 @@ import fs from 'node:fs';
 import readline from 'node:readline';
 import * as logger from './logger';
 import { getAuthStatus } from './auth-manager';
-import { getCurrentLogPath } from './config-manager';
+import { getCurrentLogPath, getOfflinePeriods } from './config-manager';
+import { onlineLines } from '../../shared/offline-periods';
 import { diagnoseGame, isGameRunning } from './game-state';
 import { getServerLink } from './server-connection';
 import { partySnapshot } from '../../shared/party-snapshot';
@@ -34,7 +35,7 @@ export async function sendPartySnapshot(): Promise<void> {
     if (!isGameRunning() && !(await diagnoseGame()).running) return;
     const collect = partySnapshot();
     for await (const line of readline.createInterface({ input: fs.createReadStream(getCurrentLogPath(), 'utf8'), crlfDelay: Infinity })) collect.line(line);
-    const lines = collect.result();
+    const lines = collect.result().filter((l) => onlineLines(l, getOfflinePeriods(), false).text !== '');
     if (!lines.length) return;
     const link = getServerLink();
     if (!link.sendWithAck('party_snapshot', { lines }, (ack) => logger.info(MODULE_NAME, `Party lines ${ack?.ok ? 'taken' : 'refused'}`))) {

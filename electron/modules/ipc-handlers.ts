@@ -40,12 +40,15 @@ import {
 } from './window-manager.ts';
 
 import { setGuestModeAndRemember } from './auth-manager';
-import { connectToServer, reconnectNow } from './server-connection';
+import { connectToServer, disconnectFromServer, reconnectNow } from './server-connection';
+import { renewFrontend } from './frontend-connection';
 import * as SessionManager from './session-manager.ts'; // Added .ts
 import * as EventProcessor from './event-processor.ts'; // Added .ts
 import * as LogWatcher from './log-watcher.ts'; // Added .ts
 import * as RsiScraper from './rsi-scraper.ts'; // Added .ts
 import * as CsvLogger from './csv-logger.ts'; // Added .ts
+import { getAuthStatus } from './auth-manager';
+import { siteOfflineChanged } from './main-view';
 import { exportSpendingCsv, getSpending } from './spending';
 import { answerShipService } from './telemetry/telemetry-manager';
 import { getSharing, setSharing, stopSharing } from './sharing';
@@ -565,6 +568,11 @@ export function registerIpcHandlers() {
     ipcMain.handle('set-api-settings', (event, settings: { offlineMode: boolean }) => {
         // Pass only offlineMode to config manager
         ConfigManager.setOfflineMode(settings.offlineMode); // Assuming a dedicated setter exists or update setApiSettings
+        // at once, not only from the next start
+        if (settings.offlineMode) disconnectFromServer();
+        else connectToServer();
+        renewFrontend(getAuthStatus().isAuthenticated); // drops it; opens again only when online
+        void siteOfflineChanged();
         return true; // Indicate success
     });
 

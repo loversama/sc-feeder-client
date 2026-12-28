@@ -1,3 +1,4 @@
+import { notePeriod, type OfflinePeriod } from '../../shared/offline-periods';
 import Store from './settings-store';
 import path from 'node:path';
 import os from 'node:os';
@@ -60,6 +61,8 @@ const schema = {
     type: 'boolean',
     default: false
   },
+  // no default: a missing list with offline mode on means it was on before the app kept one
+  offlinePeriods: { type: 'array' },
   csvLogPath: {
     type: 'string',
     default: path.join(app.getPath('userData'), 'Kill-Log.csv') // Default to app data folder
@@ -358,8 +361,19 @@ export function getOfflineMode(): boolean {
 }
 
 // Renamed and simplified to only handle offlineMode
+/** When offline mode was on (shared/offline-periods.ts), up to date with the setting. */
+export function getOfflinePeriods(): OfflinePeriod[] {
+    const kept = (store as any).get('offlinePeriods') as OfflinePeriod[] | undefined;
+    // on already and no list: nothing says since when, so everything up to now counts
+    const now = notePeriod(kept ?? [], getOfflineMode(), kept ? Date.now() : 0);
+    if (now !== kept) (store as any).set('offlinePeriods', now);
+    return now;
+}
+
 export function setOfflineMode(offlineMode: boolean): void {
+    getOfflinePeriods(); // the state before the change is written down first
     store.set('offlineMode', !!offlineMode); // Ensure boolean
+    getOfflinePeriods();
     logger.info(MODULE_NAME, `Offline Mode Updated: ${!!offlineMode}`);
 }
 
