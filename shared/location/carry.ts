@@ -221,7 +221,18 @@ export function straightFrom(before: Carry, after: Carry): Carry['straight'] {
 export function learnFrom(before: Carry, after: Carry): Carry {
   const track = trackFrom(before, after);
   const tight = track && Math.abs(track.offset) <= NOSE_DEG ? { heading: track.heading, speed: before.speed } : null;
-  return { ...after, seen: seenBy(before, after), track, tight, straight: straightFrom(before, after) ?? keptWay(before, after) };
+  const straight = straightFrom(before, after) ?? keptWay(before, after);
+  return { ...after, ...goingOn(before, after, straight), seen: seenBy(before, after), track, tight, straight };
+}
+
+/**
+ * A reading says where the ship is, not that it has stopped sinking or lost its way: what the last frame said of the
+ * flight stands until the next one is worked in, so that nothing sent in between says level or without a course.
+ */
+function goingOn(before: Carry, after: Carry, straight: Carry['straight']): Partial<Carry> {
+  if (before.ended || before.system !== after.system || before.bodyId !== after.bodyId || after.at - before.at > QUIET_MS) return {};
+  const { speed, climb, climbed, drift } = before, way = after.bodyId ? straight?.course : undefined;
+  return { speed, climb, climbed, course: way ?? before.course, drift: way === undefined ? drift : BLIND_PER_METRE };
 }
 
 /**
