@@ -41,15 +41,12 @@
 
   & .tl .bar button.on > * { color: inherit; }
 
-  /* ---- lamps and rows: no two neighbours of the same metal ---- */
+  /* ---- lamps and rows: one metal in two close tones. The colours of the patches would read as good and bad here ---- */
   & .tl .lamp:not(.bad, .warn) { border-radius: 0; border-color: var(--k-edge); color: var(--th-text); background: radial-gradient(circle at 4px 4px, var(--th-line) 0 1px, transparent 1.5px), var(--bare); }
-  & .tl .lamp:nth-child(3n + 2):not(.bad, .warn) { background-color: var(--primer); }
-  & .tl .lamp:nth-child(5n + 4):not(.bad, .warn) { background-color: var(--rust); }
   & .tl .lamp:is(.off, .unknown) { color: var(--th-faint); }
   & .tl .tl-rows { background: none; border-color: transparent; }
   & .tl .tl-rows > * { background: var(--bare); box-shadow: inset 0 0 0 1px var(--seam), inset 3px 0 var(--th-line); }
-  & .tl .tl-rows > :nth-child(3n + 2) { background: var(--primer); box-shadow: inset 0 0 0 1px var(--seam), inset 3px 0 var(--th-acc2); }
-  & .tl .tl-rows > :nth-child(5n + 4) { background: var(--rust); box-shadow: inset 0 0 0 1px var(--seam), inset 3px 0 #96694c; }
+  & .tl .tl-rows > :nth-child(3n + 2) { background: #2d2a25; }
   & .tl .tl-cells { background: none; border-color: transparent; }
   & .tl .tl-cells > * { background: var(--bare); box-shadow: inset 0 0 0 1px var(--seam); }
   & .tl .tl-cells > :nth-child(3n + 2) { background: var(--primer); }
