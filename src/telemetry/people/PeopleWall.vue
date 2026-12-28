@@ -11,7 +11,7 @@ import PersonPanel from './PersonPanel.vue';
 import ShipPanel from './ShipPanel.vue';
 import SmallPanel from './SmallPanel.vue';
 import type { Speeds } from './flight-of';
-import { unit, type Wall } from './rules';
+import { MIN_H, unit, type Wall } from './rules';
 import type { Cam } from '../cams/rules/cams';
 import type { Note } from '../cams/rules/note';
 import type { Doing, Trip } from '../cams/rules/ship-trip';
@@ -39,8 +39,11 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ open: [id: string]; point: [id: string | null]; /** who is in a panel that is filled */ seen: [ids: string[]] }>();
 
+const people = computed(() => props.tiles.reduce((n, t) => n + t.mates.length, 0));
+/** A party of four in a window too low for long panels: one packed card each, side by side where they have the room. */
+const four = computed(() => people.value === FEW + 1 && props.tiles.length >= FEW && props.height >= 380 && props.height < MIN_H && props.width / props.tiles.length >= 240);
 /** One to three people: the Pilot page's own panels for each. */
-const few = computed(() => !props.small && props.tiles.length > 0 && props.tiles.reduce((n, t) => n + t.mates.length, 0) <= FEW);
+const few = computed(() => !props.small && props.tiles.length > 0 && (people.value <= FEW || four.value));
 const vessel = (t: Tile) => !!t.ship && t.mates.length > 1;
 
 // ---- in sight ----

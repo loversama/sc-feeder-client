@@ -4,7 +4,7 @@
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { carryOn, startCarry, type Carry, type Motion } from '../../shared/location/carry';
+import { carryOn, FOOT_SPEED, startCarry, TRANSIT_SPEED, UNDERGROUND_M, type Carry, type Motion } from '../../shared/location/carry';
 import { bodyById, pointOf } from '../../shared/location/geo';
 
 const T = Date.UTC(2026, 11, 27, 21, 40, 0);
@@ -40,4 +40,16 @@ test('turns made widen it, standing does not, and it stays wide where the direct
   assert.ok(flown(4374, 50, 140, 180) > flown(4374, 50, 140) + 800);
   assert.equal(flown(0, 600, 1), 30);
   for (const over of [{ coupled: false }, { coupled: undefined }]) assert.ok(flown(4374, 50, 140, 0, over) >= 4300, JSON.stringify(over));
+});
+
+test('on foot: ground is walked, a station or a cave is also ridden through, and the ± says so', () => {
+  const body = bodyById('hurston')!;
+  const walking: Motion = { aboard: false, heading: null, speed: null, climb: null, altitude: null, landed: false, quantum: false };
+  const onGround = startCarry(pointOf(body, { lat: 10, lon: 10, height: 100 }, 0), 0, body.system);
+  const inSpace = startCarry({ x: 5e10, y: 5e10, z: 5e9 }, 0, 'stanton');
+  assert.equal(inSpace.bodyId, null);
+  const grown = (c: typeof onGround) => Math.round(carryOn(c, walking, 200_000).error - c.error);
+  assert.equal(grown(onGround), 200 * FOOT_SPEED);
+  assert.equal(grown(inSpace), 200 * TRANSIT_SPEED);
+  assert.equal(grown({ ...onGround, height: -UNDERGROUND_M - 1 }), 200 * TRANSIT_SPEED);
 });
