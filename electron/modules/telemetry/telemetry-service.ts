@@ -17,6 +17,7 @@ import { ownVehicle } from './own-vehicle';
 import type { LastShipStore } from './last-ship';
 import { shipChannel } from './ship-channel';
 import { gaugePct } from '../../../shared/telemetry/live-model';
+import { missileLamp, type MissileLamp } from '../../../shared/telemetry/missile';
 import { ownHealth } from '../medical-bed';
 import type { LiveGear } from '../../../shared/telemetry/live-gear';
 import type { Gone, Position } from '../location/position-sender';
@@ -151,6 +152,7 @@ export class TelemetryService extends EventEmitter {
   #jitterSent = new Map<string, { value: number; at: number }>();
   #lastSnapshotJson = '';
   #lastSnapshotSentAt = 0;
+  #missile: MissileLamp = null;
   #running = false;
 
   constructor(opts: TelemetryServiceOptions = {}) {
@@ -368,6 +370,12 @@ export class TelemetryService extends EventEmitter {
     const events = this.state.applyFrame(frame, now);
     ownVehicle.observe(now, this.#vehicleClass(now));
     this.#noteShip(now);
+    // A missile flashes for about 2 s: its change does not wait for the next snapshot's turn.
+    const missile = missileLamp(obj(obj(this.state.section('vehicle', now)?.state).annunciators).misl);
+    if (missile !== this.#missile) {
+      this.#missile = missile;
+      this.#uploadSnapshot();
+    }
     // The player's own health, for the medical bed hint (medical-bed.ts). A gauge with only a max reads 0.
     const health = frame?.actor?.vitals?.health;
     if (health && typeof health === 'object') ownHealth.record(now, gaugePct(health));
