@@ -4,7 +4,7 @@
  * Works with no internet and no login. Shown in the main window and, as `standalone`, in its own window.
  */
 import { flightWord } from './widgets/local-format';
-import { computed, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, toRef, watch } from 'vue';
 import './theme.css';
 import LinkedText from '../components/feed/LinkedText.vue';
 import { agoText, clockTime, duration, eventView, foldEvents, IC, isNoiseEvent } from '../../shared/telemetry/live-model';
@@ -12,6 +12,7 @@ import type { TelemetryPerson } from '../../shared/telemetry/page-types';
 import { provideTelemetry } from './useTelemetry';
 import { autoView, builtInLayout, PEOPLE_VIEWS, VIEW_IDS, VIEWS, type ViewId } from './layout/views';
 import { isPortrait, pageScale, type SizeClass } from './layout/grid';
+import { autoHold, motionNow, settle as settleIn, still } from './layout/motion';
 import { placeText } from './widgets/local-format';
 import { kitShows } from './widgets/gear-format';
 import { EVENTS_LINE, fitsRoom, footFit, footLayout, type FootRoom } from './layout/on-foot';
@@ -50,16 +51,30 @@ const auto = ref<ViewId>(wanted.value);
 let settle: ReturnType<typeof setTimeout> | undefined;
 let first = true;
 // Seats change hands for a frame or two when a ship is lost: wait until the new state holds.
+let before: ViewId = auto.value, switched = 0;
+const follow = (v: ViewId) => {
+  if (v === auto.value) return;
+  [before, switched] = [auto.value, Date.now()];
+  auto.value = v;
+};
 watch([wanted, state], ([v, s]) => {
   clearTimeout(settle);
   if (first && s === 'live') {
     first = false;
     auto.value = v;
-  } else settle = setTimeout(() => (auto.value = v), 600);
+  } else settle = setTimeout(() => follow(v), autoHold(v, before, Date.now() - switched, !ship.value && auto.value !== 'foot'));
 });
 const view = computed<ViewId>(() => (chosen.value === 'auto' ? auto.value : chosen.value));
 // another page leaves the full view
 watch(view, () => (t.opened.value = null));
+// The panels move by themselves (WidgetGrid). Where the whole page is another one (game closed, a full view), it settles as one.
+const main = ref<HTMLElement | null>(null);
+watch(view, async () => {
+  const was = main.value?.lastElementChild;
+  await nextTick();
+  const el = main.value?.lastElementChild as HTMLElement | null | undefined;
+  if (el && el !== was && !still()) settleIn(el, { ...motionNow(), special: undefined }, { x: 0, y: 0, w: el.offsetWidth, h: el.offsetHeight }, { w: el.offsetWidth });
+}, { flush: 'pre' });
 // The On foot page with a figure: your own once the log has named your gear, another player's when they share theirs.
 const footKit = computed(() => view.value === 'foot' && kitShows(t.kit.value));
 // Your own also stands without telemetry: the log is enough for the gear, and with the game closed it shows what you wore last.
@@ -201,12 +216,12 @@ const PINIC = 'M9 3.5h6l-1 6 3.5 3.5h-11L10 9.5l-1-6zM12 13v7.5';
           <svg class="tl-ic" viewBox="0 0 24 24"><path :d="IC[b.icon]" /></svg><span>{{ b.label }}</span>
         </button>
       </nav>
-      <main class="main">
+      <main ref="main" class="main">
         <!-- Org, party and body cams are about other players: they show without your own game running. -->
         <template v-if="state === 'live' || PEOPLE_VIEWS.has(view) || footFromLog">
           <DownBanner v-if="state === 'live' && row.condition !== 'ok'" />
           <CrewOpen v-if="t.opened.value" />
-          <WidgetGrid v-else :layout="layout" :empty="empty" />
+          <WidgetGrid v-else :layout="layout" :empty="empty" :page="view" />
         </template>
         <StandbyPanel v-else />
       </main>
