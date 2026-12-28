@@ -50,6 +50,10 @@ pub fn of(archive: &MappedP4k, db: &Database, class: &str, how: &str, body: &str
     for name in classes {
         let record = index.find_record(name).ok_or("no entity record")?;
         node_values(db, &resolve_loadout_indexed(&index, record).root, &mut out);
+        // only for a weapon skin that is drawn differently for it: every other piece keeps the values it had
+        if let Some(skin) = crate::skin::of(db, record, name) {
+            out.push(format!("skin {skin}"));
+        }
     }
     if how == "base" {
         let chf = starbreaker_3d::character::default_wearer_chf(archive, gender(body)?)?;
