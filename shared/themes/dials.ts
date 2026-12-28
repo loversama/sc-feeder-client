@@ -242,27 +242,33 @@ const mirai: Dial = {
   at: (i, n) => middle(i, n, 66),
 };
 
-/* ---- Consolidated Outland: one thin closed ring with lime strokes, a dashed lime circle round the ship, bold sides in three pieces ---- */
+/* ---- Consolidated Outland: each side three clean plates, the middle one stepped out; lime strokes in the gaps and on one thin closed ring ---- */
+/** where each plate begins and ends along its side, and its two edges */
+const STEPS = [[0, 0.27, 74, 86], [0.27, 0.73, 78, 90.5], [0.73, 1, 74, 86]] as const;
 const co: Dial = {
-  ship: 0.96,
+  ship: 0.94,
   fine: true,
-  still: [{ d: spread(0, 7.5, 48).map((d) => arc(d, d + 4.6, 52)).join(''), ink: 'acc2', w: 0.8, o: 0.75 }],
+  still: [
+    { d: spread(0, 7.5, 48).map((d) => arc(d, d + 4.6, 52)).join(''), ink: 'acc2', w: 0.8, o: 0.75 },
+    { d: BETWEEN.map((m) => [-1.7, 1.7].map((x) => `M${at(m + x, 77)}L${at(m + x, 85.5)}`).join('')).join(''), ink: 'acc2', w: 1.8 },
+  ],
   turn: [
-    { d: rays(spread(0, 6, 60).filter((d) => d % 30), 92.5, 95.5), ink: 'acc2', w: 1 },
-    { d: rays(spread(0, 30, 12).filter((d) => d % 90), 90.5, 96), ink: 'acc2', w: 1.4 },
+    { d: rays(spread(0, 6, 60).filter((d) => d % 30), 94, 96.8), ink: 'acc2', w: 0.9 },
+    { d: rays(spread(0, 30, 12).filter((d) => d % 90), 92.8, 97.2), ink: 'acc2', w: 1.5 },
   ],
   side: (i, n, level) => {
-    const [a, b] = reach(i, n, 9), [c, d] = part([a, b], i, n, level), count = n === 1 ? 12 : 3, step = (b - a) / count;
-    const cut = (from: number, to: number) => pieces(count).map((k) => {
-      const x = Math.max(a + k * step + 0.7, from), y = Math.min(a + (k + 1) * step - 0.7, to);
-      return y - x > 0.2 ? band(x, y, 80.5, 87.5) : '';
+    const all = reach(i, n, 15), c = part(all, i, n, level), deg = (k: number) => all[0] + (all[1] - all[0]) * k;
+    const plates = (from: number, to: number) => STEPS.map(([a, b, inner, outer]) => {
+      const x = Math.max(deg(a) + 0.6, from), y = Math.min(deg(b) - 0.6, to);
+      return y - x > 0.2 ? band(x, y, inner, outer) : '';
     }).join('');
     return [
-      { d: cut(a, b), ink: 'side', o: level > 0 ? 0.2 : 0.42 },
-      ...(level > 0 ? [{ d: cut(c, d), ink: 'side' as const }] : []),
+      { d: plates(...all), ink: 'side', o: level > 0 ? 0.2 : 0.3 },
+      ...(level > 0 ? [{ d: plates(...c), ink: 'side' as const, o: 0.9 }] : []),
+      { d: plates(...all), ink: 'side', w: 1.1 },
     ];
   },
-  at: (i, n) => middle(i, n, 70),
+  at: (i, n) => middle(i, n, 67.5),
 };
 
 /* ---- Greycat: a workshop drawing. Bold sides inside a fine closed scale, long marks on the diagonals, crosses where it is measured ---- */
