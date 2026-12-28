@@ -26,3 +26,35 @@ export function headingToTrust(f: HeadingFacts): number | null {
   if (f.quantum || f.ageMs >= HEADING_FRESH_MS || f.sameMs >= FROZEN_MS) return null;
   return f.altitude === null && f.radarAltitude === null ? null : f.heading;
 }
+
+/** A missing heading is waited out this long, so that the compass does not blink when one frame is short of it. */
+export const HEADING_GAP_MS = 3000;
+
+/** A number as the game sends it; null when there is none (FLT_MAX is its "no reading"). */
+const reading = (x: unknown) => (x !== undefined && x !== null && x !== '' && Math.abs(Number(x)) < 1e9 ? Number(x) : null);
+
+/**
+ * A ship's heading as anybody may be shown it, from one frame of its instruments: your own, or somebody else's (every
+ * app version sends the raw value, so whoever shows it decides here). 0..360, null = no compass.
+ */
+export function instrumentHeading(instruments: Record<string, unknown>, quantum: boolean): number | null {
+  const h = headingToTrust({ heading: reading(instruments.heading), altitude: reading(instruments.altitude), radarAltitude: reading(instruments.radar_altitude), ageMs: 0, quantum, sameMs: 0 });
+  return h === null ? null : ((h % 360) + 360) % 360;
+}
+
+const last = new Map<string, { heading: number; at: number }>();
+
+/** `heading` of the ship `key` in the frame read at `at`, or the one from just before where this frame has none. */
+export function heldHeading(key: string, heading: number | null, at: number, quantum: boolean): number | null {
+  if (quantum) {
+    last.delete(key);
+    return null;
+  }
+  if (heading !== null) {
+    if (last.size > 500) last.clear();
+    last.set(key, { heading, at });
+    return heading;
+  }
+  const seen = last.get(key);
+  return seen && at >= seen.at && at - seen.at < HEADING_GAP_MS ? seen.heading : null;
+}
