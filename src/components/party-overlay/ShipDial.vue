@@ -11,7 +11,7 @@ import type { Fx } from '../../../shared/overlay/overlay-effects';
 import ShipDialFx from './ShipDialFx.vue';
 import { shake, useReplay } from './useOverlayFx';
 import ShipHoloFilter from '../ship-holo/ShipHoloFilter.vue';
-import { noPicture, shieldArcs, shieldColor, topViewUrl } from '../../../shared/overlay/overlay-format';
+import { noPicture, shieldArcs, shieldColor, topViewUrl, worn } from '../../../shared/overlay/overlay-format';
 import { dialOf, point } from '../../../shared/themes/dials';
 import { themeId } from '../../telemetry/parts/theme-id';
 
@@ -31,7 +31,7 @@ const sides = computed(() => {
   const d = own.value;
   if (!d || props.fx?.jump?.trip.stage === 'travelling') return [];
   const levels = props.faces.length ? props.faces : props.shields === null ? [] : [props.shields];
-  return levels.map((level, i) => ({ lines: d.side(i, levels.length, level), color: level >= 63 ? 'var(--th-shield)' : shieldColor(level) }));
+  return levels.map((level, i) => ({ lines: d.side(i, levels.length, level), color: worn(shieldColor(level)) }));
 });
 const OWN_LETTERS = ['N', 'E', 'S', 'W'].map((l, i) => ({ l, ...point(i * 90, 107) }));
 const hullBad = computed(() => props.hull !== null && props.hull < 25);
@@ -56,8 +56,8 @@ const LETTERS = [
       <circle cx="50" cy="50" r="40" class="track" />
       <circle cx="50" cy="50" r="34" class="face" :class="{ bad: hullBad }" />
       <template v-for="(a, i) in arcs" :key="i">
-        <circle v-if="a.full" cx="50" cy="50" r="40" fill="none" :stroke="a.color" stroke-width="5" />
-        <path v-else :d="a.d!" fill="none" :stroke="a.color" stroke-width="5" stroke-linecap="butt" />
+        <circle v-if="a.full" cx="50" cy="50" r="40" fill="none" :stroke="worn(a.color)" stroke-width="5" />
+        <path v-else :d="a.d!" fill="none" :stroke="worn(a.color)" stroke-width="5" stroke-linecap="butt" />
       </template>
       <text v-for="c in LETTERS" :key="c.l" :x="c.x" :y="c.y" class="letter" text-anchor="middle" dominant-baseline="central">{{ c.l }}</text>
     </svg>
@@ -99,7 +99,7 @@ const LETTERS = [
   stroke-width: 5;
 }
 .face {
-  fill: rgba(132, 132, 252, 0.1);
+  fill: color-mix(in srgb, var(--th-acc, rgb(132, 132, 252)) 10%, transparent);
   stroke: rgba(255, 255, 255, 0.12);
   stroke-width: 0.8;
 }

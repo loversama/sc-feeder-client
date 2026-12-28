@@ -199,7 +199,7 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
   padding: 6px 10px;
   background: rgba(11, 11, 14, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-top: 2px solid rgb(132, 132, 252);
+  border-top: 2px solid var(--th-acc, rgb(132, 132, 252));
 }
 .label,
 .count {
@@ -209,7 +209,7 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
   text-transform: uppercase;
 }
 .label {
-  color: rgb(132, 132, 252);
+  color: var(--th-acc, rgb(132, 132, 252));
 }
 .title::before {
   /* the party has no title: the line keeps the height and baseline an org's header has */
@@ -318,7 +318,7 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
   margin-bottom: 6px;
   background: rgba(11, 11, 14, 0.92);
   border: 1px solid rgba(255, 255, 255, 0.1);
-  border-left: 3px solid rgb(132, 132, 252);
+  border-left: 3px solid var(--th-acc, rgb(132, 132, 252));
 }
 .card.warn {
   border-left-color: #fbbf24;
@@ -339,7 +339,7 @@ const collapsed = (i: number) => isCollapsed(plan.value, i, sections.value.lengt
   font-weight: 700;
   letter-spacing: 0.16em;
   text-transform: uppercase;
-  color: rgb(132, 132, 252);
+  color: var(--th-acc, rgb(132, 132, 252));
 }
 .list {
   display: flex;
