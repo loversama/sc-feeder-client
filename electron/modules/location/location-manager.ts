@@ -31,7 +31,8 @@ import { initRoute, routeNeedsReading, routeRunning, stopRoute } from './route-m
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { positionOf, PositionSender, type Gone, type Source } from './position-sender';
 import { ownExactFrom } from '../telemetry/own-map';
-import { sendTelemetry } from '../server-connection';
+import { motionLink, sendTelemetry } from '../server-connection';
+import { startMotionStream } from './motion-stream';
 import { getActiveChannelName } from '../channel-manager';
 import * as logger from '../logger';
 
@@ -327,6 +328,7 @@ export function initLocation(): void {
     const s = streaming() && !motion(now)?.quantum ? source() : null;
     return s ? positionOf(s, now) : null;
   });
+  startMotionStream(getTelemetryService(), () => { const s = source(); return s && streaming() && sharesPosition() ? positionOf(s, Date.now()) : null; }, motionLink, (line) => logger.info(MODULE_NAME, line));
   const win = winKeys();
   if (!win) return;
   hudTimer = setInterval(() => void hud.tick().catch(() => undefined), HUD_EVERY_MS / 2);
