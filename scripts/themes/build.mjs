@@ -73,7 +73,7 @@ const rush = (line, point) => {
  * red when shot down, in the line's grey when switched off. Themes that draw DOWN themselves (`:has(.at0.down)`) get the grey one
  * from their own drawing; Kruger's four cases always stand, and a dial of its own (dials.ts) draws its empty sides itself. The others follow their own ring: its width, its dashes, or empty boxes.
  */
-const LOST = { drake: { dash: '10.6 1.97' }, origin: { dash: '2.7 1.8', w: 7.5 }, co: { dash: '39.4 2.4', w: 7 }, greycat: { w: 5 } };
+const LOST = { drake: { dash: '10.6 1.97' }, origin: { dash: '2.7 1.8', w: 7.5 }, anvil: { boxes: 5 }, co: { dash: '39.4 2.4', w: 7 }, greycat: { w: 5 } };
 const lostSide = (mid, c, { dash, w = 6, boxes = 1 }) => {
   if (dash) return `<svg viewBox='-17 -17 234 234' fill='none'><path d='${arcOf(mid - 42.5, mid + 42.5, 84)}' stroke='${c}' stroke-opacity='.5' stroke-width='${w}' stroke-dasharray='${dash}'/></svg>`;
   const step = 85 / boxes, box = (a, b) => `${arcOf(a, b, 84 + w / 2 - 0.6)}L${arcOf(b, a, 84 - w / 2 + 0.6).slice(1).replace(/ 1 (?=[\d.-]+ [\d.-]+$)/, ' 0 ')}Z`;

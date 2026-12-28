@@ -47,12 +47,6 @@ const turnTo = (deg: number, r: number, clockwise: boolean) => `A${r} ${r} 0 0 $
 /** A piece of a ring between two radii. */
 const band = (a: number, b: number, inner: number, outer: number) =>
   b - a >= 359.9 ? `${arc(a, b, outer)}Z${arc(b, a, inner)}Z` : `${arc(a, b, outer)}${arc(b, a, inner, 'L')}Z`;
-/** The same with soft corners. */
-const softBand = (a: number, b: number, inner: number, outer: number, k = 3) => {
-  if (b - a >= 359.9) return band(a, b, inner, outer);
-  const o = (k / outer) * 57.3, i = (k / inner) * 57.3;
-  return `${arc(a + o, b - o, outer)}Q${at(b, outer)} ${at(b, outer - k)}L${at(b, inner + k)}Q${at(b, inner)} ${at(b - i, inner)}${arc(b - i, a + i, inner, 'L')}Q${at(a, inner)} ${at(a, inner + k)}L${at(a, outer - k)}Q${at(a, outer)} ${at(a + o, outer)}Z`;
-};
 const spread = (from: number, step: number, count: number) => Array.from({ length: count }, (_, i) => from + i * step);
 const rays = (degs: number[], inner: number, outer: number) => degs.map((d) => `M${at(d, inner)}L${at(d, outer)}`).join('');
 
