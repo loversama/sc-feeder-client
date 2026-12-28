@@ -21,13 +21,12 @@ import { SERVER_URL } from './server-config';
 import { countLogUpload, countTelemetryUpload, countDropped, pushDebugEvent } from './telemetry/debug-bus';
 import type { TelemetryUploadPayload } from './telemetry/telemetry-service';
 import { ServerLink, makePrepareAuth, type LinkSocket, type LinkStatus } from './server-link';
+import { LogPieceQueue, type PieceHooks } from './log-piece-queue';
 
 const MODULE_NAME = 'ServerConnection';
 
 /** Refresh the access token when it expires within this window (the server checks it at handshake). */
 const TOKEN_MIN_VALIDITY_MS = 60_000;
-/** Log chunks kept while offline (oldest dropped first). */
-const MAX_BUFFERED_CHUNKS = 2000;
 
 /**
  * Connection events for the rest of the app:
@@ -73,11 +72,12 @@ link.on('authenticated', () => {
   connectionEvents.emit(everAuthenticated ? 'reconnected' : 'connected');
   everAuthenticated = true;
   connectionEvents.emit('authenticated');
-  flushLogBuffer();
+  logPieces.pump();
   void catchUp.connected().then((n) => { if (n) logger.info(MODULE_NAME, `Feed: ${n} events from while VOIDLOG was closed or offline`); });
 });
 link.on('unauthenticated', () => {
   catchUp.disconnected();
+  logPieces.lost();
   connectionEvents.emit('unauthenticated');
 });
 
@@ -91,9 +91,29 @@ const catchUp = new FeedCatchUp({
   reload: () => getMainWindow()?.webContents.send('feed-reload'),
 });
 
-type UploadHooks = { onSent?: () => void; onDropped?: () => void };
-let logChunkBuffer: Array<{ chunk: string; channel?: string } & UploadHooks> = []; // chunks waiting for an authenticated socket (tagged with their game channel)
-let flushing = false;
+/** A held-back connection (old logs) answers late: sending it again is safe, so this is generous. */
+const PIECE_ANSWER_MS = 60_000;
+
+const logPieces = new LogPieceQueue({
+  ready: () => link.authenticated && link.connected,
+  acks: () => link.logAck,
+  send: (piece, onAnswer) => {
+    const payload = {
+      clientId: getPersistedClientId(),
+      chunk: piece.chunk,
+      ...(piece.channel ? { channel: piece.channel } : {}), // Star Citizen channel (LIVE, PTU, ...) the chunk came from
+      ...(onAnswer ? { piece: piece.piece } : {}),
+    };
+    if (!onAnswer) {
+      if (!link.send('submit_log_chunk', payload)) return false;
+    } else {
+      if (!link.authenticated || !link.connected) return false;
+      void link.ask('submit_log_chunk', payload, PIECE_ANSWER_MS).then(onAnswer);
+    }
+    countLogUpload(piece.chunk.length);
+    return true;
+  },
+});
 
 export function connectToServer(): void {
   if (!getAccessToken() && !getGuestToken() && !getRefreshToken() && !getPersistedClientId()) {
@@ -124,21 +144,6 @@ export function isServerAuthenticated(): boolean {
 
 export function getServerLink(): ServerLink {
   return link;
-}
-
-export function sendLogChunk(chunk: string, channel?: string): boolean {
-  const payload = {
-    clientId: getPersistedClientId(),
-    chunk,
-    ...(channel ? { channel } : {}), // Star Citizen channel (LIVE, PTU, ...) the chunk came from
-  };
-  // submit_log_chunk is never acknowledged by the server (void handler), so no ack watchdog here.
-  if (!link.send('submit_log_chunk', payload)) {
-    logger.warn(MODULE_NAME, 'Cannot send log chunk, not connected to server.');
-    return false;
-  }
-  countLogUpload(chunk.length);
-  return true;
 }
 
 /** An old server was told about once already. */
@@ -180,45 +185,14 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string,
   return true;
 }
 
-function flushLogBuffer(): void {
-  if (flushing || !link.authenticated || logChunkBuffer.length === 0) return;
-  flushing = true;
-  logger.info(MODULE_NAME, `Flushing ${logChunkBuffer.length} buffered log chunks...`);
-  const sendNext = () => {
-    if (!logChunkBuffer.length) {
-      flushing = false;
-      logger.info(MODULE_NAME, 'Log buffer flushed successfully.');
-      return;
-    }
-    if (!link.authenticated) {
-      flushing = false;
-      logger.warn(MODULE_NAME, `Connection lost during buffer flush. ${logChunkBuffer.length} chunks kept.`);
-      return;
-    }
-    const next = logChunkBuffer.shift()!;
-    if (sendLogChunk(next.chunk, next.channel)) next.onSent?.();
-    else logChunkBuffer.unshift(next); // the link dropped in between: keep it for the next flush
-    setTimeout(sendNext, 50);
-  };
-  sendNext();
+/** Kept until the server has it (log-piece-queue.ts); meanwhile we make sure we are (re)connecting. */
+export function ensureConnectedAndSendLogChunk(chunk: string, channel?: string, hooks: PieceHooks = {}): void {
+  logPieces.add(chunk, channel, hooks);
+  if (!link.authenticated) connectToServer();
 }
 
-/** Send now when the server has authenticated this client; otherwise buffer and make sure we are (re)connecting. */
-export function ensureConnectedAndSendLogChunk(chunk: string, channel?: string, hooks: UploadHooks = {}): void {
-  if (link.authenticated && !flushing && logChunkBuffer.length === 0) {
-    if (sendLogChunk(chunk, channel)) {
-      hooks.onSent?.();
-      return;
-    }
-  }
-  // Keep order: queue behind chunks still waiting / being flushed.
-  logChunkBuffer.push({ chunk, channel, ...hooks });
-  if (logChunkBuffer.length > MAX_BUFFERED_CHUNKS) {
-    for (const lost of logChunkBuffer.splice(0, logChunkBuffer.length - MAX_BUFFERED_CHUNKS)) lost.onDropped?.();
-  }
-  if (link.authenticated) flushLogBuffer();
-  else connectToServer();
-}
+/** Old-log pieces the server does not have yet. */
+export const oldPiecesWaiting = (): number => logPieces.waitingOld;
 
 link.onServer('processed_event', (event: any) => {
   logger.info(MODULE_NAME, `Processed event received from server: ${event?.type} ${event?.id}`);
