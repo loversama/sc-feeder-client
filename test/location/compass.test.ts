@@ -1,4 +1,6 @@
-import { Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
+import { ownMarkers } from '../../shared/location/own-markers';
+import { ownMarks } from '../../electron/modules/location/compass-state';
+import { StripGate, Calm, compassMay, compassState, Heading, peopleOf, WALK_OLD_MS, type Direction, type Reading, type OtherPosition, type RosterSource } from '../../electron/modules/location/compass-state';
 import { pointOf, bodyById, step } from '../../shared/location/geo';
 import type { LivePosition } from '../../shared/location/carry';
 import test from 'node:test';
@@ -281,4 +283,40 @@ test('a goal under a person is not counted as one more person', () => {
   const m = (key: string, kind: 'party' | 'mission', more?: number) => ({ key, label: key, kind, bearing: 0, distance: 100, ...(more ? { more } : {}) });
   assert.equal(joinMarkers(0, [m('a', 'party'), m('g', 'mission')])[0].more, undefined);
   assert.equal(joinMarkers(0, [m('g', 'mission'), m('h', 'mission', 2)])[0].more, 3);
+});
+
+test('no compass without a heading: two seconds before it shows, three before it goes, never for a walked one', () => {
+  const gate = new StripGate();
+  const nose = { strip: 'nose' as const, heading: 90, markers: [], more: 0 };
+  const walked = { ...nose, strip: 'walked' as const };
+  assert.equal(gate.next(walked, 0), null);
+  assert.equal(gate.next(nose, 1000), null);
+  assert.equal(gate.next(nose, 2999), null);
+  assert.equal(gate.next(nose, 3000), nose);
+  assert.equal(gate.next(walked, 4000), nose, 'the last one stays a moment');
+  assert.equal(gate.next(nose, 5000), nose);
+  assert.equal(gate.next(null, 6000), nose);
+  assert.equal(gate.next({ ...nose, strip: 'none' }, 9000), null);
+  assert.equal(gate.next(nose, 10_000), null, 'and two seconds again');
+});
+
+test('own markers: placed from the account list, within a million miles, three at most, after goals', () => {
+  const body = bodyById('daymar')!;
+  const spot = (lat: number, lon: number) => ({ system: body.system, body: 'daymar', lat, lon });
+  const list = ownMarkers({
+    markers: [
+      ...[1, 2, 3, 4].map((n) => ({ id: `made-up-${n}`, spot: { name: `Spot ${n}`, ...spot(0, n) } })),
+      { id: 'made-up-far', spot: { name: 'Far away', system: body.system, space: { x: 9e10, y: 0, z: 0 } } },
+      { id: 'made-up-else', spot: { name: 'Elsewhere', system: 'pyro', space: { x: 0, y: 0, z: 0 } } },
+      { id: 'made-up-bad', spot: { name: 'No place', system: body.system } },
+    ],
+    moments: [{ id: 'made-up-ship', kind: 'ship', age: 1000, spot: spot(0, 0.5) }, { id: 'made-up-old', kind: 'death', age: 90_000_000, spot: spot(0, 0) }],
+  }, 1000);
+  assert.deepEqual(list.map((m) => m.name), ['Your ship', 'Spot 1', 'Spot 2', 'Spot 3', 'Spot 4', 'Far away', 'Elsewhere']);
+  const me = { system: body.system, bodyId: 'daymar', lat: 0, lon: 0, height: 0, error: 0, estimate: false } as LivePosition;
+  const marks = ownMarks(me, null, list, 1000);
+  assert.deepEqual(marks.map((m) => [m.label, m.kind]), [['Your ship', 'marker'], ['Spot 1', 'marker'], ['Spot 2', 'marker']]);
+  assert.equal(Math.round(marks[1].bearing), 90);
+  const state = compassState({ strip: 'nose', heading: 90 }, me, null, [], 1000, [], list);
+  assert.deepEqual(state.markers.slice(0, 3).map((m) => m.label), ['Your ship', 'Spot 1', 'Spot 2']);
 });

@@ -735,7 +735,7 @@ pub fn run(a: &Args) -> R<Value> {
                 }
             }
             let c: [f64; 3] = std::array::from_fn(|i| (wlo[i] + whi[i]) / 2.0);
-            let r = c[0].hypot(c[1]);
+            let r = libm::hypot(c[0], c[1]);
             let outw = [c[0] / r, c[1] / r, 0.0];
             let side = [-outw[1], outw[0], 0.0];
             let far = [wlo[0], whi[0]].into_iter().flat_map(|x| [wlo[1], whi[1]].map(|y| x * outw[0] + y * outw[1])).fold(f64::NEG_INFINITY, f64::max);

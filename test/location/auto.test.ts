@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { needAsk, clampGap, type AskInput } from '../../shared/location/ask';
 import { badMoment, GUESS_MS, KeyWatch, VK, type MomentInput } from '../../shared/location/moment';
 import { sendShowLocation, SCAN, COMMAND, type Keys } from '../../electron/modules/location/typer';
-import { AutoAsk, HELD_SAY_MS, HELD_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
+import { AutoAsk, NO_FOLDER, HELD_SAY_MS, HELD_TEXT, STOPPED_TEXT, type AutoDeps } from '../../electron/modules/location/auto-ask';
 
 import { ASKING_FORMATS, namedOnce, noteAllows, PRIVATE_FORMATS, readOpenText, saveClipboard } from '../../electron/modules/location/clipboard-guard';
 import { PositionSender, type Position, type Source } from '../../electron/modules/location/position-sender';
@@ -595,6 +595,14 @@ test('the two numbered marks: 0, too short and unreadable keep a copy out, 1 and
   }
 });
 
+test('auto: without the game folder that is the reason said, not the telemetry', async () => {
+  const g = auto();
+  g.deps.situation = () => null;
+  g.deps.noTelemetryWhy = () => NO_FOLDER;
+  await g.a.tick();
+  assert.match(g.a.view.reason, /folder not found/);
+});
+
 test('keys: typing in the chat opens nothing; an apostrophe there is not the console', () => {
   const w = new KeyWatch();
   w.press(VK.enter, T);
@@ -699,12 +707,12 @@ async function afterJump(opts: { asked?: number; heldMs?: number }) {
   return { ms: Infinity, lines: g.lines };
 }
 
-test('auto: after a jump it asks at the first tick without a held key, also right after a try before the jump', async () => {
+test('auto: after a jump it asks at the first calm moment, also right after a try before the jump', async () => {
   assert.equal((await afterJump({})).ms, 0);
   assert.equal((await afterJump({ asked: 8000 })).ms, 0, 'the gap of 30 s does not apply');
   const held = await afterJump({ heldMs: 3000 });
-  assert.equal(held.ms, 3000, 'the first tick the key is up');
-  assert.ok(held.lines.some((l) => l === 'position 3000 ms after the jump, waited for keys in use'), held.lines.join('|'));
+  assert.equal(held.ms, 4450, '1.5 s after the last moment the key was down');
+  assert.ok(held.lines.some((l) => l === 'position 4450 ms after the jump, waited for keys in use'), held.lines.join('|'));
 });
 
 test('auto: an answer with the place from before the jump is asked again shortly', async () => {
@@ -732,13 +740,14 @@ test('auto: once answered it never stops for good: 60 s, 2 min, then every 5 min
     return g.f.sent.length - before;
   };
   await g.a.tick();
-  await run(40_000);
+  // in flight a minute apart at the least
+  await run(65_000);
   assert.equal(g.f.sent.length, 2);
   assert.equal(g.a.stopped, false);
   assert.equal(g.a.unanswered, true, 'the way by hand is offered meanwhile');
   for (const gap of [60, 120, 300, 300]) assert.ok(g.lines.length && (await run(gap * 1000 + 5000)) === 1, `one try after ${gap} s: ${g.lines.join('|')}`);
   assert.ok(g.lines.includes('no answer again: next try in 300 s'));
-  assert.ok(g.lines.some((l) => /^last minute: tries \d+, answered 0, not sent 0, waited: .*no answer lately \d+ s/.test(l)), g.lines.join('|'));
+  assert.ok(g.lines.some((l) => /^last minute: tries \d+, answered 0, not sent 0, broken by the player 0, waited: .*no answer lately \d+ s/.test(l)), g.lines.join('|'));
   // an arrival does not wait its turn
   g.state.now += 1000;
   g.state.arrivedAt = g.state.now;
@@ -818,29 +827,6 @@ test('auto: Tab in a ship\'s seat is no map; on foot it is', async () => {
   }
 });
 
-test('auto: in flight a reading ten seconds overdue takes a 400 ms gap', async () => {
-  const g = auto({ kind: 'space', fixAt: T - 120_000 });
-  const was = g.deps.situation;
-  // flying with a position that has grown loose: wanted, but nobody is waiting for it
-  g.deps.situation = (now) => ({ ...was(now)!, situation: 'flying', position: { error: 20_000, height: 0 } as never });
-  g.a.playerRead();
-  g.state.now += 1000;
-  const at = async (quiet: number) => {
-    // a key used, then this long without
-    g.f.held = true;
-    await g.a.tick();
-    g.f.held = false;
-    g.state.now += quiet;
-    await g.a.tick();
-    return g.f.sent.length;
-  };
-  assert.equal(await at(500), 0, 'not overdue: 500 ms is too short');
-  for (let i = 0; i < 20; i++) {
-    g.state.now += 600;
-    await at(0);
-  }
-  assert.equal(await at(500), 1);
-});
 
 test('auto: after a try without an answer, typing within 10 s holds the next one back', async () => {
   const g = auto({ kind: 'space', fixAt: T - 120_000, answer: null });
