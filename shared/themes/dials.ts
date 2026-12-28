@@ -122,17 +122,19 @@ const dot = (deg: number, r: number, size: number) => { const p = point(deg, r);
 /** An arrowhead that points outward. */
 const arrow = (deg: number, from: number, to: number, half: number) => `M${at(deg - half, from)}L${at(deg, to)}L${at(deg + half, from)}L${at(deg, from + (to - from) * 0.3)}Z`;
 
-/* ---- Origin: a ring of short upright strokes ---- */
+/* ---- Origin: many short round strokes close together, nothing else on the ring ---- */
 const origin: Dial = {
-  ship: 0.88,
+  ship: 0.98,
+  fine: true,
   still: [],
   turn: [],
   side: (i, n, level) => {
-    const count = Math.max(6, Math.round(52 / n)), [a, b] = reach(i, n, 12), on = lit(i, n, count, level), step = (b - a) / count;
-    const stroke = (k: number) => rays([a + (k + 0.5) * step], 81.5, 90);
+    const count = Math.max(12, Math.round(92 / n)), [a, b] = reach(i, n, 13), on = lit(i, n, count, level), step = (b - a) / count;
+    const stroke = (k: number) => rays([a + (k + 0.5) * step], 80, 88);
+    const all = pieces(count);
     return [
-      { d: pieces(count).filter((k) => !on(k)).map(stroke).join(''), ink: 'side', w: 2.8, o: 0.28, round: true },
-      { d: pieces(count).filter(on).map(stroke).join(''), ink: 'side', w: 2.8, round: true },
+      { d: all.filter((k) => !on(k)).map(stroke).join(''), ink: 'side', w: 2.5, o: level > 0 ? 0.27 : 0.6, round: true },
+      { d: all.filter(on).map(stroke).join(''), ink: 'side', w: 2.5, round: true },
     ];
   },
   at: (i, n) => middle(i, n, 70),
