@@ -1,0 +1,132 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { FIGHT_MS, PlaceTitleWatch, SAME_AGAIN_MS, SETTLE_MS, START_MS, namedPlace, type Arrival, type Ref, type TitleReading } from '../../shared/place-title';
+
+const STANTON: Ref = { id: 'Stanton', name: 'Stanton' };
+const HURSTON: Ref = { id: 'Stanton1', name: 'Hurston' };
+const LORVILLE: Ref = { id: 'Stanton1_Lorville', name: 'Lorville' };
+const MICRO: Ref = { id: 'Stanton4', name: 'microTech' };
+const BABBAGE: Ref = { id: 'Stanton4_NewBabbage', name: 'New Babbage' };
+const SPACE = [STANTON];
+
+/** A player being watched: `at(path, more)` is one reading `step` ms after the last. */
+function player(path: Ref[] = SPACE) {
+  let now = 0;
+  const watch = new PlaceTitleWatch(0);
+  const shown: Arrival[] = [];
+  let here = path;
+  const read = (more: Partial<TitleReading> = {}, step = 250) => {
+    now += step;
+    const out = watch.next({ now, playing: true, down: false, missile: false, path: here, trip: null, ...more });
+    if (out) shown.push(out);
+  };
+  const p = {
+    watch,
+    shown,
+    now: () => now,
+    names: () => shown.map((s) => s.name),
+    go(next: Ref[]) { here = next; return p; },
+    read(more: Partial<TitleReading> = {}) { read(more); return p; },
+    /** readings for `ms` */
+    stay(ms: number, more: Partial<TitleReading> = {}) { for (let t = 0; t < ms; t += 250) read(more); return p; },
+  };
+  return p.stay(START_MS + 1000);
+}
+
+test('the place you are in when the app starts is not an arrival', () => {
+  assert.deepEqual(player([STANTON, HURSTON, LORVILLE]).stay(30_000).names(), []);
+});
+
+test('nothing in the first seconds after the start, also for a change', () => {
+  const watch = new PlaceTitleWatch(0);
+  for (let now = 250; now < START_MS; now += 250) assert.equal(watch.next({ now, playing: true, down: false, missile: false, path: now < 5000 ? SPACE : [STANTON, HURSTON], trip: null }), null);
+});
+
+test('a change to a named place shows its name once, with planet and system', () => {
+  const p = player().go([STANTON, HURSTON, LORVILLE]).stay(20_000);
+  assert.deepEqual(p.shown, [{ id: 'lorville', name: 'Lorville', body: 'Hurston', system: 'Stanton', kind: 'arrive' }]);
+});
+
+test('a planet has no body above its name', () => {
+  assert.deepEqual(player().go([STANTON, HURSTON]).stay(10_000).shown.map((s) => [s.name, s.body]), [['Hurston', '']]);
+});
+
+test('no name in our list, a system, or only "near": nothing', () => {
+  assert.equal(namedPlace({ id: 'Stanton1_rock77_nothing', name: 'Zz Unknown' }), null);
+  assert.equal(namedPlace(STANTON), null);
+  assert.equal(namedPlace({ id: 'Stanton1_unlisted_cave_004' }), null);
+  assert.deepEqual(player().go([STANTON, { id: 'zz_thing_001', name: 'Zz Thing' }]).stay(10_000).names(), []);
+});
+
+test('the game\'s telemetry name of an outpost gives our name', () => {
+  assert.equal(namedPlace({ id: 'Stanton3b_ArcCorp_Area048' })?.name, 'ArcCorp Mining Area 048');
+});
+
+test('city inside planet: only the more exact one, in either order', () => {
+  assert.deepEqual(player().go([STANTON, HURSTON]).stay(1000).go([STANTON, HURSTON, LORVILLE]).stay(10_000).names(), ['Lorville']);
+  const p = player();
+  p.go([STANTON, HURSTON, LORVILLE]).read({ trip: { stage: 'arrived', target: HURSTON, since: 1 } }).stay(10_000, { trip: { stage: 'arrived', target: HURSTON, since: 1 } });
+  assert.deepEqual(p.names(), ['Lorville']);
+});
+
+test('several within a few seconds: only the last', () => {
+  assert.deepEqual(player().go([STANTON, HURSTON]).stay(1000).go([STANTON, MICRO]).stay(10_000).names(), ['microTech']);
+});
+
+test('leaving a city for its planet is not an arrival', () => {
+  const p = player([STANTON, HURSTON, LORVILLE]).go([STANTON, HURSTON]).stay(10_000);
+  assert.deepEqual(p.names(), []);
+});
+
+test('the same place again only after a minute', () => {
+  const p = player().go([STANTON, MICRO, BABBAGE]).stay(5000).go(SPACE).stay(5000).go([STANTON, MICRO, BABBAGE]).stay(5000);
+  assert.deepEqual(p.names(), ['New Babbage']);
+  p.go(SPACE).stay(SAME_AGAIN_MS).go([STANTON, MICRO, BABBAGE]).stay(5000);
+  assert.deepEqual(p.names(), ['New Babbage', 'New Babbage']);
+});
+
+test('a jump that ends at a target shows it, once, also when telemetry names it later', () => {
+  const p = player([STANTON, HURSTON]);
+  p.go(SPACE).stay(8000, { trip: { stage: 'travelling', target: BABBAGE, since: 10 } });
+  p.stay(1000, { trip: { stage: 'arrived', target: null, since: 20 } });
+  p.stay(1000, { trip: { stage: 'arrived', target: MICRO, since: 20 } });
+  p.go([STANTON, MICRO]).stay(5000, { trip: { stage: 'arrived', target: MICRO, since: 20 } });
+  p.stay(5000);
+  assert.deepEqual(p.shown.map((s) => [s.name, s.kind]), [['microTech', 'jump']]);
+});
+
+test('nothing while flying through, and nothing for an interrupted jump', () => {
+  const p = player().go([STANTON, HURSTON]).stay(8000, { trip: { stage: 'travelling', target: MICRO, since: 1 } });
+  assert.deepEqual(p.names(), []);
+  p.go(SPACE).stay(8000, { trip: { stage: 'interrupted', target: MICRO, since: 2 } });
+  assert.deepEqual(p.names(), []);
+});
+
+test('nothing with a missile warning or in a fight, and it is not shown later', () => {
+  const p = player().go([STANTON, HURSTON]).read({ missile: true }).stay(FIGHT_MS + 10_000);
+  assert.deepEqual(p.names(), []);
+  const q = player();
+  q.watch.danger(q.now());
+  q.go([STANTON, HURSTON]).stay(FIGHT_MS + 10_000);
+  assert.deepEqual(q.names(), []);
+  q.go([STANTON, MICRO]).stay(5000);
+  assert.deepEqual(q.names(), ['microTech']);
+});
+
+test('nothing while down or dead, in a menu or loading; where you wake up is not an arrival', () => {
+  for (const off of [{ down: true }, { playing: false }]) {
+    const p = player([STANTON, HURSTON]);
+    p.go([STANTON, MICRO]).stay(10_000, off);
+    p.go([STANTON, MICRO, BABBAGE]).stay(20_000);
+    assert.deepEqual(p.names(), []);
+    p.go([STANTON, HURSTON, LORVILLE]).stay(5000);
+    assert.deepEqual(p.names(), ['Lorville']);
+  }
+});
+
+test('it waits a moment before showing', () => {
+  const p = player().go([STANTON, HURSTON]).stay(SETTLE_MS - 250);
+  assert.deepEqual(p.names(), []);
+  p.stay(1000);
+  assert.deepEqual(p.names(), ['Hurston']);
+});
