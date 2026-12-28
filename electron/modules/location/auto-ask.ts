@@ -3,6 +3,7 @@
  * sent by typer.ts, and the player's copied text given back. No Electron or native import.
  */
 import { KEYS_OVERDUE_MS } from '../../../shared/location/route-words';
+import { OTHER_APP } from '../../../shared/location/other-app';
 import { needAsk, urgentAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
 import { badMoment, KeyWatch, MENU_KEYS, MENU_WAIT_MS, QUIET_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
 import { BROKEN_AGAIN_MS, BROKEN_IN_A_ROW, BROKEN_REST_MS, busyWith, alwaysCounts, DUE_QUIET_MS, DUE_STEADY_MS, isDue, keyKind, overLimit, STUCK_MS, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, SPACE_STEADY_MS, Steady, STEADY_MS, stillEven, unchanged, type ShipSample } from '../../../shared/location/good-moment';
@@ -105,6 +106,7 @@ const CALM: Record<string, string> = {
 export const NO_FOLDER = 'Star Citizen folder not found';
 export const BLOCKED_TEXT: Record<string, string> = {
   [NO_FOLDER]: 'Star Citizen folder not found: choose it under "Star Citizen folder".',
+  [OTHER_APP]: 'Off: your other VOIDLOG is running. Quit it (its icon by the clock) and this test app types.',
   'menu open': 'Waiting: a menu is open in the game.',
   'menu or map probably open': `Waiting: it looks like ${SEEMS['menu or map probably open']}.`,
   'chat probably open': `Waiting: it looks like ${SEEMS['chat probably open']}.`,
@@ -182,6 +184,8 @@ export type AutoDeps = {
   routeSince?(): number | null;
   /** The names of the kinds of content on it, for the log: never the content. */
   clipboardKinds?(): string;
+  /** Why another program's typing rules ours out (the test build beside the installed app); null = nothing does. */
+  otherApp?(): string | null;
   /** A better reason than "no live telemetry", when one is known. */
   noTelemetryWhy?(): string | null;
   /** The app knows what the open chat box looks like; until then it only tries while the player is not flying. */
@@ -685,6 +689,8 @@ export class AutoAsk {
     const safe = situation.situation === 'standing' || (situation.situation === 'foot' && this.#answered);
     if (!once && !safe && !d.chatLearned()) return this.#wait(NOT_LEARNED);
     const takeOff = !once && !this.#answered && flying;
+    const other = d.otherApp?.();
+    if (other) return this.#wait(other);
     const onFoot = situation.situation === 'foot';
     const hurry = !once && due;
     // on foot and not known: still in every way, the mouse too
