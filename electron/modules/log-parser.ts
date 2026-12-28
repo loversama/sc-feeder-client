@@ -860,6 +860,26 @@ export function oldLogReader(): (content: string) => Promise<void> {
     });
 }
 
+/** How long a big piece of log may hold the app before the windows, clicks and the server get a turn. */
+const SLICE_MS = 12;
+
+/**
+ * A pause in the middle of a parse. An old log's turn puts the live memory back for it, so that whoever runs
+ * meanwhile (the server's events, the windows) sees the live name and ship, never the old log's.
+ */
+async function breathe(): Promise<void> {
+    const old = aside && takeState();
+    if (old) {
+        putState(aside!);
+        aside = null;
+    }
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    if (old) {
+        aside = takeState();
+        putState(old);
+    }
+}
+
 async function parseNow(content: string, silentMode: boolean) {
     // Initialize zone system on first parse
     initializeZoneSystem();
@@ -867,7 +887,14 @@ async function parseNow(content: string, silentMode: boolean) {
     const lines = content.split('\n');
     const win = aside ? null : getMainWindow(); // an old log says nothing to the windows
 
+    // A whole Game.log or a piece of an old one is one call: without a pause the app stands still until the last line.
+    // (Parsing takes turns, so nothing else touches the parser's memory meanwhile.)
+    let paused = performance.now();
     for (const line of lines) {
+        if (performance.now() - paused > SLICE_MS) {
+            await breathe();
+            paused = performance.now();
+        }
         if (!aside) ownVehicle.noteLine(line); // the vehicle the player is in, for exact crew grouping (own-vehicle.ts)
         if (!aside) noteGoalLine(line); // where your missions' goals are, for your own compass only
         if (!line.trim()) continue; // Skip empty lines

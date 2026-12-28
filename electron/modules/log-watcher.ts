@@ -356,6 +356,7 @@ export async function rescanLogFile() {
  */
 export async function applyGameRootChange() {
     await initChannels({ reset: true });
+    await readChain; // a read in flight ends first: the rest of the old log belongs to the old memory
     resetParserState();
     getMainWindow()?.webContents.send('log-reset');
     await startWatchingLogFile();
@@ -369,6 +370,7 @@ export async function applyGameRootChange() {
 function switchChannel(c: ChannelInfo, prev: string | null) {
     switchChain = switchChain.then(async () => {
         logger.info(MODULE_NAME, `Star Citizen channel changed ${prev ?? '(none)'} -> ${c.name}; watching ${c.logPath}`);
+        await readChain;
         resetParserState();
         const win = getMainWindow();
         win?.webContents.send('log-reset');
