@@ -53,9 +53,10 @@ function* twins() {
 test('two places that both fit are both named, never only one of them', () => {
   let both = 0, tried = 0;
   for (const { a, b, input } of twins()) {
-    const got = predictJump(input)?.targets.map((t) => t.name);
+    const p = predictJump(input), got = p?.targets.map((t) => t.name);
     tried++;
-    if (!got) continue;
+    // more than these two, close together: "near" the best
+    if (!got || p!.near !== undefined) continue;
     assert.equal(got.length, 2, `${a.name} / ${b.name}`);
     assert.ok(got.includes(a.name) && got.includes(b.name));
     both++;
@@ -71,7 +72,9 @@ test('three or more that could be meant: nothing', () => {
     const all = couldBe(j);
     if (all.length < 3) continue;
     many++;
-    assert.equal(predictJump(j), null);
+    const p = predictJump(j);
+    // only where they lie close together is anything said, and then "near"
+    assert.ok(!p || (p.near !== undefined && p.targets.length === 1 && p.near <= 15_000));
   }
   assert.ok(many >= 0 && body);
 });
@@ -159,7 +162,7 @@ test('a jump: the line with its progress, and at the end an estimate once', () =
   const out = fly(new JumpWatch(), j);
   assert.deepEqual(out.map((o) => o.line?.progress ?? null), [null, 0, 0.2, 0.5, 0.8, 0.97, null, null]);
   assert.deepEqual(out.map((o) => !!o.arrived), [false, false, false, false, false, false, true, false]);
-  assert.deepEqual(out[6].arrived, { names: ["Barraclough's Main Site"], bodyId: 'nyx-i', spot: { lat: j.row[3], lon: j.row[4], height: 12_200, error: ARRIVAL_ERROR } });
+  assert.deepEqual(out[6].arrived, { names: ["Barraclough's Main Site"], marker: false, near: false, bodyId: 'nyx-i', spot: { lat: j.row[3], lon: j.row[4], height: 12_200, error: ARRIVAL_ERROR } });
 });
 
 test('broken off: the line goes and nobody is put anywhere', () => {
@@ -217,4 +220,62 @@ test('two: the compass drops the one it turns away from', () => {
     }
   }
   assert.ok(tried > 0, 'a pair that parts');
+});
+
+test('a place and an orbital marker that both fit are both said, and no spot is put', () => {
+  let seen = 0;
+  for (const bodyId of BODIES.map((b) => b[0])) {
+    const body = bodyById(bodyId)!;
+    for (const row of SURFACE_PLACES.filter((p) => p[2] === bodyId && !p[5])) for (const away of [0.5, 0.9, 1.3]) for (const from of [0, 90, 180, 270]) {
+      const j = towards(bodyId, row[1], body.radius * away, from);
+      const p = predictJump(j);
+      if (!p?.marker) continue;
+      seen++;
+      assert.equal(p.targets.length, 1);
+      const watch = new JumpWatch();
+      watch.step({ now: 0, stage: 'aligning', progress: null, distance: null, heading: j.heading, position: j.start });
+      assert.equal(watch.step({ now: 1000, stage: 'travelling', progress: 0, distance: j.length, heading: j.heading, position: null }).line?.marker, true);
+      assert.equal(watch.step({ now: 2000, stage: 'arrived', progress: 1, distance: 0, heading: null, position: null }).arrived?.spot, null);
+      return;
+    }
+  }
+  assert.fail(`no place with a marker behind it (${seen})`);
+});
+
+test('three at the start, fewer as the compass says more: then it is said', () => {
+  let later = 0;
+  for (const bodyId of BODIES.map((b) => b[0])) {
+    const body = bodyById(bodyId)!;
+    for (const row of SURFACE_PLACES.filter((p) => p[2] === bodyId && !p[5])) {
+      const j = towards(bodyId, row[1], Math.min(900_000, body.radius * 1.5), 37);
+      if (couldBe(j).length < 3 || j.length * 0.2 < 110_000) continue;
+      const watch = new JumpWatch();
+      watch.step({ now: 0, stage: 'aligning', progress: null, distance: null, heading: j.heading, position: j.start });
+      if (watch.step({ now: 1000, stage: 'travelling', progress: 0, distance: j.length, heading: j.heading, position: null }).line) continue;
+      let line = null;
+      for (const f of [0.3, 0.5, 0.6, 0.7, 0.8]) line = watch.step({ now: 1000 + f * 10_000, stage: 'travelling', progress: f, distance: j.length * (1 - f), heading: courseAt(j.start, { lat: row[3], lon: row[4] }, f), position: null }).line;
+      if (!line) continue;
+      assert.ok(line.to.some((t) => t.name === row[1]), `${bodyId} ${row[1]}`);
+      later++;
+    }
+  }
+  assert.ok(later > 0, 'some are settled later');
+});
+
+test('words with a marker', () => assert.equal(jumpWords(['A'], true), 'A or an orbital marker'));
+
+test('three and more close together: near the best of them', () => {
+  let near = 0;
+  for (const bodyId of BODIES.map((b) => b[0])) {
+    const body = bodyById(bodyId)!;
+    for (const row of SURFACE_PLACES.filter((p) => p[2] === bodyId && !p[5])) {
+      const j = towards(bodyId, row[1], Math.min(700_000, body.radius * 1.5), 37);
+      const p = predictJump(j);
+      if (p?.near === undefined) continue;
+      near++;
+      assert.ok(groundDistance(p.targets[0]!, { lat: row[3], lon: row[4] }, body.radius) <= 30_000, `${bodyId} ${row[1]}`);
+    }
+  }
+  assert.ok(near > 0);
+  assert.equal(jumpWords(['A'], false, true), 'Near A');
 });
