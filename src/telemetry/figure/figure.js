@@ -129,10 +129,12 @@ export function spread(bones, ports, angle = SPREAD) {
   }
   return { bones: out, ports: hand ? { ...ports, RightWeaponBone: hand } : ports };
 }
+// how long a warm theme's figure takes to go grey when a part is hurt, and to get its colour back
+const FADE_MS = 400;
 // each part's colour in the theme on the page, set into the objects given (or new ones)
-function dyed(into = {}) {
+function dyed(into = {}, hurt = false) {
   const id = globalThis.document?.documentElement?.dataset.theme ?? '',
-    colours = figureColours(id);
+    colours = figureColours(id, hurt);
   // Default is left as it has always been
   (into.clean ||= { value: 0 }).value = colours === figureColours('') ? 0 : 1;
   for (const [part, c] of Object.entries(colours))
@@ -173,12 +175,34 @@ export class Figure {
       const c = new THREE.Color().setStyle(TIER[tier], THREE.LinearSRGBColorSpace);
       this.zones.value[ZONES[zone]].set(c.r, c.g, c.b, 1);
     }
+    if (list.length > 0 !== !!this.hurt) {
+      this.hurt = list.length > 0;
+      this.fade();
+    }
     this.draw();
   }
   // the theme on the page has changed (or is read for the first time): only colours, nothing is built again
   recolour() {
-    this.col = dyed(this.col);
+    cancelAnimationFrame(this.fading);
+    this.col = dyed(this.col, this.hurt);
     if (this.ready) this.draw();
+  }
+  // injured or healed: the same colours, reached over a short while (at once for a still picture, a figure not shown
+  // yet, or somebody who asked for less movement)
+  fade() {
+    cancelAnimationFrame(this.fading);
+    if (!this.col) return;
+    if (!this.live || !this.ready || globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return this.recolour();
+    const to = dyed({}, this.hurt),
+      from = Object.fromEntries(Object.entries(this.col).map(([part, u]) => [part, u.value.isColor ? u.value.clone() : u.value]));
+    let start;
+    const step = (now) => {
+      const k = Math.min(1, (now - (start ??= now)) / FADE_MS);
+      for (const [part, u] of Object.entries(this.col)) if (u.value.isColor) u.value.copy(from[part]).lerp(to[part].value, k);
+      this.draw();
+      if (k < 1) this.fading = requestAnimationFrame(step);
+    };
+    this.fading = requestAnimationFrame(step);
   }
   look(real) {
     this.real.value = real ? 1 : 0;
@@ -337,7 +361,7 @@ export class Figure {
   }
   // list: [{key, id, port?, loc?, lit?}]; body: m | f
   async show(list, body = 'm', pose = 'stand') {
-    this.col ||= dyed();
+    this.col ||= dyed({}, this.hurt);
     const seq = (this.seq = (this.seq || 0) + 1),
       B = this.man.bodies[body],
       own = this.man.heads?.[body],
@@ -422,6 +446,7 @@ export class Figure {
   }
   dispose() {
     cancelAnimationFrame(this.q);
+    cancelAnimationFrame(this.fading);
     this.seq = -1;
     for (const g of this.shown.values()) g.traverse((o) => o.material?.dispose());
     for (const v of this.geo.values()) v.forEach((o) => o.g.dispose());

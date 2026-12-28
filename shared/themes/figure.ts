@@ -54,34 +54,57 @@ function fromLch(L: number, C: number, h: number): Rgb {
   ].map(encoded) as Rgb;
 }
 
-/** Red to yellow, degrees of OKLab hue: where the injury colours are. */
-const WARM = [0, 115] as const;
-export const isWarm = (accent: string) => {
+/**
+ * Red to yellow-green, degrees of OKLab hue: where the injury colours are. A theme there has its colour on a healthy
+ * person only; once a part is hurt, the rest goes nearly grey.
+ */
+const WARM = [0, 140] as const;
+const degreesOf = (accent: string): [chroma: number, hue: number] => {
   const [, C, h] = lch(hex(accent));
-  const degrees = ((h * 180) / Math.PI + 360) % 360;
+  return [C, ((h * 180) / Math.PI + 360) % 360];
+};
+export const isWarm = (accent: string) => {
+  const [C, degrees] = degreesOf(accent);
   return C > 0.03 && degrees >= WARM[0] && degrees <= WARM[1];
 };
-/** How much of the accent's strength a warm theme's person keeps. */
-const WARM_KEEPS = 0.22;
-/** Yellow-green still stands close to the amber of an injury: half as strong. */
-const isLime = (accent: string) => {
-  const [, C, h] = lch(hex(accent));
-  const degrees = ((h * 180) / Math.PI + 360) % 360;
-  return C > 0.03 && degrees > WARM[1] && degrees <= 140;
-};
-const LIME_KEEPS = 0.5;
+/** How much of the accent's strength a warm theme's person keeps while somebody is hurt. */
+const HURT_KEEPS = 0.22;
 
-/** `id`: the theme on the page ('' or unknown: Default). */
-export function figureColours(id: string): FigureColours {
+/**
+ * Chosen by eye, so that the warm looks differ from each other: hue (OKLab degrees), strength (of Default's, part by
+ * part) and lighter (+) or darker (-).
+ */
+const HEALTHY: Record<string, { hue: number; strength: number; light: number }> = {
+  argo: { hue: 62, strength: 0.95, light: 0 }, // orange-ochre
+  drake: { hue: 72, strength: 0.66, light: -0.07 }, // amber-brown
+  esperia: { hue: 33, strength: 0.9, light: -0.03 }, // red
+  vanduul: { hue: 12, strength: 0.42, light: 0.02 }, // bone rose
+  greys: { hue: 92, strength: 0.36, light: 0.03 }, // sand
+  banu: { hue: 122, strength: 0.8, light: 0 }, // lime
+};
+/** Three greens close together: apart by lightness and strength. */
+const APART: Record<string, { strength: number; light: number }> = {
+  kruger: { strength: 1.1, light: -0.06 },
+  mirai: { strength: 1.2, light: 0.02 },
+  misc: { strength: 0.6, light: 0.04 },
+};
+
+/** `id`: the theme on the page ('' or unknown: Default). `hurt`: a part of the person is injured. */
+export function figureColours(id: string, hurt = false): FigureColours {
   const theme = themeById(id);
   if (theme === DEFAULT_THEME) return DEFAULT_PARTS;
   const from = lch(hex(DEFAULT_THEME.color.acc));
   const to = lch(hex(theme.color.acc));
-  const keeps = isWarm(theme.color.acc) ? WARM_KEEPS : isLime(theme.color.acc) ? LIME_KEEPS : 1;
-  const strength = Math.min(1.15, to[1] / from[1]) * keeps;
+  const warm = isWarm(theme.color.acc);
+  const own = warm ? HEALTHY[theme.id] : undefined;
+  const apart = APART[theme.id];
+  const plain = Math.min(1.15, to[1] / from[1]);
+  const strength = warm && hurt ? plain * HURT_KEEPS : own ? own.strength : plain * (apart?.strength ?? (warm ? 0.75 : 1));
+  const hue = own && !hurt ? (own.hue * Math.PI) / 180 : to[2];
+  const light = warm && hurt ? 0 : (own?.light ?? apart?.light ?? 0);
   const turn = (c: Rgb): Rgb => {
     const [L, C, h] = lch(c);
-    return fromLch(L, C * strength, to[2] + (h - from[2]));
+    return fromLch(L + light, C * strength, hue + (h - from[2]));
   };
   return Object.fromEntries(Object.entries(DEFAULT_PARTS).map(([part, c]) => [part, turn(c)])) as FigureColours;
 }
