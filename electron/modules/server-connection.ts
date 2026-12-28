@@ -24,6 +24,7 @@ import { countLogUpload, countTelemetryUpload, countDropped, pushDebugEvent } fr
 import type { TelemetryUploadPayload } from './telemetry/telemetry-service';
 import { ServerLink, makePrepareAuth, type LinkSocket, type LinkStatus } from './server-link';
 import { LogPieceQueue, type PieceHooks } from './log-piece-queue';
+import type { MotionLink } from './location/motion-stream';
 
 const MODULE_NAME = 'ServerConnection';
 
@@ -196,6 +197,18 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string,
   if (payload.kind !== 'map' && payload.kind !== 'position') countTelemetryUpload(payload.kind === 'snapshot' ? 'snapshot' : 'events', bytes, payload.kind === 'events' ? payload.events.length : 0);
   return true;
 }
+
+/** The live movement stream (location/motion-stream.ts): only while the server says so and we are online and signed in. */
+export const motionLink: MotionLink = {
+  perSecond: () => (link.authenticated && !getOfflineMode() && getAuthStatus().isAuthenticated ? link.motionPerSecond : 0),
+  connection: () => link.stats.authenticated,
+  send({ n, at, position }, onRefused) {
+    if (offlineAt(getOfflinePeriods(), Date.parse(position.fixAt))) return false;
+    return link.sendVolatile('submit_telemetry', { clientId: getPersistedClientId(), kind: 'motion', n, at, position }, (ack?: { ok?: boolean; error?: string }) => {
+      if (ack?.ok === false) onRefused(ack.error ?? 'unknown');
+    });
+  },
+};
 
 /** Kept until the server has it (log-piece-queue.ts); meanwhile we make sure we are (re)connecting. */
 export function ensureConnectedAndSendLogChunk(chunk: string, channel?: string, hooks: PieceHooks = {}): void {
