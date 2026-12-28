@@ -1,5 +1,9 @@
 import EventEmitter from 'events';
+import { app } from 'electron';
+import { performance } from 'node:perf_hooks';
 import { io } from 'socket.io-client';
+import WebSocket from 'ws';
+import { LiveLink } from './live-link';
 import * as logger from './logger';
 import {
   getAuthStatus,
@@ -65,14 +69,32 @@ const link = new ServerLink({
   log: (level, msg) => logger[level](MODULE_NAME, msg),
 });
 
+/** The second connection for live values (live-link.ts): only when the server names one for a signed-in user. */
+const live = new LiveLink({
+  open: (url, options) => new WebSocket(url, options),
+  ask: () => link.ask('live_ticket', { v: 1 }, 10_000),
+  now: () => performance.now(),
+  random: Math.random,
+  allowLocal: /^wss?:\/\/(localhost|127\.0\.0\.1)(:|\/|$)/.test(SERVER_URL),
+  version: app?.getVersion?.() ?? '',
+  log: (line) => logger.info(MODULE_NAME, line),
+});
+const useLive = (data: unknown, fromEvent: boolean) => live.use(getAuthStatus().isAuthenticated ? data : null, fromEvent);
+
 function sendConnectionStatus(status: LinkStatus, attempts: number, nextDelay?: number) {
   logger.info(MODULE_NAME, `Connection status update: ${status} (attempts: ${attempts}${nextDelay !== undefined ? `, nextDelay: ${nextDelay}ms` : ''})`);
   getMainWindow()?.webContents.send('connection-status-changed', status, attempts, nextDelay);
 }
 
-link.on('status', (status: LinkStatus, _prev: LinkStatus, attempt: number) => sendConnectionStatus(status, attempt));
+link.on('status', (status: LinkStatus, _prev: LinkStatus, attempt: number) => {
+  // it lives only as long as the main connection is signed in
+  if (status !== 'connected') live.close();
+  sendConnectionStatus(status, attempt);
+});
+link.on('live', (data: unknown) => useLive(data, true));
 link.on('reconnect-scheduled', (attempt: number, delay: number) => sendConnectionStatus('disconnected', attempt, delay));
-link.on('authenticated', () => {
+link.on('authenticated', (data: unknown) => {
+  useLive(data, false);
   connectionEvents.emit(everAuthenticated ? 'reconnected' : 'connected');
   everAuthenticated = true;
   connectionEvents.emit('authenticated');
@@ -180,6 +202,24 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string,
   }
   const body = { clientId: getPersistedClientId(), ...(channel ? { channel } : {}), ...payload };
   const bytes = JSON.stringify(body).length;
+  // events never go the live way
+  const kind = payload.kind === 'events' ? null : payload.kind;
+  // a position that ends goes both ways, at once; its answer is the main connection's
+  const ending = payload.kind === 'position' && !payload.position;
+  if (ending) live.send('position', body);
+  else if (kind) {
+    const way = live.way(kind);
+    // not now: nothing is dropped, the caller tries again with the newest
+    if (way === 'wait' || (way === 'main' && live.held(kind))) return false;
+    if (way === 'live') {
+      const taken = live.send(kind, body, (error) => {
+        countDropped(count);
+        onRefused?.(error);
+      });
+      if (taken && kind === 'snapshot') countTelemetryUpload('snapshot', bytes, 0);
+      return taken;
+    }
+  }
   const sent = link.sendWithAck('submit_telemetry', body, (ack?: { ok?: boolean; error?: string }) => {
     if (!ack || ack.ok === false) {
       countDropped(count);
@@ -200,21 +240,32 @@ export function sendTelemetry(payload: TelemetryUploadPayload, channel?: string,
 
 /** The live movement stream (location/motion-stream.ts): only while the server says so and we are online and signed in. */
 export const motionLink: MotionLink = {
-  perSecond: () => (link.authenticated && !getOfflineMode() && getAuthStatus().isAuthenticated ? link.motionPerSecond : 0),
-  connection: () => link.stats.authenticated,
+  perSecond: () => {
+    if (!link.authenticated || getOfflineMode() || !getAuthStatus().isAuthenticated) return 0;
+    const way = live.way('motion');
+    return way === 'live' ? live.perSecond() : way === 'main' ? link.motionPerSecond : 0;
+  },
+  connection: () => link.stats.authenticated + live.generation,
   send({ v, n, at, position }, onRefused) {
     if (offlineAt(getOfflinePeriods(), Date.parse(position.fixAt))) return false;
-    return link.sendVolatile('submit_telemetry', { clientId: getPersistedClientId(), kind: 'motion', v, n, at, position }, (ack?: { ok?: boolean; error?: string }) => {
+    const body = { clientId: getPersistedClientId(), kind: 'motion', v, n, at, position };
+    const way = live.way('motion');
+    if (way !== 'main') return way === 'live' && live.send('motion', body, onRefused);
+    return link.sendVolatile('submit_telemetry', body, (ack?: { ok?: boolean; error?: string }) => {
       if (ack?.ok === false) onRefused(ack.error ?? 'unknown');
     });
   },
   takes: () => {
     const on = motionLink.perSecond() > 0;
+    if (live.way('now') === 'live') return on ? live.takes() : { ship: false, jump: false };
     return { ship: on && link.motionShip, jump: on && link.motionJump };
   },
   sendNow(message, onRefused) {
     if (offlineAt(getOfflinePeriods(), Date.now())) return false;
-    return link.sendIfConnected('submit_telemetry', { clientId: getPersistedClientId(), kind: 'now', ...message }, (ack?: { ok?: boolean; error?: string }) => {
+    const body = { clientId: getPersistedClientId(), kind: 'now', ...message };
+    const way = live.way('now');
+    if (way !== 'main') return way === 'live' && live.send('now', body, onRefused);
+    return link.sendIfConnected('submit_telemetry', body, (ack?: { ok?: boolean; error?: string }) => {
       if (ack?.ok === false) onRefused(ack.error ?? 'unknown');
     });
   },
