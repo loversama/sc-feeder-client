@@ -163,6 +163,22 @@ test('TelemetryState: after a minute of silence overlays and map drop the state,
   assert.deepEqual(s.tick(90_000), []);
 });
 
+test('TelemetryState: a ship destroyed during a silence, waking at a med bed, leaves no ride behind', () => {
+  const s = new TelemetryState();
+  for (let t = 0; t <= 1000; t += 100) s.applyFrame({ ...actorFrame(), ...vehicleFrame() }, t);
+  const out: Array<{ type: string; summary: string; at: string }> = [];
+  const dead = { events: { events: [{ type: 'GAME_EVENT_TYPE_ACTOR_DEAD' }, { type: 'GAME_EVENT_TYPE_ACTOR_DOWNED' }] } };
+  // twenty silent seconds, then the person only
+  out.push(...s.applyFrame({ ...actorFrame(), ...dead }, 21_000));
+  for (let t = 21_500; t <= 33_000; t += 500) out.push(...s.applyFrame(actorFrame(), t));
+  assert.deepEqual(
+    out.filter((e) => e.type.startsWith('player_') || e.type.startsWith('vehicle_')).map((e) => [e.summary, Date.parse(e.at)]),
+    [['Died in AEGS Gladius', 21_000], ['Left AEGS Gladius', 1000]],
+  );
+  assert.equal(s.self(33_000).ship, undefined);
+  assert.equal(s.buildSharedSnapshot({}, 33_000).vehicle, undefined);
+});
+
 test('TelemetryState: a crew role change says it plainly, not as game constants', () => {
   const s = new TelemetryState();
   s.applyFrame({ actor: { state: { crew_role: 'ACTOR_CREW_ROLE_UNSPECIFIED' } } }, 100);
