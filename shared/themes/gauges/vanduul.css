@@ -1,5 +1,5 @@
 :root[data-theme='vanduul'] {
   /* ---- speed: a scratched outline, nothing under it ---- */
-  & .tl .hero .bg { opacity: 1; & .area { display: none; } & .line { stroke: #ff5a74; stroke-width: 2.6; stroke-linejoin: miter; } }
+  & .tl .hero .bg { opacity: 1; & .area { display: none; } & .line { stroke: #ff5a62; stroke-width: 2.6; stroke-linejoin: miter; } }
   & .tl .sides .tl-bar { transform: skewX(-38deg); -webkit-mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px); mask-image: repeating-linear-gradient(90deg, #000 0 4px, transparent 4px 6px); }
 }
