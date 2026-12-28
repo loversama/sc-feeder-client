@@ -338,19 +338,37 @@ const greys: Dial = {
   at: (i, n) => middle(i, n, 66),
 };
 
-/* ---- Tumbril: four thick plain arcs, bolted at their ends ---- */
+/* ---- Tumbril: four plain solid arcs with bolts between them, a rust circle inside ---- */
 const tumbril: Dial = {
-  ship: 0.84,
-  still: [{ d: BETWEEN.map((d) => dot(d, 84, 2.2)).join(''), ink: 'acc2' }],
+  ship: 0.97,
+  fine: true,
+  still: [{ d: BETWEEN.map((d) => dot(d, 83.5, 1.9)).join(''), ink: 'acc2' }],
   turn: [],
   side: (i, n, level) => {
     const all = reach(i, n, 9), [c, d] = part(all, i, n, level);
     return [
-      { d: band(all[0], all[1], 77, 91), ink: 'side', o: 0.26 },
-      ...(level > 0 ? [{ d: band(c, d, 77, 91), ink: 'side' as const }] : [{ d: band(all[0], all[1], 77, 91), ink: 'side' as const, w: 1.5 }]),
+      { d: band(all[0], all[1], 80, 87), ink: 'side', o: level > 0 ? 0.24 : 0.4 },
+      ...(level > 0 ? [{ d: band(c, d, 80, 87), ink: 'side' as const }] : [{ d: band(all[0], all[1], 80, 87), ink: 'side' as const, w: 1.1 }]),
     ];
   },
-  at: (i, n) => middle(i, n, 67),
+  at: (i, n) => middle(i, n, 70.5),
+};
+
+/* ---- Kruger: every side in a slim ivory case, filled to its strength ---- */
+const kruger: Dial = {
+  ship: 0.95,
+  fine: true,
+  still: [],
+  turn: [],
+  side: (i, n, level) => {
+    const all = short(i, n, 34.8), [c, d] = part(all, i, n, level);
+    return [
+      { d: band(all[0], all[1], 80, 88), ink: 'side', o: level > 0 ? 0.13 : 0.3 },
+      ...(level > 0 ? [{ d: band(c, d, 81.6, 86.4), ink: 'side' as const }] : []),
+      { d: band(all[0], all[1], 80, 88), ink: 'acc2', w: 0.9 },
+    ];
+  },
+  at: (i, n) => middle(i, n, 70.5),
 };
 
 /* ---- Gatac: eight sides, plates in layers, bright pieces on the corners ---- */
@@ -436,5 +454,5 @@ const vanduul: Dial = {
   at: (i, n) => middle(i, n, 67),
 };
 
-const DIALS: Record<string, Dial> = { banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
+const DIALS: Record<string, Dial> = { kruger, banu, origin, aegis, crusader, misc, mirai, co, greycat, greys, tumbril, gatac, esperia, vanduul };
 export const dialOf = (theme: string): Dial | null => DIALS[theme] ?? null;
