@@ -1,4 +1,4 @@
-import { pageMayHaveSignIn, senderMayHaveSignIn, siteUrl } from './site-guard';
+import { isOwnPage, pageMayHaveSignIn, senderMayHaveSignIn, siteUrl } from './site-guard';
 import { cancelBrowserSignIn, signInThroughBrowser } from './browser-sign-in';
 import { ownName } from '../../shared/own-name';
 import Store from './settings-store';
@@ -18,6 +18,7 @@ import { updateTrayMenu } from './tray-manager';
 import { getSecureClientId } from './secure-client-id-manager';
 import { LoginKeeper, ownerOf, readRenewal, type LoginUser } from './login-keeper';
 import { sweepRefreshCookies } from './refresh-cookies';
+import { clearDefaultSignIn } from './web-sign-in-clear';
 import { signOut } from './sign-out';
 
 const MODULE_NAME = 'AuthManager';
@@ -237,9 +238,7 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
     // 2. Clear main session storage and cookies
     try {
         const defaultSession = session.defaultSession;
-        await defaultSession.clearStorageData({
-            storages: ['cookies', 'localstorage']
-        });
+        await clearDefaultSignIn(defaultSession, [siteUrl(), 'https://voidlog.gg', 'https://www.voidlog.gg', 'https://killfeed.sinfulshadows.com']);
         logger.info(MODULE_NAME, 'Cleared default session storage and cookies');
     } catch (error) {
         logger.error(MODULE_NAME, 'Failed to clear default session data:', error);
@@ -298,7 +297,7 @@ export async function clearAllAuthDataComprehensive(): Promise<void> {
     // 4. Clear all webContents instances' session storage
     try {
         webContents.getAllWebContents().forEach(wc => {
-            if (!wc.isDestroyed()) {
+            if (!wc.isDestroyed() && !isOwnPage(wc.getURL())) { // the app's own windows keep their settings
                 // Execute JavaScript to clear sessionStorage and localStorage
                 wc.executeJavaScript(`
                     try {

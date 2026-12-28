@@ -3,6 +3,7 @@
  * The Org or Party tab of one account: everybody as large or small panels or as a table, filtered and searched. A
  * click opens the person in the Telemetry page's own views; Back returns here, to the same place in the list.
  */
+import { accountStore } from '../per-account';
 import { PLACES } from '../cams/place';
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch, provide } from 'vue';
 import { roomFor } from '../layout/grid';
@@ -20,7 +21,7 @@ import type { Tile } from '../cams/rules/tiles';
 import { useTelemetry } from '../useTelemetry';
 import { agoText } from '../../../shared/telemetry/live-model';
 
-const props = defineProps<{ api: WallApi; kind: 'org' | 'party' }>();
+const props = defineProps<{ api: WallApi; kind: 'org' | 'party'; account: string | null }>();
 
 /** The org choice of 0.3.3x: '' = all of them. */
 const ORG_KEY = 'telemetry.orgShown';
@@ -34,7 +35,8 @@ const HIDE_KEY = 'telemetry.overview.hideMe';
 const orgs = ref<string[]>([]);
 /** Party: only the own log knows of one; PartyNames says so instead of "not in a party". */
 const alone = ref(false);
-const tag = ref(localStorage.getItem(ORG_KEY) ?? '');
+const mine = accountStore(localStorage, props.account);
+const tag = ref(mine.get(ORG_KEY) ?? '');
 const answered = ref(props.kind === 'party');
 const signedOut = ref(false);
 const offline = ref(false);
@@ -110,8 +112,8 @@ watch(
   { immediate: true },
 );
 /** Org only: whether your own panel is left out, on this device. */
-const hideMe = ref(props.kind === 'org' && localStorage.getItem(HIDE_KEY) === '1');
-const setHideMe = (on: boolean) => localStorage.setItem(HIDE_KEY, (hideMe.value = on) ? '1' : '0');
+const hideMe = ref(props.kind === 'org' && mine.get(HIDE_KEY) === '1');
+const setHideMe = (on: boolean) => mine.set(HIDE_KEY, (hideMe.value = on) ? '1' : '0');
 const items = computed(() => withoutSelf(frame.value.tiles, hideMe.value ? host.selfId() : null).map((t) => itemOf(t, frame.value.doing.get(t.id))));
 const count = computed(() => counts(items.value));
 const filter = ref<Filter>('all');
@@ -159,7 +161,7 @@ const picture = ref<(typeof PICTURES)[number]>(PICTURES.find((p) => p === localS
 const setPicture = (p: (typeof PICTURES)[number]) => localStorage.setItem(PICTURE_KEY, (picture.value = p));
 function pickOrg(t: string) {
   if (t !== tag.value) auto.value = null;
-  localStorage.setItem(ORG_KEY, (tag.value = t));
+  mine.set(ORG_KEY, (tag.value = t));
 }
 
 /** Who has the page to themselves. */
@@ -274,7 +276,7 @@ const empty = computed(() => {
         </div>
       </div>
     </header>
-    <PartyNames v-if="kind === 'party' && !signedOut" :api="api" @alone="alone = $event" />
+    <PartyNames v-if="kind === 'party' && !signedOut" :api="api" :account="account" @alone="alone = $event" />
     <div class="mid" :class="{ paneled: panel }">
       <div ref="scroller" class="scroll" :class="{ sideways }" @scroll="onScroll" @wheel="onWheel">
         <p v-if="!list.length" v-show="!alone" class="tl-empty msg" role="status" data-test="ov-empty">{{ empty }}</p>

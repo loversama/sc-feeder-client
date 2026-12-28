@@ -1,5 +1,6 @@
 <script setup lang="ts">
 /** One account's wall: which party and orgs are shown, what to say when there is nobody, and your own camera. */
+import { accountStore } from '../per-account';
 import { PLACES } from '../cams/place';
 import { computed, onBeforeUnmount, onMounted, ref, watch, provide } from 'vue';
 import CamsWall from '../cams/CamsWall.vue';
@@ -14,7 +15,8 @@ import { liveGear } from '../../../shared/telemetry/live-gear';
 import type { LiveKit } from '../../../electron/modules/kit-store';
 import type { SelfCam } from '../../../shared/telemetry/bodycam-types';
 
-const props = defineProps<{ api: NonNullable<NonNullable<Window['voidlogTelemetry']>['wall']> }>();
+const props = defineProps<{ api: NonNullable<NonNullable<Window['voidlogTelemetry']>['wall']>; account: string | null }>();
+const mine = accountStore(localStorage, props.account);
 
 /** The groups picked, as saved; `ROOM_KEY` is what an earlier version kept. */
 const PICK_KEY = 'telemetry.cams.groups';
@@ -63,7 +65,7 @@ const empty = computed(() => {
 
 function choose(key: string) {
   picked.value = pick(chosen.value, key, orgs.value);
-  localStorage.setItem(PICK_KEY, JSON.stringify(picked.value));
+  mine.set(PICK_KEY, JSON.stringify(picked.value));
 }
 
 const effect = ref<boolean | undefined>(localStorage.getItem(EFFECT_KEY) === null ? undefined : localStorage.getItem(EFFECT_KEY) === 'on');
@@ -99,7 +101,7 @@ async function askOrgs() {
   if (offline.value) return void (again = setTimeout(askOrgs, 10_000));
   const listed: unknown[] = Array.isArray(r!.body?.orgs) ? r!.body.orgs : [];
   orgs.value = [...new Set(listed.map((o: any) => String(o?.tag ?? '').toUpperCase()).filter(Boolean))];
-  picked.value = saved(localStorage.getItem(PICK_KEY), localStorage.getItem(ROOM_KEY), orgs.value);
+  picked.value = saved(mine.get(PICK_KEY), mine.get(ROOM_KEY), orgs.value);
   known.value = true;
 }
 onBeforeUnmount(() => {

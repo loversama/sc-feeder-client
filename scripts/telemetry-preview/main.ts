@@ -364,6 +364,8 @@ if (q.get('layout') !== 'auto') localStorage.setItem('telemetry.overview.layout'
 if (made && !q.has('still')) setInterval(() => (window as any).__wall.push(), 3000);
 window.voidlogTelemetry = {
   wall: wallFake,
+  // signed in, as the app is wherever these pages show anybody: choices are kept per account
+  accountId: async () => 'me',
   cams: (v: boolean) => {
     (window as any).__camCalls.push(`cams:${v}`);
     if (v) setTimeout(() => onCams(camWall as any), 50);
