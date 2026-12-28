@@ -430,7 +430,7 @@ export class EventDatabase {
    * Counting reads the whole table (0.04 s at 29,000 events), so it waits until the limit can have been reached.
    */
   private trim(): void {
-    if (--this.savesUntilCount > 0) return;
+    if (!this.isInitialized || --this.savesUntilCount > 0) return;
     const excess = this.getEventCount() - this.MAX_LOCAL_EVENTS;
     this.savesUntilCount = Math.max(-excess, Math.floor(this.MAX_LOCAL_EVENTS / 500));
     if (excess <= 0) return;

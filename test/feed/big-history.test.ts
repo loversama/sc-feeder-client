@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import Database from 'better-sqlite3';
+import { EventDatabase } from '../../electron/modules/event-database';
 import { EventStore } from '../../electron/modules/event-store';
 
 const T0 = Date.parse('2026-12-01T00:00:00Z');
@@ -13,7 +14,7 @@ const event = (id: string, ms: number) => ({ id, timestamp: new Date(T0 + ms).to
 test('with 29,000 events saved, the next ones do not count them all again', async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'voidlog-big-'));
   process.env.FEED_TEST_DIR = dir;
-  const first = new EventStore();
+  const first = new EventDatabase();
   await first.initialize();
   first.close();
   const file = fs.readdirSync(dir, { recursive: true }).map(String).find((f) => f.endsWith('events.db'))!;
