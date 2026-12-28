@@ -73,3 +73,22 @@ test('a new reading does not say level: climb, speed and course stand until the 
   // another body, or nothing heard for long: nothing is taken over
   assert.equal(learnFrom(c, startCarry(pointOf(body, c, c.at), c.at + 60_000, body.system)).climb, 0);
 });
+
+/** High up the game says no heading, climb or height, only the speed: here 380 of 430 m/s upwards, on a course of 167. */
+test('no heading and no climb: the way and the climb come from readings, and nothing is said of an unknown climb', () => {
+  const along = Math.sqrt(430 ** 2 - 380 ** 2), dark: Motion = { aboard: true, heading: null, speed: 430, climb: null, altitude: null, landed: false, quantum: false };
+  const at = (s: number) => pointOf(body, { lat: start.lat + (along * s * Math.cos((167 * Math.PI) / 180) * 180) / (Math.PI * body.radius), lon: start.lon + (along * s * Math.sin((167 * Math.PI) / 180) * 180) / (Math.PI * body.radius * Math.cos((start.lat * Math.PI) / 180)), height: start.height + 380 * s }, T + s * 1000);
+  let c = startCarry(at(0), T, body.system);
+  c = carryOn(c, dark, T + 500);
+  assert.equal(c.noClimb, true);
+  for (let s = 1; s <= 8; s++) {
+    c = carryOn(c, dark, T + s * 1000);
+    c = learnFrom(c, startCarry(at(s), T + s * 1000, body.system));
+  }
+  assert.ok(Math.abs(c.course! - 167) < 3, `course ${c.course}`);
+  assert.ok(Math.abs(c.climb - 380) < 15 && !c.noClimb, `climb ${c.climb}`);
+  // and between readings it goes on, upwards too
+  const on = carryOn(carryOn(c, dark, c.at + 1000), dark, c.at + 2000);
+  assert.ok(Math.abs(on.height - c.height - 760) < 30, `${on.height - c.height} m up`);
+  assert.ok(Math.abs(on.course! - 167) < 3);
+});
