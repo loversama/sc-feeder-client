@@ -208,6 +208,13 @@ export const motionLink: MotionLink = {
       if (ack?.ok === false) onRefused(ack.error ?? 'unknown');
     });
   },
+  takesShip: () => link.motionShip && motionLink.perSecond() > 0,
+  sendShip(ship, onRefused) {
+    if (offlineAt(getOfflinePeriods(), Date.now())) return false;
+    return link.sendVolatile('submit_telemetry', { clientId: getPersistedClientId(), kind: 'ship', ...ship }, (ack?: { ok?: boolean; error?: string }) => {
+      if (ack?.ok === false) onRefused(ack.error ?? 'unknown');
+    });
+  },
 };
 
 /** Kept until the server has it (log-piece-queue.ts); meanwhile we make sure we are (re)connecting. */
