@@ -3,7 +3,7 @@
  * sent by typer.ts, and the player's copied text given back. No Electron or native import.
  */
 import { needAsk, urgentAsk, type AskInput, type AskReason, type Situation } from '../../../shared/location/ask';
-import { badMoment, KeyWatch, QUIET_MS, SCREEN_WAIT_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
+import { badMoment, KeyWatch, MENU_KEYS, MENU_WAIT_MS, QUIET_MS, VK, WATCHED_KEYS, type MomentInput } from '../../../shared/location/moment';
 import { BROKEN_AGAIN_MS, BROKEN_REST_MS, busyWith, FLYING_EVERY_MS, FOOT_AT_MOST_MS, FOOT_STILL_MS, GOOD_M, GOOD_OF_HEIGHT, SPACE_STEADY_MS, Steady, unchanged, type ShipSample } from '../../../shared/location/good-moment';
 import { parseShowLocation, type Vec } from '../../../shared/location/geo';
 import { sendShowLocation, type Keys } from './typer';
@@ -52,17 +52,20 @@ const CLIPBOARD_WAIT = 'the clipboard holds something that could not be put back
 const NOT_IN_FRONT = 'game not in front';
 const NOTHING = 'nothing to ask';
 const VK_LBUTTON = 0x01;
+/** What is said while only a guess is in the way. */
+const CHECKING = 'Checking your position.';
 /** By the reason as logged. */
 export const NO_FOLDER = 'Star Citizen folder not found';
 export const BLOCKED_TEXT: Record<string, string> = {
   [NO_FOLDER]: 'Star Citizen folder not found: choose it under "Star Citizen folder".',
   [SLOW_WAIT]: 'No coordinates came back the last times. It tries again in a few minutes; typing /showlocation once starts it at once.',
   'menu open': 'Waiting: a menu is open in the game.',
-  'menu or map probably open': 'Waiting: a menu or map seems to be open in the game (Esc closes it).',
-  'chat probably open': "Waiting: the game's chat seems to be open.",
-  'chat hidden (F12)': "Waiting: the game's chat is hidden (F12).",
-  'console probably open': "Waiting: the game's console seems to be open.",
-  'camera mode': 'Waiting: the camera mode is on.',
+  // guessed from keys, so nothing to close is named
+  'menu or map probably open': CHECKING,
+  'chat probably open': CHECKING,
+  'chat hidden (F12)': CHECKING,
+  'console probably open': CHECKING,
+  'camera mode': CHECKING,
   'caps lock': 'Waiting: Caps Lock is on.',
   [NOT_IN_FRONT]: 'Waiting: the game is not the window in front.',
   [CLIPBOARD_WAIT]: "Waiting: what is on your clipboard (files, a see-through picture, or something private) can't be given back. Copy some text.",
@@ -151,6 +154,8 @@ export const TAKE_OFF_QUIET_MS = 3000;
 export class AutoAsk {
   #d: AutoDeps;
   #watch = new KeyWatch();
+  /** How the ship flew when last compared: a change shows somebody at the controls. */
+  #course: ShipSample | null = null;
   #held = new Set<number>();
   /** The game was seen not to be the window in front. */
   #away = false;
@@ -379,7 +384,12 @@ export class AutoAsk {
       // only presses the game saw change its chat and screens
       // Tab with Alt is the player leaving for another window, not a map
       // Tab in a ship's seat is the radar ping, not a map
-      if (down && !this.#held.has(vk) && inFront && !(vk === VK.tab && (d.keys.down(VK_ALT) || d.moment(now).seated)) && this.#watch.press(vk, now)) this.#answered = false;
+      // aboard, Tab and I open neither
+      if (down && !this.#held.has(vk) && inFront && !(vk === VK.tab && d.keys.down(VK_ALT)) && !((vk === VK.tab || vk === VK.i) && d.moment(now).seated)) {
+        if (this.#watch.press(vk, now)) this.#answered = false;
+        if (MENU_KEYS.includes(vk)) this.#course = null;
+      }
+      if (down && inFront && vk === VK.f4) this.#watch.cameraHeld(now);
       if (down) this.#held.add(vk);
       else this.#held.delete(vk);
     }
@@ -392,8 +402,13 @@ export class AutoAsk {
     const idle = d.keys.inputIdleMs?.();
     if (inFront && idle !== undefined && now - idle > this.#ownUntil) this.#lastKeyAt = Math.max(this.#lastKeyAt ?? 0, now - idle);
     // a stick or pad counts like a key; looked at only while the game is in front
-    if (inFront && d.keys.sticks?.()) this.#lastKeyAt = now;
+    const stick = inFront && !!d.keys.sticks?.();
+    if (stick) this.#lastKeyAt = now;
     const seen = d.moment(now);
+    // any sign of flying or walking ends a guessed menu or map at once
+    const turned = !!seen.seated && !!seen.ship && !!this.#course && !unchanged(this.#course, seen.ship);
+    if (seen.ship && (turned || !this.#course)) this.#course = seen.ship;
+    if (stick || turned || (inFront && !d.keys.mouseHeld?.() && d.keys.anyHeld(MENU_KEYS))) this.#watch.flying();
     this.#isSteady = this.#steady.next(seen.ship, now);
     this.#isSteadyLong = this.#steadyLong.next(seen.ship, now);
     if (inFront && seen.ship && seen.ship.speed >= 1 && d.keys.down(VK_LBUTTON)) this.#lastShotAt = now;
@@ -664,7 +679,7 @@ export class AutoAsk {
     // a map or menu that may be open swallows the keys: that is no reason to stop, once
     if (this.#watch.screenMaybeOpen && !this.#explained) {
       this.#explained = true;
-      this.#holdUntil = d.now() + SCREEN_WAIT_MS;
+      this.#holdUntil = d.now() + MENU_WAIT_MS;
       return this.note('no answer, a menu or map may be open: once more when it is shut');
     }
     if (++this.#failures < 2) return this.note('no answer');

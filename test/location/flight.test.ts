@@ -9,7 +9,7 @@ import { ALL_BODIES, bodyById, groundDistance, pointOf, siteNamed, step } from '
 import { LocationService, SETTLE_MS } from '../../electron/modules/location/location-service';
 import { SURFACE_PLACES } from '../../shared/location/data';
 import { MAX_SENT_ERROR, positionOf, PositionSender } from '../../electron/modules/location/position-sender';
-import { KeyWatch, MENU_WAIT_MS, SCREEN_WAIT_MS, VK } from '../../shared/location/moment';
+import { KeyWatch, MENU_WAIT_MS, VK } from '../../shared/location/moment';
 import { RouteRun, type Route, type RouteInput } from '../../shared/location/route';
 
 const T = Date.UTC(2026, 11, 27, 15, 45, 0);
@@ -165,17 +165,17 @@ test('a point in open space without a system is not "no position" for the route'
   assert.ok(v.distance! > 0);
 });
 
-test('menu and map keys: shut again, ten seconds; possibly open, a minute at most', () => {
+test('menu and map keys: believed for ten seconds at the most', () => {
   for (const vk of [VK.f1, VK.f2, VK.i, VK.f11, VK.tab]) {
     const w = new KeyWatch();
     for (let presses = 1; presses <= 4; presses++) {
       w.press(vk, T + presses * 1000);
-      const wait = presses % 2 ? SCREEN_WAIT_MS : MENU_WAIT_MS;
+      const wait = MENU_WAIT_MS;
       assert.equal(w.open(T + presses * 1000 + wait - 1), 'screen', `key ${vk}, ${presses} presses`);
       assert.equal(w.open(T + presses * 1000 + wait), null, `key ${vk}, ${presses} presses`);
     }
   }
-  assert.deepEqual([MENU_WAIT_MS, SCREEN_WAIT_MS], [10_000, 60_000]);
+  assert.equal(MENU_WAIT_MS, 10_000);
 });
 
 test('a name that could be many places is none', () => {

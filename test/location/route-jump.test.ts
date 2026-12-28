@@ -75,7 +75,7 @@ test('with another window in front the box keeps what it showed and never says s
   const { step, after } = jumped(ended('arrived'));
   assert.deepEqual(step(input(60_000, { why: AWAY, auto: 'the game is not the window in front' })), { ...after });
   step(input(61_000, { why: 'chat probably open' }));
-  assert.equal(step(input(62_000, { why: AWAY })).detail, "Close the game's chat");
+  assert.equal(step(input(62_000, { why: AWAY })).detail, 'Checking your position');
 });
 
 test('nothing will type it: said at once', () => {

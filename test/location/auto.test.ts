@@ -302,19 +302,19 @@ test('auto: a map that may be open explains a missing answer; once more when it 
   g.state.down.add(VK.f2);
   await g.a.tick();
   g.state.down.clear();
-  // no sign of it shutting: waited for a minute, not ten seconds
-  for (const later of [11_000, 45_000]) {
+  // no sign of it shutting: waited for, ten seconds at the most
+  for (const later of [5000, 9000]) {
     g.state.now = T + later;
     await g.a.tick();
   }
   assert.equal(g.f.sent.length, 0);
-  g.state.now = T + 61_000;
+  g.state.now = T + 11_000;
   await g.a.tick();
   assert.equal(g.f.sent.length, 1);
   assert.equal(g.a.stopped, false);
   assert.ok(g.lines.some((l) => l.includes('menu or map may be open')));
-  // still nothing to show it shut: held back a minute, then once more
-  g.state.now += 40_000;
+  // still nothing to show it shut: held back, then once more
+  g.state.now += 9000;
   await g.a.tick();
   assert.equal(g.f.sent.length, 1);
   // a flying key shows it
@@ -907,4 +907,33 @@ test('auto: while the position is read another way nothing is typed, and typing 
   assert.equal(a.willAsk('space', null), false);
   elsewhere = false;
   assert.equal(a.willAsk('space', state.now - 200_000), true, 'the chat is still known to work: in flight too');
+});
+
+test('keys: flying or walking ends a guessed menu or map at once', () => {
+  const w = new KeyWatch();
+  for (const vk of [VK.f2, VK.escape]) {
+    w.press(vk, T);
+    w.flying();
+    assert.equal(w.open(T + 1), null, String(vk));
+  }
+});
+
+test('keys: the camera mode lasts as long as its key and a second; a console ten seconds', () => {
+  const w = new KeyWatch();
+  w.press(VK.f4, T);
+  w.cameraHeld(T + 5000);
+  assert.equal(w.open(T + 5999), 'camera');
+  assert.equal(w.open(T + 6000), null);
+  w.press(VK.grave, T);
+  assert.equal(w.open(T + 9999), 'console');
+  assert.equal(w.open(T + 10_000), null);
+});
+
+test('auto: Tab and I in a ship\'s seat open nothing', async () => {
+  for (const vk of [VK.tab, VK.i]) {
+    const g = auto({ kind: 'standing', moment: { seated: true } });
+    await tap(g, vk);
+    await g.a.tick();
+    assert.equal(g.f.sent.length, 1, String(vk));
+  }
 });
