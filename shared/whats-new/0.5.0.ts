@@ -48,5 +48,8 @@ export const V050: Release = {
     { on: true, text: 'Telemetry connects by itself the first time.' },
     { on: true, text: 'Your position keeps up by itself, also after a jump.' },
     { on: true, text: 'QV Breaker stations in 3D, also from your own game files.' },
+    { on: true, text: 'Sign in with Discord.' },
+    { on: true, text: 'Your own map markers on the compass.' },
+    { on: true, text: 'Smoother changes between tabs.' },
   ],
 };
