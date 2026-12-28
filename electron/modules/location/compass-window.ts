@@ -172,7 +172,8 @@ function tick(): void {
     held = null;
     gate.reset();
   }
-  const route = view ? boxState(view, heading ?? looking, keyName(getTelemetrySettings().routeNextKey)) : null;
+  const settings = getTelemetrySettings();
+  const route = view ? boxState(view, heading ?? looking, keyName(settings.routeNextKey), settings.locationFromClipboard ? keyName(settings.locationAskKey) : '') : null;
   if (!route && routed) {
     routed = false;
     // the game is gone: no show of leaving, just gone

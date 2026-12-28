@@ -17,7 +17,9 @@ import { namesDisplayInfo } from '../telemetry/user-cfg';
 import type { View } from '../../../shared/location/hud-view';
 import { useGoalSystem } from './mission-goals';
 import { clipboardEmpty, readOpenText, saveClipboard } from './clipboard-guard';
+import { knownSharing } from '../sharing';
 import { SituationWatch } from './situation';
+import { inTown } from './in-town';
 import { sendMoment } from './moments-sender';
 import { MomentWatch, type MomentEvent } from './moment-watch';
 import { onOwnShipLost } from './ship-lost';
@@ -127,8 +129,7 @@ function situation(now: number): ReturnType<AutoDeps['situation']> {
   if (trip?.stage === 'travelling' && trip.distance) jumped = Math.max(jumped, trip.distance);
   const liveSince = service.liveSince;
   if (!m || liveSince === null) return null;
-  // stations and cities are armistice zones; this stays on this PC
-  return watch.next(m, service.carried, { gapS: getTelemetrySettings().locationAskGap, liveSince, inTown: snapshot(now)?.where?.armistice === true }, now);
+  return watch.next(m, service.carried, { gapS: getTelemetrySettings().locationAskGap, liveSince, inTown: inTown(snapshot(now)?.where) }, now);
 }
 
 /** The route's key: a reading asked for on the player's word. false: it can't be asked for here. */
@@ -144,13 +145,13 @@ export const keysInTheWay = (): boolean => !!auto?.letGo;
 export const overdueWhy = (): string => auto?.overdue ?? '';
 
 /** For the route box: is a position on its way, and what is in the way of it. */
-export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string; byHand: boolean } {
+export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string; byHand: boolean; silent?: boolean } {
   const s = situation(now);
   const settings = getTelemetrySettings();
   // off, or two tries in a row without an answer: the player's own reading is the sure way now
   const byHand = !hud.working && (!auto || auto.unanswered || !settings.locationAutoAsk || !settings.locationFromClipboard);
   if (!s || !auto?.willAsk(s.situation, s.fixAt, s.arrivedAt)) return { byHand, fetching: !!auto?.asking };
-  return { byHand, fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor };
+  return { byHand, fetching: auto.asking || (s.arrivedAt !== null && now - s.arrivedAt < ARRIVAL_MS && !auto.inTheWay), auto: auto.inTheWay, why: auto.waitingFor, silent: auto.silent };
 }
 
 function moment(now: number): ReturnType<AutoDeps['moment']> {
@@ -238,6 +239,17 @@ function gone(): Gone {
 }
 let sendTimer: NodeJS.Timeout | null = null;
 
+let sendingSaid = '';
+/** In the log, when it changes: whether the position goes to the server, and why not. */
+function noteSending(): void {
+  if (!streaming()) return;
+  const now = !getTelemetrySettings().telemetryShare ? 'off: sharing live telemetry is switched off'
+    : sharesPosition() ? 'on'
+    : !knownSharing() ? 'off: the sharing settings are not read yet'
+    : 'off: location and live telemetry are not both shared';
+  if (now !== sendingSaid) logger.info(MODULE_NAME, `Position sending ${(sendingSaid = now)}`);
+}
+
 function momentFacts(now: number): MomentFacts {
   const names = snapshot(now)?.where?.path.map((x) => x.name) ?? [];
   const system = systemOf(now);
@@ -308,7 +320,7 @@ export function initLocation(): void {
   service.start();
   initRoute(winKeys());
   // the same switches as the map's place and jumps; who sees it is the server's rules
-  sendTimer = setInterval(() => (moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
+  sendTimer = setInterval(() => (noteSending(), moments?.tick(), sender.tick(source(), streaming() && sharesPosition(), Date.now(), gone())), 500);
   const win = winKeys();
   if (!win) return;
   hudTimer = setInterval(() => void hud.tick().catch(() => undefined), HUD_EVERY_MS / 2);

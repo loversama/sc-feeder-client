@@ -75,7 +75,7 @@ function input(now: number): RouteInput {
 function tell(): void {
   const run = holder.run;
   // stale: the map says "last known" too, not a frozen exact number
-  const state = run ? { v: 1, id: run.route.id, rev: run.route.rev, step: run.index, status: run.status, ...(view?.stage === 'lost' || view?.waiting ? { stale: true } : {}) } : null;
+  const state = run ? { v: 1, id: run.route.id, rev: run.route.rev, step: run.index, status: run.status, ...(view?.stage === 'lost' || view?.waiting || view?.unanswered ? { stale: true } : {}) } : null;
   const json = JSON.stringify(state);
   if (json === told) return;
   // gone: told once as ended, so the page forgets it too
@@ -110,7 +110,7 @@ function tick(win: WinKeys | null): void {
   view = i && holder.run ? holder.run.view(i) : null;
   if (view) view.note = keysInTheWay() ? LET_GO : key.waiting ? 'Checking your position' : undefined;
   if (view) view.why = overdueWhy() || undefined;
-  lostSince = view?.stage === 'lost' || view?.waiting ? (lostSince ?? now) : null;
+  lostSince = view?.stage === 'lost' || view?.waiting || view?.unanswered ? (lostSince ?? now) : null;
   keep();
   tell();
   if (!holder.run) stopTicking();

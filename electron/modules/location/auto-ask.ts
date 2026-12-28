@@ -43,7 +43,7 @@ export const SUMMARY_MS = 60_000;
 /** After a try without an answer the chat might be open: this long, no new one once the player types. */
 export const UNSURE_MS = 10_000;
 /** A try without an answer is made again after this, twice, before the usual gaps count. */
-export const NO_ANSWER_RETRY_MS = 20_000;
+export const NO_ANSWER_RETRY_MS = UNSURE_MS;
 /** One broken-off try in this long is all the short pause may cost: after one, the usual pause until it is over. */
 export const BROKEN_WINDOW_MS = 600_000;
 /** A line the player began (Enter, then letters) is theirs this long after the last letter. */
@@ -338,6 +338,11 @@ export class AutoAsk {
   }
 
   /** The last two tries brought nothing: the player is shown how to ask by hand, until something answers. */
+  /** The last try brought nothing, and the reading it was for is still wanted. */
+  get silent(): boolean {
+    return this.#owed && this.#last?.result === 'no answer';
+  }
+
   get unanswered(): boolean {
     return this.#stopped || this.#slow !== null;
   }
@@ -679,9 +684,11 @@ export class AutoAsk {
   }
 
   /** The earliest time the next try of its own may be made. */
-  #soonest(reason: AskReason, s: Pick<AskInput, 'situation'>): number {
+  #soonest(reason: AskReason, s: Pick<AskInput, 'situation' | 'position' | 'arrivedAt' | 'fixAt'>): number {
     // after a broken try only the rest counts
     if (this.#broken > 0 || this.#quick) return 0;
+    // no position, or none since a jump ended: never held back by the flying gap, whatever the reason is called
+    if (!s.position || (s.arrivedAt !== null && s.fixAt !== null && s.arrivedAt > s.fixAt)) return 0;
     if (s.situation === 'foot') return this.#lastFootAskAt === null ? 0 : this.#lastFootAskAt + FOOT_AT_MOST_MS;
     const flying = s.situation === 'flying' || s.situation === 'space';
     return flying && reason !== 'arrived' && this.#lastAskAt !== null ? this.#lastAskAt + FLYING_EVERY_MS : 0;

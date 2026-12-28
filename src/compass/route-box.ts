@@ -351,6 +351,7 @@ export class RouteBox {
     this.#swap(this.#$('.detail'), s.detail, dir, s.key);
     if (!s.key) this.#fit(this.#$('.detail'), s.names);
     this.#root.classList.toggle('more', !!s.then);
+    this.#root.classList.toggle('compact', !!s.compact);
     this.#swap(this.#$('.then'), s.then, dir);
     this.#fit(this.#$('.then'), s.names);
     this.#swap(this.#$('.small'), s.small);
