@@ -67,7 +67,9 @@ export function cutMiddle(text: string, names: string[], fits: (t: string) => bo
 
 export function boxState(v: RouteView, heading: number | null, keyName: string): RouteBoxState {
   const box = stateOf(v, heading, keyName);
-  return v.note ? { ...box, detail: v.note, key: '', busy: false } : box;
+  const said = v.note ? { ...box, detail: v.note, key: '', busy: false } : box;
+  // the third line says why a reading that is long due has not been asked for
+  return v.why && v.stage !== 'arrived' && v.stage !== 'ended' ? { ...said, then: v.why } : said;
 }
 
 function stateOf(v: RouteView, heading: number | null, keyName: string): RouteBoxState {

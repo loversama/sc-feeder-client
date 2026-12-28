@@ -260,7 +260,7 @@ test('auto: until the game has answered once, only while standing still', async 
   assert.deepEqual(f.sent, ['/showlocation']);
 });
 
-test('auto: two tries in a row without an answer, then it stops and says so', async () => {
+test('auto: three tries without an answer, then it stops and says so', async () => {
   const { a, f, status, state } = auto({ answer: null });
   await a.tick();
   assert.deepEqual(status.at(-1) ?? '', '');
@@ -270,13 +270,13 @@ test('auto: two tries in a row without an answer, then it stops and says so', as
     await a.tick();
   }
   assert.equal(status.at(-1), STOPPED_TEXT);
-  assert.equal(f.sent.length, 2);
+  assert.equal(f.sent.length, 3);
 });
 
 /** Stopped, then what the ship does next. */
 async function stopped() {
   const g = auto({ answer: null, fixAt: T - 200_000 });
-  for (let i = 0; i < 2; i++) {
+  for (let i = 0; i < 3; i++) {
     await g.a.tick();
     g.state.now += 60_000;
   }
@@ -291,10 +291,10 @@ test('auto: stopped, it tries once again after the next landing', async () => {
     await g.a.tick();
     g.state.now += 60_000;
   }
-  assert.equal(g.f.sent.length, 2, 'standing where it stopped is no landing');
+  assert.equal(g.f.sent.length, 3, 'standing where it stopped is no landing');
   g.state.kind = 'standing';
   await g.a.tick();
-  assert.equal(g.f.sent.length, 3);
+  assert.equal(g.f.sent.length, 4);
   assert.equal(g.a.stopped, true, 'one try, and without an answer it stops again');
 });
 
@@ -433,6 +433,8 @@ test('auto: the unproven try waits three seconds without a key and is one per ar
   assert.equal(g.a.willAsk('space', g.state.fixAt, g.state.arrivedAt), false);
   g.state.arrivedAt = g.state.now;
   assert.equal(await wait(4000), 2);
+  g.state.arrivedAt = g.state.now;
+  assert.equal(await wait(4000), 3);
   assert.equal(g.a.stopped, true);
 });
 
@@ -442,7 +444,7 @@ test('auto: a reading of the player’s own starts it again', async () => {
   assert.equal(status.at(-1), '');
   state.now += 60_000;
   await a.tick();
-  assert.equal(f.sent.length, 3);
+  assert.equal(f.sent.length, 4);
 });
 
 test('auto: the own key does it once, also with the switch off', async () => {
@@ -516,6 +518,22 @@ test('due: no position, just arrived or landed, or old and loose; not a good or 
   assert.equal(isDue({ ...i, fixAt: T - 1000, reason: 'standing' }), true);
 });
 
+test('auto: a line they are typing holds back even their own key', async () => {
+  const g = auto({ on: false });
+  g.a.askOnce();
+  await g.a.tick();
+  const before = g.f.sent.length;
+  await tap(g, VK.enter);
+  await tap(g, VK.w);
+  g.a.askOnce();
+  await g.a.tick();
+  assert.equal(g.f.sent.length, before);
+  g.state.now += 10_000;
+  g.a.askOnce();
+  await g.a.tick();
+  assert.equal(g.f.sent.length, before + 1);
+});
+
 test('clipboard: a password marked private is never read, so no try is made with it', () => {
   assert.deepEqual([...PRIVATE_FORMATS], ['ExcludeClipboardContentFromMonitorProcessing', 'Clipboard Viewer Ignore']);
   assert.deepEqual([...ASKING_FORMATS], ['CanIncludeInClipboardHistory', 'CanUploadToCloudClipboard']);
@@ -572,12 +590,11 @@ test('log: a line per try and per stop, a waiting reason once, nothing of what w
   assert.match(said[2], /^answered after \d+ ms$/);
 
   const silent = auto({ answer: null });
-  await silent.a.tick();
-  silent.state.now += 60_000;
-  await silent.a.tick();
-  silent.state.now += 60_000;
-  await silent.a.tick();
-  assert.deepEqual(silent.lines.filter((l) => !/^(last minute:|typed in|the chat is not)/.test(l)), ['asked (standing)', 'no answer', 'asked (standing)', 'no answer twice, stopped']);
+  for (let i = 0; i < 3; i++) {
+    await silent.a.tick();
+    silent.state.now += 60_000;
+  }
+  assert.deepEqual(silent.lines.filter((l) => !/^(last minute:|typed in|the chat is not)/.test(l)), ['asked (standing)', 'no answer', 'asked (standing)', 'no answer', 'asked (standing)', 'no answer three times, stopped']);
   assert.ok(![...good.lines, ...silent.lines].some((l) => /1000|-2000|my own note|Coordinates:/.test(l)));
 });
 
@@ -783,7 +800,7 @@ test('auto: once answered it never stops for good: 60 s, 2 min, then every 5 min
   await g.a.tick();
   // in flight a minute apart at the least
   await run(65_000);
-  assert.equal(g.f.sent.length, 2);
+  assert.equal(g.f.sent.length, 3);
   assert.equal(g.a.stopped, false);
   assert.equal(g.a.unanswered, true, 'the way by hand is offered meanwhile');
   for (const gap of [60, 120, 300, 300]) assert.ok(g.lines.length && (await run(gap * 1000 + 5000)) === 1, `one try after ${gap} s: ${g.lines.join('|')}`);

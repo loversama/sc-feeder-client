@@ -23,7 +23,7 @@ import type { MomentFacts } from '../../../shared/location/moments';
 import { siteNamed } from '../../../shared/location/geo';
 import { motionOf, shipSample } from './motion';
 import { kitStore } from '../kit-live';
-import { initRoute, routeNeedsReading, stopRoute } from './route-manager';
+import { initRoute, routeNeedsReading, routeRunning, stopRoute } from './route-manager';
 import { isGameWindow, winKeys, type WinKeys } from './win-keys';
 import { PositionSender, type Gone, type Source } from './position-sender';
 import { sendTelemetry } from '../server-connection';
@@ -135,6 +135,9 @@ export function askForRoute(): boolean {
 }
 /** Keys stayed held after it. */
 export const keysInTheWay = (): boolean => !!auto?.letGo;
+
+/** Why a reading due for long is not asked for, in a few words. */
+export const overdueWhy = (): string => auto?.overdue ?? '';
 
 /** For the route box: is a position on its way, and what is in the way of it. */
 export function positionOnItsWay(now: number): { fetching: boolean; auto?: string; why?: string; byHand: boolean } {
@@ -311,7 +314,8 @@ export function initLocation(): void {
     // with reading positions switched off altogether the own key is not looked at either
     const vk = settings.locationFromClipboard ? settings.locationAskKey : 0;
     const down = !!vk && win.down(vk);
-    if (down && !keyDown && isGameWindow(win.foreground())) auto?.askOnce();
+    // one key for both: while there is a route, its handling is the one order
+    if (down && !keyDown && isGameWindow(win.foreground()) && !(vk === settings.routeNextKey && routeRunning())) auto?.askOnce();
     keyDown = down;
     // jumps are followed also while nothing is asked
     situation(Date.now());

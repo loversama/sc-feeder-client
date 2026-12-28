@@ -294,7 +294,7 @@ test('4: after a jump, too, never while hands are busy', async () => {
   assert.ok(!(await busyHands(1000, 70_000)).lines.some((l) => l.startsWith('asked')));
 });
 
-test('4: a try the player breaks off: left alone for a minute, after two in a row for five', async () => {
+test('4: a try the player breaks off: left alone for 20 s', async () => {
   const g = app();
   g.o.motion = { ...flight };
   g.answers(200_000);
@@ -316,14 +316,8 @@ test('4: a try the player breaks off: left alone for a minute, after two in a ro
   await g.until(at(46, 40));
   assert.match(g.lines.join(' | '), /interrupted/);
   assert.equal(asked(), 1);
-  await g.until(at(47, 30));
-  assert.equal(asked(), 1, 'a minute of rest');
-  await g.until(at(47, 50));
-  assert.equal(asked(), 2);
-  await g.until(at(52, 30));
-  assert.equal(asked(), 2, 'five minutes after the second');
-  await g.until(at(53, 10));
-  assert.equal(asked(), 3);
+  await g.until(at(48, 30));
+  assert.equal(asked(), 3, '20 s of rest after each, then it is answered');
   assert.match(g.lines.join(' | '), /answered/);
 });
 
